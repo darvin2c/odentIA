@@ -160,6 +160,11 @@ export interface SofiToolContext {
   offer: SofiOffer | null
   /** Hasta cuándo vale lo que ofrezca ahora: el plazo de su oferta, o 24 horas desde ahora. */
   offerDeadline: Date
+  /**
+   * El encargo de Argos vigente en esta conversación (`encargo.ts`): el pedido que arme lo lleva,
+   * para medir la campaña. Null si no hay.
+   */
+  briefId: string | null
   trace: TurnTrace
 }
 
@@ -694,6 +699,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       test: ctx.test,
       // Vence a la hora que le dijo al ofrecerlo (la de cotizar), no 24 horas desde ahora.
       priceExpiresAt: ctx.offerDeadline,
+      argosBriefId: ctx.briefId,
     })
     // Tomó un pedido: la conversación sube a «pedido» en lo que se cobra, en la misma
     // transacción que el pedido (el de prueba nunca).
