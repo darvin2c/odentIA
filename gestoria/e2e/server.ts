@@ -238,16 +238,19 @@ await db.ownerDb
 await db.ownerDb
   .insert(storeMember)
   .values({ storeId: STORE_ID, userId: lucia.id, role: "sales", addedBy: rosa.id })
-await ask({
-  type: "soporte.entrar",
-  timestamp: now(),
-  data: {
-    account: STORE_ID,
-    staff: { userId: PEOPLE.ana.id, name: PEOPLE.ana.name, email: PEOPLE.ana.email },
-    minutes: 30,
-    reason: "Ver contigo por qué no se ven las fotos del catálogo",
-  },
-})
+/** El pedido de soporte por aceptar: Ana quiere mirar la tienda 30 minutos. */
+const askSupport = () =>
+  ask({
+    type: "soporte.entrar",
+    timestamp: now(),
+    data: {
+      account: STORE_ID,
+      staff: { userId: PEOPLE.ana.id, name: PEOPLE.ana.name, email: PEOPLE.ana.email },
+      minutes: 30,
+      reason: "Ver contigo por qué no se ven las fotos del catálogo",
+    },
+  })
+await askSupport()
 // Una clienta escribe y Sofi está apagada: la conversación pasa a una persona, con el motivo.
 const [conv] = await db.ownerDb
   .insert(conversation)
@@ -363,6 +366,12 @@ const account = createServer(async (request, response) => {
     })
     const result = await answer(sofiDeps, STORE_ID, chat!.id)
     return json(200, { conversationId: chat!.id, status: result.status })
+  }
+  // Soporte vuelve a pedir mirar la tienda: un recorrido que ya dejó entrar al de la demo (o lo
+  // sacó) y otro que necesita el pedido por aceptar no dependen del orden en que corren.
+  if (request.method === "POST" && url.pathname === "/__soporte") {
+    await askSupport()
+    return json(200, { asked: true })
   }
   const code = /^\/__codigo\/(si|no)$/.exec(url.pathname)?.[1]
   if (request.method === "POST" && code) {

@@ -150,6 +150,8 @@ test("el pedido de soporte sale una vez, arriba, y se responde en Equipo y repar
   page,
 }) => {
   await as("rosa")
+  // Un pedido por aceptar, aunque otro recorrido ya haya respondido el de la demo.
+  expect((await fetch(`${ACCOUNT}/__soporte`, { method: "POST" })).ok).toBe(true)
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog`)
   const strip = page.getByRole("region", { name: "Soporte de gestorIA" })

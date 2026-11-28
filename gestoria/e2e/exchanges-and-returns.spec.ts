@@ -222,7 +222,7 @@ test("Fiorella devuelve la suya y la tienda anota lo que le devolvió", async ({
   await refund.getByRole("button", { name: "Anotar la devolución" }).click()
   const dialog = page.getByRole("alertdialog")
   await expect(dialog.getByLabel("Devolver")).toHaveValue("129")
-  await choose(dialog.getByLabel("Medio"), /^Yape/)
+  await choose(dialog.getByLabel("Medio"), /^Yape de la tienda/)
   await noSideScroll(page)
   await shot(page, "devolucion-anotar-telefono")
   await dialog.getByRole("button", { name: "Anotar la devolución" }).click()
