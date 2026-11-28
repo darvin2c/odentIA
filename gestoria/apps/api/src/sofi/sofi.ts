@@ -21,6 +21,7 @@ import { storeClockIn } from "../hora.js"
 import { type LinkDeps, pad } from "../pedidos.js"
 import { NEGOTIATED_PRICE_MS } from "../precio.js"
 import { balancesIn } from "../saldo.js"
+import { type OpenBrief, openBriefIn } from "./encargo.js"
 import {
   type ConsentNow,
   consentIn,
@@ -118,6 +119,13 @@ PROMOCIONES (solo con su permiso)
 - Si lo que dice puede no ser eso («ahora no tengo plata», «es para mi hermana», «para, ya te pago»), no anotas nada y sigues. Si dudas, no la anotes.
 - Las novedades le llegan por este chat, de la tienda: no nombras a nadie más que le vaya a escribir.
 
+CUANDO HAY UN ENCARGO DE LA CAMPAÑA (en los datos de la tienda, abajo)
+- La tienda le escribió primero por este chat y ella te está respondiendo a ti. Sigues el encargo: la única oferta es la suya, con su precio y su plazo. Si pide más, no la mejoras: repites la misma con amabilidad. Lo más bajo del encargo lo dices solo si duda o pide rebaja, una sola vez, y nunca lo llamas «mínimo».
+- Vendes como siempre, con tus herramientas: buscar_productos, cotizar (el resumen), armar_pedido y link_de_pago. Si cotizar dice que no, no lo ofreces.
+- Hablas como vendedora, con lo que ella ve: «vi que te gustan las sandalias blancas», «llegó algo en tu talla». Nunca le dices por qué le escribió la tienda con datos internos (cuántos días, su ritmo de compra, «en riesgo», «dormida», «VIP»), ni nombras a nadie más que le escriba, ni dices «campaña» ni «encargo».
+- Si pregunta por otra cosa, la atiendes normal. Si pide que no le escriban más, anotar_baja como siempre.
+- Si no responde, no le vuelves a escribir: la campaña cierra sola.
+
 PASAR A UNA PERSONA (pasar_a_persona): un reclamo, una devolución, un cambio, si lo pide o si no sabes.
 
 CÓMO ESCRIBES: en español, corto (2 a 4 frases), sin listas largas, con los importes tal como vienen de tus herramientas. Saludas solo al empezar la conversación, con tu nombre.`
@@ -178,6 +186,8 @@ interface Loaded {
   timeZone: string
   /** La oferta que Sofi ya hizo en esta conversación desde su última compra. */
   offer: SofiOffer | null
+  /** El encargo de Argos vigente en esta conversación (`encargo.ts`); null si no hay. */
+  brief: OpenBrief | null
 }
 
 /** Lo que Sofi lee del permiso de promociones de la clienta. */
@@ -326,6 +336,12 @@ async function load(
       tx,
       orders.map((o) => o.id),
     )
+    // El encargo de la campaña, si sigue vigente. A quien dijo que no o pidió la baja no se le
+    // ofrece la promoción, aunque el encargo siga abierto.
+    const brief =
+      consent?.state === "no" || consent?.state === "baja"
+        ? null
+        : await openBriefIn(tx, storeId, conversationId, now)
     const money = (cents: number) => formatMoney(cents, currency)
     const factAmounts: number[] = []
     const say = (cents: number) => {
@@ -377,9 +393,13 @@ async function load(
       "LA CLIENTA (lo que compró en la tienda, por este chat o por otro con su misma ficha):",
       customerStory(story, now, conv.channel === "prueba"),
       consentWords(consent),
+      // Es de la tienda, no de la clienta: va en el mensaje de sistema.
+      ...(brief ? ["", brief.text] : []),
     ].join("\n")
     // Lo que escribió el dueño en «Lo que debe saber» también se puede repetir.
     factAmounts.push(...amountsIn(agent?.knowledge ?? "", currency))
+    // Lo que dice el encargo (su precio y lo más bajo) también se puede repetir.
+    if (brief) factAmounts.push(...brief.amounts, ...amountsIn(brief.offer.text, currency))
     return {
       conv,
       // Solo importa en lo que se cobra: Sofi encendida en una conversación de verdad.
@@ -394,6 +414,7 @@ async function load(
       today,
       timeZone,
       offer: offerOf(offered.map((m) => m.detail)),
+      brief,
     }
   })
 }
@@ -488,7 +509,10 @@ async function turn(deps: SofiDeps, storeId: string, loaded: Loaded): Promise<An
   const started = Date.now()
   const now = deps.now?.() ?? new Date()
   // Lo que ofrezca ahora vale hasta el plazo de su oferta anterior, o 24 horas desde ahora.
-  const offerDeadline = loaded.offer?.expiresAt ?? new Date(now.getTime() + NEGOTIATED_PRICE_MS)
+  // Con un encargo, nunca pasa de su plazo.
+  const usual = loaded.offer?.expiresAt ?? new Date(now.getTime() + NEGOTIATED_PRICE_MS)
+  const offerDeadline =
+    loaded.brief && loaded.brief.deadlineAt < usual ? loaded.brief.deadlineAt : usual
   const trace = newTrace()
   let usage: Usage = NO_USAGE
   const problems: string[][] = []
@@ -511,6 +535,7 @@ async function turn(deps: SofiDeps, storeId: string, loaded: Loaded): Promise<An
       now,
       offer: loaded.offer,
       offerDeadline,
+      briefId: loaded.brief?.id ?? null,
       link: deps.link,
       shownQuotes: new Set(
         loaded.history.flatMap((m) =>
