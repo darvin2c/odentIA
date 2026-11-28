@@ -5,14 +5,13 @@ import {
   type PaymentCollection,
   type PaymentLinkProvider,
   type PaymentTypeCode,
-  returnCase,
   saleOrder,
   saleOrderLine,
   saleOrderReturn,
   storeDeliveryMethod,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, asc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { SOFI_ACTOR } from "./agente.js"
 import type { Person } from "./cuenta.js"
@@ -696,21 +695,6 @@ export async function recordRefund(
 ) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
-    const [busy] = await tx
-      .select({ id: returnCase.id })
-      .from(returnCase)
-      .where(
-        and(
-          eq(returnCase.exchangeOrderId, orderId),
-          inArray(returnCase.refundAttempt, ["enviando", "en_duda"]),
-        ),
-      )
-    if (busy)
-      throw new StoreError(
-        409,
-        "REFUND_PENDING",
-        "La pasarela está devolviendo este dinero, o no se sabe si lo devolvió: míralo en el cambio antes de anotarlo.",
-      )
     await recordRefundIn(tx, storeId, person.userId, orderId, input)
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -733,64 +717,129 @@ export async function recordRefundIn(
     methodName: string
     methodType: PaymentTypeCode
   } | null = null,
-  /** `strict: false`: lo que la pasarela ya devolvió se anota aunque ya no sobre (el dinero salió). */
-  options: { strict?: boolean } = {},
+  /** `inProgress`: lo que se le pide a la pasarela, «en curso» hasta que responda (`settleRefundIn`). */
+  options: { inProgress?: boolean } = {},
 ) {
   const order = await lockOrder(tx, storeId, orderId)
-  const strict = options.strict !== false
-  if (order.state === "anulado" && strict) throw stateError(order)
+  if (order.state === "anulado") throw stateError(order)
   const { currency } = await storeRow(tx, storeId)
   const money = (cents: number) => formatMoney(cents, currency)
+  // Lo que la pasarela está devolviendo (o no se sabe si devolvió) no se devuelve también a mano.
+  if (await refundInProgressIn(tx, orderId))
+    throw new StoreError(
+      409,
+      "REFUND_PENDING",
+      "La pasarela está devolviendo este dinero, o no se sabe si lo devolvió: míralo en tu panel antes de anotarlo.",
+    )
   const { overCents } = await balanceIn(tx, order)
-  if (strict && overCents === 0)
+  if (overCents === 0)
     throw new StoreError(
       409,
       "NOTHING_OVER",
       `El pedido ${pad(order.number)} no tiene nada que devolver. Recarga para verlo.`,
     )
-  if (strict && input.amountCents > overCents)
+  if (input.amountCents > overCents)
     throw new StoreError(400, "VALIDATION_ERROR", `Sobran ${money(overCents)}: no devuelvas más`, {
       amountCents: `Sobran ${money(overCents)}: no devuelvas más`,
     })
-  let method: { name: string; typeCode: PaymentTypeCode }
-  if (gateway) method = { name: gateway.methodName, typeCode: gateway.methodType }
-  else {
-    const methods = await tx
-      .select()
-      .from(storePaymentMethod)
-      .where(eq(storePaymentMethod.storeId, storeId))
-      .orderBy(asc(storePaymentMethod.createdAt))
-    const found = input.methodId
-      ? methods.find((m) => m.id === input.methodId && m.isActive)
-      : (methods.find((m) => m.id === order.paymentMethodId && m.isActive) ??
-        methods.find((m) => m.isActive && m.collection !== "link"))
-    if (!found)
-      throw new StoreError(400, "VALIDATION_ERROR", "Elige con qué lo devolviste", {
-        methodId: "Elige con qué lo devolviste",
-      })
-    method = { name: found.name, typeCode: found.typeCode }
-  }
-  await tx.insert(orderRefund).values({
-    storeId,
-    orderId,
-    amountCents: input.amountCents,
-    methodName: method.name,
-    methodType: method.typeCode,
-    ...(gateway?.ref ? { provider: gateway.provider, providerRef: gateway.ref } : {}),
-    createdBy: actorUserId,
-  })
+  const method = gateway
+    ? { name: gateway.methodName, typeCode: gateway.methodType }
+    : await refundMethodIn(tx, storeId, order, input.methodId ?? null)
+  if (!method)
+    throw new StoreError(400, "VALIDATION_ERROR", "Elige con qué lo devolviste", {
+      methodId: "Elige con qué lo devolviste",
+    })
+  const [row] = await tx
+    .insert(orderRefund)
+    .values({
+      storeId,
+      orderId,
+      amountCents: input.amountCents,
+      methodName: method.name,
+      methodType: method.typeCode,
+      ...(gateway ? { provider: gateway.provider, providerRef: gateway.ref } : {}),
+      status: options.inProgress ? "en_curso" : "hecha",
+      createdBy: actorUserId,
+    })
+    .returning()
   const left = overCents - input.amountCents
-  await logEvent(tx, storeId, orderId, actorUserId, "dinero_devuelto", {
-    monto: input.amountCents,
-    medio: method.name,
+  // Lo que está en curso todavía no salió: su historia la escribe `settleRefundIn` al saberse.
+  if (!options.inProgress)
+    await logEvent(tx, storeId, orderId, actorUserId, "dinero_devuelto", {
+      monto: input.amountCents,
+      medio: method.name,
+      moneda: currency,
+      ...(gateway ? { pasarela: gateway.provider } : {}),
+      ...(left > 0 ? { porDevolver: left } : {}),
+    })
+  return { left, id: row!.id, amountCents: row!.amountCents, methodName: method.name }
+}
+
+/**
+ * Con qué se devuelve a mano: el medio elegido, o el del pedido, o el primero encendido que no sea el
+ * link (la persona lo devuelve desde su app). Null si no hay ninguno.
+ */
+export async function refundMethodIn(
+  tx: Db,
+  storeId: string,
+  order: Pick<OrderRow, "paymentMethodId">,
+  methodId: string | null,
+): Promise<{ name: string; typeCode: PaymentTypeCode } | null> {
+  const methods = await tx
+    .select()
+    .from(storePaymentMethod)
+    .where(eq(storePaymentMethod.storeId, storeId))
+    .orderBy(asc(storePaymentMethod.createdAt))
+  const found = methodId
+    ? methods.find((m) => m.id === methodId && m.isActive)
+    : (methods.find((m) => m.id === order.paymentMethodId && m.isActive) ??
+      methods.find((m) => m.isActive && m.collection !== "link"))
+  return found ? { name: found.name, typeCode: found.typeCode } : null
+}
+
+/** La devolución por la pasarela que está en curso en un pedido (una a la vez), o null. */
+export async function refundInProgressIn(tx: Db, orderId: string) {
+  const [row] = await tx
+    .select()
+    .from(orderRefund)
+    .where(and(eq(orderRefund.orderId, orderId), eq(orderRefund.status, "en_curso")))
+  return row ?? null
+}
+
+/**
+ * Lo que dijo la pasarela de una devolución en curso: hecha (con su número, o sin él si la persona
+ * lo vio en su panel) o rechazada. Solo entonces cuenta como devuelto, o vuelve a faltar devolverlo.
+ */
+export async function settleRefundIn(
+  tx: Db,
+  storeId: string,
+  actorUserId: string,
+  refundId: string,
+  result: { kind: "hecha"; ref: string | null } | { kind: "rechazada" },
+) {
+  const [row] = await tx
+    .update(orderRefund)
+    .set(
+      result.kind === "hecha"
+        ? { status: "hecha", ...(result.ref ? { providerRef: result.ref } : {}) }
+        : { status: "rechazada" },
+    )
+    .where(
+      and(
+        eq(orderRefund.id, refundId),
+        eq(orderRefund.storeId, storeId),
+        eq(orderRefund.status, "en_curso"),
+      ),
+    )
+    .returning()
+  if (!row || result.kind !== "hecha") return
+  const { currency } = await storeRow(tx, storeId)
+  await logEvent(tx, storeId, row.orderId, actorUserId, "dinero_devuelto", {
+    monto: row.amountCents,
+    medio: row.methodName,
     moneda: currency,
-    ...(gateway ? { pasarela: gateway.provider } : {}),
-    ...(left > 0 ? { porDevolver: left } : {}),
-    ...(left < 0
-      ? { porRevisar: `Se devolvió ${money(-left)} más de lo que sobraba: revísalo en la pasarela` }
-      : {}),
+    ...(row.provider ? { pasarela: row.provider } : {}),
   })
-  return { left }
 }
 
 /**

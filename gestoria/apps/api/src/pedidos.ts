@@ -1493,18 +1493,20 @@ export async function orderDetailIn(
     order.state === "entregado" && !order.test
       ? await returnableIn(tx, storeId, order.id, lines)
       : []
-  // El dinero que la tienda devolvió de lo que sobra, con su medio y quién lo hizo.
+  // El dinero que la tienda devolvió de lo que sobra, con su medio y quién lo hizo; lo que la
+  // pasarela está devolviendo va con su estado («en_curso»). Lo que la pasarela rechazó no se muestra.
   const refunds = await tx
     .select({
       id: orderRefund.id,
       amountCents: orderRefund.amountCents,
       methodName: orderRefund.methodName,
+      status: orderRefund.status,
       createdAt: orderRefund.createdAt,
       createdByName: accountCopy.name,
     })
     .from(orderRefund)
     .leftJoin(accountCopy, eq(accountCopy.userId, orderRefund.createdBy))
-    .where(eq(orderRefund.orderId, order.id))
+    .where(and(eq(orderRefund.orderId, order.id), ne(orderRefund.status, "rechazada")))
     .orderBy(asc(orderRefund.createdAt))
   const slot = slotOf(order)
   const courierName = order.courierId
@@ -3343,7 +3345,7 @@ export async function cancelOrderIn(
   const [refunded] = await tx
     .select({ id: orderRefund.id })
     .from(orderRefund)
-    .where(eq(orderRefund.orderId, orderId))
+    .where(and(eq(orderRefund.orderId, orderId), ne(orderRefund.status, "rechazada")))
     .limit(1)
   if (refunded)
     throw new StoreError(

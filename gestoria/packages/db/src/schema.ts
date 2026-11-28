@@ -1478,6 +1478,9 @@ export const orderPayment = pgTable(
  * menos, una devolución o un pago doble), con su medio, quién lo devolvió y cuándo. gestorIA no
  * mueve el dinero: anota lo que la persona devolvió desde su app. Solo se agrega.
  */
+export const REFUND_STATUSES = ["en_curso", "hecha", "rechazada"] as const
+export type RefundStatus = (typeof REFUND_STATUSES)[number]
+
 export const orderRefund = pgTable(
   "order_refund",
   {
@@ -1496,6 +1499,12 @@ export const orderRefund = pgTable(
     /** Lo que devolvió la pasarela sola: el proveedor y su número de devolución. */
     provider: text("provider").$type<PaymentLinkProvider>(),
     providerRef: text("provider_ref"),
+    /**
+     * «en_curso»: la pasarela lo está devolviendo, o no se sabe si lo devolvió (el saldo único ya no
+     * dice que falta devolverlo, ni que se devolvió). «hecha»: salió. «rechazada»: no salió (queda en
+     * la historia, sin contar). Lo anotado a mano y el saldo a favor nacen hechos.
+     */
+    status: text("status").$type<RefundStatus>().notNull().default("hecha"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1503,8 +1512,12 @@ export const orderRefund = pgTable(
     check("order_refund_amount_check", sql`${table.amountCents} > 0`),
     check(
       "order_refund_source_check",
-      sql`(${table.provider} is null) = (${table.providerRef} is null) and (${table.creditId} is null or ${table.provider} is null) and (${table.providerRef} is null or char_length(${table.providerRef}) between 1 and 80)`,
+      sql`(${table.providerRef} is null or ${table.provider} is not null) and (${table.creditId} is null or ${table.provider} is null) and (${table.providerRef} is null or char_length(${table.providerRef}) between 1 and 80) and ${inList("status", REFUND_STATUSES)} and (${table.status} <> 'en_curso' or (${table.provider} is not null and ${table.providerRef} is null))`,
     ),
+    // Una devolución por la pasarela en curso a la vez por pedido.
+    uniqueIndex("order_refund_en_curso_uidx")
+      .on(table.orderId)
+      .where(sql`status = 'en_curso'`),
     foreignKey({
       name: "order_refund_credit_fkey",
       columns: [table.storeId, table.creditId],
@@ -1617,6 +1630,8 @@ export const orderBalance = pgView("order_balance", {
   paid: boolean("paid").notNull(),
   /** Lo que la tienda devolvió. */
   refundedCents: integer("refunded_cents").notNull(),
+  /** Lo que la pasarela está devolviendo (o no se sabe si devolvió): ni falta ni se devolvió. */
+  refundingCents: integer("refunding_cents").notNull(),
 }).existing()
 
 /**

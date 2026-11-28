@@ -100,7 +100,7 @@ export async function storeReport(
       select coalesce(sum(r.amount_cents), 0) as cents
       from order_refund r join sale_order o on o.id = r.order_id
       where r.store_id = ${storeId} and o.test = false and r.created_at >= ${since}
-        and r.credit_id is null`)
+        and r.credit_id is null and r.status = 'hecha'`)
     const pending = await pendingNowIn(tx, storeId, now)
     // Conversaciones del periodo y cuántas compraron; quienes volvieron a comprar (siempre).
     const [talks] = await tx.execute<{ total: string; bought: string }>(sql`

@@ -767,8 +767,29 @@ describe("devolver el dinero (dinero)", () => {
       via: "pasarela",
     })
     expect(unsure.status).toBe(200)
-    expect(unsure.json.case).toMatchObject({ state: "revisado", refund: { attempt: "en_duda" } })
+    expect(unsure.json.case).toMatchObject({
+      state: "revisado",
+      refund: { attempt: "en_duda", cents: 12900 },
+    })
     expect(gateway.refunds).toHaveLength(1)
+    // En el libro del dinero está en curso: ya no falta devolverlo, y tampoco se devolvió.
+    const doubt = await orderOf(unsure.json.case.exchange.id)
+    expect(doubt.refunds).toEqual([
+      expect.objectContaining({ amountCents: 12900, status: "en_curso" }),
+    ])
+    const [ledger] = await db.ownerDb
+      .select()
+      .from(orderBalance)
+      .where(eq(orderBalance.orderId, unsure.json.case.exchange.id))
+    expect(ledger).toMatchObject({ overCents: 0, refundedCents: 0, refundingCents: 12900 })
+    // Tampoco se anota a mano desde el pedido mientras tanto.
+    expect(
+      (
+        await call("lucia", "POST", `${base}/pedidos/${unsure.json.case.exchange.id}/devolucion`, {
+          amountCents: 12900,
+        })
+      ).status,
+    ).toBe(409)
     // Mientras está en duda, no se devuelve también a mano.
     expect(
       (await call("lucia", "POST", `${base}/vueltas/${renata}/devolver`, { via: "medio" })).status,
@@ -784,8 +805,13 @@ describe("devolver el dinero (dinero)", () => {
     expect(gateway.refunds[0]).toMatchObject({ paymentRef: "pay-renata", amountCents: 12900 })
     const exchange = await orderOf(done.json.case.exchange.id)
     expect(exchange.refunds).toEqual([
-      expect.objectContaining({ amountCents: 12900, methodName: "Link de pago" }),
+      expect.objectContaining({ amountCents: 12900, methodName: "Link de pago", status: "hecha" }),
     ])
+    const [settled] = await db.ownerDb
+      .select()
+      .from(orderBalance)
+      .where(eq(orderBalance.orderId, done.json.case.exchange.id))
+    expect(settled).toMatchObject({ overCents: 0, refundedCents: 12900, refundingCents: 0 })
     expect(
       (await call("lucia", "POST", `${base}/vueltas/${renata}/devolver`, { via: "pasarela" }))
         .status,
