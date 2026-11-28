@@ -296,6 +296,11 @@ export function bargainProblem(
 
 export interface SofiToolContext {
   appDb: Db
+  /**
+   * La base del sistema (su dueño): arma el pedido del cambio que Sofi aprobó sola, justo después
+   * de su transacción (la base no la deja a ella). Sin ella (pruebas), lo arma la vuelta.
+   */
+  systemDb?: Db
   storeId: string
   conversationId: string
   /** La conversación de prueba: sus pedidos son de prueba. */

@@ -98,7 +98,11 @@ afterAll(async () => {
 
 /** Un pedido entregado de esta conversación (hace `days` días) con una zapatilla de esa talla. */
 async function delivered(size: string, days = 2) {
-  number += 1
+  // Después del último pedido de la tienda (también los del cambio que arma el sistema).
+  const [last] = (await db.ownerDb.execute(
+    sql`select coalesce(max(number), 0) as n from sale_order where store_id = ${storeId}`,
+  )) as unknown as [{ n: number }]
+  number = Math.max(number, Number(last.n)) + 1
   const at = new Date(Date.now() - days * 86_400_000)
   const [order] = await db.ownerDb
     .insert(saleOrder)
@@ -272,19 +276,48 @@ describe("Sofi y los cambios", () => {
       .values({ storeId, updatedBy: "u-rosa", handoffReturns: false })
       .onConflictDoUpdate({ target: storeAgent.storeId, set: { handoffReturns: false } })
     const order = await delivered("38")
+    // Con la base del sistema a mano (como en una conversación real), el pedido del cambio sale en
+    // ese mismo momento, no en la vuelta.
     const reply = await ask(
-      ctx({ choices: { ...DEFAULT_CHOICES, handoffReturns: false } }),
+      ctx({ choices: { ...DEFAULT_CHOICES, handoffReturns: false }, systemDb: db.ownerDb }),
       order.number,
       "38",
       "37",
     )
-    expect(reply.quien_lo_aprueba).toContain("Quedó aprobado")
+    expect(reply.quien_lo_aprueba).toContain("Quedó aprobado y armado")
     expect(reply.dile).toContain("¡Listo, ya quedó!")
     const [kase] = await db.ownerDb
       .select()
       .from(returnCase)
       .where(eq(returnCase.orderId, order.id))
     expect(kase).toMatchObject({ state: "aprobado", decidedBy: SOFI_ACTOR })
+    expect(kase!.exchangeOrderId).toBeTruthy()
+    // Si no se puede armar (sin una forma de entrega encendida), vuelve a una persona y Sofi lo
+    // dice así: no promete lo que no quedó.
+    const other = await delivered("38")
+    await db.ownerDb
+      .update(storeDeliveryMethod)
+      .set({ isActive: false })
+      .where(eq(storeDeliveryMethod.storeId, storeId))
+    const back = await ask(
+      ctx({ choices: { ...DEFAULT_CHOICES, handoffReturns: false }, systemDb: db.ownerDb }),
+      other.number,
+      "38",
+      "37",
+    ).finally(() =>
+      db.ownerDb
+        .update(storeDeliveryMethod)
+        .set({ isActive: true })
+        .where(eq(storeDeliveryMethod.storeId, storeId)),
+    )
+    expect(back.quien_lo_aprueba).toContain("Una persona del equipo lo aprueba")
+    expect(back.dile).toContain("Una persona del equipo lo confirma")
+    expect(back.dile).not.toContain("¡Listo, ya quedó!")
+    const [stuck] = await db.ownerDb
+      .select()
+      .from(returnCase)
+      .where(eq(returnCase.orderId, other.id))
+    expect(stuck).toMatchObject({ state: "solicitado", exchangeOrderId: null })
     await db.ownerDb
       .update(storeAgent)
       .set({ handoffReturns: true })

@@ -414,6 +414,10 @@ function conditionsOf(policy: ReturnPolicy): string[] {
 /** «Pasó el plazo…» → «pasó el plazo…», para seguir una frase. */
 export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 
+/** Cómo termina lo que Sofi le dice: lo aprueba una persona, o ya quedó (Sofi sola). */
+export const PERSON_WORDS = "Una persona del equipo lo confirma y te aviso por aquí."
+export const DONE_WORDS = "¡Listo, ya quedó!"
+
 const listOf = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`
 
@@ -503,11 +507,7 @@ export function sofiWords(policy: ReturnPolicy, check: PolicyCheck, ctx: WordsCo
       `Mándalo por ${ctx.agency || "agencia"} a nombre de ${ctx.storeName} y pásame el número de envío.`,
     )
   else parts.push("Puedes traerlo a la tienda.")
-  parts.push(
-    ctx.personApproves
-      ? "Una persona del equipo lo confirma y te aviso por aquí."
-      : "¡Listo, ya quedó!",
-  )
+  parts.push(ctx.personApproves ? PERSON_WORDS : DONE_WORDS)
   return parts.filter(Boolean).join(" ").replace(/\s+/g, " ").replace(/\.\./g, ".").trim()
 }
 

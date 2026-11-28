@@ -673,6 +673,7 @@ async function turn(deps: SofiDeps, storeId: string, loaded: Loaded): Promise<An
   } else {
     const ctx: SofiToolContext = {
       appDb: deps.appDb,
+      systemDb: deps.lockDb,
       storeId,
       conversationId: conv.id,
       test,

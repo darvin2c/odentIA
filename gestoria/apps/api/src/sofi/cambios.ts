@@ -12,8 +12,14 @@ import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { SOFI_ACTOR, withAgent } from "../agente.js"
 import { lineName, pad } from "../pedidos.js"
-import { policyLines } from "../politica.js"
-import { agentApproveIn, caseDetailIn, requestCaseIn, returnPolicyIn } from "../vueltas.js"
+import { DONE_WORDS, PERSON_WORDS, policyLines } from "../politica.js"
+import {
+  agentApproveIn,
+  caseDetailIn,
+  openAgentExchangeIn,
+  requestCaseIn,
+  returnPolicyIn,
+} from "../vueltas.js"
 import { orderOf, type SofiToolContext } from "./herramientas.js"
 import { ToolProblem } from "./problema.js"
 
@@ -146,7 +152,7 @@ export async function requestReturn(
       "Usa el variante_id que te dieron ver_pedidos o buscar_productos",
       "DATOS",
     )
-  return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
+  const asked = await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const order = await orderOf(tx, ctx, args.pedido)
     const kase = await requestCaseIn(
       tx,
@@ -193,22 +199,34 @@ export async function requestReturn(
     ])
       if (cents) ctx.trace.amounts.add(cents)
     ctx.trace.topic = `${detail.title} del ${pad(order.number)}`
-    return {
-      ok: true,
-      tema: kase.id,
-      dentro: check.inside,
-      ...(check.outside ? { fuera: check.outside.text } : {}),
-      dile: detail.sofi,
-      ...(check.noStock ? { sin_stock_ofrece_en_orden: check.noStock } : {}),
-      quien_lo_aprueba: approved
-        ? "Quedó aprobado: está dentro de la política y cuesta lo mismo."
-        : check.inside
-          ? "Una persona del equipo lo aprueba; tú sigues contestando lo demás."
-          : args.insiste
-            ? "Una persona del equipo decide si hace una excepción; tú sigues contestando lo demás."
-            : "Fuera de la política: se lo explicas con la regla. Si insiste, vuelve a usar pedir_cambio con insiste: true.",
-    }
+    return { caseId: kase.id, check, sofi: detail.sofi ?? "", approved }
   })
+  // Lo que aprobó sola se arma en ese momento, del lado del sistema (la base no la deja armarlo):
+  // si no se puede, vuelve a una persona y Sofi lo dice así. Lo que no llegue a armarse aquí lo
+  // arma la vuelta.
+  const opened =
+    asked.approved && ctx.systemDb
+      ? await openAgentExchangeIn(ctx.systemDb, ctx.storeId, asked.caseId, ctx.now).catch(
+          () => false,
+        )
+      : asked.approved
+  const { check } = asked
+  const backToPerson = asked.approved && !opened
+  return {
+    ok: true,
+    tema: asked.caseId,
+    dentro: check.inside,
+    ...(check.outside ? { fuera: check.outside.text } : {}),
+    dile: backToPerson ? asked.sofi.replace(DONE_WORDS, PERSON_WORDS) : asked.sofi,
+    ...(check.noStock ? { sin_stock_ofrece_en_orden: check.noStock } : {}),
+    quien_lo_aprueba: opened
+      ? "Quedó aprobado y armado: está dentro de la política y cuesta lo mismo."
+      : check.inside
+        ? "Una persona del equipo lo aprueba; tú sigues contestando lo demás."
+        : args.insiste
+          ? "Una persona del equipo decide si hace una excepción; tú sigues contestando lo demás."
+          : "Fuera de la política: se lo explicas con la regla. Si insiste, vuelve a usar pedir_cambio con insiste: true.",
+  }
 }
 
 /** Un reclamo, como un tema que ve una persona: la conversación sigue con Sofi. */
