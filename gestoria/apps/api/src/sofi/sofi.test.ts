@@ -1241,15 +1241,15 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
     expect(written.status).toBe(403)
     // «Probar a Sofi» y «Probar como clienta» son la misma conversación de prueba: solo Dueño y
     // Administrador (decisión del dueño del 28 nov). Ventas no la ve, ni su carrito, ni la paga.
-    const chat = `${base}/conversaciones/${test.json.id as string}`
+    const chat = `${base}/conversations/${test.json.id as string}`
     const anyId = randomUUID()
     const cart = { lines: [{ variantId: anyId, quantity: 1 }], deliveryMethodId: anyId }
     const tried = [
       await call("lucia", "GET", chat),
-      await call("lucia", "GET", `${chat}/carrito`),
-      await call("lucia", "POST", `${chat}/carrito`, cart),
-      await call("lucia", "POST", `${base}/vitrina/carrito/calcular`, cart),
-      await call("lucia", "POST", `${chat}/pagar`, { orderId: anyId, paymentMethodId: anyId }),
+      await call("lucia", "GET", `${chat}/cart`),
+      await call("lucia", "POST", `${chat}/cart`, cart),
+      await call("lucia", "POST", `${base}/storefront/cart/quote`, cart),
+      await call("lucia", "POST", `${chat}/pay`, { orderId: anyId, paymentMethodId: anyId }),
     ]
     expect(tried.map((r) => r.status)).toEqual([403, 403, 403, 403, 403])
     const save = await call("lucia", "PATCH", `${base}/sofi`, { tone: "formal", version: null })

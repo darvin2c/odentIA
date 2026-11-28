@@ -33,13 +33,13 @@ async function as(who: "rosa" | "lucia") {
   await fetch(`${ACCOUNT}/__como/${who}`, { method: "POST" })
   const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as { token: string }
   const headers = { origin: WEB, authorization: `Bearer ${token}` }
-  await fetch(`${API}/api/yo`, { headers })
+  await fetch(`${API}/api/me`, { headers })
   return headers
 }
 
 async function productId(headers: Record<string, string>, name: string) {
   const catalog = (await (
-    await fetch(`${API}/api/tiendas/${DEMO}/catalogo`, { headers })
+    await fetch(`${API}/api/stores/${DEMO}/catalog`, { headers })
   ).json()) as { products: { id: string; name: string }[] }
   return catalog.products.find((p) => p.name === name)!.id
 }
@@ -62,7 +62,7 @@ async function openPhotos(page: Page) {
 
 /** La propuesta como la sube la pantalla: la vitrina con su fondo claro transparente. */
 async function uploadProposal(headers: Record<string, string>, photoId: string) {
-  const original = await fetch(`${API}/api/tiendas/${DEMO}/fotos/${photoId}`, { headers })
+  const original = await fetch(`${API}/api/stores/${DEMO}/photos/${photoId}`, { headers })
   const { data, info } = await sharp(Buffer.from(await original.arrayBuffer()))
     .ensureAlpha()
     .raw()
@@ -72,7 +72,7 @@ async function uploadProposal(headers: Record<string, string>, photoId: string) 
     if (light > 200) data[i + 3] = 0
   }
   const png = await sharp(data, { raw: info }).png().toBuffer()
-  const sent = await fetch(`${API}/api/tiendas/${DEMO}/fotos/${photoId}/sin-fondo`, {
+  const sent = await fetch(`${API}/api/stores/${DEMO}/photos/${photoId}/remove-background`, {
     method: "POST",
     headers: { ...headers, "content-type": "image/png" },
     body: new Uint8Array(png),
@@ -108,7 +108,7 @@ for (const width of [1440, 390] as const)
     )
     if (!real) {
       const media = (await (
-        await fetch(`${API}/api/tiendas/${DEMO}/productos/${id}/medios`, { headers })
+        await fetch(`${API}/api/stores/${DEMO}/products/${id}/media`, { headers })
       ).json()) as { photos: { id: string }[] }
       await uploadProposal(headers, media.photos[0]!.id)
       await page.reload()
@@ -153,7 +153,7 @@ for (const width of [1440, 390] as const)
     await expect(page.getByRole("button", { name: "Probar como clienta" })).toHaveCount(0)
     await shot(page, `ventas-sin-probar-${width}`)
     // El servidor tampoco: Ventas recibe 403 al abrir una prueba.
-    const tried = await fetch(`${API}/api/tiendas/${DEMO}/sofi/pruebas`, {
+    const tried = await fetch(`${API}/api/stores/${DEMO}/sofi/tests`, {
       method: "POST",
       headers,
     })

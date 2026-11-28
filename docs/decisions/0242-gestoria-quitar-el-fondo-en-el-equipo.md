@@ -6,7 +6,7 @@
 ## Problema
 
 La foto sin fondo es una propuesta y la original se guarda siempre (ADR 0236, decisión 9 del lienzo
-«La ficha del producto»). El servidor ya la recibe hecha (`POST fotos/:id/sin-fondo`), pero nadie
+«La ficha del producto»). El servidor ya la recibe hecha (`POST photos/:id/remove-background`), pero nadie
 la hacía, y la Ayuda daba a entender que la proponía la IA sola. El dueño decidió el 28 nov que se
 quite solo si la persona lo pide, en su celular o su computadora.
 

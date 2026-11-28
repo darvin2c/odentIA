@@ -759,12 +759,12 @@ describe("cargar muchos", () => {
   })
 
   it("la carga es de la tienda: otra persona del catálogo la ve y la sigue, y la lista dice quién y cuándo", async () => {
-    const opened = await call("rosa", "POST", `${base}/cargas`)
+    const opened = await call("rosa", "POST", `${base}/imports`)
     const shared = opened.json.load.id as string
     onTestFinished(async () => {
-      await call("rosa", "DELETE", `${base}/cargas/${shared}`)
+      await call("rosa", "DELETE", `${base}/imports/${shared}`)
     })
-    const listed = (await call("mario", "GET", `${base}/cargas`)).json.loads
+    const listed = (await call("mario", "GET", `${base}/imports`)).json.loads
     const row = listed.find((l: { id: string }) => l.id === shared)
     expect(row).toMatchObject({
       state: "abierta",
@@ -780,7 +780,7 @@ describe("cargar muchos", () => {
     const up = await call(
       "mario",
       "POST",
-      `${base}/cargas/${shared}/fotos?archivo=bota.jpg`,
+      `${base}/imports/${shared}/photos?archivo=bota.jpg`,
       undefined,
       photo(await jpeg(90, 60, 30, 64)),
     )
@@ -788,22 +788,22 @@ describe("cargar muchos", () => {
     const named = await call(
       "mario",
       "PATCH",
-      `${base}/cargas/${shared}/productos/${up.json.photo.itemId}`,
+      `${base}/imports/${shared}/products/${up.json.photo.itemId}`,
       {
         name: "Bota de cuero",
       },
     )
     expect(named.status).toBe(200)
-    const seen = (await call("rosa", "GET", `${base}/cargas/${shared}`)).json
+    const seen = (await call("rosa", "GET", `${base}/imports/${shared}`)).json
     expect(seen.items.map((i: { name: string }) => i.name)).toEqual(["Bota de cuero"])
     expect(seen.load).toMatchObject({ createdByName: "Rosa Quispe" })
     expect(seen.load.discardsAt).toBeTruthy()
     // Ventas no cambia el catálogo: no ve ni sigue las cargas.
-    expect((await call("lucia", "GET", `${base}/cargas`)).status).toBe(403)
-    expect((await call("lucia", "GET", `${base}/cargas/${shared}`)).status).toBe(403)
+    expect((await call("lucia", "GET", `${base}/imports`)).status).toBe(403)
+    expect((await call("lucia", "GET", `${base}/imports/${shared}`)).status).toBe(403)
     expect(
       (
-        await call("lucia", "PATCH", `${base}/cargas/${shared}/productos/${up.json.photo.itemId}`, {
+        await call("lucia", "PATCH", `${base}/imports/${shared}/products/${up.json.photo.itemId}`, {
           name: "Otra",
         })
       ).status,
@@ -812,15 +812,15 @@ describe("cargar muchos", () => {
 
   it("una carga que nadie toca en 30 días se descarta sola; sus fotos van a la papelera", async () => {
     await emptyMediaTrash(db.ownerDb, storage)
-    const old = (await call("rosa", "POST", `${base}/cargas`)).json.load.id as string
-    const fresh = (await call("rosa", "POST", `${base}/cargas`)).json.load.id as string
+    const old = (await call("rosa", "POST", `${base}/imports`)).json.load.id as string
+    const fresh = (await call("rosa", "POST", `${base}/imports`)).json.load.id as string
     onTestFinished(async () => {
-      await call("rosa", "DELETE", `${base}/cargas/${fresh}`)
+      await call("rosa", "DELETE", `${base}/imports/${fresh}`)
     })
     const up = await call(
       "rosa",
       "POST",
-      `${base}/cargas/${old}/fotos?archivo=sandalia.jpg`,
+      `${base}/imports/${old}/photos?archivo=sandalia.jpg`,
       undefined,
       photo(await jpeg(10, 120, 200, 64)),
     )
@@ -837,7 +837,7 @@ describe("cargar muchos", () => {
     const before = await touchedOf(old)
     expect(
       (
-        await call("mario", "PATCH", `${base}/cargas/${old}/productos/${up.json.photo.itemId}`, {
+        await call("mario", "PATCH", `${base}/imports/${old}/products/${up.json.photo.itemId}`, {
           name: "Sandalia",
         })
       ).status,
@@ -847,7 +847,7 @@ describe("cargar muchos", () => {
     // Mirarla no la toca.
     await age(old, 31)
     await age(fresh, 29)
-    await call("mario", "GET", `${base}/cargas/${old}`)
+    await call("mario", "GET", `${base}/imports/${old}`)
     expect((await discardStaleLoads(db.ownerDb)).discarded).toBe(1)
     const [gone] = await db.ownerDb.select().from(bulkLoad).where(eq(bulkLoad.id, old))
     expect(gone).toMatchObject({ state: "descartada", finishedBy: BULK_LOAD_STALE_ACTOR })
@@ -864,7 +864,7 @@ describe("cargar muchos", () => {
     const late = await call(
       "rosa",
       "POST",
-      `${base}/cargas/${old}/fotos`,
+      `${base}/imports/${old}/photos`,
       undefined,
       photo(await jpeg(1, 2, 3, 64)),
     )

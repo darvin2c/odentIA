@@ -3,7 +3,7 @@ import type { InferenceSession } from "onnxruntime-web"
 /**
  * «Quitar el fondo» de una foto (decisión del dueño del 28 nov): solo cuando la persona lo pide, y
  * en su celular o su computadora. La foto no sale a ningún servicio: lo que se sube después es la
- * propuesta ya hecha (`POST fotos/:id/sin-fondo`), que la persona usa o deja; la original se
+ * propuesta ya hecha (`POST photos/:id/remove-background`), que la persona usa o deja; la original se
  * guarda siempre.
  *
  * Corre con ONNX Runtime Web (Microsoft, MIT) sobre la placa de video del equipo (WebGPU) y el

@@ -138,7 +138,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   sale del saldo del plan con `countPhotoLook` (`uso.contado`, `ia_fotos`): en la transacción que
   cierra la mirada, una vez, con su id como clave. Lo que no respondió y lo de `fake` no cuentan.
 - Quitar el fondo no lo hace este modelo (solo lee imágenes): lo hace el navegador de la persona
-  cuando lo pide, y el servidor recibe la propuesta ya hecha (`POST fotos/:id/sin-fondo`).
+  cuando lo pide, y el servidor recibe la propuesta ya hecha (`POST photos/:id/remove-background`).
 - En la pantalla, las propuestas usan las piezas comunes (`AiSuggestion`, `AiSuggestionBar`,
   `AiSuggestionChips`, `AiQuestion` de `@odentia/ui-patterns`): «Agregar desde fotos»
   (`apps/web/src/agregar.tsx`; en el celular, «Tomar fotos» abre la cámara), los ✦ de la ficha

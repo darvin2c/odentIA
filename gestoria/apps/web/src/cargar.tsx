@@ -605,7 +605,7 @@ function LoadView({
   // «Empezar otra carga»: para no pisar la que empezó otra persona del equipo.
   const another = useMutation({
     mutationFn: () =>
-      api<{ load: { id: string } }>(`/api/tiendas/${store.id}/cargas`, { method: "POST" }),
+      api<{ load: { id: string } }>(`/api/stores/${store.id}/imports`, { method: "POST" }),
     onSuccess: async ({ load }) => {
       await queryClient.invalidateQueries({ queryKey: LOADS_KEY(store.id) })
       onPick(load.id)

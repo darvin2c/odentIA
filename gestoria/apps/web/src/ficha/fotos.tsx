@@ -201,7 +201,7 @@ function useMediaActions() {
           : "Se hace en tu equipo, sin mandar la foto a ningún servicio.",
       })
       try {
-        const original = await api<Blob>(`/api/tiendas/${store.id}/fotos/${photoId}`, {
+        const original = await api<Blob>(`/api/stores/${store.id}/photos/${photoId}`, {
           as: "blob",
         })
         const ready = await removeBackground(original, (s) =>
@@ -212,7 +212,7 @@ function useMediaActions() {
             { id },
           ),
         )
-        await api(`/api/tiendas/${store.id}/fotos/${photoId}/sin-fondo`, {
+        await api(`/api/stores/${store.id}/photos/${photoId}/remove-background`, {
           method: "POST",
           raw: { type: ready.type, data: ready },
         })
