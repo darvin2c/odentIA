@@ -1,5 +1,13 @@
-import { accountCopy, type Db, orderCharge, orderEvent, store } from "@gestoria/db"
+import {
+  accountCopy,
+  type Db,
+  orderCharge,
+  orderChargeWaiver,
+  orderEvent,
+  store,
+} from "@gestoria/db"
 import { and, asc, eq, sql } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 
 /**
  * El cargo del viaje que no se entregó (lienzo de Pedidos, tablero 12; decisión 8; dinero). Si la
@@ -15,6 +23,10 @@ import { and, asc, eq, sql } from "drizzle-orm"
  *
  * Solo en reparto propio (por agencia el envío es otro, y en un recojo no hay viaje), y no en el
  * pedido de un cambio o una devolución, cuyo envío dice su política.
+ *
+ * Quien confirma pagos puede perdonarlo con su motivo escrito («Perdonar el cargo», `waiveCharge` de
+ * `pedidos.ts`): el cargo queda y su anulación también (`order_charge_waiver`); el saldo único deja de
+ * sumarlo.
  */
 export async function tripChargeOf(
   tx: Db,
@@ -75,27 +87,43 @@ export async function addTripChargeIn(
   })
 }
 
-/** Los cargos de un pedido, con quién los dejó: «El viaje que no se entregó · S/ 10». */
+/**
+ * Los cargos de un pedido, con quién los dejó: «El viaje que no se entregó · S/ 10». Uno perdonado
+ * trae su anulación: quién, cuándo y por qué.
+ */
 export async function chargesOfIn(tx: Db, orderId: string) {
-  return tx
+  const waivedBy = alias(accountCopy, "waived_by")
+  const rows = await tx
     .select({
       id: orderCharge.id,
       kind: orderCharge.kind,
       amountCents: orderCharge.amountCents,
       createdAt: orderCharge.createdAt,
       createdByName: accountCopy.name,
+      waivedAt: orderChargeWaiver.createdAt,
+      waivedReason: orderChargeWaiver.reason,
+      waivedByName: waivedBy.name,
     })
     .from(orderCharge)
     .leftJoin(accountCopy, eq(accountCopy.userId, orderCharge.createdBy))
+    .leftJoin(orderChargeWaiver, eq(orderChargeWaiver.chargeId, orderCharge.id))
+    .leftJoin(waivedBy, eq(waivedBy.userId, orderChargeWaiver.createdBy))
     .where(eq(orderCharge.orderId, orderId))
     .orderBy(asc(orderCharge.createdAt))
+  return rows.map(({ waivedAt, waivedReason, waivedByName, ...charge }) => ({
+    ...charge,
+    /** Perdonado: ya no se cobra (el cargo queda en el pedido). */
+    waived: waivedAt
+      ? { at: waivedAt, reason: waivedReason ?? "", byName: waivedByName ?? null }
+      : null,
+  }))
 }
 
 /**
  * Lo cobrado por viajes que no se entregaron entre dos momentos (sin `to`, hasta ahora): de lo que
  * se pagó de un pedido con cargos, la parte que pasa de su total y llega hasta sus cargos, pago por
  * pago en el orden en que se confirmaron. Es dinero que entró, pero no venta: Reportes lo resta de
- * «Vendido y cobrado». Los de prueba y los anulados no cuentan.
+ * «Vendido y cobrado». Los de prueba, los anulados y los cargos perdonados no cuentan.
  */
 export async function tripChargesCollectedIn(
   tx: Db,
@@ -109,12 +137,14 @@ export async function tripChargesCollectedIn(
       least(x.cum, x.total + x.charges) - greatest(x.cum - x.amount, x.total))), 0) as cents
     from (
       select p.amount_cents as amount, p.reviewed_at, o.total_cents as total,
-        (select sum(c.amount_cents) from order_charge c where c.order_id = o.id) as charges,
+        (select sum(c.amount_cents) from order_charge c where c.order_id = o.id
+          and not exists (select 1 from order_charge_waiver w where w.charge_id = c.id)) as charges,
         sum(p.amount_cents) over (partition by p.order_id order by p.reviewed_at, p.id) as cum
       from order_payment p join sale_order o on o.id = p.order_id
       where p.store_id = ${storeId} and p.status = 'confirmado' and o.test = false
         and o.state <> 'anulado'
-        and exists (select 1 from order_charge c where c.order_id = o.id)
+        and exists (select 1 from order_charge c where c.order_id = o.id
+          and not exists (select 1 from order_charge_waiver w where w.charge_id = c.id))
     ) x
     where x.reviewed_at >= ${from.toISOString()} ${until}`)) as { cents: string }[]
   return Number(row?.cents ?? 0)

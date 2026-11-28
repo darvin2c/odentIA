@@ -1641,8 +1641,9 @@ export const orderBalance = pgView("order_balance", {
   /** Lo que la tienda devolvió. */
   refundedCents: integer("refunded_cents").notNull(),
   /**
-   * Los cargos que se cobran (`order_charge`: el viaje que no se entregó); 0 si se anuló, porque un
-   * pedido anulado no cobra su cargo. No son venta: no van en el total.
+   * Los cargos que se cobran (`order_charge`: el viaje que no se entregó), sin los perdonados
+   * (`order_charge_waiver`); 0 si se anuló, porque un pedido anulado no cobra su cargo. No son
+   * venta: no van en el total.
    */
   chargesCents: integer("charges_cents").notNull(),
 }).existing()
@@ -1690,6 +1691,8 @@ export const ORDER_EVENT_ACTIONS = [
   "paga_con",
   "en_tienda",
   "cobro_antes",
+  // «Perdonar el cargo» del viaje (dinero): con su motivo escrito; el cargo queda.
+  "cargo_perdonado",
 ] as const
 export type OrderEventAction = (typeof ORDER_EVENT_ACTIONS)[number]
 
@@ -3288,5 +3291,47 @@ export const orderCharge = pgTable(
     }).onDelete("cascade"),
     uniqueIndex("order_charge_event_uidx").on(table.eventId),
     index("order_charge_order_idx").on(table.orderId, table.createdAt),
+  ],
+)
+
+/**
+ * «Perdonar el cargo» (dinero): quien confirma pagos deja de cobrar un cargo, con su motivo escrito,
+ * a su nombre y con la hora. No borra nada: el cargo queda y su anulación también, y el saldo único
+ * (`order_balance`) deja de sumarlo. Uno por cargo, con su línea en la historia (`event_id`). Solo se
+ * agrega: no se cambia ni se borra.
+ */
+export const orderChargeWaiver = pgTable(
+  "order_charge_waiver",
+  {
+    chargeId: uuid("charge_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    orderId: uuid("order_id").notNull(),
+    reason: text("reason").notNull(),
+    /** «Cargo perdonado» en la historia del pedido. */
+    eventId: uuid("event_id").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "order_charge_waiver_reason_check",
+      sql`length(btrim(${table.reason})) between 3 and 300`,
+    ),
+    foreignKey({
+      name: "order_charge_waiver_charge_fkey",
+      columns: [table.chargeId],
+      foreignColumns: [orderCharge.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "order_charge_waiver_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "order_charge_waiver_event_fkey",
+      columns: [table.eventId],
+      foreignColumns: [orderEvent.id],
+    }).onDelete("cascade"),
+    uniqueIndex("order_charge_waiver_event_uidx").on(table.eventId),
   ],
 )

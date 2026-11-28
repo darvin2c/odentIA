@@ -201,6 +201,8 @@ import {
   undoInput,
   undoPayment,
   unpackOrder,
+  waiveCharge,
+  waiveInput,
 } from "./pedidos.js"
 import { correctFact, factInput } from "./perfil.js"
 import { policyInput } from "./politica.js"
@@ -995,6 +997,14 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, missedInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await markMissed(deps.appDb, c.get("person"), id, orderId, input) })
+  })
+  // «Perdonar el cargo» del viaje que no se entregó (dinero), con su motivo escrito.
+  app.post("/api/tiendas/:id/pedidos/:orderId/cargos/:chargeId/perdonar", async (c) => {
+    const input = await bodyOf(c, waiveInput)
+    const { id, orderId, chargeId } = c.req.param()
+    return c.json({
+      order: await waiveCharge(deps.appDb, c.get("person"), id, orderId, chargeId, input),
+    })
   })
   // Con cuánto paga en efectivo al recibir (el vuelto), si lo dice después de armar el pedido.
   app.post("/api/tiendas/:id/pedidos/:orderId/paga-con", async (c) => {

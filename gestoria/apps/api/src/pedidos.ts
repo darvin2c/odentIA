@@ -9,6 +9,8 @@ import {
   ORDER_STATES,
   type OrderEventAction,
   type OrderState,
+  orderCharge,
+  orderChargeWaiver,
   orderEvent,
   orderPayment,
   orderRefund,
@@ -3508,6 +3510,69 @@ export async function setPaysWith(
       .where(eq(saleOrder.id, orderId))
     await logEvent(tx, storeId, orderId, person.userId, "paga_con", {
       monto: input.paysWithCents,
+    })
+    return orderDetailIn(tx, storeId, orderId)
+  })
+}
+
+/** «Perdonar el cargo»: con su motivo escrito, siempre (dinero). */
+export const waiveInput = z.object({ reason })
+
+/**
+ * «Perdonar el cargo» del viaje que no se entregó (dinero): quien confirma pagos deja de cobrarlo, con
+ * su motivo escrito, a su nombre y con la hora. No se borra nada: el cargo queda y su anulación
+ * también (`order_charge_waiver`), con su línea en la historia; el saldo único deja de sumarlo. Si ya
+ * lo había pagado, lo pagado de más queda a su favor, como cualquier pago que sobra.
+ */
+export async function waiveCharge(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  chargeId: string,
+  input: z.infer<typeof waiveInput>,
+) {
+  uuidOr404(orderId)
+  uuidOr404(chargeId)
+  return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+    const order = await lockOrder(tx, storeId, orderId)
+    if (order.state === "anulado")
+      throw new StoreError(
+        409,
+        "CANCELLED",
+        `El pedido ${pad(order.number)} está anulado: su cargo ya no se cobra.`,
+      )
+    const [charge] = await tx
+      .select({ amountCents: orderCharge.amountCents, waived: orderChargeWaiver.chargeId })
+      .from(orderCharge)
+      .leftJoin(orderChargeWaiver, eq(orderChargeWaiver.chargeId, orderCharge.id))
+      .where(
+        and(
+          eq(orderCharge.id, chargeId),
+          eq(orderCharge.orderId, orderId),
+          eq(orderCharge.storeId, storeId),
+        ),
+      )
+    if (!charge) throw new StoreError(404, "NOT_FOUND", "Ese cargo ya no está")
+    if (charge.waived)
+      throw new StoreError(409, "ALREADY_WAIVED", "Ese cargo ya se perdonó: no se cobra.")
+    const [event] = await tx
+      .insert(orderEvent)
+      .values({
+        storeId,
+        orderId,
+        actorUserId: person.userId,
+        action: "cargo_perdonado",
+        detail: { cargo: charge.amountCents, motivo: input.reason },
+      })
+      .returning({ id: orderEvent.id })
+    await tx.insert(orderChargeWaiver).values({
+      chargeId,
+      storeId,
+      orderId,
+      reason: input.reason,
+      eventId: event!.id,
+      createdBy: person.userId,
     })
     return orderDetailIn(tx, storeId, orderId)
   })

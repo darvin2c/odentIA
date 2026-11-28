@@ -23,7 +23,7 @@ import {
   storePaymentLink,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SOFI_ACTOR, withAgent } from "./agente.js"
@@ -926,6 +926,68 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     expect(
       twice.json.order.events.findLast((e: Json) => e.action === "no_entregado").detail,
     ).toMatchObject({ repite: true })
+  })
+
+  it("«No se entregó» dice antes de guardar el aviso y el cargo que dejaría, sin guardar nada", async () => {
+    const made = await create({ customerName: "Melissa Antes" })
+    await withCourier(made.id, "Jhon")
+    await shipped(made.id)
+    const back = await call("lucia", "POST", `${base}/pedidos/${made.id}/aviso`, {
+      tipo: "no_entregado",
+      motive: "no_quiso",
+    })
+    expect(back.status).toBe(200)
+    expect(back.json.tripCents).toBe(1000)
+    expect(back.json.text).toMatch(/^Melissa, Jhon no pudo dejarte tu pedido \d+ y vuelve a la tienda/)
+    const away = await call("lucia", "POST", `${base}/pedidos/${made.id}/aviso`, {
+      tipo: "no_entregado",
+      motive: "no_estaba",
+      deliverOn: dayAfter(1),
+    })
+    expect(away.json.text).toMatch(/^No te encontramos, Melissa\. Te llevamos tu pedido/)
+    // Nada se guardó.
+    const seen = await detail(made.id)
+    expect(seen.charges).toHaveLength(0)
+    expect(seen.state).toBe("en_camino")
+  })
+
+  it("dinero: «Perdonar el cargo» con su motivo, por quien confirma pagos; el cargo queda", async () => {
+    const made = await create({ customerName: "Melissa Perdón" })
+    await withCourier(made.id, "Jhon")
+    await shipped(made.id)
+    const missed = await call("lucia", "POST", `${base}/pedidos/${made.id}/no-se-entrego`, {
+      motive: "no_quiso",
+    })
+    const charge = missed.json.order.charges[0] as Json
+    expect(missed.json.order.balance).toMatchObject({ chargesCents: 1000, dueCents: 14900 })
+    const path = `${base}/pedidos/${made.id}/cargos/${charge.id}/perdonar`
+    // Sin motivo escrito, no.
+    const blank = await call("rosa", "POST", path, { reason: "  " })
+    expect(blank.status).toBe(400)
+    const done = await call("lucia", "POST", path, { reason: "La dirección la anotamos mal" })
+    expect(done.status).toBe(200)
+    const o = done.json.order
+    expect(o.charges).toHaveLength(1)
+    expect(o.charges[0].waived).toMatchObject({
+      reason: "La dirección la anotamos mal",
+      byName: people.lucia.name,
+    })
+    expect(o.balance).toMatchObject({ chargesCents: 0, dueCents: 13900 })
+    expect(o.events.findLast((e: Json) => e.action === "cargo_perdonado").detail).toMatchObject({
+      cargo: 1000,
+      motivo: "La dirección la anotamos mal",
+    })
+    // Una vez: perdonado, ya no se perdona otra vez.
+    const again = await call("lucia", "POST", path, { reason: "Otra vez" })
+    expect(again.status).toBe(409)
+    expect(again.json.error.code).toBe("ALREADY_WAIVED")
+    // Lo perdonado no se borra: la base no lo deja.
+    await expect(
+      withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+        tx.execute(sql`delete from order_charge_waiver where charge_id = ${charge.id}`),
+      ),
+    ).rejects.toThrow()
+    expect((await detail(made.id)).charges[0].waived).not.toBeNull()
   })
 
   it("la primera vez lo asume la tienda; si lo asume siempre, no hay cargo; si se anula, no se cobra", async () => {

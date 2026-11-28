@@ -414,6 +414,20 @@
       "when": 1795885122026,
       "tag": "0089_reglas_cargo_y_cierre",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795889765587,
+      "tag": "0090_perdonar_el_cargo",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795889781685,
+      "tag": "0091_reglas_perdonar_el_cargo",
+      "breakpoints": true
     }
   ]
 }
