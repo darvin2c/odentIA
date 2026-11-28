@@ -16,7 +16,6 @@ import {
   type ImageAdjustValue,
   LoadingState,
   renderAdjustedImage,
-  SubmitButton,
   useAppForm,
   useFieldContext,
   useFormSurface,
@@ -27,7 +26,6 @@ import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Check,
-  CircleAlert,
   CircleCheck,
   Crop,
   Eye,
@@ -63,7 +61,7 @@ import {
   pickProblem,
 } from "./lib/marca"
 import { type CatalogItem, money } from "./lib/tienda"
-import { Photo, shrinkPhoto } from "./piezas"
+import { FormSection, Photo, shrinkPhoto, UnsavedBar } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -376,7 +374,7 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
             >
               <DraftGuard dirty={dirty && canEdit} />
               <div className="flex min-w-0 flex-col gap-5">
-                <Section title="Logo">
+                <FormSection title="Logo">
                   <form.AppField name="logo">
                     {(field) => (
                       <LogoField
@@ -395,9 +393,9 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
                       />
                     )}
                   </form.AppField>
-                </Section>
+                </FormSection>
 
-                <Section
+                <FormSection
                   title="Color de tu marca"
                   description="Pinta los botones y enlaces de tu catálogo y tu gestorIA."
                 >
@@ -412,9 +410,9 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
                       </form.AppField>
                     }
                   />
-                </Section>
+                </FormSection>
 
-                <Section
+                <FormSection
                   title="Portada"
                   description="Va arriba en tu catálogo y en la vista previa de tu link."
                 >
@@ -435,9 +433,9 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
                       )}
                     </form.AppField>
                   </div>
-                </Section>
+                </FormSection>
 
-                <Section title="Tu nombre y tu link">
+                <FormSection title="Tu nombre y tu link">
                   <div className="flex flex-col gap-5">
                     <form.AppField name="publicName">
                       {(field) => (
@@ -463,7 +461,7 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
                       )}
                     </form.AppField>
                   </div>
-                </Section>
+                </FormSection>
 
                 <Button
                   type="button"
@@ -476,39 +474,7 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
                 </Button>
 
                 {canEdit && dirty ? (
-                  <section
-                    aria-label="Cambios sin guardar"
-                    className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl bg-foreground p-3 pl-4 text-background shadow-lg"
-                  >
-                    <span className="w-full text-sm font-medium sm:mr-auto sm:w-auto">
-                      Tienes cambios sin guardar
-                    </span>
-                    {error ? (
-                      <span
-                        role="alert"
-                        className="basis-full text-sm text-background/90 sm:order-first"
-                      >
-                        <CircleAlert aria-hidden className="mr-1.5 inline size-4" />
-                        {error}
-                      </span>
-                    ) : null}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-11 flex-1 border-background/30 bg-transparent text-background hover:bg-background/10 hover:text-background sm:flex-none"
-                      disabled={isSubmitting}
-                      onClick={() => form.reset()}
-                    >
-                      Descartar
-                    </Button>
-                    <SubmitButton
-                      type="submit"
-                      className="min-h-11 flex-1 sm:flex-none"
-                      pending={isSubmitting}
-                    >
-                      Guardar
-                    </SubmitButton>
-                  </section>
+                  <UnsavedBar error={error} pending={isSubmitting} onDiscard={() => form.reset()} />
                 ) : null}
               </div>
 
@@ -549,32 +515,6 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
         )
       }}
     </form.Subscribe>
-  )
-}
-
-function Section({
-  title,
-  description,
-  children,
-}: {
-  title: string
-  description?: string
-  children: ReactNode
-}) {
-  const id = useId()
-  return (
-    <section
-      aria-labelledby={id}
-      className="elevated flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 sm:p-5"
-    >
-      <div className="flex flex-col gap-0.5">
-        <h2 id={id} className="text-base font-semibold">
-          {title}
-        </h2>
-        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
-      </div>
-      {children}
-    </section>
   )
 }
 
