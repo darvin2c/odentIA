@@ -34,8 +34,9 @@ import {
  *   el de siempre en Centro y Lima Moderna (también pasan a «Preparando» los demás de hoy): toca
  *   «Empacar». Para el de Fiorella, hoy a Lima Sur, no hay nadie de siempre: queda «Elegir cómo
  *   sale» en «Te toca».
- * - Carla le compró a Sofi por Instagram y mandó su Yape («Ya te yapeé 👍»): espera «Ver y
- *   confirmar» (la página del pedido, su cajón y «¿Cuánto llegó?»).
+ * - Carla le compró a Sofi por Instagram y mandó su Yape («Ya te yapeé 👍»): Sofi lo anotó por lo
+ *   que dice la captura, S/ 74 de un pedido de S/ 101, y espera «Ver y confirmar» (la página del
+ *   pedido, su cajón y «¿Cuánto llegó?»). Al confirmarlo, Sofi deja el aviso por los S/ 27.
  * - Pamela mandó un Yape de S/ 101 y llegaron S/ 74: Rosa confirmó lo que llegó y Sofi le pidió los
  *   S/ 27 que faltan. La pasarela de la demo está en modo prueba, así que se los pide por Yape (con
  *   la pasarela cobrando de verdad, le dejaría su link).
@@ -171,13 +172,14 @@ export async function seedDemoOrderInside(tx: Db, storeId: string): Promise<void
   await tx.update(saleOrder).set({ createdAt: armed }).where(eq(saleOrder.id, carla.id))
   await tx.update(orderEvent).set({ createdAt: armed }).where(eq(orderEvent.orderId, carla.id))
   await said("Ya te yapeé 👍", 5)
-  // La captura es una imagen de ejemplo (dice «EJEMPLO»), como la que mandaría la clienta.
+  // La captura es una imagen de ejemplo (dice «EJEMPLO»), como la que mandaría la clienta: dice
+  // S/ 74 y Sofi la anota por eso (como el prototipo), menos que el pedido.
   await addReceiptIn(
     tx,
     storeId,
     SOFI_ACTOR,
     carla.id,
-    { amountCents: carla.totalCents, operation: "0482113" },
+    { amountCents: 7400, operation: "0482113" },
     new Uint8Array(readFileSync(new URL("./semilla-captura.png", import.meta.url))),
     "image/png",
   )

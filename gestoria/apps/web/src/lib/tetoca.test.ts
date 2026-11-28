@@ -14,7 +14,7 @@ describe("«Te toca» de un pedido", () => {
       orderId: "o-1",
       number: "0164",
       customer: "Carla Mendoza",
-      amountCents: 10100,
+      amountCents: 7400,
       method: "Yape",
       byLink: false,
       at: "2026-11-28T15:00:00Z",
@@ -23,12 +23,37 @@ describe("«Te toca» de un pedido", () => {
       paymentId: "p-1",
     }
     expect(taskOf(pago, money, today)).toEqual({
-      text: "Confirma el Yape de Carla: la captura dice S/ 101 y el pedido es S/ 101.",
+      text: "Confirma el Yape de Carla: la captura dice S/ 74 y el pedido es S/ 101.",
       button: "Ver y confirmar",
       action: "confirmar",
     })
-    // Con una parte ya pagada, dice lo que falta.
-    expect(taskOf({ ...pago, confirmedCents: 8000 }, money, today).text).toContain("ya pagó S/ 80")
+    // Con una parte ya pagada, dice lo que ya pagó.
+    expect(taskOf({ ...pago, amountCents: 2000, confirmedCents: 8000 }, money, today).text).toBe(
+      "Confirma el Yape de Carla: la captura dice S/ 20 y el pedido es S/ 101; ya pagó S/ 80.",
+    )
+  })
+
+  it("si la captura dice justo lo que falta, no repite las cifras", () => {
+    const pago: OrderToDo = {
+      kind: "pago",
+      when: "ahora",
+      orderId: "o-1",
+      number: "0164",
+      customer: "Carla Mendoza",
+      amountCents: 10100,
+      method: "Yape",
+      byLink: false,
+      at: "2026-11-28T15:00:00Z",
+      totalCents: 10100,
+      confirmedCents: 0,
+      paymentId: "p-1",
+    }
+    expect(taskOf(pago, money, today).text).toBe(
+      "Confirma el Yape de Carla: mira tu app y confirma lo que llegó.",
+    )
+    expect(taskOf({ ...pago, amountCents: 2100, confirmedCents: 8000 }, money, today).text).toBe(
+      "Confirma el Yape de Carla por lo que faltaba: mira tu app y confirma lo que llegó.",
+    )
   })
 
   it("empacar dice con quién sale; por agencia, después, su número de envío", () => {

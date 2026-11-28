@@ -61,14 +61,21 @@ const shortAgency = (agency: string | null) => agency?.trim().split(/\s+/)[0] ??
 export function taskOf(item: OrderToDo, money: (cents: number) => string, today: string): Task {
   const day = (date: string | null) => (date ? dayName(date, today) : "hoy")
   switch (item.kind) {
-    case "pago":
+    case "pago": {
+      const who = first(item.customer)
+      // Si la captura dice justo lo que falta, no se repiten las cifras (como el prototipo); si
+      // no, se dicen las dos para mirarlas antes de abrir.
+      const exact = item.amountCents === item.totalCents - item.confirmedCents
       return {
         text: item.byLink
-          ? `${first(item.customer)} pagó ${money(item.amountCents)} por el link y no coincide con el pedido: revísalo.`
-          : `Confirma el ${item.method} de ${first(item.customer)}: la captura dice ${money(item.amountCents)} y el pedido es ${money(item.totalCents)}${item.confirmedCents > 0 ? `; ya pagó ${money(item.confirmedCents)}` : ""}.`,
+          ? `${who} pagó ${money(item.amountCents)} por el link y no coincide con el pedido: revísalo.`
+          : exact
+            ? `Confirma el ${item.method} de ${who}${item.confirmedCents > 0 ? " por lo que faltaba" : ""}: mira tu app y confirma lo que llegó.`
+            : `Confirma el ${item.method} de ${who}: la captura dice ${money(item.amountCents)} y el pedido es ${money(item.totalCents)}${item.confirmedCents > 0 ? `; ya pagó ${money(item.confirmedCents)}` : ""}.`,
         button: "Ver y confirmar",
         action: "confirmar",
       }
+    }
     case "empacar":
       return {
         text:
