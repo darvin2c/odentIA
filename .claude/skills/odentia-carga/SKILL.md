@@ -32,7 +32,7 @@ Corre la orden dentro del contenedor de la API por SSH (`vps`), con la base, el 
 | `pacientes-ensayo <slug> <plan.json>` | Lo que haría la carga de pacientes, y quién ya estaba | No |
 | `pacientes-cargar <slug> <plan.json>` | La carga entera, por tandas; repetirla no duplica | Sí |
 | `citas-ensayo <slug> <citas.json>` | Lo que haría la carga de las citas: cuáles entran, esperan, ya pasaron o no caben, y a cuántos pacientes les llegará el recordatorio y por dónde | No |
-| `citas-cargar <slug> <citas.json>` | La carga de las citas, por tandas, sin avisos; repetirla no duplica | Sí |
+| `citas-cargar <slug> <citas.json>` | La carga de las citas, por tandas, sin el aviso de «reservada» (los recordatorios, los de siempre); repetirla no duplica | Sí |
 | `informe-ver <slug> <informe.json>` | A quién va, el asunto, las hojas y si ese número ya salió | No |
 | `informe-enviar <slug> <informe.json>` | El informe con su PDF, una sola vez; el PDF queda guardado | Sí |
 | `informe-registrar <slug> <informe.json> --enviado-el <AAAA-MM-DD>` | Deja en el registro un informe que salió por otra vía, sin enviarlo | Sí |
@@ -172,6 +172,7 @@ La víspera de empezar a agendar en odentIA, con los pacientes y la configuraci�
      "cutoff": "2026-12-01",              // el día de corte: lo de antes no se carga
      "files": [{
        "path": "agenda.xlsx",
+       "key": "N° cita",                  // la clave de cada cita en su sistema: sin ella, otra exportación con otra hora entra como cita nueva
        "patientKeyPrefix": "",            // el mismo keyPrefix que llevó su número de historia al cargar pacientes
        "columns": {
          "patientKey": "N° HC",           // o patientDocType y patientDocNumber
@@ -195,12 +196,12 @@ La víspera de empezar a agendar en odentIA, con los pacientes y la configuraci�
    - `espera`: quien atiende todavía no aceptó su invitación. Dice cuándo vence y su primera cita. Entra al repetir el plan después de que acepte; si venció, se reenvía cargando otra vez la configuración.
    - `ya_paso`: su hora ya pasó.
    - `ya_esta`: la clínica ya la registró a mano.
-   - `decide`: el mismo paciente ya tiene otra cita ese día con quien atiende, o la clínica ya movió la que se cargó. Lo decide una persona con la clínica.
+   - `decide`: lo decide una persona con la clínica, en la agenda de odentIA. Pasa cuando el mismo paciente ya tiene otra cita ese día con quien atiende; cuando la clínica ya movió, cerró o borró la que se cargó; cuando cambió de sede o de paciente en el archivo, o cuando una cita cargada ya no viene en el archivo. Si la cancelaron en su sistema anterior, se cancela en odentIA: si no, sigue en pie y recibe sus recordatorios.
    - `error`: no cabe en el horario, choca con otra cita, el paciente no está cargado o la sede o la unidad no existen. Se corrige en la configuración o en el mapa, no forzando la agenda.
 
-   También dice a cuántos pacientes les llegará el recordatorio de siempre y por dónde (WhatsApp o correo). **Eso va en el plan que aprueba la clínica**, con su número: «Recibirán el recordatorio un día antes N pacientes por WhatsApp».
+   También dice a cuántos pacientes les llegarán los recordatorios de siempre y por dónde (WhatsApp o correo), con lo que la clínica tiene encendido hoy: `ninguno` es que hoy no les llegaría (sin canal, sin permiso o con «Recordar la cita» o los agentes apagados), y puede cambiar cuando los encienda. **Eso va en el plan que aprueba la clínica**, con su número: «Hoy recibirían los recordatorios de siempre N pacientes por WhatsApp y M por correo».
 5. **Cargar** con `citas-cargar`, aprobado el plan. No avisa «tu cita quedó reservada», no mueve oportunidades ni pasa por encima del horario o de otra cita. Repetirla no duplica. Si la cita cambió en el archivo, se mueve sin avisar, salvo que la clínica ya la haya tocado: entonces sale `decide`.
-6. **Comprobar:** volver a ensayar da todo `cargada` (o `espera` lo de quien no entró). En la agenda, la cita dice «Salió de: Tu sistema anterior» y su motivo.
+6. **Comprobar:** volver a ensayar da `cargada` en todo lo que entró; lo demás repite su motivo (`espera`, `ya_paso`, `ya_esta`, `decide`, `error`). En la agenda, la cita dice «Salió de: Tu sistema anterior» y su motivo.
 
 ## La configuración de la clínica
 
