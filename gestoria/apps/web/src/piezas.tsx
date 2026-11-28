@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import { ImageOff, ScanSearch, TriangleAlert } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { api } from "./lib/api"
-import type { CheckDifference, OrderPayment } from "./lib/pedidos"
+import type { CheckDifference, CheckField, OrderPayment } from "./lib/pedidos"
 import { money } from "./lib/tienda"
 
 /**
@@ -172,6 +172,19 @@ const DIFFERENCE_TEXT: Record<CheckDifference, (payment: OrderPayment, cur: stri
   fecha: () => "la fecha no parece de este pedido",
 }
 
+const FIELD_WORD: Record<CheckField, string> = {
+  monto: "el monto",
+  titular: "el nombre",
+  fecha: "la fecha",
+}
+const FIELDS: CheckField[] = ["monto", "titular", "fecha"]
+
+/** «el monto, el nombre y la fecha», o «el monto ni la fecha» con `ni`. */
+function wordsOf(fields: CheckField[], last: "y" | "ni") {
+  const words = fields.map((f) => FIELD_WORD[f])
+  return words.length > 1 ? `${words.slice(0, -1).join(", ")} ${last} ${words.at(-1)}` : words[0]
+}
+
 const STATUS_WORD: Record<OrderPayment["status"], string> = {
   por_confirmar: "por confirmar",
   confirmado: "confirmado",
@@ -198,8 +211,15 @@ export function ReceiptCheckNote({
   if (!check && payment.repeated.length === 0) return null
   const proof = "Confírmalo solo si el pago está en la cuenta de la tienda."
   const differences = check?.state === "leida" ? check.differences : []
+  const checked = check?.state === "leida" ? check.checked : []
+  // Lo que no se leyó se dice: nunca se da por revisado lo que no se comparó.
+  const unread = FIELDS.filter((f) => !checked.includes(f))
+  const unreadText = unread.length ? ` No se pudo leer ${wordsOf(unread, "ni")}.` : ""
   const warn =
-    differences.length > 0 || check?.state === "no_se_pudo" || payment.repeated.length > 0
+    differences.length > 0 ||
+    check?.state === "no_se_pudo" ||
+    (check?.state === "leida" && checked.length === 0) ||
+    payment.repeated.length > 0
   return (
     <div
       id={id}
@@ -228,13 +248,16 @@ export function ReceiptCheckNote({
           differences.length ? (
             <p>
               En la captura se ve distinto:{" "}
-              {differences.map((d) => DIFFERENCE_TEXT[d](payment, currency)).join("; ")}. {proof}
+              {differences.map((d) => DIFFERENCE_TEXT[d](payment, currency)).join("; ")}.
+              {unreadText} {proof}
             </p>
-          ) : (
+          ) : checked.length ? (
             <p>
-              Lectura de la captura: no se ve nada distinto en el monto, el nombre ni la fecha.{" "}
+              Lectura de la captura: no se ve nada distinto en {wordsOf(checked, "ni")}.{unreadText}{" "}
               {proof}
             </p>
+          ) : (
+            <p>No se pudo leer el monto, el nombre ni la fecha de la captura: mírala tú. {proof}</p>
           )
         ) : null}
       </div>

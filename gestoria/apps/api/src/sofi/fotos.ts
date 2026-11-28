@@ -18,13 +18,15 @@ import {
   conversationPhoto,
   conversationPhotoLook,
   type Db,
+  orderPayment,
   type PhotoLookKind,
   product,
 } from "@gestoria/db"
-import { and, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import sharp from "sharp"
 import type { ReceiptReader } from "../captura.js"
 import { JEV_MAX_SIDE, JEV_MIN_SIDE, type JevClient } from "./jev.js"
+import { addUsage, NO_USAGE, type Usage } from "./modelo.js"
 
 export interface PhotoDeps {
   /** El lector de capturas (dice si es un pago); null sin modelo. */
@@ -134,7 +136,7 @@ export async function lookAtPhotos(
   deps: PhotoDeps,
   storeId: string,
   conversationId: string,
-): Promise<number> {
+): Promise<{ looked: number; usage: Usage; jevCalls: number }> {
   const waiting = await ownerDb
     .select({
       id: conversationPhoto.id,
@@ -154,7 +156,9 @@ export async function lookAtPhotos(
     )
     .orderBy(desc(conversationMessage.seq))
     .limit(LOOK_LIMIT)
-  if (waiting.length === 0) return 0
+  let usage: Usage = NO_USAGE
+  let jevCalls = 0
+  if (waiting.length === 0) return { looked: 0, usage, jevCalls }
   // Los productos que se venden (también los agotados), los más nuevos primero.
   const products = deps.jev
     ? await ownerDb
@@ -190,6 +194,7 @@ export async function lookAtPhotos(
     if (deps.reader) {
       try {
         const read = await deps.reader.read({ type: photo.contentType, bytes: photo.data })
+        if (read.usage) usage = addUsage(usage, read.usage)
         used.push(deps.reader.name)
         if (read.isPayment === true) kind = "pago"
       } catch (error) {
@@ -205,6 +210,7 @@ export async function lookAtPhotos(
         : null
     if (kind !== "pago" && deps.jev && seen && products.length > 0) {
       try {
+        jevCalls += 1
         const chosen = await deps.jev.choose({
           image: seen,
           instructions:
@@ -235,7 +241,7 @@ export async function lookAtPhotos(
       })
       .onConflictDoNothing({ target: conversationPhotoLook.photoId })
   }
-  return waiting.length
+  return { looked: waiting.length, usage, jevCalls }
 }
 
 const TAG = "[Nota de la tienda sobre la foto, no de la clienta]"
@@ -245,9 +251,9 @@ export function noteOf(
   look: { kind: PhotoLookKind; productId: string | null; productName: string | null } | null,
 ): string {
   if (look?.kind === "producto" && look.productId && look.productName)
-    return `${TAG} La clienta mandó una foto que se parece a «${look.productName}» (producto_id ${look.productId}). Búscalo con buscar_productos, muéstraselo con su precio y su foto (mostrar_foto) y pregúntale si es ese. No armes un pedido por la foto: ella confirma el producto, la talla y el color. Si dice que no es, no insistas: dile que ese modelo no lo tienes.`
+    return `${TAG} La clienta mandó una foto que se parece a «${look.productName}» (producto_id ${look.productId}). Búscalo con buscar_productos, muéstraselo con su precio y su foto (mostrar_foto) y pregúntale si es ese. No armes un pedido por la foto: ella confirma el producto, la talla y el color. Si dice que no es, no insistas: pregúntale cuál busca o pásalo a una persona del equipo. No le digas que no lo hay: Jev solo compara con una parte del catálogo.`
   if (look?.kind === "ninguno")
-    return `${TAG} La clienta mandó una foto que no se parece a ningún producto de la tienda. Díselo con amabilidad («ese modelo no lo tengo»). Si le ofreces algo parecido, dilo como otra cosa, con su precio, nunca como si fuera lo mismo.`
+    return `${TAG} La clienta mandó una foto que no se reconoció en el catálogo. No le digas que no lo hay: pregúntale qué producto busca (el nombre, el color, la talla) y búscalo con buscar_productos, o pásalo a una persona del equipo. Si le ofreces algo parecido, dilo como otra cosa, con su precio, nunca como si fuera lo mismo.`
   if (look?.kind === "pago")
     return `${TAG} La clienta mandó una foto que parece la captura de un pago. Si tiene un pedido por pagar en esta conversación, anótala con anotar_pago y con_la_foto: true. Si no dijo el monto, no lo pongas: se anota lo que falta cobrar. Una persona del equipo la revisa.`
   return `${TAG} La clienta mandó una foto que no se pudo mirar. Pregúntale qué producto busca o qué quiere con la foto.`
@@ -272,29 +278,51 @@ export async function photoNotesIn(tx: Db, storeId: string, messageIds: string[]
     .where(
       and(eq(conversationPhoto.storeId, storeId), inArray(conversationPhoto.messageId, messageIds)),
     )
-  return new Map(
+  const notes = new Map(
     rows.map((r) => [
       r.messageId,
       noteOf(r.kind ? { kind: r.kind, productId: r.productId, productName: r.productName } : null),
     ]),
   )
+  // Un mensaje que trajo una foto que no se pudo bajar ni guardar (WhatsApp): también lleva nota.
+  const lost = await tx
+    .select({ id: conversationMessage.id })
+    .from(conversationMessage)
+    .where(
+      and(
+        eq(conversationMessage.storeId, storeId),
+        inArray(conversationMessage.id, messageIds),
+        sql`${conversationMessage.detail} ->> 'foto' = 'true'`,
+      ),
+    )
+  for (const m of lost) if (!notes.has(m.id)) notes.set(m.id, noteOf(null))
+  return notes
 }
 
 /** La última foto de la clienta que parece una captura, en esta conversación (para anotar_pago). */
 export async function lastReceiptPhotoIn(tx: Db, storeId: string, conversationId: string) {
+  // Solo la última foto que mandó la clienta, si se vio como un pago y su imagen no está ya en
+  // un pago de la tienda: nunca una captura vieja que ya se anotó, aunque la nueva no se pudiera
+  // mirar.
   const [row] = await tx
-    .select({ contentType: conversationPhoto.contentType, data: conversationPhoto.data })
+    .select({
+      contentType: conversationPhoto.contentType,
+      data: conversationPhoto.data,
+      kind: conversationPhotoLook.kind,
+      used: sql<boolean>`exists (select 1 from ${orderPayment} where ${orderPayment.storeId} = ${storeId} and ${orderPayment.photoSha256} = sha256(${conversationPhoto.data}))`,
+    })
     .from(conversationPhoto)
     .innerJoin(conversationMessage, eq(conversationMessage.id, conversationPhoto.messageId))
-    .innerJoin(conversationPhotoLook, eq(conversationPhotoLook.photoId, conversationPhoto.id))
+    .leftJoin(conversationPhotoLook, eq(conversationPhotoLook.photoId, conversationPhoto.id))
     .where(
       and(
         eq(conversationPhoto.storeId, storeId),
         eq(conversationMessage.conversationId, conversationId),
-        eq(conversationPhotoLook.kind, "pago"),
+        eq(conversationMessage.author, "cliente"),
       ),
     )
     .orderBy(desc(conversationMessage.seq))
     .limit(1)
-  return row ?? null
+  if (!row || row.kind !== "pago" || row.used) return null
+  return { contentType: row.contentType, data: row.data }
 }

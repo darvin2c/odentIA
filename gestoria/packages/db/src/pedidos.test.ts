@@ -177,6 +177,20 @@ describe("los pedidos de cada tienda", () => {
           .where(eq(orderPayment.orderId, orderId)),
       ),
     ).rejects.toThrow()
+    // Confirmar no cambia de paso el monto ni la operación: se corrigen aparte.
+    await expect(
+      inRosa((tx) =>
+        tx
+          .update(orderPayment)
+          .set({
+            status: "confirmado",
+            reviewedBy: rosa.userId,
+            reviewedAt: new Date(),
+            amountCents: 1,
+          })
+          .where(eq(orderPayment.orderId, orderId)),
+      ),
+    ).rejects.toThrow()
     // «Corregir lo anotado» cambia solo el monto y la operación de una captura por confirmar: ni
     // un monto en cero, ni de paso la nota.
     await expect(

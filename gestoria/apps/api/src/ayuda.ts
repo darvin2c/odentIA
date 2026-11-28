@@ -304,7 +304,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "sofi-foto-de-la-clienta",
         q: "¿Qué hace Sofi si la clienta le manda una foto?",
         a: [
-          "Si es la foto de un producto que quiere comprar, gestorIA busca en tu catálogo el que más se parece, por su nombre, su categoría y sus colores. Sofi le muestra ese producto con su foto y su precio y le pregunta si es ese: nunca arma un pedido por la foto, la clienta confirma el producto, la talla y el color. Si no se parece a nada de tu tienda, Sofi le dice que ese modelo no lo tienes.",
+          "Si es la foto de un producto que quiere comprar, gestorIA busca en tu catálogo el que más se parece, por su nombre, su categoría y sus colores. Sofi le muestra ese producto con su foto y su precio y le pregunta si es ese: nunca arma un pedido por la foto, la clienta confirma el producto, la talla y el color. Si no la reconoce en tu catálogo, Sofi le pregunta qué producto busca o pasa la conversación a alguien del equipo: nunca le dice que no lo tienes.",
           "Si es la captura de un pago y tiene un pedido por pagar, Sofi la anota en ese pedido con la imagen, para que alguien del equipo la confirme. Si la clienta no dijo el monto, anota lo que falta cobrar y se lo dice.",
           "Lo pruebas en «Probar a Sofi» con el botón de la foto. Para que reconozca productos, tus productos necesitan un nombre claro y, si tienen, sus colores.",
         ],

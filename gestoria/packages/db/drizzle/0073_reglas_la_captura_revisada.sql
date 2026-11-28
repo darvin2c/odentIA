@@ -19,11 +19,14 @@ CREATE POLICY order_payment_correct ON order_payment FOR UPDATE TO gestoria_app
 CREATE OR REPLACE FUNCTION order_payment_step() RETURNS trigger
   LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
-  IF OLD.status = 'por_confirmar' AND NEW.status IN ('confirmado', 'no_coincide') THEN
+  -- Revisar y deshacer no cambian lo anotado: el monto y la operación se corrigen aparte.
+  IF OLD.status = 'por_confirmar' AND NEW.status IN ('confirmado', 'no_coincide')
+    AND NEW.amount_cents = OLD.amount_cents AND NEW.operation IS NOT DISTINCT FROM OLD.operation THEN
     RETURN NEW;
   END IF;
   IF OLD.status = 'confirmado' AND OLD.kind = 'comprobante' AND NEW.status = 'por_confirmar'
-    AND NEW.reviewed_by IS NULL AND NEW.reviewed_at IS NULL THEN
+    AND NEW.reviewed_by IS NULL AND NEW.reviewed_at IS NULL
+    AND NEW.amount_cents = OLD.amount_cents AND NEW.operation IS NOT DISTINCT FROM OLD.operation THEN
     RETURN NEW;
   END IF;
   -- Corregir lo anotado: solo el monto y el número de operación de una captura por confirmar.

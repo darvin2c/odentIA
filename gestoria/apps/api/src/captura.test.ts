@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { differencesOf, parseRead, receiptReaderOf, toHolderOf } from "./captura.js"
+import { checkedOf, differencesOf, parseRead, receiptReaderOf, toHolderOf } from "./captura.js"
 import { scriptedModel } from "./sofi/modelo.js"
 
 describe("leer la captura a ciegas", () => {
@@ -13,7 +13,7 @@ describe("leer la captura a ciegas", () => {
       type: "image/png",
       bytes: new Uint8Array([1, 2, 3]),
     })
-    expect(read).toEqual({
+    expect(read).toMatchObject({
       isPayment: true,
       amountCents: 9900,
       paidOn: "2026-11-23",
@@ -62,6 +62,11 @@ describe("lo que se ve distinto", () => {
     expect(differencesOf({ ...read, paidOn: "2026-11-19" }, payment)).toEqual(["fecha"])
     expect(differencesOf({ ...read, paidOn: "2026-11-24" }, payment)).toEqual([])
     expect(differencesOf({ ...read, paidOn: "2026-11-25" }, payment)).toEqual(["fecha"])
+  })
+  it("lo comparado es solo lo que se leyó (y el titular, si el medio lo tiene)", () => {
+    expect(checkedOf(read)).toEqual(["monto", "titular", "fecha"])
+    expect(checkedOf({ amountCents: 9900, paidOn: null, toHolder: null })).toEqual(["monto"])
+    expect(checkedOf({ amountCents: null, paidOn: null, toHolder: null })).toEqual([])
   })
   it("lo que no se lee no avisa", () => {
     expect(

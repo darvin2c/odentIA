@@ -2091,7 +2091,11 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     await checkReceipts(db.ownerDb, reader)
     expect(seen.at(-1)).toMatchObject({ type: "image/png" })
     const payment = (await detail(id)).payments[0]
-    expect(payment.check).toEqual({ state: "leida", differences: [] })
+    expect(payment.check).toEqual({
+      state: "leida",
+      differences: [],
+      checked: ["monto", "titular", "fecha"],
+    })
     // Lo leído no sale: ni el monto, ni la fecha, ni a quién.
     expect(JSON.stringify(payment.check)).not.toContain("13900")
     const ok = await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${paymentId}/revision`, {
@@ -2112,6 +2116,8 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     expect((await detail(id)).payments[0].check).toEqual({
       state: "leida",
       differences: ["monto"],
+      // Sin nombre leído, el nombre no se da por revisado.
+      checked: ["monto", "fecha"],
     })
     const avisos = ((await detail(id)).events as Json[]).filter((e) => e.action === "aviso").length
     const same = await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${paymentId}/corregir`, {
@@ -2129,7 +2135,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
       status: "por_confirmar",
       amountCents: 13900,
       operation: "33019842",
-      check: { state: "leida", differences: [] },
+      check: { state: "leida", differences: [], checked: ["monto", "fecha"] },
     })
     const events = fixed.json.order.events as Json[]
     expect(events.find((e) => e.action === "pago_corregido")?.detail).toMatchObject({
@@ -2155,6 +2161,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     expect((await detail(id)).payments[0].check).toEqual({
       state: "leida",
       differences: ["no_es_pago", "titular"],
+      checked: ["titular"],
     })
     const ok = await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${paymentId}/revision`, {
       decision: "confirmar",
@@ -2217,6 +2224,44 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
       check: null,
       repeated: [{ orderId: fourth.id }],
     })
+  })
+
+  it("una captura de hace más de una semana sin lectura queda «no se pudo revisar»", async () => {
+    reading = { isPayment: true, amountCents: 13900, paidOn: null, recipient: null }
+    const { id } = await annotate(13900)
+    const before = seen.length
+    await checkReceipts(db.ownerDb, reader, new Date(Date.now() + 8 * 86_400_000))
+    expect(seen.length).toBe(before)
+    expect((await detail(id)).payments[0].check).toEqual({ state: "no_se_pudo" })
+  })
+
+  it("la misma captura dos veces en el mismo pedido (el pago en partes) también lo dice", async () => {
+    const made = await call(
+      "lucia",
+      "POST",
+      `${base}/pedidos`,
+      order({
+        lines: [{ variantId: variant, quantity: 2 }],
+        deliveryMethodId: ids.agencia,
+        deliveryListCents: 1000,
+      }),
+    )
+    const id = made.json.order.id as string
+    const photo = image()
+    for (const amount of [10000, 10000]) {
+      const form = new FormData()
+      form.set("amountCents", String(amount))
+      form.set("captura", new File([photo], "captura.png", { type: "image/png" }))
+      expect(
+        (await call("lucia", "POST", `${base}/pedidos/${id}/comprobante`, undefined, form)).status,
+      ).toBe(200)
+    }
+    const order2 = await detail(id)
+    const [first, second] = order2.payments as Json[]
+    expect(second!.repeated).toEqual([
+      { orderId: id, number: order2.number, status: "por_confirmar", by: "imagen" },
+    ])
+    expect(first!.repeated).toHaveLength(1)
   })
 
   it("la base solo deja corregir el monto y la operación de una captura por confirmar", async () => {

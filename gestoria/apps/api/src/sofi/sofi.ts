@@ -552,8 +552,6 @@ export async function answer(
     // quedó antes de esa respuesta: se responde otra vez (como mucho una), con lo nuevo al final.
     let answered = -1
     for (let round = 0; round < 2; round++) {
-      // La foto que mandó la clienta se mira antes de responder, una vez (`fotos.ts`).
-      if (deps.photos) await lookAtPhotos(deps.lockDb, deps.photos, storeId, conversationId)
       const loaded = await load(deps.appDb, storeId, conversationId, deps.now?.() ?? new Date())
       if (!loaded) return { status: "nada" } as const
       const fresh = loaded.history.filter((m) => m.author === "cliente" && m.seq > answered)
@@ -639,6 +637,21 @@ async function turn(deps: SofiDeps, storeId: string, loaded: Loaded): Promise<An
     return { status: "fuera_de_horario" }
   }
   const started = Date.now()
+  // La foto que mandó la clienta se mira solo cuando Sofi va a responder, una vez (`fotos.ts`):
+  // apagada, en pausa o con una persona, no se gasta. Lo que cuesta se suma a esta respuesta.
+  let usage: Usage = NO_USAGE
+  let jevCalls = 0
+  if (deps.photos && deps.model) {
+    const looked = await lookAtPhotos(deps.lockDb, deps.photos, storeId, conv.id)
+    if (looked.looked > 0) {
+      usage = looked.usage
+      jevCalls = looked.jevCalls
+      const ids = loaded.history.filter((m) => m.author === "cliente").map((m) => m.id)
+      loaded.photoNotes = await withAgent(deps.appDb, SOFI_ACTOR, storeId, (tx) =>
+        photoNotesIn(tx, storeId, ids),
+      )
+    }
+  }
   const now = deps.now?.() ?? new Date()
   // Lo que ofrezca ahora vale hasta el plazo de su oferta anterior, o 24 horas desde ahora.
   // Con un encargo, nunca pasa de su plazo.
@@ -653,7 +666,6 @@ async function turn(deps: SofiDeps, storeId: string, loaded: Loaded): Promise<An
     boughtAt ? loaded.history.filter((m) => m.createdAt > boughtAt) : loaded.history,
     loaded.currency,
   )
-  let usage: Usage = NO_USAGE
   const problems: string[][] = []
   let text: string | null = null
   let failure: string | null = null
@@ -825,6 +837,8 @@ async function turn(deps: SofiDeps, storeId: string, loaded: Loaded): Promise<An
     modelo: deps.model?.name ?? null,
     tokens: usage,
     costo: cost,
+    // Las fotos que miró Jev en esta respuesta (su costo no lo informa su API).
+    ...(jevCalls ? { jev: jevCalls } : {}),
     ms: Date.now() - started,
   }
   const messageId = await withAgent(deps.appDb, SOFI_ACTOR, storeId, async (tx) => {

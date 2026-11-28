@@ -25,7 +25,7 @@ import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import type { ChatModel } from "./sofi/modelo.js"
-import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
+import { photoToKeep, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -478,5 +478,32 @@ describe("lo que llega por WhatsApp", () => {
     await notice({ id: "wamid.sin-tienda", type: "text", text: { body: "hola" } })
     await settle()
     expect(await db.ownerDb.select().from(conversationMessage)).toHaveLength(before)
+  })
+})
+
+describe("la foto que llega por WhatsApp, como se guarda", () => {
+  it("una en HD se achica a JPEG para caber; lo que no es una imagen no se guarda", async () => {
+    const big = await sharp({
+      create: {
+        width: 3000,
+        height: 2000,
+        channels: 3,
+        background: "#808080",
+        noise: { type: "gaussian", mean: 128, sigma: 60 },
+      },
+    })
+      .png()
+      .toBuffer()
+    expect(big.length).toBeGreaterThan(1_500_000)
+    const kept = await photoToKeep(big)
+    expect(kept?.type).toBe("image/jpeg")
+    expect(kept!.bytes.length).toBeLessThanOrEqual(1_500_000)
+    const small = await sharp({
+      create: { width: 300, height: 300, channels: 3, background: "#fff" },
+    })
+      .png()
+      .toBuffer()
+    expect((await photoToKeep(small))?.type).toBe("image/png")
+    expect(await photoToKeep(Buffer.from("no es una imagen"))).toBeNull()
   })
 })

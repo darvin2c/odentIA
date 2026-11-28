@@ -115,7 +115,10 @@ export type CheckDifference = "no_es_pago" | "monto" | "titular" | "fecha"
 export type ReceiptCheck =
   | { state: "revisando" }
   | { state: "no_se_pudo" }
-  | { state: "leida"; differences: CheckDifference[] }
+  | { state: "leida"; differences: CheckDifference[]; checked: CheckField[] }
+
+/** Lo que se pudo comparar; lo demás no se leyó (o el medio no tiene titular). */
+export type CheckField = "monto" | "titular" | "fecha"
 
 export interface RepeatedReceipt {
   orderId: string

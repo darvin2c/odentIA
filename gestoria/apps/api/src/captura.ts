@@ -21,9 +21,9 @@ import {
   store,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { addDays, dayIn } from "./hora.js"
-import type { ChatModel } from "./sofi/modelo.js"
+import type { ChatModel, Usage } from "./sofi/modelo.js"
 
 /** Lo que el modelo leyó de una captura, sin saber lo anotado. */
 export interface ReceiptRead {
@@ -33,6 +33,8 @@ export interface ReceiptRead {
   paidOn: string | null
   /** A quién se pagó, como se ve; nulo si no se ve. */
   recipient: string | null
+  /** Lo que gastó leerla (se suma al costo de Sofi cuando la lee en el chat). */
+  usage?: Usage
 }
 
 export interface ReceiptReader {
@@ -67,7 +69,7 @@ export function receiptReaderOf(model: ChatModel): ReceiptReader {
         json: true,
         temperature: 0,
       })
-      return parseRead(reply.content ?? "")
+      return { ...parseRead(reply.content ?? ""), usage: reply.usage }
     },
   }
 }
@@ -125,6 +127,21 @@ export function toHolderOf(holder: string | null, recipient: string | null): boo
 /** Lo que se ve distinto en la captura, frente a lo anotado. */
 export type CheckDifference = "no_es_pago" | "monto" | "titular" | "fecha"
 
+/** Lo que se pudo comparar: lo que no se leyó (o el medio sin titular) no se da por revisado. */
+export type CheckField = "monto" | "titular" | "fecha"
+
+export function checkedOf(check: {
+  amountCents: number | null
+  paidOn: string | null
+  toHolder: boolean | null
+}): CheckField[] {
+  return [
+    ...(check.amountCents !== null ? (["monto"] as const) : []),
+    ...(check.toHolder !== null ? (["titular"] as const) : []),
+    ...(check.paidOn !== null ? (["fecha"] as const) : []),
+  ]
+}
+
 /**
  * La fecha solo avisa si la captura es de varios días antes del pedido o posterior al día en que
  * se anotó, en la hora de la tienda: el pedido anotado al día siguiente del Yape es lo normal.
@@ -152,6 +169,9 @@ export function differencesOf(
     out.push("fecha")
   return out
 }
+
+/** Una captura de hace más de una semana ya no se lee. */
+const OLD_MS = 7 * 86_400_000
 
 /** Pasado este tiempo sin poder leerla, queda «no se pudo revisar». */
 const GIVE_UP_MS = 10 * 60_000
@@ -185,8 +205,6 @@ export async function checkReceipts(
         eq(orderPayment.status, "por_confirmar"),
         isNotNull(orderPayment.photo),
         isNull(orderPaymentCheck.id),
-        // Lo de hace más de una semana que nadie revisó no se lee ahora.
-        gte(orderPayment.createdAt, new Date(now.getTime() - 7 * 86_400_000)),
       ),
     )
     .orderBy(orderPayment.createdAt)
@@ -195,7 +213,9 @@ export async function checkReceipts(
   let failed = 0
   for (const payment of waiting) {
     if (!payment.photo || !payment.photoType) continue
-    if (!reader) {
+    // Lo de hace más de una semana que nadie revisó no se lee ahora: queda «no se pudo revisar»,
+    // nunca «revisando» para siempre.
+    if (!reader || now.getTime() - payment.createdAt.getTime() > OLD_MS) {
       await saveCheck(ownerDb, payment, { outcome: "no_se_pudo" })
       failed += 1
       continue
@@ -255,7 +275,7 @@ async function saveCheck(
 export type ReceiptCheckView =
   | { state: "revisando" }
   | { state: "no_se_pudo" }
-  | { state: "leida"; differences: CheckDifference[] }
+  | { state: "leida"; differences: CheckDifference[]; checked: CheckField[] }
 
 /** La misma captura en otro pedido de la tienda, con el estado de ese pago. */
 export interface RepeatedReceipt {
@@ -305,6 +325,7 @@ export async function receiptChecksIn(tx: Db, storeId: string, orderId: string) 
     hashes.length || operations.length
       ? await tx
           .select({
+            id: orderPayment.id,
             orderId: orderPayment.orderId,
             number: saleOrder.number,
             status: orderPayment.status,
@@ -316,7 +337,6 @@ export async function receiptChecksIn(tx: Db, storeId: string, orderId: string) 
           .where(
             and(
               eq(orderPayment.storeId, storeId),
-              ne(orderPayment.orderId, orderId),
               or(
                 hashes.length ? inArray(orderPayment.photoSha256, hashes) : sql`false`,
                 operations.length ? inArray(orderPayment.operation, operations) : sql`false`,
@@ -343,12 +363,15 @@ export async function receiptChecksIn(tx: Db, storeId: string, orderId: string) 
             notedDay: dayIn(p.timeZone, p.createdAt),
           },
         ),
+        checked: checkedOf({ amountCents: p.readCents, paidOn: p.paidOn, toHolder: p.toHolder }),
       }
     else if (p.outcome === "no_se_pudo") check = { state: "no_se_pudo" }
     // Lo que se revisó antes de leerse ya no se lee: no queda «revisando».
     else if (p.hasPhoto && p.status === "por_confirmar") check = { state: "revisando" }
     const repeated: RepeatedReceipt[] = []
+    // La misma captura en otro pago: de otro pedido, o del mismo (el pago en partes).
     for (const o of others) {
+      if (o.id === p.id) continue
       const by =
         p.hash && o.hash && Buffer.compare(p.hash, o.hash) === 0
           ? "imagen"

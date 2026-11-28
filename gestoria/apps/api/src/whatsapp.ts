@@ -24,6 +24,7 @@ import {
   whatsappFailureWords,
 } from "@odentia/channels"
 import { and, asc, count, eq, gte, inArray, isNull, sql } from "drizzle-orm"
+import sharp from "sharp"
 import { z } from "zod"
 import { imageType } from "./catalogo.js"
 import type { Person } from "./cuenta.js"
@@ -119,8 +120,53 @@ export const SERVICE_WINDOW_MS = 24 * 3_600_000
 /** Quién escribió lo que llegó por WhatsApp (el canal, no una persona del equipo). */
 export const WHATSAPP_ACTOR = "canal:whatsapp"
 
-/** Lo que pesa y tarda a lo más bajar una foto de Meta. */
-const MEDIA_LIMITS = { maxBytes: MAX_PHOTO_BYTES, timeoutMs: 15_000 }
+/**
+ * Lo que pesa y tarda a lo más bajar una foto de Meta. Una foto en HD pasa de lo que se guarda:
+ * se achica antes de guardarla (`photoToKeep`).
+ */
+const MEDIA_LIMITS = { maxBytes: 8 * 1024 * 1024, timeoutMs: 15_000 }
+
+/**
+ * La foto como se guarda: tal cual si es JPEG, PNG o WebP y cabe; si no, achicada a JPEG de
+ * 1568 px por lado. Nula si no es una imagen o no cabe ni así.
+ */
+export async function photoToKeep(
+  bytes: Uint8Array,
+): Promise<{ type: "image/jpeg" | "image/png" | "image/webp"; bytes: Uint8Array } | null> {
+  const type = imageType(bytes)
+  if (type && bytes.length <= MAX_PHOTO_BYTES) return { type, bytes }
+  try {
+    const out = await sharp(bytes, { limitInputPixels: 60_000_000 })
+      .rotate()
+      .resize({ width: 1568, height: 1568, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 80 })
+      .toBuffer()
+    return out.length <= MAX_PHOTO_BYTES ? { type: "image/jpeg", bytes: out } : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Las fotos que se están bajando, por conversación (en este servidor). Sofi espera a que estén
+ * antes de responder: si la clienta manda la foto y enseguida «¿tienen esto?», el texto no se
+ * responde sin la foto.
+ */
+const downloading = new Map<string, Set<Promise<void>>>()
+
+function track(conversationId: string, work: Promise<void>) {
+  let set = downloading.get(conversationId)
+  if (!set) {
+    set = new Set()
+    downloading.set(conversationId, set)
+  }
+  set.add(work)
+  void work.finally(() => {
+    set.delete(work)
+    if (set.size === 0 && downloading.get(conversationId) === set)
+      downloading.delete(conversationId)
+  })
+}
 
 const available = (deps: WhatsAppDeps) => Boolean(deps.app && deps.secretsKey)
 
@@ -305,20 +351,36 @@ export async function connectWhatsApp(
     connectedBy: person.userId,
     connectedAt: now,
   }
-  await inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    await tx
-      .insert(storeWhatsapp)
-      .values({ storeId, ...row })
-      .onConflictDoUpdate({ target: storeWhatsapp.storeId, set: row })
-    await tx.insert(storeEvent).values({
-      storeId,
-      actorUserId: person.userId,
-      action: "configuracion.whatsapp",
-      subject: displayNumber,
-      detail: { conectado: displayNumber },
+  try {
+    await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+      await tx
+        .insert(storeWhatsapp)
+        .values({ storeId, ...row })
+        .onConflictDoUpdate({ target: storeWhatsapp.storeId, set: row })
+      await tx.insert(storeEvent).values({
+        storeId,
+        actorUserId: person.userId,
+        action: "configuracion.whatsapp",
+        subject: displayNumber,
+        detail: { conectado: displayNumber },
+      })
     })
-  })
+  } catch (error) {
+    // Dos tiendas conectan el mismo número a la vez: la segunda recibe el mismo aviso de arriba.
+    if (uniqueViolation(error, "store_whatsapp_number_uidx"))
+      throw fieldError("phoneNumberId", "Ese número ya está conectado en otra tienda.")
+    throw error
+  }
   return { displayNumber, verifiedName }
+}
+
+/** Si el error es la clave única `constraint` (código 23505), también envuelto por drizzle. */
+function uniqueViolation(error: unknown, constraint: string): boolean {
+  for (let e: unknown = error; e && typeof e === "object"; e = (e as { cause?: unknown }).cause) {
+    const pg = e as { code?: unknown; constraint_name?: unknown; constraint?: unknown }
+    if (pg.code === "23505" && (pg.constraint_name ?? pg.constraint) === constraint) return true
+  }
+  return false
 }
 
 /**
@@ -358,7 +420,7 @@ export function whatsappChallenge(query: URLSearchParams, deps: WhatsAppDeps): s
 
 /** Lo que queda por hacer después de contestarle a Meta: bajar las fotos y responder. */
 interface Pending {
-  photos: { storeId: string; messageId: string; mediaId: string }[]
+  photos: { storeId: string; conversationId: string; messageId: string; mediaId: string }[]
   conversations: { storeId: string; conversationId: string }[]
 }
 
@@ -445,6 +507,8 @@ export async function receiveWhatsApp(
           text: content.text,
           externalId: message.externalMessageId.slice(0, 200),
           actorUserId: WHATSAPP_ACTOR,
+          // Trae una foto: si no se puede bajar o guardar, la nota a Sofi dice que no se pudo mirar.
+          ...(content.mediaId ? { detail: { foto: true } } : {}),
         })
         // El mismo mensaje dos veces (Meta reintenta): entra una sola.
         .onConflictDoNothing()
@@ -455,7 +519,12 @@ export async function receiveWhatsApp(
         .set({ lastCustomerAt: sql`now()`, updatedAt: sql`now()` })
         .where(eq(conversation.id, conversationId))
       if (content.mediaId)
-        pending.photos.push({ storeId, messageId: saved.id, mediaId: content.mediaId })
+        pending.photos.push({
+          storeId,
+          conversationId,
+          messageId: saved.id,
+          mediaId: content.mediaId,
+        })
       if (!pending.conversations.some((c) => c.conversationId === conversationId))
         pending.conversations.push({ storeId, conversationId })
     }
@@ -552,36 +621,48 @@ export async function afterWhatsApp(
   deps: WhatsAppDeps,
   pending: Pending,
 ): Promise<void> {
-  for (const photo of pending.photos) {
-    try {
-      const line = await lineOf(ownerDb, deps, photo.storeId)
-      if (!line || !whatsappCloudApiAdapter.fetchMedia) continue
-      const media = await whatsappCloudApiAdapter.fetchMedia(line.config, photo.mediaId, {
-        fetch: deps.fetch,
-        media: MEDIA_LIMITS,
-      })
-      const type = imageType(media.bytes)
-      if (!type || media.bytes.length > MAX_PHOTO_BYTES) continue
-      await ownerDb
-        .insert(conversationPhoto)
-        .values({
-          storeId: photo.storeId,
-          messageId: photo.messageId,
-          contentType: type,
-          data: Buffer.from(media.bytes),
-        })
-        .onConflictDoNothing()
-    } catch (error) {
-      console.error("gestoria-api: no se pudo bajar una foto de WhatsApp", error)
-    }
-  }
+  const mine = pending.photos.map((photo) => {
+    const work = savePhoto(ownerDb, deps, photo)
+    track(photo.conversationId, work)
+    return work
+  })
+  await Promise.all(mine)
   for (const { storeId, conversationId } of pending.conversations) {
+    // También las fotos que baja otro aviso de la misma conversación.
+    await Promise.all([...(downloading.get(conversationId) ?? [])])
     try {
       await answer(sofi, storeId, conversationId)
     } catch (error) {
       console.error("gestoria-api: Sofi no pudo responder por WhatsApp", error)
     }
     await sendWhatsApp(ownerDb, deps, { storeId, conversationId })
+  }
+}
+
+async function savePhoto(ownerDb: Db, deps: WhatsAppDeps, photo: Pending["photos"][number]) {
+  try {
+    const line = await lineOf(ownerDb, deps, photo.storeId)
+    if (!line || !whatsappCloudApiAdapter.fetchMedia) return
+    const media = await whatsappCloudApiAdapter.fetchMedia(line.config, photo.mediaId, {
+      fetch: deps.fetch,
+      media: MEDIA_LIMITS,
+    })
+    const kept = await photoToKeep(media.bytes)
+    if (!kept) return
+    await ownerDb
+      .insert(conversationPhoto)
+      .values({
+        storeId: photo.storeId,
+        messageId: photo.messageId,
+        contentType: kept.type,
+        data: Buffer.from(kept.bytes),
+      })
+      .onConflictDoNothing()
+  } catch (error) {
+    console.error(
+      "gestoria-api: no se pudo bajar una foto de WhatsApp",
+      error instanceof Error ? error.message : error,
+    )
   }
 }
 

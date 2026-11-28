@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto"
 import {
   conversation,
   conversationMessage,
+  conversationPhoto,
   conversationPhotoLook,
   orderEvent,
   orderPayment,
@@ -1635,12 +1636,15 @@ describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorI
     expect(later.result.status).toBe("respondio")
   })
 
-  it("C2: no se parece a nada de la tienda: la nota lo dice para que no venda otra cosa como igual", async () => {
+  it("C2: no se reconoce en el catálogo: la nota lo dice como un hecho, sin negar el producto", async () => {
     const id = await newTest()
     jevPick = null
     await writePhoto(id, "¿tienes iguales? para el sábado", looksLike(false), (r) => {
-      expect(noteIn(r)).toContain("no se parece a ningún producto")
-      return { content: "Ese modelo no lo tengo. Tengo unos botines, que son otra cosa." }
+      expect(noteIn(r)).toContain("no se reconoció en el catálogo")
+      expect(noteIn(r)).toContain("No le digas que no lo hay")
+      return {
+        content: "No la reconocí en el catálogo. ¿Me dices el nombre o el color que buscas?",
+      }
     })
     const [look] = await db.ownerDb
       .select()
@@ -1705,6 +1709,20 @@ describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorI
     expect(payment).toMatchObject({ kind: "comprobante", status: "por_confirmar" })
     expect(payment!.photo).not.toBeNull()
     expect(payment!.amountCents).toBe(sent.conversation.orders[0].totalCents)
+  })
+
+  it("con la conversación en manos de una persona, la foto no se mira ni se paga", async () => {
+    const id = await newTest()
+    await db.ownerDb.update(conversation).set({ handler: "persona" }).where(eq(conversation.id, id))
+    const sent = await writePhoto(id, "¿tienen esta?")
+    expect(sent.result.status).toBe("persona")
+    const looks = await db.ownerDb
+      .select({ id: conversationPhotoLook.id })
+      .from(conversationPhotoLook)
+      .innerJoin(conversationPhoto, eq(conversationPhoto.id, conversationPhotoLook.photoId))
+      .innerJoin(conversationMessage, eq(conversationMessage.id, conversationPhoto.messageId))
+      .where(eq(conversationMessage.conversationId, id))
+    expect(looks).toEqual([])
   })
 
   it("una foto sin captura no se anota como pago, y otra tienda no ve la foto", async () => {

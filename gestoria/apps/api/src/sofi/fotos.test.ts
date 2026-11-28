@@ -75,8 +75,13 @@ describe("lo que se le dice de cada producto y la nota a Sofi", () => {
       "no se pudo mirar",
     )
     expect(noteOf({ kind: "ninguno", productId: null, productName: null })).toContain(
-      "ningún producto",
+      "no se reconoció en el catálogo",
     )
+    // Nunca le hace negar el producto: Jev compara con una parte del catálogo.
+    for (const kind of ["producto", "ninguno"] as const)
+      expect(noteOf({ kind, productId: "p-1", productName: "Botín" })).not.toMatch(
+        /no lo tienes|no lo tengo/,
+      )
     expect(noteOf({ kind: "pago", productId: null, productName: null })).toContain("con_la_foto")
     expect(noteOf(null)).toContain("no se pudo mirar")
   })
