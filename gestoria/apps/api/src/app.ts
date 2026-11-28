@@ -159,9 +159,6 @@ import {
   deliverInput,
   type LinkDeps,
   listOrders,
-  orderListQuery,
-  packOrder,
-  unpackOrder,
   markDelivered,
   markMissed,
   markShipped,
@@ -169,6 +166,8 @@ import {
   noteSentByYou,
   orderDetail,
   orderInput,
+  orderListQuery,
+  packOrder,
   previewChange,
   quoteInput,
   quoteOrder,
@@ -186,6 +185,7 @@ import {
   shippingInput,
   undoInput,
   undoPayment,
+  unpackOrder,
 } from "./pedidos.js"
 import { correctFact, factInput } from "./perfil.js"
 import { skipInput, skipStep } from "./primeros-pasos.js"
@@ -861,7 +861,7 @@ export function createApp(deps: AppDeps) {
     // Si quedó algo por cobrar, Sofi se lo cobra ya (su link o el mismo medio), fuera de la
     // transacción de la persona: una vez por confirmación. Si falla, la vuelta lo intenta.
     const asked = order.events.some(
-      (e) => e.action === "pago_confirmado" && e.detail.cobrarResto === paymentId,
+      (e) => e.action === "pago_confirmado" && e.detail.pago === paymentId && e.detail.cobrarResto,
     )
     if (!asked) return c.json({ order })
     try {

@@ -33,22 +33,18 @@ export function holdsSql(o: string, now: Date): SQL {
     ${a}.state = 'por_confirmar' or (${a}.state = 'por_pagar' and ${a}.held_until > ${now.toISOString()}::timestamptz)))`
 }
 
-/**
- * Lo separado ahora de cada variante de la tienda, por los pedidos que separan. Con `variantIds`,
- * solo esas; con `exceptOrderId`, sin lo de ese pedido (lo suyo no le quita a él mismo).
- */
+/** Lo separado ahora de cada variante de la tienda, por los pedidos que separan (o solo esas). */
 export async function heldIn(
   tx: Db,
   storeId: string,
   now: Date,
-  options: { variantIds?: string[]; exceptOrderId?: string | null } = {},
+  options: { variantIds?: string[] } = {},
 ): Promise<Map<string, number>> {
   if (options.variantIds && options.variantIds.length === 0) return new Map()
   const rows = await tx.execute<{ variant_id: string; held: number }>(sql`
     select l.variant_id, sum(l.quantity)::int as held
     from sale_order_line l join sale_order o on o.id = l.order_id
     where o.store_id = ${storeId} and ${holdsSql("o", now)}
-      ${options.exceptOrderId ? sql`and o.id <> ${options.exceptOrderId}` : sql``}
       ${
         options.variantIds
           ? sql`and l.variant_id in (${sql.join(

@@ -8,14 +8,16 @@
 --    escribe sola (el recordatorio del link, el cobro de lo que falta) lo escribe el sistema, con el
 --    dueño de la base y su clave en la historia (`auto_key`): una vez por pedido. Nadie del equipo ni
 --    Sofi escribe esa clave, así nadie puede adelantarse a la vuelta ni frenarla.
--- 2. Lo separado nace con el pedido. Sofi separa al anotar, como mucho 24 horas, y nunca lo alarga,
---    ni empaca: el disparador de `0027` suma esas columnas a lo que el agente no cambia.
+-- 2. Lo separado nace con el pedido. Sofi separa al anotar, como mucho 24 horas (la base le da una
+--    hora de holgura con su reloj), nunca lo alarga y no empaca: el disparador de `0027` suma esas
+--    columnas a lo que el agente no cambia.
 -- 3. El link guarda por cuánto es (`link_cents`).
 -- 4. «¿Cuánto llegó?»: al confirmar una captura se confirma lo que llegó, que puede ser menos que
---    lo anotado y nunca más; el monto no cambia en ningún otro paso (`order_payment_step`). Sofi
---    sigue sin revisar pagos (`0007_reglas_sofi.sql`).
+--    lo anotado y nunca más, y lo anotado queda guardado (`noted_cents`); «Deshacer» lo devuelve tal
+--    cual. El monto no cambia en ningún otro paso (`order_payment_step`). Sofi sigue sin revisar
+--    pagos (`0007_reglas_sofi.sql`).
 GRANT UPDATE (held_until, packed_at, packed_by, link_cents) ON TABLE sale_order TO gestoria_app;--> statement-breakpoint
-GRANT UPDATE (amount_cents) ON TABLE order_payment TO gestoria_app;--> statement-breakpoint
+GRANT UPDATE (amount_cents, noted_cents) ON TABLE order_payment TO gestoria_app;--> statement-breakpoint
 
 CREATE POLICY order_event_auto_key ON order_event AS RESTRICTIVE FOR INSERT TO gestoria_app
   WITH CHECK (auto_key IS NULL);--> statement-breakpoint
@@ -24,7 +26,8 @@ CREATE POLICY sale_order_agent_hold ON sale_order AS RESTRICTIVE FOR INSERT TO g
   WITH CHECK (
     NOT app_is_agent() OR (
       packed_at IS NULL AND packed_by IS NULL
-      AND (held_until IS NULL OR held_until <= now() + interval '24 hours')
+      -- Una hora de holgura: la hora de la API y la de la base no son la misma al milisegundo.
+      AND (held_until IS NULL OR held_until <= now() + interval '25 hours')
     )
   );--> statement-breakpoint
 
@@ -50,20 +53,25 @@ $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION order_payment_step() RETURNS trigger
   LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
-  -- Lo que llegó de una captura: al confirmarla, entre 1 y lo anotado. En lo demás, el monto no cambia.
-  IF NEW.amount_cents <> OLD.amount_cents AND NOT (
-    OLD.status = 'por_confirmar' AND NEW.status = 'confirmado' AND OLD.kind = 'comprobante'
-    AND NEW.amount_cents BETWEEN 1 AND OLD.amount_cents
-  ) THEN
-    RAISE EXCEPTION 'el monto de un pago solo baja a lo que llegó, al confirmarlo' USING
-      ERRCODE = '23514', CONSTRAINT = 'order_payment_step_check';
-  END IF;
-  IF OLD.status = 'por_confirmar' AND NEW.status IN ('confirmado', 'no_coincide') THEN
-    RETURN NEW;
-  END IF;
-  IF OLD.status = 'confirmado' AND OLD.kind = 'comprobante' AND NEW.status = 'por_confirmar'
+  -- Lo que llegó de una captura: al confirmarla, entre 1 y lo anotado; si es menos, lo anotado queda
+  -- en `noted_cents`. Al deshacerla vuelve lo anotado. En lo demás, el monto no cambia.
+  IF OLD.status = 'por_confirmar' AND NEW.status = 'confirmado' THEN
+    IF NEW.amount_cents = OLD.amount_cents AND NEW.noted_cents IS NULL THEN
+      RETURN NEW;
+    END IF;
+    IF OLD.kind = 'comprobante' AND NEW.amount_cents BETWEEN 1 AND OLD.amount_cents - 1
+      AND NEW.noted_cents = OLD.amount_cents THEN
+      RETURN NEW;
+    END IF;
+  ELSIF OLD.status = 'por_confirmar' AND NEW.status = 'no_coincide' THEN
+    IF NEW.amount_cents = OLD.amount_cents AND NEW.noted_cents IS NULL THEN
+      RETURN NEW;
+    END IF;
+  ELSIF OLD.status = 'confirmado' AND OLD.kind = 'comprobante' AND NEW.status = 'por_confirmar'
     AND NEW.reviewed_by IS NULL AND NEW.reviewed_at IS NULL THEN
-    RETURN NEW;
+    IF NEW.amount_cents = coalesce(OLD.noted_cents, OLD.amount_cents) AND NEW.noted_cents IS NULL THEN
+      RETURN NEW;
+    END IF;
   END IF;
   RAISE EXCEPTION 'un pago solo da los pasos de su revisión' USING ERRCODE = '23514',
     CONSTRAINT = 'order_payment_step_check';

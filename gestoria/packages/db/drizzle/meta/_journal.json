@@ -320,14 +320,14 @@
     {
       "idx": 80,
       "version": "7",
-      "when": 1795868943499,
+      "when": 1795871678890,
       "tag": "0080_el_pedido_por_dentro",
       "breakpoints": true
     },
     {
       "idx": 81,
       "version": "7",
-      "when": 1795868983523,
+      "when": 1795871691616,
       "tag": "0081_reglas_el_pedido_por_dentro",
       "breakpoints": true
     }

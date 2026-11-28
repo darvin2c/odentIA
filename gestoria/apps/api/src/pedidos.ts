@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import {
   accountCopy,
   type Db,
@@ -84,7 +85,7 @@ import {
 } from "./repartidores.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./saldo.js"
 import { openSecret } from "./secretos.js"
-import { availableOf, heldIn, holdUntil } from "./separar.js"
+import { availableOf, HOLD_MS, heldIn, holdUntil } from "./separar.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
 import { inStore, StoreError } from "./tiendas.js"
 
@@ -389,16 +390,15 @@ interface Priced {
  * Con `ids`, solo esas (también las quitadas, para decir que ya no se venden); sin ellos, las que
  * se venden.
  *
- * `stock` es lo que se puede vender: el del kardex menos lo separado por otros pedidos por pagar
- * (`separar.ts`); `onHand` es el del kardex y `held`, lo separado. Con `exceptOrderId`, lo que
- * separa ese pedido no cuenta (se está cambiando a sí mismo).
+ * `stock` es lo que se puede vender: el del kardex menos lo separado por los pedidos por pagar
+ * (`separar.ts`); `onHand` es el del kardex y `held`, lo separado.
  */
 export async function variantPrices(
   tx: Db,
   storeId: string,
   today: string,
   ids?: string[],
-  options: { now?: Date; exceptOrderId?: string | null } = {},
+  options: { now?: Date } = {},
 ) {
   const rows = await tx
     .select({
@@ -448,10 +448,7 @@ export async function variantPrices(
     .where(inArray(productQuantityPrice.productId, productIds))
   const promoBy = new Map(promotions.map((p) => [p.productId, p]))
   const tiersBy = Map.groupBy(tiers, (t) => t.productId)
-  const held = await heldIn(tx, storeId, options.now ?? new Date(), {
-    variantIds: ids,
-    exceptOrderId: options.exceptOrderId,
-  })
+  const held = await heldIn(tx, storeId, options.now ?? new Date(), { variantIds: ids })
   return rows.map((row) => ({
     ...row,
     onHand: row.stock,
@@ -1035,7 +1032,13 @@ export async function listOrders(
       from sale_order o
       where ${where()}
       order by ${byDay ? sql`o.deliver_on asc nulls last, o.number asc` : sql`o.created_at desc`}
-      limit 200`)) as { id: string; step: OrderStep; rep: string | null; cobro: ChargeOption | null; origen: OriginOption }[]
+      limit 200`)) as {
+      id: string
+      step: OrderStep
+      rep: string | null
+      cobro: ChargeOption | null
+      origen: OriginOption
+    }[]
     const ids = found.map((row) => row.id)
     const facts = new Map(found.map((row) => [row.id, row]))
     const rows = ids.length
@@ -1114,7 +1117,9 @@ export async function listOrders(
             id: productPhoto.id,
           })
           .from(productPhoto)
-          .where(and(eq(productPhoto.storeId, storeId), inArray(productPhoto.productId, firstProducts)))
+          .where(
+            and(eq(productPhoto.storeId, storeId), inArray(productPhoto.productId, firstProducts)),
+          )
           .orderBy(productPhoto.productId, asc(productPhoto.position))
       : []
     const photoBy = new Map(photos.map((p) => [p.productId, p.id]))
@@ -1197,7 +1202,8 @@ export async function listOrders(
         const balance = balances.get(row.id) ?? unpaidBalance(row.totalCents)
         const fact = facts.get(row.id)!
         const firstProduct = own[0]?.productId
-        const slot = slotStart === null || slotEnd === null ? null : { start: slotStart, end: slotEnd }
+        const slot =
+          slotStart === null || slotEnd === null ? null : { start: slotStart, end: slotEnd }
         return {
           ...row,
           number: pad(row.number),
@@ -1914,6 +1920,8 @@ export async function reviewPayment(
         .set({
           status: "confirmado",
           amountCents: received,
+          // Lo anotado queda guardado: «Deshacer» lo devuelve tal cual.
+          ...(short ? { notedCents: payment.amountCents } : {}),
           reviewedBy: person.userId,
           reviewedAt: now,
           ...(note ? { note: note.slice(0, 300) } : {}),
@@ -1926,10 +1934,12 @@ export async function reviewPayment(
         await setState(tx, order, "por_salir")
       }
       const after = await balanceIn(tx, order)
-      // Queda algo por cobrar y no se paga al recibir: Sofi se lo cobra a la clienta (decisión 25),
-      // con su link o por el mismo medio, fuera de esta transacción (`automatico.ts`), una vez por
-      // esta confirmación. Su aviso dice lo que llegó y lo que falta: no se escribe otro aquí.
+      // Llegó menos de lo anotado (el Yape que no coincide) y no se paga al recibir: Sofi le cobra
+      // a la clienta lo que falta (decisión 25), con su link o por el mismo medio, fuera de esta
+      // transacción (`automatico.ts`), una vez por esta confirmación. Su aviso dice lo que llegó y
+      // lo que falta: no se escribe otro aquí. Un pago en partes anotado así no lo dispara.
       const collect =
+        short &&
         !extra &&
         !order.test &&
         order.paymentCollection !== "al_recibir" &&
@@ -1943,7 +1953,8 @@ export async function reviewPayment(
         ...(stockPending ? { faltaStock: true } : {}),
         ...(order.state !== "por_confirmar" ? { estado: order.state } : {}),
         ...(extra ? { porRevisar: extra } : {}),
-        ...(collect ? { cobrarResto: payment.id } : {}),
+        // Esta confirmación, con su id: Sofi cobra lo que falta una vez por ella (`collectRestIn`).
+        ...(collect ? { pago: payment.id, cobrarResto: randomUUID() } : {}),
       })
       // Lo que hay que revisar (un pago doble, un pedido anulado) no se le avisa al cliente.
       if (!extra && !collect)
@@ -1965,8 +1976,17 @@ export async function reviewPayment(
         .select({ n: count() })
         .from(orderPayment)
         .where(and(eq(orderPayment.orderId, orderId), eq(orderPayment.status, "por_confirmar")))
+      // Vuelve a esperar su pago: si separaba, le da 24 horas más para mandar la captura otra vez
+      // (lo separado pudo vencer mientras esperaba a una persona).
       if (order.state === "por_confirmar" && (pending?.n ?? 0) === 0)
-        await setState(tx, order, "por_pagar")
+        await setState(
+          tx,
+          order,
+          "por_pagar",
+          order.heldUntil
+            ? { heldUntil: new Date(Math.max(order.heldUntil.getTime(), now.getTime() + HOLD_MS)) }
+            : {},
+        )
       await logEvent(tx, storeId, orderId, person.userId, "pago_no_coincide", {
         monto: payment.amountCents,
         motivo: input.reason,
@@ -2027,11 +2047,21 @@ export async function undoPayment(
       .update(orderPayment)
       .set({
         status: "por_confirmar",
+        // Si se confirmó por menos, vuelve lo anotado: se revisa otra vez desde el principio.
+        amountCents: payment.notedCents ?? payment.amountCents,
+        notedCents: null,
         reviewedBy: null,
         reviewedAt: null,
         note: (payment.note ? `${payment.note}. ${undone}` : undone).slice(0, 300),
       })
       .where(eq(orderPayment.id, paymentId))
+    // El link por lo que falta era por el saldo de esa confirmación: ya no vale.
+    const restLink = order.linkCents !== null && order.state !== "por_pagar"
+    if (restLink)
+      await tx
+        .update(saleOrder)
+        .set({ linkUrl: null, linkRef: null, linkExpiresAt: null, linkCents: null })
+        .where(eq(saleOrder.id, orderId))
     // Sin otro pago confirmado, lo que todavía no sale vuelve a esperar su pago.
     let back = 0
     let state: OrderState = order.state
@@ -2051,6 +2081,7 @@ export async function undoPayment(
       motivo: input.reason,
       ...(state !== order.state ? { estado: state } : {}),
       ...(back > 0 ? { stockDevuelto: back } : {}),
+      ...(restLink ? { linkAnterior: true } : {}),
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -2450,8 +2481,18 @@ export async function changeOrderIn(
   )
     changes.push("el precio acordado vale 24 horas más")
   if (changes.length === 0) throw new StoreError(409, "NO_CHANGE", "No cambiaste nada del pedido")
-  // El link vigente era por el total de antes: ya no vale y se crea otro.
-  const linkGone = order.linkUrl !== null && q.totalCents !== order.totalCents
+  // Otro precio acordado por 24 horas, en uno por pagar: lo separado dura lo mismo.
+  const renewed = q.negotiated ? negotiatedUntil(now) : null
+  const heldUntil =
+    renewed && order.state === "por_pagar" && order.heldUntil && renewed > order.heldUntil
+      ? renewed
+      : null
+  // El link vigente era por el total de antes, o vencía antes que lo separado: ya no vale y se crea
+  // otro (el link, lo separado y el precio vencen juntos).
+  const linkGone =
+    order.linkUrl !== null &&
+    (q.totalCents !== order.totalCents ||
+      (heldUntil !== null && (order.linkExpiresAt === null || order.linkExpiresAt < heldUntil)))
   await tx
     .update(saleOrder)
     .set({
@@ -2474,10 +2515,7 @@ export async function changeOrderIn(
       priceExpiresAt: q.negotiated ? negotiatedUntil(now) : null,
       deliverOn: input.deliverOn,
       ...(linkGone ? { linkUrl: null, linkRef: null, linkExpiresAt: null, linkCents: null } : {}),
-      // Otro precio acordado por 24 horas, en uno por pagar: lo separado dura lo mismo.
-      ...(q.negotiated && order.state === "por_pagar" && order.heldUntil
-        ? { heldUntil: new Date(Math.max(order.heldUntil.getTime(), negotiatedUntil(now)!.getTime())) }
-        : {}),
+      ...(heldUntil ? { heldUntil } : {}),
       ...unpackOf(order).set,
       updatedAt: now,
     })
@@ -2802,7 +2840,10 @@ export async function setShipping(
  * Lo que dice «Se lo di a…» según cómo sale (tablero 5): «se lo dio a Kevin», listo para la agencia
  * o listo para que lo recojan.
  */
-export function packedText(order: Pick<OrderRow, "deliveryType" | "agency">, courier: string | null) {
+export function packedText(
+  order: Pick<OrderRow, "deliveryType" | "agency">,
+  courier: string | null,
+) {
   if (order.deliveryType === "OnSitePickup") return "Lo empacó: listo para que lo recojan"
   if (order.deliveryType === "DeliveryModeOwnFleet")
     return courier ? `Lo empacó y se lo dio a ${courier}` : "Lo empacó: listo para el repartidor"

@@ -1388,9 +1388,19 @@ export const orderPayment = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     reviewedBy: text("reviewed_by"),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    /**
+     * Lo que se anotó de una captura confirmada por menos («¿Cuánto llegó?», decisión 25 del lienzo
+     * de Pedidos): el monto queda en lo que llegó y esto guarda lo anotado, para que «Deshacer» lo
+     * devuelva. Nulo si se confirmó lo anotado.
+     */
+    notedCents: integer("noted_cents"),
   },
   (table) => [
     check("order_payment_kind_check", inList("kind", PAYMENT_COLLECTIONS)),
+    check(
+      "order_payment_noted_check",
+      sql`${table.notedCents} is null or (${table.notedCents} > ${table.amountCents} and ${table.status} = 'confirmado')`,
+    ),
     check("order_payment_status_check", inList("status", ORDER_PAYMENT_STATES)),
     check("order_payment_amount_check", sql`${table.amountCents} >= 0`),
     check(
@@ -2270,7 +2280,10 @@ export const customerConsent = pgTable(
   (table) => [
     check("customer_consent_state_check", inList("state", CONSENT_STATES)),
     check("customer_consent_channel_check", inList("channel", CONVERSATION_CHANNELS)),
-    check("customer_consent_quote_check", sql`char_length(btrim(${table.quote})) between 1 and 300`),
+    check(
+      "customer_consent_quote_check",
+      sql`char_length(btrim(${table.quote})) between 1 and 300`,
+    ),
     foreignKey({
       name: "customer_consent_customer_fkey",
       columns: [table.storeId, table.customerId],

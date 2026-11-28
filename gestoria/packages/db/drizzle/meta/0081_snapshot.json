@@ -1,6 +1,6 @@
 {
-  "id": "f0e8433d-d0bd-487d-bd49-ac3dd317d928",
-  "prevId": "a8952633-5378-44a2-93b4-1937cf829392",
+  "id": "93bcdd6f-289b-4bd0-8052-b3c06f1a6d3e",
+  "prevId": "bb833b57-782f-4966-a0fb-ccfa338e1ba7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2207,6 +2207,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "noted_cents": {
+          "name": "noted_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -2308,6 +2314,10 @@
         "order_payment_kind_check": {
           "name": "order_payment_kind_check",
           "value": "kind IN ('link','comprobante','al_recibir')"
+        },
+        "order_payment_noted_check": {
+          "name": "order_payment_noted_check",
+          "value": "\"order_payment\".\"noted_cents\" is null or (\"order_payment\".\"noted_cents\" > \"order_payment\".\"amount_cents\" and \"order_payment\".\"status\" = 'confirmado')"
         },
         "order_payment_status_check": {
           "name": "order_payment_status_check",
