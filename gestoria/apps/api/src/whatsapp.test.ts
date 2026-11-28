@@ -41,7 +41,7 @@ let db: TestDb
 let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"]
 let app: ReturnType<typeof createApp>
 const storeId = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 const people = {
   rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
   lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
@@ -175,7 +175,7 @@ function notice(message: Json, sign = APP_SECRET) {
     ],
   })
   const signature = `sha256=${createHmac("sha256", sign).update(body, "utf8").digest("hex")}`
-  return app.request(`${SERVER}/avisos/whatsapp`, {
+  return app.request(`${SERVER}/webhooks/whatsapp`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-hub-signature-256": signature },
     body,
@@ -210,7 +210,7 @@ beforeAll(async () => {
     model,
     whatsapp: deps,
   })
-  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb
     .insert(store)
     .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" })
@@ -269,7 +269,7 @@ describe("conectar el WhatsApp de la tienda", () => {
     expect(JSON.stringify(status.json)).not.toContain(TOKEN)
     const [row] = await db.ownerDb.select().from(storeWhatsapp)
     expect(row?.accessTokenEnc).not.toContain(TOKEN)
-    const overview = await call("rosa", "GET", `${base}/configuracion/resumen`)
+    const overview = await call("rosa", "GET", `${base}/settings/summary`)
     expect(overview.json.whatsapp).toEqual({ displayNumber: "+1 555-198-2947" })
   })
 })
@@ -277,12 +277,12 @@ describe("conectar el WhatsApp de la tienda", () => {
 describe("lo que llega por WhatsApp", () => {
   it("Meta comprueba la dirección con su token, y solo con ese", async () => {
     const ok = await app.request(
-      `${SERVER}/avisos/whatsapp?hub.mode=subscribe&hub.verify_token=token-de-la-suscripcion&hub.challenge=4242`,
+      `${SERVER}/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=token-de-la-suscripcion&hub.challenge=4242`,
     )
     expect(ok.status).toBe(200)
     expect(await ok.text()).toBe("4242")
     const bad = await app.request(
-      `${SERVER}/avisos/whatsapp?hub.mode=subscribe&hub.verify_token=otro&hub.challenge=4242`,
+      `${SERVER}/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=otro&hub.challenge=4242`,
     )
     expect(bad.status).toBe(403)
   })
@@ -424,7 +424,7 @@ describe("lo que llega por WhatsApp", () => {
       .update(conversation)
       .set({ lastCustomerAt: new Date() })
       .where(eq(conversation.id, conv.id))
-    const made = await call("rosa", "POST", `${base}/productos`, {
+    const made = await call("rosa", "POST", `${base}/products`, {
       name: "Zapatilla blanca",
       listPriceCents: 12900,
     })
@@ -459,7 +459,7 @@ describe("lo que llega por WhatsApp", () => {
       .filter((a) => a.method === "POST" && a.url.pathname.endsWith("/messages"))
     expect(outs.map((o) => (o.body as Json).type)).toEqual(["text", "image"])
     const link = new URL((outs[1]!.body as Json).image.link)
-    expect(link.pathname).toBe(`/fotos-whatsapp/${photo!.id}`)
+    expect(link.pathname).toBe(`/whatsapp-photos/${photo!.id}`)
     // Meta la baja con el enlace: sale como JPEG. Sin firma, o con otra foto, no abre.
     const got = await app.request(link.toString())
     expect(got.status).toBe(200)
@@ -468,7 +468,7 @@ describe("lo que llega por WhatsApp", () => {
     unsigned.searchParams.set("firma", "otra")
     expect((await app.request(unsigned.toString())).status).toBe(404)
     const other = new URL(link)
-    other.pathname = `/fotos-whatsapp/${randomUUID()}`
+    other.pathname = `/whatsapp-photos/${randomUUID()}`
     expect((await app.request(other.toString())).status).toBe(404)
   })
 

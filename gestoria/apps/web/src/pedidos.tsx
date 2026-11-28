@@ -134,7 +134,7 @@ export function OrdersPage() {
   const [adding, setAdding] = useState(false)
   const list = useQuery({
     queryKey: [...ORDERS_KEY(store.id), filter],
-    queryFn: () => api<OrderList>(`/api/tiendas/${store.id}/pedidos?filtro=${filter}`),
+    queryFn: () => api<OrderList>(`/api/stores/${store.id}/orders?filtro=${filter}`),
     refetchInterval: 60_000,
   })
   // El día de la tienda: «hoy», «mañana» o «ayer» se cuentan con su hora, no con la del equipo.
@@ -274,7 +274,7 @@ export function useOrderAction(storeId: string, orderId: string, onDone?: () => 
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown; done?: string }) =>
-      api<{ order: OrderDetail }>(`/api/tiendas/${storeId}/pedidos/${orderId}/${path}`, {
+      api<{ order: OrderDetail }>(`/api/stores/${storeId}/orders/${orderId}/${path}`, {
         method: "POST",
         body: body ?? {},
       }),
@@ -297,7 +297,7 @@ export function OrderSheet({ orderId, onClose }: { orderId: string; onClose: () 
   const detail = useQuery({
     queryKey: ["pedido", store.id, orderId],
     queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}`)).order,
+      (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${orderId}`)).order,
   })
   const order = detail.data
   return (
@@ -752,7 +752,7 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
     order.paymentCollection !== "al_recibir"
   const review = (body: { decision: "confirmar" } | { decision: "no_coincide"; reason: string }) =>
     action.mutate({
-      path: `pagos/${payment.id}/revision`,
+      path: `payments/${payment.id}/review`,
       body,
       done: body.decision === "confirmar" ? "Pago confirmado" : "Anotado: el pago no coincide",
     })
@@ -819,7 +819,7 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
             <div className="flex flex-wrap gap-2">
               <SubmitButton
                 pending={
-                  action.isPending && action.variables?.path.endsWith("revision") && !rejecting
+                  action.isPending && action.variables?.path.endsWith("review") && !rejecting
                 }
                 onClick={() => review({ decision: "confirmar" })}
                 aria-describedby={payment.check || payment.repeated.length ? checkId : undefined}
@@ -886,7 +886,7 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
         error={action.isError && undoing ? action.error.message : null}
         onConfirm={() =>
           action.mutate({
-            path: `pagos/${payment.id}/deshacer`,
+            path: `payments/${payment.id}/undo`,
             body: { reason },
             done: "Confirmación deshecha: el pago queda por confirmar",
           })
@@ -926,7 +926,7 @@ function CorrectSheet({
   const save = useMutation({
     mutationFn: (sent: { amountCents: number; operation: string }) =>
       api<{ order: OrderDetail }>(
-        `/api/tiendas/${store.id}/pedidos/${order.id}/pagos/${payment.id}/corregir`,
+        `/api/stores/${store.id}/orders/${order.id}/payments/${payment.id}/correct`,
         { method: "POST", body: sent },
       ),
     onSuccess: async (data) => {
@@ -1032,7 +1032,7 @@ function CollectActions({ order }: { order: OrderDetail }) {
   const [capturing, setCapturing] = useState(false)
   const link = useMutation({
     mutationFn: () =>
-      api<{ url: string }>(`/api/tiendas/${store.id}/pedidos/${order.id}/link`, { method: "POST" }),
+      api<{ url: string }>(`/api/stores/${store.id}/orders/${order.id}/link`, { method: "POST" }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["pedido", store.id, order.id] })
     },
@@ -1120,7 +1120,7 @@ function useMethodsFor(order: OrderDetail, collection: PaymentMethod["collection
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
       api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
+        `/api/stores/${store.id}/payments-and-delivery`,
       ),
   })
   const methods = (lists.data?.payments ?? []).filter(
@@ -1166,13 +1166,10 @@ function ReceiptSheet({ order, onClose }: { order: OrderDetail; onClose: () => v
       form.set("operation", sent.operation)
       if (sent.methodId) form.set("methodId", sent.methodId)
       if (sent.file) form.set("captura", await shrinkPhoto(sent.file), "captura")
-      return api<{ order: OrderDetail }>(
-        `/api/tiendas/${store.id}/pedidos/${order.id}/comprobante`,
-        {
-          method: "POST",
-          form,
-        },
-      )
+      return api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${order.id}/receipt`, {
+        method: "POST",
+        form,
+      })
     },
     onSuccess: async (data) => {
       queryClient.setQueryData(["pedido", store.id, order.id], data.order)
@@ -1390,7 +1387,7 @@ export function MoveToDay({
         : queryClient.fetchQuery({
             queryKey: ["pedido", store.id, order.id],
             queryFn: async () =>
-              (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${order.id}`))
+              (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${order.id}`))
                 .order,
           }),
     onSuccess: setTarget,
@@ -1444,7 +1441,7 @@ function CancelOrder({ order }: { order: OrderDetail }) {
         confirmDisabled={reason.trim().length < 3}
         error={action.isError ? action.error.message : null}
         onConfirm={() =>
-          action.mutate({ path: "anular", body: { reason }, done: "Pedido anulado" })
+          action.mutate({ path: "cancel", body: { reason }, done: "Pedido anulado" })
         }
         onClose={() => setAsking(false)}
       >
@@ -1693,14 +1690,13 @@ export function NewOrderSheet({
   const queryClient = useQueryClient()
   const sellable = useQuery({
     queryKey: ["para-vender", store.id],
-    queryFn: () =>
-      api<{ variants: SellableVariant[] }>(`/api/tiendas/${store.id}/pedidos/para-vender`),
+    queryFn: () => api<{ variants: SellableVariant[] }>(`/api/stores/${store.id}/orders/sellable`),
   })
   const lists = useQuery({
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
       api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
+        `/api/stores/${store.id}/payments-and-delivery`,
       ),
   })
   const variants = sellable.data?.variants ?? []
@@ -1753,8 +1749,8 @@ export function NewOrderSheet({
     mutationFn: (sentBody: unknown) =>
       api<{ order: OrderDetail }>(
         editing
-          ? `/api/tiendas/${store.id}/pedidos/${editing.id}/cambiar`
-          : `/api/tiendas/${store.id}/pedidos`,
+          ? `/api/stores/${store.id}/orders/${editing.id}/change`
+          : `/api/stores/${store.id}/orders`,
         { method: "POST", body: sentBody },
       ),
     onSuccess: async (data) => {
@@ -1866,7 +1862,7 @@ export function NewOrderSheet({
     queryKey: ["calcular", store.id, debounced],
     queryFn: () =>
       api<{ quote: Quote | null; fields: Record<string, string> }>(
-        `/api/tiendas/${store.id}/pedidos/calcular`,
+        `/api/stores/${store.id}/orders/quote`,
         { method: "POST", body: JSON.parse(debounced) },
       ),
     enabled: !editing && ready && debounced === quoteKey,
@@ -1876,7 +1872,7 @@ export function NewOrderSheet({
   const preview = useQuery({
     queryKey: ["cambiar", store.id, editing?.id, debounced],
     queryFn: () =>
-      api<ChangePreview>(`/api/tiendas/${store.id}/pedidos/${editing?.id}/cambiar/calcular`, {
+      api<ChangePreview>(`/api/stores/${store.id}/orders/${editing?.id}/change/quote`, {
         method: "POST",
         body: JSON.parse(debounced),
       }),
@@ -2416,7 +2412,7 @@ function CustomerMatches({
     queryKey: [...CUSTOMERS_KEY(store.id), debounced],
     queryFn: () =>
       api<CustomerList>(
-        `/api/tiendas/${store.id}/clientes?buscar=${encodeURIComponent(debounced)}`,
+        `/api/stores/${store.id}/customers?buscar=${encodeURIComponent(debounced)}`,
       ),
     enabled: debounced !== "",
     staleTime: 30_000,

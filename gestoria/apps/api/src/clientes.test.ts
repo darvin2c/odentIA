@@ -32,7 +32,7 @@ const people = {
 type Who = keyof typeof people
 const storeId = randomUUID()
 const otherStore = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 
 async function tokenFor(who: Who) {
   const p = people[who]
@@ -79,13 +79,13 @@ const order = (over: Json = {}) => ({
 })
 
 async function anotar(who: Who, over: Json = {}) {
-  const created = await call(who, "POST", `${base}/pedidos`, order(over))
+  const created = await call(who, "POST", `${base}/orders`, order(over))
   expect(created.status).toBe(201)
   return created.json.order as Json
 }
 
 const ficha = async (id: string) =>
-  (await call("lucia", "GET", `${base}/clientes/${id}`)).json.customer as Json
+  (await call("lucia", "GET", `${base}/customers/${id}`)).json.customer as Json
 
 beforeAll(async () => {
   db = await startTestDb()
@@ -98,7 +98,7 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
   })
-  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb.insert(store).values([
     { id: storeId, name: "Calzados Rosa", currency: "PEN", country: "PE", createdBy: "u-rosa" },
     { id: otherStore, name: "Otra tienda", currency: "PEN", createdBy: "u-ajena" },
@@ -109,31 +109,31 @@ beforeAll(async () => {
     { storeId: otherStore, userId: "u-ajena", role: "owner" },
   ])
   ids.yape = (
-    await call("rosa", "POST", `${base}/medios-de-pago`, {
+    await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
       collection: "comprobante",
     })
   ).json.method.id
   ids.reparto = (
-    await call("rosa", "POST", `${base}/formas-de-entrega`, {
+    await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
       cost: "fijo",
       priceCents: 1000,
     })
   ).json.method.id
-  const zapatilla = await call("rosa", "POST", `${base}/productos`, {
+  const zapatilla = await call("rosa", "POST", `${base}/products`, {
     name: "Zapatilla urbana",
     listPriceCents: 12900,
     options: [{ name: "Talla", values: ["38", "39"] }],
   })
-  const variants = (await call("rosa", "GET", `${base}/productos/${zapatilla.json.product.id}`))
-    .json.product.variants as Json[]
+  const variants = (await call("rosa", "GET", `${base}/products/${zapatilla.json.product.id}`)).json
+    .product.variants as Json[]
   ids.t38 = variants.find((v) => v.optionValues[0] === "38")!.id
   ids.t39 = variants.find((v) => v.optionValues[0] === "39")!.id
   for (const variantId of [ids.t38, ids.t39])
-    await call("rosa", "POST", `${base}/variantes/${variantId}/movimientos`, {
+    await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
       kind: "entrada",
       quantity: 20,
     })
@@ -151,7 +151,7 @@ describe("cada pedido, con la ficha de su clienta", () => {
     const created = await anotar("lucia")
     expect(created.customerId).toBeTruthy()
     mariela = created.customerId
-    const list = await call("lucia", "GET", `${base}/clientes`)
+    const list = await call("lucia", "GET", `${base}/customers`)
     expect(list.status).toBe(200)
     expect(list.json.customers).toMatchObject([
       { id: mariela, name: "Mariela Ríos", phones: ["+51 987 654 321"], purchases: 1 },
@@ -172,7 +172,7 @@ describe("cada pedido, con la ficha de su clienta", () => {
       customerName: "Mariela Ríos",
       customerPhone: "+51 987 654 321",
     })
-    const list = await call("lucia", "GET", `${base}/clientes`)
+    const list = await call("lucia", "GET", `${base}/customers`)
     expect(list.json.customers).toHaveLength(1)
     const detail = await ficha(mariela)
     expect(detail.purchases).toBe(2)
@@ -181,13 +181,13 @@ describe("cada pedido, con la ficha de su clienta", () => {
   })
 
   it("sin ficha ni nombre se pide el nombre; una ficha que no existe no se usa", async () => {
-    const missing = await call("lucia", "POST", `${base}/pedidos`, order({ customerName: "" }))
+    const missing = await call("lucia", "POST", `${base}/orders`, order({ customerName: "" }))
     expect(missing.status).toBe(400)
     expect(missing.json.error.fields).toHaveProperty("customerName")
     const unknown = await call(
       "lucia",
       "POST",
-      `${base}/pedidos`,
+      `${base}/orders`,
       order({ customerId: randomUUID() }),
     )
     expect(unknown.status).toBe(400)
@@ -202,18 +202,18 @@ describe("cada pedido, con la ficha de su clienta", () => {
     })
     otraMariela = created.customerId
     expect(otraMariela).not.toBe(mariela)
-    const similar = await call("lucia", "GET", `${base}/clientes/parecidas`)
+    const similar = await call("lucia", "GET", `${base}/customers/similar`)
     expect(similar.json.pairs).toMatchObject([
       { reason: "telefono", a: { id: mariela }, b: { id: otraMariela, name: "Mari R." } },
     ])
-    expect((await call("lucia", "GET", `${base}/clientes`)).json.similar).toBe(1)
+    expect((await call("lucia", "GET", `${base}/customers`)).json.similar).toBe(1)
     expect((await ficha(mariela)).similar).toMatchObject([{ id: otraMariela }])
   })
 
   it("busca por el nombre sin tildes o por el teléfono", async () => {
-    const byName = await call("lucia", "GET", `${base}/clientes?buscar=rios`)
+    const byName = await call("lucia", "GET", `${base}/customers?buscar=rios`)
     expect(byName.json.customers.map((c: Json) => c.id)).toEqual([mariela])
-    const byPhone = await call("lucia", "GET", `${base}/clientes?buscar=654%20321`)
+    const byPhone = await call("lucia", "GET", `${base}/customers?buscar=654%20321`)
     expect(byPhone.json.customers.map((c: Json) => c.id).sort()).toEqual(
       [mariela, otraMariela].sort(),
     )
@@ -221,15 +221,15 @@ describe("cada pedido, con la ficha de su clienta", () => {
     const withCode = await call(
       "lucia",
       "GET",
-      `${base}/clientes?buscar=${encodeURIComponent("+51 987 654 321")}`,
+      `${base}/customers?buscar=${encodeURIComponent("+51 987 654 321")}`,
     )
     expect(withCode.json.customers.map((c: Json) => c.id).sort()).toEqual(
       [mariela, otraMariela].sort(),
     )
     // Lo escrito se busca tal cual: «%» no trae a todas.
-    expect((await call("lucia", "GET", `${base}/clientes?buscar=%25`)).json.customers).toEqual([])
+    expect((await call("lucia", "GET", `${base}/customers?buscar=%25`)).json.customers).toEqual([])
     // Las de una ficha, desde su aviso.
-    const of = await call("lucia", "GET", `${base}/clientes/parecidas?de=${otraMariela}`)
+    const of = await call("lucia", "GET", `${base}/customers/similar?de=${otraMariela}`)
     expect(of.json.pairs).toMatchObject([{ a: { id: mariela }, b: { id: otraMariela } }])
   })
 })
@@ -237,11 +237,11 @@ describe("cada pedido, con la ficha de su clienta", () => {
 describe("¿Es la misma clienta?", () => {
   it("«Sí, es la misma»: la más nueva queda dentro de la más antigua y la ficha junta todo", async () => {
     // Lo que el equipo anotó en la ficha nueva no se pierde al unirla.
-    const noted = await call("lucia", "PATCH", `${base}/clientes/${otraMariela}`, {
+    const noted = await call("lucia", "PATCH", `${base}/customers/${otraMariela}`, {
       note: "Talla 38",
     })
     expect(noted.status).toBe(200)
-    const merged = await call("lucia", "POST", `${base}/clientes/unir`, {
+    const merged = await call("lucia", "POST", `${base}/customers/merge`, {
       a: otraMariela,
       b: mariela,
     })
@@ -267,14 +267,14 @@ describe("¿Es la misma clienta?", () => {
       },
     ])
     expect(detail.similar).toEqual([])
-    expect((await call("lucia", "GET", `${base}/clientes`)).json.customers).toHaveLength(1)
+    expect((await call("lucia", "GET", `${base}/customers`)).json.customers).toHaveLength(1)
     // El pedido de la ficha de dentro lleva a la que se ve.
-    const list = await call("lucia", "GET", `${base}/pedidos`)
+    const list = await call("lucia", "GET", `${base}/orders`)
     const third = list.json.orders.find((o: Json) => o.number === "0003")
-    const opened = await call("lucia", "GET", `${base}/pedidos/${third.id}`)
+    const opened = await call("lucia", "GET", `${base}/orders/${third.id}`)
     expect(opened.json.order.customerId).toBe(mariela)
     // Ya son la misma: no se une otra vez.
-    const twice = await call("lucia", "POST", `${base}/clientes/unir`, {
+    const twice = await call("lucia", "POST", `${base}/customers/merge`, {
       a: mariela,
       b: otraMariela,
     })
@@ -282,7 +282,7 @@ describe("¿Es la misma clienta?", () => {
   })
 
   it("«Separar» la deja sola con sus pedidos y no se vuelve a sugerir", async () => {
-    const separated = await call("lucia", "POST", `${base}/clientes/${otraMariela}/separar`)
+    const separated = await call("lucia", "POST", `${base}/customers/${otraMariela}/split`)
     expect(separated.status).toBe(200)
     expect((await ficha(mariela)).purchases).toBe(2)
     const alone = await ficha(otraMariela)
@@ -292,22 +292,22 @@ describe("¿Es la misma clienta?", () => {
       self: true,
       with: { id: mariela },
     })
-    expect((await call("lucia", "GET", `${base}/clientes/parecidas`)).json.pairs).toEqual([])
-    const again = await call("lucia", "POST", `${base}/clientes/${otraMariela}/separar`)
+    expect((await call("lucia", "GET", `${base}/customers/similar`)).json.pairs).toEqual([])
+    const again = await call("lucia", "POST", `${base}/customers/${otraMariela}/split`)
     expect(again.status).toBe(409)
   })
 
   it("«No, son distintas»: queda dicho y no se vuelve a preguntar", async () => {
     const homonima = (await anotar("lucia", { customerPhone: "" })).customerId
-    expect((await call("lucia", "GET", `${base}/clientes/parecidas`)).json.pairs).toMatchObject([
+    expect((await call("lucia", "GET", `${base}/customers/similar`)).json.pairs).toMatchObject([
       { reason: "nombre", a: { id: mariela }, b: { id: homonima } },
     ])
-    const distinct = await call("lucia", "POST", `${base}/clientes/distintas`, {
+    const distinct = await call("lucia", "POST", `${base}/customers/distinct`, {
       a: mariela,
       b: homonima,
     })
     expect(distinct.status).toBe(204)
-    expect((await call("lucia", "GET", `${base}/clientes/parecidas`)).json.pairs).toEqual([])
+    expect((await call("lucia", "GET", `${base}/customers/similar`)).json.pairs).toEqual([])
     expect((await ficha(homonima)).history[0]).toMatchObject({
       action: "distintas",
       with: { id: mariela },
@@ -319,8 +319,8 @@ describe("¿Es la misma clienta?", () => {
     const b = (await anotar("lucia", { customerName: "Ana Paz", customerPhone: "" })).customerId
     const c = (await anotar("lucia", { customerName: "Ana Paz", customerPhone: "" })).customerId
     // C es B; después, B es A: las tres quedan en A.
-    expect((await call("lucia", "POST", `${base}/clientes/unir`, { a: c, b })).json.id).toBe(b)
-    expect((await call("lucia", "POST", `${base}/clientes/unir`, { a: b, b: a })).json.id).toBe(a)
+    expect((await call("lucia", "POST", `${base}/customers/merge`, { a: c, b })).json.id).toBe(b)
+    expect((await call("lucia", "POST", `${base}/customers/merge`, { a: b, b: a })).json.id).toBe(a)
     const all = await ficha(a)
     expect(all.members.map((m: Json) => m.id).sort()).toEqual([b, c].sort())
     // Cada ficha de dentro se puede separar, aunque haya llegado por otra.
@@ -331,7 +331,7 @@ describe("¿Es la misma clienta?", () => {
         .sort(),
     ).toEqual([b, c].sort())
     // B no es A: B vuelve a estar sola, con C, que una persona dijo que es B.
-    const separated = await call("lucia", "POST", `${base}/clientes/${b}/separar`)
+    const separated = await call("lucia", "POST", `${base}/customers/${b}/split`)
     expect(separated.json.moved).toEqual([c])
     expect((await ficha(a)).members).toEqual([])
     const back = await ficha(c)
@@ -356,7 +356,7 @@ describe("la ficha", () => {
   })
 
   it("«Lo que sabemos» guarda quién lo escribió; corregir el nombre no cambia los pedidos", async () => {
-    const saved = await call("lucia", "PATCH", `${base}/clientes/${mariela}`, {
+    const saved = await call("lucia", "PATCH", `${base}/customers/${mariela}`, {
       note: "Talla 38. Prefiere Shalom y paga el envío en destino.",
       name: "Mariela Ríos Vargas",
     })
@@ -368,14 +368,14 @@ describe("la ficha", () => {
       noteByName: "Lucía Torres",
     })
     const first = detail.orders.find((o: Json) => o.number === "0001")
-    const opened = await call("lucia", "GET", `${base}/pedidos/${first.id}`)
+    const opened = await call("lucia", "GET", `${base}/orders/${first.id}`)
     expect(opened.json.order.customerName).toBe("Mariela Ríos")
   })
 
   it("un pedido anulado no cuenta como compra", async () => {
     const extra = await anotar("lucia", { customerId: mariela })
     expect((await ficha(mariela)).purchases).toBe(3)
-    await call("rosa", "POST", `${base}/pedidos/${extra.id}/anular`, { reason: "Se arrepintió" })
+    await call("rosa", "POST", `${base}/orders/${extra.id}/cancel`, { reason: "Se arrepintió" })
     expect((await ficha(mariela)).purchases).toBe(2)
   })
 
@@ -387,31 +387,31 @@ describe("la ficha", () => {
     expect(detail.dueCents).toBe(before + extra.totalCents)
     // Se paga por comprobante: no es contra entrega.
     expect(detail.dueOnDelivery).toBe(false)
-    const listed = (await call("lucia", "GET", `${base}/clientes`)).json.customers as Json[]
+    const listed = (await call("lucia", "GET", `${base}/customers`)).json.customers as Json[]
     expect(listed.find((c) => c.id === mariela)).toMatchObject({
       dueCents: detail.dueCents,
       dueOnDelivery: false,
     })
     // Un pedido anulado no se debe.
-    await call("rosa", "POST", `${base}/pedidos/${extra.id}/anular`, { reason: "Se arrepintió" })
+    await call("rosa", "POST", `${base}/orders/${extra.id}/cancel`, { reason: "Se arrepintió" })
     expect((await ficha(mariela)).dueCents).toBe(before)
   })
 })
 
 describe("quién ve las fichas", () => {
   it("Ventas ve y decide; quien no es del equipo no ve ni toca nada", async () => {
-    expect((await call("lucia", "GET", `${base}/clientes`)).status).toBe(200)
-    expect((await call("ajena", "GET", `${base}/clientes`)).status).toBe(404)
-    expect((await call("ajena", "GET", `${base}/clientes/${mariela}`)).status).toBe(404)
+    expect((await call("lucia", "GET", `${base}/customers`)).status).toBe(200)
+    expect((await call("ajena", "GET", `${base}/customers`)).status).toBe(404)
+    expect((await call("ajena", "GET", `${base}/customers/${mariela}`)).status).toBe(404)
     expect(
-      (await call("ajena", "PATCH", `${base}/clientes/${mariela}`, { name: "Otra" })).status,
+      (await call("ajena", "PATCH", `${base}/customers/${mariela}`, { name: "Otra" })).status,
     ).toBe(404)
     // Desde su tienda, la ficha de otra no existe.
-    const fromOther = await call("ajena", "GET", `/api/tiendas/${otherStore}/clientes/${mariela}`)
+    const fromOther = await call("ajena", "GET", `/api/stores/${otherStore}/customers/${mariela}`)
     expect(fromOther.status).toBe(404)
     expect(
       (
-        await call("ajena", "POST", `/api/tiendas/${otherStore}/clientes/unir`, {
+        await call("ajena", "POST", `/api/stores/${otherStore}/customers/merge`, {
           a: mariela,
           b: otraMariela,
         })
@@ -443,7 +443,7 @@ describe("Sofi", () => {
     )
     const [a, b] = await Promise.all(
       [first.id, second.id].map(
-        async (id) => (await call("lucia", "GET", `${base}/pedidos/${id}`)).json.order.customerId,
+        async (id) => (await call("lucia", "GET", `${base}/orders/${id}`)).json.order.customerId,
       ),
     )
     expect(a).toBeTruthy()
@@ -478,12 +478,12 @@ describe("Sofi", () => {
     expect((await story(chats[1]!.id)).map((o) => o.id)).toEqual([made[1]])
     const fichas = await Promise.all(
       made.map(
-        async (id) => (await call("lucia", "GET", `${base}/pedidos/${id}`)).json.order.customerId,
+        async (id) => (await call("lucia", "GET", `${base}/orders/${id}`)).json.order.customerId,
       ),
     )
     expect(fichas[0]).not.toBe(fichas[1])
     // Una persona dice que son la misma: Sofi ve las dos compras desde cualquiera de los chats.
-    const merged = await call("lucia", "POST", `${base}/clientes/unir`, {
+    const merged = await call("lucia", "POST", `${base}/customers/merge`, {
       a: fichas[0],
       b: fichas[1],
     })
@@ -503,9 +503,9 @@ describe("Sofi", () => {
     const created = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
       createOrderIn(tx, storeId, SOFI_ACTOR, input(), { test: true }),
     )
-    expect(
-      (await call("lucia", "GET", `${base}/pedidos/${created.id}`)).json.order.customerId,
-    ).toBe(null)
+    expect((await call("lucia", "GET", `${base}/orders/${created.id}`)).json.order.customerId).toBe(
+      null,
+    )
     expect((await db.ownerDb.select().from(customer)).length).toBe(before)
   })
 })

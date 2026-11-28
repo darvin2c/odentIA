@@ -81,7 +81,7 @@ export function StoreDataPage() {
   const profile = useQuery({
     queryKey: PROFILE_KEY(store.id),
     queryFn: () =>
-      api<{ profile: StoreProfile }>(`/api/stores/${store.id}/profile`).then((r) => r.profile),
+      api<{ details: StoreProfile }>(`/api/stores/${store.id}/details`).then((r) => r.details),
   })
   return (
     <>
@@ -191,7 +191,7 @@ function DataForm({
         setAsking(null)
         if (!yes) return
       }
-      await api(`/api/tiendas/${store.id}/datos`, {
+      await api(`/api/stores/${store.id}/details`, {
         method: "PATCH",
         body: payloadOf(value, saved),
       })

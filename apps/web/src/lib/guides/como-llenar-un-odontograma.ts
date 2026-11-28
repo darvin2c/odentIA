@@ -108,7 +108,8 @@ export const guide: Guide = {
     demo: "odontograma",
     title: "En odentIA, el odontograma se llena hablando o con un toque.",
     text: "Dictas «36, caries de dentina en oclusal» y **Clío la deja lista** con su diagnóstico y su código; tú la confirmas. O tocas el diente y eliges lo que ves: queda dibujado con su color y su sigla, en el arco y de frente, con su raíz. Y cuando registras el tratamiento, **la pieza se dibuja sola**: haces la resina y queda dibujada como restauración.",
-    product: { href: "/historia-clinica-y-odontograma", label: "Mira «Historia y odontograma»" },
+    product: { href: "/odontograma-digital", label: "Mira el odontograma digital" },
+    peru: { href: "/pe/odontograma-nts-188", label: "¿Atiendes en Perú? Odontograma NTS 188-MINSA" },
   },
   faq: [
     {

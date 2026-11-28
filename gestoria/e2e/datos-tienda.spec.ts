@@ -83,8 +83,8 @@ test.beforeAll(async () => {
   await fetch(`${ACCOUNT}/__como/rosa`, { method: "POST" })
   const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as { token: string }
   headers = { origin: WEB, authorization: `Bearer ${token}` }
-  await api("GET", "/api/yo")
-  const created = await api<{ store: { id: string } }>("POST", "/api/tiendas", {
+  await api("GET", "/api/me")
+  const created = await api<{ store: { id: string } }>("POST", "/api/stores", {
     name: "Brillo Natural",
     currency: "PEN",
     country: "PE",
@@ -214,32 +214,32 @@ test("salir sin guardar pregunta", async ({ page }) => {
 test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes", async ({
   page,
 }) => {
-  const base = `/api/tiendas/${storeId}`
-  const yape = await api<{ method: { id: string } }>("POST", `${base}/medios-de-pago`, {
+  const base = `/api/stores/${storeId}`
+  const yape = await api<{ method: { id: string } }>("POST", `${base}/payment-methods`, {
     name: "Efectivo",
     typeCode: "10",
     collection: "al_recibir",
   })
-  const pickup = await api<{ method: { id: string } }>("POST", `${base}/formas-de-entrega`, {
+  const pickup = await api<{ method: { id: string } }>("POST", `${base}/delivery-methods`, {
     name: "Recojo en la tienda",
     type: "OnSitePickup",
     cost: "gratis",
     details: "Jr. Carabaya 540, Lima",
     acceptsPayOnDelivery: true,
   })
-  const product = await api<{ product: { id: string } }>("POST", `${base}/productos`, {
+  const product = await api<{ product: { id: string } }>("POST", `${base}/products`, {
     name: "Labial rojo mate",
     listPriceCents: 4500,
   })
   const detail = await api<{ product: { variants: { id: string }[] } }>(
     "GET",
-    `${base}/productos/${product.product.id}`,
+    `${base}/products/${product.product.id}`,
   )
   const variantId = detail.product.variants[0]!.id
-  await api("POST", `${base}/variantes/${variantId}/movimientos`, { kind: "entrada", quantity: 5 })
+  await api("POST", `${base}/variants/${variantId}/movements`, { kind: "entrada", quantity: 5 })
   const { order } = await api<{ order: { id: string; number: string } }>(
     "POST",
-    `${base}/pedidos`,
+    `${base}/orders`,
     {
       customerName: "Mariela Ríos",
       channel: "whatsapp",
@@ -268,7 +268,7 @@ test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes",
   await shot(page, "390-pedido-con-igv", false)
 
   // Entregarlo lo cobra: entra en Reportes con su IGV.
-  await api("POST", `${base}/pedidos/${order.id}/entregado`, {
+  await api("POST", `${base}/orders/${order.id}/delivered`, {
     payments: [{ methodId: yape.method.id, amountCents: 4500 }],
   })
   await page.setViewportSize(DESKTOP)

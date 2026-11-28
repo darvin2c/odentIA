@@ -54,7 +54,7 @@ export const CATALOG_KEY = (storeId: string) => ["catalogo", storeId]
 export function useCatalog(storeId: string) {
   return useQuery({
     queryKey: CATALOG_KEY(storeId),
-    queryFn: () => api<{ products: CatalogItem[] }>(`/api/tiendas/${storeId}/catalogo`),
+    queryFn: () => api<{ products: CatalogItem[] }>(`/api/stores/${storeId}/catalog`),
   })
 }
 
@@ -508,7 +508,7 @@ function NewProduct({ onClose }: { onClose: () => void }) {
   const categoriesId = useId()
   const create = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
-      api<{ product: { id: string } }>(`/api/tiendas/${store.id}/productos`, {
+      api<{ product: { id: string } }>(`/api/stores/${store.id}/products`, {
         method: "POST",
         body,
       }),
@@ -658,7 +658,7 @@ function SheetUpload({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<{ name: string; text: Blob } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const send = (text: Blob, confirm: boolean) =>
-    api<SheetResult>(`/api/tiendas/${store.id}/catalogo/hoja${confirm ? "?confirmar=1" : ""}`, {
+    api<SheetResult>(`/api/stores/${store.id}/catalog/sheet${confirm ? "?confirmar=1" : ""}`, {
       method: "POST",
       raw: { type: text.type || "text/csv", data: text },
     })
@@ -679,8 +679,7 @@ function SheetUpload({ onClose }: { onClose: () => void }) {
     },
   })
   const example = useMutation({
-    mutationFn: () =>
-      api<Blob>(`/api/tiendas/${store.id}/catalogo/hoja-de-ejemplo`, { as: "blob" }),
+    mutationFn: () => api<Blob>(`/api/stores/${store.id}/catalog/sample-sheet`, { as: "blob" }),
     onSuccess: (blob) => download(blob, "catalogo-ejemplo.csv"),
     onError: (error) => toast.error(error.message),
   })

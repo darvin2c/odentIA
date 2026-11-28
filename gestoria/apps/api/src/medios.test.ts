@@ -47,7 +47,7 @@ const people = {
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 
 async function tokenFor(who: Who) {
   const p = people[who]
@@ -119,7 +119,7 @@ beforeAll(async () => {
   app = createApp({ ...deps, storage })
   off = createApp(deps)
   limited = createApp({ ...deps, storage, showcaseLimits: { perIp: 2, perStore: 3 } })
-  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb
     .insert(store)
     .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" })
@@ -129,7 +129,7 @@ beforeAll(async () => {
     { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
   ])
   await db.ownerDb.insert(storeLink).values({ name: "calzadosrosa", storeId, createdBy: "u-rosa" })
-  const created = await call("rosa", "POST", `${base}/productos`, {
+  const created = await call("rosa", "POST", `${base}/products`, {
     name: "Zapatilla urbana",
     listPriceCents: 12900,
     options: [
@@ -164,7 +164,7 @@ describe("las fotos en el almacenamiento", () => {
     const up = await call(
       "mario",
       "POST",
-      `${base}/productos/${zapatilla}/fotos`,
+      `${base}/products/${zapatilla}/photos`,
       undefined,
       photo(await jpeg(240, 240, 240)),
     )
@@ -192,7 +192,7 @@ describe("las fotos en el almacenamiento", () => {
     const two = await call(
       "rosa",
       "POST",
-      `${base}/productos/${zapatilla}/fotos?color=${negra}`,
+      `${base}/products/${zapatilla}/photos?color=${negra}`,
       undefined,
       photo(await jpeg(30, 30, 30)),
     )
@@ -201,7 +201,7 @@ describe("las fotos en el almacenamiento", () => {
   })
 
   it("Ventas las ve con enlaces que vencen; no las sube; otra tienda no las ve", async () => {
-    const seen = await call("lucia", "GET", `${base}/productos/${zapatilla}/medios`)
+    const seen = await call("lucia", "GET", `${base}/products/${zapatilla}/media`)
     expect(seen.status).toBe(200)
     expect(seen.json.photos.map((p: { id: string }) => p.id)).toEqual([first, second])
     expect(seen.json.photos[1]).toMatchObject({ colorId: negra, cutout: null, colorMain: false })
@@ -210,17 +210,17 @@ describe("las fotos en el almacenamiento", () => {
     const denied = await call(
       "lucia",
       "POST",
-      `${base}/productos/${zapatilla}/fotos`,
+      `${base}/products/${zapatilla}/photos`,
       undefined,
       photo(await jpeg(1, 2, 3)),
     )
     expect(denied.status).toBe(403)
-    expect((await call("ajena", "GET", `${base}/productos/${zapatilla}/medios`)).status).toBe(404)
+    expect((await call("ajena", "GET", `${base}/products/${zapatilla}/media`)).status).toBe(404)
   })
 
   it("se mira el contenido: un archivo que dice ser foto y no lo es no se guarda", async () => {
     const before = storage.files.size
-    const fake = await call("rosa", "POST", `${base}/productos/${zapatilla}/fotos`, undefined, {
+    const fake = await call("rosa", "POST", `${base}/products/${zapatilla}/photos`, undefined, {
       type: "image/jpeg",
       data: new Uint8Array(Buffer.from("\xff\xd8\xff<svg onload=alert(1)>", "latin1")),
     })
@@ -232,7 +232,7 @@ describe("las fotos en el almacenamiento", () => {
     const up = await call(
       "rosa",
       "POST",
-      `${base}/productos/${zapatilla}/fotos`,
+      `${base}/products/${zapatilla}/photos`,
       undefined,
       photo(await jpeg(9, 9, 9)),
       off,
@@ -246,17 +246,23 @@ describe("las fotos en el almacenamiento", () => {
     const opaque = await call(
       "rosa",
       "POST",
-      `${base}/fotos/${first}/sin-fondo`,
+      `${base}/photos/${first}/remove-background`,
       undefined,
       photo(await jpeg(5, 5, 5)),
     )
     expect(opaque.status).toBe(400)
-    const proposed = await call("rosa", "POST", `${base}/fotos/${first}/sin-fondo`, undefined, {
-      type: "image/png",
-      data: new Uint8Array(await transparent()),
-    })
+    const proposed = await call(
+      "rosa",
+      "POST",
+      `${base}/photos/${first}/remove-background`,
+      undefined,
+      {
+        type: "image/png",
+        data: new Uint8Array(await transparent()),
+      },
+    )
     expect(proposed.status).toBe(201)
-    let seen = (await call("lucia", "GET", `${base}/productos/${zapatilla}/medios`)).json.photos[0]
+    let seen = (await call("lucia", "GET", `${base}/products/${zapatilla}/media`)).json.photos[0]
     expect(seen.cutout).toBe("propuesta")
     expect(seen.urls.vitrina).not.toMatch(/sin-fondo/)
     expect(seen.urls.sinFondo.vitrina).toMatch(/sin-fondo\/[0-9a-f-]{36}\/vitrina/)
@@ -267,9 +273,10 @@ describe("las fotos en el almacenamiento", () => {
     const cutoutAt = `tiendas/${storeId}/productos/${zapatilla}/fotos/${first}/sin-fondo/${cutoutId}`
     // «Usar esta»: se ve la sin fondo; la original sigue.
     expect(
-      (await call("mario", "PATCH", `${base}/fotos/${first}/sin-fondo`, { usar: true })).status,
+      (await call("mario", "PATCH", `${base}/photos/${first}/remove-background`, { usar: true }))
+        .status,
     ).toBe(200)
-    seen = (await call("lucia", "GET", `${base}/productos/${zapatilla}/medios`)).json.photos[0]
+    seen = (await call("lucia", "GET", `${base}/products/${zapatilla}/media`)).json.photos[0]
     expect(seen.cutout).toBe("usada")
     expect(seen.urls.vitrina).toMatch(new RegExp(`${cutoutId}/vitrina`))
     expect(seen.urls.original).toMatch(new RegExp(`${first}/original`))
@@ -279,7 +286,8 @@ describe("las fotos en el almacenamiento", () => {
     expect(flat.format).toBe("jpeg")
     // «Dejar la original»: la propuesta se borra después (la base la anota).
     expect(
-      (await call("rosa", "PATCH", `${base}/fotos/${first}/sin-fondo`, { usar: false })).status,
+      (await call("rosa", "PATCH", `${base}/photos/${first}/remove-background`, { usar: false }))
+        .status,
     ).toBe(200)
     const trash = await db.ownerDb.select().from(mediaTrash)
     expect(trash.map((t) => t.objectKey)).toEqual([cutoutAt])
@@ -290,17 +298,18 @@ describe("las fotos en el almacenamiento", () => {
     ).toBe(true)
     expect(await db.ownerDb.select().from(mediaTrash)).toEqual([])
     expect(
-      (await call("lucia", "PATCH", `${base}/fotos/${first}/sin-fondo`, { usar: true })).status,
+      (await call("lucia", "PATCH", `${base}/photos/${first}/remove-background`, { usar: true }))
+        .status,
     ).toBe(403)
   })
 
   it("una persona del equipo cambia el color de la foto que subió otra", async () => {
-    const moved = await call("rosa", "PATCH", `${base}/fotos/${first}`, {
+    const moved = await call("rosa", "PATCH", `${base}/photos/${first}`, {
       colorId: negra,
       colorMain: true,
     })
     expect(moved.status).toBe(200)
-    expect((await call("mario", "PATCH", `${base}/fotos/${first}`, { position: 1 })).status).toBe(
+    expect((await call("mario", "PATCH", `${base}/photos/${first}`, { position: 1 })).status).toBe(
       200,
     )
   })
@@ -347,19 +356,19 @@ describe("las fotos en el almacenamiento", () => {
     const up = await call(
       "rosa",
       "POST",
-      `${base}/productos/${zapatilla}/fotos`,
+      `${base}/products/${zapatilla}/photos`,
       undefined,
       photo(await jpeg(90, 90, 90)),
     )
     expect(up.status).toBe(201)
     media = await ask("blanca")
     expect(media.photo).toMatchObject({ id: up.json.photo.id, color: null })
-    expect((await call("rosa", "DELETE", `${base}/fotos/${up.json.photo.id}`)).status).toBe(204)
+    expect((await call("rosa", "DELETE", `${base}/photos/${up.json.photo.id}`)).status).toBe(204)
     await emptyMediaTrash(db.ownerDb, storage)
   })
 
   it("al quitarla, la base anota su carpeta y el servidor la borra", async () => {
-    expect((await call("rosa", "DELETE", `${base}/fotos/${second}`)).status).toBe(204)
+    expect((await call("rosa", "DELETE", `${base}/photos/${second}`)).status).toBe(204)
     const folder = `tiendas/${storeId}/productos/${zapatilla}/fotos/${second}`
     expect((await db.ownerDb.select().from(mediaTrash)).map((t) => t.objectKey)).toEqual([folder])
     expect(await emptyMediaTrash(db.ownerDb, storage)).toEqual({ removed: 1, more: false })
@@ -384,10 +393,12 @@ describe("las fotos en el almacenamiento", () => {
       })
       .returning({ id: productPhoto.id })
     // Antes de mudarse: sin enlaces, se ve por la ruta de siempre.
-    const listed = (await call("lucia", "GET", `${base}/productos/${zapatilla}/medios`)).json.photos
+    const listed = (await call("lucia", "GET", `${base}/products/${zapatilla}/media`)).json.photos
     expect(listed.find((p: { id: string }) => p.id === old!.id).urls).toBeNull()
     expect(
-      (await call("lucia", "GET", `${base}/fotos/${old!.id}`)).response.headers.get("content-type"),
+      (await call("lucia", "GET", `${base}/photos/${old!.id}`)).response.headers.get(
+        "content-type",
+      ),
     ).toBe("image/png")
     expect(await moveStoredPhotos(db.ownerDb, storage)).toMatchObject({ moved: 1, failed: 0 })
     const [row] = await db.ownerDb.select().from(productPhoto).where(eq(productPhoto.id, old!.id))
@@ -413,7 +424,7 @@ describe("el video corto", () => {
       label: "Puesta, caminando",
     })
     body.set("poster", new File([new Uint8Array(await jpeg(20, 20, 20, 480))], "poster.jpg"))
-    const up = await call("rosa", "POST", `${base}/productos/${zapatilla}/videos`, undefined, {
+    const up = await call("rosa", "POST", `${base}/products/${zapatilla}/videos`, undefined, {
       data: body,
     })
     expect(up.status).toBe(201)
@@ -421,11 +432,11 @@ describe("el video corto", () => {
     expect(up.json.video.durationMs).toBeGreaterThan(5000)
     const again = form(read("../semilla/video-calzado.mp4"), { colorId: negra })
     again.set("poster", new File([new Uint8Array(await jpeg(20, 20, 20, 480))], "poster.jpg"))
-    const taken = await call("rosa", "POST", `${base}/productos/${zapatilla}/videos`, undefined, {
+    const taken = await call("rosa", "POST", `${base}/products/${zapatilla}/videos`, undefined, {
       data: again,
     })
     expect(taken.status).toBe(409)
-    const seen = await call("lucia", "GET", `${base}/productos/${zapatilla}/medios`)
+    const seen = await call("lucia", "GET", `${base}/products/${zapatilla}/media`)
     expect(seen.json.videos).toEqual([
       expect.objectContaining({
         id: videoId,
@@ -440,20 +451,14 @@ describe("el video corto", () => {
   it("rechaza el que WhatsApp no muestra en Android y el que no trae póster", async () => {
     const high = form(read("./__fixtures__/video-high.mp4"))
     high.set("poster", new File([new Uint8Array(await jpeg(20, 20, 20, 480))], "poster.jpg"))
-    const bad = await call("rosa", "POST", `${base}/productos/${zapatilla}/videos`, undefined, {
+    const bad = await call("rosa", "POST", `${base}/products/${zapatilla}/videos`, undefined, {
       data: high,
     })
     expect(bad.status).toBe(400)
     expect(bad.json.error.code).toBe("VIDEO_TYPE")
-    const noPoster = await call(
-      "rosa",
-      "POST",
-      `${base}/productos/${zapatilla}/videos`,
-      undefined,
-      {
-        data: form(read("../semilla/video-calzado.mp4")),
-      },
-    )
+    const noPoster = await call("rosa", "POST", `${base}/products/${zapatilla}/videos`, undefined, {
+      data: form(read("../semilla/video-calzado.mp4")),
+    })
     expect(noPoster.status).toBe(400)
   })
 
@@ -467,7 +472,7 @@ describe("el video corto", () => {
       mimeType: "video/mp4",
       label: "Puesta, caminando",
     })
-    const shown = await call(null, "GET", `/vitrina/calzadosrosa/zapatilla-urbana/medios`)
+    const shown = await call(null, "GET", `/storefront/calzadosrosa/zapatilla-urbana/media`)
     expect(shown.status).toBe(200)
     expect(shown.response.headers.get("access-control-allow-origin")).toBe("*")
     expect(shown.json.videos).toHaveLength(1)
@@ -480,7 +485,7 @@ describe("el video corto", () => {
   it("la vitrina tiene un tope por quien pide y por tienda; la visita normal no lo toca", async () => {
     const visit = (ip: string) =>
       limited.request(
-        "https://servidor.gestoria.test/vitrina/calzadosrosa/zapatilla-urbana/medios",
+        "https://servidor.gestoria.test/storefront/calzadosrosa/zapatilla-urbana/media",
         { headers: { "cf-connecting-ip": ip } },
       )
     expect((await visit("203.0.113.1")).status).toBe(200)
@@ -496,31 +501,33 @@ describe("el video corto", () => {
     // Con los topes de siempre, unas cuantas visitas seguidas entran todas.
     for (let i = 0; i < 10; i++)
       expect(
-        (await call(null, "GET", "/vitrina/calzadosrosa/zapatilla-urbana/medios")).status,
+        (await call(null, "GET", "/storefront/calzadosrosa/zapatilla-urbana/media")).status,
       ).toBe(200)
   })
 
   it("la vitrina no muestra lo que no está en la web ni lo de un link que no es", async () => {
     await db.ownerDb.update(product).set({ webVisible: false }).where(eq(product.id, zapatilla))
-    expect((await call(null, "GET", `/vitrina/calzadosrosa/zapatilla-urbana/medios`)).status).toBe(
-      404,
-    )
+    expect(
+      (await call(null, "GET", `/storefront/calzadosrosa/zapatilla-urbana/media`)).status,
+    ).toBe(404)
     await db.ownerDb.update(product).set({ webVisible: true }).where(eq(product.id, zapatilla))
-    expect((await call(null, "GET", `/vitrina/otra-tienda/zapatilla-urbana/medios`)).status).toBe(
+    expect((await call(null, "GET", `/storefront/otra-tienda/zapatilla-urbana/media`)).status).toBe(
       404,
     )
-    expect((await call(null, "GET", `/vitrina/calzadosrosa/..%2F..%2Fetc/medios`)).status).toBe(404)
+    expect((await call(null, "GET", `/storefront/calzadosrosa/..%2F..%2Fetc/media`)).status).toBe(
+      404,
+    )
   })
 
   it("si el color se va, el video pasa a ser el del producto", async () => {
-    const changed = await call("rosa", "PATCH", `${base}/productos/${zapatilla}`, {
+    const changed = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       options: [
         { name: "Color", values: ["blanca"] },
         { name: "Talla", values: ["38", "39"] },
       ],
     })
     expect(changed.status).toBe(200)
-    const seen = await call("lucia", "GET", `${base}/productos/${zapatilla}/medios`)
+    const seen = await call("lucia", "GET", `${base}/products/${zapatilla}/media`)
     expect(seen.json.videos[0]).toMatchObject({ id: videoId, colorId: null })
   })
 
@@ -536,31 +543,31 @@ describe("el video corto", () => {
 
 describe("cargar muchos", () => {
   let loadId = ""
-  const loadBase = () => `${base}/cargas/${loadId}`
+  const loadBase = () => `${base}/imports/${loadId}`
 
   it("cada foto es un producto por revisar; se juntan, se mueven y quedan sueltas", async () => {
-    const opened = await call("rosa", "POST", `${base}/cargas`)
+    const opened = await call("rosa", "POST", `${base}/imports`)
     expect(opened.status).toBe(201)
     loadId = opened.json.load.id
-    expect((await call("lucia", "POST", `${base}/cargas`)).status).toBe(403)
+    expect((await call("lucia", "POST", `${base}/imports`)).status).toBe(403)
     const a = await call(
       "rosa",
       "POST",
-      `${loadBase()}/fotos?archivo=IMG_1.jpg`,
+      `${loadBase()}/photos?archivo=IMG_1.jpg`,
       undefined,
       photo(await jpeg(250, 200, 220, 600)),
     )
     const b = await call(
       "rosa",
       "POST",
-      `${loadBase()}/fotos?archivo=IMG_2.jpg`,
+      `${loadBase()}/photos?archivo=IMG_2.jpg`,
       undefined,
       photo(await jpeg(250, 250, 250, 600)),
     )
     const c = await call(
       "mario",
       "POST",
-      `${loadBase()}/fotos?archivo=caja.jpg&producto=suelta`,
+      `${loadBase()}/photos?archivo=caja.jpg&producto=suelta`,
       undefined,
       photo(await jpeg(200, 180, 150, 600)),
     )
@@ -571,13 +578,13 @@ describe("cargar muchos", () => {
     expect(detail.loosePhotos).toHaveLength(1)
     // La carga dice quién la abrió, en la lista y en la carga: Mario sabe que es la de Rosa.
     expect(detail.load).toMatchObject({ createdBy: "u-rosa", createdByName: "Rosa Quispe" })
-    const listed = (await call("mario", "GET", `${base}/cargas`)).json.loads
+    const listed = (await call("mario", "GET", `${base}/imports`)).json.loads
     expect(listed[0]).toMatchObject({ id: loadId, state: "abierta", createdByName: "Rosa Quispe" })
     // «Juntar»: las dos fotos son de la misma zapatilla.
     const joined = await call(
       "rosa",
       "POST",
-      `${loadBase()}/productos/${a.json.photo.itemId}/juntar`,
+      `${loadBase()}/products/${a.json.photo.itemId}/merge`,
       {
         from: [b.json.photo.itemId],
       },
@@ -591,11 +598,11 @@ describe("cargar muchos", () => {
     ])
     expect(detail.items[0].photos[0].urls.miniatura).toMatch(/miniatura/)
     // «Mover a…» un producto nuevo y de vuelta: el que quedó vacío se quita solo.
-    const moved = await call("rosa", "PATCH", `${loadBase()}/fotos/${b.json.photo.id}`, {
+    const moved = await call("rosa", "PATCH", `${loadBase()}/photos/${b.json.photo.id}`, {
       newItem: true,
     })
     expect(moved.status).toBe(200)
-    await call("rosa", "PATCH", `${loadBase()}/fotos/${b.json.photo.id}`, {
+    await call("rosa", "PATCH", `${loadBase()}/photos/${b.json.photo.id}`, {
       itemId: a.json.photo.itemId,
     })
     detail = (await call("rosa", "GET", loadBase())).json
@@ -607,7 +614,7 @@ describe("cargar muchos", () => {
     const csv =
       "Producto;Categoría;Color;Precio;Foto;36;37;38\n" +
       "Sandalia trenzada;Sandalias;camel;89;caja.jpg;2;;1\n"
-    const sheet = await call("rosa", "POST", `${loadBase()}/hoja`, undefined, {
+    const sheet = await call("rosa", "POST", `${loadBase()}/sheet`, undefined, {
       type: "text/csv",
       data: new TextEncoder().encode(csv),
     })
@@ -625,7 +632,7 @@ describe("cargar muchos", () => {
     expect(sandalia.photos.map((p: { fileName: string }) => p.fileName)).toEqual(["caja.jpg"])
     expect(detail.loosePhotos).toEqual([])
     // Con un error, la hoja no agrega nada.
-    const bad = await call("rosa", "POST", `${loadBase()}/hoja`, undefined, {
+    const bad = await call("rosa", "POST", `${loadBase()}/sheet`, undefined, {
       type: "text/csv",
       data: new TextEncoder().encode("Producto;Precio;Stock\nZapatilla urbana;1;1\n"),
     })
@@ -634,7 +641,7 @@ describe("cargar muchos", () => {
   })
 
   it("«Crear» no crea nada si falta algo, y dice qué falta en cada producto", async () => {
-    const created = await call("rosa", "POST", `${loadBase()}/crear`)
+    const created = await call("rosa", "POST", `${loadBase()}/create`)
     expect(created.status).toBe(200)
     expect(created.json.created).toBe(0)
     expect(created.json.errors).toEqual([expect.objectContaining({ message: "Ponle nombre" })])
@@ -650,11 +657,11 @@ describe("cargar muchos", () => {
   it("«Poner a los 20» y «Crear»: pasa todo al catálogo con su stock y sus fotos, sin copiarlas", async () => {
     let detail = (await call("rosa", "GET", loadBase())).json
     const plataforma = detail.items.find((i: { name: string }) => i.name === "")
-    await call("rosa", "PATCH", `${loadBase()}/productos/${plataforma.id}`, {
+    await call("rosa", "PATCH", `${loadBase()}/products/${plataforma.id}`, {
       name: "Zapatilla plataforma",
       colors: ["rosada"],
     })
-    const bulk = await call("rosa", "PATCH", `${loadBase()}/productos`, {
+    const bulk = await call("rosa", "PATCH", `${loadBase()}/products`, {
       ids: [plataforma.id],
       set: { listPriceCents: 12900, sizes: ["35", "36"], stock: 2, state: "listo" },
     })
@@ -669,14 +676,14 @@ describe("cargar muchos", () => {
     ).map((p) => p.objectKey)
     expect(keys).toHaveLength(3)
 
-    const created = await call("mario", "POST", `${loadBase()}/crear`)
+    const created = await call("mario", "POST", `${loadBase()}/create`)
     expect(created.status).toBe(200)
     expect(created.json.created).toBe(2)
     const [made] = await db.ownerDb
       .select()
       .from(product)
       .where(eq(product.name, "Zapatilla plataforma"))
-    const detailMade = (await call("lucia", "GET", `${base}/productos/${made!.id}`)).json.product
+    const detailMade = (await call("lucia", "GET", `${base}/products/${made!.id}`)).json.product
     expect(
       detailMade.variants.map((v: { optionValues: string[]; stock: number }) => [
         ...v.optionValues,
@@ -692,7 +699,7 @@ describe("cargar muchos", () => {
       .where(eq(productPhoto.productId, made!.id))
     expect(photos).toHaveLength(2)
     // Su historial empieza como el de cualquier producto: «Creó el producto», a nombre de Mario.
-    const history = (await call("rosa", "GET", `${base}/productos/${made!.id}/historial`)).json
+    const history = (await call("rosa", "GET", `${base}/products/${made!.id}/history`)).json
     expect(history.events).toEqual([
       expect.objectContaining({ action: "creado", actorName: "Mario Huamán", reason: null }),
     ])
@@ -703,36 +710,43 @@ describe("cargar muchos", () => {
     ).toEqual([])
     expect(await db.ownerDb.select().from(mediaTrash)).toEqual([])
     // Ya creada, no cambia; a Rosa le dice que la pasó Mario.
-    const again = await call("rosa", "POST", `${loadBase()}/crear`)
+    const again = await call("rosa", "POST", `${loadBase()}/create`)
     expect(again.status).toBe(409)
     expect(again.json.error.message).toBe(
       "Mario Huamán ya pasó esta carga al catálogo: cambia cada producto en su página.",
     )
     expect(
-      (await call("rosa", "POST", `${loadBase()}/fotos`, undefined, photo(await jpeg(1, 1, 1, 64))))
-        .status,
+      (
+        await call(
+          "rosa",
+          "POST",
+          `${loadBase()}/photos`,
+          undefined,
+          photo(await jpeg(1, 1, 1, 64)),
+        )
+      ).status,
     ).toBe(409)
   })
 
   it("«Descartar» cierra la carga y sus fotos se borran", async () => {
-    const opened = await call("rosa", "POST", `${base}/cargas`)
+    const opened = await call("rosa", "POST", `${base}/imports`)
     const other = opened.json.load.id
     const up = await call(
       "rosa",
       "POST",
-      `${base}/cargas/${other}/fotos`,
+      `${base}/imports/${other}/photos`,
       undefined,
       photo(await jpeg(3, 3, 3, 64)),
     )
     expect(up.status).toBe(201)
-    expect((await call("rosa", "DELETE", `${base}/cargas/${other}`)).status).toBe(204)
-    const late = await call("rosa", "DELETE", `${base}/cargas/${other}`)
+    expect((await call("rosa", "DELETE", `${base}/imports/${other}`)).status).toBe(204)
+    const late = await call("rosa", "DELETE", `${base}/imports/${other}`)
     expect(late.json.error.message).toBe("Descartaste esta carga. Abre otra para seguir.")
     expect((await db.ownerDb.select().from(mediaTrash)).map((t) => t.objectKey)).toEqual([
       `tiendas/${storeId}/cargas/${other}/fotos/${up.json.photo.id}`,
     ])
     await emptyMediaTrash(db.ownerDb, storage)
-    const list = (await call("rosa", "GET", `${base}/cargas`)).json.loads
+    const list = (await call("rosa", "GET", `${base}/imports`)).json.loads
     expect(list.map((l: { state: string }) => l.state).sort()).toEqual(["creada", "descartada"])
     // Sofi no ve las cargas.
     const seen = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>

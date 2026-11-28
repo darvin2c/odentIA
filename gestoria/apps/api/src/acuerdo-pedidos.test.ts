@@ -180,7 +180,7 @@ describe("los pedidos de la administración", () => {
     expect((await ask(request, key)).json).toEqual(first.json)
     expect(await db.ownerDb.select().from(store).where(eq(store.id, storeId))).toHaveLength(1)
     // Rosa entra con su cuenta y la tienda ya es suya; la administración sabe que se abrió.
-    const me = await call("rosa", "GET", "/api/yo")
+    const me = await call("rosa", "GET", "/api/me")
     expect(me.json.stores).toMatchObject([{ id: storeId, role: "owner", supportUntil: null }])
     const opened = await db.ownerDb
       .select()
@@ -213,7 +213,7 @@ describe("los pedidos de la administración", () => {
   })
 
   it("quita a una persona con el motivo, y nunca al único Dueño", async () => {
-    await call("mario", "GET", "/api/yo")
+    await call("mario", "GET", "/api/me")
     await db.ownerDb.insert(storeMember).values({ storeId, userId: people.mario.id, role: "sales" })
     const lastOwner = await ask({
       type: "equipo.quitar",
@@ -230,7 +230,7 @@ describe("los pedidos de la administración", () => {
       data: { account: storeId, userId: people.mario.id, reason: "Ya no trabaja aquí" },
     })
     expect(removed.json.status).toBe("hecho")
-    expect((await call("mario", "GET", `/api/tiendas/${storeId}`)).status).toBe(404)
+    expect((await call("mario", "GET", `/api/stores/${storeId}`)).status).toBe(404)
     const [event] = (await events(storeId)).filter((e) => e.action === "equipo.quitado")
     expect(event).toMatchObject({
       actorUserId: null,
@@ -264,7 +264,7 @@ describe("la entrada de soporte", () => {
       data: { account: storeId, staff, minutes: 30, reason: "Ver por qué no carga su catálogo" },
     })
   const mine = (who: Who = "soporteConCodigo") =>
-    call(who, "GET", `/api/tiendas/${storeId}/soporte/mio`)
+    call(who, "GET", `/api/stores/${storeId}/support/mine`)
 
   it("se pide una vez, y soporte no entra hasta que la tienda lo acepta", async () => {
     expect((await askToEnter()).json.status).toBe("hecho")
@@ -272,15 +272,15 @@ describe("la entrada de soporte", () => {
     const twice = await askToEnter()
     expect(twice.json).toMatchObject({ status: "fallo" })
     expect(twice.json.message).toMatch(/^Ya lo pediste y la tienda todavía no responde/)
-    expect((await call("soporteConCodigo", "GET", "/api/yo")).json.stores).toEqual([])
+    expect((await call("soporteConCodigo", "GET", "/api/me")).json.stores).toEqual([])
     // A quien pidió, el servidor le dice que la tienda todavía no responde; a cualquier otra
     // persona, la tienda no existe.
-    const waiting = await call("soporteConCodigo", "GET", `/api/tiendas/${storeId}/catalogo`)
+    const waiting = await call("soporteConCodigo", "GET", `/api/stores/${storeId}/catalog`)
     expect([waiting.status, waiting.json.error.code]).toEqual([403, "SUPPORT_PENDING"])
     expect((await mine()).json).toMatchObject({ state: "pendiente" })
-    expect((await call("mario", "GET", `/api/tiendas/${storeId}/catalogo`)).status).toBe(404)
+    expect((await call("mario", "GET", `/api/stores/${storeId}/catalog`)).status).toBe(404)
     expect((await mine("mario")).status).toBe(404)
-    const team = await call("rosa", "GET", `/api/tiendas/${storeId}/equipo`)
+    const team = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     expect(team.json.support).toMatchObject([
       { staffName: "Ana de Soporte", minutes: 30, status: "por_aceptar" },
     ])
@@ -290,15 +290,15 @@ describe("la entrada de soporte", () => {
   it("solo el Dueño o un Administrador lo acepta; aceptado, soporte solo mira, y queda anotado", async () => {
     await db.ownerDb.insert(storeMember).values({ storeId, userId: people.mario.id, role: "sales" })
     expect(
-      (await call("mario", "POST", `/api/tiendas/${storeId}/soporte/${accessId}/aceptar`)).status,
+      (await call("mario", "POST", `/api/stores/${storeId}/support/${accessId}/accept`)).status,
     ).toBe(403)
     expect(
-      (await call("rosa", "POST", `/api/tiendas/${storeId}/soporte/${accessId}/aceptar`)).status,
+      (await call("rosa", "POST", `/api/stores/${storeId}/support/${accessId}/accept`)).status,
     ).toBe(204)
     expect(
-      (await call("rosa", "POST", `/api/tiendas/${storeId}/soporte/${accessId}/aceptar`)).status,
+      (await call("rosa", "POST", `/api/stores/${storeId}/support/${accessId}/accept`)).status,
     ).toBe(409)
-    const me = await call("soporteConCodigo", "GET", "/api/yo")
+    const me = await call("soporteConCodigo", "GET", "/api/me")
     expect(me.json.stores).toMatchObject([
       { id: storeId, role: "support", permissions: ["tienda.ver", "equipo.ver", "catalogo.ver"] },
     ])
@@ -308,51 +308,55 @@ describe("la entrada de soporte", () => {
       email: people.soporte.email,
       name: people.soporte.name,
     })
-    expect((await call("soporteConCodigo", "GET", `/api/tiendas/${storeId}/catalogo`)).status).toBe(
+    expect((await call("soporteConCodigo", "GET", `/api/stores/${storeId}/catalog`)).status).toBe(
       200,
     )
     // Soporte ve el equipo, pero no la lista de soporte (ya tiene su franja).
-    const seen = await call("soporteConCodigo", "GET", `/api/tiendas/${storeId}/equipo`)
+    const seen = await call("soporteConCodigo", "GET", `/api/stores/${storeId}/team`)
     expect([seen.status, seen.json.support]).toEqual([200, []])
     // Nada que cambie ni lo que también escribe (pedidos, conversaciones, el plan).
     expect(
       (
-        await call("soporteConCodigo", "POST", `/api/tiendas/${storeId}/productos`, {
+        await call("soporteConCodigo", "POST", `/api/stores/${storeId}/products`, {
           name: "X",
           listPriceCents: 100,
         })
       ).status,
     ).toBe(403)
-    expect((await call("soporteConCodigo", "GET", `/api/tiendas/${storeId}/pedidos`)).status).toBe(
+    expect((await call("soporteConCodigo", "GET", `/api/stores/${storeId}/orders`)).status).toBe(
       403,
     )
-    expect((await call("soporteConCodigo", "GET", `/api/tiendas/${storeId}/plan`)).status).toBe(403)
+    expect((await call("soporteConCodigo", "GET", `/api/stores/${storeId}/plan`)).status).toBe(403)
     expect(
-      (await call("soporteConCodigo", "POST", `/api/tiendas/${storeId}/soporte/${accessId}/quitar`))
+      (await call("soporteConCodigo", "POST", `/api/stores/${storeId}/support/${accessId}/remove`))
         .status,
     ).toBe(403)
     // En la Ayuda soporte pregunta a la guía, pero no se escribe a sí mismo ni tiene casos.
     const screen = await call(
       "soporteConCodigo",
       "GET",
-      `/api/tiendas/${storeId}/ayuda/screen?path=${encodeURIComponent(`/tiendas/${storeId}/catalogo/prod-1`)}`,
+      `/api/stores/${storeId}/help/screen?path=${encodeURIComponent(`/tiendas/${storeId}/catalogo/prod-1`)}`,
     )
     expect(screen.status).toBe(200)
     expect(screen.json.data).toMatchObject({
       title: "Ficha del producto",
       // Soporte solo mira: de la ficha, lo que se mira (la vista previa).
       suggestions: expect.arrayContaining(["¿Cómo se ve mi producto en la vitrina y en la web?"]),
-      attached: { screen: "Ficha del producto", role: "Soporte de gestorIA", clinic: "Zapatos Rosa" },
+      attached: {
+        screen: "Ficha del producto",
+        role: "Soporte de gestorIA",
+        clinic: "Zapatos Rosa",
+      },
     })
     expect(
       (
-        await call("soporteConCodigo", "POST", `/api/tiendas/${storeId}/ayuda/requests`, {
+        await call("soporteConCodigo", "POST", `/api/stores/${storeId}/help/requests`, {
           question: "Hola, ¿me ayudan?",
         })
       ).status,
     ).toBe(403)
     expect(
-      (await call("soporteConCodigo", "GET", `/api/tiendas/${storeId}/ayuda/casos`)).status,
+      (await call("soporteConCodigo", "GET", `/api/stores/${storeId}/help/cases`)).status,
     ).toBe(403)
     // La primera entrada queda anotada una vez.
     const actions = (await events(storeId)).map((e) => e.action)
@@ -362,20 +366,20 @@ describe("la entrada de soporte", () => {
       "soporte.entro",
     ])
     // Ventas ve solo quién mira y hasta cuándo, sin el «Para qué».
-    const sales = await call("mario", "GET", `/api/tiendas/${storeId}/equipo`)
+    const sales = await call("mario", "GET", `/api/stores/${storeId}/team`)
     expect(sales.json.support).toHaveLength(1)
     expect(sales.json.support[0]).toMatchObject({ staffName: "Ana de Soporte", status: "vigente" })
     expect(sales.json.support[0].reason).toBeUndefined()
     // El Dueño ve quién lo aceptó y desde cuándo mira.
-    const owner = await call("rosa", "GET", `/api/tiendas/${storeId}/equipo`)
+    const owner = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     expect(owner.json.support[0]).toMatchObject({ answeredByName: "Rosa", ending: null })
     expect(owner.json.support[0].usedAt).toBeTruthy()
   })
 
   it("sin el código del personal en esta sesión no mira, aunque la tienda lo aceptó", async () => {
     // Entró directo con su contraseña: la tienda no sale en su lista ni se abre.
-    expect((await call("soporte", "GET", "/api/yo")).json.stores).toEqual([])
-    const direct = await call("soporte", "GET", `/api/tiendas/${storeId}/catalogo`)
+    expect((await call("soporte", "GET", "/api/me")).json.stores).toEqual([])
+    const direct = await call("soporte", "GET", `/api/stores/${storeId}/catalog`)
     expect([direct.status, direct.json.error.code]).toEqual([403, "SUPPORT_NEEDS_ADMIN"])
     expect(direct.json.error.message).toBe(
       "Para mirar esta tienda, ábrela desde la administración.",
@@ -386,11 +390,11 @@ describe("la entrada de soporte", () => {
 
   it("la tienda lo saca cuando quiere, y soporte sabe quién y cuándo", async () => {
     expect(
-      (await call("rosa", "POST", `/api/tiendas/${storeId}/soporte/${accessId}/quitar`)).status,
+      (await call("rosa", "POST", `/api/stores/${storeId}/support/${accessId}/remove`)).status,
     ).toBe(204)
-    const after = await call("soporteConCodigo", "GET", `/api/tiendas/${storeId}/catalogo`)
+    const after = await call("soporteConCodigo", "GET", `/api/stores/${storeId}/catalog`)
     expect([after.status, after.json.error.code]).toEqual([403, "SUPPORT_ENDED"])
-    expect((await call("soporteConCodigo", "GET", "/api/yo")).json.stores).toEqual([])
+    expect((await call("soporteConCodigo", "GET", "/api/me")).json.stores).toEqual([])
     expect((await mine()).json).toMatchObject({
       state: "terminado",
       reason: "quitado",
@@ -398,7 +402,7 @@ describe("la entrada de soporte", () => {
     })
     // Sin el código en esta sesión, sin nombres del equipo de la tienda.
     expect((await mine("soporte")).json).toMatchObject({ reason: "quitado", byName: null })
-    const team = await call("rosa", "GET", `/api/tiendas/${storeId}/equipo`)
+    const team = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     expect(team.json.support[0]).toMatchObject({
       status: "terminado",
       ending: { reason: "quitado", by: people.rosa.id, byName: "Rosa" },
@@ -407,30 +411,30 @@ describe("la entrada de soporte", () => {
 
   it("«Salir» termina solo su mirada, y queda anotado", async () => {
     expect((await askToEnter()).json.status).toBe("hecho")
-    const team = await call("rosa", "GET", `/api/tiendas/${storeId}/equipo`)
+    const team = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     const second = team.json.support.find((row: Json) => row.status === "por_aceptar").id
-    await call("rosa", "POST", `/api/tiendas/${storeId}/soporte/${second}/aceptar`)
+    await call("rosa", "POST", `/api/stores/${storeId}/support/${second}/accept`)
     // Nadie más puede terminar la mirada de soporte con esto.
-    expect((await call("mario", "POST", `/api/tiendas/${storeId}/soporte/salir`)).status).toBe(409)
+    expect((await call("mario", "POST", `/api/stores/${storeId}/support/leave`)).status).toBe(409)
     expect(
-      (await call("soporteConCodigo", "POST", `/api/tiendas/${storeId}/soporte/salir`)).status,
+      (await call("soporteConCodigo", "POST", `/api/stores/${storeId}/support/leave`)).status,
     ).toBe(204)
     expect(
-      (await call("soporteConCodigo", "POST", `/api/tiendas/${storeId}/soporte/salir`)).status,
+      (await call("soporteConCodigo", "POST", `/api/stores/${storeId}/support/leave`)).status,
     ).toBe(409)
     expect((await mine()).json).toMatchObject({ state: "terminado", reason: "salio" })
     const actions = (await events(storeId)).map((e) => e.action)
     expect(actions.filter((a) => a === "soporte.salio")).toHaveLength(1)
-    const latest = (await call("rosa", "GET", `/api/tiendas/${storeId}/equipo`)).json.support[0]
+    const latest = (await call("rosa", "GET", `/api/stores/${storeId}/team`)).json.support[0]
     // No entró a mirar nada antes de salir: «no entró», con su motivo.
     expect(latest).toMatchObject({ ending: { reason: "salio" } })
   })
 
   it("se terminó el tiempo o la tienda dijo que no: lo dice con su motivo", async () => {
     expect((await askToEnter()).json.status).toBe("hecho")
-    let team = await call("rosa", "GET", `/api/tiendas/${storeId}/equipo`)
+    let team = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     const third = team.json.support.find((row: Json) => row.status === "por_aceptar").id
-    await call("rosa", "POST", `/api/tiendas/${storeId}/soporte/${third}/aceptar`)
+    await call("rosa", "POST", `/api/stores/${storeId}/support/${third}/accept`)
     // Vence con la pestaña abierta.
     await db.ownerDb
       .update(storeSupportAccess)
@@ -438,9 +442,9 @@ describe("la entrada de soporte", () => {
       .where(eq(storeSupportAccess.id, third))
     expect((await mine()).json).toMatchObject({ state: "terminado", reason: "tiempo" })
     expect((await askToEnter()).json.status).toBe("hecho")
-    team = await call("rosa", "GET", `/api/tiendas/${storeId}/equipo`)
+    team = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     const fourth = team.json.support.find((row: Json) => row.status === "por_aceptar").id
-    await call("rosa", "POST", `/api/tiendas/${storeId}/soporte/${fourth}/rechazar`)
+    await call("rosa", "POST", `/api/stores/${storeId}/support/${fourth}/reject`)
     expect((await mine()).json).toMatchObject({
       state: "terminado",
       reason: "rechazado",
@@ -493,7 +497,7 @@ describe("el comprobante del plan", () => {
 
   it("se mira por su contenido y contra lo último que dijo la administración, y sale por el acuerdo", async () => {
     await saveState(db.ownerDb, storeId, { ...state, account: storeId }, new Date())
-    const path = `/api/tiendas/${storeId}/plan/comprobante`
+    const path = `/api/stores/${storeId}/plan/receipt`
     expect(
       (await call("rosa", "POST", path, form(Buffer.from("<html></html>")))).json.error.code,
     ).toBe("FILE_TYPE")
@@ -522,7 +526,7 @@ describe("el comprobante del plan", () => {
         file: { contentType: "image/png", base64: PNG.toString("base64") },
       },
     })
-    const view = await call("rosa", "GET", `/api/tiendas/${storeId}/plan`)
+    const view = await call("rosa", "GET", `/api/stores/${storeId}/plan`)
     expect(view.json.pendingReceipts).toMatchObject([{ chargeId: "cargo-1", status: "por_enviar" }])
   })
 
@@ -537,7 +541,7 @@ describe("el comprobante del plan", () => {
     expect(row?.sentAt).toBeNull()
     // El archivo no se queda en la bandeja.
     expect((row?.payload.data as Record<string, unknown>).file).toBeUndefined()
-    const view = await call("rosa", "GET", `/api/tiendas/${storeId}/plan`)
+    const view = await call("rosa", "GET", `/api/stores/${storeId}/plan`)
     expect(view.json.pendingReceipts).toMatchObject([
       { status: "rechazado", reason: "Ese cargo ya está pagado" },
     ])

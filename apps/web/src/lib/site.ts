@@ -116,6 +116,8 @@ const systemMenu: NavMenu = ofProduct<NavMenu>({
     columns: 2,
     items: [
       { href: "/historia-clinica-y-odontograma", label: "Historia y odontograma", text: "Odontograma en herradura, periodontograma y cada atención en orden." },
+      { href: "/odontograma-digital", label: "Odontograma", text: "Toca la pieza y queda dibujado, de adultos y de niños." },
+      { href: "/periodontograma-digital", label: "Periodontograma", text: "Seis sitios por pieza y las cuentas salen solas." },
       { href: "/radiografias-y-tomografia", label: "Radiografías y tomografía", text: "Ábrelas en la ficha: brillo, medidas y comparar. Sin instalar nada." },
       { href: "/buscador", label: "Buscador", text: "Escribe un nombre o lo que buscas y llegas en un toque." },
       { href: "/presupuestos-dentales", label: "Presupuestos", text: "Opciones claras con los precios de tu tarifario." },
@@ -198,6 +200,9 @@ export const footerGroups: { title: string; links: NavLink[] }[] = ofProduct({
       links: [
         { href: "/agenda-odontologica", label: "Agenda" },
         { href: "/historia-clinica-y-odontograma", label: "Historia y odontograma" },
+        { href: "/odontograma-digital", label: "Odontograma" },
+        { href: "/pe/odontograma-nts-188", label: "Odontograma NTS 188 (Perú)" },
+        { href: "/periodontograma-digital", label: "Periodontograma" },
         { href: "/radiografias-y-tomografia", label: "Radiografías y tomografía" },
         { href: "/buscador", label: "Buscador" },
         { href: "/presupuestos-dentales", label: "Presupuestos" },

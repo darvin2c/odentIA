@@ -64,7 +64,7 @@ const people = {
 type Who = keyof typeof people
 const storeId = randomUUID()
 const otherStore = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 
 // biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
 type Json = Record<string, any>
@@ -111,7 +111,7 @@ const vuelta = (now = new Date()) =>
 
 /** Las reglas que pone una persona, desde la API. */
 const reglas = (over: Json = {}, who: Who = "rosa") =>
-  call(who, "PATCH", `${base}/argos/reglas`, {
+  call(who, "PATCH", `${base}/argos/rules`, {
     weekCap: 1,
     monthCap: 4,
     metaBudgetCents: 3000,
@@ -220,7 +220,7 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
   })
-  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb.insert(store).values([
     { id: storeId, name: "Calzados Rosa", currency: "PEN", country: "PE", createdBy: "u-rosa" },
     { id: otherStore, name: "Otra tienda", currency: "PEN", createdBy: "u-ajena" },
@@ -246,21 +246,21 @@ beforeAll(async () => {
     expiresAt: new Date(at.getTime() + HOUR),
   })
   ids.yape = (
-    await call("rosa", "POST", `${base}/medios-de-pago`, {
+    await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
       collection: "comprobante",
     })
   ).json.method.id
   ids.reparto = (
-    await call("rosa", "POST", `${base}/formas-de-entrega`, {
+    await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
       cost: "fijo",
       priceCents: 1000,
     })
   ).json.method.id
-  const zapatilla = await call("rosa", "POST", `${base}/productos`, {
+  const zapatilla = await call("rosa", "POST", `${base}/products`, {
     name: "Zapatilla urbana",
     category: "Zapatillas",
     listPriceCents: 12900,
@@ -270,7 +270,7 @@ beforeAll(async () => {
       { name: "Talla", values: ["37", "38"] },
     ],
   })
-  const limpiador = await call("rosa", "POST", `${base}/productos`, {
+  const limpiador = await call("rosa", "POST", `${base}/products`, {
     name: "Limpiador de zapatillas",
     category: "Cuidado",
     listPriceCents: 1900,
@@ -278,14 +278,14 @@ beforeAll(async () => {
   ids.zapatilla = zapatilla.json.product.id
   ids.limpiador = limpiador.json.product.id
   const variants = [
-    ...(await call("rosa", "GET", `${base}/productos/${ids.zapatilla}`)).json.product.variants,
-    ...(await call("rosa", "GET", `${base}/productos/${ids.limpiador}`)).json.product.variants,
+    ...(await call("rosa", "GET", `${base}/products/${ids.zapatilla}`)).json.product.variants,
+    ...(await call("rosa", "GET", `${base}/products/${ids.limpiador}`)).json.product.variants,
   ] as Json[]
   ids.z37 = variants.find((v) => v.optionValues.at(-1) === "37")!.id
   ids.z38 = variants.find((v) => v.optionValues.at(-1) === "38")!.id
   const limpiadorVariant = variants.find((v) => v.optionValues.length === 0)!.id as string
   for (const variantId of [ids.z37, ids.z38, limpiadorVariant])
-    await call("rosa", "POST", `${base}/variantes/${variantId}/movimientos`, {
+    await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
       kind: "entrada",
       quantity: 30,
     })
@@ -402,7 +402,7 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
         operation: "77001",
       }),
     )
-    const order = (await call("lucia", "GET", `${base}/pedidos/${teresa.orderId}`)).json.order
+    const order = (await call("lucia", "GET", `${base}/orders/${teresa.orderId}`)).json.order
     // Por confirmar todavía no es pagado.
     expect(order.campaign).toBeNull()
     const payment = (order.payments as Json[])[0]!
@@ -411,14 +411,14 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
         await call(
           "rosa",
           "POST",
-          `${base}/pedidos/${teresa.orderId}/pagos/${payment.id}/revision`,
+          `${base}/orders/${teresa.orderId}/payments/${payment.id}/review`,
           {
             decision: "confirmar",
           },
         )
       ).status,
     ).toBe(200)
-    const paid = (await call("lucia", "GET", `${base}/pedidos/${teresa.orderId}`)).json.order
+    const paid = (await call("lucia", "GET", `${base}/orders/${teresa.orderId}`)).json.order
     expect(paid.campaign).toEqual({ title: "Carrito sin pagar", reason: brief!.reason })
     const stats = ((await view()).json.campaigns as Json[]).find(
       (c) => c.action === "carrito",
@@ -435,16 +435,16 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
       state: "cerrado",
       endReason: "Pagó su pedido",
     })
-    expect(
-      (stats.detail as Json[]).find((d) => d.briefId === brief!.id),
-    ).toMatchObject({ result: "compro" })
+    expect((stats.detail as Json[]).find((d) => d.briefId === brief!.id)).toMatchObject({
+      result: "compro",
+    })
     // Si el mensaje fue hace más de 7 días, no es venta de la campaña.
     await db.ownerDb
       .update(argosBrief)
       .set({ sentAt: new Date(Date.now() - 8 * DAY) })
       .where(eq(argosBrief.id, brief!.id))
     expect(
-      (await call("lucia", "GET", `${base}/pedidos/${teresa.orderId}`)).json.order.campaign,
+      (await call("lucia", "GET", `${base}/orders/${teresa.orderId}`)).json.order.campaign,
     ).toBeNull()
     await db.ownerDb
       .update(argosBrief)
@@ -453,7 +453,7 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
   })
 
   it("la ficha dice lo que Argos le encargó y la semana; el costo de hoy, solo a quien ve Reportes", async () => {
-    const lucia = (await call("lucia", "GET", `${base}/clientes/${teresa.customerId}`)).json
+    const lucia = (await call("lucia", "GET", `${base}/customers/${teresa.customerId}`)).json
       .customer
     expect((lucia.campaigns.items as Json[]).find((i) => i.result === "compro")).toMatchObject({
       action: "carrito",
@@ -463,7 +463,7 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
     expect(lucia.campaigns.week).toEqual({ written: 0, cap: 1 })
     expect(lucia.campaigns.costToday).toBeNull()
     expect(JSON.stringify(lucia.campaigns)).not.toMatch(/costMicros|budget/)
-    const rosa = (await call("rosa", "GET", `${base}/clientes/${teresa.customerId}`)).json.customer
+    const rosa = (await call("rosa", "GET", `${base}/customers/${teresa.customerId}`)).json.customer
     expect(rosa.campaigns.costToday).toEqual({ costMicros: RATE, withinDay: false })
   })
 })
@@ -576,15 +576,15 @@ describe("el presupuesto, el permiso y el horario", () => {
     })
     expect((await messagesOf(rocio.conversationId))[0]).toMatchObject({ needsTemplate: false })
     // «Te toca» se lo dice a quien decide; a Ventas, nada de Argos.
-    const home = (await call("rosa", "GET", `${base}/inicio`)).json
+    const home = (await call("rosa", "GET", `${base}/home`)).json
     expect(home.waiting.argos.waiting).toEqual({ campaigns: 1, briefs: 1 })
     expect(home.waiting.argos.budgetFull).toMatchObject({ totalCents: 0 })
-    expect((await call("lucia", "GET", `${base}/inicio`)).json.waiting.argos).toBeNull()
+    expect((await call("lucia", "GET", `${base}/home`)).json.waiting.argos).toBeNull()
     // El Administrador pasa el presupuesto del mes: en la vuelta siguiente sale.
-    expect(
-      (await call("lucia", "POST", `${base}/argos/presupuesto`, { extraCents: 100 })).status,
-    ).toBe(403)
-    const passed = await call("mario", "POST", `${base}/argos/presupuesto`, { extraCents: 100 })
+    expect((await call("lucia", "POST", `${base}/argos/budget`, { extraCents: 100 })).status).toBe(
+      403,
+    )
+    const passed = await call("mario", "POST", `${base}/argos/budget`, { extraCents: 100 })
     expect(passed.status).toBe(200)
     expect(passed.json.rules.budget).toMatchObject({
       baseCents: 0,
@@ -603,8 +603,8 @@ describe("el presupuesto, el permiso y el horario", () => {
 
   it("«Pedirme permiso»: espera el sí; Ventas y soporte no lo dan; el Dueño sí, a su nombre", async () => {
     expect(
-      (await call("rosa", "PATCH", `${base}/argos/campanas/carrito`, { mode: "permiso" })).json
-        .modes.carrito,
+      (await call("rosa", "PATCH", `${base}/argos/campaigns/carrito`, { mode: "permiso" })).json.modes
+        .carrito,
     ).toBe("permiso")
     const cecilia = await withCart("Cecilia Ramos")
     await vuelta()
@@ -612,13 +612,13 @@ describe("el presupuesto, el permiso y el horario", () => {
     expect(waiting).toMatchObject({ state: "espera_permiso", messageId: null })
     const waitingList = (await view()).json.waiting as Json[]
     expect(waitingList.map((w) => w.briefId)).toContain(waiting!.id)
-    expect((await call("lucia", "POST", `${base}/argos/encargos/${waiting!.id}/si`)).status).toBe(
-      403,
-    )
-    expect((await call("soporte", "POST", `${base}/argos/encargos/${waiting!.id}/si`)).status).toBe(
-      403,
-    )
-    const yes = await call("rosa", "POST", `${base}/argos/encargos/${waiting!.id}/si`)
+    expect(
+      (await call("lucia", "POST", `${base}/argos/briefs/${waiting!.id}/approve`)).status,
+    ).toBe(403)
+    expect(
+      (await call("soporte", "POST", `${base}/argos/briefs/${waiting!.id}/approve`)).status,
+    ).toBe(403)
+    const yes = await call("rosa", "POST", `${base}/argos/briefs/${waiting!.id}/approve`)
     expect(yes.json).toEqual({ briefId: waiting!.id, state: "planeado" })
     expect((await briefsOf(cecilia.customerId))[0]).toMatchObject({
       state: "planeado",
@@ -629,17 +629,17 @@ describe("el presupuesto, el permiso y el horario", () => {
       state: "escrito",
       decidedBy: "u-rosa",
     })
-    await call("rosa", "PATCH", `${base}/argos/campanas/carrito`, { mode: "solo" })
+    await call("rosa", "PATCH", `${base}/argos/campaigns/carrito`, { mode: "solo" })
   })
 
   it("el sí del permiso no se salta el presupuesto: queda esperando su sí", async () => {
-    await call("rosa", "PATCH", `${base}/argos/campanas/carrito`, { mode: "permiso" })
+    await call("rosa", "PATCH", `${base}/argos/campaigns/carrito`, { mode: "permiso" })
     expect((await reglas({ metaBudgetCents: 0 })).status).toBe(200)
     const pilar = await withCart("Pilar Soto")
     await vuelta()
     const [waiting] = await briefsOf(pilar.customerId)
     expect(waiting).toMatchObject({ state: "espera_permiso", waitsFor: "permiso" })
-    expect((await call("rosa", "POST", `${base}/argos/encargos/${waiting!.id}/si`)).status).toBe(
+    expect((await call("rosa", "POST", `${base}/argos/briefs/${waiting!.id}/approve`)).status).toBe(
       200,
     )
     await vuelta()
@@ -652,15 +652,15 @@ describe("el presupuesto, el permiso y el horario", () => {
     })
     expect(await messagesOf(pilar.conversationId)).toHaveLength(0)
     // El sí del presupuesto: sale en la vuelta siguiente.
-    expect((await call("mario", "POST", `${base}/argos/encargos/${waiting!.id}/si`)).status).toBe(
-      200,
-    )
+    expect(
+      (await call("mario", "POST", `${base}/argos/briefs/${waiting!.id}/approve`)).status,
+    ).toBe(200)
     await vuelta()
     expect((await briefsOf(pilar.customerId))[0]).toMatchObject({
       state: "escrito",
       decidedBy: "u-mario",
     })
-    await call("rosa", "PATCH", `${base}/argos/campanas/carrito`, { mode: "solo" })
+    await call("rosa", "PATCH", `${base}/argos/campaigns/carrito`, { mode: "solo" })
     expect((await reglas()).status).toBe(200)
   })
 
@@ -674,7 +674,7 @@ describe("el presupuesto, el permiso y el horario", () => {
       await vuelta()
       const [brief] = await briefsOf(sonia.customerId)
       expect(brief).toMatchObject({ state: "espera_presupuesto", costMicros: null })
-      expect((await call("rosa", "POST", `${base}/argos/encargos/${brief!.id}/si`)).status).toBe(
+      expect((await call("rosa", "POST", `${base}/argos/briefs/${brief!.id}/approve`)).status).toBe(
         200,
       )
       await vuelta()
@@ -747,7 +747,7 @@ describe("el presupuesto, el permiso y el horario", () => {
   })
 
   it("«Pausar»: no se planea; fuera del horario se planea pero no se escribe; quitarla no vuelve", async () => {
-    await call("rosa", "PATCH", `${base}/argos/campanas/carrito`, { mode: "pausa" })
+    await call("rosa", "PATCH", `${base}/argos/campaigns/carrito`, { mode: "pausa" })
     const daniela = await withCart("Daniela Cruz")
     await vuelta()
     expect(await briefsOf(daniela.customerId)).toHaveLength(0)
@@ -756,7 +756,7 @@ describe("el presupuesto, el permiso y el horario", () => {
         (r) => r.customerId === daniela.customerId,
       )?.state,
     ).toBe("pausa")
-    await call("rosa", "PATCH", `${base}/argos/campanas/carrito`, { mode: "solo" })
+    await call("rosa", "PATCH", `${base}/argos/campaigns/carrito`, { mode: "solo" })
     // Una hora de la tienda que no es la de ahora.
     const hour = Number(
       new Intl.DateTimeFormat("en-US", {
@@ -772,12 +772,12 @@ describe("el presupuesto, el permiso y el horario", () => {
     expect(planned).toMatchObject({ state: "planeado", messageId: null })
     expect(await messagesOf(daniela.conversationId)).toHaveLength(0)
     // Quitarla: queda a nombre de quien la quitó y no vuelve.
-    expect(
-      (await call("lucia", "POST", `${base}/argos/encargos/${planned!.id}/quitar`)).status,
-    ).toBe(403)
-    expect(
-      (await call("rosa", "POST", `${base}/argos/encargos/${planned!.id}/quitar`)).status,
-    ).toBe(200)
+    expect((await call("lucia", "POST", `${base}/argos/briefs/${planned!.id}/remove`)).status).toBe(
+      403,
+    )
+    expect((await call("rosa", "POST", `${base}/argos/briefs/${planned!.id}/remove`)).status).toBe(
+      200,
+    )
     expect((await reglas()).status).toBe(200)
     await vuelta()
     expect((await briefsOf(daniela.customerId))[0]).toMatchObject({
@@ -901,7 +901,7 @@ describe("quién ve y decide", () => {
     expect((await reglas({}, "soporte")).status).toBe(403)
     expect((await reglas({}, "ajena")).status).toBe(404)
     expect(
-      (await call("lucia", "PATCH", `${base}/argos/campanas/vip`, { mode: "pausa" })).status,
+      (await call("lucia", "PATCH", `${base}/argos/campaigns/vip`, { mode: "pausa" })).status,
     ).toBe(403)
     const mario = await view("mario")
     expect(mario.status).toBe(200)
@@ -914,7 +914,7 @@ describe("quién ve y decide", () => {
     const bad = await reglas({ weekCap: 3, monthCap: 2 })
     expect(bad.status).toBe(400)
     expect(
-      (await call("rosa", "PATCH", `${base}/argos/campanas/otra`, { mode: "solo" })).status,
+      (await call("rosa", "PATCH", `${base}/argos/campaigns/otra`, { mode: "solo" })).status,
     ).toBe(404)
   })
 })

@@ -23,9 +23,9 @@ async function zapatilla(who: "rosa" | "lucia") {
   await fetch(`${ACCOUNT}/__como/${who}`, { method: "POST" })
   const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as { token: string }
   const headers = { origin: WEB, authorization: `Bearer ${token}` }
-  await fetch(`${API}/api/yo`, { headers })
+  await fetch(`${API}/api/me`, { headers })
   const catalog = (await (
-    await fetch(`${API}/api/tiendas/${DEMO}/catalogo`, { headers })
+    await fetch(`${API}/api/stores/${DEMO}/catalog`, { headers })
   ).json()) as { products: { id: string; name: string }[] }
   return catalog.products.find((p) => p.name === "Zapatilla urbana")!.id
 }

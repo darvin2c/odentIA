@@ -190,7 +190,7 @@ export function CustomersIndex() {
   const { setParam, setParams } = useListSearch()
   const list = useQuery({
     queryKey: [...CUSTOMERS_KEY(store.id), query],
-    queryFn: () => api<CustomerList>(`/api/tiendas/${store.id}/clientes${query}`),
+    queryFn: () => api<CustomerList>(`/api/stores/${store.id}/customers${query}`),
     placeholderData: (previous) => previous,
   })
   const [comparing, setComparing] = useState(false)
@@ -513,12 +513,12 @@ function SavedGroups({
   const labelId = useId()
   const groups = useQuery({
     queryKey: GROUPS_KEY(store.id),
-    queryFn: () => api<{ groups: SavedGroup[] }>(`/api/tiendas/${store.id}/clientes/grupos`),
+    queryFn: () => api<{ groups: SavedGroup[] }>(`/api/stores/${store.id}/customers/groups`),
     retry: false,
   })
   const remove = useMutation({
     mutationFn: (group: SavedGroup) =>
-      api(`/api/tiendas/${store.id}/clientes/grupos/${group.id}`, { method: "DELETE" }),
+      api(`/api/stores/${store.id}/customers/groups/${group.id}`, { method: "DELETE" }),
     onSuccess: async (_data, group) => {
       await queryClient.invalidateQueries({ queryKey: GROUPS_KEY(store.id) })
       toast.success(`Grupo «${group.name}» quitado. Las clientas siguen igual.`)
@@ -593,11 +593,11 @@ function SaveGroupSheet({
   const query = listQuery(filters)
   const counted = useQuery({
     queryKey: [...CUSTOMERS_KEY(store.id), query],
-    queryFn: () => api<CustomerList>(`/api/tiendas/${store.id}/clientes${query}`),
+    queryFn: () => api<CustomerList>(`/api/stores/${store.id}/customers${query}`),
   })
   const save = useMutation({
     mutationFn: (body: { name: string; filters: CustomerFilters }) =>
-      api<{ group: SavedGroup }>(`/api/tiendas/${store.id}/clientes/grupos`, {
+      api<{ group: SavedGroup }>(`/api/stores/${store.id}/customers/groups`, {
         method: "POST",
         body,
       }),
@@ -649,7 +649,7 @@ export function CustomerPage() {
   const detail = useQuery({
     queryKey: CUSTOMER_KEY(store.id, customerId),
     queryFn: async () =>
-      (await api<{ customer: CustomerDetail }>(`/api/tiendas/${store.id}/clientes/${customerId}`))
+      (await api<{ customer: CustomerDetail }>(`/api/stores/${store.id}/customers/${customerId}`))
         .customer,
   })
   // Una ficha que quedó dentro de otra se ve como esa otra: es la misma clienta.
@@ -857,7 +857,7 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
   const refresh = useRefreshCustomers()
   const separate = useMutation({
     mutationFn: (id: string) =>
-      api<{ id: string }>(`/api/tiendas/${store.id}/clientes/${id}/separar`, { method: "POST" }),
+      api<{ id: string }>(`/api/stores/${store.id}/customers/${id}/split`, { method: "POST" }),
     onSuccess: async () => {
       await refresh()
       setSeparating(null)
@@ -1202,7 +1202,7 @@ function CompareSheet({
   const body = { a: pair.a.id, b: pair.b.id }
   const same = useMutation({
     mutationFn: () =>
-      api<{ id: string }>(`/api/tiendas/${store.id}/clientes/unir`, { method: "POST", body }),
+      api<{ id: string }>(`/api/stores/${store.id}/customers/merge`, { method: "POST", body }),
     onSuccess: async (data) => {
       await refresh()
       toast.success("Listo: ahora es una sola ficha")
@@ -1210,7 +1210,7 @@ function CompareSheet({
     },
   })
   const distinct = useMutation({
-    mutationFn: () => api(`/api/tiendas/${store.id}/clientes/distintas`, { method: "POST", body }),
+    mutationFn: () => api(`/api/stores/${store.id}/customers/distinct`, { method: "POST", body }),
     onSuccess: async () => {
       await refresh()
       toast.success("Anotado: son dos clientas")
@@ -1289,7 +1289,7 @@ export function SimilarQueue({
     queryKey: [...SIMILAR_KEY(store.id), involving ?? ""],
     queryFn: () =>
       api<{ pairs: SimilarPair[] }>(
-        `/api/tiendas/${store.id}/clientes/parecidas${involving ? `?de=${involving}` : ""}`,
+        `/api/stores/${store.id}/customers/similar${involving ? `?de=${involving}` : ""}`,
       ),
   })
   const has = (p: SimilarPair, id?: string) => Boolean(id) && (p.a.id === id || p.b.id === id)
@@ -1348,7 +1348,7 @@ function PickOtherSheet({ customer, onClose }: { customer: CustomerDetail; onClo
     queryKey: [...CUSTOMERS_KEY(store.id), debounced],
     queryFn: () =>
       api<CustomerList>(
-        `/api/tiendas/${store.id}/clientes?buscar=${encodeURIComponent(debounced)}`,
+        `/api/stores/${store.id}/customers?buscar=${encodeURIComponent(debounced)}`,
       ),
     enabled: debounced.length >= 2,
   })
@@ -1435,7 +1435,7 @@ function EditCustomerSheet({
   const refresh = useRefreshCustomers()
   const save = useMutation({
     mutationFn: (body: { name: string; phone: string; note: string }) =>
-      api(`/api/tiendas/${store.id}/clientes/${customer.id}`, { method: "PATCH", body }),
+      api(`/api/stores/${store.id}/customers/${customer.id}`, { method: "PATCH", body }),
   })
   const form = useAppForm({
     defaultValues: { name: customer.name, phone: customer.phone ?? "", note: customer.note },

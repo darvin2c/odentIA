@@ -1,0 +1,273 @@
+/* El odontograma que se toca (ToothDemo): la boca y, al lado, la pieza. En angosto, una cosa debajo de otra. */
+.td {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--ink);
+}
+.td-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.td-pill {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 0;
+  cursor: pointer;
+  background: var(--paper);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px #cbd5e1;
+}
+.td-pill[aria-pressed="true"] {
+  background: var(--teal);
+  color: #fff;
+  box-shadow: none;
+}
+.td-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+  /* La boca a la izquierda; a la derecha, las opciones y, debajo, la pieza. */
+  grid-template-areas:
+    "board ask"
+    "board panel";
+  grid-template-rows: auto 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.td-board {
+  grid-area: board;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 20px;
+}
+.td-cap {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+.td-title {
+  text-align: center;
+  font-size: 19px;
+}
+.td-sheet {
+  overflow-x: auto;
+  border-radius: 8px;
+}
+.td-sheet-in {
+  min-width: 620px;
+}
+.td-swipe {
+  display: none;
+  font-size: 13px;
+  color: var(--soft);
+  text-align: center;
+}
+.td-panel {
+  grid-area: panel;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 22px;
+}
+.td-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+.td-pick select {
+  min-height: 44px;
+  min-width: 84px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 16px var(--font);
+}
+.td-name {
+  font-size: 20px;
+  line-height: 1.25;
+  min-height: 2.5em;
+}
+.td-now {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 190px;
+}
+.td-k {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.td-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.td-chip {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #f1f5f9;
+  color: #334155;
+}
+.td-chip.red {
+  background: #fde2e2;
+  color: #b91c1c;
+}
+.td-chip.blue {
+  background: #dbe7fe;
+  color: #1d4ed8;
+}
+.td-sigla {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.td-sigla b {
+  font-size: 24px;
+}
+.td-dx {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.td-dx-note {
+  color: var(--soft);
+}
+.td-ask {
+  grid-area: ask;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px;
+}
+/* La leyenda de un <fieldset> no entra en su caja flexible: se la deja flotar junto a la pieza. */
+.td-ask legend {
+  float: left;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.td-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.td-option {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 0;
+  cursor: pointer;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px #cbd5e1;
+}
+.td-option[aria-pressed="true"] {
+  background: var(--teal);
+  color: #fff;
+  box-shadow: none;
+}
+.td-reset {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--teal);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.td-note {
+  font-size: 12.5px;
+  color: var(--soft);
+}
+@media (max-width: 960px) {
+  /* En una columna las opciones siguen al dibujo y se quedan abajo mientras se toca. */
+  .td-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .td-ask {
+    position: sticky;
+    bottom: 8px;
+    z-index: 5;
+    box-shadow: 0 14px 36px -12px rgba(10, 33, 41, 0.4);
+  }
+  .td-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .td-now {
+    min-height: 0;
+  }
+}
+@media (max-width: 720px) {
+  .td-board {
+    padding: 14px 8px;
+    border-radius: 18px;
+  }
+  .td-panel {
+    padding: 16px;
+    border-radius: 18px;
+  }
+  .td-ask {
+    padding: 10px;
+    gap: 6px 10px;
+  }
+  .td-options {
+    gap: 6px;
+  }
+  .td-option {
+    font-size: 13px;
+    padding: 0 4px;
+  }
+  .td-swipe {
+    display: block;
+  }
+}

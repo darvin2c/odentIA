@@ -77,37 +77,37 @@ async function call(who: Who, method: string, path: string, body?: unknown, serv
 
 const basic = { name: "Calzados Rosa", country: "PE", timeZone: "America/Lima" }
 const save = (data: Json, id = storeId, who: Who = "rosa") =>
-  call(who, "PATCH", `/api/tiendas/${id}/datos`, { ...basic, ...data })
+  call(who, "PATCH", `/api/stores/${id}/details`, { ...basic, ...data })
 const profile = async (id = storeId, who: Who = "rosa") =>
-  (await call(who, "GET", `/api/stores/${id}/profile`)).json.profile as Json
+  (await call(who, "GET", `/api/stores/${id}/details`)).json.details as Json
 const ids: Record<string, Record<string, string>> = {}
 
 /** Un producto con stock, Yape y una agencia: con qué anotar pedidos en esa tienda. */
 async function stock(id: string) {
-  const base = `/api/tiendas/${id}`
+  const base = `/api/stores/${id}`
   const yape = (
-    await call("rosa", "POST", `${base}/medios-de-pago`, {
+    await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
       collection: "comprobante",
     })
   ).json.method.id
   const reparto = (
-    await call("rosa", "POST", `${base}/formas-de-entrega`, {
+    await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
       cost: "fijo",
       priceCents: 1000,
     })
   ).json.method.id
-  const product = await call("rosa", "POST", `${base}/productos`, {
+  const product = await call("rosa", "POST", `${base}/products`, {
     name: "Sandalia plataforma",
     listPriceCents: 18900,
     options: [{ name: "Talla", values: ["38"] }],
   })
-  const variant = (await call("rosa", "GET", `${base}/productos/${product.json.product.id}`)).json
+  const variant = (await call("rosa", "GET", `${base}/products/${product.json.product.id}`)).json
     .product.variants[0].id
-  await call("rosa", "POST", `${base}/variantes/${variant}/movimientos`, {
+  await call("rosa", "POST", `${base}/variants/${variant}/movements`, {
     kind: "entrada",
     quantity: 50,
   })
@@ -124,12 +124,12 @@ const order = (id = storeId) => ({
 })
 
 async function note(id = storeId) {
-  const created = await call("rosa", "POST", `/api/tiendas/${id}/pedidos`, order(id))
+  const created = await call("rosa", "POST", `/api/stores/${id}/orders`, order(id))
   expect(created.status).toBe(201)
   return created.json.order as Json
 }
 const detail = async (orderId: string, id = storeId) =>
-  (await call("rosa", "GET", `/api/tiendas/${id}/pedidos/${orderId}`)).json.order as Json
+  (await call("rosa", "GET", `/api/stores/${id}/orders/${orderId}`)).json.order as Json
 
 const testOrder = (id: string) =>
   withPerson(db.appDb, { userId: "u-rosa", email: people.rosa.email, storeId: id }, (tx) =>
@@ -149,7 +149,7 @@ beforeAll(async () => {
   }
   app = createApp({ ...deps, taxRegistry: registry })
   withoutRegistry = createApp(deps)
-  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb.insert(store).values([
     { id: storeId, name: "Calzados Rosa", currency: "PEN", country: "PE", createdBy: "u-rosa" },
     { id: newStore, name: "Brillo Natural", currency: "PEN", country: "PE", createdBy: "u-rosa" },
@@ -180,9 +180,9 @@ describe("quién la ve y la cambia", () => {
       taxLookup: true,
       example: { name: "Sandalia plataforma", priceCents: 18900 },
     })
-    expect((await call("lucia", "GET", `/api/stores/${storeId}/profile`)).status).toBe(403)
+    expect((await call("lucia", "GET", `/api/stores/${storeId}/details`)).status).toBe(403)
     expect((await save({ orderPrefix: "ZZ" }, storeId, "lucia")).status).toBe(403)
-    expect((await call("ajena", "GET", `/api/stores/${storeId}/profile`)).status).toBe(404)
+    expect((await call("ajena", "GET", `/api/stores/${storeId}/details`)).status).toBe(404)
     expect((await save({ orderPrefix: "ZZ" }, storeId, "ajena")).status).toBe(404)
     expect(
       (await call("lucia", "GET", `/api/stores/${storeId}/tax-lookup?taxId=20100047218`)).status,
@@ -297,7 +297,7 @@ describe("lo que cada pedido guarda desde que nace", () => {
       legalName: null,
       fiscalAddress: null,
     })
-    const list = await call("rosa", "GET", `/api/tiendas/${storeId}/pedidos`)
+    const list = await call("rosa", "GET", `/api/stores/${storeId}/orders`)
     expect(list.json.orders.map((o: Json) => o.number).sort()).toEqual([
       "0001",
       "CR-0002",
@@ -331,7 +331,7 @@ describe("lo que cada pedido guarda desde que nace", () => {
         values (${storeId}, ${row!.id}, 'comprobante', 'confirmado', 19900, 'Yape', '68',
           'u-rosa', 'u-rosa', now())`)
     }
-    const report = (await call("rosa", "GET", `/api/tiendas/${storeId}/reportes`)).json
+    const report = (await call("rosa", "GET", `/api/stores/${storeId}/reports`)).json
     expect(report.sold.cents).toBe(39800)
     expect(report.tax).toEqual({
       percent: 18,
@@ -378,7 +378,7 @@ describe("la moneda", () => {
   it("un pedido anulado sin pagos no la fija; uno por pagar, sí", async () => {
     const created = await note(newStore)
     expect((await save({ name: "Brillo Natural", currency: "PEN" }, newStore)).status).toBe(409)
-    await call("rosa", "POST", `/api/tiendas/${newStore}/pedidos/${created.id}/anular`, {
+    await call("rosa", "POST", `/api/stores/${newStore}/orders/${created.id}/cancel`, {
       reason: "Era una prueba",
     })
     expect((await save({ name: "Brillo Natural", currency: "PEN" }, newStore)).status).toBe(200)
@@ -457,11 +457,11 @@ describe("la consulta del RUC", () => {
     const seen = await call(
       "rosa",
       "GET",
-      `/api/stores/${storeId}/profile`,
+      `/api/stores/${storeId}/details`,
       undefined,
       withoutRegistry,
     )
-    expect(seen.json.profile.taxLookup).toBe(false)
+    expect(seen.json.details.taxLookup).toBe(false)
     const asked = await call(
       "rosa",
       "GET",

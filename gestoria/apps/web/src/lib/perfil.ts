@@ -3,7 +3,7 @@ import { fractionDigits, money } from "./tienda"
 
 /**
  * El perfil de la clienta (ADR 0240): lo que Argos sabe de ella, cada dato con su fuente, y
- * cuándo se le puede escribir. Los tipos son los del servidor (`GET /api/tiendas/:id/clientes/:id`
+ * cuándo se le puede escribir. Los tipos son los del servidor (`GET /api/stores/:id/customers/:id`
  * devuelve `customer.profile`); aquí solo se dicen. Lo que corrige una persona queda suyo: Argos
  * no lo vuelve a pisar.
  */

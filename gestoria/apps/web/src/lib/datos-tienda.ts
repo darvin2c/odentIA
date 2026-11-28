@@ -19,7 +19,7 @@ import {
  * (`apps/api/src/datos-reglas.ts`), que es quien decide.
  */
 
-/** Lo que da `GET /api/stores/:id/profile`. */
+/** Lo que da `GET /api/stores/:id/details`. */
 export interface StoreProfile {
   name: string
   country: string | null

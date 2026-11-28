@@ -46,7 +46,7 @@ export function IntegrationsPage() {
   const { store } = useStoreContext()
   const status = useQuery({
     queryKey: KEY(store.id),
-    queryFn: () => api<WhatsAppStatus>(`/api/tiendas/${store.id}/whatsapp`),
+    queryFn: () => api<WhatsAppStatus>(`/api/stores/${store.id}/whatsapp`),
   })
   const [drawer, setDrawer] = useState<"conectar" | "desconectar" | null>(null)
   const data = status.data
@@ -214,7 +214,7 @@ function ConnectDrawer({ storeId, onClose }: { storeId: string; onClose: () => v
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: (body: z.infer<typeof connectShape>) =>
-      api<{ displayNumber: string }>(`/api/tiendas/${storeId}/whatsapp`, {
+      api<{ displayNumber: string }>(`/api/stores/${storeId}/whatsapp`, {
         method: "POST",
         body,
       }),
@@ -287,7 +287,7 @@ function DisconnectDrawer({
 }) {
   const queryClient = useQueryClient()
   const remove = useMutation({
-    mutationFn: () => api(`/api/tiendas/${storeId}/whatsapp`, { method: "DELETE" }),
+    mutationFn: () => api(`/api/stores/${storeId}/whatsapp`, { method: "DELETE" }),
   })
   return (
     <FormDrawer

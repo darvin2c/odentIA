@@ -13,7 +13,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Nunca lee la base de las clínicas. La persona llega con el token firmado de la cuenta
   (`apps/api/src/cuenta.ts`, `aud` gestoria); lo que gestorIA guarda de ella es su copia
   (`account_copy`), que nadie edita: se pone al día con cada token, con los avisos firmados de la
-  cuenta (`/avisos/cuenta`) y con la revisión diaria.
+  cuenta (`/webhooks/account`) y con la revisión diaria.
+- Las rutas de la API van en inglés y en kebab-case, como en las clínicas (`/api/stores/:id/orders`,
+  `/webhooks/whatsapp`); lo que ve la gente, en español. El glosario está en el PR que las pasó al
+  inglés. Una dirección que tiene otro servicio (un aviso, una vuelta) no se cambia sin dejar la
+  de antes contestando hasta que ese servicio tenga la nueva.
 - Su base es `gestoria` (`packages/db`), con sus migraciones y sus reglas por tienda (RLS). Toda
   tabla nueva nace cerrada a `gestoria_app`: su migración de reglas concede solo lo que la
   aplicación usa. Lo que hace el sistema por su cuenta (avisos, revisión, la copia) usa el dueño.
@@ -26,7 +30,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   (`AccountProfilePage`, `AccountSupportPage`; ADR 0218), en `/cuenta` y `/cuenta/soporte`, con la
   API de la cuenta en su dominio (`ACCOUNT_API`). No se rehacen aquí: lo propio de gestorIA entra
   por sus ranuras. Cerrar la cuenta no se ofrece mientras sea el único Dueño de una tienda
-  (`onlyOwner` de `/api/yo`).
+  (`onlyOwner` de `/api/me`).
 
 ## Tiendas y permisos
 
@@ -85,7 +89,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   MB; video 16 MB y 30 s, listo para WhatsApp según `video.ts`). La original se guarda tal cual;
   las copias (miniatura, vitrina, WhatsApp) las arma `imagenes.ts`. El video no se rearma.
 - Ver es un enlace firmado que vence: la app (`catalogo.ver`), la vitrina pública
-  (`/vitrina/:link/:producto/medios`, solo lo que se ve en la web, nunca la original) y lo que
+  (`/storefront/:link/:producto/media`, solo lo que se ve en la web, nunca la original) y lo que
   manda Sofi (`sofiMediaIn`, la copia de WhatsApp de la foto del color pedido o, sin ella, la que
   es para todos; nunca la de otro color. La elige su herramienta `mandar_foto`, y sin
   almacenamiento elige igual y no firma).
@@ -187,7 +191,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   dueño): su ruta y su pregunta en la Ayuda llegan con la Bandeja.
 - Abre en «Lo que falta» (`/configuracion`; Datos de la tienda en `/configuracion/datos`): lo que
   falta para vender, cada cosa con su botón, y cada parte en una línea con su estado y un punto
-  con texto si tiene algo pendiente. Todo sale de `GET /api/tiendas/:id/configuracion/resumen`
+  con texto si tiene algo pendiente. Todo sale de `GET /api/stores/:id/settings/summary`
   (`configOverview` de `apps/api/src/configuracion.ts`): lo guardado en cada apartado y los mismos
   datos de los primeros pasos (`setupFactsIn`), nunca marcas a mano. Lo que todavía no existe no
   viene ni se dibuja. Soporte lo mira sin Sofi ni el plan; a nadie le llegan llaves, costos ni
@@ -518,7 +522,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `inStore` lo reconoce por su entrada vigente. Un permiso nuevo de solo lectura se le suma solo
   si leer con él no escribe nada.
 - Soporte mira solo desde la administración (ADR 0219): su lugar exige la entrada vigente y la
-  marca `staffVerified` del token (la sesión pasó el código del personal), en `/api/yo` y en
+  marca `staffVerified` del token (la sesión pasó el código del personal), en `/api/me` y en
   `seatIn` a la vez. A quien tuvo una entrada, el servidor le dice cómo está la suya
   (`supportStateOf`); a cualquier otra persona, 404. «Salir» termina solo la entrada, nunca la
   sesión. Ventas ve solo quién mira y hasta cuándo; soporte no ve la lista de soporte.
@@ -537,7 +541,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   pantalla nueva suma su pregunta. Quién puede sale de `needs` con `permisos.ts`, nunca del texto;
   lo que va entre «» existe en la pantalla (lo prueban `apps/api/src/ayuda.test.ts`, si cambia la
   guía, y `apps/web/src/lib/ayuda-guia.test.ts`, si cambia la pantalla).
-- El servidor responde al panel en `/api/tiendas/:id/ayuda` (`screen`, `ask`, `ask/:id/feedback`,
+- El servidor responde al panel en `/api/stores/:id/help` (`screen`, `ask`, `ask/:id/feedback`,
   `ask/:id/none`, `requests` y `casos`). Cada pregunta lleva la guía entera, firmada, a Ariadna en
   la administración (`CONTRACT_PATHS.help`, `askAriadna`), sin nada de la tienda ni de la persona;
   vuelve en ids de la guía y aquí se hace texto para el rol (`helpReplyOf`): la pantalla solo si
