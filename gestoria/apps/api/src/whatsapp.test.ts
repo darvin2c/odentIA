@@ -11,6 +11,7 @@ import {
   conversation,
   conversationMessage,
   conversationPhoto,
+  productPhoto,
   store,
   storeAgent,
   storeMember,
@@ -20,6 +21,7 @@ import {
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { and, eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
+import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import type { ChatModel } from "./sofi/modelo.js"
@@ -414,6 +416,60 @@ describe("lo que llega por WhatsApp", () => {
       .from(whatsappSend)
       .where(eq(whatsappSend.messageId, unsure!.id))
     expect(row?.state).toBe("en_duda")
+  })
+
+  it("la foto del producto que mostró Sofi sale después del texto, con un enlace que vence", async () => {
+    const conv = await theConversation()
+    await db.ownerDb
+      .update(conversation)
+      .set({ lastCustomerAt: new Date() })
+      .where(eq(conversation.id, conv.id))
+    const made = await call("rosa", "POST", `${base}/productos`, {
+      name: "Zapatilla blanca",
+      listPriceCents: 12900,
+    })
+    const png = await sharp({
+      create: { width: 400, height: 400, channels: 3, background: "#ffffff" },
+    })
+      .webp()
+      .toBuffer()
+    const [photo] = await db.ownerDb
+      .insert(productPhoto)
+      .values({
+        storeId,
+        productId: made.json.product.id,
+        contentType: "image/webp",
+        content: png,
+        createdBy: "u-rosa",
+      })
+      .returning({ id: productPhoto.id })
+    await db.ownerDb.insert(conversationMessage).values({
+      storeId,
+      conversationId: conv.id,
+      author: "sofi",
+      text: "¿Es esta? La Zapatilla blanca, S/ 129.",
+      delivery: "sin_enviar",
+      actorUserId: "agente:sofi",
+      detail: { fotos: [{ producto_id: made.json.product.id, foto_id: photo!.id }] },
+    })
+    const before = asked.length
+    await sendWhatsApp(db.ownerDb, { ...deps, apiURL: SERVER })
+    const outs = asked
+      .slice(before)
+      .filter((a) => a.method === "POST" && a.url.pathname.endsWith("/messages"))
+    expect(outs.map((o) => (o.body as Json).type)).toEqual(["text", "image"])
+    const link = new URL((outs[1]!.body as Json).image.link)
+    expect(link.pathname).toBe(`/fotos-whatsapp/${photo!.id}`)
+    // Meta la baja con el enlace: sale como JPEG. Sin firma, o con otra foto, no abre.
+    const got = await app.request(link.toString())
+    expect(got.status).toBe(200)
+    expect(got.headers.get("content-type")).toBe("image/jpeg")
+    const unsigned = new URL(link)
+    unsigned.searchParams.set("firma", "otra")
+    expect((await app.request(unsigned.toString())).status).toBe(404)
+    const other = new URL(link)
+    other.pathname = `/fotos-whatsapp/${randomUUID()}`
+    expect((await app.request(other.toString())).status).toBe(404)
   })
 
   it("un número que ninguna tienda conectó no guarda nada", async () => {

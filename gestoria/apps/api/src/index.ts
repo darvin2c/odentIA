@@ -71,6 +71,7 @@ const whatsapp: WhatsAppDeps = {
   verifyToken: env.GESTORIA_META_VERIFY_TOKEN,
   secretsKey: readSecretsKey(env.GESTORIA_SECRETS_KEY),
   fetch,
+  apiURL: env.GESTORIA_API_URL ?? null,
 }
 if (!metaApp || !whatsapp.secretsKey)
   console.warn(

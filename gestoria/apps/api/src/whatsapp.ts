@@ -1,9 +1,11 @@
+import { createHmac, timingSafeEqual } from "node:crypto"
 import {
   conversation,
   conversationMessage,
   conversationPhoto,
   type Db,
   MAX_PHOTO_BYTES,
+  productPhoto,
   storeEvent,
   storeWhatsapp,
   whatsappSend,
@@ -55,9 +57,60 @@ export interface WhatsAppDeps {
   /** La llave de las credenciales (`GESTORIA_SECRETS_KEY`); sin ella no se conecta. */
   secretsKey: Buffer | null
   fetch: typeof fetch
+  /**
+   * La dirección pública de la API: Meta baja de ahí la foto del producto que manda Sofi, con un
+   * enlace firmado que vence (`productPhotoLink`). Sin ella, sale solo el texto.
+   */
+  apiURL?: string | null
   now?: () => Date
   /** Lo que corre después de contestarle a Meta (las pruebas lo esperan). */
   track?: (work: Promise<void>) => void
+}
+
+/** Lo que dura el enlace de la foto de un producto: Meta la baja al enviarla. */
+const PHOTO_LINK_MS = 3_600_000
+
+function photoSignature(key: Buffer, photoId: string, expires: number) {
+  return createHmac("sha256", key).update(`foto-whatsapp:${photoId}:${expires}`).digest("base64url")
+}
+
+/**
+ * El enlace firmado de la foto de un producto, para que Meta la baje al enviarla por WhatsApp.
+ * Vence en una hora y solo abre esa foto: el catálogo no queda publicado.
+ */
+export function productPhotoLink(apiURL: string, key: Buffer, photoId: string, now: Date) {
+  const expires = now.getTime() + PHOTO_LINK_MS
+  const url = new URL(`/fotos-whatsapp/${photoId}`, apiURL)
+  url.searchParams.set("vence", String(expires))
+  url.searchParams.set("firma", photoSignature(key, photoId, expires))
+  return url.toString()
+}
+
+/** La foto del enlace firmado, si la firma vale y no venció; nula si no. */
+export async function productPhotoByLink(
+  ownerDb: Db,
+  key: Buffer | null,
+  photoId: string,
+  params: URLSearchParams,
+  now = new Date(),
+) {
+  if (!key || !z.uuid().safeParse(photoId).success) return null
+  const expires = Number(params.get("vence"))
+  const given = Buffer.from(params.get("firma") ?? "")
+  const want = Buffer.from(photoSignature(key, photoId, expires))
+  if (
+    !Number.isFinite(expires) ||
+    expires < now.getTime() ||
+    expires > now.getTime() + PHOTO_LINK_MS ||
+    given.length !== want.length ||
+    !timingSafeEqual(given, want)
+  )
+    return null
+  const [photo] = await ownerDb
+    .select({ contentType: productPhoto.contentType, content: productPhoto.content })
+    .from(productPhoto)
+    .where(eq(productPhoto.id, photoId))
+  return photo ?? null
 }
 
 /** Pasadas 24 horas del último mensaje de la clienta, WhatsApp solo deja enviar una plantilla. */
@@ -539,6 +592,7 @@ async function unsentIn(ownerDb: Db, only: { storeId: string; conversationId: st
       id: conversationMessage.id,
       storeId: conversationMessage.storeId,
       text: conversationMessage.text,
+      detail: conversationMessage.detail,
       thread: conversation.externalThreadId,
       lastCustomerAt: conversation.lastCustomerAt,
     })
@@ -581,6 +635,16 @@ async function unsentIn(ownerDb: Db, only: { storeId: string; conversationId: st
  * anota primero lo envía; otro servidor lo salta) y después lo que respondió Meta. Si no se sabe
  * si salió, queda «en duda» y no se vuelve a pedir: mandarlo dos veces sería peor.
  */
+/** Las fotos de productos que Sofi mandó con su respuesta (`detail.fotos`). */
+function photosOf(detail: Record<string, unknown>): string[] {
+  const list = Array.isArray(detail.fotos) ? detail.fotos : []
+  return list.flatMap((item) =>
+    item && typeof item === "object" && typeof (item as { foto_id?: unknown }).foto_id === "string"
+      ? [(item as { foto_id: string }).foto_id]
+      : [],
+  )
+}
+
 export async function sendWhatsApp(
   ownerDb: Db,
   deps: WhatsAppDeps,
@@ -633,6 +697,32 @@ export async function sendWhatsApp(
       )
       await finish("enviado", { externalId: externalId.slice(0, 200) })
       run.sent++
+      // La foto del producto que mostró Sofi (`mostrar_foto`), después del texto. Si no sale, el
+      // texto ya salió: no se reintenta ni se marca el mensaje.
+      if (deps.apiURL)
+        for (const photo of photosOf(message.detail).slice(0, 3))
+          await whatsappCloudApiAdapter
+            .sendMessage(
+              line.config,
+              {
+                to: message.thread,
+                kind: {
+                  type: "media",
+                  media: {
+                    url: productPhotoLink(deps.apiURL, deps.secretsKey, photo, now),
+                    mimeType: "image/jpeg",
+                    filename: "foto.jpg",
+                  },
+                },
+              },
+              { fetch: deps.fetch },
+            )
+            .catch((error: unknown) =>
+              console.warn(
+                "gestoria-api: no salió la foto del producto por WhatsApp",
+                error instanceof Error ? error.message : error,
+              ),
+            )
     } catch (error) {
       if (error instanceof ProviderRejectedError) {
         await finish("rechazado", { error: error.message })

@@ -11,6 +11,7 @@ import { bodyLimit } from "hono/body-limit"
 import { cors } from "hono/cors"
 import { requestId } from "hono/request-id"
 import type { JWTVerifyGetKey } from "jose"
+import sharp from "sharp"
 import { ZodError, type z } from "zod"
 import {
   askAriadna,
@@ -277,6 +278,7 @@ import {
   afterWhatsApp,
   connectWhatsApp,
   disconnectWhatsApp,
+  productPhotoByLink,
   receiveWhatsApp,
   type WhatsAppDeps,
   whatsappChallenge,
@@ -526,6 +528,25 @@ export function createApp(deps: AppDeps) {
   app.get("/avisos/whatsapp", (c) => {
     const challenge = whatsappChallenge(new URL(c.req.url).searchParams, whatsapp)
     return challenge === null ? c.text("No", 403) : c.text(challenge)
+  })
+  // La foto del producto que Sofi manda por WhatsApp: Meta la baja con el enlace firmado, que vence
+  // en una hora y solo abre esa foto (`productPhotoLink`).
+  app.get("/fotos-whatsapp/:photoId", async (c) => {
+    const photo = await productPhotoByLink(
+      deps.ownerDb,
+      whatsapp.secretsKey,
+      c.req.param("photoId"),
+      new URL(c.req.url).searchParams,
+    )
+    if (!photo) return c.json(errorBody(c, "NOT_FOUND", "Esa foto ya no está"), 404)
+    // WhatsApp manda como imagen solo JPEG o PNG: una WebP del catálogo sale como JPEG.
+    const plain = photo.contentType === "image/jpeg" || photo.contentType === "image/png"
+    const body = plain ? photo.content : await sharp(photo.content).jpeg({ quality: 85 }).toBuffer()
+    return c.body(new Uint8Array(body), 200, {
+      "content-type": plain ? photo.contentType : "image/jpeg",
+      "cache-control": "private, max-age=3600",
+      "x-content-type-options": "nosniff",
+    })
   })
   app.post("/avisos/whatsapp", async (c) => {
     const rawBody = await c.req.text()
