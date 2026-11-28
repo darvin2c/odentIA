@@ -3,8 +3,8 @@ import { serve } from "@hono/node-server"
 import { configureMetaGraphVersion } from "@odentia/channels"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./acuerdo.js"
 import { createApp } from "./app.js"
-import { runOrderRound } from "./automatico.js"
 import { createS3Storage } from "./archivos.js"
+import { runOrderRound } from "./automatico.js"
 import { runPushRound, webPushSender } from "./avisos.js"
 import { checkReceipts, receiptReaderOf } from "./captura.js"
 import { runNightlyProfiles } from "./clientas-grupos.js"
@@ -109,6 +109,7 @@ const app = createApp({
   ownerDb,
   account,
   webURL: env.GESTORIA_WEB_URL,
+  repartoURL: env.GESTORIA_REPARTO_URL || null,
   link,
   model,
   jev,

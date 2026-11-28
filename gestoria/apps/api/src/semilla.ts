@@ -25,8 +25,8 @@ import { seedDemoSheet } from "./semilla-ficha.js"
 import { seedDemoSegments } from "./semilla-grupos.js"
 import { seedDemoProposals } from "./semilla-ia.js"
 import { seedDemoBrand } from "./semilla-marca.js"
-import { seedDemoOrderInside } from "./semilla-pedido-por-dentro.js"
 import { seedDemoMedia } from "./semilla-medios.js"
+import { seedDemoOrderInside } from "./semilla-pedido-por-dentro.js"
 import { seedDemoCorrections, seedDemoOrders, seedDemoPartPayment } from "./semilla-pedidos.js"
 import { seedDemoProfiles } from "./semilla-perfil.js"
 import {
@@ -35,6 +35,7 @@ import {
   seedDemoNewStore,
   seedDemoSetupDone,
 } from "./semilla-primeros-pasos.js"
+import { seedDemoReparto } from "./semilla-reparto.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./semilla-sofi.js"
 import { profileStore } from "./sofi/perfilar.js"
 import { receiveSupportRequest } from "./soporte.js"
@@ -132,6 +133,7 @@ export async function seedDemoStore(ownerDb: Db, invite?: string): Promise<void>
     await seedDemoProposals(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoTeam(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoOrderInside(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoReparto(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).

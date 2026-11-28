@@ -1,0 +1,631 @@
+/**
+ * gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0260),
+ * contra una base real y un token firmado como el de la cuenta: la invitación de un solo uso (vence,
+ * se anula al hacer otra, otra cuenta no la usa dos veces), «Hoy» con cada tienda por separado y
+ * solo lo asignado de hoy, y cada acción con la misma operación de Despachos: «Salí», cobrar en la
+ * puerta con efectivo, POS (con la foto del voucher) o Yape a la tienda (que la tienda confirma),
+ * «Entregado» que el servidor rechaza sin pago confirmado, la agencia con su número y la foto del
+ * comprobante, y una acción repetida por la cola de la app que no se hace dos veces.
+ */
+import { randomUUID } from "node:crypto"
+import {
+  courierInvitation,
+  orderEvent,
+  orderPayment,
+  orderPhoto,
+  saleOrder,
+  store,
+  storeCourier,
+  storeMember,
+} from "@gestoria/db"
+import { startTestDb, type TestDb } from "@gestoria/db/testing"
+import { and, eq } from "drizzle-orm"
+import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { createApp } from "./app.js"
+import { memoryStorage } from "./archivos.js"
+import { addDays, dayIn } from "./hora.js"
+
+const ACCOUNT = "https://api.gestoria.test"
+const WEB = "https://app.gestoria.test"
+const REPARTO = "https://reparto.gestoria.test"
+const SERVER = "https://servidor.gestoria.test"
+
+let db: TestDb
+let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"]
+let app: ReturnType<typeof createApp>
+const storage = memoryStorage()
+
+const people = {
+  rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
+  lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
+  ana: { id: "u-ana", email: "ana@hojaviva.test", name: "Ana Flores" },
+  kevin: { id: "u-kevin", email: "kevin@reparto.test", name: "Kevin Rojas" },
+  jhon: { id: "u-jhon", email: "jhon@reparto.test", name: "Jhon Vega" },
+  pedro: { id: "u-pedro", email: "pedro@otro.test", name: "Pedro Soto" },
+}
+type Who = keyof typeof people
+const storeId = randomUUID()
+const hojaId = randomUUID()
+const base = `/api/stores/${storeId}`
+const courierBase = `/api/courier/stores/${storeId}`
+const today = dayIn("America/Lima")
+
+/** Una foto de verdad, de 1 × 1: el servidor mira sus primeros bytes y la arma con sharp. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+)
+
+async function tokenFor(who: Who) {
+  const p = people[who]
+  const iat = Math.floor(Date.now() / 1000)
+  return new SignJWT({ email: p.email, emailVerified: true, name: p.name, image: null })
+    .setProtectedHeader({ alg: "EdDSA", kid: "k1" })
+    .setSubject(p.id)
+    .setIssuer(ACCOUNT)
+    .setAudience("gestoria")
+    .setIssuedAt(iat)
+    .setExpirationTime(iat + 900)
+    .sign(privateKey)
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
+type Json = Record<string, any>
+
+async function call(who: Who | null, method: string, path: string, body?: unknown) {
+  const response = await app.request(`${SERVER}${path}`, {
+    method,
+    headers: {
+      origin: path.startsWith("/api/courier") || path.startsWith("/courier-") ? REPARTO : WEB,
+      ...(who ? { authorization: `Bearer ${await tokenFor(who)}` } : {}),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  const text = await response.text()
+  return {
+    status: response.status,
+    headers: response.headers,
+    json: (text ? JSON.parse(text) : {}) as Json,
+  }
+}
+
+/** Lo que manda la app con una foto: `datos` y la foto en su campo. */
+async function send(who: Who, path: string, data: Json, field: string, photo: Buffer | null) {
+  const form = new FormData()
+  form.set("datos", JSON.stringify(data))
+  if (photo) form.set(field, new File([photo], "foto.png", { type: "image/png" }))
+  const response = await app.request(`${SERVER}${path}`, {
+    method: "POST",
+    headers: { origin: REPARTO, authorization: `Bearer ${await tokenFor(who)}` },
+    body: form,
+  })
+  const text = await response.text()
+  return { status: response.status, json: (text ? JSON.parse(text) : {}) as Json }
+}
+
+const ids = { yape: "", efectivo: "", pos: "", reparto: "", agencia: "", t38: "" }
+const couriers = { kevin: "", jhon: "", luis: "", kevinHoja: "" }
+
+const order = (over: Json = {}) => ({
+  customerName: "Jorge Paredes",
+  customerPhone: "+51 987 654 321",
+  channel: "whatsapp",
+  address: "Av. Sáenz Peña 820, Callao",
+  lines: [{ variantId: ids.t38, quantity: 1 }],
+  deliveryMethodId: ids.reparto,
+  paymentMethodId: ids.efectivo,
+  deliverOn: today,
+  ...over,
+})
+
+/** Un pedido de la tienda para un repartidor, ya empacado («Se lo di a…»). */
+async function orderFor(courierId: string, over: Json = {}, packed = true) {
+  const made = (await call("lucia", "POST", `${base}/orders`, order(over))).json.order
+  const assigned = await call("lucia", "POST", `${base}/orders/${made.id}/courier`, {
+    courier: { courierId },
+  })
+  expect(assigned.status).toBe(200)
+  if (packed)
+    expect((await call("lucia", "POST", `${base}/orders/${made.id}/packed`)).status).toBe(200)
+  return made as Json
+}
+
+const codeOf = (link: string) => link.split("/i/")[1]!
+
+beforeAll(async () => {
+  db = await startTestDb()
+  const pair = await generateKeyPair("EdDSA", { crv: "Ed25519" })
+  privateKey = pair.privateKey
+  const jwk: JWK = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "k1" }
+  app = createApp({
+    appDb: db.appDb,
+    ownerDb: db.ownerDb,
+    account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
+    webURL: WEB,
+    repartoURL: REPARTO,
+    storage,
+  })
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
+  await db.ownerDb.insert(store).values([
+    { id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" },
+    { id: hojaId, name: "Hoja Viva", currency: "PEN", createdBy: "u-ana" },
+  ])
+  await db.ownerDb.insert(storeMember).values([
+    { storeId, userId: "u-rosa", role: "owner" },
+    { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
+    { storeId: hojaId, userId: "u-ana", role: "owner" },
+  ])
+  const pay = async (body: Json) =>
+    (await call("rosa", "POST", `${base}/payment-methods`, body)).json.method.id as string
+  ids.yape = await pay({ kind: "yape", phone: "+51987654321", holder: "Rosa Quispe" })
+  ids.efectivo = await pay({ kind: "efectivo" })
+  ids.pos = await pay({ kind: "pos" })
+  const deliver = async (body: Json) =>
+    (await call("rosa", "POST", `${base}/delivery-methods`, body)).json.method.id as string
+  ids.reparto = await deliver({
+    name: "Reparto en Lima",
+    type: "DeliveryModeOwnFleet",
+    cost: "fijo",
+    priceCents: 1000,
+    acceptsPayOnDelivery: true,
+  })
+  ids.agencia = await deliver({ name: "Envío a provincia", type: "ParcelService", cost: "gratis" })
+  const zapatilla = await call("rosa", "POST", `${base}/products`, {
+    name: "Zapatilla urbana",
+    listPriceCents: 19400,
+    options: [{ name: "Talla", values: ["38"] }],
+  })
+  ids.t38 = (
+    await call("rosa", "GET", `${base}/products/${zapatilla.json.product.id}`)
+  ).json.product.variants[0].id
+  await call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, {
+    kind: "entrada",
+    quantity: 30,
+  })
+  const add = async (name: string, phone: string) =>
+    (
+      await call("rosa", "POST", `${base}/couriers`, {
+        name,
+        phone,
+        payCents: 800,
+        failedTripPaid: true,
+      })
+    ).json.courier.id as string
+  couriers.kevin = await add("Kevin", "+51911222333")
+  couriers.jhon = await add("Jhon", "+51911222444")
+  couriers.luis = await add("Luis", "+51911222555")
+}, 120_000)
+
+afterAll(async () => {
+  await db?.stop()
+})
+
+describe("la invitación de un solo uso", () => {
+  it("la hace quien gestiona el equipo: el link con el mensaje, que se ve una vez", async () => {
+    expect(
+      (await call("lucia", "POST", `${base}/couriers/${couriers.kevin}/invitation`)).status,
+    ).toBe(403)
+    const made = await call("rosa", "POST", `${base}/couriers/${couriers.kevin}/invitation`)
+    expect(made.status).toBe(201)
+    expect(made.json.link).toMatch(new RegExp(`^${REPARTO}/i/[A-Za-z0-9_-]{22}$`))
+    expect(made.json.text).toBe(
+      `Hola Kevin, Calzados Rosa te invita a repartir con gestorIA. Entra aquí: ${made.json.link}`,
+    )
+    // Lo que se guarda es su huella, nunca el código.
+    const [row] = await db.ownerDb
+      .select({ hash: courierInvitation.codeHash })
+      .from(courierInvitation)
+      .where(eq(courierInvitation.courierId, couriers.kevin))
+    expect(row?.hash).not.toContain(codeOf(made.json.link))
+    const shared = await call("rosa", "POST", `${base}/couriers/${couriers.kevin}/invitation/sent`)
+    expect(shared.status).toBe(204)
+    const list = await call("rosa", "GET", `${base}/couriers`)
+    expect(list.json.couriers.find((c: Json) => c.id === couriers.kevin)).toMatchObject({
+      app: "invitado",
+      invitationShared: true,
+    })
+    // Quien la abre ve de qué tienda es, sin entrar.
+    const view = await call(null, "GET", `/courier-invitations/${codeOf(made.json.link)}`)
+    expect(view.json.invitation).toMatchObject({
+      storeName: "Calzados Rosa",
+      courierName: "Kevin",
+      state: "abierta",
+    })
+    expect(view.headers.get("access-control-allow-origin")).toBe(REPARTO)
+    // Kevin entra con su cuenta y «Aceptar»: una vez; otra cuenta ya no la usa.
+    const code = codeOf(made.json.link)
+    const accepted = await call("kevin", "POST", `/api/courier/invitations/${code}/accept`)
+    expect(accepted.json).toEqual({ storeId })
+    expect((await call("kevin", "POST", `/api/courier/invitations/${code}/accept`)).status).toBe(
+      200,
+    )
+    const other = await call("pedro", "POST", `/api/courier/invitations/${code}/accept`)
+    expect(other.status).toBe(409)
+    expect(other.json.error.code).toBe("USED")
+    expect((await call(null, "GET", `/courier-invitations/${code}`)).json.invitation.state).toBe(
+      "usada",
+    )
+    // La tienda lo ve unido, con su app, y en su historia.
+    const after = await call("rosa", "GET", `${base}/couriers`)
+    expect(after.json.couriers.find((c: Json) => c.id === couriers.kevin)).toMatchObject({
+      name: "Kevin",
+      team: false,
+      app: "usa",
+    })
+    expect(
+      (await call("rosa", "POST", `${base}/couriers/${couriers.kevin}/invitation`)).status,
+    ).toBe(409)
+  })
+
+  it("otra invitación anula la anterior; la vencida no sirve; un código inventado no ve nada", async () => {
+    const first = await call("rosa", "POST", `${base}/couriers/${couriers.jhon}/invitation`)
+    const second = await call("rosa", "POST", `${base}/couriers/${couriers.jhon}/invitation`)
+    const old = await call(
+      "jhon",
+      "POST",
+      `/api/courier/invitations/${codeOf(first.json.link)}/accept`,
+    )
+    expect(old.json.error.code).toBe("REVOKED")
+    expect(
+      (await call("jhon", "POST", `/api/courier/invitations/${codeOf(second.json.link)}/accept`))
+        .status,
+    ).toBe(200)
+    const luis = await call("rosa", "POST", `${base}/couriers/${couriers.luis}/invitation`)
+    await db.ownerDb
+      .update(courierInvitation)
+      .set({
+        createdAt: new Date(Date.now() - 9 * 86_400_000),
+        expiresAt: new Date(Date.now() - 86_400_000),
+      })
+      .where(eq(courierInvitation.courierId, couriers.luis))
+    const expired = await call(
+      "pedro",
+      "POST",
+      `/api/courier/invitations/${codeOf(luis.json.link)}/accept`,
+    )
+    expect(expired.json.error.code).toBe("EXPIRED")
+    const made = await call(null, "GET", `/courier-invitations/${"x".repeat(22)}`)
+    expect(made.status).toBe(404)
+    expect((await call("pedro", "GET", "/api/courier/me")).json.stores).toEqual([])
+  })
+})
+
+describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
+  const mine: Record<string, string> = {}
+
+  beforeAll(async () => {
+    mine.a = (await orderFor(couriers.kevin, { customerName: "Rocío Paredes" })).id
+    mine.b = (await orderFor(couriers.kevin, { customerName: "Diana Flores" })).id
+    mine.jhon = (await orderFor(couriers.jhon, { customerName: "Luis García" })).id
+    mine.manana = (
+      await orderFor(
+        couriers.kevin,
+        { customerName: "Kiara Ruiz", deliverOn: addDays(today, 1) },
+        false,
+      )
+    ).id
+    mine.pasado = (
+      await orderFor(
+        couriers.kevin,
+        { customerName: "Lorena Díaz", deliverOn: addDays(today, 2) },
+        false,
+      )
+    ).id
+  })
+
+  it("ve lo suyo de hoy con lo que cobra; lo de pasado mañana y lo de Jhon, no", async () => {
+    const day = (await call("kevin", "GET", "/api/courier/today")).json.days[0]
+    expect(day.store).toMatchObject({
+      name: "Calzados Rosa",
+      courierId: couriers.kevin,
+      team: false,
+    })
+    const seen = (day.orders as Json[]).map((o) => o.id)
+    expect(seen).toEqual(expect.arrayContaining([mine.a, mine.b]))
+    expect(seen).not.toContain(mine.jhon)
+    expect(seen).not.toContain(mine.pasado)
+    expect(day.tomorrow).toBe(1)
+    const rocio = (day.orders as Json[]).find((o) => o.id === mine.a)
+    expect(rocio).toMatchObject({
+      customerName: "Rocío Paredes",
+      phone: "+51 987 654 321",
+      step: "por_salir",
+      atDoor: true,
+      dueCents: 20400,
+      trip: "reparto",
+    })
+    expect(rocio?.lines[0]).toMatchObject({ name: "Zapatilla urbana", variant: "38", quantity: 1 })
+    expect((day.methods as Json[]).map((m) => m.kind).sort()).toEqual(["efectivo", "pos", "yape"])
+    const jhon = (await call("jhon", "GET", "/api/courier/today")).json.days[0]
+    expect((jhon.orders as Json[]).map((o) => o.id)).toEqual([mine.jhon])
+  })
+
+  it("con otra tienda: «Mis tiendas» las dos, y ninguna sabe de la otra", async () => {
+    const [kevinHoja] = await db.ownerDb
+      .insert(storeCourier)
+      .values({ storeId: hojaId, name: "Kevin R.", phone: "+51911222333", createdBy: "u-ana" })
+      .returning({ id: storeCourier.id })
+    couriers.kevinHoja = kevinHoja!.id
+    const invited = await call(
+      "ana",
+      "POST",
+      `/api/stores/${hojaId}/couriers/${couriers.kevinHoja}/invitation`,
+    )
+    await call("kevin", "POST", `/api/courier/invitations/${codeOf(invited.json.link)}/accept`)
+    const me = (await call("kevin", "GET", "/api/courier/me")).json
+    expect(me.stores.map((s: Json) => s.name).sort()).toEqual(["Calzados Rosa", "Hoja Viva"])
+    const rosa = (await call("rosa", "GET", `${base}/couriers`)).json.couriers as Json[]
+    expect(rosa.map((c) => c.id)).not.toContain(couriers.kevinHoja)
+    const today2 = (await call("kevin", "GET", "/api/courier/today")).json.days as Json[]
+    expect(today2.find((d) => d.store.name === "Hoja Viva")?.orders).toEqual([])
+    // Ni su app abre lo de la tienda: solo lo del repartidor responde a su origen.
+    const fromApp = await app.request(`${SERVER}${base}/orders`, {
+      headers: { origin: REPARTO, authorization: `Bearer ${await tokenFor("kevin")}` },
+    })
+    expect(fromApp.headers.get("access-control-allow-origin")).toBeNull()
+    expect(fromApp.status).toBe(404)
+  })
+
+  it("lo de otro repartidor no se toca: ni salir ni entregar", async () => {
+    const key = randomUUID()
+    expect(
+      (await call("kevin", "POST", `${courierBase}/orders/${mine.jhon}/shipped`, { key })).status,
+    ).toBe(404)
+  })
+
+  it("«Salí»: la misma operación de Despachos, y la cola que lo manda dos veces no lo repite", async () => {
+    const key = randomUUID()
+    const out = await call("kevin", "POST", `${courierBase}/orders/${mine.a}/shipped`, { key })
+    expect(out.json).toEqual({ ok: true, already: false })
+    const again = await call("kevin", "POST", `${courierBase}/orders/${mine.a}/shipped`, { key })
+    expect(again.json).toEqual({ ok: true, already: true })
+    const events = await db.ownerDb
+      .select({ action: orderEvent.action, actor: orderEvent.actorUserId })
+      .from(orderEvent)
+      .where(and(eq(orderEvent.orderId, mine.a), eq(orderEvent.action, "salio")))
+    expect(events).toEqual([{ action: "salio", actor: "u-kevin" }])
+    const [row] = await db.ownerDb
+      .select({ state: saleOrder.state })
+      .from(saleOrder)
+      .where(eq(saleOrder.id, mine.a))
+    expect(row?.state).toBe("en_camino")
+    // La tienda lo ve en su pedido: salió, a nombre de Kevin.
+    const detail = (await call("lucia", "GET", `${base}/orders/${mine.a}`)).json.order
+    expect((detail.events as Json[]).some((e) => e.action === "salio")).toBe(true)
+  })
+
+  it("con el POS: la foto del voucher; queda cobrado a su nombre y entregado", async () => {
+    const delivered = await send(
+      "kevin",
+      `${courierBase}/orders/${mine.a}/delivered`,
+      { key: randomUUID(), payments: [{ methodId: ids.pos, amountCents: 20400 }] },
+      "voucher",
+      PNG,
+    )
+    expect(delivered.json).toEqual({ ok: true, already: false })
+    const [payment] = await db.ownerDb
+      .select({
+        kind: orderPayment.kind,
+        courierId: orderPayment.courierId,
+        createdBy: orderPayment.createdBy,
+        photo: orderPayment.photoType,
+      })
+      .from(orderPayment)
+      .where(eq(orderPayment.orderId, mine.a))
+    expect(payment).toEqual({
+      kind: "al_recibir",
+      courierId: couriers.kevin,
+      createdBy: "u-kevin",
+      photo: "image/png",
+    })
+    const day = (await call("kevin", "GET", "/api/courier/today")).json.days[0]
+    expect(day.money.cardCents).toBe(20400)
+    expect((day.orders as Json[]).find((o) => o.id === mine.a)?.step).toBe("entregado")
+  })
+
+  it("«Entregado» sin pago confirmado lo rechaza el servidor; el Yape en la puerta espera a la tienda", async () => {
+    const nothing = await call("kevin", "POST", `${courierBase}/orders/${mine.b}/delivered`, {
+      key: randomUUID(),
+      payments: [],
+    })
+    expect(nothing.status).toBe(400)
+    const yape = await send(
+      "kevin",
+      `${courierBase}/orders/${mine.b}/receipt`,
+      { key: randomUUID(), methodId: ids.yape, amountCents: 20400 },
+      "captura",
+      PNG,
+    )
+    expect(yape.json).toEqual({ ok: true, already: false })
+    // En «Te toca» de quien confirma: Kevin está en la puerta.
+    const home = (await call("lucia", "GET", `${base}/home`)).json
+    const line = (home.toDo as Json[]).find((item) => item.orderId === mine.b)
+    expect(line).toMatchObject({ kind: "pago", atDoor: "Kevin", amountCents: 20400 })
+    const waiting = await call("kevin", "POST", `${courierBase}/orders/${mine.b}/delivered`, {
+      key: randomUUID(),
+      payments: [],
+    })
+    expect(waiting.status).toBe(409)
+    expect(waiting.json.error.code).toBe("PAYMENT_PENDING")
+    expect(
+      (await call("kevin", "GET", "/api/courier/today")).json.days[0].orders.find(
+        (o: Json) => o.id === mine.b,
+      ),
+    ).toMatchObject({ waitingStore: true })
+    // El repartidor nunca confirma: lo hace la tienda.
+    const [captured] = await db.ownerDb
+      .select({ id: orderPayment.id })
+      .from(orderPayment)
+      .where(eq(orderPayment.orderId, mine.b))
+    await call("lucia", "POST", `${base}/orders/${mine.b}/payments/${captured!.id}/review`, {
+      decision: "confirmar",
+    })
+    const done = await call("kevin", "POST", `${courierBase}/orders/${mine.b}/delivered`, {
+      key: randomUUID(),
+      payments: [],
+    })
+    expect(done.json).toEqual({ ok: true, already: false })
+  })
+
+  it("en efectivo: lo que falta, a su nombre (lo entrega en Caja)", async () => {
+    const carla = (await orderFor(couriers.kevin, { customerName: "Carla Mendoza" })).id
+    await call("kevin", "POST", `${courierBase}/orders/${carla}/shipped`, { key: randomUUID() })
+    const wrong = await call("kevin", "POST", `${courierBase}/orders/${carla}/delivered`, {
+      key: randomUUID(),
+      payments: [{ methodId: ids.efectivo, amountCents: 20000 }],
+    })
+    expect(wrong.status).toBe(400)
+    const key = randomUUID()
+    const paid = await call("kevin", "POST", `${courierBase}/orders/${carla}/delivered`, {
+      key,
+      payments: [{ methodId: ids.efectivo, amountCents: 20400 }],
+    })
+    expect(paid.json.already).toBe(false)
+    // Reenviado por la cola: no cobra dos veces.
+    const again = await call("kevin", "POST", `${courierBase}/orders/${carla}/delivered`, {
+      key,
+      payments: [{ methodId: ids.efectivo, amountCents: 20400 }],
+    })
+    expect(again.json.already).toBe(true)
+    const payments = await db.ownerDb
+      .select({ id: orderPayment.id })
+      .from(orderPayment)
+      .where(eq(orderPayment.orderId, carla))
+    expect(payments).toHaveLength(1)
+    expect((await call("kevin", "GET", "/api/courier/today")).json.days[0].money.cashCents).toBe(
+      20400,
+    )
+  })
+
+  it("en la agencia: el N.º de envío y la foto del comprobante; pasa a «En camino» con el aviso", async () => {
+    const sofia = (
+      await call(
+        "lucia",
+        "POST",
+        `${base}/orders`,
+        order({
+          customerName: "Sofía Medina",
+          deliveryMethodId: ids.agencia,
+          paymentMethodId: ids.yape,
+        }),
+      )
+    ).json.order
+    const receipt = new FormData()
+    receipt.set("amountCents", String(sofia.totalCents))
+    const captured = await app.request(`${SERVER}${base}/orders/${sofia.id}/receipt`, {
+      method: "POST",
+      headers: { origin: WEB, authorization: `Bearer ${await tokenFor("lucia")}` },
+      body: receipt,
+    })
+    const payment = ((await captured.json()) as Json).order.payments[0].id
+    await call("rosa", "POST", `${base}/orders/${sofia.id}/payments/${payment}/review`, {
+      decision: "confirmar",
+    })
+    await call("lucia", "POST", `${base}/orders/${sofia.id}/courier`, {
+      courier: { courierId: couriers.kevin },
+    })
+    const noPhoto = await send(
+      "kevin",
+      `${courierBase}/orders/${sofia.id}/agency`,
+      { key: randomUUID(), tracking: "7781234" },
+      "comprobante",
+      null,
+    )
+    expect(noPhoto.status).toBe(400)
+    const left = await send(
+      "kevin",
+      `${courierBase}/orders/${sofia.id}/agency`,
+      { key: randomUUID(), tracking: "7781234" },
+      "comprobante",
+      PNG,
+    )
+    expect(left.json).toEqual({ ok: true, already: false })
+    const detail = (await call("lucia", "GET", `${base}/orders/${sofia.id}`)).json.order
+    expect(detail).toMatchObject({ state: "en_camino", tracking: "7781234" })
+    const notice = (detail.events as Json[]).filter((e) => e.action === "aviso").at(-1)
+    expect(String(notice?.detail.texto)).toContain("7781234")
+    const photos = await db.ownerDb
+      .select({ key: orderPhoto.objectKey })
+      .from(orderPhoto)
+      .where(eq(orderPhoto.orderId, sofia.id))
+    expect(photos).toHaveLength(1)
+    expect(storage.files.has(`${photos[0]!.key}/original`)).toBe(true)
+  })
+
+  it("deja una tienda: ya no la ve y lo suyo queda sin repartidor; la tienda saca a quien no era", async () => {
+    const hojaOrder = await db.ownerDb
+      .insert(saleOrder)
+      .values({
+        storeId: hojaId,
+        number: 1,
+        state: "por_salir",
+        channel: "whatsapp",
+        customerName: "María F.",
+        deliveryName: "Reparto",
+        deliveryType: "DeliveryModeOwnFleet",
+        deliveryListCents: 0,
+        deliveryCents: 0,
+        paymentName: "Efectivo",
+        paymentCollection: "al_recibir",
+        itemsAutoCents: 5000,
+        subtotalCents: 5000,
+        totalCents: 5000,
+        deliverOn: addDays(today, 3),
+        courierId: couriers.kevinHoja,
+        createdBy: "u-ana",
+      })
+      .returning({ id: saleOrder.id })
+    const left = await call("kevin", "POST", `/api/courier/stores/${hojaId}/leave`)
+    expect(left.json).toEqual({ unassigned: 1 })
+    const me = (await call("kevin", "GET", "/api/courier/me")).json
+    expect(me.stores.map((s: Json) => s.name)).toEqual(["Calzados Rosa"])
+    const [row] = await db.ownerDb
+      .select({ courierId: saleOrder.courierId })
+      .from(saleOrder)
+      .where(eq(saleOrder.id, hojaOrder[0]!.id))
+    expect(row?.courierId).toBeNull()
+    // La tienda saca a Jhon: deja de ver sus entregas.
+    const removed = await call("rosa", "DELETE", `${base}/couriers/${couriers.jhon}`)
+    expect(removed.status).toBe(200)
+    expect((await call("jhon", "GET", "/api/courier/today")).json.days).toEqual([])
+  })
+})
+
+describe("su perfil, una vez para todas sus tiendas", () => {
+  it("su nombre, su moto con placa y su foto", async () => {
+    const saved = await call("kevin", "PATCH", "/api/courier/profile", {
+      name: "Kevin Rojas",
+      vehicle: "Moto Honda roja",
+      plate: "1234-5a",
+    })
+    expect(saved.json.profile).toEqual({
+      name: "Kevin Rojas",
+      vehicle: "Moto Honda roja",
+      plate: "1234-5A",
+      photo: false,
+    })
+    const photo = await app.request(`${SERVER}/api/courier/profile/photo`, {
+      method: "POST",
+      headers: {
+        origin: REPARTO,
+        authorization: `Bearer ${await tokenFor("kevin")}`,
+        "content-type": "image/png",
+      },
+      body: PNG,
+    })
+    expect(((await photo.json()) as Json).profile.photo).toBe(true)
+    const list = (await call("rosa", "GET", `${base}/couriers`)).json.couriers as Json[]
+    expect(list.find((c) => c.id === couriers.kevin)).toMatchObject({
+      photo: true,
+      vehicle: "Moto Honda roja · 1234-5A",
+    })
+    const [member] = await db.ownerDb
+      .select({ userId: storeMember.userId })
+      .from(storeMember)
+      .where(and(eq(storeMember.storeId, storeId), eq(storeMember.userId, "u-kevin")))
+    // Repartir no lo hace del equipo.
+    expect(member).toBeUndefined()
+  })
+})

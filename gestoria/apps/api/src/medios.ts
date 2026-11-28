@@ -69,7 +69,7 @@ export const videoFolder = (storeId: string, productId: string, videoId: string)
   `tiendas/${storeId}/productos/${productId}/videos/${videoId}`
 
 /** Qué copia se muestra de una foto: la de fondo quitado si la tienda la eligió. */
-const copyKey = (
+export const copyKey = (
   folder: string,
   copy: PhotoCopy | "original",
   photo: { cutout: string | null; cutoutId: string | null },

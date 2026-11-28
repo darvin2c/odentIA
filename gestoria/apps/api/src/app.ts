@@ -6,6 +6,7 @@ import {
   type PhotoType,
   STORE_IMAGE_KINDS,
   type StoreImageKind,
+  withPerson,
 } from "@gestoria/db"
 import { APP_CONTRACT_PATHS, CONTRACT_MAX_RECEIPT_BYTES } from "@odentia/contract"
 import { type Context, Hono } from "hono"
@@ -32,7 +33,6 @@ import {
   supportInput,
 } from "./acuerdo.js"
 import { receiveAdminRequest } from "./acuerdo-pedidos.js"
-import { collectPendingRests } from "./automatico.js"
 import type { Storage } from "./archivos.js"
 import {
   approveBrief,
@@ -45,6 +45,7 @@ import {
   setCampaignMode,
   updateArgosRules,
 } from "./argos-vista.js"
+import { collectPendingRests } from "./automatico.js"
 import {
   choicesInput,
   deviceInput,
@@ -276,6 +277,30 @@ import {
   useProposal,
 } from "./propuestas.js"
 import { setDeliverySlots, slotsInput } from "./repartidores.js"
+import {
+  acceptCourierInvitation,
+  courierAgency,
+  courierAgencyInput,
+  courierDelivered,
+  courierDeliverInput,
+  courierInvitationShared,
+  courierInvitationView,
+  courierMe,
+  courierPhoto,
+  courierPhotoOf,
+  courierProductPhoto,
+  courierProfileInput,
+  courierReceipt,
+  courierReceiptInput,
+  courierShipped,
+  courierToday,
+  inviteCourier,
+  leaveStore,
+  markKey,
+  saveCourierPhoto,
+  saveCourierProfile,
+  storeCourierPhoto,
+} from "./reparto.js"
 import { templateInput as rubroTemplateInput, saveTemplate, storeTemplates } from "./rubros.js"
 import {
   agentSettings,
@@ -356,6 +381,11 @@ export interface AppDeps {
   account: AccountConfig
   /** La dirección de la app (`https://app.gestoria24.com`): el único origen que la llama y la base de los enlaces. */
   webURL: string
+  /**
+   * gestorIA Reparto (`https://reparto.gestoria24.com`, ADR 0260): llama solo a lo del repartidor
+   * (`/api/courier/*`) y es la base del link de su invitación. Null: apagada.
+   */
+  repartoURL?: string | null
   /** El link de pago: sus proveedores, la llave de las credenciales y la dirección de este servidor. */
   link?: LinkDeps
   /** El modelo de Sofi (B5); null o sin él, Sofi no responde y la pantalla lo dice. */
@@ -409,6 +439,11 @@ const LINK_NOTICE_WINDOW_MS = 60_000
 const RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/orders\/[^/]+\/(receipt|delivered)$/
 /** El comprobante del plan (una foto o un PDF) va a la administración: su propio tope. */
 const PLAN_RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/plan\/receipt$/
+/** gestorIA Reparto: el voucher del POS y la captura del Yape van con el pago (su tope). */
+const COURIER_PAYMENT_UPLOAD = /^\/api\/courier\/stores\/[^/]+\/orders\/[^/]+\/(delivered|receipt)$/
+/** El comprobante de la agencia y su foto de perfil van al almacenamiento, como las del catálogo. */
+const COURIER_MEDIA_UPLOAD =
+  /^\/api\/courier\/(stores\/[^/]+\/orders\/[^/]+\/agency|profile\/photo)$/
 /**
  * Lo que se escribe a Sofi en una prueba, por tienda, cada diez minutos: cada mensaje llama al
  * modelo y cuesta. Una conversación de prueba larga cabe de sobra.
@@ -447,9 +482,44 @@ const LEGACY_ACCOUNT_WEBHOOK = `${LEGACY}/cuenta`
 const LEGACY_LINK_WEBHOOK = `${LEGACY}/link-de-pago/:storeId`
 const LEGACY_MERCADOPAGO_WEBHOOK = `${LEGACY}/mercadopago`
 
+/**
+ * Lo que manda gestorIA Reparto con una foto: un formulario con `datos` (JSON) y la foto en su
+ * campo; sin foto puede llegar como JSON.
+ */
+async function courierForm(
+  c: Context,
+  field: string,
+): Promise<{ data: unknown; photo: Uint8Array | null }> {
+  if (!(c.req.header("content-type") ?? "").startsWith("multipart/form-data")) {
+    try {
+      return { data: await c.req.json(), photo: null }
+    } catch {
+      throw new StoreError(400, "VALIDATION_ERROR", "El pedido no se pudo leer")
+    }
+  }
+  let form: FormData
+  try {
+    form = await c.req.formData()
+  } catch {
+    throw new StoreError(400, "VALIDATION_ERROR", "El pedido no se pudo leer")
+  }
+  let data: unknown
+  try {
+    data = JSON.parse(String(form.get("datos") ?? "{}"))
+  } catch {
+    throw new StoreError(400, "VALIDATION_ERROR", "El pedido no se pudo leer")
+  }
+  const file = form.get(field)
+  return {
+    data,
+    photo: file instanceof File && file.size > 0 ? new Uint8Array(await file.arrayBuffer()) : null,
+  }
+}
+
 export function createApp(deps: AppDeps) {
   const keys: JWTVerifyGetKey = accountKeys(deps.account)
   const webOrigin = new URL(deps.webURL).origin
+  const repartoOrigin = deps.repartoURL ? new URL(deps.repartoURL).origin : null
   const link: LinkDeps = {
     ...(deps.link ?? { adapters: defaultLinkAdapters(), secretsKey: null, apiURL: deps.webURL }),
     // Si Mercado Pago ya no reconoce el token al usarlo (y lo confirma), lo anota el sistema.
@@ -502,7 +572,11 @@ export function createApp(deps: AppDeps) {
   app.use(
     "/api/*",
     cors({
-      origin: (origin) => (origin === webOrigin ? origin : ""),
+      // gestorIA Reparto llama solo a lo del repartidor.
+      origin: (origin, c) =>
+        origin === webOrigin || (origin === repartoOrigin && c.req.path.startsWith("/api/courier/"))
+          ? origin
+          : "",
       allowHeaders: ["Authorization", "Content-Type"],
       allowMethods: ["GET", "POST", "PATCH", "DELETE"],
       maxAge: 7200,
@@ -578,6 +652,8 @@ export function createApp(deps: AppDeps) {
     if (c.req.method === "POST" && QR_UPLOAD.test(c.req.path)) return photo(c, next)
     if (c.req.method === "POST" && RECEIPT_UPLOAD.test(c.req.path)) return receipt(c, next)
     if (c.req.method === "POST" && PLAN_RECEIPT_UPLOAD.test(c.req.path)) return planReceipt(c, next)
+    if (c.req.method === "POST" && COURIER_PAYMENT_UPLOAD.test(c.req.path)) return receipt(c, next)
+    if (c.req.method === "POST" && COURIER_MEDIA_UPLOAD.test(c.req.path)) return mediaPhoto(c, next)
     return small(c, next)
   })
 
@@ -750,6 +826,23 @@ export function createApp(deps: AppDeps) {
     return c.json({ message: "Recibido" })
   })
 
+  // La invitación a gestorIA Reparto, antes de entrar (tablero 23): de qué tienda es y si sirve.
+  // Solo con el código del link; con tope por IP, como la vitrina.
+  const invitationsByIp = createRateLimit({ max: 30, windowMs: 60_000 })
+  app.get("/courier-invitations/:code", async (c) => {
+    if (repartoOrigin) c.header("access-control-allow-origin", repartoOrigin)
+    c.header("vary", "Origin")
+    c.header("cache-control", "no-store")
+    if (!invitationsByIp.hit(clientIp(c.req.raw.headers))) {
+      c.header("retry-after", "60")
+      return c.json(
+        errorBody(c, "TOO_MANY", "Demasiados intentos seguidos. Prueba en un minuto."),
+        429,
+      )
+    }
+    return c.json({ invitation: await courierInvitationView(deps.appDb, c.req.param("code")) })
+  })
+
   // Todo lo de /api pide el token de la cuenta y una copia activa.
   app.use("/api/*", async (c, next) => {
     if (c.req.method === "OPTIONS") return next()
@@ -765,6 +858,102 @@ export function createApp(deps: AppDeps) {
   app.get("/api/me", async (c) => {
     const { staffVerified: _, ...person } = c.get("person")
     return c.json({ person, ...(await myStores(deps.appDb, c.get("person"))) })
+  })
+
+  // gestorIA Reparto (ADR 0260): lo del repartidor, con todas sus tiendas. Cada tienda por
+  // separado, en su modo (la base le da solo lo suyo); lo que marca es la operación de Despachos.
+  app.get("/api/courier/me", async (c) => c.json(await courierMe(deps.appDb, c.get("person"))))
+  app.get("/api/courier/today", async (c) =>
+    c.json(await courierToday(deps.appDb, c.get("person"))),
+  )
+  app.patch("/api/courier/profile", async (c) => {
+    const input = await bodyOf(c, courierProfileInput)
+    await saveCourierProfile(deps.appDb, c.get("person"), input)
+    return c.json(await courierMe(deps.appDb, c.get("person")))
+  })
+  app.post("/api/courier/profile/photo", async (c) => {
+    const bytes = new Uint8Array(await c.req.arrayBuffer())
+    await saveCourierPhoto(deps.appDb, deps.storage, c.get("person"), bytes)
+    return c.json(await courierMe(deps.appDb, c.get("person")))
+  })
+  app.get("/api/courier/profile/photo", async (c) => {
+    const person = c.get("person")
+    const photo = await withPerson(deps.appDb, person, (tx) =>
+      courierPhotoOf(tx, deps.storage, person.userId),
+    )
+    if (!photo) throw new StoreError(404, "NOT_FOUND", "Todavía no tienes foto")
+    return c.body(new Uint8Array(photo), 200, {
+      "content-type": "image/webp",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "cache-control": "private, no-cache",
+    })
+  })
+  app.post("/api/courier/invitations/:code/accept", async (c) =>
+    c.json(await acceptCourierInvitation(deps.appDb, c.get("person"), c.req.param("code"))),
+  )
+  app.post("/api/courier/stores/:storeId/leave", async (c) =>
+    c.json(await leaveStore(deps.appDb, deps.ownerDb, c.get("person"), c.req.param("storeId"))),
+  )
+  app.get("/api/courier/stores/:storeId/photos/:photoId", async (c) => {
+    const { storeId, photoId } = c.req.param()
+    const photo = await courierProductPhoto(
+      deps.appDb,
+      deps.storage,
+      c.get("person"),
+      storeId,
+      photoId,
+    )
+    return c.body(new Uint8Array(photo.content), 200, {
+      "content-type": photo.contentType,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "cache-control": "private, max-age=3600",
+    })
+  })
+  app.post("/api/courier/stores/:storeId/orders/:orderId/shipped", async (c) => {
+    const { key } = await bodyOf(c, zod.object({ key: markKey }))
+    const { storeId, orderId } = c.req.param()
+    return c.json(await courierShipped(deps.appDb, c.get("person"), storeId, orderId, key))
+  })
+  // «Cobrar y entregar» o «Entregado»: lo cobrado en la puerta y, con el POS, la foto del voucher.
+  app.post("/api/courier/stores/:storeId/orders/:orderId/delivered", async (c) => {
+    const { storeId, orderId } = c.req.param()
+    const { data, photo } = await courierForm(c, "voucher")
+    const input = courierDeliverInput.parse(data)
+    const voucher = photo ? courierPhoto(photo, MAX_PHOTO_BYTES) : null
+    return c.json(
+      await courierDelivered(deps.appDb, c.get("person"), storeId, orderId, input, voucher),
+    )
+  })
+  // Yape o Plin a la tienda, en la puerta: la foto de la captura, que la tienda confirma.
+  app.post("/api/courier/stores/:storeId/orders/:orderId/receipt", async (c) => {
+    const { storeId, orderId } = c.req.param()
+    const { data, photo } = await courierForm(c, "captura")
+    const input = courierReceiptInput.parse(data)
+    if (!photo) throw new StoreError(400, "PHOTO_MISSING", "Toma la foto de su captura")
+    const capture = courierPhoto(photo, MAX_PHOTO_BYTES)
+    return c.json(
+      await courierReceipt(deps.appDb, c.get("person"), storeId, orderId, input, capture.photo),
+    )
+  })
+  // «Dejar en la agencia»: el N.º de envío y la foto del comprobante.
+  app.post("/api/courier/stores/:storeId/orders/:orderId/agency", async (c) => {
+    const { storeId, orderId } = c.req.param()
+    const { data, photo } = await courierForm(c, "comprobante")
+    const input = courierAgencyInput.parse(data)
+    if (!photo) throw new StoreError(400, "PHOTO_MISSING", "Toma la foto del comprobante")
+    return c.json(
+      await courierAgency(
+        deps.appDb,
+        deps.storage,
+        c.get("person"),
+        storeId,
+        orderId,
+        input,
+        courierPhoto(photo, MAX_MEDIA_PHOTO_BYTES).photo,
+      ),
+    )
   })
 
   app.post("/api/stores", async (c) => {
@@ -903,6 +1092,29 @@ export function createApp(deps: AppDeps) {
   app.delete("/api/stores/:id/couriers/:courierId", async (c) => {
     const { id, courierId } = c.req.param()
     return c.json(await removeCourier(deps.appDb, c.get("person"), id, courierId))
+  })
+  // «Invitar a gestorIA Reparto» (tablero 23): el link de un solo uso, que se ve solo ahora.
+  app.post("/api/stores/:id/couriers/:courierId/invitation", async (c) => {
+    const { id, courierId } = c.req.param()
+    return c.json(
+      await inviteCourier(deps.appDb, c.get("person"), id, courierId, deps.repartoURL ?? null),
+      201,
+    )
+  })
+  app.get("/api/stores/:id/couriers/:courierId/photo", async (c) => {
+    const { id, courierId } = c.req.param()
+    const photo = await storeCourierPhoto(deps.appDb, deps.storage, c.get("person"), id, courierId)
+    return c.body(new Uint8Array(photo), 200, {
+      "content-type": "image/webp",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "cache-control": "private, no-cache",
+    })
+  })
+  app.post("/api/stores/:id/couriers/:courierId/invitation/sent", async (c) => {
+    const { id, courierId } = c.req.param()
+    await courierInvitationShared(deps.appDb, c.get("person"), id, courierId)
+    return c.body(null, 204)
   })
 
   app.patch("/api/stores/:id/team/:userId", async (c) => {

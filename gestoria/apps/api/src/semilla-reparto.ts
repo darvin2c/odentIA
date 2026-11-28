@@ -1,0 +1,250 @@
+import { randomUUID } from "node:crypto"
+import {
+  accountCopy,
+  courierProfile,
+  type Db,
+  orderPayment,
+  product,
+  productVariant,
+  saleOrder,
+  saleOrderLine,
+  store,
+  storeCourier,
+  storeMember,
+} from "@gestoria/db"
+import { and, eq, inArray, isNull, sql } from "drizzle-orm"
+import type { Person } from "./cuenta.js"
+import { storeClockIn } from "./hora.js"
+import { assignCourier, markShipped, packOrder } from "./pedidos.js"
+import { courierRun } from "./reparto.js"
+
+/**
+ * gestorIA Reparto en la tienda de ejemplo (tablero 23 del lienzo principal; lienzo de Pedidos,
+ * tablero 08): Kevin Ramos, el repartidor de fuera de Calzados Rosa, ya aceptó su invitación y usa
+ * la app con su cuenta de ejemplo (`semilla-kevin`), con su perfil (Moto Honda roja, 1234-5A). Su
+ * día se parece al del prototipo: dos pedidos empacados por salir («Salí con los 2»), dos en camino
+ * que cobra en la puerta, el de Andrés ya entregado y el de Sofía por Olva Courier, que deja en la
+ * agencia. Reparte también para Hoja Viva (otra tienda, de Ana), con un pedido pagado de hoy: «Hoy»
+ * con sus dos tiendas. Jhon Vega, otro de fuera, ya usa la app sin entregas todavía. Son cuentas de
+ * ejemplo, nunca reales. Va después de Despachos y del pedido por dentro; se agrega una vez.
+ */
+
+export const DEMO_KEVIN: Person = {
+  userId: "semilla-kevin",
+  email: "kevin@reparto.demo",
+  name: "Kevin Ramos",
+}
+export const DEMO_JHON: Person = {
+  userId: "semilla-jhon",
+  email: "jhon@reparto.demo",
+  name: "Jhon Vega",
+}
+const lucia: Person = {
+  userId: "semilla-lucia",
+  email: "lucia@calzadosrosa.demo",
+  name: "Lucía Torres",
+}
+/** Hoja Viva, la otra tienda para la que reparte Kevin. */
+export const DEMO_HOJA_ID = "6a1d6b52-6f73-4a5c-9b3a-5c0a1d0e2403"
+const ANA = { userId: "semilla-ana", name: "Ana Flores", email: "ana@hojaviva.demo" }
+
+export async function seedDemoReparto(tx: Db, storeId: string): Promise<void> {
+  const [linked] = await tx
+    .select({ id: storeCourier.id })
+    .from(storeCourier)
+    .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.userId, DEMO_KEVIN.userId)))
+  if (linked) return
+  await tx
+    .insert(accountCopy)
+    .values([
+      { userId: DEMO_KEVIN.userId, name: DEMO_KEVIN.name, email: DEMO_KEVIN.email },
+      { userId: DEMO_JHON.userId, name: DEMO_JHON.name, email: DEMO_JHON.email },
+      ANA,
+    ])
+    .onConflictDoNothing()
+  await tx
+    .insert(courierProfile)
+    .values([
+      {
+        userId: DEMO_KEVIN.userId,
+        name: "Kevin Ramos",
+        vehicle: "Moto Honda roja",
+        plate: "1234-5A",
+      },
+      { userId: DEMO_JHON.userId, name: "Jhon Vega", vehicle: "Moto Bajaj azul", plate: "7788-2B" },
+    ])
+    .onConflictDoNothing()
+  // Kevin aceptó su invitación: su repartidor de siempre queda con su cuenta (el dueño de la base;
+  // en la app solo se enlaza con el código de la invitación).
+  const [kevin] = await tx
+    .update(storeCourier)
+    .set({ userId: DEMO_KEVIN.userId, linkedAt: new Date() })
+    .where(
+      and(
+        eq(storeCourier.storeId, storeId),
+        isNull(storeCourier.userId),
+        sql`lower(btrim(${storeCourier.name})) in ('kevin', 'kevin ramos')`,
+      ),
+    )
+    .returning({ id: storeCourier.id })
+  await tx.insert(storeCourier).values({
+    storeId,
+    name: "Jhon Vega",
+    userId: DEMO_JHON.userId,
+    linkedAt: new Date(),
+    phone: "+51955303404",
+    payCents: 700,
+    createdBy: "semilla-rosa",
+  })
+  if (!kevin) return
+  await seedKevinsDay(tx, storeId, kevin.id)
+  await seedHojaViva(tx)
+}
+
+/** Su día en Calzados Rosa, con las mismas operaciones que usan Despachos y su app. */
+async function seedKevinsDay(tx: Db, storeId: string, kevinId: string) {
+  const mine = await tx
+    .select({
+      id: saleOrder.id,
+      name: saleOrder.customerName,
+      state: saleOrder.state,
+      packedAt: saleOrder.packedAt,
+    })
+    .from(saleOrder)
+    .where(
+      and(
+        eq(saleOrder.storeId, storeId),
+        inArray(saleOrder.customerName, [
+          "Rocío Vega",
+          "Luis Paredes",
+          "Ana Torres",
+          "Jorge Paredes",
+          "Sofía Medina",
+        ]),
+      ),
+    )
+  const byName = (name: string) => mine.find((row) => row.name === name)
+  // Sofía va por Olva Courier: Kevin la deja de camino.
+  const sofia = byName("Sofía Medina")
+  if (sofia && sofia.state === "por_salir")
+    await assignCourier(tx, lucia, storeId, sofia.id, { courier: { courierId: kevinId } })
+  // Rocío y Ana ya salieron con él (lo marcó en su app); Luis y Jorge están empacados, por salir.
+  for (const name of ["Rocío Vega", "Ana Torres", "Luis Paredes", "Jorge Paredes"]) {
+    const order = byName(name)
+    if (!order || order.state !== "por_salir") continue
+    if (!order.packedAt) await packOrder(tx, lucia, storeId, order.id)
+    if (name === "Rocío Vega" || name === "Ana Torres")
+      await markShipped(
+        tx,
+        DEMO_KEVIN,
+        storeId,
+        order.id,
+        { tracking: null, agency: null },
+        courierRun(tx, DEMO_KEVIN, storeId, {
+          key: randomUUID(),
+          orderId: order.id,
+          kind: "salio",
+        }),
+      )
+  }
+}
+
+/**
+ * Hoja Viva, una tienda de plantas de Ana: Kevin también reparte para ella. Solo lo que su lista
+ * necesita (la tienda, su repartidor y un pedido pagado de hoy, empacado), sin el resto de una
+ * tienda de ejemplo.
+ */
+async function seedHojaViva(tx: Db) {
+  await tx
+    .insert(store)
+    .values({
+      id: DEMO_HOJA_ID,
+      name: "Hoja Viva",
+      currency: "PEN",
+      country: "PE",
+      brandColor: "#15803d",
+      createdBy: ANA.userId,
+    })
+    .onConflictDoNothing()
+  await tx
+    .insert(storeMember)
+    .values({ storeId: DEMO_HOJA_ID, userId: ANA.userId, role: "owner" })
+    .onConflictDoNothing()
+  const [courier] = await tx
+    .insert(storeCourier)
+    .values({
+      storeId: DEMO_HOJA_ID,
+      name: "Kevin",
+      userId: DEMO_KEVIN.userId,
+      linkedAt: new Date(),
+      phone: "+51955101202",
+      payCents: 600,
+      createdBy: ANA.userId,
+    })
+    .returning({ id: storeCourier.id })
+  const [plant] = await tx
+    .insert(product)
+    .values({ storeId: DEMO_HOJA_ID, name: "Monstera deliciosa", listPriceCents: 6500 })
+    .returning({ id: product.id })
+  const [variant] = await tx
+    .insert(productVariant)
+    .values({ storeId: DEMO_HOJA_ID, productId: plant!.id, sku: "MON-M", optionValues: [] })
+    .returning({ id: productVariant.id })
+  const { today } = await storeClockIn(tx, DEMO_HOJA_ID)
+  const [order] = await tx
+    .insert(saleOrder)
+    .values({
+      storeId: DEMO_HOJA_ID,
+      number: 94,
+      state: "por_salir",
+      channel: "whatsapp",
+      customerName: "María Fernández",
+      customerPhone: "+51 944 120 330",
+      address: "Av. Larco 812, Miraflores",
+      deliveryName: "Reparto en Lima",
+      deliveryType: "DeliveryModeOwnFleet",
+      deliveryZone: "Miraflores",
+      deliveryListCents: 1000,
+      deliveryCents: 1000,
+      paymentName: "Yape",
+      paymentCollection: "comprobante",
+      itemsAutoCents: 6500,
+      subtotalCents: 6500,
+      totalCents: 7500,
+      deliverOn: today,
+      slotStart: 16 * 60,
+      slotEnd: 19 * 60,
+      courierId: courier!.id,
+      packedAt: new Date(),
+      packedBy: ANA.userId,
+      createdBy: ANA.userId,
+    })
+    .returning({ id: saleOrder.id })
+  await tx.insert(saleOrderLine).values({
+    storeId: DEMO_HOJA_ID,
+    orderId: order!.id,
+    position: 0,
+    productId: plant!.id,
+    variantId: variant!.id,
+    productName: "Monstera deliciosa",
+    variantName: "Mediana",
+    sku: "MON-M",
+    quantity: 1,
+    listUnitCents: 6500,
+    autoUnitCents: 6500,
+    floorUnitCents: 6500,
+    unitCents: 6500,
+  })
+  await tx.insert(orderPayment).values({
+    storeId: DEMO_HOJA_ID,
+    orderId: order!.id,
+    kind: "comprobante",
+    status: "confirmado",
+    amountCents: 7500,
+    methodName: "Yape",
+    methodType: "68",
+    createdBy: ANA.userId,
+    reviewedBy: ANA.userId,
+    reviewedAt: new Date(),
+  })
+}

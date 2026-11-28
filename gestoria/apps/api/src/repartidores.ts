@@ -178,6 +178,7 @@ export async function courierFor(
         account: accountCopy.name,
         userId: storeCourier.userId,
         isActive: storeCourier.isActive,
+        linkedAt: storeCourier.linkedAt,
         member: storeMember.userId,
       })
       .from(storeCourier)
@@ -192,12 +193,13 @@ export async function courierFor(
       .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.id, choice.courierId)))
       .for("share", { of: storeCourier })
     // Uno de fuera que la tienda sacó, o alguien que dejó el equipo, ya no se elige por su id (otra
-    // pantalla abierta, por ejemplo).
-    if (!row || (row.userId === null ? !row.isActive : row.member === null))
+    // pantalla abierta, por ejemplo). El de fuera con gestorIA Reparto sigue siendo de fuera.
+    const outsider = row && (row.userId === null || row.linkedAt !== null) && row.member === null
+    if (!row || (outsider ? !row.isActive : row.member === null))
       throw new StoreError(400, "VALIDATION_ERROR", "Ese repartidor ya no está", {
         courier: "Ese repartidor ya no está",
       })
-    return { id: row.id, name: row.account ?? row.name }
+    return { id: row.id, name: outsider ? row.name : (row.account ?? row.name) }
   }
   if ("userId" in choice) {
     const [member] = await tx
@@ -227,10 +229,12 @@ export async function courierFor(
     .where(
       and(
         eq(storeCourier.storeId, storeId),
-        sql`${storeCourier.userId} is null`,
+        // Los de fuera, también el que ya usa gestorIA Reparto con su cuenta.
+        sql`(${storeCourier.userId} is null or ${storeCourier.linkedAt} is not null)`,
         sql`lower(btrim(${storeCourier.name})) = lower(${name})`,
       ),
     )
+    .orderBy(sql`${storeCourier.linkedAt} desc nulls last`)
   if (found) {
     if (!found.isActive)
       await tx.update(storeCourier).set({ isActive: true }).where(eq(storeCourier.id, found.id))
@@ -271,11 +275,15 @@ export async function couriersIn(tx: Db, storeId: string): Promise<CourierView[]
       name: storeCourier.name,
       userId: storeCourier.userId,
       isActive: storeCourier.isActive,
+      linkedAt: storeCourier.linkedAt,
     })
     .from(storeCourier)
     .where(eq(storeCourier.storeId, storeId))
     .orderBy(asc(storeCourier.name))
-  const byUser = new Map(couriers.filter((c) => c.userId).map((c) => [c.userId, c.id]))
+  const team = new Set(members.map((m) => m.userId))
+  const byUser = new Map(
+    couriers.filter((c) => c.userId && team.has(c.userId)).map((c) => [c.userId, c.id]),
+  )
   return [
     ...members.map((m) => ({
       id: byUser.get(m.userId) ?? null,
@@ -283,18 +291,29 @@ export async function couriersIn(tx: Db, storeId: string): Promise<CourierView[]
       name: m.name,
       team: true,
     })),
+    // Los de fuera, con o sin gestorIA Reparto.
     ...couriers
-      .filter((c) => c.userId === null && c.isActive)
+      .filter(
+        (c) => c.isActive && (c.userId === null || (c.linkedAt !== null && !team.has(c.userId))),
+      )
       .map((c) => ({ id: c.id, userId: null, name: c.name, team: false })),
   ]
 }
 
-/** El nombre de cada repartidor de la tienda, por su id: el de su cuenta si es del equipo. */
+/**
+ * El nombre de cada repartidor de la tienda, por su id: el de su cuenta si es del equipo; el de
+ * fuera, como lo llama la tienda (también si ya usa gestorIA Reparto).
+ */
 export async function courierNamesIn(tx: Db, storeId: string): Promise<Map<string, string>> {
   const rows = await tx
-    .select({ id: storeCourier.id, name: storeCourier.name, account: accountCopy.name })
+    .select({
+      id: storeCourier.id,
+      name: storeCourier.name,
+      account: accountCopy.name,
+      linkedAt: storeCourier.linkedAt,
+    })
     .from(storeCourier)
     .leftJoin(accountCopy, eq(accountCopy.userId, storeCourier.userId))
     .where(eq(storeCourier.storeId, storeId))
-  return new Map(rows.map((row) => [row.id, row.account ?? row.name]))
+  return new Map(rows.map((row) => [row.id, row.linkedAt ? row.name : (row.account ?? row.name)]))
 }

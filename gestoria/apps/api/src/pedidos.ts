@@ -72,7 +72,7 @@ import {
   viewSql,
   whoOf,
 } from "./pasos.js"
-import { can, type StoreSeat } from "./permisos.js"
+import { can, type StorePermission, type StoreSeat } from "./permisos.js"
 import {
   autoUnitCents,
   floorOf,
@@ -1852,7 +1852,7 @@ async function chatQuotesIn(
 }
 
 /** La primera foto de cada producto (la de su posición más baja), por su id. */
-async function firstPhotosIn(
+export async function firstPhotosIn(
   tx: Db,
   storeId: string,
   productIds: string[],
@@ -2155,6 +2155,7 @@ export async function addReceipt(
   orderId: string,
   input: ReceiptData,
   photo: Uint8Array | null,
+  run: StoreRun = teamRun(appDb, person, storeId, "ventas.atender"),
 ) {
   let photoType = null
   if (photo) {
@@ -2163,7 +2164,7 @@ export async function addReceipt(
     photoType = imageType(photo)
     if (!photoType) throw new StoreError(400, "PHOTO_TYPE", "Sube la captura en JPG, PNG o WebP")
   }
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return run(async (tx) => {
     await addReceiptIn(tx, storeId, person.userId, orderId, input, photo, photoType)
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -2174,6 +2175,8 @@ export type ReceiptData = {
   amountCents: number
   operation: string | null
   methodId?: string | null
+  /** La subió el repartidor en la puerta (gestorIA Reparto), con su nombre: espera el sí. */
+  atDoor?: string
 }
 
 /**
@@ -2225,6 +2228,7 @@ export async function addReceiptIn(
     medio: method.methodName,
     operacion: input.operation,
     moneda: currency,
+    ...(input.atDoor ? { enLaPuerta: input.atDoor } : {}),
   })
 }
 
@@ -2710,8 +2714,9 @@ export async function markShipped(
   storeId: string,
   orderId: string,
   input: z.infer<typeof shipInput>,
+  run: StoreRun = teamRun(appDb, person, storeId, "entregas"),
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return run(async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
     if (order.state !== "por_salir") throw stateError(order)
@@ -2785,8 +2790,9 @@ export async function markDelivered(
   orderId: string,
   input: z.infer<typeof deliverInput>,
   voucher: { photo: Uint8Array; type: PhotoType } | null = null,
+  run: StoreRun = teamRun(appDb, person, storeId, "entregas"),
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return run(async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
     if (order.state !== "por_salir" && order.state !== "en_camino") throw stateError(order)
@@ -3445,8 +3451,9 @@ export async function setShipping(
   storeId: string,
   orderId: string,
   input: z.infer<typeof shippingInput>,
+  run: StoreRun = teamRun(appDb, person, storeId, "entregas"),
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return run(async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
     if (order.state !== "por_salir" && order.state !== "en_camino") throw stateError(order)
@@ -3722,8 +3729,17 @@ export async function createPaymentLink(
   )
 }
 
-/** Corre algo dentro de la transacción de la tienda: la de una persona (`inStore`) o la de Sofi. */
+/**
+ * Corre algo dentro de la transacción de la tienda: la de una persona (`inStore`), la de Sofi o la
+ * del repartidor desde su app (`courierRun` de `reparto.ts`). La operación es la misma.
+ */
 export type StoreRun = <T>(fn: (tx: Db) => Promise<T>) => Promise<T>
+
+/** La transacción de una persona del equipo, con el permiso de la operación. */
+export const teamRun =
+  (appDb: Db, person: Person, storeId: string, permission: StorePermission): StoreRun =>
+  (fn) =>
+    inStore(appDb, person, storeId, permission, (tx) => fn(tx))
 
 /**
  * El link de pago con quien lo pide: el equipo o Sofi. Un pedido de prueba no crea un link real

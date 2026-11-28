@@ -104,12 +104,18 @@ export async function usualCourierIn(
   options: { unavailable?: ReadonlySet<string> } = {},
 ): Promise<UsualCourier | null> {
   const active = await tx
-    .select({ id: storeCourier.id, name: storeCourier.name, account: accountCopy.name })
+    .select({
+      id: storeCourier.id,
+      name: storeCourier.name,
+      account: accountCopy.name,
+      linkedAt: storeCourier.linkedAt,
+    })
     .from(storeCourier)
     .leftJoin(accountCopy, eq(accountCopy.userId, storeCourier.userId))
     .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.isActive, true)))
   const pool = active.filter((c) => !options.unavailable?.has(c.id))
-  const nameOf = (c: (typeof active)[number]) => c.account ?? c.name
+  // El de fuera, como lo llama la tienda (también con gestorIA Reparto); el del equipo, su cuenta.
+  const nameOf = (c: (typeof active)[number]) => (c.linkedAt ? c.name : (c.account ?? c.name))
   const only = active.length === 1 ? pool[0] : undefined
   if (only) return { id: only.id, name: nameOf(only), why: "es el único repartidor de la tienda" }
   if (pool.length === 0 || !order.deliveryZone) return null

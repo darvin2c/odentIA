@@ -344,7 +344,11 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
     case "comprobante":
       return {
         kind: "pagos",
-        title: `${who} envió su ${text(step.detail.medio, "pago")} de ${money(step.detail.monto)}`,
+        // Desde la puerta (gestorIA Reparto), el repartidor espera el sí para entregar.
+        title:
+          typeof step.detail.enLaPuerta === "string"
+            ? `${text(step.detail.enLaPuerta, "El repartidor")} está en la puerta: confirma el ${text(step.detail.medio, "pago")} de ${money(step.detail.monto)}`
+            : `${who} envió su ${text(step.detail.medio, "pago")} de ${money(step.detail.monto)}`,
         body: `Ver y confirmar · Pedido ${pad(step.number)}`,
         ttlSeconds: 6 * HOUR,
         urgency: "high",

@@ -8,6 +8,7 @@ import {
   productVariant,
   saleOrder,
   stockRequest,
+  storeCourier,
 } from "@gestoria/db"
 import { and, asc, count, eq, isNull, ne, sql } from "drizzle-orm"
 import { type ArgosToDo, argosToDoIn } from "./argos-vista.js"
@@ -60,6 +61,11 @@ export type ToDoItem =
       /** El total del pedido y lo ya confirmado: «la captura dice S/ 74 y el pedido es S/ 101». */
       totalCents: number
       confirmedCents: number
+      /**
+       * El repartidor que la mandó desde la puerta (gestorIA Reparto): espera esta confirmación
+       * para entregar. Null: la mandó la clienta o alguien de la tienda.
+       */
+      atDoor: string | null
     }
   /** Volvió sin entregar y todavía no sale otra vez: «Pasar a…». */
   | {
@@ -195,7 +201,8 @@ async function preparingToDo(
 ): Promise<ToDoItem[]> {
   const rows = (await tx.execute<PackRow>(sql`
     select o.id, o.number, o.customer_name, o.delivery_type, o.delivery_zone,
-      coalesce(a.name, c.name) as courier, o.agency, o.slot_start, o.slot_end,
+      coalesce(case when c.linked_at is null then a.name end, c.name) as courier, o.agency,
+      o.slot_start, o.slot_end,
       o.deliver_on::text as deliver_on, o.packed_at is not null as packed,
       exists (select 1 from order_event e where e.order_id = o.id
         and e.auto_key = ${preparedKeySql("o")}) as looked
@@ -270,10 +277,20 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
       at: orderPayment.createdAt,
       totalCents: saleOrder.totalCents,
       confirmedCents: orderBalance.confirmedCents,
+      courier: storeCourier.name,
     })
     .from(orderPayment)
     .innerJoin(saleOrder, eq(saleOrder.id, orderPayment.orderId))
     .innerJoin(orderBalance, eq(orderBalance.orderId, saleOrder.id))
+    // La captura que subió el repartidor del pedido en la puerta (gestorIA Reparto).
+    .leftJoin(
+      storeCourier,
+      and(
+        eq(storeCourier.id, saleOrder.courierId),
+        eq(storeCourier.userId, orderPayment.createdBy),
+        eq(orderPayment.kind, "comprobante"),
+      ),
+    )
     .where(
       and(
         eq(orderPayment.storeId, storeId),
@@ -296,6 +313,7 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
     at: p.at,
     totalCents: p.totalCents,
     confirmedCents: p.confirmedCents,
+    atDoor: p.courier,
   }))
 }
 
@@ -397,7 +415,14 @@ export async function toDoIn(
   only: "pedidos" | null = null,
 ): Promise<ToDoItem[]> {
   const items: ToDoItem[] = []
-  if (can(seat, "pagos.confirmar")) items.push(...(await paymentsToConfirm(tx, storeId)))
+  if (can(seat, "pagos.confirmar")) {
+    // Lo que espera un repartidor en la puerta va primero: no puede entregar sin el sí.
+    const payments = await paymentsToConfirm(tx, storeId)
+    items.push(
+      ...payments.filter((p) => p.kind === "pago" && p.atDoor),
+      ...payments.filter((p) => !(p.kind === "pago" && p.atDoor)),
+    )
+  }
   if (can(seat, "entregas")) {
     // Lo que volvió sin entregar y ya llegó su nuevo día se empaca otra vez: una sola línea por
     // pedido, la de empacar (o elegir repartidor); «Pasar a…» sigue en su ⋯.

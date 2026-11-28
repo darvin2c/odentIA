@@ -266,7 +266,17 @@ export const HELP_SCREENS = {
     opens: "equipo.gestionar",
     purpose:
       "Quiénes trabajan en la tienda y con qué rol, sus invitaciones, los repartidores, y si soporte pide mirar la tienda o quién la miró.",
-    terms: ["equipo", "invitar", "roles", "usuarios", "permisos", "soporte", "repartidores"],
+    terms: [
+      "equipo",
+      "invitar",
+      "roles",
+      "usuarios",
+      "permisos",
+      "soporte",
+      "repartidores",
+      "gestorIA Reparto",
+      "app del repartidor",
+    ],
   },
   sofi: {
     label: "Sofi",
@@ -1233,9 +1243,20 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "repartidores",
         q: "¿Cómo sumo a un repartidor y anoto lo que le pago?",
         a: [
-          "En Configuración, en Equipo y repartidores, «Agregar repartidor»: su nombre, su celular, «Le pagas por entrega» y qué pasa «Si la clienta no estaba». Desde ese momento lo eliges al despachar, en Despachos, y le puedes avisar por WhatsApp desde tu celular.",
+          "En Configuración, en Equipo y repartidores, «Agregar repartidor»: su nombre, su celular, «Le pagas por entrega» y qué pasa «Si la clienta no estaba». Desde ese momento lo eliges al despachar, en Despachos, y le mandas por WhatsApp, desde tu celular, el link de su app, gestorIA Reparto.",
           "Lo que le pagas por entrega es para que sepas cuánto le debes: gestorIA no le paga ni lo descuenta de nada. Quien es de tu equipo y ya llevó un pedido también aparece, con su pago si se lo anotas.",
           "Para que deje de repartir, tócalo en la lista y «Sacar»: lo que tenía asignado y todavía no salió queda sin repartidor en Despachos; lo que llevó y cobró sigue con su nombre.",
+        ],
+        needs: "equipo.gestionar",
+        screen: "equipo",
+      },
+      {
+        id: "reparto",
+        q: "¿Cómo invito a un repartidor a gestorIA Reparto y qué ve en su app?",
+        a: [
+          "En Configuración, en Equipo y repartidores: al sumarlo con «Agregar repartidor», o después con «Invitar a gestorIA Reparto» en su fila. Se arma su link, que sirve una vez, es de tu tienda y vence en 7 días, y «Enviar por WhatsApp» abre el WhatsApp de tu celular con el mensaje. Lo envías tú: gestorIA no sabe si le llegó. Hacer otro link anula el anterior.",
+          "Él abre el link, entra con su cuenta (la misma de todas las apps, o la crea ahí) y acepta. En la lista ves que usa gestorIA Reparto, con su foto y su moto. Si lo abrió otra persona, no ve nada hasta que le asignes algo: tócalo y «Sacar».",
+          "En su app ve solo lo que le asignas, de hoy y de mañana, y cada tienda por separado: ninguna sabe para qué otras reparte. Marca cuando sale, cobra en la puerta (con el link de la clienta, en efectivo, con el POS y la foto del voucher, o con un Yape o Plin al número de tu tienda, que confirmas en «Te toca» mientras él espera en la puerta) y entrega: sin pago confirmado no puede entregar. Es lo mismo que marcar en Despachos, a su nombre.",
         ],
         needs: "equipo.gestionar",
         screen: "equipo",

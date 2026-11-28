@@ -31,6 +31,12 @@ const schema = z.object({
   GESTORIA_CONTRACT_SECRET: signingSecret,
   /** La app (`https://app.gestoria24.com`): el único origen que llama y la base de los enlaces. */
   GESTORIA_WEB_URL: z.string().url(),
+  /**
+   * gestorIA Reparto, la app del repartidor (`https://reparto.gestoria24.com`, ADR 0260): llama a
+   * lo del repartidor (`/api/courier/*`) y es la base del link de su invitación. Vacía: no se
+   * invita a nadie a la app y nada responde a ese origen.
+   */
+  GESTORIA_REPARTO_URL: z.union([z.literal(""), z.string().url()]).default(""),
   GESTORIA_PORT: z.coerce.number().int().positive().default(3201),
   /** La dirección pública de este servidor (`https://servidor.gestoria24.com`): adonde avisa el link de pago. */
   GESTORIA_API_URL: z.string().url().optional(),
