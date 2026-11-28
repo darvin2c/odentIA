@@ -86,7 +86,13 @@ export function chargesOrders(link: Awaited<ReturnType<typeof linkStateIn>>): bo
 export async function forgetOpenLinks(tx: Db, storeId: string) {
   await tx
     .update(saleOrder)
-    .set({ linkUrl: null, linkRef: null, linkExpiresAt: null, linkCents: null, updatedAt: new Date() })
+    .set({
+      linkUrl: null,
+      linkRef: null,
+      linkExpiresAt: null,
+      linkCents: null,
+      updatedAt: new Date(),
+    })
     .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.state, "por_pagar")))
 }
 

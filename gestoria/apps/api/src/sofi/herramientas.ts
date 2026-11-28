@@ -47,11 +47,11 @@ import {
   quoteOrderIn,
   variantPrices,
 } from "../pedidos.js"
-import { availableOf, heldIn } from "../separar.js"
 import { familyIn, lastConsentIn } from "../perfil.js"
 import { autoUnitCents, type Quote } from "../precio.js"
 import { chargingPaymentsIn } from "../primeros-pasos.js"
 import { type Balance, balanceIn, balancesIn } from "../saldo.js"
+import { availableOf, heldIn } from "../separar.js"
 import { StoreError } from "../tiendas.js"
 import type { ToolDef } from "./modelo.js"
 import {
@@ -91,6 +91,8 @@ const formatMoney = moneyText
 export interface TurnTrace {
   /** Las herramientas que corrieron, en orden, y cómo terminaron. */
   tools: { name: string; ok: boolean; code?: string }[]
+  /** Armó un pedido que separa lo que lleva: puede decir que lo separó. */
+  held?: boolean
   /** Los importes (en la unidad menor) y porcentajes que Sofi vio en este turno. */
   amounts: Set<number>
   percents: Set<number>
@@ -1166,6 +1168,8 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       .set({ customerName: args.nombre.trim().slice(0, 120), updatedAt: new Date() })
       .where(and(eq(conversation.id, ctx.conversationId), eq(conversation.storeId, ctx.storeId)))
     ctx.trace.amounts.add(created.totalCents)
+    // Lo suyo quedó separado: ahora sí puede decirlo (`checkReply`).
+    if (created.heldUntil) ctx.trace.held = true
     return {
       ok: true,
       pedido: created.number,

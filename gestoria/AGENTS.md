@@ -214,10 +214,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   Sofi sigue sin asignar repartidor, sin separar más de 24 horas, sin alargarlo y sin empacar: la base
   se lo niega (`0027` y `0081`).
 - «¿Cuánto llegó?» (dinero): al confirmar una captura se confirma lo que llegó, nunca más de lo
-  anotado (la base no deja cambiar el monto en ningún otro paso). Si queda saldo y no se paga al
-  recibir, Sofi le deja a la clienta su link por el resto (con la pasarela cobrando de verdad) o se
-  lo pide por el mismo medio, una vez por confirmación (`collectRestIn`): la clave se anota antes de
-  llamar al proveedor, y si el proveedor falla no se reintenta. El link guarda por cuánto es
+  anotado (la base no deja cambiar el monto en ningún otro paso). Si llegó menos (el Yape que no
+  coincide), queda saldo y no se paga al recibir, Sofi le deja a la clienta su link por el resto
+  (con la pasarela cobrando de verdad) o se lo pide por el mismo medio, una vez por confirmación
+  (`collectRestIn`): la clave se anota antes de llamar al proveedor, y si el proveedor falla no se
+  reintenta. Un pago en partes anotado por lo que pagó no lo dispara. El link guarda por cuánto es
   (`link_cents`) y su aviso se reconoce por ese monto en un pedido que ya sale.
 - Quién y cuándo de cada paso y «Lo que falta» salen del servidor (`pathOf`, en el detalle del
   pedido), con los textos del prototipo; también de dónde vino (`origin`: Sofi o el equipo, con su

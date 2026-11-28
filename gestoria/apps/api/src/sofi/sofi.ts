@@ -494,7 +494,13 @@ async function load(
       factAmounts,
       history,
       paid: confirmed.length > 0,
-      held: orders.some((o) => o.state === "por_pagar" && o.heldUntil && o.heldUntil > now),
+      // Separa uno por pagar que no venció, o uno que espera que confirmen su captura.
+      held: orders.some(
+        (o) =>
+          !o.test &&
+          o.heldUntil !== null &&
+          (o.state === "por_confirmar" || (o.state === "por_pagar" && o.heldUntil > now)),
+      ),
       today,
       timeZone,
       offer: offerOf(offered.map((m) => m.detail)),
@@ -705,7 +711,7 @@ async function turn(deps: SofiDeps, storeId: string, loaded: Loaded): Promise<An
           amounts: new Set([...trace.amounts, ...loaded.factAmounts, ...said]),
           percents: new Set([...trace.percents, ...loaded.factPercents]),
           paid: loaded.paid,
-          held: loaded.held || trace.tools.some((t) => t.name === "armar_pedido" && t.ok),
+          held: loaded.held || trace.held === true,
         })
         if (found.length === 0) {
           text = draft

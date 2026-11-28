@@ -323,7 +323,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Qué hace gestorIA sola con los pedidos?",
         a: [
           "El día de la entrega, desde las 8 a. m., pasa a «Preparando» lo que sale ese día y, si va en tu reparto y no tiene repartidor, le pone al de siempre: el único que tienes o el que más llevó a esa zona. Si no encuentra a nadie, te lo deja en «Te toca».",
-          "Si un pedido por pagar no se paga en 24 horas, libera lo separado y lo anula sola, con su motivo; no lo hace si espera que alguien confirme su captura. Sofi le recuerda el link a la clienta una vez, 3 horas antes de que venza, y si al confirmar un pago queda algo por cobrar, le pide el resto: con su link si cobras por link, o por el mismo medio.",
+          "Si un pedido por pagar no se paga en 24 horas, libera lo separado y lo anula sola, con su motivo; no lo hace si espera que alguien confirme su captura. Sofi le recuerda el link a la clienta una vez, 3 horas antes de que venza.",
           "Todo queda en la historia del pedido, con quién lo hizo: gestorIA, Sofi o la persona. Los avisos a la clienta quedan escritos ahí y todavía no se envían.",
         ],
         needs: "ventas.atender",

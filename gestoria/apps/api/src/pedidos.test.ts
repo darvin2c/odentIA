@@ -262,6 +262,13 @@ afterAll(async () => {
   await db?.stop()
 })
 
+/**
+ * Lo de un pedido por pagar queda separado 24 horas (`separar.ts`): los de las pruebas de antes, que
+ * quedan por pagar, se llevan su zapatilla. Cada grupo que necesita una entra las suyas.
+ */
+const moreT38 = (quantity = 10) =>
+  call("rosa", "POST", `${base}/variantes/${ids.t38}/movimientos`, { kind: "entrada", quantity })
+
 describe("armar un pedido (tablero 14)", () => {
   it("Ventas lo anota; queda por pagar, con su número, y el stock no baja todavía", async () => {
     const created = await call("lucia", "POST", `${base}/pedidos`, order())
@@ -865,6 +872,8 @@ describe("si al pagar no alcanza el stock", () => {
 })
 
 describe("el pago en partes (Diana, tablero 7)", () => {
+  beforeAll(() => moreT38())
+
   let id = ""
   const capture = async (amountCents: number, extra: Record<string, string> = {}) => {
     const form = new FormData()
@@ -1002,6 +1011,8 @@ describe("la hora de la tienda", () => {
 })
 
 describe("la lista y quién puede", () => {
+  beforeAll(() => moreT38())
+
   it("filtra por estado y cuenta «Para entregar hoy» con el día de la tienda", async () => {
     // El de Lima, no el del servidor: desde las 19:00 de Lima, en UTC ya es mañana.
     const today = dayIn("America/Lima")
@@ -1257,6 +1268,8 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
   })
 
   it("«No se entregó» vuelve a «Por salir» el día elegido, sin mover el stock", async () => {
+    // Los pedidos de Andrea que siguen por pagar tienen su 37 separada.
+    await restock(3)
     const jorge = (
       await call(
         "lucia",
@@ -1293,7 +1306,8 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
   })
 
   it("«Pasar a…» cambia el día sin anular nada; uno en camino, no", async () => {
-    await restock(2)
+    // Lo de un pedido por pagar queda separado: uno para el que se pasa y otro para el que sale.
+    await restock(4)
     const created = (await call("lucia", "POST", `${base}/pedidos`, andrea({ deliverOn: today })))
       .json.order.id
     const moved = await call("lucia", "POST", `${base}/pedidos/${created}/pasar-a`, {
@@ -1343,6 +1357,8 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
 })
 
 describe("deshacer la confirmación de un pago (tablero 7)", () => {
+  beforeAll(() => moreT38())
+
   it("con motivo, vuelve a «por confirmar»; si era lo único, el pedido espera y el stock vuelve", async () => {
     const id = (await call("lucia", "POST", `${base}/pedidos`, order())).json.order.id
     const form = new FormData()
@@ -1646,6 +1662,8 @@ describe("cambiar o devolver después de entregar (Andrea, tablero 17)", () => {
 })
 
 describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo», tablero 7)", () => {
+  beforeAll(() => moreT38())
+
   it("la plantilla de Lima la usa quien configura; el distrito dice la zona y su precio", async () => {
     const denied = await call("lucia", "POST", `${base}/entregas/plantilla-lima`, {
       shipFrom: "150115",

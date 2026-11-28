@@ -9,7 +9,7 @@ import { ACCOUNT, API_PORT, choose, STORE_ID, surface, WEB, type Who } from "./e
  * - Andrea pagó su sandalia 37 por Plin y pide la 38, con entrega en otra zona: «Cambiar» en el
  *   mismo pedido muestra el total nuevo, lo pagado y lo que falta antes de guardar; después
  *   «Pasar a…» mañana y «Deshacer» la confirmación del pago, con su motivo.
- * - Jorge no contestó: «No se entregó» vuelve el pedido a «Por salir» mañana, con su motivo.
+ * - Jorge no contestó: «No se entregó» lo pasa a mañana, con su motivo; ese día vuelve a «Preparando».
  * Cada pantalla en escritorio y a 390 px, sin desborde. Las capturas van a `gestoria/e2e/capturas/`.
  */
 
@@ -203,7 +203,7 @@ test("Andrea cambia a la 38 sin anular, pasa a mañana y se deshace su pago", as
   await shot(page, "corregir-deshecho-telefono")
 })
 
-test("Jorge no contestó: «No se entregó» lo vuelve a «Por salir» mañana", async ({ page }) => {
+test("Jorge no contestó: «No se entregó» lo pasa a mañana, con su motivo", async ({ page }) => {
   await as("lucia")
   const order = (
     await call("POST", "/pedidos", {
@@ -237,7 +237,8 @@ test("Jorge no contestó: «No se entregó» lo vuelve a «Por salir» mañana",
   await expect(
     sheet.getByText("Volvió sin entregar («No contestó»). Sale mañana; al entregar, cobra S/ 144."),
   ).toBeVisible()
-  await expect(sheet.getByText("No se entregó", { exact: true })).toBeVisible()
+  // Su paso arriba y la línea de la historia: «No se entregó» hasta su nuevo día.
+  await expect(sheet.getByText("No se entregó", { exact: true })).toHaveCount(2)
   await noSideScroll(page)
   await shot(page, "corregir-volvio-telefono")
   await page.setViewportSize(DESKTOP)

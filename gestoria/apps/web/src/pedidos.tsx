@@ -1346,7 +1346,6 @@ function History({ order }: { order: OrderDetail }) {
           d.desempacado ? "ya no está empacado" : null,
           d.solo ? "lo hizo sola" : null,
           typeof d.anotado === "number" ? `se anotó ${money(d.anotado, store.currency)}` : null,
-          d.por === "link" ? "con su link" : d.por === "mismo_medio" ? "por el mismo medio" : null,
           d.resto ? "por lo que falta" : null,
           d.linkAnterior ? "el link de pago de antes ya no vale" : null,
           typeof d.monto === "number" ? money(d.monto, store.currency) : null,

@@ -282,6 +282,8 @@ export interface PathInput {
 export const PREPARE_HOUR = 8
 /** Cuánto antes de que venza el link lo recuerda Sofi (decisión 34). */
 export const REMIND_BEFORE_MS = 3 * 3_600_000
+/** Un link recién creado no se recuerda: la clienta lo acaba de recibir. */
+export const FRESH_LINK_MS = 3_600_000
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -342,8 +344,7 @@ export function pathStepsOf(input: PathInput): PathStep[] {
   return PATH.filter((step) => {
     if (step === "por_confirmar")
       return input.hadReceipt || input.paymentCollection === "comprobante"
-    if (step === "pagado")
-      return !(input.paymentCollection === "al_recibir" && !input.anyPayment)
+    if (step === "pagado") return !(input.paymentCollection === "al_recibir" && !input.anyPayment)
     if (step === "en_camino") return input.deliveryType !== "OnSitePickup"
     return true
   })
@@ -388,14 +389,33 @@ export function missingOf(input: PathInput): StepNext[] {
 
   if (step === "por_pagar" && input.paymentCollection !== "al_recibir") {
     const until = input.linkUrl ? input.linkExpiresAt : input.heldUntil
-    const reminded = input.events.some((e) => e.action === "aviso" && e.detail.tipo === "recordatorio")
-    if (input.linkUrl && input.linkExpiresAt && !reminded)
+    const reminded = input.events.some(
+      (e) => e.action === "aviso" && e.detail.tipo === "recordatorio",
+    )
+    // Cuándo lo recuerda de verdad (`remindLinksIn`): 3 horas antes de que venza, y no antes de
+    // una hora de haberlo recibido. Si eso ya no cabe antes de que venza, no lo recuerda.
+    const linked = input.events.findLast((e) => e.action === "link")?.createdAt ?? input.createdAt
+    const remindAt =
+      input.linkExpiresAt &&
+      new Date(
+        Math.max(
+          input.linkExpiresAt.getTime() - REMIND_BEFORE_MS,
+          linked.getTime() + FRESH_LINK_MS,
+        ),
+      )
+    if (
+      input.linkUrl &&
+      input.linkExpiresAt &&
+      remindAt &&
+      remindAt < input.linkExpiresAt &&
+      !reminded
+    )
       out.push({
         actor: "sofi",
         name: "Sofi",
-        at: new Date(input.linkExpiresAt.getTime() - REMIND_BEFORE_MS).toISOString(),
-        when: words(new Date(input.linkExpiresAt.getTime() - REMIND_BEFORE_MS)),
-        text: "Le recuerda el link una sola vez, 3 horas antes de que venza. Nadie tiene que tocar nada.",
+        at: remindAt.toISOString(),
+        when: words(remindAt),
+        text: "Le recuerda el link una sola vez, 3 horas antes de que venza.",
         step: null,
       })
     out.push({
@@ -525,9 +545,7 @@ export function pathOf(input: PathInput): { steps: PathItem[]; missing: StepNext
   const delivered = input.step === "entregado"
   const steps = path.map((step, i): PathItem => {
     const event = input.events.findLast((e) => completes(step, e))
-    const done = event
-      ? { ...whoOf(event, input), at: event.createdAt.toISOString() }
-      : null
+    const done = event ? { ...whoOf(event, input), at: event.createdAt.toISOString() } : null
     const next = missing.find((m) => m.step === step) ?? null
     if (cancelled) return { step, status: done ? "hecho" : "no_llego", done, next: null }
     if (i < at || (delivered && i === at)) return { step, status: "hecho", done, next: null }
