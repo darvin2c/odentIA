@@ -1,9 +1,9 @@
 import { accountCopy, type Db, orderPayment, saleOrder, storeCourier } from "@gestoria/db"
 import { and, eq, sql } from "drizzle-orm"
 import { GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
-import { DEFAULT_TIME_ZONE, dayIn, isTimeZone, momentWords } from "./hora.js"
+import { dayIn, momentWords, zoneOr } from "./hora.js"
 import { chargesOrders, linkStateIn, linkTokenIn } from "./pasarela.js"
-import { FRESH_LINK_MS, prepareAt, preparedKeySql, REMIND_BEFORE_MS } from "./pasos.js"
+import { FRESH_LINK_MS, firstName, prepareAt, preparedKeySql, REMIND_BEFORE_MS } from "./pasos.js"
 import {
   cancelOrderIn,
   dayText,
@@ -70,13 +70,6 @@ async function eachOrder(
     }
   return done
 }
-
-/** La hora de una tienda (su zona de IANA, o la de Lima si la guardada no vale). */
-function zoneOf(timeZone: string | null): string {
-  return timeZone && isTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE
-}
-
-const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
 /* ------------------------------------------------------------- el repartidor de siempre */
 
@@ -296,7 +289,7 @@ async function askRest(
   tx: Db,
   order: OrderRow,
   currency: string,
-  ask: RestAsk,
+  confirmationId: string,
   amounts: { paidCents: number; dueCents: number; method: string },
   url: string | null,
 ) {
@@ -304,7 +297,7 @@ async function askRest(
     paidCents: amounts.paidCents,
     dueCents: amounts.dueCents,
     ...(url ? { url } : { method: amounts.method }),
-    autoKey: `aviso_resto:${ask.confirmationId}`,
+    autoKey: `aviso_resto:${confirmationId}`,
   })
 }
 
@@ -360,7 +353,7 @@ export async function collectRestIn(
     }
     const state = await linkStateIn(tx, storeId)
     if (!link?.secretsKey || !state || !chargesOrders(state)) {
-      await askRest(tx, order, currency, ask, amounts, null)
+      await askRest(tx, order, currency, ask.confirmationId, amounts, null)
       return { kind: "mismo_medio" as const }
     }
     return {
@@ -406,10 +399,17 @@ export async function collectRestIn(
     // Pagó entre medio (o se anuló): el link nuevo no se guarda ni se le manda.
     if (balance.dueCents !== prepared.amounts.dueCents || order.state === "anulado") return null
     if (!created) {
-      await askRest(tx, order, prepared.currency, ask, prepared.amounts, null)
+      await askRest(tx, order, prepared.currency, ask.confirmationId, prepared.amounts, null)
       return "mismo_medio"
     }
-    const sent = await askRest(tx, order, prepared.currency, ask, prepared.amounts, created.url)
+    const sent = await askRest(
+      tx,
+      order,
+      prepared.currency,
+      ask.confirmationId,
+      prepared.amounts,
+      created.url,
+    )
     // Si el aviso ya salió por el mismo medio (la vuelta lo terminó), el link no se guarda.
     if (!sent) return null
     await tx
@@ -452,8 +452,9 @@ export async function collectPendingRests(
   }>(sql`
     select e.store_id, e.order_id, e.detail->>'pago' as payment_id,
       e.detail->>'cobrarResto' as confirmation_id
-    from order_event e
-    where e.action = 'pago_confirmado' and e.detail ? 'cobrarResto' and e.detail ? 'pago'
+    from sale_order o join order_event e on e.order_id = o.id
+    where o.state in ('por_salir', 'en_camino')
+      and e.action = 'pago_confirmado' and e.detail ? 'cobrarResto' and e.detail ? 'pago'
       and e.created_at >= ${since.toISOString()}::timestamptz
       ${only ? sql`and e.store_id = ${only.storeId} and e.order_id = ${only.orderId}` : sql``}
       and not exists (select 1 from order_event c where c.order_id = e.order_id
@@ -498,8 +499,9 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
     confirmation_id: string
   }>(sql`
     select c.store_id, c.order_id, substr(c.auto_key, length('cobro_resto:') + 1) as confirmation_id
-    from order_event c
-    where c.action = 'cobro_resto' and c.auto_key like 'cobro_resto:%'
+    from sale_order o join order_event c on c.order_id = o.id
+    where o.state in ('por_salir', 'en_camino')
+      and c.action = 'cobro_resto' and c.auto_key like 'cobro_resto:%'
       and c.created_at >= ${since.toISOString()}::timestamptz
       and c.created_at <= ${before.toISOString()}::timestamptz
       and not exists (select 1 from order_event a where a.order_id = c.order_id
@@ -529,12 +531,7 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
           tx,
           order,
           currency,
-          {
-            storeId: row.store_id,
-            orderId: id,
-            paymentId: "",
-            confirmationId: row.confirmation_id,
-          },
+          row.confirmation_id,
           {
             paidCents: balance.confirmedCents - balance.refundedCents,
             dueCents: balance.dueCents,
@@ -576,7 +573,7 @@ export async function runOrderRound(
     time_zone: string | null
   }[]
   for (const store of stores) {
-    const timeZone = zoneOf(store.time_zone)
+    const timeZone = zoneOr(store.time_zone)
     try {
       const prepared = await prepareDueIn(ownerDb, store.id, timeZone, now)
       run.prepared += prepared.prepared

@@ -65,7 +65,7 @@ import {
   stepSql,
   viewSql,
 } from "./pasos.js"
-import { can } from "./permisos.js"
+import { can, type StoreSeat } from "./permisos.js"
 import {
   autoUnitCents,
   floorUnitCents,
@@ -135,9 +135,6 @@ export function stockShortSql(o: string) {
         group by m.variant_id
     ) d group by d.variant_id having sum(d.q) <> 0)`
 }
-
-/** «No se entregó» vive con el paso que se ve (`pasos.ts`); aquí sigue para quien ya lo usa. */
-export { missedSql } from "./pasos.js"
 
 /**
  * Los pedidos con su pago confirmado (todo o una parte) que no pueden salir: no alcanzaba el stock
@@ -993,17 +990,19 @@ export async function listOrders(
     const today = await todayIn(tx, storeId, now)
     const filter = query.filtro ?? (query.vista ? null : "abiertos")
     // Lo de antes: un estado de la base, «para entregar hoy» y «pago por confirmar».
+    const dueToday = sql`o.state in ('por_salir', 'en_camino') and o.deliver_on <= ${today}::date`
+    const toConfirm = sql`exists (select 1 from order_payment p where p.order_id = o.id and p.status = 'por_confirmar')`
     const legacy = (f: OrderFilter | null) =>
       f === null
         ? sql`true`
         : sql`o.state in (${sql.join(
             ORDER_FILTERS[f].map((state) => sql`${state}`),
             sql`, `,
-          )}) ${f === "hoy" ? sql`and o.state in ('por_salir', 'en_camino') and o.deliver_on <= ${today}::date` : sql``}
-          ${f === "por_confirmar" ? sql`and exists (select 1 from order_payment p where p.order_id = o.id and p.status = 'por_confirmar')` : sql``}`
+          )}) ${f === "hoy" ? sql`and ${dueToday}` : sql``}
+          ${f === "por_confirmar" ? sql`and ${toConfirm}` : sql``}`
+    const like = query.q ? `%${query.q.replace(/[%_\\]/g, "")}%` : ""
     const search = query.q
-      ? sql`(lpad(o.number::text, 4, '0') like ${`%${query.q.replace(/[%_\\]/g, "")}%`}
-          or o.customer_name ilike ${`%${query.q.replace(/[%_\\]/g, "")}%`}
+      ? sql`(lpad(o.number::text, 4, '0') like ${like} or o.customer_name ilike ${like}
           or regexp_replace(coalesce(o.customer_phone, ''), '[^0-9]', '', 'g') like ${`%${query.q.replace(/[^0-9]/g, "") || "-"}%`})`
       : sql`true`
     // Todo lo pedido, menos el filtro que se está contando (así cada opción dice cuántos verías).
@@ -1111,19 +1110,7 @@ export async function listOrders(
     const firstProducts = [...new Set(ids.map((id) => linesBy.get(id)?.[0]?.productId))].filter(
       (id): id is string => Boolean(id),
     )
-    const photos = firstProducts.length
-      ? await tx
-          .selectDistinctOn([productPhoto.productId], {
-            productId: productPhoto.productId,
-            id: productPhoto.id,
-          })
-          .from(productPhoto)
-          .where(
-            and(eq(productPhoto.storeId, storeId), inArray(productPhoto.productId, firstProducts)),
-          )
-          .orderBy(productPhoto.productId, asc(productPhoto.position))
-      : []
-    const photoBy = new Map(photos.map((p) => [p.productId, p.id]))
+    const photoBy = await firstPhotosIn(tx, storeId, firstProducts)
     const couriers = await courierNamesIn(tx, storeId)
     const people = await namesOf(
       tx,
@@ -1148,24 +1135,33 @@ export async function listOrders(
         )[0]?.n ?? 0,
       )
 
-    // Cuántos hay en cada etapa con los filtros puestos, y cuántos en cada opción de cada filtro.
-    const steps = (await tx.execute<{ step: OrderStep; n: number }>(sql`
+    // Cuántos hay en cada etapa con los filtros puestos, y cuántos en cada opción de cada filtro:
+    // solo para la lista que pide una etapa (`vista`); la de antes no las lee.
+    const withCounts = query.vista !== undefined
+    const steps = withCounts
+      ? ((await tx.execute<{ step: OrderStep; n: number }>(sql`
       select ${stepSql("o", today)} as step, count(*)::int as n from sale_order o
-      where ${where("vista")} group by 1`)) as { step: OrderStep; n: number }[]
+      where ${where("vista")} group by 1`)) as { step: OrderStep; n: number }[])
+      : []
     const perStep = new Map(steps.map((row) => [row.step, Number(row.n)]))
-    const views = Object.fromEntries(
-      await Promise.all(
-        (Object.keys(ORDER_VIEWS) as OrderView[]).map(async (view) => {
-          const inView = ORDER_VIEWS[view]
-          if (view === "todos") return [view, [...perStep.values()].reduce((a, b) => a + b, 0)]
-          if (inView === null)
-            return [view, await countWhere(sql`${where("vista")} and ${viewSql("o", view, today)}`)]
-          return [view, inView.reduce((n, step) => n + (perStep.get(step) ?? 0), 0)]
-        }),
-      ),
-    ) as Record<OrderView, number>
+    const views = withCounts
+      ? (Object.fromEntries(
+          await Promise.all(
+            (Object.keys(ORDER_VIEWS) as OrderView[]).map(async (view) => {
+              const inView = ORDER_VIEWS[view]
+              if (view === "todos") return [view, [...perStep.values()].reduce((a, b) => a + b, 0)]
+              if (inView === null)
+                return [
+                  view,
+                  await countWhere(sql`${where("vista")} and ${viewSql("o", view, today)}`),
+                ]
+              return [view, inView.reduce((n, step) => n + (perStep.get(step) ?? 0), 0)]
+            }),
+          ),
+        ) as Record<OrderView, number>)
+      : null
     const facets = {} as Record<Facet, { value: string; label?: string; count: number }[]>
-    for (const facet of FACETS) {
+    for (const facet of withCounts ? FACETS : []) {
       const counts = (await tx.execute<{ value: string | null; n: number }>(sql`
         select ${facetSql(facet, today)} as value, count(*)::int as n from sale_order o
         where ${where(facet)} group by 1`)) as { value: string | null; n: number }[]
@@ -1203,8 +1199,7 @@ export async function listOrders(
         const balance = balances.get(row.id) ?? unpaidBalance(row.totalCents)
         const fact = facts.get(row.id)!
         const firstProduct = own[0]?.productId
-        const slot =
-          slotStart === null || slotEnd === null ? null : { start: slotStart, end: slotEnd }
+        const slot = slotOf({ slotStart, slotEnd })
         return {
           ...row,
           number: pad(row.number),
@@ -1227,20 +1222,19 @@ export async function listOrders(
       /** Lo de la lista de antes: cuántos hay en cada una de sus pestañas. */
       counts: {
         abiertos: total(OPEN),
-        por_confirmar: await countWhere(
-          sql`exists (select 1 from order_payment p where p.order_id = o.id and p.status = 'por_confirmar')`,
-        ),
+        por_confirmar: await countWhere(toConfirm),
         por_pagar: total(["por_pagar"]),
         para_entregar: total(TO_DELIVER),
-        hoy: await countWhere(
-          sql`o.state in ('por_salir', 'en_camino') and o.deliver_on <= ${today}::date`,
-        ),
+        hoy: await countWhere(dueToday),
         entregados: total(["entregado"]),
         anulados: total(["anulado"]),
       } satisfies Record<OrderFilter, number>,
-      /** Cuántos hay en cada etapa, con los filtros puestos. */
+      /** Cuántos hay en cada etapa, con los filtros puestos; null si no se pidió una etapa. */
       views,
-      /** Cada opción de cada filtro con cuántos verías al elegirla (con lo demás puesto). */
+      /**
+       * Cada opción de cada filtro con cuántos verías al elegirla (con lo demás puesto); vacío si no
+       * se pidió una etapa.
+       */
       facets,
     }
   })
@@ -1281,7 +1275,17 @@ export async function returnableIn(
     .filter((line) => line.quantity > 0)
 }
 
-export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
+/**
+ * El pedido, en la transacción de la tienda. Con `seat` (al abrirlo), también lo que le toca a quien
+ * lo mira: el botón principal. Lo que devuelve cada operación no lo lleva: la pantalla vuelve a
+ * pedir el pedido.
+ */
+export async function orderDetailIn(
+  tx: Db,
+  storeId: string,
+  orderId: string,
+  seat: StoreSeat | null = null,
+) {
   const [order] = await tx
     .select()
     .from(saleOrder)
@@ -1362,23 +1366,11 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
       )
     )[0]?.short === true
   // La primera foto de cada producto.
-  const photos = await tx
-    .selectDistinctOn([productPhoto.productId], {
-      productId: productPhoto.productId,
-      id: productPhoto.id,
-    })
-    .from(productPhoto)
-    .where(
-      and(
-        eq(productPhoto.storeId, storeId),
-        inArray(
-          productPhoto.productId,
-          lines.map((l) => l.productId),
-        ),
-      ),
-    )
-    .orderBy(productPhoto.productId, asc(productPhoto.position))
-  const photoBy = new Map(photos.map((p) => [p.productId, p.id]))
+  const photoBy = await firstPhotosIn(
+    tx,
+    storeId,
+    lines.map((l) => l.productId),
+  )
   const { storeId: _s, linkRef: _r, paymentMethodId: _p, conversationId: _c, ...rest } = order
   // El link solo se ofrece a un pedido por pagar, con la pasarela cobrando de verdad. En modo
   // prueba, el pedido lo dice (y se cobra con captura o al recibir).
@@ -1503,7 +1495,7 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
     /** «Se lo di a…»: quién lo empacó. */
     packedByName: order.packedBy ? (actorNames.get(order.packedBy) ?? null) : null,
     /** Lo que le toca a quien lo mira (el botón principal), de la misma función que «Te toca». */
-    toDo: await orderToDoIn(tx, storeId, order.id),
+    toDo: seat ? await orderToDoIn(tx, storeId, order.id, seat, today, stockPending) : null,
     /** Su franja, «9–13 h»; null: sin franja. */
     slot: slot ? { ...slot, label: slotLabel(slot) } : null,
     /** Quién lo lleva. */
@@ -1558,6 +1550,24 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
   }
 }
 
+/** La primera foto de cada producto (la de su posición más baja), por su id. */
+async function firstPhotosIn(
+  tx: Db,
+  storeId: string,
+  productIds: string[],
+): Promise<Map<string, string>> {
+  if (productIds.length === 0) return new Map()
+  const photos = await tx
+    .selectDistinctOn([productPhoto.productId], {
+      productId: productPhoto.productId,
+      id: productPhoto.id,
+    })
+    .from(productPhoto)
+    .where(and(eq(productPhoto.storeId, storeId), inArray(productPhoto.productId, productIds)))
+    .orderBy(productPhoto.productId, asc(productPhoto.position))
+  return new Map(photos.map((p) => [p.productId, p.id]))
+}
+
 /** El nombre de cada cuenta, por su id (los de Sofi, Argos y gestorIA no son cuentas). */
 async function namesOf(tx: Db, ids: (string | null)[]): Promise<Map<string, string>> {
   const people = [...new Set(ids)].filter((id): id is string => Boolean(id && !agentName(id)))
@@ -1583,8 +1593,8 @@ export function originOf(createdBy: string, name: string | null): OrderOrigin {
 
 export async function orderDetail(appDb: Db, person: Person, storeId: string, orderId: string) {
   uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "ventas.atender", (tx) =>
-    orderDetailIn(tx, storeId, orderId),
+  return inStore(appDb, person, storeId, "ventas.atender", (tx, seat) =>
+    orderDetailIn(tx, storeId, orderId, seat),
   )
 }
 
@@ -1628,7 +1638,7 @@ export async function lockOrder(tx: Db, storeId: string, orderId: string) {
 export type OrderRow = typeof saleOrder.$inferSelect
 
 /** La franja de un pedido; null: sin franja. */
-function slotOf(order: Pick<OrderRow, "slotStart" | "slotEnd">) {
+export function slotOf(order: Pick<OrderRow, "slotStart" | "slotEnd">) {
   return order.slotStart === null || order.slotEnd === null
     ? null
     : { start: order.slotStart, end: order.slotEnd }
@@ -2721,10 +2731,8 @@ export async function reschedule(
       })
     if (order.deliverOn !== input.deliverOn) await dayFromToday(tx, storeId, input.deliverOn)
     // Otro día u otro repartidor: lo empacado para ese viaje deja de estar «Por salir».
-    const unpack =
-      order.deliverOn !== input.deliverOn || move.detail.repartidor
-        ? unpackOf(order)
-        : unpackOf({ packedAt: null })
+    const moved = order.deliverOn !== input.deliverOn || Boolean(move.detail.repartidor)
+    const unpack = unpackOf(moved ? order : { packedAt: null })
     await tx
       .update(saleOrder)
       .set({ deliverOn: input.deliverOn, ...move.set, ...unpack.set, updatedAt: new Date() })

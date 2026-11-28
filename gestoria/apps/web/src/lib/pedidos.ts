@@ -404,18 +404,6 @@ export function stateName(order: {
   }
 }
 
-export const STATE_TONE: Record<
-  OrderState,
-  "warning" | "soft" | "success" | "outline" | "secondary"
-> = {
-  por_pagar: "outline",
-  por_confirmar: "warning",
-  por_salir: "soft",
-  en_camino: "soft",
-  entregado: "success",
-  anulado: "secondary",
-}
-
 export const CHANNELS: Record<OrderChannel, string> = {
   whatsapp: "WhatsApp",
   instagram: "Instagram",

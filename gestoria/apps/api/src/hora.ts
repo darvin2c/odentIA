@@ -134,12 +134,17 @@ export function momentWords(timeZone: string, at: Date, now = new Date()): strin
   return `el ${date} a las ${time}`
 }
 
+/** La zona guardada de una tienda, o la de Lima si no vale. */
+export function zoneOr(timeZone: string | null | undefined): string {
+  return timeZone && isTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE
+}
+
 /** La hora de la tienda y qué día es en ella, dentro de su transacción. */
 export async function storeClockIn(tx: Db, storeId: string, now = new Date()) {
   const [row] = await tx
     .select({ timeZone: store.timeZone })
     .from(store)
     .where(eq(store.id, storeId))
-  const timeZone = row && isTimeZone(row.timeZone) ? row.timeZone : DEFAULT_TIME_ZONE
+  const timeZone = zoneOr(row?.timeZone)
   return { timeZone, today: dayIn(timeZone, now) }
 }

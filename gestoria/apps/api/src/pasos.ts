@@ -2,6 +2,7 @@ import type { DeliveryType, OrderState, PaymentCollection } from "@gestoria/db"
 import { type SQL, sql } from "drizzle-orm"
 import { ARGOS_ACTOR, GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
 import { formatMoney } from "./dinero.js"
+import { dayWords } from "./entregas.js"
 import { addDays, momentWords, startOfDay } from "./hora.js"
 
 /**
@@ -295,7 +296,8 @@ export const REMIND_BEFORE_MS = 3 * 3_600_000
 /** Un link recién creado no se recuerda: la clienta lo acaba de recibir. */
 export const FRESH_LINK_MS = 3_600_000
 
-const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
+/** El primer nombre, para los textos: «Carla» de «Carla Mendoza». */
+export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** «Mañana a las 8 a. m.», «El viernes 28 a las 8 a. m.»: cuándo pasa a «Preparando». */
@@ -399,12 +401,13 @@ export function missingOf(input: PathInput): StepNext[] {
 
   if (step === "por_pagar" && input.paymentCollection !== "al_recibir") {
     const until = input.linkUrl ? input.linkExpiresAt : input.heldUntil
-    const reminded = input.events.some(
-      (e) => e.action === "aviso" && e.detail.tipo === "recordatorio",
-    )
     // Cuándo lo recuerda de verdad (`remindLinksIn`): 3 horas antes de que venza, y no antes de
-    // una hora de haberlo recibido. Si eso ya no cabe antes de que venza, no lo recuerda.
+    // una hora de haberlo recibido. Si eso ya no cabe antes de que venza, no lo recuerda. Cada link
+    // se recuerda una vez: uno nuevo, otra vez.
     const linked = input.events.findLast((e) => e.action === "link")?.createdAt ?? input.createdAt
+    const reminded = input.events.some(
+      (e) => e.action === "aviso" && e.detail.tipo === "recordatorio" && e.createdAt >= linked,
+    )
     const remindAt =
       input.linkExpiresAt &&
       new Date(
@@ -473,7 +476,7 @@ export function missingOf(input: PathInput): StepNext[] {
       actor: "persona",
       name: "Una persona",
       at: null,
-      when: `${!day ? "Ese día" : day <= input.today ? "Hoy" : words(prepareAt(input.timeZone, day)).replace(/ a las .*$/, "")}, antes de la franja`,
+      when: `${!day || day <= input.today ? "Hoy" : upper(dayWords(day, input.today))}, antes de la franja`,
       text: pickup
         ? `Lo empaca y lo deja listo para que ${n} lo recoja.`
         : !moto

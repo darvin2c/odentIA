@@ -216,6 +216,10 @@ export function OrdersPage() {
                       <span className="text-xs text-warning">
                         falta {money(order.balance.dueCents, store.currency)}
                       </span>
+                    ) : order.balance.overCents > 0 ? (
+                      <span className="text-xs text-warning">
+                        falta devolver {money(order.balance.overCents, store.currency)}
+                      </span>
                     ) : null}
                   </span>
                   <span className="col-start-1 min-w-0 text-sm @3xl:col-start-auto">

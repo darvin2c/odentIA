@@ -5,7 +5,6 @@ import {
   orderPayment,
   product,
   productVariant,
-  type StoreRole,
   saleOrder,
   stockRequest,
 } from "@gestoria/db"
@@ -16,7 +15,7 @@ import type { Person } from "./cuenta.js"
 import { dueOn } from "./despachos.js"
 import { startOfDay, storeClockIn } from "./hora.js"
 import { missedSql, preparedKeySql, stepSql } from "./pasos.js"
-import { pad, paidWithoutStockIn } from "./pedidos.js"
+import { pad, paidWithoutStockIn, slotOf } from "./pedidos.js"
 import { can, type StoreSeat } from "./permisos.js"
 import { setupIn } from "./primeros-pasos.js"
 import { slotLabel } from "./repartidores.js"
@@ -172,16 +171,19 @@ async function preparingToDo(
     left join store_courier c on c.id = o.courier_id
     left join account_copy a on a.user_id = c.user_id
     where o.store_id = ${storeId} and o.test = false
+      and o.state = 'por_salir' and o.packed_at is null
       and ${stepSql("o", today)} = 'preparando'
       ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by o.deliver_on, o.slot_start nulls last, o.number`)) as PackRow[]
   const items: ToDoItem[] = []
   for (const o of rows) {
-    const slot =
-      o.slot_start === null || o.slot_end === null
-        ? null
-        : slotLabel({ start: o.slot_start, end: o.slot_end })
-    const base = { orderId: o.id, number: pad(o.number), customer: o.customer_name, slot }
+    const slot = slotOf({ slotStart: o.slot_start, slotEnd: o.slot_end })
+    const base = {
+      orderId: o.id,
+      number: pad(o.number),
+      customer: o.customer_name,
+      slot: slot ? slotLabel(slot) : null,
+    }
     if (o.delivery_type === "DeliveryModeOwnFleet" && !o.courier) {
       // Antes de su hora gestorIA todavía lo puede asignar: no le toca a nadie todavía.
       if (o.looked)
@@ -335,13 +337,12 @@ export async function toDoIn(
   tx: Db,
   storeId: string,
   seat: StoreSeat,
-  now = new Date(),
+  today: string,
 ): Promise<ToDoItem[]> {
   const items: ToDoItem[] = []
   if (can(seat, "pagos.confirmar")) items.push(...(await paymentsToConfirm(tx, storeId)))
   if (can(seat, "entregas")) {
     items.push(...(await missedOrders(tx, storeId)))
-    const { today } = await storeClockIn(tx, storeId, now)
     items.push(...(await preparingToDo(tx, storeId, today)))
   }
   if (can(seat, "caja"))
@@ -365,27 +366,20 @@ export async function toDoIn(
   return items
 }
 
-/** El rol de quien pide en la tienda (el de la transacción); null si no es del equipo. */
-async function roleIn(tx: Db, storeId: string): Promise<StoreRole | null> {
-  const [row] = await tx.execute<{ role: StoreRole }>(sql`
-    select role from store_member
-    where store_id = ${storeId} and user_id = current_setting('app.user_id', true)`)
-  return row?.role ?? null
-}
-
 /**
- * Lo que le toca a quien mira un pedido: el botón principal de su página (decisión 27), de la misma
- * función que «Te toca». Null si no le toca nada a esa persona (lo que avanza solo, o lo que su rol
- * no resuelve). Lo pide el detalle del pedido, en la transacción de quien lo abre.
+ * Lo que le toca a quien mira un pedido: el botón principal de su página (decisión 27), con las
+ * mismas fuentes que «Te toca», solo de ese pedido. Null si no le toca nada a esa persona (lo que
+ * avanza solo, o lo que su rol no resuelve). Lo pide el detalle del pedido con el rol de quien lo
+ * abre, el día de la tienda y si le falta stock (ya los tiene).
  */
 export async function orderToDoIn(
   tx: Db,
   storeId: string,
   orderId: string,
-  now = new Date(),
+  role: StoreSeat,
+  today: string,
+  stockShort: boolean,
 ): Promise<ToDoItem | null> {
-  const role = await roleIn(tx, storeId)
-  if (!role) return null
   if (can(role, "pagos.confirmar")) {
     const [pay] = await paymentsToConfirm(tx, storeId, orderId)
     if (pay) return pay
@@ -393,11 +387,10 @@ export async function orderToDoIn(
   if (can(role, "entregas")) {
     const [missed] = await missedOrders(tx, storeId, orderId)
     if (missed) return missed
-    const { today } = await storeClockIn(tx, storeId, now)
     const [prepare] = await preparingToDo(tx, storeId, today, orderId)
     if (prepare) return prepare
   }
-  if (can(role, "ventas.atender")) {
+  if (stockShort && can(role, "ventas.atender")) {
     const short = (await paidWithoutStockIn(tx, storeId)).find((o) => o.orderId === orderId)
     if (short) return { kind: "stock", when: "hoy", ...short }
   }
@@ -442,7 +435,7 @@ export async function storeHome(appDb: Db, person: Person, storeId: string, now 
         due: totals ? pending.due : null,
         leaves: await leavesTodayIn(tx, storeId, today),
       },
-      toDo: await toDoIn(tx, storeId, seat, now),
+      toDo: await toDoIn(tx, storeId, seat, today),
       waiting,
       setup: can(seat, "configuracion") ? await setupIn(tx, storeId, now) : null,
     }
