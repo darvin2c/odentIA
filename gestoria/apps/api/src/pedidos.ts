@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import {
   accountCopy,
+  argosBrief,
   type Db,
   type DeliveryZone,
   MAX_PHOTO_BYTES,
@@ -1219,6 +1220,7 @@ export async function listOrders(
             heldUntil: saleOrder.heldUntil,
             createdAt: saleOrder.createdAt,
             createdBy: saleOrder.createdBy,
+            argosBriefId: saleOrder.argosBriefId,
             test: saleOrder.test,
             bySofi: sql<boolean>`${saleOrder.createdBy} = ${SOFI_ACTOR}`,
             /** «Cambio del 0147»: el número del pedido entregado del que sale (tablero 17). */
@@ -1270,6 +1272,11 @@ export async function listOrders(
     const people = await namesOf(
       tx,
       rows.map((row) => row.createdBy),
+    )
+    const campaigns = await originCampaignsIn(
+      tx,
+      storeId,
+      rows.map((row) => row.argosBriefId),
     )
 
     // Lo de antes: cuántos hay en cada pestaña de la lista que ya existe.
@@ -1350,7 +1357,7 @@ export async function listOrders(
     return {
       /** El día de hoy en la tienda: con él se dice «hoy», «mañana» o «ayer». */
       today,
-      orders: rows.map(({ createdBy, slotStart, slotEnd, ...row }) => {
+      orders: rows.map(({ createdBy, slotStart, slotEnd, argosBriefId, ...row }) => {
         const own = linesBy.get(row.id) ?? []
         const paid = confirmedBy.get(row.id)
         const balance = balances.get(row.id) ?? unpaidBalance(row.totalCents)
@@ -1364,8 +1371,12 @@ export async function listOrders(
           step: fact.step,
           /** El cobro, del saldo único: «al_recibir», «pagado» o «falta»; null si se anuló. */
           charge: fact.cobro,
-          /** De dónde vino: Sofi o el equipo, con su nombre (solo información). */
-          origin: originOf(createdBy, people.get(createdBy) ?? null),
+          /** De dónde vino: una campaña de Argos, Sofi o el equipo (solo información). */
+          origin: originOf(
+            createdBy,
+            people.get(createdBy) ?? null,
+            argosBriefId ? (campaigns.get(argosBriefId) ?? null) : null,
+          ),
           /** La foto del primer producto, si el catálogo la tiene. */
           photoId: firstProduct ? (photoBy.get(firstProduct) ?? null) : null,
           slot: slot ? { ...slot, label: slotLabel(slot) } : null,
@@ -1666,8 +1677,15 @@ export async function orderDetailIn(
     path: path.steps,
     /** Lo que falta, en orden: quién lo moverá y cuándo. */
     missing: path.missing,
-    /** De dónde vino: Sofi o el equipo, con su nombre (solo información). */
-    origin: originOf(order.createdBy, actorNames.get(order.createdBy) ?? null),
+    /** De dónde vino: una campaña de Argos (con su motivo), Sofi o el equipo (solo información). */
+    origin: originOf(
+      order.createdBy,
+      actorNames.get(order.createdBy) ?? null,
+      order.argosBriefId
+        ? ((await originCampaignsIn(tx, storeId, [order.argosBriefId])).get(order.argosBriefId) ??
+            null)
+        : null,
+    ),
     /** «Se lo di a…»: quién lo empacó. */
     packedByName: order.packedBy ? (actorNames.get(order.packedBy) ?? null) : null,
     /** Lo que le toca a quien lo mira (el botón principal), de la misma función que «Te toca». */
@@ -1765,10 +1783,46 @@ async function namesOf(tx: Db, ids: (string | null)[]): Promise<Map<string, stri
  * Es solo información: el 1 % no lo mira. El catálogo y la campaña de Argos se suman aquí cuando
  * existan, con su marca en el pedido (como `originSql` de `pasos.ts`).
  */
-export type OrderOrigin = { kind: "sofi" } | { kind: "equipo"; name: string | null }
+export type OrderOrigin =
+  | { kind: "campana"; title: string; reason: string }
+  | { kind: "sofi" }
+  | { kind: "equipo"; name: string | null }
 
-export function originOf(createdBy: string, name: string | null): OrderOrigin {
+/** La campaña de Argos de la que salió un pedido: su nombre y su motivo. */
+export type OriginCampaign = { title: string; reason: string }
+
+export function originOf(
+  createdBy: string,
+  name: string | null,
+  campaign: OriginCampaign | null = null,
+): OrderOrigin {
+  if (campaign) return { kind: "campana", ...campaign }
   return createdBy === SOFI_ACTOR ? { kind: "sofi" } : { kind: "equipo", name }
+}
+
+/**
+ * Las campañas de las que salieron unos pedidos (su encargo de Argos, `argos_brief_id`), con su
+ * nombre y su motivo. Solo información: el 1 % no lo mira.
+ */
+export async function originCampaignsIn(
+  tx: Db,
+  storeId: string,
+  briefIds: (string | null)[],
+): Promise<Map<string, OriginCampaign>> {
+  const ids = [...new Set(briefIds.filter((id): id is string => id !== null))]
+  if (ids.length === 0) return new Map()
+  const briefs = await tx
+    .select({ id: argosBrief.id, action: argosBrief.action, reason: argosBrief.reason })
+    .from(argosBrief)
+    .where(and(eq(argosBrief.storeId, storeId), inArray(argosBrief.id, ids)))
+  const titles = new Map<string, string>()
+  const out = new Map<string, OriginCampaign>()
+  for (const brief of briefs) {
+    if (!titles.has(brief.action))
+      titles.set(brief.action, await campaignTitleIn(tx, storeId, brief.action))
+    out.set(brief.id, { title: titles.get(brief.action)!, reason: brief.reason })
+  }
+  return out
 }
 
 export async function orderDetail(appDb: Db, person: Person, storeId: string, orderId: string) {

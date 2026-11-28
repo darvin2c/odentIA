@@ -11,6 +11,7 @@
  */
 import { randomBytes, randomUUID } from "node:crypto"
 import {
+  argosBrief,
   type Db,
   orderEvent,
   orderPayment,
@@ -1011,6 +1012,39 @@ describe("las reglas de la base", () => {
         .from(orderEvent)
         .where(and(eq(orderEvent.orderId, id), eq(orderEvent.action, "preparando"))),
     ).toHaveLength(0)
+  })
+})
+
+describe("de dónde vino (solo información)", () => {
+  it("un pedido de una campaña de Argos dice cuál y por qué, en el pedido, la lista y el filtro", async () => {
+    const made = await create({ customerName: "Milagros Rojas" })
+    const customerId = (await detail(made.id)).customerId as string
+    const reason = "compró zapatillas hace 75 días y su ritmo es cada 45 · en riesgo"
+    const [brief] = await db.ownerDb
+      .insert(argosBrief)
+      .values({
+        storeId,
+        customerId,
+        action: "recuperar",
+        ref: randomUUID(),
+        weekOf: today,
+        reason,
+        offer: { text: "La zapatilla a S/ 129", variantId: ids.t38, priceCents: 12900, floorCents: 11900 },
+        deadlineAt: new Date(Date.now() + 6 * 3_600_000),
+      })
+      .returning({ id: argosBrief.id })
+    await setOrder(made.id, { argosBriefId: brief!.id })
+    const seen = await detail(made.id)
+    expect(seen.origin).toEqual({ kind: "campana", title: expect.any(String), reason })
+    const list = await call("lucia", "GET", `${base}/orders?vista=todos&origen=campana`)
+    const rows = list.json.orders as Json[]
+    expect(rows.map((r) => r.id)).toEqual([made.id])
+    expect(rows[0].origin).toEqual(seen.origin)
+    expect(rows[0]).not.toHaveProperty("argosBriefId")
+    expect((list.json.facets.origen as Json[]).find((o) => o.value === "campana")?.count).toBe(1)
+    // Lo demás sigue diciendo Sofi o el equipo.
+    const other = await detail((await create({ customerName: "Rocío Vega" })).id)
+    expect(other.origin).toEqual({ kind: "equipo", name: "Lucía Torres" })
   })
 })
 
