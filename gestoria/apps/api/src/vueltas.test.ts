@@ -302,7 +302,7 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
     const approved = await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})
     expect(approved.status).toBe(200)
     const after = approved.json.case as Json
-    expect(after).toMatchObject({ state: "aprobado", stage: "Por recoger" })
+    expect(after).toMatchObject({ state: "aprobado", stage: "Cambio por recoger" })
     expect(after.exchange).toBeTruthy()
     // El entregado no se toca.
     const stillDelivered = await orderOf(original.id)

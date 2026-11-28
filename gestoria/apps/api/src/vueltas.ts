@@ -1013,7 +1013,7 @@ export function stageOf(
       return check && !check.inside ? "Fuera de tu política" : `${what} por aprobar`
     case "aprobado":
       return kase.way === "recojo"
-        ? "Por recoger"
+        ? `${what} por recoger`
         : kase.way === "tienda"
           ? "Lo trae a la tienda"
           : "En camino de vuelta"
@@ -1249,13 +1249,15 @@ function toDoText(
         ? `Lo de ${n} llega por ${kase.agency ?? "agencia"}${kase.tracking ? ` (N.º ${kase.tracking})` : ""}: anótalo con «Ya llegó» cuando llegue.`
         : `${n} trae ${items || "lo que vuelve"} a la tienda: anótalo con «Ya llegó» cuando llegue.`
     case "revisar":
-      return `Revisa lo que volvió de ${n}${items ? `: ${items}` : ""}. Lo que se puede vender vuelve a tu stock.`
+      return kase.motive === "falla"
+        ? `Revisa lo que volvió de ${n}${items ? `: ${items}` : ""}. Vino por falla.`
+        : `Revisa lo que volvió de ${n}${items ? `: ${items}` : ""}. Lo que se puede vender vuelve a tu stock.`
     case "devolver": {
       const money = formatMoney(overCents, currency)
       if (toDo.viaPasarela)
         return kase.refundAttempt === "en_duda"
           ? `No se sabe si la pasarela le devolvió a ${n}: míralo en tu panel.`
-          : `Devuélvele ${money} a ${n} por la pasarela.`
+          : `Apruébala y la pasarela le devuelve ${money} a ${n}.`
       const phone = maskedPhone(original.customerPhone)
       return `Devuélvele ${money} a ${n} por ${original.paymentName}${phone ? ` al ${phone}` : ""} y toca «Ya lo devolví».`
     }
