@@ -53,6 +53,8 @@ export type ToDoItem =
       /** Llegó por el link y no coincide con el pedido. */
       byLink: boolean
       at: Date
+      /** El pago que se confirma: dos capturas del mismo pedido son dos líneas. */
+      paymentId: string
       /** El total del pedido y lo ya confirmado: «la captura dice S/ 74 y el pedido es S/ 101». */
       totalCents: number
       confirmedCents: number
@@ -244,6 +246,7 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
   const rows = await tx
     .select({
       orderId: saleOrder.id,
+      paymentId: orderPayment.id,
       number: saleOrder.number,
       customer: saleOrder.customerName,
       amount: orderPayment.amountCents,
@@ -269,6 +272,7 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
     kind: "pago",
     when: "ahora",
     orderId: p.orderId,
+    paymentId: p.paymentId,
     number: pad(p.number),
     customer: p.customer,
     amountCents: p.amount,

@@ -19,6 +19,8 @@ export type ToDoItem =
       method: string
       byLink: boolean
       at: string
+      /** El pago que se confirma: dos capturas del mismo pedido son dos líneas. */
+      paymentId: string
       /** El total del pedido y lo ya confirmado, para decir cuánto pide el pedido. */
       totalCents: number
       confirmedCents: number

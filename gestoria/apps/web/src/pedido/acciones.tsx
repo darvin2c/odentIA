@@ -2,7 +2,7 @@ import { Button, FieldGroup, Input, toast } from "@odentia/ui"
 import { LoadingState, useAppForm, useFormSurface } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Copy, MessageCircle } from "lucide-react"
+import { Copy } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { MoneyInput } from "../campos"
@@ -359,14 +359,18 @@ function Receipt({ order }: { order: OrderDetail }) {
       const methodId = value.methodId || methods[0]?.id || ""
       if (methodId) data.set("methodId", methodId)
       if (value.file) data.set("captura", await shrinkPhoto(value.file), "captura")
-      await save.mutateAsync({
+      const saved = await save.mutateAsync({
         path: "comprobante",
         form: data,
         done: "Captura anotada: queda por confirmar",
       })
       await queryClient.invalidateQueries({ queryKey: ["pedido", store.id, order.id] })
-      // Anotada, lo que toca es confirmarla: quien puede, sigue en «Ver y confirmar».
-      if (store.permissions.includes("pagos.confirmar")) drawer.go("confirmar")
+      // Anotada, lo que toca es confirmarla: quien puede, sigue en «Ver y confirmar» con esa.
+      const noted = saved.order.payments
+        .filter((p) => p.status === "por_confirmar")
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+      if (store.permissions.includes("pagos.confirmar") && noted)
+        drawer.go("confirmar", { pago: noted.id })
       else drawer.done()
     },
   })
@@ -511,22 +515,7 @@ function PaymentLink({ order }: { order: OrderDetail }) {
         </p>
       </div>
       {url ? (
-        <div className="flex items-center gap-2">
-          <Input
-            readOnly
-            value={url}
-            aria-label="Link de pago"
-            onFocus={(e) => e.target.select()}
-          />
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => void copy(url)}
-            aria-label="Copiar el link"
-          >
-            <Copy aria-hidden />
-          </Button>
-        </div>
+        <Input readOnly value={url} aria-label="Link de pago" onFocus={(e) => e.target.select()} />
       ) : null}
       {link.isError ? (
         <p role="alert" className="text-sm text-danger">
@@ -542,7 +531,7 @@ function PaymentLink({ order }: { order: OrderDetail }) {
         ) : null}
         {url ? (
           <Button type="button" className="basis-40 grow-[2]" onClick={() => void copy(url)}>
-            <MessageCircle aria-hidden />
+            <Copy aria-hidden />
             Copiar el link
           </Button>
         ) : (

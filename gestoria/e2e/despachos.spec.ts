@@ -330,12 +330,10 @@ test("el Yape de Ana se confirma en el mismo paso de entregar", async ({ page })
   await expect(deliver.getByRole("button", { name: "Entregado" })).toBeDisabled()
   await noSideScroll(page)
   await shot(page, "despachos-confirmar-pago-telefono")
-  // Se confirma con «Ver y confirmar», en el mismo cajón: la captura y lo que llegó.
+  // Se confirma con «Ver y confirmar», en el mismo cajón: la captura y lo que llegó. Confirmado,
+  // el cajón vuelve a «Entregado».
   await deliver.getByRole("button", { name: "Ver y confirmar" }).click()
   await deliver.getByRole("button", { name: "Confirmar S/ 169" }).click()
-  await expect(deliver).toHaveCount(0)
-  await ana.getByRole("button", { name: `Más acciones del pedido ${orders.ana.number}` }).click()
-  await page.getByRole("menuitem", { name: "Entregado", exact: true }).click()
   await expect(deliver).toContainText(`El pedido ${orders.ana.number} llegó`)
   await deliver.getByRole("button", { name: "Entregado" }).click()
   await expect(deliver).toHaveCount(0)

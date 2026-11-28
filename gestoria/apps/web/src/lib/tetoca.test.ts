@@ -20,6 +20,7 @@ describe("«Te toca» de un pedido", () => {
       at: "2026-11-28T15:00:00Z",
       totalCents: 10100,
       confirmedCents: 0,
+      paymentId: "p-1",
     }
     expect(taskOf(pago, money, today)).toEqual({
       text: "Confirma el Yape de Carla: la captura dice S/ 101 y el pedido es S/ 101.",
@@ -27,7 +28,7 @@ describe("«Te toca» de un pedido", () => {
       action: "confirmar",
     })
     // Con una parte ya pagada, dice lo que falta.
-    expect(taskOf({ ...pago, confirmedCents: 8000 }, money, today).text).toContain("faltan S/ 21")
+    expect(taskOf({ ...pago, confirmedCents: 8000 }, money, today).text).toContain("ya pagó S/ 80")
   })
 
   it("empacar dice con quién sale; por agencia, después, su número de envío", () => {

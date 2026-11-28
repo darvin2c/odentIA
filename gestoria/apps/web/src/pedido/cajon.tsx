@@ -15,7 +15,7 @@ import {
   SubmitButton,
 } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
+import { Link, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router"
 import { Check, MoreHorizontal, UserRound } from "lucide-react"
 import {
   createContext,
@@ -53,12 +53,14 @@ import { Balance, Cart, Customer, Delivery, Origin, Steps } from "./partes"
  *   (`acciones.tsx`) y, si es una corrección a mano, en `correctionsOf`.
  */
 
-const KEYS = ["pedido", "hacer", "pago"] as const
+const KEYS = ["pedido", "hacer", "pago", "luego"] as const
 
 export interface OrderDrawerSearch {
   pedido?: string
   hacer?: OrderAction
   pago?: string
+  /** Lo que se vuelve a abrir al terminar (confirmar un pago desde «Entregado»). */
+  luego?: OrderAction
 }
 
 /** Lo que el cajón lee de la dirección (`validateSearch` de la tienda). */
@@ -71,8 +73,14 @@ export function orderDrawerSearch(search: Record<string, unknown>): OrderDrawerS
       ? { hacer: hacer as OrderAction }
       : {}),
     ...(text(search.pago) ? { pago: text(search.pago) } : {}),
+    ...(ORDER_ACTIONS.includes(text(search.luego) as OrderAction)
+      ? { luego: text(search.luego) as OrderAction }
+      : {}),
   }
 }
+
+/** Si el cajón lo abrió esta pantalla (agregó un paso al historial): al cerrar, se vuelve atrás. */
+let openedHere = false
 
 /**
  * Abrir y cerrar el cajón desde cualquier pantalla de la tienda. Abrir agrega un paso al
@@ -80,6 +88,7 @@ export function orderDrawerSearch(search: Record<string, unknown>): OrderDrawerS
  */
 export function useOrderDrawer() {
   const navigate = useNavigate()
+  const router = useRouter()
   const go = (patch: OrderDrawerSearch, replace: boolean) =>
     void navigate({
       to: ".",
@@ -90,13 +99,25 @@ export function useOrderDrawer() {
         return { ...next, ...patch }
       },
     } as Parameters<typeof navigate>[0])
+  type Extra = Pick<OrderDrawerSearch, "pago" | "luego">
   return {
-    open: (orderId: string, action?: OrderAction, extra: { pago?: string } = {}) =>
-      go({ pedido: orderId, ...(action ? { hacer: action } : {}), ...extra }, false),
+    open: (orderId: string, action?: OrderAction, extra: Extra = {}) => {
+      openedHere = true
+      go({ pedido: orderId, ...(action ? { hacer: action } : {}), ...extra }, false)
+    },
     /** Otra acción del mismo pedido (del ⋯, «Deshacer» un pago): sin otro paso en el historial. */
-    switchTo: (orderId: string, action: OrderAction | undefined, extra: { pago?: string } = {}) =>
+    switchTo: (orderId: string, action: OrderAction | undefined, extra: Extra = {}) =>
       go({ pedido: orderId, ...(action ? { hacer: action } : {}), ...extra }, true),
-    close: () => go({}, true),
+    /**
+     * Cerrar: si se abrió aquí, «Atrás» (el paso que agregó abrirlo), así el historial no se llena
+     * de pasos repetidos; si se llegó con la dirección, se quita de ella.
+     */
+    close: () => {
+      if (openedHere) {
+        openedHere = false
+        router.history.back()
+      } else go({}, true)
+    },
   }
 }
 
@@ -126,6 +147,7 @@ export function OrderDrawerHost() {
       orderId={orderId}
       action={search.hacer}
       paymentId={search.pago}
+      then={search.luego}
       onClose={drawer.close}
     />
   )
@@ -204,9 +226,11 @@ interface DrawerContext {
   /** Volver a lo que toca; null si la acción abierta ya es lo que toca. */
   back: (() => void) | null
   /** Pasar a otra acción del mismo pedido. */
-  go: (action: OrderAction, extra?: { pago?: string }) => void
-  /** Hecho: se cierra el cajón y se vuelve a donde estaba. */
+  go: (action: OrderAction, extra?: Pick<OrderDrawerSearch, "pago" | "luego">) => void
+  /** Hecho: se cierra el cajón y se vuelve a donde estaba (o a lo que seguía, `luego`). */
   done: () => void
+  /** Se cambió de acción dentro del cajón: la nueva lleva el foco a su título. */
+  switched: boolean
   setDirty: (dirty: boolean) => void
 }
 
@@ -243,6 +267,8 @@ export interface ActionFormProps {
   isLoading?: boolean
   /** Una acción más entre «Volver» y la principal («No coincide»). */
   secondaryAction?: { label: string; onClick: () => void; disabled?: boolean }
+  /** Lleva el foco a su título al aparecer (al pasar de «Confirmar» a «No coincide»). */
+  focusTitle?: boolean
   /** Lo que pasa los props de `FormDrawer` también los acepta (no se usan aquí). */
   open?: boolean
   dock?: boolean
@@ -267,8 +293,14 @@ export function ActionForm({
   submitDisabled,
   isLoading,
   secondaryAction,
+  focusTitle = false,
 }: ActionFormProps) {
   const drawer = useInDrawer()
+  const heading = useRef<HTMLHeadingElement>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo al aparecer.
+  useEffect(() => {
+    if (drawer.switched || focusTitle) heading.current?.focus()
+  }, [])
   // Los botones van en el lugar fijo del cajón, fuera del `<form>`: la principal lo envía.
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => {
@@ -278,7 +310,13 @@ export function ActionForm({
   return (
     <form ref={form} className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
       <div className="flex flex-col gap-0.5">
-        <h3 className="font-heading text-base font-semibold">{title}</h3>
+        <h3
+          ref={heading}
+          tabIndex={-1}
+          className="font-heading text-base font-semibold outline-none"
+        >
+          {title}
+        </h3>
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {isLoading ? <LoadingState message="Cargando…" /> : children}
@@ -397,11 +435,13 @@ export function OrderDrawer({
   orderId,
   action: asked,
   paymentId,
+  then,
   onClose,
 }: {
   orderId: string
   action?: OrderAction
   paymentId?: string
+  then?: OrderAction
   onClose: () => void
 }) {
   const { store } = useStoreContext()
@@ -411,6 +451,8 @@ export function OrderDrawer({
   const drawer = useOrderDrawer()
   const [buttons, setButtons] = useState<HTMLElement | null>(null)
   const [dirty, setDirty] = useState(false)
+  // Lo que se abrió primero: al cambiar de acción, la nueva lleva el foco a su título.
+  const first = useRef(`${asked ?? ""}-${paymentId ?? ""}`)
   const order = detail.data
   const m = (cents: number) => money(cents, store.currency)
   const task = order?.toDo ? taskOf(order.toDo, m, storeToday(store.timeZone)) : null
@@ -422,7 +464,8 @@ export function OrderDrawer({
     buttons,
     back: action && action !== main ? () => drawer.switchTo(orderId, main) : null,
     go: (next, extra) => drawer.switchTo(orderId, next, extra),
-    done: onClose,
+    done: then ? () => drawer.switchTo(orderId, then) : onClose,
+    switched: first.current !== `${asked ?? ""}-${paymentId ?? ""}`,
     setDirty,
   }
   const title = order ? `${order.customerName} · ${order.number}` : "Pedido"

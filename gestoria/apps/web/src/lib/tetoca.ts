@@ -61,16 +61,14 @@ const shortAgency = (agency: string | null) => agency?.trim().split(/\s+/)[0] ??
 export function taskOf(item: OrderToDo, money: (cents: number) => string, today: string): Task {
   const day = (date: string | null) => (date ? dayName(date, today) : "hoy")
   switch (item.kind) {
-    case "pago": {
-      const owed = item.totalCents - item.confirmedCents
+    case "pago":
       return {
         text: item.byLink
           ? `${first(item.customer)} pagó ${money(item.amountCents)} por el link y no coincide con el pedido: revísalo.`
-          : `Confirma el ${item.method} de ${first(item.customer)}: la captura dice ${money(item.amountCents)} y ${item.confirmedCents > 0 ? `faltan ${money(owed)}` : `el pedido es ${money(item.totalCents)}`}.`,
+          : `Confirma el ${item.method} de ${first(item.customer)}: la captura dice ${money(item.amountCents)} y el pedido es ${money(item.totalCents)}${item.confirmedCents > 0 ? `; ya pagó ${money(item.confirmedCents)}` : ""}.`,
         button: "Ver y confirmar",
         action: "confirmar",
       }
-    }
     case "empacar":
       return {
         text:

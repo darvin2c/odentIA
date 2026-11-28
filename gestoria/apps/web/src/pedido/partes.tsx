@@ -431,7 +431,7 @@ export function Balance({
             ? "Se paga al recibir: quien lo entrega anota lo que cobró y con qué."
             : order.paymentName.toLowerCase().includes("link")
               ? "Paga en su link: la pasarela lo confirma sola."
-              : `${order.paymentName}: una persona mira la captura y confirma lo que llegó. Si falta algo, Sofi lo cobra.`}{" "}
+              : `${order.paymentName}: una persona mira la captura y confirma lo que llegó. Si falta algo, queda en el saldo y Sofi deja el aviso para cobrarlo.`}{" "}
         Sin pago confirmado no se entrega.
       </p>
     </Block>
@@ -609,7 +609,7 @@ const EVENT_TEXT: Record<Exclude<OrderEvent["action"], "aviso">, string> = {
   preparando: "Pasó a Preparando",
   empacado: "Lo empacó",
   empaque_deshecho: "Deshizo «Se lo di a…»",
-  cobro_resto: "Le cobra a la clienta lo que falta",
+  cobro_resto: "Dejó el aviso para cobrar lo que falta",
 }
 
 /** Lo que dice una línea de la historia, con sus datos («Confirmó el pago · S/ 74 · Yape»). */
@@ -674,6 +674,9 @@ function noticeState(event: OrderEvent): string {
 /** La captura del pago que llegó con esa línea de la historia, si se guardó su imagen. */
 function receiptOf(order: OrderDetail, event: OrderEvent) {
   if (event.action !== "comprobante") return null
+  // La captura lleva el id de su pago; las de antes, se buscan por la hora.
+  if (typeof event.detail.pago === "string")
+    return order.payments.find((p) => p.id === event.detail.pago && p.hasPhoto) ?? null
   const at = Date.parse(event.createdAt)
   return (
     order.payments.find((p) => p.hasPhoto && Math.abs(Date.parse(p.createdAt) - at) < 60_000) ??

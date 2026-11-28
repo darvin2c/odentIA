@@ -27,7 +27,7 @@ import {
 import { storeToday } from "./lib/pedidos"
 import { money } from "./lib/tienda"
 import { useOrderDrawer } from "./pedido/cajon"
-import { ToDoCards } from "./pedidos"
+import { pagoOf, ToDoCards } from "./pedidos"
 import { StoreHeader, useMe, useStoreContext } from "./tiendas"
 
 /**
@@ -183,7 +183,7 @@ function ToDo({ items, today }: { items: ToDoItem[]; today: string }) {
           items={orders}
           today={today}
           className="md:grid-cols-2 xl:grid-cols-3"
-          onOpen={(item, action) => drawer.open(item.orderId, action)}
+          onOpen={(item, action) => drawer.open(item.orderId, action, pagoOf(item))}
         />
       ) : null}
       {groups.map((group) => (

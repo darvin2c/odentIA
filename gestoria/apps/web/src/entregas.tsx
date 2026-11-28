@@ -832,7 +832,7 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
               type="button"
               variant="outline"
               className="self-start"
-              onClick={() => drawer.go("confirmar", { pago: payment.id })}
+              onClick={() => drawer.go("confirmar", { pago: payment.id, luego: "entregado" })}
             >
               Ver y confirmar
             </Button>

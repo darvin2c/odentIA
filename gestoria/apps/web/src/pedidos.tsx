@@ -166,10 +166,10 @@ function Charge({ order }: { order: OrderRow }) {
         <span className="text-success">· pagado</span>
       ) : order.charge === "al_recibir" && order.balance.confirmedCents === 0 ? (
         <span className="text-muted-foreground">· al recibir</span>
+      ) : order.balance.dueCents > 0 ? (
+        <span className="text-warning">· falta {m(order.balance.dueCents)}</span>
       ) : (
-        <span className="text-warning">
-          · falta {m(order.balance.dueCents || order.balance.pendingCents)}
-        </span>
+        <span className="text-warning">· por confirmar {m(order.balance.pendingCents)}</span>
       )}
     </span>
   )
@@ -189,7 +189,7 @@ function TaskButton({ order, row }: { order: OrderRow; row?: boolean }) {
       aria-label={`${task.button}: ${order.customerName}, pedido ${order.number}`}
       onClick={(event) => {
         event.stopPropagation()
-        drawer.open(order.id, task.action ?? undefined)
+        drawer.open(order.id, task.action ?? undefined, pagoOf(order.toDo))
       }}
     >
       {task.button}
@@ -481,7 +481,7 @@ export function OrdersPage() {
           items={toDo}
           today={today}
           onClose={() => setSearch({ tetoca: undefined }, true)}
-          onOpen={(item, action) => drawer.open(item.orderId, action)}
+          onOpen={(item, action) => drawer.open(item.orderId, action, pagoOf(item))}
         />
       ) : null}
       {adding ? (
@@ -517,6 +517,11 @@ const CHANNEL_LABELS: Record<string, string> = {
   otro: "Otro",
 }
 const ORIGIN_LABELS: Record<string, string> = { sofi: "Sofi", equipo: "El equipo" }
+
+/** El pago de una línea «Ver y confirmar»: el cajón abre esa captura y no otra del pedido. */
+export function pagoOf(item: OrderToDo | null): { pago?: string } {
+  return item?.kind === "pago" ? { pago: item.paymentId } : {}
+}
 
 /** El esqueleto de la lista: la misma tabla, mientras llegan los pedidos. */
 function OrdersSkeleton() {
@@ -577,7 +582,7 @@ export function ToDoCards({
     <ul className={cn("grid gap-3", className)}>
       {items.map((item) => (
         <ToDoCard
-          key={`${item.kind}-${item.orderId}`}
+          key={`${item.kind}-${item.orderId}-${item.kind === "pago" ? item.paymentId : ""}`}
           item={item}
           task={taskOf(item, m, today)}
           today={today}

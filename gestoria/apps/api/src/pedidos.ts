@@ -1636,6 +1636,10 @@ async function chatQuotesIn(
       and(
         eq(conversationMessage.conversationId, conversationId),
         eq(conversationMessage.author, "cliente"),
+        gte(
+          conversationMessage.createdAt,
+          new Date(quoted[0]!.createdAt.getTime() - QUOTE_WINDOW_MS),
+        ),
         lte(conversationMessage.createdAt, quoted.at(-1)!.createdAt),
       ),
     )
@@ -1948,20 +1952,24 @@ export async function addReceiptIn(
     )
   const { currency } = await storeRow(tx, storeId)
   const method = await methodFor(tx, storeId, order, "comprobante", input.methodId ?? null)
-  await tx.insert(orderPayment).values({
-    storeId,
-    orderId,
-    kind: "comprobante",
-    status: "por_confirmar",
-    amountCents: input.amountCents,
-    ...method,
-    operation: input.operation,
-    photoType,
-    photo: photo ? Buffer.from(photo) : null,
-    createdBy: actorUserId,
-  })
+  const [noted] = await tx
+    .insert(orderPayment)
+    .values({
+      storeId,
+      orderId,
+      kind: "comprobante",
+      status: "por_confirmar",
+      amountCents: input.amountCents,
+      ...method,
+      operation: input.operation,
+      photoType,
+      photo: photo ? Buffer.from(photo) : null,
+      createdBy: actorUserId,
+    })
+    .returning({ id: orderPayment.id })
   if (order.state === "por_pagar") await setState(tx, order, "por_confirmar")
   await logEvent(tx, storeId, orderId, actorUserId, "comprobante", {
+    ...(noted ? { pago: noted.id } : {}),
     monto: input.amountCents,
     medio: method.methodName,
     operacion: input.operation,
