@@ -1,9 +1,11 @@
 import {
   conversation,
   type Db,
+  type DeliveryType,
   orderPayment,
   product,
   productVariant,
+  type StoreRole,
   saleOrder,
   stockRequest,
 } from "@gestoria/db"
@@ -13,8 +15,10 @@ import { similarIn } from "./clientes.js"
 import type { Person } from "./cuenta.js"
 import { dueOn } from "./despachos.js"
 import { startOfDay, storeClockIn } from "./hora.js"
-import { missedSql, pad, paidWithoutStockIn } from "./pedidos.js"
+import { missedSql, stepSql } from "./pasos.js"
+import { pad, paidWithoutStockIn } from "./pedidos.js"
 import { can, type StoreSeat } from "./permisos.js"
+import { slotLabel } from "./repartidores.js"
 import { setupIn } from "./primeros-pasos.js"
 import { collectedSinceIn, pendingNowIn } from "./sofi/reportes.js"
 import { inStore } from "./tiendas.js"
@@ -85,6 +89,36 @@ export type ToDoItem =
     }
   /** Pagado, pero no alcanza el stock de lo que lleva: «Ver pedido». */
   | { kind: "stock"; when: "hoy"; orderId: string; number: string; customer: string }
+  /**
+   * «Empacar» (lienzo de Pedidos, tablero 6): está «Preparando», sale hoy (o ya debía salir) y se
+   * sabe con quién: el repartidor, la agencia o que lo recogen. Se confirma en el cajón del pedido.
+   */
+  | {
+      kind: "empacar"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      deliveryType: DeliveryType
+      courier: string | null
+      agency: string | null
+      slot: string | null
+      deliverOn: string | null
+    }
+  /**
+   * «Elegir repartidor»: sale hoy en reparto propio y gestorIA no encontró a nadie (decisión 24:
+   * solo va a «Te toca» si no hay nadie libre). Lo que gestorIA asigna sola no llega aquí.
+   */
+  | {
+      kind: "repartidor"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      zone: string | null
+      slot: string | null
+      deliverOn: string | null
+    }
   /** Se acabó y alguien lo pidió: cuando entre, Sofi le avisa sola. «Registrar una entrada». */
   | {
       kind: "reponer"
@@ -103,7 +137,77 @@ export interface WaitingElsewhere {
   chats: { conversationId: string; customer: string | null; reason: string | null; at: Date }[]
 }
 
-async function paymentsToConfirm(tx: Db, storeId: string): Promise<ToDoItem[]> {
+interface PackRow extends Record<string, unknown> {
+  id: string
+  number: number
+  customer_name: string
+  delivery_type: DeliveryType
+  delivery_zone: string | null
+  courier: string | null
+  agency: string | null
+  slot_start: number | null
+  slot_end: number | null
+  deliver_on: string | null
+  looked: boolean
+}
+
+/**
+ * Lo que está «Preparando» y le toca a una persona: empacarlo (si se sabe con quién sale) o elegir
+ * quién lo lleva (si es reparto propio y gestorIA, a su hora, no encontró a nadie). Con `orderId`,
+ * solo ese pedido.
+ */
+async function preparingToDo(
+  tx: Db,
+  storeId: string,
+  today: string,
+  orderId?: string,
+): Promise<ToDoItem[]> {
+  const rows = (await tx.execute<PackRow>(sql`
+    select o.id, o.number, o.customer_name, o.delivery_type, o.delivery_zone,
+      coalesce(a.name, c.name) as courier, o.agency, o.slot_start, o.slot_end,
+      o.deliver_on::text as deliver_on,
+      exists (select 1 from order_event e where e.order_id = o.id
+        and e.auto_key = 'preparando:' || o.deliver_on::text) as looked
+    from sale_order o
+    left join store_courier c on c.id = o.courier_id
+    left join account_copy a on a.user_id = c.user_id
+    where o.store_id = ${storeId} and o.test = false
+      and ${stepSql("o", today)} = 'preparando'
+      ${orderId ? sql`and o.id = ${orderId}` : sql``}
+    order by o.deliver_on, o.slot_start nulls last, o.number`)) as PackRow[]
+  const items: ToDoItem[] = []
+  for (const o of rows) {
+    const slot =
+      o.slot_start === null || o.slot_end === null
+        ? null
+        : slotLabel({ start: o.slot_start, end: o.slot_end })
+    const base = { orderId: o.id, number: pad(o.number), customer: o.customer_name, slot }
+    if (o.delivery_type === "DeliveryModeOwnFleet" && !o.courier) {
+      // Antes de su hora gestorIA todavía lo puede asignar: no le toca a nadie todavía.
+      if (o.looked)
+        items.push({
+          kind: "repartidor",
+          when: "hoy",
+          ...base,
+          zone: o.delivery_zone,
+          deliverOn: o.deliver_on,
+        })
+      continue
+    }
+    items.push({
+      kind: "empacar",
+      when: "hoy",
+      ...base,
+      deliveryType: o.delivery_type,
+      courier: o.courier,
+      agency: o.agency,
+      deliverOn: o.deliver_on,
+    })
+  }
+  return items
+}
+
+async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Promise<ToDoItem[]> {
   const rows = await tx
     .select({
       orderId: saleOrder.id,
@@ -121,6 +225,7 @@ async function paymentsToConfirm(tx: Db, storeId: string): Promise<ToDoItem[]> {
         eq(orderPayment.storeId, storeId),
         eq(orderPayment.status, "por_confirmar"),
         eq(saleOrder.test, false),
+        orderId ? eq(saleOrder.id, orderId) : undefined,
       ),
     )
     .orderBy(asc(orderPayment.createdAt))
@@ -137,7 +242,7 @@ async function paymentsToConfirm(tx: Db, storeId: string): Promise<ToDoItem[]> {
   }))
 }
 
-async function missedOrders(tx: Db, storeId: string): Promise<ToDoItem[]> {
+async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<ToDoItem[]> {
   const rows = await tx.execute<{
     id: string
     number: number
@@ -154,6 +259,7 @@ async function missedOrders(tx: Db, storeId: string): Promise<ToDoItem[]> {
       where order_id = o.id and action = 'no_entregado'
       order by seq desc limit 1) e on true
     where o.store_id = ${storeId} and o.test = false and ${missedSql("o")}
+      ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by o.deliver_on nulls first, o.number`)
   return [...rows].map((o) => ({
     kind: "no_entregado",
@@ -220,11 +326,24 @@ async function waitingChats(tx: Db, storeId: string): Promise<WaitingElsewhere["
   return rows
 }
 
-/** «Te toca»: lo que puede resolver quien lo ve, en el orden de ahora, hoy y sin apuro. */
-export async function toDoIn(tx: Db, storeId: string, seat: StoreSeat): Promise<ToDoItem[]> {
+/**
+ * «Te toca»: lo que puede resolver quien lo ve, en el orden de ahora, hoy y sin apuro. Solo lo que
+ * necesita a una persona (confirmar una captura, empacar, elegir repartidor si nadie está libre y
+ * los casos raros): lo que gestorIA o Sofi hacen solas no entra.
+ */
+export async function toDoIn(
+  tx: Db,
+  storeId: string,
+  seat: StoreSeat,
+  now = new Date(),
+): Promise<ToDoItem[]> {
   const items: ToDoItem[] = []
   if (can(seat, "pagos.confirmar")) items.push(...(await paymentsToConfirm(tx, storeId)))
-  if (can(seat, "entregas")) items.push(...(await missedOrders(tx, storeId)))
+  if (can(seat, "entregas")) {
+    items.push(...(await missedOrders(tx, storeId)))
+    const { today } = await storeClockIn(tx, storeId, now)
+    items.push(...(await preparingToDo(tx, storeId, today)))
+  }
   if (can(seat, "caja"))
     for (const group of await cashToReceiveIn(tx, storeId))
       items.push({
@@ -244,6 +363,45 @@ export async function toDoIn(tx: Db, storeId: string, seat: StoreSeat): Promise<
   }
   if (can(seat, "configuracion")) items.push(...(await toRestock(tx, storeId)))
   return items
+}
+
+/** El rol de quien pide en la tienda (el de la transacción); null si no es del equipo. */
+async function roleIn(tx: Db, storeId: string): Promise<StoreRole | null> {
+  const [row] = await tx.execute<{ role: StoreRole }>(sql`
+    select role from store_member
+    where store_id = ${storeId} and user_id = current_setting('app.user_id', true)`)
+  return row?.role ?? null
+}
+
+/**
+ * Lo que le toca a quien mira un pedido: el botón principal de su página (decisión 27), de la misma
+ * función que «Te toca». Null si no le toca nada a esa persona (lo que avanza solo, o lo que su rol
+ * no resuelve). Lo pide el detalle del pedido, en la transacción de quien lo abre.
+ */
+export async function orderToDoIn(
+  tx: Db,
+  storeId: string,
+  orderId: string,
+  now = new Date(),
+): Promise<ToDoItem | null> {
+  const role = await roleIn(tx, storeId)
+  if (!role) return null
+  if (can(role, "pagos.confirmar")) {
+    const [pay] = await paymentsToConfirm(tx, storeId, orderId)
+    if (pay) return pay
+  }
+  if (can(role, "entregas")) {
+    const [missed] = await missedOrders(tx, storeId, orderId)
+    if (missed) return missed
+    const { today } = await storeClockIn(tx, storeId, now)
+    const [prepare] = await preparingToDo(tx, storeId, today, orderId)
+    if (prepare) return prepare
+  }
+  if (can(role, "ventas.atender")) {
+    const short = (await paidWithoutStockIn(tx, storeId)).find((o) => o.orderId === orderId)
+    if (short) return { kind: "stock", when: "hoy", ...short }
+  }
+  return null
 }
 
 /**
@@ -284,7 +442,7 @@ export async function storeHome(appDb: Db, person: Person, storeId: string, now 
         due: totals ? pending.due : null,
         leaves: await leavesTodayIn(tx, storeId, today),
       },
-      toDo: await toDoIn(tx, storeId, seat),
+      toDo: await toDoIn(tx, storeId, seat, now),
       waiting,
       setup: can(seat, "configuracion") ? await setupIn(tx, storeId, now) : null,
     }

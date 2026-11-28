@@ -2,6 +2,7 @@ import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./acuerdo.js"
 import { createApp } from "./app.js"
+import { runOrderRound } from "./automatico.js"
 import { runPushRound, webPushSender } from "./avisos.js"
 import { reviewAccountCopies } from "./cuenta.js"
 import { readEnv } from "./env.js"
@@ -98,6 +99,24 @@ async function renewLinks() {
 }
 setTimeout(() => void renewLinks(), 120_000).unref()
 setInterval(() => void renewLinks(), HOUR).unref()
+
+// Lo que los pedidos hacen solos (lienzo de Pedidos, tablero 14): cada 5 minutos, en un solo
+// servidor a la vez, pasan a «Preparando» los del día (desde las 8 a. m. de cada tienda) con el
+// repartidor de siempre, se anula lo separado que venció sin pago y Sofi recuerda los links que
+// vencen en 3 horas. Cada cosa pasa una sola vez por pedido.
+async function orders() {
+  try {
+    const run = await withSessionLock(ownerDb, "gestoria_pedidos", () => runOrderRound(ownerDb))
+    if (run && (run.prepared || run.cancelled || run.reminded))
+      console.log(
+        `gestoria-api: pedidos, ${run.prepared} a Preparando (${run.assigned} con repartidor), ${run.cancelled} anulado(s) por vencer, ${run.reminded} recordatorio(s)`,
+      )
+  } catch (error) {
+    console.error("gestoria-api: la vuelta de los pedidos falló", error)
+  }
+}
+setTimeout(() => void orders(), 45_000).unref()
+setInterval(() => void orders(), 5 * 60_000).unref()
 
 // Argos (B5): cada 15 minutos mira las tiendas con Sofi encendida y le encarga los seguimientos.
 // Si hay dos servidores, corre en uno solo (candado de la base).

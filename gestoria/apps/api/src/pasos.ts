@@ -1,0 +1,538 @@
+import type { DeliveryType, OrderState, PaymentCollection } from "@gestoria/db"
+import { type SQL, sql } from "drizzle-orm"
+import { ARGOS_ACTOR, GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
+import { formatMoney } from "./dinero.js"
+import { addDays, momentWords, startOfDay } from "./hora.js"
+
+/**
+ * El paso que ve la tienda (lienzo de Pedidos, tableros 5 y 14; ADR 0241). La base guarda pocos
+ * estados (`sale_order.state`) y no se le agregan: lo que ve la tienda sale del estado, del día de la
+ * entrega en la hora de la tienda (`hora.ts`), de «Se lo di a…» (`packed_at`) y de su historia. Lo
+ * calcula siempre el servidor, en un solo lugar: esta expresión para listas, filtros y conteos
+ * (`stepSql`) y su gemela para un pedido (`stepOf`), que una prueba compara. La pantalla no lo
+ * calcula.
+ *
+ * - «Por pagar»: espera su pago. Uno que se paga al recibir, antes de su día, también: el cobro «Al
+ *   recibir» se dice aparte. Nunca «Pagado» sin un pago confirmado.
+ * - «Pago por confirmar»: una captura (o un link que no coincide) espera a una persona.
+ * - «Pagado»: tiene un pago confirmado (o no debe nada) y su día todavía no llega.
+ * - «Preparando»: su día llegó (hoy o ya pasó) y nadie lo entregó todavía a quien lo lleva.
+ * - «Por salir»: con «Se lo di a…»: lo tiene el repartidor, o está listo para la agencia o para que lo
+ *   recojan.
+ * - «En camino», «Entregado» y «Anulado»: los de la base.
+ * - «No se entregó» (una salida del camino): volvió sin entregar, no salió otra vez y su nuevo día
+ *   todavía no llega; ese día vuelve a «Preparando».
+ */
+export const ORDER_STEPS = [
+  "por_pagar",
+  "por_confirmar",
+  "pagado",
+  "preparando",
+  "por_salir",
+  "en_camino",
+  "entregado",
+  "anulado",
+  "no_entregado",
+] as const
+export type OrderStep = (typeof ORDER_STEPS)[number]
+
+/** El camino normal, en orden: los siete pasos que ve la tienda. Las salidas van aparte. */
+export const PATH = [
+  "por_pagar",
+  "por_confirmar",
+  "pagado",
+  "preparando",
+  "por_salir",
+  "en_camino",
+  "entregado",
+] as const satisfies readonly OrderStep[]
+export type PathStep = (typeof PATH)[number]
+
+/** Lo que hace falta saber de un pedido para decir su paso. */
+export interface StepFacts {
+  state: OrderState
+  deliverOn: string | null
+  packedAt: Date | string | null
+  /** Volvió sin entregar y todavía no sale otra vez (`missedSql`). */
+  missed: boolean
+  /** Tiene un pago confirmado, o no debe nada (un cambio que no cuesta). */
+  settled: boolean
+}
+
+/** El paso de un pedido, con «hoy» de la tienda. Es la gemela de `stepSql`. */
+export function stepOf(facts: StepFacts, today: string): OrderStep {
+  if (facts.state !== "por_salir") return facts.state
+  if (facts.packedAt) return "por_salir"
+  const arrived = facts.deliverOn !== null && facts.deliverOn <= today
+  if (facts.missed && !arrived) return "no_entregado"
+  if (arrived) return "preparando"
+  return facts.settled ? "pagado" : "por_pagar"
+}
+
+/**
+ * Si un pedido (`o`, el alias de `sale_order`) volvió sin entregar y todavía no sale otra vez: está
+ * «Por salir» y lo último entre «Salió» y «No se entregó» de su historia es «No se entregó». Lo
+ * usan el paso, Inicio y su cifra «Sale hoy».
+ */
+export function missedSql(o: string): SQL {
+  const a = sql.raw(o)
+  // Sin «Salió» ni «No se entregó» la subconsulta da null: `coalesce` deja siempre sí o no, para
+  // que `not missedSql(…)` cuente los que nunca salieron.
+  return sql`(${a}.state = 'por_salir' and coalesce((
+    select e.action from order_event e
+    where e.order_id = ${a}.id and e.action in ('salio', 'no_entregado')
+    order by e.seq desc limit 1), '') = 'no_entregado')`
+}
+
+/** Si un pedido (`o`, el alias de `sale_order`) tiene un pago confirmado o no debe nada. */
+export function settledSql(o: string): SQL {
+  const a = sql.raw(o)
+  return sql`(${a}.total_cents <= 0 or exists (
+    select 1 from order_payment p where p.order_id = ${a}.id and p.status = 'confirmado'))`
+}
+
+/**
+ * El paso de cada pedido (`o`, el alias de `sale_order`) en una consulta: para listas, filtros y
+ * conteos. Es la gemela de `stepOf`.
+ */
+export function stepSql(o: string, today: string): SQL {
+  const a = sql.raw(o)
+  return sql`(case
+    when ${a}.state <> 'por_salir' then ${a}.state
+    when ${a}.packed_at is not null then 'por_salir'
+    when ${missedSql(o)} and (${a}.deliver_on is null or ${a}.deliver_on > ${today}::date)
+      then 'no_entregado'
+    when ${a}.deliver_on <= ${today}::date then 'preparando'
+    when ${settledSql(o)} then 'pagado'
+    else 'por_pagar' end)`
+}
+
+/* --------------------------------------------------------------- los filtros de la lista */
+
+/**
+ * Los filtros que comparten Pedidos y Despachos (decisión 3 del lienzo de Pedidos): el día, el
+ * canal, el origen, el repartidor y el cobro, además de la etapa. Cada uno es una expresión sobre
+ * `o` (el alias de `sale_order`), así la lista filtra y cuenta con la misma regla.
+ */
+export const DAY_OPTIONS = ["hoy", "manana", "antes", "despues", "sin"] as const
+export type DayOption = (typeof DAY_OPTIONS)[number]
+
+/** El día de la entrega contado desde hoy (el de la tienda): hoy, mañana, ya pasó, más adelante o sin día. */
+export function daySql(o: string, today: string): SQL {
+  const a = sql.raw(o)
+  return sql`(case
+    when ${a}.deliver_on is null then 'sin'
+    when ${a}.deliver_on = ${today}::date then 'hoy'
+    when ${a}.deliver_on = ${addDays(today, 1)}::date then 'manana'
+    when ${a}.deliver_on < ${today}::date then 'antes'
+    else 'despues' end)`
+}
+
+export const ORIGIN_OPTIONS = ["sofi", "equipo"] as const
+export type OriginOption = (typeof ORIGIN_OPTIONS)[number]
+
+/**
+ * De dónde vino (solo información, decisión 1: el 1 % no lo mira): Sofi o el equipo. El catálogo y
+ * la campaña de Argos se suman aquí cuando existan, con su marca en el pedido.
+ */
+export function originSql(o: string): SQL {
+  const a = sql.raw(o)
+  return sql`(case when ${a}.created_by = ${SOFI_ACTOR} then 'sofi' else 'equipo' end)`
+}
+
+/** Quién lo lleva, para filtrar: el repartidor, «por agencia» o «sin repartidor». Un recojo, nada. */
+export function courierSql(o: string): SQL {
+  const a = sql.raw(o)
+  return sql`(case
+    when ${a}.courier_id is not null then ${a}.courier_id::text
+    when ${a}.delivery_type = 'DeliveryModeOwnFleet' then 'sin'
+    when ${a}.delivery_type = 'OnSitePickup' then null
+    else 'agencia' end)`
+}
+
+export const CHARGE_OPTIONS = ["al_recibir", "pagado", "falta"] as const
+export type ChargeOption = (typeof CHARGE_OPTIONS)[number]
+
+/**
+ * El cobro, del saldo único (`order_balance`): «Pagado» si no debe nada con todo confirmado, «Al
+ * recibir» si lo cobra quien lo entrega y, si no, «Falta cobrar». Un anulado, nada.
+ */
+export function chargeSql(o: string): SQL {
+  const a = sql.raw(o)
+  return sql`(case
+    when ${a}.state = 'anulado' then null
+    when (select b.paid from order_balance b where b.order_id = ${a}.id) then 'pagado'
+    when ${a}.payment_collection = 'al_recibir' then 'al_recibir'
+    else 'falta' end)`
+}
+
+/**
+ * Las etapas de la lista (las pestañas, decisión 11): cada una es un grupo de pasos. «Cambios y
+ * devoluciones» son los pedidos que salieron de uno entregado, o que tienen uno.
+ */
+export const ORDER_VIEWS = {
+  abiertos: [
+    "por_pagar",
+    "por_confirmar",
+    "pagado",
+    "preparando",
+    "por_salir",
+    "en_camino",
+    "no_entregado",
+  ],
+  por_cobrar: ["por_pagar", "por_confirmar"],
+  por_preparar: ["pagado", "preparando", "por_salir", "no_entregado"],
+  en_camino: ["en_camino"],
+  entregados: ["entregado"],
+  anulados: ["anulado"],
+  vueltas: null,
+  todos: null,
+} as const satisfies Record<string, readonly OrderStep[] | null>
+export type OrderView = keyof typeof ORDER_VIEWS
+
+export function viewSql(o: string, view: OrderView, today: string): SQL {
+  const a = sql.raw(o)
+  if (view === "todos") return sql`true`
+  if (view === "vueltas")
+    return sql`(${a}.exchange_of_id is not null or exists (
+      select 1 from sale_order x where x.exchange_of_id = ${a}.id))`
+  return sql`${stepSql(o, today)} in (${sql.join(
+    ORDER_VIEWS[view].map((step) => sql`${step}`),
+    sql`, `,
+  )})`
+}
+
+/* --------------------------------------------------------- quién y cuándo de cada paso */
+
+/** Quién hizo o hará cada cosa, siempre con su nombre (tablero 5). */
+export type StepActor =
+  | "sofi"
+  | "argos"
+  | "pasarela"
+  | "repartidor"
+  | "persona"
+  | "clienta"
+  | "gestoria"
+
+export interface StepWho {
+  actor: StepActor
+  /** «Sofi», «gestorIA», «Rosa Quispe», «Carla», «La pasarela». */
+  name: string
+}
+
+/** Un paso hecho: quién y cuándo. */
+export interface StepDone extends StepWho {
+  at: string
+}
+
+/** Lo que falta: quién lo moverá, cuándo (en palabras y, si es una hora exacta, la hora) y qué. */
+export interface StepNext extends StepWho {
+  when: string
+  at: string | null
+  text: string
+  /** El paso del camino que mueve. */
+  step: PathStep | null
+}
+
+export interface PathItem {
+  step: PathStep
+  /** Hecho, el de ahora, lo que falta, o lo que no llegó (un anulado). */
+  status: "hecho" | "ahora" | "falta" | "no_llego"
+  done: StepDone | null
+  next: StepNext | null
+}
+
+/** Lo que el pedido sabe de sí para decir sus pasos y lo que falta. */
+export interface PathInput {
+  step: OrderStep
+  number: string
+  customerName: string
+  createdAt: Date
+  deliverOn: string | null
+  deliveryType: DeliveryType
+  deliveryZone: string | null
+  slotLabel: string | null
+  courierName: string | null
+  agency: string | null
+  paymentCollection: PaymentCollection
+  heldUntil: Date | null
+  linkUrl: string | null
+  linkExpiresAt: Date | null
+  /** Lo que falta cobrar y si hay algo por confirmar (`order_balance`). */
+  dueCents: number
+  pendingCents: number
+  currency: string
+  /** Hubo una captura (o un link que no coincidió): el paso «Pago por confirmar» aplica. */
+  hadReceipt: boolean
+  /** Algún pago, de lo que sea. */
+  anyPayment: boolean
+  events: {
+    action: string
+    detail: Record<string, unknown>
+    createdAt: Date
+    actorUserId: string | null
+    actorName: string | null
+  }[]
+  today: string
+  timeZone: string
+  now: Date
+}
+
+/** La hora de la tienda a la que gestorIA pasa a «Preparando» lo que sale ese día. */
+export const PREPARE_HOUR = 8
+/** Cuánto antes de que venza el link lo recuerda Sofi (decisión 34). */
+export const REMIND_BEFORE_MS = 3 * 3_600_000
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** «Mañana a las 8 a. m.», «El viernes 28 a las 8 a. m.»: cuándo pasa a «Preparando». */
+export function prepareAt(timeZone: string, day: string): Date {
+  return new Date(startOfDay(timeZone, day).getTime() + PREPARE_HOUR * 3_600_000)
+}
+
+/** Quién hizo un paso de la historia, con su nombre. */
+function whoOf(
+  event: PathInput["events"][number],
+  input: Pick<PathInput, "customerName">,
+): StepWho {
+  if (event.actorUserId === null) return { actor: "pasarela", name: "La pasarela" }
+  if (event.actorUserId === GESTORIA_ACTOR) return { actor: "gestoria", name: "gestorIA" }
+  if (event.actorUserId === ARGOS_ACTOR) return { actor: "argos", name: "Argos" }
+  if (event.actorUserId === SOFI_ACTOR)
+    // La captura la manda la clienta; Sofi solo la anota.
+    return event.action === "comprobante"
+      ? { actor: "clienta", name: firstName(input.customerName) }
+      : { actor: "sofi", name: "Sofi" }
+  return { actor: "persona", name: event.actorName ?? "Alguien del equipo" }
+}
+
+/** Lo que completa cada paso en la historia. */
+function completes(step: PathStep, event: PathInput["events"][number]): boolean {
+  switch (step) {
+    case "por_pagar":
+      return event.action === "creado"
+    case "por_confirmar":
+      return (
+        event.action === "comprobante" ||
+        (event.action === "pago_link" && typeof event.detail.porRevisar === "string")
+      )
+    case "pagado":
+      return (
+        event.action === "pago_confirmado" ||
+        (event.action === "pago_link" && typeof event.detail.porRevisar !== "string")
+      )
+    case "preparando":
+      return event.action === "preparando"
+    case "por_salir":
+      return event.action === "empacado"
+    case "en_camino":
+      return event.action === "salio"
+    case "entregado":
+      return event.action === "entregado"
+  }
+}
+
+/**
+ * Los pasos que aplican a este pedido (como `caminoDe` del prototipo): sin «Pago por confirmar» si
+ * no hubo captura, sin «Pagado» ni «Pago por confirmar» en uno que se paga al recibir sin pagos, y
+ * sin «En camino» en un recojo en la tienda (no sale).
+ */
+export function pathStepsOf(input: PathInput): PathStep[] {
+  return PATH.filter((step) => {
+    if (step === "por_confirmar")
+      return input.hadReceipt || input.paymentCollection === "comprobante"
+    if (step === "pagado")
+      return !(input.paymentCollection === "al_recibir" && !input.anyPayment)
+    if (step === "en_camino") return input.deliveryType !== "OnSitePickup"
+    return true
+  })
+}
+
+/** El paso del camino en que está: una salida se ve en el paso al que volvió. */
+function placeOf(input: PathInput, path: PathStep[]): number {
+  if (input.step === "anulado") return -1
+  const step: PathStep =
+    input.step === "no_entregado"
+      ? input.anyPayment && path.includes("pagado")
+        ? "pagado"
+        : "por_pagar"
+      : input.step
+  const at = path.indexOf(step)
+  // Un paso que no aplica a este pedido (un recojo que de algún modo salió) cae en el siguiente.
+  return at >= 0 ? at : path.findIndex((s) => PATH.indexOf(s) > PATH.indexOf(step))
+}
+
+/**
+ * Lo que falta, en orden: quién lo va a mover y cuándo (`loQueFalta` del prototipo), sin lo que no
+ * aplica. Casi todo lo hace gestorIA o Sofi; a una persona le quedan confirmar una captura y
+ * empacar. Un anulado o un entregado no tienen nada por hacer.
+ */
+export function missingOf(input: PathInput): StepNext[] {
+  const { step } = input
+  if (step === "anulado" || step === "entregado") return []
+  const n = firstName(input.customerName)
+  const out: StepNext[] = []
+  const path = pathStepsOf(input)
+  const at = placeOf(input, path)
+  const before = (s: PathStep) => path.includes(s) && at < path.indexOf(s)
+  const money = (cents: number) => formatMoney(cents, input.currency)
+  const moto = input.deliveryType === "DeliveryModeOwnFleet"
+  const pickup = input.deliveryType === "OnSitePickup"
+  const rider = input.courierName
+  const slot = input.slotLabel ? `, ${input.slotLabel}` : ""
+  const where = input.deliveryZone ? ` (${input.deliveryZone}${slot})` : ""
+  const today = input.deliverOn === input.today
+  const day = input.deliverOn
+  const words = (at: Date) => upper(momentWords(input.timeZone, at, input.now))
+
+  if (step === "por_pagar" && input.paymentCollection !== "al_recibir") {
+    const until = input.linkUrl ? input.linkExpiresAt : input.heldUntil
+    const reminded = input.events.some((e) => e.action === "aviso" && e.detail.tipo === "recordatorio")
+    if (input.linkUrl && input.linkExpiresAt && !reminded)
+      out.push({
+        actor: "sofi",
+        name: "Sofi",
+        at: new Date(input.linkExpiresAt.getTime() - REMIND_BEFORE_MS).toISOString(),
+        when: words(new Date(input.linkExpiresAt.getTime() - REMIND_BEFORE_MS)),
+        text: "Le recuerda el link una sola vez, 3 horas antes de que venza. Nadie tiene que tocar nada.",
+        step: null,
+      })
+    out.push({
+      actor: input.linkUrl ? "pasarela" : "clienta",
+      name: input.linkUrl ? `${n} y la pasarela` : n,
+      at: until?.toISOString() ?? null,
+      when: until ? `Hasta ${momentWords(input.timeZone, until, input.now)}` : "Cuando pague",
+      text: input.linkUrl
+        ? `${n} paga en su link y la pasarela lo confirma sola.${until ? " Si no paga, se libera el producto y se anula solo." : ""}`
+        : `${n} paga y manda su captura.${input.heldUntil ? " Si no paga, se libera el producto y se anula solo." : ""}`,
+      step: input.linkUrl ? "pagado" : "por_confirmar",
+    })
+  }
+  if (step === "por_confirmar")
+    out.push({
+      actor: "persona",
+      name: "Una persona",
+      at: null,
+      when: "Ahora",
+      text: "Mira su app de Yape o Plin y confirma lo que llegó. Si falta algo, Sofi le cobra el resto.",
+      step: "pagado",
+    })
+  if (before("preparando")) {
+    const when = !day
+      ? "Cuando tenga día, a las 8 a. m."
+      : today
+        ? input.dueCents > 0 && input.paymentCollection !== "al_recibir"
+          ? "Hoy, al confirmar el pago"
+          : "Hoy"
+        : words(prepareAt(input.timeZone, day))
+    out.push({
+      actor: "gestoria",
+      name: "gestorIA",
+      at: day && !today ? prepareAt(input.timeZone, day).toISOString() : null,
+      when,
+      text: !moto
+        ? "Pasa a Preparando."
+        : rider
+          ? `Pasa a Preparando. Ya tiene a ${rider}${where}.`
+          : `Pasa a Preparando y asigna al repartidor de siempre${input.deliveryZone ? ` de ${input.deliveryZone}` : ""}${slot}.`,
+      step: "preparando",
+    })
+  }
+  if (before("por_salir"))
+    out.push({
+      actor: "persona",
+      name: "Una persona",
+      at: null,
+      when: `${!day ? "Ese día" : day <= input.today ? "Hoy" : words(prepareAt(input.timeZone, day)).replace(/ a las .*$/, "")}, antes de la franja`,
+      text: pickup
+        ? `Lo empaca y lo deja listo para que ${n} lo recoja.`
+        : !moto
+          ? `Lo empaca y lo deja listo para ${input.agency ?? "la agencia"}.`
+          : rider
+            ? `Lo empaca: «Empacar» abre lo que va en el paquete y ahí confirma «Listo: se lo di a ${rider}».`
+            : "Lo empaca y confirma «Listo» cuando se lo da al repartidor.",
+      step: "por_salir",
+    })
+  if (before("en_camino"))
+    out.push(
+      moto
+        ? {
+            actor: "repartidor",
+            name: rider ?? "El repartidor",
+            at: null,
+            when: "Al salir",
+            text: `Marca «Salió» y queda el aviso para ${n} con la franja y quién lo lleva.`,
+            step: "en_camino",
+          }
+        : {
+            actor: "persona",
+            name: "Una persona",
+            at: null,
+            when: "Al dejarlo en la agencia",
+            text: `Anota el número de ${input.agency ?? "la agencia"} y queda el aviso para ${n}.`,
+            step: "en_camino",
+          },
+    )
+  if (before("entregado") || step === "en_camino") {
+    const charge = input.dueCents > 0 && input.paymentCollection === "al_recibir"
+    out.push(
+      pickup
+        ? {
+            actor: "clienta",
+            name: n,
+            at: null,
+            when: "Al recogerlo en la tienda",
+            text: charge
+              ? `Paga ${money(input.dueCents)} al recogerlo y una persona marca «Entregado».`
+              : "Lo recoge y una persona marca «Entregado».",
+            step: "entregado",
+          }
+        : !moto
+          ? {
+              actor: "clienta",
+              name: n,
+              at: null,
+              when: "Al recogerlo",
+              text: "Lo recoge en la agencia y se marca «Entregado».",
+              step: "entregado",
+            }
+          : {
+              actor: "repartidor",
+              name: rider ?? "El repartidor",
+              at: null,
+              when: input.slotLabel ? `En la puerta, ${input.slotLabel}` : "En la puerta",
+              text: charge
+                ? `Cobra ${money(input.dueCents)} y marca «Entregado». Sin pago confirmado no se entrega.`
+                : "Marca «Entregado».",
+              step: "entregado",
+            },
+    )
+  }
+  return out
+}
+
+/**
+ * Los pasos del camino de un pedido, a lo ancho: el hecho, con quién y a qué hora (de su historia);
+ * el que falta, con quién lo va a mover y cuándo (`missingOf`). Lo de un anulado que nunca pasó,
+ * «no llegó».
+ */
+export function pathOf(input: PathInput): { steps: PathItem[]; missing: StepNext[] } {
+  const path = pathStepsOf(input)
+  const at = placeOf(input, path)
+  const missing = missingOf(input)
+  const cancelled = input.step === "anulado"
+  const delivered = input.step === "entregado"
+  const steps = path.map((step, i): PathItem => {
+    const event = input.events.findLast((e) => completes(step, e))
+    const done = event
+      ? { ...whoOf(event, input), at: event.createdAt.toISOString() }
+      : null
+    const next = missing.find((m) => m.step === step) ?? null
+    if (cancelled) return { step, status: done ? "hecho" : "no_llego", done, next: null }
+    if (i < at || (delivered && i === at)) return { step, status: "hecho", done, next: null }
+    if (i === at) return { step, status: "ahora", done, next }
+    return { step, status: "falta", done: null, next }
+  })
+  return { steps, missing }
+}

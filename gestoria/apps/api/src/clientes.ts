@@ -14,6 +14,8 @@ import {
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./cuenta.js"
+import { storeClockIn } from "./hora.js"
+import { type OrderStep, stepSql } from "./pasos.js"
 import { customerProfileIn } from "./perfil.js"
 import { balancesIn, unpaidBalance } from "./saldo.js"
 import { inStore, StoreError } from "./tiendas.js"
@@ -474,12 +476,15 @@ export async function customerDetail(
       )
       .orderBy(asc(customer.createdAt))
     const ids = members.map((m) => m.id)
+    const { today } = await storeClockIn(tx, storeId)
     const orders = await tx
       .select({
         id: saleOrder.id,
         customerId: saleOrder.customerId,
         number: saleOrder.number,
         state: saleOrder.state,
+        /** El paso que se ve (`pasos.ts`): el mismo de Pedidos. */
+        step: sql<OrderStep>`${stepSql("sale_order", today)}`,
         channel: saleOrder.channel,
         paymentCollection: saleOrder.paymentCollection,
         totalCents: saleOrder.totalCents,
@@ -673,6 +678,7 @@ export async function customerDetail(
         id: o.id,
         number: orderNumber(o.number),
         state: o.state as OrderState,
+        step: o.step,
         paymentCollection: o.paymentCollection as PaymentCollection,
         channel: o.channel,
         totalCents: o.totalCents,

@@ -316,6 +316,20 @@
       "when": 1795849090305,
       "tag": "0060_reglas_equipo_y_repartidores",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1795868943499,
+      "tag": "0080_el_pedido_por_dentro",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1795868983523,
+      "tag": "0081_reglas_el_pedido_por_dentro",
+      "breakpoints": true
     }
   ]
 }

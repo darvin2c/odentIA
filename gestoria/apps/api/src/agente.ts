@@ -13,10 +13,19 @@ export const SOFI_ACTOR = "agente:sofi"
 export const ARGOS_ACTOR = "agente:argos"
 export type AgentActor = typeof SOFI_ACTOR | typeof ARGOS_ACTOR
 
+/**
+ * gestorIA cuando hace algo sola en un pedido (lienzo de Pedidos, tablero 14; ADR 0241): pasarlo a
+ * «Preparando» el día de la entrega, asignar al repartidor de siempre o anular lo que venció sin
+ * pago. No es un agente ni una cuenta: lo escribe el sistema, con el dueño de la base, y en la
+ * historia se ve como «gestorIA».
+ */
+export const GESTORIA_ACTOR = "sistema:gestoria"
+
 /** El nombre con que se ve en la historia de un pedido o de una conversación. */
 export function agentName(actorUserId: string | null): string | null {
   if (actorUserId === SOFI_ACTOR) return "Sofi"
   if (actorUserId === ARGOS_ACTOR) return "Argos"
+  if (actorUserId === GESTORIA_ACTOR) return "gestorIA"
   return null
 }
 

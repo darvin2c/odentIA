@@ -27,7 +27,7 @@ import {
   storePaymentLink,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm"
+import { and, asc, count, eq, gte, inArray, isNull, lte, ne, type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
 import { agentName, SOFI_ACTOR } from "./agente.js"
 import { imageType } from "./catalogo.js"
@@ -36,6 +36,7 @@ import type { Person } from "./cuenta.js"
 import { formatMoney } from "./dinero.js"
 import { deliveryPriceOf, freeFromOf, payOnDeliveryOf } from "./entregas.js"
 import { storeClockIn } from "./hora.js"
+import { orderToDoIn } from "./inicio.js"
 import type { LinkAdapters, LinkApp } from "./link-de-pago.js"
 import {
   chargesOrders,
@@ -44,6 +45,24 @@ import {
   receiveTrialPayment,
   trialOf,
 } from "./pasarela.js"
+import {
+  CHARGE_OPTIONS,
+  type ChargeOption,
+  chargeSql,
+  courierSql,
+  DAY_OPTIONS,
+  daySql,
+  ORDER_VIEWS,
+  ORIGIN_OPTIONS,
+  type OrderStep,
+  type OrderView,
+  type OriginOption,
+  originSql,
+  pathOf,
+  stepOf,
+  stepSql,
+  viewSql,
+} from "./pasos.js"
 import { can } from "./permisos.js"
 import {
   autoUnitCents,
@@ -65,6 +84,7 @@ import {
 } from "./repartidores.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./saldo.js"
 import { openSecret } from "./secretos.js"
+import { availableOf, heldIn, holdUntil } from "./separar.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
 import { inStore, StoreError } from "./tiendas.js"
 
@@ -114,20 +134,8 @@ export function stockShortSql(o: string) {
     ) d group by d.variant_id having sum(d.q) <> 0)`
 }
 
-/**
- * Si un pedido (`o`, el alias de `sale_order`) volvió sin entregar y todavía no sale otra vez: está
- * «Por salir» y lo último entre «Salió» y «No se entregó» de su historia es «No se entregó». Lo
- * usan Inicio y su cifra «Sale hoy»; la pantalla del pedido lo lee igual de su historia.
- */
-export function missedSql(o: string) {
-  const a = sql.raw(o)
-  // Sin «Salió» ni «No se entregó» la subconsulta da null: `coalesce` deja siempre sí o no, para
-  // que `not missedSql(…)` cuente los que nunca salieron.
-  return sql`(${a}.state = 'por_salir' and coalesce((
-    select e.action from order_event e
-    where e.order_id = ${a}.id and e.action in ('salio', 'no_entregado')
-    order by e.seq desc limit 1), '') = 'no_entregado')`
-}
+/** «No se entregó» vive con el paso que se ve (`pasos.ts`); aquí sigue para quien ya lo usa. */
+export { missedSql } from "./pasos.js"
 
 /**
  * Los pedidos con su pago confirmado (todo o una parte) que no pueden salir: no alcanzaba el stock
@@ -373,8 +381,18 @@ interface Priced {
  * y el precio por cantidad. Lo usan el pedido y la lista para venderlo: el mismo precio en los dos.
  * Con `ids`, solo esas (también las quitadas, para decir que ya no se venden); sin ellos, las que
  * se venden.
+ *
+ * `stock` es lo que se puede vender: el del kardex menos lo separado por otros pedidos por pagar
+ * (`separar.ts`); `onHand` es el del kardex y `held`, lo separado. Con `exceptOrderId`, lo que
+ * separa ese pedido no cuenta (se está cambiando a sí mismo).
  */
-export async function variantPrices(tx: Db, storeId: string, today: string, ids?: string[]) {
+export async function variantPrices(
+  tx: Db,
+  storeId: string,
+  today: string,
+  ids?: string[],
+  options: { now?: Date; exceptOrderId?: string | null } = {},
+) {
   const rows = await tx
     .select({
       id: productVariant.id,
@@ -423,8 +441,15 @@ export async function variantPrices(tx: Db, storeId: string, today: string, ids?
     .where(inArray(productQuantityPrice.productId, productIds))
   const promoBy = new Map(promotions.map((p) => [p.productId, p]))
   const tiersBy = Map.groupBy(tiers, (t) => t.productId)
+  const held = await heldIn(tx, storeId, options.now ?? new Date(), {
+    variantIds: ids,
+    exceptOrderId: options.exceptOrderId,
+  })
   return rows.map((row) => ({
     ...row,
+    onHand: row.stock,
+    held: held.get(row.id) ?? 0,
+    stock: availableOf(row.stock, held.get(row.id) ?? 0),
     variantName: row.optionValues.join(" · ") || "Única",
     promotion: promoBy.get(row.productId)?.name ?? null,
     pricing: {
@@ -452,6 +477,7 @@ async function priceOrder(
    * stock no frena (lo que el pedido ya tiene fuera cuenta; si falta, queda «falta stock»).
    */
   change: { collection: PaymentCollection } | null = null,
+  options: { now?: Date } = {},
 ): Promise<{ ok: true; priced: Priced } | { ok: false; fields: Record<string, string> }> {
   const fields: Record<string, string> = {}
   const ids = input.lines.map((line) => line.variantId)
@@ -459,7 +485,7 @@ async function priceOrder(
     if (ids.indexOf(line.variantId) !== i)
       fields[`lines.${i}.variantId`] = "Ya está en el pedido: cambia su cantidad"
   })
-  const rows = await variantPrices(tx, storeId, today, ids)
+  const rows = await variantPrices(tx, storeId, today, ids, { now: options.now })
   const byId = new Map(rows.map((row) => [row.id, row]))
   // El precio por cantidad cuenta lo que se compra del producto, sumando sus variantes.
   const bought = new Map<string, number>()
@@ -478,7 +504,13 @@ async function priceOrder(
     if (row.removedAt) fields[`lines.${i}.variantId`] = "Esa variante ya no se vende"
     else if (!change && row.stock < line.quantity)
       fields[`lines.${i}.quantity`] =
-        row.stock === 0 ? "Está agotado" : `Quedan ${row.stock}: registra una entrada si hay más`
+        row.held > 0
+          ? row.stock === 0
+            ? "Está separado para otro pedido por pagar"
+            : `Quedan ${row.stock} libres: lo demás está separado para otro pedido por pagar`
+          : row.stock === 0
+            ? "Está agotado"
+            : `Quedan ${row.stock}: registra una entrada si hay más`
     const auto = autoUnitCents(row.pricing, bought.get(row.productId) ?? 0)
     lines.push({
       quantity: line.quantity,
@@ -619,6 +651,28 @@ export async function logEvent(
   await tx.insert(orderEvent).values({ storeId, orderId, actorUserId, action, detail })
 }
 
+/**
+ * Anota lo que gestorIA o Sofi hacen solas, con su clave: si esa clave ya está en el pedido, no anota
+ * nada y devuelve false (ya se hizo). Solo el sistema la escribe, con el dueño de la base
+ * (`0081_reglas_el_pedido_por_dentro.sql`).
+ */
+export async function logOnce(
+  tx: Db,
+  storeId: string,
+  orderId: string,
+  actorUserId: string,
+  action: OrderEventAction,
+  autoKey: string,
+  detail: Record<string, unknown> = {},
+): Promise<boolean> {
+  const rows = await tx
+    .insert(orderEvent)
+    .values({ storeId, orderId, actorUserId, action, detail, autoKey })
+    .onConflictDoNothing({ target: [orderEvent.orderId, orderEvent.autoKey] })
+    .returning({ id: orderEvent.id })
+  return rows.length > 0
+}
+
 type Notice =
   | "resumen"
   | "link"
@@ -629,6 +683,9 @@ type Notice =
   | "anulado"
   | "cambiado"
   | "cambio"
+  // Lo que Sofi escribe sola (ADR 0241): el recordatorio del link y el cobro de lo que falta.
+  | "recordatorio"
+  | "resto"
 
 /**
  * Un aviso al cliente. Queda en la historia del pedido con lo que diría; hoy no sale (B2 lo
@@ -653,8 +710,15 @@ export async function notifyCustomer(
     text?: string
     /** La persona lo abrió en el WhatsApp de su celular para enviarlo ella. */
     opened?: boolean
+    /** El recordatorio: el nombre de la clienta y hasta cuándo está separado, en palabras. */
+    name?: string
+    until?: string
+    /** El resto sin link: por qué medio lo paga. */
+    method?: string
+    /** Lo que Sofi escribe sola lleva su clave: una vez por pedido (`logOnce`). */
+    autoKey?: string
   } = {},
-) {
+): Promise<string | null> {
   const n = pad(order.number)
   const total = formatMoney(order.totalCents, currency)
   const text: Record<Notice, string> = {
@@ -674,22 +738,44 @@ export async function notifyCustomer(
       ? `Cambiamos tu pedido ${n}. Nuevo total: ${total}. Falta pagar ${formatMoney(extra.dueCents, currency)}.`
       : `Cambiamos tu pedido ${n}. Nuevo total: ${total}.`,
     cambio: extra.text ?? `Tu cambio quedó anotado en el pedido ${n}.`,
+    recordatorio: `Hola${extra.name ? ` ${extra.name}` : ""}, tu pedido ${n} (${total}) sigue separado hasta ${extra.until ?? "hoy"}. Lo pagas aquí: ${extra.url ?? ""}`,
+    resto: extra.url
+      ? `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: lo pagas aquí: ${extra.url}`
+      : `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: puedes pagarlo por ${extra.method ?? "el mismo medio"} y enviarnos la captura.`,
   }
-  await logEvent(tx, order.storeId, order.id, actorUserId, "aviso", {
+  const detail = {
     tipo: kind,
     texto: text[kind],
     enviado: false,
     motivo: NOT_SENT,
     ...(extra.opened ? { abierto: true } : {}),
-  })
+  }
+  if (extra.autoKey && actorUserId) {
+    const done = await logOnce(
+      tx,
+      order.storeId,
+      order.id,
+      actorUserId,
+      "aviso",
+      extra.autoKey,
+      detail,
+    )
+    return done ? text[kind] : null
+  }
+  await logEvent(tx, order.storeId, order.id, actorUserId, "aviso", detail)
   return text[kind]
 }
 
 /* ---------------------------------------------------------------------- armar un pedido */
 
+/** Los pedidos nuevos de una tienda, de a uno: hasta que termine la transacción que lo toma. */
+export async function lockStoreOrders(tx: Db, storeId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`pedido:${storeId}`}))`)
+}
+
 /** El número del pedido nuevo: sigue al último de la tienda; dos pedidos a la vez esperan su turno. */
 export async function nextNumber(tx: Db, storeId: string): Promise<number> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`pedido:${storeId}`}))`)
+  await lockStoreOrders(tx, storeId)
   const [last] = await tx
     .select({ number: sql<number>`coalesce(max(${saleOrder.number}), 0)` })
     .from(saleOrder)
@@ -722,7 +808,10 @@ export async function createOrderIn(
   const now = options.now ?? new Date()
   const { currency } = await storeRow(tx, storeId)
   const today = options.today ?? (await todayIn(tx, storeId, now))
-  const result = await priceOrder(tx, storeId, currency, input, today)
+  // Dos pedidos a la vez esperan su turno desde aquí: lo que queda libre (el stock menos lo
+  // separado) se cuenta y se separa sin que otro se meta entre medio.
+  await lockStoreOrders(tx, storeId)
+  const result = await priceOrder(tx, storeId, currency, input, today, null, { now })
   if (!result.ok)
     throw new StoreError(
       400,
@@ -746,12 +835,16 @@ export async function createOrderIn(
       customerName: "Escribe el nombre de la clienta",
     })
   const number = await nextNumber(tx, storeId)
+  const state = payment.collection === "al_recibir" ? "por_salir" : "por_pagar"
   const [order] = await tx
     .insert(saleOrder)
     .values({
       storeId,
       number,
-      state: payment.collection === "al_recibir" ? "por_salir" : "por_pagar",
+      state,
+      // Por pagar, separa lo suyo 24 horas (o lo que vale su precio negociado): no se le vende a
+      // otra clienta mientras tanto. Uno de prueba no separa stock real.
+      heldUntil: state === "por_pagar" && !options.test ? holdUntil(now, expiresAt) : null,
       channel: input.channel,
       conversationId: options.conversationId ?? null,
       customerId: client?.id ?? null,
@@ -826,6 +919,8 @@ export async function createOrderIn(
     paymentCollection: order!.paymentCollection,
     totalCents: q.totalCents,
     priceExpiresAt: order!.priceExpiresAt,
+    /** Hasta cuándo queda separado lo que lleva; null si no separa. */
+    heldUntil: order!.heldUntil,
   }
 }
 
@@ -844,59 +939,138 @@ export async function createOrder(
 
 /* ------------------------------------------------------------------ la lista y el detalle */
 
+/**
+ * Lo que se pide a la lista de pedidos (lienzo de Pedidos, decisiones 3, 11 y 32): la etapa
+ * (`vista`) y los filtros Día, Canal, Origen, Repartidor y Cobro, con la misma definición que usa
+ * Despachos (`pasos.ts`), y lo que se busca. `filtro` es el de la lista de antes: se sigue aceptando.
+ */
+export const orderListQuery = z.object({
+  filtro: z.enum(Object.keys(ORDER_FILTERS) as [OrderFilter, ...OrderFilter[]]).optional(),
+  vista: z.enum(Object.keys(ORDER_VIEWS) as [OrderView, ...OrderView[]]).optional(),
+  dia: z.enum(DAY_OPTIONS).optional(),
+  canal: z.enum(ORDER_CHANNELS).optional(),
+  origen: z.enum(ORIGIN_OPTIONS).optional(),
+  /** Un repartidor (su id), «agencia» o «sin». */
+  rep: z.union([z.uuid(), z.enum(["agencia", "sin"])]).optional(),
+  cobro: z.enum(CHARGE_OPTIONS).optional(),
+  /** El número, el nombre o el teléfono de la clienta. */
+  q: z.string().trim().max(60).optional(),
+})
+export type OrderListQuery = z.infer<typeof orderListQuery>
+
+/** Los filtros que se cuentan por opción, cada uno con su expresión sobre `o`. */
+type Facet = "dia" | "canal" | "origen" | "rep" | "cobro"
+const FACETS: Facet[] = ["dia", "canal", "origen", "rep", "cobro"]
+
+function facetSql(facet: Facet, today: string): SQL {
+  switch (facet) {
+    case "dia":
+      return daySql("o", today)
+    case "canal":
+      return sql`o.channel`
+    case "origen":
+      return originSql("o")
+    case "rep":
+      return courierSql("o")
+    case "cobro":
+      return chargeSql("o")
+  }
+}
+
 export async function listOrders(
   appDb: Db,
   person: Person,
   storeId: string,
-  filter: OrderFilter,
+  query: OrderListQuery = {},
   now = new Date(),
 ) {
   return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
     const today = await todayIn(tx, storeId, now)
-    const dueToday = and(inArray(saleOrder.state, TO_DELIVER), lte(saleOrder.deliverOn, today))
-    // Un pago que espera a una persona, en cualquier estado del pedido.
-    const toConfirm = sql`exists (select 1 from ${orderPayment} where ${orderPayment.orderId} = ${saleOrder.id} and ${orderPayment.status} = 'por_confirmar')`
-    const where = and(
-      eq(saleOrder.storeId, storeId),
-      inArray(saleOrder.state, ORDER_FILTERS[filter]),
-      filter === "hoy" ? dueToday : undefined,
-      filter === "por_confirmar" ? toConfirm : undefined,
-    )
-    const rows = await tx
-      .select({
-        id: saleOrder.id,
-        number: saleOrder.number,
-        state: saleOrder.state,
-        channel: saleOrder.channel,
-        customerName: saleOrder.customerName,
-        totalCents: saleOrder.totalCents,
-        paymentName: saleOrder.paymentName,
-        paymentCollection: saleOrder.paymentCollection,
-        deliveryName: saleOrder.deliveryName,
-        deliveryZone: saleOrder.deliveryZone,
-        deliverOn: saleOrder.deliverOn,
-        priceExpiresAt: saleOrder.priceExpiresAt,
-        createdAt: saleOrder.createdAt,
-        test: saleOrder.test,
-        bySofi: sql<boolean>`${saleOrder.createdBy} = ${SOFI_ACTOR}`,
-        /** «Cambio del 0147»: el número del pedido entregado del que sale (tablero 17). */
-        exchangeOf: sql<
-          string | null
-        >`(select lpad(e.number::text, 4, '0') from sale_order e where e.id = ${saleOrder.exchangeOfId})`,
-      })
-      .from(saleOrder)
-      .where(where)
-      .orderBy(
-        ...(filter === "hoy" || filter === "para_entregar"
-          ? [asc(saleOrder.deliverOn), asc(saleOrder.number)]
-          : [desc(saleOrder.createdAt)]),
+    const filter = query.filtro ?? (query.vista ? null : "abiertos")
+    // Lo de antes: un estado de la base, «para entregar hoy» y «pago por confirmar».
+    const legacy = (f: OrderFilter | null) =>
+      f === null
+        ? sql`true`
+        : sql`o.state in (${sql.join(
+            ORDER_FILTERS[f].map((state) => sql`${state}`),
+            sql`, `,
+          )}) ${f === "hoy" ? sql`and o.state in ('por_salir', 'en_camino') and o.deliver_on <= ${today}::date` : sql``}
+          ${f === "por_confirmar" ? sql`and exists (select 1 from order_payment p where p.order_id = o.id and p.status = 'por_confirmar')` : sql``}`
+    const search = query.q
+      ? sql`(lpad(o.number::text, 4, '0') like ${`%${query.q.replace(/[%_\\]/g, "")}%`}
+          or o.customer_name ilike ${`%${query.q.replace(/[%_\\]/g, "")}%`}
+          or regexp_replace(coalesce(o.customer_phone, ''), '[^0-9]', '', 'g') like ${`%${query.q.replace(/[^0-9]/g, "") || "-"}%`})`
+      : sql`true`
+    // Todo lo pedido, menos el filtro que se está contando (así cada opción dice cuántos verías).
+    const where = (skip?: Facet | "vista") =>
+      sql.join(
+        [
+          sql`o.store_id = ${storeId}`,
+          legacy(filter),
+          search,
+          skip !== "vista" && query.vista ? viewSql("o", query.vista, today) : sql`true`,
+          ...FACETS.filter((facet) => facet !== skip && query[facet] !== undefined).map(
+            (facet) => sql`${facetSql(facet, today)} = ${query[facet]}`,
+          ),
+        ],
+        sql` and `,
       )
-      .limit(200)
-    const ids = rows.map((row) => row.id)
+    const byDay = filter === "hoy" || filter === "para_entregar"
+    const found = (await tx.execute<{
+      id: string
+      step: OrderStep
+      rep: string | null
+      cobro: ChargeOption | null
+      origen: OriginOption
+    }>(sql`
+      select o.id, ${stepSql("o", today)} as step, ${courierSql("o")} as rep,
+        ${chargeSql("o")} as cobro, ${originSql("o")} as origen
+      from sale_order o
+      where ${where()}
+      order by ${byDay ? sql`o.deliver_on asc nulls last, o.number asc` : sql`o.created_at desc`}
+      limit 200`)) as { id: string; step: OrderStep; rep: string | null; cobro: ChargeOption | null; origen: OriginOption }[]
+    const ids = found.map((row) => row.id)
+    const facts = new Map(found.map((row) => [row.id, row]))
+    const rows = ids.length
+      ? await tx
+          .select({
+            id: saleOrder.id,
+            number: saleOrder.number,
+            state: saleOrder.state,
+            channel: saleOrder.channel,
+            customerName: saleOrder.customerName,
+            totalCents: saleOrder.totalCents,
+            paymentName: saleOrder.paymentName,
+            paymentCollection: saleOrder.paymentCollection,
+            deliveryName: saleOrder.deliveryName,
+            deliveryType: saleOrder.deliveryType,
+            deliveryZone: saleOrder.deliveryZone,
+            deliverOn: saleOrder.deliverOn,
+            slotStart: saleOrder.slotStart,
+            slotEnd: saleOrder.slotEnd,
+            courierId: saleOrder.courierId,
+            agency: saleOrder.agency,
+            priceExpiresAt: saleOrder.priceExpiresAt,
+            heldUntil: saleOrder.heldUntil,
+            createdAt: saleOrder.createdAt,
+            createdBy: saleOrder.createdBy,
+            test: saleOrder.test,
+            bySofi: sql<boolean>`${saleOrder.createdBy} = ${SOFI_ACTOR}`,
+            /** «Cambio del 0147»: el número del pedido entregado del que sale (tablero 17). */
+            exchangeOf: sql<
+              string | null
+            >`(select lpad(e.number::text, 4, '0') from sale_order e where e.id = ${saleOrder.exchangeOfId})`,
+          })
+          .from(saleOrder)
+          .where(inArray(saleOrder.id, ids))
+      : []
+    const order = new Map(ids.map((id, i) => [id, i]))
+    rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
     const lines = ids.length
       ? await tx
           .select({
             orderId: saleOrderLine.orderId,
+            productId: saleOrderLine.productId,
             productName: saleOrderLine.productName,
             variantName: saleOrderLine.variantName,
             quantity: saleOrderLine.quantity,
@@ -920,50 +1094,140 @@ export async function listOrders(
           .orderBy(asc(orderPayment.reviewedAt))
       : []
     const balances = await balancesIn(tx, ids)
-    const counts = await tx
-      .select({ state: saleOrder.state, n: count() })
-      .from(saleOrder)
-      .where(eq(saleOrder.storeId, storeId))
-      .groupBy(saleOrder.state)
-    const [today_] = await tx
-      .select({ n: count() })
-      .from(saleOrder)
-      .where(and(eq(saleOrder.storeId, storeId), dueToday))
-    const [toConfirm_] = await tx
-      .select({ n: count() })
-      .from(saleOrder)
-      .where(and(eq(saleOrder.storeId, storeId), toConfirm))
-    const byState = Object.fromEntries(counts.map((c) => [c.state, c.n])) as Partial<
+    const linesBy = Map.groupBy(lines, (line) => line.orderId)
+    const confirmedBy = new Map(confirmed.map((c) => [c.orderId, c]))
+    // La foto del primer producto de cada pedido, si el catálogo la tiene.
+    const firstProducts = [...new Set(ids.map((id) => linesBy.get(id)?.[0]?.productId))].filter(
+      (id): id is string => Boolean(id),
+    )
+    const photos = firstProducts.length
+      ? await tx
+          .selectDistinctOn([productPhoto.productId], {
+            productId: productPhoto.productId,
+            id: productPhoto.id,
+          })
+          .from(productPhoto)
+          .where(and(eq(productPhoto.storeId, storeId), inArray(productPhoto.productId, firstProducts)))
+          .orderBy(productPhoto.productId, asc(productPhoto.position))
+      : []
+    const photoBy = new Map(photos.map((p) => [p.productId, p.id]))
+    const couriers = await courierNamesIn(tx, storeId)
+    const people = await namesOf(
+      tx,
+      rows.map((row) => row.createdBy),
+    )
+
+    // Lo de antes: cuántos hay en cada pestaña de la lista que ya existe.
+    const counted = (await tx.execute<{ state: OrderState; n: number }>(sql`
+      select o.state, count(*)::int as n from sale_order o where o.store_id = ${storeId}
+      group by o.state`)) as { state: OrderState; n: number }[]
+    const byState = Object.fromEntries(counted.map((c) => [c.state, Number(c.n)])) as Partial<
       Record<OrderState, number>
     >
     const total = (states: OrderState[]) => states.reduce((n, s) => n + (byState[s] ?? 0), 0)
-    const linesBy = Map.groupBy(lines, (line) => line.orderId)
-    const confirmedBy = new Map(confirmed.map((c) => [c.orderId, c]))
+    const countWhere = async (condition: SQL) =>
+      Number(
+        (
+          (await tx.execute<{ n: number }>(sql`
+            select count(*)::int as n from sale_order o where o.store_id = ${storeId} and ${condition}`)) as {
+            n: number
+          }[]
+        )[0]?.n ?? 0,
+      )
+
+    // Cuántos hay en cada etapa con los filtros puestos, y cuántos en cada opción de cada filtro.
+    const steps = (await tx.execute<{ step: OrderStep; n: number }>(sql`
+      select ${stepSql("o", today)} as step, count(*)::int as n from sale_order o
+      where ${where("vista")} group by 1`)) as { step: OrderStep; n: number }[]
+    const perStep = new Map(steps.map((row) => [row.step, Number(row.n)]))
+    const views = Object.fromEntries(
+      await Promise.all(
+        (Object.keys(ORDER_VIEWS) as OrderView[]).map(async (view) => {
+          const inView = ORDER_VIEWS[view]
+          if (view === "todos") return [view, [...perStep.values()].reduce((a, b) => a + b, 0)]
+          if (inView === null)
+            return [view, await countWhere(sql`${where("vista")} and ${viewSql("o", view, today)}`)]
+          return [view, inView.reduce((n, step) => n + (perStep.get(step) ?? 0), 0)]
+        }),
+      ),
+    ) as Record<OrderView, number>
+    const facets = {} as Record<Facet, { value: string; label?: string; count: number }[]>
+    for (const facet of FACETS) {
+      const counts = (await tx.execute<{ value: string | null; n: number }>(sql`
+        select ${facetSql(facet, today)} as value, count(*)::int as n from sale_order o
+        where ${where(facet)} group by 1`)) as { value: string | null; n: number }[]
+      const countOf = new Map(counts.map((row) => [row.value, Number(row.n)]))
+      const fixed: Record<Exclude<Facet, "rep">, readonly string[]> = {
+        dia: DAY_OPTIONS,
+        canal: ORDER_CHANNELS,
+        origen: ORIGIN_OPTIONS,
+        cobro: CHARGE_OPTIONS,
+      }
+      facets[facet] =
+        facet === "rep"
+          ? [
+              // Cada repartidor que lleva algo de lo que se mira, por agencia y sin repartidor.
+              ...counts
+                .filter((row) => row.value && row.value !== "agencia" && row.value !== "sin")
+                .map((row) => ({
+                  value: row.value!,
+                  label: couriers.get(row.value!) ?? "Repartidor",
+                  count: Number(row.n),
+                }))
+                .sort((a, b) => a.label.localeCompare(b.label, "es")),
+              { value: "agencia", count: countOf.get("agencia") ?? 0 },
+              { value: "sin", count: countOf.get("sin") ?? 0 },
+            ]
+          : fixed[facet].map((value) => ({ value, count: countOf.get(value) ?? 0 }))
+    }
+
     return {
       /** El día de hoy en la tienda: con él se dice «hoy», «mañana» o «ayer». */
       today,
-      orders: rows.map((row) => {
+      orders: rows.map(({ createdBy, slotStart, slotEnd, ...row }) => {
         const own = linesBy.get(row.id) ?? []
         const paid = confirmedBy.get(row.id)
         const balance = balances.get(row.id) ?? unpaidBalance(row.totalCents)
+        const fact = facts.get(row.id)!
+        const firstProduct = own[0]?.productId
+        const slot = slotStart === null || slotEnd === null ? null : { start: slotStart, end: slotEnd }
         return {
           ...row,
           number: pad(row.number),
-          lines: own.map(({ orderId: _, ...line }) => line),
+          /** El paso que se ve (`pasos.ts`): el mismo del pedido, Despachos e Inicio. */
+          step: fact.step,
+          /** El cobro, del saldo único: «al_recibir», «pagado» o «falta»; null si se anuló. */
+          charge: fact.cobro,
+          /** De dónde vino: Sofi o el equipo, con su nombre (solo información). */
+          origin: originOf(createdBy, people.get(createdBy) ?? null),
+          /** La foto del primer producto, si el catálogo la tiene. */
+          photoId: firstProduct ? (photoBy.get(firstProduct) ?? null) : null,
+          slot: slot ? { ...slot, label: slotLabel(slot) } : null,
+          courierName: row.courierId ? (couriers.get(row.courierId) ?? null) : null,
+          lines: own.map(({ orderId: _, productId: _p, ...line }) => line),
           confirmedBy: paid ? (paid.kind === "link" ? "el link" : paid.name) : null,
           balance,
           paid: balance.paid,
         }
       }),
+      /** Lo de la lista de antes: cuántos hay en cada una de sus pestañas. */
       counts: {
         abiertos: total(OPEN),
-        por_confirmar: toConfirm_?.n ?? 0,
+        por_confirmar: await countWhere(
+          sql`exists (select 1 from order_payment p where p.order_id = o.id and p.status = 'por_confirmar')`,
+        ),
         por_pagar: total(["por_pagar"]),
         para_entregar: total(TO_DELIVER),
-        hoy: today_?.n ?? 0,
+        hoy: await countWhere(
+          sql`o.state in ('por_salir', 'en_camino') and o.deliver_on <= ${today}::date`,
+        ),
         entregados: total(["entregado"]),
         anulados: total(["anulado"]),
       } satisfies Record<OrderFilter, number>,
+      /** Cuántos hay en cada etapa, con los filtros puestos. */
+      views,
+      /** Cada opción de cada filtro con cuántos verías al elegirla (con lo demás puesto). */
+      facets,
     }
   })
 }
@@ -1158,15 +1422,78 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
     .where(eq(orderRefund.orderId, order.id))
     .orderBy(asc(orderRefund.createdAt))
   const slot = slotOf(order)
+  const courierName = order.courierId
+    ? ((await courierNamesIn(tx, storeId)).get(order.courierId) ?? null)
+    : null
+  // El paso que se ve (`pasos.ts`), con la hora de la tienda, y quién y cuándo de cada uno.
+  const { timeZone, today } = await storeClockIn(tx, storeId)
+  const last = events.findLast((e) => e.action === "salio" || e.action === "no_entregado")
+  const step = stepOf(
+    {
+      state: order.state,
+      deliverOn: order.deliverOn,
+      packedAt: order.packedAt,
+      missed: order.state === "por_salir" && last?.action === "no_entregado",
+      settled: order.totalCents <= 0 || payments.some((p) => p.status === "confirmado"),
+    },
+    today,
+  )
+  const actorNames = await namesOf(tx, [order.createdBy, order.packedBy])
+  const path = pathOf({
+    step,
+    number: pad(order.number),
+    customerName: order.customerName,
+    createdAt: order.createdAt,
+    deliverOn: order.deliverOn,
+    deliveryType: order.deliveryType,
+    deliveryZone: order.deliveryZone,
+    slotLabel: slot ? slotLabel(slot) : null,
+    courierName,
+    agency: order.agency,
+    paymentCollection: order.paymentCollection,
+    heldUntil: order.heldUntil,
+    linkUrl: order.linkExpiresAt && order.linkExpiresAt.getTime() <= now ? null : order.linkUrl,
+    linkExpiresAt: order.linkExpiresAt,
+    dueCents: balance.dueCents,
+    pendingCents: balance.pendingCents,
+    currency: (await storeRow(tx, storeId)).currency,
+    hadReceipt: payments.some(
+      (p) => p.kind === "comprobante" || (p.kind === "link" && p.status !== "confirmado"),
+    ),
+    anyPayment: payments.length > 0,
+    events: events.map((e) => ({
+      action: e.action,
+      detail: e.detail,
+      createdAt: e.createdAt,
+      actorUserId: e.actorUserId,
+      actorName: e.actorName,
+    })),
+    today,
+    timeZone,
+    now: new Date(now),
+  })
   return {
     ...rest,
     number: pad(order.number),
+    /**
+     * El paso que se ve (`pasos.ts`): el mismo de la lista, Despachos e Inicio. La pantalla no lo
+     * calcula.
+     */
+    step,
+    /** Los pasos del camino, a lo ancho: el hecho con quién y cuándo, el que falta con quién y cuándo. */
+    path: path.steps,
+    /** Lo que falta, en orden: quién lo moverá y cuándo. */
+    missing: path.missing,
+    /** De dónde vino: Sofi o el equipo, con su nombre (solo información). */
+    origin: originOf(order.createdBy, actorNames.get(order.createdBy) ?? null),
+    /** «Se lo di a…»: quién lo empacó. */
+    packedByName: order.packedBy ? (actorNames.get(order.packedBy) ?? null) : null,
+    /** Lo que le toca a quien lo mira (el botón principal), de la misma función que «Te toca». */
+    toDo: await orderToDoIn(tx, storeId, order.id),
     /** Su franja, «9–13 h»; null: sin franja. */
     slot: slot ? { ...slot, label: slotLabel(slot) } : null,
     /** Quién lo lleva. */
-    courierName: order.courierId
-      ? ((await courierNamesIn(tx, storeId)).get(order.courierId) ?? null)
-      : null,
+    courierName,
     /** «Cambio del 0147»: el pedido entregado del que sale. */
     exchangeOf: from ? { id: from.id, number: pad(from.number) } : null,
     /** «Cambio en el 0171»: los cambios que salieron de este pedido. */
@@ -1215,6 +1542,29 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
       byLink: actorUserId === null,
     })),
   }
+}
+
+/** El nombre de cada cuenta, por su id (los de Sofi, Argos y gestorIA no son cuentas). */
+async function namesOf(tx: Db, ids: (string | null)[]): Promise<Map<string, string>> {
+  const people = [...new Set(ids)].filter((id): id is string => Boolean(id && !agentName(id)))
+  const rows = people.length
+    ? await tx
+        .select({ userId: accountCopy.userId, name: accountCopy.name })
+        .from(accountCopy)
+        .where(inArray(accountCopy.userId, people))
+    : []
+  return new Map(rows.map((row) => [row.userId, row.name]))
+}
+
+/**
+ * De dónde vino un pedido (decisión 32): lo armó Sofi o lo anotó alguien del equipo, con su nombre.
+ * Es solo información: el 1 % no lo mira. El catálogo y la campaña de Argos se suman aquí cuando
+ * existan, con su marca en el pedido (como `originSql` de `pasos.ts`).
+ */
+export type OrderOrigin = { kind: "sofi" } | { kind: "equipo"; name: string | null }
+
+export function originOf(createdBy: string, name: string | null): OrderOrigin {
+  return createdBy === SOFI_ACTOR ? { kind: "sofi" } : { kind: "equipo", name }
 }
 
 export async function orderDetail(appDb: Db, person: Person, storeId: string, orderId: string) {
@@ -1291,6 +1641,16 @@ async function setState(tx: Db, order: OrderRow, state: OrderState, extra: Parti
     .update(saleOrder)
     .set({ state, updatedAt: new Date(), ...extra })
     .where(eq(saleOrder.id, order.id))
+}
+
+/**
+ * Lo que vuelve atrás de «Se lo di a…»: si el pedido estaba empacado, deja de estarlo (cambió su
+ * día, su repartidor o lo que lleva, o volvió sin entregar) y su historia lo dice.
+ */
+function unpackOf(order: Pick<OrderRow, "packedAt">) {
+  return order.packedAt
+    ? { set: { packedAt: null, packedBy: null }, detail: { desempacado: true } }
+    : { set: {}, detail: {} }
 }
 
 async function saleLines(tx: Db, orderId: string) {
@@ -1641,7 +2001,7 @@ export async function undoPayment(
       if (!order.test)
         back = await cancelSale(tx, storeId, person.userId, stockReference(order.number))
       state = "por_confirmar"
-      await setState(tx, order, state)
+      await setState(tx, order, state, unpackOf(order).set)
     }
     await logEvent(tx, storeId, orderId, person.userId, "pago_deshecho", {
       monto: payment.amountCents,
@@ -2071,7 +2431,12 @@ export async function changeOrderIn(
       // Lo negociado al cambiar vale 24 horas desde ahora, como al anotarlo.
       priceExpiresAt: q.negotiated ? negotiatedUntil(now) : null,
       deliverOn: input.deliverOn,
-      ...(linkGone ? { linkUrl: null, linkRef: null, linkExpiresAt: null } : {}),
+      ...(linkGone ? { linkUrl: null, linkRef: null, linkExpiresAt: null, linkCents: null } : {}),
+      // Otro precio acordado por 24 horas, en uno por pagar: lo separado dura lo mismo.
+      ...(q.negotiated && order.state === "por_pagar" && order.heldUntil
+        ? { heldUntil: new Date(Math.max(order.heldUntil.getTime(), negotiatedUntil(now)!.getTime())) }
+        : {}),
+      ...unpackOf(order).set,
       updatedAt: now,
     })
     .where(eq(saleOrder.id, orderId))
@@ -2113,6 +2478,7 @@ export async function changeOrderIn(
       : {}),
     ...(stockPending ? { faltaStock: true } : {}),
     ...(linkGone ? { linkAnterior: true } : {}),
+    ...unpackOf(order).detail,
   })
   if (q.totalCents !== order.totalCents)
     await notifyCustomer(
@@ -2239,11 +2605,18 @@ export async function markMissed(
     if (order.state !== "en_camino" && order.state !== "por_salir") throw stateError(order)
     await dayFromToday(tx, storeId, input.deliverOn)
     const move = await movedTo(tx, order, person.userId, input)
-    await setState(tx, order, "por_salir", { deliverOn: input.deliverOn, ...move.set })
+    // Volvió a la tienda: hay que dárselo otra vez a quien lo lleve.
+    const unpack = unpackOf(order)
+    await setState(tx, order, "por_salir", {
+      deliverOn: input.deliverOn,
+      ...move.set,
+      ...unpack.set,
+    })
     await logEvent(tx, storeId, orderId, person.userId, "no_entregado", {
       motivo: input.reason,
       dia: dayText(input.deliverOn),
       ...move.detail,
+      ...unpack.detail,
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -2266,15 +2639,21 @@ export async function reschedule(
         deliverOn: `Ya sale el ${dayText(input.deliverOn)}`,
       })
     if (order.deliverOn !== input.deliverOn) await dayFromToday(tx, storeId, input.deliverOn)
+    // Otro día u otro repartidor: lo empacado para ese viaje deja de estar «Por salir».
+    const unpack =
+      order.deliverOn !== input.deliverOn || move.detail.repartidor
+        ? unpackOf(order)
+        : unpackOf({ packedAt: null })
     await tx
       .update(saleOrder)
-      .set({ deliverOn: input.deliverOn, ...move.set, updatedAt: new Date() })
+      .set({ deliverOn: input.deliverOn, ...move.set, ...unpack.set, updatedAt: new Date() })
       .where(eq(saleOrder.id, orderId))
     await logEvent(tx, storeId, orderId, person.userId, "reprogramado", {
       ...(order.deliverOn !== input.deliverOn
         ? { dia: `${dayText(order.deliverOn)} → ${dayText(input.deliverOn)}` }
         : {}),
       ...move.detail,
+      ...unpack.detail,
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -2299,11 +2678,15 @@ export async function assignCourier(
       throw new StoreError(409, "NO_CHANGE", "Ya lo lleva esa persona", {
         courier: "Ya lo lleva esa persona",
       })
+    const unpack = unpackOf(order)
     await tx
       .update(saleOrder)
-      .set({ ...move.set, updatedAt: new Date() })
+      .set({ ...move.set, ...unpack.set, updatedAt: new Date() })
       .where(eq(saleOrder.id, orderId))
-    await logEvent(tx, storeId, orderId, person.userId, "repartidor", move.detail)
+    await logEvent(tx, storeId, orderId, person.userId, "repartidor", {
+      ...move.detail,
+      ...unpack.detail,
+    })
     return orderDetailIn(tx, storeId, orderId)
   })
 }
@@ -2322,7 +2705,7 @@ export async function unassignCourierIn(
 ): Promise<number> {
   const orders = await tx
     .update(saleOrder)
-    .set({ courierId: null, updatedAt: new Date() })
+    .set({ courierId: null, packedAt: null, packedBy: null, updatedAt: new Date() })
     .where(
       and(
         eq(saleOrder.storeId, storeId),
@@ -2369,6 +2752,70 @@ export async function setShipping(
       ...(shipping.agency ? { agencia: shipping.agency } : {}),
       ...(shipping.tracking ? { envio: shipping.tracking } : {}),
     })
+    return orderDetailIn(tx, storeId, orderId)
+  })
+}
+
+/**
+ * Lo que dice «Se lo di a…» según cómo sale (tablero 5): «se lo dio a Kevin», listo para la agencia
+ * o listo para que lo recojan.
+ */
+export function packedText(order: Pick<OrderRow, "deliveryType" | "agency">, courier: string | null) {
+  if (order.deliveryType === "OnSitePickup") return "Lo empacó: listo para que lo recojan"
+  if (order.deliveryType === "DeliveryModeOwnFleet")
+    return courier ? `Lo empacó y se lo dio a ${courier}` : "Lo empacó: listo para el repartidor"
+  return `Lo empacó: listo para ${order.agency ?? "la agencia"}`
+}
+
+/**
+ * «Empacar» (tablero 5, decisión 30): lo que pasa un pedido de «Preparando» a «Por salir». Lo
+ * confirma una persona con «entregas», en el cajón, con lo que va en el paquete a la vista. No es un
+ * estado nuevo: es su marca (`packed_at`) y su línea en la historia. Se puede antes de su día (nada
+ * se traba porque falte un paso) y se deshace con «Deshacer».
+ */
+export async function packOrder(appDb: Db, person: Person, storeId: string, orderId: string) {
+  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+    const order = await lockOrder(tx, storeId, orderId)
+    if (order.state !== "por_salir") throw stateError(order)
+    if (order.packedAt)
+      throw new StoreError(
+        409,
+        "ALREADY_PACKED",
+        `El pedido ${pad(order.number)} ya está empacado. Recarga para verlo.`,
+      )
+    const courier = order.courierId
+      ? ((await courierNamesIn(tx, storeId)).get(order.courierId) ?? null)
+      : null
+    const now = new Date()
+    await tx
+      .update(saleOrder)
+      .set({ packedAt: now, packedBy: person.userId, updatedAt: now })
+      .where(eq(saleOrder.id, orderId))
+    await logEvent(tx, storeId, orderId, person.userId, "empacado", {
+      texto: packedText(order, courier),
+      ...(courier ? { repartidor: courier } : {}),
+      ...(order.agency ? { agencia: order.agency } : {}),
+    })
+    return orderDetailIn(tx, storeId, orderId)
+  })
+}
+
+/** «Deshacer» de «Se lo di a…»: vuelve a «Preparando» (o a lo que era), mientras no salga. */
+export async function unpackOrder(appDb: Db, person: Person, storeId: string, orderId: string) {
+  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+    const order = await lockOrder(tx, storeId, orderId)
+    if (order.state !== "por_salir") throw stateError(order)
+    if (!order.packedAt)
+      throw new StoreError(
+        409,
+        "NOT_PACKED",
+        `El pedido ${pad(order.number)} no está empacado. Recarga para verlo.`,
+      )
+    await tx
+      .update(saleOrder)
+      .set({ packedAt: null, packedBy: null, updatedAt: new Date() })
+      .where(eq(saleOrder.id, orderId))
+    await logEvent(tx, storeId, orderId, person.userId, "empaque_deshecho")
     return orderDetailIn(tx, storeId, orderId)
   })
 }
@@ -2429,7 +2876,8 @@ export async function cancelOrderIn(
   actorUserId: string,
   orderId: string,
   reason: string,
-  options: { mayCancelPaid: boolean; notify?: boolean },
+  /** `auto`: lo anula gestorIA sola (lo separado venció sin pago), y su historia lo dice. */
+  options: { mayCancelPaid: boolean; notify?: boolean; auto?: boolean },
 ) {
   const order = await lockOrder(tx, storeId, orderId)
   if (order.state === "entregado" || order.state === "anulado") throw stateError(order)
@@ -2457,6 +2905,7 @@ export async function cancelOrderIn(
   const { currency } = await storeRow(tx, storeId)
   await logEvent(tx, storeId, orderId, actorUserId, "anulado", {
     motivo: reason,
+    ...(options.auto ? { solo: true } : {}),
     ...(paid ? { pagado: true } : {}),
     ...(returned > 0 ? { stockDevuelto: returned } : {}),
   })
@@ -2568,6 +3017,12 @@ export async function createPaymentLinkWith(
         "PRICE_EXPIRED",
         "El precio acordado venció (vale 24 horas). Si sigue en pie, usa «Cambiar» para volver a acordarlo.",
       )
+    if (order.heldUntil && order.heldUntil.getTime() <= now)
+      throw new StoreError(
+        409,
+        "HOLD_EXPIRED",
+        "Lo separado ya venció sin pago: gestorIA anula el pedido sola. Si la clienta lo sigue queriendo, anota otro.",
+      )
     const link = await linkStateIn(tx, storeId)
     if (!link || !deps.secretsKey)
       throw new StoreError(
@@ -2600,13 +3055,15 @@ export async function createPaymentLinkWith(
   })
   if ("url" in prepared) return { url: prepared.url }
   const { order, connection, name, currency, token } = prepared
+  // El link vence con lo separado (y con el precio negociado, que vence a la misma hora o antes).
+  const expiresAt = order.heldUntil ?? order.priceExpiresAt
   const link = await deps.adapters[connection.provider].create(token, {
     id: order.id,
     number: pad(order.number),
     storeName: name,
     totalCents: order.totalCents,
     currency,
-    expiresAt: order.priceExpiresAt,
+    expiresAt,
     notificationURL: linkNotificationURL(deps, storeId),
   })
   return run(async (tx) => {
@@ -2620,7 +3077,8 @@ export async function createPaymentLinkWith(
       .set({
         linkUrl: link.url,
         linkRef: link.ref,
-        linkExpiresAt: order.priceExpiresAt,
+        linkExpiresAt: expiresAt,
+        linkCents: order.totalCents,
         updatedAt: new Date(),
       })
       .where(eq(saleOrder.id, orderId))

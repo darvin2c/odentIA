@@ -1139,6 +1139,27 @@ export const saleOrder = pgTable(
     linkUrl: text("link_url"),
     linkRef: text("link_ref"),
     linkExpiresAt: timestamp("link_expires_at", { withTimezone: true }),
+    /**
+     * Por cuánto es el link vigente: el total, o lo que falta si se cobra el resto de un pago que
+     * no alcanzó (decisión 25 del lienzo de Pedidos). Nulo en los links de antes: eran por el total.
+     */
+    linkCents: integer("link_cents"),
+    /**
+     * Hasta cuándo está separado lo que lleva (lienzo de Pedidos, tablero 5): 24 horas desde que se
+     * anota, o lo que vale el precio negociado si vence antes. Mientras esté por pagar (o espere
+     * que una persona confirme su captura), no se le vende a otra clienta, sin moverlo en el kardex.
+     * Al vencer sin pago, gestorIA lo anula sola. Nulo: no separa (al recibir, de prueba y los de
+     * antes).
+     */
+    heldUntil: timestamp("held_until", { withTimezone: true }),
+    /**
+     * «Se lo di a…» (tablero 5): cuándo y quién lo empacó y se lo dio a quien lo lleva, o lo dejó
+     * listo para la agencia o para que lo recojan. Es lo que lo pasa de «Preparando» a «Por salir»,
+     * sin un estado nuevo. Se borra si vuelve atrás («Pasar a…», «No se entregó», «Cambiar», otro
+     * repartidor) o con «Deshacer».
+     */
+    packedAt: timestamp("packed_at", { withTimezone: true }),
+    packedBy: text("packed_by"),
     cancelReason: text("cancel_reason"),
     /**
      * Salió de «Probar a Sofi» (B5): es un pedido de verdad para ver el recorrido, pero no mueve
@@ -1180,6 +1201,10 @@ export const saleOrder = pgTable(
       sql`(${table.slotStart} is null) = (${table.slotEnd} is null) and (${table.slotStart} is null or (${table.slotStart} >= 0 and ${table.slotStart} < ${table.slotEnd} and ${table.slotEnd} <= 1440))`,
     ),
     check(
+      "sale_order_packed_check",
+      sql`(${table.packedAt} is null) = (${table.packedBy} is null) and (${table.linkCents} is null or ${table.linkCents} > 0)`,
+    ),
+    check(
       "sale_order_agency_check",
       sql`${table.agency} is null or char_length(btrim(${table.agency})) between 1 and 60`,
     ),
@@ -1205,6 +1230,10 @@ export const saleOrder = pgTable(
     }),
     index("sale_order_conversation_idx").on(table.conversationId),
     index("sale_order_state_idx").on(table.storeId, table.state, table.createdAt),
+    // Lo que la vuelta de gestorIA mira cada pocos minutos: lo separado que vence.
+    index("sale_order_held_idx")
+      .on(table.heldUntil)
+      .where(sql`state in ('por_pagar', 'por_confirmar') and held_until is not null`),
     // La ficha de la misma tienda (entrega 4).
     foreignKey({
       name: "sale_order_customer_fkey",
@@ -1552,6 +1581,12 @@ export const ORDER_EVENT_ACTIONS = [
   // y el dinero que la tienda devolvió de lo que sobra.
   "cambio",
   "dinero_devuelto",
+  // El pedido por dentro (lienzo de Pedidos, tableros 5 y 14): el día de la entrega pasa solo a
+  // «Preparando», «Se lo di a…» y su «Deshacer», y Sofi le cobra a la clienta lo que falta.
+  "preparando",
+  "empacado",
+  "empaque_deshecho",
+  "cobro_resto",
 ] as const
 export type OrderEventAction = (typeof ORDER_EVENT_ACTIONS)[number]
 
@@ -1567,10 +1602,17 @@ export const orderEvent = pgTable(
     actorUserId: text("actor_user_id"),
     action: text("action").$type<OrderEventAction>().notNull(),
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
+    /**
+     * Lo que gestorIA o Sofi hacen solas lleva su clave («preparando:2026-11-28», «recordatorio:…»):
+     * con ella, cada cosa pasa una sola vez en un pedido aunque la vuelta corra otra vez. Lo que hace
+     * una persona no lleva clave.
+     */
+    autoKey: text("auto_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("order_event_action_check", inList("action", ORDER_EVENT_ACTIONS)),
+    uniqueIndex("order_event_auto_key_uidx").on(table.orderId, table.autoKey),
     foreignKey({
       name: "order_event_order_fkey",
       columns: [table.storeId, table.orderId],

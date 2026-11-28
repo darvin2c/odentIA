@@ -3,6 +3,7 @@ import { type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./cuenta.js"
 import { addDays, storeClockIn } from "./hora.js"
+import { type OrderStep, stepSql } from "./pasos.js"
 import { pad } from "./pedidos.js"
 import { courierNamesIn, couriersIn, slotLabel, storeSlotsIn } from "./repartidores.js"
 import { balancesIn, unpaidBalance } from "./saldo.js"
@@ -59,6 +60,7 @@ interface Row extends Record<string, unknown> {
   id: string
   number: number
   state: OrderState
+  step: OrderStep
   customer_name: string
   customer_phone: string | null
   address: string
@@ -91,7 +93,7 @@ export async function dispatchBoard(
     const { timeZone, today } = await storeClockIn(tx, storeId, now)
     const chosen = day ?? today
     const rows = (await tx.execute<Row>(sql`
-      select o.id, o.number, o.state, o.customer_name, o.customer_phone, o.address,
+      select o.id, o.number, o.state, ${stepSql("o", today)} as step, o.customer_name, o.customer_phone, o.address,
         o.delivery_name, o.delivery_type, o.delivery_zone, o.deliver_on::text as deliver_on,
         o.slot_start, o.slot_end, o.courier_id, o.agency, o.tracking, o.total_cents,
         o.payment_name, o.payment_collection,
@@ -160,6 +162,8 @@ export async function dispatchBoard(
           id: row.id,
           number: pad(row.number),
           state: row.state,
+          /** El paso que se ve (`pasos.ts`): el mismo de Pedidos. */
+          step: row.step,
           customerName: row.customer_name,
           customerPhone: row.customer_phone,
           address: row.address,

@@ -158,13 +158,14 @@ import {
   deliverInput,
   type LinkDeps,
   listOrders,
+  orderListQuery,
+  packOrder,
+  unpackOrder,
   markDelivered,
   markMissed,
   markShipped,
   missedInput,
   noteSentByYou,
-  ORDER_FILTERS,
-  type OrderFilter,
   orderDetail,
   orderInput,
   previewChange,
@@ -805,11 +806,13 @@ export function createApp(deps: AppDeps) {
   })
 
   // Los pedidos (B4): armar, cobrar y entregar.
+  // La lista, con su etapa y los filtros Día, Canal, Origen, Repartidor y Cobro, contados aquí.
   app.get("/api/tiendas/:id/pedidos", async (c) => {
-    const filter = (c.req.query("filtro") ?? "abiertos") as OrderFilter
-    if (!Object.hasOwn(ORDER_FILTERS, filter))
-      throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
-    return c.json(await listOrders(deps.appDb, c.get("person"), c.req.param("id"), filter))
+    const parsed = orderListQuery.safeParse(
+      Object.fromEntries(Object.entries(c.req.query()).filter(([, value]) => value !== "")),
+    )
+    if (!parsed.success) throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
+    return c.json(await listOrders(deps.appDb, c.get("person"), c.req.param("id"), parsed.data))
   })
   app.get("/api/tiendas/:id/pedidos/para-vender", async (c) =>
     c.json(await sellable(deps.appDb, c.get("person"), c.req.param("id"))),
@@ -873,6 +876,15 @@ export function createApp(deps: AppDeps) {
       "content-security-policy": "default-src 'none'; sandbox",
       "cache-control": "private, max-age=86400, immutable",
     })
+  })
+  // «Se lo di a…» (empacar) y su «Deshacer»: lo que pasa un pedido de «Preparando» a «Por salir».
+  app.post("/api/tiendas/:id/pedidos/:orderId/empacado", async (c) => {
+    const { id, orderId } = c.req.param()
+    return c.json({ order: await packOrder(deps.appDb, c.get("person"), id, orderId) })
+  })
+  app.post("/api/tiendas/:id/pedidos/:orderId/empacado/deshacer", async (c) => {
+    const { id, orderId } = c.req.param()
+    return c.json({ order: await unpackOrder(deps.appDb, c.get("person"), id, orderId) })
   })
   app.post("/api/tiendas/:id/pedidos/:orderId/salio", async (c) => {
     const input = await bodyOf(c, shipInput)

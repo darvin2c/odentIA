@@ -13,6 +13,7 @@ import { agentStopIn } from "../acuerdo.js"
 import { agentName } from "../agente.js"
 import type { Person } from "../cuenta.js"
 import { storeClockIn } from "../hora.js"
+import { type OrderStep, stepSql } from "../pasos.js"
 import { pad } from "../pedidos.js"
 import { can, type StoreSeat } from "../permisos.js"
 import { balancesIn, unpaidBalance } from "../saldo.js"
@@ -338,11 +339,14 @@ async function viewIn(tx: Db, storeId: string, conversationId: string, role: Sto
     .from(conversationMessage)
     .where(eq(conversationMessage.conversationId, conversationId))
     .orderBy(asc(conversationMessage.seq))
+  const { today } = await storeClockIn(tx, storeId)
   const orders = await tx
     .select({
       id: saleOrder.id,
       number: saleOrder.number,
       state: saleOrder.state,
+      /** El paso que se ve (`pasos.ts`): el mismo de Pedidos. */
+      step: sql<OrderStep>`${stepSql("sale_order", today)}`,
       paymentCollection: saleOrder.paymentCollection,
       totalCents: saleOrder.totalCents,
       test: saleOrder.test,
