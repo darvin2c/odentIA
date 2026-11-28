@@ -46,6 +46,7 @@ import {
 import {
   dayText,
   firstPhotosIn,
+  lineName,
   NOT_SHIPPED,
   noticeText,
   pad,
@@ -394,6 +395,7 @@ export async function dispatchBoard(
       const own = linesBy.get(row.id) ?? []
       const first = own.find((line) => !line.gift) ?? own[0]
       const goes = NOT_SHIPPED.includes(row.state)
+      const pickup = pickups.get(row.id)
       // Lo que cobra en la puerta: lo que falta, menos el adelanto que paga antes con su link.
       const door = doorCentsOf(
         { state: row.state, advanceCents: row.advance_cents },
@@ -433,10 +435,7 @@ export async function dispatchBoard(
         /** Lo que no quiso o no pagó: el viaje que va a su saldo (0 si no se cobra). */
         tripCents: row.trip_cents,
         /** Un recojo (cambio o devolución): qué se recoge y por qué; null si no recoge nada. */
-        pickup: (() => {
-          const pickup = pickups.get(row.id)
-          return pickup ? { kind: pickup.kind, back: pickup.back, reason: pickup.reason } : null
-        })(),
+        pickup: pickup ? { kind: pickup.kind, back: pickup.back, reason: pickup.reason } : null,
         /** El cobro, del saldo único: «al_recibir», «pagado» o «falta». */
         charge: row.charge,
         /** Empacado: «Se lo di a…». */
@@ -450,7 +449,7 @@ export async function dispatchBoard(
               more: own.filter((line) => !line.gift).length - 1,
             }
           : null,
-        photoId: photoBy.get(first?.productId ?? pickups.get(row.id)?.productId ?? "") ?? null,
+        photoId: photoBy.get(first?.productId ?? pickup?.productId ?? "") ?? null,
         /** Todavía no salió: se puede pasar a otro día (y arrastrar). */
         movable: goes,
         /** El feriado de su día, si todavía no salió: «Quedó en un feriado». */
@@ -587,12 +586,7 @@ async function pickupsIn(tx: Db, orderIds: string[]) {
     const kase = caseBy.get(orderId)
     out.set(orderId, {
       kind: kase?.kind ?? "cambio",
-      back: own
-        .map(
-          (line) =>
-            `${line.productName}${line.variantName === "Única" ? "" : ` ${line.variantName}`}${line.quantity > 1 ? ` × ${line.quantity}` : ""}`,
-        )
-        .join(", "),
+      back: own.map(lineName).join(", "),
       reason: kase?.said ?? own[0]?.reason ?? null,
       productId: own[0]?.productId ?? "",
     })
