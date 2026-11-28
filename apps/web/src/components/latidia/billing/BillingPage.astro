@@ -7,7 +7,7 @@
 import Base from "../../../layouts/Base.astro"
 import { breadcrumbJsonLd, type FaqItem, faqJsonLd } from "../../../lib/faq"
 import { giftOf } from "../../../lib/pricing"
-import { ctaOf } from "../../../lib/site"
+import { ctaOf, inventoryHref } from "../../../lib/site"
 import FeatureGrid from "../../agents/FeatureGrid.astro"
 import SplitHero from "../../agents/SplitHero.astro"
 import CtaBand from "../../CtaBand.astro"
@@ -83,10 +83,10 @@ const outs = [
     row: ["Jeringa 5 ml · Hay 12 · Mínimo 20", "Pedir"],
     points: [
       "Cada servicio dice qué materiales usa, y salen de la sede al firmar la atención.",
-      "Las compras al proveedor, lo que llega con sus lotes y lo que está por vencer.",
-      "«Contar» a fin de mes. Y para empezar, «Pegar mi lista» desde tu Excel.",
-      "Lo que marcas «Se vende» entra al cobro con «Agregar producto».",
+      "Ves lo que hace falta y lo que venció en cada sede, y «Pedir lo que falta» arma la compra.",
+      "Compras, proveedores y pagos. Para empezar, «Pegar mi lista» desde tu Excel.",
     ],
+    link: { href: inventoryHref, label: "Todo el inventario" },
   },
   {
     kicker: "Honorarios",
@@ -193,6 +193,7 @@ const jsonLd = [breadcrumbJsonLd(Astro.site, trail), faqJsonLd(faq)]
               <ul>
                 {item.points.map((point) => <li>{point}</li>)}
               </ul>
+              {item.link && <a class="bp-out-more" href={item.link.href}>{item.link.label} <span aria-hidden="true">→</span></a>}
             </div>
           ))}
         </div>
@@ -252,6 +253,7 @@ const jsonLd = [breadcrumbJsonLd(Astro.site, trail), faqJsonLd(faq)]
   .bp-outs { padding: 104px 0; background: var(--bg); }
   .bp-outs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
   .bp-out { background: var(--paper); border: 1px solid var(--line); border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .bp-out-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: auto; font-weight: 700; }
   .bp-out-k { font-family: var(--agent-font); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--teal); }
   .bp-out h3 { font-size: 21px; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
   .bp-out-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; background: var(--bg); border-radius: 14px; padding: 12px 14px; font-size: 14px; }

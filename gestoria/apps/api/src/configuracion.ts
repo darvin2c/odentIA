@@ -16,7 +16,8 @@ import {
   storeInvitation,
   storeLink,
   storeMember,
-  storePaymentMethod,
+  type storePaymentMethod,
+  storeWhatsapp,
 } from "@gestoria/db"
 import { accountState } from "@odentia/contract"
 import { and, asc, count, countDistinct, eq, gt, isNull } from "drizzle-orm"
@@ -496,6 +497,13 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
           .from(agentGap)
           .where(and(eq(agentGap.storeId, storeId), isNull(agentGap.outcome)))
       : []
+    // El WhatsApp conectado: solo su número, para quien lo cambia (la clave nunca sale de aquí).
+    const [whatsapp] = seesSofi
+      ? await tx
+          .select({ displayNumber: storeWhatsapp.displayNumber })
+          .from(storeWhatsapp)
+          .where(eq(storeWhatsapp.storeId, storeId))
+      : []
     return {
       steps,
       brand: {
@@ -531,6 +539,7 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
         ? { enabled: agent?.enabled ?? false, tried: facts.triedSofi, toAnswer: gaps?.open ?? 0 }
         : null,
       plan: can(seat, "plan") ? await planLineIn(tx, storeId) : null,
+      whatsapp: seesSofi ? { displayNumber: whatsapp?.displayNumber ?? null } : null,
     }
   })
 }

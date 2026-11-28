@@ -18,6 +18,7 @@
       "/buscador",
       "/omnicanal",
       "/caja-y-cobros",
+      "/inventario-medico",
       "/reportes",
       "/portal-del-paciente",
       "/seguridad",
@@ -34,7 +35,13 @@
       "/aviso-legal",
       "/pe/libro-de-reclamaciones"
     ],
-    "own": ["/historia-clinica-electronica", "/receta-y-descanso-medico", "/agenda-medica", "/radiografias-y-ecografias"]
+    "own": [
+      "/historia-clinica-electronica",
+      "/receta-y-descanso-medico",
+      "/agenda-medica",
+      "/radiografias-y-ecografias",
+      "/inventario-medico"
+    ]
   },
   "optical": {
     "serves": [
@@ -53,6 +60,7 @@
       "/buscador",
       "/omnicanal",
       "/caja-y-cobros",
+      "/inventario-para-opticas",
       "/reportes",
       "/portal-del-cliente",
       "/seguridad",
@@ -67,6 +75,6 @@
       "/aviso-legal",
       "/pe/libro-de-reclamaciones"
     ],
-    "own": ["/agenda-para-opticas", "/pedidos-de-lentes", "/portal-del-cliente"]
+    "own": ["/agenda-para-opticas", "/pedidos-de-lentes", "/portal-del-cliente", "/inventario-para-opticas"]
   }
 }

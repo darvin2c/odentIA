@@ -19,7 +19,7 @@ import { ARGOS_NO_SHOWS, ARGOS_OWED, ARGOS_TOP_SALES } from "../../lib/argos-dem
 import { breadcrumbJsonLd, type FaqItem, faqJsonLd } from "../../lib/faq"
 import { PAGES } from "../../lib/pages-data"
 import { days } from "../../lib/pricing"
-import { AGENT_COLORS, ctaOf } from "../../lib/site"
+import { AGENT_COLORS, ctaOf, inventoryHref } from "../../lib/site"
 
 // latidIA y vistIA tienen la suya; odentIA la arma aquí.
 const Own = ofProduct({ dental: null, medical: AdminPage, optical: VistiaPage })
@@ -106,6 +106,8 @@ const jsonLd = [breadcrumbJsonLd(Astro.site, trail), faqJsonLd(faq)]
           <li>«¿Qué pacientes no han regresado en los últimos 6 meses?»</li>
           <li>«¿Cuántos pacientes llegaron desde Instagram?»</li>
         </ul>
+        <p>También de tu inventario: «¿Qué productos están por agotarse?» o «¿Cuáles son los 10 insumos más utilizados?».</p>
+        <a class="more" href={inventoryHref}>Ver el inventario →</a>
       </div>
       <figure class="ask-shot">
         <img

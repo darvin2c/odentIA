@@ -38,6 +38,7 @@ describe("las páginas de cada web", () => {
       "/historia-clinica-electronica",
       "/receta-y-descanso-medico",
       "/agenda-medica",
+      "/inventario-medico",
       "/reportes",
       "/contacto",
       "/presentacion",
@@ -57,6 +58,8 @@ describe("las páginas de cada web", () => {
       "/agenda-para-opticas",
       "/pedidos-de-lentes",
       "/portal-del-cliente",
+      "/inventario-dental",
+      "/inventario-para-opticas",
     ]) {
       expect(servesPage(path), path).toBe(false)
     }
@@ -71,6 +74,9 @@ describe("las páginas de cada web", () => {
     expect(servesPage("/agentes/recepcion")).toBe(true)
     expect(servesPage("/agentes/asistente-clinico")).toBe(true)
     expect(servesPage("/portal-del-paciente")).toBe(true)
+    expect(servesPage("/inventario-dental")).toBe(true)
+    // El resumen para las IA es un archivo: lo sirve cada web.
+    expect(servesPage("/llms.txt")).toBe(true)
     for (const path of [
       "/historia-clinica-electronica",
       "/receta-y-descanso-medico",
@@ -79,6 +85,8 @@ describe("las páginas de cada web", () => {
       "/agenda-para-opticas",
       "/pedidos-de-lentes",
       "/portal-del-cliente",
+      "/inventario-medico",
+      "/inventario-para-opticas",
     ])
       expect(servesPage(path), path).toBe(false)
   })
@@ -104,6 +112,7 @@ describe("las páginas de cada web", () => {
       "/pedidos-de-lentes",
       "/omnicanal",
       "/caja-y-cobros",
+      "/inventario-para-opticas",
       "/portal-del-cliente",
       "/reportes",
       "/seguridad",
@@ -132,6 +141,8 @@ describe("las páginas de cada web", () => {
       "/receta-y-descanso-medico",
       "/radiografias-y-ecografias",
       "/portal-del-paciente",
+      "/inventario-dental",
+      "/inventario-medico",
     ])
       expect(servesPage(path), path).toBe(false)
   })

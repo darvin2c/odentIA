@@ -1,0 +1,509 @@
+/**
+ * El WhatsApp de la tienda (B2) contra una base real, con Meta simulado (nunca la red): conectar
+ * revisa la clave y el número y no la devuelve; el aviso sin firma no se lee; cada mensaje entra
+ * una vez a la conversación de esa persona, con su foto; Sofi responde y su respuesta sale por la
+ * Cloud API dentro de las 24 horas; fuera de ellas, o si no se sabe si salió, no se reintenta.
+ *
+ * Esto prueba nuestro código con las formas que publica Meta, no una cuenta real de Meta.
+ */
+import { createHmac, randomBytes, randomUUID } from "node:crypto"
+import {
+  conversation,
+  conversationMessage,
+  conversationPhoto,
+  productPhoto,
+  store,
+  storeAgent,
+  storeMember,
+  storeWhatsapp,
+  whatsappSend,
+} from "@gestoria/db"
+import { startTestDb, type TestDb } from "@gestoria/db/testing"
+import { and, eq } from "drizzle-orm"
+import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
+import sharp from "sharp"
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
+import { createApp } from "./app.js"
+import type { ChatModel } from "./sofi/modelo.js"
+import { photoToKeep, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
+
+const ACCOUNT = "https://api.gestoria.test"
+const WEB = "https://app.gestoria.test"
+const SERVER = "https://servidor.gestoria.test"
+const APP_ID = "1470990151803975"
+const APP_SECRET = "secreto-de-la-app-de-prueba"
+const NUMBER_ID = "1379498931910941"
+const WABA_ID = "1120609920548058"
+const TOKEN = `EAAtoken${"x".repeat(40)}`
+const CUSTOMER = "51987654321"
+
+let db: TestDb
+let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"]
+let app: ReturnType<typeof createApp>
+const storeId = randomUUID()
+const base = `/api/tiendas/${storeId}`
+const people = {
+  rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
+  lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
+}
+type Who = keyof typeof people
+// biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
+type Json = Record<string, any>
+
+/** Lo que responde Meta, por dirección; y lo que se le pidió. */
+type Reply = (url: URL, init: RequestInit) => Response | Promise<Response>
+const meta = new Map<string, Reply>()
+const asked: { method: string; url: URL; body: unknown }[] = []
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
+const fakeFetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
+  const url = new URL(typeof input === "string" ? input : input instanceof URL ? input : input.url)
+  const method = init.method ?? "GET"
+  asked.push({
+    method,
+    url,
+    body: typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : null,
+  })
+  const reply = meta.get(`${method} ${url.pathname}`)
+  if (!reply) throw new Error(`Meta simulado no sabe ${method} ${url.pathname}`)
+  return reply(url, init)
+}) as typeof fetch
+
+function metaAsUsual() {
+  meta.clear()
+  meta.set("GET /v25.0/app", () => json({ id: APP_ID }))
+  meta.set("GET /v25.0/debug_token", () =>
+    json({
+      data: {
+        is_valid: true,
+        type: "USER",
+        expires_at: 0,
+        scopes: ["whatsapp_business_messaging"],
+      },
+    }),
+  )
+  meta.set(`GET /v25.0/${NUMBER_ID}`, () =>
+    json({
+      id: NUMBER_ID,
+      display_phone_number: "+1 555-198-2947",
+      verified_name: "Calzados Rosa",
+    }),
+  )
+  meta.set(`POST /v25.0/${WABA_ID}/subscribed_apps`, () => json({ success: true }))
+  let n = 0
+  meta.set(`POST /v25.0/${NUMBER_ID}/messages`, () =>
+    json({ messages: [{ id: `wamid.salio${++n}` }] }),
+  )
+}
+
+/** El modelo controlado: responde lo que cada prueba le pone. */
+const replies: string[] = []
+const model: ChatModel = {
+  name: "gpt-6-luna",
+  async complete() {
+    const content = replies.shift()
+    if (content === undefined) throw new Error("El modelo de prueba no tiene más respuestas")
+    return { content, toolCalls: [], usage: { input: 100, cached: 0, output: 10 } }
+  },
+}
+
+/** Lo que corre después de contestarle a Meta: cada prueba lo espera. */
+let background: Promise<void>[] = []
+const deps: WhatsAppDeps = {
+  app: { appId: APP_ID, appSecret: APP_SECRET, graphVersion: "v25.0" },
+  verifyToken: "token-de-la-suscripcion",
+  secretsKey: randomBytes(32),
+  fetch: fakeFetch,
+  track: (work) => {
+    background.push(work)
+  },
+}
+const settle = async () => {
+  const work = background
+  background = []
+  await Promise.all(work)
+}
+
+async function tokenFor(who: Who) {
+  const p = people[who]
+  const iat = Math.floor(Date.now() / 1000)
+  return new SignJWT({ email: p.email, emailVerified: true, name: p.name, image: null })
+    .setProtectedHeader({ alg: "EdDSA", kid: "k1" })
+    .setSubject(p.id)
+    .setIssuer(ACCOUNT)
+    .setAudience("gestoria")
+    .setIssuedAt(iat)
+    .setExpirationTime(iat + 900)
+    .sign(privateKey)
+}
+
+async function call(who: Who, method: string, path: string, body?: unknown) {
+  const response = await app.request(`${SERVER}${path}`, {
+    method,
+    headers: {
+      origin: WEB,
+      authorization: `Bearer ${await tokenFor(who)}`,
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  const text = await response.text()
+  return { status: response.status, json: (text ? JSON.parse(text) : {}) as Json }
+}
+
+/** Un aviso de Meta con un mensaje de la clienta, firmado como lo firma Meta (o no). */
+function notice(message: Json, sign = APP_SECRET) {
+  const body = JSON.stringify({
+    object: "whatsapp_business_account",
+    entry: [
+      {
+        id: WABA_ID,
+        changes: [
+          {
+            field: "messages",
+            value: {
+              messaging_product: "whatsapp",
+              metadata: { display_phone_number: "15551982947", phone_number_id: NUMBER_ID },
+              contacts: [{ profile: { name: "Valeria Núñez" }, wa_id: CUSTOMER }],
+              messages: [
+                { from: CUSTOMER, timestamp: `${Math.floor(Date.now() / 1000)}`, ...message },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  })
+  const signature = `sha256=${createHmac("sha256", sign).update(body, "utf8").digest("hex")}`
+  return app.request(`${SERVER}/avisos/whatsapp`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-hub-signature-256": signature },
+    body,
+  })
+}
+
+const connect = () =>
+  call("rosa", "POST", `${base}/whatsapp`, {
+    phoneNumberId: NUMBER_ID,
+    wabaId: WABA_ID,
+    accessToken: TOKEN,
+  })
+
+async function theConversation() {
+  const [conv] = await db.ownerDb
+    .select()
+    .from(conversation)
+    .where(and(eq(conversation.storeId, storeId), eq(conversation.channel, "whatsapp")))
+  return conv!
+}
+
+beforeAll(async () => {
+  db = await startTestDb()
+  const pair = await generateKeyPair("EdDSA", { crv: "Ed25519" })
+  privateKey = pair.privateKey
+  const jwk: JWK = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "k1" }
+  app = createApp({
+    appDb: db.appDb,
+    ownerDb: db.ownerDb,
+    account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
+    webURL: WEB,
+    model,
+    whatsapp: deps,
+  })
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  await db.ownerDb
+    .insert(store)
+    .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" })
+  await db.ownerDb.insert(storeMember).values([
+    { storeId, userId: "u-rosa", role: "owner" },
+    { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
+  ])
+  await db.ownerDb.insert(storeAgent).values({ storeId, enabled: true, updatedBy: "u-rosa" })
+}, 120_000)
+
+afterAll(async () => {
+  await db?.stop()
+})
+
+beforeEach(() => {
+  metaAsUsual()
+  asked.length = 0
+  replies.length = 0
+})
+
+describe("conectar el WhatsApp de la tienda", () => {
+  it("Ventas no lo conecta ni lo ve", async () => {
+    expect((await call("lucia", "GET", `${base}/whatsapp`)).status).toBe(403)
+    expect(
+      (
+        await call("lucia", "POST", `${base}/whatsapp`, {
+          phoneNumberId: NUMBER_ID,
+          wabaId: WABA_ID,
+          accessToken: TOKEN,
+        })
+      ).status,
+    ).toBe(403)
+    expect(asked).toHaveLength(0)
+  })
+
+  it("una clave de otra aplicación de Meta no se guarda y lo dice en su campo", async () => {
+    meta.set("GET /v25.0/app", () => json({ id: "999999999" }))
+    const sent = await connect()
+    expect(sent.status).toBe(400)
+    expect(sent.json.error.fields.accessToken).toContain("otra aplicación")
+    expect(await db.ownerDb.select().from(storeWhatsapp)).toHaveLength(0)
+  })
+
+  it("con los datos buenos queda conectado, suscrito y la clave no vuelve", async () => {
+    const sent = await connect()
+    expect(sent.status).toBe(200)
+    expect(sent.json).toEqual({ displayNumber: "+1 555-198-2947", verifiedName: "Calzados Rosa" })
+    expect(
+      asked.some((a) => a.method === "POST" && a.url.pathname.endsWith("/subscribed_apps")),
+    ).toBe(true)
+    const status = await call("rosa", "GET", `${base}/whatsapp`)
+    expect(status.json.connected).toMatchObject({
+      displayNumber: "+1 555-198-2947",
+      hint: TOKEN.slice(-4),
+    })
+    expect(JSON.stringify(status.json)).not.toContain(TOKEN)
+    const [row] = await db.ownerDb.select().from(storeWhatsapp)
+    expect(row?.accessTokenEnc).not.toContain(TOKEN)
+    const overview = await call("rosa", "GET", `${base}/configuracion/resumen`)
+    expect(overview.json.whatsapp).toEqual({ displayNumber: "+1 555-198-2947" })
+  })
+})
+
+describe("lo que llega por WhatsApp", () => {
+  it("Meta comprueba la dirección con su token, y solo con ese", async () => {
+    const ok = await app.request(
+      `${SERVER}/avisos/whatsapp?hub.mode=subscribe&hub.verify_token=token-de-la-suscripcion&hub.challenge=4242`,
+    )
+    expect(ok.status).toBe(200)
+    expect(await ok.text()).toBe("4242")
+    const bad = await app.request(
+      `${SERVER}/avisos/whatsapp?hub.mode=subscribe&hub.verify_token=otro&hub.challenge=4242`,
+    )
+    expect(bad.status).toBe(403)
+  })
+
+  it("un aviso sin la firma de la aplicación no se lee", async () => {
+    const response = await notice(
+      { id: "wamid.falso", type: "text", text: { body: "hola" } },
+      "otra-clave",
+    )
+    expect(response.status).toBe(401)
+    await settle()
+    expect(await db.ownerDb.select().from(conversationMessage)).toHaveLength(0)
+  })
+
+  it("el mensaje entra a su conversación una vez, Sofi responde y sale por WhatsApp", async () => {
+    replies.push("¡Hola Valeria! Déjame ver si la tenemos en tu talla.")
+    const first = await notice({
+      id: "wamid.uno",
+      type: "text",
+      text: { body: "¿Tienen la blanca en 37?" },
+    })
+    expect(first.status).toBe(200)
+    await settle()
+    // Meta reintenta el mismo aviso: no entra otra vez ni Sofi vuelve a responder.
+    expect(
+      (await notice({ id: "wamid.uno", type: "text", text: { body: "¿Tienen la blanca en 37?" } }))
+        .status,
+    ).toBe(200)
+    await settle()
+    const conv = await theConversation()
+    expect(conv.externalThreadId).toBe(`wa:${CUSTOMER}`)
+    expect(conv.customerName).toBe("Valeria Núñez")
+    const messages = await db.ownerDb
+      .select()
+      .from(conversationMessage)
+      .where(eq(conversationMessage.conversationId, conv.id))
+    expect(messages.map((m) => m.author)).toEqual(["cliente", "sofi"])
+    expect(messages[0]?.externalId).toBe("wamid.uno")
+    const outs = asked.filter((a) => a.method === "POST" && a.url.pathname.endsWith("/messages"))
+    expect(outs).toHaveLength(1)
+    expect(outs[0]?.body).toMatchObject({ to: CUSTOMER, type: "text" })
+    const [sent] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, messages[1]!.id))
+    expect(sent).toMatchObject({ state: "enviado", externalId: "wamid.salio1" })
+    // Lo que se guardó es lo que vio la persona: dos mensajes, una sola respuesta.
+    expect(replies).toHaveLength(0)
+  })
+
+  it("la foto de la clienta se guarda con su mensaje", async () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...randomBytes(64)])
+    meta.set("GET /v25.0/media-1", () =>
+      json({ url: "https://lookaside.fbsbx.test/foto", mime_type: "image/jpeg" }),
+    )
+    meta.set("GET /foto", () => new Response(jpeg, { headers: { "content-type": "image/jpeg" } }))
+    replies.push("¡Qué linda! ¿Es esta la que buscas?")
+    await notice({
+      id: "wamid.foto",
+      type: "image",
+      image: { id: "media-1", mime_type: "image/jpeg" },
+    })
+    await settle()
+    const [message] = await db.ownerDb
+      .select()
+      .from(conversationMessage)
+      .where(eq(conversationMessage.externalId, "wamid.foto"))
+    expect(message?.text).toBe("(Mandó una foto)")
+    const [photo] = await db.ownerDb
+      .select()
+      .from(conversationPhoto)
+      .where(eq(conversationPhoto.messageId, message!.id))
+    expect(photo?.contentType).toBe("image/jpeg")
+    expect(Buffer.compare(photo!.data, jpeg)).toBe(0)
+  })
+
+  it("pasadas 24 horas de su último mensaje no sale, y lo dice", async () => {
+    const conv = await theConversation()
+    const old = new Date(Date.now() - 25 * 3_600_000)
+    await db.ownerDb
+      .update(conversation)
+      .set({ lastCustomerAt: old })
+      .where(eq(conversation.id, conv.id))
+    const [late] = await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: conv.id,
+        author: "sofi",
+        text: "¿Pudiste ver la zapatilla?",
+        delivery: "sin_enviar",
+        actorUserId: "agente:sofi",
+      })
+      .returning({ id: conversationMessage.id })
+    expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ late: 1, sent: 0 })
+    const [row] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, late!.id))
+    expect(row?.state).toBe("fuera_de_plazo")
+    expect(asked.filter((a) => a.url.pathname.endsWith("/messages"))).toHaveLength(0)
+    const status = await call("rosa", "GET", `${base}/whatsapp`)
+    expect(status.json.week.late).toBe(1)
+  })
+
+  it("si no se sabe si salió, queda en duda y no se vuelve a enviar", async () => {
+    const conv = await theConversation()
+    await db.ownerDb
+      .update(conversation)
+      .set({ lastCustomerAt: new Date() })
+      .where(eq(conversation.id, conv.id))
+    meta.set(`POST /v25.0/${NUMBER_ID}/messages`, () => {
+      throw new TypeError("fetch failed")
+    })
+    const [unsure] = await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: conv.id,
+        author: "sofi",
+        text: "Te escribo en un momento.",
+        delivery: "sin_enviar",
+        actorUserId: "agente:sofi",
+      })
+      .returning({ id: conversationMessage.id })
+    expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ unsure: 1 })
+    metaAsUsual()
+    expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 0, unsure: 0 })
+    const [row] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, unsure!.id))
+    expect(row?.state).toBe("en_duda")
+  })
+
+  it("la foto del producto que mostró Sofi sale después del texto, con un enlace que vence", async () => {
+    const conv = await theConversation()
+    await db.ownerDb
+      .update(conversation)
+      .set({ lastCustomerAt: new Date() })
+      .where(eq(conversation.id, conv.id))
+    const made = await call("rosa", "POST", `${base}/productos`, {
+      name: "Zapatilla blanca",
+      listPriceCents: 12900,
+    })
+    const png = await sharp({
+      create: { width: 400, height: 400, channels: 3, background: "#ffffff" },
+    })
+      .webp()
+      .toBuffer()
+    const [photo] = await db.ownerDb
+      .insert(productPhoto)
+      .values({
+        storeId,
+        productId: made.json.product.id,
+        contentType: "image/webp",
+        content: png,
+        createdBy: "u-rosa",
+      })
+      .returning({ id: productPhoto.id })
+    await db.ownerDb.insert(conversationMessage).values({
+      storeId,
+      conversationId: conv.id,
+      author: "sofi",
+      text: "¿Es esta? La Zapatilla blanca, S/ 129.",
+      delivery: "sin_enviar",
+      actorUserId: "agente:sofi",
+      detail: { medios: [{ kind: "foto", id: photo!.id, productId: made.json.product.id }] },
+    })
+    const before = asked.length
+    await sendWhatsApp(db.ownerDb, { ...deps, apiURL: SERVER })
+    const outs = asked
+      .slice(before)
+      .filter((a) => a.method === "POST" && a.url.pathname.endsWith("/messages"))
+    expect(outs.map((o) => (o.body as Json).type)).toEqual(["text", "image"])
+    const link = new URL((outs[1]!.body as Json).image.link)
+    expect(link.pathname).toBe(`/fotos-whatsapp/${photo!.id}`)
+    // Meta la baja con el enlace: sale como JPEG. Sin firma, o con otra foto, no abre.
+    const got = await app.request(link.toString())
+    expect(got.status).toBe(200)
+    expect(got.headers.get("content-type")).toBe("image/jpeg")
+    const unsigned = new URL(link)
+    unsigned.searchParams.set("firma", "otra")
+    expect((await app.request(unsigned.toString())).status).toBe(404)
+    const other = new URL(link)
+    other.pathname = `/fotos-whatsapp/${randomUUID()}`
+    expect((await app.request(other.toString())).status).toBe(404)
+  })
+
+  it("un número que ninguna tienda conectó no guarda nada", async () => {
+    await call("rosa", "DELETE", `${base}/whatsapp`)
+    const before = (await db.ownerDb.select().from(conversationMessage)).length
+    await notice({ id: "wamid.sin-tienda", type: "text", text: { body: "hola" } })
+    await settle()
+    expect(await db.ownerDb.select().from(conversationMessage)).toHaveLength(before)
+  })
+})
+
+describe("la foto que llega por WhatsApp, como se guarda", () => {
+  it("una en HD se achica a JPEG para caber; lo que no es una imagen no se guarda", async () => {
+    const big = await sharp({
+      create: {
+        width: 3000,
+        height: 2000,
+        channels: 3,
+        background: "#808080",
+        noise: { type: "gaussian", mean: 128, sigma: 60 },
+      },
+    })
+      .png()
+      .toBuffer()
+    expect(big.length).toBeGreaterThan(1_500_000)
+    const kept = await photoToKeep(big)
+    expect(kept?.type).toBe("image/jpeg")
+    expect(kept!.bytes.length).toBeLessThanOrEqual(1_500_000)
+    const small = await sharp({
+      create: { width: 300, height: 300, channels: 3, background: "#fff" },
+    })
+      .png()
+      .toBuffer()
+    expect((await photoToKeep(small))?.type).toBe("image/png")
+    expect(await photoToKeep(Buffer.from("no es una imagen"))).toBeNull()
+  })
+})
