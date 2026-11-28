@@ -107,7 +107,8 @@ export const guide: Guide = {
     title: "En odentIA, la dentición viene sola por la edad.",
     text: "Para un niño de 4 años se abren sus 20 dientes de leche; de 6 a 12, la mixta: los permanentes por fuera y los de leche por dentro. Tú la cambias con un toque si hace falta, y marcas cada diente igual que en adultos.",
     note: "Elige a Valentina o a Mateo, cambia la dentición y toca una pieza.",
-    product: { href: "/historia-clinica-y-odontograma", label: "Mira «Historia y odontograma»" },
+    product: { href: "/odontograma-digital", label: "Mira el odontograma digital" },
+    peru: { href: "/pe/odontograma-nts-188", label: "¿Atiendes en Perú? Odontograma NTS 188-MINSA" },
   },
   faq: [
     {

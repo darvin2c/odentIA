@@ -213,7 +213,7 @@ test("Mercado Pago con tus claves: sin la aplicación de gestorIA, probar, prueb
   await as("rosa")
   // Producción hoy: gestorIA no tiene su aplicación en Mercado Pago. El servidor del recorrido sí
   // la tiene; la respuesta se cambia solo en eso (que el servidor no la ofrezca lo prueba la API).
-  await page.route(/\/api\/tiendas\/[^/]+\/link-de-pago$/, async (route) => {
+  await page.route(/\/api\/stores\/[^/]+\/payment-link$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback()
     const response = await route.fetch()
     const body = (await response.json()) as Record<string, unknown>

@@ -1,5 +1,5 @@
 import type { Balance, OrderChannel, OrderState } from "./pedidos"
-import type { ConsentNote } from "./perfil"
+import type { BriefLine, CampaignAction, ConsentNote } from "./perfil"
 import type { AgentStop } from "./plan"
 import type { PaymentCollection } from "./tienda"
 
@@ -93,8 +93,12 @@ export interface ConversationMessage {
   createdAt: string
   delivery: "prueba" | "sin_enviar" | null
   needsTemplate: boolean
-  followUp: "pago" | "gracias" | "volvio" | "volver" | null
+  /** El seguimiento o la campaña por la que Sofi lo escribió (`FOLLOW_UPS`). */
+  followUp: "pago" | "gracias" | "volvio" | "volver" | CampaignAction | null
   byArgos: boolean
+  /** La clienta mandó una foto con este mensaje (se pide aparte). */
+  hasPhoto?: boolean
+  /** Las fotos de productos que Sofi mandó con su respuesta. */
   /** `costMicros` llega solo a quien ve Reportes. */
   basis?: {
     tools: string[]
@@ -104,6 +108,23 @@ export interface ConversationMessage {
     /** «Por qué»: solo lo que quedó anotado en su respuesta. */
     why: string[]
   }
+  /** Las fotos y el video que mandó Sofi con su respuesta (la foto se ve con `/fotos/:id`). */
+  media?: {
+    kind: "foto" | "video"
+    id: string
+    product: string
+    color: string | null
+    label: string | null
+    urls: { video: string; poster: string } | null
+  }[]
+  /** Los pedidos que anotó Sofi con esta respuesta: van como tarjeta del carrito. */
+  orders?: string[]
+  /** De qué dato de la ficha salió la respuesta («Qué usó Sofi»), con dónde se completa. */
+  used?: { label: string; target: string }[]
+  /** Lo que no supo y le preguntó a la tienda. */
+  missed?: { productId: string; question: string }[]
+  /** Lo escribió por un aviso de la tienda (el pago, una respuesta), sin que la clienta escribiera. */
+  notice?: boolean
 }
 
 export interface ConversationView {
@@ -120,6 +141,8 @@ export interface ConversationView {
    * decirlo en el hilo en su momento. Opcional: lo suma el servidor.
    */
   consentNotes?: ConsentNote[]
+  /** La campaña por la que Sofi le escribe: la línea de arriba del chat; null sin campaña. */
+  brief?: BriefLine | null
   orders: {
     id: string
     number: string

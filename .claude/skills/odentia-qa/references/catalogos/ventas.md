@@ -30,6 +30,7 @@ Rutas: `W` = `apps/web/src/`, `G` = `gestoria/apps/`, `R` = `packages/clinic-app
 - [ ] A 390 px, sin desplazarse, se lee qué es, para quién y el paso siguiente.
 - [ ] Le habla al dolor de la clínica antes que a la sigla ARM.
 - [ ] Ninguna palabra de adentro (nombres de pantallas, de agentes sin explicar, siglas) antes de decir qué hace.
+- [ ] En una demo que se toca, a 390 px las opciones o el resultado de cada toque quedan a la vista sin desplazarse (28 nov: «¿Qué observas?» quedaba 1398 px debajo de la pieza tocada).
 **Caso:** el dueño de un consultorio pediátrico abre latidIA desde un anuncio: en cinco segundos, ¿podría decir con sus palabras qué le resuelve?
 
 ### CO-WEB-03 Cada promesa con su servicio
@@ -43,6 +44,7 @@ Rutas: `W` = `apps/web/src/`, `G` = `gestoria/apps/`, `R` = `packages/clinic-app
 **Dónde:** la llamada a la acción `ctaOf` en `W/lib/site.ts` (con invitación, a `W/pages/solicitar-invitacion.astro` y la lista de espera; con el alta abierta, al registro del panel), el registro y la primera vez en el panel (`apps/panel/src/routes/register.tsx`, `verify-email-sent.tsx`, `onboarding.tsx`) y el WhatsApp de ventas (`salesWhatsAppHref` en `W/lib/site.ts`).
 **Medida:** pasos, campos y pantallas desde la portada hasta la primera pantalla de la clínica.
 - [ ] La llamada a la acción dice lo mismo y lleva al mismo lugar en toda la web.
+- [ ] A 390 px hay una llamada a la acción a mano al terminar la demo, no solo en la portada y el cierre, y la oferta que nombra se explica junto al primer botón.
 - [ ] Ningún campo que no haga falta para empezar.
 - [ ] Al enviar, dice qué pasa ahora y cuándo («te escribimos hoy», «revisa tu correo»).
 - [ ] El WhatsApp de ventas abre con el mensaje que nombra la app.

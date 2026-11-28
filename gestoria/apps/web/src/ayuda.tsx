@@ -4,7 +4,7 @@ import { HelpButton } from "@odentia/ui-patterns/help"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CircleHelp } from "lucide-react"
 import { api, type MyStore } from "./lib/api"
-import { HELP_KEY, type HelpQuestion, questionStatus } from "./lib/ayuda"
+import { HELP_KEY, type HelpQuestion, helpRequestWithPanel, questionStatus } from "./lib/ayuda"
 import { when } from "./lib/pedidos"
 
 /**
@@ -22,7 +22,7 @@ export function StoreHelpButton({ store }: { store: MyStore }) {
       appName="gestorIA"
       peopleWord="clientes"
       placeWord="tienda"
-      apiBase={`/api/tiendas/${store.id}/ayuda`}
+      apiBase={`/api/stores/${store.id}/help`}
       fetcher={helpFetch}
       // La administración no dice qué respuestas ya se leyeron: el botón no cuenta ninguna.
       unseen={0}
@@ -35,10 +35,13 @@ export function StoreHelpButton({ store }: { store: MyStore }) {
 
 /** El panel llama con el cuerpo ya en texto; `api` lo quiere como dato y pone la sesión. */
 function helpFetch(path: string, init?: RequestInit): Promise<unknown> {
-  return api<unknown>(path, {
-    method: init?.method,
-    body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
-  })
+  // Con un panel abierto que la guía tiene como pantalla («Probar como clienta»), la Ayuda habla
+  // de ese panel.
+  const sent = helpRequestWithPanel(
+    path,
+    typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+  )
+  return api<unknown>(sent.path, { method: init?.method, body: sent.body })
 }
 
 /**
@@ -63,7 +66,7 @@ export function HelpMenuItem() {
 function SupportCases({ storeId }: { storeId: string }) {
   const cases = useQuery({
     queryKey: HELP_KEY(storeId),
-    queryFn: () => api<{ questions: HelpQuestion[] }>(`/api/tiendas/${storeId}/ayuda/casos`),
+    queryFn: () => api<{ questions: HelpQuestion[] }>(`/api/stores/${storeId}/help/cases`),
     staleTime: 30_000,
     retry: false,
   })
