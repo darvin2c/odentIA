@@ -34,7 +34,7 @@ import {
   uuidOr404,
   variantPrices,
 } from "./pedidos.js"
-import { autoUnitCents, floorUnitCents, MAX_ORDER_CENTS } from "./precio.js"
+import { autoUnitCents, floorOf, MAX_ORDER_CENTS } from "./precio.js"
 import { balanceIn } from "./saldo.js"
 import { inStore, StoreError } from "./tiendas.js"
 
@@ -304,7 +304,7 @@ export async function priceLinesIn(
 
   const ids = input.takes.map((t) => t.variantId)
   const rows = ids.length
-    ? await variantPrices(tx, storeId, options.today, ids, { now: options.now })
+    ? await variantPrices(tx, storeId, options.today, ids, undefined, { now: options.now })
     : []
   const byId = new Map(rows.map((row) => [row.id, row]))
   // El precio por cantidad cuenta lo que se lleva del producto, sumando sus variantes.
@@ -339,7 +339,7 @@ export async function priceLinesIn(
       quantity: take.quantity,
       listUnitCents: row.pricing.listUnitCents,
       autoUnitCents: auto,
-      floorUnitCents: floorUnitCents(auto, row.pricing.minPriceCents),
+      floorUnitCents: floorOf(row.pricing, auto),
     })
   })
   const prices = takePrices(takeLines, back)
@@ -407,8 +407,11 @@ async function priceExchange(
         .where(eq(storePaymentMethod.storeId, storeId))
         .orderBy(asc(storePaymentMethod.createdAt))
     ).filter((m) => m.isActive)
+    // Por agencia, nunca al recibir (decisión 10 del lienzo de Pedidos): gestorIA no puede seguir el
+    // cobro de la agencia, aunque la forma de entrega diga que sí. Lo demás, como su zona.
+    const parcel = delivery.type === "ParcelService"
     const usable = (m: (typeof methods)[number]) =>
-      m.collection !== "al_recibir" || payOnDeliveryOf(delivery, zone)
+      m.collection !== "al_recibir" || (!parcel && payOnDeliveryOf(delivery, zone))
     const chosen = input.paymentMethodId
       ? methods.find((m) => m.id === input.paymentMethodId)
       : // Lo que propone gestorIA: cobrar en la puerta, en el mismo viaje; si no se puede, el medio
@@ -421,7 +424,9 @@ async function priceExchange(
         ? "Ese medio de pago ya no está encendido"
         : `Falta cobrar ${money(totals.totalCents)}: enciende un medio de pago en Configuración`
     else if (!usable(chosen))
-      fields.paymentMethodId = "Esa forma de entrega no acepta pago al recibir"
+      fields.paymentMethodId = parcel
+        ? "Por agencia no hay pago al recibir: se paga antes de que salga."
+        : "Esa forma de entrega no acepta pago al recibir"
     else
       payment = {
         id: chosen.id,
