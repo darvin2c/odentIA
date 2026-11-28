@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./entorno"
+import { ACCOUNT, API_PORT, STORE_ID, WEB, type Who } from "./entorno"
 
 /**
  * Despachos y Caja en un navegador (lienzo «gestorIA como odentIA», tableros 6, 17, 23 y 24),
@@ -230,8 +230,9 @@ test("«Pasar a…» con el teclado, a 390 px: Valeria pasa a mañana, de 9 a 13
   const item = page.getByRole("menuitem", { name: "Pasar a…" })
   await expect(item).toBeVisible()
   await item.press("Enter")
-  const move = surface(page, /^Pasar a… · /)
-  await expect(move).toContainText("Valeria Soto")
+  // «Pasar a…» se confirma en el cajón del pedido, con el pedido a la vista.
+  const move = page.getByRole("dialog", { name: /Valeria Soto/ })
+  await expect(move.getByRole("heading", { name: /^Pasar a… · / })).toBeVisible()
   await move.getByRole("button", { name: "Mañana", exact: true }).press("Enter")
   await expect(move.getByRole("button", { name: "Mañana", exact: true })).toHaveAttribute(
     "aria-pressed",
@@ -266,14 +267,14 @@ test("«Salió», «Cobrar y entregar» y «Recibí» en Caja, con la diferencia
   await page.getByRole("button", { name: "Día siguiente" }).click()
   const valeria = rowOf(page, orders.valeria.number)
   await valeria.getByRole("button", { name: "Salió" }).click()
-  const ship = surface(page, `El pedido ${orders.valeria.number} salió`)
+  const ship = page.getByRole("dialog", { name: new RegExp(`· ${orders.valeria.number}$`) })
   await expect(ship).toContainText(`El pedido ${orders.valeria.number} salió`)
   await ship.getByRole("button", { name: "Salió" }).click()
   await expect(ship).toHaveCount(0)
   await expect(valeria.getByText("En camino")).toBeVisible()
   await valeria.getByRole("button", { name: "Cobrar y entregar" }).click()
-  const deliver = surface(page, "Cobrar S/ 169 y entregar")
-  await expect(deliver).toBeVisible()
+  const deliver = page.getByRole("dialog", { name: new RegExp(`· ${orders.valeria.number}$`) })
+  await expect(deliver.getByRole("heading", { name: "Cobrar S/ 169 y entregar" })).toBeVisible()
   await expect(deliver.getByLabel("Cobraste")).toHaveValue("169")
   await expect(deliver.getByText("Suma S/ 169: es lo que falta.")).toBeVisible()
   // Menos de lo que falta no se entrega.
@@ -323,16 +324,16 @@ test("el Yape de Ana se confirma en el mismo paso de entregar", async ({ page })
   const ana = rowOf(page, orders.ana.number)
   await ana.getByRole("button", { name: `Más acciones del pedido ${orders.ana.number}` }).click()
   await page.getByRole("menuitem", { name: "Entregado", exact: true }).click()
-  const deliver = surface(
-    page,
-    new RegExp(`^(Antes de entregar · ${orders.ana.number}|El pedido ${orders.ana.number} llegó)$`),
-  )
+  const deliver = page.getByRole("dialog", { name: new RegExp(`· ${orders.ana.number}$`) })
   await expect(deliver).toContainText(`Antes de entregar · ${orders.ana.number}`)
   await expect(deliver).toContainText("Yape a la tienda · S/ 169")
   await expect(deliver.getByRole("button", { name: "Entregado" })).toBeDisabled()
   await noSideScroll(page)
   await shot(page, "despachos-confirmar-pago-telefono")
-  await deliver.getByRole("button", { name: "Ya me pagó: confirmar" }).click()
+  // Se confirma con «Ver y confirmar», en el mismo cajón: la captura y lo que llegó. Confirmado,
+  // el cajón vuelve a «Entregado».
+  await deliver.getByRole("button", { name: "Ver y confirmar" }).click()
+  await deliver.getByRole("button", { name: "Confirmar S/ 169" }).click()
   await expect(deliver).toContainText(`El pedido ${orders.ana.number} llegó`)
   await deliver.getByRole("button", { name: "Entregado" }).click()
   await expect(deliver).toHaveCount(0)
@@ -353,7 +354,8 @@ test("«Avisar» abre el WhatsApp con el mensaje y queda «enviado por usted»",
   await page.goto(`${BASE}/despachos`)
   const jorge = rowOf(page, orders.jorge.number)
   await jorge.getByRole("button", { name: "Avisar" }).click()
-  const notice = surface(page, "Avisar a Jorge Salinas")
+  const notice = page.getByRole("dialog", { name: /Jorge Salinas/ })
+  await expect(notice.getByRole("heading", { name: "Avisar a Jorge Salinas" })).toBeVisible()
   const text = notice.getByLabel("El mensaje")
   await expect(text).toHaveValue(
     // El monto lleva el espacio que no se corta de Intl, entre «S/» y la cifra.
@@ -374,9 +376,13 @@ test("«Avisar» abre el WhatsApp con el mensaje y queda «enviado por usted»",
     .getByRole("button", { name: `Más acciones del pedido ${orders.jorge.number}` })
     .click()
   await page.getByRole("menuitem", { name: "Abrir el pedido" }).click()
-  const sheet = surface(page, `Pedido ${orders.jorge.number} · Jorge Salinas`)
+  // «Abrir el pedido» lleva a su página: el aviso dice que lo envió la persona, nunca que llegó.
+  await expect(
+    page.getByRole("heading", { name: `Pedido ${orders.jorge.number} · Jorge Salinas`, level: 1 }),
+  ).toBeVisible()
+  const sheet = page.getByRole("region", { name: "El seguimiento" })
   await expect(sheet).toContainText("enviado por usted desde su WhatsApp")
-  await expect(sheet).toContainText("Lo lleva")
+  await expect(page.getByText(/^Kevin/).first()).toBeVisible()
   await noSideScroll(page)
   await shot(page, "despachos-avisado-telefono")
 })

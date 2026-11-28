@@ -16,6 +16,7 @@ import {
   greeting,
   HOME_KEY,
   longDay,
+  type OrderToDo,
   type SetupStepState,
   type StoreHome,
   sameText,
@@ -23,9 +24,10 @@ import {
   type ToDoItem,
   WHEN_TITLES,
 } from "./lib/inicio"
-import { dayName, storeToday } from "./lib/pedidos"
+import { storeToday } from "./lib/pedidos"
 import { money } from "./lib/tienda"
-import { MoveToDay, OrderSheet } from "./pedidos"
+import { useOrderDrawer } from "./pedido/cajon"
+import { pagoOf, ToDoCards } from "./pedidos"
 import { StoreHeader, useMe, useStoreContext } from "./tiendas"
 
 /**
@@ -36,7 +38,8 @@ import { StoreHeader, useMe, useStoreContext } from "./tiendas"
  * - Arriba, los primeros pasos de una tienda nueva, para quien la configura: cada paso abre su
  *   apartado y vuelve («Volver a Inicio»). Nada obliga.
  * - Las cuatro cifras del día; Ventas ve las suyas, sin los totales de dinero.
- * - «Te toca», ahora, hoy y sin apuro: cada línea con el único botón que la resuelve.
+ * - «Te toca», primero: lo de cada pedido en tarjetas de dos filas que abren su cajón (donde se
+ *   confirma); lo demás (Caja, una clienta repetida, reponer), en su línea.
  * - La tarjeta para instalar gestorIA y activar los avisos en este celular (`InstallCard`), que va
  *   en la entrada de la tienda (lienzo «gestorIA · Configuración, de nuevo», tablero 11).
  *
@@ -76,8 +79,9 @@ export function HomePage() {
       {home.isError ? <ErrorState error={home.error} onRetry={() => void home.refetch()} /> : null}
       {data?.setup ? <FirstSteps setup={data.setup} /> : null}
       {/* Una tienda que recién empieza, sin nada todavía, no ve cifras en cero. */}
-      {data && !quiet ? <Figures figures={data.figures} /> : null}
+      {/* «Te toca» es lo principal (lienzo de Pedidos, tablero 6): arriba de las cifras. */}
       {data ? <ToDo items={data.toDo} today={data.today} /> : null}
+      {data && !quiet ? <Figures figures={data.figures} /> : null}
     </>
   )
 }
@@ -149,6 +153,7 @@ const TAGS: Record<ToDoItem["kind"], string> = {
   pago: "Pago",
   no_entregado: "No se entregó",
   empacar: "Empacar",
+  envio: "Agencia",
   repartidor: "Repartidor",
   efectivo: "Efectivo",
   misma: "Clienta",
@@ -156,44 +161,41 @@ const TAGS: Record<ToDoItem["kind"], string> = {
   reponer: "Reponer",
 }
 
-function ToDo({ items: all, today }: { items: ToDoItem[]; today: string }) {
+function ToDo({ items, today }: { items: ToDoItem[]; today: string }) {
   const id = useId()
-  // «Empacar» se confirma en el cajón del pedido, que llega con su página: hasta entonces no se
-  // dibuja aquí (el servidor ya lo cuenta en «Te toca»).
-  const items = all.filter((item) => item.kind !== "empacar")
-  const groups = byWhen(items)
-  const [order, setOrder] = useState<string | null>(null)
+  const drawer = useOrderDrawer()
+  // Lo de un pedido va en tarjetas de dos filas que abren su cajón; lo demás, en su línea.
+  const orders = items.filter((item): item is OrderToDo => "orderId" in item)
+  const groups = byWhen(items.filter((item) => !("orderId" in item)))
   const [comparing, setComparing] = useState<string | null>(null)
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <h2 id={id} className="text-lg font-bold">
         Te toca
       </h2>
-      {groups.length === 0 ? (
+      {orders.length === 0 && groups.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-5 text-sm text-muted-foreground">
           Nada por ahora. Cuando lleguen pedidos, aquí verás lo que te toca, con su botón.
         </p>
-      ) : (
-        groups.map((group) => (
-          <div key={group.when} className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold text-muted-foreground">
-              {WHEN_TITLES[group.when]}
-            </h3>
-            <ul className="elevated flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
-              {group.items.map((item) => (
-                <ToDoLine
-                  key={lineKey(item)}
-                  item={item}
-                  today={today}
-                  onOpenOrder={setOrder}
-                  onCompare={setComparing}
-                />
-              ))}
-            </ul>
-          </div>
-        ))
-      )}
-      {order ? <OrderSheet orderId={order} onClose={() => setOrder(null)} /> : null}
+      ) : null}
+      {orders.length ? (
+        <ToDoCards
+          items={orders}
+          today={today}
+          className="md:grid-cols-2 xl:grid-cols-3"
+          onOpen={(item, action) => drawer.open(item.orderId, action, pagoOf(item))}
+        />
+      ) : null}
+      {groups.map((group) => (
+        <div key={group.when} className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold text-muted-foreground">{WHEN_TITLES[group.when]}</h3>
+          <ul className="elevated flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
+            {group.items.map((item) => (
+              <ToDoLine key={lineKey(item)} item={item} onCompare={setComparing} />
+            ))}
+          </ul>
+        </div>
+      ))}
       {comparing ? <SimilarQueue first={comparing} onClose={() => setComparing(null)} /> : null}
     </section>
   )
@@ -201,31 +203,23 @@ function ToDo({ items: all, today }: { items: ToDoItem[]; today: string }) {
 
 function lineKey(item: ToDoItem): string {
   switch (item.kind) {
-    case "pago":
-      return `pago-${item.orderId}-${item.at}`
-    case "no_entregado":
-    case "stock":
-    case "empacar":
-    case "repartidor":
-      return `${item.kind}-${item.orderId}`
     case "efectivo":
       return `efectivo-${item.courierId ?? "tienda"}`
     case "misma":
       return `misma-${item.a.id}-${item.b.id}`
     case "reponer":
       return `reponer-${item.productId}-${item.variant}`
+    default:
+      return `${item.kind}-${item.orderId}`
   }
 }
 
+/** Lo de «Te toca» que no es de un pedido: el efectivo por recibir, una clienta repetida, reponer. */
 function ToDoLine({
   item,
-  today,
-  onOpenOrder,
   onCompare,
 }: {
   item: ToDoItem
-  today: string
-  onOpenOrder: (orderId: string) => void
   onCompare: (customerId: string) => void
 }) {
   const { store } = useStoreContext()
@@ -233,40 +227,6 @@ function ToDoLine({
   let text: ReactNode
   let action: ReactNode
   switch (item.kind) {
-    case "pago":
-      text = (
-        <>
-          <strong className="font-semibold">{item.customer}</strong>{" "}
-          {item.byLink
-            ? `pagó ${m(item.amountCents)} por el link y no coincide`
-            : `envió su ${item.method} de ${m(item.amountCents)}`}{" "}
-          · pedido {item.number}
-        </>
-      )
-      action = (
-        <Button size="sm" onClick={() => onOpenOrder(item.orderId)}>
-          Ver y confirmar
-        </Button>
-      )
-      break
-    case "no_entregado":
-      text = (
-        <>
-          <strong className="font-semibold">
-            {item.number} · {item.customer}
-          </strong>{" "}
-          · {dayName(storeToday(store.timeZone, new Date(item.missedAt)), today)}
-          {item.reason ? ` · ${item.reason}` : ""}
-          {item.deliverOn ? ` · sale ${dayName(item.deliverOn, today)}` : ""}
-        </>
-      )
-      action = (
-        <MoveToDay
-          size="sm"
-          order={{ id: item.orderId, number: item.number, deliverOn: item.deliverOn }}
-        />
-      )
-      break
     case "efectivo":
       text = (
         <>
@@ -293,41 +253,6 @@ function ToDoLine({
         </Button>
       )
       break
-    case "stock":
-      text = (
-        <>
-          <strong className="font-semibold">
-            {item.number} · {item.customer}
-          </strong>
-          : pagado, y no alcanza el stock de lo que lleva
-        </>
-      )
-      action = (
-        <Button size="sm" variant="outline" onClick={() => onOpenOrder(item.orderId)}>
-          Ver pedido
-        </Button>
-      )
-      break
-    case "repartidor":
-      text = (
-        <>
-          <strong className="font-semibold">
-            {item.number} · {item.customer}
-          </strong>
-          : sale hoy{item.zone ? ` a ${item.zone}` : ""}
-          {item.slot ? `, ${item.slot}` : ""} y gestorIA no encontró un repartidor libre
-        </>
-      )
-      action = (
-        <Button size="sm" variant="outline" onClick={() => onOpenOrder(item.orderId)}>
-          Ver pedido
-        </Button>
-      )
-      break
-    case "empacar":
-      // «Empacar» se confirma en el cajón del pedido, que llega con su página: hasta entonces la
-      // línea no se dibuja (`ToDo` la deja fuera).
-      return null
     case "reponer":
       text = (
         <>
@@ -355,11 +280,13 @@ function ToDoLine({
         </Button>
       )
       break
+    default:
+      return null
   }
   return (
     <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <div className="flex min-w-0 flex-col gap-1">
-        <Badge variant={item.when === "ahora" ? "warning" : "outline"}>{TAGS[item.kind]}</Badge>
+        <Badge variant="outline">{TAGS[item.kind]}</Badge>
         <p className="text-sm">{text}</p>
       </div>
       <div className="shrink-0 self-start sm:self-center">{action}</div>

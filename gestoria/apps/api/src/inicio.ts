@@ -2,6 +2,7 @@ import {
   conversation,
   type Db,
   type DeliveryType,
+  orderBalance,
   orderPayment,
   product,
   productVariant,
@@ -53,6 +54,11 @@ export type ToDoItem =
       /** Llegó por el link y no coincide con el pedido. */
       byLink: boolean
       at: Date
+      /** El pago que se confirma: dos capturas del mismo pedido son dos líneas. */
+      paymentId: string
+      /** El total del pedido y lo ya confirmado: «la captura dice S/ 74 y el pedido es S/ 101». */
+      totalCents: number
+      confirmedCents: number
     }
   /** Volvió sin entregar y todavía no sale otra vez: «Pasar a…». */
   | {
@@ -106,6 +112,19 @@ export type ToDoItem =
       deliverOn: string | null
     }
   /**
+   * «Anotar el N.º de la agencia»: ya está empacado para la agencia y falta dejarlo ahí y anotar su
+   * número de envío, con lo que pasa a «En camino» (lo hace una persona: gestorIA no lo sabe).
+   */
+  | {
+      kind: "envio"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      agency: string | null
+      deliverOn: string | null
+    }
+  /**
    * «Elegir repartidor»: sale hoy en reparto propio y gestorIA no encontró a nadie (decisión 24:
    * solo va a «Te toca» si no hay nadie libre). Lo que gestorIA asigna sola no llega aquí.
    */
@@ -152,6 +171,7 @@ interface PackRow extends Record<string, unknown> {
   slot_end: number | null
   deliver_on: string | null
   looked: boolean
+  packed: boolean
 }
 
 /**
@@ -168,19 +188,32 @@ async function preparingToDo(
   const rows = (await tx.execute<PackRow>(sql`
     select o.id, o.number, o.customer_name, o.delivery_type, o.delivery_zone,
       coalesce(a.name, c.name) as courier, o.agency, o.slot_start, o.slot_end,
-      o.deliver_on::text as deliver_on,
+      o.deliver_on::text as deliver_on, o.packed_at is not null as packed,
       exists (select 1 from order_event e where e.order_id = o.id
         and e.auto_key = ${preparedKeySql("o")}) as looked
     from sale_order o
     left join store_courier c on c.id = o.courier_id
     left join account_copy a on a.user_id = c.user_id
     where o.store_id = ${storeId} and o.test = false
-      and o.state = 'por_salir' and o.packed_at is null
-      and ${stepSql("o", today)} = 'preparando'
+      and o.state = 'por_salir' and (
+        (o.packed_at is null and ${stepSql("o", today)} = 'preparando')
+        or (o.packed_at is not null and o.delivery_type = 'ParcelService'))
       ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by o.deliver_on, o.slot_start nulls last, o.number`)) as PackRow[]
   const items: ToDoItem[] = []
   for (const o of rows) {
+    if (o.packed) {
+      items.push({
+        kind: "envio",
+        when: "hoy",
+        orderId: o.id,
+        number: pad(o.number),
+        customer: o.customer_name,
+        agency: o.agency,
+        deliverOn: o.deliver_on,
+      })
+      continue
+    }
     const slot = slotOf({ slotStart: o.slot_start, slotEnd: o.slot_end })
     const base = {
       orderId: o.id,
@@ -217,15 +250,19 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
   const rows = await tx
     .select({
       orderId: saleOrder.id,
+      paymentId: orderPayment.id,
       number: saleOrder.number,
       customer: saleOrder.customerName,
       amount: orderPayment.amountCents,
       kind: orderPayment.kind,
       method: orderPayment.methodName,
       at: orderPayment.createdAt,
+      totalCents: saleOrder.totalCents,
+      confirmedCents: orderBalance.confirmedCents,
     })
     .from(orderPayment)
     .innerJoin(saleOrder, eq(saleOrder.id, orderPayment.orderId))
+    .innerJoin(orderBalance, eq(orderBalance.orderId, saleOrder.id))
     .where(
       and(
         eq(orderPayment.storeId, storeId),
@@ -239,12 +276,15 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
     kind: "pago",
     when: "ahora",
     orderId: p.orderId,
+    paymentId: p.paymentId,
     number: pad(p.number),
     customer: p.customer,
     amountCents: p.amount,
     method: p.method,
     byLink: p.kind === "link",
     at: p.at,
+    totalCents: p.totalCents,
+    confirmedCents: p.confirmedCents,
   }))
 }
 
@@ -342,14 +382,24 @@ export async function toDoIn(
   storeId: string,
   seat: StoreSeat,
   today: string,
+  /** Solo lo de los pedidos («Te toca · N» de Pedidos): sin Caja, clientas ni reponer. */
+  only: "pedidos" | null = null,
 ): Promise<ToDoItem[]> {
   const items: ToDoItem[] = []
   if (can(seat, "pagos.confirmar")) items.push(...(await paymentsToConfirm(tx, storeId)))
   if (can(seat, "entregas")) {
-    items.push(...(await missedOrders(tx, storeId)))
-    items.push(...(await preparingToDo(tx, storeId, today)))
+    // Lo que volvió sin entregar y ya llegó su nuevo día se empaca otra vez: una sola línea por
+    // pedido, la de empacar (o elegir repartidor); «Pasar a…» sigue en su ⋯.
+    const preparing = await preparingToDo(tx, storeId, today)
+    const again = new Set(preparing.map((item) => ("orderId" in item ? item.orderId : "")))
+    items.push(
+      ...(await missedOrders(tx, storeId)).filter(
+        (item) => !("orderId" in item && again.has(item.orderId)),
+      ),
+    )
+    items.push(...preparing)
   }
-  if (can(seat, "caja"))
+  if (can(seat, "caja") && only === null)
     for (const group of await cashToReceiveIn(tx, storeId))
       items.push({
         kind: "efectivo",
@@ -360,13 +410,13 @@ export async function toDoIn(
         payments: group.payments.length,
       })
   if (can(seat, "ventas.atender")) {
-    const similar = await similarIn(tx, storeId)
+    const similar = only === null ? await similarIn(tx, storeId) : { first: null, count: 0 }
     if (similar.first)
       items.push({ kind: "misma", when: "hoy", ...similar.first, more: similar.count - 1 })
     for (const o of await paidWithoutStockIn(tx, storeId))
       items.push({ kind: "stock", when: "hoy", ...o })
   }
-  if (can(seat, "configuracion")) items.push(...(await toRestock(tx, storeId)))
+  if (can(seat, "configuracion") && only === null) items.push(...(await toRestock(tx, storeId)))
   return items
 }
 
@@ -389,10 +439,10 @@ export async function orderToDoIn(
     if (pay) return pay
   }
   if (can(role, "entregas")) {
-    const [missed] = await missedOrders(tx, storeId, orderId)
-    if (missed) return missed
     const [prepare] = await preparingToDo(tx, storeId, today, orderId)
     if (prepare) return prepare
+    const [missed] = await missedOrders(tx, storeId, orderId)
+    if (missed) return missed
   }
   if (stockShort && can(role, "ventas.atender")) {
     const short = (await paidWithoutStockIn(tx, storeId)).find((o) => o.orderId === orderId)

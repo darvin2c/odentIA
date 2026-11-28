@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import {
   accountCopy,
+  conversationMessage,
   type Db,
   type DeliveryZone,
   MAX_PHOTO_BYTES,
@@ -37,7 +38,7 @@ import type { Person } from "./cuenta.js"
 import { formatMoney } from "./dinero.js"
 import { deliveryPriceOf, freeFromOf, payOnDeliveryOf } from "./entregas.js"
 import { storeClockIn } from "./hora.js"
-import { orderToDoIn } from "./inicio.js"
+import { orderToDoIn, type ToDoItem, toDoIn } from "./inicio.js"
 import { LINK_REVOKED, type LinkAdapters, type LinkApp } from "./link-de-pago.js"
 import {
   chargesOrders,
@@ -60,11 +61,14 @@ import {
   type OrderView,
   type OriginOption,
   originSql,
+  type PathInput,
   pathOf,
   returnStageOf,
   stepOf,
+  stepOfEvent,
   stepSql,
   viewSql,
+  whoOf,
 } from "./pasos.js"
 import { can, type StoreSeat } from "./permisos.js"
 import {
@@ -254,6 +258,12 @@ export const receiptInput = z.object({
 
 const reason = z.string().trim().min(3, "Escribe el motivo").max(300, "Máximo 300 caracteres")
 
+/**
+ * «Que Sofi le avise» (decisión 31): viene marcada y la pantalla muestra el texto antes; sin
+ * marcar, a la clienta no le llega nada (no se escribe su aviso, ni Sofi cobra lo que falta).
+ */
+const notify = z.boolean().default(true)
+
 export const reviewInput = z.discriminatedUnion("decision", [
   z.object({
     decision: z.literal("confirmar"),
@@ -262,8 +272,9 @@ export const reviewInput = z.discriminatedUnion("decision", [
      * anotado. Se confirma eso; lo que falta queda en el saldo y Sofi se lo cobra a la clienta.
      */
     receivedCents: cents.min(1, "Escribe cuánto llegó").nullish(),
+    notify,
   }),
-  z.object({ decision: z.literal("no_coincide"), reason }),
+  z.object({ decision: z.literal("no_coincide"), reason, notify }),
 ])
 
 const tracking = z
@@ -310,16 +321,18 @@ export const cancelInput = z.object({ reason })
  * «Cambiar» un pedido: sus productos (talla, color, cantidad, otro producto), su forma de entrega,
  * su dirección y su día. El cliente, el canal y el medio de pago siguen siendo los suyos.
  */
-export const changeInput = orderInput.pick({
-  lines: true,
-  deliveryMethodId: true,
-  zone: true,
-  district: true,
-  deliveryListCents: true,
-  deliveryCents: true,
-  address: true,
-  deliverOn: true,
-})
+export const changeInput = orderInput
+  .pick({
+    lines: true,
+    deliveryMethodId: true,
+    zone: true,
+    district: true,
+    deliveryListCents: true,
+    deliveryCents: true,
+    address: true,
+    deliverOn: true,
+  })
+  .extend({ notify: notify.optional() })
 export type ChangeInput = z.infer<typeof changeInput>
 
 /**
@@ -334,8 +347,15 @@ const moveFields = {
 /** «No se entregó»: con su motivo (de la lista o escrito) y el día en que vuelve a salir. */
 export const missedInput = z.object({ reason, deliverOn: dateOnly, ...moveFields })
 
-/** «Pasar a…»: otro día, y si se quiere otra franja u otro repartidor. */
-export const rescheduleInput = z.object({ deliverOn: dateOnly, ...moveFields })
+/**
+ * «Pasar a…»: otro día, y si se quiere otra franja u otro repartidor. El aviso del día nuevo es
+ * nuevo (decisión 31): lo pide la pantalla con la casilla marcada; quien no lo pide no lo deja.
+ */
+export const rescheduleInput = z.object({
+  deliverOn: dateOnly,
+  ...moveFields,
+  notify: z.boolean().default(false),
+})
 
 /** «Cambiar repartidor». */
 export const courierInput = z.object({ courier: courierChoice })
@@ -688,6 +708,7 @@ type Notice =
   | "anulado"
   | "cambiado"
   | "cambio"
+  | "reprogramado"
   // Lo que Sofi escribe sola (ADR 0241): el recordatorio del link y el cobro de lo que falta.
   | "recordatorio"
   | "resto"
@@ -724,8 +745,45 @@ export async function notifyCustomer(
     method?: string
     /** Lo que Sofi escribe sola lleva su clave: una vez por pedido (`logOnce`). */
     autoKey?: string
+    /** «Pasar a…»: el día nuevo y su franja, en palabras. */
+    day?: string
+    slot?: string | null
   } = {},
 ): Promise<string | null> {
+  const text = noticeText(order, currency, kind, extra)
+  const detail = {
+    tipo: kind,
+    texto: text,
+    enviado: false,
+    motivo: NOT_SENT,
+    ...(extra.opened ? { abierto: true } : {}),
+  }
+  if (extra.autoKey && actorUserId) {
+    const done = await logOnce(
+      tx,
+      order.storeId,
+      order.id,
+      actorUserId,
+      "aviso",
+      extra.autoKey,
+      detail,
+    )
+    return done ? text : null
+  }
+  await logEvent(tx, order.storeId, order.id, actorUserId, "aviso", detail)
+  return text
+}
+
+/**
+ * Lo que dice un aviso a la clienta: lo mismo que se escribe y lo que la pantalla muestra antes de
+ * confirmar («Que Sofi le avise»), de un solo lugar.
+ */
+export function noticeText(
+  order: { number: number; totalCents: number; state?: OrderState },
+  currency: string,
+  kind: Notice,
+  extra: Parameters<typeof notifyCustomer>[5] = {},
+): string {
   const n = pad(order.number)
   const total = formatMoney(order.totalCents, currency)
   const text: Record<Notice, string> = {
@@ -750,27 +808,8 @@ export async function notifyCustomer(
     resto: extra.url
       ? `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: lo pagas aquí: ${extra.url}`
       : `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: puedes pagarlo por ${extra.method ?? "el mismo medio"} y enviarnos la captura.`,
+    reprogramado: `Tu pedido ${n} ahora sale el ${(extra.day ?? "día que acordamos").replace(/\.$/, "")}${extra.slot ? `, ${extra.slot}` : ""}. Si no te queda bien, escríbenos.`,
   }
-  const detail = {
-    tipo: kind,
-    texto: text[kind],
-    enviado: false,
-    motivo: NOT_SENT,
-    ...(extra.opened ? { abierto: true } : {}),
-  }
-  if (extra.autoKey && actorUserId) {
-    const done = await logOnce(
-      tx,
-      order.storeId,
-      order.id,
-      actorUserId,
-      "aviso",
-      extra.autoKey,
-      detail,
-    )
-    return done ? text[kind] : null
-  }
-  await logEvent(tx, order.storeId, order.id, actorUserId, "aviso", detail)
   return text[kind]
 }
 
@@ -1014,7 +1053,7 @@ export async function listOrders(
   query: OrderListQuery = {},
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "ventas.atender", async (tx, seat) => {
     const today = await todayIn(tx, storeId, now)
     const filter = query.filtro ?? (query.vista ? null : "abiertos")
     // Lo de antes: un estado de la base, «para entregar hoy» y «pago por confirmar».
@@ -1088,6 +1127,7 @@ export async function listOrders(
             slotEnd: saleOrder.slotEnd,
             courierId: saleOrder.courierId,
             agency: saleOrder.agency,
+            tracking: saleOrder.tracking,
             priceExpiresAt: saleOrder.priceExpiresAt,
             heldUntil: saleOrder.heldUntil,
             createdAt: saleOrder.createdAt,
@@ -1218,9 +1258,18 @@ export async function listOrders(
           : fixed[facet].map((value) => ({ value, count: countOf.get(value) ?? 0 }))
     }
 
+    // «Te toca» de los pedidos (decisión 14): lo que necesita a quien mira, de la misma función que
+    // Inicio (`toDoIn`), solo lo de un pedido. Cada fila lleva lo suyo: su botón abre el cajón.
+    const toDo = (await toDoIn(tx, storeId, seat, today, "pedidos")).filter(
+      (item): item is Extract<ToDoItem, { orderId: string }> => "orderId" in item,
+    )
+    const toDoBy = new Map<string, (typeof toDo)[number]>()
+    for (const item of toDo) if (!toDoBy.has(item.orderId)) toDoBy.set(item.orderId, item)
     return {
       /** El día de hoy en la tienda: con él se dice «hoy», «mañana» o «ayer». */
       today,
+      /** Lo que le toca a quien mira, de los pedidos: «Te toca · N» del encabezado. */
+      toDo,
       orders: rows.map(({ createdBy, slotStart, slotEnd, ...row }) => {
         const own = linesBy.get(row.id) ?? []
         const paid = confirmedBy.get(row.id)
@@ -1245,6 +1294,8 @@ export async function listOrders(
           confirmedBy: paid ? (paid.kind === "link" ? "el link" : paid.name) : null,
           balance,
           paid: balance.paid,
+          /** Lo que le toca a quien mira en este pedido (su botón en la lista), o null. */
+          toDo: toDoBy.get(row.id) ?? null,
         }
       }),
       /** Lo de la lista de antes: cuántos hay en cada una de sus pestañas. */
@@ -1459,6 +1510,7 @@ export async function orderDetailIn(
   const courierName = order.courierId
     ? ((await courierNamesIn(tx, storeId)).get(order.courierId) ?? null)
     : null
+  const quotes = await chatQuotesIn(tx, order.conversationId, events)
   // El paso que se ve (`pasos.ts`), con la hora de la tienda, y quién y cuándo de cada uno.
   const { timeZone, today } = await storeClockIn(tx, storeId)
   const last = events.findLast((e) => e.action === "salio" || e.action === "no_entregado")
@@ -1477,6 +1529,13 @@ export async function orderDetailIn(
     today,
   )
   const actorNames = await namesOf(tx, [order.createdBy, order.packedBy])
+  const pathEvents: PathInput["events"] = events.map((e) => ({
+    action: e.action,
+    detail: e.detail,
+    createdAt: e.createdAt,
+    actorUserId: e.actorUserId,
+    actorName: e.actorName,
+  }))
   const path = pathOf({
     step,
     number: pad(order.number),
@@ -1499,13 +1558,7 @@ export async function orderDetailIn(
       (p) => p.kind === "comprobante" || (p.kind === "link" && p.status !== "confirmado"),
     ),
     anyPayment: payments.length > 0,
-    events: events.map((e) => ({
-      action: e.action,
-      detail: e.detail,
-      createdAt: e.createdAt,
-      actorUserId: e.actorUserId,
-      actorName: e.actorName,
-    })),
+    events: pathEvents,
     today,
     timeZone,
     now: new Date(now),
@@ -1576,12 +1629,62 @@ export async function orderDetailIn(
       /** Si se confirma, cuánto pasaría del total: más de 0 es un pago doble. */
       overIfConfirmedCents: overIfConfirmed(balance, order.totalCents, p),
     })),
-    events: events.map(({ actorUserId, ...event }) => ({
-      ...event,
-      actorName: event.actorName ?? agentName(actorUserId),
-      byLink: actorUserId === null,
-    })),
+    events: events.map(({ actorUserId, ...event }, i) => {
+      const at = pathEvents[i]!
+      return {
+        ...event,
+        actorName: event.actorName ?? agentName(actorUserId),
+        byLink: actorUserId === null,
+        /** Quién lo hizo, para el seguimiento: gestorIA, Sofi, la pasarela, la persona, la clienta. */
+        ...whoOf(at, order),
+        /** El paso del camino que completó («Pagado»), si completó alguno. */
+        step: stepOfEvent(at),
+        /** Lo que escribió la clienta en el chat justo antes, si lo hizo Sofi en su conversación. */
+        quote: quotes.get(event.id) ?? null,
+      }
+    }),
   }
+}
+
+/** Hasta cuánto antes de lo que hizo Sofi se busca lo que escribió la clienta en el chat. */
+const QUOTE_WINDOW_MS = 30 * 60_000
+
+/**
+ * El trozo del chat de cada cosa que hizo Sofi al armar el pedido o anotar su captura (decisión
+ * 28): el último mensaje de la clienta antes, en la conversación del pedido. Solo lo que Sofi hizo
+ * en su conversación: lo anotado por el equipo no lleva cita.
+ */
+async function chatQuotesIn(
+  tx: Db,
+  conversationId: string | null,
+  events: { id: string; action: string; actorUserId: string | null; createdAt: Date }[],
+): Promise<Map<string, string>> {
+  const quoted = events.filter(
+    (e) => e.actorUserId === SOFI_ACTOR && (e.action === "creado" || e.action === "comprobante"),
+  )
+  if (!conversationId || quoted.length === 0) return new Map()
+  const messages = await tx
+    .select({ text: conversationMessage.text, createdAt: conversationMessage.createdAt })
+    .from(conversationMessage)
+    .where(
+      and(
+        eq(conversationMessage.conversationId, conversationId),
+        eq(conversationMessage.author, "cliente"),
+        gte(
+          conversationMessage.createdAt,
+          new Date(quoted[0]!.createdAt.getTime() - QUOTE_WINDOW_MS),
+        ),
+        lte(conversationMessage.createdAt, quoted.at(-1)!.createdAt),
+      ),
+    )
+    .orderBy(asc(conversationMessage.seq))
+  const out = new Map<string, string>()
+  for (const event of quoted) {
+    const said = messages.findLast((m) => m.createdAt <= event.createdAt)
+    if (said && event.createdAt.getTime() - said.createdAt.getTime() <= QUOTE_WINDOW_MS)
+      out.set(event.id, said.text.length > 140 ? `${said.text.slice(0, 139)}…` : said.text)
+  }
+  return out
 }
 
 /** La primera foto de cada producto (la de su posición más baja), por su id. */
@@ -1883,20 +1986,24 @@ export async function addReceiptIn(
     )
   const { currency } = await storeRow(tx, storeId)
   const method = await methodFor(tx, storeId, order, "comprobante", input.methodId ?? null)
-  await tx.insert(orderPayment).values({
-    storeId,
-    orderId,
-    kind: "comprobante",
-    status: "por_confirmar",
-    amountCents: input.amountCents,
-    ...method,
-    operation: input.operation,
-    photoType,
-    photo: photo ? Buffer.from(photo) : null,
-    createdBy: actorUserId,
-  })
+  const [noted] = await tx
+    .insert(orderPayment)
+    .values({
+      storeId,
+      orderId,
+      kind: "comprobante",
+      status: "por_confirmar",
+      amountCents: input.amountCents,
+      ...method,
+      operation: input.operation,
+      photoType,
+      photo: photo ? Buffer.from(photo) : null,
+      createdBy: actorUserId,
+    })
+    .returning({ id: orderPayment.id })
   if (order.state === "por_pagar") await setState(tx, order, "por_confirmar")
   await logEvent(tx, storeId, orderId, actorUserId, "comprobante", {
+    ...(noted ? { pago: noted.id } : {}),
     monto: input.amountCents,
     medio: method.methodName,
     operacion: input.operation,
@@ -1905,146 +2012,324 @@ export async function addReceiptIn(
 }
 
 /** «Confirmar pago» o «No coincide» (con motivo escrito): solo una persona con permiso. */
+/**
+ * «No coincide» avisa a la clienta: también la captura del resto de un pedido que ya sale (el pago
+ * en partes); no la de un pedido anulado, ni la de un link que llegó cuando ya no se esperaba.
+ */
+function mismatchNotified(
+  order: Pick<OrderRow, "state">,
+  payment: { kind: PaymentCollection },
+): boolean {
+  return (
+    order.state === "por_confirmar" || (payment.kind === "comprobante" && order.state !== "anulado")
+  )
+}
+
 export async function reviewPayment(
   appDb: Db,
   person: Person,
   storeId: string,
   orderId: string,
   paymentId: string,
-  input: z.infer<typeof reviewInput>,
+  input: z.input<typeof reviewInput>,
 ) {
   if (!z.uuid().safeParse(paymentId).success)
     throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
-  return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
-    const order = await lockOrder(tx, storeId, orderId)
-    const [payment] = await tx
-      .select()
-      .from(orderPayment)
-      .where(and(eq(orderPayment.id, paymentId), eq(orderPayment.orderId, orderId)))
-    if (!payment) throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
-    if (payment.status !== "por_confirmar")
-      throw new StoreError(409, "PAYMENT_REVIEWED", "Ese pago ya se revisó. Recarga para verlo.")
-    const { currency } = await storeRow(tx, storeId)
-    const now = new Date()
-    if (input.decision === "confirmar") {
-      // Un pago en partes no es un pago doble: solo lo es si lo confirmado pasa del total. Ese, o
-      // uno sobre un pedido anulado, se confirma igual (el dinero llegó) y queda escrito que hay
-      // que ver si se devuelve.
-      // Lo que llegó: lo anotado, o menos si en la app se ve menos (nunca más: eso es otro pago).
-      const received = input.receivedCents ?? payment.amountCents
-      if (received > payment.amountCents)
-        throw new StoreError(
-          400,
-          "VALIDATION_ERROR",
-          `No puede ser más de lo anotado (${formatMoney(payment.amountCents, currency)}): si llegó más, anota otra captura.`,
-          { receivedCents: `Hasta ${formatMoney(payment.amountCents, currency)}` },
-        )
-      if (received < payment.amountCents && payment.kind !== "comprobante")
-        throw new StoreError(
-          409,
-          "PAYMENT_AMOUNT",
-          "Lo que llegó por el link lo dice el link: se confirma o se dice que no coincide.",
-        )
-      const short = received < payment.amountCents
-      const over = overIfConfirmed(await balanceIn(tx, order), order.totalCents, {
-        ...payment,
-        amountCents: received,
-      })
-      const extra =
-        order.state === "anulado"
-          ? "Pago sobre un pedido anulado: revisa si hay que devolverlo"
-          : over > 0
-            ? `Pago doble: con este pago se cobró ${formatMoney(over, currency)} más que el total. Revisa si hay que devolverlo`
-            : null
-      const shortNote = short
-        ? `Se anotó ${formatMoney(payment.amountCents, currency)} y llegó ${formatMoney(received, currency)}`
-        : null
-      const note = [payment.note, shortNote, extra].filter(Boolean).join(". ")
-      await tx
-        .update(orderPayment)
-        .set({
-          status: "confirmado",
-          amountCents: received,
-          // Lo anotado queda guardado: «Deshacer» lo devuelve tal cual.
-          ...(short ? { notedCents: payment.amountCents } : {}),
-          reviewedBy: person.userId,
-          reviewedAt: now,
-          ...(note ? { note: note.slice(0, 300) } : {}),
-        })
-        .where(eq(orderPayment.id, paymentId))
-      // El primer pago confirmado lo deja listo para salir, aunque falte cobrar el resto.
-      let stockPending = false
-      if (order.state === "por_confirmar") {
-        stockPending = !(await trySale(tx, order, person.userId))
-        await setState(tx, order, "por_salir")
-      }
-      const after = await balanceIn(tx, order)
-      // Llegó menos de lo anotado (el Yape que no coincide) y no se paga al recibir: Sofi le cobra
-      // a la clienta lo que falta (decisión 25), con su link o por el mismo medio, fuera de esta
-      // transacción (`automatico.ts`), una vez por esta confirmación. Su aviso dice lo que llegó y
-      // lo que falta: no se escribe otro aquí. Un pago en partes anotado así no lo dispara.
-      const collect =
-        short &&
-        !extra &&
-        !order.test &&
-        order.paymentCollection !== "al_recibir" &&
-        after.dueCents > 0 &&
-        after.pendingCents === 0
-      await logEvent(tx, storeId, orderId, person.userId, "pago_confirmado", {
-        monto: received,
-        medio: payment.methodName,
-        ...(short ? { anotado: payment.amountCents } : {}),
-        ...(after.dueCents > 0 ? { falta: after.dueCents } : {}),
-        ...(stockPending ? { faltaStock: true } : {}),
-        ...(order.state !== "por_confirmar" ? { estado: order.state } : {}),
-        ...(extra ? { porRevisar: extra } : {}),
-        // Esta confirmación, con su id: Sofi cobra lo que falta una vez por ella (`collectRestIn`).
-        ...(collect ? { pago: payment.id, cobrarResto: randomUUID() } : {}),
-      })
-      // Lo que hay que revisar (un pago doble, un pedido anulado) no se le avisa al cliente.
-      if (!extra && !collect)
-        await notifyCustomer(tx, order, person.userId, currency, "pago_confirmado", {
-          paidCents: received,
-          dueCents: after.dueCents,
-        })
-    } else {
-      await tx
-        .update(orderPayment)
-        .set({
-          status: "no_coincide",
-          note: input.reason,
-          reviewedBy: person.userId,
-          reviewedAt: now,
-        })
-        .where(eq(orderPayment.id, paymentId))
-      const [pending] = await tx
-        .select({ n: count() })
-        .from(orderPayment)
-        .where(and(eq(orderPayment.orderId, orderId), eq(orderPayment.status, "por_confirmar")))
-      // Vuelve a esperar su pago: si separaba, le da 24 horas más para mandar la captura otra vez
-      // (lo separado pudo vencer mientras esperaba a una persona).
-      if (order.state === "por_confirmar" && (pending?.n ?? 0) === 0)
-        await setState(
-          tx,
-          order,
-          "por_pagar",
-          order.heldUntil
-            ? { heldUntil: new Date(Math.max(order.heldUntil.getTime(), now.getTime() + HOLD_MS)) }
-            : {},
-        )
-      await logEvent(tx, storeId, orderId, person.userId, "pago_no_coincide", {
-        monto: payment.amountCents,
-        motivo: input.reason,
-      })
-      // También la captura del resto de un pedido que ya sale (el pago en partes); no la de un
-      // pedido anulado, ni la de un link que llegó cuando ya no se esperaba.
-      if (
-        order.state === "por_confirmar" ||
-        (payment.kind === "comprobante" && order.state !== "anulado")
+  return inStore(appDb, person, storeId, "pagos.confirmar", (tx) =>
+    reviewPaymentIn(tx, person, storeId, orderId, paymentId, input),
+  )
+}
+
+/**
+ * La revisión de un pago, en la transacción de la tienda: la usan la revisión y su vista previa
+ * (`noticePreview`), que la corre dentro de un paso que se deshace. Así lo que dice la pantalla
+ * antes de confirmar sale de la misma regla que lo que se guarda.
+ */
+async function reviewPaymentIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  paymentId: string,
+  input: z.input<typeof reviewInput>,
+) {
+  const order = await lockOrder(tx, storeId, orderId)
+  const [payment] = await tx
+    .select()
+    .from(orderPayment)
+    .where(and(eq(orderPayment.id, paymentId), eq(orderPayment.orderId, orderId)))
+  if (!payment) throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
+  if (payment.status !== "por_confirmar")
+    throw new StoreError(409, "PAYMENT_REVIEWED", "Ese pago ya se revisó. Recarga para verlo.")
+  const { currency } = await storeRow(tx, storeId)
+  const now = new Date()
+  if (input.decision === "confirmar") {
+    // Un pago en partes no es un pago doble: solo lo es si lo confirmado pasa del total. Ese, o
+    // uno sobre un pedido anulado, se confirma igual (el dinero llegó) y queda escrito que hay
+    // que ver si se devuelve.
+    // Lo que llegó: lo anotado, o menos si en la app se ve menos (nunca más: eso es otro pago).
+    const received = input.receivedCents ?? payment.amountCents
+    if (received > payment.amountCents)
+      throw new StoreError(
+        400,
+        "VALIDATION_ERROR",
+        `No puede ser más de lo anotado (${formatMoney(payment.amountCents, currency)}): si llegó más, anota otra captura.`,
+        { receivedCents: `Hasta ${formatMoney(payment.amountCents, currency)}` },
       )
-        await notifyCustomer(tx, order, person.userId, currency, "pago_no_coincide")
+    if (received < payment.amountCents && payment.kind !== "comprobante")
+      throw new StoreError(
+        409,
+        "PAYMENT_AMOUNT",
+        "Lo que llegó por el link lo dice el link: se confirma o se dice que no coincide.",
+      )
+    const short = received < payment.amountCents
+    const over = overIfConfirmed(await balanceIn(tx, order), order.totalCents, {
+      ...payment,
+      amountCents: received,
+    })
+    const extra =
+      order.state === "anulado"
+        ? "Pago sobre un pedido anulado: revisa si hay que devolverlo"
+        : over > 0
+          ? `Pago doble: con este pago se cobró ${formatMoney(over, currency)} más que el total. Revisa si hay que devolverlo`
+          : null
+    const shortNote = short
+      ? `Se anotó ${formatMoney(payment.amountCents, currency)} y llegó ${formatMoney(received, currency)}`
+      : null
+    const note = [payment.note, shortNote, extra].filter(Boolean).join(". ")
+    await tx
+      .update(orderPayment)
+      .set({
+        status: "confirmado",
+        amountCents: received,
+        // Lo anotado queda guardado: «Deshacer» lo devuelve tal cual.
+        ...(short ? { notedCents: payment.amountCents } : {}),
+        reviewedBy: person.userId,
+        reviewedAt: now,
+        ...(note ? { note: note.slice(0, 300) } : {}),
+      })
+      .where(eq(orderPayment.id, paymentId))
+    // El primer pago confirmado lo deja listo para salir, aunque falte cobrar el resto.
+    let stockPending = false
+    if (order.state === "por_confirmar") {
+      stockPending = !(await trySale(tx, order, person.userId))
+      await setState(tx, order, "por_salir")
     }
-    return orderDetailIn(tx, storeId, orderId)
+    const after = await balanceIn(tx, order)
+    // Una captura (Yape, Plin, transferencia) confirmada que no alcanza para el pedido, anotada
+    // por lo que dice o confirmada por menos, en un pedido que no se paga al recibir: Sofi le
+    // cobra a la clienta lo que falta (decisión 25), con su link o por el mismo medio, fuera de
+    // esta transacción (`automatico.ts`), una vez por esta confirmación. Su aviso dice lo que
+    // llegó y lo que falta: no se escribe otro aquí. El pago en partes con el resto en la puerta
+    // es un pedido que se paga al recibir: lo que falta se cobra al entregar, no lo dispara.
+    // Sin «Que Sofi le avise», a la clienta no le llega nada: lo que falta queda en el saldo.
+    const collect =
+      (input.notify ?? true) &&
+      payment.kind === "comprobante" &&
+      !extra &&
+      !order.test &&
+      order.paymentCollection !== "al_recibir" &&
+      after.dueCents > 0 &&
+      after.pendingCents === 0
+    await logEvent(tx, storeId, orderId, person.userId, "pago_confirmado", {
+      monto: received,
+      medio: payment.methodName,
+      ...(short ? { anotado: payment.amountCents } : {}),
+      ...(after.dueCents > 0 ? { falta: after.dueCents } : {}),
+      ...(stockPending ? { faltaStock: true } : {}),
+      ...(order.state !== "por_confirmar" ? { estado: order.state } : {}),
+      ...(extra ? { porRevisar: extra } : {}),
+      // Esta confirmación, con su id: Sofi cobra lo que falta una vez por ella (`collectRestIn`).
+      ...(collect ? { pago: payment.id, cobrarResto: randomUUID() } : {}),
+    })
+    // Lo que hay que revisar (un pago doble, un pedido anulado) no se le avisa al cliente.
+    if ((input.notify ?? true) && !extra && !collect)
+      await notifyCustomer(tx, order, person.userId, currency, "pago_confirmado", {
+        paidCents: received,
+        dueCents: after.dueCents,
+      })
+  } else {
+    await tx
+      .update(orderPayment)
+      .set({
+        status: "no_coincide",
+        note: input.reason,
+        reviewedBy: person.userId,
+        reviewedAt: now,
+      })
+      .where(eq(orderPayment.id, paymentId))
+    const [pending] = await tx
+      .select({ n: count() })
+      .from(orderPayment)
+      .where(and(eq(orderPayment.orderId, orderId), eq(orderPayment.status, "por_confirmar")))
+    // Vuelve a esperar su pago: si separaba, le da 24 horas más para mandar la captura otra vez
+    // (lo separado pudo vencer mientras esperaba a una persona).
+    if (order.state === "por_confirmar" && (pending?.n ?? 0) === 0)
+      await setState(
+        tx,
+        order,
+        "por_pagar",
+        order.heldUntil
+          ? { heldUntil: new Date(Math.max(order.heldUntil.getTime(), now.getTime() + HOLD_MS)) }
+          : {},
+      )
+    await logEvent(tx, storeId, orderId, person.userId, "pago_no_coincide", {
+      monto: payment.amountCents,
+      motivo: input.reason,
+    })
+    if ((input.notify ?? true) && mismatchNotified(order, payment))
+      await notifyCustomer(tx, order, person.userId, currency, "pago_no_coincide")
+  }
+  return orderDetailIn(tx, storeId, orderId)
+}
+
+/**
+ * Lo que la pantalla muestra en «Que Sofi le avise» antes de confirmar (decisión 31): el mismo texto
+ * que se escribiría, de `noticeText`, con lo que se eligió en el cajón. No guarda nada.
+ */
+export const noticePreviewInput = z.discriminatedUnion("tipo", [
+  z.object({
+    tipo: z.literal("confirmar"),
+    paymentId: z.uuid(),
+    receivedCents: cents.min(1).nullish(),
+  }),
+  z.object({ tipo: z.literal("no_coincide"), paymentId: z.uuid() }),
+  z.object({
+    tipo: z.literal("pasar"),
+    deliverOn: dateOnly,
+    slot: slotInput.nullable().optional(),
+  }),
+])
+
+/**
+ * Cómo se cobra lo que falta tras confirmar una captura que no alcanza: Sofi con su link, Sofi por
+ * el mismo medio, al entregar (un pedido que se paga al recibir) o queda en el saldo.
+ */
+export type RestVia = "link" | "medio" | "al_recibir" | "saldo"
+
+export interface NoticePreview {
+  /** Lo que diría el aviso; null si no se le avisa (un pago doble o sobre un anulado). */
+  text: string | null
+  /** Lo que falta cobrar después de confirmar, y cómo; null si no queda nada. */
+  rest: { cents: number; via: RestVia; method: string } | null
+  /** Después de confirmar queda pagado (nada falta y nada espera a una persona). */
+  paid: boolean
+  /** Lo que seguiría esperando a una persona (otra captura). */
+  pendingCents: number
+}
+
+const NO_PREVIEW: NoticePreview = { text: null, rest: null, paid: false, pendingCents: 0 }
+
+type ReviewedOrder = Awaited<ReturnType<typeof orderDetailIn>>
+
+/** La revisión de la vista previa: se deshace al lanzarla, con lo que habría quedado. */
+class ReviewPreviewDone extends Error {
+  constructor(readonly order: ReviewedOrder) {
+    super("vista previa de la revisión")
+  }
+}
+
+/** En la vista previa el link de lo que falta todavía no existe: se crea al confirmar. */
+const LINK_PREVIEW = "(su link, que se crea al confirmar)"
+
+export async function noticePreview(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  input: z.infer<typeof noticePreviewInput>,
+): Promise<NoticePreview> {
+  uuidOr404(orderId)
+  // Ver cómo quedaría una revisión es de quien revisa pagos; pasar a otro día, de quien entrega.
+  const needs = input.tipo === "pasar" ? "entregas" : "pagos.confirmar"
+  return inStore(appDb, person, storeId, needs, async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(saleOrder)
+      .where(and(eq(saleOrder.id, orderId), eq(saleOrder.storeId, storeId)))
+    if (!order) throw new StoreError(404, "NOT_FOUND", "Ese pedido ya no está")
+    const { currency } = await storeRow(tx, storeId)
+    if (input.tipo === "pasar") {
+      const slot = input.slot === undefined ? slotOf(order) : input.slot
+      return {
+        text: noticeText(order, currency, "reprogramado", {
+          day: dayText(input.deliverOn),
+          slot: slot ? slotLabel(slot) : null,
+        }),
+        rest: null,
+        paid: false,
+        pendingCents: 0,
+      }
+    }
+    const [payment] = await tx
+      .select({ status: orderPayment.status, methodName: orderPayment.methodName })
+      .from(orderPayment)
+      .where(and(eq(orderPayment.id, input.paymentId), eq(orderPayment.orderId, orderId)))
+    if (!payment || payment.status !== "por_confirmar") return NO_PREVIEW
+    // La misma revisión que al guardar, dentro de un paso que se deshace: el aviso que dejaría, lo
+    // que faltaría y si Sofi lo cobraría salen de `reviewPaymentIn`, no de otra cuenta.
+    let after: ReviewedOrder
+    try {
+      await tx.transaction(async (sp) => {
+        throw new ReviewPreviewDone(
+          await reviewPaymentIn(
+            sp as unknown as Db,
+            person,
+            storeId,
+            orderId,
+            input.paymentId,
+            input.tipo === "confirmar"
+              ? { decision: "confirmar", receivedCents: input.receivedCents ?? null, notify: true }
+              : { decision: "no_coincide", reason: "Vista previa", notify: true },
+          ),
+        )
+      })
+      throw new Error("La vista previa de la revisión no terminó")
+    } catch (error) {
+      if (!(error instanceof ReviewPreviewDone)) {
+        if (error instanceof StoreError) return NO_PREVIEW
+        throw error
+      }
+      after = error.order
+    }
+    const { balance } = after
+    const last = after.events.at(-1)
+    const wrote = last?.action === "aviso" ? String(last.detail.texto ?? "") : null
+    const confirmed = after.events.findLast(
+      (e) => e.action === "pago_confirmado" && e.detail.pago === input.paymentId,
+    )
+    // Sofi cobra lo que falta (`collectRestIn`): su aviso se escribe después, fuera de la revisión.
+    const collect = Boolean(confirmed?.detail.cobrarResto)
+    const via: RestVia | null = collect
+      ? chargesOrders(await linkStateIn(tx, storeId))
+        ? "link"
+        : "medio"
+      : null
+    const received =
+      (input.tipo === "confirmar" ? input.receivedCents : null) ??
+      after.payments.find((p) => p.id === input.paymentId)?.amountCents ??
+      0
+    const text =
+      input.tipo === "confirmar" && collect
+        ? noticeText(order, currency, "resto", {
+            paidCents: received,
+            dueCents: balance.dueCents,
+            ...(via === "link" ? { url: LINK_PREVIEW } : { method: payment.methodName }),
+          })
+        : wrote
+    return {
+      text,
+      rest:
+        input.tipo === "confirmar" && balance.dueCents > 0
+          ? {
+              cents: balance.dueCents,
+              via: via ?? (order.paymentCollection === "al_recibir" ? "al_recibir" : "saldo"),
+              method: payment.methodName,
+            }
+          : null,
+      paid: input.tipo === "confirmar" && balance.paid,
+      pendingCents: balance.pendingCents,
+    }
   })
 }
 
@@ -2629,11 +2914,20 @@ export async function changeOrderIn(
     ...(linkGone ? { linkAnterior: true } : {}),
     ...unpackOf(order).detail,
   })
-  if (totalCents !== order.totalCents)
-    await notifyCustomer(tx, { ...order, totalCents }, actorUserId, currency, "cambiado", {
-      dueCents: balance.dueCents,
-    })
-  return { changes, stockPending, totalCents: totalCents as number | null, balance }
+  // Con «Que Sofi le avise» (decisión 31): el total nuevo (con su saldo a favor). Sin marcar, a la
+  // clienta no le llega nada.
+  const notice =
+    totalCents !== order.totalCents && (input.notify ?? true)
+      ? await notifyCustomer(
+          tx,
+          { ...order, totalCents },
+          actorUserId,
+          currency,
+          "cambiado",
+          { dueCents: balance.dueCents },
+        )
+      : null
+  return { changes, stockPending, totalCents: totalCents as number | null, balance, notice }
 }
 
 export async function changeOrder(
@@ -2685,7 +2979,13 @@ export async function previewChange(
       })
     } catch (error) {
       if (error instanceof PreviewDone) return { ...error.result, fields: {} }
-      const nothing = { changes: [], stockPending: false, totalCents: null, balance: null }
+      const nothing = {
+        changes: [],
+        stockPending: false,
+        totalCents: null,
+        balance: null,
+        notice: null,
+      }
       if (error instanceof StoreError && error.code === "VALIDATION_ERROR")
         return { ...nothing, fields: error.fields ?? {} }
       if (error instanceof StoreError && error.code === "NO_CHANGE")
@@ -2772,7 +3072,7 @@ export async function reschedule(
   person: Person,
   storeId: string,
   orderId: string,
-  input: z.infer<typeof rescheduleInput>,
+  input: z.input<typeof rescheduleInput>,
 ) {
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
@@ -2797,6 +3097,18 @@ export async function reschedule(
       ...move.detail,
       ...unpack.detail,
     })
+    // Con «Que Sofi le avise» (decisión 31), el aviso con el día nuevo; sin marcar, nada.
+    if (input.notify) {
+      const after = slotOf({ ...order, ...move.set })
+      await notifyCustomer(
+        tx,
+        order,
+        person.userId,
+        (await storeRow(tx, storeId)).currency,
+        "reprogramado",
+        { day: dayText(input.deliverOn), slot: after ? slotLabel(after) : null },
+      )
+    }
     return orderDetailIn(tx, storeId, orderId)
   })
 }

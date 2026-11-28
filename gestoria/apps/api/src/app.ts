@@ -169,6 +169,8 @@ import {
   markShipped,
   missedInput,
   noteSentByYou,
+  noticePreview,
+  noticePreviewInput,
   orderDetail,
   orderInput,
   orderListQuery,
@@ -916,6 +918,12 @@ export function createApp(deps: AppDeps) {
       "content-security-policy": "default-src 'none'; sandbox",
       "cache-control": "private, max-age=86400, immutable",
     })
+  })
+  // «Que Sofi le avise» (decisión 31): el texto del aviso antes de confirmar, sin guardar nada.
+  app.post("/api/tiendas/:id/pedidos/:orderId/aviso", async (c) => {
+    const input = await bodyOf(c, noticePreviewInput)
+    const { id, orderId } = c.req.param()
+    return c.json(await noticePreview(deps.appDb, c.get("person"), id, orderId, input))
   })
   // «Se lo di a…» (empacar) y su «Deshacer»: lo que pasa un pedido de «Preparando» a «Por salir».
   app.post("/api/tiendas/:id/pedidos/:orderId/empacado", async (c) => {

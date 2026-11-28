@@ -10,7 +10,7 @@ import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./entorno"
  *   paso se marca con lo guardado, abre su apartado con «Volver a Inicio», «No lo necesito» salta
  *   lo que no aplica y, cuando no falta ninguno, la lista se va y no vuelve.
  * - En Calzados Rosa, «Te toca»: el pago de Camila se confirma con «Ver y confirmar», que abre el
- *   pedido con su captura; lo que no se entregó lleva «Pasar a…». Ventas ve lo suyo, sin los
+ *   cajón del pedido con su captura; lo que no se entregó lleva «Pasar a…». Ventas ve lo suyo, sin los
  *   totales de dinero.
  * Cada pantalla en escritorio y a 390 px, sin desborde. Las capturas van a `gestoria/e2e/capturas/`.
  */
@@ -257,26 +257,25 @@ test.describe("«Te toca» en Calzados Rosa", () => {
     const toDo = page.getByRole("region", { name: "Te toca" })
     const camila = toDo.getByRole("listitem").filter({ hasText: "Camila Ríos" })
     const martin = toDo.getByRole("listitem").filter({ hasText: "Martín Vega" })
-    await expect(camila).toContainText("envió su Yape de la tienda de")
+    await expect(camila).toContainText("Confirma el Yape de la tienda de Camila")
     await expect(martin).toContainText("No contestó")
     await expect(martin.getByRole("button", { name: "Pasar a…" })).toBeVisible()
     await noSideScroll(page)
     await shot(page, "inicio-te-toca-escritorio")
 
-    // «Ver y confirmar» abre el pedido con su captura: nunca se confirma a ciegas.
+    // «Ver y confirmar» abre el cajón del pedido con su captura: nunca se confirma a ciegas.
     await camila.getByRole("button", { name: "Ver y confirmar" }).click()
-    const sheet = surface(page, /· Camila Ríos$/)
+    const sheet = surface(page, /^Camila Ríos · \d+$/)
     await expect(sheet.getByRole("img", { name: "Captura del pago" })).toBeVisible()
     await shot(page, "inicio-ver-y-confirmar-escritorio")
-    await sheet.getByRole("button", { name: "Confirmar pago" }).click()
-    await expect(sheet.getByText("Nada: está pagado")).toBeVisible()
-    await page.keyboard.press("Escape")
+    await sheet.getByRole("button", { name: /^Confirmar S\// }).click()
     await expect(sheet).toHaveCount(0)
+    await expect(page.getByText("Pago confirmado. El pedido sigue solo.")).toBeVisible()
     await expect(camila).toHaveCount(0)
 
-    // «Pasar a…» desde Inicio: el mismo diálogo de Despachos y Pedidos, con el pedido abierto.
+    // «Pasar a…» desde Inicio: el mismo formulario de Despachos y Pedidos, en el cajón del pedido.
     await martin.getByRole("button", { name: "Pasar a…" }).click()
-    await expect(surface(page, /^Pasar a… · \d+ Martín Vega/)).toBeVisible()
+    await expect(page.getByRole("heading", { name: /^Pasar a… · \d+ Martín Vega/ })).toBeVisible()
     await page.keyboard.press("Escape")
 
     await page.setViewportSize(PHONE)
