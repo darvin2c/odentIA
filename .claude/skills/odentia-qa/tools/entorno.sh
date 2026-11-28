@@ -6,6 +6,7 @@
 #
 # Uso (Git Bash, desde la raíz del repositorio):
 #   bash .claude/skills/odentia-qa/tools/entorno.sh up <ronda> [odentia] [web]   levanta y se queda corriendo: va en segundo plano
+#   bash .claude/skills/odentia-qa/tools/entorno.sh up <ronda> gestoria          gestorIA, sola (abajo)
 #   bash .claude/skills/odentia-qa/tools/entorno.sh esperar <ronda>              espera a que esté listo y dice las direcciones
 #   bash .claude/skills/odentia-qa/tools/entorno.sh down <ronda>                 apaga todo y borra sus contenedores
 #
@@ -15,10 +16,16 @@
 # `web` suma la web. latidIA y vistIA no se levantan aquí: se revisan por el código común.
 # El .env sale de infra/dev/.env de esta copia del repositorio (o de QA_ENV_BASE); los envíos quedan
 # siempre simulados (CHANNEL_SENDER_MODE=mock).
+#
+# `gestoria` levanta el arnés de sus e2e con la demo de Calzados Rosa (`E2E_DEMO=1`): su base y su
+# almacenamiento en testcontainers, Rosa (Dueño) y Lucía (Ventas) cada una en su dirección
+# (`personas.mjs`), y Sofi y la IA de fotos con el modelo de prueba. Necesita DOCKER_HOST hacia
+# Podman (docs/development.md); si no está, prueba el túnel de siempre en 127.0.0.1:23751.
+# QA_REPO apunta a otra copia del repositorio (la rama que se prueba) sin mover esta herramienta.
 set -uo pipefail
 
 TOOLS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-REPO=$(cd "$TOOLS/../../../.." && pwd)
+REPO=$(cd "${QA_REPO:-$TOOLS/../../../..}" && pwd)
 QA=${QA_DIR:-$HOME/odentia-qa}
 P=${QA_PODMAN:-podman}
 cmd=${1:-}
@@ -37,7 +44,12 @@ puertos() {
   local b=$1
   PROXY=$((1400 + b)) API=$((3800 + b)) WEB=$((5700 + b)) PANEL=$((5800 + b)) DENTAL=$((5900 + b))
   PG=$((55800 + b)) S3=$((59800 + b)) S3C=$((56800 + b)) SMTP=$((51800 + b)) CORREO=$((58800 + b))
-  TODOS="$PROXY $API $WEB $PANEL $DENTAL $PG $S3 $S3C $SMTP $CORREO"
+  # gestorIA: el arnés usa de G a G+3 (API, cuenta, web sin persona, Mercado Pago de mentira); después
+  # la API del proxy y la web y la cuenta de cada persona.
+  G=$((6000 + 10 * b)) GAPI=$((6000 + 10 * b + 4)) GROSA=$((6000 + 10 * b + 5)) GCROSA=$((6000 + 10 * b + 6))
+  GLUCIA=$((6000 + 10 * b + 7)) GCLUCIA=$((6000 + 10 * b + 8))
+  GESTORIA="$G $((G + 1)) $((G + 2)) $((G + 3)) $GAPI $GROSA $GCROSA $GLUCIA $GCLUCIA"
+  TODOS="$PROXY $API $WEB $PANEL $DENTAL $PG $S3 $S3C $SMTP $CORREO $GESTORIA"
 }
 
 escuchando() { netstat -ano 2>/dev/null | tr -d '\r' | grep -E "LISTENING" ; }
@@ -93,8 +105,13 @@ codigo() { curl -sk -o /dev/null -w "%{http_code}" --max-time 20 --resolve "$1:$
 
 up() {
   local sistemas="${*:-odentia}" s
+  if [[ " $sistemas " == *" gestoria "* ]]; then
+    [ "$sistemas" = gestoria ] || falla "gestoria se levanta sola: es otro sistema"
+    up_gestoria
+    return
+  fi
   for s in $sistemas; do
-    case $s in odentia | web) ;; *) falla "no sé levantar «$s»: solo odentia y web" ;; esac
+    case $s in odentia | web) ;; *) falla "no sé levantar «$s»: solo odentia, web o gestoria" ;; esac
   done
   mkdir -p "$R"
   rm -f "$R/listo" "$R/fallo"
@@ -265,6 +282,123 @@ up() {
   wait
 }
 
+# gestorIA: el arnés de sus e2e con la demo, una web por persona y el proxy que fija la persona.
+up_gestoria() {
+  mkdir -p "$R"
+  rm -f "$R/listo" "$R/fallo"
+  if [ -f "$R/lugar" ] && [ -d "$LUGARES/$(cat "$R/lugar")" ]; then
+    falla "la ronda ya tiene un entorno en el lugar $(cat "$R/lugar"): primero down"
+  fi
+  local E2E="$REPO/gestoria/e2e"
+  [ -d "$E2E/node_modules" ] || falla "faltan las dependencias: pnpm install en la raíz"
+  grep -q "E2E_DEMO" "$E2E/servidor.ts" || falla "el arnés de esta copia no trae la demo de Calzados Rosa (E2E_DEMO)"
+  local dh=${DOCKER_HOST:-}
+  if [ -z "$dh" ] && curl -fsS --max-time 3 http://127.0.0.1:23751/_ping >/dev/null 2>&1; then dh=tcp://127.0.0.1:23751; fi
+  [ -n "$dh" ] || falla "los e2e de gestorIA necesitan DOCKER_HOST hacia Podman (docs/development.md, pruebas en Windows)"
+  local PR="$P --url $dh"
+  $PR info >/dev/null 2>&1 || falla "Podman no responde en $dh"
+  local libres
+  libres=$(powershell.exe -NoProfile -Command '[math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB,1)' 2>/dev/null | tr -d '\r')
+  echo "memoria libre: ${libres:-?} GB"
+
+  elegir_lugar || falla "no hay un lugar libre"
+  local b=$LUGAR
+  puertos "$b"
+  # Una copia sin GESTORIA_E2E_PUERTO tiene el arnés fijo en 4710–4713: solo si están libres.
+  if ! grep -q "GESTORIA_E2E_PUERTO" "$E2E/entorno.ts"; then
+    local p
+    for p in 4710 4711 4712 4713; do
+      [ -z "$(pids_en "$p")" ] || { rm -rf "$LUGARES/$b"; falla "el arnés de esta copia usa 4710–4713 fijos y otra sesión tiene el $p"; }
+    done
+    G=4710
+  fi
+  echo "$b" > "$R/lugar"
+  echo gestoria > "$R/sistemas"
+  cat /proc/$$/winpid > "$R/pid" 2>/dev/null || echo $$ > "$R/pid"
+  echo "lugar $b: arnés $G, API $GAPI, Rosa $GROSA, Lucía $GLUCIA"
+
+  # El arnés. Ryuk no corre en Podman: down borra los contenedores que deja.
+  $PR ps -aq --no-trunc 2>/dev/null | sort > "$R/contenedores-antes"
+  (
+    cd "$E2E" || exit 1
+    E2E_DEMO=1 GESTORIA_E2E_PUERTO=$G DOCKER_HOST=$dh TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/podman/podman.sock \
+      TESTCONTAINERS_RYUK_DISABLED=true MSYS2_ENV_CONV_EXCL=TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE \
+      exec node --import tsx servidor.ts
+  ) > "$R/arnes.log" 2>&1 &
+  local arnes=$! t
+  echo "$G" > "$R/arnes-puerto"
+  for t in $(seq 1 120); do
+    grep -q "gestoria-e2e: listo" "$R/arnes.log" 2>/dev/null && break
+    kill -0 "$arnes" 2>/dev/null || falla "el arnés se detuvo al arrancar ($R/arnes.log)"
+    sleep 3
+  done
+  grep -q "gestoria-e2e: listo" "$R/arnes.log" || falla "el arnés no estuvo listo en 6 min ($R/arnes.log)"
+
+  # Sus contenedores: los nuevos desde que arrancó. La base es la que tiene abierta el arnés.
+  local nuevos pg="" pid puerto id
+  nuevos=$($PR ps -aq --no-trunc 2>/dev/null | sort | comm -13 "$R/contenedores-antes" -)
+  pid=$(pids_en "$G" | head -1)
+  for puerto in $(netstat -ano 2>/dev/null | tr -d '\r' | awk -v p="$pid" '$5 == p && $4 == "ESTABLISHED" {print $3}' | sed 's/.*://' | sort -u); do
+    for id in $nuevos; do
+      $PR port "$id" 2>/dev/null | grep -qE ":$puerto$" && pg=$id
+    done
+  done
+  [ -n "$pg" ] || falla "no encontré la base del arnés entre sus contenedores nuevos"
+  # El almacenamiento: el RustFS nuevo que nació con la base (si hay uno solo).
+  local rustfs
+  rustfs=$(for id in $nuevos; do $PR inspect -f '{{.Id}} {{.ImageName}}' "$id" 2>/dev/null; done | awk '$2 ~ /rustfs/ {print $1}')
+  echo "$pg" > "$R/contenedores"
+  [ "$(echo "$rustfs" | grep -c .)" = 1 ] && echo "$rustfs" >> "$R/contenedores"
+
+  # Lucía atiende la tienda de ejemplo como Ventas, y los productos con sus ids (los genera la semilla).
+  local tienda
+  tienda=$(grep -oE 'DEMO_STORE_ID = "[0-9a-f-]+"' "$REPO/gestoria/apps/api/src/semilla.ts" | grep -oE '[0-9a-f-]{36}')
+  $PR exec "$pg" psql -U postgres -d gestoria -qtAc \
+    "insert into store_member (store_id, user_id, role, added_by) values ('$tienda', 'e2e-lucia', 'sales', 'e2e-rosa') on conflict do nothing" \
+    >/dev/null 2>&1 || falla "no pude sumar a Lucía a la tienda de ejemplo"
+  $PR exec "$pg" psql -U postgres -d gestoria -qtAc \
+    "select name || ': ' || id from product where store_id = '$tienda' order by name" > "$R/productos" 2>/dev/null
+
+  # Una web por persona, armada como en producción, y el proxy que fija la persona.
+  echo "armando la web (dos veces: Rosa y Lucía)…"
+  local w persona puertos_persona
+  for persona in rosa:$GCROSA lucia:$GCLUCIA; do
+    (cd "$REPO/gestoria/apps/web" && VITE_API_URL="http://127.0.0.1:$GAPI" VITE_ACCOUNT_URL="http://127.0.0.1:${persona#*:}" \
+      npx vite build --outDir "$(cygpath -m "$R/web-${persona%%:*}")" --emptyOutDir) > "$R/web-${persona%%:*}.log" 2>&1 \
+      || falla "no se armó la web de ${persona%%:*} ($R/web-${persona%%:*}.log)"
+  done
+  for w in rosa:$GROSA lucia:$GLUCIA; do
+    (cd "$REPO/gestoria/apps/web" && exec npx vite preview --outDir "$(cygpath -m "$R/web-${w%%:*}")" --host 127.0.0.1 --port "${w#*:}" --strictPort) \
+      > "$R/preview-${w%%:*}.log" 2>&1 &
+  done
+  node "$TOOLS/personas.mjs" "$G" "$((G + 1))" "$((G + 2))" "$GAPI" "rosa:$GROSA:$GCROSA" "lucia:$GLUCIA:$GCLUCIA" > "$R/personas.log" 2>&1 &
+  local pendiente u
+  for t in $(seq 1 60); do
+    pendiente=""
+    for u in "$GAPI/health" "$GROSA/" "$GLUCIA/"; do
+      case $(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "http://127.0.0.1:$u") in 2* | 3*) ;; *) pendiente="$pendiente $u" ;; esac
+    done
+    [ -z "$pendiente" ] && break
+    sleep 2
+  done
+  [ -z "$pendiente" ] || falla "no respondieron:$pendiente (registros en $R)"
+  {
+    echo "lugar: $b"
+    echo "Rosa (Dueño): http://127.0.0.1:$GROSA/tiendas/$tienda"
+    echo "Lucía (Ventas): http://127.0.0.1:$GLUCIA/tiendas/$tienda"
+    echo "API (por el proxy): http://127.0.0.1:$GAPI"
+    echo "cada dirección es siempre la misma persona: no usar /__como, «Cerrar sesión» ni la entrada con correo"
+    echo "un enlace que la app arme con :$((G + 2)) es la web sin persona: cambiarlo por :$GROSA"
+    echo "Sofi, la IA de fotos y la Ayuda con el modelo de prueba (la Ayuda solo contesta una pregunta exacta de su guía)"
+    echo "productos de la tienda de ejemplo:"
+    sed 's/^/  /' "$R/productos"
+    echo "apagar: bash .claude/skills/odentia-qa/tools/entorno.sh down $ronda"
+  } > "$R/listo"
+  echo "LISTO"
+  cat "$R/listo"
+  wait
+}
+
 esperar() {
   local i
   for i in $(seq 1 300); do
@@ -282,18 +416,28 @@ down() {
   b=$(cat "$R/lugar")
   puertos "$b"
   if [ -f "$R/pid" ]; then taskkill //T //F //PID "$(cat "$R/pid")" >/dev/null 2>&1; fi
-  for p in $PROXY $API $WEB $PANEL $DENTAL; do
+  local arnes_puertos=""
+  if [ -f "$R/arnes-puerto" ]; then
+    arnes_puertos="$(cat "$R/arnes-puerto") $(( $(cat "$R/arnes-puerto") + 1 )) $(( $(cat "$R/arnes-puerto") + 2 )) $(( $(cat "$R/arnes-puerto") + 3 ))"
+  fi
+  for p in $PROXY $API $WEB $PANEL $DENTAL $GESTORIA $arnes_puertos; do
     for pid in $(pids_en "$p"); do [ "$pid" != 0 ] && taskkill //T //F //PID "$pid" >/dev/null 2>&1; done
   done
   $P rm -f -v "qa$b-pg" "qa$b-s3" "qa$b-mail" >/dev/null 2>&1
   $P volume rm "qa$b-pgdata" "qa$b-s3data" >/dev/null 2>&1
   $P network rm "qa$b-net" >/dev/null 2>&1
+  # Los contenedores del arnés de gestorIA: solo los que anotó up.
+  if [ -s "$R/contenedores" ]; then
+    local dh=${DOCKER_HOST:-tcp://127.0.0.1:23751}
+    $P --url "$dh" rm -f -v $(cat "$R/contenedores") >/dev/null 2>&1
+    rm -f "$R/contenedores" "$R/contenedores-antes"
+  fi
   if [ -f "$R/arboles-limpios" ]; then
     # Vite los vuelve a escribir aunque queden iguales: git los ve cambiados igual.
     while read -r f; do [ -n "$(git -C "$REPO" status --porcelain -- "$f")" ] && git -C "$REPO" checkout -- "$f"; done < "$R/arboles-limpios"
   fi
   rm -rf "$LUGARES/$b"
-  rm -f "$R/lugar" "$R/pid" "$R/listo" "$R/fallo"
+  rm -f "$R/lugar" "$R/pid" "$R/listo" "$R/fallo" "$R/arnes-puerto" "$R/sistemas"
   local quedan=""
   for p in $TODOS; do [ -n "$(pids_en "$p")" ] && quedan="$quedan $p"; done
   local cont
