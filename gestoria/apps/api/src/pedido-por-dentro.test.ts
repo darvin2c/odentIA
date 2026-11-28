@@ -828,6 +828,42 @@ describe("cobrar lo que falta (dinero)", () => {
     expect(asks[0].detail.texto).toContain("Yape")
   })
 
+  it("si la vuelta tarda más de un día, Sofi igual pide el resto, una vez y por la última confirmación (dinero)", async () => {
+    provider.fail = true
+    const carla = (await create()).id
+    const payment = pendingPayment(await receipt(carla, 20400))
+    await call("lucia", "POST", `${base}/orders/${carla}/payments/${payment.id}/review`, {
+      decision: "confirmar",
+      receivedCents: 15000,
+    })
+    provider.fail = false
+    // Como si la API se hubiera caído al confirmar y la vuelta llegara dos días después.
+    await db.ownerDb.execute(
+      sql`delete from order_event where order_id = ${carla} and auto_key is not null`,
+    )
+    await db.ownerDb.execute(
+      sql`update order_event set created_at = now() - interval '2 days'
+        where order_id = ${carla} and action = 'pago_confirmado'`,
+    )
+    // Una confirmación anterior que también dejó algo por cobrar: ya no se pide.
+    await db.ownerDb.insert(orderEvent).values({
+      storeId,
+      orderId: carla,
+      actorUserId: null,
+      action: "pago_confirmado",
+      detail: { pago: payment.id, cobrarResto: randomUUID() },
+      createdAt: new Date(Date.now() - 3 * 86_400_000),
+    })
+    provider.fail = true
+    expect(await collectPendingRests(db.ownerDb, linkDeps, new Date())).toBe(1)
+    expect(await collectPendingRests(db.ownerDb, linkDeps, new Date())).toBe(0)
+    provider.fail = false
+    const asks = ((await detail(carla)).events as Json[]).filter(
+      (e) => e.action === "aviso" && e.detail.tipo === "resto",
+    )
+    expect(asks).toHaveLength(1)
+  })
+
   it("si el proveedor no responde, no se reintenta: Sofi pide el resto por el mismo medio", async () => {
     provider.fail = true
     const carla = (await create()).id
