@@ -559,10 +559,15 @@ export async function deliveryToDistrictIn(tx: Db, storeId: string, code: string
   return { found, anywhere, failedTrip: shop?.failedTrip ?? "primera_tienda", timeZone, today }
 }
 
-/** Lo que dice Sofi de quién paga si la clienta no está, antes de que pague. */
+/**
+ * Lo que dice Sofi de quién paga el viaje si nadie lo recibe, no lo quiere recibir o no paga en la
+ * puerta, antes de que pague. Si lo paga la clienta, queda en lo que paga (`cargos.ts`).
+ */
 export const FAILED_TRIP_WORDS: Record<FailedTrip, string> = {
   primera_tienda:
-    "Si no hay nadie para recibir, la primera vez la tienda asume el viaje; el siguiente viaje lo paga la clienta.",
-  clienta: "Si no hay nadie para recibir, cada viaje que se repite lo paga la clienta.",
-  tienda: "Si no hay nadie para recibir, la tienda asume el viaje que se repite.",
+    "Si no hay nadie para recibir, no lo recibe o no paga en la puerta, la primera vez la tienda asume el viaje; el siguiente viaje se suma a lo que paga la clienta.",
+  clienta:
+    "Si no hay nadie para recibir, no lo recibe o no paga en la puerta, ese viaje se suma a lo que paga la clienta.",
+  tienda:
+    "Si no hay nadie para recibir, no lo recibe o no paga en la puerta, la tienda asume el viaje.",
 }

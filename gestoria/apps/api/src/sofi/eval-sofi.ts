@@ -53,6 +53,7 @@ import {
   storeAgent,
   storeAgentAnswer,
   storeDeliveryMethod,
+  storeOnDeliveryPolicy,
   storePaymentLink,
   storePaymentMethod,
 } from "@gestoria/db"
@@ -191,6 +192,8 @@ async function armarTienda(owner: Db, storeId: string, secretsKey: Buffer) {
       zones: [
         plainZone("Surco y Miraflores", 1000, ["150140", "150122"]),
         plainZone("Callao", 1500, ["070101"]),
+        // Lejos: ahí la tienda no cobra al recibir (la política de pago al recibir, tablero 12).
+        { ...plainZone("Lejanos", 1800, ["150106"]), payOnDelivery: false },
       ],
       eta: "Al día siguiente",
       acceptsPayOnDelivery: true,
@@ -214,6 +217,10 @@ async function armarTienda(owner: Db, storeId: string, secretsKey: Buffer) {
       eta: "De 2 a 4 días",
     },
   ])
+  // Al recibir, hasta S/ 400 (la política de pago al recibir, tablero 12).
+  await owner
+    .insert(storeOnDeliveryPolicy)
+    .values({ storeId, maxCents: 40000, updatedBy: "banco" })
   const ids: Record<string, string> = {}
   const add = async (
     name: string,

@@ -685,18 +685,16 @@ export async function quoteOrderIn(
   // recibir, la regla de la tienda con lo que adelanta (o por qué no se puede).
   const onDelivery =
     payment?.collection === "al_recibir"
-      ? (
-          await onDeliveryCheckIn(tx, storeId, {
-            delivery,
-            zone,
-            district: input.district,
-            totalCents: q.totalCents,
-            deliveryCents: q.deliveryCents,
-            currency,
-            customerId: input.customerId,
-            conversationId: who.conversationId,
-          })
-        ).check
+      ? await onDeliveryCheckIn(tx, storeId, {
+          delivery,
+          zone,
+          district: input.district,
+          totalCents: q.totalCents,
+          deliveryCents: q.deliveryCents,
+          currency,
+          customerId: input.customerId,
+          conversationId: who.conversationId,
+        })
       : null
   return {
     quote: q,
@@ -720,7 +718,7 @@ export async function quoteOrder(
     const today = await todayIn(tx, storeId, now)
     const { quote: q, fields, onDelivery } = await quoteOrderIn(tx, storeId, input, today)
     // Si se paga al recibir: lo que adelanta, o la regla que no se cumple (avisa, no frena).
-    return { quote: q, fields, onDelivery }
+    return { quote: q, fields, onDelivery: onDelivery?.check ?? null }
   })
 }
 
