@@ -31,6 +31,7 @@ import {
 import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm"
 import { z } from "zod"
 import { agentName, isAgent, SOFI_ACTOR } from "./agente.js"
+import { receiptChecksIn } from "./captura.js"
 import { imageType, sellsWithoutStock, wholesaleOf } from "./catalogo.js"
 import { customerForOrderIn, shownCustomerId } from "./clientes.js"
 import type { Person } from "./cuenta.js"
@@ -346,6 +347,9 @@ export const sentByYouInput = z.object({
 
 /** «Deshacer» la confirmación de un pago, con motivo escrito. */
 export const undoInput = z.object({ reason })
+
+/** «Corregir lo anotado»: el monto y el número de operación de una captura por confirmar. */
+export const correctInput = receiptInput.pick({ amountCents: true, operation: true })
 
 /** Qué día es en la tienda (su hora, `hora.ts`). */
 export async function todayIn(tx: Db, storeId: string, now = new Date()) {
@@ -1207,6 +1211,7 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
     .leftJoin(accountCopy, eq(accountCopy.userId, orderEvent.actorUserId))
     .where(eq(orderEvent.orderId, orderId))
     .orderBy(asc(orderEvent.seq))
+  const checks = await receiptChecksIn(tx, storeId, orderId)
   const people = [...new Set(payments.flatMap((p) => [p.createdBy, p.reviewedBy]))].filter(
     (id): id is string => Boolean(id),
   )
@@ -1365,6 +1370,10 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
       byLink: p.kind === "link" && createdBy === null,
       /** Si se confirma, cuánto pasaría del total: más de 0 es un pago doble. */
       overIfConfirmedCents: overIfConfirmed(balance, order.totalCents, p),
+      /** La lectura de la captura (`captura.ts`): solo qué se ve distinto, nunca lo leído. */
+      check: checks.get(p.id)?.check ?? null,
+      /** La misma captura en otro pedido, con el estado de ese pago. */
+      repeated: (checks.get(p.id)?.repeated ?? []).map((r) => ({ ...r, number: pad(r.number) })),
     })),
     events: events.map(({ actorUserId, ...event }) => ({
       ...event,
@@ -1683,6 +1692,13 @@ export async function reviewPayment(
     const { currency } = await storeRow(tx, storeId)
     const now = new Date()
     if (input.decision === "confirmar") {
+      // Si se confirma con un aviso de la captura a la vista, queda la constancia en la historia.
+      const seen = (await receiptChecksIn(tx, storeId, orderId)).get(paymentId)
+      const warned = [
+        ...(seen?.check?.state === "leida" ? seen.check.differences : []),
+        ...(seen?.check?.state === "no_se_pudo" ? ["no_se_pudo"] : []),
+        ...(seen?.repeated.length ? ["repetida"] : []),
+      ]
       // Un pago en partes no es un pago doble: solo lo es si lo confirmado pasa del total. Ese, o
       // uno sobre un pedido anulado, se confirma igual (el dinero llegó) y queda escrito que hay
       // que ver si se devuelve.
@@ -1716,6 +1732,7 @@ export async function reviewPayment(
         ...(stockPending ? { faltaStock: true } : {}),
         ...(order.state !== "por_confirmar" ? { estado: order.state } : {}),
         ...(extra ? { porRevisar: extra } : {}),
+        ...(warned.length ? { avisoCaptura: warned } : {}),
       })
       // Lo que hay que revisar (un pago doble, un pedido anulado) no se le avisa al cliente.
       if (!extra)
@@ -1751,6 +1768,56 @@ export async function reviewPayment(
       )
         await notifyCustomer(tx, order, person.userId, currency, "pago_no_coincide")
     }
+    return orderDetailIn(tx, storeId, orderId)
+  })
+}
+
+/**
+ * «Corregir lo anotado» (mesa «Imágenes en gestorIA»): el monto o el número de operación que se
+ * tecleó mal en una captura por confirmar se arregla sin «No coincide» y sin avisarle a la clienta
+ * que su pago falló. Lo hace quien confirma pagos; queda en la historia con lo de antes.
+ */
+export async function correctPayment(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  paymentId: string,
+  input: z.infer<typeof correctInput>,
+) {
+  if (!z.uuid().safeParse(paymentId).success)
+    throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
+  return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+    await lockOrder(tx, storeId, orderId)
+    const [payment] = await tx
+      .select()
+      .from(orderPayment)
+      .where(and(eq(orderPayment.id, paymentId), eq(orderPayment.orderId, orderId)))
+    if (!payment) throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
+    if (payment.kind !== "comprobante" || payment.status !== "por_confirmar")
+      throw new StoreError(
+        409,
+        "PAYMENT_REVIEWED",
+        "Solo se corrige una captura por confirmar. Recarga para verlo.",
+      )
+    if (payment.amountCents === input.amountCents && payment.operation === input.operation)
+      throw new StoreError(400, "VALIDATION_ERROR", "No cambiaste nada", {
+        amountCents: "No cambiaste nada",
+      })
+    await tx
+      .update(orderPayment)
+      .set({ amountCents: input.amountCents, operation: input.operation })
+      .where(eq(orderPayment.id, paymentId))
+    const { currency } = await storeRow(tx, storeId)
+    await logEvent(tx, storeId, orderId, person.userId, "pago_corregido", {
+      antes: payment.amountCents,
+      monto: input.amountCents,
+      medio: payment.methodName,
+      moneda: currency,
+      ...(payment.operation !== input.operation
+        ? { operacionAntes: payment.operation, operacion: input.operation }
+        : {}),
+    })
     return orderDetailIn(tx, storeId, orderId)
   })
 }

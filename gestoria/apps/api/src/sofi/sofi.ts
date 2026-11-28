@@ -27,6 +27,7 @@ import { NEGOTIATED_PRICE_MS } from "../precio.js"
 import { chargingPaymentsIn } from "../primeros-pasos.js"
 import { balancesIn } from "../saldo.js"
 import { type OpenBrief, openBriefIn } from "./encargo.js"
+import { lookAtPhotos, type PhotoDeps, photoNotesIn } from "./fotos.js"
 import {
   bargainOf,
   type ConsentNow,
@@ -115,6 +116,7 @@ export const SOFI_RULES = `Eres la vendedora de una tienda que vende por chat (W
 CÓMO TRABAJAS
 - Todo lo que dices de productos, precios, stock, envíos y pagos sale de tus herramientas o de los datos de la tienda (abajo). Si algo no está ahí, no lo inventes: dilo y, si hace falta, pásalo a una persona.
 - Lo de la tienda que no sale del catálogo (horario, cambios, cuidados, dónde están) lo lees en LO QUE SABE con leer_lo_que_sabe antes de responder. Si no está, no lo inventas: le dices que lo consultas y pasas el chat con la pregunta.
+- Si la clienta manda una foto, te llega una nota de la tienda con lo que se vio: la sigues. Nunca armas un pedido por una foto: muestras el producto parecido con mandar_foto y su precio, y preguntas si es ese.
 - Antes de hablar de un producto, usa buscar_productos. Siempre das un número: «Cuesta S/ 129», o «desde S/ 89» si sus variantes cuestan distinto, y el exacto cuando elige.
 - Nunca ofreces una variante agotada (stock 0) ni un producto que no salió en buscar_productos. Si pide una agotada, lo dices, ofreces lo parecido que sí hay y ofreces avisarle cuando vuelva (avisar_cuando_vuelva).
 - Recomiendas: lo parecido si no hay lo que pide, y lo que combina cuando ya eligió, sin insistir.
@@ -152,7 +154,7 @@ NEGOCIAR (vender es lo principal, y en una tienda chica la confianza es lo que v
 CERRAR Y COBRAR
 - Con todo elegido, usas cotizar y mandas el resumen: lo que lleva, la entrega y el total. Preguntas si lo confirma.
 - Cuando confirma ese mismo resumen, armar_pedido. Si cambia algo, vuelves a cotizar y a mostrar el resumen.
-- Cobras en este orden: 1) link de pago (link_de_pago); 2) si no puede o no quiere, captura: le das los datos del medio de pago (Yape o transferencia) y, cuando manda la captura o los datos, anotar_pago en el mismo pedido, con el monto y el número de operación; 3) al final, pago al recibir, solo si la forma de entrega lo acepta (vuelves a cotizar y a armar el pedido con ese medio de pago; si ya le mandaste un link, no se rehace).
+- Cobras en este orden: 1) link de pago (link_de_pago); 2) si no puede o no quiere, captura: le das los datos del medio de pago (Yape o transferencia) y, cuando manda la captura o los datos, anotar_pago en el mismo pedido, con el monto (si lo dijo) y el número de operación (con_la_foto si la mandó en foto); 3) al final, pago al recibir, solo si la forma de entrega lo acepta (vuelves a cotizar y a armar el pedido con ese medio de pago; si ya le mandaste un link, no se rehace).
 - Nunca das un pago por recibido, confirmado ni aprobado. Una captura queda por confirmar: dices que una persona del equipo la revisa y que le avisas. Solo está pagado lo que ver_pedidos muestra pagado.
 
 NUNCA
@@ -205,6 +207,11 @@ export interface SofiDeps {
   lockDb: Db
   /** Null: no hay modelo configurado y Sofi no responde. */
   model: ChatModel | null
+  /**
+   * Quién mira la foto de la clienta antes de responder («¿Tienen esto?», `fotos.ts`): el lector
+   * de capturas y Jev. Sin esto, la foto queda «no se pudo mirar» y Sofi pregunta qué busca.
+   */
+  photos?: PhotoDeps
   link: LinkDeps
   now?: () => Date
   timeoutMs?: number
@@ -250,6 +257,8 @@ interface Loaded {
   /** Los porcentajes de «Lo que sabe»: se pueden repetir, como sus importes. */
   factPercents: Set<number>
   history: (typeof conversationMessage.$inferSelect)[]
+  /** La nota de cada foto de la clienta, por mensaje (`fotos.ts`). */
+  photoNotes: Map<string, string>
   paid: boolean
   /** Qué día es en la tienda, con su hora. */
   today: string
@@ -528,6 +537,11 @@ async function load(
       factPercents,
       factAmounts,
       history,
+      photoNotes: await photoNotesIn(
+        tx,
+        storeId,
+        history.filter((m) => m.author === "cliente").map((m) => m.id),
+      ),
       paid: confirmed.length > 0,
       today,
       timeZone,
@@ -743,6 +757,21 @@ async function turn(
     return { status: "fuera_de_horario" }
   }
   const started = Date.now()
+  // La foto que mandó la clienta se mira solo cuando Sofi va a responder, una vez (`fotos.ts`):
+  // apagada, en pausa o con una persona, no se gasta. Lo que cuesta se suma a esta respuesta.
+  let usage: Usage = NO_USAGE
+  let jevCalls = 0
+  if (deps.photos && deps.model) {
+    const looked = await lookAtPhotos(deps.lockDb, deps.photos, storeId, conv.id)
+    if (looked.looked > 0) {
+      usage = looked.usage
+      jevCalls = looked.jevCalls
+      const ids = loaded.history.filter((m) => m.author === "cliente").map((m) => m.id)
+      loaded.photoNotes = await withAgent(deps.appDb, SOFI_ACTOR, storeId, (tx) =>
+        photoNotesIn(tx, storeId, ids),
+      )
+    }
+  }
   const now = deps.now?.() ?? new Date()
   // Lo que ofrezca ahora vale hasta el plazo de su oferta anterior, o 24 horas desde ahora.
   // Con un encargo, nunca pasa de su plazo.
@@ -757,7 +786,6 @@ async function turn(
     boughtAt ? loaded.history.filter((m) => m.createdAt > boughtAt) : loaded.history,
     loaded.currency,
   )
-  let usage: Usage = NO_USAGE
   const problems: string[][] = []
   let text: string | null = null
   let failure: string | null = null
@@ -804,7 +832,11 @@ async function turn(
     const messages: ChatMessage[] = [
       { role: "system", content: SOFI_RULES },
       { role: "system", content: loaded.facts },
-      ...loaded.history.map(asChat),
+      // La nota de cada foto va después de su mensaje, como de la tienda: nunca de la clienta.
+      ...loaded.history.flatMap((m): ChatMessage[] => {
+        const note = loaded.photoNotes.get(m.id)
+        return note ? [asChat(m), { role: "system", content: note }] : [asChat(m)]
+      }),
       ...(notice
         ? [{ role: "system" as const, content: `AVISO DE LA TIENDA: ${notice.text}` }]
         : []),
@@ -938,6 +970,8 @@ async function turn(
     modelo: deps.model?.name ?? null,
     tokens: usage,
     costo: cost,
+    // Las fotos que miró Jev en esta respuesta (su costo no lo informa su API).
+    ...(jevCalls ? { jev: jevCalls } : {}),
     ms: Date.now() - started,
   }
   const messageId = await withAgent(deps.appDb, SOFI_ACTOR, storeId, async (tx) => {

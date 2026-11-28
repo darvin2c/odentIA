@@ -274,6 +274,24 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   con qué medio; si pagó una parte antes, cobra lo que falta).
   Un pedido con un pago lo anula solo quien confirma pagos; uno entregado no se anula: se cambia o
   se devuelve con un pedido nuevo (abajo).
+- La captura revisada (`apps/api/src/captura.ts`; mesa «Imágenes en gestorIA»): el sistema lee
+  cada captura por confirmar con el mismo modelo de Sofi, a ciegas (sin lo anotado), en su vuelta y
+  fuera del candado del pedido; lo leído va a `order_payment_check`, que solo se agrega y escribe el
+  dueño. La API dice solo qué se ve distinto (`differencesOf`), nunca lo leído ni el número de
+  operación que «leyó»; siempre con «Confírmalo solo si el pago está en la cuenta de la tienda».
+  Sin lectura posible queda «no se pudo revisar». La captura repetida sale de la huella de la imagen
+  (`photo_sha256`) o del número de operación anotado, sin modelo. «Corregir lo anotado» cambia solo
+  el monto y la operación de una captura por confirmar (`correctPayment`, `pagos.confirmar`), sin
+  aviso a la clienta; confirmar con un aviso a la vista lo deja en la historia (`avisoCaptura`).
+- «¿Tienen esto?» (`apps/api/src/sofi/fotos.ts`; mesa «Imágenes en gestorIA»): la foto de la
+  clienta se mira una vez antes de que Sofi responda, y lo visto va a `conversation_photo_look`
+  (solo se agrega, la escribe el sistema). Una sola fuente dice si es un pago (el lector de
+  capturas); si no, Jev (`sofi/jev.ts`, versión fija `jev-1.13.0`, adaptador propio) elige entre
+  los productos que se venden, también los agotados, con nombre, categoría y colores, nunca con las
+  fotos del catálogo. La nota a Sofi la arma el código (`noteOf`), como mensaje de la tienda. Sofi
+  manda la foto del producto con `mostrar_foto`; nunca arma un pedido por una foto. Con
+  `anotar_pago` y `con_la_foto` adjunta la última foto vista como pago; sin monto dicho, anota lo
+  que falta cobrar.
 - El link de pago es un adaptador (`link-de-pago.ts`). El aviso del proveedor solo dice qué pago
   mirar: se lee del proveedor con el token de la tienda. Lo que no coincide queda por confirmar,
   nunca se descarta. Las credenciales van cifradas (`secretos.ts`) y nunca vuelven al navegador.

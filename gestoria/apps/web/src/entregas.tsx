@@ -56,7 +56,7 @@ import {
   readMoney,
 } from "./lib/tienda"
 import { type DeliverySetup, FAILED_TRIP_NOTE } from "./lib/zonas"
-import { ReceiptImage, shrinkPhoto } from "./piezas"
+import { ReceiptCheckNote, ReceiptImage, shrinkPhoto } from "./piezas"
 import { useStoreContext } from "./tiendas"
 
 /**
@@ -810,6 +810,7 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
   const cur = store.currency
   const queryClient = useQueryClient()
   const canConfirm = store.permissions.includes("pagos.confirmar")
+  const checkId = useId()
   const detail = useQuery({
     queryKey: ["pedido", store.id, target.id],
     queryFn: async () =>
@@ -847,6 +848,7 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
           {payment.hasPhoto ? (
             <ReceiptImage storeId={store.id} orderId={target.id} paymentId={payment.id} />
           ) : null}
+          <ReceiptCheckNote id={`${checkId}-${payment.id}`} payment={payment} currency={cur} />
           {payment.overIfConfirmedCents > 0 ? (
             <p className="text-sm text-warning">
               Con este pago se cobra {money(payment.overIfConfirmedCents, cur)} más que el total: si
@@ -858,6 +860,9 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
               className="self-start"
               pending={confirm.isPending && confirm.variables === payment.id}
               onClick={() => confirm.mutate(payment.id)}
+              aria-describedby={
+                payment.check || payment.repeated.length ? `${checkId}-${payment.id}` : undefined
+              }
             >
               Ya me pagó: confirmar
             </SubmitButton>
