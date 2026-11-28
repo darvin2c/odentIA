@@ -35,7 +35,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## Tiendas y permisos
 
 - Una persona puede tener o atender varias tiendas y elige al entrar (decisión 8). Cada tienda
-  vende en una sola moneda (ISO 4217), la que eligió al crearse (decisión 9).
+  vende en una sola moneda (ISO 4217): la elige al crearla y la cambia solo sin ventas (abajo).
 - Roles (decisión 7): Dueño, con todo y el plan; Administrador, todo menos el plan; Ventas atiende,
   confirma pagos y entrega, sin tocar la configuración ni el equipo. La matriz única es
   `apps/api/src/permisos.ts`; el servidor la aplica en cada pedido. Solo un Dueño da, quita o toca
@@ -54,6 +54,28 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   lo que no salió (`unassignCourierIn`), con su línea en cada pedido. El link de un solo uso y la
   cuenta del repartidor son de gestorIA Reparto (tablero 23): no se ofrece un link que no lleva a
   nada.
+
+## Datos de la tienda (lienzo «Datos de la tienda»; ADR 0244)
+
+- `GET`/`PATCH /api/stores/:id/details` (`apps/api/src/datos-tienda.ts`): la ve y la cambia quien
+  tiene `configuracion`; soporte solo la mira. Una sola operación con sus reglas; lo que no viene
+  en el `PATCH` no se toca. Las reglas que también corren en la pantalla (regímenes, IGV, RUC,
+  letras, redes) van en `datos-reglas.ts`, que no importa nada.
+- Cada pedido nace con la moneda, el régimen y las letras de su tienda: los pone la base
+  (`sale_order_stamp`), nadie los escribe ni los cambia. El número que se muestra es
+  `sale_order.code` («CR-0147»); el contador no se reinicia. La referencia del kardex
+  (`stockReference`) sigue con el número solo: es una clave.
+- La moneda se cambia solo sin ventas (los pedidos de prueba no cuentan; la base lo impide) y no
+  convierte nada: con precios o envíos escritos no se pasa a otra cantidad de decimales.
+- Los precios siempre incluyen el IGV, sin casilla. Solo RER, MYPE Tributario y General de una
+  tienda de Perú lo separan, en el resumen del pedido (`orderTaxOf`) y en Reportes, pedido por
+  pedido. Nunca se separa mirando el régimen de hoy.
+- El RUC es opcional: nunca frena una venta ni cuenta en «Lo que falta para vender» (va en «Para
+  vender más»). La razón social por el RUC es un adaptador (`padron.ts`,
+  `GESTORIA_DECOLECTA_TOKEN`): sin clave no se ofrece, solo propone, y la dirección de un RUC 10 se
+  usa solo si la dueña la confirma.
+- El recojo en tienda vive en Entregas y el horario en Sofi: Datos los muestra y enlaza.
+- El contacto sale al pie de la página de la vitrina y Sofi lo da si se lo piden (como datos).
 
 ## La configuración de la tienda (B3)
 
