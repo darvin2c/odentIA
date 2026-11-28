@@ -14,20 +14,20 @@ import {
   withSessionLock,
 } from "@gestoria/db"
 import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm"
-import { type AgentStop, agentStopIn, countConversation } from "../acuerdo.js"
-import { SOFI_ACTOR, withAgent } from "../agente.js"
-import type { Storage } from "../archivos.js"
-import { conversationCustomerOrdersIn } from "../clientes.js"
-import { COLLECTION_RANK } from "../configuracion.js"
-import { deliveryPriceOf } from "../entregas.js"
-import { storeClockIn } from "../hora.js"
-import { chargesOrders, linkStateIn } from "../pasarela.js"
-import { type LinkDeps, pad } from "../pedidos.js"
-import { NEGOTIATED_PRICE_MS } from "../precio.js"
-import { chargingPaymentsIn } from "../primeros-pasos.js"
-import { balancesIn } from "../saldo.js"
-import { type OpenBrief, openBriefIn } from "./encargo.js"
-import { lookAtPhotos, type PhotoDeps, photoNotesIn } from "./fotos.js"
+import { type AgentStop, agentStopIn, countConversation } from "../contract.js"
+import { SOFI_ACTOR, withAgent } from "../agent.js"
+import type { Storage } from "../files.js"
+import { conversationCustomerOrdersIn } from "../customers.js"
+import { COLLECTION_RANK } from "../settings.js"
+import { deliveryPriceOf } from "../delivery.js"
+import { storeClockIn } from "../time.js"
+import { chargesOrders, linkStateIn } from "../payment-gateway.js"
+import { type LinkDeps, pad } from "../orders.js"
+import { NEGOTIATED_PRICE_MS } from "../pricing.js"
+import { chargingPaymentsIn } from "../onboarding.js"
+import { balancesIn } from "../balance.js"
+import { type OpenBrief, openBriefIn } from "./assignment.js"
+import { lookAtPhotos, type PhotoDeps, photoNotesIn } from "./photos.js"
 import {
   bargainOf,
   type ConsentNow,
@@ -42,7 +42,7 @@ import {
   type SofiToolContext,
   stateWords,
   usedIn,
-} from "./herramientas.js"
+} from "./tools.js"
 import {
   addUsage,
   type ChatMessage,
@@ -51,7 +51,7 @@ import {
   ModelError,
   NO_USAGE,
   type Usage,
-} from "./modelo.js"
+} from "./model.js"
 import {
   type AgentChoices,
   allowedOffers,
@@ -61,25 +61,25 @@ import {
   styleFacts,
   styleWords,
   teamNow,
-} from "./opciones.js"
-import { amountsIn, checkReply, percentsIn } from "./revisar.js"
-import { answersForAgent } from "./saber.js"
+} from "./options.js"
+import { amountsIn, checkReply, percentsIn } from "./review.js"
+import { answersForAgent } from "./knowledge.js"
 
 /**
  * Sofi, la vendedora de cada tienda (paso B5 del lienzo B, tableros 8 y 14). Responde un
  * mensaje del cliente en una conversación: busca, recomienda, negocia dentro del margen del
  * dueño, arma el pedido y cobra en orden, con las mismas operaciones que el equipo
- * (`herramientas.ts`). No sabe de canales: lee y escribe mensajes del núcleo, y B2 los llevará
+ * (`tools.ts`). No sabe de canales: lee y escribe mensajes del núcleo, y B2 los llevará
  * por WhatsApp.
  *
  * Lo que la protege, de afuera hacia adentro:
  * 1. Las instrucciones (`SOFI_RULES`) y los datos de la tienda van en el mensaje de sistema; lo
  *    que escribe el cliente va siempre como mensaje del cliente, nunca como instrucción. Lo que
- *    eligió la tienda llega como las frases fijas de cada opción (`opciones.ts`), nunca como texto
+ *    eligió la tienda llega como las frases fijas de cada opción (`options.ts`), nunca como texto
  *    suyo; de «Lo que sabe» van solo las preguntas, como datos (JSON), y cada respuesta llega por
  *    una herramienta (`leer_lo_que_sabe`), marcada como información.
  * 2. Las herramientas aplican las reglas de la tienda (mínimo, margen, stock, estados).
- * 3. La comprobación antes de enviar (`revisar.ts`): importes, porcentajes y pagos.
+ * 3. La comprobación antes de enviar (`review.ts`): importes, porcentajes y pagos.
  * 4. La base: el remitente `agente:sofi` no puede confirmar un pago, mover el stock ni tocar
  *    la configuración (`0007_reglas_sofi.sql`).
  *
@@ -95,7 +95,7 @@ export const SOFI_HANDOFF =
 
 /**
  * Fuera del horario del equipo, los avisos fijos dicen cuándo vuelve («mañana desde las 9 a. m.»):
- * no prometen «en un momento» lo que no va a pasar. El aviso al celular sale igual (`avisos.ts`).
+ * no prometen «en un momento» lo que no va a pasar. El aviso al celular sale igual (`notices.ts`).
  */
 /** «… desde las 9 a. m.» ya termina en punto: no se le pone otro. */
 const endWith = (text: string) => (text.endsWith(".") ? text : `${text}.`)
@@ -208,7 +208,7 @@ export interface SofiDeps {
   /** Null: no hay modelo configurado y Sofi no responde. */
   model: ChatModel | null
   /**
-   * Quién mira la foto de la clienta antes de responder («¿Tienen esto?», `fotos.ts`): el lector
+   * Quién mira la foto de la clienta antes de responder («¿Tienen esto?», `photos.ts`): el lector
    * de capturas y Jev. Sin esto, la foto queda «no se pudo mirar» y Sofi pregunta qué busca.
    */
   photos?: PhotoDeps
@@ -257,7 +257,7 @@ interface Loaded {
   /** Los porcentajes de «Lo que sabe»: se pueden repetir, como sus importes. */
   factPercents: Set<number>
   history: (typeof conversationMessage.$inferSelect)[]
-  /** La nota de cada foto de la clienta, por mensaje (`fotos.ts`). */
+  /** La nota de cada foto de la clienta, por mensaje (`photos.ts`). */
   photoNotes: Map<string, string>
   paid: boolean
   /** Qué día es en la tienda, con su hora. */
@@ -267,7 +267,7 @@ interface Loaded {
   offer: SofiOffer | null
   /** Cuándo compró por última vez: lo de antes (su precio, su duda) ya no abre otra oferta. */
   boughtAt: Date | null
-  /** El encargo de Argos vigente en esta conversación (`encargo.ts`); null si no hay. */
+  /** El encargo de Argos vigente en esta conversación (`assignment.ts`); null si no hay. */
   brief: OpenBrief | null
 }
 
@@ -757,7 +757,7 @@ async function turn(
     return { status: "fuera_de_horario" }
   }
   const started = Date.now()
-  // La foto que mandó la clienta se mira solo cuando Sofi va a responder, una vez (`fotos.ts`):
+  // La foto que mandó la clienta se mira solo cuando Sofi va a responder, una vez (`photos.ts`):
   // apagada, en pausa o con una persona, no se gasta. Lo que cuesta se suma a esta respuesta.
   let usage: Usage = NO_USAGE
   let jevCalls = 0

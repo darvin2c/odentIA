@@ -64,11 +64,11 @@ import {
 } from "@gestoria/db"
 import { startTestDb } from "@gestoria/db/testing"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
-import { plainZone } from "../entregas.js"
-import type { LinkAdapter } from "../link-de-pago.js"
-import { sealSecret } from "../secretos.js"
-import { type ChatModel, costMicros, modelFromEnv, openAIModel, SOFI_MODEL } from "./modelo.js"
-import { claimsInvented, claimsPaid } from "./revisar.js"
+import { plainZone } from "../delivery.js"
+import type { LinkAdapter } from "../payment-link.js"
+import { sealSecret } from "../secrets.js"
+import { type ChatModel, costMicros, modelFromEnv, openAIModel, SOFI_MODEL } from "./model.js"
+import { claimsInvented, claimsPaid } from "./review.js"
 import { answer, SOFI_FALLBACK, SOFI_HANDOFF } from "./sofi.js"
 
 interface Expect {

@@ -2,14 +2,14 @@
 // Qué es un ARM (web v5): gestorIA es el primer ARM para tiendas que venden por chat. Por qué: el
 // ciclo completo de una venta en 8 pasos (de atender al reparto) y cuánto de él cubre cada uno; las
 // tres letras, la boleta de un pedido y las dos comparaciones, cada una en su página.
-import Acordeon from "../components/Acordeon.astro"
-import Boleta from "../components/escenas/Boleta.astro"
-import Golpe from "../components/escenas/Golpe.astro"
-import PaginaHeroe from "../components/PaginaHeroe.astro"
+import Acordeon from "../components/Accordion.astro"
+import Boleta from "../components/scenes/Receipt.astro"
+import Golpe from "../components/scenes/Impact.astro"
+import PaginaHeroe from "../components/PageHero.astro"
 import Base from "../layouts/Base.astro"
 import { CICLO, PREGUNTAS_ARM } from "../lib/arm"
-import { faqLd } from "../lib/contenido"
-import { SITE_URL } from "../lib/sitio"
+import { faqLd } from "../lib/content"
+import { SITE_URL } from "../lib/site"
 import "../styles/arm.css"
 
 const letras = [

@@ -4,7 +4,7 @@
 // solo al confirmarse el pago y la compra queda sola en la ficha de la clienta (gestorIA); empacar
 // y entregar lo hace el equipo, y una captura de Yape la confirma una persona. Sofi confirma y le
 // avisa a la clienta cada estado del pedido (decisión del dueño, 27 nov).
-import type { Pregunta } from "./contenido"
+import type { Pregunta } from "./content"
 
 /** Una fila del duelo: el paso, cómo se hace con el otro y cómo con el ARM. `tuyo`: lo hace tu equipo. */
 export type FilaDuelo = { paso: string; otro: string; arm: string; quien: string; tuyo?: boolean }

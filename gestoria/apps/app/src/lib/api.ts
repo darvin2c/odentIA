@@ -1,4 +1,4 @@
-import { AccountUnavailable, accountToken } from "./cuenta"
+import { AccountUnavailable, accountToken } from "./account"
 
 /** El servidor de gestorIA (`https://servidor.gestoria24.com`). */
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? ""

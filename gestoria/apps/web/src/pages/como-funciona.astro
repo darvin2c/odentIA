@@ -3,14 +3,14 @@
 // avanza con el scroll (la misma del Inicio), con lo que hace Sofi, lo que hace la tienda y lo que
 // vigila Argos. Lo que viene («Pagar ahora», gestorIA Reparto) va como «pronto».
 import { Image } from "astro:assets"
-import pedidoPorConfirmar from "../assets/pantallas/pedido-por-confirmar.png"
-import Proceso from "../components/escenas/Proceso.astro"
-import Venta from "../components/escenas/Venta.astro"
-import PaginaHeroe from "../components/PaginaHeroe.astro"
+import pedidoPorConfirmar from "../assets/screens/order-to-confirm.png"
+import Proceso from "../components/scenes/Process.astro"
+import Venta from "../components/scenes/Sale.astro"
+import PaginaHeroe from "../components/PageHero.astro"
 import Base from "../layouts/Base.astro"
-import { PASOS_VENTA } from "../lib/venta"
-import "../styles/inicio.css"
-import "../styles/proceso.css"
+import { PASOS_VENTA } from "../lib/sales"
+import "../styles/home.css"
+import "../styles/process.css"
 
 const howTo = {
   "@context": "https://schema.org",
@@ -41,6 +41,6 @@ const howTo = {
 </Base>
 
 <script>
-  import { iniciarComoFunciona } from "../scripts/agentes"
+  import { iniciarComoFunciona } from "../scripts/agents"
   iniciarComoFunciona()
 </script>

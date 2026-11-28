@@ -12,23 +12,23 @@
 // Lo que todavía no existe («Pagar ahora», gestorIA Reparto) va como «pronto» y nunca como pantalla.
 // Sin JavaScript o con «reducir movimiento», todo está a la vista, completo y quieto.
 import { getImage } from "astro:assets"
-import instagram from "../assets/iconos/instagram.svg"
-import messenger from "../assets/iconos/messenger.svg"
-import whatsapp from "../assets/iconos/whatsapp.svg"
-import isotipo from "../assets/isotipo.svg?raw"
-import clienta from "../assets/pantallas/clienta.png"
-import menuPedido from "../assets/pantallas/menu-pedido.png"
-import pedidoPorConfirmar from "../assets/pantallas/pedido-por-confirmar.png"
-import pedidos from "../assets/pantallas/pedidos.png"
-import Acordeon from "../components/Acordeon.astro"
-import Chat from "../components/escenas/Chat.astro"
-import Mapa from "../components/escenas/Mapa.astro"
-import Venta from "../components/escenas/Venta.astro"
-import Boleta from "../components/escenas/Boleta.astro"
+import instagram from "../assets/icons/instagram.svg"
+import messenger from "../assets/icons/messenger.svg"
+import whatsapp from "../assets/icons/whatsapp.svg"
+import isotipo from "../assets/isotype.svg?raw"
+import clienta from "../assets/screens/customer.png"
+import menuPedido from "../assets/screens/order-menu.png"
+import pedidoPorConfirmar from "../assets/screens/order-to-confirm.png"
+import pedidos from "../assets/screens/orders.png"
+import Acordeon from "../components/Accordion.astro"
+import Chat from "../components/scenes/Chat.astro"
+import Mapa from "../components/scenes/Map.astro"
+import Venta from "../components/scenes/Sale.astro"
+import Boleta from "../components/scenes/Receipt.astro"
 import Base from "../layouts/Base.astro"
-import { faqLd, PREGUNTAS, RUBROS } from "../lib/contenido"
-import { cta, LOGIN_URL, SITE_URL } from "../lib/sitio"
-import "../styles/inicio.css"
+import { faqLd, PREGUNTAS, RUBROS } from "../lib/content"
+import { cta, LOGIN_URL, SITE_URL } from "../lib/site"
+import "../styles/home.css"
 import "../styles/arm.css"
 
 const webp = (src: ImageMetadata, widths: number[]) => getImage({ src, widths, format: "webp" })
@@ -338,6 +338,6 @@ const app = {
 </Base>
 
 <script>
-  import { iniciarInicio } from "../scripts/inicio"
+  import { iniciarInicio } from "../scripts/home"
   iniciarInicio()
 </script>

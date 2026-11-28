@@ -201,7 +201,7 @@ mientras no se configure:
 gestorIA (`gestoria/`, ADR 0203) se despliega aparte de las clínicas y nada de lo suyo corre
 mientras no se encienda. Para encenderlo, en este orden:
 
-1. **La base.** En el contenedor `postgres` de producción, `gestoria/infra/crear-base.sh` (con
+1. **La base.** En el contenedor `postgres` de producción, `gestoria/infra/create-database.sh` (con
    `POSTGRES_URL` del superusuario, `GESTORIA_OWNER_PASSWORD`, `GESTORIA_APP_PASSWORD` y
    `CLINICS_DB=dentalagent`): crea la base `gestoria`, su dueño `gestoria` y `gestoria_app`, con
    tope de conexiones y de tiempo por consulta, y deja que ninguno de los dos entre a la base de

@@ -6,9 +6,9 @@
   "scripts": {
     "local": "tsx watch --import ../../../scripts/local-network.mjs --env-file-if-exists=../../infra/dev/.env src/index.ts",
     "start": "tsx src/index.ts",
-    "seed:dev": "tsx --env-file-if-exists=../../infra/dev/.env src/semilla.ts",
+    "seed:dev": "tsx --env-file-if-exists=../../infra/dev/.env src/seed.ts",
     "eval:sofi": "tsx --env-file-if-exists=../../infra/dev/.env src/sofi/eval-sofi.ts",
-    "eval:fotos": "tsx --env-file-if-exists=../../infra/dev/.env src/eval-fotos.ts",
+    "eval:photos": "tsx --env-file-if-exists=../../infra/dev/.env src/eval-photos.ts",
     "eval:argos": "tsx --env-file-if-exists=../../infra/dev/.env src/sofi/eval-argos.ts",
     "build": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",

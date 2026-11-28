@@ -1,5 +1,5 @@
 // Las personas de la demo de gestorIA en la QA (lo levanta `entorno.sh … gestoria`). La cuenta de
-// mentira del arnés de sus e2e (`gestoria/e2e/servidor.ts`) atiende a una sola persona a la vez,
+// mentira del arnés de sus e2e (`gestoria/e2e/server.ts`) atiende a una sola persona a la vez,
 // así que cada persona tiene su propia web y su propia entrada a la cuenta: antes de cada pedido a la
 // cuenta, en fila, fija a su persona (`POST /__como/<persona>`). Así varias voces trabajan a la vez,
 // cada una siempre con la suya. A la API le cambia el origen por el que espera el arnés y devuelve el

@@ -3,7 +3,7 @@
 import sitemap from "@astrojs/sitemap"
 import { defineConfig } from "astro/config"
 import { hasPending, PRIVACIDAD, TERMINOS } from "./src/lib/legal"
-import { SITE_URL } from "./src/lib/sitio"
+import { SITE_URL } from "./src/lib/site"
 
 // Términos y Privacidad quedan fuera del mapa mientras su texto conserve marcas (llevan noindex).
 const fueraDelMapa = new Set(

@@ -4,7 +4,7 @@
 // Con «reducir movimiento» no corre nada: la página ya está completa y quieta (arm.css).
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
-import { desde, reduceMovimiento } from "./sitio"
+import { desde, reduceMovimiento } from "./site"
 
 gsap.registerPlugin(ScrollTrigger)
 

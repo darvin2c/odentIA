@@ -7,9 +7,9 @@ import "@fontsource-variable/geist-mono"
 import "@fontsource/instrument-serif/latin-400-italic.css"
 import Footer from "../components/Footer.astro"
 import Header from "../components/Header.astro"
-import { SITE_URL } from "../lib/sitio"
+import { SITE_URL } from "../lib/site"
 import "../styles/base.css"
-import "../styles/paginas.css"
+import "../styles/pages.css"
 
 interface Props {
   title: string
@@ -90,7 +90,7 @@ const data = isHome ? [site, ...ld] : ld
     </main>
     <Footer />
     <script>
-      import { iniciarSitio } from "../scripts/sitio"
+      import { iniciarSitio } from "../scripts/site"
       iniciarSitio()
     </script>
   </body>

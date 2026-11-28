@@ -1,23 +1,23 @@
 import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
 import { configureMetaGraphVersion } from "@odentia/channels"
-import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./acuerdo.js"
+import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./contract.js"
 import { createApp } from "./app.js"
-import { createS3Storage } from "./archivos.js"
-import { runPushRound, webPushSender } from "./avisos.js"
-import { discardStaleLoads } from "./cargas.js"
-import { checkReceipts, receiptReaderOf } from "./captura.js"
-import { runNightlyProfiles } from "./clientas-grupos.js"
-import { reviewAccountCopies } from "./cuenta.js"
+import { createS3Storage } from "./files.js"
+import { runPushRound, webPushSender } from "./notices.js"
+import { discardStaleLoads } from "./bulk-loads.js"
+import { checkReceipts, receiptReaderOf } from "./receipt-check.js"
+import { runNightlyProfiles } from "./customer-groups.js"
+import { reviewAccountCopies } from "./account.js"
 import { readEnv } from "./env.js"
-import { photosModelFromEnv } from "./ia-fotos.js"
-import { defaultLinkAdapters } from "./link-de-pago.js"
-import { emptyMediaTrash, moveStoredPhotos } from "./medios.js"
-import { checkKeyLinks, renewPaymentLinks } from "./pasarela.js"
-import { readSecretsKey } from "./secretos.js"
+import { photosModelFromEnv } from "./ai-photos.js"
+import { defaultLinkAdapters } from "./payment-link.js"
+import { emptyMediaTrash, moveStoredPhotos } from "./media.js"
+import { checkKeyLinks, renewPaymentLinks } from "./payment-gateway.js"
+import { readSecretsKey } from "./secrets.js"
 import { runArgos } from "./sofi/argos.js"
 import { jevFromEnv } from "./sofi/jev.js"
-import { modelFromEnv } from "./sofi/modelo.js"
+import { modelFromEnv } from "./sofi/model.js"
 import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const env = readEnv()
@@ -172,7 +172,7 @@ setInterval(() => void renewLinks(), HOUR).unref()
 // Si hay dos servidores, corre en uno solo (candado de la base).
 async function argos() {
   try {
-    // Con el mismo modelo de Sofi, solo para leer lo que dijo cada clienta (`sofi/perfilar.ts`).
+    // Con el mismo modelo de Sofi, solo para leer lo que dijo cada clienta (`sofi/profiling.ts`).
     const run = await withSessionLock(ownerDb, "argos", () =>
       runArgos(ownerDb, appDb, new Date(), model),
     )

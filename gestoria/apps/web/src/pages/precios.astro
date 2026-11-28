@@ -2,11 +2,11 @@
 // Precios (web v5): el plan que definió el dueño. USD 19 al mes que vuelven como saldo, y el 1 % del
 // total de cada venta completada (pagada y entregada), venga de donde venga, que sale de ese saldo (lo devuelto se descuenta). Los ejemplos son cuentas exactas en
 // dólares, sin tipo de cambio.
-import Acordeon from "../components/Acordeon.astro"
-import PaginaHeroe from "../components/PaginaHeroe.astro"
+import Acordeon from "../components/Accordion.astro"
+import PaginaHeroe from "../components/PageHero.astro"
 import Base from "../layouts/Base.astro"
-import { faqLd, type Pregunta } from "../lib/contenido"
-import { cta, SITE_URL } from "../lib/sitio"
+import { faqLd, type Pregunta } from "../lib/content"
+import { cta, SITE_URL } from "../lib/site"
 
 const ejemplos = [
   { vende: "500", uno: 5, paga: 19, nota: "El 1 % sale de tu saldo y te sobra." },

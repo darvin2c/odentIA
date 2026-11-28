@@ -1,9 +1,9 @@
 import { defineConfig } from "@playwright/test"
-import { ACCOUNT, API_PORT, WEB, WEB_PORT } from "./entorno"
+import { ACCOUNT, API_PORT, WEB, WEB_PORT } from "./environment"
 
 /**
  * El recorrido de gestorIA en un navegador (ADR 0214): su servidor y su base de verdad, con una
- * cuenta y una administración de mentira (`servidor.ts`), y su app compilada como en producción
+ * cuenta y una administración de mentira (`server.ts`), y su app compilada como en producción
  * (`vite build` + `vite preview`). Un solo trabajador: los recorridos cambian quién entra.
  */
 export default defineConfig({

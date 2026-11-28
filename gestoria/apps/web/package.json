@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "local": "astro dev",
-    "build": "astro build && node scripts/comprobar-armado.mjs",
+    "build": "astro build && node scripts/check-build.mjs",
     "preview": "astro preview",
     "typecheck": "astro check",
     "test": "vitest run"

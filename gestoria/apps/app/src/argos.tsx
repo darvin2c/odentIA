@@ -39,7 +39,7 @@ import {
 } from "lucide-react"
 import { type ReactNode, useMemo, useState } from "react"
 import { z } from "zod"
-import { MoneyInput } from "./campos"
+import { MoneyInput } from "./fields"
 import { api } from "./lib/api"
 import {
   ARGOS_ACTIONS,
@@ -72,14 +72,14 @@ import {
   WEEK_DAYS,
   waitingText,
 } from "./lib/argos"
-import { plural } from "./lib/clientes"
-import { readUrl, toUrl } from "./lib/direccion"
-import { HOME_KEY } from "./lib/inicio"
-import { storeToday } from "./lib/pedidos"
-import { clockOf, shortDate } from "./lib/perfil"
-import { currencySymbol, money, moneyInput, readMoney } from "./lib/tienda"
-import { DeArgos } from "./perfil"
-import { StoreHeader, useStoreContext } from "./tiendas"
+import { plural } from "./lib/customers"
+import { readUrl, toUrl } from "./lib/url-params"
+import { HOME_KEY } from "./lib/home"
+import { storeToday } from "./lib/orders"
+import { clockOf, shortDate } from "./lib/profile"
+import { currencySymbol, money, moneyInput, readMoney } from "./lib/store"
+import { DeArgos } from "./profile"
+import { StoreHeader, useStoreContext } from "./stores"
 
 /**
  * Argos (lienzo «Clientas bien perfiladas y Argos que hace el marketing solo»; ADR 0240): lo que

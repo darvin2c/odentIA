@@ -12,7 +12,7 @@ Una voz simulada no es una clínica real. La mesa encuentra a tiempo lo que ser�
 
 Es la sesión principal. No es una voz y no opina sobre el diseño: prepara, reparte, comprueba y decide.
 
-1. **Conoce los hechos antes de llamar a nadie.** Lee él mismo el código del área (ruta o componente → servicio → tablas → permiso en `packages/auth/src/permissions.ts`; en gestorIA, `gestoria/apps/api/src/permisos.ts`) y recorre una vez el caso principal. Quien no conoce los hechos no nota cuando una voz inventa.
+1. **Conoce los hechos antes de llamar a nadie.** Lee él mismo el código del área (ruta o componente → servicio → tablas → permiso en `packages/auth/src/permissions.ts`; en gestorIA, `gestoria/apps/api/src/permissions.ts`) y recorre una vez el caso principal. Quien no conoce los hechos no nota cuando una voz inventa.
 2. **Elige las voces** y el modelo de cada una, y lo dice en una línea con el motivo.
 3. **Arma el expediente** y una ficha neutra por voz.
 4. **Guarda los pendientes conocidos** del área sin pasarlos a las voces.

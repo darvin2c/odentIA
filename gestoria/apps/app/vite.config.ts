@@ -14,7 +14,7 @@ export default defineConfig({
   },
   plugins: [tailwindcss(), viteReact()],
   resolve: {
-    // «Quitar el fondo» (`src/lib/sin-fondo.ts`): ONNX Runtime sin su motor dentro, que pesa más
+    // «Quitar el fondo» (`src/lib/background-removal.ts`): ONNX Runtime sin su motor dentro, que pesa más
     // que el tope por archivo del hosting; el motor se baja de su versión fija al pedirlo.
     conditions: ["onnxruntime-web-use-extern-wasm", ...defaultClientConditions],
   },

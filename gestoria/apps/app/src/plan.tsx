@@ -21,10 +21,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown, CreditCard, ReceiptText, Upload } from "lucide-react"
 import { type ReactNode, useRef, useState } from "react"
 import { z } from "zod"
-import { MoneyInput } from "./campos"
+import { MoneyInput } from "./fields"
 import { api } from "./lib/api"
-import { listText } from "./lib/configuracion"
-import { when } from "./lib/pedidos"
+import { listText } from "./lib/settings"
+import { when } from "./lib/orders"
 import {
   AGENT_STOP_WORDS,
   CHARGE_WORDS,
@@ -39,9 +39,9 @@ import {
   STATUS_WORDS,
   SUPPORT_STATUS_WORDS,
 } from "./lib/plan"
-import { money, moneyInput, readMoney } from "./lib/tienda"
-import { shrinkPhoto } from "./piezas"
-import { StoreHeader, useStoreContext } from "./tiendas"
+import { money, moneyInput, readMoney } from "./lib/store"
+import { shrinkPhoto } from "./parts"
+import { StoreHeader, useStoreContext } from "./stores"
 
 /**
  * «Plan y pagos» (lienzo B, paso B7; lienzo «gestorIA · Configuración, de nuevo», tablero 10): lo

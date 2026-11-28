@@ -3,11 +3,11 @@
 // tiene tienda, entrar. El héroe muestra ese mismo chat escribiéndose; sin número de WhatsApp, el
 // correo pasa al frente. Los correos de la cuenta la enlazan como «Ayuda».
 import { Image } from "astro:assets"
-import whatsapp from "../assets/iconos/whatsapp.svg"
-import sofiFeliz from "../assets/sofi-feliz.png"
+import whatsapp from "../assets/icons/whatsapp.svg"
+import sofiFeliz from "../assets/sofi-happy.png"
 import Base from "../layouts/Base.astro"
-import { CONTACT_EMAIL, LOGIN_URL, SALES_TEXT, salesWhatsApp } from "../lib/sitio"
-import "../styles/agentes.css"
+import { CONTACT_EMAIL, LOGIN_URL, SALES_TEXT, salesWhatsApp } from "../lib/site"
+import "../styles/agents.css"
 
 // El número a la vista, en grupos de tres (+51 941 244 705), tomado del mismo enlace del botón.
 const digitos = salesWhatsApp?.match(/wa\.me\/(\d+)/)?.[1] ?? ""
@@ -128,7 +128,7 @@ const pasos = [
 </Base>
 
 <script>
-  import { reduceMovimiento } from "../scripts/sitio"
+  import { reduceMovimiento } from "../scripts/site"
 
   // Copiar el correo: si el navegador no deja, se selecciona para copiarlo a mano.
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-copiar]")) {

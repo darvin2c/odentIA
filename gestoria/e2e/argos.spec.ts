@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { ACCOUNT, STORE_ID, surface, WEB, type Who } from "./entorno"
+import { ACCOUNT, STORE_ID, surface, WEB, type Who } from "./environment"
 
 /**
  * La pantalla de Argos en un navegador (ADR 0240), contra su servidor y su base de verdad:

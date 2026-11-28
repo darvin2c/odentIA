@@ -352,7 +352,7 @@ up_gestoria() {
 
   # Lucía atiende la tienda de ejemplo como Ventas, y los productos con sus ids (los genera la semilla).
   local tienda
-  tienda=$(grep -oE 'DEMO_STORE_ID = "[0-9a-f-]+"' "$REPO/gestoria/apps/api/src/semilla.ts" | grep -oE '[0-9a-f-]{36}')
+  tienda=$(grep -oE 'DEMO_STORE_ID = "[0-9a-f-]+"' "$REPO/gestoria/apps/api/src/seed.ts" | grep -oE '[0-9a-f-]{36}')
   $PR exec "$pg" psql -U postgres -d gestoria -qtAc \
     "insert into store_member (store_id, user_id, role, added_by) values ('$tienda', 'e2e-lucia', 'sales', 'e2e-rosa') on conflict do nothing" \
     >/dev/null 2>&1 || falla "no pude sumar a Lucía a la tienda de ejemplo"

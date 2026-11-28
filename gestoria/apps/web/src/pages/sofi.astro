@@ -6,21 +6,21 @@
 // - Sus reglas: la oferta choca con el mínimo y rebota. Sus humores, con su cara de verdad.
 // Lo que viene («Pagar ahora», gestorIA Reparto) va como «pronto».
 import { Image } from "astro:assets"
-import instagram from "../assets/iconos/instagram.svg"
-import messenger from "../assets/iconos/messenger.svg"
-import whatsapp from "../assets/iconos/whatsapp.svg"
-import sofiAtenta from "../assets/sofi-atenta.png"
-import sofiDecidida from "../assets/sofi-decidida.png"
-import sofiFeliz from "../assets/sofi-feliz.png"
-import Acordeon from "../components/Acordeon.astro"
-import Chat from "../components/escenas/Chat.astro"
-import Mapa from "../components/escenas/Mapa.astro"
-import Venta from "../components/escenas/Venta.astro"
+import instagram from "../assets/icons/instagram.svg"
+import messenger from "../assets/icons/messenger.svg"
+import whatsapp from "../assets/icons/whatsapp.svg"
+import sofiAtenta from "../assets/sofi-attentive.png"
+import sofiDecidida from "../assets/sofi-decided.png"
+import sofiFeliz from "../assets/sofi-happy.png"
+import Acordeon from "../components/Accordion.astro"
+import Chat from "../components/scenes/Chat.astro"
+import Mapa from "../components/scenes/Map.astro"
+import Venta from "../components/scenes/Sale.astro"
 import Base from "../layouts/Base.astro"
-import { faqLd, MAS_PREGUNTAS, PREGUNTAS } from "../lib/contenido"
-import { cta, SITE_URL } from "../lib/sitio"
-import "../styles/inicio.css"
-import "../styles/agentes.css"
+import { faqLd, MAS_PREGUNTAS, PREGUNTAS } from "../lib/content"
+import { cta, SITE_URL } from "../lib/site"
+import "../styles/home.css"
+import "../styles/agents.css"
 
 const flecha =
   '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 6h8M6.5 2.5 10 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -223,6 +223,6 @@ const app = {
 </Base>
 
 <script>
-  import { iniciarSofi } from "../scripts/agentes"
+  import { iniciarSofi } from "../scripts/agents"
   iniciarSofi()
 </script>

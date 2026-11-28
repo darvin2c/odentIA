@@ -2,7 +2,7 @@
 // y dicen solo lo que gestorIA hace hoy: sus proveedores, sus reglas y su plan (el de la página
 // Precios). Marco: Ley 29733 y su Reglamento (D.S. 016-2024-JUS). Si se vuelve a marcar algo
 // «[Por completar…]» o «[Por confirmar…]», el documento va con noindex y fuera del mapa del sitio.
-import { CONTACT_EMAIL } from "./sitio"
+import { CONTACT_EMAIL } from "./site"
 
 /** Un bloque de una sección: un párrafo, una lista o un subtítulo. */
 export type LegalBlock = string | { list: string[] } | { h: string }

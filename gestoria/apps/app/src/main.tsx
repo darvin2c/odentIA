@@ -19,42 +19,42 @@ import {
 import { type ComponentType, StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { ArgosPage } from "./argos"
-import { DeviceNoticesPage } from "./avisos"
-import { CashPage } from "./caja"
-import { BulkLoadPage } from "./cargar"
-import { CatalogPage } from "./catalogo"
-import { CustomerPage, CustomersIndex, CustomersLayout } from "./clientes"
-import { PaymentMethodsPage } from "./cobros"
-import { DeliveriesPage } from "./config-entregas"
-import { ConfigFrame, ConfigHomePage, StoreDataPage } from "./configuracion"
-import { AccountSupportRoute, PROFILE_PATH, ProfilePage, SUPPORT_PATH } from "./cuenta"
-import { DispatchPage } from "./despachos"
+import { DeviceNoticesPage } from "./notices"
+import { CashPage } from "./cash"
+import { BulkLoadPage } from "./bulk-load"
+import { CatalogPage } from "./catalog"
+import { CustomerPage, CustomersIndex, CustomersLayout } from "./customers"
+import { PaymentMethodsPage } from "./payment-methods"
+import { DeliveriesPage } from "./delivery-settings"
+import { ConfigFrame, ConfigHomePage, StoreDataPage } from "./settings"
+import { AccountSupportRoute, PROFILE_PATH, ProfilePage, SUPPORT_PATH } from "./account"
+import { DispatchPage } from "./dispatch"
 import {
   ForgotPasswordPage,
   LoginPage,
   RegisterPage,
   TwoFactorPage,
   VerifyEmailSentPage,
-} from "./entrada"
-import { TeamPage } from "./equipo"
-import { ProductPage } from "./ficha/ficha"
-import { HomePage } from "./inicio"
-import { IntegrationsPage } from "./integraciones"
+} from "./sign-in"
+import { TeamPage } from "./team"
+import { ProductPage } from "./product/product"
+import { HomePage } from "./home"
+import { IntegrationsPage } from "./integrations"
 import { ApiError, SignedOut } from "./lib/api"
 import { argosTabOf } from "./lib/argos"
-import { startInstalledApp } from "./lib/avisos"
-import { customerSearch } from "./lib/clientes"
-import { authFetch, hasSession, safeNext } from "./lib/cuenta"
-import { readUrl, toUrl } from "./lib/direccion"
-import { FILTERS, type OrderFilter } from "./lib/pedidos"
-import { currentPath } from "./lib/rutas"
-import { BrandPage } from "./marca"
-import { MercadoPagoReturnPage } from "./mercadopago-vuelta"
-import { OrdersPage } from "./pedidos"
+import { startInstalledApp } from "./lib/notices"
+import { customerSearch } from "./lib/customers"
+import { authFetch, hasSession, safeNext } from "./lib/account"
+import { readUrl, toUrl } from "./lib/url-params"
+import { FILTERS, type OrderFilter } from "./lib/orders"
+import { currentPath } from "./lib/legacy-paths"
+import { BrandPage } from "./brand"
+import { MercadoPagoReturnPage } from "./mercadopago-callback"
+import { OrdersPage } from "./orders"
 import { PlanPage } from "./plan"
-import { ReportsPage } from "./reportes"
+import { ReportsPage } from "./reports"
 import { SofiPage } from "./sofi"
-import { InvitationPage, NewStorePage, StoreLayout, StoresPage } from "./tiendas"
+import { InvitationPage, NewStorePage, StoreLayout, StoresPage } from "./stores"
 
 // El tema que eligió la persona en «Apariencia» (el mismo de las clínicas), o el de su equipo.
 // Dentro de la tienda lo lleva el menú de la persona; aquí vale también para la entrada.
@@ -95,7 +95,7 @@ async function skipIfSignedIn({ search }: { search: Record<string, unknown> }) {
 
 const rootRoute = createRootRoute({
   // Las direcciones de antes, en español (`/tiendas/<id>/pedidos`), llevan a las de ahora: hay
-  // enlaces que ya salieron con ellas (`lib/rutas.ts`).
+  // enlaces que ya salieron con ellas (`lib/legacy-paths.ts`).
   beforeLoad: ({ location }) => {
     const to = currentPath(location.href)
     if (to) throw redirect({ href: to, replace: true })
@@ -168,7 +168,7 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/orders",
     // «?order=…» abre ese pedido (desde Inicio, Despachos o la conversación de prueba);
-    // «?filter=…» abre en ese filtro, con su nombre en inglés (`lib/direccion.ts`).
+    // «?filter=…» abre en ese filtro, con su nombre en inglés (`lib/url-params.ts`).
     validateSearch: (s: Record<string, unknown>): { order?: string; filter?: string } => {
       const filter = readUrl("filter", s.filter)
       return {

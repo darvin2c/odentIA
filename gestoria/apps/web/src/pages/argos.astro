@@ -6,11 +6,11 @@
 // - Lo que hace (vende, cuida el stock, conoce a tus clientas, ordena), con animaciones propias.
 // Es lo que hace hoy (apps/api/src/sofi/argos.ts y Reportes): seguimientos uno por clienta,
 // cálculos fijos y nada que confirme pagos. Las promociones a la medida van como «pronto».
-import isotipo from "../assets/isotipo.svg?raw"
+import isotipo from "../assets/isotype.svg?raw"
 import Base from "../layouts/Base.astro"
-import { cta } from "../lib/sitio"
-import "../styles/inicio.css"
-import "../styles/agentes.css"
+import { cta } from "../lib/site"
+import "../styles/home.css"
+import "../styles/agents.css"
 
 const marca = isotipo
   .replace(/ role="[^"]*"/, "")
@@ -221,6 +221,6 @@ const masVendido = [
 </Base>
 
 <script>
-  import { iniciarArgos } from "../scripts/agentes"
+  import { iniciarArgos } from "../scripts/agents"
   iniciarArgos()
 </script>
