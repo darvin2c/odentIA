@@ -242,6 +242,10 @@ export async function remindLinksIn(
     where o.store_id = ${storeId} and o.test = false and o.state = 'por_pagar'
       and o.link_url is not null and o.link_ref is not null
       and o.link_expires_at > ${now.toISOString()}::timestamptz
+      -- Con la pasarela desconectada, vencida o sin permiso, el link ya no se cobra: no se recuerda.
+      and exists (select 1 from store_payment_link l where l.store_id = o.store_id
+        and l.revoked_at is null
+        and (l.expires_at is null or l.expires_at > ${now.toISOString()}::timestamptz))
       and o.link_expires_at <= ${soon.toISOString()}::timestamptz
       and coalesce((select max(e.created_at) from order_event e
         where e.order_id = o.id and e.action = 'link'), o.created_at) <= ${fresh.toISOString()}::timestamptz

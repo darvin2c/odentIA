@@ -1532,13 +1532,22 @@ export async function orderDetailIn(
   const { storeId: _s, linkRef: _r, paymentMethodId: _p, conversationId: _c, ...rest } = order
   // El link solo se ofrece a un pedido por pagar, con la pasarela cobrando de verdad. En modo
   // prueba, el pedido lo dice (y se cobra con captura o al recibir).
-  const link = order.state === "por_pagar" ? await linkStateIn(tx, storeId) : null
-  const linkConnected = chargesOrders(link)
+  const link =
+    order.state === "por_pagar" || order.linkUrl ? await linkStateIn(tx, storeId) : null
+  const linkConnected = order.state === "por_pagar" && chargesOrders(link)
   const linkTestMode = Boolean(link?.usable && link.mode === "prueba")
   // Conectada, pero Mercado Pago ya no deja usarla (venció o quitaron el permiso).
   const linkBroken = Boolean(link && !link.usable)
   const balance = await balanceIn(tx, order)
   const now = Date.now()
+  // El link vigente (dinero): sin vencer y con la pasarela todavía conectada y usable. Uno de una
+  // cuenta que ya no está (o que venció o perdió el permiso) no se muestra como vigente.
+  const liveLink =
+    order.linkUrl &&
+    (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now) &&
+    link?.usable
+      ? order.linkUrl
+      : null
   // Cambios y devoluciones (tablero 17): de qué pedido sale este, los que salieron de este, lo que
   // vuelve y, si está entregado, lo que todavía puede volver.
   const [from] = order.exchangeOfId
@@ -1616,7 +1625,7 @@ export async function orderDetailIn(
     agency: order.agency,
     paymentCollection: order.paymentCollection,
     heldUntil: order.heldUntil,
-    linkUrl: order.linkExpiresAt && order.linkExpiresAt.getTime() <= now ? null : order.linkUrl,
+    linkUrl: liveLink,
     linkExpiresAt: order.linkExpiresAt,
     dueCents: balance.dueCents,
     pendingCents: balance.pendingCents,
@@ -1685,7 +1694,7 @@ export async function orderDetailIn(
     linkBroken,
     /** La ficha de la clienta que se ve (si quedó dentro de otra, esa otra); nula sin ficha. */
     customerId: await shownCustomerId(tx, order.customerId),
-    linkUrl: order.linkExpiresAt && order.linkExpiresAt.getTime() <= now ? null : order.linkUrl,
+    linkUrl: liveLink,
     priceExpired: Boolean(order.priceExpiresAt && order.priceExpiresAt.getTime() <= now),
     /** Lo cobrado, lo por confirmar y lo que falta cobrar (`saldo.ts`). */
     balance,

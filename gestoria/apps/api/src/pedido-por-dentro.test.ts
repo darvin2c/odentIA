@@ -531,6 +531,15 @@ describe("separar 24 horas", () => {
 
 describe("el recordatorio del link", () => {
   it("Sofi lo deja una sola vez, 3 horas antes de que venza, y sale de «Lo que falta»", async () => {
+    // El link vale con la pasarela conectada y usable (aquí en prueba: no cobra pedidos).
+    await db.ownerDb.insert(storePaymentLink).values({
+      storeId,
+      provider: "mercadopago",
+      accessTokenEnc: sealSecret(KEY, storeId, "token-de-prueba"),
+      mode: "prueba",
+      hint: "0000",
+      connectedBy: "u-rosa",
+    })
     const valeria = (await create({ customerName: "Valeria Ríos" })).id
     const expires = new Date(Date.now() + 2 * 3_600_000)
     await setOrder(valeria, {
@@ -572,6 +581,33 @@ describe("el recordatorio del link", () => {
       .values({ storeId, orderId: fresh, actorUserId: SOFI_ACTOR, action: "link" })
     expect(await remindLinksIn(db.ownerDb, storeId, ZONE, new Date())).toBe(0)
   })
+
+  it("con la pasarela vencida o desconectada, el link no se recuerda ni se ve vigente (dinero)", async () => {
+    const lorena = (await create({ customerName: "Lorena Paz" })).id
+    const expires = new Date(Date.now() + 2 * 3_600_000)
+    await setOrder(lorena, {
+      linkUrl: "https://pago.test/lorena",
+      linkRef: "pref-lorena",
+      linkExpiresAt: expires,
+      heldUntil: expires,
+    })
+    await db.ownerDb.insert(orderEvent).values({
+      storeId,
+      orderId: lorena,
+      actorUserId: SOFI_ACTOR,
+      action: "link",
+      createdAt: new Date(Date.now() - 5 * 3_600_000),
+    })
+    await db.ownerDb
+      .update(storePaymentLink)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(storePaymentLink.storeId, storeId))
+    expect(await remindLinksIn(db.ownerDb, storeId, ZONE, new Date())).toBe(0)
+    expect((await detail(lorena)).linkUrl).toBeNull()
+    await db.ownerDb.delete(storePaymentLink).where(eq(storePaymentLink.storeId, storeId))
+    expect(await remindLinksIn(db.ownerDb, storeId, ZONE, new Date())).toBe(0)
+    expect((await detail(lorena)).linkUrl).toBeNull()
+  })
 })
 
 describe("cobrar lo que falta (dinero)", () => {
@@ -599,7 +635,11 @@ describe("cobrar lo que falta (dinero)", () => {
       .from(orderPayment)
       .where(eq(orderPayment.id, payment.id))
     expect(still).toEqual({ status: "por_confirmar", amountCents: 20400 })
-    // Ni el dueño de la base sube el monto de un pago.
+    // Mientras espera, una persona puede corregir lo anotado («Corregir lo anotado»); confirmado,
+    // ni el dueño de la base le cambia el monto.
+    await call("lucia", "POST", `${base}/orders/${carla}/payments/${payment.id}/review`, {
+      decision: "confirmar",
+    })
     await expect(
       db.ownerDb
         .update(orderPayment)
@@ -812,6 +852,37 @@ describe("cobrar lo que falta (dinero)", () => {
       false,
     )
     expect(confirmed.json.order.step).toBe("pagado")
+  })
+
+  it("el link por el resto no vale sin la pasarela: ni vencida ni desconectada (dinero)", async () => {
+    const carla = (await create()).id
+    const payment = pendingPayment(await receipt(carla, 20400))
+    await call("lucia", "POST", `${base}/orders/${carla}/payments/${payment.id}/review`, {
+      decision: "confirmar",
+      receivedCents: 15000,
+    })
+    expect((await detail(carla)).linkUrl).toEqual(expect.any(String))
+    // Vencida o sin permiso: el pedido no lo muestra como vigente.
+    await db.ownerDb
+      .update(storePaymentLink)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(storePaymentLink.storeId, storeId))
+    expect((await detail(carla)).linkUrl).toBeNull()
+    await db.ownerDb
+      .update(storePaymentLink)
+      .set({ expiresAt: null })
+      .where(eq(storePaymentLink.storeId, storeId))
+    expect((await detail(carla)).linkUrl).toEqual(expect.any(String))
+    // Al desconectarla, el link del resto se olvida, como el de un pedido por pagar.
+    expect((await call("rosa", "DELETE", `${base}/payment-link`)).status).toBe(204)
+    const [row] = await db.ownerDb
+      .select({ linkUrl: saleOrder.linkUrl, linkCents: saleOrder.linkCents })
+      .from(saleOrder)
+      .where(eq(saleOrder.id, carla))
+    expect(row).toEqual({ linkUrl: null, linkCents: null })
+    const after = await detail(carla)
+    expect(after.linkUrl).toBeNull()
+    expect(after.balance).toMatchObject({ dueCents: 5400 })
   })
 })
 
