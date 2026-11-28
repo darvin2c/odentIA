@@ -9,12 +9,14 @@ import { ACCOUNT, API_PORT, choose, STORE_ID, WEB, type Who } from "./entorno"
  * - Andrea recibió la sandalia 38 y le quedó chica. En el ⋯ del pedido entregado, «Pedir un cambio
  *   o devolución» por la 39, que lo trae a la tienda: la vista previa dice que está dentro de la
  *   política y «Pedir el cambio» pasa a «Aprobar el cambio», con «Que Sofi le avise» marcada y su
- *   texto a la vista. Después «Ya llegó» y «Revisar» con «Dañado» y su motivo: no vuelve al stock
- *   (el kardex lo anota y lo saca en el mismo paso).
+ *   texto a la vista; aprobado, el cajón sigue abierto con «Lo que sigue». Después «Ya llegó» y
+ *   «Revisar» con «Dañado» y su motivo: no vuelve al stock (el kardex lo anota y lo saca en el
+ *   mismo paso).
  * - Daniela devuelve la suya y prefiere su dinero por el mismo medio: ya revisada, «Ya lo devolví»
- *   la cierra y el dinero devuelto queda en el pedido de la devolución.
- * - Un reclamo que dejó Sofi está en «Te toca» de Inicio: abre el cajón con el pedido y se cierra
- *   con lo que se resolvió, escrito. Uno sin pedido abre el cajón solo con el tema.
+ *   la cierra, el cajón dice lo devuelto y el dinero queda en el pedido de la devolución.
+ * - Un reclamo que dejó Sofi está en «Te toca» de Inicio: abre el cajón con el pedido y «Cerrar el
+ *   reclamo» lo cierra con lo que se resolvió, escrito; el cajón dice «Cerrado por…». Uno sin
+ *   pedido abre el cajón solo con el reclamo.
  * Cada pantalla en escritorio y a 390 px, sin desborde. Las capturas van a `gestoria/e2e/capturas/`.
  */
 
@@ -230,8 +232,15 @@ test("Andrea pide un cambio en el cajón, se aprueba, llega a la tienda y se rev
   await shot(page, "vuelta-aprobar-telefono")
   await page.setViewportSize(DESKTOP)
   await drawer.getByRole("button", { name: "Aprobar el cambio" }).click()
-  await expect(drawer).toHaveCount(0)
   await expect(page.getByText("Cambio aprobado. Sigue solo.")).toBeVisible()
+  // El cajón sigue abierto con lo que sigue: quién lo mueve, el aviso que quedó y las fotos.
+  const next = drawer.getByRole("region", { name: "Lo que sigue" })
+  await expect(next).toBeVisible()
+  await expect(next.getByText(/sin enviar/)).toBeVisible()
+  await noSideScroll(page)
+  await shot(page, "vuelta-aprobado-escritorio")
+  await page.keyboard.press("Escape")
+  await expect(drawer).toHaveCount(0)
   const approved = await caseOf(order.id)
   expect(approved.state).toBe("aprobado")
   if (approved.exchange?.id) made.push(approved.exchange.id)
@@ -325,8 +334,15 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
   await noSideScroll(page)
   await shot(page, "vuelta-devolver-telefono")
   await drawer.getByRole("button", { name: "Ya lo devolví" }).click()
-  await expect(drawer).toHaveCount(0)
   await expect(page.getByText(/Listo: S\/\s129 devueltos a Daniela\./)).toBeVisible()
+  // El cajón sigue abierto con lo devuelto, por qué medio y quién.
+  const next = drawer.getByRole("region", { name: "Lo que sigue" })
+  await expect(next.getByRole("heading", { name: "La devolución terminó" })).toBeVisible()
+  await expect(next.getByText(/S\/\s129 por Yape de vueltas/)).toBeVisible()
+  await noSideScroll(page)
+  await shot(page, "vuelta-devuelto-telefono")
+  await page.keyboard.press("Escape")
+  await expect(drawer).toHaveCount(0)
   const done = (await call("GET", `/vueltas/${asked.id}`)).case as Json
   expect(done.state).toBe("cerrado")
   const refund = (await call("GET", `/pedidos/${done.exchange.id}`)).order as Json
@@ -377,21 +393,27 @@ test("un reclamo de «Te toca» se cierra con lo que se resolvió; sin pedido, t
   await expect(drawer.getByText("La caja llegó aplastada", { exact: true })).toBeVisible()
   await expect(drawer.getByText("«la caja vino toda chancada»").first()).toBeVisible()
   // Cerrar pide lo que se resolvió, escrito.
-  await drawer.getByRole("button", { name: "Cerrar el tema" }).click()
+  await drawer.getByRole("button", { name: "Cerrar el reclamo" }).click()
   await expect(drawer.getByText(/Escribe lo que se resolvió/)).toBeVisible()
   await drawer
     .getByLabel("Lo que se resolvió")
     .fill("Le pedimos disculpas y le mandamos una caja nueva")
   await shot(page, "reclamo-cerrar-escritorio")
-  await drawer.getByRole("button", { name: "Cerrar el tema" }).click()
+  await drawer.getByRole("button", { name: "Cerrar el reclamo" }).click()
+  await expect(page.getByText("Reclamo cerrado.")).toBeVisible()
+  // El cajón sigue abierto con el reclamo cerrado: quién y qué se resolvió.
+  await expect(drawer.getByText(/^Cerrado por /)).toBeVisible()
+  await expect(
+    drawer.getByText(/Le pedimos disculpas y le mandamos una caja nueva/).first(),
+  ).toBeVisible()
+  await page.keyboard.press("Escape")
   await expect(drawer).toHaveCount(0)
-  await expect(page.getByText("Tema cerrado.")).toBeVisible()
   await expect(lorena).toHaveCount(0)
   expect((await call("GET", `/temas/${withOrder}`)).topic.closed).toMatchObject({
     resolution: "Le pedimos disculpas y le mandamos una caja nueva",
   })
 
-  // Sin pedido, el cajón se abre igual, solo con el tema. En el teléfono, los botones abajo.
+  // Sin pedido, el cajón se abre igual, solo con el reclamo. En el teléfono, los botones abajo.
   await page.setViewportSize(PHONE)
   await page.reload()
   const rocio = toDo.getByRole("listitem").filter({ hasText: "Rocío Sinpedido" })
@@ -401,7 +423,9 @@ test("un reclamo de «Te toca» se cierra con lo que se resolvió; sin pedido, t
   await topic.getByLabel("Lo que se resolvió").fill("Rosa la llamó y le respondió")
   await noSideScroll(page)
   await shot(page, "reclamo-sin-pedido-telefono")
-  await topic.getByRole("button", { name: "Cerrar el tema" }).click()
+  await topic.getByRole("button", { name: "Cerrar el reclamo" }).click()
+  await expect(topic.getByText(/^Cerrado por /)).toBeVisible()
+  await page.keyboard.press("Escape")
   await expect(topic).toHaveCount(0)
   await expect(rocio).toHaveCount(0)
   expect((await call("GET", `/temas/${alone}`)).topic.closed).not.toBeNull()
