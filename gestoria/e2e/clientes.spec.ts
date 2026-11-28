@@ -165,6 +165,13 @@ test("Clientes: una persona dice que es la misma clienta, la ficha junta todo y 
   ).toBeVisible()
   // Lo que Argos calcula con sus pedidos pagados, junto a lo que sabe de ella.
   await expect(card.getByRole("region", { name: "Lo que Argos calcula" })).toBeVisible()
+  // Sus campañas y, al escribirle, cuántos mensajes van esta semana frente al tope de la tienda.
+  await expect(card.getByRole("region", { name: "Sus campañas" })).toBeVisible()
+  await expect(
+    card
+      .getByRole("region", { name: "Cuándo se le puede escribir" })
+      .getByText(/^\d+ de \d+ mensajes? \(el tope de la tienda\)$/),
+  ).toBeVisible()
   // Anotado sin el código: en una tienda del Perú se lee como celular del Perú.
   await expect(card.getByRole("link", { name: "Escribirle" })).toHaveAttribute(
     "href",

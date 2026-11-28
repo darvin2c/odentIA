@@ -16,7 +16,7 @@ import { z } from "zod"
 import { ToggleField } from "./campos"
 import { api } from "./lib/api"
 import { STATE_TONE, stateName } from "./lib/pedidos"
-import { threadOf } from "./lib/perfil"
+import { campaignMessageId, campaignMessageNote, threadOf } from "./lib/perfil"
 import { AGENT_STOP_WORDS } from "./lib/plan"
 import type {
   AgentSettings,
@@ -27,7 +27,7 @@ import type {
 } from "./lib/sofi"
 import { usd } from "./lib/sofi"
 import { money } from "./lib/tienda"
-import { ConsentNoteLine } from "./perfil"
+import { BriefBar, ConsentNoteLine } from "./perfil"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -270,6 +270,8 @@ function TestChat({ overview }: { overview: SofiOverview }) {
       event.currentTarget.form?.requestSubmit()
     }
   }
+  // El primer mensaje de la campaña, marcado como en el chat de verdad.
+  const campaignMessage = view ? campaignMessageId(view.messages, view.brief) : null
   const otherError = start.error ?? giveBack.error
   const shownError = sendError ?? (otherError ? submitErrorMessage(otherError) : null)
 
@@ -311,6 +313,7 @@ function TestChat({ overview }: { overview: SofiOverview }) {
           onRetry={() => void conversation.refetch()}
         />
       ) : null}
+      {view?.brief ? <BriefBar brief={view.brief} customerName={view.customerName} /> : null}
       <div
         className="flex max-h-[28rem] min-h-40 flex-col gap-3 overflow-y-auto rounded-lg border bg-surface-muted p-3"
         role="log"
@@ -326,7 +329,11 @@ function TestChat({ overview }: { overview: SofiOverview }) {
             item.kind === "nota" ? (
               <ConsentNoteLine key={`nota-${item.note.id}`} note={item.note} />
             ) : (
-              <Bubble key={item.message.id} message={item.message} />
+              <Bubble
+                key={item.message.id}
+                message={item.message}
+                campaign={item.message.id === campaignMessage ? (view.brief?.title ?? null) : null}
+              />
             ),
           )
         )}
@@ -416,15 +423,25 @@ function TestChat({ overview }: { overview: SofiOverview }) {
   )
 }
 
-function Bubble({ message }: { message: ConversationMessage }) {
+function Bubble({
+  message,
+  campaign = null,
+}: {
+  message: ConversationMessage
+  /** El primer mensaje de una campaña: «Sofi · campaña «…»». */
+  campaign?: string | null
+}) {
   const mine = message.author === "cliente"
+  const note = campaign ? campaignMessageNote(message) : null
   return (
     <div className={cn("flex flex-col gap-1", mine ? "items-end" : "items-start")}>
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
         {message.author === "sofi" ? (
           <>
             <AgentMark size="sm" />
-            Sofi · Agente{message.byArgos ? " · encargo de Argos" : ""}
+            {campaign
+              ? `Sofi · campaña «${campaign}»`
+              : `Sofi · Agente${message.byArgos ? " · encargo de Argos" : ""}`}
           </>
         ) : message.author === "persona" ? (
           "Una persona del equipo"
@@ -440,6 +457,7 @@ function Bubble({ message }: { message: ConversationMessage }) {
       >
         {message.text}
       </p>
+      {note ? <p className="max-w-[85%] text-xs text-muted-foreground">{note}</p> : null}
       {message.basis && (message.basis.tools.length > 0 || message.basis.stopped.length > 0) ? (
         <p className="max-w-[85%] text-xs text-muted-foreground">
           {message.basis.tools.join(" · ")}

@@ -1,4 +1,5 @@
 import { storeToday } from "./pedidos"
+import { fractionDigits, money } from "./tienda"
 
 /**
  * El perfil de la clienta (ADR 0240): lo que Argos sabe de ella, cada dato con su fuente, y
@@ -309,4 +310,214 @@ export function threadOf<M extends { id: string; author: string; createdAt: stri
   flush()
   for (const note of byTime) out.push({ kind: "nota", note })
   return out
+}
+
+/* ------------------------------------------------------------ las campañas de Argos */
+
+/**
+ * Lo que Argos le encargó a Sofi para ella y cómo terminó (ADR 0240, «Argos hace el marketing
+ * solo»), como lo dice `customerDetail.campaigns` (`CustomerCampaigns` de
+ * `apps/api/src/argos-vista.ts`). Quien atiende lo ve sin costos ni presupuesto; lo que costaría
+ * escribirle hoy llega solo para quien ve Reportes. Hoy no hay canal: nada se dice «enviado».
+ */
+export type CampaignAction =
+  | "carrito"
+  | "combina"
+  | "recompra"
+  | "cumpleanos"
+  | "vip"
+  | "recuperar"
+  | "despertar"
+  | "nuevo"
+  | "liquidacion"
+
+/** Cómo terminó un encargo (`BriefResult` de `campanas-dinero.ts`). */
+export type CampaignResult =
+  | "compro"
+  | "respondio"
+  | "sin_respuesta"
+  | "baja"
+  | "en_cola"
+  | "sin_enviar"
+  | "planeado"
+  | "espera"
+  | "descartado"
+
+export type CampaignSendState = "en_cola" | "enviado" | "entregado" | "leido" | "fallido"
+
+export interface CampaignItem {
+  briefId: string
+  action: CampaignAction
+  title: string
+  reason: string
+  offer: string
+  at: string
+  sendState: CampaignSendState | null
+  result: CampaignResult
+  orderNumber: string | null
+  /** Lo que sigue la pantalla lo dice solo si el servidor lo manda. */
+  deadlineAt?: string | null
+  dont?: string[]
+  saleCents?: number | null
+}
+
+export interface CustomerCampaigns {
+  items: CampaignItem[]
+  /** «Esta semana: N de tope». */
+  week: { written: number; cap: number }
+  /** Lo que cobraría Meta por escribirle hoy: solo para quien ve Reportes; null si no. */
+  costToday: { costMicros: number | null; withinDay: boolean } | null
+  /** Por qué esta semana no le toca ninguna, si el servidor lo dice. */
+  none?: string | null
+}
+
+/** Lo que ve el equipo arriba del chat (`BriefLine` de `apps/api/src/sofi/encargo.ts`). */
+export interface BriefLine {
+  action: CampaignAction
+  title: string
+  reason: string
+  offer: string
+  deadlineAt: string
+  state: "planeado" | "espera_permiso" | "espera_presupuesto" | "escrito" | "cerrado" | "descartado"
+  dont?: string[]
+}
+
+const CURRENT: CampaignResult[] = ["planeado", "espera", "en_cola"]
+
+/** Lo que sigue abierto (lo que hará, lo que espera el sí, lo escrito sin canal) y lo ya hecho. */
+export function campaignsSplit(items: CampaignItem[]): {
+  current: CampaignItem[]
+  done: CampaignItem[]
+} {
+  const shown = items.filter((item) => item.result !== "descartado")
+  return {
+    current: shown.filter((item) => CURRENT.includes(item.result)),
+    done: shown.filter((item) => !CURRENT.includes(item.result)),
+  }
+}
+
+export type CampaignTone = "soft" | "warning" | "success" | "secondary" | "outline" | "destructive"
+
+/**
+ * El estado del encargo abierto: lo que hará, lo que espera el sí o lo escrito que sale cuando haya
+ * canal. Nunca «enviado» sin el aviso del canal.
+ */
+export function currentState(
+  item: Pick<CampaignItem, "result" | "sendState">,
+  canDecide: boolean,
+): { label: string; variant: CampaignTone } {
+  if (item.result === "espera")
+    return { label: canDecide ? "Espera tu sí" : "Espera el sí del dueño", variant: "warning" }
+  if (item.result === "en_cola")
+    return item.sendState === "fallido"
+      ? { label: "No salió: el canal no lo aceptó", variant: "destructive" }
+      : { label: "Escrito: sale cuando se conecte WhatsApp", variant: "warning" }
+  return { label: "Sofi le escribe dentro del horario", variant: "soft" }
+}
+
+/** Cómo terminó una campaña ya escrita, con lo que vendió si el servidor lo dice. */
+export function resultBadge(
+  item: Pick<CampaignItem, "result" | "saleCents">,
+  currency: string,
+): { label: string; variant: CampaignTone } {
+  switch (item.result) {
+    case "compro":
+      return {
+        label:
+          typeof item.saleCents === "number"
+            ? `Compró ${money(item.saleCents, currency)}`
+            : "Compró",
+        variant: "success",
+      }
+    case "respondio":
+      return { label: "Respondió", variant: "secondary" }
+    case "baja":
+      return { label: "Pidió que no le escriban", variant: "destructive" }
+    case "sin_enviar":
+      return { label: "Cerró sin enviarse", variant: "outline" }
+    case "sin_respuesta":
+      return { label: "Sin respuesta", variant: "outline" }
+    default:
+      return currentState({ result: item.result, sendState: null }, false)
+  }
+}
+
+/** «1 de 1 mensaje (el tope de la tienda)». */
+export function weekText(week: CustomerCampaigns["week"]): string {
+  return `${week.written} de ${week.cap} ${week.cap === 1 ? "mensaje" : "mensajes"} (el tope de la tienda)`
+}
+
+/**
+ * «Si le escribe hoy, Meta cobra»: nada dentro de las 24 horas de su último mensaje; si no, la
+ * tarifa de marketing con plantilla. Sin permiso o sin WhatsApp, no se le escribe.
+ */
+export function costTodayText(
+  cost: NonNullable<CustomerCampaigns["costToday"]>,
+  currency: string,
+  canWrite: boolean,
+): string {
+  if (!canWrite) return "No se le escribe"
+  if (cost.withinDay) return "Nada: escribió hace menos de 24 horas"
+  if (cost.costMicros === null) return "No se sabe: falta la tarifa de Meta de su país"
+  const cents = Math.round(cost.costMicros / 10 ** (6 - fractionDigits(currency)))
+  return `${money(cents, currency)}, con plantilla`
+}
+
+const SENT: CampaignResult[] = ["compro", "respondio", "sin_respuesta", "baja"]
+
+/** «Cómo responde a Sofi», con las campañas que sí le llegaron; null sin ninguna campaña. */
+export function respondsText(items: CampaignItem[]): { value: string; hint: string } | null {
+  const shown = items.filter((item) => item.result !== "descartado")
+  if (shown.length === 0) return null
+  const sent = shown.filter((item) => SENT.includes(item.result))
+  if (sent.length === 0)
+    return { value: "Aún no le escribió", hint: "ninguna campaña le llegó todavía" }
+  const replied = sent.filter((item) => item.result !== "sin_respuesta").length
+  const bought = sent.filter((item) => item.result === "compro").length
+  return {
+    value: `Respondió ${replied} de ${sent.length}`,
+    hint: bought
+      ? `compró ${bought} ${bought === 1 ? "vez" : "veces"}`
+      : "todavía no compró por una campaña",
+  }
+}
+
+/** «Cierra el 29 nov a las 23:59.», con la hora de la tienda. */
+export function deadlineText(iso: string, timeZone: string, today = storeToday(timeZone)): string {
+  return `Cierra el ${shortDate(iso, timeZone, today)} a las ${clockOf(iso, timeZone)}.`
+}
+
+/** «Por qué salió», como frase: con mayúscula y su punto. */
+export function sentence(text: string): string {
+  const trimmed = text.trim()
+  if (!trimmed) return ""
+  const upper = `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}`
+  return /[.!?…]$/.test(upper) ? upper : `${upper}.`
+}
+
+/**
+ * El primer mensaje de la campaña en el hilo: el último que Sofi escribió por ella (su `followUp`
+ * es la campaña). null si no está a la vista.
+ */
+export function campaignMessageId(
+  messages: { id: string; author: string; followUp: string | null }[],
+  brief: Pick<BriefLine, "action"> | null | undefined,
+): string | null {
+  if (!brief) return null
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]
+    if (m && m.author === "sofi" && m.followUp === brief.action) return m.id
+  }
+  return null
+}
+
+/** Lo que dice el primer mensaje de la campaña mientras no hay canal: queda escrito, no enviado. */
+export function campaignMessageNote(message: {
+  delivery: string | null
+  needsTemplate: boolean
+}): string | null {
+  if (message.delivery !== "sin_enviar") return null
+  return message.needsTemplate
+    ? "Escrito: sale con plantilla cuando se conecte WhatsApp"
+    : "Escrito: sale cuando se conecte WhatsApp"
 }

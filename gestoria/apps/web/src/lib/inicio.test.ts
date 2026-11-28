@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
+  argosLines,
+  argosWaitingText,
   byWhen,
   firstName,
   greeting,
@@ -106,6 +108,30 @@ describe("«Te toca»", () => {
       }),
     ).toBe(
       "¿Mari R. es la misma clienta que Mariela Ríos? Tienen el mismo teléfono. Hay 2 parejas más por mirar.",
+    )
+  })
+})
+
+describe("lo de Argos en «Te toca»", () => {
+  it("sin nada que decidir, o para Ventas (null), no hay líneas", () => {
+    expect(argosLines(null)).toEqual([])
+    expect(argosLines(undefined)).toEqual([])
+    expect(argosLines({ waiting: null, budgetFull: null })).toEqual([])
+  })
+
+  it("lo que espera el sí va antes que el tope del presupuesto", () => {
+    const lines = argosLines({
+      waiting: { campaigns: 2, briefs: 5 },
+      budgetFull: { usedMicros: 30_000_000, totalCents: 3000 },
+    })
+    expect(lines.map((l) => l.kind)).toEqual(["argos_si", "argos_tope"])
+    const first = lines[0]
+    if (first?.kind !== "argos_si") throw new Error("falta la línea del sí")
+    expect(argosWaitingText(first)).toBe(
+      "2 campañas esperan tu sí · 5 clientas. Lo demás sale solo.",
+    )
+    expect(argosWaitingText({ kind: "argos_si", campaigns: 1, briefs: 1 })).toBe(
+      "1 campaña espera tu sí · 1 clienta. Lo demás sale solo.",
     )
   })
 })

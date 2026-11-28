@@ -84,10 +84,10 @@ import {
 } from "./lib/clientes"
 import { HOME_KEY } from "./lib/inicio"
 import { STATE_TONE, stateName } from "./lib/pedidos"
-import { type ConsentState, shortDate } from "./lib/perfil"
+import { type ConsentState, type CustomerCampaigns, respondsText, shortDate } from "./lib/perfil"
 import { money } from "./lib/tienda"
 import { NewOrderSheet, type OrderDraft } from "./pedidos"
-import { ArgosKnows, DeArgos, ProfileCard, WhenToWrite } from "./perfil"
+import { ArgosKnows, CustomerCampaignsCard, DeArgos, ProfileCard, WhenToWrite } from "./perfil"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -692,6 +692,7 @@ function CustomerSkeleton() {
           <Skeleton className="h-56 rounded-xl" />
         </div>
         <div className="flex min-w-0 flex-col gap-5">
+          <Skeleton className="h-56 rounded-xl" />
           <Skeleton className="h-36 rounded-xl" />
           <Skeleton className="h-48 rounded-xl" />
         </div>
@@ -755,8 +756,15 @@ function Figure({
  * cómo paga y lo que quiso y no compró. Son cuentas fijas sobre sus pedidos pagados, cada noche:
  * nadie la mueve de grupo a mano. Sin compras, solo su grupo y lo que quiso.
  */
-function ArgosComputes({ computed }: { computed: CustomerComputed }) {
+function ArgosComputes({
+  computed,
+  campaigns,
+}: {
+  computed: CustomerComputed
+  campaigns: CustomerCampaigns | null
+}) {
   const { store } = useStoreContext()
+  const responds = campaigns ? respondsText(campaigns.items) : null
   const bought = computed.ordersCount > 0
   const price = priceText(computed)
   const badges = boughtBadges(computed)
@@ -802,6 +810,11 @@ function ArgosComputes({ computed }: { computed: CustomerComputed }) {
               {price.value}
             </Figure>
           </>
+        ) : null}
+        {responds ? (
+          <Figure label="Cómo responde a Sofi" hint={responds.hint}>
+            {responds.value}
+          </Figure>
         ) : null}
         {wanted.length > 0 ? (
           <Figure label="Lo que quiso y no compró" wide>
@@ -855,6 +868,13 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
     .filter(Boolean)
     .join(" · ")
   const computed = customer.computed ?? null
+  const campaigns = customer.campaigns ?? null
+  // «Venta de la campaña «…»» en sus compras: el pedido que salió de una campaña.
+  const soldBy = new Map(
+    (campaigns?.items ?? [])
+      .filter((item) => item.result === "compro" && item.orderNumber)
+      .map((item) => [item.orderNumber as string, item]),
+  )
   const chosen = { id: customer.id, name: customer.name, phone: customer.phones[0] ?? null }
   // «Repetir pedido» trae lo de su última compra; sin compras, el pedido nuevo va a su ficha.
   const draft: OrderDraft = customer.repeat
@@ -923,12 +943,12 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
         </PageNotice>
       ))}
 
-      {/* En ancho, lo que Argos sabe y calcula y sus compras a la izquierda; cuándo escribirle y lo
-          del equipo a la derecha. En el teléfono, una columna en ese mismo orden. */}
+      {/* En ancho, lo que Argos sabe y calcula y sus compras a la izquierda; sus campañas, cuándo
+          escribirle y lo del equipo a la derecha. En el teléfono, una columna en ese mismo orden. */}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_27rem]">
         <div className="flex min-w-0 flex-col gap-5">
           {customer.profile ? <ArgosKnows customer={customer} profile={customer.profile} /> : null}
-          {computed ? <ArgosComputes computed={computed} /> : null}
+          {computed ? <ArgosComputes computed={computed} campaigns={campaigns} /> : null}
           {customer.orders.length > 0 ? (
             <ProfileCard
               title="Compras"
@@ -957,6 +977,12 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
                             · por {channelsText([o.channel])}
                           </span>
                         ) : null}
+                        {soldBy.has(o.number) ? (
+                          <span className="block text-xs text-primary">
+                            Venta de la campaña «{soldBy.get(o.number)?.title}» · porque{" "}
+                            {soldBy.get(o.number)?.reason}
+                          </span>
+                        ) : null}
                       </span>
                       <span className="hidden text-right tabular-nums sm:block">
                         {money(o.totalCents, store.currency)}
@@ -971,7 +997,12 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
-          {customer.profile ? <WhenToWrite profile={customer.profile} /> : null}
+          {campaigns ? (
+            <CustomerCampaignsCard customerName={customer.name} campaigns={campaigns} />
+          ) : null}
+          {customer.profile ? (
+            <WhenToWrite profile={customer.profile} campaigns={campaigns} />
+          ) : null}
 
           <ProfileCard
             title="Lo que sabemos"

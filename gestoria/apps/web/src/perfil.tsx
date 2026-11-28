@@ -19,28 +19,39 @@ import {
   useFormSubmitError,
 } from "@odentia/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { History, Lock, Pencil, UserRoundCheck, UserRoundX } from "lucide-react"
+import { ArrowRight, History, Lock, Pencil, UserRoundCheck, UserRoundX } from "lucide-react"
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { z } from "zod"
 import { api } from "./lib/api"
 import { CUSTOMER_KEY, type CustomerDetail } from "./lib/clientes"
 import {
+  type BriefLine,
   birthdayParts,
   birthdayProblem,
   birthdayValue,
+  type CampaignItem,
   type ConsentNote,
+  type CustomerCampaigns,
   type CustomerFactKey,
   type CustomerProfile,
+  campaignsSplit,
   channelsWhere,
   consentBadge,
   consentNoteText,
   consentOrigin,
+  costTodayText,
+  currentState,
+  deadlineText,
   FACT_COLUMNS,
   factOrigin,
   MONTHS,
   PROFILE_CHANNELS,
   type ProfileFact,
+  resultBadge,
+  sentence,
+  shortDate,
   stepText,
+  weekText,
 } from "./lib/perfil"
 import { useStoreContext } from "./tiendas"
 
@@ -456,10 +467,18 @@ function FactEditor({
 
 /* ------------------------------------------------------ cuándo se le puede escribir */
 
-export function WhenToWrite({ profile }: { profile: CustomerProfile }) {
+export function WhenToWrite({
+  profile,
+  campaigns,
+}: {
+  profile: CustomerProfile
+  campaigns?: CustomerCampaigns | null
+}) {
   const { store } = useStoreContext()
   const badge = consentBadge(profile.consent.state)
   const origin = consentOrigin(profile.consent, store.timeZone)
+  // Meta deja escribir primero solo por WhatsApp, y solo a quien aceptó.
+  const canWrite = profile.consent.state === "si" && profile.channels.includes("whatsapp")
   return (
     <ProfileCard title="Cuándo se le puede escribir">
       <DetailList columns={1}>
@@ -472,8 +491,224 @@ export function WhenToWrite({ profile }: { profile: CustomerProfile }) {
           </span>
         </DetailField>
         <DetailField label="Por dónde">{channelsWhere(profile.channels)}</DetailField>
+        {campaigns ? (
+          <DetailField label="Esta semana">{weekText(campaigns.week)}</DetailField>
+        ) : null}
+        {/* Lo que costaría, solo para quien ve Reportes: el servidor no lo manda a los demás. */}
+        {campaigns?.costToday ? (
+          <DetailField label="Si le escribe hoy, Meta cobra">
+            {costTodayText(campaigns.costToday, store.currency, canWrite)}
+          </DetailField>
+        ) : null}
       </DetailList>
     </ProfileCard>
+  )
+}
+
+/* ------------------------------------------------------------------- sus campañas */
+
+/**
+ * El encargo de Argos a Sofi: la campaña, para quién, por qué salió, qué ofrecer, el plazo y lo que
+ * no debe hacer. Lo que el servidor no manda no se dibuja.
+ */
+export function EncargoCard({
+  title,
+  customerName,
+  reason,
+  offer,
+  deadlineAt,
+  dont,
+  state,
+  className,
+}: {
+  title: string
+  customerName: string | null
+  reason: string
+  offer: string
+  deadlineAt?: string | null
+  dont?: string[]
+  state?: ReactNode
+  className?: string
+}) {
+  const { store } = useStoreContext()
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-3 rounded-xl border border-agent-border bg-agent-soft/50 p-4",
+        className,
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+        <AgentMark size="sm" />
+        Argos
+        <ArrowRight className="size-3.5" aria-label="le encarga a" />
+        <span className="rounded-full bg-primary-soft px-2 py-0.5 text-primary-soft-foreground">
+          Sofi
+        </span>
+        {state ? <span className="ml-auto max-w-full">{state}</span> : null}
+      </div>
+      <p className="text-[15px] leading-snug font-semibold break-words">
+        Campaña «{title}»{customerName ? ` para ${customerName}` : ""}
+      </p>
+      <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+        <dt className="text-muted-foreground">Por qué salió</dt>
+        <dd className="break-words">{sentence(reason)}</dd>
+        {offer ? (
+          <>
+            <dt className="text-muted-foreground">Qué ofrecer</dt>
+            <dd className="break-words">{sentence(offer)}</dd>
+          </>
+        ) : null}
+        {deadlineAt ? (
+          <>
+            <dt className="text-muted-foreground">Plazo</dt>
+            <dd>{deadlineText(deadlineAt, store.timeZone)}</dd>
+          </>
+        ) : null}
+        {dont && dont.length > 0 ? (
+          <>
+            <dt className="text-muted-foreground">Lo que no debe hacer</dt>
+            <dd>
+              <ul className="flex list-disc flex-col gap-0.5 pl-4">
+                {dont.map((rule) => (
+                  <li key={rule} className="break-words">
+                    {sentence(rule)}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        ) : null}
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        Desde aquí Sofi escribe, conversa y vende como siempre: una sola oferta con plazo, el
+        carrito y «Pagar ahora».
+      </p>
+    </div>
+  )
+}
+
+/** Una insignia que puede ser larga («Escrito: sale cuando se conecte WhatsApp»): no se corta. */
+function StateBadge({ label, variant }: ReturnType<typeof currentState>) {
+  return (
+    <Badge variant={variant} className="h-auto max-w-full text-left whitespace-normal">
+      {label}
+    </Badge>
+  )
+}
+
+/**
+ * «Sus campañas» en la ficha: el encargo abierto como tarjeta y las ya escritas con cómo terminaron.
+ * Quien atiende las ve con su motivo, sin costos ni presupuesto; el sí lo da quien decide.
+ */
+export function CustomerCampaignsCard({
+  customerName,
+  campaigns,
+}: {
+  customerName: string
+  campaigns: CustomerCampaigns
+}) {
+  const { store } = useStoreContext()
+  const canDecide = store.permissions.includes("argos.decidir")
+  const { current, done } = campaignsSplit(campaigns.items)
+  return (
+    <ProfileCard
+      title="Sus campañas"
+      subtitle="Argos decide la campaña y se la encarga a Sofi. Sofi le escribe, conversa y vende."
+    >
+      {current.map((item) => (
+        <EncargoCard
+          key={item.briefId}
+          title={item.title}
+          customerName={customerName}
+          reason={item.reason}
+          offer={item.offer}
+          deadlineAt={item.deadlineAt}
+          dont={item.dont}
+          state={<StateBadge {...currentState(item, canDecide)} />}
+        />
+      ))}
+      {current.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{noneText(campaigns.none)}</p>
+      ) : null}
+      {done.length > 0 ? (
+        <ol className="flex flex-col divide-y" aria-label="Las campañas que ya tuvo">
+          {done.map((item) => (
+            <li key={item.briefId} className="py-3 first:pt-0 last:pb-0">
+              <CampaignDone item={item} />
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </ProfileCard>
+  )
+}
+
+/** «Esta semana no le toca ninguna: ya recibió su mensaje de la semana.» */
+function noneText(why: string | null | undefined): string {
+  const text = why?.trim().replace(/\.$/, "")
+  if (!text) return "Esta semana no le toca ninguna."
+  return `Esta semana no le toca ninguna: ${text.charAt(0).toLowerCase()}${text.slice(1)}.`
+}
+
+/** Una campaña ya escrita: cuál, cuándo, por qué salió y cómo terminó. */
+function CampaignDone({ item }: { item: CampaignItem }) {
+  const { store } = useStoreContext()
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 text-sm">
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="font-medium break-words">«{item.title}»</span>
+        <span className="text-xs text-muted-foreground">{shortDate(item.at, store.timeZone)}</span>
+        <span className="ml-auto max-w-full">
+          <StateBadge {...resultBadge(item, store.currency)} />
+        </span>
+      </span>
+      <span className="break-words text-muted-foreground">Por qué: {sentence(item.reason)}</span>
+      {item.orderNumber ? (
+        <span className="text-xs text-muted-foreground">
+          Pedido {item.orderNumber} · Venta de la campaña «{item.title}»
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------ el encargo en el chat */
+
+/**
+ * Arriba del hilo: por qué Sofi le escribe, con el encargo a la mano («Ver el encargo»). Lo ve todo
+ * el equipo que atiende; el costo no va aquí.
+ */
+export function BriefBar({
+  brief,
+  customerName,
+}: {
+  brief: BriefLine
+  customerName: string | null
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-agent-border bg-agent-soft/40 px-3 py-2 text-sm">
+      <AgentMark size="sm" />
+      <span className="min-w-0 flex-1 break-words">
+        Sofi le escribe por la campaña <strong>«{brief.title}»</strong> · porque {brief.reason}
+      </span>
+      <Popover>
+        <PopoverTrigger render={<Button variant="ghost" size="xs" />}>
+          Ver el encargo
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-[min(30rem,calc(100vw-2rem))] p-0">
+          <EncargoCard
+            title={brief.title}
+            customerName={customerName}
+            reason={brief.reason}
+            offer={brief.offer}
+            deadlineAt={brief.deadlineAt}
+            dont={brief.dont}
+            className="border-0"
+          />
+        </PopoverContent>
+      </Popover>
+    </div>
   )
 }
 
