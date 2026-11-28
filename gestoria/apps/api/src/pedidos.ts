@@ -2400,6 +2400,13 @@ export const noticePreviewInput = z.discriminatedUnion("tipo", [
     deliverOn: dateOnly,
     slot: slotInput.nullable().optional(),
   }),
+  // «No se entregó»: lo que dirá el aviso con ese motivo (y el día, si vuelve a salir) y el cargo
+  // del viaje que dejaría, antes de confirmar.
+  z.object({
+    tipo: z.literal("no_entregado"),
+    motive: z.enum(MISSED_MOTIVES),
+    deliverOn: dateOnly.optional(),
+  }),
 ])
 
 /**
@@ -2417,6 +2424,8 @@ export interface NoticePreview {
   paid: boolean
   /** Lo que seguiría esperando a una persona (otra captura). */
   pendingCents: number
+  /** «No se entregó»: el cargo del viaje que dejaría (dinero), según la regla de la tienda. */
+  tripCents?: number
 }
 
 const NO_PREVIEW: NoticePreview = { text: null, rest: null, paid: false, pendingCents: 0 }
@@ -2441,8 +2450,10 @@ export async function noticePreview(
   input: z.infer<typeof noticePreviewInput>,
 ): Promise<NoticePreview> {
   uuidOr404(orderId)
-  // Ver cómo quedaría una revisión es de quien revisa pagos; pasar a otro día, de quien entrega.
-  const needs = input.tipo === "pasar" ? "entregas" : "pagos.confirmar"
+  // Ver cómo quedaría una revisión es de quien revisa pagos; pasar a otro día o «No se entregó», de
+  // quien entrega.
+  const needs =
+    input.tipo === "pasar" || input.tipo === "no_entregado" ? "entregas" : "pagos.confirmar"
   return inStore(appDb, person, storeId, needs, async (tx) => {
     const [order] = await tx
       .select()
@@ -2460,6 +2471,26 @@ export async function noticePreview(
         rest: null,
         paid: false,
         pendingCents: 0,
+      }
+    }
+    if (input.tipo === "no_entregado") {
+      const back = input.motive !== "no_estaba"
+      const trip = await missedTripIn(tx, storeId, order, await tripEventsIn(tx, orderId))
+      return {
+        text:
+          back || input.deliverOn
+            ? missedNotice(order, currency, {
+                back,
+                courierName: await courierNameOf(tx, storeId, order.courierId),
+                tripCents: trip.tripCents,
+                deliverOn: input.deliverOn ?? null,
+                today: trip.today,
+              })
+            : null,
+        rest: null,
+        paid: false,
+        pendingCents: 0,
+        tripCents: trip.tripCents,
       }
     }
     const [payment] = await tx
@@ -3174,14 +3205,9 @@ export async function changeOrderIn(
   // Con «Que Sofi le avise» (decisión 31): el total nuevo. Sin marcar, a la clienta no le llega nada.
   const notice =
     totalCents !== order.totalCents && (input.notify ?? true)
-      ? await notifyCustomer(
-          tx,
-          { ...order, totalCents },
-          actorUserId,
-          currency,
-          "cambiado",
-          { dueCents: balance.dueCents },
-        )
+      ? await notifyCustomer(tx, { ...order, totalCents }, actorUserId, currency, "cambiado", {
+          dueCents: balance.dueCents,
+        })
       : null
   return {
     changes,
@@ -3329,12 +3355,7 @@ export async function markMissed(
         "ALREADY_BACK",
         `El pedido ${pad(order.number)} ya vuelve a la tienda: si lo quiere otro día, «Pasar a…»; si no, anúlalo.`,
       )
-    // El mismo viaje anotado otra vez ese día (para corregir el motivo, o un doble toque) no es otro
-    // viaje: no deja otro cargo. Lo es si después salió o se pasó a otro día.
-    const { timeZone, today } = await storeClockIn(tx, storeId)
-    const lastTrip = trail.findLast((e) => e.action !== "en_tienda")
-    const repeat =
-      lastTrip?.action === "no_entregado" && dayIn(timeZone, lastTrip.createdAt) === today
+    const { repeat, today, tripCents } = await missedTripIn(tx, storeId, order, trail)
     const motive = input.motive ?? "no_estaba"
     const back = motive !== "no_estaba"
     if (back && order.deliveryType === "ParcelService")
@@ -3353,12 +3374,9 @@ export async function markMissed(
       ...move.set,
       ...unpack.set,
     })
-    const courierName = order.courierId
-      ? ((await courierNamesIn(tx, storeId)).get(order.courierId) ?? null)
-      : null
     // Dinero: si la regla de la tienda dice que el viaje lo paga la clienta, queda como cargo del
-    // pedido, con este «No se entregó» (antes de anotarlo: la primera vez cuenta lo de antes).
-    const tripCents = repeat ? 0 : await tripChargeOf(tx, order)
+    // pedido, con este «No se entregó» (`missedTripIn`, antes de anotarlo: la primera vez cuenta lo
+    // de antes).
     const [missed] = await tx
       .insert(orderEvent)
       .values({
@@ -3384,18 +3402,66 @@ export async function markMissed(
       await logEvent(tx, storeId, orderId, person.userId, "en_tienda", { sinRepartidor: true })
     if (input.notify) {
       const { currency } = await storeRow(tx, storeId)
-      const n = firstName(order.customerName)
-      const trip =
-        tripCents > 0
-          ? ` El viaje de hoy (${formatMoney(tripCents, currency)}) se suma a lo que pagas, como dice la regla de la tienda.`
-          : ""
-      const text = back
-        ? `${n}, ${courierName ?? "nuestro repartidor"} no pudo dejarte tu pedido ${pad(order.number)} y vuelve a la tienda. ¿Lo quieres otro día? Dime cuándo y te lo llevamos.${trip}`
-        : `No te encontramos, ${n}. Te llevamos tu pedido ${pad(order.number)} ${dayWords(input.deliverOn!, today)}.${trip}`
+      const text = missedNotice(order, currency, {
+        back,
+        courierName: await courierNameOf(tx, storeId, order.courierId),
+        tripCents,
+        deliverOn: input.deliverOn ?? null,
+        today,
+      })
       await notifyCustomer(tx, order, person.userId, currency, "no_entregado", { text })
     }
     return orderDetailIn(tx, storeId, orderId)
   })
+}
+
+/**
+ * El viaje de un «No se entregó» que se anota hoy: si repite el de hoy (el mismo viaje anotado otra
+ * vez para corregir el motivo, o un doble toque, que no deja otro cargo; lo es otro si después salió
+ * o se pasó a otro día) y el cargo que deja (dinero, `tripChargeOf`).
+ */
+async function missedTripIn(
+  tx: Db,
+  storeId: string,
+  order: Parameters<typeof tripChargeOf>[1],
+  trail: Awaited<ReturnType<typeof tripEventsIn>>,
+) {
+  const { timeZone, today } = await storeClockIn(tx, storeId)
+  const lastTrip = trail.findLast((e) => e.action !== "en_tienda")
+  const repeat =
+    lastTrip?.action === "no_entregado" && dayIn(timeZone, lastTrip.createdAt) === today
+  return { repeat, today, tripCents: repeat ? 0 : await tripChargeOf(tx, order) }
+}
+
+/** El nombre de quien lo lleva, si lo lleva alguien de la tienda. */
+async function courierNameOf(tx: Db, storeId: string, courierId: string | null) {
+  return courierId ? ((await courierNamesIn(tx, storeId)).get(courierId) ?? null) : null
+}
+
+/**
+ * Lo que dice el aviso de «No se entregó»: el que se escribe y el que se ve antes de confirmar. Si
+ * vuelve a la tienda, le pregunta si lo quiere otro día; si no estaba, le dice cuándo va. Con el
+ * cargo del viaje, lo dice.
+ */
+function missedNotice(
+  order: { number: number; customerName: string },
+  currency: string,
+  m: {
+    back: boolean
+    courierName: string | null
+    tripCents: number
+    deliverOn: string | null
+    today: string
+  },
+): string {
+  const n = firstName(order.customerName)
+  const trip =
+    m.tripCents > 0
+      ? ` El viaje de hoy (${formatMoney(m.tripCents, currency)}) se suma a lo que pagas, como dice la regla de la tienda.`
+      : ""
+  return m.back || !m.deliverOn
+    ? `${n}, ${m.courierName ?? "nuestro repartidor"} no pudo dejarte tu pedido ${pad(order.number)} y vuelve a la tienda. ¿Lo quieres otro día? Dime cuándo y te lo llevamos.${trip}`
+    : `No te encontramos, ${n}. Te llevamos tu pedido ${pad(order.number)} ${dayWords(m.deliverOn, m.today)}.${trip}`
 }
 
 /**
