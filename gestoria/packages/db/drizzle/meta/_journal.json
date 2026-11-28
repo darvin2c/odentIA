@@ -344,6 +344,34 @@
       "when": 1795870827847,
       "tag": "0064_reglas_grupos_de_clientas",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1795870827848,
+      "tag": "0065_la_ficha_del_producto",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795870827849,
+      "tag": "0066_reglas_la_ficha_del_producto",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795870827850,
+      "tag": "0067_el_precio_de_la_ficha",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795870827851,
+      "tag": "0068_reglas_precio_de_la_ficha",
+      "breakpoints": true
     }
   ]
 }
