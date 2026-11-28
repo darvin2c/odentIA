@@ -1,6 +1,6 @@
 import type { OrderToDo } from "./inicio"
 import type { OrderStep, PathStep } from "./pasos"
-import type { DeliveryType, PaymentCollection, PaymentTypeCode } from "./tienda"
+import { type DeliveryType, money, type PaymentCollection, type PaymentTypeCode } from "./tienda"
 
 /**
  * Lo que la pantalla sabe de los pedidos (paso B4): sus tipos, como los dice el servidor, y sus
@@ -154,6 +154,8 @@ export interface PayChange {
  */
 export interface OrderCharge {
   id: string
+  /** El «No se entregó» que lo dejó. */
+  eventId: string
   kind: "viaje"
   amountCents: number
   createdAt: string
@@ -284,8 +286,6 @@ export interface OrderDetail {
   deliveryListCents: number
   deliveryCents: number
   deliveryFreeByPolicy: boolean
-  /** El medio de pago de la tienda con que se armó (su tipo dice si es efectivo). */
-  paymentMethodId: string | null
   paymentName: string
   paymentCollection: PaymentCollection
   paymentDetails: string
@@ -324,6 +324,11 @@ export interface OrderDetail {
   advanceCents: number
   /** El vuelto que lleva quien entrega; null si no dijo con cuánto paga o ya no debe nada. */
   change: PayChange | null
+  /**
+   * Al recibir y sin entregar: lo que se cobra en la puerta (lo que falta, menos el adelanto que
+   * espera su link) y si es en efectivo. Null en lo demás. Lo dice el servidor (`doorCentsOf`).
+   */
+  door: { cents: number; cash: boolean } | null
   /** Los cargos del pedido (el viaje que no se entregó), también los perdonados. */
   charges: OrderCharge[]
   /** Ya entró dinero (un pago confirmado o uno por el link que espera): lo anula quien confirma pagos. */
@@ -467,10 +472,13 @@ export const MISSED_MOTIVES = [
 ] as const
 export type MissedMotive = (typeof MISSED_MOTIVES)[number]["value"]
 
-/** Si pagó antes con su link un pedido que era al recibir: ya no se cobra en la puerta. */
-export function paidBefore(order: Pick<OrderDetail, "paymentCollection" | "payments">): boolean {
+/** Si pagó antes con su link un pedido que era al recibir: no debe nada y no se cobra en la puerta. */
+export function paidBefore(
+  order: Pick<OrderDetail, "paymentCollection" | "payments" | "balance">,
+): boolean {
   return (
     order.paymentCollection === "al_recibir" &&
+    order.balance.dueCents === 0 &&
     order.payments.some((p) => p.kind === "link" && p.status === "confirmado")
   )
 }
@@ -485,19 +493,30 @@ export function waivable(order: Pick<OrderDetail, "charges" | "state">): OrderCh
   return order.state === "anulado" ? [] : order.charges.filter((c) => !c.waived)
 }
 
-/** El último «No se entregó» de su historia: qué pasó, lo que dijo la clienta y el cargo del viaje. */
-export function lastMissOf(order: Pick<OrderDetail, "events">) {
-  const event = order.events.findLast((e) => e.action === "no_entregado")
+/**
+ * El último «No se entregó» de su historia: qué pasó, lo que dijo la clienta, su cargo del viaje (el
+ * de ese viaje, `eventId`) y si Sofi ya le preguntó si lo quiere otro día (su aviso salió: uno escrito
+ * sin enviar, con WhatsApp sin conectar, no le preguntó nada).
+ */
+export function lastMissOf(order: Pick<OrderDetail, "events" | "charges">) {
+  const at = order.events.findLastIndex((e) => e.action === "no_entregado")
+  const event = order.events[at]
   if (!event) return null
   const d = event.detail
+  const notice = order.events
+    .slice(at + 1)
+    .findLast((e) => e.action === "aviso" && e.detail.tipo === "no_entregado")
   return {
-    at: event.createdAt,
-    by: event.actorName,
     reason: typeof d.motivo === "string" ? d.motivo : "",
-    back: d.vuelve === true,
     said: typeof d.dijo === "string" ? d.dijo : null,
-    tripCents: typeof d.cargo === "number" ? d.cargo : 0,
+    charge: order.charges.find((c) => c.eventId === event.id),
+    notice: notice ? (notice.detail.enviado === true ? "enviado" : "escrito") : null,
   }
+}
+
+/** El viaje que no se entregó, en palabras: «S/ 10 a su saldo» o «Lo paga la tienda». */
+export function tripText(cents: number, currency: string): string {
+  return cents > 0 ? `${money(cents, currency)} a su saldo` : "Lo paga la tienda"
 }
 
 /** El día siguiente a `date` («2026-11-26» → «2026-11-27»), en el calendario. */
@@ -515,17 +534,6 @@ export function missedReason(order: Pick<OrderDetail, "state" | "events">): stri
   if (order.state !== "por_salir") return null
   const last = order.events.findLast((e) => e.action === "salio" || e.action === "no_entregado")
   return last?.action === "no_entregado" ? String(last.detail.motivo ?? "") : null
-}
-
-/** Cuántas veces ya volvió sin entregar (cada «No se entregó» de su historia). */
-export function missedTrips(order: Pick<OrderDetail, "events">): number {
-  return order.events.filter((e) => e.action === "no_entregado").length
-}
-
-/** Lo que se dice al anotar otro «No se entregó»: si es la primera vez en este pedido. */
-export function missedTripsText(before: number): string {
-  if (before === 0) return "Es la primera vez que este pedido no se entrega."
-  return `Este pedido ya no se entregó ${before === 1 ? "1 vez" : `${before} veces`}: este es el viaje ${before + 1}.`
 }
 
 export interface SellableVariant {

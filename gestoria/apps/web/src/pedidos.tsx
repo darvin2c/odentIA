@@ -992,7 +992,9 @@ export function NewOrderSheet({
   // El resumen lo calcula el servidor, con la misma regla que al guardar.
   const ready =
     built.body.lines.length > 0 && values.deliveryId !== "" && (editing || values.paymentId !== "")
-  const quoteKey = JSON.stringify(sentBody)
+  // Con cuánto paga no cambia el total: escribirlo no vuelve a calcular el resumen.
+  const { paysWithCents: _paysWith, ...forQuote } = sentBody as Record<string, unknown>
+  const quoteKey = JSON.stringify(forQuote)
   const [debounced, setDebounced] = useState(quoteKey)
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(quoteKey), 300)

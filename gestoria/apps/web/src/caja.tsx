@@ -1,4 +1,4 @@
-import { Button, cn, FieldGroup, toast } from "@odentia/ui"
+import { Button, FieldGroup, toast } from "@odentia/ui"
 import {
   EmptyState,
   ErrorState,
@@ -16,9 +16,10 @@ import { MoneyInput } from "./campos"
 import { api } from "./lib/api"
 import { CASH_KEY, type CashBox, fromWhom } from "./lib/caja"
 import { DISPATCH_KEY } from "./lib/despachos"
-import { HOME_KEY } from "./lib/inicio"
+import { firstName, HOME_KEY } from "./lib/inicio"
 import { dayName, nextDay, storeToday, when } from "./lib/pedidos"
 import { money, moneyInput, readMoney } from "./lib/tienda"
+import { FactList, FactRow } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -221,31 +222,6 @@ const DIFFERENCE_MOTIVES = [
 ] as const
 const OTHER = "otro"
 
-/** Un renglón del cierre: lo que es, a la izquierda; su cifra, a la derecha. */
-function CloseLine({
-  label,
-  children,
-  strong,
-}: {
-  label: string
-  children: ReactNode
-  strong?: boolean
-}) {
-  return (
-    <div className="flex justify-between gap-3 px-3 py-2.5">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd
-        className={cn(
-          "text-right tabular-nums",
-          strong ? "font-heading text-lg font-bold" : "font-medium",
-        )}
-      >
-        {children}
-      </dd>
-    </div>
-  )
-}
-
 /**
  * «Recibí S/ … de Jhon» (lienzo de Pedidos, decisión 9; dinero): el cierre de quien lleva los
  * pedidos. Lo que cobró en efectivo, con POS y con Yape o Plin (esos dos van a la cuenta: no los
@@ -254,7 +230,7 @@ function CloseLine({
  * quien recibe, con la hora; lo que trae de vuelta queda «De vuelta en la tienda». Va siempre en un
  * cajón aparte (`dock={false}`): lo recibido solo se agrega, no se deshace.
  *
- * Es la misma pieza para Caja y para Despachos («Por repartidor» la abre con el grupo de Caja).
+ * Queda lista para que Despachos la abra desde «Por repartidor», con el grupo de Caja.
  */
 export function ReceiveCashDrawer({
   group,
@@ -362,29 +338,28 @@ export function ReceiveCashDrawer({
       onClose={onClose}
     >
       <FieldGroup className="gap-4">
-        <dl className="flex flex-col divide-y rounded-xl border text-sm">
-          <CloseLine label="Cobró en efectivo">{m(group.cents)}</CloseLine>
-          <CloseLine label="Con POS (va a la cuenta)">{m(group.posCents)}</CloseLine>
-          <CloseLine label="Con Yape o Plin a la tienda">{m(group.walletCents)}</CloseLine>
-          <CloseLine label="Tendría que entregar a Caja" strong>
+        <FactList className="rounded-xl">
+          <FactRow label="Cobró en efectivo">{m(group.cents)}</FactRow>
+          <FactRow label="Con POS (va a la cuenta)">{m(group.posCents)}</FactRow>
+          <FactRow label="Con Yape o Plin a la tienda">{m(group.walletCents)}</FactRow>
+          <FactRow label="Tendría que entregar a Caja" strong>
             {m(group.cents)}
-          </CloseLine>
+          </FactRow>
           {group.courierId ? (
-            <CloseLine label="Le quedan">
+            <FactRow label="Le quedan">
               {group.left ? `${group.left} por entregar` : "Nada: cerró su día"}
-            </CloseLine>
+            </FactRow>
           ) : null}
           {group.returning.length ? (
-            <CloseLine label="Trae de vuelta">
+            <FactRow label="Trae de vuelta">
               {group.returning
                 .map(
-                  (r) =>
-                    `${r.number} · ${r.customerName.trim().split(/\s+/)[0]} (${r.reason.toLowerCase()})`,
+                  (r) => `${r.number} · ${firstName(r.customerName)} (${r.reason.toLowerCase()})`,
                 )
                 .join(", ")}
-            </CloseLine>
+            </FactRow>
           ) : null}
-        </dl>
+        </FactList>
         {onlyBack ? (
           <p className="text-sm text-muted-foreground">
             No trae plata: lo que vuelve queda «De vuelta en la tienda».

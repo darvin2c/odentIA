@@ -1,6 +1,7 @@
 import {
   accountCopy,
   type Db,
+  type FailedTrip,
   orderCharge,
   orderChargeWaiver,
   orderEvent,
@@ -68,6 +69,42 @@ export async function tripChargeOf(
   return order.deliveryListCents
 }
 
+/**
+ * Lo que dice «No se entregó» antes de confirmar sobre el viaje: la regla de la tienda y si es la
+ * primera vez que este pedido no se entrega (cuenta como `tripChargeOf`: el mismo viaje anotado otra
+ * vez no es otro).
+ */
+export async function tripNoteIn(tx: Db, order: { id: string; storeId: string }) {
+  const [shop] = await tx
+    .select({ failedTrip: store.failedTrip })
+    .from(store)
+    .where(eq(store.id, order.storeId))
+  const [before] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(orderEvent)
+    .where(
+      and(
+        eq(orderEvent.orderId, order.id),
+        eq(orderEvent.action, "no_entregado"),
+        sql`not (${orderEvent.detail} ? 'repite')`,
+      ),
+    )
+  const n = Number(before?.n ?? 0)
+  const times =
+    n === 0
+      ? "Es la primera vez que este pedido no se entrega."
+      : `Este pedido ya no se entregó ${n === 1 ? "1 vez" : `${n} veces`}.`
+  return `${times} ${FAILED_TRIP_NOTE[shop?.failedTrip ?? "primera_tienda"]}`
+}
+
+/** La regla de la tienda si la clienta no está, dicha a quien anota «No se entregó». */
+const FAILED_TRIP_NOTE: Record<FailedTrip, string> = {
+  primera_tienda:
+    "La regla de la tienda: la primera vez la tienda asume el viaje; el siguiente lo paga la clienta.",
+  clienta: "La regla de la tienda: cada viaje que se repite lo paga la clienta.",
+  tienda: "La regla de la tienda: la tienda asume siempre el viaje que se repite.",
+}
+
 /** Deja el cargo del viaje con su «No se entregó», a nombre de quien lo anota. */
 export async function addTripChargeIn(
   tx: Db,
@@ -96,6 +133,7 @@ export async function chargesOfIn(tx: Db, orderId: string) {
   const rows = await tx
     .select({
       id: orderCharge.id,
+      eventId: orderCharge.eventId,
       kind: orderCharge.kind,
       amountCents: orderCharge.amountCents,
       createdAt: orderCharge.createdAt,
@@ -111,6 +149,7 @@ export async function chargesOfIn(tx: Db, orderId: string) {
     .where(eq(orderCharge.orderId, orderId))
     .orderBy(asc(orderCharge.createdAt))
   return rows.map(({ waivedAt, waivedReason, waivedByName, ...charge }) => ({
+    /** El «No se entregó» que lo dejó (`eventId`), para decir el cargo de ese viaje. */
     ...charge,
     /** Perdonado: ya no se cobra (el cargo queda en el pedido). */
     waived: waivedAt
@@ -120,10 +159,42 @@ export async function chargesOfIn(tx: Db, orderId: string) {
 }
 
 /**
+ * «Perdonar el cargo» (dinero): su anulación con el motivo escrito, a nombre de quien perdona, y su
+ * línea «cargo_perdonado» en la historia. El cargo no se toca.
+ */
+export async function waiveChargeIn(
+  tx: Db,
+  order: { id: string; storeId: string },
+  charge: { id: string; amountCents: number },
+  reason: string,
+  actorUserId: string,
+) {
+  const [event] = await tx
+    .insert(orderEvent)
+    .values({
+      storeId: order.storeId,
+      orderId: order.id,
+      actorUserId,
+      action: "cargo_perdonado",
+      detail: { cargo: charge.amountCents, motivo: reason },
+    })
+    .returning({ id: orderEvent.id })
+  await tx.insert(orderChargeWaiver).values({
+    chargeId: charge.id,
+    storeId: order.storeId,
+    orderId: order.id,
+    reason,
+    eventId: event!.id,
+    createdBy: actorUserId,
+  })
+}
+
+/**
  * Lo cobrado por viajes que no se entregaron entre dos momentos (sin `to`, hasta ahora): de lo que
  * se pagó de un pedido con cargos, la parte que pasa de su total y llega hasta sus cargos, pago por
  * pago en el orden en que se confirmaron. Es dinero que entró, pero no venta: Reportes lo resta de
- * «Vendido y cobrado». Los de prueba, los anulados y los cargos perdonados no cuentan.
+ * «Vendido y cobrado». Los cargos son los del saldo único (`order_balance.charges_cents`: sin los
+ * perdonados, y 0 en un anulado); los de prueba no cuentan.
  */
 export async function tripChargesCollectedIn(
   tx: Db,
@@ -137,14 +208,12 @@ export async function tripChargesCollectedIn(
       least(x.cum, x.total + x.charges) - greatest(x.cum - x.amount, x.total))), 0) as cents
     from (
       select p.amount_cents as amount, p.reviewed_at, o.total_cents as total,
-        (select sum(c.amount_cents) from order_charge c where c.order_id = o.id
-          and not exists (select 1 from order_charge_waiver w where w.charge_id = c.id)) as charges,
+        b.charges_cents as charges,
         sum(p.amount_cents) over (partition by p.order_id order by p.reviewed_at, p.id) as cum
       from order_payment p join sale_order o on o.id = p.order_id
+        join order_balance b on b.order_id = o.id
       where p.store_id = ${storeId} and p.status = 'confirmado' and o.test = false
-        and o.state <> 'anulado'
-        and exists (select 1 from order_charge c where c.order_id = o.id
-          and not exists (select 1 from order_charge_waiver w where w.charge_id = c.id))
+        and b.charges_cents > 0
     ) x
     where x.reviewed_at >= ${from.toISOString()} ${until}`)) as { cents: string }[]
   return Number(row?.cents ?? 0)

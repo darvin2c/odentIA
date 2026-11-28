@@ -9,8 +9,6 @@ import {
   ORDER_STATES,
   type OrderEventAction,
   type OrderState,
-  orderCharge,
-  orderChargeWaiver,
   orderEvent,
   orderPayment,
   orderRefund,
@@ -36,11 +34,12 @@ import { z } from "zod"
 import { agentName, SOFI_ACTOR } from "./agente.js"
 import {
   changeOf,
+  doorCentsOf,
   type OnDeliveryCheck,
   onDeliveryBlocks,
   onDeliveryCheckIn,
 } from "./al-recibir.js"
-import { addTripChargeIn, chargesOfIn, tripChargeOf } from "./cargos.js"
+import { addTripChargeIn, chargesOfIn, tripChargeOf, tripNoteIn, waiveChargeIn } from "./cargos.js"
 import { imageType } from "./catalogo.js"
 import { conversationCustomerIn, customerForOrderIn, shownCustomerId } from "./clientes.js"
 import type { Person } from "./cuenta.js"
@@ -1305,6 +1304,7 @@ export async function listOrders(
             paymentName: saleOrder.paymentName,
             paymentCollection: saleOrder.paymentCollection,
             paysWithCents: saleOrder.paysWithCents,
+            advanceCents: saleOrder.advanceCents,
             deliveryName: saleOrder.deliveryName,
             deliveryType: saleOrder.deliveryType,
             deliveryZone: saleOrder.deliveryZone,
@@ -1481,7 +1481,7 @@ export async function listOrders(
           balance,
           paid: balance.paid,
           /** El vuelto que lleva quien entrega: «Lleva vuelto de S/ 71». */
-          change: changeOf(row.paysWithCents, balance.dueCents),
+          change: changeOf(row.paysWithCents, doorCentsOf(row, balance.dueCents)),
           /** Lo que le toca a quien mira en este pedido (su botón en la lista), o null. */
           toDo: toDoBy.get(row.id) ?? null,
         }
@@ -1648,6 +1648,15 @@ export async function orderDetailIn(
   const linkBroken = Boolean(link && !link.usable)
   const balance = await balanceIn(tx, order)
   const now = Date.now()
+  // Al recibir, lo que se cobra en la puerta y si es en efectivo (se anota con cuánto paga).
+  const doorCents = doorCentsOf(order, balance.dueCents)
+  const [doorMethod] =
+    order.paymentCollection === "al_recibir" && OPEN.includes(order.state) && order.paymentMethodId
+      ? await tx
+          .select({ typeCode: storePaymentMethod.typeCode })
+          .from(storePaymentMethod)
+          .where(eq(storePaymentMethod.id, order.paymentMethodId))
+      : []
   // Cambios y devoluciones (tablero 17): de qué pedido sale este, los que salieron de este, lo que
   // vuelve y, si está entregado, lo que todavía puede volver.
   const [from] = order.exchangeOfId
@@ -1813,7 +1822,15 @@ export async function orderDetailIn(
      * El vuelto que lleva quien entrega (decisión 5): con cuánto dijo que paga y el vuelto, del saldo
      * único. Null si no lo dijo o ya no debe nada.
      */
-    change: changeOf(order.paysWithCents, balance.dueCents),
+    change: changeOf(order.paysWithCents, doorCents),
+    /**
+     * Al recibir y todavía sin entregar: lo que se cobra en la puerta (lo que falta, menos el
+     * adelanto que espera su link) y si es en efectivo. Null en lo demás.
+     */
+    door:
+      order.paymentCollection === "al_recibir" && OPEN.includes(order.state)
+        ? { cents: doorCents, cash: doorMethod?.typeCode === "10" }
+        : null,
     /** Ya entró dinero: un pago confirmado, o uno por el link que espera a una persona. */
     moneyIn: payments.some(
       (p) => p.status === "confirmado" || (p.kind === "link" && p.status === "por_confirmar"),
@@ -2428,6 +2445,8 @@ export interface NoticePreview {
   pendingCents: number
   /** «No se entregó»: el cargo del viaje que dejaría (dinero), según la regla de la tienda. */
   tripCents?: number
+  /** Y por qué: la regla de la tienda y si es la primera vez que este pedido no se entrega. */
+  tripNote?: string
 }
 
 const NO_PREVIEW: NoticePreview = { text: null, rest: null, paid: false, pendingCents: 0 }
@@ -2493,6 +2512,7 @@ export async function noticePreview(
         paid: false,
         pendingCents: 0,
         tripCents: trip.tripCents,
+        tripNote: await tripNoteIn(tx, order),
       }
     }
     const [payment] = await tx
@@ -3357,7 +3377,6 @@ export async function markMissed(
         "ALREADY_BACK",
         `El pedido ${pad(order.number)} ya vuelve a la tienda: si lo quiere otro día, «Pasar a…»; si no, anúlalo.`,
       )
-    const { repeat, today, tripCents } = await missedTripIn(tx, storeId, order, trail)
     const motive = input.motive ?? "no_estaba"
     const back = motive !== "no_estaba"
     if (back && order.deliveryType === "ParcelService")
@@ -3367,6 +3386,7 @@ export async function markMissed(
         "Por agencia, lo que no se recoge vuelve con la agencia: anota «No estaba» con su día, o anula el pedido.",
       )
     if (!back) await dayFromToday(tx, storeId, input.deliverOn!)
+    const { repeat, today, tripCents } = await missedTripIn(tx, storeId, order, trail)
     const move = back ? { set: {}, detail: {} } : await movedTo(tx, order, person.userId, input)
     // Volvió a la tienda (o va a volver): hay que dárselo otra vez a quien lo lleve.
     const unpack = unpackOf(order)
@@ -3500,7 +3520,7 @@ export async function setPaysWith(
       paysWithProblem(
         input.paysWithCents,
         method ?? { collection: order.paymentCollection, typeCode: "1" },
-        order.state === "por_pagar" ? order.totalCents - order.advanceCents : dueCents,
+        doorCentsOf(order, dueCents),
         currency,
       )
     }
@@ -3542,38 +3562,11 @@ export async function waiveCharge(
         "CANCELLED",
         `El pedido ${pad(order.number)} está anulado: su cargo ya no se cobra.`,
       )
-    const [charge] = await tx
-      .select({ amountCents: orderCharge.amountCents, waived: orderChargeWaiver.chargeId })
-      .from(orderCharge)
-      .leftJoin(orderChargeWaiver, eq(orderChargeWaiver.chargeId, orderCharge.id))
-      .where(
-        and(
-          eq(orderCharge.id, chargeId),
-          eq(orderCharge.orderId, orderId),
-          eq(orderCharge.storeId, storeId),
-        ),
-      )
+    const charge = (await chargesOfIn(tx, orderId)).find((c) => c.id === chargeId)
     if (!charge) throw new StoreError(404, "NOT_FOUND", "Ese cargo ya no está")
     if (charge.waived)
       throw new StoreError(409, "ALREADY_WAIVED", "Ese cargo ya se perdonó: no se cobra.")
-    const [event] = await tx
-      .insert(orderEvent)
-      .values({
-        storeId,
-        orderId,
-        actorUserId: person.userId,
-        action: "cargo_perdonado",
-        detail: { cargo: charge.amountCents, motivo: input.reason },
-      })
-      .returning({ id: orderEvent.id })
-    await tx.insert(orderChargeWaiver).values({
-      chargeId,
-      storeId,
-      orderId,
-      reason: input.reason,
-      eventId: event!.id,
-      createdBy: person.userId,
-    })
+    await waiveChargeIn(tx, order, charge, input.reason, person.userId)
     return orderDetailIn(tx, storeId, orderId)
   })
 }

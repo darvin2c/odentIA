@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { MessageCircle } from "lucide-react"
 import { api } from "../lib/api"
+import type { MissedMotive } from "../lib/pedidos"
 import { useStoreContext } from "../tiendas"
 
 /**
@@ -16,7 +17,7 @@ export type NoticeAsk =
   | { tipo: "pasar"; deliverOn: string; slot?: { start: number; end: number } | null }
   | {
       tipo: "no_entregado"
-      motive: "no_estaba" | "no_quiso" | "no_pago"
+      motive: MissedMotive
       deliverOn?: string
     }
 
@@ -30,6 +31,8 @@ export interface NoticePreview {
   pendingCents: number
   /** «No se entregó»: el cargo del viaje que dejaría (dinero), según la regla de la tienda. */
   tripCents?: number
+  /** Y por qué: la regla de la tienda y si es la primera vez que este pedido no se entrega. */
+  tripNote?: string
 }
 
 /** El texto del aviso para lo elegido, sin guardar nada. */

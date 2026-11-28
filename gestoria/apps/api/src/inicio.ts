@@ -293,8 +293,9 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
 
 /**
  * Lo que volvió sin entregarse y todavía no sale otra vez: «Pasar a…». Lo que vuelve a la tienda
- * porque no lo quiso o no pagó, con el aviso de Sofi que le pregunta si lo quiere otro día, espera su
- * respuesta: no le toca a nadie hasta que ella diga (como el prototipo, «Sigue solo»).
+ * porque no lo quiso o no pagó, si Sofi ya le preguntó si lo quiere otro día (su aviso salió), espera
+ * su respuesta: no le toca a nadie hasta que ella diga (como el prototipo, «Sigue solo»). Un aviso que
+ * quedó escrito sin enviar (WhatsApp sin conectar) no le preguntó nada: le toca a una persona.
  */
 async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<ToDoItem[]> {
   const rows = await tx.execute<{
@@ -316,7 +317,7 @@ async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<
       and not (${backSql("o")} is not null and exists (
         select 1 from order_event a
         where a.order_id = o.id and a.action = 'aviso' and a.detail->>'tipo' = 'no_entregado'
-          and a.seq > e.seq))
+          and a.detail->>'enviado' = 'true' and a.seq > e.seq))
       ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by o.deliver_on nulls first, o.number`)
   return [...rows].map((o) => ({

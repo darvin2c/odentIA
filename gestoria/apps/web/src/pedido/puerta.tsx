@@ -1,21 +1,21 @@
-import { Button, cn, FieldGroup } from "@odentia/ui"
+import { Button, FieldGroup } from "@odentia/ui"
 import { RadioChips, useAppForm, useFormSurface } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { Banknote, Check, TriangleAlert, Undo2 } from "lucide-react"
-import type { ReactNode } from "react"
 import { z } from "zod"
 import { MoneyInput } from "../campos"
-import { useDeliveryAction, useDeliveryOptions } from "../entregas"
+import { useDeliveryAction } from "../entregas"
 import { firstName } from "../lib/inicio"
 import {
   isBack,
   lastMissOf,
-  type OrderCharge,
   type OrderDetail,
   paidBefore,
+  tripText,
   waivable,
 } from "../lib/pedidos"
-import { cashOnDoor, money, moneyInput, readMoney } from "../lib/tienda"
+import { money, moneyInput, readMoney } from "../lib/tienda"
+import { FactList, FactRow } from "../piezas"
 import { useStoreContext } from "../tiendas"
 import { ActionForm, useInDrawer } from "./cajon"
 import { stamp } from "./partes"
@@ -32,45 +32,6 @@ import { stamp } from "./partes"
  * - «Perdonar el cargo» (dinero): con su motivo escrito, por quien confirma pagos.
  */
 
-/** Un renglón de «En la puerta» y de «No se entregó»: lo que es, a la izquierda; su cifra, a la derecha. */
-function Line({
-  label,
-  children,
-  strong,
-  tone,
-}: {
-  label: string
-  children: ReactNode
-  strong?: boolean
-  tone?: "warning"
-}) {
-  return (
-    <div
-      className={cn(
-        "flex justify-between gap-3 px-3 py-2",
-        tone === "warning" ? "bg-warning-soft" : undefined,
-      )}
-    >
-      <dt className={tone === "warning" ? "font-medium" : "text-muted-foreground"}>{label}</dt>
-      <dd
-        className={cn(
-          "text-right tabular-nums",
-          strong ? "font-heading text-lg font-bold" : "font-medium",
-        )}
-      >
-        {children}
-      </dd>
-    </div>
-  )
-}
-
-/** El cargo del viaje en palabras: «S/ 10 a su saldo», «Perdonado», «Lo paga la tienda». */
-function tripWords(charge: OrderCharge | undefined, currency: string): string {
-  if (!charge) return "Lo paga la tienda"
-  if (charge.waived) return `${money(charge.amountCents, currency)} perdonado`
-  return `${money(charge.amountCents, currency)} a su saldo`
-}
-
 /**
  * Lo de la puerta, bajo lo que toca en el cajón (como `PuertaB` del prototipo): «En la puerta»,
  * «Era al recibir y pagó antes» o «No se entregó». Nada si el pedido no se paga al recibir ni
@@ -81,16 +42,11 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
   const cur = store.currency
   const m = (cents: number) => money(cents, cur)
   const drawer = useInDrawer()
-  const { payments } = useDeliveryOptions()
   const n = firstName(order.customerName)
   const miss = lastMissOf(order)
 
   if (isBack(order) && miss) {
-    const charge = order.charges.at(-1)
-    // Sofi le preguntó si lo quiere otro día: su aviso de «No se entregó», después de anotarlo.
-    const asked = order.events.some(
-      (e) => e.action === "aviso" && e.detail.tipo === "no_entregado" && e.createdAt >= miss.at,
-    )
+    const charge = miss.charge
     return (
       <section
         aria-label="No se entregó"
@@ -105,17 +61,27 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
             {n} dijo: «{miss.said}»
           </span>
         ) : null}
-        <dl className="flex flex-col divide-y rounded-lg border">
-          <Line label="El producto">
+        <FactList>
+          <FactRow label="El producto">
             {order.step === "en_tienda"
               ? "Ya está en la tienda"
               : order.courierName
                 ? `Vuelve a la tienda con ${order.courierName}`
                 : "Vuelve a la tienda"}
-          </Line>
-          <Line label="El viaje">{tripWords(charge, cur)}</Line>
-          <Line label="Sofi">{asked ? "Le pregunta si lo quiere otro día" : "No se le avisó"}</Line>
-        </dl>
+          </FactRow>
+          <FactRow label="El viaje">
+            {charge?.waived
+              ? `${m(charge.amountCents)} perdonado`
+              : tripText(charge?.amountCents ?? 0, cur)}
+          </FactRow>
+          <FactRow label="Sofi">
+            {miss.notice === "enviado"
+              ? "Le preguntó si lo quiere otro día"
+              : miss.notice === "escrito"
+                ? "Su pregunta quedó escrita, sin enviar"
+                : "No se le avisó"}
+          </FactRow>
+        </FactList>
         <span className="text-xs text-muted-foreground">
           Si {n} lo quiere otro día, «Pasar a…» con su día; si no, se anula.
           {charge && !charge.waived ? " El cargo del viaje está en el saldo, junto al pedido." : ""}
@@ -126,7 +92,7 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
 
   if (order.state === "anulado" || order.state === "entregado") return null
 
-  if (paidBefore(order) && order.balance.dueCents === 0)
+  if (paidBefore(order))
     return (
       <p className="flex items-start gap-2 rounded-xl bg-success-soft px-3 py-2.5 text-sm">
         <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
@@ -137,13 +103,12 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
       </p>
     )
 
-  if (order.paymentCollection !== "al_recibir" || order.balance.dueCents <= 0) return null
+  if (!order.door || order.door.cents <= 0) return null
   // Con adelanto, antes de salir paga lo que adelanta con su link; en la puerta, el resto.
   const advance = order.state === "por_pagar" ? order.advanceCents : 0
-  const door = Math.max(0, order.balance.dueCents - advance)
+  const door = order.door.cents
   const who = order.courierName ?? "Quien lo lleva"
-  const method = payments.find((p) => p.id === order.paymentMethodId)
-  const canNote = cashOnDoor(method) && store.permissions.includes("ventas.atender")
+  const canNote = order.door.cash && store.permissions.includes("ventas.atender")
   const change = order.change
   return (
     <section
@@ -154,18 +119,20 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
         <Banknote aria-hidden className="size-4 text-primary" />
         En la puerta
       </b>
-      <dl className="flex flex-col divide-y rounded-lg border">
-        {advance > 0 ? <Line label="Antes de salir, adelanta">{m(advance)}</Line> : null}
-        <Line label={`${who} cobra`} strong>
+      <FactList>
+        {advance > 0 ? <FactRow label="Antes de salir, adelanta">{m(advance)}</FactRow> : null}
+        <FactRow label={`${who} cobra`} strong>
           {m(door)}
-        </Line>
-        {change ? <Line label={`${n} paga con`}>{m(change.paysWithCents)} en efectivo</Line> : null}
-        {change?.changeCents ? (
-          <Line label="Lleva vuelto de" strong tone="warning">
-            {m(change.changeCents)}
-          </Line>
+        </FactRow>
+        {change ? (
+          <FactRow label={`${n} paga con`}>{m(change.paysWithCents)} en efectivo</FactRow>
         ) : null}
-      </dl>
+        {change?.changeCents ? (
+          <FactRow label="Lleva vuelto de" strong tone="warning">
+            {m(change.changeCents)}
+          </FactRow>
+        ) : null}
+      </FactList>
       {change && change.changeCents === null ? (
         <p className="text-sm text-warning">
           Con {m(change.paysWithCents)} no alcanza: falta cobrar {m(door)}.
@@ -198,7 +165,7 @@ export function PaysWith({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const cur = store.currency
   const drawer = useInDrawer()
-  const due = order.balance.dueCents - (order.state === "por_pagar" ? order.advanceCents : 0)
+  const due = order.door?.cents ?? 0
   const n = firstName(order.customerName)
   const save = useDeliveryAction(order.id, drawer.done)
   const form = useAppForm({
@@ -320,8 +287,6 @@ export function WaiveCharge({ order }: { order: OrderDetail }) {
   const surface = useFormSurface(form)
   const chargeId = useStore(form.store, (s) => s.values.chargeId)
   const chosen = open.find((c) => c.id === chargeId)
-  // Si lo que falta cobrar ya no alcanza el cargo, es que ya lo pagó: queda a su favor.
-  const paid = chosen ? order.balance.dueCents < chosen.amountCents : false
   return (
     <ActionForm
       {...surface}
@@ -375,11 +340,6 @@ export function WaiveCharge({ order }: { order: OrderDetail }) {
               />
             )}
           </form.AppField>
-        ) : null}
-        {paid ? (
-          <p className="text-sm text-warning" role="status">
-            Ya lo pagó: lo pagado de más queda a su favor y se ve en el saldo para devolverlo.
-          </p>
         ) : null}
       </FieldGroup>
     </ActionForm>

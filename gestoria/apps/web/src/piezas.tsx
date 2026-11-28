@@ -1,7 +1,7 @@
 import { Badge, cn } from "@odentia/ui"
 import { useQuery } from "@tanstack/react-query"
 import { ImageOff, Maximize2 } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { api } from "./lib/api"
 import { type OrderStep, STEP } from "./lib/pasos"
 
@@ -93,6 +93,52 @@ export async function shrinkPhoto(file: File): Promise<Blob> {
 }
 
 /** Descarga un archivo que llegó del servidor. */
+/**
+ * Una lista de renglones «lo que es / cuánto o qué pasa» en una caja con líneas (el cierre de Caja,
+ * «En la puerta», «No se entregó»): `FactRow` dentro de `FactList`.
+ */
+export function FactList({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <dl className={cn("flex flex-col divide-y rounded-lg border text-sm", className)}>
+      {children}
+    </dl>
+  )
+}
+
+/** Un renglón: lo que es a la izquierda; su cifra o lo que pasa, a la derecha. */
+export function FactRow({
+  label,
+  children,
+  strong,
+  tone,
+}: {
+  label: string
+  children: ReactNode
+  /** La cifra que importa, más grande. */
+  strong?: boolean
+  /** Lo que hay que mirar (el vuelto que lleva). */
+  tone?: "warning"
+}) {
+  return (
+    <div
+      className={cn(
+        "flex justify-between gap-3 px-3 py-2",
+        tone === "warning" ? "bg-warning-soft" : undefined,
+      )}
+    >
+      <dt className={tone === "warning" ? "font-medium" : "text-muted-foreground"}>{label}</dt>
+      <dd
+        className={cn(
+          "text-right tabular-nums",
+          strong ? "font-heading text-lg font-bold" : "font-medium",
+        )}
+      >
+        {children}
+      </dd>
+    </div>
+  )
+}
+
 export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement("a")

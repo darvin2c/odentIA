@@ -26,7 +26,7 @@ import {
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, Trash2 } from "lucide-react"
-import { type ReactNode, useId } from "react"
+import { useId } from "react"
 import { z } from "zod"
 import { MoneyInput } from "./campos"
 import { api } from "./lib/api"
@@ -39,15 +39,15 @@ import {
   MISSED_MOTIVES,
   MISSED_REASONS,
   type MissedMotive,
-  missedTrips,
-  missedTripsText,
   nextDay,
   type OrderDetail,
   type OrderState,
   type PayChange,
   storeToday,
+  tripText,
 } from "./lib/pedidos"
 import {
+  cashOnDoor,
   type DeliveryMethod,
   type DeliveryType,
   money,
@@ -55,10 +55,9 @@ import {
   type PaymentMethod,
   readMoney,
 } from "./lib/tienda"
-import { type DeliverySetup, FAILED_TRIP_NOTE } from "./lib/zonas"
 import { NOTICE_HELP, NOTICE_LABEL, NoticeText, useNoticePreview } from "./pedido/aviso"
 import { ActionForm, useInDrawer } from "./pedido/cajon"
-import { ReceiptImage, shrinkPhoto } from "./piezas"
+import { FactList, FactRow, ReceiptImage, shrinkPhoto } from "./piezas"
 import { useStoreContext } from "./tiendas"
 
 /**
@@ -623,8 +622,7 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
     filledOf(lines).reduce((total, line) => total + line.amountCents, 0)
   // «Recibí S/» es del efectivo: con un solo medio, y que sea efectivo.
   const cashOnly = (lines: DoorLine[]) =>
-    lines.length === 1 &&
-    methods.find((m) => m.id === (lines[0]?.methodId || first))?.typeCode === "10"
+    lines.length === 1 && cashOnDoor(methods.find((m) => m.id === (lines[0]?.methodId || first)))
   const form = useAppForm({
     // El medio de siempre llega con los medios de la tienda: sin tocar nada, el formulario lo toma.
     defaultValues: {
@@ -651,7 +649,7 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
               path: ["lines", value.lines.length - 1, "amount"],
               message: `Lo cobrado tiene que sumar ${money(due, cur)}.`,
             })
-          const tendered = value.tendered.trim() ? readMoney(value.tendered, cur) : null
+          const tendered = readMoney(value.tendered, cur)
           if (cashOnly(value.lines) && value.tendered.trim() && (!tendered || tendered < due))
             ctx.addIssue({
               code: "custom",
@@ -661,8 +659,7 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
         }),
     },
     onSubmit: async ({ value }) => {
-      const tendered =
-        cashOnly(value.lines) && value.tendered.trim() ? readMoney(value.tendered, cur) : null
+      const tendered = cashOnly(value.lines) ? readMoney(value.tendered, cur) : null
       const body = charge
         ? { payments: filledOf(value.lines), ...(tendered ? { tenderedCents: tendered } : {}) }
         : {}
@@ -686,7 +683,7 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
   const tenderedText = useStore(form.store, (s) => s.values.tendered)
   const sum = sumOf(lines)
   const cash = cashOnly(lines)
-  const tendered = tenderedText.trim() ? readMoney(tenderedText, cur) : null
+  const tendered = readMoney(tenderedText, cur)
   const card = filledOf(lines).some(
     (line) => methods.find((m) => m.id === line.methodId)?.typeCode === "48",
   )
@@ -908,45 +905,10 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
 }
 
 /**
- * La regla de la tienda si la clienta no está (Configuración › Entregas): se recuerda al anotar
- * «No se entregó», con cuántas veces ya volvió este pedido (de su historia), para no contar a mano.
- */
-function FailedTripNote({ orderId }: { orderId: string }) {
-  const { store } = useStoreContext()
-  const setup = useQuery({
-    queryKey: ["pagos-y-entregas", store.id, "entregas"],
-    queryFn: () => api<DeliverySetup>(`/api/tiendas/${store.id}/entregas`),
-  })
-  // La misma consulta que el detalle del pedido: si ya está abierto, no se vuelve a pedir.
-  const order = useQuery({
-    queryKey: ["pedido", store.id, orderId],
-    queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}`)).order,
-  })
-  if (!setup.data) return null
-  return (
-    <span className="text-xs text-muted-foreground">
-      {order.data ? `${missedTripsText(missedTrips(order.data))} ` : null}
-      La regla de la tienda: {FAILED_TRIP_NOTE[setup.data.failedTrip]}.
-    </span>
-  )
-}
-
-/** Un renglón de lo que pasa: qué es, a la izquierda; lo que pasa, a la derecha. */
-function Happens({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex justify-between gap-3 px-3 py-2">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="text-right font-medium">{children}</dd>
-    </div>
-  )
-}
-
-/**
  * «No se entregó» (decisión 7 del lienzo de Pedidos): qué pasó en la puerta, y lo que pasa con cada
  * motivo antes de confirmar. «No estaba»: vuelve a salir el día que se elija, con su franja y quién
  * lo lleva. «No quiso recibirlo» o «No pagó en la puerta»: vuelve a la tienda sin día, con lo que dijo
- * la clienta, y Sofi le pregunta si lo quiere otro día. El cargo del viaje (si la regla de la tienda
+ * la clienta, y «Que Sofi le avise» deja su pregunta de si lo quiere otro día. El cargo del viaje (si la regla de la tienda
  * dice que lo paga la clienta) y el texto del aviso los dice el servidor antes de guardar.
  */
 function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: () => void }) {
@@ -998,30 +960,27 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
         }),
     },
     onSubmit: async ({ value }) => {
-      if (value.motive !== "no_estaba") {
-        await action.mutateAsync({
-          path: "no-se-entrego",
-          body: {
-            motive: value.motive,
-            ...(value.said.trim() ? { said: value.said.trim() } : {}),
-            notify: value.notify,
-          },
-          done: "No se entregó: vuelve a la tienda",
-        })
-        return
-      }
+      const away = value.motive === "no_estaba"
       const slot = slotOf(value.slot, options)
       await action.mutateAsync({
         path: "no-se-entrego",
         body: {
-          motive: "no_estaba",
-          reason: reasonOf(value),
-          deliverOn: value.day,
-          slot: slot ? { start: slot.start, end: slot.end } : null,
-          ...courierBody(value.courier, courierInitial(target, couriers)),
+          motive: value.motive,
           notify: value.notify,
+          ...(away
+            ? {
+                reason: reasonOf(value),
+                deliverOn: value.day,
+                slot: slot ? { start: slot.start, end: slot.end } : null,
+                ...courierBody(value.courier, courierInitial(target, couriers)),
+              }
+            : value.said.trim()
+              ? { said: value.said.trim() }
+              : {}),
         },
-        done: `Vuelve a salir ${dayName(value.day, today)}`,
+        done: away
+          ? `Vuelve a salir ${dayName(value.day, today)}`
+          : "No se entregó: vuelve a la tienda",
       })
     },
   })
@@ -1036,12 +995,6 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
     ...(back ? {} : { deliverOn: values.day }),
   })
   const trip = preview.data?.tripCents
-  const tripText =
-    trip === undefined
-      ? "Calculando…"
-      : trip > 0
-        ? `${money(trip, cur)} a su saldo`
-        : "Lo paga la tienda"
   return (
     <ActionForm
       {...surface}
@@ -1062,33 +1015,33 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
                   onBlur={control.onBlur}
                   value={field.state.value}
                   onChange={(motive) => field.handleChange(motive as MissedMotive)}
-                  options={motives.map((m) => ({ value: m.value, label: m.label }))}
+                  options={motives}
                 />
               )}
             </field.Group>
           )}
         </form.AppField>
         <div className="flex flex-col gap-2 text-sm" aria-live="polite">
-          <dl className="flex flex-col divide-y rounded-lg border">
+          <FactList>
             {back ? (
-              <Happens label="El producto">
+              <FactRow label="El producto">
                 {target.courierName
                   ? `Vuelve a la tienda con ${target.courierName}`
-                  : "Queda en la tienda"}
-              </Happens>
+                  : "Ya está en la tienda"}
+              </FactRow>
             ) : (
-              <Happens label="El pedido">Vuelve a «Por salir» el día que elijas</Happens>
+              <FactRow label="El pedido">Vuelve a «Por salir» el día que elijas</FactRow>
             )}
-            <Happens label="El viaje">{tripText}</Happens>
+            <FactRow label="El viaje">
+              {trip === undefined ? "Calculando…" : tripText(trip, cur)}
+            </FactRow>
             {back ? (
-              <Happens label="Después">
-                {values.notify
-                  ? "Sofi le pregunta si lo quiere otro día"
-                  : "Si lo quiere otro día, «Pasar a…»"}
-              </Happens>
+              <FactRow label="Después">Si lo quiere otro día, «Pasar a…»; si no, se anula</FactRow>
             ) : null}
-          </dl>
-          <FailedTripNote orderId={target.id} />
+          </FactList>
+          {preview.data?.tripNote ? (
+            <span className="text-xs text-muted-foreground">{preview.data.tripNote}</span>
+          ) : null}
         </div>
         {back ? (
           <form.AppField name="said">

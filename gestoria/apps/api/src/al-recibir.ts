@@ -372,6 +372,18 @@ export async function onDeliveryCheckIn(
  * del saldo único. Null si no lo dijo o si ya no debe nada; `changeCents` null si lo que dijo no
  * alcanza (lo que falta subió después, con un cargo o un cambio).
  */
+/**
+ * Lo que se cobra en la puerta (decisiones 5 y 6): lo que falta cobrar, menos el adelanto que todavía
+ * no pagó con su link (un pedido al recibir que espera su adelanto está «por pagar»). La misma cuenta
+ * para el pedido, la lista y «con cuánto paga»: el vuelto sale de aquí.
+ */
+export function doorCentsOf(
+  order: { state: string; advanceCents: number },
+  dueCents: number,
+): number {
+  return Math.max(0, dueCents - (order.state === "por_pagar" ? order.advanceCents : 0))
+}
+
 export function changeOf(
   paysWithCents: number | null,
   dueCents: number,

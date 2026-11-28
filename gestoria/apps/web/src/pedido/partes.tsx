@@ -335,7 +335,7 @@ export function Balance({
   /** «Deshacer» un pago: abre el cajón con su captura y su motivo. */
   onUndo: (paymentId: string) => void
   /** «Perdonar el cargo» del viaje: abre el cajón con su motivo (dinero). */
-  onWaive?: () => void
+  onWaive: () => void
 }) {
   const { store } = useStoreContext()
   const cur = store.currency
@@ -388,7 +388,7 @@ export function Balance({
           <b>Paga con {m(order.change.paysWithCents)} en efectivo:</b>{" "}
           {order.change.changeCents
             ? `${order.courierName ?? "quien lo entrega"} lleva vuelto de ${m(order.change.changeCents)}.`
-            : `no alcanza para lo que falta (${m(balance.dueCents)}).`}
+            : `no alcanza para lo que cobra en la puerta (${m(order.door?.cents ?? balance.dueCents)}).`}
           {order.bySofi ? " Se lo preguntó Sofi al cerrar el pedido." : ""}
         </p>
       ) : null}
@@ -470,10 +470,10 @@ export function Balance({
  * quién lo paga; si se perdonó, quién, cuándo y por qué. «Perdonar el cargo» abre su acción en el
  * cajón.
  */
-export function ChargeLines({ order, onWaive }: { order: OrderDetail; onWaive?: () => void }) {
+function ChargeLines({ order, onWaive }: { order: OrderDetail; onWaive: () => void }) {
   const { store } = useStoreContext()
   const cur = store.currency
-  const canWaive = store.permissions.includes("pagos.confirmar") && Boolean(onWaive)
+  const canWaive = store.permissions.includes("pagos.confirmar")
   if (order.charges.length === 0) return null
   return (
     <ul className="flex flex-col divide-y rounded-xl border border-dashed px-3">
@@ -486,14 +486,12 @@ export function ChargeLines({ order, onWaive }: { order: OrderDetail; onWaive?: 
             <span className="block text-xs text-muted-foreground">
               {c.waived
                 ? `Lo perdonó ${c.waived.byName ?? "alguien del equipo"} · ${stamp(c.waived.at, store.timeZone)}: «${c.waived.reason}»`
-                : order.state === "anulado"
-                  ? "No se cobra: el pedido está anulado."
-                  : "Lo paga la clienta, como dice la regla de la tienda. Está en lo que falta cobrar."}
+                : "Lo paga la clienta, como dice la regla de la tienda. Está en lo que falta cobrar."}
             </span>
           </span>
           {c.waived ? (
             <Badge variant="outline">Perdonado</Badge>
-          ) : canWaive && order.state !== "anulado" ? (
+          ) : canWaive ? (
             <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={onWaive}>
               Perdonar el cargo
             </Button>

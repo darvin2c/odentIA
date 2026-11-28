@@ -785,12 +785,12 @@ describe("«No se entregó» con su motivo", () => {
       dijo: "Ya no lo necesito",
     })
     expect(aviso(o, "no_entregado")[0].detail.texto).toContain("¿Lo quieres otro día?")
-    // Ya no sale: Despachos no lo cuenta y gestorIA no lo prepara. Sofi le preguntó si lo quiere
-    // otro día: espera su respuesta, no le toca a nadie todavía («Sigue solo»).
+    // Ya no sale: Despachos no lo cuenta y gestorIA no lo prepara. El aviso de Sofi quedó escrito
+    // sin enviar (WhatsApp sin conectar): nadie le preguntó, así que «Te toca» lo deja a una persona.
     const board = (await call("rosa", "GET", `${base}/despachos?dia=${today}`)).json
     expect(board.deliveries.find((d: Json) => d.id === made.id)?.step).toBe("vuelve")
     const toDo = (await call("lucia", "GET", `${base}/inicio`)).json.toDo as Json[]
-    expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(false)
+    expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(true)
     expect(toDo.some((t) => t.kind === "empacar" && t.orderId === made.id)).toBe(false)
     expect(o.missing[0]).toMatchObject({ actor: "repartidor", name: "Jhon" })
     // Marcarlo otra vez (un doble toque, o para corregir el motivo) no se puede: ya vuelve.
