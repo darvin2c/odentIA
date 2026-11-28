@@ -39,6 +39,7 @@ import {
   MessageCircle,
   Plus,
   ReceiptText,
+  ScrollText,
   Sparkles,
   Trash2,
   Truck,
@@ -55,7 +56,8 @@ import {
   channelsText,
   purchasesText,
 } from "./lib/clientes"
-import { HOME_KEY, type OrderToDo } from "./lib/inicio"
+import { sectionById, seesSection } from "./lib/configuracion"
+import { type CardToDo, HOME_KEY, type OrderToDo, type TopicToDo } from "./lib/inicio"
 import { STEP } from "./lib/pasos"
 import {
   CHANNELS,
@@ -77,7 +79,7 @@ import { type DeliveryMethod, money, moneyInput, type PaymentMethod, readMoney }
 import { NOTICE_HELP, NOTICE_LABEL, NoticeText } from "./pedido/aviso"
 import { useOrder, useOrderDrawer } from "./pedido/cajon"
 import { Row } from "./pedido/partes"
-import { Photo, StepBadge } from "./piezas"
+import { CaseBadge, Photo, StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -175,6 +177,19 @@ function Charge({ order }: { order: OrderRow }) {
   )
 }
 
+/**
+ * La etapa de la fila: la de su cambio o devolución mientras sigue abierto («Cambio por aprobar»),
+ * o el paso del pedido.
+ */
+function Stage({ order }: { order: OrderRow }) {
+  const kase = order.returnCase
+  return kase && kase.state !== "cerrado" && kase.state !== "rechazado" ? (
+    <CaseBadge stage={kase.stage} state={kase.state} />
+  ) : (
+    <StepBadge step={order.step} />
+  )
+}
+
 /** El botón de lo que toca en una fila: abre el cajón del pedido, nunca actúa solo. */
 function TaskButton({ order, row }: { order: OrderRow; row?: boolean }) {
   const { store } = useStoreContext()
@@ -189,7 +204,7 @@ function TaskButton({ order, row }: { order: OrderRow; row?: boolean }) {
       aria-label={`${task.button}: ${order.customerName}, pedido ${order.number}`}
       onClick={(event) => {
         event.stopPropagation()
-        drawer.open(order.id, task.action ?? undefined, pagoOf(order.toDo))
+        if (order.toDo) drawer.openItem(order.toDo, task.action ?? undefined)
       }}
     >
       {task.button}
@@ -245,7 +260,7 @@ export function OrdersPage() {
         return next
       },
     } as Parameters<typeof navigate>[0])
-  const teToca = search.tetoca === "si" && !raw.pedido
+  const teToca = search.tetoca === "si" && !raw.pedido && !raw.tema
   const count = (facet: OrderFacet, value: string) =>
     facets[facet]?.find((o) => o.value === value)?.count
   const options = (facet: OrderFacet, labels: Record<string, string>) =>
@@ -326,7 +341,7 @@ export function OrdersPage() {
                     {lineSummary(o.lines)}
                   </span>
                   <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <StepBadge step={o.step} />
+                    <Stage order={o} />
                     <span className="text-sm font-normal">
                       <Charge order={o} />
                     </span>
@@ -362,7 +377,7 @@ export function OrdersPage() {
         id: "estado",
         header: "Estado",
         meta: { view: { primary: true, tableOnly: isMobile } },
-        cell: ({ row }) => <StepBadge step={row.original.step} />,
+        cell: ({ row }) => <Stage order={row.original} />,
       },
       {
         id: "toca",
@@ -403,6 +418,8 @@ export function OrdersPage() {
   const subtitle = views
     ? `${views.abiertos} abiertos · ${count("dia", "hoy") ?? 0} salen hoy`
     : null
+  // La política de cambios y devoluciones, para quien la puede cambiar (Configuración › Vender).
+  const policy = sectionById("politica")
 
   return (
     <>
@@ -434,6 +451,15 @@ export function OrdersPage() {
             onSelect: () =>
               void navigate({ to: "/tiendas/$id/despachos", params: { id: store.id } }),
           },
+          ...(seesSection(store, policy)
+            ? [
+                {
+                  label: "Política de cambios y devoluciones",
+                  icon: <ScrollText aria-hidden />,
+                  onSelect: () => void navigate({ to: `/tiendas/${store.id}${policy.path}` }),
+                },
+              ]
+            : []),
         ]}
       />
       <div className="flex flex-col gap-3">
@@ -481,7 +507,7 @@ export function OrdersPage() {
           items={toDo}
           today={today}
           onClose={() => setSearch({ tetoca: undefined }, true)}
-          onOpen={(item, action) => drawer.open(item.orderId, action, pagoOf(item))}
+          onOpen={(item, action) => drawer.openItem(item, action)}
         />
       ) : null}
       {adding ? (
@@ -518,11 +544,6 @@ const CHANNEL_LABELS: Record<string, string> = {
 }
 const ORIGIN_LABELS: Record<string, string> = { sofi: "Sofi", equipo: "El equipo" }
 
-/** El pago de una línea «Ver y confirmar»: el cajón abre esa captura y no otra del pedido. */
-export function pagoOf(item: OrderToDo | null): { pago?: string } {
-  return item?.kind === "pago" ? { pago: item.paymentId } : {}
-}
-
 /** El esqueleto de la lista: la misma tabla, mientras llegan los pedidos. */
 function OrdersSkeleton() {
   return <DataTableSkeleton columnCount={5} rowCount={8} label="Cargando pedidos" />
@@ -538,10 +559,10 @@ function ToDoDrawer({
   onClose,
   onOpen,
 }: {
-  items: OrderToDo[]
+  items: CardToDo[]
   today: string
   onClose: () => void
-  onOpen: (item: OrderToDo, action: OrderAction | undefined) => void
+  onOpen: (item: CardToDo, action: OrderAction | undefined) => void
 }) {
   return (
     <DetailDrawer
@@ -557,16 +578,16 @@ function ToDoDrawer({
   )
 }
 
-/** Las tarjetas de «Te toca» de los pedidos: las mismas en Inicio y en Pedidos. */
+/** Las tarjetas de «Te toca» de los pedidos y los reclamos: las mismas en Inicio y en Pedidos. */
 export function ToDoCards({
   items,
   today,
   onOpen,
   className,
 }: {
-  items: OrderToDo[]
+  items: CardToDo[]
   today: string
-  onOpen: (item: OrderToDo, action: OrderAction | undefined) => void
+  onOpen: (item: CardToDo, action: OrderAction | undefined) => void
   className?: string
 }) {
   const { store } = useStoreContext()
@@ -580,15 +601,24 @@ export function ToDoCards({
     )
   return (
     <ul className={cn("grid gap-3", className)}>
-      {items.map((item) => (
-        <ToDoCard
-          key={`${item.kind}-${item.orderId}-${item.kind === "pago" ? item.paymentId : ""}`}
-          item={item}
-          task={taskOf(item, m, today)}
-          today={today}
-          onOpen={onOpen}
-        />
-      ))}
+      {items.map((item) =>
+        item.kind === "tema" ? (
+          <TopicCard
+            key={`tema-${item.topicId}`}
+            item={item}
+            task={taskOf(item, m, today)}
+            onOpen={onOpen}
+          />
+        ) : (
+          <ToDoCard
+            key={`${item.kind}-${item.orderId}-${item.kind === "pago" ? item.paymentId : item.kind === "vuelta" ? item.caseId : ""}`}
+            item={item}
+            task={taskOf(item, m, today)}
+            today={today}
+            onOpen={onOpen}
+          />
+        ),
+      )}
     </ul>
   )
 }
@@ -606,11 +636,13 @@ function ToDoCard({
   item: OrderToDo
   task: ReturnType<typeof taskOf>
   today: string
-  onOpen: (item: OrderToDo, action: OrderAction | undefined) => void
+  onOpen: (item: CardToDo, action: OrderAction | undefined) => void
 }) {
   const { store } = useStoreContext()
   const order = useOrder(item.orderId).data
   const m = (cents: number) => money(cents, store.currency)
+  // Un cambio o una devolución dice cómo va su caso; la foto es la de lo que vuelve.
+  const kase = item.kind === "vuelta" ? order?.cases.find((c) => c.id === item.caseId) : undefined
   return (
     <TaskCard
       title={item.customer}
@@ -618,13 +650,15 @@ function ToDoCard({
       media={
         <Photo
           storeId={store.id}
-          photoId={order?.lines[0]?.photoId ?? null}
+          photoId={item.kind === "vuelta" ? item.photoId : (order?.lines[0]?.photoId ?? null)}
           alt=""
           className="size-12"
         />
       }
       status={
-        order ? (
+        kase ? (
+          <CaseBadge stage={kase.stage} state={kase.state} />
+        ) : order ? (
           <>
             <StepBadge step={order.step} />
             {order.balance.paid ? (
@@ -649,28 +683,34 @@ function ToDoCard({
   )
 }
 
-/* ------------------------------------------------------------------- el pedido abierto */
-
-export function useOrderAction(storeId: string, orderId: string, onDone?: () => void) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ path, body }: { path: string; body?: unknown; done?: string }) =>
-      api<{ order: OrderDetail }>(`/api/tiendas/${storeId}/pedidos/${orderId}/${path}`, {
-        method: "POST",
-        body: body ?? {},
-      }),
-    onSuccess: async (data, vars) => {
-      queryClient.setQueryData(["pedido", storeId, orderId], data.order)
-      // El pedido (con lo que le toca a quien mira), la lista y lo que le toca a cada uno en Inicio.
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["pedido", storeId, orderId] }),
-        queryClient.invalidateQueries({ queryKey: ORDERS_KEY(storeId) }),
-        queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
-      ])
-      if (vars.done) toast.success(vars.done)
-      onDone?.()
-    },
-  })
+/**
+ * Un reclamo de «Te toca»: la foto del producto de su pedido (si tiene), el motivo y su botón. Abre
+ * su cajón, con el pedido si tiene.
+ */
+function TopicCard({
+  item,
+  task,
+  onOpen,
+}: {
+  item: TopicToDo
+  task: ReturnType<typeof taskOf>
+  onOpen: (item: CardToDo, action: OrderAction | undefined) => void
+}) {
+  const { store } = useStoreContext()
+  const title = item.customer ?? "Reclamo"
+  return (
+    <TaskCard
+      title={title}
+      reference={item.number ?? undefined}
+      media={<Photo storeId={store.id} photoId={item.photoId} alt="" className="size-12" />}
+      status={<Badge variant="warning">Reclamo</Badge>}
+      details={[item.reason]}
+      task={task.text}
+      actionLabel={task.button}
+      label={`Reclamo de ${title}${item.number ? `, pedido ${item.number}` : ""}`}
+      onOpen={() => onOpen(item, task.action ?? undefined)}
+    />
+  )
 }
 
 /* ------------------------------------------------------------------- anotar un pedido */

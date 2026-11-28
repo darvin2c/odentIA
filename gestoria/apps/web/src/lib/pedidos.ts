@@ -1,6 +1,7 @@
-import type { OrderToDo } from "./inicio"
+import type { CardToDo, OrderToDo } from "./inicio"
 import type { OrderStep, PathStep } from "./pasos"
 import type { DeliveryType, PaymentCollection, PaymentTypeCode } from "./tienda"
+import type { CaseKind, CaseState } from "./vueltas"
 
 /**
  * Lo que la pantalla sabe de los pedidos (paso B4): sus tipos, como los dice el servidor, y sus
@@ -138,6 +139,8 @@ export interface OrderRow {
   paid: boolean
   /** «Cambio del 0147»: el número del pedido entregado del que sale; null si no es un cambio. */
   exchangeOf: string | null
+  /** Su cambio o devolución con la política (el del entregado, o del que salió este pedido). */
+  returnCase: { id: string; kind: CaseKind; stage: string; state: CaseState } | null
 }
 
 export interface OrderList {
@@ -145,8 +148,8 @@ export interface OrderList {
   today: string
   orders: OrderRow[]
   counts: Record<OrderFilter, number>
-  /** «Te toca» de los pedidos, para quien mira: el botón del encabezado. */
-  toDo: OrderToDo[]
+  /** «Te toca» de los pedidos y los reclamos, para quien mira: el botón del encabezado. */
+  toDo: CardToDo[]
   /** Cuántos hay en cada etapa con los filtros puestos (null en la lista de antes). */
   views: Record<OrderView, number> | null
   /** Cada opción de cada filtro con cuántos verías al elegirla. */
@@ -213,6 +216,8 @@ export interface OrderEvent {
     | "empacado"
     | "empaque_deshecho"
     | "cobro_resto"
+    /** Un paso de un cambio o una devolución con la política (`detail.paso`). */
+    | "vuelta"
   detail: Record<string, unknown>
   createdAt: string
   actorName: string | null
@@ -311,6 +316,10 @@ export interface OrderDetail {
   returnable: { variantId: string; quantity: number }[]
   /** El dinero que la tienda devolvió de lo que sobra. */
   refunds: OrderRefund[]
+  /** Sus cambios y devoluciones con la política (o el caso del que salió este pedido). */
+  cases: { id: string; kind: CaseKind; state: CaseState; stage: string }[]
+  /** El viaje de un cambio o una devolución: por recoger o ya recogido. */
+  returnStage: "por_recoger" | "recogido" | null
 }
 
 export interface OrderReturn {
@@ -331,41 +340,13 @@ export interface OrderRefund {
   methodName: string
   createdAt: string
   createdByName: string | null
+  /** «en_curso»: la pasarela lo está devolviendo o no se sabe si lo devolvió. No es devuelto. */
+  status: "en_curso" | "hecha"
 }
-
-/**
- * El resumen de un cambio antes de crearlo, con las cifras que guardaría el servidor: lo que vuelve,
- * lo que se lleva, el envío, lo que falta cobrar o lo que la tienda devuelve.
- */
-export interface ExchangeSummary {
-  backCents: number
-  takesCents: number
-  deliveryCents: number
-  deliveryListCents: number
-  totalCents: number
-  dueCents: number
-  refundCents: number
-  paymentName: string
-  payOnDelivery: boolean
-  takes: { variantId: string; unitCents: number; stock: number; short: boolean }[]
-}
-
-/** Por qué vuelve (tablero 17); si es otro, se escribe. */
-export const RETURN_REASONS = [
-  "Le quedó chica",
-  "Le quedó grande",
-  "No le gustó",
-  "Llegó fallado",
-] as const
 
 /** «Sandalia beige 38», «Medias × 2». */
 export function itemText(line: { productName: string; variantName: string; quantity: number }) {
   return `${line.productName}${line.variantName === "Única" ? "" : ` ${line.variantName}`}${line.quantity > 1 ? ` × ${line.quantity}` : ""}`
-}
-
-/** El enlace de WhatsApp con el aviso ya escrito (decisión 4): lo envía la persona. */
-export function whatsappWithText(link: string | null, text: string): string | null {
-  return link ? `${link}?text=${encodeURIComponent(text)}` : null
 }
 
 export interface Quote {

@@ -15,7 +15,6 @@ import {
   type OrderEvent,
   stateName,
   storeToday,
-  whatsappWithText,
 } from "./pedidos"
 
 const balance = (over: Partial<Balance>): Balance => ({
@@ -155,16 +154,12 @@ describe("los cambios y devoluciones (tablero 17)", () => {
     ).toBe("Por salir")
   })
 
-  it("lo que vuelve se nombra como en el pedido, y el aviso va escrito en el enlace", () => {
+  it("lo que vuelve se nombra como en el pedido", () => {
     expect(itemText({ productName: "Sandalia beige", variantName: "38", quantity: 1 })).toBe(
       "Sandalia beige 38",
     )
     expect(itemText({ productName: "Medias", variantName: "Única", quantity: 2 })).toBe(
       "Medias × 2",
     )
-    expect(whatsappWithText("https://wa.me/51987654321", "Hola Andrea, ¿todo bien?")).toBe(
-      "https://wa.me/51987654321?text=Hola%20Andrea%2C%20%C2%BFtodo%20bien%3F",
-    )
-    expect(whatsappWithText(null, "Hola")).toBeNull()
   })
 })

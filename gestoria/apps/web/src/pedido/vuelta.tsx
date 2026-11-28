@@ -1,0 +1,1494 @@
+import {
+  Badge,
+  Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  cn,
+  FieldGroup,
+  toast,
+} from "@odentia/ui"
+import {
+  addSubmitErrors,
+  clearSubmitErrors,
+  ErrorState,
+  LoadingState,
+  RadioChips,
+  submitForm,
+  useAppForm,
+  useFormSurface,
+} from "@odentia/ui-patterns"
+import { useStore } from "@tanstack/react-form"
+import {
+  keepPreviousData,
+  type QueryClient,
+  type UseQueryResult,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
+import { ChevronDown, Plus, RotateCcw, ScrollText, Sparkles, Trash2 } from "lucide-react"
+import { type ReactNode, useEffect, useId, useRef, useState } from "react"
+import { z } from "zod"
+import { DayField } from "../entregas"
+import { ApiError, api } from "../lib/api"
+import { CASH_KEY } from "../lib/caja"
+import { sectionById, seesSection } from "../lib/configuracion"
+import { DISPATCH_KEY } from "../lib/despachos"
+import { firstName, HOME_KEY } from "../lib/inicio"
+import { itemText, type OrderDetail, type SellableVariant, storeToday } from "../lib/pedidos"
+import { NOT_EXCHANGED_OPTIONS } from "../lib/politica"
+import { money, type PaymentMethod } from "../lib/tienda"
+import {
+  afterReviewText,
+  CASE_KEY,
+  type CaseKind,
+  type CaseMotive,
+  type CaseOutcome,
+  type CasePreview,
+  type CaseStep,
+  type CaseWay,
+  caseName,
+  caseRows,
+  KIND_OPTIONS,
+  MOTIVE_OPTIONS,
+  OUTCOME_OPTIONS,
+  OUTCOMES,
+  type ReturnCase,
+  refundText,
+  requestBody,
+  WANTS_OPTIONS,
+  WAY_OPTIONS,
+} from "../lib/vueltas"
+import { CaseBadge, ImageFileField, Photo, shrinkPhoto } from "../piezas"
+import { useStoreContext } from "../tiendas"
+import {
+  type CaseNoticeAsk,
+  NOTICE_HELP,
+  NOTICE_LABEL,
+  NoticeText,
+  useCaseNoticePreview,
+} from "./aviso"
+import { ActionForm, useInDrawer } from "./cajon"
+import { PathCells, stamp } from "./partes"
+
+/**
+ * El cambio o la devolución en el cajón del pedido (lienzo de Pedidos, tableros 10 y 11; como
+ * `vuelta-ui.tsx` del prototipo). A la izquierda, con el pedido, el caso: sus cinco pasos con quién y
+ * cuándo, por qué, la política, lo que vuelve y lo que sale, el dinero y cómo vuelve. A la derecha,
+ * lo que toca: pedirlo, aprobarlo con el día del recojo, decidir la excepción, «Ya llegó», revisar
+ * lo que volvió y devolver el dinero, cada uno con su imagen grande, «Según tu política…» y «Que
+ * Sofi le avise». Todo lo evalúa el servidor con la política (`apps/api/src/vueltas.ts`): aquí no
+ * se calcula nada.
+ */
+
+/** El caso, con su evaluación, sus pasos y lo que le toca a quien lo mira. */
+export function useCase(caseId: string) {
+  const { store } = useStoreContext()
+  return useQuery({
+    queryKey: CASE_KEY(store.id, caseId),
+    queryFn: async () =>
+      (await api<{ case: ReturnCase }>(`/api/tiendas/${store.id}/vueltas/${caseId}`)).case,
+  })
+}
+
+/** Lo que cambia un paso del caso: el caso, sus dos pedidos, las listas, Inicio, Despachos y Caja. */
+function refreshAfterCase(queryClient: QueryClient, storeId: string) {
+  return Promise.all(
+    [
+      ["vuelta", storeId],
+      ["pedido", storeId],
+      ["pedidos", storeId],
+      HOME_KEY(storeId),
+      DISPATCH_KEY(storeId),
+      ["despachos-resumen", storeId],
+      CASH_KEY(storeId),
+    ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+  )
+}
+
+/** Un paso del caso en el servidor. Lo que vuelve es el caso como quedó. */
+function useCaseAction(caseId: string) {
+  const { store } = useStoreContext()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ path, body }: { path: string; body: unknown }) =>
+      api<{ case: ReturnCase }>(`/api/tiendas/${store.id}/vueltas/${caseId}/${path}`, {
+        method: "POST",
+        body,
+      }),
+    // El cajón se cierra enseguida: lo demás se pone al día detrás.
+    onSuccess: () => void refreshAfterCase(queryClient, store.id),
+  })
+}
+
+/** Sube una foto del caso (la de la falla o la de cómo llegó), achicada antes. */
+async function uploadCasePhoto(
+  storeId: string,
+  caseId: string,
+  kind: "falla" | "recojo",
+  file: File,
+) {
+  const blob = await shrinkPhoto(file)
+  return (
+    await api<{ case: ReturnCase }>(
+      `/api/tiendas/${storeId}/vueltas/${caseId}/fotos?tipo=${kind}`,
+      {
+        method: "POST",
+        raw: { type: blob.type, data: blob },
+      },
+    )
+  ).case
+}
+
+/** El valor, cuando dejó de cambiar un rato (lo que se escribe, para pedir su vista previa). */
+function useSettled<T>(value: T, ms = 350): T {
+  const [settled, setSettled] = useState(value)
+  const key = JSON.stringify(value)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se compara por su texto.
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(timer)
+  }, [key, ms])
+  return settled
+}
+
+/* ----------------------------------------------------------------------- las piezas */
+
+/** «Según tu política…»: las líneas de la política de la tienda y, para quien la cambia, su pantalla. */
+export function PolicyNote({ lines }: { lines: string[] }) {
+  const { store } = useStoreContext()
+  const section = sectionById("politica")
+  const canSee = seesSection(store, section)
+  if (lines.length === 0 && !canSee) return null
+  return (
+    <Collapsible className="rounded-xl border px-3 py-1.5 text-sm">
+      <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 rounded-md text-left font-medium focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 sm:min-h-9">
+        <ScrollText aria-hidden className="size-4 shrink-0 text-primary" />
+        <span className="min-w-0 flex-1">Según tu política de cambios y devoluciones</span>
+        <ChevronDown
+          aria-hidden
+          className="size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-180"
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul className="ml-5 flex list-disc flex-col gap-1 pt-1 pb-2 text-muted-foreground">
+          {lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        {canSee ? (
+          <Link
+            to={`/tiendas/${store.id}${section.path}`}
+            className="mb-2 inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline sm:min-h-0"
+          >
+            Ver o cambiar la política
+          </Link>
+        ) : null}
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+/** Una imagen grande con su pie («Vuelve · dorado · 37»). */
+function Figure({
+  caption,
+  label,
+  children,
+}: {
+  caption?: string
+  label: string
+  children: ReactNode
+}) {
+  return (
+    <figure className="flex min-w-0 flex-col gap-1.5">
+      {children}
+      <figcaption className="text-sm">
+        {caption ? <span className="text-xs text-muted-foreground">{caption}</span> : null}
+        <b className="block font-medium [overflow-wrap:anywhere]">{label}</b>
+      </figcaption>
+    </figure>
+  )
+}
+
+/**
+ * La imagen que importa en el caso, grande: la foto de la falla y la de cómo llegó (`recojo`, al
+ * revisar y al devolver) si las hay; si no, lo que vuelve y lo que sale, del catálogo.
+ */
+function CaseImages({ kase, recojo = false }: { kase: ReturnCase; recojo?: boolean }) {
+  const { store } = useStoreContext()
+  const n = firstName(kase.customer.name)
+  const path = (id: string) => `/api/tiendas/${store.id}/vueltas/${kase.id}/fotos/${id}`
+  const fault = kase.photos.findLast((p) => p.kind === "falla")
+  const arrived = recojo ? kase.photos.findLast((p) => p.kind === "recojo") : undefined
+  if (fault || arrived) {
+    const both = Boolean(fault && arrived)
+    const box = both ? "aspect-square w-full rounded-xl" : "aspect-[4/3] w-full rounded-xl"
+    return (
+      <div className={cn("grid gap-3", both ? "grid-cols-2" : "grid-cols-1")}>
+        {fault ? (
+          <Figure caption="La falla" label={`En la foto de ${n}`}>
+            <Photo
+              storeId={store.id}
+              photoId={fault.id}
+              path={path(fault.id)}
+              alt={`La falla, en la foto de ${n}`}
+              className={box}
+              expand
+            />
+          </Figure>
+        ) : null}
+        {arrived ? (
+          <Figure caption="Cómo llegó" label={stamp(arrived.at, store.timeZone)}>
+            <Photo
+              storeId={store.id}
+              photoId={arrived.id}
+              path={path(arrived.id)}
+              alt="Cómo llegó lo que vuelve"
+              className={box}
+              expand
+            />
+          </Figure>
+        ) : null}
+      </div>
+    )
+  }
+  const back = kase.returns[0]
+  if (!back) return null
+  const take = kase.takes[0]
+  const box = take ? "aspect-square w-full rounded-xl" : "aspect-[4/3] w-full rounded-xl"
+  return (
+    <div className={cn("grid gap-3", take ? "grid-cols-2" : "grid-cols-1")}>
+      <Figure caption="Vuelve" label={back.name}>
+        <Photo
+          storeId={store.id}
+          photoId={back.photoId}
+          alt={`Vuelve: ${back.name}`}
+          className={box}
+          expand
+        />
+      </Figure>
+      {take ? (
+        <Figure caption="Sale" label={take.name}>
+          <Photo
+            storeId={store.id}
+            photoId={take.photoId}
+            alt={`Sale: ${take.name}`}
+            className={box}
+            expand
+          />
+        </Figure>
+      ) : null}
+    </div>
+  )
+}
+
+/** «Que Sofi le avise», marcada, con el texto que quedaría a la vista. */
+function NoticeBox({
+  checkbox,
+  on,
+  preview,
+}: {
+  checkbox: ReactNode
+  on: boolean
+  preview: UseQueryResult<{ text: string | null }>
+}) {
+  const ready = preview.data && !preview.isPlaceholderData ? preview.data : undefined
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border p-3">
+      {checkbox}
+      <NoticeText
+        on={on}
+        text={ready?.text}
+        loading={!ready && !preview.isError}
+        failed={preview.isError}
+      />
+    </div>
+  )
+}
+
+/* -------------------------------------------------------------- el caso, a la izquierda */
+
+/** Los cambios y devoluciones de un pedido: el del entregado, o el del que salió este pedido. */
+export function CaseBlocks({ order }: { order: OrderDetail }) {
+  return order.cases.map((c) => <CaseBlock key={c.id} caseId={c.id} orderId={order.id} />)
+}
+
+/**
+ * El caso, como `VueltaBloque` del prototipo: su nombre y cómo va, el otro pedido, los cinco pasos
+ * con quién y cuándo, y sus filas. En el entregado lleva al pedido del cambio; en el del cambio, a
+ * de dónde salió.
+ */
+function CaseBlock({ caseId, orderId }: { caseId: string; orderId: string }) {
+  const { store } = useStoreContext()
+  const id = useId()
+  const detail = useCase(caseId)
+  const kase = detail.data
+  if (detail.isError)
+    return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
+  if (!kase)
+    return (
+      <section className="elevated rounded-xl border bg-card p-4">
+        <LoadingState message="Cargando el cambio o la devolución…" />
+      </section>
+    )
+  const m = (cents: number) => money(cents, store.currency)
+  const rows = caseRows(kase, m, storeToday(store.timeZone))
+  const section = sectionById("politica")
+  const link = (to: string, text: string) => (
+    <Link
+      to="/tiendas/$id/pedidos/$orderId"
+      params={{ id: store.id, orderId: to }}
+      className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline sm:min-h-0"
+    >
+      {text}
+    </Link>
+  )
+  const bySofi = kase.path[0]?.done?.name === "Sofi"
+  return (
+    <section
+      aria-labelledby={id}
+      className="elevated flex min-w-0 flex-col gap-3 rounded-xl border border-primary/40 bg-card p-4"
+    >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <RotateCcw aria-hidden className="size-4 text-primary" />
+        <h2 id={id} className="font-heading text-base font-semibold">
+          {caseName(kase)}
+        </h2>
+        <CaseBadge stage={kase.stage} state={kase.state} />
+        {kase.exchange && kase.exchange.id !== orderId
+          ? link(
+              kase.exchange.id,
+              `Pedido ${kase.kind === "cambio" ? "del cambio" : "de la devolución"} ${kase.exchange.number}`,
+            )
+          : null}
+        {kase.order.id !== orderId ? link(kase.order.id, `Del pedido ${kase.order.number}`) : null}
+      </div>
+      <PathCells
+        label={kase.kind === "cambio" ? "Pasos del cambio" : "Pasos de la devolución"}
+        cells={kase.path.map((p) => ({ ...p, key: p.step }))}
+      />
+      <dl className="flex flex-col divide-y rounded-xl border text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex flex-col gap-0.5 px-3 py-2 sm:flex-row sm:gap-3">
+            <dt className="shrink-0 text-muted-foreground sm:w-32">{label}</dt>
+            <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <Sparkles aria-hidden className="size-3.5 text-primary" />
+        {bySofi ? "Sofi lo armó según tu política." : "Se evalúa con tu política."}
+        {seesSection(store, section) ? (
+          <Link
+            to={`/tiendas/${store.id}${section.path}`}
+            className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline sm:min-h-0"
+          >
+            Según tu política de cambios y devoluciones
+          </Link>
+        ) : null}
+      </p>
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------ lo que toca, a la derecha */
+
+/**
+ * Lo que toca en el caso: aprobar, decidir la excepción, «Ya llegó», revisar o devolver el dinero.
+ * Si ya no le toca a quien lo mira (otro lo resolvió), lo dice.
+ */
+export function CaseAction({
+  order,
+  caseId,
+  action,
+}: {
+  order: OrderDetail
+  caseId: string
+  action: CaseStep
+}) {
+  const detail = useCase(caseId)
+  const kase = detail.data
+  if (detail.isError)
+    return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
+  if (!kase) return <LoadingState message="Cargando el cambio o la devolución…" />
+  if (kase.toDo?.kind !== action)
+    return (
+      <p className="text-sm text-muted-foreground">
+        Esto ya no te toca: {kase.stage.charAt(0).toLowerCase()}
+        {kase.stage.slice(1)}.
+      </p>
+    )
+  switch (action) {
+    case "aprobar":
+      return <Approve kase={kase} />
+    case "decidir":
+      return <Decide kase={kase} />
+    case "recibir":
+      return <Receive kase={kase} />
+    case "revisar":
+      return <Review kase={kase} />
+    case "devolver":
+      return <Refund kase={kase} order={order} />
+  }
+}
+
+const theCase = (kase: Pick<ReturnCase, "kind">) =>
+  kase.kind === "cambio" ? "el cambio" : "la devolución"
+
+/** El día del recojo, en un cambio o una devolución que recoge el repartidor. */
+function pickupDefault(kase: ReturnCase, today: string) {
+  return kase.pickup.on && kase.pickup.on >= today ? kase.pickup.on : ""
+}
+
+/** Lo que no deja evaluar el caso (lo que vuelve ya no está, falta stock…), si algo. */
+function Problems({ kase }: { kase: ReturnCase }) {
+  const list = Object.values(kase.problems ?? {})
+  if (list.length === 0) return null
+  return (
+    <p role="note" className="rounded-xl bg-warning-soft px-3 py-2 text-sm">
+      {list.join(" ")}
+    </p>
+  )
+}
+
+/**
+ * Aprobar lo que Sofi dejó listo (o lo que se pidió desde el pedido), con el día del recojo: sale el
+ * pedido del cambio y, si lo recoge el repartidor, lo nuevo va en el mismo viaje.
+ */
+function Approve({ kase }: { kase: ReturnCase }) {
+  const { store } = useStoreContext()
+  const drawer = useInDrawer()
+  const today = storeToday(store.timeZone)
+  const act = useCaseAction(kase.id)
+  const pickup = kase.way === "recojo"
+  const form = useAppForm({
+    defaultValues: { pickupOn: pickupDefault(kase, today), notify: true },
+    validators: { onSubmit: z.object({ pickupOn: z.string(), notify: z.boolean() }) },
+    onSubmit: async ({ value }) => {
+      await act.mutateAsync({
+        path: "aprobar",
+        body: { pickupOn: pickup ? value.pickupOn || null : null, notify: value.notify },
+      })
+      toast.success(
+        kase.kind === "cambio"
+          ? "Cambio aprobado. Sigue solo."
+          : "Devolución aprobada. Sigue sola.",
+      )
+      drawer.done()
+    },
+  })
+  const surface = useFormSurface(form)
+  const values = useStore(form.store, (s) => s.values)
+  const preview = useCaseNoticePreview(kase.id, {
+    action: "aprobar",
+    pickupOn: pickup ? values.pickupOn || null : null,
+  })
+  const fault = kase.check?.fault && kase.photos.some((p) => p.kind === "falla")
+  const approveLabel = kase.kind === "cambio" ? "Aprobar el cambio" : "Aprobar la devolución"
+  const sameTrip = pickup && kase.takes.length > 0
+  return (
+    <ActionForm
+      {...surface}
+      title={approveLabel}
+      description={
+        kase.path[0]?.done?.name === "Sofi"
+          ? "Sofi lo dejó listo según tu política. Lo de la política está en el pedido."
+          : "Lo de la política está en el pedido."
+      }
+      submitLabel={approveLabel}
+    >
+      <CaseImages kase={kase} />
+      <Problems kase={kase} />
+      {sameTrip ? (
+        <p className="text-sm">
+          {fault ? "Es una falla con su foto: " : ""}
+          {kase.pickup.courierName ?? "El repartidor"} lleva lo nuevo y recoge lo que vuelve en el
+          mismo viaje.
+        </p>
+      ) : null}
+      <FieldGroup>
+        {pickup ? (
+          <form.AppField name="pickupOn">
+            {() => <DayField today={today} legend="Día del recojo" />}
+          </form.AppField>
+        ) : null}
+        <NoticeBox
+          on={values.notify}
+          preview={preview}
+          checkbox={
+            <form.AppField name="notify">
+              {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
+            </form.AppField>
+          }
+        />
+      </FieldGroup>
+      <PolicyNote lines={kase.policy} />
+    </ActionForm>
+  )
+}
+
+const decideSchema = z.object({
+  decision: z.enum(["", "si", "no"]).refine((v) => v !== "", "Elige sí o no"),
+  note: z
+    .string()
+    .trim()
+    .min(3, "Escribe el motivo, con al menos 3 letras")
+    .max(300, "Máximo 300 caracteres"),
+  pickupOn: z.string(),
+  notify: z.boolean(),
+})
+
+/** Fuera de la política y la clienta insiste: una persona decide, con su motivo escrito. */
+function Decide({ kase }: { kase: ReturnCase }) {
+  const { store } = useStoreContext()
+  const drawer = useInDrawer()
+  const today = storeToday(store.timeZone)
+  const act = useCaseAction(kase.id)
+  const n = firstName(kase.customer.name)
+  const pickup = kase.way === "recojo"
+  const form = useAppForm({
+    defaultValues: {
+      decision: "" as "" | "si" | "no",
+      note: "",
+      pickupOn: pickupDefault(kase, today),
+      notify: true,
+    },
+    validators: { onSubmit: decideSchema },
+    onSubmit: async ({ value }) => {
+      const yes = value.decision === "si"
+      await act.mutateAsync({
+        path: "decidir",
+        body: {
+          decision: value.decision,
+          note: value.note.trim(),
+          pickupOn: yes && pickup ? value.pickupOn || null : null,
+          notify: value.notify,
+        },
+      })
+      toast.success(yes ? "Excepción aprobada. Sigue solo." : `Listo: no se hace ${theCase(kase)}.`)
+      drawer.done()
+    },
+  })
+  const surface = useFormSurface(form)
+  const values = useStore(form.store, (s) => s.values)
+  const note = useSettled(values.note.trim())
+  const ask: CaseNoticeAsk | null = values.decision
+    ? { action: "decidir", decision: values.decision, note }
+    : null
+  const preview = useCaseNoticePreview(kase.id, ask)
+  const outside = kase.check?.outside?.text
+  return (
+    <ActionForm
+      {...surface}
+      title={`Fuera de tu política · ${kase.order.number}`}
+      description={[
+        outside ? `${outside.replace(/\.$/, "")}.` : null,
+        kase.insists ? `Sofi ya se lo explicó a ${n} y siguió atendiéndola; ${n} insiste.` : null,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      submitLabel={
+        values.decision === "si"
+          ? "Aprobar la excepción"
+          : values.decision === "no"
+            ? "No hacer la excepción"
+            : "Decidir"
+      }
+    >
+      <CaseImages kase={kase} />
+      <div className="flex flex-col gap-1.5 rounded-xl border p-3 text-sm">
+        <b>Lo que pidió</b>
+        {kase.card ? <span>{kase.card}</span> : null}
+        {kase.said ? (
+          <span className="rounded-lg bg-muted px-3 py-2 text-[13px] [overflow-wrap:anywhere]">
+            «{kase.said}»
+          </span>
+        ) : null}
+      </div>
+      <FieldGroup>
+        <form.AppField name="decision">
+          {(field) => (
+            <field.Group legend="¿Haces una excepción?">
+              {(control) => (
+                <RadioChips
+                  id={control.id}
+                  aria-label="¿Haces una excepción?"
+                  aria-describedby={control.describedBy}
+                  invalid={control.invalid}
+                  onBlur={control.onBlur}
+                  value={field.state.value || null}
+                  options={[
+                    { value: "si", label: "Sí, esta vez" },
+                    { value: "no", label: "No" },
+                  ]}
+                  onChange={(next) => field.handleChange(next as "si" | "no")}
+                />
+              )}
+            </field.Group>
+          )}
+        </form.AppField>
+        <form.AppField name="note">
+          {(field) => (
+            <field.TextareaField
+              label="El motivo"
+              rows={2}
+              maxLength={300}
+              placeholder={
+                values.decision === "no"
+                  ? "Por ejemplo: pasó el plazo y ya tuvo uso"
+                  : "Por ejemplo: clienta frecuente; solo las usó en casa"
+              }
+              description="Queda anotado en el pedido, con tu nombre."
+            />
+          )}
+        </form.AppField>
+        {pickup && values.decision === "si" ? (
+          <form.AppField name="pickupOn">
+            {() => <DayField today={today} legend="Día del recojo" />}
+          </form.AppField>
+        ) : null}
+        {values.decision ? (
+          <NoticeBox
+            on={values.notify}
+            preview={preview}
+            checkbox={
+              <form.AppField name="notify">
+                {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
+              </form.AppField>
+            }
+          />
+        ) : null}
+      </FieldGroup>
+      <PolicyNote lines={kase.policy} />
+    </ActionForm>
+  )
+}
+
+/** «Ya llegó»: lo trajo a la tienda o llegó por agencia. Todavía no entra al stock: eso es revisar. */
+function Receive({ kase }: { kase: ReturnCase }) {
+  const { store } = useStoreContext()
+  const drawer = useInDrawer()
+  const queryClient = useQueryClient()
+  const act = useCaseAction(kase.id)
+  const n = firstName(kase.customer.name)
+  const agency = kase.way === "agencia"
+  const form = useAppForm({
+    defaultValues: {
+      note: "",
+      tracking: kase.tracking ?? "",
+      photo: null as File | null,
+      notify: true,
+    },
+    validators: {
+      onSubmit: z.object({
+        note: z.string().max(300, "Máximo 300 caracteres"),
+        tracking: z.string().max(80, "Máximo 80 caracteres"),
+        photo: z.custom<File | null>(),
+        notify: z.boolean(),
+      }),
+    },
+    onSubmit: async ({ value }) => {
+      // La foto va primero: si no se sube, no se anotó nada todavía y se puede volver a intentar.
+      if (value.photo) {
+        const kept = await uploadCasePhoto(store.id, kase.id, "recojo", value.photo)
+        queryClient.setQueryData(CASE_KEY(store.id, kase.id), kept)
+      }
+      await act.mutateAsync({
+        path: "recibido",
+        body: {
+          note: value.note.trim() || null,
+          tracking: agency ? value.tracking.trim() || null : null,
+          notify: value.notify,
+        },
+      })
+      toast.success("Anotado: ya está en la tienda. Falta revisarlo.")
+      drawer.done()
+    },
+  })
+  const surface = useFormSurface(form)
+  const values = useStore(form.store, (s) => s.values)
+  const preview = useCaseNoticePreview(kase.id, { action: "recibido" })
+  return (
+    <ActionForm
+      {...surface}
+      title={
+        agency
+          ? `Llegó por ${kase.agency ?? "la agencia"}`
+          : kase.way === "tienda"
+            ? `${n} lo trajo a la tienda`
+            : "Ya llegó"
+      }
+      description="Anótalo cuando lo tengas en la mano. Todavía no entra al stock: eso se decide al revisarlo."
+      submitLabel="Ya llegó"
+    >
+      <CaseImages kase={kase} />
+      <FieldGroup>
+        {agency ? (
+          <form.AppField name="tracking">
+            {(field) => <field.TextField label="N.º de envío" maxLength={80} autoComplete="off" />}
+          </form.AppField>
+        ) : null}
+        <form.AppField name="note">
+          {(field) => (
+            <field.TextareaField
+              label="Cómo llegó (opcional)"
+              rows={2}
+              maxLength={300}
+              placeholder="Por ejemplo: con su caja, sin uso"
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="photo">
+          {(field) => (
+            <field.Control
+              label="Foto de cómo llegó (opcional)"
+              description="Queda con el cambio, para revisarlo."
+            >
+              {(control) => (
+                <ImageFileField
+                  control={control}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  alt="La foto de cómo llegó"
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <NoticeBox
+          on={values.notify}
+          preview={preview}
+          checkbox={
+            <form.AppField name="notify">
+              {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
+            </form.AppField>
+          }
+        />
+      </FieldGroup>
+      <PolicyNote lines={kase.policy} />
+    </ActionForm>
+  )
+}
+
+/** El campo de cada línea de la revisión, para lo que el servidor señala («lines.0.note»). */
+function reviewField(key: string): string | undefined {
+  const row = /^lines\.(\d+)\.(\w+)$/.exec(key)
+  return row ? `lines[${row[1]}].${row[2]}` : undefined
+}
+
+/**
+ * Revisar lo que volvió (siempre una persona): cada cosa, si se puede vender, está dañada o va a
+ * garantía con el proveedor, con su motivo si no se vende. La foto del recojo, grande.
+ */
+function Review({ kase }: { kase: ReturnCase }) {
+  const { store } = useStoreContext()
+  const drawer = useInDrawer()
+  const act = useCaseAction(kase.id)
+  const fault = Boolean(kase.check?.fault)
+  const m = (cents: number) => money(cents, store.currency)
+  const form = useAppForm({
+    defaultValues: {
+      // Lo que vino con falla lo elige la persona: no se propone nada.
+      lines: kase.returns.map((r) => ({
+        variantId: r.variantId,
+        outcome: (r.outcome ?? (fault ? "" : "vender")) as "" | CaseOutcome,
+        note: r.outcomeNote ?? "",
+      })),
+      notify: true,
+    },
+    validators: {
+      onSubmit: z
+        .object({
+          lines: z.array(
+            z.object({
+              variantId: z.string(),
+              outcome: z.enum(["", "vender", "danado", "garantia"]),
+              note: z.string(),
+            }),
+          ),
+          notify: z.boolean(),
+        })
+        .superRefine((value, ctx) => {
+          value.lines.forEach((line, i) => {
+            if (!line.outcome)
+              ctx.addIssue({
+                code: "custom",
+                path: ["lines", i, "outcome"],
+                message: "Elige cómo está",
+              })
+            else if (line.outcome !== "vender" && line.note.trim().length < 3)
+              ctx.addIssue({
+                code: "custom",
+                path: ["lines", i, "note"],
+                message: "Escribe el motivo: queda en el kardex",
+              })
+          })
+        }),
+    },
+    onSubmit: async ({ value }) => {
+      await act.mutateAsync({
+        path: "revision",
+        body: {
+          lines: value.lines.map((line) => ({
+            variantId: line.variantId,
+            outcome: line.outcome,
+            ...(line.outcome !== "vender" ? { note: line.note.trim() } : {}),
+          })),
+          notify: value.notify,
+        },
+      })
+      toast.success("Revisión guardada.")
+      drawer.done()
+    },
+  })
+  const surface = useFormSurface(form, { fieldMap: reviewField })
+  const values = useStore(form.store, (s) => s.values)
+  const preview = useCaseNoticePreview(kase.id, { action: "revision" })
+  const many = kase.returns.length > 1
+  return (
+    <ActionForm
+      {...surface}
+      title={`Revisar lo que volvió · ${kase.order.number}`}
+      description={`Lo que se puede vender vuelve al stock. Lo dañado o en garantía no vuelve.${fault ? " Vino con falla: elige «Garantía con el proveedor» o «Dañado»." : ""}`}
+      submitLabel="Guardar la revisión"
+    >
+      <CaseImages kase={kase} recojo />
+      <FieldGroup>
+        <form.AppField name="lines" mode="array">
+          {(list) =>
+            list.state.value.map((line, i) => {
+              const back = kase.returns[i]
+              if (!back) return null
+              const legend = many ? `¿Cómo está ${back.name}?` : "¿Cómo está?"
+              return (
+                <div key={line.variantId} className="flex flex-col gap-3 rounded-xl border p-3">
+                  <span className="flex items-center gap-3 text-sm">
+                    <Photo storeId={store.id} photoId={back.photoId} alt="" className="size-11" />
+                    <span className="min-w-0 flex-1">
+                      <b className="font-medium">{back.name}</b>
+                      {back.quantity > 1 ? ` × ${back.quantity}` : ""}
+                      <span className="block text-xs text-muted-foreground">
+                        {kase.motiveText}
+                        {kase.receivedNote ? ` · llegó: ${kase.receivedNote}` : ""}
+                      </span>
+                    </span>
+                  </span>
+                  <form.AppField name={`lines[${i}].outcome`}>
+                    {(field) => (
+                      <field.Group
+                        legend={legend}
+                        description={
+                          field.state.value
+                            ? OUTCOMES[field.state.value as CaseOutcome].kardex
+                            : undefined
+                        }
+                      >
+                        {(control) => (
+                          <RadioChips
+                            id={control.id}
+                            aria-label={legend}
+                            aria-describedby={control.describedBy}
+                            invalid={control.invalid}
+                            onBlur={control.onBlur}
+                            value={(field.state.value || null) as CaseOutcome | null}
+                            options={OUTCOME_OPTIONS}
+                            onChange={(next) => field.handleChange(next)}
+                          />
+                        )}
+                      </field.Group>
+                    )}
+                  </form.AppField>
+                  {line.outcome && line.outcome !== "vender" ? (
+                    <form.AppField name={`lines[${i}].note`}>
+                      {(field) => (
+                        <field.TextareaField
+                          label="El motivo"
+                          rows={2}
+                          maxLength={300}
+                          placeholder="Por ejemplo: suela despegada en el talón"
+                          description="Queda en el kardex y en el pedido."
+                        />
+                      )}
+                    </form.AppField>
+                  ) : null}
+                </div>
+              )
+            })
+          }
+        </form.AppField>
+        <p className="rounded-xl bg-muted px-3 py-2 text-sm">{afterReviewText(kase, m)}</p>
+        <NoticeBox
+          on={values.notify}
+          preview={preview}
+          checkbox={
+            <form.AppField name="notify">
+              {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
+            </form.AppField>
+          }
+        />
+      </FieldGroup>
+      <PolicyNote lines={kase.policy} />
+    </ActionForm>
+  )
+}
+
+/**
+ * Devolver el dinero, cuando la política dice y solo si sobra: «Ya lo devolví» (la persona lo
+ * devolvió desde su app) o «Aprobar la devolución» por la pasarela. Si la pasarela no respondió,
+ * queda en duda: «Ya salió» si en su panel se ve que salió, o «Pedirla otra vez» con la misma clave
+ * (no devuelve dos veces).
+ */
+function Refund({ kase, order }: { kase: ReturnCase; order: OrderDetail }) {
+  const { store } = useStoreContext()
+  const drawer = useInDrawer()
+  const act = useCaseAction(kase.id)
+  const m = (cents: number) => money(cents, store.currency)
+  const n = firstName(kase.customer.name)
+  const toDo = kase.toDo?.kind === "devolver" ? kase.toDo : null
+  const via = toDo?.viaPasarela ? "pasarela" : "medio"
+  const attempt = kase.refund?.attempt ?? null
+  const cents = kase.refund?.cents ?? kase.check?.moneyCents ?? order.balance.overCents
+  // «Pedirla otra vez» (en duda): no es «Ya salió».
+  const again = useRef(false)
+  const lists = useQuery({
+    queryKey: ["pagos-y-entregas", store.id],
+    queryFn: () => api<{ payments: PaymentMethod[] }>(`/api/tiendas/${store.id}/pagos-y-entregas`),
+    enabled: via === "medio",
+  })
+  const methods = (lists.data?.payments ?? []).filter((x) => x.isActive && x.collection !== "link")
+  const proposed = methods.find((x) => x.name === kase.paymentName) ?? methods[0]
+  const form = useAppForm({
+    defaultValues: { methodId: "", notify: true },
+    validators: { onSubmit: z.object({ methodId: z.string(), notify: z.boolean() }) },
+    onSubmit: async ({ value }) => {
+      const confirmed = attempt === "en_duda" && !again.current
+      again.current = false
+      const result = await act.mutateAsync({
+        path: "devolver",
+        body: {
+          via,
+          methodId: via === "medio" ? value.methodId || proposed?.id || null : null,
+          ...(confirmed ? { confirmed: true } : {}),
+          notify: value.notify,
+        },
+      })
+      const left = result.case.refund
+      // Lo que no se sabe si salió queda a la vista, en duda: no se pide otra vez solo.
+      if (left) toast.warning(refundText(left, m))
+      else {
+        toast.success(`Listo: ${m(cents)} devueltos a ${n}.`)
+        drawer.done()
+      }
+    },
+  })
+  const surface = useFormSurface(form)
+  const values = useStore(form.store, (s) => s.values)
+  const preview = useCaseNoticePreview(kase.id, { action: "devolver", via })
+  const say =
+    via === "medio"
+      ? `Devuélvele ${m(cents)} a ${n} por ${kase.paymentName} desde tu app y toca «Ya lo devolví».`
+      : attempt
+        ? refundText(kase.refund ?? { attempt, note: null, cents }, m)
+        : `Al aprobarla, la pasarela le devuelve ${m(cents)} a ${n} por el mismo medio con que pagó. Puede tardar unos días en verse.`
+  return (
+    <ActionForm
+      {...surface}
+      title={toDo?.label ?? "Devolver el dinero"}
+      description={`Lo que volvió ya se revisó. Son ${m(cents)}.`}
+      submitLabel={attempt === "en_duda" ? "Ya salió" : (toDo?.label ?? "Ya lo devolví")}
+      submitDisabled={attempt === "enviando"}
+      isLoading={via === "medio" && lists.isPending}
+      secondaryAction={
+        attempt === "en_duda"
+          ? {
+              label: "Pedirla otra vez",
+              onClick: () => {
+                again.current = true
+                void submitForm(form)
+              },
+            }
+          : undefined
+      }
+    >
+      <CaseImages kase={kase} recojo />
+      <p
+        className={cn(
+          "rounded-xl border p-3 text-sm",
+          attempt && attempt !== "enviando" && "border-warning/50 bg-warning-soft",
+        )}
+      >
+        {say}
+        {attempt === "en_duda" && kase.refund?.note ? (
+          <span className="mt-1 block text-muted-foreground">{kase.refund.note}</span>
+        ) : null}
+      </p>
+      <FieldGroup>
+        {via === "medio" && methods.length > 1 ? (
+          <form.AppField name="methodId">
+            {(field) => (
+              <field.SelectField
+                label="Con qué lo devolviste"
+                placeholder={proposed?.name}
+                options={methods.map((x) => ({ value: x.id, label: x.name }))}
+              />
+            )}
+          </form.AppField>
+        ) : null}
+        <NoticeBox
+          on={values.notify}
+          preview={preview}
+          checkbox={
+            <form.AppField name="notify">
+              {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
+            </form.AppField>
+          }
+        />
+      </FieldGroup>
+      <PolicyNote lines={kase.policy} />
+    </ActionForm>
+  )
+}
+
+/* ----------------------------------------------------------- pedir un cambio o devolución */
+
+interface RequestValues {
+  kind: CaseKind
+  /** Cada línea del pedido que todavía puede volver, en su orden. */
+  back: { variantId: string; checked: boolean; quantity: string }[]
+  motive: CaseMotive | ""
+  said: string
+  /** «no»: no es de lo que no se cambia. */
+  notChangeable: string
+  takes: { key: number; variantId: string; quantity: string }[]
+  way: CaseWay
+  agency: string
+  agencyCity: string
+  wants: string
+  pickupOn: string
+  photo: File | null
+}
+
+/** Lo que falta para pedirlo, con el campo donde se dice. */
+function missingOf(v: RequestValues): { path: string; message: string }[] {
+  const missing: { path: string; message: string }[] = []
+  if (!v.back.some((b) => b.checked)) missing.push({ path: "back", message: "Marca lo que vuelve" })
+  if (!v.motive) missing.push({ path: "motive", message: "Elige por qué vuelve" })
+  if (v.kind === "cambio" && !v.takes.some((t) => t.variantId))
+    missing.push({ path: "takes", message: "Elige lo que se lleva" })
+  return missing
+}
+
+const requestSchema = z.custom<RequestValues>().superRefine((v, ctx) => {
+  for (const { path, message } of missingOf(v))
+    ctx.addIssue({ code: "custom", path: [path], message })
+})
+
+/**
+ * El campo de la pantalla para lo que el servidor señala por su nombre en el cuerpo: lo que vuelve y
+ * lo que se lleva van solo con lo marcado, así que su número es el de lo marcado.
+ */
+function requestField(v: RequestValues, key: string): string | undefined {
+  if (key === "returns") return "back"
+  const row = /^(returns|takes)\.(\d+)\.(\w+)$/.exec(key)
+  if (!row) return undefined
+  const returns = row[1] === "returns"
+  const rows = returns
+    ? v.back.flatMap((b, i) => (b.checked ? [i] : []))
+    : v.takes.flatMap((t, i) => (t.variantId ? [i] : []))
+  const index = rows[Number(row[2])]
+  if (index === undefined) return returns ? "back" : "takes"
+  return `${returns ? "back" : "takes"}[${index}].${row[3]}`
+}
+
+/**
+ * «Pedir un cambio o devolución» de un pedido entregado (el ⋯): qué vuelve y por qué, qué se lleva
+ * y cómo vuelve. Mientras se elige, el servidor dice cómo queda con la política, sin guardar
+ * (`…/vueltas/vista`). Al pedirlo queda el caso, enlazado al entregado, y sigue lo que toca:
+ * aprobarlo o, si queda fuera, decidir la excepción.
+ */
+export function RequestCase({ order }: { order: OrderDetail }) {
+  const { store } = useStoreContext()
+  const cur = store.currency
+  const m = (cents: number) => money(cents, cur)
+  const drawer = useInDrawer()
+  const queryClient = useQueryClient()
+  const today = storeToday(store.timeZone)
+  const sellable = useQuery({
+    queryKey: ["para-vender", store.id],
+    queryFn: () =>
+      api<{ variants: SellableVariant[] }>(`/api/tiendas/${store.id}/pedidos/para-vender`),
+  })
+  const variants = sellable.data?.variants ?? []
+  const left = new Map(order.returnable.map((r) => [r.variantId, r.quantity]))
+  const returnable = order.lines.filter((l) => left.has(l.variantId))
+  const nextKey = useRef(1)
+  const defaultValues: RequestValues = {
+    kind: "cambio",
+    back: returnable.map((l) => ({
+      variantId: l.variantId,
+      // Si es lo único que llevó, ya va marcado.
+      checked: returnable.length === 1,
+      quantity: String(left.get(l.variantId) ?? 1),
+    })),
+    motive: "",
+    said: "",
+    notChangeable: "no",
+    takes: [{ key: 0, variantId: "", quantity: "1" }],
+    way: order.deliveryType === "ParcelService" ? "agencia" : "recojo",
+    agency: order.deliveryType === "ParcelService" ? (order.agency ?? "") : "",
+    agencyCity: "",
+    wants: "",
+    pickupOn: "",
+    photo: null,
+  }
+  const form = useAppForm({
+    defaultValues,
+    validators: { onSubmit: requestSchema },
+    onSubmit: async ({ value }) => {
+      const body = requestBody({ ...value, motive: value.motive as CaseMotive })
+      let kase = (
+        await api<{ case: ReturnCase }>(`/api/tiendas/${store.id}/pedidos/${order.id}/vueltas`, {
+          method: "POST",
+          body,
+        })
+      ).case
+      // El caso ya quedó: si la foto no sube, se dice y se sigue (pedirlo otra vez lo repetiría).
+      if (value.photo)
+        try {
+          kase = await uploadCasePhoto(store.id, kase.id, "falla", value.photo)
+        } catch {
+          toast.error("La foto de la falla no se subió. Lo demás quedó anotado.")
+        }
+      queryClient.setQueryData(CASE_KEY(store.id, kase.id), kase)
+      void refreshAfterCase(queryClient, store.id)
+      toast.success(value.kind === "cambio" ? "Cambio pedido." : "Devolución pedida.")
+      const next = kase.toDo
+      if (next?.kind === "aprobar" || next?.kind === "decidir")
+        drawer.go(next.kind, { caso: kase.id })
+      else drawer.done()
+    },
+  })
+  const values = useStore(form.store, (s) => s.values)
+  const surface = useFormSurface(form, {
+    fieldMap: (key) => requestField(form.state.values, key),
+  })
+  const ready =
+    values.back.some((b) => b.checked) &&
+    values.motive !== "" &&
+    (values.kind === "devolucion" || values.takes.some((t) => t.variantId))
+  const body = ready ? requestBody({ ...values, motive: values.motive as CaseMotive }) : null
+  const key = JSON.stringify(body)
+  const settled = useSettled(key, 300)
+  const preview = useQuery({
+    queryKey: ["vuelta-vista", store.id, order.id, settled],
+    queryFn: async () =>
+      (
+        await api<{ preview: CasePreview }>(
+          `/api/tiendas/${store.id}/pedidos/${order.id}/vueltas/vista`,
+          { method: "POST", body: JSON.parse(settled) },
+        )
+      ).preview,
+    enabled: ready && settled === key,
+    placeholderData: keepPreviousData,
+  })
+  const shown = ready ? preview.data : undefined
+  const check = shown?.check ?? null
+
+  // Lo que la vista previa no pudo evaluar se dice en su campo, como al pedir; se va al corregirlo.
+  const previewed = useRef(new Set<string>())
+  const problems = ready ? shown?.problems : undefined
+  const [loose, setLoose] = useState<string[]>([])
+  useEffect(() => {
+    const before = previewed.current
+    if (before.size > 0) clearSubmitErrors(form, (name) => before.has(name))
+    const mounted = form.fieldInfo as Record<string, { instance: unknown } | undefined>
+    const inFields: Record<string, string> = {}
+    const elsewhere: string[] = []
+    for (const [serverKey, message] of Object.entries(problems ?? {})) {
+      const name = requestField(form.state.values, serverKey) ?? serverKey
+      if (mounted[name]?.instance) inFields[name] ??= message
+      else elsewhere.push(message)
+    }
+    previewed.current = new Set(Object.keys(inFields))
+    if (previewed.current.size > 0) addSubmitErrors(form, inFields)
+    setLoose(elsewhere)
+  }, [problems, form])
+
+  const variantLabel = (v: SellableVariant) =>
+    `${v.productName}${v.variantName === "Única" ? "" : ` · ${v.variantName}`} — ${m(v.autoUnitCents)}${v.stock === 0 ? " · agotado" : ` · quedan ${v.stock}`}`
+  // Lo del mismo producto que vuelve va primero: otra talla u otro color.
+  const backProducts = new Set(
+    order.lines
+      .filter((l) => values.back.some((b) => b.checked && b.variantId === l.variantId))
+      .map((l) => l.productName),
+  )
+  const options = [
+    ...variants.filter((v) => backProducts.has(v.productName)),
+    ...variants.filter((v) => !backProducts.has(v.productName)),
+  ].map((v) => ({ value: v.id, label: variantLabel(v) }))
+  const chips = <T extends string>(
+    name: "kind" | "motive" | "way" | "wants",
+    legend: string,
+    list: ReadonlyArray<{ value: T; label: string }>,
+    clearable = false,
+  ) => (
+    <form.AppField name={name}>
+      {(field) => (
+        <field.Group legend={legend}>
+          {(control) => (
+            <RadioChips
+              id={control.id}
+              aria-label={legend}
+              aria-describedby={control.describedBy}
+              invalid={control.invalid}
+              onBlur={control.onBlur}
+              value={(field.state.value || null) as T | null}
+              options={list}
+              onChange={(next) => field.handleChange(next as never)}
+              onClear={clearable ? () => field.handleChange("" as never) : undefined}
+            />
+          )}
+        </field.Group>
+      )}
+    </form.AppField>
+  )
+  const previewError =
+    ready && preview.isError
+      ? preview.error instanceof ApiError
+        ? preview.error.message
+        : "Ahora no se pudo revisar con tu política."
+      : null
+  return (
+    <ActionForm
+      {...surface}
+      isLoading={sellable.isPending && values.kind === "cambio"}
+      title="Pedir un cambio o devolución"
+      description={`Del pedido entregado ${order.number}: no se toca. Lo que se lleva va en un pedido nuevo, enlazado a este.`}
+      submitLabel={values.kind === "cambio" ? "Pedir el cambio" : "Pedir la devolución"}
+    >
+      {sellable.isError ? (
+        <ErrorState error={sellable.error} onRetry={() => void sellable.refetch()} />
+      ) : null}
+      <FieldGroup>
+        {chips("kind", "¿Qué pide?", KIND_OPTIONS)}
+        <form.AppField name="back" mode="array">
+          {(list) => (
+            <list.Group legend="¿Qué vuelve?">
+              {() =>
+                returnable.map((line, i) => {
+                  const most = left.get(line.variantId) ?? 1
+                  return (
+                    <div
+                      key={line.variantId}
+                      className="flex flex-col gap-2 rounded-xl border p-3 text-sm"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Photo
+                          storeId={store.id}
+                          photoId={line.photoId}
+                          alt=""
+                          className="size-10"
+                        />
+                        <form.AppField name={`back[${i}].checked`}>
+                          {(field) => (
+                            <field.CheckboxField
+                              className="min-w-0 flex-1"
+                              label={`${itemText({ ...line, quantity: most })} · ${line.gift ? "de regalo" : `${m(line.unitCents)} c/u`}`}
+                            />
+                          )}
+                        </form.AppField>
+                      </div>
+                      {list.state.value[i]?.checked && most > 1 ? (
+                        <form.AppField name={`back[${i}].quantity`}>
+                          {(field) => (
+                            <field.TextField
+                              className="max-w-32"
+                              label="Cuántas vuelven"
+                              inputMode="numeric"
+                            />
+                          )}
+                        </form.AppField>
+                      ) : null}
+                    </div>
+                  )
+                })
+              }
+            </list.Group>
+          )}
+        </form.AppField>
+        {chips("motive", "¿Por qué?", MOTIVE_OPTIONS)}
+        <form.AppField name="said">
+          {(field) => (
+            <field.TextareaField
+              label="Lo que dijo (opcional)"
+              rows={2}
+              maxLength={500}
+              placeholder="Por ejemplo: me quedó chica, ¿la puedo cambiar por una talla más?"
+            />
+          )}
+        </form.AppField>
+        {values.motive === "falla" ? (
+          <form.AppField name="photo">
+            {(field) => (
+              <field.Control
+                label="La foto de la falla (opcional)"
+                description="La que te mandó. Queda con el cambio."
+              >
+                {(control) => (
+                  <ImageFileField
+                    control={control}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    alt="La foto de la falla"
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+        ) : values.motive ? (
+          <form.AppField name="notChangeable">
+            {(field) => (
+              <field.SelectField
+                label="¿Es de lo que no se cambia?"
+                options={[{ value: "no", label: "No" }, ...NOT_EXCHANGED_OPTIONS]}
+              />
+            )}
+          </form.AppField>
+        ) : null}
+        {values.kind === "cambio" ? (
+          <form.AppField name="takes" mode="array">
+            {(list) => (
+              <list.Group legend="¿Qué se lleva?">
+                {() => (
+                  <div className="flex flex-col gap-3">
+                    {list.state.value.map((take, i) => {
+                      const v = variants.find((x) => x.id === take.variantId)
+                      const many = list.state.value.length > 1
+                      return (
+                        <div key={take.key} className="flex flex-col gap-3 rounded-xl border p-3">
+                          <div className="flex items-start gap-2">
+                            <form.AppField name={`takes[${i}].variantId`}>
+                              {(field) => (
+                                <field.SelectField
+                                  className="min-w-0 flex-1"
+                                  label={many ? `Se lleva ${i + 1}` : "Se lleva"}
+                                  placeholder={
+                                    sellable.isPending
+                                      ? "Cargando el catálogo…"
+                                      : "Elige la talla o el producto"
+                                  }
+                                  options={options}
+                                />
+                              )}
+                            </form.AppField>
+                            {many ? (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                type="button"
+                                className="mt-6 touch:size-11"
+                                aria-label={`Quitar lo que se lleva ${i + 1}`}
+                                onClick={() => list.removeValue(i)}
+                              >
+                                <Trash2 aria-hidden />
+                              </Button>
+                            ) : null}
+                          </div>
+                          {v ? (
+                            <div className="grid gap-3 sm:grid-cols-[6rem_minmax(0,1fr)]">
+                              <form.AppField name={`takes[${i}].quantity`}>
+                                {(field) => (
+                                  <field.TextField label="Cantidad" inputMode="numeric" />
+                                )}
+                              </form.AppField>
+                              <p className="self-end pb-2 text-sm text-muted-foreground">
+                                {v.stock === 0
+                                  ? "Agotada: Sofi ofrece lo que dice tu política."
+                                  : `De ${v.variantName === "Única" ? "este producto" : `la ${v.variantName}`} quedan ${v.stock}.`}
+                              </p>
+                            </div>
+                          ) : null}
+                        </div>
+                      )
+                    })}
+                    <Button
+                      variant="outline"
+                      type="button"
+                      className="self-start touch:min-h-11"
+                      onClick={() =>
+                        list.pushValue({ key: nextKey.current++, variantId: "", quantity: "1" })
+                      }
+                    >
+                      <Plus aria-hidden />
+                      Agregar otro producto
+                    </Button>
+                  </div>
+                )}
+              </list.Group>
+            )}
+          </form.AppField>
+        ) : null}
+        {chips("way", "¿Cómo vuelve?", WAY_OPTIONS)}
+        {values.way === "agencia" ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <form.AppField name="agency">
+              {(field) => (
+                <field.TextField label="Agencia" maxLength={60} placeholder="Shalom, Olva…" />
+              )}
+            </form.AppField>
+            <form.AppField name="agencyCity">
+              {(field) => <field.TextField label="Desde dónde" maxLength={80} />}
+            </form.AppField>
+          </div>
+        ) : null}
+        {values.way === "recojo" ? (
+          <form.AppField name="pickupOn">
+            {() => <DayField today={today} legend="Día del recojo (opcional)" />}
+          </form.AppField>
+        ) : null}
+        {check?.moneyChoice || values.wants
+          ? chips("wants", "¿Cómo quiere su dinero?", WANTS_OPTIONS, true)
+          : null}
+      </FieldGroup>
+      <section
+        aria-live="polite"
+        aria-label="Cómo queda con tu política"
+        className="flex flex-col gap-2 rounded-xl bg-surface-muted px-4 py-3 text-sm"
+      >
+        {!ready ? (
+          <p className="text-muted-foreground">
+            Marca lo que vuelve, por qué y, si es un cambio, lo que se lleva: aquí ves cómo queda
+            con tu política.
+          </p>
+        ) : previewError ? (
+          <p className="text-warning">{previewError}</p>
+        ) : !shown || settled !== key ? (
+          <p className="text-muted-foreground">Revisando con tu política…</p>
+        ) : (
+          <>
+            {check ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <Badge variant={check.inside ? "success" : "outline"}>
+                  {check.inside ? "Dentro de tu política" : "Fuera de tu política"}
+                </Badge>
+                {check.outside ? <span>{check.outside.text}</span> : null}
+              </span>
+            ) : null}
+            {shown.card ? <p>{shown.card}</p> : null}
+            {loose.length ? <p className="text-warning">{loose.join(" ")}</p> : null}
+            {check ? (
+              <p className="text-muted-foreground">
+                {check.inside
+                  ? "Al pedirlo, lo apruebas en el siguiente paso, con el día del recojo."
+                  : "Para hacerlo, decides la excepción con su motivo en el siguiente paso."}
+              </p>
+            ) : null}
+          </>
+        )}
+      </section>
+      {shown?.policy.length ? <PolicyNote lines={shown.policy} /> : null}
+    </ActionForm>
+  )
+}

@@ -15,8 +15,8 @@ import {
   firstName,
   greeting,
   HOME_KEY,
+  isCard,
   longDay,
-  type OrderToDo,
   type SetupStepState,
   type StoreHome,
   sameText,
@@ -27,7 +27,7 @@ import {
 import { storeToday } from "./lib/pedidos"
 import { money } from "./lib/tienda"
 import { useOrderDrawer } from "./pedido/cajon"
-import { pagoOf, ToDoCards } from "./pedidos"
+import { ToDoCards } from "./pedidos"
 import { StoreHeader, useMe, useStoreContext } from "./tiendas"
 
 /**
@@ -159,14 +159,17 @@ const TAGS: Record<ToDoItem["kind"], string> = {
   misma: "Clienta",
   stock: "Stock",
   reponer: "Reponer",
+  vuelta: "Cambio",
+  tema: "Reclamo",
 }
 
 function ToDo({ items, today }: { items: ToDoItem[]; today: string }) {
   const id = useId()
   const drawer = useOrderDrawer()
-  // Lo de un pedido va en tarjetas de dos filas que abren su cajón; lo demás, en su línea.
-  const orders = items.filter((item): item is OrderToDo => "orderId" in item)
-  const groups = byWhen(items.filter((item) => !("orderId" in item)))
+  // Lo de un pedido y los reclamos van en tarjetas de dos filas que abren su cajón; lo demás, en su
+  // línea.
+  const orders = items.filter(isCard)
+  const groups = byWhen(items.filter((item) => !isCard(item)))
   const [comparing, setComparing] = useState<string | null>(null)
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
@@ -183,7 +186,7 @@ function ToDo({ items, today }: { items: ToDoItem[]; today: string }) {
           items={orders}
           today={today}
           className="md:grid-cols-2 xl:grid-cols-3"
-          onOpen={(item, action) => drawer.open(item.orderId, action, pagoOf(item))}
+          onOpen={(item, action) => drawer.openItem(item, action)}
         />
       ) : null}
       {groups.map((group) => (
@@ -209,6 +212,8 @@ function lineKey(item: ToDoItem): string {
       return `misma-${item.a.id}-${item.b.id}`
     case "reponer":
       return `reponer-${item.productId}-${item.variant}`
+    case "tema":
+      return `tema-${item.topicId}`
     default:
       return `${item.kind}-${item.orderId}`
   }

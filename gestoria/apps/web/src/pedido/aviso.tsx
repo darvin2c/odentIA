@@ -41,6 +41,34 @@ export function useNoticePreview(orderId: string, ask: NoticeAsk | null) {
   })
 }
 
+/** Lo que se va a hacer con un cambio o una devolución, para el texto de su aviso. */
+export interface CaseNoticeAsk {
+  action: "aprobar" | "decidir" | "recibido" | "revision" | "devolver"
+  pickupOn?: string | null
+  decision?: "si" | "no"
+  note?: string
+  via?: "medio" | "pasarela"
+}
+
+/**
+ * El texto del aviso de un paso del cambio o la devolución, sin guardar nada: lo arma el servidor
+ * con la misma función que lo escribe (`POST …/vueltas/:caseId/aviso`).
+ */
+export function useCaseNoticePreview(caseId: string, ask: CaseNoticeAsk | null) {
+  const { store } = useStoreContext()
+  return useQuery({
+    queryKey: ["aviso-vuelta", store.id, caseId, ask],
+    queryFn: () =>
+      api<{ text: string | null }>(`/api/tiendas/${store.id}/vueltas/${caseId}/aviso`, {
+        method: "POST",
+        body: ask,
+      }),
+    enabled: ask !== null,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  })
+}
+
 /**
  * La casilla con el texto a la vista. Va dentro de `form.AppField name="notify"` con el campo común
  * (`field.CheckboxField`); esto es lo que se ve debajo cuando está marcada.

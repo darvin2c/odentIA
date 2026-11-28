@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import type { OrderToDo } from "./inicio"
-import { followText, taskOf } from "./tetoca"
+import type { OrderToDo, TopicToDo } from "./inicio"
+import { followText, ORDER_ACTIONS, taskOf } from "./tetoca"
 
 /** Lo que dice cada línea de «Te toca» y qué abre su botón: nunca actúa, abre el cajón. */
 const money = (cents: number) => `S/ ${cents / 100}`
@@ -127,6 +127,64 @@ describe("«Te toca» de un pedido", () => {
   })
 })
 
+describe("«Te toca» de un cambio, una devolución o un reclamo", () => {
+  it("la línea del caso es la del servidor, y su botón abre el paso en el cajón", () => {
+    const vuelta: OrderToDo = {
+      kind: "vuelta",
+      when: "ahora",
+      caseId: "c-1",
+      orderId: "o-7",
+      exchangeId: null,
+      number: "0147",
+      customer: "Andrea Castillo",
+      step: "aprobar",
+      label: "Aprobar",
+      title: "Cambio",
+      text: "Cambio de Andrea: 37 → 38, mismo precio, lo recoge el repartidor. Dentro de tu política.",
+      photoId: null,
+      at: "2026-11-27T14:38:00Z",
+    }
+    expect(taskOf(vuelta, money, today)).toEqual({
+      text: vuelta.text,
+      button: "Aprobar",
+      action: "aprobar",
+    })
+    // Cada paso del caso es una acción del cajón, con el mismo nombre.
+    for (const step of ["aprobar", "decidir", "recibir", "revisar", "devolver"] as const) {
+      const task = taskOf({ ...vuelta, step, label: "Botón" }, money, today)
+      expect(task.action).toBe(step)
+      expect(ORDER_ACTIONS).toContain(task.action)
+    }
+    expect(
+      taskOf({ ...vuelta, step: "devolver", label: "Ya lo devolví" }, money, today).button,
+    ).toBe("Ya lo devolví")
+  })
+
+  it("un reclamo dice de quién, de qué pedido y lo que dijo; sin pedido, también se abre", () => {
+    const tema: TopicToDo = {
+      kind: "tema",
+      when: "hoy",
+      topicId: "t-1",
+      orderId: "o-9",
+      number: "0152",
+      customer: "Lorena Díaz",
+      reason: "La caja llegó aplastada.",
+      said: "la caja vino toda chancada",
+      photoId: null,
+      at: "2026-11-28T10:00:00Z",
+    }
+    expect(taskOf(tema, money, today)).toEqual({
+      text: "Reclamo de Lorena (pedido 0152): La caja llegó aplastada. «la caja vino toda chancada» Míralo y ciérralo con lo que se resolvió.",
+      button: "Ver el reclamo",
+      action: "tema",
+    })
+    expect(
+      taskOf({ ...tema, orderId: null, number: null, customer: null, said: null }, money, today)
+        .text,
+    ).toBe("Reclamo: La caja llegó aplastada. Míralo y ciérralo con lo que se resolvió.")
+  })
+})
+
 describe("lo que pasa cuando no le toca a quien mira", () => {
   it("«Sigue solo» si lo mueve gestorIA o Sofi; «Falta» si es otra persona del equipo", () => {
     const next = { name: "Sofi", when: "Hoy", at: null, step: null }
@@ -147,5 +205,21 @@ describe("lo que pasa cuando no le toca a quien mira", () => {
     expect(followText({ step: "anulado", cancelReason: "Se arrepintió", missing: [] }).text).toBe(
       "Anulado: Se arrepintió",
     )
+  })
+
+  it("un entregado con su cambio o devolución dice cómo va", () => {
+    const delivered = { step: "entregado" as const, cancelReason: null, missing: [] }
+    const kase = { id: "c-1", kind: "devolucion" as const, stage: "Devolución por revisar" }
+    expect(followText({ ...delivered, cases: [{ ...kase, state: "recibido" }] })).toEqual({
+      label: "Falta",
+      text: "Devolución por revisar.",
+    })
+    expect(
+      followText({ ...delivered, cases: [{ ...kase, state: "aprobado", stage: "Por recoger" }] }),
+    ).toEqual({ label: "Sigue solo", text: "Por recoger." })
+    expect(followText({ ...delivered, cases: [{ ...kase, state: "cerrado" }] }).text).toBe(
+      "la devolución terminó.",
+    )
+    expect(followText({ ...delivered, cases: [] }).text).toBe("Entregado.")
   })
 })

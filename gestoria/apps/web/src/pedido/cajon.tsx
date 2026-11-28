@@ -28,13 +28,17 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import { api } from "../lib/api"
+import type { CardToDo } from "../lib/inicio"
 import { STEP } from "../lib/pasos"
 import { NOT_SHIPPED, type OrderDetail, storeToday } from "../lib/pedidos"
 import { followText, ORDER_ACTIONS, type OrderAction, taskOf } from "../lib/tetoca"
 import { money } from "../lib/tienda"
+import { caseOpen } from "../lib/vueltas"
 import { useStoreContext } from "../tiendas"
 import { ActionPanel } from "./acciones"
 import { Balance, Cart, Customer, Delivery, Origin, Steps } from "./partes"
+import { TopicPanel, useTopic } from "./tema"
+import { CaseBlocks } from "./vuelta"
 
 /**
  * El cajón «pedido + lo que toca» (lienzo de Pedidos, decisiones 12, 13 y 30): UNO para toda la
@@ -51,9 +55,11 @@ import { Balance, Cart, Customer, Delivery, Origin, Steps } from "./partes"
  *   fijos abajo (el pie del cajón).
  * - Una acción nueva se suma en `ORDER_ACTIONS` (`lib/tetoca.ts`), en `ActionPanel`
  *   (`acciones.tsx`) y, si es una corrección a mano, en `correctionsOf`.
+ * - Un cambio o una devolución va con su caso (`?caso=`), y un reclamo con su tema (`?tema=`); un
+ *   reclamo sin pedido abre el cajón solo con el tema.
  */
 
-const KEYS = ["pedido", "hacer", "pago", "luego"] as const
+const KEYS = ["pedido", "hacer", "pago", "luego", "caso", "tema"] as const
 
 export interface OrderDrawerSearch {
   pedido?: string
@@ -61,6 +67,10 @@ export interface OrderDrawerSearch {
   pago?: string
   /** Lo que se vuelve a abrir al terminar (confirmar un pago desde «Entregado»). */
   luego?: OrderAction
+  /** El cambio o la devolución de la acción (aprobar, decidir, «Ya llegó», revisar, devolver). */
+  caso?: string
+  /** El reclamo. */
+  tema?: string
 }
 
 /** Lo que el cajón lee de la dirección (`validateSearch` de la tienda). */
@@ -76,7 +86,19 @@ export function orderDrawerSearch(search: Record<string, unknown>): OrderDrawerS
     ...(ORDER_ACTIONS.includes(text(search.luego) as OrderAction)
       ? { luego: text(search.luego) as OrderAction }
       : {}),
+    ...(text(search.caso) ? { caso: text(search.caso) } : {}),
+    ...(text(search.tema) ? { tema: text(search.tema) } : {}),
   }
+}
+
+type Extra = Pick<OrderDrawerSearch, "pago" | "luego" | "caso" | "tema">
+
+/** Lo que una línea de «Te toca» abre además de su pedido: su pago, su caso o su reclamo. */
+export function extraOf(item: CardToDo | null): Extra {
+  if (item?.kind === "pago") return { pago: item.paymentId }
+  if (item?.kind === "vuelta") return { caso: item.caseId }
+  if (item?.kind === "tema") return { tema: item.topicId }
+  return {}
 }
 
 /** Si el cajón lo abrió esta pantalla (agregó un paso al historial): al cerrar, se vuelve atrás. */
@@ -99,11 +121,22 @@ export function useOrderDrawer() {
         return { ...next, ...patch }
       },
     } as Parameters<typeof navigate>[0])
-  type Extra = Pick<OrderDrawerSearch, "pago" | "luego">
+  const open = (orderId: string, action?: OrderAction, extra: Extra = {}) => {
+    openedHere = true
+    go({ pedido: orderId, ...(action ? { hacer: action } : {}), ...extra }, false)
+  }
   return {
-    open: (orderId: string, action?: OrderAction, extra: Extra = {}) => {
-      openedHere = true
-      go({ pedido: orderId, ...(action ? { hacer: action } : {}), ...extra }, false)
+    open,
+    /**
+     * Lo que abre una línea de «Te toca»: su pedido con lo que toca (su pago, su caso o su
+     * reclamo); un reclamo sin pedido, solo con el tema.
+     */
+    openItem: (item: CardToDo, action: OrderAction | undefined) => {
+      if (item.orderId) open(item.orderId, action, extraOf(item))
+      else if (item.kind === "tema") {
+        openedHere = true
+        go({ tema: item.topicId }, false)
+      }
     },
     /** Otra acción del mismo pedido (del ⋯, «Deshacer» un pago): sin otro paso en el historial. */
     switchTo: (orderId: string, action: OrderAction | undefined, extra: Extra = {}) =>
@@ -140,13 +173,18 @@ export function OrderDrawerHost() {
   const { orderId: page } = useParams({ strict: false }) as { orderId?: string }
   const drawer = useOrderDrawer()
   const orderId = search.pedido ?? (search.hacer ? page : undefined)
-  if (!orderId) return null
+  if (!orderId)
+    return search.tema ? (
+      <TopicDrawer key={search.tema} topicId={search.tema} onClose={drawer.close} />
+    ) : null
   return (
     <OrderDrawer
       key={orderId}
       orderId={orderId}
       action={search.hacer}
       paymentId={search.pago}
+      caseId={search.caso}
+      topicId={search.tema}
       then={search.luego}
       onClose={drawer.close}
     />
@@ -177,6 +215,16 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
   const deliveries = can("entregas")
   const exchange = order.exchangeOf !== null
   add("cambiar", "Cambiar el pedido", notShipped && !exchange && can("ventas.atender"))
+  // Entregado no se corrige: se pide un cambio o una devolución, con la política de la tienda.
+  add(
+    "pedir_vuelta",
+    "Pedir un cambio o devolución",
+    order.state === "entregado" &&
+      !exchange &&
+      !order.test &&
+      order.returnable.length > 0 &&
+      can("ventas.atender"),
+  )
   add("pasar", "Pasar a…", notShipped && deliveries)
   add(
     "repartidor",
@@ -220,13 +268,14 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
 /* ------------------------------------------------------------------------ el cajón */
 
 interface DrawerContext {
-  orderId: string
+  /** Null: un reclamo sin pedido. */
+  orderId: string | null
   /** Donde van los botones de la acción: el pie fijo (celular) o bajo la acción (escritorio). */
   buttons: HTMLElement | null
   /** Volver a lo que toca; null si la acción abierta ya es lo que toca. */
   back: (() => void) | null
   /** Pasar a otra acción del mismo pedido. */
-  go: (action: OrderAction, extra?: Pick<OrderDrawerSearch, "pago" | "luego">) => void
+  go: (action: OrderAction, extra?: Extra) => void
   /** Hecho: se cierra el cajón y se vuelve a donde estaba (o a lo que seguía, `luego`). */
   done: () => void
   /** Se cambió de acción dentro del cajón: la nueva lleva el foco a su título. */
@@ -435,12 +484,16 @@ export function OrderDrawer({
   orderId,
   action: asked,
   paymentId,
+  caseId: askedCase,
+  topicId,
   then,
   onClose,
 }: {
   orderId: string
   action?: OrderAction
   paymentId?: string
+  caseId?: string
+  topicId?: string
   then?: OrderAction
   onClose: () => void
 }) {
@@ -452,12 +505,18 @@ export function OrderDrawer({
   const [buttons, setButtons] = useState<HTMLElement | null>(null)
   const [dirty, setDirty] = useState(false)
   // Lo que se abrió primero: al cambiar de acción, la nueva lleva el foco a su título.
-  const first = useRef(`${asked ?? ""}-${paymentId ?? ""}`)
+  const opened = `${asked ?? ""}-${paymentId ?? ""}-${askedCase ?? ""}-${topicId ?? ""}`
+  const first = useRef(opened)
   const order = detail.data
   const m = (cents: number) => money(cents, store.currency)
   const task = order?.toDo ? taskOf(order.toDo, m, storeToday(store.timeZone)) : null
   const main = task?.action ?? undefined
   const action = asked ?? main
+  // El caso de la acción: el de la dirección, el de lo que toca o el que sigue abierto.
+  const caseId =
+    askedCase ??
+    (order?.toDo?.kind === "vuelta" ? order.toDo.caseId : undefined) ??
+    order?.cases.find((c) => caseOpen(c.state))?.id
   const corrections = order ? correctionsOf(order, can) : []
   const context: DrawerContext = {
     orderId,
@@ -465,7 +524,7 @@ export function OrderDrawer({
     back: action && action !== main ? () => drawer.switchTo(orderId, main) : null,
     go: (next, extra) => drawer.switchTo(orderId, next, extra),
     done: then ? () => drawer.switchTo(orderId, then) : onClose,
-    switched: first.current !== `${asked ?? ""}-${paymentId ?? ""}`,
+    switched: first.current !== opened,
     setDirty,
   }
   const title = order ? `${order.customerName} · ${order.number}` : "Pedido"
@@ -494,10 +553,12 @@ export function OrderDrawer({
       />
       {action ? (
         <ActionPanel
-          key={`${action}-${paymentId ?? ""}`}
+          key={`${action}-${paymentId ?? ""}-${caseId ?? ""}-${topicId ?? ""}`}
           order={order}
           action={action}
           paymentId={paymentId}
+          caseId={caseId}
+          topicId={topicId}
         />
       ) : null}
       {/* En escritorio, los botones van aquí, bajo la acción; en el celular, fijos al pie. */}
@@ -532,16 +593,24 @@ export function OrderDrawer({
   )
 }
 
-/** El pedido, a la izquierda del cajón: los pasos, el carrito, el saldo, la entrega y la clienta. */
+/**
+ * El pedido, a la izquierda del cajón: los pasos, su cambio o devolución (si tiene), el carrito, el
+ * saldo, la entrega y la clienta.
+ */
 function OrderSide({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const drawer = useInDrawer()
   return (
     <>
       <Steps order={order} compact />
+      <CaseBlocks order={order} />
       <Cart order={order} />
       {order.state !== "anulado" ? (
-        <Balance order={order} onUndo={(pago) => drawer.go("deshacer", { pago })} />
+        <Balance
+          order={order}
+          onUndo={(pago) => drawer.go("deshacer", { pago })}
+          onRefund={() => drawer.go("devolucion")}
+        />
       ) : null}
       <Delivery order={order} />
       <Customer order={order} />
@@ -556,5 +625,44 @@ function OrderSide({ order }: { order: OrderDetail }) {
         Ver la página del pedido
       </Button>
     </>
+  )
+}
+
+/**
+ * Un reclamo sin pedido (lo anotó Sofi en una conversación sin compra): el mismo cajón, solo con el
+ * tema, su historia y «Cerrar el tema».
+ */
+function TopicDrawer({ topicId, onClose }: { topicId: string; onClose: () => void }) {
+  const isMobile = useIsMobile()
+  const topic = useTopic(topicId).data
+  const [buttons, setButtons] = useState<HTMLElement | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const context: DrawerContext = {
+    orderId: null,
+    buttons,
+    back: null,
+    go: () => {},
+    done: onClose,
+    switched: false,
+    setDirty,
+  }
+  return (
+    <DetailDrawer
+      open
+      dock={false}
+      size="lg"
+      title={topic?.customer ? `Reclamo · ${topic.customer}` : "Reclamo"}
+      description={topic ? topic.reason : undefined}
+      isDirty={dirty}
+      onClose={onClose}
+      footer={isMobile && !topic?.closed ? <div ref={setButtons} className="w-full" /> : undefined}
+    >
+      <Drawer.Provider value={context}>
+        <div className="flex flex-col gap-4">
+          <TopicPanel topicId={topicId} />
+          {isMobile ? null : <div ref={setButtons} className="empty:hidden" />}
+        </div>
+      </Drawer.Provider>
+    </DetailDrawer>
   )
 }

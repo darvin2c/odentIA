@@ -1,0 +1,207 @@
+import { Badge, cn, toast } from "@odentia/ui"
+import { ErrorState, LoadingState, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Bot, MessageCircle, Sparkles, UserRound } from "lucide-react"
+import type { ReactNode } from "react"
+import { z } from "zod"
+import { api } from "../lib/api"
+import { firstName, HOME_KEY } from "../lib/inicio"
+import { TOPIC_KEY, type Topic } from "../lib/vueltas"
+import { Photo } from "../piezas"
+import { useStoreContext } from "../tiendas"
+import { ActionForm, useInDrawer } from "./cajon"
+import { stamp } from "./partes"
+
+/**
+ * Un reclamo (lienzo de Pedidos, tablero 10): Sofi lo anota como tema de la conversación
+ * (`anotar_reclamo`, `conversation_topic`) y sigue contestando; lo que la clienta pregunta después lo
+ * suma al tema. Aquí se ve todo: el motivo, lo que dijo, la foto del producto del pedido (si tiene)
+ * y la historia; quien atiende lo cierra con lo que se resolvió, escrito. Sofi no cierra temas.
+ */
+
+/** El reclamo, con su historia. */
+export function useTopic(topicId: string) {
+  const { store } = useStoreContext()
+  return useQuery({
+    queryKey: TOPIC_KEY(store.id, topicId),
+    queryFn: async () =>
+      (await api<{ topic: Topic }>(`/api/tiendas/${store.id}/temas/${topicId}`)).topic,
+  })
+}
+
+const AUTHOR: Record<
+  Topic["messages"][number]["author"],
+  { Icon: typeof Bot; tone: string; mine: boolean }
+> = {
+  cliente: { Icon: MessageCircle, tone: "bg-muted", mine: false },
+  sofi: { Icon: Sparkles, tone: "bg-primary-soft text-primary-soft-foreground", mine: true },
+  persona: { Icon: UserRound, tone: "bg-secondary text-secondary-foreground", mine: true },
+  sistema: { Icon: Bot, tone: "bg-muted text-muted-foreground", mine: true },
+}
+
+const closeSchema = z.object({
+  resolution: z
+    .string()
+    .trim()
+    .min(3, "Escribe lo que se resolvió, con al menos 3 letras")
+    .max(300, "Máximo 300 caracteres"),
+})
+
+/** El reclamo a la derecha del cajón (o solo, si no tiene pedido), con «Cerrar el tema». */
+export function TopicPanel({ topicId }: { topicId: string }) {
+  const { store } = useStoreContext()
+  const detail = useTopic(topicId)
+  const topic = detail.data
+  if (detail.isError)
+    return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
+  if (!topic) return <LoadingState message="Cargando el reclamo…" />
+  const who = topic.customer ? firstName(topic.customer) : "La clienta"
+  const history = (
+    <div className="flex flex-col gap-3">
+      {topic.order?.photoId ? (
+        <Photo
+          storeId={store.id}
+          photoId={topic.order.photoId}
+          alt={`El producto del pedido ${topic.order.number}`}
+          className="aspect-[4/3] w-full rounded-xl"
+          expand
+        />
+      ) : null}
+      <div className="flex flex-col gap-1.5 rounded-xl border p-3 text-sm">
+        <span className="flex flex-wrap items-center gap-2">
+          <b>El motivo</b>
+          <span className="text-xs text-muted-foreground">
+            Lo anotó {topic.createdBy} · {stamp(topic.createdAt, store.timeZone)}
+          </span>
+        </span>
+        <span>{topic.reason}</span>
+        {topic.said ? (
+          <span className="rounded-lg bg-muted px-3 py-2 text-[13px] [overflow-wrap:anywhere]">
+            <span className="sr-only">{who} escribió: </span>«{topic.said}»
+          </span>
+        ) : null}
+      </div>
+      {topic.messages.length ? (
+        <section aria-label="La historia del reclamo" className="flex flex-col gap-2">
+          <h4 className="text-sm font-semibold">La historia</h4>
+          <ol className="flex flex-col gap-2">
+            {topic.messages.map((message) => {
+              const author = AUTHOR[message.author]
+              const name =
+                message.author === "cliente"
+                  ? who
+                  : message.author === "sofi"
+                    ? "Sofi"
+                    : message.author === "persona"
+                      ? "Tu equipo"
+                      : "gestorIA"
+              return (
+                <li
+                  key={message.id}
+                  className={cn("flex flex-col gap-1", author.mine ? "items-end" : "items-start")}
+                >
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <author.Icon aria-hidden className="size-3.5" />
+                    <b className="font-medium text-foreground">{name}</b>
+                    {stamp(message.at, store.timeZone)}
+                    {message.asked ? <Badge variant="outline">Sofi lo sumó al tema</Badge> : null}
+                  </span>
+                  <span
+                    className={cn(
+                      "max-w-[85%] rounded-2xl px-3 py-1.5 text-[13px] [overflow-wrap:anywhere]",
+                      author.tone,
+                      author.mine ? "rounded-tr-sm" : "rounded-tl-sm",
+                    )}
+                  >
+                    {message.text}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+        </section>
+      ) : null}
+    </div>
+  )
+  if (topic.closed)
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-0.5">
+          <h3 className="font-heading text-base font-semibold">Reclamo de {who}</h3>
+          <p className="text-sm text-muted-foreground">
+            Cerrado por {topic.closed.name} · {stamp(topic.closed.at, store.timeZone)}
+          </p>
+        </div>
+        <p className="rounded-xl bg-success-soft px-3 py-2 text-sm">
+          <b>Lo que se resolvió: </b>
+          {topic.closed.resolution}
+        </p>
+        {history}
+      </div>
+    )
+  if (!store.permissions.includes("ventas.atender"))
+    return (
+      <div className="flex flex-col gap-4">
+        <h3 className="font-heading text-base font-semibold">Reclamo de {who}</h3>
+        {history}
+      </div>
+    )
+  return <CloseTopic topic={topic} who={who} history={history} />
+}
+
+/** «Cerrar el tema», con lo que se resolvió escrito: queda con el nombre de quien lo cierra. */
+function CloseTopic({ topic, who, history }: { topic: Topic; who: string; history: ReactNode }) {
+  const { store } = useStoreContext()
+  const drawer = useInDrawer()
+  const queryClient = useQueryClient()
+  const close = useMutation({
+    mutationFn: (resolution: string) =>
+      api<{ topic: Topic }>(`/api/tiendas/${store.id}/temas/${topic.id}/cerrar`, {
+        method: "POST",
+        body: { resolution },
+      }),
+    onSuccess: () => {
+      // El cajón se cierra enseguida: «Te toca» y la lista se ponen al día detrás.
+      void Promise.all(
+        [TOPIC_KEY(store.id, topic.id), HOME_KEY(store.id), ["pedidos", store.id]].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      )
+    },
+  })
+  const form = useAppForm({
+    defaultValues: { resolution: "" },
+    validators: { onSubmit: closeSchema },
+    onSubmit: async ({ value }) => {
+      await close.mutateAsync(value.resolution.trim())
+      toast.success("Tema cerrado.")
+      drawer.done()
+    },
+  })
+  const surface = useFormSurface(form)
+  return (
+    <ActionForm
+      {...surface}
+      title={`Reclamo de ${who}`}
+      description={
+        topic.order
+          ? `Del pedido ${topic.order.number}. Sofi sigue contestando; lo cierras tú con lo que se resolvió.`
+          : "Sofi sigue contestando; lo cierras tú con lo que se resolvió."
+      }
+      submitLabel="Cerrar el tema"
+    >
+      {history}
+      <form.AppField name="resolution">
+        {(field) => (
+          <field.TextareaField
+            label="Lo que se resolvió"
+            rows={3}
+            maxLength={300}
+            placeholder="Por ejemplo: le cambiamos la caja y le pedimos disculpas"
+            description="Queda escrito en el tema, con tu nombre."
+          />
+        )}
+      </form.AppField>
+    </ActionForm>
+  )
+}

@@ -2,11 +2,8 @@ import {
   Button,
   Field,
   FieldDescription,
-  FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSet,
   Input,
   Select,
   SelectContent,
@@ -249,42 +246,6 @@ function DayButtons({
         className="min-w-44"
       />
     </div>
-  )
-}
-
-/**
- * Hoy, mañana u otro día, fuera de un formulario de `useAppForm` (lo usa «Cambio o devolución»):
- * con su nombre y su error.
- */
-export function DayChoice({
-  today,
-  value,
-  onChange,
-  error,
-  label = "Día de entrega",
-}: {
-  today: string
-  value: string
-  onChange: (day: string) => void
-  error?: string
-  label?: string
-}) {
-  const id = useId()
-  return (
-    <FieldSet
-      data-invalid={error ? true : undefined}
-      aria-describedby={error ? `${id}-error` : undefined}
-    >
-      <FieldLegend variant="label">{label}</FieldLegend>
-      <DayButtons
-        today={today}
-        value={value}
-        onChange={onChange}
-        invalid={Boolean(error)}
-        describedBy={error ? `${id}-error` : undefined}
-      />
-      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
-    </FieldSet>
   )
 }
 

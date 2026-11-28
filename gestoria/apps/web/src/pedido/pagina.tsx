@@ -8,10 +8,10 @@ import {
   CalendarClock,
   Check,
   PencilLine,
+  Repeat,
   RotateCcw,
   UserRound,
 } from "lucide-react"
-import { ExchangeAction } from "../cambios"
 import { OrderPageSkeleton } from "../components/skeletons/pedido"
 import { ApiError } from "../lib/api"
 import { CHANNELS, type OrderDetail, storeToday } from "../lib/pedidos"
@@ -22,6 +22,7 @@ import { StepBadge } from "../piezas"
 import { useStoreContext } from "../tiendas"
 import { correctionsOf, useOrder, useOrderDrawer } from "./cajon"
 import { Balance, Cart, Customer, Delivery, FollowUp, Links, Origin, Steps, stamp } from "./partes"
+import { CaseBlocks } from "./vuelta"
 
 /**
  * La página del pedido (lienzo de Pedidos, tablero 4; decisiones 23, 27 y 28), en
@@ -78,6 +79,7 @@ const ICONS: Partial<Record<OrderAction, typeof Ban>> = {
   anular: Ban,
   no_entregado: RotateCcw,
   entregado: Check,
+  pedir_vuelta: Repeat,
 }
 
 function OrderView({ order }: { order: OrderDetail }) {
@@ -91,14 +93,16 @@ function OrderView({ order }: { order: OrderDetail }) {
   const { balance } = order
   const left = (
     <>
+      <CaseBlocks order={order} />
       <Cart order={order} />
       {order.state !== "anulado" ? (
-        <Balance order={order} onUndo={(pago) => drawer.open(order.id, "deshacer", { pago })} />
+        <Balance
+          order={order}
+          onUndo={(pago) => drawer.open(order.id, "deshacer", { pago })}
+          onRefund={() => drawer.open(order.id, "devolucion")}
+        />
       ) : null}
       <Delivery order={order} />
-      {order.state === "entregado" && order.returnable.length > 0 && can("ventas.atender") ? (
-        <ExchangeAction order={order} />
-      ) : null}
     </>
   )
   const extras = (
@@ -161,7 +165,7 @@ function OrderView({ order }: { order: OrderDetail }) {
         {task ? (
           <Button
             className="min-h-11 shrink-0 self-start sm:min-h-10 sm:self-auto"
-            onClick={() => drawer.open(order.id, task.action ?? undefined)}
+            onClick={() => order.toDo && drawer.openItem(order.toDo, task.action ?? undefined)}
           >
             {task.button}
           </Button>

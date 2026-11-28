@@ -1,6 +1,7 @@
 import type { MyStore } from "./api"
 import { CONFIG_PATH } from "./configuracion"
 import type { DeliveryType } from "./tienda"
+import type { CaseStep } from "./vueltas"
 
 /**
  * Lo que la pantalla sabe de Inicio (lienzo «gestorIA como odentIA», tableros 5 y 16): lo arma el
@@ -87,6 +88,45 @@ export type ToDoItem =
       slot: string | null
       deliverOn: string | null
     }
+  /**
+   * Un cambio o una devolución que le toca a quien mira (aprobar, decidir la excepción, «Ya llegó»,
+   * revisar o devolver el dinero): abre el cajón del pedido entregado con el caso.
+   */
+  | {
+      kind: "vuelta"
+      when: "ahora"
+      caseId: string
+      /** El pedido entregado. */
+      orderId: string
+      /** El pedido del cambio, si ya se aprobó. */
+      exchangeId: string | null
+      /** El número del entregado («0147»). */
+      number: string
+      customer: string
+      step: CaseStep
+      /** El texto del botón: «Aprobar», «Decidir», «Ya llegó», «Revisar», «Ya lo devolví»… */
+      label: string
+      /** «Cambio», «Cambio por falla» o «Devolución». */
+      title: string
+      /** La línea del caso, ya armada: «Cambio de Andrea: 37 → 38…». */
+      text: string
+      /** La foto del producto que vuelve. */
+      photoId: string | null
+      at: string
+    }
+  /** Un reclamo que Sofi anotó como tema: lo mira una persona y lo cierra con lo que se resolvió. */
+  | {
+      kind: "tema"
+      when: "hoy"
+      topicId: string
+      orderId: string | null
+      number: string | null
+      customer: string | null
+      reason: string
+      said: string | null
+      photoId: string | null
+      at: string
+    }
   | {
       kind: "reponer"
       when: "sin_apuro"
@@ -133,6 +173,16 @@ export const HOME_KEY = (storeId: string) => ["inicio", storeId]
 
 /** Lo de «Te toca» que es de un pedido: abre el cajón de ese pedido con lo que toca. */
 export type OrderToDo = Extract<ToDoItem, { orderId: string }>
+
+/** Un reclamo de «Te toca»: abre su cajón, con el pedido si tiene. */
+export type TopicToDo = Extract<ToDoItem, { kind: "tema" }>
+
+/** Lo de «Te toca» que va en tarjeta y abre el cajón: lo de un pedido y los reclamos. */
+export type CardToDo = OrderToDo | TopicToDo
+
+/** Si una línea de «Te toca» va en tarjeta (abre el cajón) o en su línea (Caja, reponer…). */
+export const isCard = (item: ToDoItem): item is CardToDo =>
+  item.kind === "tema" || "orderId" in item
 
 /** «?desde=inicio»: el apartado que se abrió desde los primeros pasos ofrece volver. */
 export const FROM_HOME = { desde: "inicio" } as const

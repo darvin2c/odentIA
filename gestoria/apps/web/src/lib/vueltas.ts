@@ -1,0 +1,493 @@
+import { firstName } from "./inicio"
+import { dayName, type OrderState } from "./pedidos"
+import type { NotExchanged } from "./politica"
+
+/**
+ * Los cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11):
+ * lo que la pantalla sabe del caso, como lo arma el servidor (`apps/api/src/vueltas.ts`). Si está
+ * dentro de la política, lo que se cobra o se devuelve, sus pasos y lo que le toca a quien mira
+ * vienen hechos: aquí solo se dice con palabras. Los reclamos (`conversation_topic`) también.
+ */
+
+export type CaseKind = "cambio" | "devolucion"
+export type CaseState =
+  | "solicitado"
+  | "aprobado"
+  | "rechazado"
+  | "recibido"
+  | "revisado"
+  | "cerrado"
+export type CaseMotive = "chica" | "grande" | "falla" | "no_quiere" | "otro_modelo" | "color"
+export type CaseWay = "recojo" | "tienda" | "agencia"
+export type CaseOutcome = "vender" | "danado" | "garantia"
+/** Lo que le toca a una persona en un caso: el nombre de su acción en el cajón del pedido. */
+export type CaseStep = "aprobar" | "decidir" | "recibir" | "revisar" | "devolver"
+
+/** La evaluación con la política (`checkPolicy`): la de hoy mientras espera, lo acordado después. */
+export interface CaseCheck {
+  inside: boolean
+  /** Por qué queda fuera, con sus números: «Pasó el plazo: 12 días de 7». */
+  outside: { code: string; text: string } | null
+  days: number
+  limitDays: number
+  fault: boolean
+  shippingPayer: "tienda" | "clienta"
+  shippingCents: number
+  chargedCents: number
+  differenceCents: number
+  /** Lo que la clienta paga: la diferencia y su envío. */
+  dueCents: number
+  /** Lo que vuelve a la clienta. */
+  moneyCents: number
+  money: "medio" | "saldo" | null
+  /** La política deja elegir y ella todavía no eligió. */
+  moneyChoice: boolean
+  moneyWhen: "revisar" | "recoger" | "falla_foto"
+  /** Lo que pidió no está: lo que Sofi ofrece, en el orden de la política. */
+  noStock: ("otra" | "saldo" | "devolucion")[] | null
+  creditMonths: number | null
+}
+
+/** Un paso del caso, con quién y cuándo (`casePathOf`). */
+export interface CasePathItem {
+  step: "solicitado" | "aprobado" | "vuelve" | "revisado" | "final"
+  label: string
+  status: "hecho" | "ahora" | "falta" | "no_llego"
+  done: { name: string; at: string; text: string | null } | null
+  next: { name: string; when: string } | null
+}
+
+export type CaseToDo =
+  | { kind: "aprobar"; label: string }
+  | { kind: "decidir"; label: string }
+  | { kind: "recibir"; label: string }
+  | { kind: "revisar"; label: string }
+  | { kind: "devolver"; label: string; viaPasarela: boolean }
+
+export interface ReturnCase {
+  id: string
+  kind: CaseKind
+  /** «Cambio», «Cambio por falla» o «Devolución». */
+  title: string
+  /** Cómo va, en dos palabras («Cambio por aprobar», «Por recoger»). */
+  stage: string
+  state: CaseState
+  motive: CaseMotive
+  motiveText: string
+  /** Lo que escribió la clienta. */
+  said: string | null
+  notChangeable: NotExchanged | null
+  /** El pedido entregado. */
+  order: { id: string; number: string }
+  /** El pedido del cambio o de la devolución, desde que se aprobó. */
+  exchange: { id: string; number: string; state: OrderState } | null
+  customer: { id: string | null; name: string }
+  conversationId: string | null
+  returns: {
+    variantId: string
+    name: string
+    quantity: number
+    unitCents: number
+    outcome: CaseOutcome | null
+    outcomeNote: string | null
+    photoId: string | null
+  }[]
+  takes: {
+    variantId: string
+    name: string
+    quantity: number
+    unitCents: number
+    short: boolean
+    photoId: string | null
+  }[]
+  way: CaseWay
+  agency: string | null
+  agencyCity: string | null
+  tracking: string | null
+  pickup: { on: string | null; courierName: string | null; slot: string | null }
+  check: CaseCheck | null
+  /** Lo que no se pudo evaluar, campo por campo. */
+  problems: Record<string, string> | null
+  /** Lo que Sofi le dice a la clienta con la política. */
+  sofi: string | null
+  /** La frase de «Te toca» («Cambio de Andrea: 37 → 38, mismo precio…»). */
+  card: string | null
+  insists: boolean
+  exception: boolean
+  decisionNote: string | null
+  receivedNote: string | null
+  photos: { id: string; kind: "falla" | "recojo"; at: string }[]
+  path: CasePathItem[]
+  toDo: CaseToDo | null
+  currency: string
+  approver: "persona" | "sofi"
+  /** Las líneas de la política, para «Según tu política…». */
+  policy: string[]
+  /** El saldo a favor que dejó. */
+  credit: { cents: number; expiresAt: string | null } | null
+  /** La devolución por la pasarela que no terminó. */
+  refund: {
+    attempt: "enviando" | "en_duda" | "rechazada"
+    note: string | null
+    cents: number
+  } | null
+  /** El medio con que se pagó el entregado («Yape», «Link de pago»). */
+  paymentName: string
+}
+
+/** Lo que se envía para pedir un cambio o una devolución (y para su vista previa). */
+export interface CaseRequest {
+  kind: CaseKind
+  motive: CaseMotive
+  said: string | null
+  notChangeable: NotExchanged | null
+  returns: { variantId: string; quantity: number }[]
+  takes: { variantId: string; quantity: number }[]
+  way: CaseWay
+  agency: string | null
+  agencyCity: string | null
+  wants: "medio" | "saldo" | null
+  pickupOn: string | null
+}
+
+/** Cómo quedaría el caso, sin guardarlo (`POST …/pedidos/:orderId/vueltas/vista`). */
+export interface CasePreview {
+  check: CaseCheck | null
+  sofi: string | null
+  card: string | null
+  problems: Record<string, string> | null
+  approver: "persona" | "sofi"
+  policy: string[]
+}
+
+/** Un reclamo que Sofi anotó como tema de la conversación. */
+export interface Topic {
+  id: string
+  reason: string
+  said: string | null
+  createdAt: string
+  /** «Sofi». */
+  createdBy: string
+  closed: { name: string; at: string; resolution: string } | null
+  conversationId: string
+  customer: string | null
+  order: { id: string; number: string; photoId: string | null } | null
+  messages: {
+    id: string
+    author: "cliente" | "sofi" | "persona" | "sistema"
+    text: string
+    at: string
+    /** Lo sumó Sofi al tema. */
+    asked: boolean
+  }[]
+}
+
+export const CASE_KEY = (storeId: string, caseId: string) => ["vuelta", storeId, caseId]
+export const TOPIC_KEY = (storeId: string, topicId: string) => ["tema", storeId, topicId]
+
+const option = <T extends string>(value: T, label: string) => ({ value, label })
+
+export const KIND_OPTIONS = [
+  option("cambio", "Un cambio"),
+  option("devolucion", "Su dinero (devolución)"),
+] as const
+
+export const MOTIVE_OPTIONS = [
+  option("chica", "Le queda chica"),
+  option("grande", "Le queda grande"),
+  option("falla", "Vino fallado"),
+  option("no_quiere", "Ya no lo quiere"),
+  option("otro_modelo", "Prefiere otro modelo"),
+  option("color", "Prefiere otro color"),
+] as const
+
+export const WAY_OPTIONS = [
+  option("recojo", "Lo recoge el repartidor"),
+  option("tienda", "Lo trae a la tienda"),
+  option("agencia", "Por agencia"),
+] as const
+
+export const WANTS_OPTIONS = [
+  option("saldo", "Saldo a favor"),
+  option("medio", "Por el mismo medio"),
+] as const
+
+/** Lo que pasa con cada cosa que volvió al revisarla, y lo que queda en el kardex. */
+export const OUTCOMES: Record<CaseOutcome, { label: string; kardex: string }> = {
+  vender: { label: "Se puede vender", kardex: "Entra al stock como «devolución» en el kardex." },
+  danado: { label: "Dañado", kardex: "No vuelve al stock: sale como «dañado» en el kardex." },
+  garantia: {
+    label: "Garantía con el proveedor",
+    kardex: "No vuelve al stock: sale como «garantía con el proveedor» en el kardex.",
+  },
+}
+
+export const OUTCOME_OPTIONS = (Object.keys(OUTCOMES) as CaseOutcome[]).map((value) =>
+  option(value, OUTCOMES[value].label),
+)
+
+const NO_STOCK_WORDS: Record<NonNullable<CaseCheck["noStock"]>[number], string> = {
+  otra: "otra talla o color",
+  saldo: "saldo a favor",
+  devolucion: "la devolución",
+}
+
+const WHEN_WORDS: Record<CaseCheck["moneyWhen"], string> = {
+  revisar: "después de recibir y revisar",
+  recoger: "al recoger",
+  falla_foto: "al aprobar, por la falla con su foto",
+}
+
+/** El tono del caso en una lista: abierto (ámbar), terminado (verde) o no se hizo (gris). */
+export function caseTone(state: CaseState): "warning" | "success" | "outline" {
+  if (state === "cerrado") return "success"
+  if (state === "rechazado") return "outline"
+  return "warning"
+}
+
+/** Si el caso sigue abierto (le falta algo). */
+export const caseOpen = (state: CaseState) => state !== "cerrado" && state !== "rechazado"
+
+/** «Cambio C-0147» o «Devolución D-0140»: el caso con el número del pedido entregado. */
+export function caseName(kase: Pick<ReturnCase, "title" | "kind" | "order">): string {
+  return `${kase.title} ${kase.kind === "cambio" ? "C" : "D"}-${kase.order.number}`
+}
+
+const sentence = (text: string) => (/[.!?…»]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`)
+
+/** «12 may. 2027», del día de un vencimiento. */
+function dateText(iso: string): string {
+  return new Intl.DateTimeFormat("es-PE", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(Date.parse(`${iso.slice(0, 10)}T12:00:00Z`))
+}
+
+/** Cómo vuelve, en una frase: quién lo recoge y cuándo, o por dónde llega. */
+export function wayText(kase: ReturnCase, today: string): string {
+  const n = firstName(kase.customer.name)
+  if (kase.way === "tienda") return `${n} lo trae a la tienda`
+  if (kase.way === "agencia")
+    return `Por ${kase.agency ?? "agencia"}${kase.agencyCity ? ` desde ${kase.agencyCity}` : ""}${kase.tracking ? `, N.º ${kase.tracking}` : ""}`
+  const when = [kase.pickup.on ? dayName(kase.pickup.on, today) : null, kase.pickup.slot]
+    .filter(Boolean)
+    .join(", ")
+  return `${kase.pickup.courierName ?? "El repartidor"} lo recoge${
+    kase.kind === "cambio" && kase.takes.length > 0
+      ? " en el mismo viaje del cambio"
+      : " (un viaje solo para recoger)"
+  }${when ? ` · ${when}` : ""}`
+}
+
+/** Lo que pasa con la devolución por la pasarela que no terminó. */
+export function refundText(
+  refund: NonNullable<ReturnCase["refund"]>,
+  money: (cents: number) => string,
+): string {
+  const m = money(refund.cents)
+  switch (refund.attempt) {
+    case "enviando":
+      return `La pasarela está devolviendo ${m}: espera su respuesta.`
+    case "en_duda":
+      return `No se sabe si la pasarela devolvió ${m}. Míralo en el panel de la pasarela antes de seguir.`
+    case "rechazada":
+      return `La pasarela no devolvió ${m}${refund.note ? `: ${refund.note}` : ""}.`
+  }
+}
+
+/**
+ * Las filas del caso (como `VueltaBloque` del prototipo): por qué, la política, lo que vuelve y lo
+ * que sale, el dinero, cómo vuelve, quién paga el envío y lo que se decidió al revisar. Todo sale
+ * del servidor; aquí solo se dice.
+ */
+export function caseRows(
+  kase: ReturnCase,
+  money: (cents: number) => string,
+  today: string,
+): [string, string][] {
+  const n = firstName(kase.customer.name)
+  const check = kase.check
+  const rows: [string, string][] = []
+  const items = (lines: { name: string; quantity: number; unitCents: number }[]) =>
+    lines
+      .map(
+        (l) =>
+          `${l.name}${l.quantity > 1 ? ` × ${l.quantity}` : ""} (${money(l.unitCents * l.quantity)})`,
+      )
+      .join(", ")
+  rows.push([
+    "Por qué",
+    [
+      kase.motiveText,
+      kase.photos.some((p) => p.kind === "falla") ? "mandó foto" : null,
+      kase.said ? `«${kase.said}»` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  ])
+  if (check)
+    rows.push([
+      "Política",
+      check.outside
+        ? `${sentence(check.outside.text)}${kase.exception ? ` Excepción${kase.decisionNote ? `: «${kase.decisionNote}»` : ""}.` : ""}`
+        : check.fault
+          ? `Dentro de la garantía: ${check.days} días de ${check.limitDays}.`
+          : `Dentro: ${check.days} días de ${check.limitDays}.`,
+    ])
+  else if (kase.problems && Object.keys(kase.problems).length > 0)
+    rows.push(["Falta", Object.values(kase.problems).map(sentence).join(" ")])
+  if (kase.state === "rechazado" && !kase.exception && kase.decisionNote)
+    rows.push(["No se hizo", `«${kase.decisionNote}»`])
+  if (kase.returns.length) rows.push(["Vuelve", items(kase.returns)])
+  if (kase.takes.length)
+    rows.push([
+      "Sale",
+      `${items(kase.takes)}${kase.exchange ? ` · pedido ${kase.exchange.number}` : ""}`,
+    ])
+  if (check?.noStock?.length) {
+    const short = kase.takes.filter((t) => t.short).map((t) => t.name)
+    rows.push([
+      "Sin stock",
+      `No hay ${short.length ? short.join(", ") : "lo que pidió"}. Sofi ofrece, en orden: ${check.noStock.map((o) => NO_STOCK_WORDS[o]).join(", ")}.`,
+    ])
+  }
+  if (check && check.dueCents > 0)
+    rows.push(["Diferencia", `${money(check.dueCents)} por cobrar en el pedido del cambio`])
+  if (check && check.moneyCents > 0)
+    rows.push(
+      check.moneyChoice
+        ? [
+            "Su dinero",
+            `${money(check.moneyCents)} · ${n} elige: saldo a favor o por ${kase.paymentName}`,
+          ]
+        : check.money === "saldo"
+          ? ["A su favor", `${money(check.moneyCents)} · saldo a favor para su próxima compra`]
+          : [
+              "Se le devuelve",
+              `${money(check.moneyCents)} · por ${kase.paymentName}, ${WHEN_WORDS[check.moneyWhen]}`,
+            ],
+    )
+  rows.push(["Cómo vuelve", wayText(kase, today)])
+  if (check)
+    rows.push([
+      "Envío de vuelta",
+      check.shippingPayer === "tienda"
+        ? "Lo pone la tienda"
+        : `Lo paga ${n}${check.shippingCents > 0 ? ` (${money(check.shippingCents)})` : ""}`,
+    ])
+  if (kase.receivedNote) rows.push(["Cómo llegó", kase.receivedNote])
+  const reviewed = kase.returns.filter((r) => r.outcome !== null)
+  if (reviewed.length)
+    rows.push([
+      "Revisión",
+      reviewed
+        .map((r) => {
+          const outcome = OUTCOMES[r.outcome as CaseOutcome]
+          return `${kase.returns.length > 1 ? `${r.name}: ` : ""}${outcome.label}${r.outcomeNote ? ` · ${r.outcomeNote}` : ""}. ${outcome.kardex}`
+        })
+        .join(" "),
+    ])
+  if (kase.credit)
+    rows.push([
+      "Saldo a favor",
+      `${money(kase.credit.cents)} para su próxima compra${kase.credit.expiresAt ? `, hasta el ${dateText(kase.credit.expiresAt)}` : ""}`,
+    ])
+  if (kase.refund) rows.push(["El dinero", refundText(kase.refund, money)])
+  return rows
+}
+
+/** Lo que sigue después de revisar, según lo acordado: el saldo a favor, el dinero o nada más. */
+export function afterReviewText(kase: ReturnCase, money: (cents: number) => string): string {
+  const check = kase.check
+  const n = firstName(kase.customer.name)
+  if (!check?.moneyCents) return "No hay dinero que devolver."
+  const m = money(check.moneyCents)
+  if (check.money === "saldo")
+    return `gestorIA deja ${m} a favor de ${n}: se descuenta solo en su próxima compra.`
+  return `Después toca devolverle ${m} por ${kase.paymentName}.`
+}
+
+/** El cuerpo de «Pedir…» y de su vista previa, sin campos vacíos. */
+export function requestBody(values: {
+  kind: CaseKind
+  motive: CaseMotive
+  said: string
+  notChangeable: string
+  back: { variantId: string; checked: boolean; quantity: string }[]
+  takes: { variantId: string; quantity: string }[]
+  way: CaseWay
+  agency: string
+  agencyCity: string
+  wants: string
+  pickupOn: string
+}): CaseRequest {
+  const agency = values.way === "agencia"
+  return {
+    kind: values.kind,
+    motive: values.motive,
+    said: values.said.trim() || null,
+    notChangeable:
+      values.motive !== "falla" && values.notChangeable && values.notChangeable !== "no"
+        ? (values.notChangeable as NotExchanged)
+        : null,
+    returns: values.back
+      .filter((b) => b.checked)
+      .map((b) => ({ variantId: b.variantId, quantity: Number(b.quantity) || 0 })),
+    takes:
+      values.kind === "cambio"
+        ? values.takes
+            .filter((t) => t.variantId)
+            .map((t) => ({ variantId: t.variantId, quantity: Number(t.quantity) || 0 }))
+        : [],
+    way: values.way,
+    agency: agency ? values.agency.trim() || null : null,
+    agencyCity: agency ? values.agencyCity.trim() || null : null,
+    wants: values.wants === "medio" || values.wants === "saldo" ? values.wants : null,
+    pickupOn: values.way === "recojo" && values.pickupOn ? values.pickupOn : null,
+  }
+}
+
+/**
+ * Lo que dice la historia del pedido de cada paso del caso (`order_event` «vuelta», `detail.paso`).
+ * Lo demás de la línea (el motivo, el monto, el pedido) lo suma la historia.
+ */
+export function caseEventText(detail: Record<string, unknown>): string {
+  const refund = detail.tipo === "devolucion"
+  const the = refund ? "la devolución" : "el cambio"
+  switch (detail.paso) {
+    case "solicitado":
+      return refund ? "Pidió una devolución" : "Pidió un cambio"
+    case "aprobado":
+      return detail.sola ? `Aprobó ${the} sola, dentro de tu política` : `Aprobó ${the}`
+    case "rechazado":
+      return `No hizo ${the}`
+    case "por_aprobar":
+      return `Dejó ${the} para que lo apruebe una persona`
+    case "armado":
+      return refund ? "Armó el pedido de la devolución" : "Armó el pedido del cambio"
+    case "recibido":
+      return "Anotó que llegó lo que vuelve"
+    case "anulado":
+      return `No se hizo ${the}: se anuló su pedido`
+    case "revisado":
+      return "Revisó lo que volvió"
+    case "saldo":
+      return "Dejó el saldo a favor"
+    case "cerrado":
+      return refund ? "Terminó la devolución" : "Terminó el cambio"
+    case "foto":
+      return detail.foto === "recojo" ? "Subió la foto de cómo llegó" : "Subió la foto de la falla"
+    case "dinero_devuelto":
+      return "Anotó el dinero devuelto"
+    case "devolucion_pedida":
+      return "Pidió la devolución del dinero a la pasarela"
+    case "devolucion_rechazada":
+      return "La pasarela no devolvió el dinero"
+    case "devolucion_en_duda":
+      return "No se sabe si la pasarela devolvió el dinero"
+    default:
+      return refund ? "La devolución" : "El cambio"
+  }
+}

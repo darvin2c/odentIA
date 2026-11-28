@@ -3,7 +3,6 @@ import { LoadingState, useAppForm, useFormSurface } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { MoneyInput } from "../campos"
 import { DeliveryStepForm, useDeliveryAction } from "../entregas"
@@ -18,10 +17,12 @@ import {
   readMoney,
 } from "../lib/tienda"
 import { NewOrderSheet } from "../pedidos"
-import { Photo, ReceiptImage, shrinkPhoto } from "../piezas"
+import { ImageFileField, Photo, ReceiptImage, shrinkPhoto } from "../piezas"
 import { useStoreContext } from "../tiendas"
 import { ActionButtons, ActionForm, useInDrawer } from "./cajon"
 import { ConfirmPayment } from "./confirmar"
+import { TopicPanel } from "./tema"
+import { CaseAction, RequestCase } from "./vuelta"
 
 /**
  * Lo que toca, a la derecha del cajón (lienzo de Pedidos, decisiones 13, 30 y 31): cada acción con
@@ -33,10 +34,16 @@ export function ActionPanel({
   order,
   action,
   paymentId,
+  caseId,
+  topicId,
 }: {
   order: OrderDetail
   action: OrderAction
   paymentId?: string
+  /** El cambio o la devolución de la acción (`?caso=`). */
+  caseId?: string
+  /** El reclamo (`?tema=`). */
+  topicId?: string
 }) {
   const drawer = useInDrawer()
   switch (action) {
@@ -69,7 +76,32 @@ export function ActionPanel({
       return <Receipt order={order} />
     case "link":
       return <PaymentLink order={order} />
+    case "pedir_vuelta":
+      return <RequestCase order={order} />
+    case "aprobar":
+    case "decidir":
+    case "recibir":
+    case "revisar":
+    case "devolver":
+      return caseId ? (
+        <CaseAction order={order} caseId={caseId} action={action} />
+      ) : (
+        <Gone text="Ese cambio o devolución ya no está. Cierra y vuelve a abrir el pedido." />
+      )
+    case "devolucion":
+      return <RefundOrder order={order} />
+    case "tema":
+      return topicId ? (
+        <TopicPanel topicId={topicId} />
+      ) : (
+        <Gone text="Ese reclamo ya no está. Cierra y vuelve a abrir el pedido." />
+      )
   }
+}
+
+/** Lo que se abrió ya no está (otro lo resolvió, o la dirección quedó vieja). */
+function Gone({ text }: { text: string }) {
+  return <p className="text-sm text-muted-foreground">{text}</p>
 }
 
 /* ------------------------------------------------------------------------------ empacar */
@@ -330,7 +362,6 @@ function Receipt({ order }: { order: OrderDetail }) {
   const queryClient = useQueryClient()
   const due = order.balance.dueCents
   const { methods, isPending } = useMethodsFor(order, "comprobante")
-  const fileInput = useRef<HTMLInputElement>(null)
   const save = useDeliveryAction(order.id)
   const form = useAppForm({
     defaultValues: {
@@ -375,14 +406,6 @@ function Receipt({ order }: { order: OrderDetail }) {
     },
   })
   const surface = useFormSurface(form, { fieldMap: { amountCents: "amount", captura: "file" } })
-  const file = useStore(form.store, (s) => s.values.file)
-  const [preview, setPreview] = useState<string | null>(null)
-  useEffect(() => {
-    if (!file) return setPreview(null)
-    const next = URL.createObjectURL(file)
-    setPreview(next)
-    return () => URL.revokeObjectURL(next)
-  }, [file])
   return (
     <ActionForm
       {...surface}
@@ -433,46 +456,12 @@ function Receipt({ order }: { order: OrderDetail }) {
               description="Queda guardada con el pedido para revisarla después."
             >
               {(control) => (
-                <>
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="sr-only"
-                    tabIndex={-1}
-                    aria-hidden
-                    onChange={(e) => field.handleChange(e.target.files?.[0] ?? null)}
-                  />
-                  {preview ? (
-                    <img
-                      src={preview}
-                      alt="La captura elegida"
-                      className="max-h-56 w-fit rounded-lg border object-contain"
-                    />
-                  ) : null}
-                  <div className="flex gap-2">
-                    <Button
-                      {...control.props}
-                      variant="outline"
-                      type="button"
-                      onClick={() => fileInput.current?.click()}
-                    >
-                      {field.state.value ? "Elegir otra" : "Elegir la imagen"}
-                    </Button>
-                    {field.state.value ? (
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        onClick={() => {
-                          field.handleChange(null)
-                          if (fileInput.current) fileInput.current.value = ""
-                        }}
-                      >
-                        Quitar
-                      </Button>
-                    ) : null}
-                  </div>
-                </>
+                <ImageFileField
+                  control={control}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  alt="La captura elegida"
+                />
               )}
             </field.Control>
           )}
@@ -546,5 +535,96 @@ function PaymentLink({ order }: { order: OrderDetail }) {
         )}
       </ActionButtons>
     </div>
+  )
+}
+
+/* --------------------------------------------------------------- anotar la devolución */
+
+/** Lo que el servidor señala en `amountCents` es del campo «Devolver». */
+const REFUND_FIELDS = { amountCents: "amount" }
+
+/**
+ * «Anotar la devolución»: lo que sobra de un pedido sin cambio ni devolución con la política (un
+ * pago doble, un cambio de antes) se devuelve fuera de gestorIA, desde la app del medio, y aquí se
+ * anota cuánto y con qué. Queda con el nombre de quien lo anota. Lo de un caso se devuelve en su
+ * caso («Ya lo devolví» o por la pasarela).
+ */
+function RefundOrder({ order }: { order: OrderDetail }) {
+  const { store } = useStoreContext()
+  const cur = store.currency
+  const drawer = useInDrawer()
+  const over = order.balance.overCents
+  const lists = useQuery({
+    queryKey: ["pagos-y-entregas", store.id],
+    queryFn: () =>
+      api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
+        `/api/tiendas/${store.id}/pagos-y-entregas`,
+      ),
+  })
+  const methods = (lists.data?.payments ?? []).filter((m) => m.isActive && m.collection !== "link")
+  // Sin elegir, el del pedido o el primero: el mismo que se anota.
+  const proposed = methods.find((m) => m.name === order.paymentName)?.id || methods[0]?.id || ""
+  const action = useDeliveryAction(order.id, drawer.done)
+  const form = useAppForm({
+    defaultValues: { amount: moneyInput(over, cur), methodId: "" },
+    validators: {
+      onSubmit: z.object({
+        amount: z
+          .string()
+          .refine((text) => Boolean(readMoney(text, cur)), "Escribe cuánto devolviste"),
+        methodId: z.string(),
+      }),
+    },
+    onSubmit: async ({ value }) => {
+      await action.mutateAsync({
+        path: "devolucion",
+        body: {
+          amountCents: readMoney(value.amount, cur),
+          methodId: value.methodId || proposed || null,
+        },
+        done: "Devolución anotada",
+      })
+    },
+  })
+  const surface = useFormSurface(form, { fieldMap: REFUND_FIELDS })
+  const chosen = useStore(form.store, (s) => s.values.methodId) || proposed
+  const chosenName = methods.find((m) => m.id === chosen)?.name
+  return (
+    <ActionForm
+      {...surface}
+      isLoading={lists.isPending}
+      title="Anotar la devolución"
+      description={`gestorIA no mueve el dinero: anota lo que devolviste${chosenName ? ` desde tu app de ${chosenName}` : ""}. Queda con tu nombre.`}
+      submitLabel="Anotar la devolución"
+    >
+      <FieldGroup>
+        <form.AppField name="amount">
+          {(field) => (
+            <field.Control label="Devolver" description={`Sobran ${money(over, cur)}.`}>
+              {(control) => (
+                <MoneyInput
+                  control={control}
+                  currency={cur}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  className="max-w-44"
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        {methods.length > 1 ? (
+          <form.AppField name="methodId">
+            {(field) => (
+              <field.SelectField
+                label="Con qué lo devolviste"
+                placeholder={methods.find((m) => m.id === proposed)?.name}
+                options={methods.map((m) => ({ value: m.id, label: m.name }))}
+              />
+            )}
+          </form.AppField>
+        ) : null}
+      </FieldGroup>
+    </ActionForm>
   )
 }

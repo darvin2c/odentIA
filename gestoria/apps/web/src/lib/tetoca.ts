@@ -1,4 +1,4 @@
-import type { OrderToDo } from "./inicio"
+import type { CardToDo } from "./inicio"
 import { dayName, type OrderDetail } from "./pedidos"
 
 /**
@@ -25,6 +25,18 @@ export type OrderAction =
   | "deshacer"
   | "captura"
   | "link"
+  /** Pedir un cambio o una devolución de un pedido entregado (el ⋯). */
+  | "pedir_vuelta"
+  /** Lo que toca en un cambio o una devolución (`?caso=`): el mismo nombre que su paso. */
+  | "aprobar"
+  | "decidir"
+  | "recibir"
+  | "revisar"
+  | "devolver"
+  /** «Anotar la devolución»: el dinero que sobra de un pedido sin caso (un pago doble). */
+  | "devolucion"
+  /** Un reclamo (`?tema=`): su historia y «Cerrar el tema». */
+  | "tema"
 
 export const ORDER_ACTIONS: readonly OrderAction[] = [
   "confirmar",
@@ -41,6 +53,14 @@ export const ORDER_ACTIONS: readonly OrderAction[] = [
   "deshacer",
   "captura",
   "link",
+  "pedir_vuelta",
+  "aprobar",
+  "decidir",
+  "recibir",
+  "revisar",
+  "devolver",
+  "devolucion",
+  "tema",
 ]
 
 export interface Task {
@@ -57,8 +77,8 @@ const first = (name: string) => name.trim().split(/\s+/)[0] ?? name
 /** «Olva» de «Olva Courier»: el nombre corto de la agencia, para el botón. */
 const shortAgency = (agency: string | null) => agency?.trim().split(/\s+/)[0] ?? "la agencia"
 
-/** Lo que toca hacer con ese pedido, en una frase, con su botón. */
-export function taskOf(item: OrderToDo, money: (cents: number) => string, today: string): Task {
+/** Lo que toca hacer con ese pedido (o ese reclamo), en una frase, con su botón. */
+export function taskOf(item: CardToDo, money: (cents: number) => string, today: string): Task {
   const day = (date: string | null) => (date ? dayName(date, today) : "hoy")
   switch (item.kind) {
     case "pago": {
@@ -111,6 +131,15 @@ export function taskOf(item: OrderToDo, money: (cents: number) => string, today:
         button: "Ver el pedido",
         action: null,
       }
+    // La línea del caso la arma el servidor con la política (`cardText`); su botón, también.
+    case "vuelta":
+      return { text: item.text, button: item.label, action: item.step }
+    case "tema":
+      return {
+        text: `Reclamo${item.customer ? ` de ${first(item.customer)}` : ""}${item.number ? ` (pedido ${item.number})` : ""}: ${item.reason.replace(/\.$/, "")}.${item.said ? ` «${item.said}»` : ""} Míralo y ciérralo con lo que se resolvió.`,
+        button: "Ver el reclamo",
+        action: "tema",
+      }
   }
 }
 
@@ -119,7 +148,10 @@ export function taskOf(item: OrderToDo, money: (cents: number) => string, today:
  * «Sigue solo» si lo mueve gestorIA, Sofi, la pasarela, la clienta o el repartidor; si lo mueve
  * otra persona del equipo (un pago que confirma quien puede), «Falta».
  */
-export function followText(order: Pick<OrderDetail, "step" | "missing" | "cancelReason">): {
+export function followText(
+  order: Pick<OrderDetail, "step" | "missing" | "cancelReason"> &
+    Partial<Pick<OrderDetail, "cases">>,
+): {
   label: string
   text: string
 } {
@@ -128,6 +160,18 @@ export function followText(order: Pick<OrderDetail, "step" | "missing" | "cancel
       label: "Sigue solo",
       text: order.cancelReason ? `Anulado: ${order.cancelReason}` : "Anulado.",
     }
+  // Un entregado con su cambio o devolución dice cómo va: lo que espera a una persona es «Falta»;
+  // el recojo y lo terminado siguen solos.
+  const kase = order.cases?.[0]
+  if (order.step === "entregado" && kase) {
+    const what = kase.kind === "cambio" ? "el cambio" : "la devolución"
+    if (kase.state === "cerrado") return { label: "Sigue solo", text: `${what} terminó.` }
+    if (kase.state === "rechazado") return { label: "Sigue solo", text: `${what} no se hizo.` }
+    return {
+      label: kase.state === "aprobado" ? "Sigue solo" : "Falta",
+      text: `${kase.stage}.`,
+    }
+  }
   if (order.step === "entregado") return { label: "Sigue solo", text: "Entregado." }
   const next = order.missing[0]
   if (!next) return { label: "Sigue solo", text: "Avanza solo." }
