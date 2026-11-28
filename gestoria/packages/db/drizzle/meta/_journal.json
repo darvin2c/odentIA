@@ -498,6 +498,20 @@
       "when": 1795893086870,
       "tag": "0086_reglas_el_pedido_por_dentro",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1795898407110,
+      "tag": "0087_gestoria_reparto",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1795898408245,
+      "tag": "0088_reglas_gestoria_reparto",
+      "breakpoints": true
     }
   ]
 }

@@ -298,6 +298,11 @@ export const STORE_EVENT_ACTIONS = [
   "repartidor.agregado",
   "repartidor.cambiado",
   "repartidor.quitado",
+  // gestorIA Reparto (tablero 23): la invitación de un solo uso, quien la aceptó y quien dejó la
+  // tienda desde su app.
+  "repartidor.invitado",
+  "repartidor.unido",
+  "repartidor.dejo",
   // El WhatsApp de la tienda: se conectó o se desconectó su número (B2).
   "configuracion.whatsapp",
 ] as const
@@ -1718,8 +1723,13 @@ export const storeCourier = pgTable(
     storeId: uuid("store_id").notNull(),
     /** Como lo ve la tienda; con `user_id`, el de su cuenta al elegirlo. */
     name: text("name").notNull(),
-    /** Su cuenta: la de una persona del equipo y, más adelante, la del repartidor que se unió. */
+    /** Su cuenta: la de una persona del equipo o la del repartidor de fuera que aceptó su invitación. */
     userId: text("user_id"),
+    /**
+     * Cuándo el de fuera aceptó su invitación a gestorIA Reparto (tablero 23) y quedó enlazado a su
+     * cuenta. Null: del equipo (reparte mientras sea del equipo) o sin la app.
+     */
+    linkedAt: timestamp("linked_at", { withTimezone: true }),
     isActive: boolean("is_active").notNull().default(true),
     /** Su celular en E.164, para escribirle por WhatsApp (el de fuera; el del equipo tiene su cuenta). */
     phone: text("phone"),
@@ -3975,5 +3985,144 @@ export const argosBrief = pgTable(
     ),
     index("argos_brief_week_idx").on(table.storeId, table.weekOf, table.state),
     index("argos_brief_conversation_idx").on(table.storeId, table.conversationId, table.createdAt),
+  ],
+)
+
+/* ------------------------------------------------------------------ gestorIA Reparto */
+
+/**
+ * El perfil del repartidor en gestorIA Reparto (tablero 23 del lienzo principal): uno por persona,
+ * para todas sus tiendas. Su foto, su nombre y su moto con placa: lo que la tienda ve de él y, el
+ * día de la entrega, la clienta («Te lo lleva Kevin»). Nunca su teléfono. La foto va al bucket de
+ * gestorIA (ADR 0236), aquí solo su carpeta.
+ */
+export const courierProfile = pgTable(
+  "courier_profile",
+  {
+    userId: text("user_id").primaryKey(),
+    name: text("name").notNull(),
+    /** Con qué reparte, como lo dice él: «Moto Honda roja». */
+    vehicle: text("vehicle").notNull().default(""),
+    /** Su placa, en mayúsculas: «1234-5A». */
+    plate: text("plate").notNull().default(""),
+    photoKey: text("photo_key"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "courier_profile_check",
+      sql`char_length(btrim(${table.name})) between 1 and 80 and char_length(${table.vehicle}) <= 60 and ${table.plate} ~ '^[A-Z0-9-]{0,10}$' and (${table.photoKey} is null or ${table.photoKey} ~ '^[a-z0-9/-]{1,200}$')`,
+    ),
+    foreignKey({
+      name: "courier_profile_user_fkey",
+      columns: [table.userId],
+      foreignColumns: [accountCopy.userId],
+    }),
+  ],
+)
+
+/**
+ * La invitación de un repartidor de fuera a gestorIA Reparto (tablero 23; sobre ADR 0235): un link
+ * de un solo uso, de esa tienda, que vence en 7 días. El código no se guarda: solo su huella
+ * (SHA-256), y el link se ve una vez, al hacerlo. Quien lo abre con su cuenta queda enlazado a ese
+ * repartidor (`store_courier.user_id`). No cambia: se hace otra, que anula la anterior.
+ */
+export const courierInvitation = pgTable(
+  "courier_invitation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    courierId: uuid("courier_id").notNull(),
+    codeHash: text("code_hash").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** La última vez que se abrió el WhatsApp con ella, y quién: nunca que llegó. */
+    sharedAt: timestamp("shared_at", { withTimezone: true }),
+    sharedBy: text("shared_by"),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedBy: text("accepted_by"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedBy: text("revoked_by"),
+  },
+  (table) => [
+    check(
+      "courier_invitation_check",
+      sql`${table.codeHash} ~ '^[0-9a-f]{64}$' and ${table.expiresAt} > ${table.createdAt} and ((${table.sharedAt} is null) = (${table.sharedBy} is null)) and (${table.acceptedAt} is null or ${table.acceptedBy} is not null) and (${table.revokedAt} is null or ${table.revokedBy} is not null) and (${table.acceptedAt} is null or ${table.revokedAt} is null)`,
+    ),
+    uniqueIndex("courier_invitation_code_uidx").on(table.codeHash),
+    // Una sola abierta por repartidor: hacer otra anula la anterior.
+    uniqueIndex("courier_invitation_open_uidx")
+      .on(table.courierId)
+      .where(sql`accepted_at is null and revoked_at is null`),
+    foreignKey({
+      name: "courier_invitation_courier_fkey",
+      columns: [table.storeId, table.courierId],
+      foreignColumns: [storeCourier.storeId, storeCourier.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/** Las fotos que toma el repartidor y no son de un pago: el comprobante de la agencia. */
+export const ORDER_PHOTO_KINDS = ["agencia"] as const
+export type OrderPhotoKind = (typeof ORDER_PHOTO_KINDS)[number]
+
+/**
+ * Una foto del pedido tomada en la calle (gestorIA Reparto): va al bucket de gestorIA (ADR 0236),
+ * aquí su carpeta. Solo se agrega; al borrar el pedido, la base anota la carpeta para borrarla.
+ */
+export const orderPhoto = pgTable(
+  "order_photo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    orderId: uuid("order_id").notNull(),
+    kind: text("kind").$type<OrderPhotoKind>().notNull(),
+    objectKey: text("object_key").notNull(),
+    contentType: text("content_type").$type<PhotoType>().notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "order_photo_check",
+      sql`${inList("kind", ORDER_PHOTO_KINDS)} and ${inList("content_type", PHOTO_TYPES)} and ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$' and ${table.sizeBytes} between 1 and 8000000`,
+    ),
+    foreignKey({
+      name: "order_photo_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    index("order_photo_order_idx").on(table.orderId, table.createdAt),
+  ],
+)
+
+/** Lo que el repartidor marca desde su app; cada vez con la clave que manda la app. */
+export const COURIER_ACTIONS = ["salio", "entregado", "captura", "agencia"] as const
+export type CourierActionKind = (typeof COURIER_ACTIONS)[number]
+
+/**
+ * Lo que marcó el repartidor, por la clave que manda su app (gestorIA Reparto funciona con poca
+ * señal: guarda lo marcado y lo envía al volver). La clave se anota en la misma transacción que la
+ * operación del pedido: si la respuesta se perdió y la app lo manda otra vez, no se hace dos veces.
+ */
+export const courierAction = pgTable(
+  "courier_action",
+  {
+    key: uuid("key").primaryKey(),
+    userId: text("user_id").notNull(),
+    storeId: uuid("store_id").notNull(),
+    orderId: uuid("order_id").notNull(),
+    kind: text("kind").$type<CourierActionKind>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("courier_action_kind_check", inList("kind", COURIER_ACTIONS)),
+    foreignKey({
+      name: "courier_action_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
   ],
 )
