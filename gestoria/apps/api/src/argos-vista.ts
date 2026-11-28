@@ -51,7 +51,7 @@ import { inStore, StoreError } from "./tiendas.js"
  * - Con `argos.decidir` (Dueño y Administrador): cambiar las reglas y el modo de cada campaña
  *   («Sale solo», «Pedirme permiso», «Pausar»), dar el sí a un encargo que espera, quitar a una
  *   clienta de un encargo y pasar el presupuesto de Meta del mes. Una persona solo decide, a su
- *   nombre: la base no le deja escribir encargos (`0055_reglas_argos_hace_el_marketing.sql`).
+ *   nombre: la base no le deja escribir encargos (`0070_reglas_argos_hace_el_marketing.sql`).
  * - En la ficha de la clienta (`ventas.atender`): lo que Argos le encargó a Sofi y cómo terminó, y
  *   cuántos mensajes van esta semana frente al tope; sin costos ni presupuesto. Lo que costaría
  *   escribirle hoy, solo con `reportes.ver`.

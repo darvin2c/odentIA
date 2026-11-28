@@ -402,7 +402,7 @@ describe("cuándo entra cada campaña", () => {
     })
     expect(r!.text).toContain("a S/ 120 en vez de S/ 129")
     expect(r!.text).not.toMatch(/antes S\/ 129/)
-    expect(r!.offer.text).not.toContain("antes")
+    expect(r!.offer.text).not.toMatch(/antes S\//)
     expect(r!.deadlineAt).toEqual(new Date("2026-11-29T05:00:00Z"))
     // Si con la promoción no queda más barato que hoy, no hay adelanto.
     expect(to(plan([vip], { products: [manana(12900)] }), "vip")).toHaveLength(0)

@@ -64,7 +64,7 @@ import { BOUGHT_STATES } from "./sofi.js"
  * de cumplir antes de escribirse y, con Sofi apagada, todo lo que no se escribió.
  *
  * Lo que decide una persona (el sí, quitar a una clienta) lo guarda la API (`argos-vista.ts`) y la
- * base lo permite solo así (`0055_reglas_argos_hace_el_marketing.sql` y el disparador de `0058`).
+ * base lo permite solo así (`0070_reglas_argos_hace_el_marketing.sql` con su disparador).
  * La vuelta y una persona pueden tocar el mismo encargo a la vez: cada cambio de estado de la vuelta
  * lleva `where state = <el que leyó>` y, si cambió, lo deja como lo dejó la persona.
  *

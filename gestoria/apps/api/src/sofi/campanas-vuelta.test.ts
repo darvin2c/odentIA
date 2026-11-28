@@ -435,7 +435,9 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
       state: "cerrado",
       endReason: "Pagó su pedido",
     })
-    expect(stats.detail[0]).toMatchObject({ customerId: teresa.customerId, result: "compro" })
+    expect(
+      (stats.detail as Json[]).find((d) => d.briefId === brief!.id),
+    ).toMatchObject({ result: "compro" })
     // Si el mensaje fue hace más de 7 días, no es venta de la campaña.
     await db.ownerDb
       .update(argosBrief)
@@ -595,6 +597,8 @@ describe("el presupuesto, el permiso y el horario", () => {
       sendState: "en_cola",
     })
     expect((await reglas()).status).toBe(200)
+    // Lo que pasó el presupuesto vale el mes: lo siguiente empieza sin él.
+    await db.ownerDb.update(argosSettings).set({ budgetExtraCents: 0 })
   })
 
   it("«Pedirme permiso»: espera el sí; Ventas y soporte no lo dan; el Dueño sí, a su nombre", async () => {
@@ -723,7 +727,7 @@ describe("el presupuesto, el permiso y el horario", () => {
     let waited = false
     for (let i = 0; i < 100 && !waited; i += 1) {
       const [row] = await db.ownerDb.execute<{ n: number }>(
-        sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock'`,
+        sql`select count(*)::int as n from pg_locks where not granted`,
       )
       waited = Number(row?.n ?? 0) > 0
       if (!waited) await sleep(100)

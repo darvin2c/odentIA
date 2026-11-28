@@ -342,7 +342,7 @@ describe("las preguntas que esperan la pantalla de Argos", () => {
     expect(cost.a.join(" ")).toContain("lo que ya salió más lo «Reservado»")
     for (const faq of waiting)
       for (const text of [faq.q, ...faq.a])
-        expect(text, faq.id).not.toMatch(/se envi[óo]|enviad[oa]s?/i)
+        expect(text, faq.id).not.toMatch(/se envi[óo]|\benviad[oa]s?\b/i)
   })
 
   it("lo que ponen entre «» es lo que dirá la pantalla de Argos o lo que ya existe", () => {

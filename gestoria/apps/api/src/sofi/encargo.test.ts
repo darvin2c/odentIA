@@ -334,7 +334,7 @@ describe("Sofi con el encargo", () => {
     expect(reply.text).toContain("S/ 159")
 
     const args = {
-      lineas: [{ variante_id: ids.t37, cantidad: 1, precio_unitario: 149 }],
+      lineas: [{ variante_id: ids.t37, cantidad: 1, precio_unitario: 154 }],
       entrega_id: ids.recojo,
       pago_id: ids.yape,
     }
@@ -344,14 +344,14 @@ describe("Sofi con el encargo", () => {
       () => ({ toolCalls: [toolCall("cotizar", args)] }),
       () => ({
         content:
-          "A ese precio no llego, pero te la dejo en S/ 149 si la pagas a tiempo. ¿La anoto?",
+          "A ese precio no llego, pero te la dejo en S/ 154 si la pagas a tiempo. ¿La anoto?",
       }),
     )
     await write(
       conversationId,
       "ya, anótala",
       () => ({ toolCalls: [toolCall("armar_pedido", { ...args, nombre: "Rocío Salas" })] }),
-      () => ({ content: "Listo, Rocío: S/ 149. Yapea al 987 654 321 y mándame la captura." }),
+      () => ({ content: "Listo, Rocío: S/ 154. Yapea al 987 654 321 y mándame la captura." }),
     )
     const orders = await db.ownerDb
       .select()
@@ -359,7 +359,8 @@ describe("Sofi con el encargo", () => {
       .where(eq(saleOrder.conversationId, conversationId))
     const made = orders.find((o) => o.createdBy === SOFI_ACTOR)
     expect(made?.argosBriefId).toBe(briefId)
-    expect(made?.totalCents).toBe(14900)
+    // La primera oferta cede como mucho la mitad (#744), también con encargo.
+    expect(made?.totalCents).toBe(15400)
     // El precio vence con el encargo (6 horas), no 24 horas después.
     expect(made?.priceExpiresAt?.getTime()).toBe(deadline.getTime())
   })

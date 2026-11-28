@@ -23,7 +23,7 @@ import { moneyText } from "./herramientas.js"
  *   sigue siendo mensaje del cliente.
  * - La clienta nunca habla con Argos: le responde a Sofi. Ningún texto para ella nombra a Argos,
  *   la campaña ni el motivo con sus datos internos.
- * - Sofi lee los encargos y no los cambia (`0055_reglas_argos_hace_el_marketing.sql`); el pedido
+ * - Sofi lee los encargos y no los cambia (`0070_reglas_argos_hace_el_marketing.sql`); el pedido
  *   que arma en la conversación del encargo lleva su `argos_brief_id`.
  * - Cuando ella paga un pedido en esa conversación después del mensaje, el encargo ya no le manda
  *   a Sofi (y la vuelta lo cierra): lo que venda después es una venta como cualquiera.
