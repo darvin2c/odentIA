@@ -1,8 +1,8 @@
 import {
   type Db,
-  PRODUCT_RUBROS,
-  type ProductRubro,
-  type RubroValue,
+  PRODUCT_INDUSTRIES,
+  type ProductIndustry,
+  type IndustryValue,
   storeEvent,
   storeTemplateField,
   TEMPLATE_FIELD_TYPES,
@@ -47,7 +47,7 @@ export interface TemplateField {
   keys?: string[]
 }
 
-export interface Rubro {
+export interface Industry {
   label: string
   /** Cómo se llaman las filas y las columnas de la cuadrícula (la columna es nula si no tiene). */
   rowLabel: string
@@ -59,7 +59,7 @@ export interface Rubro {
 }
 
 /** Las plantillas fijas, las del prototipo (`gestoria/apps/app/prototipo/datos.ts`). */
-export const RUBROS: Record<ProductRubro, Rubro> = {
+export const INDUSTRIES: Record<ProductIndustry, Industry> = {
   calzado: {
     label: "Calzado",
     rowLabel: "Color",
@@ -335,10 +335,10 @@ export const RUBROS: Record<ProductRubro, Rubro> = {
 
 /** La plantilla de un rubro para la tienda: la fija con lo que ella ajustó, en su orden. */
 export function mergeTemplate(
-  rubro: ProductRubro,
+  industry: ProductIndustry,
   rows: (typeof storeTemplateField.$inferSelect)[],
 ): TemplateField[] {
-  const fixed = RUBROS[rubro].fields
+  const fixed = INDUSTRIES[industry].fields
   if (rows.length === 0) return fixed
   const out: TemplateField[] = []
   for (const row of [...rows].sort((a, b) => a.position - b.position)) {
@@ -361,7 +361,7 @@ export function mergeTemplate(
   return out
 }
 
-export async function templateIn(tx: Db, storeId: string, rubro: ProductRubro) {
+export async function templateIn(tx: Db, storeId: string, rubro: ProductIndustry) {
   const rows = await tx
     .select()
     .from(storeTemplateField)
@@ -378,9 +378,9 @@ export async function storeTemplates(appDb: Db, person: Person, storeId: string)
       .from(storeTemplateField)
       .where(eq(storeTemplateField.storeId, storeId))
     return {
-      rubros: PRODUCT_RUBROS.map((id) => {
+      rubros: PRODUCT_INDUSTRIES.map((id) => {
         const own = rows.filter((row) => row.rubro === id)
-        const { fields: _fixed, ...rest } = RUBROS[id]
+        const { fields: _fixed, ...rest } = INDUSTRIES[id]
         return {
           id,
           ...rest,
@@ -450,10 +450,10 @@ export async function saveTemplate(
   rubro: string,
   input: z.infer<typeof templateInput>,
 ) {
-  const id = PRODUCT_RUBROS.find((r) => r === rubro)
+  const id = PRODUCT_INDUSTRIES.find((r) => r === rubro)
   if (!id) throw new StoreError(404, "NOT_FOUND", "Ese rubro no existe")
   return inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    const fixed = RUBROS[id].fields
+    const fixed = INDUSTRIES[id].fields
     const current = await tx
       .select()
       .from(storeTemplateField)
@@ -536,7 +536,7 @@ export async function saveTemplate(
       storeId,
       actorUserId: person.userId,
       action: "catalogo.plantilla",
-      subject: RUBROS[id].label,
+      subject: INDUSTRIES[id].label,
       detail: { datos: rows.filter((r) => !r.hidden).map((r) => r.key) },
     })
     return { id, fields: mergeTemplate(id, rows) }
@@ -550,7 +550,7 @@ const measure = z.number().finite().min(0).max(1_000_000)
 const ISO_DATE = /^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/
 
 /** Lo que vale para un dato de la plantilla, o «No aplica». */
-function valueSchema(field: TemplateField): z.ZodType<RubroValue> {
+function valueSchema(field: TemplateField): z.ZodType<IndustryValue> {
   const one = (() => {
     switch (field.type) {
       case "opcion":
@@ -581,7 +581,7 @@ function valueSchema(field: TemplateField): z.ZodType<RubroValue> {
         return z.string().regex(ISO_DATE, "Escribe la fecha como AAAA-MM o AAAA-MM-DD")
     }
   })()
-  return z.union([NO_APLICA, one]) as z.ZodType<RubroValue>
+  return z.union([NO_APLICA, one]) as z.ZodType<IndustryValue>
 }
 
 /**
@@ -589,11 +589,11 @@ function valueSchema(field: TemplateField): z.ZodType<RubroValue> {
  * plantilla, `null` lo borra y lo que no viene se queda. Un dato que no está en la plantilla de la
  * tienda no se acepta (uno que se quitó de la plantilla queda guardado, sin mostrarse).
  */
-export function applyRubroData(
+export function applyIndustryData(
   template: TemplateField[],
-  current: Record<string, RubroValue>,
+  current: Record<string, IndustryValue>,
   patch: Record<string, unknown>,
-): { ok: true; data: Record<string, RubroValue> } | { ok: false; fields: Record<string, string> } {
+): { ok: true; data: Record<string, IndustryValue> } | { ok: false; fields: Record<string, string> } {
   const fields: Record<string, string> = {}
   const data = { ...current }
   for (const [key, raw] of Object.entries(patch)) {
@@ -614,7 +614,7 @@ export function applyRubroData(
 }
 
 /** Si un dato está respondido: con un valor o con «No aplica». */
-export function isAnswered(value: RubroValue | undefined): boolean {
+export function isAnswered(value: IndustryValue | undefined): boolean {
   if (value === undefined || value === null) return false
   if (typeof value === "string") return value.trim() !== ""
   if (typeof value === "number") return true
@@ -647,7 +647,7 @@ export interface ReadinessInput {
   photoCount: number
   rowLabel: string
   template: TemplateField[]
-  rubroData: Record<string, RubroValue>
+  rubroData: Record<string, IndustryValue>
   /** Si Sofi puede ofrecer algo (envío, unos soles, un regalo, la 2.ª unidad). */
   offersSomething: boolean
   keywordCount: number

@@ -70,7 +70,7 @@ describe("los primeros pasos", () => {
 })
 
 describe("«Te toca»", () => {
-  const pago: ToDoItem = {
+  const payment: ToDoItem = {
     kind: "pago",
     when: "ahora",
     orderId: "o-1",
@@ -81,7 +81,7 @@ describe("«Te toca»", () => {
     byLink: false,
     at: "2026-11-26T15:00:00Z",
   }
-  const misma: ToDoItem = {
+  const same: ToDoItem = {
     kind: "misma",
     when: "hoy",
     reason: "nombre",
@@ -91,17 +91,17 @@ describe("«Te toca»", () => {
   }
 
   it("va en ahora, hoy y sin apuro, sin los tiempos vacíos", () => {
-    expect(byWhen([misma, pago]).map((g) => g.when)).toEqual(["ahora", "hoy"])
+    expect(byWhen([same, payment]).map((g) => g.when)).toEqual(["ahora", "hoy"])
     expect(byWhen([])).toEqual([])
   })
 
   it("pregunta si son la misma clienta con lo que las hace parecidas", () => {
-    expect(sameText(misma as Extract<ToDoItem, { kind: "misma" }>)).toBe(
+    expect(sameText(same as Extract<ToDoItem, { kind: "misma" }>)).toBe(
       "¿Las dos fichas de Mariela Ríos son la misma clienta?",
     )
     expect(
       sameText({
-        ...(misma as Extract<ToDoItem, { kind: "misma" }>),
+        ...(same as Extract<ToDoItem, { kind: "misma" }>),
         reason: "telefono",
         b: { id: "c-3", name: "Mari R." },
         more: 2,

@@ -262,13 +262,13 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
   })
 
   it("el estado lo pone la tienda; disponible y agotado salen del stock", async () => {
-    const encargo = await call("rosa", "PATCH", `${base}/products/${id}`, {
+    const assignment = await call("rosa", "PATCH", `${base}/products/${id}`, {
       status: { kind: "encargo", days: 5 },
     })
-    expect(encargo.json.product).toMatchObject({ state: "encargo", statusDays: 5 })
+    expect(assignment.json.product).toMatchObject({ state: "encargo", statusDays: 5 })
     // Por encargo se vende sin stock: Sofi y el equipo lo pueden anotar.
     expect(
-      encargo.json.product.readiness.items.find((i: { id: string }) => i.id === "stock").ok,
+      assignment.json.product.readiness.items.find((i: { id: string }) => i.id === "stock").ok,
     ).toBe(true)
     expect(
       (await call("rosa", "PATCH", `${base}/products/${id}`, { status: { kind: "encargo" } }))

@@ -2,9 +2,9 @@
 // (Valeria Soto), como la ve la clienta en WhatsApp. Lo que «hizo» Sofi son los rótulos que la app
 // muestra bajo cada respuesta en «Probar a Sofi». Sin teléfonos ni números de casa.
 
-export type Mensaje = { de: "clienta" | "sofi"; texto: string; hora: string; hizo?: string }
+export type Message = { de: "clienta" | "sofi"; texto: string; hora: string; hizo?: string }
 
-export const MENSAJES: readonly Mensaje[] = [
+export const MESSAGES: readonly Message[] = [
   { de: "clienta", texto: "Hola, ¿tienes la zapatilla blanca en talla 38?", hora: "9:41" },
   {
     de: "sofi",
@@ -43,7 +43,7 @@ export const MENSAJES: readonly Mensaje[] = [
  * Lo que sigue en la venta del Inicio (web v5), en la escena «de punta a punta»: el aviso de Sofi
  * cuando el equipo confirma el pago y la oferta de sumar algo antes de que el pedido salga.
  */
-export const DESPUES: readonly Mensaje[] = [
+export const AFTER: readonly Message[] = [
   {
     de: "sofi",
     texto: "¡Listo, Valeria! Tu pago de S/ 120 está confirmado. Tu pedido sale hoy a Surco.",
@@ -60,16 +60,16 @@ export const DESPUES: readonly Mensaje[] = [
 ]
 
 /** Una pregunta del chat que se puede tocar en el héroe (web v5) y la respuesta de muestra de Sofi. */
-export type PreguntaChat = { q: string; a: string; humor: "atenta" | "decidida" | "feliz" }
+export type ChatQuestion = { q: string; a: string; humor: "atenta" | "decidida" | "feliz" }
 
 /** Respuestas de muestra de Calzados Rosa: la web dice que son un ejemplo. */
-export const CHAT_VIVO: readonly PreguntaChat[] = [
+export const LIVE_CHAT: readonly ChatQuestion[] = [
   {
     q: "¿Tienes la zapatilla blanca en talla 38?",
-    a: MENSAJES[1]?.texto.replace(/^¡Hola! Soy Sofi, de Calzados Rosa\. /, "") ?? "",
+    a: MESSAGES[1]?.texto.replace(/^¡Hola! Soy Sofi, de Calzados Rosa\. /, "") ?? "",
     humor: "atenta",
   },
-  { q: "¿Me la dejas en 110?", a: MENSAJES[3]?.texto ?? "", humor: "decidida" },
+  { q: "¿Me la dejas en 110?", a: MESSAGES[3]?.texto ?? "", humor: "decidida" },
   {
     q: "¿Cómo pago?",
     a: "Por Yape, Plin o transferencia. Me mandas la captura y una persona del equipo la confirma. Con el pago confirmado, tu pedido sale.",
@@ -83,13 +83,13 @@ export const CHAT_VIVO: readonly PreguntaChat[] = [
 ]
 
 /** El saludo con que abre el chat del héroe. */
-export const SALUDO = "¡Hola! Soy Sofi, de Calzados Rosa. ¿Qué estás buscando?"
+export const GREETING = "¡Hola! Soy Sofi, de Calzados Rosa. ¿Qué estás buscando?"
 
 /**
  * Los seis capítulos de la venta (la escena del teléfono): `hasta` es cuántos mensajes del chat se ven
  * en ese paso y `humor`, la cara de Sofi. Los usan el Inicio, Sofi y Cómo funciona (también su HowTo).
  */
-export const PASOS_VENTA: readonly {
+export const SALE_STEPS: readonly {
   t: string
   d: string
   pronto?: string

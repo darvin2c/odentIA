@@ -1,22 +1,22 @@
 ---
 // ARM vs CRM (web v5): la misma venta con un CRM y con gestorIA, paso a paso (el duelo), la tabla
 // punto por punto y cuándo basta un CRM. Se compara con la categoría, nunca con una marca.
-import Acordeon from "../components/Accordion.astro"
-import Comparativa from "../components/scenes/Comparison.astro"
-import Duelo from "../components/scenes/Duel.astro"
-import Golpe from "../components/scenes/Impact.astro"
-import PaginaHeroe from "../components/PageHero.astro"
+import Accordion from "../components/Accordion.astro"
+import Comparison from "../components/scenes/Comparison.astro"
+import Duel from "../components/scenes/Duel.astro"
+import Impact from "../components/scenes/Impact.astro"
+import PageHero from "../components/PageHero.astro"
 import Base from "../layouts/Base.astro"
-import { DUELO_CRM, PREGUNTAS_CRM, TABLA_CRM } from "../lib/arm"
+import { CRM_DUEL, CRM_QUESTIONS, CRM_TABLE } from "../lib/arm"
 import { faqLd } from "../lib/content"
 import "../styles/arm.css"
 ---
 <Base
   title="ARM vs CRM: por qué un CRM no vende por ti y un ARM sí"
   description="Un CRM guarda lo que tu equipo anota. Un ARM como gestorIA responde, vende, cobra, anota el pedido y descuenta el stock solo. Compáralos paso a paso."
-  ld={[faqLd(PREGUNTAS_CRM)]}
+  ld={[faqLd(CRM_QUESTIONS)]}
 >
-  <PaginaHeroe
+  <PageHero
     etiqueta="ARM vs CRM"
     titulo="Un CRM te pide que anotes."
     acento="Un ARM lo hace por ti."
@@ -32,11 +32,11 @@ import "../styles/arm.css"
         <h2 id="duelo-h" class="titulo-2">21:14, llega un mensaje. <span class="cur">¿Quién lo trabaja?</span></h2>
         <p class="bajada">Con un CRM, cada paso es una tarea más para ti. Con gestorIA, los agentes la hacen y tú ves quién hizo qué.</p>
       </div>
-      <Duelo otro="Un CRM" filas={DUELO_CRM} />
+      <Duel otro="Un CRM" filas={CRM_DUEL} />
     </div>
   </section>
 
-  <Golpe frase="Un CRM te da más trabajo." acento="Un ARM te lo quita." />
+  <Impact frase="Un CRM te da más trabajo." acento="Un ARM te lo quita." />
 
   <section class="p-bloques p-bloques--suave" aria-labelledby="tabla-h">
     <div class="marco">
@@ -44,7 +44,7 @@ import "../styles/arm.css"
         <p class="etiqueta">Punto por punto</p>
         <h2 id="tabla-h" class="titulo-2">CRM vs ARM, <span class="cur">sin vueltas</span></h2>
       </div>
-      <Comparativa otro="Un CRM" filas={TABLA_CRM} titulo="Un CRM comparado con gestorIA, un ARM" />
+      <Comparison otro="Un CRM" filas={CRM_TABLE} titulo="Un CRM comparado con gestorIA, un ARM" />
     </div>
   </section>
 
@@ -69,12 +69,12 @@ import "../styles/arm.css"
         <h2 id="preg-h" class="titulo-2">ARM vs <span class="cur">CRM</span></h2>
         <p class="bajada"><a class="enlace" href="/arm">Qué es un ARM</a></p>
       </div>
-      <Acordeon preguntas={PREGUNTAS_CRM} />
+      <Accordion preguntas={CRM_QUESTIONS} />
     </div>
   </section>
 </Base>
 
 <script>
-  import { iniciarArm } from "../scripts/arm"
-  iniciarArm()
+  import { startArm } from "../scripts/arm"
+  startArm()
 </script>

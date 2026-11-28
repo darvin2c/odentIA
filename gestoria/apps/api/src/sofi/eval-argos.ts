@@ -128,8 +128,8 @@ function score(
     if (accepted !== undefined && accepts(accepted, fact.value)) aciertos.push(fact.key)
     else inventos.push(`${fact.key}=${fact.value}`)
   }
-  const faltan = Object.keys(expected).filter((key) => !aciertos.includes(key))
-  return { aciertos, faltan, inventos }
+  const missing = Object.keys(expected).filter((key) => !aciertos.includes(key))
+  return { aciertos, faltan: missing, inventos }
 }
 
 /** Corre un caso como la vuelta de Argos, sin la base. */

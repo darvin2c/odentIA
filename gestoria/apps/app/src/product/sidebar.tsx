@@ -34,7 +34,7 @@ import { LINK_DOMAIN, linkFromText } from "../lib/brand"
 import { when } from "../lib/orders"
 import { money } from "../lib/store"
 import { Photo } from "../parts"
-import { useFichaContext } from "./context"
+import { useProductSheetContext } from "./context"
 import { KeywordProposals, TextProposal } from "./ai"
 import { FieldProblem, Section, useTyped } from "./parts"
 import { Count, todayIn } from "./price"
@@ -90,7 +90,7 @@ const STATUS_CHOICES = [
 ] as const
 
 export function StatusCard({ stock }: { stock: number }) {
-  const { draft, edit, change, store, errors } = useFichaContext()
+  const { draft, edit, change, store, errors } = useProductSheetContext()
   const state = stateOf(draft.status, stock)
   const status = draft.status
   const fromStock = stock > 0 ? "disponible" : "agotado"
@@ -207,7 +207,7 @@ export function StatusCard({ stock }: { stock: number }) {
 }
 
 export function WebCard({ coverId }: { coverId: string | null }) {
-  const { draft, edit, change, store, errors } = useFichaContext()
+  const { draft, edit, change, store, errors } = useProductSheetContext()
   const slugId = useId()
   const brand = useQuery({
     queryKey: ["marca", store.id],
@@ -298,7 +298,7 @@ export function WebCard({ coverId }: { coverId: string | null }) {
 }
 
 export function OrganizationCard() {
-  const { draft, edit, change, store, errors } = useFichaContext()
+  const { draft, edit, change, store, errors } = useProductSheetContext()
   const [word, setWord] = useState("")
   const categoryId = useId()
   const listId = useId()
@@ -444,7 +444,7 @@ function stockCells(grid: Draft["grid"]) {
 
 /** El inventario cuenta lo guardado (lo que hay de verdad); lo que falta guardar se dice aparte. */
 export function InventoryCard({ onKardex }: { onKardex: () => void }) {
-  const { draft, base, unit, unitOne } = useFichaContext()
+  const { draft, base, unit, unitOne } = useProductSheetContext()
   const cells = stockCells(base.grid)
   const total = cells.reduce((n, c) => n + c.stock, 0)
   const drafted = stockCells(draft.grid).reduce((n, c) => n + c.stock, 0)
@@ -500,7 +500,7 @@ function Measure({
   factor: number
   onChange: (v: number | null) => void
 }) {
-  const { edit } = useFichaContext()
+  const { edit } = useProductSheetContext()
   const shown = (v: number | null) => (v === null ? "" : String(v / factor).replace(".", ","))
   const [text, setText] = useTyped(value, shown, (t) => {
     const n = readNumber(t)
@@ -534,7 +534,7 @@ function Measure({
 }
 
 export function PackageCard() {
-  const { draft, change, errors } = useFichaContext()
+  const { draft, change, errors } = useProductSheetContext()
   const p = draft.package
   const set = (key: keyof typeof p, label: string) => (v: number | null) =>
     change(`Cambiaste ${label} del paquete`, (d) => (d.package[key] = v), {
@@ -604,7 +604,7 @@ export function PackageCard() {
 }
 
 export function CrossSellCard() {
-  const { draft, sheet, edit, change, store } = useFichaContext()
+  const { draft, sheet, edit, change, store } = useProductSheetContext()
   const catalog = useCatalog(store.id)
   const others = (catalog.data?.products ?? []).filter((p) => p.id !== sheet.id)
   // «Algo más barato» se compara con el precio de venta de hoy (el mismo que da Sofi).
@@ -827,7 +827,7 @@ export function useHistory(storeId: string, productId: string) {
 }
 
 export function ActivityCard({ onAll }: { onAll: () => void }) {
-  const { store, sheet, unit, unitOne } = useFichaContext()
+  const { store, sheet, unit, unitOne } = useProductSheetContext()
   const history = useHistory(store.id, sheet.id)
   const events = history.data?.events ?? []
   const words = { unit, unitOne, money: (c: number) => money(c, store.currency) }

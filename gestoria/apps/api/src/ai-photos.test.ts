@@ -2,15 +2,15 @@
  * La revisión de lo que propone la IA de fotos, sin base ni red: lo que no cumple una regla se
  * descarta antes de llegar a la persona, y la medición cuenta bien lo inventado.
  */
-import { PRODUCT_RUBROS, type ProductRubro } from "@gestoria/db"
+import { PRODUCT_INDUSTRIES, type ProductIndustry } from "@gestoria/db"
 import { describe, expect, it } from "vitest"
 import { scoreGroups, scoreLook } from "./eval-photos.js"
 import { addedFacts, lookAtProduct, photosModelFromEnv, reviewLook } from "./ai-photos.js"
-import { RUBROS, type TemplateField } from "./industries.js"
+import { INDUSTRIES, type TemplateField } from "./industries.js"
 import { scriptedModel } from "./sofi/model.js"
 
-const templates = Object.fromEntries(PRODUCT_RUBROS.map((r) => [r, RUBROS[r].fields])) as Record<
-  ProductRubro,
+const templates = Object.fromEntries(PRODUCT_INDUSTRIES.map((r) => [r, INDUSTRIES[r].fields])) as Record<
+  ProductIndustry,
   TemplateField[]
 >
 const photos = [

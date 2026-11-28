@@ -3,8 +3,8 @@
 // mueve: la página ya está completa (agentes.css) y Sofi queda quieta en su lugar.
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
-import { cargarSofi, chatVivo, cierre, mapa, prepararScroll, trazarMapa, venta } from "./home"
-import { desde, reduceMovimiento } from "./site"
+import { loadSofi, liveChat, closing, mapa, prepareScroll, drawMap, sale } from "./home"
+import { desde, reduceMotion } from "./site"
 import type { Sofi } from "./sofi"
 
 gsap.registerPlugin(ScrollTrigger)
@@ -14,13 +14,13 @@ const $ = <T extends Element = HTMLElement>(s: string, raiz: ParentNode = docume
 const $$ = <T extends Element = HTMLElement>(s: string, raiz: ParentNode = document) => [
   ...raiz.querySelectorAll<T>(s),
 ]
-const centro = (el: Element) => {
+const center = (el: Element) => {
   const r = el.getBoundingClientRect()
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 }
 
 /** La entrada del héroe de un agente: las líneas del título, el texto y su escena. */
-function entrada(escena: string) {
+function entry(scene: string) {
   gsap
     .timeline({ defaults: { ease: "expo.out" } })
     .from(
@@ -30,7 +30,7 @@ function entrada(escena: string) {
     )
     .from("[data-entra]", { y: 24, opacity: 0, duration: 1.2, stagger: 0.08 }, 0.35)
     // Sin dejar transform al final: así los chats que le llegan pueden ir delante de Sofi.
-    .from(escena, { scale: 0.85, opacity: 0, duration: 1.6, clearProps: "transform,opacity" }, 0.2)
+    .from(scene, { scale: 0.85, opacity: 0, duration: 1.6, clearProps: "transform,opacity" }, 0.2)
   gsap.to(".ag-heroe__texto", {
     yPercent: -12,
     opacity: 0.4,
@@ -48,7 +48,7 @@ function llegan(sofi: Sofi) {
   for (const it of items) {
     tl.to(it, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: "back.out(1.8)" })
     tl.call(() => {
-      sofi.mirar(centro(it))
+      sofi.mirar(center(it))
       sofi.hablar()
     })
     tl.to({}, { duration: 1.6 })
@@ -101,40 +101,40 @@ function oficio() {
 }
 
 /** La regla grande: el precio baja hasta lo que pide la clienta, choca y rebota a la oferta. */
-function regla(sofi: Sofi) {
+function rule(sofi: Sofi) {
   const g = $("[data-regla-g]")
-  const punto = $("[data-regla-g-punto]")
-  if (!g || !punto) return
-  const sofiEl = $(".regla-g__sofi", g)
+  const dot = $("[data-regla-g-punto]")
+  if (!g || !dot) return
+  const sofiElement = $(".regla-g__sofi", g)
   gsap
     .timeline({ scrollTrigger: { trigger: g, start: desde("top 70%", "top 75%") } })
-    .fromTo(punto, { left: "100%" }, { left: "34.5%", duration: 1.2, ease: "power2.in" })
+    .fromTo(dot, { left: "100%" }, { left: "34.5%", duration: 1.2, ease: "power2.in" })
     .call(() => {
-      if (sofiEl) sofi.humor(sofiEl, "decidida")
+      if (sofiElement) sofi.humor(sofiElement, "decidida")
       sofi.tocar()
     })
     .to(g, { x: -8, duration: 0.06, yoyo: true, repeat: 3 })
-    .to(punto, { left: "69%", duration: 0.9, ease: "back.out(2.2)" })
+    .to(dot, { left: "69%", duration: 0.9, ease: "back.out(2.2)" })
     .call(() => {
-      if (sofiEl) sofi.humor(sofiEl, "feliz")
+      if (sofiElement) sofi.humor(sofiElement, "feliz")
       sofi.festejar()
     })
     .from(".regla-g__marca--oferta", { opacity: 0, duration: 0.5 }, "-=0.4")
 }
 
-export function iniciarSofi() {
-  const quieta = reduceMovimiento()
-  const lineas = trazarMapa()
-  const sofi = cargarSofi(quieta)
-  chatVivo(sofi, quieta)
+export function startSofi() {
+  const quieta = reduceMotion()
+  const lineas = drawMap()
+  const sofi = loadSofi(quieta)
+  liveChat(sofi, quieta)
   if (quieta) return
-  prepararScroll()
-  entrada(".ag-heroe__escena")
+  prepareScroll()
+  entry(".ag-heroe__escena")
   llegan(sofi)
   oficio()
   mapa(sofi, lineas)
-  venta(sofi)
-  regla(sofi)
+  sale(sofi)
+  rule(sofi)
   gsap.from(".humor__cara", {
     y: 60,
     rotate: (i: number) => (i - 1) * 8,
@@ -144,21 +144,21 @@ export function iniciarSofi() {
     ease: "back.out(1.6)",
     scrollTrigger: { trigger: ".humores__lista", start: desde("top 80%") },
   })
-  cierre()
+  closing()
 }
 
 /** El radar del héroe: los avisos de Argos aparecen alrededor, uno por uno, en bucle. */
 function radar() {
-  const avisos = $$("[data-aviso-r]")
-  if (!avisos.length) return
-  gsap.set(avisos, { opacity: 0, scale: 0.7 })
+  const notices = $$("[data-aviso-r]")
+  if (!notices.length) return
+  gsap.set(notices, { opacity: 0, scale: 0.7 })
   const tl = gsap.timeline({ repeat: -1, delay: 1 })
-  for (const a of avisos) {
+  for (const a of notices) {
     tl.to(a, { opacity: 1, scale: 1, duration: 0.55, ease: "back.out(2)" })
     tl.fromTo($("i", a), { scale: 2.6, opacity: 0.2 }, { scale: 1, opacity: 1, duration: 0.6 }, "<")
     tl.to({}, { duration: 1.1 })
   }
-  tl.to(avisos, { opacity: 0, scale: 0.85, duration: 0.5, stagger: 0.06 }, "+=1.8")
+  tl.to(notices, { opacity: 0, scale: 0.85, duration: 0.5, stagger: 0.06 }, "+=1.8")
   ScrollTrigger.create({
     trigger: "[data-ag-heroe]",
     start: "top bottom",
@@ -171,39 +171,39 @@ function radar() {
 }
 
 /** Un día con Argos: la escena se queda fija y avanza hora por hora con el scroll. */
-function dia(sofi: Sofi) {
+function day(sofi: Sofi) {
   const pin = $("[data-dia-pin]")
   if (!pin) return
-  const eventos = $$("[data-evento]", pin)
-  const hora = $("[data-dia-hora]", pin)
+  const events = $$("[data-evento]", pin)
+  const time = $("[data-dia-hora]", pin)
   const avance = $("[data-dia-avance]", pin)
   const sofiEl = $(".dia__sofi", pin)
   // En el celular entran desde abajo: desde el costado sobresalían del borde mientras se movían.
   const oculto = window.innerWidth < 1024 ? { opacity: 0, y: 16 } : { opacity: 0, x: 40 }
-  gsap.set(eventos, oculto)
-  let visto = -1
-  const mostrar = (n: number) => {
-    if (n === visto) return
-    for (const [i, e] of eventos.entries()) {
-      if (i <= n && i > visto)
+  gsap.set(events, oculto)
+  let seen = -1
+  const show = (n: number) => {
+    if (n === seen) return
+    for (const [i, e] of events.entries()) {
+      if (i <= n && i > seen)
         gsap.to(e, { opacity: 1, x: 0, y: 0, duration: 0.6, ease: "expo.out" })
-      if (i > n && i <= visto) gsap.to(e, { ...oculto, duration: 0.3 })
+      if (i > n && i <= seen) gsap.to(e, { ...oculto, duration: 0.3 })
       e.classList.toggle("es-ahora", i === n)
     }
-    visto = n
-    const e = eventos[n]
+    seen = n
+    const e = events[n]
     if (!e) return
-    if (hora) hora.textContent = $(".evento__hora", e)?.textContent ?? ""
+    if (time) time.textContent = $(".evento__hora", e)?.textContent ?? ""
     if (e.classList.contains("evento--sofi")) {
       if (sofiEl) sofi.humor(sofiEl, "atenta")
       sofi.hablar()
-      sofi.mirar(centro(e))
+      sofi.mirar(center(e))
     } else {
       if (sofiEl) sofi.humor(sofiEl, "curiosa")
-      sofi.mirar(centro(e))
+      sofi.mirar(center(e))
     }
   }
-  mostrar(0)
+  show(0)
   const escritorio = window.innerWidth >= 1024
   ScrollTrigger.create({
     trigger: pin,
@@ -213,8 +213,8 @@ function dia(sofi: Sofi) {
     anticipatePin: 1,
     invalidateOnRefresh: true,
     onUpdate: (st) => {
-      const n = Math.min(eventos.length - 1, Math.floor(st.progress * eventos.length))
-      mostrar(n)
+      const n = Math.min(events.length - 1, Math.floor(st.progress * events.length))
+      show(n)
       if (avance) gsap.set(avance, { scaleX: st.progress })
     },
     onLeave: () => {
@@ -293,7 +293,7 @@ function poderes() {
 }
 
 /** Argos, Sofi y tu equipo: las líneas se dibujan entre los tres. */
-function equipo() {
+function team() {
   const e = $("[data-equipo]")
   if (!e) return
   const apilado = window.innerWidth < 860
@@ -313,21 +313,21 @@ function equipo() {
     )
 }
 
-export function iniciarArgos() {
-  const quieta = reduceMovimiento()
-  const sofi = cargarSofi(quieta)
+export function startArgos() {
+  const quieta = reduceMotion()
+  const sofi = loadSofi(quieta)
   if (quieta) return
-  prepararScroll()
-  entrada("[data-radar-g]")
+  prepareScroll()
+  entry("[data-radar-g]")
   radar()
-  dia(sofi)
+  day(sofi)
   poderes()
-  equipo()
-  cierre()
+  team()
+  closing()
 }
 
 /** Dónde está un elemento en la página, sin contar las transformaciones. */
-function enPagina(el: HTMLElement) {
+function onPage(el: HTMLElement) {
   let x = 0
   let y = 0
   for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) {
@@ -341,31 +341,31 @@ function enPagina(el: HTMLElement) {
  * El teléfono del héroe baja con el scroll hasta el teléfono de la venta, al lado de los capítulos,
  * y ahí se funde con él: es el mismo teléfono, que ahora muestra lo que pasa. Solo en computadora.
  */
-function viajeCel() {
-  const desdeCel = document.querySelector<HTMLElement>(".p-heroe .p-cel")
-  const hastaCel = document.querySelector<HTMLElement>(".venta__cel")
+function phoneTrip() {
+  const fromPhone = document.querySelector<HTMLElement>(".p-heroe .p-cel")
+  const untilPhone = document.querySelector<HTMLElement>(".venta__cel")
   const pin = document.querySelector<HTMLElement>("[data-venta-pin]")
-  if (!desdeCel || !hastaCel || !pin || !window.matchMedia("(min-width: 1024px)").matches) return
-  const heroe = desdeCel.closest<HTMLElement>(".p-heroe")
-  if (heroe) heroe.style.overflow = "visible"
-  desdeCel.style.position = "relative"
-  desdeCel.style.zIndex = "30"
+  if (!fromPhone || !untilPhone || !pin || !window.matchMedia("(min-width: 1024px)").matches) return
+  const hero = fromPhone.closest<HTMLElement>(".p-heroe")
+  if (hero) hero.style.overflow = "visible"
+  fromPhone.style.position = "relative"
+  fromPhone.style.zIndex = "30"
   const delta = () => {
-    const a = enPagina(desdeCel)
-    const b = enPagina(hastaCel)
-    return { x: b.x - a.x, y: b.y - a.y, s: hastaCel.offsetWidth / desdeCel.offsetWidth }
+    const a = onPage(fromPhone)
+    const b = onPage(untilPhone)
+    return { x: b.x - a.x, y: b.y - a.y, s: untilPhone.offsetWidth / fromPhone.offsetWidth }
   }
   // Aquí el teléfono de la venta no tiene su propia entrada: llega con el del héroe.
-  for (const t of gsap.getTweensOf(hastaCel)) {
+  for (const t of gsap.getTweensOf(untilPhone)) {
     t.scrollTrigger?.kill()
     t.kill()
   }
-  gsap.set(hastaCel, { clearProps: "transform,opacity" })
-  gsap.set(desdeCel, { transformOrigin: "0 0" })
+  gsap.set(untilPhone, { clearProps: "transform,opacity" })
+  gsap.set(fromPhone, { transformOrigin: "0 0" })
   gsap
     .timeline({
       scrollTrigger: {
-        trigger: heroe ?? desdeCel,
+        trigger: hero ?? fromPhone,
         start: "top top",
         endTrigger: pin,
         end: "top top",
@@ -374,7 +374,7 @@ function viajeCel() {
       },
     })
     .fromTo(
-      desdeCel,
+      fromPhone,
       { x: 0, y: 0, scale: 1, rotate: 0 },
       {
         x: () => delta().x,
@@ -386,9 +386,9 @@ function viajeCel() {
       },
       0,
     )
-    .to(desdeCel, { rotate: -4, duration: 0.5, ease: "sine.inOut", yoyo: true, repeat: 1 }, 0)
-    .fromTo(hastaCel, { opacity: 0 }, { opacity: 1, duration: 0.12, ease: "none" }, 0.88)
-    .to(desdeCel, { opacity: 0, duration: 0.12, ease: "none" }, 0.88)
+    .to(fromPhone, { rotate: -4, duration: 0.5, ease: "sine.inOut", yoyo: true, repeat: 1 }, 0)
+    .fromTo(untilPhone, { opacity: 0 }, { opacity: 1, duration: 0.12, ease: "none" }, 0.88)
+    .to(fromPhone, { opacity: 0, duration: 0.12, ease: "none" }, 0.88)
 }
 
 /** Unas chispas naranjas que saltan alrededor de Sofi cuando festeja. */
@@ -420,13 +420,13 @@ function chispas(donde: HTMLElement) {
  * scroll. Cada estado se enciende al llegar, el rótulo del pedido cambia, Sofi salta al último estado
  * suyo con su cara, y lo de tu equipo late cuando le toca.
  */
-function proceso() {
+function process() {
   const p = document.querySelector<HTMLElement>("[data-proceso]")
   const pin = p?.querySelector<HTMLElement>("[data-proceso-pin]")
   if (!p || !pin || !window.matchMedia("(min-width: 1024px)").matches) return
   p.classList.add("proceso--vivo")
-  const estados = [...p.querySelectorAll<HTMLElement>(".proceso__estado")]
-  const celdasSofi = [...p.querySelectorAll<HTMLElement>(".proceso__fila--sofi .proceso__celda")]
+  const states = [...p.querySelectorAll<HTMLElement>(".proceso__estado")]
+  const sofiCells = [...p.querySelectorAll<HTMLElement>(".proceso__fila--sofi .proceso__celda")]
   const sofi = p.querySelector<HTMLElement>("[data-proceso-sofi]")
   const rotulo = p.querySelector<HTMLElement>("[data-proceso-estado]")
   const avance = p.querySelector<HTMLElement>("[data-proceso-avance]")
@@ -443,7 +443,7 @@ function proceso() {
       { rotate: 5, duration: 2.1, ease: "sine.inOut", yoyo: true, repeat: -1 },
     )
   }
-  const total = estados.length
+  const total = states.length
   let actual = -1
   const ir = (n: number) => {
     if (n === actual) return
@@ -453,20 +453,20 @@ function proceso() {
       el.classList.toggle("es-llego", c <= n)
       el.classList.toggle("es-ahora", c === n)
     }
-    const estado = estados[n]
-    if (rotulo && estado) {
-      rotulo.textContent = estado.dataset.nombre ?? ""
+    const state = states[n]
+    if (rotulo && state) {
+      rotulo.textContent = state.dataset.nombre ?? ""
       gsap.fromTo(rotulo, { scale: 0.8 }, { scale: 1, duration: 0.4, ease: "back.out(3)" })
     }
     // Sofi va a cada estado con su cara (en todos confirma y le avisa a la clienta); si además hay
     // algo de tu equipo, se inclina hacia él para avisarte.
     let k = n
-    while (k > 0 && !estados[k]?.dataset.cara) k--
-    const celda = celdasSofi[k]
-    const cara = estados[k]?.dataset.cara
-    const tuyo = estados[n]?.dataset.tuyo !== undefined
-    if (sofi && celda && salto) {
-      const x = celda.offsetLeft + celda.offsetWidth / 2 - sofi.offsetWidth / 2 - sofi.offsetLeft
+    while (k > 0 && !states[k]?.dataset.cara) k--
+    const cell = sofiCells[k]
+    const cara = states[k]?.dataset.cara
+    const tuyo = states[n]?.dataset.tuyo !== undefined
+    if (sofi && cell && salto) {
+      const x = cell.offsetLeft + cell.offsetWidth / 2 - sofi.offsetWidth / 2 - sofi.offsetLeft
       const cambia = Math.abs(Number(gsap.getProperty(sofi, "x")) - x) > 2
       if (cambia) {
         // Un salto de verdad: se agacha, se estira en el aire y rebota al caer.
@@ -500,8 +500,8 @@ function proceso() {
       }
     }
     for (const img of caras) img.classList.toggle("es-cara", img.dataset.cara === cara)
-    if (dice && estado) {
-      dice.textContent = estado.dataset.dice ?? ""
+    if (dice && state) {
+      dice.textContent = state.dataset.dice ?? ""
       dice.classList.toggle("es-tuyo", tuyo)
       dice.classList.toggle("es-izq", k >= total - 2)
       gsap.fromTo(
@@ -530,13 +530,13 @@ function proceso() {
  * Cómo funciona: la venta por capítulos en el teléfono, con Sofi, como en el Inicio; el teléfono del
  * héroe baja hasta ella.
  */
-export function iniciarComoFunciona() {
-  const quieta = reduceMovimiento()
-  const sofi = cargarSofi(quieta)
+export function startHowItWorks() {
+  const quieta = reduceMotion()
+  const sofi = loadSofi(quieta)
   if (quieta) return
-  prepararScroll()
-  venta(sofi)
-  viajeCel()
-  proceso()
-  cierre()
+  prepareScroll()
+  sale(sofi)
+  phoneTrip()
+  process()
+  closing()
 }

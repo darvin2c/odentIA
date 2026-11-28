@@ -1,7 +1,7 @@
 ---
 // El chat que se puede tocar (web v5): la visitante elige una pregunta y Sofi contesta con la
 // respuesta de muestra (src/scripts/inicio.ts, chatVivo). Sin JavaScript se ve la conversación entera.
-import { CHAT_VIVO, SALUDO } from "../../lib/sales"
+import { LIVE_CHAT, GREETING } from "../../lib/sales"
 ---
 <div class="chat" data-chat-vivo>
   <div class="chat__escena">
@@ -15,8 +15,8 @@ import { CHAT_VIVO, SALUDO } from "../../lib/sales"
         <span class="cel__quien"><b>Calzados Rosa</b><small data-chat-estado>en línea</small></span>
       </div>
       <ol class="cel__chat" aria-label="Chat de ejemplo con Sofi, de Calzados Rosa" aria-live="polite" data-chat-lista>
-        <li class="msj msj--sofi"><span class="sr">Sofi:</span>{SALUDO}<span class="msj__hora" aria-hidden="true">9:41</span></li>
-        {CHAT_VIVO.map((p) => (
+        <li class="msj msj--sofi"><span class="sr">Sofi:</span>{GREETING}<span class="msj__hora" aria-hidden="true">9:41</span></li>
+        {LIVE_CHAT.map((p) => (
           <Fragment>
             <li class="msj msj--ella" data-sin-js><span class="sr">Clienta:</span>{p.q}<span class="msj__hora" aria-hidden="true">9:42</span></li>
             <li class="msj msj--sofi" data-sin-js><span class="sr">Sofi:</span>{p.a}<span class="msj__hora" aria-hidden="true">9:42</span></li>
@@ -30,7 +30,7 @@ import { CHAT_VIVO, SALUDO } from "../../lib/sales"
   <div class="chat__panel">
     <p class="etiqueta">Pregúntale tú, como si fueras la clienta</p>
     <div class="chat__chips" data-chips>
-      {CHAT_VIVO.map((p, i) => <button type="button" class="chat__chip" data-pregunta={i}>{p.q}</button>)}
+      {LIVE_CHAT.map((p, i) => <button type="button" class="chat__chip" data-pregunta={i}>{p.q}</button>)}
       <button type="button" class="chat__otra" data-reiniciar>Empezar de nuevo</button>
     </div>
     <p class="chat__nota">Ejemplo con respuestas de muestra de Calzados Rosa. En tu tienda, Sofi responde con tu catálogo.</p>

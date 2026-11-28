@@ -31,7 +31,7 @@ import { ChatPhone } from "../storefront/chat"
 import { type SheetKind, Sheets } from "../storefront/sheets"
 import { PhoneFrame } from "../storefront/frames"
 import { ProductPhone } from "../storefront/product"
-import { useFichaContext } from "./context"
+import { useProductSheetContext } from "./context"
 import { goTo, SofiDot } from "./parts"
 
 /**
@@ -627,8 +627,8 @@ const PHONE_IN_DRAWER =
   "h-[calc(100dvh-15rem)] min-h-[26rem] sm:h-[min(760px,calc(100dvh-24rem))] sm:min-h-[26rem]"
 
 /** «Probar como clienta» en la ficha: al lado, en la columna lateral (en el celular, un cajón). */
-export function ProbarPanel({ onClose }: { onClose: () => void }) {
-  const { store, sheet: product, edit } = useFichaContext()
+export function TryPanel({ onClose }: { onClose: () => void }) {
+  const { store, sheet: product, edit } = useProductSheetContext()
   const isMobile = useIsMobile()
   const queryClient = useQueryClient()
   // Mientras está abierta, la Ayuda habla de «Probar como clienta» (su pantalla en la guía).

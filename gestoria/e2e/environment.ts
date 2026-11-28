@@ -28,10 +28,10 @@ export const PEOPLE = {
 export type Who = keyof typeof PEOPLE
 
 /** La contraseña de todas en la cuenta de mentira. */
-export const CLAVE = "clave-de-prueba"
+export const KEY = "clave-de-prueba"
 
 /** El código de la app de autenticación que acepta la cuenta de mentira al activar los dos pasos. */
-export const CODIGO_TOTP = "246810"
+export const TOTP_CODE = "246810"
 
 /**
  * Un formulario o un detalle lateral por su título, como en los recorridos de las clínicas

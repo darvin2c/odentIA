@@ -4,7 +4,7 @@
 import { Image } from "astro:assets"
 import pedidoPorConfirmar from "../assets/screens/order-to-confirm.png"
 import pedidosTableta from "../assets/screens/orders-tablet.png"
-import PaginaHeroe from "../components/PageHero.astro"
+import PageHero from "../components/PageHero.astro"
 import Base from "../layouts/Base.astro"
 
 const medios = [
@@ -32,7 +32,7 @@ const medios = [
   title="Cobros en gestorIA: cada pedido con su pago"
   description="Sofi pide el pago con Yape, Plin, transferencia o link de pago. Ves cuánto falta cobrar y si cada pago está confirmado. Sin pago confirmado, no se entrega."
 >
-  <PaginaHeroe
+  <PageHero
     etiqueta="Cobros"
     titulo="Cada pedido,"
     acento="con su pago"
@@ -42,7 +42,7 @@ const medios = [
     <div class="p-cel" slot="visual">
       <Image src={pedidoPorConfirmar} alt="El pedido 0008 de Carla Mendoza con el pago por Yape por confirmar" widths={[300, 600]} sizes="300px" />
     </div>
-  </PaginaHeroe>
+  </PageHero>
   <section class="p-bloques" aria-labelledby="medios-h">
     <div class="marco">
       <div class="cabeza" data-aparece>

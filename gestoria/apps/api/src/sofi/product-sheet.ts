@@ -6,7 +6,7 @@ import {
   productPhoto,
   productQuestion,
   productVideo,
-  type RubroValue,
+  type IndustryValue,
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm"
 import { type TemplateField, templateIn } from "../industries.js"
@@ -68,7 +68,7 @@ export function statusWords(row: {
 }
 
 /** Un dato del rubro como texto, con su unidad. Null si no está respondido. */
-export function valueText(field: TemplateField, value: RubroValue | undefined): string | null {
+export function valueText(field: TemplateField, value: IndustryValue | undefined): string | null {
   if (value === undefined || value === null) return null
   if (typeof value === "string") return value.trim() || null
   if (typeof value === "number")
@@ -101,7 +101,7 @@ export function valueText(field: TemplateField, value: RubroValue | undefined): 
 }
 
 /** Un dato del rubro de una fecha («2028-06») como lo dice Sofi. */
-function fieldText(field: TemplateField, value: RubroValue | undefined): string | null {
+function fieldText(field: TemplateField, value: IndustryValue | undefined): string | null {
   if (field.type === "fecha" && typeof value === "string") return dateWords(value)
   return valueText(field, value)
 }
@@ -183,11 +183,11 @@ export async function sofiFactsIn(
       template = templates.get(row.rubro) ?? (await templateIn(tx, storeId, row.rubro))
       templates.set(row.rubro, template)
     }
-    const datos: SofiProductFacts["datos"] = []
+    const details: SofiProductFacts["datos"] = []
     const missing: string[] = []
     for (const field of template) {
       const text = fieldText(field, row.rubroData[field.key])
-      if (text) datos.push({ dato: field.label, valor: text, clave: field.key })
+      if (text) details.push({ dato: field.label, valor: text, clave: field.key })
       else missing.push(field.label)
     }
     const colorValues = row.colorOption === null ? [] : (row.options[row.colorOption]?.values ?? [])
@@ -206,7 +206,7 @@ export async function sofiFactsIn(
       row.offerGift ? `un regalo: ${row.offerGift}` : null,
     ].filter((o): o is string => o !== null)
     facts.set(row.id, {
-      datos,
+      datos: details,
       sin_dato: missing,
       estado: statusWords(row),
       preguntas_respondidas: questions

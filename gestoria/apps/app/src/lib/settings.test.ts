@@ -252,9 +252,9 @@ describe("lo que falta para vender", () => {
       payments: [],
       steps: CARMEN.steps.map((s) => (s.step === "pagos" ? { ...s, state: "falta" } : s)),
     }
-    const pagos = toDoItems(onlyLink, STORE).selling.find((i) => i.id === "pagos")
-    expect(pagos).toMatchObject({ state: "falta", action: { label: "Agregar un medio" } })
-    expect(pagos?.detail).not.toContain("Link de pago")
+    const payments = toDoItems(onlyLink, STORE).selling.find((i) => i.id === "pagos")
+    expect(payments).toMatchObject({ state: "falta", action: { label: "Agregar un medio" } })
+    expect(payments?.detail).not.toContain("Link de pago")
     expect(configLines(onlyLink, STORE).pagos).toMatchObject({ status: "Falta", pending: true })
   })
 

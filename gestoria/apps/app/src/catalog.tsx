@@ -31,7 +31,7 @@ import { useTemplates } from "./product/details"
 import { StateBadge } from "./product/sidebar"
 import { SofiDot, Swatch } from "./product/parts"
 import { api } from "./lib/api"
-import type { RubroTemplate } from "./lib/product"
+import type { IndustryTemplate } from "./lib/product"
 import {
   type CatalogItem,
   money,
@@ -65,8 +65,8 @@ function priceSpan(item: { fromCents: number; toCents: number }, currency: strin
 }
 
 /** Cómo se cuentan las unidades de cada rubro (de la plantilla); sin rubro, «unidades». */
-function unitsOf(templates: RubroTemplate[] | undefined, rubro: CatalogItem["rubro"]) {
-  const found = templates?.find((t) => t.id === rubro)
+function unitsOf(templates: IndustryTemplate[] | undefined, industry: CatalogItem["rubro"]) {
+  const found = templates?.find((t) => t.id === industry)
   return { unit: found?.unit ?? "unidades", unitOne: found?.unitOne ?? "unidad" }
 }
 

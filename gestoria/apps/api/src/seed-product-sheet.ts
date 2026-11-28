@@ -12,7 +12,7 @@ import {
   storeTemplateField,
 } from "@gestoria/db"
 import { and, asc, eq, ne } from "drizzle-orm"
-import { RUBROS } from "./industries.js"
+import { INDUSTRIES } from "./industries.js"
 
 /**
  * La ficha del producto de Calzados Rosa (lienzo «La ficha del producto»), con los datos del
@@ -57,7 +57,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
 
   // La plantilla de calzado de la tienda: la del prototipo, con «Alto de la suela» que suma.
   await tx.insert(storeTemplateField).values([
-    ...RUBROS.calzado.fields.map((field, position) => ({
+    ...INDUSTRIES.calzado.fields.map((field, position) => ({
       storeId,
       rubro: "calzado" as const,
       key: field.key,
@@ -70,7 +70,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
       storeId,
       rubro: "calzado" as const,
       key: "alto_suela",
-      position: RUBROS.calzado.fields.length,
+      position: INDUSTRIES.calzado.fields.length,
       needed: false,
       label: "Alto de la suela",
       type: "numero" as const,

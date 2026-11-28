@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { ACCOUNT, CLAVE, PEOPLE, STORE_ID, surface, type Who } from "./environment"
+import { ACCOUNT, KEY, PEOPLE, STORE_ID, surface, type Who } from "./environment"
 
 /**
  * Lo nuevo de gestorIA en un navegador (ADR 0214), contra su servidor y su base de verdad:
@@ -373,7 +373,7 @@ test("la entrada recuerda a quien entró, con su correo entero, y deja entrar co
 
   // Con el teclado: el correo, la contraseña y Enter.
   await page.getByLabel("Correo").fill(rosa.email)
-  await page.getByLabel("Contraseña", { exact: true }).fill(CLAVE)
+  await page.getByLabel("Contraseña", { exact: true }).fill(KEY)
   await page.keyboard.press("Enter")
   // La tienda abre en Inicio (tablero 5), con lo que le toca.
   await expect(page).toHaveURL(/\/s\/[^/]+\/?$/)

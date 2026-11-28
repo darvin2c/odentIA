@@ -61,7 +61,7 @@ import {
   removeBackground,
 } from "../lib/background-removal"
 import { Photo } from "../parts"
-import { useFichaContext } from "./context"
+import { useProductSheetContext } from "./context"
 import { PRODUCT_KEY } from "./details"
 import { Section, Swatch } from "./parts"
 
@@ -89,7 +89,7 @@ function colorOf(sheet: Sheet, colorId: string | null) {
 type Upload = { done: number; total: number; video?: number } | null
 
 function useMediaActions() {
-  const { sheet, store } = useFichaContext()
+  const { sheet, store } = useProductSheetContext()
   const queryClient = useQueryClient()
   const [off, setOff] = useState(false)
   const [progress, setProgress] = useState<Upload>(null)
@@ -254,7 +254,7 @@ function usePaste(enabled: boolean, onFiles: (files: File[]) => void) {
 }
 
 export function PhotosCard() {
-  const { sheet, draft, store, edit, change } = useFichaContext()
+  const { sheet, draft, store, edit, change } = useProductSheetContext()
   const media = useProductMedia(store.id, sheet.id)
   const { upload, patch, remove, cutout, off, progress } = useMediaActions()
   const rows = draft.grid?.rowName ? draft.grid.rows : []
@@ -866,7 +866,7 @@ function VideoTile({
   patch: Patch
   remove: Remove
 }) {
-  const { store, edit } = useFichaContext()
+  const { store, edit } = useProductSheetContext()
   const [playing, setPlaying] = useState(false)
   const [naming, setNaming] = useState(false)
   const [label, setLabel] = useState(video.label)
@@ -1013,7 +1013,7 @@ function VideoTile({
 
 /** En el celular, arriba de todo: las fotos y el video para pasar con el dedo. */
 export function PhotoCarousel() {
-  const { sheet, draft, store } = useFichaContext()
+  const { sheet, draft, store } = useProductSheetContext()
   const media = useProductMedia(store.id, sheet.id)
   const [index, setIndex] = useState(0)
   const byId = new Map((media.data?.photos ?? []).map((m) => [m.id, m]))

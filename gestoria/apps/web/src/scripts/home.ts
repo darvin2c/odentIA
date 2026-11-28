@@ -6,10 +6,10 @@
 // y Sofi se dibuja quieta en su lugar.
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
-import { CHAT_VIVO } from "../lib/sales"
-import { boleta } from "./arm"
-import { desde, reduceMovimiento, scrollSuave } from "./site"
-import type { Humor, Sofi } from "./sofi"
+import { LIVE_CHAT } from "../lib/sales"
+import { receipt } from "./arm"
+import { desde, reduceMotion, smoothScroll } from "./site"
+import type { Mood, Sofi } from "./sofi"
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -19,29 +19,29 @@ const $$ = <T extends Element = HTMLElement>(s: string, raiz: ParentNode = docum
   ...raiz.querySelectorAll<T>(s),
 ]
 
-const centro = (el: Element) => {
+const center = (el: Element) => {
   const r = el.getBoundingClientRect()
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 }
 
 /** Las líneas del mapa «Sofi conoce tu tienda», de cada fuente a Sofi y de Sofi a lo que hace. */
-export function trazarMapa(): SVGPathElement[] {
-  const mapa = $("[data-mapa]")
+export function drawMap(): SVGPathElement[] {
+  const map = $("[data-mapa]")
   const svg = $<SVGSVGElement>("[data-mapa-lineas]")
   const nucleo = $(".mapa__centro")
-  if (!mapa || !svg || !nucleo) return []
+  if (!map || !svg || !nucleo) return []
   const dibujar = () => {
-    const m = mapa.getBoundingClientRect()
+    const m = map.getBoundingClientRect()
     const c = nucleo.getBoundingClientRect()
     const cx = c.left + c.width / 2 - m.left
     const cy = c.top + c.height / 2 - m.top
     const radio = c.width * 0.33
-    const apilado = getComputedStyle(mapa).gridTemplateColumns.split(" ").length < 3
+    const apilado = getComputedStyle(map).gridTemplateColumns.split(" ").length < 3
     let html =
       '<defs><linearGradient id="mapa-degradado" x1="0" x2="1"><stop offset="0" stop-color="#ffb27a"/><stop offset="1" stop-color="#cc4604"/></linearGradient></defs>'
     const linea = (d: string, i: string) =>
       `<path class="base" d="${d}"/><path class="trazo" data-linea="${i}" d="${d}"/>`
-    for (const chip of $$("[data-fuente]", mapa)) {
+    for (const chip of $$("[data-fuente]", map)) {
       const r = chip.getBoundingClientRect()
       if (apilado) {
         const x = r.left + r.width / 2 - m.left
@@ -60,7 +60,7 @@ export function trazarMapa(): SVGPathElement[] {
         html += linea(`M${x},${y} C${mx},${y} ${mx},${ey} ${ex},${ey}`, `f${chip.dataset.fuente}`)
       }
     }
-    for (const chip of $$("[data-hace]", mapa)) {
+    for (const chip of $$("[data-hace]", map)) {
       const r = chip.getBoundingClientRect()
       if (apilado) {
         const x = r.left + r.width / 2 - m.left
@@ -88,39 +88,39 @@ export function trazarMapa(): SVGPathElement[] {
 }
 
 /** El chat del héroe: la visitante toca una pregunta y Sofi contesta con la respuesta de muestra. */
-export function chatVivo(sofi: Sofi, quieta: boolean) {
-  const caja = $("[data-chat-vivo]")
-  const lista = $("[data-chat-lista]")
+export function liveChat(sofi: Sofi, quieta: boolean) {
+  const cash = $("[data-chat-vivo]")
+  const list = $("[data-chat-lista]")
   const escribe = $("[data-escribe]")
-  const estado = $("[data-chat-estado]")
-  const sofiEl = $("[data-sofi-chat]")
-  if (!caja || !lista || !escribe) return
-  for (const li of $$("[data-sin-js]", lista)) li.remove()
-  const chips = $$<HTMLButtonElement>("[data-pregunta]", caja)
+  const state = $("[data-chat-estado]")
+  const sofiElement = $("[data-sofi-chat]")
+  if (!cash || !list || !escribe) return
+  for (const li of $$("[data-sin-js]", list)) li.remove()
+  const chips = $$<HTMLButtonElement>("[data-pregunta]", cash)
   let ocupada = false
   let minuto = 42
-  const sumar = (de: "ella" | "sofi", texto: string) => {
+  const sumar = (de: "ella" | "sofi", text: string) => {
     const li = document.createElement("li")
     li.className = `msj msj--${de}`
     const quien = document.createElement("span")
     quien.className = "sr"
     quien.textContent = de === "ella" ? "Tú:" : "Sofi:"
-    const hora = document.createElement("span")
-    hora.className = "msj__hora"
-    hora.setAttribute("aria-hidden", "true")
-    hora.textContent = `9:${minuto}`
-    li.append(quien, texto, hora)
-    lista.insertBefore(li, escribe)
+    const time = document.createElement("span")
+    time.className = "msj__hora"
+    time.setAttribute("aria-hidden", "true")
+    time.textContent = `9:${minuto}`
+    li.append(quien, text, time)
+    list.insertBefore(li, escribe)
     if (!quieta)
       gsap.from(li, { opacity: 0, y: 14, scale: 0.94, duration: 0.5, ease: "back.out(1.6)" })
     // Se ven los últimos mensajes: los de arriba se van.
-    const msjs = $$(".msj", lista)
+    const msjs = $$(".msj", list)
     for (const m of msjs.slice(0, Math.max(0, msjs.length - 6))) m.remove()
-    if (!quieta) sofi.mirar(centro(li))
+    if (!quieta) sofi.mirar(center(li))
     return li
   }
   const preguntar = (i: number) => {
-    const p = CHAT_VIVO[i]
+    const p = LIVE_CHAT[i]
     if (!p || ocupada) return
     ocupada = true
     for (const c of chips) {
@@ -129,15 +129,15 @@ export function chatVivo(sofi: Sofi, quieta: boolean) {
     }
     sumar("ella", p.q)
     escribe.classList.add("esta")
-    if (estado) estado.textContent = "escribiendo…"
-    if (sofiEl) sofi.humor(sofiEl, "atenta")
+    if (state) state.textContent = "escribiendo…"
+    if (sofiElement) sofi.humor(sofiElement, "atenta")
     sofi.hablar()
     window.setTimeout(
       () => {
         escribe.classList.remove("esta")
-        if (estado) estado.textContent = "en línea"
+        if (state) state.textContent = "en línea"
         sumar("sofi", p.a)
-        if (sofiEl) sofi.humor(sofiEl, p.humor)
+        if (sofiElement) sofi.humor(sofiElement, p.humor)
         if (p.humor === "feliz") sofi.festejar()
         minuto++
         ocupada = false
@@ -150,16 +150,16 @@ export function chatVivo(sofi: Sofi, quieta: boolean) {
   }
   for (const c of chips) c.addEventListener("click", () => preguntar(Number(c.dataset.pregunta)))
   chips[0]?.classList.add("es-sugerida")
-  $("[data-reiniciar]", caja)?.addEventListener("click", () => {
-    for (const m of $$(".msj", lista).slice(1)) m.remove()
+  $("[data-reiniciar]", cash)?.addEventListener("click", () => {
+    for (const m of $$(".msj", list).slice(1)) m.remove()
     minuto = 42
-    if (sofiEl) sofi.humor(sofiEl, "atenta")
+    if (sofiElement) sofi.humor(sofiElement, "atenta")
     for (const c of chips) c.classList.remove("es-sugerida")
     chips[0]?.classList.add("es-sugerida")
   })
 }
 
-function heroe() {
+function hero() {
   if (!$(".heroe__h")) return
   const t0 = gsap.timeline({ defaults: { ease: "expo.out" } })
   t0.from(
@@ -182,10 +182,10 @@ function heroe() {
 function trabajo(sofi: Sofi) {
   const caja = $("[data-trabajo]")
   if (!caja) return
-  const pasos = $$("[data-tpaso]", caja)
+  const steps = $$("[data-tpaso]", caja)
   const sofiEl = $(".trabajo__ancla", caja)
   const marcar = (i: number, cual: "pensando" | "listo" | "esperando") => {
-    const p = pasos[i]
+    const p = steps[i]
     if (!p) return
     p.classList.toggle("es-pensando", cual === "pensando")
     p.classList.toggle("es-esperando", cual === "esperando")
@@ -194,13 +194,13 @@ function trabajo(sofi: Sofi) {
       e.textContent =
         cual === "pensando" ? "Pensando" : cual === "esperando" ? "Esperando" : "Listo"
   }
-  for (const i of pasos.keys()) marcar(i, "esperando")
+  for (const i of steps.keys()) marcar(i, "esperando")
   const tl = gsap.timeline({ scrollTrigger: { trigger: caja, start: desde("top 70%", "top 80%") } })
   tl.from([...caja.children], { y: 50, opacity: 0, duration: 1.1, stagger: 0.12, ease: "expo.out" })
-  for (const [i, p] of pasos.entries()) {
+  for (const [i, p] of steps.entries()) {
     tl.call(() => {
       marcar(i, "pensando")
-      sofi.mirar(centro(p))
+      sofi.mirar(center(p))
       sofi.hablar()
       if (sofiEl) sofi.humor(sofiEl, i === 2 ? "decidida" : "atenta")
     })
@@ -232,7 +232,7 @@ function decides() {
   if (!g) return
   const cajas = $$(".decides__caja", g)
   const apilado = matchMedia("(max-width: 860px)").matches
-  const desdeX = (x: number) => ({
+  const fromX = (x: number) => ({
     x: apilado ? 0 : x,
     y: apilado ? 40 : 0,
     opacity: 0,
@@ -255,13 +255,13 @@ function decides() {
   }
   gsap
     .timeline({ scrollTrigger: { trigger: g, start: "top 72%" } })
-    .from(cajas[0] ?? [], desdeX(-60))
+    .from(cajas[0] ?? [], fromX(-60))
     .from(
       "[data-puente]",
       { [apilado ? "scaleY" : "scaleX"]: 0, duration: 0.8, ease: "power2.inOut" },
       "-=0.5",
     )
-    .from(cajas[1] ?? [], desdeX(60), "-=0.3")
+    .from(cajas[1] ?? [], fromX(60), "-=0.3")
     .from(
       $$(".lista-ok li", g),
       { x: -12, opacity: 0, duration: 0.5, stagger: 0.05, ease: "expo.out" },
@@ -270,25 +270,25 @@ function decides() {
 }
 
 export function mapa(sofi: Sofi | null, lineas: SVGPathElement[]) {
-  const mapaEl = $("[data-mapa]")
-  if (!mapaEl) return
-  const fuentes = $$("[data-fuente]", mapaEl)
-  const hace = $$("[data-hace]", mapaEl)
-  const sofiEl = $(".mapa__sofi", mapaEl)
-  const preparar = (ls: SVGPathElement[]) => {
+  const mapElement = $("[data-mapa]")
+  if (!mapElement) return
+  const fuentes = $$("[data-fuente]", mapElement)
+  const hace = $$("[data-hace]", mapElement)
+  const sofiEl = $(".mapa__sofi", mapElement)
+  const prepare = (ls: SVGPathElement[]) => {
     for (const l of ls) {
       const largo = l.getTotalLength()
       l.style.strokeDasharray = `${largo}`
       l.style.strokeDashoffset = `${largo}`
     }
   }
-  preparar(lineas)
+  prepare(lineas)
   gsap.set([...fuentes, ...hace], { opacity: 0.35 })
-  let paso = -1
+  let step = -1
   const total = fuentes.length + hace.length
   const encender = (n: number) => {
-    if (n === paso) return
-    paso = n
+    if (n === step) return
+    step = n
     const svg = $("[data-mapa-lineas]")
     fuentes.forEach((f, i) => {
       const on = i < n
@@ -315,7 +315,7 @@ export function mapa(sofi: Sofi | null, lineas: SVGPathElement[]) {
         })
     })
     const actual = n > 0 ? [...fuentes, ...hace][n - 1] : null
-    if (sofi && actual) sofi.mirar(centro(actual))
+    if (sofi && actual) sofi.mirar(center(actual))
     if (sofi && sofiEl && n >= total) {
       sofi.humor(sofiEl, "feliz")
       sofi.festejar()
@@ -323,7 +323,7 @@ export function mapa(sofi: Sofi | null, lineas: SVGPathElement[]) {
     } else if (sofi && sofiEl) sofi.humor(sofiEl, "atenta")
   }
   ScrollTrigger.create({
-    trigger: mapaEl,
+    trigger: mapElement,
     start: desde("top 70%"),
     end: matchMedia("(max-width: 860px)").matches ? "bottom 85%" : "bottom 45%",
     onUpdate: (st) => encender(Math.min(total, Math.floor(st.progress * (total + 0.999)))),
@@ -356,46 +356,46 @@ export function mapa(sofi: Sofi | null, lineas: SVGPathElement[]) {
     })
   }
   pulsos()
-  let ancho = window.innerWidth
+  let width = window.innerWidth
   window.addEventListener("resize", () => {
-    if (Math.abs(window.innerWidth - ancho) < 2) return
-    ancho = window.innerWidth
-    const nuevas = trazarMapa()
-    preparar(nuevas)
-    const n = paso
-    paso = -1
+    if (Math.abs(window.innerWidth - width) < 2) return
+    width = window.innerWidth
+    const nuevas = drawMap()
+    prepare(nuevas)
+    const n = step
+    step = -1
     encender(n)
     pulsos()
   })
 }
 
-export function venta(sofi: Sofi | null) {
+export function sale(sofi: Sofi | null) {
   const seccion = $("[data-venta]")
   const pin = $("[data-venta-pin]")
-  const escena = $("[data-venta-escena]")
-  if (!seccion || !pin || !escena) return
+  const scene = $("[data-venta-escena]")
+  if (!seccion || !pin || !scene) return
   const pasos = $$("[data-paso]", seccion)
   const msjs = $$('[data-chat="venta"] .msj', seccion)
-  const tarjetas = $$("[data-tarjeta]", escena)
-  const estado = $("[data-estado]", escena)
-  const sofiEl = $(".venta__sofi", escena)
-  const punto = $("[data-regla-punto]", escena)
-  const ruta = $<SVGPathElement>("[data-ruta]", escena)
+  const tarjetas = $$("[data-tarjeta]", scene)
+  const estado = $("[data-estado]", scene)
+  const sofiEl = $(".venta__sofi", scene)
+  const dot = $("[data-regla-punto]", scene)
+  const route = $<SVGPathElement>("[data-ruta]", scene)
   const avances = pasos.map((p) => $(".paso__avance i", p))
-  const ahora = $("[data-ahora]", escena)
+  const ahora = $("[data-ahora]", scene)
 
   // El celular cabe en el alto que queda (en el celular, entre el título y el paso).
   const ajustar = () => {
     const ancho = window.innerWidth
     if (ancho >= 1024) {
       const kv = Math.min(1, (window.innerHeight - 110) / 620)
-      escena.style.setProperty("--kv", kv.toFixed(3))
-      escena.style.height = `${600 * kv}px`
+      scene.style.setProperty("--kv", kv.toFixed(3))
+      scene.style.height = `${600 * kv}px`
     } else {
-      escena.style.height = ""
-      const alto = escena.clientHeight || window.innerHeight * 0.55
-      const kv = Math.max(0.5, Math.min(1, alto / 610, (ancho - 24) / 300))
-      escena.style.setProperty("--kv", kv.toFixed(3))
+      scene.style.height = ""
+      const height = scene.clientHeight || window.innerHeight * 0.55
+      const kv = Math.max(0.5, Math.min(1, height / 610, (ancho - 24) / 300))
+      scene.style.setProperty("--kv", kv.toFixed(3))
     }
   }
   ajustar()
@@ -403,14 +403,14 @@ export function venta(sofi: Sofi | null) {
 
   gsap.set(msjs, { display: "none" })
   gsap.set(tarjetas, { opacity: 0, y: 24, scale: 0.94, pointerEvents: "none" })
-  if (ruta) {
-    const largo = ruta.getTotalLength()
-    gsap.set(ruta, { strokeDasharray: `${largo}`, strokeDashoffset: largo })
+  if (route) {
+    const largo = route.getTotalLength()
+    gsap.set(route, { strokeDasharray: `${largo}`, strokeDashoffset: largo })
   }
 
   let actual = -1
   let visibles = 0
-  const mostrar = (n: number) => {
+  const show = (n: number) => {
     if (n === actual) return
     const antes = actual
     actual = n
@@ -418,10 +418,10 @@ export function venta(sofi: Sofi | null) {
     const paso = pasos[n]
     if (ahora && paso)
       ahora.textContent = `${String(n + 1).padStart(2, "0")} · ${$("h3", paso)?.textContent ?? ""}`
-    const hasta = Number(paso?.dataset.hasta ?? 0)
+    const until = Number(paso?.dataset.hasta ?? 0)
     // Los mensajes: entran los nuevos, se van los que sobran al volver.
     msjs.forEach((m, i) => {
-      if (i < hasta && i >= visibles) {
+      if (i < until && i >= visibles) {
         gsap.fromTo(
           m,
           { display: "", opacity: 0, y: 16, scale: 0.94 },
@@ -434,9 +434,9 @@ export function venta(sofi: Sofi | null) {
             ease: "back.out(1.5)",
           },
         )
-      } else if (i >= hasta) gsap.set(m, { display: "none" })
+      } else if (i >= until) gsap.set(m, { display: "none" })
     })
-    visibles = hasta
+    visibles = until
     // Las tarjetas de cada paso.
     const quiere = (k: number) =>
       (k === 1 && n === 1) || (k === 2 && (n === 2 || n === 3)) || (k === 4 && n === 4)
@@ -450,27 +450,27 @@ export function venta(sofi: Sofi | null) {
       )
     }
     estado?.classList.toggle("confirmado", n >= 3)
-    if (n === 1 && punto) {
+    if (n === 1 && dot) {
       gsap
         .timeline()
-        .fromTo(punto, { left: "100%" }, { left: "34.5%", duration: 0.9, ease: "power2.inOut" })
-        .to(punto, { left: "69%", duration: 0.8, ease: "back.out(2)" }, "+=0.2")
+        .fromTo(dot, { left: "100%" }, { left: "34.5%", duration: 0.9, ease: "power2.inOut" })
+        .to(dot, { left: "69%", duration: 0.8, ease: "back.out(2)" }, "+=0.2")
     }
-    if (n === 4 && ruta) gsap.to(ruta, { strokeDashoffset: 0, duration: 1.4, ease: "power2.inOut" })
-    if (n < 4 && ruta) gsap.set(ruta, { strokeDashoffset: ruta.getTotalLength() })
+    if (n === 4 && route) gsap.to(route, { strokeDashoffset: 0, duration: 1.4, ease: "power2.inOut" })
+    if (n < 4 && route) gsap.set(route, { strokeDashoffset: route.getTotalLength() })
     if (sofi && sofiEl && paso) {
-      sofi.humor(sofiEl, (paso.dataset.humor as Humor) ?? "atenta")
+      sofi.humor(sofiEl, (paso.dataset.humor as Mood) ?? "atenta")
       if ((n === 3 || n === 5) && n > antes) sofi.festejar()
-      const ultimo = msjs[hasta - 1]
-      if (ultimo)
+      const last = msjs[until - 1]
+      if (last)
         gsap.delayedCall(0.4, () => {
-          if (actual === n) sofi.mirar(centro(ultimo))
+          if (actual === n) sofi.mirar(center(last))
           gsap.delayedCall(1, () => sofi.mirar(null))
         })
     }
   }
 
-  mostrar(0)
+  show(0)
   const largo = () => (window.innerWidth >= 1024 ? 4.2 : 4.6) * window.innerHeight
   const fijo = ScrollTrigger.create({
     trigger: pin,
@@ -484,7 +484,7 @@ export function venta(sofi: Sofi | null) {
     onUpdate: (st) => {
       const p = st.progress * pasos.length
       const n = Math.min(pasos.length - 1, Math.floor(p))
-      mostrar(n)
+      show(n)
       avances.forEach((a, i) => {
         if (a) gsap.set(a, { scaleY: i < n ? 1 : i === n ? p - n : 0 })
       })
@@ -495,7 +495,7 @@ export function venta(sofi: Sofi | null) {
     b.addEventListener("click", () => {
       const i = Number(b.dataset.irPaso)
       const y = fijo.start + ((i + 0.5) / pasos.length) * (fijo.end - fijo.start)
-      const lenis = scrollSuave()
+      const lenis = smoothScroll()
       if (lenis) lenis.scrollTo(y, { duration: 1.2 })
       else window.scrollTo({ top: y })
     })
@@ -512,7 +512,7 @@ export function venta(sofi: Sofi | null) {
   })
 }
 
-function cobro(sofi: Sofi | null) {
+function charge(sofi: Sofi | null) {
   const escena = $("[data-cobro]")
   if (!escena) return
   const a = $(".cobro__pantalla--a", escena)
@@ -575,7 +575,7 @@ function argos() {
   )
 }
 
-function rubros() {
+function industries() {
   if (!$(".rubros")) return
   gsap.from(".rubro", {
     y: 60,
@@ -623,7 +623,7 @@ function rubros() {
   })
 }
 
-function precio() {
+function price() {
   const plan = $("[data-plan]")
   const cifra = $("[data-cuenta]")
   if (!plan || !cifra) return
@@ -647,7 +647,7 @@ function precio() {
     )
 }
 
-export function cierre() {
+export function closing() {
   if (!$(".cierre__sofi")) return
   gsap.from(".cierre__sofi", {
     scale: 0.4,
@@ -663,10 +663,10 @@ export function cierre() {
  * pide no hace nada. La página que la carga así lo dice en su HTML (`sofiPropia` de Base.astro)
  * para que sitio.ts no la cargue otra vez.
  */
-export function cargarSofi(quieta: boolean): Sofi {
+export function loadSofi(quieta: boolean): Sofi {
   let real: Sofi | null = null
   import("./sofi").then((m) => {
-    real = m.crearSofi(quieta)
+    real = m.createSofi(quieta)
   })
   return {
     humor: (el, h) => real?.humor(el, h),
@@ -678,32 +678,32 @@ export function cargarSofi(quieta: boolean): Sofi {
 }
 
 /** Lenis y ScrollTrigger van juntos, y todo se recalcula cuando cargan fuentes e imágenes. */
-export function prepararScroll() {
-  const lenis = scrollSuave()
+export function prepareScroll() {
+  const lenis = smoothScroll()
   if (lenis) lenis.on("scroll", ScrollTrigger.update)
   window.addEventListener("load", () => ScrollTrigger.refresh())
   document.fonts?.ready.then(() => ScrollTrigger.refresh())
 }
 
-export function iniciarInicio() {
-  const quieta = reduceMovimiento()
-  const lineas = trazarMapa()
-  const sofi = cargarSofi(quieta)
-  chatVivo(sofi, quieta)
-  const puntos = $<HTMLCanvasElement>("[data-puntos]")
-  if (puntos) import("./dots").then((m) => m.marDePuntos(puntos, quieta))
+export function startHome() {
+  const quieta = reduceMotion()
+  const lineas = drawMap()
+  const sofi = loadSofi(quieta)
+  liveChat(sofi, quieta)
+  const dots = $<HTMLCanvasElement>("[data-puntos]")
+  if (dots) import("./dots").then((m) => m.dotSea(dots, quieta))
   if (quieta) return
-  prepararScroll()
+  prepareScroll()
 
-  heroe()
-  boleta()
+  hero()
+  receipt()
   trabajo(sofi)
   mapa(sofi, lineas)
-  venta(sofi)
-  cobro(sofi)
+  sale(sofi)
+  charge(sofi)
   decides()
   argos()
-  rubros()
-  precio()
-  cierre()
+  industries()
+  price()
+  closing()
 }

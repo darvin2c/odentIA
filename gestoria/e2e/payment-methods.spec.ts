@@ -23,7 +23,7 @@ import { KEYS_REAL, KEYS_TEST, PAY_ORIGIN } from "./mercadopago-test"
 const SHOTS = resolve(process.env.CAPTURAS ?? "capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const COBROS = `/s/${STORE_ID}/settings/payment-methods`
+const PAYMENT_METHODS = `/s/${STORE_ID}/settings/payment-methods`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -53,7 +53,7 @@ test.describe.configure({ mode: "serial" })
 test("Yape con su QR y la transferencia con su CCI revisado", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(COBROS)
+  await page.goto(PAYMENT_METHODS)
   await expect(page.getByRole("heading", { name: "Cobros", level: 1 })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Con link: «Pagar ahora»" })).toBeVisible()
   await expect(page.getByText("Lo confirma la pasarela, sola")).toBeVisible()
@@ -142,7 +142,7 @@ test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad 
     await route.fulfill({ response: await route.fetch({ url }) })
   })
   await page.setViewportSize(DESKTOP)
-  await page.goto(COBROS)
+  await page.goto(PAYMENT_METHODS)
   await page.getByRole("button", { name: "Conectar con Mercado Pago" }).click()
   // La página de Mercado Pago (de mentira): Rosa da el permiso y vuelve a gestorIA.
   await expect(
@@ -196,7 +196,7 @@ test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad 
 test("en el teléfono, Cobros y su formulario caben sin desborde", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(PHONE)
-  await page.goto(COBROS)
+  await page.goto(PAYMENT_METHODS)
   await expect(page.getByText("987 654 321 · Rosa Quispe M. · con tu QR")).toBeVisible()
   await noSideScroll(page)
   await shot(page, "cobros-390")
@@ -220,7 +220,7 @@ test("Mercado Pago con tus claves: sin la aplicación de gestorIA, probar, prueb
     await route.fulfill({ response, json: { ...body, accountDoor: false } })
   })
   await page.setViewportSize(DESKTOP)
-  await page.goto(COBROS)
+  await page.goto(PAYMENT_METHODS)
   await expect(page.getByRole("button", { name: "Conectar con mis claves" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Conectar con Mercado Pago" })).toHaveCount(0)
   await expect(page.getByText(/te guiamos paso a paso/)).toBeVisible()

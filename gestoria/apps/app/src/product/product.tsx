@@ -40,16 +40,16 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { CATALOG_KEY } from "../catalog"
 import { api } from "../lib/api"
-import { anchorOf, cellKey, type Readiness, type RubroTemplate, type Sheet } from "../lib/product"
+import { anchorOf, cellKey, type Readiness, type IndustryTemplate, type Sheet } from "../lib/product"
 import { money } from "../lib/store"
 import { Photo } from "../parts"
 import { StoreHeader, useStoreContext } from "../stores"
-import { type GridSaved, isTextEntry, type SaveStatus, useFicha, useFichaStore } from "./draft"
+import { type GridSaved, isTextEntry, type SaveStatus, useProductSheet, useProductSheetStore } from "./draft"
 import { HistoryDrawer, KardexDrawer, SearchDialog, ShortcutsDialog } from "./drawers"
-import { type Ficha, FichaContext } from "./context"
+import { type Ficha, ProductSheetContext } from "./context"
 import { DataCard, PRODUCT_KEY, useTemplates } from "./details"
 import { PhotoCarousel, PhotosCard } from "./photos"
-import { FichaIaProvider, IaBar, useFichaIa } from "./ai"
+import { ProductSheetAiProvider, IaBar, useProductSheetAi } from "./ai"
 import {
   ActivityCard,
   CrossSellCard,
@@ -63,7 +63,7 @@ import {
 } from "./sidebar"
 import { goTo, SofiDot } from "./parts"
 import { PriceCard } from "./price"
-import { ProbarPanel } from "./try"
+import { TryPanel } from "./try"
 import { TextCard } from "./text"
 import { VariantsCard } from "./variants"
 import { PreviewDrawer } from "./preview"
@@ -241,7 +241,7 @@ function SofiLine({ readiness, onTry }: { readiness: Readiness; onTry?: () => vo
   )
 }
 
-function FichaSkeleton() {
+function ProductSheetSkeleton() {
   return (
     <SkeletonRegion message="Cargando el producto" className="@container/ficha flex flex-col gap-4">
       <Skeleton className="h-5 w-24" />
@@ -302,8 +302,8 @@ export function ProductPage() {
     },
     [queryClient, store.id, productId],
   )
-  const fichaStore = useFichaStore(product.data?.product, saveApi, onSaved, !edit)
-  const state = useFicha(fichaStore)
+  const productSheetStore = useProductSheetStore(product.data?.product, saveApi, onSaved, !edit)
+  const state = useProductSheet(productSheetStore)
 
   const back = (
     <Link
@@ -323,12 +323,12 @@ export function ProductPage() {
         <ErrorState error={product.error} onRetry={() => void product.refetch()} />
       </>
     )
-  if (!fichaStore || !state.draft) return <FichaSkeleton />
+  if (!productSheetStore || !state.draft) return <ProductSheetSkeleton />
   return (
     <ProductSheet
       key={productId}
       back={back}
-      store={fichaStore}
+      store={productSheetStore}
       state={state}
       templates={templates.data?.rubros ?? []}
       edit={edit}
@@ -344,9 +344,9 @@ function ProductSheet({
   edit,
 }: {
   back: React.ReactNode
-  store: NonNullable<ReturnType<typeof useFichaStore>>
-  state: ReturnType<typeof useFicha>
-  templates: RubroTemplate[]
+  store: NonNullable<ReturnType<typeof useProductSheetStore>>
+  state: ReturnType<typeof useProductSheet>
+  templates: IndustryTemplate[]
   edit: boolean
 }) {
   const { store } = useStoreContext()
@@ -361,9 +361,9 @@ function ProductSheet({
   const [previewing, setPreviewing] = useState(false)
   const [asking, setAsking] = useState(false)
   const pending = fichaStore.pendingCount()
-  const rubro = templates.find((t) => t.id === draft.rubro) ?? null
-  const unit = rubro?.unit ?? "unidades"
-  const unitOne = rubro?.unitOne ?? "unidad"
+  const industry = templates.find((t) => t.id === draft.rubro) ?? null
+  const unit = industry?.unit ?? "unidades"
+  const unitOne = industry?.unitOne ?? "unidad"
   const costs = store.permissions.includes("costos.ver")
 
   const undo = useCallback(() => {
@@ -500,7 +500,7 @@ function ProductSheet({
     errors,
     edit,
     costs,
-    rubro,
+    rubro: industry,
     change: fichaStore.change.bind(fichaStore),
     status,
     setReason: (reason) => fichaStore.setReason(reason),
@@ -612,8 +612,8 @@ function ProductSheet({
   )
 
   return (
-    <FichaContext.Provider value={ficha}>
-      <FichaIaProvider storeId={store.id} productId={sheet.id} edit={edit} store={fichaStore}>
+    <ProductSheetContext.Provider value={ficha}>
+      <ProductSheetAiProvider storeId={store.id} productId={sheet.id} edit={edit} store={fichaStore}>
         {asking ? <AskNow onDone={() => setAsking(false)} /> : null}
         {/* El ancho de la ficha, no el de la ventana: con un panel al lado, las columnas se acomodan. */}
         <div
@@ -780,7 +780,7 @@ function ProductSheet({
         ) : null}
         {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} /> : null}
         {deleting ? <DeleteProduct onClose={() => setDeleting(false)} /> : null}
-        {trying ? <ProbarPanel onClose={() => setTrying(false)} /> : null}
+        {trying ? <TryPanel onClose={() => setTrying(false)} /> : null}
         {previewing ? <PreviewDrawer onClose={() => setPreviewing(false)} /> : null}
         <UnsavedDialog
           open={blocked}
@@ -801,14 +801,14 @@ function ProductSheet({
             }
           }}
         />
-      </FichaIaProvider>
-    </FichaContext.Provider>
+      </ProductSheetAiProvider>
+    </ProductSheetContext.Provider>
   )
 }
 
 /** «Completar con la IA» desde el menú: pide una vez y se va. */
 function AskNow({ onDone }: { onDone: () => void }) {
-  const ia = useFichaIa()
+  const ia = useProductSheetAi()
   // biome-ignore lint/correctness/useExhaustiveDependencies: una sola vez al abrir
   useEffect(() => {
     ia.ask()

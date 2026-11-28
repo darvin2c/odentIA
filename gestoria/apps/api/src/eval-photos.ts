@@ -30,7 +30,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { PRODUCT_RUBROS, type ProductRubro } from "@gestoria/db"
+import { PRODUCT_INDUSTRIES, type ProductIndustry } from "@gestoria/db"
 import { z } from "zod"
 import {
   groupLoosePhotos,
@@ -42,7 +42,7 @@ import {
   photosModelFromEnv,
 } from "./ai-photos.js"
 import { photoCopies } from "./images.js"
-import { RUBROS, type TemplateField } from "./industries.js"
+import { INDUSTRIES, type TemplateField } from "./industries.js"
 import { type ChatModel, costMicros, openAIModel, type Usage } from "./sofi/model.js"
 
 const BANK_DIR = new URL("../eval/", import.meta.url)
@@ -56,7 +56,7 @@ const bankSchema = z.object({
       producto: z.string(),
       mezcla: z.boolean().optional(),
       se_ve: z.object({
-        rubro: z.enum(PRODUCT_RUBROS).optional(),
+        rubro: z.enum(PRODUCT_INDUSTRIES).optional(),
         nombre: z.array(z.string()),
         colores: z.array(z.array(z.string())),
         datos: z.record(z.string(), z.array(z.string())),
@@ -125,13 +125,13 @@ export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">)
   const asked = new Set(
     props.filter((p) => p.field.startsWith("pregunta:")).map((p) => p.field.slice(9)),
   )
-  const faltanPreguntas = item.debe_preguntar.filter((k) => !asked.has(k))
+  const missingQuestions = item.debe_preguntar.filter((k) => !asked.has(k))
 
   const goals: [string, boolean][] = []
   if (item.mezcla) goals.push(["avisa que son varios productos", !look.sameProduct])
   if (item.se_ve.rubro) {
-    const rubro = props.find((p) => p.field === "rubro")?.value
-    goals.push([`rubro ${item.se_ve.rubro}`, rubro === item.se_ve.rubro])
+    const industry = props.find((p) => p.field === "rubro")?.value
+    goals.push([`rubro ${item.se_ve.rubro}`, industry === item.se_ve.rubro])
   }
   if (item.se_ve.nombre.length) {
     const name = props.find((p) => p.field === "nombre")
@@ -160,8 +160,8 @@ export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">)
     inventados,
     preguntas: {
       esperadas: item.debe_preguntar.length,
-      hechas: item.debe_preguntar.length - faltanPreguntas.length,
-      faltan: faltanPreguntas,
+      hechas: item.debe_preguntar.length - missingQuestions.length,
+      faltan: missingQuestions,
     },
     aciertos: {
       posibles: goals.length,
@@ -269,8 +269,8 @@ function parseArgs(argv: string[]) {
   return out
 }
 
-const TEMPLATES = Object.fromEntries(PRODUCT_RUBROS.map((r) => [r, RUBROS[r].fields])) as Record<
-  ProductRubro,
+const TEMPLATES = Object.fromEntries(PRODUCT_INDUSTRIES.map((r) => [r, INDUSTRIES[r].fields])) as Record<
+  ProductIndustry,
   TemplateField[]
 >
 

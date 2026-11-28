@@ -19,7 +19,7 @@ import { storeClockIn } from "./time.js"
 import { APP_LINK_SECONDS, PUBLIC_LINK_SECONDS, publicProduct, shownMediaIn } from "./media.js"
 import { variantPrices } from "./orders.js"
 import { autoUnitCents } from "./pricing.js"
-import { RUBROS, templateIn } from "./industries.js"
+import { INDUSTRIES, templateIn } from "./industries.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
 import { inStore } from "./stores.js"
 
@@ -220,7 +220,7 @@ export async function showcaseIn(
       .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
       .orderBy(asc(storePaymentMethod.createdAt))
   ).sort((a, b) => COLLECTION_RANK[a.collection] - COLLECTION_RANK[b.collection])
-  const rubro = row.rubro ? RUBROS[row.rubro] : null
+  const industry = row.rubro ? INDUSTRIES[row.rubro] : null
   const state: SaleState = saleStateOf(row.status, stock)
   return {
     store: {
@@ -253,8 +253,8 @@ export async function showcaseIn(
       visible: row.webVisible,
       state,
       stateText: stateText(row),
-      rowLabel: rubro?.rowLabel ?? "Color",
-      columnLabel: rubro?.columnLabel ?? (sizeIndex < 0 ? null : row.options[sizeIndex]!.name),
+      rowLabel: industry?.rowLabel ?? "Color",
+      columnLabel: industry?.columnLabel ?? (sizeIndex < 0 ? null : row.options[sizeIndex]!.name),
       colors: colors.map((c) => ({ value: c.value, hex: c.hex, hex2: c.hex2 })),
       sizes: sizeIndex < 0 ? [] : row.options[sizeIndex]!.values,
       variants: shown,

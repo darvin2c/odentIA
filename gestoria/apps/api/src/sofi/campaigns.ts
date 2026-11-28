@@ -930,5 +930,5 @@ export const DEFAULT_RULES: Omit<CampaignRules, "budgetMicros" | "usedMicros" | 
 }
 
 /** Todas en «Sale solo»: lo que no tiene fila en `argos_action_setting`. */
-export const allSolo = (): Record<ArgosAction, ArgosActionMode> =>
+export const allAutonomous = (): Record<ArgosAction, ArgosActionMode> =>
   Object.fromEntries(ARGOS_ACTIONS.map((a) => [a, "solo"])) as Record<ArgosAction, ArgosActionMode>

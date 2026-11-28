@@ -368,7 +368,7 @@ describe("armar un pedido (tablero 14)", () => {
   })
 
   it("al recibir, solo con una forma de entrega que lo acepta; empieza por salir", async () => {
-    const agencia = await call(
+    const agency = await call(
       "lucia",
       "POST",
       `${base}/orders`,
@@ -378,8 +378,8 @@ describe("armar un pedido (tablero 14)", () => {
         deliveryListCents: 1500,
       }),
     )
-    expect(agencia.status).toBe(400)
-    expect(agencia.json.error.fields).toHaveProperty("paymentMethodId")
+    expect(agency.status).toBe(400)
+    expect(agency.json.error.fields).toHaveProperty("paymentMethodId")
     const ok = await call(
       "lucia",
       "POST",
@@ -1973,7 +1973,7 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     expect(stale.json.error.code).toBe("STALE")
     expect(stale.json.error.message).toContain("Recarga")
     // Editar una zona con lo visto viejo (la B cambió su precio): 409, y nada cambia.
-    const centro = (seen.zones as Json[])[0]!
+    const center = (seen.zones as Json[])[0]!
     const priced = await call("rosa", "PATCH", `${path}/zones`, {
       op: "zona",
       before: "Lima Este",
@@ -1984,8 +1984,8 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     const old = await call("rosa", "PATCH", `${path}/zones`, {
       op: "zona",
       before: "Centro y Lima Moderna",
-      seen: centro,
-      zone: { ...centro, priceCents: 900 },
+      seen: center,
+      zone: { ...center, priceCents: 900 },
     })
     expect(old.status).toBe(409)
     // Guardar la forma entera sobre una versión vieja (o sin versión) tampoco pisa.
@@ -2128,7 +2128,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
       // Sin nombre leído, el nombre no se da por revisado.
       checked: ["monto", "fecha"],
     })
-    const avisos = ((await detail(id)).events as Json[]).filter((e) => e.action === "aviso").length
+    const notices = ((await detail(id)).events as Json[]).filter((e) => e.action === "aviso").length
     const same = await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/correct`, {
       amountCents: 12900,
       operation: "",
@@ -2151,7 +2151,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
       antes: 12900,
       monto: 13900,
     })
-    expect(events.filter((e) => e.action === "aviso").length).toBe(avisos)
+    expect(events.filter((e) => e.action === "aviso").length).toBe(notices)
     // Ya revisado, no se corrige.
     await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
       decision: "confirmar",

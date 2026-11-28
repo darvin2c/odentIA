@@ -113,7 +113,7 @@ export async function seedDemoCustomers(tx: Db, storeId: string): Promise<void> 
     deliveryListCents: 0,
   })
   await deliver(blanca.id, blanca.totalCents, "00873311")
-  const [ficha] = await tx
+  const [record] = await tx
     .select({ id: customer.id })
     .from(customer)
     .where(and(eq(customer.storeId, storeId), eq(customer.name, "Mariela Ríos")))
@@ -124,7 +124,7 @@ export async function seedDemoCustomers(tx: Db, storeId: string): Promise<void> 
       noteBy: lucia.userId,
       noteAt: new Date(),
     })
-    .where(eq(customer.id, ficha!.id))
+    .where(eq(customer.id, record!.id))
 
   // Otra Mariela Ríos, por WhatsApp, pide la negra 38: ¿es la misma? Lo decide una persona.
   await create({

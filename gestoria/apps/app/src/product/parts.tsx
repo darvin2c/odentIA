@@ -2,7 +2,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger, cn, useIsMobile } 
 import { ChevronDown, TriangleAlert } from "lucide-react"
 import { type ReactNode, useEffect, useId, useState } from "react"
 import { alertText, type PriceAlert } from "../lib/price-alert"
-import { useFichaContext } from "./context"
+import { useProductSheetContext } from "./context"
 
 /**
  * Lo escrito en un campo que se guarda solo: queda tal cual mientras diga lo mismo que lo
@@ -311,7 +311,7 @@ export function PriceAlertNote({
   id?: string
   className?: string
 }) {
-  const { store } = useFichaContext()
+  const { store } = useProductSheetContext()
   if (!alert) return null
   return (
     <p

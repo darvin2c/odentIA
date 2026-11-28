@@ -2,12 +2,12 @@
 // buscadores y sin código de servidor. Se publica como solo archivos en el Worker `gestoria-sitio`.
 import sitemap from "@astrojs/sitemap"
 import { defineConfig } from "astro/config"
-import { hasPending, PRIVACIDAD, TERMINOS } from "./src/lib/legal"
+import { hasPending, PRIVACY, TERMS } from "./src/lib/legal"
 import { SITE_URL } from "./src/lib/site"
 
 // Términos y Privacidad quedan fuera del mapa mientras su texto conserve marcas (llevan noindex).
-const fueraDelMapa = new Set(
-  [TERMINOS, PRIVACIDAD].filter(hasPending).map((doc) => new URL(doc.path, SITE_URL).toString()),
+const offMap = new Set(
+  [TERMS, PRIVACY].filter(hasPending).map((doc) => new URL(doc.path, SITE_URL).toString()),
 )
 
 export default defineConfig({
@@ -19,5 +19,5 @@ export default defineConfig({
   // El WhatsApp de ventas llega al armado como `VITE_SALES_WHATSAPP`.
   // three.js (Sofi) va en su propio archivo, que se carga después de la página: pesa ~540 kB.
   vite: { envPrefix: ["PUBLIC_", "VITE_"], build: { chunkSizeWarningLimit: 700 } },
-  integrations: [sitemap({ filter: (page) => !fueraDelMapa.has(page.replace(/\/$/, "")) })],
+  integrations: [sitemap({ filter: (page) => !offMap.has(page.replace(/\/$/, "")) })],
 })

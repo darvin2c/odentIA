@@ -1,10 +1,10 @@
 // Los textos que comparten el Inicio y las páginas de la web (v5): las preguntas y los rubros.
 // Solo dicen lo que gestorIA hace hoy; lo que viene va como «pronto» en la página que lo nombra.
 
-export type Pregunta = readonly [pregunta: string, respuesta: string]
+export type Question = readonly [pregunta: string, respuesta: string]
 
 /** Las preguntas del Inicio: las que más hacen las tiendas antes de empezar. */
-export const PREGUNTAS: readonly Pregunta[] = [
+export const QUESTIONS: readonly Question[] = [
   [
     "¿Sofi puede bajar de mi precio mínimo?",
     "No. Tú pones el mínimo de cada producto y Sofi nunca vende por debajo. Ofrece una sola vez por conversación, a cambio de pagar en un plazo.",
@@ -32,7 +32,7 @@ export const PREGUNTAS: readonly Pregunta[] = [
 ]
 
 /** Las que suma la página de preguntas. */
-export const MAS_PREGUNTAS: readonly Pregunta[] = [
+export const MORE_QUESTIONS: readonly Question[] = [
   [
     "¿Sofi inventa precios o stock?",
     "No. Sofi vende con tu catálogo y tu stock: si algo no está, no lo ofrece.",
@@ -56,7 +56,7 @@ export const MAS_PREGUNTAS: readonly Pregunta[] = [
 ]
 
 /** Los rubros de ejemplo: gestorIA sirve a cualquier tienda que vende por chat. */
-export const RUBROS: readonly string[] = [
+export const INDUSTRIES: readonly string[] = [
   "Ropa",
   "Calzado",
   "Belleza",
@@ -84,11 +84,11 @@ export const RUBROS: readonly string[] = [
 ]
 
 /** Los datos de una página de preguntas para los buscadores (schema.org `FAQPage`). */
-export function faqLd(preguntas: readonly Pregunta[]) {
+export function faqLd(questions: readonly Question[]) {
   return {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: preguntas.map(([q, a]) => ({
+    mainEntity: questions.map(([q, a]) => ({
       "@type": "Question",
       name: q,
       acceptedAnswer: { "@type": "Answer", text: a },

@@ -3,10 +3,10 @@
 // WhatsApp. A la izquierda un chatbot de menú, a la derecha Sofi. Debajo de cada respuesta, qué hizo
 // quien contesta; y, después del chat, lo que pasa: con Sofi se hace solo, con el chatbot queda para
 // ti. Se anima con `telefonos()` de scripts/arm.ts; sin movimiento, todo está completo.
-import { CHAT_BOT, CHAT_CLIENTA, CHAT_SOFI, DESPUES_BOT, DESPUES_SOFI, type Msg } from "../../lib/arm"
+import { CHAT_BOT, CUSTOMER_CHAT, CHAT_SOFI, AFTER_BOT, AFTER_SOFI, type Msg } from "../../lib/arm"
 
 const mezclar = (respuestas: Msg[]) =>
-  CHAT_CLIENTA.flatMap((m) => [m, ...respuestas.filter((r) => r.turno === m.turno)])
+  CUSTOMER_CHAT.flatMap((m) => [m, ...respuestas.filter((r) => r.turno === m.turno)])
 const lados = [
   { nombre: "Un chatbot", sub: "Respuestas automáticas", msgs: mezclar(CHAT_BOT), clase: "otro" },
   { nombre: "Sofi", sub: "Calzados Rosa · con gestorIA", msgs: mezclar(CHAT_SOFI), clase: "sofi" },
@@ -51,13 +51,13 @@ const equis =
           <p class="despues__t">Después del chat</p>
           {l.clase === "sofi" ? (
             <ol class="despues__lista">
-              {DESPUES_SOFI.map(([h, t]) => (
+              {AFTER_SOFI.map(([h, t]) => (
                 <li data-despues><Fragment set:html={visto} /><span>{t}</span><time>{h}</time></li>
               ))}
             </ol>
           ) : (
             <ol class="despues__lista">
-              {DESPUES_BOT.map((t) => (
+              {AFTER_BOT.map((t) => (
                 <li data-despues><Fragment set:html={equis} /><span>{t}</span><em>Tú</em></li>
               ))}
             </ol>

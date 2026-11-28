@@ -12,12 +12,12 @@ import type { ChatModel, ChatRequest, ContentPart, ModelReply } from "./sofi/mod
  * recibe un nombre de muestra. Nunca cuenta como medición ni corre en producción.
  */
 
-type Rubro = "calzado" | "ropa" | "cosmetica" | "tecnologia" | "hogar"
+type Industry = "calzado" | "ropa" | "cosmetica" | "tecnologia" | "hogar"
 
 interface Kind {
   nombre: string
   categoria: string
-  rubro: Rubro
+  rubro: Industry
   descripcion: string
   palabras: string[]
   leido?: string[]
@@ -412,7 +412,7 @@ async function groupReply(request: ChatRequest) {
   })
   return {
     grupos: [...byKind.entries()]
-      .filter(([, fotos]) => fotos.length > 1)
+      .filter(([, photos]) => photos.length > 1)
       .map(([kind, fotos]) => ({
         fotos,
         porque: `${KINDS[kind]?.nombre ?? "El mismo producto"}, en distintas fotos`,

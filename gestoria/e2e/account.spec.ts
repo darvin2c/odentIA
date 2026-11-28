@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { ACCOUNT, CLAVE, CODIGO_TOTP, PEOPLE, STORE_ID, surface, type Who } from "./environment"
+import { ACCOUNT, KEY, TOTP_CODE, PEOPLE, STORE_ID, surface, type Who } from "./environment"
 
 /**
  * La cuenta dentro de gestorIA (ADR 0218): desde el menú de la persona en la tienda, Mi perfil con
@@ -68,12 +68,12 @@ test("desde la tienda: cambiar la contraseña y activar los dos pasos sin salir 
   await drawer.getByLabel("Confirma la nueva contraseña").fill("Una-clave-nueva-2026")
   await drawer.getByRole("button", { name: "Guardar" }).click()
   await expect(drawer.getByText("La contraseña no coincide. Revísala.")).toBeVisible()
-  await drawer.getByLabel("Contraseña actual").fill(CLAVE)
+  await drawer.getByLabel("Contraseña actual").fill(KEY)
   await drawer.getByLabel("Contraseña actual").press("Enter")
   await expect(page.getByText("Contraseña actualizada")).toBeVisible()
   await expect(drawer).toBeHidden()
   expect((await asked()).filter((a) => a.path === "/change-password").at(-1)?.body).toMatchObject({
-    currentPassword: CLAVE,
+    currentPassword: KEY,
     newPassword: "Una-clave-nueva-2026",
     revokeOtherSessions: true,
   })
@@ -83,12 +83,12 @@ test("desde la tienda: cambiar la contraseña y activar los dos pasos sin salir 
   // Activar los dos pasos: la contraseña, escanear y el código, y guardar los códigos.
   await page.getByRole("link", { name: "Activar" }).click()
   const setup = surface(page, "Activar la verificación en dos pasos")
-  await setup.getByLabel("Tu contraseña").fill(CLAVE)
+  await setup.getByLabel("Tu contraseña").fill(KEY)
   await setup.getByRole("button", { name: "Continuar" }).click()
   await expect(
     setup.getByRole("img", { name: "Código QR para agregar gestorIA a tu app" }),
   ).toBeVisible()
-  await setup.getByLabel("Escribe el código de 6 dígitos que muestra la app").fill(CODIGO_TOTP)
+  await setup.getByLabel("Escribe el código de 6 dígitos que muestra la app").fill(TOTP_CODE)
   const codes = surface(page, "Guarda tus códigos de respaldo")
   await expect(codes.getByRole("list", { name: "Códigos de respaldo" })).toContainText(
     "aaaa1-bbbb1",

@@ -608,8 +608,8 @@ export const MAX_PRODUCT_OPTIONS = 3
  * cada uno con su plantilla fija en `apps/api/src/industries.ts`, que cada tienda ajusta en
  * `store_template_field`.
  */
-export const PRODUCT_RUBROS = ["calzado", "ropa", "cosmetica", "tecnologia", "hogar"] as const
-export type ProductRubro = (typeof PRODUCT_RUBROS)[number]
+export const PRODUCT_INDUSTRIES = ["calzado", "ropa", "cosmetica", "tecnologia", "hogar"] as const
+export type ProductIndustry = (typeof PRODUCT_INDUSTRIES)[number]
 
 /**
  * Lo que la tienda dice del producto (decisión 8). «Disponible» y «agotado» no se guardan: salen
@@ -630,7 +630,7 @@ export type ProductStatus = (typeof PRODUCT_STATUSES)[number]
  * plantilla), uno por cada talla (`{ "38": 24 }`), una tabla por talla (`{ "M": [50, 68] }`, en
  * el orden de sus columnas), una fecha ISO 8601 (`2028-06` o `2028-06-15`) o «No aplica».
  */
-export type RubroValue =
+export type IndustryValue =
   | string
   | number
   | Record<string, number>
@@ -663,9 +663,9 @@ export const product = pgTable(
      */
     colorOption: smallint("color_option"),
     /** El rubro de su plantilla; nulo: sin datos del rubro. */
-    rubro: text("rubro").$type<ProductRubro>(),
-    /** Los datos del rubro, por la clave de cada dato de la plantilla (`RubroValue`). */
-    rubroData: jsonb("rubro_data").$type<Record<string, RubroValue>>().notNull().default({}),
+    rubro: text("rubro").$type<ProductIndustry>(),
+    /** Los datos del rubro, por la clave de cada dato de la plantilla (`IndustryValue`). */
+    rubroData: jsonb("rubro_data").$type<Record<string, IndustryValue>>().notNull().default({}),
     /** El código del producto («ZAP-LONA»), único en la tienda; cada variante tiene el suyo (SKU). */
     code: text("code"),
     status: text("status").$type<ProductStatus>(),
@@ -731,7 +731,7 @@ export const product = pgTable(
       "product_color_option_check",
       sql`${table.colorOption} is null or ${table.colorOption} between 0 and 2`,
     ),
-    check("product_rubro_check", sql`${table.rubro} is null or ${inList("rubro", PRODUCT_RUBROS)}`),
+    check("product_rubro_check", sql`${table.rubro} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`),
     check("product_rubro_data_check", sql`jsonb_typeof(${table.rubroData}) = 'object'`),
     check(
       "product_code_check",
@@ -1574,7 +1574,7 @@ export const storeTemplateField = pgTable(
   "store_template_field",
   {
     storeId: uuid("store_id").notNull(),
-    rubro: text("rubro").$type<ProductRubro>().notNull(),
+    rubro: text("rubro").$type<ProductIndustry>().notNull(),
     key: text("key").notNull(),
     position: smallint("position").notNull(),
     needed: boolean("needed").notNull(),
@@ -1593,7 +1593,7 @@ export const storeTemplateField = pgTable(
       name: "store_template_field_pkey",
       columns: [table.storeId, table.rubro, table.key],
     }),
-    check("store_template_field_rubro_check", inList("rubro", PRODUCT_RUBROS)),
+    check("store_template_field_rubro_check", inList("rubro", PRODUCT_INDUSTRIES)),
     check("store_template_field_key_check", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),
     check(
       "store_template_field_own_check",

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { ApiError } from "../lib/api"
 import { cellKey, type Sheet } from "../lib/product"
-import { FichaStore, type GridSaved, type SaveApi } from "./draft"
+import { ProductSheetStore, type GridSaved, type SaveApi } from "./draft"
 
 /** Una zapatilla blanca en 35 y 36, con 3 de cada una. */
 function sheet(stock: { "35": number; "36": number }): Sheet {
@@ -81,7 +81,7 @@ describe("la cuadrícula y lo que se vende mientras se edita", () => {
       },
       load: async () => now,
     } satisfies SaveApi
-    const store = new FichaStore(sheet({ "35": 3, "36": 3 }), api, () => undefined, false)
+    const store = new ProductSheetStore(sheet({ "35": 3, "36": 3 }), api, () => undefined, false)
     const grid = () => store.getSnapshot().draft.grid!
     const key = (size: string) =>
       cellKey(grid().rows[0]!.id, grid().columns.find((c) => c.value === size)!.id)
@@ -121,7 +121,7 @@ describe("la cuadrícula y lo que se vende mientras se edita", () => {
       },
       load: async () => sheet({ "35": 5, "36": 3 }),
     } satisfies SaveApi
-    const store = new FichaStore(sheet({ "35": 3, "36": 3 }), api, () => undefined, false)
+    const store = new ProductSheetStore(sheet({ "35": 3, "36": 3 }), api, () => undefined, false)
     const grid = store.getSnapshot().draft.grid!
     const k35 = cellKey(grid.rows[0]!.id, grid.columns[0]!.id)
     store.change("Stock 35", (d) => {
@@ -166,9 +166,9 @@ function server(start: { "35": number; "36": number }) {
 
 function storeOn(
   s: ReturnType<typeof server>,
-  options?: ConstructorParameters<typeof FichaStore>[4],
+  options?: ConstructorParameters<typeof ProductSheetStore>[4],
 ) {
-  const store = new FichaStore(sheet({ ...s.stock }), s.api, () => undefined, false, options)
+  const store = new ProductSheetStore(sheet({ ...s.stock }), s.api, () => undefined, false, options)
   const grid = () => store.getSnapshot().draft.grid!
   const key = (size: string) =>
     cellKey(grid().rows[0]!.id, grid().columns.find((c) => c.value === size)!.id)
@@ -297,7 +297,7 @@ describe("la misma ficha en dos pestañas", () => {
 
   it("lo que cambió la otra pestaña en otro campo se toma, y lo mío se guarda encima", async () => {
     const s = versioned()
-    const store = new FichaStore(s.now(), s.api, () => undefined, false)
+    const store = new ProductSheetStore(s.now(), s.api, () => undefined, false)
     // La otra pestaña cambia el nombre.
     s.bump({ name: "Zapatilla de la otra pestaña" })
     store.change("Cambiaste el precio", (d) => (d.listPriceCents = 13900))
@@ -310,7 +310,7 @@ describe("la misma ficha en dos pestañas", () => {
 
   it("si las dos cambiaron lo mismo, avisa y no pisa: lo escrito se queda", async () => {
     const s = versioned()
-    const store = new FichaStore(s.now(), s.api, () => undefined, false)
+    const store = new ProductSheetStore(s.now(), s.api, () => undefined, false)
     s.bump({ listPriceCents: 15900 })
     store.change("Cambiaste el precio", (d) => (d.listPriceCents = 13900))
     await store.flush()
@@ -341,7 +341,7 @@ describe("la misma ficha en dos pestañas", () => {
       },
       load: async () => current,
     } satisfies SaveApi
-    const store = new FichaStore(current, api, () => undefined, false)
+    const store = new ProductSheetStore(current, api, () => undefined, false)
     const grid = () => store.getSnapshot().draft.grid!
     const key = (size: string) =>
       cellKey(grid().rows[0]!.id, grid().columns.find((c) => c.value === size)!.id)
@@ -366,7 +366,7 @@ describe("la misma ficha en dos pestañas", () => {
 
   it("o toma lo de la otra pestaña", async () => {
     const s = versioned()
-    const store = new FichaStore(s.now(), s.api, () => undefined, false)
+    const store = new ProductSheetStore(s.now(), s.api, () => undefined, false)
     s.bump({ listPriceCents: 15900 })
     store.change("Cambiaste el precio", (d) => (d.listPriceCents = 13900))
     await store.flush()

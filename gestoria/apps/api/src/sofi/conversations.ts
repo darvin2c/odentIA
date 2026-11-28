@@ -808,7 +808,7 @@ export async function placeTestOrder(
         "ORDER_OPEN",
         "Ya hay un pedido por pagar en esta conversación: págalo, o pídele a Sofi que lo cambie.",
       )
-    const { order } = await vitrinaOrderIn(tx, storeId, input)
+    const { order } = await storefrontOrderIn(tx, storeId, input)
     const { today } = await storeClockIn(tx, storeId)
     await createOrderIn(tx, storeId, person.userId, order, {
       conversationId,
@@ -838,7 +838,7 @@ export async function payNowMethodsIn(tx: Db, storeId: string) {
  * sin zona elegida (`anyZone`), se usa la primera solo para el precio de lo que lleva: el envío
  * queda por elegir.
  */
-async function vitrinaOrderIn(
+async function storefrontOrderIn(
   tx: Db,
   storeId: string,
   input: z.infer<typeof testOrderInput>,
@@ -904,7 +904,7 @@ export async function quoteTestCart(
   input: z.infer<typeof testOrderInput>,
 ) {
   return inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    const { order, zoneMissing } = await vitrinaOrderIn(tx, storeId, input, { anyZone: true })
+    const { order, zoneMissing } = await storefrontOrderIn(tx, storeId, input, { anyZone: true })
     const { today } = await storeClockIn(tx, storeId)
     const q = await quoteOrderIn(tx, storeId, order, today)
     if (!q.quote) return { quote: null, problem: Object.values(q.fields)[0] ?? "Revisa el carrito" }

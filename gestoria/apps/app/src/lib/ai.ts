@@ -139,7 +139,7 @@ export function improveText(storeId: string, text: string) {
  * Lo de la ficha: mirar las fotos, usar, descartar y «Aplicar todos». Cada uso devuelve la ficha
  * como quedó, que reemplaza la de la pantalla (y su borrador, que ya se guardó antes).
  */
-export function useFichaProposals(
+export function useProductSheetProposals(
   storeId: string,
   productId: string,
   options: { beforeUse: () => Promise<void>; onSheet: (sheet: Sheet) => void },

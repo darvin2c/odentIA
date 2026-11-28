@@ -1,7 +1,7 @@
 ---
 // Inventario (web v5): el stock solo cambia con un movimiento del kardex (ADR 0206). El ejemplo es
 // un resumen de los datos y lo dice, nunca una pantalla dibujada.
-import PaginaHeroe from "../components/PageHero.astro"
+import PageHero from "../components/PageHero.astro"
 import Base from "../layouts/Base.astro"
 
 const movimientos = [
@@ -15,7 +15,7 @@ const movimientos = [
   title="Inventario en gestorIA: stock por variante, siempre al día"
   description="Cada venta y cada entrada mueven el stock por variante. Un ajuste a mano pide motivo, y Sofi solo ofrece lo que tienes."
 >
-  <PaginaHeroe
+  <PageHero
     etiqueta="Inventario"
     titulo="Stock por variante,"
     acento="siempre al día"
@@ -34,7 +34,7 @@ const movimientos = [
       </div>
       <p class="p-bloque__n" style="margin-top:12px">Un resumen de los datos, no una pantalla de la app.</p>
     </div>
-  </PaginaHeroe>
+  </PageHero>
   <section class="p-bloques" aria-label="Cómo funciona el stock">
     <div class="marco p-bloques__lista">
       <div class="p-bloque" data-aparece><h3>Cada movimiento cuenta</h3><p>El stock solo cambia con un movimiento: una venta, una entrada o un ajuste. Queda registrado quién lo hizo.</p></div>

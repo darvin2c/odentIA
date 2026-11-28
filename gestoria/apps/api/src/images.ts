@@ -66,7 +66,7 @@ export async function photoCopies(bytes: Uint8Array): Promise<Record<PhotoCopy, 
     .resize({ width: 400, height: 400, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 75 })
     .toBuffer()
-  const vitrina = await base().resize(fit).webp({ quality: 82 }).toBuffer()
+  const storefront = await base().resize(fit).webp({ quality: 82 }).toBuffer()
   let quality = 85
   let whatsapp = await base()
     .resize(fit)
@@ -84,7 +84,7 @@ export async function photoCopies(bytes: Uint8Array): Promise<Record<PhotoCopy, 
   }
   return {
     miniatura: new Uint8Array(miniatura),
-    vitrina: new Uint8Array(vitrina),
+    vitrina: new Uint8Array(storefront),
     whatsapp: new Uint8Array(whatsapp),
   }
 }

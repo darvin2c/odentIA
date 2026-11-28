@@ -1,10 +1,10 @@
 ---
 // Preguntas y respuestas que se abren de a una (`<details>` con el mismo nombre). La altura se anima
 // con CSS donde el navegador puede; donde no, se abren sin animación.
-import type { Pregunta } from "../lib/content"
+import type { Question } from "../lib/content"
 
 interface Props {
-  preguntas: readonly Pregunta[]
+  preguntas: readonly Question[]
   nombre?: string
 }
 const { preguntas, nombre = "preguntas" } = Astro.props

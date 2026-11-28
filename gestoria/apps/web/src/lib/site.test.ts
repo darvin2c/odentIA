@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { hasPending, PRIVACIDAD, segments, TERMINOS } from "./legal"
+import { hasPending, PRIVACY, segments, TERMS } from "./legal"
 import {
   CONTACT_EMAIL,
   footerGroups,
@@ -11,7 +11,7 @@ import {
   REGISTER_URL,
   SITE_MAP,
   salesWhatsAppHref,
-  TIENDAS_ABIERTAS,
+  STORES_OPEN,
 } from "./site"
 
 describe("el WhatsApp de ventas", () => {
@@ -33,7 +33,7 @@ describe("el botón principal", () => {
   const wa = salesWhatsAppHref("+51987654321")
 
   it("mientras los chats esperan a Meta, es hablar con nosotros", () => {
-    expect(TIENDAS_ABIERTAS).toBe(false)
+    expect(STORES_OPEN).toBe(false)
     expect(primaryCta(false, wa)).toEqual({
       href: wa,
       label: "Escríbenos por WhatsApp",
@@ -99,13 +99,13 @@ describe("los enlaces", () => {
 
 describe("términos y privacidad", () => {
   it("están completos: sin marcas, se indexan", () => {
-    expect(hasPending(TERMINOS)).toBe(false)
-    expect(hasPending(PRIVACIDAD)).toBe(false)
-    expect(hasPending({ ...TERMINOS, since: "[Por completar: fecha]" })).toBe(true)
+    expect(hasPending(TERMS)).toBe(false)
+    expect(hasPending(PRIVACY)).toBe(false)
+    expect(hasPending({ ...TERMS, since: "[Por completar: fecha]" })).toBe(true)
   })
 
   it("llevan los datos de la empresa", () => {
-    for (const doc of [TERMINOS, PRIVACIDAD])
+    for (const doc of [TERMS, PRIVACY])
       expect(JSON.stringify(doc.sections[0])).toContain(
         "SALLCA GROUP E.I.R.L., con RUC 20603338741",
       )

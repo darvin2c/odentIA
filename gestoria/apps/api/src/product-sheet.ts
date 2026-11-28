@@ -7,7 +7,7 @@ import {
   productPhoto,
   productPromotion,
   productVariant,
-  type RubroValue,
+  type IndustryValue,
   saleOrder,
   saleOrderLine,
   stockMovement,
@@ -172,7 +172,7 @@ function renamed(list: { was?: string; value: string }[], old: string): string |
 
 /** Cambia las claves de los datos por talla del rubro cuando una talla cambia de nombre. */
 function renameSizeKeys(
-  data: Record<string, RubroValue>,
+  data: Record<string, IndustryValue>,
   keys: string[],
   rename: (old: string) => string | null,
 ) {
@@ -182,7 +182,7 @@ function renameSizeKeys(
     if (!value || typeof value !== "object" || "noAplica" in value) continue
     out[key] = Object.fromEntries(
       Object.entries(value).map(([size, v]) => [rename(size) ?? size, v]),
-    ) as RubroValue
+    ) as IndustryValue
   }
   return out
 }
@@ -463,7 +463,7 @@ export async function saveGridIn(
         .filter((f) => f.type === "por_talla" || f.type === "tabla")
         .map((f) => f.key)
     : []
-  const rubroData = grid.columns
+  const industryData = grid.columns
     ? renameSizeKeys(current.rubroData, sizeKeys, (old) => renamed(grid.columns!.values, old))
     : current.rubroData
   await tx
@@ -471,7 +471,7 @@ export async function saveGridIn(
     .set({
       options: next,
       colorOption: grid.rows ? 0 : null,
-      rubroData,
+      rubroData: industryData,
       updatedAt: now,
     })
     .where(eq(product.id, productId))

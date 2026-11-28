@@ -48,8 +48,8 @@ import { answer } from "../apps/api/src/sofi/sofi.js"
 import {
   ACCOUNT_PORT,
   API_PORT,
-  CLAVE,
-  CODIGO_TOTP,
+  KEY,
+  TOTP_CODE,
   MP_PORT,
   PEOPLE,
   STORE_ID,
@@ -378,7 +378,7 @@ const account = createServer(async (request, response) => {
       password?: string
     }
     const who = (Object.keys(PEOPLE) as Who[]).find((key) => PEOPLE[key].email === body.email)
-    if (!who || body.password !== CLAVE)
+    if (!who || body.password !== KEY)
       return json(401, {
         code: "INVALID_EMAIL_OR_PASSWORD",
         message: "Invalid email or password",
@@ -438,7 +438,7 @@ const account = createServer(async (request, response) => {
     const user = { id: p.id, email: p.email, name: p.name, emailVerified: true }
     if (path === "/change-password" || path === "/two-factor/enable") {
       const password = path === "/change-password" ? body.currentPassword : body.password
-      if (password !== CLAVE)
+      if (password !== KEY)
         return json(400, { code: "INVALID_PASSWORD", message: "Invalid password" })
       if (path === "/change-password") return json(200, { token: `t-${p.id}`, user })
       return json(200, {
@@ -448,7 +448,7 @@ const account = createServer(async (request, response) => {
       })
     }
     if (path === "/two-factor/verify-totp") {
-      if (body.code !== CODIGO_TOTP)
+      if (body.code !== TOTP_CODE)
         return json(401, { code: "INVALID_CODE", message: "Invalid code" })
       twoFactorOn.add(current)
       return json(200, { token: `t-${p.id}`, user })

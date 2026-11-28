@@ -189,7 +189,7 @@ async function buys(
   })
 }
 
-const ficha = async (id: string) =>
+const record = async (id: string) =>
   (await call("lucia", "GET", `${base}/customers/${id}`)).json.customer as Json
 
 const factsOf = (customerId: string) =>
@@ -426,7 +426,7 @@ describe("las reglas de la base", () => {
     ).rejects.toThrow()
     await asSofi((tx) => tx.insert(customerConsent).values(consent()))
 
-    const seen = await ficha(customerId)
+    const seen = await record(customerId)
     expect(seen.profile.consent).toMatchObject({
       state: "si",
       quote: "mándame las novedades",
@@ -487,7 +487,7 @@ describe("Argos perfila", () => {
     const user = asked.messages.find((m) => m.role === "user")!.content as string
     expect(user).toContain("Jr. Pumacahua 1450, Lince")
 
-    const { profile } = await ficha(andrea)
+    const { profile } = await record(andrea)
     expect(profile.measureLabel).toBe("Talla")
     expect(profile.facts.medida).toMatchObject({
       label: "Talla",
@@ -641,7 +641,7 @@ describe("Argos perfila", () => {
     // Un pedido sin pagar no es una compra: no cuenta.
     await buys(carla, ids.t37, { customerName: "Carla Mendoza" }, false)
     await profileStore(db.appDb, storeId, new Date(), null)
-    const { profile } = await ficha(first.customerId!)
+    const { profile } = await record(first.customerId!)
     expect(profile.facts.medida).toMatchObject({
       value: "39",
       source: "pedido",
@@ -659,7 +659,7 @@ describe("Argos perfila", () => {
     answers.set("[andrea2]", [{ clave: "distrito", valor: "Surco", cita: "recíbelo en Surco" }])
     const run = await profileStore(db.appDb, storeId, new Date(), model)
     expect(run.refused).toBe(0)
-    const { profile } = await ficha(andrea)
+    const { profile } = await record(andrea)
     expect(profile.facts.distrito).toMatchObject({
       value: "San Isidro, su oficina",
       source: "tienda",
@@ -752,7 +752,7 @@ describe("la familia unida", () => {
     const merged = await call("lucia", "POST", `${base}/customers/merge`, { a: older, b: newer })
     expect(merged.status).toBe(200)
     // Desde cualquiera de las dos se ve la misma ficha, con todo.
-    const seen = await ficha(newer)
+    const seen = await record(newer)
     expect(seen.id).toBe(older)
     expect(seen.profile.facts.gustos).toMatchObject({ value: "Sandalias" })
     expect(seen.profile.consent).toMatchObject({ state: "si", channel: "instagram" })
@@ -769,7 +769,7 @@ describe("la familia unida", () => {
       .where(and(eq(customerFact.source, "tienda"), eq(customerFact.value, "Sandalias de colores")))
     expect(row?.customerId).toBe(older)
     await profileStore(db.appDb, storeId, new Date(), null)
-    expect((await ficha(older)).profile.facts.gustos.value).toBe("Sandalias de colores")
+    expect((await record(older)).profile.facts.gustos.value).toBe("Sandalias de colores")
   })
 })
 
@@ -833,12 +833,12 @@ describe("cada ficha se lleva lo suyo", () => {
     ).toBe(200)
     answers.set("[nora]", [{ clave: "distrito", valor: "Barranco", cita: "vivo en Barranco" }])
     await profileStore(db.appDb, storeId, new Date(), model)
-    expect((await ficha(older)).profile.facts.distrito).toMatchObject({ value: "Barranco" })
+    expect((await record(older)).profile.facts.distrito).toMatchObject({ value: "Barranco" })
     const [row] = (await factsOf(newer)).filter((f) => f.key === "distrito")
     expect(row).toMatchObject({ value: "Barranco", source: "chat" })
     expect((await call("lucia", "POST", `${base}/customers/${newer}/split`)).status).toBe(200)
-    expect((await ficha(newer)).profile.facts.distrito).toMatchObject({ value: "Barranco" })
-    expect((await ficha(older)).profile.facts.distrito).toBeUndefined()
+    expect((await record(newer)).profile.facts.distrito).toMatchObject({ value: "Barranco" })
+    expect((await record(older)).profile.facts.distrito).toBeUndefined()
   })
 
   it("la base le niega a Argos lo que la tienda corrigió en otra ficha de la familia", async () => {
@@ -909,7 +909,7 @@ describe("quien escribe puede no ser la clienta", () => {
       }),
     )
     for (const id of [zoe, ruth])
-      expect((await ficha(id)).profile.consent.state).toBe("sin_preguntar")
+      expect((await record(id)).profile.consent.state).toBe("sin_preguntar")
 
     // En un chat con solo pedidos de ella, sí cuenta aunque se anotó sin ficha.
     const own = await chat("whatsapp", "Ruth")
@@ -927,7 +927,7 @@ describe("quien escribe puede no ser la clienta", () => {
         actorUserId: SOFI_ACTOR,
       }),
     )
-    expect((await ficha(ruth)).profile.consent.state).toBe("si")
-    expect((await ficha(zoe)).profile.consent.state).toBe("sin_preguntar")
+    expect((await record(ruth)).profile.consent.state).toBe("si")
+    expect((await record(zoe)).profile.consent.state).toBe("sin_preguntar")
   })
 })

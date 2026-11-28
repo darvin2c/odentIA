@@ -78,7 +78,7 @@ import { HOME_KEY } from "./lib/home"
 import { storeToday } from "./lib/orders"
 import { clockOf, shortDate } from "./lib/profile"
 import { currencySymbol, money, moneyInput, readMoney } from "./lib/store"
-import { DeArgos } from "./profile"
+import { FromArgos } from "./profile"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
@@ -176,11 +176,11 @@ function Argos() {
       <StoreHeader
         title="Argos"
         subtitle={
-          <DeArgos className="text-sm">
+          <FromArgos className="text-sm">
             Perfila a tus clientas, decide cada campaña y se la encarga a Sofi, que escribe y vende.
             Mientras WhatsApp no esté conectado, los mensajes quedan escritos y saldrán cuando lo
             conectes.
-          </DeArgos>
+          </FromArgos>
         }
       />
       {view?.canDecide && view.waiting.length > 0 ? (

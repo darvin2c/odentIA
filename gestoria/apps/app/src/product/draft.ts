@@ -94,7 +94,7 @@ const TAB = typeof crypto !== "undefined" ? crypto.randomUUID() : "pestaña"
 /** Lo que se considera vivo: otra pestaña que anotó su borrador hace menos de esto. */
 const ALIVE_MS = 30_000
 
-export class FichaStore {
+export class ProductSheetStore {
   private state: State
   private listeners = new Set<() => void>()
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -817,10 +817,10 @@ function prefixGrid(fields: Record<string, string>) {
  * Un solo borrador por producto en la pestaña: volver a la ficha mientras se guarda lo de antes (o
  * mientras reintenta sin red) usa el mismo, nunca dos que envíen el mismo cambio de stock.
  */
-const stores = new Map<string, FichaStore>()
+const stores = new Map<string, ProductSheetStore>()
 
 /** El borrador de la ficha en la pantalla: uno por producto, que sigue mientras le quede algo. */
-export function useFichaStore(
+export function useProductSheetStore(
   sheet: Sheet | undefined,
   api: SaveApi,
   onSaved: (sheet: Sheet) => void,
@@ -832,7 +832,7 @@ export function useFichaStore(
     if (!sheet || !key) return null
     const kept = stores.get(key)
     if (kept) return kept
-    const created = new FichaStore(sheet, api, onSaved, readOnly)
+    const created = new ProductSheetStore(sheet, api, onSaved, readOnly)
     stores.set(key, created)
     return created
   }, [key])
@@ -864,7 +864,7 @@ export function useFichaStore(
 }
 
 const EMPTY = {} as State
-export function useFicha(store: FichaStore | null): State {
+export function useProductSheet(store: ProductSheetStore | null): State {
   return useSyncExternalStore(
     store?.subscribe ?? (() => () => undefined),
     store?.getSnapshot ?? (() => EMPTY),

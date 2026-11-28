@@ -4,11 +4,11 @@
 // vigila Argos. Lo que viene («Pagar ahora», gestorIA Reparto) va como «pronto».
 import { Image } from "astro:assets"
 import pedidoPorConfirmar from "../assets/screens/order-to-confirm.png"
-import Proceso from "../components/scenes/Process.astro"
-import Venta from "../components/scenes/Sale.astro"
-import PaginaHeroe from "../components/PageHero.astro"
+import Process from "../components/scenes/Process.astro"
+import Sale from "../components/scenes/Sale.astro"
+import PageHero from "../components/PageHero.astro"
 import Base from "../layouts/Base.astro"
-import { PASOS_VENTA } from "../lib/sales"
+import { SALE_STEPS } from "../lib/sales"
 import "../styles/home.css"
 import "../styles/process.css"
 
@@ -16,7 +16,7 @@ const howTo = {
   "@context": "https://schema.org",
   "@type": "HowTo",
   name: "Cómo vende gestorIA por chat",
-  step: PASOS_VENTA.map((c, i) => ({ "@type": "HowToStep", position: i + 1, name: c.t, text: c.d })),
+  step: SALE_STEPS.map((c, i) => ({ "@type": "HowToStep", position: i + 1, name: c.t, text: c.d })),
 }
 ---
 <Base
@@ -25,7 +25,7 @@ const howTo = {
   description="De la pregunta al envío: Sofi atiende, negocia sin bajar de tu mínimo y pide el pago; tu equipo confirma, empaca y entrega con el pago confirmado."
   ld={[howTo]}
 >
-  <PaginaHeroe
+  <PageHero
     etiqueta="Cómo funciona"
     titulo="Una venta por chat"
     acento="en seis capítulos"
@@ -35,12 +35,12 @@ const howTo = {
     <div class="p-cel" slot="visual">
       <Image src={pedidoPorConfirmar} alt="Un pedido con el pago por Yape por confirmar, en la app de gestorIA: así lo ve tu equipo" widths={[300, 600]} sizes="300px" />
     </div>
-  </PaginaHeroe>
-  <Venta />
-  <Proceso />
+  </PageHero>
+  <Sale />
+  <Process />
 </Base>
 
 <script>
-  import { iniciarComoFunciona } from "../scripts/agents"
-  iniciarComoFunciona()
+  import { startHowItWorks } from "../scripts/agents"
+  startHowItWorks()
 </script>

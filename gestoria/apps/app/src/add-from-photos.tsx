@@ -29,7 +29,7 @@ import { CATALOG_KEY, CategoryOptions } from "./catalog"
 import { Swatch } from "./product/parts"
 import { ApiError, api } from "./lib/api"
 import { toUrl } from "./lib/url-params"
-import type { RubroTemplate } from "./lib/product"
+import type { IndustryTemplate } from "./lib/product"
 import {
   applyProposal,
   type Cap,
@@ -186,7 +186,7 @@ export function AddFromPhotos({
   onClose: () => void
   /** Las fotos que ya se tomaron con la cámara (en el celular, la cámara va primero). */
   initial?: File[]
-  templates: RubroTemplate[]
+  templates: IndustryTemplate[]
 }) {
   const { store } = useStoreContext()
   const queryClient = useQueryClient()
@@ -305,9 +305,9 @@ export function AddFromPhotos({
   const undecided = [...TEXT_FIELDS.map((f) => of(f)), ...colors, ...later].filter(
     (p): p is Proposal => !!p && !decided[p.id],
   )
-  const rubroOf = (id: string) => templates.find((t) => t.id === id)
-  const proposedRubro = of("rubro")?.value as string | undefined
-  const template = proposedRubro ? rubroOf(proposedRubro) : undefined
+  const industryOf = (id: string) => templates.find((t) => t.id === id)
+  const proposedIndustry = of("rubro")?.value as string | undefined
+  const template = proposedIndustry ? industryOf(proposedIndustry) : undefined
 
   /** Las fotos van a una carga de un producto; la IA mira ese producto. */
   async function look() {

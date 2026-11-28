@@ -72,9 +72,9 @@ export async function seedDemoOrders(tx: Db, storeId: string): Promise<void> {
     return row!.id
   }
   const reparto = await delivery("Reparto en Lima")
-  const recojo = await delivery("Recojo en la tienda")
+  const pickup = await delivery("Recojo en la tienda")
   const provincia = await delivery("Envío a provincia")
-  const [yape, plin, transferencia, efectivo] = await Promise.all(
+  const [yape, plin, transfer, cash] = await Promise.all(
     ["Yape", "Plin", "Transferencia BCP", "Efectivo al recibir"].map(payment),
   )
   // El día de la tienda, con su hora (la de Lima).
@@ -127,7 +127,7 @@ export async function seedDemoOrders(tx: Db, storeId: string): Promise<void> {
     customerName: "Sofía Ramos",
     channel: "instagram",
     lines: [{ variantId: await variant("Sandalia", ["negra", "36"]), quantity: 1 }],
-    deliveryMethodId: recojo,
+    deliveryMethodId: pickup,
     zone: null,
   })
   await cancelOrder(tx, lucia, storeId, sofia, {
@@ -140,7 +140,7 @@ export async function seedDemoOrders(tx: Db, storeId: string): Promise<void> {
     customerPhone: "+51 934 567 890",
     address: "Jr. Las Begonias 455, Surco",
     lines: [{ variantId: await variant("Sandalia", ["beige", "38"]), quantity: 1 }],
-    paymentMethodId: transferencia,
+    paymentMethodId: transfer,
   })
   const sandaliaTotal = (
     await tx.select({ total: saleOrder.totalCents }).from(saleOrder).where(eq(saleOrder.id, rocio))
@@ -159,7 +159,7 @@ export async function seedDemoOrders(tx: Db, storeId: string): Promise<void> {
     channel: "messenger",
     address: "Av. Arequipa 2400, Lince",
     lines: [{ variantId: await variant("Zapatilla urbana", ["negra", "36"]), quantity: 1 }],
-    paymentMethodId: efectivo,
+    paymentMethodId: cash,
   })
   await markShipped(tx, lucia, storeId, ana, { tracking: null, agency: null })
 
@@ -172,13 +172,13 @@ export async function seedDemoOrders(tx: Db, storeId: string): Promise<void> {
     deliveryMethodId: provincia,
     zone: null,
     deliveryListCents: 1500,
-    paymentMethodId: transferencia,
+    paymentMethodId: transfer,
     deliverOn: tomorrow,
   })
   await create({
     customerName: "Marta Ríos",
     lines: [{ variantId: await variant("Sandalia", ["negra", "37"]), quantity: 2 }],
-    deliveryMethodId: recojo,
+    deliveryMethodId: pickup,
     zone: null,
     paymentMethodId: plin,
     deliverOn: tomorrow,

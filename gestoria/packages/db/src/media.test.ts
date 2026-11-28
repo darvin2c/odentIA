@@ -30,7 +30,7 @@ const rosa = { userId: "u-rosa", email: "rosa@calzados.test" }
 const lucia = { userId: "u-lucia", email: "lucia@calzados.test" }
 const mario = { userId: "u-mario", email: "mario@otra.test" }
 const calzados = randomUUID()
-const otra = randomUUID()
+const other = randomUUID()
 let productId = ""
 const proposal = randomUUID()
 
@@ -55,7 +55,7 @@ beforeAll(async () => {
   ])
   for (const [who, id] of [
     [rosa, calzados],
-    [mario, otra],
+    [mario, other],
   ] as const)
     await withPerson(db.appDb, who, async (tx) => {
       await enterStore(tx, id)
@@ -126,7 +126,7 @@ describe("las fotos y los videos en la base", () => {
         .returning(),
     )
     expect(changed).toHaveLength(1)
-    const seen = await inStoreAs(mario, otra, (tx) => tx.select().from(productPhoto))
+    const seen = await inStoreAs(mario, other, (tx) => tx.select().from(productPhoto))
     expect(seen).toEqual([])
   })
 
@@ -226,7 +226,7 @@ describe("cargar muchos en la base", () => {
       }),
     )
     expect(await asSofi((tx) => tx.select().from(bulkLoad))).toEqual([])
-    expect(await inStoreAs(mario, otra, (tx) => tx.select().from(bulkLoadPhoto))).toEqual([])
+    expect(await inStoreAs(mario, other, (tx) => tx.select().from(bulkLoadPhoto))).toEqual([])
     // La foto pasa al producto con su carpeta: al quitarla de la carga no se anota.
     await inRosa((tx) =>
       tx.insert(productPhoto).values({

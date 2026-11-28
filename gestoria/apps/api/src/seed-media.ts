@@ -185,7 +185,7 @@ async function seedDemoLoad(
           { name: "Color", values: ["rosada"] },
           { name: "Talla", values: ["36", "37", "38"] },
         ],
-        variants: ["36", "37", "38"].map((talla) => ({ values: ["rosada", talla], stock: 2 })),
+        variants: ["36", "37", "38"].map((size) => ({ values: ["rosada", size], stock: 2 })),
       },
       {
         storeId,

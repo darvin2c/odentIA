@@ -114,7 +114,7 @@ async function campaign(
     customerName: "Rocío Salas",
     createdBy: "banco",
   })
-  const [ficha] = await db.ownerDb
+  const [record] = await db.ownerDb
     .insert(customer)
     .values({ storeId, name: "Rocío Salas", createdBy: "banco" })
     .returning({ id: customer.id })
@@ -128,7 +128,7 @@ async function campaign(
     state: "entregado",
     channel: "whatsapp",
     conversationId,
-    customerId: ficha!.id,
+    customerId: record!.id,
     customerName: "Rocío Salas",
     deliveryName: "Recojo",
     deliveryType: "OnSitePickup",
@@ -157,7 +157,7 @@ async function campaign(
     .returning({ id: conversationMessage.id })
   await db.ownerDb.insert(customerConsent).values({
     storeId,
-    customerId: ficha!.id,
+    customerId: record!.id,
     conversationId,
     channel: "whatsapp",
     state: consent,
@@ -181,7 +181,7 @@ async function campaign(
     .insert(argosBrief)
     .values({
       storeId,
-      customerId: ficha!.id,
+      customerId: record!.id,
       conversationId,
       action: "recuperar",
       ref: randomUUID(),
@@ -239,7 +239,7 @@ beforeAll(async () => {
       details: "987 654 321",
     })
     .returning({ id: storePaymentMethod.id })
-  const [recojo] = await db.ownerDb
+  const [pickup] = await db.ownerDb
     .insert(storeDeliveryMethod)
     .values({ storeId, name: "Recojo en la tienda", type: "OnSitePickup", cost: "gratis" })
     .returning({ id: storeDeliveryMethod.id })
@@ -269,7 +269,7 @@ beforeAll(async () => {
     quantity: 3,
     actorUserId: "banco",
   })
-  Object.assign(ids, { yape: yape!.id, recojo: recojo!.id, t37: t37!.id })
+  Object.assign(ids, { yape: yape!.id, recojo: pickup!.id, t37: t37!.id })
 }, 180_000)
 
 afterAll(async () => {

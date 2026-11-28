@@ -2,11 +2,11 @@
 // El duelo (web v5): la misma venta con otra herramienta y con gestorIA, paso a paso. Del lado del
 // otro, cada paso es una tarea «Por hacer» para ti; del lado del ARM, el visto de quien lo hizo.
 // Al final, cuántas tareas te quedan en cada lado. Se anima con `duelo()` de scripts/arm.ts.
-import type { FilaDuelo } from "../../lib/arm"
+import type { DuelRow } from "../../lib/arm"
 
 interface Props {
   otro: string
-  filas: FilaDuelo[]
+  filas: DuelRow[]
 }
 const { otro, filas } = Astro.props
 const tuyasOtro = filas.length

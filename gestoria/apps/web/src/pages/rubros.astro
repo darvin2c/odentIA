@@ -1,9 +1,9 @@
 ---
 // Rubros (web v5): gestorIA sirve a cualquier tienda que vende productos con envío por chat. Los
 // rubros son ejemplos, no un límite.
-import PaginaHeroe from "../components/PageHero.astro"
+import PageHero from "../components/PageHero.astro"
 import Base from "../layouts/Base.astro"
-import { RUBROS } from "../lib/content"
+import { INDUSTRIES } from "../lib/content"
 
 const como = [
   {
@@ -24,7 +24,7 @@ const como = [
   title="gestorIA para cualquier rubro que vende por chat"
   description="Ropa, calzado, belleza, accesorios, tecnología, juguetes, mascotas, hogar, comida por encargo y más: si vendes productos con envío por chat, Sofi los vende."
 >
-  <PaginaHeroe
+  <PageHero
     etiqueta="Rubros"
     titulo="Si lo vendes por chat,"
     acento="Sofi lo vende."
@@ -39,7 +39,7 @@ const como = [
         <h2 id="rubros-h" class="titulo-2">Tiendas de todo tipo, <span class="tenue">una misma vendedora.</span></h2>
       </div>
       <ul class="p-rubros">
-        {RUBROS.map((r, i) => <li data-aparece style={`--i:${i % 8}`}>{r}</li>)}
+        {INDUSTRIES.map((r, i) => <li data-aparece style={`--i:${i % 8}`}>{r}</li>)}
       </ul>
     </div>
   </section>

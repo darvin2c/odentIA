@@ -12,12 +12,12 @@ import whatsapp from "../assets/icons/whatsapp.svg"
 import sofiAtenta from "../assets/sofi-attentive.png"
 import sofiDecidida from "../assets/sofi-decided.png"
 import sofiFeliz from "../assets/sofi-happy.png"
-import Acordeon from "../components/Accordion.astro"
+import Accordion from "../components/Accordion.astro"
 import Chat from "../components/scenes/Chat.astro"
-import Mapa from "../components/scenes/Map.astro"
-import Venta from "../components/scenes/Sale.astro"
+import Map from "../components/scenes/Map.astro"
+import Sale from "../components/scenes/Sale.astro"
 import Base from "../layouts/Base.astro"
-import { faqLd, MAS_PREGUNTAS, PREGUNTAS } from "../lib/content"
+import { faqLd, MORE_QUESTIONS, QUESTIONS } from "../lib/content"
 import { cta, SITE_URL } from "../lib/site"
 import "../styles/home.css"
 import "../styles/agents.css"
@@ -68,7 +68,7 @@ const oficio = [
     sofi: "¿Te sumo unas medias por S/ 15? Van en el mismo envío.",
   },
 ]
-const preguntas = [PREGUNTAS[0], PREGUNTAS[1], MAS_PREGUNTAS[0], PREGUNTAS[3]].filter(
+const preguntas = [QUESTIONS[0], QUESTIONS[1], MORE_QUESTIONS[0], QUESTIONS[3]].filter(
   (p) => p !== undefined,
 )
 const app = {
@@ -163,9 +163,9 @@ const app = {
     </div>
   </section>
 
-  <Mapa />
+  <Map />
 
-  <Venta />
+  <Sale />
 
   <!-- ============================================================ sus reglas -->
   <section class="reglas" aria-labelledby="reglas-h" data-reglas>
@@ -217,12 +217,12 @@ const app = {
         <h2 id="preg-h" class="titulo-2">Sobre <span class="cur">Sofi</span></h2>
         <p class="bajada"><a class="enlace" href="/preguntas">Ver todas las preguntas</a></p>
       </div>
-      <Acordeon preguntas={preguntas} />
+      <Accordion preguntas={preguntas} />
     </div>
   </section>
 </Base>
 
 <script>
-  import { iniciarSofi } from "../scripts/agents"
-  iniciarSofi()
+  import { startSofi } from "../scripts/agents"
+  startSofi()
 </script>

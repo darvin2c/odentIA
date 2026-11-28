@@ -3,7 +3,7 @@
 // marcado. Mientras haya marcas, la página va con noindex.
 import Base from "../layouts/Base.astro"
 import { hasPending, type LegalDoc } from "../lib/legal"
-import Texto from "./Text.astro"
+import Text from "./Text.astro"
 
 interface Props {
   doc: LegalDoc
@@ -21,7 +21,7 @@ const { doc } = Astro.props
     </nav>
     <header class="pagina__cabeza">
       <h1>{doc.title}</h1>
-      <p class="since">Vigente desde <Texto text={doc.since} /></p>
+      <p class="since">Vigente desde <Text text={doc.since} /></p>
       <p>{doc.intro}</p>
     </header>
     <div class="legal">
@@ -37,11 +37,11 @@ const { doc } = Astro.props
             <h2 id={`${s.id}-t`}>{i + 1}. {s.title}</h2>
             {s.blocks.map((b) =>
               typeof b === "string" ? (
-                <p><Texto text={b} /></p>
+                <p><Text text={b} /></p>
               ) : "h" in b ? (
                 <h3>{b.h}</h3>
               ) : (
-                <ul>{b.list.map((item) => <li><Texto text={item} /></li>)}</ul>
+                <ul>{b.list.map((item) => <li><Text text={item} /></li>)}</ul>
               ),
             )}
           </section>

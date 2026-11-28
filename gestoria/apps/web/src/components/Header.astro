@@ -6,7 +6,7 @@
 import { Image } from "astro:assets"
 import isotipo from "../assets/isotype.svg?raw"
 import sofiCara from "../assets/sofi-attentive.png"
-import { cta, hrefOf, LOGIN_URL, mainNav, type Pagina, SITE_MAP } from "../lib/site"
+import { cta, hrefOf, LOGIN_URL, mainNav, type Page, SITE_MAP } from "../lib/site"
 import Logo from "./Logo.astro"
 
 interface Props {
@@ -24,7 +24,7 @@ const iconos: Record<string, string> = {
     '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   Inventario: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
 }
-const con = <T extends Pagina>(ps: T[]) =>
+const con = <T extends Page>(ps: T[]) =>
   ps
     .map((p) => ({ ...p, href: hrefOf(p) }))
     .filter((p): p is T & { href: string } => p.href !== null)

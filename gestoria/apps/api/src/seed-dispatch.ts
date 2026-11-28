@@ -109,10 +109,10 @@ export async function seedDemoDispatch(tx: Db, storeId: string): Promise<void> {
   const reparto = await method(storeDeliveryMethod, "Reparto en Lima")
   const provincia = await method(storeDeliveryMethod, "Envío a provincia")
   const yape = await method(storePaymentMethod, "Yape")
-  const efectivo = await method(storePaymentMethod, "Efectivo al recibir")
+  const cash = await method(storePaymentMethod, "Efectivo al recibir")
   const z40 = await variant("Zapatilla urbana", "blanca 40")
   const b40 = await variant("Botín de cuero marrón", "40")
-  if (!reparto || !provincia || !yape || !efectivo || !z40 || !b40) return
+  if (!reparto || !provincia || !yape || !cash || !z40 || !b40) return
   const create = (input: Partial<z.input<typeof orderInput>>) =>
     createOrderIn(
       tx,
@@ -129,7 +129,7 @@ export async function seedDemoDispatch(tx: Db, storeId: string): Promise<void> {
     lines: [{ variantId: z40, quantity: 1 }],
     deliveryMethodId: reparto,
     zone: "Centro y Lima Moderna",
-    paymentMethodId: efectivo,
+    paymentMethodId: cash,
   })
   await reschedule(tx, lucia, storeId, andres.id, {
     deliverOn: today,
@@ -139,7 +139,7 @@ export async function seedDemoDispatch(tx: Db, storeId: string): Promise<void> {
   await markShipped(tx, lucia, storeId, andres.id, { tracking: null, agency: null })
   await markDelivered(tx, rosa, storeId, andres.id, {
     collectedCents: andres.totalCents,
-    methodId: efectivo,
+    methodId: cash,
     payments: [],
   })
 

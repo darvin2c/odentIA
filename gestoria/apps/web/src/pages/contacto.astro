@@ -128,7 +128,7 @@ const pasos = [
 </Base>
 
 <script>
-  import { reduceMovimiento } from "../scripts/site"
+  import { reduceMotion } from "../scripts/site"
 
   // Copiar el correo: si el navegador no deja, se selecciona para copiarlo a mano.
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-copiar]")) {
@@ -156,7 +156,7 @@ const pasos = [
   const caja = document.querySelector<HTMLElement>("[data-ct-caja]")
   const escribe = document.querySelector<HTMLElement>("[data-ct-escribe]")
   const ellos = document.querySelector<HTMLElement>("[data-ct-ellos]")
-  if (chat && tu && texto && caja && escribe && ellos && !reduceMovimiento()) {
+  if (chat && tu && texto && caja && escribe && ellos && !reduceMotion()) {
     const mensaje = texto.textContent ?? ""
     const espera = (ms: number) => new Promise((ok) => window.setTimeout(ok, ms))
     chat.classList.add("en-vivo")

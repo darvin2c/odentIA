@@ -7,8 +7,8 @@ import {
   bulkLoadItem,
   bulkLoadPhoto,
   type Db,
-  PRODUCT_RUBROS,
-  type ProductRubro,
+  PRODUCT_INDUSTRIES,
+  type ProductIndustry,
   product,
   productColor,
   productPhoto,
@@ -42,7 +42,7 @@ import {
   rewriteText,
 } from "./ai-photos.js"
 import { can } from "./permissions.js"
-import { RUBROS, type TemplateField, templateIn } from "./industries.js"
+import { INDUSTRIES, type TemplateField, templateIn } from "./industries.js"
 import { type ChatModel, costMicros, ModelError } from "./sofi/model.js"
 import { sameText } from "./text.js"
 import { inStore, StoreError } from "./stores.js"
@@ -138,8 +138,8 @@ async function reserveIn(tx: Db, storeId: string, ai: PhotoAi, wanted: number) {
 /* -------------------------------------------------------------------------- las plantillas */
 
 async function templatesIn(tx: Db, storeId: string) {
-  const out = {} as Record<ProductRubro, TemplateField[]>
-  for (const rubro of PRODUCT_RUBROS) out[rubro] = await templateIn(tx, storeId, rubro)
+  const out = {} as Record<ProductIndustry, TemplateField[]>
+  for (const industry of PRODUCT_INDUSTRIES) out[industry] = await templateIn(tx, storeId, industry)
   return out
 }
 
@@ -739,7 +739,7 @@ async function applyColorIn(
   reason: string | null,
 ) {
   const detail = await detailIn(tx, storeId, productId)
-  const rowLabel = detail.rubro ? RUBROS[detail.rubro].rowLabel : "Color"
+  const rowLabel = detail.rubro ? INDUSTRIES[detail.rubro].rowLabel : "Color"
   // El color es la opción del color, o la que se llama como él (la carga no lo marca).
   const colorIndex =
     detail.colorOption ??
@@ -879,7 +879,7 @@ async function useOnProductIn(
       })
     const current = await productRow(tx, storeId, productId)
     // Sin rubro, el dato va con el rubro que propuso la misma vez (y esa propuesta queda usada).
-    let rubro: ProductRubro | undefined
+    let rubro: ProductIndustry | undefined
     if (!current.rubro) {
       const [proposed] = await tx
         .select()
@@ -897,7 +897,7 @@ async function useOnProductIn(
         throw new StoreError(409, "NO_RUBRO", "Elige primero el rubro del producto", {
           rubro: "Elige el rubro",
         })
-      rubro = z.enum(PRODUCT_RUBROS).parse(proposed.value)
+      rubro = z.enum(PRODUCT_INDUSTRIES).parse(proposed.value)
       await decideIn(tx, person, proposed, "usada")
       // El rubro sí es lo que propuso la IA: va en su propia línea del historial.
       if (reason !== FROM_AI)

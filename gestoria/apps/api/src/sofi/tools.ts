@@ -24,7 +24,7 @@ import { z } from "zod"
 import { countConversation } from "../contract.js"
 import { SOFI_ACTOR, withAgent } from "../agent.js"
 import type { Storage } from "../files.js"
-import { conversationFichasIn, shownCustomerId } from "../customers.js"
+import { conversationRecordsIn, shownCustomerId } from "../customers.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { fractionDigits, formatMoney as intlMoney } from "../money.js"
 import { districtFromWords, districtName } from "../districts.js"
@@ -1020,7 +1020,7 @@ export function stateWords(
  */
 function noteFacts(
   ctx: SofiToolContext,
-  ficha: SofiProductFacts,
+  record: SofiProductFacts,
   variants: { variantName: string; stock: number; optionValues: string[] }[],
 ) {
   const words = (text: string) =>
@@ -1029,7 +1029,7 @@ function noteFacts(
       .filter((w) => w.length > 2 && !STOP.has(w))
   // Un dato sin palabras propias (solo números o unidades) no se puede reconocer en lo que
   // escribió: no se dice que lo usó.
-  for (const { dato, valor, clave } of ficha.datos) {
+  for (const { dato, valor, clave } of record.datos) {
     const found = words(valor).slice(0, 2)
     if (found.length)
       ctx.trace.facts.push({
@@ -1039,7 +1039,7 @@ function noteFacts(
         words: found,
       })
   }
-  for (const { pregunta, respuesta } of ficha.preguntas_respondidas) {
+  for (const { pregunta, respuesta } of record.preguntas_respondidas) {
     const found = words(respuesta).slice(0, 3)
     if (found.length)
       ctx.trace.facts.push({
@@ -1049,7 +1049,7 @@ function noteFacts(
       })
   }
   // El estado se reconoce por lo que dice Sofi en cada uno (las frases de `statusWords`).
-  const said = ficha.estado
+  const said = record.estado
     ? (
         [
           ["Por encargo", "Estado: por encargo", "consigo"],
@@ -1057,7 +1057,7 @@ function noteFacts(
           ["Preventa", "Estado: preventa", "llega"],
           ["Liquidación", "Estado: liquidación", "liquidacion"],
         ] as const
-      ).find(([start]) => ficha.estado!.startsWith(start))
+      ).find(([start]) => record.estado!.startsWith(start))
     : undefined
   if (said) ctx.trace.facts.push({ label: said[1], target: "estado", words: [said[2]] })
   for (const v of variants)
@@ -1854,7 +1854,7 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver
         reparto:
           "No hay reparto a ese distrito. Ofrece el recojo en tienda o la agencia, si están.",
       }
-    const opciones = []
+    const options = []
     for (const { method, zone, dayText } of found) {
       const freeFrom = freeFromOf(method, zone)
       const cart = args.lineas?.length
@@ -1884,7 +1884,7 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver
                 }
               : {}),
           }
-      opciones.push({
+      options.push({
         entrega_id: method.id,
         forma: method.name,
         zona: zone.name,
@@ -1898,7 +1898,7 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver
     return {
       ok: true,
       distrito: name,
-      opciones,
+      opciones: options,
       ...(anywhere.length
         ? {
             a_cualquier_distrito: anywhere.map((method) => {
@@ -1942,8 +1942,8 @@ export async function consentIn(
   storeId: string,
   conversationId: string,
 ): Promise<ConsentNow | null> {
-  const fichas = await conversationFichasIn(tx, storeId, conversationId)
-  const family = fichas ? await familyIn(tx, storeId, fichas.root) : []
+  const records = await conversationRecordsIn(tx, storeId, conversationId)
+  const family = records ? await familyIn(tx, storeId, records.root) : []
   const last = await lastConsentIn(tx, storeId, family, { conversationId })
   return last ? { state: last.state, at: last.at } : null
 }
@@ -2017,7 +2017,7 @@ async function noteConsent(ctx: SofiToolContext, state: ConsentState, quote: str
       )
     // «No» después de una baja ya está: tampoco recibe promociones.
     const already = now?.state === state || (state === "no" && now?.state === "baja")
-    const fichas = await conversationFichasIn(tx, ctx.storeId, ctx.conversationId)
+    const fichas = await conversationRecordsIn(tx, ctx.storeId, ctx.conversationId)
     const customerId = fichas && !fichas.mixed ? fichas.own : null
     if (!already)
       await tx.insert(customerConsent).values({
@@ -2039,15 +2039,15 @@ async function noteConsent(ctx: SofiToolContext, state: ConsentState, quote: str
             ? "Anotado: le avisarás por este chat cuando llegue algo en su talla o algo nuevo. Agradécele en una frase y sigue."
             : "Anotado: no le escribirás promociones. Dile que está bien, sin insistir, y sigue.",
       }
-    let fichaName: string | null = null
+    let recordName: string | null = null
     if (customerId) {
       const [row] = await tx
         .select({ name: customer.name })
         .from(customer)
         .where(eq(customer.id, customerId))
-      fichaName = row?.name ?? null
+      recordName = row?.name ?? null
     }
-    const reply = optOutReply(firstNameOf(conv.customerName, fichaName))
+    const reply = optOutReply(firstNameOf(conv.customerName, recordName))
     ctx.trace.optOut = reply
     return { ok: true, anotado: !already, responde_tal_cual: reply }
   })

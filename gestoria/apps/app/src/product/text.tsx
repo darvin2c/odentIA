@@ -4,8 +4,8 @@ import { useMutation } from "@tanstack/react-query"
 import { WandSparkles } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { improveText } from "../lib/ai"
-import { useFichaContext } from "./context"
-import { AskButton, CapNote, TextProposal, useFichaIa } from "./ai"
+import { useProductSheetContext } from "./context"
+import { AskButton, CapNote, TextProposal, useProductSheetAi } from "./ai"
 import { FieldProblem, Section } from "./parts"
 
 /**
@@ -14,8 +14,8 @@ import { FieldProblem, Section } from "./parts"
  * reescribe lo que ya escribió la persona, sin sumar datos: si sumara uno, no se propone.
  */
 export function TextCard() {
-  const { draft, edit, change, errors, store } = useFichaContext()
-  const ia = useFichaIa()
+  const { draft, edit, change, errors, store } = useProductSheetContext()
+  const ia = useProductSheetAi()
   const nameId = useId()
   const textId = useId()
   // El nombre vacío no se guarda: queda lo escrito y se avisa en el campo.

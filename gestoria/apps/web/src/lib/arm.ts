@@ -4,12 +4,12 @@
 // solo al confirmarse el pago y la compra queda sola en la ficha de la clienta (gestorIA); empacar
 // y entregar lo hace el equipo, y una captura de Yape la confirma una persona. Sofi confirma y le
 // avisa a la clienta cada estado del pedido (decisión del dueño, 27 nov).
-import type { Pregunta } from "./content"
+import type { Question } from "./content"
 
 /** Una fila del duelo: el paso, cómo se hace con el otro y cómo con el ARM. `tuyo`: lo hace tu equipo. */
-export type FilaDuelo = { paso: string; otro: string; arm: string; quien: string; tuyo?: boolean }
+export type DuelRow = { paso: string; otro: string; arm: string; quien: string; tuyo?: boolean }
 
-export const DUELO_CRM: FilaDuelo[] = [
+export const CRM_DUEL: DuelRow[] = [
   {
     paso: "Responder",
     otro: "Tú, cuando veas el mensaje",
@@ -74,7 +74,7 @@ export type Msg = {
   tarjeta?: { titulo: string; detalle: string; cifra: string; boton?: string }
 }
 
-export const CHAT_CLIENTA: Msg[] = [
+export const CUSTOMER_CHAT: Msg[] = [
   { turno: 0, de: "ella", hora: "21:14", texto: "Hola, ¿tienes la zapatilla blanca en talla 38?" },
   { turno: 1, de: "ella", hora: "21:15", texto: "¿Me la dejas en 110? Es para Surco" },
   { turno: 2, de: "ella", hora: "21:16", texto: "Ya, anótala" },
@@ -138,14 +138,14 @@ export const CHAT_SOFI: Msg[] = [
 ]
 
 /** Lo que pasa después del chat: con el ARM se hace solo; con el chatbot, queda para ti. */
-export const DESPUES_SOFI: [string, string][] = [
+export const AFTER_SOFI: [string, string][] = [
   ["21:18", "Pago confirmado con el link, y Andrea avisada"],
   ["21:18", "Pedido 1042 anotado, con su envío"],
   ["21:18", "Stock de la talla 38: de 2 a 1"],
   ["21:18", "En Despachos, listo para salir"],
   ["21:18", "Compra guardada en la ficha de Andrea"],
 ]
-export const DESPUES_BOT: string[] = [
+export const AFTER_BOT: string[] = [
   "Responder a Andrea mañana a las 9",
   "Ver si queda la talla 38",
   "Negociar y mandar tu Yape",
@@ -157,7 +157,7 @@ export const DESPUES_BOT: string[] = [
  * gestorIA es un ARM. Cada paso dice quién lo hace hoy y a qué página lleva; lo que aún no existe va
  * como `pronto`. `crm` y `chatbot` dicen si esa herramienta lo cubre (para las barras de cobertura).
  */
-export type Paso = {
+export type Step = {
   verbo: string
   quien: string
   texto: string
@@ -168,7 +168,7 @@ export type Paso = {
   chatbot?: boolean
 }
 
-export const CICLO: Paso[] = [
+export const CYCLE: Step[] = [
   {
     verbo: "Atiende",
     quien: "Sofi",
@@ -237,9 +237,9 @@ export const CICLO: Paso[] = [
 ]
 
 /** Una fila de la tabla: qué se compara, cómo es en el otro y cómo en el ARM. */
-export type FilaComp = [string, string, string]
+export type ComparisonRow = [string, string, string]
 
-export const TABLA_CRM: FilaComp[] = [
+export const CRM_TABLE: ComparisonRow[] = [
   ["Quién trabaja", "Tú y tu equipo; el CRM guarda", "Los agentes; tu equipo decide"],
   ["Responder a las clientas", "A mano, en horario", "Sofi, a toda hora"],
   ["Vender y negociar", "A mano", "Sofi, sin bajar de tu mínimo"],
@@ -254,7 +254,7 @@ export const TABLA_CRM: FilaComp[] = [
   ],
 ]
 
-export const TABLA_CHATBOT: FilaComp[] = [
+export const CHATBOT_TABLE: ComparisonRow[] = [
   ["Cómo conversa", "Menús y respuestas fijas", "Como una vendedora: entiende y pregunta"],
   [
     "Si le preguntan otra cosa",
@@ -268,7 +268,7 @@ export const TABLA_CHATBOT: FilaComp[] = [
   ["Lo que te queda a ti", "Retomar cada chat que se trabó", "Empacar, entregar y decidir"],
 ]
 
-export const PREGUNTAS_ARM: Pregunta[] = [
+export const ARM_QUESTIONS: Question[] = [
   [
     "¿Qué es un ARM?",
     "ARM quiere decir Agentic Relationship Management: la relación con tus clientas la llevan agentes de IA que trabajan dentro de tus reglas. En gestorIA, Sofi vende y cobra por chat y Argos cuida tu stock y a tus clientas. Tú decides lo que pide una persona.",
@@ -287,7 +287,7 @@ export const PREGUNTAS_ARM: Pregunta[] = [
   ],
 ]
 
-export const PREGUNTAS_CRM: Pregunta[] = [
+export const CRM_QUESTIONS: Question[] = [
   [
     "¿gestorIA es un CRM?",
     "No. Tiene lo que da un CRM, como la ficha de cada clienta con sus chats y sus compras, pero el trabajo lo hacen los agentes. Por eso es un ARM.",
@@ -306,7 +306,7 @@ export const PREGUNTAS_CRM: Pregunta[] = [
   ],
 ]
 
-export const PREGUNTAS_CHATBOT: Pregunta[] = [
+export const CHATBOT_QUESTIONS: Question[] = [
   [
     "¿Sofi es un chatbot?",
     "No. Un chatbot contesta. Sofi vende: entiende lo que busca la clienta, mira tu catálogo y tu stock, negocia sin bajar de tu mínimo, cobra y anota el pedido.",

@@ -25,7 +25,7 @@ import { pad, variantPrices } from "../orders.js"
 import { lastConsentIn, measureCatalogIn, type ProfileChannel } from "../customer-profile.js"
 import { autoUnitCents, floorUnitCents } from "../pricing.js"
 import {
-  allSolo,
+  allAutonomous,
   briefKey,
   type CampaignCustomer,
   type CampaignHistory,
@@ -127,7 +127,7 @@ export async function actionModesIn(
   tx: Db,
   storeId: string,
 ): Promise<Record<ArgosAction, ArgosActionMode>> {
-  const modes = allSolo()
+  const modes = allAutonomous()
   for (const row of await tx
     .select({ action: argosActionSetting.action, mode: argosActionSetting.mode })
     .from(argosActionSetting)

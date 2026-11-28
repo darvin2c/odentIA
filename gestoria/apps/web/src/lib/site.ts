@@ -16,7 +16,7 @@ export const CONTACT_EMAIL = `hola@${DOMAIN}`
  * pero no vende en sus chats. Por eso el botón principal es hablar con nosotros. Abrir el registro lo
  * decide el usuario: ese día esta línea pasa a `true` y el botón principal es «Crea tu tienda».
  */
-export const TIENDAS_ABIERTAS = false
+export const STORES_OPEN = false
 
 /** El mensaje ya escrito del WhatsApp de ventas: por él la administración sabe que es gestorIA. */
 export const SALES_TEXT = "Hola, quiero información de gestorIA"
@@ -45,7 +45,7 @@ export function primaryCta(open: boolean, whatsapp: string | null): Cta {
 }
 
 export const salesWhatsApp = salesWhatsAppHref(import.meta.env.VITE_SALES_WHATSAPP)
-export const cta = primaryCta(TIENDAS_ABIERTAS, salesWhatsApp)
+export const cta = primaryCta(STORES_OPEN, salesWhatsApp)
 
 export type NavLink = { href: string; label: string }
 
@@ -54,7 +54,7 @@ export type NavLink = { href: string; label: string }
  * dice si ya se armó. Mientras no, el enlace lleva a su parte del Inicio (`hoy`), o no se muestra:
  * la web nunca enlaza a una página que no existe (lo comprueba `scripts/check-build.mjs`).
  */
-export type Pagina = {
+export type Page = {
   label: string
   /** Lo que hace, en pocas palabras: el menú de la cabecera lo muestra debajo del nombre. */
   hint?: string
@@ -64,13 +64,13 @@ export type Pagina = {
 }
 
 /** El enlace de una página hoy: su dirección si existe, su parte del Inicio, o nada. */
-export function hrefOf(p: Pagina): string | null {
+export function hrefOf(p: Page): string | null {
   if (p.lista) return p.path
   return p.hoy ?? null
 }
 
 /** Las páginas de un grupo que hoy tienen adónde llevar, como enlaces. */
-export function linksOf(pages: Pagina[]): NavLink[] {
+export function linksOf(pages: Page[]): NavLink[] {
   return pages.flatMap((p) => {
     const href = hrefOf(p)
     return href ? [{ href, label: p.label }] : []
@@ -111,7 +111,7 @@ export const SITE_MAP = {
     { label: "Términos", path: "/terminos", lista: true },
     { label: "Privacidad", path: "/privacidad", lista: true },
   ],
-} satisfies Record<string, Pagina[]>
+} satisfies Record<string, Page[]>
 
 /** Las palabras de la cabecera; «Producto» abre su menú con los agentes y las funciones. */
 export const mainNav: NavLink[] = [
@@ -134,7 +134,7 @@ export const footerGroups: { title: string; links: NavLink[] }[] = [
     title: "Tu tienda",
     links: [
       { href: LOGIN_URL, label: "Entrar" },
-      ...(TIENDAS_ABIERTAS ? [{ href: REGISTER_URL, label: "Crea tu tienda" }] : []),
+      ...(STORES_OPEN ? [{ href: REGISTER_URL, label: "Crea tu tienda" }] : []),
     ],
   },
 ].filter((g) => g.links.length > 0)

@@ -459,10 +459,10 @@ describe("Configuración: lo que falta para vender", () => {
       collection: "link",
     })
     expect(link.status).toBe(201)
-    const pagos = (list: { step: string; state: string }[]) =>
+    const payments = (list: { step: string; state: string }[]) =>
       list.find((s) => s.step === "pagos")?.state
-    expect(pagos((await call("rosa", "GET", `${base}/settings/summary`)).json.steps)).toBe("falta")
-    expect(pagos((await call("rosa", "GET", `${base}/home`)).json.setup.steps)).toBe("falta")
+    expect(payments((await call("rosa", "GET", `${base}/settings/summary`)).json.steps)).toBe("falta")
+    expect(payments((await call("rosa", "GET", `${base}/home`)).json.setup.steps)).toBe("falta")
     expect(
       (await call("rosa", "DELETE", `${base}/payment-methods/${link.json.method.id}`)).status,
     ).toBe(204)
@@ -861,16 +861,16 @@ describe("la tienda de ejemplo", () => {
     expect(body.invitations).toHaveLength(2)
     const rosaInvitation = body.invitations.find((i) => i.storeName === "Calzados Rosa")
     // Clientes (entrega 4): dos Mariela Ríos por mirar, y Andrea Castillo ya unida por una persona.
-    const fichas = await db.ownerDb
+    const records = await db.ownerDb
       .select({ name: customer.name, mergedInto: customer.mergedInto })
       .from(customer)
       .where(inArray(customer.name, ["Mariela Ríos", "Andrea Castillo"]))
-    expect(fichas.filter((f) => f.name === "Mariela Ríos").map((f) => f.mergedInto)).toEqual([
+    expect(records.filter((f) => f.name === "Mariela Ríos").map((f) => f.mergedInto)).toEqual([
       null,
       null,
     ])
     expect(
-      fichas
+      records
         .filter((f) => f.name === "Andrea Castillo")
         .map((f) => Boolean(f.mergedInto))
         .sort(),

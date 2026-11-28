@@ -64,7 +64,7 @@ import { useStoreContext } from "./stores"
  */
 
 /** «Lo hizo Argos»: la marca del agente junto a lo que anotó. */
-export function DeArgos({ children, className }: { children: ReactNode; className?: string }) {
+export function FromArgos({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span
       className={cn("flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground", className)}
@@ -279,7 +279,7 @@ function FactRow({
           {origin?.byStore ? (
             <span className="text-xs text-muted-foreground">{origin.text}</span>
           ) : origin ? (
-            <DeArgos>{origin.text}</DeArgos>
+            <FromArgos>{origin.text}</FromArgos>
           ) : null}
           {fact.alternatives.length > 0 ? (
             <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -514,7 +514,7 @@ export function WhenToWrite({
  * El encargo de Argos a Sofi: la campaña, para quién, por qué salió, qué ofrecer, el plazo y lo que
  * no debe hacer. Lo que el servidor no manda no se dibuja.
  */
-export function EncargoCard({
+export function AssignmentCard({
   title,
   customerName,
   reason,
@@ -620,7 +620,7 @@ export function CustomerCampaignsCard({
       subtitle="Argos decide la campaña y se la encarga a Sofi. Sofi le escribe, conversa y vende."
     >
       {current.map((item) => (
-        <EncargoCard
+        <AssignmentCard
           key={item.briefId}
           title={item.title}
           customerName={customerName}
@@ -700,7 +700,7 @@ export function BriefBar({
           Ver el encargo
         </PopoverTrigger>
         <PopoverContent align="end" className="w-[min(30rem,calc(100vw-2rem))] p-0">
-          <EncargoCard
+          <AssignmentCard
             title={brief.title}
             customerName={customerName}
             reason={brief.reason}

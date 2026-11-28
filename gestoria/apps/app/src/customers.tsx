@@ -89,7 +89,7 @@ import { STATE_TONE, stateName } from "./lib/orders"
 import { type ConsentState, type CustomerCampaigns, respondsText, shortDate } from "./lib/profile"
 import { money } from "./lib/store"
 import { NewOrderSheet, type OrderDraft } from "./orders"
-import { ArgosKnows, CustomerCampaignsCard, DeArgos, ProfileCard, WhenToWrite } from "./profile"
+import { ArgosKnows, CustomerCampaignsCard, FromArgos, ProfileCard, WhenToWrite } from "./profile"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
@@ -367,10 +367,10 @@ export function CustomersIndex() {
         title="Clientes"
         subtitle={
           facets ? (
-            <DeArgos className="text-sm">
+            <FromArgos className="text-sm">
               {plural(total, "clienta", "clientas")} · Argos las perfila solo, con sus chats y sus
               pedidos pagados
-            </DeArgos>
+            </FromArgos>
           ) : (
             "Cada clienta con sus compras, llegue por donde llegue."
           )

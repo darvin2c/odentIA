@@ -38,10 +38,10 @@ import { z } from "zod"
 import { MoneyInput } from "../fields"
 import { CATALOG_KEY } from "../catalog"
 import { api } from "../lib/api"
-import type { RubroTemplate } from "../lib/product"
+import type { IndustryTemplate } from "../lib/product"
 import { when } from "../lib/orders"
 import { MOVEMENT_NAMES, type Movement, money, readMoney, variantName } from "../lib/store"
-import { useFichaContext } from "./context"
+import { useProductSheetContext } from "./context"
 import { PRODUCT_KEY } from "./details"
 import { eventLine, useHistory } from "./sidebar"
 import { goTo, Swatch } from "./parts"
@@ -55,7 +55,7 @@ type MovementKind = "entrada" | "ajuste"
 
 /** El kardex: cada movimiento de una variante y, para quien cambia la ficha, una entrada o un ajuste. */
 export function KardexDrawer({ onClose }: { onClose: () => void }) {
-  const { sheet, store, edit } = useFichaContext()
+  const { sheet, store, edit } = useProductSheetContext()
   const queryClient = useQueryClient()
   const [variantId, setVariantId] = useState(
     () => sheet.variants.find((v) => v.stock > 0)?.id ?? sheet.variants[0]?.id ?? "",
@@ -308,7 +308,7 @@ export function KardexDrawer({ onClose }: { onClose: () => void }) {
 
 /** «Quién cambió qué»: cada cambio guardado, con quién y cuándo; arriba, lo que falta guardar. */
 export function HistoryDrawer({ pending, onClose }: { pending: number; onClose: () => void }) {
-  const { store, sheet, unit, unitOne } = useFichaContext()
+  const { store, sheet, unit, unitOne } = useProductSheetContext()
   const history = useHistory(store.id, sheet.id)
   const words = { unit, unitOne, money: (c: number) => money(c, store.currency) }
   return (
@@ -358,12 +358,12 @@ export function SearchDialog({
   templates,
   onClose,
 }: {
-  templates: RubroTemplate[]
+  templates: IndustryTemplate[]
   onClose: () => void
 }) {
-  const { sheet, draft } = useFichaContext()
-  const rubro = templates.find((t) => t.id === draft.rubro)
-  const fields = draft.rubro === sheet.rubro ? sheet.template : (rubro?.fields ?? [])
+  const { sheet, draft } = useProductSheetContext()
+  const industry = templates.find((t) => t.id === draft.rubro)
+  const fields = draft.rubro === sheet.rubro ? sheet.template : (industry?.fields ?? [])
   const groups: [string, [string, string][]][] = [
     [
       "Producto",
@@ -386,7 +386,7 @@ export function SearchDialog({
       ],
     ],
     [
-      rubro ? `Datos de ${rubro.label.toLowerCase()}` : "Datos para vender",
+      industry ? `Datos de ${industry.label.toLowerCase()}` : "Datos para vender",
       [
         ...fields.map((f) => [f.label, `dato-${f.key}`] as [string, string]),
         ["Preguntas respondidas", "preguntas"],

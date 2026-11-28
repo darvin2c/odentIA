@@ -8,7 +8,7 @@ import {
   MAX_PRODUCT_PHOTOS,
   type PhotoType,
   PRODUCT_RELATIONS,
-  PRODUCT_RUBROS,
+  PRODUCT_INDUSTRIES,
   type ProductChange,
   type ProductEventAction,
   type ProductOption,
@@ -48,7 +48,7 @@ import type { Person } from "./account.js"
 import { costWarning } from "./money.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { autoUnitCents } from "./pricing.js"
-import { applyRubroData, mergeTemplate, RUBROS, readinessOf, templateIn } from "./industries.js"
+import { applyIndustryData, mergeTemplate, INDUSTRIES, readinessOf, templateIn } from "./industries.js"
 import { lastEntryCost } from "./stock.js"
 import { sameText } from "./text.js"
 import { inStore, StoreError } from "./stores.js"
@@ -310,7 +310,7 @@ export const productPatch = z
     links: z
       .array(z.object({ productId: z.uuid(), kind: z.enum(PRODUCT_RELATIONS) }))
       .max(30, "Hasta 30 productos relacionados"),
-    rubro: z.enum(PRODUCT_RUBROS).nullable(),
+    rubro: z.enum(PRODUCT_INDUSTRIES).nullable(),
     /** Solo los datos que cambian: `null` borra uno; «No aplica» es `{ "noAplica": true }`. */
     rubroData: z.record(z.string(), z.unknown()),
     code: codeInput.nullable(),
@@ -502,11 +502,11 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
     const photosOf = Map.groupBy(photos, (p) => p.productId)
     const looksOf = Map.groupBy(looks, (l) => l.productId)
     const templates = new Map(
-      PRODUCT_RUBROS.map((rubro) => [
-        rubro,
+      PRODUCT_INDUSTRIES.map((industry) => [
+        industry,
         mergeTemplate(
-          rubro,
-          ownTemplates.filter((row) => row.rubro === rubro),
+          industry,
+          ownTemplates.filter((row) => row.rubro === industry),
         ),
       ]),
     )
@@ -535,7 +535,7 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
           sellsWithoutStock: sellsWithoutStock(p.status),
           colors,
           photoCount: ownPhotos.length,
-          rowLabel: p.rubro ? RUBROS[p.rubro].rowLabel : "Color",
+          rowLabel: p.rubro ? INDUSTRIES[p.rubro].rowLabel : "Color",
           template: p.rubro ? (templates.get(p.rubro) ?? []) : [],
           rubroData: p.rubroData,
           offersSomething: p.offerDelivery || p.offerDiscount || p.offerSecondUnit || !!p.offerGift,
@@ -816,7 +816,7 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
         hasPhoto: !!c.photoId || (!!c.id && photos.some((p) => p.colorId === c.id)),
       })),
       photoCount: photos.length,
-      rowLabel: row.rubro ? RUBROS[row.rubro].rowLabel : "Color",
+      rowLabel: row.rubro ? INDUSTRIES[row.rubro].rowLabel : "Color",
       template,
       rubroData: row.rubroData,
       offersSomething: offers.delivery || offers.discount || offers.secondUnit || !!offers.gift,
@@ -1108,14 +1108,14 @@ export async function updateProductIn(
     )
   if (patch.options) await applyOptions(tx, storeId, current, patch.options)
   const rubro = patch.rubro !== undefined ? patch.rubro : current.rubro
-  let rubroData = current.rubroData
+  let industryData = current.rubroData
   if (patch.rubroData) {
     if (!rubro)
       throw new StoreError(400, "VALIDATION_ERROR", "Elige primero el rubro del producto", {
         rubro: "Elige el rubro",
       })
     const template = await templateIn(tx, storeId, rubro)
-    const applied = applyRubroData(template, rubroData, patch.rubroData)
+    const applied = applyIndustryData(template, industryData, patch.rubroData)
     if (!applied.ok)
       throw new StoreError(
         400,
@@ -1123,7 +1123,7 @@ export async function updateProductIn(
         Object.values(applied.fields)[0]!,
         applied.fields,
       )
-    rubroData = applied.data
+    industryData = applied.data
   }
   // La opción del color sigue a su nombre: si se movió, cambia su índice; si se quitó, no hay color.
   const colorName =
@@ -1160,7 +1160,7 @@ export async function updateProductIn(
     ...(patch.options !== undefined ? { options: patch.options } : {}),
     ...(colorMoved ? { colorOption: colorIndex >= 0 ? colorIndex : null } : {}),
     ...(patch.rubro !== undefined ? { rubro: patch.rubro } : {}),
-    ...(patch.rubroData !== undefined ? { rubroData } : {}),
+    ...(patch.rubroData !== undefined ? { rubroData: industryData } : {}),
     ...(patch.code !== undefined ? { code: patch.code } : {}),
     ...(patch.status !== undefined ? statusColumns(patch.status) : {}),
     ...(patch.package !== undefined

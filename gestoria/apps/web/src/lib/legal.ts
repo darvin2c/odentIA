@@ -20,19 +20,19 @@ export type LegalDoc = {
 }
 
 /** El titular de gestorIA, como figura en odentia32.com/privacidad. */
-export const TITULAR = {
+export const HOLDER = {
   razonSocial: "SALLCA GROUP E.I.R.L.",
   ruc: "20603338741",
   domicilio: "Av. General Andrés de Santa Cruz 176, Urb. Fundo Oyague, Jesús María, Lima, Perú",
 } as const
 
-const RESPONSABLE = `gestorIA es una marca del Grupo Sallca. El responsable es ${TITULAR.razonSocial}, con RUC ${TITULAR.ruc} y domicilio en ${TITULAR.domicilio}.`
+const RESPONSABLE = `gestorIA es una marca del Grupo Sallca. El responsable es ${HOLDER.razonSocial}, con RUC ${HOLDER.ruc} y domicilio en ${HOLDER.domicilio}.`
 
-const MARCA = /\[Por (completar|confirmar)/
+const BRAND = /\[Por (completar|confirmar)/
 
 /** Verdadero si el documento conserva algún «[Por completar…]» o «[Por confirmar…]». */
 export function hasPending(doc: LegalDoc): boolean {
-  return MARCA.test(JSON.stringify(doc))
+  return BRAND.test(JSON.stringify(doc))
 }
 
 export type Segment = { text: string; mark?: true; href?: string }
@@ -57,26 +57,26 @@ export function segments(text: string): Segment[] {
 }
 
 /** Fecha de la versión vigente de los dos documentos. */
-export const LEGAL_VIGENTE = "27 de noviembre de 2026"
+export const LEGAL_CURRENT = "27 de noviembre de 2026"
 
-const CORREO = `[${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL})`
+const EMAIL = `[${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL})`
 
 const ENTRENAMIENTO =
   "gestorIA no usa los datos de las tiendas ni de sus clientes para entrenar modelos propios. OpenAI, el proveedor del modelo de lenguaje de Sofi, no usa para entrenar sus modelos los datos que recibe por su API, según sus condiciones de uso."
 
-export const PRIVACIDAD: LegalDoc = {
+export const PRIVACY: LegalDoc = {
   path: "/privacidad",
   title: "Política de privacidad",
   description:
     "Cómo trata gestorIA los datos de quien visita la web, de quien vende con la app y, por encargo de cada tienda, los de sus clientes. Tus derechos y cómo pedirlos.",
   intro:
     "Qué datos trata gestorIA, para qué, cuánto tiempo, con quién los comparte y cómo pides lo que te corresponde. Se aplica conforme a la Ley N.º 29733, Ley de Protección de Datos Personales, y su Reglamento, aprobado por Decreto Supremo N.º 016-2024-JUS.",
-  since: LEGAL_VIGENTE,
+  since: LEGAL_CURRENT,
   sections: [
     {
       id: "responsable",
       title: "Quién es el responsable",
-      blocks: [RESPONSABLE, `Para cualquier asunto de privacidad, escríbenos a ${CORREO}.`],
+      blocks: [RESPONSABLE, `Para cualquier asunto de privacidad, escríbenos a ${EMAIL}.`],
     },
     {
       id: "papeles",
@@ -167,7 +167,7 @@ export const PRIVACIDAD: LegalDoc = {
       blocks: [
         "Cuando una tienda conecta su WhatsApp, su página de Facebook o su cuenta de Instagram, gestorIA recibe de Meta, y solo de las cuentas que la tienda elige: el nombre y el identificador de cada cuenta, una clave de acceso para leer y responder sus mensajes (se guarda cifrada y nunca se muestra) y los mensajes que llegan, con sus adjuntos y el identificador con que Meta nombra a quien escribe.",
         "gestorIA usa esos datos solo para mostrar las conversaciones en la app y enviar las respuestas de la tienda o de Sofi. No los usa para publicidad, no los vende y no los comparte, salvo con los proveedores que prestan el servicio. Las conversaciones son datos de la tienda.",
-        `La tienda puede desconectar cada cuenta cuando quiera. Para que eliminemos los datos recibidos de Meta, escríbenos a ${CORREO} indicando la cuenta: los eliminamos dentro de los 30 días siguientes y te lo confirmamos por correo; si son conversaciones con clientes de una tienda, antes lo consultamos con ella.`,
+        `La tienda puede desconectar cada cuenta cuando quiera. Para que eliminemos los datos recibidos de Meta, escríbenos a ${EMAIL} indicando la cuenta: los eliminamos dentro de los 30 días siguientes y te lo confirmamos por correo; si son conversaciones con clientes de una tienda, antes lo consultamos con ella.`,
       ],
     },
     {
@@ -192,7 +192,7 @@ export const PRIVACIDAD: LegalDoc = {
       title: "Tus derechos y cómo pedirlos",
       blocks: [
         "Puedes ejercer, gratis, los derechos de información, acceso, rectificación, cancelación (supresión) y oposición, y los demás que reconocen la Ley 29733 y su Reglamento, incluido revocar tu consentimiento.",
-        `Escríbenos a ${CORREO} con tu nombre, el derecho que ejerces, lo que pides y cómo responderte. Podemos pedirte que acredites tu identidad o, si actúas por otra persona, tu representación.`,
+        `Escríbenos a ${EMAIL} con tu nombre, el derecho que ejerces, lo que pides y cómo responderte. Podemos pedirte que acredites tu identidad o, si actúas por otra persona, tu representación.`,
         "Respondemos en los plazos del Reglamento (artículo 69), en días hábiles desde el día siguiente a tu pedido: 8 días para el derecho de información, 20 para el de acceso y 10 para los de rectificación, cancelación y oposición.",
         "Si crees que no atendimos bien tu pedido, puedes reclamar ante la Autoridad Nacional de Protección de Datos Personales (ANPD) del Ministerio de Justicia y Derechos Humanos.",
         "Si le compraste a una tienda que usa gestorIA, dirígete primero a esa tienda, que es la responsable de tus datos. Si nos escribes a nosotros, le pasamos tu pedido.",
@@ -226,14 +226,14 @@ export const PRIVACIDAD: LegalDoc = {
   ],
 }
 
-export const TERMINOS: LegalDoc = {
+export const TERMS: LegalDoc = {
   path: "/terminos",
   title: "Términos y condiciones",
   description:
     "Las condiciones para usar gestorIA y vender con Sofi y Argos: tu cuenta y tu equipo, lo que hacen los agentes, el plan, el uso aceptable, la responsabilidad y la ley aplicable.",
   intro:
     "Estas condiciones regulan el uso de gestorIA, una app en la nube para vender por WhatsApp, Instagram y Messenger con agentes de inteligencia artificial. Al crear una tienda o usar el servicio, la tienda las acepta. El servicio es para negocios: está dirigido a tiendas y a quienes venden, no a sus clientes.",
-  since: LEGAL_VIGENTE,
+  since: LEGAL_CURRENT,
   sections: [
     {
       id: "partes",
@@ -337,7 +337,7 @@ export const TERMINOS: LegalDoc = {
       title: "Disponibilidad y soporte",
       blocks: [
         "gestorIA hace esfuerzos razonables para mantener el servicio disponible y avisa con anticipación de los mantenimientos que puedan interrumpirlo. Puede haber interrupciones por causas ajenas, como fallos de Meta, de Mercado Pago, del modelo de lenguaje o de la infraestructura. No se ofrece un nivel de servicio garantizado.",
-        `El soporte se da dentro de la app, desde Ayuda, y por correo en ${CORREO}.`,
+        `El soporte se da dentro de la app, desde Ayuda, y por correo en ${EMAIL}.`,
         "gestorIA puede mejorar o cambiar funciones. Si retira una función esencial, lo avisa con anticipación razonable.",
       ],
     },
@@ -360,7 +360,7 @@ export const TERMINOS: LegalDoc = {
       id: "duracion",
       title: "Duración y salida",
       blocks: [
-        `El contrato es por tiempo indefinido y se renueva cada mes. La Tienda puede terminarlo cuando quiera desde Ayuda o escribiendo a ${CORREO}; rige al terminar el mes en curso y se cobra el 1 % de lo vendido hasta ese día.`,
+        `El contrato es por tiempo indefinido y se renueva cada mes. La Tienda puede terminarlo cuando quiera desde Ayuda o escribiendo a ${EMAIL}; rige al terminar el mes en curso y se cobra el 1 % de lo vendido hasta ese día.`,
         "gestorIA puede terminarlo por un incumplimiento grave de la Tienda o avisando con 30 días de anticipación.",
         "Durante el contrato y los 30 días siguientes, la Tienda puede pedirnos una copia de sus datos en formatos de uso común. Vencido ese plazo, los eliminamos, salvo lo que la ley obligue a conservar.",
       ],

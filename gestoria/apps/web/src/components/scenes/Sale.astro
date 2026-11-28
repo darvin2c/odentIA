@@ -1,10 +1,10 @@
 ---
 // La venta por capítulos (web v5): una escena fija que avanza con el scroll, con el chat, la oferta,
 // el pedido y la ruta (src/scripts/inicio.ts, venta).
-import { DESPUES, MENSAJES, PASOS_VENTA } from "../../lib/sales"
+import { AFTER, MESSAGES, SALE_STEPS } from "../../lib/sales"
 
-const pasos = PASOS_VENTA
-const venta = [...MENSAJES, ...DESPUES]
+const pasos = SALE_STEPS
+const venta = [...MESSAGES, ...AFTER]
 ---
   <!-- ============================================================ la venta por capítulos -->
   <section class="venta" id="venta" aria-labelledby="venta-h" data-venta>

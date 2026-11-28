@@ -6,7 +6,7 @@ import { type Choice, firstChoice } from "../lib/storefront"
 import { ChatSample } from "../storefront/chat"
 import { BrowserFrame, PhoneFrame } from "../storefront/frames"
 import { ProductPhone, ProductWeb } from "../storefront/product"
-import { useFichaContext } from "./context"
+import { useProductSheetContext } from "./context"
 import { useShowcase } from "./try"
 
 /**
@@ -16,7 +16,7 @@ import { useShowcase } from "./try"
  * con la ficha de ahora: solo lo vendible.
  */
 export function PreviewDrawer({ onClose }: { onClose: () => void }) {
-  const { store, sheet } = useFichaContext()
+  const { store, sheet } = useProductSheetContext()
   const [mode, setMode] = useState<"celular" | "web">("celular")
   const showcase = useShowcase(store.id, sheet.id)
   const page = showcase.data ?? null

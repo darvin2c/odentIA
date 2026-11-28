@@ -102,7 +102,7 @@ async function seedHistory(tx: Db, storeId: string) {
   }
   const reparto = await idOf(storeDeliveryMethod, "Reparto en Lima")
   const yape = await idOf(storePaymentMethod, "Yape")
-  const fichaOf = async (name: string) => {
+  const recordOf = async (name: string) => {
     const [row] = await tx
       .select({ id: customer.id })
       .from(customer)
@@ -242,7 +242,7 @@ async function seedHistory(tx: Db, storeId: string) {
   const zapatilla = (color: string, size: string) => variant("Zapatilla urbana", [color, size])
 
   // Andrea Castillo: sandalias beige 37 cada 40 días y ya van 62 (en riesgo).
-  const andrea = await fichaOf("Andrea Castillo")
+  const andrea = await recordOf("Andrea Castillo")
   const andreaOrders = await tx
     .select({
       id: saleOrder.id,
@@ -285,7 +285,7 @@ async function seedHistory(tx: Db, storeId: string) {
   }
 
   // Rocío Vega compra sandalias beige 38 cada tanto: dos compras de antes y la de hoy.
-  const rocio = await fichaOf("Rocío Vega")
+  const rocio = await recordOf("Rocío Vega")
   for (const days of [140, 200])
     await bought(days, {
       customerId: rocio,

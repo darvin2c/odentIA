@@ -273,7 +273,7 @@ import {
   useProposal,
 } from "./proposals.js"
 import { setDeliverySlots, slotsInput } from "./couriers.js"
-import { templateInput as rubroTemplateInput, saveTemplate, storeTemplates } from "./industries.js"
+import { templateInput as industryTemplateInput, saveTemplate, storeTemplates } from "./industries.js"
 import {
   agentSettings,
   agentSettingsInput,
@@ -1286,9 +1286,9 @@ export function createApp(deps: AppDeps) {
     c.json(await storeTemplates(deps.appDb, c.get("person"), c.req.param("id"))),
   )
   app.patch("/api/stores/:id/templates/:rubro", async (c) => {
-    const input = await bodyOf(c, rubroTemplateInput)
-    const { id, rubro } = c.req.param()
-    return c.json({ template: await saveTemplate(deps.appDb, c.get("person"), id, rubro, input) })
+    const input = await bodyOf(c, industryTemplateInput)
+    const { id, rubro: industry } = c.req.param()
+    return c.json({ template: await saveTemplate(deps.appDb, c.get("person"), id, industry, input) })
   })
   app.get("/api/stores/:id/products/:productId/history", async (c) => {
     const { id, productId } = c.req.param()

@@ -20,13 +20,13 @@ import clienta from "../assets/screens/customer.png"
 import menuPedido from "../assets/screens/order-menu.png"
 import pedidoPorConfirmar from "../assets/screens/order-to-confirm.png"
 import pedidos from "../assets/screens/orders.png"
-import Acordeon from "../components/Accordion.astro"
+import Accordion from "../components/Accordion.astro"
 import Chat from "../components/scenes/Chat.astro"
-import Mapa from "../components/scenes/Map.astro"
-import Venta from "../components/scenes/Sale.astro"
-import Boleta from "../components/scenes/Receipt.astro"
+import Map from "../components/scenes/Map.astro"
+import Sale from "../components/scenes/Sale.astro"
+import Receipt from "../components/scenes/Receipt.astro"
 import Base from "../layouts/Base.astro"
-import { faqLd, PREGUNTAS, RUBROS } from "../lib/content"
+import { faqLd, QUESTIONS, INDUSTRIES } from "../lib/content"
 import { cta, LOGIN_URL, SITE_URL } from "../lib/site"
 import "../styles/home.css"
 import "../styles/arm.css"
@@ -74,8 +74,8 @@ const ejemplosRubro = [
   { r: "Tecnología", q: "¿Los audífonos en negro?", a: "En negro me queda 1. ¿Te lo separo?" },
   { r: "Hogar", q: "¿La lámpara llega a Ate?", a: "Sí, el reparto a Ate cuesta S/ 12." },
 ]
-const filaA = RUBROS.slice(0, 12)
-const filaB = RUBROS.slice(12)
+const filaA = INDUSTRIES.slice(0, 12)
+const filaB = INDUSTRIES.slice(12)
 
 const app = {
   "@context": "https://schema.org",
@@ -93,7 +93,7 @@ const app = {
   sofiPropia
   title="gestorIA: el primer ARM para tiendas que venden por chat"
   description="De la venta a la entrega, en automático: Sofi atiende tu WhatsApp, Instagram y Messenger, negocia sin bajar de tu mínimo y cobra antes de entregar. Un solo plan: USD 19 al mes, que vuelven como saldo."
-  ld={[app, faqLd(PREGUNTAS)]}
+  ld={[app, faqLd(QUESTIONS)]}
 >
   <!-- ============================================================ héroe -->
   <section class="heroe" aria-labelledby="heroe-h" data-heroe>
@@ -131,7 +131,7 @@ const app = {
         <p class="bajada">Esta es la boleta de una venta de Calzados Rosa. Mira quién hizo cada paso: de los 8, a tu equipo le tocaron 2. Eso es un ARM.</p>
         <a class="enlace cuenta__enlace" href="/arm">Qué es un ARM y en qué se diferencia de un CRM →</a>
       </div>
-      <Boleta />
+      <Receipt />
     </div>
   </section>
 
@@ -176,9 +176,9 @@ const app = {
     </div>
   </section>
 
-  <Mapa />
+  <Map />
 
-  <Venta />
+  <Sale />
 
   <!-- ============================================================ el pago confirmado -->
   <section class="cobro" id="cobro" aria-labelledby="cobro-h">
@@ -269,7 +269,7 @@ const app = {
       </ul>
       <p class="rubros__nota">Conversaciones de ejemplo.</p>
     </div>
-    <p class="sr">Ejemplos de rubros: {RUBROS.join(", ")}.</p>
+    <p class="sr">Ejemplos de rubros: {INDUSTRIES.join(", ")}.</p>
     <div class="cintas" aria-hidden="true" data-cintas>
       <div class="cinta" data-cinta="1"><div class="cinta__pista">{[...filaA, ...filaA].map((r) => <span>{r}</span>)}</div></div>
       <div class="cinta cinta--b" data-cinta="-1"><div class="cinta__pista">{[...filaB, ...filaB].map((r) => <span>{r}</span>)}</div></div>
@@ -330,7 +330,7 @@ const app = {
           <h2 class="titulo-2">Buenas <span class="cur">preguntas</span></h2>
           <p class="bajada">¿Te queda otra? <a class="enlace" href="/contacto">Escríbenos</a> y te responde una persona.</p>
         </div>
-        <Acordeon preguntas={PREGUNTAS} />
+        <Accordion preguntas={QUESTIONS} />
         <p class="preguntas__mas"><a class="enlace" href="/preguntas">Ver todas las preguntas</a> · <a class="enlace" href={LOGIN_URL}>Entrar a mi tienda</a></p>
       </div>
     </div>
@@ -338,6 +338,6 @@ const app = {
 </Base>
 
 <script>
-  import { iniciarInicio } from "../scripts/home"
-  iniciarInicio()
+  import { startHome } from "../scripts/home"
+  startHome()
 </script>

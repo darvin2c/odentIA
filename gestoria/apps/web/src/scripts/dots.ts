@@ -34,8 +34,8 @@ void main() {
 }
 `
 
-export function marDePuntos(lienzo: HTMLCanvasElement, quieta: boolean) {
-  const gl = lienzo.getContext("webgl", { alpha: true, antialias: false, premultipliedAlpha: true })
+export function dotSea(canvas: HTMLCanvasElement, quieta: boolean) {
+  const gl = canvas.getContext("webgl", { alpha: true, antialias: false, premultipliedAlpha: true })
   if (!gl) return
   const compilar = (tipo: number, src: string) => {
     const s = gl.createShader(tipo)
@@ -55,19 +55,19 @@ export function marDePuntos(lienzo: HTMLCanvasElement, quieta: boolean) {
   // biome-ignore lint/correctness/useHookAtTopLevel: es WebGL, no un hook de React.
   gl.useProgram(prog)
 
-  const celular = window.innerWidth < 768
-  const columnas = celular ? 70 : 140
-  const filas = celular ? 34 : 56
-  const datos = new Float32Array(columnas * filas * 2)
+  const phone = window.innerWidth < 768
+  const columns = phone ? 70 : 140
+  const rows = phone ? 34 : 56
+  const details = new Float32Array(columns * rows * 2)
   let k = 0
-  for (let f = 0; f < filas; f++)
-    for (let c = 0; c < columnas; c++) {
-      datos[k++] = c / (columnas - 1)
-      datos[k++] = f / (filas - 1)
+  for (let f = 0; f < rows; f++)
+    for (let c = 0; c < columns; c++) {
+      details[k++] = c / (columns - 1)
+      details[k++] = f / (rows - 1)
     }
   const buf = gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER, buf)
-  gl.bufferData(gl.ARRAY_BUFFER, datos, gl.STATIC_DRAW)
+  gl.bufferData(gl.ARRAY_BUFFER, details, gl.STATIC_DRAW)
   const aPos = gl.getAttribLocation(prog, "aPos")
   gl.enableVertexAttribArray(aPos)
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
@@ -79,15 +79,15 @@ export function marDePuntos(lienzo: HTMLCanvasElement, quieta: boolean) {
 
   const medir = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
-    lienzo.width = Math.round(lienzo.clientWidth * dpr)
-    lienzo.height = Math.round(lienzo.clientHeight * dpr)
-    gl.viewport(0, 0, lienzo.width, lienzo.height)
-    gl.uniform1f(uAspecto, lienzo.width / Math.max(1, lienzo.height))
+    canvas.width = Math.round(canvas.clientWidth * dpr)
+    canvas.height = Math.round(canvas.clientHeight * dpr)
+    gl.viewport(0, 0, canvas.width, canvas.height)
+    gl.uniform1f(uAspecto, canvas.width / Math.max(1, canvas.height))
   }
   const dibujar = (t: number) => {
     gl.uniform1f(uTiempo, t / 1000)
     gl.clear(gl.COLOR_BUFFER_BIT)
-    gl.drawArrays(gl.POINTS, 0, columnas * filas)
+    gl.drawArrays(gl.POINTS, 0, columns * rows)
   }
   medir()
   window.addEventListener("resize", () => {
@@ -99,15 +99,15 @@ export function marDePuntos(lienzo: HTMLCanvasElement, quieta: boolean) {
     return
   }
   let visible = false
-  let pedido = 0
+  let order = 0
   const bucle = (t: number) => {
     if (!visible) return
     dibujar(t)
-    pedido = requestAnimationFrame(bucle)
+    order = requestAnimationFrame(bucle)
   }
   new IntersectionObserver(([e]) => {
     visible = !!e?.isIntersecting
-    cancelAnimationFrame(pedido)
-    if (visible) pedido = requestAnimationFrame(bucle)
-  }).observe(lienzo)
+    cancelAnimationFrame(order)
+    if (visible) order = requestAnimationFrame(bucle)
+  }).observe(canvas)
 }

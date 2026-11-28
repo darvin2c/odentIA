@@ -10,7 +10,7 @@ import {
 } from "@gestoria/db"
 import { and, asc, eq, gt, sql } from "drizzle-orm"
 import { ARGOS_ACTOR, withAgent } from "../agent.js"
-import { conversationFichasIn } from "../customers.js"
+import { conversationRecordsIn } from "../customers.js"
 import {
   currentOf,
   type FactRow,
@@ -399,8 +399,8 @@ export async function readingsIn(tx: Db, storeId: string, now: Date): Promise<Re
     limit ${MAX_READS}`)
   const readings: Reading[] = []
   for (const row of pending) {
-    const fichas = await conversationFichasIn(tx, storeId, row.id)
-    if (!fichas) continue
+    const records = await conversationRecordsIn(tx, storeId, row.id)
+    if (!records) continue
     const cursor = Number(row.cursor)
     // Desde el más antiguo sin leer, de a `MAX_MESSAGES`: lo que sigue, en la próxima vuelta.
     const news = await tx
@@ -421,7 +421,7 @@ export async function readingsIn(tx: Db, storeId: string, now: Date): Promise<Re
       .orderBy(asc(conversationMessage.seq))
       .limit(MAX_MESSAGES)
     if (news.length === 0) continue
-    const family = await familyIn(tx, storeId, fichas.root)
+    const family = await familyIn(tx, storeId, records.root)
     // Su última entrega: el último pedido de la familia con dirección (no el de prueba ni anulado).
     const [delivery] = await tx.execute<{ id: string; customer_id: string; address: string }>(sql`
       select o.id, o.customer_id, o.address from sale_order o
@@ -434,10 +434,10 @@ export async function readingsIn(tx: Db, storeId: string, now: Date): Promise<Re
       order by o.created_at desc limit 1`)
     readings.push({
       conversationId: row.id,
-      rootId: fichas.root,
-      ownId: fichas.own,
-      mixed: fichas.mixed,
-      messages: fichas.mixed ? [] : news,
+      rootId: records.root,
+      ownId: records.own,
+      mixed: records.mixed,
+      messages: records.mixed ? [] : news,
       cursor,
       lastSeq: news.at(-1)!.seq,
       address: delivery

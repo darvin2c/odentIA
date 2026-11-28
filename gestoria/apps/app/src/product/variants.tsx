@@ -38,8 +38,8 @@ import {
 import { money, moneyInput, readMoney, variantName } from "../lib/store"
 import { Photo, usePhotoUrl } from "../parts"
 import { isLight, palette } from "./color"
-import { useFichaContext } from "./context"
-import { Hoja, type HojaAxisItem } from "./sheet"
+import { useProductSheetContext } from "./context"
+import { Sheet, type SheetAxisItem } from "./sheet"
 import { ColorProposals } from "./ai"
 import { FieldProblem, PriceAlertNote, Section, Swatch } from "./parts"
 
@@ -250,7 +250,7 @@ function PhotoChoice({
   disabled?: boolean
   onClick: () => void
 }) {
-  const { store } = useFichaContext()
+  const { store } = useProductSheetContext()
   return (
     <button
       type="button"
@@ -269,12 +269,12 @@ function PhotoChoice({
 }
 
 function ColorEditor({ row, onClose }: { row: GridRow; onClose: () => void }) {
-  const { draft, edit, change, rubro, sheet, store } = useFichaContext()
+  const { draft, edit, change, rubro: industry, sheet, store } = useProductSheetContext()
   const [dropper, setDropper] = useState<1 | 2 | null>(null)
   const [name, setName] = useState(row.value)
   const nameId = useId()
   const grid = draft.grid!
-  const rowLabel = (grid.rowName ?? rubro?.rowLabel ?? "Color").toLowerCase()
+  const rowLabel = (grid.rowName ?? industry?.rowLabel ?? "Color").toLowerCase()
   // Las fotos de este color primero: de ahí salen sus colores.
   const own = sheet.photos.filter(
     (p) =>
@@ -477,7 +477,7 @@ const chipClass =
 
 /** El chip de un color: su muestra y su nombre. Abre su editor en un popover o, en el celular, un cajón. */
 function ColorChip({ row, startOpen }: { row: GridRow; startOpen?: boolean }) {
-  const { draft, rubro } = useFichaContext()
+  const { draft, rubro } = useProductSheetContext()
   const isMobile = useIsMobile()
   const [open, setOpen] = useState(!!startOpen)
   const rowLabel = draft.grid?.rowName ?? rubro?.rowLabel ?? "Color"
@@ -538,7 +538,7 @@ function ColorChip({ row, startOpen }: { row: GridRow; startOpen?: boolean }) {
 
 /** Las tallas: se escriben como se dicen («35 a 42», «S, M, L»). */
 function SizesChip({ grid }: { grid: Grid }) {
-  const { edit, change, rubro } = useFichaContext()
+  const { edit, change, rubro } = useProductSheetContext()
   const [open, setOpen] = useState(false)
   const sizesId = useId()
   const values = grid.columnName === null ? [] : grid.columns.map((c) => c.value)
@@ -653,7 +653,7 @@ function SizesChip({ grid }: { grid: Grid }) {
 
 /** El motivo para bajar el stock: se pide aquí, junto a la cuadrícula, y no frena lo demás. */
 function StockReason({ cells }: { cells: number }) {
-  const { setReason, base, draft } = useFichaContext()
+  const { setReason, base, draft } = useProductSheetContext()
   // Sumar el primer color o la primera talla arma las variantes de nuevo: su stock sale de las de
   // antes y entra en las nuevas, y eso también lleva su motivo en el kardex.
   const reshaped =
@@ -800,7 +800,7 @@ const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase("es") + t
 
 /** Variantes: las opciones arriba y la cuadrícula abajo. */
 export function VariantsCard() {
-  const ficha = useFichaContext()
+  const ficha = useProductSheetContext()
   const { draft, base, edit, change, rubro, store, sheet, errors, status, costs } = ficha
   const isMobile = useIsMobile()
   const [measure, setMeasure] = useState<Measure>("stock")
@@ -828,12 +828,12 @@ export function VariantsCard() {
 
   const rowLabel = grid.rowName ?? rubro?.rowLabel ?? "Color"
   const columnLabel = grid.columnName ?? rubro?.columnLabel ?? "Talla"
-  const colorItems: HojaAxisItem[] = grid.rows.map((r) => ({
+  const colorItems: SheetAxisItem[] = grid.rows.map((r) => ({
     id: r.id,
     label: grid.rowName === null ? "Stock" : r.value,
     ...(grid.rowName === null ? {} : { hex: r.hex, hex2: r.hex2 }),
   }))
-  const sizeItems: HojaAxisItem[] = grid.columns.map((c) => ({
+  const sizeItems: SheetAxisItem[] = grid.columns.map((c) => ({
     id: c.id,
     label: grid.columnName === null ? (grid.rowName === null ? "Única" : "Stock") : c.value,
   }))
@@ -978,7 +978,7 @@ export function VariantsCard() {
         </span>
       </div>
       <div id="stock" className="scroll-mt-24 rounded-xl">
-        <Hoja
+        <Sheet
           key={measure}
           label={label}
           rows={transpose ? sizeItems : colorItems}

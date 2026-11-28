@@ -204,10 +204,10 @@ describe("la IA mira las fotos de un producto y propone", () => {
     expect(byField).not.toHaveProperty("dato:horma")
     expect(byField).not.toHaveProperty("dato:talla")
     expect(byField).not.toHaveProperty("precio")
-    const pregunta = asked.json.proposals.find(
+    const question = asked.json.proposals.find(
       (p: { field: string }) => p.field === "pregunta:horma",
     )
-    expect(pregunta.reason).toBe("¿Cómo calza? No se ve en las fotos.")
+    expect(question.reason).toBe("¿Cómo calza? No se ve en las fotos.")
     // El costo y lo que miró quedan anotados.
     const [look] = await db.ownerDb.select().from(aiLook).where(eq(aiLook.productId, zapatilla))
     expect(look).toMatchObject({
@@ -254,14 +254,14 @@ describe("la IA mira las fotos de un producto y propone", () => {
     ) as { id: string; value: unknown }
 
   it("usar pasa por la ficha, queda en su historial y a nombre de quien la usó", async () => {
-    const nombre = await proposalOf("nombre")
-    expect((await call("lucia", "POST", `${base}/ai/proposals/${nombre.id}/use`, {})).status).toBe(
+    const name = await proposalOf("nombre")
+    expect((await call("lucia", "POST", `${base}/ai/proposals/${name.id}/use`, {})).status).toBe(
       403,
     )
-    const used = await call("rosa", "POST", `${base}/ai/proposals/${nombre.id}/use`, {})
+    const used = await call("rosa", "POST", `${base}/ai/proposals/${name.id}/use`, {})
     expect(used.status).toBe(200)
     expect(used.json.result.name).toBe("Zapatilla de lona")
-    const [row] = await db.ownerDb.select().from(aiProposal).where(eq(aiProposal.id, nombre.id))
+    const [row] = await db.ownerDb.select().from(aiProposal).where(eq(aiProposal.id, name.id))
     expect(row).toMatchObject({ state: "usada", decidedBy: "u-rosa", appliedValue: null })
     const events = await db.ownerDb
       .select()
@@ -273,7 +273,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
       changes: [{ field: "name", from: "Zapatilla", to: "Zapatilla de lona" }],
     })
     // Una ya decidida no se vuelve a usar.
-    const again = await call("rosa", "POST", `${base}/ai/proposals/${nombre.id}/use`, {})
+    const again = await call("rosa", "POST", `${base}/ai/proposals/${name.id}/use`, {})
     expect(again.status).toBe(409)
   })
 
@@ -502,9 +502,9 @@ describe("«Cargar muchos» con la IA", () => {
     const asked = await call("rosa", "POST", `${base}/imports/${loadId}/ai/merge`)
     expect(asked.status).toBe(200)
     expect(asked.json.proposals).toHaveLength(1)
-    const juntar = asked.json.proposals[0]
-    expect(juntar).toMatchObject({ field: "juntar", value: { photos: [a.id, b.id] } })
-    const used = await call("rosa", "POST", `${base}/ai/proposals/${juntar.id}/use`, {})
+    const merge = asked.json.proposals[0]
+    expect(merge).toMatchObject({ field: "juntar", value: { photos: [a.id, b.id] } })
+    const used = await call("rosa", "POST", `${base}/ai/proposals/${merge.id}/use`, {})
     expect(used.status).toBe(200)
     const detail = (await call("rosa", "GET", `${base}/imports/${loadId}`)).json
     expect(detail.items).toHaveLength(2)

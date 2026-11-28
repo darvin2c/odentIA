@@ -661,7 +661,7 @@ export async function customerDetail(
     ].sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime())
     // Las fichas que nombra la historia (también las de otra clienta, si se dijo que son distintas).
     const named = [...new Set(events.flatMap((e) => [e.customerId, e.otherId]))]
-    const fichas = new Map(
+    const records = new Map(
       (named.length
         ? await tx
             .select({ id: customer.id, name: customer.name, mergedInto: customer.mergedInto })
@@ -783,7 +783,7 @@ export async function customerDetail(
           createdAt: e.createdAt,
           actorName: e.actorName,
           self,
-          with: { id: other, name: fichas.get(other)?.name ?? "otra ficha" },
+          with: { id: other, name: records.get(other)?.name ?? "otra ficha" },
           /** «Separar»: la ficha que se separa (la que se unió y sigue dentro de esta). */
           separates: separates.has(e.id) ? e.otherId : null,
         }
@@ -1101,7 +1101,7 @@ export async function conversationCustomerIn(
   return previous?.customerId ? rootRow(tx, storeId, previous.customerId) : null
 }
 
-export interface ConversationFichas {
+export interface ConversationRecords {
   /** La ficha propia del último pedido con ficha de ese chat (no la que se ve): ahí se anota. */
   own: string
   /** La ficha que se ve de esa (`coalesce(merged_into, id)`). */
@@ -1117,11 +1117,11 @@ export interface ConversationFichas {
  * Las fichas de los pedidos de una conversación (ADR 0240): la propia del último, su raíz y si hay
  * pedidos de otra familia. Null si ningún pedido tiene ficha. Nunca por el teléfono ni el nombre.
  */
-export async function conversationFichasIn(
+export async function conversationRecordsIn(
   tx: Db,
   storeId: string,
   conversationId: string,
-): Promise<ConversationFichas | null> {
+): Promise<ConversationRecords | null> {
   const rows = await tx
     .select({ id: customer.id, mergedInto: customer.mergedInto })
     .from(saleOrder)

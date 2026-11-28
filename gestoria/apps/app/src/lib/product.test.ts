@@ -192,7 +192,7 @@ describe("lo que espera para enviarse", () => {
   })
 
   it("el color se reconoce por su nombre aunque nadie lo haya marcado; dos opciones sin color no van en cuadrícula", () => {
-    const talla = sheet({
+    const size = sheet({
       colorOption: null,
       options: [
         { name: "Talla", values: ["35", "36"] },
@@ -200,8 +200,8 @@ describe("lo que espera para enviarse", () => {
       ],
       variants: [],
     })
-    expect(gridOf(talla)?.rowName).toBe("Color")
-    expect(gridOf(talla)?.columnName).toBe("Talla")
+    expect(gridOf(size)?.rowName).toBe("Color")
+    expect(gridOf(size)?.columnName).toBe("Talla")
     const material = sheet({
       colorOption: null,
       options: [

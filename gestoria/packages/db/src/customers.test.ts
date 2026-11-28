@@ -168,13 +168,13 @@ describe("las fichas de cada tienda", () => {
   })
 
   it("Sofi abre la ficha de una clienta nueva, pero no la cambia ni decide quién es quién", async () => {
-    const [nueva] = await asSofi((tx) =>
+    const [created] = await asSofi((tx) =>
       tx
         .insert(customer)
         .values({ storeId: calzados, name: "Jorge Salinas", createdBy: "agente:sofi" })
         .returning(),
     )
-    expect(nueva?.createdBy).toBe("agente:sofi")
+    expect(created?.createdBy).toBe("agente:sofi")
     await expect(
       asSofi((tx) =>
         tx.insert(customer).values({
@@ -191,7 +191,7 @@ describe("las fichas de cada tienda", () => {
     const changed = await asSofi((tx) =>
       tx
         .update(customer)
-        .set({ mergedInto: nueva!.id })
+        .set({ mergedInto: created!.id })
         .where(eq(customer.id, other.id))
         .returning(),
     )
@@ -200,7 +200,7 @@ describe("las fichas de cada tienda", () => {
       asSofi((tx) =>
         tx.insert(customerEvent).values({
           storeId: calzados,
-          customerId: nueva!.id,
+          customerId: created!.id,
           otherId: other.id,
           action: "unida",
           actorUserId: "agente:sofi",
@@ -211,7 +211,7 @@ describe("las fichas de cada tienda", () => {
 
   it("un pedido no cambia de ficha ni toma la de otra tienda", async () => {
     const carla = await newCustomer("Carla")
-    const otraCarla = await newCustomer("Carla M.")
+    const otherCarla = await newCustomer("Carla M.")
     const order = {
       storeId: calzados,
       number: 1,
@@ -235,7 +235,7 @@ describe("las fichas de cada tienda", () => {
     )
     await expect(
       inRosa((tx) =>
-        tx.update(saleOrder).set({ customerId: otraCarla.id }).where(eq(saleOrder.id, row!.id)),
+        tx.update(saleOrder).set({ customerId: otherCarla.id }).where(eq(saleOrder.id, row!.id)),
       ),
     ).rejects.toThrow()
     const ajena = await inMario((tx) =>

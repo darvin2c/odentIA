@@ -27,14 +27,14 @@ let db: TestDb
 const rosa = { userId: "u-rosa", email: "rosa@calzados.test" }
 const mario = { userId: "u-mario", email: "mario@otra.test" }
 const calzados = randomUUID()
-const otra = randomUUID()
+const other = randomUUID()
 let productId = ""
 let conversationId = ""
 
 const inRosa = <T>(fn: (tx: Db) => Promise<T>) =>
   withPerson(db.appDb, { ...rosa, storeId: calzados }, fn)
 const inMario = <T>(fn: (tx: Db) => Promise<T>) =>
-  withPerson(db.appDb, { ...mario, storeId: otra }, fn)
+  withPerson(db.appDb, { ...mario, storeId: other }, fn)
 const asSofi = <T>(fn: (tx: Db) => Promise<T>) =>
   withPerson(db.appDb, { userId: "agente:sofi", email: "", storeId: calzados }, fn)
 
@@ -46,7 +46,7 @@ beforeAll(async () => {
   ])
   for (const [who, id] of [
     [rosa, calzados],
-    [mario, otra],
+    [mario, other],
   ] as const)
     await withPerson(db.appDb, who, async (tx) => {
       await enterStore(tx, id)

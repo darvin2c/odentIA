@@ -6,7 +6,7 @@ import Lenis from "lenis"
 let lenis: Lenis | null = null
 
 /** El scroll suave de la página, si lo hay (no con «reducir movimiento»). */
-export function scrollSuave(): Lenis | null {
+export function smoothScroll(): Lenis | null {
   return lenis
 }
 
@@ -15,63 +15,63 @@ export function scrollSuave(): Lenis | null {
  * asoma, para que nunca se vea un bloque vacío esperando su animación. Las escenas que cuentan algo
  * paso a paso piden un poco más (`celular`), para que se vean enteras mientras ocurren.
  */
-export const desde = (computadora: string, celular = "top 94%"): string =>
-  window.matchMedia("(max-width: 860px)").matches ? celular : computadora
+export const desde = (computadora: string, phone = "top 94%"): string =>
+  window.matchMedia("(max-width: 860px)").matches ? phone : computadora
 
-export const reduceMovimiento = (): boolean =>
+export const reduceMotion = (): boolean =>
   matchMedia("(prefers-reduced-motion: reduce)").matches
 
 function cabecera() {
   const header = document.querySelector<HTMLElement>("[data-cabecera]")
   if (!header) return
   let solida = false
-  const revisar = () => {
+  const review = () => {
     const ahora = window.scrollY > 24
     if (ahora !== solida) {
       solida = ahora
       header.classList.toggle("es-solida", ahora)
     }
   }
-  revisar()
-  window.addEventListener("scroll", revisar, { passive: true })
+  review()
+  window.addEventListener("scroll", review, { passive: true })
 }
 
 function menu() {
-  const hoja = document.querySelector<HTMLElement>("[data-hoja]")
-  const abrir = document.querySelector<HTMLButtonElement>("[data-abrir-menu]")
-  if (!hoja || !abrir) return
-  const cerrar = () => {
-    hoja.classList.remove("esta-abierta")
-    abrir.setAttribute("aria-expanded", "false")
+  const sheet = document.querySelector<HTMLElement>("[data-hoja]")
+  const open = document.querySelector<HTMLButtonElement>("[data-abrir-menu]")
+  if (!sheet || !open) return
+  const close = () => {
+    sheet.classList.remove("esta-abierta")
+    open.setAttribute("aria-expanded", "false")
     lenis?.start()
     document.body.style.overflow = ""
     window.setTimeout(() => {
-      if (!hoja.classList.contains("esta-abierta")) hoja.hidden = true
+      if (!sheet.classList.contains("esta-abierta")) sheet.hidden = true
     }, 400)
-    abrir.focus()
+    open.focus()
   }
-  abrir.addEventListener("click", () => {
-    hoja.hidden = false
-    requestAnimationFrame(() => hoja.classList.add("esta-abierta"))
-    abrir.setAttribute("aria-expanded", "true")
+  open.addEventListener("click", () => {
+    sheet.hidden = false
+    requestAnimationFrame(() => sheet.classList.add("esta-abierta"))
+    open.setAttribute("aria-expanded", "true")
     lenis?.stop()
     document.body.style.overflow = "hidden"
-    hoja.querySelector<HTMLElement>("[data-cerrar-menu]")?.focus()
+    sheet.querySelector<HTMLElement>("[data-cerrar-menu]")?.focus()
   })
-  for (const b of hoja.querySelectorAll("[data-cerrar-menu]")) b.addEventListener("click", cerrar)
-  hoja.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") cerrar()
+  for (const b of sheet.querySelectorAll("[data-cerrar-menu]")) b.addEventListener("click", close)
+  sheet.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") close()
     if (e.key !== "Tab") return
     // El foco no sale de la hoja mientras está abierta.
-    const focos = [...hoja.querySelectorAll<HTMLElement>("a, button")]
-    const primero = focos[0]
-    const ultimo = focos[focos.length - 1]
-    if (e.shiftKey && document.activeElement === primero) {
+    const focos = [...sheet.querySelectorAll<HTMLElement>("a, button")]
+    const first = focos[0]
+    const last = focos[focos.length - 1]
+    if (e.shiftKey && document.activeElement === first) {
       e.preventDefault()
-      ultimo?.focus()
-    } else if (!e.shiftKey && document.activeElement === ultimo) {
+      last?.focus()
+    } else if (!e.shiftKey && document.activeElement === last) {
       e.preventDefault()
-      primero?.focus()
+      first?.focus()
     }
   })
 }
@@ -79,7 +79,7 @@ function menu() {
 function aparecer() {
   const items = document.querySelectorAll<HTMLElement>("[data-aparece]")
   if (!items.length) return
-  if (reduceMovimiento() || !("IntersectionObserver" in window)) {
+  if (reduceMotion() || !("IntersectionObserver" in window)) {
     for (const el of items) el.classList.add("visto")
     return
   }
@@ -97,7 +97,7 @@ function aparecer() {
 }
 
 /** Lo que dice Sofi cuando la tocan: una frase por toque, en orden. */
-export const FRASES_DE_SOFI = [
+export const SOFI_PHRASES = [
   "¡Hola! Soy Sofi. Vendo por ti, a toda hora.",
   "Tú duermes, yo atiendo. Tú empacas, yo cobro.",
   "Nunca bajo de tu mínimo. Palabra de Sofi.",
@@ -112,13 +112,13 @@ export const FRASES_DE_SOFI = [
  */
 function sofiHabla() {
   let n = 0
-  for (const boton of document.querySelectorAll<HTMLButtonElement>("[data-sofi-toque]")) {
-    const globo = boton.parentElement?.querySelector<HTMLElement>("[data-sofi-dice]")
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-sofi-toque]")) {
+    const globo = button.parentElement?.querySelector<HTMLElement>("[data-sofi-dice]")
     if (!globo) continue
     let reloj = 0
-    boton.addEventListener("click", (e) => {
+    button.addEventListener("click", (e) => {
       if (e.detail === 0) window.dispatchEvent(new CustomEvent("sofi:tocar"))
-      globo.textContent = FRASES_DE_SOFI[n % FRASES_DE_SOFI.length] ?? ""
+      globo.textContent = SOFI_PHRASES[n % SOFI_PHRASES.length] ?? ""
       n++
       globo.classList.remove("es-visible")
       void globo.offsetWidth
@@ -129,8 +129,8 @@ function sofiHabla() {
   }
 }
 
-export function iniciarSitio() {
-  if (!reduceMovimiento()) {
+export function startSite() {
+  if (!reduceMotion()) {
     lenis = new Lenis({ duration: 1.15, smoothWheel: true, wheelMultiplier: 0.95 })
     const bucle = (t: number) => {
       lenis?.raf(t)
@@ -157,5 +157,5 @@ export function iniciarSitio() {
     !document.documentElement.hasAttribute("data-sofi-propia") &&
     document.querySelector("[data-sofi]")
   )
-    import("./sofi").then((m) => m.crearSofi(reduceMovimiento()))
+    import("./sofi").then((m) => m.createSofi(reduceMotion()))
 }

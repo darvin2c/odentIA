@@ -106,8 +106,8 @@ describe("la guía", () => {
     })
     expect(guide.find((topic) => topic.id === "pedidos")?.parent).toBeNull()
     // Los párrafos van unidos, tal cual.
-    const pasarA = guide.flatMap((topic) => topic.faqs).find((faq) => faq.id === "pasar-a")
-    expect(pasarA?.a).toBe(faqs.find((faq) => faq.id === "pasar-a")?.a.join("\n\n"))
+    const passTo = guide.flatMap((topic) => topic.faqs).find((faq) => faq.id === "pasar-a")
+    expect(passTo?.a).toBe(faqs.find((faq) => faq.id === "pasar-a")?.a.join("\n\n"))
   })
 })
 
@@ -181,17 +181,17 @@ describe("la pantalla donde está", () => {
     expect(helpScreenOf("/catalog/import")).toBe("cargar")
     // El panel no tiene dirección propia: en el catálogo sigue siendo el catálogo.
     expect(helpScreenOf("/catalog")).toBe("catalogo")
-    const cargar = helpScreenView("owner", "/catalog/import")
-    expect(cargar.title).toBe("Cargar muchos")
-    expect(cargar.suggestions[0]).toBe("¿Cómo cargo muchos productos con sus fotos de una vez?")
+    const load = helpScreenView("owner", "/catalog/import")
+    expect(load.title).toBe("Cargar muchos")
+    expect(load.suggestions[0]).toBe("¿Cómo cargo muchos productos con sus fotos de una vez?")
     // En el catálogo se sugiere también «Agregar desde fotos», como antes.
     expect(helpScreenView("owner", "/catalog").suggestions).toContain(
       "¿Cómo agrego un producto desde sus fotos?",
     )
     const topics = helpTopics()
-    const agregar = topics.find((t) => t.id === "agregar")!
-    expect(agregar.title).toBe("Agregar desde fotos")
-    expect(agregar.faqs.map((f) => f.id)).toEqual(
+    const add = topics.find((t) => t.id === "agregar")!
+    expect(add.title).toBe("Agregar desde fotos")
+    expect(add.faqs.map((f) => f.id)).toEqual(
       expect.arrayContaining(["agregar-desde-fotos", "que-hace-la-ia", "agregar-sin-guardar"]),
     )
     expect(topics.find((t) => t.id === "cargar")!.faqs.map((f) => f.id)).toEqual(

@@ -339,12 +339,12 @@ describe("gestorIA avisa a la administración", () => {
       },
     })
     // Tomó un pedido en la misma ventana: sube, con la misma clave de conversación.
-    const pedido = async (at: Date) =>
+    const order = async (at: Date) =>
       withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
         countConversation(tx, storeId, { id: convId, channel: "whatsapp" }, "pedido", at),
       )
-    await pedido(new Date(now.getTime() + 120_000))
-    await pedido(new Date(now.getTime() + 180_000))
+    await order(new Date(now.getTime() + 120_000))
+    await order(new Date(now.getTime() + 180_000))
     usage = await outbox("uso.contado")
     expect(usage).toHaveLength(2)
     expect(usage[1]?.payload).toMatchObject({
@@ -525,8 +525,8 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
     expect(screen.json.data.suggestions).toHaveLength(3)
     // De Configuración, Ventas no tiene nada que hacer: no se le sugiere.
     const settings = encodeURIComponent(`/s/${storeId}/settings/brand`)
-    const marca = await call("lucia", "GET", `/api/stores/${storeId}/help/screen?path=${settings}`)
-    expect(marca.json.data).toMatchObject({ title: "Tu marca", suggestions: [] })
+    const brand = await call("lucia", "GET", `/api/stores/${storeId}/help/screen?path=${settings}`)
+    expect(brand.json.data).toMatchObject({ title: "Tu marca", suggestions: [] })
     expect(
       (await call("lucia", "GET", `/api/stores/${randomUUID()}/help/screen?path=%2F`)).status,
     ).toBe(404)

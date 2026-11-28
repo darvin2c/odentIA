@@ -7,11 +7,11 @@ import type { ProductOption, Promotion, QuantityPrice, Relation } from "./store"
  * `pricing.ts`). Aquí solo se arma lo que se envía y se compara lo escrito con lo guardado.
  */
 
-export type ProductRubro = "calzado" | "ropa" | "cosmetica" | "tecnologia" | "hogar"
+export type ProductIndustry = "calzado" | "ropa" | "cosmetica" | "tecnologia" | "hogar"
 export type ProductStatus = "encargo" | "cupo" | "preventa" | "liquidacion" | "no_se_vende"
 export type SaleState = "disponible" | "agotado" | ProductStatus
 export type TemplateFieldType = "opcion" | "numero" | "texto" | "por_talla" | "tabla" | "fecha"
-export type RubroValue =
+export type IndustryValue =
   | string
   | number
   | Record<string, number>
@@ -30,8 +30,8 @@ export interface TemplateField {
   keys?: string[]
 }
 
-export interface RubroTemplate {
-  id: ProductRubro
+export interface IndustryTemplate {
+  id: ProductIndustry
   label: string
   rowLabel: string
   columnLabel: string | null
@@ -134,8 +134,8 @@ export interface Sheet {
   statusDays: number | null
   statusPerDay: number | null
   statusDate: string | null
-  rubro: ProductRubro | null
-  rubroData: Record<string, RubroValue>
+  rubro: ProductIndustry | null
+  rubroData: Record<string, IndustryValue>
   template: TemplateField[]
   package: PackageSize
   keywords: string[]
@@ -215,8 +215,8 @@ export interface Draft {
   listPriceCents: number
   minPriceCents: number | null
   status: StatusDraft
-  rubro: ProductRubro | null
-  rubroData: Record<string, RubroValue | null>
+  rubro: ProductIndustry | null
+  rubroData: Record<string, IndustryValue | null>
   package: PackageSize
   keywords: string[]
   web: { visible: boolean; slug: string | null }

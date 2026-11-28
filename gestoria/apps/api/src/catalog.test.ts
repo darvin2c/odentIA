@@ -391,7 +391,7 @@ describe("formas de entrega (tablero 6 y decisión 1)", () => {
         ).status,
         JSON.stringify(bad),
       ).toBe(400)
-    const recojo = await call("rosa", "POST", `${base}/delivery-methods`, {
+    const pickup = await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Recojo en la tienda",
       type: "OnSitePickup",
       cost: "gratis",
@@ -399,7 +399,7 @@ describe("formas de entrega (tablero 6 y decisión 1)", () => {
       priceCents: 999,
     })
     // Lo que no aplica al costo elegido no se guarda.
-    expect(recojo.json.method).toMatchObject({ priceCents: null, zones: [] })
+    expect(pickup.json.method).toMatchObject({ priceCents: null, zones: [] })
     expect(
       (
         await call("lucia", "POST", `${base}/delivery-methods`, {
@@ -488,13 +488,13 @@ describe("el stock y su kardex (decisión 3)", () => {
   it("cada entrada y cada ajuste quedan con quién, cuándo, la cantidad y el saldo", async () => {
     const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     const blanca38 = variantOf(detail, "blanca", "38")
-    const entrada = await call("mario", "POST", `${base}/variants/${blanca38}/movements`, {
+    const entry = await call("mario", "POST", `${base}/variants/${blanca38}/movements`, {
       kind: "entrada",
       quantity: 4,
       unitCostCents: 6800,
     })
-    expect(entrada.status).toBe(201)
-    expect(entrada.json.movement).toMatchObject({ balance: 4, quantity: 4 })
+    expect(entry.status).toBe(201)
+    expect(entry.json.movement).toMatchObject({ balance: 4, quantity: 4 })
     // Un ajuste pide motivo escrito y se hace con lo que se contó.
     const noReason = await call("rosa", "POST", `${base}/variants/${blanca38}/movements`, {
       kind: "ajuste",

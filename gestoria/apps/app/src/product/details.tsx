@@ -28,9 +28,9 @@ import { z } from "zod"
 import { api } from "../lib/api"
 import { DraftGuard } from "../lib/draft-guard"
 import {
-  type ProductRubro,
-  type RubroTemplate,
-  type RubroValue,
+  type ProductIndustry,
+  type IndustryTemplate,
+  type IndustryValue,
   readNumber,
   type Sheet,
   type SheetQuestion,
@@ -38,8 +38,8 @@ import {
   type TemplateFieldType,
 } from "../lib/product"
 import { when } from "../lib/orders"
-import { useFichaContext } from "./context"
-import { DataProposal, RubroProposal } from "./ai"
+import { useProductSheetContext } from "./context"
+import { DataProposal, IndustryProposal } from "./ai"
 import { FieldProblem, Section, Sub, useTyped } from "./parts"
 
 /**
@@ -56,17 +56,17 @@ export const PRODUCT_KEY = (storeId: string, productId: string) => ["producto", 
 export function useTemplates(storeId: string) {
   return useQuery({
     queryKey: TEMPLATES_KEY(storeId),
-    queryFn: () => api<{ rubros: RubroTemplate[] }>(`/api/stores/${storeId}/templates`),
+    queryFn: () => api<{ rubros: IndustryTemplate[] }>(`/api/stores/${storeId}/templates`),
     staleTime: 60_000,
   })
 }
 
-const isEmpty = (v: RubroValue | null | undefined) =>
+const isEmpty = (v: IndustryValue | null | undefined) =>
   v === undefined ||
   v === null ||
   v === "" ||
   (typeof v === "object" && !("noAplica" in v) && Object.keys(v).length === 0)
-const isNotApplicable = (v: RubroValue | null | undefined) =>
+const isNotApplicable = (v: IndustryValue | null | undefined) =>
   !!v && typeof v === "object" && "noAplica" in v
 
 /** Un número escrito con su unidad (h, kg, cm): se guarda al leerse. */
@@ -167,14 +167,14 @@ function MonthText({
 }
 
 function Field({ field }: { field: TemplateField }) {
-  const { draft, edit, change, errors } = useFichaContext()
+  const { draft, edit, change, errors } = useProductSheetContext()
   const id = useId()
   const value = draft.rubroData[field.key]
   const empty = isEmpty(value)
   const notApplicable = isNotApplicable(value)
   const sizes =
     draft.grid?.columnName !== null && draft.grid ? draft.grid.columns.map((c) => c.value) : []
-  const set = (next: RubroValue | null, group?: string) =>
+  const set = (next: IndustryValue | null, group?: string) =>
     change(
       `${field.label}: ${typeof next === "string" ? next || "vacío" : next === null ? "vacío" : "cambió"}`,
       (d) => {
@@ -354,8 +354,8 @@ const TYPE_NAMES: Record<TemplateFieldType, string> = {
  * Ajustar la plantilla del rubro desde la ficha (tablero 10): qué pide cada producto de la tienda
  * y qué necesita Sofi. Vale para todos sus productos de ese rubro.
  */
-function TemplateDrawer({ template, onClose }: { template: RubroTemplate; onClose: () => void }) {
-  const { store, sheet } = useFichaContext()
+function TemplateDrawer({ template, onClose }: { template: IndustryTemplate; onClose: () => void }) {
+  const { store, sheet } = useProductSheetContext()
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: (fields: unknown[]) =>
@@ -529,7 +529,7 @@ function TemplateDrawer({ template, onClose }: { template: RubroTemplate; onClos
 
 /** Lo que Sofi no supo y las preguntas respondidas de la ficha. */
 function Questions() {
-  const { sheet, store, edit } = useFichaContext()
+  const { sheet, store, edit } = useProductSheetContext()
   const queryClient = useQueryClient()
   const answers = store.permissions.includes("ventas.atender")
   const [adding, setAdding] = useState(false)
@@ -730,7 +730,7 @@ function NewQuestion({
   onClose: () => void
   onDone: (product: Sheet, message: string) => void
 }) {
-  const { store, sheet } = useFichaContext()
+  const { store, sheet } = useProductSheetContext()
   const add = useMutation({
     mutationFn: (body: { question: string; answer: string }) =>
       api<{ product: Sheet }>(`/api/stores/${store.id}/products/${sheet.id}/questions`, {
@@ -785,13 +785,13 @@ function NewQuestion({
 }
 
 /** Los datos del rubro, con su plantilla y las preguntas. */
-export function DataCard({ templates }: { templates: RubroTemplate[] }) {
-  const { draft, sheet, edit, change } = useFichaContext()
+export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
+  const { draft, sheet, edit, change } = useProductSheetContext()
   const [adjusting, setAdjusting] = useState(false)
   // El rubro al que se llegó con las flechas, todavía sin elegir.
-  const [pick, setPick] = useState<ProductRubro | null>(null)
+  const [pick, setPick] = useState<ProductIndustry | null>(null)
   const arrowed = useRef(false)
-  const choose = (v: ProductRubro) => {
+  const choose = (v: ProductIndustry) => {
     setPick(null)
     if (v === draft.rubro) return
     change(`Rubro: ${templates.find((t) => t.id === v)?.label ?? v}`, (d) => {
@@ -799,23 +799,23 @@ export function DataCard({ templates }: { templates: RubroTemplate[] }) {
       d.rubro = v
     })
   }
-  const rubro = templates.find((t) => t.id === draft.rubro) ?? null
+  const industry = templates.find((t) => t.id === draft.rubro) ?? null
   // Lo que se ve es la plantilla de la tienda de ese rubro; si recién se eligió, la de la tienda.
-  const fields = draft.rubro === sheet.rubro ? sheet.template : (rubro?.fields ?? [])
+  const fields = draft.rubro === sheet.rubro ? sheet.template : (industry?.fields ?? [])
   const filled = fields.filter((f) => !isEmpty(draft.rubroData[f.key])).length
   const answered = sheet.questions.filter((q) => q.savedAt).length
   return (
     <Section
       id="datos"
-      title={rubro ? `Datos de ${rubro.label.toLowerCase()}` : "Datos para vender"}
+      title={industry ? `Datos de ${industry.label.toLowerCase()}` : "Datos para vender"}
       summary={
-        rubro
+        industry
           ? `${filled} de ${fields.length} · ${answered} ${answered === 1 ? "pregunta respondida" : "preguntas respondidas"}`
           : "Elige el rubro"
       }
       contains={["dato-", "preguntas", "no-supo"]}
       action={
-        edit && rubro ? (
+        edit && industry ? (
           <Button size="sm" variant="ghost" onClick={() => setAdjusting(true)}>
             <Settings2 aria-hidden />
             Plantilla
@@ -853,8 +853,8 @@ export function DataCard({ templates }: { templates: RubroTemplate[] }) {
           options={templates.map((t) => ({ value: t.id, label: t.label }))}
           onChange={(v) => {
             if (!v) return
-            if (arrowed.current) setPick(v === draft.rubro ? null : (v as ProductRubro))
-            else choose(v as ProductRubro)
+            if (arrowed.current) setPick(v === draft.rubro ? null : (v as ProductIndustry))
+            else choose(v as ProductIndustry)
           }}
         />
         {pick ? (
@@ -862,7 +862,7 @@ export function DataCard({ templates }: { templates: RubroTemplate[] }) {
             Enter para elegir «{templates.find((t) => t.id === pick)?.label ?? pick}».
           </p>
         ) : null}
-        <RubroProposal labelOf={(id) => templates.find((t) => t.id === id)?.label ?? id} />
+        <IndustryProposal labelOf={(id) => templates.find((t) => t.id === id)?.label ?? id} />
         {!draft.rubro ? (
           <p className="text-sm text-muted-foreground">
             Con el rubro, la ficha pide lo que sus clientas preguntan (cómo calza, la tela, el
@@ -870,7 +870,7 @@ export function DataCard({ templates }: { templates: RubroTemplate[] }) {
           </p>
         ) : null}
       </div>
-      {rubro ? (
+      {industry ? (
         <div className="flex flex-col gap-5">
           {fields.map((f) => (
             <Field key={f.key} field={f} />
@@ -878,8 +878,8 @@ export function DataCard({ templates }: { templates: RubroTemplate[] }) {
         </div>
       ) : null}
       <Questions />
-      {adjusting && rubro ? (
-        <TemplateDrawer template={rubro} onClose={() => setAdjusting(false)} />
+      {adjusting && industry ? (
+        <TemplateDrawer template={industry} onClose={() => setAdjusting(false)} />
       ) : null}
     </Section>
   )

@@ -3,7 +3,7 @@
 // va como «pronto», sin pantallas.
 import { Image } from "astro:assets"
 import menuPedido from "../assets/screens/order-menu.png"
-import PaginaHeroe from "../components/PageHero.astro"
+import PageHero from "../components/PageHero.astro"
 import Base from "../layouts/Base.astro"
 
 const formas = [
@@ -19,7 +19,7 @@ const formas = [
   title="Entregas en gestorIA: sale con su pago confirmado"
   description="Reparto en Lima, envío a provincia o recojo en la tienda, cada uno con su costo. Sin pago confirmado no se entrega; si paga al recibir, se anota lo cobrado."
 >
-  <PaginaHeroe
+  <PageHero
     etiqueta="Entregas"
     titulo="Sale con su pago"
     acento="confirmado"
@@ -29,7 +29,7 @@ const formas = [
     <div class="p-hojita" slot="visual">
       <Image src={menuPedido} alt="El pedido 0004 de Luis Paredes, «Pagado · por salir», con su pago confirmado" widths={[420, 840]} sizes="420px" />
     </div>
-  </PaginaHeroe>
+  </PageHero>
   <section class="p-bloques" aria-labelledby="formas-h">
     <div class="marco">
       <div class="cabeza" data-aparece>

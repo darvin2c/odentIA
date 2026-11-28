@@ -16,11 +16,11 @@ import {
   keyOf,
   type LastLook,
   type Proposal,
-  useFichaProposals,
+  useProductSheetProposals,
   useProductProposals,
 } from "../lib/ai"
-import type { FichaStore } from "./draft"
-import { useFichaContext } from "./context"
+import type { ProductSheetStore } from "./draft"
+import { useProductSheetContext } from "./context"
 import { PRODUCT_KEY } from "./details"
 import { Swatch } from "./parts"
 
@@ -37,7 +37,7 @@ import { Swatch } from "./parts"
  * devuelve el servidor no pisa nada ni queda pisada. Si no se puede guardar (falta el motivo del
  * stock, sin conexión), se dice y no se usa.
  */
-async function settled(store: FichaStore) {
+async function settled(store: ProductSheetStore) {
   await store.flush()
   for (let i = 0; i < 60 && !store.idle(); i++) {
     await new Promise((resolve) => setTimeout(resolve, 100))
@@ -49,7 +49,7 @@ async function settled(store: FichaStore) {
     )
 }
 
-interface FichaIa {
+interface ProductSheetAi {
   proposals: Proposal[]
   look: LastLook | null
   cap: Cap | null
@@ -64,15 +64,15 @@ interface FichaIa {
   of: (field: string) => Proposal | undefined
 }
 
-const IaContext = createContext<FichaIa | null>(null)
+const IaContext = createContext<ProductSheetAi | null>(null)
 
-export function useFichaIa(): FichaIa {
+export function useProductSheetAi(): ProductSheetAi {
   const value = useContext(IaContext)
   if (!value) throw new Error("Fuera de la ficha")
   return value
 }
 
-export function FichaIaProvider({
+export function ProductSheetAiProvider({
   storeId,
   productId,
   edit,
@@ -82,18 +82,18 @@ export function FichaIaProvider({
   storeId: string
   productId: string
   edit: boolean
-  store: FichaStore
+  store: ProductSheetStore
   children: ReactNode
 }) {
   const queryClient = useQueryClient()
   const query = useProductProposals(storeId, productId)
-  const actions = useFichaProposals(storeId, productId, {
+  const actions = useProductSheetProposals(storeId, productId, {
     beforeUse: () => settled(store),
     onSheet: (sheet: Sheet) =>
       queryClient.setQueryData(PRODUCT_KEY(storeId, productId), { product: sheet }),
   })
   const proposals = edit ? (query.data?.proposals ?? []) : []
-  const value = useMemo<FichaIa>(
+  const value = useMemo<ProductSheetAi>(
     () => ({
       proposals,
       look: query.data?.look ?? null,
@@ -120,7 +120,7 @@ export function AskButton({
   label?: string
   className?: string
 }) {
-  const ia = useFichaIa()
+  const ia = useProductSheetAi()
   if (!ia.active) return null
   const off = ia.cap && !ia.cap.available
   return (
@@ -141,8 +141,8 @@ export function AskButton({
 
 /** Arriba de la ficha: cuántas propuestas esperan, «Aplicar todos» y lo que avisa la IA. */
 export function IaBar() {
-  const ia = useFichaIa()
-  const { draft } = useFichaContext()
+  const ia = useProductSheetAi()
+  const { draft } = useProductSheetContext()
   if (!ia.active) return null
   // Un dato que ya tiene valor no se cambia con «Aplicar todos»: se ve solo si se borra.
   const usable = ia.proposals.filter(
@@ -176,14 +176,14 @@ export function IaBar() {
 
 /** Lo que dice el tope o la IA apagada, sin frenar nada. */
 export function CapNote({ className }: { className?: string }) {
-  const ia = useFichaIa()
+  const ia = useProductSheetAi()
   if (!ia.active || !ia.cap || ia.cap.available || !ia.cap.message) return null
   return <p className={cn("text-xs text-muted-foreground", className)}>{ia.cap.message}</p>
 }
 
 /** La propuesta de un texto (nombre, categoría, descripción): «Cambiar» lo edita ahí mismo. */
 export function TextProposal({ field, block = false }: { field: string; block?: boolean }) {
-  const ia = useFichaIa()
+  const ia = useProductSheetAi()
   const proposal = ia.of(field)
   if (!proposal || typeof proposal.value !== "string") return null
   const value = proposal.value
@@ -199,8 +199,8 @@ export function TextProposal({ field, block = false }: { field: string; block?: 
 }
 
 /** El rubro propuesto, junto a los rubros. */
-export function RubroProposal({ labelOf }: { labelOf: (id: string) => string }) {
-  const ia = useFichaIa()
+export function IndustryProposal({ labelOf }: { labelOf: (id: string) => string }) {
+  const ia = useProductSheetAi()
   const proposal = ia.of("rubro")
   if (!proposal || typeof proposal.value !== "string") return null
   return (
@@ -217,7 +217,7 @@ export function RubroProposal({ labelOf }: { labelOf: (id: string) => string }) 
 
 /** Un dato del rubro que la IA vio, o la pregunta en amarillo si no se ve. */
 export function DataProposal({ field }: { field: TemplateField }) {
-  const ia = useFichaIa()
+  const ia = useProductSheetAi()
   const seen = ia.of(`dato:${field.key}`)
   const asked = ia.of(`pregunta:${field.key}`)
   if (seen)
@@ -250,7 +250,7 @@ export function DataProposal({ field }: { field: TemplateField }) {
 
 /** Las palabras con que la buscan: una pastilla por palabra; al decidir todas, queda decidido. */
 export function KeywordProposals({ onAdd }: { onAdd: (word: string) => void }) {
-  const ia = useFichaIa()
+  const ia = useProductSheetAi()
   const proposal = ia.of("palabras")
   const [decided, setDecided] = useState<Record<string, boolean>>({})
   if (!proposal || !Array.isArray(proposal.value)) return null
@@ -280,7 +280,7 @@ export function KeywordProposals({ onAdd }: { onAdd: (word: string) => void }) {
 
 /** Los colores que vio la IA, con su hex y sus fotos: usarlo lo suma a «Variantes». */
 export function ColorProposals() {
-  const ia = useFichaIa()
+  const ia = useProductSheetAi()
   const colors = ia.proposals.filter((p) => p.kind === "color")
   if (!colors.length) return null
   return (

@@ -1,7 +1,7 @@
-import { PRODUCT_RUBROS, type ProductRubro, type RubroValue } from "@gestoria/db"
+import { PRODUCT_INDUSTRIES, type ProductIndustry, type IndustryValue } from "@gestoria/db"
 import { z } from "zod"
 import { samplePhotosModel } from "./ai-photos-sample.js"
-import { applyRubroData, RUBROS, type TemplateField } from "./industries.js"
+import { applyIndustryData, INDUSTRIES, type TemplateField } from "./industries.js"
 import {
   type ChatModel,
   type ContentPart,
@@ -42,14 +42,14 @@ export interface PhotoIn {
 
 export type ProposalDraft =
   | { field: "nombre" | "categoria" | "descripcion"; value: string; reason: string }
-  | { field: "rubro"; value: ProductRubro; reason: string }
+  | { field: "rubro"; value: ProductIndustry; reason: string }
   | { field: "palabras"; value: string[]; reason: string }
   | {
       field: "color"
       value: { name: string; hex: string; hex2: string | null; photos: string[] }
       reason: string
     }
-  | { field: `dato:${string}`; value: RubroValue; reason: string }
+  | { field: `dato:${string}`; value: IndustryValue; reason: string }
   | { field: `pregunta:${string}`; value: null; reason: string }
   | { field: "juntar"; value: { photos: string[] }; reason: string }
 
@@ -244,7 +244,7 @@ const LOOK_SCHEMA = {
     nombre: nullableObject({ valor: { type: "string" }, porque: { type: "string" } }),
     categoria: nullableObject({ valor: { type: "string" }, porque: { type: "string" } }),
     rubro: nullableObject({
-      valor: { type: "string", enum: [...PRODUCT_RUBROS] },
+      valor: { type: "string", enum: [...PRODUCT_INDUSTRIES] },
       porque: { type: "string" },
     }),
     colores: {
@@ -282,7 +282,7 @@ const LOOK_SCHEMA = {
 } as const
 
 /** Lo que la IA puede proponer de un rubro, como lo lee el modelo. */
-function rubroLines(rubro: ProductRubro, fields: TemplateField[]) {
+function industryLines(industry: ProductIndustry, fields: TemplateField[]) {
   const can = fields.filter((f) => f.visible && (f.type === "opcion" || f.type === "texto"))
   const list = can.length
     ? can
@@ -292,7 +292,7 @@ function rubroLines(rubro: ProductRubro, fields: TemplateField[]) {
         )
         .join("\n")
     : "  (ninguno)"
-  return `${rubro} (${RUBROS[rubro].label}), datos que puedes proponer:\n${list}`
+  return `${industry} (${INDUSTRIES[industry].label}), datos que puedes proponer:\n${list}`
 }
 
 function photoParts(photos: PhotoIn[], detail: "low" | "high"): ContentPart[] {
@@ -324,15 +324,15 @@ function parseJson<T>(schema: z.ZodType<T>, reply: { content: string | null; usa
 export interface LookInput {
   photos: PhotoIn[]
   /** El rubro del producto; nulo: la IA lo propone de los de la tienda. */
-  rubro: ProductRubro | null
+  rubro: ProductIndustry | null
   /** La plantilla de cada rubro como la tiene la tienda (`templateIn`). */
-  templates: Record<ProductRubro, TemplateField[]>
+  templates: Record<ProductIndustry, TemplateField[]>
   /** Lo que el producto ya tiene: no se propone lo mismo ni se pregunta lo que ya respondió. */
   current?: {
     name?: string
     category?: string | null
     description?: string
-    rubroData?: Record<string, RubroValue>
+    rubroData?: Record<string, IndustryValue>
     colors?: { value: string; hex: string | null }[]
     keywords?: string[]
   }
@@ -356,8 +356,8 @@ const colorName = z
 export async function lookAtProduct(model: ChatModel, input: LookInput): Promise<LookResult> {
   const photos = input.photos.slice(0, MAX_LOOK_PHOTOS)
   if (photos.length === 0) throw new LookError("Sube al menos una foto para que la IA la mire")
-  const rubros = input.rubro ? [input.rubro] : [...PRODUCT_RUBROS]
-  const lines = rubros.map((r) => rubroLines(r, input.templates[r])).join("\n")
+  const industries = input.rubro ? [input.rubro] : [...PRODUCT_INDUSTRIES]
+  const lines = industries.map((r) => industryLines(r, input.templates[r])).join("\n")
   const intro = input.rubro
     ? `El rubro del producto es ${input.rubro}: no propongas otro (rubro = null).\n${lines}`
     : `Elige el rubro del producto entre estos:\n${lines}`
@@ -399,11 +399,11 @@ export function reviewLook(
   const reason = (text: string, fallback: string) => text.trim().slice(0, 300) || fallback
 
   // El rubro: el del producto, o el propuesto si es uno de los de la lista.
-  let rubro = input.rubro
+  let industry = input.rubro
   if (!input.rubro && json.rubro) {
-    const id = PRODUCT_RUBROS.find((r) => r === json.rubro!.valor)
+    const id = PRODUCT_INDUSTRIES.find((r) => r === json.rubro!.valor)
     if (id) {
-      rubro = id
+      industry = id
       proposals.push({
         field: "rubro",
         value: id,
@@ -411,7 +411,7 @@ export function reviewLook(
       })
     } else drop("rubro", "No es un rubro de la lista", json.rubro.valor)
   }
-  const template = rubro ? input.templates[rubro] : []
+  const template = industry ? input.templates[industry] : []
 
   /** Lo que una propuesta de texto no puede decir. */
   const textProblem = (text: string, askedOptions: string[]) => {
@@ -427,7 +427,7 @@ export function reviewLook(
   }
 
   // Los datos del rubro: solo los que se pueden ver, contra la plantilla.
-  const data: Record<string, RubroValue> = {}
+  const data: Record<string, IndustryValue> = {}
   const dataReason: Record<string, string> = {}
   for (const item of json.datos) {
     const field = template.find((f) => f.key === item.clave)
@@ -451,7 +451,7 @@ export function reviewLook(
       drop(key, "Tiene una cifra que no está escrita en las fotos", item.valor)
       continue
     }
-    const checked = applyRubroData(template, {}, { [field.key]: item.valor })
+    const checked = applyIndustryData(template, {}, { [field.key]: item.valor })
     if (!checked.ok) {
       drop(key, Object.values(checked.fields)[0] ?? "No vale", item.valor)
       continue
@@ -676,7 +676,7 @@ const REWRITE_SCHEMA = {
 export async function rewriteText(
   model: ChatModel,
   text: string,
-  templates: Record<ProductRubro, TemplateField[]>,
+  templates: Record<ProductIndustry, TemplateField[]>,
   signal?: AbortSignal,
 ): Promise<{ text: string | null; why: string | null; usage: Usage; model: string }> {
   const reply = await model.complete({
@@ -703,7 +703,7 @@ export async function rewriteText(
 export function addedFacts(
   before: string,
   after: string,
-  templates: Record<ProductRubro, TemplateField[]>,
+  templates: Record<ProductIndustry, TemplateField[]>,
 ): string | null {
   if (!numbersRead(after, [before])) return "Suma una cifra"
   if (talksPrice(after) && !talksPrice(before)) return "Suma un precio"

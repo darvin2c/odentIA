@@ -26,7 +26,7 @@ import { startTestDb, type TestDb } from "./testing.js"
 let db: TestDb
 const rosa = { userId: "u-rosa", email: "rosa@calzados.test" }
 const calzados = randomUUID()
-const otra = randomUUID()
+const other = randomUUID()
 const ids = { kevin: "", luis: "", order: "", sofiOrder: "", cash: "", pos: "", luisCash: "" }
 
 const inRosa = <T>(fn: (tx: Db) => Promise<T>, storeId = calzados) =>
@@ -84,7 +84,7 @@ beforeAll(async () => {
   await db.ownerDb
     .insert(accountCopy)
     .values({ userId: rosa.userId, name: "Rosa", email: rosa.email })
-  for (const id of [calzados, otra])
+  for (const id of [calzados, other])
     await withPerson(db.appDb, rosa, async (tx) => {
       await enterStore(tx, id)
       await tx.insert(store).values({ id, name: id, currency: "PEN", createdBy: rosa.userId })
@@ -182,7 +182,7 @@ describe("el repartidor, la franja y la agencia", () => {
   })
 
   it("cada tienda ve solo sus repartidores", async () => {
-    const seen = await inRosa((tx) => tx.select().from(storeCourier), otra)
+    const seen = await inRosa((tx) => tx.select().from(storeCourier), other)
     expect(seen).toEqual([])
   })
 })

@@ -35,7 +35,7 @@ import {
 } from "../lib/price-alert"
 import { axesOf, type DraftPromotion, same, sameText } from "../lib/product"
 import { currencySymbol, type DeliveryMethod, money, moneyInput, readMoney } from "../lib/store"
-import { useFichaContext } from "./context"
+import { useProductSheetContext } from "./context"
 import { FieldProblem, Fold, PriceAlertNote, Section, useTyped } from "./parts"
 
 /**
@@ -66,7 +66,7 @@ export function Amount({
   className?: string
   invalid?: boolean
 }) {
-  const { store } = useFichaContext()
+  const { store } = useProductSheetContext()
   const [text, setText] = useTyped(
     cents,
     (v) => (v === null ? "" : moneyInput(v, store.currency)),
@@ -158,7 +158,7 @@ interface MarginNumbers {
  * caso con el envío lo da «Probar cuánto cobraría Sofi».
  */
 function MarginBar({ numbers, stale }: { numbers: MarginNumbers; stale: boolean }) {
-  const { store, unitOne, draft, base } = useFichaContext()
+  const { store, unitOne, draft, base } = useProductSheetContext()
   const fmt = (cents: number) => money(cents, store.currency)
   const cost = numbers.costCents ?? 0
   const list = numbers.autoUnitCents
@@ -337,11 +337,11 @@ function scopeOf(value: string): DraftPromotion["scope"] {
 
 /** Una promoción nueva, de todo el producto, de un color o de una talla. */
 function NewPromotion({ onClose }: { onClose: () => void }) {
-  const { draft, sheet, costs, store, change, rubro } = useFichaContext()
+  const { draft, sheet, costs, store, change, rubro: industry } = useProductSheetContext()
   const today = todayIn(store.timeZone)
   const grid = draft.grid
-  const rowLabel = grid?.rowName ?? rubro?.rowLabel ?? "Color"
-  const columnLabel = grid?.columnName ?? rubro?.columnLabel ?? "Talla"
+  const rowLabel = grid?.rowName ?? industry?.rowLabel ?? "Color"
+  const columnLabel = grid?.columnName ?? industry?.columnLabel ?? "Talla"
   const scopes = [
     { value: "todo", label: "Todo el producto" },
     ...(grid?.rowName
@@ -534,7 +534,7 @@ const REASONS: Record<Simulation["reason"], string> = {
 
 /** «Probar cuánto cobraría Sofi»: lo calcula el servidor con la misma regla de los pedidos. */
 function Simulator() {
-  const { sheet, store, costs, unit, unitOne, draft, rubro } = useFichaContext()
+  const { sheet, store, costs, unit, unitOne, draft, rubro } = useProductSheetContext()
   const [quantity, setQuantity] = useState(1)
   const axes = axesOf(sheet)
   const rowValues = axes.rows === null ? [] : (sheet.options[axes.rows]?.values ?? [])
@@ -760,7 +760,7 @@ function Simulator() {
 }
 
 export function PriceCard() {
-  const { draft, base, sheet, store, edit, costs, change, errors, unit, rubro } = useFichaContext()
+  const { draft, base, sheet, store, edit, costs, change, errors, unit, rubro } = useProductSheetContext()
   const listId = useId()
   const [adding, setAdding] = useState(false)
   const today = todayIn(store.timeZone)

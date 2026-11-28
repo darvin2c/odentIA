@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 import { type MemberRow, nameKey, phoneKey, similarPairs } from "./customers.js"
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 10, 26, 9, minutes))
-const ficha = (
+const record = (
   id: string,
   name: string,
   phoneDigits: string | null,
@@ -34,7 +34,7 @@ describe("las claves para sugerir", () => {
 describe("las fichas que podrían ser la misma clienta", () => {
   it("el mismo nombre en dos fichas: se sugiere, la más antigua primero", () => {
     const pairs = similarPairs(
-      [ficha("ig", "Mariela Ríos", null, 1), ficha("wa", "mariela rios", "51987654321", 5)],
+      [record("ig", "Mariela Ríos", null, 1), record("wa", "mariela rios", "51987654321", 5)],
       [],
     )
     expect(pairs).toEqual([{ a: "ig", b: "wa", reason: "nombre" }])
@@ -43,8 +43,8 @@ describe("las fichas que podrían ser la misma clienta", () => {
   it("el mismo teléfono gana al nombre, aunque se llamen distinto", () => {
     const pairs = similarPairs(
       [
-        ficha("a", "Mari", "987654321", 1),
-        ficha("b", "Mariela Ríos", "+51 987 654 321".replace(/\D/g, ""), 2),
+        record("a", "Mari", "987654321", 1),
+        record("b", "Mariela Ríos", "+51 987 654 321".replace(/\D/g, ""), 2),
       ],
       [],
     )
@@ -54,7 +54,7 @@ describe("las fichas que podrían ser la misma clienta", () => {
   it("dos clientas distintas con todo distinto no se sugieren", () => {
     expect(
       similarPairs(
-        [ficha("a", "Valeria Soto", "912345678", 1), ficha("b", "Andrea Castillo", "955210778", 2)],
+        [record("a", "Valeria Soto", "912345678", 1), record("b", "Andrea Castillo", "955210778", 2)],
         [],
       ),
     ).toEqual([])
@@ -63,9 +63,9 @@ describe("las fichas que podrían ser la misma clienta", () => {
   it("una ficha que ya está dentro de otra cuenta como esa otra: no se sugiere consigo misma", () => {
     const pairs = similarPairs(
       [
-        ficha("raiz", "Mariela Ríos", null, 1),
-        ficha("dentro", "Mariela Ríos", "987654321", 2, "raiz"),
-        ficha("nueva", "Mari R.", "51987654321", 3),
+        record("raiz", "Mariela Ríos", null, 1),
+        record("dentro", "Mariela Ríos", "987654321", 2, "raiz"),
+        record("nueva", "Mari R.", "51987654321", 3),
       ],
       [],
     )
@@ -74,20 +74,20 @@ describe("las fichas que podrían ser la misma clienta", () => {
   })
 
   it("lo que una persona ya contestó no se vuelve a preguntar", () => {
-    const members = [ficha("a", "Mariela Ríos", null, 1), ficha("b", "Mariela Ríos", null, 2)]
+    const members = [record("a", "Mariela Ríos", null, 1), record("b", "Mariela Ríos", null, 2)]
     expect(similarPairs(members, [{ a: "b", b: "a" }])).toEqual([])
     // Si contestó sobre una ficha que hoy está dentro de otra, vale para esa otra.
     const joined = [
-      ficha("a", "Mariela Ríos", null, 1),
-      ficha("a2", "Mariela", null, 2, "a"),
-      ficha("b", "Mariela Ríos", null, 3),
+      record("a", "Mariela Ríos", null, 1),
+      record("a2", "Mariela", null, 2, "a"),
+      record("b", "Mariela Ríos", null, 3),
     ]
     expect(similarPairs(joined, [{ a: "a2", b: "b" }])).toEqual([])
   })
 
   it("con un nombre muy común, la que acaba de llegar no queda fuera ni la tapan las ya contestadas", () => {
-    const old = Array.from({ length: 12 }, (_, i) => ficha(`old${i}`, "María López", null, i))
-    const members = [...old, ficha("nueva", "María López", null, 30)]
+    const old = Array.from({ length: 12 }, (_, i) => record(`old${i}`, "María López", null, i))
+    const members = [...old, record("nueva", "María López", null, 30)]
     // Las viejas ya se contestaron entre ellas y con casi todas: la nueva igual aparece.
     const decided = old.flatMap((a, i) => old.slice(i + 1).map((b) => ({ a: a.id, b: b.id })))
     const pairs = similarPairs(members, decided)
@@ -97,12 +97,12 @@ describe("las fichas que podrían ser la misma clienta", () => {
 
   it("solo las de una ficha, aunque haya muchas otras parejas antes", () => {
     const members = [
-      ficha("vieja", "Rosa Paz", null, 0),
+      record("vieja", "Rosa Paz", null, 0),
       ...Array.from({ length: 25 }, (_, i) => [
-        ficha(`a${i}`, `Clienta ${i}`, null, i + 1),
-        ficha(`b${i}`, `Clienta ${i}`, null, i + 40),
+        record(`a${i}`, `Clienta ${i}`, null, i + 1),
+        record(`b${i}`, `Clienta ${i}`, null, i + 40),
       ]).flat(),
-      ficha("otra", "Rosa Paz", null, 1),
+      record("otra", "Rosa Paz", null, 1),
     ]
     expect(similarPairs(members, [])).toHaveLength(20)
     expect(similarPairs(members, [], 20, "vieja")).toEqual([
@@ -112,10 +112,10 @@ describe("las fichas que podrían ser la misma clienta", () => {
 
   it("las más nuevas primero y con tope", () => {
     const members = [
-      ficha("a1", "Ana", null, 1),
-      ficha("a2", "Ana", null, 2),
-      ficha("b1", "Bea", null, 3),
-      ficha("b2", "Bea", null, 9),
+      record("a1", "Ana", null, 1),
+      record("a2", "Ana", null, 2),
+      record("b1", "Bea", null, 3),
+      record("b2", "Bea", null, 9),
     ]
     expect(similarPairs(members, []).map((p) => p.b)).toEqual(["b2", "a2"])
     expect(similarPairs(members, [], 1)).toHaveLength(1)

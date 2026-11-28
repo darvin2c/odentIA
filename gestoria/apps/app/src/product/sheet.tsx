@@ -12,18 +12,18 @@ import { Swatch } from "./parts"
  * guarda. Es propia de gestorIA: pasa a lo común solo si otra app la pide.
  */
 
-export interface HojaAxisItem {
+export interface SheetAxisItem {
   id: string
   label: string
   hex?: string | null
   hex2?: string | null
 }
 
-export interface HojaProps {
+export interface SheetProps {
   /** Lo que se llena: «Stock», «Precio» o «Código de barras». */
   label: string
-  rows: HojaAxisItem[]
-  columns: HojaAxisItem[]
+  rows: SheetAxisItem[]
+  columns: SheetAxisItem[]
   /** El nombre de las filas, arriba a la izquierda («Talla»). */
   rowLabel: string
   /** El nombre de las columnas, para leerlo («color»). */
@@ -50,7 +50,7 @@ export interface HojaProps {
 
 type Pos = { r: number; c: number }
 
-export function Hoja(props: HojaProps) {
+export function Sheet(props: SheetProps) {
   const { rows, columns, get, saved, edit } = props
   const id = useId()
   const grid = useRef<HTMLTableElement>(null)
@@ -270,7 +270,7 @@ export function Hoja(props: HojaProps) {
     (n, r) => n + columns.filter((c) => get(r.id, c.id) !== saved(r.id, c.id)).length,
     0,
   )
-  const axisLabel = (item: HojaAxisItem) => (
+  const axisLabel = (item: SheetAxisItem) => (
     <>
       {item.hex !== undefined ? <Swatch hex={item.hex ?? null} hex2={item.hex2} /> : null}
       {item.label}

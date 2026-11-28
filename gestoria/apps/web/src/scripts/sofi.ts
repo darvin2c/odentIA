@@ -27,13 +27,13 @@ import {
   WebGLRenderer,
 } from "three"
 
-export type Humor = "atenta" | "decidida" | "feliz" | "curiosa"
+export type Mood = "atenta" | "decidida" | "feliz" | "curiosa"
 
-type Lugar = {
+type Place = {
   el: HTMLElement
   /** El tamaño de Sofi: el radio es esta fracción del lado menor del lugar. */
   escala: number
-  humor: Humor
+  humor: Mood
   /** Si se puede jugar con ella ahí (el cierre). */
   juego: boolean
 }
@@ -229,7 +229,7 @@ varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
 `
 
-const HUMOR: Record<Humor, { feliz: number; decidida: number }> = {
+const MOOD: Record<Mood, { feliz: number; decidida: number }> = {
   atenta: { feliz: 0, decidida: 0 },
   curiosa: { feliz: 0, decidida: 0 },
   decidida: { feliz: 0, decidida: 1 },
@@ -238,9 +238,9 @@ const HUMOR: Record<Humor, { feliz: number; decidida: number }> = {
 
 export type Sofi = {
   /** Fija el humor de un lugar (las escenas lo cambian mientras avanzan). */
-  humor(el: HTMLElement, humor: Humor): void
+  humor(el: HTMLElement, mood: Mood): void
   /** Que mire a un punto de la pantalla (px), o al puntero con `null`. */
-  mirar(punto: { x: number; y: number } | null): void
+  mirar(dot: { x: number; y: number } | null): void
   /** Un saltito con destello: festeja. */
   festejar(): void
   /** Un toque: se aplasta y rebota. */
@@ -258,28 +258,28 @@ function hayWebGL(): boolean {
   }
 }
 
-export function crearSofi(quieta: boolean): Sofi | null {
+export function createSofi(quieta: boolean): Sofi | null {
   const elementos = [...document.querySelectorAll<HTMLElement>("[data-sofi]")]
   if (!elementos.length || !hayWebGL()) {
     document.documentElement.classList.add("sin-sofi")
     return null
   }
-  const lugares: Lugar[] = elementos.map((el) => ({
+  const places: Place[] = elementos.map((el) => ({
     el,
     escala: Number(el.dataset.sofiEscala ?? "0.5"),
-    humor: (el.dataset.sofi as Humor) || "atenta",
+    humor: (el.dataset.sofi as Mood) || "atenta",
     juego: el.hasAttribute("data-sofi-juego"),
   }))
 
-  const lienzo = document.createElement("canvas")
-  lienzo.className = "sofi-lienzo"
-  lienzo.setAttribute("aria-hidden", "true")
-  document.body.appendChild(lienzo)
+  const canvas = document.createElement("canvas")
+  canvas.className = "sofi-lienzo"
+  canvas.setAttribute("aria-hidden", "true")
+  document.body.appendChild(canvas)
 
-  const celular = matchMedia("(max-width: 767px)").matches
-  let dprTope = celular ? 1.5 : 1.75
+  const phone = matchMedia("(max-width: 767px)").matches
+  let dprTope = phone ? 1.5 : 1.75
   const renderer = new WebGLRenderer({
-    canvas: lienzo,
+    canvas: canvas,
     alpha: true,
     antialias: true,
     premultipliedAlpha: true,
@@ -287,9 +287,9 @@ export function crearSofi(quieta: boolean): Sofi | null {
   })
   renderer.setClearColor(0x000000, 0)
 
-  const escena = new Scene()
-  const camara = new OrthographicCamera(-1, 1, 1, -1, -2000, 2000)
-  camara.position.z = 1000
+  const scene = new Scene()
+  const camera = new OrthographicCamera(-1, 1, 1, -1, -2000, 2000)
+  camera.position.z = 1000
 
   const uniforms = {
     uTiempo: { value: 0 },
@@ -313,9 +313,9 @@ export function crearSofi(quieta: boolean): Sofi | null {
     transparent: true,
     depthWrite: true,
   })
-  const detalle = celular ? 28 : 40
+  const detalle = phone ? 28 : 40
   const malla = new Mesh(new IcosahedronGeometry(1, detalle), material)
-  escena.add(malla)
+  scene.add(malla)
 
   const auraU = { uFuerza: { value: 0.5 } }
   const aura = new Mesh(
@@ -330,23 +330,23 @@ export function crearSofi(quieta: boolean): Sofi | null {
     }),
   )
   aura.position.z = -400
-  escena.add(aura)
+  scene.add(aura)
 
   // ---------------------------------------------------------------- tamaño
-  let ancho = 0
-  let alto = 0
+  let width = 0
+  let height = 0
   let dpr = 1
   const medir = () => {
-    ancho = window.innerWidth
-    alto = window.innerHeight
+    width = window.innerWidth
+    height = window.innerHeight
     dpr = Math.min(window.devicePixelRatio || 1, dprTope)
     renderer.setPixelRatio(dpr)
-    renderer.setSize(ancho, alto, false)
-    camara.left = -ancho / 2
-    camara.right = ancho / 2
-    camara.top = alto / 2
-    camara.bottom = -alto / 2
-    camara.updateProjectionMatrix()
+    renderer.setSize(width, height, false)
+    camera.left = -width / 2
+    camera.right = width / 2
+    camera.top = height / 2
+    camera.bottom = -height / 2
+    camera.updateProjectionMatrix()
     sucio = true
   }
   let sucio = true
@@ -355,14 +355,14 @@ export function crearSofi(quieta: boolean): Sofi | null {
   window.addEventListener("resize", medir)
 
   // ---------------------------------------------------------------- estado
-  const pos = { x: ancho * 0.7, y: alto * 0.3, vx: 0, vy: 0 }
+  const pos = { x: width * 0.7, y: height * 0.3, vx: 0, vy: 0 }
   let radio = 0
   let radioV = 0
   let radioMeta = 0
-  let lugar: Lugar | null = null
+  let place: Place | null = null
   let primera = true
   const aplasta = { s: 1, v: 0 }
-  const humorDe = new Map<HTMLElement, Humor>()
+  const moodOf = new Map<HTMLElement, Mood>()
   const animo = { feliz: 0, decidida: 0, brillo: 0 }
   const mira = { x: 0, y: 0, tx: 0, ty: 0 }
   let puntero: { x: number; y: number } | null = null
@@ -387,10 +387,10 @@ export function crearSofi(quieta: boolean): Sofi | null {
     )
   }
   window.addEventListener("sofi:tocar", () => {
-    if (lugar?.juego) sofi.tocar()
+    if (place?.juego) sofi.tocar()
   })
   document.addEventListener("pointerdown", (e) => {
-    if (quieta || !lugar?.juego || radio < 4) return
+    if (quieta || !place?.juego || radio < 4) return
     const dx = e.clientX - pos.x
     const dy = e.clientY - pos.y
     if (Math.hypot(dx, dy) < radio * 1.3) sofi.tocar()
@@ -398,17 +398,17 @@ export function crearSofi(quieta: boolean): Sofi | null {
 
   // ---------------------------------------------------------------- lugar activo
   // El lugar más cerca del centro de la pantalla, entre los que se ven.
-  const elegir = (): { l: Lugar; r: DOMRect } | null => {
-    let mejor: { l: Lugar; r: DOMRect } | null = null
+  const choose = (): { l: Place; r: DOMRect } | null => {
+    let mejor: { l: Place; r: DOMRect } | null = null
     let dist = Number.POSITIVE_INFINITY
-    const centro = alto * 0.5
-    for (const l of lugares) {
+    const center = height * 0.5
+    for (const l of places) {
       const r = l.el.getBoundingClientRect()
-      if (r.width === 0 || r.bottom < alto * 0.06 || r.top > alto * 0.94) continue
+      if (r.width === 0 || r.bottom < height * 0.06 || r.top > height * 0.94) continue
       if (getComputedStyle(l.el).visibility === "hidden") continue
       const cy = r.top + r.height / 2
       // Un poco de preferencia por el que ya está activo: no salta de uno a otro.
-      const d = Math.abs(cy - centro) - (l === lugar ? alto * 0.12 : 0)
+      const d = Math.abs(cy - center) - (l === place ? height * 0.12 : 0)
       if (d < dist) {
         dist = d
         mejor = { l, r }
@@ -418,12 +418,12 @@ export function crearSofi(quieta: boolean): Sofi | null {
   }
 
   // ---------------------------------------------------------------- bucle
-  let ultimo = performance.now()
+  let last = performance.now()
   let lentos = 0
   let visible = true
   document.addEventListener("visibilitychange", () => {
     visible = document.visibilityState === "visible"
-    ultimo = performance.now()
+    last = performance.now()
   })
   let scrolleo = true
   window.addEventListener("scroll", () => (scrolleo = true), { passive: true })
@@ -431,28 +431,28 @@ export function crearSofi(quieta: boolean): Sofi | null {
   const cuadro = (ahora: number) => {
     requestAnimationFrame(cuadro)
     if (!visible) return
-    let dt = Math.min((ahora - ultimo) / 1000, 1 / 20)
+    let dt = Math.min((ahora - last) / 1000, 1 / 20)
     // La calidad baja sola si los cuadros se atrasan seguido.
-    if (ahora - ultimo > 24 && radio > 2) lentos++
+    if (ahora - last > 24 && radio > 2) lentos++
     else lentos = Math.max(0, lentos - 0.25)
     if (lentos > 40 && dprTope > 1) {
       dprTope = Math.max(1, dprTope - 0.25)
       lentos = 0
       medir()
     }
-    ultimo = ahora
+    last = ahora
     if (quieta && !scrolleo && !sucio) return
     if (quieta) dt = 1
     scrolleo = false
 
-    const activo = elegir()
-    const cambio = activo?.l !== lugar
-    lugar = activo?.l ?? null
-    if (activo) {
-      const r = activo.r
+    const active = choose()
+    const exchange = active?.l !== place
+    place = active?.l ?? null
+    if (active) {
+      const r = active.r
       const tx = r.left + r.width / 2
       const ty = r.top + r.height / 2
-      radioMeta = (Math.min(r.width, r.height) / 2) * activo.l.escala * 2
+      radioMeta = (Math.min(r.width, r.height) / 2) * active.l.escala * 2
       if (primera || quieta) {
         pos.x = tx
         pos.y = ty
@@ -460,14 +460,14 @@ export function crearSofi(quieta: boolean): Sofi | null {
         primera = false
       } else {
         // Resorte: sigue al lugar de cerca; al cambiar de lugar, vuela.
-        const k = cambio ? 70 : 160
+        const k = exchange ? 70 : 160
         const c = 2 * Math.sqrt(k) * 0.82
         pos.vx += (k * (tx - pos.x) - c * pos.vx) * dt
         pos.vy += (k * (ty - pos.y) - c * pos.vy) * dt
         pos.x += pos.vx * dt
         pos.y += pos.vy * dt
       }
-      if (cambio && !quieta) aplasta.v -= 2.2
+      if (exchange && !quieta) aplasta.v -= 2.2
     } else {
       radioMeta = 0
     }
@@ -495,7 +495,7 @@ export function crearSofi(quieta: boolean): Sofi | null {
     dibujada = true
 
     // Ánimo: el humor del lugar, o el que fijó la escena.
-    const h = lugar ? HUMOR[humorDe.get(lugar.el) ?? lugar.humor] : HUMOR.atenta
+    const h = place ? MOOD[moodOf.get(place.el) ?? place.humor] : MOOD.atenta
     const suav = quieta ? 1 : 1 - Math.exp(-dt * 7)
     animo.feliz += (h.feliz - animo.feliz) * suav
     animo.decidida += (h.decidida - animo.decidida) * suav
@@ -567,26 +567,26 @@ export function crearSofi(quieta: boolean): Sofi | null {
     // El saltito: una parábola que empieza después del aplastón.
     const subida = salto > 0 && salto < 0.82 ? Math.sin((salto / 0.82) * Math.PI) : 0
     if (salto > 0 && salto < 0.06) aplasta.v -= 1.2
-    malla.position.set(pos.x - ancho / 2, alto / 2 - pos.y + subida * radio * 0.28, 0)
+    malla.position.set(pos.x - width / 2, height / 2 - pos.y + subida * radio * 0.28, 0)
     malla.scale.setScalar(radio)
     // Se mece, y al festejar da una vuelta entera (con frenada suave).
-    const vuelta = giro > 0 ? (1 - (1 - (1 - giro)) ** 3) * Math.PI * 2 : 0
-    malla.rotation.set(rot.x, rot.y + vuelta, quieta ? 0 : Math.sin(ahora / 1500) * 0.09)
+    const loop = giro > 0 ? (1 - (1 - (1 - giro)) ** 3) * Math.PI * 2 : 0
+    malla.rotation.set(rot.x, rot.y + loop, quieta ? 0 : Math.sin(ahora / 1500) * 0.09)
     aura.position.set(malla.position.x, malla.position.y - radio * 0.1, -400)
     aura.scale.setScalar(radio * 4.2)
     auraU.uFuerza.value = 0.28 + animo.brillo * 0.5 + animo.feliz * 0.08
 
-    renderer.render(escena, camara)
+    renderer.render(scene, camera)
   }
   requestAnimationFrame(cuadro)
 
   const sofi: Sofi = {
-    humor(el, humor) {
-      humorDe.set(el, humor)
+    humor(el, mood) {
+      moodOf.set(el, mood)
       scrolleo = true
     },
-    mirar(punto) {
-      foco = punto
+    mirar(dot) {
+      foco = dot
     },
     hablar() {
       if (quieta) return

@@ -1,11 +1,11 @@
 ---
 // La tabla comparativa (web v5): una tabla de verdad, para leerla y para los buscadores. Las filas
 // entran de a una con `tablas()` de scripts/arm.ts.
-import type { FilaComp } from "../../lib/arm"
+import type { ComparisonRow } from "../../lib/arm"
 
 interface Props {
   otro: string
-  filas: FilaComp[]
+  filas: ComparisonRow[]
   titulo: string
 }
 const { otro, filas, titulo } = Astro.props

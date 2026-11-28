@@ -24,7 +24,7 @@ let db: TestDb
 const rosa = { userId: "u-rosa", email: "rosa@calzados.test" }
 const mario = { userId: "u-mario", email: "mario@otra.test" }
 const calzados = randomUUID()
-const otra = randomUUID()
+const other = randomUUID()
 let variant = ""
 
 const inRosa = <T>(fn: (tx: Db) => Promise<T>) =>
@@ -38,7 +38,7 @@ beforeAll(async () => {
   ])
   for (const [who, id] of [
     [rosa, calzados],
-    [mario, otra],
+    [mario, other],
   ] as const)
     await withPerson(db.appDb, who, async (tx) => {
       await enterStore(tx, id)
@@ -147,16 +147,16 @@ describe("el kardex", () => {
 
 describe("cada tienda, lo suyo", () => {
   it("otra tienda no ve ni mueve el catálogo ajeno", async () => {
-    const seen = await withPerson(db.appDb, { ...mario, storeId: otra }, async (tx) => ({
+    const seen = await withPerson(db.appDb, { ...mario, storeId: other }, async (tx) => ({
       products: await tx.select().from(product),
       variants: await tx.select().from(productVariant),
       moves: await tx.select().from(stockMovement),
     }))
     expect(seen).toEqual({ products: [], variants: [], moves: [] })
     await expect(
-      withPerson(db.appDb, { ...mario, storeId: otra }, (tx) =>
+      withPerson(db.appDb, { ...mario, storeId: other }, (tx) =>
         tx.insert(stockMovement).values({
-          storeId: otra,
+          storeId: other,
           variantId: variant,
           kind: "entrada",
           quantity: 5,
@@ -165,7 +165,7 @@ describe("cada tienda, lo suyo", () => {
       ),
     ).rejects.toThrow()
     await expect(
-      withPerson(db.appDb, { ...mario, storeId: otra }, (tx) =>
+      withPerson(db.appDb, { ...mario, storeId: other }, (tx) =>
         tx.insert(storePaymentMethod).values({
           storeId: calzados,
           name: "Yape",

@@ -1,7 +1,7 @@
 ---
 // Catálogo (web v5): lo que Sofi sabe de cada producto. No hay captura de la pantalla de Catálogo:
 // el ejemplo es un resumen de los datos y lo dice, nunca una pantalla dibujada.
-import PaginaHeroe from "../components/PageHero.astro"
+import PageHero from "../components/PageHero.astro"
 import Base from "../layouts/Base.astro"
 
 const variantes = [
@@ -14,7 +14,7 @@ const variantes = [
   title="Catálogo de gestorIA: lo que Sofi sabe de cada producto"
   description="Cada producto con hasta tres opciones, su stock por variante y su precio mínimo. Fotos en JPEG, PNG o WebP y carga por hoja CSV."
 >
-  <PaginaHeroe
+  <PageHero
     etiqueta="Catálogo"
     titulo="Tu catálogo,"
     acento="lo que Sofi sabe"
@@ -31,7 +31,7 @@ const variantes = [
       </div>
       <p class="p-bloque__n" style="margin-top:12px">Un resumen de los datos, no una pantalla de la app.</p>
     </div>
-  </PaginaHeroe>
+  </PageHero>
   <section class="p-bloques" aria-label="Cómo se arma">
     <div class="marco p-bloques__lista">
       <div class="p-bloque" data-aparece><h3>Hasta tres opciones</h3><p>Talla, color, tamaño o lo que vendas. Cada combinación es una variante con su código, su stock y, si quieres, su precio y su foto.</p></div>
