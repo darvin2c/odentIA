@@ -9,14 +9,19 @@
 import { randomBytes, randomUUID } from "node:crypto"
 import {
   conversation,
+  customer,
   type Db,
   orderEvent,
+  orderPayment,
+  productVariant,
   returnCase,
   saleOrder,
+  saleOrderLine,
   stockMovement,
   store,
   storeAgent,
   storeMember,
+  storePaymentLink,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { and, eq, sql } from "drizzle-orm"
@@ -26,6 +31,7 @@ import { SOFI_ACTOR, withAgent } from "./agente.js"
 import { createApp } from "./app.js"
 import type { LinkAdapter } from "./link-de-pago.js"
 import type { LinkDeps } from "./pedidos.js"
+import { sealSecret } from "./secretos.js"
 import {
   agentApproveIn,
   openAgentExchangesIn,
@@ -50,6 +56,11 @@ type Who = keyof typeof people
 const storeId = randomUUID()
 const base = `/api/tiendas/${storeId}`
 
+/** La pasarela de mentira: lo que se le pidió devolver y cómo responde (hecha, en duda o se corta). */
+const gateway = {
+  refunds: [] as { paymentRef: string; amountCents: number; idempotencyKey: string }[],
+  answer: "hecha" as "hecha" | "en_duda" | "se_corta",
+}
 const fakeAdapter: LinkAdapter = {
   authorizeURL: () => "https://proveedor.test/autorizar",
   exchange: async () => {
@@ -62,6 +73,13 @@ const fakeAdapter: LinkAdapter = {
   create: async () => ({ url: "https://pago.test/1", ref: "pref-1" }),
   read: () => ({ kind: "ignorar" }),
   payment: async () => null,
+  refund: async (_token, paymentRef, input) => {
+    gateway.refunds.push({ paymentRef, ...input })
+    if (gateway.answer === "se_corta") throw new Error("se cortó la conexión con el proveedor")
+    if (gateway.answer === "en_duda") return { kind: "en_duda", message: "Tardó demasiado." }
+    // Con la misma clave, el proveedor da la misma devolución.
+    return { kind: "hecha", ref: `dev-${input.idempotencyKey.slice(-6)}` }
+  },
 }
 const linkDeps: LinkDeps = {
   adapters: { mercadopago: fakeAdapter },
@@ -592,6 +610,198 @@ describe("el saldo a favor (dinero)", () => {
         sql`update sale_order set credit_id = ${credit!.id}, credit_cents = 100, total_cents = total_cents - 100 where id = ${later.json.order.id}`,
       ),
     ).rejects.toThrow()
+  })
+})
+
+describe("devolver el dinero (dinero)", () => {
+  it("con Yape o efectivo, la persona lo devuelve desde su app y toca «Ya lo devolví»", async () => {
+    const original = await delivered([{ variantId: ids.z38, quantity: 1 }], {
+      customerName: "Daniela Ríos",
+    })
+    const kase = (
+      await ask(original.id, {
+        kind: "devolucion",
+        motive: "no_quiere",
+        way: "tienda",
+        wants: "medio",
+        returns: [{ variantId: ids.z38, quantity: 1 }],
+      })
+    ).json.case as Json
+    // El dinero vuelve después de recibir y revisar, nunca antes.
+    await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})
+    expect(
+      (await call("lucia", "POST", `${base}/vueltas/${kase.id}/devolver`, { via: "medio" })).status,
+    ).toBe(409)
+    await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, {})
+    await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+      lines: [{ variantId: ids.z38, outcome: "vender" }],
+    })
+    expect((await caseOf(kase.id)).toDo).toMatchObject({ kind: "devolver", label: "Ya lo devolví" })
+    const before = (await call("rosa", "GET", `${base}/reportes`)).json.sold.refundedCents as number
+    const done = await call("lucia", "POST", `${base}/vueltas/${kase.id}/devolver`, {
+      via: "medio",
+    })
+    expect(done.status).toBe(200)
+    expect(done.json.case).toMatchObject({ state: "cerrado", toDo: null })
+    const exchange = await orderOf(done.json.case.exchange.id)
+    expect(exchange.balance).toMatchObject({ overCents: 0, refundedCents: 12900 })
+    expect(exchange.refunds).toEqual([
+      expect.objectContaining({ amountCents: 12900, methodName: "Efectivo" }),
+    ])
+    // Reportes deja de contarlo como vendido; no se devuelve dos veces.
+    expect((await call("rosa", "GET", `${base}/reportes`)).json.sold.refundedCents).toBe(
+      before + 12900,
+    )
+    expect(
+      (await call("lucia", "POST", `${base}/vueltas/${kase.id}/devolver`, { via: "medio" })).status,
+    ).toBe(409)
+  })
+
+  /** Un pedido entregado que se pagó por el link (la pasarela), con su ficha, ya revisado. */
+  async function paidByLink(name: string, ref: string) {
+    const [ficha] = await db.ownerDb
+      .insert(customer)
+      .values({ storeId, name, createdBy: "u-rosa" })
+      .returning({ id: customer.id })
+    const [{ next }] = (await db.ownerDb.execute(
+      sql`select coalesce(max(number), 0) + 1 as next from sale_order where store_id = ${storeId}`,
+    )) as unknown as [{ next: number }]
+    const [order] = await db.ownerDb
+      .insert(saleOrder)
+      .values({
+        storeId,
+        number: Number(next),
+        state: "entregado",
+        channel: "whatsapp",
+        customerId: ficha!.id,
+        customerName: name,
+        address: "Calle Mercaderes 120, Arequipa",
+        deliveryMethodId: ids.reparto,
+        deliveryName: "Reparto en Lima",
+        deliveryType: "DeliveryModeOwnFleet",
+        deliveryListCents: 1200,
+        deliveryCents: 1200,
+        paymentName: "Link de pago",
+        paymentCollection: "link",
+        itemsAutoCents: 12900,
+        subtotalCents: 12900,
+        totalCents: 14100,
+        createdBy: "u-rosa",
+      })
+      .returning()
+    const [variant] = await db.ownerDb
+      .select()
+      .from(productVariant)
+      .where(eq(productVariant.id, ids.z37))
+    await db.ownerDb.insert(saleOrderLine).values({
+      storeId,
+      orderId: order!.id,
+      position: 0,
+      productId: variant!.productId,
+      variantId: ids.z37,
+      productName: "Zapatilla urbana",
+      variantName: "37",
+      sku: "ZAP-37",
+      quantity: 1,
+      listUnitCents: 12900,
+      autoUnitCents: 12900,
+      floorUnitCents: 12900,
+      unitCents: 12900,
+    })
+    await db.ownerDb.insert(orderPayment).values({
+      storeId,
+      orderId: order!.id,
+      kind: "link",
+      status: "confirmado",
+      amountCents: 14100,
+      methodName: "Link de pago",
+      methodType: "68",
+      provider: "mercadopago",
+      providerRef: ref,
+      reviewedAt: new Date(),
+    })
+    await db.ownerDb
+      .insert(orderEvent)
+      .values({ storeId, orderId: order!.id, actorUserId: "u-rosa", action: "entregado" })
+    const kase = (
+      await ask(order!.id, {
+        kind: "devolucion",
+        motive: "no_quiere",
+        way: "agencia",
+        agency: "Shalom",
+        wants: "medio",
+        returns: [{ variantId: ids.z37, quantity: 1 }],
+      })
+    ).json.case as Json
+    await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})
+    await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, { tracking: "SH-55120" })
+    await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+      lines: [{ variantId: ids.z37, outcome: "vender" }],
+    })
+    return kase.id as string
+  }
+
+  it("con la pasarela, «Aprobar la devolución» la hace sola, una vez; si no se sabe, no la repite a ciegas", async () => {
+    await db.ownerDb
+      .insert(storePaymentLink)
+      .values({
+        storeId,
+        provider: "mercadopago",
+        accessTokenEnc: sealSecret(linkDeps.secretsKey!, storeId, "token-de-la-tienda"),
+        mode: "real",
+        hint: "7777",
+        connectedBy: "u-rosa",
+      })
+      .onConflictDoNothing()
+    const renata = await paidByLink("Renata Flores", "pay-renata")
+    expect((await caseOf(renata)).toDo).toMatchObject({
+      kind: "devolver",
+      label: "Aprobar la devolución",
+    })
+    // Se cortó: no se sabe si la hizo. Queda en duda, sin anotar nada y sin volver a pedirla sola.
+    gateway.answer = "se_corta"
+    const unsure = await call("lucia", "POST", `${base}/vueltas/${renata}/devolver`, {
+      via: "pasarela",
+    })
+    expect(unsure.status).toBe(200)
+    expect(unsure.json.case).toMatchObject({ state: "revisado", refund: { attempt: "en_duda" } })
+    expect(gateway.refunds).toHaveLength(1)
+    // Mientras está en duda, no se devuelve también a mano.
+    expect(
+      (await call("lucia", "POST", `${base}/vueltas/${renata}/devolver`, { via: "medio" })).status,
+    ).toBe(409)
+    // La persona la vuelve a pedir: la misma clave, así el proveedor no devuelve dos veces.
+    gateway.answer = "hecha"
+    const done = await call("lucia", "POST", `${base}/vueltas/${renata}/devolver`, {
+      via: "pasarela",
+    })
+    expect(done.json.case).toMatchObject({ state: "cerrado", refund: null })
+    expect(gateway.refunds).toHaveLength(2)
+    expect(gateway.refunds[0]).toEqual(gateway.refunds[1])
+    expect(gateway.refunds[0]).toMatchObject({ paymentRef: "pay-renata", amountCents: 12900 })
+    const exchange = await orderOf(done.json.case.exchange.id)
+    expect(exchange.refunds).toEqual([
+      expect.objectContaining({ amountCents: 12900, methodName: "Link de pago" }),
+    ])
+    expect(
+      (await call("lucia", "POST", `${base}/vueltas/${renata}/devolver`, { via: "pasarela" }))
+        .status,
+    ).toBe(409)
+    expect(gateway.refunds).toHaveLength(2)
+  })
+
+  it("en duda, si en su panel se ve que salió, se anota sin volver a pedirla", async () => {
+    const vale = await paidByLink("Valeria Ríos", "pay-valeria")
+    gateway.answer = "en_duda"
+    await call("lucia", "POST", `${base}/vueltas/${vale}/devolver`, { via: "pasarela" })
+    const calls = gateway.refunds.length
+    const confirmed = await call("lucia", "POST", `${base}/vueltas/${vale}/devolver`, {
+      via: "pasarela",
+      confirmed: true,
+    })
+    expect(confirmed.json.case).toMatchObject({ state: "cerrado" })
+    expect(gateway.refunds).toHaveLength(calls)
+    gateway.answer = "hecha"
   })
 })
 

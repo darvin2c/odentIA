@@ -4,6 +4,9 @@ import {
   type Db,
   NOT_EXCHANGED,
   orderEvent,
+  orderPayment,
+  orderRefund,
+  type PaymentLinkProvider,
   PHOTO_TYPES,
   type PhotoType,
   RETURN_CASE_KINDS,
@@ -22,16 +25,19 @@ import {
   storeDeliveryMethod,
   storeReturnPolicy,
 } from "@gestoria/db"
-import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { agentName, GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
-import { createExchangeIn, takePrices } from "./cambios.js"
+import { createExchangeIn, recordRefundIn, takePrices } from "./cambios.js"
 import type { Person } from "./cuenta.js"
 import { formatMoney } from "./dinero.js"
 import { deliveryPriceOf } from "./entregas.js"
 import { dayIn, storeClockIn } from "./hora.js"
+import { LINK_REVOKED, type LinkRefund } from "./link-de-pago.js"
+import { linkStateIn, linkTokenIn } from "./pasarela.js"
 import {
   dayText,
+  type LinkDeps,
   lockOrder,
   logEvent,
   notifyCustomer,
@@ -42,6 +48,7 @@ import {
   storeRow,
   uuidOr404,
   variantPrices,
+  withLinkToken,
 } from "./pedidos.js"
 import { can, type StoreSeat } from "./permisos.js"
 import {
@@ -63,6 +70,7 @@ import { autoUnitCents, floorUnitCents } from "./precio.js"
 import { balanceIn } from "./saldo.js"
 import { creditWords, leaveCreditIn } from "./saldo-a-favor.js"
 import { courierNamesIn, slotLabel } from "./repartidores.js"
+import { openSecret } from "./secretos.js"
 import { recordReturn } from "./stock.js"
 import { inStore, StoreError } from "./tiendas.js"
 
@@ -2046,4 +2054,274 @@ export async function casePhoto(
   return inStore(appDb, person, storeId, "ventas.atender", (tx) =>
     casePhotoIn(tx, storeId, caseId, photoId),
   )
+}
+
+/* ------------------------------------------------------------- devolver el dinero */
+
+export const caseRefundInput = z.object({
+  /** «Ya lo devolví» (la persona lo devolvió desde su app) o «Aprobar la devolución» (la pasarela). */
+  via: z.enum(["medio", "pasarela"]),
+  /** «Ya lo devolví»: con qué medio de la tienda; vacío, el del pedido. */
+  methodId: z
+    .union([z.uuid("Elige con qué lo devolviste"), z.literal("")])
+    .nullish()
+    .transform((value) => value || null),
+  /**
+   * La pasarela no respondió y en su panel se ve que la devolución salió: se anota sin volver a
+   * pedirla. Sin esto, «Aprobar la devolución» la pide otra vez con la misma clave (no devuelve dos
+   * veces).
+   */
+  confirmed: z.boolean().default(false),
+})
+
+/** Lo que pide devolver el dinero de un caso: que toque (la política y el saldo único) y el pedido. */
+async function refundableIn(tx: Db, storeId: string, kase: CaseRow) {
+  const check = kase.terms as PolicyCheck | null
+  if (!kase.exchangeOrderId || !moneyDue(kase, check)) throw caseStateError(kase)
+  const exchange = await lockOrder(tx, storeId, kase.exchangeOrderId)
+  const { overCents } = await balanceIn(tx, exchange)
+  if (overCents === 0)
+    throw new StoreError(
+      409,
+      "NOTHING_OVER",
+      "Ya no hay nada que devolver en este cambio. Recarga para verlo.",
+    )
+  return { exchange, overCents }
+}
+
+/** El pago por la pasarela del pedido entregado: el que se devuelve. */
+async function gatewayPaymentIn(tx: Db, orderId: string) {
+  const [payment] = await tx
+    .select()
+    .from(orderPayment)
+    .where(
+      and(
+        eq(orderPayment.orderId, orderId),
+        eq(orderPayment.kind, "link"),
+        eq(orderPayment.status, "confirmado"),
+        isNotNull(orderPayment.provider),
+        isNotNull(orderPayment.providerRef),
+      ),
+    )
+    .orderBy(desc(orderPayment.createdAt))
+    .limit(1)
+  return payment ?? null
+}
+
+/** El dinero ya volvió: queda en su historia, se le avisa y, si ya se revisó, se cierra. */
+async function refundedIn(
+  tx: Db,
+  storeId: string,
+  actor: string,
+  kase: CaseRow,
+  cents: number,
+  via: { gateway: boolean; method: string },
+) {
+  const original = await orderIn(tx, storeId, kase.orderId)
+  const { currency } = await storeRow(tx, storeId)
+  const n = original.customerName.trim().split(/\s+/)[0] ?? ""
+  await logStep(tx, kase, actor, "dinero_devuelto", {
+    monto: cents,
+    medio: via.method,
+    ...(via.gateway ? { pasarela: true } : {}),
+  })
+  await tellCustomer(
+    tx,
+    original,
+    actor,
+    currency,
+    `${n}, te devolvimos ${formatMoney(cents, currency)} por ${via.gateway ? "tu tarjeta" : via.method}.${via.gateway ? " En tu tarjeta puede tardar unos días en verse." : ""} ¡Gracias por tu paciencia!`,
+  )
+  // Lo que se devolvió antes de revisar (si la política lo dice) se cierra al revisar.
+  if (kase.state === "revisado") await closeCaseIn(tx, kase, actor, "cerrado")
+}
+
+/**
+ * Devolver el dinero de un caso (decisiones 20 y 21; dinero), siempre una persona y cuando la política
+ * dice (después de recibir y revisar, por omisión), por lo que sobra en el saldo único:
+ *
+ * - «Ya lo devolví»: con Yape o Plin, la persona lo devuelve desde su app y lo anota. gestorIA no
+ *   mueve ese dinero.
+ * - «Aprobar la devolución»: con la pasarela, la devuelve ella sola. Se pide fuera de la transacción
+ *   y con una clave por caso (el proveedor no devuelve dos veces lo mismo). Si no se sabe si salió
+ *   (se cortó o tardó), no se vuelve a pedir sola: queda «en duda» hasta que la persona mira su panel
+ *   y dice que salió (`confirmed`) o la vuelve a pedir.
+ */
+export async function refundCase(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  caseId: string,
+  input: z.infer<typeof caseRefundInput>,
+  link: LinkDeps,
+  now = new Date(),
+) {
+  if (input.via === "medio" || input.confirmed)
+    return inStore(appDb, person, storeId, "pagos.confirmar", async (tx, seat) => {
+      const kase = await caseIn(tx, storeId, caseId, true)
+      if (
+        input.via === "medio" &&
+        (kase.refundAttempt === "enviando" || kase.refundAttempt === "en_duda")
+      )
+        throw new StoreError(
+          409,
+          "REFUND_PENDING",
+          "La pasarela está devolviendo este dinero, o no se sabe si lo devolvió: míralo en tu panel antes de devolverlo tú.",
+        )
+      if (input.confirmed && kase.refundAttempt !== "en_duda")
+        throw new StoreError(
+          409,
+          "CASE_STATE",
+          "Esta devolución no está en duda. Recarga para verla.",
+        )
+      const { exchange, overCents } = await refundableIn(tx, storeId, kase)
+      const payment = input.confirmed ? await gatewayPaymentIn(tx, kase.orderId) : null
+      if (input.confirmed && !payment) throw caseStateError(kase)
+      await recordRefundIn(
+        tx,
+        storeId,
+        person.userId,
+        exchange.id,
+        { amountCents: overCents, methodId: input.methodId },
+        payment
+          ? {
+              provider: payment.provider as PaymentLinkProvider,
+              ref: null,
+              methodName: payment.methodName,
+              methodType: payment.methodType,
+            }
+          : null,
+      )
+      if (payment)
+        await tx
+          .update(returnCase)
+          .set({ refundAttempt: null, refundAttemptNote: null, updatedAt: new Date() })
+          .where(eq(returnCase.id, kase.id))
+      const [refund] = await tx
+        .select({ method: orderRefund.methodName })
+        .from(orderRefund)
+        .where(eq(orderRefund.orderId, exchange.id))
+        .orderBy(desc(orderRefund.createdAt))
+        .limit(1)
+      await refundedIn(tx, storeId, person.userId, kase, overCents, {
+        gateway: Boolean(payment),
+        method: refund?.method ?? "su medio",
+      })
+      return caseDetailIn(tx, storeId, caseId, seat, now)
+    })
+
+  // Con la pasarela: lo que se pide, en su transacción; la llamada, fuera.
+  const prepared = await inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+    const kase = await caseIn(tx, storeId, caseId, true)
+    if (
+      kase.refundAttempt === "enviando" &&
+      kase.refundAttemptAt &&
+      now.getTime() - kase.refundAttemptAt.getTime() < 10 * 60_000
+    )
+      throw new StoreError(409, "REFUND_PENDING", "La pasarela ya está devolviendo este dinero.")
+    const { exchange, overCents } = await refundableIn(tx, storeId, kase)
+    const payment = await gatewayPaymentIn(tx, kase.orderId)
+    if (!payment?.providerRef)
+      throw new StoreError(
+        409,
+        "NOT_BY_GATEWAY",
+        "Esta compra no se pagó por la pasarela: devuélvelo desde tu app y toca «Ya lo devolví».",
+      )
+    const state = await linkStateIn(tx, storeId)
+    const provider = payment.provider as PaymentLinkProvider
+    const adapter = link.adapters[provider]
+    if (!state?.usable || !link.secretsKey || !adapter?.refund)
+      throw new StoreError(
+        409,
+        "LINK_NOT_CONNECTED",
+        "La pasarela no puede devolverlo ahora: devuélvelo desde tu panel de Mercado Pago y toca «Ya lo devolví».",
+      )
+    await tx
+      .update(returnCase)
+      .set({
+        refundAttempt: "enviando",
+        refundAttemptAt: now,
+        refundAttemptNote: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(returnCase.id, kase.id))
+    await logStep(tx, kase, person.userId, "devolucion_pedida", { monto: overCents })
+    const { currency } = await storeRow(tx, storeId)
+    return {
+      exchangeId: exchange.id,
+      overCents,
+      currency,
+      provider,
+      secretsKey: link.secretsKey,
+      refund: adapter.refund.bind(adapter),
+      payment: {
+        ref: payment.providerRef,
+        methodName: payment.methodName,
+        methodType: payment.methodType,
+      },
+      sealed: await linkTokenIn(tx, storeId),
+    }
+  })
+  let result: LinkRefund
+  try {
+    const token = openSecret(prepared.secretsKey, storeId, prepared.sealed)
+    // Si el proveedor ya no reconoce el token, la pasarela queda «sin permiso» (`withLinkToken`).
+    result = await withLinkToken(link, storeId, prepared.sealed, () =>
+      prepared.refund(token, prepared.payment.ref, {
+        amountCents: prepared.overCents,
+        currency: prepared.currency,
+        idempotencyKey: `gestoria-devolucion-${caseId}`,
+      }),
+    )
+  } catch (error) {
+    // Un token que el proveedor ya no reconoce es un no: no devolvió nada. Lo demás no se sabe.
+    result =
+      error instanceof StoreError && error.code === LINK_REVOKED
+        ? { kind: "rechazada", message: error.message }
+        : { kind: "en_duda", message: "No se pudo hablar con la pasarela." }
+  }
+  return inStore(appDb, person, storeId, "pagos.confirmar", async (tx, seat) => {
+    const kase = await caseIn(tx, storeId, caseId, true)
+    if (result.kind === "hecha") {
+      // El dinero ya salió: se anota aunque entre medio alguien haya anotado otra devolución.
+      await recordRefundIn(
+        tx,
+        storeId,
+        person.userId,
+        prepared.exchangeId,
+        { amountCents: prepared.overCents, methodId: null },
+        {
+          provider: prepared.provider,
+          ref: result.ref,
+          methodName: prepared.payment.methodName,
+          methodType: prepared.payment.methodType,
+        },
+        { strict: false },
+      )
+      await tx
+        .update(returnCase)
+        .set({ refundAttempt: null, refundAttemptNote: null, updatedAt: new Date() })
+        .where(eq(returnCase.id, kase.id))
+      await refundedIn(tx, storeId, person.userId, kase, prepared.overCents, {
+        gateway: true,
+        method: prepared.payment.methodName,
+      })
+    } else {
+      await tx
+        .update(returnCase)
+        .set({
+          refundAttempt: result.kind === "rechazada" ? "rechazada" : "en_duda",
+          refundAttemptNote:
+            result.kind === "en_duda"
+              ? `${result.message} Revisa en tu panel si la devolución salió: si salió, dilo aquí; si no, vuelve a pedirla.`
+              : result.message,
+          updatedAt: new Date(),
+        })
+        .where(eq(returnCase.id, kase.id))
+      await logStep(tx, kase, person.userId, `devolucion_${result.kind}`, {
+        motivo: result.message,
+      })
+    }
+    return caseDetailIn(tx, storeId, caseId, seat, now)
+  })
 }

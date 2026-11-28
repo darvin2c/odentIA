@@ -33,6 +33,9 @@ export function fakeMercadoPago(options: {
   const links = new Map<string, { reference: string; cents: number; notificationURL: string }>()
   const payments = new Map<string, LinkPayment>()
   let nextPayment = 5000
+  /** Las devoluciones, por su clave: el proveedor no devuelve dos veces lo mismo. */
+  const refunds = new Map<string, { ref: string; paymentRef: string; cents: number }>()
+  let nextRefund = 9000
 
   const adapter: LinkAdapter = {
     authorizeURL(app, state) {
@@ -80,6 +83,22 @@ export function fakeMercadoPago(options: {
     },
     async payment(_token, ref) {
       return payments.get(ref) ?? null
+    },
+    // Devolver un pago (cambios y devoluciones): con la misma clave, la misma devolución, como el
+    // proveedor; nunca más de lo que se pagó.
+    async refund(_token, paymentRef, input) {
+      const payment = payments.get(paymentRef)
+      if (!payment?.approved) return { kind: "rechazada", message: "Ese pago no existe." }
+      const done = refunds.get(input.idempotencyKey)
+      if (done) return { kind: "hecha", ref: done.ref }
+      const back = [...refunds.values()]
+        .filter((r) => r.paymentRef === paymentRef)
+        .reduce((total, r) => total + r.cents, 0)
+      if (back + input.amountCents > payment.amountCents)
+        return { kind: "rechazada", message: "Es más de lo que se pagó." }
+      const ref = String(nextRefund++)
+      refunds.set(input.idempotencyKey, { ref, paymentRef, cents: input.amountCents })
+      return { kind: "hecha", ref }
     },
   }
 

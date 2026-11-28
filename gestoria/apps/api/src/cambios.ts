@@ -3,6 +3,8 @@ import {
   type DeliveryZone,
   orderRefund,
   type PaymentCollection,
+  type PaymentLinkProvider,
+  type PaymentTypeCode,
   saleOrder,
   saleOrderLine,
   saleOrderReturn,
@@ -668,56 +670,86 @@ export async function recordRefund(
 ) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
-    const order = await lockOrder(tx, storeId, orderId)
-    if (order.state === "anulado") throw stateError(order)
-    const { currency } = await storeRow(tx, storeId)
-    const money = (cents: number) => formatMoney(cents, currency)
-    const { overCents } = await balanceIn(tx, order)
-    if (overCents === 0)
-      throw new StoreError(
-        409,
-        "NOTHING_OVER",
-        `El pedido ${pad(order.number)} no tiene nada que devolver. Recarga para verlo.`,
-      )
-    if (input.amountCents > overCents)
-      throw new StoreError(
-        400,
-        "VALIDATION_ERROR",
-        `Sobran ${money(overCents)}: no devuelvas más`,
-        {
-          amountCents: `Sobran ${money(overCents)}: no devuelvas más`,
-        },
-      )
+    await recordRefundIn(tx, storeId, person.userId, orderId, input)
+    return orderDetailIn(tx, storeId, orderId)
+  })
+}
+
+/**
+ * Anota lo devuelto en la transacción de la tienda (dinero): lo que la persona devolvió desde su app
+ * (con su medio) o lo que devolvió la pasarela (`gateway`, con su número de devolución). No más de lo
+ * que sobra (el saldo único).
+ */
+export async function recordRefundIn(
+  tx: Db,
+  storeId: string,
+  actorUserId: string,
+  orderId: string,
+  input: z.infer<typeof refundInput>,
+  gateway: {
+    provider: PaymentLinkProvider
+    ref: string | null
+    methodName: string
+    methodType: PaymentTypeCode
+  } | null = null,
+  /** `strict: false`: lo que la pasarela ya devolvió se anota aunque ya no sobre (el dinero salió). */
+  options: { strict?: boolean } = {},
+) {
+  const order = await lockOrder(tx, storeId, orderId)
+  const strict = options.strict !== false
+  if (order.state === "anulado" && strict) throw stateError(order)
+  const { currency } = await storeRow(tx, storeId)
+  const money = (cents: number) => formatMoney(cents, currency)
+  const { overCents } = await balanceIn(tx, order)
+  if (strict && overCents === 0)
+    throw new StoreError(
+      409,
+      "NOTHING_OVER",
+      `El pedido ${pad(order.number)} no tiene nada que devolver. Recarga para verlo.`,
+    )
+  if (strict && input.amountCents > overCents)
+    throw new StoreError(400, "VALIDATION_ERROR", `Sobran ${money(overCents)}: no devuelvas más`, {
+      amountCents: `Sobran ${money(overCents)}: no devuelvas más`,
+    })
+  let method: { name: string; typeCode: PaymentTypeCode }
+  if (gateway) method = { name: gateway.methodName, typeCode: gateway.methodType }
+  else {
     const methods = await tx
       .select()
       .from(storePaymentMethod)
       .where(eq(storePaymentMethod.storeId, storeId))
       .orderBy(asc(storePaymentMethod.createdAt))
-    const method = input.methodId
+    const found = input.methodId
       ? methods.find((m) => m.id === input.methodId && m.isActive)
       : (methods.find((m) => m.id === order.paymentMethodId && m.isActive) ??
         methods.find((m) => m.isActive && m.collection !== "link"))
-    if (!method)
+    if (!found)
       throw new StoreError(400, "VALIDATION_ERROR", "Elige con qué lo devolviste", {
         methodId: "Elige con qué lo devolviste",
       })
-    await tx.insert(orderRefund).values({
-      storeId,
-      orderId,
-      amountCents: input.amountCents,
-      methodName: method.name,
-      methodType: method.typeCode,
-      createdBy: person.userId,
-    })
-    const left = overCents - input.amountCents
-    await logEvent(tx, storeId, orderId, person.userId, "dinero_devuelto", {
-      monto: input.amountCents,
-      medio: method.name,
-      moneda: currency,
-      ...(left > 0 ? { porDevolver: left } : {}),
-    })
-    return orderDetailIn(tx, storeId, orderId)
+    method = { name: found.name, typeCode: found.typeCode }
+  }
+  await tx.insert(orderRefund).values({
+    storeId,
+    orderId,
+    amountCents: input.amountCents,
+    methodName: method.name,
+    methodType: method.typeCode,
+    ...(gateway?.ref ? { provider: gateway.provider, providerRef: gateway.ref } : {}),
+    createdBy: actorUserId,
   })
+  const left = overCents - input.amountCents
+  await logEvent(tx, storeId, orderId, actorUserId, "dinero_devuelto", {
+    monto: input.amountCents,
+    medio: method.name,
+    moneda: currency,
+    ...(gateway ? { pasarela: gateway.provider } : {}),
+    ...(left > 0 ? { porDevolver: left } : {}),
+    ...(left < 0
+      ? { porRevisar: `Se devolvió ${money(-left)} más de lo que sobraba: revísalo en la pasarela` }
+      : {}),
+  })
+  return { left }
 }
 
 /**

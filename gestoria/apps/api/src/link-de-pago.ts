@@ -47,6 +47,16 @@ export interface LinkPayment {
   currency: string
 }
 
+/**
+ * Lo que respondió el proveedor al pedirle devolver un pago (dinero): la hizo (con su número), no la
+ * hizo (con por qué), o no se sabe (se cortó, tardó o respondió con un error suyo). Lo que no se sabe
+ * no se vuelve a pedir a ciegas: lo mira una persona en su panel.
+ */
+export type LinkRefund =
+  | { kind: "hecha"; ref: string }
+  | { kind: "rechazada"; message: string }
+  | { kind: "en_duda"; message: string }
+
 export type LinkNotification =
   | { kind: "ignorar" }
   | { kind: "firma_invalida" }
@@ -98,6 +108,16 @@ export interface LinkAdapter {
   ): LinkNotification
   /** El pago, leído del proveedor; null si su cuenta no lo conoce. */
   payment(accessToken: string, ref: string): Promise<LinkPayment | null>
+  /**
+   * Devuelve todo o una parte de un pago aprobado (cambios y devoluciones, dinero). Con la misma
+   * clave el proveedor no devuelve dos veces. Un proveedor que no devuelve solo no lo tiene: la
+   * tienda lo devuelve desde su panel y lo anota.
+   */
+  refund?(
+    accessToken: string,
+    paymentRef: string,
+    input: { amountCents: number; currency: string; idempotencyKey: string },
+  ): Promise<LinkRefund>
 }
 
 export type LinkAdapters = Record<PaymentLinkProvider, LinkAdapter>
@@ -334,6 +354,44 @@ export function mercadoPago(fetcher: typeof fetch = fetch): LinkAdapter {
           return { kind: "firma_invalida" }
       }
       return { kind: "pago", ref: raw }
+    },
+    async refund(accessToken, paymentRef, input) {
+      const digits = fractionDigits(input.currency)
+      let response: Response
+      try {
+        response = await fetcher(`${API}/v1/payments/${encodeURIComponent(paymentRef)}/refunds`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${accessToken}`,
+            "content-type": "application/json",
+            // Con la misma clave Mercado Pago no devuelve dos veces (un reintento tras un corte).
+            "x-idempotency-key": input.idempotencyKey,
+          },
+          body: JSON.stringify({ amount: input.amountCents / 10 ** digits }),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        })
+      } catch {
+        // Se cortó o tardó: no se sabe si la hizo.
+        return { kind: "en_duda", message: "Mercado Pago no respondió a tiempo." }
+      }
+      if (response.status === 401) throw revokedError()
+      const body = (await response.json().catch(() => ({}))) as {
+        id?: number | string
+        status?: string
+        message?: string
+      }
+      if (response.status >= 500)
+        return { kind: "en_duda", message: "Mercado Pago respondió con un error suyo." }
+      if (!response.ok)
+        return {
+          kind: "rechazada",
+          message: "Mercado Pago no hizo la devolución: revisa el pago en tu panel.",
+        }
+      if (body.status === "rejected" || body.status === "cancelled")
+        return { kind: "rechazada", message: "Mercado Pago rechazó la devolución." }
+      if (body.id === undefined)
+        return { kind: "en_duda", message: "Mercado Pago no dijo el número de la devolución." }
+      return { kind: "hecha", ref: String(body.id) }
     },
     async payment(accessToken, ref) {
       const response = await call(accessToken, `/v1/payments/${encodeURIComponent(ref)}`)

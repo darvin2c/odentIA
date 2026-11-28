@@ -136,10 +136,12 @@ import {
   caseInput,
   casePhoto,
   caseReceiveInput,
+  caseRefundInput,
   caseReviewInput,
   decideCase,
   previewReturnPolicy,
   receiveCase,
+  refundCase,
   requestCase,
   returnPolicyScreen,
   reviewCase,
@@ -1024,6 +1026,12 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, caseReviewInput)
     const { id, caseId } = c.req.param()
     return c.json({ case: await reviewCase(deps.appDb, c.get("person"), id, caseId, input) })
+  })
+  // El dinero (decisiones 20 y 21): «Ya lo devolví» o «Aprobar la devolución» por la pasarela.
+  app.post("/api/tiendas/:id/vueltas/:caseId/devolver", async (c) => {
+    const input = await bodyOf(c, caseRefundInput)
+    const { id, caseId } = c.req.param()
+    return c.json({ case: await refundCase(deps.appDb, c.get("person"), id, caseId, input, link) })
   })
   // La foto de la falla (la manda la clienta) o la del recojo: el contenido tal cual, mirado por
   // sus primeros bytes como las capturas.
