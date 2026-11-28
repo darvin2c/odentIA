@@ -10,31 +10,27 @@ import {
 import { type KeyboardEvent, useRef, useState } from "react"
 import {
   applyKey,
-  type Capture,
   type CaptureKey,
+  COLUMNS,
   DEMO_AGE,
   DEMO_INPUTS,
   DEMO_TOOTH,
   demoMouth,
   FACES,
   FIELDS,
+  fieldIndex,
+  fieldWords,
+  ROW_WORDS,
   siteOf,
+  startCapture,
 } from "./perio-demo-data"
 import "./perio-capture.css"
-
-const start = (): Capture => ({
-  tooth: demoMouth().find((tooth) => tooth.toothNumber === DEMO_TOOTH)!,
-  cursor: 0,
-  minus: false,
-  tens: false,
-  last: null,
-})
 
 const signed = (value: number) => (value < 0 ? `−${-value}` : String(value))
 const percent = (value: number | null) => (value === null ? "Sin datos" : `${value} %`)
 
 /** La tecla de la captura que corresponde a una del teclado; null si no es suya. */
-function keyOf(event: KeyboardEvent, cursor: number): CaptureKey | null {
+function keyOf(event: KeyboardEvent): CaptureKey | null {
   if (event.ctrlKey || event.metaKey || event.altKey) return null
   if (/^[0-9]$/.test(event.key)) return { kind: "digit", value: Number(event.key) }
   switch (event.key) {
@@ -47,13 +43,13 @@ function keyOf(event: KeyboardEvent, cursor: number): CaptureKey | null {
     case "Delete":
       return { kind: "back" }
     case "ArrowLeft":
-      return { kind: "move", to: cursor - 1 }
+      return { kind: "arrow", to: "left" }
     case "ArrowRight":
-      return { kind: "move", to: cursor + 1 }
+      return { kind: "arrow", to: "right" }
     case "ArrowUp":
-      return { kind: "move", to: cursor - 3 }
+      return { kind: "arrow", to: "up" }
     case "ArrowDown":
-      return { kind: "move", to: cursor + 3 }
+      return { kind: "arrow", to: "down" }
     case "s":
     case "S":
       return { kind: "bleeding" }
@@ -79,7 +75,7 @@ const PAD: Array<{ label: string; key: CaptureKey; name?: string }> = [
 ]
 
 export default function PerioCapture() {
-  const [capture, setCapture] = useState<Capture>(start)
+  const [capture, setCapture] = useState(startCapture)
   const cells = useRef<Array<HTMLButtonElement | null>>([])
   const { tooth, cursor } = capture
   const teeth = demoMouth().map((each) => (each.toothNumber === DEMO_TOOTH ? tooth : each))
@@ -95,7 +91,7 @@ export default function PerioCapture() {
   const worst = summary.worstInterdentalLoss
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const key = keyOf(event, cursor)
+    const key = keyOf(event)
     if (!key) return
     event.preventDefault()
     const next = applyKey(capture, key)
@@ -111,10 +107,10 @@ export default function PerioCapture() {
         <div className="pc-card" onKeyDown={onKeyDown}>
           <b className="pc-title">Pieza {DEMO_TOOTH}</b>
           {FACES.map((face, faceIndex) => (
-            <fieldset key={face.words} className="pc-face">
-              <legend>{face.words === "por fuera" ? "Por fuera" : "Por dentro"}</legend>
+            <fieldset key={face.name} className="pc-face">
+              <legend>{face.name}</legend>
               <span />
-              {face.columns.map((column) => (
+              {COLUMNS.map((column) => (
                 <span key={column} className="pc-col" aria-hidden="true">
                   {column}
                 </span>
@@ -122,31 +118,35 @@ export default function PerioCapture() {
               {(["depth", "recession"] as const).map((row) => (
                 <div key={row} className="pc-row">
                   <span className="pc-k" aria-hidden="true">
-                    {row === "depth" ? "Sondaje" : "Recesión"}
+                    {ROW_WORDS[row]}
                   </span>
-                  {FIELDS.map((field, index) => {
-                    if (field.face !== faceIndex || field.row !== row) return null
+                  {COLUMNS.map((column, columnIndex) => {
+                    const index = fieldIndex(faceIndex, row, columnIndex)
+                    const field = FIELDS[index]!
                     const site = siteOf(field)
                     const value = (row === "depth" ? tooth.probingDepth : tooth.recession)[site]
-                    const column = face.columns[field.column]
                     const bleeds = row === "depth" && tooth.bleeding[site]
                     const pus = row === "depth" && tooth.suppuration[site]
+                    const deep = row === "depth" && (value ?? 0) >= 4
+                    const said = value == null ? "sin medir" : `${value} mm`
                     return (
                       <button
-                        key={`${field.face}-${field.row}-${field.column}`}
+                        key={column}
                         ref={(element) => {
                           cells.current[index] = element
                         }}
                         type="button"
-                        className={`pc-cell${index === cursor ? " on" : ""}${row === "depth" && (value ?? 0) >= 4 ? " deep" : ""}`}
+                        className={`pc-cell${index === cursor ? " on" : ""}${deep ? " deep" : ""}`}
                         tabIndex={index === cursor ? 0 : -1}
                         aria-current={index === cursor ? "true" : undefined}
-                        aria-label={`${face.words}, ${column}, ${row === "depth" ? "sondaje" : "recesión"}: ${value === null ? "sin medir" : `${value} mm`}${bleeds ? ", sangra" : ""}${pus ? ", supura" : ""}`}
-                        onClick={() =>
+                        aria-label={`${fieldWords(field)}: ${said}${bleeds ? ", sangra" : ""}${pus ? ", supura" : ""}`}
+                        onClick={(event) => {
+                          // Safari no enfoca un botón al tocarlo, y el teclado se escribe sobre él.
+                          event.currentTarget.focus({ preventScroll: true })
                           setCapture((now) => applyKey(now, { kind: "move", to: index }))
-                        }
+                        }}
                       >
-                        {value === null ? "·" : signed(value ?? 0)}
+                        {value == null ? "·" : signed(value)}
                         {bleeds ? <i className="pc-bleed" /> : null}
                         {pus ? <i className="pc-pus" /> : null}
                       </button>
@@ -164,7 +164,7 @@ export default function PerioCapture() {
                   return (
                     <span key={site} className="pc-loss">
                       <span className="sr-only">
-                        Pérdida de inserción {face.words}, {face.columns[column]}:{" "}
+                        Pérdida de inserción, {face.name}, {COLUMNS[column]}:{" "}
                       </span>
                       {loss ?? "·"}
                     </span>
@@ -193,12 +193,15 @@ export default function PerioCapture() {
               </button>
             ))}
           </div>
+          <p className="sr-only" role="status">
+            {capture.say}
+          </p>
           <p className="pc-help">
             Con el teclado: 0 a 9, la medida; + y la segunda cifra, de 10 a 15; − recesión negativa;
             S sangra; P supura; ⌫ borra; las flechas se mueven.
           </p>
         </div>
-        <div className="pc-side" aria-live="polite">
+        <div className="pc-side">
           <dl className="pc-tiles">
             <div>
               <dt>Sangrado al sondaje</dt>
@@ -228,7 +231,7 @@ export default function PerioCapture() {
             </ul>
             <span className="pc-proposal-note">Tú la confirmas o la cambias.</span>
           </div>
-          <button type="button" className="pc-reset" onClick={() => setCapture(start())}>
+          <button type="button" className="pc-reset" onClick={() => setCapture(startCapture())}>
             Volver al ejemplo
           </button>
           <p className="pc-help">

@@ -120,7 +120,8 @@ function Tooth({ tooth, findings }: { tooth: number; findings?: ArchFindings }) 
           ))}
         </g>
       ) : null}
-      {has("corona") ? <rect {...CROWN_SQUARE} fill="none" stroke={BLUE} strokeWidth={1} /> : null}
+      {/* El implante repone la pieza: de arriba se ve como una corona, igual que en la app. */}
+      {has("corona") || has("implante") ? <rect {...CROWN_SQUARE} fill="none" stroke={BLUE} strokeWidth={1} /> : null}
       {/* El conducto tratado: la línea vertical sobre la pieza, como en la app. */}
       {has("endodoncia") ? <line x1={12} y1={2.8} x2={12} y2={13.2} stroke={BLUE} strokeWidth={1} /> : null}
       {/* El diente que sale: la flecha en zigzag azul, como en la hoja. */}

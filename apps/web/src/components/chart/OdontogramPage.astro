@@ -6,7 +6,6 @@
 import { FDI_ADULT, FDI_CHILD, FINDINGS, toothNameOf } from "@odentia/dental"
 import Base from "../../layouts/Base.astro"
 import { breadcrumbJsonLd, faqJsonLd } from "../../lib/faq"
-import cie10 from "../../lib/guides/cie10-odontologia.json"
 import { PAGES } from "../../lib/pages-data"
 import { ctaOf } from "../../lib/site"
 import CtaBand from "../CtaBand.astro"
@@ -14,7 +13,8 @@ import ChildChartPreview from "../clinical/ChildChartPreview"
 import Faq from "../Faq.astro"
 import TopicGuides from "../guides/TopicGuides.astro"
 import OdontogramArch from "../odontogram/OdontogramArch"
-import { DEMO_FINDINGS, EXAMPLE_MOUTH } from "./demo-findings"
+import { DEMO_DIAGNOSES } from "./demo-diagnoses"
+import { EXAMPLE_MOUTH } from "./demo-findings"
 import ToothDemo from "./ToothDemo"
 import "./chart-page.css"
 
@@ -26,13 +26,6 @@ const jsonLd = [breadcrumbJsonLd(Astro.site, trail), faqJsonLd(page.faq!)]
 const names = Object.fromEntries(
   [...FDI_ADULT, ...FDI_CHILD].map((tooth) => [tooth, toothNameOf(tooth)]),
 )
-const codes = Object.values(DEMO_FINDINGS).flatMap((finding) =>
-  finding.diagnosis ? [finding.diagnosis] : [],
-)
-const diagnoses = Object.fromEntries(
-  cie10.codes.filter((item) => codes.includes(item.code)).map((item) => [item.code, item.title]),
-)
-
 // Cómo se escribe en la clínica y el hallazgo que encuentra (`finding-search.ts` de la app).
 const WORDS = [
   ["resina, curación, obturación", "Restauración definitiva"],
@@ -104,7 +97,7 @@ const daily = [
         <span class="tag">[ Tócalo aquí ]</span>
         <h2 class="cx-h2">Toca una pieza. Míralo desde arriba y de frente.</h2>
       </div>
-      <ToothDemo client:visible names={names} diagnoses={diagnoses} />
+      <ToothDemo client:visible names={names} diagnoses={DEMO_DIAGNOSES} />
     </div>
   </section>
 
@@ -130,7 +123,7 @@ const daily = [
       </div>
       <ol class="cx-grid">
         <li class="cx-item"><span class="cx-step">1 · Lo que ves</span><h3>Pieza 36 · oclusal</h3><span class="cx-tagline red">Caries de dentina</span></li>
-        <li class="cx-item"><span class="cx-step">2 · El diagnóstico propuesto</span><h3>K02.1 · {diagnoses["K02.1"]}</h3><p>«Presuntivo hasta que lo confirmes.»</p></li>
+        <li class="cx-item"><span class="cx-step">2 · El diagnóstico propuesto</span><h3>K02.1 · {DEMO_DIAGNOSES["K02.1"]}</h3><p>«Presuntivo hasta que lo confirmes.»</p></li>
         <li class="cx-item"><span class="cx-step">3 · El plan</span><h3>Resina oclusal · pieza 36</h3><span class="cx-tagline act">Registrar y agregar al plan</span></li>
       </ol>
       <div class="cx-grid">

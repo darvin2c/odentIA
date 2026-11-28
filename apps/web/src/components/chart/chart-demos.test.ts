@@ -27,7 +27,9 @@ import {
   DEMO_INPUTS,
   demoMouth,
   FIELDS,
+  fieldWords,
   siteOf,
+  startCapture,
 } from "./perio-demo-data"
 
 describe("el odontograma que se toca", () => {
@@ -88,14 +90,9 @@ describe("el odontograma que se toca", () => {
 })
 
 describe("el periodontograma que se escribe", () => {
-  const start = (): Capture => ({
-    tooth: demoMouth()[2]!,
-    cursor: 0,
-    minus: false,
-    tens: false,
-    last: null,
-  })
+  const start = startCapture
   const type = (capture: Capture, ...keys: CaptureKey[]) => keys.reduce(applyKey, capture)
+  const at = (capture: Capture) => fieldWords(FIELDS[capture.cursor]!)
   const digit = (value: number): CaptureKey => ({ kind: "digit", value })
 
   it("la propuesta del ejemplo sale de las reglas de la app", () => {
@@ -109,6 +106,8 @@ describe("el periodontograma que se escribe", () => {
       null,
     )
     expect(periodontalClassificationShort(proposal)).toBe("Estadio III · Grado B · Localizada")
+    // La boca del ejemplo trae una recesión en negativo: la app no tiene nada que avisar.
+    expect(proposal.warnings).toEqual([])
     expect(summarizePeriodontal(teeth, []).worstInterdentalLoss).toMatchObject({
       value: 7,
       toothNumber: 16,
@@ -132,5 +131,30 @@ describe("el periodontograma que se escribe", () => {
     expect(typed.tooth.suppuration[siteOf(FIELDS[0]!)]).toBe(true)
     const erased = type(start(), digit(5), { kind: "move", to: 0 }, { kind: "back" })
     expect(erased.tooth.probingDepth[siteOf(FIELDS[0]!)]).toBeNull()
+  })
+
+  it("la 16 se escribe como en la app: por fuera de distal a mesial y por dentro de mesial a distal", () => {
+    // Los sitios en el orden en que se escriben: DV, V, MV y por dentro MP, P, DP.
+    const depths = FIELDS.filter((field) => field.row === "depth").map(siteOf)
+    expect(depths).toEqual([2, 1, 0, 3, 4, 5])
+    expect(at(start())).toBe("por fuera, distal, sondaje")
+    expect(at(type(start(), { kind: "move", to: 6 }))).toBe("por dentro, mesial, sondaje")
+  })
+
+  it("las flechas van por la fila y entre sondaje y recesión, sin saltar de cara", () => {
+    const centre = type(start(), { kind: "arrow", to: "right" })
+    expect(at(centre)).toBe("por fuera, centro, sondaje")
+    expect(at(type(centre, { kind: "arrow", to: "up" }))).toBe("por fuera, centro, sondaje")
+    expect(at(type(centre, { kind: "arrow", to: "down" }))).toBe("por fuera, centro, recesión")
+    expect(at(type(start(), { kind: "arrow", to: "left" }))).toBe("por fuera, distal, sondaje")
+  })
+
+  it("lo que no cabe se dice, y ⌫ con «+10» a la espera no borra nada", () => {
+    const tooBig = type(start(), { kind: "plus" }, digit(6))
+    expect(tooBig.say).toBe("La profundidad va de 0 a 15 mm")
+    expect(tooBig.tooth).toEqual(start().tooth)
+    const cancelled = type(start(), { kind: "plus" }, { kind: "back" })
+    expect(cancelled.tens).toBe(false)
+    expect(cancelled.tooth).toEqual(start().tooth)
   })
 })

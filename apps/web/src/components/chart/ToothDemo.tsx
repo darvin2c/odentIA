@@ -112,7 +112,11 @@ export default function ToothDemo({
                 aria-label="El gráfico de la norma; se desliza de lado"
               >
                 <div className="td-sheet-in">
-                  <NormSheet entries={TEETH.flatMap(entriesOf)} />
+                  <NormSheet
+                    entries={TEETH.flatMap(entriesOf)}
+                    selected={tooth}
+                    onPick={setTooth}
+                  />
                 </div>
               </section>
               <span className="td-swipe">Desliza para ver toda la boca.</span>
@@ -188,7 +192,10 @@ export default function ToothDemo({
             Volver al ejemplo
           </button>
           <span className="td-note">
-            Toca una pieza. Ejemplo con datos inventados: no se guarda nada.
+            {view === "norma"
+              ? "Toca una pieza del gráfico o elígela en la lista."
+              : "Toca una pieza."}{" "}
+            Ejemplo con datos inventados: no se guarda nada.
           </span>
         </div>
       </div>

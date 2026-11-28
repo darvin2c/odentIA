@@ -17,3 +17,17 @@
 .ns-child {
   width: 62.7%;
 }
+/* Lo que se toca de cada pieza; la elegida, con el violeta del odontograma. */
+.ns-pick {
+  fill: transparent;
+  stroke: none;
+  cursor: pointer;
+}
+.ns-pick:hover {
+  fill: rgba(100, 116, 139, 0.1);
+}
+.ns-pick.on {
+  fill: rgba(124, 58, 237, 0.12);
+  stroke: #7c3aed;
+  stroke-width: 2.5;
+}

@@ -12,13 +12,13 @@ import {
 } from "@odentia/dental"
 import Base from "../../layouts/Base.astro"
 import { breadcrumbJsonLd, faqJsonLd } from "../../lib/faq"
-import cie10 from "../../lib/guides/cie10-odontologia.json"
 import { PAGES } from "../../lib/pages-data"
 import { ctaOf } from "../../lib/site"
 import CtaBand from "../CtaBand.astro"
 import Faq from "../Faq.astro"
 import TopicGuides from "../guides/TopicGuides.astro"
-import { DEMO_FINDINGS, EXAMPLE_MOUTH, entriesOfTooth } from "./demo-findings"
+import { DEMO_DIAGNOSES } from "./demo-diagnoses"
+import { EXAMPLE_MOUTH, entriesOfTooth } from "./demo-findings"
 import NormSheet from "./NormSheet"
 import ToothDemo from "./ToothDemo"
 import "./chart-page.css"
@@ -28,12 +28,6 @@ const cta = ctaOf(Astro.locals.pricing)
 const trail: [string, string][] = [["Inicio", "/"], page.parent!, [page.crumb, page.path]]
 const jsonLd = [breadcrumbJsonLd(Astro.site, trail), faqJsonLd(page.faq!)]
 const names = Object.fromEntries(FDI_ADULT.map((tooth) => [tooth, toothNameOf(tooth)]))
-const codes = Object.values(DEMO_FINDINGS).flatMap((finding) =>
-  finding.diagnosis ? [finding.diagnosis] : [],
-)
-const diagnoses = Object.fromEntries(
-  cie10.codes.filter((item) => codes.includes(item.code)).map((item) => [item.code, item.title]),
-)
 const example = Object.entries(EXAMPLE_MOUTH).flatMap(([tooth, kinds]) =>
   entriesOfTooth(Number(tooth), kinds),
 )
@@ -125,7 +119,7 @@ const moments = [
         <h2 class="cx-h2">Trabajas en la herradura y, con un toque, lo ves como la norma.</h2>
         <p class="cx-text">Los mismos hallazgos en el gráfico de la NTS 188: recuadros con sus siglas, coronas y raíces. De hoy o de una fecha pasada.</p>
       </div>
-      <ToothDemo client:visible names={names} diagnoses={diagnoses} norm />
+      <ToothDemo client:visible names={names} diagnoses={DEMO_DIAGNOSES} norm />
     </div>
   </section>
 

@@ -2,6 +2,7 @@
 // (`@odentia/dental/odontogram-sheet`): un SVG por fila. Sin estado: se arma también en el servidor.
 import {
   odontogramSheetScene,
+  SHEET_CELL,
   type SheetEntry,
   type SheetShape,
   sheetAbbreviation,
@@ -71,7 +72,20 @@ function spoken(entries: SheetEntry[]): string {
   return `Odontograma según la NTS 188${list.length ? `, con las siglas ${list.join("; ")}` : ", sin hallazgos"}.`
 }
 
-export default function NormSheet({ entries }: { entries: SheetEntry[] }) {
+export default function NormSheet({
+  entries,
+  selected,
+  onPick,
+}: {
+  entries: SheetEntry[]
+  /** La pieza elegida, marcada en el gráfico. */
+  selected?: number
+  /**
+   * Tocar una pieza permanente la elige. Es un atajo con el puntero: con teclado se elige en la lista
+   * del panel.
+   */
+  onPick?: (tooth: number) => void
+}) {
   const { rows } = odontogramSheetScene(entries)
   return (
     <div className="ns" role="img" aria-label={spoken(entries)}>
@@ -87,6 +101,22 @@ export default function NormSheet({ entries }: { entries: SheetEntry[] }) {
             // biome-ignore lint/suspicious/noArrayIndexKey: lista fija que se pinta en orden
             <Shape key={i} shape={shape} />
           ))}
+          {onPick && row.teeth.length > 12
+            ? row.teeth.map((tooth, i) => (
+                // biome-ignore lint/a11y/noStaticElementInteractions: atajo con el puntero; la lista del panel es la vía accesible.
+                <rect
+                  key={tooth}
+                  data-sheet-tooth={tooth}
+                  className={tooth === selected ? "ns-pick on" : "ns-pick"}
+                  x={i * SHEET_CELL}
+                  y={0}
+                  width={SHEET_CELL}
+                  height={row.height}
+                  rx={10}
+                  onClick={() => onPick(tooth)}
+                />
+              ))
+            : null}
         </svg>
       ))}
     </div>
