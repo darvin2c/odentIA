@@ -215,5 +215,5 @@ export const ROLES: Record<StoreRole | "support", { name: string; can: string }>
 }
 
 export function invitationLink(id: string): string {
-  return `${window.location.origin}/invitacion/${id}`
+  return `${window.location.origin}/invitation/${id}`
 }

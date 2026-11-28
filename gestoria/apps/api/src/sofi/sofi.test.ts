@@ -1239,6 +1239,19 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
       { text: "Hola" },
     )
     expect(written.status).toBe(403)
+    // «Probar a Sofi» y «Probar como clienta» son la misma conversación de prueba: solo Dueño y
+    // Administrador (decisión del dueño del 28 nov). Ventas no la ve, ni su carrito, ni la paga.
+    const chat = `${base}/conversations/${test.json.id as string}`
+    const anyId = randomUUID()
+    const cart = { lines: [{ variantId: anyId, quantity: 1 }], deliveryMethodId: anyId }
+    const tried = [
+      await call("lucia", "GET", chat),
+      await call("lucia", "GET", `${chat}/cart`),
+      await call("lucia", "POST", `${chat}/cart`, cart),
+      await call("lucia", "POST", `${base}/storefront/cart/quote`, cart),
+      await call("lucia", "POST", `${chat}/pay`, { orderId: anyId, paymentMethodId: anyId }),
+    ]
+    expect(tried.map((r) => r.status)).toEqual([403, 403, 403, 403, 403])
     const save = await call("lucia", "PATCH", `${base}/sofi`, { tone: "formal", version: null })
     expect(save.status).toBe(403)
     const turnOn = await call("lucia", "PATCH", `${base}/sofi/status`, { enabled: true })
@@ -1313,7 +1326,7 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
   })
 
   it("Reportes no cuenta los pedidos de prueba", async () => {
-    const report = await call("rosa", "GET", `${base}/reports?periodo=mes`)
+    const report = await call("rosa", "GET", `${base}/reports?period=month`)
     expect(report.status).toBe(200)
     expect(report.json.sold).toEqual({ cents: 0, orders: 0, ticketCents: 0, refundedCents: 0 })
     expect(report.json.agent.conversations).toBe(0)
@@ -1877,7 +1890,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
   })
 
   it("un pedido de prueba no es una venta: no entra a Pedidos, lleva su numeración, no sale ni avisa", async () => {
-    const list = async () => (await call("lucia", "GET", `${base}/orders?filtro=abiertos`)).json
+    const list = async () => (await call("lucia", "GET", `${base}/orders?filter=open`)).json
     const before = await list()
     const [lastReal] = await db.ownerDb
       .select({ n: sql<number>`coalesce(max(${saleOrder.number}), 0)` })
@@ -1913,7 +1926,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     expect((after.orders as Json[]).some((o) => o.test)).toBe(false)
     expect(after.counts).toEqual(before.counts)
     for (const filter of ["para_entregar", "hoy", "por_pagar", "entregados"]) {
-      const rows = (await call("lucia", "GET", `${base}/orders?filtro=${filter}`)).json.orders
+      const rows = (await call("lucia", "GET", `${base}/orders?filter=${filter}`)).json.orders
       expect((rows as Json[]).some((o) => o.test)).toBe(false)
     }
 

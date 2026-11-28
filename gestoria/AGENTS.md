@@ -18,6 +18,14 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `/webhooks/whatsapp`); lo que ve la gente, en español. El glosario está en el PR que las pasó al
   inglés. Una dirección que tiene otro servicio (un aviso, una vuelta) no se cambia sin dejar la
   de antes contestando hasta que ese servicio tenga la nueva.
+- Las páginas van en inglés con /s/$tienda, como en las clínicas (`/s/$id/orders`,
+  `/s/$id/settings/team`, `/account`, `/invitation/$id`). Las direcciones de antes, en español,
+  llevan a las de ahora desde una sola tabla (`apps/web/src/lib/rutas.ts`): hay enlaces que ya
+  salieron con ellas. Los parámetros tras `?` también van en inglés, la clave y el valor
+  (`?order=…`, `?filter=to_deliver`, `?view=planned`): los valores que en la API o la base siguen
+  en español se traducen solo en el borde de la dirección, con la misma tabla en la web
+  (`lib/direccion.ts`) y en la API (`direccion.ts`). La misma `rutas.ts` pasa las claves y los
+  valores de antes a los de ahora, y la API lee también la clave de antes.
 - Su base es `gestoria` (`packages/db`), con sus migraciones y sus reglas por tienda (RLS). Toda
   tabla nueva nace cerrada a `gestoria_app`: su migración de reglas concede solo lo que la
   aplicación usa. Lo que hace el sistema por su cuenta (avisos, revisión, la copia) usa el dueño.
@@ -27,7 +35,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## La cuenta de la persona
 
 - Mi perfil y Soporte de la cuenta son las pantallas comunes de `@odentia/ui-patterns`
-  (`AccountProfilePage`, `AccountSupportPage`; ADR 0218), en `/cuenta` y `/cuenta/soporte`, con la
+  (`AccountProfilePage`, `AccountSupportPage`; ADR 0218), en `/account` y `/account/support`, con la
   API de la cuenta en su dominio (`ACCOUNT_API`). No se rehacen aquí: lo propio de gestorIA entra
   por sus ranuras. Cerrar la cuenta no se ofrece mientras sea el único Dueño de una tienda
   (`onlyOwner` de `/api/me`).
@@ -116,7 +124,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   es para todos; nunca la de otro color. La elige su herramienta `mandar_foto`, y sin
   almacenamiento elige igual y no firma).
 - La foto sin fondo es una propuesta (`cutout`), cada una en su carpeta (`cutout_id`); la original
-  no se borra nunca. Nadie borra un
+  no se borra nunca. Se hace solo si la persona lo pide («Quitar el fondo» en el menú de la foto) y
+  en su equipo (`apps/web/src/lib/sin-fondo.ts`: ONNX Runtime Web con WebGPU y BiRefNet lite, de
+  versión fija, bajados al pedirlo); sin WebGPU lo dice y no se toca el servidor. Nunca sola. Nadie borra un
   archivo directo: la base anota la carpeta en `media_trash` al borrar la fila (también en
   cascada) y el servidor la borra (`emptyMediaTrash`).
 - La pantalla (`apps/web/src/ficha/fotos.tsx`, `cargar.tsx`, `lib/medios.ts`) achica la foto y
@@ -125,7 +135,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   flechas; la ★ de Sofi es la foto del color en la cuadrícula.
 - «Cargar muchos» (`cargas.ts`): una carga abierta con sus productos y sus fotos; nada pasa al
   catálogo hasta «Crear», que guarda todo o nada y deja las fotos en su misma carpeta. Una carga
-  creada o descartada ya no cambia. El agente no ve las cargas ni toca videos.
+  creada o descartada ya no cambia. El agente no ve las cargas ni toca videos. La carga es de la
+  tienda: la sigue cualquiera con `configuracion`, y «Cargas abiertas» dice quién empezó cada una.
+  Una abierta que nadie toca en 30 días (`touched_at`, lo anota la base) se descarta sola
+  (`discardStaleLoads`, cada hora): sus fotos van a `media_trash`, como al «Descartar».
+- «Probar a Sofi» y «Probar como clienta» son de Dueño y Administrador (`configuracion`): Ventas
+  recibe 403 en la conversación de prueba, su carrito y su pago.
 
 ## La IA de fotos (lienzo «La ficha del producto», decisiones 3, 7, 9 y 10)
 
@@ -152,8 +167,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   persona lo sabe (`capIn`) y sigue a mano: nada más se frena. Lo que costó queda en `ai_look` y
   sale del saldo del plan con `countPhotoLook` (`uso.contado`, `ia_fotos`): en la transacción que
   cierra la mirada, una vez, con su id como clave. Lo que no respondió y lo de `fake` no cuentan.
-- Quitar el fondo no lo hace este modelo (solo lee imágenes): el servidor recibe la propuesta ya
-  hecha (`POST fotos/:id/sin-fondo`).
+- Quitar el fondo no lo hace este modelo (solo lee imágenes): lo hace el navegador de la persona
+  cuando lo pide, y el servidor recibe la propuesta ya hecha (`POST photos/:id/remove-background`).
 - En la pantalla, las propuestas usan las piezas comunes (`AiSuggestion`, `AiSuggestionBar`,
   `AiSuggestionChips`, `AiQuestion` de `@odentia/ui-patterns`): «Agregar desde fotos»
   (`apps/web/src/agregar.tsx`; en el celular, «Tomar fotos» abre la cámara), los ✦ de la ficha
@@ -211,7 +226,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   que falta» (Ventas) entra directo a lo suyo. Sus nombres y rutas son los de `HELP_SCREENS` de la
   Ayuda. Integraciones ya se ve en el menú, sin su pantalla (`INTEGRATIONS_READY`, pedido del
   dueño): su ruta y su pregunta en la Ayuda llegan con la Bandeja.
-- Abre en «Lo que falta» (`/configuracion`; Datos de la tienda en `/configuracion/datos`): lo que
+- Abre en «Lo que falta» (`/settings`; Datos de la tienda en `/settings/details`): lo que
   falta para vender, cada cosa con su botón, y cada parte en una línea con su estado y un punto
   con texto si tiene algo pendiente. Todo sale de `GET /api/stores/:id/settings/summary`
   (`configOverview` de `apps/api/src/configuracion.ts`): lo guardado en cada apartado y los mismos

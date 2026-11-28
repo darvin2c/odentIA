@@ -83,6 +83,7 @@ import {
   WANTED_KIND,
   whatsappLink,
 } from "./lib/clientes"
+import { toUrl } from "./lib/direccion"
 import { HOME_KEY } from "./lib/inicio"
 import { STATE_TONE, stateName } from "./lib/pedidos"
 import { type ConsentState, type CustomerCampaigns, respondsText, shortDate } from "./lib/perfil"
@@ -211,30 +212,30 @@ export function CustomersIndex() {
     }))
   const filterDefs: FilterDef[] = [
     {
-      key: "medida",
+      key: "measure",
       label: measureLabel,
       type: "select" as const,
-      options: optionsOf(facets?.measures, search.medida),
+      options: optionsOf(facets?.measures, search.measure),
     },
     {
-      key: "categoria",
+      key: "category",
       label: "Categoría",
       type: "select" as const,
-      options: optionsOf(facets?.categories, search.categoria),
+      options: optionsOf(facets?.categories, search.category),
     },
     {
-      key: "distrito",
+      key: "district",
       label: "Distrito",
       type: "select" as const,
-      options: optionsOf(facets?.districts, search.distrito),
+      options: optionsOf(facets?.districts, search.district),
     },
   ].filter((def) => def.options.length > 0)
   filterDefs.push({
-    key: "promociones",
+    key: "promotions",
     label: "Promociones",
     type: "select",
     options: [
-      { value: "si", label: "Aceptan promociones" },
+      { value: toUrl("promotions", "si"), label: "Aceptan promociones" },
       { value: "no", label: "No las reciben" },
     ],
   })
@@ -254,7 +255,7 @@ export function CustomersIndex() {
               <PersonAvatar name={c.name} className="size-9" decorative />
               <span className="flex min-w-0 max-w-80 flex-col">
                 <Link
-                  to="/tiendas/$id/clientes/$customerId"
+                  to="/s/$id/customers/$customerId"
                   params={{ id: store.id, customerId: c.id }}
                   search={(previous: Record<string, unknown>) => previous}
                   className="truncate rounded-sm font-semibold underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
@@ -400,11 +401,13 @@ export function CustomersIndex() {
       {facets ? (
         <ViewTabs
           label="Grupo de la clienta"
-          value={search.grupo ?? "todas"}
-          onValueChange={(value) => setParam("grupo", value === "todas" ? undefined : value)}
+          value={filters.grupo ?? "todas"}
+          onValueChange={(value) =>
+            setParam("segment", value === "todas" ? undefined : toUrl("segment", value))
+          }
           options={[
             { value: "todas", label: "Todas", count: total },
-            ...SEGMENT_IDS.filter((id) => (counts[id] ?? 0) > 0 || search.grupo === id).map(
+            ...SEGMENT_IDS.filter((id) => (counts[id] ?? 0) > 0 || filters.grupo === id).map(
               (id) => ({ value: id, label: SEGMENTS[id].label, count: counts[id] ?? 0 }),
             ),
           ]}
@@ -413,13 +416,13 @@ export function CustomersIndex() {
       <FilterBar
         filters={filterDefs}
         sortOptions={[
-          { value: "reciente", label: "Compró hace menos" },
-          { value: "gasto", label: "Lo que gastó" },
+          { value: toUrl("sort", "reciente"), label: "Compró hace menos" },
+          { value: toUrl("sort", "gasto"), label: "Lo que gastó" },
         ]}
         searchLabel="Buscar en clientes"
         searchPlaceholder="Buscar por nombre o teléfono"
         searchPending={list.isFetching && !list.isPending}
-        resetKeys={["q", "medida", "categoria", "distrito", "promociones"]}
+        resetKeys={["q", "measure", "category", "district", "promotions"]}
       />
       <SavedGroups current={filters} onApply={(group) => setParams(searchOfGroup(group.filters))} />
       <section aria-label="Clientas" className="flex min-w-0 flex-col gap-3">
@@ -436,11 +439,11 @@ export function CustomersIndex() {
               actionLabel="Ver todas"
               onAction={() =>
                 setParams({
-                  grupo: undefined,
-                  medida: undefined,
-                  categoria: undefined,
-                  distrito: undefined,
-                  promociones: undefined,
+                  segment: undefined,
+                  measure: undefined,
+                  category: undefined,
+                  district: undefined,
+                  promotions: undefined,
                   q: undefined,
                 })
               }
@@ -465,7 +468,7 @@ export function CustomersIndex() {
             isFetching={list.isFetching && !list.isPending}
             onRowClick={(c) =>
               void navigate({
-                to: "/tiendas/$id/clientes/$customerId",
+                to: "/s/$id/customers/$customerId",
                 params: { id: store.id, customerId: c.id },
                 search: (previous: Record<string, unknown>) => previous,
               })
@@ -657,7 +660,7 @@ export function CustomerPage() {
   useEffect(() => {
     if (shown && shown !== customerId)
       void navigate({
-        to: "/tiendas/$id/clientes/$customerId",
+        to: "/s/$id/customers/$customerId",
         params: { id: store.id, customerId: shown },
         search: (previous: Record<string, unknown>) => previous,
         replace: true,
@@ -668,7 +671,7 @@ export function CustomerPage() {
     <>
       {/* Vuelve a la lista como estaba: sus filtros van en la dirección. */}
       <Link
-        to="/tiendas/$id/clientes"
+        to="/s/$id/customers"
         params={{ id: store.id }}
         search={(previous: Record<string, unknown>) => previous}
         className="-mb-3 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 md:min-h-0"
@@ -965,9 +968,9 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
                 {customer.orders.map((o) => (
                   <li key={o.id}>
                     <Link
-                      to="/tiendas/$id/pedidos"
+                      to="/s/$id/orders"
                       params={{ id: store.id }}
-                      search={{ pedido: o.id }}
+                      search={{ order: o.id }}
                       className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-2.5 text-sm transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset sm:grid-cols-[3rem_minmax(0,1fr)_5.5rem_auto]"
                     >
                       <span className="font-mono tabular-nums">{o.number}</span>
@@ -1137,9 +1140,9 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
           onCreated={(orderId) => {
             setRepeating(false)
             void navigate({
-              to: "/tiendas/$id/pedidos",
+              to: "/s/$id/orders",
               params: { id: store.id },
-              search: { pedido: orderId },
+              search: { order: orderId },
             })
           }}
         />
@@ -1289,7 +1292,7 @@ export function SimilarQueue({
     queryKey: [...SIMILAR_KEY(store.id), involving ?? ""],
     queryFn: () =>
       api<{ pairs: SimilarPair[] }>(
-        `/api/stores/${store.id}/customers/similar${involving ? `?de=${involving}` : ""}`,
+        `/api/stores/${store.id}/customers/similar${involving ? `?customer=${involving}` : ""}`,
       ),
   })
   const has = (p: SimilarPair, id?: string) => Boolean(id) && (p.a.id === id || p.b.id === id)
@@ -1319,7 +1322,7 @@ export function SimilarQueue({
         // Desde la ficha: si quedó dentro de otra, se va a esa.
         if (involving && answer === "misma" && keptId && keptId !== involving)
           void navigate({
-            to: "/tiendas/$id/clientes/$customerId",
+            to: "/s/$id/customers/$customerId",
             params: { id: store.id, customerId: keptId },
             search: (previous: Record<string, unknown>) => previous,
             replace: true,
@@ -1347,9 +1350,7 @@ function PickOtherSheet({ customer, onClose }: { customer: CustomerDetail; onClo
   const found = useQuery({
     queryKey: [...CUSTOMERS_KEY(store.id), debounced],
     queryFn: () =>
-      api<CustomerList>(
-        `/api/stores/${store.id}/customers?buscar=${encodeURIComponent(debounced)}`,
-      ),
+      api<CustomerList>(`/api/stores/${store.id}/customers?q=${encodeURIComponent(debounced)}`),
     enabled: debounced.length >= 2,
   })
   const results = (found.data?.customers ?? []).filter((c) => c.id !== customer.id).slice(0, 8)
@@ -1362,7 +1363,7 @@ function PickOtherSheet({ customer, onClose }: { customer: CustomerDetail; onClo
           onClose()
           if (answer === "misma" && keptId && keptId !== customer.id)
             void navigate({
-              to: "/tiendas/$id/clientes/$customerId",
+              to: "/s/$id/customers/$customerId",
               params: { id: store.id, customerId: keptId },
               search: (previous: Record<string, unknown>) => previous,
               replace: true,

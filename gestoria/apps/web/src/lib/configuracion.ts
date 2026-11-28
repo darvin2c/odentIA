@@ -29,7 +29,7 @@ export type ConfigSectionId =
 export interface ConfigSection {
   id: ConfigSectionId
   label: string
-  /** Dentro de la tienda: `/configuracion…`. */
+  /** Dentro de la tienda: `/settings…`. */
   path: string
   needs: string
   /** Soporte lo mira (lo lee con `tienda.ver` o `equipo.ver`). */
@@ -41,12 +41,12 @@ export interface ConfigGroup {
   items: ConfigSection[]
 }
 
-export const CONFIG_PATH = "/configuracion"
+export const CONFIG_PATH = "/settings"
 
 /**
  * Donde abre Configuración: lo que falta para vender y cómo está cada parte. Es la raíz: así el
  * menú marca Configuración en cualquiera de sus partes. «Datos de la tienda», que estaba aquí,
- * pasó a `/configuracion/datos`.
+ * pasó a `/settings/details`.
  */
 export const CONFIG_HOME_PATH = CONFIG_PATH
 
@@ -61,14 +61,14 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
   datos: {
     id: "datos",
     label: "Datos de la tienda",
-    path: `${CONFIG_PATH}/datos`,
+    path: `${CONFIG_PATH}/details`,
     needs: "configuracion",
     support: true,
   },
   marca: {
     id: "marca",
     label: "Tu marca",
-    path: `${CONFIG_PATH}/marca`,
+    path: `${CONFIG_PATH}/brand`,
     needs: "configuracion",
     support: true,
   },
@@ -83,14 +83,14 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
   pagos: {
     id: "pagos",
     label: "Cobros",
-    path: `${CONFIG_PATH}/medios-de-pago`,
+    path: `${CONFIG_PATH}/payment-methods`,
     needs: "configuracion",
     support: true,
   },
   entregas: {
     id: "entregas",
     label: "Entregas",
-    path: `${CONFIG_PATH}/entregas`,
+    path: `${CONFIG_PATH}/delivery`,
     needs: "configuracion",
     support: true,
   },
@@ -98,14 +98,14 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
   integraciones: {
     id: "integraciones",
     label: "Integraciones",
-    path: `${CONFIG_PATH}/integraciones`,
+    path: `${CONFIG_PATH}/integrations`,
     needs: "configuracion",
     support: false,
   },
   equipo: {
     id: "equipo",
     label: "Equipo y repartidores",
-    path: `${CONFIG_PATH}/equipo`,
+    path: `${CONFIG_PATH}/team`,
     needs: "equipo.gestionar",
     support: true,
   },
@@ -113,7 +113,7 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
   avisos: {
     id: "avisos",
     label: "Avisos al celular",
-    path: `${CONFIG_PATH}/avisos`,
+    path: `${CONFIG_PATH}/notifications`,
     needs: "avisos.recibir",
     support: false,
   },
@@ -201,7 +201,7 @@ export function notYoursText(
 export const ONLY_YOURS_TEXT =
   "Aquí ves lo que cambias tú. Los datos de la tienda, Sofi, los cobros, las entregas y el equipo los cambian el Dueño y el Administrador."
 
-/** El apartado de una ruta de la tienda (`/configuracion/marca`), o null si no es uno. */
+/** El apartado de una ruta de la tienda (`/settings/brand`), o null si no es uno. */
 export function configSectionOf(path: string): ConfigSection | null {
   return CONFIG_GROUPS.flatMap((group) => group.items).find((item) => item.path === path) ?? null
 }
@@ -362,7 +362,7 @@ export function toDoItems(
       : products > 0
         ? `${plural(products, "producto", "productos")}, todavía sin stock.`
         : "Sube tus productos con sus tallas, precios y stock.",
-    action: { label: stocked ? "Ver" : "Ir al catálogo", path: "/catalogo" },
+    action: { label: stocked ? "Ver" : "Ir al catálogo", path: "/catalog" },
   })
   const names = overview.payments.map((p) => p.name)
   const paid = stateOf("pagos") === "hecho"

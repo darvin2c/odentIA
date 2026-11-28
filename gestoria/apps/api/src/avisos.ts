@@ -596,7 +596,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
             title: push.title,
             body: `${push.body}${where}`,
             tag: `${kind}:${seat.storeId}`,
-            href: `/tiendas/${seat.storeId}/pedidos?pedido=${push.orderId}`,
+            href: `/s/${seat.storeId}/orders?order=${push.orderId}`,
           },
           pushTopic(kind, seat.storeId),
           push.ttlSeconds,
@@ -618,7 +618,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
             body: `${chats.body}${where}`,
             tag: `chats:${seat.storeId}`,
             // La Bandeja todavía no existe: abre la tienda.
-            href: `/tiendas/${seat.storeId}`,
+            href: `/s/${seat.storeId}`,
           },
           pushTopic("chats", seat.storeId),
           2 * HOUR,
@@ -637,7 +637,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
             body: `${questions.body}${where}`,
             tag: `preguntas:${seat.storeId}`,
             // «Te toca» de Inicio, donde se responde.
-            href: `/tiendas/${seat.storeId}`,
+            href: `/s/${seat.storeId}`,
           },
           pushTopic("preguntas", seat.storeId),
           6 * HOUR,

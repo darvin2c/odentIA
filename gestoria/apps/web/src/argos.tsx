@@ -73,6 +73,7 @@ import {
   waitingText,
 } from "./lib/argos"
 import { plural } from "./lib/clientes"
+import { readUrl, toUrl } from "./lib/direccion"
 import { HOME_KEY } from "./lib/inicio"
 import { storeToday } from "./lib/pedidos"
 import { clockOf, shortDate } from "./lib/perfil"
@@ -144,8 +145,7 @@ function NotYours() {
         {...(attends
           ? {
               actionLabel: "Ir a Clientes",
-              onAction: () =>
-                void navigate({ to: "/tiendas/$id/clientes", params: { id: store.id } }),
+              onAction: () => void navigate({ to: "/s/$id/customers", params: { id: store.id } }),
             }
           : {})}
       />
@@ -156,13 +156,13 @@ function NotYours() {
 function Argos() {
   const { store } = useStoreContext()
   const navigate = useNavigate()
-  const search = useSearch({ strict: false }) as { vista?: string }
-  const tab = argosTabOf(search.vista)
+  const search = useSearch({ strict: false }) as { view?: string }
+  const tab = argosTabOf(readUrl("view", search.view))
   const go = (next: ArgosTab) =>
     void navigate({
-      to: "/tiendas/$id/argos",
+      to: "/s/$id/argos",
       params: { id: store.id },
-      search: next === "hizo" ? {} : { vista: next },
+      search: next === "hizo" ? {} : { view: toUrl("view", next) },
     })
   const argos = useQuery({
     queryKey: ARGOS_KEY(store.id),
@@ -327,7 +327,7 @@ function CustomerLink({ id, name }: { id: string; name: string }) {
   const { store } = useStoreContext()
   return (
     <Link
-      to="/tiendas/$id/clientes/$customerId"
+      to="/s/$id/customers/$customerId"
       params={{ id: store.id, customerId: id }}
       className="font-medium underline-offset-4 hover:underline"
     >
@@ -424,9 +424,9 @@ function DidTab({ view, onTab }: { view: ArgosView; onTab: (tab: ArgosTab) => vo
                   ) : null}
                   {item.sale ? (
                     <Link
-                      to="/tiendas/$id/pedidos"
+                      to="/s/$id/orders"
                       params={{ id: store.id }}
-                      search={{ pedido: item.sale.orderId }}
+                      search={{ order: item.sale.orderId }}
                       className="w-fit text-xs text-primary underline-offset-4 hover:underline"
                     >
                       Pedido {item.sale.number} · Venta de la campaña «{item.title}»

@@ -139,7 +139,7 @@ function Figures({ figures }: { figures: StoreHome["figures"] }) {
         />
       ) : null}
       <Link
-        to="/tiendas/$id/despachos"
+        to="/s/$id/dispatch"
         params={{ id: store.id }}
         className="rounded-xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&>div]:transition-colors [&>div]:hover:bg-surface-muted"
       >
@@ -318,7 +318,7 @@ function ToDoLine({
         <Button
           size="sm"
           variant="outline"
-          render={<Link to="/tiendas/$id/caja" params={{ id: store.id }} />}
+          render={<Link to="/s/$id/cash" params={{ id: store.id }} />}
         >
           Ir a Caja
         </Button>
@@ -386,7 +386,7 @@ function ToDoLine({
           variant="outline"
           render={
             <Link
-              to="/tiendas/$id/catalogo/$productId"
+              to="/s/$id/catalog/$productId"
               params={{ id: store.id, productId: item.productId }}
             />
           }
@@ -540,10 +540,7 @@ function ArgosToDoLine({ line }: { line: ArgosLine }) {
         </p>
       </div>
       <div className="shrink-0 self-start sm:self-center">
-        <Button
-          size="sm"
-          render={<Link to={`/tiendas/${store.id}/argos`} search={ARGOS_PLAN_SEARCH} />}
-        >
+        <Button size="sm" render={<Link to={`/s/${store.id}/argos`} search={ARGOS_PLAN_SEARCH} />}>
           Ver lo que hará
         </Button>
       </div>
@@ -659,9 +656,7 @@ function FirstSteps({ setup }: { setup: NonNullable<StoreHome["setup"]> }) {
                   <Button
                     size="sm"
                     variant={isNext ? "default" : "outline"}
-                    render={
-                      <Link to={`/tiendas/${store.id}${view.action.path}`} search={FROM_HOME} />
-                    }
+                    render={<Link to={`/s/${store.id}${view.action.path}`} search={FROM_HOME} />}
                   >
                     {view.action.label}
                   </Button>

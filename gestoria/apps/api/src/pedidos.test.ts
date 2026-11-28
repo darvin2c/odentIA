@@ -1097,7 +1097,7 @@ describe("el pago en partes (Diana, tablero 7)", () => {
     return call("lucia", "POST", `${base}/orders/${id}/receipt`, undefined, form)
   }
   const dueInReports = async () =>
-    (await call("rosa", "GET", `${base}/reports?periodo=hoy`)).json.pending.due.cents as number
+    (await call("rosa", "GET", `${base}/reports?period=today`)).json.pending.due.cents as number
 
   it("un adelanto de S/ 80 de S/ 117 deja listo para salir, sin «Pagado» ni «Pago doble»", async () => {
     // Zapatilla a S/ 107 (negociada) + envío S/ 10 = S/ 117.
@@ -1134,7 +1134,7 @@ describe("el pago en partes (Diana, tablero 7)", () => {
     const notice = (ok.json.order.events as Json[]).filter((e) => e.action === "aviso").at(-1)
     expect(String(notice?.detail.texto)).toMatch(/Falta pagar S\/\s37/)
     // La lista dice la misma cifra.
-    const list = await call("lucia", "GET", `${base}/orders?filtro=para_entregar`)
+    const list = await call("lucia", "GET", `${base}/orders?filter=to_deliver`)
     const row = (list.json.orders as Json[]).find((o) => o.id === id)
     expect(row?.balance).toMatchObject({ dueCents: 3700 })
     expect(row?.paid).toBe(false)
@@ -1145,6 +1145,7 @@ describe("el pago en partes (Diana, tablero 7)", () => {
     expect(rest.json.order).toMatchObject({ state: "por_salir", paid: false })
     expect(rest.json.order.balance).toMatchObject({ pendingCents: 3700, dueCents: 0 })
     // Aparece en «Pago por confirmar» aunque el pedido ya salga.
+    // Con la clave de antes (`?filtro=`), que manda la web vieja mientras se despliega.
     const waiting = await call("lucia", "GET", `${base}/orders?filtro=por_confirmar`)
     expect((waiting.json.orders as Json[]).some((o) => o.id === id)).toBe(true)
     const payment = (rest.json.order.payments as Json[]).find((p) => p.status === "por_confirmar")
@@ -1216,10 +1217,10 @@ describe("la hora de la tienda", () => {
     expect(bad.json.error.fields).toHaveProperty("timeZone")
     const ok = await call("rosa", "PATCH", `${base}/time`, { timeZone: "Asia/Tokyo" })
     expect(ok.json.store.timeZone).toBe("Asia/Tokyo")
-    const list = await call("lucia", "GET", `${base}/orders?filtro=hoy`)
+    const list = await call("lucia", "GET", `${base}/orders?filter=today`)
     expect(list.json.today).toBe(dayIn("Asia/Tokyo"))
     await call("rosa", "PATCH", `${base}/time`, { timeZone: "America/Lima" })
-    expect((await call("lucia", "GET", `${base}/orders?filtro=hoy`)).json.today).toBe(
+    expect((await call("lucia", "GET", `${base}/orders?filter=today`)).json.today).toBe(
       dayIn("America/Lima"),
     )
   })
@@ -1236,7 +1237,7 @@ describe("la lista y quién puede", () => {
       order({ paymentMethodId: ids.efectivo, deliverOn: today }),
     )
     // Lo que diga el navegador no cuenta.
-    const list = await call("lucia", "GET", `${base}/orders?filtro=hoy&hoy=1999-01-01`)
+    const list = await call("lucia", "GET", `${base}/orders?filter=today&today=1999-01-01`)
     expect(list.json.today).toBe(today)
     expect(list.json.orders.length).toBeGreaterThan(0)
     expect(list.json.counts.hoy).toBe(list.json.orders.length)
@@ -1244,11 +1245,11 @@ describe("la lista y quién puede", () => {
       true,
     )
     // «Pago por confirmar»: todo pedido con un pago que espera a una persona.
-    const confirm = await call("lucia", "GET", `${base}/orders?filtro=por_confirmar`)
+    const confirm = await call("lucia", "GET", `${base}/orders?filter=to_confirm`)
     expect(confirm.json.orders.length).toBeGreaterThan(0)
     expect(confirm.json.orders.every((o: Json) => o.balance.pendingCents > 0)).toBe(true)
     expect(confirm.json.counts.por_confirmar).toBe(confirm.json.orders.length)
-    expect((await call("lucia", "GET", `${base}/orders?filtro=nada`)).status).toBe(400)
+    expect((await call("lucia", "GET", `${base}/orders?filter=nada`)).status).toBe(400)
   })
 
   it("otra cuenta no ve ni toca los pedidos de la tienda", async () => {
@@ -1319,7 +1320,7 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
     call("rosa", "POST", `${base}/variants/${v.t37}/movements`, { kind: "entrada", quantity })
 
   beforeAll(async () => {
-    today = (await call("lucia", "GET", `${base}/orders?filtro=hoy`)).json.today
+    today = (await call("lucia", "GET", `${base}/orders?filter=today`)).json.today
     const sandalia = await call("rosa", "POST", `${base}/products`, {
       name: "Sandalia beige",
       listPriceCents: 12900,
@@ -1734,7 +1735,7 @@ describe("cambiar o devolver después de entregar (Andrea, tablero 17)", () => {
     expect([await stock(v.s38), await stock(v.s39)]).toEqual([s38, s39])
     await call("lucia", "POST", `${base}/orders/${change.id}/shipped`, {})
     expect([await stock(v.s38), await stock(v.s39)]).toEqual([s38, s39 - 1])
-    const report = async () => (await call("rosa", "GET", `${base}/reports?periodo=mes`)).json
+    const report = async () => (await call("rosa", "GET", `${base}/reports?period=month`)).json
     const sold = (await report()).sold
     const done = await call("lucia", "POST", `${base}/orders/${change.id}/delivered`, {
       collectedCents: 1000,
@@ -1794,7 +1795,7 @@ describe("cambiar o devolver después de entregar (Andrea, tablero 17)", () => {
     })
     // «Anotar la devolución»: no más de lo que sobra, con su medio y quién lo devolvió.
     const id = created.json.order.id as string
-    const before = (await call("rosa", "GET", `${base}/reports?periodo=mes`)).json
+    const before = (await call("rosa", "GET", `${base}/reports?period=month`)).json
     const tooMuch = await call("lucia", "POST", `${base}/orders/${id}/return`, {
       amountCents: 20000,
     })
@@ -1823,7 +1824,7 @@ describe("cambiar o devolver después de entregar (Andrea, tablero 17)", () => {
       reason: "Me equivoqué",
     })
     expect(cancel.status).toBe(409)
-    const after = (await call("rosa", "GET", `${base}/reports?periodo=mes`)).json
+    const after = (await call("rosa", "GET", `${base}/reports?period=month`)).json
     expect(after.sold.refundedCents - before.sold.refundedCents).toBe(12900)
     expect(before.sold.cents - after.sold.cents).toBe(12900)
   })

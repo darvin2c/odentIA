@@ -15,7 +15,7 @@ import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
@@ -117,7 +117,7 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
   ).order as Json
 
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?order=${order.id}`)
   const sheet = surface(page, `Pedido ${order.number} · Diana Flores`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "Anotar captura del pago" }).click()
@@ -157,14 +157,14 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
 
   // Reportes cuenta lo que falta, del mismo saldo.
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/reportes`)
+  await page.goto(`${BASE}/reports`)
   const due = page.locator("div").filter({ has: page.getByText("Falta cobrar", { exact: true }) })
   await expect(due.getByText(soles(dueBefore + 3700), { exact: true }).first()).toBeVisible()
   await shot(page, "pago-en-partes-reportes-escritorio")
 
   // Al entregar se cobra lo que falta, ya escrito, con su medio.
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?order=${order.id}`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "Entregado y cobrado" }).click()
   // Abierto desde el pedido, que ya está en la columna: va en cajón.

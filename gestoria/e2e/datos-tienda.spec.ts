@@ -75,7 +75,7 @@ async function save(page: Page) {
 }
 
 async function openData(page: Page) {
-  await page.goto(`/tiendas/${storeId}/configuracion/datos`)
+  await page.goto(`/s/${storeId}/settings/details`)
   await expect(form(page)).toBeVisible()
 }
 
@@ -104,7 +104,7 @@ test.beforeEach(async ({ page }) => {
 
 test("en el celular: sin RUC no se separa nada y se guarda una sola vez", async ({ page }) => {
   await page.setViewportSize(PHONE)
-  await page.goto(`/tiendas/${storeId}/configuracion`)
+  await page.goto(`/s/${storeId}/settings`)
   // No cuenta como falta: va en «Para vender más».
   await expect(page.getByText("Pon tu RUC o di que aún no lo tienes")).toBeVisible()
   await expect(page.getByRole("link", { name: /^Datos de la tienda/ })).toContainText(
@@ -208,7 +208,7 @@ test("salir sin guardar pregunta", async ({ page }) => {
   const ask = page.getByRole("alertdialog")
   await expect(ask).toBeVisible()
   await ask.getByRole("button", { name: /Seguir|Quedarme|Cancelar/ }).click()
-  await expect(page).toHaveURL(/\/configuracion\/datos$/)
+  await expect(page).toHaveURL(/\/settings\/details$/)
   await bar(page).getByRole("button", { name: "Descartar" }).click()
   await expect(bar(page)).toHaveCount(0)
 })
@@ -256,7 +256,7 @@ test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes",
   await fits(page, false)
   await shot(page, "1440-datos-empresa")
 
-  await page.goto(`/tiendas/${storeId}/pedidos?pedido=${order.id}`)
+  await page.goto(`/s/${storeId}/orders?order=${order.id}`)
   const sheet = surface(page, /Pedido BN-0001/)
   await expect(sheet.getByText("Sin IGV")).toBeVisible()
   await expect(sheet.getByText("IGV (18 %)")).toBeVisible()
@@ -270,7 +270,7 @@ test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes",
     payments: [{ methodId: yape.method.id, amountCents: 4500 }],
   })
   await page.setViewportSize(DESKTOP)
-  await page.goto(`/tiendas/${storeId}/reportes`)
+  await page.goto(`/s/${storeId}/reports`)
   const taxes = page.getByRole("region", { name: "IGV de lo vendido y cobrado" })
   await expect(taxes).toContainText("38.14")
   await expect(taxes).toContainText("6.86")
@@ -283,7 +283,7 @@ test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes",
 
 test("el buscador lleva a Datos de la tienda y la consola no dio errores", async ({ page }) => {
   await page.setViewportSize(DESKTOP)
-  await page.goto(`/tiendas/${storeId}/configuracion`)
+  await page.goto(`/s/${storeId}/settings`)
   const search = page.getByRole("combobox", { name: "Buscar en Configuración" }).first()
   await search.fill("ruc")
   await expect(
@@ -291,6 +291,6 @@ test("el buscador lleva a Datos de la tienda y la consola no dio errores", async
   ).toBeVisible()
   await search.press("ArrowDown")
   await search.press("Enter")
-  await expect(page).toHaveURL(/\/configuracion\/datos$/)
+  await expect(page).toHaveURL(/\/settings\/details$/)
   expect(errors).toEqual([])
 })

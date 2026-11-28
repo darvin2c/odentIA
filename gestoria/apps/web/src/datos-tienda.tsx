@@ -95,7 +95,7 @@ export function StoreDataPage() {
         >
           <CircleAlert aria-hidden className="size-4 shrink-0 text-warning" />
           <span className="min-w-0 flex-1 basis-56">{notice}</span>
-          <InlineLink to={`/tiendas/${store.id}/catalogo`}>Revisar mis precios</InlineLink>
+          <InlineLink to={`/s/${store.id}/catalog`}>Revisar mis precios</InlineLink>
           <Button
             type="button"
             variant="ghost"
@@ -228,7 +228,7 @@ function DataForm({
   const locked = profile.sales > 0
   const decimalsProblem =
     profile.hasAmounts && fractionDigits(values.currency) !== fractionDigits(saved.currency)
-  const base = `/tiendas/${store.id}`
+  const base = `/s/${store.id}`
 
   return (
     <>
@@ -250,7 +250,7 @@ function DataForm({
                 description={
                   <>
                     Así se llama en gestorIA y en lo que te cobramos. El nombre que ve tu clienta va
-                    en <InlineLink to={`${base}/configuracion/marca`}>Tu marca</InlineLink>.
+                    en <InlineLink to={`${base}/settings/brand`}>Tu marca</InlineLink>.
                   </>
                 }
               />
@@ -620,7 +620,7 @@ function DataForm({
                 ))}
                 <p>
                   Se cambia en{" "}
-                  <InlineLink to={`${base}/configuracion/entregas`}>
+                  <InlineLink to={`${base}/settings/delivery`}>
                     Entregas › Recojo en tienda
                   </InlineLink>
                 </p>
@@ -628,7 +628,7 @@ function DataForm({
             ) : (
               <p>
                 ¿Tus clientas recogen en un local? Ponlo en{" "}
-                <InlineLink to={`${base}/configuracion/entregas`}>
+                <InlineLink to={`${base}/settings/delivery`}>
                   Entregas › Recojo en tienda
                 </InlineLink>{" "}
                 y aquí lo verás.
@@ -645,7 +645,7 @@ function DataForm({
               ) : (
                 <>Sin horario todavía. Con él, Sofi dice cuándo responde una persona. Ponlo en </>
               )}
-              <InlineLink to={`${base}/configuracion/sofi`}>Sofi</InlineLink>
+              <InlineLink to={`${base}/settings/sofi`}>Sofi</InlineLink>
             </p>
           </Row>
         </FormSection>

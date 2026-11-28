@@ -28,6 +28,7 @@ import { readSizes } from "./cargar"
 import { CATALOG_KEY, CategoryOptions } from "./catalogo"
 import { Swatch } from "./ficha/piezas"
 import { ApiError, api } from "./lib/api"
+import { toUrl } from "./lib/direccion"
 import type { RubroTemplate } from "./lib/ficha"
 import {
   applyProposal,
@@ -327,7 +328,7 @@ export function AddFromPhotos({
       for (const [i, photo] of photos.entries()) {
         const blob = await preparePhoto(photo.file)
         const sent = await api<{ photo: { itemId: string } }>(
-          `/api/stores/${store.id}/imports/${load.id}/photos?archivo=${encodeURIComponent(photo.file.name.slice(0, 200))}&producto=${i === 0 ? "nuevo" : itemId}`,
+          `/api/stores/${store.id}/imports/${load.id}/photos?filename=${encodeURIComponent(photo.file.name.slice(0, 200))}&product=${i === 0 ? toUrl("product", "nuevo") : itemId}`,
           { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
         )
         itemId = sent.photo.itemId
@@ -458,7 +459,7 @@ export function AddFromPhotos({
       toast.success("Producto agregado. Lo punteado que no usaste sigue en la ficha (✦).")
       onClose()
       await navigate({
-        to: "/tiendas/$id/catalogo/$productId",
+        to: "/s/$id/catalog/$productId",
         params: { id: store.id, productId },
       })
     } catch (problem) {

@@ -396,6 +396,22 @@ describe("la moneda", () => {
     expect(chile.json.error.fields.currency).toMatch(/decimales/)
   })
 
+  it("una carga abierta cuenta como cifras escritas; descartada, ya no", async () => {
+    const id = (
+      await call("rosa", "POST", "/api/stores", {
+        name: "Zapatos QA",
+        currency: "PEN",
+        country: "PE",
+      })
+    ).json.store.id as string
+    const load = (await call("rosa", "POST", `/api/stores/${id}/imports`)).json.load.id as string
+    await db.ownerDb.execute(sql`insert into bulk_load_item (store_id, load_id, list_price_cents)
+      values (${id}, ${load}, 4500)`)
+    expect((await save({ currency: "CLP" }, id)).status).toBe(409)
+    expect((await call("rosa", "DELETE", `/api/stores/${id}/imports/${load}`)).status).toBe(204)
+    expect((await save({ currency: "CLP" }, id)).status).toBe(200)
+  })
+
   it("un pedido anulado sin pagos no la fija; uno por pagar, sí", async () => {
     const created = await note(newStore)
     expect((await save({ name: "Brillo Natural", currency: "PEN" }, newStore)).status).toBe(409)

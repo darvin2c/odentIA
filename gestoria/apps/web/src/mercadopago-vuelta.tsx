@@ -4,9 +4,10 @@ import { useMutation } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useEffect, useRef } from "react"
 import { api } from "./lib/api"
+import { toUrl } from "./lib/direccion"
 
 /**
- * La vuelta de Mercado Pago (`/mercadopago/vuelta`, la dirección registrada en la aplicación de
+ * La vuelta de Mercado Pago (`/mercadopago/callback`, la dirección registrada en la aplicación de
  * gestorIA): trae el código y el `state` del intento. El servidor comprueba que el intento es de
  * esta persona, sigue vigente y no se usó, cambia el código por las credenciales y dice de qué
  * tienda era: se vuelve a su Cobros. Si la persona dijo que no, se dice y se vuelve igual.
@@ -23,7 +24,7 @@ export function MercadoPagoReturnPage() {
       }),
     onSuccess: ({ storeId, mode }) =>
       void navigate({
-        href: `/tiendas/${storeId}/configuracion/medios-de-pago?mp=${mode}`,
+        href: `/s/${storeId}/settings/payment-methods?mp=${toUrl("mp", mode)}`,
         replace: true,
       }),
   })
@@ -33,7 +34,7 @@ export function MercadoPagoReturnPage() {
     sent.current = true
     finish.mutate()
   }, [finish, params.code, params.state])
-  const back = storeOfState ? `/tiendas/${storeOfState}/configuracion/medios-de-pago` : "/"
+  const back = storeOfState ? `/s/${storeOfState}/settings/payment-methods` : "/"
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">

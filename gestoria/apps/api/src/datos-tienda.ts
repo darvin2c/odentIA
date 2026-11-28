@@ -1,5 +1,6 @@
 import {
   argosSettings,
+  bulkLoad,
   bulkLoadItem,
   type Db,
   product,
@@ -226,7 +227,10 @@ async function salesIn(tx: Db, storeId: string): Promise<number> {
 async function hasAmountsIn(tx: Db, storeId: string): Promise<boolean> {
   const [row] = await tx.execute<{ amounts: boolean }>(sql`select (
     exists (select 1 from ${product} where ${product.storeId} = ${storeId})
-    or exists (select 1 from ${bulkLoadItem} where ${bulkLoadItem.storeId} = ${storeId})
+    -- Una carga descartada o ya creada no pasa más cifras al catálogo.
+    or exists (select 1 from ${bulkLoadItem}
+      join ${bulkLoad} on ${bulkLoad.id} = ${bulkLoadItem.loadId}
+      where ${bulkLoadItem.storeId} = ${storeId} and ${bulkLoad.state} = 'abierta')
     or exists (select 1 from ${argosSettings} where ${argosSettings.storeId} = ${storeId})
     or exists (select 1 from ${storeDeliveryMethod} where ${storeDeliveryMethod.storeId} = ${storeId}
       and (${storeDeliveryMethod.priceCents} is not null

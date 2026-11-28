@@ -17,7 +17,7 @@ import { ACCOUNT, API_PORT, STORE_ID, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}`
 const STORE = `/api/stores/${STORE_ID}`
 
@@ -84,7 +84,7 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
   })
   productId = created.product.id
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo/${productId}`)
+  await page.goto(`${BASE}/catalog/${productId}`)
   const card = page.locator("#fotos")
   await expect(card.getByRole("heading", { name: "Fotos y videos" })).toBeVisible()
 
@@ -172,9 +172,9 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
 test("cargar muchos: fotos, juntar, el precio a varios y «Crear»", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo`)
+  await page.goto(`${BASE}/catalog`)
   await page.getByRole("button", { name: "Cargar muchos" }).click()
-  await expect(page).toHaveURL(/\/catalogo\/cargar$/)
+  await expect(page).toHaveURL(/\/catalog\/import$/)
   await expect(page.getByText("Suelta aquí todas tus fotos")).toBeVisible()
   await shot(page, "pr4-cargar-vacio-1440-claro")
 
@@ -252,7 +252,7 @@ test("cargar muchos: fotos, juntar, el precio a varios y «Crear»", async ({ pa
 
   await page.getByRole("button", { name: "Crear 2 productos" }).click()
   await expect(page.getByText("Creaste 2 productos")).toBeVisible()
-  await expect(page).toHaveURL(/\/catalogo$/)
+  await expect(page).toHaveURL(/\/catalog$/)
   await expect(page.getByRole("row", { name: /Plataforma de la carga/ })).toBeVisible()
   const catalog = (await json("GET", `${STORE}/catalog`)).products as {
     name: string
@@ -271,7 +271,7 @@ test("cargar muchos: fotos, juntar, el precio a varios y «Crear»", async ({ pa
 test("«Descartar la carga» pregunta antes de borrar sus fotos", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo/cargar`)
+  await page.goto(`${BASE}/catalog/import`)
   await page
     .locator('input[type="file"][accept="image/*"]:not([capture])')
     .setInputFiles([await photo("IMG_9.jpg", 60, 120, 200)])

@@ -488,15 +488,29 @@
     {
       "idx": 85,
       "version": "7",
-      "when": 1795887931752,
-      "tag": "0085_datos_de_la_tienda",
+      "when": 1795886869483,
+      "tag": "0085_la_carga_se_descarta_sola",
       "breakpoints": true
     },
     {
       "idx": 86,
       "version": "7",
-      "when": 1795887933147,
-      "tag": "0086_reglas_datos_de_la_tienda",
+      "when": 1795886873237,
+      "tag": "0086_reglas_carga_se_descarta_sola",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1795908442263,
+      "tag": "0087_datos_de_la_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1795908443549,
+      "tag": "0088_reglas_datos_de_la_tienda",
       "breakpoints": true
     }
   ]

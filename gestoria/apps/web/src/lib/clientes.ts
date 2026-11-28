@@ -1,4 +1,5 @@
 import { normalizeCountry, toE164 } from "@odentia/ui-patterns"
+import { readUrl, toUrl, type UrlKind } from "./direccion"
 import {
   type Balance,
   CHANNELS,
@@ -118,7 +119,10 @@ export interface CustomerList {
 
 /* ------------------------------------------------------------- filtros y grupos */
 
-/** Lo que se filtra en la lista; vive en la dirección («?grupo=riesgo&medida=38»). */
+/**
+ * Lo que se filtra en la lista, con las claves que guarda un grupo (`customer_group.filters`) y que
+ * lee Argos. En la dirección y al servidor van en inglés (`CustomerSearch`, `listQuery`).
+ */
 export interface CustomerFilters {
   grupo?: Segment
   medida?: string
@@ -131,14 +135,35 @@ export interface CustomerFilters {
 
 export type CustomerOrder = "reciente" | "-reciente" | "gasto" | "-gasto"
 
-/** La dirección de Clientes: lo que se busca, los filtros y el orden (`sort`, el de `FilterBar`). */
-export type CustomerSearch = Omit<CustomerFilters, "orden"> & { q?: string; sort?: string }
+/**
+ * La dirección de Clientes («?segment=at_risk&measure=38&sort=-spent»): lo que se busca, los
+ * filtros y el orden (`sort`, el de `FilterBar`), con los valores en inglés (`lib/direccion.ts`).
+ */
+export interface CustomerSearch {
+  q?: string
+  segment?: string
+  measure?: string
+  category?: string
+  district?: string
+  promotions?: string
+  sort?: string
+}
+
+/** Cada clave del grupo guardado y la de la dirección, con qué tabla se traduce su valor. */
+const QUERY_KEYS = {
+  grupo: ["segment", "segment"],
+  medida: ["measure", null],
+  categoria: ["category", null],
+  distrito: ["district", null],
+  promociones: ["promotions", "promotions"],
+  orden: ["sort", "sort"],
+} as const satisfies Record<keyof CustomerFilters, readonly [string, UrlKind | null]>
 
 const ORDERS = ["reciente", "gasto"]
 const isOrder = (value: string | undefined): value is CustomerOrder =>
   Boolean(value && ORDERS.includes(value.replace(/^-/, "")))
 
-// La dirección lee «?medida=37» como el número 37: una talla es texto igual.
+// La dirección lee «?measure=37» como el número 37: una talla es texto igual.
 const text = (value: unknown) => {
   const raw = typeof value === "number" && Number.isFinite(value) ? String(value) : value
   return typeof raw === "string" && raw.trim() ? raw.trim().slice(0, 120) : undefined
@@ -149,31 +174,33 @@ export function customerSearch(search: Record<string, unknown>): CustomerSearch 
   const out: CustomerSearch = {}
   const q = text(search.q)
   if (q) out.q = q
-  if (isSegment(search.grupo)) out.grupo = search.grupo
-  const medida = text(search.medida)
-  if (medida) out.medida = medida
-  const categoria = text(search.categoria)
-  if (categoria) out.categoria = categoria
-  const distrito = text(search.distrito)
-  if (distrito) out.distrito = distrito
-  if (search.promociones === "si" || search.promociones === "no")
-    out.promociones = search.promociones
-  const sort = text(search.sort)
-  if (isOrder(sort)) out.sort = sort
+  const segment = readUrl("segment", search.segment)
+  if (isSegment(segment)) out.segment = toUrl("segment", segment)
+  const measure = text(search.measure)
+  if (measure) out.measure = measure
+  const category = text(search.category)
+  if (category) out.category = category
+  const district = text(search.district)
+  if (district) out.district = district
+  const promotions = readUrl("promotions", search.promotions)
+  if (promotions === "si" || promotions === "no") out.promotions = toUrl("promotions", promotions)
+  const sort = readUrl("sort", text(search.sort))
+  if (isOrder(sort)) out.sort = toUrl("sort", sort)
   return out
 }
 
 /** Los filtros de la dirección, como los pide el servidor y como se guardan en un grupo. */
 export function filtersOf(search: CustomerSearch): CustomerFilters {
   // Con su dirección: lo que muestra la flecha es lo que ordena el servidor.
-  const orden = isOrder(search.sort) ? search.sort : undefined
+  const sort = readUrl("sort", search.sort)
+  const orden = isOrder(sort) ? sort : undefined
   return Object.fromEntries(
     Object.entries({
-      grupo: search.grupo,
-      medida: search.medida,
-      categoria: search.categoria,
-      distrito: search.distrito,
-      promociones: search.promociones,
+      grupo: readUrl("segment", search.segment),
+      medida: search.measure,
+      categoria: search.category,
+      distrito: search.district,
+      promociones: readUrl("promotions", search.promotions),
       orden,
     }).filter(([, value]) => value),
   ) as CustomerFilters
@@ -186,10 +213,13 @@ export function hasFilters(filters: CustomerFilters): boolean {
   )
 }
 
-/** «?grupo=riesgo&medida=38&q=ana», para `GET /api/stores/:id/customers`. */
+/** «?segment=at_risk&measure=38&q=ana», para `GET /api/stores/:id/customers`. */
 export function listQuery(filters: CustomerFilters, q?: string): string {
   const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
+  for (const [key, value] of Object.entries(filters)) {
+    const at = QUERY_KEYS[key as keyof CustomerFilters]
+    if (value && at) params.set(at[0], at[1] ? toUrl(at[1], value) : value)
+  }
   if (q) params.set("q", q)
   const query = params.toString()
   return query ? `?${query}` : ""
@@ -201,12 +231,12 @@ export function searchOfGroup(
 ): Record<string, string | undefined> {
   return {
     q: filters.q,
-    grupo: filters.grupo,
-    medida: filters.medida,
-    categoria: filters.categoria,
-    distrito: filters.distrito,
-    promociones: filters.promociones,
-    sort: filters.orden,
+    segment: filters.grupo && toUrl("segment", filters.grupo),
+    measure: filters.medida,
+    category: filters.categoria,
+    district: filters.distrito,
+    promotions: filters.promociones && toUrl("promotions", filters.promociones),
+    sort: filters.orden && toUrl("sort", filters.orden),
   }
 }
 

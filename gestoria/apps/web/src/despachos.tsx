@@ -63,7 +63,7 @@ export function DispatchPage() {
   const board = useQuery({
     queryKey: [...DISPATCH_KEY(store.id), day ?? "hoy"],
     queryFn: () =>
-      api<DispatchBoard>(`/api/stores/${store.id}/dispatch${day ? `?dia=${day}` : ""}`),
+      api<DispatchBoard>(`/api/stores/${store.id}/dispatch${day ? `?day=${day}` : ""}`),
     refetchInterval: 60_000,
   })
   const today = board.data?.today ?? storeToday(store.timeZone)
@@ -373,9 +373,9 @@ function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string
             <DropdownMenuItem
               onClick={() =>
                 void navigate({
-                  to: "/tiendas/$id/pedidos",
+                  to: "/s/$id/orders",
                   params: { id: store.id },
-                  search: { pedido: d.id },
+                  search: { order: d.id },
                 })
               }
             >

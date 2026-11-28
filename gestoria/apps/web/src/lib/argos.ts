@@ -166,7 +166,7 @@ export interface ArgosView {
   rules: ArgosRules
 }
 
-/** Las pestañas, con su dirección (`?vista=`): «Lo que hizo» es la de entrada. */
+/** Las pestañas, con su dirección (`?view=`): «Lo que hizo» es la de entrada. */
 export const ARGOS_TABS = [
   { value: "hizo", label: "Lo que hizo" },
   { value: "hara", label: "Lo que hará" },

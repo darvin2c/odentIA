@@ -9,6 +9,8 @@
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import {
+  BULK_LOAD_STALE_ACTOR,
+  bulkLoad,
   bulkLoadPhoto,
   mediaTrash,
   product,
@@ -19,13 +21,14 @@ import {
   storeMember,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import sharp from "sharp"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest"
 import { SOFI_ACTOR, withAgent } from "./agente.js"
 import { createApp } from "./app.js"
 import { memoryStorage } from "./archivos.js"
+import { discardStaleLoads } from "./cargas.js"
 import { emptyMediaTrash, moveStoredPhotos, sofiMediaIn } from "./medios.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -205,7 +208,7 @@ describe("las fotos en el almacenamiento", () => {
     expect(seen.status).toBe(200)
     expect(seen.json.photos.map((p: { id: string }) => p.id)).toEqual([first, second])
     expect(seen.json.photos[1]).toMatchObject({ colorId: negra, cutout: null, colorMain: false })
-    expect(seen.json.photos[0].urls.vitrina).toMatch(/\/vitrina\?vence=600$/)
+    expect(seen.json.photos[0].urls.vitrina).toMatch(/\/vitrina\?expires=600$/)
     expect(Date.parse(seen.json.expiresAt)).toBeGreaterThan(Date.now())
     const denied = await call(
       "lucia",
@@ -319,7 +322,7 @@ describe("las fotos en el almacenamiento", () => {
       sofiMediaIn(tx, storage, storeId, zapatilla, "Negra"),
     )
     expect(media.photo).toMatchObject({ kind: "foto", id: first, mimeType: "image/jpeg" })
-    expect(media.photo!.url).toMatch(/\/whatsapp\?vence=3600$/)
+    expect(media.photo!.url).toMatch(/\/whatsapp\?expires=3600$/)
     // Sofi no borra fotos: para ella no hay ninguna que borrar.
     const gone = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
       tx.delete(productPhoto).where(eq(productPhoto.id, first)).returning(),
@@ -445,7 +448,7 @@ describe("el video corto", () => {
         width: 480,
       }),
     ])
-    expect(seen.json.videos[0].urls.video).toMatch(/\/video\?vence=600$/)
+    expect(seen.json.videos[0].urls.video).toMatch(/\/video\?expires=600$/)
   })
 
   it("rechaza el que WhatsApp no muestra en Android y el que no trae póster", async () => {
@@ -479,7 +482,7 @@ describe("el video corto", () => {
     expect(shown.json.videos[0]).toMatchObject({ color: "negra", label: "Puesta, caminando" })
     // La vitrina nunca da la original.
     expect(JSON.stringify(shown.json)).not.toMatch(/original/)
-    expect(shown.json.photos[0].vitrina).toMatch(/vence=3600/)
+    expect(shown.json.photos[0].vitrina).toMatch(/expires=3600/)
   })
 
   it("la vitrina tiene un tope por quien pide y por tienda; la visita normal no lo toca", async () => {
@@ -553,21 +556,21 @@ describe("cargar muchos", () => {
     const a = await call(
       "rosa",
       "POST",
-      `${loadBase()}/photos?archivo=IMG_1.jpg`,
+      `${loadBase()}/photos?filename=IMG_1.jpg`,
       undefined,
       photo(await jpeg(250, 200, 220, 600)),
     )
     const b = await call(
       "rosa",
       "POST",
-      `${loadBase()}/photos?archivo=IMG_2.jpg`,
+      `${loadBase()}/photos?filename=IMG_2.jpg`,
       undefined,
       photo(await jpeg(250, 250, 250, 600)),
     )
     const c = await call(
       "mario",
       "POST",
-      `${loadBase()}/photos?archivo=caja.jpg&producto=suelta`,
+      `${loadBase()}/photos?filename=caja.jpg&product=loose`,
       undefined,
       photo(await jpeg(200, 180, 150, 600)),
     )
@@ -753,5 +756,123 @@ describe("cargar muchos", () => {
       tx.select().from(bulkLoadPhoto),
     )
     expect(seen).toEqual([])
+  })
+
+  it("la carga es de la tienda: otra persona del catálogo la ve y la sigue, y la lista dice quién y cuándo", async () => {
+    const opened = await call("rosa", "POST", `${base}/imports`)
+    const shared = opened.json.load.id as string
+    onTestFinished(async () => {
+      await call("rosa", "DELETE", `${base}/imports/${shared}`)
+    })
+    const listed = (await call("mario", "GET", `${base}/imports`)).json.loads
+    const row = listed.find((l: { id: string }) => l.id === shared)
+    expect(row).toMatchObject({
+      state: "abierta",
+      createdBy: "u-rosa",
+      createdByName: "Rosa Quispe",
+    })
+    // Se descarta sola a los 30 días de la última vez que alguien la tocó.
+    expect(new Date(row.discardsAt).getTime() - new Date(row.touchedAt).getTime()).toBe(
+      30 * 24 * 60 * 60 * 1000,
+    )
+    expect(Date.parse(row.createdAt)).toBeLessThanOrEqual(Date.parse(row.touchedAt))
+    // Mario (Administrador) le suma una foto y le pone nombre a la carga que empezó Rosa.
+    const up = await call(
+      "mario",
+      "POST",
+      `${base}/imports/${shared}/photos?filename=bota.jpg`,
+      undefined,
+      photo(await jpeg(90, 60, 30, 64)),
+    )
+    expect(up.status).toBe(201)
+    const named = await call(
+      "mario",
+      "PATCH",
+      `${base}/imports/${shared}/products/${up.json.photo.itemId}`,
+      {
+        name: "Bota de cuero",
+      },
+    )
+    expect(named.status).toBe(200)
+    const seen = (await call("rosa", "GET", `${base}/imports/${shared}`)).json
+    expect(seen.items.map((i: { name: string }) => i.name)).toEqual(["Bota de cuero"])
+    expect(seen.load).toMatchObject({ createdByName: "Rosa Quispe" })
+    expect(seen.load.discardsAt).toBeTruthy()
+    // Ventas no cambia el catálogo: no ve ni sigue las cargas.
+    expect((await call("lucia", "GET", `${base}/imports`)).status).toBe(403)
+    expect((await call("lucia", "GET", `${base}/imports/${shared}`)).status).toBe(403)
+    expect(
+      (
+        await call("lucia", "PATCH", `${base}/imports/${shared}/products/${up.json.photo.itemId}`, {
+          name: "Otra",
+        })
+      ).status,
+    ).toBe(403)
+  })
+
+  it("una carga que nadie toca en 30 días se descarta sola; sus fotos van a la papelera", async () => {
+    await emptyMediaTrash(db.ownerDb, storage)
+    const old = (await call("rosa", "POST", `${base}/imports`)).json.load.id as string
+    const fresh = (await call("rosa", "POST", `${base}/imports`)).json.load.id as string
+    onTestFinished(async () => {
+      await call("rosa", "DELETE", `${base}/imports/${fresh}`)
+    })
+    const up = await call(
+      "rosa",
+      "POST",
+      `${base}/imports/${old}/photos?filename=sandalia.jpg`,
+      undefined,
+      photo(await jpeg(10, 120, 200, 64)),
+    )
+    expect(up.status).toBe(201)
+    const touchedOf = async (id: string) =>
+      (await db.ownerDb.select().from(bulkLoad).where(eq(bulkLoad.id, id)))[0]!.touchedAt
+    const age = (id: string, days: number) =>
+      db.ownerDb
+        .update(bulkLoad)
+        .set({ touchedAt: sql`now() - make_interval(days => ${days})` })
+        .where(eq(bulkLoad.id, id))
+    // Tocarla la vuelve a contar: Mario le cambia el nombre a un producto a los 31 días.
+    await age(old, 31)
+    const before = await touchedOf(old)
+    expect(
+      (
+        await call("mario", "PATCH", `${base}/imports/${old}/products/${up.json.photo.itemId}`, {
+          name: "Sandalia",
+        })
+      ).status,
+    ).toBe(200)
+    expect((await touchedOf(old)).getTime()).toBeGreaterThan(before.getTime())
+    expect((await discardStaleLoads(db.ownerDb)).discarded).toBe(0)
+    // Mirarla no la toca.
+    await age(old, 31)
+    await age(fresh, 29)
+    await call("mario", "GET", `${base}/imports/${old}`)
+    expect((await discardStaleLoads(db.ownerDb)).discarded).toBe(1)
+    const [gone] = await db.ownerDb.select().from(bulkLoad).where(eq(bulkLoad.id, old))
+    expect(gone).toMatchObject({ state: "descartada", finishedBy: BULK_LOAD_STALE_ACTOR })
+    // Las fotos no se borran de golpe: la base anota su carpeta y el servidor la vacía después.
+    expect((await db.ownerDb.select().from(mediaTrash)).map((t) => t.objectKey)).toEqual([
+      `tiendas/${storeId}/cargas/${old}/fotos/${up.json.photo.id}`,
+    ])
+    expect(
+      await db.ownerDb.select().from(bulkLoadPhoto).where(eq(bulkLoadPhoto.loadId, old)),
+    ).toEqual([])
+    // La de 29 días sigue abierta, y quien vuelve a la vencida sabe qué pasó.
+    const [kept] = await db.ownerDb.select().from(bulkLoad).where(eq(bulkLoad.id, fresh))
+    expect(kept!.state).toBe("abierta")
+    const late = await call(
+      "rosa",
+      "POST",
+      `${base}/imports/${old}/photos`,
+      undefined,
+      photo(await jpeg(1, 2, 3, 64)),
+    )
+    expect(late.status).toBe(409)
+    expect(late.json.error.message).toBe(
+      "Esta carga se descartó sola: pasaron 30 días sin tocarla. Abre otra para seguir.",
+    )
+    await emptyMediaTrash(db.ownerDb, storage)
+    expect(await db.ownerDb.select().from(mediaTrash)).toEqual([])
   })
 })

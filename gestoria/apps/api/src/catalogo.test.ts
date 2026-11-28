@@ -801,7 +801,7 @@ describe("subir una hoja (decisión 10)", () => {
       ...rows,
     ].join("\n")
   const sheet = (who: Who, text: string, confirm: boolean) =>
-    call(who, "POST", `${base}/catalog/sheet${confirm ? "?confirmar=1" : ""}`, undefined, {
+    call(who, "POST", `${base}/catalog/sheet${confirm ? "?confirm=1" : ""}`, undefined, {
       type: "text/csv",
       data: text,
     })
@@ -885,7 +885,7 @@ describe("subir una hoja (decisión 10)", () => {
 
 describe("cada tienda, lo suyo", () => {
   it("quien no es del equipo no ve ni toca el catálogo ni la configuración", async () => {
-    for (const path of ["/catalogo", "/pagos-y-entregas", `/productos/${zapatilla}`])
+    for (const path of ["/catalog", "/pagos-y-entregas", `/productos/${zapatilla}`])
       expect((await call("ajena", "GET", `${base}${path}`)).status).toBe(404)
     expect(
       (await call("ajena", "POST", `${base}/products`, { name: "X", listPriceCents: 1 })).status,

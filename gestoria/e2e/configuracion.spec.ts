@@ -22,7 +22,7 @@ import { ACCOUNT, STORE_ID, surface, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -49,7 +49,7 @@ test("Configuración abre en «Lo que falta», con sus grupos y cada parte en un
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/pedidos`)
+  await page.goto(`${BASE}/orders`)
   const nav = page.getByRole("navigation", { name: "Principal" })
   for (const name of ["Inicio", "Pedidos", "Catálogo", "Reportes"])
     await expect(nav.getByRole("link", { name })).toBeVisible()
@@ -57,7 +57,7 @@ test("Configuración abre en «Lo que falta», con sus grupos y cada parte en un
   for (const name of ["Sofi", "Pagos y entregas", "Equipo"])
     await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0)
   await page.getByRole("link", { name: "Configuración" }).click()
-  await expect(page).toHaveURL(/\/configuracion$/)
+  await expect(page).toHaveURL(/\/settings$/)
   await expect(page.getByRole("heading", { name: "Configuración", level: 1 })).toBeVisible()
   const sections = page.getByRole("navigation", { name: "Configuración" })
   for (const name of [
@@ -87,10 +87,10 @@ test("Configuración abre en «Lo que falta», con sus grupos y cada parte en un
   await shot(page, "configuracion-escritorio")
   // Una línea abre su parte.
   await parts.getByRole("link", { name: /^Entregas/ }).click()
-  await expect(page).toHaveURL(/\/configuracion\/entregas$/)
-  // La dirección de antes lleva a su lugar nuevo.
-  await page.goto(`${BASE}/pagos-y-entregas`)
-  await expect(page).toHaveURL(/\/configuracion\/medios-de-pago$/)
+  await expect(page).toHaveURL(/\/settings\/delivery$/)
+  // La dirección de antes (en español, de cuando Cobros estaba en el menú) lleva a su lugar nuevo.
+  await page.goto(`/tiendas/${STORE_ID}/pagos-y-entregas`)
+  await expect(page).toHaveURL(/\/settings\/payment-methods$/)
   await expect(sections.getByRole("link", { name: "Cobros", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
@@ -102,7 +102,7 @@ test("el buscador de Configuración encuentra lo que hay dentro y lo abre con el
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion`)
+  await page.goto(`${BASE}/settings`)
   // En escritorio va sobre la lista de partes (el de la portada es el del teléfono).
   const search = page.getByRole("combobox", { name: "Buscar en Configuración" }).first()
   await search.fill("shalom")
@@ -114,7 +114,7 @@ test("el buscador de Configuración encuentra lo que hay dentro y lo abre con el
   await shot(page, "configuracion-buscar-escritorio")
   await search.press("ArrowDown")
   await search.press("Enter")
-  await expect(page).toHaveURL(/\/configuracion\/entregas$/)
+  await expect(page).toHaveURL(/\/settings\/delivery$/)
   // El foco queda en el título de la parte abierta, no perdido en la página.
   await expect(page.getByRole("heading", { level: 1, name: "Entregas" })).toBeFocused()
   // «plantilla» (la de las zonas de Lima) lleva a Entregas.
@@ -129,7 +129,7 @@ test("el buscador de Configuración encuentra lo que hay dentro y lo abre con el
 test("en el teléfono, Configuración es un índice: una parte por pantalla", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/configuracion`)
+  await page.goto(`${BASE}/settings`)
   // Sin la barra flotante de secciones: la portada es el índice, con su buscador.
   await expect(page.getByRole("button", { name: /Cambiar sección/ })).toBeHidden()
   await expect(page.getByRole("navigation", { name: "Configuración" })).toBeHidden()
@@ -138,12 +138,12 @@ test("en el teléfono, Configuración es un índice: una parte por pantalla", as
   await noSideScroll(page)
   await shot(page, "configuracion-telefono")
   await parts.getByRole("link", { name: /^Datos de la tienda/ }).click()
-  await expect(page).toHaveURL(/\/configuracion\/datos$/)
+  await expect(page).toHaveURL(/\/settings\/details$/)
   await noSideScroll(page)
   await shot(page, "datos-de-la-tienda-telefono")
   // «Configuración», arriba, vuelve al índice.
   await page.getByRole("main").getByRole("link", { name: "Configuración", exact: true }).click()
-  await expect(page).toHaveURL(/\/configuracion$/)
+  await expect(page).toHaveURL(/\/settings$/)
 })
 
 test("el pedido de soporte sale una vez, arriba, y se responde en Equipo y repartidores", async ({
@@ -151,14 +151,14 @@ test("el pedido de soporte sale una vez, arriba, y se responde en Equipo y repar
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo`)
+  await page.goto(`${BASE}/catalog`)
   const strip = page.getByRole("region", { name: "Soporte de gestorIA" })
   await expect(strip.getByText(/pide mirar tu tienda 30 minutos/)).toBeVisible()
   // Ya no hay una tarjeta de soporte en cada apartado.
-  await page.goto(`${BASE}/configuracion/marca`)
+  await page.goto(`${BASE}/settings/brand`)
   await expect(page.getByRole("button", { name: "Dejar entrar" })).toHaveCount(0)
   await strip.getByRole("link", { name: /Revisar/ }).click()
-  await expect(page).toHaveURL(/\/configuracion\/equipo$/)
+  await expect(page).toHaveURL(/\/settings\/team$/)
   await expect(page.getByRole("heading", { name: "Equipo y repartidores" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Dejar entrar" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Repartidores", exact: true })).toBeVisible()
@@ -169,7 +169,7 @@ test("el pedido de soporte sale una vez, arriba, y se responde en Equipo y repar
 test("la hora de la tienda se cambia en Datos de la tienda", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/datos`)
+  await page.goto(`${BASE}/settings/details`)
   const zone = page.getByRole("combobox", { name: "Hora de la tienda" })
   await expect(zone).toHaveText(/Lima/)
   await zone.click()
@@ -194,7 +194,7 @@ test("Tu marca: se suelta o se pega el logo, sus colores se eligen con un toque 
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/marca`)
+  await page.goto(`${BASE}/settings/brand`)
   await expect(page.getByText("Suelta aquí tu logo")).toBeVisible()
   // A 1366 (la laptop) el menú de la app queda en íconos y la vista previa, al lado.
   await expect(page.getByRole("complementary", { name: "Así lo ve tu clienta" })).toBeVisible()
@@ -288,7 +288,7 @@ test("Tu marca: se suelta o se pega el logo, sus colores se eligen con un toque 
   await page.getByRole("link", { name: "Datos de la tienda" }).first().click()
   const unsaved = page.getByRole("alertdialog", { name: "¿Salir sin guardar?" })
   await unsaved.getByRole("button", { name: "Seguir aquí" }).click()
-  await expect(page).toHaveURL(/\/configuracion\/marca$/)
+  await expect(page).toHaveURL(/\/settings\/brand$/)
   await noSideScroll(page)
   await shot(page, "tu-marca-escritorio")
   await bar.getByRole("button", { name: "Guardar" }).click()
@@ -322,20 +322,20 @@ test("Tu marca: se suelta o se pega el logo, sus colores se eligen con un toque 
 test("Ventas, al abrir Configuración, llega a sus avisos al celular", async ({ page }) => {
   await as("lucia")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/pedidos`)
+  await page.goto(`${BASE}/orders`)
   await expect(page.getByRole("navigation", { name: "Principal" })).toBeVisible()
   // La Ayuda es el botón de la cabecera, no un enlace del menú.
   await expect(page.getByRole("button", { name: "Ayuda", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Ayuda" })).toHaveCount(0)
   // Configuración le abre lo único suyo, sin pasar por «Lo que falta».
   await page.getByRole("link", { name: "Configuración" }).click()
-  await expect(page).toHaveURL(/\/configuracion\/avisos$/)
+  await expect(page).toHaveURL(/\/settings\/notifications$/)
   const sections = page.getByRole("navigation", { name: "Configuración" })
   await expect(sections.getByRole("link")).toHaveText(["Avisos al celular"])
   // La entrada de Configuración la lleva a lo suyo, no a una página vacía.
-  await page.goto(`${BASE}/configuracion`)
-  await expect(page).toHaveURL(/\/configuracion\/avisos$/)
-  await page.goto(`${BASE}/configuracion/sofi`)
+  await page.goto(`${BASE}/settings`)
+  await expect(page).toHaveURL(/\/settings\/notifications$/)
+  await page.goto(`${BASE}/settings/sofi`)
   await expect(page.getByText("Esto lo cambian el Dueño y el Administrador")).toBeVisible()
   // Una línea le dice por qué solo ve lo suyo, sin una tarjeta vacía.
   await expect(page.getByText(/^Aquí ves lo que cambias tú\./)).toBeVisible()

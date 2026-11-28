@@ -234,7 +234,7 @@ describe("los repartidores y su pago por entrega", () => {
     const list = (await call("rosa", "GET", `${base}/couriers`)).json
     expect(list.couriers.map((c: Json) => c.name)).toEqual(["Kevin Ramos"])
     // Ventas lo elige en Despachos, sin ver lo que se le paga.
-    const config = (await call("lucia", "GET", `${base}/dispatch?dia=${today}`)).json
+    const config = (await call("lucia", "GET", `${base}/dispatch?day=${today}`)).json
     const seen = config.couriers.find((c: Json) => c.id === kevin)
     expect(seen).toBeDefined()
     expect(seen.payCents).toBeUndefined()
