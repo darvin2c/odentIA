@@ -216,16 +216,18 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
     queda «Elegir repartidor» en «Te toca». Anula lo separado que venció sin pago, nunca si espera
     una captura.
   - Sofi (`SOFI_ACTOR`): recuerda el link una vez, 3 horas antes de que venza, con texto fijo; y
-    cobra lo que falta cuando una persona confirma menos de lo anotado (abajo).
+    cobra lo que falta cuando una persona confirma una captura que no alcanza (abajo).
   Sofi sigue sin asignar repartidor, sin separar más de 24 horas, sin alargarlo y sin empacar: la base
   se lo niega (`0027` y `0081`).
 - «¿Cuánto llegó?» (dinero): al confirmar una captura se confirma lo que llegó, nunca más de lo
-  anotado (la base no deja cambiar el monto en ningún otro paso). Si llegó menos (el Yape que no
-  coincide), queda saldo y no se paga al recibir, Sofi le deja a la clienta su link por el resto
-  (con la pasarela cobrando de verdad) o se lo pide por el mismo medio, una vez por confirmación
-  (`collectRestIn`): la clave se anota antes de llamar al proveedor, y si el proveedor falla no se
-  reintenta. Un pago en partes anotado por lo que pagó no lo dispara. El link guarda por cuánto es
-  (`link_cents`) y su aviso se reconoce por ese monto en un pedido que ya sale.
+  anotado (la base no deja cambiar el monto en ningún otro paso). Si la captura confirmada (Yape,
+  Plin, transferencia) no alcanza, anotada por lo que dice o confirmada por menos, y el pedido no
+  se paga al recibir, Sofi le deja a la clienta su link por el resto (con la pasarela cobrando de
+  verdad) o se lo pide por el mismo medio, una vez por confirmación (`collectRestIn`): la clave se
+  anota antes de llamar al proveedor, y si el proveedor falla no se reintenta. El pago en partes
+  con el resto en la puerta es un pedido que se paga al recibir: lo que falta se cobra al entregar.
+  El link guarda por cuánto es (`link_cents`) y su aviso se reconoce por ese monto en un pedido que
+  ya sale.
 - Quién y cuándo de cada paso y «Lo que falta» salen del servidor (`pathOf`, en el detalle del
   pedido), con los textos del prototipo; también de dónde vino (`origin`: Sofi o el equipo, con su
   nombre; solo información). El catálogo y la campaña de Argos se suman en `originSql` y `originOf`

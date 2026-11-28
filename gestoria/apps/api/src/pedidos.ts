@@ -2082,14 +2082,16 @@ async function reviewPaymentIn(
       await setState(tx, order, "por_salir")
     }
     const after = await balanceIn(tx, order)
-    // Llegó menos de lo anotado (el Yape que no coincide) y no se paga al recibir: Sofi le cobra
-    // a la clienta lo que falta (decisión 25), con su link o por el mismo medio, fuera de esta
-    // transacción (`automatico.ts`), una vez por esta confirmación. Su aviso dice lo que llegó y
-    // lo que falta: no se escribe otro aquí. Un pago en partes anotado así no lo dispara.
+    // Una captura (Yape, Plin, transferencia) confirmada que no alcanza para el pedido, anotada
+    // por lo que dice o confirmada por menos, en un pedido que no se paga al recibir: Sofi le
+    // cobra a la clienta lo que falta (decisión 25), con su link o por el mismo medio, fuera de
+    // esta transacción (`automatico.ts`), una vez por esta confirmación. Su aviso dice lo que
+    // llegó y lo que falta: no se escribe otro aquí. El pago en partes con el resto en la puerta
+    // es un pedido que se paga al recibir: lo que falta se cobra al entregar, no lo dispara.
     // Sin «Que Sofi le avise», a la clienta no le llega nada: lo que falta queda en el saldo.
     const collect =
       (input.notify ?? true) &&
-      short &&
+      payment.kind === "comprobante" &&
       !extra &&
       !order.test &&
       order.paymentCollection !== "al_recibir" &&
@@ -2165,8 +2167,11 @@ export const noticePreviewInput = z.discriminatedUnion("tipo", [
   }),
 ])
 
-/** Cómo se cobra lo que falta tras confirmar por menos: Sofi con su link, Sofi por el mismo medio, o queda en el saldo. */
-export type RestVia = "link" | "medio" | "saldo"
+/**
+ * Cómo se cobra lo que falta tras confirmar una captura que no alcanza: Sofi con su link, Sofi por
+ * el mismo medio, al entregar (un pedido que se paga al recibir) o queda en el saldo.
+ */
+export type RestVia = "link" | "medio" | "al_recibir" | "saldo"
 
 export interface NoticePreview {
   /** Lo que diría el aviso; null si no se le avisa (un pago doble o sobre un anulado). */
@@ -2282,7 +2287,11 @@ export async function noticePreview(
       text,
       rest:
         input.tipo === "confirmar" && balance.dueCents > 0
-          ? { cents: balance.dueCents, via: via ?? "saldo", method: payment.methodName }
+          ? {
+              cents: balance.dueCents,
+              via: via ?? (order.paymentCollection === "al_recibir" ? "al_recibir" : "saldo"),
+              method: payment.methodName,
+            }
           : null,
       paid: input.tipo === "confirmar" && balance.paid,
       pendingCents: balance.pendingCents,

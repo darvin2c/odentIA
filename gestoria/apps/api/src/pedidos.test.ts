@@ -1089,8 +1089,9 @@ describe("el pago en partes (Diana, tablero 7)", () => {
   const dueInReports = async () =>
     (await call("rosa", "GET", `${base}/reportes?periodo=hoy`)).json.pending.due.cents as number
 
-  it("un adelanto de S/ 80 de S/ 117 deja listo para salir, sin «Pagado» ni «Pago doble»", async () => {
-    // Zapatilla a S/ 107 (negociada) + envío S/ 10 = S/ 117.
+  it("un adelanto de S/ 80 de S/ 117 con el resto al recibir: sin «Pagado», «Pago doble» ni cobro de Sofi", async () => {
+    // Zapatilla a S/ 107 (negociada) + envío S/ 10 = S/ 117. El resto se paga en la puerta: el
+    // pedido se paga al recibir (como Diana en el prototipo) y el adelanto va por Yape.
     id = (
       await call(
         "lucia",
@@ -1099,12 +1100,13 @@ describe("el pago en partes (Diana, tablero 7)", () => {
         order({
           customerName: "Diana Flores",
           lines: [{ variantId: ids.t38, quantity: 1, unitCents: 10700 }],
+          paymentMethodId: ids.efectivo,
         }),
       )
     ).json.order.id
     const stock = (await stockOf(ids.t38)).stock
     const sent = await capture(8000, { methodId: ids.yape })
-    expect(sent.json.order.state).toBe("por_confirmar")
+    expect(sent.json.order.state).toBe("por_salir")
     expect(sent.json.order.balance).toMatchObject({
       confirmedCents: 0,
       pendingCents: 8000,
@@ -1118,11 +1120,14 @@ describe("el pago en partes (Diana, tablero 7)", () => {
     expect(ok.json.order).toMatchObject({ state: "por_salir", paid: false, stockPending: false })
     expect(ok.json.order.balance).toMatchObject({ confirmedCents: 8000, dueCents: 3700 })
     expect(ok.json.order.payments[0].note).toBeNull()
-    // El primer pago confirmado baja el stock, como un pago completo.
-    expect((await stockOf(ids.t38)).stock).toBe(stock - 1)
-    // El aviso dice cuánto falta.
+    // Al recibir, el stock baja cuando sale, no con el adelanto.
+    expect((await stockOf(ids.t38)).stock).toBe(stock)
+    // El aviso dice cuánto falta; Sofi no se lo cobra: se cobra en la puerta.
+    const confirmed = (ok.json.order.events as Json[]).find((e) => e.action === "pago_confirmado")
+    expect(confirmed?.detail.cobrarResto).toBeUndefined()
     const notice = (ok.json.order.events as Json[]).filter((e) => e.action === "aviso").at(-1)
     expect(String(notice?.detail.texto)).toMatch(/Falta pagar S\/\s37/)
+    expect((ok.json.order.events as Json[]).some((e) => e.action === "cobro_resto")).toBe(false)
     // La lista dice la misma cifra.
     const list = await call("lucia", "GET", `${base}/pedidos?filtro=para_entregar`)
     const row = (list.json.orders as Json[]).find((o) => o.id === id)

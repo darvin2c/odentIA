@@ -18,7 +18,7 @@ export type NoticeAsk =
 export interface NoticePreview {
   text: string | null
   /** Lo que faltaría cobrar tras confirmar y cómo: Sofi con su link, por el mismo medio, o en el saldo. */
-  rest: { cents: number; via: "link" | "medio" | "saldo"; method: string } | null
+  rest: { cents: number; via: "link" | "medio" | "al_recibir" | "saldo"; method: string } | null
   /** Al confirmar, queda pagado (nada falta y nada espera a una persona). */
   paid: boolean
   /** Lo que seguiría esperando a una persona (otra captura). */

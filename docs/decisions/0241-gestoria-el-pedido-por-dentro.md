@@ -32,8 +32,10 @@ tanto.
     repartidor» en «Te toca»); anula lo separado que venció sin pago, nunca si espera una captura.
     Sofi no asigna repartidor ni separa por su cuenta: la base se lo sigue negando.
   - Sofi: recuerda el link una vez, 3 horas antes de que venza, con texto fijo; y cuando una persona
-    confirma que de una captura llegó menos de lo anotado y queda saldo, le deja a la clienta su
-    link por el resto (o se lo pide por el mismo medio). El link se crea fuera de la transacción, una vez por
+    confirma una captura que no alcanza (anotada por lo que dice o confirmada por menos), queda
+    saldo y el pedido no se paga al recibir, le deja a la clienta su link por el resto (o se lo pide
+    por el mismo medio). El pago en partes con el resto en la puerta se paga al recibir: no lo
+    dispara. El link se crea fuera de la transacción, una vez por
     confirmación; si el proveedor falla, no se reintenta.
   - Una persona: confirma la captura («¿Cuánto llegó?», nunca más de lo anotado) y empaca.
 - **Separar 24 horas, sin el kardex.** Un pedido por pagar guarda hasta cuándo separa

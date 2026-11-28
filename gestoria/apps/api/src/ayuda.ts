@@ -414,7 +414,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Por qué un pedido dice «Pago por confirmar»?",
         a: [
           "Porque llegó la captura de un pago y falta que alguien la revise. Ábrelo con «Ver y confirmar», en «Te toca» o en la lista de Pedidos: la captura grande junto a lo que pide el pedido. Mira tu app y escribe en «¿Cuánto llegó?» lo que entró.",
-          "Si llegó menos, se confirma eso: lo que falta queda en el saldo y Sofi deja el aviso para cobrárselo a la clienta, con su link o por el mismo medio (sin enviar mientras WhatsApp no esté conectado). Si no entró, «No coincide» con su motivo: el pedido vuelve a «Por pagar» y el motivo queda escrito en el pedido.",
+          "Se confirma lo que llegó. Si no alcanza para el pedido, lo que falta queda en el saldo y Sofi deja el aviso para cobrárselo a la clienta, con su link o por el mismo medio (sin enviar mientras WhatsApp no esté conectado); si el pedido se paga al recibir, se cobra al entregar. Si no entró, «No coincide» con su motivo: el pedido vuelve a «Por pagar» y el motivo queda escrito en el pedido.",
         ],
         needs: "pagos.confirmar",
         screen: "pedidos",

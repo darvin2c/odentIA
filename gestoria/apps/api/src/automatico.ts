@@ -36,9 +36,10 @@ import { openSecret } from "./secretos.js"
  *   espera que una persona confirme una captura.
  * - Sofi recuerda el link una sola vez, 3 horas antes de que venza (decisión 34), con un texto
  *   fijo: nada lo escribe el modelo. Queda como aviso en la historia (WhatsApp llega con B2).
- * - Cuando una persona confirma que de una captura llegó menos de lo anotado y queda algo por
- *   cobrar, Sofi se lo cobra a la clienta (decisión 25): su link por el resto si la tienda cobra por link, o se lo
- *   pide por el mismo medio. Una vez por confirmación (`collectRestIn`).
+ * - Cuando una persona confirma una captura que no alcanza para el pedido (anotada por lo que dice
+ *   o confirmada por menos) y lo que falta no se cobra al recibir, Sofi se lo cobra a la clienta
+ *   (decisión 25): su link por el resto si la tienda cobra por link, o se lo pide por el mismo
+ *   medio. Una vez por confirmación (`collectRestIn`).
  */
 
 /** Lo que dice un pedido que gestorIA anuló porque lo separado venció. */
@@ -273,7 +274,7 @@ export async function remindLinksIn(
 
 export type RestResult = "link" | "mismo_medio" | null
 
-/** Lo que identifica una confirmación por menos: el pago y la confirmación (su id, del evento). */
+/** Lo que identifica una confirmación que no alcanzó: el pago y la confirmación (su id, del evento). */
 export interface RestAsk {
   storeId: string
   orderId: string
@@ -302,9 +303,9 @@ async function askRest(
 }
 
 /**
- * Sofi cobra lo que falta de un Yape que no alcanzó (decisión 25, dinero): una persona confirmó que
- * de una captura llegó menos de lo anotado (`reviewPayment`, que deja `cobrarResto` en su historia) y
- * el pedido todavía debe. Con la pasarela cobrando de verdad, Sofi le deja a la clienta su link por
+ * Sofi cobra lo que falta de un Yape que no alcanzó (decisión 25, dinero): una persona confirmó una
+ * captura que no alcanza para el pedido (`reviewPayment`, que deja `cobrarResto` en su historia), el
+ * pedido no se paga al recibir y todavía debe. Con la pasarela cobrando de verdad, Sofi le deja a la clienta su link por
  * el resto; si no, se lo pide por el mismo medio. Queda en el saldo y en el seguimiento.
  *
  * Una vez por confirmación: la clave `cobro_resto:<confirmación>` se anota antes de llamar al
@@ -432,8 +433,8 @@ export async function collectRestIn(
 }
 
 /**
- * Lo que falta cobrar y Sofi todavía no pidió: las confirmaciones por menos de las últimas 24 horas
- * que dejaron `cobrarResto` y no tienen su clave. Con `only`, solo las de ese pedido (lo llama la
+ * Lo que falta cobrar y Sofi todavía no pidió: las confirmaciones que no alcanzaron, de las últimas
+ * 24 horas, que dejaron `cobrarResto` y no tienen su clave. Con `only`, solo las de ese pedido (lo llama la
  * confirmación misma, recién guardada); sin él, las de todas las tiendas (la vuelta, por si la API
  * se cortó entre medio).
  */

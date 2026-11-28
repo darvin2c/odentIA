@@ -651,6 +651,49 @@ describe("cobrar lo que falta (dinero)", () => {
     expect(await finishUnfinishedRests(db.ownerDb, new Date(Date.now() + 3_600_000))).toBe(0)
   })
 
+  it("anotada por lo que dice la captura y confirmada igual, Sofi pide lo que falta (Carla)", async () => {
+    // Sofi leyó S/ 140 en la captura de un pedido de S/ 204: se anota eso y se confirma tal cual.
+    const carla = (await create({ customerName: "Carla Mendoza" })).id
+    const payment = pendingPayment(await receipt(carla, 14000))
+    const preview = await call("lucia", "POST", `${base}/pedidos/${carla}/aviso`, {
+      tipo: "confirmar",
+      paymentId: payment.id,
+    })
+    expect(preview.json.rest).toMatchObject({ cents: 6400, via: "medio", method: "Yape" })
+    expect(preview.json.text).toMatch(/Recibimos S\/\s140 .*Te falta pagar S\/\s64/)
+    const confirmed = await call(
+      "lucia",
+      "POST",
+      `${base}/pedidos/${carla}/pagos/${payment.id}/revision`,
+      { decision: "confirmar" },
+    )
+    const o = confirmed.json.order
+    expect(o.balance).toMatchObject({ confirmedCents: 14000, pendingCents: 0, dueCents: 6400 })
+    // El primer pago confirmado lo deja listo para salir, como un pago completo.
+    expect(o).toMatchObject({ state: "por_salir", step: "pagado", stockPending: false })
+    const events = o.events as Json[]
+    const done = events.find((e) => e.action === "pago_confirmado")?.detail
+    expect(done).toMatchObject({ monto: 14000, falta: 6400, cobrarResto: expect.any(String) })
+    expect(done).not.toHaveProperty("anotado")
+    const asks = events.filter((e) => e.action === "aviso" && e.detail.tipo === "resto")
+    expect(asks).toHaveLength(1)
+    expect(asks[0].detail.texto).toBe(preview.json.text)
+    expect(await collectPendingRests(db.ownerDb, linkDeps, new Date())).toBe(0)
+  })
+
+  it("con otra captura por confirmar que cubre lo que falta, Sofi no pide nada", async () => {
+    const id = (await create({ customerName: "Noelia Campos" })).id
+    await receipt(id, 10200)
+    const both = await receipt(id, 10200)
+    const [first] = (both.payments as Json[]).filter((p) => p.status === "por_confirmar")
+    const done = await call("lucia", "POST", `${base}/pedidos/${id}/pagos/${first.id}/revision`, {
+      decision: "confirmar",
+    })
+    const events = done.json.order.events as Json[]
+    expect(events.find((e) => e.action === "pago_confirmado")?.detail.cobrarResto).toBeUndefined()
+    expect(events.some((e) => e.action === "cobro_resto")).toBe(false)
+  })
+
   it("«Deshacer» una confirmación por menos devuelve lo anotado y quita el link del resto", async () => {
     const carla = (await create()).id
     const payment = pendingPayment(await receipt(carla, 20400))

@@ -21,9 +21,9 @@ import { ActionForm, useInDrawer } from "./cajon"
 
 /**
  * «Ver y confirmar» un Yape o Plin (lienzo de Pedidos, tableros 6 y 9, decisiones 25 y 31): la
- * captura grande al lado de lo que pide el pedido, y se confirma lo que llegó. Si llegó menos, lo
+ * captura grande al lado de lo que pide el pedido, y se confirma lo que llegó. Si no alcanza, lo
  * que falta queda en el saldo y Sofi deja el aviso para cobrárselo a la clienta (con su link o por
- * el mismo medio). «No coincide» pide su motivo. Es la misma revisión del pedido de siempre
+ * el mismo medio); en un pedido que se paga al recibir, se cobra al entregar. «No coincide» pide su motivo. Es la misma revisión del pedido de siempre
  * (`…/pagos/:id/revision`), y lo que dice antes de confirmar sale de esa misma revisión, corrida
  * sin guardar (`…/aviso`): la pantalla no calcula el saldo.
  */
@@ -242,7 +242,9 @@ function Confirm({
         balance.dueCents > 0
           ? asked
             ? `Confirmado. Los ${m(balance.dueCents)} que faltan quedan en el saldo, con el aviso de Sofi para cobrarlos.`
-            : `Confirmado. Faltan ${m(balance.dueCents)}: quedan en el saldo.`
+            : order.paymentCollection === "al_recibir"
+              ? `Confirmado. Faltan ${m(balance.dueCents)}: se cobran al entregar.`
+              : `Confirmado. Faltan ${m(balance.dueCents)}: quedan en el saldo.`
           : balance.paid
             ? "Pago confirmado. El pedido sigue solo."
             : "Pago confirmado.",
@@ -274,7 +276,9 @@ function Confirm({
           ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo y Sofi deja el aviso para cobrárselos con su link.`
           : rest.via === "medio"
             ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo y Sofi deja el aviso para pedírselos por ${rest.method}.`
-            : `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo.`
+            : rest.via === "al_recibir"
+              ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan se cobran al entregar.`
+              : `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo.`
   return (
     <ActionForm
       {...surface}
