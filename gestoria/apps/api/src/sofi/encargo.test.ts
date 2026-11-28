@@ -62,7 +62,18 @@ const fromCustomer = (r: ChatRequest) =>
   r.messages.filter((m) => m.role === "user").map((m) => String(m.content))
 
 const noLink: LinkAdapter = {
-  async verify() {},
+  authorizeURL() {
+    throw new Error("Estas pruebas no conectan la pasarela")
+  },
+  async exchange() {
+    throw new Error("Estas pruebas no conectan la pasarela")
+  },
+  async refresh() {
+    throw new Error("Estas pruebas no conectan la pasarela")
+  },
+  async account() {
+    return "sin_permiso"
+  },
   async create() {
     throw new Error("Estas pruebas no crean links de pago")
   },

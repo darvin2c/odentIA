@@ -257,50 +257,92 @@
     {
       "idx": 52,
       "version": "7",
-      "when": 1795821174864,
-      "tag": "0052_los_grupos_de_clientas",
+      "when": 1795844732033,
+      "tag": "0052_el_link_libre",
       "breakpoints": true
     },
     {
       "idx": 53,
       "version": "7",
-      "when": 1795821180752,
-      "tag": "0053_reglas_grupos_de_clientas",
+      "when": 1795845272533,
+      "tag": "0053_los_cobros",
       "breakpoints": true
     },
     {
       "idx": 54,
       "version": "7",
-      "when": 1795840077789,
-      "tag": "0054_argos_hace_el_marketing",
+      "when": 1795845285532,
+      "tag": "0054_reglas_cobros",
       "breakpoints": true
     },
     {
       "idx": 55,
       "version": "7",
-      "when": 1795840079565,
-      "tag": "0055_reglas_argos_hace_el_marketing",
+      "when": 1795847291935,
+      "tag": "0055_entregas_por_distrito",
       "breakpoints": true
     },
     {
       "idx": 56,
       "version": "7",
-      "when": 1795840747865,
-      "tag": "0056_las_campanas_de_argos",
+      "when": 1795847298948,
+      "tag": "0056_reglas_entregas",
       "breakpoints": true
     },
     {
       "idx": 57,
       "version": "7",
-      "when": 1795843125417,
-      "tag": "0057_los_encargos_esperan_y_terminan",
+      "when": 1795848512804,
+      "tag": "0057_lo_que_sabe",
       "breakpoints": true
     },
     {
       "idx": 58,
       "version": "7",
-      "when": 1795843130540,
-      "tag": "0058_reglas_los_encargos_de_argos",
+      "when": 1795848520156,
+      "tag": "0058_reglas_lo_que_sabe",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795849083145,
+      "tag": "0059_equipo_y_repartidores",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795849090305,
+      "tag": "0060_reglas_equipo_y_repartidores",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795867224886,
+      "tag": "0061_pasarela_con_claves",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795867234127,
+      "tag": "0062_reglas_pasarela_con_claves",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795870826470,
+      "tag": "0063_los_grupos_de_clientas",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795870827847,
+      "tag": "0064_reglas_grupos_de_clientas",
       "breakpoints": true
     }
   ]

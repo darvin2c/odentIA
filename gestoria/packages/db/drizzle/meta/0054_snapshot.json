@@ -1,6 +1,6 @@
 {
-  "id": "777dfbb4-2b38-4c1c-95eb-283e804fb563",
-  "prevId": "695604c3-530b-4753-b6e8-2e956c3349d7",
+  "id": "66614e8b-e4a3-4fb4-81b9-625c685ba534",
+  "prevId": "c07e7eba-1ffe-40f1-8078-31b82dd86f3a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -156,375 +156,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.argos_action_setting": {
-      "name": "argos_action_setting",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "action": {
-          "name": "action",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mode": {
-          "name": "mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "argos_action_setting_store_fkey": {
-          "name": "argos_action_setting_store_fkey",
-          "tableFrom": "argos_action_setting",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "argos_action_setting_store_id_action_pk": {
-          "name": "argos_action_setting_store_id_action_pk",
-          "columns": [
-            "store_id",
-            "action"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "argos_action_setting_action_check": {
-          "name": "argos_action_setting_action_check",
-          "value": "action IN ('carrito','combina','recompra','cumpleanos','vip','recuperar','despertar','nuevo','liquidacion')"
-        },
-        "argos_action_setting_mode_check": {
-          "name": "argos_action_setting_mode_check",
-          "value": "mode IN ('solo','permiso','pausa')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.argos_brief": {
-      "name": "argos_brief",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "conversation_id": {
-          "name": "conversation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "action": {
-          "name": "action",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ref": {
-          "name": "ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "week_of": {
-          "name": "week_of",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "offer": {
-          "name": "offer",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "deadline_at": {
-          "name": "deadline_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dont": {
-          "name": "dont",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'planeado'"
-        },
-        "message_id": {
-          "name": "message_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "template": {
-          "name": "template",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cost_micros": {
-          "name": "cost_micros",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "send_state": {
-          "name": "send_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "argos_brief_once_uidx": {
-          "name": "argos_brief_once_uidx",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "customer_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "action",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ref",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "argos_brief_week_idx": {
-          "name": "argos_brief_week_idx",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "week_of",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "state",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "argos_brief_conversation_idx": {
-          "name": "argos_brief_conversation_idx",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "conversation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "argos_brief_customer_fkey": {
-          "name": "argos_brief_customer_fkey",
-          "tableFrom": "argos_brief",
-          "tableTo": "customer",
-          "columnsFrom": [
-            "store_id",
-            "customer_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "argos_brief_conversation_fkey": {
-          "name": "argos_brief_conversation_fkey",
-          "tableFrom": "argos_brief",
-          "tableTo": "conversation",
-          "columnsFrom": [
-            "store_id",
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "argos_brief_store_id_key": {
-          "name": "argos_brief_store_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "store_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "argos_brief_action_check": {
-          "name": "argos_brief_action_check",
-          "value": "action IN ('carrito','combina','recompra','cumpleanos','vip','recuperar','despertar','nuevo','liquidacion')"
-        },
-        "argos_brief_state_check": {
-          "name": "argos_brief_state_check",
-          "value": "state IN ('planeado','espera_permiso','espera_presupuesto','escrito','cerrado','descartado')"
-        },
-        "argos_brief_send_check": {
-          "name": "argos_brief_send_check",
-          "value": "(\"argos_brief\".\"send_state\" is null or send_state IN ('en_cola','enviado','entregado','leido','fallido')) and (\"argos_brief\".\"state\" in ('escrito','cerrado') or \"argos_brief\".\"message_id\" is null) and (\"argos_brief\".\"sent_at\" is null or \"argos_brief\".\"send_state\" in ('enviado','entregado','leido'))"
-        },
-        "argos_brief_texts_check": {
-          "name": "argos_brief_texts_check",
-          "value": "char_length(btrim(\"argos_brief\".\"reason\")) between 3 and 300 and char_length(\"argos_brief\".\"ref\") between 1 and 80 and cardinality(\"argos_brief\".\"dont\") <= 8 and \"argos_brief\".\"cost_micros\" >= 0 and jsonb_typeof(\"argos_brief\".\"offer\") = 'object'"
-        },
-        "argos_brief_decided_check": {
-          "name": "argos_brief_decided_check",
-          "value": "(\"argos_brief\".\"decided_at\" is null) = (\"argos_brief\".\"decided_by\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.argos_reading": {
       "name": "argos_reading",
       "schema": "",
@@ -585,112 +216,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.argos_settings": {
-      "name": "argos_settings",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "week_cap": {
-          "name": "week_cap",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "month_cap": {
-          "name": "month_cap",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 4
-        },
-        "meta_budget_cents": {
-          "name": "meta_budget_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 3000
-        },
-        "budget_extra_cents": {
-          "name": "budget_extra_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "budget_month": {
-          "name": "budget_month",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "from_hour": {
-          "name": "from_hour",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 10
-        },
-        "until_hour": {
-          "name": "until_hour",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 19
-        },
-        "days": {
-          "name": "days",
-          "type": "smallint[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{1,2,3,4,5,6}'::smallint[]"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "argos_settings_store_fkey": {
-          "name": "argos_settings_store_fkey",
-          "tableFrom": "argos_settings",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "argos_settings_numbers_check": {
-          "name": "argos_settings_numbers_check",
-          "value": "\"argos_settings\".\"week_cap\" between 0 and 7 and \"argos_settings\".\"month_cap\" between 0 and 31 and \"argos_settings\".\"week_cap\" <= \"argos_settings\".\"month_cap\" and \"argos_settings\".\"meta_budget_cents\" between 0 and 10000000 and \"argos_settings\".\"budget_extra_cents\" >= 0 and \"argos_settings\".\"from_hour\" between 0 and 23 and \"argos_settings\".\"until_hour\" between 1 and 24 and \"argos_settings\".\"from_hour\" < \"argos_settings\".\"until_hour\" and cardinality(\"argos_settings\".\"days\") between 1 and 7 and \"argos_settings\".\"days\" <@ '{1,2,3,4,5,6,7}'::smallint[]"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.cash_handover": {
@@ -2255,331 +1780,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.customer_group": {
-      "name": "customer_group",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "filters": {
-          "name": "filters",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "customer_group_store_idx": {
-          "name": "customer_group_store_idx",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "customer_group_store_fkey": {
-          "name": "customer_group_store_fkey",
-          "tableFrom": "customer_group",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "customer_group_name_check": {
-          "name": "customer_group_name_check",
-          "value": "char_length(btrim(\"customer_group\".\"name\")) between 1 and 60"
-        },
-        "customer_group_filters_check": {
-          "name": "customer_group_filters_check",
-          "value": "jsonb_typeof(\"customer_group\".\"filters\") = 'object'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.customer_profile": {
-      "name": "customer_profile",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "segment": {
-          "name": "segment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "why": {
-          "name": "why",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "orders_count": {
-          "name": "orders_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_cents": {
-          "name": "total_cents",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_bought_on": {
-          "name": "last_bought_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rhythm_days": {
-          "name": "rhythm_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "measures": {
-          "name": "measures",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "categories": {
-          "name": "categories",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "districts": {
-          "name": "districts",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "price_sensitivity": {
-          "name": "price_sensitivity",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "computed_for": {
-          "name": "computed_for",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "computed_at": {
-          "name": "computed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "customer_profile_segment_idx": {
-          "name": "customer_profile_segment_idx",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "segment",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "customer_profile_customer_fkey": {
-          "name": "customer_profile_customer_fkey",
-          "tableFrom": "customer_profile",
-          "tableTo": "customer",
-          "columnsFrom": [
-            "store_id",
-            "customer_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "customer_profile_store_id_customer_id_pk": {
-          "name": "customer_profile_store_id_customer_id_pk",
-          "columns": [
-            "store_id",
-            "customer_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "customer_profile_segment_check": {
-          "name": "customer_profile_segment_check",
-          "value": "segment IN ('vip','frecuente','nueva','riesgo','dormida','perdida','sin_compras')"
-        },
-        "customer_profile_sensitivity_check": {
-          "name": "customer_profile_sensitivity_check",
-          "value": "\"customer_profile\".\"price_sensitivity\" is null or price_sensitivity IN ('rebaja','liquidacion')"
-        },
-        "customer_profile_counts_check": {
-          "name": "customer_profile_counts_check",
-          "value": "\"customer_profile\".\"orders_count\" >= 0 and (\"customer_profile\".\"rhythm_days\" is null or \"customer_profile\".\"rhythm_days\" >= 0) and char_length(\"customer_profile\".\"why\") between 1 and 200"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.meta_rate": {
-      "name": "meta_rate",
-      "schema": "",
-      "columns": {
-        "country": {
-          "name": "country",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rate_micros": {
-          "name": "rate_micros",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "valid_from": {
-          "name": "valid_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "meta_rate_country_category_currency_valid_from_pk": {
-          "name": "meta_rate_country_category_currency_valid_from_pk",
-          "columns": [
-            "country",
-            "category",
-            "currency",
-            "valid_from"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "meta_rate_category_check": {
-          "name": "meta_rate_category_check",
-          "value": "category IN ('marketing','utility','service')"
-        },
-        "meta_rate_codes_check": {
-          "name": "meta_rate_codes_check",
-          "value": "\"meta_rate\".\"country\" ~ '^[A-Z]{2}$' and \"meta_rate\".\"currency\" ~ '^[A-Z]{3}$' and \"meta_rate\".\"rate_micros\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.order_event": {
       "name": "order_event",
       "schema": "",
@@ -3132,12 +2332,6 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
-        "lasts_days": {
-          "name": "lasts_days",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3204,10 +2398,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "product_lasts_check": {
-          "name": "product_lasts_check",
-          "value": "\"product\".\"lasts_days\" is null or \"product\".\"lasts_days\" between 1 and 730"
-        },
         "product_name_check": {
           "name": "product_name_check",
           "value": "char_length(btrim(\"product\".\"name\")) between 1 and 120"
@@ -4070,12 +3260,6 @@
         },
         "customer_id": {
           "name": "customer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "argos_brief_id": {
-          "name": "argos_brief_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -6333,6 +5517,43 @@
           "primaryKey": false,
           "notNull": false
         },
+        "refresh_token_enc": {
+          "name": "refresh_token_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'real'"
+        },
+        "provider_user_id": {
+          "name": "provider_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_label": {
+          "name": "account_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "hint": {
           "name": "hint",
           "type": "text",
@@ -6353,7 +5574,29 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "store_payment_link_user_idx": {
+          "name": "store_payment_link_user_idx",
+          "columns": [
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "provider_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "store_payment_link_store_id_fkey": {
           "name": "store_payment_link_store_id_fkey",
@@ -6377,9 +5620,264 @@
           "name": "store_payment_link_provider_check",
           "value": "provider IN ('mercadopago')"
         },
+        "store_payment_link_mode_check": {
+          "name": "store_payment_link_mode_check",
+          "value": "mode IN ('prueba','real')"
+        },
         "store_payment_link_hint_check": {
           "name": "store_payment_link_hint_check",
           "value": "char_length(\"store_payment_link\".\"hint\") between 1 and 8"
+        },
+        "store_payment_link_label_check": {
+          "name": "store_payment_link_label_check",
+          "value": "char_length(\"store_payment_link\".\"account_label\") between 1 and 120"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_payment_link_attempt": {
+      "name": "store_payment_link_attempt",
+      "schema": "",
+      "columns": {
+        "state_hash": {
+          "name": "state_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verifier": {
+          "name": "verifier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "store_payment_link_attempt_store_idx": {
+          "name": "store_payment_link_attempt_store_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_payment_link_attempt_store_id_fkey": {
+          "name": "store_payment_link_attempt_store_id_fkey",
+          "tableFrom": "store_payment_link_attempt",
+          "tableTo": "store",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_payment_link_attempt_provider_check": {
+          "name": "store_payment_link_attempt_provider_check",
+          "value": "provider IN ('mercadopago')"
+        },
+        "store_payment_link_attempt_mode_check": {
+          "name": "store_payment_link_attempt_mode_check",
+          "value": "mode IN ('prueba','real')"
+        },
+        "store_payment_link_attempt_hash_check": {
+          "name": "store_payment_link_attempt_hash_check",
+          "value": "\"store_payment_link_attempt\".\"state_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_payment_link_trial": {
+      "name": "store_payment_link_trial",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ref": {
+          "name": "ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "paid_at": {
+          "name": "paid_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid_cents": {
+          "name": "paid_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_ref": {
+          "name": "payment_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "store_payment_link_trial_store_idx": {
+          "name": "store_payment_link_trial_store_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_payment_link_trial_store_id_fkey": {
+          "name": "store_payment_link_trial_store_id_fkey",
+          "tableFrom": "store_payment_link_trial",
+          "tableTo": "store",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_payment_link_trial_provider_check": {
+          "name": "store_payment_link_trial_provider_check",
+          "value": "provider IN ('mercadopago')"
+        },
+        "store_payment_link_trial_amount_check": {
+          "name": "store_payment_link_trial_amount_check",
+          "value": "\"store_payment_link_trial\".\"amount_cents\" > 0"
+        },
+        "store_payment_link_trial_url_check": {
+          "name": "store_payment_link_trial_url_check",
+          "value": "\"store_payment_link_trial\".\"url\" ~ '^https://'"
         }
       },
       "isRLSEnabled": false
@@ -6419,12 +5917,49 @@
           "primaryKey": false,
           "notNull": true
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'otro'"
+        },
         "details": {
           "name": "details",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "''"
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "holder": {
+          "name": "holder",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bank_code": {
+          "name": "bank_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_number": {
+          "name": "account_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cci": {
+          "name": "cci",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "is_active": {
           "name": "is_active",
@@ -6481,7 +6016,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "store_payment_method_store_id_key": {
+          "name": "store_payment_method_store_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "store_id",
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "store_payment_method_name_check": {
@@ -6503,6 +6047,120 @@
         "store_payment_method_details_check": {
           "name": "store_payment_method_details_check",
           "value": "char_length(\"store_payment_method\".\"details\") <= 500"
+        },
+        "store_payment_method_kind_check": {
+          "name": "store_payment_method_kind_check",
+          "value": "kind IN ('yape','plin','transferencia','efectivo','pos','link','otro')"
+        },
+        "store_payment_method_kind_type_check": {
+          "name": "store_payment_method_kind_type_check",
+          "value": "case \"store_payment_method\".\"kind\"\n        when 'yape' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'comprobante'\n        when 'plin' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'comprobante'\n        when 'transferencia' then \"store_payment_method\".\"type_code\" = '30' and \"store_payment_method\".\"collection\" = 'comprobante'\n        when 'efectivo' then \"store_payment_method\".\"type_code\" = '10' and \"store_payment_method\".\"collection\" = 'al_recibir'\n        when 'pos' then \"store_payment_method\".\"type_code\" = '48' and \"store_payment_method\".\"collection\" = 'al_recibir'\n        when 'link' then \"store_payment_method\".\"collection\" = 'link'\n        else \"store_payment_method\".\"collection\" <> 'link' end"
+        },
+        "store_payment_method_kind_data_check": {
+          "name": "store_payment_method_kind_data_check",
+          "value": "(\"store_payment_method\".\"kind\" not in ('yape', 'plin') or (\"store_payment_method\".\"phone\" is not null and \"store_payment_method\".\"holder\" is not null))\n        and (\"store_payment_method\".\"kind\" <> 'transferencia' or (\"store_payment_method\".\"bank_code\" is not null and \"store_payment_method\".\"account_number\" is not null and \"store_payment_method\".\"holder\" is not null))"
+        },
+        "store_payment_method_phone_check": {
+          "name": "store_payment_method_phone_check",
+          "value": "\"store_payment_method\".\"phone\" ~ '^[+][1-9][0-9]{7,14}$'"
+        },
+        "store_payment_method_holder_check": {
+          "name": "store_payment_method_holder_check",
+          "value": "char_length(btrim(\"store_payment_method\".\"holder\")) between 1 and 80"
+        },
+        "store_payment_method_bank_check": {
+          "name": "store_payment_method_bank_check",
+          "value": "\"store_payment_method\".\"bank_code\" ~ '^[0-9]{3}$'"
+        },
+        "store_payment_method_account_check": {
+          "name": "store_payment_method_account_check",
+          "value": "\"store_payment_method\".\"account_number\" ~ '^[0-9][0-9 -]{4,28}[0-9]$'"
+        },
+        "store_payment_method_cci_check": {
+          "name": "store_payment_method_cci_check",
+          "value": "\"store_payment_method\".\"cci\" ~ '^[0-9]{20}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_payment_qr": {
+      "name": "store_payment_qr",
+      "schema": "",
+      "columns": {
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "method_id": {
+          "name": "method_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_type": {
+          "name": "content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content": {
+          "name": "content",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "store_payment_qr_method_fkey": {
+          "name": "store_payment_qr_method_fkey",
+          "tableFrom": "store_payment_qr",
+          "tableTo": "store_payment_method",
+          "columnsFrom": [
+            "store_id",
+            "method_id"
+          ],
+          "columnsTo": [
+            "store_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "store_payment_qr_pkey": {
+          "name": "store_payment_qr_pkey",
+          "columns": [
+            "method_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_payment_qr_type_check": {
+          "name": "store_payment_qr_type_check",
+          "value": "content_type IN ('image/jpeg','image/png','image/webp')"
+        },
+        "store_payment_qr_size_check": {
+          "name": "store_payment_qr_size_check",
+          "value": "octet_length(\"store_payment_qr\".\"content\") between 1 and 1500000"
         }
       },
       "isRLSEnabled": false
