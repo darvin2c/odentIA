@@ -33,6 +33,7 @@ import {
 } from "../../api/src/datos-reglas"
 import { useZones, zoneLabel } from "./hora"
 import { api, type MyStore } from "./lib/api"
+import { shortCurrency } from "./lib/configuracion"
 import {
   type DataValues,
   isChanged,
@@ -58,17 +59,8 @@ import { StoreHeader, useCurrencies, useStoreContext } from "./tiendas"
 
 const PROFILE_KEY = (storeId: string) => ["datos-tienda", storeId]
 
-/** «Soles (S/)»: el nombre de la moneda y su símbolo. */
-export function currencyName(code: string): string {
-  let name = code
-  try {
-    name = new Intl.DisplayNames(["es"], { type: "currency" }).of(code) ?? code
-  } catch {
-    // Un navegador viejo: queda el código.
-  }
-  const nice = name.charAt(0).toUpperCase() + name.slice(1)
-  return `${nice} (${currencySymbol(code)})`
-}
+/** «Soles (S/)»: la moneda y su símbolo. */
+const currencyName = (code: string): string => `${shortCurrency(code)} (${currencySymbol(code)})`
 
 const countryName = (code: string): string =>
   countryOptions(code as CountryCode, undefined, "es").find((c) => c.value === code)?.label ?? code
@@ -233,7 +225,12 @@ function DataForm({
                 label="Nombre de la tienda"
                 id={`${id}-nombre`}
                 maxLength={80}
-                description="Así se llama en gestorIA y en lo que te cobramos. El nombre que ve tu clienta va en «Tu marca»."
+                description={
+                  <>
+                    Así se llama en gestorIA y en lo que te cobramos. El nombre que ve tu clienta va
+                    en <InlineLink to={`${base}/configuracion/marca`}>Tu marca</InlineLink>.
+                  </>
+                }
               />
             )}
           </form.AppField>
@@ -279,24 +276,27 @@ function DataForm({
             <>
               <form.AppField name="hasRuc">
                 {(field) => (
-                  <field.Group
-                    legend="¿Tienes RUC?"
-                    description="Muchas tiendas empiezan sin RUC y venden igual. Cuando lo tengas, vuelve aquí."
-                  >
+                  <field.Group legend="¿Tienes RUC?">
                     {(control) => (
-                      <RadioChips
-                        id={control.id}
-                        aria-label="¿Tienes RUC?"
-                        aria-describedby={control.describedBy}
-                        invalid={control.invalid}
-                        className="max-sm:[&_label]:min-h-11"
-                        value={field.state.value}
-                        options={[
-                          { value: "no" as const, label: "Todavía no tengo RUC" },
-                          { value: "si" as const, label: "Sí, tengo RUC" },
-                        ]}
-                        onChange={(next) => field.handleChange(next)}
-                      />
+                      <>
+                        <RadioChips
+                          id={control.id}
+                          aria-label="¿Tienes RUC?"
+                          aria-describedby={`${id}-sin-ruc ${control.describedBy ?? ""}`}
+                          invalid={control.invalid}
+                          className="max-sm:[&_label]:min-h-11"
+                          value={field.state.value}
+                          options={[
+                            { value: "no" as const, label: "Todavía no tengo RUC" },
+                            { value: "si" as const, label: "Sí, tengo RUC" },
+                          ]}
+                          onChange={(next) => field.handleChange(next)}
+                        />
+                        <p id={`${id}-sin-ruc`} className="text-sm text-muted-foreground">
+                          Muchas tiendas empiezan sin RUC y venden igual. Cuando lo tengas, vuelve
+                          aquí.
+                        </p>
+                      </>
                     )}
                   </field.Group>
                 )}
@@ -392,27 +392,28 @@ function DataForm({
                       <form.AppField name="regime">
                         {(field) => (
                           <div className="flex flex-col gap-2">
-                            <field.Group
-                              legend="¿En qué régimen estás?"
-                              description={
-                                rucKind(values.taxId) === "empresa"
-                                  ? "Las empresas (RUC 20) no pueden estar en Nuevo RUS, por eso no aparece."
-                                  : undefined
-                              }
-                            >
+                            <field.Group legend="¿En qué régimen estás?">
                               {(control) => (
-                                <RadioChips
-                                  id={control.id}
-                                  aria-label="¿En qué régimen estás?"
-                                  aria-describedby={control.describedBy}
-                                  invalid={control.invalid}
-                                  className="max-sm:[&_label]:min-h-11"
-                                  value={field.state.value}
-                                  options={RUC_REGIMES.filter(
-                                    (r) => !(r === "rus" && rucKind(values.taxId) === "empresa"),
-                                  ).map((r) => ({ value: r, label: REGIMES[r].label }))}
-                                  onChange={(next) => field.handleChange(next)}
-                                />
+                                <>
+                                  <RadioChips
+                                    id={control.id}
+                                    aria-label="¿En qué régimen estás?"
+                                    aria-describedby={control.describedBy}
+                                    invalid={control.invalid}
+                                    className="max-sm:[&_label]:min-h-11"
+                                    value={field.state.value}
+                                    options={RUC_REGIMES.filter(
+                                      (r) => !(r === "rus" && rucKind(values.taxId) === "empresa"),
+                                    ).map((r) => ({ value: r, label: REGIMES[r].label }))}
+                                    onChange={(next) => field.handleChange(next)}
+                                  />
+                                  {rucKind(values.taxId) === "empresa" ? (
+                                    <p className="text-sm text-muted-foreground">
+                                      Las empresas (RUC 20) no pueden estar en Nuevo RUS, por eso no
+                                      aparece.
+                                    </p>
+                                  ) : null}
+                                </>
                               )}
                             </field.Group>
                             <Button
@@ -474,7 +475,10 @@ function DataForm({
                   <field.SelectField
                     label="Moneda de tu tienda"
                     id={`${id}-moneda`}
-                    options={currencies.map((c) => ({ value: c.code, label: c.label }))}
+                    options={currencies.map((c) => ({
+                      value: c.code,
+                      label: currencyName(c.code),
+                    }))}
                     description={
                       profile.testOrders > 0
                         ? `Puedes cambiarla porque todavía no vendes. ${profile.testOrders === 1 ? "Tu pedido de prueba no cuenta" : `Tus ${profile.testOrders} pedidos de prueba no cuentan`}.`

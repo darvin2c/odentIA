@@ -647,7 +647,7 @@ export function configLines(
   return lines
 }
 
-/** Las monedas como se dicen en la calle; las demás, por su nombre. */
+/** Las monedas como se dicen en la calle («Soles», «Dólares»); las demás, por su nombre. */
 const SHORT_CURRENCIES: Record<string, string> = {
   PEN: "Soles",
   USD: "Dólares",
@@ -655,7 +655,7 @@ const SHORT_CURRENCIES: Record<string, string> = {
   BOB: "Bolivianos",
 }
 
-function shortCurrency(code: string): string {
+export function shortCurrency(code: string): string {
   const short = SHORT_CURRENCIES[code]
   if (short) return short
   try {

@@ -174,10 +174,7 @@ test("en el celular: letras, contacto y moneda mientras no vende", async ({ page
   await expect(page.getByText("Escribe solo tu usuario, como @tutienda.")).toBeVisible()
   await page.getByRole("textbox", { name: "Instagram" }).fill("@brillonatural")
   await save(page)
-  await choose(
-    page.getByRole("combobox", { name: "Moneda de tu tienda" }),
-    /^Dólar estadounidense/i,
-  )
+  await choose(page.getByRole("combobox", { name: "Moneda de tu tienda" }), /^Dólares/)
   await expect(page.getByText("no se convierten solos")).toBeVisible()
   await shot(page, "390-moneda-aviso")
   await bar(page).getByRole("button", { name: "Guardar" }).click()
@@ -192,7 +189,7 @@ test("en el celular: letras, contacto y moneda mientras no vende", async ({ page
   await expect(page.getByRole("link", { name: "Revisar mis precios" })).toBeVisible()
   await shot(page, "390-moneda-hecha")
   // Vuelve a soles: sigue sin ventas.
-  await choose(page.getByRole("combobox", { name: "Moneda de tu tienda" }), /^Sol peruano/i)
+  await choose(page.getByRole("combobox", { name: "Moneda de tu tienda" }), /^Soles/)
   await bar(page).getByRole("button", { name: "Guardar" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Cambiar moneda" }).click()
   await expect(bar(page)).toHaveCount(0)
@@ -237,17 +234,13 @@ test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes",
   )
   const variantId = detail.product.variants[0]!.id
   await api("POST", `${base}/variants/${variantId}/movements`, { kind: "entrada", quantity: 5 })
-  const { order } = await api<{ order: { id: string; number: string } }>(
-    "POST",
-    `${base}/orders`,
-    {
-      customerName: "Mariela Ríos",
-      channel: "whatsapp",
-      lines: [{ variantId, quantity: 1 }],
-      deliveryMethodId: pickup.method.id,
-      paymentMethodId: yape.method.id,
-    },
-  )
+  const { order } = await api<{ order: { id: string; number: string } }>("POST", `${base}/orders`, {
+    customerName: "Mariela Ríos",
+    channel: "whatsapp",
+    lines: [{ variantId, quantity: 1 }],
+    deliveryMethodId: pickup.method.id,
+    paymentMethodId: yape.method.id,
+  })
   expect(order.number).toBe("BN-0001")
 
   await page.setViewportSize(DESKTOP)
