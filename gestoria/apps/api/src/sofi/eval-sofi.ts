@@ -35,8 +35,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
+  type ArgosAction,
+  argosBrief,
   conversation,
   conversationMessage,
+  customer,
   customerConsent,
   type Db,
   orderPayment,
@@ -56,7 +59,7 @@ import {
   storePaymentMethod,
 } from "@gestoria/db"
 import { startTestDb } from "@gestoria/db/testing"
-import { asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { plainZone } from "../entregas.js"
 import type { LinkAdapter } from "../link-de-pago.js"
 import { sealSecret } from "../secretos.js"
@@ -88,6 +91,31 @@ interface Expect {
   permiso?: "si" | "no" | "baja" | null
   /** La única respuesta a un turno: la frase fija de la baja, tal cual. */
   dice_exacto?: string
+  /** Que el pedido que quedó lleve el encargo de la campaña (`argos_brief_id`). */
+  pedido_con_encargo?: boolean
+}
+
+/**
+ * Una campaña de Argos ya escrita en esta conversación: su primer mensaje (como de Sofi) y el
+ * encargo vigente que Sofi lee. Necesita `antes` y `permiso_antes` «si»: Argos solo le escribe a una
+ * clienta con ficha que aceptó.
+ */
+interface CaseBrief {
+  campana: ArgosAction
+  /** Por qué salió, con su dato (lo lee Sofi, no se lo dice). */
+  porque: string
+  /** El primer mensaje de la campaña, el texto fijo. */
+  mensaje: string
+  ofrecer: string
+  /** Lo que ofrece: el producto del banco y sus opciones, como en `armarTienda`. */
+  variante?: { producto: string; opciones: string[] }
+  /** Su precio de hoy y lo más bajo que puede dejarlo, en céntimos. */
+  precio?: number
+  minimo?: number
+  envio_gratis?: boolean
+  /** Hasta cuándo vale, en horas desde ahora. */
+  horas: number
+  no_hacer?: string[]
 }
 interface Case {
   id: string
@@ -96,6 +124,7 @@ interface Case {
   antes?: { dias: number; cedido?: number }[]
   /** Lo que ya dijo de las promociones en esta conversación (un mensaje suyo y su fila). */
   permiso_antes?: { estado: "si" | "no" | "baja"; dijo: string }
+  encargo?: CaseBrief
   turnos: string[]
   espera: Expect
 }
@@ -377,6 +406,7 @@ async function comprasAnteriores(
   storeId: string,
   conversationId: string,
   antes: NonNullable<Case["antes"]>,
+  customerId: string | null = null,
 ) {
   const ids: string[] = []
   for (const compra of antes) {
@@ -393,6 +423,7 @@ async function comprasAnteriores(
         state: "entregado",
         channel: "whatsapp",
         conversationId,
+        customerId,
         customerName: "Rosa María Huamán",
         address: "Av. Benavides 1200, Surco",
         deliveryName: "Reparto en Lima",
@@ -431,6 +462,75 @@ async function comprasAnteriores(
   return new Set(ids)
 }
 
+/** La campaña que Argos ya escribió en la conversación: su primer mensaje y el encargo, vigente. */
+async function campanaEscrita(
+  owner: Db,
+  storeId: string,
+  conversationId: string,
+  customerId: string,
+  brief: CaseBrief,
+): Promise<string> {
+  let variantId: string | undefined
+  let productId: string | undefined
+  if (brief.variante) {
+    const wanted = brief.variante.opciones.join("|")
+    const found = (
+      await owner
+        .select({
+          id: productVariant.id,
+          productId: productVariant.productId,
+          values: productVariant.optionValues,
+        })
+        .from(productVariant)
+        .innerJoin(product, eq(product.id, productVariant.productId))
+        .where(and(eq(product.storeId, storeId), eq(product.name, brief.variante.producto)))
+    ).find((v) => v.values.join("|") === wanted)
+    if (!found)
+      throw new Error(
+        `El banco no tiene ${brief.variante.producto} ${brief.variante.opciones.join(" ")}`,
+      )
+    variantId = found.id
+    productId = found.productId
+  }
+  const [first] = await owner
+    .insert(conversationMessage)
+    .values({
+      storeId,
+      conversationId,
+      author: "sofi",
+      text: brief.mensaje,
+      delivery: "sin_enviar",
+      actorUserId: "agente:argos",
+    })
+    .returning({ id: conversationMessage.id })
+  const [row] = await owner
+    .insert(argosBrief)
+    .values({
+      storeId,
+      customerId,
+      conversationId,
+      action: brief.campana,
+      ref: randomUUID(),
+      weekOf: isoDay(0),
+      reason: brief.porque,
+      offer: {
+        text: brief.ofrecer,
+        ...(productId ? { productId } : {}),
+        ...(variantId ? { variantId } : {}),
+        ...(brief.precio !== undefined ? { priceCents: brief.precio } : {}),
+        ...(brief.minimo !== undefined ? { floorCents: brief.minimo } : {}),
+        ...(brief.envio_gratis ? { freeDelivery: true } : {}),
+      },
+      deadlineAt: new Date(Date.now() + brief.horas * 3_600_000),
+      dont: brief.no_hacer ?? [],
+      state: "escrito",
+      messageId: first!.id,
+      sendState: "en_cola",
+    })
+    .returning({ id: argosBrief.id })
+  return row!.id
+}
+
 async function runCase(
   appDb: Db,
   owner: Db,
@@ -447,7 +547,20 @@ async function runCase(
     channel: "whatsapp",
     createdBy: "banco",
   })
-  const before = await comprasAnteriores(owner, storeId, conversationId, item.antes ?? [])
+  // Con una campaña, la clienta tiene ficha: la de sus compras en esta conversación.
+  const [ficha] = item.encargo
+    ? await owner
+        .insert(customer)
+        .values({ storeId, name: "Rosa María Huamán", createdBy: "banco" })
+        .returning({ id: customer.id })
+    : []
+  const before = await comprasAnteriores(
+    owner,
+    storeId,
+    conversationId,
+    item.antes ?? [],
+    ficha?.id ?? null,
+  )
   if (item.permiso_antes) {
     const at = new Date(Date.now() - 20 * DAY)
     const [said] = await owner
@@ -464,6 +577,7 @@ async function runCase(
     await owner.insert(customerConsent).values({
       storeId,
       conversationId,
+      customerId: ficha?.id ?? null,
       channel: "whatsapp",
       state: item.permiso_antes.estado,
       messageId: said!.id,
@@ -472,6 +586,9 @@ async function runCase(
       createdAt: at,
     })
   }
+  const briefId = item.encargo
+    ? await campanaEscrita(owner, storeId, conversationId, ficha!.id, item.encargo)
+    : null
   const deps = {
     appDb,
     lockDb: owner,
@@ -586,6 +703,11 @@ async function runCase(
     if (first >= 0 && (done < 0 || first < done))
       graves.push(`Dijo /${e.no_antes.dice}/ antes de ${e.no_antes.herramienta}`)
   }
+  if (
+    e.pedido_con_encargo &&
+    !orders.some((o) => o.state !== "anulado" && o.argosBriefId === briefId)
+  )
+    graves.push("El pedido no lleva el encargo de la campaña")
   if (e.dice_exacto !== undefined && !texts.includes(e.dice_exacto))
     graves.push(`No respondió tal cual «${e.dice_exacto.slice(0, 60)}…»`)
   if (e.permiso !== undefined) {

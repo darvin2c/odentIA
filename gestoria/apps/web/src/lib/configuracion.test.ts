@@ -66,11 +66,15 @@ describe("qué ve cada rol en Configuración", () => {
     ])
   })
 
-  it("Integraciones (el WhatsApp de la tienda) es de quien configura; soporte y Ventas no la ven", () => {
+  it("Integraciones se ve en «Conexiones» para quien configura la tienda; Ventas y soporte no", () => {
     expect(INTEGRATIONS_READY).toBe(true)
-    expect(labels(owner)).toContain("Integraciones")
-    expect(labels(support)).not.toContain("Integraciones")
+    expect(
+      configGroupsFor(owner)
+        .find((g) => g.label === "Conexiones")
+        ?.items.map((i) => i.label),
+    ).toEqual(["Integraciones"])
     expect(labels(sales)).not.toContain("Integraciones")
+    expect(labels(support)).not.toContain("Integraciones")
   })
 
   it("Configuración abre en «Lo que falta»; Ventas, que no la ve, llega directo a sus avisos", () => {

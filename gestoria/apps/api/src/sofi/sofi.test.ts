@@ -1194,7 +1194,7 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
 })
 
 describe("Argos le encarga a Sofi lo de rutina", () => {
-  it("agradece al día siguiente de entregar, recuerda un pago y avisa que volvió una talla, una sola vez", async () => {
+  it("agradece al día siguiente de entregar y avisa que volvió una talla, una sola vez; el pago lo recuerda la campaña del carrito", async () => {
     // Una conversación de verdad (la traerá B2): aquí la escribe el dueño de la base.
     const conversationId = randomUUID()
     await db.ownerDb.execute(sql`insert into conversation (id, store_id, channel, customer_name, created_by, last_customer_at)
@@ -1237,7 +1237,9 @@ describe("Argos le encarga a Sofi lo de rutina", () => {
     })
 
     const first = await runArgos(db.ownerDb, db.appDb)
-    expect(first.written).toBe(3)
+    // El pedido sin pagar lo anotó una persona y ella no aceptó promociones: el carrito no le toca.
+    expect(first.written).toBe(2)
+    expect(first.campaigns).toBe(0)
     const again = await runArgos(db.ownerDb, db.appDb)
     expect(again.written).toBe(0)
     const written = await db.ownerDb
@@ -1246,8 +1248,9 @@ describe("Argos le encarga a Sofi lo de rutina", () => {
       .where(eq(conversationMessage.conversationId, conversationId))
     const byKind = Object.fromEntries(written.map((m) => [m.followUp, m]))
     expect(byKind.gracias?.text).toBe("Gracias por tu compra, Carla. ¿Te llegó bien?")
-    expect(byKind.pago?.text).toContain("listo para pagar")
-    expect(byKind.pago?.followUpRef).toBe(unpaid)
+    // El recordatorio de pago de antes ya no se escribe: lo reemplaza «Carrito sin pagar».
+    expect(byKind.pago).toBeUndefined()
+    expect(unpaid).toBeTruthy()
     expect(byKind.volvio?.text).toContain("Volvió Zapatilla urbana blanca en 39")
     // Pasaron más de 24 horas desde que escribió: sale con plantilla aprobada.
     for (const m of written) {
@@ -1257,7 +1260,7 @@ describe("Argos le encarga a Sofi lo de rutina", () => {
 
     const board = await call("rosa", "GET", `${base}/argos`)
     expect(board.status).toBe(200)
-    expect(board.json.done.map((d: Json) => d.kind).sort()).toEqual(["gracias", "pago", "volvio"])
+    expect(board.json.done.map((d: Json) => d.kind).sort()).toEqual(["gracias", "volvio"])
     // Lo que le toca al equipo está en Inicio: el pago por confirmar de la prueba no cuenta.
     const home = await call("rosa", "GET", `${base}/inicio`)
     expect(home.status).toBe(200)

@@ -315,3 +315,28 @@ describe("lo que respondió Ariadna, hecho texto", () => {
     ).toMatchObject({ kind: "nada", say: "Ahora no puedo buscar bien en la guía.", answers: [] })
   })
 })
+
+describe("las preguntas de Argos", () => {
+  const argos = HELP_GUIDE.find((group) => group.id === "argos")?.faqs ?? []
+
+  it("van a su pantalla, que abre quien ve Reportes", () => {
+    expect(argos.map((faq) => faq.id)).toEqual(["argos-que-manda", "argos-cuanto-cuesta"])
+    for (const faq of argos) expect(faq.screen, faq.id).toBe("argos")
+    expect(HELP_SCREENS.argos.opens).toBe("reportes.ver")
+    expect(helpScreenOf("/argos")).toBe("argos")
+  })
+
+  it("decidir es de quien tiene `argos.decidir`; el costo, de quien ve Reportes", () => {
+    expect(argos.find((f) => f.id === "argos-que-manda")?.needs).toBe("argos.decidir")
+    expect(argos.find((f) => f.id === "argos-cuanto-cuesta")?.needs).toBe("reportes.ver")
+    expect(whoCan("argos.decidir")).toBe("Dueño y Administrador")
+  })
+
+  it("lo usado del presupuesto es lo que salió más lo «Reservado»; nada dice que se envió", () => {
+    const cost = argos.find((f) => f.id === "argos-cuanto-cuesta")!
+    expect(cost.a.join(" ")).toContain("lo que ya salió más lo «Reservado»")
+    for (const faq of argos)
+      for (const text of [faq.q, ...faq.a])
+        expect(text, faq.id).not.toMatch(/se envi[óo]|\benviad[oa]s?\b/i)
+  })
+})

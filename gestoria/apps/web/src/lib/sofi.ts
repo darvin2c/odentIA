@@ -1,5 +1,5 @@
 import type { Balance, OrderChannel, OrderState } from "./pedidos"
-import type { ConsentNote } from "./perfil"
+import type { BriefLine, CampaignAction, ConsentNote } from "./perfil"
 import type { AgentStop } from "./plan"
 import type { PaymentCollection } from "./tienda"
 
@@ -93,7 +93,8 @@ export interface ConversationMessage {
   createdAt: string
   delivery: "prueba" | "sin_enviar" | null
   needsTemplate: boolean
-  followUp: "pago" | "gracias" | "volvio" | "volver" | null
+  /** El seguimiento o la campaña por la que Sofi lo escribió (`FOLLOW_UPS`). */
+  followUp: "pago" | "gracias" | "volvio" | "volver" | CampaignAction | null
   byArgos: boolean
   /** `costMicros` llega solo a quien ve Reportes. */
   basis?: {
@@ -120,6 +121,8 @@ export interface ConversationView {
    * decirlo en el hilo en su momento. Opcional: lo suma el servidor.
    */
   consentNotes?: ConsentNote[]
+  /** La campaña por la que Sofi le escribe: la línea de arriba del chat; null sin campaña. */
+  brief?: BriefLine | null
   orders: {
     id: string
     number: string

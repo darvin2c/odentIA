@@ -208,6 +208,11 @@ export interface OrderDetail {
   stockPending: boolean
   test: boolean
   bySofi: boolean
+  /**
+   * «Venta de la campaña «…»»: la campaña de Argos que lo vendió, con su motivo (solo mide: el
+   * cobro de gestorIA no depende de eso); null si no salió de una.
+   */
+  campaign?: { title: string; reason: string } | null
   lines: OrderLine[]
   payments: OrderPayment[]
   events: OrderEvent[]

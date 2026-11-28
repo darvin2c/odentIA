@@ -30,6 +30,17 @@ import {
 } from "./acuerdo.js"
 import { receiveAdminRequest } from "./acuerdo-pedidos.js"
 import {
+  approveBrief,
+  argosRulesInput,
+  argosView,
+  budgetPassInput,
+  campaignModeInput,
+  passBudget,
+  removeFromBrief,
+  setCampaignMode,
+  updateArgosRules,
+} from "./argos-vista.js"
+import {
   choicesInput,
   deviceInput,
   deviceState,
@@ -210,7 +221,6 @@ import {
 import { skipInput, skipStep } from "./primeros-pasos.js"
 import { setDeliverySlots, slotsInput } from "./repartidores.js"
 import { templateInput as rubroTemplateInput, saveTemplate, storeTemplates } from "./rubros.js"
-import { argosBoard } from "./sofi/argos.js"
 import {
   agentSettings,
   agentSettingsInput,
@@ -1315,8 +1325,30 @@ export function createApp(deps: AppDeps) {
     return c.json(await storeReport(deps.appDb, c.get("person"), c.req.param("id"), period))
   })
   app.get("/api/tiendas/:id/argos", async (c) =>
-    c.json(await argosBoard(deps.appDb, c.get("person"), c.req.param("id"))),
+    c.json(await argosView(deps.appDb, c.get("person"), c.req.param("id"))),
   )
+  // Lo que decide una persona de las campañas de Argos (`argos.decidir`, `argos-vista.ts`).
+  app.patch("/api/tiendas/:id/argos/reglas", async (c) => {
+    const input = await bodyOf(c, argosRulesInput)
+    return c.json(await updateArgosRules(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.patch("/api/tiendas/:id/argos/campanas/:action", async (c) => {
+    const input = await bodyOf(c, campaignModeInput)
+    const { id, action } = c.req.param()
+    return c.json(await setCampaignMode(deps.appDb, c.get("person"), id, action, input))
+  })
+  app.post("/api/tiendas/:id/argos/encargos/:briefId/si", async (c) => {
+    const { id, briefId } = c.req.param()
+    return c.json(await approveBrief(deps.appDb, c.get("person"), id, briefId))
+  })
+  app.post("/api/tiendas/:id/argos/encargos/:briefId/quitar", async (c) => {
+    const { id, briefId } = c.req.param()
+    return c.json(await removeFromBrief(deps.appDb, c.get("person"), id, briefId))
+  })
+  app.post("/api/tiendas/:id/argos/presupuesto", async (c) => {
+    const input = await bodyOf(c, budgetPassInput)
+    return c.json(await passBudget(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
 
   // «Plan y pagos» (B7): lo que dice la administración de la tienda, pedirle ayuda y subirle un
   // comprobante. Solo el Dueño.
