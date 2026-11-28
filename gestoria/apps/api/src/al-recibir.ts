@@ -613,9 +613,11 @@ export async function saveOnDelivery(
             "STALE",
             "Una zona cambió en Entregas mientras tanto. Recarga para ver la de ahora: lo tuyo no se guardó.",
           )
+        // Cada zona con su marca explícita (la de antes, si no la trae, es la de su forma de entrega:
+        // `payOnDeliveryOf`), así ninguna cambia sin que nadie la toque.
         const zones = method.zones.map((zone) => {
           const one = sent.find((p) => p.zone === zone.name)
-          return one ? { ...zone, payOnDelivery: one.accepts } : zone
+          return { ...zone, payOnDelivery: one ? one.accepts : payOnDeliveryOf(method, zone) }
         })
         if (zones.every((zone, i) => zone.payOnDelivery === method.zones[i]?.payOnDelivery))
           continue

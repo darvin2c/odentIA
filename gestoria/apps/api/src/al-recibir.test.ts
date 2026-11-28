@@ -574,6 +574,10 @@ describe("el adelanto y el vuelto", () => {
     const link = await call("lucia", "POST", `${base}/pedidos/${made.id}/link`)
     expect(link.status).toBe(200)
     expect(provider.created.at(-1)).toMatchObject({ totalCents: 1000 })
+    const [ask] = aviso(await detail(made.id), "link")
+    expect(ask.detail.texto).toMatch(
+      /Puedes adelantar S\/\s10 de tu pedido .* El resto \(S\/\s129\)/,
+    )
     provider.payments.set("adelanto-1", {
       ref: "adelanto-1",
       approved: true,
@@ -590,6 +594,19 @@ describe("el adelanto y el vuelto", () => {
     const paid = await detail(made.id)
     expect(paid.state).toBe("por_salir")
     expect(paid.balance).toMatchObject({ confirmedCents: 1000, dueCents: 12900 })
+    // Con la mitad, «Cambiar» la cantidad vuelve a calcular lo que adelanta y su link ya no vale.
+    await policy({ maxCents: 40000, failedTrip: "clienta", advance: "mitad" })
+    const half = await create({ customerName: "Brenda Mitad" })
+    expect(half.advanceCents).toBe(7000)
+    await call("lucia", "POST", `${base}/pedidos/${half.id}/link`)
+    const changed = await call("lucia", "POST", `${base}/pedidos/${half.id}/cambiar`, {
+      lines: [{ variantId: ids.t38, quantity: 2 }],
+      deliveryMethodId: ids.reparto,
+      district: MIRAFLORES,
+      address: "Av. Larco 1200, Miraflores",
+      deliverOn: today,
+    })
+    expect(changed.json.order).toMatchObject({ advanceCents: 13400, linkUrl: null })
     await policy({ maxCents: 40000, failedTrip: "clienta" })
   })
 
@@ -748,7 +765,7 @@ describe("«No se entregó» con su motivo", () => {
     })
     expect(missed.status).toBe(200)
     const o = missed.json.order
-    expect(o).toMatchObject({ state: "por_salir", step: "vuelve", deliverOn: today })
+    expect(o).toMatchObject({ state: "por_salir", step: "vuelve", deliverOn: null })
     const event = (o.events as Json[]).find((e) => e.action === "no_entregado")!
     expect(event.detail).toMatchObject({
       motivo: "No quiso recibirlo",
@@ -764,6 +781,48 @@ describe("«No se entregó» con su motivo", () => {
     expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(true)
     expect(toDo.some((t) => t.kind === "empacar" && t.orderId === made.id)).toBe(false)
     expect(o.missing[0]).toMatchObject({ actor: "repartidor", name: "Jhon" })
+    // Marcarlo otra vez (un doble toque, o para corregir el motivo) no se puede: ya vuelve.
+    const again = await call("lucia", "POST", `${base}/pedidos/${made.id}/no-se-entrego`, {
+      motive: "no_pago",
+    })
+    expect(again.status).toBe(409)
+    expect(again.json.error.code).toBe("ALREADY_BACK")
+  })
+
+  it("si sacan a quien lo traía, Caja lo recibe en «En la tienda»", async () => {
+    const made = await create({ customerName: "Rita Salas" })
+    await withCourier(made.id, "Kevin")
+    await shipped(made.id)
+    await call("lucia", "POST", `${base}/pedidos/${made.id}/no-se-entrego`, { motive: "no_quiso" })
+    await call("lucia", "POST", `${base}/pedidos/${made.id}/repartidor`, { courier: null })
+    const shop = ((await call("rosa", "GET", `${base}/caja`)).json.toReceive as Json[]).find(
+      (g) => g.courierId === null,
+    )!
+    expect(shop.returning.map((r: Json) => r.orderId)).toContain(made.id)
+    const received = await call("rosa", "POST", `${base}/caja/recibi`, {
+      courierId: null,
+      paymentIds: (shop.payments as Json[]).map((p) => p.id),
+      returnIds: [made.id],
+      receivedCents: shop.cents,
+    })
+    expect(received.status).toBe(201)
+    expect((await detail(made.id)).step).toBe("en_tienda")
+  })
+
+  it("«Cambiar» con otro día lo saca de la tienda, como «Pasar a…»", async () => {
+    const made = await create({ customerName: "Ana Cambia" })
+    await shipped(made.id)
+    await call("lucia", "POST", `${base}/pedidos/${made.id}/no-se-entrego`, { motive: "no_quiso" })
+    expect((await detail(made.id)).step).toBe("en_tienda")
+    const changed = await call("lucia", "POST", `${base}/pedidos/${made.id}/cambiar`, {
+      lines: [{ variantId: ids.t38, quantity: 2 }],
+      deliveryMethodId: ids.reparto,
+      district: MIRAFLORES,
+      address: "Av. Larco 1200, Miraflores",
+      deliverOn: dayAfter(2),
+    })
+    expect(changed.status).toBe(200)
+    expect(changed.json.order.step).toBe("no_entregado")
   })
 
   it("sin día nuevo «no estaba» no se puede; por agencia no vuelve así; sin repartidor ya está en la tienda", async () => {
@@ -811,16 +870,12 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     expect(o.charges[0]).toMatchObject({ kind: "viaje", amountCents: 1000 })
     expect(o.balance).toMatchObject({ chargesCents: 1000, dueCents: 14900 })
     expect(aviso(o, "no_entregado")[0].detail.texto).toMatch(/El viaje de hoy \(S\/\s10\)/)
-    // Lo quiere otro día: «Pasar a…» la saca de «vuelve» y se cobra todo en la puerta.
-    const tomorrow = await call("lucia", "POST", `${base}/pedidos/${made.id}/pasar-a`, {
+    // Lo quiere en la tarde: «Pasar a…» hoy la saca de «vuelve» y se cobra todo en la puerta.
+    const moved = await call("lucia", "POST", `${base}/pedidos/${made.id}/pasar-a`, {
       deliverOn: today,
     })
-    expect(tomorrow.status).toBe(409)
-    const moved = await call("lucia", "POST", `${base}/pedidos/${made.id}/pasar-a`, {
-      deliverOn: dayAfter(1),
-    })
-    expect(moved.json.order.step).toBe("no_entregado")
-    await db.ownerDb.update(saleOrder).set({ deliverOn: today }).where(eq(saleOrder.id, made.id))
+    expect(moved.status).toBe(200)
+    expect(moved.json.order.step).toBe("preparando")
     await shipped(made.id)
     const short = await call("lucia", "POST", `${base}/pedidos/${made.id}/entregado`, {
       collectedCents: 13900,
@@ -839,6 +894,27 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     expect(report.sold.cents).toBe(
       cash.collected.cents - report.sold.refundedCents - report.sold.tripsCents,
     )
+  })
+
+  it("el mismo viaje anotado otra vez ese día no deja otro cargo", async () => {
+    const made = await create({ customerName: "Doble toque" })
+    await withCourier(made.id, "Kevin")
+    await shipped(made.id)
+    const once = await call("lucia", "POST", `${base}/pedidos/${made.id}/no-se-entrego`, {
+      reason: "No contestó",
+      deliverOn: dayAfter(1),
+    })
+    expect(once.json.order.balance.chargesCents).toBe(1000)
+    // Lo vuelve a anotar para corregir el motivo, sin salir otra vez: es el mismo viaje.
+    const twice = await call("lucia", "POST", `${base}/pedidos/${made.id}/no-se-entrego`, {
+      reason: "Dirección errada",
+      deliverOn: dayAfter(1),
+    })
+    expect(twice.status).toBe(200)
+    expect(twice.json.order.charges).toHaveLength(1)
+    expect(
+      twice.json.order.events.findLast((e: Json) => e.action === "no_entregado").detail,
+    ).toMatchObject({ repite: true })
   })
 
   it("la primera vez lo asume la tienda; si lo asume siempre, no hay cargo; si se anula, no se cobra", async () => {
@@ -932,6 +1008,18 @@ describe("dinero: el cierre del repartidor con diferencia", () => {
     expect(
       (await call("rosa", "POST", `${base}/caja/recibi`, { ...body, note: "otra vez" })).status,
     ).toBe(409)
+    // Su POS ya quedó con ese cierre: el que sigue cuenta desde ahí.
+    const later = await create({ customerName: "Fiorella" })
+    await withCourier(later.id, "Jhon")
+    await shipped(later.id)
+    await call("lucia", "POST", `${base}/pedidos/${later.id}/entregado`, {
+      collectedCents: 13900,
+      methodId: ids.efectivo,
+    })
+    const next = ((await call("rosa", "GET", `${base}/caja`)).json.toReceive as Json[]).find(
+      (g) => g.name === "Jhon",
+    )!
+    expect(next).toMatchObject({ cents: 13900, posCents: 0 })
     // Lo que trajo ya está en la tienda; Caja lo dice con la diferencia a su nombre.
     for (const id of body.returnIds) expect((await detail(id)).step).toBe("en_tienda")
     const after = (await call("rosa", "GET", `${base}/caja`)).json
@@ -939,6 +1027,7 @@ describe("dinero: el cierre del repartidor con diferencia", () => {
       courierName: "Jhon",
       differenceCents: -1000,
       note: "Di S/ 10 de vuelto de más a Yesenia",
+      returned: body.returnIds.map((orderId) => expect.objectContaining({ orderId })),
     })
   })
 

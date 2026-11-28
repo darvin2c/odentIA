@@ -283,6 +283,7 @@ export async function remindLinksIn(
       const { currency } = await storeRow(tx, storeId)
       const sent = await notifyCustomer(tx, order, SOFI_ACTOR, currency, "recordatorio", {
         url: order.linkUrl,
+        linkCents: order.linkCents,
         name: firstName(order.customerName),
         until: momentWords(timeZone, order.linkExpiresAt, now),
         autoKey: `recordatorio:${order.linkRef}`,

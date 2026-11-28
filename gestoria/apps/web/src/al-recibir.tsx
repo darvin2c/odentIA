@@ -267,18 +267,22 @@ function OnDeliveryForm({ screen }: { screen: OnDeliveryScreen }) {
           </h3>
           <ul className="ml-4 flex list-disc flex-col gap-1 text-muted-foreground">
             <li>
-              Al cerrar un pedido al recibir en efectivo, Sofi pregunta «¿con cuánto vas a pagar?».
-              Quien entrega ve el vuelto que lleva.
+              Al cerrar un pedido al recibir en efectivo, Sofi pregunta «¿con cuánto vas a pagar?» y
+              el pedido guarda el vuelto que lleva quien entrega.
             </li>
             <li>
-              El día de la entrega, a las 8 a. m., Sofi le recuerda el monto y le ofrece pagar ya
-              con su link, para no esperar el vuelto.
+              El día de la entrega, desde las 8 a. m., queda el recordatorio de Sofi con el monto y
+              su link para pagar ya, así no espera el vuelto.
             </li>
             <li>
-              Si no lo recibe o no paga, vuelve a la tienda y Sofi le pregunta si lo quiere otro
-              día, con el viaje según esta política.
+              Si no lo recibe o no paga, el pedido vuelve a la tienda y queda la pregunta de Sofi:
+              si lo quiere otro día, con el viaje según esta política.
             </li>
           </ul>
+          <p className="text-xs text-muted-foreground">
+            Los mensajes de Sofi salen cuando WhatsApp esté conectado; mientras tanto quedan en la
+            historia de cada pedido.
+          </p>
         </section>
       </div>
     </div>
