@@ -73,12 +73,13 @@ import { PathCells, stamp } from "./partes"
  */
 
 /** El caso, con su evaluación, sus pasos y lo que le toca a quien lo mira. */
-export function useCase(caseId: string) {
+export function useCase(caseId: string, options: { enabled?: boolean } = {}) {
   const { store } = useStoreContext()
   return useQuery({
     queryKey: CASE_KEY(store.id, caseId),
     queryFn: async () =>
       (await api<{ case: ReturnCase }>(`/api/tiendas/${store.id}/vueltas/${caseId}`)).case,
+    enabled: options.enabled ?? true,
   })
 }
 
@@ -196,8 +197,8 @@ function Figure({
 
 /**
  * La imagen que importa en el caso, grande: la foto de la falla y, al revisar y después (`recojo`),
- * la de cómo llegó, cada una a todo el ancho con su pie («Al recoger · Kevin · Mié 26 · 3:40
- * p. m.»); si no hay fotos, lo que vuelve y lo que sale, del catálogo.
+ * la de cómo llegó, lado a lado y cada una con su pie («Al recoger · Kevin · Mié 26 · 3:40 p. m.»),
+ * o a todo el ancho si hay una sola; si no hay fotos, lo que vuelve y lo que sale, del catálogo.
  */
 function CaseImages({ kase, recojo = false }: { kase: ReturnCase; recojo?: boolean }) {
   const { store } = useStoreContext()
@@ -209,9 +210,10 @@ function CaseImages({ kase, recojo = false }: { kase: ReturnCase; recojo?: boole
     // Quién lo recogió o lo recibió: el paso «vuelve» del caso.
     const back = kase.path.find((p) => p.step === "vuelve")?.done
     const who = back?.name ?? kase.pickup.courierName
-    const box = "aspect-[4/3] w-full rounded-xl"
+    const both = Boolean(fault && arrived)
+    const box = both ? "aspect-square w-full rounded-xl" : "aspect-[4/3] w-full rounded-xl"
     return (
-      <div className="grid grid-cols-1 gap-3">
+      <div className={cn("grid gap-3", both ? "grid-cols-2" : "grid-cols-1")}>
         {fault ? (
           <Figure caption="La falla" label={`En la foto de ${n}`}>
             <Photo
@@ -568,12 +570,6 @@ function Decide({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
       submitLabel={decision === "no" ? "No hacer la excepción" : "Aprobar la excepción"}
     >
       <CaseImages kase={kase} />
-      {kase.card ? (
-        <div className="flex flex-col gap-1.5 rounded-xl border p-3 text-sm">
-          <b>Lo que pidió</b>
-          <span>{kase.card}</span>
-        </div>
-      ) : null}
       <FieldGroup>
         <form.AppField name="decision">
           {(field) => (
@@ -1445,6 +1441,28 @@ export function RequestCase({ order }: { order: OrderDetail }) {
 
 /* ------------------------------------------------------------------------- lo que sigue */
 
+/** Los pasos del caso que da una persona (o Sofi al aprobar): tras ellos queda su aviso. */
+const PERSON_STEPS = new Set([
+  "solicitado",
+  "aprobado",
+  "rechazado",
+  "recibido",
+  "revisado",
+  "dinero_devuelto",
+  "devolucion_pedida",
+  "devolucion_rechazada",
+  "devolucion_en_duda",
+])
+
+/**
+ * El caso abierto o el último del pedido, para decir lo que sigue sin abrirlo: «Kevin lo recoge el
+ * dom 29 nov…». Sin caso, nada.
+ */
+export function useFollowCase(order: Pick<OrderDetail, "cases"> | undefined) {
+  const caseId = order?.cases[0]?.id
+  return useCase(caseId ?? "", { enabled: Boolean(caseId) }).data
+}
+
 /** Lo que sigue con el caso del pedido, en el cajón sin nada que hacer. */
 export function CaseFollowOf({ caseId, order }: { caseId: string; order: OrderDetail }) {
   const detail = useCase(caseId)
@@ -1467,11 +1485,18 @@ export function CaseFollow({ kase, order }: { kase: ReturnCase; order: OrderDeta
   // El dinero devuelto vive en el pedido del cambio o de la devolución.
   const exchange = useOrder(kase.exchange?.id ?? "", { enabled: Boolean(kase.exchange) }).data
   const now = kase.path.find((p) => p.status === "ahora")
-  const last = kase.path.findLast((p) => p.done)
-  // El aviso del último paso del caso, si quedó: va después de ese paso en la historia del entregado.
+  const refunds = exchange?.refunds ?? []
+  // Lo devuelto ya dice quién y cuándo: el paso del dinero no se repite.
+  const last = kase.path.findLast((p) => p.done && !(p.step === "final" && refunds.length > 0))
+  // El aviso del último paso que dio una persona (aprobar, decidir, recibir, revisar, devolver): va
+  // después de ese paso en la historia del entregado; lo que gestorIA anota sola después (el cierre,
+  // el saldo, el pedido armado) no cuenta.
   const steps = order.id === kase.order.id ? order.events : []
   const lastStep = steps.findLastIndex(
-    (e) => e.action === "vuelta" && (e.detail as { caso?: string }).caso === kase.id,
+    (e) =>
+      e.action === "vuelta" &&
+      (e.detail as { caso?: string }).caso === kase.id &&
+      PERSON_STEPS.has(String((e.detail as { paso?: string }).paso)),
   )
   const notice =
     lastStep >= 0
@@ -1499,7 +1524,7 @@ export function CaseFollow({ kase, order }: { kase: ReturnCase; order: OrderDeta
             {[last.done.name, at(last.done.at), last.done.text].filter(Boolean).join(" · ")}
           </DetailField>
         ) : null}
-        {exchange?.refunds.map((r) => (
+        {refunds.map((r) => (
           <DetailField key={r.id} label={r.status === "en_curso" ? "Devolviendo" : "Devuelto"}>
             {[
               `${m(r.amountCents)} por ${r.methodName}`,

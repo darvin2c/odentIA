@@ -241,8 +241,8 @@ export interface OrderDetail {
   path: PathItem[]
   /** Lo que falta, en orden: quién lo moverá y cuándo. */
   missing: StepNext[]
-  /** Lo que le toca a quien lo mira (el botón principal); null si avanza solo. */
-  toDo: OrderToDo | null
+  /** Lo que le toca a quien lo mira (el botón principal, también un reclamo); null si avanza solo. */
+  toDo: CardToDo | null
   origin: OrderOrigin
   /** «Se lo di a…»: cuándo y quién lo empacó. */
   packedAt: string | null

@@ -22,7 +22,7 @@ import { StepBadge } from "../piezas"
 import { useStoreContext } from "../tiendas"
 import { correctionsOf, useOrder, useOrderDrawer } from "./cajon"
 import { Balance, Cart, Customer, Delivery, FollowUp, Links, Origin, Steps, stamp } from "./partes"
-import { CaseBlocks } from "./vuelta"
+import { CaseBlocks, useFollowCase } from "./vuelta"
 
 /**
  * La página del pedido (lienzo de Pedidos, tablero 4; decisiones 23, 27 y 28), en
@@ -89,6 +89,8 @@ function OrderView({ order }: { order: OrderDetail }) {
   const cur = store.currency
   const today = storeToday(store.timeZone)
   const task = order.toDo ? taskOf(order.toDo, (c) => money(c, cur), today) : null
+  // El caso del pedido, para decir su paso siguiente cuando no le toca nada a quien mira.
+  const followCase = useFollowCase(order)
   const corrections = correctionsOf(order, can)
   const { balance } = order
   const left = (
@@ -158,8 +160,8 @@ function OrderView({ order }: { order: OrderDetail }) {
             <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
           )}
           <span>
-            <b>{task ? "Te toca" : followText(order).label}: </b>
-            {task ? task.text : followText(order).text}
+            <b>{task ? "Te toca" : followText(order, followCase).label}: </b>
+            {task ? task.text : followText(order, followCase).text}
           </span>
         </span>
         {task ? (

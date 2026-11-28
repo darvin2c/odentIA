@@ -2,7 +2,7 @@ import { cn, toast } from "@odentia/ui"
 import { ErrorState, LoadingState, useAppForm, useFormSurface } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Bot, MessageCircle, Sparkles, UserRound } from "lucide-react"
-import type { ReactNode } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 import { z } from "zod"
 import { refreshOrderViews } from "../entregas"
 import { api } from "../lib/api"
@@ -54,6 +54,14 @@ export function TopicPanel({ topicId }: { topicId: string }) {
   const { store } = useStoreContext()
   const detail = useTopic(topicId)
   const topic = detail.data
+  // Recién cerrado aquí: el cajón sigue abierto y lleva la vista a cómo quedó.
+  const wasOpen = useRef<boolean | null>(null)
+  if (topic && wasOpen.current === null) wasOpen.current = !topic.closed
+  const justClosed = Boolean(topic?.closed && wasOpen.current)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (justClosed) heading.current?.focus()
+  }, [justClosed])
   if (detail.isError)
     return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
   if (!topic) return <LoadingState message="Cargando el reclamo…" />
@@ -126,11 +134,21 @@ export function TopicPanel({ topicId }: { topicId: string }) {
     return (
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-0.5">
-          <h3 className="font-heading text-base font-semibold">Reclamo de {who}</h3>
-          <p className="text-sm text-muted-foreground">{stamp(topic.closed.at, store.timeZone)}</p>
+          <h3
+            ref={heading}
+            tabIndex={-1}
+            className="font-heading text-base font-semibold outline-none"
+          >
+            Reclamo de {who}
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            <b className="font-medium text-foreground">Cerrado por {topic.closed.name}</b> ·{" "}
+            {stamp(topic.closed.at, store.timeZone)}
+          </p>
         </div>
         <p className="rounded-xl bg-success-soft px-3 py-2 text-sm">
-          <b>Cerrado por {topic.closed.name}</b> · {topic.closed.resolution}
+          <b>Lo que se resolvió: </b>
+          {topic.closed.resolution}
         </p>
         {history}
       </div>

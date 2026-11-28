@@ -543,11 +543,16 @@ export function Delivery({ order }: { order: OrderDetail }) {
   const pickup = order.deliveryType === "OnSitePickup"
   const site = agencySite(order.agency)
   const Icon = parcel ? Truck : pickup ? Store : Bike
+  // Ya entregado, dice quién lo entregó y cuándo (no «sin repartidor»).
+  const handed =
+    order.state === "entregado" ? order.path.find((p) => p.step === "entregado")?.done : null
   const who = parcel
     ? [order.agency ?? "Por agencia", order.tracking ? `N.º ${order.tracking}` : null]
     : pickup
       ? ["Lo recoge en la tienda"]
-      : [order.courierName ?? "Sin repartidor todavía"]
+      : handed
+        ? [`Lo entregó ${handed.name}`, stamp(handed.at, store.timeZone)]
+        : [order.courierName ?? "Sin repartidor todavía"]
   return (
     <Block title="La entrega">
       <div className="flex items-start gap-3 text-sm">
@@ -556,10 +561,10 @@ export function Delivery({ order }: { order: OrderDetail }) {
           <span className="font-medium">
             {[
               ...who,
-              order.deliverOn
+              order.deliverOn && !handed
                 ? dayName(order.deliverOn, today).replace(/^./, (c) => c.toUpperCase())
                 : null,
-              order.slot?.label,
+              handed ? null : order.slot?.label,
             ]
               .filter(Boolean)
               .join(" · ")}

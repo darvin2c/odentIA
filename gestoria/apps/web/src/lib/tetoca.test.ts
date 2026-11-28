@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { OrderToDo, TopicToDo } from "./inicio"
-import { followText, ORDER_ACTIONS, taskOf } from "./tetoca"
+import { caseNextText, followText, ORDER_ACTIONS, taskOf } from "./tetoca"
 
 /** Lo que dice cada línea de «Te toca» y qué abre su botón: nunca actúa, abre el cajón. */
 const money = (cents: number) => `S/ ${cents / 100}`
@@ -221,5 +221,52 @@ describe("lo que pasa cuando no le toca a quien mira", () => {
       "la devolución terminó.",
     )
     expect(followText({ ...delivered, cases: [] }).text).toBe("Entregado.")
+  })
+
+  it("con el caso leído, dice su paso siguiente con quién y cuándo", () => {
+    const path = [
+      {
+        step: "solicitado" as const,
+        label: "Solicitado",
+        status: "hecho" as const,
+        done: null,
+        next: null,
+      },
+      {
+        step: "vuelve" as const,
+        label: "Por recoger",
+        status: "ahora" as const,
+        done: null,
+        next: { name: "Kevin", when: "dom 29 nov" },
+      },
+    ]
+    const kase = {
+      id: "c-1",
+      state: "aprobado" as const,
+      way: "recojo" as const,
+      path,
+      agency: null,
+      customer: { id: null, name: "Andrea Castillo" },
+    }
+    expect(caseNextText(kase)).toBe(
+      "Kevin lo recoge el dom 29 nov; al llegar, pasa a «Te toca» para revisarlo.",
+    )
+    expect(caseNextText({ ...kase, way: "tienda" })).toBe(
+      "Andrea lo trae a la tienda; al llegar, se anota con «Ya llegó».",
+    )
+    expect(
+      followText(
+        {
+          step: "entregado",
+          cancelReason: null,
+          missing: [],
+          cases: [{ id: "c-1", kind: "cambio", state: "aprobado", stage: "Por recoger" }],
+        },
+        kase,
+      ),
+    ).toEqual({
+      label: "Sigue solo",
+      text: "Kevin lo recoge el dom 29 nov; al llegar, pasa a «Te toca» para revisarlo.",
+    })
   })
 })

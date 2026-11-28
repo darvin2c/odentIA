@@ -38,7 +38,7 @@ import { useStoreContext } from "../tiendas"
 import { ActionPanel } from "./acciones"
 import { Balance, Cart, Customer, Delivery, Origin, Steps } from "./partes"
 import { TopicPanel, useTopic } from "./tema"
-import { CaseBlocks, CaseFollowOf } from "./vuelta"
+import { CaseBlocks, CaseFollowOf, useFollowCase } from "./vuelta"
 
 /**
  * El cajón «pedido + lo que toca» (lienzo de Pedidos, decisiones 12, 13 y 30): UNO para toda la
@@ -511,8 +511,19 @@ export function OrderDrawer({
   const order = detail.data
   const m = (cents: number) => money(cents, store.currency)
   const task = order?.toDo ? taskOf(order.toDo, m, storeToday(store.timeZone)) : null
-  const main = task?.action ?? undefined
+  // Lo que toca se decide al abrir: al terminarlo (cerrar un reclamo), el cajón sigue en eso aunque
+  // el pedido ya no tenga nada que hacer, y dice cómo quedó.
+  const openedWith = useRef<{ action?: OrderAction; topic?: string } | null>(null)
+  if (order && openedWith.current === null)
+    openedWith.current = {
+      action: task?.action ?? undefined,
+      topic: order.toDo?.kind === "tema" ? order.toDo.topicId : undefined,
+    }
+  const main = task?.action ?? openedWith.current?.action
   const action = asked ?? main
+  const topic = topicId ?? openedWith.current?.topic
+  // El caso del pedido, para decir su paso siguiente cuando no le toca nada a quien mira.
+  const followCase = useFollowCase(order)
   // El caso de la acción: el de la dirección, el de lo que toca o el que sigue abierto.
   const caseId =
     askedCase ??
@@ -529,20 +540,23 @@ export function OrderDrawer({
     setDirty,
   }
   const title = order ? `${order.customerName} · ${order.number}` : "Pedido"
-  // El entregado con su cambio o devolución dice eso; los demás, su entrega y su paso.
-  const returned = order?.state === "entregado" ? order.cases[0] : undefined
+  // El entregado con su reclamo, su cambio o su devolución dice eso; los demás, su entrega y su paso.
+  const delivered = order?.state === "entregado"
+  const returned = delivered ? order?.cases[0] : undefined
   const description = !order
     ? undefined
-    : returned
-      ? `${returned.kind === "cambio" ? "Cambio" : "Devolución"} de un pedido entregado · ${m(order.totalCents)}`
-      : [
-          order.deliveryZone ?? order.deliveryName,
-          order.slot?.label,
-          order.courierName ?? order.agency,
-          `${STEP[order.step].label} · ${m(order.totalCents)}`,
-        ]
-          .filter(Boolean)
-          .join(" · ")
+    : delivered && action === "tema"
+      ? `Reclamo de un pedido entregado · ${m(order.totalCents)}`
+      : returned
+        ? `${returned.kind === "cambio" ? "Cambio" : "Devolución"} de un pedido entregado · ${m(order.totalCents)}`
+        : [
+            order.deliveryZone ?? order.deliveryName,
+            order.slot?.label,
+            order.courierName ?? order.agency,
+            `${STEP[order.step].label} · ${m(order.totalCents)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
   // Sin nada que hacer, el caso del pedido dice lo que sigue.
   const following = caseId ?? order?.cases[0]?.id
   // Lo que le toca a quien mira se dice siempre, aunque se haya abierto otra acción (del ⋯).
@@ -553,19 +567,19 @@ export function OrderDrawer({
       <TaskLine
         order={order}
         person={person}
-        label={task ? "Te toca" : followText(order).label}
-        text={task ? task.text : followText(order).text}
+        label={task ? "Te toca" : followText(order, followCase).label}
+        text={task ? task.text : followText(order, followCase).text}
         corrections={corrections}
         onPick={(next) => drawer.switchTo(orderId, next)}
       />
       {action ? (
         <ActionPanel
-          key={`${action}-${paymentId ?? ""}-${caseId ?? ""}-${topicId ?? ""}`}
+          key={`${action}-${paymentId ?? ""}-${caseId ?? ""}-${topic ?? ""}`}
           order={order}
           action={action}
           paymentId={paymentId}
           caseId={caseId}
-          topicId={topicId}
+          topicId={topic}
         />
       ) : following ? (
         <CaseFollowOf caseId={following} order={order} />

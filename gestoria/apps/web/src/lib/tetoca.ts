@@ -1,5 +1,6 @@
-import type { CardToDo } from "./inicio"
+import { type CardToDo, firstName } from "./inicio"
 import { dayName, type OrderDetail } from "./pedidos"
+import type { ReturnCase } from "./vueltas"
 
 /**
  * Lo que toca hacer con un pedido, dicho una sola vez para Inicio, «Te toca · N» de Pedidos, la
@@ -151,6 +152,8 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
 export function followText(
   order: Pick<OrderDetail, "step" | "missing" | "cancelReason"> &
     Partial<Pick<OrderDetail, "cases">>,
+  /** El caso del pedido, si ya se leyó: dice su paso siguiente con quién y cuándo. */
+  kase?: Pick<ReturnCase, "id" | "state" | "way" | "path" | "agency" | "customer">,
 ): {
   label: string
   text: string
@@ -162,14 +165,15 @@ export function followText(
     }
   // Un entregado con su cambio o devolución dice cómo va: lo que espera a una persona es «Falta»;
   // el recojo y lo terminado siguen solos.
-  const kase = order.cases?.[0]
-  if (order.step === "entregado" && kase) {
-    const what = kase.kind === "cambio" ? "el cambio" : "la devolución"
-    if (kase.state === "cerrado") return { label: "Sigue solo", text: `${what} terminó.` }
-    if (kase.state === "rechazado") return { label: "Sigue solo", text: `${what} no se hizo.` }
+  const open = order.cases?.[0]
+  if (order.step === "entregado" && open) {
+    const what = open.kind === "cambio" ? "el cambio" : "la devolución"
+    if (open.state === "cerrado") return { label: "Sigue solo", text: `${what} terminó.` }
+    if (open.state === "rechazado") return { label: "Sigue solo", text: `${what} no se hizo.` }
+    const next = kase?.id === open.id ? caseNextText(kase) : null
     return {
-      label: kase.state === "aprobado" ? "Sigue solo" : "Falta",
-      text: `${kase.stage}.`,
+      label: open.state === "aprobado" ? "Sigue solo" : "Falta",
+      text: next ?? `${open.stage}.`,
     }
   }
   if (order.step === "entregado") return { label: "Sigue solo", text: "Entregado." }
@@ -178,4 +182,25 @@ export function followText(
   return next.actor === "persona"
     ? { label: "Falta", text: `${next.name}: ${next.text}` }
     : { label: "Sigue solo", text: next.text }
+}
+
+/**
+ * El paso siguiente del caso, con quién y cuándo (`path`): «Kevin lo recoge el dom 29 nov; al
+ * llegar, pasa a «Te toca» para revisarlo.». Null si no hay uno por hacer.
+ */
+export function caseNextText(
+  kase: Pick<ReturnCase, "way" | "path" | "agency" | "customer">,
+): string | null {
+  const now = kase.path.find((p) => p.status === "ahora")
+  const next = now?.next
+  if (!now || !next) return null
+  if (now.step === "vuelve") {
+    if (kase.way === "tienda")
+      return `${firstName(kase.customer.name)} lo trae a la tienda; al llegar, se anota con «Ya llegó».`
+    if (kase.way === "agencia")
+      return `Vuelve por ${next.name} (${next.when.charAt(0).toLowerCase()}${next.when.slice(1)}); al llegar, se anota con «Ya llegó».`
+    const when = next.when === "Su día" ? "su día" : `el ${next.when}`
+    return `${next.name} lo recoge ${when}; al llegar, pasa a «Te toca» para revisarlo.`
+  }
+  return `${now.label}: ${next.name}, ${next.when.charAt(0).toLowerCase()}${next.when.slice(1)}.`
 }
