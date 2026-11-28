@@ -15,6 +15,7 @@ import { api } from "./lib/api"
 import { CHANNELS, when } from "./lib/pedidos"
 import { type ArgosBoard, type StoreReport, usd } from "./lib/sofi"
 import { money } from "./lib/tienda"
+import { Row } from "./pedidos"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -96,6 +97,7 @@ export function ReportsPage() {
               description="Clientes con 2 o más pedidos"
             />
           </div>
+          {r.tax ? <Taxes tax={r.tax} money={m} /> : null}
           <div className="grid gap-4 lg:grid-cols-2">
             <Table
               title="De dónde vienen las ventas"
@@ -153,6 +155,40 @@ export function ReportsPage() {
         </>
       ) : null}
     </>
+  )
+}
+
+/**
+ * El IGV de «Vendido y cobrado» (Datos de la tienda): lo de los pedidos que lo separan, según el
+ * régimen que tenía la tienda cuando nació cada uno. Si el periodo mezcla, lo dice.
+ */
+function Taxes({
+  tax,
+  money,
+}: {
+  tax: NonNullable<StoreReport["tax"]>
+  money: (cents: number) => string
+}) {
+  return (
+    <section
+      aria-labelledby="reporte-igv"
+      className="elevated flex max-w-xl flex-col gap-2 rounded-xl border bg-card p-4"
+    >
+      <h2 id="reporte-igv" className="font-bold">
+        IGV de lo vendido y cobrado
+      </h2>
+      <Row label="Sin IGV">{money(tax.baseCents)}</Row>
+      <Row label={`IGV (${tax.percent} %)`}>{money(tax.taxCents)}</Row>
+      <Row label="Con IGV" strong>
+        {money(tax.baseCents + tax.taxCents)}
+      </Row>
+      {tax.untaxedCents !== 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Aparte, {money(tax.untaxedCents)} de pedidos en los que no se separa el IGV: se anotaron
+          sin RUC, en Nuevo RUS o antes de que pusieras tu régimen.
+        </p>
+      ) : null}
+    </section>
   )
 }
 

@@ -367,9 +367,21 @@ export function Row({
   )
 }
 
+/** El total sin IGV y su IGV, encima del total: solo con un régimen que lo separa. */
+function TaxRows({ order }: { order: Pick<OrderDetail, "tax" | "currency"> }) {
+  const { tax, currency } = order
+  if (!tax) return null
+  return (
+    <>
+      <Row label="Sin IGV">{money(tax.baseCents, currency)}</Row>
+      <Row label={`IGV (${tax.percent} %)`}>{money(tax.taxCents, currency)}</Row>
+    </>
+  )
+}
+
 /** Un pedido de prueba, abierto por un enlace: lo que lleva, sin pasos de cobro ni de entrega. */
 function TestOrderBody({ order }: { order: OrderDetail }) {
-  const cur = useStoreContext().store.currency
+  const cur = order.currency
   return (
     <div className="flex flex-col gap-4">
       <PageNotice tone="aviso" label="Es una prueba">
@@ -389,9 +401,12 @@ function TestOrderBody({ order }: { order: OrderDetail }) {
           </li>
         ))}
       </ul>
-      <Row label="Total" strong>
-        {money(order.totalCents, cur)}
-      </Row>
+      <div className="flex flex-col gap-1">
+        <TaxRows order={order} />
+        <Row label="Total" strong>
+          {money(order.totalCents, cur)}
+        </Row>
+      </div>
     </div>
   )
 }
@@ -399,7 +414,7 @@ function TestOrderBody({ order }: { order: OrderDetail }) {
 function OrderBody({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const can = (p: string) => store.permissions.includes(p)
-  const cur = store.currency
+  const cur = order.currency
   const absorbed = order.deliveryListCents - order.deliveryCents
   const open = !["entregado", "anulado"].includes(order.state)
   // Con dinero devuelto, el pedido ya no se anula (lo devuelto salió de la caja).
@@ -480,6 +495,7 @@ function OrderBody({ order }: { order: OrderDetail }) {
                   ? "Gratis"
                   : money(order.deliveryCents, cur)}
           </Row>
+          <TaxRows order={order} />
           {order.totalCents < 0 ? (
             <Row label="A devolver" strong>
               {money(-order.totalCents, cur)}

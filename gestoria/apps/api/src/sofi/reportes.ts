@@ -5,6 +5,7 @@ import { SOFI_ACTOR } from "../agente.js"
 import { collectedBetween } from "../caja.js"
 import { agentReturnsIn } from "../cambios.js"
 import type { Person } from "../cuenta.js"
+import { IGV_PERCENT, separatesTax, splitTax } from "../datos-reglas.js"
 import { addDays, startOfDay, storeClockIn, weekdayOf } from "../hora.js"
 import { inStore } from "../tiendas.js"
 
@@ -76,6 +77,38 @@ export async function pendingNowIn(tx: Db, storeId: string, now = new Date()) {
     /** Falta cobrar = total − confirmado − por confirmar, pedido por pedido. */
     due: { orders: n(row?.due), cents: n(row?.due_cents) },
   }
+}
+
+/**
+ * El IGV de lo vendido y cobrado del periodo (lienzo «Datos de la tienda», tablero 5): lo cobrado
+ * de cada pedido menos lo que se le devolvió, partido según el régimen que tenía la tienda cuando
+ * nació ese pedido. Se parte pedido por pedido, así cuadra con su resumen. `untaxedCents` es lo
+ * del periodo en pedidos que no lo separan (sin RUC, Nuevo RUS o de antes). Null si ninguno del
+ * periodo lo separa.
+ */
+async function taxCollectedIn(tx: Db, storeId: string, since: string, soldCents: number) {
+  const rows = await tx.execute<{ tax_regime: string | null; cents: string }>(sql`
+    select o.tax_regime, sum(m.cents) as cents from (
+      select p.order_id, p.amount_cents as cents from order_payment p
+        where p.store_id = ${storeId} and p.status = 'confirmado' and p.reviewed_at >= ${since}
+      union all
+      select r.order_id, -r.amount_cents from order_refund r
+        where r.store_id = ${storeId} and r.created_at >= ${since}
+    ) m join sale_order o on o.id = m.order_id
+    where o.store_id = ${storeId} and o.test = false
+    group by o.id, o.tax_regime`)
+  const taxed = [...rows].filter((row) => separatesTax(row.tax_regime))
+  if (taxed.length === 0) return null
+  let baseCents = 0
+  let taxCents = 0
+  let taxedCents = 0
+  for (const row of taxed) {
+    const split = splitTax(n(row.cents))
+    baseCents += split.baseCents
+    taxCents += split.taxCents
+    taxedCents += n(row.cents)
+  }
+  return { percent: IGV_PERCENT, baseCents, taxCents, untaxedCents: soldCents - taxedCents }
 }
 
 export async function storeReport(
@@ -172,9 +205,12 @@ export async function storeReport(
     const soldOrders = sold.orders
     const soldCents = sold.cents - n(refunded?.cents)
     const conversations = n(agent?.conversations)
+    const tax = await taxCollectedIn(tx, storeId, since, soldCents)
     return {
       period,
       from,
+      /** El IGV de «Vendido y cobrado»; null si en el periodo no se separa. */
+      tax,
       sold: {
         /** Lo cobrado menos lo devuelto. */
         cents: soldCents,
