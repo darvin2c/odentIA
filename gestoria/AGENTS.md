@@ -247,6 +247,31 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   ve: «Separar» se lleva lo suyo. Un chat con pedidos de familias distintas puede no ser de ella: no
   se le anota nada de lo que dice y su permiso queda sin ficha, que no cuenta para nadie.
 
+## Argos hace el marketing solo (ADR 0240)
+
+- El plan de cada día es una función pura (`planCampaigns` de `apps/api/src/sofi/campanas.ts`), con
+  cuentas fijas y sin modelo: nueve campañas en el orden de `ARGOS_ACTIONS`; si una clienta entra en
+  dos, gana la primera. Su banco son las pruebas de `campanas.test.ts` («elegir bien la campaña»).
+- Argos le ENCARGA cada campaña a Sofi (`argos_brief`): para quién, por qué (el motivo con su
+  dato), qué ofrecer (del precio de hoy y nunca bajo el mínimo de `precio.ts`), el plazo y lo que no
+  debe hacer. El primer mensaje es el texto fijo de la campaña, como de Sofi; ningún texto para ella
+  nombra a Argos. Lo escribe solo Argos; una persona solo decide (el sí o quitarla), a su nombre
+  (`0055`), y las reglas de Argos las pone una persona.
+- Tope por clienta en todo Argos (1 por semana y 4 al mes de entrada; los avisos de sus pedidos no
+  cuentan), el horario de la tienda y el presupuesto de Meta del mes. Nunca a quien no aceptó o pidió
+  la baja (`lastConsentIn`), a quien solo escribió por Instagram o Messenger, a las perdidas, a quien
+  espera a una persona ni a quien tiene un pedido en camino.
+- Sin canal, el primer mensaje queda escrito sin enviarse (`sin_enviar`, plantilla pasadas 24 horas)
+  y el encargo «escrito» y «en cola»: nada dice «enviado». El costo de cada mensaje es la tarifa de
+  marketing de `meta_rate` vigente ese día (0 dentro de las 24 horas; sin tarifa, espera el sí) y va
+  al presupuesto del mes (`campanas-dinero.ts`); lo que lo pasa espera el sí de `argos.decidir`.
+- La venta de una campaña es un pedido de esa clienta pagado (saldo único) dentro de los 7 días del
+  mensaje: es solo para medir. El 1 % de gestorIA no depende de dónde vino el pedido; ningún texto
+  dice que algo «cuenta» para él.
+- El carrito reemplaza al recordatorio de pago, recuperar y despertar al «invitar a volver», y «Lo
+  que combina» al «¿Te llegó bien?» del pedido que tiene algo que combine. La pantalla de Argos es
+  `reportes.ver`; Ventas ve las campañas de cada clienta en su ficha, sin costos.
+
 ## El acuerdo con la administración (B7)
 
 - gestorIA le habla a la administración solo con `@odentia/contract` (ADR 0211 y 0212), firmado

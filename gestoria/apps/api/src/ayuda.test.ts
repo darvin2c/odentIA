@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url"
 import { type HelpAskAnswer, helpAskQuestion } from "@odentia/contract"
 import { describe, expect, it } from "vitest"
 import {
+  ARGOS_HELP_WAITING,
+  ARGOS_SCREEN_WORDS,
   HELP_GUIDE,
   HELP_SCREENS,
   HELP_WORDS,
@@ -298,5 +300,37 @@ describe("lo que respondió Ariadna, hecho texto", () => {
     expect(
       helpReplyWithoutAriadna("¿Cómo subo un producto?", "owner", STORE, "local-2"),
     ).toMatchObject({ kind: "nada", say: "Ahora no puedo buscar bien en la guía.", answers: [] })
+  })
+})
+
+describe("las preguntas que esperan la pantalla de Argos", () => {
+  const waiting = ARGOS_HELP_WAITING.faqs
+
+  it("no están en la guía todavía y no repiten nombres", () => {
+    const ids = new Set(faqs.map((faq) => faq.id))
+    for (const faq of waiting) expect(ids.has(faq.id), faq.id).toBe(false)
+  })
+
+  it("decidir es de quien tiene `argos.decidir`; el costo, de quien ve Reportes; sin nombrar roles", () => {
+    expect(waiting.find((f) => f.id === "argos-que-manda")?.needs).toBe("argos.decidir")
+    expect(waiting.find((f) => f.id === "argos-cuanto-cuesta")?.needs).toBe("reportes.ver")
+    expect(whoCan("argos.decidir")).toBe("Dueño y Administrador")
+    for (const faq of waiting)
+      for (const text of [faq.q, ...faq.a]) {
+        expect(text, faq.id).not.toMatch(/\b(Dueño|Administrador|Ventas)\b/)
+        expect(text, faq.id).not.toMatch(/\bADR\b|decisión \d|issue|lienzo|tablero/i)
+      }
+  })
+
+  it("lo que ponen entre «» es lo que dirá la pantalla de Argos o lo que ya existe", () => {
+    const source = webSource()
+    for (const faq of waiting)
+      for (const text of [faq.q, ...faq.a])
+        for (const [, quoted] of text.matchAll(/«([^»]+)»/g))
+          expect(
+            (ARGOS_SCREEN_WORDS as readonly string[]).includes(quoted as string) ||
+              source.includes(quoted as string),
+            `${faq.id}: «${quoted}»`,
+          ).toBe(true)
   })
 })

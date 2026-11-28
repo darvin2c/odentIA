@@ -1,4 +1,6 @@
 import {
+  type ArgosAction,
+  argosActionSetting,
   conversation,
   conversationMessage,
   customerConsent,
@@ -15,6 +17,7 @@ import type { Person } from "../cuenta.js"
 import { pad } from "../pedidos.js"
 import { balancesIn, unpaidBalance } from "../saldo.js"
 import { inStore, StoreError } from "../tiendas.js"
+import { briefLineIn } from "./encargo.js"
 import { type AnswerResult, answer, type SofiDeps } from "./sofi.js"
 
 /**
@@ -102,6 +105,24 @@ export async function saveAgentSettings(
       .insert(storeAgent)
       .values({ storeId, ...values })
       .onConflictDoUpdate({ target: storeAgent.storeId, set: values })
+    // «Recordar el pago» e «Invitar a volver» son hoy campañas de Argos: el interruptor mueve su
+    // modo (carrito; recuperar y despertar), y el modo de cada campaña sigue mandando.
+    const modes: [ArgosAction, boolean, boolean | undefined][] = [
+      ["carrito", input.followPayment, before?.followPayment],
+      ["recuperar", input.followReturn, before?.followReturn],
+      ["despertar", input.followReturn, before?.followReturn],
+    ]
+    for (const [action, on, was] of modes) {
+      if ((was ?? true) === on) continue
+      const mode = on ? "solo" : "pausa"
+      await tx
+        .insert(argosActionSetting)
+        .values({ storeId, action, mode, updatedBy: person.userId })
+        .onConflictDoUpdate({
+          target: [argosActionSetting.storeId, argosActionSetting.action],
+          set: { mode, updatedBy: person.userId, updatedAt: new Date() },
+        })
+    }
     if ((before?.enabled ?? false) !== input.enabled)
       await tx.insert(storeEvent).values({
         storeId,
@@ -198,6 +219,8 @@ async function viewIn(tx: Db, storeId: string, conversationId: string) {
       and(eq(customerConsent.storeId, storeId), eq(customerConsent.conversationId, conversationId)),
     )
     .orderBy(asc(customerConsent.createdAt))
+  // La campaña por la que Sofi le escribe: la línea de arriba del chat.
+  const brief = await briefLineIn(tx, storeId, conversationId)
   const cost = messages.reduce(
     (sum, m) => sum + (typeof m.detail.costo === "number" ? m.detail.costo : 0),
     0,
@@ -209,6 +232,7 @@ async function viewIn(tx: Db, storeId: string, conversationId: string) {
     handler: conv.handler,
     waitingReason: conv.waitingReason,
     costMicros: cost,
+    brief,
     messages: messages.map((m) => ({
       id: m.id,
       author: m.author,
