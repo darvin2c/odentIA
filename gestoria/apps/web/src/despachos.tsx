@@ -733,6 +733,8 @@ function ByCourier({
   const { store } = useStoreContext()
   const navigate = useNavigate()
   const { today } = data
+  const search = useSearch({ strict: false }) as Record<string, unknown>
+  const filtered = FILTER_KEYS.some((key) => search[key])
   const m = (cents: number) => money(cents, store.currency)
   const noShow = (courierId: string) =>
     void navigate({
@@ -741,59 +743,62 @@ function ByCourier({
     } as Parameters<typeof navigate>[0])
   return (
     <div className={cn("flex flex-col gap-5", !narrow && "xl:grid xl:grid-cols-2 xl:items-start")}>
-      {courierGroups(data.deliveries, data.couriers, day, today).map((group) => {
-        const c = group.courier
-        const absent = c ? c.absent.includes(day) : false
-        return (
-          <DropSection
-            key={group.key}
-            target={group.key === "agencia" ? null : { date: day, resourceId: c ? c.id : null }}
-            title={group.title}
-            count={group.deliveries.length}
-            head={
-              c ? (
-                <PersonAvatar name={c.name} className="size-8" />
+      {courierGroups(data.deliveries, data.couriers, day, today)
+        // Con un filtro puesto, solo quien lleva algo de lo que se mira.
+        .filter((group) => !filtered || group.deliveries.length > 0)
+        .map((group) => {
+          const c = group.courier
+          const absent = c ? c.absent.includes(day) : false
+          return (
+            <DropSection
+              key={group.key}
+              target={group.key === "agencia" ? null : { date: day, resourceId: c ? c.id : null }}
+              title={group.title}
+              count={group.deliveries.length}
+              head={
+                c ? (
+                  <PersonAvatar name={c.name} className="size-8" />
+                ) : (
+                  <Package aria-hidden className="size-5 text-muted-foreground" />
+                )
+              }
+              extra={
+                c && day === today ? (
+                  <>
+                    {absent ? <Badge variant="warning">No vino</Badge> : null}
+                    <CourierMenu courier={c} absent={absent} onNoShow={() => noShow(c.id)} />
+                  </>
+                ) : null
+              }
+              footer={
+                c && c.doorCents > 0 ? (
+                  <dl className="flex justify-between gap-3 rounded-xl bg-muted/70 px-3 py-2 text-sm">
+                    <dt className="text-muted-foreground">Cobra en la puerta</dt>
+                    <dd className="font-semibold tabular-nums">{m(c.doorCents)}</dd>
+                  </dl>
+                ) : null
+              }
+            >
+              {group.deliveries.length ? (
+                <ol className="flex flex-col gap-2">
+                  {group.deliveries.map((d, i) => (
+                    <DeliveryCard
+                      key={`${d.id}/${d.day}`}
+                      d={d}
+                      today={today}
+                      openOrder={openOrder}
+                      stop={c ? i + 1 : undefined}
+                    />
+                  ))}
+                </ol>
               ) : (
-                <Package aria-hidden className="size-5 text-muted-foreground" />
-              )
-            }
-            extra={
-              c && day === today ? (
-                <>
-                  {absent ? <Badge variant="warning">No vino</Badge> : null}
-                  <CourierMenu courier={c} absent={absent} onNoShow={() => noShow(c.id)} />
-                </>
-              ) : null
-            }
-            footer={
-              c && c.doorCents > 0 ? (
-                <dl className="flex justify-between gap-3 rounded-xl bg-muted/70 px-3 py-2 text-sm">
-                  <dt className="text-muted-foreground">Cobra en la puerta</dt>
-                  <dd className="font-semibold tabular-nums">{m(c.doorCents)}</dd>
-                </dl>
-              ) : null
-            }
-          >
-            {group.deliveries.length ? (
-              <ol className="flex flex-col gap-2">
-                {group.deliveries.map((d, i) => (
-                  <DeliveryCard
-                    key={`${d.id}/${d.day}`}
-                    d={d}
-                    today={today}
-                    openOrder={openOrder}
-                    stop={c ? i + 1 : undefined}
-                  />
-                ))}
-              </ol>
-            ) : (
-              <p className="rounded-xl border border-dashed px-3 py-3 text-sm text-muted-foreground">
-                {absent ? "Hoy no vino. Sus entregas ya se repartieron." : "Nada asignado."}
-              </p>
-            )}
-          </DropSection>
-        )
-      })}
+                <p className="rounded-xl border border-dashed px-3 py-3 text-sm text-muted-foreground">
+                  {absent ? "Hoy no vino. Sus entregas ya se repartieron." : "Nada asignado."}
+                </p>
+              )}
+            </DropSection>
+          )
+        })}
     </div>
   )
 }

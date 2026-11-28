@@ -494,16 +494,39 @@ async function slotPlacesIn(
   const out = new Map<string, { free: number | null; full: boolean }>()
   const slots = await storeSlotsIn(tx, storeId)
   if (slots.length === 0) return out
+  // Tres consultas para todo el rango: quiénes reparten, quién no viene y cuánto lleva cada uno.
+  const couriers = await activeCouriersIn(tx, storeId)
+  const away = await tx
+    .select({ courierId: courierAbsence.courierId, day: courierAbsence.day })
+    .from(courierAbsence)
+    .where(
+      and(
+        eq(courierAbsence.storeId, storeId),
+        sql`${courierAbsence.day} between ${from}::date and ${to}::date`,
+      ),
+    )
+  const absent = new Set(away.map((a) => `${a.day}/${a.courierId}`))
+  const loads = (await tx.execute<{ day: string; key: string; n: number }>(sql`
+    select d.day::date::text as day,
+      (o.courier_id::text || '/' || o.slot_start::text || '-' || o.slot_end::text) as key,
+      count(*)::int as n
+    from generate_series(${from}::date, ${to}::date, interval '1 day') as d(day)
+    join sale_order o on o.store_id = ${storeId} and o.test = false
+      and o.courier_id is not null and o.slot_start is not null
+      and ${loadSql(sql`d.day::date`, today)}
+    group by 1, 2`)) as { day: string; key: string; n: number }[]
+  const load = new Map(loads.map((row) => [`${row.day}/${row.key}`, Number(row.n)]))
   for (let day = from; day <= to; day = addDays(day, 1))
     for (const slot of slots) {
-      const all = await placesIn(tx, storeId, day, slot, today)
-      const going = all.filter((c) => !c.absent)
+      const going = couriers
+        .filter((c) => !absent.has(`${day}/${c.id}`))
+        .map((c) => ({ ...c, load: load.get(`${day}/${c.id}/${slotKey(slot)}`) ?? 0 }))
       const counted = going.length > 0 && going.every((c) => c.perSlot !== null)
       out.set(`${day}/${slotKey(slot)}`, {
         free: counted
           ? going.reduce((sum, c) => sum + Math.max(0, (c.perSlot ?? 0) - c.load), 0)
           : null,
-        full: counted && going.every((c) => c.full),
+        full: counted && going.every((c) => c.load >= (c.perSlot ?? 0)),
       })
     }
   return out
@@ -653,7 +676,14 @@ export interface AbsenceMove {
 }
 
 /** Lo suyo de hoy que todavía no sale: lo que hay que repartir si no viene. */
-async function absentLoadIn(tx: Db, storeId: string, courierId: string, today: string) {
+async function absentLoadIn(
+  tx: Db,
+  storeId: string,
+  courierId: string,
+  today: string,
+  /** Al confirmar se toman sus pedidos: nadie los mueve mientras tanto. */
+  lock = false,
+) {
   return (await tx.execute<{
     id: string
     number: number
@@ -669,7 +699,7 @@ async function absentLoadIn(tx: Db, storeId: string, courierId: string, today: s
     where o.store_id = ${storeId} and o.test = false and o.courier_id = ${courierId}
       and o.state <> 'en_camino' and ${loadSql(sql`${today}::date`, today)}
     order by o.slot_start nulls last, o.number
-    for update of o`)) as {
+    ${lock ? sql`for update of o` : sql``}`)) as {
     id: string
     number: number
     customer_name: string
@@ -833,7 +863,7 @@ export async function markAbsent(
     if ((await absentIn(tx, storeId, today)).has(input.courierId))
       throw new StoreError(409, "ALREADY", `Ya está anotado que ${name} no viene hoy`)
     const current = new Set(
-      (await absentLoadIn(tx, storeId, input.courierId, today)).map((o) => o.id),
+      (await absentLoadIn(tx, storeId, input.courierId, today, true)).map((o) => o.id),
     )
     const seen = new Set(input.moves.map((m) => m.orderId))
     if (current.size !== seen.size || [...current].some((id) => !seen.has(id)))
