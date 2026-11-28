@@ -215,7 +215,7 @@ export const AREAS = ofProduct({
 /** Traer a los pacientes: la misma respuesta que las portadas (la carga la hace nuestro equipo). */
 const IMPORT_FAQ: FaqItem = {
   q: `¿Puedo traer a mis ${P}?`,
-  a: `Sí. Nos envías tu Excel o lo que exporta tu sistema, tal como lo tienes, y nuestro equipo carga a tus ${P} por ti; lo dudoso lo revisamos contigo antes de cargarlo. Las citas, los saldos y la historia anterior todavía no se cargan.`,
+  a: `Sí. Nos envías tu Excel o lo que exporta tu sistema, tal como lo tienes, y nuestro equipo carga a tus ${P} y sus citas ya agendadas; lo dudoso lo revisamos contigo antes de cargarlo.`,
 }
 
 export interface AltPage {

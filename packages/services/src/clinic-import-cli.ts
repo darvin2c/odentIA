@@ -7,6 +7,11 @@
  *   pnpm --filter @odentia/services import:prepare -- <mapa.json> [--today AAAA-MM-DD]
  *     Escribe `plan.json` e `informe.md` junto al mapa y resume en pantalla,
  *     sin nombres ni números, lo que entra, lo que queda fuera y lo que hay que revisar.
+ *   pnpm --filter @odentia/services import:citas -- <citas.mapa.json>
+ *     Las citas del día de corte, desde la agenda que exporta la clínica: escribe `citas.json`
+ *     junto al mapa (`clinic-appointment-prepare.ts`) y resume, sin datos de pacientes, lo que
+ *     entra, lo que queda fuera y a quién atiende cada una. Se ensaya y se carga con
+ *     `import:produccion` (`citas-ensayo`, `citas-cargar`).
  *   pnpm --filter @odentia/services import:carta -- <carta.json>
  *     La carta de bienvenida en PDF, junto al JSON: le pide a la clínica su lista
  *     de pacientes por correo (`clinic-import-letter.ts`).
@@ -30,6 +35,7 @@ import { fileURLToPath } from "node:url"
 import { isZip, readXlsxRows, readZipEntries, xlsxSheetNames } from "@odentia/db/xlsx"
 import { configureZodMessages } from "@odentia/clinical"
 import { ZodError } from "zod"
+import { clinicAppointmentMapSchema, prepareClinicAppointments } from "./clinic-appointment-prepare.js"
 import { WELCOME_LETTER_MAX_PAGES, welcomeLetterPdf } from "./clinic-import-letter.js"
 import { checkClinicImportPlan, type ClinicImportCheck, type ClinicImportPlan } from "./clinic-import-plan.js"
 import { PROGRESS_REPORT_MAX_PAGES, type ProgressReportInput, progressReportEmail, progressReportPdf } from "./clinic-progress-report.js"
@@ -233,6 +239,39 @@ async function main(): Promise<void> {
     console.log(JSON.stringify({ file: basename(target), format: read.format, sheets: read.sheets, sheet, ...profile }, null, 2))
     return
   }
+  if (command === "appointments" && target) {
+    const mapPath = resolve(cwd, target)
+    const folder = dirname(mapPath)
+    const map = clinicAppointmentMapSchema.parse(JSON.parse(readFileSync(mapPath, "utf-8")))
+    const sources = map.files.map((file) => {
+      const read = readTable(resolve(folder, file.path), { sheet: file.sheet, delimiter: file.delimiter })
+      const name = file.sheet ? `${basename(file.path)} › ${file.sheet}` : basename(file.path)
+      return { path: file.path, name, table: read.table, sha256: read.sha256 }
+    })
+    const { plan, notes, rows, professionals } = prepareClinicAppointments(map, sources)
+    const planPath = resolve(folder, "citas.json")
+    writeFileSync(planPath, `${JSON.stringify(plan, null, 2)}
+`)
+    const days = plan.appointments.map((row) => row.date).sort()
+    console.log(
+      JSON.stringify(
+        {
+          rows,
+          citas: plan.appointments.length,
+          desde: days[0],
+          hasta: days.at(-1),
+          atienden: professionals,
+          sedes: countBy(plan.appointments.map((row) => row.branch)),
+          fuera: countBy(notes.filter((note) => note.level === "fuera").map((note) => note.message)),
+          revisar: countBy(notes.filter((note) => note.level === "aviso").map((note) => note.message)),
+          escritos: [planPath],
+        },
+        null,
+        2,
+      ),
+    )
+    return
+  }
   if (command === "prepare" && target) {
     const mapPath = resolve(cwd, target)
     const folder = dirname(mapPath)
@@ -266,7 +305,7 @@ async function main(): Promise<void> {
     return
   }
   console.error(
-    "Uso: import:peek -- <archivo.xlsx|.csv> [--sheet <hoja>] [--header <fila>]  |  import:prepare -- <mapa.json> [--today AAAA-MM-DD]  |  import:carta -- <carta.json>  |  import:clinica -- <clinica.fuente.json>  |  import:informe -- <informe.json> [--plan <clinica.json>]",
+    "Uso: import:peek -- <archivo.xlsx|.csv> [--sheet <hoja>] [--header <fila>]  |  import:prepare -- <mapa.json> [--today AAAA-MM-DD]  |  import:citas -- <citas.mapa.json>  |  import:carta -- <carta.json>  |  import:clinica -- <clinica.fuente.json>  |  import:informe -- <informe.json> [--plan <clinica.json>]",
   )
   process.exitCode = 2
 }

@@ -212,6 +212,8 @@ const CHANNEL_WORDS: Record<string, string> = {
   web_chat: "Chat web",
   recepcion: "Recepción",
   registro_en_linea: "Registro en línea",
+  // Las citas que trajo la carga de datos al empezar (ADR 0104).
+  carga: "Sistema anterior",
 }
 
 export function channelWords(channel: string | null): string {

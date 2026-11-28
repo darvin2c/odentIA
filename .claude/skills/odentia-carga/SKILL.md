@@ -1,6 +1,6 @@
 ---
 name: odentia-carga
-description: Cargar todo lo de una clínica nueva desde lo que ya tiene, sin plantilla nuestra: su configuración (empresa, marca, hoja membretada, sedes, servicios de la biblioteca con su código, caja, inventario, asistente, formatos y equipo) y sus pacientes (su Excel o lo que exporta su sistema). Pedirle los datos con la carta de bienvenida en PDF, estudiarlos, presentar el plan de carga en PDF para aprobarlo, cargarlos en producción desde la skill con aprobación y, después, el informe a la clínica en PDF, que se envía también desde la skill con aprobación y queda en la administración. Usar cuando el equipo trae los datos de una clínica que empieza o pide la carta, el documento o el mensaje para pedírselos a una clínica nueva.
+description: Cargar todo lo de una clínica nueva desde lo que ya tiene, sin plantilla nuestra: su configuración (empresa, marca, hoja membretada, sedes, servicios de la biblioteca con su código, caja, inventario, asistente, formatos y equipo), sus pacientes (su Excel o lo que exporta su sistema) y, el día de corte, las citas que ya tenía agendadas. Pedirle los datos con la carta de bienvenida en PDF, estudiarlos, presentar el plan de carga en PDF para aprobarlo, cargarlos en producción desde la skill con aprobación y, después, el informe a la clínica en PDF, que se envía también desde la skill con aprobación y queda en la administración. Usar cuando el equipo trae los datos de una clínica que empieza o pide la carta, el documento o el mensaje para pedírselos a una clínica nueva.
 ---
 
 # Cargar los datos de una clínica nueva
@@ -31,6 +31,8 @@ Corre la orden dentro del contenedor de la API por SSH (`vps`), con la base, el 
 | `cargar <slug> <clinica.json>` | La carga y el correo de las invitaciones | Sí |
 | `pacientes-ensayo <slug> <plan.json>` | Lo que haría la carga de pacientes, y quién ya estaba | No |
 | `pacientes-cargar <slug> <plan.json>` | La carga entera, por tandas; repetirla no duplica | Sí |
+| `citas-ensayo <slug> <citas.json>` | Lo que haría la carga de las citas: cuáles entran, esperan, ya pasaron o no caben, y a cuántos pacientes les llegará el recordatorio y por dónde | No |
+| `citas-cargar <slug> <citas.json>` | La carga de las citas, por tandas, sin avisos; repetirla no duplica | Sí |
 | `informe-ver <slug> <informe.json>` | A quién va, el asunto, las hojas y si ese número ya salió | No |
 | `informe-enviar <slug> <informe.json>` | El informe con su PDF, una sola vez; el PDF queda guardado | Sí |
 | `informe-registrar <slug> <informe.json> --enviado-el <AAAA-MM-DD>` | Deja en el registro un informe que salió por otra vía, sin enviarlo | Sí |
@@ -48,7 +50,7 @@ Se usa lo que la clínica ya tiene: su Excel o la exportación de su sistema. El
 |---|---|---|
 | Excel `.xlsx`, aunque tenga varias hojas, un título o la fecha arriba de los encabezados | Excel antiguo `.xls`: abrirlo y guardarlo como `.xlsx` | PDF, fotos, fichas en papel o un reporte impreso |
 | CSV de Excel o de otro sistema (`,` `;` o tabulador; UTF-8 o Windows-1252) | Una hoja con varios bloques o tablas: copiar la tabla de pacientes a una hoja sola | Un archivo que no tiene una fila por persona (fichas una debajo de otra) |
-| Reportes con la misma persona en varias filas (una por cita o tratamiento): se toma una vez | Nombre, documento y teléfono en hojas separadas: pedir la lista que los junta | Citas, saldos e historia anterior: por ahora no se cargan |
+| Reportes con la misma persona en varias filas (una por cita o tratamiento): se toma una vez | Nombre, documento y teléfono en hojas separadas: pedir la lista que los junta | Saldos e historia anterior: por ahora no se cargan |
 
 Lo mínimo para cargar a alguien es su nombre. Lo demás se carga si viene y, si falta, queda en «Faltan datos».
 
@@ -60,10 +62,10 @@ Primero va lo que otra cosa necesita: una cita necesita al profesional y la sede
 |---|---|---|---|
 | 1 · La clínica | Todo lo que se configura, por área: empresa (razón social, RUC, dirección fiscal, logo, teléfono de urgencias, monedas); sedes y unidades dentales o consultorios; equipo (rol, título, especialidad, colegiatura) y horarios y ausencias de cada profesional; servicios y precios, especialidades y promociones; inventario y proveedores; caja (medios de pago, gastos fijos, comisiones, ticket y vigencia del presupuesto); lo que el asistente responde a los pacientes y sus formatos propios; canales | Semana del alta, en la carta | Con esta skill (`import:clinica`, abajo) y «Cargar datos» › «Configuración de la clínica». Lo de cada profesional (perfil, horario, comisión) se carga con el mismo plan cuando esa persona ya es parte de la clínica. Los canales se conectan con ella, nunca con contraseñas por correo |
 | 2 · Pacientes | La lista de pacientes tal como la tienen, con los apoderados de los menores | Semana del alta, en la carta | Con esta skill |
-| 3 · Día de corte | Citas de las próximas 2 a 4 semanas (fecha, hora, paciente, profesional, sede y motivo); saldos y deudas a esa fecha | La víspera de empezar a agendar en odentIA | Todavía no: las citas se registran a mano la primera semana |
+| 3 · Día de corte | Citas de las próximas 2 a 4 semanas (fecha, hora, paciente con su número de historia o documento, profesional, sede y motivo); saldos y deudas a esa fecha | La víspera de empezar a agendar en odentIA | Las citas, con esta skill (`import:citas`, abajo), después de los pacientes y de la configuración. Los saldos, todavía no |
 | 4 · Después | Historia anterior en PDF o fotos, con el número de historia o el DNI en el nombre o en una lista; alergias y antecedentes; radiografías y documentos; tratamientos en curso y presupuestos | Sin apuro | Todavía no |
 
-Mientras las etapas 3 y 4 no tengan carga, solo se pregunta si se pueden exportar; no se piden los archivos.
+Mientras los saldos y la etapa 4 no tengan carga, solo se pregunta si se pueden exportar; no se piden esos archivos.
 
 ## La carta de bienvenida
 
@@ -155,7 +157,50 @@ Los comandos se escriben desde la raíz del repositorio, con el archivo primero;
    - **Una muestra a mano**, comparada con el archivo: unas diez fichas elegidas a propósito. Entre ellas, un menor con quien habla por él, un DNI al que se le devolvió el cero, una celda con dos teléfonos, una persona repetida en el archivo y la última fila. Se revisan con la propietaria en la reunión de alta, mirando su pantalla: ni la administración ni el acceso de soporte abren pacientes.
    - **«Faltan datos»** en Personas: los que entraron incompletos, para completarlos con la clínica.
    - **Los datos de la clínica** (sedes, unidades dentales, equipo, servicios y precios) se repasan pantalla por pantalla en la reunión de alta, contra lo que envió.
-8. **Al terminar**, borra los archivos de la clínica, `mapa.json` (sus `overrides` llevan datos de personas), `plan.json` e `informe.md`, la conversación de Claude Code de esa carga (su archivo en `projects/` de la carpeta de configuración de Claude Code), y en el buzón de soporte el correo con su adjunto, también de la papelera. Si la carga se demora, se borra igual a los 30 días de recibido y se vuelve a pedir la lista: lo promete el contrato de encargo. Kairós avisa antes (a los 2 días de marcarlo, «Cargar los datos de…», y urgente 5 días antes de borrarse) y, si se borró sin cargar, prepara el mensaje para pedirla otra vez, que envía una persona. Informa las cifras: cuántas personas se crearon, cuántas ya estaban, cuántas no entraron y por qué.
+8. **Al terminar**, borra los archivos de la clínica, `mapa.json` (sus `overrides` llevan datos de personas), `plan.json` e `informe.md`, `citas.mapa.json` y `citas.json`, la conversación de Claude Code de esa carga (su archivo en `projects/` de la carpeta de configuración de Claude Code), y en el buzón de soporte el correo con su adjunto, también de la papelera. Si la carga se demora, se borra igual a los 30 días de recibido y se vuelve a pedir la lista: lo promete el contrato de encargo. Kairós avisa antes (a los 2 días de marcarlo, «Cargar los datos de…», y urgente 5 días antes de borrarse) y, si se borró sin cargar, prepara el mensaje para pedirla otra vez, que envía una persona. Informa las cifras: cuántas personas se crearon, cuántas ya estaban, cuántas no entraron y por qué.
+
+## Las citas del día de corte
+
+La víspera de empezar a agendar en odentIA, con los pacientes y la configuración ya cargados, se pide la agenda que exporta su sistema: las citas desde ese día. Lo de antes del corte ya pasó en el sistema anterior y no se carga.
+
+1. **Ver el archivo** con `import:peek`, como el de pacientes.
+2. **Escribir `citas.mapa.json`** junto al archivo:
+   ```jsonc
+   {
+     "kind": "citas",
+     "countryCode": "PE",
+     "cutoff": "2026-12-01",              // el día de corte: lo de antes no se carga
+     "files": [{
+       "path": "agenda.xlsx",
+       "patientKeyPrefix": "",            // el mismo keyPrefix que llevó su número de historia al cargar pacientes
+       "columns": {
+         "patientKey": "N° HC",           // o patientDocType y patientDocNumber
+         "date": "Fecha", "time": "Hora", // o la fecha con la hora en una columna
+         "end": "Fin",                    // o duration, en minutos
+         "professional": "Doctor", "branch": "Sede", "room": "Unidad",
+         "service": "Tratamiento", "reason": "Motivo", "status": "Estado"
+       },
+       "defaults": { "branch": "Sede Miraflores", "durationMin": 30 },
+       "professionals": { "Dr. Paredes": "luis@clinica.pe" },   // como lo escribe el archivo → su correo en odentIA
+       "branches": { "Centro": "Sede Miraflores" },             // sin entrada, el mismo nombre
+       "statusValues": { "confirmada": ["Conf."], "fuera": ["Reprogramar"] },
+       "dateFormat": "DD/MM/YYYY"
+     }],
+     "overrides": { "c-1a2b3c": { "skip": "La clínica la canceló por teléfono" } }
+   }
+   ```
+3. **Preparar** con `pnpm --filter @odentia/services import:citas -- <carpeta>/citas.mapa.json`. Escribe `citas.json` y resume, sin datos de pacientes: cuántas entran, de qué días, quién atiende (con su correo o sin él) y lo que queda fuera con su motivo (cancelada o atendida, antes del corte, sin hora, quien atiende sin su correo en el mapa).
+4. **Ensayar en producción** con `citas-ensayo`. Por cita, dice:
+   - `nueva`: entra.
+   - `espera`: quien atiende todavía no aceptó su invitación. Dice cuándo vence y su primera cita. Entra al repetir el plan después de que acepte; si venció, se reenvía cargando otra vez la configuración.
+   - `ya_paso`: su hora ya pasó.
+   - `ya_esta`: la clínica ya la registró a mano.
+   - `decide`: el mismo paciente ya tiene otra cita ese día con quien atiende, o la clínica ya movió la que se cargó. Lo decide una persona con la clínica.
+   - `error`: no cabe en el horario, choca con otra cita, el paciente no está cargado o la sede o la unidad no existen. Se corrige en la configuración o en el mapa, no forzando la agenda.
+
+   También dice a cuántos pacientes les llegará el recordatorio de siempre y por dónde (WhatsApp o correo). **Eso va en el plan que aprueba la clínica**, con su número: «Recibirán el recordatorio un día antes N pacientes por WhatsApp».
+5. **Cargar** con `citas-cargar`, aprobado el plan. No avisa «tu cita quedó reservada», no mueve oportunidades ni pasa por encima del horario o de otra cita. Repetirla no duplica. Si la cita cambió en el archivo, se mueve sin avisar, salvo que la clínica ya la haya tocado: entonces sale `decide`.
+6. **Comprobar:** volver a ensayar da todo `cargada` (o `espera` lo de quien no entró). En la agenda, la cita dice «Salió de: Tu sistema anterior» y su motivo.
 
 ## La configuración de la clínica
 
@@ -234,4 +279,4 @@ Lo que el preparador hace solo y deja dicho en el informe:
 
 ## Lo que no hace
 
-No carga citas, saldos ni historia anterior. No toca a quien ya está en la clínica con su documento. No envía mensajes ni enciende agentes. No une personas por su teléfono o su nombre.
+No carga saldos ni historia anterior. Las citas, solo las del día de corte en adelante, sin avisar ni pasar por encima del horario. No toca a quien ya está en la clínica con su documento. No envía mensajes ni enciende agentes: las citas cargadas solo reciben el recordatorio de siempre, el que la clínica aprobó en el plan. No une personas por su teléfono o su nombre.

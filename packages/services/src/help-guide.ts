@@ -545,6 +545,12 @@ const BASE_TOPICS: readonly HelpTopic[] = [
         forms: ["llegó tarde", "el paciente llegó tarde", "cómo lo paso a sala si llegó tarde", "vino tarde a su cita"],
       },
       {
+        id: "cita-sistema-anterior",
+        q: "¿Por qué en una cita «Salió de» dice «Tu sistema anterior»?",
+        a: "Es una cita que ya estaba agendada en el sistema que usabas antes: la trajo nuestro equipo al cargar tus datos, la víspera de empezar a agendar aquí, con su motivo. Es una cita como cualquier otra: la mueves, la confirmas o la cancelas igual. Al cargarla no se le avisó nada a la persona, porque ya la tenía; le llega el recordatorio de siempre si «Recordar la cita» está prendida.",
+        forms: ["salió de tu sistema anterior", "cita de mi sistema anterior", "citas que trajo la carga", "se cargaron mis citas", "de dónde salió esta cita", "citas del sistema que usaba antes"],
+      },
+      {
         id: "cita-sin-cerrar",
         q: "¿Qué hago con una cita que quedó sin cerrar?",
         a: "«Sin cerrar» es una cita cuya hora pasó y nadie dijo si vino: no cuenta como atendida ni como falta. Se ve con ese nombre en Inicio, la Agenda, la ficha y Reportes. Hoy, si llegó tarde, «Llegó»; si ya la atendieron, «Registrar la atención»; si no vino, «No vino». De otro día, «¿Vino?»: «Vino» si vino (a pagar, a recoger algo o ya lo atendieron), «Registrar la atención» para quien la atendió, que queda con el día y la hora de la cita, o «No vino». En Inicio salen las del último mes, de la más reciente a la más antigua; las de antes van juntas en una fila «citas de hace más de un mes sin cerrar», con «Revisar» para cerrarlas una por una o con «Ninguna vino». Nada se cierra solo. Si marcaste «Vino» por error, el aviso trae «Deshacer»; después, en la cita, «Deshacer «Vino»», mientras nadie registre su atención. Si marcaste «No vino» por error: hoy, «Llegó»; otro día, «Sí vino» en la cita.",

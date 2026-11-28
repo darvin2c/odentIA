@@ -81,7 +81,7 @@ interface Snapshot {
    */
   alive: Set<string>
   /** Quien ya está en la clínica con el documento de la fila: clave → nombre y si es paciente. */
-  existing: Map<string, { contactId: string; name: string; isPatient: boolean }>
+  existing: Map<string, { contactId: string; name: string; isPatient: boolean; patientId: string | null }>
   /** Avisos que dependen de la clínica (teléfono o nombre de alguien que ya está). */
   clinicNotes: Map<string, string[]>
 }
@@ -104,8 +104,9 @@ async function snapshot(tx: Db, orgId: string, plan: ClinicImportPlan): Promise<
   const loadedRows = await tx
     .select({ key: clinicImportRow.sourceKey, contactId: clinicImportRow.contactId })
     .from(clinicImportRow)
-    .where(eq(clinicImportRow.organizationId, orgId))
-  const loaded = new Map(loadedRows.filter((row) => byKey.has(row.key)).map((row) => [row.key, row.contactId]))
+    .where(and(eq(clinicImportRow.organizationId, orgId), eq(clinicImportRow.kind, "paciente")))
+  // Una fila de persona siempre tiene su contacto (`clinic_import_row_kind_refs_check`).
+  const loaded = new Map(loadedRows.filter((row) => byKey.has(row.key)).map((row) => [row.key, row.contactId as string]))
   const alive = new Set(
     loaded.size
       ? (
@@ -122,7 +123,7 @@ async function snapshot(tx: Db, orgId: string, plan: ClinicImportPlan): Promise<
   const docOf = (docType: string | null | undefined, docNumber: string | null | undefined, docCountry: string | null | undefined) =>
     docType && docNumber ? `${documentIssuerCountry(profile, docType, docCountry) ?? ""}|${docType}|${docNumber.trim().toUpperCase()}` : null
   const numbers = [...new Set(plan.people.map((person) => person.demographics.docNumber?.trim()).filter((value): value is string => !!value))]
-  const existing = new Map<string, { contactId: string; name: string; isPatient: boolean }>()
+  const existing = new Map<string, { contactId: string; name: string; isPatient: boolean; patientId: string | null }>()
   if (numbers.length) {
     const owners = await tx
       .select({
@@ -140,7 +141,7 @@ async function snapshot(tx: Db, orgId: string, plan: ClinicImportPlan): Promise<
     for (const person of plan.people) {
       const { docType, docNumber, docCountry } = person.demographics
       const owner = byDoc.get(docOf(docType, docNumber, docCountry))
-      if (owner && !loaded.has(person.key)) existing.set(person.key, { contactId: owner.id, name: owner.name, isPatient: !!owner.patientId })
+      if (owner && !loaded.has(person.key)) existing.set(person.key, { contactId: owner.id, name: owner.name, isPatient: !!owner.patientId, patientId: owner.patientId ?? null })
     }
   }
 
@@ -285,6 +286,7 @@ export async function applyClinicImportBatch(
     }
     const row = {
       organizationId: orgId,
+      kind: "paciente" as const,
       sourceKey: key,
       planSha256: snap.sha,
       originFile: person.origin?.file ?? null,
@@ -293,7 +295,7 @@ export async function applyClinicImportBatch(
     }
     const owner = snap.existing.get(key)
     if (owner) {
-      await tx.insert(clinicImportRow).values({ ...row, contactId: owner.contactId, outcome: "existente" })
+      await tx.insert(clinicImportRow).values({ ...row, contactId: owner.contactId, patientId: owner.patientId, outcome: "existente" })
       snap.loaded.set(key, owner.contactId)
       snap.alive.add(owner.contactId)
       done.existentes++
@@ -313,6 +315,7 @@ export async function applyClinicImportBatch(
       const contactId = await tx.transaction(async (sp) => {
         const { demographics } = person
         let id: string
+        let patientId: string | null = null
         if (person.patient) {
           const ownContact = !!(demographics.phone || demographics.email)
           const created = await createPatient(sp, orgId, staff.userId, {
@@ -322,6 +325,7 @@ export async function applyClinicImportBatch(
               : [],
           })
           id = created.personId
+          patientId = created.id
         } else {
           id = (
             await createPerson(sp, orgId, { userId: staff.userId }, {
@@ -338,7 +342,7 @@ export async function applyClinicImportBatch(
             })
           ).id
         }
-        await sp.insert(clinicImportRow).values({ ...row, contactId: id, outcome: "creada" })
+        await sp.insert(clinicImportRow).values({ ...row, contactId: id, patientId, outcome: "creada" })
         return id
       })
       snap.loaded.set(key, contactId)

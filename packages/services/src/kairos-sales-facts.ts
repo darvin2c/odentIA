@@ -99,7 +99,7 @@ function productFacts(product: ClinicalProduct, line: ProductLine): string[] {
     agents,
     "Los agentes actúan siempre dentro de lo que la clínica les permite; si no saben algo, se lo pasan al equipo con todo lo hablado.",
     `Todas las ${line.audience} tienen el sistema completo: no hay planes con más o menos funciones. Se paga por el trabajo que hacen los agentes, no por el software.`,
-    `Carga de datos: nos envías tu Excel o lo que exporta tu sistema y el equipo de Sallca carga a tus ${line.patients}; lo dudoso se revisa contigo. Las citas, los saldos y la historia anterior todavía no se cargan.`,
+    `Carga de datos: nos envías tu Excel o lo que exporta tu sistema y el equipo de Sallca carga a tus ${line.patients}; lo dudoso se revisa contigo. Las citas que ya tienen agendadas también se cargan, la víspera de empezar a agendar, con el recordatorio de siempre. Los saldos y la historia anterior todavía no se cargan.`,
     "Se usa desde el celular en el navegador, y se puede instalar como una app con su ícono, sin tienda.",
     "Usa ChatGPT 6, de OpenAI, con la cuenta de Sallca: no hace falta una cuenta ni una clave propia.",
     "WhatsApp lo cobra Meta directamente a la clínica, con sus tarifas; Sallca no lo cobra ni lo estima.",

@@ -20,7 +20,7 @@ const recordSchema = z.object({
     z.object({
       /** La primera fila de la carga en la auditoría: con ella la abre el historial. */
       id: z.string().optional(),
-      kind: z.enum(["configuracion", "pacientes"]),
+      kind: z.enum(["configuracion", "pacientes", "citas"]),
       at: z.string(),
       by: z.string().nullable(),
       summary: z.string(),
@@ -45,7 +45,11 @@ export type OrgLoadRecordData = z.infer<typeof recordSchema>
 export type Report = OrgLoadRecordData["reports"][number]
 export type ClinicLoad = OrgLoadRecordData["loads"][number]
 
-export const LOAD_WORDS = { configuracion: "Configuración", pacientes: "Pacientes" } as const
+export const LOAD_WORDS = {
+  configuracion: "Configuración",
+  pacientes: "Pacientes",
+  citas: "Citas",
+} as const
 
 /**
  * El registro de la carga de una clínica (solo Administración): lo leen Alta, Documentos (los
@@ -68,7 +72,8 @@ export function reportLine(report: Report): string {
   const by = report.by ? ` · por ${report.by}` : ""
   if (report.state === "desconocido")
     return `No se sabe si salió · ${supportDayTime(report.at)}${to}${by}`
-  if (report.state === "enviando") return `Enviándose desde el ${supportDayTime(report.at)}${to}${by}`
+  if (report.state === "enviando")
+    return `Enviándose desde el ${supportDayTime(report.at)}${to}${by}`
   return `Salió el ${supportDayTime(report.at)}${to}${by}`
 }
 

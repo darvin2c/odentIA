@@ -1,7 +1,7 @@
 /**
  * La carga de una clínica nueva (ADR 0104), una sola para la skill y para la
- * administración: el ensayo y la carga de su configuración (`clinica.json`) y de sus
- * pacientes, y el envío del informe a la clínica. La skill la corre en el servidor de
+ * administración: el ensayo y la carga de su configuración (`clinica.json`), de sus
+ * pacientes y de las citas del día de corte, y el envío del informe a la clínica. La skill la corre en el servidor de
  * producción (`cli/carga.ts`); la administración solo muestra lo que quedó (cargas e
  * informes enviados). Todo como personal de administración con su rol comprobado, con
  * la conexión owner y el contexto de la clínica abierto, y con las mismas operaciones de
@@ -15,6 +15,9 @@ import { invitationTemplate, type Mailer } from "@odentia/mail"
 import {
   type AdminActor,
   applyClinicImportBatch,
+  CLINIC_APPOINTMENT_BATCH,
+  type ClinicAppointmentPlan,
+  type ClinicAppointmentRunResult,
   CLINIC_IMPORT_BATCH,
   CLINIC_LOGO_MIME_EXT,
   type ClinicImportPlan,
@@ -43,6 +46,7 @@ import {
   progressReportSent,
   reserveProgressReport,
   reserveProgressReportResend,
+  runClinicAppointmentImport,
   runClinicSetup,
   ServiceError,
   type Storage,
@@ -252,6 +256,62 @@ export function createClinicLoad(deps: ClinicLoadDeps) {
       next = batch.next
     } while (next < total)
     return { next, total, done, failed, batch: CLINIC_IMPORT_BATCH }
+  }
+
+  /** El ensayo de las citas: la misma carga entera en una transacción que se deshace. */
+  const previewAppointments = async (
+    orgId: string,
+    actor: AdminActor,
+    plan: ClinicAppointmentPlan,
+  ): Promise<ClinicAppointmentRunResult> => {
+    requireLoadAdmin(actor)
+    let result: ClinicAppointmentRunResult | null = null
+    const rollback = new Error("ensayo de citas")
+    try {
+      await withOrgContext(deps.ownerDb, orgId, async (tx: Db) => {
+        result = await runClinicAppointmentImport(tx, orgId, actor, plan, { mode: "ensayo" })
+        throw rollback
+      })
+    } catch (error) {
+      if (error !== rollback) throw error
+    }
+    if (!result) throw new Error("El ensayo de citas no devolvió nada")
+    return result
+  }
+
+  /** La carga de citas entera, por tandas: cada tanda es su transacción y se puede seguir sin duplicar. */
+  const applyAppointments = async (orgId: string, actor: AdminActor, plan: ClinicAppointmentPlan) => {
+    requireLoadAdmin(actor)
+    let next = 0
+    let total = 0
+    let planSha256: string | null = null
+    const totals: ClinicAppointmentRunResult["totals"] = { nuevas: 0, cambian: 0, cargadas: 0, espera: 0, yaPasaron: 0, yaEstan: 0, decide: 0, errores: 0, fuera: 0 }
+    const rows: ClinicAppointmentRunResult["rows"] = []
+    const waiting = new Map<string, ClinicAppointmentRunResult["waiting"][number]>()
+    const reminders: ClinicAppointmentRunResult["reminders"] = { whatsapp: 0, correo: 0, ninguno: 0 }
+    do {
+      const from = next
+      const batch: ClinicAppointmentRunResult = await withOrgContext(deps.ownerDb, orgId, (tx) =>
+        runClinicAppointmentImport(tx, orgId, actor, plan, { mode: "cargar", from }),
+      )
+      for (const key of Object.keys(totals) as Array<keyof typeof totals>) totals[key] += batch.totals[key]
+      rows.push(...batch.rows)
+      for (const wait of batch.waiting) {
+        const before = waiting.get(wait.professional)
+        if (!before) waiting.set(wait.professional, { ...wait })
+        else {
+          before.appointments += wait.appointments
+          if (wait.firstAppointment < before.firstAppointment) before.firstAppointment = wait.firstAppointment
+        }
+      }
+      // Un paciente con citas en dos tandas se cuenta en las dos: es una cota, no la cifra exacta.
+      for (const key of Object.keys(reminders) as Array<keyof typeof reminders>) reminders[key] += batch.reminders[key]
+      planSha256 = batch.planSha256
+      total = batch.total
+      if (batch.next === from) break
+      next = batch.next
+    } while (next < total)
+    return { planSha256, next, total, totals, rows, waiting: [...waiting.values()], reminders, batch: CLINIC_APPOINTMENT_BATCH }
   }
 
   /** El informe va a alguien de esa clínica (su equipo o una invitación) y la respuesta, a nuestro equipo. */
@@ -568,6 +628,8 @@ export function createClinicLoad(deps: ClinicLoadDeps) {
     applySetup,
     previewPatients,
     applyPatients,
+    previewAppointments,
+    applyAppointments,
     previewReport,
     sendReport,
     registerReport,

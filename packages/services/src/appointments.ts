@@ -1526,8 +1526,10 @@ export async function createAppointment(
     // Una cita de prueba no sale hacia afuera: ni aviso ni recordatorios (ADR 0094).
     const notice =
       input.notice === false || !standing || forTest ? null : await enqueueAppointmentNotice(tx, orgId, created.id, "reservada")
-    // Su oportunidad «Interesado» pasa sola a «Evaluación agendada» (ADR 0028).
-    if (standing && startsAt.getTime() > Date.now()) {
+    // Su oportunidad «Interesado» pasa sola a «Evaluación agendada» (ADR 0028). Una cita que
+    // trae la carga de una clínica que se cambia (`carga`) ya existía en su sistema anterior: no
+    // es una decisión nueva del paciente y no mueve su oportunidad.
+    if (standing && startsAt.getTime() > Date.now() && input.source !== "carga") {
       await advanceForAppointment(tx, orgId, { patientId: input.patientId, serviceId: service?.id ?? null, startsAt, source: input.source })
     }
     // Reservó desde el enlace de Sofi: su conversación de esa ventana pasa a «Gestiona» (ADR 0085).
