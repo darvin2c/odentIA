@@ -100,7 +100,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   lo ve quien puede cambiarlo (su `needs` de `permisos.ts`), soporte mira lo que su permiso lee y
   quien no ve ninguno no ve la entrada. Abrir uno ajeno lo dice, sin mostrarlo; quien no ve «Lo
   que falta» (Ventas) entra directo a lo suyo. Sus nombres y rutas son los de `HELP_SCREENS` de la
-  Ayuda. Integraciones espera su pantalla (`INTEGRATIONS_READY`).
+  Ayuda. Integraciones ya se ve en el menú, sin su pantalla (`INTEGRATIONS_READY`, pedido del
+  dueño): su ruta y su pregunta en la Ayuda llegan con la Bandeja.
 - Abre en «Lo que falta» (`/configuracion`; Datos de la tienda en `/configuracion/datos`): lo que
   falta para vender, cada cosa con su botón, y cada parte en una línea con su estado y un punto
   con texto si tiene algo pendiente. Todo sale de `GET /api/tiendas/:id/configuracion/resumen`

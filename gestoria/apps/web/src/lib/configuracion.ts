@@ -93,7 +93,7 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     needs: "configuracion",
     support: true,
   },
-  // Su pantalla llega con su entrega (tablero 5): hasta entonces no se muestra (`INTEGRATIONS_READY`).
+  // Su pantalla llega con su entrega (tablero 5); la entrada ya se ve (`INTEGRATIONS_READY`).
   integraciones: {
     id: "integraciones",
     label: "Integraciones",
@@ -126,11 +126,11 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
 }
 
 /**
- * Integraciones (chats, cobros y envíos) es su propia parte, pero una pantalla nueva entra en su
- * lugar, no antes: se enciende en la entrega que la trae, junto con su ruta en `main.tsx` y su
- * pregunta en la Ayuda.
+ * Integraciones (chats, cobros y envíos) es su propia parte. Encendida por pedido del dueño
+ * (28 nov) para verla en el menú antes de su pantalla: su ruta en `main.tsx` y su pregunta en la
+ * Ayuda llegan con la entrega que la trae (tablero 5); hasta entonces abre «Página no encontrada».
  */
-export const INTEGRATIONS_READY = false
+export const INTEGRATIONS_READY = true
 
 /**
  * «Lo que falta» va arriba, sola. `SectionNav` todavía no tiene entradas sueltas antes de los
