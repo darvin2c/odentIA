@@ -29,7 +29,8 @@ tanto.
 - **Quién hace cada automatismo**, anotado en la historia con su nombre:
   - gestorIA: pasa a «Preparando» desde las 8 a. m. del día de la entrega; asigna al repartidor de
     siempre (el único, o el que más llevó a esa zona en 60 días; si no hay nadie, «Elegir
-    repartidor» en «Te toca»); anula lo separado que venció sin pago, nunca si espera una captura.
+    repartidor» en «Te toca»); anula lo separado que venció sin pago (10 minutos después de vencer,
+    para que un pago que llega en ese momento lo encuentre abierto), nunca si espera una captura.
     Sofi no asigna repartidor ni separa por su cuenta: la base se lo sigue negando.
   - Sofi: recuerda el link una vez, 3 horas antes de que venza, con texto fijo; y cuando una persona
     confirma que de una captura llegó menos de lo anotado y queda saldo, le deja a la clienta su

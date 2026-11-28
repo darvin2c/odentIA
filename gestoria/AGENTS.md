@@ -336,10 +336,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   - gestorIA (`GESTORIA_ACTOR`, «gestorIA» en la historia): desde las 8 a. m. de la tienda anota
     «Preparando» lo del día y, en reparto propio sin repartidor, asigna al de siempre
     (`usualCourierIn`: el único activo o el que más llevó a esa zona en 60 días). Si no hay nadie,
-    queda «Elegir repartidor» en «Te toca». Anula lo separado que venció sin pago, nunca si espera
-    una captura.
+    queda «Elegir repartidor» en «Te toca». Anula lo separado que venció sin pago 10 minutos
+    después de vencer (`CANCEL_GRACE_MS`: un pago o una captura que llega en ese mismo momento lo
+    encuentra abierto), con el pedido tomado, nunca si ya tiene un pago o espera una captura.
   - Sofi (`SOFI_ACTOR`): recuerda el link una vez, 3 horas antes de que venza, con texto fijo; y
-    cobra lo que falta cuando una persona confirma menos de lo anotado (abajo).
+    cobra lo que falta cuando una persona confirma menos de lo anotado (abajo). Sin la pasarela
+    conectada y usable no recuerda un link.
   Sofi sigue sin asignar repartidor, sin separar más de 24 horas, sin alargarlo y sin empacar: la base
   se lo niega (`0027` y `0086`).
 - «¿Cuánto llegó?» (dinero): al confirmar una captura se confirma lo que llegó, nunca más de lo
@@ -347,12 +349,17 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   coincide), queda saldo y no se paga al recibir, Sofi le deja a la clienta su link por el resto
   (con la pasarela cobrando de verdad) o se lo pide por el mismo medio, una vez por confirmación
   (`collectRestIn`): la clave se anota antes de llamar al proveedor, y si el proveedor falla no se
-  reintenta. Un pago en partes anotado por lo que pagó no lo dispara. El link guarda por cuánto es
-  (`link_cents`) y su aviso se reconoce por ese monto en un pedido que ya sale.
+  reintenta. La vuelta lo retoma sin ventana de horas, solo por la última confirmación de cada
+  pedido (`collectPendingRests`). Un pago en partes anotado por lo que pagó no lo dispara. El link
+  guarda por cuánto es (`link_cents`) y su aviso se reconoce por ese monto en un pedido que ya sale.
+  Al desconectar la pasarela o cambiar de cuenta se olvidan todos los links de los pedidos abiertos
+  (también el del resto), y el pedido muestra un link como vigente solo con la pasarela conectada y
+  usable.
 - Quién y cuándo de cada paso y «Lo que falta» salen del servidor (`pathOf`, en el detalle del
-  pedido), con los textos del prototipo; también de dónde vino (`origin`: Sofi o el equipo, con su
-  nombre; solo información). El catálogo y la campaña de Argos se suman en `originSql` y `originOf`
-  cuando existan.
+  pedido), con los textos del prototipo; también de dónde vino (`origin`: la campaña de Argos con
+  su nombre y su motivo si lo armó Sofi en la conversación de su encargo, `argos_brief_id`; si no,
+  Sofi o el equipo con su nombre; solo información, el 1 % no lo mira). El catálogo se suma en
+  `originSql` y `originOf` cuando exista.
 - La lista de pedidos acepta la etapa (`vista`) y los filtros Día, Canal, Origen, Repartidor y Cobro
   (`orderListQuery`), cada uno con su número contado en el servidor; sus definiciones están en
   `pasos.ts` y las usa también Despachos.
