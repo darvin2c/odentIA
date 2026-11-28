@@ -941,7 +941,8 @@ describe("la tienda de ejemplo", () => {
       invitations: { storeName: string }[]
     }
     expect(again.invitations.map((i) => i.storeName)).toEqual(["Tortas Carmen"])
-    // Inicio (tablero 5): Jorge volvió sin entregar y dos Mariela Ríos esperan que alguien compare.
+    // Inicio (tablero 5): Jorge volvió sin entregar y su nuevo día es hoy (toca empacarlo otra vez,
+    // una sola línea), y dos Mariela Ríos esperan que alguien compare.
     // Calzados Rosa ya tiene todo lo de una tienda que vende: no ve los primeros pasos.
     const home = (await (await asYo("GET", `/api/tiendas/${DEMO_STORE_ID}/inicio`)).json()) as {
       toDo: { kind: string; customer?: string }[]
@@ -949,7 +950,7 @@ describe("la tienda de ejemplo", () => {
     }
     expect(home.toDo).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: "no_entregado", customer: "Jorge Paredes" }),
+        expect.objectContaining({ kind: "empacar", customer: "Jorge Paredes" }),
         expect.objectContaining({ kind: "misma" }),
       ]),
     )
