@@ -39,6 +39,7 @@ import {
 import { TeamPage } from "./equipo"
 import { ProductPage } from "./ficha/ficha"
 import { HomePage } from "./inicio"
+import { IntegrationsPage } from "./integraciones"
 import { ApiError, SignedOut } from "./lib/api"
 import { argosTabOf } from "./lib/argos"
 import { startInstalledApp } from "./lib/avisos"
@@ -247,6 +248,11 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/configuracion/entregas",
     component: inConfig(DeliveriesPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/configuracion/integraciones",
+    component: inConfig(IntegrationsPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

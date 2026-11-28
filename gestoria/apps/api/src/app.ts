@@ -13,6 +13,7 @@ import { bodyLimit } from "hono/body-limit"
 import { cors } from "hono/cors"
 import { requestId } from "hono/request-id"
 import type { JWTVerifyGetKey } from "jose"
+import sharp from "sharp"
 import { ZodError, type z, z as zod } from "zod"
 import {
   askAriadna,
@@ -61,6 +62,7 @@ import {
   recordRefund,
   refundInput,
 } from "./cambios.js"
+import { receiptReaderOf } from "./captura.js"
 import {
   addLoadPhoto,
   createFromLoad,
@@ -204,6 +206,8 @@ import {
   cancelOrder,
   changeInput,
   changeOrder,
+  correctInput,
+  correctPayment,
   courierInput,
   createOrder,
   createPaymentLink,
@@ -275,6 +279,7 @@ import {
   agentStateInput,
   conversationView,
   customerMessageInput,
+  customerPhoto,
   newTestConversation,
   payTestOrder,
   placeTestOrder,
@@ -288,6 +293,7 @@ import {
   testPayInput,
   writeAsCustomer,
 } from "./sofi/conversaciones.js"
+import type { JevClient } from "./sofi/jev.js"
 import type { ChatModel } from "./sofi/modelo.js"
 import { reportPeriod, storeReport } from "./sofi/reportes.js"
 import {
@@ -326,6 +332,17 @@ import {
   storeTeam,
 } from "./tiendas.js"
 import { previewShowcase, publicShowcase } from "./vitrina.js"
+import {
+  afterWhatsApp,
+  connectWhatsApp,
+  disconnectWhatsApp,
+  productPhotoByLink,
+  receiveWhatsApp,
+  type WhatsAppDeps,
+  whatsappChallenge,
+  whatsappConnectInput,
+  whatsappStatus,
+} from "./whatsapp.js"
 
 export interface AppDeps {
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */
@@ -339,10 +356,14 @@ export interface AppDeps {
   link?: LinkDeps
   /** El modelo de Sofi (B5); null o sin él, Sofi no responde y la pantalla lo dice. */
   model?: ChatModel | null
+  /** Jev, para «¿Tienen esto?» (la foto de la clienta); sin él, la foto no se reconoce. */
+  jev?: JevClient | null
   /** El acuerdo con la administración (B7); sin secreto, no se envía ni se pregunta. */
   contract?: ContractConfig
   /** La clave pública VAPID de los avisos al celular (tablero 15); sin ella no se ofrecen. */
   vapidPublicKey?: string
+  /** El WhatsApp de las tiendas (B2), con la aplicación de gestorIA en Meta; sin ella, apagado. */
+  whatsapp?: WhatsAppDeps
   /**
    * Dónde se guardan las fotos y los videos del producto (ADR 0236). Sin él no se suben (503) y
    * solo se ven las fotos que todavía están en la base.
@@ -421,15 +442,28 @@ export function createApp(deps: AppDeps) {
     // Si Mercado Pago ya no reconoce el token al usarlo (y lo confirma), lo anota el sistema.
     revoke: (storeId, accessTokenEnc) => revokeLinkIn(deps.ownerDb, link, storeId, accessTokenEnc),
   }
+  const whatsapp: WhatsAppDeps = deps.whatsapp ?? {
+    app: null,
+    verifyToken: "",
+    secretsKey: null,
+    fetch,
+  }
   const app = new Hono<Env>()
   const contract: ContractConfig = deps.contract ?? { url: deps.account.url, secret: "" }
-  // Sofi (B5): la misma tubería para una conversación de verdad, la prueba y sus avisos.
+  // Sofi (B5): la misma tubería para una conversación de verdad (también por WhatsApp), la prueba
+  // y sus avisos. La foto de la clienta la miran el lector de capturas (el mismo modelo) y Jev
+  // (`sofi/fotos.ts`).
+  const model = deps.model ?? null
   const sofi = {
     appDb: deps.appDb,
     lockDb: deps.ownerDb,
-    model: deps.model ?? null,
+    model,
     link,
     storage: deps.storage ?? null,
+    photos: {
+      reader: model && model.name !== "fake" ? receiptReaderOf(model) : null,
+      jev: deps.jev ?? null,
+    },
   }
   /**
    * «Que Sofi se lo diga»: Sofi le escribe a cada clienta que preguntó. Corre después de responder
@@ -650,6 +684,50 @@ export function createApp(deps: AppDeps) {
     if (++connectNotices.count > MAX_LINK_NOTICES)
       return c.json(errorBody(c, "TOO_MANY", "Demasiados avisos; reintenta en un minuto"), 429)
     await receiveConnectNotice(deps.ownerDb, await c.req.text(), link)
+    return c.json({ message: "Recibido" })
+  })
+
+  // Los avisos de WhatsApp (B2): Meta los manda a una sola dirección, firmados con la clave
+  // secreta de la aplicación de gestorIA. Se contesta enseguida; las fotos, Sofi y los envíos
+  // corren después, para que Meta no reintente por esperar.
+  app.get("/avisos/whatsapp", (c) => {
+    const challenge = whatsappChallenge(new URL(c.req.url).searchParams, whatsapp)
+    return challenge === null ? c.text("No", 403) : c.text(challenge)
+  })
+  // La foto del producto que Sofi manda por WhatsApp: Meta la baja con el enlace firmado, que vence
+  // en una hora y solo abre esa foto (`productPhotoLink`).
+  app.get("/fotos-whatsapp/:photoId", async (c) => {
+    const photo = await productPhotoByLink(
+      deps.ownerDb,
+      whatsapp.secretsKey,
+      c.req.param("photoId"),
+      new URL(c.req.url).searchParams,
+    )
+    if (!photo) return c.json(errorBody(c, "NOT_FOUND", "Esa foto ya no está"), 404)
+    // WhatsApp manda como imagen solo JPEG o PNG: una WebP del catálogo sale como JPEG.
+    const plain = photo.contentType === "image/jpeg" || photo.contentType === "image/png"
+    const body = plain ? photo.content : await sharp(photo.content).jpeg({ quality: 85 }).toBuffer()
+    return c.body(new Uint8Array(body), 200, {
+      "content-type": plain ? photo.contentType : "image/jpeg",
+      "cache-control": "private, max-age=3600",
+      "x-content-type-options": "nosniff",
+    })
+  })
+  app.post("/avisos/whatsapp", async (c) => {
+    const rawBody = await c.req.text()
+    const headers: Record<string, string> = {}
+    c.req.raw.headers.forEach((value, name) => {
+      headers[name] = value
+    })
+    const { status, pending } = await receiveWhatsApp(deps.ownerDb, whatsapp, { headers, rawBody })
+    if (status !== 200)
+      return c.json(errorBody(c, "UNAUTHORIZED", "Aviso sin firma válida"), status)
+    if (pending.conversations.length > 0 || pending.photos.length > 0) {
+      const work = afterWhatsApp(deps.ownerDb, sofi, whatsapp, pending).catch((error: unknown) => {
+        console.error("gestoria-api: lo que siguió a un aviso de WhatsApp falló", error)
+      })
+      whatsapp.track?.(work)
+    }
     return c.json({ message: "Recibido" })
   })
 
@@ -1309,6 +1387,13 @@ export function createApp(deps: AppDeps) {
       order: await undoPayment(deps.appDb, c.get("person"), id, orderId, paymentId, input),
     })
   })
+  app.post("/api/tiendas/:id/pedidos/:orderId/pagos/:paymentId/corregir", async (c) => {
+    const input = await bodyOf(c, correctInput)
+    const { id, orderId, paymentId } = c.req.param()
+    return c.json({
+      order: await correctPayment(deps.appDb, c.get("person"), id, orderId, paymentId, input),
+    })
+  })
   app.get("/api/tiendas/:id/pedidos/:orderId/pagos/:paymentId/captura", async (c) => {
     const { id, orderId, paymentId } = c.req.param()
     const photo = await receiptPhoto(deps.appDb, c.get("person"), id, orderId, paymentId)
@@ -1514,6 +1599,28 @@ export function createApp(deps: AppDeps) {
     return c.body(null, 204)
   })
 
+  // El WhatsApp de la tienda (Integraciones): se conecta con sus datos de Meta; la clave no vuelve.
+  app.get("/api/tiendas/:id/whatsapp", async (c) =>
+    c.json(await whatsappStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
+  )
+  app.post("/api/tiendas/:id/whatsapp", async (c) => {
+    const input = await bodyOf(c, whatsappConnectInput)
+    return c.json(
+      await connectWhatsApp(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        input,
+        whatsapp,
+      ),
+    )
+  })
+  app.delete("/api/tiendas/:id/whatsapp", async (c) => {
+    await disconnectWhatsApp(deps.appDb, c.get("person"), c.req.param("id"))
+    return c.body(null, 204)
+  })
+
   // Sofi (B5): lo que pone el dueño y la conversación de prueba.
   app.get("/api/tiendas/:id/sofi", async (c) =>
     c.json(
@@ -1572,8 +1679,43 @@ export function createApp(deps: AppDeps) {
     })
   })
   const testsBy = new Map<string, { since: number; count: number }>()
+  app.get("/api/tiendas/:id/conversaciones/:conversationId/fotos/:messageId", async (c) => {
+    const { id, conversationId, messageId } = c.req.param()
+    const photo = await customerPhoto(deps.appDb, c.get("person"), id, conversationId, messageId)
+    return new Response(new Uint8Array(photo.data), {
+      headers: {
+        "content-type": photo.contentType,
+        "cache-control": "private, max-age=3600",
+        "x-content-type-options": "nosniff",
+      },
+    })
+  })
   app.post("/api/tiendas/:id/conversaciones/:conversationId/cliente", async (c) => {
-    const input = await bodyOf(c, customerMessageInput)
+    // Con foto llega como formulario (`texto` y `foto`); sin foto, como siempre.
+    let input: z.infer<typeof customerMessageInput>
+    let photo: Uint8Array | null = null
+    if ((c.req.header("content-type") ?? "").startsWith("multipart/form-data")) {
+      let form: FormData
+      try {
+        form = await c.req.formData()
+      } catch {
+        throw new StoreError(400, "VALIDATION_ERROR", "El mensaje no se pudo leer")
+      }
+      let carrito: unknown
+      try {
+        carrito = JSON.parse(String(form.get("carrito") ?? "[]"))
+      } catch {
+        carrito = []
+      }
+      const desde = form.get("desde")
+      input = customerMessageInput.parse({
+        text: String(form.get("text") ?? ""),
+        ...(typeof desde === "string" && desde ? { desde } : {}),
+        ...(Array.isArray(carrito) && carrito.length ? { carrito } : {}),
+      })
+      const file = form.get("foto")
+      if (file instanceof File && file.size > 0) photo = new Uint8Array(await file.arrayBuffer())
+    } else input = await bodyOf(c, customerMessageInput)
     const { id, conversationId } = c.req.param()
     // Primero el permiso: quien no prueba a Sofi (Configuración) no gasta el cupo de la tienda.
     await inStore(deps.appDb, c.get("person"), id, "configuracion", async () => {})
@@ -1587,7 +1729,7 @@ export function createApp(deps: AppDeps) {
         "Muchos mensajes de prueba seguidos. Espera unos minutos y sigue.",
       )
     if (testsBy.size > 10_000) testsBy.clear()
-    return c.json(await writeAsCustomer(sofi, c.get("person"), id, conversationId, input))
+    return c.json(await writeAsCustomer(sofi, c.get("person"), id, conversationId, input, photo))
   })
   // «Probar como clienta»: el carrito de la vitrina (el mismo del chat), su pedido y el pago de
   // prueba (no se cobra). Solo en una conversación de prueba.

@@ -1,5 +1,6 @@
 import {
   type Db,
+  orderPaymentCheck,
   product,
   productVariant,
   saleOrder,
@@ -199,7 +200,18 @@ export async function seedDemoOrders(tx: Db, storeId: string): Promise<void> {
     deliveryCents: 0,
     deliverOn: tomorrow,
   })
-  await receipt(carla, 12000, "00123456")
+  const carlaPaid = await receipt(carla, 12000, "00123456")
+  // La lectura de su captura (mesa «Imágenes en gestorIA»): la escribe el sistema, como en su
+  // vuelta. El monto que se leyó es otro: quien confirma ve «En la captura se ve distinto».
+  await tx.insert(orderPaymentCheck).values({
+    storeId,
+    paymentId: carlaPaid.payments.at(-1)!.id,
+    outcome: "leida",
+    isPayment: true,
+    amountCents: 10200,
+    toHolder: true,
+    model: "semilla",
+  })
 }
 
 /**

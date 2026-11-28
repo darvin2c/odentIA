@@ -19,6 +19,7 @@
     "@aws-sdk/s3-request-presigner": "3.1131.0",
     "@gestoria/db": "workspace:*",
     "@hono/node-server": "2.1.1",
+    "@odentia/channels": "workspace:*",
     "@odentia/contract": "workspace:*",
     "drizzle-orm": "0.45.2",
     "fflate": "0.8.2",

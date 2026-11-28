@@ -82,7 +82,7 @@ import {
 } from "./lib/pedidos"
 import { type DeliveryMethod, money, moneyInput, type PaymentMethod, readMoney } from "./lib/tienda"
 import { agencySite } from "./lib/zonas"
-import { Photo, ReceiptImage, shrinkPhoto } from "./piezas"
+import { Photo, ReceiptCheckNote, ReceiptImage, shrinkPhoto } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -717,6 +717,8 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
   const canConfirm = store.permissions.includes("pagos.confirmar")
   const [rejecting, setRejecting] = useState(false)
   const [undoing, setUndoing] = useState(false)
+  const [correcting, setCorrecting] = useState(false)
+  const checkId = useId()
   const [reason, setReason] = useState("")
   const action = useOrderAction(store.id, order.id, () => {
     setRejecting(false)
@@ -773,6 +775,9 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
         <ReceiptImage storeId={store.id} orderId={order.id} paymentId={payment.id} />
       ) : null}
       {payment.status === "por_confirmar" ? (
+        <ReceiptCheckNote id={checkId} payment={payment} currency={cur} />
+      ) : null}
+      {payment.status === "por_confirmar" ? (
         canConfirm ? (
           <>
             {order.state === "anulado" ? (
@@ -801,12 +806,18 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
                   action.isPending && action.variables?.path.endsWith("revision") && !rejecting
                 }
                 onClick={() => review({ decision: "confirmar" })}
+                aria-describedby={payment.check || payment.repeated.length ? checkId : undefined}
               >
                 Confirmar pago
               </SubmitButton>
               <Button variant="outline" onClick={() => setRejecting(true)}>
                 No coincide
               </Button>
+              {payment.kind === "comprobante" ? (
+                <Button variant="ghost" onClick={() => setCorrecting(true)}>
+                  Corregir lo anotado
+                </Button>
+              ) : null}
             </div>
             {action.isError && !rejecting && !undoing ? (
               <p role="alert" className="text-sm text-danger">
@@ -872,7 +883,103 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
           placeholder="Por ejemplo: lo confirmé en el pedido equivocado"
         />
       </ConfirmDialog>
+      {correcting ? (
+        <CorrectSheet order={order} payment={payment} onClose={() => setCorrecting(false)} />
+      ) : null}
     </li>
+  )
+}
+
+/**
+ * «Corregir lo anotado» (mesa «Imágenes en gestorIA»): el monto o el número de operación que se
+ * tecleó mal. El pago sigue por confirmar, sin «No coincide» y sin avisarle a la clienta; queda en
+ * la historia con lo de antes.
+ */
+function CorrectSheet({
+  order,
+  payment,
+  onClose,
+}: {
+  order: OrderDetail
+  payment: OrderPayment
+  onClose: () => void
+}) {
+  const { store } = useStoreContext()
+  const cur = store.currency
+  const queryClient = useQueryClient()
+  const save = useMutation({
+    mutationFn: (sent: { amountCents: number; operation: string }) =>
+      api<{ order: OrderDetail }>(
+        `/api/tiendas/${store.id}/pedidos/${order.id}/pagos/${payment.id}/corregir`,
+        { method: "POST", body: sent },
+      ),
+    onSuccess: async (data) => {
+      queryClient.setQueryData(["pedido", store.id, order.id], data.order)
+      await queryClient.invalidateQueries({ queryKey: ORDERS_KEY(store.id) })
+      toast.success("Corregido: el pago sigue por confirmar")
+      onClose()
+    },
+  })
+  const form = useAppForm({
+    defaultValues: {
+      amount: moneyInput(payment.amountCents, cur),
+      operation: payment.operation ?? "",
+    },
+    validators: {
+      onSubmit: z.object({
+        amount: z
+          .string()
+          .refine(
+            (text) => Boolean(readMoney(text, cur)),
+            "Escribe el monto que se ve en la captura",
+          ),
+        operation: z.string(),
+      }),
+    },
+    onSubmit: async ({ value }) => {
+      await save.mutateAsync({
+        amountCents: readMoney(value.amount, cur) ?? 0,
+        operation: value.operation.trim(),
+      })
+    },
+  })
+  const surface = useFormSurface(form, { fieldMap: { amountCents: "amount" } })
+  return (
+    <FormDrawer
+      {...surface}
+      open
+      title={`Corregir lo anotado · pedido ${order.number}`}
+      description="Arregla lo que se tecleó mal. El pago sigue por confirmar y a la clienta no le llega ningún aviso."
+      submitLabel="Guardar"
+      onClose={onClose}
+    >
+      <FieldGroup>
+        {payment.hasPhoto ? (
+          <ReceiptImage storeId={store.id} orderId={order.id} paymentId={payment.id} />
+        ) : null}
+        <form.AppField name="amount">
+          {(field) => (
+            <field.Control
+              label="Monto"
+              description={`Anotado: ${money(payment.amountCents, cur)}. Escribe el que se ve en la captura.`}
+            >
+              {(control) => (
+                <MoneyInput
+                  control={control}
+                  currency={cur}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  autoFocus
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <form.AppField name="operation">
+          {(field) => <field.TextField label="Número de operación (opcional)" maxLength={60} />}
+        </form.AppField>
+      </FieldGroup>
+    </FormDrawer>
   )
 }
 
@@ -1353,6 +1460,17 @@ const EVENT_TEXT: Record<Exclude<OrderDetail["events"][number]["action"], "aviso
   envio: "Anotó el envío por agencia",
   cambio: "Creó un cambio",
   dinero_devuelto: "Anotó lo que devolvió",
+  pago_corregido: "Corrigió lo anotado del pago",
+}
+
+/** Lo que decía la lectura de la captura cuando se confirmó (la constancia en la historia). */
+const CHECK_WORDS: Record<string, string> = {
+  no_es_pago: "no parecía un pago",
+  monto: "el monto",
+  titular: "el titular",
+  fecha: "la fecha",
+  no_se_pudo: "no se pudo revisar",
+  repetida: "ya anotada en otro pedido",
 }
 
 function History({ order }: { order: OrderDetail }) {
@@ -1394,6 +1512,7 @@ function History({ order }: { order: OrderDetail }) {
             : null,
           d.completado ? "al marcar «Entregado»" : null,
           d.linkAnterior ? "el link de pago de antes ya no vale" : null,
+          typeof d.antes === "number" ? `antes ${money(d.antes, store.currency)}` : null,
           typeof d.monto === "number" ? money(d.monto, store.currency) : null,
           typeof d.medio === "string" ? d.medio : null,
           typeof d.cobrado === "number" ? `cobró ${money(d.cobrado, store.currency)}` : null,
@@ -1407,6 +1526,11 @@ function History({ order }: { order: OrderDetail }) {
           typeof d.repartidor === "string" ? `lo lleva ${d.repartidor}` : null,
           typeof d.porRevisar === "string" ? d.porRevisar : null,
           d.faltaStock ? "no alcanzaba el stock" : null,
+          list(event.detail.avisoCaptura)
+            ? `con el aviso de la captura a la vista (${(event.detail.avisoCaptura as string[])
+                .map((w) => CHECK_WORDS[w] ?? w)
+                .join(", ")})`
+            : null,
           typeof d.stockDevuelto === "number" ? "el stock volvió" : null,
         ].filter(Boolean)
         return (

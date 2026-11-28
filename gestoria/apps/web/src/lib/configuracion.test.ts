@@ -68,9 +68,11 @@ describe("qué ve cada rol en Configuración", () => {
 
   it("Integraciones se ve en «Conexiones» para quien configura la tienda; Ventas y soporte no", () => {
     expect(INTEGRATIONS_READY).toBe(true)
-    expect(configGroupsFor(owner).find((g) => g.label === "Conexiones")?.items.map((i) => i.label)).toEqual([
-      "Integraciones",
-    ])
+    expect(
+      configGroupsFor(owner)
+        .find((g) => g.label === "Conexiones")
+        ?.items.map((i) => i.label),
+    ).toEqual(["Integraciones"])
     expect(labels(sales)).not.toContain("Integraciones")
     expect(labels(support)).not.toContain("Integraciones")
   })
@@ -156,6 +158,7 @@ const ROSA: ConfigOverview = {
     supportAsks: 1,
   },
   sofi: { enabled: true, tried: false, toAnswer: 0 },
+  whatsapp: { displayNumber: null },
   plan: {
     name: "Emprende",
     status: "activa",
@@ -182,6 +185,7 @@ const CARMEN: ConfigOverview = {
   slots: 0,
   team: { members: 1, invitations: 0, couriers: [], names: ["Carmen Huanca"], supportAsks: 0 },
   sofi: { enabled: false, tried: false, toAnswer: 0 },
+  whatsapp: null,
   plan: null,
 }
 
@@ -382,6 +386,7 @@ describe("el buscador de Configuración", () => {
     expect(find("plan", admin).filter((r) => r.endsWith("Plan y pagos"))).toEqual([])
     expect(find("avisos", sales)).toEqual(["Avisos al celular › Avisos al celular"])
     expect(find("   ")).toEqual([])
-    expect(find("whatsapp")).toEqual([])
+    expect(find("whatsapp")).toEqual(["WhatsApp de la tienda › Integraciones"])
+    expect(find("whatsapp", support)).toEqual([])
   })
 })
