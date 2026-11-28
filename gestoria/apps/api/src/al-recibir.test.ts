@@ -309,7 +309,7 @@ describe("la regla única «¿se puede al recibir?»", () => {
   const words = (check: ReturnType<typeof checkOnDelivery>, f = facts, p = DEFAULT_ON_DELIVERY) =>
     onDeliveryWords(check, f, { customerName: "Lorena Paz", currency: "PEN", policy: p }, ways)
 
-  it("dice la regla que aplica, en orden: apagado, agencia, zona, monto y compras", () => {
+  it("dice la regla que aplica, en orden: agencia, apagado, zona, monto y compras", () => {
     expect(checkOnDelivery(DEFAULT_ON_DELIVERY, facts, "PEN")).toEqual({
       ok: true,
       advanceCents: 0,
@@ -484,13 +484,24 @@ describe("anotar al recibir fuera de la regla", () => {
     expect(seen.events.find((e: Json) => e.action === "creado").detail.alRecibirFueraDeRegla).toBe(
       "En Carabayllo la tienda no acepta pago al recibir.",
     )
-    // Por agencia, también es un aviso para el equipo.
-    const agency = await create({
+    // Por agencia, nunca: tampoco el equipo lo anota así (gestorIA no puede seguir ese cobro).
+    const agency = await call(
+      "lucia",
+      "POST",
+      `${base}/pedidos`,
+      order({ deliveryMethodId: ids.agencia, district: null, customerName: "Sofía" }),
+    )
+    expect(agency.status).toBe(400)
+    expect(agency.json.error.fields.paymentMethodId).toContain("Por agencia")
+    // Tampoco al cambiar uno que se paga al recibir a una entrega por agencia.
+    const toAgency = await call("lucia", "POST", `${base}/pedidos/${made.id}/cambiar`, {
+      lines: [{ variantId: ids.t38, quantity: 1 }],
       deliveryMethodId: ids.agencia,
-      district: null,
-      customerName: "Sofía",
+      address: "Agencia Shalom, Trujillo",
+      deliverOn: today,
     })
-    expect(agency.onDeliveryWarning).toContain("Por agencia")
+    expect(toAgency.status).toBe(400)
+    expect(toAgency.json.error.fields.deliveryMethodId).toContain("Por agencia")
     // Sofi: la base de la regla la frena también al anotar.
     await expect(
       withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>

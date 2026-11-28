@@ -230,7 +230,7 @@ function OnDeliveryForm({ screen }: { screen: OnDeliveryScreen }) {
             )}
             <p className="text-sm text-muted-foreground">
               Son las zonas de Entregas: lo que marques aquí se ve también allá. Por agencia, nunca:
-              la agencia no cobra por la tienda.
+              se paga antes de que salga.
             </p>
           </Group>
           <Group title="Si no lo recibe o no paga">

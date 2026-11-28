@@ -619,7 +619,7 @@ function parcelFacts(method: DeliveryRow, money: (cents: number) => string) {
           : money(carry),
     flete: freightWords(method, freightCents > 0 ? money(freightCents) : null),
     ...(method.eta ? { llega: method.eta } : {}),
-    // Por agencia, nunca: la agencia no cobra por la tienda (decisión 10 del lienzo de Pedidos).
+    // Por agencia, nunca (decisión 10 del lienzo de Pedidos): gestorIA no puede seguir ese cobro.
     pago_al_recibir: "no: por agencia se paga antes de salir",
     para_anotarlo: PARCEL_ASK,
   }

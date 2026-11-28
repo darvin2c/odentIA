@@ -32,7 +32,12 @@ import {
 import { and, asc, count, eq, gte, inArray, isNull, lte, ne, type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
 import { agentName, SOFI_ACTOR } from "./agente.js"
-import { changeOf, type OnDeliveryCheck, onDeliveryCheckIn } from "./al-recibir.js"
+import {
+  changeOf,
+  type OnDeliveryCheck,
+  onDeliveryBlocks,
+  onDeliveryCheckIn,
+} from "./al-recibir.js"
 import { addTripChargeIn, chargesOfIn, tripChargeOf } from "./cargos.js"
 import { imageType } from "./catalogo.js"
 import { conversationCustomerIn, customerForOrderIn, shownCustomerId } from "./clientes.js"
@@ -1002,8 +1007,9 @@ export async function createOrderIn(
   const creditCents = credit ? Math.min(credit.leftCents, q.totalCents) : 0
   const totalCents = q.totalCents - creditCents
   // Al recibir (lienzo de Pedidos, tablero 12): la regla única de la tienda. A Sofi la frena (dice la
-  // regla y deja la otra forma de pagar); al equipo le avisa y la persona decide. Si pide adelantar
-  // algo con el link, el pedido espera ese pago antes de salir.
+  // regla y deja la otra forma de pagar); al equipo le avisa y la persona decide, salvo por agencia,
+  // que tampoco el equipo lo anota así. Si pide adelantar algo con el link, el pedido espera ese pago
+  // antes de salir.
   const onDelivery: OnDeliveryCheck | null =
     payment.collection === "al_recibir"
       ? (
@@ -1019,7 +1025,7 @@ export async function createOrderIn(
           })
         ).check
       : null
-  if (onDelivery && !onDelivery.ok && agentName(actorUserId))
+  if (onDelivery && !onDelivery.ok && onDeliveryBlocks(onDelivery, Boolean(agentName(actorUserId))))
     throw new StoreError(400, "VALIDATION_ERROR", onDelivery.rule, {
       paymentMethodId: onDelivery.rule,
     })
@@ -2992,7 +2998,8 @@ export async function changeOrderIn(
   const creditCents = Math.min(order.creditCents, q.totalCents)
   const totalCents = q.totalCents - creditCents
   // Se paga al recibir: si con el cambio ya no cumple la regla de la tienda (otra zona, más del monto
-  // máximo), se avisa; lo decide la persona (Sofi no cambia pedidos).
+  // máximo), se avisa; lo decide la persona (Sofi no cambia pedidos). Pasarlo a agencia, no: ahí
+  // nunca se paga al recibir.
   const onDelivery =
     order.paymentCollection === "al_recibir"
       ? (
@@ -3007,6 +3014,10 @@ export async function changeOrderIn(
           })
         ).check
       : null
+  if (onDelivery && !onDelivery.ok && onDeliveryBlocks(onDelivery, false))
+    throw new StoreError(400, "VALIDATION_ERROR", onDelivery.rule, {
+      deliveryMethodId: onDelivery.rule,
+    })
   const before = await tx
     .select()
     .from(saleOrderLine)

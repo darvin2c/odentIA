@@ -28,14 +28,14 @@ import { inStore, StoreError } from "./tiendas.js"
  * El pago contra entrega (lienzo de Pedidos, tablero 12; decisiones 4, 5 y 10). La tienda decide si
  * lo acepta, hasta cuánto, si pide adelantar algo con el link y si es solo para clientas con compras
  * (`store_on_delivery_policy`); en qué zonas es lo de cada zona de Entregas (`payOnDeliveryOf`) y
- * quién paga el viaje que no se entregó, `store.failed_trip`. Por agencia, nunca: la agencia no cobra
- * por la tienda.
+ * quién paga el viaje que no se entregó, `store.failed_trip`. Por agencia, nunca, tampoco para el
+ * equipo (decisión 10): gestorIA no tiene cómo seguir un cobro que hace la agencia.
  *
  * Una sola función responde «¿se puede al recibir?» con la regla que aplica (`checkOnDelivery`): la
  * usan Sofi, el pedido que anota el equipo (`createOrderIn`, `changeOrderIn`) y «Así lo dice Sofi» en
  * Configuración › Cobros. Si no se puede, Sofi dice la regla y deja la otra forma de pagar (el link, o
- * la captura): nunca deja a la clienta sin cómo pagar. El equipo puede anotarlo igual: el sistema
- * avisa la regla y la persona decide. Lo que dice Sofi son frases fijas de aquí (`onDeliveryWords`):
+ * la captura): nunca deja a la clienta sin cómo pagar. El equipo puede anotarlo igual (salvo por
+ * agencia): el sistema avisa la regla y la persona decide. Lo que dice Sofi son frases fijas de aquí (`onDeliveryWords`):
  * nada que escriba la tienda llega a Sofi como instrucción (como el ADR 0234).
  */
 
@@ -103,6 +103,17 @@ export type OnDeliveryCheck =
   | { ok: true; advanceCents: number; rule: string }
   | { ok: false; code: OnDeliveryRule; rule: string }
 
+/**
+ * Si la regla frena el pedido para quien lo anota: a Sofi, siempre; al equipo, solo por agencia
+ * (gestorIA no tiene cómo seguir ese cobro). Lo demás al equipo le avisa y la persona decide.
+ */
+export function onDeliveryBlocks(
+  check: Extract<OnDeliveryCheck, { ok: false }>,
+  byAgent: boolean,
+): boolean {
+  return byAgent || check.code === "agencia"
+}
+
 /** Lo que pide adelantar: el envío, o la mitad redondeada hacia arriba a la unidad de la moneda. */
 export function advanceOf(
   advance: OnDeliveryAdvance,
@@ -120,23 +131,23 @@ export function advanceOf(
 }
 
 /**
- * ¿Se puede pagar al recibir? La única regla, en este orden: si la tienda lo acepta, nunca por
- * agencia, la zona, el monto máximo y si es solo para clientas con compras. Si se puede, cuánto pide
- * adelantar.
+ * ¿Se puede pagar al recibir? La única regla, en este orden: nunca por agencia (tampoco para el
+ * equipo, `onDeliveryBlocks`), si la tienda lo acepta, la zona, el monto máximo y si es solo para
+ * clientas con compras. Si se puede, cuánto pide adelantar.
  */
 export function checkOnDelivery(
   policy: OnDeliveryPolicy,
   facts: OnDeliveryFacts,
   currency: string,
 ): OnDeliveryCheck {
-  if (!policy.enabled)
-    return { ok: false, code: "apagado", rule: "La tienda no acepta pago al recibir." }
   if (facts.deliveryType === "ParcelService")
     return {
       ok: false,
       code: "agencia",
-      rule: "Por agencia no hay pago al recibir: la agencia no cobra por la tienda.",
+      rule: "Por agencia no hay pago al recibir: se paga antes de que salga.",
     }
+  if (!policy.enabled)
+    return { ok: false, code: "apagado", rule: "La tienda no acepta pago al recibir." }
   if (!facts.placeAccepts)
     return {
       ok: false,
