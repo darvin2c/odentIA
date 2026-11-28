@@ -1079,12 +1079,12 @@ export async function createOrderIn(
  * no, se dice en su campo.
  */
 function paysWithProblem(
-  paysWithCents: number | null,
+  paysWithCents: number | null | undefined,
   payment: Pick<typeof storePaymentMethod.$inferSelect, "collection" | "typeCode">,
   dueCents: number,
   currency: string,
 ) {
-  if (paysWithCents === null) return
+  if (paysWithCents === null || paysWithCents === undefined) return
   if (payment.collection !== "al_recibir" || payment.typeCode !== "10")
     throw new StoreError(400, "VALIDATION_ERROR", "Con cuánto paga es del efectivo al recibir", {
       paysWithCents: "Con cuánto paga es del efectivo al recibir",
@@ -1107,7 +1107,11 @@ export async function createOrder(
 ) {
   return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
     const created = await createOrderIn(tx, storeId, person.userId, input, { now })
-    return orderDetailIn(tx, storeId, created.id)
+    // Al recibir fuera de la regla de la tienda: la regla, para avisarle a quien lo anotó.
+    return {
+      ...(await orderDetailIn(tx, storeId, created.id)),
+      onDeliveryWarning: created.onDeliveryWarning,
+    }
   })
 }
 
@@ -3576,7 +3580,7 @@ export async function createPaymentLinkWith(
 }
 
 /** Por cuánto es el link de un pedido por pagar: su total, o lo que adelanta si se paga al recibir. */
-function advanceDue(order: Pick<OrderRow, "paymentCollection" | "advanceCents" | "totalCents">) {
+export function advanceDue(order: Pick<OrderRow, "paymentCollection" | "advanceCents" | "totalCents">) {
   return order.paymentCollection === "al_recibir" && order.advanceCents > 0
     ? Math.min(order.advanceCents, order.totalCents)
     : order.totalCents

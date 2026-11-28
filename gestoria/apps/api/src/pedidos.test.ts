@@ -366,7 +366,8 @@ describe("armar un pedido (tablero 14)", () => {
     })
   })
 
-  it("al recibir, solo con una forma de entrega que lo acepta; empieza por salir", async () => {
+  it("al recibir fuera de la regla de la tienda, el equipo lo anota con un aviso; empieza por salir", async () => {
+    // Por agencia no hay pago al recibir: al equipo se le avisa la regla y la persona decide.
     const agencia = await call(
       "lucia",
       "POST",
@@ -377,8 +378,8 @@ describe("armar un pedido (tablero 14)", () => {
         deliveryListCents: 1500,
       }),
     )
-    expect(agencia.status).toBe(400)
-    expect(agencia.json.error.fields).toHaveProperty("paymentMethodId")
+    expect(agencia.status).toBe(201)
+    expect(agencia.json.order.onDeliveryWarning).toContain("Por agencia")
     const ok = await call(
       "lucia",
       "POST",

@@ -232,7 +232,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
   await reschedule(tx, lucia, storeId, lorena.id, {
     deliverOn: today,
     slot: AFTERNOON,
-    courier: { name: "Kevin" },
+    courier: { name: "Kevin Ramos" },
   })
 
   // Brenda: pagaba al recibir; Jhon la lleva hoy.

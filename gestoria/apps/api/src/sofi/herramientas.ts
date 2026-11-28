@@ -46,6 +46,7 @@ import { LINK_REVOKED } from "../link-de-pago.js"
 import { chargesOrders, linkStateIn } from "../pasarela.js"
 import {
   addReceiptIn,
+  advanceDue,
   cancelOrderIn,
   createOrderIn,
   createPaymentLinkWith,
@@ -1268,10 +1269,8 @@ async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.li
     )
     ctx.trace.amounts.add(order.totalCents)
     // Al recibir con adelanto, el link es por lo que adelanta; el resto lo paga en la puerta.
-    const advance =
-      order.paymentCollection === "al_recibir" && order.advanceCents > 0
-        ? Math.min(order.advanceCents, order.totalCents)
-        : 0
+    const linked = advanceDue(order)
+    const advance = linked < order.totalCents ? linked : 0
     if (advance > 0) {
       ctx.trace.amounts.add(advance)
       ctx.trace.amounts.add(order.totalCents - advance)

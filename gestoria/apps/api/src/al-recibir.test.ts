@@ -715,6 +715,8 @@ describe("pagar antes", () => {
 
   it("si la API se cortó con el proveedor, pasado un rato el aviso sale sin link, sin pedir otro", async () => {
     const made = await create({ customerName: "Rocío a medias" })
+    // La vuelta corre ahora (o a las 8, si todavía no son); la clave quedó 20 minutos antes.
+    const now = new Date(Math.max(Date.now(), at8.getTime()))
     await db.ownerDb.insert(orderEvent).values({
       storeId,
       orderId: made.id,
@@ -722,10 +724,10 @@ describe("pagar antes", () => {
       action: "cobro_antes",
       autoKey: `antes:${today}`,
       detail: { monto: made.totalCents },
-      createdAt: new Date(Date.now() - 20 * 60_000),
+      createdAt: new Date(now.getTime() - 20 * 60_000),
     })
     const before = provider.created.length
-    await remindPayBeforeIn(db.ownerDb, linkDeps, storeId, ZONE, at8)
+    await remindPayBeforeIn(db.ownerDb, linkDeps, storeId, ZONE, now)
     expect(provider.created.slice(before).some((o) => o.id === made.id)).toBe(false)
     const [ask] = aviso(await detail(made.id), "antes")
     expect(ask.detail.texto).toMatch(/Son S\/\s139 al recibir\.$/)
@@ -1029,10 +1031,26 @@ describe("Sofi no deja cargos, ni recibe, ni cobra en la puerta", () => {
         }),
       ),
     ).rejects.toThrow()
-    // Ni cambia con cuánto paga después de armarlo.
+    // Ni cambia con cuánto paga después de armarlo: el que ya sale ni lo ve para cambiarlo, y en uno
+    // suyo por pagar, el disparador se lo niega (tampoco lo que adelanta).
+    await asSofi((tx) =>
+      tx.update(saleOrder).set({ paysWithCents: 50000 }).where(eq(saleOrder.id, mine!.id)),
+    )
+    const [still] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.id, mine!.id))
+    expect(still?.paysWithCents).toBe(20000)
+    const waiting = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+      createOrderIn(
+        tx,
+        storeId,
+        SOFI_ACTOR,
+        orderInput.parse(order({ paymentMethodId: ids.yape, customerName: "Rocío Vega" })),
+        { conversationId: ids.conversation },
+      ),
+    )
+    expect(waiting.state).toBe("por_pagar")
     await expect(
       asSofi((tx) =>
-        tx.update(saleOrder).set({ paysWithCents: 50000 }).where(eq(saleOrder.id, mine!.id)),
+        tx.update(saleOrder).set({ paysWithCents: 50000 }).where(eq(saleOrder.id, waiting.id)),
       ),
     ).rejects.toThrow()
     // Un cargo sin su «No se entregó» tampoco entra, ni a nombre de una persona.
