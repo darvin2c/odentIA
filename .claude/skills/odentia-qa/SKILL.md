@@ -30,7 +30,7 @@ Quién entra, el moderador y el proceso están en `references/mesa.md`; el méto
 
 Una ronda, un área: una pantalla o un recorrido. Ir a fondo en poco encuentra más que pasar por todo. Si no la pidieron, la que hace más tiempo no se recorre, según `~/odentia-qa/recorrido.md`. El sistema del área decide las voces («Quién entra», en `mesa.md`).
 
-El mapa de pantallas: en las clínicas, los temas de `packages/services/src/help-guide.ts` y `packages/services/src/medical/help.ts`; en gestorIA, `gestoria/apps/web/src/`; en la web, `apps/web/src/pages/`.
+El mapa de pantallas: en las clínicas, los temas de `packages/services/src/help-guide.ts` y `packages/services/src/medical/help.ts`; en gestorIA, `gestoria/apps/app/src/`; en la web, `apps/web/src/pages/`.
 
 Los archivos van fuera del repositorio, en `~/odentia-qa/<fecha>-<área>/`: `comun.md` (direcciones, cuentas, reglas de datos y la tabla de hallazgos), un informe por voz, `guiones/` y `capturas/`.
 

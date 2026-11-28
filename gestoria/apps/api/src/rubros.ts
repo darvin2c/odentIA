@@ -58,7 +58,7 @@ export interface Rubro {
   fields: TemplateField[]
 }
 
-/** Las plantillas fijas, las del prototipo (`gestoria/apps/web/prototipo/datos.ts`). */
+/** Las plantillas fijas, las del prototipo (`gestoria/apps/app/prototipo/datos.ts`). */
 export const RUBROS: Record<ProductRubro, Rubro> = {
   calzado: {
     label: "Calzado",

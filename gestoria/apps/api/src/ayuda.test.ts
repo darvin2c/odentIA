@@ -24,9 +24,9 @@ import { ROLE_NAMES, ROLE_PERMISSIONS } from "./permisos.js"
 
 const faqs = HELP_GUIDE.flatMap((group) => group.faqs)
 
-/** Lo que muestra la app del equipo (`apps/web/src`), sin sus pruebas. */
+/** Lo que muestra la app del equipo (`apps/app/src`), sin sus pruebas. */
 function webSource(): string {
-  const root = fileURLToPath(new URL("../../web/src/", import.meta.url))
+  const root = fileURLToPath(new URL("../../app/src/", import.meta.url))
   return readdirSync(root, { recursive: true, encoding: "utf8" })
     .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
     .map((file) => readFileSync(join(root, file), "utf8"))
@@ -78,7 +78,7 @@ describe("la guía", () => {
 
   it("lleva a pantallas que existen", () => {
     const routes = readFileSync(
-      fileURLToPath(new URL("../../web/src/main.tsx", import.meta.url)),
+      fileURLToPath(new URL("../../app/src/main.tsx", import.meta.url)),
       "utf8",
     )
     for (const screen of Object.values(HELP_SCREENS).map((one) => one.path))

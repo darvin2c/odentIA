@@ -2,7 +2,7 @@
  * Los valores que llegan en la dirección, en inglés (`?filter=to_deliver`), y los de la API y la
  * base, que siguen en español (`para_entregar`) hasta que se renombren. Se traducen solo al leer
  * la dirección (`fromUrl`), y el de antes, en español, también vale mientras se despliega. La web
- * tiene la misma tabla (`apps/web/src/lib/direccion.ts`); `direccion.test.ts` la fija aquí.
+ * tiene la misma tabla (`apps/app/src/lib/direccion.ts`); `direccion.test.ts` la fija aquí.
  */
 export const URL_VALUES = {
   /** Los filtros de Pedidos. */

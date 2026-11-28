@@ -91,7 +91,7 @@ const SIN_BASE_DE_DATOS = [
   "@odentia/ui",
   "@odentia/ui-patterns",
   "@odentia/brand-scene",
-  "@gestoria/web",
+  "@gestoria/app",
   "@gestoria/sitio",
 ]
 // Apps que se publican en Cloudflare Workers (deploy-web).
@@ -102,7 +102,7 @@ const CLOUDFLARE = [
   "@odentia/dental-clinic",
   "@odentia/medical-clinic",
   "@odentia/optical-clinic",
-  "@gestoria/web",
+  "@gestoria/app",
   "@gestoria/sitio",
 ]
 // Apps del VPS: la imagen de producción sirve api y worker.

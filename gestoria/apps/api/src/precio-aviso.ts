@@ -6,7 +6,7 @@
  * se avisa, sin frenar ni pedir pasos.
  *
  * Es la única cuenta del aviso: la usan el servidor (`precio.ts`, `POST /simular`) y la ficha
- * (`apps/web/src/ficha/`), que lo importa de aquí para avisar mientras se escribe. Por eso no
+ * (`apps/app/src/ficha/`), que lo importa de aquí para avisar mientras se escribe. Por eso no
  * importa nada: corre igual en el navegador.
  */
 

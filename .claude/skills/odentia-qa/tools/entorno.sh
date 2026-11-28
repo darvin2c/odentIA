@@ -363,12 +363,12 @@ up_gestoria() {
   echo "armando la web (dos veces: Rosa y Lucía)…"
   local w persona puertos_persona
   for persona in rosa:$GCROSA lucia:$GCLUCIA; do
-    (cd "$REPO/gestoria/apps/web" && VITE_API_URL="http://127.0.0.1:$GAPI" VITE_ACCOUNT_URL="http://127.0.0.1:${persona#*:}" \
+    (cd "$REPO/gestoria/apps/app" && VITE_API_URL="http://127.0.0.1:$GAPI" VITE_ACCOUNT_URL="http://127.0.0.1:${persona#*:}" \
       npx vite build --outDir "$(cygpath -m "$R/web-${persona%%:*}")" --emptyOutDir) > "$R/web-${persona%%:*}.log" 2>&1 \
       || falla "no se armó la web de ${persona%%:*} ($R/web-${persona%%:*}.log)"
   done
   for w in rosa:$GROSA lucia:$GLUCIA; do
-    (cd "$REPO/gestoria/apps/web" && exec npx vite preview --outDir "$(cygpath -m "$R/web-${w%%:*}")" --host 127.0.0.1 --port "${w#*:}" --strictPort) \
+    (cd "$REPO/gestoria/apps/app" && exec npx vite preview --outDir "$(cygpath -m "$R/web-${w%%:*}")" --host 127.0.0.1 --port "${w#*:}" --strictPort) \
       > "$R/preview-${w%%:*}.log" 2>&1 &
   done
   node "$TOOLS/personas.mjs" "$G" "$((G + 1))" "$((G + 2))" "$GAPI" "rosa:$GROSA:$GCROSA" "lucia:$GLUCIA:$GCLUCIA" > "$R/personas.log" 2>&1 &

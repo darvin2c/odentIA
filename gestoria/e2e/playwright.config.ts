@@ -32,7 +32,7 @@ export default defineConfig({
     },
     {
       command: `pnpm exec vite build --outDir ../../e2e/.web --emptyOutDir && pnpm exec vite preview --outDir ../../e2e/.web --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
-      cwd: "../apps/web",
+      cwd: "../apps/app",
       url: WEB,
       timeout: 240_000,
       reuseExistingServer: false,

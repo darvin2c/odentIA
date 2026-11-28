@@ -20,7 +20,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   de antes contestando hasta que ese servicio tenga la nueva.
 - Las páginas van en inglés con /s/$tienda, como en las clínicas (`/s/$id/orders`,
   `/s/$id/settings/team`, `/account`, `/invitation/$id`). Las direcciones de antes, en español,
-  llevan a las de ahora desde una sola tabla (`apps/web/src/lib/rutas.ts`): hay enlaces que ya
+  llevan a las de ahora desde una sola tabla (`apps/app/src/lib/rutas.ts`): hay enlaces que ya
   salieron con ellas. Los parámetros tras `?` también van en inglés, la clave y el valor
   (`?order=…`, `?filter=to_deliver`, `?view=planned`): los valores que en la API o la base siguen
   en español se traducen solo en el borde de la dirección, con la misma tabla en la web
@@ -53,7 +53,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   No cambia lo que dice: se anula y se hace otra («Corregir» lo hace en un paso, con `replaces`;
   «Anular» se confirma). Cada cambio del equipo queda en `store_event`
   con quién lo hizo.
-- Equipo y repartidores (`apps/web/src/equipo.tsx`; ADR 0235): la invitación lleva nombre y celular
+- Equipo y repartidores (`apps/app/src/equipo.tsx`; ADR 0235): la invitación lleva nombre y celular
   (E.164) y sale por el WhatsApp del celular de quien invita. Lo envía la persona: se anota solo que
   se abrió (`shared_at`) y se dice «enviada por ti», nunca que llegó.
 - El repartidor de fuera lleva su celular y lo que la tienda le paga por entrega
@@ -103,11 +103,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   almacenamiento elige igual y no firma).
 - La foto sin fondo es una propuesta (`cutout`), cada una en su carpeta (`cutout_id`); la original
   no se borra nunca. Se hace solo si la persona lo pide («Quitar el fondo» en el menú de la foto) y
-  en su equipo (`apps/web/src/lib/sin-fondo.ts`: ONNX Runtime Web con WebGPU y BiRefNet lite, de
+  en su equipo (`apps/app/src/lib/sin-fondo.ts`: ONNX Runtime Web con WebGPU y BiRefNet lite, de
   versión fija, bajados al pedirlo); sin WebGPU lo dice y no se toca el servidor. Nunca sola. Nadie borra un
   archivo directo: la base anota la carpeta en `media_trash` al borrar la fila (también en
   cascada) y el servidor la borra (`emptyMediaTrash`).
-- La pantalla (`apps/web/src/ficha/fotos.tsx`, `cargar.tsx`, `lib/medios.ts`) achica la foto y
+- La pantalla (`apps/app/src/ficha/fotos.tsx`, `cargar.tsx`, `lib/medios.ts`) achica la foto y
   prepara el video en el navegador (Mediabunny) antes de subirlo; sin almacenamiento
   (`MEDIA_OFF`) lo dice con `ErrorState` y deja seguir. Reordenar es arrastrar o «Mover»/Alt y
   flechas; la ★ de Sofi es la foto del color en la cuadrícula.
@@ -149,7 +149,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   cuando lo pide, y el servidor recibe la propuesta ya hecha (`POST photos/:id/remove-background`).
 - En la pantalla, las propuestas usan las piezas comunes (`AiSuggestion`, `AiSuggestionBar`,
   `AiSuggestionChips`, `AiQuestion` de `@odentia/ui-patterns`): «Agregar desde fotos»
-  (`apps/web/src/agregar.tsx`; en el celular, «Tomar fotos» abre la cámara), los ✦ de la ficha
+  (`apps/app/src/agregar.tsx`; en el celular, «Tomar fotos» abre la cámara), los ✦ de la ficha
   (`ficha/ia.tsx`: «Completar», «Mejorar», «Aplicar todos») y «Juntar con IA» en «Cargar muchos»
   (`cargar-ia.tsx`). Usar en la ficha guarda antes el borrador. Una pregunta se responde en su
   campo de siempre. El tope y la IA apagada se dicen y nada se frena.
@@ -178,11 +178,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   guardarla; quien tiene `configuracion` la guarda. «Que Sofi se lo diga» le escribe a cada clienta
   por su tubería (`tellAnswer`), sin prometer una hora. Cada cambio de la ficha va al historial
   (`product_event`), campo por campo, con la forma de `productPatch`.
-- La página del producto en la vitrina (`vitrina.ts`, `apps/web/src/vitrina/`) es una pieza: la
+- La página del producto en la vitrina (`vitrina.ts`, `apps/app/src/vitrina/`) es una pieza: la
   vista previa de la ficha y «Probar como clienta» la usan y la usará el catálogo por link. Da
   solo lo vendible (ni costo, ni mínimo, ni lo que Sofi puede ofrecer, ni códigos, ni el stock
   exacto: «quedan pocas» hasta 3); la ruta pública, solo si `web_visible`.
-- La pantalla de la ficha (`apps/web/src/ficha/`) es una página completa que se guarda sola: un
+- La pantalla de la ficha (`apps/app/src/ficha/`) es una página completa que se guarda sola: un
   borrador (`FichaStore` de `ficha/borrador.ts`) con deshacer y rehacer, que envía solo lo que
   cambió y dice siempre cómo está («Guardando…», «Guardado», lo rechazado en su campo). Cada
   celda de la cuadrícula va con el stock que vio la pantalla (`seenStock`): el servidor guarda la
@@ -197,7 +197,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - El menú del día lleva solo pantallas que existen (Inicio, Despachos, Pedidos, Clientes y, en
   «Gestión», Catálogo, Caja, Reportes y Argos); al pie, Configuración. La Ayuda está en la cabecera, no en
   el menú. Una pantalla nueva entra en su lugar del tablero 4, no antes.
-- Configuración es `SectionNav` con los grupos de `apps/web/src/lib/configuracion.ts`, con nombres
+- Configuración es `SectionNav` con los grupos de `apps/app/src/lib/configuracion.ts`, con nombres
   de tarea (Tu tienda, Vender, Conexiones, Tu equipo, Para ti, Tu cuenta gestorIA): cada apartado
   lo ve quien puede cambiarlo (su `needs` de `permisos.ts`), soporte mira lo que su permiso lee y
   quien no ve ninguno no ve la entrada. Abrir uno ajeno lo dice, sin mostrarlo; quien no ve «Lo
@@ -212,7 +212,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   viene ni se dibuja. Soporte lo mira sin Sofi ni el plan; a nadie le llegan llaves, costos ni
   datos de cobro. Una parte nueva suma su línea ahí y en `configLines`.
 - Inicio y «Lo que falta» cuentan con la misma función (`setupProgress` de
-  `apps/web/src/lib/configuracion.ts`), sobre los pasos del servidor y su `sells`: lo que no frena
+  `apps/app/src/lib/configuracion.ts`), sobre los pasos del servidor y su `sells`: lo que no frena
   la venta (invitar al equipo, Tu marca, el link de pago) se muestra, pero nunca se cuenta como
   falta ni deja abierta la lista. Un link de pago sin pasarela no es una forma de cobrar
   (`chargingPaymentsIn`).
@@ -329,7 +329,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## Despachos y Caja (entrega 3 del lienzo «gestorIA como odentIA»; ADR 0228)
 
 - Despachos (`apps/api/src/despachos.ts`) es una vista: cada botón es la operación del pedido de
-  `pedidos.ts`, la misma de Pedidos (`apps/web/src/entregas.tsx` las usa en las dos pantallas).
+  `pedidos.ts`, la misma de Pedidos (`apps/app/src/entregas.tsx` las usa en las dos pantallas).
   «No se entregó» es la última novedad de entrega del pedido, nunca una columna aparte. «Pasar a…»
   es la única forma de mover una entrega: sin arrastrar.
 - La franja y el repartidor son opcionales: un pedido sin ellos sale igual. La franja es una copia
@@ -545,7 +545,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## La Ayuda (entrega 7 del lienzo «gestorIA como odentIA»; ADR 0227)
 
 - Es la misma de las clínicas: el botón «Ayuda» de la cabecera abre el panel común (`HelpButton`
-  de `@odentia/ui-patterns`, en `apps/web/src/ayuda.tsx`) con Ariadna; en el teléfono, o si la
+  de `@odentia/ui-patterns`, en `apps/app/src/ayuda.tsx`) con Ariadna; en el teléfono, o si la
   fila no cabe, va en el menú ⋯. No hay página `/ayuda`, ni «Ayuda» en el menú, ni otro botón para
   escribir a soporte. Abierta en una ventana ancha va en la columna lateral (`SideDockProvider` del
   armazón) y le quita ancho a la página: una tabla mira su propio ancho (`@container`, como
@@ -555,7 +555,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   Ariadna. Un cambio de pantalla, botón o permiso cambia su respuesta en el mismo cambio, y una
   pantalla nueva suma su pregunta. Quién puede sale de `needs` con `permisos.ts`, nunca del texto;
   lo que va entre «» existe en la pantalla (lo prueban `apps/api/src/ayuda.test.ts`, si cambia la
-  guía, y `apps/web/src/lib/ayuda-guia.test.ts`, si cambia la pantalla).
+  guía, y `apps/app/src/lib/ayuda-guia.test.ts`, si cambia la pantalla).
 - El servidor responde al panel en `/api/stores/:id/help` (`screen`, `ask`, `ask/:id/feedback`,
   `ask/:id/none`, `requests` y `casos`). Cada pregunta lleva la guía entera, firmada, a Ariadna en
   la administración (`CONTRACT_PATHS.help`, `askAriadna`), sin nada de la tienda ni de la persona;
@@ -632,7 +632,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   con `EmptyState`, `ErrorState`, `LoadingState`; fechas con los controles de `dates/`. Lo único
   propio es lo que lo común no tiene (`campos.tsx`: el monto con la moneda de la tienda). Una pieza
   que falta se suma a `shared/` en su propio cambio, no se copia aquí. Lo vigila
-  `apps/web/src/lib/sin-duplicar.test.ts`: falla si vuelve un `Sheet` propio de formulario o una de
+  `apps/app/src/lib/sin-duplicar.test.ts`: falla si vuelve un `Sheet` propio de formulario o una de
   las piezas que se quitaron (`FormSheet`, `useDirty`, `SELECT_CLASSES`, `FormAlert`, `ErrorBlock`…).
 
 ## Trabajo
@@ -646,7 +646,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   para los primeros pasos de una tienda que empieza: cada entrega le suma lo suyo. Nunca se importa
   en pruebas ni corre en producción.
 - Local: `gestoria/infra/dev/.env` (desde `.env.example`), `pnpm --filter @gestoria/db migrate`,
-  `pnpm --filter @gestoria/api local` y `pnpm --filter @gestoria/web local` (la web pública: `pnpm --filter @gestoria/sitio local`). La entrada necesita la
+  `pnpm --filter @gestoria/api local` y `pnpm --filter @gestoria/app local` (la web pública: `pnpm --filter @gestoria/sitio local`). La entrada necesita la
   API de las clínicas con `GESTORIA_DOMAIN`. No corren con el `pnpm dev` de la raíz.
 - Pruebas: `pnpm --filter @gestoria/db test` y `pnpm --filter @gestoria/api test` (PostgreSQL con
   testcontainers, imagen `postgres:18.6-bookworm`).

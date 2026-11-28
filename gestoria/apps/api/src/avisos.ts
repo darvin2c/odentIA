@@ -307,7 +307,7 @@ export interface PushDelivery {
   urgency: "high" | "normal"
 }
 
-/** El ícono de gestorIA (`apps/web/public/pwa/`): el logo de la tienda no tiene forma ni tamaño fijos. */
+/** El ícono de gestorIA (`apps/app/public/pwa/`): el logo de la tienda no tiene forma ni tamaño fijos. */
 export const PUSH_ICON = "/pwa/gestoria-192.png"
 
 const HOUR = 3600

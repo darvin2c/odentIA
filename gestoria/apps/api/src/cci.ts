@@ -12,7 +12,7 @@
  * siguiente (0 si ya es decena). Lo comprueban en `cci.test.ts` CCI publicados por quienes los
  * usan para recibir dinero.
  *
- * La misma cuenta está en la pantalla (`apps/web/src/lib/cobros.ts`) para decirlo mientras se
+ * La misma cuenta está en la pantalla (`apps/app/src/lib/cobros.ts`) para decirlo mientras se
  * escribe; quien decide es el servidor.
  */
 
