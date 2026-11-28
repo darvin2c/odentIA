@@ -23,7 +23,7 @@ import { type LinkDeps, pad } from "../pedidos.js"
 import { NEGOTIATED_PRICE_MS } from "../precio.js"
 import { chargingPaymentsIn } from "../primeros-pasos.js"
 import { balancesIn } from "../saldo.js"
-import { creditLeft, creditsOfIn } from "../saldo-a-favor.js"
+import { creditForOrderIn } from "../saldo-a-favor.js"
 import { topicsFactsIn } from "./cambios.js"
 import {
   bargainOf,
@@ -394,7 +394,9 @@ async function load(
     const fichas =
       conv.channel === "prueba" ? null : await conversationFichasIn(tx, storeId, conversationId)
     const credit =
-      fichas && !fichas.mixed ? creditLeft(await creditsOfIn(tx, storeId, fichas.root, now)) : 0
+      fichas && !fichas.mixed
+        ? ((await creditForOrderIn(tx, storeId, fichas.root, now))?.leftCents ?? 0)
+        : 0
     // Lo que dicen sus respuestas («S/ 10 el envío a Lurín») se puede repetir aunque la haya leído
     // en otro turno, como antes el texto libre.
     const factPercents = new Set<number>()
