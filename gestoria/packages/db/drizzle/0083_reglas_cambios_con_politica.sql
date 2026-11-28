@@ -28,7 +28,7 @@ CREATE POLICY store_return_policy_change ON store_return_policy FOR UPDATE TO ge
 GRANT UPDATE (handoff_returns) ON TABLE store_agent TO gestoria_app;--> statement-breakpoint
 
 GRANT SELECT, INSERT ON TABLE return_case TO gestoria_app;--> statement-breakpoint
-GRANT UPDATE (exchange_order_id, motive, said, not_changeable, returns, takes, way, agency, agency_city, tracking, pickup_on, courier_id, slot_start, slot_end, wants, insists, state, terms, decided_by, decided_at, exception, decision_note, received_by, received_at, received_note, reviewed_by, reviewed_at, refund_attempt, refund_attempt_at, refund_attempt_note, closed_by, closed_at, asked_message_ids, updated_at) ON TABLE return_case TO gestoria_app;--> statement-breakpoint
+GRANT UPDATE (exchange_order_id, kind, motive, said, not_changeable, returns, takes, way, agency, agency_city, tracking, pickup_on, courier_id, slot_start, slot_end, wants, insists, state, terms, decided_by, decided_at, exception, decision_note, received_by, received_at, received_note, reviewed_by, reviewed_at, refund_attempt, refund_attempt_at, refund_attempt_note, closed_by, closed_at, asked_message_ids, updated_at) ON TABLE return_case TO gestoria_app;--> statement-breakpoint
 ALTER TABLE return_case ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY return_case_read ON return_case FOR SELECT TO gestoria_app
   USING (store_id = app_store_id());--> statement-breakpoint

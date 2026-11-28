@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto"
 import {
   conversation,
   conversationTopic,
+  customer,
   orderEvent,
   product,
   productVariant,
@@ -33,6 +34,7 @@ const storeId = randomUUID()
 const ZONE = "America/Lima"
 const variants: Record<string, string> = {}
 let conversationId = ""
+let customerId = ""
 let number = 0
 
 beforeAll(async () => {
@@ -77,6 +79,12 @@ beforeAll(async () => {
         actorUserId: "u-rosa",
       })
   }
+  // Su ficha: el saldo a favor va en ella.
+  const [ficha] = await owner
+    .insert(customer)
+    .values({ storeId, name: "Andrea Salas", createdBy: "u-rosa" })
+    .returning({ id: customer.id })
+  customerId = ficha!.id
   const [conv] = await owner
     .insert(conversation)
     .values({ storeId, channel: "whatsapp", customerName: "Andrea Salas", createdBy: "u-rosa" })
@@ -100,6 +108,7 @@ async function delivered(size: string, days = 2) {
       state: "entregado",
       channel: "whatsapp",
       conversationId,
+      customerId,
       customerName: "Andrea Salas",
       address: "Av. Benavides 1200, Miraflores",
       deliveryName: "Reparto en Lima",
