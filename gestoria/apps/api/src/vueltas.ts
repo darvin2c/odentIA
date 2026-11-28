@@ -1,5 +1,6 @@
 import {
   type CaseLine,
+  customerCredit,
   type Db,
   NOT_EXCHANGED,
   orderEvent,
@@ -24,11 +25,31 @@ import {
   storeDeliveryMethod,
   storeReturnPolicy,
 } from "@gestoria/db"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm"
 import { z } from "zod"
 import { agentName, GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
-import { createExchangeIn, priceLinesIn, recordRefundIn } from "./cambios.js"
+import {
+  createExchangeIn,
+  priceLinesIn,
+  recordRefundIn,
+  refundInProgressIn,
+  refundMethodIn,
+  settleRefundIn,
+} from "./cambios.js"
 import { daysBetween } from "./clientas-perfil.js"
+import { shownCustomerId } from "./clientes.js"
 import type { Person } from "./cuenta.js"
 import { formatMoney } from "./dinero.js"
 import { deliveryPriceOf } from "./entregas.js"
@@ -38,6 +59,7 @@ import { linkStateIn, linkTokenIn } from "./pasarela.js"
 import { firstName } from "./pasos.js"
 import {
   dayText,
+  firstPhotosIn,
   type LinkDeps,
   lineName,
   lockOrder,
@@ -56,6 +78,7 @@ import { can, type StoreSeat } from "./permisos.js"
 import {
   type CaseFacts,
   checkPolicy,
+  listOf,
   lowerFirst,
   MOTIVE_NAMES,
   type PolicyCheck,
@@ -71,7 +94,7 @@ import {
 } from "./politica.js"
 import { courierNamesIn, slotLabel } from "./repartidores.js"
 import { balanceIn, balancesIn } from "./saldo.js"
-import { creditWords, leaveCreditIn } from "./saldo-a-favor.js"
+import { creditExpiry, creditWords, leaveCreditIn } from "./saldo-a-favor.js"
 import { openSecret } from "./secretos.js"
 import { DEFAULT_CHOICES } from "./sofi/opciones.js"
 import { recordReturn } from "./stock.js"
@@ -284,6 +307,7 @@ interface PricedCase {
   facts: CaseFacts
   back: {
     variantId: string
+    productId: string
     productName: string
     variantName: string
     quantity: number
@@ -291,6 +315,7 @@ interface PricedCase {
   }[]
   takes: {
     variantId: string
+    productId: string
     productName: string
     variantName: string
     quantity: number
@@ -428,11 +453,14 @@ interface CaseStore {
 }
 
 async function caseStoreIn(tx: Db, storeId: string, now: Date): Promise<CaseStore> {
-  const { policy } = await returnPolicyIn(tx, storeId)
-  const personApproves = await personApprovesIn(tx, storeId)
-  const { name, currency } = await storeRow(tx, storeId)
-  const { timeZone, today } = await storeClockIn(tx, storeId, now)
-  const couriers = await courierNamesIn(tx, storeId)
+  const [{ policy }, personApproves, { name, currency }, { timeZone, today }, couriers] =
+    await Promise.all([
+      returnPolicyIn(tx, storeId),
+      personApprovesIn(tx, storeId),
+      storeRow(tx, storeId),
+      storeClockIn(tx, storeId, now),
+      courierNamesIn(tx, storeId),
+    ])
   return { policy, personApproves, name, currency, timeZone, today, couriers }
 }
 
@@ -609,6 +637,7 @@ async function exchangeLinesIn(
   return {
     back: back.map((b) => ({
       variantId: b.variantId,
+      productId: b.productId,
       productName: b.productName,
       variantName: b.variantName,
       quantity: b.quantity,
@@ -618,6 +647,7 @@ async function exchangeLinesIn(
     })),
     takes: takes.map((t) => ({
       variantId: t.variantId,
+      productId: t.productId,
       productName: t.productName,
       variantName: t.variantName,
       quantity: t.quantity,
@@ -676,11 +706,63 @@ async function tellCustomer(
   original: OrderRow,
   actor: string,
   text: (n: string, currency: string) => string,
+  /** «Que Sofi le avise» (marcada por omisión): sin marcar, a la clienta no le queda nada. */
+  notify = true,
 ) {
+  if (!notify) return
   const { currency } = await storeRow(tx, original.storeId)
   await notifyCustomer(tx, original, actor, currency, "vuelta", {
     text: text(firstName(original.customerName), currency),
   })
+}
+
+/* ------------------------------------------------------------- los avisos a la clienta */
+
+type CaseWho = Pick<CaseRow, "kind" | "way">
+
+/** Aprobado (o con su excepción): lo que sigue, con el día del recojo. */
+function approvedNotice(
+  n: string,
+  currency: string,
+  kase: CaseWho,
+  pickupOn: string | null,
+  check: PolicyCheck,
+  exception: string | null,
+) {
+  const what = kase.kind === "cambio" ? "cambio" : "devolución"
+  return `${exception ? `Buenas noticias, ${n}: la tienda hizo una excepción con tu ${what}.` : `Listo, ${n}: tu ${kase.kind === "cambio" ? "cambio está aprobado" : "devolución está aprobada"}.`} ${approvedWords(kase.way, kase.kind, pickupOn, check, currency)}`
+}
+
+/** «No se hizo», con la regla de la política (o lo que escribió la persona). */
+function rejectedNotice(n: string, kase: CaseWho, why: string | null) {
+  return `${n}, lo revisó una persona del equipo y esta vez no podemos hacer ${kase.kind === "cambio" ? "el cambio" : "la devolución"}${why ? `: ${lowerFirst(why)}` : ""}. Gracias por entenderlo; aquí seguimos para lo que necesites.`
+}
+
+function receivedNotice(n: string, kase: CaseWho) {
+  return `${kase.way === "recojo" ? "Ya recogimos" : "Ya nos llegó"} lo que vuelve, ${n}. Te avisamos apenas lo revisemos.`
+}
+
+/** Revisado: el saldo a favor que quedó, que no queda nada, o lo que se le está devolviendo. */
+function reviewedNotice(
+  n: string,
+  currency: string,
+  timeZone: string,
+  after: { credit: { cents: number; expiresAt: Date | null } | null; overCents: number },
+) {
+  if (after.credit)
+    return `${n}, ya revisamos lo que volvió. ${creditWords(after.credit.cents, after.credit.expiresAt, currency, timeZone)}`
+  if (after.overCents === 0)
+    return `${n}, ya revisamos lo que volvió. ¡Todo listo! Gracias por avisarnos.`
+  return `${n}, ya revisamos lo que volvió. Estamos devolviéndote ${formatMoney(after.overCents, currency)}; te avisamos apenas salga.`
+}
+
+function refundedNotice(
+  n: string,
+  currency: string,
+  cents: number,
+  via: { gateway: boolean; method: string },
+) {
+  return `${n}, te devolvimos ${formatMoney(cents, currency)} por ${via.gateway ? "tu tarjeta" : via.method}.${via.gateway ? " En tu tarjeta puede tardar unos días en verse." : ""} ¡Gracias por tu paciencia!`
 }
 
 /**
@@ -810,10 +892,15 @@ export async function caseDetailIn(
   const names = await namesOf(tx, people)
   const { couriers, currency } = store
   const check = evaluation.check
+  // La foto de cada cosa que vuelve y que sale: la del producto, grande en el cajón.
+  const photoOf = await firstPhotosIn(tx, storeId, [
+    ...new Set([...(caseLines?.back ?? []), ...(caseLines?.takes ?? [])].map((l) => l.productId)),
+  ])
   const lines = {
     returns: (caseLines?.back ?? []).map((b) => ({
       variantId: b.variantId,
       name: itemName(b.productName, b.variantName),
+      photoId: photoOf.get(b.productId) ?? null,
       quantity: b.quantity,
       unitCents: b.unitCents,
       outcome: "outcome" in b ? b.outcome : null,
@@ -822,13 +909,26 @@ export async function caseDetailIn(
     takes: (caseLines?.takes ?? []).map((t) => ({
       variantId: t.variantId,
       name: itemName(t.productName, t.variantName),
+      photoId: photoOf.get(t.productId) ?? null,
       quantity: t.quantity,
       unitCents: t.unitCents,
       short: t.short,
     })),
   }
-  const overCents = exchange ? (await balanceIn(tx, exchange)).overCents : 0
-  const toDo = seat ? caseToDoOf(kase, check, seat, original, overCents) : null
+  const balance = exchange ? await balanceIn(tx, exchange) : null
+  const overCents = balance?.overCents ?? 0
+  const toDo = seat
+    ? caseToDoOf(kase, check, seat, original, overCents, balance?.refundingCents ?? 0)
+    : null
+  // Lo que la pasarela está devolviendo (o no se sabe si devolvió), y el saldo a favor que dejó.
+  const pending = exchange && kase.refundAttempt ? await refundInProgressIn(tx, exchange.id) : null
+  const [credit] =
+    kase.state === "revisado" || kase.state === "cerrado"
+      ? await tx
+          .select({ cents: customerCredit.amountCents, expiresAt: customerCredit.expiresAt })
+          .from(customerCredit)
+          .where(eq(customerCredit.caseId, kase.id))
+      : []
   const courierId = exchange?.courierId ?? kase.courierId
   return {
     id: kase.id,
@@ -869,8 +969,18 @@ export async function caseDetailIn(
     receivedNote: kase.receivedNote,
     photos: photos.map((p) => ({ ...p, at: p.at.toISOString() })),
     refund: kase.refundAttempt
-      ? { attempt: kase.refundAttempt, note: kase.refundAttemptNote }
+      ? {
+          attempt: kase.refundAttempt,
+          note: kase.refundAttemptNote,
+          cents: pending?.amountCents ?? overCents,
+        }
       : null,
+    credit: credit ?? null,
+    /** La política de la tienda, en sus frases fijas: «Según tu política…». */
+    policy: policyLines(store.policy),
+    /** Con qué pagó el entregado: lo que dice «Ya lo devolví», y el medio que se propone. */
+    paymentName: original.paymentName,
+    paymentMethodId: original.paymentMethodId,
     path: casePathOf(kase, check, exchange ?? null, names, {
       customer: original.customerName,
       courier: courierId ? (couriers.get(courierId) ?? null) : null,
@@ -903,7 +1013,7 @@ export function stageOf(
       return check && !check.inside ? "Fuera de tu política" : `${what} por aprobar`
     case "aprobado":
       return kase.way === "recojo"
-        ? "Por recoger"
+        ? `${what} por recoger`
         : kase.way === "tienda"
           ? "Lo trae a la tienda"
           : "En camino de vuelta"
@@ -1077,6 +1187,85 @@ function casePathOf(
   return steps.map((s, i) => (i === at && s.status === "falta" ? { ...s, status: "ahora" } : s))
 }
 
+/** El caso más nuevo de cada pedido de una lista (el entregado o el del cambio), con su etapa. */
+export async function rowCasesIn(tx: Db, orderIds: string[]) {
+  const byOrder = new Map<
+    string,
+    { id: string; kind: CaseRow["kind"]; state: CaseRow["state"]; stage: string }
+  >()
+  if (orderIds.length === 0) return byOrder
+  const rows = await tx
+    .select({
+      id: returnCase.id,
+      kind: returnCase.kind,
+      state: returnCase.state,
+      way: returnCase.way,
+      insists: returnCase.insists,
+      orderId: returnCase.orderId,
+      exchangeOrderId: returnCase.exchangeOrderId,
+    })
+    .from(returnCase)
+    .where(or(inArray(returnCase.orderId, orderIds), inArray(returnCase.exchangeOrderId, orderIds)))
+    .orderBy(desc(returnCase.createdAt))
+  for (const r of rows) {
+    const shown = {
+      id: r.id,
+      kind: r.kind,
+      state: r.state,
+      stage: stageOf(r, null),
+    }
+    for (const id of [r.orderId, r.exchangeOrderId])
+      if (id && !byOrder.has(id)) byOrder.set(id, shown)
+  }
+  return byOrder
+}
+
+/** «987 *** 221»: el número de la clienta, sin mostrarlo entero. */
+function maskedPhone(phone: string | null): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "").slice(-9)
+  return digits.length >= 7 ? `${digits.slice(0, 3)} *** ${digits.slice(-3)}` : null
+}
+
+/**
+ * La línea de «Te toca» de lo que toca ahora en un caso ya aprobado: que llegó, revisarlo o devolver
+ * el dinero. Aprobar o decidir usan la tarjeta del caso (lo que pidió, según la política). Null:
+ * la tarjeta.
+ */
+function toDoText(
+  kase: CaseRow,
+  toDo: CaseToDo,
+  original: Pick<OrderRow, "customerName" | "customerPhone" | "paymentName">,
+  currency: string,
+  overCents: number,
+  nameOf: (variantId: string) => string | null,
+): string | null {
+  const n = firstName(original.customerName)
+  const items = listOf(
+    kase.returns.map((r) => nameOf(r.variantId)).filter((x): x is string => x !== null),
+  )
+  switch (toDo.kind) {
+    case "recibir":
+      return kase.way === "agencia"
+        ? `Lo de ${n} llega por ${kase.agency ?? "agencia"}${kase.tracking ? ` (N.º ${kase.tracking})` : ""}: anótalo con «Ya llegó» cuando llegue.`
+        : `${n} trae ${items || "lo que vuelve"} a la tienda: anótalo con «Ya llegó» cuando llegue.`
+    case "revisar":
+      return kase.motive === "falla"
+        ? `Revisa lo que volvió de ${n}${items ? `: ${items}` : ""}. Vino por falla.`
+        : `Revisa lo que volvió de ${n}${items ? `: ${items}` : ""}. Lo que se puede vender vuelve a tu stock.`
+    case "devolver": {
+      const money = formatMoney(overCents, currency)
+      if (toDo.viaPasarela)
+        return kase.refundAttempt === "en_duda"
+          ? `No se sabe si la pasarela le devolvió a ${n}: míralo en tu panel.`
+          : `Apruébala y la pasarela le devuelve ${money} a ${n}.`
+      const phone = maskedPhone(original.customerPhone)
+      return `Devuélvele ${money} a ${n} por ${original.paymentName}${phone ? ` al ${phone}` : ""} y toca «Ya lo devolví».`
+    }
+    default:
+      return null
+  }
+}
+
 /** Lo que le toca a quien mira el caso, si le toca: su único botón. */
 export type CaseToDo =
   | { kind: "aprobar"; label: "Aprobar" }
@@ -1092,13 +1281,23 @@ function caseToDoOf(
   original: Pick<OrderRow, "paymentCollection">,
   /** Lo que sobra del pedido del cambio (el saldo único): lo que falta devolver. */
   overCents: number,
+  /** Lo que la pasarela está devolviendo (o no se sabe si devolvió): sigue siendo de quien devuelve. */
+  refundingCents = 0,
 ): CaseToDo | null {
   if (kase.state === "solicitado" && can(seat, "ventas.atender")) {
-    if (check && !check.inside) return kase.insists ? { kind: "decidir", label: "Decidir" } : null
+    // Fuera de la política: lo que pidió una persona lo decide ella; lo de Sofi, si la clienta insiste.
+    if (check && !check.inside)
+      return kase.insists || !agentName(kase.createdBy)
+        ? { kind: "decidir", label: "Decidir" }
+        : null
     return { kind: "aprobar", label: "Aprobar" }
   }
   // El dinero, cuando la política dice (después de revisar, por omisión), y solo si sobra algo.
-  if (overCents > 0 && moneyDue(kase, check) && can(seat, "pagos.confirmar")) {
+  if (
+    (overCents > 0 || refundingCents > 0) &&
+    moneyDue(kase, check) &&
+    can(seat, "pagos.confirmar")
+  ) {
     const viaPasarela = original.paymentCollection === "link"
     return viaPasarela
       ? { kind: "devolver", label: "Aprobar la devolución", viaPasarela }
@@ -1134,6 +1333,9 @@ function moneyDue(kase: Pick<CaseRow, "state">, check: PolicyCheck | null): bool
 
 /* -------------------------------------------------------------------- aprobar o no */
 
+/** «Que Sofi le avise» de cada paso: marcada por omisión, con el texto a la vista (`…/aviso`). */
+const notifyInput = z.boolean().optional()
+
 export const caseApproveInput = z.object({
   /** El día del recojo (o del cambio, que va en el mismo viaje); sin día, sale apenas esté. */
   pickupOn: z
@@ -1141,6 +1343,7 @@ export const caseApproveInput = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Elige una fecha")
     .nullish()
     .transform((v) => v ?? null),
+  notify: notifyInput,
 })
 
 export const caseDecideInput = z.object({
@@ -1227,8 +1430,8 @@ export async function approveCaseIn(
     tx,
     original,
     actor,
-    (n, currency) =>
-      `${exception ? `Buenas noticias, ${n}: la tienda hizo una excepción con tu ${kase.kind === "cambio" ? "cambio" : "devolución"}.` : `Listo, ${n}: tu ${kase.kind === "cambio" ? "cambio está aprobado" : "devolución está aprobada"}.`} ${approvedWords(kase.way, kase.kind, pickupOn, check, currency)}`,
+    (n, currency) => approvedNotice(n, currency, kase, pickupOn, check, exception),
+    input.notify,
   )
   return { exchangeId: exchange.id, number: exchange.number }
 }
@@ -1321,7 +1524,7 @@ export async function decideCaseIn(
       storeId,
       actor,
       caseId,
-      { pickupOn: input.pickupOn, exception: input.note },
+      { pickupOn: input.pickupOn, exception: input.note, notify: input.notify },
       now,
     )
   const kase = await caseIn(tx, storeId, caseId, true)
@@ -1344,14 +1547,8 @@ export async function decideCaseIn(
     })
     .where(eq(returnCase.id, kase.id))
   await logStep(tx, kase, actor, "rechazado", { motivo: input.note })
-  const why = evaluation.check?.outside?.text
-  await tellCustomer(
-    tx,
-    original,
-    actor,
-    (n) =>
-      `${n}, lo revisó una persona del equipo y esta vez no podemos hacer ${kase.kind === "cambio" ? "el cambio" : "la devolución"}${why ? `: ${lowerFirst(why)}` : ""}. Gracias por entenderlo; aquí seguimos para lo que necesites.`,
-  )
+  const why = evaluation.check?.outside?.text ?? null
+  await tellCustomer(tx, original, actor, (n) => rejectedNotice(n, kase, why), input.notify)
   return { exchangeId: null, number: null }
 }
 
@@ -1392,6 +1589,8 @@ export async function agentApproveIn(tx: Db, storeId: string, caseId: string, no
  * el caso vuelve a «por aprobar» para una persona.
  */
 export async function openAgentExchangesIn(ownerDb: Db, now = new Date()): Promise<number> {
+  // La red de la vuelta: lo de Sofi se arma apenas lo aprueba (`openAgentExchangeIn`, desde su
+  // herramienta); aquí queda lo que no se pudo armar en ese momento.
   const pending = await ownerDb
     .select({ id: returnCase.id, storeId: returnCase.storeId })
     .from(returnCase)
@@ -1405,71 +1604,90 @@ export async function openAgentExchangesIn(ownerDb: Db, now = new Date()): Promi
   let done = 0
   for (const row of pending)
     try {
-      const opened = await ownerDb.transaction(async (raw) => {
-        const tx = raw as unknown as Db
-        const kase = await caseIn(tx, row.storeId, row.id, true)
-        if (kase.state !== "aprobado" || kase.exchangeOrderId) return false
-        const original = await lockOrder(tx, row.storeId, kase.orderId)
-        const { timeZone, today } = await storeClockIn(tx, row.storeId, now)
-        const result = await priceCase(tx, row.storeId, original, kase, {
-          caseId: kase.id,
-          photo: false,
-          today,
-          timeZone,
-          now,
-        }).catch(() => null)
-        const check = kase.terms as PolicyCheck | null
-        const backToPerson = async () => {
-          await tx
-            .update(returnCase)
-            .set({
-              state: "solicitado",
-              decidedBy: null,
-              decidedAt: null,
-              terms: null,
-              updatedAt: new Date(),
-            })
-            .where(eq(returnCase.id, kase.id))
-          await logStep(tx, kase, GESTORIA_ACTOR, "por_aprobar", {
-            motivo: "No se pudo armar el cambio: lo aprueba una persona",
-          })
-          return false
-        }
-        if (!result?.ok || !check) return backToPerson()
-        const priced = result.priced
-        const pickupOn = kase.pickupOn && kase.pickupOn >= today ? kase.pickupOn : null
-        // Lo que falle al armarlo (sin una forma de entrega encendida, sin stock) se deshace solo
-        // (un punto de guardado) y el caso vuelve a una persona, en vez de quedar aprobado sin pedido.
-        const exchange = await raw
-          .transaction((inner) =>
-            openExchangeIn(
-              inner as unknown as Db,
-              row.storeId,
-              GESTORIA_ACTOR,
-              { ...kase, pickupOn },
-              original,
-              priced,
-              check,
-              now,
-            ),
-          )
-          .catch(() => null)
-        if (!exchange) return backToPerson()
-        await logStep(tx, kase, GESTORIA_ACTOR, "armado", { pedido: exchange.number })
-        await tellCustomer(
-          tx,
-          original,
-          SOFI_ACTOR,
-          (n, currency) =>
-            `Listo, ${n}: tu cambio quedó confirmado. ${approvedWords(kase.way, kase.kind, pickupOn, check, currency)}`,
-        )
-        return true
-      })
-      if (opened) done++
+      if ((await openAgentExchangeIn(ownerDb, row.storeId, row.id, now)) === "armado") done++
     } catch (error) {
       console.error(`gestoria-api: no se pudo armar el cambio del caso ${row.id}`, error)
     }
   return done
+}
+
+/**
+ * Arma el pedido del cambio de lo que Sofi aprobó sola, del lado del sistema (el dueño de la base:
+ * la base no deja a Sofi mover stock ni armar pedidos), justo después de su transacción. Si la
+ * casilla se volvió a marcar o no se puede armar, el caso vuelve a una persona. True si lo armó.
+ */
+export type AgentExchange = "armado" | "a_persona" | "ya_estaba"
+
+export async function openAgentExchangeIn(
+  ownerDb: Db,
+  storeId: string,
+  caseId: string,
+  now = new Date(),
+): Promise<AgentExchange> {
+  return ownerDb.transaction(async (raw) => {
+    const tx = raw as unknown as Db
+    const kase = await caseIn(tx, storeId, caseId, true)
+    // Ya lo armó la vuelta (o ya lo tomó una persona): no hay nada que hacer.
+    if (kase.exchangeOrderId) return "ya_estaba"
+    if (kase.state !== "aprobado" || kase.decidedBy !== SOFI_ACTOR) return "a_persona"
+    const backToPerson = async () => {
+      await tx
+        .update(returnCase)
+        .set({
+          state: "solicitado",
+          decidedBy: null,
+          decidedAt: null,
+          terms: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(returnCase.id, kase.id))
+      await logStep(tx, kase, GESTORIA_ACTOR, "por_aprobar", {
+        motivo: "No se pudo armar el cambio: lo aprueba una persona",
+      })
+      return "a_persona" as const
+    }
+    // Con la casilla marcada otra vez, lo aprueba una persona: no hace falta calcularlo.
+    if (await personApprovesIn(tx, storeId)) return backToPerson()
+    const original = await lockOrder(tx, storeId, kase.orderId)
+    const { timeZone, today } = await storeClockIn(tx, storeId, now)
+    const result = await priceCase(tx, storeId, original, kase, {
+      caseId: kase.id,
+      photo: false,
+      today,
+      timeZone,
+      now,
+    }).catch(() => null)
+    const check = kase.terms as PolicyCheck | null
+    if (!result?.ok || !check) return backToPerson()
+    const priced = result.priced
+    const pickupOn = kase.pickupOn && kase.pickupOn >= today ? kase.pickupOn : null
+    // Lo que falle al armarlo (sin una forma de entrega encendida, sin stock) se deshace solo
+    // (un punto de guardado) y el caso vuelve a una persona, en vez de quedar aprobado sin pedido.
+    const exchange = await raw
+      .transaction((inner) =>
+        openExchangeIn(
+          inner as unknown as Db,
+          storeId,
+          GESTORIA_ACTOR,
+          { ...kase, pickupOn },
+          original,
+          priced,
+          check,
+          now,
+        ),
+      )
+      .catch(() => null)
+    if (!exchange) return backToPerson()
+    await logStep(tx, kase, GESTORIA_ACTOR, "armado", { pedido: exchange.number })
+    await tellCustomer(
+      tx,
+      original,
+      SOFI_ACTOR,
+      (n, currency) =>
+        `Listo, ${n}: tu cambio quedó confirmado. ${approvedWords(kase.way, kase.kind, pickupOn, check, currency)}`,
+    )
+    return "armado"
+  })
 }
 
 /* ------------------------------------------------------------------ recibir y revisar */
@@ -1479,6 +1697,7 @@ export const caseReceiveInput = z.object({
   note: shortText(300),
   /** Por agencia: el número de envío. */
   tracking: shortText(80),
+  notify: notifyInput,
 })
 
 /**
@@ -1496,7 +1715,7 @@ export async function receiveCaseIn(
   const kase = await caseIn(tx, storeId, caseId, true)
   if (kase.state !== "aprobado" || !kase.exchangeOrderId) throw caseStateError(kase)
   const exchange = await lockOrder(tx, storeId, kase.exchangeOrderId)
-  await arrivedIn(tx, kase, exchange, actor, input.note, input.tracking)
+  await arrivedIn(tx, kase, exchange, actor, input.note, input.tracking, input.notify)
   // El viaje de una devolución (no lleva nada) es el recojo: con lo recibido, queda entregado.
   if (
     kase.kind === "devolucion" &&
@@ -1522,6 +1741,7 @@ export async function arrivedIn(
   actor: string,
   note: string | null,
   tracking: string | null = null,
+  notify = true,
 ): Promise<boolean> {
   if (kase.state !== "aprobado") return false
   await tx
@@ -1542,13 +1762,7 @@ export async function arrivedIn(
   const [original] = await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.orderId))
   await logStep(tx, kase, actor, "recibido", note ? { como: note } : {})
   if (original) {
-    await tellCustomer(
-      tx,
-      original,
-      actor,
-      (n) =>
-        `${kase.way === "recojo" ? "Ya recogimos" : "Ya nos llegó"} lo que vuelve, ${n}. Te avisamos apenas lo revisemos.`,
-    )
+    await tellCustomer(tx, original, actor, (n) => receivedNotice(n, kase), notify)
   }
   return true
 }
@@ -1612,6 +1826,7 @@ export const caseReviewInput = z.object({
     )
     .min(1)
     .max(30),
+  notify: notifyInput,
 })
 
 const OUTCOME_WORDS: Record<ReturnOutcome, string> = {
@@ -1695,7 +1910,7 @@ export async function reviewCaseIn(
       ...(byVariant.get(b.variantId)!.note ? { motivo: byVariant.get(b.variantId)!.note } : {}),
     })),
   })
-  return settleAfterReviewIn(tx, storeId, actor, kase.id)
+  return settleAfterReviewIn(tx, storeId, actor, kase.id, new Date(), input.notify)
 }
 
 /**
@@ -1709,6 +1924,7 @@ export async function settleAfterReviewIn(
   actor: string,
   caseId: string,
   now = new Date(),
+  notify = true,
 ) {
   const kase = await caseIn(tx, storeId, caseId, true)
   const check = kase.terms as PolicyCheck | null
@@ -1738,8 +1954,8 @@ export async function settleAfterReviewIn(
         tx,
         original,
         actor,
-        (n, currency) =>
-          `${n}, ya revisamos lo que volvió. ${creditWords(left.cents, left.expiresAt, currency, timeZone)}`,
+        (n, currency) => reviewedNotice(n, currency, timeZone, { credit: left, overCents: 0 }),
+        notify,
       )
       return
     }
@@ -1752,7 +1968,8 @@ export async function settleAfterReviewIn(
       tx,
       original,
       actor,
-      (n) => `${n}, ya revisamos lo que volvió. ¡Todo listo! Gracias por avisarnos.`,
+      (n, currency) => reviewedNotice(n, currency, timeZone, { credit: null, overCents: 0 }),
+      notify,
     )
     return
   }
@@ -1760,8 +1977,8 @@ export async function settleAfterReviewIn(
     tx,
     original,
     actor,
-    (n, currency) =>
-      `${n}, ya revisamos lo que volvió. Estamos devolviéndote ${formatMoney(over, currency)}; te avisamos apenas salga.`,
+    (n, currency) => reviewedNotice(n, currency, timeZone, { credit: null, overCents: over }),
+    notify,
   )
 }
 
@@ -1869,15 +2086,24 @@ export async function casesOfOrderIn(tx: Db, storeId: string, orderId: string) {
   }))
 }
 
+/** «Te toca» de un caso: el paso que le toca a quien mira, con su botón y su línea. */
 export interface ReturnToDo {
-  kind: CaseToDo["kind"]
-  label: string
+  kind: "vuelta"
+  when: "ahora"
   caseId: string
+  /** El pedido entregado (el cajón muestra su caso); el del cambio, si ya salió. */
   orderId: string
+  exchangeId: string | null
   number: string
   customer: string
+  step: CaseToDo["kind"]
+  /** El texto del botón: «Aprobar», «Decidir», «Ya llegó», «Revisar», «Ya lo devolví»… */
+  label: string
+  title: string
   /** La tarjeta: lo que pidió, según la política («Cambio de Andrea: 37 → 38…»). */
   text: string
+  /** La foto del producto que vuelve. */
+  photoId: string | null
   at: Date
 }
 
@@ -1892,6 +2118,8 @@ export async function returnToDoIn(
   storeId: string,
   seat: StoreSeat,
   now = new Date(),
+  /** Solo lo de un pedido (el entregado o el del cambio): el botón principal de su página. */
+  orderId?: string,
 ): Promise<ReturnToDo[]> {
   // Sin ninguno de los permisos de un caso no hay nada que le toque.
   if (!can(seat, "ventas.atender") && !can(seat, "pagos.confirmar") && !can(seat, "entregas"))
@@ -1900,7 +2128,13 @@ export async function returnToDoIn(
     .select()
     .from(returnCase)
     .where(
-      and(eq(returnCase.storeId, storeId), notInArray(returnCase.state, ["cerrado", "rechazado"])),
+      and(
+        eq(returnCase.storeId, storeId),
+        notInArray(returnCase.state, ["cerrado", "rechazado"]),
+        orderId
+          ? or(eq(returnCase.orderId, orderId), eq(returnCase.exchangeOrderId, orderId))
+          : undefined,
+      ),
     )
     .orderBy(asc(returnCase.createdAt))
   if (rows.length === 0) return []
@@ -1912,29 +2146,199 @@ export async function returnToDoIn(
     tx,
     rows.flatMap((r) => (r.exchangeOrderId ? [r.exchangeOrderId] : [])),
   )
+  // La foto de lo que vuelve: la del producto de su primera línea.
+  const lines = await tx
+    .select({
+      orderId: saleOrderLine.orderId,
+      variantId: saleOrderLine.variantId,
+      productId: saleOrderLine.productId,
+      productName: saleOrderLine.productName,
+      variantName: saleOrderLine.variantName,
+    })
+    .from(saleOrderLine)
+    .where(inArray(saleOrderLine.orderId, ids))
+  const lineOf = new Map(lines.map((l) => [`${l.orderId}:${l.variantId}`, l]))
+  const productOf = new Map(lines.map((l) => [`${l.orderId}:${l.variantId}`, l.productId]))
+  const photos = await firstPhotosIn(tx, storeId, [...new Set(lines.map((l) => l.productId))])
   const store = await caseStoreIn(tx, storeId, now)
   const items: ReturnToDo[] = []
+  const attends = can(seat, "ventas.atender")
   for (const kase of rows) {
     const original = orders.get(kase.orderId)
     if (!original) continue
+    if (kase.state === "solicitado" && !attends) continue
     const evaluation = await evaluateIn(tx, storeId, kase, original, now, store)
-    const over = kase.exchangeOrderId ? (balances.get(kase.exchangeOrderId)?.overCents ?? 0) : 0
-    const toDo = caseToDoOf(kase, evaluation.check, seat, original, over)
+    const balance = kase.exchangeOrderId ? balances.get(kase.exchangeOrderId) : undefined
+    const toDo = caseToDoOf(
+      kase,
+      evaluation.check,
+      seat,
+      original,
+      balance?.overCents ?? 0,
+      balance?.refundingCents ?? 0,
+    )
     if (!toDo) continue
     // Con la casilla desmarcada, lo que Sofi puede hacer sola no le toca a nadie.
     if (toDo.kind === "aprobar" && evaluation.approver === "sofi") continue
+    const first = kase.returns[0]
+    const product = first ? productOf.get(`${kase.orderId}:${first.variantId}`) : undefined
     items.push({
-      kind: toDo.kind,
-      label: toDo.label,
+      kind: "vuelta",
+      when: "ahora",
       caseId: kase.id,
       orderId: original.id,
+      exchangeId: kase.exchangeOrderId,
       number: pad(original.number),
       customer: original.customerName,
-      text: evaluation.card ?? "",
+      step: toDo.kind,
+      label: toDo.label,
+      title: titleOf(kase, evaluation.check),
+      text:
+        toDoText(kase, toDo, original, store.currency, balance?.overCents ?? 0, (variantId) => {
+          const line = lineOf.get(`${kase.orderId}:${variantId}`)
+          return line ? itemName(line.productName, line.variantName) : null
+        }) ??
+        evaluation.card ??
+        "",
+      photoId: product ? (photos.get(product) ?? null) : null,
       at: kase.updatedAt,
     })
   }
   return items
+}
+
+/* ------------------------------------------------------------------ las vistas previas */
+
+/**
+ * «Pedir un cambio o devolución» antes de guardarlo: lo que dice la política de lo que se está
+ * armando (dentro o fuera, con sus números), lo que Sofi le diría y quién lo aprueba. No guarda nada.
+ */
+export async function previewCaseIn(
+  tx: Db,
+  storeId: string,
+  orderId: string,
+  input: CaseInput,
+  now = new Date(),
+) {
+  const original = await orderIn(tx, storeId, orderId)
+  const store = await caseStoreIn(tx, storeId, now)
+  const policy = policyLines(store.policy)
+  const result = await priceCase(tx, storeId, original, input, {
+    caseId: null,
+    photo: false,
+    today: store.today,
+    timeZone: store.timeZone,
+    now,
+  })
+  if (!result.ok)
+    return {
+      check: null,
+      sofi: null,
+      card: null,
+      problems: result.fields,
+      approver: "persona" as const,
+      policy,
+    }
+  const check = checkPolicy(store.policy, result.priced.facts)
+  const approver: "persona" | "sofi" =
+    store.personApproves || !agentMayApprove(input.kind, check, result.priced.facts.short)
+      ? "persona"
+      : "sofi"
+  const kase = {
+    kind: input.kind,
+    motive: input.motive,
+    way: input.way,
+    agency: input.agency,
+    pickupOn: input.pickupOn,
+    courierId: null,
+    slotStart: null,
+    slotEnd: null,
+  }
+  return {
+    check,
+    sofi: sofiWords(
+      store.policy,
+      check,
+      wordsContextOf(store, original, kase, result.priced, approver === "persona"),
+    ),
+    card: cardText(kase, original, result.priced, check, store.currency),
+    problems: null,
+    approver,
+    policy,
+  }
+}
+
+export const caseNoticeInput = z.object({
+  action: z.enum(["aprobar", "decidir", "recibido", "revision", "devolver"]),
+  pickupOn: caseApproveInput.shape.pickupOn,
+  decision: z.enum(["si", "no"]).nullish(),
+  note: z.string().trim().max(300).nullish(),
+  via: z.enum(["medio", "pasarela"]).nullish(),
+  methodId: z
+    .union([z.uuid(), z.literal("")])
+    .nullish()
+    .transform((value) => value || null),
+})
+
+/**
+ * El aviso que le quedaría a la clienta con lo que la persona va a confirmar («Que Sofi le avise»,
+ * con el texto a la vista): el mismo texto que deja la acción.
+ */
+export async function caseNoticeIn(
+  tx: Db,
+  storeId: string,
+  caseId: string,
+  input: z.infer<typeof caseNoticeInput>,
+  now = new Date(),
+): Promise<{ text: string }> {
+  const kase = await caseIn(tx, storeId, caseId)
+  const original = await orderIn(tx, storeId, kase.orderId)
+  const store = await caseStoreIn(tx, storeId, now)
+  const n = firstName(original.customerName)
+  const { currency } = store
+  if (input.action === "aprobar" || input.action === "decidir") {
+    const evaluation = await evaluateIn(tx, storeId, kase, original, now, store)
+    const check = evaluation.check
+    if (!check) throw caseStateError(kase)
+    if (input.action === "decidir" && input.decision === "no")
+      return { text: rejectedNotice(n, kase, check.outside?.text ?? null) }
+    const pickupOn = input.pickupOn ?? kase.pickupOn
+    const exception = check.inside ? null : (input.note ?? "")
+    return { text: approvedNotice(n, currency, kase, pickupOn, check, exception) }
+  }
+  if (input.action === "recibido") return { text: receivedNotice(n, kase) }
+  const check = kase.terms as PolicyCheck | null
+  const [exchange] = kase.exchangeOrderId
+    ? await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.exchangeOrderId))
+    : []
+  const overCents = exchange ? (await balanceIn(tx, exchange)).overCents : 0
+  if (input.action === "revision") {
+    // Con saldo a favor, lo que sobra queda en su ficha, con su vencimiento según la política.
+    const credit =
+      check?.money === "saldo" &&
+      overCents > 0 &&
+      original.customerId &&
+      (await shownCustomerId(tx, original.customerId))
+        ? { cents: overCents, expiresAt: creditExpiry(now, check.creditMonths) }
+        : null
+    return {
+      text: reviewedNotice(n, currency, store.timeZone, {
+        credit,
+        overCents: credit ? 0 : overCents,
+      }),
+    }
+  }
+  const pending = exchange ? await refundInProgressIn(tx, exchange.id) : null
+  const cents = pending?.amountCents ?? overCents
+  if (input.via === "pasarela")
+    return { text: refundedNotice(n, currency, cents, { gateway: true, method: "" }) }
+  const method = (await refundMethodIn(tx, storeId, original, input.methodId ?? null))?.name
+  return {
+    text: refundedNotice(n, currency, cents, {
+      gateway: false,
+      method: method ?? "tu medio de pago",
+    }),
+  }
 }
 
 /* ------------------------------------------------------------ con la persona de la tienda */
@@ -1951,6 +2355,38 @@ export async function requestCase(
     const kase = await requestCaseIn(tx, storeId, person.userId, orderId, input)
     return caseDetailIn(tx, storeId, kase.id, seat)
   })
+}
+
+export async function previewCase(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  input: CaseInput,
+) {
+  uuidOr404(orderId)
+  return inStore(appDb, person, storeId, "ventas.atender", (tx) =>
+    previewCaseIn(tx, storeId, orderId, input),
+  )
+}
+
+/** El texto del aviso, para quien puede dar ese paso (atender, entregas o devolver el dinero). */
+export async function caseNotice(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  caseId: string,
+  input: z.infer<typeof caseNoticeInput>,
+) {
+  const permission =
+    input.action === "recibido" || input.action === "revision"
+      ? "entregas"
+      : input.action === "devolver"
+        ? "pagos.confirmar"
+        : "ventas.atender"
+  return inStore(appDb, person, storeId, permission, (tx) =>
+    caseNoticeIn(tx, storeId, caseId, input),
+  )
 }
 
 export async function caseDetail(appDb: Db, person: Person, storeId: string, caseId: string) {
@@ -2060,23 +2496,30 @@ export const caseRefundInput = z.object({
    * veces).
    */
   confirmed: z.boolean().default(false),
+  notify: notifyInput,
 })
 
 /** Lo que pide devolver el dinero de un caso: que toque (la política y el saldo único) y el pedido. */
+/**
+ * Lo que se devuelve del pedido del cambio: lo que sobra (el saldo único) y, si la pasarela lo está
+ * devolviendo o no se sabe si lo devolvió, esa devolución en curso (que ya no cuenta como lo que sobra).
+ */
 async function refundableIn(tx: Db, storeId: string, kase: CaseRow) {
   const check = kase.terms as PolicyCheck | null
   if (!kase.exchangeOrderId || !moneyDue(kase, check)) throw caseStateError(kase)
   const exchange = await lockOrder(tx, storeId, kase.exchangeOrderId)
   // Un pedido del cambio anulado no devuelve nada (su saldo todavía diría lo que sobraba).
   if (exchange.state === "anulado") throw caseStateError(kase)
+  const pending = await refundInProgressIn(tx, exchange.id)
   const { overCents } = await balanceIn(tx, exchange)
+  if (pending) return { exchange, overCents, pending }
   if (overCents === 0)
     throw new StoreError(
       409,
       "NOTHING_OVER",
       "Ya no hay nada que devolver en este cambio. Recarga para verlo.",
     )
-  return { exchange, overCents }
+  return { exchange, overCents, pending: null }
 }
 
 /** El pago por la pasarela del pedido entregado: el que se devuelve. */
@@ -2106,6 +2549,7 @@ async function refundedIn(
   kase: CaseRow,
   cents: number,
   via: { gateway: boolean; method: string },
+  notify = true,
 ) {
   const original = await orderIn(tx, storeId, kase.orderId)
   await logStep(tx, kase, actor, "dinero_devuelto", {
@@ -2117,8 +2561,8 @@ async function refundedIn(
     tx,
     original,
     actor,
-    (n, currency) =>
-      `${n}, te devolvimos ${formatMoney(cents, currency)} por ${via.gateway ? "tu tarjeta" : via.method}.${via.gateway ? " En tu tarjeta puede tardar unos días en verse." : ""} ¡Gracias por tu paciencia!`,
+    (n, currency) => refundedNotice(n, currency, cents, via),
+    notify,
   )
   // Lo que se devolvió antes de revisar (si la política lo dice) se cierra al revisar.
   if (kase.state === "revisado") await closeCaseIn(tx, kase, actor, "cerrado")
@@ -2135,6 +2579,32 @@ async function refundedIn(
  *   (se cortó o tardó), no se vuelve a pedir sola: queda «en duda» hasta que la persona mira su panel
  *   y dice que salió (`confirmed`) o la vuelve a pedir.
  */
+/** Lo que la pasarela devolvió (lo dijo ella, o la persona lo vio en su panel): hecho y avisado. */
+async function gatewayRefundDoneIn(
+  tx: Db,
+  storeId: string,
+  actor: string,
+  kase: CaseRow,
+  refund: { id: string; amountCents: number; methodName: string },
+  ref: string | null,
+  notify?: boolean,
+) {
+  await settleRefundIn(tx, storeId, actor, refund.id, { kind: "hecha", ref })
+  await tx
+    .update(returnCase)
+    .set({ refundAttempt: null, refundAttemptNote: null, updatedAt: new Date() })
+    .where(eq(returnCase.id, kase.id))
+  await refundedIn(
+    tx,
+    storeId,
+    actor,
+    kase,
+    refund.amountCents,
+    { gateway: true, method: refund.methodName },
+    notify,
+  )
+}
+
 export async function refundCase(
   appDb: Db,
   person: Person,
@@ -2147,58 +2617,44 @@ export async function refundCase(
   if (input.via === "medio" || input.confirmed)
     return inStore(appDb, person, storeId, "pagos.confirmar", async (tx, seat) => {
       const kase = await caseIn(tx, storeId, caseId, true)
-      if (
-        input.via === "medio" &&
-        (kase.refundAttempt === "enviando" || kase.refundAttempt === "en_duda")
-      )
+      const { exchange, overCents, pending } = await refundableIn(tx, storeId, kase)
+      if (input.confirmed) {
+        // En duda y en su panel se ve que salió: lo que estaba en curso queda hecho, sin pedirlo otra vez.
+        if (kase.refundAttempt !== "en_duda" || !pending)
+          throw new StoreError(
+            409,
+            "CASE_STATE",
+            "Esta devolución no está en duda. Recarga para verla.",
+          )
+        await gatewayRefundDoneIn(tx, storeId, person.userId, kase, pending, null, input.notify)
+        return caseDetailIn(tx, storeId, caseId, seat, now)
+      }
+      // La pasarela lo está devolviendo, o no se sabe si lo devolvió: no se devuelve también a mano.
+      if (pending)
         throw new StoreError(
           409,
           "REFUND_PENDING",
           "La pasarela está devolviendo este dinero, o no se sabe si lo devolvió: míralo en tu panel antes de devolverlo tú.",
         )
-      if (input.confirmed && kase.refundAttempt !== "en_duda")
-        throw new StoreError(
-          409,
-          "CASE_STATE",
-          "Esta devolución no está en duda. Recarga para verla.",
-        )
-      const { exchange, overCents } = await refundableIn(tx, storeId, kase)
-      const payment = input.confirmed ? await gatewayPaymentIn(tx, kase.orderId) : null
-      if (input.confirmed && !payment) throw caseStateError(kase)
-      await recordRefundIn(
+      const { methodName } = await recordRefundIn(tx, storeId, person.userId, exchange.id, {
+        amountCents: overCents,
+        methodId: input.methodId,
+      })
+      await refundedIn(
         tx,
         storeId,
         person.userId,
-        exchange.id,
-        { amountCents: overCents, methodId: input.methodId },
-        payment
-          ? {
-              provider: payment.provider as PaymentLinkProvider,
-              ref: null,
-              methodName: payment.methodName,
-              methodType: payment.methodType,
-            }
-          : null,
+        kase,
+        overCents,
+        { gateway: false, method: methodName },
+        input.notify,
       )
-      if (payment)
-        await tx
-          .update(returnCase)
-          .set({ refundAttempt: null, refundAttemptNote: null, updatedAt: new Date() })
-          .where(eq(returnCase.id, kase.id))
-      const [refund] = await tx
-        .select({ method: orderRefund.methodName })
-        .from(orderRefund)
-        .where(eq(orderRefund.orderId, exchange.id))
-        .orderBy(desc(orderRefund.createdAt))
-        .limit(1)
-      await refundedIn(tx, storeId, person.userId, kase, overCents, {
-        gateway: Boolean(payment),
-        method: refund?.method ?? "su medio",
-      })
       return caseDetailIn(tx, storeId, caseId, seat, now)
     })
 
-  // Con la pasarela: lo que se pide, en su transacción; la llamada, fuera.
+  // Con la pasarela: lo que se pide queda en el libro del dinero «en curso», en su transacción; la
+  // llamada va fuera. La clave es la de esa fila: la misma mientras está en duda (Mercado Pago no
+  // devuelve dos veces), una nueva después de un no (con la misma repetiría el no guardado).
   const prepared = await inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
     const kase = await caseIn(tx, storeId, caseId, true)
     if (
@@ -2207,7 +2663,7 @@ export async function refundCase(
       now.getTime() - kase.refundAttemptAt.getTime() < 10 * 60_000
     )
       throw new StoreError(409, "REFUND_PENDING", "La pasarela ya está devolviendo este dinero.")
-    const { exchange, overCents } = await refundableIn(tx, storeId, kase)
+    const { exchange, overCents, pending } = await refundableIn(tx, storeId, kase)
     const payment = await gatewayPaymentIn(tx, kase.orderId)
     if (!payment?.providerRef)
       throw new StoreError(
@@ -2224,34 +2680,41 @@ export async function refundCase(
         "LINK_NOT_CONNECTED",
         "La pasarela no puede devolverlo ahora: devuélvelo desde tu panel de Mercado Pago y toca «Ya lo devolví».",
       )
-    // Cada intento lleva su clave: la misma si el anterior quedó en duda (Mercado Pago no devuelve
-    // dos veces), una nueva si fue un no (con la misma, repetiría el no guardado).
-    const again = kase.refundAttempt === "en_duda" || kase.refundAttempt === "enviando"
-    const attemptAt = again && kase.refundAttemptAt ? kase.refundAttemptAt : now
+    const refund =
+      pending ??
+      (await recordRefundIn(
+        tx,
+        storeId,
+        person.userId,
+        exchange.id,
+        { amountCents: overCents, methodId: null },
+        {
+          provider,
+          ref: null,
+          methodName: payment.methodName,
+          methodType: payment.methodType,
+        },
+        { inProgress: true },
+      ))
     await tx
       .update(returnCase)
       .set({
         refundAttempt: "enviando",
-        refundAttemptAt: attemptAt,
+        refundAttemptAt: now,
         refundAttemptNote: null,
         updatedAt: new Date(),
       })
       .where(eq(returnCase.id, kase.id))
-    await logStep(tx, kase, person.userId, "devolucion_pedida", { monto: overCents })
+    await logStep(tx, kase, person.userId, "devolucion_pedida", { monto: refund.amountCents })
     const { currency } = await storeRow(tx, storeId)
     return {
-      exchangeId: exchange.id,
-      overCents,
+      refundId: refund.id,
+      amountCents: refund.amountCents,
       currency,
-      provider,
       secretsKey: link.secretsKey,
       refund: adapter.refund.bind(adapter),
-      key: `gestoria-devolucion-${caseId}-${attemptAt.getTime()}`,
-      payment: {
-        ref: payment.providerRef,
-        methodName: payment.methodName,
-        methodType: payment.methodType,
-      },
+      paymentRef: payment.providerRef,
+      methodName: payment.methodName,
       sealed: await linkTokenIn(tx, storeId),
     }
   })
@@ -2260,10 +2723,10 @@ export async function refundCase(
     const token = openSecret(prepared.secretsKey, storeId, prepared.sealed)
     // Si el proveedor ya no reconoce el token, la pasarela queda «sin permiso» (`withLinkToken`).
     result = await withLinkToken(link, storeId, prepared.sealed, () =>
-      prepared.refund(token, prepared.payment.ref, {
-        amountCents: prepared.overCents,
+      prepared.refund(token, prepared.paymentRef, {
+        amountCents: prepared.amountCents,
         currency: prepared.currency,
-        idempotencyKey: prepared.key,
+        idempotencyKey: `gestoria-devolucion-${prepared.refundId}`,
       }),
     )
   } catch (error) {
@@ -2275,31 +2738,34 @@ export async function refundCase(
   }
   return inStore(appDb, person, storeId, "pagos.confirmar", async (tx, seat) => {
     const kase = await caseIn(tx, storeId, caseId, true)
+    // Mientras tanto otra persona pudo darla por hecha («Ya salió»): entonces no hay nada que anotar.
+    const [row] = await tx
+      .select({ status: orderRefund.status })
+      .from(orderRefund)
+      .where(eq(orderRefund.id, prepared.refundId))
+    if (row?.status !== "en_curso") return caseDetailIn(tx, storeId, caseId, seat, now)
     if (result.kind === "hecha") {
-      // El dinero ya salió: se anota aunque entre medio alguien haya anotado otra devolución.
-      await recordRefundIn(
+      // El dinero ya salió: lo que estaba en curso queda hecho, con su número de devolución.
+      await gatewayRefundDoneIn(
         tx,
         storeId,
         person.userId,
-        prepared.exchangeId,
-        { amountCents: prepared.overCents, methodId: null },
+        kase,
         {
-          provider: prepared.provider,
-          ref: result.ref,
-          methodName: prepared.payment.methodName,
-          methodType: prepared.payment.methodType,
+          id: prepared.refundId,
+          amountCents: prepared.amountCents,
+          methodName: prepared.methodName,
         },
-        { strict: false },
+        result.ref,
+        input.notify,
       )
-      await tx
-        .update(returnCase)
-        .set({ refundAttempt: null, refundAttemptNote: null, updatedAt: new Date() })
-        .where(eq(returnCase.id, kase.id))
-      await refundedIn(tx, storeId, person.userId, kase, prepared.overCents, {
-        gateway: true,
-        method: prepared.payment.methodName,
-      })
     } else {
+      // Un no: deja de estar en curso (y lo que sobra vuelve a faltar devolver). En duda: sigue en
+      // curso, sin pedirse solo otra vez.
+      if (result.kind === "rechazada")
+        await settleRefundIn(tx, storeId, person.userId, prepared.refundId, {
+          kind: "rechazada",
+        })
       await tx
         .update(returnCase)
         .set({

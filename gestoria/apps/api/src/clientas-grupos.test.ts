@@ -29,6 +29,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { ARGOS_ACTOR, SOFI_ACTOR, withAgent } from "./agente.js"
 import { createApp } from "./app.js"
+import { createExchangeIn, exchangeInput } from "./cambios.js"
 import { recalculateStore, runNightlyProfiles } from "./clientas-grupos.js"
 import { addDays, dayIn, startOfDay } from "./hora.js"
 import { addReceiptIn, createOrderIn, orderInput } from "./pedidos.js"
@@ -737,19 +738,30 @@ describe("lo que la lista cuenta", () => {
     const done = await call("lucia", "POST", `${base}/pedidos/${orderId}/entregado`, body)
     expect(done.json.order?.state).toBe("entregado")
   }
-  /** Un cambio del pedido entregado, con el envío a cuenta de la tienda. */
-  const exchange = async (orderId: string, body: Json) => {
-    const created = await call("lucia", "POST", `${base}/pedidos/${orderId}/cambio`, {
-      reason: "Le quedó chica",
-      deliveryMethodId: ids.reparto,
-      zone: "Surco",
-      storePaysDelivery: true,
-      address: "Av. Primavera 123",
-      ...body,
-    })
-    expect(created.status).toBe(201)
-    return created.json.order as Json
-  }
+  /**
+   * Un cambio del pedido entregado, con el envío a cuenta de la tienda: el pedido del cambio de
+   * siempre (`createExchangeIn`, el que arma cada caso), también encadenado como los de antes.
+   */
+  const exchange = async (orderId: string, body: Json) =>
+    (await withPerson(
+      db.appDb,
+      { userId: "u-lucia", email: people.lucia.email, storeId },
+      (tx: Db) =>
+        createExchangeIn(
+          tx,
+          storeId,
+          "u-lucia",
+          orderId,
+          exchangeInput.parse({
+            reason: "Le quedó chica",
+            deliveryMethodId: ids.reparto,
+            zone: "Surco",
+            storePaysDelivery: true,
+            address: "Av. Primavera 123",
+            ...body,
+          }),
+        ),
+    )) as unknown as Json
   const totalOf = async (orderId: string) =>
     (
       await db.ownerDb

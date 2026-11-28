@@ -1,0 +1,6 @@
+-- Dinero: lo que la pasarela está devolviendo entra al libro del dinero como «en curso»
+-- (`order_refund.status`, una a la vez por pedido). Las reglas y el saldo único, en 0087.
+ALTER TABLE "order_refund" DROP CONSTRAINT "order_refund_source_check";--> statement-breakpoint
+ALTER TABLE "order_refund" ADD COLUMN "status" text DEFAULT 'hecha' NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "order_refund_en_curso_uidx" ON "order_refund" USING btree ("order_id") WHERE status = 'en_curso';--> statement-breakpoint
+ALTER TABLE "order_refund" ADD CONSTRAINT "order_refund_source_check" CHECK (("order_refund"."provider_ref" is null or "order_refund"."provider" is not null) and ("order_refund"."credit_id" is null or "order_refund"."provider" is null) and ("order_refund"."provider_ref" is null or char_length("order_refund"."provider_ref") between 1 and 80) and status IN ('en_curso','hecha','rechazada') and ("order_refund"."status" <> 'en_curso' or ("order_refund"."provider" is not null and "order_refund"."provider_ref" is null)));

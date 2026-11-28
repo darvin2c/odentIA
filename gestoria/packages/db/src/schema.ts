@@ -1493,6 +1493,9 @@ export const orderPayment = pgTable(
  * menos, una devolución o un pago doble), con su medio, quién lo devolvió y cuándo. gestorIA no
  * mueve el dinero: anota lo que la persona devolvió desde su app. Solo se agrega.
  */
+export const REFUND_STATUSES = ["en_curso", "hecha", "rechazada"] as const
+export type RefundStatus = (typeof REFUND_STATUSES)[number]
+
 export const orderRefund = pgTable(
   "order_refund",
   {
@@ -1511,6 +1514,12 @@ export const orderRefund = pgTable(
     /** Lo que devolvió la pasarela sola: el proveedor y su número de devolución. */
     provider: text("provider").$type<PaymentLinkProvider>(),
     providerRef: text("provider_ref"),
+    /**
+     * «en_curso»: la pasarela lo está devolviendo, o no se sabe si lo devolvió (el saldo único ya no
+     * dice que falta devolverlo, ni que se devolvió). «hecha»: salió. «rechazada»: no salió (queda en
+     * la historia, sin contar). Lo anotado a mano y el saldo a favor nacen hechos.
+     */
+    status: text("status").$type<RefundStatus>().notNull().default("hecha"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1518,8 +1527,10 @@ export const orderRefund = pgTable(
     check("order_refund_amount_check", sql`${table.amountCents} > 0`),
     check(
       "order_refund_source_check",
-      sql`(${table.provider} is null) = (${table.providerRef} is null) and (${table.creditId} is null or ${table.provider} is null) and (${table.providerRef} is null or char_length(${table.providerRef}) between 1 and 80)`,
+      sql`(${table.providerRef} is null or ${table.provider} is not null) and (${table.creditId} is null or ${table.provider} is null) and (${table.providerRef} is null or char_length(${table.providerRef}) between 1 and 80) and ${inList("status", REFUND_STATUSES)} and (${table.status} <> 'en_curso' or (${table.provider} is not null and ${table.providerRef} is null))`,
     ),
+    // Una devolución por la pasarela en curso a la vez por pedido.
+    uniqueIndex("order_refund_en_curso_uidx").on(table.orderId).where(sql`status = 'en_curso'`),
     foreignKey({
       name: "order_refund_credit_fkey",
       columns: [table.storeId, table.creditId],
@@ -1627,7 +1638,8 @@ export const cashHandoverPayment = pgTable(
  * corre con los permisos de quien la lee (`security_invoker`): cada tienda ve solo lo suyo, con
  * las reglas de sus tablas. Se crea a mano en `0016_el_saldo_y_el_pago_en_partes.sql` y suma lo
  * devuelto en `0032_el_dinero_devuelto.sql`; los cargos (el viaje que no se entregó), en
- * `0086_el_pago_al_recibir.sql`: falta cobrar = total + cargos − pagado − por confirmar.
+ * `0092_el_cargo_del_viaje_y_el_cierre.sql` (sin los perdonados desde `0094_perdonar_el_cargo.sql`):
+ * falta cobrar = total + cargos − pagado − por confirmar.
  */
 export const orderBalance = pgView("order_balance", {
   orderId: uuid("order_id").notNull(),
@@ -1640,6 +1652,8 @@ export const orderBalance = pgView("order_balance", {
   paid: boolean("paid").notNull(),
   /** Lo que la tienda devolvió. */
   refundedCents: integer("refunded_cents").notNull(),
+  /** Lo que la pasarela está devolviendo (o no se sabe si devolvió): ni falta ni se devolvió. */
+  refundingCents: integer("refunding_cents").notNull(),
   /**
    * Los cargos que se cobran (`order_charge`: el viaje que no se entregó), sin los perdonados
    * (`order_charge_waiver`); 0 si se anuló, porque un pedido anulado no cobra su cargo. No son
@@ -3138,11 +3152,13 @@ export const conversationTopic = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     closedBy: text("closed_by"),
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    /** Lo que se resolvió, en palabras de quien cierra el tema. */
+    resolution: text("resolution"),
   },
   (table) => [
     check(
       "conversation_topic_texts_check",
-      sql`char_length(btrim(${table.reason})) between 3 and 200 and (${table.said} is null or char_length(${table.said}) between 1 and 500) and (${table.closedAt} is null) = (${table.closedBy} is null)`,
+      sql`char_length(btrim(${table.reason})) between 3 and 200 and (${table.said} is null or char_length(${table.said}) between 1 and 500) and (${table.closedAt} is null) = (${table.closedBy} is null) and (${table.closedAt} is null) = (${table.resolution} is null) and (${table.resolution} is null or char_length(btrim(${table.resolution})) between 3 and 300)`,
     ),
     foreignKey({
       name: "conversation_topic_conversation_fkey",

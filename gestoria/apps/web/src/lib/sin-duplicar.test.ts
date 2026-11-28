@@ -58,3 +58,35 @@ describe("gestorIA no repite las piezas comunes", () => {
       expect(found, `Usa ${instead} de @odentia/ui-patterns`).toEqual([])
     })
 })
+
+/**
+ * Lo que pasó al cajón «pedido + lo que toca» (lienzo de Pedidos, tableros 10 y 11): pedir un cambio
+ * o una devolución, sus pasos y el dinero devuelto se hacen solo ahí (`pedido/vuelta.tsx`,
+ * `pedido/acciones.tsx`). No vuelve una segunda forma de hacer lo mismo.
+ */
+const MOVED: { pattern: RegExp; instead: string }[] = [
+  {
+    pattern: /\bfunction\s+(ExchangeSheet|ExchangeAction)\b|<Exchange(Sheet|Action)\b/,
+    instead: "«Pedir un cambio o devolución» del cajón (pedido/vuelta.tsx)",
+  },
+  {
+    pattern: /\bfunction\s+(RefundDialog|RefundAction)\b|<Refund(Dialog|Action)\b/,
+    instead: "«Anotar la devolución» del cajón (hacer=devolucion)",
+  },
+  { pattern: /cambio\/calcular|\/cambio`/, instead: "…/vueltas/vista y …/vueltas" },
+  { pattern: /\bfunction\s+useOrderAction\b/, instead: "useDeliveryAction (entregas.tsx)" },
+]
+
+describe("los cambios y devoluciones tienen una sola forma", () => {
+  it("ya no hay una pantalla aparte de cambios", () => {
+    expect(Object.keys(web).filter((file) => file.endsWith("/cambios.tsx"))).toEqual([])
+  })
+
+  for (const { pattern, instead } of MOVED)
+    it(`no vuelve ${pattern.source.slice(0, 40)}…`, () => {
+      const found = Object.entries(web)
+        .filter(([, source]) => pattern.test(source))
+        .map(([file]) => file)
+      expect(found, `Usa ${instead}`).toEqual([])
+    })
+})

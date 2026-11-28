@@ -105,7 +105,13 @@ import { openSecret } from "./secretos.js"
 import { availableOf, HOLD_MS, heldIn, holdUntil } from "./separar.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
 import { inStore, StoreError } from "./tiendas.js"
-import { arrivedIn, cancelCaseOfExchangeIn, caseOfExchangeIn, casesOfOrderIn } from "./vueltas.js"
+import {
+  arrivedIn,
+  cancelCaseOfExchangeIn,
+  caseOfExchangeIn,
+  casesOfOrderIn,
+  rowCasesIn,
+} from "./vueltas.js"
 
 /**
  * Los pedidos de una tienda (paso B4 del lienzo B, tableros 2, 5 y 14): armarlos, cobrarlos y
@@ -1446,11 +1452,17 @@ export async function listOrders(
 
     // «Te toca» de los pedidos (decisión 14): lo que necesita a quien mira, de la misma función que
     // Inicio (`toDoIn`), solo lo de un pedido. Cada fila lleva lo suyo: su botón abre el cajón.
+    // También los cambios, devoluciones y reclamos (un reclamo sin pedido va solo en el encabezado).
     const toDo = (await toDoIn(tx, storeId, seat, today, "pedidos")).filter(
-      (item): item is Extract<ToDoItem, { orderId: string }> => "orderId" in item,
+      (item) => "orderId" in item,
     )
-    const toDoBy = new Map<string, (typeof toDo)[number]>()
-    for (const item of toDo) if (!toDoBy.has(item.orderId)) toDoBy.set(item.orderId, item)
+    const toDoBy = new Map<string, ToDoItem>()
+    for (const item of toDo)
+      if ("orderId" in item && item.orderId && !toDoBy.has(item.orderId))
+        toDoBy.set(item.orderId, item)
+    // El caso de cada fila (el del entregado o el del pedido del cambio): su etapa, para la vista
+    // «Cambios y devoluciones».
+    const caseBy = await rowCasesIn(tx, ids)
     return {
       /** El día de hoy en la tienda: con él se dice «hoy», «mañana» o «ayer». */
       today,
@@ -1484,6 +1496,8 @@ export async function listOrders(
           change: changeOf(row.paysWithCents, doorCentsOf(row, balance.dueCents)),
           /** Lo que le toca a quien mira en este pedido (su botón en la lista), o null. */
           toDo: toDoBy.get(row.id) ?? null,
+          /** Su cambio o su devolución (el más nuevo), con su etapa; null si no tiene. */
+          returnCase: caseBy.get(row.id) ?? null,
         }
       }),
       /** Lo de la lista de antes: cuántos hay en cada una de sus pestañas. */
@@ -1638,7 +1652,7 @@ export async function orderDetailIn(
     storeId,
     lines.map((l) => l.productId),
   )
-  const { storeId: _s, linkRef: _r, paymentMethodId: _p, conversationId: _c, ...rest } = order
+  const { storeId: _s, linkRef: _r, conversationId: _c, ...rest } = order
   // El link solo se ofrece a un pedido por pagar, con la pasarela cobrando de verdad. En modo
   // prueba, el pedido lo dice (y se cobra con captura o al recibir).
   const link = order.state === "por_pagar" ? await linkStateIn(tx, storeId) : null
@@ -1690,18 +1704,20 @@ export async function orderDetailIn(
     order.state === "entregado" && !order.test
       ? await returnableIn(tx, storeId, order.id, lines)
       : []
-  // El dinero que la tienda devolvió de lo que sobra, con su medio y quién lo hizo.
+  // El dinero que la tienda devolvió de lo que sobra, con su medio y quién lo hizo; lo que la
+  // pasarela está devolviendo va con su estado («en_curso»). Lo que la pasarela rechazó no se muestra.
   const refunds = await tx
     .select({
       id: orderRefund.id,
       amountCents: orderRefund.amountCents,
       methodName: orderRefund.methodName,
+      status: orderRefund.status,
       createdAt: orderRefund.createdAt,
       createdByName: accountCopy.name,
     })
     .from(orderRefund)
     .leftJoin(accountCopy, eq(accountCopy.userId, orderRefund.createdBy))
-    .where(eq(orderRefund.orderId, order.id))
+    .where(and(eq(orderRefund.orderId, order.id), ne(orderRefund.status, "rechazada")))
     .orderBy(asc(orderRefund.createdAt))
   const slot = slotOf(order)
   const courierName = order.courierId
@@ -1782,7 +1798,17 @@ export async function orderDetailIn(
     /** «Se lo di a…»: quién lo empacó. */
     packedByName: order.packedBy ? (actorNames.get(order.packedBy) ?? null) : null,
     /** Lo que le toca a quien lo mira (el botón principal), de la misma función que «Te toca». */
-    toDo: seat ? await orderToDoIn(tx, storeId, order.id, seat, today, stockPending) : null,
+    toDo: seat
+      ? await orderToDoIn(
+          tx,
+          storeId,
+          order.id,
+          seat,
+          today,
+          stockPending,
+          cases.some((c) => c.state !== "cerrado" && c.state !== "rechazado"),
+        )
+      : null,
     /** Su franja, «9–13 h»; null: sin franja. */
     slot: slot ? { ...slot, label: slotLabel(slot) } : null,
     /** Quién lo lleva. */
@@ -1908,7 +1934,7 @@ async function chatQuotesIn(
 }
 
 /** La primera foto de cada producto (la de su posición más baja), por su id. */
-async function firstPhotosIn(
+export async function firstPhotosIn(
   tx: Db,
   storeId: string,
   productIds: string[],
@@ -3224,7 +3250,8 @@ export async function changeOrderIn(
     ...(linkGone ? { linkAnterior: true } : {}),
     ...unpackOf(order).detail,
   })
-  // Con «Que Sofi le avise» (decisión 31): el total nuevo. Sin marcar, a la clienta no le llega nada.
+  // Con «Que Sofi le avise» (decisión 31): el total nuevo (con su saldo a favor). Sin marcar, a la
+  // clienta no le llega nada.
   const notice =
     totalCents !== order.totalCents && (input.notify ?? true)
       ? await notifyCustomer(tx, { ...order, totalCents }, actorUserId, currency, "cambiado", {
@@ -3866,7 +3893,7 @@ export async function cancelOrderIn(
   const [refunded] = await tx
     .select({ id: orderRefund.id })
     .from(orderRefund)
-    .where(eq(orderRefund.orderId, orderId))
+    .where(and(eq(orderRefund.orderId, orderId), ne(orderRefund.status, "rechazada")))
     .limit(1)
   if (refunded)
     throw new StoreError(

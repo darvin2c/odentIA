@@ -1,6 +1,6 @@
 {
-  "id": "01e5a1ff-8674-4a5e-90a1-404dd08da9b2",
-  "prevId": "db1990cd-40cc-488d-8c32-916a6a3491e9",
+  "id": "b5942269-4384-479c-bcf5-b8a57b9bc82a",
+  "prevId": "6fb56f16-850d-433c-919f-d333b4e4c082",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -416,20 +416,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "pos_cents": {
-          "name": "pos_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "wallet_cents": {
-          "name": "wallet_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "note": {
           "name": "note",
           "type": "text",
@@ -518,7 +504,7 @@
       "checkConstraints": {
         "cash_handover_amounts_check": {
           "name": "cash_handover_amounts_check",
-          "value": "\"cash_handover\".\"expected_cents\" >= 0 and \"cash_handover\".\"received_cents\" >= 0 and \"cash_handover\".\"pos_cents\" >= 0 and \"cash_handover\".\"wallet_cents\" >= 0"
+          "value": "\"cash_handover\".\"expected_cents\" > 0 and \"cash_handover\".\"received_cents\" >= 0"
         },
         "cash_handover_note_check": {
           "name": "cash_handover_note_check",
@@ -1342,6 +1328,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "resolution": {
+          "name": "resolution",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1421,7 +1413,7 @@
       "checkConstraints": {
         "conversation_topic_texts_check": {
           "name": "conversation_topic_texts_check",
-          "value": "char_length(btrim(\"conversation_topic\".\"reason\")) between 3 and 200 and (\"conversation_topic\".\"said\" is null or char_length(\"conversation_topic\".\"said\") between 1 and 500) and (\"conversation_topic\".\"closed_at\" is null) = (\"conversation_topic\".\"closed_by\" is null)"
+          "value": "char_length(btrim(\"conversation_topic\".\"reason\")) between 3 and 200 and (\"conversation_topic\".\"said\" is null or char_length(\"conversation_topic\".\"said\") between 1 and 500) and (\"conversation_topic\".\"closed_at\" is null) = (\"conversation_topic\".\"closed_by\" is null) and (\"conversation_topic\".\"closed_at\" is null) = (\"conversation_topic\".\"resolution\" is null) and (\"conversation_topic\".\"resolution\" is null or char_length(btrim(\"conversation_topic\".\"resolution\")) between 3 and 300)"
         }
       },
       "isRLSEnabled": false
@@ -2543,259 +2535,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.order_charge": {
-      "name": "order_charge",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_cents": {
-          "name": "amount_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "order_charge_event_uidx": {
-          "name": "order_charge_event_uidx",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "order_charge_order_idx": {
-          "name": "order_charge_order_idx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "order_charge_order_fkey": {
-          "name": "order_charge_order_fkey",
-          "tableFrom": "order_charge",
-          "columnsFrom": [
-            "store_id",
-            "order_id"
-          ],
-          "tableTo": "sale_order",
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "order_charge_event_fkey": {
-          "name": "order_charge_event_fkey",
-          "tableFrom": "order_charge",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "tableTo": "order_event",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "order_charge_check": {
-          "name": "order_charge_check",
-          "value": "kind IN ('viaje') and \"order_charge\".\"amount_cents\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.order_charge_waiver": {
-      "name": "order_charge_waiver",
-      "schema": "",
-      "columns": {
-        "charge_id": {
-          "name": "charge_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "order_charge_waiver_event_uidx": {
-          "name": "order_charge_waiver_event_uidx",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "order_charge_waiver_charge_fkey": {
-          "name": "order_charge_waiver_charge_fkey",
-          "tableFrom": "order_charge_waiver",
-          "columnsFrom": [
-            "charge_id"
-          ],
-          "tableTo": "order_charge",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "order_charge_waiver_order_fkey": {
-          "name": "order_charge_waiver_order_fkey",
-          "tableFrom": "order_charge_waiver",
-          "columnsFrom": [
-            "store_id",
-            "order_id"
-          ],
-          "tableTo": "sale_order",
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "order_charge_waiver_event_fkey": {
-          "name": "order_charge_waiver_event_fkey",
-          "tableFrom": "order_charge_waiver",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "tableTo": "order_event",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "order_charge_waiver_reason_check": {
-          "name": "order_charge_waiver_reason_check",
-          "value": "length(btrim(\"order_charge_waiver\".\"reason\")) between 3 and 300"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.order_event": {
       "name": "order_event",
       "schema": "",
@@ -2936,7 +2675,7 @@
       "checkConstraints": {
         "order_event_action_check": {
           "name": "order_event_action_check",
-          "value": "action IN ('creado','link','comprobante','pago_confirmado','pago_no_coincide','pago_link','salio','entregado','anulado','aviso','cambiado','no_entregado','reprogramado','pago_deshecho','repartidor','envio','cambio','dinero_devuelto','preparando','empacado','empaque_deshecho','cobro_resto','vuelta','paga_con','en_tienda','cobro_antes','cargo_perdonado')"
+          "value": "action IN ('creado','link','comprobante','pago_confirmado','pago_no_coincide','pago_link','salio','entregado','anulado','aviso','cambiado','no_entregado','reprogramado','pago_deshecho','repartidor','envio','cambio','dinero_devuelto','preparando','empacado','empaque_deshecho','cobro_resto','vuelta','paga_con','en_tienda','cobro_antes')"
         }
       },
       "isRLSEnabled": false
@@ -3258,6 +2997,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'hecha'"
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -3273,6 +3019,22 @@
         }
       },
       "indexes": {
+        "order_refund_en_curso_uidx": {
+          "name": "order_refund_en_curso_uidx",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "status = 'en_curso'",
+          "concurrently": false
+        },
         "order_refund_provider_uidx": {
           "name": "order_refund_provider_uidx",
           "columns": [
@@ -3386,7 +3148,7 @@
         },
         "order_refund_source_check": {
           "name": "order_refund_source_check",
-          "value": "(\"order_refund\".\"provider\" is null) = (\"order_refund\".\"provider_ref\" is null) and (\"order_refund\".\"credit_id\" is null or \"order_refund\".\"provider\" is null) and (\"order_refund\".\"provider_ref\" is null or char_length(\"order_refund\".\"provider_ref\") between 1 and 80)"
+          "value": "(\"order_refund\".\"provider_ref\" is null or \"order_refund\".\"provider\" is not null) and (\"order_refund\".\"credit_id\" is null or \"order_refund\".\"provider\" is null) and (\"order_refund\".\"provider_ref\" is null or char_length(\"order_refund\".\"provider_ref\") between 1 and 80) and status IN ('en_curso','hecha','rechazada') and (\"order_refund\".\"status\" <> 'en_curso' or (\"order_refund\".\"provider\" is not null and \"order_refund\".\"provider_ref\" is null))"
         },
         "order_refund_method_check": {
           "name": "order_refund_method_check",
@@ -8846,6 +8608,12 @@
         },
         "refunded_cents": {
           "name": "refunded_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refunding_cents": {
+          "name": "refunding_cents",
           "type": "integer",
           "primaryKey": false,
           "notNull": true

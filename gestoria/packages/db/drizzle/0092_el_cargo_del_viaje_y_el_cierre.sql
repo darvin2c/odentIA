@@ -24,11 +24,12 @@ ALTER TABLE "order_charge" ADD CONSTRAINT "order_charge_event_fkey" FOREIGN KEY 
 CREATE UNIQUE INDEX "order_charge_event_uidx" ON "order_charge" USING btree ("event_id");--> statement-breakpoint
 CREATE INDEX "order_charge_order_idx" ON "order_charge" USING btree ("order_id","created_at");--> statement-breakpoint
 ALTER TABLE "cash_handover" ADD CONSTRAINT "cash_handover_amounts_check" CHECK ("cash_handover"."expected_cents" >= 0 and "cash_handover"."received_cents" >= 0 and "cash_handover"."pos_cents" >= 0 and "cash_handover"."wallet_cents" >= 0);--> statement-breakpoint
--- El saldo único (ADR 0222) con los cargos: falta cobrar = total + cargos − pagado − por confirmar,
--- nunca menos de 0 y 0 si se anuló. «Pagado»: no debe nada (tampoco sus cargos) y todo lo que entró
--- está confirmado. Lo pagado que pasa del total y sus cargos sobra. Un pedido anulado no cobra su
--- cargo: lo que sobra se mide contra su total, como antes. La columna nueva va al final, como pide
--- Postgres para reemplazar una vista.
+-- El saldo único (ADR 0222) con los cargos, sobre el de `0087_reglas_dinero_en_curso.sql` (lo devuelto
+-- es lo hecho; lo que la pasarela está devolviendo, aparte): falta cobrar = total + cargos − pagado −
+-- por confirmar, nunca menos de 0 y 0 si se anuló. «Pagado»: no debe nada (tampoco sus cargos) y todo
+-- lo que entró está confirmado. Lo pagado que pasa del total y sus cargos sobra. Un pedido anulado no
+-- cobra su cargo: lo que sobra se mide contra su total, como antes. La columna nueva va al final, como
+-- pide Postgres para reemplazar una vista.
 CREATE OR REPLACE VIEW "order_balance" WITH (security_invoker = true) AS
 SELECT
   s.order_id,
@@ -38,11 +39,12 @@ SELECT
   s.pending_cents,
   CASE WHEN s.state = 'anulado' THEN 0
     ELSE greatest(s.total_cents + s.charges_cents - (s.confirmed_cents - s.refunded_cents) - s.pending_cents, 0) END AS due_cents,
-  greatest(s.confirmed_cents - s.refunded_cents - s.total_cents
+  greatest(s.confirmed_cents - s.refunded_cents - s.refunding_cents - s.total_cents
     - CASE WHEN s.state = 'anulado' THEN 0 ELSE s.charges_cents END, 0) AS over_cents,
   (s.state <> 'anulado' AND s.pending_cents = 0
     AND s.confirmed_cents - s.refunded_cents >= s.total_cents + s.charges_cents) AS paid,
   s.refunded_cents,
+  s.refunding_cents,
   CASE WHEN s.state = 'anulado' THEN 0 ELSE s.charges_cents END AS charges_cents
 FROM (
   SELECT
@@ -55,7 +57,9 @@ FROM (
     coalesce((SELECT sum(p.amount_cents) FROM "order_payment" p
       WHERE p.order_id = o.id AND p.store_id = o.store_id AND p.status = 'por_confirmar'), 0)::integer AS pending_cents,
     coalesce((SELECT sum(r.amount_cents) FROM "order_refund" r
-      WHERE r.order_id = o.id AND r.store_id = o.store_id), 0)::integer AS refunded_cents,
+      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'hecha'), 0)::integer AS refunded_cents,
+    coalesce((SELECT sum(r.amount_cents) FROM "order_refund" r
+      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'en_curso'), 0)::integer AS refunding_cents,
     coalesce((SELECT sum(c.amount_cents) FROM "order_charge" c
       WHERE c.order_id = o.id AND c.store_id = o.store_id), 0)::integer AS charges_cents
   FROM "sale_order" o

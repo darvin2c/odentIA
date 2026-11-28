@@ -67,6 +67,7 @@ import {
   addToTopic,
   deliveredLinesIn,
   noteComplaint,
+  orderOf,
   RETURN_DESCRIPTIONS,
   RETURN_SCHEMAS,
   readPolicy,
@@ -305,6 +306,11 @@ export function bargainProblem(
 
 export interface SofiToolContext {
   appDb: Db
+  /**
+   * La base del sistema (su dueño): arma el pedido del cambio que Sofi aprobó sola, justo después
+   * de su transacción (la base no la deja a ella). Sin ella (pruebas), lo arma la vuelta.
+   */
+  systemDb?: Db
   storeId: string
   conversationId: string
   /** La conversación de prueba: sus pedidos son de prueba. */
@@ -841,14 +847,6 @@ async function sameOrderIn(
       )
     }) ?? null
   )
-}
-
-/** Un pedido de esta conversación por su número («0147»); si no es de ella, se lo dice a Sofi. */
-export async function orderOf(tx: Db, ctx: SofiToolContext, pedido: string) {
-  const number = Number.parseInt(pedido.replace(/\D/g, ""), 10)
-  const found = (await conversationOrders(tx, ctx)).find((o) => o.number === number)
-  if (!found) throw new ToolProblem(`El pedido ${pedido} no es de esta conversación`, "NO_ES_SUYO")
-  return found
 }
 
 /**

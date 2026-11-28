@@ -192,6 +192,8 @@ export interface SofiDeps {
    * lo dejarían sin conexiones.
    */
   lockDb: Db
+  /** Lo que el sistema hace en medio del turno (armar el cambio que Sofi aprobó sola). */
+  systemDb?: Db
   /** Null: no hay modelo configurado y Sofi no responde. */
   model: ChatModel | null
   link: LinkDeps
@@ -674,6 +676,7 @@ async function turn(deps: SofiDeps, storeId: string, loaded: Loaded): Promise<An
   } else {
     const ctx: SofiToolContext = {
       appDb: deps.appDb,
+      systemDb: deps.systemDb,
       storeId,
       conversationId: conv.id,
       test,

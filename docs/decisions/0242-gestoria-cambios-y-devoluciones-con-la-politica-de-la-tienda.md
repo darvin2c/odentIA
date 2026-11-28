@@ -34,8 +34,9 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
   El stock solo cambia con el kardex (ADR 0206).
 - **El dinero**: después de recibir y revisar (lo recomendado), o cuando la política diga, siempre una
   persona. Con Yape o Plin, «Ya lo devolví» (gestorIA no mueve ese dinero). Con la pasarela, ella lo
-  devuelve sola, fuera de la transacción y con una clave por intento; lo que no se sabe si salió (o
-  sigue en proceso) queda «en duda» y no se vuelve a pedir solo. **El saldo a favor** (`customer_credit`) se deja al revisar:
+  devuelve sola, fuera de la transacción: lo que se le pide entra antes al libro del dinero como «en
+  curso» (ni falta devolverlo ni se devolvió), con su fila como clave; lo que no se sabe si salió (o
+  sigue en proceso) sigue en curso y no se vuelve a pedir solo. **El saldo a favor** (`customer_credit`) se deja al revisar:
   en el pedido del cambio queda como lo devuelto, así el saldo único dice que ya no sobra nada; se
   descuenta solo en su próxima compra, como lo que vuelve de un cambio, y vence si la política lo dice.
   La base no deja usar más de lo que queda, uno vencido ni de otra clienta.
@@ -43,9 +44,13 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
   ADR 0050 de las clínicas): sigue contestando lo demás y suma al tema lo que la clienta pregunta. Un
   reclamo también es un tema (`conversation_topic`). La casilla de Configuración › Sofi
   (`handoff_returns`) decide quién aprueba: marcada (como viene), una persona; desmarcada, Sofi aprueba
-  sola lo que está dentro de la política, es un cambio con stock y cuesta lo mismo, y gestorIA arma el
-  pedido del cambio en su vuelta. La base le sigue negando revisar, mover stock, devolver dinero, armar
-  el cambio y aprobar con la casilla marcada.
+  sola lo que está dentro de la política, es un cambio con stock y cuesta lo mismo, y el sistema arma
+  el pedido del cambio en ese momento, justo después de su transacción (la vuelta queda como red). La
+  base le sigue negando revisar, mover stock, devolver dinero, armar el cambio, cerrar temas y aprobar
+  con la casilla marcada. Un reclamo lo cierra una persona con lo que se resolvió.
+- **Todo cambio sigue la política**: se pide, se aprueba y se revisa en el cajón del pedido; el cambio a
+  mano sin caso ya no existe. Cada paso deja su aviso con «Que Sofi le avise», marcada y con el texto a
+  la vista.
 
 ## Alternativas descartadas
 
@@ -62,8 +67,7 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
 
 - Reportes y Caja cuentan solo el dinero: el saldo a favor no sale ni entra de la caja (va aparte en
   Caja y en la ficha). Si vence sin usarse, la venta queda contada.
-- La política, los pasos y el dinero ya tienen su API; las acciones en el cajón común, la vista
-  «Cambios y devoluciones» y «Te toca» (hoy en `waiting.returns`) llegan con el cajón.
+- Las acciones van en el cajón común del pedido; «Te toca» trae los casos y los reclamos.
 - Las fotos de la clienta llegan con WhatsApp (B2); hoy una persona puede subirlas. La del recojo la
   tomará el repartidor en gestorIA Reparto.
 - No se probó con Mercado Pago real ni con una tienda, un repartidor o una clienta reales.
@@ -71,5 +75,6 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
 ## Referencias
 
 `gestoria/packages/db/drizzle/0082_cambios_con_politica.sql` a `0085_reglas_saldo_a_favor.sql`;
-`gestoria/apps/api/src/politica.ts`, `vueltas.ts`, `saldo-a-favor.ts`, `sofi/cambios.ts`,
+`0086_dinero_en_curso_y_temas.sql` y `0087_reglas_dinero_en_curso_y_temas.sql`;
+`gestoria/apps/api/src/politica.ts`, `vueltas.ts`, `temas.ts`, `saldo-a-favor.ts`, `sofi/cambios.ts`,
 `link-de-pago.ts` (`refund`), `pasos.ts` (`returnStageSql`); `gestoria/apps/web/src/politica.tsx`.

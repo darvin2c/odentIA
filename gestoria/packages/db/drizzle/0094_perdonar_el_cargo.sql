@@ -19,7 +19,7 @@ ALTER TABLE "order_charge_waiver" ADD CONSTRAINT "order_charge_waiver_order_fkey
 ALTER TABLE "order_charge_waiver" ADD CONSTRAINT "order_charge_waiver_event_fkey" FOREIGN KEY ("event_id") REFERENCES "public"."order_event"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "order_charge_waiver_event_uidx" ON "order_charge_waiver" USING btree ("event_id");--> statement-breakpoint
 ALTER TABLE "order_event" ADD CONSTRAINT "order_event_action_check" CHECK (action IN ('creado','link','comprobante','pago_confirmado','pago_no_coincide','pago_link','salio','entregado','anulado','aviso','cambiado','no_entregado','reprogramado','pago_deshecho','repartidor','envio','cambio','dinero_devuelto','preparando','empacado','empaque_deshecho','cobro_resto','vuelta','paga_con','en_tienda','cobro_antes','cargo_perdonado'));--> statement-breakpoint
--- El saldo único sin los cargos perdonados: lo demás, como en `0088_el_cargo_del_viaje_y_el_cierre.sql`.
+-- El saldo único sin los cargos perdonados: lo demás, como en `0092_el_cargo_del_viaje_y_el_cierre.sql`.
 CREATE OR REPLACE VIEW "order_balance" WITH (security_invoker = true) AS
 SELECT
   s.order_id,
@@ -29,11 +29,12 @@ SELECT
   s.pending_cents,
   CASE WHEN s.state = 'anulado' THEN 0
     ELSE greatest(s.total_cents + s.charges_cents - (s.confirmed_cents - s.refunded_cents) - s.pending_cents, 0) END AS due_cents,
-  greatest(s.confirmed_cents - s.refunded_cents - s.total_cents
+  greatest(s.confirmed_cents - s.refunded_cents - s.refunding_cents - s.total_cents
     - CASE WHEN s.state = 'anulado' THEN 0 ELSE s.charges_cents END, 0) AS over_cents,
   (s.state <> 'anulado' AND s.pending_cents = 0
     AND s.confirmed_cents - s.refunded_cents >= s.total_cents + s.charges_cents) AS paid,
   s.refunded_cents,
+  s.refunding_cents,
   CASE WHEN s.state = 'anulado' THEN 0 ELSE s.charges_cents END AS charges_cents
 FROM (
   SELECT
@@ -46,7 +47,9 @@ FROM (
     coalesce((SELECT sum(p.amount_cents) FROM "order_payment" p
       WHERE p.order_id = o.id AND p.store_id = o.store_id AND p.status = 'por_confirmar'), 0)::integer AS pending_cents,
     coalesce((SELECT sum(r.amount_cents) FROM "order_refund" r
-      WHERE r.order_id = o.id AND r.store_id = o.store_id), 0)::integer AS refunded_cents,
+      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'hecha'), 0)::integer AS refunded_cents,
+    coalesce((SELECT sum(r.amount_cents) FROM "order_refund" r
+      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'en_curso'), 0)::integer AS refunding_cents,
     coalesce((SELECT sum(c.amount_cents) FROM "order_charge" c
       WHERE c.order_id = o.id AND c.store_id = o.store_id
         AND NOT EXISTS (SELECT 1 FROM "order_charge_waiver" w WHERE w.charge_id = c.id)), 0)::integer AS charges_cents

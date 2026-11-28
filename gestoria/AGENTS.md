@@ -337,10 +337,13 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   siguen entrando al stock al marcar «Entregado».
 - El dinero (`…/devolver`, `pagos.confirmar`), cuando la política dice y solo si el saldo único dice
   que sobra: «Ya lo devolví» (la persona lo devuelve desde su app) o «Aprobar la devolución» por la
-  pasarela (`refund` del adaptador de `link-de-pago.ts`, fuera de la transacción, con una clave por
-  intento: la misma mientras está en duda, una nueva después de un no). Solo «approved» es hecha; lo
-  que no se sabe si salió (o sigue en proceso) queda «en duda»: no se pide otra vez solo ni se
-  devuelve a mano mientras tanto, tampoco desde el pedido.
+  pasarela (`refund` del adaptador de `link-de-pago.ts`, fuera de la transacción). Lo que se le pide
+  entra antes al libro del dinero como «en curso» (`order_refund.status`, una a la vez por pedido): el
+  saldo único ya no dice que falta devolverlo ni que se devolvió (`refunding_cents`), y su clave es esa
+  fila (la misma mientras está en duda, una nueva después de un no). Solo «approved» la da por hecha;
+  lo que no se sabe si salió (o sigue en proceso) sigue en curso: no se pide otra vez solo ni se anota
+  a mano, tampoco desde el pedido. «Ya salió» la da por hecha. Cada paso del caso deja su aviso con
+  «Que Sofi le avise» (`notify`, marcada por omisión; `…/vueltas/:id/aviso` muestra el texto antes).
 - El saldo a favor (`customer_credit`, `apps/api/src/saldo-a-favor.ts`) es dinero de la clienta: se
   deja al revisar (en el pedido del cambio queda como lo devuelto, «Saldo a favor», y el saldo único
   ya no dice que sobra) y se descuenta solo en su próxima compra en `createOrderIn` (`credit_id`,
@@ -353,10 +356,20 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   la conversación (como «Derivar por camino», ADR 0050 de las clínicas). La casilla de Configuración ›
   Sofi (`store_agent.handoff_returns`): marcada (como viene), una persona aprueba; desmarcada, Sofi
   aprueba sola lo que está dentro, es un cambio con stock y cuesta lo mismo (`agentMayApprove`), y
-  gestorIA arma el pedido del cambio en su vuelta (`openAgentExchangesIn`). La base le niega recibir,
-  revisar, cerrar, devolver, programar el recojo, enlazar el cambio y aprobar con la casilla marcada.
-- «Te toca» de los casos (`returnToDoIn`: aprobar, decidir, recibir, revisar, devolver) va en
-  `waiting.returns` de Inicio hasta que su cajón esté.
+  el sistema (el dueño de la base, `systemDb` de su herramienta) arma el pedido del cambio en ese
+  momento, justo después de su transacción (`openAgentExchangeIn`); si la casilla se volvió a marcar o
+  no se puede armar, vuelve a una persona y Sofi lo dice así. La vuelta (`openAgentExchangesIn`) queda
+  como red. La base le niega recibir, revisar, cerrar, devolver, asignar el repartidor, enlazar el
+  cambio, cerrar temas y aprobar con la casilla marcada.
+- «Te toca» (`toDoIn`, Inicio y Pedidos) trae los casos (`returnToDoIn`, `kind: "vuelta"`: aprobar,
+  decidir, «Ya llegó», revisar, devolver) y los reclamos (`topicsToDoIn` de `apps/api/src/temas.ts`,
+  `kind: "tema"`); su botón abre el cajón del pedido (`caso=`, `tema=`). Pedir se ve antes de guardar
+  (`…/pedidos/:id/vueltas/vista`). Ya no hay un cambio a mano sin caso (`…/cambio` salió): todo cambio
+  sigue la política. La lista trae el caso de cada fila (`returnCase`), y la vista «Cambios y
+  devoluciones» también el entregado con un caso por aprobar.
+- Un reclamo (`conversation_topic`) se ve con su conversación y su pedido (`GET …/temas/:id`) y lo
+  cierra una persona con lo que se resolvió, escrito (`POST …/temas/:id/cerrar`, `ventas.atender`;
+  `resolution`). Sofi no cierra temas.
 
 ## El pago contra entrega (lienzo de Pedidos, tablero 12; ADR 0243)
 
@@ -391,12 +404,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   deja otro. El saldo único lo suma (falta cobrar = total + cargos − pagado − por
   confirmar) y en un anulado no se cobra. No es venta: no va al total (el 1 %) y Reportes lo resta de
   lo vendido (`tripChargesCollectedIn`); Caja lo cuenta como dinero cobrado. Sofi no deja cargos
-  (`0089`).
+  (`0093`).
 - «Perdonar el cargo» (dinero): quien confirma pagos (`pagos.confirmar`) deja de cobrar un cargo con su
   motivo escrito, siempre (`waiveCharge`, `…/cargos/:chargeId/perdonar`). No se borra nada: el cargo
   queda y su anulación también (`order_charge_waiver`, una por cargo, con su `cargo_perdonado` en la
   historia); el saldo único y Reportes dejan de sumarlo. Sofi no perdona ni lo perdonado se borra
-  (`0091`).
+  (`0095`).
 - En pantalla, todo en el cajón común (`pedido/puerta.tsx`): «En la puerta» con lo que cobra, con
   cuánto paga y el vuelto, y «Anotar con cuánto paga»; «Era al recibir y pagó antes»; «No se entregó»
   con lo que pasó, lo que dijo y el viaje; los cargos en el saldo con «Perdonar el cargo». «Entregado»

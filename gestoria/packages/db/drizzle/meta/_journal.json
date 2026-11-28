@@ -390,43 +390,71 @@
     {
       "idx": 86,
       "version": "7",
-      "when": 1795885079416,
-      "tag": "0086_el_pago_al_recibir",
+      "when": 1795886586118,
+      "tag": "0086_dinero_en_curso",
       "breakpoints": true
     },
     {
       "idx": 87,
       "version": "7",
-      "when": 1795885090128,
-      "tag": "0087_reglas_el_pago_al_recibir",
+      "when": 1795886612789,
+      "tag": "0087_reglas_dinero_en_curso",
       "breakpoints": true
     },
     {
       "idx": 88,
       "version": "7",
-      "when": 1795885108888,
-      "tag": "0088_el_cargo_del_viaje_y_el_cierre",
+      "when": 1795886614635,
+      "tag": "0088_temas_cerrados",
       "breakpoints": true
     },
     {
       "idx": 89,
       "version": "7",
-      "when": 1795885122026,
-      "tag": "0089_reglas_cargo_y_cierre",
+      "when": 1795886616193,
+      "tag": "0089_reglas_temas_cerrados",
       "breakpoints": true
     },
     {
       "idx": 90,
       "version": "7",
-      "when": 1795889765587,
-      "tag": "0090_perdonar_el_cargo",
+      "when": 1795892258133,
+      "tag": "0090_el_pago_al_recibir",
       "breakpoints": true
     },
     {
       "idx": 91,
       "version": "7",
-      "when": 1795889781685,
-      "tag": "0091_reglas_perdonar_el_cargo",
+      "when": 1795892273219,
+      "tag": "0091_reglas_el_pago_al_recibir",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1795892277044,
+      "tag": "0092_el_cargo_del_viaje_y_el_cierre",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1795892312152,
+      "tag": "0093_reglas_cargo_y_cierre",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1795892316789,
+      "tag": "0094_perdonar_el_cargo",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1795892330703,
+      "tag": "0095_reglas_perdonar_el_cargo",
       "breakpoints": true
     }
   ]

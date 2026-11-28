@@ -315,8 +315,8 @@ export function viewSql(o: string, view: OrderView, today: string): SQL {
   const a = sql.raw(o)
   if (view === "todos") return sql`true`
   if (view === "vueltas")
-    return sql`(${a}.exchange_of_id is not null or exists (
-      select 1 from sale_order x where x.exchange_of_id = ${a}.id))`
+    // Una fila por cambio o devolución con la política: la del pedido entregado.
+    return sql`exists (select 1 from return_case c where c.order_id = ${a}.id)`
   return sql`${stepSql(o, today)} in (${sql.join(
     ORDER_VIEWS[view].map((step) => sql`${step}`),
     sql`, `,
