@@ -1,6 +1,7 @@
 import {
   accountCopy,
   type Db,
+  type DeliveryZone,
   MAX_PHOTO_BYTES,
   ORDER_CHANNELS,
   ORDER_STATES,
@@ -13,6 +14,7 @@ import {
   type PaymentTypeCode,
   type PhotoType,
   product,
+  productLink,
   productPhoto,
   productPromotion,
   productQuantityPrice,
@@ -28,22 +30,32 @@ import {
 } from "@gestoria/db"
 import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm"
 import { z } from "zod"
-import { agentName, SOFI_ACTOR } from "./agente.js"
-import { imageType } from "./catalogo.js"
+import { agentName, isAgent, SOFI_ACTOR } from "./agente.js"
+import { imageType, sellsWithoutStock, wholesaleOf } from "./catalogo.js"
 import { customerForOrderIn, shownCustomerId } from "./clientes.js"
 import type { Person } from "./cuenta.js"
 import { formatMoney } from "./dinero.js"
+import { deliveryPriceOf, freeFromOf, payOnDeliveryOf } from "./entregas.js"
 import { storeClockIn } from "./hora.js"
-import type { LinkAdapters } from "./link-de-pago.js"
+import { LINK_REVOKED, type LinkAdapters, type LinkApp } from "./link-de-pago.js"
+import {
+  chargesOrders,
+  linkStateIn,
+  linkTokenIn,
+  receiveTrialPayment,
+  revokeLinkIn,
+  trialOf,
+} from "./pasarela.js"
 import { can } from "./permisos.js"
 import {
   autoUnitCents,
-  floorUnitCents,
+  floorOf,
   negotiatedUntil,
   type PricedVariant,
   type Quote,
   type QuoteLine,
   quote,
+  type SofiOffers,
 } from "./precio.js"
 import {
   checkSlotIn,
@@ -55,10 +67,11 @@ import {
   slotLabel,
 } from "./repartidores.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./saldo.js"
-import { openSecret, sealSecret } from "./secretos.js"
+import { openSecret } from "./secretos.js"
 import { orderCampaignIn } from "./sofi/campanas-dinero.js"
 import { campaignTitleIn } from "./sofi/encargo.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
+import { sameText } from "./texto.js"
 import { inStore, StoreError } from "./tiendas.js"
 
 /**
@@ -200,6 +213,12 @@ export const orderInput = z.object({
     .max(30, "Hasta 30 productos por pedido"),
   deliveryMethodId: z.uuid("Elige cómo se entrega"),
   zone: z.string().trim().max(60).nullable().default(null),
+  /** El distrito (UBIGEO del INEI): con envío por zona, manda sobre el nombre de la zona. */
+  district: z
+    .string()
+    .regex(/^[0-9]{6}$/, "Elige el distrito")
+    .nullable()
+    .default(null),
   /** Con «se acuerda en el chat»: cuánto cuesta el envío. */
   deliveryListCents: cents.nullable().default(null),
   /** Lo que paga de envío; null: lo que corresponde. */
@@ -284,6 +303,7 @@ export const changeInput = orderInput.pick({
   lines: true,
   deliveryMethodId: true,
   zone: true,
+  district: true,
   deliveryListCents: true,
   deliveryCents: true,
   address: true,
@@ -348,6 +368,8 @@ interface Priced {
     { productId: string; productName: string; variantName: string; sku: string }
   >
   delivery: typeof storeDeliveryMethod.$inferSelect
+  /** La zona del envío, si es por zona. */
+  zone: DeliveryZone | null
   /** Nulo al cambiar un pedido: su medio de pago no se vuelve a elegir. */
   payment: typeof storePaymentMethod.$inferSelect | null
 }
@@ -358,7 +380,14 @@ interface Priced {
  * Con `ids`, solo esas (también las quitadas, para decir que ya no se venden); sin ellos, las que
  * se venden.
  */
-export async function variantPrices(tx: Db, storeId: string, today: string, ids?: string[]) {
+export async function variantPrices(
+  tx: Db,
+  storeId: string,
+  today: string,
+  ids?: string[],
+  /** Solo las de un producto (la ficha): así no se lee toda la tienda. */
+  productId?: string,
+) {
   const rows = await tx
     .select({
       id: productVariant.id,
@@ -371,13 +400,27 @@ export async function variantPrices(tx: Db, storeId: string, today: string, ids?
       productName: product.name,
       listPriceCents: product.listPriceCents,
       minPriceCents: product.minPriceCents,
+      status: product.status,
+      wholesaleMinQuantity: product.wholesaleMinQuantity,
+      wholesalePriceCents: product.wholesalePriceCents,
+      offerDelivery: product.offerDelivery,
+      offerDiscount: product.offerDiscount,
+      offerSecondUnit: product.offerSecondUnit,
+      offerGift: product.offerGift,
     })
     .from(productVariant)
     .innerJoin(product, eq(product.id, productVariant.productId))
     .where(
       and(
         eq(productVariant.storeId, storeId),
-        ids ? inArray(productVariant.id, ids) : isNull(productVariant.removedAt),
+        // Sin `ids`, lo que se vende: ni las variantes quitadas ni lo que «ya no se vende».
+        productId ? eq(productVariant.productId, productId) : undefined,
+        ids
+          ? inArray(productVariant.id, ids)
+          : and(
+              isNull(productVariant.removedAt),
+              sql`${product.status} is distinct from 'no_se_vende'`,
+            ),
       ),
     )
     .orderBy(asc(product.name), asc(productVariant.optionValues))
@@ -388,6 +431,8 @@ export async function variantPrices(tx: Db, storeId: string, today: string, ids?
       productId: productPromotion.productId,
       name: productPromotion.name,
       percentOff: productPromotion.percentOff,
+      optionIndex: productPromotion.optionIndex,
+      optionValue: productPromotion.optionValue,
     })
     .from(productPromotion)
     .where(
@@ -405,19 +450,101 @@ export async function variantPrices(tx: Db, storeId: string, today: string, ids?
     })
     .from(productQuantityPrice)
     .where(inArray(productQuantityPrice.productId, productIds))
-  const promoBy = new Map(promotions.map((p) => [p.productId, p]))
+  const promosBy = Map.groupBy(promotions, (p) => p.productId)
   const tiersBy = Map.groupBy(tiers, (t) => t.productId)
-  return rows.map((row) => ({
-    ...row,
-    variantName: row.optionValues.join(" · ") || "Única",
-    promotion: promoBy.get(row.productId)?.name ?? null,
-    pricing: {
-      listUnitCents: row.priceCents ?? row.listPriceCents,
-      minPriceCents: row.minPriceCents,
-      percentOff: promoBy.get(row.productId)?.percentOff ?? null,
-      quantityPrices: tiersBy.get(row.productId) ?? [],
-    } satisfies PricedVariant,
-  }))
+  return rows.map((row) => {
+    // La mejor promoción de hoy para esta variante: la de todo el producto, la de su color o la de
+    // su talla. Nunca se suman.
+    const promotion =
+      (promosBy.get(row.productId) ?? [])
+        .filter(
+          (p) =>
+            p.optionIndex === null ||
+            sameText(row.optionValues[p.optionIndex] ?? "", p.optionValue ?? ""),
+        )
+        .sort((a, b) => b.percentOff - a.percentOff)[0] ?? null
+    return {
+      ...row,
+      /** Por encargo, con cupo o en preventa se vende sin stock: el pedido espera a que entre. */
+      sellsWithoutStock: sellsWithoutStock(row.status),
+      variantName: row.optionValues.join(" · ") || "Única",
+      promotion: promotion?.name ?? null,
+      pricing: {
+        listUnitCents: row.priceCents ?? row.listPriceCents,
+        minPriceCents: row.minPriceCents,
+        percentOff: promotion?.percentOff ?? null,
+        quantityPrices: tiersBy.get(row.productId) ?? [],
+        wholesale: wholesaleOf(row),
+        clearance: row.status === "liquidacion",
+      } satisfies PricedVariant,
+      offers: {
+        delivery: row.offerDelivery,
+        discount: row.offerDiscount,
+        secondUnit: row.offerSecondUnit,
+        gift: row.offerGift !== null,
+      } satisfies SofiOffers,
+    }
+  })
+}
+
+/**
+ * El combo de un pedido: a lo que combina (`product_link` «combina») con otro producto del mismo
+ * pedido le toca el porcentaje del combo de ese otro, el mayor si hay varios. Va como una opción más
+ * del precio sin negociar: no se suma con la promoción ni con el precio por cantidad.
+ */
+export async function comboPercents(tx: Db, productIds: string[]): Promise<Map<string, number>> {
+  const ids = [...new Set(productIds)]
+  if (ids.length < 2) return new Map()
+  const links = await tx
+    .select({ a: productLink.productA, b: productLink.productB })
+    .from(productLink)
+    .where(
+      and(
+        eq(productLink.kind, "combina"),
+        inArray(productLink.productA, ids),
+        inArray(productLink.productB, ids),
+      ),
+    )
+  if (links.length === 0) return new Map()
+  const percents = await tx
+    .select({ id: product.id, percent: product.comboPercentOff })
+    .from(product)
+    .where(inArray(product.id, ids))
+  const percentOf = new Map(percents.map((p) => [p.id, p.percent]))
+  const out = new Map<string, number>()
+  for (const { a, b } of links)
+    for (const [mine, other] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const percent = percentOf.get(other)
+      if (percent) out.set(mine, Math.max(out.get(mine) ?? 0, percent))
+    }
+  return out
+}
+
+/**
+ * Lo que cuesta el envío de una forma de entrega, antes de negociarlo, con la misma regla de
+ * «Anotar un pedido» (`deliveryPriceOf`): el fijo, el de la zona o del distrito, o el que se
+ * acordó. Lo que falta para saberlo queda en `fields`.
+ */
+export function deliveryListOf(
+  delivery: typeof storeDeliveryMethod.$inferSelect | undefined,
+  input: { zone: string | null; district?: string | null; deliveryListCents: number | null },
+  fields: Record<string, string>,
+): number {
+  if (!delivery?.isActive) {
+    fields.deliveryMethodId = "Esa forma de entrega ya no está encendida"
+    return 0
+  }
+  const price = deliveryPriceOf(delivery, {
+    zone: input.zone,
+    district: input.district,
+    listCents: input.deliveryListCents,
+  })
+  if (price.ok) return price.listCents
+  fields[price.field] = price.message
+  return 0
 }
 
 /**
@@ -436,6 +563,8 @@ async function priceOrder(
    * stock no frena (lo que el pedido ya tiene fuera cuenta; si falta, queda «falta stock»).
    */
   change: { collection: PaymentCollection } | null = null,
+  /** Lo cotiza Sofi: solo cede lo que cada producto deja ofrecer. */
+  byAgent = false,
 ): Promise<{ ok: true; priced: Priced } | { ok: false; fields: Record<string, string> }> {
   const fields: Record<string, string> = {}
   const ids = input.lines.map((line) => line.variantId)
@@ -452,6 +581,7 @@ async function priceOrder(
     if (row && !line.gift)
       bought.set(row.productId, (bought.get(row.productId) ?? 0) + line.quantity)
   }
+  const combo = await comboPercents(tx, [...bought.keys()])
   const lines: QuoteLine[] = []
   input.lines.forEach((line, i) => {
     const row = byId.get(line.variantId)
@@ -460,17 +590,22 @@ async function priceOrder(
       return
     }
     if (row.removedAt) fields[`lines.${i}.variantId`] = "Esa variante ya no se vende"
-    else if (!change && row.stock < line.quantity)
+    else if (!change && row.status === "no_se_vende")
+      fields[`lines.${i}.variantId`] = "Ese producto ya no se vende"
+    // Por encargo, con cupo o en preventa se vende sin stock: el pedido espera a que entre.
+    else if (!change && row.stock < line.quantity && !row.sellsWithoutStock)
       fields[`lines.${i}.quantity`] =
         row.stock === 0 ? "Está agotado" : `Quedan ${row.stock}: registra una entrada si hay más`
-    const auto = autoUnitCents(row.pricing, bought.get(row.productId) ?? 0)
+    const pricing = { ...row.pricing, comboPercentOff: combo.get(row.productId) ?? null }
+    const auto = autoUnitCents(pricing, bought.get(row.productId) ?? 0)
     lines.push({
       quantity: line.quantity,
       listUnitCents: row.pricing.listUnitCents,
       autoUnitCents: auto,
-      floorUnitCents: floorUnitCents(auto, row.pricing.minPriceCents),
+      floorUnitCents: floorOf(pricing, auto),
       unitCents: line.unitCents,
       gift: line.gift,
+      offers: row.offers,
     })
   })
 
@@ -484,21 +619,24 @@ async function priceOrder(
       ),
     )
   let deliveryList = 0
+  let zone: DeliveryZone | null = null
   if (!delivery?.isActive) fields.deliveryMethodId = "Esa forma de entrega ya no está encendida"
-  else if (delivery.cost === "fijo") deliveryList = delivery.priceCents ?? 0
-  else if (delivery.cost === "por_zona") {
-    const zone = delivery.zones.find((z) => z.name === input.zone)
-    if (!zone) fields.zone = "Elige la zona"
-    else deliveryList = zone.priceCents
-  } else if (delivery.cost === "se_acuerda") {
-    if (input.deliveryListCents === null)
-      fields.deliveryListCents = "Escribe cuánto cuesta el envío"
-    else deliveryList = input.deliveryListCents
+  else {
+    const price = deliveryPriceOf(delivery, {
+      zone: input.zone,
+      district: input.district,
+      listCents: input.deliveryListCents,
+    })
+    if (price.ok) {
+      deliveryList = price.listCents
+      zone = price.zone
+    } else fields[price.field] = price.message
   }
+  const onDelivery = delivery ? payOnDeliveryOf(delivery, zone) : false
 
   let payment: typeof storePaymentMethod.$inferSelect | null = null
   if (change) {
-    if (change.collection === "al_recibir" && delivery && !delivery.acceptsPayOnDelivery)
+    if (change.collection === "al_recibir" && delivery && !onDelivery)
       fields.deliveryMethodId =
         "Esa forma de entrega no acepta pago al recibir, y este pedido se paga así"
   } else {
@@ -512,8 +650,10 @@ async function priceOrder(
         ),
       )
     if (!payment?.isActive) fields.paymentMethodId = "Ese medio de pago ya no está encendido"
-    else if (payment.collection === "al_recibir" && delivery && !delivery.acceptsPayOnDelivery)
-      fields.paymentMethodId = "Esa forma de entrega no acepta pago al recibir"
+    else if (payment.collection === "al_recibir" && delivery && !onDelivery)
+      fields.paymentMethodId = zone
+        ? `En «${zone.name}» no se paga al recibir`
+        : "Esa forma de entrega no acepta pago al recibir"
   }
 
   if (Object.keys(fields).length > 0 || !delivery || (!change && !payment))
@@ -523,10 +663,11 @@ async function priceOrder(
     {
       listCents: deliveryList,
       maxDiscountCents: delivery.cost === "se_acuerda" ? null : delivery.maxDiscountCents,
-      freeFromCents: delivery.freeFromCents,
+      freeFromCents: freeFromOf(delivery, zone),
       chargedCents: input.deliveryCents,
     },
     currency,
+    { byAgent },
   )
   if (!result.ok) return result
   return {
@@ -545,6 +686,7 @@ async function priceOrder(
         ]),
       ),
       delivery,
+      zone,
       payment,
     },
   }
@@ -554,12 +696,25 @@ async function priceOrder(
  * El precio de un pedido sin guardarlo, dentro de la transacción de la tienda: el resumen de
  * «Anotar un pedido» y lo que cotiza Sofi (la misma regla).
  */
-export async function quoteOrderIn(tx: Db, storeId: string, input: OrderInput, today: string) {
+export async function quoteOrderIn(
+  tx: Db,
+  storeId: string,
+  input: OrderInput,
+  today: string,
+  options: { byAgent?: boolean } = {},
+) {
   const { currency } = await storeRow(tx, storeId)
-  const result = await priceOrder(tx, storeId, currency, input, today)
+  const result = await priceOrder(tx, storeId, currency, input, today, null, options.byAgent)
+  // La zona del envío y desde qué compra es gratis ahí: Sofi lo dice sin calcularlo.
   return result.ok
-    ? { quote: result.priced.quote, fields: {} as Record<string, string>, currency }
-    : { quote: null, fields: result.fields, currency }
+    ? {
+        quote: result.priced.quote,
+        fields: {} as Record<string, string>,
+        currency,
+        zone: result.priced.zone,
+        freeFromCents: freeFromOf(result.priced.delivery, result.priced.zone),
+      }
+    : { quote: null, fields: result.fields, currency, zone: null, freeFromCents: null }
 }
 
 /** El precio de un pedido sin guardarlo, para el resumen de «Anotar un pedido». */
@@ -695,7 +850,9 @@ export async function createOrderIn(
   const now = options.now ?? new Date()
   const { currency } = await storeRow(tx, storeId)
   const today = options.today ?? (await todayIn(tx, storeId, now))
-  const result = await priceOrder(tx, storeId, currency, input, today)
+  // Lo que anota Sofi solo cede lo que cada producto deja ofrecer, como al cotizarlo.
+  const byAgent = isAgent(actorUserId)
+  const result = await priceOrder(tx, storeId, currency, input, today, null, byAgent)
   if (!result.ok)
     throw new StoreError(
       400,
@@ -703,7 +860,7 @@ export async function createOrderIn(
       Object.values(result.fields)[0] ?? "Revisa el pedido",
       result.fields,
     )
-  const { quote: q, variants, delivery } = result.priced
+  const { quote: q, variants, delivery, zone: pricedZone } = result.priced
   const payment = result.priced.payment!
   // El trato que ya venció no se renueva solo: quien arma el pedido vuelve a cotizar.
   const expiresAt = q.negotiated ? negotiatedUntil(now, options.priceExpiresAt) : null
@@ -736,7 +893,7 @@ export async function createOrderIn(
       deliveryMethodId: delivery.id,
       deliveryName: delivery.name,
       deliveryType: delivery.type,
-      deliveryZone: delivery.cost === "por_zona" ? input.zone : null,
+      deliveryZone: pricedZone?.name ?? null,
       deliveryListCents: q.deliveryListCents,
       deliveryCents: q.deliveryCents,
       deliveryFreeByPolicy: q.deliveryFreeByPolicy,
@@ -1076,15 +1233,13 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
     .orderBy(productPhoto.productId, asc(productPhoto.position))
   const photoBy = new Map(photos.map((p) => [p.productId, p.id]))
   const { storeId: _s, linkRef: _r, paymentMethodId: _p, conversationId: _c, ...rest } = order
-  // El link solo se ofrece a un pedido por pagar.
-  const linkConnected =
-    order.state === "por_pagar" &&
-    (
-      await tx
-        .select({ provider: storePaymentLink.provider })
-        .from(storePaymentLink)
-        .where(eq(storePaymentLink.storeId, storeId))
-    ).length > 0
+  // El link solo se ofrece a un pedido por pagar, con la pasarela cobrando de verdad. En modo
+  // prueba, el pedido lo dice (y se cobra con captura o al recibir).
+  const link = order.state === "por_pagar" ? await linkStateIn(tx, storeId) : null
+  const linkConnected = chargesOrders(link)
+  const linkTestMode = Boolean(link?.usable && link.mode === "prueba")
+  // Conectada, pero Mercado Pago ya no deja usarla (venció o quitaron el permiso).
+  const linkBroken = Boolean(link && !link.usable)
   const balance = await balanceIn(tx, order)
   const now = Date.now()
   // Cambios y devoluciones (tablero 17): de qué pedido sale este, los que salieron de este, lo que
@@ -1166,6 +1321,8 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
     bySofi: order.createdBy === SOFI_ACTOR,
     /** La tienda conectó su link de pago: se puede ofrecer «Link de pago». */
     linkConnected,
+    linkTestMode,
+    linkBroken,
     /** La ficha de la clienta que se ve (si quedó dentro de otra, esa otra); nula sin ficha. */
     customerId: await shownCustomerId(tx, order.customerId),
     linkUrl: order.linkExpiresAt && order.linkExpiresAt.getTime() <= now ? null : order.linkUrl,
@@ -1223,7 +1380,7 @@ export async function sellable(appDb: Db, person: Person, storeId: string, now =
           stock: row.stock,
           listUnitCents: row.pricing.listUnitCents,
           autoUnitCents: auto,
-          floorUnitCents: floorUnitCents(auto, row.pricing.minPriceCents),
+          floorUnitCents: floorOf(row.pricing, auto),
           promotion: row.promotion,
         }
       }),
@@ -1972,7 +2129,7 @@ export async function changeOrderIn(
       Object.values(result.fields)[0] ?? "Revisa el pedido",
       result.fields,
     )
-  const { quote: q, variants, delivery } = result.priced
+  const { quote: q, variants, delivery, zone: pricedZone } = result.priced
   const before = await tx
     .select()
     .from(saleOrderLine)
@@ -1998,7 +2155,7 @@ export async function changeOrderIn(
       gift: priced.gift,
     }
   })
-  const zone = delivery.cost === "por_zona" ? input.zone : null
+  const zone = pricedZone?.name ?? null
   const changes = describeChange(
     {
       lines: before,
@@ -2292,6 +2449,42 @@ export async function assignCourier(
 }
 
 /**
+ * Cuando la tienda saca a un repartidor (Equipo y repartidores, tablero 9): lo que todavía no salió
+ * queda «sin repartidor» en Despachos, cada pedido con su línea en la historia. Lo que ya va en
+ * camino sigue con él: lo lleva encima y lo que cobre en la puerta queda a su nombre. Devuelve
+ * cuántos pedidos quedaron sin repartidor.
+ */
+export async function unassignCourierIn(
+  tx: Db,
+  storeId: string,
+  courierId: string,
+  actorUserId: string,
+): Promise<number> {
+  const orders = await tx
+    .update(saleOrder)
+    .set({ courierId: null, updatedAt: new Date() })
+    .where(
+      and(
+        eq(saleOrder.storeId, storeId),
+        eq(saleOrder.courierId, courierId),
+        inArray(saleOrder.state, NOT_SHIPPED),
+      ),
+    )
+    .returning({ id: saleOrder.id })
+  if (orders.length > 0)
+    await tx.insert(orderEvent).values(
+      orders.map((order) => ({
+        storeId,
+        orderId: order.id,
+        actorUserId,
+        action: "repartidor" as const,
+        detail: { repartidor: "sin repartidor" },
+      })),
+    )
+  return orders.length
+}
+
+/**
  * La agencia y el número de envío de un pedido por agencia (tablero 17), al salir o después: el
  * número llega cuando la agencia lo da.
  */
@@ -2446,6 +2639,36 @@ export interface LinkDeps {
   secretsKey: Buffer | null
   /** La dirección pública de este servidor, adonde avisa el proveedor. */
   apiURL: string
+  /**
+   * La aplicación de gestorIA en Mercado Pago (su id y su secreto, `GESTORIA_MERCADOPAGO_*`) y
+   * adónde vuelve la persona al dar permiso. Sin ella no se entra a la cuenta: se conecta con las
+   * claves de la tienda.
+   */
+  app?: LinkApp | null
+  /**
+   * Deja la pasarela «sin permiso» cuando el proveedor ya no reconoce su token al usarlo (lo hace
+   * el sistema: `revokeLinkIn` con el dueño de la base; lo pone `createApp`).
+   */
+  revoke?: (storeId: string, accessTokenEnc: string) => Promise<void>
+}
+
+/**
+ * Llama al proveedor con el token de la tienda: si ya no lo reconoce, la pasarela queda «sin
+ * permiso» (`deps.revoke`) antes de decirlo, y la pantalla de Cobros dice cómo arreglarlo.
+ */
+export async function withLinkToken<T>(
+  deps: LinkDeps,
+  storeId: string,
+  accessTokenEnc: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await fn()
+  } catch (error) {
+    if (error instanceof StoreError && error.code === LINK_REVOKED)
+      await deps.revoke?.(storeId, accessTokenEnc)
+    throw error
+  }
 }
 
 export function linkNotificationURL(deps: LinkDeps, storeId: string): string {
@@ -2510,36 +2733,51 @@ export async function createPaymentLinkWith(
         "PRICE_EXPIRED",
         "El precio acordado venció (vale 24 horas). Si sigue en pie, usa «Cambiar» para volver a acordarlo.",
       )
-    const [connection] = await tx
-      .select()
-      .from(storePaymentLink)
-      .where(eq(storePaymentLink.storeId, storeId))
-    if (!connection || !deps.secretsKey)
+    const link = await linkStateIn(tx, storeId)
+    if (!link || !deps.secretsKey)
       throw new StoreError(
         409,
         "LINK_NOT_CONNECTED",
-        "La tienda todavía no conectó su link de pago. Se conecta en Pagos y entregas.",
+        "La tienda todavía no conectó su link de pago. Se conecta en Configuración › Cobros.",
       )
+    if (!link.usable)
+      throw new StoreError(
+        409,
+        "LINK_NOT_CONNECTED",
+        "Mercado Pago ya no deja cobrar con la cuenta de la tienda: vuelve a conectarla en Configuración › Cobros.",
+      )
+    // En modo prueba el dinero es de prueba: un pedido de verdad nunca se cobra así.
+    if (link.mode !== "real")
+      throw new StoreError(
+        409,
+        "LINK_TEST_MODE",
+        "Mercado Pago está en modo prueba: este pedido se cobra con captura o al recibir hasta que pases a «Cobrar de verdad» en Cobros.",
+      )
+    const connection = link.row
     const { name, currency } = await storeRow(tx, storeId)
+    const sealed = await linkTokenIn(tx, storeId)
     return {
       order,
       connection,
       name,
       currency,
-      token: openSecret(deps.secretsKey, storeId, connection.accessTokenEnc),
+      sealed,
+      token: openSecret(deps.secretsKey, storeId, sealed),
     }
   })
   if ("url" in prepared) return { url: prepared.url }
-  const { order, connection, name, currency, token } = prepared
-  const link = await deps.adapters[connection.provider].create(token, {
-    id: order.id,
-    number: pad(order.number),
-    storeName: name,
-    totalCents: order.totalCents,
-    currency,
-    expiresAt: order.priceExpiresAt,
-    notificationURL: linkNotificationURL(deps, storeId),
-  })
+  const { order, connection, name, currency, sealed, token } = prepared
+  const link = await withLinkToken(deps, storeId, sealed, () =>
+    deps.adapters[connection.provider].create(token, {
+      id: order.id,
+      number: pad(order.number),
+      storeName: name,
+      totalCents: order.totalCents,
+      currency,
+      expiresAt: order.priceExpiresAt,
+      notificationURL: linkNotificationURL(deps, storeId),
+    }),
+  )
   return run(async (tx) => {
     const current = await lockOrder(tx, storeId, orderId)
     if (current.state !== "por_pagar") throw stateError(current)
@@ -2582,7 +2820,8 @@ export async function receiveLinkNotice(
     .select()
     .from(storePaymentLink)
     .where(eq(storePaymentLink.storeId, storeId))
-  if (!connection || !deps.secretsKey) return done
+  // Sin permiso, el token ya no lee nada: no se pregunta (el aviso volvería sin fin).
+  if (!connection || !deps.secretsKey || connection.revokedAt) return done
   const adapter = deps.adapters[connection.provider]
   const secret = connection.webhookSecretEnc
     ? openSecret(deps.secretsKey, storeId, connection.webhookSecretEnc)
@@ -2592,10 +2831,23 @@ export async function receiveLinkNotice(
   if (notice.kind === "ignorar") return done
   // Si el proveedor no responde, el error sube y el aviso vuelve a llegar (leer es seguro). Un
   // pago que su cuenta no conoce (de otra cuenta, o inventado) no se puede leer: no se anota.
-  const payment = await adapter.payment(
-    openSecret(deps.secretsKey, storeId, connection.accessTokenEnc),
-    notice.ref,
-  )
+  const payment = await adapter
+    .payment(openSecret(deps.secretsKey, storeId, connection.accessTokenEnc), notice.ref)
+    .catch(async (error: unknown) => {
+      // Ya no reconoce el token: «sin permiso», y el aviso no vuelve sin fin.
+      if (!(error instanceof StoreError && error.code === LINK_REVOKED)) throw error
+      await revokeLinkIn(ownerDb, deps, storeId, connection.accessTokenEnc)
+      return "sin_permiso" as const
+    })
+  if (payment === "sin_permiso") return done
+  // El link de prueba de S/ 1 de la tienda (Cobros): no es un pedido.
+  const trialId = trialOf(payment?.orderId ?? null)
+  if (payment && trialId) {
+    await receiveTrialPayment(ownerDb, storeId, trialId, payment)
+    return done
+  }
+  // En modo prueba ningún pedido se cobra por link: un pago de prueba nunca paga un pedido.
+  if (connection.mode !== "real") return done
   if (!payment?.approved || !payment.orderId || !z.uuid().safeParse(payment.orderId).success)
     return done
   const orderId = payment.orderId
@@ -2673,127 +2925,5 @@ export async function receiveLinkNotice(
       porRevisar: note,
     })
     return done
-  })
-}
-
-/* ----------------------------------------------- conectar el link de pago (configuración) */
-
-export const linkConnectionInput = z.object({
-  provider: z.literal("mercadopago"),
-  accessToken: z
-    .string()
-    .trim()
-    .min(20, "Pega el «Access token» completo")
-    .max(300, "Ese token es demasiado largo")
-    .regex(/^[A-Za-z0-9_-]+$/, "Pega solo el token, sin espacios"),
-  /** Vacía: se queda la que había (al cambiar la cuenta no se pierde la firma sin querer). */
-  webhookSecret: z
-    .string()
-    .trim()
-    .max(200, "Esa clave es demasiado larga")
-    .regex(/^[A-Za-z0-9_-]*$/, "Pega solo la clave, sin espacios")
-    .default("")
-    .transform((value) => value || null),
-})
-
-/**
- * Al cambiar o quitar la cuenta del link, los links ya creados de los pedidos por pagar dejan de
- * valer: eran de la otra cuenta, y sus pagos no se podrían leer. Se vuelve a crear uno.
- */
-async function forgetOpenLinks(tx: Db, storeId: string) {
-  await tx
-    .update(saleOrder)
-    .set({ linkUrl: null, linkRef: null, linkExpiresAt: null, updatedAt: new Date() })
-    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.state, "por_pagar")))
-}
-
-export async function paymentLinkStatus(
-  appDb: Db,
-  person: Person,
-  storeId: string,
-  deps: LinkDeps,
-) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
-    const [row] = await tx
-      .select({
-        provider: storePaymentLink.provider,
-        hint: storePaymentLink.hint,
-        signed: sql<boolean>`${storePaymentLink.webhookSecretEnc} is not null`,
-        connectedAt: storePaymentLink.connectedAt,
-        connectedByName: accountCopy.name,
-      })
-      .from(storePaymentLink)
-      .leftJoin(accountCopy, eq(accountCopy.userId, storePaymentLink.connectedBy))
-      .where(eq(storePaymentLink.storeId, storeId))
-    return { available: Boolean(deps.secretsKey), connection: row ?? null }
-  })
-}
-
-/** Conecta (o cambia) el link de pago: primero se comprueba el token con el proveedor. */
-export async function connectPaymentLink(
-  appDb: Db,
-  person: Person,
-  storeId: string,
-  input: z.infer<typeof linkConnectionInput>,
-  deps: LinkDeps,
-) {
-  const key = deps.secretsKey
-  if (!key)
-    throw new StoreError(
-      409,
-      "LINK_UNAVAILABLE",
-      "El link de pago todavía no está disponible en gestorIA.",
-    )
-  // Antes de la llamada, el permiso: quien no puede configurar no prueba tokens con nuestro servidor.
-  await inStore(appDb, person, storeId, "configuracion", async () => {})
-  await deps.adapters[input.provider].verify(input.accessToken)
-  await inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    const [before] = await tx
-      .select()
-      .from(storePaymentLink)
-      .where(eq(storePaymentLink.storeId, storeId))
-    const sameAccount =
-      before && openSecret(key, storeId, before.accessTokenEnc) === input.accessToken
-    const values = {
-      provider: input.provider,
-      accessTokenEnc: sealSecret(key, storeId, input.accessToken),
-      webhookSecretEnc: input.webhookSecret
-        ? sealSecret(key, storeId, input.webhookSecret)
-        : (before?.webhookSecretEnc ?? null),
-      hint: input.accessToken.slice(-4),
-      connectedBy: person.userId,
-      connectedAt: new Date(),
-    }
-    await tx
-      .insert(storePaymentLink)
-      .values({ storeId, ...values })
-      .onConflictDoUpdate({ target: storePaymentLink.storeId, set: values })
-    if (!sameAccount) await forgetOpenLinks(tx, storeId)
-    await tx.insert(storeEvent).values({
-      storeId,
-      actorUserId: person.userId,
-      action: "configuracion.pago",
-      subject: "Link de pago",
-      detail: { conectado: input.provider, firma: Boolean(values.webhookSecretEnc) },
-    })
-  })
-  return paymentLinkStatus(appDb, person, storeId, deps)
-}
-
-export async function disconnectPaymentLink(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    const [row] = await tx
-      .delete(storePaymentLink)
-      .where(eq(storePaymentLink.storeId, storeId))
-      .returning({ provider: storePaymentLink.provider })
-    if (!row) throw new StoreError(404, "NOT_FOUND", "El link de pago ya estaba desconectado")
-    await forgetOpenLinks(tx, storeId)
-    await tx.insert(storeEvent).values({
-      storeId,
-      actorUserId: person.userId,
-      action: "configuracion.pago",
-      subject: "Link de pago",
-      detail: { desconectado: row.provider },
-    })
   })
 }

@@ -7,6 +7,10 @@ GRANT UPDATE (week_cap, month_cap, meta_budget_cents, budget_extra_cents, budget
 GRANT SELECT, INSERT ON TABLE argos_action_setting TO gestoria_app;--> statement-breakpoint
 GRANT UPDATE (mode, updated_by, updated_at) ON TABLE argos_action_setting TO gestoria_app;--> statement-breakpoint
 GRANT SELECT ON TABLE meta_rate TO gestoria_app;--> statement-breakpoint
+-- Las tarifas de Meta son las mismas para todas las tiendas: cualquiera las lee, nadie de la app
+-- las cambia (las pone una migración).
+ALTER TABLE meta_rate ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE POLICY meta_rate_read ON meta_rate FOR SELECT TO gestoria_app USING (true);--> statement-breakpoint
 GRANT SELECT, INSERT ON TABLE argos_brief TO gestoria_app;--> statement-breakpoint
 GRANT UPDATE (conversation_id, reason, offer, deadline_at, dont, state, message_id, template, cost_micros, send_state, sent_at, decided_by, decided_at, updated_at) ON TABLE argos_brief TO gestoria_app;--> statement-breakpoint
 
@@ -68,3 +72,28 @@ INSERT INTO meta_rate (country, category, currency, rate_micros, valid_from) VAL
   ('PE', 'marketing', 'PEN', 233900, '2026-10-01'),
   ('PE', 'utility', 'PEN', 99800, '2026-10-01'),
   ('PE', 'service', 'PEN', 99800, '2026-10-01');
+--> statement-breakpoint
+-- Las reglas de los encargos de Argos (ADR 0240), sobre `0055_reglas_argos_hace_el_marketing.sql`.
+-- Lo nuevo de `0057` lo escribe Argos, con el rol de la aplicación.
+GRANT UPDATE (waits_for, end_reason) ON TABLE argos_brief TO gestoria_app;--> statement-breakpoint
+
+-- Una persona solo decide: da el sí o quita a la clienta, a su nombre (`argos_brief_change`). La
+-- regla de la fila no ve lo de antes, así que una persona podía cambiar de paso el motivo, la oferta,
+-- el plazo o el costo. Este disparador lo frena: si quien escribe no es Argos, solo cambian el
+-- estado, quién lo decidió, cuándo y la hora del cambio; lo demás queda igual o es un error. El dueño
+-- de la base (sin `app.user_id`) no pasa por aquí.
+CREATE FUNCTION argos_brief_person_change() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  decided text[] := ARRAY['state', 'decided_by', 'decided_at', 'updated_at'];
+BEGIN
+  IF app_user_id() IS NOT NULL AND app_user_id() <> 'agente:argos'
+    AND (to_jsonb(NEW) - decided) IS DISTINCT FROM (to_jsonb(OLD) - decided) THEN
+    RAISE EXCEPTION 'una persona solo decide el encargo: el sí o quitarlo' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION argos_brief_person_change() FROM PUBLIC;--> statement-breakpoint
+CREATE TRIGGER argos_brief_person_change BEFORE UPDATE ON argos_brief
+  FOR EACH ROW EXECUTE FUNCTION argos_brief_person_change();

@@ -51,7 +51,7 @@ import { inStore, StoreError } from "./tiendas.js"
  * - Con `argos.decidir` (Dueño y Administrador): cambiar las reglas y el modo de cada campaña
  *   («Sale solo», «Pedirme permiso», «Pausar»), dar el sí a un encargo que espera, quitar a una
  *   clienta de un encargo y pasar el presupuesto de Meta del mes. Una persona solo decide, a su
- *   nombre: la base no le deja escribir encargos (`0055_reglas_argos_hace_el_marketing.sql`).
+ *   nombre: la base no le deja escribir encargos (`0070_reglas_argos_hace_el_marketing.sql`).
  * - En la ficha de la clienta (`ventas.atender`): lo que Argos le encargó a Sofi y cómo terminó, y
  *   cuántos mensajes van esta semana frente al tope; sin costos ni presupuesto. Lo que costaría
  *   escribirle hoy, solo con `reportes.ver`.
@@ -60,7 +60,9 @@ import { inStore, StoreError } from "./tiendas.js"
  * - En «Te toca» (Inicio), para `argos.decidir`: cuántas campañas esperan el sí y si el presupuesto
  *   llegó a su tope. Mientras la pantalla de Argos no exista, va en `waiting` y no se dibuja.
  *
- * Hoy no hay canal: lo escrito queda «en cola» (`sendState`) y nunca se dice «enviado».
+ * Hoy no hay canal: lo escrito queda «en cola» (`sendState`) y nunca se dice «enviado». En el
+ * presupuesto, lo usado es lo que salió más lo reservado (lo escrito que espera salir y no venció):
+ * «Campañas», «Reglas» y «Te toca» lo dicen igual, con «reservado» para lo que espera salir.
  */
 
 const DAY_MS = 86_400_000
@@ -96,8 +98,8 @@ export interface ArgosDidItem {
   sentAt: string | null
   result: BriefResult
   sale: { orderId: string; number: string; totalCents: number } | null
-  /** Lo que cobraría Meta por ese mensaje, en millonésimas de la moneda. */
-  costMicros: number
+  /** Lo que cobraría Meta por ese mensaje, en millonésimas de la moneda; null: no había tarifa. */
+  costMicros: number | null
 }
 
 /** Una clienta en «Lo que hará». */
@@ -179,7 +181,14 @@ export interface ArgosRules {
     /** Lo que una persona dejó pasar este mes. */
     extraCents: number
     totalCents: number
+    /** Lo usado: lo que salió más lo reservado. */
     usedMicros: number
+    /** Lo que salió este mes (enviado, entregado o leído). */
+    spentMicros: number
+    /** Lo escrito que espera salir y no venció: reservado. Si vence sin salir, se libera. */
+    reservedMicros: number
+    /** Lo que salió o está reservado sin tarifa: no suma porque no se sabe. */
+    unknownCost: number
     /** Lo que suma lo que sale en el plan de hoy. */
     plannedMicros: number
   }
@@ -232,8 +241,13 @@ export interface OrderCampaign {
 export interface ArgosToDo {
   /** «N campañas esperan tu sí». */
   waiting: { campaigns: number; briefs: number } | null
-  /** «El presupuesto de Meta llegó a su tope». */
-  budgetFull: { usedMicros: number; totalCents: number } | null
+  /** «El presupuesto de Meta llegó a su tope»: lo que salió más lo reservado. */
+  budgetFull: {
+    usedMicros: number
+    spentMicros: number
+    reservedMicros: number
+    totalCents: number
+  } | null
 }
 
 /* ------------------------------------------------------------------- leer */
@@ -276,7 +290,7 @@ export async function argosViewIn(
   const { label } = await measureCatalogIn(tx, storeId)
   const title = (action: ArgosAction) => campaignTitle(action, label)
   const settings = await argosSettingsIn(tx, storeId)
-  const budget = await budgetNowIn(tx, storeId, clock, shop.currency, settings)
+  const budget = await budgetNowIn(tx, storeId, clock, shop.currency, now, settings)
   const { plan } = await campaignPlanIn(tx, storeId, now)
 
   // Los encargos de las últimas 4 semanas: «Lo que hizo», «Campañas» y lo que espera.
@@ -416,6 +430,9 @@ export async function argosViewIn(
         extraCents: settings.budgetMonth === monthOf(clock.today) ? settings.budgetExtraCents : 0,
         totalCents: budget.totalCents,
         usedMicros: budget.usedMicros,
+        spentMicros: budget.spentMicros,
+        reservedMicros: budget.reservedMicros,
+        unknownCost: budget.unknownCost,
         plannedMicros: plan.budget.plannedMicros,
       },
       hours: { fromHour: settings.fromHour, untilHour: settings.untilHour, days: settings.days },
@@ -555,10 +572,14 @@ export async function approveBrief(
     const brief = await openBriefIn(tx, storeId, briefId)
     if (brief.state !== "espera_permiso" && brief.state !== "espera_presupuesto")
       throw new StoreError(409, "NOT_WAITING", "Ese encargo ya no espera tu sí")
-    await tx
+    // Solo si sigue como se leyó: si la vuelta lo cambió mientras tanto, no se pisa.
+    const changed = await tx
       .update(argosBrief)
       .set({ state: "planeado", decidedBy: person.userId, decidedAt: now, updatedAt: now })
-      .where(eq(argosBrief.id, brief.id))
+      .where(and(eq(argosBrief.id, brief.id), eq(argosBrief.state, brief.state)))
+      .returning({ id: argosBrief.id })
+    if (changed.length === 0)
+      throw new StoreError(409, "NOT_WAITING", "Ese encargo ya no espera tu sí")
     return { briefId: brief.id, state: "planeado" as const }
   })
 }
@@ -579,11 +600,15 @@ export async function removeFromBrief(
       brief.state !== "espera_presupuesto"
     )
       throw new StoreError(409, "ALREADY_WRITTEN", "Ese mensaje ya quedó escrito: no se quita")
-    // La misma hora en las dos: así se sabe que lo quitó una persona (`campanas-vuelta.ts`).
-    await tx
+    // La misma hora en las dos: así se sabe que lo quitó una persona (`campanas-vuelta.ts`). Solo
+    // si sigue como se leyó: si la vuelta ya lo escribió, no se pisa.
+    const changed = await tx
       .update(argosBrief)
       .set({ state: "descartado", decidedBy: person.userId, decidedAt: now, updatedAt: now })
-      .where(eq(argosBrief.id, brief.id))
+      .where(and(eq(argosBrief.id, brief.id), eq(argosBrief.state, brief.state)))
+      .returning({ id: argosBrief.id })
+    if (changed.length === 0)
+      throw new StoreError(409, "ALREADY_WRITTEN", "Ese mensaje ya quedó escrito: no se quita")
     return { briefId: brief.id, state: "descartado" as const }
   })
 }
@@ -635,9 +660,9 @@ export async function customerCampaignsIn(
   )
   const settings = await argosSettingsIn(tx, storeId)
   const weekFrom = mondayOf(clock.today)
-  // La semana de la tienda: desde su lunes, en su hora.
+  // La semana de la tienda: desde su lunes, en su hora. El carrito es un aviso: no cuenta.
   const written = outcomes.filter(
-    (o) => o.writtenAt && dayIn(clock.timeZone, o.writtenAt) >= weekFrom,
+    (o) => o.action !== "carrito" && o.writtenAt && dayIn(clock.timeZone, o.writtenAt) >= weekFrom,
   ).length
   let costToday: CustomerCampaigns["costToday"] = null
   if (can(seat, "reportes.ver")) {
@@ -701,13 +726,18 @@ export async function argosToDoIn(
       and b.deadline_at > ${now.toISOString()}`)
   const clock = await storeClockIn(tx, storeId, now)
   const shop = await shopIn(tx, storeId)
-  const budget = await budgetNowIn(tx, storeId, clock, shop.currency)
+  const budget = await budgetNowIn(tx, storeId, clock, shop.currency, now)
   const briefs = Number(row?.briefs ?? 0)
   const toDo: ArgosToDo = {
     waiting: briefs > 0 ? { campaigns: Number(row?.campaigns ?? 0), briefs } : null,
     budgetFull:
       budget.usedMicros >= budget.totalMicros
-        ? { usedMicros: budget.usedMicros, totalCents: budget.totalCents }
+        ? {
+            usedMicros: budget.usedMicros,
+            spentMicros: budget.spentMicros,
+            reservedMicros: budget.reservedMicros,
+            totalCents: budget.totalCents,
+          }
         : null,
   }
   // Sin nada que decidir, nada.

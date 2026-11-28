@@ -22,14 +22,17 @@ import { campaignTitle } from "./encargo.js"
  * La vuelta (`campanas-vuelta.ts`) solo carga los datos, guarda los encargos y escribe.
  *
  * - Cada clienta entra en la primera campaña que le toca, en el orden de `ARGOS_ACTIONS`, dentro
- *   del tope por clienta (por semana y por mes, en todo Argos). Los avisos de sus pedidos no
- *   cuentan.
+ *   del tope por clienta (por semana y por mes, en todo Argos). El carrito es un aviso de su pedido,
+ *   no una promoción: no cuenta en el tope ni lo frena, no pide su permiso de promociones (sí su
+ *   baja) y se estima con la tarifa de utilidad.
  * - Nunca a quien no aceptó promociones o pidió la baja, a quien solo escribió por Instagram o
  *   Messenger (Meta no deja escribir primero), a las perdidas, a quien espera a una persona (un
  *   reclamo abierto) o tiene un pedido en camino.
- * - «Pausar» no la planea; «Pedirme permiso» la deja esperando el sí. Lo que cobra Meta y pasa el
- *   presupuesto del mes espera el sí; lo gratis (ella escribió en las últimas 24 horas) sale igual.
- *   Sin tarifa conocida, el costo es desconocido y también espera el sí.
+ * - El mismo producto o la misma promoción no se le ofrece en otra campaña dentro de 14 días.
+ * - «Pausar» no la planea; «Pedirme permiso» la deja esperando el sí. El sí del permiso no se salta
+ *   el presupuesto: lo que cobra Meta y lo pasa espera otro sí; lo gratis (ella escribió en las
+ *   últimas 24 horas) sale igual. Sin tarifa conocida, el costo no se sabe y nunca sale sin el sí
+ *   del presupuesto.
  * - Lo que se ofrece sale del precio de hoy y del mínimo de la tienda (`precio.ts`): nunca más
  *   bajo. Ningún texto para ella nombra a Argos: el mensaje es de Sofi.
  */
@@ -50,6 +53,8 @@ export const REFILL_AFTER_DAYS = 15
 export const NEW_DAYS = 7
 /** La liquidación: la promoción empezó hace 3 días o menos. */
 export const SALE_STARTED_DAYS = 3
+/** El mismo producto o la misma promoción no se le ofrece otra vez en 14 días. */
+export const REOFFER_DAYS = 14
 /** Un plazo nunca es de menos de dos días: si la semana se acaba antes, vale hasta la otra. */
 const MIN_DEADLINE_MS = 2 * DAY_MS
 
@@ -103,6 +108,11 @@ export interface CampaignCustomer {
   waitingPerson: boolean
   /** Tiene un pedido en camino. */
   onTheWay: boolean
+  /**
+   * La forma de entrega de su último pedido deja ceder su envío entero del margen (su rebaja máxima
+   * llega a lo que cuesta, `precio.ts`): solo así el cumpleaños promete envío gratis.
+   */
+  freeDeliveryOk: boolean
   /** Su cumpleaños («--MM-DD») y de dónde salió. */
   birthday: { raw: string; source: CustomerFactSource } | null
   purchases: CampaignPurchase[]
@@ -118,6 +128,8 @@ export interface CampaignVariant {
   autoCents: number
   floorCents: number
   minPriceCents: number | null
+  /** El precio sin negociar de mañana, con las promociones de mañana (el adelanto VIP). */
+  tomorrowCents: number
 }
 
 export interface CampaignPromotion {
@@ -158,8 +170,19 @@ export interface CampaignRules {
 /** Un encargo que ya existe y sigue abierto (planeado o esperando el sí). */
 export interface HeldBrief {
   state: "planeado" | "espera_permiso" | "espera_presupuesto"
-  /** Una persona le dio el sí: ya no espera permiso ni presupuesto. */
-  approved: boolean
+  /** Una persona le dio el sí (a lo que fuera): ya no espera el permiso que pidió la tienda. */
+  permitted: boolean
+  /**
+   * Ese sí fue el del presupuesto (esperaba por el presupuesto cuando lo dio): sale aunque lo pase
+   * o aunque su costo no se sepa. El del permiso solo no se salta el presupuesto.
+   */
+  budgetOk: boolean
+}
+
+/** Lo que ya se le ofreció a una clienta en los últimos 14 días: no se repite en otra campaña. */
+export interface RecentOffers {
+  products: Set<string>
+  promotions: Set<string>
 }
 
 export interface CampaignHistory {
@@ -173,6 +196,8 @@ export interface CampaignHistory {
   removed: Set<string>
   /** Lo planeado o esperando, por su clave. */
   held: Map<string, HeldBrief>
+  /** Lo que se le ofreció en lo escrito de los últimos 14 días, por clienta. */
+  offered: Map<string, RecentOffers>
 }
 
 export interface PlanInput {
@@ -190,6 +215,8 @@ export interface PlanInput {
   history: CampaignHistory
   /** La tarifa de marketing de Meta de hoy para el país y la moneda de la tienda; null sin tarifa. */
   rateMicros: number | null
+  /** La de utilidad (el carrito, un aviso de su pedido); null sin tarifa. */
+  utilityRateMicros: number | null
 }
 
 /* ----------------------------------------------------------------- lo que sale */
@@ -321,12 +348,13 @@ export const ALWAYS_DONT = [
 /* ------------------------------------------------------------ lo que no entra */
 
 /**
- * Por qué no se le escribe a nadie de esta clienta, sea cual sea la campaña: vacío si se puede. En
- * este orden: su permiso, el canal, perdida, un reclamo abierto y un pedido en camino.
+ * Por qué no se le escribe a esta clienta en esta campaña: vacío si se puede. En este orden: su
+ * permiso, el canal, perdida, un reclamo abierto y un pedido en camino. El carrito es un aviso de su
+ * pedido: no pide el permiso de promociones, pero respeta su baja.
  */
-export function blockOf(c: CampaignCustomer): string {
+export function blockOf(c: CampaignCustomer, action?: ArgosAction): string {
   if (c.consent === "baja") return "Pidió que no le escriban"
-  if (c.consent !== "si") return "No aceptó promociones todavía"
+  if (c.consent !== "si" && action !== "carrito") return "No aceptó promociones todavía"
   if (!c.whatsapp) {
     if (c.channels.includes("instagram"))
       return "Solo escribió por Instagram: ahí no se le puede escribir primero"
@@ -578,9 +606,24 @@ function entryOf(
           : b.source === "pedido"
             ? "de su pedido"
             : "lo dijo ella"
+      const reason = `cumple el ${birthdayText(b.raw)} (${said})`
+      // El envío gratis sale del margen: solo se promete si la forma de entrega de su último pedido
+      // deja ceder su envío entero (`precio.ts`). Si no, es solo el saludo, sin oferta.
+      if (!c.freeDeliveryOk)
+        return {
+          ref: day.slice(0, 4),
+          reason,
+          offer: {
+            text: "Solo el saludo, sin oferta: su forma de entrega no deja regalar el envío.",
+          },
+          deadlineAt: week,
+          dont: ["Sin envío gratis ni rebaja: es solo el saludo."],
+          text: `¡Feliz cumpleaños, ${name}! ¿Te muestro lo nuevo?`,
+          writeOn,
+        }
       return {
         ref: day.slice(0, 4),
-        reason: `cumple el ${birthdayText(b.raw)} (${said})`,
+        reason,
         offer: {
           text: "Envío gratis en su próxima compra de esta semana (lo pone la tienda, de su margen).",
           freeDelivery: true,
@@ -599,26 +642,28 @@ function entryOf(
           if (promo.startsOn !== tomorrow) continue
           const variant = inHerMeasure(product, c.measure)
           if (!variant) continue
-          // El precio de la promoción de mañana, nunca bajo el mínimo de hoy.
-          const promoCents = Math.round((variant.listCents * (100 - promo.percentOff)) / 100)
-          const price = Math.max(
-            promoCents,
-            floorUnitCents(variant.autoCents, variant.minPriceCents),
-          )
+          // El mismo precio que tendrá mañana con la promoción (`autoUnitCents` de mañana), un día
+          // antes. Si con la promoción no queda más barato que hoy, no hay adelanto. Tampoco si
+          // queda bajo el mínimo de hoy: hasta su día la promoción no rige y Sofi no puede cotizar
+          // bajo el mínimo (`precio.ts`).
+          const price = variant.tomorrowCents
+          if (price >= variant.autoCents) continue
+          if (price < floorUnitCents(variant.autoCents, variant.minPriceCents)) continue
           const offered = `${variantColor(product, variant)}${product.measureIndex !== null ? ` ${sized(c.measure)}` : ""}`
           return {
             ref: promo.id,
             reason: `es VIP (${k.why.replace(/\.$/, "")}) y «${promo.name}» empieza mañana`,
             offer: {
-              text: `${offered} a ${money(price)} (antes ${money(variant.listCents)}), un día antes que el resto. Sin rebaja extra.`,
+              text: `${offered} a ${money(price)} (hoy cuesta ${money(variant.autoCents)}), el precio de «${promo.name}» un día antes que el resto. Sin rebaja extra.`,
               productId: product.id,
               variantId: variant.id,
               priceCents: price,
               floorCents: price,
+              promotionId: promo.id,
             },
             deadlineAt: endOfDay(input, tomorrow),
             dont: ["Sin rebaja extra: el precio de la promoción ya es el más bajo."],
-            text: `Hola, ${name}. Por ser de nuestras mejores clientas, «${promo.name}» empieza para ti un día antes: ${lower(offered)} a ${money(price)} (antes ${money(variant.listCents)}). ¿Te lo separo?`,
+            text: `Hola, ${name}. Por ser de nuestras mejores clientas, «${promo.name}» empieza para ti un día antes: ${lower(offered)} a ${money(price)} en vez de ${money(variant.autoCents)}. ¿Te lo separo?`,
             writeOn: input.today,
           }
         }
@@ -685,6 +730,7 @@ function entryOf(
               variantId: variant.id,
               priceCents: variant.autoCents,
               floorCents: variant.autoCents,
+              promotionId: promo.id,
             },
             deadlineAt: ends.getTime() < week.getTime() ? ends : week,
             dont: ["Sin rebaja extra: el precio de la promoción ya es el más bajo."],
@@ -702,9 +748,18 @@ function entryOf(
 const clip = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max - 1)}…`
 
+/** Lo que ofrece un encargo, para no repetirlo en otra campaña dentro de 14 días. */
+export function offeredOf(offer: ArgosOffer): {
+  productId: string | null
+  promotionId: string | null
+} {
+  return { productId: offer.productId ?? null, promotionId: offer.promotionId ?? null }
+}
+
 /**
  * El plan de hoy. Cada clienta, en el orden de `ARGOS_ACTIONS`: la primera campaña que le toca
- * gana; después, el tope, lo que quitó una persona, el permiso y el presupuesto.
+ * gana; después, el tope (el carrito no cuenta), lo que quitó una persona, lo ya ofrecido en 14
+ * días, el permiso y el presupuesto.
  */
 export function planCampaigns(input: PlanInput): CampaignPlan {
   const money = (cents: number) => plain(formatMoney(cents, input.currency))
@@ -727,6 +782,13 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
     if (list.length) weekTitle.set(id, campaignTitle(list.at(-1)!, input.measureLabel))
   }
   const month = new Map(history.monthWritten)
+  // Lo ofrecido en 14 días y lo que ofrece este plan: el mismo producto o promoción, una vez.
+  const offered = new Map(
+    [...history.offered].map(([id, o]) => [
+      id,
+      { products: new Set(o.products), promotions: new Set(o.promotions) },
+    ]),
+  )
   let planned = 0
   const campaigns: PlanCampaign[] = []
   for (const action of ARGOS_ACTIONS) {
@@ -747,7 +809,7 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
       const key = briefKey(c.id, action, entry.ref)
       // Ya se le escribió por esto mismo: está en «Lo que hizo».
       if (history.written.has(key)) continue
-      const blocked = blockOf(c)
+      const blocked = blockOf(c, action)
       if (blocked) {
         campaign.out.push({ customerId: c.id, name: c.name, why: blocked })
         continue
@@ -756,7 +818,25 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
         campaign.out.push({ customerId: c.id, name: c.name, why: "La quitaste tú" })
         continue
       }
-      if ((week.get(c.id) ?? 0) >= rules.weekCap) {
+      // El carrito es un aviso de su pedido: el tope no lo frena ni lo cuenta.
+      const notice = action === "carrito"
+      const mine = offered.get(c.id)
+      const what = offeredOf(entry.offer)
+      if (
+        (what.productId && mine?.products.has(what.productId)) ||
+        (what.promotionId && mine?.promotions.has(what.promotionId))
+      ) {
+        campaign.out.push({
+          customerId: c.id,
+          name: c.name,
+          why:
+            what.promotionId && mine?.promotions.has(what.promotionId)
+              ? "Ya se le ofreció esa promoción en los últimos 14 días"
+              : "Ya se le ofreció ese producto en los últimos 14 días",
+        })
+        continue
+      }
+      if (!notice && (week.get(c.id) ?? 0) >= rules.weekCap) {
         const got = weekTitle.get(c.id)
         campaign.out.push({
           customerId: c.id,
@@ -765,7 +845,7 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
         })
         continue
       }
-      if ((month.get(c.id) ?? 0) >= rules.monthCap) {
+      if (!notice && (month.get(c.id) ?? 0) >= rules.monthCap) {
         campaign.out.push({
           customerId: c.id,
           name: c.name,
@@ -774,20 +854,35 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
         continue
       }
       const conversation = c.whatsapp!
-      const cost = messageCostMicros(conversation.lastCustomerAt, input.now, input.rateMicros)
+      const cost = messageCostMicros(
+        conversation.lastCustomerAt,
+        input.now,
+        notice ? input.utilityRateMicros : input.rateMicros,
+      )
       const held = history.held.get(key)
       let state: PlanState = "sale"
       if (mode === "pausa") state = "pausa"
-      else if (held?.approved) state = "sale"
-      else if (mode === "permiso") state = "espera_permiso"
+      // El sí del presupuesto (y con él, el del permiso): sale.
+      else if (held?.budgetOk) state = "sale"
+      else if (mode === "permiso" && !held?.permitted) state = "espera_permiso"
+      // El sí del permiso no se salta el presupuesto; sin tarifa, el costo no se sabe.
       else if (cost === null) state = "espera_presupuesto"
       else if (cost > 0 && rules.usedMicros + planned + cost > rules.budgetMicros)
         state = "espera_presupuesto"
-      // En pausa no ocupa su tope ni el presupuesto.
+      // En pausa no ocupa su tope, el presupuesto ni lo ofrecido; el carrito no ocupa el tope.
       if (state !== "pausa") {
-        week.set(c.id, (week.get(c.id) ?? 0) + 1)
-        weekTitle.set(c.id, title)
-        month.set(c.id, (month.get(c.id) ?? 0) + 1)
+        if (!notice) {
+          week.set(c.id, (week.get(c.id) ?? 0) + 1)
+          weekTitle.set(c.id, title)
+          month.set(c.id, (month.get(c.id) ?? 0) + 1)
+        }
+        const list = offered.get(c.id) ?? {
+          products: new Set<string>(),
+          promotions: new Set<string>(),
+        }
+        if (what.productId) list.products.add(what.productId)
+        if (what.promotionId) list.promotions.add(what.promotionId)
+        offered.set(c.id, list)
       }
       if (state === "sale") planned += cost ?? 0
       campaign.to.push({

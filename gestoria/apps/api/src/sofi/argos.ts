@@ -184,7 +184,9 @@ export interface ArgosRun {
 
 /**
  * Una vuelta de Argos por todas las tiendas con Sofi encendida. El dueño de la base solo dice
- * qué tiendas mirar; lo de cada una se hace con las reglas de la tienda (`agente:argos`).
+ * qué tiendas mirar; lo de cada una se hace con las reglas de la tienda (`agente:argos`). En las
+ * tiendas con Sofi apagada solo pasa por las campañas: lo planeado o esperando se descarta, con su
+ * motivo, y lo escrito se cierra cuando corresponde.
  */
 export async function runArgos(
   ownerDb: Db,
@@ -198,6 +200,15 @@ export async function runArgos(
     .where(eq(storeAgent.enabled, true))
   let written = 0
   let campaigns = 0
+  const on = new Set(stores.map((s) => s.storeId))
+  for (const { id } of await ownerDb.select({ id: store.id }).from(store)) {
+    if (on.has(id)) continue
+    try {
+      await withAgent(appDb, ARGOS_ACTOR, id, (tx) => runCampaignsIn(tx, id, now))
+    } catch (error) {
+      console.error(`gestoria-api: Argos no pudo cerrar las campañas de la tienda ${id}`, error)
+    }
+  }
   for (const { storeId } of stores) {
     written += await withAgent(appDb, ARGOS_ACTOR, storeId, async (tx) => {
       let n = 0

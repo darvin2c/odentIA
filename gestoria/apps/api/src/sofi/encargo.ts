@@ -7,9 +7,10 @@ import {
   product,
   store,
 } from "@gestoria/db"
-import { and, desc, eq, gt, inArray } from "drizzle-orm"
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm"
 import { DEFAULT_TIME_ZONE, isTimeZone, momentWords } from "../hora.js"
 import { measureLabelOf } from "../perfil.js"
+import { paidAfterBriefSql } from "./campanas-dinero.js"
 import { moneyText } from "./herramientas.js"
 
 /**
@@ -22,8 +23,11 @@ import { moneyText } from "./herramientas.js"
  *   sigue siendo mensaje del cliente.
  * - La clienta nunca habla con Argos: le responde a Sofi. Ningún texto para ella nombra a Argos,
  *   la campaña ni el motivo con sus datos internos.
- * - Sofi lee los encargos y no los cambia (`0055_reglas_argos_hace_el_marketing.sql`); el pedido
+ * - Sofi lee los encargos y no los cambia (`0070_reglas_argos_hace_el_marketing.sql`); el pedido
  *   que arma en la conversación del encargo lleva su `argos_brief_id`.
+ * - Cuando ella paga un pedido en esa conversación después del mensaje, el encargo ya no le manda
+ *   a Sofi (y la vuelta lo cierra): lo que venda después es una venta como cualquiera.
+ * - Lo que Sofi cotiza del producto del encargo no baja de su `floorCents` (`herramientas.ts`).
  */
 
 /**
@@ -106,8 +110,9 @@ export function briefText(
 }
 
 /**
- * El encargo vigente de una conversación: el último ya escrito (su primer mensaje quedó en ella) y
- * cuyo plazo no venció. Null si no hay. Lo lee Sofi, sin cambiarlo.
+ * El encargo vigente de una conversación: el último ya escrito (su primer mensaje quedó en ella),
+ * cuyo plazo no venció y sin un pedido pagado en ella después del mensaje. Null si no hay. Lo lee
+ * Sofi, sin cambiarlo.
  */
 export async function openBriefIn(
   tx: Db,
@@ -129,6 +134,10 @@ export async function openBriefIn(
     .orderBy(desc(argosBrief.createdAt))
     .limit(1)
   if (!row) return null
+  const [paid] = await tx.execute<{ id: string }>(
+    sql`select b.id from argos_brief b where b.id = ${row.id} and ${paidAfterBriefSql}`,
+  )
+  if (paid) return null
   const [shop] = await tx
     .select({ currency: store.currency, timeZone: store.timeZone })
     .from(store)
