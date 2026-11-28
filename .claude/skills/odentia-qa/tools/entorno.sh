@@ -291,7 +291,7 @@ up_gestoria() {
   fi
   local E2E="$REPO/gestoria/e2e"
   [ -d "$E2E/node_modules" ] || falla "faltan las dependencias: pnpm install en la raíz"
-  grep -q "E2E_DEMO" "$E2E/servidor.ts" || falla "el arnés de esta copia no trae la demo de Calzados Rosa (E2E_DEMO)"
+  grep -q "E2E_DEMO" "$E2E/server.ts" || falla "el arnés de esta copia no trae la demo de Calzados Rosa (E2E_DEMO)"
   local dh=${DOCKER_HOST:-}
   if [ -z "$dh" ] && curl -fsS --max-time 3 http://127.0.0.1:23751/_ping >/dev/null 2>&1; then dh=tcp://127.0.0.1:23751; fi
   [ -n "$dh" ] || falla "los e2e de gestorIA necesitan DOCKER_HOST hacia Podman (docs/development.md, pruebas en Windows)"
@@ -305,7 +305,7 @@ up_gestoria() {
   local b=$LUGAR
   puertos "$b"
   # Una copia sin GESTORIA_E2E_PUERTO tiene el arnés fijo en 4710–4713: solo si están libres.
-  if ! grep -q "GESTORIA_E2E_PUERTO" "$E2E/entorno.ts"; then
+  if ! grep -q "GESTORIA_E2E_PUERTO" "$E2E/environment.ts"; then
     local p
     for p in 4710 4711 4712 4713; do
       [ -z "$(pids_en "$p")" ] || { rm -rf "$LUGARES/$b"; falla "el arnés de esta copia usa 4710–4713 fijos y otra sesión tiene el $p"; }
@@ -323,7 +323,7 @@ up_gestoria() {
     cd "$E2E" || exit 1
     E2E_DEMO=1 GESTORIA_E2E_PUERTO=$G DOCKER_HOST=$dh TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/podman/podman.sock \
       TESTCONTAINERS_RYUK_DISABLED=true MSYS2_ENV_CONV_EXCL=TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE \
-      exec node --import tsx servidor.ts
+      exec node --import tsx server.ts
   ) > "$R/arnes.log" 2>&1 &
   local arnes=$! t
   echo "$G" > "$R/arnes-puerto"

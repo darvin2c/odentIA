@@ -24,7 +24,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { browserName: "chromium" } }],
   webServer: [
     {
-      command: "node --import tsx servidor.ts",
+      command: "node --import tsx server.ts",
       url: `http://127.0.0.1:${API_PORT}/health`,
       timeout: 240_000,
       stdout: "pipe",
