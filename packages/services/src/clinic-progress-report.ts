@@ -771,6 +771,8 @@ export async function listClinicLoads(tx: Db, orgId: string): Promise<ClinicLoad
     by,
     byUserId,
     summary: loadSummary(kind, totals),
-    errors: (kind === "configuracion" ? totals.error : totals.errores) ?? 0,
+    // De las citas, también las que esperan a que una persona decida: tampoco entraron.
+    errors:
+      (kind === "configuracion" ? totals.error : kind === "citas" ? (totals.errores ?? 0) + (totals.decide ?? 0) : totals.errores) ?? 0,
   }))
 }

@@ -319,4 +319,32 @@ describe("cargar las citas del día de corte", () => {
     expect(statusOf(result, "c9")).toMatchObject({ status: "decide" })
     expect(statusOf(result, "c9")?.message).toContain("16:30")
   })
+
+  it("dos citas del archivo el mismo día con la misma profesional entran las dos, y lo que desaparece del archivo se dice", async () => {
+    const day = dayFromNow(6)
+    const two = planOf([
+      cita("d1", "1043", { date: day, time: "09:00", status: "confirmada" }),
+      cita("d2", "1043", { date: day, time: "15:00" }),
+    ])
+    const first = await load(two)
+    expect(first.totals).toMatchObject({ nuevas: 2 })
+    // Otra exportación ya no trae la de las 15:00 (la cancelaron allá): sale para decidir, no se borra sola.
+    const later = await rehearse(planOf([cita("d1", "1043", { date: day, time: "09:00", status: "confirmada" })]))
+    expect(statusOf(later, "d2")).toMatchObject({ status: "decide" })
+    expect(statusOf(later, "d2")?.message).toContain("ya no está en el archivo")
+    // La confirmada que cambia de día en el archivo sigue confirmada.
+    const moved = await load(
+      planOf([
+        cita("d1", "1043", { date: dayFromNow(7), time: "09:00", status: "confirmada" }),
+        cita("d2", "1043", { date: day, time: "15:00" }),
+      ]),
+    )
+    expect(moved.totals).toMatchObject({ cambian: 1, cargadas: 1 })
+    const [d1] = await ownerDb
+      .select({ status: appointment.status })
+      .from(appointment)
+      .innerJoin(clinicImportRow, eq(clinicImportRow.recordId, appointment.id))
+      .where(and(eq(clinicImportRow.organizationId, ORG), eq(clinicImportRow.kind, "cita"), eq(clinicImportRow.sourceKey, "d1")))
+    expect(d1?.status).toBe("confirmada")
+  })
 })

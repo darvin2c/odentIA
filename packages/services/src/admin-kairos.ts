@@ -3972,7 +3972,7 @@ async function ruleLoadsAndReports(pass: Pass): Promise<void> {
     }
     // (E6) La última carga quieta de cada tipo con errores: revisarlos, una vez por carga (un
     // cierre a mano no la reabre). Una carga posterior sin errores de ese tipo la cierra.
-    for (const kind of ["configuracion", "pacientes"] as const) {
+    for (const kind of ["configuracion", "pacientes", "citas"] as const) {
       const latest = loads.find((load) => load.kind === kind && Date.parse(load.at) <= quiet)
       if (!latest) continue
       if (latest.errors > 0) {

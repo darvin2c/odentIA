@@ -26,7 +26,7 @@ import { invitation, member, user } from "@odentia/db/schema/auth"
 import { patient, serviceCatalog } from "@odentia/db/schema/clinical"
 import { contact } from "@odentia/db/schema/crm"
 import { branch, orgProfile } from "@odentia/db/schema/org"
-import { and, eq, gte, inArray, lt, sql } from "drizzle-orm"
+import { and, eq, gte, inArray, lt, notInArray, sql } from "drizzle-orm"
 import { type AdminActor, writeAdminAudit } from "./admin-core.js"
 import { appointmentReminderReach, createAppointment, moveAppointment } from "./appointments.js"
 import { zonedTimeToUtc } from "./availability.js"
@@ -135,13 +135,22 @@ interface Context {
     string,
     { patientId: string; recordId: string; recordVersion: number | null; rowSha256: string | null }
   >
-  patientByKey: Map<string, string>
+  /** Clave de la carga de pacientes → su ficha; null: entró sin ficha (ya estaba como persona). */
+  patientByKey: Map<string, string | null>
 }
 
 const roomKey = (branchId: string, name: string) => `${branchId}|${foldName(name)}`
-const pad = (value: number) => String(value).padStart(2, "0")
-const shortDay = (at: Date) =>
-  `${pad(at.getUTCDate())}/${pad(at.getUTCMonth() + 1)}/${at.getUTCFullYear()}`
+/** El día de un instante en la zona de la sede («02/12/2026»). */
+const shortDay = (at: Date, zone: string) =>
+  new Intl.DateTimeFormat("es-PE", {
+    timeZone: zone,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(at)
+/** El día siguiente a un día del calendario («2026-12-02» → «2026-12-03»). */
+const nextDay = (date: string) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 
 async function context(tx: Db, orgId: string, plan: ClinicAppointmentPlan): Promise<Context> {
   const country = await findOrgCountry(tx, orgId)
@@ -239,12 +248,12 @@ async function context(tx: Db, orgId: string, plan: ClinicAppointmentPlan): Prom
   const patientKeys = [
     ...new Set(plan.appointments.flatMap((row) => ("key" in row.patient ? [row.patient.key] : []))),
   ]
-  const patientByKey = new Map<string, string>()
+  const patientByKey = new Map<string, string | null>()
   if (patientKeys.length) {
     const rows = await tx
       .select({ key: clinicImportRow.sourceKey, patientId: patient.id })
       .from(clinicImportRow)
-      .innerJoin(
+      .leftJoin(
         patient,
         and(
           eq(patient.organizationId, clinicImportRow.organizationId),
@@ -258,7 +267,7 @@ async function context(tx: Db, orgId: string, plan: ClinicAppointmentPlan): Prom
           inArray(clinicImportRow.sourceKey, patientKeys),
         ),
       )
-    for (const row of rows) patientByKey.set(row.key, row.patientId)
+    for (const row of rows) patientByKey.set(row.key, row.patientId ?? null)
   }
 
   return {
@@ -281,11 +290,14 @@ async function patientOf(
   row: ClinicAppointmentRow,
 ): Promise<string | { problem: string }> {
   if ("key" in row.patient) {
-    return (
-      ctx.patientByKey.get(row.patient.key) ?? {
-        problem: `El paciente ${row.patient.key} no está en la carga de pacientes: cárgalo primero`,
-      }
-    )
+    const found = ctx.patientByKey.get(row.patient.key)
+    if (found) return found
+    return {
+      problem:
+        found === null
+          ? `El paciente ${row.patient.key} se cargó sin ficha (ya estaba como persona) o su ficha ya no está: regístralo desde su página y vuelve a cargar`
+          : `El paciente ${row.patient.key} no está en la carga de pacientes: cárgalo primero`,
+    }
   }
   const owners = await tx
     .select({ id: patient.id })
@@ -347,6 +359,8 @@ export async function runClinicAppointmentImport(
   const waiting = new Map<string, ClinicAppointmentWaiting>()
   const reminded = new Map<string, keyof ClinicAppointmentReminders>()
   const now = Date.now()
+  /** Las citas que ya trajo la carga, también las de esta pasada. */
+  const loadedIds = [...ctx.loaded.values()].map((done) => done.recordId)
 
   const say = (
     row: ClinicAppointmentRow,
@@ -439,8 +453,8 @@ export async function runClinicAppointmentImport(
         row,
         "espera",
         expires.getTime() < now
-          ? `Espera a ${row.professional}: su invitación venció el ${shortDay(expires)}; reenvíala cargando otra vez la configuración`
-          : `Espera a que ${row.professional} acepte su invitación (vence el ${shortDay(expires)})`,
+          ? `Espera a ${row.professional}: su invitación venció el ${shortDay(expires, place.zone)}; reenvíala cargando otra vez la configuración`
+          : `Espera a que ${row.professional} acepte su invitación (vence el ${shortDay(expires, place.zone)})`,
       )
       continue
     }
@@ -492,6 +506,10 @@ export async function runClinicAppointmentImport(
         say(row, "decide", "Cambió de sede en el archivo: muévela a mano en la agenda")
         continue
       }
+      if (done.patientId !== patientId) {
+        say(row, "decide", "Cambió de paciente en el archivo: decide en la agenda cuál queda")
+        continue
+      }
       try {
         await tx.transaction(async (sp) => {
           const moved = await moveAppointment(
@@ -505,6 +523,8 @@ export async function runClinicAppointmentImport(
               endsAt: endsAt.toISOString(),
               professionalUserId: who.userId,
               ...(roomId ? { roomId } : {}),
+              // Confirmada en el sistema anterior a su hora nueva: sigue confirmada, sin volver a pedirlo.
+              stillConfirmed: row.status === "confirmada",
             },
             { notice: false, requested: true },
           )
@@ -530,7 +550,7 @@ export async function runClinicAppointmentImport(
 
     // La clínica ya la registró a mano: el mismo paciente con quien atiende ese día.
     const dayStart = zonedTimeToUtc(row.date, 0, place.zone)
-    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60_000)
+    const dayEnd = zonedTimeToUtc(nextDay(row.date), 0, place.zone)
     const [same] = await tx
       .select({ startsAt: appointment.startsAt })
       .from(appointment)
@@ -540,6 +560,8 @@ export async function runClinicAppointmentImport(
           eq(appointment.patientId, patientId),
           eq(appointment.professionalUserId, who.userId),
           inArray(appointment.status, ["programada", "confirmada"]),
+          // Las que trajo esta carga no cuentan: dos citas del archivo el mismo día entran las dos.
+          ...(loadedIds.length ? [notInArray(appointment.id, loadedIds)] : []),
           gte(appointment.startsAt, dayStart),
           lt(appointment.startsAt, dayEnd),
         ),
@@ -600,6 +622,7 @@ export async function runClinicAppointmentImport(
           originRow: row.origin?.row ?? null,
           createdBy: staffActor.userId,
         })
+        loadedIds.push(created.id)
       })
       say(
         row,
@@ -612,6 +635,41 @@ export async function runClinicAppointmentImport(
     } catch (error) {
       if (!(error instanceof ServiceError)) throw error
       say(row, "error", error.message)
+    }
+  }
+
+  // Lo que se cargó antes y ya no está en el archivo: si la clínica la canceló en su sistema
+  // anterior, aquí sigue en pie y con sus recordatorios. Se dice una vez, en la primera tanda.
+  if (from === 0) {
+    const inPlan = new Set(plan.appointments.map((row) => row.key))
+    const gone = [...ctx.loaded].filter(([key]) => !inPlan.has(key))
+    if (gone.length) {
+      const standing = await tx
+        .select({ id: appointment.id })
+        .from(appointment)
+        .where(
+          and(
+            eq(appointment.organizationId, orgId),
+            inArray(
+              appointment.id,
+              gone.map(([, done]) => done.recordId),
+            ),
+            inArray(appointment.status, ["programada", "confirmada"]),
+            gte(appointment.startsAt, new Date(now)),
+          ),
+        )
+      const open = new Set(standing.map((row) => row.id))
+      for (const [key, done] of gone) {
+        if (!open.has(done.recordId)) continue
+        totals.decide++
+        rows.push({
+          key,
+          origin: null,
+          status: "decide",
+          message:
+            "Se cargó antes y ya no está en el archivo (¿la cancelaron o cambió de clave?): revísala en la agenda",
+        })
+      }
     }
   }
 

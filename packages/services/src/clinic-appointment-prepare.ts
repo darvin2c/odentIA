@@ -194,6 +194,14 @@ export function prepareClinicAppointments(
     const cell = (cells: string[], name: string | undefined) =>
       name ? (cells[index.get(name) ?? -1] ?? "").trim() : ""
     rows[source.name] = 0
+    if (!file.key)
+      notes.push({
+        file: source.name,
+        row: headerRow,
+        level: "aviso",
+        message:
+          "El archivo no trae una clave por cita: si otra exportación la trae con otro día u hora, entra como cita nueva y la anterior sale para decidir. Mejor pedir la exportación con el número de cita",
+      })
 
     // Cada fila se lee aparte: lo que no se puede cargar sale con su motivo y sigue la siguiente.
     const readRow = (cells: string[], at: number) => {

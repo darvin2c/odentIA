@@ -87,12 +87,25 @@ export function clinicAppointmentPlanSha256(plan: ClinicAppointmentPlan): string
 }
 
 /**
- * Huella de una cita: lo que, si cambia en el archivo, cambia la cita. El origen no cuenta: la
- * misma cita en otra fila es la misma.
+ * Huella de una cita: lo que, si cambia en el archivo, mueve la cita (el paciente, quien atiende,
+ * la sede, la unidad, el día, la hora y la duración). El motivo, el servicio o el estado que
+ * cambian después no la mueven: eso lo ve la clínica en su agenda.
  */
 export function clinicAppointmentRowSha256(row: ClinicAppointmentRow): string {
-  const { origin: _origin, ...rest } = row
-  return createHash("sha256").update(JSON.stringify(rest)).digest("hex")
+  const { patient, professional, branch, room, date, time, durationMin } = row
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        patient,
+        professional,
+        branch,
+        room: room ?? null,
+        date,
+        time,
+        durationMin,
+      }),
+    )
+    .digest("hex")
 }
 
 /** El paciente de la cita en palabras, sin su documento. */
