@@ -50,6 +50,7 @@ describe("qué ve cada rol en Configuración", () => {
       "Sofi",
       "Cobros",
       "Entregas",
+      "Integraciones",
       "Equipo y repartidores",
       "Avisos al celular",
       "Plan y pagos",
@@ -59,15 +60,17 @@ describe("qué ve cada rol en Configuración", () => {
       "Resumen",
       "Tu tienda",
       "Vender",
+      "Conexiones",
       "Tu equipo",
       "Para ti",
     ])
   })
 
-  it("Integraciones no se muestra hasta que llegue su pantalla", () => {
-    expect(INTEGRATIONS_READY).toBe(false)
-    expect(labels(owner)).not.toContain("Integraciones")
-    expect(configGroupsFor(owner).map((g) => g.label)).not.toContain("Conexiones")
+  it("Integraciones (el WhatsApp de la tienda) es de quien configura; soporte y Ventas no la ven", () => {
+    expect(INTEGRATIONS_READY).toBe(true)
+    expect(labels(owner)).toContain("Integraciones")
+    expect(labels(support)).not.toContain("Integraciones")
+    expect(labels(sales)).not.toContain("Integraciones")
   })
 
   it("Configuración abre en «Lo que falta»; Ventas, que no la ve, llega directo a sus avisos", () => {
@@ -151,6 +154,7 @@ const ROSA: ConfigOverview = {
     supportAsks: 1,
   },
   sofi: { enabled: true, tried: false, toAnswer: 0 },
+  whatsapp: { displayNumber: null },
   plan: {
     name: "Emprende",
     status: "activa",
@@ -177,6 +181,7 @@ const CARMEN: ConfigOverview = {
   slots: 0,
   team: { members: 1, invitations: 0, couriers: [], names: ["Carmen Huanca"], supportAsks: 0 },
   sofi: { enabled: false, tried: false, toAnswer: 0 },
+  whatsapp: null,
   plan: null,
 }
 
@@ -377,6 +382,7 @@ describe("el buscador de Configuración", () => {
     expect(find("plan", admin).filter((r) => r.endsWith("Plan y pagos"))).toEqual([])
     expect(find("avisos", sales)).toEqual(["Avisos al celular › Avisos al celular"])
     expect(find("   ")).toEqual([])
-    expect(find("whatsapp")).toEqual([])
+    expect(find("whatsapp")).toEqual(["WhatsApp de la tienda › Integraciones"])
+    expect(find("whatsapp", support)).toEqual([])
   })
 })

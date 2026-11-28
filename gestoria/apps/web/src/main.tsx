@@ -36,6 +36,7 @@ import {
 } from "./entrada"
 import { TeamPage } from "./equipo"
 import { HomePage } from "./inicio"
+import { IntegrationsPage } from "./integraciones"
 import { ApiError, SignedOut } from "./lib/api"
 import { startInstalledApp } from "./lib/avisos"
 import { customerSearch } from "./lib/clientes"
@@ -227,6 +228,11 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/configuracion/entregas",
     component: inConfig(DeliveriesPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/configuracion/integraciones",
+    component: inConfig(IntegrationsPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

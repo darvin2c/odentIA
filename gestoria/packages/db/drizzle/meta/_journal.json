@@ -372,6 +372,20 @@
       "when": 1795870827851,
       "tag": "0068_reglas_precio_de_la_ficha",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795877742501,
+      "tag": "0071_whatsapp_de_la_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795877742502,
+      "tag": "0072_reglas_whatsapp_de_la_tienda",
+      "breakpoints": true
     }
   ]
 }

@@ -258,6 +258,16 @@ import {
   storeSummary,
   storeTeam,
 } from "./tiendas.js"
+import {
+  afterWhatsApp,
+  connectWhatsApp,
+  disconnectWhatsApp,
+  receiveWhatsApp,
+  type WhatsAppDeps,
+  whatsappChallenge,
+  whatsappConnectInput,
+  whatsappStatus,
+} from "./whatsapp.js"
 
 export interface AppDeps {
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */
@@ -275,6 +285,8 @@ export interface AppDeps {
   contract?: ContractConfig
   /** La clave pública VAPID de los avisos al celular (tablero 15); sin ella no se ofrecen. */
   vapidPublicKey?: string
+  /** El WhatsApp de las tiendas (B2), con la aplicación de gestorIA en Meta; sin ella, apagado. */
+  whatsapp?: WhatsAppDeps
 }
 
 type Env = { Variables: { person: Person } }
@@ -332,6 +344,14 @@ export function createApp(deps: AppDeps) {
     // Si Mercado Pago ya no reconoce el token al usarlo (y lo confirma), lo anota el sistema.
     revoke: (storeId, accessTokenEnc) => revokeLinkIn(deps.ownerDb, link, storeId, accessTokenEnc),
   }
+  const whatsapp: WhatsAppDeps = deps.whatsapp ?? {
+    app: null,
+    verifyToken: "",
+    secretsKey: null,
+    fetch,
+  }
+  // Sofi (B5): la misma para «Probar a Sofi» y para lo que llega por WhatsApp.
+  const sofi = { appDb: deps.appDb, lockDb: deps.ownerDb, model: deps.model ?? null, link }
   const app = new Hono<Env>()
   const contract: ContractConfig = deps.contract ?? { url: deps.account.url, secret: "" }
 
@@ -469,6 +489,31 @@ export function createApp(deps: AppDeps) {
     if (++connectNotices.count > MAX_LINK_NOTICES)
       return c.json(errorBody(c, "TOO_MANY", "Demasiados avisos; reintenta en un minuto"), 429)
     await receiveConnectNotice(deps.ownerDb, await c.req.text(), link)
+    return c.json({ message: "Recibido" })
+  })
+
+  // Los avisos de WhatsApp (B2): Meta los manda a una sola dirección, firmados con la clave
+  // secreta de la aplicación de gestorIA. Se contesta enseguida; las fotos, Sofi y los envíos
+  // corren después, para que Meta no reintente por esperar.
+  app.get("/avisos/whatsapp", (c) => {
+    const challenge = whatsappChallenge(new URL(c.req.url).searchParams, whatsapp)
+    return challenge === null ? c.text("No", 403) : c.text(challenge)
+  })
+  app.post("/avisos/whatsapp", async (c) => {
+    const rawBody = await c.req.text()
+    const headers: Record<string, string> = {}
+    c.req.raw.headers.forEach((value, name) => {
+      headers[name] = value
+    })
+    const { status, pending } = await receiveWhatsApp(deps.ownerDb, whatsapp, { headers, rawBody })
+    if (status !== 200)
+      return c.json(errorBody(c, "UNAUTHORIZED", "Aviso sin firma válida"), status)
+    if (pending.conversations.length > 0 || pending.photos.length > 0) {
+      const work = afterWhatsApp(deps.ownerDb, sofi, whatsapp, pending).catch((error: unknown) => {
+        console.error("gestoria-api: lo que siguió a un aviso de WhatsApp falló", error)
+      })
+      whatsapp.track?.(work)
+    }
     return c.json({ message: "Recibido" })
   })
 
@@ -1147,8 +1192,29 @@ export function createApp(deps: AppDeps) {
     return c.body(null, 204)
   })
 
+  // El WhatsApp de la tienda (Integraciones): se conecta con sus datos de Meta; la clave no vuelve.
+  app.get("/api/tiendas/:id/whatsapp", async (c) =>
+    c.json(await whatsappStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
+  )
+  app.post("/api/tiendas/:id/whatsapp", async (c) => {
+    const input = await bodyOf(c, whatsappConnectInput)
+    return c.json(
+      await connectWhatsApp(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        input,
+        whatsapp,
+      ),
+    )
+  })
+  app.delete("/api/tiendas/:id/whatsapp", async (c) => {
+    await disconnectWhatsApp(deps.appDb, c.get("person"), c.req.param("id"))
+    return c.body(null, 204)
+  })
+
   // Sofi (B5): lo que pone el dueño y la conversación de prueba.
-  const sofi = { appDb: deps.appDb, lockDb: deps.ownerDb, model: deps.model ?? null, link }
   app.get("/api/tiendas/:id/sofi", async (c) =>
     c.json(
       await agentSettings(deps.appDb, c.get("person"), c.req.param("id"), Boolean(sofi.model)),
