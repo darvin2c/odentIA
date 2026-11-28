@@ -94,7 +94,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   es para todos; nunca la de otro color. La elige su herramienta `mandar_foto`, y sin
   almacenamiento elige igual y no firma).
 - La foto sin fondo es una propuesta (`cutout`), cada una en su carpeta (`cutout_id`); la original
-  no se borra nunca. Nadie borra un
+  no se borra nunca. Se hace solo si la persona lo pide («Quitar el fondo» en el menú de la foto) y
+  en su equipo (`apps/web/src/lib/sin-fondo.ts`: ONNX Runtime Web con WebGPU y BiRefNet lite, de
+  versión fija, bajados al pedirlo); sin WebGPU lo dice y no se toca el servidor. Nunca sola. Nadie borra un
   archivo directo: la base anota la carpeta en `media_trash` al borrar la fila (también en
   cascada) y el servidor la borra (`emptyMediaTrash`).
 - La pantalla (`apps/web/src/ficha/fotos.tsx`, `cargar.tsx`, `lib/medios.ts`) achica la foto y
@@ -103,7 +105,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   flechas; la ★ de Sofi es la foto del color en la cuadrícula.
 - «Cargar muchos» (`cargas.ts`): una carga abierta con sus productos y sus fotos; nada pasa al
   catálogo hasta «Crear», que guarda todo o nada y deja las fotos en su misma carpeta. Una carga
-  creada o descartada ya no cambia. El agente no ve las cargas ni toca videos.
+  creada o descartada ya no cambia. El agente no ve las cargas ni toca videos. La carga es de la
+  tienda: la sigue cualquiera con `configuracion`, y «Cargas abiertas» dice quién empezó cada una.
+  Una abierta que nadie toca en 30 días (`touched_at`, lo anota la base) se descarta sola
+  (`discardStaleLoads`, cada hora): sus fotos van a `media_trash`, como al «Descartar».
+- «Probar a Sofi» y «Probar como clienta» son de Dueño y Administrador (`configuracion`): Ventas
+  recibe 403 en la conversación de prueba, su carrito y su pago.
 
 ## La IA de fotos (lienzo «La ficha del producto», decisiones 3, 7, 9 y 10)
 
@@ -130,8 +137,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   persona lo sabe (`capIn`) y sigue a mano: nada más se frena. Lo que costó queda en `ai_look` y
   sale del saldo del plan con `countPhotoLook` (`uso.contado`, `ia_fotos`): en la transacción que
   cierra la mirada, una vez, con su id como clave. Lo que no respondió y lo de `fake` no cuentan.
-- Quitar el fondo no lo hace este modelo (solo lee imágenes): el servidor recibe la propuesta ya
-  hecha (`POST fotos/:id/sin-fondo`).
+- Quitar el fondo no lo hace este modelo (solo lee imágenes): lo hace el navegador de la persona
+  cuando lo pide, y el servidor recibe la propuesta ya hecha (`POST photos/:id/remove-background`).
 - En la pantalla, las propuestas usan las piezas comunes (`AiSuggestion`, `AiSuggestionBar`,
   `AiSuggestionChips`, `AiQuestion` de `@odentia/ui-patterns`): «Agregar desde fotos»
   (`apps/web/src/agregar.tsx`; en el celular, «Tomar fotos» abre la cámara), los ✦ de la ficha
@@ -332,7 +339,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   Los de prueba, los que se pagan al recibir, los cambios y los de antes no separan.
 - Lo automático corre en la vuelta de la API (`automatico.ts`, cada 5 minutos, un servidor a la
   vez), con el dueño de la base y siempre dentro de la tienda del pedido. Cada cosa lleva su clave
-  en la historia (`order_event.auto_key`, que solo escribe el sistema; `0086`) y pasa una vez:
+  en la historia (`order_event.auto_key`, que solo escribe el sistema; `0088`) y pasa una vez:
   - gestorIA (`GESTORIA_ACTOR`, «gestorIA» en la historia): desde las 8 a. m. de la tienda anota
     «Preparando» lo del día y, en reparto propio sin repartidor, asigna al de siempre
     (`usualCourierIn`: el único activo o el que más llevó a esa zona en 60 días). Si no hay nadie,
@@ -343,7 +350,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
     cobra lo que falta cuando una persona confirma menos de lo anotado (abajo). Sin la pasarela
     conectada y usable no recuerda un link.
   Sofi sigue sin asignar repartidor, sin separar más de 24 horas, sin alargarlo y sin empacar: la base
-  se lo niega (`0027` y `0086`).
+  se lo niega (`0027` y `0088`).
 - «¿Cuánto llegó?» (dinero): al confirmar una captura se confirma lo que llegó, nunca más de lo
   anotado (la base no deja cambiar el monto en ningún otro paso). Si llegó menos (el Yape que no
   coincide), queda saldo y no se paga al recibir, Sofi le deja a la clienta su link por el resto

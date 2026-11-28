@@ -1,4 +1,6 @@
 import {
+  BULK_LOAD_STALE_ACTOR,
+  BULK_LOAD_STALE_DAYS,
   type BulkVariant,
   bulkLoad,
   bulkLoadItem,
@@ -11,7 +13,7 @@ import {
   productPhoto,
   storeEvent,
 } from "@gestoria/db"
-import { and, asc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Storage } from "./archivos.js"
 import { MAX_PRODUCTS, money, namesOf, productInput, uuidOr404 } from "./catalogo.js"
@@ -44,6 +46,12 @@ import { inStore, StoreError } from "./tiendas.js"
 const loadFolder = (storeId: string, loadId: string, photoId: string) =>
   `tiendas/${storeId}/cargas/${loadId}/fotos/${photoId}`
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Cuándo se descarta sola una carga abierta si nadie la toca (`BULK_LOAD_STALE_DAYS`). */
+export const discardsAt = (touchedAt: Date | string) =>
+  new Date(new Date(touchedAt).getTime() + BULK_LOAD_STALE_DAYS * DAY_MS).toISOString()
+
 export async function openLoadRow(tx: Db, person: Person, storeId: string, loadId: string) {
   uuidOr404(loadId, "Esa carga ya no está")
   const where = and(eq(bulkLoad.id, loadId), eq(bulkLoad.storeId, storeId))
@@ -51,6 +59,12 @@ export async function openLoadRow(tx: Db, person: Person, storeId: string, loadI
   if (!row) throw new StoreError(404, "NOT_FOUND", "Esa carga ya no está")
   // La carga es de la tienda: si la cerró otra persona del equipo, se dice quién.
   const closed = async (state: string, by: string | null) => {
+    if (by === BULK_LOAD_STALE_ACTOR)
+      return new StoreError(
+        409,
+        "LOAD_CLOSED",
+        `Esta carga se descartó sola: pasaron ${BULK_LOAD_STALE_DAYS} días sin tocarla. Abre otra para seguir.`,
+      )
     const name = by && by !== person.userId ? (await namesOf(tx, [by])).get(by) : null
     const who = name ?? (by && by !== person.userId ? "Otra persona del equipo" : null)
     return new StoreError(
@@ -125,8 +139,9 @@ export async function openLoad(appDb: Db, person: Person, storeId: string) {
 }
 
 /**
- * Las cargas de la tienda, las abiertas primero, con cuántos productos y fotos tiene cada una, y
- * quién la abrió: la carga es de la tienda, y la pantalla dice de quién es la que se abre.
+ * Las cargas de la tienda, las abiertas primero, con cuántos productos y fotos tiene cada una,
+ * quién la abrió y cuándo, y cuándo se descarta sola: la carga es de la tienda (cualquiera con
+ * `configuracion` la sigue), y la pantalla dice de quién es cada una para que no se pisen.
  */
 export async function storeLoads(appDb: Db, person: Person, storeId: string) {
   return inStore(appDb, person, storeId, "configuracion", async (tx) => {
@@ -135,11 +150,12 @@ export async function storeLoads(appDb: Db, person: Person, storeId: string) {
       state: string
       created_by: string
       created_at: string
+      touched_at: string
       created_products: number | null
       items: number
       photos: number
     }>(sql`
-      select l.id, l.state, l.created_by, l.created_at, l.created_products,
+      select l.id, l.state, l.created_by, l.created_at, l.touched_at, l.created_products,
         (select count(*)::int from bulk_load_item i where i.load_id = l.id and i.state <> 'quitado') as items,
         (select count(*)::int from bulk_load_photo p where p.load_id = l.id) as photos
       from bulk_load l where l.store_id = ${storeId}
@@ -155,6 +171,8 @@ export async function storeLoads(appDb: Db, person: Person, storeId: string) {
         createdBy: r.created_by,
         createdByName: who.get(r.created_by) ?? null,
         createdAt: new Date(r.created_at).toISOString(),
+        touchedAt: new Date(r.touched_at).toISOString(),
+        discardsAt: r.state === "abierta" ? discardsAt(r.touched_at) : null,
         createdProducts: r.created_products,
         items: r.items,
         photos: r.photos,
@@ -219,6 +237,8 @@ export async function loadDetail(
       createdBy: data.load.createdBy,
       createdByName: data.createdByName,
       createdAt: data.load.createdAt,
+      touchedAt: data.load.touchedAt,
+      discardsAt: data.load.state === "abierta" ? discardsAt(data.load.touchedAt) : null,
       createdProducts: data.load.createdProducts,
     },
     items: data.items.map((item) => ({
@@ -827,4 +847,43 @@ export async function discardLoad(appDb: Db, person: Person, storeId: string, lo
       .set({ state: "descartada", finishedBy: person.userId, finishedAt: sql`now()` })
       .where(eq(bulkLoad.id, loadId))
   })
+}
+
+/**
+ * Las cargas abiertas que nadie tocó en `BULK_LOAD_STALE_DAYS` días se descartan solas, como
+ * «Descartar»: nada pasa al catálogo y sus fotos se quitan de la carga, con lo que la base anota
+ * sus carpetas en `media_trash` y el servidor las borra después (`emptyMediaTrash`), nunca de golpe.
+ * Corre con el dueño de la base (es el sistema, no una persona), en la vuelta periódica del
+ * servidor; de a pocas cargas por vez, cada una en su transacción, y solo si sigue vencida al
+ * tomarla (alguien pudo tocarla recién).
+ */
+export async function discardStaleLoads(ownerDb: Db, now = new Date(), limit = 50) {
+  const before = new Date(now.getTime() - BULK_LOAD_STALE_DAYS * DAY_MS)
+  const stale = await ownerDb
+    .select({ id: bulkLoad.id })
+    .from(bulkLoad)
+    .where(and(eq(bulkLoad.state, "abierta"), lt(bulkLoad.touchedAt, before)))
+    .orderBy(asc(bulkLoad.touchedAt))
+    .limit(limit)
+  let discarded = 0
+  for (const { id } of stale) {
+    const done = await ownerDb.transaction(async (tx) => {
+      const [load] = await tx
+        .select({ id: bulkLoad.id })
+        .from(bulkLoad)
+        .where(
+          and(eq(bulkLoad.id, id), eq(bulkLoad.state, "abierta"), lt(bulkLoad.touchedAt, before)),
+        )
+        .for("update")
+      if (!load) return false
+      await tx.delete(bulkLoadPhoto).where(eq(bulkLoadPhoto.loadId, id))
+      await tx
+        .update(bulkLoad)
+        .set({ state: "descartada", finishedBy: BULK_LOAD_STALE_ACTOR, finishedAt: sql`now()` })
+        .where(eq(bulkLoad.id, id))
+      return true
+    })
+    if (done) discarded++
+  }
+  return { discarded }
 }
