@@ -119,9 +119,9 @@ async function orders() {
     const run = await withSessionLock(ownerDb, "gestoria_pedidos", () =>
       runOrderRound(ownerDb, link),
     )
-    if (run && (run.prepared || run.cancelled || run.reminded || run.collected))
+    if (run && (run.prepared || run.cancelled || run.reminded || run.collected || run.exchanges))
       console.log(
-        `gestoria-api: pedidos, ${run.prepared} a Preparando (${run.assigned} con repartidor), ${run.cancelled} anulado(s) por vencer, ${run.reminded} recordatorio(s), ${run.collected} cobro(s) de lo que falta`,
+        `gestoria-api: pedidos, ${run.prepared} a Preparando (${run.assigned} con repartidor), ${run.cancelled} anulado(s) por vencer, ${run.reminded} recordatorio(s), ${run.collected} cobro(s) de lo que falta, ${run.exchanges} cambio(s) que aprobó Sofi`,
       )
   } catch (error) {
     console.error("gestoria-api: la vuelta de los pedidos falló", error)

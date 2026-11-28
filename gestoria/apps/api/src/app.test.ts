@@ -391,7 +391,7 @@ describe("Inicio y los primeros pasos (tableros 5 y 16)", () => {
       leaves: { orders: 0, missed: 0 },
     })
     expect(rosa.json.toDo).toEqual([])
-    expect(rosa.json.waiting).toEqual({ chats: [] })
+    expect(rosa.json.waiting).toEqual({ chats: [], returns: [] })
     // Sin país, sin catálogo, sin medios ni entregas; el equipo ya está (Mario y Lucía).
     expect(steps(rosa.json)).toEqual({
       datos: "falta",

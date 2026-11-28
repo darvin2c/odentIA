@@ -20,6 +20,7 @@ import {
 } from "./pedidos.js"
 import { balanceIn } from "./saldo.js"
 import { openSecret } from "./secretos.js"
+import { openAgentExchangesIn } from "./vueltas.js"
 
 /**
  * Lo que un pedido hace solo (lienzo de Pedidos, tableros 5 y 14; ADR 0241). gestorIA no tiene
@@ -553,6 +554,7 @@ export interface OrderRound {
   cancelled: number
   reminded: number
   collected: number
+  exchanges: number
 }
 
 /**
@@ -564,7 +566,14 @@ export async function runOrderRound(
   link: LinkDeps | null | undefined,
   now = new Date(),
 ): Promise<OrderRound> {
-  const run: OrderRound = { prepared: 0, assigned: 0, cancelled: 0, reminded: 0, collected: 0 }
+  const run: OrderRound = {
+    prepared: 0,
+    assigned: 0,
+    cancelled: 0,
+    reminded: 0,
+    collected: 0,
+    exchanges: 0,
+  }
   const stores = (await ownerDb.execute<{ id: string; time_zone: string | null }>(sql`
     select s.id, s.time_zone from store s
     where exists (select 1 from sale_order o where o.store_id = s.id and o.test = false
@@ -586,5 +595,8 @@ export async function runOrderRound(
   }
   run.collected = await collectPendingRests(ownerDb, link, now)
   run.collected += await finishUnfinishedRests(ownerDb, now)
+  // Los cambios que Sofi aprobó sola (con la casilla de Configuración › Sofi desmarcada): gestorIA
+  // arma su pedido, una vez por caso (`vueltas.ts`).
+  run.exchanges = await openAgentExchangesIn(ownerDb, now)
   return run
 }

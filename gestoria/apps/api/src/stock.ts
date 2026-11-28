@@ -244,15 +244,21 @@ export async function cancelSale(tx: Db, storeId: string, actorUserId: string, r
 export interface ReturnLine {
   variantId: string
   quantity: number
-  /** Por qué vuelve («Le quedó chica»): queda en el kardex. */
+  /** Por qué vuelve («Le quedó chica») o por qué no se puede vender: queda en el kardex. */
   reason: string
+  /**
+   * «devolucion» (por omisión): entra al stock. «danado» o «garantia» (lienzo de Pedidos, decisión
+   * 19): lo que entró sale en el mismo paso, con su motivo; no vuelve a lo que se vende.
+   */
+  kind?: "devolucion" | "danado" | "garantia"
 }
 
 /**
  * Lo que vuelve de un cambio o una devolución entra al stock como «devolución» (tablero 17), con su
- * motivo y la referencia del cambio («Pedido 0171»), cuando llega a la tienda. No toca lo que el
- * pedido entregado tiene fuera: su venta sigue siendo verdad. Una vez por variante y cambio: el
- * índice único de cada referencia no deja repetirla.
+ * motivo y la referencia del cambio («Pedido 0171»), cuando una persona lo revisa (o, en los cambios
+ * de antes de la política, al llegar). Lo dañado o en garantía entra y sale como «dañado» o
+ * «garantía con el proveedor». No toca lo que el pedido entregado tiene fuera: su venta sigue siendo
+ * verdad. Una vez por variante, tipo y cambio: el índice único de cada referencia no deja repetirla.
  */
 export async function recordReturn(
   tx: Db,
@@ -262,16 +268,18 @@ export async function recordReturn(
   lines: ReturnLine[],
 ) {
   return stockGuard(async () => {
-    for (const line of lines)
+    for (const line of lines) {
+      const kind = line.kind ?? "devolucion"
       await tx.insert(stockMovement).values({
         storeId,
         variantId: line.variantId,
-        kind: "devolucion",
-        quantity: line.quantity,
+        kind,
+        quantity: kind === "devolucion" ? line.quantity : -line.quantity,
         reason: line.reason,
         reference,
         actorUserId,
       })
+    }
     return lines.length
   })
 }

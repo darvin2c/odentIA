@@ -358,6 +358,20 @@
       "when": 1795873323810,
       "tag": "0081_reglas_el_pedido_por_dentro",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1795877634275,
+      "tag": "0082_cambios_con_politica",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1795877667217,
+      "tag": "0083_reglas_cambios_con_politica",
+      "breakpoints": true
     }
   ]
 }

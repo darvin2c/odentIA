@@ -1,0 +1,277 @@
+/**
+ * La política de cambios y devoluciones, sin base (lienzo de Pedidos, tablero 11): la recomendada
+ * por rubro, la única evaluación (dentro o fuera, quién paga el envío, lo que vuelve y cómo, qué se
+ * ofrece sin stock) y lo que dice Sofi con frases fijas, que cambia con la política.
+ */
+import { describe, expect, it } from "vitest"
+import {
+  type CaseFacts,
+  checkPolicy,
+  policyExamples,
+  policyInput,
+  policyLines,
+  policyProblem,
+  RECOMMENDED,
+  type ReturnPolicy,
+  sofiWords,
+  type WordsContext,
+} from "./politica.js"
+
+const calzado = RECOMMENDED.calzado
+
+/** Andrea: la 37 le quedó chica, quiere la 38, al mismo precio, a los 3 días, con recojo. */
+const andrea: CaseFacts = {
+  kind: "cambio",
+  motive: "chica",
+  photo: false,
+  days: 3,
+  notChangeable: null,
+  onSale: false,
+  way: "recojo",
+  backCents: 12900,
+  takesCents: 12900,
+  tripCents: 1200,
+  exchangesBefore: 0,
+  short: [],
+  hasCustomer: true,
+  wants: null,
+}
+const words: WordsContext = {
+  customerName: "Andrea Salas",
+  storeName: "Calzados Rosa",
+  currency: "PEN",
+  takes: "la 38",
+  back: "la 37",
+  medium: "Yape",
+  pickup: { courier: "Kevin", day: "vie 28 nov", slot: "2 a 6 p. m." },
+  agency: null,
+  personApproves: true,
+}
+
+describe("la política recomendada por rubro", () => {
+  it("Calzado: 7 días, sin uso y con su caja, lo de oferta solo se cambia, el primer cambio sin costo", () => {
+    expect(calzado).toMatchObject({
+      exchangeDays: 7,
+      refundDays: 7,
+      unused: true,
+      withBox: true,
+      onSale: "solo_cambio",
+      returnShipping: "falla",
+      freeExchanges: 1,
+      money: "elige",
+      offerFirst: "saldo",
+      refundWhen: "revisar",
+      noStock: "otra_saldo_dev",
+    })
+  })
+
+  it("cada rubro trae lo suyo y todas son una política que se puede guardar", () => {
+    expect(RECOMMENDED.ropa).toMatchObject({ withTag: true, notExchanged: ["interior"] })
+    expect(RECOMMENDED.cosmetica).toMatchObject({
+      refunds: "falla",
+      notExchanged: ["abierto"],
+      onSale: "no",
+      money: "medio",
+    })
+    expect(RECOMMENDED.tecnologia).toMatchObject({
+      refunds: "falla",
+      faultDays: 180,
+      notExchanged: ["sello"],
+    })
+    expect(RECOMMENDED.hogar).toMatchObject({
+      exchangeDays: 15,
+      returnShipping: "clienta",
+      notExchanged: ["medida"],
+    })
+    for (const policy of Object.values(RECOMMENDED)) {
+      expect(policyInput.parse(policy)).toEqual(policy)
+      expect(policyProblem(policy)).toBeNull()
+    }
+  })
+
+  it("sin ninguna forma de volver, no se guarda", () => {
+    expect(
+      policyProblem({ ...calzado, byCourier: false, atStore: false, byAgency: false }),
+    ).toHaveProperty("byCourier")
+  })
+})
+
+describe("la evaluación", () => {
+  it("Andrea, dentro: mismo precio, el primer cambio sin costo de envío", () => {
+    const check = checkPolicy(calzado, andrea)
+    expect(check).toMatchObject({
+      inside: true,
+      outside: null,
+      limitDays: 7,
+      shippingPayer: "tienda",
+      shippingCents: 0,
+      differenceCents: 0,
+      dueCents: 0,
+      moneyCents: 0,
+      money: null,
+    })
+  })
+
+  it("el segundo cambio lo paga la clienta; si la tienda pone el envío, nunca", () => {
+    const second = checkPolicy(calzado, { ...andrea, exchangesBefore: 1 })
+    expect(second).toMatchObject({ shippingPayer: "clienta", shippingCents: 1200, dueCents: 1200 })
+    const store: ReturnPolicy = { ...calzado, returnShipping: "tienda" }
+    expect(checkPolicy(store, { ...andrea, exchangesBefore: 1 }).dueCents).toBe(0)
+  })
+
+  it("Jimena, fuera de plazo: 12 días de 7; con 15 días, dentro", () => {
+    const jimena = { ...andrea, days: 12 }
+    expect(checkPolicy(calzado, jimena).outside).toEqual({
+      code: "plazo",
+      text: "Pasó el plazo: 12 días de 7",
+    })
+    expect(checkPolicy({ ...calzado, exchangeDays: 15 }, jimena).inside).toBe(true)
+  })
+
+  it("la falla usa la garantía y la tienda paga el envío, aunque no haga cambios", () => {
+    const gabriela = { ...andrea, motive: "falla" as const, days: 40, exchangesBefore: 3 }
+    const check = checkPolicy({ ...calzado, exchanges: false }, gabriela)
+    expect(check).toMatchObject({ inside: true, fault: true, limitDays: 90, shippingCents: 0 })
+  })
+
+  it("lo de oferta solo se cambia: la devolución queda fuera", () => {
+    const daniela: CaseFacts = { ...andrea, kind: "devolucion", takesCents: 0, onSale: true }
+    expect(checkPolicy(calzado, daniela).outside?.code).toBe("oferta_solo_cambio")
+    expect(checkPolicy(calzado, { ...daniela, kind: "cambio", takesCents: 12900 }).inside).toBe(
+      true,
+    )
+  })
+
+  it("lo que la tienda no cambia queda fuera, salvo que vino con falla", () => {
+    const crema: CaseFacts = { ...andrea, notChangeable: "abierto" }
+    expect(checkPolicy(RECOMMENDED.cosmetica, crema).outside?.code).toBe("no_se_cambia")
+    expect(checkPolicy(RECOMMENDED.cosmetica, { ...crema, motive: "falla" }).inside).toBe(true)
+  })
+
+  it("Sandra cambia por algo S/ 30 más barato: Sofi ofrece primero el saldo a favor", () => {
+    const sandra: CaseFacts = { ...andrea, way: "tienda", backCents: 14900, takesCents: 11900 }
+    const check = checkPolicy(calzado, sandra)
+    expect(check).toMatchObject({
+      moneyCents: 3000,
+      money: "saldo",
+      moneyChoice: true,
+      dueCents: 0,
+    })
+    // Si eligió su dinero, o la política devuelve por el medio, vuelve por el medio.
+    expect(checkPolicy(calzado, { ...sandra, wants: "medio" }).money).toBe("medio")
+    expect(checkPolicy({ ...calzado, money: "medio" }, sandra)).toMatchObject({
+      money: "medio",
+      moneyChoice: false,
+    })
+    // Sin ficha no hay dónde guardar el saldo: vuelve por su medio.
+    expect(checkPolicy(calzado, { ...sandra, hasCustomer: false }).money).toBe("medio")
+  })
+
+  it("Patricia cambia por algo S/ 20 más caro: lo cobra con su link", () => {
+    const patricia = { ...andrea, takesCents: 14900 }
+    expect(checkPolicy(calzado, patricia)).toMatchObject({
+      differenceCents: 2000,
+      dueCents: 2000,
+      moneyCents: 0,
+    })
+  })
+
+  it("una devolución con recojo que paga la clienta: el recojo se descuenta de lo que vuelve", () => {
+    const devolucion: CaseFacts = {
+      ...andrea,
+      kind: "devolucion",
+      takesCents: 0,
+      motive: "no_quiere",
+    }
+    expect(checkPolicy({ ...calzado, returnShipping: "clienta" }, devolucion)).toMatchObject({
+      moneyCents: 12900 - 1200,
+      shippingCents: 1200,
+    })
+    // Por agencia, el envío lo paga ella a la agencia: no se descuenta.
+    expect(
+      checkPolicy({ ...calzado, returnShipping: "clienta" }, { ...devolucion, way: "agencia" })
+        .moneyCents,
+    ).toBe(12900)
+  })
+
+  it("sin stock, lo que ofrece va en el orden de la política", () => {
+    const kiara = { ...andrea, short: ["Sandalia beige 36"] }
+    expect(checkPolicy(calzado, kiara).noStock).toEqual(["otra", "saldo", "devolucion"])
+    expect(checkPolicy({ ...calzado, noStock: "saldo_otra_dev" }, kiara).noStock).toEqual([
+      "saldo",
+      "otra",
+      "devolucion",
+    ])
+  })
+
+  it("la forma de volver que la tienda no acepta queda fuera", () => {
+    expect(
+      checkPolicy({ ...calzado, byAgency: false }, { ...andrea, way: "agencia" }).outside?.code,
+    ).toBe("como")
+  })
+
+  it("con la falla clara y su foto, el dinero vuelve al aprobar solo si la política lo dice", () => {
+    const falla = {
+      ...andrea,
+      kind: "devolucion" as const,
+      takesCents: 0,
+      motive: "falla" as const,
+    }
+    const policy = { ...calzado, refundWhen: "falla_foto" as const }
+    expect(checkPolicy(policy, { ...falla, photo: true }).moneyWhen).toBe("falla_foto")
+    expect(checkPolicy(policy, falla).moneyWhen).toBe("revisar")
+  })
+})
+
+describe("lo que dice Sofi", () => {
+  it("Andrea: dentro, mismo precio, en el mismo viaje, y que una persona lo confirma", () => {
+    const text = sofiWords(calzado, checkPolicy(calzado, andrea), words)
+    expect(text).toContain("Está dentro de los 7 días.")
+    expect(text).toContain("Tiene que estar sin uso y con su caja.")
+    expect(text).toContain("Cuesta lo mismo.")
+    expect(text).toContain("Kevin te lleva la 38 y recoge la 37 en el mismo viaje")
+    expect(text).toContain("Una persona del equipo lo confirma")
+    expect(
+      sofiWords(calzado, checkPolicy(calzado, andrea), { ...words, personApproves: false }),
+    ).toContain("¡Listo, ya quedó!")
+  })
+
+  it("fuera de plazo lo explica con la regla y ofrece pasarlo a una persona", () => {
+    const text = sofiWords(calzado, checkPolicy(calzado, { ...andrea, days: 12 }), words)
+    expect(text).toContain("hasta 7 días después de la entrega, y ya pasaron 12")
+    expect(text).toContain("le paso tu caso a una persona del equipo")
+  })
+
+  it("quién paga el envío cambia lo que dice", () => {
+    const second = { ...andrea, exchangesBefore: 1 }
+    expect(sofiWords(calzado, checkPolicy(calzado, second), words)).toContain(
+      "El envío del cambio es S/ 12: lo pagas en tu link.",
+    )
+  })
+
+  it("«Así lo dice Sofi» cambia con la política: el plazo, el envío y el dinero", () => {
+    const before = policyExamples(calzado, "Calzados Rosa", "PEN")
+    expect(before.map((e) => e.id)).toEqual(["envio", "plazo", "dinero"])
+    expect(before.find((e) => e.id === "plazo")?.inside).toBe(false)
+    expect(before.find((e) => e.id === "envio")?.sofi).toContain("El envío lo pone la tienda.")
+    expect(before.find((e) => e.id === "dinero")?.sofi).toContain("Te puedo dejar S/ 30 a favor")
+    const after = policyExamples(
+      { ...calzado, exchangeDays: 15, money: "medio", returnShipping: "clienta", freeExchanges: 0 },
+      "Calzados Rosa",
+      "PEN",
+    )
+    expect(after.find((e) => e.id === "plazo")?.inside).toBe(true)
+    expect(after.find((e) => e.id === "dinero")?.sofi).toContain("Te devolvemos S/ 30 por Yape")
+    expect(after.find((e) => e.id === "envio")?.sofi).toContain("El envío del cambio es S/ 12")
+  })
+
+  it("la política en líneas fijas, la que cita Sofi", () => {
+    const lines = policyLines(calzado)
+    expect(lines[0]).toBe("Cambios hasta 7 días después de la entrega, sin uso y con su caja.")
+    expect(lines).toContain("Lo de oferta o liquidación solo se cambia.")
+    expect(lines.join(" ")).toContain("El primer cambio va sin costo de envío.")
+    expect(policyLines({ ...calzado, refunds: "no" })).toContain(
+      "No devolvemos dinero, salvo por falla.",
+    )
+  })
+})

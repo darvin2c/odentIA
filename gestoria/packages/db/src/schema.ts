@@ -822,7 +822,9 @@ export const productVariant = pgTable(
 
 /**
  * Lo que mueve el stock (decisión 3): una entrada, una venta, su anulación, un ajuste a mano o una
- * devolución (lo que vuelve de un pedido entregado con un cambio, con su motivo; tablero 17).
+ * devolución (lo que vuelve de un pedido entregado con un cambio, con su motivo; tablero 17). Lo
+ * que vuelve con falla (lienzo de Pedidos, decisión 19) entra como devolución y sale en el mismo
+ * paso como «dañado» o «garantía con el proveedor», con su motivo: no vuelve a lo que se vende.
  */
 export const STOCK_MOVEMENT_KINDS = [
   "entrada",
@@ -830,6 +832,8 @@ export const STOCK_MOVEMENT_KINDS = [
   "anulacion",
   "ajuste",
   "devolucion",
+  "danado",
+  "garantia",
 ] as const
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number]
 
@@ -863,11 +867,11 @@ export const stockMovement = pgTable(
     check("stock_movement_kind_check", inList("kind", STOCK_MOVEMENT_KINDS)),
     check(
       "stock_movement_sign_check",
-      sql`case ${table.kind} when 'entrada' then ${table.quantity} > 0 when 'anulacion' then ${table.quantity} > 0 when 'devolucion' then ${table.quantity} > 0 when 'venta' then ${table.quantity} < 0 else ${table.quantity} <> 0 end`,
+      sql`case ${table.kind} when 'entrada' then ${table.quantity} > 0 when 'anulacion' then ${table.quantity} > 0 when 'devolucion' then ${table.quantity} > 0 when 'venta' then ${table.quantity} < 0 when 'danado' then ${table.quantity} < 0 when 'garantia' then ${table.quantity} < 0 else ${table.quantity} <> 0 end`,
     ),
     check(
       "stock_movement_reason_check",
-      sql`(${table.kind} not in ('ajuste','devolucion') or char_length(btrim(coalesce(${table.reason}, ''))) >= 3) and (${table.reason} is null or char_length(${table.reason}) <= 300)`,
+      sql`(${table.kind} not in ('ajuste','devolucion','danado','garantia') or char_length(btrim(coalesce(${table.reason}, ''))) >= 3) and (${table.reason} is null or char_length(${table.reason}) <= 300)`,
     ),
     check(
       "stock_movement_cost_check",
@@ -875,7 +879,7 @@ export const stockMovement = pgTable(
     ),
     check(
       "stock_movement_reference_check",
-      sql`(${table.kind} in ('venta','anulacion','devolucion')) = (${table.reference} is not null) and (${table.reference} is null or char_length(${table.reference}) between 1 and 80)`,
+      sql`(${table.kind} in ('venta','anulacion','devolucion','danado','garantia')) = (${table.reference} is not null) and (${table.reference} is null or char_length(${table.reference}) between 1 and 80)`,
     ),
     check("stock_movement_balance_check", sql`${table.balance} >= 0`),
     foreignKey({
@@ -1301,6 +1305,10 @@ export const saleOrderLine = pgTable(
  * cuánto vuelve, a cuánto se pagó cada una (lo que se descuenta) y por qué. Entra al stock como
  * «devolución» cuando llega a la tienda: al marcar «Entregado» el cambio (`returned_at`).
  */
+/** Cómo llegó lo que volvió, al revisarlo: se puede vender, dañado o garantía con el proveedor. */
+export const RETURN_OUTCOMES = ["vender", "danado", "garantia"] as const
+export type ReturnOutcome = (typeof RETURN_OUTCOMES)[number]
+
 export const saleOrderReturn = pgTable(
   "sale_order_return",
   {
@@ -1321,9 +1329,22 @@ export const saleOrderReturn = pgTable(
     reason: text("reason").notNull(),
     /** Cuándo volvió a la tienda; nulo mientras no llega. */
     returnedAt: timestamp("returned_at", { withTimezone: true }),
+    /**
+     * La revisión de lo que volvió (lienzo de Pedidos, decisión 19), siempre de una persona: se
+     * puede vender (vuelve al stock), dañado o garantía con el proveedor (no vuelven), con su
+     * motivo. Nula mientras nadie lo revisa (y en los cambios de antes, que entraban al llegar).
+     */
+    outcome: text("outcome").$type<ReturnOutcome>(),
+    outcomeNote: text("outcome_note"),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   },
   (table) => [
     check("sale_order_return_quantity_check", sql`${table.quantity} between 1 and 1000`),
+    check(
+      "sale_order_return_review_check",
+      sql`(${table.outcome} is null) = (${table.reviewedAt} is null) and (${table.reviewedAt} is null) = (${table.reviewedBy} is null) and (${table.outcome} is null or ${inList("outcome", RETURN_OUTCOMES)}) and (${table.outcome} is null or ${table.outcome} = 'vender' or char_length(btrim(coalesce(${table.outcomeNote}, ''))) >= 3) and (${table.outcomeNote} is null or char_length(${table.outcomeNote}) <= 300) and (${table.outcome} is null or ${table.returnedAt} is not null)`,
+    ),
     check("sale_order_return_price_check", sql`${table.unitCents} >= 0`),
     check(
       "sale_order_return_reason_check",
@@ -1597,6 +1618,9 @@ export const ORDER_EVENT_ACTIONS = [
   "empacado",
   "empaque_deshecho",
   "cobro_resto",
+  // Cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11): cada
+  // paso del caso, en el pedido entregado (`detail.paso`).
+  "vuelta",
 ] as const
 export type OrderEventAction = (typeof ORDER_EVENT_ACTIONS)[number]
 
@@ -1933,6 +1957,13 @@ export const storeAgent = pgTable(
     offerSecond: boolean("offer_second").notNull().default(false),
     /** Pasa el chat a una persona si la clienta está molesta. */
     handoffUpset: boolean("handoff_upset").notNull().default(true),
+    /**
+     * «Sofi te pasa el chat cuando… es un reclamo, un cambio o una devolución» (lienzo de Pedidos,
+     * decisión 17). Marcada (como viene), Sofi arma el cambio según la política y una persona lo
+     * aprueba; desmarcada, Sofi aprueba sola lo que está dentro de la política y solo pasa lo que
+     * queda fuera. Revisar lo que volvió y devolver dinero siempre lo hace una persona.
+     */
+    handoffReturns: boolean("handoff_returns").notNull().default(true),
     /** Pasa el chat a una persona si el pedido pasa de este total; nulo: nunca por el monto. */
     handoffOverCents: integer("handoff_over_cents"),
     /** El horario del equipo; nulo: no lo dijo, y Sofi no dice cuándo responde una persona. */
@@ -2741,5 +2772,319 @@ export const pushChoice = pgTable(
       columns: [table.storeId, table.userId],
       foreignColumns: [storeMember.storeId, storeMember.userId],
     }).onDelete("cascade"),
+  ],
+)
+
+/* ------------------------------------------------------------------------------------------- */
+/*  Cambios y devoluciones con la política de cada tienda (lienzo de Pedidos, tableros 10 y 11) */
+/* ------------------------------------------------------------------------------------------- */
+
+/** Los rubros con una política recomendada (tablero 11). */
+export const RETURN_RUBROS = ["calzado", "ropa", "cosmetica", "tecnologia", "hogar"] as const
+export type ReturnRubro = (typeof RETURN_RUBROS)[number]
+/** Lo que una tienda puede no cambiar (salvo falla). */
+export const NOT_EXCHANGED = ["abierto", "interior", "medida", "sello"] as const
+export type NotExchanged = (typeof NOT_EXCHANGED)[number]
+export const REFUND_RULES = ["si", "falla", "no"] as const
+export const ON_SALE_RULES = ["normal", "solo_cambio", "no"] as const
+export const MONEY_BACK = ["medio", "saldo", "elige"] as const
+export const RETURN_SHIPPING = ["tienda", "clienta", "falla"] as const
+export const REFUND_WHEN = ["revisar", "recoger", "falla_foto"] as const
+export const NO_STOCK_ORDERS = ["otra_saldo_dev", "saldo_otra_dev", "otra_dev_saldo"] as const
+
+/**
+ * La política de cambios y devoluciones de la tienda (decisión 15). Sin fila, vale la recomendada de
+ * Calzado (`politica.ts` de la API). Todo se elige: nada escrito a mano, así nada que escriba la
+ * tienda llega a Sofi como instrucción.
+ */
+export const storeReturnPolicy = pgTable(
+  "store_return_policy",
+  {
+    storeId: uuid("store_id").primaryKey(),
+    rubro: text("rubro").$type<ReturnRubro>().notNull(),
+    exchanges: boolean("exchanges").notNull(),
+    refunds: text("refunds").$type<(typeof REFUND_RULES)[number]>().notNull(),
+    exchangeDays: smallint("exchange_days").notNull(),
+    refundDays: smallint("refund_days").notNull(),
+    faultDays: smallint("fault_days").notNull(),
+    unused: boolean("unused").notNull(),
+    withTag: boolean("with_tag").notNull(),
+    withBox: boolean("with_box").notNull(),
+    notExchanged: text("not_exchanged").array().$type<NotExchanged[]>().notNull(),
+    onSale: text("on_sale").$type<(typeof ON_SALE_RULES)[number]>().notNull(),
+    money: text("money").$type<(typeof MONEY_BACK)[number]>().notNull(),
+    offerFirst: text("offer_first").$type<"saldo" | "medio">().notNull(),
+    /** Cuántos meses dura el saldo a favor; nulo: no vence. */
+    creditMonths: smallint("credit_months"),
+    returnShipping: text("return_shipping").$type<(typeof RETURN_SHIPPING)[number]>().notNull(),
+    freeExchanges: smallint("free_exchanges").notNull(),
+    byCourier: boolean("by_courier").notNull(),
+    atStore: boolean("at_store").notNull(),
+    byAgency: boolean("by_agency").notNull(),
+    refundWhen: text("refund_when").$type<(typeof REFUND_WHEN)[number]>().notNull(),
+    noStock: text("no_stock").$type<(typeof NO_STOCK_ORDERS)[number]>().notNull(),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "store_return_policy_choices_check",
+      sql`${inList("rubro", RETURN_RUBROS)} and ${inList("refunds", REFUND_RULES)} and ${inList("on_sale", ON_SALE_RULES)} and ${inList("money", MONEY_BACK)} and offer_first in ('saldo','medio') and ${inList("return_shipping", RETURN_SHIPPING)} and ${inList("refund_when", REFUND_WHEN)} and ${inList("no_stock", NO_STOCK_ORDERS)} and ${table.notExchanged} <@ ${sql.raw(`array[${NOT_EXCHANGED.map((x) => `'${x}'`).join(",")}]::text[]`)}`,
+    ),
+    check(
+      "store_return_policy_numbers_check",
+      sql`${table.exchangeDays} between 1 and 365 and ${table.refundDays} between 1 and 365 and ${table.faultDays} between 1 and 730 and (${table.creditMonths} is null or ${table.creditMonths} in (6, 12)) and ${table.freeExchanges} between 0 and 3 and (${table.byCourier} or ${table.atStore} or ${table.byAgency})`,
+    ),
+    foreignKey({
+      name: "store_return_policy_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+export const RETURN_CASE_KINDS = ["cambio", "devolucion"] as const
+export type ReturnCaseKind = (typeof RETURN_CASE_KINDS)[number]
+/** Por qué vuelve (los motivos del prototipo; «Lo que aprende gestorIA» los cuenta). */
+export const RETURN_MOTIVES = [
+  "chica",
+  "grande",
+  "falla",
+  "no_quiere",
+  "otro_modelo",
+  "color",
+] as const
+export type ReturnMotive = (typeof RETURN_MOTIVES)[number]
+/**
+ * Cómo vuelve el producto: lo recoge el repartidor (en un cambio, en el mismo viaje en que lleva lo
+ * nuevo), lo trae a la tienda, o llega por agencia.
+ */
+export const RETURN_WAYS = ["recojo", "tienda", "agencia"] as const
+export type ReturnWay = (typeof RETURN_WAYS)[number]
+/**
+ * Los pasos del caso (tablero 10; punto 8 de «Para programar»): solicitado, aprobado (o no se hizo:
+ * rechazado), recibido (recogido, lo trajo o llegó por agencia), revisado y cerrado (el cambio
+ * enviado, el dinero devuelto o el saldo a favor).
+ */
+export const RETURN_CASE_STATES = [
+  "solicitado",
+  "aprobado",
+  "rechazado",
+  "recibido",
+  "revisado",
+  "cerrado",
+] as const
+export type ReturnCaseState = (typeof RETURN_CASE_STATES)[number]
+/** Devolver por la pasarela (dinero): se está pidiendo, no se sabe si salió, o la pasarela no lo hizo. */
+export const REFUND_ATTEMPTS = ["enviando", "en_duda", "rechazada"] as const
+export type RefundAttempt = (typeof REFUND_ATTEMPTS)[number]
+
+export interface CaseLine {
+  variantId: string
+  quantity: number
+}
+
+/**
+ * Un cambio o una devolución (lienzo de Pedidos, tableros 10 y 11): enlazado al pedido entregado,
+ * que no se toca. Lo pide la clienta (Sofi lo deja armado según la política) o lo anota una persona;
+ * lo aprueba una persona, o Sofi si la casilla de Configuración › Sofi está desmarcada y está dentro
+ * de la política. El pedido del cambio (`exchange_order_id`, con `createExchangeIn`) sale al aprobar
+ * un cambio y, en una devolución, al revisar lo que volvió. Cada paso guarda quién y cuándo. Es
+ * también el tema que Sofi pasó a una persona (como el ADR 0050 de las clínicas): la conversación
+ * sigue con Sofi.
+ */
+export const returnCase = pgTable(
+  "return_case",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    /** El pedido entregado. */
+    orderId: uuid("order_id").notNull(),
+    /** El pedido del cambio (o de la devolución). */
+    exchangeOrderId: uuid("exchange_order_id"),
+    customerId: uuid("customer_id"),
+    /** La conversación donde lo pidió (el tema que tiene una persona); nula si lo anotó el equipo. */
+    conversationId: uuid("conversation_id"),
+    kind: text("kind").$type<ReturnCaseKind>().notNull(),
+    motive: text("motive").$type<ReturnMotive>().notNull(),
+    /** Lo que escribió la clienta, tal cual. */
+    said: text("said"),
+    /** Si es de lo que la tienda no cambia (lo dijo la clienta o la persona). */
+    notChangeable: text("not_changeable").$type<NotExchanged>(),
+    /** Lo que vuelve (variantes del entregado) y lo que se lleva. */
+    returns: jsonb("returns").$type<CaseLine[]>().notNull(),
+    takes: jsonb("takes").$type<CaseLine[]>().notNull().default([]),
+    way: text("way").$type<ReturnWay>().notNull(),
+    /** Por agencia: cuál, desde dónde y su número de envío. */
+    agency: text("agency"),
+    agencyCity: text("agency_city"),
+    tracking: text("tracking"),
+    /** El recojo: su día, su repartidor y su franja (Despachos los suma como paradas del día). */
+    pickupOn: date("pickup_on"),
+    courierId: uuid("courier_id"),
+    slotStart: smallint("slot_start"),
+    slotEnd: smallint("slot_end"),
+    /** Lo que eligió para su dinero, si la política la deja elegir. */
+    wants: text("wants").$type<"medio" | "saldo">(),
+    /** Quedó fuera de la política y la clienta insiste: lo decide una persona («Decidir»). */
+    insists: boolean("insists").notNull().default(false),
+    state: text("state").$type<ReturnCaseState>().notNull().default("solicitado"),
+    /** Lo que se acordó al aprobar: la evaluación de la política de ese momento. */
+    terms: jsonb("terms").$type<Record<string, unknown>>(),
+    decidedBy: text("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** Fuera de la política: la excepción (o no hacerla) con su motivo escrito. */
+    exception: boolean("exception").notNull().default(false),
+    decisionNote: text("decision_note"),
+    receivedBy: text("received_by"),
+    receivedAt: timestamp("received_at", { withTimezone: true }),
+    /** Cómo llegó: lo que dijo quien lo recogió («con su caja, sin uso»). */
+    receivedNote: text("received_note"),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    /** Devolver por la pasarela (dinero): el intento, cuándo y lo que pasó. */
+    refundAttempt: text("refund_attempt").$type<RefundAttempt>(),
+    refundAttemptAt: timestamp("refund_attempt_at", { withTimezone: true }),
+    refundAttemptNote: text("refund_attempt_note"),
+    closedBy: text("closed_by"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    /** Los mensajes de la clienta que preguntaron por el caso mientras lo tenía una persona. */
+    askedMessageIds: uuid("asked_message_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "return_case_choices_check",
+      sql`${inList("kind", RETURN_CASE_KINDS)} and ${inList("motive", RETURN_MOTIVES)} and ${inList("way", RETURN_WAYS)} and ${inList("state", RETURN_CASE_STATES)} and (${table.notChangeable} is null or ${inList("not_changeable", NOT_EXCHANGED)}) and (${table.wants} is null or ${table.wants} in ('medio','saldo')) and (${table.refundAttempt} is null or ${inList("refund_attempt", REFUND_ATTEMPTS)})`,
+    ),
+    check(
+      "return_case_lines_check",
+      sql`jsonb_typeof(${table.returns}) = 'array' and jsonb_array_length(${table.returns}) between 1 and 30 and jsonb_typeof(${table.takes}) = 'array' and jsonb_array_length(${table.takes}) <= 30 and (${table.kind} = 'cambio' or jsonb_array_length(${table.takes}) = 0)`,
+    ),
+    check(
+      "return_case_texts_check",
+      sql`(${table.said} is null or char_length(${table.said}) between 1 and 500) and (${table.agency} is null or char_length(btrim(${table.agency})) between 1 and 60) and (${table.agencyCity} is null or char_length(btrim(${table.agencyCity})) between 1 and 80) and (${table.tracking} is null or char_length(btrim(${table.tracking})) between 1 and 80) and (${table.receivedNote} is null or char_length(${table.receivedNote}) <= 300) and (${table.refundAttemptNote} is null or char_length(${table.refundAttemptNote}) <= 300)`,
+    ),
+    check(
+      "return_case_slot_check",
+      sql`(${table.slotStart} is null) = (${table.slotEnd} is null) and (${table.slotStart} is null or (${table.slotStart} >= 0 and ${table.slotStart} < ${table.slotEnd} and ${table.slotEnd} <= 1440))`,
+    ),
+    // Cada paso con quién y cuándo; una excepción (o no hacerla) lleva su motivo escrito.
+    check(
+      "return_case_steps_check",
+      sql`(${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.state} = 'solicitado') = (${table.decidedAt} is null) and (${table.receivedAt} is null) = (${table.receivedBy} is null) and (${table.reviewedAt} is null) = (${table.reviewedBy} is null) and (${table.closedAt} is null) = (${table.closedBy} is null) and (${table.state} not in ('recibido','revisado') or ${table.receivedAt} is not null) and (${table.state} <> 'revisado' or ${table.reviewedAt} is not null) and ((${table.state} in ('cerrado','rechazado')) = (${table.closedAt} is not null)) and (${table.decisionNote} is null or char_length(btrim(${table.decisionNote})) between 3 and 300) and ((not ${table.exception} and ${table.state} <> 'rechazado') or ${table.decisionNote} is not null)`,
+    ),
+    foreignKey({
+      name: "return_case_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "return_case_exchange_fkey",
+      columns: [table.storeId, table.exchangeOrderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }),
+    foreignKey({
+      name: "return_case_customer_fkey",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }),
+    foreignKey({
+      name: "return_case_conversation_fkey",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }),
+    foreignKey({
+      name: "return_case_courier_fkey",
+      columns: [table.storeId, table.courierId],
+      foreignColumns: [storeCourier.storeId, storeCourier.id],
+    }),
+    unique("return_case_store_id_key").on(table.storeId, table.id),
+    uniqueIndex("return_case_exchange_uidx")
+      .on(table.exchangeOrderId)
+      .where(sql`exchange_order_id is not null`),
+    index("return_case_order_idx").on(table.orderId, table.createdAt),
+    index("return_case_open_idx")
+      .on(table.storeId, table.state)
+      .where(sql`state not in ('cerrado','rechazado')`),
+    index("return_case_conversation_idx").on(table.conversationId),
+  ],
+)
+
+export const RETURN_PHOTO_KINDS = ["falla", "recojo"] as const
+export type ReturnPhotoKind = (typeof RETURN_PHOTO_KINDS)[number]
+
+/**
+ * Las fotos de un caso, guardadas por su contenido como las capturas de pago: la de la falla que
+ * manda la clienta y la del recojo, que toma el repartidor en gestorIA Reparto. Solo se agregan.
+ */
+export const returnCasePhoto = pgTable(
+  "return_case_photo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    kind: text("kind").$type<ReturnPhotoKind>().notNull(),
+    photoType: text("photo_type").$type<PhotoType>().notNull(),
+    photo: bytea("photo").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "return_case_photo_check",
+      sql`${inList("kind", RETURN_PHOTO_KINDS)} and ${inList("photo_type", PHOTO_TYPES)} and octet_length(${table.photo}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    foreignKey({
+      name: "return_case_photo_case_fkey",
+      columns: [table.storeId, table.caseId],
+      foreignColumns: [returnCase.storeId, returnCase.id],
+    }).onDelete("cascade"),
+    index("return_case_photo_case_idx").on(table.caseId, table.createdAt),
+  ],
+)
+
+/**
+ * Un reclamo que Sofi pasó a una persona como un tema (como «Derivar por camino» de las clínicas,
+ * ADR 0050): la conversación sigue con Sofi, que contesta lo demás. Lo cierra una persona.
+ */
+export const conversationTopic = pgTable(
+  "conversation_topic",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    orderId: uuid("order_id"),
+    /** Por qué, en una frase para el equipo. */
+    reason: text("reason").notNull(),
+    /** Lo que escribió la clienta, tal cual. */
+    said: text("said"),
+    askedMessageIds: uuid("asked_message_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    closedBy: text("closed_by"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "conversation_topic_texts_check",
+      sql`char_length(btrim(${table.reason})) between 3 and 200 and (${table.said} is null or char_length(${table.said}) between 1 and 500) and (${table.closedAt} is null) = (${table.closedBy} is null)`,
+    ),
+    foreignKey({
+      name: "conversation_topic_conversation_fkey",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "conversation_topic_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }),
+    index("conversation_topic_open_idx")
+      .on(table.storeId, table.createdAt)
+      .where(sql`closed_at is null`),
+    index("conversation_topic_conversation_idx").on(table.conversationId),
   ],
 )

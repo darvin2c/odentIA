@@ -30,6 +30,7 @@ import { chargingPaymentsIn, setupFactsIn, setupSteps, skippedStepsIn } from "./
 import { couriersIn, slotLabel, storeSlotsIn } from "./repartidores.js"
 import { supportForTeam } from "./soporte.js"
 import { inStore, StoreError } from "./tiendas.js"
+import { returnPolicyIn } from "./vueltas.js"
 
 /**
  * Los medios de pago y las formas de entrega de una tienda (paso B3, tablero 6): un nombre
@@ -519,6 +520,16 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
         districts: zones.reduce((sum, zone) => sum + (zone.districts?.length ?? 0), 0),
       })),
       slots: slots.length,
+      // La política de cambios y devoluciones: la guardada, o la recomendada mientras no la guarde.
+      returnPolicy: await (async () => {
+        const { policy, saved } = await returnPolicyIn(tx, storeId)
+        return {
+          saved,
+          rubro: policy.rubro,
+          exchangeDays: policy.exchangeDays,
+          refunds: policy.refunds,
+        }
+      })(),
       team: {
         members: Number(members?.n ?? 0),
         invitations: Number(invited?.n ?? 0),

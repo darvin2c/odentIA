@@ -1,0 +1,629 @@
+/**
+ * Los cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11),
+ * contra una base real y un token firmado como el de la cuenta: la política (la recomendada, guardarla
+ * y lo que dice Sofi), el caso enlazado al entregado con cada paso y su permiso, lo que vuelve
+ * revisado por una persona (lo dañado y lo de garantía no vuelven al stock), el recojo como etapa del
+ * pedido, «Te toca», y lo que la base le niega a Sofi (revisar, recibir, aprobar con la casilla
+ * marcada). La casilla desmarcada deja que Sofi apruebe sola lo de dentro, y gestorIA arma el cambio.
+ */
+import { randomBytes, randomUUID } from "node:crypto"
+import {
+  conversation,
+  type Db,
+  orderEvent,
+  returnCase,
+  saleOrder,
+  stockMovement,
+  store,
+  storeAgent,
+  storeMember,
+} from "@gestoria/db"
+import { startTestDb, type TestDb } from "@gestoria/db/testing"
+import { and, eq, sql } from "drizzle-orm"
+import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { SOFI_ACTOR, withAgent } from "./agente.js"
+import { createApp } from "./app.js"
+import type { LinkAdapter } from "./link-de-pago.js"
+import type { LinkDeps } from "./pedidos.js"
+import {
+  agentApproveIn,
+  openAgentExchangesIn,
+  receiveCaseIn,
+  requestCaseIn,
+  reviewCaseIn,
+} from "./vueltas.js"
+
+const ACCOUNT = "https://api.gestoria.test"
+const WEB = "https://app.gestoria.test"
+const SERVER = "https://servidor.gestoria.test"
+
+let db: TestDb
+let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"]
+let app: ReturnType<typeof createApp>
+
+const people = {
+  rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
+  lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
+}
+type Who = keyof typeof people
+const storeId = randomUUID()
+const base = `/api/tiendas/${storeId}`
+
+const fakeAdapter: LinkAdapter = {
+  authorizeURL: () => "https://proveedor.test/autorizar",
+  exchange: async () => {
+    throw new Error("no se usa")
+  },
+  refresh: async () => {
+    throw new Error("no se usa")
+  },
+  account: async () => ({ id: "77", label: null, test: false }),
+  create: async () => ({ url: "https://pago.test/1", ref: "pref-1" }),
+  read: () => ({ kind: "ignorar" }),
+  payment: async () => null,
+}
+const linkDeps: LinkDeps = {
+  adapters: { mercadopago: fakeAdapter },
+  secretsKey: randomBytes(32),
+  apiURL: SERVER,
+}
+
+async function tokenFor(who: Who) {
+  const p = people[who]
+  const iat = Math.floor(Date.now() / 1000)
+  return new SignJWT({ email: p.email, emailVerified: true, name: p.name, image: null })
+    .setProtectedHeader({ alg: "EdDSA", kid: "k1" })
+    .setSubject(p.id)
+    .setIssuer(ACCOUNT)
+    .setAudience("gestoria")
+    .setIssuedAt(iat)
+    .setExpirationTime(iat + 900)
+    .sign(privateKey)
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
+type Json = Record<string, any>
+
+async function call(who: Who, method: string, path: string, body?: unknown) {
+  const response = await app.request(`${SERVER}${path}`, {
+    method,
+    headers: {
+      origin: WEB,
+      authorization: `Bearer ${await tokenFor(who)}`,
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  const text = await response.text()
+  return { status: response.status, json: (text ? JSON.parse(text) : {}) as Json }
+}
+
+const ids = { efectivo: "", reparto: "", recojo: "", z37: "", z38: "", z39: "", s36: "" }
+
+/** Un pedido entregado: se paga al recibir y Lucía lo entrega cobrando todo. */
+async function delivered(lines: { variantId: string; quantity: number }[], over: Json = {}) {
+  const made = await call("lucia", "POST", `${base}/pedidos`, {
+    customerName: "Andrea Salas",
+    customerPhone: "+51 912 345 001",
+    channel: "whatsapp",
+    address: "Av. Benavides 1200, Miraflores",
+    lines,
+    deliveryMethodId: ids.reparto,
+    paymentMethodId: ids.efectivo,
+    deliverOn: null,
+    ...over,
+  })
+  expect(made.status).toBe(201)
+  const order = made.json.order as Json
+  const done = await call("lucia", "POST", `${base}/pedidos/${order.id}/entregado`, {
+    collectedCents: order.totalCents,
+    methodId: ids.efectivo,
+  })
+  expect(done.status).toBe(200)
+  return done.json.order as Json
+}
+
+const ask = (orderId: string, body: Json, who: Who = "lucia") =>
+  call(who, "POST", `${base}/pedidos/${orderId}/vueltas`, {
+    kind: "cambio",
+    motive: "chica",
+    way: "recojo",
+    takes: [],
+    ...body,
+  })
+const caseOf = async (caseId: string, who: Who = "lucia") =>
+  (await call(who, "GET", `${base}/vueltas/${caseId}`)).json.case as Json
+const stockOf = async (variantId: string) =>
+  (await call("rosa", "GET", `${base}/variantes/${variantId}/kardex`)).json as Json
+const orderOf = async (orderId: string) =>
+  (await call("lucia", "GET", `${base}/pedidos/${orderId}`)).json.order as Json
+
+beforeAll(async () => {
+  db = await startTestDb()
+  const pair = await generateKeyPair("EdDSA", { crv: "Ed25519" })
+  privateKey = pair.privateKey
+  const jwk: JWK = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "k1" }
+  app = createApp({
+    appDb: db.appDb,
+    ownerDb: db.ownerDb,
+    account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
+    webURL: WEB,
+    link: linkDeps,
+  })
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  await db.ownerDb
+    .insert(store)
+    .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" })
+  await db.ownerDb.insert(storeMember).values([
+    { storeId, userId: "u-rosa", role: "owner" },
+    { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
+  ])
+  ids.efectivo = (
+    await call("rosa", "POST", `${base}/medios-de-pago`, {
+      name: "Efectivo",
+      typeCode: "10",
+      collection: "al_recibir",
+    })
+  ).json.method.id
+  const deliver = async (body: Json) =>
+    (await call("rosa", "POST", `${base}/formas-de-entrega`, body)).json.method.id as string
+  ids.reparto = await deliver({
+    name: "Reparto en Lima",
+    type: "DeliveryModeOwnFleet",
+    cost: "fijo",
+    priceCents: 1200,
+    acceptsPayOnDelivery: true,
+  })
+  ids.recojo = await deliver({
+    name: "Recojo en la tienda",
+    type: "OnSitePickup",
+    cost: "gratis",
+    acceptsPayOnDelivery: true,
+  })
+  const product = async (name: string, priceCents: number, sizes: string[]) => {
+    const made = await call("rosa", "POST", `${base}/productos`, {
+      name,
+      listPriceCents: priceCents,
+      options: [{ name: "Talla", values: sizes }],
+    })
+    const variants = (await call("rosa", "GET", `${base}/productos/${made.json.product.id}`)).json
+      .product.variants as Json[]
+    return Object.fromEntries(variants.map((v) => [v.optionValues[0], v.id as string]))
+  }
+  const z = await product("Zapatilla urbana", 12900, ["37", "38", "39"])
+  ids.z37 = z["37"]!
+  ids.z38 = z["38"]!
+  ids.z39 = z["39"]!
+  const s = await product("Sandalia beige", 9900, ["36"])
+  ids.s36 = s["36"]!
+  for (const id of [ids.z37, ids.z38, ids.z39])
+    await call("rosa", "POST", `${base}/variantes/${id}/movimientos`, {
+      kind: "entrada",
+      quantity: 10,
+    })
+}, 180_000)
+
+afterAll(async () => {
+  await db?.stop()
+})
+
+describe("la política de la tienda", () => {
+  it("viene con la recomendada de Calzado, solo la cambia quien configura y Sofi la dice igual", async () => {
+    const screen = await call("rosa", "GET", `${base}/politica-de-cambios`)
+    expect(screen.status).toBe(200)
+    expect(screen.json).toMatchObject({
+      saved: false,
+      policy: { rubro: "calzado", exchangeDays: 7 },
+    })
+    expect(screen.json.examples).toHaveLength(3)
+    // Ventas no ve Configuración.
+    expect((await call("lucia", "GET", `${base}/politica-de-cambios`)).status).toBe(403)
+    const policy = { ...screen.json.policy, exchangeDays: 15 }
+    const preview = await call("rosa", "POST", `${base}/politica-de-cambios/vista`, policy)
+    expect(preview.json.examples.find((e: Json) => e.id === "plazo").inside).toBe(true)
+    expect((await call("lucia", "PUT", `${base}/politica-de-cambios`, policy)).status).toBe(403)
+    const saved = await call("rosa", "PUT", `${base}/politica-de-cambios`, policy)
+    expect(saved.json).toMatchObject({ saved: true, policy: { exchangeDays: 15 } })
+    // Vuelve a la recomendada para lo que sigue.
+    await call("rosa", "PUT", `${base}/politica-de-cambios`, screen.json.policy)
+  })
+
+  it("sin ninguna forma de volver, no se guarda", async () => {
+    const screen = await call("rosa", "GET", `${base}/politica-de-cambios`)
+    const bad = await call("rosa", "PUT", `${base}/politica-de-cambios`, {
+      ...screen.json.policy,
+      byCourier: false,
+      atStore: false,
+      byAgency: false,
+    })
+    expect(bad.status).toBe(400)
+  })
+})
+
+describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
+  it("solicitado → aprobado → recogido al entregar el cambio → revisado: vuelve al stock al revisar", async () => {
+    const original = await delivered([{ variantId: ids.z37, quantity: 1 }])
+    const before37 = (await stockOf(ids.z37)).stock
+    const asked = await ask(original.id, {
+      said: "me quedó chica, ¿me la cambias por una 38?",
+      returns: [{ variantId: ids.z37, quantity: 1 }],
+      takes: [{ variantId: ids.z38, quantity: 1 }],
+    })
+    expect(asked.status).toBe(201)
+    const kase = asked.json.case as Json
+    expect(kase).toMatchObject({
+      state: "solicitado",
+      stage: "Cambio por aprobar",
+      check: { inside: true, dueCents: 0, moneyCents: 0, shippingPayer: "tienda" },
+      toDo: { kind: "aprobar" },
+      approver: "persona",
+    })
+    expect(kase.sofi).toContain("Una persona del equipo lo confirma")
+    expect(kase.path.map((s: Json) => s.status)).toEqual([
+      "hecho",
+      "ahora",
+      "falta",
+      "falta",
+      "falta",
+    ])
+    // «Te toca» lo tiene (en espera de su cajón), para quien atiende.
+    const home = await call("lucia", "GET", `${base}/inicio`)
+    expect(
+      home.json.waiting.returns.some((r: Json) => r.caseId === kase.id && r.kind === "aprobar"),
+    ).toBe(true)
+
+    const approved = await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})
+    expect(approved.status).toBe(200)
+    const after = approved.json.case as Json
+    expect(after).toMatchObject({ state: "aprobado", stage: "Por recoger" })
+    expect(after.exchange).toBeTruthy()
+    // El entregado no se toca.
+    const stillDelivered = await orderOf(original.id)
+    expect(stillDelivered).toMatchObject({ state: "entregado", totalCents: original.totalCents })
+    expect(stillDelivered.cases).toEqual([
+      expect.objectContaining({ id: kase.id, state: "aprobado" }),
+    ])
+    // El cambio sale como cualquier pedido: el repartidor lleva la 38 y, en el mismo viaje, recoge la 37.
+    const exchange = await orderOf(after.exchange.id)
+    expect(exchange).toMatchObject({ totalCents: 0, exchangeOf: { id: original.id } })
+    const delivering = await call("lucia", "POST", `${base}/pedidos/${exchange.id}/entregado`, {})
+    expect(delivering.status).toBe(200)
+    expect((await orderOf(exchange.id)).step).toBe("recogido")
+    const received = await caseOf(kase.id)
+    expect(received).toMatchObject({ state: "recibido", toDo: { kind: "revisar" } })
+    // Todavía no entra al stock: eso lo decide la revisión.
+    expect((await stockOf(ids.z37)).stock).toBe(before37)
+
+    const reviewed = await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+      lines: [{ variantId: ids.z37, outcome: "vender" }],
+    })
+    expect(reviewed.status).toBe(200)
+    expect(reviewed.json.case).toMatchObject({ state: "cerrado", stage: "Terminado" })
+    const kardex = await stockOf(ids.z37)
+    expect(kardex.stock).toBe(before37 + 1)
+    expect(kardex.movements[0]).toMatchObject({ kind: "devolucion", quantity: 1 })
+    expect((await orderOf(exchange.id)).step).toBe("entregado")
+    // Revisar dos veces no vuelve a mover el stock.
+    const again = await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+      lines: [{ variantId: ids.z37, outcome: "vender" }],
+    })
+    expect(again.status).toBe(409)
+  })
+})
+
+describe("una devolución que vuelve con falla", () => {
+  it("el recojo es una etapa del viaje, y lo de garantía entra y sale del kardex con su motivo", async () => {
+    const original = await delivered([{ variantId: ids.z39, quantity: 1 }], {
+      customerName: "Gabriela Ruiz",
+    })
+    const before = (await stockOf(ids.z39)).stock
+    const kase = (
+      await ask(original.id, {
+        kind: "devolucion",
+        motive: "falla",
+        said: "se despegó la suela",
+        returns: [{ variantId: ids.z39, quantity: 1 }],
+      })
+    ).json.case as Json
+    expect(kase.check).toMatchObject({
+      inside: true,
+      fault: true,
+      limitDays: 90,
+      moneyCents: 12900,
+    })
+    const approved = (await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})).json
+      .case as Json
+    const trip = await orderOf(approved.exchange.id)
+    // El viaje de una devolución no lleva nada: está «Por recoger», no se empaca.
+    expect(trip.step).toBe("por_recoger")
+    expect(trip.totalCents).toBe(-12900)
+    const received = await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, {
+      note: "Sin caja, suela despegada en el talón",
+    })
+    expect(received.json.case).toMatchObject({
+      state: "recibido",
+      receivedNote: "Sin caja, suela despegada en el talón",
+    })
+    expect((await orderOf(trip.id)).step).toBe("recogido")
+    // Dañado o garantía piden su motivo.
+    const noNote = await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+      lines: [{ variantId: ids.z39, outcome: "garantia" }],
+    })
+    expect(noNote.status).toBe(400)
+    const reviewed = await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+      lines: [{ variantId: ids.z39, outcome: "garantia", note: "Suela despegada: al proveedor" }],
+    })
+    expect(reviewed.status).toBe(200)
+    // Vuelve dinero: espera a quien lo devuelve (por su medio).
+    expect(reviewed.json.case).toMatchObject({ state: "revisado", stage: "Dinero por devolver" })
+    const kardex = await stockOf(ids.z39)
+    expect(kardex.stock).toBe(before)
+    expect(kardex.movements.slice(0, 2).map((m: Json) => [m.kind, m.quantity])).toEqual([
+      ["garantia", -1],
+      ["devolucion", 1],
+    ])
+    expect(kardex.movements[0].reason).toBe("Suela despegada: al proveedor")
+  })
+})
+
+describe("fuera de la política", () => {
+  it("Jimena: 12 días de 7; si insiste, una persona decide con su motivo y queda el aviso", async () => {
+    const original = await delivered([{ variantId: ids.z38, quantity: 1 }], {
+      customerName: "Jimena Prado",
+    })
+    // Se entregó hace 12 días.
+    await db.ownerDb
+      .update(orderEvent)
+      .set({ createdAt: new Date(Date.now() - 12 * 86_400_000) })
+      .where(and(eq(orderEvent.orderId, original.id), eq(orderEvent.action, "entregado")))
+    const kase = (
+      await ask(original.id, {
+        motive: "grande",
+        returns: [{ variantId: ids.z38, quantity: 1 }],
+        takes: [{ variantId: ids.z37, quantity: 1 }],
+      })
+    ).json.case as Json
+    expect(kase.check.outside).toEqual({ code: "plazo", text: "Pasó el plazo: 12 días de 7" })
+    expect(kase.stage).toBe("Fuera de tu política")
+    // No se aprueba sin excepción, y no le toca a nadie mientras no insista.
+    expect((await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})).status).toBe(409)
+    expect(kase.toDo).toBeNull()
+    await db.ownerDb.update(returnCase).set({ insists: true }).where(eq(returnCase.id, kase.id))
+    expect((await caseOf(kase.id)).toDo).toMatchObject({ kind: "decidir" })
+    const noReason = await call("lucia", "POST", `${base}/vueltas/${kase.id}/decidir`, {
+      decision: "si",
+      note: "",
+    })
+    expect(noReason.status).toBe(400)
+    const decided = await call("lucia", "POST", `${base}/vueltas/${kase.id}/decidir`, {
+      decision: "si",
+      note: "Clienta frecuente; solo las usó en casa",
+    })
+    expect(decided.json.case).toMatchObject({
+      state: "aprobado",
+      exception: true,
+      decisionNote: "Clienta frecuente; solo las usó en casa",
+    })
+    const history = (await orderOf(original.id)).events as Json[]
+    expect(
+      history.some((e) => e.action === "aviso" && String(e.detail.texto).includes("excepción")),
+    ).toBe(true)
+  })
+
+  it("decir que no la deja «No se hizo», con su motivo, y Sofi se lo comunica", async () => {
+    const original = await delivered([{ variantId: ids.z38, quantity: 1 }], {
+      customerName: "Rocío Vega",
+    })
+    await db.ownerDb
+      .update(orderEvent)
+      .set({ createdAt: new Date(Date.now() - 20 * 86_400_000) })
+      .where(and(eq(orderEvent.orderId, original.id), eq(orderEvent.action, "entregado")))
+    const kase = (
+      await ask(original.id, {
+        kind: "devolucion",
+        motive: "no_quiere",
+        returns: [{ variantId: ids.z38, quantity: 1 }],
+      })
+    ).json.case as Json
+    const decided = await call("lucia", "POST", `${base}/vueltas/${kase.id}/decidir`, {
+      decision: "no",
+      note: "Pasó el plazo y ya tuvo uso",
+    })
+    expect(decided.json.case).toMatchObject({
+      state: "rechazado",
+      stage: "No se hizo",
+      exchange: null,
+    })
+    const history = (await orderOf(original.id)).events as Json[]
+    expect(
+      history.some(
+        (e) => e.action === "aviso" && String(e.detail.texto).includes("esta vez no podemos"),
+      ),
+    ).toBe(true)
+  })
+})
+
+describe("lo que vuelve, una vez", () => {
+  it("no se pide de nuevo lo que ya espera aprobación", async () => {
+    const original = await delivered([{ variantId: ids.z37, quantity: 1 }], {
+      customerName: "Nadia Flores",
+    })
+    const first = await ask(original.id, {
+      returns: [{ variantId: ids.z37, quantity: 1 }],
+      takes: [{ variantId: ids.z38, quantity: 1 }],
+    })
+    expect(first.status).toBe(201)
+    const second = await ask(original.id, {
+      kind: "devolucion",
+      returns: [{ variantId: ids.z37, quantity: 1 }],
+    })
+    expect(second.status).toBe(400)
+    expect(second.json.error.fields["returns.0.quantity"]).toBe("Ya vuelve en otro cambio")
+  })
+})
+
+describe("lo que la base le niega a Sofi", () => {
+  let conversationId = ""
+  let caseId = ""
+  beforeAll(async () => {
+    const [conv] = await db.ownerDb
+      .insert(conversation)
+      .values({ storeId, channel: "whatsapp", customerName: "Kiara Soto", createdBy: "u-rosa" })
+      .returning()
+    conversationId = conv!.id
+    const original = await delivered([{ variantId: ids.z37, quantity: 1 }], {
+      customerName: "Kiara Soto",
+    })
+    await db.ownerDb.update(saleOrder).set({ conversationId }).where(eq(saleOrder.id, original.id))
+    const kase = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx: Db) =>
+      requestCaseIn(tx, storeId, SOFI_ACTOR, original.id, sofiAsk(ids.z37, ids.z38), {
+        conversationId,
+      }),
+    )
+    caseId = kase.id
+  })
+
+  it("abre el caso desde su conversación, como un tema: la conversación sigue con ella", async () => {
+    const [kase] = await db.ownerDb.select().from(returnCase).where(eq(returnCase.id, caseId))
+    expect(kase).toMatchObject({ state: "solicitado", createdBy: SOFI_ACTOR, conversationId })
+    const [conv] = await db.ownerDb
+      .select()
+      .from(conversation)
+      .where(eq(conversation.id, conversationId))
+    expect(conv!.handler).toBe("sofi")
+    // Sin conversación, la base no la deja abrir un caso.
+    await expect(
+      withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+        tx.insert(returnCase).values({
+          storeId,
+          orderId: kase!.orderId,
+          kind: "cambio",
+          motive: "chica",
+          returns: [{ variantId: ids.z37, quantity: 1 }],
+          way: "recojo",
+          createdBy: SOFI_ACTOR,
+        }),
+      ),
+    ).rejects.toThrow()
+  })
+
+  it("con la casilla marcada no aprueba; nunca recibe, revisa ni mueve el stock", async () => {
+    expect(
+      await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) => agentApproveIn(tx, storeId, caseId)),
+    ).toBe(false)
+    // Aunque el código se equivoque, la base no la deja aprobar con la casilla marcada.
+    await expect(
+      withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+        tx
+          .update(returnCase)
+          .set({ state: "aprobado", decidedBy: SOFI_ACTOR, decidedAt: sql`now()` })
+          .where(eq(returnCase.id, caseId)),
+      ),
+    ).rejects.toThrow()
+    // Una persona lo aprueba; Sofi no lo recibe ni lo revisa.
+    expect((await call("lucia", "POST", `${base}/vueltas/${caseId}/aprobar`, {})).status).toBe(200)
+    await expect(
+      withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+        receiveCaseIn(tx, storeId, SOFI_ACTOR, caseId, { note: null, tracking: null }),
+      ),
+    ).rejects.toThrow()
+    expect((await call("lucia", "POST", `${base}/vueltas/${caseId}/recibido`, {})).status).toBe(200)
+    await expect(
+      withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+        reviewCaseIn(tx, storeId, SOFI_ACTOR, caseId, {
+          lines: [{ variantId: ids.z37, outcome: "vender", note: null }],
+        }),
+      ),
+    ).rejects.toThrow()
+    await expect(
+      withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+        tx.insert(stockMovement).values({
+          storeId,
+          variantId: ids.z37,
+          kind: "devolucion",
+          quantity: 1,
+          reason: "Le quedó chica",
+          reference: "Pedido 9999",
+          actorUserId: SOFI_ACTOR,
+        }),
+      ),
+    ).rejects.toThrow()
+  })
+
+  it("con la casilla desmarcada aprueba sola lo de dentro al mismo precio, y gestorIA arma el cambio", async () => {
+    await db.ownerDb
+      .insert(storeAgent)
+      .values({ storeId, updatedBy: "u-rosa", handoffReturns: false })
+      .onConflictDoUpdate({ target: storeAgent.storeId, set: { handoffReturns: false } })
+    const original = await delivered([{ variantId: ids.z38, quantity: 1 }], {
+      customerName: "Kiara Soto",
+    })
+    await db.ownerDb.update(saleOrder).set({ conversationId }).where(eq(saleOrder.id, original.id))
+    const kase = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx: Db) =>
+      requestCaseIn(tx, storeId, SOFI_ACTOR, original.id, sofiAsk(ids.z38, ids.z37), {
+        conversationId,
+      }),
+    )
+    expect((await caseOf(kase.id)).approver).toBe("sofi")
+    expect(
+      await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) => agentApproveIn(tx, storeId, kase.id)),
+    ).toBe(true)
+    const [approved] = await db.ownerDb.select().from(returnCase).where(eq(returnCase.id, kase.id))
+    expect(approved).toMatchObject({
+      state: "aprobado",
+      decidedBy: SOFI_ACTOR,
+      exchangeOrderId: null,
+    })
+    // «Te toca» no lo trae: lo hizo Sofi.
+    const home = await call("lucia", "GET", `${base}/inicio`)
+    expect(home.json.waiting.returns.some((r: Json) => r.caseId === kase.id)).toBe(false)
+    // gestorIA arma el pedido del cambio en su vuelta, una vez.
+    expect(await openAgentExchangesIn(db.ownerDb)).toBe(1)
+    expect(await openAgentExchangesIn(db.ownerDb)).toBe(0)
+    const [opened] = await db.ownerDb.select().from(returnCase).where(eq(returnCase.id, kase.id))
+    expect(opened!.exchangeOrderId).toBeTruthy()
+    // Una devolución no la aprueba sola, aunque la casilla esté desmarcada.
+    const other = await delivered([{ variantId: ids.z39, quantity: 1 }], {
+      customerName: "Kiara Soto",
+    })
+    await db.ownerDb.update(saleOrder).set({ conversationId }).where(eq(saleOrder.id, other.id))
+    const devolucion = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx: Db) =>
+      requestCaseIn(
+        tx,
+        storeId,
+        SOFI_ACTOR,
+        other.id,
+        { ...sofiAsk(ids.z39, ids.z39), kind: "devolucion", motive: "no_quiere", takes: [] },
+        { conversationId },
+      ),
+    )
+    expect((await caseOf(devolucion.id)).approver).toBe("persona")
+    expect(
+      await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+        agentApproveIn(tx, storeId, devolucion.id),
+      ),
+    ).toBe(false)
+    await db.ownerDb
+      .update(storeAgent)
+      .set({ handoffReturns: true })
+      .where(eq(storeAgent.storeId, storeId))
+  })
+})
+
+/** Lo que Sofi deja armado: vuelve una, se lleva otra, con recojo. */
+function sofiAsk(back: string, take: string) {
+  return {
+    kind: "cambio" as const,
+    motive: "chica" as const,
+    said: "me quedó chica",
+    notChangeable: null,
+    returns: [{ variantId: back, quantity: 1 }],
+    takes: [{ variantId: take, quantity: 1 }],
+    way: "recojo" as const,
+    agency: null,
+    agencyCity: null,
+    wants: null,
+    pickupOn: null,
+  }
+}

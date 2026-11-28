@@ -126,6 +126,25 @@ import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./hoja.js"
 import { timeZoneInput } from "./hora.js"
 import { storeHome } from "./inicio.js"
 import { defaultLinkAdapters } from "./link-de-pago.js"
+import { policyInput } from "./politica.js"
+import {
+  addCasePhoto,
+  approveCase,
+  caseApproveInput,
+  caseDecideInput,
+  caseDetail,
+  caseInput,
+  casePhoto,
+  caseReceiveInput,
+  caseReviewInput,
+  decideCase,
+  previewReturnPolicy,
+  receiveCase,
+  requestCase,
+  returnPolicyScreen,
+  reviewCase,
+  saveReturnPolicy,
+} from "./vueltas.js"
 import {
   brandInput,
   checkLinkName,
@@ -275,6 +294,8 @@ const BRAND_SAVE = /^\/api\/tiendas\/[^/]+\/marca$/
 const SHEET_UPLOAD = /^\/api\/tiendas\/[^/]+\/catalogo\/hoja$/
 /** El QR de Yape o Plin (Cobros): una imagen, con el tope de una foto. */
 const QR_UPLOAD = /^\/api\/tiendas\/[^/]+\/medios-de-pago\/[^/]+\/qr$/
+/** La foto de un cambio o una devolución (la falla o el recojo): el tope de una foto. */
+const CASE_PHOTO_UPLOAD = /^\/api\/tiendas\/[^/]+\/vueltas\/[^/]+\/fotos$/
 /** La captura de un pago va en un formulario con su monto: la foto y un poco más. */
 /** Los avisos del link de pago que se atienden por tienda en un minuto (Mercado Pago manda pocos). */
 const MAX_LINK_NOTICES = 120
@@ -391,6 +412,7 @@ export function createApp(deps: AppDeps) {
     if (c.req.method === "POST" && BRAND_SAVE.test(c.req.path)) return brandSave(c, next)
     if (c.req.method === "POST" && SHEET_UPLOAD.test(c.req.path)) return sheet(c, next)
     if (c.req.method === "POST" && QR_UPLOAD.test(c.req.path)) return photo(c, next)
+    if (c.req.method === "POST" && CASE_PHOTO_UPLOAD.test(c.req.path)) return photo(c, next)
     if (c.req.method === "POST" && RECEIPT_UPLOAD.test(c.req.path)) return receipt(c, next)
     if (c.req.method === "POST" && PLAN_RECEIPT_UPLOAD.test(c.req.path)) return planReceipt(c, next)
     return small(c, next)
@@ -971,6 +993,73 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, exchangeInput)
     const { id, orderId } = c.req.param()
     return c.json(await createExchange(deps.appDb, c.get("person"), id, orderId, input), 201)
+  })
+  // Cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11): el
+  // caso, enlazado al entregado, con cada paso y su permiso (`vueltas.ts`).
+  app.post("/api/tiendas/:id/pedidos/:orderId/vueltas", async (c) => {
+    const input = await bodyOf(c, caseInput)
+    const { id, orderId } = c.req.param()
+    return c.json({ case: await requestCase(deps.appDb, c.get("person"), id, orderId, input) }, 201)
+  })
+  app.get("/api/tiendas/:id/vueltas/:caseId", async (c) => {
+    const { id, caseId } = c.req.param()
+    return c.json({ case: await caseDetail(deps.appDb, c.get("person"), id, caseId) })
+  })
+  app.post("/api/tiendas/:id/vueltas/:caseId/aprobar", async (c) => {
+    const input = await bodyOf(c, caseApproveInput)
+    const { id, caseId } = c.req.param()
+    return c.json({ case: await approveCase(deps.appDb, c.get("person"), id, caseId, input) })
+  })
+  app.post("/api/tiendas/:id/vueltas/:caseId/decidir", async (c) => {
+    const input = await bodyOf(c, caseDecideInput.extend(caseApproveInput.shape))
+    const { id, caseId } = c.req.param()
+    return c.json({ case: await decideCase(deps.appDb, c.get("person"), id, caseId, input) })
+  })
+  app.post("/api/tiendas/:id/vueltas/:caseId/recibido", async (c) => {
+    const input = await bodyOf(c, caseReceiveInput)
+    const { id, caseId } = c.req.param()
+    return c.json({ case: await receiveCase(deps.appDb, c.get("person"), id, caseId, input) })
+  })
+  app.post("/api/tiendas/:id/vueltas/:caseId/revision", async (c) => {
+    const input = await bodyOf(c, caseReviewInput)
+    const { id, caseId } = c.req.param()
+    return c.json({ case: await reviewCase(deps.appDb, c.get("person"), id, caseId, input) })
+  })
+  // La foto de la falla (la manda la clienta) o la del recojo: el contenido tal cual, mirado por
+  // sus primeros bytes como las capturas.
+  app.post("/api/tiendas/:id/vueltas/:caseId/fotos", async (c) => {
+    const { id, caseId } = c.req.param()
+    const kind = c.req.query("tipo") === "recojo" ? "recojo" : "falla"
+    const bytes = new Uint8Array(await c.req.arrayBuffer())
+    const type = imageType(bytes)
+    if (!type)
+      throw new StoreError(400, "VALIDATION_ERROR", "La foto tiene que ser JPEG, PNG o WebP")
+    return c.json({
+      case: await addCasePhoto(deps.appDb, c.get("person"), id, caseId, kind, { bytes, type }),
+    })
+  })
+  app.get("/api/tiendas/:id/vueltas/:caseId/fotos/:photoId", async (c) => {
+    const { id, caseId, photoId } = c.req.param()
+    const image = await casePhoto(deps.appDb, c.get("person"), id, caseId, photoId)
+    return c.body(new Uint8Array(image.photo), 200, {
+      "content-type": image.type,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "cache-control": "private, max-age=86400",
+    })
+  })
+  // La política de cambios y devoluciones (Configuración › Vender): la recomendada por rubro, lo que
+  // dice Sofi con ella mientras se edita, y guardarla.
+  app.get("/api/tiendas/:id/politica-de-cambios", async (c) =>
+    c.json(await returnPolicyScreen(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.post("/api/tiendas/:id/politica-de-cambios/vista", async (c) => {
+    const input = await bodyOf(c, policyInput)
+    return c.json(await previewReturnPolicy(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.put("/api/tiendas/:id/politica-de-cambios", async (c) => {
+    const input = await bodyOf(c, policyInput)
+    return c.json(await saveReturnPolicy(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
   // «Anotar la devolución»: el dinero que la tienda devolvió de lo que sobra, con su medio.
   app.post("/api/tiendas/:id/pedidos/:orderId/devolucion", async (c) => {

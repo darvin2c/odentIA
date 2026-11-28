@@ -88,6 +88,7 @@ import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./saldo.j
 import { openSecret } from "./secretos.js"
 import { availableOf, HOLD_MS, heldIn, holdUntil } from "./separar.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
+import { arrivedIn, caseOfExchangeIn, casesOfOrderIn } from "./vueltas.js"
 import { inStore, StoreError } from "./tiendas.js"
 
 /**
@@ -688,6 +689,8 @@ type Notice =
   // Lo que Sofi escribe sola (ADR 0241): el recordatorio del link y el cobro de lo que falta.
   | "recordatorio"
   | "resto"
+  // Cada paso de un cambio o una devolución con la política (`vueltas.ts`), con su texto.
+  | "vuelta"
 
 /**
  * Un aviso al cliente. Queda en la historia del pedido con lo que diría; hoy no sale (B2 lo
@@ -740,6 +743,7 @@ export async function notifyCustomer(
       ? `Cambiamos tu pedido ${n}. Nuevo total: ${total}. Falta pagar ${formatMoney(extra.dueCents, currency)}.`
       : `Cambiamos tu pedido ${n}. Nuevo total: ${total}.`,
     cambio: extra.text ?? `Tu cambio quedó anotado en el pedido ${n}.`,
+    vuelta: extra.text ?? "",
     recordatorio: `Hola${extra.name ? ` ${extra.name}` : ""}, tu pedido ${n} (${total}) sigue separado hasta ${(extra.until ?? "hoy").replace(/\.$/, "")}. Lo pagas aquí: ${extra.url ?? ""}`,
     resto: extra.url
       ? `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: lo pagas aquí: ${extra.url}`
@@ -1434,6 +1438,9 @@ export async function orderDetailIn(
   // El paso que se ve (`pasos.ts`), con la hora de la tienda, y quién y cuándo de cada uno.
   const { timeZone, today } = await storeClockIn(tx, storeId)
   const last = events.findLast((e) => e.action === "salio" || e.action === "no_entregado")
+  // El caso de un cambio o una devolución (`vueltas.ts`): sus casos, y lo que dice su recojo.
+  const cases = await casesOfOrderIn(tx, storeId, order.id)
+  const own = order.exchangeOfId ? cases.find((c) => c.exchange) : undefined
   const step = stepOf(
     {
       state: order.state,
@@ -1441,6 +1448,14 @@ export async function orderDetailIn(
       packedAt: order.packedAt,
       missed: order.state === "por_salir" && last?.action === "no_entregado",
       settled: order.totalCents <= 0 || payments.some((p) => p.status === "confirmado"),
+      returnStage:
+        own?.state === "recibido"
+          ? "recogido"
+          : own?.state === "aprobado" &&
+              (order.state === "por_salir" || order.state === "en_camino") &&
+              lines.length === 0
+            ? "por_recoger"
+            : null,
     },
     today,
   )
@@ -1510,6 +1525,8 @@ export async function orderDetailIn(
     returnable,
     /** Lo que la tienda devolvió de lo que sobra («Devuelto · Plin − S/ 129»). */
     refunds,
+    /** Sus cambios y devoluciones con la política (o el caso del que salió este pedido). */
+    cases: cases.map(({ exchange: _, ...c }) => c),
     /** Lo armó Sofi en la conversación. */
     bySofi: order.createdBy === SOFI_ACTOR,
     /** La tienda conectó su link de pago: se puede ofrecer «Link de pago». */
@@ -2150,14 +2167,36 @@ function doorPaymentsOf(input: z.infer<typeof deliverInput>): DoorPayment[] {
  * «devolución», con su motivo y la referencia del cambio, y queda la hora en que volvió. Devuelve lo
  * que volvió, como se lee («Sandalia beige 38»). Un pedido que no es cambio no tiene nada que volver.
  */
-async function takeBack(tx: Db, order: OrderRow, actor: string): Promise<string[]> {
-  if (!order.exchangeOfId) return []
+async function takeBack(
+  tx: Db,
+  order: OrderRow,
+  actor: string,
+): Promise<{ names: string[]; fromCase: boolean }> {
+  if (!order.exchangeOfId) return { names: [], fromCase: false }
+  // Con la política de la tienda (`vueltas.ts`): en el mismo viaje, el repartidor recogió lo que
+  // vuelve. Entra al stock cuando una persona lo revisa, no al llegar.
+  const kase = await caseOfExchangeIn(tx, order.id)
+  if (kase) {
+    const back = await tx
+      .select()
+      .from(saleOrderReturn)
+      .where(eq(saleOrderReturn.orderId, order.id))
+      .orderBy(asc(saleOrderReturn.position))
+    await arrivedIn(
+      tx,
+      kase,
+      order,
+      actor,
+      kase.way === "recojo" ? "Lo recogió al entregar, en el mismo viaje" : null,
+    )
+    return { names: back.map(lineName), fromCase: true }
+  }
   const back = await tx
     .select()
     .from(saleOrderReturn)
     .where(and(eq(saleOrderReturn.orderId, order.id), isNull(saleOrderReturn.returnedAt)))
     .orderBy(asc(saleOrderReturn.position))
-  if (back.length === 0) return []
+  if (back.length === 0) return { names: [], fromCase: false }
   if (!order.test)
     await recordReturn(
       tx,
@@ -2170,7 +2209,7 @@ async function takeBack(tx: Db, order: OrderRow, actor: string): Promise<string[
     .update(saleOrderReturn)
     .set({ returnedAt: new Date() })
     .where(and(eq(saleOrderReturn.orderId, order.id), isNull(saleOrderReturn.returnedAt)))
-  return back.map(lineName)
+  return { names: back.map(lineName), fromCase: false }
 }
 
 /**
@@ -2266,9 +2305,11 @@ export async function markDelivered(
             moneda: currency,
           }
         : {}),
-      ...(back.length > 0 ? { volvio: back } : {}),
+      ...(back.names.length > 0 ? { volvio: back.names } : {}),
     })
-    await notifyCustomer(tx, order, person.userId, currency, "entregado")
+    // El viaje de una devolución (no lleva nada) solo recoge: el caso ya le avisó a la clienta.
+    if (!(back.fromCase && order.totalCents <= 0 && order.subtotalCents === 0))
+      await notifyCustomer(tx, order, person.userId, currency, "entregado")
     return orderDetailIn(tx, storeId, orderId)
   })
 }

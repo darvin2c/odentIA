@@ -489,6 +489,11 @@ export async function createExchangeIn(
   orderId: string,
   input: ExchangeInput,
   now = new Date(),
+  /**
+   * Del caso de la política (`vueltas.ts`): el caso le avisa a la clienta con sus palabras, así que
+   * el pedido no deja el suyo.
+   */
+  options: { fromCase?: boolean } = {},
 ) {
   // El entregado, tomado: dos cambios a la vez no devuelven dos veces lo mismo.
   const original = await lockOrder(tx, storeId, orderId)
@@ -614,10 +619,11 @@ export async function createExchangeIn(
     payOnDelivery: payment.collection === "al_recibir",
     currency,
   })
-  await notifyCustomer(tx, order!, actorUserId, currency, "cambio", {
-    text: notice,
-    opened: input.whatsapp,
-  })
+  if (!options.fromCase)
+    await notifyCustomer(tx, order!, actorUserId, currency, "cambio", {
+      text: notice,
+      opened: input.whatsapp,
+    })
   return { id: order!.id, number: n, notice, stockPending }
 }
 

@@ -24,6 +24,10 @@ import { addDays, momentWords, startOfDay } from "./hora.js"
  * - «En camino», «Entregado» y «Anulado»: los de la base.
  * - «No se entregó» (una salida del camino): volvió sin entregar, no salió otra vez y su nuevo día
  *   todavía no llega; ese día vuelve a «Preparando».
+ * - «Por recoger» y «Recogido» (cambios y devoluciones con la política, `vueltas.ts`): salen del
+ *   caso. El viaje de una devolución (no lleva nada) está «Por recoger» hasta que vuelve; el pedido de
+ *   un cambio o una devolución que ya volvió está «Recogido» hasta que una persona lo revisa.
+ *   Despachos suma así los recojos como paradas del día, con su día, su repartidor y su franja.
  */
 export const ORDER_STEPS = [
   "por_pagar",
@@ -35,6 +39,8 @@ export const ORDER_STEPS = [
   "entregado",
   "anulado",
   "no_entregado",
+  "por_recoger",
+  "recogido",
 ] as const
 export type OrderStep = (typeof ORDER_STEPS)[number]
 
@@ -59,10 +65,13 @@ export interface StepFacts {
   missed: boolean
   /** Tiene un pago confirmado, o no debe nada (un cambio que no cuesta). */
   settled: boolean
+  /** Del caso de un cambio o una devolución (`returnStageSql`); null si no lo tiene. */
+  returnStage?: "por_recoger" | "recogido" | null
 }
 
 /** El paso de un pedido, con «hoy» de la tienda. Es la gemela de `stepSql`. */
 export function stepOf(facts: StepFacts, today: string): OrderStep {
+  if (facts.returnStage) return facts.returnStage
   if (facts.state !== "por_salir") return facts.state
   if (facts.packedAt) return "por_salir"
   // Sin día sale apenas esté: Despachos lo muestra hoy.
@@ -104,12 +113,29 @@ export function settledSql(o: string): SQL {
 }
 
 /**
+ * Lo que dice el caso de un pedido de cambio o devolución (`o`): «Por recoger» el viaje de una
+ * devolución (no lleva nada) mientras no vuelve, y «Recogido» lo que ya volvió y espera su revisión.
+ * Null si no es de un caso.
+ */
+export function returnStageSql(o: string): SQL {
+  const a = sql.raw(o)
+  return sql`(select case
+      when c.state = 'recibido' then 'recogido'
+      when c.state = 'aprobado' and ${a}.state in ('por_salir', 'en_camino')
+        and not exists (select 1 from sale_order_line l where l.order_id = ${a}.id)
+        then 'por_recoger'
+    end
+    from return_case c where c.exchange_order_id = ${a}.id)`
+}
+
+/**
  * El paso de cada pedido (`o`, el alias de `sale_order`) en una consulta: para listas, filtros y
  * conteos. Es la gemela de `stepOf`.
  */
 export function stepSql(o: string, today: string): SQL {
   const a = sql.raw(o)
   return sql`(case
+    when ${returnStageSql(o)} is not null then ${returnStageSql(o)}
     when ${a}.state <> 'por_salir' then ${a}.state
     when ${a}.packed_at is not null then 'por_salir'
     when ${missedSql(o)} and ${a}.deliver_on > ${today}::date then 'no_entregado'
@@ -190,6 +216,8 @@ export const ORDER_VIEWS = {
     "por_salir",
     "en_camino",
     "no_entregado",
+    "por_recoger",
+    "recogido",
   ],
   por_cobrar: ["por_pagar", "por_confirmar"],
   por_preparar: ["pagado", "preparando", "por_salir", "no_entregado"],
@@ -365,6 +393,9 @@ export function pathStepsOf(input: PathInput): PathStep[] {
 /** El paso del camino en que está: una salida se ve en el paso al que volvió. */
 function placeOf(input: PathInput, path: PathStep[]): number {
   if (input.step === "anulado") return -1
+  // El recojo de una devolución no sigue el camino de una entrega: se ve en su caso (`vueltas.ts`).
+  if (input.step === "por_recoger") return path.indexOf("preparando")
+  if (input.step === "recogido") return path.length - 1
   const step: PathStep =
     input.step === "no_entregado"
       ? input.anyPayment && path.includes("pagado")
@@ -383,7 +414,9 @@ function placeOf(input: PathInput, path: PathStep[]): number {
  */
 export function missingOf(input: PathInput): StepNext[] {
   const { step } = input
-  if (step === "anulado" || step === "entregado") return []
+  // Lo que falta de un recojo lo dice su caso (`vueltas.ts`).
+  if (step === "anulado" || step === "entregado" || step === "por_recoger" || step === "recogido")
+    return []
   const n = firstName(input.customerName)
   const out: StepNext[] = []
   const path = pathStepsOf(input)
@@ -554,7 +587,7 @@ export function pathOf(input: PathInput): { steps: PathItem[]; missing: StepNext
   const at = placeOf(input, path)
   const missing = missingOf(input)
   const cancelled = input.step === "anulado"
-  const delivered = input.step === "entregado"
+  const delivered = input.step === "entregado" || input.step === "recogido"
   const steps = path.map((step, i): PathItem => {
     const event = input.events.findLast((e) => completes(step, e))
     const done = event ? { ...whoOf(event, input), at: event.createdAt.toISOString() } : null
