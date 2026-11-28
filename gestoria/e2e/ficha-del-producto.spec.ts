@@ -20,7 +20,7 @@ const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}`
-const STORE = `/api/tiendas/${STORE_ID}`
+const STORE = `/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -63,8 +63,8 @@ async function json(method: string, path: string, body?: unknown) {
 
 /** Una zapatilla blanca y negra, de la 35 a la 38, con una entrada con su costo. */
 async function prepare() {
-  await json("GET", "/api/yo")
-  const created = await json("POST", `${STORE}/productos`, {
+  await json("GET", "/api/me")
+  const created = await json("POST", `${STORE}/products`, {
     name: "Zapatilla de cuero",
     category: "Zapatillas",
     listPriceCents: 12900,
@@ -76,11 +76,11 @@ async function prepare() {
   })
   const id = created.product.id as string
   const variants =
-    created.product.variants ?? (await json("GET", `${STORE}/productos/${id}`)).product.variants
+    created.product.variants ?? (await json("GET", `${STORE}/products/${id}`)).product.variants
   const first = (variants as { id: string; optionValues: string[] }[]).find(
     (v) => v.optionValues.join() === "negra,38",
   )!
-  await json("POST", `${STORE}/variantes/${first.id}/movimientos`, {
+  await json("POST", `${STORE}/variants/${first.id}/movements`, {
     kind: "entrada",
     quantity: 1,
     unitCostCents: 6800,
@@ -161,11 +161,11 @@ test("la ficha: la cuadrícula con el teclado y pegando, el margen y deshacer", 
   await shot(page, "ficha-cuadricula-escritorio")
 
   // El kardex: la entrada de la cuadrícula y el ajuste con su motivo.
-  const sheet = (await json("GET", `${STORE}/productos/${productId}`)).product
+  const sheet = (await json("GET", `${STORE}/products/${productId}`)).product
   const negra36 = sheet.variants.find(
     (v: { optionValues: string[] }) => v.optionValues.join() === "negra,36",
   )
-  const kardex = await json("GET", `${STORE}/variantes/${negra36.id}/kardex`)
+  const kardex = await json("GET", `${STORE}/variants/${negra36.id}/kardex`)
   expect(kardex.movements[0]).toMatchObject({
     kind: "ajuste",
     quantity: -1,
@@ -175,7 +175,7 @@ test("la ficha: la cuadrícula con el teclado y pegando, el margen y deshacer", 
 
   // Deshacer lo pegado, ya guardado, devuelve el stock de verdad (bajar pide el motivo otra vez).
   const stockOf = async (combo: string) =>
-    (await json("GET", `${STORE}/productos/${productId}`)).product.variants.find(
+    (await json("GET", `${STORE}/products/${productId}`)).product.variants.find(
       (v: { optionValues: string[] }) => v.optionValues.join() === combo,
     ).stock as number
   await page.getByRole("button", { name: "Deshacer", exact: true }).first().click()
@@ -220,7 +220,7 @@ test("la ficha: la cuadrícula con el teclado y pegando, el margen y deshacer", 
   await expect(price).toHaveValue("129")
   await price.press("Tab")
   await page.waitForTimeout(1500)
-  const events = (await json("GET", `${STORE}/productos/${productId}/historial`)).events as {
+  const events = (await json("GET", `${STORE}/products/${productId}/history`)).events as {
     changes: { field: string; to: unknown }[]
   }[]
   expect(
@@ -232,18 +232,18 @@ test("la ficha: la cuadrícula con el teclado y pegando, el margen y deshacer", 
   await price.press("Tab")
   await expect(page.getByText(/Ganas S\/\s?71 por unidad/).first()).toBeVisible()
   await saved(page)
-  expect((await json("GET", `${STORE}/productos/${productId}`)).product.listPriceCents).toBe(13900)
+  expect((await json("GET", `${STORE}/products/${productId}`)).product.listPriceCents).toBe(13900)
   await shot(page, "ficha-precio-escritorio")
 
   // Deshacer vuelve el precio de antes, y se guarda.
   await page.getByRole("button", { name: "Deshacer", exact: true }).first().click()
   await expect(page.getByText(/Ganas S\/\s?61 por unidad/).first()).toBeVisible()
   await saved(page)
-  expect((await json("GET", `${STORE}/productos/${productId}`)).product.listPriceCents).toBe(12900)
+  expect((await json("GET", `${STORE}/products/${productId}`)).product.listPriceCents).toBe(12900)
 
   // Otra pestaña cambia el mismo precio: no se pisa sin avisar y lo escrito se queda.
-  const seen = (await json("GET", `${STORE}/productos/${productId}`)).product
-  await json("PATCH", `${STORE}/productos/${productId}`, {
+  const seen = (await json("GET", `${STORE}/products/${productId}`)).product
+  await json("PATCH", `${STORE}/products/${productId}`, {
     listPriceCents: 14900,
     version: seen.updatedAt,
   })
@@ -252,11 +252,11 @@ test("la ficha: la cuadrícula con el teclado y pegando, el margen y deshacer", 
   const conflict = page.getByRole("alert").filter({ hasText: "Alguien cambió esta ficha" })
   await expect(conflict).toBeVisible()
   await expect(price).toHaveValue("135")
-  expect((await json("GET", `${STORE}/productos/${productId}`)).product.listPriceCents).toBe(14900)
+  expect((await json("GET", `${STORE}/products/${productId}`)).product.listPriceCents).toBe(14900)
   await shot(page, "ficha-otra-pestana")
   await conflict.getByRole("button", { name: "Guardar lo mío" }).click()
   await saved(page)
-  expect((await json("GET", `${STORE}/productos/${productId}`)).product.listPriceCents).toBe(13500)
+  expect((await json("GET", `${STORE}/products/${productId}`)).product.listPriceCents).toBe(13500)
 
   // En el celular, una columna: los colores quedan fijos y las tallas se deslizan.
   await page.setViewportSize(PHONE)
@@ -278,13 +278,13 @@ test("Ventas ve la ficha sin cambiarla y sin costos; el servidor la rechaza", as
   await expect(page.getByText(/por unidad a precio de lista/)).toHaveCount(0)
   await expect(page.getByText("De lo último que entró de cada variante")).toHaveCount(0)
   // El enlace del producto también es suyo: la ficha lo pide para ella y el producto nace con él.
-  expect((await call("GET", `${STORE}/marca`)).status).toBe(200)
-  expect((await json("GET", `${STORE}/productos/${productId}`)).product.web.slug).toBe(
+  expect((await call("GET", `${STORE}/brand`)).status).toBe(200)
+  expect((await json("GET", `${STORE}/products/${productId}`)).product.web.slug).toBe(
     "zapatilla-de-cuero",
   )
-  const rejected = await call("PATCH", `${STORE}/productos/${productId}`, { listPriceCents: 100 })
+  const rejected = await call("PATCH", `${STORE}/products/${productId}`, { listPriceCents: 100 })
   expect(rejected.status).toBe(403)
-  const grid = await call("POST", `${STORE}/productos/${productId}/cuadricula`, {
+  const grid = await call("POST", `${STORE}/products/${productId}/grid`, {
     rows: null,
     columns: null,
     cells: [],

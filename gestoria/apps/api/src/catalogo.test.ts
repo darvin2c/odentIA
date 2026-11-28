@@ -36,7 +36,7 @@ const people = {
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 
 async function tokenFor(who: Who) {
   const p = people[who]
@@ -92,7 +92,7 @@ beforeAll(async () => {
     storage: memoryStorage(),
   })
   // Cada persona entra una vez (queda su copia) y se arma el equipo de Calzados Rosa.
-  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb
     .insert(store)
     .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" })
@@ -109,27 +109,27 @@ afterAll(async () => {
 
 describe("medios de pago (tablero 6)", () => {
   it("el Dueño y el Administrador los arman; Ventas los ve sin cambiarlos", async () => {
-    const yape = await call("rosa", "POST", `${base}/medios-de-pago`, {
+    const yape = await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
       collection: "comprobante",
       details: "987 654 321 · Rosa Díaz",
     })
     expect(yape.status).toBe(201)
-    const link = await call("mario", "POST", `${base}/medios-de-pago`, {
+    const link = await call("mario", "POST", `${base}/payment-methods`, {
       name: "Tarjeta con enlace",
       typeCode: "48",
       collection: "link",
       isActive: false,
     })
     expect(link.status).toBe(201)
-    await call("rosa", "POST", `${base}/medios-de-pago`, {
+    await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Efectivo al recibir",
       typeCode: "10",
       collection: "al_recibir",
     })
     // Ventas ve la lista, en el orden en que cobra Sofi: link, captura, al recibir.
-    const seen = await call("lucia", "GET", `${base}/pagos-y-entregas`)
+    const seen = await call("lucia", "GET", `${base}/payments-and-delivery`)
     expect(seen.json.payments.map((m: { name: string }) => m.name)).toEqual([
       "Tarjeta con enlace",
       "Yape",
@@ -137,7 +137,7 @@ describe("medios de pago (tablero 6)", () => {
     ])
     expect(
       (
-        await call("lucia", "POST", `${base}/medios-de-pago`, {
+        await call("lucia", "POST", `${base}/payment-methods`, {
           name: "X",
           typeCode: "68",
           collection: "comprobante",
@@ -146,20 +146,20 @@ describe("medios de pago (tablero 6)", () => {
     ).toBe(403)
     expect(
       (
-        await call("lucia", "PATCH", `${base}/medios-de-pago/${yape.json.method.id}`, {
+        await call("lucia", "PATCH", `${base}/payment-methods/${yape.json.method.id}`, {
           isActive: false,
         })
       ).status,
     ).toBe(403)
     expect(
-      (await call("lucia", "DELETE", `${base}/medios-de-pago/${yape.json.method.id}`)).status,
+      (await call("lucia", "DELETE", `${base}/payment-methods/${yape.json.method.id}`)).status,
     ).toBe(403)
   })
 
   it("un cambio con un dato inválido no se guarda a medias y dice qué campo", async () => {
-    const list = await call("rosa", "GET", `${base}/pagos-y-entregas`)
+    const list = await call("rosa", "GET", `${base}/payments-and-delivery`)
     const yape = list.json.payments.find((m: { name: string }) => m.name === "Yape")
-    const bad = await call("rosa", "PATCH", `${base}/medios-de-pago/${yape.id}`, {
+    const bad = await call("rosa", "PATCH", `${base}/payment-methods/${yape.id}`, {
       name: "",
       typeCode: "68",
       collection: "comprobante",
@@ -167,21 +167,21 @@ describe("medios de pago (tablero 6)", () => {
     })
     expect(bad.status).toBe(400)
     expect(bad.json.error.fields).toHaveProperty("name")
-    const still = await call("rosa", "GET", `${base}/pagos-y-entregas`)
+    const still = await call("rosa", "GET", `${base}/payments-and-delivery`)
     expect(still.json.payments.find((m: { id: string }) => m.id === yape.id).isActive).toBe(true)
   })
 
   it("el efectivo se cobra al recibir; apagar un medio guarda solo eso", async () => {
-    const cash = await call("rosa", "POST", `${base}/medios-de-pago`, {
+    const cash = await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Efectivo",
       typeCode: "10",
       collection: "comprobante",
     })
     expect(cash.status).toBe(400)
     expect(cash.json.error.fields).toHaveProperty("collection")
-    const list = await call("rosa", "GET", `${base}/pagos-y-entregas`)
+    const list = await call("rosa", "GET", `${base}/payments-and-delivery`)
     const yape = list.json.payments.find((m: { name: string }) => m.name === "Yape")
-    const off = await call("rosa", "PATCH", `${base}/medios-de-pago/${yape.id}`, {
+    const off = await call("rosa", "PATCH", `${base}/payment-methods/${yape.id}`, {
       isActive: false,
     })
     expect(off.json.method).toMatchObject({
@@ -200,7 +200,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
   let yape = ""
 
   it("Yape pide un celular del Perú en E.164 y su titular; Sofi envía lo que arma el servidor", async () => {
-    const bad = await call("rosa", "POST", `${base}/medios-de-pago`, {
+    const bad = await call("rosa", "POST", `${base}/payment-methods`, {
       kind: "yape",
       phone: "+5198765432",
       holder: "",
@@ -208,7 +208,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     expect(bad.status).toBe(400)
     expect(bad.json.error.fields).toHaveProperty("phone")
     expect(bad.json.error.fields).toHaveProperty("holder")
-    const ok = await call("rosa", "POST", `${base}/medios-de-pago`, {
+    const ok = await call("rosa", "POST", `${base}/payment-methods`, {
       kind: "yape",
       phone: "+51987654321",
       holder: "Rosa Quispe M.",
@@ -230,7 +230,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
 
   it("la transferencia: banco de la lista, cuenta y CCI con sus dígitos de control y de ese banco", async () => {
     const transfer = (cci: string) =>
-      call("rosa", "POST", `${base}/medios-de-pago`, {
+      call("rosa", "POST", `${base}/payment-methods`, {
         kind: "transferencia",
         bankCode: "002",
         accountNumber: "191-2345678-0-12",
@@ -243,7 +243,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     const short = await transfer("0021910023456780125")
     expect(short.json.error.fields.cci).toContain("20 números")
     // El CCI publicado por la Cámara de Comercio de Lima es del BCP: con Interbank, no.
-    const otherBank = await call("rosa", "POST", `${base}/medios-de-pago`, {
+    const otherBank = await call("rosa", "POST", `${base}/payment-methods`, {
       kind: "transferencia",
       bankCode: "003",
       accountNumber: "200-300-400",
@@ -251,7 +251,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
       holder: "Rosa",
     })
     expect(otherBank.json.error.fields.cci).toBe("Ese CCI es de BCP, no de Interbank")
-    const noBank = await call("rosa", "POST", `${base}/medios-de-pago`, {
+    const noBank = await call("rosa", "POST", `${base}/payment-methods`, {
       kind: "transferencia",
       bankCode: "999",
       accountNumber: "200-300-400",
@@ -270,7 +270,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
   })
 
   it("el POS se cobra al recibir con tarjeta (48), con su nota", async () => {
-    const pos = await call("mario", "POST", `${base}/medios-de-pago`, {
+    const pos = await call("mario", "POST", `${base}/payment-methods`, {
       kind: "pos",
       details: "Kevin lleva el POS",
     })
@@ -283,7 +283,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
   })
 
   it("el QR de Yape se sube por su contenido, solo a Yape o Plin, y Ventas lo ve sin cambiarlo", async () => {
-    const qr = `${base}/medios-de-pago/${yape}/qr`
+    const qr = `${base}/payment-methods/${yape}/qr`
     const fake = await call("rosa", "POST", qr, undefined, {
       type: "image/png",
       data: Buffer.from("<svg onload=alert(1)>"),
@@ -300,7 +300,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     expect(seen.response.headers.get("x-content-type-options")).toBe("nosniff")
     expect(Buffer.from(await seen.response.arrayBuffer())).toEqual(png)
     expect((await call("ajena", "GET", qr)).status).toBe(404)
-    const list = await call("lucia", "GET", `${base}/pagos-y-entregas`)
+    const list = await call("lucia", "GET", `${base}/payments-and-delivery`)
     const listed = list.json.payments.find((m: { id: string }) => m.id === yape)
     expect(listed.qrAt).toBeTruthy()
     expect(JSON.stringify(list.json)).not.toContain(png.toString("base64"))
@@ -309,13 +309,13 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     const notWallet = await call(
       "rosa",
       "POST",
-      `${base}/medios-de-pago/${cash.id}/qr`,
+      `${base}/payment-methods/${cash.id}/qr`,
       undefined,
       { type: "image/png", data: png },
     )
     expect(notWallet.json.error.code).toBe("NOT_A_WALLET")
     // Si Yape pasa a ser otra cosa, su QR se va.
-    await call("rosa", "PATCH", `${base}/medios-de-pago/${yape}`, {
+    await call("rosa", "PATCH", `${base}/payment-methods/${yape}`, {
       kind: "otro",
       name: "Yape",
       typeCode: "68",
@@ -355,7 +355,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
 
 describe("formas de entrega (tablero 6 y decisión 1)", () => {
   it("cada una con su costo, cuándo llega, pago al recibir y lo que Sofi puede negociar", async () => {
-    const reparto = await call("rosa", "POST", `${base}/formas-de-entrega`, {
+    const reparto = await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Reparto en Lima",
       type: "DeliveryModeOwnFleet",
       cost: "por_zona",
@@ -383,7 +383,7 @@ describe("formas de entrega (tablero 6 y decisión 1)", () => {
     ])
       expect(
         (
-          await call("rosa", "POST", `${base}/formas-de-entrega`, {
+          await call("rosa", "POST", `${base}/delivery-methods`, {
             name: "X",
             type: "OnSitePickup",
             ...bad,
@@ -391,7 +391,7 @@ describe("formas de entrega (tablero 6 y decisión 1)", () => {
         ).status,
         JSON.stringify(bad),
       ).toBe(400)
-    const recojo = await call("rosa", "POST", `${base}/formas-de-entrega`, {
+    const recojo = await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Recojo en la tienda",
       type: "OnSitePickup",
       cost: "gratis",
@@ -402,7 +402,7 @@ describe("formas de entrega (tablero 6 y decisión 1)", () => {
     expect(recojo.json.method).toMatchObject({ priceCents: null, zones: [] })
     expect(
       (
-        await call("lucia", "POST", `${base}/formas-de-entrega`, {
+        await call("lucia", "POST", `${base}/delivery-methods`, {
           name: "X",
           type: "OnSitePickup",
           cost: "gratis",
@@ -420,7 +420,7 @@ const variantOf = (
 
 describe("el catálogo con variantes (tablero 7)", () => {
   it("un producto arma todas las combinaciones de sus opciones, cada una con su código y stock 0", async () => {
-    const created = await call("mario", "POST", `${base}/productos`, {
+    const created = await call("mario", "POST", `${base}/products`, {
       name: "Zapatilla urbana",
       category: "Zapatillas",
       description: "Cuero sintético, planta de goma.",
@@ -432,7 +432,7 @@ describe("el catálogo con variantes (tablero 7)", () => {
     })
     expect(created.status).toBe(201)
     zapatilla = created.json.product.id
-    const detail = await call("lucia", "GET", `${base}/productos/${zapatilla}`)
+    const detail = await call("lucia", "GET", `${base}/products/${zapatilla}`)
     expect(detail.json.product.variants).toHaveLength(4)
     expect(detail.json.product.variants[0]).toMatchObject({
       sku: "ZAPATILLAU-BLANCA-38",
@@ -442,20 +442,20 @@ describe("el catálogo con variantes (tablero 7)", () => {
     // El mismo nombre, dos veces no; Ventas no crea.
     expect(
       (
-        await call("rosa", "POST", `${base}/productos`, {
+        await call("rosa", "POST", `${base}/products`, {
           name: "zapatilla URBANA",
           listPriceCents: 100,
         })
       ).status,
     ).toBe(409)
     expect(
-      (await call("lucia", "POST", `${base}/productos`, { name: "Otro", listPriceCents: 100 }))
+      (await call("lucia", "POST", `${base}/products`, { name: "Otro", listPriceCents: 100 }))
         .status,
     ).toBe(403)
     // Más de tres opciones o una combinación de más, no.
     expect(
       (
-        await call("rosa", "POST", `${base}/productos`, {
+        await call("rosa", "POST", `${base}/products`, {
           name: "Raro",
           listPriceCents: 100,
           options: ["a", "b", "c", "d"].map((name) => ({ name, values: ["1"] })),
@@ -465,19 +465,19 @@ describe("el catálogo con variantes (tablero 7)", () => {
   })
 
   it("la variante puede tener su propio precio y entonces Sofi dice «desde»", async () => {
-    const detail = (await call("rosa", "GET", `${base}/productos/${zapatilla}`)).json.product
+    const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     const negra38 = variantOf(detail, "negra", "38")
-    const changed = await call("rosa", "PATCH", `${base}/variantes/${negra38}`, {
+    const changed = await call("rosa", "PATCH", `${base}/variants/${negra38}`, {
       priceCents: 8900,
     })
     expect(changed.json.product).toMatchObject({ fromCents: 8900, toCents: 12900 })
     expect(
-      (await call("lucia", "PATCH", `${base}/variantes/${negra38}`, { priceCents: 100 })).status,
+      (await call("lucia", "PATCH", `${base}/variants/${negra38}`, { priceCents: 100 })).status,
     ).toBe(403)
     // Un código ya usado, no.
     const blanca38 = variantOf(detail, "blanca", "38")
     expect(
-      (await call("rosa", "PATCH", `${base}/variantes/${negra38}`, { sku: "zapatillau-blanca-38" }))
+      (await call("rosa", "PATCH", `${base}/variants/${negra38}`, { sku: "zapatillau-blanca-38" }))
         .status,
     ).toBe(409)
     expect(blanca38).toBeTruthy()
@@ -486,9 +486,9 @@ describe("el catálogo con variantes (tablero 7)", () => {
 
 describe("el stock y su kardex (decisión 3)", () => {
   it("cada entrada y cada ajuste quedan con quién, cuándo, la cantidad y el saldo", async () => {
-    const detail = (await call("rosa", "GET", `${base}/productos/${zapatilla}`)).json.product
+    const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     const blanca38 = variantOf(detail, "blanca", "38")
-    const entrada = await call("mario", "POST", `${base}/variantes/${blanca38}/movimientos`, {
+    const entrada = await call("mario", "POST", `${base}/variants/${blanca38}/movements`, {
       kind: "entrada",
       quantity: 4,
       unitCostCents: 6800,
@@ -496,14 +496,14 @@ describe("el stock y su kardex (decisión 3)", () => {
     expect(entrada.status).toBe(201)
     expect(entrada.json.movement).toMatchObject({ balance: 4, quantity: 4 })
     // Un ajuste pide motivo escrito y se hace con lo que se contó.
-    const noReason = await call("rosa", "POST", `${base}/variantes/${blanca38}/movimientos`, {
+    const noReason = await call("rosa", "POST", `${base}/variants/${blanca38}/movements`, {
       kind: "ajuste",
       counted: 3,
       reason: "",
     })
     expect(noReason.status).toBe(400)
     expect(noReason.json.error.fields).toHaveProperty("reason")
-    const ajuste = await call("rosa", "POST", `${base}/variantes/${blanca38}/movimientos`, {
+    const ajuste = await call("rosa", "POST", `${base}/variants/${blanca38}/movements`, {
       kind: "ajuste",
       counted: 3,
       reason: "par dañado",
@@ -511,7 +511,7 @@ describe("el stock y su kardex (decisión 3)", () => {
     expect(ajuste.json.movement).toMatchObject({ kind: "ajuste", quantity: -1, balance: 3 })
     expect(
       (
-        await call("rosa", "POST", `${base}/variantes/${blanca38}/movimientos`, {
+        await call("rosa", "POST", `${base}/variants/${blanca38}/movements`, {
           kind: "ajuste",
           counted: 3,
           reason: "conteo",
@@ -519,9 +519,9 @@ describe("el stock y su kardex (decisión 3)", () => {
       ).status,
     ).toBe(409)
     // Ventas ve el kardex sin lo que costó, y no mueve el stock a mano.
-    const own = await call("rosa", "GET", `${base}/variantes/${blanca38}/kardex`)
+    const own = await call("rosa", "GET", `${base}/variants/${blanca38}/kardex`)
     expect(own.json.movements[1]).toMatchObject({ kind: "entrada", unitCostCents: 6800 })
-    const seen = await call("lucia", "GET", `${base}/variantes/${blanca38}/kardex`)
+    const seen = await call("lucia", "GET", `${base}/variants/${blanca38}/kardex`)
     expect(seen.json.stock).toBe(3)
     expect(seen.json.movements).toEqual([
       expect.objectContaining({
@@ -541,7 +541,7 @@ describe("el stock y su kardex (decisión 3)", () => {
     ])
     expect(
       (
-        await call("lucia", "POST", `${base}/variantes/${blanca38}/movimientos`, {
+        await call("lucia", "POST", `${base}/variants/${blanca38}/movements`, {
           kind: "entrada",
           quantity: 9,
         })
@@ -550,7 +550,7 @@ describe("el stock y su kardex (decisión 3)", () => {
   })
 
   it("una venta descuenta una vez por pedido y al anularla vuelve una vez; si no alcanza, no descuenta nada", async () => {
-    const detail = (await call("rosa", "GET", `${base}/productos/${zapatilla}`)).json.product
+    const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     const blanca38 = variantOf(detail, "blanca", "38")
     const blanca39 = variantOf(detail, "blanca", "39")
     const person = { userId: "u-lucia", email: "lucia@calzados.test", storeId }
@@ -587,7 +587,7 @@ describe("el stock y su kardex (decisión 3)", () => {
     expect(await inStoreTx((tx) => cancelSale(tx, storeId, "u-lucia", "0142"))).toBe(0)
     expect(await stock(blanca38)).toBe(3)
     const kinds = (
-      await call("rosa", "GET", `${base}/variantes/${blanca38}/kardex`)
+      await call("rosa", "GET", `${base}/variants/${blanca38}/kardex`)
     ).json.movements.map(
       (m: { kind: string; reference: string | null }) => `${m.kind}:${m.reference ?? ""}`,
     )
@@ -595,10 +595,10 @@ describe("el stock y su kardex (decisión 3)", () => {
   })
 
   it("una variante con stock no se quita, ni cambiando las opciones; sin stock, sí", async () => {
-    const detail = (await call("rosa", "GET", `${base}/productos/${zapatilla}`)).json.product
+    const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     const blanca38 = variantOf(detail, "blanca", "38")
-    expect((await call("rosa", "DELETE", `${base}/variantes/${blanca38}`)).status).toBe(409)
-    const dropBlanca = await call("rosa", "PATCH", `${base}/productos/${zapatilla}`, {
+    expect((await call("rosa", "DELETE", `${base}/variants/${blanca38}`)).status).toBe(409)
+    const dropBlanca = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       options: [
         { name: "Color", values: ["negra"] },
         { name: "Talla", values: ["38", "39"] },
@@ -607,7 +607,7 @@ describe("el stock y su kardex (decisión 3)", () => {
     expect(dropBlanca.status).toBe(409)
     expect(dropBlanca.json.error.message).toContain("blanca 38 (3)")
     // Sumar una talla crea sus combinaciones; quitar la 39 (sin stock) las quita.
-    const changed = await call("rosa", "PATCH", `${base}/productos/${zapatilla}`, {
+    const changed = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       options: [
         { name: "Color", values: ["blanca", "negra"] },
         { name: "Talla", values: ["38", "40"] },
@@ -620,10 +620,10 @@ describe("el stock y su kardex (decisión 3)", () => {
         .sort(),
     ).toEqual(["blanca 38", "blanca 40", "negra 38", "negra 40"])
     const negra40 = variantOf(changed.json.product, "negra", "40")
-    const removed = await call("rosa", "DELETE", `${base}/variantes/${negra40}`)
+    const removed = await call("rosa", "DELETE", `${base}/variants/${negra40}`)
     expect(removed.json.product.variants).toHaveLength(3)
     // Guardar las mismas opciones no la trae de vuelta: solo un valor nuevo crea combinaciones.
-    const again = await call("rosa", "PATCH", `${base}/productos/${zapatilla}`, {
+    const again = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       options: removed.json.product.options,
     })
     expect(again.json.product.variants).toHaveLength(3)
@@ -641,9 +641,9 @@ describe("el stock y su kardex (decisión 3)", () => {
   })
 
   it("quitar la última variante de un valor lo saca de las opciones", async () => {
-    const detail = (await call("rosa", "GET", `${base}/productos/${zapatilla}`)).json.product
+    const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     const blanca40 = variantOf(detail, "blanca", "40")
-    const after = await call("rosa", "DELETE", `${base}/variantes/${blanca40}`)
+    const after = await call("rosa", "DELETE", `${base}/variants/${blanca40}`)
     expect(after.json.product.options).toEqual([
       { name: "Color", values: ["blanca", "negra"] },
       { name: "Talla", values: ["38"] },
@@ -654,18 +654,13 @@ describe("el stock y su kardex (decisión 3)", () => {
 describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
   it("avisa si queda cerca o bajo el último costo del kardex, y deja guardar igual", async () => {
     // La negra entró después y más barata: el aviso usa la variante que más costó.
-    const detail = (await call("rosa", "GET", `${base}/productos/${zapatilla}`)).json.product
-    await call(
-      "rosa",
-      "POST",
-      `${base}/variantes/${variantOf(detail, "negra", "38")}/movimientos`,
-      {
-        kind: "entrada",
-        quantity: 1,
-        unitCostCents: 5500,
-      },
-    )
-    const near = await call("rosa", "PATCH", `${base}/productos/${zapatilla}`, {
+    const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
+    await call("rosa", "POST", `${base}/variants/${variantOf(detail, "negra", "38")}/movements`, {
+      kind: "entrada",
+      quantity: 1,
+      unitCostCents: 5500,
+    })
+    const near = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       minPriceCents: 7000,
     })
     expect(near.status).toBe(200)
@@ -675,14 +670,14 @@ describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
       costWarning: { kind: "cerca", marginCents: 200 },
     })
     // Ventas ve el producto con su precio y su mínimo, pero no lo que costó ni el aviso.
-    const forSales = await call("lucia", "GET", `${base}/productos/${zapatilla}`)
+    const forSales = await call("lucia", "GET", `${base}/products/${zapatilla}`)
     expect(forSales.json.product).toMatchObject({
       minPriceCents: 7000,
       lastCostCents: null,
       costWarning: null,
     })
     expect(JSON.stringify(forSales.json)).not.toContain("6800")
-    const loss = await call("rosa", "PATCH", `${base}/productos/${zapatilla}`, {
+    const loss = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       minPriceCents: 6000,
     })
     expect(loss.json.product.costWarning).toEqual({
@@ -690,27 +685,27 @@ describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
       costCents: 6800,
       lossCents: 800,
     })
-    const fine = await call("rosa", "PATCH", `${base}/productos/${zapatilla}`, {
+    const fine = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       minPriceCents: 10000,
     })
     expect(fine.json.product.costWarning).toBeNull()
     expect(
-      (await call("rosa", "PATCH", `${base}/productos/${zapatilla}`, { minPriceCents: 13000 }))
+      (await call("rosa", "PATCH", `${base}/products/${zapatilla}`, { minPriceCents: 13000 }))
         .status,
     ).toBe(400)
     // Ventas no cambia precios ni el mínimo.
     expect(
-      (await call("lucia", "PATCH", `${base}/productos/${zapatilla}`, { minPriceCents: 5000 }))
+      (await call("lucia", "PATCH", `${base}/products/${zapatilla}`, { minPriceCents: 5000 }))
         .status,
     ).toBe(403)
   })
 
   it("precio por cantidad y promociones que no se pisan; lo parecido y lo que combina", async () => {
-    const sandalia = await call("rosa", "POST", `${base}/productos`, {
+    const sandalia = await call("rosa", "POST", `${base}/products`, {
       name: "Sandalia",
       listPriceCents: 8900,
     })
-    const saved = await call("rosa", "PATCH", `${base}/productos/${zapatilla}`, {
+    const saved = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       quantityPrices: [{ minQuantity: 2, unitPriceCents: 11000 }],
       promotions: [{ name: "Cyber", percentOff: 15, startsOn: "2026-11-20", endsOn: "2026-11-23" }],
       links: [{ productId: sandalia.json.product.id, kind: "combina" }],
@@ -721,11 +716,11 @@ describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
       links: [{ name: "Sandalia", kind: "combina" }],
     })
     // Desde la sandalia también se ve.
-    const fromSandalia = await call("lucia", "GET", `${base}/productos/${sandalia.json.product.id}`)
+    const fromSandalia = await call("lucia", "GET", `${base}/products/${sandalia.json.product.id}`)
     expect(fromSandalia.json.product.links).toEqual([
       expect.objectContaining({ productId: zapatilla, kind: "combina" }),
     ])
-    const overlap = await call("rosa", "PATCH", `${base}/productos/${zapatilla}`, {
+    const overlap = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       promotions: [
         { name: "Cyber", percentOff: 15, startsOn: "2026-11-20", endsOn: "2026-11-23" },
         { name: "Fin de mes", percentOff: 10, startsOn: "2026-11-23", endsOn: "2026-11-30" },
@@ -734,7 +729,7 @@ describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
     expect(overlap.status).toBe(400)
     expect(
       (
-        await call("rosa", "PATCH", `${base}/productos/${zapatilla}`, {
+        await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
           quantityPrices: [{ minQuantity: 2, unitPriceCents: 13000 }],
         })
       ).status,
@@ -742,17 +737,17 @@ describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
   })
 
   it("un producto que ya movió stock no se borra; uno recién creado, sí", async () => {
-    expect((await call("rosa", "DELETE", `${base}/productos/${zapatilla}`)).status).toBe(409)
-    const nuevo = await call("rosa", "POST", `${base}/productos`, {
+    expect((await call("rosa", "DELETE", `${base}/products/${zapatilla}`)).status).toBe(409)
+    const nuevo = await call("rosa", "POST", `${base}/products`, {
       name: "Por error",
       listPriceCents: 100,
     })
     expect(
-      (await call("lucia", "DELETE", `${base}/productos/${nuevo.json.product.id}`)).status,
+      (await call("lucia", "DELETE", `${base}/products/${nuevo.json.product.id}`)).status,
     ).toBe(403)
-    expect(
-      (await call("rosa", "DELETE", `${base}/productos/${nuevo.json.product.id}`)).status,
-    ).toBe(204)
+    expect((await call("rosa", "DELETE", `${base}/products/${nuevo.json.product.id}`)).status).toBe(
+      204,
+    )
   })
 })
 
@@ -762,38 +757,38 @@ describe("las fotos", () => {
     "base64",
   )
   it("se suben por su contenido (no por lo que dice el nombre) y solo el equipo las ve", async () => {
-    const up = await call("rosa", "POST", `${base}/productos/${zapatilla}/fotos`, undefined, {
+    const up = await call("rosa", "POST", `${base}/products/${zapatilla}/photos`, undefined, {
       type: "image/png",
       data: png,
     })
     expect(up.status).toBe(201)
-    const fake = await call("rosa", "POST", `${base}/productos/${zapatilla}/fotos`, undefined, {
+    const fake = await call("rosa", "POST", `${base}/products/${zapatilla}/photos`, undefined, {
       type: "image/png",
       data: Buffer.from("<svg onload=alert(1)>"),
     })
     expect(fake.status).toBe(400)
     expect(
       (
-        await call("lucia", "POST", `${base}/productos/${zapatilla}/fotos`, undefined, {
+        await call("lucia", "POST", `${base}/products/${zapatilla}/photos`, undefined, {
           type: "image/png",
           data: png,
         })
       ).status,
     ).toBe(403)
     // Lo que se ve es su copia para la ficha (ADR 0236), armada en el servidor.
-    const seen = await call("lucia", "GET", `${base}/fotos/${up.json.photo.id}`)
+    const seen = await call("lucia", "GET", `${base}/photos/${up.json.photo.id}`)
     expect(seen.status).toBe(200)
     expect(seen.response.headers.get("content-type")).toBe("image/webp")
     expect(seen.response.headers.get("x-content-type-options")).toBe("nosniff")
     const webp = Buffer.from(await seen.response.arrayBuffer())
     expect(webp.subarray(8, 12).toString("ascii")).toBe("WEBP")
-    expect((await call("ajena", "GET", `${base}/fotos/${up.json.photo.id}`)).status).toBe(404)
+    expect((await call("ajena", "GET", `${base}/photos/${up.json.photo.id}`)).status).toBe(404)
     // Una variante la usa; al borrarla, vuelve a la del producto.
-    const detail = (await call("rosa", "GET", `${base}/productos/${zapatilla}`)).json.product
+    const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     const blanca38 = variantOf(detail, "blanca", "38")
-    await call("rosa", "PATCH", `${base}/variantes/${blanca38}`, { photoId: up.json.photo.id })
-    expect((await call("rosa", "DELETE", `${base}/fotos/${up.json.photo.id}`)).status).toBe(204)
-    const after = (await call("rosa", "GET", `${base}/productos/${zapatilla}`)).json.product
+    await call("rosa", "PATCH", `${base}/variants/${blanca38}`, { photoId: up.json.photo.id })
+    expect((await call("rosa", "DELETE", `${base}/photos/${up.json.photo.id}`)).status).toBe(204)
+    const after = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     expect(after.photos).toEqual([])
     expect(after.variants.find((v: { id: string }) => v.id === blanca38).photoId).toBeNull()
   })
@@ -806,7 +801,7 @@ describe("subir una hoja (decisión 10)", () => {
       ...rows,
     ].join("\n")
   const sheet = (who: Who, text: string, confirm: boolean) =>
-    call(who, "POST", `${base}/catalogo/hoja${confirm ? "?confirmar=1" : ""}`, undefined, {
+    call(who, "POST", `${base}/catalog/sheet${confirm ? "?confirmar=1" : ""}`, undefined, {
       type: "text/csv",
       data: text,
     })
@@ -830,7 +825,7 @@ describe("subir una hoja (decisión 10)", () => {
       { row: 5, message: expect.stringContaining("ya está en tu catálogo") },
     ])
     expect(
-      (await call("rosa", "GET", `${base}/catalogo`)).json.products.map(
+      (await call("rosa", "GET", `${base}/catalog`)).json.products.map(
         (p: { name: string }) => p.name,
       ),
     ).not.toContain("Botín")
@@ -855,13 +850,13 @@ describe("subir una hoja (decisión 10)", () => {
     expect((await sheet("lucia", text, true)).status).toBe(403)
     const saved = await sheet("mario", text, true)
     expect(saved.json.saved).toBe(true)
-    const list = (await call("rosa", "GET", `${base}/catalogo`)).json.products
+    const list = (await call("rosa", "GET", `${base}/catalog`)).json.products
     const botin = list.find((p: { name: string }) => p.name === "Botín de cuero")
     expect(botin).toMatchObject({ variantCount: 2, stock: 3, category: "Botines" })
-    const detail = (await call("rosa", "GET", `${base}/productos/${botin.id}`)).json.product
+    const detail = (await call("rosa", "GET", `${base}/products/${botin.id}`)).json.product
     expect(detail.variants.map((v: { sku: string }) => v.sku)).toContain("BOT-39")
     expect(detail.lastCostCents).toBe(15000)
-    const kardexOf = await call("rosa", "GET", `${base}/variantes/${detail.variants[0].id}/kardex`)
+    const kardexOf = await call("rosa", "GET", `${base}/variants/${detail.variants[0].id}/kardex`)
     expect(kardexOf.json.movements).toEqual([
       expect.objectContaining({
         kind: "entrada",
@@ -882,7 +877,7 @@ describe("subir una hoja (decisión 10)", () => {
   })
 
   it("la hoja de ejemplo trae las columnas que se leen", async () => {
-    const example = await call("rosa", "GET", `${base}/catalogo/hoja-de-ejemplo`)
+    const example = await call("rosa", "GET", `${base}/catalog/sample-sheet`)
     const text = await example.response.text()
     expect(text.split("\r\n")[0]).toContain("Producto;Categoría;Opción 1;Valor 1")
   })
@@ -893,7 +888,7 @@ describe("cada tienda, lo suyo", () => {
     for (const path of ["/catalogo", "/pagos-y-entregas", `/productos/${zapatilla}`])
       expect((await call("ajena", "GET", `${base}${path}`)).status).toBe(404)
     expect(
-      (await call("ajena", "POST", `${base}/productos`, { name: "X", listPriceCents: 1 })).status,
+      (await call("ajena", "POST", `${base}/products`, { name: "X", listPriceCents: 1 })).status,
     ).toBe(404)
   })
 })

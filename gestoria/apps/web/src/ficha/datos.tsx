@@ -26,6 +26,7 @@ import { MessageCircleQuestion, Plus, Settings2, Trash2 } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import { z } from "zod"
 import { api } from "../lib/api"
+import { DraftGuard } from "../lib/draft-guard"
 import {
   type ProductRubro,
   type RubroTemplate,
@@ -36,7 +37,6 @@ import {
   type TemplateField,
   type TemplateFieldType,
 } from "../lib/ficha"
-import { DraftGuard } from "../lib/draft-guard"
 import { when } from "../lib/pedidos"
 import { useFichaContext } from "./contexto"
 import { DataProposal, RubroProposal } from "./ia"
@@ -56,7 +56,7 @@ export const PRODUCT_KEY = (storeId: string, productId: string) => ["producto", 
 export function useTemplates(storeId: string) {
   return useQuery({
     queryKey: TEMPLATES_KEY(storeId),
-    queryFn: () => api<{ rubros: RubroTemplate[] }>(`/api/tiendas/${storeId}/plantillas`),
+    queryFn: () => api<{ rubros: RubroTemplate[] }>(`/api/stores/${storeId}/templates`),
     staleTime: 60_000,
   })
 }
@@ -359,7 +359,7 @@ function TemplateDrawer({ template, onClose }: { template: RubroTemplate; onClos
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: (fields: unknown[]) =>
-      api(`/api/tiendas/${store.id}/plantillas/${template.id}`, {
+      api(`/api/stores/${store.id}/templates/${template.id}`, {
         method: "PATCH",
         body: { fields },
       }),
@@ -541,7 +541,7 @@ function Questions() {
   }
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown; message: string }) =>
-      api<{ product: Sheet }>(`/api/tiendas/${store.id}${path}`, {
+      api<{ product: Sheet }>(`/api/stores/${store.id}${path}`, {
         method: "POST",
         body: body ?? {},
       }),
@@ -564,7 +564,7 @@ function Questions() {
           e.preventDefault()
           if (!text.trim()) return
           act.mutate({
-            path: `/preguntas/${q.id}/respuesta`,
+            path: `/questions/${q.id}/answer`,
             body: { answer: text.trim(), save: true },
             message: edit
               ? "Guardado en la ficha: Sofi ya lo sabe"
@@ -649,7 +649,7 @@ function Questions() {
                       disabled={act.isPending}
                       onClick={() =>
                         act.mutate({
-                          path: `/preguntas/${q.id}/guardar`,
+                          path: `/questions/${q.id}/save`,
                           message: "Guardado en la ficha: Sofi ya lo sabe",
                         })
                       }
@@ -707,7 +707,7 @@ function Questions() {
                 disabled={act.isPending}
                 onClick={() =>
                   act.mutate({
-                    path: `/preguntas/${q.id}/quitar`,
+                    path: `/questions/${q.id}/remove`,
                     message: "Sacada de la ficha: Sofi ya no la usa",
                   })
                 }
@@ -733,7 +733,7 @@ function NewQuestion({
   const { store, sheet } = useFichaContext()
   const add = useMutation({
     mutationFn: (body: { question: string; answer: string }) =>
-      api<{ product: Sheet }>(`/api/tiendas/${store.id}/productos/${sheet.id}/preguntas`, {
+      api<{ product: Sheet }>(`/api/stores/${store.id}/products/${sheet.id}/questions`, {
         method: "POST",
         body,
       }),

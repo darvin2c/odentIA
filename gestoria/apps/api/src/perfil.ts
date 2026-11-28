@@ -504,7 +504,7 @@ async function shownRootIn(tx: Db, storeId: string, customerId: string): Promise
   return row.mergedInto ?? row.id
 }
 
-/** `POST /api/tiendas/:id/clientes/:customerId/datos`: lo que atiende la tienda corrige. */
+/** `POST /api/stores/:id/customers/:customerId/details`: lo que atiende la tienda corrige. */
 export async function correctFact(
   appDb: Db,
   person: Person,

@@ -45,7 +45,7 @@ import { inStore, StoreError } from "./tiendas.js"
  * Argos que hace el marketing solo», decisiones 7 a 12), para la pantalla de Argos: el contrato está
  * en los tipos de abajo.
  *
- * - `GET /api/tiendas/:id/argos` (`reportes.ver`, Dueño y Administrador): «Lo que hizo», «Lo que
+ * - `GET /api/stores/:id/argos` (`reportes.ver`, Dueño y Administrador): «Lo que hizo», «Lo que
  *   hará» (con lo que espera el sí arriba), «Campañas» (las últimas 4 semanas) y «Reglas». Lleva
  *   también lo de antes (`done`, `week` de `argosBoard`), que la pantalla de Reportes ya usa.
  * - Con `argos.decidir` (Dueño y Administrador): cambiar las reglas y el modo de cada campaña
@@ -443,7 +443,7 @@ export async function argosViewIn(
 }
 
 /**
- * `GET /api/tiendas/:id/argos`: lo de antes (`done`, `week`, que usa Reportes) y la pantalla de
+ * `GET /api/stores/:id/argos`: lo de antes (`done`, `week`, que usa Reportes) y la pantalla de
  * Argos. Solo con `reportes.ver`.
  */
 export async function argosView(appDb: Db, person: Person, storeId: string, now = new Date()) {

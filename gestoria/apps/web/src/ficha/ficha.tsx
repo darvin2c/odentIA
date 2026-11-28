@@ -272,23 +272,23 @@ export function ProductPage() {
   const edit = store.permissions.includes("configuracion")
   const product = useQuery({
     queryKey: PRODUCT_KEY(store.id, productId),
-    queryFn: () => api<{ product: Sheet }>(`/api/tiendas/${store.id}/productos/${productId}`),
+    queryFn: () => api<{ product: Sheet }>(`/api/stores/${store.id}/products/${productId}`),
   })
   const templates = useTemplates(store.id)
   const saveApi = useMemo(
     () => ({
       patch: (body: Record<string, unknown>) =>
-        api<{ product: Sheet }>(`/api/tiendas/${store.id}/productos/${productId}`, {
+        api<{ product: Sheet }>(`/api/stores/${store.id}/products/${productId}`, {
           method: "PATCH",
           body,
         }).then((r) => r.product),
       grid: (body: unknown) =>
-        api<GridSaved>(`/api/tiendas/${store.id}/productos/${productId}/cuadricula`, {
+        api<GridSaved>(`/api/stores/${store.id}/products/${productId}/grid`, {
           method: "POST",
           body,
         }),
       load: () =>
-        api<{ product: Sheet }>(`/api/tiendas/${store.id}/productos/${productId}`).then(
+        api<{ product: Sheet }>(`/api/stores/${store.id}/products/${productId}`).then(
           (r) => r.product,
         ),
     }),
@@ -617,7 +617,10 @@ function ProductSheet({
         {asking ? <AskNow onDone={() => setAsking(false)} /> : null}
         {/* El ancho de la ficha, no el de la ventana: con un panel al lado, las columnas se acomodan. */}
         <div
-          className={cn("@container/ficha flex min-w-0 flex-col gap-4", isMobile && edit && "pb-20")}
+          className={cn(
+            "@container/ficha flex min-w-0 flex-col gap-4",
+            isMobile && edit && "pb-20",
+          )}
         >
           {back}
           <div className="flex min-w-0 items-center gap-3">
@@ -823,7 +826,7 @@ function DeleteProduct({ onClose }: { onClose: () => void }) {
     queryClient.getQueryData(PRODUCT_KEY(store.id, productId)) as { product: Sheet } | undefined
   )?.product.name
   const remove = useMutation({
-    mutationFn: () => api(`/api/tiendas/${store.id}/productos/${productId}`, { method: "DELETE" }),
+    mutationFn: () => api(`/api/stores/${store.id}/products/${productId}`, { method: "DELETE" }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) })
       toast.success(`${name ?? "El producto"} borrado`)

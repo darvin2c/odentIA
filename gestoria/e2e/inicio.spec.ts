@@ -54,7 +54,7 @@ async function call(
   form?: FormData,
 ) {
   const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as { token: string }
-  const response = await fetch(`http://127.0.0.1:${API_PORT}/api/tiendas/${storeId}${path}`, {
+  const response = await fetch(`http://127.0.0.1:${API_PORT}/api/stores/${storeId}${path}`, {
     method,
     headers: {
       authorization: `Bearer ${token}`,
@@ -114,7 +114,7 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
   await step("Medios de pago").getByRole("link", { name: "Agregar un medio" }).click()
   await expect(page).toHaveURL(/\/configuracion\/medios-de-pago\?desde=inicio$/)
   const yape = (
-    await call(storeId, "POST", "/medios-de-pago", {
+    await call(storeId, "POST", "/payment-methods", {
       name: "Yape",
       typeCode: "68",
       collection: "comprobante",
@@ -139,16 +139,16 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
   await shot(page, "inicio-primeros-pasos-telefono")
 
   // Con lo que falta guardado y Sofi saltada, la lista se va de Inicio y no vuelve.
-  await call(storeId, "POST", "/formas-de-entrega", {
+  await call(storeId, "POST", "/delivery-methods", {
     name: "Recojo en el taller",
     type: "OnSitePickup",
     cost: "gratis",
   })
   const product = (
-    await call(storeId, "POST", "/productos", { name: "Torta de chocolate", listPriceCents: 6500 })
+    await call(storeId, "POST", "/products", { name: "Torta de chocolate", listPriceCents: 6500 })
   ).product.id as string
-  const variant = (await call(storeId, "GET", `/productos/${product}`)).product.variants[0].id
-  await call(storeId, "POST", `/variantes/${variant}/movimientos`, {
+  const variant = (await call(storeId, "GET", `/products/${product}`)).product.variants[0].id
+  await call(storeId, "POST", `/variants/${variant}/movements`, {
     kind: "entrada",
     quantity: 12,
   })
@@ -158,7 +158,7 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
   await expect(setup).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Te toca" })).toBeVisible()
   // Aunque después se apague el medio de pago, la lista no vuelve.
-  await call(storeId, "PATCH", `/medios-de-pago/${yape}`, { isActive: false })
+  await call(storeId, "PATCH", `/payment-methods/${yape}`, { isActive: false })
   await page.reload()
   await expect(page.getByRole("heading", { name: "Te toca" })).toBeVisible()
   await expect(setup).toHaveCount(0)
@@ -176,21 +176,21 @@ test.describe("«Te toca» en Calzados Rosa", () => {
   test.beforeAll(async () => {
     await as("rosa")
     ids.yape = (
-      await store("POST", "/medios-de-pago", {
+      await store("POST", "/payment-methods", {
         name: "Yape de la tienda",
         typeCode: "68",
         collection: "comprobante",
       })
     ).method.id
     ids.efectivo = (
-      await store("POST", "/medios-de-pago", {
+      await store("POST", "/payment-methods", {
         name: "Efectivo al recibir",
         typeCode: "10",
         collection: "al_recibir",
       })
     ).method.id
     ids.reparto = (
-      await store("POST", "/formas-de-entrega", {
+      await store("POST", "/delivery-methods", {
         name: "Reparto en Lima",
         type: "DeliveryModeOwnFleet",
         cost: "fijo",
@@ -199,16 +199,16 @@ test.describe("«Te toca» en Calzados Rosa", () => {
       })
     ).method.id
     const product = (
-      await store("POST", "/productos", {
+      await store("POST", "/products", {
         name: "Botín marrón",
         listPriceCents: 13900,
         options: [{ name: "Talla", values: ["41"] }],
       })
     ).product.id as string
-    ids.variant = (await store("GET", `/productos/${product}`)).product.variants[0].id
-    await store("POST", `/variantes/${ids.variant}/movimientos`, { kind: "entrada", quantity: 5 })
+    ids.variant = (await store("GET", `/products/${product}`)).product.variants[0].id
+    await store("POST", `/variants/${ids.variant}/movements`, { kind: "entrada", quantity: 5 })
     const order = (customerName: string, customerPhone: string, paymentMethodId: string) =>
-      store("POST", "/pedidos", {
+      store("POST", "/orders", {
         customerName,
         customerPhone,
         channel: "whatsapp",
@@ -224,12 +224,12 @@ test.describe("«Te toca» en Calzados Rosa", () => {
     const form = new FormData()
     form.set("amountCents", String(camila.totalCents))
     form.set("captura", new File([PNG], "captura.png", { type: "image/png" }))
-    await store("POST", `/pedidos/${camila.id}/comprobante`, undefined, form)
+    await store("POST", `/orders/${camila.id}/receipt`, undefined, form)
     // Martín no contestó: volvió sin entregar y sale otra vez hoy.
     const martin = (await order("Martín Vega", "+51 987 300 451", ids.efectivo)).order
     made.push(martin.id)
-    await store("POST", `/pedidos/${martin.id}/salio`, {})
-    await store("POST", `/pedidos/${martin.id}/no-se-entrego`, {
+    await store("POST", `/orders/${martin.id}/shipped`, {})
+    await store("POST", `/orders/${martin.id}/not-delivered`, {
       reason: "No contestó",
       deliverOn: todayInLima(),
     })
@@ -238,10 +238,10 @@ test.describe("«Te toca» en Calzados Rosa", () => {
   test.afterAll(async () => {
     await as("rosa")
     for (const id of made)
-      await store("POST", `/pedidos/${id}/anular`, { reason: "Fin del recorrido" })
+      await store("POST", `/orders/${id}/cancel`, { reason: "Fin del recorrido" })
     for (const id of [ids.yape, ids.efectivo])
-      await store("PATCH", `/medios-de-pago/${id}`, { isActive: false })
-    await store("PATCH", `/formas-de-entrega/${ids.reparto}`, { isActive: false })
+      await store("PATCH", `/payment-methods/${id}`, { isActive: false })
+    await store("PATCH", `/delivery-methods/${ids.reparto}`, { isActive: false })
   })
 
   test("el Dueño confirma el pago viendo la captura, y lo que no se entregó lleva «Pasar a…»", async ({

@@ -42,7 +42,7 @@ export function Photo({
   }, [seen, photoId])
   const blob = useQuery({
     queryKey: ["foto", storeId, photoId],
-    queryFn: () => api<Blob>(`/api/tiendas/${storeId}/fotos/${photoId}`, { as: "blob" }),
+    queryFn: () => api<Blob>(`/api/stores/${storeId}/photos/${photoId}`, { as: "blob" }),
     enabled: Boolean(photoId) && seen,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 10 * 60_000,
@@ -76,7 +76,7 @@ export function Photo({
 export function usePhotoUrl(storeId: string, photoId: string | null): string | null {
   const blob = useQuery({
     queryKey: ["foto", storeId, photoId],
-    queryFn: () => api<Blob>(`/api/tiendas/${storeId}/fotos/${photoId}`, { as: "blob" }),
+    queryFn: () => api<Blob>(`/api/stores/${storeId}/photos/${photoId}`, { as: "blob" }),
     enabled: Boolean(photoId),
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 10 * 60_000,
@@ -140,7 +140,7 @@ export function ReceiptImage({
   const blob = useQuery({
     queryKey: ["captura", storeId, paymentId],
     queryFn: () =>
-      api<Blob>(`/api/tiendas/${storeId}/pedidos/${orderId}/pagos/${paymentId}/captura`, {
+      api<Blob>(`/api/stores/${storeId}/orders/${orderId}/payments/${paymentId}/image`, {
         as: "blob",
       }),
     staleTime: Number.POSITIVE_INFINITY,

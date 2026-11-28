@@ -105,7 +105,7 @@ export interface CartLine {
 
 /**
  * Lo que cuesta el carrito de la vitrina antes de pagar, como lo cotiza el servidor
- * (`POST /api/tiendas/:id/vitrina/carrito/calcular`, la misma cuenta de «Pagar ahora»). Sin zona
+ * (`POST /api/stores/:id/storefront/cart/quote`, la misma cuenta de «Pagar ahora»). Sin zona
  * elegida, el envío y el total son null: la pantalla no los adivina.
  */
 export interface CartQuote {

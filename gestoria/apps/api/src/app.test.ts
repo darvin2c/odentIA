@@ -114,7 +114,7 @@ let storeId = ""
 
 describe("entrar con la cuenta", () => {
   it("sin token, con un token de otra app o vencido, no entra; con el de la cuenta, sí y queda su copia", async () => {
-    expect((await call(null, "GET", "/api/yo")).status).toBe(401)
+    expect((await call(null, "GET", "/api/me")).status).toBe(401)
     for (const extra of [
       { audience: "odentia" },
       { issuer: "https://api.odentia.test" },
@@ -122,12 +122,12 @@ describe("entrar con la cuenta", () => {
       { emailVerified: false },
     ]) {
       const token = await tokenFor("u-rosa", "rosa@calzados.test", "Rosa", extra)
-      const response = await app.request("https://servidor.gestoria.test/api/yo", {
+      const response = await app.request("https://servidor.gestoria.test/api/me", {
         headers: { authorization: `Bearer ${token}` },
       })
       expect(response.status, JSON.stringify(extra)).toBe(401)
     }
-    const me = await call("rosa", "GET", "/api/yo")
+    const me = await call("rosa", "GET", "/api/me")
     expect(me.status).toBe(200)
     expect(me.json).toMatchObject({
       person: { userId: "u-rosa", email: "rosa@calzados.test" },
@@ -151,7 +151,7 @@ describe("entrar con la cuenta", () => {
           values ('u-vieja', 'Vieja', 'vieja@calzados.test', now() - interval '1 day 0.000123 seconds', now() - interval '1 day')`,
     )
     const token = await tokenFor("u-vieja", "vieja@calzados.test", "Vieja")
-    const response = await app.request("https://servidor.gestoria.test/api/yo", {
+    const response = await app.request("https://servidor.gestoria.test/api/me", {
       headers: { authorization: `Bearer ${token}` },
     })
     expect(response.status).toBe(200)
@@ -161,7 +161,7 @@ describe("entrar con la cuenta", () => {
 
   it("CORS solo deja llamar a la app de gestorIA", async () => {
     const preflight = (origin: string) =>
-      app.request("https://servidor.gestoria.test/api/yo", {
+      app.request("https://servidor.gestoria.test/api/me", {
         method: "OPTIONS",
         headers: {
           origin,
@@ -179,13 +179,12 @@ describe("entrar con la cuenta", () => {
 describe("crear la tienda e invitar al equipo", () => {
   it("quien crea la tienda es su Dueño y la elige al entrar", async () => {
     expect(
-      (await call("rosa", "POST", "/api/tiendas", { name: " ", currency: "PEN" })).json.error
-        .fields,
+      (await call("rosa", "POST", "/api/stores", { name: " ", currency: "PEN" })).json.error.fields,
     ).toHaveProperty("name")
     expect(
-      (await call("rosa", "POST", "/api/tiendas", { name: "Calzados", currency: "XYZ" })).status,
+      (await call("rosa", "POST", "/api/stores", { name: "Calzados", currency: "XYZ" })).status,
     ).toBe(400)
-    const created = await call("rosa", "POST", "/api/tiendas", {
+    const created = await call("rosa", "POST", "/api/stores", {
       name: "Calzados Rosa",
       currency: "pen",
     })
@@ -196,7 +195,7 @@ describe("crear la tienda e invitar al equipo", () => {
       role: "owner",
     })
     storeId = created.json.store.id
-    const me = await call("rosa", "GET", "/api/yo")
+    const me = await call("rosa", "GET", "/api/me")
     expect(me.json.stores).toEqual([
       expect.objectContaining({
         id: storeId,
@@ -207,14 +206,14 @@ describe("crear la tienda e invitar al equipo", () => {
   })
 
   it("invita por correo; solo la cuenta de ese correo acepta", async () => {
-    const invited = await call("rosa", "POST", `/api/tiendas/${storeId}/invitaciones`, {
+    const invited = await call("rosa", "POST", `/api/stores/${storeId}/invitations`, {
       email: "Mario@Calzados.test",
       role: "admin",
     })
     expect(invited.status).toBe(201)
     expect(invited.json.invitation.link).toBe(`${WEB}/invitacion/${invited.json.invitation.id}`)
     // Mario la ve al entrar, con el nombre de la tienda y de quien lo invitó.
-    const forMario = await call("mario", "GET", "/api/yo")
+    const forMario = await call("mario", "GET", "/api/me")
     expect(forMario.json.invitations).toEqual([
       expect.objectContaining({
         id: invited.json.invitation.id,
@@ -225,18 +224,16 @@ describe("crear la tienda e invitar al equipo", () => {
     ])
     // Con otra cuenta, el enlace no sirve.
     expect(
-      (await call("ajena", "POST", `/api/invitaciones/${invited.json.invitation.id}/aceptar`))
-        .status,
+      (await call("ajena", "POST", `/api/invitations/${invited.json.invitation.id}/accept`)).status,
     ).toBe(404)
     expect(
-      (await call("mario", "POST", `/api/invitaciones/${invited.json.invitation.id}/aceptar`)).json,
+      (await call("mario", "POST", `/api/invitations/${invited.json.invitation.id}/accept`)).json,
     ).toEqual({ storeId })
     // Ya usada, no vuelve a servir.
     expect(
-      (await call("mario", "POST", `/api/invitaciones/${invited.json.invitation.id}/aceptar`))
-        .status,
+      (await call("mario", "POST", `/api/invitations/${invited.json.invitation.id}/accept`)).status,
     ).toBe(404)
-    const team = await call("rosa", "GET", `/api/tiendas/${storeId}/equipo`)
+    const team = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     expect(team.json.members).toEqual([
       expect.objectContaining({ userId: "u-mario", role: "admin", name: "Mario Huamán" }),
       expect.objectContaining({ userId: "u-rosa", role: "owner" }),
@@ -249,40 +246,40 @@ describe("crear la tienda e invitar al equipo", () => {
   })
 
   it("invitar otra vez al mismo correo renueva la invitación; a alguien del equipo, no", async () => {
-    const first = await call("mario", "POST", `/api/tiendas/${storeId}/invitaciones`, {
+    const first = await call("mario", "POST", `/api/stores/${storeId}/invitations`, {
       email: "lucia@calzados.test",
       role: "sales",
     })
-    const again = await call("mario", "POST", `/api/tiendas/${storeId}/invitaciones`, {
+    const again = await call("mario", "POST", `/api/stores/${storeId}/invitations`, {
       email: "lucia@calzados.test",
       role: "sales",
     })
     expect(again.status).toBe(201)
     expect(again.json.invitation.id).not.toBe(first.json.invitation.id)
-    const team = await call("mario", "GET", `/api/tiendas/${storeId}/equipo`)
+    const team = await call("mario", "GET", `/api/stores/${storeId}/team`)
     expect(team.json.invitations).toEqual([
       expect.objectContaining({ id: again.json.invitation.id, email: "lucia@calzados.test" }),
     ])
     expect(
       (
-        await call("mario", "POST", `/api/tiendas/${storeId}/invitaciones`, {
+        await call("mario", "POST", `/api/stores/${storeId}/invitations`, {
           email: "rosa@calzados.test",
           role: "sales",
         })
       ).status,
     ).toBe(409)
     expect(
-      (await call("lucia", "POST", `/api/invitaciones/${first.json.invitation.id}/aceptar`)).status,
+      (await call("lucia", "POST", `/api/invitations/${first.json.invitation.id}/accept`)).status,
     ).toBe(404)
     expect(
-      (await call("lucia", "POST", `/api/invitaciones/${again.json.invitation.id}/aceptar`)).status,
+      (await call("lucia", "POST", `/api/invitations/${again.json.invitation.id}/accept`)).status,
     ).toBe(200)
   })
 })
 
 describe("los permisos de cada rol (decisión 7)", () => {
   it("Ventas atiende pero no toca el equipo; el Administrador no toca al Dueño", async () => {
-    const lucia = await call("lucia", "GET", `/api/tiendas/${storeId}`)
+    const lucia = await call("lucia", "GET", `/api/stores/${storeId}`)
     expect(lucia.json.store.permissions).toEqual([
       "tienda.ver",
       "equipo.ver",
@@ -293,70 +290,66 @@ describe("los permisos de cada rol (decisión 7)", () => {
       "ayuda.pedir",
       "avisos.recibir",
     ])
-    expect((await call("lucia", "GET", `/api/tiendas/${storeId}/equipo`)).status).toBe(200)
+    expect((await call("lucia", "GET", `/api/stores/${storeId}/team`)).status).toBe(200)
     expect(
       (
-        await call("lucia", "POST", `/api/tiendas/${storeId}/invitaciones`, {
+        await call("lucia", "POST", `/api/stores/${storeId}/invitations`, {
           email: "x@calzados.test",
           role: "sales",
         })
       ).status,
     ).toBe(403)
-    expect((await call("lucia", "DELETE", `/api/tiendas/${storeId}/equipo/u-mario`)).status).toBe(
-      403,
-    )
+    expect((await call("lucia", "DELETE", `/api/stores/${storeId}/team/u-mario`)).status).toBe(403)
 
-    const mario = await call("mario", "GET", `/api/tiendas/${storeId}`)
+    const mario = await call("mario", "GET", `/api/stores/${storeId}`)
     expect(mario.json.store.permissions).not.toContain("plan")
     expect(
       (
-        await call("mario", "POST", `/api/tiendas/${storeId}/invitaciones`, {
+        await call("mario", "POST", `/api/stores/${storeId}/invitations`, {
           email: "x@calzados.test",
           role: "owner",
         })
       ).status,
     ).toBe(403)
     expect(
-      (await call("mario", "PATCH", `/api/tiendas/${storeId}/equipo/u-rosa`, { role: "sales" }))
+      (await call("mario", "PATCH", `/api/stores/${storeId}/team/u-rosa`, { role: "sales" }))
         .status,
     ).toBe(403)
-    expect((await call("mario", "DELETE", `/api/tiendas/${storeId}/equipo/u-rosa`)).status).toBe(
-      403,
-    )
+    expect((await call("mario", "DELETE", `/api/stores/${storeId}/team/u-rosa`)).status).toBe(403)
     expect(
-      (await call("mario", "PATCH", `/api/tiendas/${storeId}/equipo/u-lucia`, { role: "owner" }))
+      (await call("mario", "PATCH", `/api/stores/${storeId}/team/u-lucia`, { role: "owner" }))
         .status,
     ).toBe(403)
     expect(
-      (await call("mario", "PATCH", `/api/tiendas/${storeId}/equipo/u-lucia`, { role: "admin" }))
+      (await call("mario", "PATCH", `/api/stores/${storeId}/team/u-lucia`, { role: "admin" }))
         .status,
     ).toBe(204)
     expect(
-      (await call("mario", "PATCH", `/api/tiendas/${storeId}/equipo/u-lucia`, { role: "sales" }))
+      (await call("mario", "PATCH", `/api/stores/${storeId}/team/u-lucia`, { role: "sales" }))
         .status,
     ).toBe(204)
   })
 
   it("la tienda nunca se queda sin dueño", async () => {
-    const lastOwner = await call("rosa", "PATCH", `/api/tiendas/${storeId}/equipo/u-rosa`, {
+    const lastOwner = await call("rosa", "PATCH", `/api/stores/${storeId}/team/u-rosa`, {
       role: "admin",
     })
     expect(lastOwner.status).toBe(409)
     expect(lastOwner.json.error.code).toBe("LAST_OWNER")
-    expect((await call("rosa", "DELETE", `/api/tiendas/${storeId}/equipo/u-rosa`)).status).toBe(409)
+    expect((await call("rosa", "DELETE", `/api/stores/${storeId}/team/u-rosa`)).status).toBe(409)
     // Antes de cerrar su cuenta, la pantalla sabe que Rosa es la única con el rol de Dueño.
-    expect((await call("rosa", "GET", "/api/yo")).json.stores).toEqual([
+    expect((await call("rosa", "GET", "/api/me")).json.stores).toEqual([
       expect.objectContaining({ id: storeId, role: "owner", onlyOwner: true }),
     ])
-    expect((await call("mario", "GET", "/api/yo")).json.stores).toEqual([
+    expect((await call("mario", "GET", "/api/me")).json.stores).toEqual([
       expect.objectContaining({ id: storeId, onlyOwner: false }),
     ])
   })
 
   it("quien no es del equipo no sabe si la tienda existe", async () => {
-    expect((await call("ajena", "GET", `/api/tiendas/${storeId}`)).status).toBe(404)
-    expect((await call("ajena", "GET", `/api/tiendas/${storeId}/equipo`)).status).toBe(404)
-    expect((await call("ajena", "GET", "/api/tiendas/no-es-un-id")).status).toBe(404)
+    expect((await call("ajena", "GET", `/api/stores/${storeId}`)).status).toBe(404)
+    expect((await call("ajena", "GET", `/api/stores/${storeId}/team`)).status).toBe(404)
+    expect((await call("ajena", "GET", "/api/stores/no-es-un-id")).status).toBe(404)
   })
 
   it("cada cambio del equipo queda anotado con quién lo hizo", async () => {
@@ -382,7 +375,7 @@ describe("Inicio y los primeros pasos (tableros 5 y 16)", () => {
     )
 
   it("el Dueño ve las cifras del día y su tienda casi lista; Ventas, lo suyo sin totales", async () => {
-    const rosa = await call("rosa", "GET", `/api/tiendas/${storeId}/inicio`)
+    const rosa = await call("rosa", "GET", `/api/stores/${storeId}/home`)
     expect(rosa.status).toBe(200)
     expect(rosa.json.figures).toEqual({
       collected: { cents: 0, payments: 0 },
@@ -404,7 +397,7 @@ describe("Inicio y los primeros pasos (tableros 5 y 16)", () => {
       equipo: "hecho",
     })
 
-    const lucia = await call("lucia", "GET", `/api/tiendas/${storeId}/inicio`)
+    const lucia = await call("lucia", "GET", `/api/stores/${storeId}/home`)
     expect(lucia.status).toBe(200)
     expect(lucia.json.figures).toMatchObject({
       collected: null,
@@ -412,18 +405,18 @@ describe("Inicio y los primeros pasos (tableros 5 y 16)", () => {
       due: null,
     })
     expect(lucia.json.setup).toBeNull()
-    expect((await call("ajena", "GET", `/api/tiendas/${storeId}/inicio`)).status).toBe(404)
+    expect((await call("ajena", "GET", `/api/stores/${storeId}/home`)).status).toBe(404)
   })
 
   it("se salta solo lo que no aplica, y lo salta quien configura", async () => {
     const skip = (who: Who, step: string) =>
-      call(who, "POST", `/api/tiendas/${storeId}/primeros-pasos/saltar`, { step })
+      call(who, "POST", `/api/stores/${storeId}/onboarding/skip`, { step })
     expect((await skip("lucia", "sofi")).status).toBe(403)
     expect((await skip("rosa", "pagos")).status).toBe(400)
     expect((await skip("rosa", "otro")).status).toBe(400)
     expect((await skip("mario", "sofi")).status).toBe(200)
     expect((await skip("rosa", "sofi")).status).toBe(200)
-    const home = await call("rosa", "GET", `/api/tiendas/${storeId}/inicio`)
+    const home = await call("rosa", "GET", `/api/stores/${storeId}/home`)
     expect(steps(home.json)).toMatchObject({ sofi: "saltado", pagos: "falta" })
     const [saved] = await db.ownerDb.execute<{ skipped: string[]; updated_by: string }>(
       sql`select skipped, updated_by from store_setup where store_id = ${storeId}`,
@@ -434,7 +427,7 @@ describe("Inicio y los primeros pasos (tableros 5 y 16)", () => {
 
 describe("Configuración: lo que falta para vender", () => {
   it("quien configura ve cómo está cada parte con lo guardado; Ventas no, y nunca las llaves", async () => {
-    const rosa = await call("rosa", "GET", `/api/tiendas/${storeId}/configuracion/resumen`)
+    const rosa = await call("rosa", "GET", `/api/stores/${storeId}/settings/summary`)
     expect(rosa.status).toBe(200)
     // Lo mismo que los primeros pasos de Inicio, con «No lo necesito» aplicado.
     const steps = Object.fromEntries(
@@ -450,21 +443,17 @@ describe("Configuración: lo que falta para vender", () => {
       sofi: { enabled: false, tried: false, toAnswer: 0 },
     })
     // El plan es del Dueño: al Administrador no le llega.
-    const mario = await call("mario", "GET", `/api/tiendas/${storeId}/configuracion/resumen`)
+    const mario = await call("mario", "GET", `/api/stores/${storeId}/settings/summary`)
     expect(mario.status).toBe(200)
     expect(mario.json.plan).toBeNull()
-    expect(
-      (await call("lucia", "GET", `/api/tiendas/${storeId}/configuracion/resumen`)).status,
-    ).toBe(403)
-    expect(
-      (await call("ajena", "GET", `/api/tiendas/${storeId}/configuracion/resumen`)).status,
-    ).toBe(404)
+    expect((await call("lucia", "GET", `/api/stores/${storeId}/settings/summary`)).status).toBe(403)
+    expect((await call("ajena", "GET", `/api/stores/${storeId}/settings/summary`)).status).toBe(404)
     expect(JSON.stringify(rosa.json)).not.toMatch(/token|secret|Enc"/i)
   })
 
   it("un link de pago sin pasarela no cobra: no cuenta como forma de pago, ni aquí ni en Inicio", async () => {
-    const base = `/api/tiendas/${storeId}`
-    const link = await call("rosa", "POST", `${base}/medios-de-pago`, {
+    const base = `/api/stores/${storeId}`
+    const link = await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Link de pago",
       typeCode: "68",
       collection: "link",
@@ -472,12 +461,10 @@ describe("Configuración: lo que falta para vender", () => {
     expect(link.status).toBe(201)
     const pagos = (list: { step: string; state: string }[]) =>
       list.find((s) => s.step === "pagos")?.state
-    expect(pagos((await call("rosa", "GET", `${base}/configuracion/resumen`)).json.steps)).toBe(
-      "falta",
-    )
-    expect(pagos((await call("rosa", "GET", `${base}/inicio`)).json.setup.steps)).toBe("falta")
+    expect(pagos((await call("rosa", "GET", `${base}/settings/summary`)).json.steps)).toBe("falta")
+    expect(pagos((await call("rosa", "GET", `${base}/home`)).json.setup.steps)).toBe("falta")
     expect(
-      (await call("rosa", "DELETE", `${base}/medios-de-pago/${link.json.method.id}`)).status,
+      (await call("rosa", "DELETE", `${base}/payment-methods/${link.json.method.id}`)).status,
     ).toBe(204)
   })
 })
@@ -505,7 +492,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     }
     for (const kind of images.quitar ?? []) form.append("quitar", kind)
     const response = await app.request(
-      `https://servidor.gestoria.test/api/tiendas/${storeId}/marca`,
+      `https://servidor.gestoria.test/api/stores/${storeId}/brand`,
       {
         method: "POST",
         headers: {
@@ -524,21 +511,21 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     return call(
       "rosa",
       "GET",
-      `/api/tiendas/${storeId}/marca/link?nombre=${encodeURIComponent(name)}`,
+      `/api/stores/${storeId}/brand/link?nombre=${encodeURIComponent(name)}`,
     )
   }
 
   it("Ventas ve la marca y no la cambia; el Dueño cambia los datos y queda anotado", async () => {
-    expect((await call("lucia", "GET", `/api/tiendas/${storeId}/marca`)).status).toBe(200)
+    expect((await call("lucia", "GET", `/api/stores/${storeId}/brand`)).status).toBe(200)
     const data = { name: "Calzados Rosa", country: "PE", timeZone: "America/Lima" }
-    expect((await call("lucia", "PATCH", `/api/tiendas/${storeId}/datos`, data)).status).toBe(403)
+    expect((await call("lucia", "PATCH", `/api/stores/${storeId}/details`, data)).status).toBe(403)
     expect((await saveBrand("lucia", {}, { logo: PNG })).status).toBe(403)
-    const bad = await call("rosa", "PATCH", `/api/tiendas/${storeId}/datos`, {
+    const bad = await call("rosa", "PATCH", `/api/stores/${storeId}/details`, {
       ...data,
       timeZone: "America/Narnia",
     })
     expect(bad.json.error.fields).toHaveProperty("timeZone")
-    const saved = await call("rosa", "PATCH", `/api/tiendas/${storeId}/datos`, data)
+    const saved = await call("rosa", "PATCH", `/api/stores/${storeId}/details`, data)
     expect(saved.json.store).toMatchObject({ country: "PE", timeZone: "America/Lima" })
     const events = await db.ownerDb.select().from(storeEvent).where(eq(storeEvent.storeId, storeId))
     expect(events.map((e) => e.action)).toContain("configuracion.tienda")
@@ -557,7 +544,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
       link: "calzados-rosa",
     })
     // El color pinta la app de todo el equipo: llega con la tienda.
-    expect((await call("lucia", "GET", "/api/yo")).json.stores).toEqual([
+    expect((await call("lucia", "GET", "/api/me")).json.stores).toEqual([
       expect.objectContaining({ id: storeId, brandColor: "#be185d" }),
     ])
   })
@@ -582,13 +569,13 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     expect((await checkLink("zapatos-rosa")).json.check.state).toBe("libre")
     expect((await checkLink("pago")).json.check.state).toBe("no-vale")
     expect(
-      (await call("lucia", "GET", `/api/tiendas/${storeId}/marca/link?nombre=zapatos-ana`)).status,
+      (await call("lucia", "GET", `/api/stores/${storeId}/brand/link?nombre=zapatos-ana`)).status,
     ).toBe(403)
     // Si el link no se puede, no se guarda nada: tampoco el logo que iba con él.
     const taken = await brand("zapatos-ana", { logo: PNG })
     expect(taken.status).toBe(409)
     expect(taken.json.error.fields).toHaveProperty("link")
-    expect((await call("rosa", "GET", `/api/tiendas/${storeId}/marca`)).json.brand.logo).toBeNull()
+    expect((await call("rosa", "GET", `/api/stores/${storeId}/brand`)).json.brand.logo).toBeNull()
     expect((await brand("calzadosrosa")).json.brand.link).toBe("calzadosrosa")
     expect((await checkLink("calzadosrosa")).json.check.state).toBe("vigente")
     // Volver al de antes lo vuelve a usar, sin chocar consigo mismo.
@@ -614,7 +601,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     expect(put.json.brand.brandColor).toBe("#be185d")
     const p = people.lucia
     const seen = await app.request(
-      `https://servidor.gestoria.test/api/tiendas/${storeId}/marca/logo`,
+      `https://servidor.gestoria.test/api/stores/${storeId}/brand/logo`,
       {
         headers: { origin: WEB, authorization: `Bearer ${await tokenFor(p.id, p.email, p.name)}` },
       },
@@ -637,7 +624,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
 describe("la copia de las cuentas", () => {
   const notice = (id: string, type: string, userId: string, secret = SECRET) => {
     const body = JSON.stringify({ type, timestamp: new Date().toISOString(), data: { userId } })
-    return app.request("https://servidor.gestoria.test/avisos/cuenta", {
+    return app.request("https://servidor.gestoria.test/webhooks/account", {
       method: "POST",
       headers: { "content-type": "application/json", ...signMessage({ secret, id, body }) },
       body,
@@ -672,7 +659,7 @@ describe("la copia de las cuentas", () => {
       .from(accountCopy)
       .where(eq(accountCopy.userId, "u-lucia"))
     expect(copy?.state).toBe("cerrada")
-    const team = await call("rosa", "GET", `/api/tiendas/${storeId}/equipo`)
+    const team = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     expect(team.json.members.map((m: { userId: string }) => m.userId)).not.toContain("u-lucia")
     const closures = await db.ownerDb
       .select()
@@ -683,7 +670,7 @@ describe("la copia de las cuentas", () => {
     const before = await tokenFor("u-lucia", "lucia@calzados.test", "Lucía", {
       iat: Math.floor(Date.now() / 1000) - 60,
     })
-    const response = await app.request("https://servidor.gestoria.test/api/yo", {
+    const response = await app.request("https://servidor.gestoria.test/api/me", {
       headers: { authorization: `Bearer ${before}` },
     })
     expect(response.status).toBe(403)
@@ -695,7 +682,7 @@ describe("la copia de las cuentas", () => {
     const later = await tokenFor("u-lucia", "lucia@calzados.test", "Lucía", {
       iat: Math.floor(Date.now() / 1000) + 2,
     })
-    const response = await app.request("https://servidor.gestoria.test/api/yo", {
+    const response = await app.request("https://servidor.gestoria.test/api/me", {
       headers: { authorization: `Bearer ${later}` },
     })
     expect(response.status).toBe(200)
@@ -732,7 +719,7 @@ describe("la copia de las cuentas", () => {
     })
     expect(
       (
-        await app.request("https://servidor.gestoria.test/api/yo", {
+        await app.request("https://servidor.gestoria.test/api/me", {
           headers: { authorization: `Bearer ${before}` },
         })
       ).status,
@@ -796,17 +783,16 @@ describe("la copia de las cuentas", () => {
 
 describe("cuando quien manda deja de poder", () => {
   it("al cerrar su cuenta el único Dueño, el Administrador más antiguo pasa a Dueño y sus invitaciones se anulan", async () => {
-    const created = await call("dueno", "POST", "/api/tiendas", { name: "Polos", currency: "PEN" })
+    const created = await call("dueno", "POST", "/api/stores", { name: "Polos", currency: "PEN" })
     const polos = created.json.store.id as string
-    const toAdmin = await call("dueno", "POST", `/api/tiendas/${polos}/invitaciones`, {
+    const toAdmin = await call("dueno", "POST", `/api/stores/${polos}/invitations`, {
       email: "admin@polos.test",
       role: "admin",
     })
     expect(
-      (await call("admin", "POST", `/api/invitaciones/${toAdmin.json.invitation.id}/aceptar`))
-        .status,
+      (await call("admin", "POST", `/api/invitations/${toAdmin.json.invitation.id}/accept`)).status,
     ).toBe(200)
-    const toNew = await call("dueno", "POST", `/api/tiendas/${polos}/invitaciones`, {
+    const toNew = await call("dueno", "POST", `/api/stores/${polos}/invitations`, {
       email: "nueva@polos.test",
       role: "owner",
     })
@@ -815,7 +801,7 @@ describe("cuando quien manda deja de poder", () => {
       timestamp: new Date().toISOString(),
       data: { userId: "u-dueno" },
     })
-    const closed = await app.request("https://servidor.gestoria.test/avisos/cuenta", {
+    const closed = await app.request("https://servidor.gestoria.test/webhooks/account", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -824,36 +810,36 @@ describe("cuando quien manda deja de poder", () => {
       body,
     })
     expect(closed.status).toBe(200)
-    const team = await call("admin", "GET", `/api/tiendas/${polos}/equipo`)
+    const team = await call("admin", "GET", `/api/stores/${polos}/team`)
     expect(team.json.members).toEqual([
       expect.objectContaining({ userId: "u-admin", role: "owner" }),
     ])
     expect(team.json.invitations).toEqual([])
     expect(
-      (await call("nueva", "POST", `/api/invitaciones/${toNew.json.invitation.id}/aceptar`)).status,
+      (await call("nueva", "POST", `/api/invitations/${toNew.json.invitation.id}/accept`)).status,
     ).toBe(404)
   })
 
   it("si quien invitó ya no puede dar ese rol, su invitación no vale", async () => {
-    const created = await call("admin", "GET", "/api/yo")
+    const created = await call("admin", "GET", "/api/me")
     const polos = (created.json.stores as { id: string; name: string }[]).find(
       (s) => s.name === "Polos",
     )!.id
     // Un Administrador invita como Ventas y después lo quitan del equipo.
-    const first = await call("admin", "POST", `/api/tiendas/${polos}/invitaciones`, {
+    const first = await call("admin", "POST", `/api/stores/${polos}/invitations`, {
       email: "nueva@polos.test",
       role: "admin",
     })
     expect(
-      (await call("nueva", "POST", `/api/invitaciones/${first.json.invitation.id}/aceptar`)).status,
+      (await call("nueva", "POST", `/api/invitations/${first.json.invitation.id}/accept`)).status,
     ).toBe(200)
-    const byNew = await call("nueva", "POST", `/api/tiendas/${polos}/invitaciones`, {
+    const byNew = await call("nueva", "POST", `/api/stores/${polos}/invitations`, {
       email: "ajena@otra.test",
       role: "sales",
     })
-    expect((await call("admin", "DELETE", `/api/tiendas/${polos}/equipo/u-nueva`)).status).toBe(204)
+    expect((await call("admin", "DELETE", `/api/stores/${polos}/team/u-nueva`)).status).toBe(204)
     expect(
-      (await call("ajena", "POST", `/api/invitaciones/${byNew.json.invitation.id}/aceptar`)).status,
+      (await call("ajena", "POST", `/api/invitations/${byNew.json.invitation.id}/accept`)).status,
     ).toBe(404)
   })
 })
@@ -863,7 +849,7 @@ describe("la tienda de ejemplo", () => {
     await seedDemoStore(db.ownerDb, "Yo@Ejemplo.test")
     await seedDemoStore(db.ownerDb, "yo@ejemplo.test")
     const token = await tokenFor("u-yo", "yo@ejemplo.test", "Yo")
-    const me = await app.request("https://servidor.gestoria.test/api/yo", {
+    const me = await app.request("https://servidor.gestoria.test/api/me", {
       headers: { authorization: `Bearer ${token}` },
     })
     const body = (await me.json()) as {
@@ -936,15 +922,15 @@ describe("la tienda de ejemplo", () => {
         method,
         headers: { authorization: `Bearer ${token}` },
       })
-    expect((await asYo("POST", `/api/invitaciones/${rosaInvitation?.id}/aceptar`)).status).toBe(200)
+    expect((await asYo("POST", `/api/invitations/${rosaInvitation?.id}/accept`)).status).toBe(200)
     await seedDemoStore(db.ownerDb, "yo@ejemplo.test")
-    const again = (await (await asYo("GET", "/api/yo")).json()) as {
+    const again = (await (await asYo("GET", "/api/me")).json()) as {
       invitations: { storeName: string }[]
     }
     expect(again.invitations.map((i) => i.storeName)).toEqual(["Tortas Carmen"])
     // Inicio (tablero 5): Jorge volvió sin entregar y dos Mariela Ríos esperan que alguien compare.
     // Calzados Rosa ya tiene todo lo de una tienda que vende: no ve los primeros pasos.
-    const home = (await (await asYo("GET", `/api/tiendas/${DEMO_STORE_ID}/inicio`)).json()) as {
+    const home = (await (await asYo("GET", `/api/stores/${DEMO_STORE_ID}/home`)).json()) as {
       toDo: { kind: string; customer?: string }[]
       setup: unknown
     }
@@ -958,7 +944,7 @@ describe("la tienda de ejemplo", () => {
     // «Lo que falta» (Configuración): Calzados Rosa vende, pero le falta la pasarela y probar a
     // Sofi, y soporte pide mirar la tienda (se responde en Equipo y repartidores).
     const overview = (await (
-      await asYo("GET", `/api/tiendas/${DEMO_STORE_ID}/configuracion/resumen`)
+      await asYo("GET", `/api/stores/${DEMO_STORE_ID}/settings/summary`)
     ).json()) as {
       paymentLink: unknown
       plan: { name: string; status: string; toPay: boolean } | null
@@ -973,9 +959,7 @@ describe("la tienda de ejemplo", () => {
     expect(overview.sofi).toEqual({ enabled: true, tried: true, toAnswer: 3 })
     expect(overview.team.supportAsks).toBe(1)
     expect(overview.catalog.withStock).toBeGreaterThan(0)
-    const help = (await (
-      await asYo("GET", `/api/tiendas/${DEMO_STORE_ID}/ayuda/casos`)
-    ).json()) as {
+    const help = (await (await asYo("GET", `/api/stores/${DEMO_STORE_ID}/help/cases`)).json()) as {
       questions: { question: string; replies: unknown[] }[]
     }
     expect(help.questions).toEqual([
@@ -991,23 +975,22 @@ describe("la tienda de ejemplo", () => {
 
 describe("antes de cerrar la cuenta", () => {
   it("con dos Dueños, ninguno es el único; con uno solo, sí", async () => {
-    const created = await call("ajena", "POST", "/api/tiendas", {
+    const created = await call("ajena", "POST", "/api/stores", {
       name: "Dos Dueños",
       currency: "PEN",
     })
     const id = created.json.store.id as string
     const onlyOwner = async (who: Who) =>
       (
-        (await call(who, "GET", "/api/yo")).json.stores as { id: string; onlyOwner: boolean }[]
+        (await call(who, "GET", "/api/me")).json.stores as { id: string; onlyOwner: boolean }[]
       ).find((s) => s.id === id)?.onlyOwner
     expect(await onlyOwner("ajena")).toBe(true)
-    const invited = await call("ajena", "POST", `/api/tiendas/${id}/invitaciones`, {
+    const invited = await call("ajena", "POST", `/api/stores/${id}/invitations`, {
       email: "nueva@polos.test",
       role: "owner",
     })
     expect(
-      (await call("nueva", "POST", `/api/invitaciones/${invited.json.invitation.id}/aceptar`))
-        .status,
+      (await call("nueva", "POST", `/api/invitations/${invited.json.invitation.id}/accept`)).status,
     ).toBe(200)
     expect(await onlyOwner("ajena")).toBe(false)
     expect(await onlyOwner("nueva")).toBe(false)

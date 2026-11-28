@@ -75,7 +75,7 @@ export function PaymentMethodsPage() {
   const canEdit = store.permissions.includes("configuracion")
   const lists = useQuery({
     queryKey: LISTS_KEY(store.id),
-    queryFn: () => api<Lists>(`/api/tiendas/${store.id}/pagos-y-entregas`),
+    queryFn: () => api<Lists>(`/api/stores/${store.id}/payments-and-delivery`),
   })
   const [editing, setEditing] = useState<PaymentMethod | "new" | null>(null)
   const byPerson = lists.data?.payments.filter((m) => m.kind !== "link") ?? []
@@ -282,7 +282,7 @@ function ActiveSwitch({
   const queryClient = useQueryClient()
   const toggle = useMutation({
     mutationFn: (isActive: boolean) =>
-      api(`/api/tiendas/${storeId}/medios-de-pago/${method.id}`, {
+      api(`/api/stores/${storeId}/payment-methods/${method.id}`, {
         method: "PATCH",
         body: { isActive },
       }),
@@ -331,7 +331,7 @@ function LinkCard({
   const queryClient = useQueryClient()
   const status = useQuery({
     queryKey: LINK_KEY(storeId),
-    queryFn: () => api<LinkStatus>(`/api/tiendas/${storeId}/link-de-pago`),
+    queryFn: () => api<LinkStatus>(`/api/stores/${storeId}/payment-link`),
     // Mientras espera el pago de prueba (de los últimos 15 minutos), mira cada 5 segundos si
     // Mercado Pago avisó.
     refetchInterval: (query) => {
@@ -342,7 +342,7 @@ function LinkCard({
   })
   const connect = useMutation({
     mutationFn: (mode: "prueba" | "real") =>
-      api<{ url: string }>(`/api/tiendas/${storeId}/link-de-pago/conectar`, {
+      api<{ url: string }>(`/api/stores/${storeId}/payment-link/connect`, {
         method: "POST",
         body: { mode },
       }),
@@ -356,10 +356,9 @@ function LinkCard({
   const trialSent = useRef(false)
   const trial = useMutation({
     mutationFn: () =>
-      api<{ trial: NonNullable<LinkStatus["trial"]> }>(
-        `/api/tiendas/${storeId}/link-de-pago/prueba`,
-        { method: "POST" },
-      ),
+      api<{ trial: NonNullable<LinkStatus["trial"]> }>(`/api/stores/${storeId}/payment-link/test`, {
+        method: "POST",
+      }),
     // El link se abre con «Abrir el link de prueba»: abrirlo solo, tras esperar, lo bloquea el navegador.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: LINK_KEY(storeId) }),
     onError: (error) => toast.error(submitErrorMessage(error)),
@@ -608,11 +607,11 @@ function KeysDrawer({
   const real = mode === "real"
   // «Probar» y conectar mandan lo mismo; solo cambia si se guarda.
   const sendKeys = (path: string) => (accessToken: string) =>
-    api<{ account: string | null }>(`/api/tiendas/${storeId}/link-de-pago/${path}`, {
+    api<{ account: string | null }>(`/api/stores/${storeId}/payment-link/${path}`, {
       method: "POST",
       body: { mode, accessToken },
     })
-  const save = useMutation({ mutationFn: sendKeys("claves") })
+  const save = useMutation({ mutationFn: sendKeys("keys") })
   // Lo que dijo «Probar», para el token que se probó: si cambia lo pegado, ya no vale.
   const [tried, setTried] = useState<{ token: string; account: string | null } | null>(null)
   const form = useAppForm({
@@ -632,7 +631,7 @@ function KeysDrawer({
   const surface = useFormSurface(form)
   const token = useStore(form.store, (s) => s.values.accessToken).trim()
   const probe = useMutation({
-    mutationFn: sendKeys("claves/probar"),
+    mutationFn: sendKeys("keys/test"),
     onSuccess: ({ account }, accessToken) => {
       clearSubmitErrors(form, (name) => name === "accessToken")
       setTried({ token: accessToken, account })
@@ -815,7 +814,7 @@ function DisconnectDrawer({
 }) {
   const queryClient = useQueryClient()
   const remove = useMutation({
-    mutationFn: () => api(`/api/tiendas/${storeId}/link-de-pago`, { method: "DELETE" }),
+    mutationFn: () => api(`/api/stores/${storeId}/payment-link`, { method: "DELETE" }),
   })
   return (
     <FormDrawer
@@ -952,17 +951,17 @@ function PaymentForm({
       const body = bodyOf(value)
       const id = method?.id ?? created.current
       const saved = id
-        ? await api<{ method: PaymentMethod }>(`/api/tiendas/${storeId}/medios-de-pago/${id}`, {
+        ? await api<{ method: PaymentMethod }>(`/api/stores/${storeId}/payment-methods/${id}`, {
             method: "PATCH",
             body,
           })
-        : await api<{ method: PaymentMethod }>(`/api/tiendas/${storeId}/medios-de-pago`, {
+        : await api<{ method: PaymentMethod }>(`/api/stores/${storeId}/payment-methods`, {
             method: "POST",
             body,
           })
       created.current = saved.method.id
       const wallet = value.kind === "yape" || value.kind === "plin"
-      const qrPath = `/api/tiendas/${storeId}/medios-de-pago/${saved.method.id}/qr`
+      const qrPath = `/api/stores/${storeId}/payment-methods/${saved.method.id}/qr`
       if (wallet && value.qr && value.qr !== "quitar")
         await api(qrPath, {
           method: "POST",
@@ -1293,7 +1292,7 @@ function QrPicker({
     queryKey: ["qr", storeId, current?.id, current?.at],
     queryFn: () =>
       api<Blob>(
-        `/api/tiendas/${storeId}/medios-de-pago/${current?.id}/qr?v=${encodeURIComponent(current?.at ?? "")}`,
+        `/api/stores/${storeId}/payment-methods/${current?.id}/qr?v=${encodeURIComponent(current?.at ?? "")}`,
         { as: "blob" },
       ),
     enabled: Boolean(current) && value === null,
@@ -1440,7 +1439,7 @@ function DeleteDrawer({
   const queryClient = useQueryClient()
   const remove = useMutation({
     mutationFn: () =>
-      api(`/api/tiendas/${storeId}/medios-de-pago/${method.id}`, { method: "DELETE" }),
+      api(`/api/stores/${storeId}/payment-methods/${method.id}`, { method: "DELETE" }),
   })
   return (
     <FormDrawer

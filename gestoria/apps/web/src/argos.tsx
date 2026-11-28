@@ -84,7 +84,7 @@ import { StoreHeader, useStoreContext } from "./tiendas"
  * Argos (lienzo «Clientas bien perfiladas y Argos que hace el marketing solo»; ADR 0240): lo que
  * le encargó a Sofi y cómo terminó, lo que hará hoy (con lo que espera el sí arriba), cómo le fue a
  * cada campaña y las pocas reglas que pone la tienda. Argos decide con cuentas fijas; Sofi escribe,
- * conversa y vende. Todo sale de `GET /api/tiendas/:id/argos` (`reportes.ver`): aquí no se cuenta
+ * conversa y vende. Todo sale de `GET /api/stores/:id/argos` (`reportes.ver`): aquí no se cuenta
  * nada de nuevo. Lo que se decide (el modo de cada campaña, el sí, quitar a una clienta, pasar el
  * presupuesto, las reglas) es de `argos.decidir`; quien no lo tiene lo ve sin poder cambiarlo. Sin
  * WhatsApp conectado, lo escrito queda «en cola»: nada dice «enviado».
@@ -166,7 +166,7 @@ function Argos() {
     })
   const argos = useQuery({
     queryKey: ARGOS_KEY(store.id),
-    queryFn: () => api<ArgosView>(`/api/tiendas/${store.id}/argos`),
+    queryFn: () => api<ArgosView>(`/api/stores/${store.id}/argos`),
     refetchInterval: 60_000,
   })
   const view = argos.data
@@ -461,7 +461,7 @@ function useBriefDecision() {
   const refresh = useArgosRefresh()
   return useMutation({
     mutationFn: ({ briefId, what }: { briefId: string; what: "si" | "quitar"; text: string }) =>
-      api(`/api/tiendas/${store.id}/argos/encargos/${briefId}/${what}`, { method: "POST" }),
+      api(`/api/stores/${store.id}/argos/briefs/${briefId}/${what}`, { method: "POST" }),
     onSuccess: async (_, { text }) => {
       await refresh()
       toast.success(text)
@@ -652,7 +652,7 @@ function useModeChange() {
   const refresh = useArgosRefresh()
   return useMutation({
     mutationFn: ({ action, mode }: { action: ArgosAction; mode: ArgosMode; title: string }) =>
-      api(`/api/tiendas/${store.id}/argos/campanas/${action}`, { method: "PATCH", body: { mode } }),
+      api(`/api/stores/${store.id}/argos/campaigns/${action}`, { method: "PATCH", body: { mode } }),
     onSuccess: async (_, { mode, title }) => {
       await refresh()
       toast.success(`«${title}» ${MODE_DONE[mode]}.`)
@@ -974,7 +974,7 @@ function BudgetPassForm({
     },
     onSubmit: async ({ value }) => {
       const extraCents = readMoney(value.amount, cur) ?? 0
-      await api(`/api/tiendas/${storeId}/argos/presupuesto`, {
+      await api(`/api/stores/${storeId}/argos/budget`, {
         method: "POST",
         body: { extraCents },
       })
@@ -1512,7 +1512,7 @@ function RulesForm({
         }),
     },
     onSubmit: async ({ value }) => {
-      await api(`/api/tiendas/${store.id}/argos/reglas`, {
+      await api(`/api/stores/${store.id}/argos/rules`, {
         method: "PATCH",
         body: {
           weekCap: Number(value.weekCap),
@@ -1528,7 +1528,7 @@ function RulesForm({
         const mode = value.modes[action]
         if (mode && mode !== r.modes[action])
           // eslint-disable-next-line no-await-in-loop
-          await api(`/api/tiendas/${store.id}/argos/campanas/${action}`, {
+          await api(`/api/stores/${store.id}/argos/campaigns/${action}`, {
             method: "PATCH",
             body: { mode },
           })
