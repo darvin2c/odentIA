@@ -1,18 +1,24 @@
-import { accountCopy, type Db, saleOrder, storeCourier } from "@gestoria/db"
+import { accountCopy, type Db, orderPayment, saleOrder, storeCourier } from "@gestoria/db"
 import { and, eq, sql } from "drizzle-orm"
 import { GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
 import { DEFAULT_TIME_ZONE, dayIn, isTimeZone, momentWords } from "./hora.js"
+import { chargesOrders, linkStateIn, linkTokenIn } from "./pasarela.js"
 import { prepareAt, REMIND_BEFORE_MS } from "./pasos.js"
 import {
   cancelOrderIn,
   dayText,
+  type LinkDeps,
+  linkNotificationURL,
   lockOrder,
   logEvent,
   logOnce,
   notifyCustomer,
   type OrderRow,
+  pad,
   storeRow,
 } from "./pedidos.js"
+import { balanceIn } from "./saldo.js"
+import { openSecret } from "./secretos.js"
 
 /**
  * Lo que un pedido hace solo (lienzo de Pedidos, tableros 5 y 14; ADR 0241). gestorIA no tiene
@@ -29,6 +35,9 @@ import {
  *   espera que una persona confirme una captura.
  * - Sofi recuerda el link una sola vez, 3 horas antes de que venza (decisión 34), con un texto
  *   fijo: nada lo escribe el modelo. Queda como aviso en la historia (WhatsApp llega con B2).
+ * - Cuando una persona confirma lo que llegó de una captura y queda algo por cobrar, Sofi se lo
+ *   cobra a la clienta (decisión 25): su link por el resto si la tienda cobra por link, o se lo
+ *   pide por el mismo medio. Una vez por confirmación (`collectRestIn`).
  */
 
 /** Lo que dice un pedido que gestorIA anuló porque lo separado venció. */
@@ -242,6 +251,168 @@ export async function remindLinksIn(
   return reminded
 }
 
+/* ------------------------------------------------------------- cobrar lo que falta */
+
+export type RestResult = "link" | "mismo_medio" | null
+
+/**
+ * Sofi cobra lo que falta de un pago que no alcanzó (decisión 25, dinero): una persona confirmó lo
+ * que llegó de una captura (`reviewPayment`, que deja `cobrarResto` en su historia) y el pedido
+ * todavía debe. Con la pasarela cobrando de verdad, Sofi le deja a la clienta su link por el resto;
+ * si no, se lo pide por el mismo medio. Queda en el saldo y en el seguimiento.
+ *
+ * Una vez por confirmación: la clave `cobro_resto:<pago>` se anota antes de llamar al proveedor, en
+ * su propia transacción. Crear el link va fuera de la transacción; si el proveedor falla o no se
+ * sabe si lo creó, no se reintenta a ciegas: Sofi le pide el resto por el mismo medio.
+ */
+export async function collectRestIn(
+  ownerDb: Db,
+  link: LinkDeps | null | undefined,
+  storeId: string,
+  orderId: string,
+  paymentId: string,
+): Promise<RestResult> {
+  const prepared = await ownerDb.transaction(async (raw) => {
+    const tx = asDb(raw)
+    const order = await lockOrder(tx, storeId, orderId)
+    if (order.test || order.paymentCollection === "al_recibir") return null
+    if (order.state !== "por_salir" && order.state !== "en_camino") return null
+    const balance = await balanceIn(tx, order)
+    if (balance.dueCents <= 0 || balance.pendingCents > 0) return null
+    const [payment] = await tx
+      .select({
+        amountCents: orderPayment.amountCents,
+        methodName: orderPayment.methodName,
+        status: orderPayment.status,
+      })
+      .from(orderPayment)
+      .where(and(eq(orderPayment.id, paymentId), eq(orderPayment.orderId, orderId)))
+    if (payment?.status !== "confirmado") return null
+    const state = await linkStateIn(tx, storeId)
+    const byLink = Boolean(link?.secretsKey) && chargesOrders(state) && state !== null
+    const claimed = await logOnce(
+      tx,
+      storeId,
+      orderId,
+      SOFI_ACTOR,
+      "cobro_resto",
+      `cobro_resto:${paymentId}`,
+      {
+        monto: balance.dueCents,
+        por: byLink ? "link" : "mismo_medio",
+        medio: payment.methodName,
+      },
+    )
+    if (!claimed) return null
+    const { name, currency } = await storeRow(tx, storeId)
+    const ask = { order, paidCents: payment.amountCents, dueCents: balance.dueCents, currency }
+    if (!byLink || !state || !link?.secretsKey) {
+      await notifyCustomer(tx, order, SOFI_ACTOR, currency, "resto", {
+        paidCents: payment.amountCents,
+        dueCents: balance.dueCents,
+        method: payment.methodName,
+      })
+      return { kind: "mismo_medio" as const }
+    }
+    return {
+      kind: "link" as const,
+      ...ask,
+      method: payment.methodName,
+      storeName: name,
+      provider: state.row.provider,
+      token: openSecret(link.secretsKey, storeId, await linkTokenIn(tx, storeId)),
+    }
+  })
+  if (!prepared) return null
+  if (prepared.kind === "mismo_medio") return "mismo_medio"
+  let created: { url: string; ref: string } | null = null
+  try {
+    created = await link!.adapters[prepared.provider].create(prepared.token, {
+      id: orderId,
+      number: pad(prepared.order.number),
+      storeName: prepared.storeName,
+      totalCents: prepared.dueCents,
+      currency: prepared.currency,
+      expiresAt: null,
+      notificationURL: linkNotificationURL(link!, storeId),
+      title: `Pedido ${pad(prepared.order.number)} · ${prepared.storeName} · lo que falta`,
+      idempotencyKey: `gestoria-${orderId}-resto-${paymentId}`,
+    })
+  } catch (error) {
+    // No se sabe si el proveedor lo creó: no se pide otro. Sofi le pide el resto por el mismo medio.
+    console.warn(`gestoria-api: no se pudo crear el link por lo que falta del pedido ${orderId}`, error)
+  }
+  return ownerDb.transaction(async (raw) => {
+    const tx = asDb(raw)
+    const order = await lockOrder(tx, storeId, orderId)
+    const balance = await balanceIn(tx, order)
+    // Pagó entre medio (o se anuló): el link nuevo no se guarda ni se le manda.
+    if (balance.dueCents !== prepared.dueCents || order.state === "anulado") return null
+    if (!created) {
+      await notifyCustomer(tx, order, SOFI_ACTOR, prepared.currency, "resto", {
+        paidCents: prepared.paidCents,
+        dueCents: prepared.dueCents,
+        method: prepared.method,
+      })
+      return "mismo_medio"
+    }
+    await tx
+      .update(saleOrder)
+      .set({
+        linkUrl: created.url,
+        linkRef: created.ref,
+        linkExpiresAt: null,
+        linkCents: prepared.dueCents,
+        updatedAt: new Date(),
+      })
+      .where(eq(saleOrder.id, orderId))
+    await logEvent(tx, storeId, orderId, SOFI_ACTOR, "link", {
+      proveedor: prepared.provider,
+      monto: prepared.dueCents,
+      resto: true,
+    })
+    await notifyCustomer(tx, order, SOFI_ACTOR, prepared.currency, "resto", {
+      url: created.url,
+      paidCents: prepared.paidCents,
+      dueCents: prepared.dueCents,
+    })
+    return "link"
+  })
+}
+
+/**
+ * Lo que falta cobrar y Sofi todavía no pidió: las confirmaciones de las últimas 24 horas que dejaron
+ * `cobrarResto` y no tienen su clave. Con `orderId`, solo las de ese pedido (lo llama la confirmación
+ * misma, recién guardada); sin él, las de todas las tiendas (la vuelta, por si la API se cortó entre
+ * medio).
+ */
+export async function collectPendingRests(
+  ownerDb: Db,
+  link: LinkDeps | null | undefined,
+  now: Date,
+  only?: { storeId: string; orderId: string },
+): Promise<number> {
+  const since = new Date(now.getTime() - 86_400_000)
+  const pending = (await ownerDb.execute<{ store_id: string; order_id: string; payment_id: string }>(sql`
+    select e.store_id, e.order_id, e.detail->>'cobrarResto' as payment_id
+    from order_event e
+    where e.action = 'pago_confirmado' and e.detail ? 'cobrarResto'
+      and e.created_at >= ${since.toISOString()}::timestamptz
+      ${only ? sql`and e.store_id = ${only.storeId} and e.order_id = ${only.orderId}` : sql``}
+      and not exists (select 1 from order_event c where c.order_id = e.order_id
+        and c.auto_key = 'cobro_resto:' || (e.detail->>'cobrarResto'))
+    order by e.created_at`)) as { store_id: string; order_id: string; payment_id: string }[]
+  let asked = 0
+  for (const row of pending) {
+    try {
+      if (await collectRestIn(ownerDb, link, row.store_id, row.order_id, row.payment_id)) asked++
+    } catch (error) {
+      console.error(`gestoria-api: Sofi no pudo cobrar lo que falta del pedido ${row.order_id}`, error)
+    }
+  }
+  return asked
+}
+
 /* ---------------------------------------------------------------------- la vuelta */
 
 export interface OrderRound {
@@ -249,14 +420,19 @@ export interface OrderRound {
   assigned: number
   cancelled: number
   reminded: number
+  collected: number
 }
 
 /**
  * Una vuelta por las tiendas con pedidos abiertos: cada una con su hora. Lo que falla en una tienda
  * no frena a las demás: queda en el registro y se intenta en la vuelta siguiente.
  */
-export async function runOrderRound(ownerDb: Db, now = new Date()): Promise<OrderRound> {
-  const run: OrderRound = { prepared: 0, assigned: 0, cancelled: 0, reminded: 0 }
+export async function runOrderRound(
+  ownerDb: Db,
+  link: LinkDeps | null | undefined,
+  now = new Date(),
+): Promise<OrderRound> {
+  const run: OrderRound = { prepared: 0, assigned: 0, cancelled: 0, reminded: 0, collected: 0 }
   const stores = (await ownerDb.execute<{ id: string; time_zone: string | null }>(sql`
     select s.id, s.time_zone from store s
     where exists (select 1 from sale_order o where o.store_id = s.id and o.test = false
@@ -276,5 +452,6 @@ export async function runOrderRound(ownerDb: Db, now = new Date()): Promise<Orde
       console.error(`gestoria-api: la vuelta de pedidos falló en la tienda ${store.id}`, error)
     }
   }
+  run.collected = await collectPendingRests(ownerDb, link, now)
   return run
 }

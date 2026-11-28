@@ -31,6 +31,11 @@ export interface LinkOrder {
   reference?: string
   /** El nombre de lo que se paga; por omisión, «Pedido 0147 · Tienda». */
   title?: string
+  /**
+   * La clave para no crear dos veces el mismo link; por omisión, la de la referencia. El link por lo
+   * que falta lleva la suya (la del pago que no alcanzó): es otro link del mismo pedido.
+   */
+  idempotencyKey?: string
 }
 
 export interface LinkPayment {
@@ -223,7 +228,7 @@ export function mercadoPago(fetcher: typeof fetch = fetch): LinkAdapter {
       const response = await call(accessToken, "/checkout/preferences", {
         method: "POST",
         // Repetir con el mismo pedido no crea otro link (un reintento tras un corte).
-        headers: { "x-idempotency-key": `gestoria-${reference}` },
+        headers: { "x-idempotency-key": order.idempotencyKey ?? `gestoria-${reference}` },
         body: JSON.stringify({
           items: [
             {

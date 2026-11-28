@@ -29,6 +29,7 @@ import {
   supportInput,
 } from "./acuerdo.js"
 import { receiveAdminRequest } from "./acuerdo-pedidos.js"
+import { collectPendingRests } from "./automatico.js"
 import {
   choicesInput,
   deviceInput,
@@ -856,9 +857,19 @@ export function createApp(deps: AppDeps) {
   app.post("/api/tiendas/:id/pedidos/:orderId/pagos/:paymentId/revision", async (c) => {
     const input = await bodyOf(c, reviewInput)
     const { id, orderId, paymentId } = c.req.param()
-    return c.json({
-      order: await reviewPayment(deps.appDb, c.get("person"), id, orderId, paymentId, input),
-    })
+    const order = await reviewPayment(deps.appDb, c.get("person"), id, orderId, paymentId, input)
+    // Si quedó algo por cobrar, Sofi se lo cobra ya (su link o el mismo medio), fuera de la
+    // transacción de la persona: una vez por confirmación. Si falla, la vuelta lo intenta.
+    const asked = order.events.some(
+      (e) => e.action === "pago_confirmado" && e.detail.cobrarResto === paymentId,
+    )
+    if (!asked) return c.json({ order })
+    try {
+      await collectPendingRests(deps.ownerDb, link, new Date(), { storeId: id, orderId })
+    } catch (error) {
+      console.error("gestoria-api: Sofi no pudo cobrar lo que falta ahora", error)
+    }
+    return c.json({ order: await orderDetail(deps.appDb, c.get("person"), id, orderId) })
   })
   app.post("/api/tiendas/:id/pedidos/:orderId/pagos/:paymentId/deshacer", async (c) => {
     const input = await bodyOf(c, undoInput)

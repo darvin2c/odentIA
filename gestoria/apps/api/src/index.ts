@@ -102,14 +102,16 @@ setInterval(() => void renewLinks(), HOUR).unref()
 
 // Lo que los pedidos hacen solos (lienzo de Pedidos, tablero 14): cada 5 minutos, en un solo
 // servidor a la vez, pasan a «Preparando» los del día (desde las 8 a. m. de cada tienda) con el
-// repartidor de siempre, se anula lo separado que venció sin pago y Sofi recuerda los links que
-// vencen en 3 horas. Cada cosa pasa una sola vez por pedido.
+// repartidor de siempre, se anula lo separado que venció sin pago, Sofi recuerda los links que
+// vencen en 3 horas y cobra lo que falta si se cortó al confirmar. Cada cosa pasa una vez por pedido.
 async function orders() {
   try {
-    const run = await withSessionLock(ownerDb, "gestoria_pedidos", () => runOrderRound(ownerDb))
-    if (run && (run.prepared || run.cancelled || run.reminded))
+    const run = await withSessionLock(ownerDb, "gestoria_pedidos", () =>
+      runOrderRound(ownerDb, link),
+    )
+    if (run && (run.prepared || run.cancelled || run.reminded || run.collected))
       console.log(
-        `gestoria-api: pedidos, ${run.prepared} a Preparando (${run.assigned} con repartidor), ${run.cancelled} anulado(s) por vencer, ${run.reminded} recordatorio(s)`,
+        `gestoria-api: pedidos, ${run.prepared} a Preparando (${run.assigned} con repartidor), ${run.cancelled} anulado(s) por vencer, ${run.reminded} recordatorio(s), ${run.collected} cobro(s) de lo que falta`,
       )
   } catch (error) {
     console.error("gestoria-api: la vuelta de los pedidos falló", error)

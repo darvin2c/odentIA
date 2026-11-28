@@ -253,7 +253,14 @@ export const receiptInput = z.object({
 const reason = z.string().trim().min(3, "Escribe el motivo").max(300, "Máximo 300 caracteres")
 
 export const reviewInput = z.discriminatedUnion("decision", [
-  z.object({ decision: z.literal("confirmar") }),
+  z.object({
+    decision: z.literal("confirmar"),
+    /**
+     * «¿Cuánto llegó?» (decisión 25): lo que se ve en la app de Yape o Plin, si es menos de lo
+     * anotado. Se confirma eso; lo que falta queda en el saldo y Sofi se lo cobra a la clienta.
+     */
+    receivedCents: cents.min(1, "Escribe cuánto llegó").nullish(),
+  }),
   z.object({ decision: z.literal("no_coincide"), reason }),
 ])
 
@@ -1872,20 +1879,44 @@ export async function reviewPayment(
       // Un pago en partes no es un pago doble: solo lo es si lo confirmado pasa del total. Ese, o
       // uno sobre un pedido anulado, se confirma igual (el dinero llegó) y queda escrito que hay
       // que ver si se devuelve.
-      const over = overIfConfirmed(await balanceIn(tx, order), order.totalCents, payment)
+      // Lo que llegó: lo anotado, o menos si en la app se ve menos (nunca más: eso es otro pago).
+      const received = input.receivedCents ?? payment.amountCents
+      if (received > payment.amountCents)
+        throw new StoreError(
+          400,
+          "VALIDATION_ERROR",
+          `No puede ser más de lo anotado (${formatMoney(payment.amountCents, currency)}): si llegó más, anota otra captura.`,
+          { receivedCents: `Hasta ${formatMoney(payment.amountCents, currency)}` },
+        )
+      if (received < payment.amountCents && payment.kind !== "comprobante")
+        throw new StoreError(
+          409,
+          "PAYMENT_AMOUNT",
+          "Lo que llegó por el link lo dice el link: se confirma o se dice que no coincide.",
+        )
+      const short = received < payment.amountCents
+      const over = overIfConfirmed(await balanceIn(tx, order), order.totalCents, {
+        ...payment,
+        amountCents: received,
+      })
       const extra =
         order.state === "anulado"
           ? "Pago sobre un pedido anulado: revisa si hay que devolverlo"
           : over > 0
             ? `Pago doble: con este pago se cobró ${formatMoney(over, currency)} más que el total. Revisa si hay que devolverlo`
             : null
+      const shortNote = short
+        ? `Se anotó ${formatMoney(payment.amountCents, currency)} y llegó ${formatMoney(received, currency)}`
+        : null
+      const note = [payment.note, shortNote, extra].filter(Boolean).join(". ")
       await tx
         .update(orderPayment)
         .set({
           status: "confirmado",
+          amountCents: received,
           reviewedBy: person.userId,
           reviewedAt: now,
-          ...(extra ? { note: payment.note ? `${payment.note}. ${extra}` : extra } : {}),
+          ...(note ? { note: note.slice(0, 300) } : {}),
         })
         .where(eq(orderPayment.id, paymentId))
       // El primer pago confirmado lo deja listo para salir, aunque falte cobrar el resto.
@@ -1895,18 +1926,29 @@ export async function reviewPayment(
         await setState(tx, order, "por_salir")
       }
       const after = await balanceIn(tx, order)
+      // Queda algo por cobrar y no se paga al recibir: Sofi se lo cobra a la clienta (decisión 25),
+      // con su link o por el mismo medio, fuera de esta transacción (`automatico.ts`), una vez por
+      // esta confirmación. Su aviso dice lo que llegó y lo que falta: no se escribe otro aquí.
+      const collect =
+        !extra &&
+        !order.test &&
+        order.paymentCollection !== "al_recibir" &&
+        after.dueCents > 0 &&
+        after.pendingCents === 0
       await logEvent(tx, storeId, orderId, person.userId, "pago_confirmado", {
-        monto: payment.amountCents,
+        monto: received,
         medio: payment.methodName,
+        ...(short ? { anotado: payment.amountCents } : {}),
         ...(after.dueCents > 0 ? { falta: after.dueCents } : {}),
         ...(stockPending ? { faltaStock: true } : {}),
         ...(order.state !== "por_confirmar" ? { estado: order.state } : {}),
         ...(extra ? { porRevisar: extra } : {}),
+        ...(collect ? { cobrarResto: payment.id } : {}),
       })
       // Lo que hay que revisar (un pago doble, un pedido anulado) no se le avisa al cliente.
-      if (!extra)
+      if (!extra && !collect)
         await notifyCustomer(tx, order, person.userId, currency, "pago_confirmado", {
-          paidCents: payment.amountCents,
+          paidCents: received,
           dueCents: after.dueCents,
         })
     } else {
@@ -3154,8 +3196,16 @@ export async function receiveLinkNotice(
       )
     if (already) return done
     const { currency } = await storeRow(tx as unknown as Db, storeId)
-    const waiting = order.state === "por_pagar" || order.state === "por_confirmar"
-    const matches = payment.currency === currency && payment.amountCents === order.totalCents
+    // El link por lo que falta (decisión 25): de un pedido que ya sale, por lo que todavía debe.
+    const rest =
+      (order.state === "por_salir" || order.state === "en_camino") &&
+      order.linkCents !== null &&
+      payment.amountCents === order.linkCents &&
+      (await balanceIn(tx as unknown as Db, order)).dueCents >= order.linkCents
+    const waiting = order.state === "por_pagar" || order.state === "por_confirmar" || rest
+    const matches =
+      payment.currency === currency &&
+      payment.amountCents === (rest ? order.linkCents : order.totalCents)
     const note = !waiting
       ? // Con el pago en partes, «ya sale» no quiere decir «ya pagó todo»: se dice solo lo cierto.
         `Llegó por el link cuando el pedido ${order.state === "anulado" ? "ya estaba anulado" : "ya no estaba por pagar"}: revisa si hay que devolverlo`
@@ -3177,16 +3227,19 @@ export async function receiveLinkNotice(
         providerRef: payment.ref,
         reviewedAt: now,
       })
-      const stockOk = await trySale(db, order, LINK_ACTOR)
-      await setState(db, order, "por_salir")
+      // Lo que falta de un pedido que ya sale: su stock ya se descontó y sigue donde estaba.
+      const stockOk = rest ? true : await trySale(db, order, LINK_ACTOR)
+      if (!rest) await setState(db, order, "por_salir")
+      const after = await balanceIn(db, order)
       await logEvent(db, storeId, orderId, null, "pago_link", {
         monto: payment.amountCents,
         proveedor: connection.provider,
+        ...(rest ? { resto: true } : {}),
         ...(stockOk ? {} : { faltaStock: true }),
       })
       await notifyCustomer(db, order, null, currency, "pago_confirmado", {
         paidCents: payment.amountCents,
-        dueCents: 0,
+        dueCents: after.dueCents,
       })
       return done
     }
