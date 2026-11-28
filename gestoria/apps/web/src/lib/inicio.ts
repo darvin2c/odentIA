@@ -46,6 +46,8 @@ export type ToDoItem =
       courier: string | null
       cents: number
       payments: number
+      /** Cuántos pedidos trae de vuelta (no los quiso o no pagó). */
+      returns: number
     }
   | { kind: "stock"; when: "hoy"; orderId: string; number: string; customer: string }
   /** Está «Preparando» y se sabe con quién sale: se empaca en el cajón del pedido. */

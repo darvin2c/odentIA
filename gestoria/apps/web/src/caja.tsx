@@ -182,6 +182,9 @@ function CashGroup({ group }: { group: CashBox["toReceive"][number] }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold">
           {fromWhom(group.name)} · te entrega {money(group.cents, cur)}
+          {group.returning.length
+            ? ` y trae de vuelta ${group.returning.length === 1 ? "1 pedido" : `${group.returning.length} pedidos`}`
+            : ""}
         </span>
         <Button onClick={() => setReceiving(true)}>Recibí {money(group.cents, cur)}</Button>
       </div>
@@ -192,6 +195,11 @@ function CashGroup({ group }: { group: CashBox["toReceive"][number] }) {
               {p.number} · {p.customerName} · {when(p.at)}
             </span>
             <span className="tabular-nums">{money(p.amountCents, cur)}</span>
+          </li>
+        ))}
+        {group.returning.map((r) => (
+          <li key={r.orderId} className="min-w-0 truncate">
+            Trae de vuelta: {r.number} · {r.customerName} ({r.reason.toLowerCase()})
           </li>
         ))}
       </ul>
@@ -221,6 +229,8 @@ function ReceiveDialog({
         body: {
           courierId: group.courierId,
           paymentIds: group.payments.map((p) => p.id),
+          // Lo que trae de vuelta, el que se vio: queda «De vuelta en la tienda».
+          returnIds: group.returning.map((r) => r.orderId),
           ...body,
         },
       }),

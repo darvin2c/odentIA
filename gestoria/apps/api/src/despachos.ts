@@ -2,10 +2,12 @@ import type { Db, DeliveryType, OrderState, PaymentCollection } from "@gestoria/
 import { type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
 import { changeOf } from "./al-recibir.js"
+import { cashToReceiveIn } from "./caja.js"
 import type { Person } from "./cuenta.js"
 import { addDays, storeClockIn } from "./hora.js"
 import { backSql, type OrderStep, stepSql } from "./pasos.js"
 import { pad } from "./pedidos.js"
+import { can } from "./permisos.js"
 import { courierNamesIn, couriersIn, slotLabel, storeSlotsIn } from "./repartidores.js"
 import { balancesIn, unpaidBalance } from "./saldo.js"
 import { inStore } from "./tiendas.js"
@@ -94,7 +96,7 @@ export async function dispatchBoard(
   day?: string,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "entregas", async (tx, seat) => {
     const { timeZone, today } = await storeClockIn(tx, storeId, now)
     const chosen = day ?? today
     const rows = (await tx.execute<Row>(sql`
@@ -154,6 +156,13 @@ export async function dispatchBoard(
       })),
       slots: (await storeSlotsIn(tx, storeId)).map((slot) => ({ ...slot, label: slotLabel(slot) })),
       couriers: await couriersIn(tx, storeId),
+      /**
+       * El cierre de cada repartidor («Recibí S/ … de Jhon»): lo mismo que Caja, con la misma
+       * operación. Son totales de dinero: solo para quien ve Caja (null para Ventas).
+       */
+      toReceive: can(seat, "caja")
+        ? await cashToReceiveIn(tx, storeId, { day: chosen, today, timeZone })
+        : null,
       deliveries: rows.map((row) => {
         const balance = balances.get(row.id) ?? unpaidBalance(row.total_cents)
         const slot =

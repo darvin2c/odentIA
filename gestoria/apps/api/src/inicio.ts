@@ -77,7 +77,8 @@ export type ToDoItem =
     }
   /**
    * El efectivo cobrado en la puerta que nadie recibió todavía, de quien lo trae (`courier` null:
-   * cobrado en la tienda): «Ir a Caja», donde se recibe con «Recibí». Solo para quien ve Caja.
+   * cobrado en la tienda), y lo que trae de vuelta (no lo quiso o no pagó): «Ir a Caja», donde se
+   * recibe con «Recibí». Solo para quien ve Caja.
    */
   | {
       kind: "efectivo"
@@ -86,6 +87,8 @@ export type ToDoItem =
       courier: string | null
       cents: number
       payments: number
+      /** Cuántos pedidos trae de vuelta a la tienda. */
+      returns: number
     }
   /** Pagado, pero no alcanza el stock de lo que lleva: «Ver pedido». */
   | { kind: "stock"; when: "hoy"; orderId: string; number: string; customer: string }
@@ -358,6 +361,7 @@ export async function toDoIn(
         courier: group.name,
         cents: group.cents,
         payments: group.payments.length,
+        returns: group.returning.length,
       })
   if (can(seat, "ventas.atender")) {
     const similar = await similarIn(tx, storeId)

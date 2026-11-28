@@ -270,9 +270,13 @@ function ToDoLine({
     case "efectivo":
       text = (
         <>
-          <strong className="font-semibold">{fromWhom(item.courier)}</strong>: {m(item.cents)} en
-          efectivo por recibir ·{" "}
-          {plural(item.payments, "cobro en la puerta", "cobros en la puerta")}
+          <strong className="font-semibold">{fromWhom(item.courier)}</strong>:{" "}
+          {item.payments > 0
+            ? `${m(item.cents)} en efectivo por recibir · ${plural(item.payments, "cobro en la puerta", "cobros en la puerta")}`
+            : ""}
+          {item.returns > 0
+            ? `${item.payments > 0 ? " · " : ""}trae de vuelta ${plural(item.returns, "pedido", "pedidos")}`
+            : ""}
         </>
       )
       action = (
