@@ -64,7 +64,7 @@ Lo caro de navegar no son los clics: es leer la página entera y pensar después
 - **Entrar una vez:** la sesión queda en el perfil de la voz.
 - **El guion queda** en `~/odentia-qa/<ronda>/guiones/<voz>/` y cada hallazgo nombra el suyo: confirmarlo es volver a correrlo. Empieza con `page.goto` a su pantalla, y lo que guarda o mueve algo va en un guion aparte del que solo mira.
 
-chrome-devtools queda para lo que `qa.mjs` no hace, en su propio contexto aislado: `lighthouse_audit` para accesibilidad y SEO, y `performance_start_trace` para la velocidad (LCP y CLS).
+Lo que `qa.mjs` no mide (accesibilidad, SEO y la velocidad de una página en el celular: LCP y CLS) lo da Lighthouse por consola, que abre su propio Chrome y lo cierra al terminar: `npx -y lighthouse@13.6.0 <url> --form-factor=mobile --only-categories=performance,accessibility,seo --output=json --output-path=<carpeta de la ronda>/lighthouse-<página>.json --quiet --chrome-flags=--headless=new`. No se usan los navegadores de los MCP: quedan abiertos por sesión y gastan memoria aunque nadie los use.
 
 ### Cada hallazgo
 

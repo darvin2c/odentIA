@@ -92,7 +92,7 @@ Se vende con lo que hacemos bien y con el valor para el cliente, nunca con miedo
 2. **Cinco segundos** a 390 px sin desplazarse: ¿qué es, para quién y qué hago ahora?
 3. **Cada promesa con su servicio:** lo que no existe así no se promete.
 4. **Del interés a la cuenta:** la llamada a la acción hasta la primera pantalla de la clínica, con los pasos, campos y dudas de cada uno. Los formularios se envían solo en local.
-5. **Rápida en el celular:** con chrome-devtools en celular emulado (Fast 4G, CPU 4 veces más lenta), LCP hasta 2,5 s y CLS hasta 0,1 con `performance_start_trace`.
+5. **Rápida en el celular:** con Lighthouse por consola (como dice «Navegar rápido y barato» de `SKILL.md`), que simula el celular con la red lenta y la CPU 4 veces más lenta: LCP hasta 2,5 s y CLS hasta 0,1, los umbrales de «bueno» de Core Web Vitals.
 
 **En gestorIA** (Dueño y Ventas, a 390 y 1440): el día de la tienda, contando los toques (subir un producto con tallas y stock, anotar un pedido, confirmar un Yape, ver qué sale hoy), y **comprarle a Sofi** en «Probar a Sofi» como clienta: pide precio, regatea, pide una talla sin stock o dos pares, pregunta si llega hoy a su distrito, paga con una captura, se va y vuelve. ¿Cierra? ¿Da siempre un número? ¿Nunca baja del mínimo? ¿Ofrece algo parecido? ¿Nunca da por pagado con una captura? Y después de la venta: el gracias, el recordatorio del pago, la talla que volvió.
 
