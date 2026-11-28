@@ -71,6 +71,7 @@ const orders = {
   jorge: { id: "", number: "" },
   valeria: { id: "", number: "" },
   ana: { id: "", number: "" },
+  fatima: { id: "", number: "" },
 }
 
 /**
@@ -161,6 +162,24 @@ test.beforeAll(async () => {
     slot: AFTERNOON,
     courier: { name: "Kevin" },
   })
+  // Fátima eligió Yape y todavía no paga: sale hoy con su etapa, «Por pagar», para verla venir.
+  orders.fatima = {
+    ...(await (async () => {
+      const order = (
+        await send("POST", "/pedidos", {
+          customerName: "Fátima Rojas",
+          customerPhone: "+51 987 654 322",
+          channel: "whatsapp",
+          address: "Av. Angamos 1550, Surquillo",
+          lines: [{ variantId: setup.variant, quantity: 1 }],
+          deliveryMethodId: setup.reparto,
+          paymentMethodId: setup.yape,
+          deliverOn: setup.today,
+        })
+      ).order as Json
+      return { id: order.id as string, number: order.number as string }
+    })()),
+  }
   // Ana mandó su Yape al número de la tienda: espera a una persona.
   const receipt = new FormData()
   receipt.set("amountCents", "16900")
@@ -171,6 +190,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await as("rosa")
   await send("POST", `/pedidos/${orders.jorge.id}/anular`, { reason: "Fin del recorrido" })
+  await send("POST", `/pedidos/${orders.fatima.id}/anular`, { reason: "Fin del recorrido" })
   // Las franjas, los medios y el reparto se quitan: los demás recorridos arman los suyos.
   await send("PATCH", "/franjas", { slots: [] })
   for (const id of [setup.efectivo, setup.yape])
@@ -196,7 +216,8 @@ test("el día: lo que no se entregó primero, cada franja, la tira de etapas y l
   await expect(jorge).toContainText("No contestó")
   await expect(jorge).toContainText("Kevin")
   await expect(jorge.getByText("Al recibir S/ 169")).toBeVisible()
-  await expect(jorge.getByRole("button", { name: "Pasar a…: Jorge Salinas" })).toBeVisible()
+  // Su nuevo día es hoy: lo que toca es empacarlo otra vez; «Pasar a…» sigue en su ⋯.
+  await expect(jorge.getByRole("button", { name: "Empacar: Jorge Salinas" })).toBeVisible()
   const afternoon = page.getByRole("region", { name: /^14–18 h, / })
   await expect(
     afternoon.locator("[data-task-card]").filter({ hasText: "Valeria Soto" }),
@@ -217,12 +238,12 @@ test("el día: lo que no se entregó primero, cada franja, la tira de etapas y l
 
   // La tira de etapas filtra el día; tocarla otra vez lo quita.
   const strip = page.locator('[data-filter-strip="etapa"]')
-  await strip.getByRole("button", { name: /^Pago por confirmar/ }).click()
-  await expect(cardOf(page, orders.ana.number)).toBeVisible()
+  await strip.getByRole("button", { name: /^Por pagar/ }).click()
+  await expect(cardOf(page, orders.fatima.number)).toBeVisible()
   await expect(
     page.locator("[data-task-card]").filter({ hasText: orders.valeria.number }),
   ).toHaveCount(0)
-  await strip.getByRole("button", { name: /^Pago por confirmar/ }).click()
+  await strip.getByRole("button", { name: /^Por pagar/ }).click()
   await expect(cardOf(page, orders.valeria.number)).toBeVisible()
 
   // El filtro Repartidor: lo de Kevin y su ruta, con lo que cobra en la puerta.

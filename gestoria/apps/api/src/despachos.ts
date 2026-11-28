@@ -34,12 +34,14 @@ import {
   ORDER_STEPS,
   type OrderStep,
   type StepNext,
+  searchSql,
   stepSql,
   zoneSql,
 } from "./pasos.js"
 import {
   dayText,
   firstPhotosIn,
+  NOT_SHIPPED,
   noticeText,
   pad,
   rescheduleIn,
@@ -68,9 +70,8 @@ import { inStore, StoreError } from "./tiendas.js"
  *   mira la asignación sola de gestorIA.
  */
 
-const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige un día")
-
-export const dayQuery = dateOnly.optional()
+/** Un día que existe («2026-02-30» no): si no, Postgres no lo lee y sería un 500. */
+const dateOnly = z.iso.date("Elige un día")
 
 /** Lo que pide la pantalla: el día (o su semana) y los filtros, como en la dirección. */
 export const boardQuery = z.object({
@@ -102,7 +103,8 @@ export const dueOn = (day: SQL, today: string) => sql`(o.state in ('por_salir', 
 /** Pasó ese día, en la hora de la tienda (la novedad `action` de la historia del pedido). */
 const happenedOn = (action: string, day: SQL, timeZone: string) => sql`exists (
   select 1 from order_event e where e.order_id = o.id and e.action = ${action}
-    and (e.created_at at time zone ${timeZone})::date = ${day})`
+    and e.created_at >= (${day})::timestamp at time zone ${timeZone}
+    and e.created_at < ((${day}) + 1)::timestamp at time zone ${timeZone})`
 
 /**
  * Las entregas de un día (`day`, una expresión de fecha): lo que todavía sale ese día, lo que
@@ -116,6 +118,22 @@ export const onBoardAt = (storeId: string, day: SQL, today: string, timeZone: st
       o.deliver_on = ${day} or (${day} = ${today}::date and o.deliver_on < ${today}::date)))
     or (o.state = 'entregado' and ${happenedOn("entregado", day, timeZone)})
     or ${happenedOn("no_entregado", day, timeZone)}))`
+
+/**
+ * Lo que puede salir en el tablero de esos días (`cand`, el alias de una consulta `with`): lo que
+ * todavía no se entrega y lo que se entregó o no se entregó en el rango. Solo acota las filas que
+ * se miran, una vez: quién sale cada día lo sigue diciendo `onBoardAt`.
+ */
+function candidatesSql(storeId: string, from: string, to: string, timeZone: string): SQL {
+  return sql`cand as materialized (
+    select o.* from sale_order o
+    where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado' and (
+      o.state in ('por_pagar', 'por_confirmar', 'por_salir', 'en_camino')
+      or exists (select 1 from order_event e where e.order_id = o.id
+        and e.action in ('entregado', 'no_entregado')
+        and e.created_at >= (${from}::date)::timestamp at time zone ${timeZone}
+        and e.created_at < (${to}::date + 1)::timestamp at time zone ${timeZone})))`
+}
 
 /**
  * Las entregas que salen en el tablero de un día. Caja suma «Cobrar» con este mismo filtro (solo
@@ -171,17 +189,6 @@ interface Row extends Record<string, unknown> {
   missed_day: string | null
 }
 
-/** Una franja del día: cuántas lleva cada repartidor y, si todos tienen cupo, si está llena. */
-export interface SlotPlace {
-  start: number
-  end: number
-  label: string
-  /** Los lugares que quedan entre los que salen ese día; null si alguno no tiene cupo. */
-  free: number | null
-  /** Todos los que salen ya tienen su cupo: avisa, no prohíbe. */
-  full: boolean
-}
-
 export async function dispatchBoard(
   appDb: Db,
   person: Person,
@@ -196,27 +203,24 @@ export async function dispatchBoard(
     const monday = mondayOf(day)
     const from = view === "semana" ? monday : day
     const to = view === "semana" ? addDays(monday, 6) : day
-    const like = query.q ? `%${query.q.replace(/[%_\\]/g, "")}%` : ""
-    const digits = query.q?.replace(/[^0-9]/g, "") || "-"
-    const search = query.q
-      ? sql`(lpad(o.number::text, 4, '0') like ${like} or o.customer_name ilike ${like}
-          or regexp_replace(coalesce(o.customer_phone, ''), '[^0-9]', '', 'g') like ${`%${digits}%`})`
-      : sql`true`
+    const search = searchSql("o", query.q)
     // Todo lo pedido, menos el filtro que se está contando (así cada opción dice cuántos verías).
     const where = (skip?: Facet) =>
       sql.join(
         [
           search,
-          ...FACETS.filter((facet) => facet !== skip && query[filterKey(facet)] !== undefined).map(
-            (facet) => sql`${facetSql(facet, today)} = ${query[filterKey(facet)]}`,
+          ...FACETS.filter((facet) => facet !== skip && query[facet] !== undefined).map(
+            (facet) => sql`${facetSql(facet, today)} = ${query[facet]}`,
           ),
         ],
         sql` and `,
       )
     const range = sql`generate_series(${from}::date, ${to}::date, interval '1 day') as d(day)`
     const board = onBoardAt(storeId, sql`d.day::date`, today, timeZone)
+    const cand = candidatesSql(storeId, from, to, timeZone)
 
     const rows = (await tx.execute<Row>(sql`
+      with ${cand}
       select d.day::date::text as board_day, o.id, o.number, o.state, ${stepSql("o", today)} as step,
         o.customer_name, o.delivery_name, o.delivery_type, o.delivery_zone,
         o.deliver_on::text as deliver_on, o.slot_start, o.slot_end, o.courier_id, o.agency,
@@ -227,7 +231,7 @@ export async function dispatchBoard(
         last.action as last_action,
         missed.detail as missed_detail, missed.at as missed_at, missed.day as missed_day
       from ${range}
-      join sale_order o on ${board}
+      join cand o on ${board}
       left join lateral (
         select e.action from order_event e
         where e.order_id = o.id and e.action in ('salio', 'no_entregado', 'entregado')
@@ -237,7 +241,9 @@ export async function dispatchBoard(
           (e.created_at at time zone ${timeZone})::date::text as day
         from order_event e
         where e.order_id = o.id and e.action = 'no_entregado'
-        order by e.seq desc limit 1) missed on true
+        -- La de ese día, si no se entregó ese día; si no, la última.
+        order by ((e.created_at at time zone ${timeZone})::date = d.day::date) desc, e.seq desc
+        limit 1) missed on true
       where ${where()}
       order by d.day, ${missedSql("o")} desc, o.slot_start nulls last, o.slot_end nulls last,
         o.delivery_zone nulls last, o.number
@@ -246,8 +252,9 @@ export async function dispatchBoard(
     // Cuántas hay en cada etapa (la tira) y en cada opción de cada filtro, con lo demás puesto.
     const counted = async (facet: Facet) =>
       (await tx.execute<{ value: string | null; n: number }>(sql`
+        with ${cand}
         select ${facetSql(facet, today)} as value, count(*)::int as n
-        from ${range} join sale_order o on ${board}
+        from ${range} join cand o on ${board}
         where ${where(facet)} group by 1`)) as { value: string | null; n: number }[]
     const names = await courierNamesIn(tx, storeId)
     const counts = Object.fromEntries(
@@ -282,16 +289,27 @@ export async function dispatchBoard(
     // La tira de días: tres semanas (la de al lado se ve al deslizar), sin filtros.
     const stripFrom = addDays(monday, -7)
     const stripTo = addDays(monday, 13)
-    const days = (await tx.execute<{ day: string; n: number; missed: number }>(sql`
-      select d.day::date::text as day,
-        (select count(*)::int from sale_order o
-          where ${onBoardAt(storeId, sql`d.day::date`, today, timeZone)}) as n,
-        (select count(distinct e.order_id)::int from order_event e join sale_order o on o.id = e.order_id
+    const counts21 = (await tx.execute<{ day: string; n: number }>(sql`
+      with ${candidatesSql(storeId, stripFrom, stripTo, timeZone)}
+      select d.day::date::text as day, count(o.id)::int as n
+      from generate_series(${stripFrom}::date, ${stripTo}::date, interval '1 day') as d(day)
+      left join cand o on ${onBoardAt(storeId, sql`d.day::date`, today, timeZone)}
+      group by 1 order by 1`)) as { day: string; n: number }[]
+    // Lo que no se entregó cada día (el punto rojo), en una pasada por la historia de esas semanas.
+    const missedBy = new Map(
+      (
+        (await tx.execute<{ day: string; n: number }>(sql`
+          select (e.created_at at time zone ${timeZone})::date::text as day,
+            count(distinct e.order_id)::int as n
+          from order_event e join sale_order o on o.id = e.order_id
           where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
             and e.action = 'no_entregado'
-            and (e.created_at at time zone ${timeZone})::date = d.day::date) as missed
-      from generate_series(${stripFrom}::date, ${stripTo}::date, interval '1 day') as d(day)
-      order by d.day`)) as { day: string; n: number; missed: number }[]
+            and e.created_at >= (${stripFrom}::date)::timestamp at time zone ${timeZone}
+            and e.created_at < (${stripTo}::date + 1)::timestamp at time zone ${timeZone}
+          group by 1`)) as { day: string; n: number }[]
+      ).map((row) => [row.day, Number(row.n)]),
+    )
+    const days = counts21.map((d) => ({ day: d.day, n: d.n, missed: missedBy.get(d.day) ?? 0 }))
     const holidays = await holidaysIn(tx, storeId, stripFrom, stripTo)
 
     // Lo que toca a quien mira, de «Te toca» (Inicio): un botón por pedido.
@@ -325,8 +343,8 @@ export async function dispatchBoard(
       today,
       timeZone,
       now,
+      holidays,
     })
-    const places = await slotPlacesIn(tx, storeId, from, to, today)
     const couriers = await activeCouriersIn(tx, storeId)
     const absences = await tx
       .select({ courierId: courierAbsence.courierId, day: courierAbsence.day })
@@ -337,6 +355,8 @@ export async function dispatchBoard(
           sql`${courierAbsence.day} between ${from}::date and ${to}::date`,
         ),
       )
+    const slots = await storeSlotsIn(tx, storeId)
+    const places = await slotPlacesIn(tx, storeId, { from, to, today, slots, couriers, absences })
 
     const deliveries = rows.map((row) => {
       const balance = balances.get(row.id) ?? unpaidBalance(row.total_cents)
@@ -349,7 +369,7 @@ export async function dispatchBoard(
       const missedThatDay = row.missed_day === row.board_day
       const own = linesBy.get(row.id) ?? []
       const first = own.find((line) => !line.gift) ?? own[0]
-      const goes = ["por_pagar", "por_confirmar", "por_salir"].includes(row.state)
+      const goes = NOT_SHIPPED.includes(row.state)
       return {
         id: row.id,
         /** El día del tablero en que sale (en la semana, una entrega puede salir en dos días). */
@@ -391,6 +411,8 @@ export async function dispatchBoard(
             }
           : null,
         photoId: first ? (photoBy.get(first.productId) ?? null) : null,
+        /** Todavía no salió: se puede pasar a otro día (y arrastrar). */
+        movable: goes,
         /** El feriado de su día, si todavía no salió: «Quedó en un feriado». */
         holiday: goes ? (holidays.get(row.board_day) ?? null) : null,
         /** «No se entregó»: su motivo y cuándo volvió, si sigue sin salir otra vez. */
@@ -444,7 +466,7 @@ export async function dispatchBoard(
         holiday: holidays.get(d.day) ?? null,
       })),
       /** Las franjas de la tienda, con sus lugares en cada día que se mira (`day/franja`). */
-      slots: (await storeSlotsIn(tx, storeId)).map((slot) => ({ ...slot, label: slotLabel(slot) })),
+      slots: slots.map((slot) => ({ ...slot, label: slotLabel(slot) })),
       places: Object.fromEntries(places),
       /**
        * Los repartidores activos (y los que llevan algo de lo que se mira), con su cupo, los días
@@ -475,11 +497,6 @@ export async function dispatchBoard(
 /** Lo que toca con un pedido: una línea de «Te toca». */
 type OrderToDo = Extract<ToDoItem, { orderId: string }>
 
-/** El parámetro de cada filtro en la dirección. */
-function filterKey(facet: Facet): keyof BoardQuery {
-  return facet
-}
-
 /**
  * Los lugares de cada franja en cada día de `from` a `to`: lo que lleva cada repartidor que sale
  * ese día frente a su cupo. Con alguno sin cupo, no se dice cuántos quedan ni que está llena.
@@ -487,24 +504,19 @@ function filterKey(facet: Facet): keyof BoardQuery {
 async function slotPlacesIn(
   tx: Db,
   storeId: string,
-  from: string,
-  to: string,
-  today: string,
+  board: {
+    from: string
+    to: string
+    today: string
+    slots: SlotRange[]
+    couriers: { id: string; perSlot: number | null }[]
+    absences: { courierId: string; day: string }[]
+  },
 ): Promise<Map<string, { free: number | null; full: boolean }>> {
+  const { from, to, today, slots, couriers } = board
   const out = new Map<string, { free: number | null; full: boolean }>()
-  const slots = await storeSlotsIn(tx, storeId)
   if (slots.length === 0) return out
-  // Tres consultas para todo el rango: quiénes reparten, quién no viene y cuánto lleva cada uno.
-  const couriers = await activeCouriersIn(tx, storeId)
-  const away = await tx
-    .select({ courierId: courierAbsence.courierId, day: courierAbsence.day })
-    .from(courierAbsence)
-    .where(
-      and(
-        eq(courierAbsence.storeId, storeId),
-        sql`${courierAbsence.day} between ${from}::date and ${to}::date`,
-      ),
-    )
+  const away = board.absences
   const absent = new Set(away.map((a) => `${a.day}/${a.courierId}`))
   const loads = (await tx.execute<{ day: string; key: string; n: number }>(sql`
     select d.day::date::text as day,
@@ -542,7 +554,7 @@ async function boardMissingIn(
   rows: Row[],
   balances: Map<string, ReturnType<typeof unpaidBalance>>,
   names: Map<string, string>,
-  clock: { today: string; timeZone: string; now: Date },
+  clock: { today: string; timeZone: string; now: Date; holidays: Map<string, string> },
 ): Promise<Map<string, StepNext>> {
   const ids = [...new Set(rows.map((row) => row.id))]
   const out = new Map<string, StepNext>()
@@ -604,6 +616,7 @@ async function boardMissingIn(
       today: clock.today,
       timeZone: clock.timeZone,
       now: clock.now,
+      holiday: row.deliver_on ? (clock.holidays.get(row.deliver_on) ?? null) : null,
     })
     if (next) out.set(row.id, next)
   }
@@ -655,8 +668,6 @@ export async function dispatchPlace(
     return {
       day: query.dia,
       holiday: holidays.get(query.dia) ?? null,
-      /** El primer día desde ese que no es feriado. */
-      openDay: openDayFrom(query.dia, holidays),
       couriers: await placesIn(tx, storeId, query.dia, slot, today, { except: query.pedido }),
     }
   })
@@ -888,9 +899,13 @@ export async function markAbsent(
       if (move.courierId && (await absentIn(tx, storeId, move.deliverOn)).has(move.courierId))
         throw new StoreError(409, "ABSENT", "Quien elegiste tampoco viene ese día: elige a otro")
     }
-    await tx
+    // Dos que confirman a la vez sin nada que mover: el segundo se entera, no recibe un error.
+    const [saved] = await tx
       .insert(courierAbsence)
       .values({ storeId, courierId: input.courierId, day: today, createdBy: person.userId })
+      .onConflictDoNothing()
+      .returning({ day: courierAbsence.day })
+    if (!saved) throw new StoreError(409, "ALREADY", `Ya está anotado que ${name} no viene hoy`)
     for (const move of input.moves)
       await rescheduleIn(tx, storeId, move.orderId, person.userId, {
         deliverOn: move.deliverOn,

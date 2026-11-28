@@ -25,9 +25,10 @@ import {
   WHEN_TITLES,
 } from "./lib/inicio"
 import { storeToday } from "./lib/pedidos"
+import { pagoOf } from "./lib/tetoca"
 import { money } from "./lib/tienda"
 import { useOrderDrawer } from "./pedido/cajon"
-import { pagoOf, ToDoCards } from "./pedidos"
+import { ToDoCards } from "./pedidos"
 import { StoreHeader, useMe, useStoreContext } from "./tiendas"
 
 /**

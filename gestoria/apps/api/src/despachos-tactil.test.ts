@@ -8,10 +8,11 @@
  * - el cupo por franja avisa y no prohíbe;
  * - el feriado: Sofi no lo ofrece y lo anotado antes queda en «Te toca» con el día siguiente;
  * - «Kevin no viene hoy»: propone sin mover nada, «Hacerlo así» mueve lo visto, nada a un feriado;
+ * - quien dejó el equipo no sale ni se le propone nada;
  * - lo que Ventas y Sofi no pueden.
  */
 import { randomUUID } from "node:crypto"
-import { courierAbsence, store, storeHoliday, storeMember } from "@gestoria/db"
+import { courierAbsence, store, storeCourier, storeHoliday, storeMember } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
@@ -33,6 +34,8 @@ let app: ReturnType<typeof createApp>
 const people = {
   rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
   lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
+  // Repartió con la tienda y dejó el equipo.
+  luis: { id: "u-luis", email: "luis@calzados.test", name: "Luis Paredes" },
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
@@ -343,6 +346,11 @@ describe("el feriado", () => {
     expect(yes.json.holidays).toEqual([{ day: holiday, name: "Inmaculada Concepción" }])
     const again = await call("rosa", "POST", `${base}/feriados`, { day: holiday, name: "Otro" })
     expect(again.status).toBe(409)
+    // Un día que no existe no llega a la base.
+    const odd = await call("rosa", "POST", `${base}/feriados`, { day: "2027-02-30", name: "No" })
+    expect(odd.status).toBe(400)
+    expect((await call("rosa", "DELETE", `${base}/feriados/2027-02-30`)).status).toBe(404)
+    expect((await call("lucia", "GET", `${base}/despachos?dia=2027-02-30`)).status).toBe(400)
     const setup = await call("lucia", "GET", `${base}/entregas`)
     expect(setup.json.holidays).toEqual([{ day: holiday, name: "Inmaculada Concepción" }])
   })
@@ -381,6 +389,10 @@ describe("el feriado", () => {
     expect(view.days.find((d: Json) => d.day === holiday)?.holiday).toBe("Inmaculada Concepción")
     const detail = await call("rosa", "GET", `${base}/pedidos/${carolina}`)
     expect(detail.json.order.toDo).toMatchObject({ kind: "feriado", openDay: after })
+    // «Lo que falta» no promete que gestorIA lo prepara ese día: lo pasa una persona.
+    expect(
+      (detail.json.order.missing as Json[]).find((m) => m.step === "preparando"),
+    ).toMatchObject({ actor: "persona", text: expect.stringContaining("feriado") })
     // Quitarlo: vuelve a repartir y deja de tocar.
     await call("rosa", "DELETE", `${base}/feriados/${holiday}`)
     const back = await call("rosa", "GET", `${base}/pedidos/${carolina}`)
@@ -523,5 +535,25 @@ describe("«Kevin no viene hoy»", () => {
         freest: true,
       }),
     ).toBeNull()
+  })
+})
+
+describe("quien dejó el equipo", () => {
+  it("no sale en Despachos ni gestorIA le propone nada", async () => {
+    const [luis] = await db.ownerDb
+      .insert(storeCourier)
+      .values({ storeId, name: "Luis", userId: "u-luis", createdBy: "u-rosa" })
+      .returning({ id: storeCourier.id })
+    const view = await board()
+    expect((view.couriers as Json[]).some((c) => c.id === luis?.id)).toBe(false)
+    const order = {
+      id: randomUUID(),
+      deliveryZone: "Lima Norte",
+      deliverOn: today,
+      slotStart: AFTERNOON.start,
+      slotEnd: AFTERNOON.end,
+    }
+    const usual = await usualCourierIn(db.ownerDb, storeId, order, new Date(), { freest: true })
+    expect(usual?.id).not.toBe(luis?.id)
   })
 })

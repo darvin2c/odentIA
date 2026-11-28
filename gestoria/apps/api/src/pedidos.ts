@@ -39,6 +39,7 @@ import { formatMoney } from "./dinero.js"
 import { deliveryPriceOf, freeFromOf, payOnDeliveryOf } from "./entregas.js"
 import { storeClockIn } from "./hora.js"
 import { orderToDoIn, type ToDoItem, toDoIn } from "./inicio.js"
+import { holidaysIn } from "./libres.js"
 import { LINK_REVOKED, type LinkAdapters, type LinkApp } from "./link-de-pago.js"
 import {
   chargesOrders,
@@ -63,6 +64,7 @@ import {
   originSql,
   type PathInput,
   pathOf,
+  searchSql,
   stepOf,
   stepOfEvent,
   stepSql,
@@ -158,7 +160,7 @@ const OPEN: OrderState[] = ["por_pagar", "por_confirmar", "por_salir", "en_camin
 /** Lo que sale: «Para entregar hoy» es lo de estos estados con su día hasta hoy. */
 export const TO_DELIVER: OrderState[] = ["por_salir", "en_camino"]
 /** Lo que se cambia o se pasa a otro día: lo que todavía no salió. */
-const NOT_SHIPPED: OrderState[] = ["por_pagar", "por_confirmar", "por_salir"]
+export const NOT_SHIPPED: OrderState[] = ["por_pagar", "por_confirmar", "por_salir"]
 
 /**
  * Los filtros de la lista (tablero 5). «Pago por confirmar» es todo pedido con un pago que espera
@@ -1039,11 +1041,7 @@ export async function listOrders(
             sql`, `,
           )}) ${f === "hoy" ? sql`and ${dueToday}` : sql``}
           ${f === "por_confirmar" ? sql`and ${toConfirm}` : sql``}`
-    const like = query.q ? `%${query.q.replace(/[%_\\]/g, "")}%` : ""
-    const search = query.q
-      ? sql`(lpad(o.number::text, 4, '0') like ${like} or o.customer_name ilike ${like}
-          or regexp_replace(coalesce(o.customer_phone, ''), '[^0-9]', '', 'g') like ${`%${query.q.replace(/[^0-9]/g, "") || "-"}%`})`
-      : sql`true`
+    const search = searchSql("o", query.q)
     // Todo lo pedido, menos el filtro que se está contando (así cada opción dice cuántos verías).
     const where = (skip?: Facet | "vista") =>
       sql.join(
@@ -1533,6 +1531,10 @@ export async function orderDetailIn(
     today,
     timeZone,
     now: new Date(now),
+    holiday: order.deliverOn
+      ? ((await holidaysIn(tx, storeId, order.deliverOn, order.deliverOn)).get(order.deliverOn) ??
+        null)
+      : null,
   })
   return {
     ...rest,

@@ -27,10 +27,17 @@ async function shot(page: Page, name: string) {
 }
 
 async function noSideScroll(page: Page) {
-  const fits = await page.evaluate(
-    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  // Si se desborda, dice qué: lo que pasa del borde derecho (fuera de los carruseles).
+  const wide = await page.evaluate(() =>
+    document.documentElement.scrollWidth <= document.documentElement.clientWidth
+      ? []
+      : [...document.querySelectorAll<HTMLElement>("body *")]
+          .filter((el) => el.getBoundingClientRect().right > document.documentElement.clientWidth)
+          .filter((el) => !el.parentElement?.closest("[data-snap-pager]"))
+          .slice(0, 5)
+          .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)}`),
   )
-  expect(fits, "la página no se desborda a lo ancho").toBe(true)
+  expect(wide, "la página no se desborda a lo ancho").toEqual([])
 }
 
 async function as(who: Who) {
@@ -240,7 +247,8 @@ test("con el dedo, a 390 px: deslizar, mantener y soltar, y cada botón abre el 
   const drawer = page.getByRole("dialog", { name: new RegExp(`· ${orders.lorena.number}$`) })
   await expect(drawer.getByRole("heading", { name: /^Pasar a… · / })).toBeVisible()
   await expect(drawer).toContainText("Pasar esta entrega a donde la soltaste")
-  await expect(drawer.getByRole("radio", { name: "9–13 h", exact: true })).toBeChecked()
+  // Ya lleno, en una línea: «Cambiar…» abre los campos.
+  await expect(drawer.getByText(/^Pasa a .* · 9–13 h · Kevin$/)).toBeVisible()
   await expect(drawer.getByRole("checkbox", { name: "Que Sofi le avise" })).toBeChecked()
   await shot(page, "tactil-soltar-cajon-390")
   // Soltar no movió nada.
@@ -322,7 +330,7 @@ test("con el mouse y el teclado, a 1440 px: el cajón al lado en «El día» y e
   await page.mouse.up()
   const moved = surface(page, new RegExp(`· ${orders.lorena.number}$`))
   await expect(moved.getByRole("heading", { name: /^Pasar a… · / })).toBeVisible()
-  await expect(moved.getByRole("radio", { name: "9–13 h", exact: true })).toBeChecked()
+  await expect(moved.getByText(/^Pasa a .* · 9–13 h · Kevin$/)).toBeVisible()
   await shot(page, "tactil-mouse-soltar-1440")
   await moved.getByRole("button", { name: "Cerrar" }).click()
   await expect(moved).toHaveCount(0)
@@ -335,7 +343,7 @@ test("con el mouse y el teclado, a 1440 px: el cajón al lado en «El día» y e
   await page.keyboard.press("Enter")
   const keyed = surface(page, new RegExp(`· ${orders.lorena.number}$`))
   await expect(keyed.getByRole("heading", { name: /^Pasar a… · / })).toBeVisible()
-  await expect(keyed.getByRole("radio", { name: "9–13 h", exact: true })).toBeChecked()
+  await expect(keyed.getByText(/^Pasa a .* · 9–13 h · Kevin$/)).toBeVisible()
   await shot(page, "tactil-teclado-1440")
   await keyed.getByRole("button", { name: "Cerrar" }).click()
   expect((await send("GET", `/pedidos/${orders.lorena.id}`)).order.slotStart).toBe(AFTERNOON.start)

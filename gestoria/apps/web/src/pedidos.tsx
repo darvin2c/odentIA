@@ -59,8 +59,11 @@ import { HOME_KEY, type OrderToDo } from "./lib/inicio"
 import { STEP } from "./lib/pasos"
 import {
   CHANNELS,
+  CHARGE_LABELS,
   type ChangePreview,
+  chargeLabel,
   dayName,
+  facetOptions,
   type OrderChannel,
   type OrderDetail,
   type OrderFacet,
@@ -68,16 +71,17 @@ import {
   type OrderRow,
   type OrderView,
   type Quote,
+  REP_LABELS,
   type SellableVariant,
   storeToday,
   VIEWS,
 } from "./lib/pedidos"
-import { type OrderAction, taskOf } from "./lib/tetoca"
+import { type OrderAction, pagoOf, taskOf } from "./lib/tetoca"
 import { type DeliveryMethod, money, moneyInput, type PaymentMethod, readMoney } from "./lib/tienda"
 import { NOTICE_HELP, NOTICE_LABEL, NoticeText } from "./pedido/aviso"
 import { useOrder, useOrderDrawer } from "./pedido/cajon"
 import { Row } from "./pedido/partes"
-import { Photo, StepBadge } from "./piezas"
+import { ChargeText, Photo, StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -249,13 +253,7 @@ export function OrdersPage() {
   const count = (facet: OrderFacet, value: string) =>
     facets[facet]?.find((o) => o.value === value)?.count
   const options = (facet: OrderFacet, labels: Record<string, string>) =>
-    (facets[facet] ?? Object.keys(labels).map((value) => ({ value, count: undefined }))).map(
-      (o) => ({
-        value: o.value,
-        label: ("label" in o && o.label) || labels[o.value] || o.value,
-        count: o.count,
-      }),
-    )
+    facetOptions(facets[facet], labels)
   const filters: FilterDef[] = [
     {
       key: "dia",
@@ -504,12 +502,6 @@ const DAY_LABELS: Record<string, string> = {
   despues: "Más adelante",
   sin: "Sin día",
 }
-const REP_LABELS: Record<string, string> = { agencia: "Por agencia", sin: "Sin repartidor" }
-const CHARGE_LABELS: Record<string, string> = {
-  al_recibir: "Al recibir",
-  pagado: "Pagado",
-  falta: "Falta cobrar",
-}
 const CHANNEL_LABELS: Record<string, string> = {
   whatsapp: "WhatsApp",
   instagram: "Instagram",
@@ -517,11 +509,6 @@ const CHANNEL_LABELS: Record<string, string> = {
   otro: "Otro",
 }
 const ORIGIN_LABELS: Record<string, string> = { sofi: "Sofi", equipo: "El equipo" }
-
-/** El pago de una línea «Ver y confirmar»: el cajón abre esa captura y no otra del pedido. */
-export function pagoOf(item: OrderToDo | null): { pago?: string } {
-  return item?.kind === "pago" ? { pago: item.paymentId } : {}
-}
 
 /** El esqueleto de la lista: la misma tabla, mientras llegan los pedidos. */
 function OrdersSkeleton() {
@@ -627,16 +614,7 @@ function ToDoCard({
         order ? (
           <>
             <StepBadge step={order.step} />
-            {order.balance.paid ? (
-              <span className="font-medium text-success">Pagado</span>
-            ) : order.balance.dueCents > 0 ? (
-              <span className="font-medium text-warning">
-                {order.paymentCollection === "al_recibir" && order.balance.confirmedCents === 0
-                  ? "Al recibir"
-                  : "Falta"}{" "}
-                {m(order.balance.dueCents)}
-              </span>
-            ) : null}
+            <ChargeText charge={chargeLabel(order, m)} />
           </>
         ) : undefined
       }

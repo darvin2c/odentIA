@@ -136,7 +136,7 @@ describe("lo que pasa cuando no le toca a quien mira", () => {
         cancelReason: null,
         missing: [{ ...next, actor: "sofi", text: "Le recuerda el link." }],
       }),
-    ).toEqual({ label: "Sigue solo", text: "Le recuerda el link." })
+    ).toEqual({ label: "Sigue solo", text: "Sofi le recuerda el link." })
     expect(
       followText({
         step: "por_confirmar",

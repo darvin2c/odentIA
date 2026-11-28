@@ -177,6 +177,19 @@ export function courierSql(o: string): SQL {
 }
 
 /**
+ * Lo que se busca en Pedidos y en Despachos: el número («0164» o «164»), el nombre o los dígitos del
+ * teléfono de la clienta. Sin búsqueda, todo.
+ */
+export function searchSql(o: string, q: string | undefined): SQL {
+  const a = sql.raw(o)
+  if (!q) return sql`true`
+  const like = `%${q.replace(/[%_\\]/g, "")}%`
+  const digits = q.replace(/[^0-9]/g, "") || "-"
+  return sql`(lpad(${a}.number::text, 4, '0') like ${like} or ${a}.customer_name ilike ${like}
+    or regexp_replace(coalesce(${a}.customer_phone, ''), '[^0-9]', '', 'g') like ${`%${digits}%`})`
+}
+
+/**
  * La zona del reparto, como la guardó el pedido al cotizarse (una de las zonas de la tienda, con
  * sus distritos: `entregas.ts`). Por agencia, el recojo o un reparto sin zonas: nada. Despachos
  * filtra y cuenta con ella.
@@ -313,6 +326,8 @@ export interface PathInput {
   today: string
   timeZone: string
   now: Date
+  /** El feriado de la tienda en su día, si cae en uno: ese día gestorIA no lo prepara. */
+  holiday?: string | null
 }
 
 /** La hora de la tienda a la que gestorIA pasa a «Preparando» lo que sale ese día. */
@@ -509,7 +524,17 @@ export function missingOf(input: PathInput): StepNext[] {
       text: "Mira su app de Yape o Plin y confirma lo que llegó. Si falta algo, Sofi le cobra el resto.",
       step: "pagado",
     })
-  if (before("preparando")) {
+  if (before("preparando") && day && input.holiday && day >= input.today)
+    // Ese día la tienda no reparte (`prepareDueIn` no lo prepara): lo pasa una persona.
+    out.push({
+      actor: "persona",
+      name: "Una persona",
+      at: null,
+      when: "Antes de ese día",
+      text: `Quedó en un feriado (${input.holiday}): pásalo a otro día.`,
+      step: "preparando",
+    })
+  else if (before("preparando")) {
     const when =
       !day || today
         ? input.dueCents > 0 && input.paymentCollection !== "al_recibir"

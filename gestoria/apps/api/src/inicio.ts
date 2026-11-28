@@ -282,7 +282,7 @@ async function onHolidays(
       else o.deliver_on end)
     where o.store_id = ${storeId} and o.test = false and o.packed_at is null
       and (o.state = 'por_salir'
-        or (o.state in ('por_pagar', 'por_confirmar') and o.deliver_on >= ${today}::date))
+        or (o.state in ('por_pagar', 'por_confirmar') and o.deliver_on is not null))
       ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by h.day, o.slot_start nulls last, o.number`)) as {
     id: string

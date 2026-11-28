@@ -27,13 +27,13 @@ import {
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CircleAlert, Plus, Trash2 } from "lucide-react"
-import { type ReactNode, useId } from "react"
+import { type ReactNode, useId, useState } from "react"
 import { z } from "zod"
 import { MoneyInput } from "./campos"
 import { api } from "./lib/api"
 import { CASH_KEY } from "./lib/caja"
 import { type Courier, DISPATCH_KEY, noticeLink, noticeText, type Slot } from "./lib/despachos"
-import { HOME_KEY } from "./lib/inicio"
+import { HOME_KEY, longDay } from "./lib/inicio"
 import {
   type Balance,
   dayName,
@@ -145,20 +145,34 @@ export function useDeliveryAction(orderId: string, onDone?: () => void) {
       }),
     onSuccess: async (data, vars) => {
       queryClient.setQueryData(["pedido", store.id, orderId], data.order)
-      await Promise.all([
-        // Lo que devuelve una operación no trae lo que le toca a quien mira: se vuelve a pedir.
-        queryClient.invalidateQueries({ queryKey: ["pedido", store.id, orderId] }),
-        queryClient.invalidateQueries({ queryKey: ["pedidos", store.id] }),
-        queryClient.invalidateQueries({ queryKey: DISPATCH_KEY(store.id) }),
-        queryClient.invalidateQueries({ queryKey: ["despachos-resumen", store.id] }),
-        queryClient.invalidateQueries({ queryKey: CASH_KEY(store.id) }),
-        queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
-        queryClient.invalidateQueries({ queryKey: ["pagos-y-entregas", store.id] }),
-      ])
+      // Lo que devuelve una operación no trae lo que le toca a quien mira: se vuelve a pedir.
+      await refreshDeliveries(queryClient, store.id, orderId)
       if (vars.done) toast.success(vars.done)
       onDone?.()
     },
   })
+}
+
+/**
+ * Lo que dice una entrega en todas partes, puesto al día tras moverla: el pedido (o todos), Pedidos,
+ * Despachos, su número en el menú, Caja e Inicio.
+ */
+export function refreshDeliveries(
+  queryClient: ReturnType<typeof useQueryClient>,
+  storeId: string,
+  orderId?: string,
+) {
+  return Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: orderId ? ["pedido", storeId, orderId] : ["pedido", storeId],
+    }),
+    queryClient.invalidateQueries({ queryKey: ["pedidos", storeId] }),
+    queryClient.invalidateQueries({ queryKey: DISPATCH_KEY(storeId) }),
+    queryClient.invalidateQueries({ queryKey: ["despachos-resumen", storeId] }),
+    queryClient.invalidateQueries({ queryKey: CASH_KEY(storeId) }),
+    queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
+    queryClient.invalidateQueries({ queryKey: ["pagos-y-entregas", storeId] }),
+  ])
 }
 
 export type DeliveryStep =
@@ -1066,24 +1080,22 @@ function MoveForm({
   const today = storeToday(store.timeZone)
   const options = slotOptions(slots, target.slot)
   const action = useDeliveryAction(target.id, onClose)
-  const initialCourier =
-    destination?.courierId === undefined
-      ? courierInitial(target, couriers)
-      : destination.courierId === null
-        ? ""
-        : courierInitial({ courierId: destination.courierId }, couriers)
-  const initialDay =
-    destination?.day ??
-    proposedDay ??
-    (target.deliverOn && target.deliverOn >= today ? target.deliverOn : today)
+  // Lo de adónde se soltó (o el día propuesto) gana sobre lo que ya tiene; nunca un día que pasó.
+  const initialDay = destination?.day ?? proposedDay ?? target.deliverOn ?? today
   const form = useAppForm({
     defaultValues: {
       day: initialDay < today ? today : initialDay,
-      slot:
-        destination?.slot === undefined
-          ? slotKey(target.slot) || NO_SLOT
-          : slotKey(destination.slot) || NO_SLOT,
-      courier: { choice: initialCourier, name: "" },
+      slot: slotKey(destination?.slot !== undefined ? destination.slot : target.slot) || NO_SLOT,
+      courier: {
+        choice: courierInitial(
+          {
+            courierId:
+              destination?.courierId !== undefined ? destination.courierId : target.courierId,
+          },
+          couriers,
+        ),
+        name: "",
+      },
       notify: true,
     },
     validators: {
@@ -1138,13 +1150,20 @@ function MoveForm({
   })
   // Quién lo llevaría: el elegido, por su repartidor de la tienda (el del equipo, por su cuenta).
   const chosen = values.courier.choice
-  const chosenId = chosen.startsWith("c:")
-    ? chosen.slice(2)
-    : chosen.startsWith("u:")
-      ? (couriers.find((c) => c.userId === chosen.slice(2))?.id ?? null)
-      : null
+  const chosenCourier = couriers.find((c) =>
+    chosen.startsWith("u:") ? c.userId === chosen.slice(2) : c.id === chosen.slice(2),
+  )
+  const chosenId = chosen.startsWith("c:") ? chosen.slice(2) : (chosenCourier?.id ?? null)
   const who = place.data?.couriers.find((c) => c.id === chosenId)
   const loads = slot ? (place.data?.couriers ?? []).filter((c) => c.perSlot !== null) : []
+  // Ya lleno (soltada en Despachos, o el día que propone un feriado): se ve en una línea y
+  // «Cambiar…» abre los campos.
+  const [editing, setEditing] = useState(!destination && !proposedDay)
+  const courierName =
+    chosen === "" || chosen === NEW
+      ? null
+      : (chosenCourier?.name ??
+        (chosen === courierInitial(target, couriers) ? target.courierName : null))
   const courierField = (
     <form.AppField name="courier">
       {() => <CourierField couriers={couriers} target={target} />}
@@ -1153,6 +1172,7 @@ function MoveForm({
   return (
     <ActionForm
       {...surface}
+      secondaryAction={editing ? undefined : { label: "Cambiar…", onClick: () => setEditing(true) }}
       title={choose ? "Elegir cómo sale" : `Pasar a… · ${target.number} ${target.customerName}`}
       description={
         choose
@@ -1168,10 +1188,19 @@ function MoveForm({
       }
     >
       <FieldGroup>
-        {choose ? courierField : null}
-        <form.AppField name="day">{() => <DayField today={today} />}</form.AppField>
-        <form.AppField name="slot">{() => <SlotField options={options} />}</form.AppField>
-        {choose ? null : courierField}
+        {editing ? (
+          <>
+            {choose ? courierField : null}
+            <form.AppField name="day">{() => <DayField today={today} />}</form.AppField>
+            <form.AppField name="slot">{() => <SlotField options={options} />}</form.AppField>
+            {choose ? null : courierField}
+          </>
+        ) : (
+          <p className="rounded-xl border px-3.5 py-2.5 text-sm">
+            Pasa a <b className="font-semibold">{dayName(values.day, today)}</b>
+            {` · ${slot?.label ?? "sin franja"} · ${courierName ?? "sin repartidor"}`}
+          </p>
+        )}
         {loads.length ? (
           <p className="text-sm text-muted-foreground">
             En esa franja:{" "}
@@ -1186,8 +1215,8 @@ function MoveForm({
         ) : null}
         {place.data?.holiday ? (
           <MoveWarning>
-            El {dayName(values.day, today)} es feriado ({place.data.holiday}): la tienda marcó que
-            no reparte. Si lo pasas igual, sale ese día.
+            {longDay(values.day)} es feriado ({place.data.holiday}): la tienda marcó que no reparte.
+            Si lo pasas igual, sale ese día.
           </MoveWarning>
         ) : null}
         {who?.absent ? (

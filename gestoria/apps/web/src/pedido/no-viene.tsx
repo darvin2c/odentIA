@@ -2,18 +2,17 @@ import { Button, toast } from "@odentia/ui"
 import {
   ErrorState,
   FormDrawer,
+  formatDayShort,
   LoadingState,
   useAppForm,
   useFormSurface,
+  useListSearch,
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useNavigate, useSearch } from "@tanstack/react-router"
 import { z } from "zod"
+import { refreshDeliveries } from "../entregas"
 import { api } from "../lib/api"
-import { CASH_KEY } from "../lib/caja"
-import { DISPATCH_KEY } from "../lib/despachos"
-import { HOME_KEY } from "../lib/inicio"
 import { dayName, storeToday } from "../lib/pedidos"
 import { Photo } from "../piezas"
 import { useStoreContext } from "../tiendas"
@@ -47,34 +46,22 @@ interface Plan {
 
 /** Lo monta la tienda una vez: se abre con la dirección, desde Despachos o desde el cajón. */
 export function NoShowHost() {
-  const search = useSearch({ strict: false }) as Record<string, unknown>
-  const navigate = useNavigate()
-  const courierId = typeof search.noviene === "string" ? search.noviene : null
+  const list = useListSearch()
+  const courierId = list.get("noviene")
   if (!courierId) return null
-  const close = () =>
-    void navigate({
-      to: ".",
-      replace: true,
-      search: (previous: Record<string, unknown>) => {
-        const next = { ...previous }
-        delete next.noviene
-        return next
-      },
-    } as Parameters<typeof navigate>[0])
-  return <NoShowDrawer key={courierId} courierId={courierId} onClose={close} />
+  return (
+    <NoShowDrawer
+      key={courierId}
+      courierId={courierId}
+      onClose={() => list.setParam("noviene", undefined, { replace: true })}
+    />
+  )
 }
 
 function useRefresh() {
   const { store } = useStoreContext()
   const queryClient = useQueryClient()
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: DISPATCH_KEY(store.id) }),
-      queryClient.invalidateQueries({ queryKey: ["pedidos", store.id] }),
-      queryClient.invalidateQueries({ queryKey: ["pedido", store.id] }),
-      queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
-      queryClient.invalidateQueries({ queryKey: CASH_KEY(store.id) }),
-    ])
+  return () => refreshDeliveries(queryClient, store.id)
 }
 
 function NoShowDrawer({ courierId, onClose }: { courierId: string; onClose: () => void }) {
@@ -91,6 +78,11 @@ function NoShowDrawer({ courierId, onClose }: { courierId: string; onClose: () =
   })
   const data = plan.data
   const name = data?.courier.name ?? "El repartidor"
+  // «pasan a mañana», «pasan al lun. 1 dic.».
+  const toDay = (day: string) => {
+    const said = dayName(day, today)
+    return said === "mañana" ? "a mañana" : `al ${said}`
+  }
   const apply = useMutation({
     mutationFn: (body: unknown) =>
       api<{ moved: number; otherDay: number }>(`/api/tiendas/${store.id}/despachos/no-viene`, {
@@ -130,7 +122,7 @@ function NoShowDrawer({ courierId, onClose }: { courierId: string; onClose: () =
           : `Listo: ${name} no viene hoy.`,
         {
           description: done.otherDay
-            ? `${done.otherDay} ${done.otherDay === 1 ? "pasa" : "pasan"} al ${dayName(data.nextDay, today)}${value.notify ? ", con el aviso de Sofi" : ""}.`
+            ? `${done.otherDay} ${done.otherDay === 1 ? "pasa" : "pasan"} ${toDay(data.nextDay)}${value.notify ? ", con el aviso de Sofi" : ""}.`
             : undefined,
         },
       )
@@ -142,7 +134,11 @@ function NoShowDrawer({ courierId, onClose }: { courierId: string; onClose: () =
   const otherDay = (data?.moves ?? []).filter((m) => m.to.day !== data?.day)
   const when = (day: string) => {
     const said = dayName(day, today)
-    return said === "hoy" ? "Hoy" : said === "mañana" ? `Mañana, ${shortDay(day)}` : shortDay(day)
+    return said === "hoy"
+      ? "Hoy"
+      : said === "mañana"
+        ? `Mañana, ${formatDayShort(day)}`
+        : formatDayShort(day)
   }
   return (
     <FormDrawer
@@ -201,7 +197,7 @@ function NoShowDrawer({ courierId, onClose }: { courierId: string; onClose: () =
       ) : null}
       {data && !data.absent && otherDay.length ? (
         <p className="text-sm text-muted-foreground">
-          Las que no caben hoy pasan al {dayName(data.nextDay, today)}, en la misma franja. Puedes
+          Las que no caben hoy pasan {toDay(data.nextDay)}, en la misma franja. Puedes
           cambiar cualquiera después con «Pasar a…».
         </p>
       ) : null}
@@ -236,11 +232,4 @@ function NoShowDrawer({ courierId, onClose }: { courierId: string; onClose: () =
       ) : null}
     </FormDrawer>
   )
-}
-
-/** «vie 28». */
-function shortDay(day: string): string {
-  return new Intl.DateTimeFormat("es-PE", { weekday: "short", day: "numeric", timeZone: "UTC" })
-    .format(new Date(`${day}T12:00:00Z`))
-    .replace(".", "")
 }

@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
   type BoardCourier,
-  chargeLabel,
   courierGroups,
   type Delivery,
   dayTitle,
   dispatchSearch,
   followLine,
-  itemText,
+  itemLine,
   mondayOf,
   noticeLink,
   noticeText,
@@ -16,6 +15,7 @@ import {
   weekRange,
   whereText,
 } from "./despachos"
+import { chargeLabel } from "./pedidos"
 
 const paid = {
   confirmedCents: 15200,
@@ -43,11 +43,9 @@ const delivery = (over: Partial<Delivery> = {}): Delivery => ({
   state: "por_salir",
   step: "preparando",
   customerName: "Valeria Soto",
-  deliveryName: "Reparto en Lima",
   deliveryType: "DeliveryModeOwnFleet",
   deliveryZone: "Lima Sur",
   deliverOn: TODAY,
-  late: false,
   slot: { start: 540, end: 780, label: "9–13 h" },
   courierId: "kevin",
   courierName: "Kevin",
@@ -57,10 +55,9 @@ const delivery = (over: Partial<Delivery> = {}): Delivery => ({
   paymentCollection: "comprobante",
   balance: paid,
   charge: "pagado",
-  packed: false,
+  movable: true,
   item: { productName: "Zapatilla urbana", variantName: "38", quantity: 1, more: 0 },
   photoId: null,
-  holiday: null,
   missed: null,
   toDo: null,
   next: null,
@@ -70,7 +67,6 @@ const delivery = (over: Partial<Delivery> = {}): Delivery => ({
 const courier = (over: Partial<BoardCourier> = {}): BoardCourier => ({
   id: "kevin",
   name: "Kevin",
-  perSlot: 4,
   absent: [],
   doorCents: 0,
   ...over,
@@ -124,9 +120,11 @@ describe("el día por repartidor", () => {
       ["Por agencia", 1],
       ["Sin repartidor", 1],
     ])
-    // Quien no viene ese día y no lleva nada no sale; un día que pasó, solo quien llevó algo.
-    const away = [courier(), courier({ id: "jhon", name: "Jhon", absent: [TODAY] })]
-    expect(courierGroups([], away, TODAY, TODAY).map((g) => g.title)).toEqual(["Kevin"])
+    // Hoy sale también quien no vino (para deshacerlo); otro día, quien no viene y no lleva nada no
+    // sale; un día que pasó, solo quien llevó algo.
+    const away = [courier(), courier({ id: "jhon", name: "Jhon", absent: [TODAY, "2026-11-28"] })]
+    expect(courierGroups([], away, TODAY, TODAY).map((g) => g.title)).toEqual(["Kevin", "Jhon"])
+    expect(courierGroups([], away, "2026-11-28", TODAY).map((g) => g.title)).toEqual(["Kevin"])
     expect(courierGroups([], couriers, "2026-11-20", TODAY)).toEqual([])
   })
 })
@@ -151,9 +149,9 @@ describe("la tarjeta", () => {
   })
 
   it("lo que lleva y dónde: la franja, quién y la zona; la agencia con su número", () => {
-    expect(itemText(delivery())).toBe("Zapatilla urbana · 38")
+    expect(itemLine(delivery())).toBe("Zapatilla urbana · 38")
     expect(
-      itemText(
+      itemLine(
         delivery({ item: { productName: "Botín", variantName: "Única", quantity: 2, more: 1 } }),
       ),
     ).toBe("Botín × 2 · +1")

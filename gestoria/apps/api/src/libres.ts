@@ -1,4 +1,11 @@
-import { accountCopy, courierAbsence, type Db, storeCourier, storeHoliday } from "@gestoria/db"
+import {
+  accountCopy,
+  courierAbsence,
+  type Db,
+  storeCourier,
+  storeHoliday,
+  storeMember,
+} from "@gestoria/db"
 import { and, asc, eq, gte, lte, type SQL, sql } from "drizzle-orm"
 import { addDays } from "./hora.js"
 
@@ -43,11 +50,6 @@ export function openDayFrom(day: string, holidays: ReadonlyMap<string, string>):
   return at
 }
 
-/** El primer día que no es feriado desde `day`, leyendo los feriados de la tienda. */
-export async function openDayIn(tx: Db, storeId: string, day: string): Promise<string> {
-  return openDayFrom(day, await holidaysIn(tx, storeId, day, addDays(day, OPEN_DAY_LOOKAHEAD)))
-}
-
 /** Los repartidores que no vienen ese día («Kevin no viene hoy»). */
 export async function absentIn(tx: Db, storeId: string, day: string): Promise<Set<string>> {
   const rows = await tx
@@ -72,10 +74,11 @@ export const slotKey = (slot: SlotRange | null) => (slot ? `${slot.start}-${slot
  * no tiene día. `except` no se cuenta (el pedido que se está moviendo).
  */
 export function loadSql(day: SQL, today: string): SQL {
+  // Hoy, lo atrasado (y lo que sale sin día) también: como lo muestra Despachos (`onBoardAt`).
   return sql`(o.state in ('por_pagar', 'por_confirmar', 'por_salir', 'en_camino') and (
     o.deliver_on = ${day}
-    or (${day} = ${today}::date and o.state in ('por_salir', 'en_camino')
-      and (o.deliver_on < ${today}::date or o.deliver_on is null))))`
+    or (${day} = ${today}::date and (o.deliver_on < ${today}::date
+      or (o.deliver_on is null and o.state in ('por_salir', 'en_camino'))))))`
 }
 
 /** Cuánto lleva cada repartidor en cada franja de un día: «repartidor/franja» → cuántas. */
@@ -114,7 +117,20 @@ export async function activeCouriersIn(tx: Db, storeId: string): Promise<ActiveC
     })
     .from(storeCourier)
     .leftJoin(accountCopy, eq(accountCopy.userId, storeCourier.userId))
-    .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.isActive, true)))
+    .leftJoin(
+      storeMember,
+      and(
+        eq(storeMember.storeId, storeCourier.storeId),
+        eq(storeMember.userId, storeCourier.userId),
+      ),
+    )
+    .where(
+      and(
+        eq(storeCourier.storeId, storeId),
+        // Como `storeCouriersIn`: quien dejó el equipo ya no reparte (ni se le propone nada).
+        sql`((${storeCourier.userId} is null and ${storeCourier.isActive}) or ${storeMember.userId} is not null)`,
+      ),
+    )
     .orderBy(asc(storeCourier.name))
   return rows.map((row) => ({ id: row.id, name: row.account ?? row.name, perSlot: row.perSlot }))
 }

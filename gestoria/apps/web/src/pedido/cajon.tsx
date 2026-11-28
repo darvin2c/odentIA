@@ -78,11 +78,17 @@ export interface Destination {
   courierId?: string | null
 }
 
-/** `día~franja~repartidor`, como va en la dirección. */
-export function destinationText(to: Destination): string {
-  const slot = to.slot === undefined ? "" : to.slot ? `${to.slot.start}-${to.slot.end}` : "sin"
-  const courier = to.courierId === undefined ? "" : (to.courierId ?? "sin")
-  return `${to.day ?? ""}~${slot}~${courier}`
+/**
+ * `día~franja~repartidor`, como va en la dirección, de donde se soltó (`ScheduleDropTarget`: la
+ * franja como «840-1080»; null es «sin»; lo que no dice queda como está).
+ */
+export function destinationText(to: {
+  date?: string
+  slot?: string | null
+  resourceId?: string | null
+}): string {
+  const said = (value: string | null | undefined) => (value === undefined ? "" : (value ?? "sin"))
+  return `${to.date ?? ""}~${said(to.slot)}~${said(to.resourceId)}`
 }
 
 export function parseDestination(text: string | undefined): Destination | undefined {
@@ -156,7 +162,7 @@ let openedHere = false
 
 /**
  * Abrir y cerrar el cajón desde cualquier pantalla de la tienda. Abrir agrega un paso al
- * historial (así «Atrás» lo cierra); cambiar de acción o cerrarlo, no.
+ * historial (así «Atrás» lo cierra); cambiar de acción, abrir otro con uno abierto o cerrarlo, no.
  */
 export function useOrderDrawer() {
   const navigate = useNavigate()
@@ -174,8 +180,12 @@ export function useOrderDrawer() {
   type Extra = Pick<OrderDrawerSearch, "pago" | "luego" | "destino">
   return {
     open: (orderId: string, action?: OrderAction, extra: Extra = {}) => {
-      openedHere = true
-      go({ pedido: orderId, ...(action ? { hacer: action } : {}), ...extra }, false)
+      // Con uno ya abierto (otra tarjeta del día, soltar otra vez), se cambia en su lugar: «Cerrar»
+      // no vuelve a los que se miraron antes.
+      const already =
+        typeof (router.state.location.search as Record<string, unknown>).pedido === "string"
+      if (!already) openedHere = true
+      go({ pedido: orderId, ...(action ? { hacer: action } : {}), ...extra }, already)
     },
     /** Otra acción del mismo pedido (del ⋯, «Deshacer» un pago): sin otro paso en el historial. */
     switchTo: (orderId: string, action: OrderAction | undefined, extra: Extra = {}) =>
@@ -235,7 +245,7 @@ export function OrderDrawerHost() {
 
 /** Sale hoy (o ya debía salir) y todavía no salió: lo de hoy de su repartidor. */
 function leavesToday(order: OrderDetail, today: string): boolean {
-  if (!["por_pagar", "por_confirmar", "por_salir"].includes(order.state)) return false
+  if (!NOT_SHIPPED.includes(order.state)) return false
   return order.deliverOn === null ? order.state === "por_salir" : order.deliverOn <= today
 }
 
@@ -607,7 +617,8 @@ export function OrderDrawer({
       />
       {action ? (
         <ActionPanel
-          key={`${action}-${paymentId ?? ""}`}
+          // Soltarla otra vez en otro lado vuelve a llenar «Pasar a…» con lo nuevo.
+          key={`${action}-${paymentId ?? ""}-${action === "pasar" && destination ? JSON.stringify(destination) : ""}`}
           order={order}
           action={action}
           paymentId={paymentId}

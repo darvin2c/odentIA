@@ -95,6 +95,53 @@ export const VIEWS: { value: OrderView; label: string }[] = [
 
 /** Los filtros de la lista que cuenta el servidor, con la misma definición que Despachos. */
 export type OrderFacet = "dia" | "canal" | "origen" | "rep" | "cobro"
+
+/** Repartidor y Cobro: los mismos en Pedidos y en Despachos (`courierSql`, `chargeSql`). */
+export const REP_LABELS: Record<string, string> = { agencia: "Por agencia", sin: "Sin repartidor" }
+export const CHARGE_LABELS: Record<string, string> = {
+  al_recibir: "Al recibir",
+  pagado: "Pagado",
+  falta: "Falta cobrar",
+}
+
+/**
+ * Las opciones de un filtro con su número, del servidor (`facets`); mientras no llegan, sus nombres
+ * sin número.
+ */
+export function facetOptions(
+  list: { value: string; label?: string; count?: number }[] | undefined,
+  labels: Record<string, string>,
+): { value: string; label: string; count?: number }[] {
+  return (list ?? Object.keys(labels).map((value) => ({ value }))).map(
+    (o: { value: string; label?: string; count?: number }) => ({
+      value: o.value,
+      label: o.label || labels[o.value] || o.value,
+      count: o.count,
+    }),
+  )
+}
+
+/**
+ * El cobro, aparte de la etapa (decisión 10 del lienzo de Despachos), del saldo único: «Pagado» (no
+ * si la etapa ya lo dice), «Al recibir S/ 229», «Falta S/ 27» o «Por confirmar S/ 74». Null: nada.
+ * El mismo en «Te toca», Despachos y la ruta de cada repartidor.
+ */
+export function chargeLabel(
+  order: { step: OrderStep; balance: Balance; paymentCollection: PaymentCollection },
+  money: (cents: number) => string,
+): { text: string; tone: "ok" | "due" } | null {
+  const { balance } = order
+  if (order.step === "anulado") return null
+  if (balance.paid) return order.step === "pagado" ? null : { text: "Pagado", tone: "ok" }
+  if (balance.dueCents > 0)
+    return {
+      text: `${order.paymentCollection === "al_recibir" && balance.confirmedCents === 0 ? "Al recibir" : "Falta"} ${money(balance.dueCents)}`,
+      tone: "due",
+    }
+  if (balance.pendingCents > 0)
+    return { text: `Por confirmar ${money(balance.pendingCents)}`, tone: "due" }
+  return null
+}
 export interface FacetOption {
   value: string
   label?: string

@@ -125,7 +125,13 @@ export function taskOf(item: OrderToDo, money: (cents: number) => string, today:
  * «Sigue solo» si lo mueve gestorIA, Sofi, la pasarela, la clienta o el repartidor; si lo mueve
  * otra persona del equipo (un pago que confirma quien puede), «Falta».
  */
-export function followText(order: Pick<OrderDetail, "step" | "missing" | "cancelReason">): {
+export function followText(
+  order: Pick<OrderDetail, "step" | "missing" | "cancelReason"> & {
+    /** Quién lo entregó, para «Entregado por Kevin». */
+    courierName?: string | null
+    agency?: string | null
+  },
+): {
   label: string
   text: string
 } {
@@ -134,10 +140,24 @@ export function followText(order: Pick<OrderDetail, "step" | "missing" | "cancel
       label: "Sigue solo",
       text: order.cancelReason ? `Anulado: ${order.cancelReason}` : "Anulado.",
     }
-  if (order.step === "entregado") return { label: "Sigue solo", text: "Entregado." }
+  if (order.step === "entregado") {
+    const by = order.courierName ?? order.agency
+    return { label: "Sigue solo", text: by ? `Entregado por ${by}.` : "Entregado." }
+  }
   const next = order.missing[0]
   if (!next) return { label: "Sigue solo", text: "Avanza solo." }
-  return next.actor === "persona"
-    ? { label: "Falta", text: `${next.name}: ${next.text}` }
-    : { label: "Sigue solo", text: next.text }
+  if (next.actor === "persona") return { label: "Falta", text: `${next.name}: ${next.text}` }
+  // Con quién lo hace delante («Kevin marca «Salió»…»), salvo que el texto ya lo diga; lo de
+  // gestorIA a una hora, con su hora («el viernes 28 a las 8 a. m., gestorIA pasa a…»).
+  const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
+  const said = next.text.startsWith(first(next.name))
+    ? next.text
+    : `${next.name} ${lower(next.text)}`
+  const when = next.actor === "gestoria" && next.at ? `${lower(next.when)}, ` : ""
+  return { label: "Sigue solo", text: `${when}${said}` }
+}
+
+/** El pago de una línea «Ver y confirmar»: el cajón abre esa captura y no otra del pedido. */
+export function pagoOf(item: OrderToDo | null): { pago?: string } {
+  return item?.kind === "pago" ? { pago: item.paymentId } : {}
 }

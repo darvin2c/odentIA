@@ -5,6 +5,21 @@ import { useEffect, useRef, useState } from "react"
 import { api } from "./lib/api"
 import { type OrderStep, STEP } from "./lib/pasos"
 
+/** El cobro aparte de la etapa (`chargeLabel`): verde si está pagado, ámbar si falta algo. */
+export function ChargeText({ charge }: { charge: { text: string; tone: "ok" | "due" } | null }) {
+  if (!charge) return null
+  return (
+    <span
+      className={cn(
+        "font-medium tabular-nums",
+        charge.tone === "ok" ? "text-success" : "text-warning",
+      )}
+    >
+      {charge.text}
+    </span>
+  )
+}
+
 /** El paso de un pedido con su nombre y su tono (`lib/pasos.ts`): el mismo en toda la app. */
 export function StepBadge({ step }: { step: OrderStep }) {
   return <Badge variant={STEP[step].tone}>{STEP[step].label}</Badge>

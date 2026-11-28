@@ -16,6 +16,7 @@ import {
   FilterBar,
   type FilterDef,
   FilterStrip,
+  formatDayShort,
   LoadingState,
   PageNotice,
   PersonAvatar,
@@ -27,9 +28,11 @@ import {
   ScheduleStepArrow,
   TaskCard,
   useIconSidebarWhileMounted,
+  useListSearch,
   useMediaQuery,
   useScheduleDraggable,
   useScheduleDropTarget,
+  useSideDock,
 } from "@odentia/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
@@ -45,12 +48,12 @@ import {
   UserRound,
   X,
 } from "lucide-react"
-import { type ReactNode, useId } from "react"
+import { type ReactNode, useId, useMemo } from "react"
 import { api } from "./lib/api"
 import {
   addDays,
   type BoardCourier,
-  chargeLabel,
+  boardSlots,
   courierGroups,
   type Delivery,
   DISPATCH_KEY,
@@ -59,23 +62,31 @@ import {
   dispatchSearch,
   FILTER_KEYS,
   followLine,
-  itemText,
+  itemLine,
   mondayOf,
   needsSomeone,
   placeOf,
   type Slot,
+  slotKeyOf,
   slotSections,
   weekOf,
   weekRange,
   whereText,
 } from "./lib/despachos"
-import { type OrderStep, STEP } from "./lib/pasos"
-import { dayName, storeToday } from "./lib/pedidos"
-import { taskOf } from "./lib/tetoca"
+import { longDay } from "./lib/inicio"
+import { type OrderStep, PATH, STEP } from "./lib/pasos"
+import {
+  CHARGE_LABELS,
+  chargeLabel,
+  dayName,
+  facetOptions,
+  REP_LABELS,
+  storeToday,
+} from "./lib/pedidos"
+import { pagoOf, taskOf } from "./lib/tetoca"
 import { money } from "./lib/tienda"
 import { destinationText, useOrderDrawer, useOrderDrawerBeside } from "./pedido/cajon"
-import { pagoOf } from "./pedidos"
-import { Photo, StepBadge } from "./piezas"
+import { ChargeText, Photo, StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -101,23 +112,7 @@ type View = "dia" | "semana"
 type Order = "franja" | "repartidor"
 
 /** El orden de la tira de etapas: el camino y después la salida. */
-const STRIP_STEPS: OrderStep[] = [
-  "por_pagar",
-  "por_confirmar",
-  "pagado",
-  "preparando",
-  "por_salir",
-  "en_camino",
-  "entregado",
-  "no_entregado",
-]
-
-const REP_LABELS: Record<string, string> = { agencia: "Por agencia", sin: "Sin repartidor" }
-const CHARGE_LABELS: Record<string, string> = {
-  al_recibir: "Al recibir",
-  pagado: "Pagado",
-  falta: "Falta cobrar",
-}
+const STRIP_STEPS: OrderStep[] = [...PATH, "no_entregado"]
 
 /** El color de cada tono de etapa, para las barras de la semana (el de su `Badge`). */
 const TONE_BG: Record<string, string> = {
@@ -129,16 +124,23 @@ const TONE_BG: Record<string, string> = {
   destructive: "bg-destructive",
 }
 
-const slotParam = (slot: Pick<Slot, "start" | "end"> | null) =>
-  slot ? `${slot.start}-${slot.end}` : null
-
 /** El tablero de un día o de su semana, con los filtros de la dirección. */
-function useBoard(day: string, view: View, filters: Record<string, string>, center: boolean) {
+function useBoard(
+  day: string,
+  view: View,
+  filters: Record<string, string>,
+  center: boolean,
+  enabled = true,
+) {
   const { store } = useStoreContext()
   const query = new URLSearchParams({ dia: day, ver: view, ...filters }).toString()
   return useQuery({
     queryKey: [...DISPATCH_KEY(store.id), query],
     queryFn: () => api<DispatchBoard>(`/api/tiendas/${store.id}/despachos?${query}`),
+    enabled,
+    // Deslizar y volver no lo pide otra vez: cada acción lo invalida y el del centro se pone al día
+    // cada minuto.
+    staleTime: 30_000,
     // El del centro conserva lo de antes mientras llega lo nuevo; los de al lado, no.
     placeholderData: center ? keepPreviousData : undefined,
     refetchInterval: center ? 60_000 : false,
@@ -149,9 +151,12 @@ export function DispatchPage() {
   const { store } = useStoreContext()
   const navigate = useNavigate()
   const drawer = useOrderDrawer()
+  const list = useListSearch()
   const raw = useSearch({ strict: false }) as Record<string, unknown>
   const search = dispatchSearch(raw)
   const wide = useMediaQuery("(min-width: 1024px)")
+  // Lo que se abre al lado (el cajón del pedido, la Ayuda) le quita ancho al día: una columna.
+  const beside = useSideDock().occupied
   const localToday = storeToday(store.timeZone)
   const day = search.dia ?? localToday
   // En escritorio abre en la semana; en el celular, en el día.
@@ -160,43 +165,20 @@ export function DispatchPage() {
   const filters = Object.fromEntries(
     FILTER_KEYS.filter((key) => search[key]).map((key) => [key, search[key] as string]),
   )
-  const board = useBoard(day, view, filters, true)
+  const filtered = Object.keys(filters).length > 0
+  const monday = mondayOf(day)
+  // La semana se pide por su lunes: es la misma que piden sus paneles.
+  const board = useBoard(view === "semana" ? monday : day, view, filters, true)
   const data = board.data
   const today = data?.today ?? localToday
-  const monday = mondayOf(day)
   const openOrder = typeof raw.pedido === "string" ? raw.pedido : null
   // En «El día», en una ventana ancha, el cajón del pedido va al lado (decisión 15).
   useOrderDrawerBeside(wide && view === "dia")
 
-  const setSearch = (patch: Record<string, string | undefined>, replace = true) =>
-    void navigate({
-      to: ".",
-      replace,
-      search: (previous: Record<string, unknown>) => {
-        const next = { ...previous }
-        for (const [key, value] of Object.entries(patch))
-          if (value === undefined) delete next[key]
-          else next[key] = value
-        return next
-      },
-    } as Parameters<typeof navigate>[0])
+  const setSearch = (patch: Record<string, string | undefined>) =>
+    list.setParams(patch, { replace: true })
   const goDay = (next: string) => setSearch({ dia: next === today ? undefined : next })
 
-  const facets = data?.facets
-  const options = (
-    list: { value: string; label?: string; count?: number }[] | undefined,
-    labels: Record<string, string>,
-  ) =>
-    (
-      list ??
-      Object.keys(labels).map(
-        (value) => ({ value }) as { value: string; label?: string; count?: number },
-      )
-    ).map((o): { value: string; label: string; count?: number } => ({
-      value: o.value,
-      label: o.label || labels[o.value] || o.value,
-      count: o.count,
-    }))
   const strip: Extract<FilterDef, { type: "strip" }> = {
     key: "etapa",
     label: "Etapa",
@@ -215,14 +197,14 @@ export function DispatchPage() {
       label: "Repartidor",
       icon: Truck,
       type: "select",
-      options: options(facets?.rep, REP_LABELS),
+      options: facetOptions(data?.facets.rep, REP_LABELS),
     },
     {
       key: "cobro",
       label: "Cobro",
       icon: Banknote,
       type: "select",
-      options: options(facets?.cobro, CHARGE_LABELS),
+      options: facetOptions(data?.facets.cobro, CHARGE_LABELS),
     },
     {
       key: "zona",
@@ -230,27 +212,22 @@ export function DispatchPage() {
       icon: MapPin,
       type: "select",
       placement: "overflow",
-      options: (facets?.zona ?? []).map((o) => ({
-        value: o.value,
-        label: o.value,
-        count: o.count,
-      })),
+      options: facetOptions(data?.facets.zona ?? [], {}),
     },
     strip,
   ]
-  const couriers = data?.couriers ?? []
   const describe = (target: ScheduleDropTarget) =>
     [
       target.date ? dayName(target.date, today) : null,
       target.slot === null
         ? "sin franja"
         : target.slot
-          ? slotLabelOf(target.slot, data?.slots ?? [])
+          ? (data?.slots.find((s) => slotKeyOf(s) === target.slot)?.label ?? target.slot)
           : null,
       target.resourceId === null
         ? "sin repartidor"
         : target.resourceId
-          ? (couriers.find((c) => c.id === target.resourceId)?.name ?? "otro repartidor")
+          ? (data?.couriers.find((c) => c.id === target.resourceId)?.name ?? "otro repartidor")
           : null,
     ]
       .filter(Boolean)
@@ -258,20 +235,7 @@ export function DispatchPage() {
   // Soltar no mueve nada: abre el cajón del pedido con «Pasar a…» ya lleno (decisión 8).
   const onDrop = (itemId: string, target: ScheduleDropTarget) => {
     const [orderId] = itemId.split("/")
-    if (!orderId) return
-    const [start, end] = (target.slot ?? "").split("-").map(Number)
-    drawer.open(orderId, "pasar", {
-      destino: destinationText({
-        day: target.date,
-        slot:
-          target.slot === undefined
-            ? undefined
-            : target.slot === null || start === undefined || end === undefined
-              ? null
-              : { start, end },
-        courierId: target.resourceId,
-      }),
-    })
+    if (orderId) drawer.open(orderId, "pasar", { destino: destinationText(target) })
   }
   const can = (permission: string) => store.permissions.includes(permission)
 
@@ -432,10 +396,14 @@ export function DispatchPage() {
                 <DayPane
                   day={addDays(day, offset)}
                   filters={filters}
+                  filtered={filtered}
                   center={offset === 0 ? data : undefined}
                   order={order}
-                  narrow={!wide || openOrder !== null}
+                  narrow={!wide || beside}
                   openOrder={openOrder}
+                  onClear={() =>
+                    setSearch(Object.fromEntries(FILTER_KEYS.map((key) => [key, undefined])))
+                  }
                 />
               )}
             />
@@ -454,11 +422,6 @@ export function DispatchPage() {
       </div>
     </ScheduleDropProvider>
   )
-}
-
-/** El nombre de una franja por su clave («840-1080»). */
-function slotLabelOf(key: string, slots: Slot[]): string {
-  return slots.find((s) => slotParam(s) === key)?.label ?? key.replace("-", "–")
 }
 
 /** Lo que dice cada día de la tira: cuántas, el feriado y si algo no se entregó. */
@@ -484,40 +447,64 @@ function summaryOf(deliveries: Delivery[]): string {
     .join(" · ")
 }
 
+/**
+ * Lo que comparten las tarjetas de una entrega: lo que toca (con su botón), el cobro aparte, abrir
+ * su cajón con lo que toca y levantarla para soltarla en otro lado.
+ */
+function useDelivery(d: Delivery, today: string, ghost?: () => ReactNode) {
+  const { store } = useStoreContext()
+  const drawer = useOrderDrawer()
+  const m = (cents: number) => money(cents, store.currency)
+  const task = d.toDo ? taskOf(d.toDo, m, today) : null
+  const drag = useScheduleDraggable({
+    id: `${d.id}/${d.day}`,
+    title: `${d.customerName}, pedido ${d.number}`,
+    from: { date: d.day, slot: slotKeyOf(d.slot), resourceId: d.courierId },
+    disabled: !d.movable,
+    ghost,
+  })
+  return {
+    task,
+    charge: chargeLabel(d, m),
+    drag,
+    open: () => drawer.open(d.id, task?.action ?? undefined, pagoOf(d.toDo)),
+  }
+}
+
 /* ------------------------------------------------------------------------------- el día */
 
 function DayPane({
   day,
   filters,
+  filtered,
   center,
   order,
   narrow,
   openOrder,
+  onClear,
 }: {
   day: string
   filters: Record<string, string>
+  filtered: boolean
   /** El del centro ya llegó con la pantalla; los de al lado se piden solos. */
   center?: DispatchBoard
   order: Order
-  /** Una sola columna: el celular, o el cajón abierto al lado. */
+  /** Una sola columna: el celular, o algo abierto al lado. */
   narrow: boolean
   openOrder: string | null
+  onClear: () => void
 }) {
-  const own = useBoard(day, "dia", filters, false)
+  const own = useBoard(day, "dia", filters, false, !center)
   const data = center ?? own.data
-  const search = useSearch({ strict: false }) as Record<string, unknown>
-  const resetFilters = useResetFilters()
   if (!data)
     return own.isError ? (
       <ErrorState error={own.error} onRetry={() => void own.refetch()} />
     ) : (
       <LoadingState message="Cargando el día…" />
     )
-  const { today } = data
-  const deliveries = data.deliveries
+  const { today, deliveries } = data
   const toca = deliveries.filter(needsSomeone)
   const holiday = data.days.find((d) => d.day === day)?.holiday ?? null
-  const filtered = FILTER_KEYS.some((key) => search[key])
   const past = day < today
   return (
     <div
@@ -529,8 +516,8 @@ function DayPane({
       <div className="flex flex-col gap-5">
         {holiday ? (
           <PageNotice tone="aviso" label="Feriado">
-            {dayTitle(day, today).split(" · ")[0]}: {holiday}. La tienda no reparte y Sofi no ofrece
-            este día.{deliveries.length ? " Lo que se anotó antes, pásalo a otro día." : ""}
+            {longDay(day)}: {holiday}. La tienda no reparte y Sofi no ofrece este día.
+            {deliveries.length ? " Lo que se anotó antes, pásalo a otro día." : ""}
           </PageNotice>
         ) : null}
         {data.route ? <RouteCard data={data} /> : null}
@@ -551,7 +538,7 @@ function DayPane({
         {deliveries.length === 0 && filtered ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed px-3 py-2 text-sm text-muted-foreground">
             <span className="flex-1">Nada con estos filtros este día.</span>
-            <Button variant="outline" className="h-11" onClick={resetFilters}>
+            <Button variant="outline" className="h-11" onClick={onClear}>
               <X aria-hidden />
               Limpiar los filtros
             </Button>
@@ -566,25 +553,17 @@ function DayPane({
         {order === "franja" ? (
           <BySlot data={data} day={day} openOrder={openOrder} />
         ) : (
-          <ByCourier data={data} day={day} openOrder={openOrder} narrow={narrow} />
+          <ByCourier
+            data={data}
+            day={day}
+            openOrder={openOrder}
+            narrow={narrow}
+            filtered={filtered}
+          />
         )}
       </div>
     </div>
   )
-}
-
-function useResetFilters() {
-  const navigate = useNavigate()
-  return () =>
-    void navigate({
-      to: ".",
-      replace: true,
-      search: (previous: Record<string, unknown>) => {
-        const next = { ...previous }
-        for (const key of FILTER_KEYS) delete next[key]
-        return next
-      },
-    } as Parameters<typeof navigate>[0])
 }
 
 function ToDoSection({
@@ -661,6 +640,18 @@ function DropSection({
   )
 }
 
+/** «Cobra en la puerta S/ …»: lo que cobra un repartidor ese día (del servidor). */
+function DoorCharge({ cents }: { cents: number }) {
+  const { store } = useStoreContext()
+  if (cents <= 0) return null
+  return (
+    <dl className="flex justify-between gap-3 rounded-xl bg-muted/70 px-3 py-2 text-sm">
+      <dt className="text-muted-foreground">Cobra en la puerta</dt>
+      <dd className="font-semibold tabular-nums">{money(cents, store.currency)}</dd>
+    </dl>
+  )
+}
+
 /** El día por franja: «No se entregó» primero, cada franja con sus lugares y la agencia. */
 function BySlot({
   data,
@@ -672,14 +663,17 @@ function BySlot({
   openOrder: string | null
 }) {
   const { today } = data
+  // Una franja que la tienda quitó se ve por lo que todavía tiene, pero no se suelta ahí.
+  const own = new Set(data.slots.map(slotKeyOf))
   return (
     <>
       {slotSections(data.deliveries, data.slots).map((section) => {
         const place = placeOf(data, day, section.slot)
+        const removed = section.slot !== null && !own.has(slotKeyOf(section.slot))
         return (
           <DropSection
             key={section.key}
-            target={section.missed ? null : { date: day, slot: slotParam(section.slot) }}
+            target={section.missed || removed ? null : { date: day, slot: slotKeyOf(section.slot) }}
             title={section.title}
             count={section.deliveries.length}
             missed={section.missed}
@@ -724,23 +718,16 @@ function ByCourier({
   day,
   openOrder,
   narrow,
+  filtered,
 }: {
   data: DispatchBoard
   day: string
   openOrder: string | null
   narrow: boolean
+  filtered: boolean
 }) {
-  const { store } = useStoreContext()
-  const navigate = useNavigate()
+  const drawer = useOrderDrawer()
   const { today } = data
-  const search = useSearch({ strict: false }) as Record<string, unknown>
-  const filtered = FILTER_KEYS.some((key) => search[key])
-  const m = (cents: number) => money(cents, store.currency)
-  const noShow = (courierId: string) =>
-    void navigate({
-      to: ".",
-      search: (previous: Record<string, unknown>) => ({ ...previous, noviene: courierId }),
-    } as Parameters<typeof navigate>[0])
   return (
     <div className={cn("flex flex-col gap-5", !narrow && "xl:grid xl:grid-cols-2 xl:items-start")}>
       {courierGroups(data.deliveries, data.couriers, day, today)
@@ -766,18 +753,11 @@ function ByCourier({
                 c && day === today ? (
                   <>
                     {absent ? <Badge variant="warning">No vino</Badge> : null}
-                    <CourierMenu courier={c} absent={absent} onNoShow={() => noShow(c.id)} />
+                    <CourierMenu courier={c} absent={absent} onNoShow={() => drawer.noShow(c.id)} />
                   </>
                 ) : null
               }
-              footer={
-                c && c.doorCents > 0 ? (
-                  <dl className="flex justify-between gap-3 rounded-xl bg-muted/70 px-3 py-2 text-sm">
-                    <dt className="text-muted-foreground">Cobra en la puerta</dt>
-                    <dd className="font-semibold tabular-nums">{m(c.doorCents)}</dd>
-                  </dl>
-                ) : null
-              }
+              footer={c ? <DoorCharge cents={c.doorCents} /> : null}
             >
               {group.deliveries.length ? (
                 <ol className="flex flex-col gap-2">
@@ -803,7 +783,7 @@ function ByCourier({
   )
 }
 
-/** El ⋯ de un repartidor hoy: «Kevin no viene hoy» o, si ya se dijo, «Sí vino». */
+/** El ⋯ de un repartidor hoy: «Kevin no viene hoy» o, si ya se dijo, verlo o deshacerlo. */
 function CourierMenu({
   courier,
   absent,
@@ -840,12 +820,9 @@ function CourierMenu({
 
 /** «La ruta de Kevin»: sus paradas del día en orden, con el cobro de cada una (decisión 2). */
 function RouteCard({ data }: { data: DispatchBoard }) {
-  const { store } = useStoreContext()
-  const drawer = useOrderDrawer()
   const heading = useId()
   const route = data.route
   if (!route) return null
-  const m = (cents: number) => money(cents, store.currency)
   return (
     <section
       aria-labelledby={heading}
@@ -862,76 +839,59 @@ function RouteCard({ data }: { data: DispatchBoard }) {
       </div>
       {data.deliveries.length ? (
         <ol className="flex flex-col divide-y rounded-xl border">
-          {data.deliveries.map((d, i) => {
-            const charge = chargeLabel(d, m)
-            return (
-              <li key={`${d.id}/${d.day}`}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    drawer.open(
-                      d.id,
-                      d.toDo ? (taskOf(d.toDo, m, data.today).action ?? undefined) : undefined,
-                      pagoOf(d.toDo),
-                    )
-                  }
-                  aria-label={`Parada ${i + 1}: ${d.customerName}, ${STEP[d.step].label}${charge ? `, ${charge.text}` : ""}`}
-                  className="flex min-h-12 w-full items-center gap-2.5 px-2.5 py-2 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                >
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold tabular-nums">
-                    {i + 1}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex items-center gap-1.5 truncate">
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "inline-block size-2 shrink-0 rounded-full",
-                          TONE_BG[STEP[d.step].tone],
-                        )}
-                      />
-                      <b className="truncate font-medium">{d.customerName}</b>
-                    </span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {[d.slot?.label, d.deliveryZone, STEP[d.step].short]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </span>
-                  {charge ? (
-                    <span
-                      className={cn(
-                        "shrink-0 text-xs font-medium tabular-nums",
-                        charge.tone === "ok" ? "text-success" : "text-warning",
-                      )}
-                    >
-                      {charge.text}
-                    </span>
-                  ) : null}
-                </button>
-              </li>
-            )
-          })}
+          {data.deliveries.map((d, i) => (
+            <RouteStop key={`${d.id}/${d.day}`} d={d} stop={i + 1} today={data.today} />
+          ))}
         </ol>
       ) : (
         <p className="rounded-xl border border-dashed px-3 py-3 text-sm text-muted-foreground">
           {route.name} no tiene paradas con estos filtros.
         </p>
       )}
-      {route.doorCents > 0 ? (
-        <dl className="flex justify-between gap-3 rounded-xl bg-muted/70 px-3 py-2 text-sm">
-          <dt className="text-muted-foreground">Cobra en la puerta</dt>
-          <dd className="font-semibold tabular-nums">{m(route.doorCents)}</dd>
-        </dl>
-      ) : null}
+      <DoorCharge cents={route.doorCents} />
     </section>
   )
 }
 
-/** Lo que no se mueve arrastrando: lo que ya salió o se entregó (y lo de un día que pasó). */
-const movable = (d: Delivery, today: string) =>
-  ["por_pagar", "por_confirmar", "por_salir"].includes(d.state) &&
-  !(d.missed?.resolved && d.day < today)
+function RouteStop({ d, stop, today }: { d: Delivery; stop: number; today: string }) {
+  const { charge, open } = useDelivery(d, today)
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={open}
+        aria-label={`Parada ${stop}: ${d.customerName}, ${STEP[d.step].label}${charge ? `, ${charge.text}` : ""}`}
+        className="flex min-h-12 w-full items-center gap-2.5 px-2.5 py-2 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold tabular-nums">
+          {stop}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex items-center gap-1.5 truncate">
+            <StepDot step={d.step} />
+            <b className="truncate font-medium">{d.customerName}</b>
+          </span>
+          <span className="truncate text-xs text-muted-foreground">
+            {[d.slot?.label, d.deliveryZone, STEP[d.step].short].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+        <span className="shrink-0 text-xs">
+          <ChargeText charge={charge} />
+        </span>
+      </button>
+    </li>
+  )
+}
+
+/** El punto de color de una etapa (el de su `Badge`); el nombre va siempre al lado. */
+function StepDot({ step }: { step: OrderStep }) {
+  return (
+    <span
+      aria-hidden
+      className={cn("inline-block size-2 shrink-0 rounded-full", TONE_BG[STEP[step].tone])}
+    />
+  )
+}
 
 /**
  * La tarjeta de una entrega, en dos filas (decisión 12): arriba el pedido (la foto, la clienta y
@@ -953,30 +913,20 @@ function DeliveryCard({
   stop?: number
 }) {
   const { store } = useStoreContext()
-  const drawer = useOrderDrawer()
-  const m = (cents: number) => money(cents, store.currency)
-  const task = d.toDo ? taskOf(d.toDo, m, today) : null
-  const charge = chargeLabel(d, m)
-  const drag = useScheduleDraggable({
-    id: `${d.id}/${d.day}`,
-    title: `${d.customerName}, pedido ${d.number}`,
-    from: { date: d.day, slot: slotParam(d.slot), resourceId: d.courierId },
-    disabled: !movable(d, today),
-    ghost: () => (
-      <span className="flex items-center gap-2">
-        <Photo storeId={store.id} photoId={d.photoId} alt="" className="size-9" />
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="flex items-center gap-1.5">
-            <b className="truncate">{d.customerName}</b>
-            <StepBadge step={d.step} />
-          </span>
-          <span className="truncate text-xs text-muted-foreground">
-            Suéltala en un día, una franja o un repartidor
-          </span>
+  const { task, charge, drag, open } = useDelivery(d, today, () => (
+    <span className="flex items-center gap-2">
+      <Photo storeId={store.id} photoId={d.photoId} alt="" className="size-9" />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex items-center gap-1.5">
+          <b className="truncate">{d.customerName}</b>
+          <StepBadge step={d.step} />
+        </span>
+        <span className="truncate text-xs text-muted-foreground">
+          Suéltala en un día, una franja o un repartidor
         </span>
       </span>
-    ),
-  })
+    </span>
+  ))
   return (
     <TaskCard
       {...drag}
@@ -1003,37 +953,33 @@ function DeliveryCard({
       status={
         <>
           <StepBadge step={d.step} />
-          {charge ? (
-            <span
-              className={cn(
-                "font-medium tabular-nums",
-                charge.tone === "ok" ? "text-success" : "text-warning",
-              )}
-            >
-              {charge.text}
-            </span>
-          ) : null}
+          <ChargeText charge={charge} />
         </>
       }
-      details={[itemText(d), whereText(d)]}
+      details={[
+        itemLine(d),
+        whereText(d),
+        ...(d.missed
+          ? [
+              <span key="no-se-entrego" className="text-destructive">
+                {d.missed.resolved ? "Ese día no se entregó" : "No se entregó"}
+                {d.missed.reason ? `: ${d.missed.reason}` : ""}
+              </span>,
+            ]
+          : []),
+      ]}
       task={task ? task.text : followLine(d)}
       owner={task ? "person" : "auto"}
       actionLabel={task?.button}
       label={`${stop ? `Parada ${stop}: ` : ""}${d.customerName}, pedido ${d.number}: ${STEP[d.step].label}${charge ? `, ${charge.text}` : ""}, ${whereText(d)}`}
       selected={openOrder === d.id}
       className={cn(d.step === "entregado" && "bg-card/60")}
-      onOpen={() => drawer.open(d.id, task?.action ?? undefined, pagoOf(d.toDo))}
+      onOpen={open}
     />
   )
 }
 
 /* ----------------------------------------------------------------------- la semana entera */
-
-/** En la semana, el menú lateral queda en íconos mientras se mira (decisión 8 de la v1). */
-function IconSidebar() {
-  useIconSidebarWhileMounted()
-  return null
-}
 
 function WeekView({
   monday,
@@ -1050,10 +996,12 @@ function WeekView({
   onDay: (day: string) => void
   onStep: (dir: -1 | 1) => void
 }) {
-  const toca = center.deliveries.filter(needsSomeone)
+  // Mientras se mira la semana, el menú lateral queda en íconos (como la atención en odentIA).
+  useIconSidebarWhileMounted()
+  // Un pedido una vez, aunque en la semana salga en dos días (atrasado, o no se entregó y se pasó).
+  const toca = [...new Map(center.deliveries.filter(needsSomeone).map((d) => [d.id, d])).values()]
   return (
     <>
-      <IconSidebar />
       <FilterStrip filter={strip} />
       {toca.length ? (
         <Button
@@ -1110,21 +1058,27 @@ function WeekPane({
   center?: DispatchBoard
   onDay: (day: string) => void
 }) {
-  const own = useBoard(monday, "semana", filters, false)
+  const own = useBoard(monday, "semana", filters, false, !center)
   const data = center ?? own.data
+  // Cada entrega en su día y en su franja, en una sola pasada.
+  const byCell = useMemo(
+    () => Map.groupBy(data?.deliveries ?? [], (d) => `${d.day}/${slotKeyOf(d.slot) ?? "sin"}`),
+    [data?.deliveries],
+  )
+  const byDay = useMemo(() => Map.groupBy(data?.deliveries ?? [], (d) => d.day), [data?.deliveries])
   if (!data) return <LoadingState message="Cargando la semana…" />
   const days = weekOf(monday)
-  const { today } = data
-  const rows: { key: string; title: string; slot: Slot | null }[] = [
-    ...data.slots.map((slot) => ({ key: slotParam(slot) ?? "", title: slot.label, slot })),
-    ...[
-      ...new Map(
-        data.deliveries
-          .filter((d) => d.slot && !data.slots.some((s) => slotParam(s) === slotParam(d.slot)))
-          .map((d) => [slotParam(d.slot), d.slot as Slot]),
-      ).values(),
-    ].map((slot) => ({ key: slotParam(slot) ?? "", title: slot.label, slot })),
-    { key: "sin", title: "Agencia o sin franja", slot: null },
+  const holidayOf = (day: string) => data.days.find((x) => x.day === day)?.holiday ?? null
+  const storeSlots = new Set(data.slots.map(slotKeyOf))
+  const rows: { key: string; title: string; slot: Slot | null; drop: boolean }[] = [
+    ...boardSlots(data.deliveries, data.slots).map((slot) => ({
+      key: slotKeyOf(slot) ?? "",
+      title: slot.label,
+      slot,
+      // Una franja que la tienda quitó se ve por lo que todavía tiene, pero no se suelta ahí.
+      drop: storeSlots.has(slotKeyOf(slot)),
+    })),
+    { key: "sin", title: "Agencia o sin franja", slot: null, drop: true },
   ]
   return (
     <section
@@ -1133,13 +1087,16 @@ function WeekPane({
     >
       <div className="contents">
         <span />
-        {days.map((d) => {
-          const list = data.deliveries.filter((x) => x.day === d)
-          const holiday = data.days.find((x) => x.day === d)?.holiday ?? null
-          return (
-            <DayHeader key={d} day={d} today={today} list={list} holiday={holiday} onDay={onDay} />
-          )
-        })}
+        {days.map((d) => (
+          <DayHeader
+            key={d}
+            day={d}
+            today={data.today}
+            list={byDay.get(d) ?? []}
+            holiday={holidayOf(d)}
+            onDay={onDay}
+          />
+        ))}
       </div>
       {rows.map((row) => (
         <div key={row.key} className="contents">
@@ -1151,9 +1108,9 @@ function WeekPane({
               data={data}
               title={row.title}
               slot={row.slot}
-              list={data.deliveries.filter(
-                (x) => x.day === d && slotParam(x.slot) === slotParam(row.slot),
-              )}
+              drop={row.drop}
+              holiday={holidayOf(d)}
+              list={byCell.get(`${d}/${row.key}`) ?? []}
             />
           ))}
         </div>
@@ -1177,17 +1134,7 @@ function DayHeader({
   onDay: (day: string) => void
 }) {
   const drop = useScheduleDropTarget({ date: day })
-  const name = new Intl.DateTimeFormat("es-PE", {
-    weekday: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  })
-    .format(new Date(`${day}T12:00:00Z`))
-    .replace(".", "")
-  const steps = STRIP_STEPS.map((step) => ({
-    step,
-    n: list.filter((d) => d.step === step).length,
-  })).filter((x) => x.n > 0)
+  const steps = Map.groupBy(list, (d) => d.step)
   return (
     <button
       type="button"
@@ -1202,7 +1149,7 @@ function DayHeader({
       )}
     >
       <span className="text-sm font-semibold capitalize">
-        {name}
+        {formatDayShort(day)}
         {day === today ? " · hoy" : ""}
       </span>
       <span className="text-xs text-muted-foreground">
@@ -1214,10 +1161,10 @@ function DayHeader({
       </span>
       {list.length && !holiday ? (
         <span aria-hidden className="mt-1 flex h-1.5 w-full gap-px overflow-hidden rounded-full">
-          {steps.map(({ step, n }) => (
+          {STRIP_STEPS.filter((step) => steps.has(step)).map((step) => (
             <span
               key={step}
-              style={{ flexGrow: n }}
+              style={{ flexGrow: steps.get(step)?.length ?? 0 }}
               className={cn("h-full", TONE_BG[STEP[step].tone])}
             />
           ))}
@@ -1232,16 +1179,19 @@ function WeekCell({
   data,
   title,
   slot,
+  drop: droppable,
+  holiday,
   list,
 }: {
   day: string
   data: DispatchBoard
   title: string
   slot: Slot | null
+  drop: boolean
+  holiday: string | null
   list: Delivery[]
 }) {
-  const drop = useScheduleDropTarget({ date: day, slot: slotParam(slot) })
-  const holiday = data.days.find((x) => x.day === day)?.holiday ?? null
+  const drop = useScheduleDropTarget(droppable ? { date: day, slot: slotKeyOf(slot) } : null)
   const place = placeOf(data, day, slot)
   const full = Boolean(place?.full && day >= data.today)
   return (
@@ -1281,21 +1231,12 @@ const shortName = (name: string) => {
 /** Una entrega en la semana: la foto, el nombre corto, su etapa con su punto, su cobro y quién. */
 function CompactCard({ d, today }: { d: Delivery; today: string }) {
   const { store } = useStoreContext()
-  const drawer = useOrderDrawer()
-  const m = (cents: number) => money(cents, store.currency)
-  const task = d.toDo ? taskOf(d.toDo, m, today) : null
-  const charge = chargeLabel(d, m)
-  const drag = useScheduleDraggable({
-    id: `${d.id}/${d.day}`,
-    title: `${d.customerName}, pedido ${d.number}`,
-    from: { date: d.day, slot: slotParam(d.slot), resourceId: d.courierId },
-    disabled: !movable(d, today),
-  })
+  const { task, charge, drag, open } = useDelivery(d, today)
   return (
     <button
       type="button"
       {...drag}
-      onClick={() => drawer.open(d.id, task?.action ?? undefined, pagoOf(d.toDo))}
+      onClick={open}
       aria-label={`${d.customerName}, pedido ${d.number}: ${STEP[d.step].label}${charge ? `, ${charge.text}` : ""}. ${task ? task.text : followLine(d)}`}
       className={cn(
         "flex min-h-12 w-full touch-manipulation items-start gap-1.5 rounded-lg border bg-card p-1.5 text-left text-xs outline-none select-none [-webkit-touch-callout:none] hover:border-primary focus-visible:ring-2 focus-visible:ring-ring",
@@ -1308,10 +1249,7 @@ function CompactCard({ d, today }: { d: Delivery; today: string }) {
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate font-semibold">{shortName(d.customerName)}</span>
         <span className="flex items-center gap-1 truncate">
-          <span
-            aria-hidden
-            className={cn("inline-block size-2 shrink-0 rounded-full", TONE_BG[STEP[d.step].tone])}
-          />
+          <StepDot step={d.step} />
           <span className="truncate">{STEP[d.step].short}</span>
         </span>
         <span className="truncate text-muted-foreground">

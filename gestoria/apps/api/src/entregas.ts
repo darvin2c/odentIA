@@ -439,7 +439,7 @@ export async function upcomingHolidaysIn(tx: Db, storeId: string) {
 
 export const holidayInput = z
   .object({
-    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige el día"),
+    day: z.iso.date("Elige el día"),
     name: z.string().trim().min(1, "Escribe qué feriado es").max(60, "Máximo 60 caracteres"),
   })
   .strict()
@@ -480,6 +480,9 @@ export async function addHoliday(
 
 /** Quitar un feriado: ese día vuelve a repartir y Sofi lo vuelve a ofrecer. */
 export async function removeHoliday(appDb: Db, person: Person, storeId: string, day: string) {
+  // Un día que no existe no es un feriado de la tienda (y Postgres no lo leería).
+  if (!z.iso.date().safeParse(day).success)
+    throw new StoreError(404, "NOT_FOUND", "Ese feriado ya no está")
   return inStore(appDb, person, storeId, "configuracion", async (tx) => {
     const gone = await tx
       .delete(storeHoliday)
