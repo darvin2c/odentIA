@@ -451,6 +451,9 @@ async function seedHistory(tx: Db, storeId: string) {
     ["sofi", "¡Hola! El 43 está agotado; te aviso apenas vuelva. En 41 sí hay."],
     ["cliente", "Ya, anótame el 41 entonces"],
   ])
+  // El único 41 lo separa el pedido por pagar de Jorge Quispe (`semilla-pedidos.ts`): lo de Jimena
+  // se anotó hace tres días, cuando ese par todavía estaba libre. Su reposición, justo antes.
+  await restock(await variant("Botín de cuero marrón", ["41"]), 3)
   const unpaid = await createOrderIn(
     tx,
     storeId,
