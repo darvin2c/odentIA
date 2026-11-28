@@ -30,7 +30,7 @@ import { createPortal } from "react-dom"
 import { api } from "../lib/api"
 import type { CardToDo } from "../lib/inicio"
 import { STEP } from "../lib/pasos"
-import { NOT_SHIPPED, type OrderDetail, storeToday } from "../lib/pedidos"
+import { isBack, NOT_SHIPPED, type OrderDetail, storeToday } from "../lib/pedidos"
 import { followText, ORDER_ACTIONS, type OrderAction, taskOf } from "../lib/tetoca"
 import { money } from "../lib/tienda"
 import { caseOpen } from "../lib/vueltas"
@@ -593,7 +593,9 @@ export function OrderDrawer({
         <CaseFollowOf caseId={following} order={order} />
       ) : null}
       {/* Lo de la puerta (el pago al recibir, o qué pasó si no se entregó), con lo que toca. */}
-      {!action || action === "empacar" ? <DoorBlock order={order} /> : null}
+      {!action || action === "empacar" || (action === "pasar" && isBack(order)) ? (
+        <DoorBlock order={order} />
+      ) : null}
       {/* Los botones, fijos al pie: en escritorio, de esta columna; en el celular, del cajón. */}
       {isMobile ? null : (
         <div

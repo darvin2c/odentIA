@@ -489,6 +489,10 @@ function placeOf(input: PathInput, path: PathStep[]): number {
   // El recojo de una devolución no sigue el camino de una entrega: se ve en su caso (`vueltas.ts`).
   if (input.step === "por_recoger") return path.indexOf("preparando")
   if (input.step === "recogido") return path.length - 1
+  // Lo que no quiso recibir o no pagó salió y volvió: se ve en «En camino», hasta donde llegó (como
+  // el prototipo); lo que vuelve a la tienda lo dice su etapa.
+  if ((input.step === "vuelve" || input.step === "en_tienda") && path.includes("en_camino"))
+    return path.indexOf("en_camino")
   let step: PathStep =
     input.step === "no_entregado" || input.step === "vuelve" || input.step === "en_tienda"
       ? input.paid && path.includes("pagado")
