@@ -945,9 +945,8 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
                 {customer.orders.map((o) => (
                   <li key={o.id}>
                     <Link
-                      to="/tiendas/$id/pedidos"
-                      params={{ id: store.id }}
-                      search={{ pedido: o.id }}
+                      to="/tiendas/$id/pedidos/$orderId"
+                      params={{ id: store.id, orderId: o.id }}
                       className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-2.5 text-sm transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset sm:grid-cols-[3rem_minmax(0,1fr)_5.5rem_auto]"
                     >
                       <span className="font-mono tabular-nums">{o.number}</span>
@@ -1106,9 +1105,8 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
           onCreated={(orderId) => {
             setRepeating(false)
             void navigate({
-              to: "/tiendas/$id/pedidos",
-              params: { id: store.id },
-              search: { pedido: orderId },
+              to: "/tiendas/$id/pedidos/$orderId",
+              params: { id: store.id, orderId },
             })
           }}
         />

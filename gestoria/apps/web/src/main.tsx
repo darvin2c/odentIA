@@ -23,6 +23,7 @@ import { CashPage } from "./caja"
 import { CatalogPage } from "./catalogo"
 import { CustomerPage, CustomersIndex, CustomersLayout } from "./clientes"
 import { PaymentMethodsPage } from "./cobros"
+import { OrderPageSkeleton } from "./components/skeletons/pedido"
 import { DeliveriesPage } from "./config-entregas"
 import { ConfigFrame, ConfigHomePage, StoreDataPage } from "./configuracion"
 import { AccountSupportRoute, PROFILE_PATH, ProfilePage, SUPPORT_PATH } from "./cuenta"
@@ -40,10 +41,11 @@ import { ApiError, SignedOut } from "./lib/api"
 import { startInstalledApp } from "./lib/avisos"
 import { customerSearch } from "./lib/clientes"
 import { authFetch, hasSession, safeNext } from "./lib/cuenta"
-import { FILTERS, type OrderFilter } from "./lib/pedidos"
 import { BrandPage } from "./marca"
 import { MercadoPagoReturnPage } from "./mercadopago-vuelta"
-import { OrdersPage } from "./pedidos"
+import { orderDrawerSearch } from "./pedido/cajon"
+import { OrderPage } from "./pedido/pagina"
+import { OrdersPage, ordersSearch } from "./pedidos"
 import { PlanPage } from "./plan"
 import { ProductPage } from "./producto"
 import { ReportsPage } from "./reportes"
@@ -127,9 +129,12 @@ const signedIn = createRoute({
 
 // La tienda y sus secciones: el menú del día (Inicio, Despachos, los pedidos, las clientas, el
 // catálogo y su producto, Caja, Reportes), y al pie Configuración y la Ayuda.
+// «?pedido=…&hacer=…» abre, en cualquier pantalla de la tienda, el cajón «pedido + lo que toca»
+// (`pedido/cajon.tsx`): Pedidos, la página del pedido, Inicio y Despachos lo usan igual.
 const storeRoute = createRoute({
   getParentRoute: () => signedIn,
   path: "/tiendas/$id",
+  validateSearch: orderDrawerSearch,
   component: StoreLayout,
 })
 
@@ -162,16 +167,19 @@ const customersRoute = createRoute({
 const storeChildren = [
   // Inicio (tableros 5 y 16): lo que le toca a cada rol y los primeros pasos de una tienda nueva.
   createRoute({ getParentRoute: () => storeRoute, path: "/", component: HomePage }),
+  // Pedidos: la lista con su etapa y sus filtros en la dirección («?vista=por_cobrar&dia=hoy»), y
+  // «?tetoca=1» abre «Te toca». Cada pedido tiene su página.
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/pedidos",
-    // «?pedido=…» abre ese pedido (desde Inicio, Despachos o la conversación de prueba);
-    // «?filtro=…» abre en ese filtro.
-    validateSearch: (s: Record<string, unknown>): { pedido?: string; filtro?: OrderFilter } => ({
-      ...(typeof s.pedido === "string" ? { pedido: s.pedido } : {}),
-      ...(FILTERS.some((f) => f.value === s.filtro) ? { filtro: s.filtro as OrderFilter } : {}),
-    }),
+    validateSearch: ordersSearch,
     component: OrdersPage,
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/pedidos/$orderId",
+    component: OrderPage,
+    pendingComponent: OrderPageSkeleton,
   }),
   // Despachos y Caja (entrega 3): qué sale, cuándo y quién lo lleva, y el efectivo del día.
   createRoute({ getParentRoute: () => storeRoute, path: "/despachos", component: DispatchPage }),

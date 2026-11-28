@@ -86,6 +86,10 @@ describe("volvió sin entregar (tablero 6)", () => {
     createdAt: "2026-11-25T19:05:00Z",
     actorName: "Kevin",
     byLink: false,
+    actor: "repartidor",
+    name: "Kevin",
+    step: null,
+    quote: null,
   })
 
   it("el 0142 no contestó y vuelve a salir: se dice el motivo hasta que sale otra vez", () => {

@@ -20,7 +20,6 @@ import {
   Truck,
 } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
-import { type DeliveryStep, DeliveryStepDialog } from "./entregas"
 import { api } from "./lib/api"
 import {
   byCourier,
@@ -35,8 +34,10 @@ import {
   wayText,
 } from "./lib/despachos"
 import { dayName, nextDay, storeToday } from "./lib/pedidos"
+import type { OrderAction } from "./lib/tetoca"
 import { money } from "./lib/tienda"
 import { agencySite } from "./lib/zonas"
+import { useOrderDrawer } from "./pedido/cajon"
 import { StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
@@ -241,8 +242,8 @@ function Section({
   )
 }
 
-/** Lo primero que toca con esa entrega, en un toque. */
-function primaryStep(d: Delivery): { step: DeliveryStep; label: string } | null {
+/** Lo primero que toca con esa entrega: su botón abre el cajón del pedido, donde se confirma. */
+function primaryStep(d: Delivery): { step: OrderAction; label: string } | null {
   const due = d.balance.dueCents
   if (d.state === "entregado") return null
   if (d.missed && !d.missed.resolved) return { step: "pasar", label: "Pasar a…" }
@@ -254,7 +255,8 @@ function primaryStep(d: Delivery): { step: DeliveryStep; label: string } | null 
 function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string }) {
   const { store } = useStoreContext()
   const navigate = useNavigate()
-  const [step, setStep] = useState<DeliveryStep | null>(null)
+  const drawer = useOrderDrawer()
+  const setStep = (step: OrderAction) => drawer.open(d.id, step)
   const charge = chargeOf(d.balance)
   const primary = primaryStep(d)
   const open = d.state === "por_salir" || d.state === "en_camino"
@@ -370,9 +372,8 @@ function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string
             <DropdownMenuItem
               onClick={() =>
                 void navigate({
-                  to: "/tiendas/$id/pedidos",
-                  params: { id: store.id },
-                  search: { pedido: d.id },
+                  to: "/tiendas/$id/pedidos/$orderId",
+                  params: { id: store.id, orderId: d.id },
                 })
               }
             >
@@ -381,7 +382,6 @@ function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <DeliveryStepDialog target={d} step={step} onClose={() => setStep(null)} />
     </li>
   )
 }

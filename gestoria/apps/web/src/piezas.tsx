@@ -1,6 +1,6 @@
 import { Badge, cn } from "@odentia/ui"
 import { useQuery } from "@tanstack/react-query"
-import { ImageOff } from "lucide-react"
+import { ImageOff, Maximize2 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { api } from "./lib/api"
 import { type OrderStep, STEP } from "./lib/pasos"
@@ -102,15 +102,20 @@ export function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** La captura (o el voucher) de un pago, que se abre en grande con un toque. */
+/**
+ * La captura (o el voucher) de un pago, que se abre entera en otra pestaña («Ampliar»). `thumb`, la
+ * miniatura del seguimiento; `large`, la imagen grande del cajón, a lo ancho de su columna.
+ */
 export function ReceiptImage({
   storeId,
   orderId,
   paymentId,
+  size = "default",
 }: {
   storeId: string
   orderId: string
   paymentId: string
+  size?: "default" | "thumb" | "large"
 }) {
   const blob = useQuery({
     queryKey: ["captura", storeId, paymentId],
@@ -133,11 +138,35 @@ export function ReceiptImage({
         <ImageOff className="size-4" aria-hidden /> No se pudo abrir la captura
       </span>
     )
+  const box = {
+    default: "max-h-64",
+    thumb: "max-h-44 w-32",
+    large: "max-h-[28rem] w-full",
+  }[size]
   return url ? (
-    <a href={url} target="_blank" rel="noreferrer" className="block w-fit">
-      <img src={url} alt="Captura del pago" className="max-h-64 rounded-lg border object-contain" />
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      aria-label="Ampliar la captura del pago"
+      className="relative block w-fit max-w-full rounded-lg focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+    >
+      <img
+        src={url}
+        alt="Captura del pago"
+        className={cn("rounded-lg border bg-muted object-contain", box)}
+      />
+      <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-foreground/70 px-2 py-0.5 text-xs font-medium text-background">
+        <Maximize2 aria-hidden className="size-3" />
+        Ampliar
+      </span>
     </a>
   ) : (
-    <span className="block h-24 w-40 animate-pulse rounded-lg bg-muted" />
+    <span
+      className={cn(
+        "block animate-pulse rounded-lg bg-muted",
+        size === "large" ? "h-72 w-full" : size === "thumb" ? "h-44 w-32" : "h-24 w-40",
+      )}
+    />
   )
 }

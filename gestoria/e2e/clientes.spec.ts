@@ -220,8 +220,9 @@ test("Clientes: una persona dice que es la misma clienta, la ficha junta todo y 
   await page.setViewportSize(DESKTOP)
   await repeat.getByRole("button", { name: "Anotar pedido" }).click()
   await expect(page.getByText(`Pedido ${next} anotado`)).toBeVisible()
-  await expect(page).toHaveURL(/\/pedidos\?pedido=/)
-  await page.getByRole("link", { name: "Ver su ficha" }).click()
+  // El pedido anotado se abre en su página, con su clienta.
+  await expect(page).toHaveURL(/\/pedidos\/[0-9a-f-]+$/)
+  await page.getByRole("link", { name: "Su ficha" }).click()
   await expect(purchases.getByText("3 pedidos", { exact: true })).toBeVisible()
 
   // «Separar»: vuelve a ser otra ficha, con su pedido, y no se vuelve a sugerir.

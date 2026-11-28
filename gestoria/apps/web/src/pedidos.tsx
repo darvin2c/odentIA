@@ -1,53 +1,52 @@
 import {
   Badge,
   Button,
-  Field,
+  cn,
   FieldDescription,
   FieldGroup,
-  FieldLabel,
   FieldLegend,
   FieldSet,
-  Input,
   toast,
+  useIsMobile,
 } from "@odentia/ui"
-import { Textarea } from "@odentia/ui/components/textarea"
 import {
   addSubmitErrors,
-  ConfirmDialog,
   clearSubmitErrors,
+  DataTable,
+  DataTableSkeleton,
   DatePickerButton,
   DetailDrawer,
   EmptyState,
   ErrorState,
+  FilterBar,
+  type FilterDef,
   FormDrawer,
   PersonAvatar,
   RadioChips,
-  SubmitButton,
+  TaskCard,
   useAppForm,
   useFormSurface,
   ViewTabs,
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useSearch } from "@tanstack/react-router"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useNavigate, useSearch } from "@tanstack/react-router"
+import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import {
-  CalendarClock,
-  Copy,
-  Link2,
-  PackageCheck,
-  PackageX,
-  Pencil,
+  Banknote,
+  CalendarDays,
+  Check,
+  MessageCircle,
   Plus,
   ReceiptText,
+  Sparkles,
   Trash2,
   Truck,
   UserRound,
 } from "lucide-react"
-import { type ReactNode, useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { z } from "zod"
-import { ExchangeAction, ExchangeLinks, RefundAction, RefundLines, ReturnLines } from "./cambios"
 import { MoneyInput } from "./campos"
-import { type DeliveryStep, DeliveryStepDialog, targetOf } from "./entregas"
 import { api } from "./lib/api"
 import {
   CUSTOMER_KEY,
@@ -56,206 +55,592 @@ import {
   channelsText,
   purchasesText,
 } from "./lib/clientes"
-import { HOME_KEY } from "./lib/inicio"
+import { HOME_KEY, type OrderToDo } from "./lib/inicio"
+import { STEP } from "./lib/pasos"
 import {
   CHANNELS,
   type ChangePreview,
   dayName,
-  FILTERS,
-  missedReason,
-  NOT_SHIPPED,
   type OrderChannel,
   type OrderDetail,
-  type OrderFilter,
+  type OrderFacet,
   type OrderList,
-  type OrderPayment,
   type OrderRow,
+  type OrderView,
   type Quote,
   type SellableVariant,
   storeToday,
-  when,
+  VIEWS,
 } from "./lib/pedidos"
+import { type OrderAction, taskOf } from "./lib/tetoca"
 import { type DeliveryMethod, money, moneyInput, type PaymentMethod, readMoney } from "./lib/tienda"
-import { agencySite } from "./lib/zonas"
-import { Photo, ReceiptImage, StepBadge, shrinkPhoto } from "./piezas"
+import { NOTICE_HELP, NOTICE_LABEL, NoticeText } from "./pedido/aviso"
+import { useOrder, useOrderDrawer } from "./pedido/cajon"
+import { Row } from "./pedido/partes"
+import { Photo, StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
- * «Pedidos» (lienzo B, tablero 5): qué falta cobrar y qué sale hoy. Una lista con filtros por
- * estado; cada fila abre su pedido, con lo que toca hacer según su estado: cobrar (link de
- * pago, captura que confirma una persona o al recibir), salir, entregar o anular con motivo.
- * «Anotar un pedido» es para la venta que llega por otro lado. Los avisos al cliente quedan
- * escritos en el pedido: salen cuando se conecte WhatsApp.
+ * Pedidos (lienzo de Pedidos, tableros 4 y 6; decisiones 3, 11, 14 y 32): la lista de los pedidos
+ * por etapa, con sus filtros en la dirección y sin tarjetas de cifras. Lo que necesita a una
+ * persona va en «Te toca · N», en el encabezado (en el celular, bajo el título): abre las tarjetas
+ * de dos filas y cada una abre el cajón de su pedido; al cerrarlo, vuelve a «Te toca». Tocar una
+ * fila abre la página del pedido; el botón de una fila abre el cajón, donde se confirma.
  *
- * Un pedido acepta varios pagos, cada uno con su medio; lo que falta cobrar lo dice el servidor
- * (el mismo saldo en el pedido, la lista y Reportes). «Hoy» es el de la tienda, con su hora.
- *
- * Un pedido se corrige sin anularlo: «Cambiar» (productos, entrega, dirección y día, con su
- * número y sus pagos), «No se entregó» y «Pasar a…». La confirmación de una captura se deshace
- * con su motivo.
+ * Las etapas, los filtros y cuántos hay en cada uno los cuenta el servidor (`listOrders`, con las
+ * definiciones de `apps/api/src/pasos.ts` que usa también Despachos). La pantalla no cuenta nada.
+ * «Anotar un pedido» es para la venta que llega por otro lado.
  */
 
 export const ORDERS_KEY = (storeId: string) => ["pedidos", storeId]
 
-function lineSummary(lines: OrderRow["lines"]): string {
+/** La búsqueda de la lista, para volver a ella como estaba («Volver a Pedidos»). */
+let lastListSearch: Record<string, string> = {}
+export const ordersListSearch = () => lastListSearch
+
+const LIST_KEYS = ["vista", "dia", "canal", "origen", "rep", "cobro", "q"] as const
+
+/** Lo que la lista lee de la dirección (`validateSearch` de la ruta). */
+export function ordersSearch(search: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const key of [...LIST_KEYS, "tetoca", "filtro"] as const) {
+    const value = search[key]
+    // Lo que se escribe solo con números («0164» o «164») puede llegar como número.
+    if ((typeof value === "string" && value) || typeof value === "number") out[key] = String(value)
+  }
+  // La lista de antes abría por estado (`?filtro=`): las que existen pasan a su etapa.
+  const before: Record<string, OrderView> = {
+    por_pagar: "por_cobrar",
+    por_confirmar: "por_cobrar",
+    para_entregar: "por_preparar",
+    hoy: "por_preparar",
+    entregados: "entregados",
+    anulados: "anulados",
+  }
+  if (out.filtro && !out.vista && before[out.filtro]) out.vista = before[out.filtro] as string
+  delete out.filtro
+  if (out.vista && !VIEWS.some((v) => v.value === out.vista)) delete out.vista
+  return out
+}
+
+/** «Sandalia de tiras dorado · 38 + 1 más». */
+function lineSummary(
+  lines: Pick<OrderRow["lines"][number], "productName" | "variantName" | "quantity" | "gift">[],
+): string {
   const sold = lines.filter((l) => !l.gift)
   const first = sold[0] ?? lines[0]
   if (!first) return ""
-  const text = `${first.productName} ${first.variantName === "Única" ? "" : `· ${first.variantName}`}${first.quantity > 1 ? `, ${first.quantity} unidades` : ""}`
-  return lines.length > 1 ? `${text} y ${lines.length - 1} más` : text
+  const text = `${first.productName}${first.variantName === "Única" ? "" : ` ${first.variantName}`}${first.quantity > 1 ? ` × ${first.quantity}` : ""}`
+  return sold.length > 1 ? `${text} + ${sold.length - 1} más` : text
+}
+
+/** «Vie 28 · 2 a 6 p. m. · Kevin», «Shalom · N.º 77812», «Lo recoge en la tienda». */
+export function deliveryText(
+  order: Pick<
+    OrderRow,
+    "deliveryType" | "agency" | "tracking" | "deliverOn" | "slot" | "courierName"
+  >,
+  today: string,
+): string {
+  if (order.deliveryType === "ParcelService")
+    return [order.agency ?? "Por agencia", order.tracking ? `N.º ${order.tracking}` : null]
+      .filter(Boolean)
+      .join(" · ")
+  const day = order.deliverOn
+    ? dayName(order.deliverOn, today).replace(/^./, (c) => c.toUpperCase())
+    : "Sin día"
+  if (order.deliveryType === "OnSitePickup") return `${day} · lo recoge en la tienda`
+  return [day, order.slot?.label, order.courierName ?? "sin repartidor"].filter(Boolean).join(" · ")
+}
+
+/** El cobro de la fila: el total y «pagado», «al recibir» o «falta S/ …», del saldo único. */
+function Charge({ order }: { order: OrderRow }) {
+  const { store } = useStoreContext()
+  const m = (cents: number) => money(cents, store.currency)
+  if (order.step === "anulado" || order.charge === null)
+    return <span className="text-muted-foreground">—</span>
+  return (
+    <span className="whitespace-nowrap tabular-nums">
+      {m(order.totalCents)}{" "}
+      {order.charge === "pagado" ? (
+        <span className="text-success">· pagado</span>
+      ) : order.charge === "al_recibir" && order.balance.confirmedCents === 0 ? (
+        <span className="text-muted-foreground">· al recibir</span>
+      ) : (
+        <span className="text-warning">
+          · falta {m(order.balance.dueCents || order.balance.pendingCents)}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** El botón de lo que toca en una fila: abre el cajón del pedido, nunca actúa solo. */
+function TaskButton({ order, row }: { order: OrderRow; row?: boolean }) {
+  const { store } = useStoreContext()
+  const drawer = useOrderDrawer()
+  const today = storeToday(store.timeZone)
+  if (!order.toDo) return null
+  const task = taskOf(order.toDo, (c) => money(c, store.currency), today)
+  const button = (
+    <Button
+      size={row ? "default" : "sm"}
+      className={cn("shrink-0 whitespace-nowrap", row && "min-h-11")}
+      aria-label={`${task.button}: ${order.customerName}, pedido ${order.number}`}
+      onClick={(event) => {
+        event.stopPropagation()
+        drawer.open(order.id, task.action ?? undefined)
+      }}
+    >
+      {task.button}
+    </Button>
+  )
+  if (!row) return button
+  return (
+    <span className="mt-1 flex items-center gap-2 rounded-lg bg-warning-soft/60 px-2 py-1.5 text-xs font-normal">
+      <span className="min-w-0 flex-1 leading-snug">{task.text}</span>
+      {button}
+    </span>
+  )
 }
 
 export function OrdersPage() {
   const { store } = useStoreContext()
-  // «?pedido=…» llega desde la conversación de prueba: abre ese pedido. «?filtro=…» abre en ese
-  // filtro.
-  const search = useSearch({ strict: false }) as { pedido?: string; filtro?: OrderFilter }
-  const [filter, setFilter] = useState<OrderFilter>(search.filtro ?? "abiertos")
-  const [open, setOpen] = useState<string | null>(search.pedido ?? null)
-  useEffect(() => {
-    if (search.pedido) setOpen(search.pedido)
-  }, [search.pedido])
-  useEffect(() => {
-    if (search.filtro) setFilter(search.filtro)
-  }, [search.filtro])
+  const isMobile = useIsMobile()
+  const navigate = useNavigate()
+  const drawer = useOrderDrawer()
+  const raw = useSearch({ strict: false }) as Record<string, unknown>
+  const search = ordersSearch(raw)
+  const view = (search.vista as OrderView | undefined) ?? "abiertos"
   const [adding, setAdding] = useState(false)
+  const query = new URLSearchParams({ vista: view })
+  for (const key of LIST_KEYS)
+    if (key !== "vista" && search[key]) query.set(key, search[key] as string)
   const list = useQuery({
-    queryKey: [...ORDERS_KEY(store.id), filter],
-    queryFn: () => api<OrderList>(`/api/tiendas/${store.id}/pedidos?filtro=${filter}`),
+    queryKey: [...ORDERS_KEY(store.id), query.toString()],
+    queryFn: () => api<OrderList>(`/api/tiendas/${store.id}/pedidos?${query.toString()}`),
+    placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   })
-  // El día de la tienda: «hoy», «mañana» o «ayer» se cuentan con su hora, no con la del equipo.
+  // «Volver a Pedidos» desde la página del pedido regresa a la lista como estaba.
+  const listKey = query.toString()
+  useEffect(() => {
+    lastListSearch = Object.fromEntries(new URLSearchParams(listKey))
+    if (lastListSearch.vista === "abiertos") delete lastListSearch.vista
+  }, [listKey])
   const today = list.data?.today ?? storeToday(store.timeZone)
   const orders = list.data?.orders ?? []
-  const counts = list.data?.counts
+  const toDo = list.data?.toDo ?? []
+  const facets = list.data?.facets ?? {}
+  const views = list.data?.views
+  const setSearch = (patch: Record<string, string | undefined>, replace = false) =>
+    void navigate({
+      to: ".",
+      replace,
+      search: (previous: Record<string, unknown>) => {
+        const next = { ...previous }
+        for (const [key, value] of Object.entries(patch))
+          if (value === undefined) delete next[key]
+          else next[key] = value
+        return next
+      },
+    } as Parameters<typeof navigate>[0])
+  const teToca = search.tetoca === "si" && !raw.pedido
+  const count = (facet: OrderFacet, value: string) =>
+    facets[facet]?.find((o) => o.value === value)?.count
+  const options = (facet: OrderFacet, labels: Record<string, string>) =>
+    (facets[facet] ?? Object.keys(labels).map((value) => ({ value, count: undefined }))).map(
+      (o) => ({
+        value: o.value,
+        label: ("label" in o && o.label) || labels[o.value] || o.value,
+        count: o.count,
+      }),
+    )
+  const filters: FilterDef[] = [
+    {
+      key: "dia",
+      label: "Día",
+      icon: CalendarDays,
+      type: "select",
+      options: options("dia", DAY_LABELS),
+    },
+    {
+      key: "rep",
+      label: "Repartidor",
+      icon: Truck,
+      type: "select",
+      options: options("rep", REP_LABELS),
+    },
+    {
+      key: "cobro",
+      label: "Cobro",
+      icon: Banknote,
+      type: "select",
+      options: options("cobro", CHARGE_LABELS),
+    },
+    {
+      key: "canal",
+      label: "Canal",
+      icon: MessageCircle,
+      type: "select",
+      options: options("canal", CHANNEL_LABELS),
+      placement: "overflow",
+    },
+    {
+      key: "origen",
+      label: "Origen",
+      icon: Sparkles,
+      type: "select",
+      options: options("origen", ORIGIN_LABELS),
+      placement: "overflow",
+    },
+  ]
+  const columns = useMemo<ColumnDef<OrderRow>[]>(
+    () => [
+      {
+        id: "foto",
+        header: "Foto",
+        // En el celular la foto va dentro de la tarjeta (el título), no aparte.
+        meta: { view: isMobile ? { tableOnly: true } : { role: "media" } },
+        cell: ({ row }) => (
+          <Photo storeId={store.id} photoId={row.original.photoId} alt="" className="size-12" />
+        ),
+      },
+      {
+        id: "pedido",
+        header: "Pedido",
+        meta: { view: { role: "title" } },
+        cell: ({ row }) => {
+          const o = row.original
+          // En el celular, la tarjeta entera va en el título: la foto al lado y, debajo, la etapa,
+          // el cobro, la entrega y, si algo toca, lo que toca con su botón.
+          if (isMobile)
+            return (
+              <span className="flex min-w-0 items-start gap-3">
+                <Photo storeId={store.id} photoId={o.photoId} alt="" className="size-12" />
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="truncate font-semibold">
+                    {o.number} · {o.customerName}
+                  </span>
+                  <span className="truncate text-xs font-normal text-muted-foreground">
+                    {lineSummary(o.lines)}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <StepBadge step={o.step} />
+                    <span className="text-sm font-normal">
+                      <Charge order={o} />
+                    </span>
+                  </span>
+                  {o.step !== "anulado" ? (
+                    <span className="truncate text-xs font-normal text-muted-foreground">
+                      {deliveryText(o, today)}
+                    </span>
+                  ) : null}
+                  <TaskButton order={o} row />
+                </span>
+              </span>
+            )
+          return (
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate font-semibold">
+                {o.number} · {o.customerName}
+                {o.test ? (
+                  <Badge variant="outline" className="ml-2">
+                    Prueba
+                  </Badge>
+                ) : null}
+              </span>
+              <span className="truncate text-xs text-muted-foreground">
+                {lineSummary(o.lines)}
+                {o.exchangeOf ? ` · cambio del ${o.exchangeOf}` : ""}
+              </span>
+            </span>
+          )
+        },
+      },
+      {
+        id: "estado",
+        header: "Estado",
+        meta: { view: { primary: true, tableOnly: isMobile } },
+        cell: ({ row }) => <StepBadge step={row.original.step} />,
+      },
+      {
+        id: "toca",
+        header: "Te toca",
+        meta: { view: { tableOnly: true } },
+        cell: ({ row }) => <TaskButton order={row.original} />,
+      },
+      {
+        id: "cobro",
+        header: "Cobro",
+        meta: { view: { primary: true, tableOnly: isMobile } },
+        cell: ({ row }) => <Charge order={row.original} />,
+      },
+      {
+        id: "entrega",
+        header: "Entrega",
+        meta: { view: { primary: true, tableOnly: isMobile } },
+        cell: ({ row }) => (
+          <span className="truncate text-sm">
+            {row.original.step === "anulado" ? "—" : deliveryText(row.original, today)}
+          </span>
+        ),
+      },
+    ],
+    [isMobile, store.id, today],
+  )
+  const table = useReactTable({ data: orders, columns, getCoreRowModel: getCoreRowModel() })
+  const filtered = LIST_KEYS.some((key) => key !== "vista" && search[key])
+  const open = (id: string) =>
+    void navigate({ to: "/tiendas/$id/pedidos/$orderId", params: { id: store.id, orderId: id } })
+  const teTocaButton = toDo.length
+    ? {
+        label: `Te toca · ${toDo.length}`,
+        icon: <UserRound aria-hidden />,
+        onClick: () => setSearch({ tetoca: "si" }),
+      }
+    : undefined
+  const subtitle = views
+    ? `${views.abiertos} abiertos · ${count("dia", "hoy") ?? 0} salen hoy`
+    : null
 
   return (
     <>
       <StoreHeader
         title="Pedidos"
-        subtitle="Qué falta cobrar y qué sale hoy."
+        subtitle={
+          isMobile && teTocaButton ? (
+            <span className="flex items-center justify-between gap-3">
+              <span>{subtitle}</span>
+              <Button className="min-h-11 shrink-0 px-4" onClick={teTocaButton.onClick}>
+                {teTocaButton.icon}
+                {teTocaButton.label}
+              </Button>
+            </span>
+          ) : (
+            subtitle
+          )
+        }
         primary={{
           label: "Anotar un pedido",
           icon: <Plus aria-hidden />,
           onClick: () => setAdding(true),
         }}
+        secondary={isMobile ? undefined : teTocaButton}
+        menu={[
+          {
+            label: "Ir a Despachos",
+            icon: <Truck aria-hidden />,
+            onSelect: () =>
+              void navigate({ to: "/tiendas/$id/despachos", params: { id: store.id } }),
+          },
+        ]}
       />
-      <ViewTabs
-        label="Qué pedidos ver"
-        value={filter}
-        onValueChange={setFilter}
-        options={FILTERS.map((f) => ({
-          ...f,
-          count:
-            counts && !["entregados", "anulados"].includes(f.value) ? counts[f.value] : undefined,
-        }))}
-      />
-      {list.isPending ? <p className="text-sm text-muted-foreground">Cargando pedidos…</p> : null}
-      {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
-      {list.data && orders.length === 0 ? (
-        <EmptyState
-          icon={filter === "hoy" ? Truck : ReceiptText}
-          title={
-            filter === "hoy"
-              ? "Nada para entregar hoy"
-              : filter === "por_confirmar"
-                ? "No hay pagos por confirmar"
-                : "No hay pedidos aquí"
-          }
-          description={
-            filter === "abiertos"
-              ? "Los pedidos que arma Sofi en la conversación aparecerán aquí. Mientras tanto, anota la venta que te llega por otro lado."
-              : "Cambia de filtro para ver los demás."
-          }
+      <div className="flex flex-col gap-3">
+        <ViewTabs
+          label="Qué pedidos ver"
+          value={view}
+          onValueChange={(next) => setSearch({ vista: next === "abiertos" ? undefined : next })}
+          options={VIEWS.map((v) => ({ ...v, count: views?.[v.value] }))}
+        />
+        <FilterBar
+          filters={filters}
+          sortOptions={[]}
+          searchLabel="Buscar en pedidos"
+          searchPlaceholder="Nombre, número o teléfono"
+          searchPending={list.isFetching && !list.isPending}
+          resetKeys={["dia", "rep", "cobro", "canal", "origen", "q"]}
+        />
+        {list.isPending ? <OrdersSkeleton /> : null}
+        {list.isError ? (
+          <ErrorState error={list.error} onRetry={() => void list.refetch()} />
+        ) : null}
+        {list.data && orders.length === 0 ? (
+          <EmptyState
+            icon={ReceiptText}
+            title={filtered ? "No hay pedidos con estos filtros" : "No hay pedidos aquí"}
+            description={
+              filtered
+                ? "Quita un filtro o usa «Limpiar» para ver los demás."
+                : view === "abiertos"
+                  ? "Los pedidos que arma Sofi en la conversación aparecerán aquí. Mientras tanto, anota la venta que te llega por otro lado."
+                  : "Cambia de pestaña para ver los demás."
+            }
+          />
+        ) : null}
+        {orders.length > 0 ? (
+          <DataTable
+            table={table}
+            onRowClick={(o) => open(o.id)}
+            isFetching={list.isFetching && !list.isPending}
+          />
+        ) : null}
+      </div>
+      {teToca ? (
+        <ToDoDrawer
+          items={toDo}
+          today={today}
+          onClose={() => setSearch({ tetoca: undefined }, true)}
+          onOpen={(item, action) => drawer.open(item.orderId, action)}
         />
       ) : null}
-      {orders.length > 0 ? (
-        // La tabla pide su ancho, no el de la ventana: con la Ayuda abierta al lado, si no cabe,
-        // pasa a tarjetas.
-        <div className="@container elevated overflow-hidden rounded-xl border bg-card">
-          <div className="hidden grid-cols-[3.5rem_minmax(0,1.1fr)_minmax(0,1.8fr)_5.5rem_minmax(0,1fr)_minmax(0,1fr)_9.5rem] gap-4 border-b bg-surface-muted px-4 py-2.5 text-xs font-semibold text-muted-foreground @3xl:grid">
-            <span>Pedido</span>
-            <span>Cliente</span>
-            <span>Productos</span>
-            <span className="text-right">Total</span>
-            <span>Pago</span>
-            <span>Entrega</span>
-            <span>Estado</span>
-          </div>
-          <ul className="flex flex-col divide-y">
-            {orders.map((order) => (
-              <li key={order.id}>
-                <button
-                  type="button"
-                  onClick={() => setOpen(order.id)}
-                  className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset @3xl:grid-cols-[3.5rem_minmax(0,1.1fr)_minmax(0,1.8fr)_5.5rem_minmax(0,1fr)_minmax(0,1fr)_9.5rem] @3xl:items-center"
-                >
-                  <span className="hidden font-mono text-sm tabular-nums @3xl:block">
-                    {order.number}
-                  </span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate font-semibold">
-                      <span className="font-mono font-normal text-muted-foreground @3xl:hidden">
-                        {order.number} ·{" "}
-                      </span>
-                      {order.customerName}
-                    </span>
-                    <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      {CHANNELS[order.channel].replace(/ \(.*\)$/, "")}
-                      {order.bySofi ? " · lo armó Sofi" : ""}
-                      {order.exchangeOf ? ` · cambio del ${order.exchangeOf}` : ""}
-                      {order.test ? <Badge variant="outline">Prueba</Badge> : null}
-                    </span>
-                  </span>
-                  <span className="col-start-1 min-w-0 text-sm @3xl:col-start-auto @3xl:line-clamp-2">
-                    {lineSummary(order.lines)}
-                  </span>
-                  <span className="col-start-2 row-start-1 flex flex-col text-right tabular-nums @3xl:col-start-auto @3xl:row-start-auto">
-                    <span className="font-semibold">{money(order.totalCents, store.currency)}</span>
-                    {order.balance.dueCents > 0 && order.balance.dueCents < order.totalCents ? (
-                      <span className="text-xs text-warning">
-                        falta {money(order.balance.dueCents, store.currency)}
-                      </span>
-                    ) : order.balance.overCents > 0 ? (
-                      <span className="text-xs text-warning">
-                        falta devolver {money(order.balance.overCents, store.currency)}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="col-start-1 min-w-0 text-sm @3xl:col-start-auto">
-                    {order.paymentName}
-                    {order.confirmedBy ? (
-                      <span className="text-muted-foreground">
-                        {" "}
-                        · confirmado por {order.confirmedBy}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="col-start-1 min-w-0 text-sm text-muted-foreground @3xl:col-start-auto">
-                    {order.deliveryName}
-                    {order.deliverOn ? ` · ${dayName(order.deliverOn, today)}` : ""}
-                  </span>
-                  <span className="col-start-2 row-start-2 justify-self-end @3xl:col-start-auto @3xl:row-start-auto @3xl:justify-self-start">
-                    <StepBadge step={order.step} />
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {/* Otro pedido es otra superficie: lo tocado en el anterior no viaja al nuevo. */}
-      {open ? <OrderSheet key={open} orderId={open} onClose={() => setOpen(null)} /> : null}
       {adding ? (
         <NewOrderSheet
           onClose={() => setAdding(false)}
           onCreated={(id) => {
             setAdding(false)
-            setOpen(id)
+            open(id)
           }}
         />
       ) : null}
     </>
+  )
+}
+
+const DAY_LABELS: Record<string, string> = {
+  hoy: "Sale hoy",
+  manana: "Sale mañana",
+  antes: "Días pasados",
+  despues: "Más adelante",
+  sin: "Sin día",
+}
+const REP_LABELS: Record<string, string> = { agencia: "Por agencia", sin: "Sin repartidor" }
+const CHARGE_LABELS: Record<string, string> = {
+  al_recibir: "Al recibir",
+  pagado: "Pagado",
+  falta: "Falta cobrar",
+}
+const CHANNEL_LABELS: Record<string, string> = {
+  whatsapp: "WhatsApp",
+  instagram: "Instagram",
+  messenger: "Messenger",
+  otro: "Otro",
+}
+const ORIGIN_LABELS: Record<string, string> = { sofi: "Sofi", equipo: "El equipo" }
+
+/** El esqueleto de la lista: la misma tabla, mientras llegan los pedidos. */
+function OrdersSkeleton() {
+  return <DataTableSkeleton columnCount={5} rowCount={8} label="Cargando pedidos" />
+}
+
+/**
+ * «Te toca · N» de Pedidos: las tarjetas de dos filas (`TaskCard`), una por pedido. Cada una abre
+ * el cajón de su pedido; al cerrarlo, se vuelve aquí con la siguiente.
+ */
+function ToDoDrawer({
+  items,
+  today,
+  onClose,
+  onOpen,
+}: {
+  items: OrderToDo[]
+  today: string
+  onClose: () => void
+  onOpen: (item: OrderToDo, action: OrderAction | undefined) => void
+}) {
+  return (
+    <DetailDrawer
+      open
+      dock={false}
+      size="lg"
+      onClose={onClose}
+      title={`Te toca · ${items.length}`}
+      description="Lo que necesita a una persona. Lo demás avanza solo. Cada tarjeta abre su pedido con lo que toca."
+    >
+      <ToDoCards items={items} today={today} onOpen={onOpen} />
+    </DetailDrawer>
+  )
+}
+
+/** Las tarjetas de «Te toca» de los pedidos: las mismas en Inicio y en Pedidos. */
+export function ToDoCards({
+  items,
+  today,
+  onOpen,
+  className,
+}: {
+  items: OrderToDo[]
+  today: string
+  onOpen: (item: OrderToDo, action: OrderAction | undefined) => void
+  className?: string
+}) {
+  const { store } = useStoreContext()
+  const m = (cents: number) => money(cents, store.currency)
+  if (items.length === 0)
+    return (
+      <p className="flex items-center gap-2 rounded-2xl bg-success-soft px-4 py-3 text-sm text-success">
+        <Check aria-hidden className="size-4" />
+        Nada te espera. Lo demás avanza solo.
+      </p>
+    )
+  return (
+    <ul className={cn("grid gap-3", className)}>
+      {items.map((item) => (
+        <ToDoCard
+          key={`${item.kind}-${item.orderId}`}
+          item={item}
+          task={taskOf(item, m, today)}
+          today={today}
+          onOpen={onOpen}
+        />
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * Una tarjeta de «Te toca»: arriba el pedido (la foto, la etapa y el cobro, lo que lleva y la
+ * entrega), abajo lo que toca con su botón. Pide el pedido, que queda listo para su cajón.
+ */
+function ToDoCard({
+  item,
+  task,
+  today,
+  onOpen,
+}: {
+  item: OrderToDo
+  task: ReturnType<typeof taskOf>
+  today: string
+  onOpen: (item: OrderToDo, action: OrderAction | undefined) => void
+}) {
+  const { store } = useStoreContext()
+  const order = useOrder(item.orderId).data
+  const m = (cents: number) => money(cents, store.currency)
+  return (
+    <TaskCard
+      title={item.customer}
+      reference={item.number}
+      media={
+        <Photo
+          storeId={store.id}
+          photoId={order?.lines[0]?.photoId ?? null}
+          alt=""
+          className="size-12"
+        />
+      }
+      status={
+        order ? (
+          <>
+            <StepBadge step={order.step} />
+            {order.balance.paid ? (
+              <span className="font-medium text-success">Pagado</span>
+            ) : order.balance.dueCents > 0 ? (
+              <span className="font-medium text-warning">
+                {order.paymentCollection === "al_recibir" && order.balance.confirmedCents === 0
+                  ? "Al recibir"
+                  : "Falta"}{" "}
+                {m(order.balance.dueCents)}
+              </span>
+            ) : null}
+          </>
+        ) : undefined
+      }
+      details={order ? [lineSummary(order.lines), deliveryText(order, today)] : []}
+      task={task.text}
+      actionLabel={task.button}
+      label={`${item.customer}, pedido ${item.number}${order ? `: ${STEP[order.step].label}` : ""}`}
+      onOpen={() => onOpen(item, task.action ?? undefined)}
+    />
   )
 }
 
@@ -271,8 +656,9 @@ export function useOrderAction(storeId: string, orderId: string, onDone?: () => 
       }),
     onSuccess: async (data, vars) => {
       queryClient.setQueryData(["pedido", storeId, orderId], data.order)
-      // La lista y lo que le toca a cada uno en Inicio.
+      // El pedido (con lo que le toca a quien mira), la lista y lo que le toca a cada uno en Inicio.
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["pedido", storeId, orderId] }),
         queryClient.invalidateQueries({ queryKey: ORDERS_KEY(storeId) }),
         queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
       ])
@@ -280,1110 +666,6 @@ export function useOrderAction(storeId: string, orderId: string, onDone?: () => 
       onDone?.()
     },
   })
-}
-
-/** El pedido abierto, al lado: sus datos, sus pagos con su captura y lo que se puede hacer. */
-export function OrderSheet({ orderId, onClose }: { orderId: string; onClose: () => void }) {
-  const { store } = useStoreContext()
-  const detail = useQuery({
-    queryKey: ["pedido", store.id, orderId],
-    queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}`)).order,
-  })
-  const order = detail.data
-  return (
-    <DetailDrawer
-      open
-      size="xl"
-      title={order ? `Pedido ${order.number} · ${order.customerName}` : "Pedido"}
-      headerContent={
-        order ? (
-          <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <StepBadge step={order.step} />
-            {order.test ? <Badge variant="outline">Prueba</Badge> : null}
-            <span>
-              {CHANNELS[order.channel].replace(/ \(.*\)$/, "")} · anotado el {when(order.createdAt)}
-              {order.bySofi ? " · lo armó Sofi" : ""}
-            </span>
-          </span>
-        ) : null
-      }
-      isLoading={detail.isPending}
-      onClose={onClose}
-    >
-      {detail.isError ? (
-        <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
-      ) : null}
-      {order ? <OrderBody order={order} /> : null}
-    </DetailDrawer>
-  )
-}
-
-function Block({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-2 border-t py-4 first:border-t-0">
-      <h3 id={id} className="text-sm font-semibold">
-        {title}
-      </h3>
-      {children}
-    </section>
-  )
-}
-
-export function Row({
-  label,
-  children,
-  strong,
-}: {
-  label: ReactNode
-  children: ReactNode
-  strong?: boolean
-}) {
-  return (
-    <div className={`flex justify-between gap-4 text-sm ${strong ? "font-semibold" : ""}`}>
-      <span className={strong ? "" : "text-muted-foreground"}>{label}</span>
-      <span className="text-right tabular-nums">{children}</span>
-    </div>
-  )
-}
-
-function OrderBody({ order }: { order: OrderDetail }) {
-  const { store } = useStoreContext()
-  const can = (p: string) => store.permissions.includes(p)
-  const cur = store.currency
-  const absorbed = order.deliveryListCents - order.deliveryCents
-  const open = !["entregado", "anulado"].includes(order.state)
-  // Con dinero devuelto, el pedido ya no se anula (lo devuelto salió de la caja).
-  const cancelAllowed =
-    open && order.refunds.length === 0 && (!order.moneyIn || can("pagos.confirmar"))
-  const notShipped = NOT_SHIPPED.includes(order.state)
-  const [changing, setChanging] = useState(false)
-  const { balance } = order
-  // Un cambio (tablero 17): lo que vuelve se descuenta; un total bajo cero es lo que se devuelve.
-  const exchange = order.exchangeOf !== null
-
-  return (
-    <div className="flex flex-col">
-      <NextStep order={order} />
-      <ExchangeLinks order={order} />
-      {order.state === "entregado" && order.returnable.length > 0 && can("ventas.atender") ? (
-        <ExchangeAction order={order} />
-      ) : null}
-      {notShipped && !exchange && can("ventas.atender") ? (
-        <div className="flex flex-wrap gap-2 pb-2">
-          <Button variant="outline" onClick={() => setChanging(true)}>
-            <Pencil aria-hidden />
-            Cambiar
-          </Button>
-        </div>
-      ) : null}
-      {changing ? (
-        <NewOrderSheet
-          editing={order}
-          onClose={() => setChanging(false)}
-          onCreated={() => setChanging(false)}
-        />
-      ) : null}
-      <Block title="Productos">
-        <ul className="flex flex-col gap-3">
-          {order.lines.map((line) => (
-            <li key={line.id} className="flex items-center gap-3">
-              <Photo storeId={store.id} photoId={line.photoId} alt="" className="size-10" />
-              <div className="flex min-w-0 flex-1 flex-col text-sm">
-                <span className="truncate font-medium">
-                  {line.productName}
-                  {line.variantName === "Única" ? "" : ` · ${line.variantName}`}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {line.quantity} × {line.gift ? "regalo" : money(line.unitCents, cur)}
-                  {!line.gift && line.unitCents < line.listUnitCents
-                    ? ` (lista ${money(line.listUnitCents, cur)})`
-                    : ""}
-                  {" · "}
-                  {line.sku}
-                </span>
-              </div>
-              <span className="text-sm tabular-nums">
-                {line.gift ? "—" : money(line.unitCents * line.quantity, cur)}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {order.lines.length === 0 && exchange ? (
-          <p className="text-sm text-muted-foreground">Es una devolución: no se lleva nada.</p>
-        ) : null}
-        <ReturnLines order={order} />
-        <div className="mt-1 flex flex-col gap-1 border-t pt-2">
-          <Row label="Productos">{money(order.subtotalCents, cur)}</Row>
-          {exchange ? <Row label="Vuelve">− {money(order.returnCreditCents, cur)}</Row> : null}
-          <Row
-            label={`${exchange ? "Envío del cambio" : "Envío"} · ${order.deliveryName}${order.deliveryZone ? ` (${order.deliveryZone})` : ""}`}
-          >
-            {order.deliveryListCents === 0
-              ? "Gratis"
-              : order.deliveryCents === 0 && exchange
-                ? `Lo paga la tienda (${money(order.deliveryListCents, cur)})`
-                : order.deliveryCents === 0
-                  ? "Gratis"
-                  : money(order.deliveryCents, cur)}
-          </Row>
-          {order.totalCents < 0 ? (
-            <Row label="A devolver" strong>
-              {money(-order.totalCents, cur)}
-            </Row>
-          ) : (
-            <Row label="Total" strong>
-              {money(order.totalCents, cur)}
-            </Row>
-          )}
-        </div>
-        {!exchange && (order.marginUsedCents > 0 || order.deliveryFreeByPolicy) ? (
-          <p className="rounded-lg bg-surface-muted px-3 py-2 text-xs text-muted-foreground">
-            {[
-              order.discountCents > 0 ? `descuento de ${money(order.discountCents, cur)}` : null,
-              absorbed > 0
-                ? order.deliveryFreeByPolicy
-                  ? `envío gratis por compra desde el mínimo de la forma de entrega`
-                  : `la tienda pone ${money(absorbed, cur)} del envío`
-                : null,
-              order.giftCents > 0 ? `regalo de ${money(order.giftCents, cur)} (a su mínimo)` : null,
-            ]
-              .filter(Boolean)
-              .join(", ")
-              .replace(/^./, (c) => `Se cedió: ${c}`)}
-            .
-            {order.marginUsedCents > 0
-              ? ` Usó ${money(order.marginUsedCents, cur)} de ${money(order.marginCents, cur)} de margen.`
-              : ""}
-            {order.priceExpiresAt && open && !order.moneyIn
-              ? order.priceExpired
-                ? " El precio acordado ya venció."
-                : ` El precio vale hasta el ${when(order.priceExpiresAt)}`
-              : ""}
-          </p>
-        ) : null}
-      </Block>
-
-      <Block title="Cobro">
-        {order.totalCents > 0 || !exchange ? (
-          <Row label="Medio de pago">{order.paymentName}</Row>
-        ) : null}
-        {order.payments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {exchange && order.totalCents <= 0
-              ? "No hay nada que cobrar."
-              : order.paymentCollection === "al_recibir"
-                ? "Se cobra al entregar."
-                : "Todavía no hay pagos anotados."}
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {order.payments.map((p) => (
-              <PaymentItem key={p.id} order={order} payment={p} />
-            ))}
-          </ul>
-        )}
-        {order.payments.length > 0 && order.state !== "anulado" ? (
-          <div className="flex flex-col gap-1 border-t pt-2">
-            {balance.confirmedCents > 0 ? (
-              <Row label="Cobrado">{money(balance.confirmedCents, cur)}</Row>
-            ) : null}
-            {balance.pendingCents > 0 ? (
-              <Row label="Por confirmar">{money(balance.pendingCents, cur)}</Row>
-            ) : null}
-            {balance.dueCents > 0 ? (
-              <Row label="Falta cobrar" strong>
-                {money(balance.dueCents, cur)}
-              </Row>
-            ) : balance.paid ? (
-              <Row label="Falta cobrar">Nada: está pagado</Row>
-            ) : null}
-          </div>
-        ) : null}
-        <RefundLines order={order} />
-        {balance.overCents > 0 && order.state !== "anulado" ? (
-          <p className="text-sm text-warning">
-            {exchange
-              ? `Falta devolver ${money(balance.overCents, cur)}.`
-              : `Sobra ${money(balance.overCents, cur)} de lo pagado: revisa si hay que devolverlo.`}
-          </p>
-        ) : null}
-        {balance.overCents > 0 && order.state !== "anulado" && can("pagos.confirmar") ? (
-          <RefundAction order={order} />
-        ) : null}
-        {order.state === "por_pagar" ? (
-          <CollectActions order={order} />
-        ) : order.state !== "anulado" && balance.dueCents > 0 ? (
-          <OtherPayment order={order} />
-        ) : null}
-      </Block>
-
-      <Block title="Entrega">
-        {order.customerId ? (
-          <Row label="Clienta">
-            <Link
-              className="underline"
-              to="/tiendas/$id/clientes/$customerId"
-              params={{ id: store.id, customerId: order.customerId }}
-            >
-              Ver su ficha
-            </Link>
-          </Row>
-        ) : null}
-        <Row label="Forma">{order.deliveryName}</Row>
-        {order.deliverOn ? (
-          <Row label="Día">{dayName(order.deliverOn, storeToday(store.timeZone))}</Row>
-        ) : null}
-        {order.address ? <Row label="Dirección">{order.address}</Row> : null}
-        {order.customerPhone ? (
-          <Row label="Teléfono">
-            <a className="underline" href={`tel:${order.customerPhone.replace(/[^+\d]/g, "")}`}>
-              {order.customerPhone}
-            </a>
-          </Row>
-        ) : null}
-        {order.slot ? <Row label="Franja">{order.slot.label}</Row> : null}
-        {order.courierName ? <Row label="Lo lleva">{order.courierName}</Row> : null}
-        {order.agency ? <Row label="Agencia">{order.agency}</Row> : null}
-        {order.tracking ? (
-          <Row label="Número de envío">
-            {order.tracking}
-            {agencySite(order.agency) ? (
-              <>
-                {" · "}
-                <a
-                  className="underline"
-                  href={agencySite(order.agency) ?? ""}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Seguir en la web de {order.agency}
-                </a>
-              </>
-            ) : null}
-          </Row>
-        ) : null}
-        {order.notes ? <p className="text-sm">{order.notes}</p> : null}
-        {(order.state === "por_salir" || order.state === "en_camino") && can("entregas") ? (
-          <DeliveryActions order={order} />
-        ) : null}
-        {notShipped && can("entregas") ? (
-          <div className="flex flex-wrap gap-2 pt-1">
-            <MoveToDay order={order} />
-          </div>
-        ) : null}
-      </Block>
-
-      <Block title="Lo que pasó">
-        <History order={order} />
-      </Block>
-
-      {cancelAllowed ? <CancelOrder order={order} /> : null}
-      {open && order.moneyIn && !can("pagos.confirmar") ? (
-        <p className="pt-2 text-xs text-muted-foreground">
-          Un pedido que ya tiene un pago lo anula quien confirma pagos.
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-/** Lo que toca ahora, en una línea, arriba de todo. */
-function NextStep({ order }: { order: OrderDetail }) {
-  const { store } = useStoreContext()
-  const due = order.balance.dueCents
-  const dueText = money(due, store.currency)
-  const text: Record<OrderDetail["state"], string | null> = {
-    por_pagar: order.priceExpired
-      ? "El precio acordado venció: si sigue en pie, usa «Cambiar» para volver a acordarlo."
-      : order.linkConnected
-        ? "Falta que pague. Mándale el link de pago o anota su captura cuando llegue."
-        : order.linkTestMode
-          ? "Falta que pague. Mercado Pago está en modo prueba: este pedido se cobra con captura o al recibir."
-          : "Falta que pague. Anota su captura cuando llegue.",
-    por_confirmar: "Revisa la cuenta de la tienda y confirma el pago, o di que no coincide.",
-    por_salir: order.stockPending
-      ? "Ya pagó, pero no alcanza el stock de lo que lleva: registra la entrada en el catálogo antes de que salga."
-      : due > 0
-        ? `Listo para salir. Falta cobrar ${dueText}: se cobra al entregar.`
-        : order.balance.paid
-          ? "Pagado. Listo para salir."
-          : "Listo para salir. Falta confirmar un pago.",
-    en_camino:
-      due > 0
-        ? `Va en camino. Al entregar, cobra ${dueText}.`
-        : "Va en camino. Márcalo como entregado cuando llegue.",
-    entregado: due > 0 ? `Entregado, pero falta cobrar ${dueText}.` : null,
-    anulado: order.cancelReason ? `Anulado: ${order.cancelReason}` : null,
-  }
-  const missed = missedReason(order)
-  // Un cambio que cuesta menos o una devolución: lo que sobra se devuelve y se anota. Sin nada que
-  // cobrar, el cambio no dice «Pagado»: lo que importa es recoger lo que vuelve.
-  const noCharge = order.exchangeOf !== null && order.totalCents <= 0
-  const refund =
-    order.exchangeOf && order.balance.overCents > 0 && order.state !== "anulado"
-      ? `Falta devolver ${money(order.balance.overCents, store.currency)}: cuando lo devuelvas desde tu app, usa «Anotar la devolución».`
-      : null
-  const exchangeText: Partial<Record<OrderDetail["state"], string>> = {
-    por_salir: order.stockPending
-      ? (text.por_salir ?? "")
-      : `Listo para salir: recoge lo que vuelve. ${refund ?? ""}`.trim(),
-    en_camino: `Va en camino: al entregar, recoge lo que vuelve. ${refund ?? ""}`.trim(),
-    entregado: refund ?? "",
-  }
-  const message =
-    missed !== null && !order.stockPending
-      ? `Volvió sin entregar («${missed}»). Sale ${order.deliverOn ? dayName(order.deliverOn, storeToday(store.timeZone)) : "cuando elijas"}${due > 0 ? `; al entregar, cobra ${dueText}` : ""}.`
-      : refund || noCharge
-        ? exchangeText[order.state] || text[order.state]
-        : text[order.state]
-  if (!message) return null
-  const warn =
-    order.priceExpired ||
-    order.stockPending ||
-    order.state === "por_confirmar" ||
-    (order.state === "entregado" && due > 0)
-  return (
-    <p
-      className={`mb-2 rounded-lg px-3 py-2 text-sm ${warn ? "bg-warning-soft text-warning" : "bg-surface-muted"}`}
-    >
-      {message}
-    </p>
-  )
-}
-
-const PAYMENT_KINDS: Record<OrderPayment["kind"], string> = {
-  link: "Por el link",
-  comprobante: "Captura",
-  al_recibir: "Al recibir",
-}
-
-function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPayment }) {
-  const { store } = useStoreContext()
-  const cur = store.currency
-  const canConfirm = store.permissions.includes("pagos.confirmar")
-  const [rejecting, setRejecting] = useState(false)
-  const [undoing, setUndoing] = useState(false)
-  const [reason, setReason] = useState("")
-  const action = useOrderAction(store.id, order.id, () => {
-    setRejecting(false)
-    setUndoing(false)
-  })
-  // Deshacer: solo una captura confirmada, de un pedido que no se entregó ni se anuló.
-  const undoable =
-    canConfirm &&
-    payment.kind === "comprobante" &&
-    payment.status === "confirmado" &&
-    !["entregado", "anulado"].includes(order.state)
-  const onlyConfirmed =
-    order.payments.filter((p) => p.status === "confirmado").length === 1 &&
-    order.state === "por_salir" &&
-    order.paymentCollection !== "al_recibir"
-  const review = (body: { decision: "confirmar" } | { decision: "no_coincide"; reason: string }) =>
-    action.mutate({
-      path: `pagos/${payment.id}/revision`,
-      body,
-      done: body.decision === "confirmar" ? "Pago confirmado" : "Anotado: el pago no coincide",
-    })
-  const status = {
-    por_confirmar: <Badge variant="warning">Por confirmar</Badge>,
-    confirmado: <Badge variant="success">Confirmado</Badge>,
-    no_coincide: <Badge variant="destructive">No coincide</Badge>,
-  }[payment.status]
-  return (
-    <li className="flex flex-col gap-2 rounded-lg border px-3 py-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span className="font-medium">
-          {payment.methodName} · {money(payment.amountCents, cur)}
-          {payment.operation ? (
-            <span className="font-normal text-muted-foreground"> · op. {payment.operation}</span>
-          ) : null}
-        </span>
-        {status}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {PAYMENT_KINDS[payment.kind]} ·{" "}
-        {payment.byLink
-          ? `llegó por el link el ${when(payment.createdAt)}`
-          : `anotado por ${payment.createdByName ?? "alguien del equipo"} el ${when(payment.createdAt)}`}
-        {payment.reviewedAt && payment.reviewedByName
-          ? `; ${payment.status === "confirmado" ? "confirmado" : "revisado"} por ${payment.reviewedByName} el ${when(payment.reviewedAt)}`
-          : ""}
-      </p>
-      {payment.note ? <p className="text-sm">{payment.note}</p> : null}
-      {undoable ? (
-        <Button variant="ghost" size="sm" className="self-start" onClick={() => setUndoing(true)}>
-          Deshacer
-        </Button>
-      ) : null}
-      {payment.hasPhoto ? (
-        <ReceiptImage storeId={store.id} orderId={order.id} paymentId={payment.id} />
-      ) : null}
-      {payment.status === "por_confirmar" ? (
-        canConfirm ? (
-          <>
-            {order.state === "anulado" ? (
-              <p className="text-sm text-warning">
-                El pedido está anulado: si lo confirmas, queda anotado para ver si hay que
-                devolverlo.
-              </p>
-            ) : payment.overIfConfirmedCents > 0 ? (
-              <p className="text-sm text-warning">
-                Con este pago se cobra {money(payment.overIfConfirmedCents, cur)} más que el total (
-                {money(order.totalCents, cur)}): si lo confirmas, queda como pago doble para
-                revisar.
-              </p>
-            ) : order.balance.dueCents > 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Es una parte del total: después de confirmarlo, faltan{" "}
-                {money(order.balance.dueCents, cur)}.
-              </p>
-            ) : null}
-            {order.priceExpiresAt && payment.createdAt > order.priceExpiresAt ? (
-              <p className="text-sm text-warning">El precio acordado venció antes de este pago.</p>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              <SubmitButton
-                pending={
-                  action.isPending && action.variables?.path.endsWith("revision") && !rejecting
-                }
-                onClick={() => review({ decision: "confirmar" })}
-              >
-                Confirmar pago
-              </SubmitButton>
-              <Button variant="outline" onClick={() => setRejecting(true)}>
-                No coincide
-              </Button>
-            </div>
-            {action.isError && !rejecting && !undoing ? (
-              <p role="alert" className="text-sm text-danger">
-                {action.error.message}
-              </p>
-            ) : null}
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Lo confirma alguien del equipo que puede confirmar pagos.
-          </p>
-        )
-      ) : null}
-      <ConfirmDialog
-        open={rejecting}
-        title="El pago no coincide"
-        description={
-          order.state === "por_confirmar" &&
-          order.payments.filter((p) => p.status === "por_confirmar").length === 1
-            ? "El pedido vuelve a «Por pagar». Pídele al cliente que lo revise: el aviso queda escrito en el pedido, pero todavía no se envía solo."
-            : "Queda anotado con tu motivo, y el pedido sigue como está."
-        }
-        confirmLabel="Anotar que no coincide"
-        cancelLabel="Volver"
-        pending={action.isPending}
-        confirmDisabled={reason.trim().length < 3}
-        error={action.isError ? action.error.message : null}
-        onConfirm={() => review({ decision: "no_coincide", reason })}
-        onClose={() => setRejecting(false)}
-      >
-        <ReasonField
-          value={reason}
-          onChange={setReason}
-          placeholder="Por ejemplo: no aparece en la cuenta, el monto es otro"
-        />
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={undoing}
-        variant="default"
-        title="Deshacer la confirmación"
-        description={
-          onlyConfirmed
-            ? "El pago vuelve a «Por confirmar» y el pedido espera su pago: lo que salió del stock vuelve hasta que se confirme otra vez."
-            : "El pago vuelve a «Por confirmar» para revisarlo otra vez."
-        }
-        confirmLabel="Deshacer"
-        cancelLabel="Volver"
-        pending={action.isPending}
-        confirmDisabled={reason.trim().length < 3}
-        error={action.isError && undoing ? action.error.message : null}
-        onConfirm={() =>
-          action.mutate({
-            path: `pagos/${payment.id}/deshacer`,
-            body: { reason },
-            done: "Confirmación deshecha: el pago queda por confirmar",
-          })
-        }
-        onClose={() => setUndoing(false)}
-      >
-        <ReasonField
-          value={reason}
-          onChange={setReason}
-          placeholder="Por ejemplo: lo confirmé en el pedido equivocado"
-        />
-      </ConfirmDialog>
-    </li>
-  )
-}
-
-function ReasonField({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string
-  onChange: (value: string) => void
-  placeholder: string
-}) {
-  const id = useId()
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>Motivo</FieldLabel>
-      <Textarea
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        maxLength={300}
-        rows={3}
-      />
-      <FieldDescription>Queda escrito en el pedido, con tu nombre.</FieldDescription>
-    </Field>
-  )
-}
-
-/** Por pagar: el link de pago (primero) o la captura del pago. */
-function CollectActions({ order }: { order: OrderDetail }) {
-  const { store } = useStoreContext()
-  const queryClient = useQueryClient()
-  const [capturing, setCapturing] = useState(false)
-  const link = useMutation({
-    mutationFn: () =>
-      api<{ url: string }>(`/api/tiendas/${store.id}/pedidos/${order.id}/link`, { method: "POST" }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["pedido", store.id, order.id] })
-    },
-  })
-  const url = link.data?.url ?? order.linkUrl
-  const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      toast.success("Link copiado. Pégalo en la conversación con el cliente.")
-    } catch {
-      toast.error("No se pudo copiar: selecciona el link y cópialo.")
-    }
-  }
-  return (
-    <div className="flex flex-col gap-3">
-      {url ? (
-        <div className="flex flex-col gap-1.5 rounded-lg bg-surface-muted px-3 py-2.5">
-          <span className="text-xs font-semibold">
-            Link de pago por {money(order.totalCents, store.currency)}
-          </span>
-          <div className="flex items-center gap-2">
-            <Input
-              readOnly
-              value={url}
-              aria-label="Link de pago"
-              onFocus={(e) => e.target.select()}
-            />
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => void copy(url)}
-              aria-label="Copiar el link"
-            >
-              <Copy aria-hidden />
-            </Button>
-          </div>
-          <span className="text-xs text-muted-foreground">
-            Cuando pague con el link, el pedido pasa a pagado solo.
-          </span>
-        </div>
-      ) : null}
-      <div className="flex flex-wrap gap-2">
-        {!url && order.linkConnected && !order.priceExpired ? (
-          <SubmitButton pending={link.isPending} onClick={() => link.mutate()}>
-            <Link2 aria-hidden />
-            Crear link de pago
-          </SubmitButton>
-        ) : null}
-        <Button
-          variant={url || order.linkConnected ? "outline" : "default"}
-          onClick={() => setCapturing(true)}
-        >
-          <ReceiptText aria-hidden />
-          Anotar captura del pago
-        </Button>
-      </div>
-      {!order.linkConnected ? (
-        <p className="text-xs text-muted-foreground">
-          {order.linkBroken
-            ? "Mercado Pago ya no deja cobrar con la cuenta de la tienda: hay que volver a conectarla en Configuración › Cobros."
-            : order.linkTestMode
-              ? "Mercado Pago está en modo prueba: con dinero de prueba no se cobra un pedido. Se pasa a «Cobrar de verdad» en Configuración › Cobros."
-              : store.permissions.includes("configuracion")
-                ? "Para cobrar con link de pago, conecta Mercado Pago en Configuración › Cobros."
-                : "El link de pago se usa cuando el Dueño lo conecte."}
-        </p>
-      ) : null}
-      {link.isError ? (
-        <p role="alert" className="text-sm text-danger">
-          {link.error.message}
-        </p>
-      ) : null}
-      {capturing ? <ReceiptSheet order={order} onClose={() => setCapturing(false)} /> : null}
-    </div>
-  )
-}
-
-/**
- * Los medios de la tienda con que se puede anotar un pago de una forma (una captura, o en la
- * puerta), con el del pedido primero si se cobra así. El servidor los vuelve a comprobar.
- */
-function useMethodsFor(order: OrderDetail, collection: PaymentMethod["collection"]) {
-  const { store } = useStoreContext()
-  const lists = useQuery({
-    queryKey: ["pagos-y-entregas", store.id],
-    queryFn: () =>
-      api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
-      ),
-  })
-  const methods = (lists.data?.payments ?? []).filter(
-    (m) => m.collection === collection && (m.isActive || m.name === order.paymentName),
-  )
-  const own = methods.find((m) => m.name === order.paymentName)
-  return own ? [own, ...methods.filter((m) => m !== own)] : methods
-}
-
-/**
- * Ya sale (o salió) y falta cobrar: un pago más antes de la puerta, como el resto por Yape o un
- * adelanto de un pedido que se paga al recibir.
- */
-function OtherPayment({ order }: { order: OrderDetail }) {
-  const [capturing, setCapturing] = useState(false)
-  return (
-    <div className="flex flex-wrap gap-2 pt-1">
-      <Button variant="outline" onClick={() => setCapturing(true)}>
-        <ReceiptText aria-hidden />
-        {order.payments.length > 0 ? "Anotar otro pago" : "Anotar un pago"}
-      </Button>
-      {capturing ? <ReceiptSheet order={order} onClose={() => setCapturing(false)} /> : null}
-    </div>
-  )
-}
-
-function ReceiptSheet({ order, onClose }: { order: OrderDetail; onClose: () => void }) {
-  const { store } = useStoreContext()
-  const cur = store.currency
-  const queryClient = useQueryClient()
-  const due = order.balance.dueCents
-  const methods = useMethodsFor(order, "comprobante")
-  const fileInput = useRef<HTMLInputElement>(null)
-  const save = useMutation({
-    mutationFn: async (sent: {
-      amountCents: number
-      operation: string
-      methodId: string
-      file: File | null
-    }) => {
-      const form = new FormData()
-      form.set("amountCents", String(sent.amountCents))
-      form.set("operation", sent.operation)
-      if (sent.methodId) form.set("methodId", sent.methodId)
-      if (sent.file) form.set("captura", await shrinkPhoto(sent.file), "captura")
-      return api<{ order: OrderDetail }>(
-        `/api/tiendas/${store.id}/pedidos/${order.id}/comprobante`,
-        {
-          method: "POST",
-          form,
-        },
-      )
-    },
-    onSuccess: async (data) => {
-      queryClient.setQueryData(["pedido", store.id, order.id], data.order)
-      await queryClient.invalidateQueries({ queryKey: ORDERS_KEY(store.id) })
-      toast.success("Captura anotada: queda por confirmar")
-      onClose()
-    },
-  })
-  const form = useAppForm({
-    // El medio del pedido llega con los de la tienda: sin tocar nada, el formulario lo toma.
-    defaultValues: {
-      methodId: methods[0]?.id ?? "",
-      amount: moneyInput(due || order.totalCents, cur),
-      operation: "",
-      file: null as File | null,
-    },
-    validators: {
-      onSubmit: z.object({
-        methodId: z.string(),
-        amount: z
-          .string()
-          .refine(
-            (text) => Boolean(readMoney(text, cur)),
-            "Escribe el monto que se ve en la captura",
-          ),
-        operation: z.string(),
-        file: z.custom<File | null>(),
-      }),
-    },
-    onSubmit: async ({ value }) => {
-      await save.mutateAsync({
-        amountCents: readMoney(value.amount, cur) ?? 0,
-        operation: value.operation.trim(),
-        methodId: value.methodId || methods[0]?.id || "",
-        file: value.file,
-      })
-    },
-  })
-  const surface = useFormSurface(form, {
-    fieldMap: { amountCents: "amount", captura: "file" },
-  })
-  const file = useStore(form.store, (s) => s.values.file)
-  const [preview, setPreview] = useState<string | null>(null)
-  useEffect(() => {
-    if (!file) return setPreview(null)
-    const next = URL.createObjectURL(file)
-    setPreview(next)
-    return () => URL.revokeObjectURL(next)
-  }, [file])
-  return (
-    <FormDrawer
-      {...surface}
-      open
-      title={`Captura del pago · pedido ${order.number}`}
-      description="Anota lo que se ve en la captura. Alguien que puede confirmar pagos revisa la cuenta y lo confirma."
-      submitLabel="Anotar captura"
-      onClose={onClose}
-    >
-      <FieldGroup>
-        {methods.length > 1 ? (
-          <form.AppField name="methodId">
-            {(field) => (
-              <field.SelectField
-                label="Medio"
-                options={methods.map((m) => ({ value: m.id, label: m.name }))}
-              />
-            )}
-          </form.AppField>
-        ) : null}
-        <form.AppField name="amount">
-          {(field) => (
-            <field.Control
-              label="Monto"
-              description={
-                due < order.totalCents
-                  ? `Falta cobrar ${money(due, cur)} de ${money(order.totalCents, cur)}.`
-                  : `El total del pedido es ${money(order.totalCents, cur)}. Si paga una parte, anota lo que pagó.`
-              }
-            >
-              {(control) => (
-                <MoneyInput
-                  control={control}
-                  currency={cur}
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  autoFocus
-                />
-              )}
-            </field.Control>
-          )}
-        </form.AppField>
-        <form.AppField name="operation">
-          {(field) => <field.TextField label="Número de operación (opcional)" maxLength={60} />}
-        </form.AppField>
-        <form.AppField name="file">
-          {(field) => (
-            <field.Control
-              label="Imagen de la captura (opcional)"
-              description="Queda guardada con el pedido para revisarla después."
-            >
-              {(control) => (
-                <>
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="sr-only"
-                    tabIndex={-1}
-                    aria-hidden
-                    onChange={(e) => field.handleChange(e.target.files?.[0] ?? null)}
-                  />
-                  {preview ? (
-                    <img
-                      src={preview}
-                      alt="La captura elegida"
-                      className="max-h-56 w-fit rounded-lg border object-contain"
-                    />
-                  ) : null}
-                  <div className="flex gap-2">
-                    <Button
-                      {...control.props}
-                      variant="outline"
-                      type="button"
-                      onClick={() => fileInput.current?.click()}
-                    >
-                      {field.state.value ? "Elegir otra" : "Elegir la imagen"}
-                    </Button>
-                    {field.state.value ? (
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        onClick={() => {
-                          field.handleChange(null)
-                          if (fileInput.current) fileInput.current.value = ""
-                        }}
-                      >
-                        Quitar
-                      </Button>
-                    ) : null}
-                  </div>
-                </>
-              )}
-            </field.Control>
-          )}
-        </form.AppField>
-      </FieldGroup>
-    </FormDrawer>
-  )
-}
-
-/** Por salir o en camino: «Salió» y «Entregado» (o «Entregado y cobrado»). */
-function DeliveryActions({ order }: { order: OrderDetail }) {
-  const { store } = useStoreContext()
-  const [step, setStep] = useState<DeliveryStep | null>(null)
-  const due = order.balance.dueCents
-  const pickup = order.deliveryType === "OnSitePickup"
-  return (
-    <div className="flex flex-col gap-2 pt-1">
-      <div className="flex flex-wrap gap-2">
-        {order.state === "por_salir" && !pickup ? (
-          <Button onClick={() => setStep("salio")}>
-            <Truck aria-hidden />
-            Salió
-          </Button>
-        ) : null}
-        <Button
-          variant={order.state === "en_camino" || pickup ? "default" : "outline"}
-          onClick={() => setStep("entregado")}
-        >
-          <PackageCheck aria-hidden />
-          {due > 0 ? `Entregado y cobrado · ${money(due, store.currency)}` : "Entregado"}
-        </Button>
-        {order.state === "en_camino" ? (
-          <Button variant="ghost" onClick={() => setStep("no_entregado")}>
-            <PackageX aria-hidden />
-            No se entregó
-          </Button>
-        ) : null}
-        {order.deliveryType === "ParcelService" && order.state === "en_camino" ? (
-          <Button variant="ghost" onClick={() => setStep("envio")}>
-            Anotar el envío
-          </Button>
-        ) : null}
-        {!pickup ? (
-          <Button variant="ghost" onClick={() => setStep("repartidor")}>
-            <UserRound aria-hidden />
-            Cambiar repartidor
-          </Button>
-        ) : null}
-      </div>
-      <DeliveryStepDialog target={targetOf(order)} step={step} onClose={() => setStep(null)} />
-    </div>
-  )
-}
-
-/**
- * «Pasar a…»: otro día de entrega (y su franja y quién lo lleva), sin anular nada. También desde
- * «Te toca» de Inicio, que solo sabe el número del pedido: lo abre antes, para no cambiar sin ver
- * la franja ni quién lo lleva.
- */
-export function MoveToDay({
-  order,
-  size,
-}: {
-  order: OrderDetail | Pick<OrderDetail, "id" | "number" | "deliverOn">
-  size?: "sm"
-}) {
-  const { store } = useStoreContext()
-  const queryClient = useQueryClient()
-  const [target, setTarget] = useState<OrderDetail | null>(null)
-  const opening = useMutation({
-    mutationFn: () =>
-      "balance" in order
-        ? Promise.resolve(order)
-        : queryClient.fetchQuery({
-            queryKey: ["pedido", store.id, order.id],
-            queryFn: async () =>
-              (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${order.id}`))
-                .order,
-          }),
-    onSuccess: setTarget,
-    onError: (error) => toast.error(error.message),
-  })
-  return (
-    <>
-      <Button
-        variant="outline"
-        size={size}
-        disabled={opening.isPending}
-        onClick={() => opening.mutate()}
-      >
-        <CalendarClock aria-hidden />
-        Pasar a…
-      </Button>
-      {target ? (
-        <DeliveryStepDialog
-          target={targetOf(target)}
-          step="pasar"
-          onClose={() => setTarget(null)}
-        />
-      ) : null}
-    </>
-  )
-}
-
-function CancelOrder({ order }: { order: OrderDetail }) {
-  const { store } = useStoreContext()
-  const [asking, setAsking] = useState(false)
-  const [reason, setReason] = useState("")
-  const action = useOrderAction(store.id, order.id, () => setAsking(false))
-  return (
-    <div className="border-t pt-4">
-      <Button variant="ghost" className="text-destructive" onClick={() => setAsking(true)}>
-        <Trash2 aria-hidden />
-        Anular pedido
-      </Button>
-      <ConfirmDialog
-        open={asking}
-        variant="destructive"
-        title={`Anular el pedido ${order.number}`}
-        description={
-          order.moneyIn
-            ? "Ya pagó: el stock vuelve, pero la devolución del dinero la haces tú, fuera de gestorIA."
-            : "Lo que salió del stock vuelve con su movimiento."
-        }
-        confirmLabel="Anular pedido"
-        cancelLabel="Volver"
-        pending={action.isPending}
-        confirmDisabled={reason.trim().length < 3}
-        error={action.isError ? action.error.message : null}
-        onConfirm={() =>
-          action.mutate({ path: "anular", body: { reason }, done: "Pedido anulado" })
-        }
-        onClose={() => setAsking(false)}
-      >
-        <ReasonField
-          value={reason}
-          onChange={setReason}
-          placeholder="Por ejemplo: el cliente se arrepintió, no había su talla"
-        />
-      </ConfirmDialog>
-    </div>
-  )
-}
-
-const EVENT_TEXT: Record<Exclude<OrderDetail["events"][number]["action"], "aviso">, string> = {
-  creado: "Anotó el pedido",
-  link: "Creó el link de pago",
-  comprobante: "Anotó una captura del pago",
-  pago_confirmado: "Confirmó el pago",
-  pago_no_coincide: "Anotó que el pago no coincide",
-  pago_link: "Pago por el link",
-  salio: "Salió",
-  entregado: "Entregado",
-  anulado: "Anuló el pedido",
-  cambiado: "Cambió el pedido",
-  no_entregado: "No se entregó",
-  reprogramado: "Lo pasó a otro día",
-  pago_deshecho: "Deshizo la confirmación del pago",
-  repartidor: "Cambió quién lo lleva",
-  envio: "Anotó el envío por agencia",
-  cambio: "Creó un cambio",
-  dinero_devuelto: "Anotó lo que devolvió",
-  preparando: "Pasó a Preparando",
-  empacado: "Lo empacó",
-  empaque_deshecho: "Deshizo «Se lo di a…»",
-  cobro_resto: "Le cobra a la clienta lo que falta",
-}
-
-function History({ order }: { order: OrderDetail }) {
-  const { store } = useStoreContext()
-  return (
-    <ol className="flex flex-col gap-2.5">
-      {order.events.map((event) => {
-        const d = event.detail as Record<string, string | number | boolean | null>
-        if (event.action === "aviso")
-          return (
-            <li key={event.id} className="flex flex-col gap-0.5 text-sm">
-              <span className="text-xs text-muted-foreground">
-                {d.porUsted
-                  ? `Aviso a la clienta · ${when(event.createdAt)} · enviado por usted desde su WhatsApp, por ${event.actorName ?? "alguien del equipo"}`
-                  : d.abierto
-                    ? `Aviso al cliente · ${when(event.createdAt)} · se abrió en el WhatsApp del celular para enviarlo`
-                    : `Aviso al cliente · ${when(event.createdAt)} · sin enviar: WhatsApp todavía no está conectado`}
-              </span>
-              <span className="w-fit max-w-full rounded-lg bg-surface-muted px-3 py-1.5 break-words">
-                {String(d.texto ?? "")}
-              </span>
-            </li>
-          )
-        const changes = event.detail.cambios
-        const list = (value: unknown) =>
-          Array.isArray(value) && value.length ? value.join(", ") : null
-        const extra = [
-          Array.isArray(changes) ? changes.join(" · ") : null,
-          typeof d.cambioDe === "string" ? `cambio del ${d.cambioDe}` : null,
-          typeof d.pedido === "string" ? `pedido ${d.pedido}` : null,
-          list(event.detail.vuelve) ? `vuelve ${list(event.detail.vuelve)}` : null,
-          list(event.detail.sale) ? `sale ${list(event.detail.sale)}` : null,
-          list(event.detail.volvio) ? `volvió ${list(event.detail.volvio)}` : null,
-          typeof d.motivo === "string" ? `«${d.motivo}»` : null,
-          typeof d.dia === "string"
-            ? event.action === "no_entregado"
-              ? `sale el ${d.dia}`
-              : d.dia
-            : null,
-          d.completado ? "al marcar «Entregado»" : null,
-          typeof d.porque === "string" ? d.porque : null,
-          d.sinRepartidor ? "no encontró repartidor libre: elígelo tú" : null,
-          d.desempacado ? "ya no está empacado" : null,
-          d.solo ? "lo hizo sola" : null,
-          d.resto ? "por lo que falta" : null,
-          d.linkAnterior ? "el link de pago de antes ya no vale" : null,
-          typeof d.monto === "number" ? money(d.monto, store.currency) : null,
-          typeof d.anotado === "number" ? `de ${money(d.anotado, store.currency)} anotados` : null,
-          typeof d.medio === "string" ? d.medio : null,
-          typeof d.cobrado === "number" ? `cobró ${money(d.cobrado, store.currency)}` : null,
-          typeof d.falta === "number" ? `faltan ${money(d.falta, store.currency)}` : null,
-          typeof d.porDevolver === "number"
-            ? `falta devolver ${money(d.porDevolver, store.currency)}`
-            : null,
-          typeof d.agencia === "string" ? `por ${d.agencia}` : null,
-          typeof d.envio === "string" ? `envío ${d.envio}` : null,
-          typeof d.franja === "string" ? d.franja : null,
-          typeof d.repartidor === "string" ? `lo lleva ${d.repartidor}` : null,
-          typeof d.porRevisar === "string" ? d.porRevisar : null,
-          d.faltaStock ? "no alcanzaba el stock" : null,
-          typeof d.stockDevuelto === "number" ? "el stock volvió" : null,
-        ].filter(Boolean)
-        return (
-          <li key={event.id} className="text-sm">
-            <span className="font-medium">
-              {event.action === "empacado" && typeof d.texto === "string"
-                ? d.texto
-                : EVENT_TEXT[event.action]}
-            </span>
-            {extra.length ? ` · ${extra.join(" · ")}` : ""}
-            <span className="block text-xs text-muted-foreground">
-              {event.byLink ? "El link de pago" : (event.actorName ?? "Alguien del equipo")} ·{" "}
-              {when(event.createdAt)}
-            </span>
-          </li>
-        )
-      })}
-    </ol>
-  )
 }
 
 /* ------------------------------------------------------------------- anotar un pedido */
@@ -1435,6 +717,8 @@ interface OrderValues {
   deliverOn: string
   paymentId: string
   notes: string
+  /** «Que Sofi le avise» del total nuevo, al cambiar (decisión 31). */
+  notify: boolean
 }
 
 /**
@@ -1466,6 +750,7 @@ function orderSchema(editing: boolean, currency: string) {
       deliverOn: z.string(),
       paymentId: z.string(),
       notes: z.string(),
+      notify: z.boolean(),
     })
     .superRefine((value, ctx) => {
       const say = (path: (string | number)[], message: string) =>
@@ -1569,6 +854,7 @@ export function NewOrderSheet({
     deliverOn: editing ? (editing.deliverOn ?? "") : storeToday(store.timeZone),
     paymentId: draft?.paymentMethodId ?? "",
     notes: "",
+    notify: true,
   }))
 
   const create = useMutation({
@@ -1581,7 +867,9 @@ export function NewOrderSheet({
       ),
     onSuccess: async (data) => {
       queryClient.setQueryData(["pedido", store.id, data.order.id], data.order)
+      await queryClient.invalidateQueries({ queryKey: ["pedido", store.id, data.order.id] })
       await queryClient.invalidateQueries({ queryKey: ORDERS_KEY(store.id) })
+      await queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) })
       await queryClient.invalidateQueries({ queryKey: ["para-vender", store.id] })
       await queryClient.invalidateQueries({ queryKey: CUSTOMERS_KEY(store.id) })
       await queryClient.invalidateQueries({ queryKey: CUSTOMER_KEY(store.id) })
@@ -1669,6 +957,7 @@ export function NewOrderSheet({
       deliveryCents: body.deliveryCents,
       address: body.address,
       deliverOn: body.deliverOn,
+      notify: v.notify,
     }
     return { sent, body, sentBody: editing ? changeBody : body }
   }
@@ -2134,6 +1423,16 @@ export function NewOrderSheet({
                 <p className="text-xs text-muted-foreground">
                   Queda en su historia: {change.changes.join(" · ")}.
                 </p>
+                {change.totalCents !== editing.totalCents ? (
+                  <div className="mt-2 flex flex-col gap-2 rounded-xl border bg-card p-3">
+                    <form.AppField name="notify">
+                      {(field) => (
+                        <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />
+                      )}
+                    </form.AppField>
+                    <NoticeText on={values.notify} text={change.notice} />
+                  </div>
+                ) : null}
               </>
             ) : preview.isFetching || debounced !== quoteKey ? (
               <p className="text-sm text-muted-foreground">Calculando…</p>

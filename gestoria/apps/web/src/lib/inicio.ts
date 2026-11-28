@@ -19,6 +19,9 @@ export type ToDoItem =
       method: string
       byLink: boolean
       at: string
+      /** El total del pedido y lo ya confirmado, para decir cuánto pide el pedido. */
+      totalCents: number
+      confirmedCents: number
     }
   | {
       kind: "no_entregado"
@@ -59,6 +62,16 @@ export type ToDoItem =
       courier: string | null
       agency: string | null
       slot: string | null
+      deliverOn: string | null
+    }
+  /** Empacado para la agencia: falta dejarlo ahí y anotar su número de envío. */
+  | {
+      kind: "envio"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      agency: string | null
       deliverOn: string | null
     }
   /** Sale hoy en reparto propio y gestorIA no encontró a nadie libre: lo elige una persona. */
@@ -115,6 +128,9 @@ export interface StoreHome {
 }
 
 export const HOME_KEY = (storeId: string) => ["inicio", storeId]
+
+/** Lo de «Te toca» que es de un pedido: abre el cajón de ese pedido con lo que toca. */
+export type OrderToDo = Extract<ToDoItem, { orderId: string }>
 
 /** «?desde=inicio»: el apartado que se abrió desde los primeros pasos ofrece volver. */
 export const FROM_HOME = { desde: "inicio" } as const

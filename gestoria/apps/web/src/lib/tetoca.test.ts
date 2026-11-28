@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest"
+import type { OrderToDo } from "./inicio"
+import { followText, taskOf } from "./tetoca"
+
+/** Lo que dice cada línea de «Te toca» y qué abre su botón: nunca actúa, abre el cajón. */
+const money = (cents: number) => `S/ ${cents / 100}`
+const today = "2026-11-28"
+
+describe("«Te toca» de un pedido", () => {
+  it("un Yape por confirmar dice lo que dice la captura y lo que pide el pedido", () => {
+    const pago: OrderToDo = {
+      kind: "pago",
+      when: "ahora",
+      orderId: "o-1",
+      number: "0164",
+      customer: "Carla Mendoza",
+      amountCents: 10100,
+      method: "Yape",
+      byLink: false,
+      at: "2026-11-28T15:00:00Z",
+      totalCents: 10100,
+      confirmedCents: 0,
+    }
+    expect(taskOf(pago, money, today)).toEqual({
+      text: "Confirma el Yape de Carla: la captura dice S/ 101 y el pedido es S/ 101.",
+      button: "Ver y confirmar",
+      action: "confirmar",
+    })
+    // Con una parte ya pagada, dice lo que falta.
+    expect(taskOf({ ...pago, confirmedCents: 8000 }, money, today).text).toContain("faltan S/ 21")
+  })
+
+  it("empacar dice con quién sale; por agencia, después, su número de envío", () => {
+    const pack: OrderToDo = {
+      kind: "empacar",
+      when: "hoy",
+      orderId: "o-2",
+      number: "0166",
+      customer: "Carmen Rojas",
+      deliveryType: "DeliveryModeOwnFleet",
+      courier: "Kevin",
+      agency: null,
+      slot: "2 a 6 p. m.",
+      deliverOn: today,
+    }
+    expect(taskOf(pack, money, today)).toEqual({
+      text: "Empácalo: sale hoy de 2 a 6 p. m. con Kevin.",
+      button: "Empacar",
+      action: "empacar",
+    })
+    expect(
+      taskOf(
+        {
+          kind: "envio",
+          when: "hoy",
+          orderId: "o-3",
+          number: "0170",
+          customer: "Sofía Medina",
+          agency: "Olva Courier",
+          deliverOn: today,
+        },
+        money,
+        today,
+      ),
+    ).toMatchObject({ button: "Anotar el N.º de Olva", action: "salio" })
+  })
+
+  it("sin repartidor libre, «Elegir cómo sale»; lo que no se entregó, «Pasar a…»", () => {
+    expect(
+      taskOf(
+        {
+          kind: "repartidor",
+          when: "hoy",
+          orderId: "o-4",
+          number: "0161",
+          customer: "Fiorella Quispe",
+          zone: "Los Olivos",
+          slot: null,
+          deliverOn: today,
+        },
+        money,
+        today,
+      ),
+    ).toMatchObject({ button: "Elegir cómo sale", action: "repartidor" })
+    expect(
+      taskOf(
+        {
+          kind: "no_entregado",
+          when: "ahora",
+          orderId: "o-5",
+          number: "0160",
+          customer: "Jorge Salas",
+          reason: "No estaba",
+          missedAt: "2026-11-27T20:00:00Z",
+          deliverOn: "2026-11-29",
+        },
+        money,
+        today,
+      ),
+    ).toMatchObject({ button: "Pasar a…", action: "pasar" })
+  })
+})
+
+describe("lo que pasa cuando no le toca a quien mira", () => {
+  it("«Sigue solo» si lo mueve gestorIA o Sofi; «Falta» si es otra persona del equipo", () => {
+    const next = { name: "Sofi", when: "Hoy", at: null, step: null }
+    expect(
+      followText({
+        step: "por_pagar",
+        cancelReason: null,
+        missing: [{ ...next, actor: "sofi", text: "Le recuerda el link." }],
+      }),
+    ).toEqual({ label: "Sigue solo", text: "Le recuerda el link." })
+    expect(
+      followText({
+        step: "por_confirmar",
+        cancelReason: null,
+        missing: [{ ...next, actor: "persona", name: "Una persona", text: "Mira su app." }],
+      }),
+    ).toEqual({ label: "Falta", text: "Una persona: Mira su app." })
+    expect(followText({ step: "anulado", cancelReason: "Se arrepintió", missing: [] }).text).toBe(
+      "Anulado: Se arrepintió",
+    )
+  })
+})

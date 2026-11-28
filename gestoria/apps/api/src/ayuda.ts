@@ -60,7 +60,7 @@ export const HELP_SCREENS = {
     path: "/pedidos",
     opens: "ventas.atender",
     purpose:
-      "Los pedidos de la tienda: anotarlos, cobrarlos, confirmar sus pagos, corregirlos, anularlos y hacer cambios o devoluciones.",
+      "Los pedidos de la tienda: la lista por etapa con sus filtros, «Te toca», la página de cada pedido con su seguimiento y el cajón donde se confirma lo que toca (confirmar un pago, empacar, pasar a otro día, corregir, anular).",
     terms: [
       "pedidos",
       "pedido",
@@ -76,6 +76,11 @@ export const HELP_SCREENS = {
       "por salir",
       "separado",
       "repartidor de siempre",
+      "te toca",
+      "empacar",
+      "seguimiento",
+      "filtros",
+      "cuánto llegó",
     ],
   },
   clientes: {
@@ -243,9 +248,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "te-toca",
         q: "¿Qué me toca hacer hoy?",
         a: [
-          "En Inicio, «Te toca»: lo que hay que hacer ahora, hoy y sin apuro, cada línea con su botón. Un pago por confirmar se abre con «Ver y confirmar», que muestra la captura junto al pedido; un pedido que no se entregó se mueve con «Pasar a…»; dos fichas que quizá son la misma clienta se miran con «Comparar»; un pedido pagado al que le falta stock, con «Ver pedido»; uno que sale hoy y para el que gestorIA no encontró repartidor libre, también con «Ver pedido», para elegir quién lo lleva, y el efectivo cobrado en la puerta que nadie recibió todavía, con «Ir a Caja» (lo ve quien ve Caja).",
-          "Lo que gestorIA o Sofi hacen solas no aparece en «Te toca»: lo ves en la historia de cada pedido.",
-          "Arriba van las cifras del día, con la hora de la tienda: «Cobrado hoy», «Por confirmar», «Falta cobrar» y «Sale hoy», que abre Despachos. Lo que está por confirmar no se suma a lo que falta cobrar. Los montos del día los ve quien puede ver Reportes; quien atiende ve lo que le toca, sin los totales.",
+          "En Inicio, «Te toca», primero: cada pedido que necesita a una persona va en una tarjeta, con lo que toca y su botón: «Ver y confirmar» un Yape o Plin, «Empacar» lo que sale, «Elegir cómo sale» si gestorIA no encontró un repartidor libre, «Pasar a…» lo que no se entregó o anotar el número de envío de la agencia. La tarjeta y su botón abren el pedido con lo que toca, y ahí se confirma.",
+          "Debajo, dos fichas que quizá son la misma clienta se miran con «Comparar»; lo que se acabó y alguien pidió, con «Registrar una entrada», y el efectivo cobrado en la puerta que nadie recibió todavía, con «Ir a Caja» (lo ve quien ve Caja). Lo que gestorIA o Sofi hacen solas no aparece en «Te toca»: lo ves en el seguimiento de cada pedido.",
+          "Después van las cifras del día, con la hora de la tienda: «Cobrado hoy», «Por confirmar», «Falta cobrar» y «Sale hoy», que abre Despachos. Lo que está por confirmar no se suma a lo que falta cobrar. Los montos del día los ve quien puede ver Reportes; quien atiende ve lo que le toca, sin los totales.",
         ],
         needs: "ventas.atender",
         screen: "inicio",
@@ -324,7 +329,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "El día de la entrega, desde las 8 a. m., pasa a «Preparando» lo que sale ese día y, si va en tu reparto y no tiene repartidor, le pone al de siempre: el único que tienes o el que más llevó a esa zona. Si no encuentra a nadie, te lo deja en «Te toca».",
           "Si un pedido por pagar no se paga en 24 horas, libera lo separado y lo anula sola, con su motivo; no lo hace si espera que alguien confirme su captura. Sofi le recuerda el link a la clienta una vez, 3 horas antes de que venza.",
-          "Todo queda en la historia del pedido, con quién lo hizo: gestorIA, Sofi o la persona. Los avisos a la clienta quedan escritos ahí y todavía no se envían.",
+          "Todo queda en «El seguimiento» de la página del pedido, con quién lo hizo: gestorIA, Sofi, la pasarela o la persona. Los avisos a la clienta quedan escritos ahí y todavía no se envían.",
         ],
         needs: "ventas.atender",
         screen: "pedidos",
@@ -337,6 +342,56 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Si vence sin pago, lo separado vuelve a venderse y el pedido se anula solo. Uno que se paga al recibir no separa: su stock baja al salir.",
         ],
         needs: "ventas.atender",
+        screen: "pedidos",
+      },
+      {
+        id: "lista-pedidos",
+        q: "¿Cómo encuentro un pedido?",
+        a: [
+          "En Pedidos, la lista por etapa: «Abiertos», «Por cobrar», «Por preparar», «En camino», «Entregados», «Anulados», «Cambios y devoluciones» y «Todos», cada una con cuántos tiene. Con «Buscar en pedidos» lo encuentras por su número, el nombre o el teléfono.",
+          "Los filtros «Día», «Repartidor», «Cobro», «Canal» y «Origen» dicen cuántos verías con cada opción, y lo que eliges queda en la dirección: «Volver a Pedidos», desde un pedido, te devuelve a la lista como estaba. Cada fila dice su etapa, lo que cobra (pagado, al recibir o lo que falta) y cómo sale.",
+        ],
+        needs: "ventas.atender",
+        screen: "pedidos",
+      },
+      {
+        id: "te-toca-pedidos",
+        q: "¿Qué es «Te toca» en Pedidos?",
+        a: [
+          "En el encabezado de Pedidos, «Te toca» con cuántas cosas te esperan (en el celular, bajo el título). Abre las tarjetas de lo que necesita a una persona; cada una abre el pedido con lo que toca y, al cerrarlo, vuelves a «Te toca» para seguir con la siguiente.",
+          "En la lista, el botón de la columna «Te toca» abre lo mismo. Tocar la fila abre la página del pedido.",
+        ],
+        needs: "ventas.atender",
+        screen: "pedidos",
+      },
+      {
+        id: "pagina-pedido",
+        q: "¿Dónde veo todo lo que pasó con un pedido?",
+        a: [
+          "En su página: toca el pedido en la lista, o «Ver la página del pedido» desde su cajón. Arriba dice qué pasa ahora: lo que te toca, con su botón, o que sigue solo. Debajo, los pasos a lo ancho, con quién hizo cada uno y cuándo, y quién moverá el que falta.",
+          "A la izquierda, «El carrito», «El saldo y los pagos» y «La entrega»; a la derecha, «El seguimiento»: cada cosa que pasó con quién la hizo (gestorIA, Sofi, la pasarela o la persona), lo que escribió la clienta en el chat, la captura, cada aviso a la clienta y «Lo que falta». Las correcciones a mano están en el menú ⋯ del encabezado.",
+        ],
+        needs: "ventas.atender",
+        screen: "pedidos",
+      },
+      {
+        id: "cajon-pedido",
+        q: "¿Dónde confirmo lo que toca con un pedido?",
+        a: [
+          "En su cajón, que abren los botones de Inicio, de Pedidos, de la página del pedido y de Despachos: a la izquierda el pedido y a la derecha lo que toca, con su imagen grande (la captura del pago, lo que va en el paquete). En el celular, primero lo que toca y los botones abajo. Ningún botón cambia algo sin que lo confirmes ahí.",
+          "Al confirmar un pago, cambiar el pedido o pasarlo a otro día, «Que Sofi le avise» viene marcada y muestra el texto del aviso; si la desmarcas, a la clienta no le llega nada. Mientras WhatsApp no esté conectado, el aviso queda escrito en el pedido, sin enviar.",
+        ],
+        needs: "ventas.atender",
+        screen: "pedidos",
+      },
+      {
+        id: "empacar",
+        q: "¿Cómo marco que ya empaqué un pedido?",
+        a: [
+          "Con «Empacar», en «Te toca» o en el pedido: el cajón muestra lo que va en el paquete, con la foto de cada producto. «Listo: se lo di a» y el nombre del repartidor (o listo para la agencia, o para que lo recoja) lo pasa a «Por salir».",
+          "El aviso trae «Deshacer», por si te adelantaste: vuelve a «Preparando».",
+        ],
+        needs: "entregas",
         screen: "pedidos",
       },
       {
@@ -358,8 +413,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pago-por-confirmar",
         q: "¿Por qué un pedido dice «Pago por confirmar»?",
         a: [
-          "Porque llegó la captura de un pago y falta que alguien la revise. Ábrelo desde Inicio con «Ver y confirmar», o desde el filtro «Pago por confirmar» de Pedidos, mira la captura y revisa la cuenta de la tienda.",
-          "Si el pago está, «Confirmar pago». Si no, «No coincide» con su motivo: el pedido vuelve a «Por pagar» y el motivo queda escrito en el pedido.",
+          "Porque llegó la captura de un pago y falta que alguien la revise. Ábrelo con «Ver y confirmar», en «Te toca» o en la lista de Pedidos: la captura grande junto a lo que pide el pedido. Mira tu app: si el pago está, confírmalo.",
+          "Si no entró, «No coincide» con su motivo: el pedido vuelve a «Por pagar» y el motivo queda escrito en el pedido.",
         ],
         needs: "pagos.confirmar",
         screen: "pedidos",
@@ -368,7 +423,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "anotar-captura",
         q: "El cliente me mandó la captura, ¿dónde la anoto?",
         a: [
-          "En el pedido, «Anotar captura del pago»: el monto que se ve, el número de operación y la imagen, si la tienes. Queda por confirmar hasta que alguien revise la cuenta de la tienda.",
+          "En el pedido, en el menú ⋯, «Anotar una captura»: el monto que se ve, el número de operación y la imagen, si la tienes. Queda por confirmar hasta que alguien revise la cuenta de la tienda.",
         ],
         needs: "ventas.atender",
         screen: "pedidos",
@@ -377,7 +432,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "link-de-pago",
         q: "¿Cómo le mando un link de pago?",
         a: [
-          "En el pedido por pagar, «Crear link de pago» y después «Copiar el link», para pegarlo en la conversación. Cuando paga, el pedido pasa a pagado solo.",
+          "En el pedido por pagar, en el menú ⋯, «Crear link de pago»: en el cajón, «Crear el link de pago» y después «Copiar el link», para pegarlo en la conversación. Cuando paga, el pedido pasa a pagado solo.",
           "Si no aparece el botón, falta conectar Mercado Pago en Configuración, en Cobros, o venció el precio acordado.",
         ],
         needs: "ventas.atender",
@@ -387,8 +442,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "cobrar-al-recibir",
         q: "¿Cómo anoto lo que cobré al entregar?",
         a: [
-          "En Despachos, «Cobrar y entregar» (en el pedido, «Entregado y cobrado»): con qué te pagaron (efectivo o el POS de la tienda, con la foto del voucher si la tienes) y cuánto. Si pagó una parte con cada medio, «Agregar otro medio».",
-          "Sin pago confirmado no se entrega: lo cobrado tiene que ser todo lo que falta, sin el vuelto. Si pagó con Yape o Plin al número de la tienda, anota su captura en el pedido; si ya la mandó, al entregar ves la captura y «Ya me pagó: confirmar» en el mismo paso. Lo cobrado queda a nombre de quien llevó el pedido y, el efectivo, por recibir en Caja.",
+          "En Despachos, «Cobrar y entregar» (en el pedido, en el menú ⋯, también «Cobrar y entregar»): con qué te pagaron (efectivo o el POS de la tienda, con la foto del voucher si la tienes) y cuánto. Si pagó una parte con cada medio, «Agregar otro medio».",
+          "Sin pago confirmado no se entrega: lo cobrado tiene que ser todo lo que falta, sin el vuelto. Si pagó con Yape o Plin al número de la tienda, anota su captura en el pedido; si ya la mandó, al entregar ves la captura y «Ver y confirmar» en el mismo cajón. Lo cobrado queda a nombre de quien llevó el pedido y, el efectivo, por recibir en Caja.",
         ],
         needs: "entregas",
         screen: "despachos",
@@ -397,7 +452,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "deshacer-pago",
         q: "Confirmé un pago por error, ¿cómo lo deshago?",
         a: [
-          "En el pedido, en ese pago, «Deshacer» con su motivo. El pago vuelve a «Por confirmar» y el motivo queda escrito en el pedido. Si era lo único que había pagado y el pedido todavía no sale, el pedido vuelve a esperar su pago y lo que salió del stock vuelve.",
+          "En el pedido, en «El saldo y los pagos», «Deshacer» en ese pago: el cajón muestra su captura y pide el motivo. El pago vuelve a «Por confirmar» y el motivo queda escrito en el pedido. Si era lo único que había pagado y el pedido todavía no sale, el pedido vuelve a esperar su pago y lo que salió del stock vuelve.",
           "Se deshace la confirmación de una captura. Lo que llegó por el link o se cobró en la puerta no se deshace, ni el pago de un pedido entregado.",
         ],
         needs: "pagos.confirmar",
@@ -413,9 +468,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "corregir-pedido",
         q: "¿Cómo corrijo un pedido que ya anoté?",
         a: [
-          "En el pedido, «Cambiar»: la talla, el color, la cantidad, otro producto, la entrega, la dirección o el día, y «Guardar cambios». Es el mismo pedido, con su número y sus pagos: antes de guardar ves el total nuevo y lo que falta cobrar, y lo que cambió queda en su historia. Lo que ya salió del stock se mueve solo.",
+          "En el pedido, en el menú ⋯, «Cambiar el pedido»: la talla, el color, la cantidad, otro producto, la entrega, la dirección o el día, y «Guardar cambios». Es el mismo pedido, con su número y sus pagos: antes de guardar ves el total nuevo y lo que falta cobrar, y lo que cambió queda en su historia. Lo que ya salió del stock se mueve solo.",
           "Se cambia mientras no sale. Si la talla nueva no tiene stock, se guarda igual y no sale hasta que entre. Si sobra de lo que pagó, queda anotado para ver si se devuelve.",
-          "Si ya no va, «Anular pedido» con su motivo. Un pedido pagado lo anula solo quien puede confirmar pagos, y la devolución del dinero se hace fuera de gestorIA. Un pedido entregado ya no se anula: si la clienta quiere otra talla o devolverlo, usa «Cambio o devolución».",
+          "Si ya no va, en el menú ⋯, «Anular…»: escribe el motivo y «Anular el pedido». Un pedido pagado lo anula solo quien puede confirmar pagos, y la devolución del dinero se hace fuera de gestorIA. Un pedido entregado ya no se anula: si la clienta quiere otra talla o devolverlo, usa «Cambio o devolución».",
         ],
         needs: "ventas.atender",
         screen: "pedidos",

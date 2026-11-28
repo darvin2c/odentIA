@@ -17,17 +17,14 @@ import {
 } from "@odentia/ui"
 import {
   DatePickerButton,
-  FormDrawer,
   FormFieldGroup,
   RadioChips,
-  SubmitButton,
   useAppForm,
   useFieldContext,
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
 import { Plus, Trash2 } from "lucide-react"
 import { useId } from "react"
 import { z } from "zod"
@@ -56,6 +53,8 @@ import {
   readMoney,
 } from "./lib/tienda"
 import { type DeliverySetup, FAILED_TRIP_NOTE } from "./lib/zonas"
+import { NOTICE_HELP, NOTICE_LABEL, NoticeText, useNoticePreview } from "./pedido/aviso"
+import { ActionForm, useInDrawer } from "./pedido/cajon"
 import { ReceiptImage, shrinkPhoto } from "./piezas"
 import { useStoreContext } from "./tiendas"
 
@@ -65,9 +64,9 @@ import { useStoreContext } from "./tiendas"
  * «Cambiar repartidor», el envío por agencia y «Avisar». Cada uno es la operación del pedido en el
  * servidor; aquí solo se elige y se dice lo que pasa.
  *
- * Cada paso es un formulario común (`FormDrawer` con `useAppForm`): en una ventana ancha se abre en
- * la columna lateral, con la lista a la vista; lo que el servidor rechaza se dice en su campo.
- * «Cambiar repartidor» reasigna: va siempre en cajón, para decidir antes de seguir.
+ * Cada paso es un formulario común (`useAppForm`) que se muestra en el cajón «pedido + lo que
+ * toca» (`pedido/cajon.tsx`, decisión 13 del lienzo de Pedidos), con el pedido a la vista: Pedidos,
+ * su página, Inicio y Despachos abren ese cajón. Lo que el servidor rechaza se dice en su campo.
  *
  * «Pasar a…» es la única forma de mover una entrega: sin arrastrar, con teclado y en el celular.
  */
@@ -146,6 +145,8 @@ export function useDeliveryAction(orderId: string, onDone?: () => void) {
     onSuccess: async (data, vars) => {
       queryClient.setQueryData(["pedido", store.id, orderId], data.order)
       await Promise.all([
+        // Lo que devuelve una operación no trae lo que le toca a quien mira: se vuelve a pedir.
+        queryClient.invalidateQueries({ queryKey: ["pedido", store.id, orderId] }),
         queryClient.invalidateQueries({ queryKey: ["pedidos", store.id] }),
         queryClient.invalidateQueries({ queryKey: DISPATCH_KEY(store.id) }),
         queryClient.invalidateQueries({ queryKey: ["despachos-resumen", store.id] }),
@@ -165,11 +166,12 @@ export type DeliveryStep =
   | "no_entregado"
   | "pasar"
   | "repartidor"
+  | "elegir"
   | "envio"
   | "avisar"
 
-/** El paso abierto de una entrega, o ninguno. */
-export function DeliveryStepDialog({
+/** El paso de una entrega, en el cajón del pedido. */
+export function DeliveryStepForm({
   target,
   step,
   onClose,
@@ -189,6 +191,8 @@ export function DeliveryStepDialog({
       return <MissedDialog target={target} onClose={onClose} />
     case "pasar":
       return <MoveDialog target={target} onClose={onClose} />
+    case "elegir":
+      return <MoveDialog target={target} onClose={onClose} choose />
     case "repartidor":
       return <CourierDialog target={target} onClose={onClose} />
     case "avisar":
@@ -534,9 +538,8 @@ function ShipDialog({
   })
   const otherAgency = useStore(form.store, (s) => s.values.agency) === NEW
   return (
-    <FormDrawer
+    <ActionForm
       {...surface}
-      open
       title={later ? `Envío por agencia · ${target.number}` : `El pedido ${target.number} salió`}
       description={
         later
@@ -546,8 +549,6 @@ function ShipDialog({
             : "Pasa a «En camino». Si tiene número de envío, anótalo."
       }
       submitLabel={later ? "Guardar" : "Salió"}
-      cancelLabel="Volver"
-      onClose={onClose}
     >
       <FieldGroup className="gap-3">
         {parcel ? (
@@ -581,7 +582,7 @@ function ShipDialog({
           )}
         </form.AppField>
       </FieldGroup>
-    </FormDrawer>
+    </ActionForm>
   )
 }
 
@@ -658,9 +659,8 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
   )
 
   return (
-    <FormDrawer
+    <ActionForm
       {...surface}
-      open
       isLoading={charge && options.isPending}
       title={
         pending > 0
@@ -679,10 +679,8 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
             : "Pasa a «Entregado»."
       }
       submitLabel={charge ? `Cobré ${money(sum, cur)} y entregué` : "Entregado"}
-      cancelLabel="Volver"
       // Con un pago por confirmar, o sin un medio para cobrar en la puerta, todavía no se entrega.
       submitDisabled={pending > 0 || (charge && methods.length === 0)}
-      onClose={onClose}
     >
       {pending > 0 ? (
         <PendingPayments target={target} />
@@ -795,42 +793,24 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
           </p>
         </FieldGroup>
       ) : null}
-    </FormDrawer>
+    </ActionForm>
   )
 }
 
 /**
  * El pago que espera a una persona, en el mismo paso de entregar (tableros 6 y 24: «¿ya te
- * pagó?»): la captura y «Ya me pagó: confirmar», la misma revisión del pedido. Confirmado, el
- * paso sigue abierto y pasa a entregar (o a cobrar lo que falte). «No coincide» pide motivo y se
- * dice en el pedido.
+ * pagó?»): sin pago confirmado no se entrega. Su captura se ve aquí y se confirma en «Ver y
+ * confirmar», en este mismo cajón, con lo que llegó: nada se confirma en un toque.
  */
 function PendingPayments({ target }: { target: DeliveryTarget }) {
   const { store } = useStoreContext()
   const cur = store.currency
-  const queryClient = useQueryClient()
+  const drawer = useInDrawer()
   const canConfirm = store.permissions.includes("pagos.confirmar")
   const detail = useQuery({
     queryKey: ["pedido", store.id, target.id],
     queryFn: async () =>
       (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${target.id}`)).order,
-  })
-  const confirm = useMutation({
-    mutationFn: (paymentId: string) =>
-      api<{ order: OrderDetail }>(
-        `/api/tiendas/${store.id}/pedidos/${target.id}/pagos/${paymentId}/revision`,
-        { method: "POST", body: { decision: "confirmar" } },
-      ),
-    onSuccess: async (data) => {
-      queryClient.setQueryData(["pedido", store.id, target.id], data.order)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["pedidos", store.id] }),
-        queryClient.invalidateQueries({ queryKey: DISPATCH_KEY(store.id) }),
-        queryClient.invalidateQueries({ queryKey: CASH_KEY(store.id) }),
-        queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
-      ])
-      toast.success("Pago confirmado: ya puedes entregar")
-    },
   })
   const waiting = (detail.data?.payments ?? []).filter((p) => p.status === "por_confirmar")
   return (
@@ -847,20 +827,15 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
           {payment.hasPhoto ? (
             <ReceiptImage storeId={store.id} orderId={target.id} paymentId={payment.id} />
           ) : null}
-          {payment.overIfConfirmedCents > 0 ? (
-            <p className="text-sm text-warning">
-              Con este pago se cobra {money(payment.overIfConfirmedCents, cur)} más que el total: si
-              lo confirmas, queda como pago doble para revisar.
-            </p>
-          ) : null}
           {canConfirm ? (
-            <SubmitButton
+            <Button
+              type="button"
+              variant="outline"
               className="self-start"
-              pending={confirm.isPending && confirm.variables === payment.id}
-              onClick={() => confirm.mutate(payment.id)}
+              onClick={() => drawer.go("confirmar", { pago: payment.id })}
             >
-              Ya me pagó: confirmar
-            </SubmitButton>
+              Ver y confirmar
+            </Button>
           ) : (
             <p className="text-sm text-muted-foreground">
               Lo confirma quien revisa los pagos de la tienda.
@@ -868,24 +843,6 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
           )}
         </div>
       ))}
-      {confirm.isError ? (
-        <p role="alert" className="text-sm text-danger">
-          {confirm.error.message}
-        </p>
-      ) : null}
-      <Button
-        variant="outline"
-        className="self-start"
-        render={
-          <Link
-            to="/tiendas/$id/pedidos"
-            params={{ id: store.id }}
-            search={{ pedido: target.id }}
-          />
-        }
-      >
-        Abrir el pedido
-      </Button>
     </div>
   )
 }
@@ -972,15 +929,12 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
   })
   const values = useStore(form.store, (s) => s.values)
   return (
-    <FormDrawer
+    <ActionForm
       {...surface}
-      open
       isLoading={isPending}
       title={`No se entregó · ${target.number} ${target.customerName}`}
       description="Vuelve a «Por salir» ese día. El stock no se mueve y nada se anula."
       submitLabel="Guardar"
-      cancelLabel="Volver"
-      onClose={onClose}
     >
       <FieldGroup>
         <FailedTripNote orderId={target.id} />
@@ -1017,7 +971,7 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
           {() => <CourierField couriers={couriers} target={target} />}
         </form.AppField>
       </FieldGroup>
-    </FormDrawer>
+    </ActionForm>
   )
 }
 
@@ -1027,8 +981,20 @@ function moveLabel(day: string, today: string): string {
   return ["hoy", "mañana"].includes(name) ? `Pasar a ${name}` : `Pasar al ${name}`
 }
 
-/** «Pasar a…»: otro día, otra franja u otro repartidor, sin anular nada. */
-function MoveDialog({ target, onClose }: { target: DeliveryTarget; onClose: () => void }) {
+/**
+ * «Pasar a…»: otro día, otra franja u otro repartidor, sin anular nada. Con «Que Sofi le avise»
+ * marcada (viene así, decisión 31), queda el aviso con el día nuevo, con su texto a la vista.
+ * `choose`: «Elegir cómo sale», cuando gestorIA no encontró un repartidor libre.
+ */
+function MoveDialog({
+  target,
+  onClose,
+  choose = false,
+}: {
+  target: DeliveryTarget
+  onClose: () => void
+  choose?: boolean
+}) {
   const { store } = useStoreContext()
   const today = storeToday(store.timeZone)
   const { slots, couriers, isPending } = useDeliveryOptions()
@@ -1039,22 +1005,26 @@ function MoveDialog({ target, onClose }: { target: DeliveryTarget; onClose: () =
       day: target.deliverOn && target.deliverOn >= today ? target.deliverOn : today,
       slot: slotKey(target.slot) || NO_SLOT,
       courier: { choice: courierInitial(target, couriers), name: "" },
+      notify: true,
     },
     validators: {
       onSubmit: z
-        .object({ day: z.string(), slot: z.string(), courier: courierShape })
+        .object({ day: z.string(), slot: z.string(), courier: courierShape, notify: z.boolean() })
         .superRefine((value, ctx) => checkCourier(value.courier, ctx)),
     },
     onSubmit: async ({ value }) => {
       const slot = slotOf(value.slot, options)
+      const moved = value.day !== target.deliverOn || slotKey(slot) !== slotKey(target.slot)
       await action.mutateAsync({
         path: "pasar-a",
         body: {
           deliverOn: value.day,
           slot: slot ? { start: slot.start, end: slot.end } : null,
           ...courierBody(value.courier, courierInitial(target, couriers)),
+          // El aviso es del día o la franja nuevos: a quién lo lleva no se le avisa.
+          notify: value.notify && moved,
         },
-        done: `Sale ${dayName(value.day, today)}`,
+        done: choose ? "Listo: ya tiene cómo sale" : `Sale ${dayName(value.day, today)}`,
       })
     },
   })
@@ -1063,29 +1033,55 @@ function MoveDialog({ target, onClose }: { target: DeliveryTarget; onClose: () =
   })
   const values = useStore(form.store, (s) => s.values)
   const slot = slotOf(values.slot, options)
+  const moved = values.day !== target.deliverOn || slotKey(slot) !== slotKey(target.slot)
+  const preview = useNoticePreview(
+    target.id,
+    moved
+      ? {
+          tipo: "pasar",
+          deliverOn: values.day,
+          slot: slot ? { start: slot.start, end: slot.end } : null,
+        }
+      : null,
+  )
+  const courierField = (
+    <form.AppField name="courier">
+      {() => <CourierField couriers={couriers} target={target} />}
+    </form.AppField>
+  )
   return (
-    <FormDrawer
+    <ActionForm
       {...surface}
-      open
       isLoading={isPending}
-      title={`Pasar a… · ${target.number} ${target.customerName}`}
+      title={choose ? "Elegir cómo sale" : `Pasar a… · ${target.number} ${target.customerName}`}
       description={
-        target.deliverOn
-          ? `Ahora sale ${dayName(target.deliverOn, today)}${target.slot ? `, ${target.slot.label}` : ""}. Elige cuándo va: nada se anula.`
-          : "Elige cuándo sale: nada se anula."
+        choose
+          ? "Elige quién lo lleva, otra franja u otro día."
+          : target.deliverOn
+            ? `Ahora sale ${dayName(target.deliverOn, today)}${target.slot ? `, ${target.slot.label}` : ""}. Elige cuándo va: nada se anula.`
+            : "Elige cuándo sale: nada se anula."
       }
-      submitLabel={`${moveLabel(values.day, today)}${slot ? `, ${slot.label}` : ""}`}
-      cancelLabel="Volver"
-      onClose={onClose}
+      submitLabel={
+        choose && !moved
+          ? "Guardar"
+          : `${moveLabel(values.day, today)}${slot ? `, ${slot.label}` : ""}`
+      }
     >
       <FieldGroup>
+        {choose ? courierField : null}
         <form.AppField name="day">{() => <DayField today={today} />}</form.AppField>
         <form.AppField name="slot">{() => <SlotField options={options} />}</form.AppField>
-        <form.AppField name="courier">
-          {() => <CourierField couriers={couriers} target={target} />}
-        </form.AppField>
+        {choose ? null : courierField}
+        {moved ? (
+          <div className="flex flex-col gap-2 rounded-xl border p-3">
+            <form.AppField name="notify">
+              {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
+            </form.AppField>
+            <NoticeText on={values.notify} text={preview.data?.text} loading={preview.isFetching} />
+          </div>
+        ) : null}
       </FieldGroup>
-    </FormDrawer>
+    </ActionForm>
   )
 }
 
@@ -1114,10 +1110,8 @@ function CourierDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
   })
   const surface = useFormSurface(form)
   return (
-    <FormDrawer
+    <ActionForm
       {...surface}
-      open
-      dock={false}
       isLoading={isPending}
       title={`Cambiar repartidor · ${target.number}`}
       description={
@@ -1126,13 +1120,11 @@ function CourierDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
           : "Todavía no lo lleva nadie. Lo que cobre en la puerta queda a nombre de quien lo lleve."
       }
       submitLabel="Guardar"
-      cancelLabel="Volver"
-      onClose={onClose}
     >
       <form.AppField name="courier">
         {() => <CourierField couriers={couriers} target={target} />}
       </form.AppField>
-    </FormDrawer>
+    </ActionForm>
   )
 }
 
@@ -1163,21 +1155,18 @@ function NoticeDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
   const text = useStore(form.store, (s) => s.values.text)
   const link = noticeLink(target.customerPhone, text.trim(), store.country)
   return (
-    <FormDrawer
+    <ActionForm
       {...surface}
       // Se abre antes de anotarlo: el navegador solo deja abrir otra ventana con el toque.
       onSubmit={(event) => {
         if (link && text.trim().length >= 3) window.open(link, "_blank", "noopener")
         surface.onSubmit(event)
       }}
-      open
       title={`Avisar a ${target.customerName}`}
       description="Se abre el WhatsApp de este celular con el mensaje escrito; lo envías tú. En la historia del pedido queda «enviado por usted», no «entregado»."
       submitLabel="Abrir WhatsApp con el aviso"
-      cancelLabel="Volver"
       // Sin un número que se pueda leer no hay a quién abrirle el WhatsApp.
       submitDisabled={!link}
-      onClose={onClose}
     >
       <form.AppField name="text">
         {(field) => (
@@ -1195,6 +1184,6 @@ function NoticeDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
           />
         )}
       </form.AppField>
-    </FormDrawer>
+    </ActionForm>
   )
 }

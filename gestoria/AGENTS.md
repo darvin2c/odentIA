@@ -135,9 +135,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   por el catálogo. Sus cifras salen de las mismas funciones que Reportes (`collectedSinceIn`,
   `pendingNowIn` de `sofi/reportes.ts`), sobre el saldo único: Inicio no recalcula nada. Los
   montos del día son de `reportes.ver`; no se crea un permiso para ellos.
-- «Te toca» (`apps/api/src/inicio.ts`) vive solo en Inicio: cada línea, para quien puede
-  resolverla, con su único botón y la operación de siempre (el pedido con su captura, «Pasar a…»,
-  «Comparar»). Una línea que depende de una pantalla que no existe va en `waiting` y no se dibuja.
+- «Te toca» (`apps/api/src/inicio.ts`) es lo principal de Inicio y va también en el encabezado de
+  Pedidos («Te toca · N»): cada línea, para quien puede resolverla, con su único botón. Lo de un
+  pedido va en `TaskCard` y abre su cajón (abajo, «La página del pedido y su cajón»); lo demás
+  («Comparar», «Ir a Caja», «Registrar una entrada»), en su línea. Una línea que depende de una
+  pantalla que no existe va en `waiting` y no se dibuja.
 - Los primeros pasos (`primeros-pasos.ts`) se marcan con lo guardado en cada apartado, nunca a
   mano; `store_setup` guarda solo lo saltado y cuándo quedó lista, y la lista no vuelve. Se saltan
   solo los pasos que no aplican a toda tienda (`SKIPPABLE_STEPS`). Los ve quien tiene
@@ -231,14 +233,45 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - La lista de pedidos acepta la etapa (`vista`) y los filtros Día, Canal, Origen, Repartidor y Cobro
   (`orderListQuery`), cada uno con su número contado en el servidor; sus definiciones están en
   `pasos.ts` y las usa también Despachos.
-- «Te toca» (`toDoIn`) suma «Empacar» y «Elegir repartidor»; `orderToDoIn` da, para un pedido, lo que
-  le toca a quien lo mira (el botón principal). Lo que gestorIA o Sofi hacen solas no entra. «Empacar»
-  se dibuja cuando llegue el cajón del pedido.
+- «Te toca» (`toDoIn`) suma «Empacar», «Elegir repartidor» y, empacado para la agencia, anotar su
+  número de envío (`envio`); `orderToDoIn` da, para un pedido, lo que le toca a quien lo mira (el
+  botón principal). Lo que gestorIA o Sofi hacen solas no entra.
+
+## La página del pedido y su cajón (lienzo de Pedidos, tableros 4 y 6; decisiones 12–14, 23, 27–31)
+
+- Cada pedido tiene su página (`/tiendas/$id/pedidos/$orderId`, `apps/web/src/pedido/pagina.tsx`):
+  qué pasa ahora («Te toca» con su único botón solo si le toca a quien mira; si no, «Sigue
+  solo»), los pasos a lo ancho (`path`), el carrito, el saldo y la entrega, y el seguimiento siempre
+  a la vista, nunca en pestañas: cada línea con quién la hizo (`actor` del servidor), el trozo del
+  chat (`quote`), la captura, los avisos «sin enviar» y «Lo que falta» (`missing`). Las correcciones
+  a mano van en el ⋯ (`correctionsOf`). Tocar una fila de Pedidos abre la página.
+- Un solo cajón «pedido + lo que toca» (`apps/web/src/pedido/cajon.tsx`): `DetailDrawer
+  size="split"` con `DetailSplit`, siempre cajón (`dock={false}`). Se abre desde cualquier pantalla
+  de la tienda con `useOrderDrawer().open(id, acción?)`, que lo deja en la dirección
+  (`?pedido=…&hacer=…&pago=…`, `orderDrawerSearch`): «Atrás» lo cierra, al cerrarlo se vuelve a lo
+  que había debajo e ir a otra pantalla lo cierra. Pedidos, la página, Inicio y Despachos no tienen
+  otra forma de hacer lo mismo.
+- Ningún botón actúa en un toque: todos abren el cajón y ahí se confirma. Cada acción es la
+  operación de siempre de `pedidos.ts` (los formularios de la entrega son los de `entregas.tsx`,
+  dentro del cajón con `ActionForm`); el cajón no repite reglas ni recalcula el saldo. Una acción
+  nueva se suma en `ORDER_ACTIONS` (`lib/tetoca.ts`), en `ActionPanel` (`pedido/acciones.tsx`) y,
+  si es una corrección a mano, en `correctionsOf`. Qué dice cada línea de «Te toca» y qué abre su
+  botón está en un solo lugar (`taskOf`).
+- «Que Sofi le avise» (confirmar o no coincide un pago, «Cambiar», «Pasar a…») viene marcada y
+  muestra el texto que se escribiría, del servidor (`POST …/pedidos/:id/aviso`, `noticeText`): la
+  pantalla no lo redacta. Sin marcar, a la clienta no le llega nada (`notify: false`), ni Sofi le
+  cobra lo que falta. Ningún texto dice que se envió.
+- «Empacar» muestra lo que va en el paquete y confirma «Listo: se lo di a…»; el aviso trae
+  «Deshacer» (`…/empacado/deshacer`).
+- La lista de Pedidos no lleva tarjetas de cifras: las etapas en `ViewTabs` y los filtros en
+  `FilterBar`, todos en la dirección y contados en el servidor (`views` y `facets`); «Te toca · N»
+  va en el encabezado (en el celular, bajo el título). En el celular cada pedido es una tarjeta
+  con su foto y, si algo toca, su botón.
 
 ## Despachos y Caja (entrega 3 del lienzo «gestorIA como odentIA»; ADR 0228)
 
-- Despachos (`apps/api/src/despachos.ts`) es una vista: cada botón es la operación del pedido de
-  `pedidos.ts`, la misma de Pedidos (`apps/web/src/entregas.tsx` las usa en las dos pantallas).
+- Despachos (`apps/api/src/despachos.ts`) es una vista: cada botón abre el cajón del pedido con su
+  acción, la misma operación de `pedidos.ts` que usa Pedidos (los formularios de `entregas.tsx`).
   «No se entregó» es la última novedad de entrega del pedido, nunca una columna aparte. «Pasar a…»
   es la única forma de mover una entrega: sin arrastrar.
 - La franja y el repartidor son opcionales: un pedido sin ellos sale igual. La franja es una copia

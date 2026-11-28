@@ -61,6 +61,7 @@ import { configEntryFor } from "./lib/configuracion"
 import { accountToken, authClient, forgetToken, forgetUser } from "./lib/cuenta"
 import { DraftGuard } from "./lib/draft-guard"
 import { atTime, endedMessage, sentence, stripMessage } from "./lib/soporte"
+import { OrderDrawerHost } from "./pedido/cajon"
 
 /** Lo que la persona ve al entrar: sus tiendas y sus invitaciones. */
 export function useMe() {
@@ -363,6 +364,8 @@ export function Shell({
             </div>
             <SideDockSlot />
           </div>
+          {/* El cajón «pedido + lo que toca», uno para toda la tienda: se abre con la dirección. */}
+          {store ? <OrderDrawerHost /> : null}
         </HeaderUtilitiesProvider>
       </SideDockProvider>
     </AppShell>

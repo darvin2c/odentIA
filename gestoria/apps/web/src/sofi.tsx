@@ -1488,9 +1488,8 @@ function TestChat({ overview }: { overview: SofiOverview }) {
           {view.orders.map((order) => (
             <li key={order.id}>
               <Link
-                to="/tiendas/$id/pedidos"
-                params={{ id: store.id }}
-                search={{ pedido: order.id }}
+                to="/tiendas/$id/pedidos/$orderId"
+                params={{ id: store.id, orderId: order.id }}
                 className="inline-flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-sm hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
               >
                 <span className="font-mono">Pedido {order.number}</span>
