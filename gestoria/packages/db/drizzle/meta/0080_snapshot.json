@@ -1,6 +1,6 @@
 {
-  "id": "f233234f-9695-4ad7-84cc-d946b9fe4371",
-  "prevId": "608389ea-b8f5-40ad-ba35-e10e01f78df1",
+  "id": "abb78cee-aa01-4c72-832d-fc7459760b7d",
+  "prevId": "54017874-bb26-4b10-a295-8ff1a669bd29",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1939,6 +1939,269 @@
         "customer_fact_birthday_check": {
           "name": "customer_fact_birthday_check",
           "value": "\"customer_fact\".\"key\" <> 'cumpleanos' or \"customer_fact\".\"value\" ~ '^--(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.customer_group": {
+      "name": "customer_group",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "filters": {
+          "name": "filters",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "customer_group_store_idx": {
+          "name": "customer_group_store_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "customer_group_store_fkey": {
+          "name": "customer_group_store_fkey",
+          "tableFrom": "customer_group",
+          "tableTo": "store",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "customer_group_name_check": {
+          "name": "customer_group_name_check",
+          "value": "char_length(btrim(\"customer_group\".\"name\")) between 1 and 60"
+        },
+        "customer_group_filters_check": {
+          "name": "customer_group_filters_check",
+          "value": "jsonb_typeof(\"customer_group\".\"filters\") = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.customer_profile": {
+      "name": "customer_profile",
+      "schema": "",
+      "columns": {
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "segment": {
+          "name": "segment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "why": {
+          "name": "why",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "orders_count": {
+          "name": "orders_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total_cents": {
+          "name": "total_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_bought_on": {
+          "name": "last_bought_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rhythm_days": {
+          "name": "rhythm_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "measures": {
+          "name": "measures",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "categories": {
+          "name": "categories",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "districts": {
+          "name": "districts",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "price_sensitivity": {
+          "name": "price_sensitivity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "computed_for": {
+          "name": "computed_for",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "computed_at": {
+          "name": "computed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "customer_profile_segment_idx": {
+          "name": "customer_profile_segment_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "segment",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "customer_profile_customer_fkey": {
+          "name": "customer_profile_customer_fkey",
+          "tableFrom": "customer_profile",
+          "tableTo": "customer",
+          "columnsFrom": [
+            "store_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "store_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "customer_profile_store_id_customer_id_pk": {
+          "name": "customer_profile_store_id_customer_id_pk",
+          "columns": [
+            "store_id",
+            "customer_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "customer_profile_segment_check": {
+          "name": "customer_profile_segment_check",
+          "value": "segment IN ('vip','frecuente','nueva','riesgo','dormida','perdida','sin_compras')"
+        },
+        "customer_profile_sensitivity_check": {
+          "name": "customer_profile_sensitivity_check",
+          "value": "\"customer_profile\".\"price_sensitivity\" is null or price_sensitivity IN ('rebaja','liquidacion')"
+        },
+        "customer_profile_counts_check": {
+          "name": "customer_profile_counts_check",
+          "value": "\"customer_profile\".\"orders_count\" >= 0 and (\"customer_profile\".\"rhythm_days\" is null or \"customer_profile\".\"rhythm_days\" >= 0) and char_length(\"customer_profile\".\"why\") between 1 and 200"
         }
       },
       "isRLSEnabled": false

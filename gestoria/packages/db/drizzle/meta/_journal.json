@@ -332,16 +332,30 @@
       "breakpoints": true
     },
     {
+      "idx": 63,
+      "version": "7",
+      "when": 1795870826470,
+      "tag": "0063_los_grupos_de_clientas",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795870827847,
+      "tag": "0064_reglas_grupos_de_clientas",
+      "breakpoints": true
+    },
+    {
       "idx": 80,
       "version": "7",
-      "when": 1795872332377,
+      "when": 1795873322179,
       "tag": "0080_el_pedido_por_dentro",
       "breakpoints": true
     },
     {
       "idx": 81,
       "version": "7",
-      "when": 1795872342536,
+      "when": 1795873323810,
       "tag": "0081_reglas_el_pedido_por_dentro",
       "breakpoints": true
     }
