@@ -13,6 +13,7 @@ import type { AccountState } from "@odentia/contract"
 import { and, eq, isNull } from "drizzle-orm"
 import { saveState } from "./acuerdo.js"
 import { recomputeStoreIn } from "./clientas-grupos.js"
+import { seedDemoOnDelivery } from "./semilla-al-recibir.js"
 import { seedDemoPushChoices } from "./semilla-avisos.js"
 import { seedDemoExchanges } from "./semilla-cambios.js"
 import { seedDemoConfiguration } from "./semilla-catalogo.js"
@@ -42,7 +43,8 @@ import { receiveSupportRequest } from "./soporte.js"
  * lo suyo (B2 sus conversaciones, B3 su configuración y su catálogo en `semilla-catalogo.ts`,
  * B4 sus pedidos, B5 Sofi y Argos en `semilla-sofi.ts`, Clientes en `semilla-clientes.ts` y
  * «Tu marca» en `semilla-marca.ts`, lo que cada persona elige recibir en el celular en
- * `semilla-avisos.ts` y los grupos de las clientas en `semilla-grupos.ts`). Inicio muestra su
+ * `semilla-avisos.ts`, los grupos de las clientas en `semilla-grupos.ts` y el pago contra entrega
+ * en `semilla-al-recibir.ts`). Inicio muestra su
  * «Te toca» con eso mismo; para sus primeros pasos, la demo suma una tienda que recién empieza,
  * Tortas Carmen (`semilla-primeros-pasos.ts`).
  *
@@ -126,6 +128,7 @@ export async function seedDemoStore(ownerDb: Db, invite?: string): Promise<void>
     await seedDemoTeam(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoOrderInside(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoReturns(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).

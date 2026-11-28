@@ -110,8 +110,18 @@ export const HELP_SCREENS = {
     path: "/caja",
     opens: "caja",
     purpose:
-      "El efectivo por recibir de cada repartidor y de la tienda, lo cobrado del día por medio de pago y lo que falta cobrar en las entregas del día.",
-    terms: ["caja", "efectivo", "recibir", "cuadrar", "repartidor", "cobrado hoy", "arqueo"],
+      "El efectivo por recibir de cada repartidor y de la tienda, lo que trae de vuelta, la diferencia si no cuadra, lo cobrado del día por medio de pago y lo que falta cobrar en las entregas del día.",
+    terms: [
+      "caja",
+      "efectivo",
+      "recibir",
+      "cuadrar",
+      "repartidor",
+      "cobrado hoy",
+      "arqueo",
+      "diferencia",
+      "trae de vuelta",
+    ],
   },
   reportes: {
     label: "Reportes",
@@ -166,7 +176,7 @@ export const HELP_SCREENS = {
     path: "/configuracion/medios-de-pago",
     opens: "configuracion",
     purpose:
-      "Los medios de pago que ofrece Sofi (Yape, Plin, transferencias) y la conexión con Mercado Pago para los links de pago.",
+      "Los medios de pago que ofrece Sofi (Yape, Plin, transferencias), la conexión con Mercado Pago para los links de pago y la política de pago al recibir: dónde, hasta cuánto, si se adelanta algo y quién paga el viaje si no lo recibe.",
     terms: [
       "cobros",
       "medios de pago",
@@ -175,6 +185,11 @@ export const HELP_SCREENS = {
       "transferencia",
       "cuenta bancaria",
       "Mercado Pago",
+      "pago al recibir",
+      "contra entrega",
+      "monto máximo",
+      "adelanto",
+      "viaje",
     ],
   },
   entregas: {
@@ -756,6 +771,17 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "pagos",
       },
       {
+        id: "pago-al-recibir",
+        q: "¿Cómo decido dónde y hasta cuánto se paga al recibir?",
+        a: [
+          "En Configuración, en Cobros, en «El pago al recibir»: si lo aceptas, el monto máximo de un pedido, si pides adelantar el envío o la mitad con su link y si es solo para clientas con compras anteriores. En «En qué zonas» marcas las zonas de Entregas donde se cobra al recibir (son las mismas: lo que marques se ve también allá); por agencia, nunca. Y quién paga el viaje si no lo recibe o no paga.",
+          "A la derecha, «Así lo dice Sofi con esta política» muestra lo que les diría a cuatro clientas mientras cambias algo. Sofi lo ofrece o no según tu política y, si no se puede, dice tu regla y deja tu link o tu Yape. Tu equipo puede anotarlo igual: el pedido le avisa la regla. Nada cambia hasta «Guardar la política».",
+          "Si el viaje lo paga la clienta, cuando no lo recibe o no paga queda como un cargo en lo que debe ese pedido: se cobra si lo quiere otro día y, si se anula, no se cobra. No cuenta como venta en Reportes.",
+        ],
+        needs: "configuracion",
+        screen: "pagos",
+      },
+      {
         id: "formas-de-entrega",
         q: "¿Cómo pongo el costo del envío por zona?",
         a: [
@@ -826,7 +852,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "caja",
         q: "¿Cómo recibo el efectivo que cobró un repartidor?",
         a: [
-          "En Caja, en «Efectivo por recibir»: lo que cobró en efectivo cada repartidor (y lo cobrado en la tienda), pedido por pedido. Al recibirlo, «Recibí» con lo que te entregó; si no cuadra, escribe qué pasó. Queda a tu nombre, con la hora.",
+          "En Caja, en «Efectivo por recibir»: lo que cobró en efectivo cada repartidor (y lo cobrado en la tienda), pedido por pedido, y lo que trae de vuelta porque no lo quisieron recibir o no pagaron. Al recibirlo, «Recibí» con lo que te entregó; si no cuadra, escribe qué pasó: la diferencia (falta o sobra) queda anotada a su nombre, con tu nombre y la hora. Lo que trajo de vuelta queda en la tienda.",
           "Caja también dice lo cobrado del día por medio, la misma cifra de Reportes, y lo que falta cobrar en las entregas del día, lo mismo que dice Despachos.",
         ],
         needs: "caja",
