@@ -281,6 +281,13 @@
       "when": 1795840079565,
       "tag": "0055_reglas_argos_hace_el_marketing",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795840747865,
+      "tag": "0056_las_campanas_de_argos",
+      "breakpoints": true
     }
   ]
 }

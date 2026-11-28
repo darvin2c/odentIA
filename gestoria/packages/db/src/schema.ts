@@ -1635,8 +1635,26 @@ export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
 export const MESSAGE_DELIVERIES = ["prueba", "sin_enviar"] as const
 export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
 
-/** Los seguimientos que Argos le encarga a Sofi (decisión 5 y tablero 13). */
-export const FOLLOW_UPS = ["pago", "gracias", "volvio", "volver"] as const
+/**
+ * Los seguimientos que Argos le encarga a Sofi (decisión 5 y tablero 13) y el primer mensaje de cada
+ * campaña (`ARGOS_ACTIONS`, con `follow_up_ref` el id de su encargo). «pago» y «volver» quedan por
+ * lo ya escrito: el carrito y recuperar o despertar los reemplazan.
+ */
+export const FOLLOW_UPS = [
+  "pago",
+  "gracias",
+  "volvio",
+  "volver",
+  "carrito",
+  "combina",
+  "recompra",
+  "cumpleanos",
+  "vip",
+  "recuperar",
+  "despertar",
+  "nuevo",
+  "liquidacion",
+] as const
 export type FollowUp = (typeof FOLLOW_UPS)[number]
 
 export const conversationMessage = pgTable(
