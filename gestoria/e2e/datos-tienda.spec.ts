@@ -5,7 +5,7 @@ import { ACCOUNT, API_PORT, choose, surface, WEB } from "./entorno"
 
 /**
  * Configuración › Datos de la tienda en un navegador (lienzo aprobado el 28 nov), contra su
- * servidor y su base de verdad, en una tienda nueva: Rosa abre Brillo Natural y desde el celular
+ * servidor y su base de verdad, en una tienda nueva: Nora abre Brillo Natural y desde el celular
  * dice que no tiene RUC, después lo pone (con su error en la última cifra), elige su régimen, pone
  * las letras y su contacto y cambia la moneda mientras no vende. Con su primera venta, en la
  * computadora, la moneda queda fija, el pedido separa el IGV y lleva sus letras, y Reportes lo
@@ -80,7 +80,7 @@ async function openData(page: Page) {
 }
 
 test.beforeAll(async () => {
-  await fetch(`${ACCOUNT}/__como/rosa`, { method: "POST" })
+  await fetch(`${ACCOUNT}/__como/nora`, { method: "POST" })
   const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as { token: string }
   headers = { origin: WEB, authorization: `Bearer ${token}` }
   await api("GET", "/api/me")
@@ -93,7 +93,7 @@ test.beforeAll(async () => {
 })
 
 test.beforeEach(async ({ page }) => {
-  await fetch(`${ACCOUNT}/__como/rosa`, { method: "POST" })
+  await fetch(`${ACCOUNT}/__como/nora`, { method: "POST" })
   page.on("console", (message) => {
     // Un 4xx que el recorrido provoca a propósito lo registra el navegador: no es un error de la app.
     if (message.type() === "error" && !message.text().startsWith("Failed to load resource"))
@@ -250,7 +250,7 @@ test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes",
 
   await page.setViewportSize(DESKTOP)
   await openData(page)
-  await expect(page.getByText("Está fija porque ya tienes 1 venta.")).toBeVisible()
+  await expect(page.getByText(/Está fija porque ya tienes 1 pedido de una clienta/)).toBeVisible()
   await expect(page.getByRole("combobox", { name: "Moneda de tu tienda" })).toHaveCount(0)
   await expect(page.getByText("Jr. Carabaya 540, Lima")).toBeVisible()
   await fits(page, false)
