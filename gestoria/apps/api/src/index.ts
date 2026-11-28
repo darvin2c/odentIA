@@ -1,5 +1,6 @@
 import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
+import { configureMetaGraphVersion } from "@odentia/channels"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./acuerdo.js"
 import { createApp } from "./app.js"
 import { runPushRound, webPushSender } from "./avisos.js"
@@ -12,6 +13,7 @@ import { checkKeyLinks, renewPaymentLinks } from "./pasarela.js"
 import { readSecretsKey } from "./secretos.js"
 import { runArgos } from "./sofi/argos.js"
 import { modelFromEnv } from "./sofi/modelo.js"
+import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
@@ -51,6 +53,28 @@ if (!model)
   console.warn("gestoria-api: sin GESTORIA_OPENAI_API_KEY Sofi no responde (ni en la prueba).")
 // El acuerdo con la administración (B7): en la misma entrada de la cuenta, con su propio secreto.
 const contract = { url: env.GESTORIA_ACCOUNT_URL, secret: env.GESTORIA_CONTRACT_SECRET }
+// El WhatsApp de las tiendas (B2): con la aplicación de gestorIA en Meta y la llave de las
+// credenciales (la clave de cada número va cifrada). Sin ellas, no se ofrece.
+const metaApp =
+  env.GESTORIA_META_APP_ID && env.GESTORIA_META_APP_SECRET
+    ? {
+        appId: env.GESTORIA_META_APP_ID,
+        appSecret: env.GESTORIA_META_APP_SECRET,
+        graphVersion: env.GESTORIA_META_GRAPH_VERSION,
+      }
+    : null
+// Una sola versión del Graph para el adaptador común y para conectar el número.
+configureMetaGraphVersion(env.GESTORIA_META_GRAPH_VERSION)
+const whatsapp: WhatsAppDeps = {
+  app: metaApp,
+  verifyToken: env.GESTORIA_META_VERIFY_TOKEN,
+  secretsKey: readSecretsKey(env.GESTORIA_SECRETS_KEY),
+  fetch,
+}
+if (!metaApp || !whatsapp.secretsKey)
+  console.warn(
+    "gestoria-api: sin GESTORIA_META_APP_ID, _APP_SECRET y GESTORIA_SECRETS_KEY no se conecta el WhatsApp de las tiendas.",
+  )
 const app = createApp({
   appDb,
   ownerDb,
@@ -60,6 +84,7 @@ const app = createApp({
   model,
   contract,
   vapidPublicKey: env.GESTORIA_VAPID_PUBLIC_KEY,
+  whatsapp,
 })
 serve({ fetch: app.fetch, port: env.GESTORIA_PORT }, (info) => {
   console.log(`gestoria-api: escuchando en el puerto ${info.port}`)
@@ -222,3 +247,21 @@ async function receipts() {
   }
 }
 setInterval(() => void receipts(), 30_000).unref()
+
+// WhatsApp (B2): cada 30 segundos, en un solo servidor a la vez, sale lo que quedó por enviar
+// (lo de después de un aviso sale enseguida; esto recoge lo que quedó, como lo que escribió una
+// persona). Lo que no se sabe si salió nunca se vuelve a enviar.
+if (metaApp && whatsapp.secretsKey) {
+  const whatsappRound = async () => {
+    try {
+      const run = await withSessionLock(ownerDb, "gestoria_whatsapp", () =>
+        sendWhatsApp(ownerDb, whatsapp),
+      )
+      if (run?.unsure)
+        console.warn(`gestoria-api: ${run.unsure} mensaje(s) de WhatsApp quedaron en duda`)
+    } catch (error) {
+      console.error("gestoria-api: el envío por WhatsApp falló", error)
+    }
+  }
+  setInterval(() => void whatsappRound(), 30_000).unref()
+}

@@ -296,6 +296,8 @@ export const STORE_EVENT_ACTIONS = [
   "repartidor.agregado",
   "repartidor.cambiado",
   "repartidor.quitado",
+  // El WhatsApp de la tienda: se conectó o se desconectó su número (B2).
+  "configuracion.whatsapp",
 ] as const
 export type StoreEventAction = (typeof STORE_EVENT_ACTIONS)[number]
 
@@ -2352,6 +2354,12 @@ export const conversation = pgTable(
     waitingReason: text("waiting_reason"),
     /** El último mensaje del cliente: pasadas 24 horas, solo sale una plantilla aprobada. */
     lastCustomerAt: timestamp("last_customer_at", { withTimezone: true }),
+    /**
+     * Con quién es en su canal (WhatsApp: `wa:<número>`, el hilo del adaptador de `channels`):
+     * cada mensaje que llega de esa persona va a la misma conversación. Nulo en la de prueba y en
+     * las de la demo, que no llegaron por un canal.
+     */
+    externalThreadId: text("external_thread_id"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2370,6 +2378,13 @@ export const conversation = pgTable(
     }).onDelete("cascade"),
     unique("conversation_store_id_key").on(table.storeId, table.id),
     index("conversation_store_idx").on(table.storeId, table.updatedAt),
+    check(
+      "conversation_thread_check",
+      sql`${table.externalThreadId} is null or (char_length(${table.externalThreadId}) between 1 and 200 and ${table.channel} <> 'prueba')`,
+    ),
+    uniqueIndex("conversation_thread_uidx")
+      .on(table.storeId, table.channel, table.externalThreadId)
+      .where(sql`external_thread_id is not null`),
   ],
 )
 
@@ -2379,8 +2394,9 @@ export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
 
 /**
  * Cómo salió un mensaje al cliente: «prueba» (la conversación de prueba: no hay a quién
- * enviarlo) o «sin_enviar» (no hay canal todavía; B2 lo enviará). Nulo en lo que escribe el
- * cliente. Ninguna pantalla dice que se envió.
+ * enviarlo) o «sin_enviar» (lo que se escribió para enviar). Nulo en lo que escribe el cliente.
+ * Si de verdad salió por WhatsApp lo dice `whatsapp_send`, nunca esta columna (el mensaje no se
+ * cambia después de escrito).
  */
 export const MESSAGE_DELIVERIES = ["prueba", "sin_enviar"] as const
 export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
@@ -2409,12 +2425,25 @@ export const conversationMessage = pgTable(
      * el modelo, los tokens y el costo (en millonésimas de USD).
      */
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
-    /** Quién lo escribió: la persona del equipo (también al probar como cliente) o el agente. */
+    /**
+     * Quién lo escribió: la persona del equipo (también al probar como cliente), el agente o el
+     * canal (`canal:whatsapp`) en lo que llegó de la clienta.
+     */
     actorUserId: text("actor_user_id").notNull(),
+    /** El id del mensaje en su canal (WhatsApp `wamid…`): el mismo aviso dos veces entra una vez. */
+    externalId: text("external_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("conversation_message_author_check", inList("author", MESSAGE_AUTHORS)),
+    check(
+      "conversation_message_external_check",
+      sql`${table.externalId} is null or (char_length(${table.externalId}) between 1 and 200 and ${table.author} = 'cliente')`,
+    ),
+    uniqueIndex("conversation_message_external_uidx")
+      .on(table.storeId, table.externalId)
+      .where(sql`external_id is not null`),
+    unique("conversation_message_store_id_key").on(table.storeId, table.id),
     check(
       "conversation_message_text_check",
       sql`char_length(btrim(${table.text})) between 1 and 4000`,
@@ -2438,6 +2467,117 @@ export const conversationMessage = pgTable(
     uniqueIndex("conversation_message_follow_uidx")
       .on(table.storeId, table.conversationId, table.followUp, table.followUpRef)
       .where(sql`follow_up is not null`),
+  ],
+)
+
+/**
+ * La foto que mandó la clienta con un mensaje (WhatsApp, B2), guardada como las fotos del catálogo:
+ * en la base, por su contenido (ADR 0206). Una por mensaje; el mensaje lleva su texto o «(Mandó una
+ * foto)». La escribe el sistema al bajarla del canal.
+ */
+export const conversationPhoto = pgTable(
+  "conversation_photo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    contentType: text("content_type").$type<PhotoType>().notNull(),
+    data: bytea("data").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("conversation_photo_type_check", inList("content_type", PHOTO_TYPES)),
+    check(
+      "conversation_photo_size_check",
+      sql`octet_length(${table.data}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    foreignKey({
+      name: "conversation_photo_message_fkey",
+      columns: [table.storeId, table.messageId],
+      foreignColumns: [conversationMessage.storeId, conversationMessage.id],
+    }).onDelete("cascade"),
+    uniqueIndex("conversation_photo_message_uidx").on(table.messageId),
+  ],
+)
+
+/**
+ * El WhatsApp de la tienda (B2): su número en la Cloud API de Meta, con la aplicación de gestorIA.
+ * La clave de acceso va cifrada (`secretos.ts` de la API) y nunca vuelve al navegador: la pantalla
+ * sabe el número, el nombre que muestra Meta y los últimos caracteres de la clave. Un número es
+ * de una sola tienda (los avisos de Meta llegan por él).
+ */
+export const storeWhatsapp = pgTable(
+  "store_whatsapp",
+  {
+    storeId: uuid("store_id").primaryKey(),
+    phoneNumberId: text("phone_number_id").notNull(),
+    wabaId: text("waba_id").notNull(),
+    /** Cómo lo muestra Meta: «+1 555-198-2947». */
+    displayNumber: text("display_number").notNull(),
+    verifiedName: text("verified_name"),
+    accessTokenEnc: text("access_token_enc").notNull(),
+    hint: text("hint").notNull(),
+    connectedBy: text("connected_by").notNull(),
+    connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "store_whatsapp_ids_check",
+      sql`${table.phoneNumberId} ~ '^[0-9]{5,30}$' and ${table.wabaId} ~ '^[0-9]{5,30}$'`,
+    ),
+    check(
+      "store_whatsapp_texts_check",
+      sql`char_length(${table.displayNumber}) between 1 and 40 and (${table.verifiedName} is null or char_length(${table.verifiedName}) between 1 and 200) and char_length(${table.hint}) between 1 and 8`,
+    ),
+    uniqueIndex("store_whatsapp_number_uidx").on(table.phoneNumberId),
+    foreignKey({
+      name: "store_whatsapp_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * Cómo salió por WhatsApp un mensaje de la tienda (B2). Se anota «enviando» antes de pedirlo a Meta
+ * y después lo que respondió: «enviado» (con su id), «rechazado» (Meta dijo que no), «en_duda» (no
+ * se sabe si salió: nunca se reintenta, para no mandarlo dos veces) o «fuera_de_plazo» (pasaron
+ * 24 horas del último mensaje de la clienta: solo sale una plantilla, que todavía no está). Un
+ * «enviando» que quedó así es «en duda». Lo escribe solo el sistema.
+ */
+export const WHATSAPP_SEND_STATES = [
+  "enviando",
+  "enviado",
+  "rechazado",
+  "en_duda",
+  "fuera_de_plazo",
+] as const
+export type WhatsappSendState = (typeof WHATSAPP_SEND_STATES)[number]
+
+export const whatsappSend = pgTable(
+  "whatsapp_send",
+  {
+    messageId: uuid("message_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    state: text("state").$type<WhatsappSendState>().notNull(),
+    externalId: text("external_id"),
+    /** Lo que dijo Meta al rechazarlo, en palabras si se conoce el caso. */
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("whatsapp_send_state_check", inList("state", WHATSAPP_SEND_STATES)),
+    check(
+      "whatsapp_send_texts_check",
+      sql`(${table.externalId} is null or char_length(${table.externalId}) between 1 and 200) and (${table.error} is null or char_length(${table.error}) <= 500)`,
+    ),
+    foreignKey({
+      name: "whatsapp_send_message_fkey",
+      columns: [table.storeId, table.messageId],
+      foreignColumns: [conversationMessage.storeId, conversationMessage.id],
+    }).onDelete("cascade"),
+    index("whatsapp_send_store_idx").on(table.storeId, table.createdAt),
   ],
 )
 

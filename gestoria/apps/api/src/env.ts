@@ -65,6 +65,19 @@ const schema = z.object({
    * de las clínicas), y a quién escribir si un servicio de push tiene un problema (`mailto:` o
    * `https:`). Vacías: los avisos al celular no se ofrecen y no se envía nada.
    */
+  /**
+   * La aplicación de gestorIA en Meta (B2): su id, su clave secreta (firma los avisos de WhatsApp),
+   * lo que Meta repite al suscribir la dirección de los avisos (`/avisos/whatsapp`) y la versión
+   * del Graph. Vacías: el WhatsApp de las tiendas no se ofrece; lo demás funciona.
+   */
+  GESTORIA_META_APP_ID: z.string().trim().default(""),
+  GESTORIA_META_APP_SECRET: z.string().trim().default(""),
+  GESTORIA_META_VERIFY_TOKEN: z.string().trim().default(""),
+  GESTORIA_META_GRAPH_VERSION: z
+    .string()
+    .trim()
+    .default("v25.0")
+    .refine((value) => /^v\d+\.\d+$/.test(value), "Es la versión con su «v»: v25.0"),
   GESTORIA_VAPID_PUBLIC_KEY: z.string().trim().default(""),
   GESTORIA_VAPID_PRIVATE_KEY: z.string().trim().default(""),
   GESTORIA_VAPID_SUBJECT: z

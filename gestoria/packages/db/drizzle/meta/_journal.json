@@ -386,6 +386,20 @@
       "when": 1795877453899,
       "tag": "0070_reglas_la_captura_revisada",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795878498240,
+      "tag": "0071_whatsapp_de_la_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795878499331,
+      "tag": "0072_reglas_whatsapp_de_la_tienda",
+      "breakpoints": true
     }
   ]
 }
