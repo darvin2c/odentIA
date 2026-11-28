@@ -35,6 +35,7 @@ import { money } from "../lib/tienda"
 import { useStoreContext } from "../tiendas"
 import { ActionPanel } from "./acciones"
 import { Balance, Cart, Customer, Delivery, Origin, Steps } from "./partes"
+import { DoorBlock } from "./puerta"
 
 /**
  * El cajón «pedido + lo que toca» (lienzo de Pedidos, decisiones 12, 13 y 30): UNO para toda la
@@ -500,6 +501,8 @@ export function OrderDrawer({
           paymentId={paymentId}
         />
       ) : null}
+      {/* Lo de la puerta (el pago al recibir, o qué pasó si no se entregó), con lo que toca. */}
+      {!action || action === "empacar" ? <DoorBlock order={order} /> : null}
       {/* En escritorio, los botones van aquí, bajo la acción; en el celular, fijos al pie. */}
       {isMobile ? null : <div ref={setButtons} className="empty:hidden" />}
     </>
@@ -541,7 +544,11 @@ function OrderSide({ order }: { order: OrderDetail }) {
       <Steps order={order} compact />
       <Cart order={order} />
       {order.state !== "anulado" ? (
-        <Balance order={order} onUndo={(pago) => drawer.go("deshacer", { pago })} />
+        <Balance
+          order={order}
+          onUndo={(pago) => drawer.go("deshacer", { pago })}
+          onWaive={() => drawer.go("perdonar")}
+        />
       ) : null}
       <Delivery order={order} />
       <Customer order={order} />

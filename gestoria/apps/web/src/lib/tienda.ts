@@ -15,6 +15,11 @@ export interface PaymentMethod {
   isActive: boolean
 }
 
+/** Al recibir en efectivo: el único medio con vuelto («¿Con cuánto paga?»). */
+export function cashOnDoor(method: Pick<PaymentMethod, "collection" | "typeCode"> | undefined) {
+  return method?.collection === "al_recibir" && method.typeCode === "10"
+}
+
 export type DeliveryType =
   | "DeliveryModeOwnFleet"
   | "OnSitePickup"

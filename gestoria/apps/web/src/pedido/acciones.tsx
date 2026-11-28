@@ -22,6 +22,7 @@ import { Photo, ReceiptImage, shrinkPhoto } from "../piezas"
 import { useStoreContext } from "../tiendas"
 import { ActionButtons, ActionForm, useInDrawer } from "./cajon"
 import { ConfirmPayment } from "./confirmar"
+import { PaysWith, WaiveCharge } from "./puerta"
 
 /**
  * Lo que toca, a la derecha del cajón (lienzo de Pedidos, decisiones 13, 30 y 31): cada acción con
@@ -69,6 +70,10 @@ export function ActionPanel({
       return <Receipt order={order} />
     case "link":
       return <PaymentLink order={order} />
+    case "paga_con":
+      return <PaysWith order={order} />
+    case "perdonar":
+      return <WaiveCharge order={order} />
   }
 }
 

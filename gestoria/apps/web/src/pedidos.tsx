@@ -61,6 +61,7 @@ import {
   CHANNELS,
   type ChangePreview,
   dayName,
+  type OnDeliveryCheck,
   type OrderChannel,
   type OrderDetail,
   type OrderFacet,
@@ -73,10 +74,18 @@ import {
   VIEWS,
 } from "./lib/pedidos"
 import { type OrderAction, taskOf } from "./lib/tetoca"
-import { type DeliveryMethod, money, moneyInput, type PaymentMethod, readMoney } from "./lib/tienda"
+import {
+  cashOnDoor,
+  type DeliveryMethod,
+  money,
+  moneyInput,
+  type PaymentMethod,
+  readMoney,
+} from "./lib/tienda"
 import { NOTICE_HELP, NOTICE_LABEL, NoticeText } from "./pedido/aviso"
 import { useOrder, useOrderDrawer } from "./pedido/cajon"
 import { Row } from "./pedido/partes"
+import { OnDeliveryWarning } from "./pedido/puerta"
 import { Photo, StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
@@ -721,6 +730,8 @@ interface OrderValues {
   address: string
   deliverOn: string
   paymentId: string
+  /** Al recibir en efectivo: con cuánto paga, para el vuelto (opcional). */
+  paysWith: string
   notes: string
   /** «Que Sofi le avise» del total nuevo, al cambiar (decisión 31). */
   notify: boolean
@@ -754,6 +765,7 @@ function orderSchema(editing: boolean, currency: string) {
       address: z.string(),
       deliverOn: z.string(),
       paymentId: z.string(),
+      paysWith: z.string(),
       notes: z.string(),
       notify: z.boolean(),
     })
@@ -771,6 +783,8 @@ function orderSchema(editing: boolean, currency: string) {
         if (!line.gift && line.price.trim() && readMoney(line.price, currency) === null)
           say(["lines", i, "price"], "Escribe un monto válido")
       })
+      if (value.paysWith.trim() && !readMoney(value.paysWith, currency))
+        say(["paysWith"], "Escribe un monto válido, como 300")
     })
 }
 
@@ -780,6 +794,7 @@ const ORDER_FIELDS: Record<string, string> = {
   paymentMethodId: "paymentId",
   deliveryListCents: "deliveryCost",
   deliveryCents: "deliveryCharged",
+  paysWithCents: "paysWith",
 }
 
 /**
@@ -858,6 +873,7 @@ export function NewOrderSheet({
     address: editing?.address ?? draft?.address ?? "",
     deliverOn: editing ? (editing.deliverOn ?? "") : storeToday(store.timeZone),
     paymentId: draft?.paymentMethodId ?? "",
+    paysWith: "",
     notes: "",
     notify: true,
   }))
@@ -951,6 +967,10 @@ export function NewOrderSheet({
       deliveryListCents: chosenDelivery?.cost === "se_acuerda" ? money_(v.deliveryCost) : null,
       deliveryCents: money_(v.deliveryCharged),
       paymentMethodId: v.paymentId,
+      // Solo al recibir en efectivo: con cuánto paga, para el vuelto.
+      paysWithCents: cashOnDoor(payments.find((p) => p.id === v.paymentId))
+        ? money_(v.paysWith)
+        : null,
       deliverOn: v.deliverOn || null,
     }
     // Lo que se manda al cambiar: lo que se puede cambiar, nada más.
@@ -981,10 +1001,14 @@ export function NewOrderSheet({
   const quote = useQuery({
     queryKey: ["calcular", store.id, debounced],
     queryFn: () =>
-      api<{ quote: Quote | null; fields: Record<string, string> }>(
-        `/api/tiendas/${store.id}/pedidos/calcular`,
-        { method: "POST", body: JSON.parse(debounced) },
-      ),
+      api<{
+        quote: Quote | null
+        fields: Record<string, string>
+        onDelivery: OnDeliveryCheck | null
+      }>(`/api/tiendas/${store.id}/pedidos/calcular`, {
+        method: "POST",
+        body: JSON.parse(debounced),
+      }),
     enabled: !editing && ready && debounced === quoteKey,
     placeholderData: (previous) => previous,
   })
@@ -1031,6 +1055,8 @@ export function NewOrderSheet({
   const absorbed = q ? q.deliveryListCents - q.deliveryCents : 0
   const change = editing ? preview.data : undefined
   const changeBalance = change?.balance
+  // Al recibir: la regla de la tienda (lo que adelanta, o la que no se cumple), del servidor.
+  const onDoor = editing ? null : quote.data?.onDelivery
 
   return (
     <FormDrawer
@@ -1265,7 +1291,16 @@ export function NewOrderSheet({
               <field.SelectField
                 label="Forma de entrega"
                 placeholder="Elige cómo se entrega"
-                options={deliveries.map((d) => ({ value: d.id, label: d.name }))}
+                // Por agencia nunca se paga al recibir: uno que se paga al recibir no pasa a agencia.
+                options={deliveries.map((d) => {
+                  const off =
+                    editing?.paymentCollection === "al_recibir" && d.type === "ParcelService"
+                  return {
+                    value: d.id,
+                    label: off ? `${d.name} (no, si paga al recibir)` : d.name,
+                    disabled: off,
+                  }
+                })}
               />
             )}
           </form.AppField>
@@ -1360,24 +1395,48 @@ export function NewOrderSheet({
                   label="Medio de pago"
                   placeholder="Elige cómo paga"
                   description={
-                    payment?.collection === "al_recibir"
-                      ? "Se cobra en la puerta: el pedido queda listo para salir."
+                    payment?.collection === "al_recibir" && onDoor?.ok
+                      ? onDoor.advanceCents > 0
+                        ? `Adelanta ${money(onDoor.advanceCents, cur)} con su link y el resto se cobra en la puerta.`
+                        : "Se cobra en la puerta: el pedido queda listo para salir."
                       : undefined
                   }
-                  options={payments.map((p) => ({
-                    value: p.id,
-                    label:
-                      p.collection === "al_recibir" && delivery && !delivery.acceptsPayOnDelivery
-                        ? `${p.name} (esta entrega no acepta pago al recibir)`
-                        : p.name,
-                    disabled:
-                      p.collection === "al_recibir" &&
-                      delivery !== undefined &&
-                      !delivery.acceptsPayOnDelivery,
-                  }))}
+                  // Por agencia nunca se paga al recibir (gestorIA no puede seguir ese cobro): no se
+                  // ofrece. Lo demás de la regla de la tienda avisa abajo y la persona decide.
+                  options={payments.map((p) => {
+                    const off = p.collection === "al_recibir" && delivery?.type === "ParcelService"
+                    return {
+                      value: p.id,
+                      label: off ? `${p.name} (por agencia se paga antes)` : p.name,
+                      disabled: off,
+                    }
+                  })}
                 />
               )}
             </form.AppField>
+            {payment?.collection === "al_recibir" && onDoor && !onDoor.ok ? (
+              <OnDeliveryWarning rule={onDoor.rule} />
+            ) : null}
+            {cashOnDoor(payment) ? (
+              <form.AppField name="paysWith">
+                {(field) => (
+                  <field.Control
+                    label="¿Con cuánto paga? (opcional)"
+                    description="Si lo dice, quien lo entrega lleva el vuelto."
+                    className="max-w-52"
+                  >
+                    {(control) => (
+                      <MoneyInput
+                        control={control}
+                        currency={cur}
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+            ) : null}
             <form.AppField name="notes">
               {(field) => <field.TextField label="Nota (opcional)" maxLength={500} />}
             </form.AppField>
@@ -1428,6 +1487,9 @@ export function NewOrderSheet({
                 <p className="text-xs text-muted-foreground">
                   Queda en su historia: {change.changes.join(" · ")}.
                 </p>
+                {change.onDeliveryWarning ? (
+                  <OnDeliveryWarning rule={change.onDeliveryWarning} />
+                ) : null}
                 {change.totalCents !== editing.totalCents ? (
                   <div className="mt-2 flex flex-col gap-2 rounded-xl border bg-card p-3">
                     <form.AppField name="notify">

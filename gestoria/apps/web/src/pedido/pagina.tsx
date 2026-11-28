@@ -93,7 +93,11 @@ function OrderView({ order }: { order: OrderDetail }) {
     <>
       <Cart order={order} />
       {order.state !== "anulado" ? (
-        <Balance order={order} onUndo={(pago) => drawer.open(order.id, "deshacer", { pago })} />
+        <Balance
+          order={order}
+          onUndo={(pago) => drawer.open(order.id, "deshacer", { pago })}
+          onWaive={() => drawer.open(order.id, "perdonar")}
+        />
       ) : null}
       <Delivery order={order} />
       {order.state === "entregado" && order.returnable.length > 0 && can("ventas.atender") ? (

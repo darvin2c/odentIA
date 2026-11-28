@@ -26,8 +26,10 @@ import { STEP } from "../lib/pasos"
 import {
   CHANNELS,
   dayName,
+  isBack,
   type OrderDetail,
   type OrderEvent,
+  paidBefore,
   type StepActor,
   storeToday,
 } from "../lib/pedidos"
@@ -327,10 +329,13 @@ export function undoable(order: OrderDetail, payment: OrderDetail["payments"][nu
 export function Balance({
   order,
   onUndo,
+  onWaive,
 }: {
   order: OrderDetail
   /** «Deshacer» un pago: abre el cajón con su captura y su motivo. */
   onUndo: (paymentId: string) => void
+  /** «Perdonar el cargo» del viaje: abre el cajón con su motivo (dinero). */
+  onWaive?: () => void
 }) {
   const { store } = useStoreContext()
   const cur = store.currency
@@ -338,11 +343,14 @@ export function Balance({
   const canConfirm = store.permissions.includes("pagos.confirmar")
   const { balance } = order
   const onDoor = order.paymentCollection === "al_recibir"
+  const back = isBack(order)
   return (
     <Block
       title="El saldo y los pagos"
       actions={
-        balance.paid ? (
+        back && balance.confirmedCents === 0 ? (
+          <Badge variant="outline">No se cobró: no lo recibió</Badge>
+        ) : balance.paid ? (
           <Badge variant="success">Pagado</Badge>
         ) : balance.dueCents > 0 ? (
           <Badge variant="warning">
@@ -358,7 +366,14 @@ export function Balance({
           [
             ["Total", m(order.totalCents)],
             ["Cobrado", m(balance.confirmedCents)],
-            [onDoor && balance.dueCents > 0 ? "Falta · al recibir" : "Falta", m(balance.dueCents)],
+            [
+              back
+                ? "Si lo quiere otro día"
+                : onDoor && balance.dueCents > 0
+                  ? "Falta · al recibir"
+                  : "Falta",
+              m(balance.dueCents),
+            ],
           ] as const
         ).map(([label, value]) => (
           <div key={label} className="rounded-xl bg-muted/60 px-2 py-2">
@@ -367,6 +382,16 @@ export function Balance({
           </div>
         ))}
       </dl>
+      <ChargeLines order={order} onWaive={onWaive} />
+      {order.change && !back && order.state !== "entregado" && order.state !== "anulado" ? (
+        <p className="rounded-lg bg-warning-soft px-2.5 py-1.5 text-[13px]">
+          <b>Paga con {m(order.change.paysWithCents)} en efectivo:</b>{" "}
+          {order.change.changeCents
+            ? `${order.courierName ?? "quien lo entrega"} lleva vuelto de ${m(order.change.changeCents)}.`
+            : `no alcanza para lo que falta (${m(balance.dueCents)}).`}
+          {order.bySofi ? " Se lo preguntó Sofi al cerrar el pedido." : ""}
+        </p>
+      ) : null}
       {order.payments.length ? (
         <ul className="flex flex-col divide-y">
           {order.payments.map((p) => (
@@ -428,13 +453,54 @@ export function Balance({
         {order.exchangeOf && order.totalCents <= 0
           ? "No hay nada que cobrar."
           : onDoor
-            ? "Se paga al recibir: quien lo entrega anota lo que cobró y con qué."
+            ? paidBefore(order)
+              ? "Era al recibir y pagó antes con su link: ya no se cobra en la puerta."
+              : `Se paga al recibir: quien lo entrega anota lo que cobró y con qué (efectivo, o POS con la foto del voucher). El día de la entrega, Sofi le recuerda el monto${order.linkConnected ? " y le ofrece pagar ya con su link" : ""}.`
             : order.paymentName.toLowerCase().includes("link")
               ? "Paga en su link: la pasarela lo confirma sola."
               : `${order.paymentName}: una persona mira la captura y confirma lo que llegó. Si falta algo, queda en el saldo y Sofi deja el aviso para cobrarlo.`}{" "}
         Sin pago confirmado no se entrega.
       </p>
     </Block>
+  )
+}
+
+/**
+ * Los cargos del pedido en el saldo (como el prototipo): el viaje que no se entregó con su cifra y
+ * quién lo paga; si se perdonó, quién, cuándo y por qué. «Perdonar el cargo» abre su acción en el
+ * cajón.
+ */
+export function ChargeLines({ order, onWaive }: { order: OrderDetail; onWaive?: () => void }) {
+  const { store } = useStoreContext()
+  const cur = store.currency
+  const canWaive = store.permissions.includes("pagos.confirmar") && Boolean(onWaive)
+  if (order.charges.length === 0) return null
+  return (
+    <ul className="flex flex-col divide-y rounded-xl border border-dashed px-3">
+      {order.charges.map((c) => (
+        <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+          <span className="min-w-0 flex-1">
+            <span className={cn("block font-medium", c.waived ? "line-through" : undefined)}>
+              El viaje que no se entregó · {money(c.amountCents, cur)}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {c.waived
+                ? `Lo perdonó ${c.waived.byName ?? "alguien del equipo"} · ${stamp(c.waived.at, store.timeZone)}: «${c.waived.reason}»`
+                : order.state === "anulado"
+                  ? "No se cobra: el pedido está anulado."
+                  : "Lo paga la clienta, como dice la regla de la tienda. Está en lo que falta cobrar."}
+            </span>
+          </span>
+          {c.waived ? (
+            <Badge variant="outline">Perdonado</Badge>
+          ) : canWaive && order.state !== "anulado" ? (
+            <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={onWaive}>
+              Perdonar el cargo
+            </Button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -610,6 +676,10 @@ const EVENT_TEXT: Record<Exclude<OrderEvent["action"], "aviso">, string> = {
   empacado: "Lo empacó",
   empaque_deshecho: "Deshizo «Se lo di a…»",
   cobro_resto: "Dejó el aviso para cobrar lo que falta",
+  paga_con: "Anotó con cuánto paga",
+  en_tienda: "Volvió a la tienda",
+  cobro_antes: "Dejó el recordatorio de lo que paga al recibir",
+  cargo_perdonado: "Perdonó el cargo del viaje",
 }
 
 /** Lo que dice una línea de la historia, con sus datos («Confirmó el pago · S/ 74 · Yape»). */
@@ -625,6 +695,8 @@ function eventText(event: OrderEvent, currency: string): string {
     list(event.detail.sale) ? `sale ${list(event.detail.sale)}` : null,
     list(event.detail.volvio) ? `volvió ${list(event.detail.volvio)}` : null,
     typeof d.motivo === "string" ? `«${d.motivo}»` : null,
+    typeof d.dijo === "string" ? `dijo «${d.dijo}»` : null,
+    d.vuelve === true ? "vuelve a la tienda" : null,
     typeof d.dia === "string"
       ? event.action === "no_entregado"
         ? `sale el ${d.dia}`
@@ -638,6 +710,14 @@ function eventText(event: OrderEvent, currency: string): string {
     d.resto ? "por lo que falta" : null,
     d.linkAnterior ? "el link de pago de antes ya no vale" : null,
     typeof d.monto === "number" ? m(d.monto) : null,
+    event.action === "paga_con" && d.monto === null ? "ya no lo dijo" : null,
+    typeof d.pagaCon === "number" ? `pagó con ${m(d.pagaCon)}` : null,
+    typeof d.vuelto === "number" ? `vuelto ${m(d.vuelto)}` : null,
+    typeof d.cargo === "number"
+      ? event.action === "cargo_perdonado"
+        ? m(d.cargo)
+        : `el viaje (${m(d.cargo)}) va a su saldo`
+      : null,
     typeof d.anotado === "number" ? `de ${m(d.anotado)} anotados` : null,
     typeof d.medio === "string" ? d.medio : null,
     typeof d.cobrado === "number" ? `cobró ${m(d.cobrado)}` : null,
@@ -647,7 +727,9 @@ function eventText(event: OrderEvent, currency: string): string {
     typeof d.envio === "string" ? `envío ${d.envio}` : null,
     typeof d.franja === "string" ? d.franja : null,
     typeof d.repartidor === "string" && event.action !== "empacado"
-      ? `lo lleva ${d.repartidor}`
+      ? event.action === "en_tienda"
+        ? `lo trajo ${d.repartidor}`
+        : `lo lleva ${d.repartidor}`
       : null,
     typeof d.porRevisar === "string" ? d.porRevisar : null,
     d.faltaStock ? "no alcanzaba el stock" : null,

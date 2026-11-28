@@ -26,22 +26,25 @@ import {
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, Trash2 } from "lucide-react"
-import { useId } from "react"
+import { type ReactNode, useId } from "react"
 import { z } from "zod"
 import { MoneyInput } from "./campos"
 import { api } from "./lib/api"
 import { CASH_KEY } from "./lib/caja"
 import { type Courier, DISPATCH_KEY, noticeLink, noticeText, type Slot } from "./lib/despachos"
-import { HOME_KEY } from "./lib/inicio"
+import { firstName, HOME_KEY } from "./lib/inicio"
 import {
   type Balance,
   dayName,
+  MISSED_MOTIVES,
   MISSED_REASONS,
+  type MissedMotive,
   missedTrips,
   missedTripsText,
   nextDay,
   type OrderDetail,
   type OrderState,
+  type PayChange,
   storeToday,
 } from "./lib/pedidos"
 import {
@@ -88,6 +91,8 @@ export interface DeliveryTarget {
   totalCents: number
   paymentName: string
   balance: Balance
+  /** Con cuánto dijo que paga en efectivo y el vuelto: «Recibí S/» viene lleno con eso. */
+  change?: PayChange | null
 }
 
 /** La entrega de un pedido abierto, para estas acciones. */
@@ -616,17 +621,27 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
     }))
   const sumOf = (lines: DoorLine[]) =>
     filledOf(lines).reduce((total, line) => total + line.amountCents, 0)
+  // «Recibí S/» es del efectivo: con un solo medio, y que sea efectivo.
+  const cashOnly = (lines: DoorLine[]) =>
+    lines.length === 1 &&
+    methods.find((m) => m.id === (lines[0]?.methodId || first))?.typeCode === "10"
   const form = useAppForm({
     // El medio de siempre llega con los medios de la tienda: sin tocar nada, el formulario lo toma.
     defaultValues: {
       lines: [{ key: 0, methodId: first, amount: moneyInput(due, cur) }] as DoorLine[],
       voucher: null as File | null,
+      // Con cuánto dijo que paga (decisión 5): «Recibí S/» viene lleno con eso.
+      tendered:
+        target.change?.paysWithCents && target.change.paysWithCents >= due
+          ? moneyInput(target.change.paysWithCents, cur)
+          : "",
     },
     validators: {
       onSubmit: z
         .object({
           lines: z.array(z.object({ key: z.number(), methodId: z.string(), amount: z.string() })),
           voucher: z.custom<File | null>(),
+          tendered: z.string(),
         })
         .superRefine((value, ctx) => {
           // Sin todo el pago no se entrega: lo anotado es justo lo que falta, sin el vuelto.
@@ -636,10 +651,21 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
               path: ["lines", value.lines.length - 1, "amount"],
               message: `Lo cobrado tiene que sumar ${money(due, cur)}.`,
             })
+          const tendered = value.tendered.trim() ? readMoney(value.tendered, cur) : null
+          if (cashOnly(value.lines) && value.tendered.trim() && (!tendered || tendered < due))
+            ctx.addIssue({
+              code: "custom",
+              path: ["tendered"],
+              message: `Escribe cuánto te dio: al menos ${money(due, cur)}`,
+            })
         }),
     },
     onSubmit: async ({ value }) => {
-      const body = charge ? { payments: filledOf(value.lines) } : {}
+      const tendered =
+        cashOnly(value.lines) && value.tendered.trim() ? readMoney(value.tendered, cur) : null
+      const body = charge
+        ? { payments: filledOf(value.lines), ...(tendered ? { tenderedCents: tendered } : {}) }
+        : {}
       if (charge && value.voucher) {
         const data = new FormData()
         data.set("datos", JSON.stringify(body))
@@ -650,10 +676,17 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
   })
   const surface = useFormSurface(form, {
     fieldMap: (key) =>
-      key === "collectedCents" ? `lines[${form.state.values.lines.length - 1}].amount` : undefined,
+      key === "collectedCents"
+        ? `lines[${form.state.values.lines.length - 1}].amount`
+        : key === "tenderedCents"
+          ? "tendered"
+          : undefined,
   })
   const lines = useStore(form.store, (s) => s.values.lines)
+  const tenderedText = useStore(form.store, (s) => s.values.tendered)
   const sum = sumOf(lines)
+  const cash = cashOnly(lines)
+  const tendered = tenderedText.trim() ? readMoney(tenderedText, cur) : null
   const card = filledOf(lines).some(
     (line) => methods.find((m) => m.id === line.methodId)?.typeCode === "48",
   )
@@ -767,6 +800,33 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
                 ? `Faltan ${money(due - sum, cur)}: sin todo el pago no se entrega.`
                 : `Es ${money(sum - due, cur)} más de lo que falta: anota solo lo que debía, sin el vuelto.`}
           </p>
+          {cash ? (
+            <div className="flex flex-col gap-1.5">
+              <form.AppField name="tendered">
+                {(field) => (
+                  <field.Control
+                    label="Recibí (opcional)"
+                    description="Con cuánto te pagó en efectivo: lo que sobra es su vuelto."
+                    className="max-w-52"
+                  >
+                    {(control) => (
+                      <MoneyInput
+                        control={control}
+                        currency={cur}
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+              {tendered && tendered > due ? (
+                <p className="text-sm" role="status">
+                  Su vuelto: <b className="tabular-nums">{money(tendered - due, cur)}</b>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {card ? (
             <form.AppField name="voucher">
               {(field) => (
@@ -847,11 +907,9 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
   )
 }
 
-/** «No se entregó»: con su motivo y cuándo va, con su franja y quién lo lleva. */
 /**
  * La regla de la tienda si la clienta no está (Configuración › Entregas): se recuerda al anotar
- * «No se entregó», con cuántas veces ya volvió este pedido (de su historia), para no contar a
- * mano. Solo informa; el envío de otro viaje no se cobra solo.
+ * «No se entregó», con cuántas veces ya volvió este pedido (de su historia), para no contar a mano.
  */
 function FailedTripNote({ orderId }: { orderId: string }) {
   const { store } = useStoreContext()
@@ -867,40 +925,69 @@ function FailedTripNote({ orderId }: { orderId: string }) {
   })
   if (!setup.data) return null
   return (
-    <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm">
+    <span className="text-xs text-muted-foreground">
       {order.data ? `${missedTripsText(missedTrips(order.data))} ` : null}
-      La regla de la tienda si la clienta no está: {FAILED_TRIP_NOTE[setup.data.failedTrip]}.
-    </p>
+      La regla de la tienda: {FAILED_TRIP_NOTE[setup.data.failedTrip]}.
+    </span>
   )
 }
 
+/** Un renglón de lo que pasa: qué es, a la izquierda; lo que pasa, a la derecha. */
+function Happens({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3 px-3 py-2">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right font-medium">{children}</dd>
+    </div>
+  )
+}
+
+/**
+ * «No se entregó» (decisión 7 del lienzo de Pedidos): qué pasó en la puerta, y lo que pasa con cada
+ * motivo antes de confirmar. «No estaba»: vuelve a salir el día que se elija, con su franja y quién
+ * lo lleva. «No quiso recibirlo» o «No pagó en la puerta»: vuelve a la tienda sin día, con lo que dijo
+ * la clienta, y Sofi le pregunta si lo quiere otro día. El cargo del viaje (si la regla de la tienda
+ * dice que lo paga la clienta) y el texto del aviso los dice el servidor antes de guardar.
+ */
 function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: () => void }) {
   const { store } = useStoreContext()
+  const cur = store.currency
   const today = storeToday(store.timeZone)
   const { slots, couriers, isPending } = useDeliveryOptions()
   const options = slotOptions(slots, target.slot)
   const action = useDeliveryAction(target.id, onClose)
+  const n = firstName(target.customerName)
+  // Por agencia, lo que no se recoge vuelve con la agencia: solo «No estaba».
+  const parcel = target.deliveryType === "ParcelService"
+  const motives = MISSED_MOTIVES.filter((m) => !parcel || m.value === "no_estaba")
   const reasonOf = (value: { choice: string; other: string }) =>
     value.choice === "otro" ? value.other.trim() : value.choice
   const form = useAppForm({
     // Quien lo lleva llega con los repartidores de la tienda: sin tocar nada, el formulario lo toma.
     defaultValues: {
+      motive: "no_estaba" as MissedMotive,
       choice: MISSED_REASONS[0] as string,
       other: "",
+      said: "",
       day: nextDay(today),
       slot: slotKey(target.slot) || NO_SLOT,
       courier: { choice: courierInitial(target, couriers), name: "" },
+      notify: true,
     },
     validators: {
       onSubmit: z
         .object({
+          motive: z.custom<MissedMotive>(),
           choice: z.string(),
           other: z.string(),
+          said: z.string(),
           day: z.string(),
           slot: z.string(),
           courier: courierShape,
+          notify: z.boolean(),
         })
         .superRefine((value, ctx) => {
+          if (value.motive !== "no_estaba") return
           if (reasonOf(value).length < 3)
             ctx.addIssue({
               code: "custom",
@@ -911,14 +998,28 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
         }),
     },
     onSubmit: async ({ value }) => {
+      if (value.motive !== "no_estaba") {
+        await action.mutateAsync({
+          path: "no-se-entrego",
+          body: {
+            motive: value.motive,
+            ...(value.said.trim() ? { said: value.said.trim() } : {}),
+            notify: value.notify,
+          },
+          done: "No se entregó: vuelve a la tienda",
+        })
+        return
+      }
       const slot = slotOf(value.slot, options)
       await action.mutateAsync({
         path: "no-se-entrego",
         body: {
+          motive: "no_estaba",
           reason: reasonOf(value),
           deliverOn: value.day,
           slot: slot ? { start: slot.start, end: slot.end } : null,
           ...courierBody(value.courier, courierInitial(target, couriers)),
+          notify: value.notify,
         },
         done: `Vuelve a salir ${dayName(value.day, today)}`,
       })
@@ -928,17 +1029,29 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
     fieldMap: (key) => ({ reason: "other", deliverOn: "day" })[key],
   })
   const values = useStore(form.store, (s) => s.values)
+  const back = values.motive !== "no_estaba"
+  const preview = useNoticePreview(target.id, {
+    tipo: "no_entregado",
+    motive: values.motive,
+    ...(back ? {} : { deliverOn: values.day }),
+  })
+  const trip = preview.data?.tripCents
+  const tripText =
+    trip === undefined
+      ? "Calculando…"
+      : trip > 0
+        ? `${money(trip, cur)} a su saldo`
+        : "Lo paga la tienda"
   return (
     <ActionForm
       {...surface}
       isLoading={isPending}
       title={`No se entregó · ${target.number} ${target.customerName}`}
-      description="Vuelve a «Por salir» ese día. El stock no se mueve y nada se anula."
-      submitLabel="Guardar"
+      description="Nada se anula y lo pagado sigue pagado."
+      submitLabel={back ? "Vuelve a la tienda" : `Sale ${dayName(values.day, today)}`}
     >
       <FieldGroup>
-        <FailedTripNote orderId={target.id} />
-        <form.AppField name="choice">
+        <form.AppField name="motive">
           {(field) => (
             <field.Group legend="¿Qué pasó?">
               {(control) => (
@@ -948,28 +1061,92 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
                   invalid={control.invalid}
                   onBlur={control.onBlur}
                   value={field.state.value}
-                  onChange={(choice) => field.handleChange(choice)}
-                  options={[
-                    ...MISSED_REASONS.map((reason) => ({ value: reason, label: reason })),
-                    { value: "otro", label: "Otro motivo" },
-                  ]}
+                  onChange={(motive) => field.handleChange(motive as MissedMotive)}
+                  options={motives.map((m) => ({ value: m.value, label: m.label }))}
                 />
               )}
             </field.Group>
           )}
         </form.AppField>
-        {values.choice === "otro" ? (
-          <form.AppField name="other">
-            {(field) => <field.TextField label="Escribe el motivo" maxLength={300} autoFocus />}
+        <div className="flex flex-col gap-2 text-sm" aria-live="polite">
+          <dl className="flex flex-col divide-y rounded-lg border">
+            {back ? (
+              <Happens label="El producto">
+                {target.courierName
+                  ? `Vuelve a la tienda con ${target.courierName}`
+                  : "Queda en la tienda"}
+              </Happens>
+            ) : (
+              <Happens label="El pedido">Vuelve a «Por salir» el día que elijas</Happens>
+            )}
+            <Happens label="El viaje">{tripText}</Happens>
+            {back ? (
+              <Happens label="Después">
+                {values.notify
+                  ? "Sofi le pregunta si lo quiere otro día"
+                  : "Si lo quiere otro día, «Pasar a…»"}
+              </Happens>
+            ) : null}
+          </dl>
+          <FailedTripNote orderId={target.id} />
+        </div>
+        {back ? (
+          <form.AppField name="said">
+            {(field) => (
+              <field.TextField
+                label={`Lo que dijo ${n} (opcional)`}
+                description="Queda en su historia."
+                maxLength={300}
+              />
+            )}
           </form.AppField>
-        ) : null}
-        <form.AppField name="day">
-          {() => <DayField today={today} legend="¿Cuándo va?" />}
-        </form.AppField>
-        <form.AppField name="slot">{() => <SlotField options={options} />}</form.AppField>
-        <form.AppField name="courier">
-          {() => <CourierField couriers={couriers} target={target} />}
-        </form.AppField>
+        ) : (
+          <>
+            <form.AppField name="choice">
+              {(field) => (
+                <field.Group legend="¿Por qué no estaba?">
+                  {(control) => (
+                    <RadioChips
+                      aria-label="¿Por qué no estaba?"
+                      aria-describedby={control.describedBy}
+                      invalid={control.invalid}
+                      onBlur={control.onBlur}
+                      value={field.state.value}
+                      onChange={(choice) => field.handleChange(choice)}
+                      options={[
+                        ...MISSED_REASONS.map((reason) => ({ value: reason, label: reason })),
+                        { value: "otro", label: "Otro motivo" },
+                      ]}
+                    />
+                  )}
+                </field.Group>
+              )}
+            </form.AppField>
+            {values.choice === "otro" ? (
+              <form.AppField name="other">
+                {(field) => <field.TextField label="Escribe el motivo" maxLength={300} autoFocus />}
+              </form.AppField>
+            ) : null}
+            <form.AppField name="day">
+              {() => <DayField today={today} legend="¿Cuándo va?" />}
+            </form.AppField>
+            <form.AppField name="slot">{() => <SlotField options={options} />}</form.AppField>
+            <form.AppField name="courier">
+              {() => <CourierField couriers={couriers} target={target} />}
+            </form.AppField>
+          </>
+        )}
+        <div className="flex flex-col gap-2 rounded-xl border p-3">
+          <form.AppField name="notify">
+            {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
+          </form.AppField>
+          <NoticeText
+            on={values.notify}
+            text={preview.data?.text}
+            loading={preview.isFetching}
+            failed={preview.isError}
+          />
+        </div>
       </FieldGroup>
     </ActionForm>
   )

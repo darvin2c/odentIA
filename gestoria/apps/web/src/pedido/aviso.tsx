@@ -14,6 +14,11 @@ export type NoticeAsk =
   | { tipo: "confirmar"; paymentId: string; receivedCents?: number | null }
   | { tipo: "no_coincide"; paymentId: string }
   | { tipo: "pasar"; deliverOn: string; slot?: { start: number; end: number } | null }
+  | {
+      tipo: "no_entregado"
+      motive: "no_estaba" | "no_quiso" | "no_pago"
+      deliverOn?: string
+    }
 
 export interface NoticePreview {
   text: string | null
@@ -23,6 +28,8 @@ export interface NoticePreview {
   paid: boolean
   /** Lo que seguiría esperando a una persona (otra captura). */
   pendingCents: number
+  /** «No se entregó»: el cargo del viaje que dejaría (dinero), según la regla de la tienda. */
+  tripCents?: number
 }
 
 /** El texto del aviso para lo elegido, sin guardar nada. */

@@ -25,6 +25,9 @@ export type OrderAction =
   | "deshacer"
   | "captura"
   | "link"
+  /** El pago contra entrega: con cuánto paga (el vuelto) y perdonar el cargo del viaje. */
+  | "paga_con"
+  | "perdonar"
 
 export const ORDER_ACTIONS: readonly OrderAction[] = [
   "confirmar",
@@ -41,6 +44,8 @@ export const ORDER_ACTIONS: readonly OrderAction[] = [
   "deshacer",
   "captura",
   "link",
+  "paga_con",
+  "perdonar",
 ]
 
 export interface Task {
