@@ -62,7 +62,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   lista `DeliveryMethod` de Schema.org, su costo y lo que Sofi puede negociar del envío.
 - El catálogo: un producto agrupa hasta tres opciones (Schema.org `ProductGroup`); cada
   combinación es una variante con su código, su stock y, si quiere, su precio y su foto. Sin precio
-  mínimo, el producto no se negocia; el aviso del mínimo frente al costo solo avisa.
+  mínimo, el producto no se negocia; el aviso del mínimo frente al costo solo avisa. El mínimo es
+  el piso de lo negociado: una promoción, el precio por cantidad, por mayor o de una variante
+  pueden quedar bajo él o bajo el costo, el servidor los guarda y la ficha avisa en su fila con
+  `priceAlert` (`apps/api/src/precio-aviso.ts`, la única cuenta, que la web importa); bajo el
+  costo, solo con `costos.ver` (ADR 0207).
 - El stock no lo escribe la aplicación: solo cambia con un movimiento del kardex, que la base pone
   al día (ADR 0206). Un ajuste a mano pide motivo escrito. Nunca `on conflict do nothing` al
   agregar un movimiento. Las ventas de B4 usan `recordSale` y `cancelSale` (`apps/api/src/stock.ts`).
@@ -245,7 +249,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## Los pedidos (B4)
 
 - Una sola operación arma un pedido para el equipo y para Sofi: `createOrderIn` (`apps/api/src/pedidos.ts`),
-  con el precio de `precio.ts`. Ningún precio baja del mínimo; lo cedido (descuento, envío que pone
+  con el precio de `precio.ts`. Ningún precio negociado baja del mínimo; lo cedido (descuento, envío que pone
   la tienda, regalo a su mínimo) sale de un solo margen y queda escrito; el precio negociado vence
   a las 24 horas (ADR 0207).
 - Un pedido se corrige sin anularlo (ADR 0226): «Cambiar» (`changeOrderIn`) es el mismo pedido,

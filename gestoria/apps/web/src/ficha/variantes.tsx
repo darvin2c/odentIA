@@ -23,6 +23,7 @@ import { PageNotice, RadioChips } from "@odentia/ui-patterns"
 import { Check, Pipette, Plus, Trash2 } from "lucide-react"
 import { type PointerEvent as ReactPointerEvent, useEffect, useId, useRef, useState } from "react"
 import { readValues } from "../catalogo"
+import { alertText, floorsOf, type PriceAlert, priceAlert } from "../lib/aviso-precio"
 import {
   cellKey,
   type Draft,
@@ -40,7 +41,7 @@ import { isLight, palette } from "./color"
 import { useFichaContext } from "./contexto"
 import { Hoja, type HojaAxisItem } from "./hoja"
 import { ColorProposals } from "./ia"
-import { FieldProblem, Section, Swatch } from "./piezas"
+import { FieldProblem, PriceAlertNote, Section, Swatch } from "./piezas"
 
 /**
  * Variantes (tablero 8; prototipo `ficha/variantes.tsx`): los colores con su muestra y las tallas
@@ -795,10 +796,12 @@ function NewRow({
   )
 }
 
+const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase("es") + text.slice(1)
+
 /** Variantes: las opciones arriba y la cuadrícula abajo. */
 export function VariantsCard() {
   const ficha = useFichaContext()
-  const { draft, base, edit, change, rubro, store, sheet, errors, status } = ficha
+  const { draft, base, edit, change, rubro, store, sheet, errors, status, costs } = ficha
   const isMobile = useIsMobile()
   const [measure, setMeasure] = useState<Measure>("stock")
   const [fresh, setFresh] = useState<string | null>(null)
@@ -865,6 +868,41 @@ export function VariantsCard() {
     return cell.barcode
   }
   const label = { stock: "Stock", precio: "Precio", codigo: "Código de barras" }[measure]
+  // El precio propio de una variante puede quedar bajo el mínimo o bajo el costo: vale igual y se
+  // avisa en su celda y aquí debajo (`priceAlert`, la misma cuenta del servidor).
+  const floors = floorsOf(draft, sheet, costs)
+  const alertOf = (rowId: string, columnId: string): PriceAlert | null => {
+    const price = grid.cells[cellKey(rowId, columnId)]?.priceCents ?? null
+    return price === null ? null : priceAlert(price, floors)
+  }
+  // Las que quedan igual van juntas («negra 35, negra 36 y 5 más quedan…»); primero las de pérdida.
+  const groups = new Map<string, { alert: PriceAlert; names: string[] }>()
+  for (const r of grid.rows)
+    for (const c of grid.columns) {
+      const alert = alertOf(r.id, c.id)
+      if (!alert) continue
+      const name =
+        [grid.rowName === null ? null : r.value, grid.columnName === null ? null : c.value]
+          .filter(Boolean)
+          .join(" ") || "La variante"
+      const key = `${alert.kind}:${alert.belowCents}`
+      const group = groups.get(key) ?? { alert, names: [] }
+      group.names.push(name)
+      groups.set(key, group)
+    }
+  const alerts = [...groups.entries()]
+    .sort(
+      ([, a], [, b]) =>
+        Number(b.alert.kind === "costo") - Number(a.alert.kind === "costo") ||
+        b.alert.belowCents - a.alert.belowCents,
+    )
+    .map(([key, { alert, names }]) => ({
+      key,
+      alert,
+      subject: capitalized(
+        `${names.length > 3 ? `${names.slice(0, 2).join(", ")} y ${names.length - 2} más` : names.join(", ").replace(/, ([^,]*)$/, " y $1")} ${names.length === 1 ? "queda" : "quedan"}`,
+      ),
+    }))
   const gridErrors = Object.entries(errors).filter(([k]) =>
     /^(grid|rows|columns|cells|reason)/.test(k),
   )
@@ -957,6 +995,19 @@ export function VariantsCard() {
           edit={edit}
           inputMode={measure === "precio" ? "decimal" : "numeric"}
           stickyFirst
+          flag={
+            measure === "precio"
+              ? (a, b) => {
+                  const alert = transpose ? alertOf(b, a) : alertOf(a, b)
+                  return alert
+                    ? {
+                        tone: alert.kind === "costo" ? "perdida" : "aviso",
+                        text: alertText(alert, store.currency),
+                      }
+                    : null
+                }
+              : undefined
+          }
           set={(cells, text) =>
             change(text, (d) => {
               for (const { row, column, value } of cells) {
@@ -973,6 +1024,13 @@ export function VariantsCard() {
           }
         />
       </div>
+      {alerts.length ? (
+        <div className="flex flex-col gap-1" aria-live="polite">
+          {alerts.map(({ key, alert, subject }) => (
+            <PriceAlertNote key={key} alert={alert} subject={subject} />
+          ))}
+        </div>
+      ) : null}
       {status.kind === "reason" && edit ? <StockReason cells={status.cells} /> : null}
       {gridErrors.length ? (
         <div role="alert" className="flex flex-col gap-1 text-sm text-destructive">

@@ -287,9 +287,11 @@ if (process.env.E2E_DEMO === "1") {
   const { DEMO_STORE_ID, seedDemoStore } = await import("../apps/api/src/semilla.js")
   const { seedDemoMedia } = await import("../apps/api/src/semilla-medios.js")
   await seedDemoStore(db.ownerDb)
-  await db.ownerDb
-    .insert(storeMember)
-    .values({ storeId: DEMO_STORE_ID, userId: rosa.id, role: "owner", addedBy: "semilla-rosa" })
+  await db.ownerDb.insert(storeMember).values([
+    { storeId: DEMO_STORE_ID, userId: rosa.id, role: "owner", addedBy: "semilla-rosa" },
+    // Lucía con Ventas: la ficha como la ve quien no ve costos.
+    { storeId: DEMO_STORE_ID, userId: lucia.id, role: "sales", addedBy: "semilla-rosa" },
+  ])
   await db.ownerDb.delete(storeSupportAccess).where(eq(storeSupportAccess.storeId, DEMO_STORE_ID))
   Object.assign(process.env, {
     GESTORIA_S3_ENDPOINT: `http://127.0.0.1:${rustfs.getMappedPort(9000)}`,
