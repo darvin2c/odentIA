@@ -20,14 +20,16 @@ de vuelta.
   acepta, el monto máximo, lo que pide adelantar con el link (nada, el envío o la mitad) y si es solo
   para clientas con compras anteriores. En qué zonas es la marca de cada zona de Entregas
   (`DeliveryZone.payOnDelivery`) y quién paga el viaje es `store.failed_trip`: la pantalla los edita en
-  el mismo lugar, sin copiarlos. Por agencia, nunca (decisión 10). Sin guardarla vale la de siempre (lo
+  el mismo lugar, sin copiarlos. Por agencia, nunca, tampoco para el equipo (decisión 10: gestorIA no
+  tiene cómo seguir un cobro que hace la agencia; no se ofrece al anotar ni al cambiar y el servidor lo
+  rechaza). Sin guardarla vale la de siempre (lo
   acepta donde la zona lo acepta, sin tope ni adelanto), así ninguna tienda cambia sin decidirlo.
 - **Una sola regla** (`checkOnDelivery`, `onDeliveryCheckIn` de `al-recibir.ts`) dice si se puede y cuál
-  regla no se cumple, en orden: la tienda no lo acepta, agencia, zona, monto, compras. La usan cotizar y
+  regla no se cumple, en orden: agencia, la tienda no lo acepta, zona, monto, compras. La usan cotizar y
   armar el pedido (Sofi y el equipo), «Cambiar» y «Así lo dice Sofi». A Sofi la frena (también al anotar
   el pedido) y le da la frase fija que dice la regla y deja el link o los datos para pagar antes: nunca
-  deja a la clienta sin cómo pagar. Al equipo le avisa la regla y lo deja anotar: la persona decide, y la
-  historia del pedido lo dice. Lo que dice Sofi son frases fijas (`onDeliveryWords`), como en el ADR 0234.
+  deja a la clienta sin cómo pagar. Al equipo le avisa la regla y lo deja anotar (salvo por agencia): la
+  persona decide, y la historia del pedido lo dice. Lo que dice Sofi son frases fijas (`onDeliveryWords`), como en el ADR 0234.
 - **El adelanto**: con «el envío» o «la mitad», el pedido al recibir empieza por pagar (`advance_cents`),
   separa lo suyo como cualquier pedido por pagar y su link es por lo que adelanta; pagado eso, sale y el
   resto se cobra en la puerta. Sin estados nuevos: es el primer pago confirmado de siempre.
@@ -51,6 +53,10 @@ de vuelta.
   corregir el motivo, o un doble toque) no es otro viaje: no deja otro cargo. El saldo único lo suma: falta cobrar = total + cargos − pagado −
   por confirmar, así se cobra si lo quiere otro día (en la puerta o con su link) y **si el pedido se
   anula no se cobra** (la vista lo deja en 0 para un anulado; el cargo queda escrito).
+- **«Perdonar el cargo»** (dinero): quien confirma pagos deja de cobrar un cargo con su motivo escrito,
+  siempre, a su nombre y con la hora. No se borra nada: el cargo queda y su anulación también
+  (`order_charge_waiver`, una por cargo, con su línea en la historia); el saldo único y Reportes dejan de
+  sumarlo. Si ya lo había pagado, lo pagado de más queda a su favor, como cualquier pago que sobra.
 - **El cargo no es venta**: no entra al total del pedido, del que sale el 1 % (el total con envío de cada
   venta completada), ni a «Vendido y cobrado» de Reportes, que resta lo cobrado de viajes
   (`tripChargesCollectedIn`: de lo pagado de un pedido con cargos, la parte que pasa de su total). Caja e
@@ -66,12 +72,11 @@ de vuelta.
 
 - **Una lista de zonas propia de la política**: dos lugares para lo mismo; la marca de cada zona ya la
   leen Sofi, las cotizaciones y Entregas.
-- **Frenar también al equipo**: la persona sabe cosas que el sistema no (una clienta de confianza); se
-  avisa y queda escrito.
+- **Frenar también al equipo** (salvo por agencia): la persona sabe cosas que el sistema no (una clienta
+  de confianza); se avisa y queda escrito.
 - **El cargo como un pago negativo o sumado al total**: el total es la venta (el 1 %, Reportes, lo que
   vendió Sofi); un cargo aparte en el saldo deja la venta intacta y el saldo único sigue siendo la cuenta.
-- **Perdonar el cargo con otra fila**: por ahora no; si la tienda no lo quiere cobrar, su regla lo dice o
-  anula el pedido. Se suma si una tienda real lo pide.
+- **Perdonar el cargo borrándolo**: lo cobrado y lo que se dejó de cobrar tienen que verse después.
 - **Lo que el repartidor «dice que entrega» como un dato aparte**: gestorIA Reparto todavía no existe; lo
   que entrega es lo que Caja cuenta, con su motivo escrito si no cuadra.
 
@@ -87,7 +92,7 @@ de vuelta.
 
 ## Referencias
 
-`gestoria/packages/db/drizzle/0086_el_pago_al_recibir.sql` a `0089_reglas_cargo_y_cierre.sql`;
+`gestoria/packages/db/drizzle/0086_el_pago_al_recibir.sql` a `0091_reglas_perdonar_el_cargo.sql`;
 `gestoria/apps/api/src/al-recibir.ts`, `cargos.ts`, `caja.ts`, `pasos.ts` (`backSql`), `pedidos.ts`
 (`markMissed`, `setPaysWith`), `automatico.ts` (`remindPayBeforeIn`), `sofi/herramientas.ts`;
-`gestoria/apps/web/src/al-recibir.tsx`.
+`gestoria/apps/web/src/al-recibir.tsx`, `pedido/puerta.tsx`, `caja.tsx` (`ReceiveCashDrawer`).
