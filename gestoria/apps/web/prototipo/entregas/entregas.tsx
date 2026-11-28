@@ -34,19 +34,20 @@ import {
   MapPin,
   MapPinned,
   MessageCircle,
-  Package,
   Pencil,
   Search,
   Sparkles,
-  Store,
   X,
 } from "lucide-react"
 import { useEffect, useId, useMemo, useState } from "react"
 import { MoneyInput } from "../../src/campos"
 import { moneyInput, readMoney, type ZoneLead } from "../../src/lib/tienda"
 import { leadText, rangeText, WEEKDAYS } from "../../src/lib/zonas"
+import { LoDemas } from "./demas"
 import { type Anillo, Mapa } from "./mapa"
+import { LoQueDiceSofi } from "./sofi"
 import {
+  abrirEditor,
   cambiar,
   type Cotizacion,
   cotizar,
@@ -56,7 +57,6 @@ import {
   distritoPorCodigo,
   EJEMPLOS,
   type Entregas,
-  FRANJAS,
   GEO,
   GRANDES,
   linkDe,
@@ -64,9 +64,9 @@ import {
   type LngLat,
   proponer,
   puntoDeLink,
-  respuestaSofi,
   soles,
   tonoDe,
+  useEditor,
   useEntregas,
   type Zona,
 } from "./modelo"
@@ -101,6 +101,41 @@ function coloresDe(e: Entregas, hasta = Infinity): Record<string, number | null>
     else if (id === NO && hasta >= e.zonas.length) out[u] = null
   }
   return out
+}
+
+type VistaMapa = "precio" | "pago" | "gratis"
+
+/** El mismo mapa, visto por precio (cada zona), por pago al recibir o por envío gratis: sí / no. */
+function coloresVista(e: Entregas, vista: VistaMapa): Record<string, number | null> {
+  if (vista === "precio") return coloresDe(e)
+  const out: Record<string, number | null> = {}
+  for (const [u, id] of Object.entries(e.de)) {
+    const z = e.zonas.find((x) => x.id === id)
+    if (!z) out[u] = null
+    else out[u] = (vista === "pago" ? z.payOnDelivery : e.reglas.gratisDesde !== null && z.freeShipping) ? 0 : 3
+  }
+  return out
+}
+
+function SelectorVista({ vista, onChange, className }: { vista: VistaMapa; onChange: (v: VistaMapa) => void; className?: string }) {
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", className)}>
+      <span id="ver-en-el-mapa" className="text-sm font-medium">
+        Ver en el mapa
+      </span>
+      <RadioChips
+ className="[&_label]:min-h-11"
+        aria-labelledby="ver-en-el-mapa"
+        value={vista}
+        options={[
+          { value: "precio", label: "Precio" },
+          { value: "pago", label: "Pago al recibir" },
+          { value: "gratis", label: "Envío gratis" },
+        ]}
+        onChange={(v) => onChange(v)}
+      />
+    </div>
+  )
 }
 
 function anillosDe(e: Entregas): Anillo[] | null {
@@ -162,7 +197,7 @@ export default function EntregasPage({ tienda }: { tienda: TiendaId }) {
       ) : (
         <Zonas tienda={tienda} e={e} />
       )}
-      {e.fase === "lista" ? <LoDemas tienda={tienda} /> : null}
+      {e.fase === "lista" ? <LoDemas tienda={tienda} e={e} /> : null}
     </div>
   )
 }
@@ -550,14 +585,30 @@ function Zonas({ tienda, e }: { tienda: TiendaId; e: Entregas }) {
   const [pantallaCompleta, setPantallaCompleta] = useState(false)
   const [prueba, setPrueba] = useState<{ punto: LngLat; u: string | null } | null>(null)
   const [pestana, setPestana] = useState("zonas")
+  const [vista, setVista] = useState<VistaMapa>("precio")
   const anillos = e.modo === "anillos"
-  const colores = useMemo(() => coloresDe(e), [e])
+  const colores = useMemo(() => coloresVista(e, anillos ? "precio" : vista), [e, vista, anillos])
+  // El «Cambiar» del «Por qué» de Sofi abre la zona o el distrito desde aquí.
+  const editor = useEditor()
+  useEffect(() => {
+    if (editor?.tipo === "zona") setAbierto({ tipo: "zona", id: editor.id })
+    else if (editor?.tipo === "distrito") setAbierto({ tipo: "distrito", u: editor.u })
+    else return
+    abrirEditor(null)
+  }, [editor])
   const lejos = useMemo(() => (e.pin ? distancias(tienda, e.pin) : []), [tienda, e.pin])
   const kmDe = (u: string) => lejos.find((d) => d.u === u)?.km ?? 0
   const describir = (u: string) => {
     const c = cotizar(tienda, { u })
     const f = distritoPorCodigo(tienda, u)
-    return `${f?.properties.n}: ${c.zona ? `${c.zona.name}, ${c.precio}` : "no entregas ahí"}`
+    const extra = !c.zona
+      ? ""
+      : vista === "pago"
+        ? c.zona.payOnDelivery ? ", pago al recibir" : ", paga antes"
+        : vista === "gratis"
+          ? e.reglas.gratisDesde !== null && c.zona.freeShipping ? ", envío gratis" : ", sin envío gratis"
+          : ""
+    return `${f?.properties.n}: ${c.zona ? `${c.zona.name}, ${c.precio}${extra}` : "no entregas ahí"}`
   }
   const elegido = anillos
     ? null
@@ -655,18 +706,22 @@ function Zonas({ tienda, e }: { tienda: TiendaId; e: Entregas }) {
           onDistrito={verDistrito}
           onVerMapa={ancho ? undefined : () => setPantallaCompleta(true)}
         />
-        <LoQueDiceSofi tienda={tienda} e={e} />
+        <LoQueDiceSofi tienda={tienda} e={e} onCambiar={abrirEditor} />
       </div>
 
       {ancho ? (
         // Con el cajón abierto al lado, la página se angosta: el mapa pasa arriba y sigue a la vista.
-        <div className="@max-3xl:sticky @max-3xl:top-0 @max-3xl:z-20 @max-3xl:order-1 @3xl:sticky @3xl:top-4">
+        <div className="flex flex-col gap-2 @max-3xl:sticky @max-3xl:top-0 @max-3xl:z-20 @max-3xl:order-1 @max-3xl:bg-background @3xl:sticky @3xl:top-4">
+          {anillos ? null : <SelectorVista vista={vista} onChange={setVista} />}
           <Mapa
             {...mapaProps}
             encuadre={encuadreDe(tienda, e)}
-            className="h-[42dvh] min-h-64 @3xl:h-[calc(100dvh-8rem)] @3xl:min-h-[30rem]"
+            className={cn(
+              "h-[42dvh] min-h-64 @3xl:min-h-[30rem]",
+              anillos ? "@3xl:h-[calc(100dvh-8rem)]" : "@3xl:h-[calc(100dvh-12rem)]",
+            )}
           >
-            <Leyenda e={e} />
+            <Leyenda e={e} vista={anillos ? "precio" : vista} />
           </Mapa>
         </div>
       ) : null}
@@ -696,13 +751,14 @@ function Zonas({ tienda, e }: { tienda: TiendaId; e: Entregas }) {
               </span>
             </div>
           </div>
+          {anillos ? null : <SelectorVista vista={vista} onChange={setVista} className="border-b px-2 py-1.5" />}
           <Mapa
             {...mapaProps}
             encuadre={prueba ? null : encuadreDe(tienda, e)}
             gestos="libres"
             className="min-h-0 flex-1 rounded-none border-0"
           >
-            <Leyenda e={e} />
+            <Leyenda e={e} vista={anillos ? "precio" : vista} />
           </Mapa>
         </div>
       ) : null}
@@ -731,8 +787,34 @@ function Zonas({ tienda, e }: { tienda: TiendaId; e: Entregas }) {
   )
 }
 
-function Leyenda({ e }: { e: Entregas }) {
+function Leyenda({ e, vista = "precio" }: { e: Entregas; vista?: VistaMapa }) {
   const anillos = e.modo === "anillos"
+  if (vista !== "precio") {
+    const gratis = vista === "gratis"
+    const si = gratis
+      ? e.reglas.gratisDesde === null
+        ? null
+        : `Envío gratis desde ${soles(e.reglas.gratisDesde)}`
+      : "Pago al recibir"
+    return (
+      <ul aria-label="Leyenda" className="pointer-events-none absolute top-2 left-2 z-10 flex max-w-[calc(100%-1rem)] flex-wrap gap-1">
+        {si ? (
+          <li className="flex items-center gap-1.5 rounded-full bg-background/95 px-2 py-1 text-xs shadow-sm">
+            <Muestra i={0} />
+            {si}
+          </li>
+        ) : null}
+        <li className="flex items-center gap-1.5 rounded-full bg-background/95 px-2 py-1 text-xs shadow-sm">
+          <Muestra i={3} />
+          {gratis ? (si ? "No vale: se cobra el envío" : "Sin envío gratis") : "Paga antes"}
+        </li>
+        <li className="flex items-center gap-1.5 rounded-full bg-background/95 px-2 py-1 text-xs shadow-sm">
+          <Muestra i={null} />
+          No entrego ahí
+        </li>
+      </ul>
+    )
+  }
   return (
     <ul
       aria-label="Zonas"
@@ -1022,7 +1104,7 @@ function ZonaDrawer({
         lead: value.lead,
         cutoff: value.lead === "hoy" ? (clockMinutes(value.cutoff) ?? 13 * 60) : null,
         weekdays: value.lead === "dias" ? value.weekdays : [],
-        slots: FRANJAS.filter((s) => value.slots.includes(`${s.start}-${s.end}`)),
+        slots: e.franjas.filter((s) => value.slots.includes(`${s.start}-${s.end}`)),
       }
       cambiar(tienda, (x) => ({ ...x, zonas: x.zonas.map((z) => (z.id === id ? next : z)) }))
       toast.success(`${next.name} guardada. Sofi ya lo dice así.`)
@@ -1078,6 +1160,7 @@ function ZonaDrawer({
             <field.Group legend={<span id={leadId}>Llega</span>}>
               {(control) => (
                 <RadioChips
+ className="[&_label]:min-h-11"
                   id={control.id}
                   aria-labelledby={leadId}
                   value={field.state.value}
@@ -1144,10 +1227,17 @@ function ZonaDrawer({
         </form.Subscribe>
         <form.AppField name="slots">
           {(field) => (
-            <field.Group legend="Horario de entrega" description="Sin ninguna, sale sin franja.">
+            <field.Group
+              legend="Horario de entrega"
+              description={
+                e.franjas.length
+                  ? "Sin ninguna, sale sin franja. Para agregar o quitar franjas, usa «Franjas de entrega»."
+                  : "Todavía no hay franjas: agrégalas en «Franjas de entrega»."
+              }
+            >
               {() => (
                 <div className="flex flex-wrap gap-2">
-                  {FRANJAS.map((s) => {
+                  {e.franjas.map((s) => {
                     const k = `${s.start}-${s.end}`
                     const on = field.state.value.includes(k)
                     return (
@@ -1383,129 +1473,6 @@ function ProbarDireccion({
           ) : null}
         </div>
       ) : null}
-    </section>
-  )
-}
-
-/* =================================================================== Sofi */
-
-function LoQueDiceSofi({ tienda, e }: { tienda: TiendaId; e: Entregas }) {
-  const T = TIENDAS_ENTREGA[tienda]
-  const [chat, setChat] = useState<{ q: string; r: ReturnType<typeof respuestaSofi> }[]>([])
-  const [texto, setTexto] = useState("")
-  const [porque, setPorque] = useState<number | null>(null)
-  const id = useId()
-  // Si cambian las zonas, Sofi responde con lo de ahora.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: se recalcula con las zonas
-  useEffect(() => {
-    setChat((c) => c.map((m) => ({ ...m, r: respuestaSofi(tienda, m.q) })))
-  }, [e, tienda])
-  const preguntar = (q: string) => {
-    if (!q.trim()) return
-    setChat((c) => [...c.slice(-3), { q, r: respuestaSofi(tienda, q) }])
-    setTexto("")
-  }
-  return (
-    <section
-      aria-labelledby={`${id}-t`}
-      className="elevated flex flex-col gap-3 rounded-xl border bg-card p-4 sm:p-5"
-    >
-      <div className="flex flex-col gap-0.5">
-        <h2 id={`${id}-t`} className="flex items-center gap-2 text-base font-semibold">
-          <Sparkles aria-hidden className="size-4 text-primary" />
-          Así lo dice Sofi
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Escribe como una clienta de {T.ciudad}. Es una vista previa: no se envía nada a nadie.
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {T.preguntas.map((q) => (
-          <Button key={q} variant="outline" size="sm" className="min-h-11 rounded-full" onClick={() => preguntar(q)}>
-            {q}
-          </Button>
-        ))}
-      </div>
-      {chat.length ? (
-        <ol className="flex flex-col gap-2" aria-live="polite">
-          {chat.map((m, i) => (
-            <li key={`${i}-${m.q}`} className="flex flex-col gap-1.5">
-              <span className="max-w-[85%] self-end rounded-2xl rounded-br-sm bg-muted px-3 py-2 text-sm">
-                {m.q}
-              </span>
-              <span className="max-w-[85%] self-start rounded-2xl rounded-bl-sm bg-primary/10 px-3 py-2 text-sm">
-                {m.r.texto}
-              </span>
-              <Button
-                variant="link"
-                size="sm"
-                className="-my-2 min-h-11 self-start px-1 text-xs"
-                aria-expanded={porque === i}
-                onClick={() => setPorque(porque === i ? null : i)}
-              >
-                Por qué
-              </Button>
-              {porque === i ? (
-                <span className="self-start rounded-md bg-muted/60 px-2 py-1 text-xs text-muted-foreground">
-                  {m.r.porque}
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      ) : null}
-      <form
-        className="flex gap-2"
-        onSubmit={(ev) => {
-          ev.preventDefault()
-          preguntar(texto)
-        }}
-      >
-        <label htmlFor={`${id}-i`} className="sr-only">
-          Lo que pregunta la clienta
-        </label>
-        <Input
-          id={`${id}-i`}
-          value={texto}
-          onChange={(ev) => setTexto(ev.target.value)}
-          placeholder="¿cuánto a…?"
-          className="h-11! min-w-0 flex-1"
-        />
-        <Button type="submit" className="min-h-11" disabled={!texto.trim()}>
-          Preguntar
-        </Button>
-      </form>
-    </section>
-  )
-}
-
-/* =================================================================== lo demás */
-
-function LoDemas({ tienda }: { tienda: TiendaId }) {
-  const T = TIENDAS_ENTREGA[tienda]
-  const filas: [React.ElementType, string, string][] = [
-    [Check, "Envío gratis", "Desde S/ 200, en las zonas que lo tienen"],
-    [Info, "Si la clienta no está", "La primera vez lo asumo yo; el siguiente viaje lo paga ella"],
-    [Store, "Recojo en tienda", `${T.recojo} · listo en 2 horas · gratis`],
-    [Package, "Envío a provincia por agencia", "Shalom y Olva · el flete lo paga la clienta al recoger"],
-  ]
-  return (
-    <section aria-labelledby="lo-demas" className="elevated flex flex-col gap-2 rounded-xl border bg-card p-4 sm:p-5">
-      <h2 id="lo-demas" className="text-base font-semibold">
-        Lo demás de Entregas
-      </h2>
-      <p className="text-sm text-muted-foreground">
-        Las reglas, el recojo, la agencia y las franjas no cambian con el mapa: quedan como ya están.
-      </p>
-      <ul className="flex flex-col divide-y">
-        {filas.map(([Icon, t, v]) => (
-          <li key={t} className="flex min-h-12 items-center gap-3 py-2 text-sm">
-            <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <span className="w-44 shrink-0 font-medium max-sm:w-auto max-sm:flex-1">{t}</span>
-            <span className="text-muted-foreground max-sm:hidden">{v}</span>
-          </li>
-        ))}
-      </ul>
     </section>
   )
 }

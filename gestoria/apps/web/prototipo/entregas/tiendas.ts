@@ -12,7 +12,7 @@ export interface TiendaEntrega {
   recojo: string
   /** Lo que se ve al abrir el mapa, antes de poner el punto. */
   vista: { centro: LngLat; zoom: number }
-  /** Un ejemplo de pregunta de una clienta, para «Lo que dice Sofi». */
+  /** Ocho preguntas de una clienta, una por tema de Entregas, para «Así lo dice Sofi». */
   preguntas: string[]
 }
 
@@ -25,7 +25,16 @@ export const TIENDAS_ENTREGA: Record<TiendaId, TiendaEntrega> = {
     direccion: "Jr. Gamarra 650, La Victoria",
     recojo: "Jr. Gamarra 650, La Victoria",
     vista: { centro: [-77.03, -12.06], zoom: 9.6 },
-    preguntas: ["¿cuánto a Surco?", "¿y a Lince?", "¿llegas a Ancón?", "envío a Cerro Colorado?"],
+    preguntas: [
+      "¿cuánto a Surco?",
+      "¿cuándo me llega a Lince?",
+      "Compro S/ 150: ¿el envío a Surco es gratis?",
+      "¿puedo pagar al recibir en Surco?",
+      "¿y si no estoy en casa?",
+      "¿puedo recogerlo en tienda?",
+      "¿envían a Cusco?",
+      "¿llegas a Ancón?",
+    ],
   },
   cosmetica: {
     nombre: "Hoja Viva",
@@ -35,7 +44,16 @@ export const TIENDAS_ENTREGA: Record<TiendaId, TiendaEntrega> = {
     direccion: "Av. Ejército 710, Cayma",
     recojo: "Av. Ejército 710, Cayma",
     vista: { centro: [-71.54, -16.4], zoom: 10.2 },
-    preguntas: ["¿cuánto a Cerro Colorado?", "¿y a Miraflores?", "¿llegas a Yura?", "¿cuánto a Surco?"],
+    preguntas: [
+      "¿cuánto a Cerro Colorado?",
+      "¿cuándo me llega a Yanahuara?",
+      "Compro S/ 100: ¿el envío a Cayma es gratis?",
+      "¿puedo pagar al recibir en Yura?",
+      "¿y si no estoy en casa?",
+      "¿puedo recogerlo en tienda?",
+      "¿envían a Lima?",
+      "¿llegas a Tarucani?",
+    ],
   },
 }
 
