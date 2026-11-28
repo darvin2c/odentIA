@@ -1,7 +1,8 @@
-import { accountCopy, type Db, orderPayment, saleOrder, storeCourier } from "@gestoria/db"
+import { type Db, orderPayment, saleOrder } from "@gestoria/db"
 import { and, eq, sql } from "drizzle-orm"
 import { GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
-import { dayIn, momentWords, zoneOr } from "./hora.js"
+import { dayIn, momentWords, storeClockIn, zoneOr } from "./hora.js"
+import { holidaysIn, placesIn } from "./libres.js"
 import { chargesOrders, linkStateIn, linkTokenIn } from "./pasarela.js"
 import { FRESH_LINK_MS, firstName, prepareAt, preparedKeySql, REMIND_BEFORE_MS } from "./pasos.js"
 import {
@@ -82,32 +83,47 @@ export interface UsualCourier {
 }
 
 /**
- * A quién le asigna gestorIA un pedido de reparto propio (decisión 24): si la tienda tiene un solo
- * repartidor activo, ese; si no, el que más pedidos llevó a esa misma zona en los últimos 60 días;
- * si no hay ninguno, nadie (y una persona lo elige desde «Te toca»).
+ * A quién le asigna gestorIA un pedido de reparto propio (decisión 24 del lienzo de Pedidos): si
+ * la tienda tiene un solo repartidor activo, ese; si no, el que más pedidos llevó a esa misma zona
+ * en los últimos 60 días; si no hay ninguno, nadie (y una persona lo elige desde «Te toca»).
  *
- * `unavailable` son los que no pueden ese día: aquí se sumarán el cupo por franja, el feriado y «No
- * viene hoy» de Despachos, sin cambiar a quien llama.
+ * Solo entre los que pueden ese día (decisiones 20 y 21 del lienzo de Despachos): un feriado nadie
+ * reparte; quien no viene ese día no cuenta; ni quien ya tiene su cupo en la franja del pedido
+ * (sin cupo, nunca está lleno). `unavailable` suma otros que no van, y `extra` lo que ya se le dio
+ * a cada uno en esa vuelta («día/repartidor/franja» → cuántas), para «Kevin no viene hoy».
+ * `freest`: si nadie es el de siempre, el que menos lleva en esa franja (lo que propone «No viene
+ * hoy»; la vuelta de las 8 no lo usa: ahí una persona elige).
  */
 export async function usualCourierIn(
   tx: Db,
   storeId: string,
-  order: Pick<OrderRow, "id" | "deliveryZone">,
+  order: Pick<OrderRow, "id" | "deliveryZone" | "deliverOn" | "slotStart" | "slotEnd">,
   now: Date,
-  options: { unavailable?: ReadonlySet<string> } = {},
+  options: {
+    day?: string
+    unavailable?: ReadonlySet<string>
+    extra?: ReadonlyMap<string, number>
+    freest?: boolean
+  } = {},
 ): Promise<UsualCourier | null> {
-  const active = await tx
-    .select({ id: storeCourier.id, name: storeCourier.name, account: accountCopy.name })
-    .from(storeCourier)
-    .leftJoin(accountCopy, eq(accountCopy.userId, storeCourier.userId))
-    .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.isActive, true)))
-  const pool = active.filter((c) => !options.unavailable?.has(c.id))
-  const nameOf = (c: (typeof active)[number]) => c.account ?? c.name
-  const only = active.length === 1 ? pool[0] : undefined
-  if (only) return { id: only.id, name: nameOf(only), why: "es el único repartidor de la tienda" }
-  if (pool.length === 0 || !order.deliveryZone) return null
+  const { today } = await storeClockIn(tx, storeId, now)
+  const day = options.day ?? (order.deliverOn && order.deliverOn > today ? order.deliverOn : today)
+  if ((await holidaysIn(tx, storeId, day, day)).has(day)) return null
+  const slot =
+    order.slotStart === null || order.slotEnd === null
+      ? null
+      : { start: order.slotStart, end: order.slotEnd }
+  const places = await placesIn(tx, storeId, day, slot, today, {
+    except: order.id,
+    extra: options.extra,
+  })
+  const pool = places.filter((c) => !c.absent && !c.full && !options.unavailable?.has(c.id))
+  const only = places.length === 1 ? pool[0] : undefined
+  if (only) return { id: only.id, name: only.name, why: "es el único repartidor de la tienda" }
+  if (pool.length === 0) return null
   const since = new Date(now.getTime() - USUAL_DAYS * 86_400_000)
-  const [best] = (await tx.execute<{ id: string }>(sql`
+  const [best] = order.deliveryZone
+    ? ((await tx.execute<{ id: string }>(sql`
     select o.courier_id as id from sale_order o
     where o.store_id = ${storeId} and o.test = false and o.id <> ${order.id}
       and o.state in ('en_camino', 'entregado') and o.delivery_zone = ${order.deliveryZone}
@@ -118,10 +134,15 @@ export async function usualCourierIn(
       )})
     group by o.courier_id
     order by count(*) desc, max(o.created_at) desc
-    limit 1`)) as { id: string }[]
+    limit 1`)) as { id: string }[])
+    : []
   const chosen = best ? pool.find((c) => c.id === best.id) : undefined
-  return chosen
-    ? { id: chosen.id, name: nameOf(chosen), why: `el de siempre en ${order.deliveryZone}` }
+  if (chosen)
+    return { id: chosen.id, name: chosen.name, why: `el de siempre en ${order.deliveryZone}` }
+  if (!options.freest) return null
+  const freest = [...pool].sort((a, b) => a.load - b.load || a.name.localeCompare(b.name, "es"))[0]
+  return freest
+    ? { id: freest.id, name: freest.name, why: "el que menos lleva en esa franja" }
     : null
 }
 
@@ -142,6 +163,8 @@ export async function prepareDueIn(
   const today = dayIn(timeZone, now)
   const done = { prepared: 0, assigned: 0 }
   if (now < prepareAt(timeZone, today)) return done
+  // Un feriado la tienda no reparte: lo que quedó ese día lo pasa una persona («Te toca»).
+  if ((await holidaysIn(ownerDb, storeId, today, today)).has(today)) return done
   // Sin día sale apenas esté: se prepara una vez (su clave es `preparando:sin-dia`).
   const due = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o

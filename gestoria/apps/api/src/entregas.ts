@@ -8,13 +8,15 @@ import {
   store,
   storeDeliveryMethod,
   storeEvent,
+  storeHoliday,
   ZONE_LEADS,
 } from "@gestoria/db"
-import { and, asc, eq, sql } from "drizzle-orm"
+import { and, asc, eq, gte, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./cuenta.js"
 import { DISTRICT_BY_CODE, DISTRICTS, type District, isDistrict } from "./distritos.js"
 import { addDays, dayIn, storeClockIn, weekdayOf } from "./hora.js"
+import { holidaysIn, openDayFrom } from "./libres.js"
 import { slotLabel, sortSlots, storeSlotsIn } from "./repartidores.js"
 import { inStore, StoreError } from "./tiendas.js"
 
@@ -294,15 +296,18 @@ export function arrivalDay(
   zone: Pick<DeliveryZone, "lead" | "cutoff" | "weekdays">,
   timeZone: string,
   now: Date,
+  /** Los feriados de la tienda (decisión 21 del lienzo de Despachos): ese día no reparte. */
+  holidays: ReadonlyMap<string, string> = new Map(),
 ): string {
   const today = dayIn(timeZone, now)
-  if (zone.lead === "hoy" && minutesIn(timeZone, now) < (zone.cutoff ?? 0)) return today
+  if (zone.lead === "hoy" && minutesIn(timeZone, now) < (zone.cutoff ?? 0) && !holidays.has(today))
+    return today
   if (zone.lead === "dias" && zone.weekdays.length > 0)
-    for (let i = 1; i <= 7; i++) {
+    for (let i = 1; i <= 60; i++) {
       const day = addDays(today, i)
-      if (zone.weekdays.includes(weekdayOf(day) + 1)) return day
+      if (zone.weekdays.includes(weekdayOf(day) + 1) && !holidays.has(day)) return day
     }
-  return addDays(today, 1)
+  return openDayFrom(addDays(today, 1), holidays)
 }
 
 /** «hoy», «mañana» o «el viernes 28». */
@@ -413,7 +418,82 @@ export async function deliverySetup(appDb: Db, person: Person, storeId: string) 
       /** La plantilla de Lima va en soles: solo se ofrece a una tienda que vende en soles. */
       template: shop?.currency === "PEN",
       districts: DISTRICTS.map(({ aliases: _, ...district }) => district),
+      /** Los feriados de la tienda desde hoy: no reparte y Sofi no ofrece ese día. */
+      holidays: await upcomingHolidaysIn(tx, storeId),
     }
+  })
+}
+
+/* --------------------------------------------------------------------- los feriados */
+
+/** Los feriados de la tienda desde hoy, en orden, para la pantalla y «Pasar a…». */
+export async function upcomingHolidaysIn(tx: Db, storeId: string) {
+  const { today } = await storeClockIn(tx, storeId)
+  const rows = await tx
+    .select({ day: storeHoliday.day, name: storeHoliday.name })
+    .from(storeHoliday)
+    .where(and(eq(storeHoliday.storeId, storeId), gte(storeHoliday.day, today)))
+    .orderBy(asc(storeHoliday.day))
+  return rows
+}
+
+export const holidayInput = z
+  .object({
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige el día"),
+    name: z.string().trim().min(1, "Escribe qué feriado es").max(60, "Máximo 60 caracteres"),
+  })
+  .strict()
+
+/**
+ * Marcar un feriado (decisión 21 del lienzo de Despachos): ese día la tienda no reparte, Sofi no lo
+ * ofrece y lo que ya salía ese día queda en «Te toca» para pasarlo a otro día. Nada se mueve solo.
+ */
+export async function addHoliday(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof holidayInput>,
+) {
+  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+    const { today } = await storeClockIn(tx, storeId)
+    if (input.day < today)
+      throw new StoreError(400, "VALIDATION_ERROR", "Elige hoy o un día que viene", {
+        day: "Elige hoy o un día que viene",
+      })
+    const added = await tx
+      .insert(storeHoliday)
+      .values({ storeId, day: input.day, name: input.name, createdBy: person.userId })
+      .onConflictDoNothing()
+      .returning({ day: storeHoliday.day })
+    if (added.length === 0)
+      throw new StoreError(409, "TAKEN", "Ese día ya es feriado", { day: "Ese día ya es feriado" })
+    await tx.insert(storeEvent).values({
+      storeId,
+      actorUserId: person.userId,
+      action: "configuracion.entrega",
+      subject: "Feriados",
+      detail: { feriado: input.day, nombre: input.name },
+    })
+    return { holidays: await upcomingHolidaysIn(tx, storeId) }
+  })
+}
+
+/** Quitar un feriado: ese día vuelve a repartir y Sofi lo vuelve a ofrecer. */
+export async function removeHoliday(appDb: Db, person: Person, storeId: string, day: string) {
+  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+    const gone = await tx
+      .delete(storeHoliday)
+      .where(and(eq(storeHoliday.storeId, storeId), eq(storeHoliday.day, day)))
+      .returning({ day: storeHoliday.day, name: storeHoliday.name })
+    if (gone.length === 0) throw new StoreError(404, "NOT_FOUND", "Ese feriado ya no está")
+    await tx.insert(storeEvent).values({
+      storeId,
+      actorUserId: person.userId,
+      action: "configuracion.entrega",
+      subject: "Feriados",
+      detail: { quitado: day, nombre: gone[0]!.name },
+    })
+    return { holidays: await upcomingHolidaysIn(tx, storeId) }
   })
 }
 
@@ -545,11 +625,13 @@ export async function deliveryToDistrictIn(tx: Db, storeId: string, code: string
     .select({ failedTrip: store.failedTrip })
     .from(store)
     .where(eq(store.id, storeId))
+  // Sofi no ofrece un feriado de la tienda: el día que dice es el primero que reparte.
+  const holidays = await holidaysIn(tx, storeId, today, addDays(today, 90))
   const found = methods.flatMap((method) => {
     if (method.cost !== "por_zona") return []
     const zone = method.zones.find((z) => z.districts?.includes(code))
     if (!zone) return []
-    const day = arrivalDay(zone, timeZone, now)
+    const day = arrivalDay(zone, timeZone, now, holidays)
     return [{ method, zone, day, dayText: dayWords(day, today) }]
   })
   // Un reparto sin zonas (un precio para todo, gratis o se acuerda) llega a cualquier distrito.

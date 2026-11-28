@@ -1657,7 +1657,7 @@ async function chatQuotesIn(
 }
 
 /** La primera foto de cada producto (la de su posición más baja), por su id. */
-async function firstPhotosIn(
+export async function firstPhotosIn(
   tx: Db,
   storeId: string,
   productIds: string[],
@@ -3010,6 +3010,55 @@ export async function markMissed(
   })
 }
 
+/**
+ * «Pasar a…» dentro de la transacción de la tienda: otro día de entrega (y, si se quiere, otra
+ * franja u otro repartidor), sin anular nada. Lo usan «Pasar a…» y «Kevin no viene hoy», que dice
+ * por qué en la historia (`why`).
+ */
+export async function rescheduleIn(
+  tx: Db,
+  storeId: string,
+  orderId: string,
+  actorUserId: string,
+  input: z.input<typeof rescheduleInput> & { why?: string },
+) {
+  const order = await lockOrder(tx, storeId, orderId)
+  if (!NOT_SHIPPED.includes(order.state)) throw notShippedError(order)
+  const move = await movedTo(tx, order, actorUserId, input)
+  if (order.deliverOn === input.deliverOn && Object.keys(move.detail).length === 0)
+    throw new StoreError(409, "NO_CHANGE", `Ya sale el ${dayText(input.deliverOn)}`, {
+      deliverOn: `Ya sale el ${dayText(input.deliverOn)}`,
+    })
+  if (order.deliverOn !== input.deliverOn) await dayFromToday(tx, storeId, input.deliverOn)
+  // Otro día u otro repartidor: lo empacado para ese viaje deja de estar «Por salir».
+  const moved = order.deliverOn !== input.deliverOn || Boolean(move.detail.repartidor)
+  const unpack = unpackOf(moved ? order : { packedAt: null })
+  await tx
+    .update(saleOrder)
+    .set({ deliverOn: input.deliverOn, ...move.set, ...unpack.set, updatedAt: new Date() })
+    .where(eq(saleOrder.id, orderId))
+  await logEvent(tx, storeId, orderId, actorUserId, "reprogramado", {
+    ...(order.deliverOn !== input.deliverOn
+      ? { dia: `${dayText(order.deliverOn)} → ${dayText(input.deliverOn)}` }
+      : {}),
+    ...move.detail,
+    ...unpack.detail,
+    ...(input.why ? { porque: input.why } : {}),
+  })
+  // Con «Que Sofi le avise» (decisión 31), el aviso con el día nuevo; sin marcar, nada.
+  if (input.notify) {
+    const after = slotOf({ ...order, ...move.set })
+    await notifyCustomer(
+      tx,
+      order,
+      actorUserId,
+      (await storeRow(tx, storeId)).currency,
+      "reprogramado",
+      { day: dayText(input.deliverOn), slot: after ? slotLabel(after) : null },
+    )
+  }
+}
+
 /** «Pasar a…»: otro día de entrega, sin anular nada. */
 export async function reschedule(
   appDb: Db,
@@ -3019,40 +3068,7 @@ export async function reschedule(
   input: z.input<typeof rescheduleInput>,
 ) {
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
-    const order = await lockOrder(tx, storeId, orderId)
-    if (!NOT_SHIPPED.includes(order.state)) throw notShippedError(order)
-    const move = await movedTo(tx, order, person.userId, input)
-    if (order.deliverOn === input.deliverOn && Object.keys(move.detail).length === 0)
-      throw new StoreError(409, "NO_CHANGE", `Ya sale el ${dayText(input.deliverOn)}`, {
-        deliverOn: `Ya sale el ${dayText(input.deliverOn)}`,
-      })
-    if (order.deliverOn !== input.deliverOn) await dayFromToday(tx, storeId, input.deliverOn)
-    // Otro día u otro repartidor: lo empacado para ese viaje deja de estar «Por salir».
-    const moved = order.deliverOn !== input.deliverOn || Boolean(move.detail.repartidor)
-    const unpack = unpackOf(moved ? order : { packedAt: null })
-    await tx
-      .update(saleOrder)
-      .set({ deliverOn: input.deliverOn, ...move.set, ...unpack.set, updatedAt: new Date() })
-      .where(eq(saleOrder.id, orderId))
-    await logEvent(tx, storeId, orderId, person.userId, "reprogramado", {
-      ...(order.deliverOn !== input.deliverOn
-        ? { dia: `${dayText(order.deliverOn)} → ${dayText(input.deliverOn)}` }
-        : {}),
-      ...move.detail,
-      ...unpack.detail,
-    })
-    // Con «Que Sofi le avise» (decisión 31), el aviso con el día nuevo; sin marcar, nada.
-    if (input.notify) {
-      const after = slotOf({ ...order, ...move.set })
-      await notifyCustomer(
-        tx,
-        order,
-        person.userId,
-        (await storeRow(tx, storeId)).currency,
-        "reprogramado",
-        { day: dayText(input.deliverOn), slot: after ? slotLabel(after) : null },
-      )
-    }
+    await rescheduleIn(tx, storeId, orderId, person.userId, input)
     return orderDetailIn(tx, storeId, orderId)
   })
 }

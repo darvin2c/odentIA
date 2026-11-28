@@ -14,7 +14,8 @@ import { cashToReceiveIn } from "./caja.js"
 import { similarIn } from "./clientes.js"
 import type { Person } from "./cuenta.js"
 import { dueOn } from "./despachos.js"
-import { startOfDay, storeClockIn } from "./hora.js"
+import { addDays, startOfDay, storeClockIn } from "./hora.js"
+import { holidaysIn, openDayFrom } from "./libres.js"
 import { missedSql, preparedKeySql, stepSql } from "./pasos.js"
 import { pad, paidWithoutStockIn, slotOf } from "./pedidos.js"
 import { can, type StoreSeat } from "./permisos.js"
@@ -137,6 +138,21 @@ export type ToDoItem =
       slot: string | null
       deliverOn: string | null
     }
+  /**
+   * «Quedó en un feriado» (lienzo de Despachos, decisión 21): sale un día que la tienda marcó como
+   * feriado (se anotó antes de marcarlo). «Pasar a otro día» abre «Pasar a…» con el primer día
+   * siguiente que no es feriado ya puesto (`openDay`). Sofi no ofrece ese día.
+   */
+  | {
+      kind: "feriado"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      holiday: string
+      deliverOn: string
+      openDay: string
+    }
   /** Se acabó y alguien lo pidió: cuando entre, Sofi le avisa sola. «Registrar una entrada». */
   | {
       kind: "reponer"
@@ -240,6 +256,54 @@ async function preparingToDo(
     })
   }
   return items
+}
+
+/**
+ * Lo que todavía no salió y sale un día que la tienda marcó como feriado (hoy, si ya debía salir o
+ * no tiene día). Con `orderId`, solo ese pedido.
+ */
+async function onHolidays(
+  tx: Db,
+  storeId: string,
+  today: string,
+  orderId?: string,
+): Promise<ToDoItem[]> {
+  const rows = (await tx.execute<{
+    id: string
+    number: number
+    customer_name: string
+    day: string
+    name: string
+  }>(sql`
+    select o.id, o.number, o.customer_name, h.day::text as day, h.name
+    from sale_order o
+    join store_holiday h on h.store_id = o.store_id and h.day = (case
+      when o.deliver_on is null or o.deliver_on < ${today}::date then ${today}::date
+      else o.deliver_on end)
+    where o.store_id = ${storeId} and o.test = false and o.packed_at is null
+      and (o.state = 'por_salir'
+        or (o.state in ('por_pagar', 'por_confirmar') and o.deliver_on >= ${today}::date))
+      ${orderId ? sql`and o.id = ${orderId}` : sql``}
+    order by h.day, o.slot_start nulls last, o.number`)) as {
+    id: string
+    number: number
+    customer_name: string
+    day: string
+    name: string
+  }[]
+  if (rows.length === 0) return []
+  const last = rows.reduce((max, row) => (row.day > max ? row.day : max), today)
+  const holidays = await holidaysIn(tx, storeId, today, addDays(last, 32))
+  return rows.map((o) => ({
+    kind: "feriado",
+    when: "hoy",
+    orderId: o.id,
+    number: pad(o.number),
+    customer: o.customer_name,
+    holiday: o.name,
+    deliverOn: o.day,
+    openDay: openDayFrom(addDays(o.day, 1), holidays),
+  }))
 }
 
 async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Promise<ToDoItem[]> {
@@ -384,13 +448,19 @@ export async function toDoIn(
   const items: ToDoItem[] = []
   if (can(seat, "pagos.confirmar")) items.push(...(await paymentsToConfirm(tx, storeId)))
   if (can(seat, "entregas")) {
+    // Lo que quedó en un feriado se pasa a otro día: es su única línea (no se empaca ese día).
+    const holidays = await onHolidays(tx, storeId, today)
+    const moved = new Set(holidays.map((item) => ("orderId" in item ? item.orderId : "")))
+    items.push(...holidays)
     // Lo que volvió sin entregar y ya llegó su nuevo día se empaca otra vez: una sola línea por
     // pedido, la de empacar (o elegir repartidor); «Pasar a…» sigue en su ⋯.
-    const preparing = await preparingToDo(tx, storeId, today)
+    const preparing = (await preparingToDo(tx, storeId, today)).filter(
+      (item) => !("orderId" in item && moved.has(item.orderId)),
+    )
     const again = new Set(preparing.map((item) => ("orderId" in item ? item.orderId : "")))
     items.push(
       ...(await missedOrders(tx, storeId)).filter(
-        (item) => !("orderId" in item && again.has(item.orderId)),
+        (item) => !("orderId" in item && (again.has(item.orderId) || moved.has(item.orderId))),
       ),
     )
     items.push(...preparing)
@@ -435,6 +505,8 @@ export async function orderToDoIn(
     if (pay) return pay
   }
   if (can(role, "entregas")) {
+    const [holiday] = await onHolidays(tx, storeId, today, orderId)
+    if (holiday) return holiday
     const [prepare] = await preparingToDo(tx, storeId, today, orderId)
     if (prepare) return prepare
     const [missed] = await missedOrders(tx, storeId, orderId)

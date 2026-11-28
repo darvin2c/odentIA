@@ -358,6 +358,20 @@
       "when": 1795873323810,
       "tag": "0081_reglas_el_pedido_por_dentro",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1795887326273,
+      "tag": "0095_despachos_tactil",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1795887338102,
+      "tag": "0096_reglas_despachos_tactil",
+      "breakpoints": true
     }
   ]
 }

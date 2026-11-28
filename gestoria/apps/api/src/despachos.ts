@@ -1,36 +1,95 @@
-import type { Db, DeliveryType, OrderState, PaymentCollection } from "@gestoria/db"
-import { type SQL, sql } from "drizzle-orm"
+import {
+  courierAbsence,
+  type Db,
+  type DeliveryType,
+  type OrderState,
+  orderEvent,
+  orderPayment,
+  type PaymentCollection,
+  saleOrderLine,
+} from "@gestoria/db"
+import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
+import { usualCourierIn } from "./automatico.js"
 import type { Person } from "./cuenta.js"
-import { addDays, storeClockIn } from "./hora.js"
-import { type OrderStep, stepSql } from "./pasos.js"
-import { pad } from "./pedidos.js"
-import { courierNamesIn, couriersIn, slotLabel, storeSlotsIn } from "./repartidores.js"
+import { addDays, storeClockIn, weekdayOf } from "./hora.js"
+import { type ToDoItem, toDoIn } from "./inicio.js"
+import {
+  absentIn,
+  activeCouriersIn,
+  holidaysIn,
+  loadSql,
+  openDayFrom,
+  placesIn,
+  type SlotRange,
+  slotKey,
+} from "./libres.js"
+import {
+  CHARGE_OPTIONS,
+  type ChargeOption,
+  chargeSql,
+  courierSql,
+  missedSql,
+  missingOf,
+  ORDER_STEPS,
+  type OrderStep,
+  type StepNext,
+  stepSql,
+  zoneSql,
+} from "./pasos.js"
+import {
+  dayText,
+  firstPhotosIn,
+  noticeText,
+  pad,
+  rescheduleIn,
+  slotOf,
+  storeRow,
+} from "./pedidos.js"
+import { courierNamesIn, slotLabel, storeSlotsIn } from "./repartidores.js"
 import { balancesIn, unpaidBalance } from "./saldo.js"
-import { inStore } from "./tiendas.js"
+import { inStore, StoreError } from "./tiendas.js"
 
 /**
- * Despachos (entrega 3 del lienzo «gestorIA como odentIA», tablero 6): qué sale, cuándo y quién lo
- * lleva. Es una vista: lo que se hace con cada entrega son las operaciones del pedido
- * (`pedidos.ts`: «Salió», «Entregado», «No se entregó», «Pasar a…», «Cambiar repartidor»), las
- * mismas de Pedidos.
+ * Despachos (lienzo de Despachos, «hecho para el dedo»; antes, la entrega 3 del lienzo «gestorIA
+ * como odentIA»): qué sale cada día de la semana, en qué etapa va y quién lo lleva. Es una vista:
+ * lo que se hace con cada entrega son las operaciones del pedido (`pedidos.ts`), en el cajón común
+ * de la pantalla, las mismas de Pedidos.
  *
  * - Los días son los de la tienda (`hora.ts`). Hoy trae también lo atrasado y lo que no tiene día:
- *   nada que todavía no salió se pierde de vista.
- * - «No se entregó» es lo que volvió sin entregar (su última novedad de entrega es esa), con su
- *   motivo; sale primero. Después, cada franja y «Sin franja».
- * - «Cobrar» es el saldo único del pedido (`order_balance`): lo mismo que dicen el pedido, Caja y
- *   Reportes. Los pedidos de prueba no salen: no cuentan en Caja ni en Reportes.
+ *   nada que todavía no salió se pierde de vista. Lo que espera su pago sale en su día, con su
+ *   etapa, para verlo venir.
+ * - La etapa es el paso de Pedidos (`stepSql`) y los filtros (Repartidor, Cobro y Zona, y la etapa
+ *   como tira) son las mismas definiciones de `pasos.ts`, contadas aquí con lo demás puesto.
+ * - Lo que toca a quien mira es «Te toca» (`toDoIn`, de Inicio); lo que sigue solo, «Lo que falta»
+ *   del pedido (`missingOf`). La pantalla no lo calcula.
+ * - «Cobrar» es el saldo único del pedido (`order_balance`). Los pedidos de prueba no salen.
+ * - El feriado, el cupo de cada repartidor y quién no viene salen de `libres.ts`, los mismos que
+ *   mira la asignación sola de gestorIA.
  */
 
-export const dayQuery = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Elige un día")
-  .optional()
+const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige un día")
 
-/** Cuántos días muestra la franja de arriba: dos antes del elegido y cuatro después. */
-const BEFORE = 2
-const AFTER = 4
+export const dayQuery = dateOnly.optional()
+
+/** Lo que pide la pantalla: el día (o su semana) y los filtros, como en la dirección. */
+export const boardQuery = z.object({
+  dia: dateOnly.optional(),
+  ver: z.enum(["dia", "semana"]).optional(),
+  /** Un repartidor (su id), «agencia» o «sin». */
+  rep: z.union([z.uuid(), z.enum(["agencia", "sin"])]).optional(),
+  cobro: z.enum(CHARGE_OPTIONS).optional(),
+  /** La zona del reparto, por su nombre. */
+  zona: z.string().trim().min(1).max(80).optional(),
+  /** La etapa: la tira de arriba del día. */
+  etapa: z.enum(ORDER_STEPS).optional(),
+  /** El número, el nombre o el teléfono de la clienta. */
+  q: z.string().trim().max(60).optional(),
+})
+export type BoardQuery = z.infer<typeof boardQuery>
+
+/** El lunes de la semana de un día (ISO 8601: la semana empieza el lunes). */
+export const mondayOf = (day: string) => addDays(day, -weekdayOf(day))
 
 /**
  * Lo que todavía sale ese día: el suyo y, hoy, también lo atrasado y lo que no tiene día. «Sale
@@ -41,29 +100,54 @@ export const dueOn = (day: SQL, today: string) => sql`(o.state in ('por_salir', 
   or (${day} = ${today}::date and (o.deliver_on < ${day} or o.deliver_on is null))))`
 
 /** Pasó ese día, en la hora de la tienda (la novedad `action` de la historia del pedido). */
-const happenedOn = (action: string, day: string, timeZone: string) => sql`exists (
+const happenedOn = (action: string, day: SQL, timeZone: string) => sql`exists (
   select 1 from order_event e where e.order_id = o.id and e.action = ${action}
-    and (e.created_at at time zone ${timeZone})::date = ${day}::date)`
+    and (e.created_at at time zone ${timeZone})::date = ${day})`
 
 /**
- * Las entregas que salen en el tablero de un día: lo que todavía sale ese día, lo entregado ese día
- * y lo que ese día no se entregó (menos lo que después se anuló). Caja suma «Cobrar» con este mismo
- * filtro: las dos dicen lo mismo.
+ * Las entregas de un día (`day`, una expresión de fecha): lo que todavía sale ese día, lo que
+ * espera su pago para salir ese día (o ya debía salir, mirando hoy), lo entregado ese día y lo que
+ * ese día no se entregó (menos lo que después se anuló).
  */
-export const onBoard = (storeId: string, day: string, today: string, timeZone: string) => sql`(
+export const onBoardAt = (storeId: string, day: SQL, today: string, timeZone: string) => sql`(
   o.store_id = ${storeId} and o.test = false and o.state <> 'anulado' and (
-    ${dueOn(sql`${day}::date`, today)}
+    ${dueOn(day, today)}
+    or (o.state in ('por_pagar', 'por_confirmar') and ${day} >= ${today}::date and (
+      o.deliver_on = ${day} or (${day} = ${today}::date and o.deliver_on < ${today}::date)))
     or (o.state = 'entregado' and ${happenedOn("entregado", day, timeZone)})
     or ${happenedOn("no_entregado", day, timeZone)}))`
 
+/**
+ * Las entregas que salen en el tablero de un día. Caja suma «Cobrar» con este mismo filtro (solo
+ * lo que sale o va en camino): las dos dicen lo mismo.
+ */
+export const onBoard = (storeId: string, day: string, today: string, timeZone: string) =>
+  onBoardAt(storeId, sql`${day}::date`, today, timeZone)
+
+/** Los filtros que se cuentan por opción, cada uno con su expresión sobre `o`. */
+type Facet = "rep" | "cobro" | "zona" | "etapa"
+const FACETS: Facet[] = ["rep", "cobro", "zona", "etapa"]
+
+function facetSql(facet: Facet, today: string): SQL {
+  switch (facet) {
+    case "rep":
+      return courierSql("o")
+    case "cobro":
+      return chargeSql("o")
+    case "zona":
+      return zoneSql("o")
+    case "etapa":
+      return stepSql("o", today)
+  }
+}
+
 interface Row extends Record<string, unknown> {
+  board_day: string
   id: string
   number: number
   state: OrderState
   step: OrderStep
   customer_name: string
-  customer_phone: string | null
-  address: string
   delivery_name: string
   delivery_type: DeliveryType
   delivery_zone: string | null
@@ -74,32 +158,76 @@ interface Row extends Record<string, unknown> {
   agency: string | null
   tracking: string | null
   total_cents: number
-  payment_name: string
   payment_collection: PaymentCollection
+  charge: ChargeOption | null
+  created_at: string
+  held_until: string | null
+  link_url: string | null
+  link_expires_at: string | null
+  packed_at: string | null
   last_action: string | null
   missed_detail: Record<string, unknown> | null
   missed_at: string | null
   missed_day: string | null
 }
 
+/** Una franja del día: cuántas lleva cada repartidor y, si todos tienen cupo, si está llena. */
+export interface SlotPlace {
+  start: number
+  end: number
+  label: string
+  /** Los lugares que quedan entre los que salen ese día; null si alguno no tiene cupo. */
+  free: number | null
+  /** Todos los que salen ya tienen su cupo: avisa, no prohíbe. */
+  full: boolean
+}
+
 export async function dispatchBoard(
   appDb: Db,
   person: Person,
   storeId: string,
-  day?: string,
+  query: BoardQuery = {},
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "entregas", async (tx, seat) => {
     const { timeZone, today } = await storeClockIn(tx, storeId, now)
-    const chosen = day ?? today
+    const day = query.dia ?? today
+    const view = query.ver ?? "dia"
+    const monday = mondayOf(day)
+    const from = view === "semana" ? monday : day
+    const to = view === "semana" ? addDays(monday, 6) : day
+    const like = query.q ? `%${query.q.replace(/[%_\\]/g, "")}%` : ""
+    const digits = query.q?.replace(/[^0-9]/g, "") || "-"
+    const search = query.q
+      ? sql`(lpad(o.number::text, 4, '0') like ${like} or o.customer_name ilike ${like}
+          or regexp_replace(coalesce(o.customer_phone, ''), '[^0-9]', '', 'g') like ${`%${digits}%`})`
+      : sql`true`
+    // Todo lo pedido, menos el filtro que se está contando (así cada opción dice cuántos verías).
+    const where = (skip?: Facet) =>
+      sql.join(
+        [
+          search,
+          ...FACETS.filter((facet) => facet !== skip && query[filterKey(facet)] !== undefined).map(
+            (facet) => sql`${facetSql(facet, today)} = ${query[filterKey(facet)]}`,
+          ),
+        ],
+        sql` and `,
+      )
+    const range = sql`generate_series(${from}::date, ${to}::date, interval '1 day') as d(day)`
+    const board = onBoardAt(storeId, sql`d.day::date`, today, timeZone)
+
     const rows = (await tx.execute<Row>(sql`
-      select o.id, o.number, o.state, ${stepSql("o", today)} as step, o.customer_name, o.customer_phone, o.address,
-        o.delivery_name, o.delivery_type, o.delivery_zone, o.deliver_on::text as deliver_on,
-        o.slot_start, o.slot_end, o.courier_id, o.agency, o.tracking, o.total_cents,
-        o.payment_name, o.payment_collection,
+      select d.day::date::text as board_day, o.id, o.number, o.state, ${stepSql("o", today)} as step,
+        o.customer_name, o.delivery_name, o.delivery_type, o.delivery_zone,
+        o.deliver_on::text as deliver_on, o.slot_start, o.slot_end, o.courier_id, o.agency,
+        o.tracking, o.total_cents, o.payment_collection, ${chargeSql("o")} as charge,
+        to_json(o.created_at) #>> '{}' as created_at, to_json(o.held_until) #>> '{}' as held_until,
+        o.link_url, to_json(o.link_expires_at) #>> '{}' as link_expires_at,
+        to_json(o.packed_at) #>> '{}' as packed_at,
         last.action as last_action,
         missed.detail as missed_detail, missed.at as missed_at, missed.day as missed_day
-      from sale_order o
+      from ${range}
+      join sale_order o on ${board}
       left join lateral (
         select e.action from order_event e
         where e.order_id = o.id and e.action in ('salio', 'no_entregado', 'entregado')
@@ -110,96 +238,353 @@ export async function dispatchBoard(
         from order_event e
         where e.order_id = o.id and e.action = 'no_entregado'
         order by e.seq desc limit 1) missed on true
-      where ${onBoard(storeId, chosen, today, timeZone)}
-      order by o.slot_start nulls last, o.slot_end nulls last, o.number
-      limit 300`)) as Row[]
-    const balances = await balancesIn(
-      tx,
-      rows.map((row) => row.id),
-    )
+      where ${where()}
+      order by d.day, ${missedSql("o")} desc, o.slot_start nulls last, o.slot_end nulls last,
+        o.delivery_zone nulls last, o.number
+      limit 600`)) as Row[]
+
+    // Cuántas hay en cada etapa (la tira) y en cada opción de cada filtro, con lo demás puesto.
+    const counted = async (facet: Facet) =>
+      (await tx.execute<{ value: string | null; n: number }>(sql`
+        select ${facetSql(facet, today)} as value, count(*)::int as n
+        from ${range} join sale_order o on ${board}
+        where ${where(facet)} group by 1`)) as { value: string | null; n: number }[]
     const names = await courierNamesIn(tx, storeId)
-    const from = addDays(chosen, -BEFORE)
-    const days = (await tx.execute<{
-      day: string
-      pending: string
-      delivered: string
-      missed: string
-    }>(sql`
-      select d::date::text as day,
-        (select count(*) from sale_order o
-          where o.store_id = ${storeId} and o.test = false
-            and ${dueOn(sql.raw("d::date"), today)}) as pending,
-        (select count(distinct e.order_id) from order_event e join sale_order o on o.id = e.order_id
-          where o.store_id = ${storeId} and o.test = false and o.state = 'entregado'
-            and e.action = 'entregado' and (e.created_at at time zone ${timeZone})::date = d::date) as delivered,
-        (select count(distinct e.order_id) from order_event e join sale_order o on o.id = e.order_id
+    const counts = Object.fromEntries(
+      await Promise.all(FACETS.map(async (facet) => [facet, await counted(facet)] as const)),
+    ) as Record<Facet, { value: string | null; n: number }[]>
+    const countOf = (facet: Facet) => new Map(counts[facet].map((r) => [r.value, Number(r.n)]))
+    const reps = countOf("rep")
+    const facets = {
+      rep: [
+        // Cada repartidor que lleva algo de lo que se mira, por agencia y sin repartidor.
+        ...counts.rep
+          .filter((r) => r.value && r.value !== "agencia" && r.value !== "sin")
+          .map((r) => ({
+            value: r.value!,
+            label: names.get(r.value!) ?? "Repartidor",
+            count: Number(r.n),
+          }))
+          .sort((a, b) => a.label.localeCompare(b.label, "es")),
+        { value: "agencia", count: reps.get("agencia") ?? 0 },
+        { value: "sin", count: reps.get("sin") ?? 0 },
+      ],
+      cobro: CHARGE_OPTIONS.map((value) => ({ value, count: countOf("cobro").get(value) ?? 0 })),
+      zona: counts.zona
+        .filter((r): r is { value: string; n: number } => Boolean(r.value))
+        .map((r) => ({ value: r.value, count: Number(r.n) }))
+        .sort((a, b) => a.value.localeCompare(b.value, "es")),
+    }
+    const steps = Object.fromEntries(counts.etapa.map((r) => [r.value, Number(r.n)])) as Partial<
+      Record<OrderStep, number>
+    >
+
+    // La tira de días: tres semanas (la de al lado se ve al deslizar), sin filtros.
+    const stripFrom = addDays(monday, -7)
+    const stripTo = addDays(monday, 13)
+    const days = (await tx.execute<{ day: string; n: number; missed: number }>(sql`
+      select d.day::date::text as day,
+        (select count(*)::int from sale_order o
+          where ${onBoardAt(storeId, sql`d.day::date`, today, timeZone)}) as n,
+        (select count(distinct e.order_id)::int from order_event e join sale_order o on o.id = e.order_id
           where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
-            and e.action = 'no_entregado' and (e.created_at at time zone ${timeZone})::date = d::date) as missed
-      from generate_series(${from}::date, ${addDays(chosen, AFTER)}::date, interval '1 day') d
-      order by d`)) as { day: string; pending: string; delivered: string; missed: string }[]
-    return {
-      /** Qué día es en la tienda y cuál se mira. */
+            and e.action = 'no_entregado'
+            and (e.created_at at time zone ${timeZone})::date = d.day::date) as missed
+      from generate_series(${stripFrom}::date, ${stripTo}::date, interval '1 day') as d(day)
+      order by d.day`)) as { day: string; n: number; missed: number }[]
+    const holidays = await holidaysIn(tx, storeId, stripFrom, stripTo)
+
+    // Lo que toca a quien mira, de «Te toca» (Inicio): un botón por pedido.
+    const toDo = (await toDoIn(tx, storeId, seat, today, "pedidos")).filter(
+      (item): item is OrderToDo => "orderId" in item,
+    )
+    const toDoBy = new Map<string, OrderToDo>()
+    for (const item of toDo) if (!toDoBy.has(item.orderId)) toDoBy.set(item.orderId, item)
+
+    const ids = [...new Set(rows.map((row) => row.id))]
+    const balances = await balancesIn(tx, ids)
+    const lines = ids.length
+      ? await tx
+          .select({
+            orderId: saleOrderLine.orderId,
+            productId: saleOrderLine.productId,
+            productName: saleOrderLine.productName,
+            variantName: saleOrderLine.variantName,
+            quantity: saleOrderLine.quantity,
+            gift: saleOrderLine.gift,
+          })
+          .from(saleOrderLine)
+          .where(inArray(saleOrderLine.orderId, ids))
+          .orderBy(asc(saleOrderLine.position))
+      : []
+    const linesBy = Map.groupBy(lines, (line) => line.orderId)
+    const photoBy = await firstPhotosIn(tx, storeId, [
+      ...new Set(lines.map((line) => line.productId)),
+    ])
+    const missing = await boardMissingIn(tx, storeId, rows, balances, names, {
       today,
-      day: chosen,
+      timeZone,
+      now,
+    })
+    const places = await slotPlacesIn(tx, storeId, from, to, today)
+    const couriers = await activeCouriersIn(tx, storeId)
+    const absences = await tx
+      .select({ courierId: courierAbsence.courierId, day: courierAbsence.day })
+      .from(courierAbsence)
+      .where(
+        and(
+          eq(courierAbsence.storeId, storeId),
+          sql`${courierAbsence.day} between ${from}::date and ${to}::date`,
+        ),
+      )
+
+    const deliveries = rows.map((row) => {
+      const balance = balances.get(row.id) ?? unpaidBalance(row.total_cents)
+      const slot =
+        row.slot_start === null || row.slot_end === null
+          ? null
+          : { start: row.slot_start, end: row.slot_end }
+      // Volvió sin entregar y no salió otra vez; o, mirando el día en que no se entregó, lo que pasó.
+      const back = row.state === "por_salir" && row.last_action === "no_entregado"
+      const missedThatDay = row.missed_day === row.board_day
+      const own = linesBy.get(row.id) ?? []
+      const first = own.find((line) => !line.gift) ?? own[0]
+      const goes = ["por_pagar", "por_confirmar", "por_salir"].includes(row.state)
+      return {
+        id: row.id,
+        /** El día del tablero en que sale (en la semana, una entrega puede salir en dos días). */
+        day: row.board_day,
+        number: pad(row.number),
+        state: row.state,
+        /** El paso que se ve (`pasos.ts`): el mismo de Pedidos. */
+        step: row.step,
+        customerName: row.customer_name,
+        deliveryName: row.delivery_name,
+        deliveryType: row.delivery_type,
+        deliveryZone: row.delivery_zone,
+        deliverOn: row.deliver_on,
+        /** Salía otro día que ya pasó y todavía no se entrega. */
+        late:
+          row.deliver_on !== null &&
+          row.deliver_on < today &&
+          (row.state === "por_salir" || row.state === "en_camino"),
+        slot: slot ? { ...slot, label: slotLabel(slot) } : null,
+        courierId: row.courier_id,
+        courierName: row.courier_id ? (names.get(row.courier_id) ?? null) : null,
+        agency: row.agency,
+        tracking: row.tracking,
+        totalCents: row.total_cents,
+        paymentCollection: row.payment_collection,
+        /** El saldo único del pedido. */
+        balance,
+        /** El cobro, del saldo único: «al_recibir», «pagado» o «falta». */
+        charge: row.charge,
+        /** Empacado: «Se lo di a…». */
+        packed: row.packed_at !== null,
+        /** Lo que lleva: el primer producto y cuántos más. */
+        item: first
+          ? {
+              productName: first.productName,
+              variantName: first.variantName,
+              quantity: first.quantity,
+              more: own.filter((line) => !line.gift).length - 1,
+            }
+          : null,
+        photoId: first ? (photoBy.get(first.productId) ?? null) : null,
+        /** El feriado de su día, si todavía no salió: «Quedó en un feriado». */
+        holiday: goes ? (holidays.get(row.board_day) ?? null) : null,
+        /** «No se entregó»: su motivo y cuándo volvió, si sigue sin salir otra vez. */
+        missed:
+          (back || missedThatDay) && row.missed_detail
+            ? {
+                reason: String(row.missed_detail.motivo ?? ""),
+                at: row.missed_at,
+                /** Ya volvió a salir o se entregó después. */
+                resolved: !back,
+              }
+            : null,
+        /** Lo que le toca a quien mira (el botón de su tarjeta), o null: sigue solo. */
+        toDo: toDoBy.get(row.id) ?? null,
+        /** Lo primero de «Lo que falta»: quién lo mueve y cuándo («Sigue solo: …»). */
+        next: missing.get(row.id) ?? null,
+      }
+    })
+
+    // «La ruta de Kevin»: con un repartidor elegido, mirando un día.
+    const courierId = query.rep && z.uuid().safeParse(query.rep).success ? query.rep : null
+    const goingOut = deliveries.filter(
+      (d) => d.state !== "entregado" && !(d.missed && d.missed.resolved),
+    )
+    const route =
+      courierId && view === "dia"
+        ? {
+            courierId,
+            name: names.get(courierId) ?? "Repartidor",
+            stops: deliveries.length,
+            /** Lo que cobra en la puerta: lo que falta de lo que se paga al recibir. */
+            doorCents: goingOut
+              .filter((d) => d.paymentCollection === "al_recibir")
+              .reduce((sum, d) => sum + d.balance.dueCents, 0),
+          }
+        : null
+    const inRange = (d: string) => d >= from && d <= to
+    const absentBy = Map.groupBy(absences, (a) => a.courierId)
+    const shown = new Set(deliveries.map((d) => d.courierId).filter(Boolean) as string[])
+    return {
+      /** Qué día es en la tienda, cuál se mira y si se mira el día o su semana. */
+      today,
+      day,
+      view,
+      from,
+      to,
       days: days.map((d) => ({
         day: d.day,
-        pending: Number(d.pending),
-        delivered: Number(d.delivered),
+        count: Number(d.n),
         missed: Number(d.missed),
+        holiday: holidays.get(d.day) ?? null,
       })),
+      /** Las franjas de la tienda, con sus lugares en cada día que se mira (`day/franja`). */
       slots: (await storeSlotsIn(tx, storeId)).map((slot) => ({ ...slot, label: slotLabel(slot) })),
-      couriers: await couriersIn(tx, storeId),
-      deliveries: rows.map((row) => {
-        const balance = balances.get(row.id) ?? unpaidBalance(row.total_cents)
-        const slot =
-          row.slot_start === null || row.slot_end === null
-            ? null
-            : { start: row.slot_start, end: row.slot_end }
-        // Volvió sin entregar y no salió otra vez; o, mirando el día en que no se entregó, lo que pasó.
-        const back = row.state === "por_salir" && row.last_action === "no_entregado"
-        const missedThatDay = row.missed_day === chosen
-        return {
-          id: row.id,
-          number: pad(row.number),
-          state: row.state,
-          /** El paso que se ve (`pasos.ts`): el mismo de Pedidos. */
-          step: row.step,
-          customerName: row.customer_name,
-          customerPhone: row.customer_phone,
-          address: row.address,
-          deliveryName: row.delivery_name,
-          deliveryType: row.delivery_type,
-          deliveryZone: row.delivery_zone,
-          deliverOn: row.deliver_on,
-          /** Salía otro día que ya pasó y todavía no se entrega. */
-          late:
-            row.deliver_on !== null &&
-            row.deliver_on < today &&
-            (row.state === "por_salir" || row.state === "en_camino"),
-          slot: slot ? { ...slot, label: slotLabel(slot) } : null,
-          courierId: row.courier_id,
-          courierName: row.courier_id ? (names.get(row.courier_id) ?? null) : null,
-          agency: row.agency,
-          tracking: row.tracking,
-          totalCents: row.total_cents,
-          paymentName: row.payment_name,
-          paymentCollection: row.payment_collection,
-          /** El saldo único del pedido: «Cobrar» es lo que falta cobrar. */
-          balance,
-          /** «No se entregó»: su motivo y cuándo volvió, si sigue sin salir otra vez. */
-          missed:
-            (back || missedThatDay) && row.missed_detail
-              ? {
-                  reason: String(row.missed_detail.motivo ?? ""),
-                  at: row.missed_at,
-                  /** Ya volvió a salir o se entregó después. */
-                  resolved: !back,
-                }
-              : null,
-        }
-      }),
+      places: Object.fromEntries(places),
+      /**
+       * Los repartidores activos (y los que llevan algo de lo que se mira), con su cupo, los días
+       * en que no vienen y lo que cobran en la puerta ese día.
+       */
+      couriers: [
+        ...couriers,
+        ...[...shown]
+          .filter((id) => !couriers.some((c) => c.id === id))
+          .map((id) => ({ id, name: names.get(id) ?? "Repartidor", perSlot: null })),
+      ].map((c) => ({
+        ...c,
+        absent: (absentBy.get(c.id) ?? []).map((a) => a.day).filter(inRange),
+        doorCents: goingOut
+          .filter((d) => d.courierId === c.id && d.paymentCollection === "al_recibir")
+          .reduce((sum, d) => sum + d.balance.dueCents, 0),
+      })),
+      deliveries,
+      /** Cuántas hay en cada etapa con los demás filtros puestos: la tira. */
+      steps,
+      /** Cada opción de cada filtro con cuántas verías al elegirla (con lo demás puesto). */
+      facets,
+      route,
     }
   })
+}
+
+/** Lo que toca con un pedido: una línea de «Te toca». */
+type OrderToDo = Extract<ToDoItem, { orderId: string }>
+
+/** El parámetro de cada filtro en la dirección. */
+function filterKey(facet: Facet): keyof BoardQuery {
+  return facet
+}
+
+/**
+ * Los lugares de cada franja en cada día de `from` a `to`: lo que lleva cada repartidor que sale
+ * ese día frente a su cupo. Con alguno sin cupo, no se dice cuántos quedan ni que está llena.
+ */
+async function slotPlacesIn(
+  tx: Db,
+  storeId: string,
+  from: string,
+  to: string,
+  today: string,
+): Promise<Map<string, { free: number | null; full: boolean }>> {
+  const out = new Map<string, { free: number | null; full: boolean }>()
+  const slots = await storeSlotsIn(tx, storeId)
+  if (slots.length === 0) return out
+  for (let day = from; day <= to; day = addDays(day, 1))
+    for (const slot of slots) {
+      const all = await placesIn(tx, storeId, day, slot, today)
+      const going = all.filter((c) => !c.absent)
+      const counted = going.length > 0 && going.every((c) => c.perSlot !== null)
+      out.set(`${day}/${slotKey(slot)}`, {
+        free: counted
+          ? going.reduce((sum, c) => sum + Math.max(0, (c.perSlot ?? 0) - c.load), 0)
+          : null,
+        full: counted && going.every((c) => c.full),
+      })
+    }
+  return out
+}
+
+/**
+ * Lo primero de «Lo que falta» de cada entrega (`missingOf`, la misma del pedido): quién la mueve
+ * y cuándo. Se arma con lo que la historia dice del link, sus recordatorios y el cobro del resto.
+ */
+async function boardMissingIn(
+  tx: Db,
+  storeId: string,
+  rows: Row[],
+  balances: Map<string, ReturnType<typeof unpaidBalance>>,
+  names: Map<string, string>,
+  clock: { today: string; timeZone: string; now: Date },
+): Promise<Map<string, StepNext>> {
+  const ids = [...new Set(rows.map((row) => row.id))]
+  const out = new Map<string, StepNext>()
+  if (ids.length === 0) return out
+  const events = await tx
+    .select({
+      orderId: orderEvent.orderId,
+      action: orderEvent.action,
+      detail: orderEvent.detail,
+      createdAt: orderEvent.createdAt,
+      actorUserId: orderEvent.actorUserId,
+    })
+    .from(orderEvent)
+    .where(
+      and(
+        inArray(orderEvent.orderId, ids),
+        inArray(orderEvent.action, ["link", "aviso", "cobro_resto"]),
+      ),
+    )
+    .orderBy(asc(orderEvent.seq))
+  const payments = await tx
+    .select({ orderId: orderPayment.orderId, kind: orderPayment.kind, status: orderPayment.status })
+    .from(orderPayment)
+    .where(inArray(orderPayment.orderId, ids))
+  const eventsBy = Map.groupBy(events, (e) => e.orderId)
+  const paymentsBy = Map.groupBy(payments, (p) => p.orderId)
+  const { currency } = await storeRow(tx, storeId)
+  for (const row of rows) {
+    if (out.has(row.id)) continue
+    const balance = balances.get(row.id) ?? unpaidBalance(row.total_cents)
+    const own = paymentsBy.get(row.id) ?? []
+    const slot = slotOf({ slotStart: row.slot_start, slotEnd: row.slot_end })
+    const expires = row.link_expires_at ? new Date(row.link_expires_at) : null
+    const [next] = missingOf({
+      step: row.step,
+      number: pad(row.number),
+      customerName: row.customer_name,
+      createdAt: new Date(row.created_at),
+      deliverOn: row.deliver_on,
+      deliveryType: row.delivery_type,
+      deliveryZone: row.delivery_zone,
+      slotLabel: slot ? slotLabel(slot) : null,
+      courierName: row.courier_id ? (names.get(row.courier_id) ?? null) : null,
+      agency: row.agency,
+      paymentCollection: row.payment_collection,
+      heldUntil: row.held_until ? new Date(row.held_until) : null,
+      linkUrl: expires && expires.getTime() <= clock.now.getTime() ? null : row.link_url,
+      linkExpiresAt: expires,
+      dueCents: balance.dueCents,
+      pendingCents: balance.pendingCents,
+      confirmedCents: balance.confirmedCents,
+      paid: balance.paid,
+      currency,
+      hadReceipt: own.some(
+        (p) => p.kind === "comprobante" || (p.kind === "link" && p.status !== "confirmado"),
+      ),
+      anyPayment: own.length > 0,
+      events: (eventsBy.get(row.id) ?? []).map((e) => ({ ...e, actorName: null })),
+      today: clock.today,
+      timeZone: clock.timeZone,
+      now: clock.now,
+    })
+    if (next) out.set(row.id, next)
+  }
+  return out
 }
 
 /** Lo que el menú cuenta en Despachos: lo que volvió sin entregar y todavía no sale otra vez. */
@@ -212,5 +597,310 @@ export async function dispatchCount(appDb: Db, person: Person, storeId: string) 
           where e.order_id = o.id and e.action in ('salio', 'no_entregado', 'entregado')
           order by e.seq desc limit 1) = 'no_entregado'`)) as { n: string }[]
     return { missed: Number(row?.n ?? 0) }
+  })
+}
+
+/* -------------------------------------------------------- «Pasar a…»: ¿cabe ese día? */
+
+export const placeQuery = z.object({
+  dia: dateOnly,
+  /** La franja, «840-1080»; sin ella, sin franja. */
+  franja: z
+    .string()
+    .regex(/^\d{1,4}-\d{1,4}$/)
+    .optional(),
+  /** El pedido que se mueve: no cuenta en lo que ya lleva cada uno. */
+  pedido: z.uuid().optional(),
+})
+
+/**
+ * Lo que «Pasar a…» dice antes de confirmar (decisión 21): si el día es feriado, quién no viene
+ * ese día y cuánto lleva cada uno en esa franja frente a su cupo. Solo avisa: nada se prohíbe.
+ */
+export async function dispatchPlace(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  query: z.infer<typeof placeQuery>,
+  now = new Date(),
+) {
+  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+    const { today } = await storeClockIn(tx, storeId, now)
+    const [start, end] = query.franja ? query.franja.split("-").map(Number) : []
+    const slot: SlotRange | null = start !== undefined && end !== undefined ? { start, end } : null
+    const holidays = await holidaysIn(tx, storeId, query.dia, addDays(query.dia, 31))
+    return {
+      day: query.dia,
+      holiday: holidays.get(query.dia) ?? null,
+      /** El primer día desde ese que no es feriado. */
+      openDay: openDayFrom(query.dia, holidays),
+      couriers: await placesIn(tx, storeId, query.dia, slot, today, { except: query.pedido }),
+    }
+  })
+}
+
+/* --------------------------------------------------------- «Kevin no viene hoy» */
+
+/** Una entrega del que no viene y adónde la lleva gestorIA. */
+export interface AbsenceMove {
+  orderId: string
+  number: string
+  customerName: string
+  zone: string | null
+  slot: { start: number; end: number; label: string } | null
+  photoId: string | null
+  to: { day: string; courierId: string | null; courierName: string | null }
+}
+
+/** Lo suyo de hoy que todavía no sale: lo que hay que repartir si no viene. */
+async function absentLoadIn(tx: Db, storeId: string, courierId: string, today: string) {
+  return (await tx.execute<{
+    id: string
+    number: number
+    customer_name: string
+    delivery_zone: string | null
+    deliver_on: string | null
+    slot_start: number | null
+    slot_end: number | null
+  }>(sql`
+    select o.id, o.number, o.customer_name, o.delivery_zone, o.deliver_on::text as deliver_on,
+      o.slot_start, o.slot_end
+    from sale_order o
+    where o.store_id = ${storeId} and o.test = false and o.courier_id = ${courierId}
+      and o.state <> 'en_camino' and ${loadSql(sql`${today}::date`, today)}
+    order by o.slot_start nulls last, o.number
+    for update of o`)) as {
+    id: string
+    number: number
+    customer_name: string
+    delivery_zone: string | null
+    deliver_on: string | null
+    slot_start: number | null
+    slot_end: number | null
+  }[]
+}
+
+/**
+ * Lo que propone gestorIA si un repartidor no viene hoy (decisión 20): cada entrega suya que
+ * todavía no salió, a otro que tiene lugar hoy en la misma franja (el de siempre en esa zona o, si
+ * no hay, el que menos lleva) y, si nadie cabe, al día siguiente que no es feriado, en la misma
+ * franja. No mueve nada: una persona lo revisa y confirma «Hacerlo así».
+ */
+export async function absencePlanIn(
+  tx: Db,
+  storeId: string,
+  courierId: string,
+  now: Date,
+): Promise<{ day: string; nextDay: string; moves: AbsenceMove[]; notice: string | null }> {
+  const { today } = await storeClockIn(tx, storeId, now)
+  const holidays = await holidaysIn(tx, storeId, today, addDays(today, 32))
+  const nextDay = openDayFrom(addDays(today, 1), holidays)
+  const orders = await absentLoadIn(tx, storeId, courierId, today)
+  const names = await courierNamesIn(tx, storeId)
+  const photos = await firstPhotosOf(
+    tx,
+    storeId,
+    orders.map((o) => o.id),
+  )
+  // Lo que ya se le dio a cada uno en este reparto: cuenta para su cupo.
+  const extra = new Map<string, number>()
+  const away = new Set([courierId])
+  const moves: AbsenceMove[] = []
+  for (const o of orders) {
+    const slot = slotOf({ slotStart: o.slot_start, slotEnd: o.slot_end })
+    const order = {
+      id: o.id,
+      deliveryZone: o.delivery_zone,
+      deliverOn: o.deliver_on,
+      slotStart: o.slot_start,
+      slotEnd: o.slot_end,
+    }
+    const hoy = await usualCourierIn(tx, storeId, order, now, {
+      day: today,
+      unavailable: away,
+      extra,
+      freest: true,
+    })
+    const day = hoy ? today : nextDay
+    const who = hoy ?? (await usualCourierIn(tx, storeId, order, now, { day, extra, freest: true }))
+    if (who) {
+      const key = `${day}/${who.id}/${slotKey(slot)}`
+      extra.set(key, (extra.get(key) ?? 0) + 1)
+    }
+    moves.push({
+      orderId: o.id,
+      number: pad(o.number),
+      customerName: o.customer_name,
+      zone: o.delivery_zone,
+      slot: slot ? { ...slot, label: slotLabel(slot) } : null,
+      photoId: photos.get(o.id) ?? null,
+      to: {
+        day,
+        courierId: who?.id ?? null,
+        courierName: who ? (names.get(who.id) ?? who.name) : null,
+      },
+    })
+  }
+  // El aviso que dejaría Sofi a una de las que pasan a otro día, para verlo antes de confirmar.
+  const example = moves.find((m) => m.to.day !== today)
+  const exampleOrder = example ? orders.find((o) => o.id === example.orderId) : undefined
+  const notice =
+    example && exampleOrder
+      ? noticeText(
+          { number: exampleOrder.number, totalCents: 0 },
+          (await storeRow(tx, storeId)).currency,
+          "reprogramado",
+          { day: dayText(example.to.day), slot: example.slot?.label ?? null },
+        )
+      : null
+  return { day: today, nextDay, moves, notice }
+}
+
+async function firstPhotosOf(tx: Db, storeId: string, orderIds: string[]) {
+  if (orderIds.length === 0) return new Map<string, string | null>()
+  const lines = await tx
+    .select({ orderId: saleOrderLine.orderId, productId: saleOrderLine.productId })
+    .from(saleOrderLine)
+    .where(inArray(saleOrderLine.orderId, orderIds))
+    .orderBy(asc(saleOrderLine.position))
+  const first = new Map<string, string>()
+  for (const line of lines) if (!first.has(line.orderId)) first.set(line.orderId, line.productId)
+  const photos = await firstPhotosIn(tx, storeId, [...new Set(first.values())])
+  return new Map([...first].map(([orderId, productId]) => [orderId, photos.get(productId) ?? null]))
+}
+
+/** El repartidor de la tienda, con su nombre; si no está, «ya no está». */
+async function courierNamed(tx: Db, storeId: string, courierId: string) {
+  const name = (await courierNamesIn(tx, storeId)).get(courierId)
+  if (!name) throw new StoreError(404, "NOT_FOUND", "Ese repartidor ya no está")
+  return name
+}
+
+export async function absencePlan(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  courierId: string,
+  now = new Date(),
+) {
+  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+    if (!z.uuid().safeParse(courierId).success)
+      throw new StoreError(404, "NOT_FOUND", "Ese repartidor ya no está")
+    const name = await courierNamed(tx, storeId, courierId)
+    const absent = (await absentIn(tx, storeId, (await storeClockIn(tx, storeId, now)).today)).has(
+      courierId,
+    )
+    return {
+      courier: { id: courierId, name },
+      absent,
+      ...(await absencePlanIn(tx, storeId, courierId, now)),
+    }
+  })
+}
+
+export const absenceInput = z.object({
+  courierId: z.uuid(),
+  /** «Que Sofi le avise» a las que pasan a otro día: viene marcada. */
+  notify: z.boolean().default(true),
+  /** Lo que la persona vio y confirma: cada entrega, su día y quién la lleva. */
+  moves: z
+    .array(
+      z.object({
+        orderId: z.uuid(),
+        deliverOn: dateOnly,
+        courierId: z.uuid().nullable(),
+      }),
+    )
+    .max(200),
+})
+
+/**
+ * «Hacerlo así»: anota que no viene hoy y mueve cada entrega como se vio, con «Pasar a…» (la misma
+ * operación del pedido), diciendo por qué en su historia. Si algo cambió desde que se abrió (otra
+ * entrega suya, una que ya salió), no mueve nada y lo dice. Nada pasa a un feriado ni a quien
+ * tampoco viene ese día.
+ */
+export async function markAbsent(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof absenceInput>,
+  now = new Date(),
+) {
+  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+    const name = await courierNamed(tx, storeId, input.courierId)
+    const { today } = await storeClockIn(tx, storeId, now)
+    if ((await absentIn(tx, storeId, today)).has(input.courierId))
+      throw new StoreError(409, "ALREADY", `Ya está anotado que ${name} no viene hoy`)
+    const current = new Set(
+      (await absentLoadIn(tx, storeId, input.courierId, today)).map((o) => o.id),
+    )
+    const seen = new Set(input.moves.map((m) => m.orderId))
+    if (current.size !== seen.size || [...current].some((id) => !seen.has(id)))
+      throw new StoreError(
+        409,
+        "STALE",
+        "Cambió algo desde que lo abriste: vuelve a abrirlo para ver cómo quedan sus entregas",
+      )
+    const last = input.moves.reduce((max, m) => (m.deliverOn > max ? m.deliverOn : max), today)
+    const holidays = await holidaysIn(tx, storeId, today, last)
+    for (const move of input.moves) {
+      if (move.deliverOn < today)
+        throw new StoreError(400, "VALIDATION_ERROR", "Elige hoy o un día que viene")
+      if (holidays.has(move.deliverOn))
+        throw new StoreError(
+          409,
+          "HOLIDAY",
+          `El ${dayText(move.deliverOn)} es feriado (${holidays.get(move.deliverOn)}): elige otro día`,
+        )
+      if (move.courierId === input.courierId && move.deliverOn === today)
+        throw new StoreError(409, "ABSENT", `${name} no viene hoy: elige a otro`)
+      if (move.courierId && (await absentIn(tx, storeId, move.deliverOn)).has(move.courierId))
+        throw new StoreError(409, "ABSENT", "Quien elegiste tampoco viene ese día: elige a otro")
+    }
+    await tx
+      .insert(courierAbsence)
+      .values({ storeId, courierId: input.courierId, day: today, createdBy: person.userId })
+    for (const move of input.moves)
+      await rescheduleIn(tx, storeId, move.orderId, person.userId, {
+        deliverOn: move.deliverOn,
+        courier: move.courierId ? { courierId: move.courierId } : null,
+        // El aviso es del día nuevo: a quien sale hoy igual no se le escribe por cambiar de repartidor.
+        notify: input.notify && move.deliverOn !== today,
+        why: `${name} no viene hoy`,
+      })
+    return {
+      moved: input.moves.length,
+      otherDay: input.moves.filter((m) => m.deliverOn !== today).length,
+    }
+  })
+}
+
+/**
+ * «Sí vino»: quita que no viene hoy. Lo que ya se repartió queda donde está (se cambia con «Pasar
+ * a…»); desde ahora gestorIA puede volver a darle entregas hoy.
+ */
+export async function cancelAbsence(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  courierId: string,
+  now = new Date(),
+) {
+  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+    if (!z.uuid().safeParse(courierId).success)
+      throw new StoreError(404, "NOT_FOUND", "Ese repartidor ya no está")
+    const { today } = await storeClockIn(tx, storeId, now)
+    const gone = await tx
+      .delete(courierAbsence)
+      .where(
+        and(
+          eq(courierAbsence.storeId, storeId),
+          eq(courierAbsence.courierId, courierId),
+          eq(courierAbsence.day, today),
+        ),
+      )
+      .returning({ day: courierAbsence.day })
+    return { removed: gone.length > 0 }
   })
 }

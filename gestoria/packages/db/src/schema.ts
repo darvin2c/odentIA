@@ -1010,6 +1010,11 @@ export const storeCourier = pgTable(
     payCents: integer("pay_cents"),
     /** Si la clienta no estaba, el viaje se le paga igual. */
     failedTripPaid: boolean("failed_trip_paid").notNull().default(true),
+    /**
+     * Cuántas entregas lleva como mucho en una franja (Despachos táctil, decisión 21). Null: sin
+     * cupo, y entonces nada avisa que está lleno. Avisa, no prohíbe: se le puede dar una más.
+     */
+    perSlot: smallint("per_slot"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1018,6 +1023,10 @@ export const storeCourier = pgTable(
     check(
       "store_courier_pay_check",
       sql`(${table.payCents} is null or ${table.payCents} between 0 and 100000000) and (${table.phone} is null or ${table.phone} ~ '^[+][1-9][0-9]{6,14}$')`,
+    ),
+    check(
+      "store_courier_per_slot_check",
+      sql`${table.perSlot} is null or ${table.perSlot} between 1 and 99`,
     ),
     foreignKey({
       name: "store_courier_store_id_fkey",
@@ -1037,6 +1046,60 @@ export const storeCourier = pgTable(
     uniqueIndex("store_courier_name_uidx")
       .on(table.storeId, sql`lower(btrim(${table.name}))`)
       .where(sql`user_id is null`),
+  ],
+)
+
+/**
+ * Los feriados de la tienda (Despachos táctil, decisión 21): los días que no reparte. Los marca la
+ * tienda en Configuración › Entregas; Sofi no ofrece ese día y lo que ya salía ese día queda en
+ * «Te toca» para pasarlo a otro. Uno por día; quitarlo lo borra.
+ */
+export const storeHoliday = pgTable(
+  "store_holiday",
+  {
+    storeId: uuid("store_id").notNull(),
+    /** El día, en el calendario de la tienda (ISO 8601). */
+    day: date("day").notNull(),
+    /** «Inmaculada Concepción», «Inventario». */
+    name: text("name").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ name: "store_holiday_pkey", columns: [table.storeId, table.day] }),
+    check("store_holiday_name_check", sql`char_length(btrim(${table.name})) between 1 and 60`),
+    foreignKey({
+      name: "store_holiday_store_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * «Kevin no viene hoy» (Despachos táctil, decisión 20): un repartidor que falta un día. Lo marca
+ * una persona al confirmar «Hacerlo así», con sus entregas ya repartidas; ese día gestorIA no le
+ * asigna nada. Uno por repartidor y día.
+ */
+export const courierAbsence = pgTable(
+  "courier_absence",
+  {
+    storeId: uuid("store_id").notNull(),
+    courierId: uuid("courier_id").notNull(),
+    day: date("day").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: "courier_absence_pkey",
+      columns: [table.storeId, table.courierId, table.day],
+    }),
+    foreignKey({
+      name: "courier_absence_courier_fkey",
+      columns: [table.storeId, table.courierId],
+      foreignColumns: [storeCourier.storeId, storeCourier.id],
+    }).onDelete("cascade"),
   ],
 )
 

@@ -19,6 +19,7 @@ import { seedDemoConfiguration } from "./semilla-catalogo.js"
 import { seedDemoCustomers } from "./semilla-clientes.js"
 import { seedDemoPayments } from "./semilla-cobros.js"
 import { seedDemoDispatch } from "./semilla-despachos.js"
+import { seedDemoDispatchWeek } from "./semilla-despachos-semana.js"
 import { seedDemoTeam } from "./semilla-equipo.js"
 import { seedDemoSegments } from "./semilla-grupos.js"
 import { seedDemoBrand } from "./semilla-marca.js"
@@ -124,6 +125,7 @@ export async function seedDemoStore(ownerDb: Db, invite?: string): Promise<void>
     await seedDemoDispatch(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoTeam(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoOrderInside(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).

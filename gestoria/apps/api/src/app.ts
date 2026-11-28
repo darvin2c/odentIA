@@ -106,11 +106,24 @@ import {
   receiveAccountEvent,
   syncAccountCopy,
 } from "./cuenta.js"
-import { dayQuery, dispatchBoard, dispatchCount } from "./despachos.js"
 import {
+  absenceInput,
+  absencePlan,
+  boardQuery,
+  cancelAbsence,
+  dispatchBoard,
+  dispatchCount,
+  dispatchPlace,
+  markAbsent,
+  placeQuery,
+} from "./despachos.js"
+import {
+  addHoliday,
   applyLimaTemplate,
   deliveryRulesInput,
   deliverySetup,
+  holidayInput,
+  removeHoliday,
   setDeliveryRules,
   templateInput,
 } from "./entregas.js"
@@ -712,6 +725,15 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, deliveryRulesInput)
     return c.json(await setDeliveryRules(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
+  // Los feriados de la tienda (lienzo de Despachos, decisión 21): no reparte y Sofi no los ofrece.
+  app.post("/api/tiendas/:id/feriados", async (c) => {
+    const input = await bodyOf(c, holidayInput)
+    return c.json(await addHoliday(deps.appDb, c.get("person"), c.req.param("id"), input), 201)
+  })
+  app.delete("/api/tiendas/:id/feriados/:day", async (c) => {
+    const { id, day } = c.req.param()
+    return c.json(await removeHoliday(deps.appDb, c.get("person"), id, day))
+  })
   app.post("/api/tiendas/:id/entregas/plantilla-lima", async (c) => {
     const input = await bodyOf(c, templateInput)
     const method = await applyLimaTemplate(deps.appDb, c.get("person"), c.req.param("id"), input)
@@ -1008,10 +1030,31 @@ export function createApp(deps: AppDeps) {
     return c.json({ order: await cancelOrder(deps.appDb, c.get("person"), id, orderId, input) })
   })
 
-  // Despachos (entrega 3): las entregas de un día y lo que el menú cuenta.
+  // Despachos (lienzo de Despachos): el día o su semana con sus filtros, contados aquí; lo que
+  // dice «Pasar a…» antes de confirmar; «Kevin no viene hoy» y lo que el menú cuenta.
+  const queryOf = (c: { req: { query: () => Record<string, string> } }) =>
+    Object.fromEntries(Object.entries(c.req.query()).filter(([, value]) => value !== ""))
   app.get("/api/tiendas/:id/despachos", async (c) => {
-    const day = dayQuery.parse(c.req.query("dia") || undefined)
-    return c.json(await dispatchBoard(deps.appDb, c.get("person"), c.req.param("id"), day))
+    const parsed = boardQuery.safeParse(queryOf(c))
+    if (!parsed.success) throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
+    return c.json(await dispatchBoard(deps.appDb, c.get("person"), c.req.param("id"), parsed.data))
+  })
+  app.get("/api/tiendas/:id/despachos/lugar", async (c) => {
+    const parsed = placeQuery.safeParse(queryOf(c))
+    if (!parsed.success) throw new StoreError(400, "VALIDATION_ERROR", "Elige un día")
+    return c.json(await dispatchPlace(deps.appDb, c.get("person"), c.req.param("id"), parsed.data))
+  })
+  app.get("/api/tiendas/:id/despachos/no-viene/:courierId", async (c) => {
+    const { id, courierId } = c.req.param()
+    return c.json(await absencePlan(deps.appDb, c.get("person"), id, courierId))
+  })
+  app.post("/api/tiendas/:id/despachos/no-viene", async (c) => {
+    const input = await bodyOf(c, absenceInput)
+    return c.json(await markAbsent(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.delete("/api/tiendas/:id/despachos/no-viene/:courierId", async (c) => {
+    const { id, courierId } = c.req.param()
+    return c.json(await cancelAbsence(deps.appDb, c.get("person"), id, courierId))
   })
   app.get("/api/tiendas/:id/despachos/resumen", async (c) =>
     c.json(await dispatchCount(deps.appDb, c.get("person"), c.req.param("id"))),

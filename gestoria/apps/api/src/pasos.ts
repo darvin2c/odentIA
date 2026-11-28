@@ -176,6 +176,15 @@ export function courierSql(o: string): SQL {
     else 'agencia' end)`
 }
 
+/**
+ * La zona del reparto, como la guardó el pedido al cotizarse (una de las zonas de la tienda, con
+ * sus distritos: `entregas.ts`). Por agencia, el recojo o un reparto sin zonas: nada. Despachos
+ * filtra y cuenta con ella.
+ */
+export function zoneSql(o: string): SQL {
+  return sql`${sql.raw(o)}.delivery_zone`
+}
+
 export const CHARGE_OPTIONS = ["al_recibir", "pagado", "falta"] as const
 export type ChargeOption = (typeof CHARGE_OPTIONS)[number]
 
