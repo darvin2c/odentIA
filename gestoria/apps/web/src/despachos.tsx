@@ -340,7 +340,9 @@ export function DispatchPage() {
               aria-label="Semanas: desliza a la izquierda para la siguiente"
               position={monday}
               onStep={(dir) => goDay(addDays(day, 7 * dir))}
-              paneClassName="px-0.5"
+              // `relative`: lo que el lector lee y no se ve (`sr-only`) se queda en su panel; si no, el de
+              // los días de al lado ensancha la página.
+              paneClassName="relative px-0.5"
               renderPane={(offset) => (
                 <ScheduleDayStrip
                   dates={weekOf(addDays(monday, 7 * offset))}
@@ -400,7 +402,7 @@ export function DispatchPage() {
               position={day}
               onStep={(dir) => goDay(addDays(day, dir))}
               className="-mx-4 items-start sm:-mx-6"
-              paneClassName="px-4 sm:px-6"
+              paneClassName="relative px-4 sm:px-6"
               renderPane={(offset) => (
                 <DayPane
                   day={addDays(day, offset)}
@@ -1111,6 +1113,7 @@ function WeekView({
         aria-label="Semanas: desliza a la izquierda para la siguiente"
         position={monday}
         onStep={onStep}
+        paneClassName="relative"
         renderPane={(offset) => (
           <WeekPane
             monday={addDays(monday, 7 * offset)}

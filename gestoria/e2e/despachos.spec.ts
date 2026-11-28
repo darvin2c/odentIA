@@ -30,16 +30,26 @@ async function shot(page: Page, name: string) {
 }
 
 async function noSideScroll(page: Page) {
-  // Si se desborda, dice qué: lo que pasa del borde derecho (fuera de los deslizadores).
-  const wide = await page.evaluate(() =>
-    document.documentElement.scrollWidth <= document.documentElement.clientWidth
-      ? []
-      : [...document.querySelectorAll<HTMLElement>("body *")]
-          .filter((el) => el.getBoundingClientRect().right > document.documentElement.clientWidth)
-          .filter((el) => !el.parentElement?.closest("[data-snap-pager]"))
-          .slice(0, 5)
-          .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 80)}`),
-  )
+  // Si se desborda, dice qué: lo que pasa del borde derecho y no está dentro de algo que se desliza
+  // de lado (la tira de etapas, los días), con su posición (lo absoluto se escapa de su caja).
+  const wide = await page.evaluate(() => {
+    const doc = document.documentElement
+    if (doc.scrollWidth <= doc.clientWidth) return []
+    const scrolls = (el: Element | null): boolean => {
+      for (let at = el; at && at !== doc; at = at.parentElement)
+        if (["auto", "scroll", "hidden", "clip"].includes(getComputedStyle(at).overflowX))
+          return true
+      return false
+    }
+    return [...document.querySelectorAll<HTMLElement>("body *")]
+      .filter((el) => el.getBoundingClientRect().right > doc.clientWidth)
+      .filter((el) => getComputedStyle(el).position !== "static" || !scrolls(el.parentElement))
+      .slice(0, 5)
+      .map(
+        (el) =>
+          `${el.tagName.toLowerCase()}[${getComputedStyle(el).position}].${String(el.className).slice(0, 50)} → ${Math.round(el.getBoundingClientRect().right)}`,
+      )
+  })
   expect(wide, "la página no se desborda a lo ancho").toEqual([])
 }
 
