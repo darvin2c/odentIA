@@ -267,6 +267,20 @@
       "when": 1795821180752,
       "tag": "0053_reglas_grupos_de_clientas",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795840077789,
+      "tag": "0054_argos_hace_el_marketing",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795840079565,
+      "tag": "0055_reglas_argos_hace_el_marketing",
+      "breakpoints": true
     }
   ]
 }
