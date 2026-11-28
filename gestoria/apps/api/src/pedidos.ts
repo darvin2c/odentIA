@@ -36,7 +36,7 @@ import { imageType } from "./catalogo.js"
 import { customerForOrderIn, shownCustomerId } from "./clientes.js"
 import type { Person } from "./cuenta.js"
 import { formatMoney } from "./dinero.js"
-import { deliveryPriceOf, freeFromOf } from "./entregas.js"
+import { dayWords, deliveryPriceOf, freeFromOf } from "./entregas.js"
 import { storeClockIn } from "./hora.js"
 import { orderToDoIn } from "./inicio.js"
 import { LINK_REVOKED, type LinkAdapters, type LinkApp } from "./link-de-pago.js"
@@ -53,8 +53,10 @@ import {
   type ChargeOption,
   chargeSql,
   courierSql,
+  backOf,
   DAY_OPTIONS,
   daySql,
+  firstName,
   ORDER_VIEWS,
   ORIGIN_OPTIONS,
   type OrderStep,
@@ -342,8 +344,45 @@ const moveFields = {
   courier: courierChoice.optional(),
 }
 
-/** «No se entregó»: con su motivo (de la lista o escrito) y el día en que vuelve a salir. */
-export const missedInput = z.object({ reason, deliverOn: dateOnly, ...moveFields })
+/**
+ * Qué pasó en la puerta (decisión 7 del lienzo de Pedidos): no estaba (vuelve a salir otro día), no
+ * quiso recibirlo o no pagó (vuelve a la tienda y Sofi le pregunta si lo quiere otro día).
+ */
+export const MISSED_MOTIVES = ["no_estaba", "no_quiso", "no_pago"] as const
+export type MissedMotive = (typeof MISSED_MOTIVES)[number]
+export const MISSED_WORDS: Record<MissedMotive, string> = {
+  no_estaba: "No estaba",
+  no_quiso: "No quiso recibirlo",
+  no_pago: "No pagó en la puerta",
+}
+
+/**
+ * «No se entregó». Con «no estaba» (lo de siempre), su motivo escrito o de la lista y el día en que
+ * vuelve a salir; con «no quiso» o «no pagó», vuelve a la tienda sin día, con lo que dijo la clienta
+ * si lo dijo. Con «Que Sofi le avise» (decisión 31), queda el aviso con el día nuevo o la pregunta
+ * de si lo quiere otro día; sin marcar, a la clienta no le llega nada.
+ */
+export const missedInput = z
+  .object({
+    /** Sin él, «no estaba» (lo de antes). */
+    motive: z.enum(MISSED_MOTIVES).optional(),
+    reason: reason.optional(),
+    deliverOn: dateOnly.optional(),
+    said: z.string().trim().max(300, "Máximo 300 caracteres").optional(),
+    /**
+     * «Que Sofi le avise» (decisión 31): la pantalla la trae marcada, con el texto a la vista. Sin él
+     * (las pantallas de antes, que no lo muestran), no se le escribe nada.
+     */
+    notify: z.boolean().optional(),
+    ...moveFields,
+  })
+  .superRefine((input, ctx) => {
+    if ((input.motive ?? "no_estaba") !== "no_estaba") return
+    if (!input.deliverOn)
+      ctx.addIssue({ code: "custom", path: ["deliverOn"], message: "Elige cuándo va otra vez" })
+    if (!input.reason)
+      ctx.addIssue({ code: "custom", path: ["reason"], message: "Escribe el motivo" })
+  })
 
 /** «Pasar a…»: otro día, y si se quiere otra franja u otro repartidor. */
 export const rescheduleInput = z.object({ deliverOn: dateOnly, ...moveFields })
@@ -734,6 +773,8 @@ type Notice =
   | "resto"
   // Cada paso de un cambio o una devolución con la política (`vueltas.ts`), con su texto.
   | "vuelta"
+  // «No se entregó» (el pago contra entrega): el día nuevo, o si lo quiere otro día; con su texto.
+  | "no_entregado"
 
 /**
  * Un aviso al cliente. Queda en la historia del pedido con lo que diría; hoy no sale (B2 lo
@@ -787,6 +828,7 @@ export async function notifyCustomer(
       : `Cambiamos tu pedido ${n}. Nuevo total: ${total}.`,
     cambio: extra.text ?? `Tu cambio quedó anotado en el pedido ${n}.`,
     vuelta: extra.text ?? "",
+    no_entregado: extra.text ?? "",
     recordatorio: `Hola${extra.name ? ` ${extra.name}` : ""}, tu pedido ${n} (${total}) sigue separado hasta ${(extra.until ?? "hoy").replace(/\.$/, "")}. Lo pagas aquí: ${extra.url ?? ""}`,
     resto: extra.url
       ? `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: lo pagas aquí: ${extra.url}`
@@ -1576,6 +1618,7 @@ export async function orderDetailIn(
       missed: order.state === "por_salir" && last?.action === "no_entregado",
       settled: order.totalCents <= 0 || payments.some((p) => p.status === "confirmado"),
       returnStage: returnStageOf(own ?? null, order.state),
+      back: backOf(order.state, events),
     },
     today,
   )
@@ -2890,8 +2933,16 @@ async function dayFromToday(tx: Db, storeId: string, day: string) {
 }
 
 /**
- * «No se entregó»: volvió sin entregar (no contestó, dirección errada, no lo quiso u otro motivo
- * escrito). Vuelve a «Por salir» el día que se elige, sin anular nada; el stock no se mueve.
+ * «No se entregó» (decisión 7 del lienzo de Pedidos), sin anular nada:
+ *
+ * - No estaba (no contestó, dirección errada u otro motivo escrito): vuelve a «Por salir» el día que
+ *   se elige, con su franja y quién lo lleva. Sofi le avisa el día nuevo.
+ * - No quiso recibirlo o no pagó en la puerta: el producto vuelve a la tienda («Vuelve a la tienda»
+ *   mientras lo trae quien lo llevaba; «De vuelta en la tienda» cuando Caja lo recibe, o ya, si nadie
+ *   lo llevaba). Queda sin día hasta que una persona lo pasa a otro día o lo anula, y Sofi le pregunta
+ *   a la clienta si lo quiere otro día. Por agencia no: lo que no se recoge vuelve con la agencia.
+ *
+ * El stock no se mueve: lo que salió sigue fuera hasta que se entrega o se anula.
  */
 export async function markMissed(
   appDb: Db,
@@ -2900,27 +2951,55 @@ export async function markMissed(
   orderId: string,
   input: z.infer<typeof missedInput>,
 ) {
+  uuidOr404(orderId)
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     if (order.state !== "en_camino" && order.state !== "por_salir") throw stateError(order)
-    await dayFromToday(tx, storeId, input.deliverOn)
-    const move = await movedTo(tx, order, person.userId, input)
-    // Volvió a la tienda: hay que dárselo otra vez a quien lo lleve.
+    const motive = input.motive ?? "no_estaba"
+    const back = motive !== "no_estaba"
+    if (back && order.deliveryType === "ParcelService")
+      throw new StoreError(
+        409,
+        "BY_AGENCY",
+        "Por agencia, lo que no se recoge vuelve con la agencia: anota «No estaba» con su día, o anula el pedido.",
+      )
+    if (!back) await dayFromToday(tx, storeId, input.deliverOn!)
+    const move = back
+      ? { set: {}, detail: {} }
+      : await movedTo(tx, order, person.userId, input)
+    // Volvió a la tienda (o va a volver): hay que dárselo otra vez a quien lo lleve.
     const unpack = unpackOf(order)
     await setState(tx, order, "por_salir", {
-      deliverOn: input.deliverOn,
+      ...(back ? {} : { deliverOn: input.deliverOn! }),
       ...move.set,
       ...unpack.set,
     })
+    const courierName = order.courierId
+      ? ((await courierNamesIn(tx, storeId)).get(order.courierId) ?? null)
+      : null
     await logEvent(tx, storeId, orderId, person.userId, "no_entregado", {
-      motivo: input.reason,
-      dia: dayText(input.deliverOn),
+      motivo: back ? MISSED_WORDS[motive] : input.reason!,
+      clave: motive,
+      ...(back ? { vuelve: true } : { dia: dayText(input.deliverOn!) }),
+      ...(input.said ? { dijo: input.said } : {}),
       ...move.detail,
       ...unpack.detail,
     })
+    // Sin nadie que lo traiga (lo entregaba alguien de la tienda), ya está en la tienda.
+    if (back && !order.courierId)
+      await logEvent(tx, storeId, orderId, person.userId, "en_tienda", { sinRepartidor: true })
+    if (input.notify) {
+      const { currency } = await storeRow(tx, storeId)
+      const n = firstName(order.customerName)
+      const text = back
+        ? `${n}, ${courierName ?? "nuestro repartidor"} no pudo dejarte tu pedido ${pad(order.number)} y vuelve a la tienda. ¿Lo quieres otro día? Dime cuándo y te lo llevamos.`
+        : `No te encontramos, ${n}. Te llevamos tu pedido ${pad(order.number)} ${dayWords(input.deliverOn!, await todayIn(tx, storeId))}.`
+      await notifyCustomer(tx, order, person.userId, currency, "no_entregado", { text })
+    }
     return orderDetailIn(tx, storeId, orderId)
   })
 }
+
 
 /**
  * Con cuánto paga (decisión 5): lo dice la clienta después de armar el pedido y lo anota quien

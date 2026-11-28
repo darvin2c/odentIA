@@ -4,7 +4,7 @@ import { z } from "zod"
 import { changeOf } from "./al-recibir.js"
 import type { Person } from "./cuenta.js"
 import { addDays, storeClockIn } from "./hora.js"
-import { type OrderStep, stepSql } from "./pasos.js"
+import { backSql, type OrderStep, stepSql } from "./pasos.js"
 import { pad } from "./pedidos.js"
 import { courierNamesIn, couriersIn, slotLabel, storeSlotsIn } from "./repartidores.js"
 import { balancesIn, unpaidBalance } from "./saldo.js"
@@ -35,11 +35,14 @@ const AFTER = 4
 
 /**
  * Lo que todavía sale ese día: el suyo y, hoy, también lo atrasado y lo que no tiene día. «Sale
- * hoy» de Inicio cuenta con este mismo filtro lo que Despachos muestra hoy.
+ * hoy» de Inicio cuenta con este mismo filtro lo que Despachos muestra hoy. Lo que no quiso o no
+ * pagó y vuelve a la tienda no sale: se ve el día en que no se entregó, y después espera que una
+ * persona lo pase a otro día (`backSql`).
  */
 export const dueOn = (day: SQL, today: string) => sql`(o.state in ('por_salir', 'en_camino') and (
   o.deliver_on = ${day}
-  or (${day} = ${today}::date and (o.deliver_on < ${day} or o.deliver_on is null))))`
+  or (${day} = ${today}::date and (o.deliver_on < ${day} or o.deliver_on is null)))
+  and ${backSql("o")} is null)`
 
 /** Pasó ese día, en la hora de la tienda (la novedad `action` de la historia del pedido). */
 const happenedOn = (action: string, day: string, timeZone: string) => sql`exists (
@@ -206,7 +209,11 @@ export async function dispatchBoard(
   })
 }
 
-/** Lo que el menú cuenta en Despachos: lo que volvió sin entregar y todavía no sale otra vez. */
+/**
+ * Lo que el menú cuenta en Despachos: lo que volvió sin entregar y todavía no sale otra vez. Lo que
+ * vuelve a la tienda porque no lo quiso o no pagó ya no es de Despachos: espera a una persona en «Te
+ * toca».
+ */
 export async function dispatchCount(appDb: Db, person: Person, storeId: string) {
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const [row] = (await tx.execute<{ n: string }>(sql`
@@ -214,7 +221,8 @@ export async function dispatchCount(appDb: Db, person: Person, storeId: string) 
       where o.store_id = ${storeId} and o.test = false and o.state = 'por_salir'
         and (select e.action from order_event e
           where e.order_id = o.id and e.action in ('salio', 'no_entregado', 'entregado')
-          order by e.seq desc limit 1) = 'no_entregado'`)) as { n: string }[]
+          order by e.seq desc limit 1) = 'no_entregado'
+        and ${backSql("o")} is null`)) as { n: string }[]
     return { missed: Number(row?.n ?? 0) }
   })
 }

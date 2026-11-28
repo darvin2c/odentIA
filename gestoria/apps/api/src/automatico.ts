@@ -3,7 +3,14 @@ import { and, eq, sql } from "drizzle-orm"
 import { GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
 import { dayIn, momentWords, zoneOr } from "./hora.js"
 import { chargesOrders, linkStateIn, linkTokenIn } from "./pasarela.js"
-import { FRESH_LINK_MS, firstName, prepareAt, preparedKeySql, REMIND_BEFORE_MS } from "./pasos.js"
+import {
+  backSql,
+  FRESH_LINK_MS,
+  firstName,
+  prepareAt,
+  preparedKeySql,
+  REMIND_BEFORE_MS,
+} from "./pasos.js"
 import {
   cancelOrderIn,
   dayText,
@@ -148,6 +155,7 @@ export async function prepareDueIn(
     select o.id from sale_order o
     where o.store_id = ${storeId} and o.test = false and o.state = 'por_salir'
       and o.packed_at is null and (o.deliver_on is null or o.deliver_on <= ${today}::date)
+      and ${backSql("o")} is null
       and not exists (select 1 from order_event e where e.order_id = o.id
         and e.auto_key = ${preparedKeySql("o")})
     order by o.number`)) as { id: string }[]
