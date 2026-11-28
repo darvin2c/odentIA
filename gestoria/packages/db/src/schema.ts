@@ -89,8 +89,16 @@ export const FAILED_TRIPS = ["primera_tienda", "clienta", "tienda"] as const
 export type FailedTrip = (typeof FAILED_TRIPS)[number]
 
 /**
+ * Cómo paga sus impuestos una tienda de Perú (lienzo «Datos de la tienda», tablero 5): todavía sin
+ * RUC, o uno de los cuatro regímenes de SUNAT. Cuáles separan el IGV lo dice la aplicación
+ * (`apps/api/src/impuestos.ts`). Nulo: no lo ha dicho.
+ */
+export const TAX_REGIMES = ["sin_ruc", "rus", "rer", "rmt", "general"] as const
+export type TaxRegime = (typeof TAX_REGIMES)[number]
+
+/**
  * Una tienda (decisión 8: una persona puede tener o atender varias y elige al entrar). Vende
- * en una sola moneda, la que elige al crearla (decisión 9), con su código ISO 4217.
+ * en una sola moneda (ISO 4217): la elige al crearla y la cambia solo mientras no tenga ventas.
  */
 export const store = pgTable(
   "store",
@@ -130,6 +138,27 @@ export const store = pgTable(
      */
     shipFrom: text("ship_from"),
     failedTrip: text("failed_trip").$type<FailedTrip>().notNull().default("primera_tienda"),
+    /**
+     * Los impuestos (solo Perú): el régimen, el RUC (11 cifras; 10 persona natural, 20 empresa; su
+     * dígito de control lo revisa la aplicación), la razón social y la dirección fiscal. Todo
+     * opcional: nunca frena una venta. Con un régimen de SUNAT va su RUC; Nuevo RUS es solo de
+     * personas naturales.
+     */
+    taxRegime: text("tax_regime").$type<TaxRegime>(),
+    taxId: text("tax_id"),
+    legalName: text("legal_name"),
+    fiscalAddress: text("fiscal_address"),
+    /**
+     * Cómo encuentran a la tienda (opcional): el WhatsApp de ventas en E.164, el correo y el usuario
+     * de cada red, sin «@» ni dirección web.
+     */
+    contactWhatsapp: text("contact_whatsapp"),
+    contactEmail: text("contact_email"),
+    socialInstagram: text("social_instagram"),
+    socialTiktok: text("social_tiktok"),
+    socialFacebook: text("social_facebook"),
+    /** Las letras del número de pedido («CR»), de 2 a 4. Nulas: el número va solo. */
+    orderPrefix: text("order_prefix"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -154,6 +183,39 @@ export const store = pgTable(
       sql`${table.shipFrom} is null or ${table.shipFrom} ~ '^[0-9]{6}$'`,
     ),
     check("store_failed_trip_check", inList("failed_trip", FAILED_TRIPS)),
+    check("store_tax_regime_check", inList("tax_regime", TAX_REGIMES)),
+    check(
+      "store_tax_id_check",
+      sql`${table.taxId} is null or ${table.taxId} ~ '^(10|20)[0-9]{9}$'`,
+    ),
+    check(
+      "store_tax_regime_id_check",
+      sql`(${table.taxId} is not null) = coalesce(${table.taxRegime} <> 'sin_ruc', false)`,
+    ),
+    check(
+      "store_tax_rus_check",
+      sql`${table.taxRegime} is distinct from 'rus' or ${table.taxId} like '10%'`,
+    ),
+    check(
+      "store_legal_check",
+      sql`(${table.taxId} is not null or (${table.legalName} is null and ${table.fiscalAddress} is null)) and (${table.legalName} is null or char_length(btrim(${table.legalName})) between 1 and 160) and (${table.fiscalAddress} is null or char_length(btrim(${table.fiscalAddress})) between 1 and 250)`,
+    ),
+    check(
+      "store_contact_whatsapp_check",
+      sql`${table.contactWhatsapp} is null or ${table.contactWhatsapp} ~ '^[+][1-9][0-9]{6,14}$'`,
+    ),
+    check(
+      "store_contact_email_check",
+      sql`${table.contactEmail} is null or (char_length(${table.contactEmail}) <= 254 and ${table.contactEmail} ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$')`,
+    ),
+    check(
+      "store_social_check",
+      sql`coalesce(${table.socialInstagram}, 'a') ~ '^[A-Za-z0-9._-]{1,60}$' and coalesce(${table.socialTiktok}, 'a') ~ '^[A-Za-z0-9._-]{1,60}$' and coalesce(${table.socialFacebook}, 'a') ~ '^[A-Za-z0-9._-]{1,60}$'`,
+    ),
+    check(
+      "store_order_prefix_check",
+      sql`${table.orderPrefix} is null or ${table.orderPrefix} ~ '^[A-Z]{2,4}$'`,
+    ),
     check(
       "store_time_zone_check",
       sql`char_length(${table.timeZone}) <= 64 and ${table.timeZone} ~ '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$'`,
@@ -1790,8 +1852,23 @@ export const saleOrder = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id").notNull(),
-    /** El número que ve la persona («0142»), seguido en cada tienda. */
+    /** El número del pedido, seguido en cada tienda: no se reinicia aunque cambien las letras. */
     number: integer("number").notNull(),
+    /**
+     * Lo de la tienda el día en que nació el pedido, que no cambia después: lo copia la base al
+     * crearlo (`sale_order_stamp`) y la aplicación no lo puede escribir ni cambiar. La moneda de
+     * sus importes, el régimen de impuestos (solo de una tienda de Perú; nulo: no lo había dicho) y
+     * las letras de su número.
+     */
+    currency: text("currency"),
+    taxRegime: text("tax_regime").$type<TaxRegime>(),
+    numberPrefix: text("number_prefix"),
+    /** El número que ve la persona («CR-0142» o «0142»). */
+    code: text("code")
+      .generatedAlwaysAs(
+        sql`coalesce(number_prefix || '-', '') || case when number < 10000 then lpad(number::text, 4, '0') else number::text end`,
+      )
+      .notNull(),
     state: text("state").$type<OrderState>().notNull(),
     channel: text("channel").$type<OrderChannel>().notNull(),
     /** La conversación de la que salió (B2); nulo si se anotó a mano. */
@@ -1880,6 +1957,11 @@ export const saleOrder = pgTable(
     check("sale_order_state_check", inList("state", ORDER_STATES)),
     check("sale_order_channel_check", inList("channel", ORDER_CHANNELS)),
     check("sale_order_number_check", sql`${table.number} > 0`),
+    check(
+      "sale_order_stamp_check",
+      sql`(${table.currency} is null or ${table.currency} ~ '^[A-Z]{3}$') and (${table.numberPrefix} is null or ${table.numberPrefix} ~ '^[A-Z]{2,4}$')`,
+    ),
+    check("sale_order_tax_regime_check", inList("tax_regime", TAX_REGIMES)),
     check(
       "sale_order_customer_check",
       sql`char_length(btrim(${table.customerName})) between 1 and 120 and (${table.customerPhone} is null or char_length(${table.customerPhone}) <= 30) and char_length(${table.address}) <= 300 and char_length(${table.notes}) <= 500`,

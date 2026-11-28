@@ -484,6 +484,20 @@
       "when": 1795882991788,
       "tag": "0084_reglas_lo_que_se_vio_en_la_foto",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1795887931752,
+      "tag": "0085_datos_de_la_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1795887933147,
+      "tag": "0086_reglas_datos_de_la_tienda",
+      "breakpoints": true
     }
   ]
 }

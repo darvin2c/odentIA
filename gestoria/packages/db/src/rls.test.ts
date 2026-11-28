@@ -237,8 +237,10 @@ describe("las reglas de cada tienda", () => {
         .insert(storeLink)
         .values({ name: "calzadosrosa", storeId: calzados, createdBy: rosa.userId }),
     )
-    // La moneda no se cambia, y un color que no es un color tampoco.
-    await expect(inCalzados((tx) => tx.update(store).set({ currency: "USD" }))).rejects.toThrow()
+    // Sin ventas, la moneda se cambia (la regla de «con ventas» va en `pedidos.test.ts`).
+    await inCalzados((tx) => tx.update(store).set({ currency: "USD" }))
+    await inCalzados((tx) => tx.update(store).set({ currency: "PEN" }))
+    // Un color que no es un color no entra.
     await expect(inCalzados((tx) => tx.update(store).set({ brandColor: "rosa" }))).rejects.toThrow()
     // Otra tienda no ve ni usa lo de Calzados: su nombre del link ya está tomado.
     const fromOther = await withPerson(db.appDb, mario, async (tx) => {
