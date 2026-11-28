@@ -1,0 +1,204 @@
+---
+// /pe/odontograma-nts-188: lo del odontograma que es de Perú (NTS 188-MINSA/DGIESP-2022): el gráfico
+// de la norma, las siglas, la firma en sus momentos y el PDF con QR. Lo demás se cuenta una sola vez,
+// en /odontograma-digital. Título, descripción, migas y preguntas salen de PAGES.odontogramaPeru.
+// Cada frase es lo que hace la app; los nombres entre «» son los de sus pantallas.
+import {
+  FDI_ADULT,
+  FINDINGS,
+  findingAbbreviation,
+  findingDefinition,
+  toothNameOf,
+} from "@odentia/dental"
+import Base from "../../layouts/Base.astro"
+import { breadcrumbJsonLd, faqJsonLd } from "../../lib/faq"
+import cie10 from "../../lib/guides/cie10-odontologia.json"
+import { PAGES } from "../../lib/pages-data"
+import { ctaOf } from "../../lib/site"
+import CtaBand from "../CtaBand.astro"
+import Faq from "../Faq.astro"
+import TopicGuides from "../guides/TopicGuides.astro"
+import { DEMO_FINDINGS, EXAMPLE_MOUTH, entriesOfTooth } from "./demo-findings"
+import NormSheet from "./NormSheet"
+import ToothDemo from "./ToothDemo"
+import "./chart-page.css"
+
+const page = PAGES.odontogramaPeru
+const cta = ctaOf(Astro.locals.pricing)
+const trail: [string, string][] = [["Inicio", "/"], page.parent!, [page.crumb, page.path]]
+const jsonLd = [breadcrumbJsonLd(Astro.site, trail), faqJsonLd(page.faq!)]
+const names = Object.fromEntries(FDI_ADULT.map((tooth) => [tooth, toothNameOf(tooth)]))
+const codes = Object.values(DEMO_FINDINGS).flatMap((finding) =>
+  finding.diagnosis ? [finding.diagnosis] : [],
+)
+const diagnoses = Object.fromEntries(
+  cie10.codes.filter((item) => codes.includes(item.code)).map((item) => [item.code, item.title]),
+)
+const example = Object.entries(EXAMPLE_MOUTH).flatMap(([tooth, kinds]) =>
+  entriesOfTooth(Number(tooth), kinds),
+)
+
+// Las siglas salen del catálogo de la app: si la norma cambia ahí, cambia aquí.
+const abbreviationsOf = (code: string) =>
+  findingDefinition(code)
+    ?.variants?.map((variant) => variant.abbreviation)
+    .filter(Boolean)
+    .join(" · ") || findingAbbreviation({ condition: code, details: {} })
+const siglas = [
+  {
+    code: "caries",
+    title: "Caries",
+    text: "Mancha blanca, esmalte, dentina y dentina con compromiso de la pulpa.",
+  },
+  {
+    code: "definitive_restoration",
+    title: "Restauración",
+    text: "Amalgama, resina, ionómero, incrustación metálica o estética y carilla.",
+  },
+  {
+    code: "crown",
+    title: "Corona",
+    text: "Metálica, fenestrada, metalcerámica, veneer y libre de metal.",
+  },
+  {
+    code: "missing_tooth",
+    title: "Pieza ausente",
+    text: "No erupcionada, extraída por caries o ausente por otras razones.",
+  },
+  {
+    code: "root_canal_treatment",
+    title: "Tratamiento de conducto",
+    text: "Tratamiento de conductos o pulpectomía.",
+  },
+  {
+    code: "implant",
+    title: "Implante",
+    text: "La sigla va en el recuadro de la pieza que reemplaza.",
+  },
+].map((item) => ({ ...item, abbreviations: abbreviationsOf(item.code) }))
+
+// Los tres momentos que firma el cierre de la atención (`signed-odontogram.ts`).
+const moments = [
+  {
+    title: "«Inicio del plan de tratamiento»",
+    text: "La primera vez, y cada vez que empieza un plan nuevo.",
+  },
+  { title: "«Nuevos hallazgos»", text: "Cuando en una atención del plan observas algo nuevo." },
+  {
+    title: "«Culminación del plan de tratamiento»",
+    text: "Cuando al plan ya no le queda nada por hacer.",
+  },
+]
+---
+<Base title={page.title} description={page.description} jsonLd={jsonLd}>
+  <section class="hero cx-hero">
+    <div class="grain" aria-hidden="true"></div>
+    <div class="wrap cx-hero-in">
+      <div class="cx-copy">
+        <span class="tag tag-d rise">[ Para clínicas de Perú ]</span>
+        <h1 class="cx-h1 rise d1">Odontograma digital que sigue la <span class="cx-acc">NTS <span class="cx-nw">188-MINSA.</span></span></h1>
+        <p class="cx-lead rise d2">Registras tocando la pieza y lo ves en el gráfico de la norma, con sus siglas en rojo y azul. Se firma al cerrar la atención y sale en PDF con QR.</p>
+        <div class="cx-ctas rise d3">
+          <a class="btn btn-p" href={cta.href}>{cta.label}</a>
+          <a class="btn btn-g" href="#prueba">Míralo aquí <span aria-hidden="true">↓</span></a>
+        </div>
+        <ul class="cx-chips rise d3">
+          <li>NTS 188-MINSA/DGIESP-2022</li>
+          <li>Siglas de la norma</li>
+          <li>Firma en sus momentos</li>
+          <li>PDF con QR</li>
+        </ul>
+      </div>
+      <div class="cx-card rise d2">
+        <div class="cx-scroll" tabindex="0" role="group" aria-label="Ejemplo del gráfico de la norma; se desliza de lado">
+          <div class="cx-scroll-in"><NormSheet entries={example} /></div>
+        </div>
+        <span class="cx-caption">El gráfico que dibuja odentIA, con datos inventados.<span class="cx-swipe"> Desliza para ver toda la boca.</span></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section cx-bg" id="prueba">
+    <div class="wrap cx-in">
+      <div class="cx-head">
+        <span class="tag">[ Ver como la norma ]</span>
+        <h2 class="cx-h2">Trabajas en la herradura y, con un toque, lo ves como la norma.</h2>
+        <p class="cx-text">Los mismos hallazgos en el gráfico de la NTS 188: recuadros con sus siglas, coronas y raíces. De hoy o de una fecha pasada.</p>
+      </div>
+      <ToothDemo client:visible names={names} diagnoses={diagnoses} norm />
+    </div>
+  </section>
+
+  <section class="section section-white">
+    <div class="wrap cx-split">
+      <div class="cx-head">
+        <span class="tag">[ Las siglas ]</span>
+        <h2 class="cx-h2">Eliges lo que ves y la sigla aparece en su recuadro.</h2>
+        <p class="cx-text">{FINDINGS.length} hallazgos: los {FINDINGS.length - 1} numerales de la NTS 188 y la «Observación clínica», cada uno con su color, su símbolo y sus variantes.</p>
+      </div>
+      <ul class="cx-grid two cx-body">
+        {siglas.map((item) => (
+          <li class="cx-item"><h3>{item.title}</h3><span class="cx-codes">{item.abbreviations}</span><p>{item.text}</p></li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="section cx-night">
+    <div class="wrap cx-in">
+      <div class="cx-head">
+        <span class="tag">[ La firma ]</span>
+        <h2 class="cx-h2">Cierras la atención y el odontograma se firma en sus momentos.</h2>
+      </div>
+      <ol class="cx-grid">
+        {moments.map((item, index) => (
+          <li class="cx-item"><span class="cx-step">{index + 1}</span><h3>{item.title}</h3><p>{item.text}</p></li>
+        ))}
+      </ol>
+      <div class="cx-grid">
+        <p class="cx-text"><b>Con tu perfil profesional.</b> Lleva tu nombre, título y colegiatura. Queda como «Copia inalterable de sus hallazgos», con la norma con la que se firmó.</p>
+        <p class="cx-text"><b>Y a mano cuando lo necesitas:</b> «Firmar odontograma» para «Reingreso», «A pedido judicial» y «A pedido de la persona», con observaciones.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section cx-bg">
+    <div class="wrap cx-split">
+      <figure class="cx-shot paper cx-body">
+        <img
+          src="/img/product/odontograma-firmado.jpg"
+          width="1120"
+          height="1584"
+          loading="lazy"
+          decoding="async"
+          alt="PDF de un odontograma firmado: membrete de la clínica, el gráfico de la NTS 188 con sus siglas a color, quién lo firmó y el código QR para comprobarlo."
+        />
+        <figcaption>PDF real del producto, con datos de prueba.</figcaption>
+      </figure>
+      <div class="cx-head">
+        <span class="tag">[ El papel ]</span>
+        <h2 class="cx-h2">El odontograma firmado sale en PDF, con QR para comprobarlo.</h2>
+        <p class="cx-text">Con el membrete de tu clínica, el gráfico de la norma a color, tu firma y el QR. Se genera una vez y se guarda con su huella: lo que ves, imprimes y va en la copia de la historia es el mismo archivo.</p>
+        <p class="cx-text">En Documentos aparece como «Odontograma firmado · Inicio del plan de tratamiento», y en «Odontogramas firmados» tienes «Ver» e «Imprimir».</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-white">
+    <div class="wrap">
+      <div class="cx-more">
+        <div>
+          <h2 class="h3">Y todo lo demás del odontograma</h2>
+          <p>Niños, del hallazgo al diagnóstico y al plan, el buscador con tus palabras, «Ver estado al» y el dictado con Clío. Y en la misma atención, el <a href={PAGES.periodontograma.path}>periodontograma</a>.</p>
+        </div>
+        <a class="btn btn-d" href={PAGES.odontograma.path}>Mira el odontograma digital <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <div class="cx-faq">
+    <Faq items={page.faq!} />
+  </div>
+  <TopicGuides slugs={["como-llenar-un-odontograma", "odontograma-en-ninos"]} />
+  <CtaBand title="Tu odontograma con la nomenclatura de la NTS 188, desde hoy." />
+</Base>

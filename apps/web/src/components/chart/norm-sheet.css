@@ -1,0 +1,19 @@
+/* El gráfico de la norma: la fila de 16 piezas a todo el ancho y la de 10, a su proporción. */
+.ns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  background: #fff;
+  color: #111;
+  font-family: Arial, Helvetica, sans-serif;
+}
+.ns-row {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.ns-child {
+  width: 62.7%;
+}

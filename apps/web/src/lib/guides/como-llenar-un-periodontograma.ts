@@ -91,7 +91,7 @@ export const guide: Guide = {
     demo: "periodontograma",
     title: "En odentIA, el periodontograma no se suma a mano.",
     text: "Se llena a pantalla completa, **una pieza y una cara a la vez**, con campos grandes y el teclado o la pantalla. El gráfico se dibuja al lado mientras escribes, **la pérdida de inserción y los índices salen solos** y te recuerda anotar en negativo la encía que cubre la corona. Cada cambio se guarda solo; si se cae el internet, lo que está en la pantalla se envía al volver. Te **propone la clasificación** con sus razones, tú la confirmas, y en el control lo **comparas con el anterior**.",
-    product: { href: "/historia-clinica-y-odontograma", label: "Mira «Historia y odontograma»" },
+    product: { href: "/periodontograma-digital", label: "Mira el periodontograma digital" },
   },
   faq: [
     {

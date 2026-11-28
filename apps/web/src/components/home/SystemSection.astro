@@ -16,12 +16,14 @@
       </div>
       <div><strong>Agenda</strong><p class="d-only">Por sede, unidad dental y profesional. Cada servicio, con quien lo atiende.</p><span class="m-only">Por sede y profesional</span></div>
     </a>
-    <a class="card tile" href="/historia-clinica-y-odontograma">
+    {/* Con enlaces adentro no puede ser un enlace entero: el del título cubre la tarjeta. */}
+    <div class="card tile tile-links">
       <div class="tv tv-teeth" aria-hidden="true">
         <span style="width:26px;height:48px"></span><span style="width:26px;height:52px"></span><span style="width:30px;height:56px"></span><span style="width:34px;height:54px;background:#0e7490"></span><span style="width:38px;height:50px"></span><span style="width:38px;height:48px;background:#d9eff5"></span><span style="width:36px;height:46px"></span>
       </div>
-      <div><strong>Ficha clínica y odontograma</strong><p class="d-only">Notación internacional, diagnósticos codificados y la historia de cada atención.</p><span class="m-only">FDI y diagnósticos</span></div>
-    </a>
+      <div><strong><a class="tile-main" href="/historia-clinica-y-odontograma">Ficha clínica y odontograma</a></strong><p class="d-only">Notación internacional, diagnósticos codificados y la historia de cada atención.</p><span class="m-only">FDI y diagnósticos</span></div>
+      <p class="tile-more"><a href="/odontograma-digital">Odontograma <span aria-hidden="true">→</span></a><a href="/periodontograma-digital">Periodontograma <span aria-hidden="true">→</span></a></p>
+    </div>
     <a class="card tile" href="/presupuestos-dentales">
       <div class="tv tv-budget" aria-hidden="true">
         <span><span>Resina · 36</span><span class="mono">aprobado</span></span>

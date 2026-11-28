@@ -1,0 +1,432 @@
+/* Las tres páginas del odontograma y el periodontograma: portada, secciones y tarjetas (prefijo cx). */
+
+/* La cabecera del sitio va absoluta encima: 88 px de cabecera y 64 de aire. */
+.cx-hero {
+  padding: 152px 0 88px;
+}
+.cx-hero-in {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 48px;
+  align-items: center;
+}
+.cx-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+.cx-h1 {
+  font-size: clamp(38px, 4.4vw, 54px);
+  line-height: 1.03;
+  letter-spacing: -0.045em;
+  font-weight: 800;
+  text-wrap: balance;
+}
+.cx-acc {
+  color: var(--sky-2);
+}
+.cx-lead {
+  font-size: 19px;
+  line-height: 1.55;
+  color: var(--on-night-2);
+  text-wrap: pretty;
+}
+.cx-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.cx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cx-chips li {
+  font-size: 13px;
+  color: var(--on-night-2);
+  border: 1px solid rgba(231, 245, 248, 0.22);
+  border-radius: 999px;
+  padding: 7px 12px;
+}
+.cx-alt {
+  align-self: flex-start;
+  padding: 10px 0;
+  color: var(--mint);
+  font-weight: 700;
+}
+/* Lo que no se corta de línea: «188-MINSA», «CIE-10». */
+.cx-nw {
+  white-space: nowrap;
+}
+.cx-alt:hover {
+  color: #fff;
+}
+.cx-card {
+  min-width: 0;
+  margin: 0;
+  background: #fff;
+  color: var(--ink);
+  border-radius: 26px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cx-card img {
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+}
+.cx-card figcaption,
+.cx-caption {
+  font-size: 13px;
+  color: var(--soft);
+}
+/* El gráfico de la norma en angosto: se desliza dentro de su caja, a un tamaño que se lee. */
+.cx-scroll {
+  overflow-x: auto;
+}
+.cx-swipe {
+  display: none;
+}
+
+.cx-in {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.cx-bg {
+  background: var(--bg);
+}
+.cx-head {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 900px;
+}
+.cx-h2 {
+  font-size: clamp(30px, 3.6vw, 46px);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+  text-wrap: balance;
+}
+.cx-text {
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--muted);
+  text-wrap: pretty;
+  max-width: 760px;
+}
+.cx-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 48px;
+  align-items: center;
+}
+.cx-split > .cx-head {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+.cx-split > .cx-body {
+  flex: 1.5 1 520px;
+  min-width: 0;
+}
+.cx-link {
+  align-self: flex-start;
+  padding: 10px 0;
+  font-weight: 700;
+  color: var(--teal);
+}
+
+.cx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cx-grid.four {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+.cx-grid.two {
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+}
+.cx-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--paper);
+  border-radius: 20px;
+  padding: 22px;
+  min-width: 0;
+}
+.section-white .cx-item {
+  background: var(--bg);
+}
+.cx-item h3 {
+  font-size: 18px;
+  line-height: 1.3;
+}
+.cx-item p {
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.cx-step {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+.cx-codes {
+  font-family: var(--agent-font);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.cx-tagline {
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+.cx-tagline.red {
+  background: #fde2e2;
+  color: #b91c1c;
+}
+.cx-tagline.act {
+  background: var(--teal);
+  color: #fff;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.cx-night {
+  background: var(--night);
+  color: var(--on-night);
+}
+.cx-night .tag {
+  color: var(--sky-2);
+}
+.cx-night .cx-text {
+  color: var(--on-night-2);
+}
+.cx-night .cx-link {
+  color: var(--mint);
+}
+.cx-night .cx-item {
+  background: #12333d;
+}
+.cx-night .cx-item p {
+  color: var(--on-night-2);
+}
+.cx-night .cx-step {
+  color: var(--sky-2);
+}
+.cx-night .cx-text b {
+  color: #fff;
+}
+
+/* Listas de «lo que escribes → lo que encuentras» y de hechos con su estado. */
+.cx-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.section-white .cx-list {
+  background: var(--bg);
+}
+.cx-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+  font-size: 16px;
+}
+.cx-list li:first-child {
+  border-top: 0;
+}
+.cx-list b.blue {
+  color: #1d4ed8;
+}
+.cx-list b.green {
+  color: #166534;
+}
+.cx-list b.red {
+  color: #b91c1c;
+}
+
+.cx-said {
+  background: #12333d;
+  border-radius: 18px;
+  padding: 20px;
+  font-size: 18px;
+  line-height: 1.5;
+}
+.cx-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cx-suggestions li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 14px;
+  background: #fff;
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 14px 18px;
+}
+.cx-suggestions span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.cx-shot {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.cx-shot img {
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  box-shadow: 0 30px 60px -34px rgba(10, 33, 41, 0.45);
+}
+.cx-shot.paper {
+  max-width: 560px;
+}
+.cx-shot.paper img {
+  border-radius: 6px;
+}
+
+.cx-states {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 22px;
+  list-style: none;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.cx-states li {
+  font-weight: 700;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.cx-states li.warn {
+  background: #fdf3dd;
+  color: #7c5410;
+}
+.cx-states li.ok {
+  background: #e3f4e8;
+  color: #166534;
+}
+
+.cx-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px 32px;
+  background: var(--teal-soft);
+  border-radius: 22px;
+  padding: 28px 32px;
+}
+.cx-more div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 380px;
+  min-width: 0;
+}
+.cx-more p {
+  color: var(--ink-2);
+}
+.cx-faq {
+  background: var(--bg);
+  padding-bottom: 8px;
+}
+
+@media (max-width: 1080px) {
+  .cx-hero-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cx-copy {
+    max-width: 680px;
+  }
+}
+@media (max-width: 720px) {
+  .cx-hero {
+    padding: 104px 0 56px;
+  }
+  .cx-hero-in {
+    gap: 32px;
+  }
+  .cx-lead {
+    font-size: 17px;
+  }
+  .cx-ctas .btn {
+    flex: 1 1 100%;
+  }
+  .cx-card {
+    padding: 12px;
+    border-radius: 20px;
+  }
+  .cx-scroll-in {
+    min-width: 560px;
+  }
+  .cx-scroll-wide {
+    min-width: 640px;
+  }
+  .cx-swipe {
+    display: inline;
+  }
+  .cx-in {
+    gap: 24px;
+  }
+  .cx-split {
+    gap: 24px;
+  }
+  .cx-split > .cx-head,
+  .cx-split > .cx-body {
+    flex-basis: 100%;
+  }
+  .cx-more {
+    padding: 20px;
+  }
+  .cx-more .btn {
+    flex: 1 1 100%;
+    white-space: normal;
+    text-align: center;
+  }
+}

@@ -7,6 +7,25 @@ import { DEFAULT_DOMAIN, ofProduct, WORDS } from "./product"
 const domain = import.meta.env.VITE_BASE_DOMAIN || DEFAULT_DOMAIN
 const port = import.meta.env.VITE_BASE_PORT ? `:${import.meta.env.VITE_BASE_PORT}` : ""
 
+/** El título y la descripción de la portada de cada web; /llms.txt abre con la misma descripción. */
+export const HOME_META = ofProduct({
+  dental: {
+    title: "odentIA · ARM dental: Agentic Relationship Management con IA",
+    description:
+      "El ARM (Agentic Relationship Management) para clínicas dentales, nacido agéntico: WhatsApp, Instagram, correo y más en una sola ficha por persona, con agentes de IA que agendan, documentan la consulta y traen de vuelta a tus pacientes.",
+  },
+  medical: {
+    title: "latidIA · ARM médico: Agentic Relationship Management con IA",
+    description:
+      "El ARM (Agentic Relationship Management) para consultorios médicos, nacido agéntico: WhatsApp, Instagram, correo y más en una sola ficha por persona, con agentes de IA que agendan, ordenan la consulta que dictas y traen de vuelta a tus pacientes.",
+  },
+  optical: {
+    title: "vistIA · ARM para ópticas: Agentic Relationship Management con IA",
+    description:
+      "El ARM (Agentic Relationship Management) para ópticas, nacido agéntico: WhatsApp, Instagram, correo y más en una sola ficha por cliente, con agentes de IA que agendan el examen de la vista, recuerdan los controles y traen de vuelta a tus clientes. Caja e inventario por sede.",
+  },
+})
+
 /** La cuenta de la clínica vive en el panel; la web solo enlaza a registrarse e ingresar. */
 export const registerUrl = `https://app.${domain}${port}/register`
 export const loginUrl = `https://app.${domain}${port}/login`
@@ -90,6 +109,8 @@ const systemMenu: NavMenu = ofProduct<NavMenu>({
     columns: 2,
     items: [
       { href: "/historia-clinica-y-odontograma", label: "Historia y odontograma", text: "Odontograma en herradura, periodontograma y cada atención en orden." },
+      { href: "/odontograma-digital", label: "Odontograma", text: "Toca la pieza y queda dibujado, de adultos y de niños." },
+      { href: "/periodontograma-digital", label: "Periodontograma", text: "Seis sitios por pieza y las cuentas salen solas." },
       { href: "/radiografias-y-tomografia", label: "Radiografías y tomografía", text: "Ábrelas en la ficha: brillo, medidas y comparar. Sin instalar nada." },
       { href: "/buscador", label: "Buscador", text: "Escribe un nombre o lo que buscas y llegas en un toque." },
       { href: "/presupuestos-dentales", label: "Presupuestos", text: "Opciones claras con los precios de tu tarifario." },
@@ -169,6 +190,9 @@ export const footerGroups: { title: string; links: NavLink[] }[] = ofProduct({
       links: [
         { href: "/agenda-odontologica", label: "Agenda" },
         { href: "/historia-clinica-y-odontograma", label: "Historia y odontograma" },
+        { href: "/odontograma-digital", label: "Odontograma" },
+        { href: "/pe/odontograma-nts-188", label: "Odontograma NTS 188 (Perú)" },
+        { href: "/periodontograma-digital", label: "Periodontograma" },
         { href: "/radiografias-y-tomografia", label: "Radiografías y tomografía" },
         { href: "/buscador", label: "Buscador" },
         { href: "/presupuestos-dentales", label: "Presupuestos" },

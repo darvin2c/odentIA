@@ -51,6 +51,9 @@ describe("las páginas de cada web", () => {
     for (const path of [
       "/agenda-odontologica",
       "/historia-clinica-y-odontograma",
+      "/odontograma-digital",
+      "/pe/odontograma-nts-188",
+      "/periodontograma-digital",
       "/presupuestos-dentales",
       "/whatsapp-para-clinicas-dentales",
       "/varias-sedes",
@@ -71,6 +74,10 @@ describe("las páginas de cada web", () => {
     expect(servesPage("/agentes/recepcion")).toBe(true)
     expect(servesPage("/agentes/asistente-clinico")).toBe(true)
     expect(servesPage("/portal-del-paciente")).toBe(true)
+    // Las del odontograma son solo de odentIA: latidIA y vistIA no tienen odontograma (abajo no están en
+    // sus páginas), y el resumen para las IA es un archivo que sirve cada web.
+    for (const path of ["/odontograma-digital", "/pe/odontograma-nts-188", "/periodontograma-digital", "/llms.txt"])
+      expect(servesPage(path), path).toBe(true)
     for (const path of [
       "/historia-clinica-electronica",
       "/receta-y-descanso-medico",

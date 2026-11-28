@@ -196,6 +196,9 @@ const startTitle = START_TITLES[guide.topic]
         <p class="gtry-text"><RichText text={guide.tryIt.text} /></p>
         {guide.tryIt.note ? <p class="gtry-note">{guide.tryIt.note}</p> : null}
         <a class="gtry-link" href={guide.tryIt.product.href}>{guide.tryIt.product.label} <span aria-hidden="true">→</span></a>
+        {guide.tryIt.peru ? (
+          <a class="gtry-link" href={guide.tryIt.peru.href}>{guide.tryIt.peru.label} <span aria-hidden="true">→</span></a>
+        ) : null}
       </div>
       <div class="gtry-demo">
         {guide.tryIt.demo === "odontograma" ? (

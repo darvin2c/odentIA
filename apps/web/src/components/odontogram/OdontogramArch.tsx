@@ -15,8 +15,26 @@ import { Fragment, type KeyboardEvent, useId, useLayoutEffect, useRef, useState 
 import "./odontogram.css"
 
 /** Los hallazgos que muestra la web de ejemplo, con su dibujo de la norma. */
-/** Lo que dibuja el ejemplo: «sigla» es lo que solo lleva su sigla en el recuadro (FFP), con una marca. */
-export type ExampleFinding = "caries" | "ausente" | "corona" | "restauracion" | "sellante" | "saliendo" | "sigla"
+/**
+ * Lo que dibuja el ejemplo: «sigla» es lo que solo lleva su sigla en el recuadro (FFP), con una marca;
+ * «implante», visto de arriba, es una corona como cualquiera (el tornillo se ve de frente).
+ */
+export type ExampleFinding =
+  | "caries"
+  | "ausente"
+  | "corona"
+  | "restauracion"
+  | "sellante"
+  | "saliendo"
+  | "sigla"
+  | "endodoncia"
+  | "implante"
+
+/** Lo que tiene una pieza en el arco: un hallazgo o varios (la corona sobre su endodoncia). */
+export type ArchFindings = ExampleFinding | readonly ExampleFinding[]
+
+/** Lo que pinta la cara del centro (oclusal o incisal). */
+const CENTRAL: Partial<Record<ExampleFinding, true>> = { caries: true, restauracion: true, sellante: true }
 
 /** Rojo y azul de la norma (NTS 188), los mismos de la app. */
 const RED = "#dc2626"
@@ -62,14 +80,17 @@ const round = (value: number) => Math.round(value * 1000) / 1000
 const pct = (value: number, total: number) => `${round((value / total) * 100)}%`
 
 /** Una pieza en el modo «arco» de la app: corona sin raíces, sus caras, el símbolo y los surcos. */
-function Tooth({ tooth, finding }: { tooth: number; finding?: ExampleFinding }) {
+function Tooth({ tooth, findings }: { tooth: number; findings?: ArchFindings }) {
   const clipId = `oa-clip-${useId().replace(/:/g, "")}`
   const type = toothTypeOf(tooth)
   const silhouette = silhouetteFor(type)
   const zones = zonesFor(tooth, true)
   // La caries y la restauración del ejemplo son de la cara central (oclusal o incisal).
   const central = zones.find((zone) => zone.surface === "occlusal" || zone.surface === "incisal")
-  const paint = finding === "caries" ? RED : finding ? BLUE : null
+  const list: readonly ExampleFinding[] = findings === undefined ? [] : typeof findings === "string" ? [findings] : findings
+  const has = (kind: ExampleFinding) => list.includes(kind)
+  const surface = list.find((kind) => CENTRAL[kind])
+  const paint = surface === "caries" ? RED : BLUE
   return (
     <svg viewBox="3 0 18 15" className="oa-crown" strokeWidth={0.6} aria-hidden="true">
       <defs>
@@ -80,8 +101,7 @@ function Tooth({ tooth, finding }: { tooth: number; finding?: ExampleFinding }) 
       <path d={silhouette.crown} fill="#fff" stroke="#8a97ab" strokeLinejoin="round" />
       <g clipPath={`url(#${clipId})`}>
         {zones.map((zone) => {
-          const filled =
-            paint && zone === central && (finding === "caries" || finding === "restauracion" || finding === "sellante")
+          const filled = Boolean(surface) && zone === central
           return (
             <polygon
               key={zone.surface}
@@ -93,19 +113,21 @@ function Tooth({ tooth, finding }: { tooth: number; finding?: ExampleFinding }) 
           )
         })}
       </g>
-      {finding === "ausente" ? (
+      {has("ausente") ? (
         <g stroke={BLUE} fill="none" strokeWidth={1} strokeLinecap="round">
           {MISSING_TOOTH_LINES.map((line) => (
             <line key={`${line.x1}-${line.y1}`} {...line} />
           ))}
         </g>
       ) : null}
-      {finding === "corona" ? <rect {...CROWN_SQUARE} fill="none" stroke={BLUE} strokeWidth={1} /> : null}
+      {has("corona") ? <rect {...CROWN_SQUARE} fill="none" stroke={BLUE} strokeWidth={1} /> : null}
+      {/* El conducto tratado: la línea vertical sobre la pieza, como en la app. */}
+      {has("endodoncia") ? <line x1={12} y1={2.8} x2={12} y2={13.2} stroke={BLUE} strokeWidth={1} /> : null}
       {/* El diente que sale: la flecha en zigzag azul, como en la hoja. */}
-      {finding === "saliendo" ? (
+      {has("saliendo") ? (
         <polyline points="5,12.5 8,9.5 11,12.5 14,9.5 17,12.5" fill="none" stroke={BLUE} strokeWidth={1} strokeLinejoin="round" />
       ) : null}
-      {finding === "sigla" ? <circle cx={17.5} cy={2.5} r={1.4} fill={BLUE} /> : null}
+      {has("sigla") ? <circle cx={17.5} cy={2.5} r={1.4} fill={BLUE} /> : null}
       {groovesFor(type).map((d) => (
         <path key={d} d={d} fill="none" stroke="#9ca3af" strokeWidth={0.45} opacity={0.7} />
       ))}
@@ -142,7 +164,7 @@ export default function OdontogramArch({
   description,
   dentition = "permanente",
 }: {
-  findings: Partial<Record<number, ExampleFinding>>
+  findings: Partial<Record<number, ArchFindings>>
   selected?: number | null
   onPick?: (tooth: number) => void
   /** Lo que dice el lector de pantalla de cada pieza (solo con `onPick`). */
@@ -206,7 +228,7 @@ export default function OdontogramArch({
         ))}
         {layout.teeth.map((t) => {
           const isSelected = t.tooth === selected
-          const crown = <Tooth tooth={t.tooth} finding={findings[t.tooth]} />
+          const crown = <Tooth tooth={t.tooth} findings={findings[t.tooth]} />
           return (
             <Fragment key={t.tooth}>
               <div

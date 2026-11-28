@@ -447,7 +447,8 @@ export const PAGES = {
       },
       {
         q: "¿Puedo dictar el odontograma?",
-        a: "Sí. Lo que dices de una pieza (una caries, una pieza ausente, una corona) queda como sugerencia en el odontograma y entra cuando la confirmas. Los implantes, las endodoncias y la movilidad se siguen marcando en la pieza.",
+        // Lo que se dicta es `DICTATION_FINDINGS` (`packages/services/src/dental/dictation.ts`).
+        a: "Sí. Se dictan 25 hallazgos de una pieza, entre ellos implante y endodoncia. Cada uno queda como sugerencia y entra cuando lo confirmas.",
       },
       {
         q: "¿Quién puede ver la nota?",
@@ -573,7 +574,8 @@ export const PAGES = {
       },
       {
         q: "¿Puedo dictar el odontograma?",
-        a: "Sí. Lo que dices de una pieza (una caries, una pieza ausente, una corona) queda como sugerencia en el odontograma y entra cuando la confirmas. Los implantes, las endodoncias y la movilidad se siguen marcando en la pieza.",
+        // Lo que se dicta es `DICTATION_FINDINGS` (`packages/services/src/dental/dictation.ts`).
+        a: "Sí. Se dictan 25 hallazgos de una pieza, entre ellos implante y endodoncia. Cada uno queda como sugerencia y entra cuando lo confirmas.",
       },
       {
         q: "¿Quién puede ver la historia clínica?",
@@ -583,6 +585,113 @@ export const PAGES = {
         q: "¿Puedo imprimir el odontograma y los documentos?",
         a: "Sí: el odontograma, las recetas, las órdenes y los consentimientos tienen su versión para imprimir.",
       },
+    ],
+  },
+
+  // Las tres páginas del odontograma y el periodontograma (solo odentIA). Cada respuesta es lo que
+  // hace la app (`apps/dental-clinic/src/components/dental`, `packages/dental` y
+  // `packages/services/src/dental`); los nombres entre «» son los de sus pantallas. Lo de la norma de
+  // Perú (siglas, «Ver como la norma», firma y PDF con QR) va solo en la suya.
+  odontograma: {
+    path: "/odontograma-digital",
+    title: "Odontograma digital con numeración FDI",
+    description:
+      "Odontograma digital: toca la pieza y queda dibujado. Numeración FDI, dentición temporal, mixta y permanente, diagnóstico, plan y dictado.",
+    crumb: "Odontograma digital",
+    parent: ["Historia y odontograma", "/historia-clinica-y-odontograma"],
+    faq: [
+      {
+        q: "¿Qué numeración usa?",
+        a: "La notación FDI de dos dígitos (ISO 3950): el primer número es el cuadrante y el segundo, la pieza.",
+      },
+      { q: "¿Cuántos hallazgos puedo registrar?", a: "39, cada uno con su color, su símbolo y sus variantes." },
+      { q: "¿Sirve para niños?", a: "Sí. Tiene dentición temporal, mixta y permanente, y la sugiere según la edad." },
+      {
+        q: "¿Puedo dictar el odontograma?",
+        a: "Sí. Se dictan 25 hallazgos de una pieza, entre ellos implante y endodoncia. Cada uno queda como sugerencia y entra cuando lo confirmas.",
+      },
+      {
+        q: "¿Puedo ver cómo estaba la boca antes?",
+        a: "Sí. «Ver estado al» muestra cómo quedó al terminar cada día con cambios, y cada pieza tiene su historia.",
+      },
+      { q: "¿Funciona en el celular?", a: "Sí. En el celular, una arcada va debajo de la otra." },
+      { q: "¿Puedo imprimirlo?", a: "Sí, el odontograma tiene su versión para imprimir." },
+      {
+        q: "¿Y si atiendo en Perú?",
+        a: "En clínicas de Perú, además, sigue la NTS 188-MINSA/DGIESP-2022: sus siglas, «Ver como la norma» y la firma en sus momentos.",
+      },
+    ],
+  },
+
+  odontogramaPeru: {
+    path: "/pe/odontograma-nts-188",
+    title: "Odontograma NTS 188-MINSA digital",
+    description:
+      "Odontograma digital para clínicas de Perú que sigue la NTS 188-MINSA: siglas, gráfico de la norma, firma al cerrar la atención y PDF con QR.",
+    crumb: "NTS 188 (Perú)",
+    parent: ["Odontograma digital", "/odontograma-digital"],
+    faq: [
+      {
+        q: "¿odentIA tiene el odontograma del MINSA?",
+        a: "Sí. En clínicas de Perú sigue la NTS 188-MINSA/DGIESP-2022: sus siglas, su gráfico y la firma en sus momentos.",
+      },
+      {
+        q: "¿Tengo que llenar la hoja de la norma aparte?",
+        a: "Registras una sola vez, tocando la pieza, y «Ver como la norma» muestra los mismos hallazgos en su gráfico.",
+      },
+      {
+        q: "¿Cuántos hallazgos trae?",
+        a: "39: los 38 numerales de hallazgos de la NTS 188 y la «Observación clínica».",
+      },
+      {
+        q: "¿Cuándo se firma?",
+        a: "Al cerrar la atención en el inicio del plan de tratamiento, con nuevos hallazgos y en su culminación. También a mano: «Reingreso», «A pedido judicial» y «A pedido de la persona».",
+      },
+      {
+        q: "¿Cómo lo imprimo?",
+        a: "El firmado sale en PDF con el membrete de tu clínica, el gráfico de la norma, tu firma y un QR para comprobarlo.",
+      },
+      {
+        q: "¿Sirve para niños?",
+        a: "Sí. Tiene dentición temporal, mixta y permanente, y el gráfico de la norma incluye las piezas temporales.",
+      },
+      {
+        q: "¿Puedo dictarlo?",
+        a: "Sí. Con Clío se dictan 25 hallazgos de una pieza, y cada uno entra cuando lo confirmas.",
+      },
+    ],
+  },
+
+  periodontograma: {
+    path: "/periodontograma-digital",
+    title: "Periodontograma digital con clasificación 2017",
+    description:
+      "Periodontograma digital: seis sitios por pieza con el teclado, pérdida de inserción e índices solos, propuesta AAP/EFP 2017 y comparación entre visitas.",
+    crumb: "Periodontograma",
+    parent: ["Historia y odontograma", "/historia-clinica-y-odontograma"],
+    faq: [
+      { q: "¿Cuántos sitios se miden?", a: "Seis por pieza: tres por fuera y tres por dentro." },
+      {
+        q: "¿Qué calcula solo?",
+        a: "La pérdida de inserción, el sangrado al sondaje, la placa de O’Leary, las bolsas de 4 y de 6 mm o más, y la movilidad y la furca máximas.",
+      },
+      {
+        q: "¿Quién decide la clasificación?",
+        a: "Tú. odentIA propone estadio, grado y extensión según la clasificación AAP/EFP 2017, con sus razones, y tú la confirmas o la cambias.",
+      },
+      {
+        q: "¿Se puede llenar con el teclado?",
+        a: "Sí. Cada cifra pasa sola al sitio siguiente, y con S y P marcas sangrado y supuración. También se llena tocando la pantalla.",
+      },
+      {
+        q: "¿Qué pasa si se cae el internet?",
+        a: "Sigues escribiendo: con la pantalla abierta, lo escrito se guarda cuando vuelve la conexión.",
+      },
+      {
+        q: "¿Cómo comparo dos visitas?",
+        a: "Con «Comparar» ves el antes y el después de los índices y los sitios que cambiaron 2 mm o más.",
+      },
+      { q: "¿Y los implantes?", a: "Se sondean, tienen su estado periimplantario y van aparte de los índices." },
     ],
   },
 
