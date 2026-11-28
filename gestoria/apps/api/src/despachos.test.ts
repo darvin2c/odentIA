@@ -11,7 +11,11 @@ import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
+import { memoryBuckets } from "./archivos.js"
 import { addDays, dayIn } from "./hora.js"
+
+/** Los dos buckets en memoria (ADR 0246): el de la tienda y el de las clientas. */
+const testBuckets = memoryBuckets()
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -83,6 +87,8 @@ beforeAll(async () => {
   privateKey = pair.privateKey
   const jwk: JWK = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "k1" }
   app = createApp({
+    storage: testBuckets.store,
+    attachments: testBuckets.attachments,
     appDb: db.appDb,
     ownerDb: db.ownerDb,
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },

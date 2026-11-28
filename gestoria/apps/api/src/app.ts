@@ -366,10 +366,15 @@ export interface AppDeps {
   /** El WhatsApp de las tiendas (B2), con la aplicación de gestorIA en Meta; sin ella, apagado. */
   whatsapp?: WhatsAppDeps
   /**
-   * Dónde se guardan las fotos y los videos del producto (ADR 0236). Sin él no se suben (503) y
-   * solo se ven las fotos que todavía están en la base.
+   * El bucket de la tienda (ADR 0236 y 0246): el logo, la portada, el QR y las fotos y los videos
+   * del producto. Sin él no se suben (503) y solo se ve lo que todavía está en la base.
    */
   storage?: Storage | null
+  /**
+   * El bucket de las clientas (ADR 0246): sus fotos en los mensajes y las capturas de sus pagos.
+   * Nunca se firma para la vitrina: lo sirve el servidor a quien tiene permiso. Sin él no se suben.
+   */
+  attachments?: Storage | null
   /**
    * La IA de fotos (lienzo «La ficha del producto»): el modelo que mira y el tope de fotos por día
    * y tienda. Sin modelo, la IA no está y se carga a mano.
@@ -499,9 +504,11 @@ export function createApp(deps: AppDeps) {
     model,
     link,
     storage: deps.storage ?? null,
+    attachments: deps.attachments ?? null,
     photos: {
       reader: model && model.name !== "fake" ? receiptReaderOf(model) : null,
       jev: deps.jev ?? null,
+      files: deps.attachments ?? null,
     },
   }
   /**
@@ -849,6 +856,7 @@ export function createApp(deps: AppDeps) {
         c.req.param("id"),
         parsed.data,
         images,
+        deps.storage ?? null,
       ),
     })
   })
@@ -865,7 +873,13 @@ export function createApp(deps: AppDeps) {
   )
   app.get("/api/stores/:id/brand/:kind", async (c) => {
     const kind = imageKindOf(c.req.param("kind"))
-    const image = await storeImageContent(deps.appDb, c.get("person"), c.req.param("id"), kind)
+    const image = await storeImageContent(
+      deps.appDb,
+      deps.storage,
+      c.get("person"),
+      c.req.param("id"),
+      kind,
+    )
     return c.body(new Uint8Array(image.content), 200, {
       "content-type": image.contentType,
       "x-content-type-options": "nosniff",
@@ -975,7 +989,9 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/payment-methods/:methodId/qr", async (c) => {
     const { id, methodId } = c.req.param()
     const bytes = new Uint8Array(await c.req.arrayBuffer())
-    return c.json(await putPaymentQr(deps.appDb, c.get("person"), id, methodId, bytes))
+    return c.json(
+      await putPaymentQr(deps.appDb, deps.storage, c.get("person"), id, methodId, bytes),
+    )
   })
   app.delete("/api/stores/:id/payment-methods/:methodId/qr", async (c) => {
     const { id, methodId } = c.req.param()
@@ -984,7 +1000,7 @@ export function createApp(deps: AppDeps) {
   })
   app.get("/api/stores/:id/payment-methods/:methodId/qr", async (c) => {
     const { id, methodId } = c.req.param()
-    const image = await paymentQrContent(deps.appDb, c.get("person"), id, methodId)
+    const image = await paymentQrContent(deps.appDb, deps.storage, c.get("person"), id, methodId)
     return c.body(new Uint8Array(image.content), 200, {
       "content-type": image.contentType,
       "x-content-type-options": "nosniff",
@@ -1415,7 +1431,15 @@ export function createApp(deps: AppDeps) {
     })
     const photo =
       file instanceof File && file.size > 0 ? new Uint8Array(await file.arrayBuffer()) : null
-    const order = await addReceipt(deps.appDb, c.get("person"), id, orderId, input, photo)
+    const order = await addReceipt(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      orderId,
+      input,
+      photo,
+    )
     return c.json({ order })
   })
   app.post("/api/stores/:id/orders/:orderId/payments/:paymentId/review", async (c) => {
@@ -1441,7 +1465,14 @@ export function createApp(deps: AppDeps) {
   })
   app.get("/api/stores/:id/orders/:orderId/payments/:paymentId/image", async (c) => {
     const { id, orderId, paymentId } = c.req.param()
-    const photo = await receiptPhoto(deps.appDb, c.get("person"), id, orderId, paymentId)
+    const photo = await receiptPhoto(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      orderId,
+      paymentId,
+    )
     return c.body(new Uint8Array(photo.content), 200, {
       "content-type": photo.contentType,
       "x-content-type-options": "nosniff",
@@ -1484,7 +1515,15 @@ export function createApp(deps: AppDeps) {
       }
     } else input = await bodyOf(c, deliverInput)
     return c.json({
-      order: await markDelivered(deps.appDb, c.get("person"), id, orderId, input, voucher),
+      order: await markDelivered(
+        deps.appDb,
+        c.get("person"),
+        id,
+        orderId,
+        input,
+        voucher,
+        deps.attachments,
+      ),
     })
   })
   // Corregir sin anular (ADR 0226): cambiar, no se entregó y pasar a otro día.
@@ -1739,7 +1778,14 @@ export function createApp(deps: AppDeps) {
   const testsBy = new Map<string, { since: number; count: number }>()
   app.get("/api/stores/:id/conversations/:conversationId/photos/:messageId", async (c) => {
     const { id, conversationId, messageId } = c.req.param()
-    const photo = await customerPhoto(deps.appDb, c.get("person"), id, conversationId, messageId)
+    const photo = await customerPhoto(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      conversationId,
+      messageId,
+    )
     return new Response(new Uint8Array(photo.data), {
       headers: {
         "content-type": photo.contentType,

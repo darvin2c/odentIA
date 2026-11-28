@@ -19,9 +19,13 @@ import { eq, inArray, isNotNull, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
+import { memoryBuckets } from "./archivos.js"
 import { type AccountConfig, reviewAccountCopies } from "./cuenta.js"
 import { signMessage } from "./firma.js"
 import { DEMO_STORE_ID, seedDemoStore } from "./semilla.js"
+
+/** Los dos buckets en memoria (ADR 0246): el de la tienda y el de las clientas. */
+const testBuckets = memoryBuckets()
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -58,7 +62,14 @@ beforeAll(async () => {
   const pair = await generateKeyPair("EdDSA", { crv: "Ed25519" })
   privateKey = pair.privateKey
   jwk = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "k1" }
-  app = createApp({ appDb: db.appDb, ownerDb: db.ownerDb, account: config(), webURL: WEB })
+  app = createApp({
+    appDb: db.appDb,
+    ownerDb: db.ownerDb,
+    account: config(),
+    webURL: WEB,
+    storage: testBuckets.store,
+    attachments: testBuckets.attachments,
+  })
 })
 
 afterAll(async () => {

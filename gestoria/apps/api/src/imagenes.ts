@@ -6,8 +6,9 @@ import sharp from "sharp"
  * mandan: sin los datos de la cámara (la ubicación del celular no sale de la tienda), girada como
  * se ve y del tamaño de cada uso.
  *
- * - `miniatura`: la lista y la cuadrícula (WebP, 400 px).
- * - `vitrina`: la ficha y la web de la tienda (WebP, 1600 px).
+ * - `thumbnail`: la lista y la cuadrícula (WebP, 400 px).
+ * - `storefront`: la ficha y la web de la tienda (WebP, 1600 px). Una sola copia para las dos: es
+ *   el mismo tamaño, y otra igual solo pesaría el doble en el bucket (ADR 0246).
  * - `whatsapp`: la que manda Sofi. WhatsApp Cloud API acepta JPEG o PNG de 8 bits hasta 5 MB
  *   (https://developers.facebook.com/docs/whatsapp/cloud-api/reference/media#supported-media-types):
  *   va en JPEG, 1600 px, sobre blanco si la foto es transparente (la de fondo quitado).
@@ -21,12 +22,12 @@ sharp.cache(false)
 const MAX_PIXELS = 50_000_000
 const WHATSAPP_MAX_BYTES = 5 * 1024 * 1024
 
-export const PHOTO_COPIES = ["miniatura", "vitrina", "whatsapp"] as const
+export const PHOTO_COPIES = ["thumbnail", "storefront", "whatsapp"] as const
 export type PhotoCopy = (typeof PHOTO_COPIES)[number]
 
 export const COPY_TYPE: Record<PhotoCopy, string> = {
-  miniatura: "image/webp",
-  vitrina: "image/webp",
+  thumbnail: "image/webp",
+  storefront: "image/webp",
   whatsapp: "image/jpeg",
 }
 
@@ -62,11 +63,11 @@ export async function photoFacts(bytes: Uint8Array): Promise<PhotoFacts> {
 export async function photoCopies(bytes: Uint8Array): Promise<Record<PhotoCopy, Uint8Array>> {
   const base = () => sharp(bytes, { limitInputPixels: MAX_PIXELS, failOn: "error" }).rotate()
   const fit = { width: 1600, height: 1600, fit: "inside", withoutEnlargement: true } as const
-  const miniatura = await base()
+  const thumbnail = await base()
     .resize({ width: 400, height: 400, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 75 })
     .toBuffer()
-  const vitrina = await base().resize(fit).webp({ quality: 82 }).toBuffer()
+  const storefront = await base().resize(fit).webp({ quality: 82 }).toBuffer()
   let quality = 85
   let whatsapp = await base()
     .resize(fit)
@@ -83,8 +84,8 @@ export async function photoCopies(bytes: Uint8Array): Promise<Record<PhotoCopy, 
       .toBuffer()
   }
   return {
-    miniatura: new Uint8Array(miniatura),
-    vitrina: new Uint8Array(vitrina),
+    thumbnail: new Uint8Array(thumbnail),
+    storefront: new Uint8Array(storefront),
     whatsapp: new Uint8Array(whatsapp),
   }
 }
