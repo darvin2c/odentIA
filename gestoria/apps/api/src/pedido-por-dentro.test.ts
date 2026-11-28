@@ -1001,6 +1001,27 @@ describe("la página del pedido y su cajón", () => {
     expect(pendingPayment(await detail(id)).id).toBe(payment.id)
   })
 
+  it("lo que dice antes de confirmar es lo mismo que guarda el servidor (dinero)", async () => {
+    // Dos capturas por confirmar: al confirmar una por menos, lo que faltaría sale de la misma
+    // revisión, corrida sin guardar.
+    const id = (await create({ customerName: "Noelia Campos" })).id
+    await receipt(id, 10200)
+    const both = await receipt(id, 10200)
+    const [first] = (both.payments as Json[]).filter((p) => p.status === "por_confirmar")
+    const preview = await call("rosa", "POST", `${base}/pedidos/${id}/aviso`, {
+      tipo: "confirmar",
+      paymentId: first.id,
+      receivedCents: 5000,
+    })
+    expect(preview.json).toMatchObject({ paid: false, pendingCents: 10200 })
+    const done = await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${first.id}/revision`, {
+      decision: "confirmar",
+      receivedCents: 5000,
+    })
+    expect(preview.json.rest?.cents ?? 0).toBe(done.json.order.balance.dueCents)
+    expect(done.json.order.balance.pendingCents).toBe(preview.json.pendingCents)
+  })
+
   it("«Pasar a…» deja el aviso del día nuevo solo si se marcó", async () => {
     const quiet = (await create({ customerName: "Jorge Salas" })).id
     const loud = (await create({ customerName: "Martín Rojas" })).id
@@ -1032,7 +1053,12 @@ describe("la página del pedido y su cajón", () => {
     const payment = pendingPayment(await receipt(id, 20400))
     const list = (await call("rosa", "GET", `${base}/pedidos?vista=abiertos`)).json
     const pay = (list.toDo as Json[]).find((t) => t.kind === "pago" && t.orderId === id)
-    expect(pay).toMatchObject({ amountCents: 20400, totalCents: 20400, confirmedCents: 0 })
+    expect(pay).toMatchObject({
+      amountCents: 20400,
+      totalCents: 20400,
+      confirmedCents: 0,
+      paymentId: payment.id,
+    })
     expect((list.orders as Json[]).find((o) => o.id === id)?.toDo).toMatchObject({
       kind: "pago",
     })

@@ -19,6 +19,10 @@ export interface NoticePreview {
   text: string | null
   /** Lo que faltaría cobrar tras confirmar y cómo: Sofi con su link, por el mismo medio, o en el saldo. */
   rest: { cents: number; via: "link" | "medio" | "saldo"; method: string } | null
+  /** Al confirmar, queda pagado (nada falta y nada espera a una persona). */
+  paid: boolean
+  /** Lo que seguiría esperando a una persona (otra captura). */
+  pendingCents: number
 }
 
 /** El texto del aviso para lo elegido, sin guardar nada. */
@@ -45,16 +49,23 @@ export function NoticeText({
   on,
   text,
   loading,
+  failed,
 }: {
   on: boolean
   text: string | null | undefined
   loading?: boolean
+  /** No se pudo pedir el texto: no se dice que no hay aviso. */
+  failed?: boolean
 }) {
   if (!on) return null
   if (!text)
     return (
       <p className="ml-7 text-sm text-muted-foreground">
-        {loading ? "Armando el aviso…" : "Con esto no hay aviso para la clienta."}
+        {failed
+          ? "Ahora no se pudo mostrar el aviso. Si lo dejas marcado, queda escrito en el pedido, sin enviar."
+          : loading
+            ? "Armando el aviso…"
+            : "Con esto no hay aviso para la clienta."}
       </p>
     )
   return (

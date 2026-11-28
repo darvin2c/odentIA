@@ -189,14 +189,18 @@ test("la fila abre la página; «Ver y confirmar» confirma lo que llegó y Sofi
   await expect(drawer.getByRole("checkbox", { name: "Que Sofi le avise" })).toBeChecked()
   await drawer.getByLabel("¿Cuánto llegó?").fill("74")
   await expect(
-    drawer.getByText(/Los S\/\s27 que faltan quedan en el saldo y Sofi se los/),
+    drawer.getByText(/Los S\/\s27 que faltan quedan en el saldo y Sofi deja el aviso/),
   ).toBeVisible()
   await expect(drawer.getByText(/Te falta pagar S\/\s27/)).toBeVisible()
   await noSideScroll(page)
   await shot(page, "pedido-cuanto-llego-escritorio")
   await drawer.getByRole("button", { name: "Confirmar S/ 74" }).click()
   await expect(drawer).toHaveCount(0)
-  await expect(page.getByText(/Confirmado\. Sofi le cobra los S\/\s27 que faltan\./)).toBeVisible()
+  await expect(
+    page.getByText(
+      /Confirmado\. Los S\/\s27 que faltan quedan en el saldo, con el aviso de Sofi para cobrarlos\./,
+    ),
+  ).toBeVisible()
   await expect(page.getByText("Falta cobrar S/ 27")).toBeVisible()
   const back = await call("GET", `/pedidos/${orders.carla.id}`)
   expect(back.order.balance).toMatchObject({ confirmedCents: 7400, dueCents: 2700 })
