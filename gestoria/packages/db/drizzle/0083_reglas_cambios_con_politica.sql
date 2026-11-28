@@ -159,6 +159,32 @@ CREATE POLICY sale_order_return_review ON sale_order_return FOR UPDATE TO gestor
   WITH CHECK (
     store_id = app_store_id() AND reviewed_by = app_user_id() AND reviewed_at = now()
   );--> statement-breakpoint
+-- Las reglas de UPDATE se suman entre sí: el disparador cuida que cuándo volvió se marque una sola
+-- vez y que la revisión también, a nombre de quien revisa.
+CREATE FUNCTION sale_order_return_once() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  IF current_user <> 'gestoria_app' THEN
+    RETURN NEW;
+  END IF;
+  IF OLD.returned_at IS NOT NULL AND NEW.returned_at IS DISTINCT FROM OLD.returned_at THEN
+    RAISE EXCEPTION 'cuándo volvió se marca una sola vez' USING ERRCODE = '42501';
+  END IF;
+  IF NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at THEN
+    IF OLD.reviewed_at IS NOT NULL OR NEW.reviewed_by IS DISTINCT FROM app_user_id()
+      OR NEW.reviewed_at <> now() THEN
+      RAISE EXCEPTION 'la revisión va una vez, a nombre de quien revisa' USING ERRCODE = '42501';
+    END IF;
+  ELSIF NEW.outcome IS DISTINCT FROM OLD.outcome OR NEW.outcome_note IS DISTINCT FROM OLD.outcome_note
+    OR NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by THEN
+    RAISE EXCEPTION 'la revisión no se reescribe' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION sale_order_return_once() FROM PUBLIC;--> statement-breakpoint
+CREATE TRIGGER sale_order_return_once BEFORE UPDATE ON sale_order_return
+  FOR EACH ROW EXECUTE FUNCTION sale_order_return_once();--> statement-breakpoint
 
 -- Sofi escribe en la historia de un pedido suyo o de un entregado cuyo caso abrió ella.
 DROP POLICY order_event_agent ON order_event;--> statement-breakpoint

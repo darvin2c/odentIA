@@ -5,7 +5,7 @@
  * lo deja esperando a nadie; la historia y el link de pago son de su tienda.
  */
 import { randomUUID } from "node:crypto"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
   accountCopy,
@@ -502,15 +502,45 @@ describe("los cambios y devoluciones (tablero 17)", () => {
         .returning({ id: saleOrderReturn.id }),
     )
     expect(marked).toHaveLength(1)
-    expect(
-      await inRosa((tx) =>
+    await expect(
+      inRosa((tx) =>
         tx
           .update(saleOrderReturn)
           .set({ returnedAt: new Date() })
           .where(eq(saleOrderReturn.orderId, exchangeId))
           .returning({ id: saleOrderReturn.id }),
       ),
+    ).rejects.toThrow()
+    // La revisión (cambios con la política): una vez, a nombre de quien revisa, y no se reescribe.
+    await expect(
+      inRosa((tx) =>
+        tx
+          .update(saleOrderReturn)
+          .set({ outcome: "vender", reviewedBy: "otra-persona", reviewedAt: sql`now()` })
+          .where(eq(saleOrderReturn.orderId, exchangeId)),
+      ),
+    ).rejects.toThrow()
+    await inRosa((tx) =>
+      tx
+        .update(saleOrderReturn)
+        .set({ outcome: "vender", reviewedBy: rosa.userId, reviewedAt: sql`now()` })
+        .where(eq(saleOrderReturn.orderId, exchangeId)),
+    )
+    // Ya revisado, no se puede tocar: la revisión queda como estaba.
+    expect(
+      await inRosa((tx) =>
+        tx
+          .update(saleOrderReturn)
+          .set({ outcome: "danado", outcomeNote: "Suela despegada" })
+          .where(eq(saleOrderReturn.orderId, exchangeId))
+          .returning({ id: saleOrderReturn.id }),
+      ),
     ).toEqual([])
+    const [reviewed] = await db.ownerDb
+      .select({ outcome: saleOrderReturn.outcome, by: saleOrderReturn.reviewedBy })
+      .from(saleOrderReturn)
+      .where(eq(saleOrderReturn.orderId, exchangeId))
+    expect(reviewed).toEqual({ outcome: "vender", by: rosa.userId })
     expect(await inMario((tx) => tx.select().from(saleOrderReturn))).toEqual([])
   })
 })
