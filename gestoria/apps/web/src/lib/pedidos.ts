@@ -1,6 +1,7 @@
-import type { OrderToDo } from "./inicio"
+import type { CardToDo, OrderToDo } from "./inicio"
 import type { OrderStep, PathStep } from "./pasos"
-import type { DeliveryType, PaymentCollection, PaymentTypeCode } from "./tienda"
+import { type DeliveryType, money, type PaymentCollection, type PaymentTypeCode } from "./tienda"
+import type { CaseKind, CaseState } from "./vueltas"
 
 /**
  * Lo que la pantalla sabe de los pedidos (paso B4): sus tipos, como los dice el servidor, y sus
@@ -41,7 +42,14 @@ export interface Balance {
 }
 
 /** De dónde vino (solo información): lo armó Sofi o lo anotó alguien del equipo. */
-export type OrderOrigin = { kind: "sofi" } | { kind: "equipo"; name: string | null }
+/**
+ * De dónde vino (solo información): la campaña de Argos con su nombre y su motivo (si Sofi armó el
+ * pedido en la conversación de su encargo), Sofi o el equipo.
+ */
+export type OrderOrigin =
+  | { kind: "campana"; title: string; reason: string }
+  | { kind: "sofi" }
+  | { kind: "equipo"; name: string | null }
 
 /** Quién hizo o hará cada cosa (`apps/api/src/pasos.ts`), siempre con su nombre. */
 export type StepActor =
@@ -183,8 +191,35 @@ export interface OrderRow {
   bySofi: boolean
   balance: Balance
   paid: boolean
+  /** El vuelto que lleva quien entrega: «Lleva vuelto de S/ 71»; null si no lo lleva. */
+  change: PayChange | null
   /** «Cambio del 0147»: el número del pedido entregado del que sale; null si no es un cambio. */
   exchangeOf: string | null
+  /** Su cambio o devolución con la política (el del entregado, o del que salió este pedido). */
+  returnCase: { id: string; kind: CaseKind; stage: string; state: CaseState } | null
+}
+
+/** Con cuánto dijo que paga en efectivo y el vuelto que lleva quien entrega (null si no alcanza). */
+export interface PayChange {
+  paysWithCents: number
+  changeCents: number | null
+}
+
+/**
+ * Un cargo del pedido (dinero): el viaje que no se entregó, si la regla de la tienda dice que lo paga
+ * la clienta. Está en lo que falta cobrar, salvo que se haya perdonado (queda con su motivo).
+ */
+export interface OrderCharge {
+  id: string
+  /** El «No se entregó» que lo dejó. */
+  eventId: string
+  kind: "viaje"
+  amountCents: number
+  createdAt: string
+  createdByName: string | null
+  waived: { at: string; reason: string; byName: string | null } | null
+  /** Ya lo pagó (todo o en parte): no se perdona, se devuelve lo pagado. */
+  paid: boolean
 }
 
 export interface OrderList {
@@ -192,8 +227,8 @@ export interface OrderList {
   today: string
   orders: OrderRow[]
   counts: Record<OrderFilter, number>
-  /** «Te toca» de los pedidos, para quien mira: el botón del encabezado. */
-  toDo: OrderToDo[]
+  /** «Te toca» de los pedidos y los reclamos, para quien mira: el botón del encabezado. */
+  toDo: CardToDo[]
   /** Cuántos hay en cada etapa con los filtros puestos (null en la lista de antes). */
   views: Record<OrderView, number> | null
   /** Cada opción de cada filtro con cuántos verías al elegirla. */
@@ -233,6 +268,28 @@ export interface OrderPayment {
   byLink: boolean
   /** Si se confirma, cuánto pasaría del total: más de 0 es un pago doble. */
   overIfConfirmedCents: number
+  /** La lectura de la captura: solo qué se ve distinto, nunca lo leído. Nula sin imagen. */
+  check: ReceiptCheck | null
+  /** La misma captura en otro pedido de la tienda, con el estado de ese pago. */
+  repeated: RepeatedReceipt[]
+}
+
+/** Lo que se ve distinto en la captura, frente a lo anotado. */
+export type CheckDifference = "no_es_pago" | "monto" | "titular" | "fecha"
+
+export type ReceiptCheck =
+  | { state: "revisando" }
+  | { state: "no_se_pudo" }
+  | { state: "leida"; differences: CheckDifference[]; checked: CheckField[] }
+
+/** Lo que se pudo comparar; lo demás no se leyó (o el medio no tiene titular). */
+export type CheckField = "monto" | "titular" | "fecha"
+
+export interface RepeatedReceipt {
+  orderId: string
+  number: string
+  status: OrderPayment["status"]
+  by: "imagen" | "operacion"
 }
 
 export interface OrderEvent {
@@ -260,6 +317,13 @@ export interface OrderEvent {
     | "empacado"
     | "empaque_deshecho"
     | "cobro_resto"
+    /** Un paso de un cambio o una devolución con la política (`detail.paso`). */
+    | "vuelta"
+    | "paga_con"
+    | "en_tienda"
+    | "cobro_antes"
+    | "cargo_perdonado"
+    | "pago_corregido"
   detail: Record<string, unknown>
   createdAt: string
   actorName: string | null
@@ -283,8 +347,8 @@ export interface OrderDetail {
   path: PathItem[]
   /** Lo que falta, en orden: quién lo moverá y cuándo. */
   missing: StepNext[]
-  /** Lo que le toca a quien lo mira (el botón principal); null si avanza solo. */
-  toDo: OrderToDo | null
+  /** Lo que le toca a quien lo mira (el botón principal, también un reclamo); null si avanza solo. */
+  toDo: CardToDo | null
   origin: OrderOrigin
   /** «Se lo di a…»: cuándo y quién lo empacó. */
   packedAt: string | null
@@ -306,6 +370,8 @@ export interface OrderDetail {
   deliveryListCents: number
   deliveryCents: number
   deliveryFreeByPolicy: boolean
+  /** El medio de la tienda con que se cobra (por su id): el que se propone al devolver. */
+  paymentMethodId: string | null
   paymentName: string
   paymentCollection: PaymentCollection
   paymentDetails: string
@@ -338,11 +404,29 @@ export interface OrderDetail {
   balance: Balance
   /** «Pagado»: no falta cobrar y todo está confirmado. */
   paid: boolean
+  /** Con cuánto dijo que paga en efectivo al recibir; null si no lo dijo. */
+  paysWithCents: number | null
+  /** Al recibir con adelanto: lo que adelanta con su link (el resto, en la puerta). */
+  advanceCents: number
+  /** El vuelto que lleva quien entrega; null si no dijo con cuánto paga o ya no debe nada. */
+  change: PayChange | null
+  /**
+   * Al recibir y sin entregar: lo que se cobra en la puerta (lo que falta, menos el adelanto que
+   * espera su link) y si es en efectivo. Null en lo demás. Lo dice el servidor (`doorCentsOf`).
+   */
+  door: { cents: number; cash: boolean } | null
+  /** Los cargos del pedido (el viaje que no se entregó), también los perdonados. */
+  charges: OrderCharge[]
   /** Ya entró dinero (un pago confirmado o uno por el link que espera): lo anula quien confirma pagos. */
   moneyIn: boolean
   stockPending: boolean
   test: boolean
   bySofi: boolean
+  /**
+   * «Venta de la campaña «…»»: la campaña de Argos que lo vendió, con su motivo (solo mide: el
+   * cobro de gestorIA no depende de eso); null si no salió de una.
+   */
+  campaign?: { title: string; reason: string } | null
   lines: OrderLine[]
   payments: OrderPayment[]
   events: OrderEvent[]
@@ -358,6 +442,10 @@ export interface OrderDetail {
   returnable: { variantId: string; quantity: number }[]
   /** El dinero que la tienda devolvió de lo que sobra. */
   refunds: OrderRefund[]
+  /** Sus cambios y devoluciones con la política (o el caso del que salió este pedido). */
+  cases: { id: string; kind: CaseKind; state: CaseState; stage: string }[]
+  /** El viaje de un cambio o una devolución: por recoger o ya recogido. */
+  returnStage: "por_recoger" | "recogido" | null
 }
 
 export interface OrderReturn {
@@ -378,41 +466,13 @@ export interface OrderRefund {
   methodName: string
   createdAt: string
   createdByName: string | null
+  /** «en_curso»: la pasarela lo está devolviendo o no se sabe si lo devolvió. No es devuelto. */
+  status: "en_curso" | "hecha"
 }
-
-/**
- * El resumen de un cambio antes de crearlo, con las cifras que guardaría el servidor: lo que vuelve,
- * lo que se lleva, el envío, lo que falta cobrar o lo que la tienda devuelve.
- */
-export interface ExchangeSummary {
-  backCents: number
-  takesCents: number
-  deliveryCents: number
-  deliveryListCents: number
-  totalCents: number
-  dueCents: number
-  refundCents: number
-  paymentName: string
-  payOnDelivery: boolean
-  takes: { variantId: string; unitCents: number; stock: number; short: boolean }[]
-}
-
-/** Por qué vuelve (tablero 17); si es otro, se escribe. */
-export const RETURN_REASONS = [
-  "Le quedó chica",
-  "Le quedó grande",
-  "No le gustó",
-  "Llegó fallado",
-] as const
 
 /** «Sandalia beige 38», «Medias × 2». */
 export function itemText(line: { productName: string; variantName: string; quantity: number }) {
   return `${line.productName}${line.variantName === "Única" ? "" : ` ${line.variantName}`}${line.quantity > 1 ? ` × ${line.quantity}` : ""}`
-}
-
-/** El enlace de WhatsApp con el aviso ya escrito (decisión 4): lo envía la persona. */
-export function whatsappWithText(link: string | null, text: string): string | null {
-  return link ? `${link}?text=${encodeURIComponent(text)}` : null
 }
 
 export interface Quote {
@@ -449,13 +509,84 @@ export interface ChangePreview {
   stockPending: boolean
   /** Lo que diría el aviso del total nuevo («Que Sofi le avise»); null si no hay aviso. */
   notice: string | null
+  /** Se paga al recibir y con el cambio ya no cumple la regla de la tienda: la regla (avisa). */
+  onDeliveryWarning?: string | null
 }
+
+/**
+ * ¿Se puede pagar al recibir? Lo dice el servidor con la regla única de la tienda (`checkOnDelivery`
+ * de `apps/api/src/al-recibir.ts`): si se puede, cuánto adelanta con su link; si no, la regla.
+ */
+export type OnDeliveryCheck =
+  | { ok: true; advanceCents: number; rule: string }
+  | { ok: false; code: "apagado" | "agencia" | "zona" | "monto" | "compras"; rule: string }
 
 /** Lo que todavía no salió: se cambia o se pasa a otro día. */
 export const NOT_SHIPPED: OrderState[] = ["por_pagar", "por_confirmar", "por_salir"]
 
 /** Los motivos de «No se entregó»; si es otro, se escribe. */
-export const MISSED_REASONS = ["No contestó", "Dirección errada", "No lo quiso"] as const
+export const MISSED_REASONS = ["No contestó", "Dirección errada"] as const
+
+/**
+ * Qué pasó en la puerta (decisión 7 del lienzo de Pedidos): no estaba (vuelve a salir otro día), no
+ * quiso recibirlo o no pagó (vuelve a la tienda y Sofi le pregunta si lo quiere otro día). Las
+ * mismas claves que el servidor (`MISSED_MOTIVES` de `apps/api/src/pedidos.ts`).
+ */
+export const MISSED_MOTIVES = [
+  { value: "no_estaba", label: "No estaba" },
+  { value: "no_quiso", label: "No quiso recibirlo" },
+  { value: "no_pago", label: "No pagó en la puerta" },
+] as const
+export type MissedMotive = (typeof MISSED_MOTIVES)[number]["value"]
+
+/** Si pagó antes con su link un pedido que era al recibir: no debe nada y no se cobra en la puerta. */
+export function paidBefore(
+  order: Pick<OrderDetail, "paymentCollection" | "payments" | "balance">,
+): boolean {
+  return (
+    order.paymentCollection === "al_recibir" &&
+    order.balance.dueCents === 0 &&
+    order.payments.some((p) => p.kind === "link" && p.status === "confirmado")
+  )
+}
+
+/** Lo que vuelve a la tienda (no lo quiso o no pagó): todavía con quien lo llevaba, o ya en ella. */
+export function isBack(order: Pick<OrderDetail, "step">): boolean {
+  return order.step === "vuelve" || order.step === "en_tienda"
+}
+
+/** Los cargos que todavía se cobran y no están pagados: los que se pueden perdonar. */
+export function waivable(order: Pick<OrderDetail, "charges" | "state">): OrderCharge[] {
+  return order.state === "anulado" ? [] : order.charges.filter((c) => !c.waived && !c.paid)
+}
+
+/**
+ * El último «No se entregó» de su historia: qué pasó, lo que dijo la clienta, su cargo del viaje (el
+ * de ese viaje, `eventId`) y si Sofi ya le preguntó si lo quiere otro día (su aviso salió: uno escrito
+ * sin enviar, con WhatsApp sin conectar, no le preguntó nada).
+ */
+export function lastMissOf(order: Pick<OrderDetail, "events" | "charges">) {
+  const at = order.events.findLastIndex((e) => e.action === "no_entregado")
+  const event = order.events[at]
+  if (!event) return null
+  const d = event.detail
+  const notice = order.events
+    .slice(at + 1)
+    .findLast((e) => e.action === "aviso" && e.detail.tipo === "no_entregado")
+  // El cargo es del viaje: si este «No se entregó» lo repite (el mismo viaje), es el de la primera vez.
+  const trip = order.events.findLast((e) => e.action === "no_entregado" && e.detail.repite !== true)
+  return {
+    reason: typeof d.motivo === "string" ? d.motivo : "",
+    said: typeof d.dijo === "string" ? d.dijo : null,
+    charge: order.charges.find((c) => c.eventId === (trip ?? event).id),
+    notice: notice ? (notice.detail.enviado === true ? "enviado" : "escrito") : null,
+  }
+}
+
+/** El viaje que no se entregó, en palabras: «S/ 10 a su saldo» o «Lo paga la tienda». */
+export function tripText(cents: number, currency: string): string {
+  return cents > 0 ? `${money(cents, currency)} a su saldo` : "Lo paga la tienda"
+}
 
 /** El día siguiente a `date` («2026-11-26» → «2026-11-27»), en el calendario. */
 export function nextDay(date: string): string {
@@ -474,17 +605,6 @@ export function missedReason(order: Pick<OrderDetail, "state" | "events">): stri
   return last?.action === "no_entregado" ? String(last.detail.motivo ?? "") : null
 }
 
-/** Cuántas veces ya volvió sin entregar (cada «No se entregó» de su historia). */
-export function missedTrips(order: Pick<OrderDetail, "events">): number {
-  return order.events.filter((e) => e.action === "no_entregado").length
-}
-
-/** Lo que se dice al anotar otro «No se entregó»: si es la primera vez en este pedido. */
-export function missedTripsText(before: number): string {
-  if (before === 0) return "Es la primera vez que este pedido no se entrega."
-  return `Este pedido ya no se entregó ${before === 1 ? "1 vez" : `${before} veces`}: este es el viaje ${before + 1}.`
-}
-
 export interface SellableVariant {
   id: string
   productName: string
@@ -495,7 +615,36 @@ export interface SellableVariant {
   autoUnitCents: number
   floorUnitCents: number
   promotion: string | null
+  /** Por encargo, con cupo o en preventa: se vende sin stock y el pedido espera a que entre. */
+  sellsWithoutStock: boolean
+  status: "encargo" | "cupo" | "preventa" | "liquidacion" | "no_se_vende" | null
 }
+
+const WITHOUT_STOCK: Record<string, string> = {
+  encargo: "por encargo",
+  cupo: "con cupo",
+  preventa: "preventa",
+}
+
+/**
+ * Cómo se lee una variante en la lista para anotar o cambiar un pedido: su precio de hoy y lo que
+ * queda. Sin stock, «agotado», salvo lo que se vende sin stock (por encargo, con cupo o en
+ * preventa), que dice eso y se puede elegir.
+ */
+export function sellableLabel(v: SellableVariant, price: string): string {
+  const name = `${v.productName}${v.variantName === "Única" ? "" : ` · ${v.variantName}`}`
+  return `${name} — ${price} · ${stockWord(v)}`
+}
+
+/** Lo que queda, en palabras: «quedan 3», «por encargo» o «agotado». */
+export function stockWord(v: Pick<SellableVariant, "stock" | "sellsWithoutStock" | "status">) {
+  if (v.stock > 0) return `quedan ${v.stock}`
+  if (v.sellsWithoutStock) return WITHOUT_STOCK[v.status ?? ""] ?? "se vende sin stock"
+  return "agotado"
+}
+
+/** Si se puede elegir para un pedido nuevo: hay stock o se vende sin él. */
+export const canPick = (v: SellableVariant) => v.stock > 0 || v.sellsWithoutStock
 
 /**
  * El nombre de cada estado. «Pago por confirmar» nunca se dice como pagado, y «Pagado» solo si no

@@ -95,8 +95,8 @@ function useSaveMethod(storeId: string) {
   return useMutation({
     mutationFn: ({ id, body }: { id: string | null; body: Record<string, unknown> }) =>
       id
-        ? api(`/api/tiendas/${storeId}/formas-de-entrega/${id}`, { method: "PATCH", body })
-        : api(`/api/tiendas/${storeId}/formas-de-entrega`, { method: "POST", body }),
+        ? api(`/api/stores/${storeId}/delivery-methods/${id}`, { method: "PATCH", body })
+        : api(`/api/stores/${storeId}/delivery-methods`, { method: "POST", body }),
   })
 }
 
@@ -104,7 +104,7 @@ function useSaveMethod(storeId: string) {
 function useZoneChange(storeId: string, methodId: string) {
   return useMutation({
     mutationFn: (body: ZoneChange) =>
-      api(`/api/tiendas/${storeId}/formas-de-entrega/${methodId}/zonas`, {
+      api(`/api/stores/${storeId}/delivery-methods/${methodId}/zones`, {
         method: "PATCH",
         body,
       }),
@@ -121,7 +121,7 @@ export function DeliveriesPage() {
   const canEdit = store.permissions.includes("configuracion")
   const setup = useQuery({
     queryKey: SETUP_KEY(store.id),
-    queryFn: () => api<DeliverySetup>(`/api/tiendas/${store.id}/entregas`),
+    queryFn: () => api<DeliverySetup>(`/api/stores/${store.id}/delivery`),
   })
   const data = setup.data
   const fleet = data?.deliveries.find((d) => d.type === "DeliveryModeOwnFleet") ?? null
@@ -245,7 +245,7 @@ function FleetStart({
   const [manual, setManual] = useState(false)
   const template = useMutation({
     mutationFn: (shipFrom: string | null) =>
-      api(`/api/tiendas/${store.id}/entregas/plantilla-lima`, {
+      api(`/api/stores/${store.id}/delivery/lima-template`, {
         method: "POST",
         body: { shipFrom },
       }),
@@ -259,7 +259,7 @@ function FleetStart({
       const shipFrom = value.shipFrom || null
       if (manual) {
         if (shipFrom)
-          await api(`/api/tiendas/${store.id}/entregas/reglas`, {
+          await api(`/api/stores/${store.id}/delivery/rules`, {
             method: "PATCH",
             body: { shipFrom },
           })
@@ -446,7 +446,7 @@ function FleetZones({
       action={
         <>
           <ActiveSwitch
-            path={`/api/tiendas/${store.id}/formas-de-entrega/${fleet.id}`}
+            path={`/api/stores/${store.id}/delivery-methods/${fleet.id}`}
             storeId={store.id}
             name={fleet.name}
             active={fleet.isActive}
@@ -581,7 +581,7 @@ function ShipFromForm({ setup, onClose }: { setup: DeliverySetup; onClose: () =>
       onSubmit: z.object({ shipFrom: z.string().min(1, "Elige el distrito") }),
     },
     onSubmit: async ({ value }) => {
-      await api(`/api/tiendas/${store.id}/entregas/reglas`, {
+      await api(`/api/stores/${store.id}/delivery/rules`, {
         method: "PATCH",
         body: { shipFrom: value.shipFrom },
       })
@@ -1205,7 +1205,7 @@ function FailedTripRow({ setup, canEdit }: { setup: DeliverySetup; canEdit: bool
   const refresh = useRefresh(store.id)
   const save = useMutation({
     mutationFn: (failedTrip: FailedTrip) =>
-      api(`/api/tiendas/${store.id}/entregas/reglas`, { method: "PATCH", body: { failedTrip } }),
+      api(`/api/stores/${store.id}/delivery/rules`, { method: "PATCH", body: { failedTrip } }),
     onSuccess: async () => {
       await refresh()
       toast.success("Guardado")
@@ -1258,7 +1258,7 @@ function PickupCard({ method, canEdit }: { method: DeliveryMethod | null; canEdi
               {method.cost === "gratis" ? "Gratis" : money(method.priceCents ?? 0, store.currency)}
             </Badge>
             <ActiveSwitch
-              path={`/api/tiendas/${store.id}/formas-de-entrega/${method.id}`}
+              path={`/api/stores/${store.id}/delivery-methods/${method.id}`}
               storeId={store.id}
               name={method.name}
               active={method.isActive}
@@ -1537,7 +1537,7 @@ function PickupForm({ method, onClose }: { method: DeliveryMethod | null; onClos
         {method ? (
           <DeleteButton
             what={method.name}
-            path={`/api/tiendas/${store.id}/formas-de-entrega/${method.id}`}
+            path={`/api/stores/${store.id}/delivery-methods/${method.id}`}
             storeId={store.id}
             onDone={onClose}
           />
@@ -1557,7 +1557,7 @@ function AgencyCard({ method, canEdit }: { method: DeliveryMethod | null; canEdi
       action={
         method ? (
           <ActiveSwitch
-            path={`/api/tiendas/${store.id}/formas-de-entrega/${method.id}`}
+            path={`/api/stores/${store.id}/delivery-methods/${method.id}`}
             storeId={store.id}
             name={method.name}
             active={method.isActive}
@@ -1837,7 +1837,7 @@ function AgencyForm({ method, onClose }: { method: DeliveryMethod | null; onClos
         {method ? (
           <DeleteButton
             what={method.name}
-            path={`/api/tiendas/${store.id}/formas-de-entrega/${method.id}`}
+            path={`/api/stores/${store.id}/delivery-methods/${method.id}`}
             storeId={store.id}
             onDone={onClose}
           />
@@ -1866,7 +1866,7 @@ function OtherMethods({ methods, canEdit }: { methods: DeliveryMethod[]; canEdit
             </div>
             <div className="flex items-center gap-2">
               <ActiveSwitch
-                path={`/api/tiendas/${store.id}/formas-de-entrega/${method.id}`}
+                path={`/api/stores/${store.id}/delivery-methods/${method.id}`}
                 storeId={store.id}
                 name={method.name}
                 active={method.isActive}
@@ -1875,7 +1875,7 @@ function OtherMethods({ methods, canEdit }: { methods: DeliveryMethod[]; canEdit
               {canEdit ? (
                 <DeleteButton
                   what={method.name}
-                  path={`/api/tiendas/${store.id}/formas-de-entrega/${method.id}`}
+                  path={`/api/stores/${store.id}/delivery-methods/${method.id}`}
                   storeId={store.id}
                   onDone={() => {}}
                 />
@@ -1907,7 +1907,7 @@ function SlotsSection({
   const id = useId()
   const plain = slots.map((slot) => ({ start: slot.start, end: slot.end }))
   const saveSlots = (next: { start: number; end: number }[]) =>
-    api(`/api/tiendas/${storeId}/franjas`, { method: "PATCH", body: { slots: next } })
+    api(`/api/stores/${storeId}/time-slots`, { method: "PATCH", body: { slots: next } })
   const remove = useMutation({
     mutationFn: saveSlots,
     onSuccess: async () => {
@@ -2061,7 +2061,7 @@ function HolidaysSection({
   const today = storeToday(store.timeZone)
   const remove = useMutation({
     mutationFn: (day: string) =>
-      api(`/api/tiendas/${storeId}/feriados/${day}`, { method: "DELETE" }),
+      api(`/api/stores/${storeId}/delivery/holidays/${day}`, { method: "DELETE" }),
     onSuccess: async () => {
       await refresh()
       toast.success("Feriado quitado: ese día vuelve a repartir")
@@ -2069,7 +2069,7 @@ function HolidaysSection({
   })
   const add = useMutation({
     mutationFn: (body: { day: string; name: string }) =>
-      api(`/api/tiendas/${storeId}/feriados`, { method: "POST", body }),
+      api(`/api/stores/${storeId}/delivery/holidays`, { method: "POST", body }),
   })
   const form = useAppForm({
     defaultValues: { day: "", name: "" },

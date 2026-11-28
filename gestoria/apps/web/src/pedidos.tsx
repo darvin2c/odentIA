@@ -39,6 +39,7 @@ import {
   MessageCircle,
   Plus,
   ReceiptText,
+  ScrollText,
   Sparkles,
   Trash2,
   Truck,
@@ -55,15 +56,18 @@ import {
   channelsText,
   purchasesText,
 } from "./lib/clientes"
-import { HOME_KEY, type OrderToDo } from "./lib/inicio"
+import { sectionById, seesSection } from "./lib/configuracion"
+import { type CardToDo, HOME_KEY, type OrderToDo, type TopicToDo } from "./lib/inicio"
 import { STEP } from "./lib/pasos"
 import {
   CHANNELS,
   CHARGE_LABELS,
   type ChangePreview,
+  canPick,
   chargeLabel,
   dayName,
   facetOptions,
+  type OnDeliveryCheck,
   type OrderChannel,
   type OrderDetail,
   type OrderFacet,
@@ -73,15 +77,25 @@ import {
   type Quote,
   REP_LABELS,
   type SellableVariant,
+  sellableLabel,
   storeToday,
   VIEWS,
 } from "./lib/pedidos"
-import { type OrderAction, pagoOf, taskOf } from "./lib/tetoca"
-import { type DeliveryMethod, money, moneyInput, type PaymentMethod, readMoney } from "./lib/tienda"
+import { type OrderAction, taskOf } from "./lib/tetoca"
+import {
+  cashOnDoor,
+  type DeliveryMethod,
+  money,
+  moneyInput,
+  type PaymentMethod,
+  readMoney,
+} from "./lib/tienda"
+import { caseOpen } from "./lib/vueltas"
 import { NOTICE_HELP, NOTICE_LABEL, NoticeText } from "./pedido/aviso"
 import { useOrder, useOrderDrawer } from "./pedido/cajon"
 import { Row } from "./pedido/partes"
-import { ChargeText, Photo, StepBadge } from "./piezas"
+import { OnDeliveryWarning } from "./pedido/puerta"
+import { CaseBadge, ChargeText, Photo, StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -179,6 +193,19 @@ function Charge({ order }: { order: OrderRow }) {
   )
 }
 
+/**
+ * La etapa de la fila: la de su cambio o devolución mientras sigue abierto («Cambio por aprobar»),
+ * o el paso del pedido.
+ */
+function Stage({ order }: { order: OrderRow }) {
+  const kase = order.returnCase
+  return kase && caseOpen(kase.state) ? (
+    <CaseBadge stage={kase.stage} state={kase.state} />
+  ) : (
+    <StepBadge step={order.step} />
+  )
+}
+
 /** El botón de lo que toca en una fila: abre el cajón del pedido, nunca actúa solo. */
 function TaskButton({ order, row }: { order: OrderRow; row?: boolean }) {
   const { store } = useStoreContext()
@@ -189,11 +216,11 @@ function TaskButton({ order, row }: { order: OrderRow; row?: boolean }) {
   const button = (
     <Button
       size={row ? "default" : "sm"}
-      className={cn("shrink-0 whitespace-nowrap", row && "min-h-11")}
+      className={cn("shrink-0 whitespace-nowrap touch:min-h-11", row && "min-h-11")}
       aria-label={`${task.button}: ${order.customerName}, pedido ${order.number}`}
       onClick={(event) => {
         event.stopPropagation()
-        drawer.open(order.id, task.action ?? undefined, pagoOf(order.toDo))
+        if (order.toDo) drawer.openItem(order.toDo, task.action ?? undefined)
       }}
     >
       {task.button}
@@ -222,7 +249,7 @@ export function OrdersPage() {
     if (key !== "vista" && search[key]) query.set(key, search[key] as string)
   const list = useQuery({
     queryKey: [...ORDERS_KEY(store.id), query.toString()],
-    queryFn: () => api<OrderList>(`/api/tiendas/${store.id}/pedidos?${query.toString()}`),
+    queryFn: () => api<OrderList>(`/api/stores/${store.id}/orders?${query.toString()}`),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   })
@@ -249,7 +276,7 @@ export function OrdersPage() {
         return next
       },
     } as Parameters<typeof navigate>[0])
-  const teToca = search.tetoca === "si" && !raw.pedido
+  const teToca = search.tetoca === "si" && !raw.pedido && !raw.tema
   const count = (facet: OrderFacet, value: string) =>
     facets[facet]?.find((o) => o.value === value)?.count
   const options = (facet: OrderFacet, labels: Record<string, string>) =>
@@ -324,7 +351,7 @@ export function OrdersPage() {
                     {lineSummary(o.lines)}
                   </span>
                   <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <StepBadge step={o.step} />
+                    <Stage order={o} />
                     <span className="text-sm font-normal">
                       <Charge order={o} />
                     </span>
@@ -360,7 +387,7 @@ export function OrdersPage() {
         id: "estado",
         header: "Estado",
         meta: { view: { primary: true, tableOnly: isMobile } },
-        cell: ({ row }) => <StepBadge step={row.original.step} />,
+        cell: ({ row }) => <Stage order={row.original} />,
       },
       {
         id: "toca",
@@ -401,6 +428,8 @@ export function OrdersPage() {
   const subtitle = views
     ? `${views.abiertos} abiertos · ${count("dia", "hoy") ?? 0} salen hoy`
     : null
+  // La política de cambios y devoluciones, para quien la puede cambiar (Configuración › Vender).
+  const policy = sectionById("politica")
 
   return (
     <>
@@ -432,6 +461,15 @@ export function OrdersPage() {
             onSelect: () =>
               void navigate({ to: "/tiendas/$id/despachos", params: { id: store.id } }),
           },
+          ...(seesSection(store, policy)
+            ? [
+                {
+                  label: "Política de cambios y devoluciones",
+                  icon: <ScrollText aria-hidden />,
+                  onSelect: () => void navigate({ to: `/tiendas/${store.id}${policy.path}` }),
+                },
+              ]
+            : []),
         ]}
       />
       <div className="flex flex-col gap-3">
@@ -479,7 +517,7 @@ export function OrdersPage() {
           items={toDo}
           today={today}
           onClose={() => setSearch({ tetoca: undefined }, true)}
-          onOpen={(item, action) => drawer.open(item.orderId, action, pagoOf(item))}
+          onOpen={(item, action) => drawer.openItem(item, action)}
         />
       ) : null}
       {adding ? (
@@ -508,7 +546,11 @@ const CHANNEL_LABELS: Record<string, string> = {
   messenger: "Messenger",
   otro: "Otro",
 }
-const ORIGIN_LABELS: Record<string, string> = { sofi: "Sofi", equipo: "El equipo" }
+const ORIGIN_LABELS: Record<string, string> = {
+  campana: "Campaña de Argos",
+  sofi: "Sofi",
+  equipo: "El equipo",
+}
 
 /** El esqueleto de la lista: la misma tabla, mientras llegan los pedidos. */
 function OrdersSkeleton() {
@@ -525,10 +567,10 @@ function ToDoDrawer({
   onClose,
   onOpen,
 }: {
-  items: OrderToDo[]
+  items: CardToDo[]
   today: string
   onClose: () => void
-  onOpen: (item: OrderToDo, action: OrderAction | undefined) => void
+  onOpen: (item: CardToDo, action: OrderAction | undefined) => void
 }) {
   return (
     <DetailDrawer
@@ -544,16 +586,16 @@ function ToDoDrawer({
   )
 }
 
-/** Las tarjetas de «Te toca» de los pedidos: las mismas en Inicio y en Pedidos. */
+/** Las tarjetas de «Te toca» de los pedidos y los reclamos: las mismas en Inicio y en Pedidos. */
 export function ToDoCards({
   items,
   today,
   onOpen,
   className,
 }: {
-  items: OrderToDo[]
+  items: CardToDo[]
   today: string
-  onOpen: (item: OrderToDo, action: OrderAction | undefined) => void
+  onOpen: (item: CardToDo, action: OrderAction | undefined) => void
   className?: string
 }) {
   const { store } = useStoreContext()
@@ -567,15 +609,24 @@ export function ToDoCards({
     )
   return (
     <ul className={cn("grid gap-3", className)}>
-      {items.map((item) => (
-        <ToDoCard
-          key={`${item.kind}-${item.orderId}-${item.kind === "pago" ? item.paymentId : ""}`}
-          item={item}
-          task={taskOf(item, m, today)}
-          today={today}
-          onOpen={onOpen}
-        />
-      ))}
+      {items.map((item) =>
+        item.kind === "tema" ? (
+          <TopicCard
+            key={`tema-${item.topicId}`}
+            item={item}
+            task={taskOf(item, m, today)}
+            onOpen={onOpen}
+          />
+        ) : (
+          <ToDoCard
+            key={`${item.kind}-${item.orderId}-${item.kind === "pago" ? item.paymentId : item.kind === "vuelta" ? item.caseId : ""}`}
+            item={item}
+            task={taskOf(item, m, today)}
+            today={today}
+            onOpen={onOpen}
+          />
+        ),
+      )}
     </ul>
   )
 }
@@ -593,11 +644,13 @@ function ToDoCard({
   item: OrderToDo
   task: ReturnType<typeof taskOf>
   today: string
-  onOpen: (item: OrderToDo, action: OrderAction | undefined) => void
+  onOpen: (item: CardToDo, action: OrderAction | undefined) => void
 }) {
   const { store } = useStoreContext()
   const order = useOrder(item.orderId).data
   const m = (cents: number) => money(cents, store.currency)
+  // Un cambio o una devolución dice cómo va su caso; la foto es la de lo que vuelve.
+  const kase = item.kind === "vuelta" ? order?.cases.find((c) => c.id === item.caseId) : undefined
   return (
     <TaskCard
       title={item.customer}
@@ -605,13 +658,15 @@ function ToDoCard({
       media={
         <Photo
           storeId={store.id}
-          photoId={order?.lines[0]?.photoId ?? null}
+          photoId={item.kind === "vuelta" ? item.photoId : (order?.lines[0]?.photoId ?? null)}
           alt=""
           className="size-12"
         />
       }
       status={
-        order ? (
+        kase ? (
+          <CaseBadge stage={kase.stage} state={kase.state} />
+        ) : order ? (
           <>
             <StepBadge step={order.step} />
             <ChargeText charge={chargeLabel(order, m)} />
@@ -627,28 +682,34 @@ function ToDoCard({
   )
 }
 
-/* ------------------------------------------------------------------- el pedido abierto */
-
-export function useOrderAction(storeId: string, orderId: string, onDone?: () => void) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ path, body }: { path: string; body?: unknown; done?: string }) =>
-      api<{ order: OrderDetail }>(`/api/tiendas/${storeId}/pedidos/${orderId}/${path}`, {
-        method: "POST",
-        body: body ?? {},
-      }),
-    onSuccess: async (data, vars) => {
-      queryClient.setQueryData(["pedido", storeId, orderId], data.order)
-      // El pedido (con lo que le toca a quien mira), la lista y lo que le toca a cada uno en Inicio.
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["pedido", storeId, orderId] }),
-        queryClient.invalidateQueries({ queryKey: ORDERS_KEY(storeId) }),
-        queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
-      ])
-      if (vars.done) toast.success(vars.done)
-      onDone?.()
-    },
-  })
+/**
+ * Un reclamo de «Te toca»: la foto del producto de su pedido (si tiene), el motivo y su botón. Abre
+ * su cajón, con el pedido si tiene.
+ */
+function TopicCard({
+  item,
+  task,
+  onOpen,
+}: {
+  item: TopicToDo
+  task: ReturnType<typeof taskOf>
+  onOpen: (item: CardToDo, action: OrderAction | undefined) => void
+}) {
+  const { store } = useStoreContext()
+  const title = item.customer ?? "Reclamo"
+  return (
+    <TaskCard
+      title={title}
+      reference={item.number ?? undefined}
+      media={<Photo storeId={store.id} photoId={item.photoId} alt="" className="size-12" />}
+      status={<Badge variant="warning">Reclamo</Badge>}
+      details={[item.reason]}
+      task={task.text}
+      actionLabel={task.button}
+      label={`Reclamo de ${title}${item.number ? `, pedido ${item.number}` : ""}`}
+      onOpen={() => onOpen(item, task.action ?? undefined)}
+    />
+  )
 }
 
 /* ------------------------------------------------------------------- anotar un pedido */
@@ -699,6 +760,8 @@ interface OrderValues {
   address: string
   deliverOn: string
   paymentId: string
+  /** Al recibir en efectivo: con cuánto paga, para el vuelto (opcional). */
+  paysWith: string
   notes: string
   /** «Que Sofi le avise» del total nuevo, al cambiar (decisión 31). */
   notify: boolean
@@ -732,6 +795,7 @@ function orderSchema(editing: boolean, currency: string) {
       address: z.string(),
       deliverOn: z.string(),
       paymentId: z.string(),
+      paysWith: z.string(),
       notes: z.string(),
       notify: z.boolean(),
     })
@@ -749,6 +813,8 @@ function orderSchema(editing: boolean, currency: string) {
         if (!line.gift && line.price.trim() && readMoney(line.price, currency) === null)
           say(["lines", i, "price"], "Escribe un monto válido")
       })
+      if (value.paysWith.trim() && !readMoney(value.paysWith, currency))
+        say(["paysWith"], "Escribe un monto válido, como 300")
     })
 }
 
@@ -758,6 +824,7 @@ const ORDER_FIELDS: Record<string, string> = {
   paymentMethodId: "paymentId",
   deliveryListCents: "deliveryCost",
   deliveryCents: "deliveryCharged",
+  paysWithCents: "paysWith",
 }
 
 /**
@@ -783,14 +850,13 @@ export function NewOrderSheet({
   const queryClient = useQueryClient()
   const sellable = useQuery({
     queryKey: ["para-vender", store.id],
-    queryFn: () =>
-      api<{ variants: SellableVariant[] }>(`/api/tiendas/${store.id}/pedidos/para-vender`),
+    queryFn: () => api<{ variants: SellableVariant[] }>(`/api/stores/${store.id}/orders/sellable`),
   })
   const lists = useQuery({
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
       api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
+        `/api/stores/${store.id}/payments-and-delivery`,
       ),
   })
   const variants = sellable.data?.variants ?? []
@@ -836,6 +902,7 @@ export function NewOrderSheet({
     address: editing?.address ?? draft?.address ?? "",
     deliverOn: editing ? (editing.deliverOn ?? "") : storeToday(store.timeZone),
     paymentId: draft?.paymentMethodId ?? "",
+    paysWith: "",
     notes: "",
     notify: true,
   }))
@@ -844,8 +911,8 @@ export function NewOrderSheet({
     mutationFn: (sentBody: unknown) =>
       api<{ order: OrderDetail }>(
         editing
-          ? `/api/tiendas/${store.id}/pedidos/${editing.id}/cambiar`
-          : `/api/tiendas/${store.id}/pedidos`,
+          ? `/api/stores/${store.id}/orders/${editing.id}/change`
+          : `/api/stores/${store.id}/orders`,
         { method: "POST", body: sentBody },
       ),
     onSuccess: async (data) => {
@@ -876,7 +943,7 @@ export function NewOrderSheet({
   const repeating = Boolean(draft?.number)
   useEffect(() => {
     if (!repeating || !sellable.data) return
-    const ids = new Set(sellable.data.variants.filter((v) => v.stock > 0).map((v) => v.id))
+    const ids = new Set(sellable.data.variants.filter(canPick).map((v) => v.id))
     form.setFieldValue(
       "lines",
       form
@@ -929,6 +996,10 @@ export function NewOrderSheet({
       deliveryListCents: chosenDelivery?.cost === "se_acuerda" ? money_(v.deliveryCost) : null,
       deliveryCents: money_(v.deliveryCharged),
       paymentMethodId: v.paymentId,
+      // Solo al recibir en efectivo: con cuánto paga, para el vuelto.
+      paysWithCents: cashOnDoor(payments.find((p) => p.id === v.paymentId))
+        ? money_(v.paysWith)
+        : null,
       deliverOn: v.deliverOn || null,
     }
     // Lo que se manda al cambiar: lo que se puede cambiar, nada más.
@@ -950,7 +1021,9 @@ export function NewOrderSheet({
   // El resumen lo calcula el servidor, con la misma regla que al guardar.
   const ready =
     built.body.lines.length > 0 && values.deliveryId !== "" && (editing || values.paymentId !== "")
-  const quoteKey = JSON.stringify(sentBody)
+  // Con cuánto paga no cambia el total: escribirlo no vuelve a calcular el resumen.
+  const { paysWithCents: _paysWith, ...forQuote } = sentBody as Record<string, unknown>
+  const quoteKey = JSON.stringify(forQuote)
   const [debounced, setDebounced] = useState(quoteKey)
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(quoteKey), 300)
@@ -959,10 +1032,14 @@ export function NewOrderSheet({
   const quote = useQuery({
     queryKey: ["calcular", store.id, debounced],
     queryFn: () =>
-      api<{ quote: Quote | null; fields: Record<string, string> }>(
-        `/api/tiendas/${store.id}/pedidos/calcular`,
-        { method: "POST", body: JSON.parse(debounced) },
-      ),
+      api<{
+        quote: Quote | null
+        fields: Record<string, string>
+        onDelivery: OnDeliveryCheck | null
+      }>(`/api/stores/${store.id}/orders/quote`, {
+        method: "POST",
+        body: JSON.parse(debounced),
+      }),
     enabled: !editing && ready && debounced === quoteKey,
     placeholderData: (previous) => previous,
   })
@@ -970,7 +1047,7 @@ export function NewOrderSheet({
   const preview = useQuery({
     queryKey: ["cambiar", store.id, editing?.id, debounced],
     queryFn: () =>
-      api<ChangePreview>(`/api/tiendas/${store.id}/pedidos/${editing?.id}/cambiar/calcular`, {
+      api<ChangePreview>(`/api/stores/${store.id}/orders/${editing?.id}/change/quote`, {
         method: "POST",
         body: JSON.parse(debounced),
       }),
@@ -1009,6 +1086,8 @@ export function NewOrderSheet({
   const absorbed = q ? q.deliveryListCents - q.deliveryCents : 0
   const change = editing ? preview.data : undefined
   const changeBalance = change?.balance
+  // Al recibir: la regla de la tienda (lo que adelanta, o la que no se cumple), del servidor.
+  const onDoor = editing ? null : quote.data?.onDelivery
 
   return (
     <FormDrawer
@@ -1131,9 +1210,10 @@ export function NewOrderSheet({
                                 }
                                 options={variants.map((x) => ({
                                   value: x.id,
-                                  label: `${x.productName}${x.variantName === "Única" ? "" : ` · ${x.variantName}`} — ${money(x.autoUnitCents, cur)}${x.stock === 0 ? " · agotado" : ` · quedan ${x.stock}`}`,
+                                  label: sellableLabel(x, money(x.autoUnitCents, cur)),
                                   // Al cambiar se puede: se guarda y no sale hasta que entre.
-                                  disabled: x.stock === 0 && !editing,
+                                  // Por encargo, con cupo o en preventa se vende sin stock.
+                                  disabled: !canPick(x) && !editing,
                                 }))}
                               />
                             )}
@@ -1233,9 +1313,16 @@ export function NewOrderSheet({
           <form.AppField
             name="deliveryId"
             listeners={{
-              onChange: () => {
+              onChange: ({ value }) => {
                 form.setFieldValue("zone", "")
                 form.setFieldValue("deliveryCharged", "")
+                // Por agencia no se paga al recibir: lo elegido así se vuelve a elegir.
+                const chosen = payments.find((p) => p.id === form.getFieldValue("paymentId"))
+                if (
+                  chosen?.collection === "al_recibir" &&
+                  deliveries.find((d) => d.id === value)?.type === "ParcelService"
+                )
+                  form.setFieldValue("paymentId", "")
               },
             }}
           >
@@ -1243,7 +1330,16 @@ export function NewOrderSheet({
               <field.SelectField
                 label="Forma de entrega"
                 placeholder="Elige cómo se entrega"
-                options={deliveries.map((d) => ({ value: d.id, label: d.name }))}
+                // Por agencia nunca se paga al recibir: uno que se paga al recibir no pasa a agencia.
+                options={deliveries.map((d) => {
+                  const off =
+                    editing?.paymentCollection === "al_recibir" && d.type === "ParcelService"
+                  return {
+                    value: d.id,
+                    label: off ? `${d.name} (no, si paga al recibir)` : d.name,
+                    disabled: off,
+                  }
+                })}
               />
             )}
           </form.AppField>
@@ -1338,24 +1434,52 @@ export function NewOrderSheet({
                   label="Medio de pago"
                   placeholder="Elige cómo paga"
                   description={
-                    payment?.collection === "al_recibir"
-                      ? "Se cobra en la puerta: el pedido queda listo para salir."
+                    payment?.collection === "al_recibir" && onDoor?.ok
+                      ? onDoor.advanceCents > 0
+                        ? `Adelanta ${money(onDoor.advanceCents, cur)} con su link y el resto se cobra en la puerta.`
+                        : "Se cobra en la puerta: el pedido queda listo para salir."
                       : undefined
                   }
-                  options={payments.map((p) => ({
-                    value: p.id,
-                    label:
-                      p.collection === "al_recibir" && delivery && !delivery.acceptsPayOnDelivery
-                        ? `${p.name} (esta entrega no acepta pago al recibir)`
-                        : p.name,
-                    disabled:
-                      p.collection === "al_recibir" &&
-                      delivery !== undefined &&
-                      !delivery.acceptsPayOnDelivery,
-                  }))}
+                  // Por agencia nunca se paga al recibir (gestorIA no puede seguir ese cobro): no se
+                  // ofrece. Lo demás de la regla de la tienda avisa abajo y la persona decide.
+                  options={payments.map((p) => {
+                    const off = p.collection === "al_recibir" && delivery?.type === "ParcelService"
+                    return {
+                      value: p.id,
+                      label: off ? `${p.name} (por agencia se paga antes)` : p.name,
+                      disabled: off,
+                    }
+                  })}
                 />
               )}
             </form.AppField>
+            {payment?.collection === "al_recibir" && onDoor && !onDoor.ok ? (
+              onDoor.code === "agencia" ? (
+                <p className="text-sm text-danger">{onDoor.rule} Elige otro medio de pago.</p>
+              ) : (
+                <OnDeliveryWarning rule={onDoor.rule} />
+              )
+            ) : null}
+            {cashOnDoor(payment) ? (
+              <form.AppField name="paysWith">
+                {(field) => (
+                  <field.Control
+                    label="¿Con cuánto paga? (opcional)"
+                    description="Si lo dice, quien lo entrega lleva el vuelto."
+                    className="max-w-52"
+                  >
+                    {(control) => (
+                      <MoneyInput
+                        control={control}
+                        currency={cur}
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+            ) : null}
             <form.AppField name="notes">
               {(field) => <field.TextField label="Nota (opcional)" maxLength={500} />}
             </form.AppField>
@@ -1406,6 +1530,9 @@ export function NewOrderSheet({
                 <p className="text-xs text-muted-foreground">
                   Queda en su historia: {change.changes.join(" · ")}.
                 </p>
+                {change.onDeliveryWarning ? (
+                  <OnDeliveryWarning rule={change.onDeliveryWarning} />
+                ) : null}
                 {change.totalCents !== editing.totalCents ? (
                   <div className="mt-2 flex flex-col gap-2 rounded-xl border bg-card p-3">
                     <form.AppField name="notify">
@@ -1519,7 +1646,7 @@ function CustomerMatches({
     queryKey: [...CUSTOMERS_KEY(store.id), debounced],
     queryFn: () =>
       api<CustomerList>(
-        `/api/tiendas/${store.id}/clientes?buscar=${encodeURIComponent(debounced)}`,
+        `/api/stores/${store.id}/customers?buscar=${encodeURIComponent(debounced)}`,
       ),
     enabled: debounced !== "",
     staleTime: 30_000,

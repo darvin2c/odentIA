@@ -1,10 +1,20 @@
-import { type Db, orderPayment, saleOrder } from "@gestoria/db"
+import { type Db, orderEvent, orderPayment, saleOrder } from "@gestoria/db"
 import { and, eq, sql } from "drizzle-orm"
 import { GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
+import { changeOf } from "./al-recibir.js"
+import { formatMoney } from "./dinero.js"
+import { slotWords } from "./entregas.js"
 import { dayIn, momentWords, storeClockIn, zoneOr } from "./hora.js"
 import { holidaysIn, placesIn } from "./libres.js"
 import { chargesOrders, linkStateIn, linkTokenIn } from "./pasarela.js"
-import { FRESH_LINK_MS, firstName, prepareAt, preparedKeySql, REMIND_BEFORE_MS } from "./pasos.js"
+import {
+  backSql,
+  FRESH_LINK_MS,
+  firstName,
+  prepareAt,
+  preparedKeySql,
+  REMIND_BEFORE_MS,
+} from "./pasos.js"
 import {
   cancelOrderIn,
   dayText,
@@ -17,10 +27,12 @@ import {
   type OrderRow,
   pad,
   storeRow,
+  trySale,
   withLinkToken,
 } from "./pedidos.js"
 import { balanceIn } from "./saldo.js"
 import { openSecret } from "./secretos.js"
+import { openAgentExchangesIn } from "./vueltas.js"
 
 /**
  * Lo que un pedido hace solo (lienzo de Pedidos, tableros 5 y 14; ADR 0241). gestorIA no tiene
@@ -41,7 +53,17 @@ import { openSecret } from "./secretos.js"
  *   o confirmada por menos) y lo que falta no se cobra al recibir, Sofi se lo cobra a la clienta
  *   (decisión 25): su link por el resto si la tienda cobra por link, o se lo pide por el mismo
  *   medio. Una vez por confirmación (`collectRestIn`).
+ * - El día de la entrega, desde las 8 a. m., Sofi le recuerda lo que paga al recibir y le ofrece su
+ *   link para pagar ya, así no espera el vuelto (decisión 6 del lienzo de Pedidos, `remindPayBeforeIn`).
+ *   Una vez por día de entrega.
  */
+
+/**
+ * Cuánto espera gestorIA, después de que vence lo separado, para anular el pedido (dinero): un pago
+ * o una captura que llega en ese mismo momento (el aviso de la pasarela puede tardar unos
+ * segundos o minutos) encuentra el pedido abierto y no se pierde. Lo separado ya se liberó al vencer.
+ */
+export const CANCEL_GRACE_MS = 10 * 60_000
 
 /** Lo que dice un pedido que gestorIA anuló porque lo separado venció. */
 export const EXPIRED_REASON = "Venció lo separado sin pago: se liberó lo que llevaba"
@@ -170,6 +192,7 @@ export async function prepareDueIn(
     select o.id from sale_order o
     where o.store_id = ${storeId} and o.test = false and o.state = 'por_salir'
       and o.packed_at is null and (o.deliver_on is null or o.deliver_on <= ${today}::date)
+      and ${backSql("o")} is null
       and not exists (select 1 from order_event e where e.order_id = o.id
         and e.auto_key = ${preparedKeySql("o")})
     order by o.number`)) as { id: string }[]
@@ -221,22 +244,26 @@ export async function prepareDueIn(
  * «por pagar»), ni uno de prueba.
  */
 export async function cancelExpiredIn(ownerDb: Db, storeId: string, now: Date): Promise<number> {
+  // Lo separado se libera al vencer; el pedido se anula pasados unos minutos más (dinero).
+  const limit = new Date(now.getTime() - CANCEL_GRACE_MS)
   const expired = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o
     where o.store_id = ${storeId} and o.test = false and o.state = 'por_pagar'
-      and o.held_until is not null and o.held_until <= ${now.toISOString()}::timestamptz
+      and o.held_until is not null and o.held_until <= ${limit.toISOString()}::timestamptz
     order by o.number`)) as { id: string }[]
   return eachOrder(
     ownerDb,
     "anular lo separado que venció",
     expired.map((row) => row.id),
     async (tx, id) => {
+      // Con el pedido tomado: lo que entró mientras tanto (una captura, un pago por el link) ya
+      // lo cambió, y aquí se ve.
       const order = await lockOrder(tx, storeId, id)
-      if (order.state !== "por_pagar" || !order.heldUntil || order.heldUntil > now) return false
-      const [waiting] = (await tx.execute<{ n: number }>(sql`
+      if (order.state !== "por_pagar" || !order.heldUntil || order.heldUntil > limit) return false
+      const [paid] = (await tx.execute<{ n: number }>(sql`
         select count(*)::int as n from order_payment
-        where order_id = ${id} and status = 'por_confirmar'`)) as { n: number }[]
-      if (Number(waiting?.n ?? 0) > 0) return false
+        where order_id = ${id} and status in ('por_confirmar', 'confirmado')`)) as { n: number }[]
+      if (Number(paid?.n ?? 0) > 0) return false
       await cancelOrderIn(tx, storeId, GESTORIA_ACTOR, id, EXPIRED_REASON, {
         mayCancelPaid: false,
         notify: false,
@@ -266,6 +293,10 @@ export async function remindLinksIn(
     where o.store_id = ${storeId} and o.test = false and o.state = 'por_pagar'
       and o.link_url is not null and o.link_ref is not null
       and o.link_expires_at > ${now.toISOString()}::timestamptz
+      -- Con la pasarela desconectada, vencida o sin permiso, el link ya no se cobra: no se recuerda.
+      and exists (select 1 from store_payment_link l where l.store_id = o.store_id
+        and l.revoked_at is null
+        and (l.expires_at is null or l.expires_at > ${now.toISOString()}::timestamptz))
       and o.link_expires_at <= ${soon.toISOString()}::timestamptz
       and coalesce((select max(e.created_at) from order_event e
         where e.order_id = o.id and e.action = 'link'), o.created_at) <= ${fresh.toISOString()}::timestamptz
@@ -284,6 +315,7 @@ export async function remindLinksIn(
       const { currency } = await storeRow(tx, storeId)
       const sent = await notifyCustomer(tx, order, SOFI_ACTOR, currency, "recordatorio", {
         url: order.linkUrl,
+        linkCents: order.linkCents,
         name: firstName(order.customerName),
         until: momentWords(timeZone, order.linkExpiresAt, now),
         autoKey: `recordatorio:${order.linkRef}`,
@@ -456,10 +488,11 @@ export async function collectRestIn(
 }
 
 /**
- * Lo que falta cobrar y Sofi todavía no pidió: las confirmaciones que no alcanzaron, de las últimas
- * 24 horas, que dejaron `cobrarResto` y no tienen su clave. Con `only`, solo las de ese pedido (lo llama la
- * confirmación misma, recién guardada); sin él, las de todas las tiendas (la vuelta, por si la API
- * se cortó entre medio).
+ * Lo que falta cobrar y Sofi todavía no pidió: de cada pedido que ya sale, su última confirmación
+ * que dejó `cobrarResto`, si no tiene su clave. Sin ventana de horas: si la vuelta tarda, no se
+ * pierde; con la clave, no se repite. Con `only`, solo la de ese pedido (lo llama la confirmación
+ * misma, recién guardada); sin él, las de todas las tiendas (la vuelta, por si la API se cortó
+ * entre medio).
  */
 export async function collectPendingRests(
   ownerDb: Db,
@@ -467,23 +500,27 @@ export async function collectPendingRests(
   now: Date,
   only?: { storeId: string; orderId: string },
 ): Promise<number> {
-  const since = new Date(now.getTime() - 86_400_000)
+  // Sin ventana de horas (dinero): si la vuelta tarda, lo que falta no se pierde. De cada pedido
+  // abierto, solo su última confirmación que dejó algo por cobrar: una anterior ya no se pide.
   const pending = (await ownerDb.execute<{
     store_id: string
     order_id: string
     payment_id: string
     confirmation_id: string
   }>(sql`
-    select e.store_id, e.order_id, e.detail->>'pago' as payment_id,
-      e.detail->>'cobrarResto' as confirmation_id
-    from sale_order o join order_event e on e.order_id = o.id
-    where o.state in ('por_salir', 'en_camino')
-      and e.action = 'pago_confirmado' and e.detail ? 'cobrarResto' and e.detail ? 'pago'
-      and e.created_at >= ${since.toISOString()}::timestamptz
-      ${only ? sql`and e.store_id = ${only.storeId} and e.order_id = ${only.orderId}` : sql``}
-      and not exists (select 1 from order_event c where c.order_id = e.order_id
-        and c.auto_key = 'cobro_resto:' || (e.detail->>'cobrarResto'))
-    order by e.created_at`)) as {
+    select last.store_id, last.order_id, last.payment_id, last.confirmation_id
+    from (
+      select distinct on (e.order_id) e.store_id, e.order_id, e.detail->>'pago' as payment_id,
+        e.detail->>'cobrarResto' as confirmation_id, e.created_at
+      from sale_order o join order_event e on e.order_id = o.id
+      where o.state in ('por_salir', 'en_camino')
+        and e.action = 'pago_confirmado' and e.detail ? 'cobrarResto' and e.detail ? 'pago'
+        ${only ? sql`and e.store_id = ${only.storeId} and e.order_id = ${only.orderId}` : sql``}
+      order by e.order_id, e.created_at desc, e.seq desc
+    ) last
+    where not exists (select 1 from order_event c where c.order_id = last.order_id
+      and c.auto_key = 'cobro_resto:' || last.confirmation_id)
+    order by last.created_at`)) as {
     store_id: string
     order_id: string
     payment_id: string
@@ -515,7 +552,8 @@ export async function collectPendingRests(
  * pide el resto por el mismo medio, si todavía lo debe.
  */
 export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<number> {
-  const since = new Date(now.getTime() - 86_400_000)
+  // Sin ventana de horas, como `collectPendingRests`: lo que quedó a medias se termina aunque la
+  // vuelta tarde.
   const before = new Date(now.getTime() - UNFINISHED_MS)
   const open = (await ownerDb.execute<{
     store_id: string
@@ -526,7 +564,6 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
     from sale_order o join order_event c on c.order_id = o.id
     where o.state in ('por_salir', 'en_camino')
       and c.action = 'cobro_resto' and c.auto_key like 'cobro_resto:%'
-      and c.created_at >= ${since.toISOString()}::timestamptz
       and c.created_at <= ${before.toISOString()}::timestamptz
       and not exists (select 1 from order_event a where a.order_id = c.order_id
         and a.auto_key = 'aviso_resto:' || substr(c.auto_key, length('cobro_resto:') + 1))`)) as {
@@ -569,6 +606,228 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
   return finished
 }
 
+/* ------------------------------------------------------------------ pagar antes */
+
+/**
+ * Pagar antes (decisión 6 del lienzo de Pedidos): el día de la entrega, desde las 8 a. m. de la
+ * tienda, Sofi le recuerda a la clienta que paga al recibir (o a la que debe algo que se cobra en la
+ * puerta, como el viaje de otro día) cuánto es, con su vuelto si dijo con cuánto paga, y le ofrece
+ * su link para pagar ya y no esperar el vuelto. Una vez por día de entrega: la clave
+ * `antes:<día>` se anota antes de llamar al proveedor, y el aviso lleva la suya (`aviso_antes:<día>`).
+ * Si la API se corta entre medio, pasados 10 minutos el aviso sale sin link (no se sabe si se creó).
+ * Si paga con ese link, ya no debe nada y quien entrega no cobra en la puerta (el link es por lo que
+ * falta, como el de `collectRestIn`).
+ *
+ * El link se crea fuera de la transacción y no se reintenta: si el proveedor falla, el aviso sale
+ * sin link. Sin la pasarela cobrando de verdad, el aviso solo le recuerda el monto. Solo en reparto
+ * propio, y no lo que vuelve a la tienda.
+ */
+export async function remindPayBeforeIn(
+  ownerDb: Db,
+  link: LinkDeps | null | undefined,
+  storeId: string,
+  timeZone: string,
+  now: Date,
+): Promise<number> {
+  const today = dayIn(timeZone, now)
+  if (now < prepareAt(timeZone, today)) return 0
+  const key = `aviso_antes:${today}`
+  const due = (await ownerDb.execute<{ id: string }>(sql`
+    select o.id from sale_order o join order_balance b on b.order_id = o.id
+    where o.store_id = ${storeId} and o.test = false and o.state = 'por_salir'
+      and o.delivery_type = 'DeliveryModeOwnFleet' and o.deliver_on = ${today}::date
+      and b.due_cents > 0 and b.pending_cents = 0
+      and ${backSql("o")} is null
+      and not exists (select 1 from order_event e where e.order_id = o.id and e.auto_key = ${key})
+    order by o.number`)) as { id: string }[]
+  let reminded = 0
+  for (const { id } of due)
+    try {
+      if (await remindPayBefore(ownerDb, link, storeId, id, today, now)) reminded++
+    } catch (error) {
+      console.error(`gestoria-api: Sofi no pudo recordar el pago del pedido ${id}`, error)
+    }
+  return reminded
+}
+
+/** El recordatorio de un pedido: la clave, el link (fuera de la transacción) y el aviso. */
+async function remindPayBefore(
+  ownerDb: Db,
+  link: LinkDeps | null | undefined,
+  storeId: string,
+  orderId: string,
+  today: string,
+  now: Date,
+): Promise<boolean> {
+  const prepared = await ownerDb.transaction(async (raw) => {
+    const tx = asDb(raw)
+    const order = await lockOrder(tx, storeId, orderId)
+    if (order.state !== "por_salir" || order.deliverOn !== today) return null
+    const balance = await balanceIn(tx, order)
+    if (balance.dueCents <= 0 || balance.pendingCents > 0) return null
+    const claimed = await logOnce(
+      tx,
+      storeId,
+      orderId,
+      SOFI_ACTOR,
+      "cobro_antes",
+      `antes:${today}`,
+      {
+        monto: balance.dueCents,
+      },
+    )
+    const { name, currency } = await storeRow(tx, storeId)
+    if (!claimed) {
+      // Quedó a medias: la API se cortó con el proveedor. Pasado un rato, el aviso sale sin link.
+      const [claim] = await tx
+        .select({ at: orderEvent.createdAt })
+        .from(orderEvent)
+        .where(and(eq(orderEvent.orderId, orderId), eq(orderEvent.autoKey, `antes:${today}`)))
+      if (!claim || claim.at.getTime() > now.getTime() - UNFINISHED_MS) return null
+      await askPayBefore(tx, order, currency, today, balance.dueCents, null)
+      return { kind: "listo" as const }
+    }
+    const state = await linkStateIn(tx, storeId)
+    // El link que ya tiene por lo mismo (el del resto, o uno de antes) sirve igual.
+    const current =
+      order.linkUrl && order.linkCents === balance.dueCents && !order.linkExpiresAt
+        ? order.linkUrl
+        : null
+    if (current || !link?.secretsKey || !state || !chargesOrders(state)) {
+      await askPayBefore(tx, order, currency, today, balance.dueCents, current)
+      return { kind: "listo" as const }
+    }
+    return {
+      kind: "link" as const,
+      order,
+      currency,
+      dueCents: balance.dueCents,
+      storeName: name,
+      provider: state.row.provider,
+      sealed: await linkTokenIn(tx, storeId),
+    }
+  })
+  if (!prepared) return false
+  if (prepared.kind === "listo") return true
+  let created: { url: string; ref: string } | null = null
+  try {
+    const token = openSecret(link!.secretsKey!, storeId, prepared.sealed)
+    created = await withLinkToken(link!, storeId, prepared.sealed, () =>
+      link!.adapters[prepared.provider].create(token, {
+        id: orderId,
+        number: pad(prepared.order.number),
+        storeName: prepared.storeName,
+        totalCents: prepared.dueCents,
+        currency: prepared.currency,
+        expiresAt: null,
+        notificationURL: linkNotificationURL(link!, storeId),
+        title: `Pedido ${pad(prepared.order.number)} · ${prepared.storeName}`,
+        idempotencyKey: `gestoria-${orderId}-antes-${today}`,
+      }),
+    )
+  } catch (error) {
+    // No se sabe si el proveedor lo creó: no se pide otro. El aviso sale sin link.
+    console.warn(
+      `gestoria-api: no se pudo crear el link para pagar antes del pedido ${orderId}`,
+      error,
+    )
+  }
+  return ownerDb.transaction(async (raw) => {
+    const tx = asDb(raw)
+    const order = await lockOrder(tx, storeId, orderId)
+    const balance = await balanceIn(tx, order)
+    // Pagó entre medio, cambió lo que debe o ya no sale hoy: el link nuevo no se guarda.
+    if (balance.dueCents !== prepared.dueCents || order.state !== "por_salir") return false
+    if (created) {
+      await tx
+        .update(saleOrder)
+        .set({
+          linkUrl: created.url,
+          linkRef: created.ref,
+          linkExpiresAt: null,
+          linkCents: prepared.dueCents,
+          updatedAt: new Date(),
+        })
+        .where(eq(saleOrder.id, orderId))
+      await logEvent(tx, storeId, orderId, SOFI_ACTOR, "link", {
+        proveedor: prepared.provider,
+        monto: prepared.dueCents,
+        antes: true,
+      })
+    }
+    const sent = await askPayBefore(
+      tx,
+      order,
+      prepared.currency,
+      today,
+      prepared.dueCents,
+      created?.url ?? null,
+    )
+    return sent !== null
+  })
+}
+
+/** El aviso del día: cuánto paga al recibir, con su vuelto si lo dijo, y su link si lo hay. */
+function askPayBefore(
+  tx: Db,
+  order: OrderRow,
+  currency: string,
+  today: string,
+  dueCents: number,
+  url: string | null,
+) {
+  const money = (cents: number) => formatMoney(cents, currency)
+  const slot =
+    order.slotStart !== null && order.slotEnd !== null
+      ? ` ${slotWords({ start: order.slotStart, end: order.slotEnd })}`
+      : ""
+  const change = changeOf(order.paysWithCents, dueCents)
+  const back = change?.changeCents
+    ? ` (pagas con ${money(change.paysWithCents)}: el repartidor lleva tu vuelto de ${money(change.changeCents)})`
+    : ""
+  const text = `Hola ${firstName(order.customerName)}, hoy llega tu pedido ${pad(order.number)}${slot}. Son ${money(dueCents)} al recibir${back}.${url ? ` Si prefieres, paga ya con tu link y así no esperas el vuelto: ${url}` : ""}`
+  return notifyCustomer(tx, order, SOFI_ACTOR, currency, "antes", {
+    text,
+    autoKey: `aviso_antes:${today}`,
+  })
+}
+
+/* ------------------------------------------------- lo pagado con su saldo a favor */
+
+/**
+ * Un pedido que armó Sofi y su saldo a favor pagó entero (dinero): la base no deja que Sofi lo dé
+ * por pagado, así que queda por pagar sin nada que pagar. gestorIA lo pasa a «por salir» y saca lo
+ * suyo del stock, como al confirmar un pago, una vez.
+ */
+export async function settleCreditPaidIn(ownerDb: Db, now: Date): Promise<number> {
+  const due = (await ownerDb.execute<{ id: string; store_id: string }>(sql`
+    select o.id, o.store_id from sale_order o
+    where o.credit_id is not null and o.state = 'por_pagar' and o.test = false and o.total_cents = 0
+    order by o.created_at`)) as { id: string; store_id: string }[]
+  const stores = new Map(due.map((row) => [row.id, row.store_id]))
+  return eachOrder(
+    ownerDb,
+    "pasar lo pagado con su saldo a favor",
+    due.map((row) => row.id),
+    async (tx, id) => {
+      const storeId = stores.get(id)!
+      const order = await lockOrder(tx, storeId, id)
+      if (order.state !== "por_pagar" || order.totalCents !== 0 || order.creditCents === 0)
+        return false
+      await tx
+        .update(saleOrder)
+        .set({ state: "por_salir", heldUntil: null, updatedAt: now })
+        .where(eq(saleOrder.id, id))
+      const stockOk = await trySale(tx, { ...order, state: "por_salir" }, GESTORIA_ACTOR)
+      await logEvent(tx, storeId, id, GESTORIA_ACTOR, "pago_confirmado", {
+        saldoAFavor: order.creditCents,
+        ...(stockOk ? {} : { faltaStock: true }),
+      })
+      return true
+    },
+  )
+}
+
 /* ---------------------------------------------------------------------- la vuelta */
 
 export interface OrderRound {
@@ -577,6 +836,9 @@ export interface OrderRound {
   cancelled: number
   reminded: number
   collected: number
+  exchanges: number
+  /** Los recordatorios del día a quien paga al recibir (pagar antes). */
+  payBefore: number
 }
 
 /**
@@ -588,7 +850,15 @@ export async function runOrderRound(
   link: LinkDeps | null | undefined,
   now = new Date(),
 ): Promise<OrderRound> {
-  const run: OrderRound = { prepared: 0, assigned: 0, cancelled: 0, reminded: 0, collected: 0 }
+  const run: OrderRound = {
+    prepared: 0,
+    assigned: 0,
+    cancelled: 0,
+    reminded: 0,
+    collected: 0,
+    exchanges: 0,
+    payBefore: 0,
+  }
   const stores = (await ownerDb.execute<{ id: string; time_zone: string | null }>(sql`
     select s.id, s.time_zone from store s
     where exists (select 1 from sale_order o where o.store_id = s.id and o.test = false
@@ -604,11 +874,17 @@ export async function runOrderRound(
       run.assigned += prepared.assigned
       run.cancelled += await cancelExpiredIn(ownerDb, store.id, now)
       run.reminded += await remindLinksIn(ownerDb, store.id, timeZone, now)
+      run.payBefore += await remindPayBeforeIn(ownerDb, link, store.id, timeZone, now)
     } catch (error) {
       console.error(`gestoria-api: la vuelta de pedidos falló en la tienda ${store.id}`, error)
     }
   }
   run.collected = await collectPendingRests(ownerDb, link, now)
   run.collected += await finishUnfinishedRests(ownerDb, now)
+  // Los cambios que Sofi aprobó sola (con la casilla de Configuración › Sofi desmarcada): gestorIA
+  // arma su pedido, una vez por caso (`vueltas.ts`).
+  run.exchanges = await openAgentExchangesIn(ownerDb, now)
+  // Lo que Sofi armó y pagó entero el saldo a favor de la clienta.
+  run.collected += await settleCreditPaidIn(ownerDb, now)
   return run
 }

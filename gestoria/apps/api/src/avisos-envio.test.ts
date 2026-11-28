@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto"
 import {
   conversation,
   orderEvent,
+  productQuestion,
   pushChoice,
   pushDevice,
   saleOrder,
@@ -38,7 +39,7 @@ const people = {
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 const keys = { p256dh: `B${"r".repeat(86)}`, auth: "s".repeat(22) }
 const endpointOf = (who: Who) => `https://fcm.googleapis.com/fcm/send/${who}`
 
@@ -127,7 +128,7 @@ beforeAll(async () => {
     webURL: WEB,
     vapidPublicKey: "BPublicaDePrueba",
   })
-  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb
     .insert(store)
     .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: people.rosa.id })
@@ -144,22 +145,21 @@ afterAll(async () => {
 
 describe("activar un celular y elegir qué llega", () => {
   it("cada persona activa su celular una vez y lo apaga en ese celular", async () => {
-    expect((await call("rosa", "GET", "/api/avisos/clave")).json).toEqual({
+    expect((await call("rosa", "GET", "/api/push/key")).json).toEqual({
       publicKey: "BPublicaDePrueba",
     })
     for (const who of ["rosa", "lucia", "kevin"] as const)
       expect(
-        (await call(who, "POST", "/api/avisos/celular", { endpoint: endpointOf(who), keys }))
-          .status,
+        (await call(who, "POST", "/api/push/device", { endpoint: endpointOf(who), keys })).status,
       ).toBe(200)
     expect(
-      (await call("lucia", "POST", "/api/avisos/celular/estado", { endpoint: endpointOf("lucia") }))
+      (await call("lucia", "POST", "/api/push/device/status", { endpoint: endpointOf("lucia") }))
         .json,
     ).toEqual({ active: true })
     // Otra dirección que no es un servicio de push, no.
     expect(
       (
-        await call("lucia", "POST", "/api/avisos/celular", {
+        await call("lucia", "POST", "/api/push/device", {
           endpoint: "https://servidor-interno.local/x",
           keys,
         })
@@ -168,37 +168,39 @@ describe("activar un celular y elegir qué llega", () => {
   })
 
   it("el celular de otra persona no se toma con la dirección sola", async () => {
-    const taken = await call("lucia", "POST", "/api/avisos/celular", {
+    const taken = await call("lucia", "POST", "/api/push/device", {
       endpoint: endpointOf("rosa"),
       keys: { ...keys, auth: "t".repeat(22) },
     })
     expect(taken.status).toBe(409)
     expect(
-      (await call("lucia", "POST", "/api/avisos/celular/estado", { endpoint: endpointOf("rosa") }))
+      (await call("lucia", "POST", "/api/push/device/status", { endpoint: endpointOf("rosa") }))
         .json,
     ).toEqual({ active: false })
   })
 
   it("Ventas elige entre lo que resuelve; lo de dinero no es suyo", async () => {
-    const mine = await call("lucia", "GET", `${base}/avisos`)
+    const mine = await call("lucia", "GET", `${base}/notifications`)
     expect(mine.status).toBe(200)
     expect(mine.json.kinds.map((kind: Json) => [kind.kind, kind.on])).toEqual([
       ["pagos", true],
       ["chats", true],
       ["no_entregado", true],
       ["sofi_pedido", false],
+      ["preguntas", true],
     ])
     expect(mine.json.devices).toBe(1)
     expect(
-      (await call("lucia", "PATCH", `${base}/avisos`, { kinds: ["pagos", "dinero"] })).status,
+      (await call("lucia", "PATCH", `${base}/notifications`, { kinds: ["pagos", "dinero"] }))
+        .status,
     ).toBe(403)
-    const saved = await call("lucia", "PATCH", `${base}/avisos`, {
+    const saved = await call("lucia", "PATCH", `${base}/notifications`, {
       kinds: ["pagos", "no_entregado", "sofi_pedido"],
     })
     expect(saved.json.kinds.filter((kind: Json) => kind.on).map((kind: Json) => kind.kind)).toEqual(
       ["pagos", "no_entregado", "sofi_pedido"],
     )
-    const owner = await call("rosa", "GET", `${base}/avisos`)
+    const owner = await call("rosa", "GET", `${base}/notifications`)
     expect(owner.json.kinds.map((kind: Json) => kind.kind)).toContain("dinero")
   })
 })
@@ -276,6 +278,39 @@ describe("el envío", () => {
     expect(await collectPushes(db.ownerDb)).toEqual([])
   })
 
+  it("lo que Sofi no supo avisa una vez a quien atiende; lo de la prueba no", async () => {
+    const created = await call("rosa", "POST", `${base}/products`, {
+      name: "Zapatilla de lona",
+      listPriceCents: 11900,
+    })
+    const productId = created.json.product.id as string
+    const chats = await db.ownerDb
+      .insert(conversation)
+      .values([
+        { storeId, channel: "whatsapp", customerName: "Valeria", createdBy: SOFI_ACTOR },
+        { storeId, channel: "prueba", createdBy: people.rosa.id },
+      ])
+      .returning({ id: conversation.id })
+    await db.ownerDb.insert(productQuestion).values(
+      chats.map((chat, i) => ({
+        storeId,
+        productId,
+        conversationId: chat.id,
+        question: i === 0 ? "¿Destiñe al lavarla?" : "¿Es de la prueba?",
+        askedBy: SOFI_ACTOR,
+      })),
+    )
+    const deliveries = await collectPushes(db.ownerDb)
+    for (const who of ["rosa", "kevin"] as const)
+      expect(titlesFor(deliveries, who)).toEqual(["Sofi no supo: «¿Destiñe al lavarla?»"])
+    // Lucía eligió sin este tipo: lo que elige manda.
+    expect(titlesFor(deliveries, "lucia")).toEqual([])
+    expect(deliveries.find((d) => d.message.title.startsWith("Sofi no supo"))?.message.href).toBe(
+      `/tiendas/${storeId}`,
+    )
+    expect(await collectPushes(db.ownerDb)).toEqual([])
+  })
+
   it("el celular que ya no existe se olvida, y quien deja la tienda deja de recibirlos", async () => {
     await orderWith("comprobante", SOFI_ACTOR, { monto: 5000, medio: "Yape" })
     const sent: string[] = []
@@ -308,7 +343,7 @@ describe("el envío", () => {
 
   it("«Apagar en este celular» deja de enviarle", async () => {
     expect(
-      (await call("rosa", "DELETE", "/api/avisos/celular", { endpoint: endpointOf("rosa") })).json,
+      (await call("rosa", "DELETE", "/api/push/device", { endpoint: endpointOf("rosa") })).json,
     ).toEqual({ active: false })
     await orderWith("comprobante", SOFI_ACTOR, { monto: 7000, medio: "Yape" })
     expect(await collectPushes(db.ownerDb)).toEqual([])
@@ -317,7 +352,7 @@ describe("el envío", () => {
   it("al volver a activarlos no llega lo que pasó mientras estuvieron apagados", async () => {
     await orderWith("no_entregado", people.kevin.id, { motivo: "No contestó", dia: "vie, 28 nov" })
     expect(
-      (await call("rosa", "POST", "/api/avisos/celular", { endpoint: endpointOf("rosa"), keys }))
+      (await call("rosa", "POST", "/api/push/device", { endpoint: endpointOf("rosa"), keys }))
         .status,
     ).toBe(200)
     const again = await collectPushes(db.ownerDb)

@@ -178,13 +178,6 @@ export const FAILED_TRIP_TEXT: Record<FailedTrip, string> = {
   tienda: "Lo asumo siempre",
 }
 
-/** La misma regla, dicha a quien anota «No se entregó» (puede no ser quien la eligió). */
-export const FAILED_TRIP_NOTE: Record<FailedTrip, string> = {
-  primera_tienda: "la primera vez la tienda asume el viaje; el siguiente lo paga la clienta",
-  clienta: "cada viaje que se repite lo paga la clienta",
-  tienda: "la tienda asume siempre el viaje que se repite",
-}
-
 /** Las agencias de siempre; otra se escribe. Solo dan el número: se sigue en su web. */
 export const AGENCY_SITES: Record<string, string | null> = {
   Shalom: "https://rastrea.shalom.pe",

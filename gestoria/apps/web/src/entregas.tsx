@@ -2,11 +2,8 @@ import {
   Button,
   Field,
   FieldDescription,
-  FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSet,
   Input,
   Select,
   SelectContent,
@@ -26,7 +23,13 @@ import {
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { CircleAlert, Plus, Trash2 } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { z } from "zod"
@@ -34,19 +37,22 @@ import { MoneyInput } from "./campos"
 import { api } from "./lib/api"
 import { CASH_KEY } from "./lib/caja"
 import { type Courier, DISPATCH_KEY, noticeLink, noticeText, type Slot } from "./lib/despachos"
-import { HOME_KEY, longDay } from "./lib/inicio"
+import { firstName, HOME_KEY, longDay } from "./lib/inicio"
 import {
   type Balance,
   dayName,
+  MISSED_MOTIVES,
   MISSED_REASONS,
-  missedTrips,
-  missedTripsText,
+  type MissedMotive,
   nextDay,
   type OrderDetail,
   type OrderState,
+  type PayChange,
   storeToday,
+  tripText,
 } from "./lib/pedidos"
 import {
+  cashOnDoor,
   type DeliveryMethod,
   type DeliveryType,
   money,
@@ -54,10 +60,9 @@ import {
   type PaymentMethod,
   readMoney,
 } from "./lib/tienda"
-import { type DeliverySetup, FAILED_TRIP_NOTE } from "./lib/zonas"
 import { NOTICE_HELP, NOTICE_LABEL, NoticeText, useNoticePreview } from "./pedido/aviso"
 import { ActionForm, type Destination, useInDrawer } from "./pedido/cajon"
-import { ReceiptImage, shrinkPhoto } from "./piezas"
+import { FactList, FactRow, ReceiptCheckNote, ReceiptImage, shrinkPhoto } from "./piezas"
 import { useStoreContext } from "./tiendas"
 
 /**
@@ -90,6 +95,8 @@ export interface DeliveryTarget {
   totalCents: number
   paymentName: string
   balance: Balance
+  /** Con cuánto dijo que paga en efectivo y el vuelto: «Recibí S/» viene lleno con eso. */
+  change?: PayChange | null
 }
 
 /** La entrega de un pedido abierto, para estas acciones. */
@@ -111,7 +118,7 @@ export function useDeliveryOptions() {
         deliveries: DeliveryMethod[]
         slots?: Slot[]
         couriers?: Courier[]
-      }>(`/api/tiendas/${store.id}/pagos-y-entregas`),
+      }>(`/api/stores/${store.id}/payments-and-delivery`),
   })
   return {
     payments: query.data?.payments ?? [],
@@ -120,6 +127,55 @@ export function useDeliveryOptions() {
     /** Todavía no llegan: el formulario espera para empezar con lo que ya tiene la entrega. */
     isPending: query.isPending,
   }
+}
+
+/**
+ * Los medios de la tienda para un pago o para devolver dinero, con el del pedido primero (por su id,
+ * como el servidor): `comprobante`, `al_recibir`… los de esa forma (el del pedido aunque se haya
+ * apagado); `devolver`, los encendidos con que se devuelve a mano (no el link). El servidor los
+ * vuelve a comprobar.
+ */
+export function usePaymentMethodsFor(
+  own: { paymentMethodId: string | null; paymentName: string },
+  use: PaymentMethod["collection"] | "devolver",
+) {
+  const { payments, isPending } = useDeliveryOptions()
+  // El del pedido, por su id; uno de antes, sin id, por su nombre.
+  const isOwn = (m: PaymentMethod) =>
+    own.paymentMethodId ? m.id === own.paymentMethodId : m.name === own.paymentName
+  const usable = payments.filter((m) =>
+    use === "devolver"
+      ? m.isActive && m.collection !== "link"
+      : m.collection === use && (m.isActive || isOwn(m)),
+  )
+  const mine = usable.find(isOwn)
+  const methods = mine ? [mine, ...usable.filter((m) => m !== mine)] : usable
+  return { methods, proposed: methods[0], isPending }
+}
+
+/**
+ * Lo que cambia una operación de un pedido, de su cambio o de un reclamo: esos pedidos (sin
+ * `orderIds`, todos los que estén en pantalla), Pedidos, Despachos y su número en el menú, Inicio y
+ * Caja. Todos dicen lo mismo.
+ */
+export function refreshOrderViews(
+  queryClient: QueryClient,
+  storeId: string,
+  orderIds?: (string | null | undefined)[],
+) {
+  const orders = orderIds
+    ? orderIds.filter((id): id is string => Boolean(id)).map((id) => ["pedido", storeId, id])
+    : [["pedido", storeId]]
+  return Promise.all(
+    [
+      ...orders,
+      ["pedidos", storeId],
+      DISPATCH_KEY(storeId),
+      ["despachos-resumen", storeId],
+      HOME_KEY(storeId),
+      CASH_KEY(storeId),
+    ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+  )
 }
 
 /**
@@ -140,40 +196,21 @@ export function useDeliveryAction(orderId: string, onDone?: () => void) {
       form?: FormData
       done?: string
     }) =>
-      api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}/${path}`, {
+      api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${orderId}/${path}`, {
         method: "POST",
         ...(form ? { form } : { body: body ?? {} }),
       }),
     onSuccess: async (data, vars) => {
       queryClient.setQueryData(["pedido", store.id, orderId], data.order)
-      // Lo que devuelve una operación no trae lo que le toca a quien mira: se vuelve a pedir.
-      await refreshDeliveries(queryClient, store.id, orderId)
+      await Promise.all([
+        // Lo que devuelve una operación no trae lo que le toca a quien mira: se vuelve a pedir.
+        refreshOrderViews(queryClient, store.id, [orderId]),
+        queryClient.invalidateQueries({ queryKey: ["pagos-y-entregas", store.id] }),
+      ])
       if (vars.done) toast.success(vars.done)
       onDone?.()
     },
   })
-}
-
-/**
- * Lo que dice una entrega en todas partes, puesto al día tras moverla: el pedido (o todos), Pedidos,
- * Despachos, su número en el menú, Caja e Inicio.
- */
-export function refreshDeliveries(
-  queryClient: ReturnType<typeof useQueryClient>,
-  storeId: string,
-  orderId?: string,
-) {
-  return Promise.all([
-    queryClient.invalidateQueries({
-      queryKey: orderId ? ["pedido", storeId, orderId] : ["pedido", storeId],
-    }),
-    queryClient.invalidateQueries({ queryKey: ["pedidos", storeId] }),
-    queryClient.invalidateQueries({ queryKey: DISPATCH_KEY(storeId) }),
-    queryClient.invalidateQueries({ queryKey: ["despachos-resumen", storeId] }),
-    queryClient.invalidateQueries({ queryKey: CASH_KEY(storeId) }),
-    queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
-    queryClient.invalidateQueries({ queryKey: ["pagos-y-entregas", storeId] }),
-  ])
 }
 
 export type DeliveryStep =
@@ -253,6 +290,7 @@ function DayButtons({
       <Button
         type="button"
         size="sm"
+        className="touch:min-h-11"
         variant={value === today ? "default" : "outline"}
         aria-pressed={value === today}
         onClick={() => onChange(today)}
@@ -262,6 +300,7 @@ function DayButtons({
       <Button
         type="button"
         size="sm"
+        className="touch:min-h-11"
         variant={value === tomorrow ? "default" : "outline"}
         aria-pressed={value === tomorrow}
         onClick={() => onChange(tomorrow)}
@@ -275,45 +314,9 @@ function DayButtons({
         aria-label="Otro día"
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
-        className="min-w-44"
+        className="min-w-44 touch:min-h-11"
       />
     </div>
-  )
-}
-
-/**
- * Hoy, mañana u otro día, fuera de un formulario de `useAppForm` (lo usa «Cambio o devolución»):
- * con su nombre y su error.
- */
-export function DayChoice({
-  today,
-  value,
-  onChange,
-  error,
-  label = "Día de entrega",
-}: {
-  today: string
-  value: string
-  onChange: (day: string) => void
-  error?: string
-  label?: string
-}) {
-  const id = useId()
-  return (
-    <FieldSet
-      data-invalid={error ? true : undefined}
-      aria-describedby={error ? `${id}-error` : undefined}
-    >
-      <FieldLegend variant="label">{label}</FieldLegend>
-      <DayButtons
-        today={today}
-        value={value}
-        onChange={onChange}
-        invalid={Boolean(error)}
-        describedBy={error ? `${id}-error` : undefined}
-      />
-      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
-    </FieldSet>
   )
 }
 
@@ -555,7 +558,7 @@ function ShipDialog({
     },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: later ? "envio" : "salio",
+        path: later ? "shipping" : "shipped",
         body: { agency: parcel ? chosenAgency(value) : "", tracking: value.tracking },
         done: later ? "Envío anotado" : "En camino",
       })
@@ -645,17 +648,26 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
     }))
   const sumOf = (lines: DoorLine[]) =>
     filledOf(lines).reduce((total, line) => total + line.amountCents, 0)
+  // «Recibí S/» es del efectivo: con un solo medio, y que sea efectivo.
+  const cashOnly = (lines: DoorLine[]) =>
+    lines.length === 1 && cashOnDoor(methods.find((m) => m.id === (lines[0]?.methodId || first)))
   const form = useAppForm({
     // El medio de siempre llega con los medios de la tienda: sin tocar nada, el formulario lo toma.
     defaultValues: {
       lines: [{ key: 0, methodId: first, amount: moneyInput(due, cur) }] as DoorLine[],
       voucher: null as File | null,
+      // Con cuánto dijo que paga (decisión 5): «Recibí S/» viene lleno con eso.
+      tendered:
+        target.change?.paysWithCents && target.change.paysWithCents >= due
+          ? moneyInput(target.change.paysWithCents, cur)
+          : "",
     },
     validators: {
       onSubmit: z
         .object({
           lines: z.array(z.object({ key: z.number(), methodId: z.string(), amount: z.string() })),
           voucher: z.custom<File | null>(),
+          tendered: z.string(),
         })
         .superRefine((value, ctx) => {
           // Sin todo el pago no se entrega: lo anotado es justo lo que falta, sin el vuelto.
@@ -665,24 +677,41 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
               path: ["lines", value.lines.length - 1, "amount"],
               message: `Lo cobrado tiene que sumar ${money(due, cur)}.`,
             })
+          const tendered = readMoney(value.tendered, cur)
+          if (cashOnly(value.lines) && value.tendered.trim() && (!tendered || tendered < due))
+            ctx.addIssue({
+              code: "custom",
+              path: ["tendered"],
+              message: `Escribe cuánto te dio: al menos ${money(due, cur)}`,
+            })
         }),
     },
     onSubmit: async ({ value }) => {
-      const body = charge ? { payments: filledOf(value.lines) } : {}
+      const tendered = cashOnly(value.lines) ? readMoney(value.tendered, cur) : null
+      const body = charge
+        ? { payments: filledOf(value.lines), ...(tendered ? { tenderedCents: tendered } : {}) }
+        : {}
       if (charge && value.voucher) {
         const data = new FormData()
         data.set("datos", JSON.stringify(body))
         data.set("voucher", await shrinkPhoto(value.voucher))
-        await action.mutateAsync({ path: "entregado", form: data, done: "Entregado" })
-      } else await action.mutateAsync({ path: "entregado", body, done: "Entregado" })
+        await action.mutateAsync({ path: "delivered", form: data, done: "Entregado" })
+      } else await action.mutateAsync({ path: "delivered", body, done: "Entregado" })
     },
   })
   const surface = useFormSurface(form, {
     fieldMap: (key) =>
-      key === "collectedCents" ? `lines[${form.state.values.lines.length - 1}].amount` : undefined,
+      key === "collectedCents"
+        ? `lines[${form.state.values.lines.length - 1}].amount`
+        : key === "tenderedCents"
+          ? "tendered"
+          : undefined,
   })
   const lines = useStore(form.store, (s) => s.values.lines)
+  const tenderedText = useStore(form.store, (s) => s.values.tendered)
   const sum = sumOf(lines)
+  const cash = cashOnly(lines)
+  const tendered = readMoney(tenderedText, cur)
   const card = filledOf(lines).some(
     (line) => methods.find((m) => m.id === line.methodId)?.typeCode === "48",
   )
@@ -796,6 +825,33 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
                 ? `Faltan ${money(due - sum, cur)}: sin todo el pago no se entrega.`
                 : `Es ${money(sum - due, cur)} más de lo que falta: anota solo lo que debía, sin el vuelto.`}
           </p>
+          {cash ? (
+            <div className="flex flex-col gap-1.5">
+              <form.AppField name="tendered">
+                {(field) => (
+                  <field.Control
+                    label="Recibí (opcional)"
+                    description="Con cuánto te pagó en efectivo: lo que sobra es su vuelto."
+                    className="max-w-52"
+                  >
+                    {(control) => (
+                      <MoneyInput
+                        control={control}
+                        currency={cur}
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+              {tendered && tendered > due ? (
+                <p className="text-sm" role="status">
+                  Su vuelto: <b className="tabular-nums">{money(tendered - due, cur)}</b>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {card ? (
             <form.AppField name="voucher">
               {(field) => (
@@ -836,10 +892,11 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
   const cur = store.currency
   const drawer = useInDrawer()
   const canConfirm = store.permissions.includes("pagos.confirmar")
+  const checkId = useId()
   const detail = useQuery({
     queryKey: ["pedido", store.id, target.id],
     queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${target.id}`)).order,
+      (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${target.id}`)).order,
   })
   const waiting = (detail.data?.payments ?? []).filter((p) => p.status === "por_confirmar")
   return (
@@ -856,12 +913,22 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
           {payment.hasPhoto ? (
             <ReceiptImage storeId={store.id} orderId={target.id} paymentId={payment.id} />
           ) : null}
+          <ReceiptCheckNote id={`${checkId}-${payment.id}`} payment={payment} currency={cur} />
+          {payment.overIfConfirmedCents > 0 ? (
+            <p className="text-sm text-warning">
+              Con este pago se cobra {money(payment.overIfConfirmedCents, cur)} más que el total: si
+              lo confirmas, queda como pago doble para revisar.
+            </p>
+          ) : null}
           {canConfirm ? (
             <Button
               type="button"
               variant="outline"
               className="self-start"
               onClick={() => drawer.go("confirmar", { pago: payment.id, luego: "entregado" })}
+              aria-describedby={
+                payment.check || payment.repeated.length ? `${checkId}-${payment.id}` : undefined
+              }
             >
               Ver y confirmar
             </Button>
@@ -876,60 +943,52 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
   )
 }
 
-/** «No se entregó»: con su motivo y cuándo va, con su franja y quién lo lleva. */
 /**
- * La regla de la tienda si la clienta no está (Configuración › Entregas): se recuerda al anotar
- * «No se entregó», con cuántas veces ya volvió este pedido (de su historia), para no contar a
- * mano. Solo informa; el envío de otro viaje no se cobra solo.
+ * «No se entregó» (decisión 7 del lienzo de Pedidos): qué pasó en la puerta, y lo que pasa con cada
+ * motivo antes de confirmar. «No estaba»: vuelve a salir el día que se elija, con su franja y quién
+ * lo lleva. «No quiso recibirlo» o «No pagó en la puerta»: vuelve a la tienda sin día, con lo que dijo
+ * la clienta, y «Que Sofi le avise» deja su pregunta de si lo quiere otro día. El cargo del viaje (si la regla de la tienda
+ * dice que lo paga la clienta) y el texto del aviso los dice el servidor antes de guardar.
  */
-function FailedTripNote({ orderId }: { orderId: string }) {
-  const { store } = useStoreContext()
-  const setup = useQuery({
-    queryKey: ["pagos-y-entregas", store.id, "entregas"],
-    queryFn: () => api<DeliverySetup>(`/api/tiendas/${store.id}/entregas`),
-  })
-  // La misma consulta que el detalle del pedido: si ya está abierto, no se vuelve a pedir.
-  const order = useQuery({
-    queryKey: ["pedido", store.id, orderId],
-    queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}`)).order,
-  })
-  if (!setup.data) return null
-  return (
-    <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm">
-      {order.data ? `${missedTripsText(missedTrips(order.data))} ` : null}
-      La regla de la tienda si la clienta no está: {FAILED_TRIP_NOTE[setup.data.failedTrip]}.
-    </p>
-  )
-}
-
 function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: () => void }) {
   const { store } = useStoreContext()
+  const cur = store.currency
   const today = storeToday(store.timeZone)
   const { slots, couriers, isPending } = useDeliveryOptions()
   const options = slotOptions(slots, target.slot)
   const action = useDeliveryAction(target.id, onClose)
+  const n = firstName(target.customerName)
+  // Por agencia, lo que no se recoge vuelve con la agencia: solo «No estaba».
+  const parcel = target.deliveryType === "ParcelService"
+  const motives = MISSED_MOTIVES.filter((m) => !parcel || m.value === "no_estaba")
   const reasonOf = (value: { choice: string; other: string }) =>
     value.choice === "otro" ? value.other.trim() : value.choice
   const form = useAppForm({
     // Quien lo lleva llega con los repartidores de la tienda: sin tocar nada, el formulario lo toma.
     defaultValues: {
+      motive: "no_estaba" as MissedMotive,
       choice: MISSED_REASONS[0] as string,
       other: "",
+      said: "",
       day: nextDay(today),
       slot: slotKey(target.slot) || NO_SLOT,
       courier: { choice: courierInitial(target, couriers), name: "" },
+      notify: true,
     },
     validators: {
       onSubmit: z
         .object({
+          motive: z.custom<MissedMotive>(),
           choice: z.string(),
           other: z.string(),
+          said: z.string(),
           day: z.string(),
           slot: z.string(),
           courier: courierShape,
+          notify: z.boolean(),
         })
         .superRefine((value, ctx) => {
+          if (value.motive !== "no_estaba") return
           if (reasonOf(value).length < 3)
             ctx.addIssue({
               code: "custom",
@@ -940,16 +999,27 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
         }),
     },
     onSubmit: async ({ value }) => {
+      const away = value.motive === "no_estaba"
       const slot = slotOf(value.slot, options)
       await action.mutateAsync({
-        path: "no-se-entrego",
+        path: "not-delivered",
         body: {
-          reason: reasonOf(value),
-          deliverOn: value.day,
-          slot: slot ? { start: slot.start, end: slot.end } : null,
-          ...courierBody(value.courier, courierInitial(target, couriers)),
+          motive: value.motive,
+          notify: value.notify,
+          ...(away
+            ? {
+                reason: reasonOf(value),
+                deliverOn: value.day,
+                slot: slot ? { start: slot.start, end: slot.end } : null,
+                ...courierBody(value.courier, courierInitial(target, couriers)),
+              }
+            : value.said.trim()
+              ? { said: value.said.trim() }
+              : {}),
         },
-        done: `Vuelve a salir ${dayName(value.day, today)}`,
+        done: away
+          ? `Vuelve a salir ${dayName(value.day, today)}`
+          : "No se entregó: vuelve a la tienda",
       })
     },
   })
@@ -957,17 +1027,26 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
     fieldMap: (key) => ({ reason: "other", deliverOn: "day" })[key],
   })
   const values = useStore(form.store, (s) => s.values)
+  const back = values.motive !== "no_estaba"
+  const preview = useNoticePreview(
+    { pedido: target.id },
+    {
+      tipo: "no_entregado",
+      motive: values.motive,
+      ...(back ? {} : { deliverOn: values.day }),
+    },
+  )
+  const trip = preview.data?.tripCents
   return (
     <ActionForm
       {...surface}
       isLoading={isPending}
       title={`No se entregó · ${target.number} ${target.customerName}`}
-      description="Vuelve a «Por salir» ese día. El stock no se mueve y nada se anula."
-      submitLabel="Guardar"
+      description="Nada se anula y lo pagado sigue pagado."
+      submitLabel={back ? "Vuelve a la tienda" : `Sale ${dayName(values.day, today)}`}
     >
       <FieldGroup>
-        <FailedTripNote orderId={target.id} />
-        <form.AppField name="choice">
+        <form.AppField name="motive">
           {(field) => (
             <field.Group legend="¿Qué pasó?">
               {(control) => (
@@ -977,28 +1056,96 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
                   invalid={control.invalid}
                   onBlur={control.onBlur}
                   value={field.state.value}
-                  onChange={(choice) => field.handleChange(choice)}
-                  options={[
-                    ...MISSED_REASONS.map((reason) => ({ value: reason, label: reason })),
-                    { value: "otro", label: "Otro motivo" },
-                  ]}
+                  onChange={(motive) => field.handleChange(motive as MissedMotive)}
+                  options={motives}
                 />
               )}
             </field.Group>
           )}
         </form.AppField>
-        {values.choice === "otro" ? (
-          <form.AppField name="other">
-            {(field) => <field.TextField label="Escribe el motivo" maxLength={300} autoFocus />}
+        <div className="flex flex-col gap-2 text-sm" aria-live="polite">
+          <FactList>
+            {back ? (
+              <FactRow label="El producto">
+                {target.courierName
+                  ? `Vuelve a la tienda con ${target.courierName}`
+                  : "Ya está en la tienda"}
+              </FactRow>
+            ) : (
+              <FactRow label="El pedido">Vuelve a «Por salir» el día que elijas</FactRow>
+            )}
+            <FactRow label="El viaje">
+              {trip !== undefined
+                ? tripText(trip, cur)
+                : preview.isError
+                  ? "Lo dice la tienda al guardar"
+                  : "Calculando…"}
+            </FactRow>
+            {back ? (
+              <FactRow label="Después">Si lo quiere otro día, «Pasar a…»; si no, se anula</FactRow>
+            ) : null}
+          </FactList>
+          {preview.data?.tripNote ? (
+            <span className="text-xs text-muted-foreground">{preview.data.tripNote}</span>
+          ) : null}
+        </div>
+        {back ? (
+          <form.AppField name="said">
+            {(field) => (
+              <field.TextField
+                label={`Lo que dijo ${n} (opcional)`}
+                description="Queda en su historia."
+                maxLength={300}
+              />
+            )}
           </form.AppField>
-        ) : null}
-        <form.AppField name="day">
-          {() => <DayField today={today} legend="¿Cuándo va?" />}
-        </form.AppField>
-        <form.AppField name="slot">{() => <SlotField options={options} />}</form.AppField>
-        <form.AppField name="courier">
-          {() => <CourierField couriers={couriers} target={target} />}
-        </form.AppField>
+        ) : (
+          <>
+            <form.AppField name="choice">
+              {(field) => (
+                <field.Group legend="¿Por qué no estaba?">
+                  {(control) => (
+                    <RadioChips
+                      aria-label="¿Por qué no estaba?"
+                      aria-describedby={control.describedBy}
+                      invalid={control.invalid}
+                      onBlur={control.onBlur}
+                      value={field.state.value}
+                      onChange={(choice) => field.handleChange(choice)}
+                      options={[
+                        ...MISSED_REASONS.map((reason) => ({ value: reason, label: reason })),
+                        { value: "otro", label: "Otro motivo" },
+                      ]}
+                    />
+                  )}
+                </field.Group>
+              )}
+            </form.AppField>
+            {values.choice === "otro" ? (
+              <form.AppField name="other">
+                {(field) => <field.TextField label="Escribe el motivo" maxLength={300} autoFocus />}
+              </form.AppField>
+            ) : null}
+            <form.AppField name="day">
+              {() => <DayField today={today} legend="¿Cuándo va?" />}
+            </form.AppField>
+            <form.AppField name="slot">{() => <SlotField options={options} />}</form.AppField>
+            <form.AppField name="courier">
+              {() => <CourierField couriers={couriers} target={target} />}
+            </form.AppField>
+          </>
+        )}
+        <div className="flex flex-col gap-2 rounded-xl border p-3">
+          <form.AppField name="notify">
+            {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
+          </form.AppField>
+          <NoticeText
+            on={values.notify}
+            text={preview.data?.text}
+            loading={preview.isFetching}
+            failed={preview.isError}
+          />
+        </div>
       </FieldGroup>
     </ActionForm>
   )
@@ -1108,7 +1255,7 @@ function MoveForm({
       const slot = slotOf(value.slot, options)
       const moved = value.day !== target.deliverOn || slotKey(slot) !== slotKey(target.slot)
       await action.mutateAsync({
-        path: "pasar-a",
+        path: "reschedule",
         body: {
           deliverOn: value.day,
           slot: slot ? { start: slot.start, end: slot.end } : null,
@@ -1127,7 +1274,7 @@ function MoveForm({
   const slot = slotOf(values.slot, options)
   const moved = values.day !== target.deliverOn || slotKey(slot) !== slotKey(target.slot)
   const preview = useNoticePreview(
-    target.id,
+    { pedido: target.id },
     moved
       ? {
           tipo: "pasar",
@@ -1140,7 +1287,7 @@ function MoveForm({
     queryKey: ["lugar", store.id, target.id, values.day, slotKey(slot)],
     queryFn: () =>
       api<Place>(
-        `/api/tiendas/${store.id}/despachos/lugar?${new URLSearchParams({
+        `/api/stores/${store.id}/dispatch/availability?${new URLSearchParams({
           dia: values.day,
           pedido: target.id,
           ...(slot ? { franja: `${slot.start}-${slot.end}` } : {}),
@@ -1273,7 +1420,7 @@ function CourierDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
       if (!("courier" in changed)) return onClose()
       const pick = changed.courier
       await action.mutateAsync({
-        path: "repartidor",
+        path: "courier",
         body: { courier: pick },
         done: pick ? "Repartidor cambiado" : "Sin repartidor",
       })
@@ -1316,7 +1463,7 @@ function NoticeDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
     },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: "avisado",
+        path: "notified",
         body: { text: value.text.trim() },
         done: "Queda como enviado por usted",
       })

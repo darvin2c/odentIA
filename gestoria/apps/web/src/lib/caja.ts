@@ -26,6 +26,13 @@ export interface CashBox {
       amountCents: number
       at: string
     }[]
+    /** Lo que trae de vuelta (no lo quiso o no pagó): al recibirlo, queda en la tienda. */
+    returning: { orderId: string; number: string; customerName: string; reason: string }[]
+    /** Lo que cobró ese día con POS y con Yape o Plin (va a la cuenta). */
+    posCents: number
+    walletCents: number
+    /** Las entregas que le quedan ese día. */
+    left: number
   }[]
   received: {
     id: string
@@ -34,6 +41,9 @@ export interface CashBox {
     expectedCents: number
     receivedCents: number
     differenceCents: number
+    posCents: number
+    walletCents: number
+    returned: { orderId: string; number: string; customerName: string }[]
     note: string | null
     receivedByName: string | null
     receivedAt: string

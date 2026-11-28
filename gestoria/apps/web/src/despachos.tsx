@@ -83,9 +83,9 @@ import {
   REP_LABELS,
   storeToday,
 } from "./lib/pedidos"
-import { pagoOf, taskOf } from "./lib/tetoca"
+import { taskOf } from "./lib/tetoca"
 import { money } from "./lib/tienda"
-import { destinationText, useOrderDrawer, useOrderDrawerBeside } from "./pedido/cajon"
+import { destinationText, extraOf, useOrderDrawer, useOrderDrawerBeside } from "./pedido/cajon"
 import { ChargeText, Photo, StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
@@ -136,7 +136,7 @@ function useBoard(
   const query = new URLSearchParams({ dia: day, ver: view, ...filters }).toString()
   return useQuery({
     queryKey: [...DISPATCH_KEY(store.id), query],
-    queryFn: () => api<DispatchBoard>(`/api/tiendas/${store.id}/despachos?${query}`),
+    queryFn: () => api<DispatchBoard>(`/api/stores/${store.id}/dispatch?${query}`),
     enabled,
     // Deslizar y volver no lo pide otra vez: cada acción lo invalida y el del centro se pone al día
     // cada minuto.
@@ -474,7 +474,7 @@ function useDelivery(d: Delivery, today: string, ghost?: () => ReactNode) {
     task,
     charge: chargeLabel(d, m),
     drag,
-    open: () => drawer.open(d.id, task?.action ?? undefined, pagoOf(d.toDo)),
+    open: () => drawer.open(d.id, task?.action ?? undefined, extraOf(d.toDo)),
   }
 }
 

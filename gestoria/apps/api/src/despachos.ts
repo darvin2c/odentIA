@@ -10,7 +10,9 @@ import {
 } from "@gestoria/db"
 import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
+import { changeOf } from "./al-recibir.js"
 import { usualCourierIn } from "./automatico.js"
+import { cashToReceiveIn } from "./caja.js"
 import type { Person } from "./cuenta.js"
 import { addDays, storeClockIn, weekdayOf } from "./hora.js"
 import { type ToDoItem, toDoIn } from "./inicio.js"
@@ -25,6 +27,7 @@ import {
   slotKey,
 } from "./libres.js"
 import {
+  backSql,
   CHARGE_OPTIONS,
   type ChargeOption,
   chargeSql,
@@ -48,6 +51,7 @@ import {
   slotOf,
   storeRow,
 } from "./pedidos.js"
+import { can } from "./permisos.js"
 import { courierNamesIn, slotLabel, storeSlotsIn } from "./repartidores.js"
 import { balancesIn, unpaidBalance } from "./saldo.js"
 import { inStore, StoreError } from "./tiendas.js"
@@ -94,11 +98,14 @@ export const mondayOf = (day: string) => addDays(day, -weekdayOf(day))
 
 /**
  * Lo que todavía sale ese día: el suyo y, hoy, también lo atrasado y lo que no tiene día. «Sale
- * hoy» de Inicio cuenta con este mismo filtro lo que Despachos muestra hoy.
+ * hoy» de Inicio cuenta con este mismo filtro lo que Despachos muestra hoy. Lo que no quiso o no
+ * pagó y vuelve a la tienda no sale: se ve el día en que no se entregó, y después espera que una
+ * persona lo pase a otro día (`backSql`).
  */
 export const dueOn = (day: SQL, today: string) => sql`(o.state in ('por_salir', 'en_camino') and (
   o.deliver_on = ${day}
-  or (${day} = ${today}::date and (o.deliver_on < ${day} or o.deliver_on is null))))`
+  or (${day} = ${today}::date and (o.deliver_on < ${day} or o.deliver_on is null)))
+  and ${backSql("o")} is null)`
 
 /** Pasó ese día, en la hora de la tienda (la novedad `action` de la historia del pedido). */
 const happenedOn = (action: string, day: SQL, timeZone: string) => sql`exists (
@@ -183,6 +190,7 @@ interface Row extends Record<string, unknown> {
   link_url: string | null
   link_expires_at: string | null
   packed_at: string | null
+  pays_with_cents: number | null
   last_action: string | null
   missed_detail: Record<string, unknown> | null
   missed_at: string | null
@@ -228,6 +236,7 @@ export async function dispatchBoard(
         to_json(o.created_at) #>> '{}' as created_at, to_json(o.held_until) #>> '{}' as held_until,
         o.link_url, to_json(o.link_expires_at) #>> '{}' as link_expires_at,
         to_json(o.packed_at) #>> '{}' as packed_at,
+        o.pays_with_cents,
         last.action as last_action,
         missed.detail as missed_detail, missed.at as missed_at, missed.day as missed_day
       from ${range}
@@ -397,6 +406,8 @@ export async function dispatchBoard(
         paymentCollection: row.payment_collection,
         /** El saldo único del pedido. */
         balance,
+        /** El vuelto que lleva: con cuánto dijo que paga y el vuelto, del saldo único. */
+        change: changeOf(row.pays_with_cents, balance.dueCents),
         /** El cobro, del saldo único: «al_recibir», «pagado» o «falta». */
         charge: row.charge,
         /** Empacado: «Se lo di a…». */
@@ -435,7 +446,7 @@ export async function dispatchBoard(
     // «La ruta de Kevin»: con un repartidor elegido, mirando un día.
     const courierId = query.rep && z.uuid().safeParse(query.rep).success ? query.rep : null
     const goingOut = deliveries.filter(
-      (d) => d.state !== "entregado" && !(d.missed && d.missed.resolved),
+      (d) => d.state !== "entregado" && !d.missed?.resolved,
     )
     const route =
       courierId && view === "dia"
@@ -490,6 +501,15 @@ export async function dispatchBoard(
       /** Cada opción de cada filtro con cuántas verías al elegirla (con lo demás puesto). */
       facets,
       route,
+      /**
+       * El cierre de cada repartidor («Recibí S/ … de Jhon»), el del día que se mira: lo mismo que
+       * Caja, con la misma operación. Son totales de dinero: solo para quien ve Caja (null para
+       * Ventas) y solo mirando un día.
+       */
+      toReceive:
+        view === "dia" && can(seat, "caja")
+          ? await cashToReceiveIn(tx, storeId, { day, today, timeZone })
+          : null,
     }
   })
 }
@@ -623,7 +643,11 @@ async function boardMissingIn(
   return out
 }
 
-/** Lo que el menú cuenta en Despachos: lo que volvió sin entregar y todavía no sale otra vez. */
+/**
+ * Lo que el menú cuenta en Despachos: lo que volvió sin entregar y todavía no sale otra vez. Lo que
+ * vuelve a la tienda porque no lo quiso o no pagó ya no es de Despachos: espera a una persona en «Te
+ * toca».
+ */
 export async function dispatchCount(appDb: Db, person: Person, storeId: string) {
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const [row] = (await tx.execute<{ n: string }>(sql`
@@ -631,7 +655,8 @@ export async function dispatchCount(appDb: Db, person: Person, storeId: string) 
       where o.store_id = ${storeId} and o.test = false and o.state = 'por_salir'
         and (select e.action from order_event e
           where e.order_id = o.id and e.action in ('salio', 'no_entregado', 'entregado')
-          order by e.seq desc limit 1) = 'no_entregado'`)) as { n: string }[]
+          order by e.seq desc limit 1) = 'no_entregado'
+        and ${backSql("o")} is null`)) as { n: string }[]
     return { missed: Number(row?.n ?? 0) }
   })
 }

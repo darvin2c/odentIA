@@ -8,10 +8,10 @@ import {
   CalendarClock,
   Check,
   PencilLine,
+  Repeat,
   RotateCcw,
   UserRound,
 } from "lucide-react"
-import { ExchangeAction } from "../cambios"
 import { OrderPageSkeleton } from "../components/skeletons/pedido"
 import { ApiError } from "../lib/api"
 import { CHANNELS, type OrderDetail, storeToday } from "../lib/pedidos"
@@ -21,7 +21,19 @@ import { ordersListSearch } from "../pedidos"
 import { StepBadge } from "../piezas"
 import { useStoreContext } from "../tiendas"
 import { correctionsOf, useOrder, useOrderDrawer } from "./cajon"
-import { Balance, Cart, Customer, Delivery, FollowUp, Links, Origin, Steps, stamp } from "./partes"
+import {
+  Balance,
+  Cart,
+  Customer,
+  Delivery,
+  FollowUp,
+  Links,
+  Origin,
+  Steps,
+  stamp,
+  TestOrderBody,
+} from "./partes"
+import { CaseBlocks, useFollowCase } from "./vuelta"
 
 /**
  * La página del pedido (lienzo de Pedidos, tablero 4; decisiones 23, 27 y 28), en
@@ -52,6 +64,15 @@ export function OrderPage() {
         />
       </div>
     )
+  // Un pedido de prueba («Probar como clienta») no es una venta: lo que lleva, sin pasos ni acciones.
+  if (order.test)
+    return (
+      <div className="flex flex-col gap-4">
+        <BackToList />
+        <PageHeader title={`Prueba ${order.number} · ${order.customerName}`} />
+        <TestOrderBody order={order} />
+      </div>
+    )
   return <OrderView order={order} />
 }
 
@@ -78,6 +99,7 @@ const ICONS: Partial<Record<OrderAction, typeof Ban>> = {
   anular: Ban,
   no_entregado: RotateCcw,
   entregado: Check,
+  pedir_vuelta: Repeat,
 }
 
 function OrderView({ order }: { order: OrderDetail }) {
@@ -87,18 +109,23 @@ function OrderView({ order }: { order: OrderDetail }) {
   const cur = store.currency
   const today = storeToday(store.timeZone)
   const task = order.toDo ? taskOf(order.toDo, (c) => money(c, cur), today) : null
+  // El caso del pedido, para decir su paso siguiente cuando no le toca nada a quien mira.
+  const followCase = useFollowCase(order)
   const corrections = correctionsOf(order, can)
   const { balance } = order
   const left = (
     <>
+      <CaseBlocks order={order} />
       <Cart order={order} />
       {order.state !== "anulado" ? (
-        <Balance order={order} onUndo={(pago) => drawer.open(order.id, "deshacer", { pago })} />
+        <Balance
+          order={order}
+          onUndo={(pago) => drawer.open(order.id, "deshacer", { pago })}
+          onWaive={(cargo) => drawer.open(order.id, "perdonar", { cargo })}
+          onRefund={() => drawer.open(order.id, "devolucion")}
+        />
       ) : null}
       <Delivery order={order} />
-      {order.state === "entregado" && order.returnable.length > 0 && can("ventas.atender") ? (
-        <ExchangeAction order={order} />
-      ) : null}
     </>
   )
   const extras = (
@@ -129,6 +156,7 @@ function OrderView({ order }: { order: OrderDetail }) {
           </span>
           <StepBadge step={order.step} />
           {order.test ? <Badge variant="outline">Prueba</Badge> : null}
+          {order.origin.kind === "campana" ? <Badge variant="secondary">Campaña</Badge> : null}
           {order.step === "anulado" ? null : balance.paid ? (
             <Badge variant="success">Pagado</Badge>
           ) : balance.dueCents > 0 && (order.step !== "por_pagar" || balance.confirmedCents > 0) ? (
@@ -154,14 +182,14 @@ function OrderView({ order }: { order: OrderDetail }) {
             <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
           )}
           <span>
-            <b>{task ? "Te toca" : followText(order).label}: </b>
-            {task ? task.text : followText(order).text}
+            <b>{task ? "Te toca" : followText(order, followCase).label}: </b>
+            {task ? task.text : followText(order, followCase).text}
           </span>
         </span>
         {task ? (
           <Button
             className="min-h-11 shrink-0 self-start sm:min-h-10 sm:self-auto"
-            onClick={() => drawer.open(order.id, task.action ?? undefined)}
+            onClick={() => order.toDo && drawer.openItem(order.toDo, task.action ?? undefined)}
           >
             {task.button}
           </Button>

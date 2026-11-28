@@ -21,7 +21,7 @@ const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
-const API = `http://127.0.0.1:${API_PORT}/api/tiendas/${STORE_ID}`
+const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -106,23 +106,23 @@ async function fromMenu(page: Page, number: string, item: string) {
 
 test.beforeAll(async () => {
   await as("rosa")
-  await send("PATCH", "/franjas", { slots: [MORNING, AFTERNOON] })
+  await send("PATCH", "/time-slots", { slots: [MORNING, AFTERNOON] })
   setup.efectivo = (
-    await send("POST", "/medios-de-pago", {
+    await send("POST", "/payment-methods", {
       name: "Efectivo en la puerta",
       typeCode: "10",
       collection: "al_recibir",
     })
   ).method.id
   setup.yape = (
-    await send("POST", "/medios-de-pago", {
+    await send("POST", "/payment-methods", {
       name: "Yape a la tienda",
       typeCode: "68",
       collection: "comprobante",
     })
   ).method.id
   setup.reparto = (
-    await send("POST", "/formas-de-entrega", {
+    await send("POST", "/delivery-methods", {
       name: "Reparto propio",
       type: "DeliveryModeOwnFleet",
       cost: "fijo",
@@ -131,19 +131,19 @@ test.beforeAll(async () => {
     })
   ).method.id
   const product = (
-    await send("POST", "/productos", {
+    await send("POST", "/products", {
       name: "Botín de cuero",
       listPriceCents: 15900,
       options: [{ name: "Talla", values: ["40"] }],
     })
   ).product.id as string
-  setup.variant = (await send("GET", `/productos/${product}`)).product.variants[0].id
-  await send("POST", `/variantes/${setup.variant}/movimientos`, { kind: "entrada", quantity: 5 })
-  setup.today = (await send("GET", "/despachos")).today
+  setup.variant = (await send("GET", `/products/${product}`)).product.variants[0].id
+  await send("POST", `/variants/${setup.variant}/movements`, { kind: "entrada", quantity: 5 })
+  setup.today = (await send("GET", "/dispatch")).today
   // Botín S/ 159 + envío S/ 10 = S/ 169, en efectivo al recibir.
   const make = async (customerName: string) => {
     const order = (
-      await send("POST", "/pedidos", {
+      await send("POST", "/orders", {
         customerName,
         customerPhone: "+51 987 654 321",
         channel: "whatsapp",
@@ -159,17 +159,17 @@ test.beforeAll(async () => {
   orders.jorge = await make("Jorge Salinas")
   orders.valeria = await make("Valeria Soto")
   orders.ana = await make("Ana Torres")
-  await send("POST", `/pedidos/${orders.jorge.id}/pasar-a`, {
+  await send("POST", `/orders/${orders.jorge.id}/reschedule`, {
     deliverOn: setup.today,
     slot: MORNING,
     courier: { name: "Kevin" },
   })
-  await send("POST", `/pedidos/${orders.jorge.id}/salio`, {})
-  await send("POST", `/pedidos/${orders.jorge.id}/no-se-entrego`, {
+  await send("POST", `/orders/${orders.jorge.id}/shipped`, {})
+  await send("POST", `/orders/${orders.jorge.id}/not-delivered`, {
     reason: "No contestó",
     deliverOn: setup.today,
   })
-  await send("POST", `/pedidos/${orders.valeria.id}/pasar-a`, {
+  await send("POST", `/orders/${orders.valeria.id}/reschedule`, {
     deliverOn: setup.today,
     slot: AFTERNOON,
     courier: { name: "Kevin" },
@@ -178,7 +178,7 @@ test.beforeAll(async () => {
   orders.fatima = {
     ...(await (async () => {
       const order = (
-        await send("POST", "/pedidos", {
+        await send("POST", "/orders", {
           customerName: "Fátima Rojas",
           customerPhone: "+51 987 654 322",
           channel: "whatsapp",
@@ -196,18 +196,18 @@ test.beforeAll(async () => {
   const receipt = new FormData()
   receipt.set("amountCents", "16900")
   receipt.set("methodId", setup.yape)
-  await send("POST", `/pedidos/${orders.ana.id}/comprobante`, receipt)
+  await send("POST", `/orders/${orders.ana.id}/receipt`, receipt)
 })
 
 test.afterAll(async () => {
   await as("rosa")
-  await send("POST", `/pedidos/${orders.jorge.id}/anular`, { reason: "Fin del recorrido" })
-  await send("POST", `/pedidos/${orders.fatima.id}/anular`, { reason: "Fin del recorrido" })
+  await send("POST", `/orders/${orders.jorge.id}/cancel`, { reason: "Fin del recorrido" })
+  await send("POST", `/orders/${orders.fatima.id}/cancel`, { reason: "Fin del recorrido" })
   // Las franjas, los medios y el reparto se quitan: los demás recorridos arman los suyos.
-  await send("PATCH", "/franjas", { slots: [] })
+  await send("PATCH", "/time-slots", { slots: [] })
   for (const id of [setup.efectivo, setup.yape])
-    await send("PATCH", `/medios-de-pago/${id}`, { isActive: false })
-  await send("PATCH", `/formas-de-entrega/${setup.reparto}`, { isActive: false })
+    await send("PATCH", `/payment-methods/${id}`, { isActive: false })
+  await send("PATCH", `/delivery-methods/${setup.reparto}`, { isActive: false })
 })
 
 test("el día: lo que no se entregó primero, cada franja, la tira de etapas y la ruta de Kevin", async ({
@@ -380,18 +380,20 @@ test("«Salió», «Cobrar y entregar» y «Recibí» en Caja, con la diferencia
   await page.setViewportSize(PHONE)
   await noSideScroll(page)
   await shot(page, "caja-por-recibir-telefono")
-  await kevin.getByRole("button", { name: "Recibí S/ 169" }).click()
+  await kevin.getByRole("button", { name: "Recibir S/ 169" }).click()
   // Lo recibido no se deshace: siempre en un cajón aparte, nunca en la columna.
-  const receive = page.getByRole("dialog", { name: "Recibí de Kevin" })
-  await expect(receive.getByLabel("¿Cuánto recibiste?")).toHaveValue("169")
-  await receive.getByLabel("¿Cuánto recibiste?").fill("160")
-  await expect(receive.getByText("Faltan S/ 9.")).toBeVisible()
-  await receive.getByRole("button", { name: "Recibí S/ 160" }).click()
-  await expect(receive.getByText("Escribe por qué no cuadra")).toBeVisible()
-  await receive.getByLabel("¿Por qué no cuadra?").fill("Faltó el vuelto")
+  const receive = page.getByRole("dialog", { name: "Recibir la plata de Kevin" })
+  await expect(receive.getByLabel("Contaste")).toHaveValue("169")
+  await receive.getByLabel("Contaste").fill("160")
+  await expect(receive.getByText(/Faltan S\/\s9 frente a lo que cobró en efectivo\./)).toBeVisible()
+  // Sin motivo no se recibe: nadie lo elige por la persona.
+  await receive.getByRole("button", { name: "Recibí S/ 160 · faltan S/ 9" }).click()
+  await expect(receive.getByText("Elige por qué no cuadra")).toBeVisible()
+  await receive.getByRole("radio", { name: "Otro motivo" }).click()
+  await receive.getByLabel("Escribe el motivo").fill("Faltó el vuelto")
   await noSideScroll(page)
   await shot(page, "caja-recibi-telefono")
-  await receive.getByRole("button", { name: "Recibí S/ 160" }).click()
+  await receive.getByRole("button", { name: "Recibí S/ 160 · faltan S/ 9" }).click()
   await expect(receive).toHaveCount(0)
   await expect(page.getByText("Kevin · te entrega")).toHaveCount(0)
   const received = page.getByRole("region", { name: "Recibido" })

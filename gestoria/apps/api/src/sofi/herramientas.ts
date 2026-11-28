@@ -1,4 +1,5 @@
 import {
+  argosBrief,
   type ConsentState,
   conversation,
   conversationMessage,
@@ -9,6 +10,8 @@ import {
   orderPayment,
   product,
   productLink,
+  productPhoto,
+  productQuestion,
   productVariant,
   saleOrder,
   saleOrderLine,
@@ -16,10 +19,20 @@ import {
   storeDeliveryMethod,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import { countConversation } from "../acuerdo.js"
 import { SOFI_ACTOR, withAgent } from "../agente.js"
+import {
+  type OnDeliveryCheck,
+  type OnDeliveryFacts,
+  type OnDeliveryPolicy,
+  onDeliveryPolicyIn,
+  onDeliveryWaysIn,
+  onDeliveryWords,
+} from "../al-recibir.js"
+import { fitWordsIn } from "../aprende.js"
+import type { Storage } from "../archivos.js"
 import { conversationFichasIn, shownCustomerId } from "../clientes.js"
 import { COLLECTION_RANK } from "../configuracion.js"
 import { fractionDigits, formatMoney as intlMoney } from "../dinero.js"
@@ -35,9 +48,11 @@ import {
 } from "../entregas.js"
 import { momentWords } from "../hora.js"
 import { LINK_REVOKED } from "../link-de-pago.js"
+import { sofiMediaIn } from "../medios.js"
 import { chargesOrders, linkStateIn } from "../pasarela.js"
 import {
   addReceiptIn,
+  advanceDue,
   cancelOrderIn,
   createOrderIn,
   createPaymentLinkWith,
@@ -49,11 +64,24 @@ import {
   variantPrices,
 } from "../pedidos.js"
 import { familyIn, lastConsentIn } from "../perfil.js"
-import { autoUnitCents, type Quote } from "../precio.js"
+import { autoUnitCents, floorOf, type Quote } from "../precio.js"
+import { addQuestionIn } from "../preguntas.js"
 import { chargingPaymentsIn } from "../primeros-pasos.js"
 import { type Balance, balanceIn, balancesIn } from "../saldo.js"
 import { availableOf, heldIn } from "../separar.js"
 import { StoreError } from "../tiendas.js"
+import {
+  addToTopic,
+  deliveredLinesIn,
+  noteComplaint,
+  orderOf,
+  RETURN_DESCRIPTIONS,
+  RETURN_SCHEMAS,
+  readPolicy,
+  requestReturn,
+} from "./cambios.js"
+import { type SofiProductFacts, sofiFactsIn } from "./ficha.js"
+import { lastReceiptPhotoIn } from "./fotos.js"
 import type { ToolDef } from "./modelo.js"
 import {
   type AgentChoices,
@@ -62,6 +90,7 @@ import {
   offerKindsOf,
   offerNotAllowed,
 } from "./opciones.js"
+import { ToolProblem } from "./problema.js"
 import { amountsIn, percentsIn } from "./revisar.js"
 import { noteGapIn } from "./saber.js"
 
@@ -77,6 +106,8 @@ import { noteGapIn } from "./saber.js"
  * - Su oferta (lienzo «gestorIA como odentIA», tablero 21): una sola por conversación, sin
  *   mejorarla si la clienta insiste, siempre a cambio de pagar en el plazo que le dijo y nunca con
  *   pago al recibir (`offerProblem`). Vencido el plazo, no la renueva sola.
+ * - Con un encargo de Argos vigente, el producto del encargo no baja de lo más bajo que dice el
+ *   encargo (`briefFloorProblem`), además del mínimo de la tienda: Sofi no mejora la oferta.
  *
  * Lo que devuelven es JSON en palabras del cliente, con los importes ya escritos en la moneda de
  * la tienda: el modelo los repite tal cual. Cada importe y porcentaje que muestran queda anotado
@@ -113,6 +144,41 @@ export interface TurnTrace {
   withheld: Withheld | null
   /** Pidió la baja de promociones: la respuesta es esta frase fija, y nada más. */
   optOut: string | null
+  /** Lo que pasó a una persona como un tema (un cambio, una devolución, un reclamo), sin callarse. */
+  topic: string | null
+  /** La horma aprobada de lo que buscó (`aprende.ts`): si la dijo, lo dice «Por qué». */
+  fits: { name: string; words: string }[]
+  /** Las fotos y el video que manda con su respuesta (`mandar_foto`). */
+  media: SentMedia[]
+  /** Los pedidos que anotó en este turno: van como tarjeta con su respuesta. */
+  orders: string[]
+  /** Lo que no supo y dejó a la tienda (`anotar_pregunta`). */
+  questions: { productId: string; product: string; question: string }[]
+  /**
+   * De dónde puede salir lo que dice («Qué usó Sofi» de la prueba): lo que leyó de la ficha, con
+   * las palabras que lo delatan en su respuesta. Lo que de verdad usó se mira al final
+   * (`usedIn`), contra lo que escribió.
+   */
+  facts: UsedFact[]
+}
+
+/** Una foto o un video que Sofi manda en su respuesta: lo que la clienta ve en el chat. */
+export interface SentMedia {
+  kind: "foto" | "video"
+  id: string
+  productId: string
+  product: string
+  /** El color de la foto, como está en la ficha; null si es de todo el producto. */
+  color: string | null
+  label: string | null
+}
+
+/** Un dato de la ficha que Sofi leyó, con dónde se completa (`target`, como en «Qué le falta»). */
+export interface UsedFact {
+  label: string
+  target: string
+  /** Las palabras que tienen que estar en su respuesta para contarlo como usado; vacío: siempre. */
+  words: string[]
 }
 
 export function newTrace(): TurnTrace {
@@ -123,12 +189,44 @@ export function newTrace(): TurnTrace {
     quotes: new Map(),
     handoff: null,
     offers: [],
+    media: [],
+    orders: [],
+    questions: [],
+    facts: [],
     refused: [],
     read: [],
     gap: null,
     withheld: null,
     optOut: null,
+    topic: null,
+    fits: [],
   }
+}
+
+/** Un texto en palabras sueltas, sin tildes ni signos, con un espacio a cada lado. */
+const spaced = (text: string) =>
+  ` ${plain(text)
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()} `
+
+/**
+ * Lo que usó de la ficha para responder: lo que leyó y está en lo que escribió (palabra por
+ * palabra, sin tildes). No le pregunta al modelo: sale de lo que corrió y de lo que dijo.
+ */
+export function usedIn(
+  trace: Pick<TurnTrace, "facts">,
+  reply: string,
+): { label: string; target: string }[] {
+  const said = spaced(reply)
+  const seen = new Set<string>()
+  const used: { label: string; target: string }[] = []
+  for (const fact of trace.facts) {
+    if (seen.has(fact.label)) continue
+    if (!fact.words.every((word) => said.includes(spaced(word)))) continue
+    seen.add(fact.label)
+    used.push({ label: fact.label, target: fact.target })
+  }
+  return used.slice(0, 10)
 }
 
 /**
@@ -165,6 +263,50 @@ export interface SofiOffer {
  * - Vencido el plazo que le dijo, la oferta no se renueva sola.
  * - Ofrece una sola vez: si la clienta insiste, no cede más que lo que ya le ofreció.
  */
+/**
+ * Si la cotización deja el producto del encargo vigente bajo lo más bajo del encargo (o lo regala),
+ * lo que Sofi tiene que corregir; null si no hay encargo o si cumple. El mínimo de la tienda lo
+ * mira `quote` de `precio.ts`, como siempre.
+ */
+async function briefFloorProblem(
+  tx: Db,
+  ctx: SofiToolContext,
+  input: OrderInput,
+  lines: { unitCents: number; gift: boolean }[],
+): Promise<string | null> {
+  if (!ctx.briefId) return null
+  const [brief] = await tx
+    .select({ offer: argosBrief.offer })
+    .from(argosBrief)
+    .where(and(eq(argosBrief.id, ctx.briefId), eq(argosBrief.storeId, ctx.storeId)))
+  const floor = brief?.offer.floorCents
+  if (!brief || floor === undefined) return null
+  const variantIds = [
+    ...new Set([
+      ...input.lines.map((l) => l.variantId),
+      ...(brief.offer.variantId ? [brief.offer.variantId] : []),
+    ]),
+  ]
+  const productOf = new Map(
+    (
+      await tx
+        .select({ id: productVariant.id, productId: productVariant.productId })
+        .from(productVariant)
+        .where(and(eq(productVariant.storeId, ctx.storeId), inArray(productVariant.id, variantIds)))
+    ).map((v) => [v.id, v.productId]),
+  )
+  const productId =
+    brief.offer.productId ?? (brief.offer.variantId ? productOf.get(brief.offer.variantId) : null)
+  if (!productId) return null
+  const below = input.lines.some((line, i) => {
+    if (productOf.get(line.variantId) !== productId) return false
+    const priced = lines[i]
+    return !priced || priced.gift || priced.unitCents < floor
+  })
+  if (!below) return null
+  return `El encargo de esta campaña no deja ese producto bajo ${formatMoney(floor, ctx.currency)} ni de regalo: no mejores la oferta. Cotízalo a ese precio o más.`
+}
+
 export function offerProblem(
   offer: SofiOffer | null,
   now: Date,
@@ -204,6 +346,8 @@ const OBJECTIONS = [
   // «¿me lo bajas?», «bájale»; no «caña baja».
   /\bbaj(as|ar|arme|ame|amelo|amela|ale|arias)\b/,
   /mas barat|mas economic|ultimo precio|precio final|mejor precio|buen precio|cuanto menos/,
+  // «¿Me haces precio?» es pedir rebaja (la sugerencia de «Probar como clienta»), no preguntarlo.
+  /\b(me|nos) (haces|harias|hace|haria) (un )?precio\b|\bhazme (un )?precio\b/,
   /\b(dejas|deja|dejarias|das|darias|pones) (en|a) \d/,
   /\b(un poco|algo|un toque) menos\b/,
   // Pedir el envío gratis, no preguntar si lo es («¿el envío es gratis?»).
@@ -283,6 +427,11 @@ export function bargainProblem(
 
 export interface SofiToolContext {
   appDb: Db
+  /**
+   * La base del sistema (su dueño): arma el pedido del cambio que Sofi aprobó sola, justo después
+   * de su transacción (la base no la deja a ella). Sin ella (pruebas), lo arma la vuelta.
+   */
+  systemDb?: Db
   storeId: string
   conversationId: string
   /** La conversación de prueba: sus pedidos son de prueba. */
@@ -300,12 +449,21 @@ export interface SofiToolContext {
   offer: SofiOffer | null
   /** Hasta cuándo vale lo que ofrezca ahora: el plazo de su oferta, o 24 horas desde ahora. */
   offerDeadline: Date
+  /** Dónde están las fotos y los videos (ADR 0236); sin él, elige la foto y no la firma. */
+  storage?: Storage | null
   /** Lo que la conversación tiene para negociar (`bargainOf`). */
   bargain: Bargain
   /** Lo que eligió la tienda (`opciones.ts`). */
   choices: AgentChoices
   /** «Lo que sabe»: su número corto («p1») y la respuesta, que lee con leer_lo_que_sabe. */
   answers: { ref: string; id: string; question: string; answer: string }[]
+  /** El último mensaje de la clienta: el que se suma a un tema si pregunta por él. */
+  lastCustomerMessageId?: string | null
+  /**
+   * El encargo de Argos vigente en esta conversación (`encargo.ts`): el pedido que arme lo lleva,
+   * para medir la campaña. Null si no hay.
+   */
+  briefId: string | null
   trace: TurnTrace
 }
 
@@ -370,6 +528,11 @@ const orderSchema = quoteSchema.extend({
     .max(20)
     .optional()
     .describe("Por agencia: el DNI de quien recoge (8 números) o su carné de extranjería"),
+  paga_con: amount
+    .optional()
+    .describe(
+      "Solo si paga al recibir en efectivo: con cuánto dijo que paga («con un billete de 200»), para que el repartidor lleve su vuelto",
+    ),
 })
 
 /** Lo que dijo la clienta, copiado tal cual de su mensaje: así se sabe de dónde salió. */
@@ -389,8 +552,16 @@ const SCHEMAS = {
   link_de_pago: z.object({ pedido: z.string().describe("El número del pedido, como «0143»") }),
   anotar_pago: z.object({
     pedido: z.string(),
-    monto: amount.describe("El monto que se ve en la captura"),
+    monto: amount
+      .optional()
+      .describe(
+        "El monto que dijo la clienta o que se ve en la captura. Si no lo dijo, no lo pongas: se anota lo que falta cobrar",
+      ),
     operacion: z.string().max(60).optional().describe("El número de operación de la captura"),
+    con_la_foto: z
+      .boolean()
+      .optional()
+      .describe("true si la clienta mandó la captura en foto (la nota de la tienda lo dice)"),
   }),
   ver_envio: z.object({
     distrito: z
@@ -425,11 +596,33 @@ const SCHEMAS = {
       .max(5)
       .describe("Los números de las preguntas de LO QUE SABE que necesitas, como «p3»"),
   }),
+  mandar_foto: z.object({
+    producto_id: z.string().describe("El producto_id que devolvió buscar_productos"),
+    color: z
+      .string()
+      .max(30)
+      .optional()
+      .describe("El color que pidió la clienta, como sale en colores; sin él, la de portada"),
+    video: z
+      .boolean()
+      .optional()
+      .describe("true si pide verla puesta o en video: manda el video en vez de la foto"),
+  }),
+  anotar_pregunta: z.object({
+    producto_id: z.string().describe("El producto_id del que pregunta"),
+    pregunta: z
+      .string()
+      .trim()
+      .min(3)
+      .max(300)
+      .describe("Lo que preguntó la clienta, corto y claro, como una pregunta"),
+  }),
   anotar_permiso: z.object({
     respuesta: z.enum(["si", "no"]).describe("Lo que contestó: si (quiere que le avises) o no"),
     cita: quoteText,
   }),
   anotar_baja: z.object({ cita: quoteText }),
+  ...RETURN_SCHEMAS,
 } as const
 
 export type SofiToolName = keyof typeof SCHEMAS
@@ -440,24 +633,29 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
   cotizar:
     "Calcula el total de una compra con las reglas de la tienda: precio, promoción o precio por cantidad, envío y lo que negocies. Si pides algo bajo el mínimo, más de lo que se puede ceder o más de lo que ya ofreciste, te dice que no. Con un precio negociado te da el plazo exacto para pagarlo. Úsala antes de dar un total o una oferta.",
   armar_pedido:
-    "Anota el pedido cuando el cliente confirmó el resumen. Necesita la misma cotización que ya le mostraste. El precio negociado vale hasta la hora que le dijiste.",
+    "Anota el pedido cuando el cliente confirmó el resumen. Necesita la misma cotización que ya le mostraste. El precio negociado vale hasta la hora que le dijiste. Si paga al recibir en efectivo, va con paga_con.",
   link_de_pago:
     "Crea el link de pago del pedido (primera forma de cobro). Si la tienda no tiene link, te lo dice.",
   anotar_pago:
-    "Anota la captura de un pago (Yape o transferencia) con el monto y el número de operación. Queda por confirmar: una persona del equipo lo revisa. Nunca lo das por pagado.",
+    "Anota la captura de un pago (Yape o transferencia) con el monto y el número de operación, y con la foto si la mandó. Queda por confirmar: una persona del equipo lo revisa. Nunca lo das por pagado.",
   ver_envio:
     "Lo que cuesta el envío y cuándo llega. A un distrito de Lima o del Callao: su zona, el precio, el día, la franja, si se paga al recibir, cuánto le falta para el envío gratis y qué pasa si no hay nadie para recibir. A una ciudad de provincia: el envío por agencia, con sus agencias, quién paga el flete y lo que hay que pedirle. Con lineas, el precio es el de su compra. Úsala cuando pregunten por el envío o antes de cotizar.",
   ver_pedidos: "Los pedidos de esta conversación, con su estado y su total.",
   avisar_cuando_vuelva:
     "Anota que el cliente quiere que le avises cuando vuelva una variante agotada.",
   pasar_a_persona:
-    "Pasa la conversación a una persona del equipo: cuando no sabes, hay un reclamo, una devolución o un cambio, el cliente lo pide, o lo que la tienda agregó en CUÁNDO PASAS EL CHAT. Si es porque no sabes, escribe la pregunta: la tienda la verá para responderla una vez.",
+    "Pasa la conversación entera a una persona del equipo: cuando no sabes algo que no es de un producto, el cliente lo pide, o lo que la tienda agregó en CUÁNDO PASAS EL CHAT. Un cambio, una devolución o un reclamo no: van como un tema (pedir_cambio, anotar_reclamo) y sigues contestando. Si es porque no sabes, escribe la pregunta: la tienda la verá para responderla una vez.",
+  mandar_foto:
+    "Manda con tu respuesta la foto del color que pide la clienta (la que eligió la tienda para ese color) o, con video: true, el video del producto cuando pide verla puesta. Úsala cuando hablas de un color o te piden verlo.",
+  anotar_pregunta:
+    "Deja a la tienda una pregunta de un producto que la ficha no responde (ni datos ni preguntas_respondidas). Después dices «No lo tengo confirmado. Le pregunto a la tienda y te escribo» y sigues vendiendo. Nunca inventes la respuesta ni prometas una hora.",
   leer_lo_que_sabe:
     "Lee la respuesta que escribió la tienda a una o más preguntas de LO QUE SABE. Úsala antes de responder algo de la tienda que no sale del catálogo: horario, cambios, cuidados, dónde están.",
   anotar_permiso:
     "Anota lo que contestó cuando le preguntaste si quiere que le avises cuando llegue algo en su talla o algo nuevo: si o no, con sus palabras tal cual. También si después de una baja escribe que quiere promociones otra vez.",
   anotar_baja:
     "Anota que pidió que no le escriban más promociones, con sus palabras tal cual. Solo si lo pidió claro; si dudas, no la uses. Te devuelve la frase que le respondes.",
+  ...RETURN_DESCRIPTIONS,
 }
 
 function jsonSchema(schema: z.ZodType): Record<string, unknown> {
@@ -588,7 +786,8 @@ function parcelFacts(method: DeliveryRow, money: (cents: number) => string) {
           : money(carry),
     flete: freightWords(method, freightCents > 0 ? money(freightCents) : null),
     ...(method.eta ? { llega: method.eta } : {}),
-    pago_al_recibir: method.acceptsPayOnDelivery ? "sí" : "no: paga antes",
+    // Por agencia, nunca (decisión 10 del lienzo de Pedidos): gestorIA no puede seguir ese cobro.
+    pago_al_recibir: "no: por agencia se paga antes de salir",
     para_anotarlo: PARCEL_ASK,
   }
 }
@@ -645,15 +844,6 @@ function parcelAddress(method: DeliveryRow, args: z.infer<typeof orderSchema>): 
     0,
     300,
   )
-}
-
-class ToolProblem extends Error {
-  constructor(
-    message: string,
-    public readonly code = "NO_SE_PUEDE",
-  ) {
-    super(message)
-  }
 }
 
 /** La clave de una cotización: lo que cambia el precio, en orden. El medio de pago no. */
@@ -779,7 +969,8 @@ async function sameOrderIn(
     (o) =>
       (o.state === "por_pagar" ||
         (o.state === "por_salir" && o.paymentCollection === "al_recibir")) &&
-      o.totalCents === quote.totalCents &&
+      // Con su saldo a favor, lo que paga es menos que la cotización: el pedido es el mismo.
+      o.totalCents + o.creditCents === quote.totalCents &&
       o.deliveryCents === quote.deliveryCents &&
       o.deliveryMethodId === input.deliveryMethodId &&
       (o.deliveryZone ?? null) === (input.zone ?? null) &&
@@ -819,13 +1010,6 @@ async function sameOrderIn(
   )
 }
 
-async function orderOf(tx: Db, ctx: SofiToolContext, pedido: string) {
-  const number = Number.parseInt(pedido.replace(/\D/g, ""), 10)
-  const found = (await conversationOrders(tx, ctx)).find((o) => o.number === number)
-  if (!found) throw new ToolProblem(`El pedido ${pedido} no es de esta conversación`, "NO_ES_SUYO")
-  return found
-}
-
 /**
  * El estado de un pedido como lo lee Sofi. Uno que se paga al recibir empieza «por salir» sin
  * pago: nunca se dice pagado. Con su saldo (`saldo.ts`), «pagado» solo si no falta nada y todo
@@ -858,6 +1042,61 @@ export function stateWords(
     anulado: "anulado",
   }
   return words[order.state] ?? order.state
+}
+
+/**
+ * Anota lo que Sofi leyó de una ficha, para decir después de dónde salió su respuesta: cada dato
+ * del rubro, cada pregunta respondida, el estado y el stock de cada variante.
+ */
+function noteFacts(
+  ctx: SofiToolContext,
+  ficha: SofiProductFacts,
+  variants: { variantName: string; stock: number; optionValues: string[] }[],
+) {
+  const words = (text: string) =>
+    plain(text)
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2 && !STOP.has(w))
+  // Un dato sin palabras propias (solo números o unidades) no se puede reconocer en lo que
+  // escribió: no se dice que lo usó.
+  for (const { dato, valor, clave } of ficha.datos) {
+    const found = words(valor).slice(0, 2)
+    if (found.length)
+      ctx.trace.facts.push({
+        label: `${dato}: ${valor.length > 34 ? `${valor.slice(0, 33)}…` : valor.toLowerCase()}`,
+        // «Completar» lleva a ese dato de la ficha (`#dato-<clave>`, `anchorOf`).
+        target: `dato:${clave}`,
+        words: found,
+      })
+  }
+  for (const { pregunta, respuesta } of ficha.preguntas_respondidas) {
+    const found = words(respuesta).slice(0, 3)
+    if (found.length)
+      ctx.trace.facts.push({
+        label: `Pregunta respondida: ${pregunta}`,
+        target: "preguntas",
+        words: found,
+      })
+  }
+  // El estado se reconoce por lo que dice Sofi en cada uno (las frases de `statusWords`).
+  const said = ficha.estado
+    ? (
+        [
+          ["Por encargo", "Estado: por encargo", "consigo"],
+          ["Con cupo", "Estado: con cupo por día", "por dia"],
+          ["Preventa", "Estado: preventa", "llega"],
+          ["Liquidación", "Estado: liquidación", "liquidacion"],
+        ] as const
+      ).find(([start]) => ficha.estado!.startsWith(start))
+    : undefined
+  if (said) ctx.trace.facts.push({ label: said[1], target: "estado", words: [said[2]] })
+  for (const v of variants)
+    if (v.optionValues.length)
+      ctx.trace.facts.push({
+        label: `Stock ${v.optionValues.join(" ")}: ${v.stock}`,
+        target: "stock",
+        words: [...v.optionValues, String(v.stock)],
+      })
 }
 
 async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.buscar_productos>) {
@@ -908,45 +1147,73 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.buscar_
         ),
       )
     const nameOf = new Map(products.map((p) => [p.id, p.name]))
+    // Cómo calza, solo si una persona lo aprobó en «Lo que aprendió»: la frase es fija del servidor.
+    const fits = await fitWordsIn(
+      tx,
+      ctx.storeId,
+      chosen.map((p) => p.id),
+    )
+    const facts = await sofiFactsIn(
+      tx,
+      ctx.storeId,
+      chosen.map((p) => p.id),
+    )
     const money = (cents: number) => {
       ctx.trace.amounts.add(cents)
       return formatMoney(cents, ctx.currency)
     }
     const fromPrice = (id: string) => {
       const own = byProduct.get(id) ?? []
-      const inStock = own.filter((v) => v.stock > 0)
+      const inStock = own.filter((v) => v.stock > 0 || v.sellsWithoutStock)
       const prices = (inStock.length ? inStock : own).map((v) => autoUnitCents(v.pricing, 1))
       if (prices.length === 0) return null
       const low = Math.min(...prices)
       return { low, varies: prices.some((p) => p !== low), inStock: inStock.length > 0 }
     }
-    const related = (id: string, kind: "parecido" | "combina") =>
-      links
-        .filter((l) => l.kind === kind && (l.a === id || l.b === id))
-        .map((l) => (l.a === id ? l.b : l.a))
-        .map((other) => ({ other, price: fromPrice(other) }))
-        // Nunca algo sin stock (tablero 8).
-        .filter((r) => r.price?.inStock && nameOf.has(r.other))
-        .map((r) => ({
-          producto_id: r.other,
-          nombre: nameOf.get(r.other)!,
-          precio: `${r.price!.varies ? "desde " : ""}${money(r.price!.low)}`,
-        }))
+    const related = (id: string, kind: "parecido" | "combina") => {
+      const own = fromPrice(id)
+      return (
+        links
+          .filter((l) => l.kind === kind && (l.a === id || l.b === id))
+          .map((l) => (l.a === id ? l.b : l.a))
+          .map((other) => ({ other, price: fromPrice(other) }))
+          // Nunca algo sin stock (tablero 8).
+          .filter((r) => r.price?.inStock && nameOf.has(r.other))
+          // «Algo más barato» lo es de verdad: su precio de venta de hoy (`autoUnitCents`, con
+          // su promoción) es menor. El vínculo vale en los dos sentidos; desde el más barato,
+          // el otro no se ofrece como más barato.
+          .filter((r) => kind !== "parecido" || (own !== null && r.price!.low < own.low))
+          .map((r) => ({
+            producto_id: r.other,
+            nombre: nameOf.get(r.other)!,
+            precio: `${r.price!.varies ? "desde " : ""}${money(r.price!.low)}`,
+          }))
+      )
+    }
     return {
       productos: chosen.map((p) => {
         const own = byProduct.get(p.id) ?? []
         const first = own[0]!
         const price = fromPrice(p.id)!
-        if (first.pricing.percentOff) ctx.trace.percents.add(first.pricing.percentOff)
+        const ficha = facts.get(p.id)
+        if (ficha) noteFacts(ctx, ficha, own)
+        // La promoción puede ser de un color o de una talla: cuenta la de cada variante.
+        for (const v of own) if (v.pricing.percentOff) ctx.trace.percents.add(v.pricing.percentOff)
+        const promoted = own.filter((v) => v.promotion)
+        const wholeProduct =
+          promoted.length === own.length && new Set(promoted.map((v) => v.promotion)).size === 1
         // Lo que dice la descripción («100 % cuero») también se puede repetir.
         for (const percent of percentsIn(p.description)) ctx.trace.percents.add(percent)
+        const fit = fits.get(p.id)
+        if (fit) ctx.trace.fits.push({ name: p.name, words: fit })
         return {
           producto_id: p.id,
           nombre: p.name,
           categoria: p.category,
           descripcion: p.description.slice(0, 400),
+          ...(fit ? { calce: fit } : {}),
           precio: `${price.varies ? "desde " : ""}${money(price.low)}`,
-          ...(first.promotion
+          ...(wholeProduct
             ? { promocion: `${first.promotion} (${first.pricing.percentOff} % menos, ya incluido)` }
             : {}),
           ...(first.pricing.quantityPrices.length
@@ -957,7 +1224,11 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.buscar_
                 ),
               }
             : {}),
-          se_negocia: first.pricing.minPriceCents !== null,
+          // En liquidación o sin mínimo no se negocia (la misma regla del precio).
+          se_negocia: own.some((v) => {
+            const auto = autoUnitCents(v.pricing, 1)
+            return floorOf(v.pricing, auto) < auto
+          }),
           variantes: own.map((v) => {
             const unit = autoUnitCents(v.pricing, 1)
             if (v.pricing.listUnitCents !== unit) money(v.pricing.listUnitCents)
@@ -966,11 +1237,29 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.buscar_
               opciones: v.variantName,
               precio: money(unit),
               stock: v.stock,
-              ...(v.stock === 0 ? { agotada: true } : {}),
+              ...(v.stock === 0 && !v.sellsWithoutStock ? { agotada: true } : {}),
+              ...(v.promotion && !wholeProduct
+                ? { promocion: `${v.promotion} (${v.pricing.percentOff} % menos, ya incluido)` }
+                : {}),
             }
           }),
           parecido: related(p.id, "parecido"),
           combina: related(p.id, "combina"),
+          ...(ficha
+            ? {
+                ...(ficha.estado ? { estado: ficha.estado } : {}),
+                datos: ficha.datos.map(({ dato, valor }) => ({ dato, valor })),
+                ...(ficha.sin_dato.length ? { la_ficha_no_dice: ficha.sin_dato } : {}),
+                ...(ficha.preguntas_respondidas.length
+                  ? { preguntas_respondidas: ficha.preguntas_respondidas }
+                  : {}),
+                ...(ficha.colores.length ? { colores: ficha.colores } : {}),
+                ...(ficha.video ? { video: ficha.video } : {}),
+                puede_ofrecer: ficha.puede_ofrecer.length
+                  ? ficha.puede_ofrecer
+                  : ["nada: este producto va a su precio"],
+              }
+            : {}),
         }
       }),
       ...(matched.length === 0
@@ -983,15 +1272,23 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.buscar_
 async function quote(ctx: SofiToolContext, args: z.infer<typeof quoteSchema>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const input = await toOrderInput(tx, ctx, args)
-    const result = await quoteOrderIn(tx, ctx.storeId, input, ctx.today)
+    const result = await quoteOrderIn(tx, ctx.storeId, input, ctx.today, {
+      conversationId: ctx.conversationId,
+      byAgent: true,
+    })
     if (!result.quote) return { ok: false, problemas: problemsOf(result.fields, input) }
+    // Al recibir, solo si la regla de la tienda lo deja: si no, la regla y la otra forma de pagar.
+    const door = result.onDelivery ? await doorWords(tx, ctx, result.onDelivery, null) : null
+    if (door && !door.ok) return { ok: false, problemas: [door.rule], dile: door.dile }
     const q = result.quote
-    const problem = offerProblem(
-      ctx.offer,
-      ctx.now,
-      q,
-      await collectionOf(tx, ctx.storeId, input.paymentMethodId),
-    )
+    const problem =
+      (await briefFloorProblem(tx, ctx, input, q.lines)) ??
+      offerProblem(
+        ctx.offer,
+        ctx.now,
+        q,
+        await collectionOf(tx, ctx.storeId, input.paymentMethodId),
+      )
     if (problem) return { ok: false, problemas: [problem] }
     const held = bargainProblem(ctx.bargain, ctx.offer, q)
     if (held) {
@@ -1012,6 +1309,33 @@ async function quote(ctx: SofiToolContext, args: z.infer<typeof quoteSchema>) {
       return formatMoney(cents, ctx.currency)
     }
     ctx.trace.quotes.set(quoteKey(input, q.totalCents), q.totalCents)
+    const named = new Map(
+      (
+        await variantPrices(
+          tx,
+          ctx.storeId,
+          ctx.today,
+          input.lines.map((l) => l.variantId),
+        )
+      ).map((v) => [v.id, v.variantName === "Única" ? v.productName : v.variantName]),
+    )
+    for (const [i, line] of q.lines.entries())
+      if (!line.gift && line.unitCents !== null)
+        ctx.trace.facts.push({
+          label:
+            `Precio ${named.get(input.lines[i]!.variantId) ?? ""}: ${formatMoney(line.unitCents, ctx.currency)}`.replace(
+              /\s+/g,
+              " ",
+            ),
+          target: "precio",
+          words: [],
+        })
+    if (q.negotiated)
+      ctx.trace.facts.push({
+        label: `Cede ${formatMoney(q.marginUsedCents, ctx.currency)} del margen · una sola oferta, con plazo`,
+        target: "ofertas",
+        words: [],
+      })
     const absorbed = q.deliveryFreeByPolicy ? 0 : q.deliveryListCents - q.deliveryCents
     const method = await deliveryRowOf(tx, ctx.storeId, input.deliveryMethodId)
     const parcel = method?.type === "ParcelService" ? parcelFacts(method, money) : null
@@ -1026,6 +1350,7 @@ async function quote(ctx: SofiToolContext, args: z.infer<typeof quoteSchema>) {
               : {}),
           }
         : {}),
+      ...(door ? { pago_al_recibir: { regla: door.rule, dile: door.dile } } : {}),
       productos: money(q.subtotalCents),
       lineas: q.lines.map((line, i) => ({
         variante_id: input.lines[i]!.variantId,
@@ -1073,15 +1398,26 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
     const method = await deliveryRowOf(tx, ctx.storeId, args.entrega_id)
     const customer =
       method?.type === "ParcelService" ? { ...args, direccion: parcelAddress(method, args) } : args
-    const input = await toOrderInput(tx, ctx, args, customer)
-    const priced = await quoteOrderIn(tx, ctx.storeId, input, ctx.today)
+    const input = {
+      ...(await toOrderInput(tx, ctx, args, customer)),
+      paysWithCents: centsOf(args.paga_con, ctx.currency) ?? null,
+    }
+    const priced = await quoteOrderIn(tx, ctx.storeId, input, ctx.today, {
+      conversationId: ctx.conversationId,
+      byAgent: true,
+    })
     if (!priced.quote) return { ok: false, problemas: problemsOf(priced.fields, input) }
-    const problem = offerProblem(
-      ctx.offer,
-      ctx.now,
-      priced.quote,
-      await collectionOf(tx, ctx.storeId, input.paymentMethodId),
-    )
+    // Al recibir: la regla de la tienda la frena aquí también (y la base, al anotarlo).
+    const door = priced.onDelivery ? await doorWords(tx, ctx, priced.onDelivery, args.nombre) : null
+    if (door && !door.ok) return { ok: false, problemas: [door.rule], dile: door.dile }
+    const problem =
+      (await briefFloorProblem(tx, ctx, input, priced.quote.lines)) ??
+      offerProblem(
+        ctx.offer,
+        ctx.now,
+        priced.quote,
+        await collectionOf(tx, ctx.storeId, input.paymentMethodId),
+      )
     if (problem) return { ok: false, problemas: [problem] }
     const held = bargainProblem(ctx.bargain, ctx.offer, priced.quote)
     if (held) {
@@ -1154,6 +1490,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       test: ctx.test,
       // Vence a la hora que le dijo al ofrecerlo (la de cotizar), no 24 horas desde ahora.
       priceExpiresAt: ctx.offerDeadline,
+      argosBriefId: ctx.briefId,
     })
     // Tomó un pedido: la conversación sube a «pedido» en lo que se cobra, en la misma
     // transacción que el pedido (el de prueba nunca).
@@ -1169,13 +1506,38 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       .set({ customerName: args.nombre.trim().slice(0, 120), updatedAt: new Date() })
       .where(and(eq(conversation.id, ctx.conversationId), eq(conversation.storeId, ctx.storeId)))
     ctx.trace.amounts.add(created.totalCents)
+    if (created.creditCents > 0) ctx.trace.amounts.add(created.creditCents)
+    if (input.paysWithCents) ctx.trace.amounts.add(input.paysWithCents)
+    const say = (cents: number) => {
+      ctx.trace.amounts.add(cents)
+      return formatMoney(cents, ctx.currency)
+    }
     // Lo suyo quedó separado: ahora sí puede decirlo (`checkReply`).
     if (created.heldUntil) ctx.trace.held = true
+    ctx.trace.orders.push(created.id)
     return {
       ok: true,
       pedido: created.number,
       estado: stateWords({ state: created.state, paymentCollection: created.paymentCollection }),
       total: formatMoney(created.totalCents, ctx.currency),
+      // Al recibir con adelanto: el pedido sale cuando pague eso con su link; el resto, en la puerta.
+      ...(created.advanceCents > 0
+        ? {
+            adelanto: `La tienda pide adelantar ${say(created.advanceCents)}: mándale su link (link_de_pago), que es por ese monto. El resto (${say(created.totalCents - created.advanceCents)}) lo paga al recibir`,
+          }
+        : {}),
+      // Con cuánto paga: el vuelto que lleva el repartidor.
+      ...(input.paysWithCents && input.paysWithCents > created.totalCents - created.advanceCents
+        ? {
+            vuelto: `El repartidor lleva vuelto de ${say(input.paysWithCents - (created.totalCents - created.advanceCents))}`,
+          }
+        : {}),
+      // Su saldo a favor se descontó solo: díselo con estos importes.
+      ...(created.creditCents > 0
+        ? {
+            saldo_a_favor: `Se descontó ${formatMoney(created.creditCents, ctx.currency)} de su saldo a favor: paga ${formatMoney(created.totalCents, ctx.currency)}${created.totalCents === 0 ? " (nada más que pagar)" : ""}`,
+          }
+        : {}),
       ...(open.length ? { reemplaza: open.map((o) => pad(o.number)) } : {}),
       ...(created.priceExpiresAt
         ? {
@@ -1205,11 +1567,23 @@ async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.li
       ctx.link,
     )
     ctx.trace.amounts.add(order.totalCents)
+    // Al recibir con adelanto, el link es por lo que adelanta; el resto lo paga en la puerta.
+    const linked = advanceDue(order)
+    const advance = linked < order.totalCents ? linked : 0
+    if (advance > 0) {
+      ctx.trace.amounts.add(advance)
+      ctx.trace.amounts.add(order.totalCents - advance)
+    }
     return {
       ok: true,
       pedido: pad(order.number),
       link: url,
       total: formatMoney(order.totalCents, ctx.currency),
+      ...(advance > 0
+        ? {
+            adelanto: `Este link es por lo que adelanta: ${formatMoney(advance, ctx.currency)}. El resto (${formatMoney(order.totalCents - advance, ctx.currency)}) lo paga al recibir`,
+          }
+        : {}),
     }
   } catch (error) {
     // Sin link (no conectado, en modo prueba o en «Probar a Sofi»), el pedido sigue en pie: que
@@ -1232,12 +1606,36 @@ async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.li
 async function receipt(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.anotar_pago>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const order = await orderOf(tx, ctx, args.pedido)
-    const cents = centsOf(args.monto, ctx.currency)!
-    if (cents < 1) throw new ToolProblem("Escribe el monto que se ve en la captura", "DATOS")
-    await addReceiptIn(tx, ctx.storeId, SOFI_ACTOR, order.id, {
-      amountCents: cents,
-      operation: args.operacion?.trim() || null,
-    })
+    // Sin monto dicho, lo que falta cobrar del pedido (el mismo saldo que ve el equipo).
+    const guessed = args.monto === undefined
+    const cents = guessed
+      ? (await balanceIn(tx, order)).dueCents
+      : centsOf(args.monto!, ctx.currency)!
+    if (cents < 1)
+      throw new ToolProblem(
+        guessed
+          ? "Ese pedido ya no tiene nada por cobrar"
+          : "Escribe el monto que se ve en la captura",
+        "DATOS",
+      )
+    // La captura en foto: la última de la clienta que se vio como un pago, nunca otra imagen.
+    const photo = args.con_la_foto
+      ? await lastReceiptPhotoIn(tx, ctx.storeId, ctx.conversationId)
+      : null
+    if (args.con_la_foto && !photo)
+      throw new ToolProblem(
+        "No hay una foto de la clienta que parezca una captura: anótala sin foto o pídele la captura",
+        "SIN_FOTO",
+      )
+    await addReceiptIn(
+      tx,
+      ctx.storeId,
+      SOFI_ACTOR,
+      order.id,
+      { amountCents: cents, operation: args.operacion?.trim() || null },
+      photo ? photo.data : null,
+      photo ? photo.contentType : null,
+    )
     ctx.trace.amounts.add(cents)
     ctx.trace.amounts.add(order.totalCents)
     // Si pagó una parte (un adelanto), lo que falta sale del mismo saldo que ve el equipo.
@@ -1249,6 +1647,13 @@ async function receipt(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.anotar
       estado: stateWords({ state: "por_confirmar", paymentCollection: order.paymentCollection }),
       monto_anotado: formatMoney(cents, ctx.currency),
       total_del_pedido: formatMoney(order.totalCents, ctx.currency),
+      ...(photo ? { con_la_foto: true } : {}),
+      ...(guessed
+        ? {
+            sin_monto:
+              "No dijo el monto: anotaste lo que falta cobrar. Díselo, y que una persona lo revisa",
+          }
+        : {}),
       ...(dueCents > 0
         ? {
             falta_pagar: formatMoney(dueCents, ctx.currency),
@@ -1267,6 +1672,11 @@ async function orders(ctx: SofiToolContext) {
     const balances = await balancesIn(
       tx,
       rows.map((o) => o.id),
+    )
+    // Lo que llevó lo entregado: con su variante_id, para un cambio o una devolución (pedir_cambio).
+    const delivered = await deliveredLinesIn(
+      tx,
+      rows.filter((o) => o.state === "entregado" && !o.exchangeOfId).map((o) => o.id),
     )
     return {
       pedidos: rows.map((o) => {
@@ -1296,6 +1706,7 @@ async function orders(ctx: SofiToolContext) {
           entrega: o.deliveryName,
           pago: o.paymentName,
           ...(o.tracking ? { numero_de_envio: o.tracking } : {}),
+          ...(delivered.has(o.id) ? { llevo: delivered.get(o.id) } : {}),
           ...(o.priceExpiresAt && o.state === "por_pagar"
             ? o.priceExpiresAt.getTime() <= Date.now()
               ? { precio: "El precio negociado venció: vuelve a cotizar" }
@@ -1336,6 +1747,109 @@ async function notifyBack(
       })
       .onConflictDoNothing()
     return { ok: true, nota: "Anotado: cuando vuelva, se le avisa por aquí" }
+  })
+}
+
+/** Un producto de la tienda que se vende, por su id (el que devolvió la búsqueda). */
+async function sellableProduct(tx: Db, ctx: SofiToolContext, productId: string) {
+  if (!z.uuid().safeParse(productId).success)
+    throw new ToolProblem(
+      "Ese producto no está en el catálogo: usa el producto_id de buscar_productos",
+      "DATOS",
+    )
+  const [row] = await tx
+    .select({ id: product.id, name: product.name, status: product.status })
+    .from(product)
+    .where(and(eq(product.id, productId), eq(product.storeId, ctx.storeId)))
+  if (!row || row.status === "no_se_vende")
+    throw new ToolProblem("Ese producto no está en el catálogo", "DATOS")
+  return row
+}
+
+/**
+ * La foto del color que pide la clienta, o el video si pide verla puesta (decisión 9): la elige
+ * `sofiMediaIn`, la misma regla de la vitrina. Sale con su respuesta; la clienta la ve en el chat.
+ */
+async function sendMedia(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.mandar_foto>) {
+  return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
+    const found = await sellableProduct(tx, ctx, args.producto_id)
+    const media = await sofiMediaIn(tx, ctx.storage, ctx.storeId, found.id, args.color ?? null)
+    const chosen = args.video ? media.video : media.photo
+    if (!chosen)
+      return {
+        ok: false,
+        problema: args.video
+          ? "Este producto no tiene video: ofrécele la foto o descríbelo con sus datos"
+          : "Este producto no tiene fotos guardadas: descríbelo con sus datos",
+      }
+    if (ctx.trace.media.length >= 3)
+      return { ok: false, problema: "Ya mandas tres fotos o videos en esta respuesta: no más" }
+    if (!ctx.trace.media.some((m) => m.id === chosen.id))
+      ctx.trace.media.push({
+        kind: chosen.kind,
+        id: chosen.id,
+        productId: found.id,
+        product: found.name,
+        color: chosen.color,
+        label: chosen.label,
+      })
+    const asked = args.color?.trim()
+    const sameColor = !asked || (chosen.color !== null && plain(chosen.color) === plain(asked))
+    ctx.trace.facts.push({
+      label:
+        chosen.kind === "video"
+          ? `Video${chosen.label ? ` «${chosen.label}»` : ""}`
+          : `Foto de «${chosen.color ?? "portada"}»`,
+      target: "fotos",
+      words: [],
+    })
+    return {
+      ok: true,
+      manda: chosen.kind === "video" ? "el video" : "la foto",
+      ...(chosen.color ? { color: chosen.color } : {}),
+      ...(chosen.label ? { muestra: chosen.label } : {}),
+      ...(sameColor
+        ? {}
+        : {
+            ojo: `No hay foto de «${asked}»: va la del producto. No digas que es de ese color.`,
+          }),
+    }
+  })
+}
+
+/**
+ * Lo que Sofi no supo (tablero 12): deja la pregunta en el producto y sigue vendiendo. La tienda la
+ * responde en «Te toca»; la base solo le deja anotarla, sin respuesta (`0035`).
+ */
+async function askStore(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.anotar_pregunta>) {
+  return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
+    const found = await sellableProduct(tx, ctx, args.producto_id)
+    const question = args.pregunta.trim()
+    // La misma pregunta, de la misma conversación y sin responder, no se anota dos veces.
+    const waiting = await tx
+      .select({ question: productQuestion.question })
+      .from(productQuestion)
+      .where(
+        and(
+          eq(productQuestion.storeId, ctx.storeId),
+          eq(productQuestion.productId, found.id),
+          eq(productQuestion.conversationId, ctx.conversationId),
+          isNull(productQuestion.answer),
+        ),
+      )
+    const already = waiting.some((q) => plain(q.question) === plain(question))
+    if (!already) {
+      await addQuestionIn(tx, ctx.storeId, SOFI_ACTOR, {
+        productId: found.id,
+        conversationId: ctx.conversationId,
+        question,
+      })
+      ctx.trace.questions.push({ productId: found.id, product: found.name, question })
+    }
+    return {
+      ok: true,
+      nota: "Anotada para la tienda. Dile que no lo tienes confirmado y que le preguntas a la tienda y le escribes; no prometas una hora. Sigue con la venta.",
+    }
   })
 }
 
@@ -1388,7 +1902,9 @@ async function cartDelivery(
   } catch {
     return null
   }
-  const priced = await quoteOrderIn(tx, ctx.storeId, { ...input, district }, ctx.today)
+  const priced = await quoteOrderIn(tx, ctx.storeId, { ...input, district }, ctx.today, {
+    byAgent: true,
+  })
   return priced.quote ? { quote: priced.quote, freeFromCents: priced.freeFromCents } : null
 }
 
@@ -1434,6 +1950,8 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver
       }
     }
     const code = district.code
+    const { policy } = await onDeliveryPolicyIn(tx, ctx.storeId)
+    const door = (accepts: boolean) => doorRule(policy, accepts, money)
     const { found, anywhere, failedTrip } = await deliveryToDistrictIn(
       tx,
       ctx.storeId,
@@ -1486,7 +2004,7 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver
         llega: dayText,
         regla: leadWords(zone),
         ...(zone.slots.length ? { franjas: zone.slots.map(slotWords) } : {}),
-        pago_al_recibir: payOnDeliveryOf(method, zone) ? "sí" : "no: paga antes",
+        pago_al_recibir: door(payOnDeliveryOf(method, zone)),
       })
     }
     return {
@@ -1509,7 +2027,7 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver
                         : money(price.listCents)
                       : "se acuerda en el chat",
                 ...(method.eta ? { llega: method.eta } : {}),
-                pago_al_recibir: method.acceptsPayOnDelivery ? "sí" : "no: paga antes",
+                pago_al_recibir: door(method.acceptsPayOnDelivery),
               }
             }),
           }
@@ -1517,6 +2035,58 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver
       si_no_hay_nadie: FAILED_TRIP_WORDS[failedTrip],
     }
   })
+}
+
+/* ------------------------------------------------------------- el pago al recibir */
+
+/**
+ * Lo que dice Sofi del pago al recibir con la regla de la tienda (`al-recibir.ts`): la regla y su
+ * frase fija («dile»). Los importes de la frase quedan anotados para `checkReply`.
+ */
+async function doorWords(
+  tx: Db,
+  ctx: SofiToolContext,
+  od: { check: OnDeliveryCheck; facts: OnDeliveryFacts; policy: OnDeliveryPolicy },
+  customerName: string | null,
+) {
+  const ways = await onDeliveryWaysIn(tx, ctx.storeId)
+  for (const cents of [
+    od.facts.totalCents,
+    od.policy.maxCents ?? 0,
+    od.check.ok ? od.check.advanceCents : 0,
+    od.check.ok ? od.facts.totalCents - od.check.advanceCents : 0,
+  ])
+    if (cents > 0) ctx.trace.amounts.add(cents)
+  return {
+    ok: od.check.ok,
+    rule: od.check.rule,
+    dile: onDeliveryWords(
+      od.check,
+      od.facts,
+      { customerName, currency: ctx.currency, policy: od.policy },
+      ways,
+    ),
+  }
+}
+
+/**
+ * El pago al recibir de una zona, en ver_envio: si la tienda lo acepta ahí y con qué regla (el monto
+ * máximo, lo que pide adelantar, si es solo para quien ya compró). Lo exacto de su pedido lo dice
+ * cotizar.
+ */
+function doorRule(policy: OnDeliveryPolicy, accepts: boolean, money: (cents: number) => string) {
+  if (!policy.enabled) return "no: la tienda no cobra al recibir"
+  if (!accepts) return "no: en esa zona la tienda no cobra al recibir; paga antes"
+  const rules = [
+    policy.maxCents !== null ? `pedidos de hasta ${money(policy.maxCents)}` : null,
+    policy.advance === "envio"
+      ? "adelantando el envío con su link"
+      : policy.advance === "mitad"
+        ? "adelantando la mitad con su link"
+        : null,
+    policy.onlyReturning ? "solo si ya compró antes" : null,
+  ].filter((r): r is string => r !== null)
+  return rules.length ? `sí: ${rules.join(", ")} (cotizar lo dice con su pedido)` : "sí"
 }
 
 /* ------------------------------------------------ el permiso de promociones (ADR 0240) */
@@ -1657,11 +2227,17 @@ const RUN: Record<SofiToolName, (ctx: SofiToolContext, args: never) => Promise<u
   ver_pedidos: orders,
   avisar_cuando_vuelva: notifyBack,
   pasar_a_persona: handOff,
+  mandar_foto: sendMedia,
+  anotar_pregunta: askStore,
   leer_lo_que_sabe: readAnswers,
   anotar_permiso: (ctx, args: z.infer<typeof SCHEMAS.anotar_permiso>) =>
     noteConsent(ctx, args.respuesta, args.cita),
   anotar_baja: (ctx, args: z.infer<typeof SCHEMAS.anotar_baja>) =>
     noteConsent(ctx, "baja", args.cita),
+  ver_politica: readPolicy,
+  pedir_cambio: requestReturn,
+  anotar_reclamo: noteComplaint,
+  sumar_al_tema: addToTopic,
 }
 
 /**

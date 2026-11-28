@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import {
   accountCopy,
+  argosBrief,
   conversationMessage,
   type Db,
   type DeliveryZone,
@@ -9,6 +10,7 @@ import {
   ORDER_STATES,
   type OrderEventAction,
   type OrderState,
+  orderCharge,
   orderEvent,
   orderPayment,
   orderRefund,
@@ -16,6 +18,7 @@ import {
   type PaymentTypeCode,
   type PhotoType,
   product,
+  productLink,
   productPhoto,
   productPromotion,
   productQuantityPrice,
@@ -31,13 +34,29 @@ import {
 } from "@gestoria/db"
 import { and, asc, count, eq, gte, inArray, isNull, lte, ne, type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
-import { agentName, SOFI_ACTOR } from "./agente.js"
-import { imageType } from "./catalogo.js"
-import { customerForOrderIn, shownCustomerId } from "./clientes.js"
+import { agentName, isAgent, SOFI_ACTOR } from "./agente.js"
+import {
+  changeOf,
+  doorCentsOf,
+  type OnDeliveryCheck,
+  onDeliveryBlocks,
+  onDeliveryCheckIn,
+} from "./al-recibir.js"
+import { receiptChecksIn } from "./captura.js"
+import {
+  addTripChargeIn,
+  chargesOfIn,
+  paidChargesOf,
+  tripChargeOf,
+  tripNoteIn,
+  waiveChargeIn,
+} from "./cargos.js"
+import { imageType, sellsWithoutStock, wholesaleOf } from "./catalogo.js"
+import { conversationCustomerIn, customerForOrderIn, shownCustomerId } from "./clientes.js"
 import type { Person } from "./cuenta.js"
 import { formatMoney } from "./dinero.js"
-import { deliveryPriceOf, freeFromOf, payOnDeliveryOf } from "./entregas.js"
-import { storeClockIn } from "./hora.js"
+import { dayWords, deliveryPriceOf, freeFromOf } from "./entregas.js"
+import { dayIn, storeClockIn } from "./hora.js"
 import { orderToDoIn, type ToDoItem, toDoIn } from "./inicio.js"
 import { holidaysIn } from "./libres.js"
 import { LINK_REVOKED, type LinkAdapters, type LinkApp } from "./link-de-pago.js"
@@ -50,12 +69,14 @@ import {
   trialOf,
 } from "./pasarela.js"
 import {
+  backOf,
   CHARGE_OPTIONS,
   type ChargeOption,
   chargeSql,
   courierSql,
   DAY_OPTIONS,
   daySql,
+  firstName,
   ORDER_VIEWS,
   ORIGIN_OPTIONS,
   type OrderStep,
@@ -64,6 +85,7 @@ import {
   originSql,
   type PathInput,
   pathOf,
+  returnStageOf,
   searchSql,
   stepOf,
   stepOfEvent,
@@ -74,12 +96,13 @@ import {
 import { can, type StoreSeat } from "./permisos.js"
 import {
   autoUnitCents,
-  floorUnitCents,
+  floorOf,
   negotiatedUntil,
   type PricedVariant,
   type Quote,
   type QuoteLine,
   quote,
+  type SofiOffers,
 } from "./precio.js"
 import {
   checkSlotIn,
@@ -91,10 +114,21 @@ import {
   slotLabel,
 } from "./repartidores.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./saldo.js"
+import { creditForOrderIn } from "./saldo-a-favor.js"
 import { openSecret } from "./secretos.js"
 import { availableOf, HOLD_MS, heldIn, holdUntil } from "./separar.js"
+import { orderCampaignIn } from "./sofi/campanas-dinero.js"
+import { campaignTitleIn } from "./sofi/encargo.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
+import { sameText } from "./texto.js"
 import { inStore, StoreError } from "./tiendas.js"
+import {
+  arrivedIn,
+  cancelCaseOfExchangeIn,
+  caseOfExchangeIn,
+  casesOfOrderIn,
+  rowCasesIn,
+} from "./vueltas.js"
 
 /**
  * Los pedidos de una tienda (paso B4 del lienzo B, tableros 2, 5 y 14): armarlos, cobrarlos y
@@ -119,8 +153,13 @@ import { inStore, StoreError } from "./tiendas.js"
  */
 
 export const pad = (number: number) => String(number).padStart(4, "0")
-/** La referencia del pedido en el kardex: «Pedido 0142» (y cada cambio, «Pedido 0142 · cambio 1»). */
-export const stockReference = (number: number) => `Pedido ${pad(number)}`
+/**
+ * La referencia del pedido en el kardex: «Pedido 0142» (y cada cambio, «Pedido 0142 · cambio 1»).
+ * Un pedido de prueba lleva su propia numeración y su propia referencia, «Prueba 0005»: aunque un
+ * camino olvide que es de prueba, nunca toca lo de la venta con el mismo número.
+ */
+export const stockReference = (order: { number: number; test: boolean }) =>
+  `${order.test ? "Prueba" : "Pedido"} ${pad(order.number)}`
 
 /**
  * Si un pedido (`o`, el alias de `sale_order` en la consulta) no tiene fuera del stock lo que dicen
@@ -136,8 +175,10 @@ export function stockShortSql(o: string) {
       union all
       select m.variant_id, sum(m.quantity)::int from stock_movement m
         where m.store_id = ${a}.store_id and m.kind in ('venta', 'anulacion')
-          and (m.reference = 'Pedido ' || lpad(${a}.number::text, 4, '0')
-            or m.reference like 'Pedido ' || lpad(${a}.number::text, 4, '0') || ' · %')
+          and (m.reference = (case when ${a}.test then 'Prueba ' else 'Pedido ' end)
+              || lpad(${a}.number::text, 4, '0')
+            or m.reference like (case when ${a}.test then 'Prueba ' else 'Pedido ' end)
+              || lpad(${a}.number::text, 4, '0') || ' · %')
         group by m.variant_id
     ) d group by d.variant_id having sum(d.q) <> 0)`
 }
@@ -232,6 +273,11 @@ export const orderInput = z.object({
   deliveryCents: cents.nullable().default(null),
   paymentMethodId: z.uuid("Elige cómo paga"),
   deliverOn: dateOnly.nullable().default(null),
+  /**
+   * Con cuánto dijo que paga en efectivo al recibir («pago con 300», decisión 5 del lienzo de
+   * Pedidos): para el vuelto. Null: no lo dijo.
+   */
+  paysWithCents: cents.min(1, "Escribe con cuánto paga").nullish(),
 })
 export type OrderInput = z.infer<typeof orderInput>
 
@@ -300,6 +346,11 @@ export const shippingInput = z.object({ tracking, agency })
 export const deliverInput = z.object({
   /** Si falta cobrar: lo que cobró en la puerta, con un solo medio. */
   collectedCents: cents.nullable().default(null),
+  /**
+   * En efectivo, con cuánto le pagó («Recibí S/ 300», decisión 5 del lienzo de Pedidos): lo cobrado
+   * sigue siendo lo que faltaba y la diferencia es el vuelto, que queda en su historia.
+   */
+  tenderedCents: cents.min(1, "Escribe cuánto te dio").nullish(),
   /** Con qué le pagaron en la puerta (un medio de la tienda que se cobra al recibir). */
   methodId,
   /** Si pagó una parte con cada medio («Agregar otro medio»): cada uno con su monto. */
@@ -343,8 +394,45 @@ const moveFields = {
   courier: courierChoice.optional(),
 }
 
-/** «No se entregó»: con su motivo (de la lista o escrito) y el día en que vuelve a salir. */
-export const missedInput = z.object({ reason, deliverOn: dateOnly, ...moveFields })
+/**
+ * Qué pasó en la puerta (decisión 7 del lienzo de Pedidos): no estaba (vuelve a salir otro día), no
+ * quiso recibirlo o no pagó (vuelve a la tienda y Sofi le pregunta si lo quiere otro día).
+ */
+export const MISSED_MOTIVES = ["no_estaba", "no_quiso", "no_pago"] as const
+export type MissedMotive = (typeof MISSED_MOTIVES)[number]
+export const MISSED_WORDS: Record<MissedMotive, string> = {
+  no_estaba: "No estaba",
+  no_quiso: "No quiso recibirlo",
+  no_pago: "No pagó en la puerta",
+}
+
+/**
+ * «No se entregó». Con «no estaba» (lo de siempre), su motivo escrito o de la lista y el día en que
+ * vuelve a salir; con «no quiso» o «no pagó», vuelve a la tienda sin día, con lo que dijo la clienta
+ * si lo dijo. Con «Que Sofi le avise» (decisión 31), queda el aviso con el día nuevo o la pregunta
+ * de si lo quiere otro día; sin marcar, a la clienta no le llega nada.
+ */
+export const missedInput = z
+  .object({
+    /** Sin él, «no estaba» (lo de antes). */
+    motive: z.enum(MISSED_MOTIVES).optional(),
+    reason: reason.optional(),
+    deliverOn: dateOnly.optional(),
+    said: z.string().trim().max(300, "Máximo 300 caracteres").optional(),
+    /**
+     * «Que Sofi le avise» (decisión 31): la pantalla la trae marcada, con el texto a la vista. Sin él
+     * (las pantallas de antes, que no lo muestran), no se le escribe nada.
+     */
+    notify: z.boolean().optional(),
+    ...moveFields,
+  })
+  .superRefine((input, ctx) => {
+    if ((input.motive ?? "no_estaba") !== "no_estaba") return
+    if (!input.deliverOn)
+      ctx.addIssue({ code: "custom", path: ["deliverOn"], message: "Elige cuándo va otra vez" })
+    if (!input.reason)
+      ctx.addIssue({ code: "custom", path: ["reason"], message: "Escribe el motivo" })
+  })
 
 /**
  * «Pasar a…»: otro día, y si se quiere otra franja u otro repartidor. El aviso del día nuevo es
@@ -369,6 +457,13 @@ export const sentByYouInput = z.object({
 
 /** «Deshacer» la confirmación de un pago, con motivo escrito. */
 export const undoInput = z.object({ reason })
+
+/** Con cuánto paga en efectivo al recibir (para el vuelto); null: ya no se sabe. */
+export const paysWithInput = z.object({
+  paysWithCents: cents.min(1, "Escribe con cuánto paga").nullable(),
+})
+/** «Corregir lo anotado»: el monto y el número de operación de una captura por confirmar. */
+export const correctInput = receiptInput.pick({ amountCents: true, operation: true })
 
 /** Qué día es en la tienda (su hora, `hora.ts`). */
 export async function todayIn(tx: Db, storeId: string, now = new Date()) {
@@ -418,6 +513,8 @@ export async function variantPrices(
   storeId: string,
   today: string,
   ids?: string[],
+  /** Solo las de un producto (la ficha): así no se lee toda la tienda. */
+  productId?: string,
   options: { now?: Date } = {},
 ) {
   const rows = await tx
@@ -432,13 +529,27 @@ export async function variantPrices(
       productName: product.name,
       listPriceCents: product.listPriceCents,
       minPriceCents: product.minPriceCents,
+      status: product.status,
+      wholesaleMinQuantity: product.wholesaleMinQuantity,
+      wholesalePriceCents: product.wholesalePriceCents,
+      offerDelivery: product.offerDelivery,
+      offerDiscount: product.offerDiscount,
+      offerSecondUnit: product.offerSecondUnit,
+      offerGift: product.offerGift,
     })
     .from(productVariant)
     .innerJoin(product, eq(product.id, productVariant.productId))
     .where(
       and(
         eq(productVariant.storeId, storeId),
-        ids ? inArray(productVariant.id, ids) : isNull(productVariant.removedAt),
+        // Sin `ids`, lo que se vende: ni las variantes quitadas ni lo que «ya no se vende».
+        productId ? eq(productVariant.productId, productId) : undefined,
+        ids
+          ? inArray(productVariant.id, ids)
+          : and(
+              isNull(productVariant.removedAt),
+              sql`${product.status} is distinct from 'no_se_vende'`,
+            ),
       ),
     )
     .orderBy(asc(product.name), asc(productVariant.optionValues))
@@ -449,6 +560,8 @@ export async function variantPrices(
       productId: productPromotion.productId,
       name: productPromotion.name,
       percentOff: productPromotion.percentOff,
+      optionIndex: productPromotion.optionIndex,
+      optionValue: productPromotion.optionValue,
     })
     .from(productPromotion)
     .where(
@@ -466,23 +579,105 @@ export async function variantPrices(
     })
     .from(productQuantityPrice)
     .where(inArray(productQuantityPrice.productId, productIds))
-  const promoBy = new Map(promotions.map((p) => [p.productId, p]))
+  const promosBy = Map.groupBy(promotions, (p) => p.productId)
   const tiersBy = Map.groupBy(tiers, (t) => t.productId)
   const held = await heldIn(tx, storeId, options.now ?? new Date(), { variantIds: ids })
-  return rows.map((row) => ({
-    ...row,
-    onHand: row.stock,
-    held: held.get(row.id) ?? 0,
-    stock: availableOf(row.stock, held.get(row.id) ?? 0),
-    variantName: row.optionValues.join(" · ") || "Única",
-    promotion: promoBy.get(row.productId)?.name ?? null,
-    pricing: {
-      listUnitCents: row.priceCents ?? row.listPriceCents,
-      minPriceCents: row.minPriceCents,
-      percentOff: promoBy.get(row.productId)?.percentOff ?? null,
-      quantityPrices: tiersBy.get(row.productId) ?? [],
-    } satisfies PricedVariant,
-  }))
+  return rows.map((row) => {
+    // La mejor promoción de hoy para esta variante: la de todo el producto, la de su color o la de
+    // su talla. Nunca se suman.
+    const promotion =
+      (promosBy.get(row.productId) ?? [])
+        .filter(
+          (p) =>
+            p.optionIndex === null ||
+            sameText(row.optionValues[p.optionIndex] ?? "", p.optionValue ?? ""),
+        )
+        .sort((a, b) => b.percentOff - a.percentOff)[0] ?? null
+    return {
+      ...row,
+      onHand: row.stock,
+      held: held.get(row.id) ?? 0,
+      stock: availableOf(row.stock, held.get(row.id) ?? 0),
+      /** Por encargo, con cupo o en preventa se vende sin stock: el pedido espera a que entre. */
+      sellsWithoutStock: sellsWithoutStock(row.status),
+      variantName: row.optionValues.join(" · ") || "Única",
+      promotion: promotion?.name ?? null,
+      pricing: {
+        listUnitCents: row.priceCents ?? row.listPriceCents,
+        minPriceCents: row.minPriceCents,
+        percentOff: promotion?.percentOff ?? null,
+        quantityPrices: tiersBy.get(row.productId) ?? [],
+        wholesale: wholesaleOf(row),
+        clearance: row.status === "liquidacion",
+      } satisfies PricedVariant,
+      offers: {
+        delivery: row.offerDelivery,
+        discount: row.offerDiscount,
+        secondUnit: row.offerSecondUnit,
+        gift: row.offerGift !== null,
+      } satisfies SofiOffers,
+    }
+  })
+}
+
+/**
+ * El combo de un pedido: a lo que combina (`product_link` «combina») con otro producto del mismo
+ * pedido le toca el porcentaje del combo de ese otro, el mayor si hay varios. Va como una opción más
+ * del precio sin negociar: no se suma con la promoción ni con el precio por cantidad.
+ */
+export async function comboPercents(tx: Db, productIds: string[]): Promise<Map<string, number>> {
+  const ids = [...new Set(productIds)]
+  if (ids.length < 2) return new Map()
+  const links = await tx
+    .select({ a: productLink.productA, b: productLink.productB })
+    .from(productLink)
+    .where(
+      and(
+        eq(productLink.kind, "combina"),
+        inArray(productLink.productA, ids),
+        inArray(productLink.productB, ids),
+      ),
+    )
+  if (links.length === 0) return new Map()
+  const percents = await tx
+    .select({ id: product.id, percent: product.comboPercentOff })
+    .from(product)
+    .where(inArray(product.id, ids))
+  const percentOf = new Map(percents.map((p) => [p.id, p.percent]))
+  const out = new Map<string, number>()
+  for (const { a, b } of links)
+    for (const [mine, other] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const percent = percentOf.get(other)
+      if (percent) out.set(mine, Math.max(out.get(mine) ?? 0, percent))
+    }
+  return out
+}
+
+/**
+ * Lo que cuesta el envío de una forma de entrega, antes de negociarlo, con la misma regla de
+ * «Anotar un pedido» (`deliveryPriceOf`): el fijo, el de la zona o del distrito, o el que se
+ * acordó. Lo que falta para saberlo queda en `fields`.
+ */
+export function deliveryListOf(
+  delivery: typeof storeDeliveryMethod.$inferSelect | undefined,
+  input: { zone: string | null; district?: string | null; deliveryListCents: number | null },
+  fields: Record<string, string>,
+): number {
+  if (!delivery?.isActive) {
+    fields.deliveryMethodId = "Esa forma de entrega ya no está encendida"
+    return 0
+  }
+  const price = deliveryPriceOf(delivery, {
+    zone: input.zone,
+    district: input.district,
+    listCents: input.deliveryListCents,
+  })
+  if (price.ok) return price.listCents
+  fields[price.field] = price.message
+  return 0
 }
 
 /**
@@ -501,6 +696,8 @@ async function priceOrder(
    * stock no frena (lo que el pedido ya tiene fuera cuenta; si falta, queda «falta stock»).
    */
   change: { collection: PaymentCollection } | null = null,
+  /** Lo cotiza Sofi: solo cede lo que cada producto deja ofrecer. */
+  byAgent = false,
   options: { now?: Date } = {},
 ): Promise<{ ok: true; priced: Priced } | { ok: false; fields: Record<string, string> }> {
   const fields: Record<string, string> = {}
@@ -509,7 +706,7 @@ async function priceOrder(
     if (ids.indexOf(line.variantId) !== i)
       fields[`lines.${i}.variantId`] = "Ya está en el pedido: cambia su cantidad"
   })
-  const rows = await variantPrices(tx, storeId, today, ids, { now: options.now })
+  const rows = await variantPrices(tx, storeId, today, ids, undefined, { now: options.now })
   const byId = new Map(rows.map((row) => [row.id, row]))
   // El precio por cantidad cuenta lo que se compra del producto, sumando sus variantes.
   const bought = new Map<string, number>()
@@ -518,6 +715,7 @@ async function priceOrder(
     if (row && !line.gift)
       bought.set(row.productId, (bought.get(row.productId) ?? 0) + line.quantity)
   }
+  const combo = await comboPercents(tx, [...bought.keys()])
   const lines: QuoteLine[] = []
   input.lines.forEach((line, i) => {
     const row = byId.get(line.variantId)
@@ -526,7 +724,10 @@ async function priceOrder(
       return
     }
     if (row.removedAt) fields[`lines.${i}.variantId`] = "Esa variante ya no se vende"
-    else if (!change && row.stock < line.quantity)
+    else if (!change && row.status === "no_se_vende")
+      fields[`lines.${i}.variantId`] = "Ese producto ya no se vende"
+    // Por encargo, con cupo o en preventa se vende sin stock: el pedido espera a que entre.
+    else if (!change && row.stock < line.quantity && !row.sellsWithoutStock)
       fields[`lines.${i}.quantity`] =
         row.held > 0
           ? row.stock === 0
@@ -535,14 +736,16 @@ async function priceOrder(
           : row.stock === 0
             ? "Está agotado"
             : `Quedan ${row.stock}: registra una entrada si hay más`
-    const auto = autoUnitCents(row.pricing, bought.get(row.productId) ?? 0)
+    const pricing = { ...row.pricing, comboPercentOff: combo.get(row.productId) ?? null }
+    const auto = autoUnitCents(pricing, bought.get(row.productId) ?? 0)
     lines.push({
       quantity: line.quantity,
       listUnitCents: row.pricing.listUnitCents,
       autoUnitCents: auto,
-      floorUnitCents: floorUnitCents(auto, row.pricing.minPriceCents),
+      floorUnitCents: floorOf(pricing, auto),
       unitCents: line.unitCents,
       gift: line.gift,
+      offers: row.offers,
     })
   })
 
@@ -569,14 +772,10 @@ async function priceOrder(
       zone = price.zone
     } else fields[price.field] = price.message
   }
-  const onDelivery = delivery ? payOnDeliveryOf(delivery, zone) : false
-
+  // Si se paga al recibir ya no se decide aquí: lo dice la regla única de la tienda
+  // (`onDeliveryCheckIn`), que a Sofi la frena y al equipo le avisa.
   let payment: typeof storePaymentMethod.$inferSelect | null = null
-  if (change) {
-    if (change.collection === "al_recibir" && delivery && !onDelivery)
-      fields.deliveryMethodId =
-        "Esa forma de entrega no acepta pago al recibir, y este pedido se paga así"
-  } else {
+  if (!change) {
     ;[payment = null] = await tx
       .select()
       .from(storePaymentMethod)
@@ -587,10 +786,6 @@ async function priceOrder(
         ),
       )
     if (!payment?.isActive) fields.paymentMethodId = "Ese medio de pago ya no está encendido"
-    else if (payment.collection === "al_recibir" && delivery && !onDelivery)
-      fields.paymentMethodId = zone
-        ? `En «${zone.name}» no se paga al recibir`
-        : "Esa forma de entrega no acepta pago al recibir"
   }
 
   if (Object.keys(fields).length > 0 || !delivery || (!change && !payment))
@@ -604,6 +799,7 @@ async function priceOrder(
       chargedCents: input.deliveryCents,
     },
     currency,
+    { byAgent },
   )
   if (!result.ok) return result
   return {
@@ -632,19 +828,70 @@ async function priceOrder(
  * El precio de un pedido sin guardarlo, dentro de la transacción de la tienda: el resumen de
  * «Anotar un pedido» y lo que cotiza Sofi (la misma regla).
  */
-export async function quoteOrderIn(tx: Db, storeId: string, input: OrderInput, today: string) {
+export async function quoteOrderIn(
+  tx: Db,
+  storeId: string,
+  input: OrderInput,
+  today: string,
+  /**
+   * De quién es: la conversación de Sofi, para saber sus compras (el pago al recibir), y si lo cotiza
+   * Sofi (`byAgent`).
+   */
+  who: { conversationId?: string | null; byAgent?: boolean } = {},
+) {
   const { currency } = await storeRow(tx, storeId)
-  const result = await priceOrder(tx, storeId, currency, input, today)
-  // La zona del envío y desde qué compra es gratis ahí: Sofi lo dice sin calcularlo.
-  return result.ok
-    ? {
-        quote: result.priced.quote,
-        fields: {} as Record<string, string>,
-        currency,
-        zone: result.priced.zone,
-        freeFromCents: freeFromOf(result.priced.delivery, result.priced.zone),
-      }
-    : { quote: null, fields: result.fields, currency, zone: null, freeFromCents: null }
+  const result = await priceOrder(tx, storeId, currency, input, today, null, who.byAgent)
+  if (!result.ok)
+    return {
+      quote: null,
+      fields: result.fields,
+      currency,
+      zone: null,
+      freeFromCents: null,
+      onDelivery: null,
+    }
+  const { quote: q, delivery, zone, payment } = result.priced
+  // La zona del envío y desde qué compra es gratis ahí: Sofi lo dice sin calcularlo. Si se paga al
+  // recibir, la regla de la tienda con lo que adelanta (o por qué no se puede), con lo que pagará:
+  // el total menos su saldo a favor, como al armarlo (`createOrderIn`).
+  const onDelivery =
+    payment?.collection === "al_recibir"
+      ? await onDeliveryCheckIn(tx, storeId, {
+          delivery,
+          zone,
+          district: input.district,
+          totalCents: q.totalCents - (await creditInQuote(tx, storeId, input, who, q.totalCents)),
+          deliveryCents: q.deliveryCents,
+          currency,
+          customerId: input.customerId,
+          conversationId: who.conversationId,
+        })
+      : null
+  return {
+    quote: q,
+    fields: {} as Record<string, string>,
+    currency,
+    zone,
+    freeFromCents: freeFromOf(delivery, zone),
+    onDelivery,
+  }
+}
+
+/** Lo que su saldo a favor descontaría de un pedido que se cotiza (la clienta elegida o la del chat). */
+async function creditInQuote(
+  tx: Db,
+  storeId: string,
+  input: OrderInput,
+  who: { conversationId?: string | null },
+  totalCents: number,
+): Promise<number> {
+  const customerId =
+    input.customerId ??
+    (who.conversationId
+      ? ((await conversationCustomerIn(tx, storeId, who.conversationId))?.id ?? null)
+      : null)
+  const credit = customerId ? await creditForOrderIn(tx, storeId, customerId) : null
+  return credit ? Math.min(credit.leftCents, totalCents) : 0
 }
 
 /** El precio de un pedido sin guardarlo, para el resumen de «Anotar un pedido». */
@@ -657,8 +904,9 @@ export async function quoteOrder(
 ) {
   return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
     const today = await todayIn(tx, storeId, now)
-    const { quote: q, fields } = await quoteOrderIn(tx, storeId, input, today)
-    return { quote: q, fields }
+    const { quote: q, fields, onDelivery } = await quoteOrderIn(tx, storeId, input, today)
+    // Si se paga al recibir: lo que adelanta, o la regla que no se cumple (avisa, no frena).
+    return { quote: q, fields, onDelivery: onDelivery?.check ?? null }
   })
 }
 
@@ -678,7 +926,7 @@ export async function logEvent(
 /**
  * Anota lo que gestorIA o Sofi hacen solas, con su clave: si esa clave ya está en el pedido, no anota
  * nada y devuelve false (ya se hizo). Solo el sistema la escribe, con el dueño de la base
- * (`0081_reglas_el_pedido_por_dentro.sql`).
+ * (`0088_reglas_el_pedido_por_dentro.sql`).
  */
 export async function logOnce(
   tx: Db,
@@ -711,6 +959,12 @@ type Notice =
   // Lo que Sofi escribe sola (ADR 0241): el recordatorio del link y el cobro de lo que falta.
   | "recordatorio"
   | "resto"
+  // Cada paso de un cambio o una devolución con la política (`vueltas.ts`), con su texto.
+  | "vuelta"
+  // «No se entregó» (el pago contra entrega): el día nuevo, o si lo quiere otro día; con su texto.
+  | "no_entregado"
+  // El día de la entrega, lo que paga al recibir y su link para pagar antes; con su texto.
+  | "antes"
 
 /**
  * Un aviso al cliente. Queda en la historia del pedido con lo que diría; hoy no sale (B2 lo
@@ -720,7 +974,14 @@ type Notice =
  */
 export async function notifyCustomer(
   tx: Db,
-  order: { id: string; storeId: string; number: number; totalCents: number; state?: OrderState },
+  order: {
+    id: string
+    storeId: string
+    number: number
+    totalCents: number
+    state?: OrderState
+    test: boolean
+  },
   actorUserId: string | null,
   currency: string,
   kind: Notice,
@@ -735,6 +996,8 @@ export async function notifyCustomer(
     text?: string
     /** La persona lo abrió en el WhatsApp de su celular para enviarlo ella. */
     opened?: boolean
+    /** El link es por menos que el total (lo que adelanta si se paga al recibir): cuánto. */
+    linkCents?: number | null
     /** El recordatorio: el nombre de la clienta y hasta cuándo está separado, en palabras. */
     name?: string
     until?: string
@@ -748,6 +1011,8 @@ export async function notifyCustomer(
   } = {},
 ): Promise<string | null> {
   const text = noticeText(order, currency, kind, extra)
+  // A la clienta de una prueba no se le avisa nada: no existe (la base también lo frena).
+  if (order.test) return text
   const detail = {
     tipo: kind,
     texto: text,
@@ -783,9 +1048,16 @@ export function noticeText(
 ): string {
   const n = pad(order.number)
   const total = formatMoney(order.totalCents, currency)
+  // Al recibir con adelanto, el link es por lo que adelanta: se dice eso, y el resto en la puerta.
+  const advance = extra.linkCents && extra.linkCents < order.totalCents ? extra.linkCents : null
+  const rest = advance
+    ? ` El resto (${formatMoney(order.totalCents - advance, currency)}) lo pagas al recibir.`
+    : ""
   const text: Record<Notice, string> = {
     resumen: `Tu pedido ${n} quedó anotado. Total: ${total}.`,
-    link: `Puedes pagar tu pedido ${n} (${total}) aquí: ${extra.url ?? ""}`,
+    link: advance
+      ? `Puedes adelantar ${formatMoney(advance, currency)} de tu pedido ${n} aquí: ${extra.url ?? ""}${rest}`
+      : `Puedes pagar tu pedido ${n} (${total}) aquí: ${extra.url ?? ""}`,
     pago_confirmado:
       extra.dueCents && extra.paidCents
         ? `Recibimos tu pago de ${formatMoney(extra.paidCents, currency)} del pedido ${n}. Falta pagar ${formatMoney(extra.dueCents, currency)}.`
@@ -800,7 +1072,12 @@ export function noticeText(
       ? `Cambiamos tu pedido ${n}. Nuevo total: ${total}. Falta pagar ${formatMoney(extra.dueCents, currency)}.`
       : `Cambiamos tu pedido ${n}. Nuevo total: ${total}.`,
     cambio: extra.text ?? `Tu cambio quedó anotado en el pedido ${n}.`,
-    recordatorio: `Hola${extra.name ? ` ${extra.name}` : ""}, tu pedido ${n} (${total}) sigue separado hasta ${(extra.until ?? "hoy").replace(/\.$/, "")}. Lo pagas aquí: ${extra.url ?? ""}`,
+    vuelta: extra.text ?? "",
+    no_entregado: extra.text ?? "",
+    antes: extra.text ?? "",
+    recordatorio: advance
+      ? `Hola${extra.name ? ` ${extra.name}` : ""}, tu pedido ${n} sigue separado hasta ${(extra.until ?? "hoy").replace(/\.$/, "")}. Adelantas ${formatMoney(advance, currency)} aquí: ${extra.url ?? ""}${rest}`
+      : `Hola${extra.name ? ` ${extra.name}` : ""}, tu pedido ${n} (${total}) sigue separado hasta ${(extra.until ?? "hoy").replace(/\.$/, "")}. Lo pagas aquí: ${extra.url ?? ""}`,
     resto: extra.url
       ? `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: lo pagas aquí: ${extra.url}`
       : `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: puedes pagarlo por ${extra.method ?? "el mismo medio"} y enviarnos la captura.`,
@@ -811,18 +1088,26 @@ export function noticeText(
 
 /* ---------------------------------------------------------------------- armar un pedido */
 
-/** Los pedidos nuevos de una tienda, de a uno: hasta que termine la transacción que lo toma. */
-export async function lockStoreOrders(tx: Db, storeId: string) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`pedido:${storeId}`}))`)
+/**
+ * Los pedidos nuevos de una tienda, de a uno: hasta que termine la transacción que lo toma. Los de
+ * prueba llevan su propia fila: una prueba no espera a una venta ni gasta su número.
+ */
+export async function lockStoreOrders(tx: Db, storeId: string, test = false) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`pedido:${storeId}${test ? ":prueba" : ""}`}))`,
+  )
 }
 
-/** El número del pedido nuevo: sigue al último de la tienda; dos pedidos a la vez esperan su turno. */
-export async function nextNumber(tx: Db, storeId: string): Promise<number> {
-  await lockStoreOrders(tx, storeId)
+/**
+ * El número del pedido nuevo: sigue al último de la tienda; dos pedidos a la vez esperan su turno.
+ * Los de prueba llevan su propia numeración: una prueba no gasta el número de una venta.
+ */
+export async function nextNumber(tx: Db, storeId: string, test = false): Promise<number> {
+  await lockStoreOrders(tx, storeId, test)
   const [last] = await tx
     .select({ number: sql<number>`coalesce(max(${saleOrder.number}), 0)` })
     .from(saleOrder)
-    .where(eq(saleOrder.storeId, storeId))
+    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.test, test)))
   return Number(last?.number ?? 0) + 1
 }
 
@@ -846,15 +1131,19 @@ export async function createOrderIn(
     today?: string
     test?: boolean
     priceExpiresAt?: Date | null
+    /** El encargo de Argos de la conversación, si lo arma Sofi en ella (la base lo mira). */
+    argosBriefId?: string | null
   } = {},
 ) {
   const now = options.now ?? new Date()
   const { currency } = await storeRow(tx, storeId)
   const today = options.today ?? (await todayIn(tx, storeId, now))
   // Dos pedidos a la vez esperan su turno desde aquí: lo que queda libre (el stock menos lo
-  // separado) se cuenta y se separa sin que otro se meta entre medio.
-  await lockStoreOrders(tx, storeId)
-  const result = await priceOrder(tx, storeId, currency, input, today, null, { now })
+  // separado) se cuenta y se separa sin que otro se meta entre medio. Uno de prueba no separa.
+  await lockStoreOrders(tx, storeId, options.test ?? false)
+  // Lo que anota Sofi solo cede lo que cada producto deja ofrecer, como al cotizarlo.
+  const byAgent = isAgent(actorUserId)
+  const result = await priceOrder(tx, storeId, currency, input, today, null, byAgent, { now })
   if (!result.ok)
     throw new StoreError(
       400,
@@ -877,8 +1166,45 @@ export async function createOrderIn(
     throw new StoreError(400, "VALIDATION_ERROR", "Escribe el nombre de la clienta", {
       customerName: "Escribe el nombre de la clienta",
     })
-  const number = await nextNumber(tx, storeId)
-  const state = payment.collection === "al_recibir" ? "por_salir" : "por_pagar"
+  const number = await nextNumber(tx, storeId, options.test ?? false)
+  // Su saldo a favor (dinero): se usa solo en su próxima compra, hasta lo que cuesta. Lo de prueba no.
+  const credit =
+    client && !options.test ? await creditForOrderIn(tx, storeId, client.id, now) : null
+  const creditCents = credit ? Math.min(credit.leftCents, q.totalCents) : 0
+  const totalCents = q.totalCents - creditCents
+  // Al recibir (lienzo de Pedidos, tablero 12): la regla única de la tienda. A Sofi la frena (dice la
+  // regla y deja la otra forma de pagar); al equipo le avisa y la persona decide, salvo por agencia,
+  // que tampoco el equipo lo anota así. Si pide adelantar algo con el link, el pedido espera ese pago
+  // antes de salir.
+  const onDelivery: OnDeliveryCheck | null =
+    payment.collection === "al_recibir"
+      ? (
+          await onDeliveryCheckIn(tx, storeId, {
+            delivery,
+            zone: pricedZone,
+            district: input.district,
+            totalCents,
+            deliveryCents: q.deliveryCents,
+            currency,
+            customerId: client?.id ?? null,
+            conversationId: options.conversationId,
+          })
+        ).check
+      : null
+  if (onDelivery && !onDelivery.ok && onDeliveryBlocks(onDelivery, Boolean(agentName(actorUserId))))
+    throw new StoreError(400, "VALIDATION_ERROR", onDelivery.rule, {
+      paymentMethodId: onDelivery.rule,
+    })
+  const advanceCents = onDelivery?.ok ? onDelivery.advanceCents : 0
+  paysWithProblem(input.paysWithCents, payment, totalCents - advanceCents, currency)
+  // Pagado entero con su saldo a favor: sale como uno pagado. Si lo arma Sofi, la base no la deja
+  // darlo por pagado: queda por pagar sin nada que pagar y gestorIA lo pasa en su vuelta.
+  const paidByCredit = creditCents > 0 && totalCents === 0
+  const state =
+    (payment.collection === "al_recibir" && advanceCents === 0) ||
+    (paidByCredit && !agentName(actorUserId))
+      ? "por_salir"
+      : "por_pagar"
   const [order] = await tx
     .insert(saleOrder)
     .values({
@@ -886,10 +1212,12 @@ export async function createOrderIn(
       number,
       state,
       // Por pagar, separa lo suyo 24 horas (o lo que vale su precio negociado): no se le vende a
-      // otra clienta mientras tanto. Uno de prueba no separa stock real.
+      // otra clienta mientras tanto (también lo que Sofi armó pagado con su saldo a favor, hasta que
+      // gestorIA lo pasa). Uno de prueba no separa stock real.
       heldUntil: state === "por_pagar" && !options.test ? holdUntil(now, expiresAt) : null,
       channel: input.channel,
       conversationId: options.conversationId ?? null,
+      argosBriefId: options.argosBriefId ?? null,
       customerId: client?.id ?? null,
       customerName: client?.name ?? input.customerName,
       customerPhone: client ? client.phone : input.customerPhone,
@@ -910,11 +1238,15 @@ export async function createOrderIn(
       subtotalCents: q.subtotalCents,
       discountCents: q.discountCents,
       giftCents: q.giftCents,
-      totalCents: q.totalCents,
+      totalCents,
+      creditId: creditCents > 0 ? credit!.id : null,
+      creditCents,
       marginCents: q.marginCents,
       marginUsedCents: q.marginUsedCents,
       priceExpiresAt: expiresAt,
       deliverOn: input.deliverOn,
+      paysWithCents: input.paysWithCents ?? null,
+      advanceCents,
       test: options.test ?? false,
       createdBy: actorUserId,
     })
@@ -943,6 +1275,11 @@ export async function createOrderIn(
   )
   await logEvent(tx, storeId, order!.id, actorUserId, "creado", {
     canal: input.channel,
+    ...(creditCents > 0 ? { saldoAFavor: creditCents } : {}),
+    ...(advanceCents > 0 ? { adelanto: advanceCents } : {}),
+    ...(input.paysWithCents ? { pagaCon: input.paysWithCents } : {}),
+    // Se anotó al recibir aunque la regla de la tienda dice otra cosa: lo decidió una persona.
+    ...(onDelivery && !onDelivery.ok ? { alRecibirFueraDeRegla: onDelivery.rule } : {}),
     ...(q.negotiated
       ? {
           cedido: {
@@ -953,6 +1290,9 @@ export async function createOrderIn(
         }
       : {}),
   })
+  // Pagado con su saldo a favor: lo que lleva sale ya del stock, como al confirmar un pago.
+  const stockPending =
+    paidByCredit && state === "por_salir" ? !(await trySale(tx, order!, actorUserId)) : false
   await notifyCustomer(tx, order!, actorUserId, currency, "resumen")
   return {
     id: order!.id,
@@ -960,11 +1300,43 @@ export async function createOrderIn(
     customerId: order!.customerId,
     state: order!.state,
     paymentCollection: order!.paymentCollection,
-    totalCents: q.totalCents,
+    /** Lo que paga: el total menos su saldo a favor. */
+    totalCents,
+    /** Lo que usó de su saldo a favor (0 si no tenía). */
+    creditCents,
+    stockPending,
     priceExpiresAt: order!.priceExpiresAt,
     /** Hasta cuándo queda separado lo que lleva; null si no separa. */
     heldUntil: order!.heldUntil,
+    /** Lo que la política pide adelantar con el link antes de que salga (0: nada). */
+    advanceCents,
+    /** Al recibir fuera de la regla de la tienda: la regla, para avisarle a quien lo anotó. */
+    onDeliveryWarning: onDelivery && !onDelivery.ok ? onDelivery.rule : null,
   }
+}
+
+/**
+ * Con cuánto paga (el vuelto) es del efectivo al recibir y alcanza para lo que paga en la puerta. Si
+ * no, se dice en su campo.
+ */
+function paysWithProblem(
+  paysWithCents: number | null | undefined,
+  payment: Pick<typeof storePaymentMethod.$inferSelect, "collection" | "typeCode">,
+  dueCents: number,
+  currency: string,
+) {
+  if (paysWithCents === null || paysWithCents === undefined) return
+  if (payment.collection !== "al_recibir" || payment.typeCode !== "10")
+    throw new StoreError(400, "VALIDATION_ERROR", "Con cuánto paga es del efectivo al recibir", {
+      paysWithCents: "Con cuánto paga es del efectivo al recibir",
+    })
+  if (paysWithCents < dueCents)
+    throw new StoreError(
+      400,
+      "VALIDATION_ERROR",
+      `Con eso no alcanza: paga ${formatMoney(dueCents, currency)} al recibir`,
+      { paysWithCents: `Con eso no alcanza: paga ${formatMoney(dueCents, currency)} al recibir` },
+    )
 }
 
 export async function createOrder(
@@ -976,7 +1348,11 @@ export async function createOrder(
 ) {
   return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
     const created = await createOrderIn(tx, storeId, person.userId, input, { now })
-    return orderDetailIn(tx, storeId, created.id)
+    // Al recibir fuera de la regla de la tienda: la regla, para avisarle a quien lo anotó.
+    return {
+      ...(await orderDetailIn(tx, storeId, created.id)),
+      onDeliveryWarning: created.onDeliveryWarning,
+    }
   })
 }
 
@@ -1047,6 +1423,8 @@ export async function listOrders(
       sql.join(
         [
           sql`o.store_id = ${storeId}`,
+          // Los pedidos de prueba no son ventas: no entran a la lista ni a sus conteos.
+          sql`o.test = false`,
           legacy(filter),
           search,
           skip !== "vista" && query.vista ? viewSql("o", query.vista, today) : sql`true`,
@@ -1089,6 +1467,8 @@ export async function listOrders(
             totalCents: saleOrder.totalCents,
             paymentName: saleOrder.paymentName,
             paymentCollection: saleOrder.paymentCollection,
+            paysWithCents: saleOrder.paysWithCents,
+            advanceCents: saleOrder.advanceCents,
             deliveryName: saleOrder.deliveryName,
             deliveryType: saleOrder.deliveryType,
             deliveryZone: saleOrder.deliveryZone,
@@ -1102,6 +1482,7 @@ export async function listOrders(
             heldUntil: saleOrder.heldUntil,
             createdAt: saleOrder.createdAt,
             createdBy: saleOrder.createdBy,
+            argosBriefId: saleOrder.argosBriefId,
             test: saleOrder.test,
             bySofi: sql<boolean>`${saleOrder.createdBy} = ${SOFI_ACTOR}`,
             /** «Cambio del 0147»: el número del pedido entregado del que sale (tablero 17). */
@@ -1154,10 +1535,16 @@ export async function listOrders(
       tx,
       rows.map((row) => row.createdBy),
     )
+    const campaigns = await originCampaignsIn(
+      tx,
+      storeId,
+      rows.map((row) => row.argosBriefId),
+    )
 
     // Lo de antes: cuántos hay en cada pestaña de la lista que ya existe.
     const counted = (await tx.execute<{ state: OrderState; n: number }>(sql`
-      select o.state, count(*)::int as n from sale_order o where o.store_id = ${storeId}
+      select o.state, count(*)::int as n from sale_order o
+      where o.store_id = ${storeId} and o.test = false
       group by o.state`)) as { state: OrderState; n: number }[]
     const byState = Object.fromEntries(counted.map((c) => [c.state, Number(c.n)])) as Partial<
       Record<OrderState, number>
@@ -1167,7 +1554,8 @@ export async function listOrders(
       Number(
         (
           (await tx.execute<{ n: number }>(sql`
-            select count(*)::int as n from sale_order o where o.store_id = ${storeId} and ${condition}`)) as {
+            select count(*)::int as n from sale_order o
+            where o.store_id = ${storeId} and o.test = false and ${condition}`)) as {
             n: number
           }[]
         )[0]?.n ?? 0,
@@ -1230,17 +1618,23 @@ export async function listOrders(
 
     // «Te toca» de los pedidos (decisión 14): lo que necesita a quien mira, de la misma función que
     // Inicio (`toDoIn`), solo lo de un pedido. Cada fila lleva lo suyo: su botón abre el cajón.
+    // También los cambios, devoluciones y reclamos (un reclamo sin pedido va solo en el encabezado).
     const toDo = (await toDoIn(tx, storeId, seat, today, "pedidos")).filter(
-      (item): item is Extract<ToDoItem, { orderId: string }> => "orderId" in item,
+      (item) => "orderId" in item,
     )
-    const toDoBy = new Map<string, (typeof toDo)[number]>()
-    for (const item of toDo) if (!toDoBy.has(item.orderId)) toDoBy.set(item.orderId, item)
+    const toDoBy = new Map<string, ToDoItem>()
+    for (const item of toDo)
+      if ("orderId" in item && item.orderId && !toDoBy.has(item.orderId))
+        toDoBy.set(item.orderId, item)
+    // El caso de cada fila (el del entregado o el del pedido del cambio): su etapa, para la vista
+    // «Cambios y devoluciones».
+    const caseBy = await rowCasesIn(tx, ids)
     return {
       /** El día de hoy en la tienda: con él se dice «hoy», «mañana» o «ayer». */
       today,
       /** Lo que le toca a quien mira, de los pedidos: «Te toca · N» del encabezado. */
       toDo,
-      orders: rows.map(({ createdBy, slotStart, slotEnd, ...row }) => {
+      orders: rows.map(({ createdBy, slotStart, slotEnd, argosBriefId, ...row }) => {
         const own = linesBy.get(row.id) ?? []
         const paid = confirmedBy.get(row.id)
         const balance = balances.get(row.id) ?? unpaidBalance(row.totalCents)
@@ -1254,8 +1648,12 @@ export async function listOrders(
           step: fact.step,
           /** El cobro, del saldo único: «al_recibir», «pagado» o «falta»; null si se anuló. */
           charge: fact.cobro,
-          /** De dónde vino: Sofi o el equipo, con su nombre (solo información). */
-          origin: originOf(createdBy, people.get(createdBy) ?? null),
+          /** De dónde vino: una campaña de Argos, Sofi o el equipo (solo información). */
+          origin: originOf(
+            createdBy,
+            people.get(createdBy) ?? null,
+            argosBriefId ? (campaigns.get(argosBriefId) ?? null) : null,
+          ),
           /** La foto del primer producto, si el catálogo la tiene. */
           photoId: firstProduct ? (photoBy.get(firstProduct) ?? null) : null,
           slot: slot ? { ...slot, label: slotLabel(slot) } : null,
@@ -1264,8 +1662,12 @@ export async function listOrders(
           confirmedBy: paid ? (paid.kind === "link" ? "el link" : paid.name) : null,
           balance,
           paid: balance.paid,
+          /** El vuelto que lleva quien entrega: «Lleva vuelto de S/ 71». */
+          change: changeOf(row.paysWithCents, doorCentsOf(row, balance.dueCents)),
           /** Lo que le toca a quien mira en este pedido (su botón en la lista), o null. */
           toDo: toDoBy.get(row.id) ?? null,
+          /** Su cambio o su devolución (el más nuevo), con su etapa; null si no tiene. */
+          returnCase: caseBy.get(row.id) ?? null,
         }
       }),
       /** Lo de la lista de antes: cuántos hay en cada una de sus pestañas. */
@@ -1390,6 +1792,7 @@ export async function orderDetailIn(
     .leftJoin(accountCopy, eq(accountCopy.userId, orderEvent.actorUserId))
     .where(eq(orderEvent.orderId, orderId))
     .orderBy(asc(orderEvent.seq))
+  const checks = await receiptChecksIn(tx, storeId, orderId)
   const people = [...new Set(payments.flatMap((p) => [p.createdBy, p.reviewedBy]))].filter(
     (id): id is string => Boolean(id),
   )
@@ -1420,16 +1823,31 @@ export async function orderDetailIn(
     storeId,
     lines.map((l) => l.productId),
   )
-  const { storeId: _s, linkRef: _r, paymentMethodId: _p, conversationId: _c, ...rest } = order
+  const { storeId: _s, linkRef: _r, conversationId: _c, ...rest } = order
   // El link solo se ofrece a un pedido por pagar, con la pasarela cobrando de verdad. En modo
   // prueba, el pedido lo dice (y se cobra con captura o al recibir).
-  const link = order.state === "por_pagar" ? await linkStateIn(tx, storeId) : null
-  const linkConnected = chargesOrders(link)
+  const link = order.state === "por_pagar" || order.linkUrl ? await linkStateIn(tx, storeId) : null
+  const linkConnected = order.state === "por_pagar" && chargesOrders(link)
   const linkTestMode = Boolean(link?.usable && link.mode === "prueba")
   // Conectada, pero Mercado Pago ya no deja usarla (venció o quitaron el permiso).
   const linkBroken = Boolean(link && !link.usable)
   const balance = await balanceIn(tx, order)
   const now = Date.now()
+  // Al recibir, lo que se cobra en la puerta y si es en efectivo (se anota con cuánto paga).
+  const doorCents = doorCentsOf(order, balance.dueCents)
+  const [doorMethod] =
+    order.paymentCollection === "al_recibir" && OPEN.includes(order.state) && order.paymentMethodId
+      ? await tx
+          .select({ typeCode: storePaymentMethod.typeCode })
+          .from(storePaymentMethod)
+          .where(eq(storePaymentMethod.id, order.paymentMethodId))
+      : []
+  // El link vigente (dinero): sin vencer y con la pasarela todavía conectada y usable. Uno de una
+  // cuenta que ya no está (o que venció o perdió el permiso) no se muestra como vigente.
+  const liveLink =
+    order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now) && link?.usable
+      ? order.linkUrl
+      : null
   // Cambios y devoluciones (tablero 17): de qué pedido sale este, los que salieron de este, lo que
   // vuelve y, si está entregado, lo que todavía puede volver.
   const [from] = order.exchangeOfId
@@ -1463,18 +1881,20 @@ export async function orderDetailIn(
     order.state === "entregado" && !order.test
       ? await returnableIn(tx, storeId, order.id, lines)
       : []
-  // El dinero que la tienda devolvió de lo que sobra, con su medio y quién lo hizo.
+  // El dinero que la tienda devolvió de lo que sobra, con su medio y quién lo hizo; lo que la
+  // pasarela está devolviendo va con su estado («en_curso»). Lo que la pasarela rechazó no se muestra.
   const refunds = await tx
     .select({
       id: orderRefund.id,
       amountCents: orderRefund.amountCents,
       methodName: orderRefund.methodName,
+      status: orderRefund.status,
       createdAt: orderRefund.createdAt,
       createdByName: accountCopy.name,
     })
     .from(orderRefund)
     .leftJoin(accountCopy, eq(accountCopy.userId, orderRefund.createdBy))
-    .where(eq(orderRefund.orderId, order.id))
+    .where(and(eq(orderRefund.orderId, order.id), ne(orderRefund.status, "rechazada")))
     .orderBy(asc(orderRefund.createdAt))
   const slot = slotOf(order)
   const courierName = order.courierId
@@ -1484,6 +1904,9 @@ export async function orderDetailIn(
   // El paso que se ve (`pasos.ts`), con la hora de la tienda, y quién y cuándo de cada uno.
   const { timeZone, today } = await storeClockIn(tx, storeId)
   const last = events.findLast((e) => e.action === "salio" || e.action === "no_entregado")
+  // El caso de un cambio o una devolución (`vueltas.ts`): sus casos, y lo que dice su recojo.
+  const cases = await casesOfOrderIn(tx, storeId, order.id)
+  const own = order.exchangeOfId ? cases.find((c) => c.exchange) : undefined
   const step = stepOf(
     {
       state: order.state,
@@ -1492,6 +1915,8 @@ export async function orderDetailIn(
       missed: order.state === "por_salir" && last?.action === "no_entregado",
       paid: balance.paid,
       waiting: payments.some((p) => p.status === "por_confirmar"),
+      returnStage: returnStageOf(own ?? null, order.state),
+      back: backOf(order.state, events),
     },
     today,
   )
@@ -1515,8 +1940,9 @@ export async function orderDetailIn(
     courierName,
     agency: order.agency,
     paymentCollection: order.paymentCollection,
+    advanceCents: order.advanceCents,
     heldUntil: order.heldUntil,
-    linkUrl: order.linkExpiresAt && order.linkExpiresAt.getTime() <= now ? null : order.linkUrl,
+    linkUrl: liveLink,
     linkExpiresAt: order.linkExpiresAt,
     dueCents: balance.dueCents,
     pendingCents: balance.pendingCents,
@@ -1536,9 +1962,18 @@ export async function orderDetailIn(
         null)
       : null,
   })
+  // «Venta de la campaña «…»»: pagado dentro de los 7 días del mensaje de una campaña (solo mide).
+  const sale = order.test ? null : await orderCampaignIn(tx, storeId, order.id)
   return {
     ...rest,
     number: pad(order.number),
+    /** La campaña de Argos que lo vendió, con su motivo; null si no salió de una. */
+    campaign: sale
+      ? {
+          title: await campaignTitleIn(tx, storeId, sale.action),
+          reason: sale.reason,
+        }
+      : null,
     /**
      * El paso que se ve (`pasos.ts`): el mismo de la lista, Despachos e Inicio. La pantalla no lo
      * calcula.
@@ -1548,12 +1983,29 @@ export async function orderDetailIn(
     path: path.steps,
     /** Lo que falta, en orden: quién lo moverá y cuándo. */
     missing: path.missing,
-    /** De dónde vino: Sofi o el equipo, con su nombre (solo información). */
-    origin: originOf(order.createdBy, actorNames.get(order.createdBy) ?? null),
+    /** De dónde vino: una campaña de Argos (con su motivo), Sofi o el equipo (solo información). */
+    origin: originOf(
+      order.createdBy,
+      actorNames.get(order.createdBy) ?? null,
+      order.argosBriefId
+        ? ((await originCampaignsIn(tx, storeId, [order.argosBriefId])).get(order.argosBriefId) ??
+            null)
+        : null,
+    ),
     /** «Se lo di a…»: quién lo empacó. */
     packedByName: order.packedBy ? (actorNames.get(order.packedBy) ?? null) : null,
     /** Lo que le toca a quien lo mira (el botón principal), de la misma función que «Te toca». */
-    toDo: seat ? await orderToDoIn(tx, storeId, order.id, seat, today, stockPending) : null,
+    toDo: seat
+      ? await orderToDoIn(
+          tx,
+          storeId,
+          order.id,
+          seat,
+          today,
+          stockPending,
+          cases.some((c) => c.state !== "cerrado" && c.state !== "rechazado"),
+        )
+      : null,
     /** Su franja, «9–13 h»; null: sin franja. */
     slot: slot ? { ...slot, label: slotLabel(slot) } : null,
     /** Quién lo lleva. */
@@ -1568,6 +2020,8 @@ export async function orderDetailIn(
     returnable,
     /** Lo que la tienda devolvió de lo que sobra («Devuelto · Plin − S/ 129»). */
     refunds,
+    /** Sus cambios y devoluciones con la política (o el caso del que salió este pedido). */
+    cases: cases.map(({ exchange: _, ...c }) => c),
     /** Lo armó Sofi en la conversación. */
     bySofi: order.createdBy === SOFI_ACTOR,
     /** La tienda conectó su link de pago: se puede ofrecer «Link de pago». */
@@ -1576,12 +2030,30 @@ export async function orderDetailIn(
     linkBroken,
     /** La ficha de la clienta que se ve (si quedó dentro de otra, esa otra); nula sin ficha. */
     customerId: await shownCustomerId(tx, order.customerId),
-    linkUrl: order.linkExpiresAt && order.linkExpiresAt.getTime() <= now ? null : order.linkUrl,
+    linkUrl: liveLink,
     priceExpired: Boolean(order.priceExpiresAt && order.priceExpiresAt.getTime() <= now),
-    /** Lo cobrado, lo por confirmar y lo que falta cobrar (`saldo.ts`). */
+    /** Lo cobrado, lo por confirmar y lo que falta cobrar (`saldo.ts`), con sus cargos. */
     balance,
+    /**
+     * Los cargos del pedido (dinero): el viaje que no se entregó, si la regla de la tienda dice que lo
+     * paga la clienta. Están en lo que falta cobrar; en un pedido anulado, no se cobran.
+     */
+    charges: paidChargesOf(await chargesOfIn(tx, order.id), balance, order.totalCents),
     /** «Pagado»: no falta cobrar y todo está confirmado. */
     paid: balance.paid,
+    /**
+     * El vuelto que lleva quien entrega (decisión 5): con cuánto dijo que paga y el vuelto, del saldo
+     * único. Null si no lo dijo o ya no debe nada.
+     */
+    change: changeOf(order.paysWithCents, doorCents),
+    /**
+     * Al recibir y todavía sin entregar: lo que se cobra en la puerta (lo que falta, menos el
+     * adelanto que espera su link) y si es en efectivo. Null en lo demás.
+     */
+    door:
+      order.paymentCollection === "al_recibir" && OPEN.includes(order.state)
+        ? { cents: doorCents, cash: doorMethod?.typeCode === "10" }
+        : null,
     /** Ya entró dinero: un pago confirmado, o uno por el link que espera a una persona. */
     moneyIn: payments.some(
       (p) => p.status === "confirmado" || (p.kind === "link" && p.status === "por_confirmar"),
@@ -1597,8 +2069,12 @@ export async function orderDetailIn(
       createdByName: createdBy ? (names.get(createdBy) ?? agentName(createdBy)) : null,
       reviewedByName: reviewedBy ? (names.get(reviewedBy) ?? null) : null,
       byLink: p.kind === "link" && createdBy === null,
-      /** Si se confirma, cuánto pasaría del total: más de 0 es un pago doble. */
+      /** Si se confirma, cuánto pasaría de lo que debe: más de 0 es un pago doble. */
       overIfConfirmedCents: overIfConfirmed(balance, order.totalCents, p),
+      /** La lectura de la captura (`captura.ts`): solo qué se ve distinto, nunca lo leído. */
+      check: checks.get(p.id)?.check ?? null,
+      /** La misma captura en otro pedido, con el estado de ese pago. */
+      repeated: (checks.get(p.id)?.repeated ?? []).map((r) => ({ ...r, number: pad(r.number) })),
     })),
     events: events.map(({ actorUserId, ...event }, i) => {
       const at = pathEvents[i]!
@@ -1677,7 +2153,7 @@ export async function firstPhotosIn(
 }
 
 /** El nombre de cada cuenta, por su id (los de Sofi, Argos y gestorIA no son cuentas). */
-async function namesOf(tx: Db, ids: (string | null)[]): Promise<Map<string, string>> {
+export async function namesOf(tx: Db, ids: (string | null)[]): Promise<Map<string, string>> {
   const people = [...new Set(ids)].filter((id): id is string => Boolean(id && !agentName(id)))
   const rows = people.length
     ? await tx
@@ -1693,10 +2169,46 @@ async function namesOf(tx: Db, ids: (string | null)[]): Promise<Map<string, stri
  * Es solo información: el 1 % no lo mira. El catálogo y la campaña de Argos se suman aquí cuando
  * existan, con su marca en el pedido (como `originSql` de `pasos.ts`).
  */
-export type OrderOrigin = { kind: "sofi" } | { kind: "equipo"; name: string | null }
+export type OrderOrigin =
+  | { kind: "campana"; title: string; reason: string }
+  | { kind: "sofi" }
+  | { kind: "equipo"; name: string | null }
 
-export function originOf(createdBy: string, name: string | null): OrderOrigin {
+/** La campaña de Argos de la que salió un pedido: su nombre y su motivo. */
+export type OriginCampaign = { title: string; reason: string }
+
+export function originOf(
+  createdBy: string,
+  name: string | null,
+  campaign: OriginCampaign | null = null,
+): OrderOrigin {
+  if (campaign) return { kind: "campana", ...campaign }
   return createdBy === SOFI_ACTOR ? { kind: "sofi" } : { kind: "equipo", name }
+}
+
+/**
+ * Las campañas de las que salieron unos pedidos (su encargo de Argos, `argos_brief_id`), con su
+ * nombre y su motivo. Solo información: el 1 % no lo mira.
+ */
+export async function originCampaignsIn(
+  tx: Db,
+  storeId: string,
+  briefIds: (string | null)[],
+): Promise<Map<string, OriginCampaign>> {
+  const ids = [...new Set(briefIds.filter((id): id is string => id !== null))]
+  if (ids.length === 0) return new Map()
+  const briefs = await tx
+    .select({ id: argosBrief.id, action: argosBrief.action, reason: argosBrief.reason })
+    .from(argosBrief)
+    .where(and(eq(argosBrief.storeId, storeId), inArray(argosBrief.id, ids)))
+  const titles = new Map<string, string>()
+  const out = new Map<string, OriginCampaign>()
+  for (const brief of briefs) {
+    if (!titles.has(brief.action))
+      titles.set(brief.action, await campaignTitleIn(tx, storeId, brief.action))
+    out.set(brief.id, { title: titles.get(brief.action)!, reason: brief.reason })
+  }
+  return out
 }
 
 export async function orderDetail(appDb: Db, person: Person, storeId: string, orderId: string) {
@@ -1722,8 +2234,11 @@ export async function sellable(appDb: Db, person: Person, storeId: string, now =
           stock: row.stock,
           listUnitCents: row.pricing.listUnitCents,
           autoUnitCents: auto,
-          floorUnitCents: floorUnitCents(auto, row.pricing.minPriceCents),
+          floorUnitCents: floorOf(row.pricing, auto),
           promotion: row.promotion,
+          /** Por encargo, con cupo o en preventa: se vende sin stock (el pedido espera). */
+          sellsWithoutStock: row.sellsWithoutStock,
+          status: row.status,
         }
       }),
     }
@@ -1768,6 +2283,20 @@ export function stateError(order: OrderRow): StoreError {
   )
 }
 
+/**
+ * Un pedido de prueba («Probar a Sofi», «Probar como clienta») no es una venta: se paga de prueba,
+ * pero no sale, no se entrega, no se reparte y no avisa a nadie. La base también lo frena
+ * (`0080_reglas_pedido_de_prueba.sql`).
+ */
+export function notForTest(order: Pick<OrderRow, "test">) {
+  if (order.test)
+    throw new StoreError(
+      409,
+      "TEST_ORDER",
+      "Es un pedido de prueba: no se entrega ni se avisa. No es una venta.",
+    )
+}
+
 async function setState(tx: Db, order: OrderRow, state: OrderState, extra: Partial<OrderRow> = {}) {
   await tx
     .update(saleOrder)
@@ -1802,7 +2331,7 @@ export async function trySale(tx: Db, order: OrderRow, actor: string): Promise<b
   const lines = await saleLines(tx, order.id)
   try {
     await tx.transaction((sp) =>
-      recordSale(sp as unknown as Db, order.storeId, actor, stockReference(order.number), lines),
+      recordSale(sp as unknown as Db, order.storeId, actor, stockReference(order), lines),
     )
     return true
   } catch (error) {
@@ -1820,7 +2349,7 @@ async function mustSale(tx: Db, order: OrderRow, actor: string) {
   if (order.test) return
   const lines = await saleLines(tx, order.id)
   try {
-    await recordSale(tx, order.storeId, actor, stockReference(order.number), lines)
+    await recordSale(tx, order.storeId, actor, stockReference(order), lines)
   } catch (error) {
     if (error instanceof StoreError && error.code === "NOT_ENOUGH_STOCK")
       throw new StoreError(
@@ -2035,6 +2564,13 @@ async function reviewPaymentIn(
   const { currency } = await storeRow(tx, storeId)
   const now = new Date()
   if (input.decision === "confirmar") {
+    // Si se confirma con un aviso de la captura a la vista, queda la constancia en la historia.
+    const seen = (await receiptChecksIn(tx, storeId, orderId)).get(paymentId)
+    const warned = [
+      ...(seen?.check?.state === "leida" ? seen.check.differences : []),
+      ...(seen?.check?.state === "no_se_pudo" ? ["no_se_pudo"] : []),
+      ...(seen?.repeated.length ? ["repetida"] : []),
+    ]
     // Un pago en partes no es un pago doble: solo lo es si lo confirmado pasa del total. Ese, o
     // uno sobre un pedido anulado, se confirma igual (el dinero llegó) y queda escrito que hay
     // que ver si se devuelve.
@@ -2110,6 +2646,7 @@ async function reviewPaymentIn(
       ...(stockPending ? { faltaStock: true } : {}),
       ...(order.state !== "por_confirmar" ? { estado: order.state } : {}),
       ...(extra ? { porRevisar: extra } : {}),
+      ...(warned.length ? { avisoCaptura: warned } : {}),
       // Esta confirmación, con su id: Sofi cobra lo que falta una vez por ella (`collectRestIn`).
       ...(collect ? { pago: payment.id, cobrarResto: randomUUID() } : {}),
     })
@@ -2170,6 +2707,13 @@ export const noticePreviewInput = z.discriminatedUnion("tipo", [
     deliverOn: dateOnly,
     slot: slotInput.nullable().optional(),
   }),
+  // «No se entregó»: lo que dirá el aviso con ese motivo (y el día, si vuelve a salir) y el cargo
+  // del viaje que dejaría, antes de confirmar.
+  z.object({
+    tipo: z.literal("no_entregado"),
+    motive: z.enum(MISSED_MOTIVES),
+    deliverOn: dateOnly.optional(),
+  }),
 ])
 
 /**
@@ -2187,6 +2731,10 @@ export interface NoticePreview {
   paid: boolean
   /** Lo que seguiría esperando a una persona (otra captura). */
   pendingCents: number
+  /** «No se entregó»: el cargo del viaje que dejaría (dinero), según la regla de la tienda. */
+  tripCents?: number
+  /** Y por qué: la regla de la tienda y si es la primera vez que este pedido no se entrega. */
+  tripNote?: string
 }
 
 const NO_PREVIEW: NoticePreview = { text: null, rest: null, paid: false, pendingCents: 0 }
@@ -2211,8 +2759,10 @@ export async function noticePreview(
   input: z.infer<typeof noticePreviewInput>,
 ): Promise<NoticePreview> {
   uuidOr404(orderId)
-  // Ver cómo quedaría una revisión es de quien revisa pagos; pasar a otro día, de quien entrega.
-  const needs = input.tipo === "pasar" ? "entregas" : "pagos.confirmar"
+  // Ver cómo quedaría una revisión es de quien revisa pagos; pasar a otro día o «No se entregó», de
+  // quien entrega.
+  const needs =
+    input.tipo === "pasar" || input.tipo === "no_entregado" ? "entregas" : "pagos.confirmar"
   return inStore(appDb, person, storeId, needs, async (tx) => {
     const [order] = await tx
       .select()
@@ -2230,6 +2780,27 @@ export async function noticePreview(
         rest: null,
         paid: false,
         pendingCents: 0,
+      }
+    }
+    if (input.tipo === "no_entregado") {
+      const back = input.motive !== "no_estaba"
+      const trip = await missedTripIn(tx, storeId, order, await tripEventsIn(tx, orderId))
+      return {
+        text:
+          back || input.deliverOn
+            ? missedNotice(order, currency, {
+                back,
+                courierName: await courierNameOf(tx, storeId, order.courierId),
+                tripCents: trip.shownCents,
+                deliverOn: input.deliverOn ?? null,
+                today: trip.today,
+              })
+            : null,
+        rest: null,
+        paid: false,
+        pendingCents: 0,
+        tripCents: trip.shownCents,
+        tripNote: await tripNoteIn(tx, order),
       }
     }
     const [payment] = await tx
@@ -2305,6 +2876,56 @@ export async function noticePreview(
 }
 
 /**
+ * «Corregir lo anotado» (mesa «Imágenes en gestorIA»): el monto o el número de operación que se
+ * tecleó mal en una captura por confirmar se arregla sin «No coincide» y sin avisarle a la clienta
+ * que su pago falló. Lo hace quien confirma pagos; queda en la historia con lo de antes.
+ */
+export async function correctPayment(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  paymentId: string,
+  input: z.infer<typeof correctInput>,
+) {
+  if (!z.uuid().safeParse(paymentId).success)
+    throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
+  return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+    await lockOrder(tx, storeId, orderId)
+    const [payment] = await tx
+      .select()
+      .from(orderPayment)
+      .where(and(eq(orderPayment.id, paymentId), eq(orderPayment.orderId, orderId)))
+    if (!payment) throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
+    if (payment.kind !== "comprobante" || payment.status !== "por_confirmar")
+      throw new StoreError(
+        409,
+        "PAYMENT_REVIEWED",
+        "Solo se corrige una captura por confirmar. Recarga para verlo.",
+      )
+    if (payment.amountCents === input.amountCents && payment.operation === input.operation)
+      throw new StoreError(400, "VALIDATION_ERROR", "No cambiaste nada", {
+        amountCents: "No cambiaste nada",
+      })
+    await tx
+      .update(orderPayment)
+      .set({ amountCents: input.amountCents, operation: input.operation })
+      .where(eq(orderPayment.id, paymentId))
+    const { currency } = await storeRow(tx, storeId)
+    await logEvent(tx, storeId, orderId, person.userId, "pago_corregido", {
+      antes: payment.amountCents,
+      monto: input.amountCents,
+      medio: payment.methodName,
+      moneda: currency,
+      ...(payment.operation !== input.operation
+        ? { operacionAntes: payment.operation, operacion: input.operation }
+        : {}),
+    })
+    return orderDetailIn(tx, storeId, orderId)
+  })
+}
+
+/**
  * «Deshacer» la confirmación de una captura (tablero 7), con motivo escrito: se confirmó por error.
  * El pago vuelve a esperar a una persona y queda en la historia. Si era lo único confirmado de un
  * pedido que todavía no sale, vuelve a «Pago por confirmar» y lo que salió del stock vuelve: el
@@ -2371,8 +2992,7 @@ export async function undoPayment(
       order.paymentCollection !== "al_recibir" &&
       (await balanceIn(tx, order)).confirmedCents === 0
     ) {
-      if (!order.test)
-        back = await cancelSale(tx, storeId, person.userId, stockReference(order.number))
+      if (!order.test) back = await cancelSale(tx, storeId, person.userId, stockReference(order))
       state = "por_confirmar"
       await setState(tx, order, state, unpackOf(order).set)
     }
@@ -2410,6 +3030,7 @@ export async function markShipped(
 ) {
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
+    notForTest(order)
     if (order.state !== "por_salir") throw stateError(order)
     const shipping = shippingOf(order, input)
     await mustSale(tx, order, person.userId)
@@ -2440,27 +3061,45 @@ function doorPaymentsOf(input: z.infer<typeof deliverInput>): DoorPayment[] {
  * «devolución», con su motivo y la referencia del cambio, y queda la hora en que volvió. Devuelve lo
  * que volvió, como se lee («Sandalia beige 38»). Un pedido que no es cambio no tiene nada que volver.
  */
-async function takeBack(tx: Db, order: OrderRow, actor: string): Promise<string[]> {
-  if (!order.exchangeOfId) return []
+async function takeBack(
+  tx: Db,
+  order: OrderRow,
+  actor: string,
+): Promise<{ names: string[]; pickupOnly: boolean }> {
+  if (!order.exchangeOfId) return { names: [], pickupOnly: false }
+  // Con la política de la tienda (`vueltas.ts`): en el mismo viaje, el repartidor recogió lo que
+  // vuelve. Entra al stock cuando una persona lo revisa, no al llegar.
+  const kase = await caseOfExchangeIn(tx, order.id)
+  // El viaje de una devolución solo recoge: el caso ya le avisó a la clienta.
+  if (kase && kase.way !== "recojo") return { names: [], pickupOnly: kase.kind === "devolucion" }
+  if (kase) {
+    const back = await tx
+      .select()
+      .from(saleOrderReturn)
+      .where(eq(saleOrderReturn.orderId, order.id))
+      .orderBy(asc(saleOrderReturn.position))
+    await arrivedIn(tx, kase, order, actor, "Lo recogió al entregar, en el mismo viaje")
+    return { names: back.map(lineName), pickupOnly: kase.kind === "devolucion" }
+  }
   const back = await tx
     .select()
     .from(saleOrderReturn)
     .where(and(eq(saleOrderReturn.orderId, order.id), isNull(saleOrderReturn.returnedAt)))
     .orderBy(asc(saleOrderReturn.position))
-  if (back.length === 0) return []
+  if (back.length === 0) return { names: [], pickupOnly: false }
   if (!order.test)
     await recordReturn(
       tx,
       order.storeId,
       actor,
-      stockReference(order.number),
+      stockReference(order),
       back.map((r) => ({ variantId: r.variantId, quantity: r.quantity, reason: r.reason })),
     )
   await tx
     .update(saleOrderReturn)
     .set({ returnedAt: new Date() })
     .where(and(eq(saleOrderReturn.orderId, order.id), isNull(saleOrderReturn.returnedAt)))
-  return back.map(lineName)
+  return { names: back.map(lineName), pickupOnly: false }
 }
 
 /**
@@ -2484,6 +3123,7 @@ export async function markDelivered(
 ) {
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
+    notForTest(order)
     if (order.state !== "por_salir" && order.state !== "en_camino") throw stateError(order)
     const { dueCents, pendingCents } = await balanceIn(tx, order)
     const { currency } = await storeRow(tx, storeId)
@@ -2519,6 +3159,21 @@ export async function markDelivered(
     const methods: MethodCopy[] = []
     for (const one of door)
       methods.push(await methodFor(tx, storeId, order, "al_recibir", one.methodId))
+    // Lo que le dio en efectivo: al menos lo que cobra; lo que sobra es su vuelto.
+    const tendered = input.tenderedCents ?? null
+    if (tendered !== null) {
+      if (door.length !== 1 || methods[0]?.methodType !== "10")
+        throw new StoreError(400, "VALIDATION_ERROR", "Con cuánto te pagó es del efectivo", {
+          tenderedCents: "Con cuánto te pagó es del efectivo",
+        })
+      if (tendered < dueCents)
+        throw new StoreError(
+          400,
+          "VALIDATION_ERROR",
+          `Escribe cuánto te dio: al menos ${formatMoney(dueCents, currency)}`,
+          { tenderedCents: `Escribe cuánto te dio: al menos ${formatMoney(dueCents, currency)}` },
+        )
+    }
     // La foto del voucher va con lo cobrado con tarjeta (el POS), o con lo único cobrado.
     const withPhoto = voucher
       ? Math.max(
@@ -2554,11 +3209,14 @@ export async function markDelivered(
             cobrado: dueCents,
             medio: [...new Set(methods.map((m) => m.methodName))].join(" y "),
             moneda: currency,
+            ...(tendered !== null && tendered > dueCents
+              ? { pagoCon: tendered, vuelto: tendered - dueCents }
+              : {}),
           }
         : {}),
-      ...(back.length > 0 ? { volvio: back } : {}),
+      ...(back.names.length > 0 ? { volvio: back.names } : {}),
     })
-    await notifyCustomer(tx, order, person.userId, currency, "entregado")
+    if (!back.pickupOnly) await notifyCustomer(tx, order, person.userId, currency, "entregado")
     return orderDetailIn(tx, storeId, orderId)
   })
 }
@@ -2566,7 +3224,7 @@ export async function markDelivered(
 /* ------------------------------------------------------------- corregir sin anular */
 
 /** «Sandalia beige 38», «Medias × 2». */
-function lineName(line: { productName: string; variantName: string; quantity: number }) {
+export function lineName(line: { productName: string; variantName: string; quantity: number }) {
   return `${line.productName}${line.variantName === "Única" ? "" : ` ${line.variantName}`}${line.quantity > 1 ? ` × ${line.quantity}` : ""}`
 }
 
@@ -2686,6 +3344,8 @@ export async function changeOrderIn(
 ) {
   const order = await lockOrder(tx, storeId, orderId)
   if (!NOT_SHIPPED.includes(order.state)) throw notShippedError(order)
+  // Lo que volvió a la tienda: con otro día, sale otra vez (como «Pasar a…»).
+  const wasBack = backOf(order.state, await tripEventsIn(tx, orderId))
   // Un cambio descuenta lo que vuelve del pedido entregado: se arma otra vez desde ese pedido.
   if (order.exchangeOfId)
     throw new StoreError(
@@ -2712,6 +3372,7 @@ export async function changeOrderIn(
       channel: order.channel,
       notes: order.notes,
       paymentMethodId: order.paymentMethodId ?? "",
+      paysWithCents: order.paysWithCents,
     },
     today,
     { collection: order.paymentCollection },
@@ -2724,6 +3385,36 @@ export async function changeOrderIn(
       result.fields,
     )
   const { quote: q, variants, delivery, zone: pricedZone } = result.priced
+  // El saldo a favor que usaba (dinero): el mismo, hasta lo que cuesta ahora; lo que ya no usa vuelve
+  // a ser de la clienta.
+  const creditCents = Math.min(order.creditCents, q.totalCents)
+  const totalCents = q.totalCents - creditCents
+  // Se paga al recibir: si con el cambio ya no cumple la regla de la tienda (otra zona, más del monto
+  // máximo), se avisa; lo decide la persona (Sofi no cambia pedidos). Pasarlo a agencia, no: ahí
+  // nunca se paga al recibir.
+  const onDelivery =
+    order.paymentCollection === "al_recibir"
+      ? (
+          await onDeliveryCheckIn(tx, storeId, {
+            delivery,
+            zone: pricedZone,
+            district: input.district,
+            totalCents,
+            deliveryCents: q.deliveryCents,
+            currency,
+            customerId: order.customerId,
+          })
+        ).check
+      : null
+  if (
+    onDelivery &&
+    !onDelivery.ok &&
+    onDeliveryBlocks(onDelivery, false) &&
+    order.deliveryType !== "ParcelService"
+  )
+    throw new StoreError(400, "VALIDATION_ERROR", onDelivery.rule, {
+      deliveryMethodId: onDelivery.rule,
+    })
   const before = await tx
     .select()
     .from(saleOrderLine)
@@ -2769,7 +3460,7 @@ export async function changeOrderIn(
       address: input.address,
       deliverOn: input.deliverOn,
       subtotalCents: q.subtotalCents,
-      totalCents: q.totalCents,
+      totalCents: totalCents,
     },
     currency,
   )
@@ -2788,11 +3479,19 @@ export async function changeOrderIn(
     renewed && order.state === "por_pagar" && order.heldUntil && renewed > order.heldUntil
       ? renewed
       : null
-  // El link vigente era por el total de antes, o vencía antes que lo separado: ya no vale y se crea
-  // otro (el link, lo separado y el precio vencen juntos).
+  // Al recibir y por pagar: lo que adelanta sale otra vez de la regla con el total nuevo. Si ya no
+  // pide nada, sale como cualquiera que se paga al recibir.
+  const advanceCents =
+    order.state === "por_pagar" && order.advanceCents > 0 && onDelivery?.ok
+      ? onDelivery.advanceCents
+      : order.advanceCents
+  const noAdvance = order.advanceCents > 0 && advanceCents === 0
+  // El link vigente era por el total (o el adelanto) de antes, o vencía antes que lo separado: ya no
+  // vale y se crea otro (el link, lo separado y el precio vencen juntos).
   const linkGone =
     order.linkUrl !== null &&
-    (q.totalCents !== order.totalCents ||
+    (totalCents !== order.totalCents ||
+      advanceCents !== order.advanceCents ||
       (heldUntil !== null && (order.linkExpiresAt === null || order.linkExpiresAt < heldUntil)))
   await tx
     .update(saleOrder)
@@ -2809,7 +3508,9 @@ export async function changeOrderIn(
       subtotalCents: q.subtotalCents,
       discountCents: q.discountCents,
       giftCents: q.giftCents,
-      totalCents: q.totalCents,
+      totalCents,
+      creditCents,
+      creditId: creditCents > 0 ? order.creditId : null,
       marginCents: q.marginCents,
       marginUsedCents: q.marginUsedCents,
       // Lo negociado al cambiar vale 24 horas desde ahora, como al anotarlo.
@@ -2817,6 +3518,8 @@ export async function changeOrderIn(
       deliverOn: input.deliverOn,
       ...(linkGone ? { linkUrl: null, linkRef: null, linkExpiresAt: null, linkCents: null } : {}),
       ...(heldUntil ? { heldUntil } : {}),
+      ...(advanceCents !== order.advanceCents ? { advanceCents } : {}),
+      ...(noAdvance ? { state: "por_salir" as const, heldUntil: null } : {}),
       ...unpackOf(order).set,
       updatedAt: now,
     })
@@ -2826,7 +3529,7 @@ export async function changeOrderIn(
 
   // El stock: solo si el pedido ya lo tenía fuera (se pagó); si no, baja al pagar o al salir.
   let stockPending = false
-  const reference = stockReference(order.number)
+  const reference = stockReference(order)
   if (!order.test && (await heldBy(tx, storeId, reference)).size > 0) {
     const wanted = input.lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity }))
     try {
@@ -2844,11 +3547,15 @@ export async function changeOrderIn(
     }
   }
 
-  const balance = await balanceIn(tx, { id: orderId, totalCents: q.totalCents })
+  const balance = await balanceIn(tx, { id: orderId, totalCents })
+  if (wasBack && input.deliverOn && input.deliverOn !== order.deliverOn)
+    await logEvent(tx, storeId, orderId, actorUserId, "reprogramado", {
+      dia: `${dayText(order.deliverOn)} → ${dayText(input.deliverOn)}`,
+    })
   await logEvent(tx, storeId, orderId, actorUserId, "cambiado", {
     cambios: changes,
     antes: order.totalCents,
-    total: q.totalCents,
+    total: totalCents,
     ...(balance.dueCents > 0 && balance.confirmedCents + balance.pendingCents > 0
       ? { falta: balance.dueCents }
       : {}),
@@ -2861,19 +3568,23 @@ export async function changeOrderIn(
     ...(linkGone ? { linkAnterior: true } : {}),
     ...unpackOf(order).detail,
   })
-  // Con «Que Sofi le avise» (decisión 31): el total nuevo. Sin marcar, a la clienta no le llega nada.
+  // Con «Que Sofi le avise» (decisión 31): el total nuevo (con su saldo a favor). Sin marcar, a la
+  // clienta no le llega nada.
   const notice =
-    q.totalCents !== order.totalCents && (input.notify ?? true)
-      ? await notifyCustomer(
-          tx,
-          { ...order, totalCents: q.totalCents },
-          actorUserId,
-          currency,
-          "cambiado",
-          { dueCents: balance.dueCents },
-        )
+    totalCents !== order.totalCents && (input.notify ?? true)
+      ? await notifyCustomer(tx, { ...order, totalCents }, actorUserId, currency, "cambiado", {
+          dueCents: balance.dueCents,
+        })
       : null
-  return { changes, stockPending, totalCents: q.totalCents as number | null, balance, notice }
+  return {
+    changes,
+    stockPending,
+    totalCents: totalCents as number | null,
+    balance,
+    notice,
+    /** Al recibir fuera de la regla de la tienda con el cambio: la regla (avisa, no frena). */
+    onDeliveryWarning: onDelivery && !onDelivery.ok ? onDelivery.rule : null,
+  }
 }
 
 export async function changeOrder(
@@ -2885,8 +3596,8 @@ export async function changeOrder(
 ) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
-    await changeOrderIn(tx, storeId, person.userId, orderId, input)
-    return orderDetailIn(tx, storeId, orderId)
+    const { onDeliveryWarning } = await changeOrderIn(tx, storeId, person.userId, orderId, input)
+    return { ...(await orderDetailIn(tx, storeId, orderId)), onDeliveryWarning }
   })
 }
 
@@ -2930,6 +3641,7 @@ export async function previewChange(
         stockPending: false,
         totalCents: null,
         balance: null,
+        onDeliveryWarning: null,
         notice: null,
       }
       if (error instanceof StoreError && error.code === "VALIDATION_ERROR")
@@ -2980,8 +3692,16 @@ async function dayFromToday(tx: Db, storeId: string, day: string) {
 }
 
 /**
- * «No se entregó»: volvió sin entregar (no contestó, dirección errada, no lo quiso u otro motivo
- * escrito). Vuelve a «Por salir» el día que se elige, sin anular nada; el stock no se mueve.
+ * «No se entregó» (decisión 7 del lienzo de Pedidos), sin anular nada:
+ *
+ * - No estaba (no contestó, dirección errada u otro motivo escrito): vuelve a «Por salir» el día que
+ *   se elige, con su franja y quién lo lleva. Sofi le avisa el día nuevo.
+ * - No quiso recibirlo o no pagó en la puerta: el producto vuelve a la tienda («Vuelve a la tienda»
+ *   mientras lo trae quien lo llevaba; «De vuelta en la tienda» cuando Caja lo recibe, o ya, si nadie
+ *   lo llevaba). Queda sin día hasta que una persona lo pasa a otro día o lo anula, y Sofi le pregunta
+ *   a la clienta si lo quiere otro día. Por agencia no: lo que no se recoge vuelve con la agencia.
+ *
+ * El stock no se mueve: lo que salió sigue fuera hasta que se entrega o se anula.
  */
 export async function markMissed(
   appDb: Db,
@@ -2990,23 +3710,184 @@ export async function markMissed(
   orderId: string,
   input: z.infer<typeof missedInput>,
 ) {
+  uuidOr404(orderId)
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
+    notForTest(order)
     if (order.state !== "en_camino" && order.state !== "por_salir") throw stateError(order)
-    await dayFromToday(tx, storeId, input.deliverOn)
-    const move = await movedTo(tx, order, person.userId, input)
-    // Volvió a la tienda: hay que dárselo otra vez a quien lo lleve.
+    // Lo que ya vuelve (o ya volvió) a la tienda no se marca otra vez: se pasa a otro día o se anula.
+    const trail = await tripEventsIn(tx, orderId)
+    if (backOf(order.state, trail))
+      throw new StoreError(
+        409,
+        "ALREADY_BACK",
+        `El pedido ${pad(order.number)} ya vuelve a la tienda: si lo quiere otro día, «Pasar a…»; si no, anúlalo.`,
+      )
+    const motive = input.motive ?? "no_estaba"
+    const back = motive !== "no_estaba"
+    if (back && order.deliveryType === "ParcelService")
+      throw new StoreError(
+        409,
+        "BY_AGENCY",
+        "Por agencia, lo que no se recoge vuelve con la agencia: anota «No estaba» con su día, o anula el pedido.",
+      )
+    if (!back) await dayFromToday(tx, storeId, input.deliverOn!)
+    const { repeat, today, tripCents, shownCents } = await missedTripIn(tx, storeId, order, trail)
+    const move = back ? { set: {}, detail: {} } : await movedTo(tx, order, person.userId, input)
+    // Volvió a la tienda (o va a volver): hay que dárselo otra vez a quien lo lleve.
     const unpack = unpackOf(order)
+    // Lo que vuelve queda sin día: sale otra vez el que elija una persona («Pasar a…»).
     await setState(tx, order, "por_salir", {
-      deliverOn: input.deliverOn,
+      deliverOn: back ? null : input.deliverOn!,
       ...move.set,
       ...unpack.set,
     })
-    await logEvent(tx, storeId, orderId, person.userId, "no_entregado", {
-      motivo: input.reason,
-      dia: dayText(input.deliverOn),
-      ...move.detail,
-      ...unpack.detail,
+    // Dinero: si la regla de la tienda dice que el viaje lo paga la clienta, queda como cargo del
+    // pedido, con este «No se entregó» (`missedTripIn`, antes de anotarlo: la primera vez cuenta lo
+    // de antes).
+    const [missed] = await tx
+      .insert(orderEvent)
+      .values({
+        storeId,
+        orderId,
+        actorUserId: person.userId,
+        action: "no_entregado",
+        detail: {
+          motivo: back ? MISSED_WORDS[motive] : input.reason!,
+          clave: motive,
+          ...(back ? { vuelve: true } : { dia: dayText(input.deliverOn!) }),
+          ...(input.said ? { dijo: input.said } : {}),
+          ...(tripCents > 0 ? { cargo: tripCents } : {}),
+          ...(repeat ? { repite: true } : {}),
+          ...move.detail,
+          ...unpack.detail,
+        },
+      })
+      .returning({ id: orderEvent.id })
+    await addTripChargeIn(tx, order, missed!.id, tripCents, person.userId)
+    // Sin nadie que lo traiga (lo entregaba alguien de la tienda), ya está en la tienda.
+    if (back && !order.courierId)
+      await logEvent(tx, storeId, orderId, person.userId, "en_tienda", { sinRepartidor: true })
+    if (input.notify) {
+      const { currency } = await storeRow(tx, storeId)
+      const text = missedNotice(order, currency, {
+        back,
+        courierName: await courierNameOf(tx, storeId, order.courierId),
+        tripCents: shownCents,
+        deliverOn: input.deliverOn ?? null,
+        today,
+      })
+      await notifyCustomer(tx, order, person.userId, currency, "no_entregado", { text })
+    }
+    return orderDetailIn(tx, storeId, orderId)
+  })
+}
+
+/**
+ * El viaje de un «No se entregó» que se anota hoy: si repite el de hoy (el mismo viaje anotado otra
+ * vez para corregir el motivo, o un doble toque, que no deja otro cargo; lo es otro si después salió
+ * o se pasó a otro día) y el cargo que deja (dinero, `tripChargeOf`).
+ */
+async function missedTripIn(
+  tx: Db,
+  storeId: string,
+  order: Parameters<typeof tripChargeOf>[1],
+  trail: Awaited<ReturnType<typeof tripEventsIn>>,
+) {
+  const { timeZone, today } = await storeClockIn(tx, storeId)
+  const lastTrip = trail.findLast((e) => e.action !== "en_tienda")
+  const repeat =
+    lastTrip?.action === "no_entregado" && dayIn(timeZone, lastTrip.createdAt) === today
+  if (!repeat) {
+    const tripCents = await tripChargeOf(tx, order)
+    return { repeat, today, tripCents, shownCents: tripCents }
+  }
+  // El cargo que dejó ese viaje la primera vez que se anotó (no la que lo repite).
+  const first = trail.findLast((e) => e.action === "no_entregado" && e.detail.repite !== true)
+  const [charge] = first
+    ? await tx
+        .select({ amountCents: orderCharge.amountCents })
+        .from(orderCharge)
+        .where(eq(orderCharge.eventId, first.id))
+    : []
+  return { repeat, today, tripCents: 0, shownCents: charge?.amountCents ?? 0 }
+}
+
+/** El nombre de quien lo lleva, si lo lleva alguien de la tienda. */
+async function courierNameOf(tx: Db, storeId: string, courierId: string | null) {
+  return courierId ? ((await courierNamesIn(tx, storeId)).get(courierId) ?? null) : null
+}
+
+/**
+ * Lo que dice el aviso de «No se entregó»: el que se escribe y el que se ve antes de confirmar. Si
+ * vuelve a la tienda, le pregunta si lo quiere otro día; si no estaba, le dice cuándo va. Con el
+ * cargo del viaje, lo dice.
+ */
+function missedNotice(
+  order: { number: number; customerName: string },
+  currency: string,
+  m: {
+    back: boolean
+    courierName: string | null
+    tripCents: number
+    deliverOn: string | null
+    today: string
+  },
+): string {
+  const n = firstName(order.customerName)
+  const trip =
+    m.tripCents > 0
+      ? ` El viaje de hoy (${formatMoney(m.tripCents, currency)}) se suma a lo que pagas, como dice la regla de la tienda.`
+      : ""
+  return m.back || !m.deliverOn
+    ? `${n}, ${m.courierName ?? "nuestro repartidor"} no pudo dejarte tu pedido ${pad(order.number)} y vuelve a la tienda. ¿Lo quieres otro día? Dime cuándo y te lo llevamos.${trip}`
+    : `No te encontramos, ${n}. Te llevamos tu pedido ${pad(order.number)} ${dayWords(m.deliverOn, m.today)}.${trip}`
+}
+
+/**
+ * Con cuánto paga (decisión 5): lo dice la clienta después de armar el pedido y lo anota quien
+ * atiende, mientras no se entrega. Sirve para el vuelto: el que lleva quien entrega sale del saldo.
+ */
+export async function setPaysWith(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  input: z.infer<typeof paysWithInput>,
+) {
+  uuidOr404(orderId)
+  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+    const order = await lockOrder(tx, storeId, orderId)
+    if (!OPEN.includes(order.state)) throw stateError(order)
+    if (input.paysWithCents === order.paysWithCents)
+      throw new StoreError(409, "NO_CHANGE", "Ya está anotado así", {
+        paysWithCents: "Ya está anotado así",
+      })
+    if (input.paysWithCents !== null) {
+      const { currency } = await storeRow(tx, storeId)
+      const [method] = order.paymentMethodId
+        ? await tx
+            .select({
+              collection: storePaymentMethod.collection,
+              typeCode: storePaymentMethod.typeCode,
+            })
+            .from(storePaymentMethod)
+            .where(eq(storePaymentMethod.id, order.paymentMethodId))
+        : []
+      const { dueCents } = await balanceIn(tx, order)
+      paysWithProblem(
+        input.paysWithCents,
+        method ?? { collection: order.paymentCollection, typeCode: "1" },
+        doorCentsOf(order, dueCents),
+        currency,
+      )
+    }
+    await tx
+      .update(saleOrder)
+      .set({ paysWithCents: input.paysWithCents, updatedAt: new Date() })
+      .where(eq(saleOrder.id, orderId))
+    await logEvent(tx, storeId, orderId, person.userId, "paga_con", {
+      monto: input.paysWithCents,
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -3025,6 +3906,7 @@ export async function rescheduleIn(
   input: z.input<typeof rescheduleInput> & { why?: string },
 ) {
   const order = await lockOrder(tx, storeId, orderId)
+  notForTest(order)
   if (!NOT_SHIPPED.includes(order.state)) throw notShippedError(order)
   const move = await movedTo(tx, order, actorUserId, input)
   if (order.deliverOn === input.deliverOn && Object.keys(move.detail).length === 0)
@@ -3061,6 +3943,72 @@ export async function rescheduleIn(
   }
 }
 
+/** «Perdonar el cargo»: con su motivo escrito, siempre (dinero). */
+export const waiveInput = z.object({ reason })
+
+/**
+ * «Perdonar el cargo» del viaje que no se entregó (dinero): quien confirma pagos deja de cobrarlo, con
+ * su motivo escrito, a su nombre y con la hora. No se borra nada: el cargo queda y su anulación
+ * también (`order_charge_waiver`), con su línea en la historia; el saldo único deja de sumarlo. Si ya
+ * lo había pagado, lo pagado de más queda a su favor, como cualquier pago que sobra.
+ */
+export async function waiveCharge(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  chargeId: string,
+  input: z.infer<typeof waiveInput>,
+) {
+  uuidOr404(orderId)
+  uuidOr404(chargeId)
+  return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+    const order = await lockOrder(tx, storeId, orderId)
+    if (order.state === "anulado")
+      throw new StoreError(
+        409,
+        "CANCELLED",
+        `El pedido ${pad(order.number)} está anulado: su cargo ya no se cobra.`,
+      )
+    const charges = paidChargesOf(
+      await chargesOfIn(tx, orderId),
+      await balanceIn(tx, order),
+      order.totalCents,
+    )
+    const charge = charges.find((c) => c.id === chargeId)
+    if (!charge) throw new StoreError(404, "NOT_FOUND", "Ese cargo ya no está")
+    if (charge.waived)
+      throw new StoreError(409, "ALREADY_WAIVED", "Ese cargo ya se perdonó: no se cobra.")
+    if (charge.paid)
+      throw new StoreError(
+        409,
+        "ALREADY_PAID",
+        "Ese viaje ya está pagado: si no se cobra, devuelve lo pagado («Anotar la devolución»).",
+      )
+    await waiveChargeIn(tx, order, charge, input.reason, person.userId)
+    return orderDetailIn(tx, storeId, orderId)
+  })
+}
+
+/** Lo de la historia que dice si un pedido salió, no se entregó o volvió a la tienda, en orden. */
+async function tripEventsIn(tx: Db, orderId: string) {
+  return tx
+    .select({
+      id: orderEvent.id,
+      action: orderEvent.action,
+      detail: orderEvent.detail,
+      createdAt: orderEvent.createdAt,
+    })
+    .from(orderEvent)
+    .where(
+      and(
+        eq(orderEvent.orderId, orderId),
+        inArray(orderEvent.action, ["salio", "no_entregado", "reprogramado", "en_tienda"]),
+      ),
+    )
+    .orderBy(asc(orderEvent.seq))
+}
+
 /** «Pasar a…»: otro día de entrega, sin anular nada. */
 export async function reschedule(
   appDb: Db,
@@ -3088,6 +4036,7 @@ export async function assignCourier(
 ) {
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
+    notForTest(order)
     if (!OPEN.includes(order.state)) throw stateError(order)
     const move = await movedTo(tx, order, person.userId, { courier: input.courier })
     if (!move.detail.repartidor)
@@ -3156,6 +4105,7 @@ export async function setShipping(
 ) {
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
+    notForTest(order)
     if (order.state !== "por_salir" && order.state !== "en_camino") throw stateError(order)
     const shipping = shippingOf(order, input)
     if (shipping.agency === order.agency && shipping.tracking === order.tracking)
@@ -3253,6 +4203,7 @@ export async function noteSentByYou(
 ) {
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
+    notForTest(order)
     if (order.state === "anulado") throw stateError(order)
     await logEvent(tx, storeId, orderId, person.userId, "aviso", {
       tipo: "despacho",
@@ -3305,7 +4256,7 @@ export async function cancelOrderIn(
   const [refunded] = await tx
     .select({ id: orderRefund.id })
     .from(orderRefund)
-    .where(eq(orderRefund.orderId, orderId))
+    .where(and(eq(orderRefund.orderId, orderId), ne(orderRefund.status, "rechazada")))
     .limit(1)
   if (refunded)
     throw new StoreError(
@@ -3319,7 +4270,12 @@ export async function cancelOrderIn(
       "FORBIDDEN",
       "Un pedido que ya tiene un pago lo anula quien confirma pagos",
     )
-  const returned = await cancelSale(tx, storeId, actorUserId, stockReference(order.number))
+  if (order.exchangeOfId) await cancelCaseOfExchangeIn(tx, order, actorUserId, reason)
+  // Una prueba nunca movió stock, y su número es de la numeración de prueba: «Pedido 0005» en el
+  // kardex es el de una venta, que no se toca.
+  const returned = order.test
+    ? 0
+    : await cancelSale(tx, storeId, actorUserId, stockReference(order))
   await setState(tx, order, "anulado", { cancelReason: reason })
   const { currency } = await storeRow(tx, storeId)
   await logEvent(tx, storeId, orderId, actorUserId, "anulado", {
@@ -3400,7 +4356,7 @@ export async function withLinkToken<T>(
 }
 
 export function linkNotificationURL(deps: LinkDeps, storeId: string): string {
-  return new URL(`/avisos/link-de-pago/${storeId}`, deps.apiURL).toString()
+  return new URL(`/webhooks/payment-link/${storeId}`, deps.apiURL).toString()
 }
 
 /**
@@ -3503,15 +4459,20 @@ export async function createPaymentLinkWith(
   const { order, connection, name, currency, sealed, token } = prepared
   // El link vence con lo separado (y con el precio negociado, que vence a la misma hora o antes).
   const expiresAt = order.heldUntil ?? order.priceExpiresAt
+  // Al recibir con adelanto (tablero 12): el link es por lo que se adelanta; el resto, en la puerta.
+  const amountCents = advanceDue(order)
   const link = await withLinkToken(deps, storeId, sealed, () =>
     deps.adapters[connection.provider].create(token, {
       id: order.id,
       number: pad(order.number),
       storeName: name,
-      totalCents: order.totalCents,
+      totalCents: amountCents,
       currency,
       expiresAt,
       notificationURL: linkNotificationURL(deps, storeId),
+      ...(amountCents !== order.totalCents
+        ? { title: `Pedido ${pad(order.number)} · ${name} · lo que adelantas` }
+        : {}),
     }),
   )
   return run(async (tx) => {
@@ -3526,14 +4487,26 @@ export async function createPaymentLinkWith(
         linkUrl: link.url,
         linkRef: link.ref,
         linkExpiresAt: expiresAt,
-        linkCents: order.totalCents,
+        linkCents: amountCents,
         updatedAt: new Date(),
       })
       .where(eq(saleOrder.id, orderId))
     await logEvent(tx, storeId, orderId, actorUserId, "link", { proveedor: connection.provider })
-    await notifyCustomer(tx, current, actorUserId, currency, "link", { url: link.url })
+    await notifyCustomer(tx, current, actorUserId, currency, "link", {
+      url: link.url,
+      linkCents: amountCents,
+    })
     return { url: link.url }
   })
+}
+
+/** Por cuánto es el link de un pedido por pagar: su total, o lo que adelanta si se paga al recibir. */
+export function advanceDue(
+  order: Pick<OrderRow, "paymentCollection" | "advanceCents" | "totalCents">,
+) {
+  return order.paymentCollection === "al_recibir" && order.advanceCents > 0
+    ? Math.min(order.advanceCents, order.totalCents)
+    : order.totalCents
 }
 
 /**
@@ -3614,9 +4587,10 @@ export async function receiveLinkNotice(
       payment.amountCents === order.linkCents &&
       (await balanceIn(tx as unknown as Db, order)).dueCents >= order.linkCents
     const waiting = order.state === "por_pagar" || order.state === "por_confirmar" || rest
+    // Por pagar, el link es por su total o, al recibir con adelanto, por lo que adelanta.
     const matches =
       payment.currency === currency &&
-      payment.amountCents === (rest ? order.linkCents : order.totalCents)
+      payment.amountCents === (rest ? order.linkCents : advanceDue(order))
     const note = !waiting
       ? // Con el pago en partes, «ya sale» no quiere decir «ya pagó todo»: se dice solo lo cierto.
         `Llegó por el link cuando el pedido ${order.state === "anulado" ? "ya estaba anulado" : "ya no estaba por pagar"}: revisa si hay que devolverlo`
@@ -3674,4 +4648,53 @@ export async function receiveLinkNotice(
     })
     return done
   })
+}
+
+/**
+ * «Pagar ahora» en «Probar como clienta» (la vitrina de la prueba): el pago de un pedido de prueba,
+ * como si el link de pago lo hubiera aprobado. No se cobra nada ni se mueve el stock (`trySale` no
+ * toca un pedido de prueba), y no avisa ni cuenta en Reportes, Argos ni el uso: el pedido es `test`.
+ * El cobro de verdad por la vitrina llega con su propia entrega.
+ */
+export async function payTestOrderIn(
+  tx: Db,
+  storeId: string,
+  actorUserId: string,
+  orderId: string,
+  /** El medio de la tienda con que paga en la prueba: su nombre y su tipo. */
+  method: { name: string; typeCode: PaymentTypeCode },
+) {
+  uuidOr404(orderId)
+  const order = await lockOrder(tx, storeId, orderId)
+  if (!order.test) throw new StoreError(409, "NOT_A_TEST", "Así solo se paga un pedido de prueba")
+  if (order.state !== "por_pagar") throw stateError(order)
+  if (order.priceExpiresAt && order.priceExpiresAt.getTime() <= Date.now())
+    throw new StoreError(
+      409,
+      "PRICE_EXPIRED",
+      "Lo acordado venció: el pedido vuelve a su precio. Pídele a Sofi que lo cotice de nuevo.",
+    )
+  // Un pago por el link solo lo anota el aviso del proveedor (0005): el de prueba lo anota quien
+  // prueba, ya revisado por ella, con el nombre y el tipo del medio que eligió.
+  await tx.insert(orderPayment).values({
+    storeId,
+    orderId,
+    kind: "comprobante",
+    status: "confirmado",
+    // Lo que falta: si pagó una parte antes, solo el resto.
+    amountCents: (await balanceIn(tx, order)).dueCents,
+    methodName: `${method.name} (prueba)`.slice(0, 80),
+    methodType: method.typeCode,
+    note: "Pago de prueba: no se cobró",
+    createdBy: actorUserId,
+    reviewedBy: actorUserId,
+    reviewedAt: new Date(),
+  })
+  await trySale(tx, order, actorUserId)
+  await setState(tx, order, "por_salir")
+  await logEvent(tx, storeId, orderId, actorUserId, "pago_confirmado", {
+    monto: order.totalCents,
+    prueba: true,
+  })
+  return { number: pad(order.number), totalCents: order.totalCents }
 }

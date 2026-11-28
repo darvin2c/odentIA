@@ -8,7 +8,7 @@ import {
   type OrderState,
   storeToday,
 } from "./pedidos"
-import type { ConsentState, CustomerProfile } from "./perfil"
+import type { ConsentState, CustomerCampaigns, CustomerProfile } from "./perfil"
 import { money, type PaymentCollection } from "./tienda"
 
 /**
@@ -187,7 +187,7 @@ export function hasFilters(filters: CustomerFilters): boolean {
   )
 }
 
-/** «?grupo=riesgo&medida=38&q=ana», para `GET /api/tiendas/:id/clientes`. */
+/** «?grupo=riesgo&medida=38&q=ana», para `GET /api/stores/:id/customers`. */
 export function listQuery(filters: CustomerFilters, q?: string): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
@@ -353,6 +353,11 @@ export interface CustomerDetail {
   whoLine?: string
   /** Lo que Argos calcula cada noche con sus pedidos pagados. Nadie la mueve a mano. */
   computed?: CustomerComputed | null
+  /**
+   * Lo que Argos le encargó a Sofi y cómo terminó, y «Esta semana: N de tope»; lo que costaría
+   * escribirle hoy llega solo para quien ve Reportes.
+   */
+  campaigns?: CustomerCampaigns | null
 }
 
 export interface CustomerComputed {

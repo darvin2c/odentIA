@@ -1,6 +1,7 @@
 import type { MyStore } from "./api"
 import { CONFIG_PATH } from "./configuracion"
 import type { DeliveryType } from "./tienda"
+import type { CaseStep } from "./vueltas"
 
 /**
  * Lo que la pantalla sabe de Inicio (lienzo «gestorIA como odentIA», tableros 5 y 16): lo arma el
@@ -51,6 +52,8 @@ export type ToDoItem =
       courier: string | null
       cents: number
       payments: number
+      /** Cuántos pedidos trae de vuelta (no los quiso o no pagó). */
+      returns: number
     }
   | { kind: "stock"; when: "hoy"; orderId: string; number: string; customer: string }
   /** Está «Preparando» y se sabe con quién sale: se empaca en el cajón del pedido. */
@@ -101,6 +104,61 @@ export type ToDoItem =
       deliverOn: string
       openDay: string
     }
+  /**
+   * Un cambio o una devolución que le toca a quien mira (aprobar, decidir la excepción, «Ya llegó»,
+   * revisar o devolver el dinero): abre el cajón del pedido entregado con el caso.
+   */
+  | {
+      kind: "vuelta"
+      when: "ahora"
+      caseId: string
+      /** El pedido entregado. */
+      orderId: string
+      /** El pedido del cambio, si ya se aprobó. */
+      exchangeId: string | null
+      /** El número del entregado («0147»). */
+      number: string
+      customer: string
+      step: CaseStep
+      /** El texto del botón: «Aprobar», «Decidir», «Ya llegó», «Revisar», «Ya lo devolví»… */
+      label: string
+      /** «Cambio», «Cambio por falla» o «Devolución». */
+      title: string
+      /** La línea del caso, ya armada: «Cambio de Andrea: 37 → 38…». */
+      text: string
+      /** La foto del producto que vuelve. */
+      photoId: string | null
+      at: string
+    }
+  /** Un reclamo que Sofi anotó como tema: lo mira una persona y lo cierra con lo que se resolvió. */
+  | {
+      kind: "tema"
+      when: "hoy"
+      topicId: string
+      orderId: string | null
+      number: string | null
+      customer: string | null
+      reason: string
+      said: string | null
+      photoId: string | null
+      at: string
+    }
+  /**
+   * Lo que Sofi no supo de un producto (tablero 12): «Responder». Varias iguales son una línea
+   * («3 clientas»). Lo que Ventas propuso guardar, para quien cambia la ficha: «Revisar y guardar».
+   */
+  | {
+      kind: "pregunta"
+      when: "hoy"
+      productId: string
+      product: string
+      question: string
+      ids: string[]
+      people: number
+      customer: string | null
+      askedAt: string
+      proposed: { id: string; answer: string } | null
+    }
   | {
       kind: "reponer"
       when: "sin_apuro"
@@ -109,6 +167,43 @@ export type ToDoItem =
       variant: string
       people: number
     }
+
+/**
+ * Lo de Argos en «Te toca», solo para quien decide (`ArgosToDo` de `apps/api/src/argos-vista.ts`):
+ * las campañas que esperan el sí y el presupuesto de Meta que llegó a su tope. null para los demás:
+ * Ventas no ve nada de Argos ni de costos.
+ */
+export interface ArgosToDo {
+  waiting: { campaigns: number; briefs: number } | null
+  budgetFull: { usedMicros: number; totalCents: number } | null
+}
+
+export type ArgosLine =
+  | { kind: "argos_si"; campaigns: number; briefs: number }
+  | { kind: "argos_tope"; totalCents: number }
+
+/** Las líneas de Argos en «Te toca», en su orden: lo que espera el sí y, luego, el tope. */
+export function argosLines(argos: ArgosToDo | null | undefined): ArgosLine[] {
+  if (!argos) return []
+  const lines: ArgosLine[] = []
+  if (argos.waiting && argos.waiting.briefs > 0)
+    lines.push({
+      kind: "argos_si",
+      campaigns: argos.waiting.campaigns,
+      briefs: argos.waiting.briefs,
+    })
+  if (argos.budgetFull) lines.push({ kind: "argos_tope", totalCents: argos.budgetFull.totalCents })
+  return lines
+}
+
+/** «2 campañas esperan tu sí · 5 clientas». */
+export function argosWaitingText(line: Extract<ArgosLine, { kind: "argos_si" }>): string {
+  const campaigns = Math.max(line.campaigns, 1)
+  return `${plural(campaigns, "campaña espera", "campañas esperan")} tu sí · ${plural(line.briefs, "clienta", "clientas")}. Lo demás sale solo.`
+}
+
+/** «Lo que hará» de la pantalla de Argos, donde se da el sí. */
+export const ARGOS_PLAN_SEARCH = { vista: "hara" } as const
 
 export type SetupStep = "datos" | "catalogo" | "pagos" | "entregas" | "chats" | "sofi" | "equipo"
 export type SetupStepState = "hecho" | "falta" | "saltado" | "pronto"
@@ -134,8 +229,11 @@ export interface StoreHome {
     leaves: { orders: number; missed: number }
   }
   toDo: ToDoItem[]
-  /** Lo que espera a pantallas que todavía no existen (la Bandeja): no se dibuja. */
-  waiting: { chats: unknown[] }
+  /**
+   * Lo que espera a otras pantallas: los chats, hasta la Bandeja (no se dibujan); lo de Argos, para
+   * quien decide.
+   */
+  waiting: { chats: unknown[]; argos?: ArgosToDo | null }
   /** Null: ya quedó lista, o quien lo ve no configura la tienda. */
   setup: {
     steps: { step: SetupStep; state: SetupStepState; skippable: boolean; sells: boolean }[]
@@ -147,6 +245,16 @@ export const HOME_KEY = (storeId: string) => ["inicio", storeId]
 
 /** Lo de «Te toca» que es de un pedido: abre el cajón de ese pedido con lo que toca. */
 export type OrderToDo = Extract<ToDoItem, { orderId: string }>
+
+/** Un reclamo de «Te toca»: abre su cajón, con el pedido si tiene. */
+export type TopicToDo = Extract<ToDoItem, { kind: "tema" }>
+
+/** Lo de «Te toca» que va en tarjeta y abre el cajón: lo de un pedido y los reclamos. */
+export type CardToDo = OrderToDo | TopicToDo
+
+/** Si una línea de «Te toca» va en tarjeta (abre el cajón) o en su línea (Caja, reponer…). */
+export const isCard = (item: ToDoItem): item is CardToDo =>
+  item.kind === "tema" || "orderId" in item
 
 /** «?desde=inicio»: el apartado que se abrió desde los primeros pasos ofrece volver. */
 export const FROM_HOME = { desde: "inicio" } as const

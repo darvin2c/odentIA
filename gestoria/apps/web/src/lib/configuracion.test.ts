@@ -50,6 +50,8 @@ describe("qué ve cada rol en Configuración", () => {
       "Sofi",
       "Cobros",
       "Entregas",
+      "Cambios y devoluciones",
+      "Integraciones",
       "Equipo y repartidores",
       "Avisos al celular",
       "Plan y pagos",
@@ -59,15 +61,21 @@ describe("qué ve cada rol en Configuración", () => {
       "Resumen",
       "Tu tienda",
       "Vender",
+      "Conexiones",
       "Tu equipo",
       "Para ti",
     ])
   })
 
-  it("Integraciones no se muestra hasta que llegue su pantalla", () => {
-    expect(INTEGRATIONS_READY).toBe(false)
-    expect(labels(owner)).not.toContain("Integraciones")
-    expect(configGroupsFor(owner).map((g) => g.label)).not.toContain("Conexiones")
+  it("Integraciones se ve en «Conexiones» para quien configura la tienda; Ventas y soporte no", () => {
+    expect(INTEGRATIONS_READY).toBe(true)
+    expect(
+      configGroupsFor(owner)
+        .find((g) => g.label === "Conexiones")
+        ?.items.map((i) => i.label),
+    ).toEqual(["Integraciones"])
+    expect(labels(sales)).not.toContain("Integraciones")
+    expect(labels(support)).not.toContain("Integraciones")
   })
 
   it("Configuración abre en «Lo que falta»; Ventas, que no la ve, llega directo a sus avisos", () => {
@@ -93,6 +101,9 @@ describe("qué ve cada rol en Configuración", () => {
     expect(configSectionOf("/configuracion/marca")?.label).toBe("Tu marca")
     expect(configSectionOf("/configuracion/medios-de-pago")?.label).toBe("Cobros")
     expect(configSectionOf("/configuracion/avisos")?.label).toBe("Avisos al celular")
+    expect(configSectionOf("/configuracion/cambios-y-devoluciones")?.label).toBe(
+      "Cambios y devoluciones",
+    )
     expect(configSectionOf("/configuracion/otro")).toBeNull()
   })
 })
@@ -143,6 +154,7 @@ const ROSA: ConfigOverview = {
     },
   ],
   slots: 3,
+  returnPolicy: { saved: true, rubro: "calzado", exchangeDays: 7, refunds: "si" },
   team: {
     members: 3,
     invitations: 1,
@@ -150,7 +162,8 @@ const ROSA: ConfigOverview = {
     names: ["Lucía Torres", "Mario Huamán", "Rosa Quispe"],
     supportAsks: 1,
   },
-  sofi: { enabled: true, tried: false, toAnswer: 0 },
+  sofi: { enabled: true, tried: false, toAnswer: 0, toReview: 0 },
+  whatsapp: { displayNumber: null },
   plan: {
     name: "Emprende",
     status: "activa",
@@ -175,8 +188,10 @@ const CARMEN: ConfigOverview = {
   payments: [{ name: "Yape", typeCode: "68", collection: "comprobante" }],
   deliveries: [],
   slots: 0,
+  returnPolicy: { saved: false, rubro: "calzado", exchangeDays: 7, refunds: "si" },
   team: { members: 1, invitations: 0, couriers: [], names: ["Carmen Huanca"], supportAsks: 0 },
-  sofi: { enabled: false, tried: false, toAnswer: 0 },
+  sofi: { enabled: false, tried: false, toAnswer: 0, toReview: 0 },
+  whatsapp: null,
   plan: null,
 }
 
@@ -315,6 +330,12 @@ describe("cómo está cada parte", () => {
     })
     // Lo pendiente va junto a su punto; el estado de siempre, en la línea.
     expect(lines.sofi).toMatchObject({ summary: "Encendida", status: "Sin probar", pending: true })
+    // La política de cambios no frena la venta: dice cuál vale, sin punto.
+    expect(lines.politica).toMatchObject({
+      summary: "Cambios hasta 7 días · devoluciones de dinero",
+      status: "La tuya",
+      pending: false,
+    })
     expect(lines.marca).toMatchObject({ status: "Lista", pending: false })
     expect(lines.plan?.summary).toContain("Plan Emprende")
     expect(lines.plan?.status).toBe("Activa")
@@ -377,6 +398,7 @@ describe("el buscador de Configuración", () => {
     expect(find("plan", admin).filter((r) => r.endsWith("Plan y pagos"))).toEqual([])
     expect(find("avisos", sales)).toEqual(["Avisos al celular › Avisos al celular"])
     expect(find("   ")).toEqual([])
-    expect(find("whatsapp")).toEqual([])
+    expect(find("whatsapp")).toEqual(["WhatsApp de la tienda › Integraciones"])
+    expect(find("whatsapp", support)).toEqual([])
   })
 })

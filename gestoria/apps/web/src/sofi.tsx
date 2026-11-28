@@ -1,4 +1,15 @@
-import { Badge, Button, cn, FieldGroup, toast } from "@odentia/ui"
+import {
+  Badge,
+  Button,
+  cn,
+  FieldGroup,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  toast,
+} from "@odentia/ui"
 import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
 import {
   AgentMark,
@@ -23,48 +34,19 @@ import {
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
-import {
-  Check,
-  Lightbulb,
-  MessageCircle,
-  MessageSquarePlus,
-  Minus,
-  Pause,
-  Play,
-  Plus,
-  SendHorizontal,
-  Trash2,
-} from "lucide-react"
-import {
-  createContext,
-  type KeyboardEvent,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react"
+import { Link, useNavigate, useSearch } from "@tanstack/react-router"
+import { Check, Lightbulb, MessageCircle, Minus, Pause, Play, Plus, Trash2 } from "lucide-react"
+import { createContext, type ReactNode, useContext, useEffect, useId, useState } from "react"
 import { z } from "zod"
 import { MoneyInput, ToggleField } from "./campos"
+import { ClientTestPiece } from "./ficha/probar"
 import { api } from "./lib/api"
-import { threadOf } from "./lib/perfil"
+import { anchorOf } from "./lib/ficha"
+import { when } from "./lib/pedidos"
 import { AGENT_STOP_WORDS } from "./lib/plan"
-import {
-  type AgentSettings,
-  type AnswerStatus,
-  type ConversationMessage,
-  type ConversationView,
-  DAYS,
-  type KnowledgeView,
-  type SofiOverview,
-  TONES,
-  usd,
-} from "./lib/sofi"
+import { type AgentSettings, DAYS, type KnowledgeView, type SofiOverview, TONES } from "./lib/sofi"
+import type { CatalogItem } from "./lib/tienda"
 import { money, moneyInput, readMoney } from "./lib/tienda"
-import { ConsentNoteLine } from "./perfil"
-import { StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -85,6 +67,29 @@ const CONFIG_KEY = (storeId: string) => ["configuracion", storeId]
 
 type Part = "habla" | "ofrece" | "persona" | "sabe" | "aprendio"
 
+/** «?parte=aprendio» abre «Lo que aprendió»: Reportes lleva ahí lo que gestorIA propone. */
+export function sofiSearch(search: Record<string, unknown>): { parte?: "aprendio" } {
+  return search.parte === "aprendio" ? { parte: "aprendio" } : {}
+}
+
+/** Lo que espera en «Lo que aprendió», en una línea. */
+function learnedWords(questions: number, fits: number): string {
+  return [
+    questions === 0
+      ? null
+      : questions === 1
+        ? "1 pregunta que Sofi no supo responder"
+        : `${questions} preguntas que Sofi no supo responder`,
+    fits === 0
+      ? null
+      : fits === 1
+        ? "1 producto que vuelve por la talla"
+        : `${fits} productos que vuelven por la talla`,
+  ]
+    .filter(Boolean)
+    .join(" y ")
+}
+
 /**
  * Si hay un formulario de esta página abierto. En una ventana ancha va en la columna lateral, y
  * entonces el resumen de al lado repite lo mismo: se deja a la vista la prueba, para elegir y
@@ -104,14 +109,17 @@ export function SofiPage() {
   const { store } = useStoreContext()
   const overview = useQuery({
     queryKey: SOFI_KEY(store.id),
-    queryFn: () => api<SofiOverview>(`/api/tiendas/${store.id}/sofi`),
+    queryFn: () => api<SofiOverview>(`/api/stores/${store.id}/sofi`),
   })
   const knows = useQuery({
     queryKey: KNOWS_KEY(store.id),
-    queryFn: () => api<KnowledgeView>(`/api/tiendas/${store.id}/sofi/sabe`),
+    queryFn: () => api<KnowledgeView>(`/api/stores/${store.id}/sofi/knowledge`),
   })
-  const [part, setPart] = useState<Part>("habla")
-  const toAnswer = knows.data?.gaps.length ?? 0
+  const search = useSearch({ strict: false }) as { parte?: string }
+  const [part, setPart] = useState<Part>(search.parte === "aprendio" ? "aprendio" : "habla")
+  const questions = knows.data?.gaps.length ?? 0
+  const fits = knows.data?.fits.length ?? 0
+  const toAnswer = questions + fits
   // El menú de la app en íconos mientras se ajusta a Sofi: la prueba cabe al lado en la laptop.
   useIconSidebarWhileMounted()
   const [editing, setEditing] = useState(false)
@@ -186,12 +194,8 @@ export function SofiPage() {
               className="h-auto min-h-11 w-full justify-between whitespace-normal text-left @3xl:hidden"
               onClick={() => setPart("aprendio")}
             >
-              <span>
-                {toAnswer === 1
-                  ? "1 pregunta que Sofi no supo responder"
-                  : `${toAnswer} preguntas que Sofi no supo responder`}
-              </span>
-              <span className="shrink-0 font-semibold">Responder</span>
+              <span>{learnedWords(questions, fits)}</span>
+              <span className="shrink-0 font-semibold">{fits > 0 ? "Revisar" : "Responder"}</span>
             </Button>
           ) : null}
           <div
@@ -222,7 +226,7 @@ export function SofiPage() {
                 )
               ) : null}
             </section>
-            <TestChat overview={overview.data} />
+            <TestAsClient />
           </div>
         </div>
       ) : null}
@@ -236,7 +240,9 @@ function goToTest() {
   if (!test) return
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
   test.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })
-  test.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true })
+  test
+    .querySelector<HTMLInputElement>('input[aria-label^="Mensaje de la clienta"]')
+    ?.focus({ preventScroll: true })
 }
 
 /* ------------------------------------------------------------------ guardar */
@@ -259,7 +265,7 @@ function useSaveSettings(overview: SofiOverview) {
         ),
       )
       if (Object.keys(changed).length === 0) return null
-      return api(`/api/tiendas/${store.id}/sofi`, {
+      return api(`/api/stores/${store.id}/sofi`, {
         method: "PATCH",
         body: { ...changed, version: seen.version },
       })
@@ -298,7 +304,7 @@ function useSetEnabled() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (enabled: boolean) =>
-      api(`/api/tiendas/${store.id}/sofi/estado`, { method: "PATCH", body: { enabled } }),
+      api(`/api/stores/${store.id}/sofi/status`, { method: "PATCH", body: { enabled } }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: SOFI_KEY(store.id) })
       await queryClient.invalidateQueries({ queryKey: CONFIG_KEY(store.id) })
@@ -772,7 +778,15 @@ function WhenToPerson({ overview }: { overview: SofiOverview }) {
       >
         <ul className="divide-y">
           <Line on title="La clienta pide hablar con una persona" detail="Siempre." />
-          <Line on title="Es un reclamo, un cambio o una devolución" detail="Siempre." />
+          <Line
+            on={settings.handoffReturns}
+            title="Es un reclamo, un cambio o una devolución"
+            detail={
+              settings.handoffReturns
+                ? "Sofi arma el cambio según tu política y te lo pasa para aprobarlo, sin dejar de contestar."
+                : "Sofi aprueba sola lo que está dentro de tu política y cuesta lo mismo; lo demás te lo pasa."
+            }
+          />
           <Line
             on
             title="Sofi no sabe la respuesta"
@@ -824,6 +838,7 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
   const form = useAppForm({
     defaultValues: {
       handoffUpset: settings.handoffUpset,
+      handoffReturns: settings.handoffReturns,
       overOn: settings.handoffOverCents !== null,
       over: moneyInput(settings.handoffOverCents, store.currency),
       hoursOn: hours !== null,
@@ -836,6 +851,7 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
       onSubmit: z
         .object({
           handoffUpset: z.boolean(),
+          handoffReturns: z.boolean(),
           overOn: z.boolean(),
           over: z.string(),
           hoursOn: z.boolean(),
@@ -860,6 +876,7 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
     onSubmit: async ({ value }) => {
       await save.mutateAsync({
         handoffUpset: value.handoffUpset,
+        handoffReturns: value.handoffReturns,
         handoffOverCents: value.overOn ? readMoney(value.over, store.currency) : null,
         teamHours: value.hoursOn ? { days: value.days, from: value.from, to: value.to } : null,
         afterHoursSells: value.afterHours === "vende",
@@ -887,11 +904,19 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
       {...surface}
       open
       title="Cuándo te pasa el chat"
-      description="Pedir una persona, un reclamo, un cambio o algo que no sabe: siempre te lo pasa."
+      description="Pedir una persona o algo que no sabe: siempre te lo pasa. Un reclamo, un cambio o una devolución te llegan como un tema, y Sofi sigue contestando lo demás."
       submitLabel="Guardar"
       onClose={onClose}
     >
       <FieldGroup className="gap-5">
+        <form.AppField name="handoffReturns">
+          {() => (
+            <ToggleField
+              label="Si es un reclamo, un cambio o una devolución"
+              description="Marcada, Sofi arma cada cambio según tu política y una persona lo aprueba. Desmarcada, Sofi aprueba sola lo que está dentro de tu política y cuesta lo mismo, y solo te pasa lo demás. Revisar lo que volvió y devolver dinero siempre lo hace una persona."
+            />
+          )}
+        </form.AppField>
         <form.AppField name="handoffUpset">
           {() => <ToggleField label="Si la clienta está molesta" />}
         </form.AppField>
@@ -1033,9 +1058,22 @@ function DaysField() {
 
 type AnswerTarget = { id: string; question: string; answer: string } | "nueva"
 
+type FitNote = KnowledgeView["fitNotes"][number]
+
 function WhatSheKnows({ view }: { view: KnowledgeView }) {
   const { store } = useStoreContext()
+  const queryClient = useQueryClient()
   const [editing, setEditing] = useState<AnswerTarget | null>(null)
+  const [stopping, setStopping] = useState<FitNote | null>(null)
+  const stop = useMutation({
+    mutationFn: (note: FitNote) =>
+      api(`/api/stores/${store.id}/sofi/knowledge/fit/${note.id}`, { method: "DELETE" }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: KNOWS_KEY(store.id) })
+      toast.success("Sofi ya no lo dice")
+      setStopping(null)
+    },
+  })
   return (
     <>
       <Panel
@@ -1079,6 +1117,33 @@ function WhatSheKnows({ view }: { view: KnowledgeView }) {
         title="De tus productos"
         description="Sofi lee la ficha de cada producto en Catálogo: precio, opciones, stock y descripción."
       >
+        {view.fitNotes.length > 0 ? (
+          <ul className="divide-y">
+            {view.fitNotes.map((note) => (
+              <li key={note.id} className="flex items-start justify-between gap-3 py-2.5">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-sm font-medium">{note.name}</span>
+                  <span className="text-sm break-words">
+                    Sofi dice al ofrecerlo: «{note.words}».
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    {note.decidedBy ? `Lo aprobó ${note.decidedBy}` : "Lo aprobó tu equipo"} ·{" "}
+                    {when(note.decidedAt)}
+                  </span>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="shrink-0"
+                  aria-label={`Dejar de decir cómo calza ${note.name}`}
+                  onClick={() => setStopping(note)}
+                >
+                  Dejar de decirlo
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {view.productsWithoutDescription.length === 0 ? (
           <p className="flex items-center gap-2 text-sm">
             <Check aria-hidden className="size-4 text-primary" />
@@ -1108,6 +1173,21 @@ function WhatSheKnows({ view }: { view: KnowledgeView }) {
         )}
       </Panel>
       {editing ? <AnswerForm target={editing} onClose={() => setEditing(null)} /> : null}
+      <ConfirmDialog
+        open={stopping !== null}
+        title={`¿Dejar de decir cómo calza ${stopping?.name ?? ""}?`}
+        description="Sofi ya no lo dice al ofrecerlo. Si vuelve seguido por la talla, gestorIA te lo propone otra vez en «Lo que aprendió»."
+        confirmLabel="Dejar de decirlo"
+        pending={stop.isPending}
+        error={stop.isError ? submitErrorMessage(stop.error) : null}
+        onConfirm={() => {
+          if (stopping) stop.mutate(stopping)
+        }}
+        onClose={() => {
+          stop.reset()
+          setStopping(null)
+        }}
+      />
     </>
   )
 }
@@ -1125,13 +1205,13 @@ function AnswerForm({ target, onClose }: { target: AnswerTarget; onClose: () => 
   const save = useMutation({
     mutationFn: (body: z.infer<typeof answerSchema>) =>
       existing
-        ? api(`/api/tiendas/${store.id}/sofi/sabe/${existing.id}`, { method: "PATCH", body })
-        : api(`/api/tiendas/${store.id}/sofi/sabe`, { method: "POST", body }),
+        ? api(`/api/stores/${store.id}/sofi/knowledge/${existing.id}`, { method: "PATCH", body })
+        : api(`/api/stores/${store.id}/sofi/knowledge`, { method: "POST", body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KNOWS_KEY(store.id) }),
   })
   const remove = useMutation({
     mutationFn: () =>
-      api(`/api/tiendas/${store.id}/sofi/sabe/${existing!.id}`, { method: "DELETE" }),
+      api(`/api/stores/${store.id}/sofi/knowledge/${existing!.id}`, { method: "DELETE" }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: KNOWS_KEY(store.id) })
       toast.success("Pregunta quitada")
@@ -1200,14 +1280,29 @@ function AnswerForm({ target, onClose }: { target: AnswerTarget; onClose: () => 
 /* ----------------------------------------------------------- lo que aprendió */
 
 type Gap = KnowledgeView["gaps"][number]
+type Fit = KnowledgeView["fits"][number]
 
 function WhatSheLearned({ view }: { view: KnowledgeView }) {
   const { store } = useStoreContext()
   const queryClient = useQueryClient()
   const [answering, setAnswering] = useState<Gap | null>(null)
+  // Lo que gestorIA aprende de lo que vuelve: una persona decide si Sofi lo dice.
+  const decide = useMutation({
+    mutationFn: ({ fit, approve }: { fit: Fit; approve: boolean }) =>
+      api(`/api/stores/${store.id}/sofi/learned/fit${approve ? "" : "/discard"}`, {
+        method: "POST",
+        body: { productId: fit.productId, motive: fit.motive },
+      }),
+    onSuccess: async (_, { approve }) => {
+      await queryClient.invalidateQueries({ queryKey: KNOWS_KEY(store.id) })
+      await queryClient.invalidateQueries({ queryKey: CONFIG_KEY(store.id) })
+      toast.success(approve ? "Listo: Sofi lo dice al ofrecerlo" : "Quitada de la lista")
+    },
+    onError: (error) => toast.error(submitErrorMessage(error)),
+  })
   const dismiss = useMutation({
     mutationFn: (key: string) =>
-      api(`/api/tiendas/${store.id}/sofi/aprendio/quitar`, { method: "POST", body: { key } }),
+      api(`/api/stores/${store.id}/sofi/learned/remove`, { method: "POST", body: { key } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: KNOWS_KEY(store.id) })
       await queryClient.invalidateQueries({ queryKey: CONFIG_KEY(store.id) })
@@ -1218,16 +1313,54 @@ function WhatSheLearned({ view }: { view: KnowledgeView }) {
   return (
     <Panel
       title="Lo que aprendió"
-      description="Lo que clientas preguntaron en tus chats y Sofi no supo responder. Respondes una vez y Sofi ya lo sabe."
+      description="Lo que clientas preguntaron en tus chats y Sofi no supo responder, y lo que vuelve seguido por la talla. Lo decides una vez y Sofi ya lo sabe."
     >
-      {view.gaps.length === 0 ? (
+      {view.gaps.length === 0 && view.fits.length === 0 ? (
         <EmptyState
           icon={Lightbulb}
-          title="Nada por responder"
-          description="Cuando Sofi no sepa algo en un chat, no lo inventa: te pasa el chat y la pregunta aparece aquí."
+          title="Nada por revisar"
+          description="Cuando Sofi no sepa algo en un chat, no lo inventa: te pasa el chat y la pregunta aparece aquí. Si un producto vuelve seguido porque le queda chico o grande, también."
         />
       ) : (
         <ul className="flex flex-col gap-2">
+          {view.fits.map((fit) => (
+            <li
+              key={`${fit.productId}-${fit.motive}`}
+              className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <p className="text-sm font-medium break-words">
+                  {fit.name} volvió {fit.returned} veces por «{fit.motiveName}»
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {fit.delivered > 0
+                    ? `Son ${fit.returned} de ${fit.delivered} unidades entregadas en los últimos 60 días. `
+                    : ""}
+                  ¿Que Sofi lo diga al ofrecerlo?
+                </p>
+                <p className="text-sm break-words">Sofi diría: «{fit.words}».</p>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <Button
+                  size="sm"
+                  disabled={decide.isPending}
+                  onClick={() => decide.mutate({ fit, approve: true })}
+                >
+                  Que Sofi lo diga
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Quitar lo de ${fit.name}`}
+                  disabled={decide.isPending}
+                  onClick={() => decide.mutate({ fit, approve: false })}
+                >
+                  <Trash2 aria-hidden />
+                  <span className="max-sm:sr-only">Quitar</span>
+                </Button>
+              </div>
+            </li>
+          ))}
           {view.gaps.map((gap) => (
             <li
               key={gap.key}
@@ -1262,7 +1395,8 @@ function WhatSheLearned({ view }: { view: KnowledgeView }) {
         </ul>
       )}
       <p className="text-sm text-muted-foreground">
-        Nada se agrega solo: lo que respondes se guarda en «Lo que sabe», y lo puedes cambiar.
+        Nada se agrega solo: lo que respondes o apruebas queda en «Lo que sabe», y lo puedes
+        cambiar.
       </p>
       {answering ? <GapForm gap={answering} onClose={() => setAnswering(null)} /> : null}
     </Panel>
@@ -1274,7 +1408,7 @@ function GapForm({ gap, onClose }: { gap: Gap; onClose: () => void }) {
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: (body: z.infer<typeof answerSchema>) =>
-      api(`/api/tiendas/${store.id}/sofi/aprendio/responder`, {
+      api(`/api/stores/${store.id}/sofi/learned/reply`, {
         method: "POST",
         body: { ...body, key: gap.key },
       }),
@@ -1317,92 +1451,65 @@ function GapForm({ gap, onClose }: { gap: Gap; onClose: () => void }) {
 
 /* ------------------------------------------------------------------- probar a Sofi */
 
-const messageSchema = z.object({
-  text: z.string().trim().min(1, "Escribe el mensaje, como cliente."),
-})
-
-/** Lo que se suele probar: llena el mensaje, no lo envía. */
-const TRY = [
-  { label: "Pide rebaja", text: "¿me lo dejas más barato?" },
-  { label: "Lo va a pensar", text: "mmm lo voy a pensar" },
-  { label: "Pregunta por cambios", text: "¿hacen cambios de talla?" },
-  { label: "Quiere a una persona", text: "quiero hablar con una persona" },
-]
-
-function TestChat({ overview }: { overview: SofiOverview }) {
+/**
+ * «Probar a Sofi»: lo mismo que vive la clienta, siempre con el flujo de verdad (el chat de
+ * WhatsApp, la vitrina por link, el mismo carrito, la oferta con plazo y «Pagar ahora» de
+ * prueba), con el producto que se elige. Es la pieza de «Probar como clienta» de la ficha
+ * (`ClientTestPiece`): nunca un chat suelto de preguntas y respuestas.
+ */
+function TestAsClient() {
   const { store } = useStoreContext()
-  const queryClient = useQueryClient()
-  const [conversationId, setConversationId] = useState<string | null>(overview.tests[0]?.id ?? null)
-  const conversation = useQuery({
-    queryKey: ["conversacion", store.id, conversationId],
-    enabled: Boolean(conversationId),
-    queryFn: async () =>
-      (
-        await api<{ conversation: ConversationView }>(
-          `/api/tiendas/${store.id}/conversaciones/${conversationId}`,
-        )
-      ).conversation,
+  const navigate = useNavigate()
+  const catalog = useQuery({
+    queryKey: ["catalogo", store.id],
+    queryFn: () => api<{ products: CatalogItem[] }>(`/api/stores/${store.id}/catalog`),
   })
-  const start = useMutation({
-    mutationFn: () =>
-      api<{ id: string }>(`/api/tiendas/${store.id}/sofi/pruebas`, { method: "POST" }),
-    onSuccess: async ({ id }) => {
-      setConversationId(id)
-      await queryClient.invalidateQueries({ queryKey: SOFI_KEY(store.id) })
-    },
-  })
-  const [pendingText, setPendingText] = useState<string | null>(null)
-  const send = useMutation({
-    mutationFn: async (message: string) => {
-      const id = conversationId ?? (await start.mutateAsync()).id
-      return api<{ conversation: ConversationView; result: { status: AnswerStatus } }>(
-        `/api/tiendas/${store.id}/conversaciones/${id}/cliente`,
-        { method: "POST", body: { text: message } },
-      )
-    },
-    onMutate: (message) => setPendingText(message),
-    onSuccess: (data) => {
-      queryClient.setQueryData(["conversacion", store.id, data.conversation.id], data.conversation)
-      if (data.result.status === "sin_modelo")
-        toast.error("Sofi no pudo responder: falta configurar su modelo.")
-    },
-    onSettled: () => setPendingText(null),
-  })
-  const giveBack = useMutation({
-    mutationFn: () =>
-      api<{ conversation: ConversationView }>(
-        `/api/tiendas/${store.id}/conversaciones/${conversationId}/devolver`,
-        { method: "POST" },
-      ),
-    onSuccess: (data) =>
-      queryClient.setQueryData(["conversacion", store.id, data.conversation.id], data.conversation),
-  })
-  const view = conversation.data
-  const log = useRef<HTMLDivElement>(null)
-  const count = (view?.messages.length ?? 0) + (pendingText ? 1 : 0)
-  useEffect(() => {
-    // Baja dentro de la conversación, sin mover la página.
-    if (count > 0 && log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [count])
-  const disabled = !overview.modelReady || send.isPending || view?.handler === "persona"
-  const form = useAppForm({
-    defaultValues: { text: "" },
-    validators: { onSubmit: messageSchema },
-    onSubmit: async ({ value, formApi }) => {
-      if (disabled) return
-      await send.mutateAsync(value.text.trim())
-      formApi.reset()
-    },
-  })
-  const { onSubmit, error: sendError } = useFormSurface(form)
-  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      event.currentTarget.form?.requestSubmit()
-    }
-  }
-  const otherError = start.error ?? giveBack.error
-  const shownError = sendError ?? (otherError ? submitErrorMessage(otherError) : null)
+  // Solo lo que se vende: lo que ya no se vende no lo ofrece Sofi.
+  const products = (catalog.data?.products ?? []).filter((p) => p.state !== "no_se_vende")
+  const [picked, setPicked] = useState<string | null>(null)
+  const product =
+    products.find((p) => p.id === picked) ??
+    products.find((p) => p.readiness.sellsAlone && p.stock > 0) ??
+    products[0] ??
+    null
+  const selectId = useId()
+
+  const title = (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-0.5">
+        <h2 id="sofi-prueba" className="text-base font-semibold">
+          Probar a Sofi
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Como clienta, con un producto: el chat, la vitrina y el pago de prueba. No es una venta:
+          no se envía, no se cobra ni mueve stock.
+        </p>
+      </div>
+      {products.length > 1 && product ? (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={selectId} className="text-xs font-medium text-muted-foreground">
+            Producto
+          </label>
+          <Select
+            items={Object.fromEntries(products.map((p) => [p.id, p.name]))}
+            value={product.id}
+            onValueChange={(next) => next && setPicked(String(next))}
+          >
+            <SelectTrigger id={selectId} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {products.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+    </div>
+  )
 
   return (
     <section
@@ -1410,196 +1517,50 @@ function TestChat({ overview }: { overview: SofiOverview }) {
       aria-labelledby="sofi-prueba"
       className="elevated flex flex-col gap-3 rounded-xl border bg-card p-4 @3xl:sticky @3xl:top-4"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h2 id="sofi-prueba" className="text-base font-semibold">
-            Probar a Sofi
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Escribe como una clienta. Es una prueba: no se envía ni mueve stock.
-          </p>
-        </div>
-        {view && view.messages.length > 0 ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => start.mutate()}
-            disabled={start.isPending}
-          >
-            <MessageSquarePlus aria-hidden />
-            Empezar de nuevo
-          </Button>
-        ) : null}
-      </div>
-      {!overview.modelReady ? (
-        <PageNotice tone="limite" label="Sin modelo">
-          Sofi todavía no puede responder: falta configurar su modelo en el servidor.
-        </PageNotice>
-      ) : null}
-      {conversation.isError ? (
-        <ErrorState
-          error={conversation.error instanceof Error ? conversation.error : "No se pudo cargar"}
-          onRetry={() => void conversation.refetch()}
-        />
-      ) : null}
-      <div
-        ref={log}
-        className="flex max-h-[30rem] min-h-56 flex-col gap-3 overflow-y-auto rounded-lg border bg-surface-muted p-3"
-        role="log"
-        aria-live="polite"
-        aria-label="La conversación de prueba"
-      >
-        {!view || view.messages.length === 0 ? (
-          <p className="m-auto max-w-56 text-center text-sm text-muted-foreground">
-            Escribe como una clienta: «Hola, ¿tienen la zapatilla blanca en 38?»
-          </p>
-        ) : (
-          threadOf(view.messages, view.consentNotes).map((item) =>
-            item.kind === "nota" ? (
-              <ConsentNoteLine key={`nota-${item.note.id}`} note={item.note} />
-            ) : (
-              <Bubble key={item.message.id} message={item.message} />
-            ),
-          )
-        )}
-        {pendingText ? (
-          <>
-            <Bubble
-              message={{
-                id: "pendiente",
-                author: "cliente",
-                text: pendingText,
-                createdAt: new Date().toISOString(),
-                delivery: null,
-                needsTemplate: false,
-                followUp: null,
-                byArgos: false,
-              }}
-            />
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <AgentMark size="sm" />
-              Sofi está escribiendo…
-            </p>
-          </>
-        ) : null}
-      </div>
-      {view && view.orders.length > 0 ? (
-        <ul className="flex flex-wrap gap-2" aria-label="Pedidos de esta conversación">
-          {view.orders.map((order) => (
-            <li key={order.id}>
-              <Link
-                to="/tiendas/$id/pedidos/$orderId"
-                params={{ id: store.id, orderId: order.id }}
-                className="inline-flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-sm hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
-              >
-                <span className="font-mono">Pedido {order.number}</span>
-                <StepBadge step={order.step} />
-                <span className="tabular-nums">{money(order.totalCents, store.currency)}</span>
-                {order.test ? <Badge variant="outline">Prueba</Badge> : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {view?.handler === "persona" ? (
-        <PageNotice
-          tone="alarma"
-          label="Espera a una persona"
-          action={
-            <Button size="sm" variant="outline" onClick={() => giveBack.mutate()}>
-              Devolver a Sofi
-            </Button>
+      {catalog.isError ? (
+        <>
+          {title}
+          <ErrorState
+            error={catalog.error instanceof Error ? catalog.error : "No se pudo cargar"}
+            onRetry={() => void catalog.refetch()}
+          />
+        </>
+      ) : catalog.isPending ? (
+        <>
+          {title}
+          <LoadingState message="Cargando tus productos" />
+        </>
+      ) : !product ? (
+        <>
+          {title}
+          <EmptyState
+            title="Agrega un producto para probar"
+            description="La prueba es la de la clienta: pregunta por un producto, lo ve en la vitrina y lo paga de prueba."
+            actionLabel="Ir al catálogo"
+            onAction={() =>
+              void navigate({ to: "/tiendas/$id/catalogo", params: { id: store.id } })
+            }
+          />
+        </>
+      ) : (
+        <ClientTestPiece
+          key={product.id}
+          storeId={store.id}
+          productId={product.id}
+          readiness={product.readiness}
+          edit={store.permissions.includes("configuracion")}
+          extraQuick={["¿Hacen cambios de talla?", "Quiero hablar con una persona"]}
+          // A la ficha, en el dato del que salió (`#dato-<clave>`, `#precio`, `#variantes`…).
+          onGo={(target) =>
+            void navigate({
+              to: "/tiendas/$id/catalogo/$productId",
+              params: { id: store.id, productId: product.id },
+              hash: anchorOf(target),
+            })
           }
-        >
-          Sofi pasó esta conversación a una persona: {view.waitingReason ?? "sin motivo"}.
-        </PageNotice>
-      ) : null}
-      <fieldset className="flex flex-wrap gap-1.5">
-        <legend className="sr-only">Ideas para probar</legend>
-        {TRY.map((idea) => (
-          <button
-            key={idea.label}
-            type="button"
-            onClick={() => form.setFieldValue("text", idea.text)}
-            className="min-h-11 rounded-full border bg-card px-3 text-xs font-medium hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 sm:min-h-8"
-          >
-            {idea.label}
-          </button>
-        ))}
-      </fieldset>
-      <form noValidate onSubmit={onSubmit} className="flex items-end gap-2">
-        <form.AppField name="text">
-          {(field) => (
-            <field.TextareaField
-              label="Tu mensaje, como cliente"
-              hideLabel
-              className="min-w-0 flex-1"
-              onKeyDown={onKey}
-              rows={2}
-              maxLength={1000}
-              placeholder="Escribe como cliente…"
-              disabled={!overview.modelReady || view?.handler === "persona"}
-            />
-          )}
-        </form.AppField>
-        <Button type="submit" disabled={disabled} aria-label="Enviar">
-          <SendHorizontal aria-hidden />
-        </Button>
-      </form>
-      {shownError ? (
-        <p role="alert" className="text-sm text-danger">
-          {shownError}
-        </p>
-      ) : null}
-      {view?.costMicros ? (
-        <p className="text-xs text-muted-foreground">Esta prueba costó {usd(view.costMicros)}.</p>
-      ) : null}
+          title={title}
+        />
+      )}
     </section>
-  )
-}
-
-function Bubble({ message }: { message: ConversationMessage }) {
-  const mine = message.author === "cliente"
-  const basis = message.basis
-  const why = basis
-    ? [
-        ...basis.why,
-        ...basis.stopped
-          .slice(0, 1)
-          .map(() => "La comprobación frenó una respuesta y la corrigió."),
-      ]
-    : []
-  return (
-    <div className={cn("flex flex-col gap-1", mine ? "items-end" : "items-start")}>
-      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {message.author === "sofi" ? (
-          <>
-            <AgentMark size="sm" />
-            Sofi{message.byArgos ? " · encargo de Argos" : ""}
-          </>
-        ) : message.author === "persona" ? (
-          "Una persona del equipo"
-        ) : (
-          "Tú, como cliente"
-        )}
-      </span>
-      <p
-        className={cn(
-          "max-w-[90%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm",
-          mine ? "bg-primary text-primary-foreground" : "border bg-card",
-        )}
-      >
-        {message.text}
-      </p>
-      {basis && (basis.tools.length > 0 || why.length > 0) ? (
-        <div className="max-w-[90%] rounded-lg border border-dashed bg-card/60 px-2.5 py-1.5 text-xs text-muted-foreground">
-          <p>
-            <span className="font-medium text-foreground">Por qué: </span>
-            {why.join(" ")}
-          </p>
-          {basis.tools.length > 0 ? <p>{basis.tools.join(" · ")}.</p> : null}
-        </div>
-      ) : null}
-    </div>
   )
 }

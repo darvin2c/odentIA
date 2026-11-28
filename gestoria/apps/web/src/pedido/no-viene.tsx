@@ -11,7 +11,7 @@ import {
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
-import { refreshDeliveries } from "../entregas"
+import { refreshOrderViews } from "../entregas"
 import { api } from "../lib/api"
 import { dayName, storeToday } from "../lib/pedidos"
 import { Photo } from "../piezas"
@@ -61,7 +61,7 @@ export function NoShowHost() {
 function useRefresh() {
   const { store } = useStoreContext()
   const queryClient = useQueryClient()
-  return () => refreshDeliveries(queryClient, store.id)
+  return () => refreshOrderViews(queryClient, store.id)
 }
 
 function NoShowDrawer({ courierId, onClose }: { courierId: string; onClose: () => void }) {
@@ -70,7 +70,7 @@ function NoShowDrawer({ courierId, onClose }: { courierId: string; onClose: () =
   const refresh = useRefresh()
   const plan = useQuery({
     queryKey: ["no-viene", store.id, courierId],
-    queryFn: () => api<Plan>(`/api/tiendas/${store.id}/despachos/no-viene/${courierId}`),
+    queryFn: () => api<Plan>(`/api/stores/${store.id}/dispatch/absence/${courierId}`),
     // Lo que se ve es lo que se confirma: no cambia solo mientras se mira.
     refetchOnWindowFocus: false,
     staleTime: Number.POSITIVE_INFINITY,
@@ -85,14 +85,14 @@ function NoShowDrawer({ courierId, onClose }: { courierId: string; onClose: () =
   }
   const apply = useMutation({
     mutationFn: (body: unknown) =>
-      api<{ moved: number; otherDay: number }>(`/api/tiendas/${store.id}/despachos/no-viene`, {
+      api<{ moved: number; otherDay: number }>(`/api/stores/${store.id}/dispatch/absence`, {
         method: "POST",
         body,
       }),
   })
   const undo = useMutation({
     mutationFn: () =>
-      api(`/api/tiendas/${store.id}/despachos/no-viene/${courierId}`, { method: "DELETE" }),
+      api(`/api/stores/${store.id}/dispatch/absence/${courierId}`, { method: "DELETE" }),
     onSuccess: async () => {
       await refresh()
       toast.success(`Listo: ${name} reparte hoy otra vez`, {
@@ -197,8 +197,8 @@ function NoShowDrawer({ courierId, onClose }: { courierId: string; onClose: () =
       ) : null}
       {data && !data.absent && otherDay.length ? (
         <p className="text-sm text-muted-foreground">
-          Las que no caben hoy pasan {toDay(data.nextDay)}, en la misma franja. Puedes
-          cambiar cualquiera después con «Pasar a…».
+          Las que no caben hoy pasan {toDay(data.nextDay)}, en la misma franja. Puedes cambiar
+          cualquiera después con «Pasar a…».
         </p>
       ) : null}
       {data && !data.absent && otherDay.length ? (

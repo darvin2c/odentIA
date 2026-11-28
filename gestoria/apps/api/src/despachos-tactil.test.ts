@@ -39,7 +39,7 @@ const people = {
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 const today = dayIn(ZONE)
 const tomorrow = addDays(today, 1)
 
@@ -93,11 +93,11 @@ const order = (over: Json = {}) => ({
 
 /** Arma un pedido y lo deja en su franja, con su repartidor (o sin él). */
 async function make(over: Json, slot: typeof MORNING | null, courierId: string | null) {
-  const made = await call("lucia", "POST", `${base}/pedidos`, order(over))
+  const made = await call("lucia", "POST", `${base}/orders`, order(over))
   expect(made.status, JSON.stringify(made.json)).toBe(201)
   const id = made.json.order.id as string
   if (slot || courierId) {
-    const moved = await call("lucia", "POST", `${base}/pedidos/${id}/pasar-a`, {
+    const moved = await call("lucia", "POST", `${base}/orders/${id}/reschedule`, {
       deliverOn: over.deliverOn ?? today,
       slot,
       ...(courierId ? { courier: { courierId } } : {}),
@@ -108,7 +108,7 @@ async function make(over: Json, slot: typeof MORNING | null, courierId: string |
 }
 
 const board = async (query = "", who: Who = "lucia") => {
-  const got = await call(who, "GET", `${base}/despachos${query ? `?${query}` : ""}`)
+  const got = await call(who, "GET", `${base}/dispatch${query ? `?${query}` : ""}`)
   expect(got.status, JSON.stringify(got.json)).toBe(200)
   return got.json
 }
@@ -124,7 +124,7 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
   })
-  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb
     .insert(store)
     .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" })
@@ -133,29 +133,29 @@ beforeAll(async () => {
     { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
   ])
   const pay = async (body: Json) =>
-    (await call("rosa", "POST", `${base}/medios-de-pago`, body)).json.method.id as string
+    (await call("rosa", "POST", `${base}/payment-methods`, body)).json.method.id as string
   ids.yape = await pay({ name: "Yape", typeCode: "68", collection: "comprobante" })
   ids.efectivo = await pay({ name: "Efectivo", typeCode: "10", collection: "al_recibir" })
   // La plantilla de Lima: seis zonas con sus distritos y dos franjas (10–13 y 14–18 h).
-  const template = await call("rosa", "POST", `${base}/entregas/plantilla-lima`, {
+  const template = await call("rosa", "POST", `${base}/delivery/lima-template`, {
     shipFrom: "150122",
   })
   expect(template.status, JSON.stringify(template.json)).toBe(200)
   ids.reparto = template.json.method.id
-  const zapatilla = await call("rosa", "POST", `${base}/productos`, {
+  const zapatilla = await call("rosa", "POST", `${base}/products`, {
     name: "Zapatilla urbana",
     listPriceCents: 19400,
     options: [{ name: "Talla", values: ["38"] }],
   })
   ids.t38 = (
-    await call("rosa", "GET", `${base}/productos/${zapatilla.json.product.id}`)
+    await call("rosa", "GET", `${base}/products/${zapatilla.json.product.id}`)
   ).json.product.variants[0].id
-  await call("rosa", "POST", `${base}/variantes/${ids.t38}/movimientos`, {
+  await call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, {
     kind: "entrada",
     quantity: 50,
   })
   const courier = async (name: string) => {
-    const added = await call("rosa", "POST", `${base}/repartidores`, {
+    const added = await call("rosa", "POST", `${base}/couriers`, {
       name,
       phone: null,
       payCents: null,
@@ -196,7 +196,7 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
       "Mónica Salas",
       "Pamela Quiroz",
     ])
-    const list = (await call("lucia", "GET", `${base}/pedidos?vista=todos`)).json.orders as Json[]
+    const list = (await call("lucia", "GET", `${base}/orders?vista=todos`)).json.orders as Json[]
     for (const d of mine) {
       const row = list.find((o) => o.id === d.id)
       expect([d.step, d.charge]).toEqual([row?.step, row?.charge])
@@ -235,7 +235,7 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
     expect((zone.deliveries as Json[]).map((d) => d.customerName)).toEqual(["Pamela Quiroz"])
     // Cada opción de la zona dice cuántas verías al elegirla, con lo demás puesto.
     expect((zone.facets.zona as Json[]).find((o) => o.value === "Callao")?.count).toBe(1)
-    expect((await call("lucia", "GET", `${base}/despachos?etapa=otra`)).status).toBe(400)
+    expect((await call("lucia", "GET", `${base}/dispatch?etapa=otra`)).status).toBe(400)
   })
 
   it("«La ruta de Kevin»: sus paradas en orden y lo que cobra en la puerta", async () => {
@@ -269,21 +269,25 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
 
 describe("el cupo por franja avisa, no prohíbe", () => {
   it("lo cambia quien gestiona el equipo; Ventas no", async () => {
-    const no = await call("lucia", "PATCH", `${base}/repartidores/${ids.kevin}`, { perSlot: 2 })
+    const no = await call("lucia", "PATCH", `${base}/couriers/${ids.kevin}`, { perSlot: 2 })
     expect(no.status).toBe(403)
-    const bad = await call("rosa", "PATCH", `${base}/repartidores/${ids.kevin}`, { perSlot: 0 })
+    const bad = await call("rosa", "PATCH", `${base}/couriers/${ids.kevin}`, { perSlot: 0 })
     expect(bad.status).toBe(400)
-    const yes = await call("rosa", "PATCH", `${base}/repartidores/${ids.kevin}`, { perSlot: 1 })
+    const yes = await call("rosa", "PATCH", `${base}/couriers/${ids.kevin}`, { perSlot: 1 })
     expect(yes.json.courier.perSlot).toBe(1)
     // Cambiar otra cosa no le quita el cupo.
-    const phone = await call("rosa", "PATCH", `${base}/repartidores/${ids.kevin}`, {
+    const phone = await call("rosa", "PATCH", `${base}/couriers/${ids.kevin}`, {
       phone: "+51955101202",
     })
     expect(phone.json.courier.perSlot).toBe(1)
   })
 
   it("«Pasar a…» dice cuánto lleva cada uno; la franja llena solo con todos en su cupo", async () => {
-    const place = await call("lucia", "GET", `${base}/despachos/lugar?dia=${today}&franja=600-780`)
+    const place = await call(
+      "lucia",
+      "GET",
+      `${base}/dispatch/availability?dia=${today}&franja=600-780`,
+    )
     const kevin = (place.json.couriers as Json[]).find((c) => c.id === ids.kevin)
     const jhon = (place.json.couriers as Json[]).find((c) => c.id === ids.jhon)
     expect(kevin).toMatchObject({ load: 1, perSlot: 1, full: true, absent: false })
@@ -291,18 +295,22 @@ describe("el cupo por franja avisa, no prohíbe", () => {
     expect(place.json.holiday).toBeNull()
     // Jhon sin cupo: no se sabe cuántos lugares quedan, y nada dice «Llena».
     expect((await board()).places[`${today}/600-780`]).toEqual({ free: null, full: false })
-    await call("rosa", "PATCH", `${base}/repartidores/${ids.jhon}`, { perSlot: 1 })
+    await call("rosa", "PATCH", `${base}/couriers/${ids.jhon}`, { perSlot: 1 })
     expect((await board()).places[`${today}/600-780`]).toEqual({ free: 0, full: true })
     expect((await board()).places[`${today}/840-1080`]).toEqual({ free: 1, full: false })
     // Llena avisa: igual se le puede dar una más.
     orders.e = await make({ customerName: "Teresa Huertas" }, MORNING, ids.kevin)
-    const after = await call("lucia", "GET", `${base}/despachos/lugar?dia=${today}&franja=600-780`)
+    const after = await call(
+      "lucia",
+      "GET",
+      `${base}/dispatch/availability?dia=${today}&franja=600-780`,
+    )
     expect((after.json.couriers as Json[]).find((c) => c.id === ids.kevin)?.load).toBe(2)
     // El pedido que se mueve no cuenta en lo que ya lleva.
     const without = await call(
       "lucia",
       "GET",
-      `${base}/despachos/lugar?dia=${today}&franja=600-780&pedido=${orders.e}`,
+      `${base}/dispatch/availability?dia=${today}&franja=600-780&pedido=${orders.e}`,
     )
     expect((without.json.couriers as Json[]).find((c) => c.id === ids.kevin)?.load).toBe(1)
   })
@@ -331,27 +339,36 @@ describe("el feriado", () => {
   const after = addDays(today, 3)
 
   it("lo marca quien cambia la configuración, una vez por día", async () => {
-    const no = await call("lucia", "POST", `${base}/feriados`, { day: holiday, name: "Feriado" })
+    const no = await call("lucia", "POST", `${base}/delivery/holidays`, {
+      day: holiday,
+      name: "Feriado",
+    })
     expect(no.status).toBe(403)
-    const past = await call("rosa", "POST", `${base}/feriados`, {
+    const past = await call("rosa", "POST", `${base}/delivery/holidays`, {
       day: addDays(today, -1),
       name: "Ayer",
     })
     expect(past.status).toBe(400)
-    const yes = await call("rosa", "POST", `${base}/feriados`, {
+    const yes = await call("rosa", "POST", `${base}/delivery/holidays`, {
       day: holiday,
       name: "Inmaculada Concepción",
     })
     expect(yes.status).toBe(201)
     expect(yes.json.holidays).toEqual([{ day: holiday, name: "Inmaculada Concepción" }])
-    const again = await call("rosa", "POST", `${base}/feriados`, { day: holiday, name: "Otro" })
+    const again = await call("rosa", "POST", `${base}/delivery/holidays`, {
+      day: holiday,
+      name: "Otro",
+    })
     expect(again.status).toBe(409)
     // Un día que no existe no llega a la base.
-    const odd = await call("rosa", "POST", `${base}/feriados`, { day: "2027-02-30", name: "No" })
+    const odd = await call("rosa", "POST", `${base}/delivery/holidays`, {
+      day: "2027-02-30",
+      name: "No",
+    })
     expect(odd.status).toBe(400)
-    expect((await call("rosa", "DELETE", `${base}/feriados/2027-02-30`)).status).toBe(404)
-    expect((await call("lucia", "GET", `${base}/despachos?dia=2027-02-30`)).status).toBe(400)
-    const setup = await call("lucia", "GET", `${base}/entregas`)
+    expect((await call("rosa", "DELETE", `${base}/delivery/holidays/2027-02-30`)).status).toBe(404)
+    expect((await call("lucia", "GET", `${base}/dispatch?dia=2027-02-30`)).status).toBe(400)
+    const setup = await call("lucia", "GET", `${base}/delivery`)
     expect(setup.json.holidays).toEqual([{ day: holiday, name: "Inmaculada Concepción" }])
   })
 
@@ -367,13 +384,16 @@ describe("el feriado", () => {
       addDays(today, 3),
     )
     // Sofi lee los feriados de la tienda (y nada más): la mañana siguiente al feriado.
-    await call("rosa", "POST", `${base}/feriados`, { day: tomorrow, name: "Día de la tienda" })
+    await call("rosa", "POST", `${base}/delivery/holidays`, {
+      day: tomorrow,
+      name: "Día de la tienda",
+    })
     const sofi = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
       deliveryToDistrictIn(tx, storeId, "150122", now),
     )
     expect(sofi.found[0]?.day).not.toBe(tomorrow)
     expect(sofi.found[0]?.day).not.toBe(holiday)
-    await call("rosa", "DELETE", `${base}/feriados/${tomorrow}`)
+    await call("rosa", "DELETE", `${base}/delivery/holidays/${tomorrow}`)
   })
 
   it("lo anotado antes queda en «Te toca» con el día siguiente ya propuesto", async () => {
@@ -387,17 +407,20 @@ describe("el feriado", () => {
     expect(row?.holiday).toBe("Inmaculada Concepción")
     expect(row?.toDo).toMatchObject({ kind: "feriado", deliverOn: holiday, openDay: after })
     expect(view.days.find((d: Json) => d.day === holiday)?.holiday).toBe("Inmaculada Concepción")
-    const detail = await call("rosa", "GET", `${base}/pedidos/${carolina}`)
+    const detail = await call("rosa", "GET", `${base}/orders/${carolina}`)
     expect(detail.json.order.toDo).toMatchObject({ kind: "feriado", openDay: after })
     // «Lo que falta» no promete que gestorIA lo prepara ese día: lo pasa una persona.
     expect(
       (detail.json.order.missing as Json[]).find((m) => m.step === "preparando"),
     ).toMatchObject({ actor: "persona", text: expect.stringContaining("feriado") })
     // Quitarlo: vuelve a repartir y deja de tocar.
-    await call("rosa", "DELETE", `${base}/feriados/${holiday}`)
-    const back = await call("rosa", "GET", `${base}/pedidos/${carolina}`)
+    await call("rosa", "DELETE", `${base}/delivery/holidays/${holiday}`)
+    const back = await call("rosa", "GET", `${base}/orders/${carolina}`)
     expect(back.json.order.toDo?.kind ?? null).not.toBe("feriado")
-    await call("rosa", "POST", `${base}/feriados`, { day: holiday, name: "Inmaculada Concepción" })
+    await call("rosa", "POST", `${base}/delivery/holidays`, {
+      day: holiday,
+      name: "Inmaculada Concepción",
+    })
   })
 
   it("Sofi no marca feriados ni dice que un repartidor no viene", async () => {
@@ -423,8 +446,11 @@ describe("«Kevin no viene hoy»", () => {
 
   it("gestorIA propone y no mueve nada: lo que cabe a otro hoy, lo demás al día siguiente", async () => {
     // Mañana es feriado: lo que no cabe hoy pasa al siguiente que reparte.
-    await call("rosa", "POST", `${base}/feriados`, { day: tomorrow, name: "Día de la tienda" })
-    const got = await call("lucia", "GET", `${base}/despachos/no-viene/${ids.kevin}`)
+    await call("rosa", "POST", `${base}/delivery/holidays`, {
+      day: tomorrow,
+      name: "Día de la tienda",
+    })
+    const got = await call("lucia", "GET", `${base}/dispatch/absence/${ids.kevin}`)
     expect(got.status, JSON.stringify(got.json)).toBe(200)
     plan = got.json
     expect(plan).toMatchObject({ courier: { name: "Kevin" }, absent: false, day: today })
@@ -458,19 +484,19 @@ describe("«Kevin no viene hoy»", () => {
       deliverOn: m.to.day,
       courierId: m.to.courierId,
     }))
-    const stale = await call("lucia", "POST", `${base}/despachos/no-viene`, {
+    const stale = await call("lucia", "POST", `${base}/dispatch/absence`, {
       courierId: ids.kevin,
       moves: moves.slice(1),
     })
     expect(stale.status).toBe(409)
     expect(stale.json.error.code).toBe("STALE")
-    const holiday = await call("lucia", "POST", `${base}/despachos/no-viene`, {
+    const holiday = await call("lucia", "POST", `${base}/dispatch/absence`, {
       courierId: ids.kevin,
       moves: moves.map((m) => ({ ...m, deliverOn: tomorrow })),
     })
     expect(holiday.status).toBe(409)
     expect(holiday.json.error.code).toBe("HOLIDAY")
-    const himself = await call("lucia", "POST", `${base}/despachos/no-viene`, {
+    const himself = await call("lucia", "POST", `${base}/dispatch/absence`, {
       courierId: ids.kevin,
       moves: moves.map((m) => ({ ...m, deliverOn: today, courierId: ids.kevin })),
     })
@@ -485,7 +511,7 @@ describe("«Kevin no viene hoy»", () => {
       deliverOn: m.to.day,
       courierId: m.to.courierId,
     }))
-    const done = await call("lucia", "POST", `${base}/despachos/no-viene`, {
+    const done = await call("lucia", "POST", `${base}/dispatch/absence`, {
       courierId: ids.kevin,
       notify: true,
       moves,
@@ -495,7 +521,7 @@ describe("«Kevin no viene hoy»", () => {
     const view = await board()
     expect((view.couriers as Json[]).find((c) => c.id === ids.kevin)?.absent).toEqual([today])
     expect((view.deliveries as Json[]).some((d) => d.courierId === ids.kevin)).toBe(false)
-    const lorena = await call("rosa", "GET", `${base}/pedidos/${orders.a}`)
+    const lorena = await call("rosa", "GET", `${base}/orders/${orders.a}`)
     expect(lorena.json.order.deliverOn).toBe(plan.nextDay)
     const events = lorena.json.order.events as Json[]
     expect(events.findLast((e) => e.action === "reprogramado")?.detail.porque).toBe(
@@ -503,13 +529,13 @@ describe("«Kevin no viene hoy»", () => {
     )
     expect(events.some((e) => e.action === "aviso" && e.detail.tipo === "reprogramado")).toBe(true)
     // A la que sigue hoy con Jhon no se le escribe: su día no cambió.
-    const pamela = await call("rosa", "GET", `${base}/pedidos/${orders.b}`)
+    const pamela = await call("rosa", "GET", `${base}/orders/${orders.b}`)
     expect(
       (pamela.json.order.events as Json[]).some(
         (e) => e.action === "aviso" && e.detail.tipo === "reprogramado",
       ),
     ).toBe(false)
-    const again = await call("lucia", "POST", `${base}/despachos/no-viene`, {
+    const again = await call("lucia", "POST", `${base}/dispatch/absence`, {
       courierId: ids.kevin,
       moves: [],
     })
@@ -517,7 +543,7 @@ describe("«Kevin no viene hoy»", () => {
   })
 
   it("ese día gestorIA no le da nada; «Sí vino» lo quita", async () => {
-    await call("rosa", "PATCH", `${base}/repartidores/${ids.kevin}`, { perSlot: null })
+    await call("rosa", "PATCH", `${base}/couriers/${ids.kevin}`, { perSlot: null })
     const order = {
       id: randomUUID(),
       deliveryZone: "Lima Norte",
@@ -527,7 +553,7 @@ describe("«Kevin no viene hoy»", () => {
     }
     const absent = await usualCourierIn(db.ownerDb, storeId, order, new Date(), { freest: true })
     expect(absent?.id).not.toBe(ids.kevin)
-    await call("lucia", "DELETE", `${base}/despachos/no-viene/${ids.kevin}`)
+    await call("lucia", "DELETE", `${base}/dispatch/absence/${ids.kevin}`)
     expect((await board()).couriers.find((c: Json) => c.id === ids.kevin)?.absent).toEqual([])
     // Un feriado, nadie.
     expect(

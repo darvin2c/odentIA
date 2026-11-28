@@ -13,6 +13,7 @@ import {
 } from "@gestoria/db"
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
+import { customerCampaignsIn } from "./argos-vista.js"
 import {
   compareBy,
   consentsIn,
@@ -32,6 +33,7 @@ import { storeClockIn } from "./hora.js"
 import { type OrderStep, stepSql } from "./pasos.js"
 import { type ConsentView, customerProfileIn, measureCatalogIn } from "./perfil.js"
 import { balancesIn, unpaidBalance } from "./saldo.js"
+import { creditLeft, creditsOfIn } from "./saldo-a-favor.js"
 import { inStore, StoreError } from "./tiendas.js"
 
 /**
@@ -733,6 +735,8 @@ export async function customerDetail(
     const live = (await profilesIn(tx, storeId, clock, [head.id])).get(head.id)
     const wanted = await wantedIn(tx, storeId, ids)
     const computed = live?.computed ?? computedOf([], clock.today, "PEN")
+    // Su saldo a favor, de las fichas que ya están cargadas.
+    const credits = await creditsOfIn(tx, storeId, head.id, undefined, ids)
     return {
       id: head.id,
       name: head.name,
@@ -747,6 +751,12 @@ export async function customerDetail(
       purchases: counted?.n ?? orders.length,
       dueCents: owed?.dueCents ?? 0,
       dueOnDelivery: owed?.dueOnDelivery ?? false,
+      /**
+       * Su saldo a favor (dinero de ella, lienzo de Pedidos, tablero 10): lo que tiene vigente y cada
+       * uno con lo que le queda, de qué cambio salió y hasta cuándo vale (o si venció). Se descuenta
+       * solo en su próxima compra.
+       */
+      credit: { leftCents: creditLeft(credits), items: credits },
       orders: orders.map((o) => ({
         id: o.id,
         number: orderNumber(o.number),
@@ -821,6 +831,11 @@ export async function customerDetail(
       profile,
       /** «Lo que Argos calcula»: su grupo, sus compras y lo que quiso y no compró. */
       computed: { ...computed, wanted },
+      /**
+       * Lo que Argos le encargó a Sofi y cómo terminó, y «Esta semana: N de tope» (sin costos ni
+       * presupuesto; lo que costaría escribirle hoy, solo con `reportes.ver`).
+       */
+      campaigns: await customerCampaignsIn(tx, storeId, ids, seat),
       /** Quién es, en una línea (sin su grupo, que va como insignia). */
       whoLine: whoLine({
         purchases: live?.purchases ?? [],

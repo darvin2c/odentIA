@@ -19,7 +19,7 @@ const SHOTS = resolve("capturas")
 const WIDE = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
-const API = `http://127.0.0.1:${API_PORT}/api/tiendas/${STORE_ID}`
+const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -78,16 +78,16 @@ const orders = {
 
 test.beforeAll(async () => {
   await as("rosa")
-  await send("PATCH", "/franjas", { slots: [MORNING, AFTERNOON] })
+  await send("PATCH", "/time-slots", { slots: [MORNING, AFTERNOON] })
   setup.efectivo = (
-    await send("POST", "/medios-de-pago", {
+    await send("POST", "/payment-methods", {
       name: "Efectivo táctil",
       typeCode: "10",
       collection: "al_recibir",
     })
   ).method.id
   setup.reparto = (
-    await send("POST", "/formas-de-entrega", {
+    await send("POST", "/delivery-methods", {
       name: "Reparto táctil",
       type: "DeliveryModeOwnFleet",
       cost: "fijo",
@@ -96,18 +96,18 @@ test.beforeAll(async () => {
     })
   ).method.id
   const product = (
-    await send("POST", "/productos", {
+    await send("POST", "/products", {
       name: "Sandalia de tiras",
       listPriceCents: 9100,
       options: [{ name: "Talla", values: ["38"] }],
     })
   ).product.id as string
-  setup.variant = (await send("GET", `/productos/${product}`)).product.variants[0].id
-  await send("POST", `/variantes/${setup.variant}/movimientos`, { kind: "entrada", quantity: 9 })
-  setup.today = (await send("GET", "/despachos")).today
+  setup.variant = (await send("GET", `/products/${product}`)).product.variants[0].id
+  await send("POST", `/variants/${setup.variant}/movements`, { kind: "entrada", quantity: 9 })
+  setup.today = (await send("GET", "/dispatch")).today
   const make = async (customerName: string, slot: typeof MORNING, courier: string) => {
     const order = (
-      await send("POST", "/pedidos", {
+      await send("POST", "/orders", {
         customerName,
         customerPhone: "+51 987 111 222",
         channel: "whatsapp",
@@ -118,7 +118,7 @@ test.beforeAll(async () => {
         deliverOn: setup.today,
       })
     ).order as Json
-    await send("POST", `/pedidos/${order.id}/pasar-a`, {
+    await send("POST", `/orders/${order.id}/reschedule`, {
       deliverOn: setup.today,
       slot,
       courier: { name: courier },
@@ -133,10 +133,10 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await as("rosa")
   for (const order of Object.values(orders))
-    if (order.id) await send("POST", `/pedidos/${order.id}/anular`, { reason: "Fin del recorrido" })
-  await send("PATCH", "/franjas", { slots: [] })
-  await send("PATCH", `/medios-de-pago/${setup.efectivo}`, { isActive: false })
-  await send("PATCH", `/formas-de-entrega/${setup.reparto}`, { isActive: false })
+    if (order.id) await send("POST", `/orders/${order.id}/cancel`, { reason: "Fin del recorrido" })
+  await send("PATCH", "/time-slots", { slots: [] })
+  await send("PATCH", `/payment-methods/${setup.efectivo}`, { isActive: false })
+  await send("PATCH", `/delivery-methods/${setup.reparto}`, { isActive: false })
 })
 
 /** Lo que se mira: el día de antes y el de después se dibujan para deslizar, pero no cuentan. */
@@ -270,7 +270,7 @@ test("con el dedo, a 390 px: deslizar, mantener y soltar, y cada botón abre el 
   await expect(drawer.getByRole("checkbox", { name: "Que Sofi le avise" })).toBeChecked()
   await shot(page, "tactil-soltar-cajon-390")
   // Soltar no movió nada.
-  expect((await send("GET", `/pedidos/${orders.lorena.id}`)).order.slotStart).toBe(AFTERNOON.start)
+  expect((await send("GET", `/orders/${orders.lorena.id}`)).order.slotStart).toBe(AFTERNOON.start)
   await drawer.getByRole("button", { name: "Cerrar" }).tap()
   await expect(drawer).toHaveCount(0)
 
@@ -282,7 +282,7 @@ test("con el dedo, a 390 px: deslizar, mantener y soltar, y cada botón abre el 
     await button.tap()
     const opened = page.getByRole("dialog", { name: new RegExp(`· ${order.number}$`) })
     await expect(opened).toBeVisible()
-    const after = (await send("GET", `/pedidos/${order.id}`)).order as Json
+    const after = (await send("GET", `/orders/${order.id}`)).order as Json
     expect(after.packedAt, `${order.number}: nada se empacó solo`).toBeNull()
     expect(after.state).toBe("por_salir")
     await opened.getByRole("button", { name: "Cerrar" }).tap()
@@ -364,7 +364,7 @@ test("con el mouse y el teclado, a 1440 px: el cajón al lado en «El día» y e
   await expect(keyed.getByText(/^Pasa a .* · 9–13 h · Kevin$/)).toBeVisible()
   await shot(page, "tactil-teclado-1440")
   await keyed.getByRole("button", { name: "Cerrar" }).click()
-  expect((await send("GET", `/pedidos/${orders.lorena.id}`)).order.slotStart).toBe(AFTERNOON.start)
+  expect((await send("GET", `/orders/${orders.lorena.id}`)).order.slotStart).toBe(AFTERNOON.start)
 
   // La semana: la grilla por franja y, al tocar una entrega, el cajón encima.
   await page.goto(`${BASE}/despachos`)

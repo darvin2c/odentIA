@@ -3,9 +3,11 @@ import {
   EmptyState,
   ErrorState,
   FormDrawer,
+  RadioChips,
   useAppForm,
   useFormSurface,
 } from "@odentia/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Banknote, ChevronLeft, ChevronRight } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
@@ -14,9 +16,10 @@ import { MoneyInput } from "./campos"
 import { api } from "./lib/api"
 import { CASH_KEY, type CashBox, fromWhom } from "./lib/caja"
 import { DISPATCH_KEY } from "./lib/despachos"
-import { HOME_KEY } from "./lib/inicio"
+import { firstName, HOME_KEY } from "./lib/inicio"
 import { dayName, nextDay, storeToday, when } from "./lib/pedidos"
 import { money, moneyInput, readMoney } from "./lib/tienda"
+import { FactList, FactRow } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -37,7 +40,7 @@ export function CashPage() {
   const [day, setDay] = useState<string | null>(null)
   const box = useQuery({
     queryKey: [...CASH_KEY(store.id), day ?? "hoy"],
-    queryFn: () => api<CashBox>(`/api/tiendas/${store.id}/caja${day ? `?dia=${day}` : ""}`),
+    queryFn: () => api<CashBox>(`/api/stores/${store.id}/cash${day ? `?dia=${day}` : ""}`),
     refetchInterval: 60_000,
   })
   const today = box.data?.today ?? storeToday(store.timeZone)
@@ -119,7 +122,7 @@ export function CashPage() {
             ) : (
               <ul className="flex flex-col gap-3">
                 {data.toReceive.map((group) => (
-                  <CashGroup key={group.courierId ?? "tienda"} group={group} />
+                  <CashGroup key={group.courierId ?? "tienda"} group={group} day={chosen} />
                 ))}
               </ul>
             )}
@@ -173,7 +176,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** El efectivo de un repartidor (o el de la tienda), con «Recibí». */
-function CashGroup({ group }: { group: CashBox["toReceive"][number] }) {
+function CashGroup({ group, day }: { group: CashBox["toReceive"][number]; day: string }) {
   const { store } = useStoreContext()
   const cur = store.currency
   const [receiving, setReceiving] = useState(false)
@@ -182,8 +185,13 @@ function CashGroup({ group }: { group: CashBox["toReceive"][number] }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold">
           {fromWhom(group.name)} · te entrega {money(group.cents, cur)}
+          {group.returning.length
+            ? ` y trae de vuelta ${group.returning.length === 1 ? "1 pedido" : `${group.returning.length} pedidos`}`
+            : ""}
         </span>
-        <Button onClick={() => setReceiving(true)}>Recibí {money(group.cents, cur)}</Button>
+        <Button onClick={() => setReceiving(true)}>
+          {group.payments.length ? `Recibir ${money(group.cents, cur)}` : "Recibir lo que trae"}
+        </Button>
       </div>
       <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
         {group.payments.map((p) => (
@@ -194,111 +202,252 @@ function CashGroup({ group }: { group: CashBox["toReceive"][number] }) {
             <span className="tabular-nums">{money(p.amountCents, cur)}</span>
           </li>
         ))}
+        {group.returning.map((r) => (
+          <li key={r.orderId} className="min-w-0 truncate">
+            Trae de vuelta: {r.number} · {r.customerName} ({r.reason.toLowerCase()})
+          </li>
+        ))}
       </ul>
-      {receiving ? <ReceiveDialog group={group} onClose={() => setReceiving(false)} /> : null}
+      {receiving ? (
+        <ReceiveCashDrawer group={group} day={day} onClose={() => setReceiving(false)} />
+      ) : null}
     </li>
   )
 }
 
+/** Por qué falta (como el prototipo) y por qué sobra; otro se escribe. Nadie elige por la persona. */
+const SHORT_MOTIVES = [
+  "Dio vuelto de más",
+  "Pagó con otro medio",
+  "Un billete falso o roto",
+  "Aún no se sabe",
+]
+const OVER_MOTIVES = ["Pagó con otro medio", "Aún no se sabe"]
+const OTHER = "otro"
+
 /**
- * «Recibí»: lo que cuadra, o la diferencia con lo que pasó. Queda quién lo recibió y cuándo. Va
- * siempre en un cajón aparte (`dock={false}`): lo recibido solo se agrega, no se deshace.
+ * «Recibí S/ … de Jhon» (lienzo de Pedidos, decisión 9; dinero): el cierre de quien lleva los
+ * pedidos. Lo que cobró en efectivo, con POS y con Yape o Plin (esos dos van a la cuenta: no los
+ * entrega), lo que tendría que entregar, lo que le queda por entregar y lo que trae de vuelta. Lo
+ * contado se escribe; si no cuadra, la diferencia (falta o sobra) va con su motivo. Queda a nombre de
+ * quien recibe, con la hora; lo que trae de vuelta queda «De vuelta en la tienda». Va siempre en un
+ * cajón aparte (`dock={false}`): lo recibido solo se agrega, no se deshace.
+ *
+ * Queda lista para que Despachos la abra desde «Por repartidor», con el grupo de Caja.
  */
-function ReceiveDialog({
+export function ReceiveCashDrawer({
   group,
+  day,
   onClose,
 }: {
   group: CashBox["toReceive"][number]
+  /** El día de la caja que se mira (su POS y su Yape o Plin). */
+  day: string
   onClose: () => void
 }) {
   const { store } = useStoreContext()
   const cur = store.currency
+  const m = (cents: number) => money(cents, cur)
   const queryClient = useQueryClient()
+  const who = fromWhom(group.name)
+  // Solo trae de vuelta lo que no se entregó: no hay plata que contar.
+  const onlyBack = group.payments.length === 0
   const save = useMutation({
     mutationFn: (body: { receivedCents: number; note: string }) =>
-      api(`/api/tiendas/${store.id}/caja/recibi`, {
+      api(`/api/stores/${store.id}/cash/received`, {
         method: "POST",
         body: {
           courierId: group.courierId,
           paymentIds: group.payments.map((p) => p.id),
+          // Lo que trae de vuelta, el que se vio: queda «De vuelta en la tienda».
+          returnIds: group.returning.map((r) => r.orderId),
+          // Lo que cobró con POS y con Yape o Plin es el del día que se mira.
+          day,
           ...body,
         },
       }),
   })
-  // Lo escrito en «¿Cuánto recibiste?», para el botón y para preguntar por qué no cuadra.
-  const [amount, setAmount] = useState(moneyInput(group.cents, cur))
-  const received = readMoney(amount, cur)
-  const differs = received !== null && received !== group.cents
+  const noteOf = (value: { motive: string; other: string }) =>
+    value.motive === OTHER ? value.other.trim() : value.motive
   const form = useAppForm({
-    defaultValues: { amount: moneyInput(group.cents, cur), note: "" },
+    defaultValues: {
+      amount: moneyInput(group.cents, cur),
+      motive: "",
+      other: "",
+    },
     validators: {
-      onSubmit: z.object({ amount: z.string(), note: z.string() }).superRefine((value, ctx) => {
-        const cents = readMoney(value.amount, cur)
-        if (cents === null)
-          ctx.addIssue({
-            code: "custom",
-            path: ["amount"],
-            message: "Escribe cuánto recibiste, como 169 o 169.50",
-          })
-        else if (cents !== group.cents && value.note.trim().length < 3)
-          ctx.addIssue({ code: "custom", path: ["note"], message: "Escribe por qué no cuadra" })
-      }),
+      onSubmit: z
+        .object({ amount: z.string(), motive: z.string(), other: z.string() })
+        .superRefine((value, ctx) => {
+          const cents = readMoney(value.amount, cur)
+          if (cents === null)
+            ctx.addIssue({
+              code: "custom",
+              path: ["amount"],
+              message: "Escribe cuánto contaste, como 169 o 169.50",
+            })
+          else if (
+            cents !== group.cents &&
+            value.motive !== OTHER &&
+            !(cents < group.cents ? SHORT_MOTIVES : OVER_MOTIVES).includes(value.motive)
+          )
+            ctx.addIssue({
+              code: "custom",
+              path: ["motive"],
+              message: "Elige por qué no cuadra",
+            })
+          else if (cents !== group.cents && noteOf(value).length < 3)
+            ctx.addIssue({
+              code: "custom",
+              path: ["other"],
+              message: "Escribe por qué no cuadra",
+            })
+        }),
     },
     onSubmit: async ({ value }) => {
-      const cents = readMoney(value.amount, cur) ?? 0
-      const differ = cents !== group.cents
-      await save.mutateAsync({ receivedCents: cents, note: differ ? value.note : "" })
+      const cents = onlyBack ? 0 : (readMoney(value.amount, cur) ?? 0)
+      const difference = cents - group.cents
+      await save.mutateAsync({ receivedCents: cents, note: difference ? noteOf(value) : "" })
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: CASH_KEY(store.id) }),
         queryClient.invalidateQueries({ queryKey: DISPATCH_KEY(store.id) }),
         queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
+        queryClient.invalidateQueries({ queryKey: ["pedidos", store.id] }),
+        queryClient.invalidateQueries({ queryKey: ["pedido", store.id] }),
       ])
-      toast.success(differ ? "Recibido, con la diferencia anotada" : "Recibido: cuadra")
+      toast.success(
+        onlyBack
+          ? `Listo: lo que trajo ${who} ya está en la tienda.`
+          : `Quedó en Caja: ${m(cents)} de ${who}.`,
+        difference
+          ? {
+              description: `${difference < 0 ? "Faltan" : "Sobran"} ${m(Math.abs(difference))}: ${noteOf(value)}. Queda anotado en Caja.`,
+            }
+          : undefined,
+      )
       onClose()
     },
   })
-  const surface = useFormSurface(form, { fieldMap: { receivedCents: "amount" } })
+  const surface = useFormSurface(form, {
+    fieldMap: { receivedCents: "amount", note: "other" },
+  })
+  const values = useStore(form.store, (s) => s.values)
+  const counted = readMoney(values.amount, cur)
+  const difference = onlyBack || counted === null ? 0 : counted - group.cents
   return (
     <FormDrawer
       {...surface}
       open
       dock={false}
-      title={`Recibí de ${fromWhom(group.name)}`}
-      description={`Debía entregar ${money(group.cents, cur)} en efectivo. Queda a tu nombre, con la hora.`}
-      submitLabel={received === null ? "Recibí" : `Recibí ${money(received, cur)}`}
+      title={group.courierId ? `Recibir la plata de ${who}` : "Recibir lo cobrado en la tienda"}
+      description={
+        group.courierId
+          ? "Lo que cobró hoy en la puerta. El efectivo queda en Caja a su nombre."
+          : "Lo que se cobró en la tienda sin repartidor. Queda en Caja a tu nombre."
+      }
+      submitLabel={
+        onlyBack
+          ? "Recibí lo que trae de vuelta"
+          : counted === null
+            ? "Recibí"
+            : `Recibí ${m(counted)}${difference ? ` · ${difference < 0 ? "faltan" : "sobran"} ${m(Math.abs(difference))}` : ""}`
+      }
       cancelLabel="Volver"
       onClose={onClose}
     >
-      <FieldGroup className="gap-5">
-        <form.AppField name="amount" listeners={{ onChange: ({ value }) => setAmount(value) }}>
-          {(field) => (
-            <field.Control label="¿Cuánto recibiste?">
-              {(control) => (
-                <MoneyInput
-                  control={control}
-                  currency={cur}
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                />
+      <FieldGroup className="gap-4">
+        <FactList className="rounded-xl">
+          <FactRow label="Cobró en efectivo">{m(group.cents)}</FactRow>
+          <FactRow label="Con POS (va a la cuenta)">{m(group.posCents)}</FactRow>
+          <FactRow label="Con Yape o Plin a la tienda">{m(group.walletCents)}</FactRow>
+          <FactRow label="Tendría que entregar a Caja" strong>
+            {m(group.cents)}
+          </FactRow>
+          {group.courierId ? (
+            <FactRow label="Le quedan">
+              {group.left ? `${group.left} por entregar` : "Nada: cerró su día"}
+            </FactRow>
+          ) : null}
+          {group.returning.length ? (
+            <FactRow label="Trae de vuelta">
+              {group.returning
+                .map(
+                  (r) => `${r.number} · ${firstName(r.customerName)} (${r.reason.toLowerCase()})`,
+                )
+                .join(", ")}
+            </FactRow>
+          ) : null}
+        </FactList>
+        {onlyBack ? (
+          <p className="text-sm text-muted-foreground">
+            No trae plata: lo que vuelve queda «De vuelta en la tienda».
+          </p>
+        ) : (
+          <>
+            <form.AppField name="amount">
+              {(field) => (
+                <field.Control label="Contaste" className="max-w-52">
+                  {(control) => (
+                    <MoneyInput
+                      control={control}
+                      currency={cur}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  )}
+                </field.Control>
               )}
-            </field.Control>
-          )}
-        </form.AppField>
-        {differs ? (
-          <form.AppField name="note">
-            {(field) => (
-              <field.TextField
-                label="¿Por qué no cuadra?"
-                maxLength={300}
-                description={
-                  received < group.cents
-                    ? `Faltan ${money(group.cents - received, cur)}.`
-                    : `Sobran ${money(received - group.cents, cur)}.`
-                }
-              />
+            </form.AppField>
+            {difference ? (
+              <div
+                role="status"
+                className="flex flex-col gap-2 rounded-xl border border-warning/50 bg-warning-soft/60 p-3 text-sm"
+              >
+                <b>
+                  {difference < 0 ? "Faltan" : "Sobran"} {m(Math.abs(difference))} frente a lo que
+                  cobró en efectivo.
+                </b>
+                <form.AppField name="motive">
+                  {(field) => (
+                    <field.Group legend="El motivo">
+                      {(control) => (
+                        <RadioChips
+                          aria-label="El motivo"
+                          aria-describedby={control.describedBy}
+                          invalid={control.invalid}
+                          onBlur={control.onBlur}
+                          value={field.state.value}
+                          onChange={(motive) => field.handleChange(motive)}
+                          options={[
+                            ...(difference < 0 ? SHORT_MOTIVES : OVER_MOTIVES).map((motive) => ({
+                              value: motive,
+                              label: motive,
+                            })),
+                            { value: OTHER, label: "Otro motivo" },
+                          ]}
+                        />
+                      )}
+                    </field.Group>
+                  )}
+                </form.AppField>
+                {values.motive === OTHER ? (
+                  <form.AppField name="other">
+                    {(field) => (
+                      <field.TextField label="Escribe el motivo" maxLength={300} autoFocus />
+                    )}
+                  </form.AppField>
+                ) : null}
+                <span className="text-xs text-muted-foreground">
+                  Queda anotado en Caja{group.courierId ? ` con el nombre de ${who}` : ""}.
+                </span>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Cuadra con lo que cobró. Cuéntalo antes de confirmar.
+              </p>
             )}
-          </form.AppField>
-        ) : null}
+          </>
+        )}
       </FieldGroup>
     </FormDrawer>
   )

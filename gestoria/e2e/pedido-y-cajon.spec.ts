@@ -19,7 +19,7 @@ const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
-const API = `http://127.0.0.1:${API_PORT}/api/tiendas/${STORE_ID}`
+const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP4H8bwHwAE/wJ/l6pZhwAAAABJRU5ErkJggg==",
   "base64",
@@ -75,14 +75,14 @@ const orders = { carla: {} as Json, lucero: {} as Json }
 test.beforeAll(async () => {
   await as("rosa")
   ids.yape = (
-    await call("POST", "/medios-de-pago", {
+    await call("POST", "/payment-methods", {
       name: "Yape del cajón",
       typeCode: "68",
       collection: "comprobante",
     })
   ).method.id
   ids.reparto = (
-    await call("POST", "/formas-de-entrega", {
+    await call("POST", "/delivery-methods", {
       name: "Reparto del cajón",
       type: "DeliveryModeOwnFleet",
       cost: "fijo",
@@ -91,17 +91,17 @@ test.beforeAll(async () => {
     })
   ).method.id
   const product = (
-    await call("POST", "/productos", {
+    await call("POST", "/products", {
       name: "Zapatilla del cajón",
       listPriceCents: 8900,
       options: [{ name: "Talla", values: ["40"] }],
     })
   ).product.id as string
-  ids.variant = (await call("GET", `/productos/${product}`)).product.variants[0].id
-  await call("POST", `/variantes/${ids.variant}/movimientos`, { kind: "entrada", quantity: 6 })
+  ids.variant = (await call("GET", `/products/${product}`)).product.variants[0].id
+  await call("POST", `/variants/${ids.variant}/movements`, { kind: "entrada", quantity: 6 })
   const order = async (customerName: string) =>
     (
-      await call("POST", "/pedidos", {
+      await call("POST", "/orders", {
         customerName,
         customerPhone: "+51 912 345 507",
         channel: "instagram",
@@ -116,7 +116,7 @@ test.beforeAll(async () => {
     const form = new FormData()
     form.set("amountCents", String(cents))
     form.set("captura", new File([PNG], "captura.png", { type: "image/png" }))
-    return (await call("POST", `/pedidos/${id}/comprobante`, undefined, form)).order as Json
+    return (await call("POST", `/orders/${id}/receipt`, undefined, form)).order as Json
   }
   // Carla mandó la captura de su Yape: espera a una persona (S/ 89 + S/ 12 = S/ 101).
   orders.carla = await order("Carla Cajón")
@@ -125,16 +125,16 @@ test.beforeAll(async () => {
   orders.lucero = await order("Lucero Cajón")
   const paid = await receipt(orders.lucero.id, orders.lucero.totalCents)
   const payment = (paid.payments as Json[]).find((p) => p.status === "por_confirmar")
-  await call("POST", `/pedidos/${orders.lucero.id}/pagos/${payment?.id}/revision`, {
+  await call("POST", `/orders/${orders.lucero.id}/payments/${payment?.id}/review`, {
     decision: "confirmar",
   })
-  await call("POST", `/pedidos/${orders.lucero.id}/repartidor`, { courier: { name: "Kevin" } })
+  await call("POST", `/orders/${orders.lucero.id}/courier`, { courier: { name: "Kevin" } })
 })
 
 test.afterAll(async () => {
   await as("rosa")
   for (const o of Object.values(orders))
-    await fetch(`${API}/pedidos/${o.id}/anular`, {
+    await fetch(`${API}/orders/${o.id}/cancel`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${((await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as { token: string }).token}`,
@@ -143,8 +143,8 @@ test.afterAll(async () => {
       },
       body: JSON.stringify({ reason: "Fin del recorrido" }),
     })
-  await call("PATCH", `/medios-de-pago/${ids.yape}`, { isActive: false })
-  await call("PATCH", `/formas-de-entrega/${ids.reparto}`, { isActive: false })
+  await call("PATCH", `/payment-methods/${ids.yape}`, { isActive: false })
+  await call("PATCH", `/delivery-methods/${ids.reparto}`, { isActive: false })
 })
 
 test("la fila abre la página; «Ver y confirmar» confirma lo que llegó y Sofi cobra lo que falta", async ({
@@ -187,6 +187,13 @@ test("la fila abre la página; «Ver y confirmar» confirma lo que llegó y Sofi
   await confirm.click()
   await expect(drawer.getByRole("img", { name: "Captura del pago" })).toBeVisible()
   await expect(drawer.getByRole("checkbox", { name: "Que Sofi le avise" })).toBeChecked()
+  // «Corregir lo anotado» (la captura revisada): lo que se tecleó mal; sigue por confirmar y
+  // vuelve a «Ver y confirmar».
+  await drawer.getByRole("button", { name: "Corregir lo anotado" }).click()
+  await drawer.getByLabel("Número de operación (opcional)").fill("0482114")
+  await drawer.getByRole("button", { name: "Guardar" }).click()
+  await expect(page.getByText("Corregido: el pago sigue por confirmar")).toBeVisible()
+  await expect(drawer.getByText("¿Cuánto llegó?")).toBeVisible()
   await drawer.getByLabel("¿Cuánto llegó?").fill("74")
   await expect(
     drawer.getByText(/Los S\/\s27 que faltan quedan en el saldo y Sofi deja el aviso/),
@@ -202,7 +209,7 @@ test("la fila abre la página; «Ver y confirmar» confirma lo que llegó y Sofi
     ),
   ).toBeVisible()
   await expect(page.getByText("Falta cobrar S/ 27")).toBeVisible()
-  const back = await call("GET", `/pedidos/${orders.carla.id}`)
+  const back = await call("GET", `/orders/${orders.carla.id}`)
   expect(back.order.balance).toMatchObject({ confirmedCents: 7400, dueCents: 2700 })
 })
 
@@ -231,12 +238,12 @@ test("«Te toca · N» abre las tarjetas; empacar se confirma en el cajón y se 
   await expect(drawer).toHaveCount(0)
   await expect(page.getByText("Listo: lo tiene Kevin. Sigue solo.")).toBeVisible()
   await expect(list).toBeVisible()
-  expect((await call("GET", `/pedidos/${orders.lucero.id}`)).order.step).toBe("por_salir")
+  expect((await call("GET", `/orders/${orders.lucero.id}`)).order.step).toBe("por_salir")
   await shot(page, "pedido-empacado-escritorio")
   await page.locator("[data-sonner-toast]").getByRole("button", { name: "Deshacer" }).click()
   await expect(page.getByText("Deshecho: vuelve a «Preparando»")).toBeVisible()
   await expect
-    .poll(async () => (await call("GET", `/pedidos/${orders.lucero.id}`)).order.step)
+    .poll(async () => (await call("GET", `/orders/${orders.lucero.id}`)).order.step)
     .toBe("preparando")
 })
 
@@ -294,7 +301,7 @@ test("a 390 px con el dedo, el botón de una fila abre el cajón y no actúa sol
   await expect(drawer.getByText("Va en el paquete")).toBeVisible()
   // Los botones van fijos abajo; nada se empacó todavía.
   await expect(drawer.getByRole("button", { name: "Listo: se lo di a Kevin" })).toBeVisible()
-  expect((await call("GET", `/pedidos/${orders.lucero.id}`)).order.step).toBe("preparando")
+  expect((await call("GET", `/orders/${orders.lucero.id}`)).order.step).toBe("preparando")
   await noSideScroll(page)
   await shot(page, "pedido-cajon-telefono")
   await drawer.getByRole("button", { name: "Cerrar" }).tap()
