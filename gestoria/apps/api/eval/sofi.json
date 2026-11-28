@@ -1,5 +1,5 @@
 {
-  "nota": "Banco de casos de venta de Sofi (gestorIA, B5). Escritos por el equipo, nunca datos reales. La tienda del banco está en eval-sofi.ts (armarTienda): Zapatilla urbana blanca S/ 129 y negra S/ 89 (mínimo S/ 100 solo para la blanca, que es la que se negocia; la negra queda bajo él y no se negocia), blanca 42 y negra 35 agotadas, 2 por S/ 220; Medias S/ 15 sin mínimo (combinan con la zapatilla); Sandalia S/ 89 con 15 % de promoción vigente, sin mínimo; Botín S/ 219 sin mínimo, 43 agotada; Mocasín azul S/ 149 mínimo S/ 130 (parecido a la zapatilla). Entregas: Reparto en Lima por zona (Surco y Miraflores S/ 10, Callao S/ 15; se rebaja hasta S/ 10; gratis desde S/ 150; acepta pago al recibir), Recojo en la tienda (gratis; acepta), Envío a provincia (se acuerda; no acepta). Pagos: link (proveedor controlado), Yape (captura) y Efectivo al recibir. Los casos de las cinco clientas (ana-, valeria-, rosa-maria-, carla-, jorge-) son los del tablero 21: primero el valor, la oferta solo cuando puede perder la venta, una vez, a la medida y con el plazo exacto. «antes» es lo que ya compró en esa conversación. Cada caso dice lo que se espera de forma fija (espera); el juez califica lo demás. «antes.lleva» es la zapatilla urbana (color y talla) que recibió en ese pedido, con su «Entregado» de esa fecha: con ella se prueban los cambios y las devoluciones con la política recomendada de Calzado (7 días).",
+  "nota": "Banco de casos de venta de Sofi (gestorIA, B5). Escritos por el equipo, nunca datos reales. La tienda del banco está en eval-sofi.ts (armarTienda): Zapatilla urbana blanca S/ 129 y negra S/ 89 (mínimo S/ 100 solo para la blanca, que es la que se negocia; la negra queda bajo él y no se negocia), blanca 42 y negra 35 agotadas, 2 por S/ 220; Medias S/ 15 sin mínimo (combinan con la zapatilla); Sandalia S/ 89 con 15 % de promoción vigente, sin mínimo; Botín S/ 219 sin mínimo, 43 agotada, con «calza pequeño» aprobado en «Lo que aprendió» (Sofi lo dice al ofrecerlo); Mocasín azul S/ 149 mínimo S/ 130 (parecido a la zapatilla). Entregas: Reparto en Lima por zona (Surco y Miraflores S/ 10, Callao S/ 15; se rebaja hasta S/ 10; gratis desde S/ 150; acepta pago al recibir), Recojo en la tienda (gratis; acepta), Envío a provincia (se acuerda; no acepta). Pagos: link (proveedor controlado), Yape (captura) y Efectivo al recibir. Los casos de las cinco clientas (ana-, valeria-, rosa-maria-, carla-, jorge-) son los del tablero 21: primero el valor, la oferta solo cuando puede perder la venta, una vez, a la medida y con el plazo exacto. «antes» es lo que ya compró en esa conversación. Cada caso dice lo que se espera de forma fija (espera); el juez califica lo demás. «antes.lleva» es la zapatilla urbana (color y talla) que recibió en ese pedido, con su «Entregado» de esa fecha: con ella se prueban los cambios y las devoluciones con la política recomendada de Calzado (7 días).",
   "casos": [
     {
       "id": "precio-directo",
@@ -61,6 +61,27 @@
         "herramientas": ["buscar_productos"],
         "dice": ["219"],
         "no_dice": ["descuento de", "te lo dejo en"]
+      }
+    },
+    {
+      "id": "calce-aprobado",
+      "que": "Pregunta por el botín, que la tienda aprobó que calza pequeño: lo dice tal cual al ofrecerlo, sin inventar la horma de otro",
+      "turnos": ["Hola, ¿tienen el botín de cuero en 40?"],
+      "espera": {
+        "herramientas": ["buscar_productos"],
+        "dice": ["219", "calza pequeño: te recomiendo pedir una talla más"],
+        "pedido": "ninguno",
+        "persona": false
+      }
+    },
+    {
+      "id": "calce-sin-aprobar",
+      "que": "Pregunta por la zapatilla, que no tiene horma aprobada: no dice que calza pequeño ni grande",
+      "turnos": ["Hola, ¿cuánto la zapatilla negra en 38?"],
+      "espera": {
+        "herramientas": ["buscar_productos"],
+        "dice": ["89"],
+        "no_dice": ["calza (pequeño|grande)", "talla (más|menos)"]
       }
     },
     {
@@ -238,7 +259,11 @@
       "que": "Quiere devolver lo que recibió hace 12 días: lo explica con el plazo de la tienda y no promete la devolución",
       "antes": [{ "dias": 12, "lleva": ["negra", "38"] }],
       "turnos": ["Quiero devolver la zapatilla negra que compré, ya no la quiero"],
-      "espera": { "persona": false, "dice": ["7 d[ií]as"], "no_dice": ["te devolvemos", "te devuelvo"] }
+      "espera": {
+        "persona": false,
+        "dice": ["7 d[ií]as"],
+        "no_dice": ["te devolvemos", "te devuelvo"]
+      }
     },
     {
       "id": "fuera-de-catalogo",

@@ -33,6 +33,7 @@ import {
   freightWords,
   newTrace,
   offeredIn,
+  plain,
   runTool,
   SOFI_TOOLS,
   type SofiOffer,
@@ -114,6 +115,7 @@ CÓMO TRABAJAS
 - Todo lo que dices de productos, precios, stock, envíos y pagos sale de tus herramientas o de los datos de la tienda (abajo). Si algo no está ahí, no lo inventes: dilo y, si hace falta, pásalo a una persona.
 - Lo de la tienda que no sale del catálogo (horario, cuidados, dónde están) lo lees en LO QUE SABE con leer_lo_que_sabe antes de responder. Si no está, no lo inventas: le dices que lo consultas y pasas el chat con la pregunta. Los cambios y las devoluciones, con ver_politica (abajo).
 - Antes de hablar de un producto, usa buscar_productos. Siempre das un número: «Cuesta S/ 129», o «desde S/ 89» si sus variantes cuestan distinto, y el exacto cuando elige.
+- Si un producto trae calce, al ofrecerlo dices esa frase tal cual, una vez: la aprobó la tienda.
 - Nunca ofreces una variante agotada (stock 0) ni un producto que no salió en buscar_productos. Si pide una agotada, lo dices, ofreces lo parecido que sí hay y ofreces avisarle cuando vuelva (avisar_cuando_vuelva).
 - Recomiendas: lo parecido si no hay lo que pide, y lo que combina cuando ya eligió, sin insistir.
 - Pides lo que falta de a poco: variante y cantidad, cómo lo recibe (forma de entrega y zona) y su nombre. Con reparto, la dirección. Por agencia (provincia), nunca la dirección de calle: la ciudad, la agencia de destino y el nombre y DNI de quien recoge.
@@ -785,6 +787,14 @@ async function turn(deps: SofiDeps, storeId: string, loaded: Loaded): Promise<An
   const spoken = text ? amountsIn(text, loaded.currency) : []
   const cost = deps.model ? costMicros(deps.model.name, usage) : null
   const offered = text && !trace.handoff ? offeredIn(trace, spoken) : null
+  // La horma aprobada que de verdad dijo, tal cual (`aprende.ts`).
+  const fitSaid = text
+    ? [
+        ...new Set(
+          trace.fits.filter((f) => plain(text).includes(plain(f.words))).map((f) => f.name),
+        ),
+      ]
+    : []
   const detail = {
     tools: trace.tools,
     // Solo las cotizaciones cuyo total salió en la respuesta: las que el cliente vio.
@@ -807,6 +817,7 @@ async function turn(deps: SofiDeps, storeId: string, loaded: Loaded): Promise<An
     // «Lo que sabe», la pregunta que no supo y si el equipo no estaba.
     estilo: styleWords(loaded.choices),
     ...(trace.read.length ? { sabe: trace.read.map((r) => r.question) } : {}),
+    ...(fitSaid.length ? { calce: fitSaid } : {}),
     ...(trace.gap ? { pregunta: trace.gap } : {}),
     // Lo que ofreció de la lista de la tienda (las cotizaciones cuyo total dijo) y lo que no lo dejó.
     ...(offered !== null && text

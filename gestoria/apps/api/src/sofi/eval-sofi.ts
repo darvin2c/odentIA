@@ -42,6 +42,7 @@ import {
   orderEvent,
   orderPayment,
   product,
+  productFitNote,
   productLink,
   productPromotion,
   productQuantityPrice,
@@ -348,6 +349,16 @@ async function armarTienda(owner: Db, storeId: string, secretsKey: Buffer) {
       pair("Zapatilla urbana", "Medias deportivas", "combina"),
       pair("Botín de cuero marrón", "Mocasín azul", "parecido"),
     ])
+  // «Lo que aprende gestorIA»: la tienda aprobó que el botín calza pequeño (Sofi lo dice al ofrecerlo).
+  await owner.insert(productFitNote).values({
+    storeId,
+    productId: ids["Botín de cuero marrón"]!,
+    motive: "chica",
+    outcome: "aprobada",
+    returned: 3,
+    delivered: 6,
+    decidedBy: "banco",
+  })
 }
 
 /** El link de pago del banco: un proveedor controlado que devuelve una dirección de prueba. */

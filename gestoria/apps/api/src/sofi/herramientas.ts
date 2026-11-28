@@ -20,6 +20,7 @@ import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import { countConversation } from "../acuerdo.js"
 import { SOFI_ACTOR, withAgent } from "../agente.js"
+import { fitWordsIn } from "../aprende.js"
 import { conversationFichasIn, shownCustomerId } from "../clientes.js"
 import { COLLECTION_RANK } from "../configuracion.js"
 import { fractionDigits, formatMoney as intlMoney } from "../dinero.js"
@@ -126,6 +127,8 @@ export interface TurnTrace {
   optOut: string | null
   /** Lo que pasó a una persona como un tema (un cambio, una devolución, un reclamo), sin callarse. */
   topic: string | null
+  /** La horma aprobada de lo que buscó (`aprende.ts`): si la dijo, lo dice «Por qué». */
+  fits: { name: string; words: string }[]
 }
 
 export function newTrace(): TurnTrace {
@@ -142,6 +145,7 @@ export function newTrace(): TurnTrace {
     withheld: null,
     optOut: null,
     topic: null,
+    fits: [],
   }
 }
 
@@ -916,6 +920,12 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.buscar_
         ),
       )
     const nameOf = new Map(products.map((p) => [p.id, p.name]))
+    // Cómo calza, solo si una persona lo aprobó en «Lo que aprendió»: la frase es fija del servidor.
+    const fits = await fitWordsIn(
+      tx,
+      ctx.storeId,
+      chosen.map((p) => p.id),
+    )
     const money = (cents: number) => {
       ctx.trace.amounts.add(cents)
       return formatMoney(cents, ctx.currency)
@@ -948,11 +958,14 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.buscar_
         if (first.pricing.percentOff) ctx.trace.percents.add(first.pricing.percentOff)
         // Lo que dice la descripción («100 % cuero») también se puede repetir.
         for (const percent of percentsIn(p.description)) ctx.trace.percents.add(percent)
+        const fit = fits.get(p.id)
+        if (fit) ctx.trace.fits.push({ name: p.name, words: fit })
         return {
           producto_id: p.id,
           nombre: p.name,
           categoria: p.category,
           descripcion: p.description.slice(0, 400),
+          ...(fit ? { calce: fit } : {}),
           precio: `${price.varies ? "desde " : ""}${money(price.low)}`,
           ...(first.promotion
             ? { promocion: `${first.promotion} (${first.pricing.percentOff} % menos, ya incluido)` }
