@@ -33,6 +33,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { withAgent } from "../agente.js"
 import { createApp } from "../app.js"
+import { memoryBuckets } from "../archivos.js"
 import { defaultLinkAdapters } from "../link-de-pago.js"
 import { stockReference } from "../pedidos.js"
 import { runArgos } from "./argos.js"
@@ -43,6 +44,9 @@ import { toolCall } from "./modelo.js"
 import { DEFAULT_CHOICES } from "./opciones.js"
 import { amountsIn, claimsPaid } from "./revisar.js"
 import { answer, SOFI_FALLBACK, SOFI_HANDOFF } from "./sofi.js"
+
+/** Los dos buckets en memoria (ADR 0246): el de la tienda y el de las clientas. */
+const testBuckets = memoryBuckets()
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -258,6 +262,8 @@ beforeAll(async () => {
   const jwk: JWK = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "k1" }
   keys = createLocalJWKSet({ keys: [jwk] })
   app = createApp({
+    storage: testBuckets.store,
+    attachments: testBuckets.attachments,
     appDb: db.appDb,
     ownerDb: db.ownerDb,
     account: { url: ACCOUNT, eventsSecret: "", keys },
@@ -373,6 +379,8 @@ describe("Sofi vende con las reglas de la tienda", () => {
   it("sin modelo no responde, y la prueba lo dice", async () => {
     const withModel = app
     app = createApp({
+      storage: testBuckets.store,
+      attachments: testBuckets.attachments,
       appDb: db.appDb,
       ownerDb: db.ownerDb,
       account: { url: ACCOUNT, eventsSecret: "", keys },
@@ -2080,6 +2088,8 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       expect(text, secret).not.toContain(secret)
     // El mismo tope de la vitrina (por quien pide y por tienda): la visita normal no lo toca.
     const limited = createApp({
+      storage: testBuckets.store,
+      attachments: testBuckets.attachments,
       appDb: db.appDb,
       ownerDb: db.ownerDb,
       account: { url: ACCOUNT, eventsSecret: "", keys },
@@ -2357,6 +2367,8 @@ describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorI
     photoId = photo!.id
     // Una app nueva: el tope de mensajes de prueba por tienda vuelve a empezar.
     app = createApp({
+      storage: testBuckets.store,
+      attachments: testBuckets.attachments,
       appDb: db.appDb,
       ownerDb: db.ownerDb,
       account: { url: ACCOUNT, eventsSecret: "", keys },
@@ -2483,7 +2495,11 @@ describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorI
       .from(orderPayment)
       .where(eq(orderPayment.orderId, sent.conversation.orders[0].id))
     expect(payment).toMatchObject({ kind: "comprobante", status: "por_confirmar" })
-    expect(payment!.photo).not.toBeNull()
+    // La captura va al bucket de las clientas, con su huella; nunca a la base (ADR 0246).
+    expect(payment!.photo).toBeNull()
+    expect(payment!.photoKey).toMatch(/\/payments\/[0-9a-f-]{36}\/receipt\/[0-9a-f-]{36}$/)
+    expect(testBuckets.attachments.files.has(payment!.photoKey!)).toBe(true)
+    expect(payment!.photoSha256?.length).toBe(32)
     expect(payment!.amountCents).toBe(sent.conversation.orders[0].totalCents)
   })
 

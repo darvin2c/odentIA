@@ -90,7 +90,15 @@ export async function seedDemoCustomers(tx: Db, storeId: string): Promise<void> 
       }),
     )
   const deliver = async (orderId: string, amountCents: number, operation: string) => {
-    const detail = await addReceipt(tx, lucia, storeId, orderId, { amountCents, operation }, null)
+    const detail = await addReceipt(
+      tx,
+      null,
+      lucia,
+      storeId,
+      orderId,
+      { amountCents, operation },
+      null,
+    )
     await reviewPayment(tx, rosa, storeId, orderId, detail.payments.at(-1)!.id, {
       decision: "confirmar",
     })

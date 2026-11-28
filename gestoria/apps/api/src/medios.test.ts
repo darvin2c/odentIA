@@ -27,7 +27,7 @@ import sharp from "sharp"
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest"
 import { SOFI_ACTOR, withAgent } from "./agente.js"
 import { createApp } from "./app.js"
-import { memoryStorage } from "./archivos.js"
+import { memoryBuckets } from "./archivos.js"
 import { discardStaleLoads } from "./cargas.js"
 import { emptyMediaTrash, moveStoredPhotos, sofiMediaIn } from "./medios.js"
 
@@ -40,7 +40,8 @@ let jwk: JWK
 let app: ReturnType<typeof createApp>
 let off: ReturnType<typeof createApp>
 let limited: ReturnType<typeof createApp>
-const storage = memoryStorage()
+const buckets = memoryBuckets()
+const storage = buckets.store
 
 const people = {
   rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
@@ -119,7 +120,7 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
   }
-  app = createApp({ ...deps, storage })
+  app = createApp({ ...deps, storage, attachments: buckets.attachments })
   off = createApp(deps)
   limited = createApp({ ...deps, storage, showcaseLimits: { perIp: 2, perStore: 3 } })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
@@ -180,8 +181,8 @@ describe("las fotos en el almacenamiento", () => {
       height: 1200,
       contentType: "image/jpeg",
     })
-    expect(row!.objectKey).toBe(`tiendas/${storeId}/productos/${zapatilla}/fotos/${first}`)
-    for (const copy of ["original", "miniatura", "vitrina", "whatsapp"])
+    expect(row!.objectKey).toBe(`stores/${storeId}/products/${zapatilla}/photos/${first}`)
+    for (const copy of ["original", "thumbnail", "storefront", "whatsapp"])
       expect(storage.files.has(`${row!.objectKey}/${copy}`)).toBe(true)
     const whatsapp = storage.files.get(`${row!.objectKey}/whatsapp`)!
     expect(whatsapp.type).toBe("image/jpeg")
@@ -189,7 +190,7 @@ describe("las fotos en el almacenamiento", () => {
     expect(meta.width).toBe(1200)
     expect(meta.exif).toBeUndefined()
     expect(
-      (await sharp(storage.files.get(`${row!.objectKey}/miniatura`)!.bytes).metadata()).width,
+      (await sharp(storage.files.get(`${row!.objectKey}/thumbnail`)!.bytes).metadata()).width,
     ).toBe(400)
     // Ya del color negro, al subirla.
     const two = await call(
@@ -208,7 +209,7 @@ describe("las fotos en el almacenamiento", () => {
     expect(seen.status).toBe(200)
     expect(seen.json.photos.map((p: { id: string }) => p.id)).toEqual([first, second])
     expect(seen.json.photos[1]).toMatchObject({ colorId: negra, cutout: null, colorMain: false })
-    expect(seen.json.photos[0].urls.vitrina).toMatch(/\/vitrina\?expires=600$/)
+    expect(seen.json.photos[0].urls.vitrina).toMatch(/\/storefront\?expires=600$/)
     expect(Date.parse(seen.json.expiresAt)).toBeGreaterThan(Date.now())
     const denied = await call(
       "lucia",
@@ -267,13 +268,13 @@ describe("las fotos en el almacenamiento", () => {
     expect(proposed.status).toBe(201)
     let seen = (await call("lucia", "GET", `${base}/products/${zapatilla}/media`)).json.photos[0]
     expect(seen.cutout).toBe("propuesta")
-    expect(seen.urls.vitrina).not.toMatch(/sin-fondo/)
-    expect(seen.urls.sinFondo.vitrina).toMatch(/sin-fondo\/[0-9a-f-]{36}\/vitrina/)
+    expect(seen.urls.vitrina).not.toMatch(/cutouts/)
+    expect(seen.urls.sinFondo.vitrina).toMatch(/cutouts\/[0-9a-f-]{36}\/storefront/)
     const [{ cutoutId }] = (await db.ownerDb
       .select({ cutoutId: productPhoto.cutoutId })
       .from(productPhoto)
       .where(eq(productPhoto.id, first))) as [{ cutoutId: string }]
-    const cutoutAt = `tiendas/${storeId}/productos/${zapatilla}/fotos/${first}/sin-fondo/${cutoutId}`
+    const cutoutAt = `stores/${storeId}/products/${zapatilla}/photos/${first}/cutouts/${cutoutId}`
     // «Usar esta»: se ve la sin fondo; la original sigue.
     expect(
       (await call("mario", "PATCH", `${base}/photos/${first}/remove-background`, { usar: true }))
@@ -281,7 +282,7 @@ describe("las fotos en el almacenamiento", () => {
     ).toBe(200)
     seen = (await call("lucia", "GET", `${base}/products/${zapatilla}/media`)).json.photos[0]
     expect(seen.cutout).toBe("usada")
-    expect(seen.urls.vitrina).toMatch(new RegExp(`${cutoutId}/vitrina`))
+    expect(seen.urls.vitrina).toMatch(new RegExp(`${cutoutId}/storefront`))
     expect(seen.urls.original).toMatch(new RegExp(`${first}/original`))
     // El WhatsApp de la sin fondo va sobre blanco, en JPEG.
     const key = `${cutoutAt}/whatsapp`
@@ -294,10 +295,10 @@ describe("las fotos en el almacenamiento", () => {
     ).toBe(200)
     const trash = await db.ownerDb.select().from(mediaTrash)
     expect(trash.map((t) => t.objectKey)).toEqual([cutoutAt])
-    await emptyMediaTrash(db.ownerDb, storage)
+    await emptyMediaTrash(db.ownerDb, buckets)
     expect(storage.files.has(key)).toBe(false)
     expect(
-      storage.files.has(`tiendas/${storeId}/productos/${zapatilla}/fotos/${first}/original`),
+      storage.files.has(`stores/${storeId}/products/${zapatilla}/photos/${first}/original`),
     ).toBe(true)
     expect(await db.ownerDb.select().from(mediaTrash)).toEqual([])
     expect(
@@ -367,14 +368,14 @@ describe("las fotos en el almacenamiento", () => {
     media = await ask("blanca")
     expect(media.photo).toMatchObject({ id: up.json.photo.id, color: null })
     expect((await call("rosa", "DELETE", `${base}/photos/${up.json.photo.id}`)).status).toBe(204)
-    await emptyMediaTrash(db.ownerDb, storage)
+    await emptyMediaTrash(db.ownerDb, buckets)
   })
 
   it("al quitarla, la base anota su carpeta y el servidor la borra", async () => {
     expect((await call("rosa", "DELETE", `${base}/photos/${second}`)).status).toBe(204)
-    const folder = `tiendas/${storeId}/productos/${zapatilla}/fotos/${second}`
+    const folder = `stores/${storeId}/products/${zapatilla}/photos/${second}`
     expect((await db.ownerDb.select().from(mediaTrash)).map((t) => t.objectKey)).toEqual([folder])
-    expect(await emptyMediaTrash(db.ownerDb, storage)).toEqual({ removed: 1, more: false })
+    expect(await emptyMediaTrash(db.ownerDb, buckets)).toEqual({ removed: 1, more: false })
     expect([...storage.files.keys()].some((k) => k.startsWith(folder))).toBe(false)
   })
 
@@ -448,7 +449,7 @@ describe("el video corto", () => {
         width: 480,
       }),
     ])
-    expect(seen.json.videos[0].urls.video).toMatch(/\/video\?expires=600$/)
+    expect(seen.json.videos[0].urls.video).toMatch(/\/original\?expires=600$/)
   })
 
   it("rechaza el que WhatsApp no muestra en Android y el que no trae póster", async () => {
@@ -480,8 +481,8 @@ describe("el video corto", () => {
     expect(shown.response.headers.get("access-control-allow-origin")).toBe("*")
     expect(shown.json.videos).toHaveLength(1)
     expect(shown.json.videos[0]).toMatchObject({ color: "negra", label: "Puesta, caminando" })
-    // La vitrina nunca da la original.
-    expect(JSON.stringify(shown.json)).not.toMatch(/original/)
+    // La vitrina nunca da la original de una foto (el video sí: es el que se ve).
+    expect(JSON.stringify(shown.json)).not.toMatch(/photos\/[0-9a-f-]+\/original/)
     expect(shown.json.photos[0].vitrina).toMatch(/expires=3600/)
   })
 
@@ -538,9 +539,9 @@ describe("el video corto", () => {
     expect((await call("lucia", "DELETE", `${base}/videos/${videoId}`)).status).toBe(403)
     expect((await call("rosa", "DELETE", `${base}/videos/${videoId}`)).status).toBe(204)
     expect((await db.ownerDb.select().from(mediaTrash)).map((t) => t.objectKey)).toEqual([
-      `tiendas/${storeId}/productos/${zapatilla}/videos/${videoId}`,
+      `stores/${storeId}/products/${zapatilla}/videos/${videoId}`,
     ])
-    await emptyMediaTrash(db.ownerDb, storage)
+    await emptyMediaTrash(db.ownerDb, buckets)
   })
 })
 
@@ -599,7 +600,7 @@ describe("cargar muchos", () => {
       "IMG_1.jpg",
       "IMG_2.jpg",
     ])
-    expect(detail.items[0].photos[0].urls.miniatura).toMatch(/miniatura/)
+    expect(detail.items[0].photos[0].urls.miniatura).toMatch(/thumbnail/)
     // «Mover a…» un producto nuevo y de vuelta: el que quedó vacío se quita solo.
     const moved = await call("rosa", "PATCH", `${loadBase()}/photos/${b.json.photo.id}`, {
       newItem: true,
@@ -746,9 +747,9 @@ describe("cargar muchos", () => {
     const late = await call("rosa", "DELETE", `${base}/imports/${other}`)
     expect(late.json.error.message).toBe("Descartaste esta carga. Abre otra para seguir.")
     expect((await db.ownerDb.select().from(mediaTrash)).map((t) => t.objectKey)).toEqual([
-      `tiendas/${storeId}/cargas/${other}/fotos/${up.json.photo.id}`,
+      `stores/${storeId}/imports/${other}/photos/${up.json.photo.id}`,
     ])
-    await emptyMediaTrash(db.ownerDb, storage)
+    await emptyMediaTrash(db.ownerDb, buckets)
     const list = (await call("rosa", "GET", `${base}/imports`)).json.loads
     expect(list.map((l: { state: string }) => l.state).sort()).toEqual(["creada", "descartada"])
     // Sofi no ve las cargas.
@@ -811,7 +812,7 @@ describe("cargar muchos", () => {
   })
 
   it("una carga que nadie toca en 30 días se descarta sola; sus fotos van a la papelera", async () => {
-    await emptyMediaTrash(db.ownerDb, storage)
+    await emptyMediaTrash(db.ownerDb, buckets)
     const old = (await call("rosa", "POST", `${base}/imports`)).json.load.id as string
     const fresh = (await call("rosa", "POST", `${base}/imports`)).json.load.id as string
     onTestFinished(async () => {
@@ -853,7 +854,7 @@ describe("cargar muchos", () => {
     expect(gone).toMatchObject({ state: "descartada", finishedBy: BULK_LOAD_STALE_ACTOR })
     // Las fotos no se borran de golpe: la base anota su carpeta y el servidor la vacía después.
     expect((await db.ownerDb.select().from(mediaTrash)).map((t) => t.objectKey)).toEqual([
-      `tiendas/${storeId}/cargas/${old}/fotos/${up.json.photo.id}`,
+      `stores/${storeId}/imports/${old}/photos/${up.json.photo.id}`,
     ])
     expect(
       await db.ownerDb.select().from(bulkLoadPhoto).where(eq(bulkLoadPhoto.loadId, old)),
@@ -872,7 +873,7 @@ describe("cargar muchos", () => {
     expect(late.json.error.message).toBe(
       "Esta carga se descartó sola: pasaron 30 días sin tocarla. Abre otra para seguir.",
     )
-    await emptyMediaTrash(db.ownerDb, storage)
+    await emptyMediaTrash(db.ownerDb, buckets)
     expect(await db.ownerDb.select().from(mediaTrash)).toEqual([])
   })
 })

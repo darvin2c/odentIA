@@ -784,7 +784,7 @@ export const product = pgTable(
   ],
 )
 
-/** El contenido de una foto: se guarda en la base tal como llegó (la pantalla ya la achicó). */
+/** El contenido de una imagen en la base: lo de antes de los buckets (ADR 0236 y 0246), que se muda solo. */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" })
 
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const
@@ -806,7 +806,11 @@ export const MAX_VIDEO_MS = 30_000
 export const CUTOUT_STATES = ["propuesta", "usada"] as const
 export type CutoutState = (typeof CUTOUT_STATES)[number]
 
-/** Las imágenes de «Tu marca»: el logo y la foto de portada, una de cada una por tienda. */
+/**
+ * Las imágenes de «Tu marca»: el logo y la foto de portada, una de cada una por tienda. Están en el
+ * bucket de la tienda (`object_key`, ADR 0246); `content` es lo de antes, que el servidor muda solo
+ * al arrancar y se borra en otra entrega.
+ */
 export const STORE_IMAGE_KINDS = ["logo", "portada"] as const
 export type StoreImageKind = (typeof STORE_IMAGE_KINDS)[number]
 
@@ -816,7 +820,9 @@ export const storeImage = pgTable(
     storeId: uuid("store_id").notNull(),
     kind: text("kind").$type<StoreImageKind>().notNull(),
     contentType: text("content_type").$type<PhotoType>().notNull(),
-    content: bytea("content").notNull(),
+    content: bytea("content"),
+    /** Dónde está en el bucket de la tienda (`stores/<tienda>/brand/<logo|cover>/<id>`). */
+    objectKey: text("object_key"),
     updatedBy: text("updated_by").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -826,7 +832,11 @@ export const storeImage = pgTable(
     check("store_image_type_check", inList("content_type", PHOTO_TYPES)),
     check(
       "store_image_size_check",
-      sql`octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+      sql`${table.content} is null or octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    check(
+      "store_image_where_check",
+      sql`(${table.content} is null) <> (${table.objectKey} is null) and (${table.objectKey} is null or ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$')`,
     ),
     foreignKey({
       name: "store_image_store_id_fkey",
@@ -838,7 +848,8 @@ export const storeImage = pgTable(
 
 /**
  * El QR de Yape o Plin de un medio de pago (tablero 6): la imagen tal como la baja la tienda de
- * su app, en la base y mirada por su contenido (JPEG, PNG o WebP), una por medio. Se borra con él.
+ * su app, mirada por su contenido (JPEG, PNG o WebP), una por medio. Se borra con él. Está en el
+ * bucket de la tienda (`object_key`, ADR 0246); `content` es lo de antes, que se muda solo.
  */
 export const storePaymentQr = pgTable(
   "store_payment_qr",
@@ -846,7 +857,9 @@ export const storePaymentQr = pgTable(
     storeId: uuid("store_id").notNull(),
     methodId: uuid("method_id").notNull(),
     contentType: text("content_type").$type<PhotoType>().notNull(),
-    content: bytea("content").notNull(),
+    content: bytea("content"),
+    /** Dónde está en el bucket de la tienda (`stores/<tienda>/payment-methods/<medio>/qr/<id>`). */
+    objectKey: text("object_key"),
     updatedBy: text("updated_by").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -855,7 +868,11 @@ export const storePaymentQr = pgTable(
     check("store_payment_qr_type_check", inList("content_type", PHOTO_TYPES)),
     check(
       "store_payment_qr_size_check",
-      sql`octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+      sql`${table.content} is null or octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    check(
+      "store_payment_qr_where_check",
+      sql`(${table.content} is null) <> (${table.objectKey} is null) and (${table.objectKey} is null or ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$')`,
     ),
     foreignKey({
       name: "store_payment_qr_method_fkey",
@@ -917,7 +934,7 @@ export const productPhoto = pgTable(
     height: integer("height"),
     /** La propuesta de quitar el fondo (decisión 9): nula si no hay; la original se guarda siempre. */
     cutout: text("cutout").$type<CutoutState>(),
-    /** La carpeta de esa propuesta (`<object_key>/sin-fondo/<id>`): cada propuesta, la suya. */
+    /** La carpeta de esa propuesta (`<object_key>/cutouts/<id>`): cada propuesta, la suya. */
     cutoutId: uuid("cutout_id"),
     /** El color al que pertenece (decisión 9); nulo: vale para todos. */
     colorId: uuid("color_id"),
@@ -2088,14 +2105,20 @@ export const orderPayment = pgTable(
     /** El proveedor del link y su número de pago: un mismo pago no se anota dos veces. */
     provider: text("provider"),
     providerRef: text("provider_ref"),
-    /** La captura, guardada como las fotos del catálogo (ADR 0206). */
+    /**
+     * La captura (o la foto del voucher): en el bucket de las clientas (`photo_key`, ADR 0246), en
+     * la carpeta de la clienta del pedido. `photo` es lo de antes, que el servidor muda solo al
+     * arrancar y se borra en otra entrega.
+     */
     photoType: text("photo_type").$type<PhotoType>(),
     photo: bytea("photo"),
+    photoKey: text("photo_key"),
     /**
-     * La huella de la captura (SHA-256 de la imagen): la misma imagen anotada en otro pedido se
-     * avisa sin ningún modelo. La calcula la base.
+     * La huella de la captura (SHA-256 de la imagen, 32 bytes): la misma imagen anotada en otro
+     * pedido se avisa sin ningún modelo. La calcula el servidor al guardarla (la imagen ya no está
+     * en la base) y la base pide que toda captura la tenga.
      */
-    photoSha256: bytea("photo_sha256").generatedAlwaysAs(sql`sha256(photo)`),
+    photoSha256: bytea("photo_sha256"),
     /** Por qué no coincide, o lo que anotó el sistema. */
     note: text("note"),
     /**
@@ -2123,7 +2146,7 @@ export const orderPayment = pgTable(
     ),
     check(
       "order_payment_photo_check",
-      sql`(${table.photo} is null) = (${table.photoType} is null) and (${table.photoType} is null or ${inList("photo_type", PHOTO_TYPES)}) and (${table.photo} is null or octet_length(${table.photo}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))})`,
+      sql`(${table.photo} is null and ${table.photoKey} is null) = (${table.photoType} is null) and not (${table.photo} is not null and ${table.photoKey} is not null) and (${table.photoSha256} is null) = (${table.photoType} is null) and (${table.photoSha256} is null or octet_length(${table.photoSha256}) = 32) and (${table.photoType} is null or ${inList("photo_type", PHOTO_TYPES)}) and (${table.photo} is null or octet_length(${table.photo}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}) and (${table.photoKey} is null or ${table.photoKey} ~ '^[a-z0-9/-]{1,200}$')`,
     ),
     check(
       "order_payment_reviewed_check",
@@ -2870,9 +2893,10 @@ export const conversationMessage = pgTable(
 )
 
 /**
- * La foto que mandó la clienta con un mensaje (WhatsApp, B2), guardada como las fotos del catálogo:
- * en la base, por su contenido (ADR 0206). Una por mensaje; el mensaje lleva su texto o «(Mandó una
- * foto)». La escribe el sistema al bajarla del canal.
+ * La foto que mandó la clienta con un mensaje (WhatsApp, B2), mirada por su contenido. Una por
+ * mensaje; el mensaje lleva su texto o «(Mandó una foto)». La escribe el sistema al bajarla del
+ * canal. Está en el bucket de las clientas (`object_key`, ADR 0246), en la carpeta de su clienta (o
+ * de la conversación, si todavía no tiene ficha); `data` es lo de antes, que se muda solo.
  */
 export const conversationPhoto = pgTable(
   "conversation_photo",
@@ -2881,14 +2905,21 @@ export const conversationPhoto = pgTable(
     storeId: uuid("store_id").notNull(),
     messageId: uuid("message_id").notNull(),
     contentType: text("content_type").$type<PhotoType>().notNull(),
-    data: bytea("data").notNull(),
+    data: bytea("data"),
+    objectKey: text("object_key"),
+    /** Su huella (SHA-256): si ya se anotó como captura de un pago, no se vuelve a anotar. */
+    sha256: bytea("sha256").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("conversation_photo_type_check", inList("content_type", PHOTO_TYPES)),
     check(
       "conversation_photo_size_check",
-      sql`octet_length(${table.data}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+      sql`${table.data} is null or octet_length(${table.data}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    check(
+      "conversation_photo_where_check",
+      sql`(${table.data} is null) <> (${table.objectKey} is null) and (${table.objectKey} is null or ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$') and octet_length(${table.sha256}) = 32`,
     ),
     foreignKey({
       name: "conversation_photo_message_fkey",

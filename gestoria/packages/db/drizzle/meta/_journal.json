@@ -498,6 +498,20 @@
       "when": 1795886873237,
       "tag": "0086_reglas_carga_se_descarta_sola",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1795905821029,
+      "tag": "0087_los_archivos_en_dos_buckets",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1795905848459,
+      "tag": "0088_reglas_archivos_en_dos_buckets",
+      "breakpoints": true
     }
   ]
 }

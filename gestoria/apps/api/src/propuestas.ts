@@ -28,6 +28,7 @@ import {
   updateProductIn,
   uuidOr404,
 } from "./catalogo.js"
+import { photoFile } from "./claves.js"
 import type { Person } from "./cuenta.js"
 import { type GridInput, hexInput, saveGridIn } from "./ficha.js"
 import { startOfDay, storeClockIn } from "./hora.js"
@@ -157,12 +158,12 @@ interface PhotoKey {
 async function readPhotos(
   storage: Storage | null | undefined,
   keys: PhotoKey[],
-  copy: "vitrina" | "miniatura",
+  copy: "storefront" | "thumbnail",
 ): Promise<PhotoIn[]> {
   const out: PhotoIn[] = []
   for (const key of keys) {
     if (key.objectKey && storage) {
-      const bytes = await storage.get(`${key.objectKey}/${copy}`)
+      const bytes = await storage.get(photoFile(key.objectKey, copy))
       if (bytes) out.push({ ref: key.ref, bytes, contentType: "image/webp" })
     } else if (key.content)
       out.push({ ref: key.ref, bytes: key.content, contentType: key.contentType })
@@ -369,7 +370,7 @@ export async function proposeForProduct(
   })
   const result = await runLook(async () =>
     lookAtProduct(ai.model!, {
-      photos: await readPhotos(ai.storage, begun.photos, "vitrina"),
+      photos: await readPhotos(ai.storage, begun.photos, "storefront"),
       rubro: begun.rubro,
       templates: begun.templates,
       current: begun.current,
@@ -434,7 +435,7 @@ export async function proposeForLoadItem(
   })
   const result = await runLook(async () =>
     lookAtProduct(ai.model!, {
-      photos: await readPhotos(ai.storage, begun.photos, "vitrina"),
+      photos: await readPhotos(ai.storage, begun.photos, "storefront"),
       rubro: null,
       templates: begun.templates,
       current: begun.current,
@@ -478,7 +479,7 @@ export async function proposeGroups(
     return beginLookIn(tx, person, storeId, ai, "carga", { loadId }, loose)
   })
   const result = await runLook(async () =>
-    groupLoosePhotos(ai.model!, await readPhotos(ai.storage, begun.photos, "miniatura")),
+    groupLoosePhotos(ai.model!, await readPhotos(ai.storage, begun.photos, "thumbnail")),
   )
   await inStore(appDb, person, storeId, "configuracion", (tx) =>
     finishLookIn(tx, person, storeId, begun.lookId, { loadId }, result),

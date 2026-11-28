@@ -17,6 +17,7 @@ import { and, asc, eq, inArray, lt, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Storage } from "./archivos.js"
 import { MAX_PRODUCTS, money, namesOf, productInput, uuidOr404 } from "./catalogo.js"
+import { importPhotoFolder, photoFile } from "./claves.js"
 import type { Person } from "./cuenta.js"
 import {
   createPlanned,
@@ -42,9 +43,6 @@ import { inStore, StoreError } from "./tiendas.js"
  * productos lo hace la persona («Juntar», «Mover a…») o lo propone la IA de fotos
  * (`propuestas.ts`, «juntar»), y la persona confirma cada grupo.
  */
-
-const loadFolder = (storeId: string, loadId: string, photoId: string) =>
-  `tiendas/${storeId}/cargas/${loadId}/fotos/${photoId}`
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -223,8 +221,8 @@ export async function loadDetail(
     height: p.height,
     urls: storage
       ? {
-          miniatura: await storage.signedUrl(`${p.objectKey}/miniatura`, APP_LINK_SECONDS),
-          vitrina: await storage.signedUrl(`${p.objectKey}/vitrina`, APP_LINK_SECONDS),
+          miniatura: await storage.signedUrl(photoFile(p.objectKey, "thumbnail"), APP_LINK_SECONDS),
+          vitrina: await storage.signedUrl(photoFile(p.objectKey, "storefront"), APP_LINK_SECONDS),
         }
       : null,
   })
@@ -299,7 +297,7 @@ export async function addLoadPhoto(
       itemId = (await itemRow(tx, loadId, options.item)).id
     else if (options.item !== "suelta") itemId = (await newItem(tx, storeId, loadId)).id
     const id = crypto.randomUUID()
-    const folder = loadFolder(storeId, loadId, id)
+    const folder = importPhotoFolder(storeId, loadId, id)
     const stored = await storePhoto(storage, folder, bytes)
     try {
       const [row] = await tx
@@ -322,7 +320,7 @@ export async function addLoadPhoto(
         })
       return row!
     } catch (error) {
-      await storage.removeFolder(folder).catch(() => undefined)
+      await storage.remove(folder).catch(() => undefined)
       throw error
     }
   })

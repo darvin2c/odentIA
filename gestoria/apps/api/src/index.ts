@@ -3,16 +3,17 @@ import { serve } from "@hono/node-server"
 import { configureMetaGraphVersion } from "@odentia/channels"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./acuerdo.js"
 import { createApp } from "./app.js"
-import { createS3Storage } from "./archivos.js"
+import { bucketsFromEnv } from "./archivos.js"
 import { runPushRound, webPushSender } from "./avisos.js"
-import { discardStaleLoads } from "./cargas.js"
 import { checkReceipts, receiptReaderOf } from "./captura.js"
+import { discardStaleLoads } from "./cargas.js"
 import { runNightlyProfiles } from "./clientas-grupos.js"
 import { reviewAccountCopies } from "./cuenta.js"
 import { readEnv } from "./env.js"
 import { photosModelFromEnv } from "./ia-fotos.js"
 import { defaultLinkAdapters } from "./link-de-pago.js"
-import { emptyMediaTrash, moveStoredPhotos } from "./medios.js"
+import { emptyMediaTrash } from "./medios.js"
+import { moveStoredFiles } from "./mudanza.js"
 import { checkKeyLinks, renewPaymentLinks } from "./pasarela.js"
 import { readSecretsKey } from "./secretos.js"
 import { runArgos } from "./sofi/argos.js"
@@ -62,19 +63,12 @@ if (!photosModel)
   console.warn("gestoria-api: sin GESTORIA_OPENAI_API_KEY la IA de fotos no propone nada.")
 // El acuerdo con la administración (B7): en la misma entrada de la cuenta, con su propio secreto.
 const contract = { url: env.GESTORIA_ACCOUNT_URL, secret: env.GESTORIA_CONTRACT_SECRET }
-// Las fotos y los videos del producto (ADR 0236): el bucket privado de gestorIA.
-const storage =
-  env.GESTORIA_S3_ENDPOINT && env.GESTORIA_S3_ACCESS_KEY && env.GESTORIA_S3_SECRET_KEY
-    ? createS3Storage({
-        endpoint: env.GESTORIA_S3_ENDPOINT,
-        region: env.GESTORIA_S3_REGION,
-        accessKeyId: env.GESTORIA_S3_ACCESS_KEY,
-        secretAccessKey: env.GESTORIA_S3_SECRET_KEY,
-        bucket: env.GESTORIA_S3_BUCKET,
-      })
-    : null
-if (!storage)
-  console.warn("gestoria-api: sin GESTORIA_S3_* no se suben fotos ni videos del producto.")
+// Los archivos (ADR 0236 y 0246): el bucket de la tienda y el de las clientas, privados.
+const buckets = bucketsFromEnv(env)
+const storage = buckets?.store ?? null
+const attachments = buckets?.attachments ?? null
+if (!buckets)
+  console.warn("gestoria-api: sin GESTORIA_S3_* no se suben fotos, videos, logos, QR ni capturas.")
 // El WhatsApp de las tiendas (B2): con la aplicación de gestorIA en Meta y la llave de las
 // credenciales (la clave de cada número va cifrada). Sin ellas, no se ofrece.
 const metaApp =
@@ -94,6 +88,7 @@ const whatsapp: WhatsAppDeps = {
   fetch,
   apiURL: env.GESTORIA_API_URL ?? null,
   storage,
+  attachments,
 }
 if (!metaApp || !whatsapp.secretsKey)
   console.warn(
@@ -116,6 +111,7 @@ const app = createApp({
   vapidPublicKey: env.GESTORIA_VAPID_PUBLIC_KEY,
   whatsapp,
   storage,
+  attachments,
   photosModel,
   photosCapPerDay: env.GESTORIA_FOTOS_TOPE_DIA,
 })
@@ -288,7 +284,7 @@ const receiptReader = model && model.name !== "fake" ? receiptReaderOf(model) : 
 async function receipts() {
   try {
     const run = await withSessionLock(ownerDb, "gestoria_capturas", () =>
-      checkReceipts(ownerDb, receiptReader),
+      checkReceipts(ownerDb, receiptReader, { files: attachments }),
     )
     if (run?.failed) console.warn(`gestoria-api: ${run.failed} captura(s) no se pudieron leer`)
   } catch (error) {
@@ -315,19 +311,20 @@ if (metaApp && whatsapp.secretsKey) {
   setInterval(() => void whatsappRound(), 30_000).unref()
 }
 
-// El almacenamiento (ADR 0236): cada minuto, en un solo servidor a la vez, pasa al bucket las
-// fotos que todavía están en la base y borra lo que la base anotó para borrar.
-if (storage) {
+// El almacenamiento (ADR 0236 y 0246): cada minuto, en un solo servidor a la vez, pasa a su bucket
+// lo que todavía está en la base (fotos, logos, QR, capturas y fotos de clientas) y borra lo que la
+// base anotó para borrar.
+if (buckets) {
   const media = async () => {
     try {
       const run = await withSessionLock(ownerDb, "gestoria_medios", async () => {
-        const moved = await moveStoredPhotos(ownerDb, storage)
-        const trash = await emptyMediaTrash(ownerDb, storage)
+        const moved = await moveStoredFiles(ownerDb, buckets)
+        const trash = await emptyMediaTrash(ownerDb, buckets)
         return { moved, trash }
       })
       if (run?.moved.moved || run?.moved.failed)
         console.log(
-          `gestoria-api: ${run.moved.moved} foto(s) pasaron al almacenamiento${run.moved.failed ? `, ${run.moved.failed} no` : ""}`,
+          `gestoria-api: ${run.moved.moved} archivo(s) pasaron al almacenamiento${run.moved.failed ? `, ${run.moved.failed} no` : ""}`,
         )
     } catch (error) {
       console.error("gestoria-api: el almacenamiento falló", error)
