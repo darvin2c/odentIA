@@ -139,9 +139,13 @@ test.afterAll(async () => {
   await send("PATCH", `/formas-de-entrega/${setup.reparto}`, { isActive: false })
 })
 
+/** Lo que se mira: el día de antes y el de después se dibujan para deslizar, pero no cuentan. */
+const shown = (page: Page): Locator =>
+  page.locator(':not([data-pane="-1"] *):not([data-pane="1"] *)')
+
 /** La tarjeta de un pedido en su franja (la última: «Te toca» la repite arriba). */
 const cardOf = (page: Page, number: string): Locator =>
-  page.locator("[data-task-card]").filter({ hasText: number }).last()
+  page.locator("[data-task-card]").and(shown(page)).filter({ hasText: number }).last()
 
 /** El centro de un elemento, en la ventana. */
 async function center(locator: Locator) {
@@ -167,24 +171,41 @@ async function swipe(
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
 }
 
-/** Mantener el dedo quieto ~550 ms, llevarlo y soltarlo. */
-async function holdAndDrop(
+/**
+ * Mantener una tarjeta y llevarla a un lugar que está más arriba, fuera de la pantalla: el dedo
+ * sube al borde, la página se desplaza sola (como en el celular) hasta que el lugar se ve, y ahí se
+ * suelta.
+ */
+async function holdAndDropAbove(
   page: Page,
   cdp: CDPSession,
   from: { x: number; y: number },
-  to: { x: number; y: number },
+  onto: Locator,
 ) {
+  const touch = (point: { x: number; y: number }) =>
+    cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point] })
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] })
   await page.waitForTimeout(550)
-  for (let i = 1; i <= 16; i++)
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [
-        { x: from.x + ((to.x - from.x) * i) / 16, y: from.y + ((to.y - from.y) * i) / 16 },
-      ],
-    })
-  await page.waitForTimeout(150)
+  // Lo que está bajo un punto, sin contar lo que se arrastra.
+  const over = (point: { x: number; y: number }) =>
+    onto.evaluate((target, p) => {
+      const hit = document.elementFromPoint(p.x, p.y)
+      return Boolean(hit && target.contains(hit))
+    }, point)
+  for (let i = 0; i < 120; i++) {
+    const box = await onto.boundingBox()
+    const point = box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
+    if (point && point.y > 0 && point.y < PHONE.height && (await over(point))) {
+      for (let j = 1; j <= 6; j++) await touch(point)
+      await page.waitForTimeout(150)
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      return
+    }
+    await touch({ x: from.x, y: 20 + (i % 2) })
+    await page.waitForTimeout(16)
+  }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  throw new Error("No se llegó a ver el lugar donde soltar")
 }
 
 test("con el dedo, a 390 px: deslizar, mantener y soltar, y cada botón abre el cajón", async ({
@@ -238,12 +259,9 @@ test("con el dedo, a 390 px: deslizar, mantener y soltar, y cada botón abre el 
   // Mantener a Lorena (tarde) y soltarla en la mañana: se abre su cajón con «Pasar a…» ya lleno.
   const lorena = cardOf(page, orders.lorena.number)
   await lorena.scrollIntoViewIfNeeded()
-  const morning = page.getByRole("region", { name: /^9–13 h, / })
-  await morning.scrollIntoViewIfNeeded()
-  await lorena.scrollIntoViewIfNeeded()
+  const morning = page.getByRole("region", { name: /^9–13 h, / }).and(shown(page))
   const from = await center(lorena.getByRole("button", { name: /^Abrir: Lorena Táctil/ }))
-  const to = await center(morning.getByRole("heading", { level: 3 }))
-  await holdAndDrop(page, cdp, from, to)
+  await holdAndDropAbove(page, cdp, from, morning.getByRole("heading", { level: 3 }))
   const drawer = page.getByRole("dialog", { name: new RegExp(`· ${orders.lorena.number}$`) })
   await expect(drawer.getByRole("heading", { name: /^Pasar a… · / })).toBeVisible()
   await expect(drawer).toContainText("Pasar esta entrega a donde la soltaste")
@@ -321,7 +339,7 @@ test("con el mouse y el teclado, a 1440 px: el cajón al lado en «El día» y e
     name: /^Abrir: Lorena Táctil/,
   })
   const from = await center(lorena)
-  const morning = page.getByRole("region", { name: /^9–13 h, / })
+  const morning = page.getByRole("region", { name: /^9–13 h, / }).and(shown(page))
   const to = await center(morning.getByRole("heading", { level: 3 }))
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()

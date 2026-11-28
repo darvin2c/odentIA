@@ -25,14 +25,22 @@ const API = `http://127.0.0.1:${API_PORT}/api/tiendas/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
-  await page.screenshot({ path: resolve(SHOTS, `${name}.png`), fullPage: true })
+  // Lo que se ve, sin `fullPage`: estirar la página para la foto mueve el deslizador de días.
+  await page.screenshot({ path: resolve(SHOTS, `${name}.png`) })
 }
 
 async function noSideScroll(page: Page) {
-  const fits = await page.evaluate(
-    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  // Si se desborda, dice qué: lo que pasa del borde derecho (fuera de los deslizadores).
+  const wide = await page.evaluate(() =>
+    document.documentElement.scrollWidth <= document.documentElement.clientWidth
+      ? []
+      : [...document.querySelectorAll<HTMLElement>("body *")]
+          .filter((el) => el.getBoundingClientRect().right > document.documentElement.clientWidth)
+          .filter((el) => !el.parentElement?.closest("[data-snap-pager]"))
+          .slice(0, 5)
+          .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 80)}`),
   )
-  expect(fits, "la página no se desborda a lo ancho").toBe(true)
+  expect(wide, "la página no se desborda a lo ancho").toEqual([])
 }
 
 /** Quién entra con la cuenta de mentira. */
@@ -74,12 +82,16 @@ const orders = {
   fatima: { id: "", number: "" },
 }
 
+/** Lo que se mira: el día de antes y el de después se dibujan para deslizar, pero no cuentan. */
+const shown = (page: Page): Locator =>
+  page.locator(':not([data-pane="-1"] *):not([data-pane="1"] *)')
+
 /**
  * La tarjeta de un pedido en Despachos: la de su franja o su repartidor («Te toca» la repite
  * arriba).
  */
 const cardOf = (page: Page, number: string): Locator =>
-  page.locator("[data-task-card]").filter({ hasText: number }).last()
+  page.locator("[data-task-card]").and(shown(page)).filter({ hasText: number }).last()
 
 /** El cajón del pedido, abierto encima o al lado. */
 const drawerOf = (page: Page, number: string): Locator => surface(page, new RegExp(`· ${number}$`))
@@ -211,25 +223,26 @@ test("el día: lo que no se entregó primero, cada franja, la tira de etapas y l
     .locator('[aria-current="date"]')
   await expect(today).toHaveAttribute("aria-label", /hoy, .*algo no se entregó/)
 
-  const missed = page.getByRole("region", { name: /^No se entregó, / })
+  const missed = page.getByRole("region", { name: /^No se entregó, / }).and(shown(page))
   const jorge = missed.locator("[data-task-card]").filter({ hasText: orders.jorge.number })
   await expect(jorge).toContainText("No contestó")
   await expect(jorge).toContainText("Kevin")
   await expect(jorge.getByText("Al recibir S/ 169")).toBeVisible()
   // Su nuevo día es hoy: lo que toca es empacarlo otra vez; «Pasar a…» sigue en su ⋯.
   await expect(jorge.getByRole("button", { name: "Empacar: Jorge Salinas" })).toBeVisible()
-  const afternoon = page.getByRole("region", { name: /^14–18 h, / })
+  const afternoon = page.getByRole("region", { name: /^14–18 h, / }).and(shown(page))
   await expect(
     afternoon.locator("[data-task-card]").filter({ hasText: "Valeria Soto" }),
   ).toContainText("Preparando")
   const ana = page
     .getByRole("region", { name: /^Por agencia o sin franja, / })
+    .and(shown(page))
     .locator("[data-task-card]")
     .filter({ hasText: orders.ana.number })
   await expect(ana.getByText("Por confirmar S/ 169")).toBeVisible()
   await expect(ana.getByRole("button", { name: "Ver y confirmar: Ana Torres" })).toBeVisible()
   // Primero «No se entregó», después las franjas en su orden y al final la agencia o sin franja.
-  const titles = await page.getByRole("heading", { level: 3 }).allTextContents()
+  const titles = await page.getByRole("heading", { level: 3 }).and(shown(page)).allTextContents()
   const at = (start: string) => titles.findIndex((t) => t.startsWith(start))
   expect(at("No se entregó")).toBeGreaterThanOrEqual(0)
   expect(at("14–18 h")).toBeGreaterThan(at("No se entregó"))
@@ -241,7 +254,7 @@ test("el día: lo que no se entregó primero, cada franja, la tira de etapas y l
   await strip.getByRole("button", { name: /^Por pagar/ }).click()
   await expect(cardOf(page, orders.fatima.number)).toBeVisible()
   await expect(
-    page.locator("[data-task-card]").filter({ hasText: orders.valeria.number }),
+    page.locator("[data-task-card]").and(shown(page)).filter({ hasText: orders.valeria.number }),
   ).toHaveCount(0)
   await strip.getByRole("button", { name: /^Por pagar/ }).click()
   await expect(cardOf(page, orders.valeria.number)).toBeVisible()
@@ -249,20 +262,22 @@ test("el día: lo que no se entregó primero, cada franja, la tira de etapas y l
   // El filtro Repartidor: lo de Kevin y su ruta, con lo que cobra en la puerta.
   await page.getByRole("button", { name: "Repartidor", exact: true }).click()
   await page.getByRole("option", { name: /^Kevin/ }).click()
-  const route = page.getByRole("region", { name: /^La ruta de Kevin/ })
+  const route = page.getByRole("region", { name: /^La ruta de Kevin/ }).and(shown(page))
   await expect(route).toContainText("2 paradas")
   await expect(route).toContainText("Cobra en la puerta")
-  await expect(page.locator("[data-task-card]").filter({ hasText: orders.ana.number })).toHaveCount(
-    0,
-  )
+  await expect(
+    page.locator("[data-task-card]").and(shown(page)).filter({ hasText: orders.ana.number }),
+  ).toHaveCount(0)
   await page.getByRole("button", { name: "Limpiar", exact: true }).click()
   await expect(cardOf(page, orders.ana.number)).toBeVisible()
 
   // «Por repartidor»: Kevin con sus paradas.
   await page.getByRole("tab", { name: "Por repartidor" }).click()
-  const kevin = page.getByRole("region", { name: /^Kevin, / })
+  const kevin = page.getByRole("region", { name: /^Kevin, / }).and(shown(page))
   await expect(kevin.locator("[data-task-card]")).toHaveCount(2)
-  await expect(page.getByRole("region", { name: /^Sin repartidor, / })).toContainText("Ana Torres")
+  await expect(
+    page.getByRole("region", { name: /^Sin repartidor, / }).and(shown(page)),
+  ).toContainText("Ana Torres")
 
   await page.setViewportSize(PHONE)
   await page.getByRole("tab", { name: "Por franja" }).click()
@@ -313,12 +328,13 @@ test("«Pasar a…» con el teclado, a 390 px: Valeria pasa a mañana, de 9 a 13
   await drawer.getByRole("button", { name: "Pasar a mañana, 9–13 h" }).press("Enter")
   await expect(drawer).toHaveCount(0)
   await expect(
-    page.locator("[data-task-card]").filter({ hasText: orders.valeria.number }),
+    page.locator("[data-task-card]").and(shown(page)).filter({ hasText: orders.valeria.number }),
   ).toHaveCount(0)
   await page.goto(`${BASE}/despachos?dia=${addDays(setup.today, 1)}`)
   await expect(
     page
       .getByRole("region", { name: /^9–13 h, / })
+      .and(shown(page))
       .locator("[data-task-card]")
       .filter({ hasText: orders.valeria.number }),
   ).toBeVisible()

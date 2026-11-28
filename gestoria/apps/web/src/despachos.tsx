@@ -232,10 +232,17 @@ export function DispatchPage() {
     ]
       .filter(Boolean)
       .join(", ")
-  // Soltar no mueve nada: abre el cajón del pedido con «Pasar a…» ya lleno (decisión 8).
+  // Soltar no mueve nada: abre el cajón del pedido con «Pasar a…» ya lleno (decisión 8). Soltarla
+  // donde ya estaba no es pasarla: no abre nada.
   const onDrop = (itemId: string, target: ScheduleDropTarget) => {
-    const [orderId] = itemId.split("/")
-    if (orderId) drawer.open(orderId, "pasar", { destino: destinationText(target) })
+    const [orderId, from] = itemId.split("/")
+    const d = data?.deliveries.find((x) => x.id === orderId && x.day === from)
+    const same =
+      d &&
+      (target.date === undefined || target.date === d.day) &&
+      (target.slot === undefined || target.slot === slotKeyOf(d.slot)) &&
+      (target.resourceId === undefined || target.resourceId === d.courierId)
+    if (orderId && !same) drawer.open(orderId, "pasar", { destino: destinationText(target) })
   }
   const can = (permission: string) => store.permissions.includes(permission)
 
