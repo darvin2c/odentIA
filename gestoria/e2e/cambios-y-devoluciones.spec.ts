@@ -24,7 +24,7 @@ const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
-const API = `http://127.0.0.1:${API_PORT}/api/tiendas/${STORE_ID}`
+const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP4H8bwHwAE/wJ/l6pZhwAAAABJRU5ErkJggg==",
   "base64",
@@ -99,14 +99,14 @@ const made: string[] = []
 test.beforeAll(async () => {
   await as("rosa")
   setup.yape = (
-    await call("POST", "/medios-de-pago", {
+    await call("POST", "/payment-methods", {
       name: "Yape de vueltas",
       typeCode: "68",
       collection: "comprobante",
     })
   ).method.id
   setup.reparto = (
-    await call("POST", "/formas-de-entrega", {
+    await call("POST", "/delivery-methods", {
       name: "Reparto de vueltas",
       type: "DeliveryModeOwnFleet",
       cost: "por_zona",
@@ -115,14 +115,14 @@ test.beforeAll(async () => {
   ).method.id
   // Lo que vuelve y lo trae ella: el pedido del cambio se recoge en la tienda.
   setup.tienda = (
-    await call("POST", "/formas-de-entrega", {
+    await call("POST", "/delivery-methods", {
       name: "Recojo de vueltas en la tienda",
       type: "OnSitePickup",
       cost: "gratis",
     })
   ).method.id
   const product = (
-    await call("POST", "/productos", {
+    await call("POST", "/products", {
       name: "Sandalia de vuelta",
       listPriceCents: 12900,
       options: [{ name: "Talla", values: ["38", "39"] }],
@@ -132,19 +132,18 @@ test.beforeAll(async () => {
   setup.t38 = variants.find((v) => v.optionValues[0] === "38")?.id
   setup.t39 = variants.find((v) => v.optionValues[0] === "39")?.id
   for (const variant of [setup.t38, setup.t39])
-    await call("POST", `/variantes/${variant}/movimientos`, { kind: "entrada", quantity: 4 })
+    await call("POST", `/variants/${variant}/movements`, { kind: "entrada", quantity: 4 })
 })
 
 test.afterAll(async () => {
   await as("rosa")
   // Lo entregado y lo que ya tiene dinero devuelto no se anula: queda, con otros nombres que los
   // que miran los demás recorridos.
-  for (const id of made)
-    await send("POST", `/pedidos/${id}/anular`, { reason: "Fin del recorrido" })
+  for (const id of made) await send("POST", `/orders/${id}/cancel`, { reason: "Fin del recorrido" })
   // Sus medios y sus formas de entrega se apagan: los demás recorridos arman los suyos.
-  await call("PATCH", `/medios-de-pago/${setup.yape}`, { isActive: false })
+  await call("PATCH", `/payment-methods/${setup.yape}`, { isActive: false })
   for (const id of [setup.reparto, setup.tienda])
-    await call("PATCH", `/formas-de-entrega/${id}`, { isActive: false })
+    await call("PATCH", `/delivery-methods/${id}`, { isActive: false })
 })
 
 /**
@@ -168,21 +167,20 @@ async function delivered(customerName: string, customerPhone: string): Promise<J
   const form = new FormData()
   form.set("amountCents", String(order.totalCents))
   form.set("captura", new File([PNG], "captura.png", { type: "image/png" }))
-  const sent = (await call("POST", `/pedidos/${order.id}/comprobante`, undefined, form))
-    .order as Json
+  const sent = (await call("POST", `/orders/${order.id}/receipt`, undefined, form)).order as Json
   const payment = (sent.payments as Json[]).find((p) => p.status === "por_confirmar")
-  await call("POST", `/pedidos/${order.id}/pagos/${payment?.id}/revision`, {
+  await call("POST", `/orders/${order.id}/payments/${payment?.id}/review`, {
     decision: "confirmar",
   })
-  await call("POST", `/pedidos/${order.id}/entregado`, {})
+  await call("POST", `/orders/${order.id}/delivered`, {})
   return order
 }
 
 /** El caso del pedido entregado, como lo dice el servidor. */
 async function caseOf(orderId: string): Promise<Json> {
-  const [first] = (await call("GET", `/pedidos/${orderId}`)).order.cases as Json[]
+  const [first] = (await call("GET", `/orders/${orderId}`)).order.cases as Json[]
   expect(first, "el pedido tiene su cambio o devolución").toBeTruthy()
-  return (await call("GET", `/vueltas/${first?.id}`)).case as Json
+  return (await call("GET", `/returns/${first?.id}`)).case as Json
 }
 
 test("Andrea pide un cambio en el cajón, se aprueba, llega a la tienda y se revisa: dañado no vuelve", async ({
@@ -260,7 +258,7 @@ test("Andrea pide un cambio en el cajón, se aprueba, llega a la tienda y se rev
   expect((await caseOf(order.id)).state).toBe("recibido")
 
   // Revisar: «Dañado» pide su motivo y no vuelve al stock (entra y sale en el kardex).
-  const before = (await call("GET", `/variantes/${setup.t38}/kardex`)).stock as number
+  const before = (await call("GET", `/variants/${setup.t38}/kardex`)).stock as number
   await main.getByRole("button", { name: "Revisar" }).click()
   await expect(
     drawer.getByRole("heading", { name: `Revisar lo que volvió · ${order.number}` }),
@@ -276,7 +274,7 @@ test("Andrea pide un cambio en el cajón, se aprueba, llega a la tienda y se rev
   await drawer.getByRole("button", { name: "Guardar la revisión" }).click()
   await expect(drawer).toHaveCount(0)
   await expect(page.getByText("Revisión guardada.")).toBeVisible()
-  const kardex = await call("GET", `/variantes/${setup.t38}/kardex`)
+  const kardex = await call("GET", `/variants/${setup.t38}/kardex`)
   expect(kardex.stock).toBe(before)
   expect(kardex.movements as Json[]).toContainEqual(expect.objectContaining({ kind: "danado" }))
   expect(JSON.stringify(kardex.movements)).toContain("Suela despegada en el talón")
@@ -300,7 +298,7 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
   const order = await delivered("Daniela Vuelta", "+51 987 330 448")
   // Lo de antes de devolver, por la API: pedida, aprobada, llegó a la tienda y se puede vender.
   const asked = (
-    await call("POST", `/pedidos/${order.id}/vueltas`, {
+    await call("POST", `/orders/${order.id}/returns`, {
       kind: "devolucion",
       motive: "no_quiere",
       said: "ya no la quiero, ¿me devuelven mi plata?",
@@ -310,12 +308,12 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
       wants: "medio",
     })
   ).case as Json
-  const approved = (await call("POST", `/vueltas/${asked.id}/aprobar`, { notify: false }))
+  const approved = (await call("POST", `/returns/${asked.id}/approve`, { notify: false }))
     .case as Json
   if (approved.exchange?.id) made.push(approved.exchange.id)
-  await call("POST", `/vueltas/${asked.id}/recibido`, { notify: false })
+  await call("POST", `/returns/${asked.id}/received`, { notify: false })
   const reviewed = (
-    await call("POST", `/vueltas/${asked.id}/revision`, {
+    await call("POST", `/returns/${asked.id}/review`, {
       lines: [{ variantId: setup.t38, outcome: "vender" }],
       notify: false,
     })
@@ -345,9 +343,9 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
   await shot(page, "vuelta-devuelto-telefono")
   await page.keyboard.press("Escape")
   await expect(drawer).toHaveCount(0)
-  const done = (await call("GET", `/vueltas/${asked.id}`)).case as Json
+  const done = (await call("GET", `/returns/${asked.id}`)).case as Json
   expect(done.state).toBe("cerrado")
-  const refund = (await call("GET", `/pedidos/${done.exchange.id}`)).order as Json
+  const refund = (await call("GET", `/orders/${done.exchange.id}`)).order as Json
   expect(refund.refunds).toContainEqual(
     expect.objectContaining({ amountCents: 12900, status: "hecha" }),
   )
@@ -411,7 +409,7 @@ test("un reclamo de «Te toca» se cierra con lo que se resolvió; sin pedido, t
   await page.keyboard.press("Escape")
   await expect(drawer).toHaveCount(0)
   await expect(lorena).toHaveCount(0)
-  expect((await call("GET", `/temas/${withOrder}`)).topic.closed).toMatchObject({
+  expect((await call("GET", `/topics/${withOrder}`)).topic.closed).toMatchObject({
     resolution: "Le pedimos disculpas y le mandamos una caja nueva",
   })
 
@@ -430,5 +428,5 @@ test("un reclamo de «Te toca» se cierra con lo que se resolvió; sin pedido, t
   await page.keyboard.press("Escape")
   await expect(topic).toHaveCount(0)
   await expect(rocio).toHaveCount(0)
-  expect((await call("GET", `/temas/${alone}`)).topic.closed).not.toBeNull()
+  expect((await call("GET", `/topics/${alone}`)).topic.closed).not.toBeNull()
 })

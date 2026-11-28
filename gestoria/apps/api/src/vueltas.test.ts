@@ -58,7 +58,7 @@ const people = {
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 
 /** La pasarela de mentira: lo que se le pidió devolver y cómo responde (hecha, en duda o se corta). */
 const gateway = {
@@ -127,7 +127,7 @@ const ids = { efectivo: "", reparto: "", recojo: "", z37: "", z38: "", z39: "", 
 
 /** Un pedido entregado: se paga al recibir y Lucía lo entrega cobrando todo. */
 async function delivered(lines: { variantId: string; quantity: number }[], over: Json = {}) {
-  const made = await call("lucia", "POST", `${base}/pedidos`, {
+  const made = await call("lucia", "POST", `${base}/orders`, {
     customerName: "Andrea Salas",
     customerPhone: "+51 912 345 001",
     channel: "whatsapp",
@@ -140,7 +140,7 @@ async function delivered(lines: { variantId: string; quantity: number }[], over:
   })
   expect(made.status).toBe(201)
   const order = made.json.order as Json
-  const done = await call("lucia", "POST", `${base}/pedidos/${order.id}/entregado`, {
+  const done = await call("lucia", "POST", `${base}/orders/${order.id}/delivered`, {
     collectedCents: order.totalCents,
     methodId: ids.efectivo,
   })
@@ -149,7 +149,7 @@ async function delivered(lines: { variantId: string; quantity: number }[], over:
 }
 
 const ask = (orderId: string, body: Json, who: Who = "lucia") =>
-  call(who, "POST", `${base}/pedidos/${orderId}/vueltas`, {
+  call(who, "POST", `${base}/orders/${orderId}/returns`, {
     kind: "cambio",
     motive: "chica",
     way: "recojo",
@@ -157,11 +157,11 @@ const ask = (orderId: string, body: Json, who: Who = "lucia") =>
     ...body,
   })
 const caseOf = async (caseId: string, who: Who = "lucia") =>
-  (await call(who, "GET", `${base}/vueltas/${caseId}`)).json.case as Json
+  (await call(who, "GET", `${base}/returns/${caseId}`)).json.case as Json
 const stockOf = async (variantId: string) =>
-  (await call("rosa", "GET", `${base}/variantes/${variantId}/kardex`)).json as Json
+  (await call("rosa", "GET", `${base}/variants/${variantId}/kardex`)).json as Json
 const orderOf = async (orderId: string) =>
-  (await call("lucia", "GET", `${base}/pedidos/${orderId}`)).json.order as Json
+  (await call("lucia", "GET", `${base}/orders/${orderId}`)).json.order as Json
 
 beforeAll(async () => {
   db = await startTestDb()
@@ -184,14 +184,14 @@ beforeAll(async () => {
     { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
   ])
   ids.efectivo = (
-    await call("rosa", "POST", `${base}/medios-de-pago`, {
+    await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Efectivo",
       typeCode: "10",
       collection: "al_recibir",
     })
   ).json.method.id
   const deliver = async (body: Json) =>
-    (await call("rosa", "POST", `${base}/formas-de-entrega`, body)).json.method.id as string
+    (await call("rosa", "POST", `${base}/delivery-methods`, body)).json.method.id as string
   ids.reparto = await deliver({
     name: "Reparto en Lima",
     type: "DeliveryModeOwnFleet",
@@ -206,12 +206,12 @@ beforeAll(async () => {
     acceptsPayOnDelivery: true,
   })
   const product = async (name: string, priceCents: number, sizes: string[]) => {
-    const made = await call("rosa", "POST", `${base}/productos`, {
+    const made = await call("rosa", "POST", `${base}/products`, {
       name,
       listPriceCents: priceCents,
       options: [{ name: "Talla", values: sizes }],
     })
-    const variants = (await call("rosa", "GET", `${base}/productos/${made.json.product.id}`)).json
+    const variants = (await call("rosa", "GET", `${base}/products/${made.json.product.id}`)).json
       .product.variants as Json[]
     return Object.fromEntries(variants.map((v) => [v.optionValues[0], v.id as string]))
   }
@@ -222,7 +222,7 @@ beforeAll(async () => {
   const s = await product("Sandalia beige", 9900, ["36"])
   ids.s36 = s["36"]!
   for (const id of [ids.z37, ids.z38, ids.z39, ids.s36])
-    await call("rosa", "POST", `${base}/variantes/${id}/movimientos`, {
+    await call("rosa", "POST", `${base}/variants/${id}/movements`, {
       kind: "entrada",
       quantity: 10,
     })
@@ -234,7 +234,7 @@ afterAll(async () => {
 
 describe("la política de la tienda", () => {
   it("viene con la recomendada de Calzado, solo la cambia quien configura y Sofi la dice igual", async () => {
-    const screen = await call("rosa", "GET", `${base}/politica-de-cambios`)
+    const screen = await call("rosa", "GET", `${base}/return-policy`)
     expect(screen.status).toBe(200)
     expect(screen.json).toMatchObject({
       saved: false,
@@ -242,20 +242,20 @@ describe("la política de la tienda", () => {
     })
     expect(screen.json.examples).toHaveLength(3)
     // Ventas no ve Configuración.
-    expect((await call("lucia", "GET", `${base}/politica-de-cambios`)).status).toBe(403)
+    expect((await call("lucia", "GET", `${base}/return-policy`)).status).toBe(403)
     const policy = { ...screen.json.policy, exchangeDays: 15 }
-    const preview = await call("rosa", "POST", `${base}/politica-de-cambios/vista`, policy)
+    const preview = await call("rosa", "POST", `${base}/return-policy/preview`, policy)
     expect(preview.json.examples.find((e: Json) => e.id === "plazo").inside).toBe(true)
-    expect((await call("lucia", "PUT", `${base}/politica-de-cambios`, policy)).status).toBe(403)
-    const saved = await call("rosa", "PUT", `${base}/politica-de-cambios`, policy)
+    expect((await call("lucia", "PUT", `${base}/return-policy`, policy)).status).toBe(403)
+    const saved = await call("rosa", "PUT", `${base}/return-policy`, policy)
     expect(saved.json).toMatchObject({ saved: true, policy: { exchangeDays: 15 } })
     // Vuelve a la recomendada para lo que sigue.
-    await call("rosa", "PUT", `${base}/politica-de-cambios`, screen.json.policy)
+    await call("rosa", "PUT", `${base}/return-policy`, screen.json.policy)
   })
 
   it("sin ninguna forma de volver, no se guarda", async () => {
-    const screen = await call("rosa", "GET", `${base}/politica-de-cambios`)
-    const bad = await call("rosa", "PUT", `${base}/politica-de-cambios`, {
+    const screen = await call("rosa", "GET", `${base}/return-policy`)
+    const bad = await call("rosa", "PUT", `${base}/return-policy`, {
       ...screen.json.policy,
       byCourier: false,
       atStore: false,
@@ -292,14 +292,14 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
       "falta",
     ])
     // «Te toca» lo tiene (en espera de su cajón), para quien atiende.
-    const home = await call("lucia", "GET", `${base}/inicio`)
+    const home = await call("lucia", "GET", `${base}/home`)
     expect(
       home.json.toDo.some(
         (r: Json) => r.kind === "vuelta" && r.caseId === kase.id && r.step === "aprobar",
       ),
     ).toBe(true)
 
-    const approved = await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})
+    const approved = await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})
     expect(approved.status).toBe(200)
     const after = approved.json.case as Json
     expect(after).toMatchObject({ state: "aprobado", stage: "Cambio por recoger" })
@@ -313,7 +313,7 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
     // El cambio sale como cualquier pedido: el repartidor lleva la 38 y, en el mismo viaje, recoge la 37.
     const exchange = await orderOf(after.exchange.id)
     expect(exchange).toMatchObject({ totalCents: 0, exchangeOf: { id: original.id } })
-    const delivering = await call("lucia", "POST", `${base}/pedidos/${exchange.id}/entregado`, {})
+    const delivering = await call("lucia", "POST", `${base}/orders/${exchange.id}/delivered`, {})
     expect(delivering.status).toBe(200)
     expect((await orderOf(exchange.id)).step).toBe("recogido")
     const received = await caseOf(kase.id)
@@ -321,7 +321,7 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
     // Todavía no entra al stock: eso lo decide la revisión.
     expect((await stockOf(ids.z37)).stock).toBe(before37)
 
-    const reviewed = await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+    const reviewed = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
       lines: [{ variantId: ids.z37, outcome: "vender" }],
     })
     expect(reviewed.status).toBe(200)
@@ -331,7 +331,7 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
     expect(kardex.movements[0]).toMatchObject({ kind: "devolucion", quantity: 1 })
     expect((await orderOf(exchange.id)).step).toBe("entregado")
     // Revisar dos veces no vuelve a mover el stock.
-    const again = await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+    const again = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
       lines: [{ variantId: ids.z37, outcome: "vender" }],
     })
     expect(again.status).toBe(409)
@@ -360,13 +360,13 @@ describe("una devolución que vuelve con falla", () => {
       limitDays: 90,
       moneyCents: 12900,
     })
-    const approved = (await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})).json
+    const approved = (await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})).json
       .case as Json
     const trip = await orderOf(approved.exchange.id)
     // El viaje de una devolución no lleva nada: está «Por recoger», no se empaca.
     expect(trip.step).toBe("por_recoger")
     expect(trip.totalCents).toBe(-12900)
-    const received = await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, {
+    const received = await call("lucia", "POST", `${base}/returns/${kase.id}/received`, {
       note: "Sin caja, suela despegada en el talón",
     })
     expect(received.json.case).toMatchObject({
@@ -375,11 +375,11 @@ describe("una devolución que vuelve con falla", () => {
     })
     expect((await orderOf(trip.id)).step).toBe("recogido")
     // Dañado o garantía piden su motivo.
-    const noNote = await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+    const noNote = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
       lines: [{ variantId: ids.z39, outcome: "garantia" }],
     })
     expect(noNote.status).toBe(400)
-    const reviewed = await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+    const reviewed = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
       lines: [{ variantId: ids.z39, outcome: "garantia", note: "Suela despegada: al proveedor" }],
     })
     expect(reviewed.status).toBe(200)
@@ -418,14 +418,14 @@ describe("fuera de la política", () => {
     expect(kase.stage).toBe("Fuera de tu política")
     // No se aprueba sin excepción; lo pidió una persona, así que le toca decidirlo (lo de Sofi espera
     // a que la clienta insista).
-    expect((await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})).status).toBe(409)
+    expect((await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})).status).toBe(409)
     expect(kase.toDo).toMatchObject({ kind: "decidir" })
-    const noReason = await call("lucia", "POST", `${base}/vueltas/${kase.id}/decidir`, {
+    const noReason = await call("lucia", "POST", `${base}/returns/${kase.id}/decide`, {
       decision: "si",
       note: "",
     })
     expect(noReason.status).toBe(400)
-    const decided = await call("lucia", "POST", `${base}/vueltas/${kase.id}/decidir`, {
+    const decided = await call("lucia", "POST", `${base}/returns/${kase.id}/decide`, {
       decision: "si",
       note: "Clienta frecuente; solo las usó en casa",
     })
@@ -455,7 +455,7 @@ describe("fuera de la política", () => {
         returns: [{ variantId: ids.z38, quantity: 1 }],
       })
     ).json.case as Json
-    const decided = await call("lucia", "POST", `${base}/vueltas/${kase.id}/decidir`, {
+    const decided = await call("lucia", "POST", `${base}/returns/${kase.id}/decide`, {
       decision: "no",
       note: "Pasó el plazo y ya tuvo uso",
     })
@@ -507,11 +507,11 @@ describe("el saldo a favor (dinero)", () => {
     ).json.case as Json
     // La recomendada de Calzado deja elegir y Sofi ofrece primero el saldo a favor.
     expect(kase.check).toMatchObject({ moneyCents: 3000, money: "saldo", moneyChoice: true })
-    const approved = (await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})).json
+    const approved = (await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})).json
       .case as Json
     expect(approved.toDo).toMatchObject({ kind: "recibir" })
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, { note: "Con su caja" })
-    const reviewed = await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+    await call("lucia", "POST", `${base}/returns/${kase.id}/received`, { note: "Con su caja" })
+    const reviewed = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
       lines: [{ variantId: ids.z37, outcome: "vender" }],
     })
     expect(reviewed.json.case).toMatchObject({ state: "cerrado", stage: "Terminado" })
@@ -521,7 +521,7 @@ describe("el saldo a favor (dinero)", () => {
     expect(exchange.refunds).toEqual([
       expect.objectContaining({ amountCents: 3000, methodName: "Saldo a favor" }),
     ])
-    const ficha = (await call("lucia", "GET", `${base}/clientes/${original.customerId}`)).json
+    const ficha = (await call("lucia", "GET", `${base}/customers/${original.customerId}`)).json
       .customer as Json
     expect(ficha.credit.leftCents).toBe(3000)
     expect(ficha.credit.items[0]).toMatchObject({ amountCents: 3000, expired: false })
@@ -530,7 +530,7 @@ describe("el saldo a favor (dinero)", () => {
       Date.now() + 150 * 86_400_000,
     )
     // Caja lo muestra aparte: no es dinero de la caja.
-    const box = (await call("rosa", "GET", `${base}/caja`)).json as Json
+    const box = (await call("rosa", "GET", `${base}/cash`)).json as Json
     expect(box.credits.leftCents).toBeGreaterThanOrEqual(3000)
     expect(box.credits.movements.some((m: Json) => m.kind === "dejado" && m.cents === 3000)).toBe(
       true,
@@ -554,14 +554,14 @@ describe("el saldo a favor (dinero)", () => {
         returns: [{ variantId: ids.z38, quantity: 1 }],
       })
     ).json.case as Json
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, {})
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+    await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})
+    await call("lucia", "POST", `${base}/returns/${kase.id}/received`, {})
+    await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
       lines: [{ variantId: ids.z38, outcome: "vender" }],
     })
-    const reportBefore = (await call("rosa", "GET", `${base}/reportes`)).json as Json
+    const reportBefore = (await call("rosa", "GET", `${base}/reports`)).json as Json
     // Su próxima compra: la zapatilla (S/ 129 + S/ 12 de envío) menos sus S/ 129 a favor.
-    const next = await call("lucia", "POST", `${base}/pedidos`, {
+    const next = await call("lucia", "POST", `${base}/orders`, {
       customerId: original.customerId,
       customerName: "Kiara Soto",
       channel: "whatsapp",
@@ -576,16 +576,16 @@ describe("el saldo a favor (dinero)", () => {
     expect(used).toMatchObject({ creditCents: 12900, totalCents: 1200 })
     const ficha = async () =>
       (
-        (await call("lucia", "GET", `${base}/clientes/${original.customerId}`)).json
+        (await call("lucia", "GET", `${base}/customers/${original.customerId}`)).json
           .customer as Json
       ).credit
     expect((await ficha()).leftCents).toBe(0)
     // El saldo a favor no es dinero que entra ni que sale: Reportes no lo resta como devuelto.
     expect(reportBefore.sold.refundedCents).toBe(
-      (await call("rosa", "GET", `${base}/reportes`)).json.sold.refundedCents,
+      (await call("rosa", "GET", `${base}/reports`)).json.sold.refundedCents,
     )
     // Anulado, vuelve a ser suyo.
-    const cancel = await call("lucia", "POST", `${base}/pedidos/${used.id}/anular`, {
+    const cancel = await call("lucia", "POST", `${base}/orders/${used.id}/cancel`, {
       reason: "Se equivocó de talla",
     })
     expect(cancel.status).toBe(200)
@@ -601,7 +601,7 @@ describe("el saldo a favor (dinero)", () => {
       leftCents: 0,
       items: [expect.objectContaining({ expired: true })],
     })
-    const later = await call("lucia", "POST", `${base}/pedidos`, {
+    const later = await call("lucia", "POST", `${base}/orders`, {
       customerId: original.customerId,
       customerName: "Kiara Soto",
       channel: "whatsapp",
@@ -635,17 +635,17 @@ describe("devolver el dinero (dinero)", () => {
       })
     ).json.case as Json
     // El dinero vuelve después de recibir y revisar, nunca antes.
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})
+    await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})
     expect(
-      (await call("lucia", "POST", `${base}/vueltas/${kase.id}/devolver`, { via: "medio" })).status,
+      (await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, { via: "medio" })).status,
     ).toBe(409)
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, {})
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+    await call("lucia", "POST", `${base}/returns/${kase.id}/received`, {})
+    await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
       lines: [{ variantId: ids.z38, outcome: "vender" }],
     })
     expect((await caseOf(kase.id)).toDo).toMatchObject({ kind: "devolver", label: "Ya lo devolví" })
-    const before = (await call("rosa", "GET", `${base}/reportes`)).json.sold.refundedCents as number
-    const done = await call("lucia", "POST", `${base}/vueltas/${kase.id}/devolver`, {
+    const before = (await call("rosa", "GET", `${base}/reports`)).json.sold.refundedCents as number
+    const done = await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, {
       via: "medio",
     })
     expect(done.status).toBe(200)
@@ -656,11 +656,11 @@ describe("devolver el dinero (dinero)", () => {
       expect.objectContaining({ amountCents: 12900, methodName: "Efectivo" }),
     ])
     // Reportes deja de contarlo como vendido; no se devuelve dos veces.
-    expect((await call("rosa", "GET", `${base}/reportes`)).json.sold.refundedCents).toBe(
+    expect((await call("rosa", "GET", `${base}/reports`)).json.sold.refundedCents).toBe(
       before + 12900,
     )
     expect(
-      (await call("lucia", "POST", `${base}/vueltas/${kase.id}/devolver`, { via: "medio" })).status,
+      (await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, { via: "medio" })).status,
     ).toBe(409)
   })
 
@@ -740,9 +740,9 @@ describe("devolver el dinero (dinero)", () => {
         returns: [{ variantId: ids.z37, quantity: 1 }],
       })
     ).json.case as Json
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, { tracking: "SH-55120" })
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+    await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})
+    await call("lucia", "POST", `${base}/returns/${kase.id}/received`, { tracking: "SH-55120" })
+    await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
       lines: [{ variantId: ids.z37, outcome: "vender" }],
     })
     return kase.id as string
@@ -767,7 +767,7 @@ describe("devolver el dinero (dinero)", () => {
     })
     // Se cortó: no se sabe si la hizo. Queda en duda, sin anotar nada y sin volver a pedirla sola.
     gateway.answer = "se_corta"
-    const unsure = await call("lucia", "POST", `${base}/vueltas/${renata}/devolver`, {
+    const unsure = await call("lucia", "POST", `${base}/returns/${renata}/refund`, {
       via: "pasarela",
     })
     expect(unsure.status).toBe(200)
@@ -791,18 +791,18 @@ describe("devolver el dinero (dinero)", () => {
     // Tampoco se anota a mano desde el pedido mientras tanto.
     expect(
       (
-        await call("lucia", "POST", `${base}/pedidos/${unsure.json.case.exchange.id}/devolucion`, {
+        await call("lucia", "POST", `${base}/orders/${unsure.json.case.exchange.id}/return`, {
           amountCents: 12900,
         })
       ).status,
     ).toBe(409)
     // Mientras está en duda, no se devuelve también a mano.
     expect(
-      (await call("lucia", "POST", `${base}/vueltas/${renata}/devolver`, { via: "medio" })).status,
+      (await call("lucia", "POST", `${base}/returns/${renata}/refund`, { via: "medio" })).status,
     ).toBe(409)
     // La persona la vuelve a pedir: la misma clave, así el proveedor no devuelve dos veces.
     gateway.answer = "hecha"
-    const done = await call("lucia", "POST", `${base}/vueltas/${renata}/devolver`, {
+    const done = await call("lucia", "POST", `${base}/returns/${renata}/refund`, {
       via: "pasarela",
     })
     expect(done.json.case).toMatchObject({ state: "cerrado", refund: null })
@@ -819,8 +819,7 @@ describe("devolver el dinero (dinero)", () => {
       .where(eq(orderBalance.orderId, done.json.case.exchange.id))
     expect(settled).toMatchObject({ overCents: 0, refundedCents: 12900, refundingCents: 0 })
     expect(
-      (await call("lucia", "POST", `${base}/vueltas/${renata}/devolver`, { via: "pasarela" }))
-        .status,
+      (await call("lucia", "POST", `${base}/returns/${renata}/refund`, { via: "pasarela" })).status,
     ).toBe(409)
     expect(gateway.refunds).toHaveLength(2)
   })
@@ -828,10 +827,10 @@ describe("devolver el dinero (dinero)", () => {
   it("después de un no, pedirla otra vez lleva una clave nueva (con la misma, repetiría el no)", async () => {
     const paola = await paidByLink("Paola Díaz", "pay-paola")
     gateway.answer = "rechazada"
-    const no = await call("lucia", "POST", `${base}/vueltas/${paola}/devolver`, { via: "pasarela" })
+    const no = await call("lucia", "POST", `${base}/returns/${paola}/refund`, { via: "pasarela" })
     expect(no.json.case).toMatchObject({ state: "revisado", refund: { attempt: "rechazada" } })
     gateway.answer = "hecha"
-    const done = await call("lucia", "POST", `${base}/vueltas/${paola}/devolver`, {
+    const done = await call("lucia", "POST", `${base}/returns/${paola}/refund`, {
       via: "pasarela",
     })
     expect(done.json.case).toMatchObject({ state: "cerrado" })
@@ -843,9 +842,9 @@ describe("devolver el dinero (dinero)", () => {
   it("en duda, si en su panel se ve que salió, se anota sin volver a pedirla", async () => {
     const vale = await paidByLink("Valeria Ríos", "pay-valeria")
     gateway.answer = "en_duda"
-    await call("lucia", "POST", `${base}/vueltas/${vale}/devolver`, { via: "pasarela" })
+    await call("lucia", "POST", `${base}/returns/${vale}/refund`, { via: "pasarela" })
     const calls = gateway.refunds.length
-    const confirmed = await call("lucia", "POST", `${base}/vueltas/${vale}/devolver`, {
+    const confirmed = await call("lucia", "POST", `${base}/returns/${vale}/refund`, {
       via: "pasarela",
       confirmed: true,
     })
@@ -867,16 +866,16 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
         takes: [{ variantId: ids.z38, quantity: 1 }],
       })
     ).json.case as Json
-    const approved = (await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})).json
+    const approved = (await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})).json
       .case as Json
     // Dejó la 37 en la tienda antes de llevarse la 38: el pedido del cambio sigue en su paso.
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, {})
+    await call("lucia", "POST", `${base}/returns/${kase.id}/received`, {})
     expect((await orderOf(approved.exchange.id)).step).not.toBe("recogido")
     // Al entregar la 38, el caso no se recibe dos veces y el pedido queda «Recogido» (por revisar).
     const delivering = await call(
       "lucia",
       "POST",
-      `${base}/pedidos/${approved.exchange.id}/entregado`,
+      `${base}/orders/${approved.exchange.id}/delivered`,
       {},
     )
     expect(delivering.status).toBe(200)
@@ -894,9 +893,9 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
         takes: [{ variantId: ids.z38, quantity: 1 }],
       })
     ).json.case as Json
-    const ok = (await call("lucia", "POST", `${base}/vueltas/${other.id}/aprobar`, {})).json
+    const ok = (await call("lucia", "POST", `${base}/returns/${other.id}/approve`, {})).json
       .case as Json
-    await call("lucia", "POST", `${base}/pedidos/${ok.exchange.id}/entregado`, {})
+    await call("lucia", "POST", `${base}/orders/${ok.exchange.id}/delivered`, {})
     expect(await caseOf(other.id)).toMatchObject({ state: "aprobado", toDo: { kind: "recibir" } })
   })
 
@@ -909,9 +908,9 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
       takes: [{ variantId: ids.z39, quantity: 1 }],
     }
     const kase = (await ask(original.id, asking)).json.case as Json
-    const approved = (await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})).json
+    const approved = (await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})).json
       .case as Json
-    const cancelled = await call("rosa", "POST", `${base}/pedidos/${approved.exchange.id}/anular`, {
+    const cancelled = await call("rosa", "POST", `${base}/orders/${approved.exchange.id}/cancel`, {
       reason: "La clienta ya no quiere el cambio",
     })
     expect(cancelled.status).toBe(200)
@@ -922,14 +921,14 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
     const again = await ask(original.id, asking)
     expect(again.status).toBe(201)
     const approvedAgain = (
-      await call("lucia", "POST", `${base}/vueltas/${again.json.case.id}/aprobar`, {})
+      await call("lucia", "POST", `${base}/returns/${again.json.case.id}/approve`, {})
     ).json.case as Json
     // Ya volvió: no se anula sin revisarlo.
-    await call("lucia", "POST", `${base}/pedidos/${approvedAgain.exchange.id}/entregado`, {})
+    await call("lucia", "POST", `${base}/orders/${approvedAgain.exchange.id}/delivered`, {})
     const blocked = await call(
       "rosa",
       "POST",
-      `${base}/pedidos/${approvedAgain.exchange.id}/anular`,
+      `${base}/orders/${approvedAgain.exchange.id}/cancel`,
       { reason: "Error" },
     )
     expect([409, 400]).toContain(blocked.status)
@@ -946,7 +945,7 @@ describe("antes de confirmar: lo que dice la política y el aviso", () => {
       returns: [{ variantId: ids.z37, quantity: 1 }],
       takes: [{ variantId: ids.z38, quantity: 1 }],
     }
-    const preview = await call("lucia", "POST", `${base}/pedidos/${original.id}/vueltas/vista`, {
+    const preview = await call("lucia", "POST", `${base}/orders/${original.id}/returns/preview`, {
       kind: "cambio",
       motive: "chica",
       way: "recojo",
@@ -960,21 +959,21 @@ describe("antes de confirmar: lo que dice la política y el aviso", () => {
     expect(kase.policy).toEqual(preview.json.preview.policy)
     expect(kase.paymentName).toBe("Efectivo")
     expect(kase.returns[0]).toHaveProperty("photoId")
-    const notice = await call("lucia", "POST", `${base}/vueltas/${kase.id}/aviso`, {
+    const notice = await call("lucia", "POST", `${base}/returns/${kase.id}/notice-preview`, {
       action: "aprobar",
     })
     expect(notice.json.text).toContain("tu cambio está aprobado")
     const before = ((await orderOf(original.id)).events as Json[]).filter(
       (e) => e.action === "aviso",
     ).length
-    await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, { notify: false })
+    await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, { notify: false })
     const after = ((await orderOf(original.id)).events as Json[]).filter(
       (e) => e.action === "aviso",
     ).length
     expect(after).toBe(before)
     // El pedido del cambio no se «Cambia»: un cambio se pide otra vez sobre el entregado.
     const approved = await caseOf(kase.id)
-    const change = await call("lucia", "POST", `${base}/pedidos/${approved.exchange.id}/cambiar`, {
+    const change = await call("lucia", "POST", `${base}/orders/${approved.exchange.id}/change`, {
       lines: [{ variantId: ids.z39, quantity: 2 }],
       deliveryMethodId: ids.reparto,
       address: "",
@@ -993,7 +992,7 @@ describe("antes de confirmar: lo que dice la política y el aviso", () => {
     })
     expect(wrong.status).toBe(400)
     expect(wrong.json.error.fields).toHaveProperty(["returns.0.variantId"])
-    const open = await call("lucia", "POST", `${base}/pedidos`, {
+    const open = await call("lucia", "POST", `${base}/orders`, {
       customerName: "Elena Ruiz",
       channel: "whatsapp",
       address: "Av. Benavides 1200, Miraflores",
@@ -1047,7 +1046,7 @@ describe("un reclamo que pasa Sofi", () => {
         })
         .returning(),
     )
-    const home = await call("lucia", "GET", `${base}/inicio`)
+    const home = await call("lucia", "GET", `${base}/home`)
     expect(home.json.toDo).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -1058,7 +1057,7 @@ describe("un reclamo que pasa Sofi", () => {
         }),
       ]),
     )
-    const seen = await call("lucia", "GET", `${base}/temas/${topic!.id}`)
+    const seen = await call("lucia", "GET", `${base}/topics/${topic!.id}`)
     expect(seen.json.topic).toMatchObject({
       reason: "La caja llegó rota",
       createdBy: "Sofi",
@@ -1075,11 +1074,11 @@ describe("un reclamo que pasa Sofi", () => {
           .where(eq(conversationTopic.id, topic!.id)),
       ),
     ).rejects.toThrow()
-    const empty = await call("lucia", "POST", `${base}/temas/${topic!.id}/cerrar`, {
+    const empty = await call("lucia", "POST", `${base}/topics/${topic!.id}/close`, {
       resolution: "",
     })
     expect(empty.status).toBe(400)
-    const closed = await call("lucia", "POST", `${base}/temas/${topic!.id}/cerrar`, {
+    const closed = await call("lucia", "POST", `${base}/topics/${topic!.id}/close`, {
       resolution: "Le mandamos otra caja con el repartidor",
     })
     expect(closed.status).toBe(200)
@@ -1088,10 +1087,10 @@ describe("un reclamo que pasa Sofi", () => {
       resolution: "Le mandamos otra caja con el repartidor",
     })
     expect(
-      (await call("lucia", "POST", `${base}/temas/${topic!.id}/cerrar`, { resolution: "Otra vez" }))
+      (await call("lucia", "POST", `${base}/topics/${topic!.id}/close`, { resolution: "Otra vez" }))
         .status,
     ).toBe(409)
-    const later = await call("lucia", "GET", `${base}/inicio`)
+    const later = await call("lucia", "GET", `${base}/home`)
     expect(later.json.toDo.some((t: Json) => t.topicId === topic!.id)).toBe(false)
   })
 })
@@ -1155,13 +1154,13 @@ describe("lo que la base le niega a Sofi", () => {
       ),
     ).rejects.toThrow()
     // Una persona lo aprueba; Sofi no lo recibe ni lo revisa.
-    expect((await call("lucia", "POST", `${base}/vueltas/${caseId}/aprobar`, {})).status).toBe(200)
+    expect((await call("lucia", "POST", `${base}/returns/${caseId}/approve`, {})).status).toBe(200)
     await expect(
       withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
         receiveCaseIn(tx, storeId, SOFI_ACTOR, caseId, { note: null, tracking: null }),
       ),
     ).rejects.toThrow()
-    expect((await call("lucia", "POST", `${base}/vueltas/${caseId}/recibido`, {})).status).toBe(200)
+    expect((await call("lucia", "POST", `${base}/returns/${caseId}/received`, {})).status).toBe(200)
     await expect(
       withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
         reviewCaseIn(tx, storeId, SOFI_ACTOR, caseId, {
@@ -1209,7 +1208,7 @@ describe("lo que la base le niega a Sofi", () => {
       exchangeOrderId: null,
     })
     // «Te toca» no lo trae: lo hizo Sofi.
-    const home = await call("lucia", "GET", `${base}/inicio`)
+    const home = await call("lucia", "GET", `${base}/home`)
     expect(home.json.toDo.some((r: Json) => r.caseId === kase.id)).toBe(false)
     // gestorIA arma el pedido del cambio en su vuelta, una vez.
     expect(await openAgentExchangesIn(db.ownerDb)).toBe(1)

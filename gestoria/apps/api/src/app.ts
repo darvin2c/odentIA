@@ -430,7 +430,7 @@ const SHEET_UPLOAD = /^\/api\/stores\/[^/]+\/(catalog|imports\/[^/]+)\/sheet$/
 /** El QR de Yape o Plin (Cobros): una imagen, con el tope de una foto. */
 const QR_UPLOAD = /^\/api\/stores\/[^/]+\/payment-methods\/[^/]+\/qr$/
 /** La foto de un cambio o una devolución (la falla o el recojo): el tope de una foto. */
-const CASE_PHOTO_UPLOAD = /^\/api\/tiendas\/[^/]+\/vueltas\/[^/]+\/fotos$/
+const CASE_PHOTO_UPLOAD = /^\/api\/stores\/[^/]+\/returns\/[^/]+\/photos$/
 /** La captura de un pago va en un formulario con su monto: la foto y un poco más. */
 /** Los avisos del link de pago que se atienden por tienda en un minuto (Mercado Pago manda pocos). */
 const MAX_LINK_NOTICES = 120
@@ -1542,64 +1542,64 @@ export function createApp(deps: AppDeps) {
   })
   // Cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11): el
   // caso, enlazado al entregado, con cada paso y su permiso (`vueltas.ts`).
-  app.post("/api/tiendas/:id/pedidos/:orderId/vueltas", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/returns", async (c) => {
     const input = await bodyOf(c, caseInput)
     const { id, orderId } = c.req.param()
     return c.json({ case: await requestCase(deps.appDb, c.get("person"), id, orderId, input) }, 201)
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/vueltas/vista", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/returns/preview", async (c) => {
     const input = await bodyOf(c, caseInput)
     const { id, orderId } = c.req.param()
     return c.json({ preview: await previewCase(deps.appDb, c.get("person"), id, orderId, input) })
   })
-  app.post("/api/tiendas/:id/vueltas/:caseId/aviso", async (c) => {
+  app.post("/api/stores/:id/returns/:caseId/notice-preview", async (c) => {
     const input = await bodyOf(c, caseNoticeInput)
     const { id, caseId } = c.req.param()
     return c.json(await caseNotice(deps.appDb, c.get("person"), id, caseId, input))
   })
   // Los reclamos que Sofi pasa como un tema: se ven y los cierra una persona (`temas.ts`).
-  app.get("/api/tiendas/:id/temas/:topicId", async (c) => {
+  app.get("/api/stores/:id/topics/:topicId", async (c) => {
     const { id, topicId } = c.req.param()
     return c.json({ topic: await topicDetail(deps.appDb, c.get("person"), id, topicId) })
   })
-  app.post("/api/tiendas/:id/temas/:topicId/cerrar", async (c) => {
+  app.post("/api/stores/:id/topics/:topicId/close", async (c) => {
     const input = await bodyOf(c, topicCloseInput)
     const { id, topicId } = c.req.param()
     return c.json({ topic: await closeTopic(deps.appDb, c.get("person"), id, topicId, input) })
   })
-  app.get("/api/tiendas/:id/vueltas/:caseId", async (c) => {
+  app.get("/api/stores/:id/returns/:caseId", async (c) => {
     const { id, caseId } = c.req.param()
     return c.json({ case: await caseDetail(deps.appDb, c.get("person"), id, caseId) })
   })
-  app.post("/api/tiendas/:id/vueltas/:caseId/aprobar", async (c) => {
+  app.post("/api/stores/:id/returns/:caseId/approve", async (c) => {
     const input = await bodyOf(c, caseApproveInput)
     const { id, caseId } = c.req.param()
     return c.json({ case: await approveCase(deps.appDb, c.get("person"), id, caseId, input) })
   })
-  app.post("/api/tiendas/:id/vueltas/:caseId/decidir", async (c) => {
+  app.post("/api/stores/:id/returns/:caseId/decide", async (c) => {
     const input = await bodyOf(c, caseDecideInput.extend(caseApproveInput.shape))
     const { id, caseId } = c.req.param()
     return c.json({ case: await decideCase(deps.appDb, c.get("person"), id, caseId, input) })
   })
-  app.post("/api/tiendas/:id/vueltas/:caseId/recibido", async (c) => {
+  app.post("/api/stores/:id/returns/:caseId/received", async (c) => {
     const input = await bodyOf(c, caseReceiveInput)
     const { id, caseId } = c.req.param()
     return c.json({ case: await receiveCase(deps.appDb, c.get("person"), id, caseId, input) })
   })
-  app.post("/api/tiendas/:id/vueltas/:caseId/revision", async (c) => {
+  app.post("/api/stores/:id/returns/:caseId/review", async (c) => {
     const input = await bodyOf(c, caseReviewInput)
     const { id, caseId } = c.req.param()
     return c.json({ case: await reviewCase(deps.appDb, c.get("person"), id, caseId, input) })
   })
   // El dinero (decisiones 20 y 21): «Ya lo devolví» o «Aprobar la devolución» por la pasarela.
-  app.post("/api/tiendas/:id/vueltas/:caseId/devolver", async (c) => {
+  app.post("/api/stores/:id/returns/:caseId/refund", async (c) => {
     const input = await bodyOf(c, caseRefundInput)
     const { id, caseId } = c.req.param()
     return c.json({ case: await refundCase(deps.appDb, c.get("person"), id, caseId, input, link) })
   })
   // La foto de la falla (la manda la clienta) o la del recojo: el contenido tal cual, mirado por
   // sus primeros bytes como las capturas.
-  app.post("/api/tiendas/:id/vueltas/:caseId/fotos", async (c) => {
+  app.post("/api/stores/:id/returns/:caseId/photos", async (c) => {
     const { id, caseId } = c.req.param()
     const kind = c.req.query("tipo") === "recojo" ? "recojo" : "falla"
     const bytes = new Uint8Array(await c.req.arrayBuffer())
@@ -1610,7 +1610,7 @@ export function createApp(deps: AppDeps) {
       case: await addCasePhoto(deps.appDb, c.get("person"), id, caseId, kind, { bytes, type }),
     })
   })
-  app.get("/api/tiendas/:id/vueltas/:caseId/fotos/:photoId", async (c) => {
+  app.get("/api/stores/:id/returns/:caseId/photos/:photoId", async (c) => {
     const { id, caseId, photoId } = c.req.param()
     const image = await casePhoto(deps.appDb, c.get("person"), id, caseId, photoId)
     return c.body(new Uint8Array(image.photo), 200, {
@@ -1622,14 +1622,14 @@ export function createApp(deps: AppDeps) {
   })
   // La política de cambios y devoluciones (Configuración › Vender): la recomendada por rubro, lo que
   // dice Sofi con ella mientras se edita, y guardarla.
-  app.get("/api/tiendas/:id/politica-de-cambios", async (c) =>
+  app.get("/api/stores/:id/return-policy", async (c) =>
     c.json(await returnPolicyScreen(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.post("/api/tiendas/:id/politica-de-cambios/vista", async (c) => {
+  app.post("/api/stores/:id/return-policy/preview", async (c) => {
     const input = await bodyOf(c, policyInput)
     return c.json(await previewReturnPolicy(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
-  app.put("/api/tiendas/:id/politica-de-cambios", async (c) => {
+  app.put("/api/stores/:id/return-policy", async (c) => {
     const input = await bodyOf(c, policyInput)
     return c.json(await saveReturnPolicy(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
@@ -1823,19 +1823,19 @@ export function createApp(deps: AppDeps) {
     return c.body(null, 204)
   })
   // «Lo que aprende gestorIA» (tablero 10): la horma que se propone al contar lo que vuelve.
-  app.post("/api/tiendas/:id/sofi/learned/fit", async (c) => {
+  app.post("/api/stores/:id/sofi/learned/fit", async (c) => {
     const input = await bodyOf(c, fitInput)
     return c.json(
       await decideFit(deps.appDb, c.get("person"), c.req.param("id"), input, "aprobada"),
       201,
     )
   })
-  app.post("/api/tiendas/:id/sofi/learned/fit/discard", async (c) => {
+  app.post("/api/stores/:id/sofi/learned/fit/discard", async (c) => {
     const input = await bodyOf(c, fitInput)
     await decideFit(deps.appDb, c.get("person"), c.req.param("id"), input, "descartada")
     return c.body(null, 204)
   })
-  app.delete("/api/tiendas/:id/sofi/knowledge/fit/:noteId", async (c) => {
+  app.delete("/api/stores/:id/sofi/knowledge/fit/:noteId", async (c) => {
     const { id, noteId } = c.req.param()
     await stopFit(deps.appDb, c.get("person"), id, noteId)
     return c.body(null, 204)

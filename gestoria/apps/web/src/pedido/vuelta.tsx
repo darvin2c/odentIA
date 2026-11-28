@@ -85,7 +85,7 @@ export function useCase(caseId: string, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: CASE_KEY(store.id, caseId),
     queryFn: async () =>
-      (await api<{ case: ReturnCase }>(`/api/tiendas/${store.id}/vueltas/${caseId}`)).case,
+      (await api<{ case: ReturnCase }>(`/api/stores/${store.id}/returns/${caseId}`)).case,
     enabled: options.enabled ?? true,
   })
 }
@@ -99,7 +99,7 @@ function useCaseAction(caseId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) =>
-      api<{ case: ReturnCase }>(`/api/tiendas/${store.id}/vueltas/${caseId}/${path}`, {
+      api<{ case: ReturnCase }>(`/api/stores/${store.id}/returns/${caseId}/${path}`, {
         method: "POST",
         body,
       }),
@@ -120,7 +120,7 @@ async function uploadCasePhoto(
   const blob = await shrinkPhoto(file)
   return (
     await api<{ case: ReturnCase }>(
-      `/api/tiendas/${storeId}/vueltas/${caseId}/fotos?tipo=${kind}`,
+      `/api/stores/${storeId}/returns/${caseId}/photos?tipo=${kind}`,
       {
         method: "POST",
         raw: { type: blob.type, data: blob },
@@ -210,7 +210,7 @@ function Figure({
 function CaseImages({ kase, recojo = false }: { kase: ReturnCase; recojo?: boolean }) {
   const { store } = useStoreContext()
   const n = firstName(kase.customer.name)
-  const path = (id: string) => `/api/tiendas/${store.id}/vueltas/${kase.id}/fotos/${id}`
+  const path = (id: string) => `/api/stores/${store.id}/returns/${kase.id}/photos/${id}`
   const fault = kase.photos.findLast((p) => p.kind === "falla")
   const arrived = recojo ? kase.photos.findLast((p) => p.kind === "recojo") : undefined
   if (fault || arrived) {
@@ -458,7 +458,7 @@ function Approve({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
     validators: { onSubmit: z.object({ pickupOn: z.string(), notify: z.boolean() }) },
     onSubmit: async ({ value }) => {
       await act.mutateAsync({
-        path: "aprobar",
+        path: "approve",
         body: { pickupOn: pickup ? value.pickupOn || null : null, notify: value.notify },
       })
       toast.success(
@@ -540,7 +540,7 @@ function Decide({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
     onSubmit: async ({ value }) => {
       const yes = value.decision === "si"
       await act.mutateAsync({
-        path: "decidir",
+        path: "decide",
         body: {
           decision: value.decision,
           note: value.note.trim(),
@@ -660,7 +660,7 @@ function Receive({ kase }: { kase: ReturnCase }) {
         queryClient.setQueryData(CASE_KEY(store.id, kase.id), kept)
       }
       await act.mutateAsync({
-        path: "recibido",
+        path: "received",
         body: {
           note: value.note.trim() || null,
           tracking: agency ? value.tracking.trim() || null : null,
@@ -786,7 +786,7 @@ function Review({ kase }: { kase: ReturnCase }) {
     },
     onSubmit: async ({ value }) => {
       await act.mutateAsync({
-        path: "revision",
+        path: "review",
         body: {
           lines: value.lines.map((line) => ({
             variantId: line.variantId,
@@ -919,7 +919,7 @@ function Refund({
       const confirmed = attempt === "en_duda" && !again.current
       again.current = false
       const result = await act.mutateAsync({
-        path: "devolver",
+        path: "refund",
         body: {
           via,
           methodId: via === "medio" ? value.methodId || proposed?.id || null : null,
@@ -1059,7 +1059,7 @@ function requestField(v: RequestValues, key: string): string | undefined {
 /**
  * «Pedir un cambio o devolución» de un pedido entregado (el ⋯): qué vuelve y por qué, qué se lleva
  * y cómo vuelve. Mientras se elige, el servidor dice cómo queda con la política, sin guardar
- * (`…/vueltas/vista`). Al pedirlo queda el caso, enlazado al entregado, y sigue lo que toca:
+ * (`…/returns/preview`). Al pedirlo queda el caso, enlazado al entregado, y sigue lo que toca:
  * aprobarlo o, si queda fuera, decidir la excepción.
  */
 export function RequestCase({ order }: { order: OrderDetail }) {
@@ -1071,8 +1071,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
   const today = storeToday(store.timeZone)
   const sellable = useQuery({
     queryKey: ["para-vender", store.id],
-    queryFn: () =>
-      api<{ variants: SellableVariant[] }>(`/api/tiendas/${store.id}/pedidos/para-vender`),
+    queryFn: () => api<{ variants: SellableVariant[] }>(`/api/stores/${store.id}/orders/sellable`),
   })
   const variants = sellable.data?.variants ?? []
   const left = new Map(order.returnable.map((r) => [r.variantId, r.quantity]))
@@ -1103,7 +1102,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
     onSubmit: async ({ value }) => {
       const body = requestBody({ ...value, motive: value.motive as CaseMotive })
       let kase = (
-        await api<{ case: ReturnCase }>(`/api/tiendas/${store.id}/pedidos/${order.id}/vueltas`, {
+        await api<{ case: ReturnCase }>(`/api/stores/${store.id}/orders/${order.id}/returns`, {
           method: "POST",
           body,
         })
@@ -1139,7 +1138,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
     queryFn: async () =>
       (
         await api<{ preview: CasePreview }>(
-          `/api/tiendas/${store.id}/pedidos/${order.id}/vueltas/vista`,
+          `/api/stores/${store.id}/orders/${order.id}/returns/preview`,
           { method: "POST", body: settled.value },
         )
       ).preview,

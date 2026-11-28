@@ -455,7 +455,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `apps/api/src/politica.ts`); sin guardarla vale la de Calzado. Se evalúa en un solo lugar
   (`checkPolicy`): Sofi, «Te toca», la página y «Así lo dice Sofi» la usan; lo que dice Sofi son
   frases fijas (`sofiWords`, `policyLines`), las mismas que muestra la pantalla al editar (el servidor
-  las arma: `POST …/politica-de-cambios/vista`). Nada se escribe a mano.
+  las arma: `POST …/return-policy/preview`). Nada se escribe a mano.
 - El caso (`return_case`, `apps/api/src/vueltas.ts`) va enlazado al entregado, que no se toca:
   solicitado → aprobado (o «No se hizo», con su motivo) → recibido → revisado → cerrado, cada paso con
   quién y cuándo (el disparador `return_case_steps` lo exige a nombre de quien lo da). Mientras está
@@ -464,7 +464,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   el mismo viaje que lleva lo nuevo. «Entregado» de ese pedido marca recibido el caso solo si es un
   recojo; lo que trae a la tienda o manda por agencia se anota con «Ya llegó». Anular ese pedido deja
   el caso «No se hizo» si todavía no volvió nada; si ya volvió, primero se revisa. La excepción
-  fuera de la política la decide una persona con su motivo escrito (`…/decidir`).
+  fuera de la política la decide una persona con su motivo escrito (`…/decide`).
 - El pedido del cambio muestra «Por recoger» (el viaje de una devolución, que no lleva nada) y
   «Recogido» (ya volvió, ya se entregó lo nuevo y falta revisar): salen del caso (`returnStageSql`/`returnStage` de
   `pasos.ts`). No se empaca un viaje que solo recoge.
@@ -472,7 +472,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   dañado y lo de garantía entran y salen en el mismo paso como «dañado» o «garantía con el
   proveedor», con su motivo (`recordReturn` con `kind`). Los cambios de antes de la política (sin caso)
   siguen entrando al stock al marcar «Entregado».
-- El dinero (`…/devolver`, `pagos.confirmar`), cuando la política dice y solo si el saldo único dice
+- El dinero (`…/refund`, `pagos.confirmar`), cuando la política dice y solo si el saldo único dice
   que sobra: «Ya lo devolví» (la persona lo devuelve desde su app) o «Aprobar la devolución» por la
   pasarela (`refund` del adaptador de `link-de-pago.ts`, fuera de la transacción). Lo que se le pide
   entra antes al libro del dinero como «en curso» (`order_refund.status`, una a la vez por pedido): el
@@ -480,7 +480,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   fila (la misma mientras está en duda, una nueva después de un no). Solo «approved» la da por hecha;
   lo que no se sabe si salió (o sigue en proceso) sigue en curso: no se pide otra vez solo ni se anota
   a mano, tampoco desde el pedido. «Ya salió» la da por hecha. Cada paso del caso deja su aviso con
-  «Que Sofi le avise» (`notify`, marcada por omisión; `…/vueltas/:id/aviso` muestra el texto antes).
+  «Que Sofi le avise» (`notify`, marcada por omisión; `…/returns/:id/notice-preview` muestra el texto antes).
 - El saldo a favor (`customer_credit`, `apps/api/src/saldo-a-favor.ts`) es dinero de la clienta: se
   deja al revisar (en el pedido del cambio queda como lo devuelto, «Saldo a favor», y el saldo único
   ya no dice que sobra) y se descuenta solo en su próxima compra en `createOrderIn` (`credit_id`,
@@ -501,11 +501,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - «Te toca» (`toDoIn`, Inicio y Pedidos) trae los casos (`returnToDoIn`, `kind: "vuelta"`: aprobar,
   decidir, «Ya llegó», revisar, devolver) y los reclamos (`topicsToDoIn` de `apps/api/src/temas.ts`,
   `kind: "tema"`); su botón abre el cajón del pedido (`caso=`, `tema=`). Pedir se ve antes de guardar
-  (`…/pedidos/:id/vueltas/vista`). Ya no hay un cambio a mano sin caso (`…/cambio` salió): todo cambio
+  (`…/orders/:id/returns/preview`). Ya no hay un cambio a mano sin caso (`…/exchange` salió): todo cambio
   sigue la política. La lista trae el caso de cada fila (`returnCase`), y la vista «Cambios y
   devoluciones» también el entregado con un caso por aprobar.
-- Un reclamo (`conversation_topic`) se ve con su conversación y su pedido (`GET …/temas/:id`) y lo
-  cierra una persona con lo que se resolvió, escrito (`POST …/temas/:id/cerrar`, `ventas.atender`;
+- Un reclamo (`conversation_topic`) se ve con su conversación y su pedido (`GET …/topics/:id`) y lo
+  cierra una persona con lo que se resolvió, escrito (`POST …/topics/:id/close`, `ventas.atender`;
   `resolution`). Sofi no cierra temas.
 - «Lo que aprende gestorIA» (`apps/api/src/aprende.ts`) cuenta igual en Reportes y en la propuesta
   (lo que volvió ÷ lo entregado, en unidades, sin prueba ni «No se hizo»); la horma se propone en «Lo

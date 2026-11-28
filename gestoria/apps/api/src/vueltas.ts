@@ -1333,7 +1333,7 @@ function moneyDue(kase: Pick<CaseRow, "state">, check: PolicyCheck | null): bool
 
 /* -------------------------------------------------------------------- aprobar o no */
 
-/** «Que Sofi le avise» de cada paso: marcada por omisión, con el texto a la vista (`…/aviso`). */
+/** «Que Sofi le avise» de cada paso: marcada por omisión, con el texto a la vista (`…/notice-preview`). */
 const notifyInput = z.boolean().optional()
 
 export const caseApproveInput = z.object({

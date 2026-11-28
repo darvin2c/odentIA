@@ -153,7 +153,7 @@ export interface CaseRequest {
   pickupOn: string | null
 }
 
-/** Cómo quedaría el caso, sin guardarlo (`POST …/pedidos/:orderId/vueltas/vista`). */
+/** Cómo quedaría el caso, sin guardarlo (`POST …/orders/:orderId/returns/preview`). */
 export interface CasePreview {
   check: CaseCheck | null
   sofi: string | null

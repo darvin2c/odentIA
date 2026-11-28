@@ -1067,7 +1067,7 @@ function WhatSheKnows({ view }: { view: KnowledgeView }) {
   const [stopping, setStopping] = useState<FitNote | null>(null)
   const stop = useMutation({
     mutationFn: (note: FitNote) =>
-      api(`/api/tiendas/${store.id}/sofi/knowledge/fit/${note.id}`, { method: "DELETE" }),
+      api(`/api/stores/${store.id}/sofi/knowledge/fit/${note.id}`, { method: "DELETE" }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: KNOWS_KEY(store.id) })
       toast.success("Sofi ya no lo dice")
@@ -1289,7 +1289,7 @@ function WhatSheLearned({ view }: { view: KnowledgeView }) {
   // Lo que gestorIA aprende de lo que vuelve: una persona decide si Sofi lo dice.
   const decide = useMutation({
     mutationFn: ({ fit, approve }: { fit: Fit; approve: boolean }) =>
-      api(`/api/tiendas/${store.id}/sofi/learned/fit${approve ? "" : "/discard"}`, {
+      api(`/api/stores/${store.id}/sofi/learned/fit${approve ? "" : "/discard"}`, {
         method: "POST",
         body: { productId: fit.productId, motive: fit.motive },
       }),

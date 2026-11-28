@@ -541,7 +541,7 @@ function RefundOrder({ order }: { order: OrderDetail }) {
     },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: "devolucion",
+        path: "return",
         body: {
           amountCents: readMoney(value.amount, cur),
           methodId: value.methodId || proposed || null,

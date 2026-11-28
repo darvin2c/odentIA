@@ -73,7 +73,7 @@ const MOVED: { pattern: RegExp; instead: string }[] = [
     pattern: /\bfunction\s+(RefundDialog|RefundAction)\b|<Refund(Dialog|Action)\b/,
     instead: "«Anotar la devolución» del cajón (hacer=devolucion)",
   },
-  { pattern: /cambio\/calcular|\/cambio`/, instead: "…/vueltas/vista y …/vueltas" },
+  { pattern: /exchange\/quote|\/exchange`/, instead: "…/returns/preview y …/returns" },
   { pattern: /\bfunction\s+useOrderAction\b/, instead: "useDeliveryAction (entregas.tsx)" },
 ]
 

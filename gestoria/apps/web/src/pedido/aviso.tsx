@@ -39,9 +39,9 @@ export interface CaseNoticeAsk {
 }
 
 /**
- * El texto del aviso para lo elegido, sin guardar nada: el de un pedido (`…/orders/:id/notice-preview`) o el
- * de un paso de su cambio o devolución (`…/vueltas/:id/aviso`). Lo arma el servidor con la misma
- * función que lo escribe.
+ * El texto del aviso para lo elegido, sin guardar nada: el de un pedido
+ * (`…/orders/:id/notice-preview`) o el de un paso de su cambio o devolución
+ * (`…/returns/:id/notice-preview`). Lo arma el servidor con la misma función que lo escribe.
  */
 export function useNoticePreview(
   of: { pedido: string },
@@ -59,7 +59,7 @@ export function useNoticePreview(
   const url =
     "pedido" in of
       ? `/api/stores/${store.id}/orders/${of.pedido}/notice-preview`
-      : `/api/tiendas/${store.id}/vueltas/${of.caso}/aviso`
+      : `/api/stores/${store.id}/returns/${of.caso}/notice-preview`
   return useQuery({
     queryKey: ["aviso", store.id, url, ask],
     queryFn: () =>

@@ -43,7 +43,7 @@ const people = {
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 
 // biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
 type Json = Record<string, any>
@@ -143,15 +143,13 @@ async function delivered(variantId: string, quantity = 1, over: Json = {}, at = 
     floorUnitCents: 10000,
     unitCents: 10000,
   })
-  await db.ownerDb
-    .insert(orderEvent)
-    .values({
-      storeId,
-      orderId: order!.id,
-      actorUserId: "u-lucia",
-      action: "entregado",
-      createdAt: at,
-    })
+  await db.ownerDb.insert(orderEvent).values({
+    storeId,
+    orderId: order!.id,
+    actorUserId: "u-lucia",
+    action: "entregado",
+    createdAt: at,
+  })
   return order!.id
 }
 
@@ -169,14 +167,14 @@ async function back(orderId: string, variantId: string, motive: string, over: Js
   })
 }
 
-const knows = async () => (await call("rosa", "GET", `${base}/sofi/sabe`)).json
+const knows = async () => (await call("rosa", "GET", `${base}/sofi/knowledge`)).json
 
 /** Le escribe a Sofi en «Probar a Sofi», con lo que responde el modelo controlado. */
 async function write(text: string, ...script: Step[]) {
-  const test = await call("rosa", "POST", `${base}/sofi/pruebas`)
+  const test = await call("rosa", "POST", `${base}/sofi/tests`)
   expect(test.status).toBe(201)
   steps.push(...script)
-  const sent = await call("rosa", "POST", `${base}/conversaciones/${test.json.id}/cliente`, {
+  const sent = await call("rosa", "POST", `${base}/conversations/${test.json.id}/customer`, {
     text,
   })
   expect(sent.status).toBe(200)
@@ -212,13 +210,13 @@ beforeAll(async () => {
     ["Sandalia", 8900],
     ["Mocasín azul", 14900],
   ] as const) {
-    const made = await call("rosa", "POST", `${base}/productos`, {
+    const made = await call("rosa", "POST", `${base}/products`, {
       name,
       listPriceCents: priceCents,
       options: [{ name: "Talla", values: ["37", "38", "39"] }],
     })
     products[name] = made.json.product.id
-    const variants = (await call("rosa", "GET", `${base}/productos/${made.json.product.id}`)).json
+    const variants = (await call("rosa", "GET", `${base}/products/${made.json.product.id}`)).json
       .product.variants as Json[]
     sizes[name] = Object.fromEntries(variants.map((v) => [v.optionValues[0], v.id as string]))
   }
@@ -250,7 +248,7 @@ describe("Reportes: cambios y devoluciones", () => {
     await back(test, z37, "chica")
     await delivered(z37, 1, { exchangeOfId: zapatillas[0] })
 
-    const report = await call("rosa", "GET", `${base}/reportes?periodo=mes`)
+    const report = await call("rosa", "GET", `${base}/reports?periodo=mes`)
     expect(report.status).toBe(200)
     expect(report.json.returns).toEqual({
       delivered: 6,
@@ -276,8 +274,8 @@ describe("Reportes: cambios y devoluciones", () => {
       ],
     })
     // Reportes es de Dueño y Administrador: Ventas no lo ve.
-    expect((await call("mario", "GET", `${base}/reportes`)).status).toBe(200)
-    expect((await call("lucia", "GET", `${base}/reportes`)).status).toBe(403)
+    expect((await call("mario", "GET", `${base}/reports`)).status).toBe(200)
+    expect((await call("lucia", "GET", `${base}/reports`)).status).toBe(403)
   })
 })
 
@@ -320,9 +318,9 @@ describe("lo que propone gestorIA de la horma", () => {
       expect.objectContaining({ name: "Mocasín azul", returned: 4, delivered: 10 }),
     ])
     // Configuración lo dice con su punto, y Reportes lo muestra junto a sus motivos.
-    const overview = await call("rosa", "GET", `${base}/configuracion/resumen`)
+    const overview = await call("rosa", "GET", `${base}/settings/summary`)
     expect(overview.json.sofi).toMatchObject({ toReview: 1 })
-    const report = await call("rosa", "GET", `${base}/reportes?periodo=mes`)
+    const report = await call("rosa", "GET", `${base}/reports?periodo=mes`)
     expect(report.json.returns.products.find((p: Json) => p.name === "Mocasín azul")).toMatchObject(
       { fit: { state: "propuesta", words: FIT_WORDS.chica } },
     )
@@ -345,7 +343,7 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
     )
     // Lo decide quien configura a Sofi: Ventas no lo ve ni lo aprueba.
     const fit = { productId: products["Mocasín azul"], motive: "chica" }
-    expect((await call("lucia", "GET", `${base}/sofi/sabe`)).status).toBe(403)
+    expect((await call("lucia", "GET", `${base}/sofi/knowledge`)).status).toBe(403)
     expect((await call("lucia", "POST", `${base}/sofi/learned/fit`, fit)).status).toBe(403)
     expect((await call("lucia", "POST", `${base}/sofi/learned/fit/discard`, fit)).status).toBe(403)
     // Sofi tampoco: la base no la deja escribirlo.
@@ -401,7 +399,7 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
     expect(said.basis.why).toContain(
       "Dijo cómo calza «Mocasín azul», como aprobaste en «Lo que aprendió».",
     )
-    const report = await call("rosa", "GET", `${base}/reportes?periodo=mes`)
+    const report = await call("rosa", "GET", `${base}/reports?periodo=mes`)
     expect(report.json.returns.products.find((p: Json) => p.name === "Mocasín azul")).toMatchObject(
       { fit: { state: "aprobada" } },
     )
