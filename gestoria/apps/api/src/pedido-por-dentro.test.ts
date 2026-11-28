@@ -1332,6 +1332,21 @@ describe("la página del pedido y su cajón", () => {
     const line = (await home("lucia")).find((t) => t.orderId === id)
     expect(line).toMatchObject({ kind: "envio" })
     expect((await detail(id)).toDo).toMatchObject({ kind: "envio" })
+    // Uno que sale otro día, aunque ya esté empacado, todavía no: anotar su número es de ese día.
+    const later = (
+      await create({
+        customerName: "Sofía Medina",
+        deliveryMethodId: ids.agencia,
+        deliverOn: addDays(today, 2),
+      })
+    ).id
+    const paid = pendingPayment(await receipt(later, 19400))
+    await call("rosa", "POST", `${base}/orders/${later}/payments/${paid.id}/review`, {
+      decision: "confirmar",
+    })
+    expect((await call("lucia", "POST", `${base}/orders/${later}/packed`)).status).toBe(200)
+    expect((await home("lucia")).some((t) => t.orderId === later)).toBe(false)
+    expect((await detail(later)).toDo?.kind).not.toBe("envio")
   })
 })
 

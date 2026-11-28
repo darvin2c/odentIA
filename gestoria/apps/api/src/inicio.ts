@@ -205,7 +205,10 @@ async function preparingToDo(
     where o.store_id = ${storeId} and o.test = false
       and o.state = 'por_salir' and (
         (o.packed_at is null and ${stepSql("o", today)} = 'preparando')
-        or (o.packed_at is not null and o.delivery_type = 'ParcelService'))
+        -- Empacado para la agencia: anotar su número es de hoy (lo de hoy, lo atrasado y lo que no
+        -- tiene día, como Despachos), no de un día que viene.
+        or (o.packed_at is not null and o.delivery_type = 'ParcelService'
+          and ${dueOn(sql`${today}::date`, today)}))
       ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by o.deliver_on, o.slot_start nulls last, o.number`)) as PackRow[]
   const items: ToDoItem[] = []
