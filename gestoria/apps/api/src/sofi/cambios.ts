@@ -35,7 +35,7 @@ import { ToolProblem } from "./problema.js"
  * 0050). Si la clienta pregunta por lo que tiene la persona, Sofi le dice cómo va y lo suma al tema.
  *
  * La base sigue negándole a Sofi revisar lo que volvió, mover el stock, devolver dinero, armar el
- * pedido del cambio y aprobar con la casilla marcada (`0083_reglas_cambios_con_politica.sql`).
+ * pedido del cambio y aprobar con la casilla marcada (`0090_reglas_cambios_y_devoluciones.sql`).
  */
 
 const quote = z

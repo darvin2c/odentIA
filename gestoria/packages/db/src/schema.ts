@@ -2009,7 +2009,7 @@ export const saleOrder = pgTable(
     }),
     index("sale_order_exchange_idx").on(table.exchangeOfId),
     // El saldo a favor que usa es de la misma tienda: su llave (`sale_order_credit_fkey`) va en
-    // `0085_reglas_saldo_a_favor.sql`, porque aquí se referirían una a la otra.
+    // `0090_reglas_cambios_y_devoluciones.sql`, porque aquí se referirían una a la otra.
     index("sale_order_credit_idx").on(table.creditId).where(sql`credit_id is not null`),
   ],
 )
@@ -4446,7 +4446,7 @@ export type FitOutcome = (typeof FIT_OUTCOMES)[number]
  * queda grande» y lo propone en «Lo que aprendió»; la propuesta no se guarda, se calcula
  * (`apps/api/src/aprende.ts`). Aquí queda quién la aprobó o la descartó y cuándo, con lo que se
  * contó entonces. Aprobada, Sofi dice la frase fija del servidor al ofrecer ese producto, hasta que
- * alguien la quita. Sofi solo la lee (`0091_reglas_lo_que_aprende.sql`).
+ * alguien la quita. Sofi solo la lee (`0090_reglas_cambios_y_devoluciones.sql`).
  */
 export const productFitNote = pgTable(
   "product_fit_note",

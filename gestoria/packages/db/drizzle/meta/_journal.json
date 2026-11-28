@@ -512,6 +512,20 @@
       "when": 1795893086870,
       "tag": "0088_reglas_el_pedido_por_dentro",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1795898402698,
+      "tag": "0089_cambios_y_devoluciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795898443636,
+      "tag": "0090_reglas_cambios_y_devoluciones",
+      "breakpoints": true
     }
   ]
 }

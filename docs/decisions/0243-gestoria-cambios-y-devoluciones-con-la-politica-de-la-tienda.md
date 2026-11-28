@@ -78,7 +78,6 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
 
 ## Referencias
 
-`gestoria/packages/db/drizzle/0082_cambios_con_politica.sql` a `0085_reglas_saldo_a_favor.sql`;
-`0086_dinero_en_curso_y_temas.sql` y `0087_reglas_dinero_en_curso_y_temas.sql`;
+`gestoria/packages/db/drizzle/0089_cambios_y_devoluciones.sql` y `0090_reglas_cambios_y_devoluciones.sql`;
 `gestoria/apps/api/src/politica.ts`, `vueltas.ts`, `temas.ts`, `saldo-a-favor.ts`, `sofi/cambios.ts`,
 `link-de-pago.ts` (`refund`), `pasos.ts` (`returnStageSql`); `gestoria/apps/web/src/politica.tsx`.
