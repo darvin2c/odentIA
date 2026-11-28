@@ -478,12 +478,13 @@ export function AgencyScreen({
         <FieldDescription>Está en el comprobante que te dan.</FieldDescription>
         <Input
           id={`envio-${order.id}`}
-          inputMode="numeric"
+          // Olva y Shalom dan números, pero hay agencias con letras: el teclado no las quita.
+          autoCapitalize="characters"
           autoComplete="off"
+          spellCheck={false}
           value={number}
           onChange={(event) => setNumber(event.target.value)}
           className="h-14 text-2xl tabular-nums"
-          placeholder="El de tu comprobante"
         />
       </Field>
       <section className="flex flex-col gap-2">

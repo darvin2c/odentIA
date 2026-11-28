@@ -71,7 +71,10 @@ export function InvitationPage() {
   return (
     <div className="flex h-full flex-col gap-6 overflow-y-auto bg-background p-6 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <span className="flex items-center gap-2">
-        <Brand className="h-6 w-auto" />
+        {/* El logotipo mide su ancho (h-auto, max-w-full): la caja lo deja en 7 rem. */}
+        <span className="block w-28">
+          <Brand />
+        </span>
         <span className="text-sm font-semibold text-muted-foreground">Reparto</span>
       </span>
       <div className="flex flex-col items-start gap-3">
@@ -139,10 +142,12 @@ export function InvitationPage() {
           </p>
         </div>
       )}
-      <p className="mt-auto text-xs text-muted-foreground">
-        El link sirve una vez, es de {storeName} y vence en 7 días. gestorIA Reparto no te cobra
-        nada.
-      </p>
+      {state === "abierta" ? (
+        <p className="mt-auto text-xs text-muted-foreground">
+          El link sirve una vez, es de {storeName} y vence en 7 días. gestorIA Reparto no te cobra
+          nada.
+        </p>
+      ) : null}
     </div>
   )
 }
