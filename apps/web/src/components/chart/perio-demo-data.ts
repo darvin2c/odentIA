@@ -1,5 +1,5 @@
 // El periodontograma de ejemplo de /periodontograma-digital: una boca sondeada, con bolsas en unas
-// pocas piezas, y la 16 para escribirla encima. Los números y la propuesta salen de las reglas de la
+// pocas piezas, y la 16 sin sondear, para escribirla como en un primer sondaje. Los números y la propuesta salen de las reglas de la
 // app (`@odentia/dental/periodontal`); la captura sigue la de la app (`capture-state.ts` de
 // dental-clinic) para una sola pieza. Datos inventados.
 import {
@@ -27,7 +27,6 @@ export const DEMO_INPUTS: PeriodontalClassificationInputs = {
  */
 const OWN: Record<number, { depth?: number[]; recession?: number[]; bleeding?: number[] }> = {
   11: { recession: [0, -1, 0, 0, 0, 0] },
-  16: { depth: [6, 3, 5, 5, 3, 4], recession: [1, 0, 1, 0, 0, 0], bleeding: [0, 2, 3] },
   14: { depth: [6, 3, 5, 4, 2, 4], bleeding: [0, 2] },
   25: { depth: [5, 3, 6, 3, 2, 3], bleeding: [2] },
   26: { depth: [5, 3, 6, 4, 3, 5], recession: [0, 0, 1, 0, 0, 0], bleeding: [0, 2, 5] },
@@ -37,6 +36,7 @@ const OWN: Record<number, { depth?: number[]; recession?: number[]; bleeding?: n
 export function demoMouth(): PeriodontalToothRecord[] {
   return periodontalDentition([]).teeth.map((number) => {
     const tooth = emptyPeriodontalTooth(number)
+    if (number === DEMO_TOOTH) return tooth
     const own = OWN[number]
     tooth.probingDepth = [...(own?.depth ?? [3, 2, 3, 3, 2, 3])]
     tooth.recession = [...(own?.recession ?? [0, 0, 0, 0, 0, 0])]

@@ -191,6 +191,11 @@ const logo = LOGO[variant]
   .panel.two { width: 640px; }
   /* «El sistema» ya tiene muchas partes: en una pantalla baja se desliza dentro de su caja. */
   .panel { max-height: calc(100dvh - 100px); overflow-y: auto; overscroll-behavior: contain; }
+  /* En una pantalla baja (un portátil de 720 de alto), las filas se juntan para que entren todas. */
+  @media (max-height: 820px) {
+    .two .ag { padding-block: 8px; }
+    .two .ag > span:not([aria-hidden]) > span { line-height: 1.35; }
+  }
   .items { display: flex; flex-direction: column; gap: 2px; }
   .two .items { display: grid; grid-template-columns: 1fr 1fr; }
   .ag.plain { grid-template-columns: 1fr; }

@@ -31,10 +31,16 @@
 .td-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+  /* La boca a la izquierda; a la derecha, las opciones y, debajo, la pieza. */
+  grid-template-areas:
+    "board ask"
+    "board panel";
+  grid-template-rows: auto 1fr;
   gap: 20px;
   align-items: start;
 }
 .td-board {
+  grid-area: board;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -70,6 +76,7 @@
   text-align: center;
 }
 .td-panel {
+  grid-area: panel;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -161,22 +168,30 @@
   color: var(--soft);
 }
 .td-ask {
+  grid-area: ask;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px;
+}
+/* La leyenda de un <fieldset> no entra en su caja flexible: se la deja flotar junto a la pieza. */
+.td-ask legend {
+  float: left;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.td-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  background: var(--bg);
-  border-radius: 16px;
-  padding: 14px;
-}
-/* La leyenda de un <fieldset> no entra en su rejilla: se la deja flotar como primera fila. */
-.td-ask legend {
-  float: left;
   width: 100%;
-  grid-column: 1 / -1;
-  padding: 0;
-  margin-bottom: 2px;
-  font-size: 14px;
-  font-weight: 700;
 }
 .td-option {
   min-height: 44px;
@@ -213,8 +228,20 @@
   color: var(--soft);
 }
 @media (max-width: 960px) {
+  /* En una columna las opciones siguen al dibujo y se quedan abajo mientras se toca. */
   .td-grid {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .td-ask {
+    position: sticky;
+    bottom: 8px;
+    z-index: 5;
+    box-shadow: 0 14px 36px -12px rgba(10, 33, 41, 0.4);
+  }
+  .td-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .td-now {
     min-height: 0;
@@ -228,6 +255,17 @@
   .td-panel {
     padding: 16px;
     border-radius: 18px;
+  }
+  .td-ask {
+    padding: 10px;
+    gap: 6px 10px;
+  }
+  .td-options {
+    gap: 6px;
+  }
+  .td-option {
+    font-size: 13px;
+    padding: 0 4px;
   }
   .td-swipe {
     display: block;

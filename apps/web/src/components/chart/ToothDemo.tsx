@@ -40,6 +40,9 @@ export default function ToothDemo({
   const [tooth, setTooth] = useState(36)
   const [view, setView] = useState<View>(norm ? "norma" : "boca")
   const selectId = useId()
+  // Antes de cargar, lo elegido no llegaría al dibujo: la lista y los botones esperan.
+  const [ready, setReady] = useState(false)
+  useEffect(() => setReady(true), [])
   const sheetRef = useRef<HTMLDivElement | null>(null)
 
   const kinds = mouth[tooth] ?? []
@@ -123,7 +126,9 @@ export default function ToothDemo({
             </>
           )}
         </div>
-        <div className="td-panel">
+        {/* La pieza y las opciones van juntas: en el teléfono quedan abajo, a la vista, mientras se toca el dibujo. */}
+        <fieldset className="td-ask" disabled={!ready}>
+          <legend>¿Qué observas?</legend>
           <label className="td-pick" htmlFor={selectId}>
             Pieza
             <select
@@ -138,6 +143,23 @@ export default function ToothDemo({
               ))}
             </select>
           </label>
+          <div className="td-options">
+            {DEMO_KINDS.map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                className="td-option"
+                aria-pressed={kinds.includes(kind)}
+                onClick={() =>
+                  setMouth((now) => ({ ...now, [tooth]: toggleFinding(now[tooth] ?? [], kind) }))
+                }
+              >
+                {DEMO_FINDINGS[kind].button}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <div className="td-panel">
           <b className="td-name">{names[tooth]}</b>
           <ToothPortrait tooth={tooth} entries={entriesOf(tooth)} />
           <div className="td-now" aria-live="polite">
@@ -172,22 +194,6 @@ export default function ToothDemo({
               </span>
             ) : null}
           </div>
-          <fieldset className="td-ask">
-            <legend>¿Qué observas?</legend>
-            {DEMO_KINDS.map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                className="td-option"
-                aria-pressed={kinds.includes(kind)}
-                onClick={() =>
-                  setMouth((now) => ({ ...now, [tooth]: toggleFinding(now[tooth] ?? [], kind) }))
-                }
-              >
-                {DEMO_FINDINGS[kind].button}
-              </button>
-            ))}
-          </fieldset>
           <button type="button" className="td-reset" onClick={() => setMouth(EXAMPLE_MOUTH)}>
             Volver al ejemplo
           </button>

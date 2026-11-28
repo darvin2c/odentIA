@@ -195,9 +195,9 @@ const startTitle = START_TITLES[guide.topic]
         <h2 class="h2 gtry-t" id="pruebalo-t">{guide.tryIt.title}</h2>
         <p class="gtry-text"><RichText text={guide.tryIt.text} /></p>
         {guide.tryIt.note ? <p class="gtry-note">{guide.tryIt.note}</p> : null}
-        <a class="gtry-link" href={guide.tryIt.product.href}>{guide.tryIt.product.label} <span aria-hidden="true">→</span></a>
+        <a class="gtry-link" href={guide.tryIt.product.href}><span>{guide.tryIt.product.label}&nbsp;<span aria-hidden="true">→</span></span></a>
         {guide.tryIt.peru ? (
-          <a class="gtry-link" href={guide.tryIt.peru.href}>{guide.tryIt.peru.label} <span aria-hidden="true">→</span></a>
+          <a class="gtry-link" href={guide.tryIt.peru.href}><span>{guide.tryIt.peru.label}&nbsp;<span aria-hidden="true">→</span></span></a>
         ) : null}
       </div>
       <div class="gtry-demo">

@@ -7,6 +7,7 @@ import { FDI_ADULT, FDI_CHILD, FINDINGS, toothNameOf } from "@odentia/dental"
 import Base from "../../layouts/Base.astro"
 import { breadcrumbJsonLd, faqJsonLd } from "../../lib/faq"
 import { PAGES } from "../../lib/pages-data"
+import { guideBySlug } from "../../lib/guides"
 import { ctaOf } from "../../lib/site"
 import CtaBand from "../CtaBand.astro"
 import ChildChartPreview from "../clinical/ChildChartPreview"
@@ -15,6 +16,7 @@ import TopicGuides from "../guides/TopicGuides.astro"
 import OdontogramArch from "../odontogram/OdontogramArch"
 import { DEMO_DIAGNOSES } from "./demo-diagnoses"
 import { EXAMPLE_MOUTH } from "./demo-findings"
+import OfferNote from "./OfferNote.astro"
 import ToothDemo from "./ToothDemo"
 import "./chart-page.css"
 
@@ -53,7 +55,7 @@ const daily = [
   },
   {
     title: "En la copia de la historia",
-    text: "El odontograma vigente por pieza, en PDF y en HL7 FHIR R4.",
+    text: "La hoja del odontograma de hoy, en PDF.",
   },
   {
     title: "También en papel",
@@ -73,6 +75,7 @@ const daily = [
           <a class="btn btn-p" href={cta.href}>{cta.label}</a>
           <a class="btn btn-g" href="#prueba">Tócalo aquí <span aria-hidden="true">↓</span></a>
         </div>
+        <OfferNote />
         <ul class="cx-chips rise d3">
           <li>{FINDINGS.length} hallazgos</li>
           <li>Numeración FDI</li>
@@ -98,6 +101,7 @@ const daily = [
         <h2 class="cx-h2">Toca una pieza. Míralo desde arriba y de frente.</h2>
       </div>
       <ToothDemo client:visible names={names} diagnoses={DEMO_DIAGNOSES} />
+      <a class="btn btn-p cx-after" href={cta.href}>{cta.label}</a>
     </div>
   </section>
 
@@ -107,7 +111,7 @@ const daily = [
         <span class="tag">[ Niños ]</span>
         <h2 class="cx-h2">Odontograma de niños: la dentición llega sugerida por la edad.</h2>
         <p class="cx-text">Temporal hasta los 5 años, mixta de 6 a 12 y permanente desde los 13, y la cambias con un toque. En la mixta, las permanentes van en el arco exterior y las temporales en el interior.</p>
-        <a class="cx-link" href="/guias/odontograma-en-ninos">Cómo llenar un odontograma en niños, con su PDF <span aria-hidden="true">→</span></a>
+        <a class="cx-link" href="/guias/odontograma-en-ninos">{guideBySlug("odontograma-en-ninos").name}, con su PDF <span aria-hidden="true">→</span></a>
       </div>
       <div class="cx-body cx-bordered">
         <ChildChartPreview client:visible names={names} plain />
@@ -128,8 +132,8 @@ const daily = [
       </ol>
       <div class="cx-grid">
         <p class="cx-text">Ante una caries que compromete la pulpa, quedan a un toque pulpitis, necrosis pulpar y periodontitis apical.</p>
-        <p class="cx-text">Cada tratamiento del plan guarda el hallazgo que lo motivó. Y con «Deja en la pieza», lo tratado queda dibujado.</p>
-        <p class="cx-text">El presupuesto nombra la pieza: «Endodoncia posterior vital, pieza 46». Los diagnósticos salen de la lista de tu clínica: CIE-10 o CIE-11.</p>
+        <p class="cx-text">Lo que indicas desde un hallazgo queda unido a él. Y con «Deja en la pieza», lo tratado queda dibujado.</p>
+        <p class="cx-text">El presupuesto nombra la pieza: «Endodoncia posterior vital, pieza 36». Los diagnósticos salen de la lista de tu clínica: CIE-10 o CIE-11.</p>
       </div>
     </div>
   </section>
@@ -165,7 +169,7 @@ const daily = [
         <ul class="cx-list" aria-label="Ejemplo de la historia de la pieza 36">
           <li><span>36 · Restauración definitiva</span><b class="blue">Vigente</b></li>
           <li><span>36 · Caries de dentina</span><b class="green">Tratado</b></li>
-          <li><span>Cada hecho queda como Vigente, Tratado, Reemplazado o Anulado. Para anular un registro se escribe el motivo, y queda quién lo hizo.</span></li>
+          <li><span>Cada hallazgo queda como Vigente, Tratado, Reemplazado o Anulado. Para anular un registro se escribe el motivo, y queda quién lo hizo.</span></li>
         </ul>
       </div>
     </div>
@@ -176,7 +180,7 @@ const daily = [
       <div class="cx-head">
         <span class="tag">[ Clío · tu agente clínico ]</span>
         <h2 class="cx-h2">Díctalo con las manos ocupadas y confírmalo.</h2>
-        <p class="cx-text">Se dictan 25 hallazgos de una pieza, entre ellos implante, endodoncia, espigo-muñón e impactación. Cada uno queda como sugerencia, con su diagnóstico cuando le toca, y entra cuando lo confirmas. La cara o la variante que falte, la eliges con un botón.</p>
+        <p class="cx-text">Se dictan 25 hallazgos de una pieza, entre ellos implante, endodoncia, espigo-muñón e impactación. Cada uno queda como sugerencia, con su diagnóstico cuando le toca, y entra cuando lo confirmas. La cara o el estado que falte, lo eliges con un botón.</p>
         <a class="cx-link" href="/agentes/asistente-clinico">Conoce a Clío <span aria-hidden="true">→</span></a>
       </div>
       <div class="cx-body cx-in">
@@ -184,7 +188,7 @@ const daily = [
         <ul class="cx-suggestions" aria-label="Lo que Clío deja como sugerencia">
           <li><b>36 · Caries de dentina, oclusal · K02.1</b><span>Sugerencia · espera tu confirmación</span></li>
           <li><b>11 · Corona metalcerámica, buen estado</b><span>Sugerencia · espera tu confirmación</span></li>
-          <li><b>11 · Tratamiento de conducto</b><span>Sugerencia · espera tu confirmación</span></li>
+          <li><b>11 · Tratamiento de conducto</b><span>Por revisar · «¿En buen o mal estado?», lo eliges con un botón</span></li>
         </ul>
       </div>
     </div>

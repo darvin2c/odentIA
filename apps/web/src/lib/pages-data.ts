@@ -677,7 +677,7 @@ export const PAGES = {
 
   historia: {
     path: "/historia-clinica-y-odontograma",
-    title: "Historia clínica electrónica dental y odontograma digital",
+    title: "Historia clínica electrónica dental y odontograma",
     description:
       "Historia clínica electrónica dental con odontograma digital en notación FDI, diagnósticos codificados, consentimientos con firma electrónica y cada atención en orden. Clío, tu agente clínico, prepara la nota de tu dictado y tú la confirmas.",
     crumb: "Historia y odontograma",
@@ -718,7 +718,11 @@ export const PAGES = {
         q: "¿Qué numeración usa?",
         a: "La notación FDI de dos dígitos (ISO 3950): el primer número es el cuadrante y el segundo, la pieza.",
       },
-      { q: "¿Cuántos hallazgos puedo registrar?", a: "39, cada uno con su color, su símbolo y sus variantes." },
+      { q: "¿Cuántos hallazgos puedo registrar?", a: "39: 38 que se dibujan, cada uno con su color y su símbolo, y la «Observación clínica». Los que tienen variantes, las ofrecen." },
+      {
+        q: "¿Del hallazgo sale el plan?",
+        a: "Sí. Con «Registrar y agregar al plan», el hallazgo queda unido a su tratamiento, y el presupuesto nombra la pieza.",
+      },
       { q: "¿Sirve para niños?", a: "Sí. Tiene dentición temporal, mixta y permanente, y la sugiere según la edad." },
       {
         q: "¿Puedo dictar el odontograma?",
@@ -759,7 +763,7 @@ export const PAGES = {
       },
       {
         q: "¿Cuándo se firma?",
-        a: "Al cerrar la atención en el inicio del plan de tratamiento, con nuevos hallazgos y en su culminación. También a mano: «Reingreso», «A pedido judicial» y «A pedido de la persona».",
+        a: "Al cerrar una atención que cambia el odontograma: en el inicio del plan de tratamiento, con nuevos hallazgos y en su culminación. También a mano: «Reingreso», «A pedido judicial» y «A pedido de la persona».",
       },
       {
         q: "¿Cómo lo imprimo?",
@@ -799,7 +803,7 @@ export const PAGES = {
       },
       {
         q: "¿Qué pasa si se cae el internet?",
-        a: "Sigues escribiendo: con la pantalla abierta, lo escrito se guarda cuando vuelve la conexión.",
+        a: "Sigues escribiendo y lo escrito se queda en la pantalla, abierta. Con la conexión de vuelta, sigue escribiendo o pulsa «Listo» y se envía.",
       },
       {
         q: "¿Cómo comparo dos visitas?",

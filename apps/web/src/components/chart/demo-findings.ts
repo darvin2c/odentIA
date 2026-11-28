@@ -14,7 +14,7 @@ interface DemoFinding {
   /** El botón de «¿Qué observas?». */
   button: string
   condition: string
-  /** ¿Es de una cara? La del centro: oclusal o incisal. */
+  /** ¿Es de una cara? En molares y premolares, la oclusal; en los de adelante, la mesial. */
   face: boolean
   details: { variant?: string; quality?: "good" }
   /** Lo que dice «Tiene ahora»; `face` es el nombre de la cara. */
@@ -75,20 +75,12 @@ export const DEMO_FINDINGS: Record<DemoKind, DemoFinding> = {
 
 export const DEMO_KINDS = Object.keys(DEMO_FINDINGS) as DemoKind[]
 
-/** Lo que deja de estar en la pieza al anotar cada hallazgo, para que el ejemplo no se contradiga. */
-const REPLACES: Record<DemoKind, readonly DemoKind[]> = {
-  caries: ["restauracion", "corona", "ausente", "implante"],
-  restauracion: ["caries", "corona", "ausente", "implante"],
-  corona: ["caries", "restauracion", "ausente"],
-  ausente: ["caries", "restauracion", "corona", "endodoncia", "implante"],
-  endodoncia: ["ausente", "implante"],
-  implante: ["caries", "restauracion", "ausente", "endodoncia"],
-}
-
-/** Tocar un hallazgo lo anota; tocarlo otra vez lo quita. */
+/**
+ * Tocar un hallazgo lo anota; tocarlo otra vez lo quita. Como en la app, anotar uno no quita los
+ * demás: entre estos seis ninguno reemplaza a otro (`replacesOlder`, en `@odentia/dental`).
+ */
 export function toggleFinding(current: readonly DemoKind[], kind: DemoKind): DemoKind[] {
-  if (current.includes(kind)) return current.filter((each) => each !== kind)
-  return [...current.filter((each) => !REPLACES[kind].includes(each)), kind]
+  return current.includes(kind) ? current.filter((each) => each !== kind) : [...current, kind]
 }
 
 /** Los hallazgos del ejemplo (Carlos, el paciente de ejemplo de la web). */
@@ -99,12 +91,13 @@ export const EXAMPLE_MOUTH: Record<number, DemoKind[]> = {
   46: ["ausente"],
 }
 
-const centralZone = (tooth: number) =>
-  zonesFor(tooth).find((zone) => zone.surface === "occlusal" || zone.surface === "incisal")!.surface
+/** La cara donde el ejemplo pone lo que es de una cara. */
+const faceOf = (tooth: number) =>
+  zonesFor(tooth).some((zone) => zone.surface === "incisal") ? "mesial" : "occlusal"
 
 /** «Tiene ahora» de una pieza, cada hallazgo con su color. */
 export function findingWords(tooth: number, kind: DemoKind): { text: string; red: boolean } {
-  const face = centralZone(tooth) === "incisal" ? "incisal" : "oclusal"
+  const face = faceOf(tooth) === "mesial" ? "mesial" : "oclusal"
   return { text: DEMO_FINDINGS[kind].words(face), red: kind === "caries" }
 }
 
@@ -116,7 +109,7 @@ export function entriesOfTooth(tooth: number, kinds: readonly DemoKind[]): Sheet
       id: `${tooth}-${kind}`,
       toothNumber: tooth,
       condition: finding.condition,
-      surface: finding.face ? centralZone(tooth) : null,
+      surface: finding.face ? faceOf(tooth) : null,
       details: finding.details,
     }
   })

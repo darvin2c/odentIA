@@ -20,6 +20,7 @@ import TopicGuides from "../guides/TopicGuides.astro"
 import { DEMO_DIAGNOSES } from "./demo-diagnoses"
 import { EXAMPLE_MOUTH, entriesOfTooth } from "./demo-findings"
 import NormSheet from "./NormSheet"
+import OfferNote from "./OfferNote.astro"
 import ToothDemo from "./ToothDemo"
 import "./chart-page.css"
 
@@ -33,11 +34,15 @@ const example = Object.entries(EXAMPLE_MOUTH).flatMap(([tooth, kinds]) =>
 )
 
 // Las siglas salen del catálogo de la app: si la norma cambia ahí, cambia aquí.
-const abbreviationsOf = (code: string) =>
-  findingDefinition(code)
-    ?.variants?.map((variant) => variant.abbreviation)
-    .filter(Boolean)
-    .join(" · ") || findingAbbreviation({ condition: code, details: {} })
+const abbreviationsOf = (codes: string[]) =>
+  codes
+    .flatMap(
+      (code) =>
+        findingDefinition(code)
+          ?.variants?.map((variant) => variant.abbreviation)
+          .filter(Boolean) ?? [findingAbbreviation({ condition: code, details: {} })],
+    )
+    .join(" · ")
 const siglas = [
   {
     code: "caries",
@@ -61,26 +66,30 @@ const siglas = [
   },
   {
     code: "root_canal_treatment",
-    title: "Tratamiento de conducto",
-    text: "Tratamiento de conductos o pulpectomía.",
+    also: "pulpotomy",
+    title: "Conductos y pulpotomía",
+    text: "Tratamiento de conductos, pulpectomía y pulpotomía.",
   },
   {
     code: "implant",
     title: "Implante",
     text: "La sigla va en el recuadro de la pieza que reemplaza.",
   },
-].map((item) => ({ ...item, abbreviations: abbreviationsOf(item.code) }))
+].map((item) => ({
+  ...item,
+  abbreviations: abbreviationsOf(item.also ? [item.code, item.also] : [item.code]),
+}))
 
 // Los tres momentos que firma el cierre de la atención (`signed-odontogram.ts`).
 const moments = [
   {
     title: "«Inicio del plan de tratamiento»",
-    text: "La primera vez, y cada vez que empieza un plan nuevo.",
+    text: "La primera vez que una atención cambia el odontograma, y de nuevo después de una culminación firmada.",
   },
-  { title: "«Nuevos hallazgos»", text: "Cuando en una atención del plan observas algo nuevo." },
+  { title: "«Nuevos hallazgos»", text: "Después, cuando en una atención observas algo nuevo." },
   {
     title: "«Culminación del plan de tratamiento»",
-    text: "Cuando al plan ya no le queda nada por hacer.",
+    text: "Cuando la atención cambia el odontograma y deja el plan sin nada por hacer.",
   },
 ]
 ---
@@ -91,11 +100,12 @@ const moments = [
       <div class="cx-copy">
         <span class="tag tag-d rise">[ Para clínicas de Perú ]</span>
         <h1 class="cx-h1 rise d1">Odontograma digital que sigue la <span class="cx-acc">NTS <span class="cx-nw">188-MINSA.</span></span></h1>
-        <p class="cx-lead rise d2">Registras tocando la pieza y lo ves en el gráfico de la norma, con sus siglas en rojo y azul. Se firma al cerrar la atención y sale en PDF con QR.</p>
+        <p class="cx-lead rise d2">Registras tocando la pieza y lo ves en el gráfico de la norma, con sus siglas en rojo y azul. Al cerrar la atención se firma en sus momentos y sale en PDF con QR.</p>
         <div class="cx-ctas rise d3">
           <a class="btn btn-p" href={cta.href}>{cta.label}</a>
           <a class="btn btn-g" href="#prueba">Míralo aquí <span aria-hidden="true">↓</span></a>
         </div>
+        <OfferNote />
         <ul class="cx-chips rise d3">
           <li>NTS 188-MINSA/DGIESP-2022</li>
           <li>Siglas de la norma</li>
@@ -120,6 +130,7 @@ const moments = [
         <p class="cx-text">Los mismos hallazgos en el gráfico de la NTS 188: recuadros con sus siglas, coronas y raíces. De hoy o de una fecha pasada.</p>
       </div>
       <ToothDemo client:visible names={names} diagnoses={DEMO_DIAGNOSES} norm />
+      <a class="btn btn-p cx-after" href={cta.href}>{cta.label}</a>
     </div>
   </section>
 
@@ -128,7 +139,7 @@ const moments = [
       <div class="cx-head">
         <span class="tag">[ Las siglas ]</span>
         <h2 class="cx-h2">Eliges lo que ves y la sigla aparece en su recuadro.</h2>
-        <p class="cx-text">{FINDINGS.length} hallazgos: los {FINDINGS.length - 1} numerales de la NTS 188 y la «Observación clínica», cada uno con su color, su símbolo y sus variantes.</p>
+        <p class="cx-text">{FINDINGS.length} hallazgos: los {FINDINGS.length - 1} numerales de la NTS 188 y la «Observación clínica». Los numerales van con los colores y símbolos de la norma, y con sus variantes los que tienen.</p>
       </div>
       <ul class="cx-grid two cx-body">
         {siglas.map((item) => (
@@ -142,7 +153,7 @@ const moments = [
     <div class="wrap cx-in">
       <div class="cx-head">
         <span class="tag">[ La firma ]</span>
-        <h2 class="cx-h2">Cierras la atención y el odontograma se firma en sus momentos.</h2>
+        <h2 class="cx-h2">Al cerrar la atención, el odontograma se firma en sus momentos.</h2>
       </div>
       <ol class="cx-grid">
         {moments.map((item, index) => (
@@ -150,7 +161,7 @@ const moments = [
         ))}
       </ol>
       <div class="cx-grid">
-        <p class="cx-text"><b>Con tu perfil profesional.</b> Lleva tu nombre, título y colegiatura. Queda como «Copia inalterable de sus hallazgos», con la norma con la que se firmó.</p>
+        <p class="cx-text"><b>Con tu perfil profesional.</b> Lleva tu nombre y título, y la colegiatura registrada en tu perfil. Queda como «Copia inalterable de sus hallazgos», con la norma con la que se firmó.</p>
         <p class="cx-text"><b>Y a mano cuando lo necesitas:</b> «Firmar odontograma» para «Reingreso», «A pedido judicial» y «A pedido de la persona», con observaciones.</p>
       </div>
     </div>
@@ -159,20 +170,22 @@ const moments = [
   <section class="section cx-bg">
     <div class="wrap cx-split">
       <figure class="cx-shot paper cx-body">
-        <img
-          src="/img/product/odontograma-firmado.jpg"
-          width="1120"
-          height="1584"
-          loading="lazy"
-          decoding="async"
-          alt="PDF de un odontograma firmado: membrete de la clínica, el gráfico de la NTS 188 con sus siglas a color, quién lo firmó y el código QR para comprobarlo."
-        />
-        <figcaption>PDF real del producto, con datos de prueba.</figcaption>
+        <a href="/img/product/odontograma-firmado.jpg" target="_blank" rel="noopener">
+          <img
+            src="/img/product/odontograma-firmado.jpg"
+            width="1120"
+            height="1584"
+            loading="lazy"
+            decoding="async"
+            alt="PDF de un odontograma firmado: membrete de la clínica, el gráfico de la NTS 188 con sus siglas a color, quién lo firmó y el código QR para comprobarlo."
+          />
+        </a>
+        <figcaption>PDF real del producto, con datos de prueba. Tócalo para verlo grande.</figcaption>
       </figure>
       <div class="cx-head">
         <span class="tag">[ El papel ]</span>
         <h2 class="cx-h2">El odontograma firmado sale en PDF, con QR para comprobarlo.</h2>
-        <p class="cx-text">Con el membrete de tu clínica, el gráfico de la norma a color, tu firma y el QR. Se genera una vez y se guarda con su huella: lo que ves, imprimes y va en la copia de la historia es el mismo archivo.</p>
+        <p class="cx-text">Con el membrete de tu clínica, el gráfico de la norma a color, tu firma y el QR. Se genera una vez y se guarda con su huella: lo que imprimes y lo que va en la copia de la historia es el mismo archivo.</p>
         <p class="cx-text">En Documentos aparece como «Odontograma firmado · Inicio del plan de tratamiento», y en «Odontogramas firmados» tienes «Ver» e «Imprimir».</p>
       </div>
     </div>

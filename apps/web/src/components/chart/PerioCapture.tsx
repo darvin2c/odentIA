@@ -27,6 +27,7 @@ import {
 import "./perio-capture.css"
 
 const signed = (value: number) => (value < 0 ? `−${-value}` : String(value))
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const percent = (value: number | null) => (value === null ? "Sin datos" : `${value} %`)
 
 /** La tecla de la captura que corresponde a una del teclado; null si no es suya. */
@@ -193,8 +194,17 @@ export default function PerioCapture() {
               </button>
             ))}
           </div>
-          <p className="sr-only" role="status">
-            {capture.say}
+          {/* Lo que hizo la tecla, a la vista: «sangra» o «borrado» no se adivinan. */}
+          <p className="pc-say" role="status">
+            {capture.say
+              ? sentence(capture.say)
+              : "La 16 está sin sondear: escribe la primera medida."}
+          </p>
+          {/* En el teléfono las cuentas quedan debajo del teclado: lo principal, también junto a él. */}
+          <p className="pc-live" aria-hidden="true">
+            Sangrado {percent(summary.bleedingPercent)} · Bolsas de 4 mm o más:{" "}
+            {summary.sitesFrom4mm}
+            <b>{periodontalClassificationShort(proposal)}</b>
           </p>
           <p className="pc-help">
             Con el teclado: 0 a 9, la medida; + y la segunda cifra, de 10 a 15; − recesión negativa;

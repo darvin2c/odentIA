@@ -39,6 +39,15 @@
   flex-wrap: wrap;
   gap: 12px;
 }
+.cx-offer {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--on-night-2);
+}
+/* El paso siguiente, a la vista al terminar la demo. */
+.cx-after {
+  align-self: center;
+}
 .cx-chips {
   display: flex;
   flex-wrap: wrap;
@@ -394,6 +403,10 @@
   }
   .cx-ctas .btn {
     flex: 1 1 100%;
+  }
+  .cx-after {
+    align-self: stretch;
+    text-align: center;
   }
   .cx-card {
     padding: 12px;

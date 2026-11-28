@@ -2,7 +2,12 @@
  * Lo que dicen las demos del odontograma y del periodontograma sale de las reglas de la app: las
  * siglas, los colores, el diagnóstico propuesto, la captura y la clasificación.
  */
-import { findingColor, findingDefinition, validateFinding } from "@odentia/dental"
+import {
+  activeFindingsAsOf,
+  findingColor,
+  findingDefinition,
+  validateFinding,
+} from "@odentia/dental"
 import {
   periodontalClassificationShort,
   proposePeriodontalClassification,
@@ -77,15 +82,25 @@ describe("el odontograma que se toca", () => {
           diagnosis,
         ).toBe(true)
     expect(findingWords(36, "caries").text).toBe("Caries de dentina en oclusal")
-    expect(findingWords(11, "caries").text).toBe("Caries de dentina en incisal")
+    expect(findingWords(11, "caries").text).toBe("Caries de dentina en mesial")
   })
 
-  it("lo anotado no se contradice: ausente quita lo demás y tocar otra vez lo quita", () => {
-    expect(toggleFinding(["caries", "endodoncia"], "ausente")).toEqual(["ausente"])
-    expect(toggleFinding(["ausente"], "implante")).toEqual(["implante"])
-    expect(toggleFinding(["implante"], "corona")).toEqual(["implante", "corona"])
-    expect(toggleFinding(["caries"], "restauracion")).toEqual(["restauracion"])
+  it("anotar uno no quita los demás, como en la app, y tocar otra vez lo quita", () => {
+    expect(toggleFinding(["caries"], "restauracion")).toEqual(["caries", "restauracion"])
+    expect(toggleFinding(["endodoncia", "corona"], "caries")).toEqual([
+      "endodoncia",
+      "corona",
+      "caries",
+    ])
     expect(toggleFinding(["endodoncia", "corona"], "corona")).toEqual(["endodoncia"])
+    // Ninguno de los seis reemplaza a otro en la app: solo se juntan en la misma pieza.
+    const family = DEMO_KINDS.map((kind) => DEMO_FINDINGS[kind].condition)
+    expect(new Set(family).size).toBe(DEMO_KINDS.length)
+    const history = DEMO_KINDS.map((kind, index) => ({
+      ...entriesOfTooth(36, [kind])[0]!,
+      createdAt: new Date(2026, 0, index + 1),
+    }))
+    expect(activeFindingsAsOf(history as never).length).toBe(DEMO_KINDS.length)
   })
 })
 
@@ -110,7 +125,7 @@ describe("el periodontograma que se escribe", () => {
     expect(proposal.warnings).toEqual([])
     expect(summarizePeriodontal(teeth, []).worstInterdentalLoss).toMatchObject({
       value: 7,
-      toothNumber: 16,
+      toothNumber: 26,
     })
   })
 
@@ -124,6 +139,17 @@ describe("el periodontograma que se escribe", () => {
     expect(type(start(), { kind: "minus" }).minus).toBe(false)
     const recession = type(typed, { kind: "minus" }, digit(2))
     expect(recession.tooth.recession[siteOf(FIELDS[3]!)]).toBe(-2)
+  })
+
+  it("la 16 empieza sin sondear: ⌫ borra lo recién escrito y S marca el sangrado", () => {
+    expect(start().tooth.probingDepth.every((depth) => depth === null)).toBe(true)
+    const wrong = type(start(), digit(7), digit(8), { kind: "back" }, digit(3))
+    expect(FIELDS.slice(0, 2).map((field) => wrong.tooth.probingDepth[siteOf(field)])).toEqual([
+      7, 3,
+    ])
+    const bled = type(start(), digit(7), { kind: "bleeding" })
+    expect(bled.tooth.bleeding[siteOf(FIELDS[0]!)]).toBe(true)
+    expect(bled.say).toBe("Por fuera, Distal: sangra")
   })
 
   it("S marca el sitio recién escrito y ⌫ borra", () => {
