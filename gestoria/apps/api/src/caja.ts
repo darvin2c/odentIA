@@ -79,11 +79,6 @@ export async function collectedBetween(tx: Db, storeId: string, from: Date, to: 
   }
 }
 
-/** Lo cobrado en la puerta con POS: el tipo 48 de UN/CEFACT 4461. */
-const POS = sql`p.method_type = '48'`
-/** Yape o Plin: el tipo 68; en la puerta, o la captura que mandó quien lo llevaba. */
-const WALLET = sql`p.method_type = '68'`
-
 /**
  * Lo que trae cada repartidor (y «En la tienda», sin repartidor: `courierId` null) y nadie recibió
  * todavía: el efectivo cobrado en la puerta, de cualquier día, pago por pago, y lo que vuelve a la
@@ -114,7 +109,7 @@ export async function cashToReceiveIn(
   // Lo que vuelve con quien lo llevaba: no lo quiso o no pagó y todavía no está en la tienda.
   const back = await tx.execute<{
     id: string
-    courier_id: string
+    courier_id: string | null
     number: number
     customer_name: string
     reason: string | null
@@ -123,12 +118,12 @@ export async function cashToReceiveIn(
       (select e.detail->>'clave' from order_event e where e.order_id = o.id
         and e.action = 'no_entregado' order by e.seq desc limit 1) as reason
     from sale_order o
-    where o.store_id = ${storeId} and o.test = false and o.courier_id is not null
-      and ${backSql("o")} = 'vuelve'
+    where o.store_id = ${storeId} and o.test = false and ${backSql("o")} = 'vuelve'
     order by o.number`)
   const names = await courierNamesIn(tx, storeId)
   const byCourier = Map.groupBy([...pending], (row) => row.courier_id ?? "")
-  const backBy = Map.groupBy([...back], (row) => row.courier_id)
+  // Lo que vuelve sin quien lo llevaba (lo sacaron después): se recibe en «En la tienda».
+  const backBy = Map.groupBy([...back], (row) => row.courier_id ?? "")
   const keys = [...new Set([...byCourier.keys(), ...backBy.keys()])]
   const other = day ? await doorTodayIn(tx, storeId, day) : null
   return keys.map((courierId) => {
@@ -165,7 +160,8 @@ export async function cashToReceiveIn(
 
 /**
  * Lo que cada repartidor cobró un día de la tienda con POS y con Yape o Plin (en la puerta, o la
- * captura que mandó con su cuenta), y lo que le queda por entregar ese día (las filas de Despachos).
+ * captura que mandó con su cuenta) desde su último «Recibí» de ese día, y lo que le queda por
+ * entregar ese día (las filas de Despachos). Así cada cierre dice lo suyo, también el segundo.
  */
 async function doorTodayIn(
   tx: Db,
@@ -175,15 +171,26 @@ async function doorTodayIn(
   const from = startOfDay(timeZone, day).toISOString()
   const to = startOfDay(timeZone, addDays(day, 1)).toISOString()
   const paid = await tx.execute<{ courier_id: string | null; pos: string; wallet: string }>(sql`
-    select coalesce(p.courier_id, c.id) as courier_id,
-      coalesce(sum(p.amount_cents) filter (where ${POS}), 0) as pos,
-      coalesce(sum(p.amount_cents) filter (where ${WALLET}), 0) as wallet
-    from order_payment p join sale_order o on o.id = p.order_id
-    left join store_courier c on c.store_id = p.store_id and c.user_id = p.created_by
-      and p.kind = 'comprobante' and o.courier_id = c.id
-    where p.store_id = ${storeId} and o.test = false and p.status = 'confirmado'
-      and (p.kind = 'al_recibir' or c.id is not null)
-      and p.reviewed_at >= ${from} and p.reviewed_at < ${to}
+    with pays as (
+      select coalesce(p.courier_id, c.id) as courier_id, p.amount_cents, p.method_type,
+        p.reviewed_at
+      from order_payment p join sale_order o on o.id = p.order_id
+      left join store_courier c on c.store_id = p.store_id and c.user_id = p.created_by
+        and p.kind = 'comprobante' and o.courier_id = c.id
+      where p.store_id = ${storeId} and o.test = false and p.status = 'confirmado'
+        and (p.kind = 'al_recibir' or c.id is not null)
+        and p.reviewed_at >= ${from} and p.reviewed_at < ${to}
+    ), closes as (
+      select h.courier_id, max(h.received_at) as at from cash_handover h
+      where h.store_id = ${storeId} and h.received_at >= ${from} and h.received_at < ${to}
+      group by 1
+    )
+    select pays.courier_id,
+      -- Con POS, el tipo 48 de UN/CEFACT 4461; con Yape o Plin, el 68.
+      coalesce(sum(pays.amount_cents) filter (where pays.method_type = '48'), 0) as pos,
+      coalesce(sum(pays.amount_cents) filter (where pays.method_type = '68'), 0) as wallet
+    from pays left join closes on closes.courier_id is not distinct from pays.courier_id
+    where closes.at is null or pays.reviewed_at > closes.at
     group by 1`)
   const left = await tx.execute<{ courier_id: string | null; n: string }>(sql`
     select o.courier_id, count(*) as n from sale_order o
@@ -267,14 +274,11 @@ export async function cashBox(
        * Lo recibido ese día, con lo que cuadró o la diferencia anotada a su nombre (falta, menos de
        * 0; sobra, más de 0) y lo que trajo de vuelta.
        */
-      received: await Promise.all(
-        received.map(async (row) => ({
-          ...row,
-          courierName: row.courierId ? (names.get(row.courierId) ?? "Repartidor") : null,
-          differenceCents: row.receivedCents - row.expectedCents,
-          returned: await returnedWithIn(tx, row.id),
-        })),
-      ),
+      received: await withReturnedIn(tx, storeId, received, (row) => ({
+        ...row,
+        courierName: row.courierId ? (names.get(row.courierId) ?? "Repartidor") : null,
+        differenceCents: row.receivedCents - row.expectedCents,
+      })),
       /**
        * El saldo a favor de tus clientas (dinero de ellas, no de la caja): lo que tienen vigente y lo
        * que se dejó y se usó ese día. No suma ni resta a lo cobrado.
@@ -382,7 +386,7 @@ export async function receiveCash(
       throw new StoreError(400, "VALIDATION_ERROR", "Escribe por qué no cuadra", {
         note: "Escribe por qué no cuadra",
       })
-    // Lo que cobró hoy con POS y con Yape o Plin queda con el cierre, como estaba al recibirlo.
+    // Lo que cobró con POS y con Yape o Plin desde su último «Recibí» de hoy queda con este cierre.
     const { today, timeZone } = await storeClockIn(tx, storeId)
     const other = (await doorTodayIn(tx, storeId, { day: today, today, timeZone })).get(
       input.courierId,
@@ -432,16 +436,31 @@ export async function receiveCash(
   })
 }
 
-/** Lo que volvió a la tienda con un «Recibí»: los pedidos, con su número y su clienta. */
-async function returnedWithIn(tx: Db, handoverId: string) {
-  const rows = await tx.execute<{ id: string; number: number; customer_name: string }>(sql`
-    select o.id, o.number, o.customer_name
-    from order_event e join sale_order o on o.id = e.order_id
-    where e.action = 'en_tienda' and e.detail->>'recibio' = ${handoverId}
-    order by o.number`)
-  return [...rows].map((row) => ({
-    orderId: row.id,
-    number: pad(row.number),
-    customerName: row.customer_name,
+/** Cada «Recibí» con lo que volvió a la tienda con él: los pedidos, con su número y su clienta. */
+async function withReturnedIn<T extends { id: string }, U>(
+  tx: Db,
+  storeId: string,
+  rows: T[],
+  shape: (row: T) => U,
+) {
+  const back = rows.length
+    ? await tx.execute<{ handover: string; id: string; number: number; customer_name: string }>(sql`
+      select e.detail->>'recibio' as handover, o.id, o.number, o.customer_name
+      from order_event e join sale_order o on o.id = e.order_id
+      where e.store_id = ${storeId} and e.action = 'en_tienda'
+        and e.detail->>'recibio' in (${sql.join(
+          rows.map((row) => sql`${row.id}`),
+          sql`, `,
+        )})
+      order by o.number`)
+    : []
+  const by = Map.groupBy([...back], (row) => row.handover)
+  return rows.map((row) => ({
+    ...shape(row),
+    returned: (by.get(row.id) ?? []).map((one) => ({
+      orderId: one.id,
+      number: pad(one.number),
+      customerName: one.customer_name,
+    })),
   }))
 }

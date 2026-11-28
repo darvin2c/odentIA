@@ -34,11 +34,11 @@ import { agentName, SOFI_ACTOR } from "./agente.js"
 import { changeOf, type OnDeliveryCheck, onDeliveryCheckIn } from "./al-recibir.js"
 import { addTripChargeIn, chargesOfIn, tripChargeOf } from "./cargos.js"
 import { imageType } from "./catalogo.js"
-import { customerForOrderIn, shownCustomerId } from "./clientes.js"
+import { conversationCustomerIn, customerForOrderIn, shownCustomerId } from "./clientes.js"
 import type { Person } from "./cuenta.js"
 import { formatMoney } from "./dinero.js"
 import { dayWords, deliveryPriceOf, freeFromOf } from "./entregas.js"
-import { storeClockIn } from "./hora.js"
+import { dayIn, storeClockIn } from "./hora.js"
 import { orderToDoIn } from "./inicio.js"
 import { LINK_REVOKED, type LinkAdapters, type LinkApp } from "./link-de-pago.js"
 import {
@@ -682,14 +682,15 @@ export async function quoteOrderIn(
     }
   const { quote: q, delivery, zone, payment } = result.priced
   // La zona del envío y desde qué compra es gratis ahí: Sofi lo dice sin calcularlo. Si se paga al
-  // recibir, la regla de la tienda con lo que adelanta (o por qué no se puede).
+  // recibir, la regla de la tienda con lo que adelanta (o por qué no se puede), con lo que pagará:
+  // el total menos su saldo a favor, como al armarlo (`createOrderIn`).
   const onDelivery =
     payment?.collection === "al_recibir"
       ? await onDeliveryCheckIn(tx, storeId, {
           delivery,
           zone,
           district: input.district,
-          totalCents: q.totalCents,
+          totalCents: q.totalCents - (await creditInQuote(tx, storeId, input, who, q.totalCents)),
           deliveryCents: q.deliveryCents,
           currency,
           customerId: input.customerId,
@@ -704,6 +705,23 @@ export async function quoteOrderIn(
     freeFromCents: freeFromOf(delivery, zone),
     onDelivery,
   }
+}
+
+/** Lo que su saldo a favor descontaría de un pedido que se cotiza (la clienta elegida o la del chat). */
+async function creditInQuote(
+  tx: Db,
+  storeId: string,
+  input: OrderInput,
+  who: { conversationId?: string | null },
+  totalCents: number,
+): Promise<number> {
+  const customerId =
+    input.customerId ??
+    (who.conversationId
+      ? ((await conversationCustomerIn(tx, storeId, who.conversationId))?.id ?? null)
+      : null)
+  const credit = customerId ? await creditForOrderIn(tx, storeId, customerId) : null
+  return credit ? Math.min(credit.leftCents, totalCents) : 0
 }
 
 /** El precio de un pedido sin guardarlo, para el resumen de «Anotar un pedido». */
@@ -800,6 +818,8 @@ export async function notifyCustomer(
     text?: string
     /** La persona lo abrió en el WhatsApp de su celular para enviarlo ella. */
     opened?: boolean
+    /** El link es por menos que el total (lo que adelanta si se paga al recibir): cuánto. */
+    linkCents?: number | null
     /** El recordatorio: el nombre de la clienta y hasta cuándo está separado, en palabras. */
     name?: string
     until?: string
@@ -811,9 +831,16 @@ export async function notifyCustomer(
 ): Promise<string | null> {
   const n = pad(order.number)
   const total = formatMoney(order.totalCents, currency)
+  // Al recibir con adelanto, el link es por lo que adelanta: se dice eso, y el resto en la puerta.
+  const advance = extra.linkCents && extra.linkCents < order.totalCents ? extra.linkCents : null
+  const rest = advance
+    ? ` El resto (${formatMoney(order.totalCents - advance, currency)}) lo pagas al recibir.`
+    : ""
   const text: Record<Notice, string> = {
     resumen: `Tu pedido ${n} quedó anotado. Total: ${total}.`,
-    link: `Puedes pagar tu pedido ${n} (${total}) aquí: ${extra.url ?? ""}`,
+    link: advance
+      ? `Puedes adelantar ${formatMoney(advance, currency)} de tu pedido ${n} aquí: ${extra.url ?? ""}${rest}`
+      : `Puedes pagar tu pedido ${n} (${total}) aquí: ${extra.url ?? ""}`,
     pago_confirmado:
       extra.dueCents && extra.paidCents
         ? `Recibimos tu pago de ${formatMoney(extra.paidCents, currency)} del pedido ${n}. Falta pagar ${formatMoney(extra.dueCents, currency)}.`
@@ -831,7 +858,9 @@ export async function notifyCustomer(
     vuelta: extra.text ?? "",
     no_entregado: extra.text ?? "",
     antes: extra.text ?? "",
-    recordatorio: `Hola${extra.name ? ` ${extra.name}` : ""}, tu pedido ${n} (${total}) sigue separado hasta ${(extra.until ?? "hoy").replace(/\.$/, "")}. Lo pagas aquí: ${extra.url ?? ""}`,
+    recordatorio: advance
+      ? `Hola${extra.name ? ` ${extra.name}` : ""}, tu pedido ${n} sigue separado hasta ${(extra.until ?? "hoy").replace(/\.$/, "")}. Adelantas ${formatMoney(advance, currency)} aquí: ${extra.url ?? ""}${rest}`
+      : `Hola${extra.name ? ` ${extra.name}` : ""}, tu pedido ${n} (${total}) sigue separado hasta ${(extra.until ?? "hoy").replace(/\.$/, "")}. Lo pagas aquí: ${extra.url ?? ""}`,
     resto: extra.url
       ? `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: lo pagas aquí: ${extra.url}`
       : `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: puedes pagarlo por ${extra.method ?? "el mismo medio"} y enviarnos la captura.`,
@@ -2629,6 +2658,8 @@ export async function changeOrderIn(
 ) {
   const order = await lockOrder(tx, storeId, orderId)
   if (!NOT_SHIPPED.includes(order.state)) throw notShippedError(order)
+  // Lo que volvió a la tienda: con otro día, sale otra vez (como «Pasar a…»).
+  const wasBack = backOf(order.state, await tripEventsIn(tx, orderId))
   // Un cambio descuenta lo que vuelve del pedido entregado: se arma otra vez desde ese pedido.
   if (order.exchangeOfId)
     throw new StoreError(
@@ -2752,11 +2783,19 @@ export async function changeOrderIn(
     renewed && order.state === "por_pagar" && order.heldUntil && renewed > order.heldUntil
       ? renewed
       : null
-  // El link vigente era por el total de antes, o vencía antes que lo separado: ya no vale y se crea
-  // otro (el link, lo separado y el precio vencen juntos).
+  // Al recibir y por pagar: lo que adelanta sale otra vez de la regla con el total nuevo. Si ya no
+  // pide nada, sale como cualquiera que se paga al recibir.
+  const advanceCents =
+    order.state === "por_pagar" && order.advanceCents > 0 && onDelivery?.ok
+      ? onDelivery.advanceCents
+      : order.advanceCents
+  const noAdvance = order.advanceCents > 0 && advanceCents === 0
+  // El link vigente era por el total (o el adelanto) de antes, o vencía antes que lo separado: ya no
+  // vale y se crea otro (el link, lo separado y el precio vencen juntos).
   const linkGone =
     order.linkUrl !== null &&
     (totalCents !== order.totalCents ||
+      advanceCents !== order.advanceCents ||
       (heldUntil !== null && (order.linkExpiresAt === null || order.linkExpiresAt < heldUntil)))
   await tx
     .update(saleOrder)
@@ -2783,6 +2822,8 @@ export async function changeOrderIn(
       deliverOn: input.deliverOn,
       ...(linkGone ? { linkUrl: null, linkRef: null, linkExpiresAt: null, linkCents: null } : {}),
       ...(heldUntil ? { heldUntil } : {}),
+      ...(advanceCents !== order.advanceCents ? { advanceCents } : {}),
+      ...(noAdvance ? { state: "por_salir" as const, heldUntil: null } : {}),
       ...unpackOf(order).set,
       updatedAt: now,
     })
@@ -2811,6 +2852,10 @@ export async function changeOrderIn(
   }
 
   const balance = await balanceIn(tx, { id: orderId, totalCents })
+  if (wasBack && input.deliverOn && input.deliverOn !== order.deliverOn)
+    await logEvent(tx, storeId, orderId, actorUserId, "reprogramado", {
+      dia: `${dayText(order.deliverOn)} → ${dayText(input.deliverOn)}`,
+    })
   await logEvent(tx, storeId, orderId, actorUserId, "cambiado", {
     cambios: changes,
     antes: order.totalCents,
@@ -2967,6 +3012,20 @@ export async function markMissed(
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     if (order.state !== "en_camino" && order.state !== "por_salir") throw stateError(order)
+    // Lo que ya vuelve (o ya volvió) a la tienda no se marca otra vez: se pasa a otro día o se anula.
+    const trail = await tripEventsIn(tx, orderId)
+    if (backOf(order.state, trail))
+      throw new StoreError(
+        409,
+        "ALREADY_BACK",
+        `El pedido ${pad(order.number)} ya vuelve a la tienda: si lo quiere otro día, «Pasar a…»; si no, anúlalo.`,
+      )
+    // El mismo viaje anotado otra vez ese día (para corregir el motivo, o un doble toque) no es otro
+    // viaje: no deja otro cargo. Lo es si después salió o se pasó a otro día.
+    const { timeZone, today } = await storeClockIn(tx, storeId)
+    const lastTrip = trail.findLast((e) => e.action !== "en_tienda")
+    const repeat =
+      lastTrip?.action === "no_entregado" && dayIn(timeZone, lastTrip.createdAt) === today
     const motive = input.motive ?? "no_estaba"
     const back = motive !== "no_estaba"
     if (back && order.deliveryType === "ParcelService")
@@ -2979,8 +3038,9 @@ export async function markMissed(
     const move = back ? { set: {}, detail: {} } : await movedTo(tx, order, person.userId, input)
     // Volvió a la tienda (o va a volver): hay que dárselo otra vez a quien lo lleve.
     const unpack = unpackOf(order)
+    // Lo que vuelve queda sin día: sale otra vez el que elija una persona («Pasar a…»).
     await setState(tx, order, "por_salir", {
-      ...(back ? {} : { deliverOn: input.deliverOn! }),
+      deliverOn: back ? null : input.deliverOn!,
       ...move.set,
       ...unpack.set,
     })
@@ -2989,7 +3049,7 @@ export async function markMissed(
       : null
     // Dinero: si la regla de la tienda dice que el viaje lo paga la clienta, queda como cargo del
     // pedido, con este «No se entregó» (antes de anotarlo: la primera vez cuenta lo de antes).
-    const tripCents = await tripChargeOf(tx, order)
+    const tripCents = repeat ? 0 : await tripChargeOf(tx, order)
     const [missed] = await tx
       .insert(orderEvent)
       .values({
@@ -3003,6 +3063,7 @@ export async function markMissed(
           ...(back ? { vuelve: true } : { dia: dayText(input.deliverOn!) }),
           ...(input.said ? { dijo: input.said } : {}),
           ...(tripCents > 0 ? { cargo: tripCents } : {}),
+          ...(repeat ? { repite: true } : {}),
           ...move.detail,
           ...unpack.detail,
         },
@@ -3021,7 +3082,7 @@ export async function markMissed(
           : ""
       const text = back
         ? `${n}, ${courierName ?? "nuestro repartidor"} no pudo dejarte tu pedido ${pad(order.number)} y vuelve a la tienda. ¿Lo quieres otro día? Dime cuándo y te lo llevamos.${trip}`
-        : `No te encontramos, ${n}. Te llevamos tu pedido ${pad(order.number)} ${dayWords(input.deliverOn!, await todayIn(tx, storeId))}.${trip}`
+        : `No te encontramos, ${n}. Te llevamos tu pedido ${pad(order.number)} ${dayWords(input.deliverOn!, today)}.${trip}`
       await notifyCustomer(tx, order, person.userId, currency, "no_entregado", { text })
     }
     return orderDetailIn(tx, storeId, orderId)
@@ -3075,6 +3136,24 @@ export async function setPaysWith(
     })
     return orderDetailIn(tx, storeId, orderId)
   })
+}
+
+/** Lo de la historia que dice si un pedido salió, no se entregó o volvió a la tienda, en orden. */
+async function tripEventsIn(tx: Db, orderId: string) {
+  return tx
+    .select({
+      action: orderEvent.action,
+      detail: orderEvent.detail,
+      createdAt: orderEvent.createdAt,
+    })
+    .from(orderEvent)
+    .where(
+      and(
+        eq(orderEvent.orderId, orderId),
+        inArray(orderEvent.action, ["salio", "no_entregado", "reprogramado", "en_tienda"]),
+      ),
+    )
+    .orderBy(asc(orderEvent.seq))
 }
 
 /** «Pasar a…»: otro día de entrega, sin anular nada. */
@@ -3574,13 +3653,18 @@ export async function createPaymentLinkWith(
       })
       .where(eq(saleOrder.id, orderId))
     await logEvent(tx, storeId, orderId, actorUserId, "link", { proveedor: connection.provider })
-    await notifyCustomer(tx, current, actorUserId, currency, "link", { url: link.url })
+    await notifyCustomer(tx, current, actorUserId, currency, "link", {
+      url: link.url,
+      linkCents: amountCents,
+    })
     return { url: link.url }
   })
 }
 
 /** Por cuánto es el link de un pedido por pagar: su total, o lo que adelanta si se paga al recibir. */
-export function advanceDue(order: Pick<OrderRow, "paymentCollection" | "advanceCents" | "totalCents">) {
+export function advanceDue(
+  order: Pick<OrderRow, "paymentCollection" | "advanceCents" | "totalCents">,
+) {
   return order.paymentCollection === "al_recibir" && order.advanceCents > 0
     ? Math.min(order.advanceCents, order.totalCents)
     : order.totalCents

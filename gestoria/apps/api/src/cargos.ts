@@ -39,11 +39,18 @@ export async function tripChargeOf(
   const rule = shop?.failedTrip ?? "primera_tienda"
   if (rule === "tienda") return 0
   if (rule === "primera_tienda") {
-    // La primera vez que este pedido no se entrega, el viaje lo asume la tienda.
+    // La primera vez que este pedido no se entrega, el viaje lo asume la tienda. El mismo viaje
+    // anotado otra vez (`repite`) no cuenta.
     const [before] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(orderEvent)
-      .where(and(eq(orderEvent.orderId, order.id), eq(orderEvent.action, "no_entregado")))
+      .where(
+        and(
+          eq(orderEvent.orderId, order.id),
+          eq(orderEvent.action, "no_entregado"),
+          sql`not (${orderEvent.detail} ? 'repite')`,
+        ),
+      )
     if (Number(before?.n ?? 0) === 0) return 0
   }
   return order.deliveryListCents
