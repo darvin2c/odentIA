@@ -138,6 +138,13 @@ import {
   receiveAccountEvent,
   syncAccountCopy,
 } from "./cuenta.js"
+import {
+  lookupTaxId,
+  setStoreData,
+  storeDataInput,
+  storeProfile,
+  taxLookupLimit,
+} from "./datos-tienda.js"
 import { dayQuery, dispatchBoard, dispatchCount } from "./despachos.js"
 import {
   applyLimaTemplate,
@@ -166,9 +173,7 @@ import {
   type ImageChange,
   imageKindOf,
   saveStoreBrand,
-  setStoreData,
   storeBrand,
-  storeDataInput,
   storeImageContent,
 } from "./marca.js"
 import {
@@ -185,6 +190,7 @@ import {
   videoInput,
   videoPatch,
 } from "./medios.js"
+import type { TaxRegistry } from "./padron.js"
 import {
   connectInput,
   connectWithKeys,
@@ -377,6 +383,8 @@ export interface AppDeps {
   photosCapPerDay?: number
   /** Los topes de la vitrina pública por minuto (por IP y por tienda); las pruebas los bajan. */
   showcaseLimits?: { perIp: number; perStore: number }
+  /** El padrón del RUC (Datos de la tienda); sin él, la razón social se escribe a mano. */
+  taxRegistry?: TaxRegistry | null
 }
 
 type Env = { Variables: { person: Person } }
@@ -765,13 +773,35 @@ export function createApp(deps: AppDeps) {
     })
   })
 
-  // Configuración › Datos de la tienda y Tu marca (lienzo «gestorIA como odentIA», tablero 10).
+  // Configuración › Datos de la tienda (lienzo aprobado el 28 nov).
   app.patch("/api/tiendas/:id/datos", async (c) => {
     const input = await bodyOf(c, storeDataInput)
     return c.json({
       store: await setStoreData(deps.appDb, c.get("person"), c.req.param("id"), input),
     })
   })
+  app.get("/api/stores/:id/profile", async (c) =>
+    c.json({
+      profile: await storeProfile(deps.appDb, c.get("person"), c.req.param("id"), {
+        taxRegistry: Boolean(deps.taxRegistry),
+      }),
+    }),
+  )
+  const taxLookups = taxLookupLimit()
+  app.get("/api/stores/:id/tax-lookup", async (c) =>
+    c.json({
+      record: await lookupTaxId(
+        deps.appDb,
+        deps.taxRegistry ?? null,
+        taxLookups,
+        c.get("person"),
+        c.req.param("id"),
+        (c.req.query("taxId") ?? "").slice(0, 20),
+      ),
+    }),
+  )
+
+  // Tu marca (lienzo «gestorIA como odentIA», tablero 10).
   app.get("/api/tiendas/:id/marca", async (c) =>
     c.json({ brand: await storeBrand(deps.appDb, c.get("person"), c.req.param("id")) }),
   )

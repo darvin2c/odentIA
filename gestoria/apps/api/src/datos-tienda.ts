@@ -1,0 +1,454 @@
+import {
+  bulkLoadItem,
+  type Db,
+  product,
+  saleOrder,
+  store,
+  storeAgent,
+  storeCourier,
+  storeDeliveryMethod,
+  storeEvent,
+  storePaymentMethod,
+  TAX_REGIMES,
+} from "@gestoria/db"
+import { and, asc, count, eq, inArray, isNotNull, sql } from "drizzle-orm"
+import { z } from "zod"
+import { noteStoreAccount, noteStoreTeam } from "./acuerdo.js"
+import type { Person } from "./cuenta.js"
+import {
+  cleanRuc,
+  isRucRegime,
+  ORDER_PREFIX_PATTERN,
+  ORDER_PREFIX_PROBLEM,
+  rucProblem,
+  SOCIAL_PROBLEM,
+  socialHandle,
+  suggestedPrefix,
+  TAX_COUNTRY,
+} from "./datos-reglas.js"
+import { fractionDigits } from "./dinero.js"
+import { isTimeZone } from "./hora.js"
+import { createRateLimit } from "./limite.js"
+import { RegistryUnavailable, type TaxRegistry } from "./padron.js"
+import { lockOrderNumbers, nextNumber } from "./pedidos.js"
+import { can } from "./permisos.js"
+import { hoursWords } from "./sofi/opciones.js"
+import { inStore, isCurrency, StoreError, storeSummary } from "./tiendas.js"
+
+/**
+ * Configuración › Datos de la tienda (lienzo aprobado el 28 nov 2026): quién es la tienda (nombre,
+ * país y hora; ADR 0222), sus impuestos (RUC y régimen, opcionales), su moneda, cómo la encuentran
+ * y las letras del número de pedido. Una sola operación para guardar, con sus reglas aquí y no en
+ * la pantalla:
+ *
+ * - La moneda se cambia solo mientras la tienda no tenga ventas (los pedidos de prueba no
+ *   cuentan). No convierte nada: cada precio conserva su cifra, así que con precios o envíos ya
+ *   puestos no se pasa a una moneda con otros decimales.
+ * - El RUC se revisa con su dígito de control; Nuevo RUS es solo de personas naturales; los
+ *   impuestos son solo de las tiendas de Perú.
+ * - Lo que cambia no reescribe los pedidos hechos: cada uno guarda su moneda, su régimen y sus
+ *   letras desde que nace (`sale_order_stamp`, en la base).
+ *
+ * La ve y la cambia quien tiene `configuracion`; soporte de gestorIA solo la mira. Sofi y Argos no
+ * la cambian (la base se lo niega).
+ */
+
+const country = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{2}$/, "Elige un país de la lista")
+  .nullable()
+
+/** Un texto opcional: vacío es «sin poner». */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Máximo ${max} caracteres`)
+    .transform((value) => value || null)
+    .nullable()
+
+/** Un texto opcional con su forma: vacío es «sin poner»; lo demás pasa por `read`. */
+const shaped = (read: (value: string) => string | undefined, problem: string) =>
+  z
+    .string()
+    .trim()
+    .max(300, problem)
+    .transform((value, ctx) => {
+      if (!value) return null
+      const result = read(value)
+      if (result !== undefined) return result
+      ctx.addIssue({ code: "custom", message: problem })
+      return z.NEVER
+    })
+    .nullable()
+
+const social = shaped((value) => socialHandle(value) ?? undefined, SOCIAL_PROBLEM)
+
+const emailShape = z.email().max(254)
+
+/**
+ * Lo que se guarda. El nombre, el país y la hora van siempre; lo demás, solo si cambia (lo que no
+ * viene no se toca).
+ */
+export const storeDataInput = z.object({
+  name: z.string().trim().min(1, "Escribe el nombre de tu tienda").max(80, "Máximo 80 caracteres"),
+  country,
+  timeZone: z.string().trim().refine(isTimeZone, "Elige una hora de la lista"),
+  currency: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine(isCurrency, "Elige una moneda de la lista")
+    .optional(),
+  taxRegime: z.enum(TAX_REGIMES, { error: "Elige tu régimen de la lista" }).nullable().optional(),
+  taxId: z
+    .string()
+    .max(20, "Un RUC tiene 11 cifras")
+    .transform((value) => cleanRuc(value) || null)
+    .nullable()
+    .optional(),
+  legalName: optionalText(160).optional(),
+  fiscalAddress: optionalText(250).optional(),
+  contactWhatsapp: shaped(
+    (value) => (/^\+[1-9]\d{6,14}$/.test(value) ? value : undefined),
+    "Escribe tu WhatsApp con su código de país, como +51 912 345 678",
+  ).optional(),
+  contactEmail: shaped(
+    (value) => (emailShape.safeParse(value).success ? value : undefined),
+    "Ese correo no parece completo. Ejemplo: ventas@mitienda.pe",
+  ).optional(),
+  socialInstagram: social.optional(),
+  socialTiktok: social.optional(),
+  socialFacebook: social.optional(),
+  orderPrefix: shaped((value) => {
+    const letters = value.toUpperCase()
+    return ORDER_PREFIX_PATTERN.test(letters) ? letters : undefined
+  }, ORDER_PREFIX_PROBLEM).optional(),
+})
+
+export type StoreDataInput = z.infer<typeof storeDataInput>
+
+/** Las columnas de la tienda que se guardan aquí. */
+const DATA_COLUMNS = {
+  name: store.name,
+  country: store.country,
+  timeZone: store.timeZone,
+  currency: store.currency,
+  taxRegime: store.taxRegime,
+  taxId: store.taxId,
+  legalName: store.legalName,
+  fiscalAddress: store.fiscalAddress,
+  contactWhatsapp: store.contactWhatsapp,
+  contactEmail: store.contactEmail,
+  socialInstagram: store.socialInstagram,
+  socialTiktok: store.socialTiktok,
+  socialFacebook: store.socialFacebook,
+  orderPrefix: store.orderPrefix,
+}
+
+const TAX_KEYS = ["taxRegime", "taxId", "legalName", "fiscalAddress"] as const
+
+function invalid(field: string, message: string): StoreError {
+  return new StoreError(400, "VALIDATION_ERROR", message, { [field]: message })
+}
+
+type TaxData = {
+  taxRegime: (typeof TAX_REGIMES)[number] | null
+  taxId: string | null
+  legalName: string | null
+  fiscalAddress: string | null
+}
+
+/**
+ * Los impuestos que quedan: lo guardado con lo que cambia, revisado. Sin un régimen de SUNAT no
+ * se guarda RUC ni sus datos.
+ */
+function taxAfter(before: TaxData, patch: StoreDataInput, country: string | null): TaxData {
+  const pick = <K extends keyof TaxData>(key: K): TaxData[K] =>
+    (patch[key] === undefined ? before[key] : patch[key]) as TaxData[K]
+  const regime = pick("taxRegime")
+  if (regime && country !== TAX_COUNTRY)
+    throw invalid("taxRegime", "Por ahora gestorIA separa impuestos solo en las tiendas de Perú")
+  if (!isRucRegime(regime)) {
+    if (patch.taxId && regime === null)
+      throw invalid("taxRegime", "Elige tu régimen: con él se sabe si se separa el IGV")
+    return { taxRegime: regime, taxId: null, legalName: null, fiscalAddress: null }
+  }
+  const taxId = pick("taxId")
+  if (!taxId) throw invalid("taxId", "Escribe tu RUC o elige «Todavía no tengo RUC»")
+  const problem = rucProblem(taxId)
+  if (problem) throw invalid("taxId", problem)
+  if (regime === "rus" && !taxId.startsWith("10"))
+    throw invalid("taxRegime", "Una empresa (RUC 20) no puede estar en Nuevo RUS")
+  // La razón social y la dirección son de ese RUC: con otro, no se arrastran las del anterior.
+  const kept = taxId === before.taxId
+  const own = (key: "legalName" | "fiscalAddress") =>
+    patch[key] === undefined ? (kept ? before[key] : null) : patch[key]
+  return {
+    taxRegime: regime,
+    taxId,
+    legalName: own("legalName"),
+    fiscalAddress: own("fiscalAddress"),
+  }
+}
+
+/**
+ * Las ventas de la tienda: los pedidos de clientas que no se anularon, o que tienen un pago
+ * confirmado. Los de prueba no cuentan. Con una sola, la moneda queda fija.
+ */
+async function salesIn(tx: Db, storeId: string): Promise<number> {
+  const [row] = await tx
+    .select({ n: count() })
+    .from(saleOrder)
+    .where(
+      and(
+        eq(saleOrder.storeId, storeId),
+        eq(saleOrder.test, false),
+        sql`(${saleOrder.state} <> 'anulado' or exists (select 1 from order_payment p
+          where p.order_id = ${saleOrder.id} and p.status = 'confirmado'))`,
+      ),
+    )
+  return row?.n ?? 0
+}
+
+/**
+ * Si la tienda ya tiene importes escritos (productos, envíos, lo que paga a un repartidor o el
+ * monto con que Sofi pasa el chat): al cambiar a una moneda con otros decimales, esas cifras
+ * cambiarían.
+ */
+async function hasAmountsIn(tx: Db, storeId: string): Promise<boolean> {
+  const [row] = await tx.execute<{ amounts: boolean }>(sql`select (
+    exists (select 1 from ${product} where ${product.storeId} = ${storeId})
+    or exists (select 1 from ${bulkLoadItem} where ${bulkLoadItem.storeId} = ${storeId}
+      and ${bulkLoadItem.listPriceCents} is not null)
+    or exists (select 1 from ${storeDeliveryMethod} where ${storeDeliveryMethod.storeId} = ${storeId}
+      and (${storeDeliveryMethod.priceCents} is not null
+        or ${storeDeliveryMethod.maxDiscountCents} is not null
+        or ${storeDeliveryMethod.freeFromCents} is not null
+        or ${storeDeliveryMethod.freightCents} is not null
+        or jsonb_array_length(${storeDeliveryMethod.zones}) > 0))
+    or exists (select 1 from ${storeCourier} where ${storeCourier.storeId} = ${storeId}
+      and ${storeCourier.payCents} is not null)
+    or exists (select 1 from ${storeAgent} where ${storeAgent.storeId} = ${storeId}
+      and ${storeAgent.handoffOverCents} is not null)
+  ) as amounts`)
+  return row?.amounts === true
+}
+
+export const CURRENCY_LOCKED =
+  "Ya tienes ventas: la moneda queda fija. Cambiarla mezclaría tus ventas en dos monedas."
+export const CURRENCY_DECIMALS =
+  "Esa moneda usa otra cantidad de decimales y tus cifras cambiarían. Con precios o envíos ya puestos no se puede."
+
+export async function setStoreData(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: StoreDataInput,
+) {
+  await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+    const [seen] = await tx
+      .select({ currency: store.currency })
+      .from(store)
+      .where(eq(store.id, storeId))
+    if (!seen) throw new StoreError(404, "NOT_FOUND", "No encontramos esa tienda en tu cuenta")
+    // Un pedido que nace a la vez espera su turno: o se cuenta como venta, o nace ya con la nueva.
+    if (input.currency && input.currency !== seen.currency) await lockOrderNumbers(tx, storeId)
+    const [before] = await tx
+      .select(DATA_COLUMNS)
+      .from(store)
+      .where(eq(store.id, storeId))
+      .for("no key update")
+    if (!before) throw new StoreError(404, "NOT_FOUND", "No encontramos esa tienda en tu cuenta")
+    const touchesTax = TAX_KEYS.some((key) => input[key] !== undefined)
+    const next = {
+      ...before,
+      ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)),
+      ...(touchesTax ? taxAfter(before, input, input.country) : {}),
+    } as typeof before
+    if (next.currency !== before.currency) {
+      if ((await salesIn(tx, storeId)) > 0)
+        throw new StoreError(409, "CURRENCY_LOCKED", CURRENCY_LOCKED, { currency: CURRENCY_LOCKED })
+      if (
+        fractionDigits(next.currency) !== fractionDigits(before.currency) &&
+        (await hasAmountsIn(tx, storeId))
+      )
+        throw new StoreError(409, "CURRENCY_DECIMALS", CURRENCY_DECIMALS, {
+          currency: CURRENCY_DECIMALS,
+        })
+    }
+    const changed = (Object.keys(DATA_COLUMNS) as Array<keyof typeof before>).filter(
+      (key) => before[key] !== next[key],
+    )
+    if (changed.length === 0) return
+    await tx
+      .update(store)
+      .set(Object.fromEntries(changed.map((key) => [key, next[key]])))
+      .where(eq(store.id, storeId))
+    await tx.insert(storeEvent).values({
+      storeId,
+      actorUserId: person.userId,
+      action: "configuracion.tienda",
+      subject: "Datos de la tienda",
+      detail: Object.fromEntries(
+        changed.map((key) => [key, { antes: before[key], ahora: next[key] }]),
+      ),
+    })
+    // La administración cobra con el nombre y el país; el selector de las clínicas, con el nombre.
+    if (changed.includes("name") || changed.includes("country")) await noteStoreAccount(tx, storeId)
+    if (changed.includes("name")) await noteStoreTeam(tx, storeId)
+  })
+  return storeSummary(appDb, person, storeId)
+}
+
+/**
+ * Lo que muestra Datos de la tienda: lo guardado, lo que hace falta saber para cambiarlo (las
+ * ventas, los precios) y lo que vive en otras partes y aquí solo se ve (el recojo en tienda, en
+ * Entregas; el horario del equipo, en Sofi). Quien tiene `configuracion`, y soporte, que solo
+ * mira y no ve lo de Sofi.
+ */
+export async function storeProfile(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  options: { taxRegistry: boolean },
+) {
+  return inStore(appDb, person, storeId, "tienda.ver", async (tx, seat) => {
+    const edits = can(seat, "configuracion")
+    if (!edits && seat !== "support")
+      throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
+    const [data] = await tx.select(DATA_COLUMNS).from(store).where(eq(store.id, storeId))
+    if (!data) throw new StoreError(404, "NOT_FOUND", "No encontramos esa tienda en tu cuenta")
+    const [tests] = await tx
+      .select({ n: count() })
+      .from(saleOrder)
+      .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.test, true)))
+    const [products] = await tx
+      .select({ n: count() })
+      .from(product)
+      .where(eq(product.storeId, storeId))
+    const [example] = await tx
+      .select({ name: product.name, priceCents: product.listPriceCents })
+      .from(product)
+      .where(
+        and(eq(product.storeId, storeId), sql`${product.status} is distinct from 'no_se_vende'`),
+      )
+      .orderBy(asc(product.createdAt), asc(product.id))
+      .limit(1)
+    const pickups = await tx
+      .select({
+        name: storeDeliveryMethod.name,
+        details: storeDeliveryMethod.details,
+        openingHours: storeDeliveryMethod.openingHours,
+      })
+      .from(storeDeliveryMethod)
+      .where(
+        and(
+          eq(storeDeliveryMethod.storeId, storeId),
+          eq(storeDeliveryMethod.type, "OnSitePickup"),
+          eq(storeDeliveryMethod.isActive, true),
+        ),
+      )
+      .orderBy(asc(storeDeliveryMethod.createdAt))
+    // Yape y Plin cobran en soles: se avisa al elegir otra moneda.
+    const [wallets] = await tx
+      .select({ n: count() })
+      .from(storePaymentMethod)
+      .where(
+        and(
+          eq(storePaymentMethod.storeId, storeId),
+          eq(storePaymentMethod.isActive, true),
+          inArray(storePaymentMethod.kind, ["yape", "plin"]),
+        ),
+      )
+    const [agent] = edits
+      ? await tx
+          .select({ teamHours: storeAgent.teamHours })
+          .from(storeAgent)
+          .where(and(eq(storeAgent.storeId, storeId), isNotNull(storeAgent.teamHours)))
+      : []
+    const { name, country, timeZone, currency, orderPrefix } = data
+    return {
+      name,
+      country,
+      timeZone,
+      currency,
+      tax: {
+        regime: data.taxRegime,
+        taxId: data.taxId,
+        legalName: data.legalName,
+        fiscalAddress: data.fiscalAddress,
+      },
+      contact: {
+        whatsapp: data.contactWhatsapp,
+        email: data.contactEmail,
+        instagram: data.socialInstagram,
+        tiktok: data.socialTiktok,
+        facebook: data.socialFacebook,
+      },
+      orderPrefix,
+      suggestedPrefix: suggestedPrefix(name),
+      /** El número que llevará su próximo pedido: las letras no reinician la cuenta. */
+      nextNumber: await nextNumber(tx, storeId, false, { lock: false }),
+      sales: await salesIn(tx, storeId),
+      testOrders: tests?.n ?? 0,
+      products: products?.n ?? 0,
+      hasAmounts: await hasAmountsIn(tx, storeId),
+      wallets: (wallets?.n ?? 0) > 0,
+      example: example ?? null,
+      pickups,
+      /** El horario del equipo, como lo dice Sofi; null: no lo puso (o soporte, que no la mira). */
+      hours: agent?.teamHours ? hoursWords(agent.teamHours) : null,
+      /** Si se puede traer la razón social de SUNAT con el RUC. */
+      taxLookup: edits && options.taxRegistry,
+    }
+  })
+}
+
+/** Lo que una tienda puede mirar en el padrón en una hora: cada consulta sale de un cupo pagado. */
+export const TAX_LOOKUPS_PER_HOUR = 15
+
+export function taxLookupLimit() {
+  return createRateLimit({ max: TAX_LOOKUPS_PER_HOUR, windowMs: 3_600_000 })
+}
+
+/**
+ * La razón social y la dirección con que figura un RUC, para proponerlas. No guarda nada. La pide
+ * quien configura la tienda.
+ */
+export async function lookupTaxId(
+  appDb: Db,
+  registry: TaxRegistry | null,
+  limit: ReturnType<typeof taxLookupLimit>,
+  person: Person,
+  storeId: string,
+  raw: string,
+) {
+  const taxId = cleanRuc(raw)
+  // El permiso se comprueba antes de gastar una consulta; la llamada va fuera de la transacción.
+  await inStore(appDb, person, storeId, "configuracion", async () => {})
+  if (!registry)
+    throw new StoreError(404, "NOT_AVAILABLE", "La consulta a SUNAT no está disponible")
+  const problem = rucProblem(taxId)
+  if (!taxId || problem) throw invalid("taxId", problem ?? "Escribe tu RUC")
+  if (!limit.hit(storeId))
+    throw new StoreError(
+      429,
+      "TOO_MANY",
+      "Ya miraste muchos RUC. Escribe tu razón social y tu dirección, o prueba en una hora.",
+    )
+  try {
+    const record = await registry.lookup(taxId)
+    return record ? { found: true as const, taxId, ...record } : { found: false as const, taxId }
+  } catch (error) {
+    if (!(error instanceof RegistryUnavailable)) throw error
+    console.warn(`gestoria-api: ${error.message}`)
+    throw new StoreError(
+      502,
+      "REGISTRY_UNAVAILABLE",
+      "No pudimos consultar SUNAT ahora. Escribe tu razón social y tu dirección.",
+    )
+  }
+}

@@ -112,6 +112,11 @@ const schema = z.object({
    */
   GESTORIA_FOTOS_MODEL: z.string().trim().default(""),
   GESTORIA_FOTOS_TOPE_DIA: z.coerce.number().int().min(0).max(100_000).default(200),
+  /**
+   * La consulta del RUC en Datos de la tienda (la razón social y la dirección con que figura en
+   * SUNAT), con la clave de decolecta. Vacía: no se ofrece y se escriben a mano.
+   */
+  GESTORIA_DECOLECTA_TOKEN: z.string().trim().default(""),
 })
 
 export type Env = z.infer<typeof schema>

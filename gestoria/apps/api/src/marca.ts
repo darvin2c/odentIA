@@ -10,17 +10,13 @@ import {
 } from "@gestoria/db"
 import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
-import { noteStoreAccount, noteStoreTeam } from "./acuerdo.js"
 import { imageType } from "./catalogo.js"
 import type { Person } from "./cuenta.js"
-import { isTimeZone } from "./hora.js"
-import { inStore, StoreError, storeSummary } from "./tiendas.js"
+import { inStore, StoreError } from "./tiendas.js"
 
 /**
- * Configuración › Datos de la tienda y Tu marca (lienzo «gestorIA como odentIA», tablero 10).
+ * Tu marca (lienzo «gestorIA como odentIA», tablero 10); Datos de la tienda va en `datos-tienda.ts`.
  *
- * - Datos de la tienda: el nombre, el país y la hora de la tienda (ADR 0222). La moneda queda fija
- *   desde que se creó (decisión 9). Un cambio de nombre o de país se le avisa a la administración.
  * - Tu marca, el kit básico de la tienda: el nombre que ve el cliente, el color de marca (cualquier
  *   color vale: los tonos legibles se calculan al mostrarlo, ADR 0162), el logo, la foto de
  *   portada y el nombre del link. Lo usa la app del equipo (su color) y, más adelante, el catálogo.
@@ -28,52 +24,6 @@ import { inStore, StoreError, storeSummary } from "./tiendas.js"
  * Lo ve todo el equipo (`tienda.ver`, el color pinta su app); lo cambia quien tiene
  * `configuracion`. Cada cambio queda en el registro de la tienda con quién lo hizo.
  */
-
-const country = z
-  .string()
-  .trim()
-  .toUpperCase()
-  .regex(/^[A-Z]{2}$/, "Elige un país de la lista")
-  .nullable()
-
-export const storeDataInput = z.object({
-  name: z.string().trim().min(1, "Escribe el nombre de tu tienda").max(80, "Máximo 80 caracteres"),
-  country,
-  timeZone: z.string().trim().refine(isTimeZone, "Elige una hora de la lista"),
-})
-
-export async function setStoreData(
-  appDb: Db,
-  person: Person,
-  storeId: string,
-  input: z.infer<typeof storeDataInput>,
-) {
-  await inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    const [before] = await tx
-      .select({ name: store.name, country: store.country, timeZone: store.timeZone })
-      .from(store)
-      .where(eq(store.id, storeId))
-    if (!before) throw new StoreError(404, "NOT_FOUND", "No encontramos esa tienda en tu cuenta")
-    const changed = (Object.keys(input) as Array<keyof typeof input>).filter(
-      (key) => before[key] !== input[key],
-    )
-    if (changed.length === 0) return
-    await tx.update(store).set(input).where(eq(store.id, storeId))
-    await tx.insert(storeEvent).values({
-      storeId,
-      actorUserId: person.userId,
-      action: "configuracion.tienda",
-      subject: "Datos de la tienda",
-      detail: Object.fromEntries(
-        changed.map((key) => [key, { antes: before[key], ahora: input[key] }]),
-      ),
-    })
-    // La administración cobra con el nombre y el país; el selector de las clínicas, con el nombre.
-    if (changed.includes("name") || changed.includes("country")) await noteStoreAccount(tx, storeId)
-    if (changed.includes("name")) await noteStoreTeam(tx, storeId)
-  })
-  return storeSummary(appDb, person, storeId)
-}
 
 /**
  * Los nombres que no puede tomar una tienda (tablero 21): los de gestorIA y los que se usan para
