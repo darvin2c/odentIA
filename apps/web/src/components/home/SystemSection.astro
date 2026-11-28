@@ -1,6 +1,7 @@
 ---
 // 06 · El sistema: los módulos donde trabajan los agentes, cada uno con su página. Lo del día a día que
 // no tiene página propia (Inicio, la app instalable con avisos y la Ayuda) lo responden las preguntas.
+import { inventoryHref } from "../../lib/site"
 ---
 <section class="wrap hs-sys">
   <div class="sr hs-head">
@@ -9,7 +10,7 @@
     <p class="lead d-only">No es un chatbot pegado a otro programa. La agenda, la historia, los presupuestos y la caja están donde trabajan tus agentes, así que nadie copia datos de un programa a otro.</p>
   </div>
   <div class="bento">
-    <a class="card tile" href="/agenda-odontologica">
+    <a class="card tile wide" href="/agenda-odontologica">
       <div class="tv tv-agenda" aria-hidden="true">
         <span class="r2" style="background:#d9eff5"></span><span></span><span style="background:#0e7490"></span><span></span><span style="background:#d9eff5"></span>
         <span></span><span style="background:#d9eff5"></span><span></span><span style="background:#4fc3d7"></span>
@@ -35,7 +36,13 @@
       <div class="tv tv-bars" aria-hidden="true">
         <span style="height:40%"></span><span style="height:62%"></span><span style="height:52%"></span><span style="height:80%;background:#4fc3d7"></span><span style="height:96%;background:#0e7490"></span>
       </div>
-      <div><strong>Caja, inventario y reportes</strong><p class="d-only">Cobros, gastos, comisiones y materiales que se descuentan solos, sin armar planillas.</p><span class="m-only">Sin planillas</span></div>
+      <div><strong>Caja y cobros</strong><p class="d-only">Cobros, gastos, comisiones y reportes, sin armar planillas.</p><span class="m-only">Sin planillas</span></div>
+    </a>
+    <a class="card tile" href={inventoryHref}>
+      <div class="tv tv-stock" aria-hidden="true">
+        <span><i style="width:72%"></i></span><span><i style="width:46%;background:#0e7490"></i></span><span><i style="width:88%"></i></span>
+      </div>
+      <div><strong>Inventario</strong><p class="d-only">Lotes, vencimientos y compras por sede. Los materiales salen al firmar la atención.</p><span class="m-only">Lotes y compras</span></div>
     </a>
     <a class="card tile" href="/portal-del-paciente">
       <div class="tv tv-link" aria-hidden="true">

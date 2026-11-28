@@ -68,6 +68,13 @@ export type NavLink = { href: string; label: string }
 /** Una fila de un menú desplegable: una línea de lo que hay y, en los agentes, su color (sobre claro). */
 export type MenuItem = NavLink & { text: string; color?: string }
 
+/** La página del inventario de cada web: la usan el menú, el pie, los enlaces y `PAGES.inventario`. */
+export const inventoryHref = ofProduct({
+  dental: "/inventario-dental",
+  medical: "/inventario-medico",
+  optical: "/inventario-para-opticas",
+})
+
 /** Un menú desplegable de la cabecera; `all` lleva a la página que reúne todo (`short`, en el teléfono). */
 export type NavMenu = { items: MenuItem[]; all?: NavLink & { short: string }; columns?: 1 | 2 }
 
@@ -116,6 +123,7 @@ const systemMenu: NavMenu = ofProduct<NavMenu>({
       { href: "/presupuestos-dentales", label: "Presupuestos", text: "Opciones claras con los precios de tu tarifario." },
       { href: "/agenda-odontologica", label: "Agenda", text: "Por odontólogo y unidad dental, con recordatorios solos." },
       { href: "/caja-y-cobros", label: "Caja y cobros", text: "Cobros, adelantos y el cierre de caja con su hoja." },
+      { href: inventoryHref, label: "Inventario", text: "Lotes, vencimientos y compras por sede." },
       { href: "/reportes", label: "Reportes con Argos", text: "Lo que te deja el mes, y pregúntale lo que quieras saber." },
       { href: "/portal-del-paciente", label: "Su enlace", text: "Tu paciente reserva y ve su cita y sus papeles." },
       { href: "/varias-sedes", label: "Varias sedes", text: "Cada sede con su agenda y su caja; tú lo ves todo junto." },
@@ -131,6 +139,7 @@ const systemMenu: NavMenu = ofProduct<NavMenu>({
       { href: "/receta-y-descanso-medico", label: "Receta y descanso médico", text: "Avisa embarazo y alergias; el descanso, firmado y numerado." },
       { href: "/agenda-medica", label: "Agenda y controles", text: "Por sala y por médico, con controles que se repiten." },
       { href: "/caja-y-cobros", label: "Caja y varias sedes", text: "Cada consulta cobrada, en cada sede." },
+      { href: inventoryHref, label: "Inventario", text: "Lotes, vencimientos y compras por sede." },
       { href: "/reportes", label: "Reportes con Argos", text: "Lo que te deja el mes, y pregúntale lo que quieras saber." },
       { href: "/portal-del-paciente", label: "Su enlace", text: "Tu paciente ve su cita, sus datos y sus papeles." },
       { href: "/seguridad", label: "Seguridad y datos de salud", text: "Cada rol ve solo lo suyo." },
@@ -142,7 +151,8 @@ const systemMenu: NavMenu = ofProduct<NavMenu>({
       { href: "/agenda-para-opticas", label: "Agenda y controles", text: "Por sala de examen y optómetra, con recordatorios y el control que se repite." },
       { href: "/historia-clinica-electronica", label: "Examen, receta e historia", text: "El examen de la vista en pantalla, la receta de lentes y las pruebas del ojo." },
       { href: "/pedidos-de-lentes", label: "Pedidos de lentes", text: "Vendes con adelanto y sigues cada pedido hasta entregarlo, con su aviso." },
-      { href: "/caja-y-cobros", label: "Caja, inventario y sedes", text: "Cobra el examen y lo que vendes; lo vendido sale del stock de la sede." },
+      { href: "/caja-y-cobros", label: "Caja y sedes", text: "Cobra el examen y lo que vendes, sede por sede." },
+      { href: inventoryHref, label: "Inventario", text: "Lotes, vencimientos y compras por sede." },
       { href: "/reportes", label: "Reportes con Argos", text: "Lo que te deja el mes, y pregúntale lo que quieras saber." },
       { href: "/portal-del-cliente", label: "Su enlace y portal", text: "Tu cliente cambia su cita sin llamar y tiene sus documentos en su portal." },
       { href: "/buscador", label: "Buscador", text: "Escribe un nombre o lo que buscas y llegas en un toque." },
@@ -197,6 +207,7 @@ export const footerGroups: { title: string; links: NavLink[] }[] = ofProduct({
         { href: "/buscador", label: "Buscador" },
         { href: "/presupuestos-dentales", label: "Presupuestos" },
         { href: "/caja-y-cobros", label: "Caja y cobros" },
+        { href: inventoryHref, label: "Inventario" },
         { href: "/portal-del-paciente", label: "Su enlace" },
         { href: "/reportes", label: "Reportes" },
         { href: "/varias-sedes", label: "Varias sedes" },
@@ -236,6 +247,7 @@ export const footerGroups: { title: string; links: NavLink[] }[] = ofProduct({
         { href: "/receta-y-descanso-medico", label: "Receta y descanso médico" },
         { href: "/agenda-medica", label: "Agenda y controles" },
         { href: "/caja-y-cobros", label: "Caja y varias sedes" },
+        { href: inventoryHref, label: "Inventario" },
         { href: "/reportes", label: "Reportes" },
         { href: "/portal-del-paciente", label: "Su enlace" },
       ],
@@ -267,7 +279,8 @@ export const footerGroups: { title: string; links: NavLink[] }[] = ofProduct({
         { href: "/agenda-para-opticas", label: "Agenda y controles" },
         { href: "/historia-clinica-electronica", label: "Examen, receta e historia" },
         { href: "/pedidos-de-lentes", label: "Pedidos de lentes" },
-        { href: "/caja-y-cobros", label: "Caja, inventario y sedes" },
+        { href: "/caja-y-cobros", label: "Caja y sedes" },
+        { href: inventoryHref, label: "Inventario" },
         { href: "/reportes", label: "Reportes" },
         { href: "/portal-del-cliente", label: "Su enlace y portal" },
         { href: "/buscador", label: "Buscador" },
