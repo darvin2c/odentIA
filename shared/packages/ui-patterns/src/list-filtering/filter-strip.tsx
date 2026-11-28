@@ -12,17 +12,21 @@ export interface FilterStripProps {
 }
 
 /**
- * El punto de cada tono, el color de su `Badge`. `outline` es un aro (su `Badge` no tiene relleno)
- * y `default` lleva un halo, para que no se confunda con `soft` en una fila de puntos.
+ * Los colores de cada tono, los de su `Badge`, para que una pantalla no los copie:
+ * - `dot`: lleno, para el punto de la tira, de una leyenda o el tramo de una barra (cuántas hay en
+ *   cada etapa). `outline` es un aro sobre un gris muy claro (su `Badge` no tiene relleno) y
+ *   `default` lleva un halo, para que no se confunda con `soft` en una fila de puntos.
+ * - `soft`: el fondo suave, para marcar una fila, una celda o una ficha de esa etapa.
+ * El color nunca es la única señal: el nombre de la etapa va escrito al lado.
  */
-const DOT: Record<FilterTone, string> = {
-  default: "bg-primary ring-2 ring-primary/30",
-  secondary: "bg-muted-foreground/50",
-  destructive: "bg-destructive",
-  outline: "border border-foreground/60",
-  soft: "bg-primary/60",
-  success: "bg-success",
-  warning: "bg-warning",
+export const FILTER_TONE_COLORS: Record<FilterTone, { dot: string; soft: string }> = {
+  default: { dot: "bg-primary ring-2 ring-primary/30", soft: "bg-primary-soft" },
+  secondary: { dot: "bg-muted-foreground/50", soft: "bg-secondary" },
+  destructive: { dot: "bg-destructive", soft: "bg-danger-soft" },
+  outline: { dot: "bg-foreground/10 ring-1 ring-inset ring-foreground/60", soft: "bg-muted/60" },
+  soft: { dot: "bg-primary/60", soft: "bg-primary-soft" },
+  success: { dot: "bg-success", soft: "bg-success-soft" },
+  warning: { dot: "bg-warning", soft: "bg-warning-soft" },
 }
 
 const CHIP =
@@ -88,7 +92,7 @@ export function FilterStrip({ filter, className }: FilterStripProps) {
                 {option.leading}
               </span>
             ) : option.tone ? (
-              <span aria-hidden className={cn("inline-block size-2 shrink-0 rounded-full", DOT[option.tone])} />
+              <span aria-hidden className={cn("inline-block size-2 shrink-0 rounded-full", FILTER_TONE_COLORS[option.tone].dot)} />
             ) : null}
             {option.label}{" "}
             {option.count !== undefined ? <b className="tabular-nums">{option.count}</b> : null}
