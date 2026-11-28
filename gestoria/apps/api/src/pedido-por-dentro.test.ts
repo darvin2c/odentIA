@@ -245,7 +245,8 @@ describe("el paso que se ve", () => {
     expect(stepOf({ ...facts, state: "por_salir", deliverOn: addDays(today, -2) }, today)).toBe(
       "preparando",
     )
-    expect(stepOf({ ...facts, state: "por_salir", deliverOn: null }, today)).toBe("pagado")
+    // Sin día sale apenas esté (Despachos lo muestra hoy).
+    expect(stepOf({ ...facts, state: "por_salir", deliverOn: null }, today)).toBe("preparando")
     expect(stepOf({ ...facts, state: "por_salir", packedAt: new Date() }, today)).toBe("por_salir")
     expect(stepOf({ ...facts, state: "por_salir", missed: true }, today)).toBe("no_entregado")
     // Volvió y su nuevo día llegó: hay que dárselo otra vez a quien lo lleva.
@@ -372,13 +373,10 @@ describe("lo que gestorIA hace sola", () => {
     expect(seen.courierName).toBe("Kevin")
     const events = seen.events as Json[]
     expect(events.filter((e) => e.action === "preparando")).toHaveLength(1)
-    expect(events.find((e) => e.action === "preparando")).toMatchObject({
-      actorName: "gestorIA",
-      detail: { repartidor: "Kevin", porque: "es el único repartidor de la tienda" },
-    })
+    expect(events.find((e) => e.action === "preparando")).toMatchObject({ actorName: "gestorIA" })
     expect(events.find((e) => e.action === "repartidor")).toMatchObject({
       actorName: "gestorIA",
-      detail: { solo: true },
+      detail: { repartidor: "Kevin", porque: "es el único repartidor de la tienda", solo: true },
     })
     expect((seen.path as Json[]).find((s) => s.step === "preparando")?.done).toMatchObject({
       actor: "gestoria",

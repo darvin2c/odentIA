@@ -15,7 +15,7 @@ import { similarIn } from "./clientes.js"
 import type { Person } from "./cuenta.js"
 import { dueOn } from "./despachos.js"
 import { startOfDay, storeClockIn } from "./hora.js"
-import { missedSql, stepSql } from "./pasos.js"
+import { missedSql, preparedKeySql, stepSql } from "./pasos.js"
 import { pad, paidWithoutStockIn } from "./pedidos.js"
 import { can, type StoreSeat } from "./permisos.js"
 import { setupIn } from "./primeros-pasos.js"
@@ -167,7 +167,7 @@ async function preparingToDo(
       coalesce(a.name, c.name) as courier, o.agency, o.slot_start, o.slot_end,
       o.deliver_on::text as deliver_on,
       exists (select 1 from order_event e where e.order_id = o.id
-        and e.auto_key = 'preparando:' || o.deliver_on::text) as looked
+        and e.auto_key = ${preparedKeySql("o")}) as looked
     from sale_order o
     left join store_courier c on c.id = o.courier_id
     left join account_copy a on a.user_id = c.user_id

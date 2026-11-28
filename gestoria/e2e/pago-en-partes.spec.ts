@@ -143,13 +143,13 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
   await noSideScroll(page)
   await shot(page, "pago-en-partes-falta-cobrar-escritorio")
 
-  // La lista dice la misma cifra. El paso es «Pagado» (tiene un pago confirmado y todavía no es su
-  // día) y lo que falta va aparte: nunca «Pagado» sin un pago confirmado.
+  // La lista dice la misma cifra. Sin día, sale apenas esté: «Preparando», y lo que falta va
+  // aparte.
   await page.keyboard.press("Escape")
   await expect(sheet).toHaveCount(0)
   const row = page.getByRole("button", { name: new RegExp(`${order.number}.*Diana Flores`) })
   await expect(row.getByText("falta S/ 37")).toBeVisible()
-  await expect(row.getByText("Pagado", { exact: true })).toBeVisible()
+  await expect(row.getByText("Preparando", { exact: true })).toBeVisible()
   await shot(page, "pago-en-partes-lista-escritorio")
   await page.setViewportSize(PHONE)
   await expect(row.getByText("falta S/ 37")).toBeVisible()

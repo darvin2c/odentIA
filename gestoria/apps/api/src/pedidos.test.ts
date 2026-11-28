@@ -843,6 +843,8 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
 })
 
 describe("el link de pago con las claves de la tienda (su Access Token, con un proveedor controlado)", () => {
+  beforeAll(() => moreT38())
+
   const status = async () => (await call("rosa", "GET", `${base}/link-de-pago`)).json
   const keys = (who: Who, mode: "prueba" | "real", accessToken: string, tryOnly = false) =>
     call(who, "POST", `${base}/link-de-pago/claves${tryOnly ? "/probar" : ""}`, {

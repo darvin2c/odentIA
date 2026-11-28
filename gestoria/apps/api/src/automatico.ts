@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm"
 import { GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
 import { DEFAULT_TIME_ZONE, dayIn, isTimeZone, momentWords } from "./hora.js"
 import { chargesOrders, linkStateIn, linkTokenIn } from "./pasarela.js"
-import { FRESH_LINK_MS, prepareAt, REMIND_BEFORE_MS } from "./pasos.js"
+import { FRESH_LINK_MS, prepareAt, preparedKeySql, REMIND_BEFORE_MS } from "./pasos.js"
 import {
   cancelOrderIn,
   dayText,
@@ -148,12 +148,13 @@ export async function prepareDueIn(
   const today = dayIn(timeZone, now)
   const done = { prepared: 0, assigned: 0 }
   if (now < prepareAt(timeZone, today)) return done
+  // Sin día sale apenas esté: se prepara una vez (su clave es `preparando:sin-dia`).
   const due = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o
     where o.store_id = ${storeId} and o.test = false and o.state = 'por_salir'
-      and o.packed_at is null and o.deliver_on <= ${today}::date
+      and o.packed_at is null and (o.deliver_on is null or o.deliver_on <= ${today}::date)
       and not exists (select 1 from order_event e where e.order_id = o.id
-        and e.auto_key = 'preparando:' || o.deliver_on::text)
+        and e.auto_key = ${preparedKeySql("o")})
     order by o.number`)) as { id: string }[]
   done.prepared = await eachOrder(
     ownerDb,
@@ -161,8 +162,8 @@ export async function prepareDueIn(
     due.map((row) => row.id),
     async (tx, id) => {
       const order = await lockOrder(tx, storeId, id)
-      if (order.state !== "por_salir" || order.packedAt || !order.deliverOn) return false
-      if (order.deliverOn > today) return false
+      if (order.state !== "por_salir" || order.packedAt) return false
+      if (order.deliverOn && order.deliverOn > today) return false
       const needs = order.deliveryType === "DeliveryModeOwnFleet" && !order.courierId
       const courier = needs ? await usualCourierIn(tx, storeId, order, now) : null
       const noted = await logOnce(
@@ -171,10 +172,9 @@ export async function prepareDueIn(
         id,
         GESTORIA_ACTOR,
         "preparando",
-        `preparando:${order.deliverOn}`,
+        `preparando:${order.deliverOn ?? "sin-dia"}`,
         {
-          dia: dayText(order.deliverOn),
-          ...(courier ? { repartidor: courier.name, porque: courier.why } : {}),
+          ...(order.deliverOn ? { dia: dayText(order.deliverOn) } : {}),
           ...(needs && !courier ? { sinRepartidor: true } : {}),
         },
       )

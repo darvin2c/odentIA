@@ -58,6 +58,8 @@ tanto.
 - Los pedidos de antes no separan ni se anulan solos (`held_until` nulo). Los de prueba, los que se
   pagan al recibir y los cambios tampoco separan.
 - Un pedido que «No se entregó» se ve así hasta su nuevo día; ese día vuelve a «Preparando».
+- Un pedido sin día está «Preparando» desde que se paga: sale apenas esté, como lo muestra Despachos
+  hoy. gestorIA lo anota una sola vez.
 - El cupo por franja, el feriado y «No viene hoy» se suman a `usualCourierIn` con Despachos.
 
 ## Referencias

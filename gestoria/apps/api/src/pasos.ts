@@ -16,7 +16,8 @@ import { addDays, momentWords, startOfDay } from "./hora.js"
  *   recibir» se dice aparte. Nunca «Pagado» sin un pago confirmado.
  * - «Pago por confirmar»: una captura (o un link que no coincide) espera a una persona.
  * - «Pagado»: tiene un pago confirmado (o no debe nada) y su día todavía no llega.
- * - «Preparando»: su día llegó (hoy o ya pasó) y nadie lo entregó todavía a quien lo lleva.
+ * - «Preparando»: su día llegó (hoy o ya pasó), o no tiene día (sale apenas esté, como lo muestra
+ *   Despachos hoy), y nadie lo entregó todavía a quien lo lleva.
  * - «Por salir»: con «Se lo di a…»: lo tiene el repartidor, o está listo para la agencia o para que lo
  *   recojan.
  * - «En camino», «Entregado» y «Anulado»: los de la base.
@@ -63,7 +64,8 @@ export interface StepFacts {
 export function stepOf(facts: StepFacts, today: string): OrderStep {
   if (facts.state !== "por_salir") return facts.state
   if (facts.packedAt) return "por_salir"
-  const arrived = facts.deliverOn !== null && facts.deliverOn <= today
+  // Sin día sale apenas esté: Despachos lo muestra hoy.
+  const arrived = facts.deliverOn === null || facts.deliverOn <= today
   if (facts.missed && !arrived) return "no_entregado"
   if (arrived) return "preparando"
   return facts.settled ? "pagado" : "por_pagar"
@@ -84,6 +86,15 @@ export function missedSql(o: string): SQL {
     order by e.seq desc limit 1), '') = 'no_entregado')`
 }
 
+/**
+ * La clave con que gestorIA anota «Preparando» en un pedido (`o`): una vez por día de entrega, o una
+ * sola vez si no tiene día.
+ */
+export function preparedKeySql(o: string): SQL {
+  const a = sql.raw(o)
+  return sql`('preparando:' || coalesce(${a}.deliver_on::text, 'sin-dia'))`
+}
+
 /** Si un pedido (`o`, el alias de `sale_order`) tiene un pago confirmado o no debe nada. */
 export function settledSql(o: string): SQL {
   const a = sql.raw(o)
@@ -100,9 +111,8 @@ export function stepSql(o: string, today: string): SQL {
   return sql`(case
     when ${a}.state <> 'por_salir' then ${a}.state
     when ${a}.packed_at is not null then 'por_salir'
-    when ${missedSql(o)} and (${a}.deliver_on is null or ${a}.deliver_on > ${today}::date)
-      then 'no_entregado'
-    when ${a}.deliver_on <= ${today}::date then 'preparando'
+    when ${missedSql(o)} and ${a}.deliver_on > ${today}::date then 'no_entregado'
+    when ${a}.deliver_on is null or ${a}.deliver_on <= ${today}::date then 'preparando'
     when ${settledSql(o)} then 'pagado'
     else 'por_pagar' end)`
 }
@@ -439,11 +449,10 @@ export function missingOf(input: PathInput): StepNext[] {
       step: "pagado",
     })
   if (before("preparando")) {
-    const when = !day
-      ? "Cuando tenga día, a las 8 a. m."
-      : today
+    const when =
+      !day || today
         ? input.dueCents > 0 && input.paymentCollection !== "al_recibir"
-          ? "Hoy, al confirmar el pago"
+          ? "Al confirmar el pago"
           : "Hoy"
         : words(prepareAt(input.timeZone, day))
     out.push({

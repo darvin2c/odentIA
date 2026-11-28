@@ -312,7 +312,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pasos-del-pedido",
         q: "¿Qué quiere decir cada paso del pedido?",
         a: [
-          "«Por pagar»: espera su pago (uno que se paga al recibir, también, hasta su día). «Pago por confirmar»: llegó una captura y alguien tiene que revisarla. «Pagado»: tiene un pago confirmado y su día todavía no llega. «Preparando»: su día llegó y falta dárselo a quien lo lleva. «Por salir»: ya se lo dieron al repartidor, o está listo para la agencia o para que lo recojan. Después, «En camino» y «Entregado».",
+          "«Por pagar»: espera su pago (uno que se paga al recibir, también, hasta su día). «Pago por confirmar»: llegó una captura y alguien tiene que revisarla. «Pagado»: tiene un pago confirmado y su día todavía no llega. «Preparando»: su día llegó (o no tiene día) y falta dárselo a quien lo lleva. «Por salir»: ya se lo dieron al repartidor, o está listo para la agencia o para que lo recojan. Después, «En camino» y «Entregado».",
           "«No se entregó» se ve hasta el nuevo día de entrega; ese día vuelve a «Preparando». Lo que falta cobrar se dice aparte: un pedido que se paga al recibir nunca dice «Pagado» antes de cobrarse.",
         ],
         needs: "ventas.atender",
