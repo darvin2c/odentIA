@@ -1,5 +1,5 @@
 {
-  "id": "51bada24-f925-4734-8ec3-1feba3a03a7a",
+  "id": "cfa2e2c4-a270-4ace-8d1c-d3fcb6c77c42",
   "prevId": "2901b28a-118f-46c8-a916-dab19bf22f9c",
   "version": "7",
   "dialect": "postgresql",
@@ -2891,7 +2891,7 @@
         "key": {
           "name": "key",
           "type": "uuid",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "user_id": {
@@ -2944,7 +2944,15 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "courier_action_pkey": {
+          "name": "courier_action_pkey",
+          "columns": [
+            "user_id",
+            "key"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {

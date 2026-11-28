@@ -1,6 +1,6 @@
 {
-  "id": "1edf9070-115c-4ca7-82ab-5f3437255f6f",
-  "prevId": "51bada24-f925-4734-8ec3-1feba3a03a7a",
+  "id": "c2fa7a83-d3be-45a5-8c95-0ce7fd6ea725",
+  "prevId": "cfa2e2c4-a270-4ace-8d1c-d3fcb6c77c42",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2891,7 +2891,7 @@
         "key": {
           "name": "key",
           "type": "uuid",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "user_id": {
@@ -2944,7 +2944,15 @@
           "onDelete": "cascade"
         }
       },
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "courier_action_pkey": {
+          "name": "courier_action_pkey",
+          "columns": [
+            "user_id",
+            "key"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {

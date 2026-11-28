@@ -10,12 +10,13 @@
 -- 5. Lo que marcó, por la clave de su app (`courier_action`): con poca señal lo envía otra vez y no
 --    se hace dos veces.
 CREATE TABLE "courier_action" (
-	"key" uuid PRIMARY KEY NOT NULL,
+	"key" uuid NOT NULL,
 	"user_id" text NOT NULL,
 	"store_id" uuid NOT NULL,
 	"order_id" uuid NOT NULL,
 	"kind" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "courier_action_pkey" PRIMARY KEY("user_id","key"),
 	CONSTRAINT "courier_action_kind_check" CHECK (kind IN ('salio','entregado','captura','agencia'))
 );
 --> statement-breakpoint

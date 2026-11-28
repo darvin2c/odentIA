@@ -52,6 +52,7 @@ import {
   CODIGO_TOTP,
   MP_PORT,
   PEOPLE,
+  REPARTO,
   STORE_ID,
   WEB_PORT,
   type Who,
@@ -171,6 +172,8 @@ const app = createApp({
   ownerDb: db.ownerDb,
   account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
   webURL: WEB,
+  // gestorIA Reparto (ADR 0260): su app, compilada como en producción, en su propio puerto.
+  repartoURL: REPARTO,
   link: {
     adapters: { mercadopago: mercadoPago.adapter },
     secretsKey: randomBytes(32),
@@ -323,7 +326,9 @@ const readBody = async (request: import("node:http").IncomingMessage) => {
 const account = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", ACCOUNT)
   const headers = {
-    "access-control-allow-origin": WEB,
+    // La cuenta acepta la entrada de las dos apps de gestorIA: la tienda y gestorIA Reparto.
+    "access-control-allow-origin": request.headers.origin === REPARTO ? REPARTO : WEB,
+    vary: "Origin",
     "access-control-allow-credentials": "true",
     "access-control-allow-headers": "content-type, authorization",
     "access-control-allow-methods": "GET, POST, OPTIONS",

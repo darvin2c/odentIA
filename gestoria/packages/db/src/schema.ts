@@ -4110,7 +4110,7 @@ export type CourierActionKind = (typeof COURIER_ACTIONS)[number]
 export const courierAction = pgTable(
   "courier_action",
   {
-    key: uuid("key").primaryKey(),
+    key: uuid("key").notNull(),
     userId: text("user_id").notNull(),
     storeId: uuid("store_id").notNull(),
     orderId: uuid("order_id").notNull(),
@@ -4118,6 +4118,8 @@ export const courierAction = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    // La clave es de quien la manda: la de otra cuenta no choca con la suya.
+    primaryKey({ name: "courier_action_pkey", columns: [table.userId, table.key] }),
     check("courier_action_kind_check", inList("kind", COURIER_ACTIONS)),
     foreignKey({
       name: "courier_action_order_fkey",

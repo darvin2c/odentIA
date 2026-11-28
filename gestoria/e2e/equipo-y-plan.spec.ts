@@ -180,7 +180,9 @@ test("Rosa suma a Kevin con su pago por entrega, lo cambia y lo saca", async ({ 
   await form.getByRole("button", { name: "Agregar repartidor" }).click()
 
   const done = surface(page, "Kevin Ramos ya reparte para tu tienda")
-  await expect(done.getByText(/Te pago S\/\s8 por entrega/)).toBeVisible()
+  // El mensaje lleva el link de un solo uso de gestorIA Reparto, su app (tablero 23).
+  await expect(done.getByText(/Calzados Rosa te invita a repartir con gestorIA/)).toBeVisible()
+  await expect(done.getByText(/\/i\/[A-Za-z0-9_-]{22}/)).toBeVisible()
   await done.getByRole("button", { name: "Listo" }).click()
   const kevin = couriers.getByRole("listitem").filter({ hasText: "Kevin Ramos" })
   await expect(kevin).toContainText("el viaje fallido no se paga")

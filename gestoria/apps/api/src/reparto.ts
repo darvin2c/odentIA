@@ -797,8 +797,22 @@ export async function storeCourierPhoto(
   return photo
 }
 
-/** Las formas de cobro de la tienda que sirven en la puerta. */
-const DOOR_KINDS: readonly DoorKind[] = ["efectivo", "pos", "yape", "plin"]
+/**
+ * Cómo se cobra en la puerta con cada medio de la tienda: por su forma (Cobros) o, en un medio de
+ * antes («otro»), por su tipo de UN/CEFACT 4461 y cómo se confirma. Null: no sirve en la puerta.
+ */
+function doorKindOf(method: {
+  kind: string
+  typeCode: string
+  collection: string
+}): DoorKind | null {
+  if (method.kind === "efectivo" || method.kind === "pos") return method.kind
+  if (method.kind === "yape" || method.kind === "plin") return method.kind
+  if (method.collection === "al_recibir" && method.typeCode === "10") return "efectivo"
+  if (method.collection === "al_recibir" && method.typeCode === "48") return "pos"
+  if (method.collection === "comprobante" && method.typeCode === "68") return "yape"
+  return null
+}
 
 /** Los pedidos que lleva o ya llevó; lo que todavía espera su pago (o se anuló) no sale. */
 const SHOWN: readonly string[] = ["por_salir", "en_camino", "entregado"]
@@ -898,15 +912,11 @@ export async function courierDayIn(
         id: storePaymentMethod.id,
         name: storePaymentMethod.name,
         kind: storePaymentMethod.kind,
+        typeCode: storePaymentMethod.typeCode,
+        collection: storePaymentMethod.collection,
       })
       .from(storePaymentMethod)
-      .where(
-        and(
-          eq(storePaymentMethod.storeId, storeId),
-          eq(storePaymentMethod.isActive, true),
-          inArray(storePaymentMethod.kind, [...DOOR_KINDS]),
-        ),
-      )
+      .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
       .orderBy(asc(storePaymentMethod.createdAt)),
     linkStateIn(tx, storeId, now),
   ])
@@ -978,7 +988,10 @@ export async function courierDayIn(
   return {
     store: courierStore,
     today,
-    methods: methods.map((m) => ({ id: m.id, name: m.name, kind: m.kind as DoorKind })),
+    methods: methods.flatMap((m) => {
+      const kind = doorKindOf(m)
+      return kind ? [{ id: m.id, name: m.name, kind }] : []
+    }),
     shippedAt: shipped.at(-1)?.at.toISOString() ?? null,
     orders,
     tomorrow: rows.filter((row) => row.day === tomorrow && row.state !== "anulado").length,

@@ -1023,7 +1023,9 @@ function CourierForm({
     },
   })
   if (added)
-    return <ShareCourier store={store} courier={added} currency={currency} onClose={onClose} />
+    return (
+      <ShareCourier store={store} courier={added} currency={currency} added onClose={onClose} />
+    )
   return (
     <>
       <FormDrawer
@@ -1164,11 +1166,14 @@ function ShareCourier({
   store,
   courier,
   currency,
+  added = false,
   onClose,
 }: {
   store: MyStore
   courier: Courier
   currency: string
+  /** Recién sumado: el cajón lo confirma y ofrece su app. */
+  added?: boolean
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -1202,7 +1207,7 @@ function ShareCourier({
     <DetailDrawer
       open
       title={
-        off
+        off || added
           ? `${courier.name} ya reparte para tu tienda`
           : `Invita a ${firstName(courier.name)} a gestorIA Reparto`
       }
@@ -1210,7 +1215,7 @@ function ShareCourier({
         off
           ? "Ya lo puedes elegir al despachar, en Despachos. Si quieres, avísale por WhatsApp: se abre tu WhatsApp con el mensaje y lo envías tú."
           : invite.data
-            ? `Con su app ve sus entregas, marca cuando sale y entrega, y cobra en la puerta. El link sirve una vez y vence el ${longDay(invite.data.expiresAt)}. Al tocar «Enviar por WhatsApp» se abre tu WhatsApp con el mensaje; lo envías tú.`
+            ? `${added ? "Ya lo puedes elegir al despachar, en Despachos. Con gestorIA Reparto, su app, " : "Con su app "}ve sus entregas, marca cuando sale y entrega, y cobra en la puerta. El link sirve una vez y vence el ${longDay(invite.data.expiresAt)}. Al tocar «Enviar por WhatsApp» se abre tu WhatsApp con el mensaje; lo envías tú.`
             : "Preparando su link…"
       }
       onClose={onClose}

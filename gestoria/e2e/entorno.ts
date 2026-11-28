@@ -12,6 +12,9 @@ export const WEB_PORT = BASE + 2
 export const WEB = `http://127.0.0.1:${WEB_PORT}`
 /** El Mercado Pago de mentira del recorrido de Cobros (`mercadopago-de-prueba.ts`). */
 export const MP_PORT = BASE + 3
+/** gestorIA Reparto, la app del repartidor (ADR 0260), compilada como en producción. */
+export const REPARTO_PORT = BASE + 4
+export const REPARTO = `http://127.0.0.1:${REPARTO_PORT}`
 export const ACCOUNT = `http://127.0.0.1:${ACCOUNT_PORT}`
 
 /** La tienda que abre la administración para su clienta. */
@@ -24,6 +27,8 @@ export const PEOPLE = {
   lucia: { id: "e2e-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
   /** Todavía sin tienda: crea la suya en el recorrido de los primeros pasos. */
   carmen: { id: "e2e-carmen", email: "carmen@tortas.test", name: "Carmen Huanca" },
+  /** Repartidor de fuera: entra a gestorIA Reparto por su invitación. */
+  kevin: { id: "e2e-kevin", email: "kevin@reparto.test", name: "Kevin Rojas" },
 } as const
 export type Who = keyof typeof PEOPLE
 
