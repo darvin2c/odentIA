@@ -26,8 +26,10 @@ import {
 import { and, asc, count, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import sharp from "sharp"
 import { z } from "zod"
+import type { Storage } from "./archivos.js"
 import { imageType } from "./catalogo.js"
 import type { Person } from "./cuenta.js"
+import { whatsappPhotoUrl } from "./medios.js"
 import { openSecret, sealSecret } from "./secretos.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./tiendas.js"
@@ -63,6 +65,8 @@ export interface WhatsAppDeps {
    * enlace firmado que vence (`productPhotoLink`). Sin ella, sale solo el texto.
    */
   apiURL?: string | null
+  /** El almacenamiento de las fotos del producto: su copia para WhatsApp sale firmada de ahí. */
+  storage?: Storage | null
   now?: () => Date
   /** Lo que corre después de contestarle a Meta (las pruebas lo esperan). */
   track?: (work: Promise<void>) => void
@@ -111,7 +115,34 @@ export async function productPhotoByLink(
     .select({ contentType: productPhoto.contentType, content: productPhoto.content })
     .from(productPhoto)
     .where(eq(productPhoto.id, photoId))
-  return photo ?? null
+  // La que ya pasó al almacenamiento sale de ahí (`whatsappPhotoUrl`), no por este enlace.
+  return photo?.content ? { contentType: photo.contentType, content: photo.content } : null
+}
+
+/**
+ * Las fotos de productos que Sofi mandó con su respuesta (`mandar_foto`, `detail.medios`). Los
+ * videos todavía no salen por WhatsApp.
+ */
+function photosOf(detail: Record<string, unknown>): string[] {
+  const list = Array.isArray(detail.medios) ? detail.medios : []
+  return list.flatMap((item) => {
+    const media = item as { kind?: unknown; id?: unknown } | null
+    return media && media.kind === "foto" && typeof media.id === "string" ? [media.id] : []
+  })
+}
+
+/** El enlace de la foto para Meta: la copia del almacenamiento o, si sigue en la base, la nuestra. */
+async function photoUrlFor(
+  ownerDb: Db,
+  deps: WhatsAppDeps,
+  key: Buffer,
+  photoId: string,
+  now: Date,
+) {
+  return (
+    (await whatsappPhotoUrl(ownerDb, deps.storage, photoId, PHOTO_LINK_MS / 1000)) ??
+    (deps.apiURL ? productPhotoLink(deps.apiURL, key, photoId, now) : null)
+  )
 }
 
 /** Pasadas 24 horas del último mensaje de la clienta, WhatsApp solo deja enviar una plantilla. */
@@ -716,16 +747,6 @@ async function unsentIn(ownerDb: Db, only: { storeId: string; conversationId: st
  * anota primero lo envía; otro servidor lo salta) y después lo que respondió Meta. Si no se sabe
  * si salió, queda «en duda» y no se vuelve a pedir: mandarlo dos veces sería peor.
  */
-/** Las fotos de productos que Sofi mandó con su respuesta (`detail.fotos`). */
-function photosOf(detail: Record<string, unknown>): string[] {
-  const list = Array.isArray(detail.fotos) ? detail.fotos : []
-  return list.flatMap((item) =>
-    item && typeof item === "object" && typeof (item as { foto_id?: unknown }).foto_id === "string"
-      ? [(item as { foto_id: string }).foto_id]
-      : [],
-  )
-}
-
 export async function sendWhatsApp(
   ownerDb: Db,
   deps: WhatsAppDeps,
@@ -778,32 +799,30 @@ export async function sendWhatsApp(
       )
       await finish("enviado", { externalId: externalId.slice(0, 200) })
       run.sent++
-      // La foto del producto que mostró Sofi (`mostrar_foto`), después del texto. Si no sale, el
+      // La foto del producto que mandó Sofi (`mandar_foto`), después del texto. Si no sale, el
       // texto ya salió: no se reintenta ni se marca el mensaje.
-      if (deps.apiURL)
-        for (const photo of photosOf(message.detail).slice(0, 3))
-          await whatsappCloudApiAdapter
-            .sendMessage(
-              line.config,
-              {
-                to: message.thread,
-                kind: {
-                  type: "media",
-                  media: {
-                    url: productPhotoLink(deps.apiURL, deps.secretsKey, photo, now),
-                    mimeType: "image/jpeg",
-                    filename: "foto.jpg",
-                  },
-                },
+      for (const photo of photosOf(message.detail).slice(0, 3)) {
+        const url = await photoUrlFor(ownerDb, deps, deps.secretsKey, photo, now)
+        if (!url) continue
+        await whatsappCloudApiAdapter
+          .sendMessage(
+            line.config,
+            {
+              to: message.thread,
+              kind: {
+                type: "media",
+                media: { url, mimeType: "image/jpeg", filename: "foto.jpg" },
               },
-              { fetch: deps.fetch },
-            )
-            .catch((error: unknown) =>
-              console.warn(
-                "gestoria-api: no salió la foto del producto por WhatsApp",
-                error instanceof Error ? error.message : error,
-              ),
-            )
+            },
+            { fetch: deps.fetch },
+          )
+          .catch((error: unknown) =>
+            console.warn(
+              "gestoria-api: no salió la foto del producto por WhatsApp",
+              error instanceof Error ? error.message : error,
+            ),
+          )
+      }
     } catch (error) {
       if (error instanceof ProviderRejectedError) {
         await finish("rechazado", { error: error.message })

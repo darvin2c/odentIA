@@ -251,7 +251,7 @@ export function noteOf(
   look: { kind: PhotoLookKind; productId: string | null; productName: string | null } | null,
 ): string {
   if (look?.kind === "producto" && look.productId && look.productName)
-    return `${TAG} La clienta mandó una foto que se parece a «${look.productName}» (producto_id ${look.productId}). Búscalo con buscar_productos, muéstraselo con su precio y su foto (mostrar_foto) y pregúntale si es ese. No armes un pedido por la foto: ella confirma el producto, la talla y el color. Si dice que no es, no insistas: pregúntale cuál busca o pásalo a una persona del equipo. No le digas que no lo hay: Jev solo compara con una parte del catálogo.`
+    return `${TAG} La clienta mandó una foto que se parece a «${look.productName}» (producto_id ${look.productId}). Búscalo con buscar_productos, muéstraselo con su precio y su foto (mandar_foto) y pregúntale si es ese. No armes un pedido por la foto: ella confirma el producto, la talla y el color. Si dice que no es, no insistas: pregúntale cuál busca o pásalo a una persona del equipo. No le digas que no lo hay: Jev solo compara con una parte del catálogo.`
   if (look?.kind === "ninguno")
     return `${TAG} La clienta mandó una foto que no se reconoció en el catálogo. No le digas que no lo hay: pregúntale qué producto busca (el nombre, el color, la talla) y búscalo con buscar_productos, o pásalo a una persona del equipo. Si le ofreces algo parecido, dilo como otra cosa, con su precio, nunca como si fuera lo mismo.`
   if (look?.kind === "pago")

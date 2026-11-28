@@ -1,5 +1,6 @@
 import {
   accountCopy,
+  conversation,
   type Db,
   MAX_PHOTO_BYTES,
   MAX_PRODUCT_KEYWORDS,
@@ -21,18 +22,33 @@ import {
   productQuantityPrice,
   productQuestion,
   productVariant,
+  productVideo,
   saleOrder,
   saleOrderLine,
   stockMovement,
   storeEvent,
+  storeTemplateField,
 } from "@gestoria/db"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm"
 import { z } from "zod"
 import { isAgent } from "./agente.js"
 import type { Person } from "./cuenta.js"
 import { costWarning } from "./dinero.js"
 import { can, type StoreSeat } from "./permisos.js"
-import { applyRubroData, RUBROS, readinessOf, templateIn } from "./rubros.js"
+import { autoUnitCents } from "./precio.js"
+import { applyRubroData, mergeTemplate, RUBROS, readinessOf, templateIn } from "./rubros.js"
 import { lastEntryCost } from "./stock.js"
 import { sameText } from "./texto.js"
 import { inStore, StoreError } from "./tiendas.js"
@@ -175,6 +191,26 @@ export function slugOf(text: string): string {
     .replace(/-+$/, "")
 }
 
+/**
+ * El nombre en el link para un producto nuevo: el de su nombre y, si ya lo tiene otro de la
+ * tienda, con un número («zapatilla-de-lona-2»). Nulo si el nombre no deja nada (solo signos).
+ */
+export async function freeSlug(tx: Db, storeId: string, name: string): Promise<string | null> {
+  const base = slugOf(name).slice(0, 76).replace(/-+$/, "")
+  if (!base) return null
+  const taken = new Set(
+    (
+      await tx
+        .select({ slug: product.webSlug })
+        .from(product)
+        .where(and(eq(product.storeId, storeId), sql`${product.webSlug} like ${`${base}%`}`))
+    ).map((r) => r.slug),
+  )
+  if (!taken.has(base)) return base
+  for (let n = 2; n < 1000; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`
+  return null
+}
+
 /** Los datos de un producto, sin valores por omisión: un cambio solo toca lo que trae. */
 const productFields = {
   name: label("el nombre del producto", 120),
@@ -207,6 +243,9 @@ export const productInput = z
   })
 
 const dateOnly = z.iso.date("Elige el día")
+
+/** La versión de la ficha que vio la pantalla: su `updatedAt` en ISO 8601. */
+export const versionInput = z.iso.datetime({ offset: true })
 
 export const productPatch = z
   .object({
@@ -279,6 +318,11 @@ export const productPatch = z
     package: packageInput,
     keywords: keywordsInput,
     web: webInput.partial(),
+    /**
+     * La versión de la ficha que vio la pantalla (su `updatedAt`). Si otra pestaña o persona la
+     * cambió después, no se pisa: 409 (`checkVersion`). Sin ella, como antes.
+     */
+    version: versionInput,
   })
   .partial()
   .superRefine((p, ctx) => {
@@ -377,6 +421,11 @@ export async function takenSkus(tx: Db, storeId: string): Promise<Set<string>> {
 }
 
 /** La lista del catálogo: cada producto con su rango de precio, sus variantes y lo que queda. */
+/**
+ * El catálogo, una fila por producto: su precio, sus variantes y su stock, y para la tabla de la
+ * pantalla (lienzo «La ficha del producto», e7) sus colores con su muestra, su estado y qué tan
+ * lista está para Sofi (`readinessOf`, la misma cuenta de la ficha).
+ */
 export async function catalog(appDb: Db, person: Person, storeId: string) {
   return inStore(appDb, person, storeId, "catalogo.ver", async (tx) => {
     const products = await tx
@@ -387,10 +436,50 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
         listPriceCents: product.listPriceCents,
         minPriceCents: product.minPriceCents,
         options: product.options,
+        colorOption: product.colorOption,
+        status: product.status,
+        rubro: product.rubro,
+        rubroData: product.rubroData,
+        keywords: product.keywords,
+        offerDelivery: product.offerDelivery,
+        offerDiscount: product.offerDiscount,
+        offerSecondUnit: product.offerSecondUnit,
+        offerGift: product.offerGift,
+        packageWeightG: product.packageWeightG,
+        packageLengthMm: product.packageLengthMm,
       })
       .from(product)
       .where(eq(product.storeId, storeId))
       .orderBy(asc(product.name))
+    const looks = await tx
+      .select({
+        productId: productColor.productId,
+        id: productColor.id,
+        value: productColor.value,
+        hex: productColor.hex,
+        hex2: productColor.hex2,
+        photoId: productColor.photoId,
+      })
+      .from(productColor)
+      .where(eq(productColor.storeId, storeId))
+    const ownTemplates = await tx
+      .select()
+      .from(storeTemplateField)
+      .where(eq(storeTemplateField.storeId, storeId))
+    // El precio de venta de hoy de cada producto (con su promoción, `precio.ts`), el mismo que da
+    // Sofi: con él se compara «algo más barato». De lo que hay (o se vende sin stock), si no, de todo.
+    // `pedidos.ts` importa este archivo: se trae al usarlo, para no armar un ciclo al cargar.
+    const { todayIn, variantPrices } = await import("./pedidos.js")
+    const priced = Map.groupBy(
+      await variantPrices(tx, storeId, await todayIn(tx, storeId)),
+      (v) => v.productId,
+    )
+    const saleFromOf = (productId: string) => {
+      const own = priced.get(productId) ?? []
+      const selling = own.filter((v) => v.stock > 0 || v.sellsWithoutStock)
+      const prices = (selling.length ? selling : own).map((v) => autoUnitCents(v.pricing, 1))
+      return prices.length ? Math.min(...prices) : null
+    }
     const variants = await tx
       .select({
         productId: productVariant.productId,
@@ -404,29 +493,111 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
         id: productPhoto.id,
         productId: productPhoto.productId,
         position: productPhoto.position,
+        colorId: productPhoto.colorId,
       })
       .from(productPhoto)
       .where(eq(productPhoto.storeId, storeId))
       .orderBy(asc(productPhoto.position), asc(productPhoto.createdAt))
     const byProduct = Map.groupBy(variants, (v) => v.productId)
-    const firstPhoto = new Map<string, string>()
-    for (const photo of photos)
-      if (!firstPhoto.has(photo.productId)) firstPhoto.set(photo.productId, photo.id)
+    const photosOf = Map.groupBy(photos, (p) => p.productId)
+    const looksOf = Map.groupBy(looks, (l) => l.productId)
+    const templates = new Map(
+      PRODUCT_RUBROS.map((rubro) => [
+        rubro,
+        mergeTemplate(
+          rubro,
+          ownTemplates.filter((row) => row.rubro === rubro),
+        ),
+      ]),
+    )
     return {
       products: products.map((p) => {
         const own = byProduct.get(p.id) ?? []
         const prices = own.map((v) => v.priceCents ?? p.listPriceCents)
+        const stock = own.reduce((sum, v) => sum + v.stock, 0)
+        const ownPhotos = photosOf.get(p.id) ?? []
+        const colors = (p.colorOption === null ? [] : (p.options[p.colorOption]?.values ?? [])).map(
+          (value) => {
+            const look = (looksOf.get(p.id) ?? []).find((l) => sameText(l.value, value))
+            return {
+              value,
+              hex: look?.hex ?? null,
+              hex2: look?.hex2 ?? null,
+              hasPhoto:
+                !!look?.photoId || (!!look && ownPhotos.some((ph) => ph.colorId === look.id)),
+            }
+          },
+        )
+        const readiness = readinessOf({
+          listPriceCents: p.listPriceCents,
+          minPriceCents: p.minPriceCents,
+          stock,
+          sellsWithoutStock: sellsWithoutStock(p.status),
+          colors,
+          photoCount: ownPhotos.length,
+          rowLabel: p.rubro ? RUBROS[p.rubro].rowLabel : "Color",
+          template: p.rubro ? (templates.get(p.rubro) ?? []) : [],
+          rubroData: p.rubroData,
+          offersSomething: p.offerDelivery || p.offerDiscount || p.offerSecondUnit || !!p.offerGift,
+          keywordCount: p.keywords.length,
+          hasPackage: p.packageWeightG !== null && p.packageLengthMm !== null,
+        })
         return {
-          ...p,
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          listPriceCents: p.listPriceCents,
+          minPriceCents: p.minPriceCents,
+          options: p.options,
+          colorOption: p.colorOption,
+          rubro: p.rubro,
+          colors: colors.map(({ hasPhoto: _photo, ...color }) => color),
+          state: saleStateOf(p.status, stock),
+          readiness: {
+            level: readiness.level,
+            sellsAlone: readiness.sellsAlone,
+            complete: readiness.complete,
+            done: readiness.done,
+            total: readiness.total,
+            neededMissing: readiness.items.filter((i) => i.needed && !i.ok).length,
+          },
           variantCount: own.length,
-          stock: own.reduce((sum, v) => sum + v.stock, 0),
+          stock,
+          soldOut: own.filter((v) => v.stock === 0).length,
           fromCents: prices.length ? Math.min(...prices) : p.listPriceCents,
           toCents: prices.length ? Math.max(...prices) : p.listPriceCents,
-          photoId: firstPhoto.get(p.id) ?? null,
+          /** El precio de venta de hoy, desde (con su promoción); nulo si ya no se vende. */
+          saleFromCents: saleFromOf(p.id),
+          photoId: ownPhotos[0]?.id ?? null,
         }
       }),
     }
   })
+}
+
+/**
+ * Si la ficha cambió desde la versión que vio la pantalla (otra pestaña, otra persona), no se
+ * guarda encima: 409. Toma la fila mientras se guarda, así dos guardados a la vez no pasan los dos.
+ */
+export async function checkVersion(
+  tx: Db,
+  storeId: string,
+  productId: string,
+  version: string | undefined,
+) {
+  if (version === undefined) return
+  uuidOr404(productId, "Ese producto ya no está")
+  const [row] = await tx
+    .select({ updatedAt: product.updatedAt })
+    .from(product)
+    .where(and(eq(product.id, productId), eq(product.storeId, storeId)))
+    .for("update")
+  if (row && Date.parse(version) !== row.updatedAt.getTime())
+    throw new StoreError(
+      409,
+      "STALE",
+      "Alguien cambió esta ficha mientras la tenías abierta. Lo tuyo sigue aquí, sin guardar.",
+    )
 }
 
 export async function productRow(tx: Db, storeId: string, productId: string) {
@@ -477,7 +648,7 @@ export async function namesOf(tx: Db, ids: (string | null)[]): Promise<Map<strin
 }
 
 /** Los colores del producto, en el orden de su opción, con cómo se ven y su foto. */
-async function colorsIn(tx: Db, row: typeof product.$inferSelect) {
+export async function colorsIn(tx: Db, row: typeof product.$inferSelect) {
   if (row.colorOption === null) return []
   const values = row.options[row.colorOption]?.values ?? []
   const looks = await tx.select().from(productColor).where(eq(productColor.productId, row.id))
@@ -545,8 +716,19 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
         .where(inArray(product.id, otherIds))
     : []
   const questionRows = await tx
-    .select()
+    .select({
+      ...getTableColumns(productQuestion),
+      // Las de «Probar a Sofi»: quedan en la ficha, pero no van a «Te toca».
+      test: sql<boolean>`coalesce(${conversation.channel} = 'prueba', false)`,
+    })
     .from(productQuestion)
+    .leftJoin(
+      conversation,
+      and(
+        eq(conversation.id, productQuestion.conversationId),
+        eq(conversation.storeId, productQuestion.storeId),
+      ),
+    )
     .where(eq(productQuestion.productId, productId))
     .orderBy(desc(productQuestion.askedAt))
     .limit(100)
@@ -622,6 +804,7 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
       saveRequested: q.saveRequested,
       savedBy: q.savedBy ? (who.get(q.savedBy) ?? null) : null,
       savedAt: q.savedAt,
+      test: q.test,
     })),
     readiness: readinessOf({
       listPriceCents: row.listPriceCents,
@@ -696,7 +879,7 @@ export async function productHistory(
   productId: string,
 ) {
   return inStore(appDb, person, storeId, "catalogo.ver", async (tx, role) => {
-    await productRow(tx, storeId, productId)
+    const current = await productRow(tx, storeId, productId)
     const rows = await tx
       .select()
       .from(productEvent)
@@ -709,17 +892,35 @@ export async function productHistory(
     )
     // Lo que costó solo lo ve quien puede ver costos.
     const costs = can(role, "costos.ver")
-    return {
-      events: rows.map((r) => ({
-        id: r.id,
-        action: r.action,
-        actorName: who.get(r.actorUserId) ?? null,
-        changes: costs ? r.changes : r.changes.filter((c) => c.field !== "unitCostCents"),
-        reason: r.reason,
-        createdAt: r.createdAt,
-      })),
-    }
+    const events = rows.map((r) => ({
+      id: r.id,
+      action: r.action as string,
+      actorName: who.get(r.actorUserId) ?? null,
+      changes: costs ? r.changes : r.changes.filter((c) => c.field !== "unitCostCents"),
+      reason: r.reason,
+      createdAt: r.createdAt,
+    }))
+    // «Creó el producto» va siempre al final: uno que se creó sin anotarlo (antes, o desde otra
+    // pantalla) lo dice con su fecha, sin el nombre que no se sabe.
+    if (rows.length < 200 && !rows.some((r) => r.action === "creado"))
+      events.push({
+        id: `creado-${productId}`,
+        action: "creado",
+        actorName: null,
+        changes: [],
+        reason: null,
+        createdAt: current.createdAt,
+      })
+    return { events }
   })
+}
+
+/** La opción del color: la que se llama así (como en la migración `0034`); null si no hay. */
+export function colorOptionOf(options: ProductOption[]): number | null {
+  const i = options.findIndex((o) =>
+    ["color", "colores", "tono", "tonos"].includes(o.name.trim().toLocaleLowerCase("es")),
+  )
+  return i >= 0 ? i : null
 }
 
 /** Crea el producto con todas las combinaciones de sus opciones, cada una con stock 0. */
@@ -740,6 +941,9 @@ export async function createProductIn(
       listPriceCents: input.listPriceCents,
       minPriceCents: input.minPriceCents,
       options: input.options,
+      colorOption: colorOptionOf(input.options),
+      // Nace con su link: el catálogo web y «Copiar el link» lo tienen desde el principio.
+      webSlug: await freeSlug(tx, storeId, input.name),
     })
     .returning({ id: product.id })
   const skus = taken ?? (await takenSkus(tx, storeId))
@@ -870,205 +1074,214 @@ export async function updateProduct(
   productId: string,
   patch: z.infer<typeof productPatch>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    const current = await productRow(tx, storeId, productId)
-    const before = sheetOf(await detailIn(tx, storeId, productId))
-    const listPriceCents = patch.listPriceCents ?? current.listPriceCents
-    const minPriceCents =
-      patch.minPriceCents !== undefined ? patch.minPriceCents : current.minPriceCents
-    if (minPriceCents !== null && minPriceCents > listPriceCents)
+  return inStore(appDb, person, storeId, "configuracion", (tx) =>
+    updateProductIn(tx, person, storeId, productId, patch),
+  )
+}
+
+/**
+ * Cambia la ficha dentro de una transacción (la de una persona con `configuracion`). `reason`
+ * queda en el historial: «Propuesta de la IA» cuando el cambio sale de una (`propuestas.ts`).
+ */
+export async function updateProductIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  productId: string,
+  patch: z.infer<typeof productPatch>,
+  reason: string | null = null,
+) {
+  await checkVersion(tx, storeId, productId, patch.version)
+  const current = await productRow(tx, storeId, productId)
+  const before = sheetOf(await detailIn(tx, storeId, productId))
+  const listPriceCents = patch.listPriceCents ?? current.listPriceCents
+  const minPriceCents =
+    patch.minPriceCents !== undefined ? patch.minPriceCents : current.minPriceCents
+  if (minPriceCents !== null && minPriceCents > listPriceCents)
+    throw new StoreError(
+      400,
+      "VALIDATION_ERROR",
+      "El precio mínimo no puede ser mayor que el de lista",
+      {
+        minPriceCents: "El precio mínimo no puede ser mayor que el de lista",
+      },
+    )
+  if (patch.options) await applyOptions(tx, storeId, current, patch.options)
+  const rubro = patch.rubro !== undefined ? patch.rubro : current.rubro
+  let rubroData = current.rubroData
+  if (patch.rubroData) {
+    if (!rubro)
+      throw new StoreError(400, "VALIDATION_ERROR", "Elige primero el rubro del producto", {
+        rubro: "Elige el rubro",
+      })
+    const template = await templateIn(tx, storeId, rubro)
+    const applied = applyRubroData(template, rubroData, patch.rubroData)
+    if (!applied.ok)
       throw new StoreError(
         400,
         "VALIDATION_ERROR",
-        "El precio mínimo no puede ser mayor que el de lista",
-        {
-          minPriceCents: "El precio mínimo no puede ser mayor que el de lista",
-        },
+        Object.values(applied.fields)[0]!,
+        applied.fields,
       )
-    if (patch.options) await applyOptions(tx, storeId, current, patch.options)
-    const rubro = patch.rubro !== undefined ? patch.rubro : current.rubro
-    let rubroData = current.rubroData
-    if (patch.rubroData) {
-      if (!rubro)
-        throw new StoreError(400, "VALIDATION_ERROR", "Elige primero el rubro del producto", {
-          rubro: "Elige el rubro",
-        })
-      const template = await templateIn(tx, storeId, rubro)
-      const applied = applyRubroData(template, rubroData, patch.rubroData)
-      if (!applied.ok)
-        throw new StoreError(
-          400,
-          "VALIDATION_ERROR",
-          Object.values(applied.fields)[0]!,
-          applied.fields,
-        )
-      rubroData = applied.data
-    }
-    // La opción del color sigue a su nombre: si se movió, cambia su índice; si se quitó, no hay color.
-    const colorName =
-      current.colorOption !== null ? current.options[current.colorOption]?.name : undefined
-    const colorIndex =
-      patch.options && colorName !== undefined
-        ? patch.options.findIndex((o) => sameText(o.name, colorName))
-        : -1
-    const colorMoved = patch.options !== undefined && current.colorOption !== null
-    // El precio de revendedora queda bajo el de lista, como el precio por cantidad.
-    const wholesale = patch.wholesale !== undefined ? patch.wholesale : wholesaleOf(current)
-    if (wholesale && wholesale.unitPriceCents >= listPriceCents)
+    rubroData = applied.data
+  }
+  // La opción del color sigue a su nombre: si se movió, cambia su índice; si se quitó, no hay color.
+  const colorName =
+    current.colorOption !== null ? current.options[current.colorOption]?.name : undefined
+  const colorIndex =
+    patch.options && colorName !== undefined
+      ? patch.options.findIndex((o) => sameText(o.name, colorName))
+      : -1
+  const colorMoved = patch.options !== undefined && current.colorOption !== null
+  // El precio de revendedora queda bajo el de lista, como el precio por cantidad.
+  const wholesale = patch.wholesale !== undefined ? patch.wholesale : wholesaleOf(current)
+  if (wholesale && wholesale.unitPriceCents >= listPriceCents)
+    throw new StoreError(400, "VALIDATION_ERROR", "El precio por mayor es menor que el de lista", {
+      wholesale: "El precio por mayor es menor que el de lista",
+    })
+  const options = patch.options ?? current.options
+  for (const [i, promo] of (patch.promotions ?? []).entries())
+    if (
+      promo.scope &&
+      !options[promo.scope.optionIndex]?.values.some((v) => sameText(v, promo.scope!.optionValue))
+    )
       throw new StoreError(
         400,
         "VALIDATION_ERROR",
-        "El precio por mayor es menor que el de lista",
+        "Esa promoción es de un color o talla que no está",
         {
-          wholesale: "El precio por mayor es menor que el de lista",
+          [`promotions.${i}.scope`]: "Ese color o talla no está en el producto",
         },
       )
-    const options = patch.options ?? current.options
-    for (const [i, promo] of (patch.promotions ?? []).entries())
-      if (
-        promo.scope &&
-        !options[promo.scope.optionIndex]?.values.some((v) => sameText(v, promo.scope!.optionValue))
-      )
+  const changes = {
+    ...(patch.name !== undefined ? { name: patch.name } : {}),
+    ...(patch.category !== undefined ? { category: patch.category } : {}),
+    ...(patch.description !== undefined ? { description: patch.description } : {}),
+    ...(patch.options !== undefined ? { options: patch.options } : {}),
+    ...(colorMoved ? { colorOption: colorIndex >= 0 ? colorIndex : null } : {}),
+    ...(patch.rubro !== undefined ? { rubro: patch.rubro } : {}),
+    ...(patch.rubroData !== undefined ? { rubroData } : {}),
+    ...(patch.code !== undefined ? { code: patch.code } : {}),
+    ...(patch.status !== undefined ? statusColumns(patch.status) : {}),
+    ...(patch.package !== undefined
+      ? {
+          packageWeightG: patch.package.weightG,
+          packageLengthMm: patch.package.lengthMm,
+          packageWidthMm: patch.package.widthMm,
+          packageHeightMm: patch.package.heightMm,
+        }
+      : {}),
+    ...(patch.keywords !== undefined ? { keywords: patch.keywords } : {}),
+    ...(patch.web?.visible !== undefined ? { webVisible: patch.web.visible } : {}),
+    ...(patch.web?.slug !== undefined ? { webSlug: patch.web.slug } : {}),
+    ...(patch.wholesale !== undefined
+      ? {
+          wholesaleMinQuantity: patch.wholesale?.minQuantity ?? null,
+          wholesalePriceCents: patch.wholesale?.unitPriceCents ?? null,
+        }
+      : {}),
+    ...(patch.comboPercentOff !== undefined ? { comboPercentOff: patch.comboPercentOff } : {}),
+    ...(patch.offers?.delivery !== undefined ? { offerDelivery: patch.offers.delivery } : {}),
+    ...(patch.offers?.discount !== undefined ? { offerDiscount: patch.offers.discount } : {}),
+    ...(patch.offers?.secondUnit !== undefined ? { offerSecondUnit: patch.offers.secondUnit } : {}),
+    ...(patch.offers?.gift !== undefined ? { offerGift: patch.offers.gift } : {}),
+    listPriceCents,
+    minPriceCents,
+    updatedAt: new Date(),
+  }
+  await tx.update(product).set(changes).where(eq(product.id, productId))
+  if (patch.options) {
+    await dropGoneColors(tx, productId)
+    if (!patch.promotions) await followOptions(tx, productId, current.options, patch.options)
+  }
+  if (patch.quantityPrices) {
+    for (const tier of patch.quantityPrices)
+      if (tier.unitPriceCents >= listPriceCents)
         throw new StoreError(
           400,
           "VALIDATION_ERROR",
-          "Esa promoción es de un color o talla que no está",
+          "El precio por cantidad es menor que el de lista",
           {
-            [`promotions.${i}.scope`]: "Ese color o talla no está en el producto",
+            quantityPrices: "Cada precio por cantidad es menor que el de lista",
           },
         )
-    const changes = {
-      ...(patch.name !== undefined ? { name: patch.name } : {}),
-      ...(patch.category !== undefined ? { category: patch.category } : {}),
-      ...(patch.description !== undefined ? { description: patch.description } : {}),
-      ...(patch.options !== undefined ? { options: patch.options } : {}),
-      ...(colorMoved ? { colorOption: colorIndex >= 0 ? colorIndex : null } : {}),
-      ...(patch.rubro !== undefined ? { rubro: patch.rubro } : {}),
-      ...(patch.rubroData !== undefined ? { rubroData } : {}),
-      ...(patch.code !== undefined ? { code: patch.code } : {}),
-      ...(patch.status !== undefined ? statusColumns(patch.status) : {}),
-      ...(patch.package !== undefined
-        ? {
-            packageWeightG: patch.package.weightG,
-            packageLengthMm: patch.package.lengthMm,
-            packageWidthMm: patch.package.widthMm,
-            packageHeightMm: patch.package.heightMm,
-          }
-        : {}),
-      ...(patch.keywords !== undefined ? { keywords: patch.keywords } : {}),
-      ...(patch.web?.visible !== undefined ? { webVisible: patch.web.visible } : {}),
-      ...(patch.web?.slug !== undefined ? { webSlug: patch.web.slug } : {}),
-      ...(patch.wholesale !== undefined
-        ? {
-            wholesaleMinQuantity: patch.wholesale?.minQuantity ?? null,
-            wholesalePriceCents: patch.wholesale?.unitPriceCents ?? null,
-          }
-        : {}),
-      ...(patch.comboPercentOff !== undefined ? { comboPercentOff: patch.comboPercentOff } : {}),
-      ...(patch.offers?.delivery !== undefined ? { offerDelivery: patch.offers.delivery } : {}),
-      ...(patch.offers?.discount !== undefined ? { offerDiscount: patch.offers.discount } : {}),
-      ...(patch.offers?.secondUnit !== undefined
-        ? { offerSecondUnit: patch.offers.secondUnit }
-        : {}),
-      ...(patch.offers?.gift !== undefined ? { offerGift: patch.offers.gift } : {}),
-      listPriceCents,
-      minPriceCents,
-      updatedAt: new Date(),
-    }
-    await tx.update(product).set(changes).where(eq(product.id, productId))
-    if (patch.options) {
-      await dropGoneColors(tx, productId)
-      if (!patch.promotions) await followOptions(tx, productId, current.options, patch.options)
-    }
-    if (patch.quantityPrices) {
-      for (const tier of patch.quantityPrices)
-        if (tier.unitPriceCents >= listPriceCents)
-          throw new StoreError(
-            400,
-            "VALIDATION_ERROR",
-            "El precio por cantidad es menor que el de lista",
-            {
-              quantityPrices: "Cada precio por cantidad es menor que el de lista",
-            },
-          )
-      await tx.delete(productQuantityPrice).where(eq(productQuantityPrice.productId, productId))
-      if (patch.quantityPrices.length > 0)
-        await tx
-          .insert(productQuantityPrice)
-          .values(patch.quantityPrices.map((tier) => ({ storeId, productId, ...tier })))
-    }
-    if (patch.promotions) {
-      await tx.delete(productPromotion).where(eq(productPromotion.productId, productId))
-      if (patch.promotions.length > 0)
-        await tx.insert(productPromotion).values(
-          patch.promotions.map(({ scope, ...promo }) => ({
-            storeId,
-            productId,
-            ...promo,
-            optionIndex: scope?.optionIndex ?? null,
-            optionValue: scope
-              ? (options[scope.optionIndex]?.values.find((v) => sameText(v, scope.optionValue)) ??
-                scope.optionValue)
-              : null,
-          })),
-        )
-    }
-    if (patch.links) {
-      const others = [...new Set(patch.links.map((l) => l.productId))].filter(
-        (id) => id !== productId,
-      )
-      const found = others.length
-        ? await tx
-            .select({ id: product.id })
-            .from(product)
-            .where(and(eq(product.storeId, storeId), inArray(product.id, others)))
-        : []
-      if (found.length !== others.length)
-        throw new StoreError(404, "NOT_FOUND", "Uno de los productos relacionados ya no está")
+    await tx.delete(productQuantityPrice).where(eq(productQuantityPrice.productId, productId))
+    if (patch.quantityPrices.length > 0)
       await tx
-        .delete(productLink)
-        .where(or(eq(productLink.productA, productId), eq(productLink.productB, productId)))
-      const rows = patch.links
-        .filter((l) => l.productId !== productId)
-        .map((l) => {
-          const [a, b] = [productId, l.productId].sort()
-          return { storeId, productA: a!, productB: b!, kind: l.kind }
-        })
-        .filter(
-          (r, i, all) =>
-            all.findIndex(
-              (o) => o.productA === r.productA && o.productB === r.productB && o.kind === r.kind,
-            ) === i,
-        )
-      if (rows.length > 0) await tx.insert(productLink).values(rows)
-    }
-    if (
-      listPriceCents !== current.listPriceCents ||
-      minPriceCents !== current.minPriceCents ||
-      (patch.name && patch.name !== current.name)
+        .insert(productQuantityPrice)
+        .values(patch.quantityPrices.map((tier) => ({ storeId, productId, ...tier })))
+  }
+  if (patch.promotions) {
+    await tx.delete(productPromotion).where(eq(productPromotion.productId, productId))
+    if (patch.promotions.length > 0)
+      await tx.insert(productPromotion).values(
+        patch.promotions.map(({ scope, ...promo }) => ({
+          storeId,
+          productId,
+          ...promo,
+          optionIndex: scope?.optionIndex ?? null,
+          optionValue: scope
+            ? (options[scope.optionIndex]?.values.find((v) => sameText(v, scope.optionValue)) ??
+              scope.optionValue)
+            : null,
+        })),
+      )
+  }
+  if (patch.links) {
+    const others = [...new Set(patch.links.map((l) => l.productId))].filter(
+      (id) => id !== productId,
     )
-      await tx.insert(storeEvent).values({
-        storeId,
-        actorUserId: person.userId,
-        action: "catalogo.producto",
-        subject: patch.name ?? current.name,
-        detail: {
-          cambiado: productId,
-          listPriceCents: { from: current.listPriceCents, to: listPriceCents },
-          minPriceCents: { from: current.minPriceCents, to: minPriceCents },
-        },
+    const found = others.length
+      ? await tx
+          .select({ id: product.id })
+          .from(product)
+          .where(and(eq(product.storeId, storeId), inArray(product.id, others)))
+      : []
+    if (found.length !== others.length)
+      throw new StoreError(404, "NOT_FOUND", "Uno de los productos relacionados ya no está")
+    await tx
+      .delete(productLink)
+      .where(or(eq(productLink.productA, productId), eq(productLink.productB, productId)))
+    const rows = patch.links
+      .filter((l) => l.productId !== productId)
+      .map((l) => {
+        const [a, b] = [productId, l.productId].sort()
+        return { storeId, productA: a!, productB: b!, kind: l.kind }
       })
-    const after = await detailIn(tx, storeId, productId)
-    const sheet = sheetOf(after)
-    const touched = Object.keys(patch).filter((key) => key in sheet) as (keyof typeof sheet)[]
-    const diff = changesOf(
-      Object.fromEntries(touched.map((key) => [key, before[key]])),
-      Object.fromEntries(touched.map((key) => [key, sheet[key]])),
-    )
-    if (diff.length > 0)
-      await logProductEvent(tx, storeId, productId, person.userId, "cambiado", diff)
-    return after
-  })
+      .filter(
+        (r, i, all) =>
+          all.findIndex(
+            (o) => o.productA === r.productA && o.productB === r.productB && o.kind === r.kind,
+          ) === i,
+      )
+    if (rows.length > 0) await tx.insert(productLink).values(rows)
+  }
+  if (
+    listPriceCents !== current.listPriceCents ||
+    minPriceCents !== current.minPriceCents ||
+    (patch.name && patch.name !== current.name)
+  )
+    await tx.insert(storeEvent).values({
+      storeId,
+      actorUserId: person.userId,
+      action: "catalogo.producto",
+      subject: patch.name ?? current.name,
+      detail: {
+        cambiado: productId,
+        listPriceCents: { from: current.listPriceCents, to: listPriceCents },
+        minPriceCents: { from: current.minPriceCents, to: minPriceCents },
+      },
+    })
+  const after = await detailIn(tx, storeId, productId)
+  const sheet = sheetOf(after)
+  const touched = Object.keys(patch).filter((key) => key in sheet) as (keyof typeof sheet)[]
+  const diff = changesOf(
+    Object.fromEntries(touched.map((key) => [key, before[key]])),
+    Object.fromEntries(touched.map((key) => [key, sheet[key]])),
+  )
+  if (diff.length > 0)
+    await logProductEvent(tx, storeId, productId, person.userId, "cambiado", diff, reason)
+  return after
 }
 
 /**
@@ -1165,6 +1378,20 @@ export async function dropGoneColors(tx: Db, productId: string) {
   const gone = looks.filter((l) => !values.some((v) => sameText(v, l.value))).map((l) => l.id)
   if (gone.length === 0) return
   await tx.update(productPhoto).set({ colorId: null }).where(inArray(productPhoto.colorId, gone))
+  // El video de un color que se va queda como el del producto si no tiene uno; si lo tiene, se
+  // quita (la base anota su carpeta para borrarla del almacenamiento).
+  const videos = await tx
+    .select({ id: productVideo.id, colorId: productVideo.colorId })
+    .from(productVideo)
+    .where(eq(productVideo.productId, productId))
+  let productSlot = videos.some((v) => v.colorId === null)
+  for (const video of videos.filter((v) => v.colorId && gone.includes(v.colorId))) {
+    if (productSlot) await tx.delete(productVideo).where(eq(productVideo.id, video.id))
+    else {
+      await tx.update(productVideo).set({ colorId: null }).where(eq(productVideo.id, video.id))
+      productSlot = true
+    }
+  }
   await tx.delete(productColor).where(inArray(productColor.id, gone))
 }
 
@@ -1329,67 +1556,6 @@ export function imageType(bytes: Uint8Array): PhotoType | null {
   return null
 }
 
-export async function addPhoto(
-  appDb: Db,
-  person: Person,
-  storeId: string,
-  productId: string,
-  bytes: Uint8Array,
-) {
-  if (bytes.length === 0 || bytes.length > MAX_PHOTO_BYTES)
-    throw new StoreError(
-      400,
-      "PHOTO_TOO_LARGE",
-      "La foto pesa demasiado. Prueba con otra más chica.",
-    )
-  const contentType = imageType(bytes)
-  if (!contentType) throw new StoreError(400, "PHOTO_TYPE", "Sube una foto en JPG, PNG o WebP")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    await productRow(tx, storeId, productId)
-    const existing = await tx
-      .select({ position: productPhoto.position })
-      .from(productPhoto)
-      .where(eq(productPhoto.productId, productId))
-    if (existing.length >= MAX_PRODUCT_PHOTOS)
-      throw new StoreError(409, "TOO_MANY_PHOTOS", `Hasta ${MAX_PRODUCT_PHOTOS} fotos por producto`)
-    const [row] = await tx
-      .insert(productPhoto)
-      .values({
-        storeId,
-        productId,
-        position: Math.max(-1, ...existing.map((p) => p.position)) + 1,
-        contentType,
-        content: Buffer.from(bytes),
-        createdBy: person.userId,
-      })
-      .returning({ id: productPhoto.id, position: productPhoto.position })
-    return row!
-  })
-}
-
-export async function removePhoto(appDb: Db, person: Person, storeId: string, photoId: string) {
-  uuidOr404(photoId, "Esa foto ya no está")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    // La variante y el color que la usaban vuelven a la foto del producto.
-    await tx
-      .update(productVariant)
-      .set({ photoId: null, updatedAt: new Date() })
-      .where(and(eq(productVariant.storeId, storeId), eq(productVariant.photoId, photoId)))
-    await tx
-      .update(productColor)
-      .set({ photoId: null, updatedAt: new Date() })
-      .where(and(eq(productColor.storeId, storeId), eq(productColor.photoId, photoId)))
-    const [row] = await tx
-      .delete(productPhoto)
-      .where(and(eq(productPhoto.id, photoId), eq(productPhoto.storeId, storeId)))
-      .returning({ id: productPhoto.id, productId: productPhoto.productId })
-    if (!row) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-    await logProductEvent(tx, storeId, row.productId, person.userId, "foto", [
-      { field: "photos", from: photoId, to: null },
-    ])
-  })
-}
-
 export const photoPatch = z.object({
   /** El color al que pertenece (de `colors[].id`); nulo: vale para todos. */
   colorId: z.uuid().nullable().optional(),
@@ -1416,87 +1582,93 @@ export async function updatePhoto(
   patch: z.infer<typeof photoPatch>,
 ) {
   uuidOr404(photoId, "Esa foto ya no está")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    const [photo] = await tx
-      .select({
-        id: productPhoto.id,
-        productId: productPhoto.productId,
-        colorId: productPhoto.colorId,
-        position: productPhoto.position,
-      })
-      .from(productPhoto)
-      .where(and(eq(productPhoto.id, photoId), eq(productPhoto.storeId, storeId)))
-    if (!photo) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-    const changes: ProductChange[] = []
-    const colorId = patch.colorId !== undefined ? patch.colorId : photo.colorId
-    if (colorId) {
-      const [color] = await tx
-        .select({ id: productColor.id })
-        .from(productColor)
-        .where(and(eq(productColor.id, colorId), eq(productColor.productId, photo.productId)))
-      if (!color) throw new StoreError(404, "NOT_FOUND", "Ese color ya no está en el producto")
-    }
-    if (patch.colorId !== undefined && patch.colorId !== photo.colorId) {
-      // Si era la foto de su color y cambia de color, ese color se queda sin la suya.
-      await tx
-        .update(productColor)
-        .set({ photoId: null, updatedAt: new Date() })
-        .where(and(eq(productColor.productId, photo.productId), eq(productColor.photoId, photoId)))
-      await tx
-        .update(productPhoto)
-        .set({ colorId: patch.colorId })
-        .where(eq(productPhoto.id, photoId))
-      changes.push({ field: "photoColor", from: photo.colorId, to: patch.colorId })
-    }
-    if (patch.colorMain !== undefined) {
-      if (patch.colorMain && !colorId)
-        throw new StoreError(400, "VALIDATION_ERROR", "Elige primero de qué color es la foto", {
-          colorId: "Elige el color",
-        })
-      if (colorId) {
-        const [look] = await tx
-          .select({ photoId: productColor.photoId })
-          .from(productColor)
-          .where(eq(productColor.id, colorId))
-        const next = patch.colorMain ? photoId : look?.photoId === photoId ? null : look?.photoId
-        if (next !== look?.photoId) {
-          await tx
-            .update(productColor)
-            .set({ photoId: next ?? null, updatedAt: new Date() })
-            .where(eq(productColor.id, colorId))
-          changes.push({ field: "colorPhoto", from: look?.photoId ?? null, to: next ?? null })
-        }
-      }
-    }
-    if (patch.position !== undefined && patch.position !== photo.position) {
-      const all = await tx
-        .select({ id: productPhoto.id })
-        .from(productPhoto)
-        .where(eq(productPhoto.productId, photo.productId))
-        .orderBy(asc(productPhoto.position), asc(productPhoto.createdAt))
-      const order = all.map((p) => p.id).filter((id) => id !== photoId)
-      order.splice(Math.min(patch.position, order.length), 0, photoId)
-      for (const [position, id] of order.entries())
-        await tx.update(productPhoto).set({ position }).where(eq(productPhoto.id, id))
-      changes.push({ field: "photoPosition", from: photo.position, to: patch.position })
-    }
-    if (changes.length > 0)
-      await logProductEvent(tx, storeId, photo.productId, person.userId, "foto", [
-        { field: "photo", from: photoId, to: photoId },
-        ...changes,
-      ])
-    return detailIn(tx, storeId, photo.productId)
-  })
+  return inStore(appDb, person, storeId, "configuracion", (tx) =>
+    updatePhotoIn(tx, person, storeId, photoId, patch),
+  )
 }
 
-export async function photoContent(appDb: Db, person: Person, storeId: string, photoId: string) {
+/** Lo mismo, dentro de una transacción (la de una persona con `configuracion`). */
+export async function updatePhotoIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  photoId: string,
+  patch: z.infer<typeof photoPatch>,
+  reason: string | null = null,
+) {
   uuidOr404(photoId, "Esa foto ya no está")
-  return inStore(appDb, person, storeId, "catalogo.ver", async (tx) => {
-    const [row] = await tx
-      .select({ contentType: productPhoto.contentType, content: productPhoto.content })
+  const [photo] = await tx
+    .select({
+      id: productPhoto.id,
+      productId: productPhoto.productId,
+      colorId: productPhoto.colorId,
+      position: productPhoto.position,
+    })
+    .from(productPhoto)
+    .where(and(eq(productPhoto.id, photoId), eq(productPhoto.storeId, storeId)))
+  if (!photo) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
+  const changes: ProductChange[] = []
+  const colorId = patch.colorId !== undefined ? patch.colorId : photo.colorId
+  if (colorId) {
+    const [color] = await tx
+      .select({ id: productColor.id })
+      .from(productColor)
+      .where(and(eq(productColor.id, colorId), eq(productColor.productId, photo.productId)))
+    if (!color) throw new StoreError(404, "NOT_FOUND", "Ese color ya no está en el producto")
+  }
+  if (patch.colorId !== undefined && patch.colorId !== photo.colorId) {
+    // Si era la foto de su color y cambia de color, ese color se queda sin la suya.
+    await tx
+      .update(productColor)
+      .set({ photoId: null, updatedAt: new Date() })
+      .where(and(eq(productColor.productId, photo.productId), eq(productColor.photoId, photoId)))
+    await tx
+      .update(productPhoto)
+      .set({ colorId: patch.colorId })
+      .where(eq(productPhoto.id, photoId))
+    changes.push({ field: "photoColor", from: photo.colorId, to: patch.colorId })
+  }
+  if (patch.colorMain !== undefined) {
+    if (patch.colorMain && !colorId)
+      throw new StoreError(400, "VALIDATION_ERROR", "Elige primero de qué color es la foto", {
+        colorId: "Elige el color",
+      })
+    if (colorId) {
+      const [look] = await tx
+        .select({ photoId: productColor.photoId })
+        .from(productColor)
+        .where(eq(productColor.id, colorId))
+      const next = patch.colorMain ? photoId : look?.photoId === photoId ? null : look?.photoId
+      if (next !== look?.photoId) {
+        await tx
+          .update(productColor)
+          .set({ photoId: next ?? null, updatedAt: new Date() })
+          .where(eq(productColor.id, colorId))
+        changes.push({ field: "colorPhoto", from: look?.photoId ?? null, to: next ?? null })
+      }
+    }
+  }
+  if (patch.position !== undefined && patch.position !== photo.position) {
+    const all = await tx
+      .select({ id: productPhoto.id })
       .from(productPhoto)
-      .where(and(eq(productPhoto.id, photoId), eq(productPhoto.storeId, storeId)))
-    if (!row) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-    return row
-  })
+      .where(eq(productPhoto.productId, photo.productId))
+      .orderBy(asc(productPhoto.position), asc(productPhoto.createdAt))
+    const order = all.map((p) => p.id).filter((id) => id !== photoId)
+    order.splice(Math.min(patch.position, order.length), 0, photoId)
+    for (const [position, id] of order.entries())
+      await tx.update(productPhoto).set({ position }).where(eq(productPhoto.id, id))
+    changes.push({ field: "photoPosition", from: photo.position, to: patch.position })
+  }
+  if (changes.length > 0)
+    await logProductEvent(
+      tx,
+      storeId,
+      photo.productId,
+      person.userId,
+      "foto",
+      [{ field: "photo", from: photoId, to: photoId }, ...changes],
+      reason,
+    )
+  return detailIn(tx, storeId, photo.productId)
 }

@@ -397,36 +397,92 @@
     {
       "idx": 72,
       "version": "7",
-      "when": 1795879166568,
-      "tag": "0072_la_captura_y_el_whatsapp",
+      "when": 1795875680333,
+      "tag": "0072_las_fotos_y_videos_del_producto",
       "breakpoints": true
     },
     {
       "idx": 73,
       "version": "7",
-      "when": 1795879167809,
-      "tag": "0073_reglas_la_captura_revisada",
+      "when": 1795875680334,
+      "tag": "0073_reglas_fotos_y_videos",
       "breakpoints": true
     },
     {
       "idx": 74,
       "version": "7",
-      "when": 1795879168968,
-      "tag": "0074_reglas_whatsapp_de_la_tienda",
+      "when": 1795875680335,
+      "tag": "0074_la_ia_de_fotos",
       "breakpoints": true
     },
     {
       "idx": 75,
       "version": "7",
-      "when": 1795880317913,
-      "tag": "0075_lo_que_se_vio_en_la_foto",
+      "when": 1795875680336,
+      "tag": "0075_reglas_ia_de_fotos",
       "breakpoints": true
     },
     {
       "idx": 76,
       "version": "7",
-      "when": 1795880319323,
-      "tag": "0076_reglas_lo_que_se_vio_en_la_foto",
+      "when": 1795875680337,
+      "tag": "0076_reglas_uso_ia_de_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1795875680338,
+      "tag": "0077_lo_que_sofi_no_supo_avisa",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1795875680339,
+      "tag": "0078_reglas_lo_que_sofi_no_supo",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1795875680340,
+      "tag": "0079_pedido_de_prueba_aparte",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1795875680341,
+      "tag": "0080_reglas_pedido_de_prueba",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1795882987897,
+      "tag": "0081_la_captura_el_whatsapp_y_las_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1795882989228,
+      "tag": "0082_reglas_la_captura_revisada",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1795882990484,
+      "tag": "0083_reglas_whatsapp_de_la_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1795882991788,
+      "tag": "0084_reglas_lo_que_se_vio_en_la_foto",
       "breakpoints": true
     }
   ]

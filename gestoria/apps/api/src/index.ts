@@ -3,12 +3,15 @@ import { serve } from "@hono/node-server"
 import { configureMetaGraphVersion } from "@odentia/channels"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./acuerdo.js"
 import { createApp } from "./app.js"
+import { createS3Storage } from "./archivos.js"
 import { runPushRound, webPushSender } from "./avisos.js"
 import { checkReceipts, receiptReaderOf } from "./captura.js"
 import { runNightlyProfiles } from "./clientas-grupos.js"
 import { reviewAccountCopies } from "./cuenta.js"
 import { readEnv } from "./env.js"
+import { photosModelFromEnv } from "./ia-fotos.js"
 import { defaultLinkAdapters } from "./link-de-pago.js"
+import { emptyMediaTrash, moveStoredPhotos } from "./medios.js"
 import { checkKeyLinks, renewPaymentLinks } from "./pasarela.js"
 import { readSecretsKey } from "./secretos.js"
 import { runArgos } from "./sofi/argos.js"
@@ -52,8 +55,25 @@ const link = {
 const model = modelFromEnv({ ...env, NODE_ENV: process.env.NODE_ENV })
 if (!model)
   console.warn("gestoria-api: sin GESTORIA_OPENAI_API_KEY Sofi no responde (ni en la prueba).")
+// La IA de fotos: el mismo proveedor y la misma clave que Sofi. Sin clave, se carga a mano.
+const photosModel = photosModelFromEnv({ ...env, NODE_ENV: process.env.NODE_ENV })
+if (!photosModel)
+  console.warn("gestoria-api: sin GESTORIA_OPENAI_API_KEY la IA de fotos no propone nada.")
 // El acuerdo con la administración (B7): en la misma entrada de la cuenta, con su propio secreto.
 const contract = { url: env.GESTORIA_ACCOUNT_URL, secret: env.GESTORIA_CONTRACT_SECRET }
+// Las fotos y los videos del producto (ADR 0236): el bucket privado de gestorIA.
+const storage =
+  env.GESTORIA_S3_ENDPOINT && env.GESTORIA_S3_ACCESS_KEY && env.GESTORIA_S3_SECRET_KEY
+    ? createS3Storage({
+        endpoint: env.GESTORIA_S3_ENDPOINT,
+        region: env.GESTORIA_S3_REGION,
+        accessKeyId: env.GESTORIA_S3_ACCESS_KEY,
+        secretAccessKey: env.GESTORIA_S3_SECRET_KEY,
+        bucket: env.GESTORIA_S3_BUCKET,
+      })
+    : null
+if (!storage)
+  console.warn("gestoria-api: sin GESTORIA_S3_* no se suben fotos ni videos del producto.")
 // El WhatsApp de las tiendas (B2): con la aplicación de gestorIA en Meta y la llave de las
 // credenciales (la clave de cada número va cifrada). Sin ellas, no se ofrece.
 const metaApp =
@@ -72,6 +92,7 @@ const whatsapp: WhatsAppDeps = {
   secretsKey: readSecretsKey(env.GESTORIA_SECRETS_KEY),
   fetch,
   apiURL: env.GESTORIA_API_URL ?? null,
+  storage,
 }
 if (!metaApp || !whatsapp.secretsKey)
   console.warn(
@@ -93,6 +114,9 @@ const app = createApp({
   contract,
   vapidPublicKey: env.GESTORIA_VAPID_PUBLIC_KEY,
   whatsapp,
+  storage,
+  photosModel,
+  photosCapPerDay: env.GESTORIA_FOTOS_TOPE_DIA,
 })
 serve({ fetch: app.fetch, port: env.GESTORIA_PORT }, (info) => {
   console.log(`gestoria-api: escuchando en el puerto ${info.port}`)
@@ -272,4 +296,26 @@ if (metaApp && whatsapp.secretsKey) {
     }
   }
   setInterval(() => void whatsappRound(), 30_000).unref()
+}
+
+// El almacenamiento (ADR 0236): cada minuto, en un solo servidor a la vez, pasa al bucket las
+// fotos que todavía están en la base y borra lo que la base anotó para borrar.
+if (storage) {
+  const media = async () => {
+    try {
+      const run = await withSessionLock(ownerDb, "gestoria_medios", async () => {
+        const moved = await moveStoredPhotos(ownerDb, storage)
+        const trash = await emptyMediaTrash(ownerDb, storage)
+        return { moved, trash }
+      })
+      if (run?.moved.moved || run?.moved.failed)
+        console.log(
+          `gestoria-api: ${run.moved.moved} foto(s) pasaron al almacenamiento${run.moved.failed ? `, ${run.moved.failed} no` : ""}`,
+        )
+    } catch (error) {
+      console.error("gestoria-api: el almacenamiento falló", error)
+    }
+  }
+  setTimeout(() => void media(), 15_000).unref()
+  setInterval(() => void media(), 60_000).unref()
 }

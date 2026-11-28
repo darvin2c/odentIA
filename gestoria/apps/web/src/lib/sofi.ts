@@ -99,7 +99,6 @@ export interface ConversationMessage {
   /** La clienta mandó una foto con este mensaje (se pide aparte). */
   hasPhoto?: boolean
   /** Las fotos de productos que Sofi mandó con su respuesta. */
-  photos?: { productId: string; photoId: string }[]
   /** `costMicros` llega solo a quien ve Reportes. */
   basis?: {
     tools: string[]
@@ -109,6 +108,23 @@ export interface ConversationMessage {
     /** «Por qué»: solo lo que quedó anotado en su respuesta. */
     why: string[]
   }
+  /** Las fotos y el video que mandó Sofi con su respuesta (la foto se ve con `/fotos/:id`). */
+  media?: {
+    kind: "foto" | "video"
+    id: string
+    product: string
+    color: string | null
+    label: string | null
+    urls: { video: string; poster: string } | null
+  }[]
+  /** Los pedidos que anotó Sofi con esta respuesta: van como tarjeta del carrito. */
+  orders?: string[]
+  /** De qué dato de la ficha salió la respuesta («Qué usó Sofi»), con dónde se completa. */
+  used?: { label: string; target: string }[]
+  /** Lo que no supo y le preguntó a la tienda. */
+  missed?: { productId: string; question: string }[]
+  /** Lo escribió por un aviso de la tienda (el pago, una respuesta), sin que la clienta escribiera. */
+  notice?: boolean
 }
 
 export interface ConversationView {

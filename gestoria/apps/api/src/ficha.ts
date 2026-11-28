@@ -17,6 +17,7 @@ import { and, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm"
 import { z } from "zod"
 import {
   barcodeInput,
+  checkVersion,
   codeInput,
   combinations,
   detailIn,
@@ -28,6 +29,7 @@ import {
   productRow,
   sameText,
   takenSkus,
+  versionInput,
 } from "./catalogo.js"
 import type { Person } from "./cuenta.js"
 import { deliveryListOf, pad, storeRow, todayIn, variantPrices } from "./pedidos.js"
@@ -105,6 +107,12 @@ export const gridInput = z
             .int("Escribe un número entero")
             .min(0, "No puede ser menos de 0")
             .max(100_000),
+          /**
+           * El stock que vio la pantalla al cambiarla. Con él, lo que se guarda es la diferencia
+           * (`stock - seenStock`) sobre el stock de ahora: una venta de mientras tanto no se pisa.
+           * Sin él, `stock` es el total (la hoja de antes).
+           */
+          seenStock: z.number().int().min(0).max(100_000).optional(),
           /** Su precio propio; nulo: el del producto. */
           priceCents: money.nullable(),
           barcode: barcodeInput.default(null),
@@ -116,6 +124,8 @@ export const gridInput = z
     unitCostCents: z.number().int().min(0).max(100_000_000).nullable().default(null),
     /** Por qué baja el stock o se quita una variante con stock (ADR 0206). */
     reason: z.string().trim().max(300).optional(),
+    /** La versión de la ficha que vio la pantalla: si cambió después, 409 (`checkVersion`). */
+    version: versionInput.optional(),
   })
   .superRefine((grid, ctx) => {
     for (const [axis, list] of [
@@ -193,13 +203,16 @@ export async function saveGrid(
   })
 }
 
-async function saveGridIn(
+/** «Tallas y stock» dentro de una transacción (la de una persona con `configuracion`). */
+export async function saveGridIn(
   tx: Db,
   person: Person,
   storeId: string,
   productId: string,
   grid: GridInput,
+  note: string | null = null,
 ) {
+  await checkVersion(tx, storeId, productId, grid.version)
   const current = await productRow(tx, storeId, productId)
   if (current.options.length > 2)
     throw new StoreError(
@@ -280,7 +293,21 @@ async function saveGridIn(
   const gone = mapped.filter((m) => m.combo === null).map((m) => m.variant)
 
   const reason = grid.reason?.trim() || null
-  const lowers = kept.some((k) => cellOf.get(comboKey(k.combo))!.stock < k.variant.stock)
+  // Lo que queda de cada variante: con el stock que vio la pantalla, lo de ahora más lo que ella
+  // cambió; si cambió desde entonces (una venta), se dice en `meanwhile`.
+  const meanwhile: { variant: string; seen: number; now: number }[] = []
+  const targetOf = new Map<string, number>()
+  for (const { variant, combo } of kept) {
+    const cell = cellOf.get(comboKey(combo))!
+    if (cell.seenStock === undefined) {
+      targetOf.set(variant.id, cell.stock)
+      continue
+    }
+    if (cell.seenStock !== variant.stock)
+      meanwhile.push({ variant: combo.join(" · "), seen: cell.seenStock, now: variant.stock })
+    targetOf.set(variant.id, Math.max(0, variant.stock + cell.stock - cell.seenStock))
+  }
+  const lowers = kept.some((k) => targetOf.get(k.variant.id)! < k.variant.stock)
   if ((lowers || gone.some((v) => v.stock > 0)) && (!reason || reason.length < 3))
     throw new StoreError(
       400,
@@ -401,7 +428,7 @@ async function saveGridIn(
   const stockMoves = [
     ...kept.map(({ variant, combo }) => ({
       id: variant.id,
-      delta: cellOf.get(comboKey(combo))!.stock - variant.stock,
+      delta: targetOf.get(variant.id)! - variant.stock,
     })),
     ...created.map((row) => ({ id: row.id, delta: cellOf.get(comboKey(row.optionValues))!.stock })),
   ].filter((m) => m.delta !== 0)
@@ -472,6 +499,8 @@ async function saveGridIn(
   }
 
   // Los colores: cómo se ve cada uno y su foto. Uno que cambió de nombre sigue siendo el mismo.
+  // Lo que cambió de cada color queda en el historial con su nombre.
+  const colorChanges: ProductChange[] = []
   if (grid.rows) {
     const looks = await tx.select().from(productColor).where(eq(productColor.productId, productId))
     const photoIds = grid.rows.values.map((v) => v.photoId).filter((id): id is string => !!id)
@@ -498,6 +527,9 @@ async function saveGridIn(
       lookOf[i] = look
     })
     for (const look of looks)
+      if (!used.has(look.id))
+        colorChanges.push({ field: "colorRemoved", from: look.value, to: null })
+    for (const look of looks)
       await tx
         .update(productColor)
         .set({ value: `~${look.id.slice(0, 28)}` })
@@ -515,6 +547,15 @@ async function saveGridIn(
         photoId: item.photoId,
         updatedAt: now,
       }
+      if (!look) colorChanges.push({ field: "colorAdded", from: null, to: item.value })
+      else if (look.value !== item.value)
+        colorChanges.push({ field: "colorRenamed", from: look.value, to: item.value })
+      else if (
+        look.hex !== values.hex ||
+        look.hex2 !== values.hex2 ||
+        look.photoId !== values.photoId
+      )
+        colorChanges.push({ field: "colorLook", from: null, to: item.value })
       let colorId = look?.id
       if (look) await tx.update(productColor).set(values).where(eq(productColor.id, look.id))
       else {
@@ -531,7 +572,7 @@ async function saveGridIn(
   }
   await dropGoneColors(tx, productId)
 
-  const changes: ProductChange[] = []
+  const changes: ProductChange[] = [...colorChanges]
   if (JSON.stringify(current.options) !== JSON.stringify(next))
     changes.push({ field: "options", from: current.options, to: next })
   changes.push(...priceChanges, ...promoChanges)
@@ -548,10 +589,17 @@ async function saveGridIn(
     person.userId,
     "cuadricula",
     changes,
-    lowered ? reason : null,
+    lowered ? reason : note,
   )
   const detail = await detailIn(tx, storeId, productId)
-  return { product: detail, entered, lowered, created: created.length, removed: gone.length }
+  return {
+    product: detail,
+    entered,
+    lowered,
+    created: created.length,
+    removed: gone.length,
+    meanwhile,
+  }
 }
 
 /* ------------------------------------------------ «Probar cuánto cobraría Sofi» */
@@ -645,6 +693,13 @@ export async function simulatePrice(
       floorUnitCents: floor,
       /** Se negocia: hay margen entre el precio sin negociar y el mínimo. */
       negotiable: floor < auto.cents,
+      /**
+       * Lo que Sofi puede ceder de su precio de hoy hasta el mínimo, por todas las unidades: la
+       * barra del margen de la ficha. Lo ve también Ventas, que ya ve el mínimo para negociar.
+       */
+      canCedeCents: (auto.cents - floor) * input.quantity,
+      /** Lo que se gana vendiendo en el mínimo, sin el envío; solo con `costos.ver`. */
+      floorGainCents: costCents !== null ? (floor - costCents) * input.quantity : null,
       deliveryName,
       deliveryListCents: delivery.listCents,
       lowest,
@@ -655,8 +710,9 @@ export async function simulatePrice(
         costCents !== null && lowest
           ? lowest.subtotalCents -
             costCents * input.quantity -
-            // El envío que pone la tienda sale de lo que gana.
-            (lowest.marginUsedCents - lowest.discountCents - lowest.giftCents)
+            // El envío que no paga la clienta lo paga la tienda: el que cede Sofi del margen y
+            // también el gratis desde un monto.
+            (lowest.deliveryListCents - lowest.deliveryCents)
           : null,
     }
   })
