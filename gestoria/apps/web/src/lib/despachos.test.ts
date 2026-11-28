@@ -288,6 +288,16 @@ describe("el pago contra entrega y los recojos", () => {
         delivery({ pickup: { kind: "cambio", back: "Sandalia dorado 37", reason: null } }),
       ),
     ).toBe("Lleva una y recoge otra: Sandalia dorado 37")
+    // Ya hecho el viaje, el cambio dice lo que recogió; el recojo de hoy, quién y cuándo.
+    expect(
+      pickupLine(
+        delivery({
+          step: "entregado",
+          pickup: { kind: "cambio", back: "Sandalia dorado 37", reason: null },
+        }),
+      ),
+    ).toBe("Cambio · recogió Sandalia dorado 37")
+    expect(followLine(kiara)).toBe("Sigue solo: Kevin lo recoge de 9–13 h y le toma una foto.")
     // Lo demás, como en Pedidos.
     expect(boardCharge(delivery(), money)).toEqual({ text: "Pagado", tone: "ok" })
   })

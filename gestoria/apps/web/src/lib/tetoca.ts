@@ -167,6 +167,8 @@ export function followText(
       /** Quién lo entregó, para «Entregado por Kevin». */
       courierName?: string | null
       agency?: string | null
+      /** Su franja, para «Kevin lo recoge de 14–18 h». */
+      slot?: { label: string } | null
     },
   /** El caso del pedido, si ya se leyó: dice su paso siguiente con quién y cuándo. */
   kase?: Pick<ReturnCase, "id" | "state" | "way" | "path" | "agency" | "customer">,
@@ -196,6 +198,12 @@ export function followText(
     const by = order.courierName ?? order.agency
     return { label: "Sigue solo", text: by ? `Entregado por ${by}.` : "Entregado." }
   }
+  // Un recojo (lienzo de Despachos, decisión 17): lo hace quien lo lleva, en la puerta.
+  if (order.step === "por_recoger")
+    return {
+      label: "Sigue solo",
+      text: `${order.courierName ?? "Quien lo lleve"} lo recoge${order.slot ? ` de ${order.slot.label}` : ""} y le toma una foto.`,
+    }
   const next = order.missing[0]
   if (!next) return { label: "Sigue solo", text: "Avanza solo." }
   if (next.actor === "persona") return { label: "Falta", text: `${next.name}: ${next.text}` }

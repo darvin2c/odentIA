@@ -2,12 +2,14 @@ import {
   type Db,
   product,
   productVariant,
+  returnCase,
+  saleOrder,
   storeCourier,
   storeDeliveryMethod,
   storeHoliday,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import type { z } from "zod"
 import type { Person } from "./cuenta.js"
 import { addDays, storeClockIn } from "./hora.js"
@@ -75,12 +77,11 @@ function nextHoliday(from: string): { day: string; name: string } {
 }
 
 export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<void> {
+  // Ya sembrada (el feriado es lo último que agrega): no se repite.
   const [already] = await tx
-    .select({ id: storeCourier.id })
-    .from(storeCourier)
-    .where(
-      and(eq(storeCourier.storeId, storeId), sql`lower(btrim(${storeCourier.name})) like 'jhon%'`),
-    )
+    .select({ day: storeHoliday.day })
+    .from(storeHoliday)
+    .where(eq(storeHoliday.storeId, storeId))
   if (already) return
   const method = async (
     table: typeof storePaymentMethod | typeof storeDeliveryMethod,
@@ -133,19 +134,35 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
   if (!reparto || !yape || !efectivo || !kevin || Object.values(items).some((id) => !id)) return
   const { today } = await storeClockIn(tx, storeId)
 
-  // Jhon, de fuera, y el cupo de cada uno por franja.
-  const [jhon] = await tx
-    .insert(storeCourier)
-    .values({
-      storeId,
-      name: "Jhon Quispe",
-      phone: "+51944202303",
-      payCents: 800,
-      failedTripPaid: true,
-      perSlot: 4,
-      createdBy: rosa.userId,
-    })
-    .returning({ id: storeCourier.id })
+  // Jhon, de fuera (el del pago al recibir, si ya está), y el cupo de cada uno por franja.
+  const [known] = await tx
+    .select({ id: storeCourier.id })
+    .from(storeCourier)
+    .where(
+      and(
+        eq(storeCourier.storeId, storeId),
+        isNull(storeCourier.userId),
+        sql`lower(btrim(${storeCourier.name})) like 'jhon%'`,
+      ),
+    )
+  const [jhon] = known
+    ? await tx
+        .update(storeCourier)
+        .set({ phone: "+51944202303", payCents: 800, perSlot: 4 })
+        .where(eq(storeCourier.id, known.id))
+        .returning({ id: storeCourier.id })
+    : await tx
+        .insert(storeCourier)
+        .values({
+          storeId,
+          name: "Jhon Quispe",
+          phone: "+51944202303",
+          payCents: 800,
+          failedTripPaid: true,
+          perSlot: 4,
+          createdBy: rosa.userId,
+        })
+        .returning({ id: storeCourier.id })
   await tx.update(storeCourier).set({ perSlot: 4 }).where(eq(storeCourier.id, kevin))
   await tx
     .update(storeCourier)
@@ -384,6 +401,25 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     courier: "jhon",
     pay: "efectivo",
   })
+
+  // Kiara (cambios y devoluciones): Kevin hace su recojo de hoy a la tarde, en su ruta.
+  const trips = await tx
+    .update(saleOrder)
+    .set({ courierId: kevin, slotStart: AFTERNOON.start, slotEnd: AFTERNOON.end })
+    .where(
+      and(
+        eq(saleOrder.storeId, storeId),
+        eq(saleOrder.customerName, "Kiara Soto"),
+        isNotNull(saleOrder.exchangeOfId),
+        isNull(saleOrder.courierId),
+      ),
+    )
+    .returning({ id: saleOrder.id })
+  for (const trip of trips)
+    await tx
+      .update(returnCase)
+      .set({ courierId: kevin, slotStart: AFTERNOON.start, slotEnd: AFTERNOON.end })
+      .where(eq(returnCase.exchangeOrderId, trip.id))
 
   // El feriado: Carolina se anotó para ese día antes de que la tienda lo marcara.
   const holiday = nextHoliday(addDays(today, 2))

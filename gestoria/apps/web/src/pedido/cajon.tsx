@@ -31,7 +31,7 @@ import { createPortal } from "react-dom"
 import { api } from "../lib/api"
 import type { CardToDo } from "../lib/inicio"
 import { STEP } from "../lib/pasos"
-import { isBack, NOT_SHIPPED, type OrderDetail, storeToday } from "../lib/pedidos"
+import { dayName, isBack, NOT_SHIPPED, type OrderDetail, storeToday } from "../lib/pedidos"
 import { followText, ORDER_ACTIONS, type OrderAction, taskOf } from "../lib/tetoca"
 import { money } from "../lib/tienda"
 import { caseOpen } from "../lib/vueltas"
@@ -672,14 +672,27 @@ export function OrderDrawer({
       ? `Reclamo de un pedido entregado · ${m(order.totalCents)}`
       : returned
         ? `${returned.kind === "cambio" ? "Cambio" : "Devolución"} de un pedido entregado · ${m(order.totalCents)}`
-        : [
-            order.deliveryZone ?? order.deliveryName,
-            order.slot?.label,
-            order.courierName ?? order.agency,
-            `${STEP[order.step].label} · ${m(order.totalCents)}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")
+        : order.returnStage === "por_recoger" ||
+            (order.exchangeOf && order.returns.length && !delivered)
+          ? // Un recojo (lienzo de Despachos, decisión 17): qué viaje es, cuándo y con quién.
+            [
+              order.cases[0]?.kind === "devolucion"
+                ? "Recojo de la devolución"
+                : "Recojo del cambio",
+              order.deliverOn ? dayName(order.deliverOn, storeToday(store.timeZone)) : null,
+              order.slot?.label,
+              order.courierName,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : [
+              order.deliveryZone ?? order.deliveryName,
+              order.slot?.label,
+              order.courierName ?? order.agency,
+              `${STEP[order.step].label} · ${m(order.totalCents)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")
   // Sin nada que hacer, el caso del pedido dice lo que sigue.
   const following = caseId ?? order?.cases[0]?.id
   // Lo que le toca a quien mira se dice siempre, aunque se haya abierto otra acción (del ⋯). Al

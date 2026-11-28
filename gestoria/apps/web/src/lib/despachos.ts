@@ -183,11 +183,15 @@ export function boardCharge(
   return chargeLabel(d, money)
 }
 
-/** «Devolución · Zapatilla de lona negra 39» o «Lleva una y recoge otra: …». */
-export function pickupLine(d: Pick<Delivery, "pickup">): string {
+/**
+ * «Devolución · Zapatilla de lona negra 39» o «Lleva una y recoge otra: …»; ya hecho el viaje, «Cambio
+ * · recogió …».
+ */
+export function pickupLine(d: Pick<Delivery, "pickup" | "step">): string {
   if (!d.pickup) return ""
-  return d.pickup.kind === "devolucion"
-    ? `Devolución · ${d.pickup.back}`
+  if (d.pickup.kind === "devolucion") return `Devolución · ${d.pickup.back}`
+  return d.step === "entregado" || d.step === "recogido"
+    ? `Cambio · recogió ${d.pickup.back}`
     : `Lleva una y recoge otra: ${d.pickup.back}`
 }
 
@@ -210,13 +214,16 @@ export function whereText(
 }
 
 /** Lo que sigue solo, en una línea, como lo dice el pedido (`followText`). */
-export function followLine(d: Pick<Delivery, "step" | "next" | "courierName" | "agency">): string {
+export function followLine(
+  d: Pick<Delivery, "step" | "next" | "courierName" | "agency" | "slot">,
+): string {
   const follow = followText({
     step: d.step,
     missing: d.next ? [d.next] : [],
     cancelReason: null,
     courierName: d.courierName,
     agency: d.agency,
+    slot: d.slot,
   })
   return d.step === "entregado" ? follow.text : `${follow.label}: ${follow.text}`
 }

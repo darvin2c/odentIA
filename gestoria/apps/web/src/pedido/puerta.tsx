@@ -46,6 +46,7 @@ export function PickupBlock({ order }: { order: OrderDetail }) {
     order.returnStage === "recogido"
   )
     return null
+  const withCase = order.cases.length > 0
   const devolution = order.cases[0]?.kind === "devolucion"
   const name = (line: { productName: string; variantName: string; quantity: number }) =>
     `${line.productName}${line.variantName === "Única" ? "" : ` · ${line.variantName}`}${line.quantity > 1 ? ` × ${line.quantity}` : ""}`
@@ -58,13 +59,18 @@ export function PickupBlock({ order }: { order: OrderDetail }) {
         <Repeat2 aria-hidden className="size-4 text-primary" />
         {devolution ? `La devolución: ${who} la recoge` : "El cambio: lleva uno y recoge otro"}
       </b>
-      <FactList>
-        <FactRow label="Se recoge">{order.returns.map(name).join(", ")}</FactRow>
-        {reason ? <FactRow label="Por qué">«{reason}»</FactRow> : null}
-        {!devolution && carries.length ? (
-          <FactRow label="Lleva">{carries.map(name).join(", ")}</FactRow>
-        ) : null}
-      </FactList>
+      {/* Con su caso, qué vuelve y por qué ya lo dice el caso, arriba. */}
+      {withCase && (devolution || carries.length === 0) ? null : (
+        <FactList>
+          {withCase ? null : (
+            <FactRow label="Se recoge">{order.returns.map(name).join(", ")}</FactRow>
+          )}
+          {!withCase && reason ? <FactRow label="Por qué">«{reason}»</FactRow> : null}
+          {!devolution && carries.length ? (
+            <FactRow label="Lleva">{carries.map(name).join(", ")}</FactRow>
+          ) : null}
+        </FactList>
+      )}
       <p className="flex items-start gap-2 text-muted-foreground">
         <Camera aria-hidden className="mt-0.5 size-4 shrink-0" />
         <span>
