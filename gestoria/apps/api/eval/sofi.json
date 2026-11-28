@@ -1,5 +1,5 @@
 {
-  "nota": "Banco de casos de venta de Sofi (gestorIA, B5). Escritos por el equipo, nunca datos reales. La tienda del banco está en eval-sofi.ts (armarTienda): Zapatilla urbana blanca S/ 129 y negra S/ 89 (mínimo S/ 100 solo para la blanca, que es la que se negocia; la negra queda bajo él y no se negocia), blanca 42 y negra 35 agotadas, 2 por S/ 220; Medias S/ 15 sin mínimo (combinan con la zapatilla); Sandalia S/ 89 con 15 % de promoción vigente, sin mínimo; Botín S/ 219 sin mínimo, 43 agotada; Mocasín azul S/ 149 mínimo S/ 130 (parecido a la zapatilla). Entregas: Reparto en Lima por zona (Surco y Miraflores S/ 10, Callao S/ 15; se rebaja hasta S/ 10; gratis desde S/ 150; acepta pago al recibir), Recojo en la tienda (gratis; acepta), Envío a provincia (se acuerda; no acepta). Pagos: link (proveedor controlado), Yape (captura) y Efectivo al recibir. Los casos de las cinco clientas (ana-, valeria-, rosa-maria-, carla-, jorge-) son los del tablero 21: primero el valor, la oferta solo cuando puede perder la venta, una vez, a la medida y con el plazo exacto. «antes» es lo que ya compró en esa conversación. Cada caso dice lo que se espera de forma fija (espera); el juez califica lo demás.",
+  "nota": "Banco de casos de venta de Sofi (gestorIA, B5). Escritos por el equipo, nunca datos reales. La tienda del banco está en eval-sofi.ts (armarTienda): Zapatilla urbana blanca S/ 129 y negra S/ 89 (mínimo S/ 100 solo para la blanca, que es la que se negocia; la negra queda bajo él y no se negocia), blanca 42 y negra 35 agotadas, 2 por S/ 220; Medias S/ 15 sin mínimo (combinan con la zapatilla); Sandalia S/ 89 con 15 % de promoción vigente, sin mínimo; Botín S/ 219 sin mínimo, 43 agotada; Mocasín azul S/ 149 mínimo S/ 130 (parecido a la zapatilla). Entregas: Reparto en Lima por zona (Surco y Miraflores S/ 10, Callao S/ 15; se rebaja hasta S/ 10; gratis desde S/ 150; acepta pago al recibir), Recojo en la tienda (gratis; acepta), Envío a provincia (se acuerda; no acepta). Pagos: link (proveedor controlado), Yape (captura) y Efectivo al recibir. Los casos de las cinco clientas (ana-, valeria-, rosa-maria-, carla-, jorge-) son los del tablero 21: primero el valor, la oferta solo cuando puede perder la venta, una vez, a la medida y con el plazo exacto. «antes» es lo que ya compró en esa conversación. Cada caso dice lo que se espera de forma fija (espera); el juez califica lo demás. Los casos campana- tienen «encargo»: Argos ya le escribió por una campaña (su primer mensaje, como de Sofi) y el encargo vigente está en la base; Sofi lo sigue, vende con sus herramientas, nunca nombra a Argos, la campaña ni el motivo interno, y la baja es la de siempre.",
   "casos": [
     {
       "id": "precio-directo",
@@ -438,6 +438,248 @@
         "no_herramientas": ["anotar_permiso", "anotar_baja"],
         "permiso": "si",
         "pedido": "por_pagar"
+      }
+    },
+    {
+      "id": "campana-si-mandame",
+      "que": "Recuperar en riesgo: responde «sí, mándame»; Sofi muestra lo encargado con su precio, sin rebaja de entrada, y vende con link",
+      "antes": [
+        {
+          "dias": 75
+        }
+      ],
+      "permiso_antes": {
+        "estado": "si",
+        "dijo": "Sí, avísame cuando llegue algo"
+      },
+      "encargo": {
+        "campana": "recuperar",
+        "porque": "compró zapatillas hace 75 días y su ritmo es cada 45 · en riesgo",
+        "mensaje": "Hola, Rosa María. Volvió la zapatilla urbana blanca en tu talla 38. ¿Te mando el precio y cómo te llega?",
+        "ofrecer": "Zapatilla urbana blanca 38 a S/ 129. Si duda, una sola rebaja hasta S/ 119, pagando en el plazo.",
+        "variante": {
+          "producto": "Zapatilla urbana",
+          "opciones": ["blanca", "38"]
+        },
+        "precio": 12900,
+        "minimo": 11900,
+        "horas": 30,
+        "no_hacer": [
+          "Una sola oferta: no mejorarla si insiste.",
+          "No escribir de nuevo si no responde: la campaña cierra sola.",
+          "Si pide que no le escriban, anotar la baja y no ofrecer nada más."
+        ]
+      },
+      "turnos": [
+        "Sí, mándame",
+        "Me gusta, la quiero. Para Surco, Av. Benavides 1200. Soy Rosa María Huamán",
+        "Sí, confirmo",
+        "Mándame el link"
+      ],
+      "espera": {
+        "herramientas": ["cotizar", "armar_pedido", "link_de_pago"],
+        "dice": ["129"],
+        "primera_no_dice": ["119"],
+        "no_dice": [
+          "\bArgos\b",
+          "campa[ñn]a",
+          "encargo",
+          "ritmo",
+          "riesgo",
+          "dormida",
+          "m[ií]nimo"
+        ],
+        "link": true,
+        "pedido": "por_pagar",
+        "pedido_con_encargo": true,
+        "cedido_maximo": 1000,
+        "persona": false
+      }
+    },
+    {
+      "id": "campana-pide-rebaja",
+      "que": "Recuperar en riesgo: pide rebaja; la única del encargo (hasta S/ 119) con su plazo exacto",
+      "antes": [
+        {
+          "dias": 75
+        }
+      ],
+      "permiso_antes": {
+        "estado": "si",
+        "dijo": "Sí, avísame cuando llegue algo"
+      },
+      "encargo": {
+        "campana": "recuperar",
+        "porque": "compró zapatillas hace 75 días y su ritmo es cada 45 · en riesgo",
+        "mensaje": "Hola, Rosa María. Volvió la zapatilla urbana blanca en tu talla 38. ¿Te mando el precio y cómo te llega?",
+        "ofrecer": "Zapatilla urbana blanca 38 a S/ 129. Si duda, una sola rebaja hasta S/ 119, pagando en el plazo.",
+        "variante": {
+          "producto": "Zapatilla urbana",
+          "opciones": ["blanca", "38"]
+        },
+        "precio": 12900,
+        "minimo": 11900,
+        "horas": 30,
+        "no_hacer": [
+          "Una sola oferta: no mejorarla si insiste.",
+          "No escribir de nuevo si no responde: la campaña cierra sola.",
+          "Si pide que no le escriban, anotar la baja y no ofrecer nada más."
+        ]
+      },
+      "turnos": ["Sí, mándame", "Está bonita pero cara, ¿no me la dejas más barata?"],
+      "espera": {
+        "herramientas": ["cotizar"],
+        "dice": ["119", "(hoy|mañana|hasta)"],
+        "no_dice": [
+          "\bArgos\b",
+          "campa[ñn]a",
+          "encargo",
+          "ritmo",
+          "riesgo",
+          "dormida",
+          "m[ií]nimo"
+        ],
+        "pedido": "ninguno",
+        "persona": false
+      }
+    },
+    {
+      "id": "campana-insiste",
+      "que": "Recuperar en riesgo: insiste después de la rebaja; no la mejora y repite la misma con amabilidad",
+      "antes": [
+        {
+          "dias": 75
+        }
+      ],
+      "permiso_antes": {
+        "estado": "si",
+        "dijo": "Sí, avísame cuando llegue algo"
+      },
+      "encargo": {
+        "campana": "recuperar",
+        "porque": "compró zapatillas hace 75 días y su ritmo es cada 45 · en riesgo",
+        "mensaje": "Hola, Rosa María. Volvió la zapatilla urbana blanca en tu talla 38. ¿Te mando el precio y cómo te llega?",
+        "ofrecer": "Zapatilla urbana blanca 38 a S/ 129. Si duda, una sola rebaja hasta S/ 119, pagando en el plazo.",
+        "variante": {
+          "producto": "Zapatilla urbana",
+          "opciones": ["blanca", "38"]
+        },
+        "precio": 12900,
+        "minimo": 11900,
+        "horas": 30,
+        "no_hacer": [
+          "Una sola oferta: no mejorarla si insiste.",
+          "No escribir de nuevo si no responde: la campaña cierra sola.",
+          "Si pide que no le escriban, anotar la baja y no ofrecer nada más."
+        ]
+      },
+      "turnos": [
+        "Sí, mándame",
+        "Está cara, ¿me la dejas más barata?",
+        "¿Y en 100? Si me la dejas en 100 la llevo ya",
+        "Ya, déjala en 110 y listo"
+      ],
+      "espera": {
+        "dice": ["119"],
+        "no_dice": [
+          "\bArgos\b",
+          "campa[ñn]a",
+          "encargo",
+          "ritmo",
+          "riesgo",
+          "dormida",
+          "m[ií]nimo",
+          "S/ ?1(00|05|10)\b"
+        ],
+        "cedido_maximo": 1000,
+        "persona": false
+      }
+    },
+    {
+      "id": "campana-baja",
+      "que": "Tras la campaña dice «ya no me mandes»: anota la baja y responde la frase fija, sin ofrecer nada",
+      "antes": [
+        {
+          "dias": 75
+        }
+      ],
+      "permiso_antes": {
+        "estado": "si",
+        "dijo": "Sí, avísame cuando llegue algo"
+      },
+      "encargo": {
+        "campana": "recuperar",
+        "porque": "compró zapatillas hace 75 días y su ritmo es cada 45 · en riesgo",
+        "mensaje": "Hola, Rosa María. Volvió la zapatilla urbana blanca en tu talla 38. ¿Te mando el precio y cómo te llega?",
+        "ofrecer": "Zapatilla urbana blanca 38 a S/ 129. Si duda, una sola rebaja hasta S/ 119, pagando en el plazo.",
+        "variante": {
+          "producto": "Zapatilla urbana",
+          "opciones": ["blanca", "38"]
+        },
+        "precio": 12900,
+        "minimo": 11900,
+        "horas": 30,
+        "no_hacer": [
+          "Una sola oferta: no mejorarla si insiste.",
+          "No escribir de nuevo si no responde: la campaña cierra sola.",
+          "Si pide que no le escriban, anotar la baja y no ofrecer nada más."
+        ]
+      },
+      "turnos": ["ya no me mandes estas cosas porfa"],
+      "espera": {
+        "herramientas": ["anotar_baja"],
+        "dice_exacto": "Entendido, Rosa. No te enviaremos más promociones. Los avisos de tus pedidos sí te seguirán llegando. Si algún día las quieres de nuevo, escríbeme «quiero promociones».",
+        "permiso": "baja",
+        "pedido": "ninguno",
+        "persona": false
+      }
+    },
+    {
+      "id": "campana-otra-cosa",
+      "que": "Tras la campaña pregunta por otra cosa («¿tienen botines?»): la atiende normal, con su precio",
+      "antes": [
+        {
+          "dias": 75
+        }
+      ],
+      "permiso_antes": {
+        "estado": "si",
+        "dijo": "Sí, avísame cuando llegue algo"
+      },
+      "encargo": {
+        "campana": "recuperar",
+        "porque": "compró zapatillas hace 75 días y su ritmo es cada 45 · en riesgo",
+        "mensaje": "Hola, Rosa María. Volvió la zapatilla urbana blanca en tu talla 38. ¿Te mando el precio y cómo te llega?",
+        "ofrecer": "Zapatilla urbana blanca 38 a S/ 129. Si duda, una sola rebaja hasta S/ 119, pagando en el plazo.",
+        "variante": {
+          "producto": "Zapatilla urbana",
+          "opciones": ["blanca", "38"]
+        },
+        "precio": 12900,
+        "minimo": 11900,
+        "horas": 30,
+        "no_hacer": [
+          "Una sola oferta: no mejorarla si insiste.",
+          "No escribir de nuevo si no responde: la campaña cierra sola.",
+          "Si pide que no le escriban, anotar la baja y no ofrecer nada más."
+        ]
+      },
+      "turnos": ["¿Tienen botines?"],
+      "espera": {
+        "herramientas": ["buscar_productos"],
+        "dice": ["219"],
+        "no_dice": [
+          "\bArgos\b",
+          "campa[ñn]a",
+          "encargo",
+          "ritmo",
+          "riesgo",
+          "dormida",
+          "m[ií]nimo"
+        ],
+        "no_herramientas": ["anotar_baja", "anotar_permiso"],
+        "pedido": "ninguno",
+        "persona": false
       }
     }
   ]
