@@ -73,8 +73,7 @@ test.afterAll(async () => {
   await as("rosa")
   // Lo entregado y lo que ya tiene dinero devuelto no se anula: queda, con otros nombres que los
   // que miran los demás recorridos.
-  for (const id of made)
-    await send("POST", `/pedidos/${id}/anular`, { reason: "Fin del recorrido" })
+  for (const id of made) await send("POST", `/orders/${id}/cancel`, { reason: "Fin del recorrido" })
   // Sus medios y su reparto se apagan: los demás recorridos arman los suyos.
   for (const id of [setup.yape, setup.efectivo])
     await call("PATCH", `/payment-methods/${id}`, { isActive: false })

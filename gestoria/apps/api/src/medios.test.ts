@@ -553,21 +553,21 @@ describe("cargar muchos", () => {
     const a = await call(
       "rosa",
       "POST",
-      `${loadBase()}/fotos?archivo=IMG_1.jpg`,
+      `${loadBase()}/photos?archivo=IMG_1.jpg`,
       undefined,
       photo(await jpeg(250, 200, 220, 600)),
     )
     const b = await call(
       "rosa",
       "POST",
-      `${loadBase()}/fotos?archivo=IMG_2.jpg`,
+      `${loadBase()}/photos?archivo=IMG_2.jpg`,
       undefined,
       photo(await jpeg(250, 250, 250, 600)),
     )
     const c = await call(
       "mario",
       "POST",
-      `${loadBase()}/fotos?archivo=caja.jpg&producto=suelta`,
+      `${loadBase()}/photos?archivo=caja.jpg&producto=suelta`,
       undefined,
       photo(await jpeg(200, 180, 150, 600)),
     )
@@ -584,7 +584,7 @@ describe("cargar muchos", () => {
     const joined = await call(
       "rosa",
       "POST",
-      `${loadBase()}/productos/${a.json.photo.itemId}/juntar`,
+      `${loadBase()}/products/${a.json.photo.itemId}/merge`,
       {
         from: [b.json.photo.itemId],
       },
@@ -598,11 +598,11 @@ describe("cargar muchos", () => {
     ])
     expect(detail.items[0].photos[0].urls.miniatura).toMatch(/miniatura/)
     // «Mover a…» un producto nuevo y de vuelta: el que quedó vacío se quita solo.
-    const moved = await call("rosa", "PATCH", `${loadBase()}/fotos/${b.json.photo.id}`, {
+    const moved = await call("rosa", "PATCH", `${loadBase()}/photos/${b.json.photo.id}`, {
       newItem: true,
     })
     expect(moved.status).toBe(200)
-    await call("rosa", "PATCH", `${loadBase()}/fotos/${b.json.photo.id}`, {
+    await call("rosa", "PATCH", `${loadBase()}/photos/${b.json.photo.id}`, {
       itemId: a.json.photo.itemId,
     })
     detail = (await call("rosa", "GET", loadBase())).json
@@ -614,7 +614,7 @@ describe("cargar muchos", () => {
     const csv =
       "Producto;Categoría;Color;Precio;Foto;36;37;38\n" +
       "Sandalia trenzada;Sandalias;camel;89;caja.jpg;2;;1\n"
-    const sheet = await call("rosa", "POST", `${loadBase()}/hoja`, undefined, {
+    const sheet = await call("rosa", "POST", `${loadBase()}/sheet`, undefined, {
       type: "text/csv",
       data: new TextEncoder().encode(csv),
     })
@@ -632,7 +632,7 @@ describe("cargar muchos", () => {
     expect(sandalia.photos.map((p: { fileName: string }) => p.fileName)).toEqual(["caja.jpg"])
     expect(detail.loosePhotos).toEqual([])
     // Con un error, la hoja no agrega nada.
-    const bad = await call("rosa", "POST", `${loadBase()}/hoja`, undefined, {
+    const bad = await call("rosa", "POST", `${loadBase()}/sheet`, undefined, {
       type: "text/csv",
       data: new TextEncoder().encode("Producto;Precio;Stock\nZapatilla urbana;1;1\n"),
     })
@@ -641,7 +641,7 @@ describe("cargar muchos", () => {
   })
 
   it("«Crear» no crea nada si falta algo, y dice qué falta en cada producto", async () => {
-    const created = await call("rosa", "POST", `${loadBase()}/crear`)
+    const created = await call("rosa", "POST", `${loadBase()}/create`)
     expect(created.status).toBe(200)
     expect(created.json.created).toBe(0)
     expect(created.json.errors).toEqual([expect.objectContaining({ message: "Ponle nombre" })])
@@ -657,11 +657,11 @@ describe("cargar muchos", () => {
   it("«Poner a los 20» y «Crear»: pasa todo al catálogo con su stock y sus fotos, sin copiarlas", async () => {
     let detail = (await call("rosa", "GET", loadBase())).json
     const plataforma = detail.items.find((i: { name: string }) => i.name === "")
-    await call("rosa", "PATCH", `${loadBase()}/productos/${plataforma.id}`, {
+    await call("rosa", "PATCH", `${loadBase()}/products/${plataforma.id}`, {
       name: "Zapatilla plataforma",
       colors: ["rosada"],
     })
-    const bulk = await call("rosa", "PATCH", `${loadBase()}/productos`, {
+    const bulk = await call("rosa", "PATCH", `${loadBase()}/products`, {
       ids: [plataforma.id],
       set: { listPriceCents: 12900, sizes: ["35", "36"], stock: 2, state: "listo" },
     })
@@ -676,7 +676,7 @@ describe("cargar muchos", () => {
     ).map((p) => p.objectKey)
     expect(keys).toHaveLength(3)
 
-    const created = await call("mario", "POST", `${loadBase()}/crear`)
+    const created = await call("mario", "POST", `${loadBase()}/create`)
     expect(created.status).toBe(200)
     expect(created.json.created).toBe(2)
     const [made] = await db.ownerDb
@@ -710,14 +710,21 @@ describe("cargar muchos", () => {
     ).toEqual([])
     expect(await db.ownerDb.select().from(mediaTrash)).toEqual([])
     // Ya creada, no cambia; a Rosa le dice que la pasó Mario.
-    const again = await call("rosa", "POST", `${loadBase()}/crear`)
+    const again = await call("rosa", "POST", `${loadBase()}/create`)
     expect(again.status).toBe(409)
     expect(again.json.error.message).toBe(
       "Mario Huamán ya pasó esta carga al catálogo: cambia cada producto en su página.",
     )
     expect(
-      (await call("rosa", "POST", `${loadBase()}/fotos`, undefined, photo(await jpeg(1, 1, 1, 64))))
-        .status,
+      (
+        await call(
+          "rosa",
+          "POST",
+          `${loadBase()}/photos`,
+          undefined,
+          photo(await jpeg(1, 1, 1, 64)),
+        )
+      ).status,
     ).toBe(409)
   })
 

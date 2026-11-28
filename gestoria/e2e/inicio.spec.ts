@@ -176,21 +176,21 @@ test.describe("«Te toca» en Calzados Rosa", () => {
   test.beforeAll(async () => {
     await as("rosa")
     ids.yape = (
-      await store("POST", "/medios-de-pago", {
+      await store("POST", "/payment-methods", {
         name: "Yape de la tienda",
         typeCode: "68",
         collection: "comprobante",
       })
     ).method.id
     ids.efectivo = (
-      await store("POST", "/medios-de-pago", {
+      await store("POST", "/payment-methods", {
         name: "Efectivo al recibir",
         typeCode: "10",
         collection: "al_recibir",
       })
     ).method.id
     ids.reparto = (
-      await store("POST", "/formas-de-entrega", {
+      await store("POST", "/delivery-methods", {
         name: "Reparto en Lima",
         type: "DeliveryModeOwnFleet",
         cost: "fijo",
@@ -199,16 +199,16 @@ test.describe("«Te toca» en Calzados Rosa", () => {
       })
     ).method.id
     const product = (
-      await store("POST", "/productos", {
+      await store("POST", "/products", {
         name: "Botín marrón",
         listPriceCents: 13900,
         options: [{ name: "Talla", values: ["41"] }],
       })
     ).product.id as string
-    ids.variant = (await store("GET", `/productos/${product}`)).product.variants[0].id
-    await store("POST", `/variantes/${ids.variant}/movimientos`, { kind: "entrada", quantity: 5 })
+    ids.variant = (await store("GET", `/products/${product}`)).product.variants[0].id
+    await store("POST", `/variants/${ids.variant}/movements`, { kind: "entrada", quantity: 5 })
     const order = (customerName: string, customerPhone: string, paymentMethodId: string) =>
-      store("POST", "/pedidos", {
+      store("POST", "/orders", {
         customerName,
         customerPhone,
         channel: "whatsapp",
@@ -224,12 +224,12 @@ test.describe("«Te toca» en Calzados Rosa", () => {
     const form = new FormData()
     form.set("amountCents", String(camila.totalCents))
     form.set("captura", new File([PNG], "captura.png", { type: "image/png" }))
-    await store("POST", `/pedidos/${camila.id}/comprobante`, undefined, form)
+    await store("POST", `/orders/${camila.id}/receipt`, undefined, form)
     // Martín no contestó: volvió sin entregar y sale otra vez hoy.
     const martin = (await order("Martín Vega", "+51 987 300 451", ids.efectivo)).order
     made.push(martin.id)
-    await store("POST", `/pedidos/${martin.id}/salio`, {})
-    await store("POST", `/pedidos/${martin.id}/no-se-entrego`, {
+    await store("POST", `/orders/${martin.id}/shipped`, {})
+    await store("POST", `/orders/${martin.id}/not-delivered`, {
       reason: "No contestó",
       deliverOn: todayInLima(),
     })
@@ -238,10 +238,10 @@ test.describe("«Te toca» en Calzados Rosa", () => {
   test.afterAll(async () => {
     await as("rosa")
     for (const id of made)
-      await store("POST", `/pedidos/${id}/anular`, { reason: "Fin del recorrido" })
+      await store("POST", `/orders/${id}/cancel`, { reason: "Fin del recorrido" })
     for (const id of [ids.yape, ids.efectivo])
-      await store("PATCH", `/medios-de-pago/${id}`, { isActive: false })
-    await store("PATCH", `/formas-de-entrega/${ids.reparto}`, { isActive: false })
+      await store("PATCH", `/payment-methods/${id}`, { isActive: false })
+    await store("PATCH", `/delivery-methods/${ids.reparto}`, { isActive: false })
   })
 
   test("el Dueño confirma el pago viendo la captura, y lo que no se entregó lleva «Pasar a…»", async ({
