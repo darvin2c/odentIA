@@ -329,8 +329,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   agencia, nunca. Sin guardarla vale la de siempre.
 - Una sola regla dice si se puede y por qué no (`checkOnDelivery`/`onDeliveryCheckIn` de
   `apps/api/src/al-recibir.ts`): cotizar, armar y cambiar un pedido, Sofi y «Así lo dice Sofi» la usan.
-  A Sofi la frena (también la base de la regla al anotar) y le da su frase fija (`onDeliveryWords`), que
-  deja el link o los datos para pagar antes; al equipo le avisa (`onDeliveryWarning`) y lo deja anotar.
+  A Sofi la frena (también al anotar el pedido, en `createOrderIn`; la base no mira la regla) y le da
+  su frase fija (`onDeliveryWords`), que deja el link o los datos para pagar antes; al equipo le avisa
+  (`onDeliveryWarning`) y lo deja anotar.
   Con adelanto, el pedido al recibir empieza por pagar y su link es por lo que adelanta.
 - Con cuánto paga en efectivo se guarda en el pedido (`pays_with_cents`: Sofi lo pregunta con
   `paga_con`, el equipo con `…/paga-con`); el vuelto sale del saldo único (`changeOf`), nunca se guarda
