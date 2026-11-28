@@ -56,6 +56,8 @@ import {
 } from "./repartidores.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./saldo.js"
 import { openSecret, sealSecret } from "./secretos.js"
+import { orderCampaignIn } from "./sofi/campanas-dinero.js"
+import { campaignTitleIn } from "./sofi/encargo.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
 import { inStore, StoreError } from "./tiendas.js"
 
@@ -686,6 +688,8 @@ export async function createOrderIn(
     today?: string
     test?: boolean
     priceExpiresAt?: Date | null
+    /** El encargo de Argos de la conversación, si lo arma Sofi en ella (la base lo mira). */
+    argosBriefId?: string | null
   } = {},
 ) {
   const now = options.now ?? new Date()
@@ -723,6 +727,7 @@ export async function createOrderIn(
       state: payment.collection === "al_recibir" ? "por_salir" : "por_pagar",
       channel: input.channel,
       conversationId: options.conversationId ?? null,
+      argosBriefId: options.argosBriefId ?? null,
       customerId: client?.id ?? null,
       customerName: client?.name ?? input.customerName,
       customerPhone: client ? client.phone : input.customerPhone,
@@ -1129,9 +1134,18 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
     .where(eq(orderRefund.orderId, order.id))
     .orderBy(asc(orderRefund.createdAt))
   const slot = slotOf(order)
+  // «Venta de la campaña «…»»: pagado dentro de los 7 días del mensaje de una campaña (solo mide).
+  const sale = order.test ? null : await orderCampaignIn(tx, storeId, order.id)
   return {
     ...rest,
     number: pad(order.number),
+    /** La campaña de Argos que lo vendió, con su motivo; null si no salió de una. */
+    campaign: sale
+      ? {
+          title: await campaignTitleIn(tx, storeId, sale.action),
+          reason: sale.reason,
+        }
+      : null,
     /** Su franja, «9–13 h»; null: sin franja. */
     slot: slot ? { ...slot, label: slotLabel(slot) } : null,
     /** Quién lo lleva. */
