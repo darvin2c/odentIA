@@ -9,11 +9,20 @@
  * `POST /__como/<persona>` (`nadie`: sin sesión), o por quien entró con su correo y `CLAVE`.
  * También lo de Mi perfil que usa el recorrido de la cuenta (ADR 0218): cambiar la contraseña
  * (la actual es `CLAVE`; la nueva no se guarda) y activar los dos pasos con el código
- * `CODIGO_TOTP`. `GET /__cuenta` dice lo que pidió la pantalla. Sin la red: ningún proveedor real.
+ * `CODIGO_TOTP`. `GET /__cuenta` dice lo que pidió la pantalla. `POST /__reclamo` deja un reclamo
+ * como lo anota Sofi (su conversación y su tema, con el pedido si se dice). Sin la red: ningún
+ * proveedor real.
  */
 import { createECDH, randomBytes, randomUUID } from "node:crypto"
 import { createServer } from "node:http"
-import { accountCopy, agentGap, conversation, conversationMessage, storeMember } from "@gestoria/db"
+import {
+  accountCopy,
+  agentGap,
+  conversation,
+  conversationMessage,
+  conversationTopic,
+  storeMember,
+} from "@gestoria/db"
 import { startTestDb } from "@gestoria/db/testing"
 import { serve } from "@hono/node-server"
 import {
@@ -279,6 +288,46 @@ const account = createServer(async (request, response) => {
   if (request.method === "POST" && code) {
     staffCode = code === "si"
     return json(200, { staffCode })
+  }
+  // Un reclamo como lo deja Sofi con `anotar_reclamo`: la conversación con lo que escribió la clienta
+  // y el tema, con su pedido si lo tiene. Sofi no corre en el recorrido: se escribe en la base.
+  if (request.method === "POST" && url.pathname === "/__reclamo") {
+    const body = (await readBody(request)) as {
+      orderId?: string | null
+      customerName?: string
+      reason?: string
+      said?: string | null
+    }
+    const [chat] = await db.ownerDb
+      .insert(conversation)
+      .values({
+        storeId: STORE_ID,
+        channel: "whatsapp",
+        createdBy: rosa.id,
+        customerName: body.customerName ?? "Clienta",
+      })
+      .returning({ id: conversation.id })
+    if (!chat) return json(500, { error: "No se creó la conversación" })
+    if (body.said)
+      await db.ownerDb.insert(conversationMessage).values({
+        storeId: STORE_ID,
+        conversationId: chat.id,
+        author: "cliente",
+        text: body.said,
+        actorUserId: rosa.id,
+      })
+    const [topic] = await db.ownerDb
+      .insert(conversationTopic)
+      .values({
+        storeId: STORE_ID,
+        conversationId: chat.id,
+        orderId: body.orderId ?? null,
+        reason: body.reason ?? "Un reclamo",
+        said: body.said ?? null,
+        createdBy: "agente:sofi",
+      })
+      .returning({ id: conversationTopic.id })
+    return topic ? json(201, { id: topic.id }) : json(500, { error: "No se creó el tema" })
   }
   // Entrar con correo y contraseña (la de todas es `CLAVE`) y cerrar la sesión.
   if (request.method === "POST" && url.pathname === "/api/auth/sign-in/email") {
