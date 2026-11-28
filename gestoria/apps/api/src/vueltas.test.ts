@@ -59,7 +59,7 @@ const base = `/api/tiendas/${storeId}`
 /** La pasarela de mentira: lo que se le pidió devolver y cómo responde (hecha, en duda o se corta). */
 const gateway = {
   refunds: [] as { paymentRef: string; amountCents: number; idempotencyKey: string }[],
-  answer: "hecha" as "hecha" | "en_duda" | "se_corta",
+  answer: "hecha" as "hecha" | "en_duda" | "se_corta" | "rechazada",
 }
 const fakeAdapter: LinkAdapter = {
   authorizeURL: () => "https://proveedor.test/autorizar",
@@ -77,6 +77,8 @@ const fakeAdapter: LinkAdapter = {
     gateway.refunds.push({ paymentRef, ...input })
     if (gateway.answer === "se_corta") throw new Error("se cortó la conexión con el proveedor")
     if (gateway.answer === "en_duda") return { kind: "en_duda", message: "Tardó demasiado." }
+    if (gateway.answer === "rechazada")
+      return { kind: "rechazada", message: "No alcanza el saldo." }
     // Con la misma clave, el proveedor da la misma devolución.
     return { kind: "hecha", ref: `dev-${input.idempotencyKey.slice(-6)}` }
   },
@@ -788,6 +790,21 @@ describe("devolver el dinero (dinero)", () => {
         .status,
     ).toBe(409)
     expect(gateway.refunds).toHaveLength(2)
+  })
+
+  it("después de un no, pedirla otra vez lleva una clave nueva (con la misma, repetiría el no)", async () => {
+    const paola = await paidByLink("Paola Díaz", "pay-paola")
+    gateway.answer = "rechazada"
+    const no = await call("lucia", "POST", `${base}/vueltas/${paola}/devolver`, { via: "pasarela" })
+    expect(no.json.case).toMatchObject({ state: "revisado", refund: { attempt: "rechazada" } })
+    gateway.answer = "hecha"
+    const done = await call("lucia", "POST", `${base}/vueltas/${paola}/devolver`, {
+      via: "pasarela",
+    })
+    expect(done.json.case).toMatchObject({ state: "cerrado" })
+    const [first, second] = gateway.refunds.slice(-2)
+    expect(first!.paymentRef).toBe("pay-paola")
+    expect(second!.idempotencyKey).not.toBe(first!.idempotencyKey)
   })
 
   it("en duda, si en su panel se ve que salió, se anota sin volver a pedirla", async () => {

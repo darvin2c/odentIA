@@ -2013,6 +2013,8 @@ async function refundableIn(tx: Db, storeId: string, kase: CaseRow) {
   const check = kase.terms as PolicyCheck | null
   if (!kase.exchangeOrderId || !moneyDue(kase, check)) throw caseStateError(kase)
   const exchange = await lockOrder(tx, storeId, kase.exchangeOrderId)
+  // Un pedido del cambio anulado no devuelve nada (su saldo todavía diría lo que sobraba).
+  if (exchange.state === "anulado") throw caseStateError(kase)
   const { overCents } = await balanceIn(tx, exchange)
   if (overCents === 0)
     throw new StoreError(
@@ -2168,11 +2170,15 @@ export async function refundCase(
         "LINK_NOT_CONNECTED",
         "La pasarela no puede devolverlo ahora: devuélvelo desde tu panel de Mercado Pago y toca «Ya lo devolví».",
       )
+    // Cada intento lleva su clave: la misma si el anterior quedó en duda (Mercado Pago no devuelve
+    // dos veces), una nueva si fue un no (con la misma, repetiría el no guardado).
+    const again = kase.refundAttempt === "en_duda" || kase.refundAttempt === "enviando"
+    const attemptAt = again && kase.refundAttemptAt ? kase.refundAttemptAt : now
     await tx
       .update(returnCase)
       .set({
         refundAttempt: "enviando",
-        refundAttemptAt: now,
+        refundAttemptAt: attemptAt,
         refundAttemptNote: null,
         updatedAt: new Date(),
       })
@@ -2186,6 +2192,7 @@ export async function refundCase(
       provider,
       secretsKey: link.secretsKey,
       refund: adapter.refund.bind(adapter),
+      key: `gestoria-devolucion-${caseId}-${attemptAt.getTime()}`,
       payment: {
         ref: payment.providerRef,
         methodName: payment.methodName,
@@ -2202,7 +2209,7 @@ export async function refundCase(
       prepared.refund(token, prepared.payment.ref, {
         amountCents: prepared.overCents,
         currency: prepared.currency,
-        idempotencyKey: `gestoria-devolucion-${caseId}`,
+        idempotencyKey: prepared.key,
       }),
     )
   } catch (error) {

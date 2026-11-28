@@ -296,9 +296,10 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   siguen entrando al stock al marcar «Entregado».
 - El dinero (`…/devolver`, `pagos.confirmar`), cuando la política dice y solo si el saldo único dice
   que sobra: «Ya lo devolví» (la persona lo devuelve desde su app) o «Aprobar la devolución» por la
-  pasarela (`refund` del adaptador de `link-de-pago.ts`, fuera de la transacción, con la clave
-  `gestoria-devolucion-<caso>`). Lo que no se sabe si salió queda «en duda»: no se pide otra vez solo
-  ni se devuelve a mano mientras tanto.
+  pasarela (`refund` del adaptador de `link-de-pago.ts`, fuera de la transacción, con una clave por
+  intento: la misma mientras está en duda, una nueva después de un no). Solo «approved» es hecha; lo
+  que no se sabe si salió (o sigue en proceso) queda «en duda»: no se pide otra vez solo ni se
+  devuelve a mano mientras tanto, tampoco desde el pedido.
 - El saldo a favor (`customer_credit`, `apps/api/src/saldo-a-favor.ts`) es dinero de la clienta: se
   deja al revisar (en el pedido del cambio queda como lo devuelto, «Saldo a favor», y el saldo único
   ya no dice que sobra) y se descuenta solo en su próxima compra en `createOrderIn` (`credit_id`,

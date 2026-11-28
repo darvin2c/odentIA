@@ -32,9 +32,9 @@ describe("devolver un pago con Mercado Pago", () => {
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ amount: 129 })
   })
 
-  it("en proceso también es hecha: el dinero ya va de vuelta", async () => {
+  it("en proceso queda en duda: todavía puede no salir", async () => {
     const { adapter } = provider(() => json(201, { id: 77002, status: "in_process" }))
-    expect((await adapter.refund!("token", "pay-1", ask)).kind).toBe("hecha")
+    expect((await adapter.refund!("token", "pay-1", ask)).kind).toBe("en_duda")
   })
 
   it("rechazada si el proveedor dice que no", async () => {

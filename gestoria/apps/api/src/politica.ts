@@ -308,8 +308,8 @@ export function checkPolicy(policy: ReturnPolicy, facts: CaseFacts): PolicyCheck
   const lacking = facts.kind === "cambio" && facts.short.length > 0
   // Sin ficha no hay dónde guardar el saldo a favor: el dinero vuelve por su medio.
   const canCredit = facts.hasCustomer
-  const policyMoney = policy.money === "elige" ? null : policy.money
-  const chosen = facts.wants ?? policyMoney ?? policy.offerFirst
+  // Lo que prefiere ella solo cuenta si la política la deja elegir; si no, manda la política.
+  const chosen = policy.money === "elige" ? (facts.wants ?? policy.offerFirst) : policy.money
   const money: PolicyCheck["money"] =
     moneyCents > 0 ? (chosen === "saldo" && !canCredit ? "medio" : chosen) : null
   const moneyChoice = moneyCents > 0 && policy.money === "elige" && !facts.wants && canCredit

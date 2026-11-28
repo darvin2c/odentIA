@@ -5,13 +5,14 @@ import {
   type PaymentCollection,
   type PaymentLinkProvider,
   type PaymentTypeCode,
+  returnCase,
   saleOrder,
   saleOrderLine,
   saleOrderReturn,
   storeDeliveryMethod,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, asc, eq, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { SOFI_ACTOR } from "./agente.js"
 import type { Person } from "./cuenta.js"
@@ -695,6 +696,21 @@ export async function recordRefund(
 ) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+    const [busy] = await tx
+      .select({ id: returnCase.id })
+      .from(returnCase)
+      .where(
+        and(
+          eq(returnCase.exchangeOrderId, orderId),
+          inArray(returnCase.refundAttempt, ["enviando", "en_duda"]),
+        ),
+      )
+    if (busy)
+      throw new StoreError(
+        409,
+        "REFUND_PENDING",
+        "La pasarela está devolviendo este dinero, o no se sabe si lo devolvió: míralo en el cambio antes de anotarlo.",
+      )
     await recordRefundIn(tx, storeId, person.userId, orderId, input)
     return orderDetailIn(tx, storeId, orderId)
   })

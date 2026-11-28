@@ -391,6 +391,9 @@ export function mercadoPago(fetcher: typeof fetch = fetch): LinkAdapter {
         return { kind: "rechazada", message: "Mercado Pago rechazó la devolución." }
       if (body.id === undefined)
         return { kind: "en_duda", message: "Mercado Pago no dijo el número de la devolución." }
+      // En proceso todavía puede no salir: no se le dice a la clienta que ya se devolvió.
+      if (body.status !== "approved")
+        return { kind: "en_duda", message: "Mercado Pago la está procesando." }
       return { kind: "hecha", ref: String(body.id) }
     },
     async payment(accessToken, ref) {

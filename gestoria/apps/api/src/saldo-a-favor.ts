@@ -105,7 +105,13 @@ export async function creditForOrderIn(
   customerId: string,
   now = new Date(),
 ): Promise<{ id: string; leftCents: number } | null> {
-  const usable = (await creditsOfIn(tx, storeId, customerId, now)).filter((c) => c.leftCents > 0)
+  const root = await shownCustomerId(tx, customerId)
+  if (!root) return null
+  // Un pedido a la vez por clienta: el segundo espera y lee lo que el primero ya usó (la base igual
+  // no deja usar más de lo que queda).
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`saldo:${root}`}, 0))`)
+  const family = await familyIn(tx, storeId, root)
+  const usable = (await creditsOfIn(tx, storeId, root, now, family)).filter((c) => c.leftCents > 0)
   usable.sort(
     (a, b) =>
       (a.expiresAt?.getTime() ?? Number.POSITIVE_INFINITY) -

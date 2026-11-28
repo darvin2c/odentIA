@@ -48,6 +48,29 @@ const words: WordsContext = {
   personApproves: true,
 }
 
+describe("lo que prefiere la clienta", () => {
+  it("solo cuenta si la política la deja elegir: si la tienda solo da saldo, es saldo", () => {
+    const facts = {
+      kind: "devolucion" as const,
+      motive: "no_quiere" as const,
+      photo: false,
+      days: 2,
+      notChangeable: null,
+      onSale: false,
+      way: "tienda" as const,
+      backCents: 12900,
+      takesCents: 0,
+      tripCents: 0,
+      exchangesBefore: 0,
+      short: [],
+      hasCustomer: true,
+      wants: "medio" as const,
+    }
+    expect(checkPolicy({ ...RECOMMENDED.calzado, money: "saldo" }, facts).money).toBe("saldo")
+    expect(checkPolicy({ ...RECOMMENDED.calzado, money: "elige" }, facts).money).toBe("medio")
+  })
+})
+
 describe("la política recomendada por rubro", () => {
   it("Calzado: 7 días, sin uso y con su caja, lo de oferta solo se cambia, el primer cambio sin costo", () => {
     expect(calzado).toMatchObject({

@@ -862,9 +862,9 @@ export async function createOrderIn(
       number,
       state,
       // Por pagar, separa lo suyo 24 horas (o lo que vale su precio negociado): no se le vende a
-      // otra clienta mientras tanto. Uno de prueba no separa stock real.
-      heldUntil:
-        state === "por_pagar" && !options.test && !paidByCredit ? holdUntil(now, expiresAt) : null,
+      // otra clienta mientras tanto (también lo que Sofi armó pagado con su saldo a favor, hasta que
+      // gestorIA lo pasa). Uno de prueba no separa stock real.
+      heldUntil: state === "por_pagar" && !options.test ? holdUntil(now, expiresAt) : null,
       channel: input.channel,
       conversationId: options.conversationId ?? null,
       customerId: client?.id ?? null,
