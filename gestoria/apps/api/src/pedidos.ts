@@ -32,6 +32,7 @@ import { and, asc, count, eq, gte, inArray, isNull, lte, ne, type SQL, sql } fro
 import { z } from "zod"
 import { agentName, SOFI_ACTOR } from "./agente.js"
 import { changeOf, type OnDeliveryCheck, onDeliveryCheckIn } from "./al-recibir.js"
+import { addTripChargeIn, chargesOfIn, tripChargeOf } from "./cargos.js"
 import { imageType } from "./catalogo.js"
 import { customerForOrderIn, shownCustomerId } from "./clientes.js"
 import type { Person } from "./cuenta.js"
@@ -1700,8 +1701,13 @@ export async function orderDetailIn(
     customerId: await shownCustomerId(tx, order.customerId),
     linkUrl: order.linkExpiresAt && order.linkExpiresAt.getTime() <= now ? null : order.linkUrl,
     priceExpired: Boolean(order.priceExpiresAt && order.priceExpiresAt.getTime() <= now),
-    /** Lo cobrado, lo por confirmar y lo que falta cobrar (`saldo.ts`). */
+    /** Lo cobrado, lo por confirmar y lo que falta cobrar (`saldo.ts`), con sus cargos. */
     balance,
+    /**
+     * Los cargos del pedido (dinero): el viaje que no se entregó, si la regla de la tienda dice que lo
+     * paga la clienta. Están en lo que falta cobrar; en un pedido anulado, no se cobran.
+     */
+    charges: await chargesOfIn(tx, order.id),
     /** «Pagado»: no falta cobrar y todo está confirmado. */
     paid: balance.paid,
     /**
@@ -1724,7 +1730,7 @@ export async function orderDetailIn(
       createdByName: createdBy ? (names.get(createdBy) ?? agentName(createdBy)) : null,
       reviewedByName: reviewedBy ? (names.get(reviewedBy) ?? null) : null,
       byLink: p.kind === "link" && createdBy === null,
-      /** Si se confirma, cuánto pasaría del total: más de 0 es un pago doble. */
+      /** Si se confirma, cuánto pasaría de lo que debe: más de 0 es un pago doble. */
       overIfConfirmedCents: overIfConfirmed(balance, order.totalCents, p),
     })),
     events: events.map(({ actorUserId, ...event }) => ({
@@ -2977,23 +2983,41 @@ export async function markMissed(
     const courierName = order.courierId
       ? ((await courierNamesIn(tx, storeId)).get(order.courierId) ?? null)
       : null
-    await logEvent(tx, storeId, orderId, person.userId, "no_entregado", {
-      motivo: back ? MISSED_WORDS[motive] : input.reason!,
-      clave: motive,
-      ...(back ? { vuelve: true } : { dia: dayText(input.deliverOn!) }),
-      ...(input.said ? { dijo: input.said } : {}),
-      ...move.detail,
-      ...unpack.detail,
-    })
+    // Dinero: si la regla de la tienda dice que el viaje lo paga la clienta, queda como cargo del
+    // pedido, con este «No se entregó» (antes de anotarlo: la primera vez cuenta lo de antes).
+    const tripCents = await tripChargeOf(tx, order)
+    const [missed] = await tx
+      .insert(orderEvent)
+      .values({
+        storeId,
+        orderId,
+        actorUserId: person.userId,
+        action: "no_entregado",
+        detail: {
+          motivo: back ? MISSED_WORDS[motive] : input.reason!,
+          clave: motive,
+          ...(back ? { vuelve: true } : { dia: dayText(input.deliverOn!) }),
+          ...(input.said ? { dijo: input.said } : {}),
+          ...(tripCents > 0 ? { cargo: tripCents } : {}),
+          ...move.detail,
+          ...unpack.detail,
+        },
+      })
+      .returning({ id: orderEvent.id })
+    await addTripChargeIn(tx, order, missed!.id, tripCents, person.userId)
     // Sin nadie que lo traiga (lo entregaba alguien de la tienda), ya está en la tienda.
     if (back && !order.courierId)
       await logEvent(tx, storeId, orderId, person.userId, "en_tienda", { sinRepartidor: true })
     if (input.notify) {
       const { currency } = await storeRow(tx, storeId)
       const n = firstName(order.customerName)
+      const trip =
+        tripCents > 0
+          ? ` El viaje de hoy (${formatMoney(tripCents, currency)}) se suma a lo que pagas, como dice la regla de la tienda.`
+          : ""
       const text = back
-        ? `${n}, ${courierName ?? "nuestro repartidor"} no pudo dejarte tu pedido ${pad(order.number)} y vuelve a la tienda. ¿Lo quieres otro día? Dime cuándo y te lo llevamos.`
-        : `No te encontramos, ${n}. Te llevamos tu pedido ${pad(order.number)} ${dayWords(input.deliverOn!, await todayIn(tx, storeId))}.`
+        ? `${n}, ${courierName ?? "nuestro repartidor"} no pudo dejarte tu pedido ${pad(order.number)} y vuelve a la tienda. ¿Lo quieres otro día? Dime cuándo y te lo llevamos.${trip}`
+        : `No te encontramos, ${n}. Te llevamos tu pedido ${pad(order.number)} ${dayWords(input.deliverOn!, await todayIn(tx, storeId))}.${trip}`
       await notifyCustomer(tx, order, person.userId, currency, "no_entregado", { text })
     }
     return orderDetailIn(tx, storeId, orderId)

@@ -1,0 +1,114 @@
+import { accountCopy, type Db, orderCharge, orderEvent, store } from "@gestoria/db"
+import { and, asc, eq, sql } from "drizzle-orm"
+
+/**
+ * El cargo del viaje que no se entregó (lienzo de Pedidos, tablero 12; decisión 8; dinero). Si la
+ * regla de la tienda (`store.failed_trip`, la de Entregas y de Configuración › Cobros) dice que el
+ * viaje lo paga la clienta, «No se entregó» deja un cargo en el pedido (`order_charge`): el precio
+ * del envío de ese viaje, sin lo que se le haya rebajado. Entra al saldo único (`order_balance`):
+ * falta cobrarlo y se cobra si lo quiere otro día, en la puerta o con su link. Si el pedido se anula,
+ * no se cobra.
+ *
+ * No es venta: no va en el total del pedido (el 1 % sale del total de cada venta completada), ni en
+ * «Vendido y cobrado» de Reportes (`tripChargesCollectedIn`). Sí es dinero que entra: Caja e Inicio
+ * lo cuentan como cobrado.
+ *
+ * Solo en reparto propio (por agencia el envío es otro, y en un recojo no hay viaje), y no en el
+ * pedido de un cambio o una devolución, cuyo envío dice su política.
+ */
+export async function tripChargeOf(
+  tx: Db,
+  order: {
+    id: string
+    storeId: string
+    deliveryType: string
+    deliveryListCents: number
+    exchangeOfId: string | null
+  },
+): Promise<number> {
+  if (
+    order.deliveryType !== "DeliveryModeOwnFleet" ||
+    order.exchangeOfId !== null ||
+    order.deliveryListCents <= 0
+  )
+    return 0
+  const [shop] = await tx
+    .select({ failedTrip: store.failedTrip })
+    .from(store)
+    .where(eq(store.id, order.storeId))
+  const rule = shop?.failedTrip ?? "primera_tienda"
+  if (rule === "tienda") return 0
+  if (rule === "primera_tienda") {
+    // La primera vez que este pedido no se entrega, el viaje lo asume la tienda.
+    const [before] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(orderEvent)
+      .where(and(eq(orderEvent.orderId, order.id), eq(orderEvent.action, "no_entregado")))
+    if (Number(before?.n ?? 0) === 0) return 0
+  }
+  return order.deliveryListCents
+}
+
+/** Deja el cargo del viaje con su «No se entregó», a nombre de quien lo anota. */
+export async function addTripChargeIn(
+  tx: Db,
+  order: { id: string; storeId: string },
+  eventId: string,
+  amountCents: number,
+  actorUserId: string,
+) {
+  if (amountCents <= 0) return
+  await tx.insert(orderCharge).values({
+    storeId: order.storeId,
+    orderId: order.id,
+    kind: "viaje",
+    amountCents,
+    eventId,
+    createdBy: actorUserId,
+  })
+}
+
+/** Los cargos de un pedido, con quién los dejó: «El viaje que no se entregó · S/ 10». */
+export async function chargesOfIn(tx: Db, orderId: string) {
+  return tx
+    .select({
+      id: orderCharge.id,
+      kind: orderCharge.kind,
+      amountCents: orderCharge.amountCents,
+      createdAt: orderCharge.createdAt,
+      createdByName: accountCopy.name,
+    })
+    .from(orderCharge)
+    .leftJoin(accountCopy, eq(accountCopy.userId, orderCharge.createdBy))
+    .where(eq(orderCharge.orderId, orderId))
+    .orderBy(asc(orderCharge.createdAt))
+}
+
+/**
+ * Lo cobrado por viajes que no se entregaron entre dos momentos (sin `to`, hasta ahora): de lo que
+ * se pagó de un pedido con cargos, la parte que pasa de su total y llega hasta sus cargos, pago por
+ * pago en el orden en que se confirmaron. Es dinero que entró, pero no venta: Reportes lo resta de
+ * «Vendido y cobrado». Los de prueba y los anulados no cuentan.
+ */
+export async function tripChargesCollectedIn(
+  tx: Db,
+  storeId: string,
+  from: Date,
+  to: Date | null,
+): Promise<number> {
+  const until = to ? sql`and x.reviewed_at < ${to.toISOString()}` : sql``
+  const [row] = (await tx.execute<{ cents: string }>(sql`
+    select coalesce(sum(greatest(0,
+      least(x.cum, x.total + x.charges) - greatest(x.cum - x.amount, x.total))), 0) as cents
+    from (
+      select p.amount_cents as amount, p.reviewed_at, o.total_cents as total,
+        (select sum(c.amount_cents) from order_charge c where c.order_id = o.id) as charges,
+        sum(p.amount_cents) over (partition by p.order_id order by p.reviewed_at, p.id) as cum
+      from order_payment p join sale_order o on o.id = p.order_id
+      where p.store_id = ${storeId} and p.status = 'confirmado' and o.test = false
+        and o.state <> 'anulado'
+        and exists (select 1 from order_charge c where c.order_id = o.id)
+    ) x
+    where x.reviewed_at >= ${from.toISOString()} ${until}`)) as { cents: string }[]
+  return Number(row?.cents ?? 0)
+}

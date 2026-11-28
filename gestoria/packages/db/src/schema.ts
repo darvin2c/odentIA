@@ -1558,6 +1558,13 @@ export const cashHandover = pgTable(
     /** La suma de lo que cobró en efectivo: los pagos de `cash_handover_payment`. */
     expectedCents: integer("expected_cents").notNull(),
     receivedCents: integer("received_cents").notNull(),
+    /**
+     * El cierre del repartidor (lienzo de Pedidos, tablero 12; decisión 9): lo que cobró con POS y
+     * con Yape o Plin, como estaba al recibirlo. No entra a la caja (va a la cuenta): queda para que
+     * el cierre diga lo mismo después.
+     */
+    posCents: integer("pos_cents").notNull().default(0),
+    walletCents: integer("wallet_cents").notNull().default(0),
     /** Por qué no cuadra; obligatorio si lo recibido no es lo esperado. */
     note: text("note"),
     receivedBy: text("received_by").notNull(),
@@ -1566,7 +1573,7 @@ export const cashHandover = pgTable(
   (table) => [
     check(
       "cash_handover_amounts_check",
-      sql`${table.expectedCents} > 0 and ${table.receivedCents} >= 0`,
+      sql`${table.expectedCents} >= 0 and ${table.receivedCents} >= 0 and ${table.posCents} >= 0 and ${table.walletCents} >= 0`,
     ),
     check(
       "cash_handover_note_check",
@@ -1633,6 +1640,11 @@ export const orderBalance = pgView("order_balance", {
   paid: boolean("paid").notNull(),
   /** Lo que la tienda devolvió. */
   refundedCents: integer("refunded_cents").notNull(),
+  /**
+   * Los cargos que se cobran (`order_charge`: el viaje que no se entregó); 0 si se anuló, porque un
+   * pedido anulado no cobra su cargo. No son venta: no van en el total.
+   */
+  chargesCents: integer("charges_cents").notNull(),
 }).existing()
 
 /**
@@ -3232,5 +3244,46 @@ export const storeOnDeliveryPolicy = pgTable(
       columns: [table.storeId],
       foreignColumns: [store.id],
     }).onDelete("cascade"),
+  ],
+)
+
+/** Los cargos de un pedido que no son venta: hoy, el viaje que no se entregó. */
+export const ORDER_CHARGE_KINDS = ["viaje"] as const
+export type OrderChargeKind = (typeof ORDER_CHARGE_KINDS)[number]
+
+/**
+ * Un cargo del pedido (decisión 8; dinero): el viaje que no se entregó, cuando la regla de la tienda
+ * (`store.failed_trip`) dice que lo paga la clienta. Entra al saldo único (`order_balance`): falta
+ * cobrarlo, y se cobra si lo quiere otro día; si el pedido se anula, no se cobra. No es venta: no va
+ * en el total del pedido ni en el 1 %. Uno por cada «No se entregó» (`event_id`), con quién y cuándo.
+ * Solo se agrega: no se cambia ni se borra.
+ */
+export const orderCharge = pgTable(
+  "order_charge",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    orderId: uuid("order_id").notNull(),
+    kind: text("kind").$type<OrderChargeKind>().notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    /** El «No se entregó» de la historia del pedido que lo causó: un cargo por viaje. */
+    eventId: uuid("event_id").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("order_charge_check", sql`${inList("kind", ORDER_CHARGE_KINDS)} and ${table.amountCents} > 0`),
+    foreignKey({
+      name: "order_charge_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "order_charge_event_fkey",
+      columns: [table.eventId],
+      foreignColumns: [orderEvent.id],
+    }).onDelete("cascade"),
+    uniqueIndex("order_charge_event_uidx").on(table.eventId),
+    index("order_charge_order_idx").on(table.orderId, table.createdAt),
   ],
 )

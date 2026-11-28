@@ -7,10 +7,12 @@ import { inArray } from "drizzle-orm"
  * solo se lee.
  *
  * - Lo pagado es lo confirmado menos lo que la tienda devolvió (tablero 17).
- * - Falta cobrar = total − pagado − por confirmar (nunca menos de 0; 0 si se anuló).
+ * - Los cargos son lo que se debe además del total y no es venta: el viaje que no se entregó
+ *   (`cargos.ts`). Un pedido anulado no los cobra.
+ * - Falta cobrar = total + cargos − pagado − por confirmar (nunca menos de 0; 0 si se anuló).
  * - «Pagado»: no falta cobrar y todo lo que entró está confirmado.
- * - Lo pagado que pasa del total sobra: un pago doble, o lo que se devuelve de un cambio que cuesta
- *   menos o de una devolución (su total queda bajo cero).
+ * - Lo pagado que pasa del total y sus cargos sobra: un pago doble, o lo que se devuelve de un
+ *   cambio que cuesta menos o de una devolución (su total queda bajo cero).
  */
 export interface Balance {
   /** Lo cobrado: los pagos confirmados. */
@@ -24,6 +26,8 @@ export interface Balance {
   paid: boolean
   /** Lo que la tienda ya devolvió. */
   refundedCents: number
+  /** Los cargos que se cobran (el viaje que no se entregó); 0 si se anuló. */
+  chargesCents: number
 }
 
 /** El saldo de un pedido sin pagos (o que no se pudo leer): debe su total. */
@@ -34,6 +38,7 @@ export const unpaidBalance = (totalCents: number): Balance => ({
   overCents: Math.max(-totalCents, 0),
   paid: totalCents <= 0,
   refundedCents: 0,
+  chargesCents: 0,
 })
 
 /** El saldo de varios pedidos de la tienda, por su id. */
@@ -50,6 +55,7 @@ export async function balancesIn(tx: Db, orderIds: string[]): Promise<Map<string
         overCents: Number(row.overCents),
         paid: Boolean(row.paid),
         refundedCents: Number(row.refundedCents),
+        chargesCents: Number(row.chargesCents),
       },
     ]),
   )
@@ -64,8 +70,8 @@ export async function balanceIn(
 }
 
 /**
- * Lo que pasaría del total si se confirma un pago por confirmar: lo cobrado más ese pago, menos el
- * total. Más de 0 es un pago doble.
+ * Lo que pasaría de lo que debe si se confirma un pago por confirmar: lo cobrado más ese pago, menos
+ * el total y sus cargos. Más de 0 es un pago doble.
  */
 export function overIfConfirmed(
   balance: Balance,
@@ -75,6 +81,10 @@ export function overIfConfirmed(
   if (payment.status !== "por_confirmar") return 0
   return Math.max(
     0,
-    balance.confirmedCents - balance.refundedCents + payment.amountCents - totalCents,
+    balance.confirmedCents -
+      balance.refundedCents +
+      payment.amountCents -
+      totalCents -
+      balance.chargesCents,
   )
 }

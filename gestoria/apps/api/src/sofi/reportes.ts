@@ -4,6 +4,7 @@ import { z } from "zod"
 import { SOFI_ACTOR } from "../agente.js"
 import { collectedBetween } from "../caja.js"
 import { agentReturnsIn } from "../cambios.js"
+import { tripChargesCollectedIn } from "../cargos.js"
 import type { Person } from "../cuenta.js"
 import { addDays, startOfDay, storeClockIn, weekdayOf } from "../hora.js"
 import { inStore } from "../tiendas.js"
@@ -94,6 +95,8 @@ export async function storeReport(
     // en el periodo (un cambio que costó menos o una devolución, tablero 17). Lo que se cobra de un
     // cambio suma a lo vendido, pero el cambio no es otro pedido (`collectedBetween`).
     const sold = await collectedSinceIn(tx, storeId, from)
+    // El viaje que no se entregó y se cobró después (dinero) entró, pero no es venta: no suma.
+    const trips = await tripChargesCollectedIn(tx, storeId, from, null)
     // Solo el dinero que salió: lo que quedó como saldo a favor de la clienta no salió de la caja (y
     // lo que ella paga con él no entra: se descuenta del total de su próxima compra).
     const [refunded] = await tx.execute<{ cents: string }>(sql`
@@ -173,7 +176,7 @@ export async function storeReport(
     // Lo que volvió de lo que vendió Sofi, para medirla (el cobro del 1 % es sobre toda venta completada).
     const agentReturned = await agentReturnsIn(tx, storeId, since)
     const soldOrders = sold.orders
-    const soldCents = sold.cents - n(refunded?.cents)
+    const soldCents = sold.cents - n(refunded?.cents) - trips
     const conversations = n(agent?.conversations)
     return {
       period,
@@ -185,6 +188,8 @@ export async function storeReport(
         ticketCents: soldOrders ? Math.round(soldCents / soldOrders) : 0,
         /** Lo que la tienda devolvió en el periodo: ya está restado. */
         refundedCents: n(refunded?.cents),
+        /** Lo cobrado por viajes que no se entregaron: entró, pero no es venta; ya está restado. */
+        tripsCents: trips,
       },
       pending: {
         toConfirm: { orders: pending.toConfirm.orders, cents: pending.toConfirm.cents },
