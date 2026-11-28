@@ -126,8 +126,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   al recibir y el envío gratis por zona (`payOnDeliveryOf`, `freeFromOf`): pedidos, «Cambiar»,
   cambios y Sofi la usan; nadie más calcula el envío. Cuándo llega se cuenta en la hora de la tienda.
 - Las franjas de una zona son de las de la tienda (`store.delivery_slots`): no hay otra lista.
-- Quién paga el viaje fallido es `store.failed_trip`: se informa (Sofi, «No se entregó»); cobrar
-  otro viaje no está hecho.
+- Quién paga el viaje fallido es `store.failed_trip`: Sofi lo dice antes de que pague y, si lo paga la
+  clienta, «No se entregó» deja el cargo del viaje en el saldo del pedido (abajo, «El pago contra
+  entrega»).
 
 ## Inicio y los primeros pasos (entregas 3 y 6 del lienzo «gestorIA como odentIA»; ADR 0227)
 
@@ -318,6 +319,39 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   revisar, cerrar, devolver, programar el recojo, enlazar el cambio y aprobar con la casilla marcada.
 - «Te toca» de los casos (`returnToDoIn`: aprobar, decidir, recibir, revisar, devolver) va en
   `waiting.returns` de Inicio hasta que su cajón esté.
+
+## El pago contra entrega (lienzo de Pedidos, tablero 12; ADR 0243)
+
+- La política de pago al recibir es de cada tienda (`store_on_delivery_policy`, Configuración ›
+  Cobros, `configuracion`): si lo acepta, el monto máximo, lo que pide adelantar con el link (nada, el
+  envío o la mitad) y si es solo para clientas con compras. En qué zonas es la marca de cada zona de
+  Entregas y quién paga el viaje, `store.failed_trip`: la pantalla los edita sin copiarlos. Por
+  agencia, nunca. Sin guardarla vale la de siempre.
+- Una sola regla dice si se puede y por qué no (`checkOnDelivery`/`onDeliveryCheckIn` de
+  `apps/api/src/al-recibir.ts`): cotizar, armar y cambiar un pedido, Sofi y «Así lo dice Sofi» la usan.
+  A Sofi la frena (también la base de la regla al anotar) y le da su frase fija (`onDeliveryWords`), que
+  deja el link o los datos para pagar antes; al equipo le avisa (`onDeliveryWarning`) y lo deja anotar.
+  Con adelanto, el pedido al recibir empieza por pagar y su link es por lo que adelanta.
+- Con cuánto paga en efectivo se guarda en el pedido (`pays_with_cents`: Sofi lo pregunta con
+  `paga_con`, el equipo con `…/paga-con`); el vuelto sale del saldo único (`changeOf`), nunca se guarda
+  ni lo calcula la pantalla. «Entregado» acepta con cuánto le pagó y deja el vuelto en la historia.
+- Desde las 8 a. m. del día de la entrega, Sofi le recuerda lo que paga en la puerta con un link por lo
+  que falta (`remindPayBeforeIn`, una vez por día, la clave antes del proveedor, sin reintentar). Si
+  paga con él, ya no debe nada y no se cobra en la puerta.
+- «No se entregó» pide qué pasó: no estaba (otro día), no quiso recibirlo o no pagó. En los dos últimos
+  vuelve a la tienda: «Vuelve a la tienda» y, cuando Caja recibe a quien lo llevaba, «De vuelta en la
+  tienda» (`backSql`/`backOf` de `pasos.ts`); no sale ni lo prepara gestorIA hasta que una persona lo
+  pasa a otro día o lo anula. «Que Sofi le avise» deja su aviso fijo.
+- El viaje que no se entregó, si la regla dice que lo paga la clienta, es un cargo del pedido
+  (`order_charge`, `apps/api/src/cargos.ts`; dinero): uno por «No se entregó», solo se agrega, solo en
+  reparto propio y no en un cambio. El saldo único lo suma (falta cobrar = total + cargos − pagado − por
+  confirmar) y en un anulado no se cobra. No es venta: no va al total (el 1 %) y Reportes lo resta de
+  lo vendido (`tripChargesCollectedIn`); Caja lo cuenta como dinero cobrado. Sofi no deja cargos
+  (`0089`).
+- El cierre del repartidor es la misma operación y cifra en Caja y Despachos (`cashToReceiveIn`,
+  `receiveCash` de `caja.ts`): su efectivo, lo cobrado ese día con POS y con Yape o Plin, lo que le
+  queda y lo que trae de vuelta; la diferencia, a su nombre con su motivo escrito. Recibirlo pasa lo que
+  trajo a «De vuelta en la tienda», una vez. En Despachos, solo para quien ve Caja.
 
 ## Las clientas (entrega 4)
 
