@@ -88,8 +88,8 @@ test("Configuración abre en «Lo que falta», con sus grupos y cada parte en un
   // Una línea abre su parte.
   await parts.getByRole("link", { name: /^Entregas/ }).click()
   await expect(page).toHaveURL(/\/settings\/delivery$/)
-  // La dirección de antes lleva a su lugar nuevo.
-  await page.goto(`${BASE}/pagos-y-entregas`)
+  // La dirección de antes (en español, de cuando Cobros estaba en el menú) lleva a su lugar nuevo.
+  await page.goto(`/tiendas/${STORE_ID}/pagos-y-entregas`)
   await expect(page).toHaveURL(/\/settings\/payment-methods$/)
   await expect(sections.getByRole("link", { name: "Cobros", exact: true })).toHaveAttribute(
     "aria-current",

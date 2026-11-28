@@ -127,7 +127,7 @@ test("Yape con su QR y la transferencia con su CCI revisado", async ({ page }) =
   await expect(transfer).toBeHidden()
   await expect(page.getByText("Transferencia BCP")).toBeVisible()
   await expect(
-    page.getByText(/account 191-2345678-0-12 · CCI 002 191 002345678012 53/),
+    page.getByText(/cuenta 191-2345678-0-12 · CCI 002 191 002345678012 53/),
   ).toBeVisible()
   await noSideScroll(page)
 })
