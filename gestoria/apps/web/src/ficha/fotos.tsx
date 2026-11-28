@@ -119,7 +119,7 @@ function useMediaActions() {
       for (const file of take) {
         try {
           const blob = await preparePhoto(file)
-          await api(`/api/tiendas/${store.id}/productos/${sheet.id}/fotos`, {
+          await api(`/api/stores/${store.id}/products/${sheet.id}/photos`, {
             method: "POST",
             raw: { type: blob.type || "image/jpeg", data: blob },
           })
@@ -143,7 +143,7 @@ function useMediaActions() {
         const form = new FormData()
         form.set("video", ready.video, "video.mp4")
         form.set("poster", ready.poster, "poster.jpg")
-        await api(`/api/tiendas/${store.id}/productos/${sheet.id}/videos`, {
+        await api(`/api/stores/${store.id}/products/${sheet.id}/videos`, {
           method: "POST",
           form,
         })
@@ -331,7 +331,7 @@ export function PhotosCard() {
     if (from < 0 || from === to) return
     setOrder(moveItem(order, from, to))
     patch.mutate({
-      path: `/api/tiendas/${store.id}/fotos/${id}`,
+      path: `/api/stores/${store.id}/photos/${id}`,
       body: { position: to },
       done: to === 0 ? "Cambiaste la portada" : "Moviste la foto",
     })
@@ -406,7 +406,7 @@ export function PhotosCard() {
     const from = ids.split(",").indexOf(d.id)
     if (to !== from)
       patch.mutate({
-        path: `/api/tiendas/${store.id}/fotos/${d.id}`,
+        path: `/api/stores/${store.id}/photos/${d.id}`,
         body: { position: to },
         done: to === 0 ? "Cambiaste la portada" : "Moviste la foto",
       })
@@ -634,7 +634,7 @@ export function PhotosCard() {
                                   key={c.id}
                                   onClick={() =>
                                     patch.mutate({
-                                      path: `/api/tiendas/${store.id}/fotos/${id}`,
+                                      path: `/api/stores/${store.id}/photos/${id}`,
                                       body: { colorId: saved.colorId === c.id ? null : c.id },
                                       done:
                                         saved.colorId === c.id
@@ -701,7 +701,7 @@ export function PhotosCard() {
                           <DropdownMenuItem
                             onClick={() =>
                               patch.mutate({
-                                path: `/api/tiendas/${store.id}/fotos/${id}/sin-fondo`,
+                                path: `/api/stores/${store.id}/photos/${id}/remove-background`,
                                 body: { usar: false },
                                 done: "Volviste a la foto original",
                               })
@@ -716,7 +716,7 @@ export function PhotosCard() {
                           disabled={remove.isPending}
                           onClick={() =>
                             remove.mutate({
-                              path: `/api/tiendas/${store.id}/fotos/${id}`,
+                              path: `/api/stores/${store.id}/photos/${id}`,
                               done: "Quitaste la foto",
                             })
                           }
@@ -802,7 +802,7 @@ function CutoutProposal({
   const choose = (usar: boolean) => {
     setOpen(false)
     patch.mutate({
-      path: `/api/tiendas/${storeId}/fotos/${photo.id}/sin-fondo`,
+      path: `/api/stores/${storeId}/photos/${photo.id}/remove-background`,
       body: { usar },
       done: usar ? "Usas la foto sin fondo" : "Dejaste la original",
     })
@@ -871,7 +871,7 @@ function VideoTile({
   const [naming, setNaming] = useState(false)
   const [label, setLabel] = useState(video.label)
   const color = colorOf(sheet, video.colorId)
-  const path = `/api/tiendas/${store.id}/videos/${video.id}`
+  const path = `/api/stores/${store.id}/videos/${video.id}`
   return (
     // biome-ignore lint/a11y/useSemanticElements: el video va en la misma cuadrícula que las fotos
     <div

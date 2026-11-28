@@ -56,7 +56,7 @@ function CustomerPhoto({
   const blob = useQuery({
     queryKey: ["foto-clienta", storeId, messageId],
     queryFn: () =>
-      api<Blob>(`/api/tiendas/${storeId}/conversaciones/${conversationId}/fotos/${messageId}`, {
+      api<Blob>(`/api/stores/${storeId}/conversations/${conversationId}/photos/${messageId}`, {
         as: "blob",
       }),
     staleTime: Number.POSITIVE_INFINITY,

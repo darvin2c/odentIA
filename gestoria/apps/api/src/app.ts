@@ -390,21 +390,21 @@ const MAX_BODY_BYTES = 64 * 1024
 // Una foto, un video y una hoja del catálogo pesan más: cada ruta tiene su tope.
 /** Las fotos del producto y de «Cargar muchos» van al almacenamiento (ADR 0236): hasta 8 MB. */
 const MEDIA_PHOTO_UPLOAD =
-  /^\/api\/tiendas\/[^/]+\/(productos\/[^/]+\/fotos|fotos\/[^/]+\/sin-fondo|cargas\/[^/]+\/fotos)$/
+  /^\/api\/stores\/[^/]+\/(products\/[^/]+\/photos|photos\/[^/]+\/remove-background|imports\/[^/]+\/photos)$/
 /** El video, con su póster, en un formulario: hasta 16 MB más la imagen. */
-const VIDEO_UPLOAD = /^\/api\/tiendas\/[^/]+\/productos\/[^/]+\/videos$/
+const VIDEO_UPLOAD = /^\/api\/stores\/[^/]+\/products\/[^/]+\/videos$/
 /** «Guardar» de Tu marca lleva el logo y la portada, cada una con su tope, y unos pocos campos. */
-const BRAND_SAVE = /^\/api\/tiendas\/[^/]+\/marca$/
-const SHEET_UPLOAD = /^\/api\/tiendas\/[^/]+\/(catalogo|cargas\/[^/]+)\/hoja$/
+const BRAND_SAVE = /^\/api\/stores\/[^/]+\/brand$/
+const SHEET_UPLOAD = /^\/api\/stores\/[^/]+\/(catalog|imports\/[^/]+)\/sheet$/
 /** El QR de Yape o Plin (Cobros): una imagen, con el tope de una foto. */
-const QR_UPLOAD = /^\/api\/tiendas\/[^/]+\/medios-de-pago\/[^/]+\/qr$/
+const QR_UPLOAD = /^\/api\/stores\/[^/]+\/payment-methods\/[^/]+\/qr$/
 /** La captura de un pago va en un formulario con su monto: la foto y un poco más. */
 /** Los avisos del link de pago que se atienden por tienda en un minuto (Mercado Pago manda pocos). */
 const MAX_LINK_NOTICES = 120
 const LINK_NOTICE_WINDOW_MS = 60_000
-const RECEIPT_UPLOAD = /^\/api\/tiendas\/[^/]+\/pedidos\/[^/]+\/(comprobante|entregado)$/
+const RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/orders\/[^/]+\/(receipt|delivered)$/
 /** El comprobante del plan (una foto o un PDF) va a la administración: su propio tope. */
-const PLAN_RECEIPT_UPLOAD = /^\/api\/tiendas\/[^/]+\/plan\/comprobante$/
+const PLAN_RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/plan\/receipt$/
 /**
  * Lo que se escribe a Sofi en una prueba, por tienda, cada diez minutos: cada mensaje llama al
  * modelo y cuesta. Una conversación de prueba larga cabe de sobra.
@@ -434,6 +434,15 @@ async function bodyOf<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
  * persona por el token de la cuenta (`Authorization: Bearer`), nunca por una cookie: su
  * pantalla está en otro origen y no hay sesión propia que robar.
  */
+/**
+ * Las direcciones de antes de los avisos que mandan otros servicios (las rutas pasaron al inglés el
+ * 28 nov 2026). Siguen contestando hasta que cada servicio tenga la nueva; ver cada ruta.
+ */
+const LEGACY = "/avisos"
+const LEGACY_ACCOUNT_WEBHOOK = `${LEGACY}/cuenta`
+const LEGACY_LINK_WEBHOOK = `${LEGACY}/link-de-pago/:storeId`
+const LEGACY_MERCADOPAGO_WEBHOOK = `${LEGACY}/mercadopago`
+
 export function createApp(deps: AppDeps) {
   const keys: JWTVerifyGetKey = accountKeys(deps.account)
   const webOrigin = new URL(deps.webURL).origin
@@ -571,7 +580,9 @@ export function createApp(deps: AppDeps) {
   app.get("/health", (c) => c.json({ ok: true }))
 
   // Los avisos firmados de la cuenta (Standard Webhooks): de servidor a servidor, sin CORS.
-  app.post("/avisos/cuenta", async (c) => {
+  // «/avisos/cuenta» es la dirección de antes: la cuenta común la tiene en GESTORIA_ACCOUNT_EVENTS_URL.
+  // Se quita cuando esa variable apunte a /webhooks/account en producción.
+  app.on("POST", ["/webhooks/account", LEGACY_ACCOUNT_WEBHOOK], async (c) => {
     if (Number(c.req.header("content-length") ?? "0") > MAX_BODY_BYTES)
       return c.json(errorBody(c, "PAYLOAD_TOO_LARGE", "Aviso demasiado grande"), 413)
     const body = await c.req.text()
@@ -599,7 +610,9 @@ export function createApp(deps: AppDeps) {
   // proveedor; el aviso solo dice cuál mirar. Cada aviso consulta al proveedor con la cuenta de
   // la tienda: con un tope por tienda, nadie la gasta mandando avisos inventados.
   const noticesBy = createRateLimit({ max: MAX_LINK_NOTICES, windowMs: LINK_NOTICE_WINDOW_MS })
-  app.post("/avisos/link-de-pago/:storeId", async (c) => {
+  // «/avisos/link-de-pago/:storeId» es la dirección de antes: va dentro de cada link de pago ya
+  // creado (notification_url). Se quita cuando venza el último link creado antes de este cambio.
+  app.on("POST", ["/webhooks/payment-link/:storeId", LEGACY_LINK_WEBHOOK], async (c) => {
     const storeId = c.req.param("storeId")
     if (!noticesBy.hit(storeId))
       return c.json(errorBody(c, "TOO_MANY", "Demasiados avisos; reintenta en un minuto"), 429)
@@ -636,7 +649,7 @@ export function createApp(deps: AppDeps) {
       429,
     )
   }
-  app.get("/vitrina/:link/:producto/medios", async (c) => {
+  app.get("/storefront/:link/:producto/media", async (c) => {
     c.header("access-control-allow-origin", "*")
     const limited = showcaseTooMany(c)
     if (limited) return limited
@@ -656,7 +669,7 @@ export function createApp(deps: AppDeps) {
 
   // La página pública de un producto (`<tienda>.gestoria24.com/<producto>`): solo lo vendible de un
   // producto que se ve en la web. Sin cuenta: es lo público de la tienda.
-  app.get("/vitrina/:link/:producto", async (c) => {
+  app.get("/storefront/:link/:producto", async (c) => {
     c.header("access-control-allow-origin", "*")
     const limited = showcaseTooMany(c)
     if (limited) return limited
@@ -677,7 +690,9 @@ export function createApp(deps: AppDeps) {
   // El aviso de Mercado Pago de que una cuenta desvinculó la aplicación (`mp-connect`): se
   // comprueba con su API antes de creerlo, y responde siempre lo mismo.
   let connectNotices = { since: 0, count: 0 }
-  app.post("/avisos/mercadopago", async (c) => {
+  // «/avisos/mercadopago» es la dirección de antes, registrada en la aplicación de gestorIA en
+  // Mercado Pago. Se quita cuando la aplicación tenga /webhooks/mercadopago.
+  app.on("POST", ["/webhooks/mercadopago", LEGACY_MERCADOPAGO_WEBHOOK], async (c) => {
     const now = Date.now()
     if (now - connectNotices.since > LINK_NOTICE_WINDOW_MS)
       connectNotices = { since: now, count: 0 }
@@ -690,13 +705,13 @@ export function createApp(deps: AppDeps) {
   // Los avisos de WhatsApp (B2): Meta los manda a una sola dirección, firmados con la clave
   // secreta de la aplicación de gestorIA. Se contesta enseguida; las fotos, Sofi y los envíos
   // corren después, para que Meta no reintente por esperar.
-  app.get("/avisos/whatsapp", (c) => {
+  app.get("/webhooks/whatsapp", (c) => {
     const challenge = whatsappChallenge(new URL(c.req.url).searchParams, whatsapp)
     return challenge === null ? c.text("No", 403) : c.text(challenge)
   })
   // La foto del producto que Sofi manda por WhatsApp: Meta la baja con el enlace firmado, que vence
   // en una hora y solo abre esa foto (`productPhotoLink`).
-  app.get("/fotos-whatsapp/:photoId", async (c) => {
+  app.get("/whatsapp-photos/:photoId", async (c) => {
     const photo = await productPhotoByLink(
       deps.ownerDb,
       whatsapp.secretsKey,
@@ -713,7 +728,7 @@ export function createApp(deps: AppDeps) {
       "x-content-type-options": "nosniff",
     })
   })
-  app.post("/avisos/whatsapp", async (c) => {
+  app.post("/webhooks/whatsapp", async (c) => {
     const rawBody = await c.req.text()
     const headers: Record<string, string> = {}
     c.req.raw.headers.forEach((value, name) => {
@@ -743,22 +758,22 @@ export function createApp(deps: AppDeps) {
     return next()
   })
 
-  app.get("/api/yo", async (c) => {
+  app.get("/api/me", async (c) => {
     const { staffVerified: _, ...person } = c.get("person")
     return c.json({ person, ...(await myStores(deps.appDb, c.get("person"))) })
   })
 
-  app.post("/api/tiendas", async (c) => {
+  app.post("/api/stores", async (c) => {
     const input = await bodyOf(c, newStoreInput)
     return c.json({ store: await createStore(deps.appDb, c.get("person"), input) }, 201)
   })
 
-  app.get("/api/tiendas/:id", async (c) =>
+  app.get("/api/stores/:id", async (c) =>
     c.json({ store: await storeSummary(deps.appDb, c.get("person"), c.req.param("id")) }),
   )
 
   // La hora de la tienda (ADR 0222): con ella se cuenta «hoy».
-  app.patch("/api/tiendas/:id/hora", async (c) => {
+  app.patch("/api/stores/:id/time", async (c) => {
     const input = await bodyOf(c, timeZoneInput)
     return c.json({
       store: await setStoreTimeZone(deps.appDb, c.get("person"), c.req.param("id"), input),
@@ -766,17 +781,17 @@ export function createApp(deps: AppDeps) {
   })
 
   // Configuración › Datos de la tienda y Tu marca (lienzo «gestorIA como odentIA», tablero 10).
-  app.patch("/api/tiendas/:id/datos", async (c) => {
+  app.patch("/api/stores/:id/details", async (c) => {
     const input = await bodyOf(c, storeDataInput)
     return c.json({
       store: await setStoreData(deps.appDb, c.get("person"), c.req.param("id"), input),
     })
   })
-  app.get("/api/tiendas/:id/marca", async (c) =>
+  app.get("/api/stores/:id/brand", async (c) =>
     c.json({ brand: await storeBrand(deps.appDb, c.get("person"), c.req.param("id")) }),
   )
   // «Guardar» de Tu marca: todo de una vez, en un formulario con el logo y la portada si cambian.
-  app.post("/api/tiendas/:id/marca", async (c) => {
+  app.post("/api/stores/:id/brand", async (c) => {
     let form: FormData
     try {
       form = await c.req.formData()
@@ -808,7 +823,7 @@ export function createApp(deps: AppDeps) {
     })
   })
   // Lo que se dice del nombre del link mientras se escribe (antes que `:kind`).
-  app.get("/api/tiendas/:id/marca/link", async (c) =>
+  app.get("/api/stores/:id/brand/link", async (c) =>
     c.json({
       check: await checkLinkName(
         deps.appDb,
@@ -818,7 +833,7 @@ export function createApp(deps: AppDeps) {
       ),
     }),
   )
-  app.get("/api/tiendas/:id/marca/:kind", async (c) => {
+  app.get("/api/stores/:id/brand/:kind", async (c) => {
     const kind = imageKindOf(c.req.param("kind"))
     const image = await storeImageContent(deps.appDb, c.get("person"), c.req.param("id"), kind)
     return c.body(new Uint8Array(image.content), 200, {
@@ -830,11 +845,11 @@ export function createApp(deps: AppDeps) {
     })
   })
 
-  app.get("/api/tiendas/:id/equipo", async (c) =>
+  app.get("/api/stores/:id/team", async (c) =>
     c.json(await storeTeam(deps.appDb, c.get("person"), c.req.param("id"))),
   )
 
-  app.post("/api/tiendas/:id/invitaciones", async (c) => {
+  app.post("/api/stores/:id/invitations", async (c) => {
     const input = await bodyOf(c, invitationInput)
     const invitation = await inviteToStore(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json(
@@ -843,7 +858,7 @@ export function createApp(deps: AppDeps) {
     )
   })
 
-  app.delete("/api/tiendas/:id/invitaciones/:invitationId", async (c) => {
+  app.delete("/api/stores/:id/invitations/:invitationId", async (c) => {
     await revokeInvitation(
       deps.appDb,
       c.get("person"),
@@ -854,7 +869,7 @@ export function createApp(deps: AppDeps) {
   })
 
   // «Enviar por WhatsApp»: se abrió el WhatsApp con la invitación (enviada por quien la invita).
-  app.post("/api/tiendas/:id/invitaciones/:invitationId/enviada", async (c) =>
+  app.post("/api/stores/:id/invitations/:invitationId/sent", async (c) =>
     c.json(
       await noteInvitationShared(
         deps.appDb,
@@ -866,78 +881,78 @@ export function createApp(deps: AppDeps) {
   )
 
   // Los repartidores y su pago por entrega (tablero 9): del Dueño y el Administrador.
-  app.get("/api/tiendas/:id/repartidores", async (c) =>
+  app.get("/api/stores/:id/couriers", async (c) =>
     c.json(await storeCouriers(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.post("/api/tiendas/:id/repartidores", async (c) => {
+  app.post("/api/stores/:id/couriers", async (c) => {
     const input = await bodyOf(c, courierAddInput)
     const courier = await addCourier(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json({ courier }, 201)
   })
-  app.patch("/api/tiendas/:id/repartidores/:courierId", async (c) => {
+  app.patch("/api/stores/:id/couriers/:courierId", async (c) => {
     const input = await bodyOf(c, courierPatchInput)
     const { id, courierId } = c.req.param()
     return c.json({
       courier: await updateCourier(deps.appDb, c.get("person"), id, courierId, input),
     })
   })
-  app.delete("/api/tiendas/:id/repartidores/:courierId", async (c) => {
+  app.delete("/api/stores/:id/couriers/:courierId", async (c) => {
     const { id, courierId } = c.req.param()
     return c.json(await removeCourier(deps.appDb, c.get("person"), id, courierId))
   })
 
-  app.patch("/api/tiendas/:id/equipo/:userId", async (c) => {
+  app.patch("/api/stores/:id/team/:userId", async (c) => {
     const { role } = await bodyOf(c, roleInput)
     await changeRole(deps.appDb, c.get("person"), c.req.param("id"), c.req.param("userId"), role)
     return c.body(null, 204)
   })
 
-  app.delete("/api/tiendas/:id/equipo/:userId", async (c) => {
+  app.delete("/api/stores/:id/team/:userId", async (c) => {
     await removeMember(deps.appDb, c.get("person"), c.req.param("id"), c.req.param("userId"))
     return c.body(null, 204)
   })
 
-  app.post("/api/invitaciones/:id/aceptar", async (c) =>
+  app.post("/api/invitations/:id/accept", async (c) =>
     c.json(await acceptInvitation(deps.appDb, c.get("person"), c.req.param("id"))),
   )
 
   // Configuración abre con «Lo que falta para vender» (lienzo «gestorIA · Configuración, de
   // nuevo», tablero 3): cómo está cada parte, con lo guardado en cada una.
-  app.get("/api/tiendas/:id/configuracion/resumen", async (c) =>
+  app.get("/api/stores/:id/settings/summary", async (c) =>
     c.json(await configOverview(deps.appDb, c.get("person"), c.req.param("id"))),
   )
 
   // La configuración (B3): medios de pago y formas de entrega.
-  app.get("/api/tiendas/:id/pagos-y-entregas", async (c) =>
+  app.get("/api/stores/:id/payments-and-delivery", async (c) =>
     c.json(await paymentsAndDeliveries(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.post("/api/tiendas/:id/medios-de-pago", async (c) => {
+  app.post("/api/stores/:id/payment-methods", async (c) => {
     const input = await bodyOf(c, paymentInput)
     const method = await createPayment(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json({ method }, 201)
   })
-  app.patch("/api/tiendas/:id/medios-de-pago/:methodId", async (c) => {
+  app.patch("/api/stores/:id/payment-methods/:methodId", async (c) => {
     const patch = await bodyOf(c, paymentPatch)
     const { id, methodId } = c.req.param()
     return c.json({ method: await updatePayment(deps.appDb, c.get("person"), id, methodId, patch) })
   })
-  app.delete("/api/tiendas/:id/medios-de-pago/:methodId", async (c) => {
+  app.delete("/api/stores/:id/payment-methods/:methodId", async (c) => {
     const { id, methodId } = c.req.param()
     await deletePayment(deps.appDb, c.get("person"), id, methodId)
     return c.body(null, 204)
   })
   // El QR de Yape o Plin: su contenido tal cual (se mira qué es por sus primeros bytes).
-  app.post("/api/tiendas/:id/medios-de-pago/:methodId/qr", async (c) => {
+  app.post("/api/stores/:id/payment-methods/:methodId/qr", async (c) => {
     const { id, methodId } = c.req.param()
     const bytes = new Uint8Array(await c.req.arrayBuffer())
     return c.json(await putPaymentQr(deps.appDb, c.get("person"), id, methodId, bytes))
   })
-  app.delete("/api/tiendas/:id/medios-de-pago/:methodId/qr", async (c) => {
+  app.delete("/api/stores/:id/payment-methods/:methodId/qr", async (c) => {
     const { id, methodId } = c.req.param()
     await removePaymentQr(deps.appDb, c.get("person"), id, methodId)
     return c.body(null, 204)
   })
-  app.get("/api/tiendas/:id/medios-de-pago/:methodId/qr", async (c) => {
+  app.get("/api/stores/:id/payment-methods/:methodId/qr", async (c) => {
     const { id, methodId } = c.req.param()
     const image = await paymentQrContent(deps.appDb, c.get("person"), id, methodId)
     return c.body(new Uint8Array(image.content), 200, {
@@ -948,12 +963,12 @@ export function createApp(deps: AppDeps) {
       "cache-control": "private, max-age=86400",
     })
   })
-  app.post("/api/tiendas/:id/formas-de-entrega", async (c) => {
+  app.post("/api/stores/:id/delivery-methods", async (c) => {
     const input = await bodyOf(c, deliveryInput)
     const method = await createDelivery(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json({ method }, 201)
   })
-  app.patch("/api/tiendas/:id/formas-de-entrega/:methodId", async (c) => {
+  app.patch("/api/stores/:id/delivery-methods/:methodId", async (c) => {
     const patch = await bodyOf(c, deliveryPatch)
     const { id, methodId } = c.req.param()
     return c.json({
@@ -961,42 +976,42 @@ export function createApp(deps: AppDeps) {
     })
   })
   // Una sola zona del reparto, sobre lo guardado ahora (lienzo de Configuración, tablero 7).
-  app.patch("/api/tiendas/:id/formas-de-entrega/:methodId/zonas", async (c) => {
+  app.patch("/api/stores/:id/delivery-methods/:methodId/zones", async (c) => {
     const change = await bodyOf(c, zoneChange)
     const { id, methodId } = c.req.param()
     return c.json({
       method: await changeZone(deps.appDb, c.get("person"), id, methodId, change),
     })
   })
-  app.delete("/api/tiendas/:id/formas-de-entrega/:methodId", async (c) => {
+  app.delete("/api/stores/:id/delivery-methods/:methodId", async (c) => {
     const { id, methodId } = c.req.param()
     await deleteDelivery(deps.appDb, c.get("person"), id, methodId)
     return c.body(null, 204)
   })
 
   // Entregas por distrito (lienzo «gestorIA · Configuración, de nuevo», tablero 7).
-  app.get("/api/tiendas/:id/entregas", async (c) =>
+  app.get("/api/stores/:id/delivery", async (c) =>
     c.json(await deliverySetup(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.patch("/api/tiendas/:id/entregas/reglas", async (c) => {
+  app.patch("/api/stores/:id/delivery/rules", async (c) => {
     const input = await bodyOf(c, deliveryRulesInput)
     return c.json(await setDeliveryRules(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
-  app.post("/api/tiendas/:id/entregas/plantilla-lima", async (c) => {
+  app.post("/api/stores/:id/delivery/lima-template", async (c) => {
     const input = await bodyOf(c, templateInput)
     const method = await applyLimaTemplate(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json({ method })
   })
 
   // El catálogo (B3): productos, variantes, fotos, stock y la hoja.
-  app.patch("/api/tiendas/:id/franjas", async (c) => {
+  app.patch("/api/stores/:id/time-slots", async (c) => {
     const input = await bodyOf(c, slotsInput)
     return c.json(await setDeliverySlots(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
-  app.get("/api/tiendas/:id/catalogo", async (c) =>
+  app.get("/api/stores/:id/catalog", async (c) =>
     c.json(await catalog(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.get("/api/tiendas/:id/catalogo/hoja-de-ejemplo", async (c) => {
+  app.get("/api/stores/:id/catalog/sample-sheet", async (c) => {
     // Se pide desde la tienda, como todo lo de /api; la hoja no lleva datos de nadie.
     await inStore(deps.appDb, c.get("person"), c.req.param("id"), "catalogo.ver", async () => {})
     return c.body(exampleSheet(), 200, {
@@ -1005,7 +1020,7 @@ export function createApp(deps: AppDeps) {
     })
   })
   // «Subir una hoja»: CSV o Excel (.xlsx), con las tallas en filas o en columnas.
-  app.post("/api/tiendas/:id/catalogo/hoja", async (c) => {
+  app.post("/api/stores/:id/catalog/sheet", async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer())
     const confirm = c.req.query("confirmar") === "1"
     return c.json(await uploadSheet(deps.appDb, c.get("person"), c.req.param("id"), bytes, confirm))
@@ -1013,18 +1028,18 @@ export function createApp(deps: AppDeps) {
 
   // «Cargar muchos» (ADR 0236): una carga con sus fotos, sus productos y su hoja; nada pasa al
   // catálogo hasta «Crear».
-  app.get("/api/tiendas/:id/cargas", async (c) =>
+  app.get("/api/stores/:id/imports", async (c) =>
     c.json(await storeLoads(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.post("/api/tiendas/:id/cargas", async (c) =>
+  app.post("/api/stores/:id/imports", async (c) =>
     c.json({ load: await openLoad(deps.appDb, c.get("person"), c.req.param("id")) }, 201),
   )
-  app.get("/api/tiendas/:id/cargas/:loadId", async (c) => {
+  app.get("/api/stores/:id/imports/:loadId", async (c) => {
     const { id, loadId } = c.req.param()
     return c.json(await loadDetail(deps.appDb, deps.storage, c.get("person"), id, loadId))
   })
   // La foto llega tal cual; `?archivo=` su nombre y `?producto=` a cuál va (id, «nuevo» o «suelta»).
-  app.post("/api/tiendas/:id/cargas/:loadId/fotos", async (c) => {
+  app.post("/api/stores/:id/imports/:loadId/photos", async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer())
     const { id, loadId } = c.req.param()
     const photo = await addLoadPhoto(deps.appDb, deps.storage, c.get("person"), id, loadId, bytes, {
@@ -1033,74 +1048,74 @@ export function createApp(deps: AppDeps) {
     })
     return c.json({ photo }, 201)
   })
-  app.patch("/api/tiendas/:id/cargas/:loadId/fotos/:photoId", async (c) => {
+  app.patch("/api/stores/:id/imports/:loadId/photos/:photoId", async (c) => {
     const patch = await bodyOf(c, loadPhotoPatch)
     const { id, loadId, photoId } = c.req.param()
     const photo = await moveLoadPhoto(deps.appDb, c.get("person"), id, loadId, photoId, patch)
     return c.json({ photo })
   })
-  app.delete("/api/tiendas/:id/cargas/:loadId/fotos/:photoId", async (c) => {
+  app.delete("/api/stores/:id/imports/:loadId/photos/:photoId", async (c) => {
     const { id, loadId, photoId } = c.req.param()
     await removeLoadPhoto(deps.appDb, c.get("person"), id, loadId, photoId)
     return c.body(null, 204)
   })
-  app.post("/api/tiendas/:id/cargas/:loadId/hoja", async (c) => {
+  app.post("/api/stores/:id/imports/:loadId/sheet", async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer())
     const { id, loadId } = c.req.param()
     const result = await loadSheet(deps.appDb, c.get("person"), id, loadId, bytes)
     return c.json(result)
   })
-  app.patch("/api/tiendas/:id/cargas/:loadId/productos", async (c) => {
+  app.patch("/api/stores/:id/imports/:loadId/products", async (c) => {
     const input = await bodyOf(c, loadBulkPatch)
     const { id, loadId } = c.req.param()
     return c.json(await updateLoadItems(deps.appDb, c.get("person"), id, loadId, input))
   })
-  app.patch("/api/tiendas/:id/cargas/:loadId/productos/:itemId", async (c) => {
+  app.patch("/api/stores/:id/imports/:loadId/products/:itemId", async (c) => {
     const patch = await bodyOf(c, loadItemPatch)
     const { id, loadId, itemId } = c.req.param()
     const item = await updateLoadItem(deps.appDb, c.get("person"), id, loadId, itemId, patch)
     return c.json({ item })
   })
-  app.post("/api/tiendas/:id/cargas/:loadId/productos/:itemId/juntar", async (c) => {
+  app.post("/api/stores/:id/imports/:loadId/products/:itemId/merge", async (c) => {
     const { from } = await bodyOf(c, joinInput)
     const { id, loadId, itemId } = c.req.param()
     const item = await joinLoadItems(deps.appDb, c.get("person"), id, loadId, itemId, from)
     return c.json({ item })
   })
-  app.post("/api/tiendas/:id/cargas/:loadId/crear", async (c) => {
+  app.post("/api/stores/:id/imports/:loadId/create", async (c) => {
     const { id, loadId } = c.req.param()
     const result = await createFromLoad(deps.appDb, c.get("person"), id, loadId)
     return c.json(result)
   })
-  app.delete("/api/tiendas/:id/cargas/:loadId", async (c) => {
+  app.delete("/api/stores/:id/imports/:loadId", async (c) => {
     const { id, loadId } = c.req.param()
     await discardLoad(deps.appDb, c.get("person"), id, loadId)
     return c.body(null, 204)
   })
-  app.post("/api/tiendas/:id/productos", async (c) => {
+  app.post("/api/stores/:id/products", async (c) => {
     const input = await bodyOf(c, productInput)
     const product = await createProduct(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json({ product }, 201)
   })
-  app.get("/api/tiendas/:id/productos/:productId", async (c) => {
+  app.get("/api/stores/:id/products/:productId", async (c) => {
     const { id, productId } = c.req.param()
     return c.json({ product: await productDetail(deps.appDb, c.get("person"), id, productId) })
   })
-  app.patch("/api/tiendas/:id/productos/:productId", async (c) => {
+  app.patch("/api/stores/:id/products/:productId", async (c) => {
     const patch = await bodyOf(c, productPatch)
     const { id, productId } = c.req.param()
     return c.json({
       product: await updateProduct(deps.appDb, c.get("person"), id, productId, patch),
     })
   })
-  app.delete("/api/tiendas/:id/productos/:productId", async (c) => {
+  app.delete("/api/stores/:id/products/:productId", async (c) => {
     const { id, productId } = c.req.param()
     await deleteProduct(deps.appDb, c.get("person"), id, productId)
     return c.body(null, 204)
   })
   // Las fotos y los videos del producto (ADR 0236): la foto llega tal cual en el cuerpo; con
   // `?color=<id>` ya es de ese color.
-  app.post("/api/tiendas/:id/productos/:productId/fotos", async (c) => {
+  app.post("/api/stores/:id/products/:productId/photos", async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer())
     const { id, productId } = c.req.param()
     const photo = await addPhoto(
@@ -1114,11 +1129,11 @@ export function createApp(deps: AppDeps) {
     )
     return c.json({ photo }, 201)
   })
-  app.get("/api/tiendas/:id/productos/:productId/medios", async (c) => {
+  app.get("/api/stores/:id/products/:productId/media", async (c) => {
     const { id, productId } = c.req.param()
     return c.json(await productMedia(deps.appDb, deps.storage, c.get("person"), id, productId))
   })
-  app.post("/api/tiendas/:id/productos/:productId/videos", async (c) => {
+  app.post("/api/stores/:id/products/:productId/videos", async (c) => {
     const { id, productId } = c.req.param()
     let form: FormData
     try {
@@ -1145,75 +1160,75 @@ export function createApp(deps: AppDeps) {
     })
     return c.json({ video: created }, 201)
   })
-  app.patch("/api/tiendas/:id/videos/:videoId", async (c) => {
+  app.patch("/api/stores/:id/videos/:videoId", async (c) => {
     const patch = await bodyOf(c, videoPatch)
     const { id, videoId } = c.req.param()
     return c.json({ video: await updateVideo(deps.appDb, c.get("person"), id, videoId, patch) })
   })
-  app.delete("/api/tiendas/:id/videos/:videoId", async (c) => {
+  app.delete("/api/stores/:id/videos/:videoId", async (c) => {
     const { id, videoId } = c.req.param()
     await removeVideo(deps.appDb, c.get("person"), id, videoId)
     return c.body(null, 204)
   })
   // La IA de fotos: mira y propone; usar una propuesta pasa por la operación de siempre.
-  app.get("/api/tiendas/:id/ia", async (c) =>
+  app.get("/api/stores/:id/ai", async (c) =>
     c.json({ cap: await aiCap(deps.appDb, c.get("person"), c.req.param("id"), ai) }),
   )
-  app.post("/api/tiendas/:id/ia/mejorar-texto", async (c) => {
+  app.post("/api/stores/:id/ai/improve-text", async (c) => {
     const input = await bodyOf(c, rewriteInput)
     return c.json(await improveText(deps.appDb, c.get("person"), c.req.param("id"), input, ai))
   })
-  app.get("/api/tiendas/:id/productos/:productId/ia", async (c) => {
+  app.get("/api/stores/:id/products/:productId/ai", async (c) => {
     const { id, productId } = c.req.param()
     return c.json(await productProposals(deps.appDb, c.get("person"), id, productId, ai))
   })
-  app.post("/api/tiendas/:id/productos/:productId/ia", async (c) => {
+  app.post("/api/stores/:id/products/:productId/ai", async (c) => {
     const { id, productId } = c.req.param()
     return c.json(await proposeForProduct(deps.appDb, c.get("person"), id, productId, ai))
   })
-  app.post("/api/tiendas/:id/productos/:productId/ia/aplicar-todos", async (c) => {
+  app.post("/api/stores/:id/products/:productId/ai/apply-all", async (c) => {
     const { id, productId } = c.req.param()
     return c.json(await applyAll(deps.appDb, c.get("person"), id, { productId }))
   })
-  app.get("/api/tiendas/:id/cargas/:loadId/ia", async (c) => {
+  app.get("/api/stores/:id/imports/:loadId/ai", async (c) => {
     const { id, loadId } = c.req.param()
     return c.json(await loadProposals(deps.appDb, c.get("person"), id, loadId, ai))
   })
-  app.post("/api/tiendas/:id/cargas/:loadId/ia/juntar", async (c) => {
+  app.post("/api/stores/:id/imports/:loadId/ai/merge", async (c) => {
     const { id, loadId } = c.req.param()
     return c.json(await proposeGroups(deps.appDb, c.get("person"), id, loadId, ai))
   })
-  app.post("/api/tiendas/:id/cargas/:loadId/productos/:itemId/ia", async (c) => {
+  app.post("/api/stores/:id/imports/:loadId/products/:itemId/ai", async (c) => {
     const { id, loadId, itemId } = c.req.param()
     return c.json(await proposeForLoadItem(deps.appDb, c.get("person"), id, loadId, itemId, ai))
   })
-  app.post("/api/tiendas/:id/cargas/:loadId/productos/:itemId/ia/aplicar-todos", async (c) => {
+  app.post("/api/stores/:id/imports/:loadId/products/:itemId/ai/apply-all", async (c) => {
     const { id, loadId, itemId } = c.req.param()
     return c.json(await applyAll(deps.appDb, c.get("person"), id, { loadId, itemId }))
   })
-  app.post("/api/tiendas/:id/ia/propuestas/:proposalId/usar", async (c) => {
+  app.post("/api/stores/:id/ai/proposals/:proposalId/use", async (c) => {
     const input = await bodyOf(c, useInput)
     const { id, proposalId } = c.req.param()
     return c.json(await useProposal(deps.appDb, c.get("person"), id, proposalId, input))
   })
-  app.post("/api/tiendas/:id/ia/propuestas/:proposalId/descartar", async (c) => {
+  app.post("/api/stores/:id/ai/proposals/:proposalId/discard", async (c) => {
     const { id, proposalId } = c.req.param()
     return c.json(await discardProposal(deps.appDb, c.get("person"), id, proposalId))
   })
   // «La IA propone quitar el fondo»: llega la foto ya sin fondo; la original no se toca.
-  app.post("/api/tiendas/:id/fotos/:photoId/sin-fondo", async (c) => {
+  app.post("/api/stores/:id/photos/:photoId/remove-background", async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer())
     const { id, photoId } = c.req.param()
     const photo = await proposeCutout(deps.appDb, deps.storage, c.get("person"), id, photoId, bytes)
     return c.json({ photo }, 201)
   })
   // «Usar esta» (`usar: true`) o «Dejar la original» (`usar: false`, borra la propuesta).
-  app.patch("/api/tiendas/:id/fotos/:photoId/sin-fondo", async (c) => {
+  app.patch("/api/stores/:id/photos/:photoId/remove-background", async (c) => {
     const { usar } = await bodyOf(c, cutoutChoice)
     const { id, photoId } = c.req.param()
     return c.json({ photo: await chooseCutout(deps.appDb, c.get("person"), id, photoId, usar) })
   })
-  app.get("/api/tiendas/:id/fotos/:photoId", async (c) => {
+  app.get("/api/stores/:id/photos/:photoId", async (c) => {
     const { id, photoId } = c.req.param()
     const photo = await photoContent(deps.appDb, deps.storage, c.get("person"), id, photoId)
     return c.body(new Uint8Array(photo.content), 200, {
@@ -1224,12 +1239,12 @@ export function createApp(deps: AppDeps) {
       "cache-control": "private, no-cache",
     })
   })
-  app.delete("/api/tiendas/:id/fotos/:photoId", async (c) => {
+  app.delete("/api/stores/:id/photos/:photoId", async (c) => {
     const { id, photoId } = c.req.param()
     await removePhoto(deps.appDb, c.get("person"), id, photoId)
     return c.body(null, 204)
   })
-  app.patch("/api/tiendas/:id/fotos/:photoId", async (c) => {
+  app.patch("/api/stores/:id/photos/:photoId", async (c) => {
     const patch = await bodyOf(c, photoPatch)
     const { id, photoId } = c.req.param()
     return c.json({ product: await updatePhoto(deps.appDb, c.get("person"), id, photoId, patch) })
@@ -1237,39 +1252,39 @@ export function createApp(deps: AppDeps) {
 
   // La ficha del producto: la plantilla de cada rubro, la cuadrícula de tallas y colores, el
   // historial y lo que Sofi no supo (lienzo «La ficha del producto»).
-  app.get("/api/tiendas/:id/plantillas", async (c) =>
+  app.get("/api/stores/:id/templates", async (c) =>
     c.json(await storeTemplates(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.patch("/api/tiendas/:id/plantillas/:rubro", async (c) => {
+  app.patch("/api/stores/:id/templates/:rubro", async (c) => {
     const input = await bodyOf(c, rubroTemplateInput)
     const { id, rubro } = c.req.param()
     return c.json({ template: await saveTemplate(deps.appDb, c.get("person"), id, rubro, input) })
   })
-  app.get("/api/tiendas/:id/productos/:productId/historial", async (c) => {
+  app.get("/api/stores/:id/products/:productId/history", async (c) => {
     const { id, productId } = c.req.param()
     return c.json(await productHistory(deps.appDb, c.get("person"), id, productId))
   })
-  app.post("/api/tiendas/:id/productos/:productId/cuadricula", async (c) => {
+  app.post("/api/stores/:id/products/:productId/grid", async (c) => {
     const input = await bodyOf(c, gridInput)
     const { id, productId } = c.req.param()
     return c.json(await saveGrid(deps.appDb, c.get("person"), id, productId, input))
   })
   // «Probar cuánto cobraría Sofi»: la misma regla de precio de los pedidos, sin guardar nada.
-  app.post("/api/tiendas/:id/productos/:productId/simular", async (c) => {
+  app.post("/api/stores/:id/products/:productId/simulate", async (c) => {
     const input = await bodyOf(c, simulateInput)
     const { id, productId } = c.req.param()
     return c.json(await simulatePrice(deps.appDb, c.get("person"), id, productId, input))
   })
-  app.get("/api/tiendas/:id/preguntas", async (c) =>
+  app.get("/api/stores/:id/questions", async (c) =>
     c.json(await openQuestions(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.post("/api/tiendas/:id/productos/:productId/preguntas", async (c) => {
+  app.post("/api/stores/:id/products/:productId/questions", async (c) => {
     const input = await bodyOf(c, savedQuestionInput)
     const { id, productId } = c.req.param()
     const product = await addSavedQuestion(deps.appDb, c.get("person"), id, productId, input)
     return c.json({ product }, 201)
   })
-  app.post("/api/tiendas/:id/preguntas/:questionId/respuesta", async (c) => {
+  app.post("/api/stores/:id/questions/:questionId/answer", async (c) => {
     const input = await bodyOf(c, questionAnswerInput)
     const { id, questionId } = c.req.param()
     const done = await answerQuestion(deps.appDb, c.get("person"), id, questionId, input)
@@ -1277,40 +1292,40 @@ export function createApp(deps: AppDeps) {
     return c.json({ product: done.product, told: done.tell.length })
   })
   // La línea de «Te toca»: varias preguntas iguales del mismo producto, de una vez.
-  app.post("/api/tiendas/:id/preguntas/respuesta", async (c) => {
+  app.post("/api/stores/:id/questions/answer", async (c) => {
     const input = await bodyOf(c, groupAnswerInput)
     const id = c.req.param("id")
     const done = await answerQuestions(deps.appDb, c.get("person"), id, input)
     tellLater(id, done.tell, input.answer)
     return c.json({ product: done.product, told: done.tell.length })
   })
-  app.post("/api/tiendas/:id/preguntas/:questionId/guardar", async (c) => {
+  app.post("/api/stores/:id/questions/:questionId/save", async (c) => {
     const input = await bodyOf(c, saveInput)
     const { id, questionId } = c.req.param()
     return c.json({
       product: await saveQuestion(deps.appDb, c.get("person"), id, questionId, input),
     })
   })
-  app.post("/api/tiendas/:id/preguntas/:questionId/quitar", async (c) => {
+  app.post("/api/stores/:id/questions/:questionId/remove", async (c) => {
     const { id, questionId } = c.req.param()
     return c.json({ product: await unsaveQuestion(deps.appDb, c.get("person"), id, questionId) })
   })
-  app.patch("/api/tiendas/:id/variantes/:variantId", async (c) => {
+  app.patch("/api/stores/:id/variants/:variantId", async (c) => {
     const patch = await bodyOf(c, variantPatch)
     const { id, variantId } = c.req.param()
     return c.json({
       product: await updateVariant(deps.appDb, c.get("person"), id, variantId, patch),
     })
   })
-  app.delete("/api/tiendas/:id/variantes/:variantId", async (c) => {
+  app.delete("/api/stores/:id/variants/:variantId", async (c) => {
     const { id, variantId } = c.req.param()
     return c.json({ product: await removeVariant(deps.appDb, c.get("person"), id, variantId) })
   })
-  app.get("/api/tiendas/:id/variantes/:variantId/kardex", async (c) => {
+  app.get("/api/stores/:id/variants/:variantId/kardex", async (c) => {
     const { id, variantId } = c.req.param()
     return c.json(await kardex(deps.appDb, c.get("person"), id, variantId))
   })
-  app.post("/api/tiendas/:id/variantes/:variantId/movimientos", async (c) => {
+  app.post("/api/stores/:id/variants/:variantId/movements", async (c) => {
     const input = await bodyOf(c, movementInput)
     const { id, variantId } = c.req.param()
     const movement = await addMovement(deps.appDb, c.get("person"), id, variantId, input)
@@ -1319,42 +1334,42 @@ export function createApp(deps: AppDeps) {
 
   // Inicio (tablero 5): lo que le toca a cada rol, las cifras del día y los primeros pasos de una
   // tienda nueva (tablero 16), que se saltan con «No lo necesito».
-  app.get("/api/tiendas/:id/inicio", async (c) =>
+  app.get("/api/stores/:id/home", async (c) =>
     c.json(await storeHome(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.post("/api/tiendas/:id/primeros-pasos/saltar", async (c) => {
+  app.post("/api/stores/:id/onboarding/skip", async (c) => {
     const input = await bodyOf(c, skipInput)
     return c.json(await skipStep(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
 
   // Los pedidos (B4): armar, cobrar y entregar.
-  app.get("/api/tiendas/:id/pedidos", async (c) => {
+  app.get("/api/stores/:id/orders", async (c) => {
     const filter = (c.req.query("filtro") ?? "abiertos") as OrderFilter
     if (!Object.hasOwn(ORDER_FILTERS, filter))
       throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
     return c.json(await listOrders(deps.appDb, c.get("person"), c.req.param("id"), filter))
   })
-  app.get("/api/tiendas/:id/pedidos/para-vender", async (c) =>
+  app.get("/api/stores/:id/orders/sellable", async (c) =>
     c.json(await sellable(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.post("/api/tiendas/:id/pedidos/calcular", async (c) => {
+  app.post("/api/stores/:id/orders/quote", async (c) => {
     const input = await bodyOf(c, quoteInput)
     return c.json(await quoteOrder(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
-  app.post("/api/tiendas/:id/pedidos", async (c) => {
+  app.post("/api/stores/:id/orders", async (c) => {
     const input = await bodyOf(c, orderInput)
     const order = await createOrder(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json({ order }, 201)
   })
-  app.get("/api/tiendas/:id/pedidos/:orderId", async (c) => {
+  app.get("/api/stores/:id/orders/:orderId", async (c) => {
     const { id, orderId } = c.req.param()
     return c.json({ order: await orderDetail(deps.appDb, c.get("person"), id, orderId) })
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/link", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/link", async (c) => {
     const { id, orderId } = c.req.param()
     return c.json(await createPaymentLink(deps.appDb, c.get("person"), id, orderId, link))
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/comprobante", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/receipt", async (c) => {
     const { id, orderId } = c.req.param()
     let form: FormData
     try {
@@ -1373,28 +1388,28 @@ export function createApp(deps: AppDeps) {
     const order = await addReceipt(deps.appDb, c.get("person"), id, orderId, input, photo)
     return c.json({ order })
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/pagos/:paymentId/revision", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/payments/:paymentId/review", async (c) => {
     const input = await bodyOf(c, reviewInput)
     const { id, orderId, paymentId } = c.req.param()
     return c.json({
       order: await reviewPayment(deps.appDb, c.get("person"), id, orderId, paymentId, input),
     })
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/pagos/:paymentId/deshacer", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/payments/:paymentId/undo", async (c) => {
     const input = await bodyOf(c, undoInput)
     const { id, orderId, paymentId } = c.req.param()
     return c.json({
       order: await undoPayment(deps.appDb, c.get("person"), id, orderId, paymentId, input),
     })
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/pagos/:paymentId/corregir", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/payments/:paymentId/correct", async (c) => {
     const input = await bodyOf(c, correctInput)
     const { id, orderId, paymentId } = c.req.param()
     return c.json({
       order: await correctPayment(deps.appDb, c.get("person"), id, orderId, paymentId, input),
     })
   })
-  app.get("/api/tiendas/:id/pedidos/:orderId/pagos/:paymentId/captura", async (c) => {
+  app.get("/api/stores/:id/orders/:orderId/payments/:paymentId/image", async (c) => {
     const { id, orderId, paymentId } = c.req.param()
     const photo = await receiptPhoto(deps.appDb, c.get("person"), id, orderId, paymentId)
     return c.body(new Uint8Array(photo.content), 200, {
@@ -1404,14 +1419,14 @@ export function createApp(deps: AppDeps) {
       "cache-control": "private, max-age=86400, immutable",
     })
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/salio", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/shipped", async (c) => {
     const input = await bodyOf(c, shipInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await markShipped(deps.appDb, c.get("person"), id, orderId, input) })
   })
   // «Entregado», con lo cobrado en la puerta y, si se quiere, la foto del voucher del POS (entonces
   // llega como formulario: `datos` con lo cobrado y `voucher` con la foto).
-  app.post("/api/tiendas/:id/pedidos/:orderId/entregado", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/delivered", async (c) => {
     const { id, orderId } = c.req.param()
     let input: z.infer<typeof deliverInput>
     let voucher: { photo: Uint8Array; type: PhotoType } | null = null
@@ -1443,124 +1458,124 @@ export function createApp(deps: AppDeps) {
     })
   })
   // Corregir sin anular (ADR 0226): cambiar, no se entregó y pasar a otro día.
-  app.post("/api/tiendas/:id/pedidos/:orderId/cambiar/calcular", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/change/quote", async (c) => {
     const input = await bodyOf(c, changeInput)
     const { id, orderId } = c.req.param()
     return c.json(await previewChange(deps.appDb, c.get("person"), id, orderId, input))
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/cambiar", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/change", async (c) => {
     const input = await bodyOf(c, changeInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await changeOrder(deps.appDb, c.get("person"), id, orderId, input) })
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/no-se-entrego", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/not-delivered", async (c) => {
     const input = await bodyOf(c, missedInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await markMissed(deps.appDb, c.get("person"), id, orderId, input) })
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/pasar-a", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/reschedule", async (c) => {
     const input = await bodyOf(c, rescheduleInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await reschedule(deps.appDb, c.get("person"), id, orderId, input) })
   })
   // Cambiar o devolver después de entregar (tablero 17): un pedido nuevo, enlazado al entregado.
-  app.post("/api/tiendas/:id/pedidos/:orderId/cambio/calcular", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/exchange/quote", async (c) => {
     const input = await bodyOf(c, exchangeInput)
     const { id, orderId } = c.req.param()
     return c.json(await previewExchange(deps.appDb, c.get("person"), id, orderId, input))
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/cambio", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/exchange", async (c) => {
     const input = await bodyOf(c, exchangeInput)
     const { id, orderId } = c.req.param()
     return c.json(await createExchange(deps.appDb, c.get("person"), id, orderId, input), 201)
   })
   // «Anotar la devolución»: el dinero que la tienda devolvió de lo que sobra, con su medio.
-  app.post("/api/tiendas/:id/pedidos/:orderId/devolucion", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/return", async (c) => {
     const input = await bodyOf(c, refundInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await recordRefund(deps.appDb, c.get("person"), id, orderId, input) })
   })
   // Despachos (entrega 3): quién lo lleva, la agencia y «Avisar» (enviado por usted).
-  app.post("/api/tiendas/:id/pedidos/:orderId/repartidor", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/courier", async (c) => {
     const input = await bodyOf(c, courierInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await assignCourier(deps.appDb, c.get("person"), id, orderId, input) })
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/envio", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/shipping", async (c) => {
     const input = await bodyOf(c, shippingInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await setShipping(deps.appDb, c.get("person"), id, orderId, input) })
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/avisado", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/notified", async (c) => {
     const input = await bodyOf(c, sentByYouInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await noteSentByYou(deps.appDb, c.get("person"), id, orderId, input) })
   })
-  app.post("/api/tiendas/:id/pedidos/:orderId/anular", async (c) => {
+  app.post("/api/stores/:id/orders/:orderId/cancel", async (c) => {
     const input = await bodyOf(c, cancelInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await cancelOrder(deps.appDb, c.get("person"), id, orderId, input) })
   })
 
   // Despachos (entrega 3): las entregas de un día y lo que el menú cuenta.
-  app.get("/api/tiendas/:id/despachos", async (c) => {
+  app.get("/api/stores/:id/dispatch", async (c) => {
     const day = dayQuery.parse(c.req.query("dia") || undefined)
     return c.json(await dispatchBoard(deps.appDb, c.get("person"), c.req.param("id"), day))
   })
-  app.get("/api/tiendas/:id/despachos/resumen", async (c) =>
+  app.get("/api/stores/:id/dispatch/summary", async (c) =>
     c.json(await dispatchCount(deps.appDb, c.get("person"), c.req.param("id"))),
   )
 
   // Las clientas (entrega 4): la lista, la ficha, «¿Es la misma clienta?», unir y separar.
   // Con los filtros de «Lo que Argos calcula» (`?grupo=…&medida=…`); «buscar» sigue valiendo como «q».
-  app.get("/api/tiendas/:id/clientes", async (c) => {
+  app.get("/api/stores/:id/customers", async (c) => {
     const query = c.req.query()
     const filters = listFilters.parse({ ...query, q: query.q ?? query.buscar })
     return c.json(await listCustomers(deps.appDb, c.get("person"), c.req.param("id"), filters))
   })
   // Los grupos guardados («Tus grupos»): sus filtros, nunca las clientas. Antes de `:customerId`.
-  app.get("/api/tiendas/:id/clientes/grupos", async (c) =>
+  app.get("/api/stores/:id/customers/groups", async (c) =>
     c.json(await listGroups(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.post("/api/tiendas/:id/clientes/grupos", async (c) => {
+  app.post("/api/stores/:id/customers/groups", async (c) => {
     const input = await bodyOf(c, groupInput)
     return c.json(await createGroup(deps.appDb, c.get("person"), c.req.param("id"), input), 201)
   })
-  app.delete("/api/tiendas/:id/clientes/grupos/:groupId", async (c) => {
+  app.delete("/api/stores/:id/customers/groups/:groupId", async (c) => {
     const { id, groupId } = c.req.param()
     await removeGroup(deps.appDb, c.get("person"), id, groupId)
     return c.body(null, 204)
   })
   // «?de=…»: solo las de esa ficha (desde su aviso).
-  app.get("/api/tiendas/:id/clientes/parecidas", async (c) =>
+  app.get("/api/stores/:id/customers/similar", async (c) =>
     c.json(
       await similarCustomers(deps.appDb, c.get("person"), c.req.param("id"), c.req.query("de")),
     ),
   )
-  app.post("/api/tiendas/:id/clientes/unir", async (c) => {
+  app.post("/api/stores/:id/customers/merge", async (c) => {
     const input = await bodyOf(c, pairInput)
     return c.json(await mergeCustomers(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
-  app.post("/api/tiendas/:id/clientes/distintas", async (c) => {
+  app.post("/api/stores/:id/customers/distinct", async (c) => {
     const input = await bodyOf(c, pairInput)
     await markDistinct(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.body(null, 204)
   })
-  app.get("/api/tiendas/:id/clientes/:customerId", async (c) => {
+  app.get("/api/stores/:id/customers/:customerId", async (c) => {
     const { id, customerId } = c.req.param()
     return c.json({ customer: await customerDetail(deps.appDb, c.get("person"), id, customerId) })
   })
-  app.patch("/api/tiendas/:id/clientes/:customerId", async (c) => {
+  app.patch("/api/stores/:id/customers/:customerId", async (c) => {
     const patch = await bodyOf(c, customerPatch)
     const { id, customerId } = c.req.param()
     return c.json(await updateCustomer(deps.appDb, c.get("person"), id, customerId, patch))
   })
-  app.post("/api/tiendas/:id/clientes/:customerId/separar", async (c) => {
+  app.post("/api/stores/:id/customers/:customerId/split", async (c) => {
     const { id, customerId } = c.req.param()
     return c.json(await separateCustomer(deps.appDb, c.get("person"), id, customerId))
   })
   // «Corregir» un dato de «Lo que Argos sabe de ella»: queda «Lo puso la tienda».
-  app.post("/api/tiendas/:id/clientes/:customerId/datos", async (c) => {
+  app.post("/api/stores/:id/customers/:customerId/details", async (c) => {
     const input = await bodyOf(c, factInput)
     const { id, customerId } = c.req.param()
     return c.json(await correctFact(deps.appDb, c.get("person"), id, customerId, input))
@@ -1568,42 +1583,42 @@ export function createApp(deps: AppDeps) {
 
   // La pasarela de la tienda (Cobros, tablero 6): se conecta entrando a la cuenta de Mercado Pago
   // o con las claves de la tienda (su Access Token).
-  app.get("/api/tiendas/:id/link-de-pago", async (c) =>
+  app.get("/api/stores/:id/payment-link", async (c) =>
     c.json(await paymentLinkStatus(deps.appDb, c.get("person"), c.req.param("id"), link)),
   )
-  app.post("/api/tiendas/:id/link-de-pago/conectar", async (c) => {
+  app.post("/api/stores/:id/payment-link/connect", async (c) => {
     const input = await bodyOf(c, connectInput)
     return c.json(await startConnect(deps.appDb, c.get("person"), c.req.param("id"), input, link))
   })
   // La vuelta de Mercado Pago, con la persona: el intento dice de qué tienda es.
-  app.post("/api/link-de-pago/vuelta", async (c) => {
+  app.post("/api/payment-link/callback", async (c) => {
     const input = await bodyOf(c, finishInput)
     return c.json(await finishConnect(deps.appDb, c.get("person"), input, link))
   })
   // «Probar» las claves: si sirven y de qué cuenta son, sin guardar nada.
-  app.post("/api/tiendas/:id/link-de-pago/claves/probar", async (c) => {
+  app.post("/api/stores/:id/payment-link/keys/test", async (c) => {
     const input = await bodyOf(c, keysInput)
     return c.json(await tryKeys(deps.appDb, c.get("person"), c.req.param("id"), input, link))
   })
-  app.post("/api/tiendas/:id/link-de-pago/claves", async (c) => {
+  app.post("/api/stores/:id/payment-link/keys", async (c) => {
     const input = await bodyOf(c, keysInput)
     return c.json(
       await connectWithKeys(deps.appDb, c.get("person"), c.req.param("id"), input, link),
     )
   })
-  app.post("/api/tiendas/:id/link-de-pago/prueba", async (c) =>
+  app.post("/api/stores/:id/payment-link/test", async (c) =>
     c.json({ trial: await createTrialLink(deps.appDb, c.get("person"), c.req.param("id"), link) }),
   )
-  app.delete("/api/tiendas/:id/link-de-pago", async (c) => {
+  app.delete("/api/stores/:id/payment-link", async (c) => {
     await disconnectPaymentLink(deps.appDb, c.get("person"), c.req.param("id"))
     return c.body(null, 204)
   })
 
   // El WhatsApp de la tienda (Integraciones): se conecta con sus datos de Meta; la clave no vuelve.
-  app.get("/api/tiendas/:id/whatsapp", async (c) =>
+  app.get("/api/stores/:id/whatsapp", async (c) =>
     c.json(await whatsappStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
   )
-  app.post("/api/tiendas/:id/whatsapp", async (c) => {
+  app.post("/api/stores/:id/whatsapp", async (c) => {
     const input = await bodyOf(c, whatsappConnectInput)
     return c.json(
       await connectWhatsApp(
@@ -1616,57 +1631,57 @@ export function createApp(deps: AppDeps) {
       ),
     )
   })
-  app.delete("/api/tiendas/:id/whatsapp", async (c) => {
+  app.delete("/api/stores/:id/whatsapp", async (c) => {
     await disconnectWhatsApp(deps.appDb, c.get("person"), c.req.param("id"))
     return c.body(null, 204)
   })
 
   // Sofi (B5): lo que pone el dueño y la conversación de prueba.
-  app.get("/api/tiendas/:id/sofi", async (c) =>
+  app.get("/api/stores/:id/sofi", async (c) =>
     c.json(
       await agentSettings(deps.appDb, c.get("person"), c.req.param("id"), Boolean(sofi.model)),
     ),
   )
-  app.patch("/api/tiendas/:id/sofi", async (c) => {
+  app.patch("/api/stores/:id/sofi", async (c) => {
     const input = await bodyOf(c, agentSettingsInput)
     return c.json(await saveAgentSettings(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
   // Encender o pausar: aparte de las opciones, para que guardar una opción nunca la cambie.
-  app.patch("/api/tiendas/:id/sofi/estado", async (c) => {
+  app.patch("/api/stores/:id/sofi/status", async (c) => {
     const input = await bodyOf(c, agentStateInput)
     return c.json(await setAgentEnabled(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
   // «Lo que sabe» y «Lo que aprendió» (ADR 0234): de quien cambia la configuración.
-  app.get("/api/tiendas/:id/sofi/sabe", async (c) =>
+  app.get("/api/stores/:id/sofi/knowledge", async (c) =>
     c.json(await knowledgeView(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.post("/api/tiendas/:id/sofi/sabe", async (c) => {
+  app.post("/api/stores/:id/sofi/knowledge", async (c) => {
     const input = await bodyOf(c, answerInput)
     return c.json(await addAnswer(deps.appDb, c.get("person"), c.req.param("id"), input), 201)
   })
-  app.patch("/api/tiendas/:id/sofi/sabe/:answerId", async (c) => {
+  app.patch("/api/stores/:id/sofi/knowledge/:answerId", async (c) => {
     const input = await bodyOf(c, answerInput)
     const { id, answerId } = c.req.param()
     return c.json(await changeAnswer(deps.appDb, c.get("person"), id, answerId, input))
   })
-  app.delete("/api/tiendas/:id/sofi/sabe/:answerId", async (c) => {
+  app.delete("/api/stores/:id/sofi/knowledge/:answerId", async (c) => {
     const { id, answerId } = c.req.param()
     await removeAnswer(deps.appDb, c.get("person"), id, answerId)
     return c.body(null, 204)
   })
-  app.post("/api/tiendas/:id/sofi/aprendio/responder", async (c) => {
+  app.post("/api/stores/:id/sofi/learned/reply", async (c) => {
     const input = await bodyOf(c, gapAnswerInput)
     return c.json(await answerGap(deps.appDb, c.get("person"), c.req.param("id"), input), 201)
   })
-  app.post("/api/tiendas/:id/sofi/aprendio/quitar", async (c) => {
+  app.post("/api/stores/:id/sofi/learned/remove", async (c) => {
     const input = await bodyOf(c, gapDismissInput)
     await dismissGap(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.body(null, 204)
   })
-  app.post("/api/tiendas/:id/sofi/pruebas", async (c) =>
+  app.post("/api/stores/:id/sofi/tests", async (c) =>
     c.json(await newTestConversation(deps.appDb, c.get("person"), c.req.param("id")), 201),
   )
-  app.get("/api/tiendas/:id/conversaciones/:conversationId", async (c) => {
+  app.get("/api/stores/:id/conversations/:conversationId", async (c) => {
     const { id, conversationId } = c.req.param()
     return c.json({
       conversation: await conversationView(
@@ -1679,7 +1694,7 @@ export function createApp(deps: AppDeps) {
     })
   })
   const testsBy = new Map<string, { since: number; count: number }>()
-  app.get("/api/tiendas/:id/conversaciones/:conversationId/fotos/:messageId", async (c) => {
+  app.get("/api/stores/:id/conversations/:conversationId/photos/:messageId", async (c) => {
     const { id, conversationId, messageId } = c.req.param()
     const photo = await customerPhoto(deps.appDb, c.get("person"), id, conversationId, messageId)
     return new Response(new Uint8Array(photo.data), {
@@ -1690,7 +1705,7 @@ export function createApp(deps: AppDeps) {
       },
     })
   })
-  app.post("/api/tiendas/:id/conversaciones/:conversationId/cliente", async (c) => {
+  app.post("/api/stores/:id/conversations/:conversationId/customer", async (c) => {
     // Con foto llega como formulario (`texto` y `foto`); sin foto, como siempre.
     let input: z.infer<typeof customerMessageInput>
     let photo: Uint8Array | null = null
@@ -1733,22 +1748,22 @@ export function createApp(deps: AppDeps) {
   })
   // «Probar como clienta»: el carrito de la vitrina (el mismo del chat), su pedido y el pago de
   // prueba (no se cobra). Solo en una conversación de prueba.
-  app.get("/api/tiendas/:id/conversaciones/:conversationId/carrito", async (c) => {
+  app.get("/api/stores/:id/conversations/:conversationId/cart", async (c) => {
     const { id, conversationId } = c.req.param()
     return c.json(await testCart(deps.appDb, c.get("person"), id, conversationId))
   })
-  app.post("/api/tiendas/:id/conversaciones/:conversationId/carrito", async (c) => {
+  app.post("/api/stores/:id/conversations/:conversationId/cart", async (c) => {
     const input = await bodyOf(c, testOrderInput)
     const { id, conversationId } = c.req.param()
     return c.json(await placeTestOrder(deps.appDb, c.get("person"), id, conversationId, input), 201)
   })
   // Lo que cuesta el carrito de la vitrina antes de pagar (aún sin conversación): la cuenta del
   // servidor, la misma de «Pagar ahora».
-  app.post("/api/tiendas/:id/vitrina/carrito/calcular", async (c) => {
+  app.post("/api/stores/:id/storefront/cart/quote", async (c) => {
     const input = await bodyOf(c, testOrderInput)
     return c.json(await quoteTestCart(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
-  app.post("/api/tiendas/:id/conversaciones/:conversationId/pagar", async (c) => {
+  app.post("/api/stores/:id/conversations/:conversationId/pay", async (c) => {
     const input = await bodyOf(c, testPayInput)
     const { id, conversationId } = c.req.param()
     // Después del pago escribe Sofi (llama al modelo): cuenta en el mismo tope de la prueba.
@@ -1762,11 +1777,11 @@ export function createApp(deps: AppDeps) {
     return c.json(await payTestOrder(sofi, c.get("person"), id, conversationId, input))
   })
   // La vista previa de la ficha: la página del producto en la vitrina, aunque no se vea en la web.
-  app.get("/api/tiendas/:id/productos/:productId/vitrina", async (c) => {
+  app.get("/api/stores/:id/products/:productId/storefront", async (c) => {
     const { id, productId } = c.req.param()
     return c.json(await previewShowcase(deps.appDb, deps.storage, c.get("person"), id, productId))
   })
-  app.post("/api/tiendas/:id/conversaciones/:conversationId/devolver", async (c) => {
+  app.post("/api/stores/:id/conversations/:conversationId/hand-back", async (c) => {
     const { id, conversationId } = c.req.param()
     return c.json({
       conversation: await returnToSofi(deps.appDb, c.get("person"), id, conversationId),
@@ -1774,57 +1789,57 @@ export function createApp(deps: AppDeps) {
   })
 
   // Caja (entrega 3): lo cobrado del día y «Recibí» el efectivo. Solo Dueño y Administrador.
-  app.get("/api/tiendas/:id/caja", async (c) => {
+  app.get("/api/stores/:id/cash", async (c) => {
     const day = cashDay.parse(c.req.query("dia") || undefined)
     return c.json(await cashBox(deps.appDb, c.get("person"), c.req.param("id"), day))
   })
-  app.post("/api/tiendas/:id/caja/recibi", async (c) => {
+  app.post("/api/stores/:id/cash/received", async (c) => {
     const input = await bodyOf(c, receiveInput)
     return c.json(await receiveCash(deps.appDb, c.get("person"), c.req.param("id"), input), 201)
   })
 
   // Reportes y Argos (B5): solo Dueño y Administrador.
-  app.get("/api/tiendas/:id/reportes", async (c) => {
+  app.get("/api/stores/:id/reports", async (c) => {
     const period = reportPeriod.parse(c.req.query("periodo") ?? undefined)
     return c.json(await storeReport(deps.appDb, c.get("person"), c.req.param("id"), period))
   })
-  app.get("/api/tiendas/:id/argos", async (c) =>
+  app.get("/api/stores/:id/argos", async (c) =>
     c.json(await argosView(deps.appDb, c.get("person"), c.req.param("id"))),
   )
   // Lo que decide una persona de las campañas de Argos (`argos.decidir`, `argos-vista.ts`).
-  app.patch("/api/tiendas/:id/argos/reglas", async (c) => {
+  app.patch("/api/stores/:id/argos/rules", async (c) => {
     const input = await bodyOf(c, argosRulesInput)
     return c.json(await updateArgosRules(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
-  app.patch("/api/tiendas/:id/argos/campanas/:action", async (c) => {
+  app.patch("/api/stores/:id/argos/campaigns/:action", async (c) => {
     const input = await bodyOf(c, campaignModeInput)
     const { id, action } = c.req.param()
     return c.json(await setCampaignMode(deps.appDb, c.get("person"), id, action, input))
   })
-  app.post("/api/tiendas/:id/argos/encargos/:briefId/si", async (c) => {
+  app.post("/api/stores/:id/argos/briefs/:briefId/approve", async (c) => {
     const { id, briefId } = c.req.param()
     return c.json(await approveBrief(deps.appDb, c.get("person"), id, briefId))
   })
-  app.post("/api/tiendas/:id/argos/encargos/:briefId/quitar", async (c) => {
+  app.post("/api/stores/:id/argos/briefs/:briefId/remove", async (c) => {
     const { id, briefId } = c.req.param()
     return c.json(await removeFromBrief(deps.appDb, c.get("person"), id, briefId))
   })
-  app.post("/api/tiendas/:id/argos/presupuesto", async (c) => {
+  app.post("/api/stores/:id/argos/budget", async (c) => {
     const input = await bodyOf(c, budgetPassInput)
     return c.json(await passBudget(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
 
   // «Plan y pagos» (B7): lo que dice la administración de la tienda, pedirle ayuda y subirle un
   // comprobante. Solo el Dueño.
-  app.get("/api/tiendas/:id/plan", async (c) =>
+  app.get("/api/stores/:id/plan", async (c) =>
     c.json(await planView(deps.appDb, deps.ownerDb, contract, c.get("person"), c.req.param("id"))),
   )
-  app.post("/api/tiendas/:id/plan/ayuda", async (c) => {
+  app.post("/api/stores/:id/plan/help", async (c) => {
     const input = await bodyOf(c, supportInput)
     await askSupport(deps.appDb, contract, c.get("person"), c.req.param("id"), input)
     return c.body(null, 204)
   })
-  app.post("/api/tiendas/:id/plan/comprobante", async (c) => {
+  app.post("/api/stores/:id/plan/receipt", async (c) => {
     let form: FormData
     try {
       form = await c.req.formData()
@@ -1847,7 +1862,7 @@ export function createApp(deps: AppDeps) {
   // La Ayuda (ADR 0227): el panel común de todas las apps pide aquí la pantalla, le pregunta a
   // Ariadna con la guía de gestorIA, dice si le sirvió y escribe a soporte. «Tus casos con
   // soporte» es de quien puede escribirle (`ayuda.pedir`).
-  app.get("/api/tiendas/:id/ayuda/screen", async (c) =>
+  app.get("/api/stores/:id/help/screen", async (c) =>
     c.json({
       data: await helpScreen(
         deps.appDb,
@@ -1857,62 +1872,62 @@ export function createApp(deps: AppDeps) {
       ),
     }),
   )
-  app.post("/api/tiendas/:id/ayuda/ask", async (c) => {
+  app.post("/api/stores/:id/help/ask", async (c) => {
     const input = await bodyOf(c, helpAskInput)
     return c.json({
       data: await askAriadna(deps.appDb, contract, c.get("person"), c.req.param("id"), input),
     })
   })
-  app.post("/api/tiendas/:id/ayuda/ask/:askId/feedback", async (c) => {
+  app.post("/api/stores/:id/help/ask/:askId/feedback", async (c) => {
     const { id, askId } = c.req.param()
     const { helpful } = await bodyOf(c, helpFeedbackInput)
     await sendHelpFeedback(deps.appDb, contract, c.get("person"), id, askId, { helpful })
     return c.body(null, 204)
   })
-  app.post("/api/tiendas/:id/ayuda/ask/:askId/none", async (c) => {
+  app.post("/api/stores/:id/help/ask/:askId/none", async (c) => {
     const { id, askId } = c.req.param()
     await sendHelpFeedback(deps.appDb, contract, c.get("person"), id, askId, { noneFits: true })
     return c.body(null, 204)
   })
-  app.post("/api/tiendas/:id/ayuda/requests", async (c) => {
+  app.post("/api/stores/:id/help/requests", async (c) => {
     const input = await bodyOf(c, helpRequestInput)
     await askForHelp(deps.appDb, contract, c.get("person"), c.req.param("id"), input)
     return c.body(null, 204)
   })
-  app.get("/api/tiendas/:id/ayuda/casos", async (c) =>
+  app.get("/api/stores/:id/help/cases", async (c) =>
     c.json(await helpCases(deps.appDb, c.get("person"), c.req.param("id"))),
   )
 
   // Soporte de gestorIA (ADR 0214): el Dueño o un Administrador lo deja entrar, o no, y lo saca.
-  app.post("/api/tiendas/:id/soporte/:accessId/aceptar", async (c) => {
+  app.post("/api/stores/:id/support/:accessId/accept", async (c) => {
     const { id, accessId } = c.req.param()
     await answerSupport(deps.appDb, c.get("person"), id, accessId, true)
     return c.body(null, 204)
   })
-  app.post("/api/tiendas/:id/soporte/:accessId/rechazar", async (c) => {
+  app.post("/api/stores/:id/support/:accessId/reject", async (c) => {
     const { id, accessId } = c.req.param()
     await answerSupport(deps.appDb, c.get("person"), id, accessId, false)
     return c.body(null, 204)
   })
-  app.post("/api/tiendas/:id/soporte/:accessId/quitar", async (c) => {
+  app.post("/api/stores/:id/support/:accessId/remove", async (c) => {
     const { id, accessId } = c.req.param()
     await endSupport(deps.appDb, c.get("person"), id, accessId)
     return c.body(null, 204)
   })
   // Soporte mirando (ADR 0219): cómo está su entrada (lo dice el servidor, con su motivo) y
   // «Salir», que termina solo la mirada.
-  app.get("/api/tiendas/:id/soporte/mio", async (c) =>
+  app.get("/api/stores/:id/support/mine", async (c) =>
     c.json(await mySupportState(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.post("/api/tiendas/:id/soporte/salir", async (c) => {
+  app.post("/api/stores/:id/support/leave", async (c) => {
     await leaveSupport(deps.appDb, c.get("person"), c.req.param("id"))
     return c.body(null, 204)
   })
 
   // Los avisos al celular (tablero 15): la clave con que el navegador se suscribe y cada celular,
   // que es de la persona (le llega lo de todas sus tiendas). Qué le llega sale de su rol al enviar.
-  app.get("/api/avisos/clave", (c) => c.json({ publicKey: deps.vapidPublicKey || null }))
-  app.post("/api/avisos/celular", async (c) => {
+  app.get("/api/push/key", (c) => c.json({ publicKey: deps.vapidPublicKey || null }))
+  app.post("/api/push/device", async (c) => {
     if (!deps.vapidPublicKey)
       return c.json(
         errorBody(c, "UNAVAILABLE", "Los avisos al celular todavía no están disponibles"),
@@ -1922,19 +1937,19 @@ export function createApp(deps: AppDeps) {
     return c.json(await saveDevice(deps.appDb, deps.ownerDb, c.get("person"), input))
   })
   // ¿Este celular recibe hoy mis avisos? Otra persona pudo activarlos después en el mismo navegador.
-  app.post("/api/avisos/celular/estado", async (c) => {
+  app.post("/api/push/device/status", async (c) => {
     const input = await bodyOf(c, deviceInput)
     return c.json(await deviceState(deps.appDb, c.get("person"), input))
   })
-  app.delete("/api/avisos/celular", async (c) => {
+  app.delete("/api/push/device", async (c) => {
     const input = await bodyOf(c, deviceInput)
     return c.json(await removeDevice(deps.appDb, c.get("person"), input))
   })
   // Configuración › Avisos al celular: qué le llega de esta tienda, entre lo que su rol resuelve.
-  app.get("/api/tiendas/:id/avisos", async (c) =>
+  app.get("/api/stores/:id/notifications", async (c) =>
     c.json(await storeChoices(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.patch("/api/tiendas/:id/avisos", async (c) => {
+  app.patch("/api/stores/:id/notifications", async (c) => {
     const input = await bodyOf(c, choicesInput)
     return c.json(await saveChoices(deps.appDb, c.get("person"), c.req.param("id"), input))
   })

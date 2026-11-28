@@ -80,7 +80,7 @@ function useTestId(storeId: string, productId: string) {
 export function useShowcase(storeId: string, productId: string) {
   return useQuery({
     queryKey: SHOWCASE_KEY(storeId, productId),
-    queryFn: () => api<Showcase>(`/api/tiendas/${storeId}/productos/${productId}/vitrina`),
+    queryFn: () => api<Showcase>(`/api/stores/${storeId}/products/${productId}/storefront`),
     // Los enlaces de las fotos vencen a los 10 minutos.
     staleTime: 4 * 60_000,
     refetchInterval: 8 * 60_000,
@@ -181,7 +181,7 @@ function useClientTest({
   }, [productId])
   const overview = useQuery({
     queryKey: ["sofi", storeId],
-    queryFn: () => api<SofiOverview>(`/api/tiendas/${storeId}/sofi`),
+    queryFn: () => api<SofiOverview>(`/api/stores/${storeId}/sofi`),
   })
   const view = useQuery({
     queryKey: VIEW_KEY(storeId, conversationId),
@@ -189,7 +189,7 @@ function useClientTest({
     queryFn: async () =>
       (
         await api<{ conversation: ConversationView }>(
-          `/api/tiendas/${storeId}/conversaciones/${conversationId}`,
+          `/api/stores/${storeId}/conversations/${conversationId}`,
         )
       ).conversation,
   })
@@ -199,7 +199,7 @@ function useClientTest({
     queryFn: async () =>
       (
         await api<{ cart: TestCart | null }>(
-          `/api/tiendas/${storeId}/conversaciones/${conversationId}/carrito`,
+          `/api/stores/${storeId}/conversations/${conversationId}/cart`,
         )
       ).cart,
   })
@@ -222,7 +222,7 @@ function useClientTest({
     enabled: !openOrder && lines.length > 0 && Boolean(delivery),
     queryFn: () =>
       api<{ quote: CartQuote | null; problem: string | null }>(
-        `/api/tiendas/${storeId}/vitrina/carrito/calcular`,
+        `/api/stores/${storeId}/storefront/cart/quote`,
         { method: "POST", body: { lines, deliveryMethodId: delivery?.id, zone } },
       ),
   })
@@ -231,7 +231,7 @@ function useClientTest({
 
   const begin = async () => {
     if (conversationId) return conversationId
-    const { id } = await api<{ id: string }>(`/api/tiendas/${storeId}/sofi/pruebas`, {
+    const { id } = await api<{ id: string }>(`/api/stores/${storeId}/sofi/tests`, {
       method: "POST",
     })
     setConversationId(id)
@@ -243,7 +243,7 @@ function useClientTest({
   const send = useMutation({
     mutationFn: async (sent: string | { text: string; photo: File }) => {
       const id = await begin()
-      const path = `/api/tiendas/${storeId}/conversaciones/${id}/cliente`
+      const path = `/api/stores/${storeId}/conversations/${id}/customer`
       if (typeof sent === "string")
         return api<{ conversation: ConversationView; result: { status: AnswerStatus } }>(path, {
           method: "POST",
@@ -273,7 +273,7 @@ function useClientTest({
       if (openOrder) return openOrder
       const id = await begin()
       const placed = await api<{ cart: TestCart }>(
-        `/api/tiendas/${storeId}/conversaciones/${id}/carrito`,
+        `/api/stores/${storeId}/conversations/${id}/cart`,
         { method: "POST", body: { lines, deliveryMethodId: delivery?.id, zone } },
       )
       queryClient.setQueryData(CART_KEY(storeId, id), placed.cart)
@@ -285,7 +285,7 @@ function useClientTest({
   const pay = useMutation({
     mutationFn: (paymentMethodId: string) =>
       api<{ conversation: ConversationView; cart: TestCart | null }>(
-        `/api/tiendas/${storeId}/conversaciones/${conversationId}/pagar`,
+        `/api/stores/${storeId}/conversations/${conversationId}/pay`,
         { method: "POST", body: { orderId: cart.data?.id, paymentMethodId } },
       ),
     onSuccess: (data) => {
@@ -297,7 +297,7 @@ function useClientTest({
   const giveBack = useMutation({
     mutationFn: () =>
       api<{ conversation: ConversationView }>(
-        `/api/tiendas/${storeId}/conversaciones/${conversationId}/devolver`,
+        `/api/stores/${storeId}/conversations/${conversationId}/hand-back`,
         { method: "POST" },
       ),
     onSuccess: (data) =>

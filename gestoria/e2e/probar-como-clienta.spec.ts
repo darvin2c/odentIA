@@ -23,7 +23,7 @@ const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}`
-const STORE = `/api/tiendas/${STORE_ID}`
+const STORE = `/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -64,20 +64,20 @@ const jpeg = (r: number, g: number, b: number) =>
  * el reparto. Devuelve el producto y la variante negra 38.
  */
 async function prepare() {
-  await json("GET", "/api/yo")
-  await json("POST", `${STORE}/medios-de-pago`, {
+  await json("GET", "/api/me")
+  await json("POST", `${STORE}/payment-methods`, {
     name: "Yape de la prueba",
     typeCode: "68",
     collection: "comprobante",
   })
-  const mine = await json("POST", `${STORE}/formas-de-entrega`, {
+  const mine = await json("POST", `${STORE}/delivery-methods`, {
     name: "Reparto de la prueba",
     type: "DeliveryModeOwnFleet",
     cost: "fijo",
     priceCents: 1000,
     maxDiscountCents: 1000,
   })
-  const created = await json("POST", `${STORE}/productos`, {
+  const created = await json("POST", `${STORE}/products`, {
     name: "Zapatilla de tela",
     category: "Zapatillas",
     description: "Zapatilla de tela para el día a día. Suela gruesa.",
@@ -89,7 +89,7 @@ async function prepare() {
     ],
   })
   const id = created.product.id as string
-  const grid = await json("POST", `${STORE}/productos/${id}/cuadricula`, {
+  const grid = await json("POST", `${STORE}/products/${id}/grid`, {
     rows: {
       name: "Color",
       values: [
@@ -113,22 +113,22 @@ async function prepare() {
     const color = colors.find((c) => c.value === value)!
     await json(
       "POST",
-      `${STORE}/productos/${id}/fotos?color=${color.id}`,
+      `${STORE}/products/${id}/photos?color=${color.id}`,
       await jpeg(rgb[0], rgb[1], rgb[2]),
     )
   }
-  await json("PATCH", `${STORE}/productos/${id}`, {
+  await json("PATCH", `${STORE}/products/${id}`, {
     rubro: "calzado",
     rubroData: { horma: "Normal", material: "Lona" },
     offers: { delivery: true, discount: false, secondUnit: false, gift: null },
     web: { visible: true, slug: "zapatilla-de-tela" },
   })
   // Sofi cotiza con la primera entrega encendida: las de otros recorridos se apagan.
-  const shown = await json("GET", `${STORE}/productos/${id}/vitrina`)
+  const shown = await json("GET", `${STORE}/products/${id}/storefront`)
   for (const d of shown.store.deliveries as { id: string }[])
     if (d.id !== mine.method.id)
-      await json("PATCH", `${STORE}/formas-de-entrega/${d.id}`, { isActive: false })
-  const variants = (await json("GET", `${STORE}/productos/${id}`)).product.variants as {
+      await json("PATCH", `${STORE}/delivery-methods/${d.id}`, { isActive: false })
+  const variants = (await json("GET", `${STORE}/products/${id}`)).product.variants as {
     id: string
     optionValues: string[]
   }[]
@@ -153,7 +153,7 @@ test("probar como clienta: la foto del color, la oferta, el carrito y el pago de
   await as("rosa")
   product = await prepare()
   const stock = async () =>
-    (await json("GET", `${STORE}/variantes/${product.negra38}/kardex`)).stock as number
+    (await json("GET", `${STORE}/variants/${product.negra38}/kardex`)).stock as number
   const before = await stock()
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalogo/${product.id}`)
@@ -223,7 +223,7 @@ test("la vitrina anuncia lo de la variante elegida y su carrito cobra lo que arm
 }) => {
   await as("rosa")
   // 2 o más a S/ 110 para todo el producto; −30 % solo en la 39, hasta un 8 de diciembre.
-  await json("PATCH", `${STORE}/productos/${product.id}`, {
+  await json("PATCH", `${STORE}/products/${product.id}`, {
     quantityPrices: [{ minQuantity: 2, unitPriceCents: 11000 }],
     promotions: [
       {
@@ -235,7 +235,7 @@ test("la vitrina anuncia lo de la variante elegida y su carrito cobra lo que arm
       },
     ],
   })
-  const shown = await json("GET", `${STORE}/productos/${product.id}/vitrina`)
+  const shown = await json("GET", `${STORE}/products/${product.id}/storefront`)
   try {
     await page.setViewportSize(DESKTOP)
     await page.goto(`${BASE}/catalogo/${product.id}`)
@@ -299,11 +299,11 @@ test("la vitrina anuncia lo de la variante elegida y su carrito cobra lo que arm
       ([store, id]) => window.sessionStorage.getItem(`gestoria.prueba.${store}.${id}`),
       [STORE_ID, product.id],
     )
-    const { cart: tested } = await json("GET", `${STORE}/conversaciones/${conversation}/carrito`)
+    const { cart: tested } = await json("GET", `${STORE}/conversations/${conversation}/cart`)
     expect(tested).toMatchObject({ totalCents: 23000, paid: true })
-    const open = await json("GET", `${STORE}/pedidos?filtro=abiertos`)
+    const open = await json("GET", `${STORE}/orders?filtro=abiertos`)
     expect((open.orders as { id: string }[]).map((o) => o.id)).not.toContain(tested.id)
-    await expect(json("POST", `${STORE}/pedidos/${tested.id}/salio`, {})).rejects.toThrow(/409/)
+    await expect(json("POST", `${STORE}/orders/${tested.id}/shipped`, {})).rejects.toThrow(/409/)
 
     // Escribir como clienta no es un dato que se pierda: salir no pregunta.
     await panel
@@ -319,7 +319,7 @@ test("la vitrina anuncia lo de la variante elegida y su carrito cobra lo que arm
     await expect(page.getByRole("alertdialog", { name: "¿Salir sin guardar?" })).toHaveCount(0)
     await expect(page).toHaveURL(new RegExp(`${BASE}/?$`))
   } finally {
-    await json("PATCH", `${STORE}/productos/${product.id}`, { quantityPrices: [], promotions: [] })
+    await json("PATCH", `${STORE}/products/${product.id}`, { quantityPrices: [], promotions: [] })
   }
 })
 

@@ -20,7 +20,7 @@ const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}`
-const STORE = `/api/tiendas/${STORE_ID}`
+const STORE = `/api/stores/${STORE_ID}`
 const PHOTOS = resolve("../apps/api/eval/fotos")
 
 async function shot(page: Page, name: string) {
@@ -113,7 +113,7 @@ test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se 
   await expect(page).toHaveURL(/\/catalogo\/[0-9a-f-]{36}$/, { timeout: 30_000 })
   productId = page.url().split("/").pop()!
   await expect(page.getByRole("heading", { name: "Zapatilla de lona negra" })).toBeVisible()
-  const sheet = await json("GET", `${STORE}/productos/${productId}`)
+  const sheet = await json("GET", `${STORE}/products/${productId}`)
   expect(sheet.product).toMatchObject({ name: "Zapatilla de lona negra", listPriceCents: 12900 })
   expect(sheet.product.photos).toHaveLength(2)
   // Lo usado y lo respondido, en la ficha; el color con su hex y sus fotos.
@@ -124,7 +124,7 @@ test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se 
   })
   expect(sheet.product.colors).toMatchObject([{ value: "negra", hex: "#1f1f1f" }])
   // Lo que Rosa respondió (cómo calza) queda a su nombre, no como «Propuesta de la IA».
-  const { events } = await json("GET", `${STORE}/productos/${productId}/historial`)
+  const { events } = await json("GET", `${STORE}/products/${productId}/history`)
   type Change = { field: string; from: { horma?: unknown } | null; to: { horma?: unknown } | null }
   const answered = (events as { changes: Change[]; reason: string | null }[]).find((e) =>
     e.changes.some(
@@ -137,7 +137,7 @@ test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se 
 
 test("en la ficha, «Completar» vuelve a mirar y pregunta lo que falta", async ({ page }) => {
   await as("rosa")
-  await json("PATCH", `${STORE}/productos/${productId}`, { rubroData: { horma: null } })
+  await json("PATCH", `${STORE}/products/${productId}`, { rubroData: { horma: null } })
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalogo/${productId}`)
   await page.locator("#texto").getByRole("button", { name: "Completar" }).click()
@@ -148,7 +148,7 @@ test("en la ficha, «Completar» vuelve a mirar y pregunta lo que falta", async 
   await page.locator("#dato-horma").getByRole("radio", { name: "Chico" }).click()
   await expect(question).toBeHidden({ timeout: 15_000 })
   await expect
-    .poll(async () => (await json("GET", `${STORE}/productos/${productId}`)).product.rubroData, {
+    .poll(async () => (await json("GET", `${STORE}/products/${productId}`)).product.rubroData, {
       timeout: 15_000,
     })
     .toMatchObject({ horma: "Chico" })
@@ -170,13 +170,13 @@ test("en la ficha, «Completar» vuelve a mirar y pregunta lo que falta", async 
 test("«Cargar muchos»: «Juntar con IA» propone y Rosa confirma el grupo", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  const { load } = await json("POST", `${STORE}/cargas`)
+  const { load } = await json("POST", `${STORE}/imports`)
   for (const name of ["blanca1", "blanca2", "botin1"]) {
     const bytes = readFileSync(resolve(PHOTOS, `${name}.jpg`))
     const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as {
       token: string
     }
-    const sent = await fetch(`${API}${STORE}/cargas/${load.id}/fotos?archivo=${name}.jpg`, {
+    const sent = await fetch(`${API}${STORE}/imports/${load.id}/photos?archivo=${name}.jpg`, {
       method: "POST",
       headers: { origin: WEB, authorization: `Bearer ${token}`, "content-type": "image/jpeg" },
       body: bytes,
@@ -194,7 +194,7 @@ test("«Cargar muchos»: «Juntar con IA» propone y Rosa confirma el grupo", as
   await group.getByRole("button", { name: "Juntar" }).click()
   await expect(group).toBeHidden()
   await expect
-    .poll(async () => (await json("GET", `${STORE}/cargas/${load.id}`)).items.length)
+    .poll(async () => (await json("GET", `${STORE}/imports/${load.id}`)).items.length)
     .toBe(2)
   // Sin fotos sueltas que juntar, lo dice y queda escrito, en neutro: no es un error que se va.
   await page.getByRole("button", { name: "Juntar con IA" }).click()
@@ -203,7 +203,7 @@ test("«Cargar muchos»: «Juntar con IA» propone y Rosa confirma el grupo", as
   await page.waitForTimeout(6_000)
   await expect(none).toBeVisible()
   await shot(page, "ia-8-juntar-sin-grupos-1440")
-  await json("DELETE", `${STORE}/cargas/${load.id}`)
+  await json("DELETE", `${STORE}/imports/${load.id}`)
 })
 
 test("Ventas ve la ficha y no tiene propuestas para usar", async ({ page }) => {

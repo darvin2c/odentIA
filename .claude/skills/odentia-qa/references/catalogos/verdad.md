@@ -499,6 +499,8 @@ Rutas: `S` = `packages/services/src/`, `CA` = `packages/clinic-app/src/component
 **Aparece en:** «Pruébalo aquí» de cada guía, las portadas de producto (`clinical/ChartPreview.tsx`, `clinical/ChildChartPreview.tsx`, `odontogram/OdontogramArch.tsx`, `budgets/BudgetDemo.tsx`) y las plantillas PDF de las guías.
 **A mano:** por cada frase («tocas…», «elige…», «hasta tres…»), se hace en la demo de al lado y se busca en la app el botón que lo hace.
 - [ ] Lo que la frase dice que pasa al tocar, pasa en la demo de al lado; si no, la frase habla de la app y no invita a tocar.
+- [ ] La demo no quita ni reemplaza nada que la app conserve (28 nov: anotar «Restauración» borraba la caries).
+- [ ] Lo que la página dice que va en un formato (PDF, FHIR) se comprueba abriendo el archivo que sale; «cada», «por pieza» o «sitio por sitio» se comprueban con un caso que tenga más de uno.
 - [ ] La plantilla descargable es la hoja que imprime la app (mismas filas y piezas), no un dibujo aparte.
 - [ ] Una palabra no tiene dos sentidos en la misma página («temporal» = de leche y = provisional).
 - [ ] Una leyenda impresa define todas las siglas que la guía enseña (I, IMP, el espigo).

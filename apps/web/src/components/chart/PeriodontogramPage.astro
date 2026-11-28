@@ -1,0 +1,216 @@
+---
+// /periodontograma-digital: se escribe como en el sillón, lo que se mide, lo que sale solo, la
+// clasificación AAP/EFP 2017, sin internet y «Comparar». Título, descripción, migas y preguntas salen
+// de PAGES.periodontograma. Cada frase es lo que hace la app (`packages/dental/src/periodontal.ts` y
+// `apps/dental-clinic/src/components/dental/periodontal`); los nombres entre «» son los de sus pantallas.
+import Base from "../../layouts/Base.astro"
+import { breadcrumbJsonLd, faqJsonLd } from "../../lib/faq"
+import { PAGES } from "../../lib/pages-data"
+import { ctaOf } from "../../lib/site"
+import CtaBand from "../CtaBand.astro"
+import Faq from "../Faq.astro"
+import TopicGuides from "../guides/TopicGuides.astro"
+import OfferNote from "./OfferNote.astro"
+import PerioCapture from "./PerioCapture"
+import "./chart-page.css"
+
+const page = PAGES.periodontograma
+const cta = ctaOf(Astro.locals.pricing)
+const trail: [string, string][] = [["Inicio", "/"], page.parent!, [page.crumb, page.path]]
+const jsonLd = [breadcrumbJsonLd(Astro.site, trail), faqJsonLd(page.faq!)]
+
+const measures = [
+  { title: "Sondaje", text: "Profundidad de cada sitio, hasta 15 mm." },
+  { title: "Recesión", text: "De −10 a 15 mm, negativa si la encía cubre la corona." },
+  { title: "«Sangra (S)» y «Supura (P)»", text: "Por sitio, con una tecla." },
+  { title: "«Movilidad (Miller)»", text: "Grados 0 a 3." },
+  { title: "Furca de Hamp", text: "Grados I a III en cada entrada." },
+  { title: "Placa de O’Leary", text: "Cuatro caras por pieza." },
+  {
+    title: "Implantes",
+    text: "«Salud periimplantaria», «Mucositis periimplantaria» o «Periimplantitis».",
+  },
+  { title: "Ausentes e implantes", text: "Llegan del odontograma: se marcan una sola vez." },
+]
+const calculated = [
+  { title: "Pérdida de inserción", text: "NIC = bolsa + recesión, en cada sitio." },
+  { title: "«Sangrado al sondaje»", text: "En porcentaje." },
+  { title: "«Placa (O’Leary)»", text: "En porcentaje." },
+  { title: "«Bolsas de 4 mm o más»", text: "Cuántos sitios." },
+  { title: "«Bolsas de 6 mm o más»", text: "Cuántos sitios." },
+  { title: "«Mayor pérdida de inserción entre dientes»", text: "Con su pieza y su sitio." },
+  { title: "Movilidad máxima", text: "El grado más alto de la boca." },
+  { title: "Furca máxima", text: "El grado más alto de la boca." },
+]
+const also = [
+  { title: "Dentro de la atención", text: "Se hace en la consulta y queda fijo al firmarla." },
+  {
+    title: "Por partes",
+    text: "Puedes firmar con una parte sondeada: queda como «Parcial» y dice qué falta.",
+  },
+  {
+    title: "En la copia de la historia",
+    text: "Sitio por sitio y con su clasificación en el PDF. En HL7 FHIR R4, la clasificación y los índices.",
+  },
+]
+---
+<Base title={page.title} description={page.description} jsonLd={jsonLd}>
+  <section class="hero cx-hero">
+    <div class="grain" aria-hidden="true"></div>
+    <div class="wrap cx-hero-in">
+      <div class="cx-copy">
+        <span class="tag tag-d rise">[ Periodontograma digital ]</span>
+        <h1 class="cx-h1 rise d1">Periodontograma digital <span class="cx-acc">que se calcula solo.</span></h1>
+        <p class="cx-lead rise d2">Sondeas una pieza y una cara a la vez. La pérdida de inserción, los índices y el gráfico salen solos, y la clasificación AAP/EFP 2017 llega propuesta para que la confirmes.</p>
+        <div class="cx-ctas rise d3">
+          <a class="btn btn-p" href={cta.href}>{cta.label}</a>
+          <a class="btn btn-g" href="#prueba">Escríbelo aquí <span aria-hidden="true">↓</span></a>
+        </div>
+        <OfferNote />
+        <ul class="cx-chips rise d3">
+          <li>Seis sitios por pieza</li>
+          <li>Con el teclado</li>
+          <li>Clasificación 2017</li>
+          <li>Antes y después</li>
+        </ul>
+      </div>
+      <figure class="cx-card rise d2">
+        <img
+          src="/img/product/periodontal-chart.jpg"
+          width="976"
+          height="620"
+          fetchpriority="high"
+          decoding="async"
+          alt="Periodontograma de la arcada superior: sangrado, recesión y profundidad de cada sitio, la línea de la encía y la de la bolsa sobre las piezas, y al lado el detalle de la pieza 15 con su placa."
+        />
+        <figcaption>Captura real del producto, con datos de prueba.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section cx-bg" id="prueba">
+    <div class="wrap cx-in">
+      <div class="cx-head">
+        <span class="tag">[ Escríbelo aquí ]</span>
+        <h2 class="cx-h2">Escribe la cifra y pasa sola al siguiente sitio.</h2>
+        <p class="cx-text">En odentIA el sondaje sigue un orden fijo, desde la 18 por fuera hacia la 28, sin saltos. Con el teclado o tocando la pantalla.</p>
+      </div>
+      <PerioCapture client:visible />
+      <a class="btn btn-p cx-after" href={cta.href}>{cta.label}</a>
+    </div>
+  </section>
+
+  <section class="section section-white">
+    <div class="wrap cx-split">
+      <div class="cx-head">
+        <span class="tag">[ Lo que se mide ]</span>
+        <h2 class="cx-h2">Seis sitios por pieza: tres por fuera y tres por dentro.</h2>
+        <p class="cx-text">Las piezas ausentes y los implantes llegan del odontograma. Y la movilidad que anotas pasa sola al odontograma como «Movilidad patológica» M1 a M3.</p>
+      </div>
+      <ul class="cx-grid two cx-body">
+        {measures.map((item) => (
+          <li class="cx-item"><h3>{item.title}</h3><p>{item.text}</p></li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="section cx-night">
+    <div class="wrap cx-in">
+      <div class="cx-head">
+        <span class="tag">[ Lo que sale solo ]</span>
+        <h2 class="cx-h2">Tú sondeas. Las cuentas y el gráfico salen solos.</h2>
+      </div>
+      <ul class="cx-grid four">
+        {calculated.map((item) => (
+          <li class="cx-item"><h3>{item.title}</h3><p>{item.text}</p></li>
+        ))}
+      </ul>
+      <p class="cx-text">El gráfico de «ARRIBA» y «ABAJO» dibuja furca, sangrado, recesión y profundidad, con el detalle de cada sitio. Los implantes van aparte de los índices.</p>
+    </div>
+  </section>
+
+  <section class="section cx-bg">
+    <div class="wrap cx-in">
+      <div class="cx-head">
+        <span class="tag">[ Clasificación AAP/EFP 2017 ]</span>
+        <h2 class="cx-h2">La clasificación se arma sola, con sus razones. Tú la confirmas.</h2>
+        <p class="cx-text">«Resumen y clasificación» pone lo que se midió, lo que agregas (hueso en la radiografía, piezas perdidas, cigarrillos y diabetes) y la propuesta. Con «Confirmar diagnóstico», la periodontitis o la gingivitis quedan como diagnóstico de la atención, con el código de la lista de tu clínica, CIE-10 o CIE-11. En el control de una periodontitis, suma «Cómo está hoy».</p>
+      </div>
+      <figure class="cx-shot">
+        {/* En el teléfono las tres columnas no se leen: va la de la propuesta. */}
+        <picture>
+          <source media="(max-width: 720px)" srcset="/img/product/periodontograma-clasificacion-movil.jpg" width="728" height="984" />
+          <img
+            src="/img/product/periodontograma-clasificacion.jpg"
+            width="2144"
+            height="1080"
+            loading="lazy"
+            decoding="async"
+            alt="«Resumen y clasificación» en odentIA: la propuesta de estadio y grado con sus razones y el botón «Confirmar diagnóstico»."
+          />
+        </picture>
+        <figcaption>Captura real del producto, con datos de prueba.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section section-white">
+    <div class="wrap cx-in">
+      <div class="cx-head">
+        <span class="tag">[ Comparar ]</span>
+        <h2 class="cx-h2">«Comparar»: antes y después, en números y sitio por sitio.</h2>
+        <p class="cx-text">Los índices de las dos visitas con cuánto subieron o bajaron, y los sitios que cambiaron 2 mm o más. En el gráfico puedes «Ver la visita anterior punteada».</p>
+      </div>
+      <figure class="cx-shot">
+        <div class="cx-scroll" tabindex="0" role="group" aria-label="La captura de «Comparar»; se desliza de lado">
+          <div class="cx-scroll-wide">
+            <img
+              src="/img/product/periodontograma-comparar.jpg"
+              width="1356"
+              height="900"
+              loading="lazy"
+              decoding="async"
+              alt="«Comparar» en odentIA: sangrado, placa, bolsas y pérdida de inserción antes y después, con el cambio de cada uno, y los sitios que cambiaron pieza por pieza."
+            />
+          </div>
+        </div>
+        <figcaption>Captura real del producto, con datos de prueba.<span class="cx-swipe"> Desliza para verla entera.</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section cx-bg">
+    <div class="wrap cx-split">
+      <div class="cx-head">
+        <span class="tag">[ Si se cae el internet ]</span>
+        <h2 class="cx-h2">Se cae el internet y sigues sondeando.</h2>
+        <p class="cx-text">Cada cambio se guarda solo. Sin conexión, deja la pantalla abierta: lo escrito se queda ahí. Con la conexión de vuelta, sigue escribiendo o pulsa «Listo» y se envía.</p>
+      </div>
+      <ul class="cx-states cx-body" aria-label="Lo que dice la pantalla">
+        <li class="warn">Sin conexión: se guarda al volver</li>
+        <li class="ok">Guardado</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section section-white">
+    <div class="wrap cx-in">
+      <ul class="cx-grid">
+        {also.map((item) => (
+          <li class="cx-item"><h3>{item.title}</h3><p>{item.text}</p></li>
+        ))}
+      </ul>
+      <div class="cx-more">
+        <div><h3>El odontograma, en la misma atención</h3><p>Toca la pieza y queda dibujado, de adultos y de niños.</p></div>
+        <a class="btn btn-d" href={PAGES.odontograma.path}>Mira el odontograma <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <div class="cx-faq">
+    <Faq items={page.faq!} />
+  </div>
+  <TopicGuides slugs={["como-llenar-un-periodontograma", "como-llenar-un-odontograma"]} />
+  <CtaBand title="Tu próximo periodontograma, ya calculado." />
+</Base>

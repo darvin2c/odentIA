@@ -434,6 +434,7 @@ Fuentes que se suman: AAE Consensus Conference on Diagnostic Terminology (J Endo
 
 - [ ] Seis sitios por pieza: profundidad, recesión, pérdida de inserción calculada, sangrado y supuración. Furca de Hamp, movilidad de Miller y placa de O'Leary.
 - [ ] Se puede cargar rápido con el teclado, sitio por sitio, sin tocar el mouse.
+- [ ] En la demo de la web, la pieza que se escribe empieza sin sondear, y lo que hace cada tecla se lee en pantalla.
 - [ ] La clasificación AAP/EFP 2017 (estadio, grado y extensión) se propone y la confirma el odontólogo, y deja su código en la atención.
 - [ ] La reevaluación se compara con el sondaje inicial y no baja el estadio.
 - [ ] El plan periodontal tiene fase I (raspado por cuadrantes), reevaluación y mantenimiento.

@@ -18,7 +18,7 @@ const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
-const API = `http://127.0.0.1:${API_PORT}/api/tiendas/${STORE_ID}`
+const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -73,32 +73,31 @@ test.afterAll(async () => {
   await as("rosa")
   // Lo entregado y lo que ya tiene dinero devuelto no se anula: queda, con otros nombres que los
   // que miran los demás recorridos.
-  for (const id of made)
-    await send("POST", `/pedidos/${id}/anular`, { reason: "Fin del recorrido" })
+  for (const id of made) await send("POST", `/orders/${id}/cancel`, { reason: "Fin del recorrido" })
   // Sus medios y su reparto se apagan: los demás recorridos arman los suyos.
   for (const id of [setup.yape, setup.efectivo])
-    await call("PATCH", `/medios-de-pago/${id}`, { isActive: false })
-  await call("PATCH", `/formas-de-entrega/${setup.reparto}`, { isActive: false })
+    await call("PATCH", `/payment-methods/${id}`, { isActive: false })
+  await call("PATCH", `/delivery-methods/${setup.reparto}`, { isActive: false })
 })
 
 test.beforeAll(async () => {
   await as("rosa")
   setup.yape = (
-    await call("POST", "/medios-de-pago", {
+    await call("POST", "/payment-methods", {
       name: "Yape de la tienda",
       typeCode: "68",
       collection: "comprobante",
     })
   ).method.id
   setup.efectivo = (
-    await call("POST", "/medios-de-pago", {
+    await call("POST", "/payment-methods", {
       name: "Efectivo en la puerta",
       typeCode: "10",
       collection: "al_recibir",
     })
   ).method.id
   setup.reparto = (
-    await call("POST", "/formas-de-entrega", {
+    await call("POST", "/delivery-methods", {
       name: "Reparto de cambios",
       type: "DeliveryModeOwnFleet",
       cost: "por_zona",
@@ -107,17 +106,17 @@ test.beforeAll(async () => {
     })
   ).method.id
   const product = (
-    await call("POST", "/productos", {
+    await call("POST", "/products", {
       name: "Sandalia de cambio",
       listPriceCents: 12900,
       options: [{ name: "Talla", values: ["38", "39"] }],
     })
   ).product.id as string
-  const variants = (await call("GET", `/productos/${product}`)).product.variants as Json[]
+  const variants = (await call("GET", `/products/${product}`)).product.variants as Json[]
   setup.t38 = variants.find((v) => v.optionValues[0] === "38")?.id
   setup.t39 = variants.find((v) => v.optionValues[0] === "39")?.id
   for (const variant of [setup.t38, setup.t39])
-    await call("POST", `/variantes/${variant}/movimientos`, { kind: "entrada", quantity: 3 })
+    await call("POST", `/variants/${variant}/movements`, { kind: "entrada", quantity: 3 })
 })
 
 /**
@@ -127,7 +126,7 @@ test.beforeAll(async () => {
  */
 async function delivered(customerName: string, customerPhone: string): Promise<Json> {
   const order = (
-    await call("POST", "/pedidos", {
+    await call("POST", "/orders", {
       customerName,
       customerPhone,
       channel: "whatsapp",
@@ -138,7 +137,7 @@ async function delivered(customerName: string, customerPhone: string): Promise<J
       paymentMethodId: setup.efectivo,
     })
   ).order as Json
-  await call("POST", `/pedidos/${order.id}/entregado`, { collectedCents: order.totalCents })
+  await call("POST", `/orders/${order.id}/delivered`, { collectedCents: order.totalCents })
   return order
 }
 

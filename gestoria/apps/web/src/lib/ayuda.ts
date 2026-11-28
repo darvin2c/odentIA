@@ -2,7 +2,7 @@ import { SUPPORT_STATUS_WORDS } from "./plan"
 
 /**
  * «Tus casos con soporte» de la Ayuda: lo que la persona escribió al equipo de gestorIA, con sus
- * respuestas (`GET /api/tiendas/:id/ayuda/casos`). La guía y lo que responde Ariadna los arma el
+ * respuestas (`GET /api/stores/:id/help/cases`). La guía y lo que responde Ariadna los arma el
  * servidor (`apps/api/src/ayuda.ts`).
  */
 

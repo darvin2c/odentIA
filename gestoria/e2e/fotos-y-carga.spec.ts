@@ -19,7 +19,7 @@ const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}`
-const STORE = `/api/tiendas/${STORE_ID}`
+const STORE = `/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -72,8 +72,8 @@ let productId = ""
 
 test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page }) => {
   await as("rosa")
-  await json("GET", "/api/yo")
-  const created = await json("POST", `${STORE}/productos`, {
+  await json("GET", "/api/me")
+  const created = await json("POST", `${STORE}/products`, {
     name: "Zapatilla con fotos",
     category: "Zapatillas",
     listPriceCents: 12900,
@@ -101,7 +101,7 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
   await expect(items.filter({ hasText: "Portada" })).toHaveCount(1)
   await expect(card.getByRole("listitem", { name: /^Foto \d/ })).toHaveCount(3)
   const ids = async () =>
-    ((await json("GET", `${STORE}/productos/${productId}/medios`)).photos as { id: string }[]).map(
+    ((await json("GET", `${STORE}/products/${productId}/media`)).photos as { id: string }[]).map(
       (p) => p.id,
     )
   const [first, second, third] = await ids()
@@ -192,7 +192,7 @@ test("cargar muchos: fotos, juntar, el precio a varios y «Crear»", async ({ pa
   // Dice de quién es la carga abierta y desde cuándo.
   await expect(page.getByText(/^Carga abierta por ti · /)).toBeVisible()
   // Nada pasó al catálogo todavía.
-  const before = (await json("GET", `${STORE}/catalogo`)).products.length
+  const before = (await json("GET", `${STORE}/catalog`)).products.length
 
   // Las dos primeras son la misma zapatilla: se eligen y se juntan.
   await page.getByRole("checkbox", { name: "Elegir este producto" }).nth(0).check()
@@ -231,7 +231,7 @@ test("cargar muchos: fotos, juntar, el precio a varios y «Crear»", async ({ pa
   await shot(page, "pr4-cargar-revisar-390-oscuro")
   await page.emulateMedia({ colorScheme: "light" })
   await page.setViewportSize(DESKTOP)
-  expect((await json("GET", `${STORE}/catalogo`)).products.length).toBe(before)
+  expect((await json("GET", `${STORE}/catalog`)).products.length).toBe(before)
 
   // «No crear este» tiene vuelta: «Deshacer» en el aviso y «Volver a incluir» abajo.
   const leaveOut = async () => {
@@ -254,17 +254,17 @@ test("cargar muchos: fotos, juntar, el precio a varios y «Crear»", async ({ pa
   await expect(page.getByText("Creaste 2 productos")).toBeVisible()
   await expect(page).toHaveURL(/\/catalogo$/)
   await expect(page.getByRole("row", { name: /Plataforma de la carga/ })).toBeVisible()
-  const catalog = (await json("GET", `${STORE}/catalogo`)).products as {
+  const catalog = (await json("GET", `${STORE}/catalog`)).products as {
     name: string
     id: string
     stock: number
   }[]
   const made = catalog.find((p) => p.name === "Plataforma de la carga")!
   expect(made.stock).toBe(6)
-  const media = await json("GET", `${STORE}/productos/${made.id}/medios`)
+  const media = await json("GET", `${STORE}/products/${made.id}/media`)
   expect(media.photos).toHaveLength(2)
   // Su historial empieza con «Creó el producto», como el que se agrega solo.
-  const history = await json("GET", `${STORE}/productos/${made.id}/historial`)
+  const history = await json("GET", `${STORE}/products/${made.id}/history`)
   expect(history.events.map((e: { action: string }) => e.action)).toContain("creado")
 })
 

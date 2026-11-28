@@ -32,9 +32,9 @@ export const device = createDevicePush({
     ])
   },
   paths: {
-    key: "/api/avisos/clave",
-    subscriptions: "/api/avisos/celular",
-    state: "/api/avisos/celular/estado",
+    key: "/api/push/key",
+    subscriptions: "/api/push/device",
+    state: "/api/push/device/status",
   },
   readKey: (response) => (response as { publicKey: string | null }).publicKey,
   readActive: (response) => (response as { active: boolean }).active,

@@ -186,7 +186,7 @@ export function hasFilters(filters: CustomerFilters): boolean {
   )
 }
 
-/** «?grupo=riesgo&medida=38&q=ana», para `GET /api/tiendas/:id/clientes`. */
+/** «?grupo=riesgo&medida=38&q=ana», para `GET /api/stores/:id/customers`. */
 export function listQuery(filters: CustomerFilters, q?: string): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)

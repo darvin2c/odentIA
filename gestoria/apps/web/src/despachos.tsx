@@ -63,7 +63,7 @@ export function DispatchPage() {
   const board = useQuery({
     queryKey: [...DISPATCH_KEY(store.id), day ?? "hoy"],
     queryFn: () =>
-      api<DispatchBoard>(`/api/tiendas/${store.id}/despachos${day ? `?dia=${day}` : ""}`),
+      api<DispatchBoard>(`/api/stores/${store.id}/dispatch${day ? `?dia=${day}` : ""}`),
     refetchInterval: 60_000,
   })
   const today = board.data?.today ?? storeToday(store.timeZone)

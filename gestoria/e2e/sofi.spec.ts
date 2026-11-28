@@ -41,7 +41,7 @@ async function as(who: Who) {
 async function aProduct() {
   const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as { token: string }
   const call = (method: string, path: string, body?: unknown) =>
-    fetch(`http://127.0.0.1:${API_PORT}/api/tiendas/${STORE_ID}${path}`, {
+    fetch(`http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}${path}`, {
       method,
       headers: {
         origin: WEB,
@@ -50,9 +50,9 @@ async function aProduct() {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-  const { products } = (await (await call("GET", "/catalogo")).json()) as { products: unknown[] }
+  const { products } = (await (await call("GET", "/catalog")).json()) as { products: unknown[] }
   if (products.length > 0) return
-  const created = await call("POST", "/productos", {
+  const created = await call("POST", "/products", {
     name: "Zapatilla urbana",
     category: "Zapatillas",
     listPriceCents: 12900,

@@ -223,7 +223,7 @@ export function AddFromPhotos({
     const id = openLoad.current
     openLoad.current = null
     if (id)
-      void api(`/api/tiendas/${store.id}/cargas/${id}`, {
+      void api(`/api/stores/${store.id}/imports/${id}`, {
         method: "DELETE",
         keepalive: true,
       }).catch(() => undefined)
@@ -319,7 +319,7 @@ export function AddFromPhotos({
     try {
       // Una mirada anterior que no terminó deja su carga: se descarta antes de abrir otra.
       dropLoad()
-      const { load } = await api<{ load: { id: string } }>(`/api/tiendas/${store.id}/cargas`, {
+      const { load } = await api<{ load: { id: string } }>(`/api/stores/${store.id}/imports`, {
         method: "POST",
       })
       openLoad.current = load.id
@@ -327,7 +327,7 @@ export function AddFromPhotos({
       for (const [i, photo] of photos.entries()) {
         const blob = await preparePhoto(photo.file)
         const sent = await api<{ photo: { itemId: string } }>(
-          `/api/tiendas/${store.id}/cargas/${load.id}/fotos?archivo=${encodeURIComponent(photo.file.name.slice(0, 200))}&producto=${i === 0 ? "nuevo" : itemId}`,
+          `/api/stores/${store.id}/imports/${load.id}/photos?archivo=${encodeURIComponent(photo.file.name.slice(0, 200))}&producto=${i === 0 ? "nuevo" : itemId}`,
           { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
         )
         itemId = sent.photo.itemId
@@ -335,7 +335,7 @@ export function AddFromPhotos({
       setTarget({ loadId: load.id, itemId })
       try {
         const data = await api<LoadProposals>(
-          `/api/tiendas/${store.id}/cargas/${load.id}/productos/${itemId}/ia`,
+          `/api/stores/${store.id}/imports/${load.id}/products/${itemId}/ai`,
           { method: "POST" },
         )
         const mine = data.proposals.filter((p) => p.itemId === itemId)
@@ -393,7 +393,7 @@ export function AddFromPhotos({
     if (!cents) return setError("Pon el precio: lo pones tú, la IA nunca propone precios.")
     setError(null)
     setSaving(true)
-    const base = `/api/tiendas/${store.id}/cargas/${target.loadId}/productos/${target.itemId}`
+    const base = `/api/stores/${store.id}/imports/${target.loadId}/products/${target.itemId}`
     try {
       // Lo decidido del producto de la carga, por su operación: usar, cambiar o descartar. Lo
       // que ya salió en un intento anterior no se manda de nuevo.
@@ -429,7 +429,7 @@ export function AddFromPhotos({
       if (sizes.trim()) patch.sizes = readSizes(sizes)
       await api(base, { method: "PATCH", body: patch })
       const created = await api<{ productIds?: string[]; errors: { message: string }[] }>(
-        `/api/tiendas/${store.id}/cargas/${target.loadId}/crear`,
+        `/api/stores/${store.id}/imports/${target.loadId}/create`,
         { method: "POST" },
       )
       const productId = created.productIds?.[0]

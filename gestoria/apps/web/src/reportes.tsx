@@ -36,7 +36,7 @@ export function ReportsPage() {
   // Los periodos los cuenta el servidor con la hora de la tienda.
   const report = useQuery({
     queryKey: ["reportes", store.id, period],
-    queryFn: () => api<StoreReport>(`/api/tiendas/${store.id}/reportes?periodo=${period}`),
+    queryFn: () => api<StoreReport>(`/api/stores/${store.id}/reports?periodo=${period}`),
   })
   const m = (cents: number) => money(cents, store.currency)
   const r = report.data
@@ -210,7 +210,7 @@ function Argos() {
   const { store } = useStoreContext()
   const board = useQuery({
     queryKey: ["argos", store.id],
-    queryFn: () => api<ArgosBoard>(`/api/tiendas/${store.id}/argos`),
+    queryFn: () => api<ArgosBoard>(`/api/stores/${store.id}/argos`),
     refetchInterval: 60_000,
   })
   const b = board.data

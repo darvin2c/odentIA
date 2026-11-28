@@ -40,7 +40,7 @@ import { inStore, StoreError } from "./tiendas.js"
  * - La tienda conecta su número con sus datos de Meta (el identificador del número, el de la
  *   cuenta y una clave de acceso de la aplicación de gestorIA). Se revisan con Meta antes de
  *   guardar y la clave se guarda cifrada (`secretos.ts`): nunca vuelve al navegador.
- * - Los avisos de Meta llegan a una sola dirección (`/avisos/whatsapp`), firmados con la clave
+ * - Los avisos de Meta llegan a una sola dirección (`/webhooks/whatsapp`), firmados con la clave
  *   secreta de la aplicación: sin firma buena no se lee nada. Cada mensaje entra a la conversación
  *   de esa persona una sola vez (el id del mensaje de Meta).
  * - Sofi responde por el mismo camino que «Probar a Sofi» (`answer`), después de contestarle a
@@ -85,7 +85,7 @@ function photoSignature(key: Buffer, photoId: string, expires: number) {
  */
 export function productPhotoLink(apiURL: string, key: Buffer, photoId: string, now: Date) {
   const expires = now.getTime() + PHOTO_LINK_MS
-  const url = new URL(`/fotos-whatsapp/${photoId}`, apiURL)
+  const url = new URL(`/whatsapp-photos/${photoId}`, apiURL)
   url.searchParams.set("vence", String(expires))
   url.searchParams.set("firma", photoSignature(key, photoId, expires))
   return url.toString()
