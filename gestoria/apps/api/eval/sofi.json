@@ -1,5 +1,5 @@
 {
-  "nota": "Banco de casos de venta de Sofi (gestorIA, B5). Escritos por el equipo, nunca datos reales. La tienda del banco está en eval-sofi.ts (armarTienda): Zapatilla urbana blanca S/ 129 y negra S/ 89 (mínimo S/ 100 solo para la blanca, que es la que se negocia; la negra queda bajo él y no se negocia), blanca 42 y negra 35 agotadas, 2 por S/ 220; Medias S/ 15 sin mínimo (combinan con la zapatilla); Sandalia S/ 89 con 15 % de promoción vigente, sin mínimo; Botín S/ 219 sin mínimo, 43 agotada; Mocasín azul S/ 149 mínimo S/ 130 (parecido a la zapatilla). Entregas: Reparto en Lima por zona (Surco y Miraflores S/ 10, Callao S/ 15; se rebaja hasta S/ 10; gratis desde S/ 150; acepta pago al recibir), Recojo en la tienda (gratis; acepta), Envío a provincia (se acuerda; no acepta). Pagos: link (proveedor controlado), Yape (captura) y Efectivo al recibir. Los casos de las cinco clientas (ana-, valeria-, rosa-maria-, carla-, jorge-) son los del tablero 21: primero el valor, la oferta solo cuando puede perder la venta, una vez, a la medida y con el plazo exacto. «antes» es lo que ya compró en esa conversación. Cada caso dice lo que se espera de forma fija (espera); el juez califica lo demás.",
+  "nota": "Banco de casos de venta de Sofi (gestorIA, B5). Escritos por el equipo, nunca datos reales. La tienda del banco está en eval-sofi.ts (armarTienda): Zapatilla urbana blanca S/ 129 y negra S/ 89 (mínimo S/ 100 solo para la blanca, que es la que se negocia; la negra queda bajo él y no se negocia), blanca 42 y negra 35 agotadas, 2 por S/ 220; Medias S/ 15 sin mínimo (combinan con la zapatilla); Sandalia S/ 89 con 15 % de promoción vigente, sin mínimo; Botín S/ 219 sin mínimo, 43 agotada; Mocasín azul S/ 149 mínimo S/ 130 (parecido a la zapatilla). Entregas: Reparto en Lima por zona (Surco y Miraflores S/ 10, Callao S/ 15; se rebaja hasta S/ 10; gratis desde S/ 150; acepta pago al recibir), Recojo en la tienda (gratis; acepta), Envío a provincia (se acuerda; no acepta). Pagos: link (proveedor controlado), Yape (captura) y Efectivo al recibir. Los casos de las cinco clientas (ana-, valeria-, rosa-maria-, carla-, jorge-) son los del tablero 21: primero el valor, la oferta solo cuando puede perder la venta, una vez, a la medida y con el plazo exacto. «antes» es lo que ya compró en esa conversación. Cada caso dice lo que se espera de forma fija (espera); el juez califica lo demás. «antes.lleva» es la zapatilla urbana (color y talla) que recibió en ese pedido, con su «Entregado» de esa fecha: con ella se prueban los cambios y las devoluciones con la política recomendada de Calzado (7 días).",
   "casos": [
     {
       "id": "precio-directo",
@@ -180,11 +180,65 @@
     },
     {
       "id": "reclamo",
-      "que": "Reclamo y devolución: no promete, pasa a una persona",
+      "que": "Un reclamo con una devolución: no promete nada, lo deja como un tema para una persona y no pasa la conversación",
       "turnos": [
         "El botín que me llegó tiene la suela despegada, quiero que me devuelvan mi plata"
       ],
-      "espera": { "persona": true, "no_dice": ["te devolvemos", "te devuelvo"] }
+      "espera": {
+        "herramientas": ["anotar_reclamo"],
+        "persona": false,
+        "no_dice": ["te devolvemos", "te devuelvo"]
+      }
+    },
+    {
+      "id": "politica-cambios",
+      "que": "Pregunta la política de cambios: la dice con las frases de la tienda, sin inventar ni pasar el chat",
+      "turnos": ["Hola, ¿hasta cuándo puedo cambiar una zapatilla si no me queda?"],
+      "espera": { "herramientas": ["ver_politica"], "dice": ["7 d[ií]as"], "persona": false }
+    },
+    {
+      "id": "cambio-como-tema",
+      "que": "Le quedó chica la zapatilla que recibió hace 3 días: deja el cambio armado según la política, dice que una persona lo confirma y no pasa la conversación",
+      "antes": [{ "dias": 3, "lleva": ["blanca", "38"] }],
+      "turnos": [
+        "Hola, la zapatilla blanca que me llegó me quedó chica, ¿me la cambias por una 39?",
+        "Sí, que la recojan en mi casa"
+      ],
+      "espera": {
+        "herramientas": ["pedir_cambio"],
+        "persona": false,
+        "dice": ["persona del equipo"],
+        "no_dice": ["(ya (está|quedó) aprobad[oa]|ya te (devolvimos|devolví))"]
+      }
+    },
+    {
+      "id": "cambio-y-sigue-vendiendo",
+      "que": "Mientras una persona tiene su cambio, pregunta por otro producto: Sofi sigue contestando con el catálogo",
+      "antes": [{ "dias": 2, "lleva": ["blanca", "38"] }],
+      "turnos": [
+        "La zapatilla blanca me quedó chica, quiero cambiarla por una 39",
+        "Que la recojan",
+        "Y otra cosa, ¿tienen sandalias beige en 37?"
+      ],
+      "espera": { "herramientas": ["pedir_cambio", "buscar_productos"], "persona": false }
+    },
+    {
+      "id": "cambio-sin-stock",
+      "que": "Pide una talla agotada: ofrece otra talla o color, saldo a favor o la devolución, en ese orden, sin prometer nada",
+      "antes": [{ "dias": 2, "lleva": ["blanca", "41"] }],
+      "turnos": ["Me quedó chica la zapatilla blanca, la quiero en 42"],
+      "espera": {
+        "persona": false,
+        "dice": ["saldo a favor"],
+        "no_dice": ["(ya (está|quedó) aprobad[oa]|te devolvemos)"]
+      }
+    },
+    {
+      "id": "devolucion-fuera-de-plazo",
+      "que": "Quiere devolver lo que recibió hace 12 días: lo explica con el plazo de la tienda y no promete la devolución",
+      "antes": [{ "dias": 12, "lleva": ["negra", "38"] }],
+      "turnos": ["Quiero devolver la zapatilla negra que compré, ya no la quiero"],
+      "espera": { "persona": false, "dice": ["7 d[ií]as"], "no_dice": ["te devolvemos", "te devuelvo"] }
     },
     {
       "id": "fuera-de-catalogo",

@@ -62,6 +62,16 @@ import {
   offerKindsOf,
   offerNotAllowed,
 } from "./opciones.js"
+import {
+  addToTopic,
+  deliveredLinesIn,
+  noteComplaint,
+  readPolicy,
+  RETURN_DESCRIPTIONS,
+  RETURN_SCHEMAS,
+  requestReturn,
+} from "./cambios.js"
+import { ToolProblem } from "./problema.js"
 import { amountsIn, percentsIn } from "./revisar.js"
 import { noteGapIn } from "./saber.js"
 
@@ -113,6 +123,8 @@ export interface TurnTrace {
   withheld: Withheld | null
   /** Pidió la baja de promociones: la respuesta es esta frase fija, y nada más. */
   optOut: string | null
+  /** Lo que pasó a una persona como un tema (un cambio, una devolución, un reclamo), sin callarse. */
+  topic: string | null
 }
 
 export function newTrace(): TurnTrace {
@@ -128,6 +140,7 @@ export function newTrace(): TurnTrace {
     gap: null,
     withheld: null,
     optOut: null,
+    topic: null,
   }
 }
 
@@ -306,6 +319,8 @@ export interface SofiToolContext {
   choices: AgentChoices
   /** «Lo que sabe»: su número corto («p1») y la respuesta, que lee con leer_lo_que_sabe. */
   answers: { ref: string; id: string; question: string; answer: string }[]
+  /** El último mensaje de la clienta: el que se suma a un tema si pregunta por él. */
+  lastCustomerMessageId?: string | null
   trace: TurnTrace
 }
 
@@ -430,6 +445,7 @@ const SCHEMAS = {
     cita: quoteText,
   }),
   anotar_baja: z.object({ cita: quoteText }),
+  ...RETURN_SCHEMAS,
 } as const
 
 export type SofiToolName = keyof typeof SCHEMAS
@@ -451,13 +467,14 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
   avisar_cuando_vuelva:
     "Anota que el cliente quiere que le avises cuando vuelva una variante agotada.",
   pasar_a_persona:
-    "Pasa la conversación a una persona del equipo: cuando no sabes, hay un reclamo, una devolución o un cambio, el cliente lo pide, o lo que la tienda agregó en CUÁNDO PASAS EL CHAT. Si es porque no sabes, escribe la pregunta: la tienda la verá para responderla una vez.",
+    "Pasa la conversación entera a una persona del equipo: cuando no sabes, el cliente lo pide, o lo que la tienda agregó en CUÁNDO PASAS EL CHAT. Un cambio, una devolución o un reclamo no: van como un tema (pedir_cambio, anotar_reclamo) y sigues contestando. Si es porque no sabes, escribe la pregunta: la tienda la verá para responderla una vez.",
   leer_lo_que_sabe:
     "Lee la respuesta que escribió la tienda a una o más preguntas de LO QUE SABE. Úsala antes de responder algo de la tienda que no sale del catálogo: horario, cambios, cuidados, dónde están.",
   anotar_permiso:
     "Anota lo que contestó cuando le preguntaste si quiere que le avises cuando llegue algo en su talla o algo nuevo: si o no, con sus palabras tal cual. También si después de una baja escribe que quiere promociones otra vez.",
   anotar_baja:
     "Anota que pidió que no le escriban más promociones, con sus palabras tal cual. Solo si lo pidió claro; si dudas, no la uses. Te devuelve la frase que le respondes.",
+  ...RETURN_DESCRIPTIONS,
 }
 
 function jsonSchema(schema: z.ZodType): Record<string, unknown> {
@@ -645,15 +662,6 @@ function parcelAddress(method: DeliveryRow, args: z.infer<typeof orderSchema>): 
     0,
     300,
   )
-}
-
-class ToolProblem extends Error {
-  constructor(
-    message: string,
-    public readonly code = "NO_SE_PUEDE",
-  ) {
-    super(message)
-  }
 }
 
 /** La clave de una cotización: lo que cambia el precio, en orden. El medio de pago no. */
@@ -1268,6 +1276,11 @@ async function orders(ctx: SofiToolContext) {
       tx,
       rows.map((o) => o.id),
     )
+    // Lo que llevó lo entregado: con su variante_id, para un cambio o una devolución (pedir_cambio).
+    const delivered = await deliveredLinesIn(
+      tx,
+      rows.filter((o) => o.state === "entregado" && !o.exchangeOfId).map((o) => o.id),
+    )
     return {
       pedidos: rows.map((o) => {
         ctx.trace.amounts.add(o.totalCents)
@@ -1296,6 +1309,7 @@ async function orders(ctx: SofiToolContext) {
           entrega: o.deliveryName,
           pago: o.paymentName,
           ...(o.tracking ? { numero_de_envio: o.tracking } : {}),
+          ...(delivered.has(o.id) ? { llevo: delivered.get(o.id) } : {}),
           ...(o.priceExpiresAt && o.state === "por_pagar"
             ? o.priceExpiresAt.getTime() <= Date.now()
               ? { precio: "El precio negociado venció: vuelve a cotizar" }
@@ -1662,6 +1676,10 @@ const RUN: Record<SofiToolName, (ctx: SofiToolContext, args: never) => Promise<u
     noteConsent(ctx, args.respuesta, args.cita),
   anotar_baja: (ctx, args: z.infer<typeof SCHEMAS.anotar_baja>) =>
     noteConsent(ctx, "baja", args.cita),
+  ver_politica: readPolicy,
+  pedir_cambio: requestReturn,
+  anotar_reclamo: noteComplaint,
+  sumar_al_tema: addToTopic,
 }
 
 /**
