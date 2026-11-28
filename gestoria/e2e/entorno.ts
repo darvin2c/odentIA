@@ -1,12 +1,17 @@
 /** Lo que comparten el entorno (`servidor.ts`), la configuración y los recorridos de gestorIA. */
 import type { Locator, Page } from "@playwright/test"
 
-export const API_PORT = 4710
-export const ACCOUNT_PORT = 4711
-export const WEB_PORT = 4712
+/**
+ * Los puertos del entorno: del 4710 al 4713, o desde `GESTORIA_E2E_PUERTO` para levantar otro al
+ * lado sin chocar con el de otra sesión (la demo de la QA, `.claude/skills/odentia-qa/tools/entorno.sh`).
+ */
+const BASE = Number(process.env.GESTORIA_E2E_PUERTO || 4710)
+export const API_PORT = BASE
+export const ACCOUNT_PORT = BASE + 1
+export const WEB_PORT = BASE + 2
 export const WEB = `http://127.0.0.1:${WEB_PORT}`
 /** El Mercado Pago de mentira del recorrido de Cobros (`mercadopago-de-prueba.ts`). */
-export const MP_PORT = 4713
+export const MP_PORT = BASE + 3
 export const ACCOUNT = `http://127.0.0.1:${ACCOUNT_PORT}`
 
 /** La tienda que abre la administración para su clienta. */

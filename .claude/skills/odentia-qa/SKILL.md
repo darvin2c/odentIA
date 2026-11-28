@@ -1,6 +1,6 @@
 ---
 name: odentia-qa
-description: Recorrer como QA las clínicas (odentIA, latidIA y vistIA), gestorIA y la web, en un navegador real y con las voces que cada sistema pide (novato, clínica, comercial, desarrollo, auditor y diseño UX), para encontrar errores y mejoras que las pruebas no ven, supervisar cada proceso clínico contra su catálogo, juzgar si lo que se vende vende, confirmarlos y dejarlos listos para corregir. Usar para una ronda periódica o cuando pidan «haz QA», «revisa esta pantalla buscando problemas», «revisa la atención como un odontólogo», «revisa el examen de la vista», «revisa la web», «revisa cómo vende Sofi en gestorIA», «¿esto sirve para atender?», «navega por la app a ver qué falla» o «lanza la mesa sobre…» un área, aunque no haya un cambio nuevo, y para «la QA de los PR abiertos»: una sola sobre varios PR juntos. También la llama odentia-entrega antes de pedir el sí, y sus voces son la mesa de odentia-entrega. No usar sola para probar un cambio propio (eso lo hace odentia-entrega, que la llama), ni para medir la calidad de Sofi, Clío o Argos, ni para la administración (admin/apps/web), que no lleva voces.
+description: Recorrer como QA las clínicas (odentIA, latidIA y vistIA), gestorIA y la web, en un navegador real y con las voces que cada sistema pide (novato, clínica, comercial, desarrollo, auditor y diseño UX), para encontrar errores y mejoras que las pruebas no ven, supervisar cada proceso clínico contra su catálogo, juzgar si lo que se vende vende, confirmarlos y dejarlos listos para corregir. Usar para una ronda periódica o cuando pidan «haz QA», «revisa esta pantalla buscando problemas», «revisa la atención como un odontólogo», «revisa el examen de la vista», «revisa la web», «revisa cómo vende Sofi en gestorIA», «¿esto sirve para atender?», «navega por la app a ver qué falla» o «lanza la mesa sobre…» un área, aunque no haya un cambio nuevo. También la llama odentia-entrega antes de pedir el sí, y sus voces son la mesa de odentia-entrega. No usar sola para probar un cambio propio (eso lo hace odentia-entrega, que la llama), ni para medir la calidad de Sofi, Clío o Argos, ni para la administración (admin/apps/web), que no lleva voces.
 ---
 
 # QA de las clínicas, gestorIA y la web
@@ -9,7 +9,7 @@ Una ronda recorre un área en la app, encuentra, confirma y deja listo para prog
 
 - **Ronda:** la pide el usuario o es la periódica. Un área, en local. Apartados 1 a 7.
 - **Antes de entregar:** la llama `odentia-entrega` con el cambio hecho. Sobre la rama, en local. Apartado 8.
-- **Varios PR juntos:** cuando hay varios PR del mismo sistema abiertos a la vez, una sola QA sobre todos, que cualquier sesión lanza por su cuenta. Apartado 9.
+- **Varios PR de una sesión:** se juntan en uno y la QA corre una sola vez ahí. Apartado 9.
 
 Quién entra, el moderador y el proceso están en `references/mesa.md`; el método de cada voz, en `references/voces.md`. Cada voz es su subagente en `.claude/agents/` (`voz-novato`, `voz-clinica`, `voz-comercial`, `voz-desarrollo`, `voz-auditor`, `voz-ux` y `voz-verificador`), con su modelo fijado ahí.
 
@@ -37,7 +37,7 @@ Los archivos van fuera del repositorio, en `~/odentia-qa/<fecha>-<área>/`: `com
 ## 2. Preparar la demo
 
 1. **Clínicas y web:** `bash .claude/skills/odentia-qa/tools/entorno.sh up <ronda> odentia web` en segundo plano y después `entorno.sh esperar <ronda>`, que devuelve direcciones y cuentas. Toma sus propios puertos y contenedores, siembra la demo y deja los envíos simulados; `entorno.sh down <ronda>` lo apaga. latidIA y vistIA se revisan por el código común.
-   - **gestorIA**, aparte, con Calzados Rosa: los pasos de «Trabajo» en `gestoria/AGENTS.md`, o el arnés de sus e2e (`gestoria/e2e/servidor.ts` con `E2E_DEMO=1`). Su modelo real es `GESTORIA_OPENAI_API_KEY` en `gestoria/infra/dev/.env`.
+   - **gestorIA**, sola: `entorno.sh up <ronda> gestoria` levanta el arnés de sus e2e con Calzados Rosa en un lugar propio, con Rosa (Dueño) y Lucía (Ventas) cada una en su dirección, y `esperar` da las direcciones y los ids de los productos, que la semilla genera en cada arranque. Sofi, la IA de fotos y la Ayuda responden ahí con el modelo de prueba: para Sofi con el modelo real (`GESTORIA_OPENAI_API_KEY` en `gestoria/infra/dev/.env`), los pasos de «Trabajo» de `gestoria/AGENTS.md`. `QA_REPO` apunta a la copia de la rama que se prueba.
    - **La web** se lee en producción (`odentia32.com`, `latidia72.com`); para enviar formularios, `entorno.sh up <ronda> web`.
 2. **El modelo real:** en `infra/dev/.env`, `LLM_MODEL` no es `fake` y están las claves del modelo y del modelo de decisión (`docs/development.md`). Si no se puede, el informe lo dice arriba, y lo que contesten la Ayuda, Sofi, Clío o Argos no cuenta como hallazgo.
 3. **Las barreras:** con la cuenta de propietario, el WhatsApp deshabilitado y ningún otro canal conectado. Si algo está conectado, la ronda no empieza.
@@ -47,7 +47,7 @@ El aislamiento entre clínicas se prueba solo en local (contraseña `Demo1234`).
 
 ## 3. Recorrer
 
-El moderador es la sesión principal y conduce como dice `mesa.md`: lee el código del área, recorre una vez el caso principal, elige las voces, arma `comun.md` y una ficha neutra por voz, y guarda los pendientes conocidos sin pasárselos.
+El moderador es la sesión principal y conduce como dice `mesa.md`: lee el código del área, recorre una vez el caso principal, elige las voces, reparte entre ellas la lista de lo que cambia, arma `comun.md` y una ficha neutra por voz, y guarda los pendientes conocidos sin pasárselos.
 
 Las voces entran a la vez, en segundo plano, cada una con su sesión del navegador y sus propios datos: crea su paciente, su cita o su pedido y no toca los ajenos. Lo que una voz ve cambiar por lo que hizo otra lo anota así, y se repite a solas antes de contarlo. Diseño UX entra al final, con los informes de las demás.
 
@@ -134,7 +134,7 @@ La llama `odentia-entrega` (su etapa 7) con el cambio implementado, probado y re
 - **Al día con `main`.** Antes de lanzar, `git merge-tree` dice si la rama se une sola con `origin/main`. Si no, se pone al día primero: lo que se prueba debe ser lo que se unirá.
 - **Dónde y qué:** en local, sobre la rama, en cada producto al que llega si es común; sin demo en producción. El cambio, lo vecino que puede haber roto y el recorrido base.
 - **Qué voces:** las de «Por dónde entra cada cambio» de `odentia-entrega`, con el sistema y el riesgo de «Quién entra» de `mesa.md`. Si el cambio no se ve, al menos desarrollo.
-- **El piso son los casos del acta:** cada voz recorre los suyos en la pantalla y marca su criterio (cumple, no cumple o no se pudo ver); el novato los recibe como tareas, sin el criterio. Después, lo suyo.
+- **El piso son los casos del acta y la lista de lo que cambia** («El expediente», en `mesa.md`): cada voz recorre los suyos y las líneas que le tocan, y marca el criterio de cada caso (cumple, no cumple o no se pudo ver); el novato los recibe como tareas, sin el criterio. Después, lo suyo.
 - **La Ayuda:** el novato le pregunta cómo se hace cada caso; el auditor, o desarrollo si el auditor no entra, compara la respuesta con la pantalla y con «En la Ayuda» del acta. Una función nueva que la Ayuda no explica quedó a medias.
 - **Confirmar**, como el apartado 4.
 - **El informe** va en `~/odentia-qa/<fecha>-entrega-<rama>/`, con un resumen para el PR, sin lienzo ni issues. Cada hallazgo confirmado va a uno de estos grupos:
@@ -144,14 +144,12 @@ La llama `odentia-entrega` (su etapa 7) con el cambio implementado, probado y re
   - **Para el catálogo:** se suma a su catálogo en el mismo PR.
 - **Una fila en `recorrido.md`**, marcada «antes de entregar» y con el número del PR.
 
-## 9. Varios PR juntos
+## 9. Varios PR de una sesión
 
-Si hay varios PR del mismo sistema abiertos a la vez (una serie, o sesiones que trabajan en paralelo), la QA no corre una vez por PR: corre una sola vez sobre todos juntos. Correrla por separado repite las mismas voces sobre lo mismo y no ve lo que se rompe al juntarlos.
+Un cambio es un PR. Si una sesión tiene varios PR abiertos del mismo sistema (una serie, o partes que fue abriendo), no corre una QA por cada uno: los junta en uno y la QA corre una sola vez ahí. Así se prueba lo mismo que se une, `main` corre su CI y despliega una sola vez, los choques se resuelven al juntar y se pide un solo sí.
 
-1. **Cuáles:** los PR abiertos del sistema (`gh pr list --state open` y sus archivos) con el CI en verde y su revisión hecha. Lo que todavía no está listo entra en la siguiente.
-2. **La unión:** una rama local `qa/junta-<fecha>` desde `origin/main`, con `git merge` de cada uno, en una copia propia. Si dos chocan, ese es el primer hallazgo y se le dice a los dos PR.
-3. **La QA:** la de «Antes de entregar» (apartado 8), sobre la unión, con las voces que piden el sistema y el riesgo de todos los PR juntos y los casos de cada uno.
-4. **El reparto:** el informe va en `~/odentia-qa/<fecha>-junta-<sistema>/`, con una parte por PR (número y commit que se probó), y cada hallazgo va al PR cuyos archivos lo causan. La sesión de cada PR lee la suya, corrige en su rama y el verificador repite esos pasos sobre la unión rehecha.
-5. **El sí:** cada PR lo pide con la QA conjunta como su QA, si el commit probado es el suyo o solo cambió por esos arreglos.
+1. **Juntar:** una rama nueva desde `origin/main` con `git merge` de cada rama, en orden. Lo que choca se resuelve aquí, sin reescribir commits.
+2. **Un PR:** se abre con todo, y los otros se cierran con un enlace a él. Lo de dinero o firmas sigue en sus propios commits, y el PR lo nombra.
+3. **La QA:** la de «Antes de entregar» (apartado 8), sobre ese PR, con las voces que piden el sistema y el riesgo de todo lo junto, y la lista de lo que cambia de todas las partes.
 
-La lanza cualquier sesión, aparte de los PR: la que termina última, o una sola cuando el usuario la pide. Si el usuario pidió unir cada uno en cuanto esté en verde, se unen sin esperarla y la QA conjunta corre después sobre `main`; sus arreglos van en PR nuevos.
+No se juntan PR de sesiones distintas, porque cada sesión conoce su cambio y lo corrige; los cubre el paso «Al día con `main`» del apartado 8. Tampoco se juntan PR de sistemas distintos ni un arreglo urgente, que sale solo.

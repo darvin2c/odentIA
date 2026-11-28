@@ -130,7 +130,7 @@ Corregir lo real y repetir las pruebas de lo que cambió. Lo que se decide no co
 
 Siempre, también en un cambio chico o interno, salvo en la administración, que no lleva voces (ver «Por dónde entra cada cambio»): en el papel todo parece fácil, y lo que se quitó puede haber vuelto. Con el cambio ya probado y revisado, se llama a `odentia-qa` en su manera «antes de entregar» (apartado 8 de esa skill), sobre la rama, en local y en los dos productos si el cambio es común. Las voces son las de la tabla «Por dónde entra cada cambio», más el recorrido base que pide esa skill. La QA recibe la lista de lo cambiado y los casos con su criterio: los del acta si hubo mesa; si no, los del lienzo o los del error. Recorre cada caso y marca su criterio; el PR los lista con su resultado. Después el moderador anota cómo rindió cada voz («La mesa aprende», en `mesa.md`).
 
-**Si hay otros PR del mismo sistema abiertos a la vez** (una serie, o sesiones en paralelo), este PR no corre su propia QA: entra en la QA conjunta de todos (apartado 9 de `odentia-qa`), que corre una sola vez sobre la unión. El PR llega hasta el CI en verde y su revisión, y espera esa QA para pedir el sí. Si nadie la ha lanzado cuando todos están listos, la lanza esta sesión.
+**Si esta sesión tiene varios PR abiertos del mismo sistema**, los junta en uno antes de la QA, y la QA corre una sola vez ahí (apartado 9 de `odentia-qa`). Los PR de otras sesiones no se juntan: cada una sigue con el suyo.
 
 Quien implementa también sigue «Implementar y comprobar» de `odentia-ux` (entrada, acción, respuesta y recuperación; escritorio y 390 px; teclado; rechazo del servidor si toca permisos), pero eso no reemplaza a las voces: quien escribió el cambio no ve lo que dio por hecho.
 

@@ -75,7 +75,7 @@ Se suman a «Para todas» de `voces.md`.
 
 - **Nadie opina sin recorrer.** Cada hallazgo nombra su caso y su paso («C3, paso 4»). Lo que llega sin caso no entra.
 - **Primero lo de hoy**, en la pantalla real y en el código que corre en la demo, no en otra rama.
-- **Tres casos propios**, escritos antes de mirar la pantalla, con datos concretos (nombres, fechas, montos, piezas). Entre ellos, uno de otro día (el borrador de ayer, la vuelta del paciente, la sesión siguiente) y uno donde la persona se equivoca y corrige; a 390 px si la tarea se hace en el celular. Si la demo no trae lo que el caso pide, la voz lo crea o dice qué falta.
+- **Tres casos propios**, escritos antes de mirar la pantalla, con datos concretos (nombres, fechas, montos, piezas). Si la ficha le asigna líneas de la lista de lo que cambia, sus casos las recorren todas (un caso puede recorrer varias), y lo que sobra lo elige ella. Entre ellos, uno de otro día (el borrador de ayer, la vuelta del paciente, la sesión siguiente) y uno donde la persona se equivoca y corrige; a 390 px si la tarea se hace en el celular. Si la demo no trae lo que el caso pide, la voz lo crea o dice qué falta.
 - **De punta a punta:** desde donde empieza la persona (Inicio, el paciente que llega, el mensaje que entra) hasta donde termina (el cobro, el PDF, lo que le llega, el día siguiente).
 - **Su gira**, una sola, la de la tabla. Una gira que no encuentra nada se anota en una línea.
 - **Lo que se afirma del código lleva su cita** (`archivo:línea`) o se marca como supuesto.
@@ -116,7 +116,9 @@ Lo arma el moderador en `~/odentia-qa/<fecha>-mesa-<tema>/`, fuera del repositor
 - **Lo ya decidido**, que no se reabre.
 - **Los pendientes conocidos** (memoria, PR anteriores, informes de `~/odentia-qa/` e issues abiertos) van en otra carpeta, `~/odentia-qa/moderador/<fecha>-<tema>/`, que las voces no reciben.
 
-**La ficha de cada voz es neutra:** el sistema, el área o el cambio, para quién, cómo entrar, lo ya decidido y los códigos de las secciones de su catálogo que el área toca (`P-ODO-05`, `O-AGE-01`). Sin preguntas, sospechas, hallazgos de antes ni «fíjate en…»: una voz a la que se le dice qué mirar encuentra eso y nada más. El novato recibe solo el área y su rol, no el motivo del cambio.
+**La lista de lo que cambia:** una línea por cada función que el cambio agrega o modifica, sacada de la descripción de cada PR, del lienzo o del diff, con el lugar donde vive y como la nombra el PR («pegar desde Excel en la cuadrícula de stock de la ficha», «el precio por cantidad en el carrito de la vitrina», «deshacer en la ficha»). Sin el lugar, una voz recorre otra función parecida. Sobre un área, las funciones principales del área. El moderador asigna cada línea a una sola voz, la que mejor la juzga, para que todo lo que cambió lo recorra alguien sin que todas recorran todo. Con tres casos elegidos libremente, funciones enteras quedaban sin que nadie las tocara.
+
+**La ficha de cada voz es neutra:** el sistema, el área o el cambio, para quién, cómo entrar, lo ya decidido, las líneas de la lista que le tocan («recorre: …») y los códigos de las secciones de su catálogo que el área toca (`P-ODO-05`, `O-AGE-01`). Sin preguntas, sospechas, hallazgos de antes ni «fíjate en…»: una voz a la que se le dice qué mirar encuentra eso y nada más. Una línea de la lista dice qué recorrer, no qué buscar. El novato recibe solo el área, su rol y sus líneas dichas como tareas, no el motivo del cambio.
 
 Si otra sesión ya está implementando, la mesa llega tarde: se dice así y se corre como revisión de lo hecho.
 
