@@ -21,7 +21,8 @@ import { addReceipt, createOrderIn, orderInput, reviewPayment } from "./pedidos.
  * prototipo y las mismas funciones que corren en la vuelta de la API:
  *
  * - Lucero pagó por Yape y su pedido sale hoy: gestorIA lo pasó a «Preparando» y le asignó a Kevin,
- *   el de siempre en Centro y Lima Moderna (también pasan a «Preparando» los demás de hoy).
+ *   el de siempre en Centro y Lima Moderna (también pasan a «Preparando» los demás de hoy). Para el de
+ *   Carla, sin día y a Lima Sur, no hay nadie de siempre: queda «Elegir repartidor» en «Te toca».
  * - Carla mandó un Yape de S/ 101 y llegaron S/ 74: Rosa confirmó lo que llegó y Sofi le pidió los
  *   S/ 27 que faltan. La pasarela de la demo está en modo prueba, así que se los pide por Yape (con
  *   la pasarela cobrando de verdad, le dejaría su link).
@@ -106,9 +107,6 @@ export async function seedDemoOrderInside(tx: Db, storeId: string): Promise<void
   await reviewPayment(tx, rosa, storeId, lucero.id, paid.payments.at(-1)!.id, {
     decision: "confirmar",
   })
-  const now = new Date()
-  const at8 = new Date(prepareAt(timeZone, today).getTime() + 60_000)
-  await prepareDueIn(tx, storeId, timeZone, now > at8 ? now : at8)
 
   // Carla: un Yape de S/ 101 (la zapatilla negra y el envío a Lima Sur) del que llegaron S/ 74.
   const before = await byName("Carla Mendoza")
@@ -137,7 +135,9 @@ export async function seedDemoOrderInside(tx: Db, storeId: string): Promise<void
     lines: [{ variantId: zapatilla, quantity: 1 }],
     deliverOn: null,
   })
-  const expires = new Date(Date.now() + 2 * 3_600_000 + 40 * 60_000)
+  // Vence en 3 horas: la vuelta de dentro de una hora (lo recién mandado no se recuerda) ya lo
+  // recuerda.
+  const expires = new Date(Date.now() + 3 * 3_600_000)
   await tx
     .update(saleOrder)
     .set({
@@ -154,9 +154,8 @@ export async function seedDemoOrderInside(tx: Db, storeId: string): Promise<void
     actorUserId: SOFI_ACTOR,
     action: "link",
     detail: { proveedor: "mercadopago" },
-    createdAt: new Date(Date.now() - 21 * 3_600_000),
   })
-  await remindLinksIn(tx, storeId, timeZone, new Date())
+  await remindLinksIn(tx, storeId, timeZone, new Date(Date.now() + 65 * 60_000))
 
   // Martín: no pagó a tiempo; gestorIA liberó lo separado y anuló el pedido sola.
   const martin = await create({
@@ -171,4 +170,11 @@ export async function seedDemoOrderInside(tx: Db, storeId: string): Promise<void
     .set({ heldUntil: new Date(Date.now() - 3_600_000) })
     .where(eq(saleOrder.id, martin.id))
   await cancelExpiredIn(tx, storeId, new Date())
+
+  // La vuelta de las 8 a. m.: pasan a «Preparando» los de hoy y los que no tienen día. A Lucero le
+  // toca Kevin, el de siempre en Centro y Lima Moderna; para Carla (Lima Sur) no hay nadie de
+  // siempre y queda «Elegir repartidor» en «Te toca».
+  const now = new Date()
+  const at8 = new Date(prepareAt(timeZone, today).getTime() + 60_000)
+  await prepareDueIn(tx, storeId, timeZone, now > at8 ? now : at8)
 }
