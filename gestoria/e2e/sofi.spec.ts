@@ -109,7 +109,7 @@ test("lo que no supo se responde una vez y pasa a «Lo que sabe»", async ({ pag
     .fill("Por ahora no: solo zapatillas, botines y mocasines.")
   await form.getByRole("button", { name: "Guardar" }).click()
   await expect(form).toBeHidden()
-  await expect(page.getByText("Nada por responder")).toBeVisible()
+  await expect(page.getByText("Nada por revisar")).toBeVisible()
   await expect(page.getByRole("tab", { name: "Lo que aprendió" })).toBeVisible()
   await page.getByRole("tab", { name: "Lo que sabe" }).click()
   await expect(page.getByText("¿Tienen sandalias talla 38?")).toBeVisible()

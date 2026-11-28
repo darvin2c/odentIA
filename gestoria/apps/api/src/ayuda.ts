@@ -123,8 +123,17 @@ export const HELP_SCREENS = {
     path: "/reportes",
     opens: "reportes.ver",
     purpose:
-      "Lo vendido y cobrado, lo que falta cobrar, lo más vendido, lo que se acaba y lo que hicieron Sofi y Argos.",
-    terms: ["reportes", "cuánto vendí", "ventas del mes", "cifras", "estadísticas", "Argos"],
+      "Lo vendido y cobrado, lo que falta cobrar, lo más vendido, lo que se acaba, la tasa de cambios y devoluciones con sus motivos y lo que hicieron Sofi y Argos.",
+    terms: [
+      "reportes",
+      "cuánto vendí",
+      "ventas del mes",
+      "cifras",
+      "estadísticas",
+      "Argos",
+      "devoluciones",
+      "por qué devuelven",
+    ],
   },
   // Configuración, al pie del menú: abre en «Lo que falta» y cada apartado lo abre quien puede
   // cambiarlo.
@@ -348,6 +357,16 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Sofi informa tu política y deja cada cambio o devolución armado según ella, como un tema para tu equipo, sin dejar de contestar lo demás. Un reclamo también te llega así.",
           "En Configuración, en Sofi, «Cuándo te pasa el chat», la casilla «Si es un reclamo, un cambio o una devolución» viene marcada: una persona aprueba cada cambio. Si la desmarcas, Sofi aprueba sola lo que está dentro de tu política, es un cambio con stock y cuesta lo mismo, y su pedido del cambio sale en ese momento; solo te pasa lo demás.",
+        ],
+        needs: "configuracion",
+        screen: "sofi",
+      },
+      {
+        id: "lo-que-aprende",
+        q: "¿Qué aprende gestorIA de los cambios y devoluciones?",
+        a: [
+          "Cuenta por qué vuelve cada producto. En Reportes, «Cambios y devoluciones» dice la tasa del periodo (las unidades que pidieron cambiar o devolver entre las entregadas) y, en «Lo que vuelve, por producto», cada uno con sus motivos. No cuenta lo de prueba ni lo que no se hizo.",
+          "Si un producto vuelve seguido porque le queda chico o grande (al menos 3 veces en 60 días, y un tercio de lo entregado), te lo propone en Configuración, en Sofi, «Lo que aprendió». Con «Que Sofi lo diga», Sofi lo dice al ofrecerlo con una frase fija que ves ahí mismo; con «Quitar», no lo dice. Nada se agrega solo. Lo que apruebas queda en «Lo que sabe», en «De tus productos», con «Dejar de decirlo».",
         ],
         needs: "configuracion",
         screen: "sofi",
@@ -903,7 +922,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reportes",
         q: "¿Dónde veo cuánto vendí?",
         a: [
-          "En Reportes: lo vendido y cobrado, lo que falta cobrar, quiénes volvieron a comprar, lo más vendido y lo que se acaba, y lo que hicieron Sofi y Argos. Lo de hoy y lo que queda pendiente está en Inicio, en «Te toca».",
+          "En Reportes: lo vendido y cobrado, lo que falta cobrar, quiénes volvieron a comprar, lo más vendido y lo que se acaba, los cambios y devoluciones con sus motivos, y lo que hicieron Sofi y Argos. Lo de hoy y lo que queda pendiente está en Inicio, en «Te toca».",
         ],
         needs: "reportes.ver",
         screen: "reportes",

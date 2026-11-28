@@ -290,7 +290,8 @@ export interface ConfigOverview {
     supportAsks: number
   }
   /** Null para soporte: no mira Sofi. */
-  sofi: { enabled: boolean; tried: boolean; toAnswer: number } | null
+  /** `toReview`: lo que gestorIA propone de la horma de un producto, en «Lo que aprendió». */
+  sofi: { enabled: boolean; tried: boolean; toAnswer: number; toReview: number } | null
   /** Solo para quien ve el plan; null si todavía no se sabe nada de él. */
   plan: {
     name: string | null
@@ -528,17 +529,20 @@ export function configLines(
     const onOff = overview.sofi.enabled ? "Encendida" : "Apagada"
     const untried = !overview.sofi.tried && !skipped
     const toAnswer = overview.sofi.toAnswer
-    const pending = untried || toAnswer > 0
+    const toReview = overview.sofi.toReview
+    const pending = untried || toAnswer > 0 || toReview > 0
     lines.sofi = {
       id: "sofi",
-      // Lo pendiente va en el estado, junto a su punto: «Encendida · ● Sin probar», o las
-      // preguntas que esperan respuesta en «Lo que aprendió».
+      // Lo pendiente va en el estado, junto a su punto: «Encendida · ● Sin probar», o lo que
+      // espera en «Lo que aprendió» (las preguntas primero; después, lo que propone gestorIA).
       summary: overview.sofi.tried ? "Ya la probaste" : skipped ? "No la usas por ahora" : onOff,
       status: untried
         ? "Sin probar"
         : toAnswer > 0
           ? `${toAnswer === 1 ? "Una pregunta" : `${toAnswer} preguntas`} por responder`
-          : onOff,
+          : toReview > 0
+            ? `${toReview === 1 ? "Una propuesta" : `${toReview} propuestas`} por revisar`
+            : onOff,
       pending,
     }
   }

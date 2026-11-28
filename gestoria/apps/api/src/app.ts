@@ -29,6 +29,7 @@ import {
   supportInput,
 } from "./acuerdo.js"
 import { receiveAdminRequest } from "./acuerdo-pedidos.js"
+import { decideFit, fitInput, stopFit } from "./aprende.js"
 import { collectPendingRests } from "./automatico.js"
 import {
   choicesInput,
@@ -1263,6 +1264,24 @@ export function createApp(deps: AppDeps) {
   app.post("/api/tiendas/:id/sofi/aprendio/quitar", async (c) => {
     const input = await bodyOf(c, gapDismissInput)
     await dismissGap(deps.appDb, c.get("person"), c.req.param("id"), input)
+    return c.body(null, 204)
+  })
+  // «Lo que aprende gestorIA» (tablero 10): la horma que se propone al contar lo que vuelve.
+  app.post("/api/tiendas/:id/sofi/learned/fit", async (c) => {
+    const input = await bodyOf(c, fitInput)
+    return c.json(
+      await decideFit(deps.appDb, c.get("person"), c.req.param("id"), input, "aprobada"),
+      201,
+    )
+  })
+  app.post("/api/tiendas/:id/sofi/learned/fit/discard", async (c) => {
+    const input = await bodyOf(c, fitInput)
+    await decideFit(deps.appDb, c.get("person"), c.req.param("id"), input, "descartada")
+    return c.body(null, 204)
+  })
+  app.delete("/api/tiendas/:id/sofi/knowledge/fit/:noteId", async (c) => {
+    const { id, noteId } = c.req.param()
+    await stopFit(deps.appDb, c.get("person"), id, noteId)
     return c.body(null, 204)
   })
   app.post("/api/tiendas/:id/sofi/pruebas", async (c) =>

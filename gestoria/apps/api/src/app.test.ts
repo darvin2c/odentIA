@@ -940,11 +940,14 @@ describe("la tienda de ejemplo", () => {
     expect(cases.map((c) => [c.name, c.state, c.insists]).sort()).toEqual(
       [
         ["Andrea Castillo", "solicitado", false],
+        ["Carolina Díaz", "cerrado", false],
         ["Daniela Ríos", "revisado", false],
+        ["Fernanda Campos", "cerrado", false],
         ["Gabriela Ruiz", "recibido", false],
         ["Jimena Prado", "solicitado", true],
         ["Kiara Soto", "aprobado", false],
         ["Melissa Vargas", "cerrado", false],
+        ["Milagros Rojas", "cerrado", false],
         ["Patricia Gómez", "solicitado", false],
         ["Renata Flores", "revisado", false],
         ["Sandra Paz", "solicitado", false],
@@ -985,15 +988,22 @@ describe("la tienda de ejemplo", () => {
     ).json()) as {
       paymentLink: unknown
       plan: { name: string; status: string; toPay: boolean } | null
-      sofi: { enabled: boolean; tried: boolean; toAnswer: number }
+      sofi: { enabled: boolean; tried: boolean; toAnswer: number; toReview: number }
       team: { supportAsks: number }
       catalog: { withStock: number }
     }
     expect(overview.paymentLink).toBeNull()
     // El cobro de la semilla espera su pago: el plan lleva su punto.
     expect(overview.plan).toMatchObject({ name: "Tienda", status: "activa", toPay: true })
-    // Y tres preguntas que Sofi no supo, por responder en «Lo que aprendió».
-    expect(overview.sofi).toEqual({ enabled: true, tried: false, toAnswer: 3 })
+    // Y tres preguntas que Sofi no supo, por responder en «Lo que aprendió», y lo que propone
+    // gestorIA del mocasín azul, que vuelve porque queda chico («Lo que aprende gestorIA»).
+    expect(overview.sofi).toEqual({ enabled: true, tried: false, toAnswer: 3, toReview: 1 })
+    const knows = (await (await asYo("GET", `/api/tiendas/${DEMO_STORE_ID}/sofi/sabe`)).json()) as {
+      fits: { name: string; motive: string; returned: number }[]
+    }
+    expect(knows.fits).toEqual([
+      expect.objectContaining({ name: "Mocasín azul", motive: "chica", returned: 3 }),
+    ])
     expect(overview.team.supportAsks).toBe(1)
     expect(overview.catalog.withStock).toBeGreaterThan(0)
     const help = (await (

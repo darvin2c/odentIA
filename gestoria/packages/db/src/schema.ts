@@ -1515,9 +1515,7 @@ export const orderRefund = pgTable(
       sql`(${table.providerRef} is null or ${table.provider} is not null) and (${table.creditId} is null or ${table.provider} is null) and (${table.providerRef} is null or char_length(${table.providerRef}) between 1 and 80) and ${inList("status", REFUND_STATUSES)} and (${table.status} <> 'en_curso' or (${table.provider} is not null and ${table.providerRef} is null))`,
     ),
     // Una devolución por la pasarela en curso a la vez por pedido.
-    uniqueIndex("order_refund_en_curso_uidx")
-      .on(table.orderId)
-      .where(sql`status = 'en_curso'`),
+    uniqueIndex("order_refund_en_curso_uidx").on(table.orderId).where(sql`status = 'en_curso'`),
     foreignKey({
       name: "order_refund_credit_fkey",
       columns: [table.storeId, table.creditId],
@@ -3188,5 +3186,54 @@ export const customerCredit = pgTable(
     // Un caso deja un solo saldo a favor.
     uniqueIndex("customer_credit_case_uidx").on(table.caseId).where(sql`case_id is not null`),
     index("customer_credit_customer_idx").on(table.customerId, table.createdAt),
+  ],
+)
+
+/** Los motivos de talla que «Lo que aprende gestorIA» cuenta para la horma de un producto. */
+export const FIT_MOTIVES = ["chica", "grande"] as const satisfies readonly ReturnMotive[]
+export type FitMotive = (typeof FIT_MOTIVES)[number]
+export const FIT_OUTCOMES = ["aprobada", "descartada"] as const
+export type FitOutcome = (typeof FIT_OUTCOMES)[number]
+
+/**
+ * «Lo que aprende gestorIA» (lienzo de Pedidos, tablero 10): lo que una persona decidió de una
+ * propuesta sobre la horma de un producto. gestorIA cuenta las vueltas por «Le queda chica» o «Le
+ * queda grande» y lo propone en «Lo que aprendió»; la propuesta no se guarda, se calcula
+ * (`apps/api/src/aprende.ts`). Aquí queda quién la aprobó o la descartó y cuándo, con lo que se
+ * contó entonces. Aprobada, Sofi dice la frase fija del servidor al ofrecer ese producto, hasta que
+ * alguien la quita. Sofi solo la lee (`0091_reglas_lo_que_aprende.sql`).
+ */
+export const productFitNote = pgTable(
+  "product_fit_note",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    motive: text("motive").$type<FitMotive>().notNull(),
+    outcome: text("outcome").$type<FitOutcome>().notNull(),
+    /** Lo que se contó al decidir: las unidades que volvieron por ese motivo y las entregadas. */
+    returned: integer("returned").notNull(),
+    delivered: integer("delivered").notNull(),
+    decidedBy: text("decided_by").notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Si una aprobada dejó de decirse: quién y cuándo. */
+    removedBy: text("removed_by"),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "product_fit_note_check",
+      sql`${inList("motive", FIT_MOTIVES)} and ${inList("outcome", FIT_OUTCOMES)} and ${table.returned} >= 0 and ${table.delivered} >= 0 and (${table.removedAt} is null) = (${table.removedBy} is null) and (${table.outcome} = 'aprobada' or ${table.removedAt} is null)`,
+    ),
+    foreignKey({
+      name: "product_fit_note_product_fkey",
+      columns: [table.storeId, table.productId],
+      foreignColumns: [product.storeId, product.id],
+    }).onDelete("cascade"),
+    // Un producto dice una sola horma a la vez.
+    uniqueIndex("product_fit_note_said_uidx")
+      .on(table.productId)
+      .where(sql`outcome = 'aprobada' and removed_at is null`),
+    index("product_fit_note_store_idx").on(table.storeId, table.productId, table.decidedAt),
   ],
 )

@@ -50,7 +50,7 @@ import { PlanPage } from "./plan"
 import { ReturnPolicyPage } from "./politica"
 import { ProductPage } from "./producto"
 import { ReportsPage } from "./reportes"
-import { SofiPage } from "./sofi"
+import { SofiPage, sofiSearch } from "./sofi"
 import { InvitationPage, NewStorePage, StoreLayout, StoresPage } from "./tiendas"
 
 // El tema que eligió la persona en «Apariencia» (el mismo de las clínicas), o el de su equipo.
@@ -225,6 +225,8 @@ const storeChildren = [
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/configuracion/sofi",
+    // «?parte=aprendio» abre «Lo que aprendió» (desde Reportes).
+    validateSearch: sofiSearch,
     component: inConfig(SofiPage),
   }),
   createRoute({

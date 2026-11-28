@@ -88,6 +88,9 @@ const CONSTRAINT_ERRORS: Record<string, () => StoreError> = {
     new StoreError(409, "LINK_TAKEN", "Ese nombre ya lo usa otra tienda", {
       link: "Ese nombre ya lo usa otra tienda. Prueba con otro.",
     }),
+  // Dos personas aprueban a la vez cómo calza un producto: vale la primera.
+  product_fit_note_said_uidx: () =>
+    new StoreError(409, "FIT_DECIDED", "Eso ya se decidió o ya no se propone"),
 }
 
 /** El error de la base como `StoreError`, si es una regla conocida; si no, null. */
