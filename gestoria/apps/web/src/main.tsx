@@ -23,6 +23,7 @@ import { CashPage } from "./caja"
 import { CatalogPage } from "./catalogo"
 import { CustomerPage, CustomersIndex, CustomersLayout } from "./clientes"
 import { PaymentMethodsPage } from "./cobros"
+import { ReturnPolicyPage } from "./politica"
 import { DeliveriesPage } from "./config-entregas"
 import { ConfigFrame, ConfigHomePage, StoreDataPage } from "./configuracion"
 import { AccountSupportRoute, PROFILE_PATH, ProfilePage, SUPPORT_PATH } from "./cuenta"
@@ -222,6 +223,11 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/configuracion/medios-de-pago",
     component: inConfig(PaymentMethodsPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/configuracion/cambios-y-devoluciones",
+    component: inConfig(ReturnPolicyPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

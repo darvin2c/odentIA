@@ -29,6 +29,8 @@ export interface AgentSettings {
   offerGift: boolean
   offerSecond: boolean
   handoffUpset: boolean
+  /** «Es un reclamo, un cambio o una devolución»: marcada, una persona aprueba cada cambio. */
+  handoffReturns: boolean
   handoffOverCents: number | null
   teamHours: TeamHours | null
   afterHoursSells: boolean

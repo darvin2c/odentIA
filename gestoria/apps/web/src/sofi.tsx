@@ -772,7 +772,15 @@ function WhenToPerson({ overview }: { overview: SofiOverview }) {
       >
         <ul className="divide-y">
           <Line on title="La clienta pide hablar con una persona" detail="Siempre." />
-          <Line on title="Es un reclamo, un cambio o una devolución" detail="Siempre." />
+          <Line
+            on={settings.handoffReturns}
+            title="Es un reclamo, un cambio o una devolución"
+            detail={
+              settings.handoffReturns
+                ? "Sofi arma el cambio según tu política y te lo pasa para aprobarlo, sin dejar de contestar."
+                : "Sofi aprueba sola lo que está dentro de tu política y cuesta lo mismo; lo demás te lo pasa."
+            }
+          />
           <Line
             on
             title="Sofi no sabe la respuesta"
@@ -824,6 +832,7 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
   const form = useAppForm({
     defaultValues: {
       handoffUpset: settings.handoffUpset,
+      handoffReturns: settings.handoffReturns,
       overOn: settings.handoffOverCents !== null,
       over: moneyInput(settings.handoffOverCents, store.currency),
       hoursOn: hours !== null,
@@ -836,6 +845,7 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
       onSubmit: z
         .object({
           handoffUpset: z.boolean(),
+          handoffReturns: z.boolean(),
           overOn: z.boolean(),
           over: z.string(),
           hoursOn: z.boolean(),
@@ -860,6 +870,7 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
     onSubmit: async ({ value }) => {
       await save.mutateAsync({
         handoffUpset: value.handoffUpset,
+        handoffReturns: value.handoffReturns,
         handoffOverCents: value.overOn ? readMoney(value.over, store.currency) : null,
         teamHours: value.hoursOn ? { days: value.days, from: value.from, to: value.to } : null,
         afterHoursSells: value.afterHours === "vende",
@@ -887,11 +898,19 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
       {...surface}
       open
       title="Cuándo te pasa el chat"
-      description="Pedir una persona, un reclamo, un cambio o algo que no sabe: siempre te lo pasa."
+      description="Pedir una persona o algo que no sabe: siempre te lo pasa. Un reclamo, un cambio o una devolución te llegan como un tema, y Sofi sigue contestando lo demás."
       submitLabel="Guardar"
       onClose={onClose}
     >
       <FieldGroup className="gap-5">
+        <form.AppField name="handoffReturns">
+          {() => (
+            <ToggleField
+              label="Si es un reclamo, un cambio o una devolución"
+              description="Marcada, Sofi arma cada cambio según tu política y una persona lo aprueba. Desmarcada, Sofi aprueba sola lo que está dentro de tu política y cuesta lo mismo, y solo te pasa lo demás. Revisar lo que volvió y devolver dinero siempre lo hace una persona."
+            />
+          )}
+        </form.AppField>
         <form.AppField name="handoffUpset">
           {() => <ToggleField label="Si la clienta está molesta" />}
         </form.AppField>

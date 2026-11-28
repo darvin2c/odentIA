@@ -13,6 +13,9 @@ export type OrderStep =
   | "entregado"
   | "anulado"
   | "no_entregado"
+  /** Del cambio o la devolución con la política: el viaje que recoge y lo que ya volvió. */
+  | "por_recoger"
+  | "recogido"
 
 /** El camino normal, en orden. Las salidas («No se entregó», «Anulado») van aparte. */
 export const PATH: OrderStep[] = [
@@ -42,4 +45,6 @@ export const STEP: Record<
   entregado: { label: "Entregado", short: "Entregado", tone: "success" },
   anulado: { label: "Anulado", short: "Anulado", tone: "outline" },
   no_entregado: { label: "No se entregó", short: "No se entregó", tone: "warning" },
+  por_recoger: { label: "Por recoger", short: "Por recoger", tone: "soft" },
+  recogido: { label: "Recogido", short: "Recogido", tone: "success" },
 }

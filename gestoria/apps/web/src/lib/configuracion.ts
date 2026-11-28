@@ -2,6 +2,7 @@ import type { MyStore } from "./api"
 import type { SetupStep, SetupStepState } from "./inicio"
 import { STATUS_WORDS } from "./plan"
 import type { DeliveryCost, DeliveryType, PaymentCollection, PaymentTypeCode } from "./tienda"
+import { policySummary } from "./politica"
 import { money } from "./tienda"
 
 /**
@@ -20,6 +21,7 @@ export type ConfigSectionId =
   | "sofi"
   | "pagos"
   | "entregas"
+  | "politica"
   | "integraciones"
   | "equipo"
   | "avisos"
@@ -93,6 +95,14 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     needs: "configuracion",
     support: true,
   },
+  // La política de cambios y devoluciones (lienzo de Pedidos, tablero 11): Sofi la sigue.
+  politica: {
+    id: "politica",
+    label: "Cambios y devoluciones",
+    path: `${CONFIG_PATH}/cambios-y-devoluciones`,
+    needs: "configuracion",
+    support: false,
+  },
   // Su pantalla llega con su entrega (tablero 5): hasta entonces no se muestra (`INTEGRATIONS_READY`).
   integraciones: {
     id: "integraciones",
@@ -139,7 +149,10 @@ export const INTEGRATIONS_READY = false
 export const CONFIG_GROUPS: readonly ConfigGroup[] = [
   { label: "Resumen", items: [SECTIONS.falta] },
   { label: "Tu tienda", items: [SECTIONS.datos, SECTIONS.marca] },
-  { label: "Vender", items: [SECTIONS.sofi, SECTIONS.pagos, SECTIONS.entregas] },
+  {
+    label: "Vender",
+    items: [SECTIONS.sofi, SECTIONS.pagos, SECTIONS.entregas, SECTIONS.politica],
+  },
   { label: "Conexiones", items: INTEGRATIONS_READY ? [SECTIONS.integraciones] : [] },
   { label: "Tu equipo", items: [SECTIONS.equipo] },
   { label: "Para ti", items: [SECTIONS.avisos] },
@@ -259,6 +272,13 @@ export interface ConfigOverview {
     acceptsPayOnDelivery: boolean
   }[]
   slots: number
+  /** La política de cambios y devoluciones: la guardada o la recomendada (sin guardar). */
+  returnPolicy: {
+    saved: boolean
+    rubro: string
+    exchangeDays: number
+    refunds: "si" | "falla" | "no"
+  }
   team: {
     members: number
     invitations: number
@@ -576,6 +596,14 @@ export function configLines(
               : "Al día",
     pending: overview.deliveries.length === 0,
   }
+  const policy = overview.returnPolicy
+  lines.politica = {
+    id: "politica",
+    summary: policySummary(policy),
+    // No frena la venta: sin guardarla vale la recomendada, y lo dice.
+    status: policy.saved ? "La tuya" : "La recomendada",
+    pending: false,
+  }
   const { team } = overview
   lines.equipo = {
     id: "equipo",
@@ -764,6 +792,27 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     text: "Franjas de entrega",
     section: "entregas",
     terms: ["franja", "horario", "hora de entrega", "turno"],
+  },
+  {
+    text: "Política de cambios y devoluciones",
+    section: "politica",
+    terms: [
+      "cambio",
+      "cambios",
+      "devolución",
+      "devoluciones",
+      "plazo",
+      "garantía",
+      "falla",
+      "saldo a favor",
+      "reembolso",
+      "talla",
+    ],
+  },
+  {
+    text: "Quién paga el envío de vuelta",
+    section: "politica",
+    terms: ["envío", "recojo", "agencia", "devolver", "costo"],
   },
   {
     text: "Invitar a tu equipo",

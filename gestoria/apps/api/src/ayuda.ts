@@ -193,6 +193,24 @@ export const HELP_SCREENS = {
       "Recibir en el celular los avisos de lo que tu rol puede resolver (pagos por confirmar, chats, entregas), aunque gestorIA esté cerrada, y elegir cuáles.",
     terms: ["avisos", "notificaciones", "celular", "push", "instalar", "alertas"],
   },
+  politica: {
+    label: "Cambios y devoluciones",
+    path: "/configuracion/cambios-y-devoluciones",
+    opens: "configuracion",
+    purpose:
+      "La política de cambios y devoluciones de la tienda: plazos, condiciones, lo que no se cambia, cómo vuelve el dinero, quién paga el envío de vuelta y lo que Sofi dice con ella.",
+    terms: [
+      "cambios",
+      "devoluciones",
+      "política",
+      "plazo",
+      "garantía",
+      "falla",
+      "saldo a favor",
+      "reembolso",
+      "envío de vuelta",
+    ],
+  },
   plan: {
     label: "Plan y pagos",
     path: "/configuracion/plan",
@@ -302,8 +320,29 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo elijo cómo habla Sofi y qué puede ofrecer?",
         a: [
           "En Configuración, en Sofi, cada parte tiene su «Cambiar». En «Cómo habla» eliges su tono viendo un ejemplo de cada uno (cercana, amable y formal o directa), si trata de tú o de usted, los emojis y cómo se presenta. En «Qué ofrece» marcas lo que puede ofrecer para cerrar: envío gratis, un descuento, un regalo o una rebaja si lleva dos.",
-          "En «Cuándo te pasa el chat» eliges si te lo pasa cuando la clienta está molesta o cuando el pedido pasa de un monto, y el horario de tu equipo: fuera de él, Sofi dice cuándo le responden y tú decides si sigue vendiendo. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
+          "En «Cuándo te pasa el chat» eliges si te lo pasa cuando la clienta está molesta o cuando el pedido pasa de un monto, quién aprueba un cambio o una devolución, y el horario de tu equipo: fuera de él, Sofi dice cuándo le responden y tú decides si sigue vendiendo. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
           "Lo que no se elige: ofrece una sola vez, a cambio de pagar en 24 horas, nunca baja del mínimo de cada producto y con pago al recibir no hay oferta.",
+        ],
+        needs: "configuracion",
+        screen: "sofi",
+      },
+      {
+        id: "politica-de-cambios",
+        q: "¿Cómo pongo mi política de cambios y devoluciones?",
+        a: [
+          "En Configuración, en «Cambios y devoluciones». Viene con la recomendada para tu rubro: eliges si aceptas cambios y devoluciones de dinero, los plazos, la garantía si vino con falla, las condiciones (sin uso, con etiqueta o caja), lo que no se cambia, cómo vuelve el dinero, quién paga el envío de vuelta y qué ofrece Sofi si no hay stock. Todo se elige: no se escribe nada.",
+          "A la derecha, «Así lo dice Sofi» muestra con tres ejemplos lo que diría Sofi con lo que eliges, y si cada caso queda dentro o fuera. Al tocar «Guardar la política», Sofi la usa desde ya y la dice con esas palabras, también fuera de tu horario.",
+          "Revisar lo que volvió y devolver el dinero siempre lo hace una persona. Lo que vuelve dañado o en garantía no vuelve a tu stock.",
+        ],
+        needs: "configuracion",
+        screen: "politica",
+      },
+      {
+        id: "sofi-cambios",
+        q: "¿Sofi hace los cambios y devoluciones sola?",
+        a: [
+          "Sofi informa tu política y deja cada cambio o devolución armado según ella, como un tema para tu equipo, sin dejar de contestar lo demás. Un reclamo también te llega así.",
+          "En Configuración, en Sofi, «Cuándo te pasa el chat», la casilla «Si es un reclamo, un cambio o una devolución» viene marcada: una persona aprueba cada cambio. Si la desmarcas, Sofi aprueba sola lo que está dentro de tu política y cuesta lo mismo, y solo te pasa lo demás.",
         ],
         needs: "configuracion",
         screen: "sofi",
