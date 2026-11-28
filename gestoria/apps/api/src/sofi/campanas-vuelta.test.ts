@@ -13,7 +13,9 @@ import {
   conversation,
   conversationMessage,
   customerConsent,
+  customerFact,
   type Db,
+  metaRate,
   orderEvent,
   productLink,
   saleOrder,
@@ -39,6 +41,9 @@ const SERVER = "https://servidor.gestoria.test"
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 const RATE = 233_900
+/** La tarifa de utilidad: la del carrito, un aviso de su pedido. */
+const UTILITY = 99_800
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 let db: TestDb
 let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"]
@@ -312,7 +317,7 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
       sendState: "en_cola",
       sentAt: null,
       template: "sofi_carrito",
-      costMicros: RATE,
+      costMicros: UTILITY,
       conversationId: teresa.conversationId,
     })
     expect(brief!.reason).toMatch(
@@ -334,7 +339,7 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
     expect(message!.text).not.toMatch(/argos/i)
   })
 
-  it("«Lo que hizo» lo muestra escrito y en cola, nunca enviado; el presupuesto lo cuenta", async () => {
+  it("«Lo que hizo» lo muestra escrito y en cola, nunca enviado; el presupuesto lo reserva", async () => {
     const { status, json } = await view()
     expect(status).toBe(200)
     const did = (json.did as Json[]).find((d) => d.customerId === teresa.customerId)
@@ -344,13 +349,20 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
       sentAt: null,
       result: "en_cola",
     })
-    expect(json.rules.budget).toMatchObject({ totalCents: 3000, usedMicros: RATE })
+    // Lo escrito que espera salir queda reservado: lo usado es lo que salió (nada) más lo reservado.
+    expect(json.rules.budget).toMatchObject({
+      totalCents: 3000,
+      usedMicros: UTILITY,
+      spentMicros: 0,
+      reservedMicros: UTILITY,
+      unknownCost: 0,
+    })
     // Recibieron: 0 (no hay canal); en cola, 1.
     const stats = (json.campaigns as Json[]).find((c) => c.action === "carrito") as Json
     expect(stats.figures).toMatchObject({ received: 0, queued: 1, bought: 0, costMicros: 0 })
   })
 
-  it("el tope: con otro carrito esta semana ya no se le escribe", async () => {
+  it("el carrito es un aviso: otro carrito esta semana también se le recuerda; el tope no lo cuenta", async () => {
     const again = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
       createOrderIn(
         tx,
@@ -371,16 +383,14 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
       .update(saleOrder)
       .set({ createdAt: new Date(Date.now() - 3.5 * HOUR) })
       .where(eq(saleOrder.id, again.id))
-    expect((await vuelta()).written).toBe(0)
-    expect(await briefsOf(teresa.customerId)).toHaveLength(1)
-    const out = planOf((await view()).json, "carrito").out as Json[]
-    expect(out.find((o) => o.customerId === teresa.customerId)?.why).toBe(
-      "Tope: ya recibe «Carrito sin pagar» esta semana",
-    )
+    expect((await vuelta()).written).toBe(1)
+    const briefs = await briefsOf(teresa.customerId)
+    expect(briefs.map((b) => b.ref).sort()).toEqual([teresa.orderId, again.id].sort())
+    expect(briefs.every((b) => b.state === "escrito")).toBe(true)
   })
 
   it("la venta de la campaña: pagado dentro de los 7 días del mensaje, con su motivo", async () => {
-    const [brief] = await briefsOf(teresa.customerId)
+    const brief = (await briefsOf(teresa.customerId)).find((b) => b.ref === teresa.orderId)
     // Hoy no hay canal: el dueño de la base hace de aviso del canal.
     await db.ownerDb
       .update(argosBrief)
@@ -417,7 +427,13 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
       received: 1,
       bought: 1,
       soldCents: teresa.total,
-      costMicros: RATE,
+      costMicros: UTILITY,
+    })
+    // Pagó su pedido después del mensaje: el encargo se cierra, con su motivo.
+    await vuelta()
+    expect((await briefsOf(teresa.customerId)).find((b) => b.id === brief!.id)).toMatchObject({
+      state: "cerrado",
+      endReason: "Pagó su pedido",
     })
     expect(stats.detail[0]).toMatchObject({ customerId: teresa.customerId, result: "compro" })
     // Si el mensaje fue hace más de 7 días, no es venta de la campaña.
@@ -437,12 +453,12 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
   it("la ficha dice lo que Argos le encargó y la semana; el costo de hoy, solo a quien ve Reportes", async () => {
     const lucia = (await call("lucia", "GET", `${base}/clientes/${teresa.customerId}`)).json
       .customer
-    expect(lucia.campaigns.items[0]).toMatchObject({
+    expect((lucia.campaigns.items as Json[]).find((i) => i.result === "compro")).toMatchObject({
       action: "carrito",
       title: "Carrito sin pagar",
-      result: "compro",
     })
-    expect(lucia.campaigns.week).toEqual({ written: 1, cap: 1 })
+    // El carrito es un aviso de su pedido: no cuenta en el tope de la semana.
+    expect(lucia.campaigns.week).toEqual({ written: 0, cap: 1 })
     expect(lucia.campaigns.costToday).toBeNull()
     expect(JSON.stringify(lucia.campaigns)).not.toMatch(/costMicros|budget/)
     const rosa = (await call("rosa", "GET", `${base}/clientes/${teresa.customerId}`)).json.customer
@@ -451,20 +467,20 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
 })
 
 describe("a quién nunca", () => {
-  it("nunca a quien pidió la baja ni a quien no aceptó: ni encargo ni mensaje", async () => {
+  it("nunca a quien pidió la baja; el carrito, un aviso, no pide el permiso de promociones", async () => {
     const jorge = await withCart("Jorge Salinas", { consent: "baja" })
     const paola = await withCart("Paola Chávez", { consent: null })
     const nora = await withCart("Nora Ruiz", { consent: "no" })
     await vuelta()
-    for (const c of [jorge, paola, nora]) {
-      expect(await briefsOf(c.customerId)).toHaveLength(0)
-      expect(await messagesOf(c.conversationId)).toHaveLength(0)
-    }
+    expect(await briefsOf(jorge.customerId)).toHaveLength(0)
+    expect(await messagesOf(jorge.conversationId)).toHaveLength(0)
+    for (const c of [paola, nora])
+      expect((await briefsOf(c.customerId))[0]).toMatchObject({
+        action: "carrito",
+        state: "escrito",
+      })
     const out = planOf((await view()).json, "carrito").out as Json[]
-    const why = (id: string) => out.find((o) => o.customerId === id)?.why
-    expect(why(jorge.customerId)).toBe("Pidió que no le escriban")
-    expect(why(paola.customerId)).toBe("No aceptó promociones todavía")
-    expect(why(nora.customerId)).toBe("No aceptó promociones todavía")
+    expect(out.find((o) => o.customerId === jorge.customerId)?.why).toBe("Pidió que no le escriban")
   })
 
   it("ni a quien tiene un reclamo abierto (su chat espera a una persona)", async () => {
@@ -476,6 +492,66 @@ describe("a quién nunca", () => {
     await vuelta()
     expect(await briefsOf(ines.customerId)).toHaveLength(0)
   })
+
+  it("ni si el reclamo está en otro chat suyo sin pedido, enlazado por su permiso o por un dato", async () => {
+    /** Otro chat de ella, sin pedido, que espera a una persona. */
+    const otherChat = async (name: string) => {
+      const [conv] = await db.ownerDb
+        .insert(conversation)
+        .values({
+          storeId,
+          channel: "whatsapp",
+          customerName: name,
+          createdBy: "canal",
+          handler: "persona",
+          waitingReason: "Un reclamo",
+        })
+        .returning({ id: conversation.id })
+      const [said] = await db.ownerDb
+        .insert(conversationMessage)
+        .values({
+          storeId,
+          conversationId: conv!.id,
+          author: "cliente",
+          text: "Me llegó roto, vivo en Surco",
+          actorUserId: "canal",
+        })
+        .returning({ id: conversationMessage.id })
+      return { conversationId: conv!.id, messageId: said!.id }
+    }
+    const rosario = await withCart("Rosario Mendoza")
+    const a = await otherChat("Rosario")
+    await db.ownerDb.insert(customerConsent).values({
+      storeId,
+      customerId: rosario.customerId,
+      conversationId: a.conversationId,
+      channel: "whatsapp",
+      state: "si",
+      messageId: a.messageId,
+      quote: "Me llegó roto, vivo en Surco",
+      actorUserId: SOFI_ACTOR,
+    })
+    const julia = await withCart("Julia Campos")
+    const b = await otherChat("Julia")
+    await db.ownerDb.insert(customerFact).values({
+      storeId,
+      customerId: julia.customerId,
+      key: "distrito",
+      value: "Surco",
+      source: "chat",
+      messageId: b.messageId,
+      quote: "vivo en Surco",
+      actorUserId: ARGOS_ACTOR,
+    })
+    await vuelta()
+    expect(await briefsOf(rosario.customerId)).toHaveLength(0)
+    expect(await briefsOf(julia.customerId)).toHaveLength(0)
+    const out = planOf((await view()).json, "carrito").out as Json[]
+    for (const c of [rosario, julia])
+      expect(out.find((o) => o.customerId === c.customerId)?.why).toBe(
+        "Tiene un reclamo abierto: espera a una persona",
+      )
+  })
 })
 
 describe("el presupuesto, el permiso y el horario", () => {
@@ -486,8 +562,9 @@ describe("el presupuesto, el permiso y el horario", () => {
     await vuelta()
     expect((await briefsOf(lorena.customerId))[0]).toMatchObject({
       state: "espera_presupuesto",
+      waitsFor: "presupuesto",
       messageId: null,
-      costMicros: RATE,
+      costMicros: UTILITY,
     })
     expect(await messagesOf(lorena.conversationId)).toHaveLength(0)
     expect((await briefsOf(rocio.customerId))[0]).toMatchObject({
@@ -551,6 +628,120 @@ describe("el presupuesto, el permiso y el horario", () => {
     await call("rosa", "PATCH", `${base}/argos/campanas/carrito`, { mode: "solo" })
   })
 
+  it("el sí del permiso no se salta el presupuesto: queda esperando su sí", async () => {
+    await call("rosa", "PATCH", `${base}/argos/campanas/carrito`, { mode: "permiso" })
+    expect((await reglas({ metaBudgetCents: 0 })).status).toBe(200)
+    const pilar = await withCart("Pilar Soto")
+    await vuelta()
+    const [waiting] = await briefsOf(pilar.customerId)
+    expect(waiting).toMatchObject({ state: "espera_permiso", waitsFor: "permiso" })
+    expect((await call("rosa", "POST", `${base}/argos/encargos/${waiting!.id}/si`)).status).toBe(
+      200,
+    )
+    await vuelta()
+    // Con el permiso dado, el presupuesto del mes (S/ 0) no alcanza: espera el otro sí.
+    expect((await briefsOf(pilar.customerId))[0]).toMatchObject({
+      state: "espera_presupuesto",
+      waitsFor: "presupuesto",
+      messageId: null,
+      decidedBy: "u-rosa",
+    })
+    expect(await messagesOf(pilar.conversationId)).toHaveLength(0)
+    // El sí del presupuesto: sale en la vuelta siguiente.
+    expect((await call("mario", "POST", `${base}/argos/encargos/${waiting!.id}/si`)).status).toBe(
+      200,
+    )
+    await vuelta()
+    expect((await briefsOf(pilar.customerId))[0]).toMatchObject({
+      state: "escrito",
+      decidedBy: "u-mario",
+    })
+    await call("rosa", "PATCH", `${base}/argos/campanas/carrito`, { mode: "solo" })
+    expect((await reglas()).status).toBe(200)
+  })
+
+  it("sin tarifa, nunca sale sin el sí del presupuesto; con el sí, queda sin costo sabido", async () => {
+    const [utility] = await db.ownerDb
+      .delete(metaRate)
+      .where(and(eq(metaRate.country, "PE"), eq(metaRate.category, "utility")))
+      .returning()
+    try {
+      const sonia = await withCart("Sonia Paz")
+      await vuelta()
+      const [brief] = await briefsOf(sonia.customerId)
+      expect(brief).toMatchObject({ state: "espera_presupuesto", costMicros: null })
+      expect((await call("rosa", "POST", `${base}/argos/encargos/${brief!.id}/si`)).status).toBe(
+        200,
+      )
+      await vuelta()
+      expect((await briefsOf(sonia.customerId))[0]).toMatchObject({
+        state: "escrito",
+        costMicros: null,
+      })
+      // Lo reservado no lo suma (no se sabe), pero lo dice aparte.
+      const budget = (await view()).json.rules.budget as Json
+      expect(budget.unknownCost).toBe(1)
+      const did = ((await view()).json.did as Json[]).find((d) => d.briefId === brief!.id)
+      expect(did?.costMicros).toBeNull()
+    } finally {
+      await db.ownerDb.insert(metaRate).values(utility!)
+    }
+  })
+
+  it("«Quitar» no pierde contra la vuelta: si cambió mientras la vuelta lo leía, queda como lo dejó la persona", async () => {
+    expect((await reglas({ metaBudgetCents: 0 })).status).toBe(200)
+    const olga = await withCart("Olga Rivas")
+    await vuelta()
+    const [brief] = await briefsOf(olga.customerId)
+    expect(brief!.state).toBe("espera_presupuesto")
+    // Una persona toma la fila; la vuelta, que leyó «espera_presupuesto», llega a cambiarla y
+    // espera; la persona la quita y termina; recién entonces sigue la vuelta.
+    let locked!: () => void
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve
+    })
+    let release!: () => void
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const person = withPerson(
+      db.appDb,
+      { userId: "u-rosa", email: "rosa@calzados.test", storeId },
+      async (tx) => {
+        await tx.execute(sql`select id from argos_brief where id = ${brief!.id} for update`)
+        locked()
+        await released
+        const at = new Date()
+        await tx
+          .update(argosBrief)
+          .set({ state: "descartado", decidedBy: "u-rosa", decidedAt: at, updatedAt: at })
+          .where(eq(argosBrief.id, brief!.id))
+      },
+    )
+    await isLocked
+    const run = vuelta()
+    let waited = false
+    for (let i = 0; i < 100 && !waited; i += 1) {
+      const [row] = await db.ownerDb.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock'`,
+      )
+      waited = Number(row?.n ?? 0) > 0
+      if (!waited) await sleep(100)
+    }
+    expect(waited).toBe(true)
+    release()
+    await person
+    await run
+    expect((await briefsOf(olga.customerId))[0]).toMatchObject({
+      state: "descartado",
+      decidedBy: "u-rosa",
+    })
+    // Y no vuelve: la quitó una persona.
+    await vuelta()
+    expect((await briefsOf(olga.customerId))[0]!.state).toBe("descartado")
+    expect((await reglas()).status).toBe(200)
+  })
+
   it("«Pausar»: no se planea; fuera del horario se planea pero no se escribe; quitarla no vuelve", async () => {
     await call("rosa", "PATCH", `${base}/argos/campanas/carrito`, { mode: "pausa" })
     const daniela = await withCart("Daniela Cruz")
@@ -601,10 +792,14 @@ describe("el presupuesto, el permiso y el horario", () => {
     const [a] = await briefsOf(vencida.customerId)
     const [b] = await briefsOf(baja.customerId)
     expect([a!.state, b!.state]).toEqual(["escrito", "escrito"])
+    const reserved = async () => Number((await view()).json.rules.budget.reservedMicros)
+    const before = await reserved()
     await db.ownerDb
       .update(argosBrief)
       .set({ deadlineAt: new Date(Date.now() - 60_000) })
       .where(eq(argosBrief.id, a!.id))
+    // Lo que venció sin salir libera su reserva, aunque la vuelta todavía no lo cierre.
+    expect(await reserved()).toBe(before - UTILITY)
     const [said] = await db.ownerDb
       .insert(conversationMessage)
       .values({
@@ -627,8 +822,39 @@ describe("el presupuesto, el permiso y el horario", () => {
     })
     const run = await vuelta()
     expect(run.closed).toBe(2)
-    expect((await briefsOf(vencida.customerId))[0]!.state).toBe("cerrado")
-    expect((await briefsOf(baja.customerId))[0]!.state).toBe("cerrado")
+    expect((await briefsOf(vencida.customerId))[0]).toMatchObject({
+      state: "cerrado",
+      endReason: "Venció el plazo",
+    })
+    expect((await briefsOf(baja.customerId))[0]).toMatchObject({
+      state: "cerrado",
+      endReason: "Pidió que no le escriban",
+    })
+  })
+
+  it("con Sofi apagada, lo planeado o esperando pasa a descartado, con su motivo", async () => {
+    expect((await reglas({ metaBudgetCents: 0 })).status).toBe(200)
+    const elsa = await withCart("Elsa Núñez")
+    await vuelta()
+    expect((await briefsOf(elsa.customerId))[0]!.state).toBe("espera_presupuesto")
+    await db.ownerDb
+      .update(storeAgent)
+      .set({ enabled: false })
+      .where(eq(storeAgent.storeId, storeId))
+    try {
+      await runArgos(db.ownerDb, db.appDb)
+      expect((await briefsOf(elsa.customerId))[0]).toMatchObject({
+        state: "descartado",
+        endReason: "Sofi está apagada",
+        decidedBy: null,
+      })
+    } finally {
+      await db.ownerDb
+        .update(storeAgent)
+        .set({ enabled: true })
+        .where(eq(storeAgent.storeId, storeId))
+      expect((await reglas()).status).toBe(200)
+    }
   })
 })
 
@@ -749,6 +975,43 @@ describe("las reglas de la base", () => {
           .where(eq(argosBrief.id, brief!.id)),
       ),
     ).rejects.toThrow()
+    // Una persona decide a su nombre, pero no cambia de paso el motivo, la oferta, el plazo ni el
+    // costo (el disparador de `0058`); solo el estado, quién y cuándo.
+    for (const extra of [
+      { reason: "otro motivo" },
+      { offer: { text: "otra oferta", priceCents: 1 } },
+      { deadlineAt: new Date(Date.now() + 30 * DAY) },
+      { costMicros: 0 },
+    ])
+      await expect(
+        someone("u-rosa", (tx) =>
+          tx
+            .update(argosBrief)
+            .set({
+              state: "planeado",
+              decidedBy: "u-rosa",
+              decidedAt: now,
+              updatedAt: now,
+              ...extra,
+            })
+            .where(eq(argosBrief.id, brief!.id)),
+        ),
+      ).rejects.toThrow()
+    expect((await briefsOf(lorena.customerId))[0]).toMatchObject({
+      state: "espera_presupuesto",
+      reason: brief!.reason,
+      decidedBy: null,
+    })
+    await someone("u-rosa", (tx) =>
+      tx
+        .update(argosBrief)
+        .set({ state: "planeado", decidedBy: "u-rosa", decidedAt: now, updatedAt: now })
+        .where(eq(argosBrief.id, brief!.id)),
+    )
+    expect((await briefsOf(lorena.customerId))[0]).toMatchObject({
+      state: "planeado",
+      decidedBy: "u-rosa",
+    })
     // Argos no cambia las reglas que pone una persona.
     await expect(
       withAgent(db.appDb, ARGOS_ACTOR, storeId, (tx) =>

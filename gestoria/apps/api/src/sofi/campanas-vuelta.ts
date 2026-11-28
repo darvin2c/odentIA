@@ -2,6 +2,7 @@ import {
   type ArgosAction,
   type ArgosActionMode,
   type ArgosBriefState,
+  type ArgosOffer,
   argosActionSetting,
   argosBrief,
   argosSettings,
@@ -13,12 +14,13 @@ import {
   productLink,
   productPromotion,
   store,
+  storeAgent,
 } from "@gestoria/db"
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import { agentStopIn } from "../acuerdo.js"
 import { ARGOS_ACTOR } from "../agente.js"
 import { profilesIn } from "../clientas-grupos.js"
-import { dayIn, startOfDay, storeClockIn } from "../hora.js"
+import { addDays, dayIn, startOfDay, storeClockIn } from "../hora.js"
 import { pad, variantPrices } from "../pedidos.js"
 import { lastConsentIn, measureCatalogIn, type ProfileChannel } from "../perfil.js"
 import { autoUnitCents, floorUnitCents } from "../precio.js"
@@ -34,15 +36,20 @@ import {
   type HeldBrief,
   MATCH_FROM_DAYS,
   mondayOf,
+  offeredOf,
   type PlanInput,
   planCampaigns,
+  REOFFER_DAYS,
+  type RecentOffers,
 } from "./campanas.js"
 import {
   marketingRateIn,
   minorToMicros,
   monthBudgetCents,
   monthOf,
-  monthUsedMicrosIn,
+  monthUseIn,
+  paidAfterBriefSql,
+  utilityRateIn,
 } from "./campanas-dinero.js"
 import { BOUGHT_STATES } from "./sofi.js"
 
@@ -52,11 +59,20 @@ import { BOUGHT_STATES } from "./sofi.js"
  * cuentas fijas), guarda cada encargo (planeado, o esperando el permiso o el presupuesto) y, dentro
  * del horario de la tienda, escribe el primer mensaje de los que salen: el texto fijo de la campaña
  * como de Sofi, sin enviarse (no hay canal todavía: `delivery = 'sin_enviar'`, plantilla pasadas
- * 24 horas), y el encargo queda «escrito» y «en cola». Nada dice «enviado». Cierra lo que venció y
- * lo de quien pidió la baja; descarta lo que dejó de cumplir antes de escribirse.
+ * 24 horas), y el encargo queda «escrito» y «en cola». Nada dice «enviado». Cierra lo que venció,
+ * lo de quien pidió la baja y lo de quien ya pagó un pedido en esa conversación; descarta lo que dejó
+ * de cumplir antes de escribirse y, con Sofi apagada, todo lo que no se escribió.
  *
  * Lo que decide una persona (el sí, quitar a una clienta) lo guarda la API (`argos-vista.ts`) y la
- * base lo permite solo así (`0055_reglas_argos_hace_el_marketing.sql`).
+ * base lo permite solo así (`0055_reglas_argos_hace_el_marketing.sql` y el disparador de `0058`).
+ * La vuelta y una persona pueden tocar el mismo encargo a la vez: cada cambio de estado de la vuelta
+ * lleva `where state = <el que leyó>` y, si cambió, lo deja como lo dejó la persona.
+ *
+ * PARA CUANDO LLEGUE LA BANDEJA (el envío de verdad): la plantilla y el costo guardados aquí son de
+ * la hora en que se ESCRIBIÓ. Al enviar se vuelven a decidir con la hora de envío (24 horas desde su
+ * último mensaje en ese momento, `messageCostMicros` con la tarifa vigente ese día): un mensaje que
+ * se escribió gratis puede salir pasadas las 24 horas y necesitar plantilla, y uno con plantilla
+ * puede salir como respuesta. Nunca se envía con lo calculado al escribir.
  */
 
 const DAY_MS = 86_400_000
@@ -120,21 +136,29 @@ export async function actionModesIn(
   return modes
 }
 
-/** El presupuesto del mes de la tienda y lo usado, en millonésimas. */
+/**
+ * El presupuesto del mes de la tienda y lo usado, en millonésimas: lo que salió más lo reservado (lo
+ * escrito en cola que todavía puede salir). Lo que vence sin salir libera su reserva.
+ */
 export async function budgetNowIn(
   tx: Db,
   storeId: string,
   clock: { timeZone: string; today: string },
   currency: string,
+  now: Date,
   settings?: ArgosSettingsRow,
 ) {
   const s = settings ?? (await argosSettingsIn(tx, storeId))
   const totalCents = monthBudgetCents(s, clock.today)
+  const use = await monthUseIn(tx, storeId, clock, now)
   return {
     month: monthOf(clock.today),
     totalCents,
     totalMicros: minorToMicros(totalCents, currency),
-    usedMicros: await monthUsedMicrosIn(tx, storeId, clock),
+    spentMicros: use.spentMicros,
+    reservedMicros: use.reservedMicros,
+    usedMicros: use.spentMicros + use.reservedMicros,
+    unknownCost: use.unknownCost,
   }
 }
 
@@ -164,8 +188,11 @@ async function shopIn(tx: Db, storeId: string): Promise<Shop> {
 }
 
 /**
- * Las conversaciones de verdad de cada familia donde quien escribe es ella: todos los pedidos con
- * ficha de ese chat son de la familia (`ownConversationsIn` de `perfil.ts`, para toda la tienda).
+ * Las conversaciones de verdad de cada familia donde quien escribe es ella: las enlazadas a sus
+ * fichas por un pedido, por su permiso (`customer_consent`) o por un dato suyo
+ * (`customer_fact.message_id`), si todo lo enlazado a ese chat es de la familia. Así se ve también
+ * el reclamo abierto en un chat suyo sin pedido. Un chat sin nada de eso no se le une: nunca por el
+ * teléfono (ADR 0223).
  */
 async function ownConversationsByRoot(tx: Db, storeId: string) {
   const rows = await tx.execute<{
@@ -175,12 +202,23 @@ async function ownConversationsByRoot(tx: Db, storeId: string) {
     handler: string
     last_customer_at: Date | string | null
   }>(sql`
+    with linked as (
+      select o.conversation_id as id, o.customer_id from sale_order o
+      where o.store_id = ${storeId} and o.conversation_id is not null and o.customer_id is not null
+      union all
+      select k.conversation_id, k.customer_id from customer_consent k
+      where k.store_id = ${storeId} and k.conversation_id is not null and k.customer_id is not null
+      union all
+      select m.conversation_id, f.customer_id from customer_fact f
+      join conversation_message m on m.id = f.message_id
+      where f.store_id = ${storeId}
+    )
     select (array_agg(coalesce(c.merged_into, c.id)))[1] as root, v.id, v.channel, v.handler,
       v.last_customer_at
-    from sale_order o
-    join customer c on c.id = o.customer_id
-    join conversation v on v.id = o.conversation_id
-    where o.store_id = ${storeId} and v.channel <> 'prueba'
+    from linked l
+    join customer c on c.id = l.customer_id
+    join conversation v on v.id = l.id
+    where v.store_id = ${storeId} and v.channel <> 'prueba'
     group by v.id, v.channel, v.handler, v.last_customer_at
     having count(distinct coalesce(c.merged_into, c.id)) = 1`)
   return Map.groupBy(
@@ -307,6 +345,25 @@ async function cartsByRoot(tx: Db, storeId: string, now: Date) {
   )
 }
 
+/**
+ * Las familias cuyo último pedido se entregó con una forma de entrega que deja ceder su envío entero
+ * del margen: activa y con rebaja máxima de al menos lo que costó ese envío (`precio.ts`).
+ */
+async function freeDeliveryOkIn(tx: Db, storeId: string): Promise<Set<string>> {
+  const rows = await tx.execute<{ root: string; ok: boolean }>(sql`
+    select distinct on (coalesce(c.merged_into, c.id)) coalesce(c.merged_into, c.id) as root,
+      (d.id is not null and d.is_active and o.delivery_list_cents > 0
+        and d.max_discount_cents is not null
+        and d.max_discount_cents >= o.delivery_list_cents) as ok
+    from sale_order o
+    join customer c on c.id = o.customer_id
+    left join store_delivery_method d on d.id = o.delivery_method_id and d.store_id = o.store_id
+    where o.store_id = ${storeId} and o.test = false and o.exchange_of_id is null
+      and o.state in (${bought()})
+    order by coalesce(c.merged_into, c.id), o.created_at desc`)
+  return new Set([...rows].filter((r) => r.ok).map((r) => r.root))
+}
+
 /** Las familias con un pedido en camino. */
 async function onTheWayIn(tx: Db, storeId: string): Promise<Set<string>> {
   const rows = await tx.execute<{ root: string }>(sql`
@@ -337,6 +394,13 @@ async function productsIn(
   if (rows.length === 0) return []
   const prices = await variantPrices(tx, storeId, today)
   const variantsBy = Map.groupBy(prices, (v) => v.productId)
+  // Mañana, con sus promociones: el precio del adelanto VIP.
+  const tomorrow = new Map(
+    (await variantPrices(tx, storeId, addDays(today, 1))).map((v) => [
+      v.id,
+      autoUnitCents(v.pricing, 1),
+    ]),
+  )
   const links = await tx
     .select({ a: productLink.productA, b: productLink.productB })
     .from(productLink)
@@ -377,6 +441,7 @@ async function productsIn(
           autoCents: auto,
           floorCents: floorUnitCents(auto, v.pricing.minPriceCents),
           minPriceCents: v.pricing.minPriceCents,
+          tomorrowCents: tomorrow.get(v.id) ?? auto,
         }
       }),
       matches: (matches.get(p.id) ?? []).sort(),
@@ -395,8 +460,10 @@ interface BriefRow {
   ref: string
   state: ArgosBriefState
   decidedBy: string | null
+  waitsFor: "permiso" | "presupuesto" | null
   removed: boolean
   writtenAt: Date | null
+  offer: ArgosOffer
 }
 
 async function briefsIn(tx: Db, storeId: string): Promise<BriefRow[]> {
@@ -408,11 +475,13 @@ async function briefsIn(tx: Db, storeId: string): Promise<BriefRow[]> {
     ref: string
     state: ArgosBriefState
     decided_by: string | null
+    waits_for: "permiso" | "presupuesto" | null
     removed: boolean
     written_at: Date | string | null
+    offer: ArgosOffer
   }>(sql`
     select b.id, b.customer_id, coalesce(c.merged_into, c.id) as root, b.action, b.ref, b.state,
-      b.decided_by,
+      b.decided_by, b.waits_for, b.offer,
       (b.state = 'descartado' and b.decided_at is not null and b.decided_at = b.updated_at)
         as removed,
       m.created_at as written_at
@@ -428,14 +497,17 @@ async function briefsIn(tx: Db, storeId: string): Promise<BriefRow[]> {
     ref: r.ref,
     state: r.state,
     decidedBy: r.decided_by,
+    waitsFor: r.waits_for,
     removed: Boolean(r.removed),
     writtenAt: r.written_at ? new Date(r.written_at) : null,
+    offer: r.offer,
   }))
 }
 
 function historyOf(
   briefs: BriefRow[],
   clock: { timeZone: string; today: string },
+  now: Date,
 ): CampaignHistory {
   const weekFrom = startOfDay(clock.timeZone, mondayOf(clock.today)).getTime()
   const monthFrom = startOfDay(clock.timeZone, monthOf(clock.today)).getTime()
@@ -445,13 +517,30 @@ function historyOf(
     written: new Set(),
     removed: new Set(),
     held: new Map(),
+    offered: new Map(),
   }
+  const offeredFrom = now.getTime() - REOFFER_DAYS * DAY_MS
   const written = briefs
     .filter((b) => b.writtenAt)
     .sort((a, b) => a.writtenAt!.getTime() - b.writtenAt!.getTime())
   for (const b of written) {
     history.written.add(briefKey(b.root, b.action, b.ref))
     const at = b.writtenAt!.getTime()
+    if (at >= offeredFrom) {
+      const what = offeredOf(b.offer)
+      // Lo escrito antes de que el encargo guardara su promoción: la de su referencia.
+      const promotionId =
+        what.promotionId ?? (b.action === "vip" || b.action === "liquidacion" ? b.ref : null)
+      const list: RecentOffers = history.offered.get(b.root) ?? {
+        products: new Set(),
+        promotions: new Set(),
+      }
+      if (what.productId) list.products.add(what.productId)
+      if (promotionId) list.promotions.add(promotionId)
+      history.offered.set(b.root, list)
+    }
+    // El carrito es un aviso de su pedido: no cuenta en el tope.
+    if (b.action === "carrito") continue
     if (at >= weekFrom)
       history.weekWritten.set(b.root, [...(history.weekWritten.get(b.root) ?? []), b.action])
     if (at >= monthFrom)
@@ -463,7 +552,9 @@ function historyOf(
     if (b.state === "planeado" || b.state === "espera_permiso" || b.state === "espera_presupuesto")
       history.held.set(key, {
         state: b.state,
-        approved: b.state === "planeado" && b.decidedBy !== null,
+        permitted: b.decidedBy !== null,
+        // El sí que se dio mientras esperaba el presupuesto (o el costo sin tarifa).
+        budgetOk: b.state === "planeado" && b.decidedBy !== null && b.waitsFor === "presupuesto",
       } satisfies HeldBrief)
   }
   return history
@@ -476,7 +567,7 @@ export async function campaignInputIn(tx: Db, storeId: string, now: Date): Promi
   const clock = await storeClockIn(tx, storeId, now)
   const shop = await shopIn(tx, storeId)
   const settings = await argosSettingsIn(tx, storeId)
-  const budget = await budgetNowIn(tx, storeId, clock, shop.currency, settings)
+  const budget = await budgetNowIn(tx, storeId, clock, shop.currency, now, settings)
   const rules: CampaignRules = {
     modes: await actionModesIn(tx, storeId),
     weekCap: settings.weekCap,
@@ -508,6 +599,7 @@ export async function campaignInputIn(tx: Db, storeId: string, now: Date): Promi
   const purchases = await purchasesByRoot(tx, storeId, clock.timeZone, catalog.indexOf)
   const carts = await cartsByRoot(tx, storeId, now)
   const onTheWay = await onTheWayIn(tx, storeId)
+  const freeDelivery = await freeDeliveryOkIn(tx, storeId)
   const customers: CampaignCustomer[] = []
   for (const head of heads) {
     const profile = profiles.get(head.id)
@@ -530,6 +622,7 @@ export async function campaignInputIn(tx: Db, storeId: string, now: Date): Promi
         : null,
       waitingPerson: convs.some((c) => c.handler === "persona"),
       onTheWay: onTheWay.has(head.id),
+      freeDeliveryOk: freeDelivery.has(head.id),
       birthday: birthdays.get(head.id) ?? null,
       purchases: purchases.get(head.id) ?? [],
       cart: carts.get(head.id) ?? null,
@@ -545,8 +638,9 @@ export async function campaignInputIn(tx: Db, storeId: string, now: Date): Promi
     customers,
     products: await productsIn(tx, storeId, clock.today, catalog.indexOf),
     rules,
-    history: historyOf(await briefsIn(tx, storeId), clock),
+    history: historyOf(await briefsIn(tx, storeId), clock, now),
     rateMicros: await marketingRateIn(tx, shop.country, shop.currency, clock.today),
+    utilityRateMicros: await utilityRateIn(tx, shop.country, shop.currency, clock.today),
   }
 }
 
@@ -565,12 +659,33 @@ export interface CampaignRun {
   discarded: number
 }
 
+const OPEN_STATES: ArgosBriefState[] = ["planeado", "espera_permiso", "espera_presupuesto"]
+
+/** Con Sofi apagada nadie escribe: lo planeado o esperando se descarta, con su motivo. */
+async function discardAllIn(tx: Db, storeId: string, now: Date): Promise<number> {
+  const rows = await tx
+    .update(argosBrief)
+    .set({ state: "descartado", endReason: "Sofi está apagada", updatedAt: now })
+    .where(and(eq(argosBrief.storeId, storeId), inArray(argosBrief.state, OPEN_STATES)))
+    .returning({ id: argosBrief.id })
+  return rows.length
+}
+
 /**
  * La vuelta de las campañas de una tienda, dentro de la transacción de Argos (`withAgent`). Con
- * Sofi detenida por la administración, nada.
+ * Sofi detenida por la administración, nada; con Sofi apagada, descarta lo que no se escribió.
  */
 export async function runCampaignsIn(tx: Db, storeId: string, now: Date): Promise<CampaignRun> {
   const run: CampaignRun = { planned: 0, written: 0, closed: 0, discarded: 0 }
+  const [agent] = await tx
+    .select({ enabled: storeAgent.enabled })
+    .from(storeAgent)
+    .where(eq(storeAgent.storeId, storeId))
+  if (!agent?.enabled) {
+    run.discarded = await discardAllIn(tx, storeId, now)
+    run.closed = await closeBriefsIn(tx, storeId, now)
+    return run
+  }
   if (await agentStopIn(tx, storeId)) return run
   const { input, plan } = await campaignPlanIn(tx, storeId, now)
   const existing = new Map(
@@ -590,7 +705,15 @@ export async function runCampaignsIn(tx: Db, storeId: string, now: Date): Promis
         deadlineAt: r.deadlineAt,
         dont: r.dont,
         template: r.template,
-        costMicros: r.costMicros ?? 0,
+        // Null: sin tarifa, el costo no se sabe (sale solo con el sí del presupuesto).
+        costMicros: r.costMicros,
+        // Por qué espera: así la vuelta siguiente sabe si el sí que le den es el del presupuesto.
+        ...(state === "espera_permiso"
+          ? { waitsFor: "permiso" as const }
+          : state === "espera_presupuesto"
+            ? { waitsFor: "presupuesto" as const }
+            : {}),
+        endReason: null,
         updatedAt: now,
       }
       const had = existing.get(r.key)
@@ -609,20 +732,23 @@ export async function runCampaignsIn(tx: Db, storeId: string, now: Date): Promis
           })
           .returning({ id: argosBrief.id })
         id = row!.id
-      } else if (
-        had.state === "planeado" ||
-        had.state === "espera_permiso" ||
-        had.state === "espera_presupuesto" ||
-        (had.state === "descartado" && !had.removed)
-      ) {
+      } else if (OPEN_STATES.includes(had.state) || (had.state === "descartado" && !had.removed)) {
         id = had.id
-        await tx
+        // Solo si sigue como se leyó: si una persona le dio el sí o la quitó mientras tanto, queda
+        // como lo dejó ella (y su fila queda tomada hasta el final de la vuelta).
+        const changed = await tx
           .update(argosBrief)
           .set({ ...values, state })
-          .where(eq(argosBrief.id, had.id))
+          .where(and(eq(argosBrief.id, had.id), eq(argosBrief.state, had.state)))
+          .returning({ id: argosBrief.id })
+        if (changed.length === 0) continue
       } else continue
       run.planned += 1
       if (state !== "planeado" || !plan.inHours || r.writeOn > input.today) continue
+      // Se toma la fila antes de escribir: si ya no está planeado, no se escribe nada.
+      const [still] = await tx.execute<{ id: string }>(sql`
+        select id from argos_brief where id = ${id} and state = 'planeado' for update`)
+      if (!still) continue
       const [message] = await tx
         .insert(conversationMessage)
         .values({
@@ -643,32 +769,40 @@ export async function runCampaignsIn(tx: Db, storeId: string, now: Date): Promis
       await tx
         .update(argosBrief)
         .set({ state: "escrito", messageId: message.id, sendState: "en_cola", updatedAt: now })
-        .where(eq(argosBrief.id, id))
+        .where(and(eq(argosBrief.id, id), eq(argosBrief.state, "planeado")))
       run.written += 1
     }
   // Lo planeado o esperando que ya no le toca (pagó el carrito, pidió la baja, le ganó otra
   // campaña): se descarta. Lo que una persona aprobó también, si dejó de cumplir.
   for (const [key, b] of existing) {
     if (kept.has(key)) continue
-    if (b.state !== "planeado" && b.state !== "espera_permiso" && b.state !== "espera_presupuesto")
-      continue
-    await tx
+    if (!OPEN_STATES.includes(b.state)) continue
+    const changed = await tx
       .update(argosBrief)
-      .set({ state: "descartado", updatedAt: now })
-      .where(eq(argosBrief.id, b.id))
-    run.discarded += 1
+      .set({ state: "descartado", endReason: "Ya no le toca", updatedAt: now })
+      .where(and(eq(argosBrief.id, b.id), eq(argosBrief.state, b.state)))
+      .returning({ id: argosBrief.id })
+    run.discarded += changed.length
   }
   run.closed = await closeBriefsIn(tx, storeId, now)
   return run
 }
 
-/** Cierra lo escrito que venció o cuya clienta pidió la baja después. */
+/**
+ * Cierra lo escrito con su motivo: ella pagó un pedido en esa conversación después del mensaje (el
+ * pedido lleva su encargo y el encargo ya no le manda a Sofi, `paidAfterBriefSql`), pidió la baja
+ * después, o venció.
+ */
 async function closeBriefsIn(tx: Db, storeId: string, now: Date): Promise<number> {
   const rows = await tx.execute<{ id: string }>(sql`
-    update argos_brief b set state = 'cerrado', updated_at = ${now.toISOString()}
+    update argos_brief b set state = 'cerrado', updated_at = ${now.toISOString()},
+      end_reason = case
+        when ${paidAfterBriefSql} then 'Pagó su pedido'
+        when b.deadline_at <= ${now.toISOString()} then 'Venció el plazo'
+        else 'Pidió que no le escriban' end
     from customer c
     where b.store_id = ${storeId} and c.id = b.customer_id and b.state = 'escrito'
-      and (b.deadline_at <= ${now.toISOString()} or exists (
+      and (b.deadline_at <= ${now.toISOString()} or ${paidAfterBriefSql} or exists (
         select 1 from customer_consent k
         where k.store_id = b.store_id and k.state = 'baja' and k.channel <> 'prueba'
           and k.created_at > b.created_at

@@ -3,6 +3,7 @@ import {
   type ArgosBriefState,
   type ArgosSendState,
   type Db,
+  type MetaCategory,
   metaRate,
 } from "@gestoria/db"
 import { and, desc, eq, lte, sql } from "drizzle-orm"
@@ -15,12 +16,16 @@ import { startOfDay } from "../hora.js"
  * venta de cada campaña. Todo son cuentas fijas.
  *
  * - El costo de un mensaje: 0 si ella escribió en las últimas 24 horas (sale como respuesta, sin
- *   plantilla); si no, la tarifa de marketing de Meta (`meta_rate`) del país y la moneda de la
- *   tienda vigente ese día, en millonésimas de la moneda. Sin tarifa, el costo no se sabe y no sale
- *   sin el sí de una persona.
- * - El presupuesto del mes, en la hora de la tienda: lo usado es la suma de `cost_micros` de los
- *   encargos escritos ese mes; lo que lo pasa espera el sí. `budget_extra_cents` (lo que una persona
- *   dejó pasar en `budget_month`) lo amplía solo ese mes.
+ *   plantilla); si no, la tarifa de Meta (`meta_rate`) del país y la moneda de la tienda vigente ese
+ *   día, en millonésimas de la moneda: la de marketing para las promociones y la de utilidad para
+ *   el carrito (un aviso de su pedido). Sin tarifa, el costo no se sabe (null): no sale sin el sí
+ *   del presupuesto y, si sale, queda null, con la nota de que no había tarifa.
+ * - El presupuesto del mes, en la hora de la tienda: lo usado es lo que salió este mes (`send_state`
+ *   enviado, entregado o leído) más lo reservado (lo escrito en cola cuyo plazo no venció). Lo que
+ *   vence sin salir libera su reserva. Lo que lo pasa espera el sí. `budget_extra_cents` (lo que una
+ *   persona dejó pasar en `budget_month`) lo amplía solo ese mes.
+ * - Lo calculado al escribir es una estimación: al enviar de verdad (la Bandeja) se vuelve a decidir
+ *   la plantilla y el costo con la hora de envío (`campanas-vuelta.ts`).
  * - La venta de una campaña: un pedido de esa clienta (su familia de fichas), pagado según el saldo
  *   único (`order_balance`) dentro de los 7 días desde `sent_at` del encargo. El pedido que Sofi
  *   armó con el encargo lo lleva (`sale_order.argos_brief_id`); uno sin encargo de esa clienta que
@@ -64,12 +69,13 @@ export function messageCostMicros(
   return rateMicros
 }
 
-/** La tarifa de marketing vigente ese día para el país y la moneda de la tienda; null sin tarifa. */
-export async function marketingRateIn(
+/** La tarifa de Meta vigente ese día para el país, la moneda y la categoría; null sin tarifa. */
+export async function metaRateIn(
   tx: Db,
   country: string | null,
   currency: string,
   today: string,
+  category: MetaCategory,
 ): Promise<number | null> {
   if (!country) return null
   const [row] = await tx
@@ -79,7 +85,7 @@ export async function marketingRateIn(
       and(
         eq(metaRate.country, country),
         eq(metaRate.currency, currency),
-        eq(metaRate.category, "marketing"),
+        eq(metaRate.category, category),
         lte(metaRate.validFrom, today),
       ),
     )
@@ -87,6 +93,14 @@ export async function marketingRateIn(
     .limit(1)
   return row ? Number(row.rateMicros) : null
 }
+
+/** La tarifa de marketing (las promociones) vigente ese día; null sin tarifa. */
+export const marketingRateIn = (tx: Db, country: string | null, currency: string, today: string) =>
+  metaRateIn(tx, country, currency, today, "marketing")
+
+/** La tarifa de utilidad (el carrito, un aviso de su pedido) vigente ese día; null sin tarifa. */
+export const utilityRateIn = (tx: Db, country: string | null, currency: string, today: string) =>
+  metaRateIn(tx, country, currency, today, "utility")
 
 /* -------------------------------------------------------------- el presupuesto */
 
@@ -102,19 +116,51 @@ export function monthBudgetCents(
   return settings.metaBudgetCents + extra
 }
 
-/** Lo usado este mes: lo que cobraría Meta por los encargos escritos desde el 1 del mes, en su hora. */
-export async function monthUsedMicrosIn(
+/** Lo que salió (lo cobra Meta) y lo que espera salir (reservado), en el presupuesto del mes. */
+export interface MonthUse {
+  /** Lo que salió este mes: enviado, entregado o leído. Hoy, sin canal, 0. */
+  spentMicros: number
+  /** Lo escrito en cola cuyo plazo no venció: lo que costaría si sale. */
+  reservedMicros: number
+  /** Lo que salió o está reservado sin tarifa: su costo no se sabe y no suma. */
+  unknownCost: number
+}
+
+/**
+ * Lo usado del presupuesto este mes: lo que salió desde el 1 del mes, en su hora, más lo reservado
+ * (escrito en cola y con plazo vigente, de cualquier mes: sale ahora). Lo que venció sin salir ya
+ * no reserva nada.
+ */
+export async function monthUseIn(
   tx: Db,
   storeId: string,
   clock: { timeZone: string; today: string },
-): Promise<number> {
+  now: Date,
+): Promise<MonthUse> {
   const from = startOfDay(clock.timeZone, monthOf(clock.today))
-  const [row] = await tx.execute<{ used: string | number | null }>(sql`
-    select coalesce(sum(b.cost_micros), 0) as used
-    from argos_brief b join conversation_message m on m.id = b.message_id
-    where b.store_id = ${storeId} and b.state in ('escrito', 'cerrado')
-      and m.created_at >= ${from.toISOString()}`)
-  return Number(row?.used ?? 0)
+  const [row] = await tx.execute<{
+    spent: string | number | null
+    reserved: string | number | null
+    unknown: string | number | null
+  }>(sql`
+    with counted as (
+      select b.cost_micros, (b.send_state in ('enviado', 'entregado', 'leido')) as went
+      from argos_brief b
+      where b.store_id = ${storeId}
+        and ((b.send_state in ('enviado', 'entregado', 'leido')
+            and b.sent_at >= ${from.toISOString()})
+          or (b.state = 'escrito' and b.send_state = 'en_cola' and b.sent_at is null
+            and b.deadline_at > ${now.toISOString()}))
+    )
+    select coalesce(sum(cost_micros) filter (where went), 0) as spent,
+      coalesce(sum(cost_micros) filter (where not went), 0) as reserved,
+      count(*) filter (where cost_micros is null) as unknown
+    from counted`)
+  return {
+    spentMicros: Number(row?.spent ?? 0),
+    reservedMicros: Number(row?.reserved ?? 0),
+    unknownCost: Number(row?.unknown ?? 0),
+  }
 }
 
 /* -------------------------------------------------------------- la atribución */
@@ -225,7 +271,10 @@ export interface BriefOutcome {
   writtenAt: Date | null
   deadlineAt: Date
   createdAt: Date
-  costMicros: number
+  /** Null: no había tarifa, el costo no se sabe. */
+  costMicros: number | null
+  /** Por qué terminó (descartado o cerrado), si lo dice. */
+  endReason: string | null
   decidedBy: string | null
   /** Los mensajes de ella después del mensaje y antes del plazo (null si no se envió). */
   replies: number | null
@@ -261,14 +310,15 @@ export async function briefOutcomesIn(
     written_at: Date | string | null
     deadline_at: Date | string
     created_at: Date | string
-    cost_micros: number | string
+    cost_micros: number | string | null
+    end_reason: string | null
     decided_by: string | null
     replies: number | string | null
     opted_out: boolean
   }>(sql`
     select b.id, b.customer_id, c.name as customer_name, b.conversation_id, b.action, b.ref,
       b.reason, b.state, b.send_state, b.sent_at, m.created_at as written_at, b.deadline_at,
-      b.created_at, b.cost_micros, b.decided_by,
+      b.created_at, b.cost_micros, b.end_reason, b.decided_by,
       case when b.sent_at is null then null else (
         select count(*) from conversation_message x
         where x.store_id = b.store_id and x.conversation_id = b.conversation_id
@@ -326,7 +376,8 @@ export async function briefOutcomesIn(
       writtenAt: r.written_at ? new Date(r.written_at) : null,
       deadlineAt: new Date(r.deadline_at),
       createdAt: new Date(r.created_at),
-      costMicros: Number(r.cost_micros),
+      costMicros: r.cost_micros === null ? null : Number(r.cost_micros),
+      endReason: r.end_reason,
       decidedBy: r.decided_by,
       replies,
       optedOut: Boolean(r.opted_out),
@@ -349,8 +400,10 @@ export interface CampaignFigures {
   /** Clientas que compraron. */
   bought: number
   soldCents: number
-  /** Lo que cobra Meta por lo enviado, en millonésimas. */
+  /** Lo que cobra Meta por lo enviado, en millonésimas (sin lo que no tenía tarifa). */
   costMicros: number
+  /** Lo enviado sin tarifa: su costo no se sabe y no suma. */
+  unknownCost: number
   /** Vendido / costo; null sin costo. */
   returnRatio: number | null
   /** Pidieron la baja dentro de los 7 días del mensaje. */
@@ -368,7 +421,7 @@ export function figuresOf(outcomes: BriefOutcome[], currency: string): CampaignF
       orders.set(o.sale.orderId, o.sale.totalCents)
     }
   const soldCents = [...orders.values()].reduce((sum, cents) => sum + cents, 0)
-  const costMicros = sent.reduce((sum, o) => sum + o.costMicros, 0)
+  const costMicros = sent.reduce((sum, o) => sum + (o.costMicros ?? 0), 0)
   return {
     received: sent.length,
     queued: outcomes.filter((o) => o.state === "escrito" && !o.sentAt).length,
@@ -377,6 +430,7 @@ export function figuresOf(outcomes: BriefOutcome[], currency: string): CampaignF
     bought: buyers.size,
     soldCents,
     costMicros,
+    unknownCost: sent.filter((o) => o.costMicros === null).length,
     returnRatio:
       costMicros > 0
         ? Math.round((minorToMicros(soldCents, currency) / costMicros) * 10) / 10
@@ -394,3 +448,19 @@ export async function orderCampaignIn(
   const [sale] = await campaignSalesIn(tx, storeId, { orderIds: [orderId] })
   return sale ?? null
 }
+
+/**
+ * Ella pagó (saldo único) un pedido de la conversación del encargo `b` después de su primer mensaje:
+ * el que lleva el encargo, el que se armó después o, en el carrito, el mismo carrito. Lo usa también
+ * Sofi para dejar de leer el encargo (`openBriefIn` de `encargo.ts`).
+ */
+export const paidAfterBriefSql = sql`exists (
+  select 1 from sale_order o
+  join order_balance ob on ob.order_id = o.id
+  join conversation_message bm on bm.id = b.message_id
+  where o.store_id = b.store_id and o.conversation_id = b.conversation_id and o.test = false
+    and ob.paid
+    and (o.argos_brief_id = b.id or o.created_at >= bm.created_at
+      or (b.action = 'carrito' and b.ref = o.id::text))
+    and (select max(p.reviewed_at) from order_payment p
+      where p.order_id = o.id and p.status = 'confirmado') >= bm.created_at)`

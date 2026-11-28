@@ -322,6 +322,14 @@ describe("las preguntas que esperan la pantalla de Argos", () => {
       }
   })
 
+  it("lo usado del presupuesto es lo que salió más lo «Reservado»; nada dice que se envió", () => {
+    const cost = waiting.find((f) => f.id === "argos-cuanto-cuesta")!
+    expect(cost.a.join(" ")).toContain("lo que ya salió más lo «Reservado»")
+    for (const faq of waiting)
+      for (const text of [faq.q, ...faq.a])
+        expect(text, faq.id).not.toMatch(/se envi[óo]|enviad[oa]s?/i)
+  })
+
   it("lo que ponen entre «» es lo que dirá la pantalla de Argos o lo que ya existe", () => {
     const source = webSource()
     for (const faq of waiting)

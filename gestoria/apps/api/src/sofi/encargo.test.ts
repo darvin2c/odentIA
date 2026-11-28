@@ -14,6 +14,7 @@ import {
   conversationMessage,
   customer,
   customerConsent,
+  orderPayment,
   product,
   productVariant,
   saleOrder,
@@ -350,6 +351,97 @@ describe("Sofi con el encargo", () => {
     expect(made?.totalCents).toBe(14900)
     // El precio vence con el encargo (6 horas), no 24 horas después.
     expect(made?.priceExpiresAt?.getTime()).toBe(deadline.getTime())
+  })
+
+  it("Sofi no mejora la oferta del encargo: el producto no baja de lo más bajo del encargo", async () => {
+    const { conversationId } = await campaign()
+    // S/ 145 pasa el mínimo de la tienda (S/ 140), pero no lo más bajo del encargo (S/ 149).
+    const below = {
+      lineas: [{ variante_id: ids.t37, cantidad: 1, precio_unitario: 145 }],
+      entrega_id: ids.recojo,
+      pago_id: ids.yape,
+    }
+    let said = ""
+    await write(
+      conversationId,
+      "¿me la dejas en 145?",
+      () => ({ toolCalls: [toolCall("cotizar", below)] }),
+      (r) => {
+        said = JSON.stringify(r.messages.at(-1))
+        return { content: "Déjame ver qué puedo hacer." }
+      },
+    )
+    expect(said).toMatch(/El encargo de esta campaña no deja ese producto bajo S\/\s149/)
+    // Ni al armar el pedido.
+    await write(
+      conversationId,
+      "anótala así",
+      () => ({
+        toolCalls: [toolCall("armar_pedido", { ...below, nombre: "Rocío Salas" })],
+      }),
+      (r) => {
+        said = JSON.stringify(r.messages.at(-1))
+        return { content: "Déjame ver qué puedo hacer." }
+      },
+    )
+    expect(said).toMatch(/El encargo de esta campaña no deja ese producto bajo S\/\s149/)
+    const orders = await db.ownerDb
+      .select()
+      .from(saleOrder)
+      .where(eq(saleOrder.conversationId, conversationId))
+    expect(orders.some((o) => o.createdBy === SOFI_ACTOR)).toBe(false)
+  })
+
+  it("cuando ella paga un pedido en esa conversación después del mensaje, el encargo ya no manda", async () => {
+    const { conversationId, briefId } = await campaign()
+    const [{ next }] = (await db.ownerDb.execute(
+      sql`select coalesce(max(number), 0) + 1 as next from sale_order where store_id = ${storeId}`,
+    )) as unknown as [{ next: number }]
+    const [order] = await db.ownerDb
+      .insert(saleOrder)
+      .values({
+        storeId,
+        number: Number(next),
+        state: "por_pagar",
+        channel: "whatsapp",
+        conversationId,
+        argosBriefId: briefId,
+        customerName: "Rocío Salas",
+        deliveryName: "Recojo",
+        deliveryType: "OnSitePickup",
+        deliveryListCents: 0,
+        deliveryCents: 0,
+        paymentName: "Yape",
+        paymentCollection: "comprobante",
+        itemsAutoCents: 14900,
+        subtotalCents: 14900,
+        totalCents: 14900,
+        createdBy: SOFI_ACTOR,
+      })
+      .returning({ id: saleOrder.id })
+    const open = () =>
+      withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+        openBriefIn(tx, storeId, conversationId, new Date()),
+      )
+    // Por pagar todavía: el encargo sigue.
+    expect((await open())?.id).toBe(briefId)
+    await db.ownerDb.insert(orderPayment).values({
+      storeId,
+      orderId: order!.id,
+      kind: "comprobante",
+      status: "confirmado",
+      amountCents: 14900,
+      methodName: "Yape",
+      methodType: "68",
+      createdBy: SOFI_ACTOR,
+      reviewedBy: "banco",
+      reviewedAt: new Date(),
+    })
+    expect(await open()).toBeNull()
+    await write(conversationId, "¿y tienen botines?", (r) => {
+      expect(facts(r)).not.toContain("ENCARGO DE LA CAMPAÑA")
+      return { content: "Déjame ver qué tenemos." }
+    })
   })
 
   it("vencido, cerrado o con la baja, no lo lee y el pedido no lo lleva", async () => {

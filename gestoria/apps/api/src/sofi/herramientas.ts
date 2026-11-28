@@ -1,4 +1,5 @@
 import {
+  argosBrief,
   type ConsentState,
   conversation,
   conversationMessage,
@@ -54,6 +55,8 @@ import { percentsIn } from "./revisar.js"
  * - Su oferta (lienzo «gestorIA como odentIA», tablero 21): una sola por conversación, sin
  *   mejorarla si la clienta insiste, siempre a cambio de pagar en el plazo que le dijo y nunca con
  *   pago al recibir (`offerProblem`). Vencido el plazo, no la renueva sola.
+ * - Con un encargo de Argos vigente, el producto del encargo no baja de lo más bajo que dice el
+ *   encargo (`briefFloorProblem`), además del mínimo de la tienda: Sofi no mejora la oferta.
  *
  * Lo que devuelven es JSON en palabras del cliente, con los importes ya escritos en la moneda de
  * la tienda: el modelo los repite tal cual. Cada importe y porcentaje que muestran queda anotado
@@ -125,6 +128,50 @@ export interface SofiOffer {
  * - Vencido el plazo que le dijo, la oferta no se renueva sola.
  * - Ofrece una sola vez: si la clienta insiste, no cede más que lo que ya le ofreció.
  */
+/**
+ * Si la cotización deja el producto del encargo vigente bajo lo más bajo del encargo (o lo regala),
+ * lo que Sofi tiene que corregir; null si no hay encargo o si cumple. El mínimo de la tienda lo
+ * mira `quote` de `precio.ts`, como siempre.
+ */
+async function briefFloorProblem(
+  tx: Db,
+  ctx: SofiToolContext,
+  input: OrderInput,
+  lines: { unitCents: number; gift: boolean }[],
+): Promise<string | null> {
+  if (!ctx.briefId) return null
+  const [brief] = await tx
+    .select({ offer: argosBrief.offer })
+    .from(argosBrief)
+    .where(and(eq(argosBrief.id, ctx.briefId), eq(argosBrief.storeId, ctx.storeId)))
+  const floor = brief?.offer.floorCents
+  if (!brief || floor === undefined) return null
+  const variantIds = [
+    ...new Set([
+      ...input.lines.map((l) => l.variantId),
+      ...(brief.offer.variantId ? [brief.offer.variantId] : []),
+    ]),
+  ]
+  const productOf = new Map(
+    (
+      await tx
+        .select({ id: productVariant.id, productId: productVariant.productId })
+        .from(productVariant)
+        .where(and(eq(productVariant.storeId, ctx.storeId), inArray(productVariant.id, variantIds)))
+    ).map((v) => [v.id, v.productId]),
+  )
+  const productId =
+    brief.offer.productId ?? (brief.offer.variantId ? productOf.get(brief.offer.variantId) : null)
+  if (!productId) return null
+  const below = input.lines.some((line, i) => {
+    if (productOf.get(line.variantId) !== productId) return false
+    const priced = lines[i]
+    return !priced || priced.gift || priced.unitCents < floor
+  })
+  if (!below) return null
+  return `El encargo de esta campaña no deja ese producto bajo ${formatMoney(floor, ctx.currency)} ni de regalo: no mejores la oferta. Cotízalo a ese precio o más.`
+}
+
 export function offerProblem(
   offer: SofiOffer | null,
   now: Date,
@@ -597,12 +644,14 @@ async function quote(ctx: SofiToolContext, args: z.infer<typeof quoteSchema>) {
     const result = await quoteOrderIn(tx, ctx.storeId, input, ctx.today)
     if (!result.quote) return { ok: false, problemas: problemsOf(result.fields, input) }
     const q = result.quote
-    const problem = offerProblem(
-      ctx.offer,
-      ctx.now,
-      q,
-      await collectionOf(tx, ctx.storeId, input.paymentMethodId),
-    )
+    const problem =
+      (await briefFloorProblem(tx, ctx, input, q.lines)) ??
+      offerProblem(
+        ctx.offer,
+        ctx.now,
+        q,
+        await collectionOf(tx, ctx.storeId, input.paymentMethodId),
+      )
     if (problem) return { ok: false, problemas: [problem] }
     if (q.negotiated)
       ctx.trace.offers.push({ totalCents: q.totalCents, cededCents: q.marginUsedCents })
@@ -649,12 +698,14 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
     const input = await toOrderInput(tx, ctx, args, args)
     const priced = await quoteOrderIn(tx, ctx.storeId, input, ctx.today)
     if (!priced.quote) return { ok: false, problemas: problemsOf(priced.fields, input) }
-    const problem = offerProblem(
-      ctx.offer,
-      ctx.now,
-      priced.quote,
-      await collectionOf(tx, ctx.storeId, input.paymentMethodId),
-    )
+    const problem =
+      (await briefFloorProblem(tx, ctx, input, priced.quote.lines)) ??
+      offerProblem(
+        ctx.offer,
+        ctx.now,
+        priced.quote,
+        await collectionOf(tx, ctx.storeId, input.paymentMethodId),
+      )
     if (problem) return { ok: false, problemas: [problem] }
     // Solo con un resumen que el cliente ya vio y respondió (tablero 8: «manda el resumen con
     // el total para que el cliente lo confirme»).
