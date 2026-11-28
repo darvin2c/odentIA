@@ -119,13 +119,31 @@ export function settledSql(o: string): SQL {
  */
 export function returnStageSql(o: string): SQL {
   const a = sql.raw(o)
-  return sql`(select case
+  // Solo un pedido de cambio o devolución tiene caso: los demás no pagan la consulta.
+  return sql`(case when ${a}.exchange_of_id is not null then (select case
       when c.state = 'recibido' then 'recogido'
-      when c.state = 'aprobado' and ${a}.state in ('por_salir', 'en_camino')
-        and not exists (select 1 from sale_order_line l where l.order_id = ${a}.id)
-        then 'por_recoger'
+      when c.state = 'aprobado' and c.kind = 'devolucion'
+        and ${a}.state in ('por_salir', 'en_camino') then 'por_recoger'
     end
-    from return_case c where c.exchange_order_id = ${a}.id)`
+    from return_case c where c.exchange_order_id = ${a}.id) end)`
+}
+
+/**
+ * La gemela de `returnStageSql` para un pedido con el caso que lo armó: «Recogido» si lo que volvió
+ * espera su revisión; «Por recoger» si es el viaje de una devolución (no lleva nada, solo recoge).
+ */
+export function returnStageOf(
+  kase: { state: string; kind: "cambio" | "devolucion" } | null,
+  orderState: OrderState,
+): StepFacts["returnStage"] {
+  if (kase?.state === "recibido") return "recogido"
+  if (
+    kase?.state === "aprobado" &&
+    kase.kind === "devolucion" &&
+    (orderState === "por_salir" || orderState === "en_camino")
+  )
+    return "por_recoger"
+  return null
 }
 
 /**
@@ -134,8 +152,7 @@ export function returnStageSql(o: string): SQL {
  */
 export function stepSql(o: string, today: string): SQL {
   const a = sql.raw(o)
-  return sql`(case
-    when ${returnStageSql(o)} is not null then ${returnStageSql(o)}
+  return sql`coalesce(${returnStageSql(o)}, case
     when ${a}.state <> 'por_salir' then ${a}.state
     when ${a}.packed_at is not null then 'por_salir'
     when ${missedSql(o)} and ${a}.deliver_on > ${today}::date then 'no_entregado'

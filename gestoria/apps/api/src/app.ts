@@ -126,27 +126,6 @@ import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./hoja.js"
 import { timeZoneInput } from "./hora.js"
 import { storeHome } from "./inicio.js"
 import { defaultLinkAdapters } from "./link-de-pago.js"
-import { policyInput } from "./politica.js"
-import {
-  addCasePhoto,
-  approveCase,
-  caseApproveInput,
-  caseDecideInput,
-  caseDetail,
-  caseInput,
-  casePhoto,
-  caseReceiveInput,
-  caseRefundInput,
-  caseReviewInput,
-  decideCase,
-  previewReturnPolicy,
-  receiveCase,
-  refundCase,
-  requestCase,
-  returnPolicyScreen,
-  reviewCase,
-  saveReturnPolicy,
-} from "./vueltas.js"
 import {
   brandInput,
   checkLinkName,
@@ -214,6 +193,7 @@ import {
   unpackOrder,
 } from "./pedidos.js"
 import { correctFact, factInput } from "./perfil.js"
+import { policyInput } from "./politica.js"
 import { skipInput, skipStep } from "./primeros-pasos.js"
 import { setDeliverySlots, slotsInput } from "./repartidores.js"
 import { argosBoard } from "./sofi/argos.js"
@@ -266,6 +246,26 @@ import {
   storeSummary,
   storeTeam,
 } from "./tiendas.js"
+import {
+  addCasePhoto,
+  approveCase,
+  caseApproveInput,
+  caseDecideInput,
+  caseDetail,
+  caseInput,
+  casePhoto,
+  caseReceiveInput,
+  caseRefundInput,
+  caseReviewInput,
+  decideCase,
+  previewReturnPolicy,
+  receiveCase,
+  refundCase,
+  requestCase,
+  returnPolicyScreen,
+  reviewCase,
+  saveReturnPolicy,
+} from "./vueltas.js"
 
 export interface AppDeps {
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */

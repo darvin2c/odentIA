@@ -54,6 +54,15 @@ import { chargingPaymentsIn } from "../primeros-pasos.js"
 import { type Balance, balanceIn, balancesIn } from "../saldo.js"
 import { availableOf, heldIn } from "../separar.js"
 import { StoreError } from "../tiendas.js"
+import {
+  addToTopic,
+  deliveredLinesIn,
+  noteComplaint,
+  RETURN_DESCRIPTIONS,
+  RETURN_SCHEMAS,
+  readPolicy,
+  requestReturn,
+} from "./cambios.js"
 import type { ToolDef } from "./modelo.js"
 import {
   type AgentChoices,
@@ -62,15 +71,6 @@ import {
   offerKindsOf,
   offerNotAllowed,
 } from "./opciones.js"
-import {
-  addToTopic,
-  deliveredLinesIn,
-  noteComplaint,
-  readPolicy,
-  RETURN_DESCRIPTIONS,
-  RETURN_SCHEMAS,
-  requestReturn,
-} from "./cambios.js"
 import { ToolProblem } from "./problema.js"
 import { amountsIn, percentsIn } from "./revisar.js"
 import { noteGapIn } from "./saber.js"
@@ -828,7 +828,8 @@ async function sameOrderIn(
   )
 }
 
-async function orderOf(tx: Db, ctx: SofiToolContext, pedido: string) {
+/** Un pedido de esta conversación por su número («0147»); si no es de ella, se lo dice a Sofi. */
+export async function orderOf(tx: Db, ctx: SofiToolContext, pedido: string) {
   const number = Number.parseInt(pedido.replace(/\D/g, ""), 10)
   const found = (await conversationOrders(tx, ctx)).find((o) => o.number === number)
   if (!found) throw new ToolProblem(`El pedido ${pedido} no es de esta conversación`, "NO_ES_SUYO")

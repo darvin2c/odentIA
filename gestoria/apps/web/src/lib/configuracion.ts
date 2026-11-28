@@ -1,8 +1,8 @@
 import type { MyStore } from "./api"
 import type { SetupStep, SetupStepState } from "./inicio"
 import { STATUS_WORDS } from "./plan"
-import type { DeliveryCost, DeliveryType, PaymentCollection, PaymentTypeCode } from "./tienda"
 import { policySummary } from "./politica"
+import type { DeliveryCost, DeliveryType, PaymentCollection, PaymentTypeCode } from "./tienda"
 import { money } from "./tienda"
 
 /**

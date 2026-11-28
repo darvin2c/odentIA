@@ -1,5 +1,4 @@
 import {
-  accountCopy,
   type CaseLine,
   type Db,
   NOT_EXCHANGED,
@@ -28,36 +27,40 @@ import {
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { agentName, GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
-import { createExchangeIn, recordRefundIn, takePrices } from "./cambios.js"
+import { createExchangeIn, priceLinesIn, recordRefundIn } from "./cambios.js"
+import { daysBetween } from "./clientas-perfil.js"
 import type { Person } from "./cuenta.js"
 import { formatMoney } from "./dinero.js"
 import { deliveryPriceOf } from "./entregas.js"
 import { dayIn, storeClockIn } from "./hora.js"
 import { LINK_REVOKED, type LinkRefund } from "./link-de-pago.js"
 import { linkStateIn, linkTokenIn } from "./pasarela.js"
+import { firstName } from "./pasos.js"
 import {
   dayText,
   type LinkDeps,
+  lineName,
   lockOrder,
   logEvent,
+  namesOf,
   notifyCustomer,
   type OrderRow,
   pad,
-  returnableIn,
+  slotOf,
   stockReference,
   storeRow,
   uuidOr404,
-  variantPrices,
   withLinkToken,
 } from "./pedidos.js"
 import { can, type StoreSeat } from "./permisos.js"
 import {
   type CaseFacts,
   checkPolicy,
+  lowerFirst,
   MOTIVE_NAMES,
   type PolicyCheck,
   policyExamples,
-  policyInput,
+  type policyInput,
   policyLines,
   policyProblem,
   RECOMMENDED,
@@ -66,11 +69,11 @@ import {
   sofiWords,
   type WordsContext,
 } from "./politica.js"
-import { autoUnitCents, floorUnitCents } from "./precio.js"
-import { balanceIn } from "./saldo.js"
-import { creditWords, leaveCreditIn } from "./saldo-a-favor.js"
 import { courierNamesIn, slotLabel } from "./repartidores.js"
+import { balanceIn, balancesIn } from "./saldo.js"
+import { creditWords, leaveCreditIn } from "./saldo-a-favor.js"
 import { openSecret } from "./secretos.js"
+import { DEFAULT_CHOICES } from "./sofi/opciones.js"
 import { recordReturn } from "./stock.js"
 import { inStore, StoreError } from "./tiendas.js"
 
@@ -170,10 +173,6 @@ export async function saveReturnPolicy(
 
 /* ---------------------------------------------------------------------- el caso */
 
-const line = z.object({
-  variantId: z.uuid("Elige el producto"),
-  quantity: z.number().int("Escribe un número entero").min(1, "Al menos 1").max(1000),
-})
 const shortText = (max: number) =>
   z
     .string()
@@ -181,6 +180,13 @@ const shortText = (max: number) =>
     .max(max, `Máximo ${max} caracteres`)
     .nullish()
     .transform((v) => v || null)
+
+// Las líneas, como las del cambio (`exchangeInput` de cambios.ts): no se importan porque los dos
+// módulos se cargan en ciclo (cambios → configuracion → vueltas) y el esquema aún no existiría.
+const line = z.object({
+  variantId: z.uuid("Elige el producto"),
+  quantity: z.number().int("Escribe un número entero").min(1, "Al menos 1").max(1000),
+})
 
 /** Lo que pide la clienta (o anota una persona): qué vuelve, qué se lleva, por qué y cómo vuelve. */
 export const caseInput = z.object({
@@ -210,11 +216,7 @@ export const caseInput = z.object({
 export type CaseInput = z.infer<typeof caseInput>
 
 type CaseRow = typeof returnCase.$inferSelect
-
-const DAY_MS = 86_400_000
-/** Los días entre dos fechas de calendario («2026-11-20» a «2026-11-28»: 8). */
-const daysBetween = (from: string, to: string) =>
-  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS)
+type ReturnRow = typeof saleOrderReturn.$inferSelect
 
 /** Lo que dice la tienda de una variante: «la 38», o el producto si no tiene opciones. */
 function itemWords(productName: string, variantName: string): string {
@@ -222,7 +224,7 @@ function itemWords(productName: string, variantName: string): string {
   return `la ${variantName.split(" · ").at(-1)}`
 }
 const itemName = (productName: string, variantName: string, quantity = 1) =>
-  `${productName}${variantName === "Única" ? "" : ` ${variantName}`}${quantity > 1 ? ` × ${quantity}` : ""}`
+  lineName({ productName, variantName, quantity })
 
 /** El caso, en la tienda; con `lock`, tomado hasta terminar. */
 async function caseIn(tx: Db, storeId: string, caseId: string, lock = false): Promise<CaseRow> {
@@ -313,7 +315,6 @@ async function priceCase(
   >,
   options: { caseId: string | null; photo: boolean; today: string; timeZone: string; now: Date },
 ): Promise<{ ok: true; priced: PricedCase } | { ok: false; fields: Record<string, string> }> {
-  const fields: Record<string, string> = {}
   if (original.state !== "entregado" || original.test || original.exchangeOfId)
     throw new StoreError(
       409,
@@ -322,18 +323,10 @@ async function priceCase(
         ? `El pedido ${pad(original.number)} ya es un cambio: el caso va en el pedido entregado de antes.`
         : `El pedido ${pad(original.number)} todavía no se entregó: usa «Cambiar».`,
     )
-  const lines = await tx
-    .select()
-    .from(saleOrderLine)
-    .where(eq(saleOrderLine.orderId, original.id))
-    .orderBy(asc(saleOrderLine.position))
   // Lo que todavía puede volver: lo entregado menos lo que vuelve en sus cambios y en los casos que
   // esperan su aprobación.
-  const free = new Map(
-    (await returnableIn(tx, storeId, original.id, lines)).map((r) => [r.variantId, r.quantity]),
-  )
   const waiting = await tx
-    .select({ id: returnCase.id, returns: returnCase.returns })
+    .select({ returns: returnCase.returns })
     .from(returnCase)
     .where(
       and(
@@ -342,90 +335,24 @@ async function priceCase(
         options.caseId ? ne(returnCase.id, options.caseId) : undefined,
       ),
     )
+  const reserved = new Map<string, number>()
   for (const other of waiting)
-    for (const r of other.returns) free.set(r.variantId, (free.get(r.variantId) ?? 0) - r.quantity)
-  const back: PricedCase["back"] = []
-  let onSale = false
-  input.returns.forEach((ret, i) => {
-    const l = lines.find((x) => x.variantId === ret.variantId)
-    if (!l) {
-      fields[`returns.${i}.variantId`] = `Eso no va en el pedido ${pad(original.number)}`
-      return
-    }
-    if (input.returns.findIndex((r) => r.variantId === ret.variantId) !== i) {
-      fields[`returns.${i}.variantId`] = "Ya está en lo que vuelve: cambia su cantidad"
-      return
-    }
-    const left = free.get(ret.variantId) ?? 0
-    if (left <= 0) fields[`returns.${i}.quantity`] = "Ya vuelve en otro cambio"
-    else if (ret.quantity > left)
-      fields[`returns.${i}.quantity`] =
-        left === 1 ? "Vuelve 1 como máximo" : `Vuelven ${left} como máximo`
-    if (l.autoUnitCents < l.listUnitCents) onSale = true
-    back.push({
-      variantId: l.variantId,
-      productName: l.productName,
-      variantName: l.variantName,
-      quantity: ret.quantity,
-      unitCents: l.gift ? 0 : l.unitCents,
-    })
+    for (const r of other.returns)
+      reserved.set(r.variantId, (reserved.get(r.variantId) ?? 0) + r.quantity)
+  const { fields, lines, ...priced } = await priceLinesIn(tx, storeId, original, input, {
+    today: options.today,
+    now: options.now,
+    reserved,
   })
   if (input.kind === "cambio" && input.takes.length === 0)
     fields.takes = "Elige lo que se lleva, o anótalo como devolución"
-  const ids = input.takes.map((t) => t.variantId)
-  const rows = ids.length
-    ? await variantPrices(tx, storeId, options.today, ids, { now: options.now })
-    : []
-  const byId = new Map(rows.map((row) => [row.id, row]))
-  const bought = new Map<string, number>()
-  for (const take of input.takes) {
-    const row = byId.get(take.variantId)
-    if (row) bought.set(row.productId, (bought.get(row.productId) ?? 0) + take.quantity)
-  }
-  const takeLines: (Parameters<typeof takePrices>[0][number] & {
-    variantId: string
-    productName: string
-    variantName: string
-    stock: number
-  })[] = []
-  input.takes.forEach((take, i) => {
-    const row = byId.get(take.variantId)
-    if (ids.indexOf(take.variantId) !== i) {
-      fields[`takes.${i}.variantId`] = "Ya está en lo que se lleva: cambia su cantidad"
-      return
-    }
-    if (!row || row.removedAt) {
-      fields[`takes.${i}.variantId`] = "Esa variante ya no se vende"
-      return
-    }
-    const auto = autoUnitCents(row.pricing, bought.get(row.productId) ?? 0)
-    takeLines.push({
-      variantId: row.id,
-      productId: row.productId,
-      productName: row.productName,
-      variantName: row.variantName,
-      stock: row.stock,
-      quantity: take.quantity,
-      listUnitCents: row.pricing.listUnitCents,
-      autoUnitCents: auto,
-      floorUnitCents: floorUnitCents(auto, row.pricing.minPriceCents),
-    })
+  // Se vendió con promoción u oferta: su precio de ese día era menor que el de lista.
+  const onSale = priced.back.some((b) => {
+    const line = lines.find((l) => l.variantId === b.variantId)
+    return line !== undefined && line.autoUnitCents < line.listUnitCents
   })
-  const prices = takePrices(
-    takeLines,
-    back.map((b) => {
-      const l = lines.find((x) => x.variantId === b.variantId)!
-      return { productId: l.productId, quantity: b.quantity, unitCents: b.unitCents }
-    }),
-  )
-  const takes = takeLines.map((t, k) => ({
-    variantId: t.variantId,
-    productName: t.productName,
-    variantName: t.variantName,
-    quantity: t.quantity,
-    unitCents: prices[k]!,
-    short: t.stock < t.quantity,
-  }))
+  const back = priced.back
+  const takes = priced.takes.map((t) => ({ ...t, short: t.stock < t.quantity }))
   const method = await exchangeMethodIn(tx, storeId, original, input.way)
   let tripCents = 0
   if (input.way !== "tienda") {
@@ -486,27 +413,40 @@ async function personApprovesIn(tx: Db, storeId: string): Promise<boolean> {
     .select({ on: storeAgent.handoffReturns })
     .from(storeAgent)
     .where(eq(storeAgent.storeId, storeId))
-  return row?.on ?? true
+  return row?.on ?? DEFAULT_CHOICES.handoffReturns
+}
+
+/** Lo de la tienda que usa cada caso: su política, la casilla, su nombre, su moneda y su reloj. */
+interface CaseStore {
+  policy: ReturnPolicy
+  personApproves: boolean
+  name: string
+  currency: string
+  timeZone: string
+  today: string
+  couriers: Map<string, string>
+}
+
+async function caseStoreIn(tx: Db, storeId: string, now: Date): Promise<CaseStore> {
+  const { policy } = await returnPolicyIn(tx, storeId)
+  const personApproves = await personApprovesIn(tx, storeId)
+  const { name, currency } = await storeRow(tx, storeId)
+  const { timeZone, today } = await storeClockIn(tx, storeId, now)
+  const couriers = await courierNamesIn(tx, storeId)
+  return { policy, personApproves, name, currency, timeZone, today, couriers }
 }
 
 /** Las palabras que necesita Sofi: nombres y montos del caso, nada inventado. */
-async function wordsContextIn(
-  tx: Db,
-  storeId: string,
+function wordsContextOf(
+  store: CaseStore,
   original: OrderRow,
   kase: Pick<CaseRow, "way" | "agency" | "pickupOn" | "courierId" | "slotStart" | "slotEnd">,
   priced: PricedCase,
   personApproves: boolean,
-): Promise<WordsContext> {
-  const { name, currency } = await storeRow(tx, storeId)
+): WordsContext {
+  const { name, currency, couriers } = store
   const courierId = kase.courierId ?? original.courierId
-  const couriers = courierId ? await courierNamesIn(tx, storeId) : new Map<string, string>()
-  const slot =
-    kase.slotStart !== null && kase.slotEnd !== null
-      ? { start: kase.slotStart, end: kase.slotEnd }
-      : original.slotStart !== null && original.slotEnd !== null
-        ? { start: original.slotStart, end: original.slotEnd }
-        : null
+  const slot = slotOf(kase) ?? slotOf(original)
   const first = priced.takes[0]
   const back = priced.back[0]
   const sameProduct =
@@ -552,7 +492,7 @@ function cardText(
   check: PolicyCheck,
   currency: string,
 ): string {
-  const n = original.customerName.trim().split(/\s+/)[0] ?? ""
+  const n = firstName(original.customerName)
   const money = (cents: number) => formatMoney(cents, currency)
   const title = titleOf(kase, check)
   const back = priced.back[0]
@@ -577,7 +517,7 @@ function cardText(
     agencia: "vuelve por agencia",
   }[kase.way]
   return check.outside
-    ? `${title} de ${n}: ${what}. Fuera de tu política: ${check.outside.text.charAt(0).toLowerCase()}${check.outside.text.slice(1)}.`
+    ? `${title} de ${n}: ${what}. Fuera de tu política: ${lowerFirst(check.outside.text)}.`
     : `${title} de ${n}: ${what}, ${plata}, ${way}. Dentro de tu política.`
 }
 
@@ -585,16 +525,23 @@ function cardText(
  * La evaluación de un caso con la política: la de hoy mientras espera su aprobación (si la tienda
  * cambia la política, se rearma sola) y lo acordado (`terms`) desde que se aprobó.
  */
-async function evaluateIn(tx: Db, storeId: string, kase: CaseRow, original: OrderRow, now: Date) {
-  const { policy } = await returnPolicyIn(tx, storeId)
-  const personApproves = await personApprovesIn(tx, storeId)
-  const { currency } = await storeRow(tx, storeId)
+async function evaluateIn(
+  tx: Db,
+  storeId: string,
+  kase: CaseRow,
+  original: OrderRow,
+  now: Date,
+  given?: CaseStore,
+) {
+  const store = given ?? (await caseStoreIn(tx, storeId, now))
+  const { policy, personApproves, currency, timeZone, today } = store
   const agreed = kase.terms as (PolicyCheck & { sofi?: string; card?: string }) | null
+  // Desde que se aprobó vale lo acordado; lo que vuelve y lo que se lleva, del pedido del cambio.
   if (kase.state !== "solicitado")
     return {
       policy,
       priced: null,
-      lines: kase.exchangeOrderId ? await exchangeLinesIn(tx, kase.exchangeOrderId) : null,
+      lines: null,
       check: agreed,
       problems: null,
       sofi: agreed?.sofi ?? null,
@@ -602,7 +549,6 @@ async function evaluateIn(tx: Db, storeId: string, kase: CaseRow, original: Orde
       personApproves,
       approver: "persona" as const,
     }
-  const { timeZone, today } = await storeClockIn(tx, storeId, now)
   const photo = await hasPhotoIn(tx, kase.id, "falla")
   const result = await priceCase(tx, storeId, original, kase, {
     caseId: kase.id,
@@ -628,7 +574,7 @@ async function evaluateIn(tx: Db, storeId: string, kase: CaseRow, original: Orde
   // Lo aprueba una persona con la casilla marcada, o si Sofi no puede hacerlo sola.
   const approver: "persona" | "sofi" =
     personApproves || !agentMayApprove(kase.kind, check, priced.facts.short) ? "persona" : "sofi"
-  const ctx = await wordsContextIn(tx, storeId, original, kase, priced, approver === "persona")
+  const ctx = wordsContextOf(store, original, kase, priced, approver === "persona")
   return {
     policy,
     priced,
@@ -646,7 +592,10 @@ async function evaluateIn(tx: Db, storeId: string, kase: CaseRow, original: Orde
 async function exchangeLinesIn(
   tx: Db,
   exchangeId: string,
-): Promise<Pick<PricedCase, "back" | "takes">> {
+): Promise<{
+  back: (PricedCase["back"][number] & Pick<ReturnRow, "outcome" | "outcomeNote">)[]
+  takes: PricedCase["takes"]
+}> {
   const back = await tx
     .select()
     .from(saleOrderReturn)
@@ -664,6 +613,8 @@ async function exchangeLinesIn(
       variantName: b.variantName,
       quantity: b.quantity,
       unitCents: b.unitCents,
+      outcome: b.outcome,
+      outcomeNote: b.outcomeNote,
     })),
     takes: takes.map((t) => ({
       variantId: t.variantId,
@@ -716,15 +667,20 @@ async function logStep(
   })
 }
 
-/** Un aviso a la clienta del caso: queda en la historia del pedido entregado, sin enviarse (B2). */
+/**
+ * Un aviso a la clienta del caso: queda en la historia del pedido entregado, sin enviarse (B2). El
+ * texto se arma con su primer nombre y la moneda de la tienda.
+ */
 async function tellCustomer(
   tx: Db,
   original: OrderRow,
   actor: string,
-  currency: string,
-  text: string,
+  text: (n: string, currency: string) => string,
 ) {
-  await notifyCustomer(tx, original, actor, currency, "vuelta", { text })
+  const { currency } = await storeRow(tx, original.storeId)
+  await notifyCustomer(tx, original, actor, currency, "vuelta", {
+    text: text(firstName(original.customerName), currency),
+  })
 }
 
 /**
@@ -833,17 +789,12 @@ export async function caseDetailIn(
   const kase = await caseIn(tx, storeId, caseId)
   const [original] = await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.orderId))
   if (!original) throw new StoreError(404, "NOT_FOUND", "Ese pedido ya no está")
-  const evaluation = await evaluateIn(tx, storeId, kase, original, now)
+  const store = await caseStoreIn(tx, storeId, now)
+  const evaluation = await evaluateIn(tx, storeId, kase, original, now, store)
   const [exchange] = kase.exchangeOrderId
     ? await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.exchangeOrderId))
     : []
-  const backRows = exchange
-    ? await tx
-        .select()
-        .from(saleOrderReturn)
-        .where(eq(saleOrderReturn.orderId, exchange.id))
-        .orderBy(asc(saleOrderReturn.position))
-    : []
+  const caseLines = evaluation.lines ?? (exchange ? await exchangeLinesIn(tx, exchange.id) : null)
   const photos = await tx
     .select({ id: returnCasePhoto.id, kind: returnCasePhoto.kind, at: returnCasePhoto.createdAt })
     .from(returnCasePhoto)
@@ -856,21 +807,19 @@ export async function caseDetailIn(
     kase.reviewedBy,
     kase.closedBy,
   ].filter((id): id is string => id !== null)
-  const names = await namesIn(tx, people)
-  const couriers = await courierNamesIn(tx, storeId)
-  const { currency } = await storeRow(tx, storeId)
+  const names = await namesOf(tx, people)
+  const { couriers, currency } = store
   const check = evaluation.check
-  const outcomes = new Map(backRows.map((r) => [r.variantId, r]))
   const lines = {
-    returns: (evaluation.lines?.back ?? []).map((b) => ({
+    returns: (caseLines?.back ?? []).map((b) => ({
       variantId: b.variantId,
       name: itemName(b.productName, b.variantName),
       quantity: b.quantity,
       unitCents: b.unitCents,
-      outcome: outcomes.get(b.variantId)?.outcome ?? null,
-      outcomeNote: outcomes.get(b.variantId)?.outcomeNote ?? null,
+      outcome: "outcome" in b ? b.outcome : null,
+      outcomeNote: "outcomeNote" in b ? b.outcomeNote : null,
     })),
-    takes: (evaluation.lines?.takes ?? []).map((t) => ({
+    takes: (caseLines?.takes ?? []).map((t) => ({
       variantId: t.variantId,
       name: itemName(t.productName, t.variantName),
       quantity: t.quantity,
@@ -905,12 +854,10 @@ export async function caseDetailIn(
     pickup: {
       on: exchange?.deliverOn ?? kase.pickupOn,
       courierName: courierId ? (couriers.get(courierId) ?? null) : null,
-      slot:
-        exchange?.slotStart != null && exchange.slotEnd != null
-          ? slotLabel({ start: exchange.slotStart, end: exchange.slotEnd })
-          : kase.slotStart !== null && kase.slotEnd !== null
-            ? slotLabel({ start: kase.slotStart, end: kase.slotEnd })
-            : null,
+      slot: (() => {
+        const slot = (exchange ? slotOf(exchange) : null) ?? slotOf(kase)
+        return slot ? slotLabel(slot) : null
+      })(),
     },
     check,
     problems: evaluation.problems,
@@ -935,22 +882,6 @@ export async function caseDetailIn(
     /** Quién lo aprueba: una persona (la casilla marcada, o lo que Sofi no puede sola) o Sofi. */
     approver: evaluation.approver,
   }
-}
-
-async function namesIn(tx: Db, ids: string[]): Promise<Map<string, string>> {
-  const people = ids.filter((id) => !agentName(id))
-  const rows = people.length
-    ? await tx
-        .select({ id: accountCopy.userId, name: accountCopy.name })
-        .from(accountCopy)
-        .where(inArray(accountCopy.userId, [...new Set(people)]))
-    : []
-  const names = new Map(rows.map((r) => [r.id, r.name]))
-  for (const id of ids) {
-    const agent = agentName(id)
-    if (agent) names.set(id, agent)
-  }
-  return names
 }
 
 function titleOf(kase: Pick<CaseRow, "kind">, check: PolicyCheck | null): string {
@@ -1006,8 +937,9 @@ function casePathOf(
   names: Map<string, string>,
   ctx: { customer: string; courier: string | null; personApproves: boolean; paidByLink: boolean },
 ): CaseStepItem[] {
-  const n = ctx.customer.trim().split(/\s+/)[0] ?? ctx.customer
-  const who = (id: string | null) => (id ? (names.get(id) ?? "Alguien del equipo") : "")
+  const n = firstName(ctx.customer)
+  const who = (id: string | null) =>
+    id ? (names.get(id) ?? agentName(id) ?? "Alguien del equipo") : ""
   const done = (id: string | null, at: Date | null, text: string | null = null) =>
     id && at ? { name: who(id), at: at.toISOString(), text } : null
   const money = check?.moneyCents
@@ -1163,7 +1095,13 @@ function caseToDoOf(
       : { kind: "devolver", label: "Ya lo devolví", viaPasarela }
   }
   // Lo trae a la tienda o llega por agencia: quien lo recibe lo anota. El recojo lo marca el viaje.
-  if (kase.state === "aprobado" && kase.way !== "recojo" && can(seat, "entregas"))
+  // Lo que Sofi aprobó sola espera su pedido del cambio (lo arma gestorIA en su vuelta).
+  if (
+    kase.state === "aprobado" &&
+    kase.exchangeOrderId &&
+    kase.way !== "recojo" &&
+    can(seat, "entregas")
+  )
     return { kind: "recibir", label: "Ya llegó" }
   if (kase.state === "recibido" && can(seat, "entregas"))
     return { kind: "revisar", label: "Revisar" }
@@ -1232,7 +1170,7 @@ export async function approveCaseIn(
     throw new StoreError(
       409,
       "OUTSIDE_POLICY",
-      `Fuera de tu política: ${check.outside?.text.charAt(0).toLowerCase()}${check.outside?.text.slice(1)}. Decide si haces una excepción, con su motivo.`,
+      `Fuera de tu política: ${lowerFirst(check.outside?.text ?? "")}. Decide si haces una excepción, con su motivo.`,
     )
   const { today } = await storeClockIn(tx, storeId, now)
   const pickupOn = input.pickupOn ?? kase.pickupOn
@@ -1269,8 +1207,6 @@ export async function approveCaseIn(
     check,
     now,
   )
-  const { currency } = await storeRow(tx, storeId)
-  const n = original.customerName.trim().split(/\s+/)[0] ?? ""
   await logStep(tx, kase, actor, "aprobado", {
     ...(input.exception ? { excepcion: input.exception } : {}),
     pedido: exchange.number,
@@ -1279,8 +1215,8 @@ export async function approveCaseIn(
     tx,
     original,
     actor,
-    currency,
-    `${input.exception ? `Buenas noticias, ${n}: la tienda hizo una excepción con tu ${kase.kind === "cambio" ? "cambio" : "devolución"}.` : `Listo, ${n}: tu ${kase.kind === "cambio" ? "cambio está aprobado" : "devolución está aprobada"}.`} ${approvedWords(kase.way, kase.kind, pickupOn, check, currency)}`,
+    (n, currency) =>
+      `${input.exception ? `Buenas noticias, ${n}: la tienda hizo una excepción con tu ${kase.kind === "cambio" ? "cambio" : "devolución"}.` : `Listo, ${n}: tu ${kase.kind === "cambio" ? "cambio está aprobado" : "devolución está aprobada"}.`} ${approvedWords(kase.way, kase.kind, pickupOn, check, currency)}`,
   )
   return { exchangeId: exchange.id, number: exchange.number }
 }
@@ -1339,8 +1275,7 @@ async function openExchangeIn(
       deliveryMethodId: priced.method.id,
       zone: original.deliveryZone,
       deliveryListCents: original.deliveryListCents,
-      storePaysDelivery:
-        check.shippingPayer === "tienda" || (kase.way === "agencia" && kase.kind === "devolucion"),
+      storePaysDelivery: check.chargedCents === 0,
       address: original.address,
       deliverOn: kase.pickupOn,
       paymentMethodId: null,
@@ -1396,16 +1331,14 @@ export async function decideCaseIn(
       updatedAt: new Date(),
     })
     .where(eq(returnCase.id, kase.id))
-  const { currency } = await storeRow(tx, storeId)
-  const n = original.customerName.trim().split(/\s+/)[0] ?? ""
   await logStep(tx, kase, actor, "rechazado", { motivo: input.note })
   const why = evaluation.check?.outside?.text
   await tellCustomer(
     tx,
     original,
     actor,
-    currency,
-    `${n}, lo revisó una persona del equipo y esta vez no podemos hacer ${kase.kind === "cambio" ? "el cambio" : "la devolución"}${why ? `: ${why.charAt(0).toLowerCase()}${why.slice(1)}` : ""}. Gracias por entenderlo; aquí seguimos para lo que necesites.`,
+    (n) =>
+      `${n}, lo revisó una persona del equipo y esta vez no podemos hacer ${kase.kind === "cambio" ? "el cambio" : "la devolución"}${why ? `: ${lowerFirst(why)}` : ""}. Gracias por entenderlo; aquí seguimos para lo que necesites.`,
   )
   return { exchangeId: null, number: null }
 }
@@ -1501,15 +1434,13 @@ export async function openAgentExchangesIn(ownerDb: Db, now = new Date()): Promi
           check,
           now,
         )
-        const { currency } = await storeRow(tx, row.storeId)
-        const n = original.customerName.trim().split(/\s+/)[0] ?? ""
         await logStep(tx, kase, GESTORIA_ACTOR, "armado", { pedido: exchange.number })
         await tellCustomer(
           tx,
           original,
           SOFI_ACTOR,
-          currency,
-          `Listo, ${n}: tu cambio quedó confirmado. ${approvedWords(kase.way, kase.kind, pickupOn, check, currency)}`,
+          (n, currency) =>
+            `Listo, ${n}: tu cambio quedó confirmado. ${approvedWords(kase.way, kase.kind, pickupOn, check, currency)}`,
         )
         return true
       })
@@ -1546,12 +1477,10 @@ export async function receiveCaseIn(
   const exchange = await lockOrder(tx, storeId, kase.exchangeOrderId)
   await arrivedIn(tx, kase, exchange, actor, input.note, input.tracking)
   // El viaje de una devolución (no lleva nada) es el recojo: con lo recibido, queda entregado.
-  const [carries] = await tx
-    .select({ id: saleOrderLine.id })
-    .from(saleOrderLine)
-    .where(eq(saleOrderLine.orderId, exchange.id))
-    .limit(1)
-  if (!carries && (exchange.state === "por_salir" || exchange.state === "en_camino")) {
+  if (
+    kase.kind === "devolucion" &&
+    (exchange.state === "por_salir" || exchange.state === "en_camino")
+  ) {
     await tx
       .update(saleOrder)
       .set({ state: "entregado", packedAt: null, packedBy: null, updatedAt: new Date() })
@@ -1592,14 +1521,12 @@ export async function arrivedIn(
   const [original] = await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.orderId))
   await logStep(tx, kase, actor, "recibido", note ? { como: note } : {})
   if (original) {
-    const { currency } = await storeRow(tx, kase.storeId)
-    const n = original.customerName.trim().split(/\s+/)[0] ?? ""
     await tellCustomer(
       tx,
       original,
       actor,
-      currency,
-      `${kase.way === "recojo" ? "Ya recogimos" : "Ya nos llegó"} lo que vuelve, ${n}. Te avisamos apenas lo revisemos.`,
+      (n) =>
+        `${kase.way === "recojo" ? "Ya recogimos" : "Ya nos llegó"} lo que vuelve, ${n}. Te avisamos apenas lo revisemos.`,
     )
   }
   return true
@@ -1735,9 +1662,7 @@ export async function settleAfterReviewIn(
   const [exchange] = kase.exchangeOrderId
     ? await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.exchangeOrderId))
     : []
-  const { currency } = await storeRow(tx, storeId)
   const { timeZone } = await storeClockIn(tx, storeId, now)
-  const n = original.customerName.trim().split(/\s+/)[0] ?? ""
   // El saldo a favor queda al revisar (tablero 10): en su ficha, para su próxima compra (dinero).
   if (exchange && check?.money === "saldo") {
     const left = await leaveCreditIn(
@@ -1759,8 +1684,8 @@ export async function settleAfterReviewIn(
         tx,
         original,
         actor,
-        currency,
-        `${n}, ya revisamos lo que volvió. ${creditWords(left.cents, left.expiresAt, currency, timeZone)}`,
+        (n, currency) =>
+          `${n}, ya revisamos lo que volvió. ${creditWords(left.cents, left.expiresAt, currency, timeZone)}`,
       )
       return
     }
@@ -1773,8 +1698,7 @@ export async function settleAfterReviewIn(
       tx,
       original,
       actor,
-      currency,
-      `${n}, ya revisamos lo que volvió. ¡Todo listo! Gracias por avisarnos.`,
+      (n) => `${n}, ya revisamos lo que volvió. ¡Todo listo! Gracias por avisarnos.`,
     )
     return
   }
@@ -1782,8 +1706,8 @@ export async function settleAfterReviewIn(
     tx,
     original,
     actor,
-    currency,
-    `${n}, ya revisamos lo que volvió. Estamos devolviéndote ${formatMoney(over, currency)}; te avisamos apenas salga.`,
+    (n, currency) =>
+      `${n}, ya revisamos lo que volvió. Estamos devolviéndote ${formatMoney(over, currency)}; te avisamos apenas salga.`,
   )
 }
 
@@ -1915,6 +1839,9 @@ export async function returnToDoIn(
   seat: StoreSeat,
   now = new Date(),
 ): Promise<ReturnToDo[]> {
+  // Sin ninguno de los permisos de un caso no hay nada que le toque.
+  if (!can(seat, "ventas.atender") && !can(seat, "pagos.confirmar") && !can(seat, "entregas"))
+    return []
   const rows = await tx
     .select()
     .from(returnCase)
@@ -1922,15 +1849,22 @@ export async function returnToDoIn(
       and(eq(returnCase.storeId, storeId), notInArray(returnCase.state, ["cerrado", "rechazado"])),
     )
     .orderBy(asc(returnCase.createdAt))
+  if (rows.length === 0) return []
+  const ids = [...new Set(rows.map((r) => r.orderId))]
+  const orders = new Map(
+    (await tx.select().from(saleOrder).where(inArray(saleOrder.id, ids))).map((o) => [o.id, o]),
+  )
+  const balances = await balancesIn(
+    tx,
+    rows.flatMap((r) => (r.exchangeOrderId ? [r.exchangeOrderId] : [])),
+  )
+  const store = await caseStoreIn(tx, storeId, now)
   const items: ReturnToDo[] = []
   for (const kase of rows) {
-    const [original] = await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.orderId))
+    const original = orders.get(kase.orderId)
     if (!original) continue
-    const evaluation = await evaluateIn(tx, storeId, kase, original, now)
-    const [exchange] = kase.exchangeOrderId
-      ? await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.exchangeOrderId))
-      : []
-    const over = exchange ? (await balanceIn(tx, exchange)).overCents : 0
+    const evaluation = await evaluateIn(tx, storeId, kase, original, now, store)
+    const over = kase.exchangeOrderId ? (balances.get(kase.exchangeOrderId)?.overCents ?? 0) : 0
     const toDo = caseToDoOf(kase, evaluation.check, seat, original, over)
     if (!toDo) continue
     // Con la casilla desmarcada, lo que Sofi puede hacer sola no le toca a nadie.
@@ -2118,8 +2052,6 @@ async function refundedIn(
   via: { gateway: boolean; method: string },
 ) {
   const original = await orderIn(tx, storeId, kase.orderId)
-  const { currency } = await storeRow(tx, storeId)
-  const n = original.customerName.trim().split(/\s+/)[0] ?? ""
   await logStep(tx, kase, actor, "dinero_devuelto", {
     monto: cents,
     medio: via.method,
@@ -2129,8 +2061,8 @@ async function refundedIn(
     tx,
     original,
     actor,
-    currency,
-    `${n}, te devolvimos ${formatMoney(cents, currency)} por ${via.gateway ? "tu tarjeta" : via.method}.${via.gateway ? " En tu tarjeta puede tardar unos días en verse." : ""} ¡Gracias por tu paciencia!`,
+    (n, currency) =>
+      `${n}, te devolvimos ${formatMoney(cents, currency)} por ${via.gateway ? "tu tarjeta" : via.method}.${via.gateway ? " En tu tarjeta puede tardar unos días en verse." : ""} ¡Gracias por tu paciencia!`,
   )
   // Lo que se devolvió antes de revisar (si la política lo dice) se cierra al revisar.
   if (kase.state === "revisado") await closeCaseIn(tx, kase, actor, "cerrado")

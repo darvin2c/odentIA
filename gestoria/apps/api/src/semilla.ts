@@ -23,7 +23,6 @@ import { seedDemoTeam } from "./semilla-equipo.js"
 import { seedDemoSegments } from "./semilla-grupos.js"
 import { seedDemoBrand } from "./semilla-marca.js"
 import { seedDemoOrderInside } from "./semilla-pedido-por-dentro.js"
-import { seedDemoReturns } from "./semilla-vueltas.js"
 import { seedDemoCorrections, seedDemoOrders, seedDemoPartPayment } from "./semilla-pedidos.js"
 import { seedDemoProfiles } from "./semilla-perfil.js"
 import {
@@ -33,6 +32,7 @@ import {
   seedDemoSetupDone,
 } from "./semilla-primeros-pasos.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./semilla-sofi.js"
+import { seedDemoReturns } from "./semilla-vueltas.js"
 import { profileStore } from "./sofi/perfilar.js"
 import { receiveSupportRequest } from "./soporte.js"
 

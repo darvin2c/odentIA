@@ -557,7 +557,7 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
 export async function settleCreditPaidIn(ownerDb: Db, now: Date): Promise<number> {
   const due = (await ownerDb.execute<{ id: string; store_id: string }>(sql`
     select o.id, o.store_id from sale_order o
-    where o.state = 'por_pagar' and o.test = false and o.total_cents = 0 and o.credit_cents > 0
+    where o.credit_id is not null and o.state = 'por_pagar' and o.test = false and o.total_cents = 0
     order by o.created_at`)) as { id: string; store_id: string }[]
   const stores = new Map(due.map((row) => [row.id, row.store_id]))
   return eachOrder(

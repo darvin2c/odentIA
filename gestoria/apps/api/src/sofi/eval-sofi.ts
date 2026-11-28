@@ -458,15 +458,13 @@ async function comprasAnteriores(
         unitCents: 12900 - cedido,
         gift: false,
       })
-      await owner
-        .insert(orderEvent)
-        .values({
-          storeId,
-          orderId: row!.id,
-          actorUserId: "banco",
-          action: "entregado",
-          createdAt: at,
-        })
+      await owner.insert(orderEvent).values({
+        storeId,
+        orderId: row!.id,
+        actorUserId: "banco",
+        action: "entregado",
+        createdAt: at,
+      })
     }
     ids.push(row!.id)
   }

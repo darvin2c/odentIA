@@ -143,15 +143,13 @@ async function delivered(size: string, days = 2) {
     floorUnitCents: 12900,
     unitCents: 12900,
   })
-  await db.ownerDb
-    .insert(orderEvent)
-    .values({
-      storeId,
-      orderId: order!.id,
-      actorUserId: "u-rosa",
-      action: "entregado",
-      createdAt: at,
-    })
+  await db.ownerDb.insert(orderEvent).values({
+    storeId,
+    orderId: order!.id,
+    actorUserId: "u-rosa",
+    action: "entregado",
+    createdAt: at,
+  })
   return order!
 }
 

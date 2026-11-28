@@ -11,10 +11,10 @@ import {
 import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { SOFI_ACTOR, withAgent } from "../agente.js"
-import { pad } from "../pedidos.js"
+import { lineName, pad } from "../pedidos.js"
 import { policyLines } from "../politica.js"
-import { agentApproveIn, caseDetailIn, requestCaseIn, returnPolicyIn, stageOf } from "../vueltas.js"
-import type { SofiToolContext } from "./herramientas.js"
+import { agentApproveIn, caseDetailIn, requestCaseIn, returnPolicyIn } from "../vueltas.js"
+import { orderOf, type SofiToolContext } from "./herramientas.js"
 import { ToolProblem } from "./problema.js"
 
 /**
@@ -113,22 +113,6 @@ export const RETURN_DESCRIPTIONS: Record<keyof typeof RETURN_SCHEMAS, string> = 
     "Cuando pregunta por un cambio, una devolución o un reclamo que tiene una persona: suma su mensaje al tema y avisa al equipo. Le dices que lo ve una persona del equipo y que le avisan por aquí.",
 }
 
-async function conversationOrder(tx: Db, ctx: SofiToolContext, pedido: string) {
-  const number = Number.parseInt(pedido.replace(/\D/g, ""), 10)
-  const [found] = await tx
-    .select()
-    .from(saleOrder)
-    .where(
-      and(
-        eq(saleOrder.storeId, ctx.storeId),
-        eq(saleOrder.conversationId, ctx.conversationId),
-        eq(saleOrder.number, Number.isFinite(number) ? number : -1),
-      ),
-    )
-  if (!found) throw new ToolProblem(`El pedido ${pedido} no es de esta conversación`, "NO_ES_SUYO")
-  return found
-}
-
 /** La política, como la dice Sofi (también fuera de horario): frases fijas de cada opción. */
 export async function readPolicy(ctx: SofiToolContext) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
@@ -163,7 +147,7 @@ export async function requestReturn(
       "DATOS",
     )
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
-    const order = await conversationOrder(tx, ctx, args.pedido)
+    const order = await orderOf(tx, ctx, args.pedido)
     const kase = await requestCaseIn(
       tx,
       ctx.storeId,
@@ -184,7 +168,7 @@ export async function requestReturn(
       },
       { conversationId: ctx.conversationId, now: ctx.now },
     )
-    let detail = await caseDetailIn(tx, ctx.storeId, kase.id, null, ctx.now)
+    const detail = await caseDetailIn(tx, ctx.storeId, kase.id, null, ctx.now)
     const check = detail.check
     if (!check)
       throw new ToolProblem(
@@ -196,9 +180,11 @@ export async function requestReturn(
         .update(returnCase)
         .set({ insists: true, updatedAt: new Date() })
         .where(eq(returnCase.id, kase.id))
-    const alone = check.inside && detail.approver === "sofi"
-    if (alone && (await agentApproveIn(tx, ctx.storeId, kase.id, ctx.now)))
-      detail = await caseDetailIn(tx, ctx.storeId, kase.id, null, ctx.now)
+    // Lo que dice ya es el de Sofi sola («¡Listo, ya quedó!»): `detail.sofi` salió con ella.
+    const approved =
+      check.inside &&
+      detail.approver === "sofi" &&
+      (await agentApproveIn(tx, ctx.storeId, kase.id, ctx.now))
     for (const cents of [
       check.dueCents,
       check.moneyCents,
@@ -214,14 +200,13 @@ export async function requestReturn(
       ...(check.outside ? { fuera: check.outside.text } : {}),
       dile: detail.sofi,
       ...(check.noStock ? { sin_stock_ofrece_en_orden: check.noStock } : {}),
-      quien_lo_aprueba:
-        detail.state === "aprobado"
-          ? "Quedó aprobado: está dentro de la política y cuesta lo mismo."
-          : check.inside
-            ? "Una persona del equipo lo aprueba; tú sigues contestando lo demás."
-            : args.insiste
-              ? "Una persona del equipo decide si hace una excepción; tú sigues contestando lo demás."
-              : "Fuera de la política: se lo explicas con la regla. Si insiste, vuelve a usar pedir_cambio con insiste: true.",
+      quien_lo_aprueba: approved
+        ? "Quedó aprobado: está dentro de la política y cuesta lo mismo."
+        : check.inside
+          ? "Una persona del equipo lo aprueba; tú sigues contestando lo demás."
+          : args.insiste
+            ? "Una persona del equipo decide si hace una excepción; tú sigues contestando lo demás."
+            : "Fuera de la política: se lo explicas con la regla. Si insiste, vuelve a usar pedir_cambio con insiste: true.",
     }
   })
 }
@@ -234,7 +219,7 @@ export async function noteComplaint(
   ctx.trace.topic = args.motivo.trim()
   if (ctx.test) return { ok: true, nota: "Anotado para el equipo (en la prueba no se guarda)." }
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
-    const order = args.pedido ? await conversationOrder(tx, ctx, args.pedido) : null
+    const order = args.pedido ? await orderOf(tx, ctx, args.pedido) : null
     const [row] = await tx
       .insert(conversationTopic)
       .values({
@@ -274,48 +259,28 @@ export async function addToTopic(
           notInArray(returnCase.state, ["cerrado", "rechazado"]),
         ),
       )
-    if (kase) {
-      if (message)
-        await tx
-          .update(returnCase)
-          .set({
-            askedMessageIds: sql`array_append(${returnCase.askedMessageIds}, ${message}::uuid)`,
-            updatedAt: new Date(),
-          })
+    const [topic] = kase
+      ? []
+      : await tx
+          .select({ id: conversationTopic.id })
+          .from(conversationTopic)
           .where(
             and(
-              eq(returnCase.id, kase.id),
-              sql`not (${message}::uuid = any(${returnCase.askedMessageIds}))`,
+              eq(conversationTopic.id, args.tema),
+              eq(conversationTopic.conversationId, ctx.conversationId),
+              isNull(conversationTopic.closedAt),
             ),
           )
-      return {
-        ok: true,
-        nota: "Sumado a su tema: le dices que lo ve una persona del equipo y que le avisan por aquí.",
-      }
-    }
-    const [topic] = await tx
-      .select({ id: conversationTopic.id })
-      .from(conversationTopic)
-      .where(
-        and(
-          eq(conversationTopic.id, args.tema),
-          eq(conversationTopic.conversationId, ctx.conversationId),
-          isNull(conversationTopic.closedAt),
-        ),
-      )
-    if (!topic)
+    if (!kase && !topic)
       throw new ToolProblem("Ese tema ya no está abierto: ya lo resolvió una persona", "CERRADO")
+    // El mensaje se suma una vez, al caso o al reclamo.
+    const table = kase ? returnCase : conversationTopic
     if (message)
       await tx
-        .update(conversationTopic)
-        .set({
-          askedMessageIds: sql`array_append(${conversationTopic.askedMessageIds}, ${message}::uuid)`,
-        })
+        .update(table)
+        .set({ askedMessageIds: sql`array_append(${table.askedMessageIds}, ${message}::uuid)` })
         .where(
-          and(
-            eq(conversationTopic.id, topic.id),
-            sql`not (${message}::uuid = any(${conversationTopic.askedMessageIds}))`,
-          ),
+          and(eq(table.id, args.tema), sql`not (${message}::uuid = any(${table.askedMessageIds}))`),
         )
     return {
       ok: true,
@@ -335,8 +300,14 @@ export async function topicsFactsIn(
   conversationId: string,
 ): Promise<string[]> {
   const cases = await tx
-    .select()
+    .select({
+      id: returnCase.id,
+      kind: returnCase.kind,
+      state: returnCase.state,
+      number: saleOrder.number,
+    })
     .from(returnCase)
+    .innerJoin(saleOrder, eq(saleOrder.id, returnCase.orderId))
     .where(
       and(
         eq(returnCase.storeId, storeId),
@@ -345,23 +316,8 @@ export async function topicsFactsIn(
       ),
     )
     .orderBy(asc(returnCase.createdAt))
-  const numbers = cases.length
-    ? new Map(
-        (
-          await tx
-            .select({ id: saleOrder.id, number: saleOrder.number })
-            .from(saleOrder)
-            .where(
-              inArray(
-                saleOrder.id,
-                cases.map((c) => c.orderId),
-              ),
-            )
-        ).map((o) => [o.id, pad(o.number)]),
-      )
-    : new Map<string, string>()
   const topics = await tx
-    .select()
+    .select({ id: conversationTopic.id, reason: conversationTopic.reason })
     .from(conversationTopic)
     .where(
       and(
@@ -374,14 +330,14 @@ export async function topicsFactsIn(
   return [
     ...cases.map(
       (c) =>
-        `- ${c.id} · ${c.kind === "cambio" ? "Cambio" : "Devolución"} del ${numbers.get(c.orderId) ?? "pedido"} · ${CASE_WORDS[c.state] ?? stageOf(c, null)}`,
+        `- ${c.id} · ${c.kind === "cambio" ? "Cambio" : "Devolución"} del ${pad(c.number)} · ${CASE_WORDS[c.state] ?? ""}`,
     ),
     ...topics.map((t) => `- ${t.id} · Reclamo: ${t.reason} · lo ve una persona del equipo`),
   ]
 }
 
 /** Cómo va un caso, en palabras que Sofi puede decir: nada que no haya pasado. */
-const CASE_WORDS: Record<string, string> = {
+const CASE_WORDS: Partial<Record<(typeof returnCase.$inferSelect)["state"], string>> = {
   solicitado: "lo tiene una persona del equipo para aprobarlo",
   aprobado: "aprobado; falta que vuelva el producto",
   recibido: "ya llegó a la tienda; una persona lo revisa",
@@ -390,21 +346,17 @@ const CASE_WORDS: Record<string, string> = {
 
 /** Lo que llevó un pedido entregado, para que Sofi diga qué vuelve con su variante_id. */
 export async function deliveredLinesIn(tx: Db, orderIds: string[]) {
-  if (orderIds.length === 0)
-    return new Map<string, { variante_id: string; producto: string; cantidad: number }[]>()
+  const byOrder = new Map<string, { variante_id: string; producto: string; cantidad: number }[]>()
+  if (orderIds.length === 0) return byOrder
   const lines = await tx
     .select()
     .from(saleOrderLine)
     .where(inArray(saleOrderLine.orderId, orderIds))
     .orderBy(asc(saleOrderLine.position))
-  return new Map(
-    [...Map.groupBy(lines, (l) => l.orderId).entries()].map(([id, own]) => [
-      id,
-      own.map((l) => ({
-        variante_id: l.variantId,
-        producto: `${l.productName}${l.variantName === "Única" ? "" : ` ${l.variantName}`}`,
-        cantidad: l.quantity,
-      })),
-    ]),
-  )
+  for (const l of lines)
+    byOrder.set(l.orderId, [
+      ...(byOrder.get(l.orderId) ?? []),
+      { variante_id: l.variantId, producto: lineName({ ...l, quantity: 1 }), cantidad: l.quantity },
+    ])
+  return byOrder
 }

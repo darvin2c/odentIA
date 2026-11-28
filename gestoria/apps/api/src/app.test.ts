@@ -8,12 +8,12 @@ import {
   customer,
   orderBalance,
   orderEvent,
+  returnCase,
   saleOrder,
   store,
   storeEvent,
   storeLink,
   storeMember,
-  returnCase,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq, inArray, isNotNull, sql } from "drizzle-orm"

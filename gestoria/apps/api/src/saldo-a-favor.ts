@@ -1,5 +1,5 @@
 import { customerCredit, type Db, orderRefund, saleOrder } from "@gestoria/db"
-import { and, asc, eq, gt, gte, inArray, ne, sql } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, isNotNull, ne, type SQL, sql } from "drizzle-orm"
 import { shownCustomerId } from "./clientes.js"
 import { formatMoney } from "./dinero.js"
 import { pad } from "./pedidos.js"
@@ -23,7 +23,7 @@ import { balanceIn } from "./saldo.js"
  */
 
 /** El nombre con que queda lo devuelto como saldo a favor: «Devuelto · Saldo a favor». */
-export const CREDIT_METHOD = "Saldo a favor"
+const CREDIT_METHOD = "Saldo a favor"
 
 export interface CreditRow {
   id: string
@@ -38,16 +38,27 @@ export interface CreditRow {
   fromOrder: { id: string; number: string }
 }
 
-/** Los saldos a favor de una clienta (de su ficha y de las fichas unidas a ella). */
+/** Lo usado de un saldo (`c`, el alias de `customer_credit`): en pedidos que no se anularon. */
+const usedSql = (c: SQL | string) =>
+  sql`coalesce((select sum(o.credit_cents) from sale_order o
+    where o.credit_id = ${typeof c === "string" ? sql.raw(c) : c} and o.state <> 'anulado'), 0)`
+
+/**
+ * Los saldos a favor de una clienta (de su ficha y de las fichas unidas a ella). Con `family`, las
+ * fichas que ya se tienen (la ficha de la clienta las carga); si no, se buscan.
+ */
 export async function creditsOfIn(
   tx: Db,
   storeId: string,
   customerId: string,
   now = new Date(),
+  family?: string[],
 ): Promise<CreditRow[]> {
-  const root = await shownCustomerId(tx, customerId)
-  if (!root) return []
-  const family = await familyIn(tx, storeId, root)
+  if (!family) {
+    const root = await shownCustomerId(tx, customerId)
+    if (!root) return []
+    family = await familyIn(tx, storeId, root)
+  }
   const rows = await tx
     .select({
       id: customerCredit.id,
@@ -56,8 +67,7 @@ export async function creditsOfIn(
       createdAt: customerCredit.createdAt,
       orderId: customerCredit.orderId,
       number: saleOrder.number,
-      used: sql<number>`coalesce((select sum(o.credit_cents) from sale_order o
-        where o.credit_id = ${customerCredit.id} and o.state <> 'anulado'), 0)::int`,
+      used: sql<number>`${usedSql(sql`${customerCredit.id}`)}::int`,
     })
     .from(customerCredit)
     .innerJoin(saleOrder, eq(saleOrder.id, customerCredit.orderId))
@@ -156,7 +166,7 @@ export async function leaveCreditIn(
 }
 
 /** El mismo día del mes, tantos meses después (el último del mes si ese día no existe). */
-export function addMonths(at: Date, months: number): Date {
+function addMonths(at: Date, months: number): Date {
   const next = new Date(at)
   const day = next.getUTCDate()
   next.setUTCDate(1)
@@ -179,47 +189,50 @@ export async function creditsBetweenIn(
 ) {
   const until = (column: typeof customerCredit.createdAt | typeof saleOrder.createdAt) =>
     to ? sql`${column} < ${to.toISOString()}` : sql`true`
-  const left = await tx.execute<{ cents: string }>(sql`
-    select coalesce(sum(greatest(c.amount_cents - coalesce((select sum(o.credit_cents) from sale_order o
-      where o.credit_id = c.id and o.state <> 'anulado'), 0), 0)), 0) as cents
-    from customer_credit c
-    where c.store_id = ${storeId} and (c.expires_at is null or c.expires_at > ${now.toISOString()})`)
+  // Tres lecturas que no dependen una de otra: van juntas.
+  const [left, given, used] = await Promise.all([
+    tx.execute<{ cents: string }>(sql`
+      select coalesce(sum(greatest(c.amount_cents - ${usedSql("c.id")}, 0)), 0) as cents
+      from customer_credit c
+      where c.store_id = ${storeId} and (c.expires_at is null or c.expires_at > ${now.toISOString()})`),
+    tx
+      .select({
+        cents: customerCredit.amountCents,
+        at: customerCredit.createdAt,
+        number: saleOrder.number,
+        customer: saleOrder.customerName,
+      })
+      .from(customerCredit)
+      .innerJoin(saleOrder, eq(saleOrder.id, customerCredit.orderId))
+      .where(
+        and(
+          eq(customerCredit.storeId, storeId),
+          gte(customerCredit.createdAt, from),
+          until(customerCredit.createdAt),
+        ),
+      )
+      .orderBy(asc(customerCredit.createdAt)),
+    tx
+      .select({
+        cents: saleOrder.creditCents,
+        at: saleOrder.createdAt,
+        number: saleOrder.number,
+        customer: saleOrder.customerName,
+      })
+      .from(saleOrder)
+      .where(
+        and(
+          eq(saleOrder.storeId, storeId),
+          // Con su saldo (el índice parcial de `credit_id`): lo que pagó con saldo a favor.
+          isNotNull(saleOrder.creditId),
+          ne(saleOrder.state, "anulado"),
+          gte(saleOrder.createdAt, from),
+          until(saleOrder.createdAt),
+        ),
+      )
+      .orderBy(asc(saleOrder.createdAt)),
+  ])
   const left_ = [...left][0]
-  const given = await tx
-    .select({
-      cents: customerCredit.amountCents,
-      at: customerCredit.createdAt,
-      number: saleOrder.number,
-      customer: saleOrder.customerName,
-    })
-    .from(customerCredit)
-    .innerJoin(saleOrder, eq(saleOrder.id, customerCredit.orderId))
-    .where(
-      and(
-        eq(customerCredit.storeId, storeId),
-        gte(customerCredit.createdAt, from),
-        until(customerCredit.createdAt),
-      ),
-    )
-    .orderBy(asc(customerCredit.createdAt))
-  const used = await tx
-    .select({
-      cents: saleOrder.creditCents,
-      at: saleOrder.createdAt,
-      number: saleOrder.number,
-      customer: saleOrder.customerName,
-    })
-    .from(saleOrder)
-    .where(
-      and(
-        eq(saleOrder.storeId, storeId),
-        ne(saleOrder.state, "anulado"),
-        gt(saleOrder.creditCents, 0),
-        gte(saleOrder.createdAt, from),
-        until(saleOrder.createdAt),
-      ),
-    )
-    .orderBy(asc(saleOrder.createdAt))
   return {
     /** Lo que tienen a favor tus clientas ahora, sin lo vencido. */
     leftCents: Number(left_?.cents ?? 0),

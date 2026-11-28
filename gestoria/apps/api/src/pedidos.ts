@@ -61,6 +61,7 @@ import {
   type OriginOption,
   originSql,
   pathOf,
+  returnStageOf,
   stepOf,
   stepSql,
   viewSql,
@@ -85,12 +86,12 @@ import {
   slotLabel,
 } from "./repartidores.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./saldo.js"
+import { creditForOrderIn } from "./saldo-a-favor.js"
 import { openSecret } from "./secretos.js"
 import { availableOf, HOLD_MS, heldIn, holdUntil } from "./separar.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
-import { creditForOrderIn } from "./saldo-a-favor.js"
-import { arrivedIn, caseOfExchangeIn, casesOfOrderIn } from "./vueltas.js"
 import { inStore, StoreError } from "./tiendas.js"
+import { arrivedIn, caseOfExchangeIn, casesOfOrderIn } from "./vueltas.js"
 
 /**
  * Los pedidos de una tienda (paso B4 del lienzo B, tableros 2, 5 y 14): armarlos, cobrarlos y
@@ -1471,14 +1472,7 @@ export async function orderDetailIn(
       packedAt: order.packedAt,
       missed: order.state === "por_salir" && last?.action === "no_entregado",
       settled: order.totalCents <= 0 || payments.some((p) => p.status === "confirmado"),
-      returnStage:
-        own?.state === "recibido"
-          ? "recogido"
-          : own?.state === "aprobado" &&
-              (order.state === "por_salir" || order.state === "en_camino") &&
-              lines.length === 0
-            ? "por_recoger"
-            : null,
+      returnStage: returnStageOf(own ?? null, order.state),
     },
     today,
   )
@@ -1609,7 +1603,7 @@ async function firstPhotosIn(
 }
 
 /** El nombre de cada cuenta, por su id (los de Sofi, Argos y gestorIA no son cuentas). */
-async function namesOf(tx: Db, ids: (string | null)[]): Promise<Map<string, string>> {
+export async function namesOf(tx: Db, ids: (string | null)[]): Promise<Map<string, string>> {
   const people = [...new Set(ids)].filter((id): id is string => Boolean(id && !agentName(id)))
   const rows = people.length
     ? await tx
@@ -2194,8 +2188,8 @@ async function takeBack(
   tx: Db,
   order: OrderRow,
   actor: string,
-): Promise<{ names: string[]; fromCase: boolean }> {
-  if (!order.exchangeOfId) return { names: [], fromCase: false }
+): Promise<{ names: string[]; pickupOnly: boolean }> {
+  if (!order.exchangeOfId) return { names: [], pickupOnly: false }
   // Con la política de la tienda (`vueltas.ts`): en el mismo viaje, el repartidor recogió lo que
   // vuelve. Entra al stock cuando una persona lo revisa, no al llegar.
   const kase = await caseOfExchangeIn(tx, order.id)
@@ -2212,14 +2206,15 @@ async function takeBack(
       actor,
       kase.way === "recojo" ? "Lo recogió al entregar, en el mismo viaje" : null,
     )
-    return { names: back.map(lineName), fromCase: true }
+    // El viaje de una devolución solo recoge: el caso ya le avisó a la clienta.
+    return { names: back.map(lineName), pickupOnly: kase.kind === "devolucion" }
   }
   const back = await tx
     .select()
     .from(saleOrderReturn)
     .where(and(eq(saleOrderReturn.orderId, order.id), isNull(saleOrderReturn.returnedAt)))
     .orderBy(asc(saleOrderReturn.position))
-  if (back.length === 0) return { names: [], fromCase: false }
+  if (back.length === 0) return { names: [], pickupOnly: false }
   if (!order.test)
     await recordReturn(
       tx,
@@ -2232,7 +2227,7 @@ async function takeBack(
     .update(saleOrderReturn)
     .set({ returnedAt: new Date() })
     .where(and(eq(saleOrderReturn.orderId, order.id), isNull(saleOrderReturn.returnedAt)))
-  return { names: back.map(lineName), fromCase: false }
+  return { names: back.map(lineName), pickupOnly: false }
 }
 
 /**
@@ -2330,9 +2325,7 @@ export async function markDelivered(
         : {}),
       ...(back.names.length > 0 ? { volvio: back.names } : {}),
     })
-    // El viaje de una devolución (no lleva nada) solo recoge: el caso ya le avisó a la clienta.
-    if (!(back.fromCase && order.totalCents <= 0 && order.subtotalCents === 0))
-      await notifyCustomer(tx, order, person.userId, currency, "entregado")
+    if (!back.pickupOnly) await notifyCustomer(tx, order, person.userId, currency, "entregado")
     return orderDetailIn(tx, storeId, orderId)
   })
 }
@@ -2340,7 +2333,7 @@ export async function markDelivered(
 /* ------------------------------------------------------------- corregir sin anular */
 
 /** «Sandalia beige 38», «Medias × 2». */
-function lineName(line: { productName: string; variantName: string; quantity: number }) {
+export function lineName(line: { productName: string; variantName: string; quantity: number }) {
   return `${line.productName}${line.variantName === "Única" ? "" : ` ${line.variantName}`}${line.quantity > 1 ? ` × ${line.quantity}` : ""}`
 }
 

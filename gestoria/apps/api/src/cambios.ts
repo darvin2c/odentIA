@@ -247,20 +247,24 @@ function mustBeDelivered(original: OrderRow) {
 }
 
 /**
- * Arma el cambio de un pedido entregado con lo que la tienda tiene hoy: lo que vuelve (de lo que
- * se entregó y todavía no volvió), lo que se lleva, la entrega y con qué paga. Devuelve lo que va a
- * guardar o lo que falta, campo por campo.
+ * Lo que vuelve (de lo que se entregó y todavía no volvió, a lo que se pagó) y lo que se lleva (al
+ * precio de un cambio) de un pedido entregado, con lo que la tienda tiene hoy. Lo usan el cambio y el
+ * caso, así los dos cuentan igual. `reserved`: lo que ya espera volver en otros casos. Devuelve lo
+ * que falta, campo por campo.
  */
-async function priceExchange(
+export async function priceLinesIn(
   tx: Db,
   storeId: string,
   original: OrderRow,
-  input: ExchangeInput,
-  today: string,
-  currency: string,
-): Promise<{ ok: true; priced: PricedExchange } | { ok: false; fields: Record<string, string> }> {
+  input: Pick<ExchangeInput, "returns" | "takes">,
+  options: { today: string; now?: Date; reserved?: Map<string, number> },
+): Promise<{
+  fields: Record<string, string>
+  lines: (typeof saleOrderLine.$inferSelect)[]
+  back: PricedExchange["back"]
+  takes: PricedExchange["takes"]
+}> {
   const fields: Record<string, string> = {}
-  const money = (cents: number) => formatMoney(cents, currency)
   const lines = await tx
     .select()
     .from(saleOrderLine)
@@ -269,6 +273,8 @@ async function priceExchange(
   const free = new Map(
     (await returnableIn(tx, storeId, original.id, lines)).map((r) => [r.variantId, r.quantity]),
   )
+  for (const [variantId, quantity] of options.reserved ?? [])
+    free.set(variantId, (free.get(variantId) ?? 0) - quantity)
   const back: PricedExchange["back"] = []
   input.returns.forEach((ret, i) => {
     const line = lines.find((l) => l.variantId === ret.variantId)
@@ -281,7 +287,7 @@ async function priceExchange(
       return
     }
     const left = free.get(ret.variantId) ?? 0
-    if (left === 0) fields[`returns.${i}.quantity`] = "Ya vuelve en otro cambio"
+    if (left <= 0) fields[`returns.${i}.quantity`] = "Ya vuelve en otro cambio"
     else if (ret.quantity > left)
       fields[`returns.${i}.quantity`] =
         left === 1 ? "Vuelve 1 como máximo" : `Vuelven ${left} como máximo`
@@ -297,7 +303,9 @@ async function priceExchange(
   })
 
   const ids = input.takes.map((t) => t.variantId)
-  const rows = ids.length ? await variantPrices(tx, storeId, today, ids) : []
+  const rows = ids.length
+    ? await variantPrices(tx, storeId, options.today, ids, { now: options.now })
+    : []
   const byId = new Map(rows.map((row) => [row.id, row]))
   // El precio por cantidad cuenta lo que se lleva del producto, sumando sus variantes.
   const bought = new Map<string, number>()
@@ -305,7 +313,7 @@ async function priceExchange(
     const row = byId.get(take.variantId)
     if (row) bought.set(row.productId, (bought.get(row.productId) ?? 0) + take.quantity)
   }
-  const takeLines: (Omit<PricedExchange["takes"][number], "unitCents"> & { i: number })[] = []
+  const takeLines: Omit<PricedExchange["takes"][number], "unitCents">[] = []
   input.takes.forEach((take, i) => {
     const row = byId.get(take.variantId)
     if (ids.indexOf(take.variantId) !== i) {
@@ -322,7 +330,6 @@ async function priceExchange(
     }
     const auto = autoUnitCents(row.pricing, bought.get(row.productId) ?? 0)
     takeLines.push({
-      i,
       variantId: row.id,
       productId: row.productId,
       productName: row.productName,
@@ -336,7 +343,25 @@ async function priceExchange(
     })
   })
   const prices = takePrices(takeLines, back)
-  const takes = takeLines.map(({ i: _, ...line }, k) => ({ ...line, unitCents: prices[k]! }))
+  const takes = takeLines.map((line, k) => ({ ...line, unitCents: prices[k]! }))
+  return { fields, lines, back, takes }
+}
+
+/**
+ * Arma el cambio de un pedido entregado con lo que la tienda tiene hoy: lo que vuelve (de lo que
+ * se entregó y todavía no volvió), lo que se lleva, la entrega y con qué paga. Devuelve lo que va a
+ * guardar o lo que falta, campo por campo.
+ */
+async function priceExchange(
+  tx: Db,
+  storeId: string,
+  original: OrderRow,
+  input: ExchangeInput,
+  today: string,
+  currency: string,
+): Promise<{ ok: true; priced: PricedExchange } | { ok: false; fields: Record<string, string> }> {
+  const money = (cents: number) => formatMoney(cents, currency)
+  const { fields, back, takes } = await priceLinesIn(tx, storeId, original, input, { today })
 
   const [delivery] = await tx
     .select()

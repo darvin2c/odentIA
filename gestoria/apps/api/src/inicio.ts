@@ -152,7 +152,6 @@ interface PackRow extends Record<string, unknown> {
   slot_end: number | null
   deliver_on: string | null
   looked: boolean
-  pickup_only: boolean
 }
 
 /**
@@ -171,8 +170,7 @@ async function preparingToDo(
       coalesce(a.name, c.name) as courier, o.agency, o.slot_start, o.slot_end,
       o.deliver_on::text as deliver_on,
       exists (select 1 from order_event e where e.order_id = o.id
-        and e.auto_key = ${preparedKeySql("o")}) as looked,
-      not exists (select 1 from sale_order_line l where l.order_id = o.id) as pickup_only
+        and e.auto_key = ${preparedKeySql("o")}) as looked
     from sale_order o
     left join store_courier c on c.id = o.courier_id
     left join account_copy a on a.user_id = c.user_id
@@ -190,8 +188,6 @@ async function preparingToDo(
       customer: o.customer_name,
       slot: slot ? slotLabel(slot) : null,
     }
-    // El viaje de una devolución solo recoge: no hay nada que empacar.
-    if (o.pickup_only && (o.courier || o.delivery_type !== "DeliveryModeOwnFleet")) continue
     if (o.delivery_type === "DeliveryModeOwnFleet" && !o.courier) {
       // Antes de su hora gestorIA todavía lo puede asignar: no le toca a nadie todavía.
       if (o.looked)

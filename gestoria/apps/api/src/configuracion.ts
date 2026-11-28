@@ -16,7 +16,7 @@ import {
   storeInvitation,
   storeLink,
   storeMember,
-  storePaymentMethod,
+  type storePaymentMethod,
 } from "@gestoria/db"
 import { accountState } from "@odentia/contract"
 import { and, asc, count, countDistinct, eq, gt, isNull } from "drizzle-orm"
@@ -497,6 +497,7 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
           .from(agentGap)
           .where(and(eq(agentGap.storeId, storeId), isNull(agentGap.outcome)))
       : []
+    const returns = await returnPolicyIn(tx, storeId)
     return {
       steps,
       brand: {
@@ -521,15 +522,12 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
       })),
       slots: slots.length,
       // La política de cambios y devoluciones: la guardada, o la recomendada mientras no la guarde.
-      returnPolicy: await (async () => {
-        const { policy, saved } = await returnPolicyIn(tx, storeId)
-        return {
-          saved,
-          rubro: policy.rubro,
-          exchangeDays: policy.exchangeDays,
-          refunds: policy.refunds,
-        }
-      })(),
+      returnPolicy: {
+        saved: returns.saved,
+        rubro: returns.policy.rubro,
+        exchangeDays: returns.policy.exchangeDays,
+        refunds: returns.policy.refunds,
+      },
       team: {
         members: Number(members?.n ?? 0),
         invitations: Number(invited?.n ?? 0),

@@ -13,7 +13,8 @@ import {
   type ReturnWay,
 } from "@gestoria/db"
 import { z } from "zod"
-import { formatMoney } from "./dinero.js"
+import { formatMoney, fractionDigits } from "./dinero.js"
+import { firstName } from "./pasos.js"
 
 /**
  * La política de cambios y devoluciones de cada tienda (lienzo de Pedidos, tableros 10 y 11;
@@ -242,6 +243,8 @@ export interface PolicyCheck {
   shippingPayer: "tienda" | "clienta"
   /** Lo que paga la clienta de envío: en un cambio se cobra; en una devolución se descuenta. */
   shippingCents: number
+  /** El envío que entra en el pedido del cambio (0: lo pone la tienda o lo paga ella a la agencia). */
+  chargedCents: number
   /** Lo que se lleva menos lo que vuelve: más de 0 se cobra, menos de 0 vuelve a la clienta. */
   differenceCents: number
   /** Lo que la clienta paga: la diferencia y su envío. */
@@ -320,6 +323,7 @@ export function checkPolicy(policy: ReturnPolicy, facts: CaseFacts): PolicyCheck
     fault,
     shippingPayer: storePays || trip === 0 ? "tienda" : "clienta",
     shippingCents,
+    chargedCents: charged,
     differenceCents,
     dueCents: Math.max(net, 0),
     moneyCents,
@@ -407,6 +411,9 @@ function conditionsOf(policy: ReturnPolicy): string[] {
   ].filter((c): c is string => c !== null)
 }
 
+/** «Pasó el plazo…» → «pasó el plazo…», para seguir una frase. */
+export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
+
 const listOf = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`
 
@@ -415,13 +422,13 @@ const listOf = (items: string[]) =>
  * la evaluación. Sofi lo dice con su tono, pero no agrega nada que no esté aquí.
  */
 export function sofiWords(policy: ReturnPolicy, check: PolicyCheck, ctx: WordsContext): string {
-  const n = ctx.customerName.trim().split(/\s+/)[0] ?? ""
+  const n = firstName(ctx.customerName)
   const money = (cents: number) => formatMoney(cents, ctx.currency)
   if (check.outside) {
     const why =
       check.outside.code === "plazo"
         ? `${check.fault ? "la garantía es" : "los cambios y devoluciones son"} hasta ${check.limitDays} días después de la entrega, y ya pasaron ${check.days}`
-        : check.outside.text.charAt(0).toLowerCase() + check.outside.text.slice(1)
+        : lowerFirst(check.outside.text)
     return `Te entiendo, ${n}. En ${ctx.storeName} ${why}. Si quieres, le paso tu caso a una persona del equipo para que lo vea.`
   }
   const parts: string[] = []
@@ -570,109 +577,79 @@ export function policyLines(policy: ReturnPolicy): string[] {
  * plazo y cómo vuelve el dinero. Son casos inventados, con las mismas frases que usará Sofi.
  */
 export function policyExamples(policy: ReturnPolicy, storeName: string, currency: string) {
-  const unit = 10 ** (currency === "CLP" || currency === "JPY" ? 0 : 2)
-  const amount = (whole: number) => whole * unit
-  const examples: {
-    id: "envio" | "plazo" | "dinero"
-    title: string
-    said: string
-    facts: CaseFacts
-    ctx: WordsContext
-  }[] = [
+  const amount = (whole: number) => whole * 10 ** fractionDigits(currency)
+  const facts: CaseFacts = {
+    kind: "cambio",
+    motive: "chica",
+    photo: false,
+    days: 3,
+    notChangeable: null,
+    onSale: false,
+    way: "recojo",
+    backCents: amount(129),
+    takesCents: amount(129),
+    tripCents: amount(12),
+    exchangesBefore: 0,
+    short: [],
+    hasCustomer: true,
+    wants: null,
+  }
+  const ctx: WordsContext = {
+    customerName: "Andrea",
+    storeName,
+    currency,
+    takes: "la 38",
+    back: "la 37",
+    medium: "Yape",
+    pickup: { courier: "Nuestro repartidor", day: "viernes", slot: "2 a 6 p. m." },
+    agency: null,
+    personApproves: true,
+  }
+  const examples = [
     {
-      id: "envio",
+      id: "envio" as const,
       title: "Quién paga el envío",
       said: "me quedó chica, ¿la cambio por una 38?",
-      facts: {
-        kind: "cambio",
-        motive: "chica",
-        photo: false,
-        days: 3,
-        notChangeable: null,
-        onSale: false,
-        way: "recojo",
-        backCents: amount(129),
-        takesCents: amount(129),
-        tripCents: amount(12),
-        exchangesBefore: 0,
-        short: [],
-        hasCustomer: true,
-        wants: null,
-      },
-      ctx: {
-        customerName: "Andrea",
-        storeName,
-        currency,
-        takes: "la 38",
-        back: "la 37",
-        medium: "Yape",
-        pickup: { courier: "Nuestro repartidor", day: "viernes", slot: "2 a 6 p. m." },
-        agency: null,
-        personApproves: true,
-      },
+      facts,
+      ctx,
     },
     {
-      id: "plazo",
+      id: "plazo" as const,
       title: "El plazo",
       said: "las usé una vez dentro de casa, ¿las puedo cambiar?",
       facts: {
-        kind: "cambio",
-        motive: "grande",
-        photo: false,
+        ...facts,
+        motive: "grande" as const,
         days: 12,
-        notChangeable: null,
-        onSale: false,
-        way: "recojo",
         backCents: amount(99),
         takesCents: amount(99),
-        tripCents: amount(12),
-        exchangesBefore: 0,
-        short: [],
-        hasCustomer: true,
-        wants: null,
       },
       ctx: {
+        ...ctx,
         customerName: "Jimena",
-        storeName,
-        currency,
         takes: "la 36",
-        back: "la 37",
-        medium: "Yape",
         pickup: { courier: "Nuestro repartidor", day: "sábado", slot: null },
-        agency: null,
-        personApproves: true,
       },
     },
     {
-      id: "dinero",
+      id: "dinero" as const,
       title: "Cómo vuelve el dinero",
       said: "prefiero las sandalias, que cuestan menos",
       facts: {
-        kind: "cambio",
-        motive: "otro_modelo",
-        photo: false,
+        ...facts,
+        motive: "otro_modelo" as const,
         days: 4,
-        notChangeable: null,
-        onSale: false,
-        way: "tienda",
+        way: "tienda" as const,
         backCents: amount(149),
         takesCents: amount(119),
         tripCents: 0,
-        exchangesBefore: 0,
-        short: [],
-        hasCustomer: true,
-        wants: null,
       },
       ctx: {
+        ...ctx,
         customerName: "Sandra",
-        storeName,
-        currency,
         takes: "las sandalias",
         back: "las zapatillas",
-        medium: "Yape",
         pickup: null,
-        agency: null,
-        personApproves: true,
       },
     },
   ]

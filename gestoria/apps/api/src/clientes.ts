@@ -32,8 +32,8 @@ import { storeClockIn } from "./hora.js"
 import { type OrderStep, stepSql } from "./pasos.js"
 import { type ConsentView, customerProfileIn, measureCatalogIn } from "./perfil.js"
 import { balancesIn, unpaidBalance } from "./saldo.js"
-import { inStore, StoreError } from "./tiendas.js"
 import { creditLeft, creditsOfIn } from "./saldo-a-favor.js"
+import { inStore, StoreError } from "./tiendas.js"
 
 /**
  * Las clientas de una tienda (entrega 4 de «gestorIA como odentIA», tablero 8; ADR 0223): la
@@ -734,6 +734,8 @@ export async function customerDetail(
     const live = (await profilesIn(tx, storeId, clock, [head.id])).get(head.id)
     const wanted = await wantedIn(tx, storeId, ids)
     const computed = live?.computed ?? computedOf([], clock.today, "PEN")
+    // Su saldo a favor, de las fichas que ya están cargadas.
+    const credits = await creditsOfIn(tx, storeId, head.id, undefined, ids)
     return {
       id: head.id,
       name: head.name,
@@ -753,10 +755,7 @@ export async function customerDetail(
        * uno con lo que le queda, de qué cambio salió y hasta cuándo vale (o si venció). Se descuenta
        * solo en su próxima compra.
        */
-      credit: await (async () => {
-        const credits = await creditsOfIn(tx, storeId, head.id)
-        return { leftCents: creditLeft(credits), items: credits }
-      })(),
+      credit: { leftCents: creditLeft(credits), items: credits },
       orders: orders.map((o) => ({
         id: o.id,
         number: orderNumber(o.number),

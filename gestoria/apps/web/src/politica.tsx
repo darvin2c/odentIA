@@ -1,4 +1,4 @@
-import { Badge, FieldGroup, toast } from "@odentia/ui"
+import { Badge, Field, FieldGroup, FieldLabel, toast } from "@odentia/ui"
 import { Switch } from "@odentia/ui/components/switch"
 import {
   ErrorState,
@@ -353,10 +353,12 @@ function ExcludedToggle({
 }) {
   const id = useId()
   return (
-    <div className="flex min-h-11 items-center justify-between gap-3 text-sm md:min-h-0">
-      <label htmlFor={id}>{label}</label>
+    <Field orientation="horizontal" className="min-h-11 justify-between md:min-h-0">
+      <FieldLabel htmlFor={id} className="font-normal">
+        {label}
+      </FieldLabel>
       <Switch id={id} checked={on} onCheckedChange={onChange} />
-    </div>
+    </Field>
   )
 }
 

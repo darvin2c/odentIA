@@ -24,6 +24,7 @@ import { NEGOTIATED_PRICE_MS } from "../precio.js"
 import { chargingPaymentsIn } from "../primeros-pasos.js"
 import { balancesIn } from "../saldo.js"
 import { creditLeft, creditsOfIn } from "../saldo-a-favor.js"
+import { topicsFactsIn } from "./cambios.js"
 import {
   bargainOf,
   type ConsentNow,
@@ -60,7 +61,6 @@ import {
 } from "./opciones.js"
 import { amountsIn, checkReply, percentsIn } from "./revisar.js"
 import { answersForAgent } from "./saber.js"
-import { topicsFactsIn } from "./cambios.js"
 
 /**
  * Sofi, la vendedora de cada tienda (paso B5 del lienzo B, tableros 8 y 14). Responde un
