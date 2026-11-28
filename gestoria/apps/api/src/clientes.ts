@@ -33,6 +33,7 @@ import { type OrderStep, stepSql } from "./pasos.js"
 import { type ConsentView, customerProfileIn, measureCatalogIn } from "./perfil.js"
 import { balancesIn, unpaidBalance } from "./saldo.js"
 import { inStore, StoreError } from "./tiendas.js"
+import { creditLeft, creditsOfIn } from "./saldo-a-favor.js"
 
 /**
  * Las clientas de una tienda (entrega 4 de «gestorIA como odentIA», tablero 8; ADR 0223): la
@@ -747,6 +748,15 @@ export async function customerDetail(
       purchases: counted?.n ?? orders.length,
       dueCents: owed?.dueCents ?? 0,
       dueOnDelivery: owed?.dueOnDelivery ?? false,
+      /**
+       * Su saldo a favor (dinero de ella, lienzo de Pedidos, tablero 10): lo que tiene vigente y cada
+       * uno con lo que le queda, de qué cambio salió y hasta cuándo vale (o si venció). Se descuenta
+       * solo en su próxima compra.
+       */
+      credit: await (async () => {
+        const credits = await creditsOfIn(tx, storeId, head.id)
+        return { leftCents: creditLeft(credits), items: credits }
+      })(),
       orders: orders.map((o) => ({
         id: o.id,
         number: orderNumber(o.number),

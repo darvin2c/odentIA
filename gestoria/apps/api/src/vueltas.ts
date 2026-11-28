@@ -60,6 +60,8 @@ import {
   type WordsContext,
 } from "./politica.js"
 import { autoUnitCents, floorUnitCents } from "./precio.js"
+import { balanceIn } from "./saldo.js"
+import { creditWords, leaveCreditIn } from "./saldo-a-favor.js"
 import { courierNamesIn, slotLabel } from "./repartidores.js"
 import { recordReturn } from "./stock.js"
 import { inStore, StoreError } from "./tiendas.js"
@@ -868,7 +870,8 @@ export async function caseDetailIn(
       short: t.short,
     })),
   }
-  const toDo = seat ? caseToDoOf(kase, check, seat, original) : null
+  const overCents = exchange ? (await balanceIn(tx, exchange)).overCents : 0
+  const toDo = seat ? caseToDoOf(kase, check, seat, original, overCents) : null
   const courierId = exchange?.courierId ?? kase.courierId
   return {
     id: kase.id,
@@ -1137,28 +1140,40 @@ function caseToDoOf(
   check: PolicyCheck | null,
   seat: StoreSeat,
   original: Pick<OrderRow, "paymentCollection">,
+  /** Lo que sobra del pedido del cambio (el saldo único): lo que falta devolver. */
+  overCents: number,
 ): CaseToDo | null {
   if (kase.state === "solicitado" && can(seat, "ventas.atender")) {
     if (check && !check.inside) return kase.insists ? { kind: "decidir", label: "Decidir" } : null
     return { kind: "aprobar", label: "Aprobar" }
+  }
+  // El dinero, cuando la política dice (después de revisar, por omisión), y solo si sobra algo.
+  if (overCents > 0 && moneyDue(kase, check) && can(seat, "pagos.confirmar")) {
+    const viaPasarela = original.paymentCollection === "link"
+    return viaPasarela
+      ? { kind: "devolver", label: "Aprobar la devolución", viaPasarela }
+      : { kind: "devolver", label: "Ya lo devolví", viaPasarela }
   }
   // Lo trae a la tienda o llega por agencia: quien lo recibe lo anota. El recojo lo marca el viaje.
   if (kase.state === "aprobado" && kase.way !== "recojo" && can(seat, "entregas"))
     return { kind: "recibir", label: "Ya llegó" }
   if (kase.state === "recibido" && can(seat, "entregas"))
     return { kind: "revisar", label: "Revisar" }
-  if (
-    kase.state === "revisado" &&
-    check?.money === "medio" &&
-    check.moneyCents > 0 &&
-    can(seat, "pagos.confirmar")
-  ) {
-    const viaPasarela = original.paymentCollection === "link"
-    return viaPasarela
-      ? { kind: "devolver", label: "Aprobar la devolución", viaPasarela }
-      : { kind: "devolver", label: "Ya lo devolví", viaPasarela }
-  }
   return null
+}
+
+/**
+ * Si ya toca devolver el dinero por su medio, según lo acordado (decisión 20): después de recibir y
+ * revisar (lo recomendado), al recoger, o al aprobar con la falla clara y su foto. Siempre lo hace
+ * una persona.
+ */
+function moneyDue(kase: Pick<CaseRow, "state">, check: PolicyCheck | null): boolean {
+  if (!check?.moneyCents || check.money !== "medio") return false
+  if (kase.state === "revisado") return true
+  if (check.moneyWhen === "recoger") return kase.state === "recibido"
+  if (check.moneyWhen === "falla_foto")
+    return kase.state === "aprobado" || kase.state === "recibido"
+  return false
 }
 
 /* -------------------------------------------------------------------- aprobar o no */
@@ -1699,14 +1714,52 @@ export async function reviewCaseIn(
  * caso se cierra; si vuelve como saldo a favor, queda en su ficha y se cierra; si vuelve por su medio,
  * espera a quien lo devuelve («Ya lo devolví» o la pasarela).
  */
-export async function settleAfterReviewIn(tx: Db, storeId: string, actor: string, caseId: string) {
+export async function settleAfterReviewIn(
+  tx: Db,
+  storeId: string,
+  actor: string,
+  caseId: string,
+  now = new Date(),
+) {
   const kase = await caseIn(tx, storeId, caseId, true)
   const check = kase.terms as PolicyCheck | null
-  const [original] = await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.orderId))
-  if (!original) return
+  const original = await orderIn(tx, storeId, kase.orderId)
+  const [exchange] = kase.exchangeOrderId
+    ? await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.exchangeOrderId))
+    : []
   const { currency } = await storeRow(tx, storeId)
+  const { timeZone } = await storeClockIn(tx, storeId, now)
   const n = original.customerName.trim().split(/\s+/)[0] ?? ""
-  if (!check?.moneyCents) {
+  // El saldo a favor queda al revisar (tablero 10): en su ficha, para su próxima compra (dinero).
+  if (exchange && check?.money === "saldo") {
+    const left = await leaveCreditIn(
+      tx,
+      storeId,
+      actor,
+      {
+        caseId: kase.id,
+        exchange,
+        customerId: original.customerId,
+        months: check.creditMonths,
+      },
+      now,
+    )
+    if (left.cents > 0) {
+      await logStep(tx, kase, actor, "saldo", { monto: left.cents })
+      await closeCaseIn(tx, kase, actor, "cerrado")
+      await tellCustomer(
+        tx,
+        original,
+        actor,
+        currency,
+        `${n}, ya revisamos lo que volvió. ${creditWords(left.cents, left.expiresAt, currency, timeZone)}`,
+      )
+      return
+    }
+  }
+  // Lo que sobra del pedido del cambio es lo que falta devolver: el saldo único lo dice.
+  const over = exchange ? (await balanceIn(tx, exchange)).overCents : 0
+  if (over === 0) {
     await closeCaseIn(tx, kase, actor, "cerrado")
     await tellCustomer(
       tx,
@@ -1717,14 +1770,13 @@ export async function settleAfterReviewIn(tx: Db, storeId: string, actor: string
     )
     return
   }
-  if (check.money === "medio")
-    await tellCustomer(
-      tx,
-      original,
-      actor,
-      currency,
-      `${n}, ya revisamos lo que volvió. Estamos devolviéndote ${formatMoney(check.moneyCents, currency)}; te avisamos apenas salga.`,
-    )
+  await tellCustomer(
+    tx,
+    original,
+    actor,
+    currency,
+    `${n}, ya revisamos lo que volvió. Estamos devolviéndote ${formatMoney(over, currency)}; te avisamos apenas salga.`,
+  )
 }
 
 async function closeCaseIn(
@@ -1867,7 +1919,11 @@ export async function returnToDoIn(
     const [original] = await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.orderId))
     if (!original) continue
     const evaluation = await evaluateIn(tx, storeId, kase, original, now)
-    const toDo = caseToDoOf(kase, evaluation.check, seat, original)
+    const [exchange] = kase.exchangeOrderId
+      ? await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.exchangeOrderId))
+      : []
+    const over = exchange ? (await balanceIn(tx, exchange)).overCents : 0
+    const toDo = caseToDoOf(kase, evaluation.check, seat, original, over)
     if (!toDo) continue
     // Con la casilla desmarcada, lo que Sofi puede hacer sola no le toca a nadie.
     if (toDo.kind === "aprobar" && evaluation.approver === "sofi") continue

@@ -1137,6 +1137,14 @@ export const saleOrder = pgTable(
      * que la tienda devuelve (el saldo lo dice como «sobra» hasta que se anota la devolución).
      */
     returnCreditCents: integer("return_credit_cents").notNull().default(0),
+    /**
+     * El saldo a favor de la clienta que se usa en este pedido (lienzo de Pedidos, tablero 10;
+     * dinero): sale de uno de sus saldos (`customer_credit`) y se descuenta del total, como lo que
+     * vuelve de un cambio. La base no deja usar más de lo que queda, ni uno vencido ni de otra
+     * clienta. Si el pedido se anula, vuelve a ser suyo.
+     */
+    creditId: uuid("credit_id"),
+    creditCents: integer("credit_cents").notNull().default(0),
     /** El número de envío de la agencia, si lo hay: se puede anotar después de salir. */
     tracking: text("tracking"),
     /** El link de pago vigente: su dirección, su referencia en el proveedor y cuándo vence. */
@@ -1185,7 +1193,11 @@ export const saleOrder = pgTable(
     check("sale_order_payment_collection_check", inList("payment_collection", PAYMENT_COLLECTIONS)),
     check(
       "sale_order_amounts_check",
-      sql`${table.deliveryCents} between 0 and ${table.deliveryListCents} and ${table.subtotalCents} >= 0 and ${table.discountCents} >= 0 and ${table.giftCents} >= 0 and ${table.totalCents} = ${table.subtotalCents} + ${table.deliveryCents} - ${table.returnCreditCents} and ${table.marginUsedCents} between 0 and ${table.marginCents}`,
+      sql`${table.deliveryCents} between 0 and ${table.deliveryListCents} and ${table.subtotalCents} >= 0 and ${table.discountCents} >= 0 and ${table.giftCents} >= 0 and ${table.totalCents} = ${table.subtotalCents} + ${table.deliveryCents} - ${table.returnCreditCents} - ${table.creditCents} and ${table.marginUsedCents} between 0 and ${table.marginCents}`,
+    ),
+    check(
+      "sale_order_credit_check",
+      sql`${table.creditCents} >= 0 and (${table.creditId} is null) = (${table.creditCents} = 0) and (${table.creditId} is null or ${table.exchangeOfId} is null)`,
     ),
     // Solo un cambio descuenta lo que vuelve, y nunca sale de sí mismo.
     check(
@@ -1252,6 +1264,9 @@ export const saleOrder = pgTable(
       foreignColumns: [table.storeId, table.id],
     }),
     index("sale_order_exchange_idx").on(table.exchangeOfId),
+    // El saldo a favor que usa es de la misma tienda: su llave (`sale_order_credit_fkey`) va en
+    // `0085_reglas_saldo_a_favor.sql`, porque aquí se referirían una a la otra.
+    index("sale_order_credit_idx").on(table.creditId).where(sql`credit_id is not null`),
   ],
 )
 
@@ -1473,11 +1488,32 @@ export const orderRefund = pgTable(
     /** Con qué lo devolvió: el medio de pago de la tienda, copiado («Plin»), y su tipo de UN/CEFACT 4461. */
     methodName: text("method_name").notNull(),
     methodType: text("method_type").$type<PaymentTypeCode>().notNull(),
+    /**
+     * Lo que se devolvió como saldo a favor (lienzo de Pedidos, tablero 10): no salió dinero de la
+     * tienda, queda en la ficha de la clienta para su próxima compra. Nulo: se devolvió dinero.
+     */
+    creditId: uuid("credit_id"),
+    /** Lo que devolvió la pasarela sola: el proveedor y su número de devolución. */
+    provider: text("provider").$type<PaymentLinkProvider>(),
+    providerRef: text("provider_ref"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("order_refund_amount_check", sql`${table.amountCents} > 0`),
+    check(
+      "order_refund_source_check",
+      sql`(${table.provider} is null) = (${table.providerRef} is null) and (${table.creditId} is null or ${table.provider} is null) and (${table.providerRef} is null or char_length(${table.providerRef}) between 1 and 80)`,
+    ),
+    foreignKey({
+      name: "order_refund_credit_fkey",
+      columns: [table.storeId, table.creditId],
+      foreignColumns: [customerCredit.storeId, customerCredit.id],
+    }),
+    // La pasarela devuelve una vez: el mismo número de devolución no se anota dos veces.
+    uniqueIndex("order_refund_provider_uidx")
+      .on(table.storeId, table.provider, table.providerRef)
+      .where(sql`provider_ref is not null`),
     check(
       "order_refund_method_check",
       sql`char_length(btrim(${table.methodName})) between 1 and 80 and ${inList("method_type", PAYMENT_TYPE_CODES)}`,
@@ -3086,5 +3122,54 @@ export const conversationTopic = pgTable(
       .on(table.storeId, table.createdAt)
       .where(sql`closed_at is null`),
     index("conversation_topic_conversation_idx").on(table.conversationId),
+  ],
+)
+
+/**
+ * El saldo a favor de una clienta (lienzo de Pedidos, tablero 10; dinero): lo que le quedó de un
+ * cambio que costó menos o de una devolución, si eligió saldo (o lo dice la política). Es dinero de
+ * ella: se descuenta solo en su próxima compra (`sale_order.credit_id`), sale en su ficha y, si la
+ * política dice que vence, vence. Lo que le queda es el monto menos lo usado en pedidos que no se
+ * anularon. Solo se agrega: no se cambia ni se borra.
+ */
+export const customerCredit = pgTable(
+  "customer_credit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    /** El caso del que salió y el pedido del cambio o de la devolución que dejó lo que sobra. */
+    caseId: uuid("case_id"),
+    orderId: uuid("order_id").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    /** Hasta cuándo vale; nulo: no vence. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "customer_credit_amount_check",
+      sql`${table.amountCents} > 0 and (${table.expiresAt} is null or ${table.expiresAt} > ${table.createdAt})`,
+    ),
+    foreignKey({
+      name: "customer_credit_customer_fkey",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }),
+    foreignKey({
+      name: "customer_credit_case_fkey",
+      columns: [table.storeId, table.caseId],
+      foreignColumns: [returnCase.storeId, returnCase.id],
+    }),
+    foreignKey({
+      name: "customer_credit_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }),
+    unique("customer_credit_store_id_key").on(table.storeId, table.id),
+    // Un caso deja un solo saldo a favor.
+    uniqueIndex("customer_credit_case_uidx").on(table.caseId).where(sql`case_id is not null`),
+    index("customer_credit_customer_idx").on(table.customerId, table.createdAt),
   ],
 )

@@ -197,7 +197,7 @@ beforeAll(async () => {
   ids.z39 = z["39"]!
   const s = await product("Sandalia beige", 9900, ["36"])
   ids.s36 = s["36"]!
-  for (const id of [ids.z37, ids.z38, ids.z39])
+  for (const id of [ids.z37, ids.z38, ids.z39, ids.s36])
     await call("rosa", "POST", `${base}/variantes/${id}/movimientos`, {
       kind: "entrada",
       quantity: 10,
@@ -323,6 +323,8 @@ describe("una devolución que vuelve con falla", () => {
         kind: "devolucion",
         motive: "falla",
         said: "se despegó la suela",
+        // Prefiere su dinero, no el saldo a favor que Sofi ofrece primero.
+        wants: "medio",
         returns: [{ variantId: ids.z39, quantity: 1 }],
       })
     ).json.case as Json
@@ -359,11 +361,13 @@ describe("una devolución que vuelve con falla", () => {
     expect(reviewed.json.case).toMatchObject({ state: "revisado", stage: "Dinero por devolver" })
     const kardex = await stockOf(ids.z39)
     expect(kardex.stock).toBe(before)
-    expect(kardex.movements.slice(0, 2).map((m: Json) => [m.kind, m.quantity])).toEqual([
-      ["garantia", -1],
+    // Los dos del mismo paso (misma hora): entra como devolución y sale como garantía, con su motivo.
+    const step = (kardex.movements as Json[]).slice(0, 2)
+    expect(step.map((m) => [m.kind, m.quantity]).sort()).toEqual([
       ["devolucion", 1],
+      ["garantia", -1],
     ])
-    expect(kardex.movements[0].reason).toBe("Suela despegada: al proveedor")
+    expect(step.find((m) => m.kind === "garantia")?.reason).toBe("Suela despegada: al proveedor")
   })
 })
 
@@ -460,6 +464,134 @@ describe("lo que vuelve, una vez", () => {
     })
     expect(second.status).toBe(400)
     expect(second.json.error.fields["returns.0.quantity"]).toBe("Ya vuelve en otro cambio")
+  })
+})
+
+describe("el saldo a favor (dinero)", () => {
+  it("Sandra cambia por algo más barato: lo que sobra queda a su favor al revisar, y su ficha lo dice", async () => {
+    const original = await delivered([{ variantId: ids.z37, quantity: 1 }], {
+      customerName: "Sandra Paz",
+    })
+    const kase = (
+      await ask(original.id, {
+        motive: "otro_modelo",
+        way: "tienda",
+        returns: [{ variantId: ids.z37, quantity: 1 }],
+        takes: [{ variantId: ids.s36, quantity: 1 }],
+      })
+    ).json.case as Json
+    // La recomendada de Calzado deja elegir y Sofi ofrece primero el saldo a favor.
+    expect(kase.check).toMatchObject({ moneyCents: 3000, money: "saldo", moneyChoice: true })
+    const approved = (await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})).json
+      .case as Json
+    expect(approved.toDo).toMatchObject({ kind: "recibir" })
+    await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, { note: "Con su caja" })
+    const reviewed = await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+      lines: [{ variantId: ids.z37, outcome: "vender" }],
+    })
+    expect(reviewed.json.case).toMatchObject({ state: "cerrado", stage: "Terminado" })
+    // En el pedido del cambio queda como lo devuelto: el saldo único dice que ya no sobra nada.
+    const exchange = await orderOf(approved.exchange.id)
+    expect(exchange.balance).toMatchObject({ overCents: 0, refundedCents: 3000 })
+    expect(exchange.refunds).toEqual([
+      expect.objectContaining({ amountCents: 3000, methodName: "Saldo a favor" }),
+    ])
+    const ficha = (await call("lucia", "GET", `${base}/clientes/${original.customerId}`)).json
+      .customer as Json
+    expect(ficha.credit.leftCents).toBe(3000)
+    expect(ficha.credit.items[0]).toMatchObject({ amountCents: 3000, expired: false })
+    // Vence a los 6 meses, como la recomendada.
+    expect(new Date(ficha.credit.items[0].expiresAt).getTime()).toBeGreaterThan(
+      Date.now() + 150 * 86_400_000,
+    )
+    // Caja lo muestra aparte: no es dinero de la caja.
+    const box = (await call("rosa", "GET", `${base}/caja`)).json as Json
+    expect(box.credits.leftCents).toBeGreaterThanOrEqual(3000)
+    expect(box.credits.movements.some((m: Json) => m.kind === "dejado" && m.cents === 3000)).toBe(
+      true,
+    )
+    const history = (await orderOf(original.id)).events as Json[]
+    expect(
+      history.some((e) => e.action === "aviso" && String(e.detail.texto).includes("a favor")),
+    ).toBe(true)
+  })
+
+  it("se usa solo en su próxima compra; si se anula, vuelve a ser suyo; si vence, ya no", async () => {
+    const original = await delivered([{ variantId: ids.z38, quantity: 1 }], {
+      customerName: "Kiara Soto",
+    })
+    const kase = (
+      await ask(original.id, {
+        kind: "devolucion",
+        motive: "no_quiere",
+        way: "tienda",
+        wants: "saldo",
+        returns: [{ variantId: ids.z38, quantity: 1 }],
+      })
+    ).json.case as Json
+    await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})
+    await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, {})
+    await call("lucia", "POST", `${base}/vueltas/${kase.id}/revision`, {
+      lines: [{ variantId: ids.z38, outcome: "vender" }],
+    })
+    const reportBefore = (await call("rosa", "GET", `${base}/reportes`)).json as Json
+    // Su próxima compra: la zapatilla (S/ 129 + S/ 12 de envío) menos sus S/ 129 a favor.
+    const next = await call("lucia", "POST", `${base}/pedidos`, {
+      customerId: original.customerId,
+      customerName: "Kiara Soto",
+      channel: "whatsapp",
+      address: "Av. Benavides 1200, Miraflores",
+      lines: [{ variantId: ids.z39, quantity: 1 }],
+      deliveryMethodId: ids.reparto,
+      paymentMethodId: ids.efectivo,
+      deliverOn: null,
+    })
+    expect(next.status).toBe(201)
+    const used = await orderOf(next.json.order.id)
+    expect(used).toMatchObject({ creditCents: 12900, totalCents: 1200 })
+    const ficha = async () =>
+      (
+        (await call("lucia", "GET", `${base}/clientes/${original.customerId}`)).json
+          .customer as Json
+      ).credit
+    expect((await ficha()).leftCents).toBe(0)
+    // El saldo a favor no es dinero que entra ni que sale: Reportes no lo resta como devuelto.
+    expect(reportBefore.sold.refundedCents).toBe(
+      (await call("rosa", "GET", `${base}/reportes`)).json.sold.refundedCents,
+    )
+    // Anulado, vuelve a ser suyo.
+    const cancel = await call("lucia", "POST", `${base}/pedidos/${used.id}/anular`, {
+      reason: "Se equivocó de talla",
+    })
+    expect(cancel.status).toBe(200)
+    expect((await ficha()).leftCents).toBe(12900)
+    // Vencido, ya no se usa: ni en la ficha ni en la base.
+    const [credit] = await db.ownerDb.execute<{ id: string }>(
+      sql`select id from customer_credit where case_id = ${kase.id}`,
+    )
+    await db.ownerDb.execute(
+      sql`update customer_credit set created_at = now() - interval '200 days', expires_at = now() - interval '1 day' where id = ${credit!.id}`,
+    )
+    expect(await ficha()).toMatchObject({
+      leftCents: 0,
+      items: [expect.objectContaining({ expired: true })],
+    })
+    const later = await call("lucia", "POST", `${base}/pedidos`, {
+      customerId: original.customerId,
+      customerName: "Kiara Soto",
+      channel: "whatsapp",
+      address: "Av. Benavides 1200, Miraflores",
+      lines: [{ variantId: ids.z39, quantity: 1 }],
+      deliveryMethodId: ids.reparto,
+      paymentMethodId: ids.efectivo,
+      deliverOn: null,
+    })
+    expect((await orderOf(later.json.order.id)).creditCents).toBe(0)
+    await expect(
+      db.ownerDb.execute(
+        sql`update sale_order set credit_id = ${credit!.id}, credit_cents = 100, total_cents = total_cents - 100 where id = ${later.json.order.id}`,
+      ),
+    ).rejects.toThrow()
   })
 })
 

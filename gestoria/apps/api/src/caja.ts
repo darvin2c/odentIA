@@ -7,6 +7,7 @@ import { formatMoney } from "./dinero.js"
 import { addDays, startOfDay, storeClockIn } from "./hora.js"
 import { pad } from "./pedidos.js"
 import { courierNamesIn } from "./repartidores.js"
+import { creditsBetweenIn } from "./saldo-a-favor.js"
 import { inStore, StoreError } from "./tiendas.js"
 
 /**
@@ -167,6 +168,11 @@ export async function cashBox(
         courierName: row.courierId ? (names.get(row.courierId) ?? "Repartidor") : null,
         differenceCents: row.receivedCents - row.expectedCents,
       })),
+      /**
+       * El saldo a favor de tus clientas (dinero de ellas, no de la caja): lo que tienen vigente y lo
+       * que se dejó y se usó ese día. No suma ni resta a lo cobrado.
+       */
+      credits: await creditsBetweenIn(tx, storeId, from, to, now),
     }
   })
 }

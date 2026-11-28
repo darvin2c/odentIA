@@ -16,6 +16,7 @@ import {
   type OrderRow,
   pad,
   storeRow,
+  trySale,
   withLinkToken,
 } from "./pedidos.js"
 import { balanceIn } from "./saldo.js"
@@ -546,6 +547,42 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
   return finished
 }
 
+/* ------------------------------------------------- lo pagado con su saldo a favor */
+
+/**
+ * Un pedido que armó Sofi y su saldo a favor pagó entero (dinero): la base no deja que Sofi lo dé
+ * por pagado, así que queda por pagar sin nada que pagar. gestorIA lo pasa a «por salir» y saca lo
+ * suyo del stock, como al confirmar un pago, una vez.
+ */
+export async function settleCreditPaidIn(ownerDb: Db, now: Date): Promise<number> {
+  const due = (await ownerDb.execute<{ id: string; store_id: string }>(sql`
+    select o.id, o.store_id from sale_order o
+    where o.state = 'por_pagar' and o.test = false and o.total_cents = 0 and o.credit_cents > 0
+    order by o.created_at`)) as { id: string; store_id: string }[]
+  const stores = new Map(due.map((row) => [row.id, row.store_id]))
+  return eachOrder(
+    ownerDb,
+    "pasar lo pagado con su saldo a favor",
+    due.map((row) => row.id),
+    async (tx, id) => {
+      const storeId = stores.get(id)!
+      const order = await lockOrder(tx, storeId, id)
+      if (order.state !== "por_pagar" || order.totalCents !== 0 || order.creditCents === 0)
+        return false
+      await tx
+        .update(saleOrder)
+        .set({ state: "por_salir", heldUntil: null, updatedAt: now })
+        .where(eq(saleOrder.id, id))
+      const stockOk = await trySale(tx, { ...order, state: "por_salir" }, GESTORIA_ACTOR)
+      await logEvent(tx, storeId, id, GESTORIA_ACTOR, "pago_confirmado", {
+        saldoAFavor: order.creditCents,
+        ...(stockOk ? {} : { faltaStock: true }),
+      })
+      return true
+    },
+  )
+}
+
 /* ---------------------------------------------------------------------- la vuelta */
 
 export interface OrderRound {
@@ -598,5 +635,7 @@ export async function runOrderRound(
   // Los cambios que Sofi aprobó sola (con la casilla de Configuración › Sofi desmarcada): gestorIA
   // arma su pedido, una vez por caso (`vueltas.ts`).
   run.exchanges = await openAgentExchangesIn(ownerDb, now)
+  // Lo que Sofi armó y pagó entero el saldo a favor de la clienta.
+  run.collected += await settleCreditPaidIn(ownerDb, now)
   return run
 }

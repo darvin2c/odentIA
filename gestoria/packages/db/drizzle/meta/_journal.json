@@ -372,6 +372,20 @@
       "when": 1795877667217,
       "tag": "0083_reglas_cambios_con_politica",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1795879917576,
+      "tag": "0084_saldo_a_favor",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1795879919402,
+      "tag": "0085_reglas_saldo_a_favor",
+      "breakpoints": true
     }
   ]
 }

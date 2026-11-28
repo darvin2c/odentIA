@@ -88,6 +88,7 @@ import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./saldo.j
 import { openSecret } from "./secretos.js"
 import { availableOf, HOLD_MS, heldIn, holdUntil } from "./separar.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
+import { creditForOrderIn } from "./saldo-a-favor.js"
 import { arrivedIn, caseOfExchangeIn, casesOfOrderIn } from "./vueltas.js"
 import { inStore, StoreError } from "./tiendas.js"
 
@@ -841,7 +842,18 @@ export async function createOrderIn(
       customerName: "Escribe el nombre de la clienta",
     })
   const number = await nextNumber(tx, storeId)
-  const state = payment.collection === "al_recibir" ? "por_salir" : "por_pagar"
+  // Su saldo a favor (dinero): se usa solo en su próxima compra, hasta lo que cuesta. Lo de prueba no.
+  const credit =
+    client && !options.test ? await creditForOrderIn(tx, storeId, client.id, now) : null
+  const creditCents = credit ? Math.min(credit.leftCents, q.totalCents) : 0
+  const totalCents = q.totalCents - creditCents
+  // Pagado entero con su saldo a favor: sale como uno pagado. Si lo arma Sofi, la base no la deja
+  // darlo por pagado: queda por pagar sin nada que pagar y gestorIA lo pasa en su vuelta.
+  const paidByCredit = creditCents > 0 && totalCents === 0
+  const state =
+    payment.collection === "al_recibir" || (paidByCredit && !agentName(actorUserId))
+      ? "por_salir"
+      : "por_pagar"
   const [order] = await tx
     .insert(saleOrder)
     .values({
@@ -850,7 +862,8 @@ export async function createOrderIn(
       state,
       // Por pagar, separa lo suyo 24 horas (o lo que vale su precio negociado): no se le vende a
       // otra clienta mientras tanto. Uno de prueba no separa stock real.
-      heldUntil: state === "por_pagar" && !options.test ? holdUntil(now, expiresAt) : null,
+      heldUntil:
+        state === "por_pagar" && !options.test && !paidByCredit ? holdUntil(now, expiresAt) : null,
       channel: input.channel,
       conversationId: options.conversationId ?? null,
       customerId: client?.id ?? null,
@@ -873,7 +886,9 @@ export async function createOrderIn(
       subtotalCents: q.subtotalCents,
       discountCents: q.discountCents,
       giftCents: q.giftCents,
-      totalCents: q.totalCents,
+      totalCents,
+      creditId: creditCents > 0 ? credit!.id : null,
+      creditCents,
       marginCents: q.marginCents,
       marginUsedCents: q.marginUsedCents,
       priceExpiresAt: expiresAt,
@@ -906,6 +921,7 @@ export async function createOrderIn(
   )
   await logEvent(tx, storeId, order!.id, actorUserId, "creado", {
     canal: input.channel,
+    ...(creditCents > 0 ? { saldoAFavor: creditCents } : {}),
     ...(q.negotiated
       ? {
           cedido: {
@@ -916,6 +932,9 @@ export async function createOrderIn(
         }
       : {}),
   })
+  // Pagado con su saldo a favor: lo que lleva sale ya del stock, como al confirmar un pago.
+  const stockPending =
+    paidByCredit && state === "por_salir" ? !(await trySale(tx, order!, actorUserId)) : false
   await notifyCustomer(tx, order!, actorUserId, currency, "resumen")
   return {
     id: order!.id,
@@ -923,7 +942,11 @@ export async function createOrderIn(
     customerId: order!.customerId,
     state: order!.state,
     paymentCollection: order!.paymentCollection,
-    totalCents: q.totalCents,
+    /** Lo que paga: el total menos su saldo a favor. */
+    totalCents,
+    /** Lo que usó de su saldo a favor (0 si no tenía). */
+    creditCents,
+    stockPending,
     priceExpiresAt: order!.priceExpiresAt,
     /** Hasta cuándo queda separado lo que lleva; null si no separa. */
     heldUntil: order!.heldUntil,
@@ -2475,6 +2498,10 @@ export async function changeOrderIn(
       result.fields,
     )
   const { quote: q, variants, delivery, zone: pricedZone } = result.priced
+  // El saldo a favor que usaba (dinero): el mismo, hasta lo que cuesta ahora; lo que ya no usa vuelve
+  // a ser de la clienta.
+  const creditCents = Math.min(order.creditCents, q.totalCents)
+  const totalCents = q.totalCents - creditCents
   const before = await tx
     .select()
     .from(saleOrderLine)
@@ -2520,7 +2547,7 @@ export async function changeOrderIn(
       address: input.address,
       deliverOn: input.deliverOn,
       subtotalCents: q.subtotalCents,
-      totalCents: q.totalCents,
+      totalCents: totalCents,
     },
     currency,
   )
@@ -2543,7 +2570,7 @@ export async function changeOrderIn(
   // otro (el link, lo separado y el precio vencen juntos).
   const linkGone =
     order.linkUrl !== null &&
-    (q.totalCents !== order.totalCents ||
+    (totalCents !== order.totalCents ||
       (heldUntil !== null && (order.linkExpiresAt === null || order.linkExpiresAt < heldUntil)))
   await tx
     .update(saleOrder)
@@ -2560,7 +2587,9 @@ export async function changeOrderIn(
       subtotalCents: q.subtotalCents,
       discountCents: q.discountCents,
       giftCents: q.giftCents,
-      totalCents: q.totalCents,
+      totalCents,
+      creditCents,
+      creditId: creditCents > 0 ? order.creditId : null,
       marginCents: q.marginCents,
       marginUsedCents: q.marginUsedCents,
       // Lo negociado al cambiar vale 24 horas desde ahora, como al anotarlo.
@@ -2595,11 +2624,11 @@ export async function changeOrderIn(
     }
   }
 
-  const balance = await balanceIn(tx, { id: orderId, totalCents: q.totalCents })
+  const balance = await balanceIn(tx, { id: orderId, totalCents })
   await logEvent(tx, storeId, orderId, actorUserId, "cambiado", {
     cambios: changes,
     antes: order.totalCents,
-    total: q.totalCents,
+    total: totalCents,
     ...(balance.dueCents > 0 && balance.confirmedCents + balance.pendingCents > 0
       ? { falta: balance.dueCents }
       : {}),
@@ -2612,16 +2641,11 @@ export async function changeOrderIn(
     ...(linkGone ? { linkAnterior: true } : {}),
     ...unpackOf(order).detail,
   })
-  if (q.totalCents !== order.totalCents)
-    await notifyCustomer(
-      tx,
-      { ...order, totalCents: q.totalCents },
-      actorUserId,
-      currency,
-      "cambiado",
-      { dueCents: balance.dueCents },
-    )
-  return { changes, stockPending, totalCents: q.totalCents as number | null, balance }
+  if (totalCents !== order.totalCents)
+    await notifyCustomer(tx, { ...order, totalCents }, actorUserId, currency, "cambiado", {
+      dueCents: balance.dueCents,
+    })
+  return { changes, stockPending, totalCents: totalCents as number | null, balance }
 }
 
 export async function changeOrder(

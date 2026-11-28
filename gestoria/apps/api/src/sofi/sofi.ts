@@ -14,7 +14,7 @@ import {
 import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm"
 import { type AgentStop, agentStopIn, countConversation } from "../acuerdo.js"
 import { SOFI_ACTOR, withAgent } from "../agente.js"
-import { conversationCustomerOrdersIn } from "../clientes.js"
+import { conversationCustomerOrdersIn, conversationFichasIn } from "../clientes.js"
 import { COLLECTION_RANK } from "../configuracion.js"
 import { deliveryPriceOf } from "../entregas.js"
 import { momentWords, storeClockIn } from "../hora.js"
@@ -23,6 +23,7 @@ import { type LinkDeps, pad } from "../pedidos.js"
 import { NEGOTIATED_PRICE_MS } from "../precio.js"
 import { chargingPaymentsIn } from "../primeros-pasos.js"
 import { balancesIn } from "../saldo.js"
+import { creditLeft, creditsOfIn } from "../saldo-a-favor.js"
 import {
   bargainOf,
   type ConsentNow,
@@ -389,6 +390,11 @@ async function load(
     const answers = await answersForAgent(tx, storeId)
     // Los cambios, devoluciones y reclamos que tiene una persona: Sofi dice cómo van, no los responde.
     const topics = await topicsFactsIn(tx, storeId, conversationId)
+    // Su saldo a favor (dinero): Sofi se lo recuerda al venderle; se descuenta solo al armar el pedido.
+    const fichas =
+      conv.channel === "prueba" ? null : await conversationFichasIn(tx, storeId, conversationId)
+    const credit =
+      fichas && !fichas.mixed ? creditLeft(await creditsOfIn(tx, storeId, fichas.root, now)) : 0
     // Lo que dicen sus respuestas («S/ 10 el envío a Lurín») se puede repetir aunque la haya leído
     // en otro turno, como antes el texto libre.
     const factPercents = new Set<number>()
@@ -495,6 +501,11 @@ async function load(
       "",
       "LA CLIENTA (lo que compró en la tienda, por este chat o por otro con su misma ficha):",
       customerStory(story, now, conv.channel === "prueba"),
+      ...(credit > 0
+        ? [
+            `Tiene ${say(credit)} a favor: se descuenta solo de su próximo pedido (armar_pedido lo descuenta). Recuérdaselo al venderle.`,
+          ]
+        : []),
       consentWords(consent),
     ].join("\n")
     return {

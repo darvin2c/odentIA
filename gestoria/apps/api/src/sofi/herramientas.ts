@@ -787,7 +787,8 @@ async function sameOrderIn(
     (o) =>
       (o.state === "por_pagar" ||
         (o.state === "por_salir" && o.paymentCollection === "al_recibir")) &&
-      o.totalCents === quote.totalCents &&
+      // Con su saldo a favor, lo que paga es menos que la cotización: el pedido es el mismo.
+      o.totalCents + o.creditCents === quote.totalCents &&
       o.deliveryCents === quote.deliveryCents &&
       o.deliveryMethodId === input.deliveryMethodId &&
       (o.deliveryZone ?? null) === (input.zone ?? null) &&
@@ -1177,6 +1178,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       .set({ customerName: args.nombre.trim().slice(0, 120), updatedAt: new Date() })
       .where(and(eq(conversation.id, ctx.conversationId), eq(conversation.storeId, ctx.storeId)))
     ctx.trace.amounts.add(created.totalCents)
+    if (created.creditCents > 0) ctx.trace.amounts.add(created.creditCents)
     // Lo suyo quedó separado: ahora sí puede decirlo (`checkReply`).
     if (created.heldUntil) ctx.trace.held = true
     return {
@@ -1184,6 +1186,12 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       pedido: created.number,
       estado: stateWords({ state: created.state, paymentCollection: created.paymentCollection }),
       total: formatMoney(created.totalCents, ctx.currency),
+      // Su saldo a favor se descontó solo: díselo con estos importes.
+      ...(created.creditCents > 0
+        ? {
+            saldo_a_favor: `Se descontó ${formatMoney(created.creditCents, ctx.currency)} de su saldo a favor: paga ${formatMoney(created.totalCents, ctx.currency)}${created.totalCents === 0 ? " (nada más que pagar)" : ""}`,
+          }
+        : {}),
       ...(open.length ? { reemplaza: open.map((o) => pad(o.number)) } : {}),
       ...(created.priceExpiresAt
         ? {
