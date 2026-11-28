@@ -48,6 +48,8 @@ export interface CaseNoticeAsk {
   decision?: "si" | "no"
   note?: string
   via?: "medio" | "pasarela"
+  /** «Ya lo devolví»: el medio con que se devolvió, para decirlo en el aviso. */
+  methodId?: string | null
 }
 
 /**

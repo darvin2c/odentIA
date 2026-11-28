@@ -206,7 +206,7 @@ test("Andrea pide un cambio en el cajón, se aprueba, llega a la tienda y se rev
   await drawer.getByRole("radio", { name: "Lo trae a la tienda" }).click()
   // La vista previa con la política, sin guardar nada.
   const preview = drawer.getByRole("region", { name: "Cómo queda con tu política" })
-  await expect(preview.getByText("Dentro de tu política")).toBeVisible()
+  await expect(preview.getByText("Dentro de tu política", { exact: true })).toBeVisible()
   await expect(preview.getByText(/^Cambio de Andrea:/)).toBeVisible()
   await noSideScroll(page)
   await shot(page, "vuelta-pedir-escritorio")

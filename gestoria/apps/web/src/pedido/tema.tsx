@@ -161,11 +161,15 @@ function CloseTopic({ topic, who, history }: { topic: Topic; who: string; histor
         body: { resolution },
       }),
     onSuccess: () => {
-      // El cajón se cierra enseguida: «Te toca» y la lista se ponen al día detrás.
+      // El cajón se cierra enseguida: el tema, su pedido (lo que le toca), «Te toca» y la lista se
+      // ponen al día detrás.
       void Promise.all(
-        [TOPIC_KEY(store.id, topic.id), HOME_KEY(store.id), ["pedidos", store.id]].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
-        ),
+        [
+          TOPIC_KEY(store.id, topic.id),
+          ["pedido", store.id],
+          HOME_KEY(store.id),
+          ["pedidos", store.id],
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       )
     },
   })

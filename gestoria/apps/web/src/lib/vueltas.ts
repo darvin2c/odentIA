@@ -487,6 +487,8 @@ export function caseEventText(detail: Record<string, unknown>): string {
       return "La pasarela no devolvió el dinero"
     case "devolucion_en_duda":
       return "No se sabe si la pasarela devolvió el dinero"
+    case "tema_cerrado":
+      return `Cerró el reclamo${typeof detail.tema === "string" ? `: ${detail.tema}` : ""}${typeof detail.resuelto === "string" ? ` — ${detail.resuelto}` : ""}`
     default:
       return refund ? "La devolución" : "El cambio"
   }

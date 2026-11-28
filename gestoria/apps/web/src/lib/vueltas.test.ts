@@ -182,6 +182,13 @@ describe("el caso, como lo dice el cajón", () => {
       "Aprobó la devolución sola, dentro de tu política",
     )
     expect(caseEventText({ paso: "revisado", tipo: "cambio" })).toBe("Revisó lo que volvió")
+    expect(
+      caseEventText({
+        paso: "tema_cerrado",
+        tema: "La caja llegó aplastada",
+        resuelto: "Le mandamos una caja nueva",
+      }),
+    ).toBe("Cerró el reclamo: La caja llegó aplastada — Le mandamos una caja nueva")
   })
 })
 

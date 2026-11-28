@@ -985,10 +985,17 @@ function Refund({ kase, order }: { kase: ReturnCase; order: OrderDetail }) {
   })
   const surface = useFormSurface(form)
   const values = useStore(form.store, (s) => s.values)
-  const preview = useCaseNoticePreview(kase.id, { action: "devolver", via })
+  // El medio elegido (o el que se propone): el mismo en la frase de arriba y en el aviso.
+  const chosen = methods.find((x) => x.id === values.methodId) ?? proposed
+  const preview = useCaseNoticePreview(
+    kase.id,
+    via === "medio"
+      ? { action: "devolver", via, methodId: chosen?.id ?? null }
+      : { action: "devolver", via },
+  )
   const say =
     via === "medio"
-      ? `Devuélvele ${m(cents)} a ${n} por ${kase.paymentName} desde tu app y toca «Ya lo devolví».`
+      ? `Devuélvele ${m(cents)} a ${n} por ${chosen?.name ?? kase.paymentName} desde tu app y toca «Ya lo devolví».`
       : attempt
         ? refundText(kase.refund ?? { attempt, note: null, cents }, m)
         : `Al aprobarla, la pasarela le devuelve ${m(cents)} a ${n} por el mismo medio con que pagó. Puede tardar unos días en verse.`
