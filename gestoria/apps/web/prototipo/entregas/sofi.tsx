@@ -135,7 +135,7 @@ export function LoQueDiceSofi({
                           <Button
                             variant="link"
                             size="sm"
-                            className="inline-flex h-auto min-h-11 px-1 align-baseline text-xs"
+                            className="-my-3.5 inline-flex h-auto min-h-11 px-1 align-baseline text-xs"
                             onClick={() => onCambiar(p.cambiar!.ajuste)}
                           >
                             Cambiar
@@ -165,7 +165,7 @@ export function LoQueDiceSofi({
           id={`${id}-i`}
           value={texto}
           onChange={(ev) => setTexto(ev.target.value)}
-          placeholder="Escribe una pregunta, como ¿cuánto a…?"
+          placeholder="Escribe una pregunta"
           className="h-11! min-w-0 flex-1"
         />
         <Button type="submit" className="min-h-11" disabled={!texto.trim()}>

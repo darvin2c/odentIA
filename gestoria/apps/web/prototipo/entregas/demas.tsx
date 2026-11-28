@@ -20,6 +20,7 @@ import {
   type Entregas,
   type Franja,
   GEO,
+  NO,
   respuestaSofi,
   type Recojo,
   type Reglas,
@@ -443,9 +444,12 @@ const VIAJES = (Object.keys(FAILED_TRIP_TEXT) as FailedTrip[]).map((value) => ({
 
 /** Un distrito de la segunda zona (o la primera), para que la vista previa hable de un lugar real. */
 function ejemplo(t: TiendaId, e: Entregas): string {
+  const preferido = GEO[t].features.find(
+    (x) => x.properties.n === (t === "calzado" ? "Santiago de Surco" : "Yanahuara") && e.de[x.properties.u] !== NO,
+  )
+  if (preferido) return preferido.properties.n
   const z = e.zonas[1] ?? e.zonas[0]
-  const f = GEO[t].features.find((x) => e.de[x.properties.u] === z?.id)
-  return f?.properties.n ?? TIENDAS_ENTREGA[t].ciudad
+  return GEO[t].features.find((x) => e.de[x.properties.u] === z?.id)?.properties.n ?? TIENDAS_ENTREGA[t].ciudad
 }
 
 function ReglasDrawer({
@@ -779,7 +783,7 @@ function Hora({
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      <TimeSelect id={id} step={30} value={value} onChange={onChange} className="w-full" />
+      <TimeSelect id={id} step={30} value={value} onChange={onChange} className="h-11! w-full" />
     </div>
   )
 }
