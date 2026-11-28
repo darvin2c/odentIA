@@ -48,7 +48,7 @@ export const VISTIA_LINKS: Record<string, { label: string; text: string }> = {
   "/agenda-para-opticas": { label: "Agenda y controles", text: "Por sede, sala de examen y optómetra, con recordatorios." },
   "/historia-clinica-electronica": { label: "Examen, receta e historia clínica", text: "El examen de la vista en pantalla, la receta de lentes y las pruebas del ojo." },
   "/pedidos-de-lentes": { label: "Pedidos de lentes", text: "Vendes con adelanto y sigues cada pedido hasta entregarlo." },
-  "/caja-y-cobros": { label: "Caja, inventario y sedes", text: "Cobros, lo que vendes con su stock y el cierre de cada sede." },
+  "/caja-y-cobros": { label: "Caja y sedes", text: "Cobros, lo que vendes y el cierre de cada sede." },
   "/portal-del-cliente": { label: "Su enlace y portal", text: "Tu cliente cambia su cita sin llamar y tiene sus documentos en su portal." },
   "/reportes": { label: "Reportes con Argos", text: "Lo que pasa en tu óptica, sin armar planillas." },
   "/buscador": { label: "Buscador", text: "Escribe un nombre o lo que buscas y llegas en un toque." },
@@ -293,6 +293,7 @@ export const VISTIA_PAGES = {
           { title: "«¿Cuántos exámenes de la vista cobramos en octubre?»", text: "Con lo cobrado, comparado con septiembre." },
           { title: "«¿Qué se vendió más este mes?»", text: "Los servicios y productos que más se cobraron." },
           { title: "«¿Quién me debe?»", text: "Cuánto te deben y desde cuándo, persona por persona." },
+          { title: "«¿Qué productos están por agotarse?»", text: "De tu inventario, en todas tus sedes.", href: "/inventario-para-opticas", label: "Ver el inventario" },
         ],
         note: "Puedes fijar una respuesta en tu Resumen o descargarla. Y cada lunes, el resumen de la semana por correo y, si hay, lo que recomienda Argos.",
       },
@@ -633,15 +634,15 @@ export const VISTIA_PAGES = {
 
   caja: {
     path: "/caja-y-cobros",
-    title: "Caja e inventario para ópticas: cobros, ventas y stock por sede",
+    title: "Caja para ópticas: cobros, ventas y cierre por sede",
     description:
-      "Caja e inventario para ópticas con vistIA: cobra el examen y lo que vendes en un solo paso, con ficha o en venta de mostrador, lleva lo que debe cada cliente, tus gastos y el stock de monturas, lunas y lentes de cada sede, y cierra la caja con su hoja.",
-    crumb: "Caja, inventario y sedes",
+      "Caja para ópticas con vistIA: cobra el examen y lo que vendes en un solo paso, con ficha o en venta de mostrador, lleva lo que debe cada cliente y tus gastos, y cierra la caja de cada sede con su hoja.",
+    crumb: "Caja y sedes",
     hero: {
-      tag: "Caja, inventario y sedes",
+      tag: "Caja y sedes",
       title: "Cobra el examen y lo que vendes,",
       accent: "en la misma caja.",
-      lead: "Cada cobro con su ticket, los adelantos y lo que debe cada cliente. Lo que vendes sale del stock de la sede, con ficha o sin ella, y el cierre de caja se imprime para firmar.",
+      lead: "Cada cobro con su ticket, los adelantos y lo que debe cada cliente. Lo que vendes de tu inventario sale del stock de la sede, con ficha o sin ella, y el cierre de caja se imprime para firmar.",
       visual: "caja",
       secondary: { href: "/pedidos-de-lentes", label: "Ver los pedidos de lentes" },
     },
@@ -660,18 +661,15 @@ export const VISTIA_PAGES = {
         ],
       },
       {
-        kind: "cards",
+        kind: "split",
         tag: "El inventario",
-        title: "Monturas, lunas y lentes, con lo que queda en cada sede.",
-        lead: "Los lentes, las monturas y las lunas son productos de tu inventario: se compran, se guardan en cada sede y se venden.",
-        items: [
-          { title: "Productos con su precio de venta", text: "Monturas, lunas, lentes de contacto, lentes de sol, estuches y líquidos." },
-          { title: "Con su código de barras", text: "Cada producto con su código, marca, modelo, color y medidas. Al vender lo encuentras por marca o modelo, o pasando el lector." },
-          { title: "Stock por sede", text: "Lo vendido sale de la sede del cobro. Si se anula, vuelve." },
-          { title: "Compras a tus proveedores", text: "Registras la compra, recibes lo que llega y anotas lo que pagaste." },
-          { title: "Contar lo que hay", text: "Cuentas lo que hay en la sede y el inventario se pone al día." },
-          { title: "Empezar con tu lista", text: "Pegas tu lista de productos desde una planilla y empiezas." },
+        title: "Tu inventario, con lo que queda en cada sede.",
+        paragraphs: [
+          "Lo que vendes de tu inventario sale del stock de la sede, del lote que vence primero.",
+          "Ves lo que hace falta y lo que venció, y «Pedir lo que falta» arma la compra.",
+          "Compras, proveedores y pagos. Para empezar, pegas tu lista desde una planilla.",
         ],
+        link: { href: "/inventario-para-opticas", label: "Todo el inventario" },
       },
       {
         kind: "split",

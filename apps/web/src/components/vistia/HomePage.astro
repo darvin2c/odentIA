@@ -68,7 +68,8 @@ const system = [
   { title: "Agenda y controles", text: "Por optómetra, sala de examen y sede. El control anual de la vista se repite solo.", href: "/agenda-para-opticas" },
   { title: "Examen, receta e historia", text: "El examen de la vista en pantalla, ojo por ojo. La receta de lentes sale firmada y con su código QR, en la ficha de cada cliente.", href: "/historia-clinica-electronica" },
   { title: "Pedidos de lentes", text: "Vendes con adelanto y sigues cada pedido, del laboratorio a la entrega. Tu cliente recibe «Tus lentes ya están listos».", href: "/pedidos-de-lentes" },
-  { title: "Caja, inventario y sedes", text: "Cobra el examen y lo que vendes, con ficha o sin ella. Monturas, lunas y lentes, con su stock en cada sede.", href: "/caja-y-cobros" },
+  { title: "Caja y sedes", text: "Cobra el examen y lo que vendes, con ficha o sin ella, y cierra la caja de cada sede.", href: "/caja-y-cobros" },
+  { title: "Inventario", text: "Monturas, lentes de contacto y accesorios, con su stock, sus lotes y sus compras en cada sede.", href: "/inventario-para-opticas" },
   { title: "Reportes con Argos", text: "Lo cobrado, los clientes nuevos y quién faltó, y lo que quieras preguntarle a Argos.", href: "/reportes" },
   { title: "Su enlace y portal", text: "Tu cliente ve su cita y la cambia sin llamar, sin aplicación. Sus recetas, sus pedidos y sus documentos, en su portal.", href: "/portal-del-cliente" },
   { title: "Buscador", text: "Ctrl K desde cualquier pantalla: clientes, citas, mensajes y cobros en un paso.", href: "/buscador" },
@@ -281,7 +282,10 @@ const trust = [
   .va-more:hover { color: var(--ac); }
 
   /* 5 · El sistema */
-  .vsys { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+  /* Nueve tarjetas: filas de tres; en tableta, de dos con la última ancha. */
+  .vsys { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 900px) { .vsys { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vsys li:last-child { grid-column: 1 / -1; } }
+  @media (max-width: 600px) { .vsys { grid-template-columns: minmax(0, 1fr); } }
   .vsys-card { position: relative; height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 22px 48px 22px 22px; border-radius: 20px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); text-decoration: none; transition: box-shadow .2s ease, transform .2s ease; }
   .vsys-card:hover { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--teal); transform: translateY(-1px); }
   .vsys-card h3 { font-size: 18px; }
