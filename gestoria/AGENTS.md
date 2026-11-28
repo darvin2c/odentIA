@@ -429,8 +429,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 ## Trabajo
 
-- La mesa y la QA llevan las voces de gestorIA: comercial (la experta en vender), novato, desarrollo,
-  auditor y diseño UX; nunca clínica (`.claude/skills/odentia-qa/references/mesa.md`, «Quién entra»).
+- La mesa y la QA llevan las voces de gestorIA según el riesgo: novato, comercial (la experta en
+  vender) y desarrollo siempre; el auditor si hay dinero o stock; diseño UX si cambia una pantalla;
+  nunca clínica (`.claude/skills/odentia-qa/references/mesa.md`, «Quién entra»).
   Su recorrido base: subir un producto con tallas y stock, venderlo en «Probar a Sofi», anotar un
   pedido, cobrarlo con captura y entregarlo.
 - La tienda de ejemplo es Calzados Rosa (`apps/api/src/semilla.ts`, `seed:dev`), con Tortas Carmen
