@@ -89,7 +89,7 @@ export function BrandPage() {
   useIconSidebarWhileMounted()
   const brand = useQuery({
     queryKey: BRAND_KEY(store.id),
-    queryFn: () => api<{ brand: BrandView }>(`/api/tiendas/${store.id}/marca`),
+    queryFn: () => api<{ brand: BrandView }>(`/api/stores/${store.id}/brand`),
   })
   return (
     <>
@@ -123,7 +123,7 @@ export function BrandPage() {
 function useSavedImage(storeId: string, kind: "logo" | "portada", version: number | null) {
   const blob = useQuery({
     queryKey: ["marca-imagen", storeId, kind, version],
-    queryFn: () => api<Blob>(`/api/tiendas/${storeId}/marca/${kind}?v=${version}`, { as: "blob" }),
+    queryFn: () => api<Blob>(`/api/stores/${storeId}/brand/${kind}?v=${version}`, { as: "blob" }),
     enabled: version !== null,
     staleTime: Number.POSITIVE_INFINITY,
   })
@@ -303,7 +303,7 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
       if (value.cover.kind === "nuevo")
         body.set("portada", await shrinkPhoto(value.cover.file), "portada")
       else if (value.cover.kind === "quitar") body.append("quitar", "portada")
-      const { brand: next } = await api<{ brand: BrandView }>(`/api/tiendas/${store.id}/marca`, {
+      const { brand: next } = await api<{ brand: BrandView }>(`/api/stores/${store.id}/brand`, {
         method: "POST",
         form: body,
       })
@@ -1214,7 +1214,7 @@ function LinkField({
     queryKey: ["marca-link", store.id, name],
     queryFn: () =>
       api<{ check: LinkCheck }>(
-        `/api/tiendas/${store.id}/marca/link?nombre=${encodeURIComponent(name)}`,
+        `/api/stores/${store.id}/brand/link?nombre=${encodeURIComponent(name)}`,
       ),
     enabled: canEdit && name.length > 0 && name !== saved,
     staleTime: 30_000,
@@ -1311,7 +1311,7 @@ function ClientPreview({
   const seesCatalog = store.permissions.includes("catalogo.ver")
   const catalog = useQuery({
     queryKey: ["catalogo", store.id],
-    queryFn: () => api<{ products: CatalogItem[] }>(`/api/tiendas/${store.id}/catalogo`),
+    queryFn: () => api<{ products: CatalogItem[] }>(`/api/stores/${store.id}/catalog`),
     enabled: seesCatalog,
   })
   const products = (catalog.data?.products ?? []).slice(0, 3)

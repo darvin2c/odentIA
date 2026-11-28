@@ -40,7 +40,7 @@ export function OnDeliverySection() {
   const { store } = useStoreContext()
   const screen = useQuery({
     queryKey: ["cobros-al-recibir", store.id],
-    queryFn: () => api<OnDeliveryScreen>(`/api/tiendas/${store.id}/cobros/al-recibir`),
+    queryFn: () => api<OnDeliveryScreen>(`/api/stores/${store.id}/on-delivery-policy`),
   })
   return (
     <section aria-labelledby="al-recibir" className="flex min-w-0 flex-col gap-3">
@@ -116,7 +116,7 @@ function OnDeliveryForm({ screen }: { screen: OnDeliveryScreen }) {
   const form = useAppForm({
     defaultValues: saved,
     onSubmit: async ({ value }) => {
-      const result = await api<OnDeliveryScreen>(`/api/tiendas/${store.id}/cobros/al-recibir`, {
+      const result = await api<OnDeliveryScreen>(`/api/stores/${store.id}/on-delivery-policy`, {
         method: "PUT",
         body: bodyOf(value, screen.places),
       })
@@ -371,7 +371,7 @@ function usePreview(storeId: string, values: Values, screen: OnDeliveryScreen) {
   const query = useQuery({
     queryKey: ["cobros-al-recibir-vista", storeId, settled],
     queryFn: () =>
-      api<OnDeliveryScreen>(`/api/tiendas/${storeId}/cobros/al-recibir/vista`, {
+      api<OnDeliveryScreen>(`/api/stores/${storeId}/on-delivery-policy/preview`, {
         method: "POST",
         body: JSON.parse(settled) as OnDeliveryBody,
       }),

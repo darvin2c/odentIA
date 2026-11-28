@@ -54,7 +54,7 @@ import {
 } from "./lib/tienda"
 import { NOTICE_HELP, NOTICE_LABEL, NoticeText, useNoticePreview } from "./pedido/aviso"
 import { ActionForm, useInDrawer } from "./pedido/cajon"
-import { FactList, FactRow, ReceiptImage, shrinkPhoto } from "./piezas"
+import { FactList, FactRow, ReceiptCheckNote, ReceiptImage, shrinkPhoto } from "./piezas"
 import { useStoreContext } from "./tiendas"
 
 /**
@@ -110,7 +110,7 @@ export function useDeliveryOptions() {
         deliveries: DeliveryMethod[]
         slots?: Slot[]
         couriers?: Courier[]
-      }>(`/api/tiendas/${store.id}/pagos-y-entregas`),
+      }>(`/api/stores/${store.id}/payments-and-delivery`),
   })
   return {
     payments: query.data?.payments ?? [],
@@ -188,7 +188,7 @@ export function useDeliveryAction(orderId: string, onDone?: () => void) {
       form?: FormData
       done?: string
     }) =>
-      api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}/${path}`, {
+      api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${orderId}/${path}`, {
         method: "POST",
         ...(form ? { form } : { body: body ?? {} }),
       }),
@@ -537,7 +537,7 @@ function ShipDialog({
     },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: later ? "envio" : "salio",
+        path: later ? "shipping" : "shipped",
         body: { agency: parcel ? chosenAgency(value) : "", tracking: value.tracking },
         done: later ? "Envío anotado" : "En camino",
       })
@@ -674,8 +674,8 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
         const data = new FormData()
         data.set("datos", JSON.stringify(body))
         data.set("voucher", await shrinkPhoto(value.voucher))
-        await action.mutateAsync({ path: "entregado", form: data, done: "Entregado" })
-      } else await action.mutateAsync({ path: "entregado", body, done: "Entregado" })
+        await action.mutateAsync({ path: "delivered", form: data, done: "Entregado" })
+      } else await action.mutateAsync({ path: "delivered", body, done: "Entregado" })
     },
   })
   const surface = useFormSurface(form, {
@@ -871,10 +871,11 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
   const cur = store.currency
   const drawer = useInDrawer()
   const canConfirm = store.permissions.includes("pagos.confirmar")
+  const checkId = useId()
   const detail = useQuery({
     queryKey: ["pedido", store.id, target.id],
     queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${target.id}`)).order,
+      (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${target.id}`)).order,
   })
   const waiting = (detail.data?.payments ?? []).filter((p) => p.status === "por_confirmar")
   return (
@@ -891,12 +892,22 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
           {payment.hasPhoto ? (
             <ReceiptImage storeId={store.id} orderId={target.id} paymentId={payment.id} />
           ) : null}
+          <ReceiptCheckNote id={`${checkId}-${payment.id}`} payment={payment} currency={cur} />
+          {payment.overIfConfirmedCents > 0 ? (
+            <p className="text-sm text-warning">
+              Con este pago se cobra {money(payment.overIfConfirmedCents, cur)} más que el total: si
+              lo confirmas, queda como pago doble para revisar.
+            </p>
+          ) : null}
           {canConfirm ? (
             <Button
               type="button"
               variant="outline"
               className="self-start"
               onClick={() => drawer.go("confirmar", { pago: payment.id, luego: "entregado" })}
+              aria-describedby={
+                payment.check || payment.repeated.length ? `${checkId}-${payment.id}` : undefined
+              }
             >
               Ver y confirmar
             </Button>
@@ -970,7 +981,7 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
       const away = value.motive === "no_estaba"
       const slot = slotOf(value.slot, options)
       await action.mutateAsync({
-        path: "no-se-entrego",
+        path: "not-delivered",
         body: {
           motive: value.motive,
           notify: value.notify,
@@ -1160,7 +1171,7 @@ function MoveDialog({
       const slot = slotOf(value.slot, options)
       const moved = value.day !== target.deliverOn || slotKey(slot) !== slotKey(target.slot)
       await action.mutateAsync({
-        path: "pasar-a",
+        path: "reschedule",
         body: {
           deliverOn: value.day,
           slot: slot ? { start: slot.start, end: slot.end } : null,
@@ -1246,7 +1257,7 @@ function CourierDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
       if (!("courier" in changed)) return onClose()
       const pick = changed.courier
       await action.mutateAsync({
-        path: "repartidor",
+        path: "courier",
         body: { courier: pick },
         done: pick ? "Repartidor cambiado" : "Sin repartidor",
       })
@@ -1289,7 +1300,7 @@ function NoticeDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
     },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: "avisado",
+        path: "notified",
         body: { text: value.text.trim() },
         done: "Queda como enviado por usted",
       })

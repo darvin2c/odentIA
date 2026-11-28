@@ -15,7 +15,7 @@ import {
   storeDeliveryMethod,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, eq, ne } from "drizzle-orm"
+import { and, eq, isNotNull, ne } from "drizzle-orm"
 import type { z } from "zod"
 import { SOFI_ACTOR } from "./agente.js"
 import type { Person } from "./cuenta.js"
@@ -58,6 +58,9 @@ import {
  * - Sandra Paz: el mocasín por la zapatilla, S/ 20 menos, lo trae a la tienda: Sofi le ofrece
  *   primero el saldo a favor (con la otra política, se lo devolvería por Yape). Por aprobar.
  * - Melissa Vargas: cambió por algo más barato y ya tiene S/ 20 a favor en su ficha.
+ * - Carolina Díaz, Fernanda Campos y Milagros Rojas: el mocasín azul les quedó chico, y ya se lo
+ *   cambiaron por una talla más. Es más de un tercio de lo entregado en 60 días: gestorIA propone
+ *   en «Lo que aprendió» que Sofi diga que calza pequeño («Lo que aprende gestorIA», tablero 10).
  *
  * Se agrega una vez: si la tienda ya tiene un caso, no los toca.
  */
@@ -293,16 +296,14 @@ export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
     returns: [{ variantId: await variant("Zapatilla urbana", "negra 40"), quantity: 1 }],
     takes: [{ variantId: await variant("Zapatilla urbana", "negra 40"), quantity: 1 }],
   })
-  const [photo] = await tx
+  // Una foto de la demo que todavía está en la base (las pasa al almacenamiento `seedDemoMedia`).
+  const [stored] = await tx
     .select({ type: productPhoto.contentType, bytes: productPhoto.content })
     .from(productPhoto)
-    .where(eq(productPhoto.storeId, storeId))
+    .where(and(eq(productPhoto.storeId, storeId), isNotNull(productPhoto.content)))
     .limit(1)
-  if (photo)
-    await addCasePhotoIn(tx, storeId, SOFI_ACTOR, gabrielaCase.id, "falla", {
-      bytes: new Uint8Array(photo.bytes),
-      type: photo.type,
-    })
+  const photo = stored?.bytes ? { bytes: new Uint8Array(stored.bytes), type: stored.type } : null
+  if (photo) await addCasePhotoIn(tx, storeId, SOFI_ACTOR, gabrielaCase.id, "falla", photo)
   const gabrielaExchange = await approve(gabrielaCase.id, today)
   await markDelivered(tx, lucia, storeId, gabrielaExchange.exchangeId!, {
     collectedCents: null,
@@ -310,11 +311,7 @@ export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
     payments: [],
   })
   // La foto del recojo: la que tomó quien la recogió, para revisarla.
-  if (photo)
-    await addCasePhotoIn(tx, storeId, lucia.userId, gabrielaCase.id, "recojo", {
-      bytes: new Uint8Array(photo.bytes),
-      type: photo.type,
-    })
+  if (photo) await addCasePhotoIn(tx, storeId, lucia.userId, gabrielaCase.id, "recojo", photo)
 
   // Renata: devolución total desde Arequipa, por Shalom; pagó por la pasarela.
   const renata = await delivered(
@@ -453,6 +450,49 @@ export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
     methodId: null,
     payments: [],
   })
+
+  // «Lo que aprende gestorIA»: el mocasín azul vuelve porque queda chico. Los tres cambios ya
+  // terminaron (Kevin llevó la talla más y recogió la otra, y Rosa la revisó); la propuesta queda
+  // por decidir en «Lo que aprendió». Lo que llevan y lo que se llevan entra antes al stock.
+  for (const size of ["38", "39", "40", "41"])
+    await tx.insert(stockMovement).values({
+      storeId,
+      variantId: await variant("Mocasín azul", size),
+      kind: "entrada",
+      quantity: 2,
+      reason: "Llegó del proveedor",
+      actorUserId: rosa.userId,
+    })
+  for (const [customerName, customerPhone, address, size, next, days] of [
+    ["Carolina Díaz", "+51 933 410 118", "Av. Pardo 610, Miraflores", "38", "39", 6],
+    ["Fernanda Campos", "+51 933 410 119", "Jr. Huiracocha 1290, Jesús María", "39", "40", 5],
+    ["Milagros Rojas", "+51 933 410 120", "Av. Javier Prado Este 4200, San Borja", "40", "41", 4],
+  ] as const) {
+    const order = await delivered(
+      {
+        customerName,
+        customerPhone,
+        address,
+        lines: [{ variantId: await variant("Mocasín azul", size), quantity: 1 }],
+      },
+      days,
+    )
+    const tight = await ask(order, {
+      said: `Me quedó chico, ¿me lo cambias por el ${next}?`,
+      returns: [{ variantId: await variant("Mocasín azul", size), quantity: 1 }],
+      takes: [{ variantId: await variant("Mocasín azul", next), quantity: 1 }],
+      pickupOn: today,
+    })
+    const exchange = await approve(tight.id, today)
+    await markDelivered(tx, lucia, storeId, exchange.exchangeId!, {
+      collectedCents: null,
+      methodId: null,
+      payments: [],
+    })
+    await reviewCaseIn(tx, storeId, rosa.userId, tight.id, {
+      lines: [{ variantId: await variant("Mocasín azul", size), outcome: "vender", note: null }],
+    })
+  }
 
   // Los reclamos que Sofi pasó como un tema: el de Lorena espera a una persona; el de Rocío ya se
   // cerró con lo que se resolvió.

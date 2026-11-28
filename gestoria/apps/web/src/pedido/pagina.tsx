@@ -21,7 +21,18 @@ import { ordersListSearch } from "../pedidos"
 import { StepBadge } from "../piezas"
 import { useStoreContext } from "../tiendas"
 import { correctionsOf, useOrder, useOrderDrawer } from "./cajon"
-import { Balance, Cart, Customer, Delivery, FollowUp, Links, Origin, Steps, stamp } from "./partes"
+import {
+  Balance,
+  Cart,
+  Customer,
+  Delivery,
+  FollowUp,
+  Links,
+  Origin,
+  Steps,
+  stamp,
+  TestOrderBody,
+} from "./partes"
 import { CaseBlocks, useFollowCase } from "./vuelta"
 
 /**
@@ -51,6 +62,15 @@ export function OrderPage() {
           error={detail.error ?? "No se pudo abrir el pedido"}
           onRetry={() => void detail.refetch()}
         />
+      </div>
+    )
+  // Un pedido de prueba («Probar como clienta») no es una venta: lo que lleva, sin pasos ni acciones.
+  if (order.test)
+    return (
+      <div className="flex flex-col gap-4">
+        <BackToList />
+        <PageHeader title={`Prueba ${order.number} · ${order.customerName}`} />
+        <TestOrderBody order={order} />
       </div>
     )
   return <OrderView order={order} />
@@ -136,6 +156,7 @@ function OrderView({ order }: { order: OrderDetail }) {
           </span>
           <StepBadge step={order.step} />
           {order.test ? <Badge variant="outline">Prueba</Badge> : null}
+          {order.origin.kind === "campana" ? <Badge variant="secondary">Campaña</Badge> : null}
           {order.step === "anulado" ? null : balance.paid ? (
             <Badge variant="success">Pagado</Badge>
           ) : balance.dueCents > 0 && (order.step !== "por_pagar" || balance.confirmedCents > 0) ? (

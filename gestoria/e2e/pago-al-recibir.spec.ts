@@ -19,7 +19,7 @@ const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
-const API = `http://127.0.0.1:${API_PORT}/api/tiendas/${STORE_ID}`
+const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -80,14 +80,14 @@ const orders = { lorena: {} as Json, melissa: {} as Json, yesenia: {} as Json }
 test.beforeAll(async () => {
   await as("rosa")
   ids.efectivo = (
-    await call("POST", "/medios-de-pago", {
+    await call("POST", "/payment-methods", {
       name: "Efectivo en la puerta",
       typeCode: "10",
       collection: "al_recibir",
     })
   ).method.id
   ids.reparto = (
-    await call("POST", "/formas-de-entrega", {
+    await call("POST", "/delivery-methods", {
       name: "Reparto de la puerta",
       type: "DeliveryModeOwnFleet",
       cost: "fijo",
@@ -96,18 +96,18 @@ test.beforeAll(async () => {
     })
   ).method.id
   const product = (
-    await call("POST", "/productos", {
+    await call("POST", "/products", {
       name: "Botín de la puerta",
       listPriceCents: 21900,
       options: [{ name: "Talla", values: ["37"] }],
     })
   ).product.id as string
-  ids.variant = (await call("GET", `/productos/${product}`)).product.variants[0].id
-  await call("POST", `/variantes/${ids.variant}/movimientos`, { kind: "entrada", quantity: 6 })
-  await call("PUT", "/cobros/al-recibir", { ...POLICY, failedTrip: "clienta" })
+  ids.variant = (await call("GET", `/products/${product}`)).product.variants[0].id
+  await call("POST", `/variants/${ids.variant}/movements`, { kind: "entrada", quantity: 6 })
+  await call("PUT", "/on-delivery-policy", { ...POLICY, failedTrip: "clienta" })
   const order = async (customerName: string, courier: string) => {
     const made = (
-      await call("POST", "/pedidos", {
+      await call("POST", "/orders", {
         customerName,
         customerPhone: "+51 912 345 155",
         channel: "whatsapp",
@@ -118,17 +118,17 @@ test.beforeAll(async () => {
         deliverOn: todayInLima(),
       })
     ).order as Json
-    await call("POST", `/pedidos/${made.id}/repartidor`, { courier: { name: courier } })
+    await call("POST", `/orders/${made.id}/courier`, { courier: { name: courier } })
     return made
   }
   // S/ 219 + S/ 10 de envío = S/ 229, en efectivo en la puerta.
   orders.lorena = await order("Lorena Puerta", "Kevin")
   orders.melissa = await order("Melissa Puerta", "Jhon")
-  await call("POST", `/pedidos/${orders.melissa.id}/salio`, {})
+  await call("POST", `/orders/${orders.melissa.id}/shipped`, {})
   // Yesenia le pagó a Jhon S/ 229 en efectivo: es lo que Jhon entrega en Caja.
   orders.yesenia = await order("Yesenia Puerta", "Jhon")
-  await call("POST", `/pedidos/${orders.yesenia.id}/salio`, {})
-  await call("POST", `/pedidos/${orders.yesenia.id}/entregado`, {
+  await call("POST", `/orders/${orders.yesenia.id}/shipped`, {})
+  await call("POST", `/orders/${orders.yesenia.id}/delivered`, {
     collectedCents: 22900,
     methodId: ids.efectivo,
   })
@@ -138,7 +138,7 @@ test.afterAll(async () => {
   await as("rosa")
   const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as { token: string }
   for (const o of [orders.lorena, orders.melissa])
-    await fetch(`${API}/pedidos/${o.id}/anular`, {
+    await fetch(`${API}/orders/${o.id}/cancel`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
@@ -147,9 +147,9 @@ test.afterAll(async () => {
       },
       body: JSON.stringify({ reason: "Fin del recorrido" }),
     })
-  await call("PUT", "/cobros/al-recibir", { ...POLICY, failedTrip: "primera_tienda" })
-  await call("PATCH", `/medios-de-pago/${ids.efectivo}`, { isActive: false })
-  await call("PATCH", `/formas-de-entrega/${ids.reparto}`, { isActive: false })
+  await call("PUT", "/on-delivery-policy", { ...POLICY, failedTrip: "primera_tienda" })
+  await call("PATCH", `/payment-methods/${ids.efectivo}`, { isActive: false })
+  await call("PATCH", `/delivery-methods/${ids.reparto}`, { isActive: false })
 })
 
 test("Lorena: con cuánto paga deja el vuelto y «Entregado» trae «Recibí» lleno con eso", async ({
@@ -167,13 +167,13 @@ test("Lorena: con cuánto paga deja el vuelto y «Entregado» trae «Recibí» l
   await expect(drawer.getByText(/Lleva vuelto de S\/\s71/)).toBeVisible()
   await drawer.getByRole("button", { name: "Guardar" }).click()
   await expect(page.getByText(/Anotado: lleva vuelto de S\/\s71/)).toBeVisible()
-  expect((await call("GET", `/pedidos/${orders.lorena.id}`)).order.change).toMatchObject({
+  expect((await call("GET", `/orders/${orders.lorena.id}`)).order.change).toMatchObject({
     paysWithCents: 30000,
     changeCents: 7100,
   })
 
   // Sale con Kevin; en la puerta, «Recibí» viene con los S/ 300 que dijo y su vuelto.
-  await call("POST", `/pedidos/${orders.lorena.id}/salio`, {})
+  await call("POST", `/orders/${orders.lorena.id}/shipped`, {})
   await page.goto(`${BASE}/pedidos?pedido=${orders.lorena.id}`)
   await expect(
     drawer.getByRole("region", { name: "En la puerta" }).getByText("Lleva vuelto de"),
@@ -186,7 +186,7 @@ test("Lorena: con cuánto paga deja el vuelto y «Entregado» trae «Recibí» l
   await shot(page, "puerta-lorena-entregado-escritorio")
   await drawer.getByRole("button", { name: "Cobré S/ 229 y entregué" }).click()
   await expect(drawer).toHaveCount(0)
-  const done = (await call("GET", `/pedidos/${orders.lorena.id}`)).order
+  const done = (await call("GET", `/orders/${orders.lorena.id}`)).order
   expect(done.state).toBe("entregado")
   expect((done.events as Json[]).findLast((e) => e.action === "entregado")?.detail).toMatchObject({
     pagoCon: 30000,
@@ -212,7 +212,7 @@ test("Melissa no quiso recibirlo: el viaje va a su saldo y «Perdonar el cargo»
   await shot(page, "puerta-melissa-no-quiso-escritorio")
   await drawer.getByRole("button", { name: "Vuelve a la tienda", exact: true }).click()
   await expect(page.getByText("No se entregó: vuelve a la tienda")).toBeVisible()
-  const back = (await call("GET", `/pedidos/${orders.melissa.id}`)).order
+  const back = (await call("GET", `/orders/${orders.melissa.id}`)).order
   expect(back.step).toBe("vuelve")
   expect(back.balance).toMatchObject({ chargesCents: 1000, dueCents: 23900 })
 
@@ -229,7 +229,7 @@ test("Melissa no quiso recibirlo: el viaje va a su saldo y «Perdonar el cargo»
   await drawer.getByLabel("¿Por qué lo perdonas?").fill("La dirección la anotamos mal")
   await drawer.getByRole("button", { name: "Perdonar S/ 10" }).click()
   await expect(page.getByText(/Perdonado: el viaje de S\/\s10 ya no se cobra/)).toBeVisible()
-  const waived = (await call("GET", `/pedidos/${orders.melissa.id}`)).order
+  const waived = (await call("GET", `/orders/${orders.melissa.id}`)).order
   expect(waived.balance).toMatchObject({ chargesCents: 0, dueCents: 22900 })
   expect(waived.charges[0].waived).toMatchObject({ reason: "La dirección la anotamos mal" })
   await page.goto(`${BASE}/pedidos?pedido=${orders.melissa.id}`)
@@ -256,7 +256,7 @@ test("Jhon cierra su día con S/ 10 menos: Caja pide el motivo y lo que trae de 
   const drawer = page.getByRole("dialog", { name: "Recibir la plata de Jhon" })
   await expect(drawer.getByText("Tendría que entregar a Caja")).toBeVisible()
   await expect(drawer.getByText(/Melissa \(no quiso recibirlo\)/)).toBeVisible()
-  const expected = (await call("GET", "/caja")).toReceive.find((g: Json) => g.name === "Jhon")
+  const expected = (await call("GET", "/cash")).toReceive.find((g: Json) => g.name === "Jhon")
     .cents as number
   await drawer.getByLabel("Contaste").fill(String((expected - 1000) / 100))
   await expect(drawer.getByText(/Faltan S\/\s10 frente a lo que cobró en efectivo\./)).toBeVisible()
@@ -266,7 +266,7 @@ test("Jhon cierra su día con S/ 10 menos: Caja pide el motivo y lo que trae de 
   await drawer.getByRole("button", { name: /^Recibí S\/.* · faltan S\/\s10$/ }).tap()
   await expect(page.getByText(/^Quedó en Caja: S\/.* de Jhon\.$/)).toBeVisible()
   // A su nombre, con su motivo, y con lo que trajo de vuelta (otros recorridos también usan a Jhon).
-  const received = (await call("GET", "/caja")).received as Json[]
+  const received = (await call("GET", "/cash")).received as Json[]
   expect(
     received.some(
       (r) =>
@@ -276,6 +276,6 @@ test("Jhon cierra su día con S/ 10 menos: Caja pide el motivo y lo que trae de 
         (r.returned as Json[]).some((x) => x.customerName === "Melissa Puerta"),
     ),
   ).toBe(true)
-  expect((await call("GET", `/pedidos/${orders.melissa.id}`)).order.step).toBe("en_tienda")
+  expect((await call("GET", `/orders/${orders.melissa.id}`)).order.step).toBe("en_tienda")
   await context.close()
 })

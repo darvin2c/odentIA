@@ -18,7 +18,7 @@ import { stamp } from "./partes"
  * (`anotar_reclamo`, `conversation_topic`) y sigue contestando; lo que la clienta pregunta después lo
  * suma al tema. Aquí se ve todo: el motivo, lo que dijo, la foto del producto del pedido (si tiene)
  * y la historia; quien atiende lo cierra con lo que se resolvió, escrito. Sofi no cierra temas. En
- * pantalla es un «reclamo»; en el servidor, un tema (`…/temas`).
+ * pantalla es un «reclamo»; en el servidor, un tema (`…/topics`).
  */
 
 /** El reclamo, con su historia. */
@@ -27,7 +27,7 @@ export function useTopic(topicId: string) {
   return useQuery({
     queryKey: TOPIC_KEY(store.id, topicId),
     queryFn: async () =>
-      (await api<{ topic: Topic }>(`/api/tiendas/${store.id}/temas/${topicId}`)).topic,
+      (await api<{ topic: Topic }>(`/api/stores/${store.id}/topics/${topicId}`)).topic,
   })
 }
 
@@ -172,7 +172,7 @@ function CloseTopic({ topic, who, history }: { topic: Topic; who: string; histor
   const queryClient = useQueryClient()
   const close = useMutation({
     mutationFn: (resolution: string) =>
-      api<{ topic: Topic }>(`/api/tiendas/${store.id}/temas/${topic.id}/cerrar`, {
+      api<{ topic: Topic }>(`/api/stores/${store.id}/topics/${topic.id}/close`, {
         method: "POST",
         body: { resolution },
       }),

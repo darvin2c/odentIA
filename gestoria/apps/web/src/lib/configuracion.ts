@@ -103,7 +103,7 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     needs: "configuracion",
     support: false,
   },
-  // Su pantalla llega con su entrega (tablero 5): hasta entonces no se muestra (`INTEGRATIONS_READY`).
+  // Las conexiones con otros servicios (tablero 5): por ahora, el WhatsApp de la tienda.
   integraciones: {
     id: "integraciones",
     label: "Integraciones",
@@ -136,11 +136,10 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
 }
 
 /**
- * Integraciones (chats, cobros y envíos) es su propia parte, pero una pantalla nueva entra en su
- * lugar, no antes: se enciende en la entrega que la trae, junto con su ruta en `main.tsx` y su
- * pregunta en la Ayuda.
+ * Integraciones (chats, cobros y envíos) es su propia parte: llegó con el WhatsApp de la tienda
+ * (B2), con su ruta en `main.tsx` y su pregunta en la Ayuda. Instagram y Messenger entran ahí.
  */
-export const INTEGRATIONS_READY = false
+export const INTEGRATIONS_READY = true
 
 /**
  * «Lo que falta» va arriba, sola. `SectionNav` todavía no tiene entradas sueltas antes de los
@@ -225,7 +224,7 @@ export function sectionById(id: ConfigSectionId): ConfigSection {
 
 /*
  * «Lo que falta para vender» (tablero 3): lo que manda el servidor
- * (`GET /api/tiendas/:id/configuracion/resumen`), con lo guardado en cada apartado, y las
+ * (`GET /api/stores/:id/settings/summary`), con lo guardado en cada apartado, y las
  * palabras de la pantalla. Nada se marca a mano.
  */
 
@@ -290,7 +289,10 @@ export interface ConfigOverview {
     supportAsks: number
   }
   /** Null para soporte: no mira Sofi. */
-  sofi: { enabled: boolean; tried: boolean; toAnswer: number } | null
+  /** `toReview`: lo que gestorIA propone de la horma de un producto, en «Lo que aprendió». */
+  sofi: { enabled: boolean; tried: boolean; toAnswer: number; toReview: number } | null
+  /** El WhatsApp de la tienda: su número, o null si no está conectado. Null para soporte. */
+  whatsapp: { displayNumber: string | null } | null
   /** Solo para quien ve el plan; null si todavía no se sabe nada de él. */
   plan: {
     name: string | null
@@ -528,17 +530,20 @@ export function configLines(
     const onOff = overview.sofi.enabled ? "Encendida" : "Apagada"
     const untried = !overview.sofi.tried && !skipped
     const toAnswer = overview.sofi.toAnswer
-    const pending = untried || toAnswer > 0
+    const toReview = overview.sofi.toReview
+    const pending = untried || toAnswer > 0 || toReview > 0
     lines.sofi = {
       id: "sofi",
-      // Lo pendiente va en el estado, junto a su punto: «Encendida · ● Sin probar», o las
-      // preguntas que esperan respuesta en «Lo que aprendió».
+      // Lo pendiente va en el estado, junto a su punto: «Encendida · ● Sin probar», o lo que
+      // espera en «Lo que aprendió» (las preguntas primero; después, lo que propone gestorIA).
       summary: overview.sofi.tried ? "Ya la probaste" : skipped ? "No la usas por ahora" : onOff,
       status: untried
         ? "Sin probar"
         : toAnswer > 0
           ? `${toAnswer === 1 ? "Una pregunta" : `${toAnswer} preguntas`} por responder`
-          : onOff,
+          : toReview > 0
+            ? `${toReview === 1 ? "Una propuesta" : `${toReview} propuestas`} por revisar`
+            : onOff,
       pending,
     }
   }
@@ -621,6 +626,16 @@ export function configLines(
     status: team.supportAsks > 0 ? "Soporte pide mirar" : "Al día",
     pending: team.supportAsks > 0,
   }
+  if (overview.whatsapp) {
+    const number = overview.whatsapp.displayNumber
+    lines.integraciones = {
+      id: "integraciones",
+      summary: number ? `WhatsApp ${number}` : "WhatsApp sin conectar",
+      status: number ? "Conectado" : "Sin conectar",
+      // Sin WhatsApp se vende igual (por «Probar a Sofi» y lo que anota el equipo): sin punto.
+      pending: false,
+    }
+  }
   if (overview.plan) {
     const { plan } = overview
     const late =
@@ -668,6 +683,11 @@ export interface SearchEntry {
 
 /** Lo que hay dentro de cada parte, con las palabras con que se busca. Solo lo que existe hoy. */
 export const SEARCH_INDEX: readonly SearchEntry[] = [
+  {
+    text: "WhatsApp de la tienda",
+    section: "integraciones",
+    terms: ["whatsapp", "número", "numero", "meta", "chat", "conectar"],
+  },
   { text: "Nombre de la tienda", section: "datos", terms: ["nombre", "tienda"] },
   { text: "País de tu tienda", section: "datos", terms: ["país", "pais", "impuesto"] },
   {

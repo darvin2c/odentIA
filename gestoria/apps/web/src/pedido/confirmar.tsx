@@ -1,25 +1,29 @@
-import { cn, FieldGroup, toast } from "@odentia/ui"
+import { Button, cn, FieldGroup, toast } from "@odentia/ui"
 import { RadioChips, useAppForm, useFormSurface } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import { CircleAlert } from "lucide-react"
-import { useState } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { CircleAlert, PencilLine } from "lucide-react"
+import { useId, useState } from "react"
 import { z } from "zod"
 import { MoneyInput } from "../campos"
 import { useDeliveryAction } from "../entregas"
+import { api } from "../lib/api"
 import type { OrderDetail } from "../lib/pedidos"
 import { money, moneyInput, readMoney } from "../lib/tienda"
-import { ReceiptImage } from "../piezas"
+import { ReceiptCheckNote, ReceiptImage } from "../piezas"
 import { useStoreContext } from "../tiendas"
 import { NoticeField, type NoticePreview, useNoticePreview } from "./aviso"
-import { ActionForm, useInDrawer } from "./cajon"
+import { ActionForm, ORDER_KEY, useInDrawer } from "./cajon"
 
 /**
  * «Ver y confirmar» un Yape o Plin (lienzo de Pedidos, tableros 6 y 9, decisiones 25 y 31): la
- * captura grande al lado de lo que pide el pedido, y se confirma lo que llegó. Si no alcanza, lo
- * que falta queda en el saldo y Sofi deja el aviso para cobrárselo a la clienta (con su link o por
- * el mismo medio); en un pedido que se paga al recibir, se cobra al entregar. «No coincide» pide su motivo. Es la misma revisión del pedido de siempre
- * (`…/pagos/:id/revision`), y lo que dice antes de confirmar sale de esa misma revisión, corrida
- * sin guardar (`…/aviso`): la pantalla no calcula el saldo.
+ * captura grande al lado de lo que pide el pedido, con lo que dijo su lectura (la captura
+ * revisada), y se confirma lo que llegó. Si no alcanza, lo que falta queda en el saldo y Sofi deja
+ * el aviso para cobrárselo a la clienta (con su link o por el mismo medio); en un pedido que se paga
+ * al recibir, se cobra al entregar. «No coincide» pide su motivo; «Corregir lo anotado» arregla el
+ * monto o la operación que se tecleó mal, sin revisarlo. Es la misma revisión del pedido de siempre
+ * (`…/payments/:id/review`), y lo que dice antes de confirmar sale de esa misma revisión, corrida
+ * sin guardar (`…/notice-preview`): la pantalla no calcula el saldo.
  */
 
 const REASONS = ["No llegó a mi cuenta", "Es de otro pedido", "La captura no se lee"] as const
@@ -33,8 +37,8 @@ export function ConfirmPayment({ order, paymentId }: { order: OrderDetail; payme
   const payment =
     order.payments.find((p) => p.id === paymentId && p.status === "por_confirmar") ??
     order.payments.find((p) => p.status === "por_confirmar")
-  const [mismatch, setMismatch] = useState(false)
-  // Al pasar de «Confirmar» a «No coincide» (o volver), el foco va al título de lo nuevo.
+  const [mode, setMode] = useState<"confirmar" | "no_coincide" | "corregir">("confirmar")
+  // Al pasar de «Confirmar» a «No coincide» o «Corregir» (o volver), el foco va al título de lo nuevo.
   const [toggled, setToggled] = useState(false)
   if (!payment)
     return (
@@ -49,14 +53,23 @@ export function ConfirmPayment({ order, paymentId }: { order: OrderDetail; payme
         Lo confirma alguien del equipo que puede confirmar pagos, mirando la cuenta de la tienda.
       </p>
     )
-  const swap = (next: boolean) => {
+  const swap = (next: typeof mode) => {
     setToggled(true)
-    setMismatch(next)
+    setMode(next)
   }
-  return mismatch ? (
-    <Mismatch order={order} payment={payment} focusTitle={toggled} onBack={() => swap(false)} />
+  const back = () => swap("confirmar")
+  return mode === "no_coincide" ? (
+    <Mismatch order={order} payment={payment} focusTitle={toggled} onBack={back} />
+  ) : mode === "corregir" ? (
+    <Correct order={order} payment={payment} onBack={back} />
   ) : (
-    <Confirm order={order} payment={payment} focusTitle={toggled} onMismatch={() => swap(true)} />
+    <Confirm
+      order={order}
+      payment={payment}
+      focusTitle={toggled}
+      onMismatch={() => swap("no_coincide")}
+      onCorrect={() => swap("corregir")}
+    />
   )
 }
 
@@ -68,11 +81,17 @@ function Evidence({
   order,
   payment,
   after,
+  checkId,
+  onCorrect,
 }: {
   order: OrderDetail
   payment: Payment
   /** Cómo quedaría al confirmar (la vista previa); null en «No coincide»; undefined mientras llega. */
   after: NoticePreview | null | undefined
+  /** El id de lo que dijo la lectura de la captura, para el botón que confirma. */
+  checkId?: string
+  /** «Corregir lo anotado» (solo una captura): el monto o la operación que se tecleó mal. */
+  onCorrect?: () => void
 }) {
   const { store } = useStoreContext()
   const m = (cents: number) => money(cents, store.currency)
@@ -151,8 +170,17 @@ function Evidence({
               </span>
             </p>
           ) : null}
+          {onCorrect && payment.kind === "comprobante" ? (
+            <Button variant="ghost" size="sm" className="self-start" onClick={onCorrect}>
+              <PencilLine aria-hidden />
+              Corregir lo anotado
+            </Button>
+          ) : null}
         </fieldset>
       </div>
+      {checkId ? (
+        <ReceiptCheckNote id={checkId} payment={payment} currency={store.currency} />
+      ) : null}
       <p className="text-sm">
         {byLink ? (
           <>
@@ -185,12 +213,15 @@ function Confirm({
   payment,
   focusTitle,
   onMismatch,
+  onCorrect,
 }: {
   order: OrderDetail
   payment: Payment
   focusTitle: boolean
   onMismatch: () => void
+  onCorrect: () => void
 }) {
+  const checkId = useId()
   const { store } = useStoreContext()
   const cur = store.currency
   const m = (cents: number) => money(cents, cur)
@@ -219,7 +250,7 @@ function Confirm({
     onSubmit: async ({ value }) => {
       const received = readMoney(value.received, cur) ?? payment.amountCents
       const saved = await action.mutateAsync({
-        path: `pagos/${payment.id}/revision`,
+        path: `payments/${payment.id}/review`,
         body: {
           decision: "confirmar",
           ...(received < payment.amountCents ? { receivedCents: received } : {}),
@@ -285,7 +316,13 @@ function Confirm({
       secondaryAction={{ label: "No coincide", onClick: onMismatch }}
       focusTitle={focusTitle}
     >
-      <Evidence order={order} payment={payment} after={after} />
+      <Evidence
+        order={order}
+        payment={payment}
+        after={after}
+        checkId={checkId}
+        onCorrect={onCorrect}
+      />
       <FieldGroup>
         {byLink ? null : (
           <form.AppField name="received">
@@ -346,7 +383,7 @@ function Mismatch({
     },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: `pagos/${payment.id}/revision`,
+        path: `payments/${payment.id}/review`,
         body: { decision: "no_coincide", reason: reasonOf(value), notify: value.notify },
         done: "Quedó como «no coincide», con tu motivo.",
       })
@@ -395,6 +432,99 @@ function Mismatch({
         ) : null}
         <form.AppField name="notify">
           {(field) => <NoticeField field={field} preview={preview} />}
+        </form.AppField>
+      </FieldGroup>
+    </ActionForm>
+  )
+}
+
+/**
+ * «Corregir lo anotado» (la captura revisada): el monto o el número de operación que se tecleó mal.
+ * El pago sigue por confirmar, sin «No coincide» y sin avisarle a la clienta; queda en la historia
+ * con lo de antes. Guardado, vuelve a «Ver y confirmar» con lo corregido.
+ */
+function Correct({
+  order,
+  payment,
+  onBack,
+}: {
+  order: OrderDetail
+  payment: Payment
+  onBack: () => void
+}) {
+  const { store } = useStoreContext()
+  const cur = store.currency
+  const queryClient = useQueryClient()
+  const save = useMutation({
+    mutationFn: (sent: { amountCents: number; operation: string }) =>
+      api<{ order: OrderDetail }>(
+        `/api/stores/${store.id}/orders/${order.id}/payments/${payment.id}/correct`,
+        { method: "POST", body: sent },
+      ),
+    onSuccess: async (data) => {
+      queryClient.setQueryData(ORDER_KEY(store.id, order.id), data.order)
+      await queryClient.invalidateQueries({ queryKey: ["pedidos", store.id] })
+      toast.success("Corregido: el pago sigue por confirmar")
+      onBack()
+    },
+  })
+  const form = useAppForm({
+    defaultValues: {
+      amount: moneyInput(payment.amountCents, cur),
+      operation: payment.operation ?? "",
+    },
+    validators: {
+      onSubmit: z.object({
+        amount: z
+          .string()
+          .refine(
+            (text) => Boolean(readMoney(text, cur)),
+            "Escribe el monto que se ve en la captura",
+          ),
+        operation: z.string(),
+      }),
+    },
+    onSubmit: async ({ value }) => {
+      await save.mutateAsync({
+        amountCents: readMoney(value.amount, cur) ?? 0,
+        operation: value.operation.trim(),
+      })
+    },
+  })
+  const surface = useFormSurface(form, { fieldMap: { amountCents: "amount" } })
+  return (
+    <ActionForm
+      {...surface}
+      title="Corregir lo anotado"
+      description="Arregla lo que se tecleó mal. El pago sigue por confirmar y a la clienta no le llega ningún aviso."
+      submitLabel="Guardar"
+      secondaryAction={{ label: "Volver a confirmar", onClick: onBack }}
+      focusTitle
+    >
+      <FieldGroup>
+        {payment.hasPhoto ? (
+          <ReceiptImage storeId={store.id} orderId={order.id} paymentId={payment.id} size="large" />
+        ) : null}
+        <form.AppField name="amount">
+          {(field) => (
+            <field.Control
+              label="Monto"
+              description={`Anotado: ${money(payment.amountCents, cur)}. Escribe el que se ve en la captura.`}
+            >
+              {(control) => (
+                <MoneyInput
+                  control={control}
+                  currency={cur}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  className="max-w-44"
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <form.AppField name="operation">
+          {(field) => <field.TextField label="Número de operación (opcional)" maxLength={60} />}
         </form.AppField>
       </FieldGroup>
     </ActionForm>

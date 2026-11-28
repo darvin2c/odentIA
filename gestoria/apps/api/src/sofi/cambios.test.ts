@@ -179,6 +179,7 @@ const ctx = (over: Partial<SofiToolContext> = {}): SofiToolContext => ({
   choices: DEFAULT_CHOICES,
   answers: [],
   lastCustomerMessageId: null,
+  briefId: null,
   trace: newTrace(),
   ...over,
 })

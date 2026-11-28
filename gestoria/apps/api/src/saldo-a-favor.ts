@@ -14,7 +14,7 @@ import { balanceIn } from "./saldo.js"
  *   como lo devuelto («Saldo a favor»), así el saldo único dice que ya no sobra nada.
  * - Se usa solo en su próxima compra (`creditForOrderIn`, en `createOrderIn`): se descuenta del
  *   total, como lo que vuelve de un cambio. La base no deja usar más de lo que queda, ni uno vencido
- *   ni de otra clienta (`0085_reglas_saldo_a_favor.sql`).
+ *   ni de otra clienta (`0090_reglas_cambios_y_devoluciones.sql`).
  * - Si la política dice que vence, vence: lo que quedaba deja de usarse. Lo usado en un pedido
  *   anulado vuelve a ser de ella.
  *

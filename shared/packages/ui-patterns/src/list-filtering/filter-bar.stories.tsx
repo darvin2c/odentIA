@@ -1,10 +1,11 @@
+import { cn } from "@odentia/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { Banknote, MapPin, Truck } from "lucide-react"
 import { PageShell } from "../page-shell.js"
 import { StoryRouter } from "../story-fixtures.js"
 import { FilterBar } from "./filter-bar.js"
 import type { FilterDef } from "./filter-def.js"
-import { FilterStrip } from "./filter-strip.js"
+import { FILTER_TONE_COLORS, FilterStrip } from "./filter-strip.js"
 import { useListSearch } from "./list-search.js"
 
 /**
@@ -153,4 +154,45 @@ export const TiraVacia: Story = {
       </PageShell>
     </StoryRouter>
   ),
+}
+
+/**
+ * Los colores de cada etapa, desde `FILTER_TONE_COLORS`: el punto (`dot`), que también hace de
+ * tramo en la barra de un día (cuántas hay en cada etapa), y el fondo suave (`soft`) para marcar
+ * una fila. Así Pedidos y Despachos pintan lo mismo sin copiar los colores.
+ */
+export const ColoresDeLasEtapas: Story = {
+  render: () => {
+    const conAlgo = ETAPAS.filter((etapa) => etapa.count > 0)
+    const total = conAlgo.reduce((sum, etapa) => sum + etapa.count, 0)
+    return (
+      <PageShell className="flex max-w-xl flex-col gap-6">
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold">Jueves 27 · {total} entregas</h2>
+          {/* Los tramos son decorativos: lo mismo va escrito en la leyenda de abajo. */}
+          <span aria-hidden className="flex h-1.5 w-full gap-px overflow-hidden rounded-full">
+            {conAlgo.map((etapa) => (
+              <span
+                key={etapa.value}
+                style={{ flexGrow: etapa.count }}
+                className={cn("h-full", FILTER_TONE_COLORS[etapa.tone].dot)}
+              />
+            ))}
+          </span>
+        </section>
+        <ul className="flex flex-col gap-1.5">
+          {ETAPAS.map((etapa) => (
+            <li
+              key={etapa.value}
+              className={cn("flex items-center gap-2 rounded-lg px-3 py-2 text-sm", FILTER_TONE_COLORS[etapa.tone].soft)}
+            >
+              <span aria-hidden className={cn("size-2 shrink-0 rounded-full", FILTER_TONE_COLORS[etapa.tone].dot)} />
+              <span className="flex-1">{etapa.label}</span>
+              <b className="tabular-nums">{etapa.count}</b>
+            </li>
+          ))}
+        </ul>
+      </PageShell>
+    )
+  },
 }

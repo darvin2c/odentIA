@@ -2,6 +2,7 @@ import type { Db } from "@gestoria/db"
 import { sql } from "drizzle-orm"
 import { z } from "zod"
 import { SOFI_ACTOR } from "../agente.js"
+import { returnsReportIn } from "../aprende.js"
 import { collectedBetween } from "../caja.js"
 import { agentReturnsIn } from "../cambios.js"
 import { tripChargesCollectedIn } from "../cargos.js"
@@ -175,6 +176,8 @@ export async function storeReport(
         and o.created_by = ${SOFI_ACTOR} and o.created_at >= ${since}`)
     // Lo que volvió de lo que vendió Sofi, para medirla (el cobro del 1 % es sobre toda venta completada).
     const agentReturned = await agentReturnsIn(tx, storeId, since)
+    // Cambios y devoluciones del periodo (tablero 10): la tasa y sus motivos, por producto.
+    const returns = await returnsReportIn(tx, storeId, from, now)
     const soldOrders = sold.orders
     const soldCents = sold.cents - n(refunded?.cents) - trips
     const conversations = n(agent?.conversations)
@@ -215,6 +218,7 @@ export async function storeReport(
           daysLeft: perDay > 0 ? Math.floor(stock / perDay) : null,
         }
       }),
+      returns,
       agent: {
         conversations,
         passedToPerson: n(agent?.passed),

@@ -11,7 +11,7 @@ import {
   storePaymentLinkTrial,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, count, desc, eq, gt, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm"
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./cuenta.js"
 import { fractionDigits } from "./dinero.js"
@@ -84,9 +84,13 @@ export function chargesOrders(link: Awaited<ReturnType<typeof linkStateIn>>): bo
   return Boolean(link?.usable && link.mode === "real")
 }
 
+/** Los pedidos que pueden tener un link vigente: por pagar, o el link por lo que falta (el resto). */
+const LINK_STATES = ["por_pagar", "por_confirmar", "por_salir", "en_camino"] as const
+
 /**
- * Al cambiar o quitar la cuenta del link, los links ya creados de los pedidos por pagar dejan de
- * valer: eran de la otra cuenta, y sus pagos no se podrían leer. Se vuelve a crear uno.
+ * Al cambiar o quitar la cuenta del link, los links ya creados dejan de valer (dinero): los de los
+ * pedidos por pagar y los del resto de un pedido que ya sale. Eran de la otra cuenta y sus pagos no
+ * se podrían leer. Se vuelve a crear uno, o Sofi pide el resto por el mismo medio.
  */
 export async function forgetOpenLinks(tx: Db, storeId: string) {
   await tx
@@ -98,7 +102,13 @@ export async function forgetOpenLinks(tx: Db, storeId: string) {
       linkCents: null,
       updatedAt: new Date(),
     })
-    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.state, "por_pagar")))
+    .where(
+      and(
+        eq(saleOrder.storeId, storeId),
+        inArray(saleOrder.state, [...LINK_STATES]),
+        isNotNull(saleOrder.linkUrl),
+      ),
+    )
 }
 
 /** Los links enviados que todavía se pueden pagar: al desconectar, ya no se confirmarán solos. */
@@ -109,7 +119,7 @@ async function openLinksIn(tx: Db, storeId: string, now: Date) {
     .where(
       and(
         eq(saleOrder.storeId, storeId),
-        eq(saleOrder.state, "por_pagar"),
+        inArray(saleOrder.state, [...LINK_STATES]),
         isNotNull(saleOrder.linkUrl),
         or(isNull(saleOrder.linkExpiresAt), gt(saleOrder.linkExpiresAt, now)),
       ),

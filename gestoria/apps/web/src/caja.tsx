@@ -40,7 +40,7 @@ export function CashPage() {
   const [day, setDay] = useState<string | null>(null)
   const box = useQuery({
     queryKey: [...CASH_KEY(store.id), day ?? "hoy"],
-    queryFn: () => api<CashBox>(`/api/tiendas/${store.id}/caja${day ? `?dia=${day}` : ""}`),
+    queryFn: () => api<CashBox>(`/api/stores/${store.id}/cash${day ? `?dia=${day}` : ""}`),
     refetchInterval: 60_000,
   })
   const today = box.data?.today ?? storeToday(store.timeZone)
@@ -254,7 +254,7 @@ export function ReceiveCashDrawer({
   const onlyBack = group.payments.length === 0
   const save = useMutation({
     mutationFn: (body: { receivedCents: number; note: string }) =>
-      api(`/api/tiendas/${store.id}/caja/recibi`, {
+      api(`/api/stores/${store.id}/cash/received`, {
         method: "POST",
         body: {
           courierId: group.courierId,

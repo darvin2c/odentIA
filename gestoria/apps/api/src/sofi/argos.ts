@@ -12,14 +12,15 @@ import {
   store,
   storeAgent,
 } from "@gestoria/db"
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
+import { and, desc, eq, gt, gte, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
 import { agentStopIn } from "../acuerdo.js"
 import { ARGOS_ACTOR, withAgent } from "../agente.js"
 import type { Person } from "../cuenta.js"
 import { storeClockIn } from "../hora.js"
-import { pad, variantPrices } from "../pedidos.js"
+import { variantPrices } from "../pedidos.js"
 import { autoUnitCents } from "../precio.js"
 import { inStore } from "../tiendas.js"
+import { matchCoveredIn, runCampaignsIn } from "./campanas-vuelta.js"
 import { moneyText as formatMoney } from "./herramientas.js"
 import type { ChatModel } from "./modelo.js"
 import { profileStore } from "./perfilar.js"
@@ -30,22 +31,21 @@ import { profileStore } from "./perfilar.js"
  * equipo («Te toca», en Inicio). Como en las clínicas, las cifras salen de cálculos fijos: el modelo no
  * escribe ninguna.
  *
- * Los seguimientos (decisión 5) son uno por cliente y por motivo, nunca masivos: recordar un
- * pago, agradecer y preguntar si llegó, avisar que volvió una talla e invitar a volver. Cada uno
- * se escribe una sola vez (índice único) y se apaga aparte. Hoy quedan escritos en la
- * conversación sin enviarse (B2 los enviará); pasadas 24 horas del último mensaje del cliente,
- * se marcan para salir con plantilla aprobada.
+ * Los seguimientos (decisión 5) son uno por cliente y por motivo, nunca masivos: agradecer y
+ * preguntar si llegó y avisar que volvió una talla. Cada uno se escribe una sola vez (índice único)
+ * y se apaga aparte. Hoy quedan escritos en la conversación sin enviarse (B2 los enviará); pasadas
+ * 24 horas del último mensaje del cliente, se marcan para salir con plantilla aprobada.
+ *
+ * Las campañas (`campanas.ts`, `campanas-vuelta.ts`) corren antes en la misma vuelta: el carrito
+ * sin pagar reemplaza al recordatorio de pago, recuperar y despertar al «invitar a volver», y «Lo
+ * que combina» al «¿Te llegó bien?» del pedido que tiene algo que combine.
  */
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
-/** Cuándo recuerda un pago: a las 3 horas de anotado el pedido, si el precio sigue vigente. */
-export const PAYMENT_REMINDER_MS = 3 * HOUR
 /** Cuándo agradece: al día siguiente de entregado (desde 20 horas), hasta una semana. */
 export const THANKS_AFTER_MS = 20 * HOUR
 const THANKS_UNTIL_MS = 7 * DAY
-/** Cuándo invita a volver: 60 días después de su última compra entregada. */
-export const RETURN_AFTER_MS = 60 * DAY
 /** Pasadas 24 horas del último mensaje del cliente, solo sale una plantilla aprobada (Meta). */
 export const SERVICE_WINDOW_MS = 24 * HOUR
 
@@ -88,26 +88,6 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
       .from(saleOrder)
       .innerJoin(conversation, eq(conversation.id, saleOrder.conversationId))
 
-  if (agent.followPayment) {
-    const rows = await orderConv().where(
-      and(
-        open,
-        eq(saleOrder.state, "por_pagar"),
-        eq(saleOrder.test, false),
-        lte(saleOrder.createdAt, new Date(now.getTime() - PAYMENT_REMINDER_MS)),
-        sql`(${saleOrder.priceExpiresAt} is null or ${saleOrder.priceExpiresAt} > ${now.toISOString()})`,
-      ),
-    )
-    for (const { order, conv } of rows)
-      due.push({
-        conversationId: conv.id,
-        kind: "pago",
-        ref: order.id,
-        text: `Hola${firstName(order.customerName)}. Tu pedido ${pad(order.number)} por ${money(order.totalCents)} está listo para pagar.${order.priceExpiresAt ? " El precio que acordamos vale 24 horas desde que lo anotamos." : ""} ¿Te ayudo a terminar?`,
-        lastCustomerAt: conv.lastCustomerAt,
-      })
-  }
-
   if (agent.followThanks) {
     const rows = await orderConv()
       .innerJoin(
@@ -123,14 +103,22 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
           gte(orderEvent.createdAt, new Date(now.getTime() - THANKS_UNTIL_MS)),
         ),
       )
+    // Si hay algo que combine, lo dice «Lo que combina» (con su «¿Te llegó bien?»).
+    const covered = await matchCoveredIn(
+      tx,
+      storeId,
+      rows.map((r) => r.order.id),
+      now,
+    )
     for (const { order, conv } of rows)
-      due.push({
-        conversationId: conv.id,
-        kind: "gracias",
-        ref: order.id,
-        text: `Gracias por tu compra${firstName(order.customerName ?? conv.name)}. ¿Te llegó bien?`,
-        lastCustomerAt: conv.lastCustomerAt,
-      })
+      if (!covered.has(order.id))
+        due.push({
+          conversationId: conv.id,
+          kind: "gracias",
+          ref: order.id,
+          text: `Gracias por tu compra${firstName(order.customerName ?? conv.name)}. ¿Te llegó bien?`,
+          lastCustomerAt: conv.lastCustomerAt,
+        })
   }
 
   if (agent.followRestock) {
@@ -181,48 +169,14 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
     }
   }
 
-  if (agent.followReturn) {
-    // Su última compra entregada, sin otra después: una invitación por compra.
-    const rows = await tx.execute<{
-      conversation_id: string
-      order_id: string
-      customer_name: string
-      last_customer_at: Date | null
-    }>(sql`
-      select distinct on (o.conversation_id) o.conversation_id, o.id as order_id,
-        o.customer_name, c.last_customer_at
-      from sale_order o
-      join conversation c on c.id = o.conversation_id
-      where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
-        and c.channel <> 'prueba' and c.handler = 'sofi'
-      order by o.conversation_id, o.created_at desc`)
-    const lastOrders = [...rows]
-    const ids = lastOrders.map((r) => r.order_id)
-    const delivered = ids.length
-      ? await tx
-          .select({ orderId: orderEvent.orderId, at: orderEvent.createdAt })
-          .from(orderEvent)
-          .where(and(inArray(orderEvent.orderId, ids), eq(orderEvent.action, "entregado")))
-      : []
-    const deliveredAt = new Map(delivered.map((d) => [d.orderId, d.at]))
-    for (const row of lastOrders) {
-      const at = deliveredAt.get(row.order_id)
-      if (!at || now.getTime() - at.getTime() < RETURN_AFTER_MS) continue
-      due.push({
-        conversationId: row.conversation_id,
-        kind: "volver",
-        ref: row.order_id,
-        text: `Hola${firstName(row.customer_name)}. Hace un tiempo que no te vemos por ${shop!.name}. ¿Te muestro lo nuevo?`,
-        lastCustomerAt: row.last_customer_at ? new Date(row.last_customer_at) : null,
-      })
-    }
-  }
   return due
 }
 
 export interface ArgosRun {
   stores: number
   written: number
+  /** Los primeros mensajes de las campañas (escritos, sin enviar). */
+  campaigns: number
   /** Lo que anotó del perfil de las clientas (`perfilar.ts`), con lo que costó leer. */
   profiled: number
   profileCostMicros: number
@@ -230,7 +184,9 @@ export interface ArgosRun {
 
 /**
  * Una vuelta de Argos por todas las tiendas con Sofi encendida. El dueño de la base solo dice
- * qué tiendas mirar; lo de cada una se hace con las reglas de la tienda (`agente:argos`).
+ * qué tiendas mirar; lo de cada una se hace con las reglas de la tienda (`agente:argos`). En las
+ * tiendas con Sofi apagada solo pasa por las campañas: lo planeado o esperando se descarta, con su
+ * motivo, y lo escrito se cierra cuando corresponde.
  */
 export async function runArgos(
   ownerDb: Db,
@@ -243,9 +199,21 @@ export async function runArgos(
     .from(storeAgent)
     .where(eq(storeAgent.enabled, true))
   let written = 0
+  let campaigns = 0
+  const on = new Set(stores.map((s) => s.storeId))
+  for (const { id } of await ownerDb.select({ id: store.id }).from(store)) {
+    if (on.has(id)) continue
+    try {
+      await withAgent(appDb, ARGOS_ACTOR, id, (tx) => runCampaignsIn(tx, id, now))
+    } catch (error) {
+      console.error(`gestoria-api: Argos no pudo cerrar las campañas de la tienda ${id}`, error)
+    }
+  }
   for (const { storeId } of stores) {
     written += await withAgent(appDb, ARGOS_ACTOR, storeId, async (tx) => {
       let n = 0
+      // Las campañas primero: «Lo que combina» reemplaza al «¿Te llegó bien?» de su pedido.
+      campaigns += (await runCampaignsIn(tx, storeId, now)).written
       for (const item of await dueIn(tx, storeId, now)) {
         const inserted = await tx
           .insert(conversationMessage)
@@ -290,7 +258,7 @@ export async function runArgos(
       console.error(`gestoria-api: Argos no pudo perfilar la tienda ${id}`, error)
     }
   }
-  return { stores: stores.length, written, profiled, profileCostMicros }
+  return { stores: stores.length, written, campaigns, profiled, profileCostMicros }
 }
 
 /* ------------------------------------------------------------- lo que ve el equipo */
@@ -300,6 +268,15 @@ const FOLLOW_WORDS: Record<FollowUp, string> = {
   gracias: "agradecer y preguntar si llegó",
   volvio: "avisar que volvió",
   volver: "invitar a volver",
+  carrito: "recordar su carrito sin pagar",
+  combina: "ofrecer lo que combina con lo que recibió",
+  recompra: "ofrecer lo que se le acaba",
+  cumpleanos: "saludar por su cumpleaños",
+  vip: "dar la promoción un día antes a las VIP",
+  recuperar: "recuperar a las que están en riesgo",
+  despertar: "despertar a las dormidas",
+  nuevo: "contar lo nuevo en su medida",
+  liquidacion: "contar la liquidación a las que buscan precio",
 }
 
 /**

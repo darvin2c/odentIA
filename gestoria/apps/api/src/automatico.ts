@@ -64,6 +64,13 @@ import { openAgentExchangesIn } from "./vueltas.js"
  *   Una vez por día de entrega.
  */
 
+/**
+ * Cuánto espera gestorIA, después de que vence lo separado, para anular el pedido (dinero): un pago
+ * o una captura que llega en ese mismo momento (el aviso de la pasarela puede tardar unos
+ * segundos o minutos) encuentra el pedido abierto y no se pierde. Lo separado ya se liberó al vencer.
+ */
+export const CANCEL_GRACE_MS = 10 * 60_000
+
 /** Lo que dice un pedido que gestorIA anuló porque lo separado venció. */
 export const EXPIRED_REASON = "Venció lo separado sin pago: se liberó lo que llevaba"
 
@@ -221,22 +228,26 @@ export async function prepareDueIn(
  * «por pagar»), ni uno de prueba.
  */
 export async function cancelExpiredIn(ownerDb: Db, storeId: string, now: Date): Promise<number> {
+  // Lo separado se libera al vencer; el pedido se anula pasados unos minutos más (dinero).
+  const limit = new Date(now.getTime() - CANCEL_GRACE_MS)
   const expired = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o
     where o.store_id = ${storeId} and o.test = false and o.state = 'por_pagar'
-      and o.held_until is not null and o.held_until <= ${now.toISOString()}::timestamptz
+      and o.held_until is not null and o.held_until <= ${limit.toISOString()}::timestamptz
     order by o.number`)) as { id: string }[]
   return eachOrder(
     ownerDb,
     "anular lo separado que venció",
     expired.map((row) => row.id),
     async (tx, id) => {
+      // Con el pedido tomado: lo que entró mientras tanto (una captura, un pago por el link) ya
+      // lo cambió, y aquí se ve.
       const order = await lockOrder(tx, storeId, id)
-      if (order.state !== "por_pagar" || !order.heldUntil || order.heldUntil > now) return false
-      const [waiting] = (await tx.execute<{ n: number }>(sql`
+      if (order.state !== "por_pagar" || !order.heldUntil || order.heldUntil > limit) return false
+      const [paid] = (await tx.execute<{ n: number }>(sql`
         select count(*)::int as n from order_payment
-        where order_id = ${id} and status = 'por_confirmar'`)) as { n: number }[]
-      if (Number(waiting?.n ?? 0) > 0) return false
+        where order_id = ${id} and status in ('por_confirmar', 'confirmado')`)) as { n: number }[]
+      if (Number(paid?.n ?? 0) > 0) return false
       await cancelOrderIn(tx, storeId, GESTORIA_ACTOR, id, EXPIRED_REASON, {
         mayCancelPaid: false,
         notify: false,
@@ -266,6 +277,10 @@ export async function remindLinksIn(
     where o.store_id = ${storeId} and o.test = false and o.state = 'por_pagar'
       and o.link_url is not null and o.link_ref is not null
       and o.link_expires_at > ${now.toISOString()}::timestamptz
+      -- Con la pasarela desconectada, vencida o sin permiso, el link ya no se cobra: no se recuerda.
+      and exists (select 1 from store_payment_link l where l.store_id = o.store_id
+        and l.revoked_at is null
+        and (l.expires_at is null or l.expires_at > ${now.toISOString()}::timestamptz))
       and o.link_expires_at <= ${soon.toISOString()}::timestamptz
       and coalesce((select max(e.created_at) from order_event e
         where e.order_id = o.id and e.action = 'link'), o.created_at) <= ${fresh.toISOString()}::timestamptz
@@ -457,10 +472,11 @@ export async function collectRestIn(
 }
 
 /**
- * Lo que falta cobrar y Sofi todavía no pidió: las confirmaciones que no alcanzaron, de las últimas
- * 24 horas, que dejaron `cobrarResto` y no tienen su clave. Con `only`, solo las de ese pedido (lo llama la
- * confirmación misma, recién guardada); sin él, las de todas las tiendas (la vuelta, por si la API
- * se cortó entre medio).
+ * Lo que falta cobrar y Sofi todavía no pidió: de cada pedido que ya sale, su última confirmación
+ * que dejó `cobrarResto`, si no tiene su clave. Sin ventana de horas: si la vuelta tarda, no se
+ * pierde; con la clave, no se repite. Con `only`, solo la de ese pedido (lo llama la confirmación
+ * misma, recién guardada); sin él, las de todas las tiendas (la vuelta, por si la API se cortó
+ * entre medio).
  */
 export async function collectPendingRests(
   ownerDb: Db,
@@ -468,23 +484,27 @@ export async function collectPendingRests(
   now: Date,
   only?: { storeId: string; orderId: string },
 ): Promise<number> {
-  const since = new Date(now.getTime() - 86_400_000)
+  // Sin ventana de horas (dinero): si la vuelta tarda, lo que falta no se pierde. De cada pedido
+  // abierto, solo su última confirmación que dejó algo por cobrar: una anterior ya no se pide.
   const pending = (await ownerDb.execute<{
     store_id: string
     order_id: string
     payment_id: string
     confirmation_id: string
   }>(sql`
-    select e.store_id, e.order_id, e.detail->>'pago' as payment_id,
-      e.detail->>'cobrarResto' as confirmation_id
-    from sale_order o join order_event e on e.order_id = o.id
-    where o.state in ('por_salir', 'en_camino')
-      and e.action = 'pago_confirmado' and e.detail ? 'cobrarResto' and e.detail ? 'pago'
-      and e.created_at >= ${since.toISOString()}::timestamptz
-      ${only ? sql`and e.store_id = ${only.storeId} and e.order_id = ${only.orderId}` : sql``}
-      and not exists (select 1 from order_event c where c.order_id = e.order_id
-        and c.auto_key = 'cobro_resto:' || (e.detail->>'cobrarResto'))
-    order by e.created_at`)) as {
+    select last.store_id, last.order_id, last.payment_id, last.confirmation_id
+    from (
+      select distinct on (e.order_id) e.store_id, e.order_id, e.detail->>'pago' as payment_id,
+        e.detail->>'cobrarResto' as confirmation_id, e.created_at
+      from sale_order o join order_event e on e.order_id = o.id
+      where o.state in ('por_salir', 'en_camino')
+        and e.action = 'pago_confirmado' and e.detail ? 'cobrarResto' and e.detail ? 'pago'
+        ${only ? sql`and e.store_id = ${only.storeId} and e.order_id = ${only.orderId}` : sql``}
+      order by e.order_id, e.created_at desc, e.seq desc
+    ) last
+    where not exists (select 1 from order_event c where c.order_id = last.order_id
+      and c.auto_key = 'cobro_resto:' || last.confirmation_id)
+    order by last.created_at`)) as {
     store_id: string
     order_id: string
     payment_id: string
@@ -516,7 +536,8 @@ export async function collectPendingRests(
  * pide el resto por el mismo medio, si todavía lo debe.
  */
 export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<number> {
-  const since = new Date(now.getTime() - 86_400_000)
+  // Sin ventana de horas, como `collectPendingRests`: lo que quedó a medias se termina aunque la
+  // vuelta tarde.
   const before = new Date(now.getTime() - UNFINISHED_MS)
   const open = (await ownerDb.execute<{
     store_id: string
@@ -527,7 +548,6 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
     from sale_order o join order_event c on c.order_id = o.id
     where o.state in ('por_salir', 'en_camino')
       and c.action = 'cobro_resto' and c.auto_key like 'cobro_resto:%'
-      and c.created_at >= ${since.toISOString()}::timestamptz
       and c.created_at <= ${before.toISOString()}::timestamptz
       and not exists (select 1 from order_event a where a.order_id = c.order_id
         and a.auto_key = 'aviso_resto:' || substr(c.auto_key, length('cobro_resto:') + 1))`)) as {

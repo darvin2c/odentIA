@@ -50,7 +50,7 @@ export function ReturnPolicyPage() {
   const { store } = useStoreContext()
   const screen = useQuery({
     queryKey: ["politica-de-cambios", store.id],
-    queryFn: () => api<PolicyScreen>(`/api/tiendas/${store.id}/politica-de-cambios`),
+    queryFn: () => api<PolicyScreen>(`/api/stores/${store.id}/return-policy`),
   })
   return (
     <>
@@ -132,7 +132,7 @@ function PolicyForm({ screen }: { screen: PolicyScreen }) {
   const form = useAppForm({
     defaultValues: saved,
     onSubmit: async ({ value }) => {
-      const result = await api<PolicyScreen>(`/api/tiendas/${store.id}/politica-de-cambios`, {
+      const result = await api<PolicyScreen>(`/api/stores/${store.id}/return-policy`, {
         method: "PUT",
         body: policyOf(value),
       })
@@ -382,7 +382,7 @@ function usePreview(storeId: string, values: PolicyValues, screen: PolicyScreen)
   const query = useQuery({
     queryKey: ["politica-de-cambios-vista", storeId, settled],
     queryFn: () =>
-      api<PolicyPreview>(`/api/tiendas/${storeId}/politica-de-cambios/vista`, {
+      api<PolicyPreview>(`/api/stores/${storeId}/return-policy/preview`, {
         method: "POST",
         body: JSON.parse(settled) as ReturnPolicy,
       }),

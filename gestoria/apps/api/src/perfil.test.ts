@@ -63,7 +63,7 @@ const people = {
 type Who = keyof typeof people
 const storeId = randomUUID()
 const otherStore = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 
 // biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
 type Json = Record<string, any>
@@ -190,7 +190,7 @@ async function buys(
 }
 
 const ficha = async (id: string) =>
-  (await call("lucia", "GET", `${base}/clientes/${id}`)).json.customer as Json
+  (await call("lucia", "GET", `${base}/customers/${id}`)).json.customer as Json
 
 const factsOf = (customerId: string) =>
   db.ownerDb.select().from(customerFact).where(eq(customerFact.customerId, customerId))
@@ -211,7 +211,7 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
   })
-  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb.insert(store).values([
     { id: storeId, name: "Calzados Rosa", currency: "PEN", country: "PE", createdBy: "u-rosa" },
     { id: otherStore, name: "Otra tienda", currency: "PEN", createdBy: "u-ajena" },
@@ -236,21 +236,21 @@ beforeAll(async () => {
     expiresAt: new Date(at.getTime() + HOUR),
   })
   ids.yape = (
-    await call("rosa", "POST", `${base}/medios-de-pago`, {
+    await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
       collection: "comprobante",
     })
   ).json.method.id
   ids.reparto = (
-    await call("rosa", "POST", `${base}/formas-de-entrega`, {
+    await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
       cost: "fijo",
       priceCents: 1000,
     })
   ).json.method.id
-  const zapatilla = await call("rosa", "POST", `${base}/productos`, {
+  const zapatilla = await call("rosa", "POST", `${base}/products`, {
     name: "Zapatilla urbana",
     listPriceCents: 12900,
     options: [
@@ -258,15 +258,15 @@ beforeAll(async () => {
       { name: "Talla", values: ["37", "38", "39"] },
     ],
   })
-  const botin = await call("rosa", "POST", `${base}/productos`, {
+  const botin = await call("rosa", "POST", `${base}/products`, {
     name: "Botín",
     listPriceCents: 21900,
     options: [{ name: "Talla", values: ["40"] }],
   })
   const variants = [
-    ...(await call("rosa", "GET", `${base}/productos/${zapatilla.json.product.id}`)).json.product
+    ...(await call("rosa", "GET", `${base}/products/${zapatilla.json.product.id}`)).json.product
       .variants,
-    ...(await call("rosa", "GET", `${base}/productos/${botin.json.product.id}`)).json.product
+    ...(await call("rosa", "GET", `${base}/products/${botin.json.product.id}`)).json.product
       .variants,
   ] as Json[]
   const of = (size: string) => variants.find((v) => v.optionValues.at(-1) === size)!.id as string
@@ -275,7 +275,7 @@ beforeAll(async () => {
   ids.t39 = of("39")
   ids.botin40 = of("40")
   for (const variantId of [ids.t37, ids.t38, ids.t39, ids.botin40])
-    await call("rosa", "POST", `${base}/variantes/${variantId}/movimientos`, {
+    await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
       kind: "entrada",
       quantity: 20,
     })
@@ -434,7 +434,7 @@ describe("las reglas de la base", () => {
     })
     expect(seen.profile.channels).toEqual(["whatsapp"])
     // La conversación muestra lo anotado junto al mensaje de ella.
-    const view = await call("lucia", "GET", `${base}/conversaciones/${conversationId}`)
+    const view = await call("lucia", "GET", `${base}/conversations/${conversationId}`)
     expect(view.status).toBe(200)
     expect(view.json.conversation.consentNotes).toMatchObject([{ state: "si", messageId: saidId }])
   })
@@ -650,7 +650,7 @@ describe("Argos perfila", () => {
   })
 
   it("lo que corrigió la tienda no se pisa, aunque ella diga otra cosa después", async () => {
-    const fixed = await call("lucia", "POST", `${base}/clientes/${andrea}/datos`, {
+    const fixed = await call("lucia", "POST", `${base}/customers/${andrea}/details`, {
       key: "distrito",
       value: "San Isidro, su oficina",
     })
@@ -683,7 +683,7 @@ describe("«Corregir»", () => {
   })
 
   const fix = (who: Who, key: string, value: string, store = storeId) =>
-    call(who, "POST", `/api/tiendas/${store}/clientes/${id}/datos`, { key, value })
+    call(who, "POST", `/api/stores/${store}/customers/${id}/details`, { key, value })
 
   it("lo hace quien atiende; soporte no, y otra tienda no la encuentra", async () => {
     expect((await fix("soporte", "distrito", "Lince")).status).toBe(403)
@@ -749,7 +749,7 @@ describe("la familia unida", () => {
         actorUserId: SOFI_ACTOR,
       }),
     )
-    const merged = await call("lucia", "POST", `${base}/clientes/unir`, { a: older, b: newer })
+    const merged = await call("lucia", "POST", `${base}/customers/merge`, { a: older, b: newer })
     expect(merged.status).toBe(200)
     // Desde cualquiera de las dos se ve la misma ficha, con todo.
     const seen = await ficha(newer)
@@ -758,7 +758,7 @@ describe("la familia unida", () => {
     expect(seen.profile.consent).toMatchObject({ state: "si", channel: "instagram" })
     expect(seen.profile.channels).toEqual(["whatsapp", "instagram"])
     // Corregir desde la que se unió anota en la que se ve, y Argos ya no la pisa en ninguna.
-    const fixed = await call("lucia", "POST", `${base}/clientes/${newer}/datos`, {
+    const fixed = await call("lucia", "POST", `${base}/customers/${newer}/details`, {
       key: "gustos",
       value: "Sandalias de colores",
     })
@@ -829,14 +829,14 @@ describe("cada ficha se lleva lo suyo", () => {
     const newer = (await buys(two, ids.t38, { customerName: "Nora Vega", channel: "instagram" }))
       .customerId!
     expect(
-      (await call("lucia", "POST", `${base}/clientes/unir`, { a: older, b: newer })).status,
+      (await call("lucia", "POST", `${base}/customers/merge`, { a: older, b: newer })).status,
     ).toBe(200)
     answers.set("[nora]", [{ clave: "distrito", valor: "Barranco", cita: "vivo en Barranco" }])
     await profileStore(db.appDb, storeId, new Date(), model)
     expect((await ficha(older)).profile.facts.distrito).toMatchObject({ value: "Barranco" })
     const [row] = (await factsOf(newer)).filter((f) => f.key === "distrito")
     expect(row).toMatchObject({ value: "Barranco", source: "chat" })
-    expect((await call("lucia", "POST", `${base}/clientes/${newer}/separar`)).status).toBe(200)
+    expect((await call("lucia", "POST", `${base}/customers/${newer}/split`)).status).toBe(200)
     expect((await ficha(newer)).profile.facts.distrito).toMatchObject({ value: "Barranco" })
     expect((await ficha(older)).profile.facts.distrito).toBeUndefined()
   })

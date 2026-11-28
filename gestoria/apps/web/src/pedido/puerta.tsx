@@ -190,7 +190,7 @@ export function PaysWith({ order }: { order: OrderDetail }) {
     onSubmit: async ({ value }) => {
       const cents = readMoney(value.amount, cur) ?? 0
       await save.mutateAsync({
-        path: "paga-con",
+        path: "pays-with",
         body: { paysWithCents: cents },
         done:
           cents > due
@@ -217,7 +217,7 @@ export function PaysWith({ order }: { order: OrderDetail }) {
               disabled: save.isPending,
               onClick: () =>
                 save.mutate({
-                  path: "paga-con",
+                  path: "pays-with",
                   body: { paysWithCents: null },
                   done: "Quitado: no lleva vuelto",
                 }),

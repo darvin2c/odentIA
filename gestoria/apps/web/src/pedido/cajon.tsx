@@ -36,7 +36,7 @@ import { money } from "../lib/tienda"
 import { caseOpen } from "../lib/vueltas"
 import { useStoreContext } from "../tiendas"
 import { ActionPanel } from "./acciones"
-import { Balance, Cart, Customer, Delivery, Origin, Steps } from "./partes"
+import { Balance, Cart, Customer, Delivery, Origin, Steps, TestOrderBody } from "./partes"
 import { DoorBlock } from "./puerta"
 import { TopicPanel, useTopic } from "./tema"
 import { CaseBlocks, CaseFollowOf, useFollowCase } from "./vuelta"
@@ -166,7 +166,7 @@ export function useOrder(orderId: string, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ORDER_KEY(store.id, orderId),
     queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}`)).order,
+      (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${orderId}`)).order,
     enabled: options.enabled ?? true,
   })
 }
@@ -546,7 +546,11 @@ export function OrderDrawer({
     switched: first.current !== opened,
     setDirty,
   }
-  const title = order ? `${order.customerName} · ${order.number}` : "Pedido"
+  const title = order
+    ? order.test
+      ? `Prueba ${order.number} · ${order.customerName}`
+      : `${order.customerName} · ${order.number}`
+    : "Pedido"
   // El entregado con su reclamo, su cambio o su devolución dice eso; los demás, su entrega y su paso.
   const delivered = order?.state === "entregado"
   const returned = delivered ? order?.cases[0] : undefined
@@ -623,7 +627,9 @@ export function OrderDrawer({
         {detail.isError ? (
           <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
         ) : null}
-        {order ? (
+        {/* Un pedido de prueba no es una venta: se ve lo que lleva, sin pasos ni acciones. */}
+        {order?.test ? <TestOrderBody order={order} /> : null}
+        {order && !order.test ? (
           <DetailSplit aside={aside} asideLabel="Lo que toca">
             <OrderSide order={order} />
           </DetailSplit>

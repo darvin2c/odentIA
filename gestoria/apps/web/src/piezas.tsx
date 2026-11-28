@@ -1,10 +1,13 @@
 import { Badge, Button, cn } from "@odentia/ui"
+import { Dialog, DialogContent, DialogTitle } from "@odentia/ui/components/dialog"
 import type { FieldControl } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
-import { ImageOff, Maximize2 } from "lucide-react"
+import { ImageOff, Maximize2, ScanSearch, TriangleAlert } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { api } from "./lib/api"
 import { type OrderStep, STEP } from "./lib/pasos"
+import type { CheckDifference, CheckField, OrderPayment } from "./lib/pedidos"
+import { money } from "./lib/tienda"
 import { type CaseState, caseTone } from "./lib/vueltas"
 
 /** El paso de un pedido con su nombre y su tono (`lib/pasos.ts`): el mismo en toda la app. */
@@ -17,36 +20,51 @@ export function CaseBadge({ stage, state }: { stage: string; state: CaseState })
   return <Badge variant={caseTone(state)}>{stage}</Badge>
 }
 
-/** Una imagen que se abre entera en otra pestaña, con «Ampliar» encima. */
+/** Una imagen que se abre en grande con un toque, sin salir, con «Ampliar» encima. */
 function Expandable({
   url,
   label,
+  title,
   className = "w-fit max-w-full rounded-lg",
   children,
 }: {
   url: string
   label: string
+  /** El título de la imagen en grande. */
+  title: string
   /** El tamaño del cuadro: el de la imagen (`w-fit`) o el que le da quien la usa. */
   className?: string
   children: ReactNode
 }) {
+  const [big, setBig] = useState(false)
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noreferrer"
-      aria-label={label}
-      className={cn(
-        "relative block focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30",
-        className,
-      )}
-    >
-      {children}
-      <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-foreground/70 px-2 py-0.5 text-xs font-medium text-background touch:min-h-11 touch:px-3">
-        <Maximize2 aria-hidden className="size-3" />
-        Ampliar
-      </span>
-    </a>
+    <>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={() => setBig(true)}
+        className={cn(
+          "relative block focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30",
+          className,
+        )}
+      >
+        {children}
+        <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-foreground/70 px-2 py-0.5 text-xs font-medium text-background touch:min-h-11 touch:px-3">
+          <Maximize2 aria-hidden className="size-3" />
+          Ampliar
+        </span>
+      </button>
+      <Dialog open={big} onOpenChange={setBig}>
+        <DialogContent className="max-h-[92dvh] gap-3 p-3 sm:max-w-2xl">
+          <DialogTitle className="px-2 pt-1">{title}</DialogTitle>
+          <img
+            src={url}
+            alt={`${title}, en grande`}
+            className="max-h-[80dvh] w-full rounded-lg object-contain"
+          />
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
@@ -76,6 +94,8 @@ export function Photo({
   // Se pide al acercarse a la vista: un catálogo largo no baja todas sus fotos de una vez.
   const [seen, setSeen] = useState(false)
   const holder = useRef<HTMLSpanElement>(null)
+  // Se vuelve a mirar si la foto llega después (antes no había dónde observar).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: photoId cambia qué se dibuja
   useEffect(() => {
     const node = holder.current
     if (!node || seen) return
@@ -87,10 +107,10 @@ export function Photo({
     )
     watch.observe(node)
     return () => watch.disconnect()
-  }, [seen])
+  }, [seen, photoId])
   const blob = useQuery({
     queryKey: ["foto", storeId, path ?? photoId],
-    queryFn: () => api<Blob>(path ?? `/api/tiendas/${storeId}/fotos/${photoId}`, { as: "blob" }),
+    queryFn: () => api<Blob>(path ?? `/api/stores/${storeId}/photos/${photoId}`, { as: "blob" }),
     enabled: Boolean(photoId) && seen,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 10 * 60_000,
@@ -112,7 +132,7 @@ export function Photo({
     )
   if (!url) return <span ref={holder} className={box} />
   return expand ? (
-    <Expandable url={url} label={`Ampliar: ${alt}`} className={box}>
+    <Expandable url={url} label={`Ampliar: ${alt}`} title={alt} className={box}>
       <img src={url} alt={alt} className="size-full object-cover" />
     </Expandable>
   ) : (
@@ -184,14 +204,40 @@ export function ImageFileField({
 }
 
 /**
+ * La dirección de una foto de la tienda para mostrarla o leer sus colores: la misma que pide
+ * `Photo`, una sola vez por foto. Vacía mientras llega.
+ */
+export function usePhotoUrl(storeId: string, photoId: string | null): string | null {
+  const blob = useQuery({
+    queryKey: ["foto", storeId, photoId],
+    queryFn: () => api<Blob>(`/api/stores/${storeId}/photos/${photoId}`, { as: "blob" }),
+    enabled: Boolean(photoId),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 10 * 60_000,
+  })
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!blob.data) return
+    const next = URL.createObjectURL(blob.data)
+    setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [blob.data])
+  return photoId ? url : null
+}
+
+/**
  * Achica una foto antes de subirla (hasta 1600 px por lado, WebP o, si el navegador no lo
  * escribe, JPEG): llega más rápido y pesa menos de lo que acepta el servidor.
  */
-export async function shrinkPhoto(file: File): Promise<Blob> {
+export async function shrinkPhoto(
+  file: File,
+  /** El lado más largo y el formato: Jev mira hasta 1568 px y solo JPG o PNG. */
+  options: { max?: number; jpeg?: boolean } = {},
+): Promise<Blob> {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error("No se pudo abrir esa imagen. Prueba con una foto en JPG, PNG o WebP.")
   })
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
+  const scale = Math.min(1, (options.max ?? 1600) / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement("canvas")
   canvas.width = Math.round(bitmap.width * scale)
   canvas.height = Math.round(bitmap.height * scale)
@@ -199,7 +245,7 @@ export async function shrinkPhoto(file: File): Promise<Blob> {
   bitmap.close()
   const encode = (type: string) =>
     new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.85))
-  const webp = await encode("image/webp")
+  const webp = options.jpeg ? null : await encode("image/webp")
   const blob = webp?.type === "image/webp" ? webp : await encode("image/jpeg")
   if (!blob) throw new Error("No se pudo preparar la foto. Prueba con otra.")
   return blob
@@ -262,8 +308,9 @@ export function download(blob: Blob, name: string) {
 }
 
 /**
- * La captura (o el voucher) de un pago, que se abre entera en otra pestaña («Ampliar»). `thumb`, la
- * miniatura del seguimiento; `large`, la imagen grande del cajón, a lo ancho de su columna.
+ * La captura (o el voucher) de un pago, que se abre en grande con un toque, sin salir («Ampliar»).
+ * `thumb`, la miniatura del seguimiento; `large`, la imagen grande del cajón, a lo ancho de su
+ * columna.
  */
 export function ReceiptImage({
   storeId,
@@ -279,7 +326,7 @@ export function ReceiptImage({
   const blob = useQuery({
     queryKey: ["captura", storeId, paymentId],
     queryFn: () =>
-      api<Blob>(`/api/tiendas/${storeId}/pedidos/${orderId}/pagos/${paymentId}/captura`, {
+      api<Blob>(`/api/stores/${storeId}/orders/${orderId}/payments/${paymentId}/image`, {
         as: "blob",
       }),
     staleTime: Number.POSITIVE_INFINITY,
@@ -303,7 +350,7 @@ export function ReceiptImage({
     large: "max-h-[28rem] w-full",
   }[size]
   return url ? (
-    <Expandable url={url} label="Ampliar la captura del pago">
+    <Expandable url={url} label="Ampliar la captura del pago" title="Captura del pago">
       <img
         src={url}
         alt="Captura del pago"
@@ -317,5 +364,105 @@ export function ReceiptImage({
         size === "large" ? "h-72 w-full" : size === "thumb" ? "h-44 w-32" : "h-24 w-40",
       )}
     />
+  )
+}
+
+const DIFFERENCE_TEXT: Record<CheckDifference, (payment: OrderPayment, cur: string) => string> = {
+  no_es_pago: () => "no parece la constancia de un pago hecho",
+  monto: (p, cur) => `el monto no parece ser ${money(p.amountCents, cur)}, lo anotado`,
+  titular: (p) => `no parece ir al titular de tu medio ${p.methodName}`,
+  fecha: () => "la fecha no parece de este pedido",
+}
+
+const FIELD_WORD: Record<CheckField, string> = {
+  monto: "el monto",
+  titular: "el nombre",
+  fecha: "la fecha",
+}
+const FIELDS: CheckField[] = ["monto", "titular", "fecha"]
+
+/** «el monto, el nombre y la fecha», o «el monto ni la fecha» con `ni`. */
+function wordsOf(fields: CheckField[], last: "y" | "ni") {
+  const words = fields.map((f) => FIELD_WORD[f])
+  return words.length > 1 ? `${words.slice(0, -1).join(", ")} ${last} ${words.at(-1)}` : words[0]
+}
+
+const STATUS_WORD: Record<OrderPayment["status"], string> = {
+  por_confirmar: "por confirmar",
+  confirmado: "confirmado",
+  no_coincide: "no coincide",
+}
+
+/**
+ * Lo que dice la lectura de la captura (mesa «Imágenes en gestorIA»): un aviso para quien
+ * confirma, nunca una confirmación. Nunca muestra lo leído (un «muestra S/ 99» respaldaría un
+ * Yape falso bien hecho): solo qué se ve distinto, y siempre la prueba real, la cuenta de la
+ * tienda. La misma pieza en el pedido y en Despachos; `id` la liga al botón de confirmar
+ * (`aria-describedby`).
+ */
+export function ReceiptCheckNote({
+  id,
+  payment,
+  currency,
+}: {
+  id: string
+  payment: OrderPayment
+  currency: string
+}) {
+  const check = payment.check
+  if (!check && payment.repeated.length === 0) return null
+  const proof = "Confírmalo solo si el pago está en la cuenta de la tienda."
+  const differences = check?.state === "leida" ? check.differences : []
+  const checked = check?.state === "leida" ? check.checked : []
+  // Lo que no se leyó se dice: nunca se da por revisado lo que no se comparó.
+  const unread = FIELDS.filter((f) => !checked.includes(f))
+  const unreadText = unread.length ? ` No se pudo leer ${wordsOf(unread, "ni")}.` : ""
+  const warn =
+    differences.length > 0 ||
+    check?.state === "no_se_pudo" ||
+    (check?.state === "leida" && checked.length === 0) ||
+    payment.repeated.length > 0
+  return (
+    <div
+      id={id}
+      className={cn(
+        "flex gap-2 rounded-lg border px-3 py-2 text-sm",
+        warn ? "border-warning/40 bg-warning-soft" : "bg-surface-muted",
+      )}
+    >
+      {warn ? (
+        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+      ) : (
+        <ScanSearch className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      )}
+      <div className="flex flex-col gap-1">
+        {payment.repeated.map((r) => (
+          <p key={r.orderId}>
+            {r.by === "imagen" ? "Esta misma captura" : "Este número de operación"} ya se anotó en
+            el pedido {r.number} ({STATUS_WORD[r.status]}).
+          </p>
+        ))}
+        {check?.state === "revisando" ? (
+          <p className="text-muted-foreground">Revisando la captura…</p>
+        ) : check?.state === "no_se_pudo" ? (
+          <p>No se pudo revisar la captura: mírala tú.</p>
+        ) : check?.state === "leida" ? (
+          differences.length ? (
+            <p>
+              En la captura se ve distinto:{" "}
+              {differences.map((d) => DIFFERENCE_TEXT[d](payment, currency)).join("; ")}.
+              {unreadText} {proof}
+            </p>
+          ) : checked.length ? (
+            <p>
+              Lectura de la captura: no se ve nada distinto en {wordsOf(checked, "ni")}.{unreadText}{" "}
+              {proof}
+            </p>
+          ) : (
+            <p>No se pudo leer el monto, el nombre ni la fecha de la captura: mírala tú. {proof}</p>
+          )
+        ) : null}
+      </div>
+    </div>
   )
 }

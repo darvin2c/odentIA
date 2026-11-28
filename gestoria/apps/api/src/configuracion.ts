@@ -17,10 +17,12 @@ import {
   storeLink,
   storeMember,
   type storePaymentMethod,
+  storeWhatsapp,
 } from "@gestoria/db"
 import { accountState } from "@odentia/contract"
 import { and, asc, count, countDistinct, eq, gt, isNull } from "drizzle-orm"
 import { z } from "zod"
+import { fitProposalsIn } from "./aprende.js"
 import { BANKS, MAX_METHODS, patchOf, paymentMethodsIn } from "./cobros.js"
 import type { Person } from "./cuenta.js"
 import { checkZonesIn, type ZoneSent, zoneInput, zonesProblem } from "./entregas.js"
@@ -497,7 +499,16 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
           .from(agentGap)
           .where(and(eq(agentGap.storeId, storeId), isNull(agentGap.outcome)))
       : []
+    // Y lo que gestorIA propone de la horma de un producto que vuelve seguido por la talla.
+    const fits = seesSofi ? await fitProposalsIn(tx, storeId, now) : []
     const returns = await returnPolicyIn(tx, storeId)
+    // El WhatsApp conectado: solo su número, para quien lo cambia (la clave nunca sale de aquí).
+    const [whatsapp] = seesSofi
+      ? await tx
+          .select({ displayNumber: storeWhatsapp.displayNumber })
+          .from(storeWhatsapp)
+          .where(eq(storeWhatsapp.storeId, storeId))
+      : []
     return {
       steps,
       brand: {
@@ -537,9 +548,15 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
         supportAsks,
       },
       sofi: seesSofi
-        ? { enabled: agent?.enabled ?? false, tried: facts.triedSofi, toAnswer: gaps?.open ?? 0 }
+        ? {
+            enabled: agent?.enabled ?? false,
+            tried: facts.triedSofi,
+            toAnswer: gaps?.open ?? 0,
+            toReview: fits.length,
+          }
         : null,
       plan: can(seat, "plan") ? await planLineIn(tx, storeId) : null,
+      whatsapp: seesSofi ? { displayNumber: whatsapp?.displayNumber ?? null } : null,
     }
   })
 }
