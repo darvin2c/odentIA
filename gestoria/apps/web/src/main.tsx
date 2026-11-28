@@ -41,6 +41,7 @@ import { ApiError, SignedOut } from "./lib/api"
 import { startInstalledApp } from "./lib/avisos"
 import { customerSearch } from "./lib/clientes"
 import { authFetch, hasSession, safeNext } from "./lib/cuenta"
+import { dispatchSearch } from "./lib/despachos"
 import { BrandPage } from "./marca"
 import { MercadoPagoReturnPage } from "./mercadopago-vuelta"
 import { orderDrawerSearch } from "./pedido/cajon"
@@ -182,7 +183,13 @@ const storeChildren = [
     pendingComponent: OrderPageSkeleton,
   }),
   // Despachos y Caja (entrega 3): qué sale, cuándo y quién lo lleva, y el efectivo del día.
-  createRoute({ getParentRoute: () => storeRoute, path: "/despachos", component: DispatchPage }),
+  // Despachos: el día (o su semana) y sus filtros en la dirección («?dia=…&rep=…&etapa=…»).
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/despachos",
+    validateSearch: dispatchSearch,
+    component: DispatchPage,
+  }),
   createRoute({ getParentRoute: () => storeRoute, path: "/caja", component: CashPage }),
   customersRoute.addChildren([
     createRoute({ getParentRoute: () => customersRoute, path: "/", component: CustomersIndex }),

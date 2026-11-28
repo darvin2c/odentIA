@@ -25,6 +25,8 @@ export interface DeliverySetup {
   timeZone: string
   template: boolean
   districts: District[]
+  /** Los feriados de la tienda desde hoy: no reparte y Sofi no ofrece ese día. */
+  holidays: { day: string; name: string }[]
 }
 
 /**

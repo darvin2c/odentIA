@@ -60,6 +60,8 @@ interface Courier {
   phone: string | null
   payCents: number | null
   failedTripPaid: boolean
+  /** Cuántas entregas lleva como mucho en una franja; null: sin cupo. */
+  perSlot: number | null
 }
 
 const TEAM_KEY = (storeId: string) => ["equipo", storeId]
@@ -854,6 +856,7 @@ function Couriers({
                         ? internationalText(courier.phone)
                         : "De fuera",
                     payText(courier, currency),
+                    ...(courier.perSlot !== null ? [`hasta ${courier.perSlot} por franja`] : []),
                   ].join(" · ")}
                   side={
                     courier.payCents !== null ? (
@@ -935,6 +938,13 @@ function CourierForm({
         "Escribe el monto, como 8 o 8.50",
       ),
     failedTrip: z.enum(["si", "no"]),
+    perSlot: z
+      .string()
+      .trim()
+      .refine(
+        (text) => text === "" || (/^\d{1,2}$/.test(text) && Number(text) >= 1),
+        "Escribe cuántas, de 1 a 99, o déjalo vacío",
+      ),
   })
   const form = useAppForm({
     defaultValues: {
@@ -942,12 +952,20 @@ function CourierForm({
       phone: courier?.phone ?? null,
       pay: moneyInput(courier?.payCents ?? null, currency),
       failedTrip: (courier?.failedTripPaid ?? true) ? "si" : "no",
-    } as { name: string; phone: string | null; pay: string; failedTrip: "si" | "no" },
+      perSlot: courier?.perSlot ? String(courier.perSlot) : "",
+    } as {
+      name: string
+      phone: string | null
+      pay: string
+      failedTrip: "si" | "no"
+      perSlot: string
+    },
     validators: { onSubmit: schema },
     onSubmit: async ({ value }) => {
       const pay = {
         payCents: value.pay.trim() === "" ? null : readMoney(value.pay, currency),
         failedTripPaid: value.failedTrip === "si",
+        perSlot: value.perSlot.trim() === "" ? null : Number(value.perSlot),
       }
       const body = team ? pay : { name: value.name.trim(), phone: value.phone, ...pay }
       if (courier) {
@@ -1044,6 +1062,19 @@ function CourierForm({
                 />
               )}
             </field.Control>
+          )}
+        </form.AppField>
+        <form.AppField name="perSlot">
+          {(field) => (
+            <field.TextField
+              label="Cupo por franja"
+              description="Cuántas entregas lleva como mucho en una franja. Despachos avisa cuando se llena y gestorIA no le da sola una más; tú sí puedes. Vacío: sin cupo."
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={2}
+              placeholder="Sin cupo"
+              inputClassName="max-w-28"
+            />
           )}
         </form.AppField>
         <form.AppField name="failedTrip">

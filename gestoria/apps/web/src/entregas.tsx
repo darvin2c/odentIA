@@ -18,15 +18,16 @@ import {
 import {
   DatePickerButton,
   FormFieldGroup,
+  LoadingState,
   RadioChips,
   useAppForm,
   useFieldContext,
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Plus, Trash2 } from "lucide-react"
-import { useId } from "react"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { CircleAlert, Plus, Trash2 } from "lucide-react"
+import { type ReactNode, useId } from "react"
 import { z } from "zod"
 import { MoneyInput } from "./campos"
 import { api } from "./lib/api"
@@ -54,7 +55,7 @@ import {
 } from "./lib/tienda"
 import { type DeliverySetup, FAILED_TRIP_NOTE } from "./lib/zonas"
 import { NOTICE_HELP, NOTICE_LABEL, NoticeText, useNoticePreview } from "./pedido/aviso"
-import { ActionForm, useInDrawer } from "./pedido/cajon"
+import { ActionForm, type Destination, useInDrawer } from "./pedido/cajon"
 import { ReceiptImage, shrinkPhoto } from "./piezas"
 import { useStoreContext } from "./tiendas"
 
@@ -175,10 +176,16 @@ export function DeliveryStepForm({
   target,
   step,
   onClose,
+  destination,
+  proposedDay,
 }: {
   target: DeliveryTarget
   step: DeliveryStep | null
   onClose: () => void
+  /** «Pasar a…» ya lleno: adónde se soltó la entrega en Despachos. */
+  destination?: Destination
+  /** «Pasar a…» con el día ya propuesto (lo que quedó en un feriado). */
+  proposedDay?: string
 }) {
   switch (step) {
     case "salio":
@@ -190,7 +197,14 @@ export function DeliveryStepForm({
     case "no_entregado":
       return <MissedDialog target={target} onClose={onClose} />
     case "pasar":
-      return <MoveDialog target={target} onClose={onClose} />
+      return (
+        <MoveDialog
+          target={target}
+          onClose={onClose}
+          destination={destination}
+          proposedDay={proposedDay}
+        />
+      )
     case "elegir":
       return <MoveDialog target={target} onClose={onClose} choose />
     case "repartidor":
@@ -984,27 +998,92 @@ function moveLabel(day: string, today: string): string {
 /**
  * «Pasar a…»: otro día, otra franja u otro repartidor, sin anular nada. Con «Que Sofi le avise»
  * marcada (viene así, decisión 31), queda el aviso con el día nuevo, con su texto a la vista.
- * `choose`: «Elegir cómo sale», cuando gestorIA no encontró un repartidor libre.
+ * `choose`: «Elegir cómo sale», cuando gestorIA no encontró un repartidor libre. Soltada en
+ * Despachos (`destination`) viene ya llena con adónde se soltó; lo que quedó en un feriado trae
+ * el primer día que reparte (`proposedDay`). Antes de confirmar dice, del servidor, si ese día es
+ * feriado, si quien lo lleva no viene y cuánto lleva cada uno en esa franja: avisa, no prohíbe.
  */
 function MoveDialog({
   target,
   onClose,
   choose = false,
+  destination,
+  proposedDay,
 }: {
   target: DeliveryTarget
   onClose: () => void
   choose?: boolean
+  destination?: Destination
+  proposedDay?: string
+}) {
+  const { slots, couriers, isPending } = useDeliveryOptions()
+  // El formulario empieza con lo que ya tiene la entrega: espera a las franjas y los repartidores.
+  if (isPending) return <LoadingState message="Cargando…" />
+  return (
+    <MoveForm
+      target={target}
+      onClose={onClose}
+      choose={choose}
+      destination={destination}
+      proposedDay={proposedDay}
+      slots={slots}
+      couriers={couriers}
+    />
+  )
+}
+
+/** Lo que dice el servidor de un día y una franja: el feriado y cuánto lleva cada uno. */
+interface Place {
+  holiday: string | null
+  couriers: {
+    id: string
+    name: string
+    load: number
+    perSlot: number | null
+    full: boolean
+    absent: boolean
+  }[]
+}
+
+function MoveForm({
+  target,
+  onClose,
+  choose,
+  destination,
+  proposedDay,
+  slots,
+  couriers,
+}: {
+  target: DeliveryTarget
+  onClose: () => void
+  choose: boolean
+  destination?: Destination
+  proposedDay?: string
+  slots: Slot[]
+  couriers: Courier[]
 }) {
   const { store } = useStoreContext()
   const today = storeToday(store.timeZone)
-  const { slots, couriers, isPending } = useDeliveryOptions()
   const options = slotOptions(slots, target.slot)
   const action = useDeliveryAction(target.id, onClose)
+  const initialCourier =
+    destination?.courierId === undefined
+      ? courierInitial(target, couriers)
+      : destination.courierId === null
+        ? ""
+        : courierInitial({ courierId: destination.courierId }, couriers)
+  const initialDay =
+    destination?.day ??
+    proposedDay ??
+    (target.deliverOn && target.deliverOn >= today ? target.deliverOn : today)
   const form = useAppForm({
     defaultValues: {
-      day: target.deliverOn && target.deliverOn >= today ? target.deliverOn : today,
-      slot: slotKey(target.slot) || NO_SLOT,
-      courier: { choice: courierInitial(target, couriers), name: "" },
+      day: initialDay < today ? today : initialDay,
+      slot:
+        destination?.slot === undefined
+          ? slotKey(target.slot) || NO_SLOT
+          : slotKey(destination.slot) || NO_SLOT,
+      courier: { choice: initialCourier, name: "" },
       notify: true,
     },
     validators: {
@@ -1044,6 +1123,28 @@ function MoveDialog({
         }
       : null,
   )
+  const place = useQuery({
+    queryKey: ["lugar", store.id, target.id, values.day, slotKey(slot)],
+    queryFn: () =>
+      api<Place>(
+        `/api/tiendas/${store.id}/despachos/lugar?${new URLSearchParams({
+          dia: values.day,
+          pedido: target.id,
+          ...(slot ? { franja: `${slot.start}-${slot.end}` } : {}),
+        })}`,
+      ),
+    placeholderData: keepPreviousData,
+    enabled: store.permissions.includes("entregas"),
+  })
+  // Quién lo llevaría: el elegido, por su repartidor de la tienda (el del equipo, por su cuenta).
+  const chosen = values.courier.choice
+  const chosenId = chosen.startsWith("c:")
+    ? chosen.slice(2)
+    : chosen.startsWith("u:")
+      ? (couriers.find((c) => c.userId === chosen.slice(2))?.id ?? null)
+      : null
+  const who = place.data?.couriers.find((c) => c.id === chosenId)
+  const loads = slot ? (place.data?.couriers ?? []).filter((c) => c.perSlot !== null) : []
   const courierField = (
     <form.AppField name="courier">
       {() => <CourierField couriers={couriers} target={target} />}
@@ -1052,7 +1153,6 @@ function MoveDialog({
   return (
     <ActionForm
       {...surface}
-      isLoading={isPending}
       title={choose ? "Elegir cómo sale" : `Pasar a… · ${target.number} ${target.customerName}`}
       description={
         choose
@@ -1072,6 +1172,32 @@ function MoveDialog({
         <form.AppField name="day">{() => <DayField today={today} />}</form.AppField>
         <form.AppField name="slot">{() => <SlotField options={options} />}</form.AppField>
         {choose ? null : courierField}
+        {loads.length ? (
+          <p className="text-sm text-muted-foreground">
+            En esa franja:{" "}
+            {loads
+              .map(
+                (c) =>
+                  `${c.name} lleva ${c.load} de ${c.perSlot}${c.absent ? " (no viene)" : c.full ? " (llena)" : ""}`,
+              )
+              .join(" · ")}
+            .
+          </p>
+        ) : null}
+        {place.data?.holiday ? (
+          <MoveWarning>
+            El {dayName(values.day, today)} es feriado ({place.data.holiday}): la tienda marcó que
+            no reparte. Si lo pasas igual, sale ese día.
+          </MoveWarning>
+        ) : null}
+        {who?.absent ? (
+          <MoveWarning>{who.name} no viene ese día: elige a otro.</MoveWarning>
+        ) : who?.full && who.perSlot !== null ? (
+          <MoveWarning>
+            {who.name} ya lleva {who.load} en esa franja, su máximo. Si lo pasas igual, lleva{" "}
+            {who.load + 1}.
+          </MoveWarning>
+        ) : null}
         {moved ? (
           <div className="flex flex-col gap-2 rounded-xl border p-3">
             <form.AppField name="notify">
@@ -1082,6 +1208,16 @@ function MoveDialog({
         ) : null}
       </FieldGroup>
     </ActionForm>
+  )
+}
+
+/** Un aviso de «Pasar a…»: dice lo que pasa; no frena. */
+function MoveWarning({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex gap-2 rounded-xl bg-warning-soft px-3 py-2.5 text-sm">
+      <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+      <span>{children}</span>
+    </p>
   )
 }
 

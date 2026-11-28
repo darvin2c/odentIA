@@ -87,6 +87,20 @@ export type ToDoItem =
       slot: string | null
       deliverOn: string | null
     }
+  /**
+   * Sale un día que la tienda marcó como feriado (se anotó antes): «Pasar a otro día», con el
+   * primero que reparte ya propuesto (`openDay`, del servidor).
+   */
+  | {
+      kind: "feriado"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      holiday: string
+      deliverOn: string
+      openDay: string
+    }
   | {
       kind: "reponer"
       when: "sin_apuro"

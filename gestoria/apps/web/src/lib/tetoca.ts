@@ -105,6 +105,12 @@ export function taskOf(item: OrderToDo, money: (cents: number) => string, today:
         button: "Pasar a…",
         action: "pasar",
       }
+    case "feriado":
+      return {
+        text: `Quedó en un feriado (${item.holiday}): pásalo a otro día. El primero que repartes es ${day(item.openDay)}.`,
+        button: "Pasar a otro día",
+        action: "pasar",
+      }
     case "stock":
       return {
         text: "Está pagado y no alcanza el stock de lo que lleva: registra la entrada en el Catálogo antes de que salga.",

@@ -41,7 +41,7 @@ export const HELP_SCREENS = {
     path: "/despachos",
     opens: "entregas",
     purpose:
-      "Lo que sale cada día y quién lo lleva: marcar que salió o se entregó, el repartidor, la agencia, avisar a la clienta y lo que no se entregó.",
+      "Lo que sale cada día de la semana, en qué etapa va y quién lo lleva: empacar, pasar a otro día arrastrando, la ruta de cada repartidor, el feriado, la franja llena y el repartidor que no viene.",
     terms: [
       "despachos",
       "entregas",
@@ -53,6 +53,14 @@ export const HELP_SCREENS = {
       "salió",
       "no se entregó",
       "otro día",
+      "semana",
+      "arrastrar",
+      "etapa",
+      "ruta",
+      "feriado",
+      "cupo",
+      "franja llena",
+      "no viene",
     ],
   },
   pedidos: {
@@ -188,7 +196,17 @@ export const HELP_SCREENS = {
     opens: "configuracion",
     purpose:
       "Las formas de entrega (reparto, recojo en tienda o agencia), su precio por zona, cuándo llega y desde qué compra es gratis.",
-    terms: ["entregas", "envío", "delivery", "zonas", "agencia", "recojo", "costo de envío"],
+    terms: [
+      "entregas",
+      "envío",
+      "delivery",
+      "zonas",
+      "agencia",
+      "recojo",
+      "costo de envío",
+      "feriados",
+      "franjas",
+    ],
   },
   avisos: {
     label: "Avisos al celular",
@@ -513,10 +531,30 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
     faqs: [
       {
         id: "despachos",
-        q: "¿Dónde veo qué sale hoy y quién lo lleva?",
+        q: "¿Dónde veo qué sale cada día y quién lo lleva?",
         a: [
-          "En Despachos: arriba, los días con cuántas entregas hay en cada uno; abajo, primero lo que no se entregó, con su motivo y lo que hay que cobrar, y después cada franja y «Sin franja». Filtra por repartidor; la forma de entrega va en cada fila.",
-          "Hoy trae también lo atrasado y lo que no tiene día. «Cobrar» es lo que falta cobrar del pedido: lo mismo que dicen el pedido y Caja.",
+          "En Despachos: arriba la semana, con cuántas entregas tiene cada día. Desliza de lado, usa las flechas o «Hoy», o toca el día. Cada día va «Por franja», para empacar, o «Por repartidor», para entregar y cerrar; en la computadora también ves «La semana» entera.",
+          "Cada entrega dice su etapa, con el mismo nombre que en Pedidos, y aparte su cobro. Hoy trae también lo atrasado y lo que no tiene día; lo que espera su pago sale en su día, para verlo venir.",
+        ],
+        needs: "entregas",
+        screen: "despachos",
+      },
+      {
+        id: "despachos-filtros",
+        q: "¿Cómo veo solo una etapa, un repartidor o una zona?",
+        a: [
+          "Arriba del día, la tira de etapas dice cuántas hay en cada una: toca una para ver solo esas y tócala otra vez para quitarla. Repartidor, Cobro y Zona filtran igual que en Pedidos, cada opción con su número, y valen también en la semana.",
+          "Al elegir un repartidor aparece «La ruta de» ese repartidor: sus paradas del día en orden, con lo que cobra en cada puerta.",
+        ],
+        needs: "entregas",
+        screen: "despachos",
+      },
+      {
+        id: "despachos-tarjeta",
+        q: "¿Qué hace el botón de cada entrega?",
+        a: [
+          "Cada entrega es una tarjeta: arriba el pedido, abajo lo que toca. Si te toca algo, tiene su botón («Empacar», «Ver y confirmar», «Elegir cómo sale», «Pasar a otro día»); si no, dice qué sigue solo y quién lo hace.",
+          "Tocar la tarjeta o su botón abre el cajón del pedido, donde se confirma: ningún botón cambia algo solo. En la computadora, en «El día», el cajón se abre al lado; en la semana, encima.",
         ],
         needs: "entregas",
         screen: "despachos",
@@ -525,8 +563,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "salio-entregado",
         q: "¿Cómo marco que un pedido salió o llegó?",
         a: [
-          "En Despachos, en su fila, o en el pedido: «Salió» lo pasa a «En camino» y «Entregado» lo cierra cuando llega. Si lo recogen en la tienda, va directo a «Entregado». Lo demás está en «Más».",
-          "Si nadie marcó «Salió», «Entregado» deja las dos, con la misma hora.",
+          "Toca la entrega y, en el cajón, en ⋯: «Salió» lo pasa a «En camino» y «Marcar entregado» lo cierra cuando llega. Si lo recogen en la tienda, va directo a entregado.",
+          "Si nadie marcó «Salió», al marcar entregado quedan las dos, con la misma hora.",
         ],
         needs: "entregas",
         screen: "despachos",
@@ -535,8 +573,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "repartidor",
         q: "¿Cómo digo quién lleva un pedido?",
         a: [
-          "En Despachos, en «Más», «Cambiar repartidor»: una persona del equipo o, con «Otro: escribe el nombre», alguien de fuera, que queda para la próxima vez. También se elige al pasarlo a otro día. Un pedido sin repartidor sale igual.",
-          "Lo que se cobre en la puerta queda a nombre de quien lo lleva.",
+          "Casi nunca hace falta: el día de la entrega, a las 8 a. m., gestorIA le da cada pedido al repartidor de siempre en esa zona, sin pasar del cupo de cada uno ni dárselo a quien no viene. Si no hay nadie, queda en «Te toca» con «Elegir cómo sale».",
+          "Para cambiarlo, en el cajón del pedido, en ⋯, «Cambiar repartidor»: una persona del equipo o, con «Otro: escribe el nombre», alguien de fuera, que queda para la próxima vez. Lo que se cobre en la puerta queda a nombre de quien lo lleva.",
         ],
         needs: "entregas",
         screen: "despachos",
@@ -545,7 +583,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "agencia",
         q: "¿Cómo anoto un envío por agencia?",
         a: [
-          "Al marcar «Salió», elige la agencia (Shalom, Olva Courier, Marvisur u «Otra: escribe cuál») y, si ya lo tienes, su número de envío. El número lo puedes anotar después, en «Más», «Agencia y n.º de envío».",
+          "Al marcar «Salió», elige la agencia (Shalom, Olva Courier, Marvisur u «Otra: escribe cuál») y, si ya lo tienes, su número de envío. El número lo puedes anotar después, en el ⋯ del cajón, «Agencia y N.º de envío».",
           "Se cierra como entregado cuando lo recoge. Con el número, cualquiera lo sigue en la página de la agencia.",
         ],
         needs: "entregas",
@@ -555,7 +593,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "avisar",
         q: "¿Cómo le aviso a la clienta que su pedido sale?",
         a: [
-          "En Despachos, «Avisar»: ves el mensaje escrito, con cuándo sale, quién lo lleva y lo que paga al recibir, y lo puedes cambiar. «Abrir WhatsApp con el aviso» abre el WhatsApp de tu celular con ese texto: lo envías tú.",
+          "En el cajón del pedido, en ⋯, «Avisarle desde tu WhatsApp»: ves el mensaje escrito, con cuándo sale, quién lo lleva y lo que paga al recibir, y lo puedes cambiar. «Abrir WhatsApp con el aviso» abre el WhatsApp de tu celular con ese texto: lo envías tú.",
           "En la historia del pedido queda «enviado por usted»: gestorIA no sabe si le llegó.",
         ],
         needs: "entregas",
@@ -565,7 +603,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "no-se-entrego",
         q: "¿Qué hago si un pedido volvió sin entregar?",
         a: [
-          "En Despachos, en «Más», o en el pedido en camino, «No se entregó»: elige qué pasó (no contestó, dirección errada, no lo quiso u otro motivo), cuándo va, en qué franja y quién lo lleva. Arriba te recuerda la regla de la tienda si la clienta no está y si es la primera vez que ese pedido no se entrega. No se anula nada y el stock no se mueve: el pedido dice «No se entregó» hasta ese día y, ese día, vuelve a «Preparando» para dárselo otra vez a quien lo lleva.",
+          "En el cajón del pedido en camino, en ⋯, «No se entregó»: elige qué pasó (no contestó, dirección errada, no lo quiso u otro motivo), cuándo va, en qué franja y quién lo lleva. Arriba te recuerda la regla de la tienda si la clienta no está y si es la primera vez que ese pedido no se entrega. No se anula nada y el stock no se mueve: el pedido dice «No se entregó» hasta ese día y, ese día, vuelve a «Preparando» para dárselo otra vez a quien lo lleva.",
           "Hasta que vuelva a salir, aparece primero en Despachos, en «No se entregó», con su motivo y lo que hay que cobrar.",
         ],
         needs: "entregas",
@@ -575,7 +613,39 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pasar-a",
         q: "¿Cómo paso un pedido a otro día?",
         a: [
-          "En Despachos o en el pedido, «Pasar a…»: el día (hoy, mañana u otro), la franja y quién lo lleva. Se puede mientras no sale, y no se anula nada. Es la forma de mover una entrega, también con el teclado y en el celular.",
+          "Mantén la entrega medio segundo y suéltala en otro día de la tira, en otra franja o en otro repartidor; con el mouse, arrástrala. Soltarla no mueve nada: se abre su cajón con «Pasar a…» ya lleno y ahí lo confirmas.",
+          "Sin arrastrar: toca la entrega y, en ⋯, «Pasar a…». Con el teclado: sobre la entrega, Alt + Intro la levanta, las flechas eligen dónde e Intro la suelta; Escape la deja donde estaba.",
+          "«Que Sofi le avise» viene marcada, con el texto a la vista; si no la marcas, a la clienta no le llega nada. Se puede mientras no sale, y no se anula nada.",
+        ],
+        needs: "entregas",
+        screen: "despachos",
+      },
+      {
+        id: "feriado",
+        q: "¿Cómo marco un feriado?",
+        a: [
+          "En Configuración › Entregas, en «Feriados»: el día y su nombre. Ese día la tienda no reparte: Sofi no lo ofrece y gestorIA no le asigna repartidor. En Despachos el día dice «Feriado».",
+          "Lo que ya salía ese día queda en «Te toca» con «Pasar a otro día», con el primer día que repartes ya propuesto. Nada se mueve solo.",
+        ],
+        needs: "configuracion",
+        screen: "entregas",
+      },
+      {
+        id: "franja-llena",
+        q: "¿Qué pasa si una franja se llena?",
+        a: [
+          "En Configuración › Equipo y repartidores, cada repartidor puede tener su cupo: cuántas entregas lleva como mucho en una franja. Cuando todos los que salen ese día tienen su cupo, la franja dice «Llena». Sin cupo, no hay aviso.",
+          "Avisa, no prohíbe: al pasarle una más, «Pasar a…» te dice cuántas lleva cada uno. gestorIA no le asigna sola a quien ya tiene su cupo.",
+        ],
+        needs: "entregas",
+        screen: "despachos",
+      },
+      {
+        id: "no-viene",
+        q: "¿Qué hago si un repartidor no viene?",
+        a: [
+          "En Despachos, «Por repartidor», en el ⋯ de su nombre: «no viene hoy» (también en el ⋯ del cajón de una de sus entregas). gestorIA reparte sus entregas de hoy: a otro con lugar lo que cabe y lo demás al día siguiente que repartes, en la misma franja, nunca a un feriado.",
+          "Revísalo y toca «Hacerlo así»: antes no se mueve nada. «Que Sofi le avise» viene marcada para las que cambian de día. Si al final vino, en el mismo ⋯, «Sí vino».",
         ],
         needs: "entregas",
         screen: "despachos",
@@ -821,6 +891,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo sumo a un repartidor y anoto lo que le pago?",
         a: [
           "En Configuración, en Equipo y repartidores, «Agregar repartidor»: su nombre, su celular, «Le pagas por entrega» y qué pasa «Si la clienta no estaba». Desde ese momento lo eliges al despachar, en Despachos, y le puedes avisar por WhatsApp desde tu celular.",
+          "Si quieres, su «Cupo por franja»: cuántas entregas lleva como mucho en una franja. Despachos avisa cuando la franja se llena y gestorIA no le asigna sola una más; tú sí puedes, si hace falta.",
           "Lo que le pagas por entrega es para que sepas cuánto le debes: gestorIA no le paga ni lo descuenta de nada. Quien es de tu equipo y ya llevó un pedido también aparece, con su pago si se lo anotas.",
           "Para que deje de repartir, tócalo en la lista y «Sacar»: lo que tenía asignado y todavía no salió queda sin repartidor en Despachos; lo que llevó y cobró sigue con su nombre.",
         ],

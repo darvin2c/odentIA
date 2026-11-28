@@ -25,6 +25,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react"
 import { createPortal } from "react-dom"
 import { api } from "../lib/api"
@@ -53,7 +54,7 @@ import { Balance, Cart, Customer, Delivery, Origin, Steps } from "./partes"
  *   (`acciones.tsx`) y, si es una corrección a mano, en `correctionsOf`.
  */
 
-const KEYS = ["pedido", "hacer", "pago", "luego"] as const
+const KEYS = ["pedido", "hacer", "pago", "luego", "destino"] as const
 
 export interface OrderDrawerSearch {
   pedido?: string
@@ -61,6 +62,42 @@ export interface OrderDrawerSearch {
   pago?: string
   /** Lo que se vuelve a abrir al terminar (confirmar un pago desde «Entregado»). */
   luego?: OrderAction
+  /**
+   * Adónde se soltó la entrega en Despachos: «Pasar a…» ya lleno (`día~franja~repartidor`, lo que
+   * no se dice queda como está; `parseDestination`).
+   */
+  destino?: string
+  /** «Kevin no viene hoy»: el repartidor cuyo reparto propone gestorIA (`pedido/no-viene.tsx`). */
+  noviene?: string
+}
+
+/** Adónde se soltó una entrega: el día, la franja («sin»: sin franja) y el repartidor («sin»). */
+export interface Destination {
+  day?: string
+  slot?: { start: number; end: number } | null
+  courierId?: string | null
+}
+
+/** `día~franja~repartidor`, como va en la dirección. */
+export function destinationText(to: Destination): string {
+  const slot = to.slot === undefined ? "" : to.slot ? `${to.slot.start}-${to.slot.end}` : "sin"
+  const courier = to.courierId === undefined ? "" : (to.courierId ?? "sin")
+  return `${to.day ?? ""}~${slot}~${courier}`
+}
+
+export function parseDestination(text: string | undefined): Destination | undefined {
+  if (!text) return undefined
+  const [day = "", slot = "", courier = ""] = text.split("~")
+  const [start, end] = slot.split("-").map(Number)
+  return {
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(day) ? { day } : {}),
+    ...(slot === "sin"
+      ? { slot: null }
+      : start !== undefined && end !== undefined && !Number.isNaN(start) && !Number.isNaN(end)
+        ? { slot: { start, end } }
+        : {}),
+    ...(courier === "sin" ? { courierId: null } : courier ? { courierId: courier } : {}),
+  }
 }
 
 /** Lo que el cajón lee de la dirección (`validateSearch` de la tienda). */
@@ -76,7 +113,42 @@ export function orderDrawerSearch(search: Record<string, unknown>): OrderDrawerS
     ...(ORDER_ACTIONS.includes(text(search.luego) as OrderAction)
       ? { luego: text(search.luego) as OrderAction }
       : {}),
+    ...(text(search.destino) ? { destino: text(search.destino) } : {}),
+    ...(text(search.noviene) ? { noviene: text(search.noviene) } : {}),
   }
+}
+
+/**
+ * En «El día» de Despachos, en una ventana ancha, el cajón va en la columna lateral y el día pasa a
+ * una columna (decisión 15 del lienzo de Despachos); en las demás pantallas, encima. La pantalla lo
+ * pide mientras está montada (`useOrderDrawerBeside`), sin pisar a otra.
+ */
+const beside = {
+  on: 0,
+  listeners: new Set<() => void>(),
+  set(delta: number) {
+    this.on += delta
+    for (const listener of this.listeners) listener()
+  },
+}
+
+export function useOrderDrawerBeside(on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    beside.set(1)
+    return () => beside.set(-1)
+  }, [on])
+}
+
+function useBeside(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      beside.listeners.add(listener)
+      return () => beside.listeners.delete(listener)
+    },
+    () => beside.on > 0,
+    () => false,
+  )
 }
 
 /** Si el cajón lo abrió esta pantalla (agregó un paso al historial): al cerrar, se vuelve atrás. */
@@ -99,7 +171,7 @@ export function useOrderDrawer() {
         return { ...next, ...patch }
       },
     } as Parameters<typeof navigate>[0])
-  type Extra = Pick<OrderDrawerSearch, "pago" | "luego">
+  type Extra = Pick<OrderDrawerSearch, "pago" | "luego" | "destino">
   return {
     open: (orderId: string, action?: OrderAction, extra: Extra = {}) => {
       openedHere = true
@@ -108,6 +180,11 @@ export function useOrderDrawer() {
     /** Otra acción del mismo pedido (del ⋯, «Deshacer» un pago): sin otro paso en el historial. */
     switchTo: (orderId: string, action: OrderAction | undefined, extra: Extra = {}) =>
       go({ pedido: orderId, ...(action ? { hacer: action } : {}), ...extra }, true),
+    /** «Kevin no viene hoy»: cierra el cajón y abre lo que propone gestorIA, en su lugar. */
+    noShow: (courierId: string) => {
+      openedHere = false
+      go({ noviene: courierId }, true)
+    },
     /**
      * Cerrar: si se abrió aquí, «Atrás» (el paso que agregó abrirlo), así el historial no se llena
      * de pasos repetidos; si se llegó con la dirección, se quita de ella.
@@ -139,6 +216,7 @@ export function OrderDrawerHost() {
   // En la página de un pedido, «?hacer=…» basta: es el de la página.
   const { orderId: page } = useParams({ strict: false }) as { orderId?: string }
   const drawer = useOrderDrawer()
+  const docked = useBeside()
   const orderId = search.pedido ?? (search.hacer ? page : undefined)
   if (!orderId) return null
   return (
@@ -148,9 +226,17 @@ export function OrderDrawerHost() {
       action={search.hacer}
       paymentId={search.pago}
       then={search.luego}
+      destination={parseDestination(search.destino)}
+      beside={docked}
       onClose={drawer.close}
     />
   )
+}
+
+/** Sale hoy (o ya debía salir) y todavía no salió: lo de hoy de su repartidor. */
+function leavesToday(order: OrderDetail, today: string): boolean {
+  if (!["por_pagar", "por_confirmar", "por_salir"].includes(order.state)) return false
+  return order.deliverOn === null ? order.state === "por_salir" : order.deliverOn <= today
 }
 
 /* ------------------------------------------------------------------ las correcciones */
@@ -362,6 +448,7 @@ function TaskLine({
   text,
   corrections,
   onPick,
+  onNoShow,
 }: {
   order: OrderDetail
   person: boolean
@@ -369,6 +456,8 @@ function TaskLine({
   text: string
   corrections: Correction[]
   onPick: (action: OrderAction) => void
+  /** «Kevin no viene hoy»: el repartidor de esta entrega de hoy no vino (decisión 20). */
+  onNoShow?: () => void
 }) {
   const { store } = useStoreContext()
   const navigate = useNavigate()
@@ -414,6 +503,11 @@ function TaskLine({
               {c.label}
             </DropdownMenuItem>
           ))}
+          {onNoShow && order.courierName ? (
+            <DropdownMenuItem className="min-h-11" onClick={onNoShow}>
+              {order.courierName} no viene hoy
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem
             className="min-h-11"
             onClick={() =>
@@ -436,12 +530,18 @@ export function OrderDrawer({
   action: asked,
   paymentId,
   then,
+  destination,
+  beside = false,
   onClose,
 }: {
   orderId: string
   action?: OrderAction
   paymentId?: string
   then?: OrderAction
+  /** Soltada en Despachos: «Pasar a…» ya lleno con adónde se soltó. */
+  destination?: Destination
+  /** En la columna lateral (el día de Despachos, en una ventana ancha); si no, encima. */
+  beside?: boolean
   onClose: () => void
 }) {
   const { store } = useStoreContext()
@@ -479,18 +579,31 @@ export function OrderDrawer({
         .filter(Boolean)
         .join(" · ")
     : undefined
-  // Lo que le toca a quien mira se dice siempre, aunque se haya abierto otra acción (del ⋯).
-  const person = Boolean(task)
+  // Lo que le toca a quien mira se dice siempre, aunque se haya abierto otra acción (del ⋯). Al
+  // soltar una entrega, lo que toca es pasarla a donde se soltó.
+  const dropped = Boolean(destination) && action === "pasar"
+  const person = Boolean(task) || dropped
 
   const aside = order ? (
     <>
       <TaskLine
         order={order}
         person={person}
-        label={task ? "Te toca" : followText(order).label}
-        text={task ? task.text : followText(order).text}
+        label={dropped || task ? "Te toca" : followText(order).label}
+        text={
+          dropped
+            ? "Pasar esta entrega a donde la soltaste. Revísalo y confírmalo abajo."
+            : task
+              ? task.text
+              : followText(order).text
+        }
         corrections={corrections}
         onPick={(next) => drawer.switchTo(orderId, next)}
+        onNoShow={
+          can("entregas") && order.courierId && leavesToday(order, storeToday(store.timeZone))
+            ? () => drawer.noShow(order.courierId as string)
+            : undefined
+        }
       />
       {action ? (
         <ActionPanel
@@ -498,6 +611,7 @@ export function OrderDrawer({
           order={order}
           action={action}
           paymentId={paymentId}
+          destination={action === "pasar" ? destination : undefined}
         />
       ) : null}
       {/* En escritorio, los botones van aquí, bajo la acción; en el celular, fijos al pie. */}
@@ -508,8 +622,9 @@ export function OrderDrawer({
   return (
     <DetailDrawer
       open
-      // Lo que se confirma aquí se decide antes de seguir: siempre cajón, encima de la pantalla.
-      dock={false}
+      // Lo que se confirma aquí se decide antes de seguir: cajón encima de la pantalla, salvo en el
+      // día de Despachos, donde va al lado para seguir viendo lo que viene.
+      dock={beside}
       size="split"
       title={title}
       description={description}

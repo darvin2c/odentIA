@@ -20,7 +20,7 @@ import {
 import { NewOrderSheet } from "../pedidos"
 import { Photo, ReceiptImage, shrinkPhoto } from "../piezas"
 import { useStoreContext } from "../tiendas"
-import { ActionButtons, ActionForm, useInDrawer } from "./cajon"
+import { ActionButtons, ActionForm, type Destination, useInDrawer } from "./cajon"
 import { ConfirmPayment } from "./confirmar"
 
 /**
@@ -33,10 +33,13 @@ export function ActionPanel({
   order,
   action,
   paymentId,
+  destination,
 }: {
   order: OrderDetail
   action: OrderAction
   paymentId?: string
+  /** Soltada en Despachos: «Pasar a…» ya lleno con adónde se soltó. */
+  destination?: Destination
 }) {
   const drawer = useInDrawer()
   switch (action) {
@@ -52,11 +55,21 @@ export function ActionPanel({
           onClose={drawer.done}
         />
       )
+    case "pasar":
+      return (
+        <DeliveryStepForm
+          target={order}
+          step="pasar"
+          onClose={drawer.done}
+          destination={destination}
+          // Quedó en un feriado: el primer día que reparte, ya propuesto (del servidor).
+          proposedDay={order.toDo?.kind === "feriado" ? order.toDo.openDay : undefined}
+        />
+      )
     case "salio":
     case "envio":
     case "entregado":
     case "no_entregado":
-    case "pasar":
     case "avisar":
       return <DeliveryStepForm target={order} step={action} onClose={drawer.done} />
     case "cambiar":

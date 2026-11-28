@@ -155,6 +155,7 @@ const TAGS: Record<ToDoItem["kind"], string> = {
   empacar: "Empacar",
   envio: "Agencia",
   repartidor: "Repartidor",
+  feriado: "Feriado",
   efectivo: "Efectivo",
   misma: "Clienta",
   stock: "Stock",

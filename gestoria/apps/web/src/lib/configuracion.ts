@@ -766,6 +766,16 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     terms: ["franja", "horario", "hora de entrega", "turno"],
   },
   {
+    text: "Feriados",
+    section: "entregas",
+    terms: ["feriado", "festivo", "no repartir", "día libre", "cerrado"],
+  },
+  {
+    text: "Cupo por franja de cada repartidor",
+    section: "equipo",
+    terms: ["cupo", "franja llena", "máximo", "cuántas entregas", "repartidor"],
+  },
+  {
     text: "Invitar a tu equipo",
     section: "equipo",
     terms: ["invitar", "invitación", "correo", "celular"],
