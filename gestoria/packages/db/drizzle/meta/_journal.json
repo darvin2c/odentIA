@@ -288,6 +288,20 @@
       "when": 1795840747865,
       "tag": "0056_las_campanas_de_argos",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795843125417,
+      "tag": "0057_los_encargos_esperan_y_terminan",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795843130540,
+      "tag": "0058_reglas_los_encargos_de_argos",
+      "breakpoints": true
     }
   ]
 }

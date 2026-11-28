@@ -2430,6 +2430,10 @@ export type ArgosBriefState = (typeof ARGOS_BRIEF_STATES)[number]
 export const ARGOS_SEND_STATES = ["en_cola", "enviado", "entregado", "leido", "fallido"] as const
 export type ArgosSendState = (typeof ARGOS_SEND_STATES)[number]
 
+/** Por qué espera el sí un encargo: el permiso que pidió la tienda o el presupuesto del mes. */
+export const ARGOS_BRIEF_WAITS = ["permiso", "presupuesto"] as const
+export type ArgosBriefWait = (typeof ARGOS_BRIEF_WAITS)[number]
+
 /** Lo que Argos le encarga ofrecer a Sofi, dentro del margen de la tienda. */
 export interface ArgosOffer {
   /** En palabras, para Sofi y para la pantalla: «Sandalia de plataforma blanca 37 a S/ 139…». */
@@ -2442,6 +2446,8 @@ export interface ArgosOffer {
   floorCents?: number
   /** Envío gratis en su próxima compra (lo pone la tienda, del mismo margen). */
   freeDelivery?: boolean
+  /** La promoción que ofrece (el adelanto VIP, la liquidación): no se repite en otra campaña. */
+  promotionId?: string
 }
 
 export const argosBrief = pgTable(
@@ -2468,10 +2474,21 @@ export const argosBrief = pgTable(
     messageId: uuid("message_id"),
     /** Pasadas 24 h de su último mensaje, sale con esta plantilla de marketing aprobada. */
     template: text("template"),
-    /** Lo que cobraría Meta, en millonésimas de la moneda de la tienda (0 dentro de las 24 h). */
-    costMicros: bigint("cost_micros", { mode: "number" }).notNull().default(0),
+    /**
+     * Lo que cobraría Meta, en millonésimas de la moneda de la tienda (0 dentro de las 24 h). Null:
+     * no había tarifa para su país o su moneda, el costo no se sabe (solo sale con el sí).
+     */
+    costMicros: bigint("cost_micros", { mode: "number" }).default(0),
     sendState: text("send_state").$type<ArgosSendState>(),
     sentAt: timestamp("sent_at", { withTimezone: true }),
+    /**
+     * Por qué esperó el sí la última vez que Argos lo dejó esperando: «permiso» (la tienda lo pidió)
+     * o «presupuesto» (pasaba el del mes o el costo no se sabía). El sí de una persona no lo cambia:
+     * así la vuelta sabe si ese sí ya fue el del presupuesto. Lo escribe solo Argos.
+     */
+    waitsFor: text("waits_for").$type<ArgosBriefWait>(),
+    /** Por qué terminó (descartado o cerrado), en palabras de la tienda: «Sofi está apagada». */
+    endReason: text("end_reason"),
     /** Quién dio el sí (permiso o presupuesto) o lo quitó, y cuándo. */
     decidedBy: text("decided_by"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
@@ -2488,6 +2505,10 @@ export const argosBrief = pgTable(
     check(
       "argos_brief_texts_check",
       sql`char_length(btrim(${table.reason})) between 3 and 300 and char_length(${table.ref}) between 1 and 80 and cardinality(${table.dont}) <= 8 and ${table.costMicros} >= 0 and jsonb_typeof(${table.offer}) = 'object'`,
+    ),
+    check(
+      "argos_brief_wait_check",
+      sql`(${table.waitsFor} is null or ${inList("waits_for", ARGOS_BRIEF_WAITS)}) and (${table.endReason} is null or char_length(btrim(${table.endReason})) between 3 and 200)`,
     ),
     check(
       "argos_brief_decided_check",
