@@ -1,5 +1,6 @@
 import type { MyStore } from "./api"
 import { CONFIG_PATH } from "./configuracion"
+import type { DeliveryType } from "./tienda"
 
 /**
  * Lo que la pantalla sabe de Inicio (lienzo «gestorIA como odentIA», tableros 5 y 16): lo arma el
@@ -47,6 +48,30 @@ export type ToDoItem =
       payments: number
     }
   | { kind: "stock"; when: "hoy"; orderId: string; number: string; customer: string }
+  /** Está «Preparando» y se sabe con quién sale: se empaca en el cajón del pedido. */
+  | {
+      kind: "empacar"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      deliveryType: DeliveryType
+      courier: string | null
+      agency: string | null
+      slot: string | null
+      deliverOn: string | null
+    }
+  /** Sale hoy en reparto propio y gestorIA no encontró a nadie libre: lo elige una persona. */
+  | {
+      kind: "repartidor"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      zone: string | null
+      slot: string | null
+      deliverOn: string | null
+    }
   | {
       kind: "reponer"
       when: "sin_apuro"

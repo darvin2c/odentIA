@@ -32,6 +32,7 @@ const delivery = (over: Partial<Delivery> = {}): Delivery => ({
   id: over.number ?? "0150",
   number: "0150",
   state: "por_salir",
+  step: "preparando",
   customerName: "Valeria Soto",
   customerPhone: "987 654 321",
   address: "Av. Benavides 1234, Surco",

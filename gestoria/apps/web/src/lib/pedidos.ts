@@ -1,3 +1,4 @@
+import type { OrderStep } from "./pasos"
 import type { DeliveryType, PaymentCollection, PaymentTypeCode } from "./tienda"
 
 /**
@@ -38,10 +39,21 @@ export interface Balance {
   refundedCents: number
 }
 
+/** De dónde vino (solo información): lo armó Sofi o lo anotó alguien del equipo. */
+export type OrderOrigin = { kind: "sofi" } | { kind: "equipo"; name: string | null }
+
 export interface OrderRow {
   id: string
   number: string
   state: OrderState
+  /** El paso que se ve, del servidor (`lib/pasos.ts` dice su nombre). */
+  step: OrderStep
+  /** El cobro, del saldo: al recibir, pagado o falta cobrar; null si se anuló. */
+  charge: "al_recibir" | "pagado" | "falta" | null
+  origin: OrderOrigin
+  /** La foto del primer producto, si el catálogo la tiene. */
+  photoId: string | null
+  courierName: string | null
   channel: OrderChannel
   customerName: string
   totalCents: number
@@ -126,6 +138,10 @@ export interface OrderEvent {
     | "envio"
     | "cambio"
     | "dinero_devuelto"
+    | "preparando"
+    | "empacado"
+    | "empaque_deshecho"
+    | "cobro_resto"
   detail: Record<string, unknown>
   createdAt: string
   actorName: string | null
@@ -136,6 +152,14 @@ export interface OrderDetail {
   id: string
   number: string
   state: OrderState
+  /** El paso que se ve, del servidor: el mismo de la lista, Despachos e Inicio. */
+  step: OrderStep
+  origin: OrderOrigin
+  /** «Se lo di a…»: cuándo y quién lo empacó. */
+  packedAt: string | null
+  packedByName: string | null
+  /** Hasta cuándo está separado lo que lleva; null si no separa. */
+  heldUntil: string | null
   channel: OrderChannel
   /** La ficha de la clienta (entrega 4); null en los pedidos de antes y en los de prueba. */
   customerId: string | null

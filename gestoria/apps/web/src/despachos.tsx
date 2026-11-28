@@ -37,6 +37,7 @@ import {
 import { dayName, nextDay, storeToday } from "./lib/pedidos"
 import { money } from "./lib/tienda"
 import { agencySite } from "./lib/zonas"
+import { StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -300,11 +301,7 @@ function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {d.state === "entregado" ? (
-          <Badge variant="success">Entregado</Badge>
-        ) : d.state === "en_camino" ? (
-          <Badge variant="soft">En camino</Badge>
-        ) : null}
+        <StepBadge step={d.step} />
         {charge.tone === "charge" ? (
           <Badge variant="warning">
             Cobrar {money(charge.cents, cur)}

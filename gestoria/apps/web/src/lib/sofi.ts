@@ -1,3 +1,4 @@
+import type { OrderStep } from "./pasos"
 import type { Balance, OrderChannel, OrderState } from "./pedidos"
 import type { ConsentNote } from "./perfil"
 import type { AgentStop } from "./plan"
@@ -124,6 +125,7 @@ export interface ConversationView {
     id: string
     number: string
     state: OrderState
+    step: OrderStep
     paymentCollection: PaymentCollection
     totalCents: number
     test: boolean

@@ -1,4 +1,4 @@
-import { Badge, Button, cn, Field, FieldGroup, FieldLabel, Input, toast } from "@odentia/ui"
+import { Button, cn, Field, FieldGroup, FieldLabel, Input, toast } from "@odentia/ui"
 import {
   ConfirmDialog,
   DetailDrawer,
@@ -37,10 +37,10 @@ import {
   whatsappLink,
 } from "./lib/clientes"
 import { HOME_KEY } from "./lib/inicio"
-import { STATE_TONE, stateName } from "./lib/pedidos"
 import { money } from "./lib/tienda"
 import { NewOrderSheet, type OrderDraft } from "./pedidos"
 import { ArgosKnows, WhenToWrite } from "./perfil"
+import { StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -454,7 +454,7 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
                         <span className="hidden text-right tabular-nums sm:block">
                           {money(o.totalCents, store.currency)}
                         </span>
-                        <Badge variant={STATE_TONE[o.state]}>{stateName(o)}</Badge>
+                        <StepBadge step={o.step} />
                       </Link>
                     </li>
                   ))}

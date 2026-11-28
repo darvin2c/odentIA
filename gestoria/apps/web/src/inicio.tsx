@@ -148,14 +148,19 @@ function Figures({ figures }: { figures: StoreHome["figures"] }) {
 const TAGS: Record<ToDoItem["kind"], string> = {
   pago: "Pago",
   no_entregado: "No se entregó",
+  empacar: "Empacar",
+  repartidor: "Repartidor",
   efectivo: "Efectivo",
   misma: "Clienta",
   stock: "Stock",
   reponer: "Reponer",
 }
 
-function ToDo({ items, today }: { items: ToDoItem[]; today: string }) {
+function ToDo({ items: all, today }: { items: ToDoItem[]; today: string }) {
   const id = useId()
+  // «Empacar» se confirma en el cajón del pedido, que llega con su página: hasta entonces no se
+  // dibuja aquí (el servidor ya lo cuenta en «Te toca»).
+  const items = all.filter((item) => item.kind !== "empacar")
   const groups = byWhen(items)
   const [order, setOrder] = useState<string | null>(null)
   const [comparing, setComparing] = useState<string | null>(null)
@@ -200,6 +205,8 @@ function lineKey(item: ToDoItem): string {
       return `pago-${item.orderId}-${item.at}`
     case "no_entregado":
     case "stock":
+    case "empacar":
+    case "repartidor":
       return `${item.kind}-${item.orderId}`
     case "efectivo":
       return `efectivo-${item.courierId ?? "tienda"}`
@@ -301,6 +308,26 @@ function ToDoLine({
         </Button>
       )
       break
+    case "repartidor":
+      text = (
+        <>
+          <strong className="font-semibold">
+            {item.number} · {item.customer}
+          </strong>
+          : sale hoy{item.zone ? ` a ${item.zone}` : ""}
+          {item.slot ? `, ${item.slot}` : ""} y gestorIA no encontró un repartidor libre
+        </>
+      )
+      action = (
+        <Button size="sm" variant="outline" onClick={() => onOpenOrder(item.orderId)}>
+          Ver pedido
+        </Button>
+      )
+      break
+    case "empacar":
+      // «Empacar» se confirma en el cajón del pedido, que llega con su página: hasta entonces la
+      // línea no se dibuja (`ToDo` la deja fuera).
+      return null
     case "reponer":
       text = (
         <>

@@ -49,7 +49,6 @@ import {
 import { z } from "zod"
 import { MoneyInput, ToggleField } from "./campos"
 import { api } from "./lib/api"
-import { STATE_TONE, stateName } from "./lib/pedidos"
 import { threadOf } from "./lib/perfil"
 import { AGENT_STOP_WORDS } from "./lib/plan"
 import {
@@ -65,6 +64,7 @@ import {
 } from "./lib/sofi"
 import { money, moneyInput, readMoney } from "./lib/tienda"
 import { ConsentNoteLine } from "./perfil"
+import { StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -1494,7 +1494,7 @@ function TestChat({ overview }: { overview: SofiOverview }) {
                 className="inline-flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-sm hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
               >
                 <span className="font-mono">Pedido {order.number}</span>
-                <Badge variant={STATE_TONE[order.state]}>{stateName(order)}</Badge>
+                <StepBadge step={order.step} />
                 <span className="tabular-nums">{money(order.totalCents, store.currency)}</span>
                 {order.test ? <Badge variant="outline">Prueba</Badge> : null}
               </Link>

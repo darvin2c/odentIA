@@ -72,14 +72,12 @@ import {
   type OrderRow,
   type Quote,
   type SellableVariant,
-  STATE_TONE,
-  stateName,
   storeToday,
   when,
 } from "./lib/pedidos"
 import { type DeliveryMethod, money, moneyInput, type PaymentMethod, readMoney } from "./lib/tienda"
 import { agencySite } from "./lib/zonas"
-import { Photo, ReceiptImage, shrinkPhoto } from "./piezas"
+import { Photo, ReceiptImage, StepBadge, shrinkPhoto } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -105,14 +103,6 @@ function lineSummary(lines: OrderRow["lines"]): string {
   if (!first) return ""
   const text = `${first.productName} ${first.variantName === "Única" ? "" : `· ${first.variantName}`}${first.quantity > 1 ? `, ${first.quantity} unidades` : ""}`
   return lines.length > 1 ? `${text} y ${lines.length - 1} más` : text
-}
-
-function StateBadge({
-  order,
-}: {
-  order: Pick<OrderRow, "state" | "paymentCollection" | "balance" | "totalCents">
-}) {
-  return <Badge variant={STATE_TONE[order.state]}>{stateName(order)}</Badge>
 }
 
 export function OrdersPage() {
@@ -242,7 +232,7 @@ export function OrdersPage() {
                     {order.deliverOn ? ` · ${dayName(order.deliverOn, today)}` : ""}
                   </span>
                   <span className="col-start-2 row-start-2 justify-self-end @3xl:col-start-auto @3xl:row-start-auto @3xl:justify-self-start">
-                    <StateBadge order={order} />
+                    <StepBadge step={order.step} />
                   </span>
                 </button>
               </li>
@@ -305,7 +295,7 @@ export function OrderSheet({ orderId, onClose }: { orderId: string; onClose: () 
       headerContent={
         order ? (
           <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <StateBadge order={order} />
+            <StepBadge step={order.step} />
             {order.test ? <Badge variant="outline">Prueba</Badge> : null}
             <span>
               {CHANNELS[order.channel].replace(/ \(.*\)$/, "")} · anotado el {when(order.createdAt)}
@@ -1307,6 +1297,10 @@ const EVENT_TEXT: Record<Exclude<OrderDetail["events"][number]["action"], "aviso
   envio: "Anotó el envío por agencia",
   cambio: "Creó un cambio",
   dinero_devuelto: "Anotó lo que devolvió",
+  preparando: "Pasó a Preparando",
+  empacado: "Lo empacó",
+  empaque_deshecho: "Deshizo «Se lo di a…»",
+  cobro_resto: "Le cobra a la clienta lo que falta",
 }
 
 function History({ order }: { order: OrderDetail }) {
@@ -1347,6 +1341,13 @@ function History({ order }: { order: OrderDetail }) {
               : d.dia
             : null,
           d.completado ? "al marcar «Entregado»" : null,
+          typeof d.porque === "string" ? d.porque : null,
+          d.sinRepartidor ? "no encontró repartidor libre: elígelo tú" : null,
+          d.desempacado ? "ya no está empacado" : null,
+          d.solo ? "lo hizo sola" : null,
+          typeof d.anotado === "number" ? `se anotó ${money(d.anotado, store.currency)}` : null,
+          d.por === "link" ? "con su link" : d.por === "mismo_medio" ? "por el mismo medio" : null,
+          d.resto ? "por lo que falta" : null,
           d.linkAnterior ? "el link de pago de antes ya no vale" : null,
           typeof d.monto === "number" ? money(d.monto, store.currency) : null,
           typeof d.medio === "string" ? d.medio : null,
@@ -1365,7 +1366,11 @@ function History({ order }: { order: OrderDetail }) {
         ].filter(Boolean)
         return (
           <li key={event.id} className="text-sm">
-            <span className="font-medium">{EVENT_TEXT[event.action]}</span>
+            <span className="font-medium">
+              {event.action === "empacado" && typeof d.texto === "string"
+                ? d.texto
+                : EVENT_TEXT[event.action]}
+            </span>
             {extra.length ? ` · ${extra.join(" · ")}` : ""}
             <span className="block text-xs text-muted-foreground">
               {event.byLink ? "El link de pago" : (event.actorName ?? "Alguien del equipo")} ·{" "}

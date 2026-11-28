@@ -1,8 +1,14 @@
-import { cn } from "@odentia/ui"
+import { Badge, cn } from "@odentia/ui"
 import { useQuery } from "@tanstack/react-query"
 import { ImageOff } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { api } from "./lib/api"
+import { type OrderStep, STEP } from "./lib/pasos"
+
+/** El paso de un pedido con su nombre y su tono (`lib/pasos.ts`): el mismo en toda la app. */
+export function StepBadge({ step }: { step: OrderStep }) {
+  return <Badge variant={STEP[step].tone}>{STEP[step].label}</Badge>
+}
 
 /**
  * Lo que gestorIA necesita y lo común no tiene: las fotos del catálogo y la captura de un pago

@@ -1,4 +1,5 @@
 import { whatsappLink } from "./clientes"
+import type { OrderStep } from "./pasos"
 import type { Balance, OrderState } from "./pedidos"
 import { dayName } from "./pedidos"
 import type { DeliveryType, PaymentCollection } from "./tienda"
@@ -28,6 +29,8 @@ export interface Delivery {
   id: string
   number: string
   state: OrderState
+  /** El paso que se ve, del servidor: el mismo de Pedidos. */
+  step: OrderStep
   customerName: string
   customerPhone: string | null
   address: string

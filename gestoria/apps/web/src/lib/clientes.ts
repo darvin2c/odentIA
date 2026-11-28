@@ -1,4 +1,5 @@
 import { normalizeCountry, toE164 } from "@odentia/ui-patterns"
+import type { OrderStep } from "./pasos"
 import {
   type Balance,
   CHANNELS,
@@ -93,6 +94,7 @@ export interface CustomerDetail {
     id: string
     number: string
     state: OrderState
+    step: OrderStep
     paymentCollection: PaymentCollection
     channel: OrderChannel
     totalCents: number
