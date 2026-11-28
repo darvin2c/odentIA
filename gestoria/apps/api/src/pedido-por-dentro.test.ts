@@ -39,6 +39,7 @@ import type { LinkAdapter, LinkOrder, LinkPayment } from "./link-de-pago.js"
 import { prepareAt, stepOf } from "./pasos.js"
 import { createOrderIn, type LinkDeps, receiveLinkNotice } from "./pedidos.js"
 import { sealSecret } from "./secretos.js"
+import { heldIn, restockHeldIn } from "./separar.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -1010,5 +1011,28 @@ describe("las reglas de la base", () => {
         .from(orderEvent)
         .where(and(eq(orderEvent.orderId, id), eq(orderEvent.action, "preparando"))),
     ).toHaveLength(0)
+  })
+})
+
+describe("el banco de Sofi repone lo separado", () => {
+  it("cada caso ve el stock que se sembró: se repone lo separado, una vez", async () => {
+    // Un pedido por pagar más, que separa dos.
+    await create({ customerName: "Rocío Vega", lines: [{ variantId: ids.t38, quantity: 2 }] })
+    const now = new Date()
+    const held = await heldIn(db.ownerDb, storeId, now)
+    const total = [...held.values()].reduce((a, b) => a + b, 0)
+    expect(held.get(ids.t38)).toBeGreaterThanOrEqual(2)
+    const sellableT38 = async () =>
+      ((await call("lucia", "GET", `${base}/orders/sellable`)).json.variants as Json[]).find(
+        (v) => v.id === ids.t38,
+      )?.stock as number
+    const before = await sellableT38()
+    const restocked = new Map<string, number>()
+    expect(await restockHeldIn(db.ownerDb, storeId, now, restocked)).toBe(total)
+    expect(await sellableT38()).toBe(before + held.get(ids.t38)!)
+    // Lo ya repuesto no se repone otra vez; lo que se separa después, sí.
+    expect(await restockHeldIn(db.ownerDb, storeId, now, restocked)).toBe(0)
+    await create({ customerName: "Rocío Vega", lines: [{ variantId: ids.t38, quantity: 1 }] })
+    expect(await restockHeldIn(db.ownerDb, storeId, new Date(), restocked)).toBe(1)
   })
 })

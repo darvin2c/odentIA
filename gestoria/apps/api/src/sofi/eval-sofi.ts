@@ -67,6 +67,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { plainZone } from "../entregas.js"
 import type { LinkAdapter } from "../link-de-pago.js"
 import { sealSecret } from "../secretos.js"
+import { restockHeldIn } from "../separar.js"
 import { type ChatModel, costMicros, modelFromEnv, openAIModel, SOFI_MODEL } from "./modelo.js"
 import { claimsInvented, claimsPaid } from "./revisar.js"
 import { answer, SOFI_FALLBACK, SOFI_HANDOFF } from "./sofi.js"
@@ -1084,8 +1085,12 @@ async function main() {
     await armarTienda(db.ownerDb, storeId, secretsKey)
     const runs: Transcript[] = []
     let judgeCost = 0
+    // Todos los casos van en la misma tienda: lo que separó uno (24 horas) no se le quita al que
+    // sigue. Antes de cada caso se repone lo separado, así cada uno ve el stock que se sembró.
+    const restocked = new Map<string, number>()
     for (let rep = 1; rep <= reps; rep++)
       for (const item of cases) {
+        await restockHeldIn(db.ownerDb, storeId, new Date(), restocked)
         const t = await runCase(db.appDb, db.ownerDb, model, storeId, secretsKey, item, rep)
         if (judgeModel) {
           const { judged, cost } = await judge(judgeModel, item, [{ label: "1", t }])
