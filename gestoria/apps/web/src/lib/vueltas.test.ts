@@ -12,6 +12,7 @@ import {
 /** Cómo se dice un cambio o una devolución: todo viene evaluado del servidor, aquí solo se nombra. */
 const money = (cents: number) => `S/ ${cents / 100}`
 const today = "2026-11-28"
+const LIMA = "America/Lima"
 
 const andrea: ReturnCase = {
   id: "c-1",
@@ -87,12 +88,13 @@ const andrea: ReturnCase = {
   credit: null,
   refund: null,
   paymentName: "Plin",
+  paymentMethodId: null,
 }
 
 describe("el caso, como lo dice el cajón", () => {
   it("dice por qué, la política, lo que vuelve y sale, cómo vuelve y quién paga el envío", () => {
     expect(caseName(andrea)).toBe("Cambio C-0147")
-    expect(caseRows(andrea, money, today)).toEqual([
+    expect(caseRows(andrea, money, today, LIMA)).toEqual([
       ["Por qué", "Le queda chica · «me quedó chica, ¿la puedo cambiar por una talla más?»"],
       ["Política", "Dentro: 2 días de 7."],
       ["Vuelve", "Sandalia de tiras dorado · 37 (S/ 89)"],
@@ -113,7 +115,7 @@ describe("el caso, como lo dice el cajón", () => {
         outside: { code: "plazo", text: "Pasó el plazo: 12 días de 7" },
       },
     }
-    expect(caseRows(outside, money, today)[1]).toEqual([
+    expect(caseRows(outside, money, today, LIMA)[1]).toEqual([
       "Política",
       "Pasó el plazo: 12 días de 7. Excepción: «Clienta frecuente».",
     ])
@@ -139,7 +141,7 @@ describe("el caso, como lo dice el cajón", () => {
         money: "medio",
       },
     }
-    const rows = Object.fromEntries(caseRows(renata, money, today))
+    const rows = Object.fromEntries(caseRows(renata, money, today, LIMA))
     expect(rows["Se le devuelve"]).toBe("S/ 129 · por Link de pago, después de recibir y revisar")
     expect(rows["Cómo vuelve"]).toBe("Por Shalom desde Arequipa, N.º 8830-1175")
     expect(rows["Envío de vuelta"]).toBe("Lo paga Renata (S/ 15)")
@@ -164,7 +166,7 @@ describe("el caso, como lo dice el cajón", () => {
         },
       ],
     }
-    expect(Object.fromEntries(caseRows(reviewed, money, today)).Revisión).toBe(
+    expect(Object.fromEntries(caseRows(reviewed, money, today, LIMA)).Revisión).toBe(
       "Garantía con el proveedor · Suela despegada en el talón. No vuelve al stock: sale como «garantía con el proveedor» en el kardex.",
     )
   })

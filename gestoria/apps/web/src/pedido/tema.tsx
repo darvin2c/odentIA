@@ -1,22 +1,24 @@
-import { Badge, cn, toast } from "@odentia/ui"
+import { cn, toast } from "@odentia/ui"
 import { ErrorState, LoadingState, useAppForm, useFormSurface } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Bot, MessageCircle, Sparkles, UserRound } from "lucide-react"
 import type { ReactNode } from "react"
 import { z } from "zod"
+import { refreshOrderViews } from "../entregas"
 import { api } from "../lib/api"
-import { firstName, HOME_KEY } from "../lib/inicio"
+import { firstName } from "../lib/inicio"
 import { TOPIC_KEY, type Topic } from "../lib/vueltas"
 import { Photo } from "../piezas"
 import { useStoreContext } from "../tiendas"
-import { ActionForm, useInDrawer } from "./cajon"
+import { ActionForm, useOrder } from "./cajon"
 import { stamp } from "./partes"
 
 /**
  * Un reclamo (lienzo de Pedidos, tablero 10): Sofi lo anota como tema de la conversación
  * (`anotar_reclamo`, `conversation_topic`) y sigue contestando; lo que la clienta pregunta después lo
  * suma al tema. Aquí se ve todo: el motivo, lo que dijo, la foto del producto del pedido (si tiene)
- * y la historia; quien atiende lo cierra con lo que se resolvió, escrito. Sofi no cierra temas.
+ * y la historia; quien atiende lo cierra con lo que se resolvió, escrito. Sofi no cierra temas. En
+ * pantalla es un «reclamo»; en el servidor, un tema (`…/temas`).
  */
 
 /** El reclamo, con su historia. */
@@ -47,7 +49,7 @@ const closeSchema = z.object({
     .max(300, "Máximo 300 caracteres"),
 })
 
-/** El reclamo a la derecha del cajón (o solo, si no tiene pedido), con «Cerrar el tema». */
+/** El reclamo a la derecha del cajón (o solo, si no tiene pedido), con «Cerrar el reclamo». */
 export function TopicPanel({ topicId }: { topicId: string }) {
   const { store } = useStoreContext()
   const detail = useTopic(topicId)
@@ -59,12 +61,10 @@ export function TopicPanel({ topicId }: { topicId: string }) {
   const history = (
     <div className="flex flex-col gap-3">
       {topic.order?.photoId ? (
-        <Photo
-          storeId={store.id}
+        <TopicPhoto
+          orderId={topic.order.id}
+          number={topic.order.number}
           photoId={topic.order.photoId}
-          alt={`El producto del pedido ${topic.order.number}`}
-          className="aspect-[4/3] w-full rounded-xl"
-          expand
         />
       ) : null}
       <div className="flex flex-col gap-1.5 rounded-xl border p-3 text-sm">
@@ -104,7 +104,6 @@ export function TopicPanel({ topicId }: { topicId: string }) {
                     <author.Icon aria-hidden className="size-3.5" />
                     <b className="font-medium text-foreground">{name}</b>
                     {stamp(message.at, store.timeZone)}
-                    {message.asked ? <Badge variant="outline">Sofi lo sumó al tema</Badge> : null}
                   </span>
                   <span
                     className={cn(
@@ -128,13 +127,10 @@ export function TopicPanel({ topicId }: { topicId: string }) {
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-0.5">
           <h3 className="font-heading text-base font-semibold">Reclamo de {who}</h3>
-          <p className="text-sm text-muted-foreground">
-            Cerrado por {topic.closed.name} · {stamp(topic.closed.at, store.timeZone)}
-          </p>
+          <p className="text-sm text-muted-foreground">{stamp(topic.closed.at, store.timeZone)}</p>
         </div>
         <p className="rounded-xl bg-success-soft px-3 py-2 text-sm">
-          <b>Lo que se resolvió: </b>
-          {topic.closed.resolution}
+          <b>Cerrado por {topic.closed.name}</b> · {topic.closed.resolution}
         </p>
         {history}
       </div>
@@ -149,10 +145,12 @@ export function TopicPanel({ topicId }: { topicId: string }) {
   return <CloseTopic topic={topic} who={who} history={history} />
 }
 
-/** «Cerrar el tema», con lo que se resolvió escrito: queda con el nombre de quien lo cierra. */
+/**
+ * «Cerrar el reclamo», con lo que se resolvió escrito: queda con el nombre de quien lo cierra. El
+ * cajón no se cierra: muestra el reclamo cerrado, como las demás acciones dicen lo que sigue.
+ */
 function CloseTopic({ topic, who, history }: { topic: Topic; who: string; history: ReactNode }) {
   const { store } = useStoreContext()
-  const drawer = useInDrawer()
   const queryClient = useQueryClient()
   const close = useMutation({
     mutationFn: (resolution: string) =>
@@ -160,17 +158,11 @@ function CloseTopic({ topic, who, history }: { topic: Topic; who: string; histor
         method: "POST",
         body: { resolution },
       }),
-    onSuccess: () => {
-      // El cajón se cierra enseguida: el tema, su pedido (lo que le toca), «Te toca» y la lista se
-      // ponen al día detrás.
-      void Promise.all(
-        [
-          TOPIC_KEY(store.id, topic.id),
-          ["pedido", store.id],
-          HOME_KEY(store.id),
-          ["pedidos", store.id],
-        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-      )
+    // El reclamo como quedó va a la caché; su pedido (lo que le toca), «Te toca» y la lista se
+    // ponen al día detrás.
+    onSuccess: ({ topic: closed }) => {
+      queryClient.setQueryData(TOPIC_KEY(store.id, closed.id), closed)
+      void refreshOrderViews(queryClient, store.id, [closed.order?.id])
     },
   })
   const form = useAppForm({
@@ -178,8 +170,7 @@ function CloseTopic({ topic, who, history }: { topic: Topic; who: string; histor
     validators: { onSubmit: closeSchema },
     onSubmit: async ({ value }) => {
       await close.mutateAsync(value.resolution.trim())
-      toast.success("Tema cerrado.")
-      drawer.done()
+      toast.success("Reclamo cerrado.")
     },
   })
   const surface = useFormSurface(form)
@@ -192,7 +183,7 @@ function CloseTopic({ topic, who, history }: { topic: Topic; who: string; histor
           ? `Del pedido ${topic.order.number}. Sofi sigue contestando; lo cierras tú con lo que se resolvió.`
           : "Sofi sigue contestando; lo cierras tú con lo que se resolvió."
       }
-      submitLabel="Cerrar el tema"
+      submitLabel="Cerrar el reclamo"
     >
       {history}
       <form.AppField name="resolution">
@@ -202,10 +193,43 @@ function CloseTopic({ topic, who, history }: { topic: Topic; who: string; histor
             rows={3}
             maxLength={300}
             placeholder="Por ejemplo: le cambiamos la caja y le pedimos disculpas"
-            description="Queda escrito en el tema, con tu nombre."
+            description="Queda escrito en el reclamo, con tu nombre."
           />
         )}
       </form.AppField>
     </ActionForm>
+  )
+}
+
+/** La foto del producto del pedido del reclamo, grande, con su nombre al pie. */
+function TopicPhoto({
+  orderId,
+  number,
+  photoId,
+}: {
+  orderId: string
+  number: string
+  photoId: string
+}) {
+  const { store } = useStoreContext()
+  const order = useOrder(orderId).data
+  const line = order?.lines.find((l) => l.photoId === photoId) ?? order?.lines[0]
+  const name = line
+    ? `${line.productName}${line.variantName === "Única" ? "" : ` · ${line.variantName}`}`
+    : `Pedido ${number}`
+  return (
+    <figure className="flex min-w-0 flex-col gap-1.5">
+      <Photo
+        storeId={store.id}
+        photoId={photoId}
+        alt={`El producto del pedido ${number}`}
+        className="aspect-[4/3] w-full rounded-xl"
+        expand
+      />
+      <figcaption className="text-sm">
+        <span className="text-xs text-muted-foreground">Del pedido {number}</span>
+        <b className="block font-medium [overflow-wrap:anywhere]">{name}</b>
+      </figcaption>
+    </figure>
   )
 }

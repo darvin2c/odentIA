@@ -38,7 +38,7 @@ import { useStoreContext } from "../tiendas"
 import { ActionPanel } from "./acciones"
 import { Balance, Cart, Customer, Delivery, Origin, Steps } from "./partes"
 import { TopicPanel, useTopic } from "./tema"
-import { CaseBlocks } from "./vuelta"
+import { CaseBlocks, CaseFollowOf } from "./vuelta"
 
 /**
  * El cajón «pedido + lo que toca» (lienzo de Pedidos, decisiones 12, 13 y 30): UNO para toda la
@@ -157,12 +157,13 @@ export function useOrderDrawer() {
 export const ORDER_KEY = (storeId: string, orderId: string) => ["pedido", storeId, orderId]
 
 /** El pedido, con su paso, su camino, lo que falta y lo que le toca a quien lo mira. */
-export function useOrder(orderId: string) {
+export function useOrder(orderId: string, options: { enabled?: boolean } = {}) {
   const { store } = useStoreContext()
   return useQuery({
     queryKey: ORDER_KEY(store.id, orderId),
     queryFn: async () =>
       (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}`)).order,
+    enabled: options.enabled ?? true,
   })
 }
 
@@ -296,7 +297,7 @@ export function useInDrawer(): DrawerContext {
 export function ActionButtons({ children }: { children: ReactNode }) {
   const { buttons } = useInDrawer()
   const row = (
-    <div className="flex w-full flex-wrap gap-2 [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:flex-1 sm:[&>button]:min-h-10">
+    <div className="flex w-full flex-wrap gap-2 [&>*]:min-h-10 [&>*]:min-w-0 [&>*]:flex-1 touch:[&>*]:min-h-11">
       {children}
     </div>
   )
@@ -528,16 +529,22 @@ export function OrderDrawer({
     setDirty,
   }
   const title = order ? `${order.customerName} · ${order.number}` : "Pedido"
-  const description = order
-    ? [
-        order.deliveryZone ?? order.deliveryName,
-        order.slot?.label,
-        order.courierName ?? order.agency,
-        `${STEP[order.step].label} · ${m(order.totalCents)}`,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : undefined
+  // El entregado con su cambio o devolución dice eso; los demás, su entrega y su paso.
+  const returned = order?.state === "entregado" ? order.cases[0] : undefined
+  const description = !order
+    ? undefined
+    : returned
+      ? `${returned.kind === "cambio" ? "Cambio" : "Devolución"} de un pedido entregado · ${m(order.totalCents)}`
+      : [
+          order.deliveryZone ?? order.deliveryName,
+          order.slot?.label,
+          order.courierName ?? order.agency,
+          `${STEP[order.step].label} · ${m(order.totalCents)}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+  // Sin nada que hacer, el caso del pedido dice lo que sigue.
+  const following = caseId ?? order?.cases[0]?.id
   // Lo que le toca a quien mira se dice siempre, aunque se haya abierto otra acción (del ⋯).
   const person = Boolean(task)
 
@@ -560,9 +567,16 @@ export function OrderDrawer({
           caseId={caseId}
           topicId={topicId}
         />
+      ) : following ? (
+        <CaseFollowOf caseId={following} order={order} />
       ) : null}
-      {/* En escritorio, los botones van aquí, bajo la acción; en el celular, fijos al pie. */}
-      {isMobile ? null : <div ref={setButtons} className="empty:hidden" />}
+      {/* Los botones, fijos al pie: en escritorio, de esta columna; en el celular, del cajón. */}
+      {isMobile ? null : (
+        <div
+          ref={setButtons}
+          className="sticky bottom-0 z-10 border-t bg-card py-3 empty:hidden @3xl:-mx-4 @3xl:-mb-4 @3xl:rounded-b-xl @3xl:px-4"
+        />
+      )}
     </>
   ) : null
 
@@ -660,7 +674,12 @@ function TopicDrawer({ topicId, onClose }: { topicId: string; onClose: () => voi
       <Drawer.Provider value={context}>
         <div className="flex flex-col gap-4">
           <TopicPanel topicId={topicId} />
-          {isMobile ? null : <div ref={setButtons} className="empty:hidden" />}
+          {isMobile ? null : (
+            <div
+              ref={setButtons}
+              className="sticky bottom-0 z-10 border-t bg-card py-3 empty:hidden"
+            />
+          )}
         </div>
       </Drawer.Provider>
     </DetailDrawer>

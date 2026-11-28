@@ -11,6 +11,8 @@ import {
 import {
   addSubmitErrors,
   clearSubmitErrors,
+  DetailField,
+  DetailList,
   ErrorState,
   LoadingState,
   RadioChips,
@@ -19,27 +21,18 @@ import {
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import {
-  keepPreviousData,
-  type QueryClient,
-  type UseQueryResult,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ChevronDown, Plus, RotateCcw, ScrollText, Sparkles, Trash2 } from "lucide-react"
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { z } from "zod"
-import { DayField } from "../entregas"
+import { DayField, refreshOrderViews, usePaymentMethodsFor } from "../entregas"
 import { ApiError, api } from "../lib/api"
-import { CASH_KEY } from "../lib/caja"
 import { sectionById, seesSection } from "../lib/configuracion"
-import { DISPATCH_KEY } from "../lib/despachos"
-import { firstName, HOME_KEY } from "../lib/inicio"
+import { firstName } from "../lib/inicio"
 import { itemText, type OrderDetail, type SellableVariant, storeToday } from "../lib/pedidos"
 import { NOT_EXCHANGED_OPTIONS } from "../lib/politica"
-import { money, type PaymentMethod } from "../lib/tienda"
+import { money } from "../lib/tienda"
 import {
   afterReviewText,
   CASE_KEY,
@@ -48,6 +41,7 @@ import {
   type CaseOutcome,
   type CasePreview,
   type CaseStep,
+  type CaseToDo,
   type CaseWay,
   caseName,
   caseRows,
@@ -55,6 +49,7 @@ import {
   MOTIVE_OPTIONS,
   OUTCOME_OPTIONS,
   OUTCOMES,
+  previewBody,
   type ReturnCase,
   refundText,
   requestBody,
@@ -63,14 +58,8 @@ import {
 } from "../lib/vueltas"
 import { CaseBadge, ImageFileField, Photo, shrinkPhoto } from "../piezas"
 import { useStoreContext } from "../tiendas"
-import {
-  type CaseNoticeAsk,
-  NOTICE_HELP,
-  NOTICE_LABEL,
-  NoticeText,
-  useCaseNoticePreview,
-} from "./aviso"
-import { ActionForm, useInDrawer } from "./cajon"
+import { type CaseNoticeAsk, NoticeField, useNoticePreview } from "./aviso"
+import { ActionForm, useInDrawer, useOrder, useOrderDrawer } from "./cajon"
 import { PathCells, stamp } from "./partes"
 
 /**
@@ -93,22 +82,10 @@ export function useCase(caseId: string) {
   })
 }
 
-/** Lo que cambia un paso del caso: el caso, sus dos pedidos, las listas, Inicio, Despachos y Caja. */
-function refreshAfterCase(queryClient: QueryClient, storeId: string) {
-  return Promise.all(
-    [
-      ["vuelta", storeId],
-      ["pedido", storeId],
-      ["pedidos", storeId],
-      HOME_KEY(storeId),
-      DISPATCH_KEY(storeId),
-      ["despachos-resumen", storeId],
-      CASH_KEY(storeId),
-    ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-  )
-}
-
-/** Un paso del caso en el servidor. Lo que vuelve es el caso como quedó. */
+/**
+ * Un paso del caso en el servidor. Lo que vuelve es el caso como quedó: va a la caché tal cual, y se
+ * ponen al día sus dos pedidos (el entregado y el del cambio), las listas e Inicio.
+ */
 function useCaseAction(caseId: string) {
   const { store } = useStoreContext()
   const queryClient = useQueryClient()
@@ -118,8 +95,10 @@ function useCaseAction(caseId: string) {
         method: "POST",
         body,
       }),
-    // El cajón se cierra enseguida: lo demás se pone al día detrás.
-    onSuccess: () => void refreshAfterCase(queryClient, store.id),
+    onSuccess: ({ case: kase }) => {
+      queryClient.setQueryData(CASE_KEY(store.id, kase.id), kase)
+      void refreshOrderViews(queryClient, store.id, [kase.order.id, kase.exchange?.id])
+    },
   })
 }
 
@@ -142,16 +121,19 @@ async function uploadCasePhoto(
   ).case
 }
 
-/** El valor, cuando dejó de cambiar un rato (lo que se escribe, para pedir su vista previa). */
-function useSettled<T>(value: T, ms = 350): T {
-  const [settled, setSettled] = useState(value)
+/**
+ * El valor cuando dejó de cambiar un rato (lo que se elige, para pedir su vista previa), y si el de
+ * ahora ya es ese. Se compara por su texto, una vez por dibujo.
+ */
+function useSettled<T>(value: T, ms = 350): { value: T; settled: boolean } {
   const key = JSON.stringify(value)
+  const [last, setLast] = useState({ key, value })
   // biome-ignore lint/correctness/useExhaustiveDependencies: se compara por su texto.
   useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms)
+    const timer = setTimeout(() => setLast({ key, value }), ms)
     return () => clearTimeout(timer)
   }, [key, ms])
-  return settled
+  return { value: last.value, settled: last.key === key }
 }
 
 /* ----------------------------------------------------------------------- las piezas */
@@ -213,8 +195,9 @@ function Figure({
 }
 
 /**
- * La imagen que importa en el caso, grande: la foto de la falla y la de cómo llegó (`recojo`, al
- * revisar y al devolver) si las hay; si no, lo que vuelve y lo que sale, del catálogo.
+ * La imagen que importa en el caso, grande: la foto de la falla y, al revisar y después (`recojo`),
+ * la de cómo llegó, cada una a todo el ancho con su pie («Al recoger · Kevin · Mié 26 · 3:40
+ * p. m.»); si no hay fotos, lo que vuelve y lo que sale, del catálogo.
  */
 function CaseImages({ kase, recojo = false }: { kase: ReturnCase; recojo?: boolean }) {
   const { store } = useStoreContext()
@@ -223,10 +206,12 @@ function CaseImages({ kase, recojo = false }: { kase: ReturnCase; recojo?: boole
   const fault = kase.photos.findLast((p) => p.kind === "falla")
   const arrived = recojo ? kase.photos.findLast((p) => p.kind === "recojo") : undefined
   if (fault || arrived) {
-    const both = Boolean(fault && arrived)
-    const box = both ? "aspect-square w-full rounded-xl" : "aspect-[4/3] w-full rounded-xl"
+    // Quién lo recogió o lo recibió: el paso «vuelve» del caso.
+    const back = kase.path.find((p) => p.step === "vuelve")?.done
+    const who = back?.name ?? kase.pickup.courierName
+    const box = "aspect-[4/3] w-full rounded-xl"
     return (
-      <div className={cn("grid gap-3", both ? "grid-cols-2" : "grid-cols-1")}>
+      <div className="grid grid-cols-1 gap-3">
         {fault ? (
           <Figure caption="La falla" label={`En la foto de ${n}`}>
             <Photo
@@ -240,7 +225,10 @@ function CaseImages({ kase, recojo = false }: { kase: ReturnCase; recojo?: boole
           </Figure>
         ) : null}
         {arrived ? (
-          <Figure caption="Cómo llegó" label={stamp(arrived.at, store.timeZone)}>
+          <Figure
+            caption={kase.way === "recojo" ? "Al recoger" : "Cómo llegó"}
+            label={[who, stamp(arrived.at, store.timeZone)].filter(Boolean).join(" · ")}
+          >
             <Photo
               storeId={store.id}
               photoId={arrived.id}
@@ -284,30 +272,6 @@ function CaseImages({ kase, recojo = false }: { kase: ReturnCase; recojo?: boole
   )
 }
 
-/** «Que Sofi le avise», marcada, con el texto que quedaría a la vista. */
-function NoticeBox({
-  checkbox,
-  on,
-  preview,
-}: {
-  checkbox: ReactNode
-  on: boolean
-  preview: UseQueryResult<{ text: string | null }>
-}) {
-  const ready = preview.data && !preview.isPlaceholderData ? preview.data : undefined
-  return (
-    <div className="flex flex-col gap-2 rounded-xl border p-3">
-      {checkbox}
-      <NoticeText
-        on={on}
-        text={ready?.text}
-        loading={!ready && !preview.isError}
-        failed={preview.isError}
-      />
-    </div>
-  )
-}
-
 /* -------------------------------------------------------------- el caso, a la izquierda */
 
 /** Los cambios y devoluciones de un pedido: el del entregado, o el del que salió este pedido. */
@@ -334,7 +298,7 @@ function CaseBlock({ caseId, orderId }: { caseId: string; orderId: string }) {
       </section>
     )
   const m = (cents: number) => money(cents, store.currency)
-  const rows = caseRows(kase, m, storeToday(store.timeZone))
+  const rows = caseRows(kase, m, storeToday(store.timeZone), store.timeZone)
   const section = sectionById("politica")
   const link = (to: string, text: string) => (
     <Link
@@ -367,16 +331,20 @@ function CaseBlock({ caseId, orderId }: { caseId: string; orderId: string }) {
       </div>
       <PathCells
         label={kase.kind === "cambio" ? "Pasos del cambio" : "Pasos de la devolución"}
-        cells={kase.path.map((p) => ({ ...p, key: p.step }))}
+        // Lo que dijo la clienta va en «Por qué», una vez: no en el paso «Solicitado».
+        cells={kase.path.map((p) => ({
+          ...p,
+          key: p.step,
+          done: p.done && p.step === "solicitado" ? { ...p.done, text: null } : p.done,
+        }))}
       />
-      <dl className="flex flex-col divide-y rounded-xl border text-sm">
+      <DetailList columns={1} className="rounded-xl border p-3">
         {rows.map(([label, value]) => (
-          <div key={label} className="flex flex-col gap-0.5 px-3 py-2 sm:flex-row sm:gap-3">
-            <dt className="shrink-0 text-muted-foreground sm:w-32">{label}</dt>
-            <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
-          </div>
+          <DetailField key={label} label={label}>
+            {value}
+          </DetailField>
         ))}
-      </dl>
+      </DetailList>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <Sparkles aria-hidden className="size-3.5 text-primary" />
         {bySofi ? "Sofi lo armó según tu política." : "Se evalúa con tu política."}
@@ -396,8 +364,10 @@ function CaseBlock({ caseId, orderId }: { caseId: string; orderId: string }) {
 /* ------------------------------------------------------------ lo que toca, a la derecha */
 
 /**
- * Lo que toca en el caso: aprobar, decidir la excepción, «Ya llegó», revisar o devolver el dinero.
- * Si ya no le toca a quien lo mira (otro lo resolvió), lo dice.
+ * Lo que toca en el caso: aprobar, decidir la excepción, «Ya llegó», revisar o devolver el dinero,
+ * siempre en el cajón del pedido entregado (si se llegó desde el pedido del cambio, se pasa a él).
+ * Lo que toca se decide al abrir: si ya no le toca a quien lo mira (otro lo resolvió), lo dice; al
+ * terminar de aprobar, decidir o devolver, el cajón sigue abierto con lo que sigue (`CaseFollow`).
  */
 export function CaseAction({
   order,
@@ -410,27 +380,39 @@ export function CaseAction({
 }) {
   const detail = useCase(caseId)
   const kase = detail.data
+  const drawer = useOrderDrawer()
+  const elsewhere = kase !== undefined && kase.order.id !== order.id
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se pasa una vez, al saber del caso.
+  useEffect(() => {
+    if (kase && elsewhere) drawer.switchTo(kase.order.id, action, { caso: kase.id })
+  }, [elsewhere])
+  const opened = useRef<CaseToDo | null | undefined>(undefined)
+  const [finished, setFinished] = useState(false)
   if (detail.isError)
     return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
-  if (!kase) return <LoadingState message="Cargando el cambio o la devolución…" />
-  if (kase.toDo?.kind !== action)
+  if (!kase || elsewhere) return <LoadingState message="Cargando el cambio o la devolución…" />
+  if (finished) return <CaseFollow kase={kase} order={order} />
+  if (opened.current === undefined) opened.current = kase.toDo?.kind === action ? kase.toDo : null
+  const toDo = opened.current
+  if (!toDo)
     return (
       <p className="text-sm text-muted-foreground">
         Esto ya no te toca: {kase.stage.charAt(0).toLowerCase()}
         {kase.stage.slice(1)}.
       </p>
     )
-  switch (action) {
+  const done = () => setFinished(true)
+  switch (toDo.kind) {
     case "aprobar":
-      return <Approve kase={kase} />
+      return <Approve kase={kase} onDone={done} />
     case "decidir":
-      return <Decide kase={kase} />
+      return <Decide kase={kase} onDone={done} />
     case "recibir":
       return <Receive kase={kase} />
     case "revisar":
       return <Review kase={kase} />
     case "devolver":
-      return <Refund kase={kase} order={order} />
+      return <Refund kase={kase} order={order} toDo={toDo} onDone={done} />
   }
 }
 
@@ -457,9 +439,8 @@ function Problems({ kase }: { kase: ReturnCase }) {
  * Aprobar lo que Sofi dejó listo (o lo que se pidió desde el pedido), con el día del recojo: sale el
  * pedido del cambio y, si lo recoge el repartidor, lo nuevo va en el mismo viaje.
  */
-function Approve({ kase }: { kase: ReturnCase }) {
+function Approve({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
   const { store } = useStoreContext()
-  const drawer = useInDrawer()
   const today = storeToday(store.timeZone)
   const act = useCaseAction(kase.id)
   const pickup = kase.way === "recojo"
@@ -476,15 +457,15 @@ function Approve({ kase }: { kase: ReturnCase }) {
           ? "Cambio aprobado. Sigue solo."
           : "Devolución aprobada. Sigue sola.",
       )
-      drawer.done()
+      onDone()
     },
   })
   const surface = useFormSurface(form)
-  const values = useStore(form.store, (s) => s.values)
-  const preview = useCaseNoticePreview(kase.id, {
-    action: "aprobar",
-    pickupOn: pickup ? values.pickupOn || null : null,
-  })
+  const pickupOn = useStore(form.store, (s) => s.values.pickupOn)
+  const preview = useNoticePreview(
+    { caso: kase.id },
+    { action: "aprobar", pickupOn: pickup ? pickupOn || null : null },
+  )
   const fault = kase.check?.fault && kase.photos.some((p) => p.kind === "falla")
   const approveLabel = kase.kind === "cambio" ? "Aprobar el cambio" : "Aprobar la devolución"
   const sameTrip = pickup && kase.takes.length > 0
@@ -493,9 +474,7 @@ function Approve({ kase }: { kase: ReturnCase }) {
       {...surface}
       title={approveLabel}
       description={
-        kase.path[0]?.done?.name === "Sofi"
-          ? "Sofi lo dejó listo según tu política. Lo de la política está en el pedido."
-          : "Lo de la política está en el pedido."
+        kase.path[0]?.done?.name === "Sofi" ? "Sofi lo dejó listo según tu política." : undefined
       }
       submitLabel={approveLabel}
     >
@@ -514,15 +493,9 @@ function Approve({ kase }: { kase: ReturnCase }) {
             {() => <DayField today={today} legend="Día del recojo" />}
           </form.AppField>
         ) : null}
-        <NoticeBox
-          on={values.notify}
-          preview={preview}
-          checkbox={
-            <form.AppField name="notify">
-              {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
-            </form.AppField>
-          }
-        />
+        <form.AppField name="notify">
+          {(field) => <NoticeField field={field} preview={preview} />}
+        </form.AppField>
       </FieldGroup>
       <PolicyNote lines={kase.policy} />
     </ActionForm>
@@ -541,9 +514,8 @@ const decideSchema = z.object({
 })
 
 /** Fuera de la política y la clienta insiste: una persona decide, con su motivo escrito. */
-function Decide({ kase }: { kase: ReturnCase }) {
+function Decide({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
   const { store } = useStoreContext()
-  const drawer = useInDrawer()
   const today = storeToday(store.timeZone)
   const act = useCaseAction(kase.id)
   const n = firstName(kase.customer.name)
@@ -568,16 +540,20 @@ function Decide({ kase }: { kase: ReturnCase }) {
         },
       })
       toast.success(yes ? "Excepción aprobada. Sigue solo." : `Listo: no se hace ${theCase(kase)}.`)
-      drawer.done()
+      onDone()
     },
   })
   const surface = useFormSurface(form)
-  const values = useStore(form.store, (s) => s.values)
-  const note = useSettled(values.note.trim())
-  const ask: CaseNoticeAsk | null = values.decision
-    ? { action: "decidir", decision: values.decision, note }
-    : null
-  const preview = useCaseNoticePreview(kase.id, ask)
+  const decision = useStore(form.store, (s) => s.values.decision)
+  const noted = useStore(form.store, (s) => s.values.note.trim() !== "")
+  // El aviso no dice el motivo: con «Sí» basta saber si hay motivo; con «No», nada más.
+  const ask: CaseNoticeAsk | null =
+    decision === "si"
+      ? { action: "decidir", decision, note: noted ? "x" : "" }
+      : decision === "no"
+        ? { action: "decidir", decision }
+        : null
+  const preview = useNoticePreview({ caso: kase.id }, ask)
   const outside = kase.check?.outside?.text
   return (
     <ActionForm
@@ -589,24 +565,15 @@ function Decide({ kase }: { kase: ReturnCase }) {
       ]
         .filter(Boolean)
         .join(" ")}
-      submitLabel={
-        values.decision === "si"
-          ? "Aprobar la excepción"
-          : values.decision === "no"
-            ? "No hacer la excepción"
-            : "Decidir"
-      }
+      submitLabel={decision === "no" ? "No hacer la excepción" : "Aprobar la excepción"}
     >
       <CaseImages kase={kase} />
-      <div className="flex flex-col gap-1.5 rounded-xl border p-3 text-sm">
-        <b>Lo que pidió</b>
-        {kase.card ? <span>{kase.card}</span> : null}
-        {kase.said ? (
-          <span className="rounded-lg bg-muted px-3 py-2 text-[13px] [overflow-wrap:anywhere]">
-            «{kase.said}»
-          </span>
-        ) : null}
-      </div>
+      {kase.card ? (
+        <div className="flex flex-col gap-1.5 rounded-xl border p-3 text-sm">
+          <b>Lo que pidió</b>
+          <span>{kase.card}</span>
+        </div>
+      ) : null}
       <FieldGroup>
         <form.AppField name="decision">
           {(field) => (
@@ -636,7 +603,7 @@ function Decide({ kase }: { kase: ReturnCase }) {
               rows={2}
               maxLength={300}
               placeholder={
-                values.decision === "no"
+                decision === "no"
                   ? "Por ejemplo: pasó el plazo y ya tuvo uso"
                   : "Por ejemplo: clienta frecuente; solo las usó en casa"
               }
@@ -644,21 +611,15 @@ function Decide({ kase }: { kase: ReturnCase }) {
             />
           )}
         </form.AppField>
-        {pickup && values.decision === "si" ? (
+        {pickup && decision === "si" ? (
           <form.AppField name="pickupOn">
             {() => <DayField today={today} legend="Día del recojo" />}
           </form.AppField>
         ) : null}
-        {values.decision ? (
-          <NoticeBox
-            on={values.notify}
-            preview={preview}
-            checkbox={
-              <form.AppField name="notify">
-                {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
-              </form.AppField>
-            }
-          />
+        {decision ? (
+          <form.AppField name="notify">
+            {(field) => <NoticeField field={field} preview={preview} />}
+          </form.AppField>
         ) : null}
       </FieldGroup>
       <PolicyNote lines={kase.policy} />
@@ -708,8 +669,7 @@ function Receive({ kase }: { kase: ReturnCase }) {
     },
   })
   const surface = useFormSurface(form)
-  const values = useStore(form.store, (s) => s.values)
-  const preview = useCaseNoticePreview(kase.id, { action: "recibido" })
+  const preview = useNoticePreview({ caso: kase.id }, { action: "recibido" })
   return (
     <ActionForm
       {...surface}
@@ -757,15 +717,9 @@ function Receive({ kase }: { kase: ReturnCase }) {
             </field.Control>
           )}
         </form.AppField>
-        <NoticeBox
-          on={values.notify}
-          preview={preview}
-          checkbox={
-            <form.AppField name="notify">
-              {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
-            </form.AppField>
-          }
-        />
+        <form.AppField name="notify">
+          {(field) => <NoticeField field={field} preview={preview} />}
+        </form.AppField>
       </FieldGroup>
       <PolicyNote lines={kase.policy} />
     </ActionForm>
@@ -844,8 +798,7 @@ function Review({ kase }: { kase: ReturnCase }) {
     },
   })
   const surface = useFormSurface(form, { fieldMap: reviewField })
-  const values = useStore(form.store, (s) => s.values)
-  const preview = useCaseNoticePreview(kase.id, { action: "revision" })
+  const preview = useNoticePreview({ caso: kase.id }, { action: "revision" })
   const many = kase.returns.length > 1
   return (
     <ActionForm
@@ -919,15 +872,9 @@ function Review({ kase }: { kase: ReturnCase }) {
           }
         </form.AppField>
         <p className="rounded-xl bg-muted px-3 py-2 text-sm">{afterReviewText(kase, m)}</p>
-        <NoticeBox
-          on={values.notify}
-          preview={preview}
-          checkbox={
-            <form.AppField name="notify">
-              {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
-            </form.AppField>
-          }
-        />
+        <form.AppField name="notify">
+          {(field) => <NoticeField field={field} preview={preview} />}
+        </form.AppField>
       </FieldGroup>
       <PolicyNote lines={kase.policy} />
     </ActionForm>
@@ -940,25 +887,28 @@ function Review({ kase }: { kase: ReturnCase }) {
  * queda en duda: «Ya salió» si en su panel se ve que salió, o «Pedirla otra vez» con la misma clave
  * (no devuelve dos veces).
  */
-function Refund({ kase, order }: { kase: ReturnCase; order: OrderDetail }) {
+function Refund({
+  kase,
+  order,
+  toDo,
+  onDone,
+}: {
+  kase: ReturnCase
+  order: OrderDetail
+  toDo: Extract<CaseToDo, { kind: "devolver" }>
+  onDone: () => void
+}) {
   const { store } = useStoreContext()
-  const drawer = useInDrawer()
   const act = useCaseAction(kase.id)
   const m = (cents: number) => money(cents, store.currency)
   const n = firstName(kase.customer.name)
-  const toDo = kase.toDo?.kind === "devolver" ? kase.toDo : null
-  const via = toDo?.viaPasarela ? "pasarela" : "medio"
-  const attempt = kase.refund?.attempt ?? null
-  const cents = kase.refund?.cents ?? kase.check?.moneyCents ?? order.balance.overCents
+  const via = toDo.viaPasarela ? "pasarela" : "medio"
+  const refund = kase.refund
+  const attempt = refund?.attempt ?? null
+  const cents = refund?.cents ?? kase.check?.moneyCents ?? order.balance.overCents
   // «Pedirla otra vez» (en duda): no es «Ya salió».
   const again = useRef(false)
-  const lists = useQuery({
-    queryKey: ["pagos-y-entregas", store.id],
-    queryFn: () => api<{ payments: PaymentMethod[] }>(`/api/tiendas/${store.id}/pagos-y-entregas`),
-    enabled: via === "medio",
-  })
-  const methods = (lists.data?.payments ?? []).filter((x) => x.isActive && x.collection !== "link")
-  const proposed = methods.find((x) => x.name === kase.paymentName) ?? methods[0]
+  const { methods, proposed, isPending } = usePaymentMethodsFor(kase, "devolver")
   const form = useAppForm({
     defaultValues: { methodId: "", notify: true },
     validators: { onSubmit: z.object({ methodId: z.string(), notify: z.boolean() }) },
@@ -979,16 +929,16 @@ function Refund({ kase, order }: { kase: ReturnCase; order: OrderDetail }) {
       if (left) toast.warning(refundText(left, m))
       else {
         toast.success(`Listo: ${m(cents)} devueltos a ${n}.`)
-        drawer.done()
+        onDone()
       }
     },
   })
   const surface = useFormSurface(form)
-  const values = useStore(form.store, (s) => s.values)
+  const methodId = useStore(form.store, (s) => s.values.methodId)
   // El medio elegido (o el que se propone): el mismo en la frase de arriba y en el aviso.
-  const chosen = methods.find((x) => x.id === values.methodId) ?? proposed
-  const preview = useCaseNoticePreview(
-    kase.id,
+  const chosen = methods.find((x) => x.id === methodId) ?? proposed
+  const preview = useNoticePreview(
+    { caso: kase.id },
     via === "medio"
       ? { action: "devolver", via, methodId: chosen?.id ?? null }
       : { action: "devolver", via },
@@ -996,17 +946,17 @@ function Refund({ kase, order }: { kase: ReturnCase; order: OrderDetail }) {
   const say =
     via === "medio"
       ? `Devuélvele ${m(cents)} a ${n} por ${chosen?.name ?? kase.paymentName} desde tu app y toca «Ya lo devolví».`
-      : attempt
-        ? refundText(kase.refund ?? { attempt, note: null, cents }, m)
+      : refund
+        ? refundText(refund, m)
         : `Al aprobarla, la pasarela le devuelve ${m(cents)} a ${n} por el mismo medio con que pagó. Puede tardar unos días en verse.`
   return (
     <ActionForm
       {...surface}
-      title={toDo?.label ?? "Devolver el dinero"}
+      title={toDo.label}
       description={`Lo que volvió ya se revisó. Son ${m(cents)}.`}
-      submitLabel={attempt === "en_duda" ? "Ya salió" : (toDo?.label ?? "Ya lo devolví")}
+      submitLabel={attempt === "en_duda" ? "Ya salió" : toDo.label}
       submitDisabled={attempt === "enviando"}
-      isLoading={via === "medio" && lists.isPending}
+      isLoading={via === "medio" && isPending}
       secondaryAction={
         attempt === "en_duda"
           ? {
@@ -1027,8 +977,8 @@ function Refund({ kase, order }: { kase: ReturnCase; order: OrderDetail }) {
         )}
       >
         {say}
-        {attempt === "en_duda" && kase.refund?.note ? (
-          <span className="mt-1 block text-muted-foreground">{kase.refund.note}</span>
+        {attempt === "en_duda" && refund?.note ? (
+          <span className="mt-1 block text-muted-foreground">{refund.note}</span>
         ) : null}
       </p>
       <FieldGroup>
@@ -1043,15 +993,9 @@ function Refund({ kase, order }: { kase: ReturnCase; order: OrderDetail }) {
             )}
           </form.AppField>
         ) : null}
-        <NoticeBox
-          on={values.notify}
-          preview={preview}
-          checkbox={
-            <form.AppField name="notify">
-              {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
-            </form.AppField>
-          }
-        />
+        <form.AppField name="notify">
+          {(field) => <NoticeField field={field} preview={preview} />}
+        </form.AppField>
       </FieldGroup>
       <PolicyNote lines={kase.policy} />
     </ActionForm>
@@ -1169,7 +1113,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
           toast.error("La foto de la falla no se subió. Lo demás quedó anotado.")
         }
       queryClient.setQueryData(CASE_KEY(store.id, kase.id), kase)
-      void refreshAfterCase(queryClient, store.id)
+      void refreshOrderViews(queryClient, store.id, [order.id])
       toast.success(value.kind === "cambio" ? "Cambio pedido." : "Devolución pedida.")
       const next = kase.toDo
       if (next?.kind === "aprobar" || next?.kind === "decidir")
@@ -1181,23 +1125,22 @@ export function RequestCase({ order }: { order: OrderDetail }) {
   const surface = useFormSurface(form, {
     fieldMap: (key) => requestField(form.state.values, key),
   })
-  const ready =
-    values.back.some((b) => b.checked) &&
-    values.motive !== "" &&
-    (values.kind === "devolucion" || values.takes.some((t) => t.variantId))
-  const body = ready ? requestBody({ ...values, motive: values.motive as CaseMotive }) : null
-  const key = JSON.stringify(body)
-  const settled = useSettled(key, 300)
+  const ready = missingOf(values).length === 0
+  // Lo que dijo y desde dónde manda no cambian la evaluación: no van en la vista previa.
+  const body = ready
+    ? previewBody(requestBody({ ...values, motive: values.motive as CaseMotive }))
+    : null
+  const settled = useSettled(body, 300)
   const preview = useQuery({
-    queryKey: ["vuelta-vista", store.id, order.id, settled],
+    queryKey: ["vuelta-vista", store.id, order.id, settled.value],
     queryFn: async () =>
       (
         await api<{ preview: CasePreview }>(
           `/api/tiendas/${store.id}/pedidos/${order.id}/vueltas/vista`,
-          { method: "POST", body: JSON.parse(settled) },
+          { method: "POST", body: settled.value },
         )
       ).preview,
-    enabled: ready && settled === key,
+    enabled: ready && settled.settled,
     placeholderData: keepPreviousData,
   })
   const shown = ready ? preview.data : undefined
@@ -1471,7 +1414,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
           </p>
         ) : previewError ? (
           <p className="text-warning">{previewError}</p>
-        ) : !shown || settled !== key ? (
+        ) : !shown || !settled.settled ? (
           <p className="text-muted-foreground">Revisando con tu política…</p>
         ) : (
           <>
@@ -1497,5 +1440,92 @@ export function RequestCase({ order }: { order: OrderDetail }) {
       </section>
       {shown?.policy.length ? <PolicyNote lines={shown.policy} /> : null}
     </ActionForm>
+  )
+}
+
+/* ------------------------------------------------------------------------- lo que sigue */
+
+/** Lo que sigue con el caso del pedido, en el cajón sin nada que hacer. */
+export function CaseFollowOf({ caseId, order }: { caseId: string; order: OrderDetail }) {
+  const detail = useCase(caseId)
+  if (detail.isError)
+    return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
+  if (!detail.data) return <LoadingState message="Cargando el cambio o la devolución…" />
+  return <CaseFollow kase={detail.data} order={order} />
+}
+
+/**
+ * Lo que sigue con el caso cuando no le toca nada a quien lo mira (y al terminar de aprobar, decidir
+ * o devolver): qué pasa ahora y quién lo mueve, lo que ya se hizo con quién y cuándo, el dinero
+ * devuelto y por qué medio, si quedó el aviso de Sofi (sin enviar) o no, y sus fotos.
+ */
+export function CaseFollow({ kase, order }: { kase: ReturnCase; order: OrderDetail }) {
+  const { store } = useStoreContext()
+  const m = (cents: number) => money(cents, store.currency)
+  const n = firstName(kase.customer.name)
+  const at = (iso: string) => stamp(iso, store.timeZone)
+  // El dinero devuelto vive en el pedido del cambio o de la devolución.
+  const exchange = useOrder(kase.exchange?.id ?? "", { enabled: Boolean(kase.exchange) }).data
+  const now = kase.path.find((p) => p.status === "ahora")
+  const last = kase.path.findLast((p) => p.done)
+  // El aviso del último paso del caso, si quedó: va después de ese paso en la historia del entregado.
+  const steps = order.id === kase.order.id ? order.events : []
+  const lastStep = steps.findLastIndex(
+    (e) => e.action === "vuelta" && (e.detail as { caso?: string }).caso === kase.id,
+  )
+  const notice =
+    lastStep >= 0
+      ? steps
+          .slice(lastStep + 1)
+          .find((e) => e.action === "aviso" && (e.detail as { tipo?: string }).tipo === "vuelta")
+      : undefined
+  return (
+    <section aria-label="Lo que sigue" className="flex flex-col gap-4">
+      <h3 className="font-heading text-base font-semibold">
+        {kase.state === "cerrado"
+          ? `${kase.kind === "cambio" ? "El cambio" : "La devolución"} terminó`
+          : kase.state === "rechazado"
+            ? "No se hizo"
+            : "Lo que sigue"}
+      </h3>
+      <DetailList columns={1} className="rounded-xl border p-3">
+        {now?.next ? (
+          <DetailField label={`Ahora · ${now.label}`}>
+            {now.next.name} · {now.next.when}
+          </DetailField>
+        ) : null}
+        {last?.done ? (
+          <DetailField label={last.label}>
+            {[last.done.name, at(last.done.at), last.done.text].filter(Boolean).join(" · ")}
+          </DetailField>
+        ) : null}
+        {exchange?.refunds.map((r) => (
+          <DetailField key={r.id} label={r.status === "en_curso" ? "Devolviendo" : "Devuelto"}>
+            {[
+              `${m(r.amountCents)} por ${r.methodName}`,
+              r.createdByName,
+              r.status === "hecha" ? at(r.createdAt) : "la pasarela todavía no responde",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </DetailField>
+        ))}
+        {kase.credit ? (
+          <DetailField label="A su favor">
+            {m(kase.credit.cents)} para su próxima compra
+          </DetailField>
+        ) : null}
+        {kase.refund ? (
+          <DetailField label="El dinero">{refundText(kase.refund, m)}</DetailField>
+        ) : null}
+        <DetailField label={`Aviso a ${n}`}>
+          {notice
+            ? `«${String((notice.detail as { texto?: string }).texto ?? "")}» · sin enviar: WhatsApp todavía no está conectado`
+            : `No se le avisó a ${n}.`}
+        </DetailField>
+      </DetailList>
+      <CaseImages kase={kase} recojo />
+      <PolicyNote lines={kase.policy} />
+    </section>
   )
 }

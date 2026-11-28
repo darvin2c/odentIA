@@ -21,7 +21,7 @@ import {
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, Trash2 } from "lucide-react"
 import { useId } from "react"
 import { z } from "zod"
@@ -118,6 +118,55 @@ export function useDeliveryOptions() {
 }
 
 /**
+ * Los medios de la tienda para un pago o para devolver dinero, con el del pedido primero (por su id,
+ * como el servidor): `comprobante`, `al_recibir`… los de esa forma (el del pedido aunque se haya
+ * apagado); `devolver`, los encendidos con que se devuelve a mano (no el link). El servidor los
+ * vuelve a comprobar.
+ */
+export function usePaymentMethodsFor(
+  own: { paymentMethodId: string | null; paymentName: string },
+  use: PaymentMethod["collection"] | "devolver",
+) {
+  const { payments, isPending } = useDeliveryOptions()
+  // El del pedido, por su id; uno de antes, sin id, por su nombre.
+  const isOwn = (m: PaymentMethod) =>
+    own.paymentMethodId ? m.id === own.paymentMethodId : m.name === own.paymentName
+  const usable = payments.filter((m) =>
+    use === "devolver"
+      ? m.isActive && m.collection !== "link"
+      : m.collection === use && (m.isActive || isOwn(m)),
+  )
+  const mine = usable.find(isOwn)
+  const methods = mine ? [mine, ...usable.filter((m) => m !== mine)] : usable
+  return { methods, proposed: methods[0], isPending }
+}
+
+/**
+ * Lo que cambia una operación de un pedido, de su cambio o de un reclamo: esos pedidos (sin
+ * `orderIds`, todos los que estén en pantalla), Pedidos, Despachos y su número en el menú, Inicio y
+ * Caja. Todos dicen lo mismo.
+ */
+export function refreshOrderViews(
+  queryClient: QueryClient,
+  storeId: string,
+  orderIds?: (string | null | undefined)[],
+) {
+  const orders = orderIds
+    ? orderIds.filter((id): id is string => Boolean(id)).map((id) => ["pedido", storeId, id])
+    : [["pedido", storeId]]
+  return Promise.all(
+    [
+      ...orders,
+      ["pedidos", storeId],
+      DISPATCH_KEY(storeId),
+      ["despachos-resumen", storeId],
+      HOME_KEY(storeId),
+      CASH_KEY(storeId),
+    ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+  )
+}
+
+/**
  * Una operación de la entrega. Al terminar se ponen al día el pedido, Pedidos, Despachos, su número
  * en el menú y Caja: todos dicen lo mismo.
  */
@@ -143,12 +192,7 @@ export function useDeliveryAction(orderId: string, onDone?: () => void) {
       queryClient.setQueryData(["pedido", store.id, orderId], data.order)
       await Promise.all([
         // Lo que devuelve una operación no trae lo que le toca a quien mira: se vuelve a pedir.
-        queryClient.invalidateQueries({ queryKey: ["pedido", store.id, orderId] }),
-        queryClient.invalidateQueries({ queryKey: ["pedidos", store.id] }),
-        queryClient.invalidateQueries({ queryKey: DISPATCH_KEY(store.id) }),
-        queryClient.invalidateQueries({ queryKey: ["despachos-resumen", store.id] }),
-        queryClient.invalidateQueries({ queryKey: CASH_KEY(store.id) }),
-        queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
+        refreshOrderViews(queryClient, store.id, [orderId]),
         queryClient.invalidateQueries({ queryKey: ["pagos-y-entregas", store.id] }),
       ])
       if (vars.done) toast.success(vars.done)
@@ -221,6 +265,7 @@ function DayButtons({
       <Button
         type="button"
         size="sm"
+        className="touch:min-h-11"
         variant={value === today ? "default" : "outline"}
         aria-pressed={value === today}
         onClick={() => onChange(today)}
@@ -230,6 +275,7 @@ function DayButtons({
       <Button
         type="button"
         size="sm"
+        className="touch:min-h-11"
         variant={value === tomorrow ? "default" : "outline"}
         aria-pressed={value === tomorrow}
         onClick={() => onChange(tomorrow)}
@@ -243,7 +289,7 @@ function DayButtons({
         aria-label="Otro día"
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
-        className="min-w-44"
+        className="min-w-44 touch:min-h-11"
       />
     </div>
   )
@@ -996,7 +1042,7 @@ function MoveDialog({
   const slot = slotOf(values.slot, options)
   const moved = values.day !== target.deliverOn || slotKey(slot) !== slotKey(target.slot)
   const preview = useNoticePreview(
-    target.id,
+    { pedido: target.id },
     moved
       ? {
           tipo: "pasar",

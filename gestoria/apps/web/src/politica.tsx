@@ -418,8 +418,10 @@ function SofiSays({
         Así lo dice Sofi
       </h2>
       <p className="text-sm text-muted-foreground">
-        Tres ejemplos. Cambia algo a la izquierda y mira cómo cambia lo que dice Sofi y si el caso
-        queda dentro o fuera de tu política.
+        {/* El formulario va a la izquierda en dos columnas, y arriba cuando se apilan. */}
+        Tres ejemplos. Cambia algo <span className="@4xl:hidden lg:hidden">arriba</span>
+        <span className="hidden @4xl:inline lg:inline">a la izquierda</span> y mira cómo cambia lo
+        que dice Sofi y si el caso queda dentro o fuera de tu política.
       </p>
       <ul className="flex flex-col gap-4">
         {examples.map((example) => (

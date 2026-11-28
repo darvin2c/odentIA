@@ -1,5 +1,7 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import type { CheckboxFieldProps } from "@odentia/ui-patterns"
+import { keepPreviousData, type UseQueryResult, useQuery } from "@tanstack/react-query"
 import { MessageCircle } from "lucide-react"
+import type { ReactNode } from "react"
 import { api } from "../lib/api"
 import { useStoreContext } from "../tiendas"
 
@@ -25,22 +27,6 @@ export interface NoticePreview {
   pendingCents: number
 }
 
-/** El texto del aviso para lo elegido, sin guardar nada. */
-export function useNoticePreview(orderId: string, ask: NoticeAsk | null) {
-  const { store } = useStoreContext()
-  return useQuery({
-    queryKey: ["aviso", store.id, orderId, ask],
-    queryFn: () =>
-      api<NoticePreview>(`/api/tiendas/${store.id}/pedidos/${orderId}/aviso`, {
-        method: "POST",
-        body: ask,
-      }),
-    enabled: ask !== null,
-    placeholderData: keepPreviousData,
-    staleTime: 30_000,
-  })
-}
-
 /** Lo que se va a hacer con un cambio o una devolución, para el texto de su aviso. */
 export interface CaseNoticeAsk {
   action: "aprobar" | "decidir" | "recibido" | "revision" | "devolver"
@@ -53,15 +39,28 @@ export interface CaseNoticeAsk {
 }
 
 /**
- * El texto del aviso de un paso del cambio o la devolución, sin guardar nada: lo arma el servidor
- * con la misma función que lo escribe (`POST …/vueltas/:caseId/aviso`).
+ * El texto del aviso para lo elegido, sin guardar nada: el de un pedido (`…/pedidos/:id/aviso`) o el
+ * de un paso de su cambio o devolución (`…/vueltas/:id/aviso`). Lo arma el servidor con la misma
+ * función que lo escribe.
  */
-export function useCaseNoticePreview(caseId: string, ask: CaseNoticeAsk | null) {
+export function useNoticePreview(
+  of: { pedido: string },
+  ask: NoticeAsk | null,
+): UseQueryResult<NoticePreview>
+export function useNoticePreview(
+  of: { caso: string },
+  ask: CaseNoticeAsk | null,
+): UseQueryResult<{ text: string | null }>
+export function useNoticePreview(
+  of: { pedido: string } | { caso: string },
+  ask: NoticeAsk | CaseNoticeAsk | null,
+) {
   const { store } = useStoreContext()
+  const path = "pedido" in of ? `pedidos/${of.pedido}` : `vueltas/${of.caso}`
   return useQuery({
-    queryKey: ["aviso-vuelta", store.id, caseId, ask],
+    queryKey: ["aviso", store.id, path, ask],
     queryFn: () =>
-      api<{ text: string | null }>(`/api/tiendas/${store.id}/vueltas/${caseId}/aviso`, {
+      api<NoticePreview | { text: string | null }>(`/api/tiendas/${store.id}/${path}/aviso`, {
         method: "POST",
         body: ask,
       }),
@@ -69,6 +68,35 @@ export function useCaseNoticePreview(caseId: string, ask: CaseNoticeAsk | null) 
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   })
+}
+
+/**
+ * «Que Sofi le avise» entero, dentro de `form.AppField name="notify"`: la casilla común marcada y,
+ * debajo, el texto del aviso cuando llega el de lo último elegido (mientras, «Armando el aviso…»).
+ * Lee la casilla de su campo: quien la usa no se suscribe a todo el formulario.
+ */
+export function NoticeField({
+  field,
+  preview,
+}: {
+  field: {
+    state: { value: boolean }
+    CheckboxField: (props: CheckboxFieldProps) => ReactNode
+  }
+  preview: Pick<UseQueryResult<{ text: string | null }>, "data" | "isPlaceholderData" | "isError">
+}) {
+  const ready = preview.data && !preview.isPlaceholderData ? preview.data : undefined
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border p-3">
+      <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />
+      <NoticeText
+        on={field.state.value}
+        text={ready?.text}
+        loading={!ready && !preview.isError}
+        failed={preview.isError}
+      />
+    </div>
+  )
 }
 
 /**

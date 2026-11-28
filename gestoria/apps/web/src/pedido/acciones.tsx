@@ -1,21 +1,15 @@
 import { Button, FieldGroup, Input, toast } from "@odentia/ui"
 import { LoadingState, useAppForm, useFormSurface } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Copy } from "lucide-react"
 import { z } from "zod"
 import { MoneyInput } from "../campos"
-import { DeliveryStepForm, useDeliveryAction } from "../entregas"
+import { DeliveryStepForm, useDeliveryAction, usePaymentMethodsFor } from "../entregas"
 import { api } from "../lib/api"
 import type { OrderDetail } from "../lib/pedidos"
 import type { OrderAction } from "../lib/tetoca"
-import {
-  type DeliveryMethod,
-  money,
-  moneyInput,
-  type PaymentMethod,
-  readMoney,
-} from "../lib/tienda"
+import { money, moneyInput, readMoney } from "../lib/tienda"
 import { NewOrderSheet } from "../pedidos"
 import { ImageFileField, Photo, ReceiptImage, shrinkPhoto } from "../piezas"
 import { useStoreContext } from "../tiendas"
@@ -331,29 +325,6 @@ function Undo({ order, paymentId }: { order: OrderDetail; paymentId?: string }) 
 
 /* --------------------------------------------------------------------- anotar un pago */
 
-/**
- * Los medios de la tienda con que se puede anotar un pago de una forma (una captura, o en la
- * puerta), con el del pedido primero. El servidor los vuelve a comprobar.
- */
-function useMethodsFor(order: OrderDetail, collection: PaymentMethod["collection"]) {
-  const { store } = useStoreContext()
-  const lists = useQuery({
-    queryKey: ["pagos-y-entregas", store.id],
-    queryFn: () =>
-      api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
-      ),
-  })
-  const methods = (lists.data?.payments ?? []).filter(
-    (m) => m.collection === collection && (m.isActive || m.name === order.paymentName),
-  )
-  const own = methods.find((m) => m.name === order.paymentName)
-  return {
-    methods: own ? [own, ...methods.filter((m) => m !== own)] : methods,
-    isPending: lists.isPending,
-  }
-}
-
 /** «Anotar una captura»: lo que se ve en ella. Queda por confirmar hasta que alguien la revise. */
 function Receipt({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
@@ -361,7 +332,7 @@ function Receipt({ order }: { order: OrderDetail }) {
   const drawer = useInDrawer()
   const queryClient = useQueryClient()
   const due = order.balance.dueCents
-  const { methods, isPending } = useMethodsFor(order, "comprobante")
+  const { methods, isPending } = usePaymentMethodsFor(order, "comprobante")
   const save = useDeliveryAction(order.id)
   const form = useAppForm({
     defaultValues: {
@@ -554,16 +525,9 @@ function RefundOrder({ order }: { order: OrderDetail }) {
   const cur = store.currency
   const drawer = useInDrawer()
   const over = order.balance.overCents
-  const lists = useQuery({
-    queryKey: ["pagos-y-entregas", store.id],
-    queryFn: () =>
-      api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
-      ),
-  })
-  const methods = (lists.data?.payments ?? []).filter((m) => m.isActive && m.collection !== "link")
   // Sin elegir, el del pedido o el primero: el mismo que se anota.
-  const proposed = methods.find((m) => m.name === order.paymentName)?.id || methods[0]?.id || ""
+  const { methods, proposed: own, isPending } = usePaymentMethodsFor(order, "devolver")
+  const proposed = own?.id ?? ""
   const action = useDeliveryAction(order.id, drawer.done)
   const form = useAppForm({
     defaultValues: { amount: moneyInput(over, cur), methodId: "" },
@@ -592,7 +556,7 @@ function RefundOrder({ order }: { order: OrderDetail }) {
   return (
     <ActionForm
       {...surface}
-      isLoading={lists.isPending}
+      isLoading={isPending}
       title="Anotar la devolución"
       description={`gestorIA no mueve el dinero: anota lo que devolviste${chosenName ? ` desde tu app de ${chosenName}` : ""}. Queda con tu nombre.`}
       submitLabel="Anotar la devolución"

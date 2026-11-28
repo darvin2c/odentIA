@@ -1,5 +1,6 @@
 import { firstName } from "./inicio"
 import { dayName, type OrderState } from "./pedidos"
+import { shortDate } from "./perfil"
 import type { NotExchanged } from "./politica"
 
 /**
@@ -133,6 +134,8 @@ export interface ReturnCase {
   } | null
   /** El medio con que se pagó el entregado («Yape», «Link de pago»). */
   paymentName: string
+  /** Ese medio, por su id: el que se propone al devolver, como el servidor. */
+  paymentMethodId: string | null
 }
 
 /** Lo que se envía para pedir un cambio o una devolución (y para su vista previa). */
@@ -255,16 +258,6 @@ export function caseName(kase: Pick<ReturnCase, "title" | "kind" | "order">): st
 
 const sentence = (text: string) => (/[.!?…»]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`)
 
-/** «12 may. 2027», del día de un vencimiento. */
-function dateText(iso: string): string {
-  return new Intl.DateTimeFormat("es-PE", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(Date.parse(`${iso.slice(0, 10)}T12:00:00Z`))
-}
-
 /** Cómo vuelve, en una frase: quién lo recoge y cuándo, o por dónde llega. */
 export function wayText(kase: ReturnCase, today: string): string {
   const n = firstName(kase.customer.name)
@@ -306,6 +299,7 @@ export function caseRows(
   kase: ReturnCase,
   money: (cents: number) => string,
   today: string,
+  timeZone: string,
 ): [string, string][] {
   const n = firstName(kase.customer.name)
   const check = kase.check
@@ -392,7 +386,7 @@ export function caseRows(
   if (kase.credit)
     rows.push([
       "Saldo a favor",
-      `${money(kase.credit.cents)} para su próxima compra${kase.credit.expiresAt ? `, hasta el ${dateText(kase.credit.expiresAt)}` : ""}`,
+      `${money(kase.credit.cents)} para su próxima compra${kase.credit.expiresAt ? `, hasta el ${shortDate(kase.credit.expiresAt, timeZone, today)}` : ""}`,
     ])
   if (kase.refund) rows.push(["El dinero", refundText(kase.refund, money)])
   return rows
@@ -407,6 +401,15 @@ export function afterReviewText(kase: ReturnCase, money: (cents: number) => stri
   if (check.money === "saldo")
     return `gestorIA deja ${m} a favor de ${n}: se descuenta solo en su próxima compra.`
   return `Después toca devolverle ${m} por ${kase.paymentName}.`
+}
+
+/**
+ * Lo que cambia la vista previa de «Pedir…»: el mismo cuerpo, sin lo que dijo la clienta ni desde
+ * dónde manda por agencia, que no cambian la evaluación (así no se vuelve a pedir al escribirlos).
+ */
+export function previewBody(body: CaseRequest): Omit<CaseRequest, "said" | "agencyCity"> {
+  const { said: _said, agencyCity: _city, ...rest } = body
+  return rest
 }
 
 /** El cuerpo de «Pedir…» y de su vista previa, sin campos vacíos. */

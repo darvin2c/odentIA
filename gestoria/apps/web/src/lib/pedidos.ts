@@ -264,6 +264,8 @@ export interface OrderDetail {
   deliveryListCents: number
   deliveryCents: number
   deliveryFreeByPolicy: boolean
+  /** El medio de la tienda con que se cobra (por su id): el que se propone al devolver. */
+  paymentMethodId: string | null
   paymentName: string
   paymentCollection: PaymentCollection
   paymentDetails: string

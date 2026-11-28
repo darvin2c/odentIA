@@ -42,7 +42,7 @@ function Expandable({
       )}
     >
       {children}
-      <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-foreground/70 px-2 py-0.5 text-xs font-medium text-background">
+      <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-foreground/70 px-2 py-0.5 text-xs font-medium text-background touch:min-h-11 touch:px-3">
         <Maximize2 aria-hidden className="size-3" />
         Ampliar
       </span>

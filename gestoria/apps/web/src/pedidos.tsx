@@ -76,6 +76,7 @@ import {
 } from "./lib/pedidos"
 import { type OrderAction, taskOf } from "./lib/tetoca"
 import { type DeliveryMethod, money, moneyInput, type PaymentMethod, readMoney } from "./lib/tienda"
+import { caseOpen } from "./lib/vueltas"
 import { NOTICE_HELP, NOTICE_LABEL, NoticeText } from "./pedido/aviso"
 import { useOrder, useOrderDrawer } from "./pedido/cajon"
 import { Row } from "./pedido/partes"
@@ -183,7 +184,7 @@ function Charge({ order }: { order: OrderRow }) {
  */
 function Stage({ order }: { order: OrderRow }) {
   const kase = order.returnCase
-  return kase && kase.state !== "cerrado" && kase.state !== "rechazado" ? (
+  return kase && caseOpen(kase.state) ? (
     <CaseBadge stage={kase.stage} state={kase.state} />
   ) : (
     <StepBadge step={order.step} />
@@ -200,7 +201,7 @@ function TaskButton({ order, row }: { order: OrderRow; row?: boolean }) {
   const button = (
     <Button
       size={row ? "default" : "sm"}
-      className={cn("shrink-0 whitespace-nowrap", row && "min-h-11")}
+      className={cn("shrink-0 whitespace-nowrap touch:min-h-11", row && "min-h-11")}
       aria-label={`${task.button}: ${order.customerName}, pedido ${order.number}`}
       onClick={(event) => {
         event.stopPropagation()

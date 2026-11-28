@@ -34,7 +34,7 @@ import {
 } from "../lib/pedidos"
 import { followText, taskOf } from "../lib/tetoca"
 import { money } from "../lib/tienda"
-import { caseEventText } from "../lib/vueltas"
+import { caseEventText, caseOpen } from "../lib/vueltas"
 import { agencySite } from "../lib/zonas"
 import { Photo, ReceiptImage, StepBadge } from "../piezas"
 import { useStoreContext } from "../tiendas"
@@ -377,15 +377,16 @@ function Returns({ order }: { order: OrderDetail }) {
 /* ------------------------------------------------------------------ el saldo y los pagos */
 
 /**
- * Si se puede anotar dinero devuelto de lo que sobra («Anotar la devolución»): un pedido sin
- * cambio ni devolución con la política (un pago doble, un cambio de antes), sin otra devolución en
- * curso, para quien confirma pagos. Lo de un caso se devuelve en su caso.
+ * Si se puede anotar dinero devuelto de lo que sobra («Anotar la devolución»): un pedido que no es
+ * el de un cambio o una devolución abiertos (un pago doble, un cambio de antes o ya terminado), sin
+ * otra devolución en curso, para quien confirma pagos. Lo de un caso abierto se devuelve en su caso,
+ * como dice el servidor.
  */
 export function refundable(order: OrderDetail, can: (permission: string) => boolean): boolean {
   return (
     order.state !== "anulado" &&
     order.balance.overCents > 0 &&
-    !(order.exchangeOf && order.cases.length > 0) &&
+    !(order.exchangeOf && order.cases.some((c) => caseOpen(c.state))) &&
     !order.refunds.some((r) => r.status === "en_curso") &&
     can("pagos.confirmar")
   )

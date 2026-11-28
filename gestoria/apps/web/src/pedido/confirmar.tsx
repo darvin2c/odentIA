@@ -10,13 +10,7 @@ import type { OrderDetail } from "../lib/pedidos"
 import { money, moneyInput, readMoney } from "../lib/tienda"
 import { ReceiptImage } from "../piezas"
 import { useStoreContext } from "../tiendas"
-import {
-  NOTICE_HELP,
-  NOTICE_LABEL,
-  type NoticePreview,
-  NoticeText,
-  useNoticePreview,
-} from "./aviso"
+import { NoticeField, type NoticePreview, useNoticePreview } from "./aviso"
 import { ActionForm, useInDrawer } from "./cajon"
 
 /**
@@ -256,11 +250,14 @@ function Confirm({
   const values = useStore(form.store, (s) => s.values)
   const typed = readMoney(values.received, cur)
   const received = typed && typed <= payment.amountCents ? typed : payment.amountCents
-  const preview = useNoticePreview(order.id, {
-    tipo: "confirmar",
-    paymentId: payment.id,
-    receivedCents: received,
-  })
+  const preview = useNoticePreview(
+    { pedido: order.id },
+    {
+      tipo: "confirmar",
+      paymentId: payment.id,
+      receivedCents: received,
+    },
+  )
   // Mientras llega la respuesta de lo último escrito, no se dice nada de lo que pasaría.
   const after = preview.data && !preview.isPlaceholderData ? preview.data : undefined
   const rest = after?.rest
@@ -307,17 +304,9 @@ function Confirm({
             )}
           </form.AppField>
         )}
-        <div className="flex flex-col gap-2 rounded-xl border p-3">
-          <form.AppField name="notify">
-            {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
-          </form.AppField>
-          <NoticeText
-            on={values.notify}
-            text={after?.text}
-            loading={!after && !preview.isError}
-            failed={preview.isError}
-          />
-        </div>
+        <form.AppField name="notify">
+          {(field) => <NoticeField field={field} preview={preview} />}
+        </form.AppField>
       </FieldGroup>
     </ActionForm>
   )
@@ -365,7 +354,10 @@ function Mismatch({
   })
   const surface = useFormSurface(form, { fieldMap: { reason: "other" } })
   const values = useStore(form.store, (s) => s.values)
-  const preview = useNoticePreview(order.id, { tipo: "no_coincide", paymentId: payment.id })
+  const preview = useNoticePreview(
+    { pedido: order.id },
+    { tipo: "no_coincide", paymentId: payment.id },
+  )
   return (
     <ActionForm
       {...surface}
@@ -401,17 +393,9 @@ function Mismatch({
             {(field) => <field.TextField label="Escribe el motivo" maxLength={300} autoFocus />}
           </form.AppField>
         ) : null}
-        <div className="flex flex-col gap-2 rounded-xl border p-3">
-          <form.AppField name="notify">
-            {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
-          </form.AppField>
-          <NoticeText
-            on={values.notify}
-            text={preview.data?.text}
-            loading={preview.isPending}
-            failed={preview.isError}
-          />
-        </div>
+        <form.AppField name="notify">
+          {(field) => <NoticeField field={field} preview={preview} />}
+        </form.AppField>
       </FieldGroup>
     </ActionForm>
   )
