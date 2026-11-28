@@ -193,7 +193,7 @@ async function seedHistory(tx: Db, storeId: string) {
       orderInput.parse({
         channel: "whatsapp",
         deliveryMethodId: reparto,
-        zone: "Surco y Miraflores",
+        zone: "Centro y Lima Moderna",
         paymentMethodId: yape,
         ...rest,
         lines: [{ variantId, quantity: 1, unitCents: unitCents ?? null }],
@@ -396,7 +396,7 @@ async function seedHistory(tx: Db, storeId: string) {
   const quoteKey = JSON.stringify([
     [[mocasin40, 1, null, false]],
     reparto,
-    "Surco y Miraflores",
+    "Centro y Lima Moderna",
     null,
     null,
     15_900,
@@ -461,7 +461,7 @@ async function seedHistory(tx: Db, storeId: string) {
       channel: "whatsapp",
       address: "Av. La Marina 1200, San Miguel",
       deliveryMethodId: reparto,
-      zone: "Surco y Miraflores",
+      zone: "Centro y Lima Moderna",
       paymentMethodId: yape,
       lines: [{ variantId: await variant("Botín de cuero marrón", ["41"]), quantity: 1 }],
     }),
