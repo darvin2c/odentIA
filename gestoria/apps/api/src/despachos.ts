@@ -1,6 +1,7 @@
 import type { Db, DeliveryType, OrderState, PaymentCollection } from "@gestoria/db"
 import { type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
+import { changeOf } from "./al-recibir.js"
 import type { Person } from "./cuenta.js"
 import { addDays, storeClockIn } from "./hora.js"
 import { type OrderStep, stepSql } from "./pasos.js"
@@ -76,6 +77,7 @@ interface Row extends Record<string, unknown> {
   total_cents: number
   payment_name: string
   payment_collection: PaymentCollection
+  pays_with_cents: number | null
   last_action: string | null
   missed_detail: Record<string, unknown> | null
   missed_at: string | null
@@ -96,7 +98,7 @@ export async function dispatchBoard(
       select o.id, o.number, o.state, ${stepSql("o", today)} as step, o.customer_name, o.customer_phone, o.address,
         o.delivery_name, o.delivery_type, o.delivery_zone, o.deliver_on::text as deliver_on,
         o.slot_start, o.slot_end, o.courier_id, o.agency, o.tracking, o.total_cents,
-        o.payment_name, o.payment_collection,
+        o.payment_name, o.payment_collection, o.pays_with_cents,
         last.action as last_action,
         missed.detail as missed_detail, missed.at as missed_at, missed.day as missed_day
       from sale_order o
@@ -186,6 +188,8 @@ export async function dispatchBoard(
           paymentCollection: row.payment_collection,
           /** El saldo único del pedido: «Cobrar» es lo que falta cobrar. */
           balance,
+          /** El vuelto que lleva: con cuánto dijo que paga y el vuelto, del saldo único. */
+          change: changeOf(row.pays_with_cents, balance.dueCents),
           /** «No se entregó»: su motivo y cuándo volvió, si sigue sin salir otra vez. */
           missed:
             (back || missedThatDay) && row.missed_detail

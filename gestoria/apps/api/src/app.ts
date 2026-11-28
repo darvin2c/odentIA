@@ -29,6 +29,12 @@ import {
   supportInput,
 } from "./acuerdo.js"
 import { receiveAdminRequest } from "./acuerdo-pedidos.js"
+import {
+  onDeliveryInput,
+  onDeliveryScreen,
+  previewOnDelivery,
+  saveOnDelivery,
+} from "./al-recibir.js"
 import { collectPendingRests } from "./automatico.js"
 import {
   choicesInput,
@@ -173,6 +179,7 @@ import {
   orderInput,
   orderListQuery,
   packOrder,
+  paysWithInput,
   previewChange,
   quoteInput,
   quoteOrder,
@@ -185,6 +192,7 @@ import {
   reviewPayment,
   sellable,
   sentByYouInput,
+  setPaysWith,
   setShipping,
   shipInput,
   shippingInput,
@@ -980,6 +988,12 @@ export function createApp(deps: AppDeps) {
     const { id, orderId } = c.req.param()
     return c.json({ order: await markMissed(deps.appDb, c.get("person"), id, orderId, input) })
   })
+  // Con cuánto paga en efectivo al recibir (el vuelto), si lo dice después de armar el pedido.
+  app.post("/api/tiendas/:id/pedidos/:orderId/paga-con", async (c) => {
+    const input = await bodyOf(c, paysWithInput)
+    const { id, orderId } = c.req.param()
+    return c.json({ order: await setPaysWith(deps.appDb, c.get("person"), id, orderId, input) })
+  })
   app.post("/api/tiendas/:id/pedidos/:orderId/pasar-a", async (c) => {
     const input = await bodyOf(c, rescheduleInput)
     const { id, orderId } = c.req.param()
@@ -1055,6 +1069,19 @@ export function createApp(deps: AppDeps) {
       "content-security-policy": "default-src 'none'; sandbox",
       "cache-control": "private, max-age=86400",
     })
+  })
+  // La política de pago al recibir (Configuración › Cobros, tablero 12): sus zonas, quién paga el
+  // viaje, lo que dice Sofi con ella mientras se edita, y guardarla.
+  app.get("/api/tiendas/:id/cobros/al-recibir", async (c) =>
+    c.json(await onDeliveryScreen(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.post("/api/tiendas/:id/cobros/al-recibir/vista", async (c) => {
+    const input = await bodyOf(c, onDeliveryInput)
+    return c.json(await previewOnDelivery(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.put("/api/tiendas/:id/cobros/al-recibir", async (c) => {
+    const input = await bodyOf(c, onDeliveryInput)
+    return c.json(await saveOnDelivery(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
   // La política de cambios y devoluciones (Configuración › Vender): la recomendada por rubro, lo que
   // dice Sofi con ella mientras se edita, y guardarla.

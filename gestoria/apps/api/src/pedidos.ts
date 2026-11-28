@@ -31,11 +31,12 @@ import {
 import { and, asc, count, eq, gte, inArray, isNull, lte, ne, type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
 import { agentName, SOFI_ACTOR } from "./agente.js"
+import { changeOf, type OnDeliveryCheck, onDeliveryCheckIn } from "./al-recibir.js"
 import { imageType } from "./catalogo.js"
 import { customerForOrderIn, shownCustomerId } from "./clientes.js"
 import type { Person } from "./cuenta.js"
 import { formatMoney } from "./dinero.js"
-import { deliveryPriceOf, freeFromOf, payOnDeliveryOf } from "./entregas.js"
+import { deliveryPriceOf, freeFromOf } from "./entregas.js"
 import { storeClockIn } from "./hora.js"
 import { orderToDoIn } from "./inicio.js"
 import { LINK_REVOKED, type LinkAdapters, type LinkApp } from "./link-de-pago.js"
@@ -229,6 +230,11 @@ export const orderInput = z.object({
   deliveryCents: cents.nullable().default(null),
   paymentMethodId: z.uuid("Elige cómo paga"),
   deliverOn: dateOnly.nullable().default(null),
+  /**
+   * Con cuánto dijo que paga en efectivo al recibir («pago con 300», decisión 5 del lienzo de
+   * Pedidos): para el vuelto. Null: no lo dijo.
+   */
+  paysWithCents: cents.min(1, "Escribe con cuánto paga").nullable().default(null),
 })
 export type OrderInput = z.infer<typeof orderInput>
 
@@ -290,6 +296,11 @@ export const shippingInput = z.object({ tracking, agency })
 export const deliverInput = z.object({
   /** Si falta cobrar: lo que cobró en la puerta, con un solo medio. */
   collectedCents: cents.nullable().default(null),
+  /**
+   * En efectivo, con cuánto le pagó («Recibí S/ 300», decisión 5 del lienzo de Pedidos): lo cobrado
+   * sigue siendo lo que faltaba y la diferencia es el vuelto, que queda en su historia.
+   */
+  tenderedCents: cents.min(1, "Escribe cuánto te dio").nullish(),
   /** Con qué le pagaron en la puerta (un medio de la tienda que se cobra al recibir). */
   methodId,
   /** Si pagó una parte con cada medio («Agregar otro medio»): cada uno con su monto. */
@@ -350,6 +361,11 @@ export const sentByYouInput = z.object({
 
 /** «Deshacer» la confirmación de un pago, con motivo escrito. */
 export const undoInput = z.object({ reason })
+
+/** Con cuánto paga en efectivo al recibir (para el vuelto); null: ya no se sabe. */
+export const paysWithInput = z.object({
+  paysWithCents: cents.min(1, "Escribe con cuánto paga").nullable(),
+})
 
 /** Qué día es en la tienda (su hora, `hora.ts`). */
 export async function todayIn(tx: Db, storeId: string, now = new Date()) {
@@ -550,14 +566,10 @@ async function priceOrder(
       zone = price.zone
     } else fields[price.field] = price.message
   }
-  const onDelivery = delivery ? payOnDeliveryOf(delivery, zone) : false
-
+  // Si se paga al recibir ya no se decide aquí: lo dice la regla única de la tienda
+  // (`onDeliveryCheckIn`), que a Sofi la frena y al equipo le avisa.
   let payment: typeof storePaymentMethod.$inferSelect | null = null
-  if (change) {
-    if (change.collection === "al_recibir" && delivery && !onDelivery)
-      fields.deliveryMethodId =
-        "Esa forma de entrega no acepta pago al recibir, y este pedido se paga así"
-  } else {
+  if (!change) {
     ;[payment = null] = await tx
       .select()
       .from(storePaymentMethod)
@@ -568,10 +580,6 @@ async function priceOrder(
         ),
       )
     if (!payment?.isActive) fields.paymentMethodId = "Ese medio de pago ya no está encendido"
-    else if (payment.collection === "al_recibir" && delivery && !onDelivery)
-      fields.paymentMethodId = zone
-        ? `En «${zone.name}» no se paga al recibir`
-        : "Esa forma de entrega no acepta pago al recibir"
   }
 
   if (Object.keys(fields).length > 0 || !delivery || (!change && !payment))
@@ -613,19 +621,51 @@ async function priceOrder(
  * El precio de un pedido sin guardarlo, dentro de la transacción de la tienda: el resumen de
  * «Anotar un pedido» y lo que cotiza Sofi (la misma regla).
  */
-export async function quoteOrderIn(tx: Db, storeId: string, input: OrderInput, today: string) {
+export async function quoteOrderIn(
+  tx: Db,
+  storeId: string,
+  input: OrderInput,
+  today: string,
+  /** De quién es: la conversación de Sofi, para saber sus compras (el pago al recibir). */
+  who: { conversationId?: string | null } = {},
+) {
   const { currency } = await storeRow(tx, storeId)
   const result = await priceOrder(tx, storeId, currency, input, today)
-  // La zona del envío y desde qué compra es gratis ahí: Sofi lo dice sin calcularlo.
-  return result.ok
-    ? {
-        quote: result.priced.quote,
-        fields: {} as Record<string, string>,
-        currency,
-        zone: result.priced.zone,
-        freeFromCents: freeFromOf(result.priced.delivery, result.priced.zone),
-      }
-    : { quote: null, fields: result.fields, currency, zone: null, freeFromCents: null }
+  if (!result.ok)
+    return {
+      quote: null,
+      fields: result.fields,
+      currency,
+      zone: null,
+      freeFromCents: null,
+      onDelivery: null,
+    }
+  const { quote: q, delivery, zone, payment } = result.priced
+  // La zona del envío y desde qué compra es gratis ahí: Sofi lo dice sin calcularlo. Si se paga al
+  // recibir, la regla de la tienda con lo que adelanta (o por qué no se puede).
+  const onDelivery =
+    payment?.collection === "al_recibir"
+      ? (
+          await onDeliveryCheckIn(tx, storeId, {
+            delivery,
+            zone,
+            district: input.district,
+            totalCents: q.totalCents,
+            deliveryCents: q.deliveryCents,
+            currency,
+            customerId: input.customerId,
+            conversationId: who.conversationId,
+          })
+        ).check
+      : null
+  return {
+    quote: q,
+    fields: {} as Record<string, string>,
+    currency,
+    zone,
+    freeFromCents: freeFromOf(delivery, zone),
+    onDelivery,
+  }
 }
 
 /** El precio de un pedido sin guardarlo, para el resumen de «Anotar un pedido». */
@@ -638,8 +678,9 @@ export async function quoteOrder(
 ) {
   return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
     const today = await todayIn(tx, storeId, now)
-    const { quote: q, fields } = await quoteOrderIn(tx, storeId, input, today)
-    return { quote: q, fields }
+    const { quote: q, fields, onDelivery } = await quoteOrderIn(tx, storeId, input, today)
+    // Si se paga al recibir: lo que adelanta, o la regla que no se cumple (avisa, no frena).
+    return { quote: q, fields, onDelivery }
   })
 }
 
@@ -848,11 +889,36 @@ export async function createOrderIn(
     client && !options.test ? await creditForOrderIn(tx, storeId, client.id, now) : null
   const creditCents = credit ? Math.min(credit.leftCents, q.totalCents) : 0
   const totalCents = q.totalCents - creditCents
+  // Al recibir (lienzo de Pedidos, tablero 12): la regla única de la tienda. A Sofi la frena (dice la
+  // regla y deja la otra forma de pagar); al equipo le avisa y la persona decide. Si pide adelantar
+  // algo con el link, el pedido espera ese pago antes de salir.
+  const onDelivery: OnDeliveryCheck | null =
+    payment.collection === "al_recibir"
+      ? (
+          await onDeliveryCheckIn(tx, storeId, {
+            delivery,
+            zone: pricedZone,
+            district: input.district,
+            totalCents,
+            deliveryCents: q.deliveryCents,
+            currency,
+            customerId: client?.id ?? null,
+            conversationId: options.conversationId,
+          })
+        ).check
+      : null
+  if (onDelivery && !onDelivery.ok && agentName(actorUserId))
+    throw new StoreError(400, "VALIDATION_ERROR", onDelivery.rule, {
+      paymentMethodId: onDelivery.rule,
+    })
+  const advanceCents = onDelivery?.ok ? onDelivery.advanceCents : 0
+  paysWithProblem(input.paysWithCents, payment, totalCents - advanceCents, currency)
   // Pagado entero con su saldo a favor: sale como uno pagado. Si lo arma Sofi, la base no la deja
   // darlo por pagado: queda por pagar sin nada que pagar y gestorIA lo pasa en su vuelta.
   const paidByCredit = creditCents > 0 && totalCents === 0
   const state =
-    payment.collection === "al_recibir" || (paidByCredit && !agentName(actorUserId))
+    (payment.collection === "al_recibir" && advanceCents === 0) ||
+    (paidByCredit && !agentName(actorUserId))
       ? "por_salir"
       : "por_pagar"
   const [order] = await tx
@@ -894,6 +960,8 @@ export async function createOrderIn(
       marginUsedCents: q.marginUsedCents,
       priceExpiresAt: expiresAt,
       deliverOn: input.deliverOn,
+      paysWithCents: input.paysWithCents,
+      advanceCents,
       test: options.test ?? false,
       createdBy: actorUserId,
     })
@@ -923,6 +991,10 @@ export async function createOrderIn(
   await logEvent(tx, storeId, order!.id, actorUserId, "creado", {
     canal: input.channel,
     ...(creditCents > 0 ? { saldoAFavor: creditCents } : {}),
+    ...(advanceCents > 0 ? { adelanto: advanceCents } : {}),
+    ...(input.paysWithCents ? { pagaCon: input.paysWithCents } : {}),
+    // Se anotó al recibir aunque la regla de la tienda dice otra cosa: lo decidió una persona.
+    ...(onDelivery && !onDelivery.ok ? { alRecibirFueraDeRegla: onDelivery.rule } : {}),
     ...(q.negotiated
       ? {
           cedido: {
@@ -951,7 +1023,35 @@ export async function createOrderIn(
     priceExpiresAt: order!.priceExpiresAt,
     /** Hasta cuándo queda separado lo que lleva; null si no separa. */
     heldUntil: order!.heldUntil,
+    /** Lo que la política pide adelantar con el link antes de que salga (0: nada). */
+    advanceCents,
+    /** Al recibir fuera de la regla de la tienda: la regla, para avisarle a quien lo anotó. */
+    onDeliveryWarning: onDelivery && !onDelivery.ok ? onDelivery.rule : null,
   }
+}
+
+/**
+ * Con cuánto paga (el vuelto) es del efectivo al recibir y alcanza para lo que paga en la puerta. Si
+ * no, se dice en su campo.
+ */
+function paysWithProblem(
+  paysWithCents: number | null,
+  payment: Pick<typeof storePaymentMethod.$inferSelect, "collection" | "typeCode">,
+  dueCents: number,
+  currency: string,
+) {
+  if (paysWithCents === null) return
+  if (payment.collection !== "al_recibir" || payment.typeCode !== "10")
+    throw new StoreError(400, "VALIDATION_ERROR", "Con cuánto paga es del efectivo al recibir", {
+      paysWithCents: "Con cuánto paga es del efectivo al recibir",
+    })
+  if (paysWithCents < dueCents)
+    throw new StoreError(
+      400,
+      "VALIDATION_ERROR",
+      `Con eso no alcanza: paga ${formatMoney(dueCents, currency)} al recibir`,
+      { paysWithCents: `Con eso no alcanza: paga ${formatMoney(dueCents, currency)} al recibir` },
+    )
 }
 
 export async function createOrder(
@@ -1080,6 +1180,7 @@ export async function listOrders(
             totalCents: saleOrder.totalCents,
             paymentName: saleOrder.paymentName,
             paymentCollection: saleOrder.paymentCollection,
+            paysWithCents: saleOrder.paysWithCents,
             deliveryName: saleOrder.deliveryName,
             deliveryType: saleOrder.deliveryType,
             deliveryZone: saleOrder.deliveryZone,
@@ -1245,6 +1346,8 @@ export async function listOrders(
           confirmedBy: paid ? (paid.kind === "link" ? "el link" : paid.name) : null,
           balance,
           paid: balance.paid,
+          /** El vuelto que lleva quien entrega: «Lleva vuelto de S/ 71». */
+          change: changeOf(row.paysWithCents, balance.dueCents),
         }
       }),
       /** Lo de la lista de antes: cuántos hay en cada una de sus pestañas. */
@@ -1558,6 +1661,11 @@ export async function orderDetailIn(
     balance,
     /** «Pagado»: no falta cobrar y todo está confirmado. */
     paid: balance.paid,
+    /**
+     * El vuelto que lleva quien entrega (decisión 5): con cuánto dijo que paga y el vuelto, del saldo
+     * único. Null si no lo dijo o ya no debe nada.
+     */
+    change: changeOf(order.paysWithCents, balance.dueCents),
     /** Ya entró dinero: un pago confirmado, o uno por el link que espera a una persona. */
     moneyIn: payments.some(
       (p) => p.status === "confirmado" || (p.kind === "link" && p.status === "por_confirmar"),
@@ -2281,6 +2389,21 @@ export async function markDelivered(
     const methods: MethodCopy[] = []
     for (const one of door)
       methods.push(await methodFor(tx, storeId, order, "al_recibir", one.methodId))
+    // Lo que le dio en efectivo: al menos lo que cobra; lo que sobra es su vuelto.
+    const tendered = input.tenderedCents ?? null
+    if (tendered !== null) {
+      if (door.length !== 1 || methods[0]?.methodType !== "10")
+        throw new StoreError(400, "VALIDATION_ERROR", "Con cuánto te pagó es del efectivo", {
+          tenderedCents: "Con cuánto te pagó es del efectivo",
+        })
+      if (tendered < dueCents)
+        throw new StoreError(
+          400,
+          "VALIDATION_ERROR",
+          `Escribe cuánto te dio: al menos ${formatMoney(dueCents, currency)}`,
+          { tenderedCents: `Escribe cuánto te dio: al menos ${formatMoney(dueCents, currency)}` },
+        )
+    }
     // La foto del voucher va con lo cobrado con tarjeta (el POS), o con lo único cobrado.
     const withPhoto = voucher
       ? Math.max(
@@ -2316,6 +2439,9 @@ export async function markDelivered(
             cobrado: dueCents,
             medio: [...new Set(methods.map((m) => m.methodName))].join(" y "),
             moneda: currency,
+            ...(tendered !== null && tendered > dueCents
+              ? { pagoCon: tendered, vuelto: tendered - dueCents }
+              : {}),
           }
         : {}),
       ...(back.names.length > 0 ? { volvio: back.names } : {}),
@@ -2474,6 +2600,7 @@ export async function changeOrderIn(
       channel: order.channel,
       notes: order.notes,
       paymentMethodId: order.paymentMethodId ?? "",
+      paysWithCents: order.paysWithCents,
     },
     today,
     { collection: order.paymentCollection },
@@ -2490,6 +2617,22 @@ export async function changeOrderIn(
   // a ser de la clienta.
   const creditCents = Math.min(order.creditCents, q.totalCents)
   const totalCents = q.totalCents - creditCents
+  // Se paga al recibir: si con el cambio ya no cumple la regla de la tienda (otra zona, más del monto
+  // máximo), se avisa; lo decide la persona (Sofi no cambia pedidos).
+  const onDelivery =
+    order.paymentCollection === "al_recibir"
+      ? (
+          await onDeliveryCheckIn(tx, storeId, {
+            delivery,
+            zone: pricedZone,
+            district: input.district,
+            totalCents,
+            deliveryCents: q.deliveryCents,
+            currency,
+            customerId: order.customerId,
+          })
+        ).check
+      : null
   const before = await tx
     .select()
     .from(saleOrderLine)
@@ -2633,7 +2776,14 @@ export async function changeOrderIn(
     await notifyCustomer(tx, { ...order, totalCents }, actorUserId, currency, "cambiado", {
       dueCents: balance.dueCents,
     })
-  return { changes, stockPending, totalCents: totalCents as number | null, balance }
+  return {
+    changes,
+    stockPending,
+    totalCents: totalCents as number | null,
+    balance,
+    /** Al recibir fuera de la regla de la tienda con el cambio: la regla (avisa, no frena). */
+    onDeliveryWarning: onDelivery && !onDelivery.ok ? onDelivery.rule : null,
+  }
 }
 
 export async function changeOrder(
@@ -2645,8 +2795,8 @@ export async function changeOrder(
 ) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
-    await changeOrderIn(tx, storeId, person.userId, orderId, input)
-    return orderDetailIn(tx, storeId, orderId)
+    const { onDeliveryWarning } = await changeOrderIn(tx, storeId, person.userId, orderId, input)
+    return { ...(await orderDetailIn(tx, storeId, orderId)), onDeliveryWarning }
   })
 }
 
@@ -2685,7 +2835,13 @@ export async function previewChange(
       })
     } catch (error) {
       if (error instanceof PreviewDone) return { ...error.result, fields: {} }
-      const nothing = { changes: [], stockPending: false, totalCents: null, balance: null }
+      const nothing = {
+        changes: [],
+        stockPending: false,
+        totalCents: null,
+        balance: null,
+        onDeliveryWarning: null,
+      }
       if (error instanceof StoreError && error.code === "VALIDATION_ERROR")
         return { ...nothing, fields: error.fields ?? {} }
       if (error instanceof StoreError && error.code === "NO_CHANGE")
@@ -2761,6 +2917,55 @@ export async function markMissed(
       dia: dayText(input.deliverOn),
       ...move.detail,
       ...unpack.detail,
+    })
+    return orderDetailIn(tx, storeId, orderId)
+  })
+}
+
+/**
+ * Con cuánto paga (decisión 5): lo dice la clienta después de armar el pedido y lo anota quien
+ * atiende, mientras no se entrega. Sirve para el vuelto: el que lleva quien entrega sale del saldo.
+ */
+export async function setPaysWith(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  input: z.infer<typeof paysWithInput>,
+) {
+  uuidOr404(orderId)
+  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+    const order = await lockOrder(tx, storeId, orderId)
+    if (!OPEN.includes(order.state)) throw stateError(order)
+    if (input.paysWithCents === order.paysWithCents)
+      throw new StoreError(409, "NO_CHANGE", "Ya está anotado así", {
+        paysWithCents: "Ya está anotado así",
+      })
+    if (input.paysWithCents !== null) {
+      const { currency } = await storeRow(tx, storeId)
+      const [method] = order.paymentMethodId
+        ? await tx
+            .select({
+              collection: storePaymentMethod.collection,
+              typeCode: storePaymentMethod.typeCode,
+            })
+            .from(storePaymentMethod)
+            .where(eq(storePaymentMethod.id, order.paymentMethodId))
+        : []
+      const { dueCents } = await balanceIn(tx, order)
+      paysWithProblem(
+        input.paysWithCents,
+        method ?? { collection: order.paymentCollection, typeCode: "1" },
+        order.state === "por_pagar" ? order.totalCents - order.advanceCents : dueCents,
+        currency,
+      )
+    }
+    await tx
+      .update(saleOrder)
+      .set({ paysWithCents: input.paysWithCents, updatedAt: new Date() })
+      .where(eq(saleOrder.id, orderId))
+    await logEvent(tx, storeId, orderId, person.userId, "paga_con", {
+      monto: input.paysWithCents,
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -3230,15 +3435,20 @@ export async function createPaymentLinkWith(
   const { order, connection, name, currency, sealed, token } = prepared
   // El link vence con lo separado (y con el precio negociado, que vence a la misma hora o antes).
   const expiresAt = order.heldUntil ?? order.priceExpiresAt
+  // Al recibir con adelanto (tablero 12): el link es por lo que se adelanta; el resto, en la puerta.
+  const amountCents = advanceDue(order)
   const link = await withLinkToken(deps, storeId, sealed, () =>
     deps.adapters[connection.provider].create(token, {
       id: order.id,
       number: pad(order.number),
       storeName: name,
-      totalCents: order.totalCents,
+      totalCents: amountCents,
       currency,
       expiresAt,
       notificationURL: linkNotificationURL(deps, storeId),
+      ...(amountCents !== order.totalCents
+        ? { title: `Pedido ${pad(order.number)} · ${name} · lo que adelantas` }
+        : {}),
     }),
   )
   return run(async (tx) => {
@@ -3253,7 +3463,7 @@ export async function createPaymentLinkWith(
         linkUrl: link.url,
         linkRef: link.ref,
         linkExpiresAt: expiresAt,
-        linkCents: order.totalCents,
+        linkCents: amountCents,
         updatedAt: new Date(),
       })
       .where(eq(saleOrder.id, orderId))
@@ -3261,6 +3471,13 @@ export async function createPaymentLinkWith(
     await notifyCustomer(tx, current, actorUserId, currency, "link", { url: link.url })
     return { url: link.url }
   })
+}
+
+/** Por cuánto es el link de un pedido por pagar: su total, o lo que adelanta si se paga al recibir. */
+function advanceDue(order: Pick<OrderRow, "paymentCollection" | "advanceCents" | "totalCents">) {
+  return order.paymentCollection === "al_recibir" && order.advanceCents > 0
+    ? Math.min(order.advanceCents, order.totalCents)
+    : order.totalCents
 }
 
 /**
@@ -3341,9 +3558,10 @@ export async function receiveLinkNotice(
       payment.amountCents === order.linkCents &&
       (await balanceIn(tx as unknown as Db, order)).dueCents >= order.linkCents
     const waiting = order.state === "por_pagar" || order.state === "por_confirmar" || rest
+    // Por pagar, el link es por su total o, al recibir con adelanto, por lo que adelanta.
     const matches =
       payment.currency === currency &&
-      payment.amountCents === (rest ? order.linkCents : order.totalCents)
+      payment.amountCents === (rest ? order.linkCents : advanceDue(order))
     const note = !waiting
       ? // Con el pago en partes, «ya sale» no quiere decir «ya pagó todo»: se dice solo lo cierto.
         `Llegó por el link cuando el pedido ${order.state === "anulado" ? "ya estaba anulado" : "ya no estaba por pagar"}: revisa si hay que devolverlo`

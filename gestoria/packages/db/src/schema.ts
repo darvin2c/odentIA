@@ -1157,6 +1157,17 @@ export const saleOrder = pgTable(
      */
     linkCents: integer("link_cents"),
     /**
+     * El pago contra entrega (lienzo de Pedidos, tablero 12): con cuánto dijo la clienta que paga en
+     * efectivo («pago con 300», decisión 5), para que el repartidor lleve su vuelto. El vuelto no se
+     * guarda: es esto menos lo que falta cobrar (`al-recibir.ts`). Nulo: no lo dijo.
+     */
+    paysWithCents: integer("pays_with_cents"),
+    /**
+     * Lo que la política de la tienda pide adelantar con el link antes de que salga un pedido al
+     * recibir (el envío o la mitad); 0: nada. Mientras no lo paga, el pedido está por pagar.
+     */
+    advanceCents: integer("advance_cents").notNull().default(0),
+    /**
      * Hasta cuándo está separado lo que lleva (lienzo de Pedidos, tablero 5): 24 horas desde que se
      * anota, o lo que vale el precio negociado si vence antes. Mientras esté por pagar (o espere
      * que una persona confirme su captura), no se le vende a otra clienta, sin moverlo en el kardex.
@@ -1219,6 +1230,10 @@ export const saleOrder = pgTable(
     check(
       "sale_order_packed_check",
       sql`(${table.packedAt} is null) = (${table.packedBy} is null) and (${table.linkCents} is null or ${table.linkCents} > 0)`,
+    ),
+    check(
+      "sale_order_on_delivery_check",
+      sql`(${table.paysWithCents} is null or ${table.paysWithCents} > 0) and ${table.advanceCents} >= 0 and (${table.advanceCents} = 0 or ${table.paymentCollection} = 'al_recibir')`,
     ),
     check(
       "sale_order_agency_check",
@@ -1604,7 +1619,8 @@ export const cashHandoverPayment = pgTable(
  * pago doble, o lo que la tienda devuelve de un cambio o una devolución (tablero 17). La vista
  * corre con los permisos de quien la lee (`security_invoker`): cada tienda ve solo lo suyo, con
  * las reglas de sus tablas. Se crea a mano en `0016_el_saldo_y_el_pago_en_partes.sql` y suma lo
- * devuelto en `0032_el_dinero_devuelto.sql`.
+ * devuelto en `0032_el_dinero_devuelto.sql`; los cargos (el viaje que no se entregó), en
+ * `0086_el_pago_al_recibir.sql`: falta cobrar = total + cargos − pagado − por confirmar.
  */
 export const orderBalance = pgView("order_balance", {
   orderId: uuid("order_id").notNull(),
@@ -1657,6 +1673,11 @@ export const ORDER_EVENT_ACTIONS = [
   // Cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11): cada
   // paso del caso, en el pedido entregado (`detail.paso`).
   "vuelta",
+  // El pago contra entrega (lienzo de Pedidos, tablero 12): con cuánto paga, lo que volvió a la
+  // tienda con quien lo llevaba (al recibirlo Caja) y el recordatorio del día con su link.
+  "paga_con",
+  "en_tienda",
+  "cobro_antes",
 ] as const
 export type OrderEventAction = (typeof ORDER_EVENT_ACTIONS)[number]
 
@@ -3171,5 +3192,45 @@ export const customerCredit = pgTable(
     // Un caso deja un solo saldo a favor.
     uniqueIndex("customer_credit_case_uidx").on(table.caseId).where(sql`case_id is not null`),
     index("customer_credit_customer_idx").on(table.customerId, table.createdAt),
+  ],
+)
+
+/* ------------------------------------------------------------------------------------------- */
+/*  El pago contra entrega (lienzo de Pedidos, tablero 12; lienzo de Despachos, tablero 7)      */
+/* ------------------------------------------------------------------------------------------- */
+
+/** Lo que la tienda pide adelantar con el link antes de que salga un pedido al recibir. */
+export const ON_DELIVERY_ADVANCES = ["nada", "envio", "mitad"] as const
+export type OnDeliveryAdvance = (typeof ON_DELIVERY_ADVANCES)[number]
+
+/**
+ * La política de pago al recibir de la tienda (decisión 4, Configuración › Cobros): si lo acepta,
+ * hasta qué monto, si pide adelantar algo con el link y si es solo para clientas con compras. En qué
+ * zonas es lo de cada zona de Entregas (`DeliveryZone.payOnDelivery`) y quién paga el viaje que no
+ * se entregó, `store.failed_trip`: no se repiten aquí. Por agencia, nunca (decisión 10). Sin fila,
+ * vale la de siempre: lo acepta, sin tope ni adelanto, para todas.
+ */
+export const storeOnDeliveryPolicy = pgTable(
+  "store_on_delivery_policy",
+  {
+    storeId: uuid("store_id").primaryKey(),
+    enabled: boolean("enabled").notNull().default(true),
+    /** El monto máximo de un pedido al recibir; nulo: sin tope. */
+    maxCents: integer("max_cents"),
+    advance: text("advance").$type<OnDeliveryAdvance>().notNull().default("nada"),
+    onlyReturning: boolean("only_returning").notNull().default(false),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "store_on_delivery_policy_check",
+      sql`(${table.maxCents} is null or ${table.maxCents} > 0) and ${inList("advance", ON_DELIVERY_ADVANCES)}`,
+    ),
+    foreignKey({
+      name: "store_on_delivery_policy_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
   ],
 )

@@ -742,6 +742,27 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     terms: ["efectivo", "contraentrega", "al recibir", "puerta"],
   },
   {
+    text: "Tu política de pago al recibir",
+    section: "pagos",
+    terms: [
+      "contraentrega",
+      "contra entrega",
+      "al recibir",
+      "monto máximo",
+      "tope",
+      "adelanto",
+      "adelantar",
+      "compras anteriores",
+      "zonas",
+      "vuelto",
+    ],
+  },
+  {
+    text: "Quién paga el viaje si no lo recibe o no paga",
+    section: "pagos",
+    terms: ["viaje", "viaje fallido", "no lo recibe", "no quiso", "no pagó", "cargo", "saldo"],
+  },
+  {
     text: "Reparto propio y zonas",
     section: "entregas",
     terms: [

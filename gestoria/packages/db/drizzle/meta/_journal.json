@@ -386,6 +386,20 @@
       "when": 1795879919402,
       "tag": "0085_reglas_saldo_a_favor",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1795885079416,
+      "tag": "0086_el_pago_al_recibir",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1795885090128,
+      "tag": "0087_reglas_el_pago_al_recibir",
+      "breakpoints": true
     }
   ]
 }
