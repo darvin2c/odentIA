@@ -13,12 +13,14 @@ import { addDays, momentWords, startOfDay } from "./hora.js"
  * (`stepSql`) y su gemela para un pedido (`stepOf`), que una prueba compara. La pantalla no lo
  * calcula.
  *
- * - «Por pagar»: espera su pago. Uno que se paga al recibir, antes de su día, también: el cobro «Al
- *   recibir» se dice aparte. Nunca «Pagado» sin un pago confirmado.
+ * - «Por pagar»: todavía debe y su día no llega: espera su pago, o el resto de un pago en partes.
+ *   Uno que se paga al recibir, antes de su día, también: el cobro «Al recibir» se dice aparte.
  * - «Pago por confirmar»: una captura (o un link que no coincide) espera a una persona.
- * - «Pagado»: tiene un pago confirmado (o no debe nada) y su día todavía no llega.
+ * - «Pagado»: no debe nada, con todo confirmado (`order_balance.paid`, el mismo saldo de siempre),
+ *   y su día todavía no llega. Nunca «Pagado» con algo por cobrar (dinero).
  * - «Preparando»: su día llegó (hoy o ya pasó), o no tiene día (sale apenas esté, como lo muestra
- *   Despachos hoy), y nadie lo entregó todavía a quien lo lleva.
+ *   Despachos hoy), y nadie lo entregó todavía a quien lo lleva. Si falta cobrar, se dice aparte
+ *   («Falta cobrar S/ …») y sin pago confirmado no se entrega.
  * - «Por salir»: con «Se lo di a…»: lo tiene el repartidor, o está listo para la agencia o para que lo
  *   recojan.
  * - «En camino», «Entregado» y «Anulado»: los de la base.
@@ -57,8 +59,10 @@ export interface StepFacts {
   packedAt: Date | string | null
   /** Volvió sin entregar y todavía no sale otra vez (`missedSql`). */
   missed: boolean
-  /** Tiene un pago confirmado, o no debe nada (un cambio que no cuesta). */
-  settled: boolean
+  /** No debe nada, con todo confirmado (`order_balance.paid`): también un cambio que no cuesta. */
+  paid: boolean
+  /** Una captura (o un link que no coincide) espera a una persona. */
+  waiting: boolean
 }
 
 /** El paso de un pedido, con «hoy» de la tienda. Es la gemela de `stepSql`. */
@@ -69,7 +73,8 @@ export function stepOf(facts: StepFacts, today: string): OrderStep {
   const arrived = facts.deliverOn === null || facts.deliverOn <= today
   if (facts.missed && !arrived) return "no_entregado"
   if (arrived) return "preparando"
-  return facts.settled ? "pagado" : "por_pagar"
+  if (facts.paid) return "pagado"
+  return facts.waiting ? "por_confirmar" : "por_pagar"
 }
 
 /**
@@ -96,11 +101,20 @@ export function preparedKeySql(o: string): SQL {
   return sql`('preparando:' || coalesce(${a}.deliver_on::text, 'sin-dia'))`
 }
 
-/** Si un pedido (`o`, el alias de `sale_order`) tiene un pago confirmado o no debe nada. */
-export function settledSql(o: string): SQL {
+/**
+ * Si un pedido (`o`, el alias de `sale_order`) no debe nada, con todo confirmado: el saldo único
+ * (`order_balance.paid`), el mismo que dice «Pagado» en el cobro.
+ */
+export function paidSql(o: string): SQL {
   const a = sql.raw(o)
-  return sql`(${a}.total_cents <= 0 or exists (
-    select 1 from order_payment p where p.order_id = ${a}.id and p.status = 'confirmado'))`
+  return sql`coalesce((select b.paid from order_balance b where b.order_id = ${a}.id), false)`
+}
+
+/** Si un pedido (`o`) tiene una captura (o un link que no coincide) que espera a una persona. */
+export function waitingSql(o: string): SQL {
+  const a = sql.raw(o)
+  return sql`exists (
+    select 1 from order_payment p where p.order_id = ${a}.id and p.status = 'por_confirmar')`
 }
 
 /**
@@ -114,7 +128,8 @@ export function stepSql(o: string, today: string): SQL {
     when ${a}.packed_at is not null then 'por_salir'
     when ${missedSql(o)} and ${a}.deliver_on > ${today}::date then 'no_entregado'
     when ${a}.deliver_on is null or ${a}.deliver_on <= ${today}::date then 'preparando'
-    when ${settledSql(o)} then 'pagado'
+    when ${paidSql(o)} then 'pagado'
+    when ${waitingSql(o)} then 'por_confirmar'
     else 'por_pagar' end)`
 }
 
@@ -172,7 +187,7 @@ export function chargeSql(o: string): SQL {
   const a = sql.raw(o)
   return sql`(case
     when ${a}.state = 'anulado' then null
-    when (select b.paid from order_balance b where b.order_id = ${a}.id) then 'pagado'
+    when ${paidSql(o)} then 'pagado'
     when ${a}.payment_collection = 'al_recibir' then 'al_recibir'
     else 'falta' end)`
 }
@@ -269,9 +284,11 @@ export interface PathInput {
   heldUntil: Date | null
   linkUrl: string | null
   linkExpiresAt: Date | null
-  /** Lo que falta cobrar y si hay algo por confirmar (`order_balance`). */
+  /** Lo que falta cobrar, lo que espera a una persona, lo cobrado y si no debe nada (`order_balance`). */
   dueCents: number
   pendingCents: number
+  confirmedCents: number
+  paid: boolean
   currency: string
   /** Hubo una captura (o un link que no coincidió): el paso «Pago por confirmar» aplica. */
   hadReceipt: boolean
@@ -332,8 +349,10 @@ function completes(step: PathStep, event: PathInput["events"][number]): boolean 
         (event.action === "pago_link" && typeof event.detail.porRevisar === "string")
       )
     case "pagado":
+      // Una confirmación que dejó algo por cobrar (`falta`) no lo deja pagado: lo completa la que
+      // cubre lo que faltaba.
       return (
-        event.action === "pago_confirmado" ||
+        (event.action === "pago_confirmado" && event.detail.falta === undefined) ||
         (event.action === "pago_link" && typeof event.detail.porRevisar !== "string")
       )
     case "preparando":
@@ -370,12 +389,14 @@ export function pathStepsOf(input: PathInput): PathStep[] {
 /** El paso del camino en que está: una salida se ve en el paso al que volvió. */
 function placeOf(input: PathInput, path: PathStep[]): number {
   if (input.step === "anulado") return -1
-  const step: PathStep =
+  let step: PathStep =
     input.step === "no_entregado"
-      ? input.anyPayment && path.includes("pagado")
+      ? input.paid && path.includes("pagado")
         ? "pagado"
         : "por_pagar"
       : input.step
+  // Con una parte ya confirmada, lo que falta es el resto: «Pagado» es lo de ahora.
+  if (step === "por_pagar" && input.confirmedCents > 0 && path.includes("pagado")) step = "pagado"
   const at = path.indexOf(step)
   // Un paso que no aplica a este pedido (un recojo que de algún modo salió) cae en el siguiente.
   return at >= 0 ? at : path.findIndex((s) => PATH.indexOf(s) > PATH.indexOf(step))
@@ -403,8 +424,31 @@ export function missingOf(input: PathInput): StepNext[] {
   const today = input.deliverOn === input.today
   const day = input.deliverOn
   const words = (at: Date) => upper(momentWords(input.timeZone, at, input.now))
+  // Ya pagó una parte y lo que falta no se cobra al recibir: quien mueve «Pagado» es la clienta con
+  // el resto (en su link, o con otra captura que una persona confirma).
+  const rest =
+    !input.paid &&
+    input.confirmedCents > 0 &&
+    input.dueCents > 0 &&
+    input.paymentCollection !== "al_recibir"
 
-  if (step === "por_pagar" && input.paymentCollection !== "al_recibir") {
+  if (rest && step !== "por_confirmar") {
+    const asked = input.events.findLast((e) => e.action === "cobro_resto")
+    const by = typeof asked?.detail.medio === "string" ? asked.detail.medio : null
+    const due = money(input.dueCents)
+    const until = input.linkUrl ? input.linkExpiresAt : null
+    out.push({
+      actor: input.linkUrl ? "pasarela" : "clienta",
+      name: input.linkUrl ? `${n} y la pasarela` : n,
+      at: until?.toISOString() ?? null,
+      when: until ? `Hasta ${momentWords(input.timeZone, until, input.now)}` : "Cuando pague",
+      text: input.linkUrl
+        ? `${n} paga los ${due} que faltan en su link y la pasarela lo confirma sola.`
+        : `${asked ? `Sofi se los pidió${by ? ` por ${by}` : ""}: ` : ""}${n} paga los ${due} que faltan y manda su captura; una persona la confirma.`,
+      step: "pagado",
+    })
+  }
+  if (step === "por_pagar" && input.paymentCollection !== "al_recibir" && !rest) {
     const until = input.linkUrl ? input.linkExpiresAt : input.heldUntil
     // Cuándo lo recuerda de verdad (`remindLinksIn`): 3 horas antes de que venza, y no antes de
     // una hora de haberlo recibido. Si eso ya no cabe antes de que venza, no lo recuerda. Cada link
@@ -512,6 +556,8 @@ export function missingOf(input: PathInput): StepNext[] {
           },
     )
   if (before("entregado") || step === "en_camino") {
+    // Se cobra en la puerta lo que falta de un pedido al recibir; si es de otro cobro y todavía
+    // falta, también se puede cobrar ahí. Sin pago confirmado no se entrega.
     const charge = input.dueCents > 0 && input.paymentCollection === "al_recibir"
     out.push(
       pickup
@@ -541,7 +587,9 @@ export function missingOf(input: PathInput): StepNext[] {
               when: input.slotLabel ? `En la puerta, ${input.slotLabel}` : "En la puerta",
               text: charge
                 ? `Cobra ${money(input.dueCents)} y marca «Entregado». Sin pago confirmado no se entrega.`
-                : "Marca «Entregado».",
+                : input.dueCents > 0
+                  ? `Si todavía falta, cobra ${money(input.dueCents)} y marca «Entregado». Sin pago confirmado no se entrega.`
+                  : "Marca «Entregado».",
               step: "entregado",
             },
     )
@@ -563,8 +611,16 @@ export function pathOf(input: PathInput): { steps: PathItem[]; missing: StepNext
   const steps = path.map((step, i): PathItem => {
     const event = input.events.findLast((e) => completes(step, e))
     const done = event ? { ...whoOf(event, input), at: event.createdAt.toISOString() } : null
-    const next = missing.find((m) => m.step === step) ?? null
+    // Mientras falte cobrar, «Pagado» no queda hecho (dinero): queda «ahora» o «falta», con quién
+    // lo mueve. En uno al recibir lo mueve quien lo entrega, al cobrar en la puerta.
+    const owed = step === "pagado" && !input.paid && !delivered && !cancelled
+    const next =
+      missing.find((m) => m.step === step) ??
+      (owed && input.paymentCollection === "al_recibir"
+        ? (missing.find((m) => m.step === "entregado") ?? null)
+        : null)
     if (cancelled) return { step, status: done ? "hecho" : "no_llego", done, next: null }
+    if (owed) return { step, status: i === at ? "ahora" : "falta", done: null, next }
     if (i < at || (delivered && i === at)) return { step, status: "hecho", done, next: null }
     if (i === at) return { step, status: "ahora", done, next }
     return { step, status: "falta", done: null, next }

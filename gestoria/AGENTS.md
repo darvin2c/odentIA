@@ -193,10 +193,13 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 - El paso que ve la tienda sale de una sola función del servidor (`apps/api/src/pasos.ts`): una
   expresión SQL para listas, filtros y conteos (`stepSql`) y su gemela para un pedido (`stepOf`),
-  sin estados nuevos en `sale_order.state`. Por pagar · Pago por confirmar · Pagado (con un pago
-  confirmado, antes de su día) · Preparando (su día llegó, o no tiene día, y nadie lo empacó) · Por
-  salir (con «Se lo di a…») · En camino · Entregado · Anulado, y «No se entregó» mientras su nuevo
-  día no llega. Uno al recibir antes de su día es «Por pagar»: nunca «Pagado» sin pago confirmado.
+  sin estados nuevos en `sale_order.state`. Por pagar · Pago por confirmar · Pagado (no debe nada,
+  con todo confirmado: `order_balance.paid`, antes de su día) · Preparando (su día llegó, o no tiene
+  día, y nadie lo empacó) · Por salir (con «Se lo di a…») · En camino · Entregado · Anulado, y «No se
+  entregó» mientras su nuevo día no llega. Antes de su día, lo que todavía debe (al recibir, o el
+  resto de un pago en partes) es «Por pagar», o «Pago por confirmar» con una captura esperando:
+  nunca «Pagado» con algo por cobrar (dinero). En su camino, «Pagado» no queda hecho mientras falte
+  cobrar: dice quién lo mueve (la clienta con el resto, o quien lo entrega en la puerta).
   La lista, el pedido, Despachos, Inicio, la ficha y la prueba de Sofi lo reciben hecho; la pantalla
   no lo calcula (su nombre y su tono, en `apps/web/src/lib/pasos.ts`).
 - «Se lo di a…» (`packOrder`/`unpackOrder`, `entregas`) es una marca (`packed_at`, `packed_by`) con
