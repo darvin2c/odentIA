@@ -58,7 +58,7 @@ import { inStore, StoreError } from "./tiendas.js"
  * - En un pedido: «Venta de la campaña «…»» con su motivo, si salió de una (para medir: el cobro de
  *   gestorIA no depende de eso).
  * - En «Te toca» (Inicio), para `argos.decidir`: cuántas campañas esperan el sí y si el presupuesto
- *   llegó a su tope. Mientras la pantalla de Argos no exista, va en `waiting` y no se dibuja.
+ *   llegó a su tope, con «Abrir Argos».
  *
  * Hoy no hay canal: lo escrito queda «en cola» (`sendState`) y nunca se dice «enviado». En el
  * presupuesto, lo usado es lo que salió más lo reservado (lo escrito que espera salir y no venció):

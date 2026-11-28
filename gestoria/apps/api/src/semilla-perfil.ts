@@ -177,7 +177,7 @@ export async function seedDemoProfiles(ownerDb: Db, appDb: Db, storeId: string):
         orderInput.parse({
           channel: "whatsapp",
           deliveryMethodId: reparto,
-          zone: "Surco y Miraflores",
+          zone: "Centro y Lima Moderna",
           paymentMethodId: yape,
           ...input,
         }),

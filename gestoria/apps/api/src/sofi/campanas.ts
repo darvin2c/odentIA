@@ -529,7 +529,7 @@ function entryOf(
             const offered = `${variantColor(match, variant)}${match.measureIndex !== null ? ` ${sized(c.measure)}` : ""}`
             return {
               ref: purchase.orderId,
-              reason: `recibió su ${lower(item.productName)} hace ${plural(days, "día", "días")} y ${lower(match.name)} combina con él`,
+              reason: `recibió su ${lower(item.productName)} hace ${plural(days, "día", "días")} y combina con ${lower(match.name)}`,
               offer: {
                 text: `${offered} a ${money(variant.autoCents)}, en su próximo pedido. Sin descuento.`,
                 productId: match.id,

@@ -10,6 +10,10 @@ import { api } from "./lib/api"
 import { fromWhom } from "./lib/caja"
 import { setupProgress } from "./lib/configuracion"
 import {
+  ARGOS_PLAN_SEARCH,
+  type ArgosLine,
+  argosLines,
+  argosWaitingText,
   byWhen,
   FROM_HOME,
   firstName,
@@ -55,10 +59,12 @@ export function HomePage() {
   const today = home.data?.today ?? storeToday(store.timeZone)
   const name = firstName(me.data?.person.name ?? "")
   const data = home.data
+  const argos = argosLines(data?.waiting.argos)
   const quiet =
     data !== undefined &&
     data.setup !== null &&
     data.toDo.length === 0 &&
+    argos.length === 0 &&
     !data.figures.collected?.cents &&
     !data.figures.toConfirm.payments &&
     !data.figures.due?.cents &&
@@ -77,7 +83,7 @@ export function HomePage() {
       {data?.setup ? <FirstSteps setup={data.setup} /> : null}
       {/* Una tienda que recién empieza, sin nada todavía, no ve cifras en cero. */}
       {data && !quiet ? <Figures figures={data.figures} /> : null}
-      {data ? <ToDo items={data.toDo} today={data.today} /> : null}
+      {data ? <ToDo items={data.toDo} argos={argos} today={data.today} /> : null}
     </>
   )
 }
@@ -154,9 +160,22 @@ const TAGS: Record<ToDoItem["kind"], string> = {
   reponer: "Reponer",
 }
 
-function ToDo({ items, today }: { items: ToDoItem[]; today: string }) {
+function ToDo({
+  items,
+  argos,
+  today,
+}: {
+  items: ToDoItem[]
+  /** Lo de Argos, solo para quien decide: va primero en «Hoy». */
+  argos: ArgosLine[]
+  today: string
+}) {
   const id = useId()
   const groups = byWhen(items)
+  if (argos.length > 0 && !groups.some((group) => group.when === "hoy")) {
+    const at = groups.findIndex((group) => group.when === "sin_apuro")
+    groups.splice(at === -1 ? groups.length : at, 0, { when: "hoy", items: [] })
+  }
   const [order, setOrder] = useState<string | null>(null)
   const [comparing, setComparing] = useState<string | null>(null)
   return (
@@ -164,7 +183,7 @@ function ToDo({ items, today }: { items: ToDoItem[]; today: string }) {
       <h2 id={id} className="text-lg font-bold">
         Te toca
       </h2>
-      {groups.length === 0 ? (
+      {groups.length === 0 && argos.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-5 text-sm text-muted-foreground">
           Nada por ahora. Cuando lleguen pedidos, aquí verás lo que te toca, con su botón.
         </p>
@@ -175,6 +194,9 @@ function ToDo({ items, today }: { items: ToDoItem[]; today: string }) {
               {WHEN_TITLES[group.when]}
             </h3>
             <ul className="elevated flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
+              {group.when === "hoy"
+                ? argos.map((line) => <ArgosToDoLine key={line.kind} line={line} />)
+                : null}
               {group.items.map((item) => (
                 <ToDoLine
                   key={lineKey(item)}
@@ -336,6 +358,34 @@ function ToDoLine({
         <p className="text-sm">{text}</p>
       </div>
       <div className="shrink-0 self-start sm:self-center">{action}</div>
+    </li>
+  )
+}
+
+/**
+ * Lo de Argos que espera a quien decide: cuántas campañas esperan el sí y si el presupuesto de Meta
+ * llegó a su tope. Su botón abre «Lo que hará», donde se decide.
+ */
+function ArgosToDoLine({ line }: { line: ArgosLine }) {
+  const { store } = useStoreContext()
+  return (
+    <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <Badge variant="outline">Argos</Badge>
+        <p className="text-sm">
+          {line.kind === "argos_si"
+            ? argosWaitingText(line)
+            : `El presupuesto de Meta del mes llegó a su tope (${money(line.totalCents, store.currency)}). Lo que pase espera tu sí.`}
+        </p>
+      </div>
+      <div className="shrink-0 self-start sm:self-center">
+        <Button
+          size="sm"
+          render={<Link to={`/tiendas/${store.id}/argos`} search={ARGOS_PLAN_SEARCH} />}
+        >
+          Ver lo que hará
+        </Button>
+      </div>
     </li>
   )
 }

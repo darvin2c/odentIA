@@ -117,6 +117,26 @@ export const HELP_SCREENS = {
       "Lo vendido y cobrado, lo que falta cobrar, lo más vendido, lo que se acaba y lo que hicieron Sofi y Argos.",
     terms: ["reportes", "cuánto vendí", "ventas del mes", "cifras", "estadísticas", "Argos"],
   },
+  argos: {
+    label: "Argos",
+    path: "/argos",
+    opens: "reportes.ver",
+    purpose:
+      "Lo que Argos le encargó a Sofi y cómo terminó, lo que hará hoy con lo que espera tu sí, cómo le fue a cada campaña (vendido, costo en Meta, retorno) y sus reglas: el tope por clienta, el presupuesto de Meta, el horario y si cada campaña sale sola, pide permiso o está en pausa.",
+    terms: [
+      "Argos",
+      "campañas",
+      "marketing",
+      "promociones",
+      "mensajes a clientas",
+      "presupuesto de Meta",
+      "pausar campaña",
+      "dar el sí",
+      "carrito",
+      "cumpleaños",
+      "recuperar clientas",
+    ],
+  },
   // Configuración, al pie del menú: abre en «Lo que falta» y cada apartado lo abre quien puede
   // cambiarlo.
   configuracion: {
@@ -775,6 +795,35 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         ],
         needs: "plan",
         screen: "plan",
+      },
+    ],
+  },
+  {
+    id: "argos",
+    title: "Argos",
+    faqs: [
+      {
+        id: "argos-que-manda",
+        q: "¿Cómo decido qué manda Argos?",
+        a: [
+          "No hace falta decidir cada mensaje: Argos elige solo a quién escribirle y por qué, con cuentas fijas sobre las compras de cada clienta, y se lo encarga a Sofi, que le escribe con su nombre y su talla, conversa y vende. La clienta habla con Sofi.",
+          "En Argos, «Lo que hará» muestra cada campaña con a cuántas clientas va, el mensaje de ejemplo y quiénes quedan fuera y por qué; «Lo que hizo», lo que ya quedó escrito, y «Campañas», cómo le fue a cada una.",
+          "Cada campaña «Sale solo» de entrada. Si quieres verla antes, elige «Pedirme permiso» y espera tu sí; tu sí no pasa el presupuesto: si ya no alcanza, espera otro sí. Para que no salga, «Pausar». Lo que espera va arriba en «Lo que hará», con «Dar el sí» y «Quitar»: quitar a una clienta de un encargo se puede hasta que se escribe, y no vuelve por lo mismo. Dar el sí no lo envía: Sofi le escribe en la próxima vuelta, dentro del horario.",
+          "En «Reglas» pones cuántos mensajes recibe cada clienta por semana y por mes (de entrada, 1 y 4, sumando todas las campañas; los avisos de sus pedidos, como el recordatorio de su carrito sin pagar, no cuentan), el horario en que Sofi escribe y el presupuesto de Meta del mes. Si una clienta entra en dos campañas, va la primera de la lista. A una clienta no se le ofrece lo mismo en dos campañas dentro de 14 días.",
+        ],
+        needs: "argos.decidir",
+        screen: "argos",
+      },
+      {
+        id: "argos-cuanto-cuesta",
+        q: "¿Cuánto cuesta lo que manda Argos?",
+        a: [
+          "Meta le cobra a la tienda cada mensaje que entrega por WhatsApp; gestorIA no cobra estos mensajes. En Perú, S/ 0,2339 por promoción y S/ 0,0998 por el recordatorio del carrito, que es un aviso de su pedido. Si ella te escribió en las últimas 24 horas, el mensaje va como respuesta y no cuesta.",
+          "Argos lleva la cuenta del mes contra el presupuesto de «Reglas» (de entrada, S/ 30): lo usado es lo que ya salió más lo «Reservado», que es lo escrito que espera salir. Si vence sin salir, su reserva se libera. Lo que pasa del presupuesto espera tu sí, y lo que no tiene tarifa de Meta también; lo que no cuesta sigue saliendo. Para dejarlo salir solo este mes, en «Lo que hará» está «Pasar el presupuesto»; ahí ves también cuánto costaría cada campaña antes de que salga y, en «Campañas», lo vendido frente a lo que costó.",
+          "Mientras WhatsApp no esté conectado, los mensajes quedan escritos en su conversación, sin salir: no cuestan nada, pero lo que costarían queda «Reservado» hasta que salgan o venzan.",
+        ],
+        needs: "reportes.ver",
+        screen: "argos",
       },
     ],
   },
