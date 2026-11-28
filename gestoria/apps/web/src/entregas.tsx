@@ -1043,7 +1043,11 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
               <FactRow label="El pedido">Vuelve a «Por salir» el día que elijas</FactRow>
             )}
             <FactRow label="El viaje">
-              {trip === undefined ? "Calculando…" : tripText(trip, cur)}
+              {trip !== undefined
+                ? tripText(trip, cur)
+                : preview.isError
+                  ? "Lo dice la tienda al guardar"
+                  : "Calculando…"}
             </FactRow>
             {back ? (
               <FactRow label="Después">Si lo quiere otro día, «Pasar a…»; si no, se anula</FactRow>

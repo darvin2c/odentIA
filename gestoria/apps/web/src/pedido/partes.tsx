@@ -412,8 +412,8 @@ export function Balance({
   order: OrderDetail
   /** «Deshacer» un pago: abre el cajón con su captura y su motivo. */
   onUndo: (paymentId: string) => void
-  /** «Perdonar el cargo» del viaje: abre el cajón con su motivo (dinero). */
-  onWaive: () => void
+  /** «Perdonar el cargo» del viaje de ese renglón: abre el cajón con su motivo (dinero). */
+  onWaive: (chargeId: string) => void
   /** «Anotar la devolución» de lo que sobra: abre el cajón con su monto y su medio. */
   onRefund: () => void
 }) {
@@ -566,7 +566,13 @@ export function Balance({
  * quién lo paga; si se perdonó, quién, cuándo y por qué. «Perdonar el cargo» abre su acción en el
  * cajón.
  */
-function ChargeLines({ order, onWaive }: { order: OrderDetail; onWaive: () => void }) {
+function ChargeLines({
+  order,
+  onWaive,
+}: {
+  order: OrderDetail
+  onWaive: (chargeId: string) => void
+}) {
   const { store } = useStoreContext()
   const cur = store.currency
   const canWaive = store.permissions.includes("pagos.confirmar")
@@ -582,13 +588,22 @@ function ChargeLines({ order, onWaive }: { order: OrderDetail; onWaive: () => vo
             <span className="block text-xs text-muted-foreground">
               {c.waived
                 ? `Lo perdonó ${c.waived.byName ?? "alguien del equipo"} · ${stamp(c.waived.at, store.timeZone)}: «${c.waived.reason}»`
-                : "Lo paga la clienta, como dice la regla de la tienda. Está en lo que falta cobrar."}
+                : c.paid
+                  ? "Lo paga la clienta, como dice la regla de la tienda. Ya lo pagó."
+                  : "Lo paga la clienta, como dice la regla de la tienda. Está en lo que falta cobrar."}
             </span>
           </span>
           {c.waived ? (
             <Badge variant="outline">Perdonado</Badge>
+          ) : c.paid ? (
+            <Badge variant="success">Pagado</Badge>
           ) : canWaive ? (
-            <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={onWaive}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="min-h-11 sm:min-h-8"
+              onClick={() => onWaive(c.id)}
+            >
               Perdonar el cargo
             </Button>
           ) : null}

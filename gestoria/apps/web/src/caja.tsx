@@ -122,7 +122,7 @@ export function CashPage() {
             ) : (
               <ul className="flex flex-col gap-3">
                 {data.toReceive.map((group) => (
-                  <CashGroup key={group.courierId ?? "tienda"} group={group} />
+                  <CashGroup key={group.courierId ?? "tienda"} group={group} day={chosen} />
                 ))}
               </ul>
             )}
@@ -176,7 +176,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** El efectivo de un repartidor (o el de la tienda), con «Recibí». */
-function CashGroup({ group }: { group: CashBox["toReceive"][number] }) {
+function CashGroup({ group, day }: { group: CashBox["toReceive"][number]; day: string }) {
   const { store } = useStoreContext()
   const cur = store.currency
   const [receiving, setReceiving] = useState(false)
@@ -208,18 +208,21 @@ function CashGroup({ group }: { group: CashBox["toReceive"][number] }) {
           </li>
         ))}
       </ul>
-      {receiving ? <ReceiveCashDrawer group={group} onClose={() => setReceiving(false)} /> : null}
+      {receiving ? (
+        <ReceiveCashDrawer group={group} day={day} onClose={() => setReceiving(false)} />
+      ) : null}
     </li>
   )
 }
 
-/** Por qué no cuadra (como el prototipo); otro se escribe. */
-const DIFFERENCE_MOTIVES = [
+/** Por qué falta (como el prototipo) y por qué sobra; otro se escribe. Nadie elige por la persona. */
+const SHORT_MOTIVES = [
   "Dio vuelto de más",
   "Pagó con otro medio",
   "Un billete falso o roto",
   "Aún no se sabe",
-] as const
+]
+const OVER_MOTIVES = ["Pagó con otro medio", "Aún no se sabe"]
 const OTHER = "otro"
 
 /**
@@ -234,9 +237,12 @@ const OTHER = "otro"
  */
 export function ReceiveCashDrawer({
   group,
+  day,
   onClose,
 }: {
   group: CashBox["toReceive"][number]
+  /** El día de la caja que se mira (su POS y su Yape o Plin). */
+  day: string
   onClose: () => void
 }) {
   const { store } = useStoreContext()
@@ -255,6 +261,8 @@ export function ReceiveCashDrawer({
           paymentIds: group.payments.map((p) => p.id),
           // Lo que trae de vuelta, el que se vio: queda «De vuelta en la tienda».
           returnIds: group.returning.map((r) => r.orderId),
+          // Lo que cobró con POS y con Yape o Plin es el del día que se mira.
+          day,
           ...body,
         },
       }),
@@ -264,7 +272,7 @@ export function ReceiveCashDrawer({
   const form = useAppForm({
     defaultValues: {
       amount: moneyInput(group.cents, cur),
-      motive: DIFFERENCE_MOTIVES[0] as string,
+      motive: "",
       other: "",
     },
     validators: {
@@ -277,6 +285,16 @@ export function ReceiveCashDrawer({
               code: "custom",
               path: ["amount"],
               message: "Escribe cuánto contaste, como 169 o 169.50",
+            })
+          else if (
+            cents !== group.cents &&
+            value.motive !== OTHER &&
+            !(cents < group.cents ? SHORT_MOTIVES : OVER_MOTIVES).includes(value.motive)
+          )
+            ctx.addIssue({
+              code: "custom",
+              path: ["motive"],
+              message: "Elige por qué no cuadra",
             })
           else if (cents !== group.cents && noteOf(value).length < 3)
             ctx.addIssue({
@@ -401,7 +419,7 @@ export function ReceiveCashDrawer({
                           value={field.state.value}
                           onChange={(motive) => field.handleChange(motive)}
                           options={[
-                            ...DIFFERENCE_MOTIVES.map((motive) => ({
+                            ...(difference < 0 ? SHORT_MOTIVES : OVER_MOTIVES).map((motive) => ({
                               value: motive,
                               label: motive,
                             })),

@@ -902,6 +902,17 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
       methodId: ids.efectivo,
     })
     expect(done.json.order.balance).toMatchObject({ dueCents: 0, paid: true, chargesCents: 1000 })
+    // Ya pagado, el viaje no se perdona: eso es devolver lo pagado.
+    const paidCharge = done.json.order.charges[0] as Json
+    expect(paidCharge.paid).toBe(true)
+    const refused = await call(
+      "rosa",
+      "POST",
+      `${base}/pedidos/${made.id}/charges/${paidCharge.id}/waive`,
+      { reason: "Ya no se cobra" },
+    )
+    expect(refused.status).toBe(409)
+    expect(refused.json.error.code).toBe("ALREADY_PAID")
     // Reportes: lo cobrado del viaje entró, pero no es venta (y el total del pedido no cambió).
     const report = (await call("rosa", "GET", `${base}/reportes?periodo=hoy`)).json
     expect(report.sold.tripsCents).toBeGreaterThanOrEqual(1000)
@@ -920,6 +931,13 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
       deliverOn: dayAfter(1),
     })
     expect(once.json.order.balance.chargesCents).toBe(1000)
+    // Antes de anotarlo otra vez, dice el cargo que ese viaje ya dejó (no deja otro).
+    const preview = await call("lucia", "POST", `${base}/pedidos/${made.id}/aviso`, {
+      tipo: "no_entregado",
+      motive: "no_estaba",
+      deliverOn: dayAfter(1),
+    })
+    expect(preview.json.tripCents).toBe(1000)
     // Lo vuelve a anotar para corregir el motivo, sin salir otra vez: es el mismo viaje.
     const twice = await call("lucia", "POST", `${base}/pedidos/${made.id}/no-se-entrego`, {
       reason: "Dirección errada",

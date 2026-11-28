@@ -257,14 +257,18 @@ export function PaysWith({ order }: { order: OrderDetail }) {
  * quien confirma pagos (el servidor lo comprueba). No se borra nada: el cargo queda en el pedido con
  * quién lo perdonó, cuándo y por qué.
  */
-export function WaiveCharge({ order }: { order: OrderDetail }) {
+export function WaiveCharge({ order, chargeId }: { order: OrderDetail; chargeId?: string }) {
   const { store } = useStoreContext()
   const cur = store.currency
   const drawer = useInDrawer()
   const open = waivable(order)
   const save = useDeliveryAction(order.id, drawer.done)
   const form = useAppForm({
-    defaultValues: { chargeId: open[0]?.id ?? "", reason: "" },
+    // El del renglón que se tocó; si no, el primero que se puede perdonar.
+    defaultValues: {
+      chargeId: open.find((c) => c.id === chargeId)?.id ?? open[0]?.id ?? "",
+      reason: "",
+    },
     validators: {
       onSubmit: z.object({
         chargeId: z.string().min(1, "Elige el cargo"),
@@ -285,8 +289,8 @@ export function WaiveCharge({ order }: { order: OrderDetail }) {
     },
   })
   const surface = useFormSurface(form)
-  const chargeId = useStore(form.store, (s) => s.values.chargeId)
-  const chosen = open.find((c) => c.id === chargeId)
+  const picked = useStore(form.store, (s) => s.values.chargeId)
+  const chosen = open.find((c) => c.id === picked)
   return (
     <ActionForm
       {...surface}

@@ -164,6 +164,8 @@ export interface OrderCharge {
   createdAt: string
   createdByName: string | null
   waived: { at: string; reason: string; byName: string | null } | null
+  /** Ya lo pagó (todo o en parte): no se perdona, se devuelve lo pagado. */
+  paid: boolean
 }
 
 export interface OrderList {
@@ -471,9 +473,9 @@ export function isBack(order: Pick<OrderDetail, "step">): boolean {
   return order.step === "vuelve" || order.step === "en_tienda"
 }
 
-/** Los cargos que todavía se cobran: los que se pueden perdonar. */
+/** Los cargos que todavía se cobran y no están pagados: los que se pueden perdonar. */
 export function waivable(order: Pick<OrderDetail, "charges" | "state">): OrderCharge[] {
-  return order.state === "anulado" ? [] : order.charges.filter((c) => !c.waived)
+  return order.state === "anulado" ? [] : order.charges.filter((c) => !c.waived && !c.paid)
 }
 
 /**
@@ -489,10 +491,12 @@ export function lastMissOf(order: Pick<OrderDetail, "events" | "charges">) {
   const notice = order.events
     .slice(at + 1)
     .findLast((e) => e.action === "aviso" && e.detail.tipo === "no_entregado")
+  // El cargo es del viaje: si este «No se entregó» lo repite (el mismo viaje), es el de la primera vez.
+  const trip = order.events.findLast((e) => e.action === "no_entregado" && e.detail.repite !== true)
   return {
     reason: typeof d.motivo === "string" ? d.motivo : "",
     said: typeof d.dijo === "string" ? d.dijo : null,
-    charge: order.charges.find((c) => c.eventId === event.id),
+    charge: order.charges.find((c) => c.eventId === (trip ?? event).id),
     notice: notice ? (notice.detail.enviado === true ? "enviado" : "escrito") : null,
   }
 }

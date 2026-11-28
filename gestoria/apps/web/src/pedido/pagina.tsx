@@ -101,7 +101,7 @@ function OrderView({ order }: { order: OrderDetail }) {
         <Balance
           order={order}
           onUndo={(pago) => drawer.open(order.id, "deshacer", { pago })}
-          onWaive={() => drawer.open(order.id, "perdonar")}
+          onWaive={(cargo) => drawer.open(order.id, "perdonar", { cargo })}
           onRefund={() => drawer.open(order.id, "devolucion")}
         />
       ) : null}

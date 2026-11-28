@@ -31,6 +31,7 @@ export function ActionPanel({
   paymentId,
   caseId,
   topicId,
+  chargeId,
 }: {
   order: OrderDetail
   action: OrderAction
@@ -39,6 +40,8 @@ export function ActionPanel({
   caseId?: string
   /** El reclamo (`?tema=`). */
   topicId?: string
+  /** El cargo del viaje que se perdona (`?cargo=`). */
+  chargeId?: string
 }) {
   const drawer = useInDrawer()
   switch (action) {
@@ -74,7 +77,7 @@ export function ActionPanel({
     case "paga_con":
       return <PaysWith order={order} />
     case "perdonar":
-      return <WaiveCharge order={order} />
+      return <WaiveCharge order={order} chargeId={chargeId} />
     case "pedir_vuelta":
       return <RequestCase order={order} />
     case "aprobar":

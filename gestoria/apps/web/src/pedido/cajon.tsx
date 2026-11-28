@@ -60,7 +60,7 @@ import { CaseBlocks, CaseFollowOf, useFollowCase } from "./vuelta"
  *   reclamo sin pedido abre el cajón solo con el tema.
  */
 
-const KEYS = ["pedido", "hacer", "pago", "luego", "caso", "tema"] as const
+const KEYS = ["pedido", "hacer", "pago", "luego", "caso", "tema", "cargo"] as const
 
 export interface OrderDrawerSearch {
   pedido?: string
@@ -72,6 +72,8 @@ export interface OrderDrawerSearch {
   caso?: string
   /** El reclamo. */
   tema?: string
+  /** El cargo del viaje que se perdona (el de su renglón en el saldo). */
+  cargo?: string
 }
 
 /** Lo que el cajón lee de la dirección (`validateSearch` de la tienda). */
@@ -89,10 +91,11 @@ export function orderDrawerSearch(search: Record<string, unknown>): OrderDrawerS
       : {}),
     ...(text(search.caso) ? { caso: text(search.caso) } : {}),
     ...(text(search.tema) ? { tema: text(search.tema) } : {}),
+    ...(text(search.cargo) ? { cargo: text(search.cargo) } : {}),
   }
 }
 
-type Extra = Pick<OrderDrawerSearch, "pago" | "luego" | "caso" | "tema">
+type Extra = Pick<OrderDrawerSearch, "pago" | "luego" | "caso" | "tema" | "cargo">
 
 /** Lo que una línea de «Te toca» abre además de su pedido: su pago, su caso o su reclamo. */
 export function extraOf(item: CardToDo | null): Extra {
@@ -187,6 +190,7 @@ export function OrderDrawerHost() {
       paymentId={search.pago}
       caseId={search.caso}
       topicId={search.tema}
+      chargeId={search.cargo}
       then={search.luego}
       onClose={drawer.close}
     />
@@ -488,6 +492,7 @@ export function OrderDrawer({
   paymentId,
   caseId: askedCase,
   topicId,
+  chargeId,
   then,
   onClose,
 }: {
@@ -496,6 +501,7 @@ export function OrderDrawer({
   paymentId?: string
   caseId?: string
   topicId?: string
+  chargeId?: string
   then?: OrderAction
   onClose: () => void
 }) {
@@ -581,6 +587,7 @@ export function OrderDrawer({
           paymentId={paymentId}
           caseId={caseId}
           topicId={topic}
+          chargeId={chargeId}
         />
       ) : following ? (
         <CaseFollowOf caseId={following} order={order} />
@@ -640,7 +647,7 @@ function OrderSide({ order }: { order: OrderDetail }) {
         <Balance
           order={order}
           onUndo={(pago) => drawer.go("deshacer", { pago })}
-          onWaive={() => drawer.go("perdonar")}
+          onWaive={(cargo) => drawer.go("perdonar", { cargo })}
           onRefund={() => drawer.go("devolucion")}
         />
       ) : null}

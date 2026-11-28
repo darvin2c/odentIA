@@ -9,6 +9,7 @@ import {
   ORDER_STATES,
   type OrderEventAction,
   type OrderState,
+  orderCharge,
   orderEvent,
   orderPayment,
   orderRefund,
@@ -39,7 +40,14 @@ import {
   onDeliveryBlocks,
   onDeliveryCheckIn,
 } from "./al-recibir.js"
-import { addTripChargeIn, chargesOfIn, tripChargeOf, tripNoteIn, waiveChargeIn } from "./cargos.js"
+import {
+  addTripChargeIn,
+  chargesOfIn,
+  paidChargesOf,
+  tripChargeOf,
+  tripNoteIn,
+  waiveChargeIn,
+} from "./cargos.js"
 import { imageType } from "./catalogo.js"
 import { conversationCustomerIn, customerForOrderIn, shownCustomerId } from "./clientes.js"
 import type { Person } from "./cuenta.js"
@@ -1841,7 +1849,7 @@ export async function orderDetailIn(
      * Los cargos del pedido (dinero): el viaje que no se entregó, si la regla de la tienda dice que lo
      * paga la clienta. Están en lo que falta cobrar; en un pedido anulado, no se cobran.
      */
-    charges: await chargesOfIn(tx, order.id),
+    charges: paidChargesOf(await chargesOfIn(tx, order.id), balance, order.totalCents),
     /** «Pagado»: no falta cobrar y todo está confirmado. */
     paid: balance.paid,
     /**
@@ -2529,7 +2537,7 @@ export async function noticePreview(
             ? missedNotice(order, currency, {
                 back,
                 courierName: await courierNameOf(tx, storeId, order.courierId),
-                tripCents: trip.tripCents,
+                tripCents: trip.shownCents,
                 deliverOn: input.deliverOn ?? null,
                 today: trip.today,
               })
@@ -2537,7 +2545,7 @@ export async function noticePreview(
         rest: null,
         paid: false,
         pendingCents: 0,
-        tripCents: trip.tripCents,
+        tripCents: trip.shownCents,
         tripNote: await tripNoteIn(tx, order),
       }
     }
@@ -3093,7 +3101,12 @@ export async function changeOrderIn(
           })
         ).check
       : null
-  if (onDelivery && !onDelivery.ok && onDeliveryBlocks(onDelivery, false))
+  if (
+    onDelivery &&
+    !onDelivery.ok &&
+    onDeliveryBlocks(onDelivery, false) &&
+    order.deliveryType !== "ParcelService"
+  )
     throw new StoreError(400, "VALIDATION_ERROR", onDelivery.rule, {
       deliveryMethodId: onDelivery.rule,
     })
@@ -3413,7 +3426,7 @@ export async function markMissed(
         "Por agencia, lo que no se recoge vuelve con la agencia: anota «No estaba» con su día, o anula el pedido.",
       )
     if (!back) await dayFromToday(tx, storeId, input.deliverOn!)
-    const { repeat, today, tripCents } = await missedTripIn(tx, storeId, order, trail)
+    const { repeat, today, tripCents, shownCents } = await missedTripIn(tx, storeId, order, trail)
     const move = back ? { set: {}, detail: {} } : await movedTo(tx, order, person.userId, input)
     // Volvió a la tienda (o va a volver): hay que dárselo otra vez a quien lo lleve.
     const unpack = unpackOf(order)
@@ -3454,7 +3467,7 @@ export async function markMissed(
       const text = missedNotice(order, currency, {
         back,
         courierName: await courierNameOf(tx, storeId, order.courierId),
-        tripCents,
+        tripCents: shownCents,
         deliverOn: input.deliverOn ?? null,
         today,
       })
@@ -3479,7 +3492,19 @@ async function missedTripIn(
   const lastTrip = trail.findLast((e) => e.action !== "en_tienda")
   const repeat =
     lastTrip?.action === "no_entregado" && dayIn(timeZone, lastTrip.createdAt) === today
-  return { repeat, today, tripCents: repeat ? 0 : await tripChargeOf(tx, order) }
+  if (!repeat) {
+    const tripCents = await tripChargeOf(tx, order)
+    return { repeat, today, tripCents, shownCents: tripCents }
+  }
+  // El cargo que dejó ese viaje la primera vez que se anotó (no la que lo repite).
+  const first = trail.findLast((e) => e.action === "no_entregado" && e.detail.repite !== true)
+  const [charge] = first
+    ? await tx
+        .select({ amountCents: orderCharge.amountCents })
+        .from(orderCharge)
+        .where(eq(orderCharge.eventId, first.id))
+    : []
+  return { repeat, today, tripCents: 0, shownCents: charge?.amountCents ?? 0 }
 }
 
 /** El nombre de quien lo lleva, si lo lleva alguien de la tienda. */
@@ -3589,10 +3614,21 @@ export async function waiveCharge(
         "CANCELLED",
         `El pedido ${pad(order.number)} está anulado: su cargo ya no se cobra.`,
       )
-    const charge = (await chargesOfIn(tx, orderId)).find((c) => c.id === chargeId)
+    const charges = paidChargesOf(
+      await chargesOfIn(tx, orderId),
+      await balanceIn(tx, order),
+      order.totalCents,
+    )
+    const charge = charges.find((c) => c.id === chargeId)
     if (!charge) throw new StoreError(404, "NOT_FOUND", "Ese cargo ya no está")
     if (charge.waived)
       throw new StoreError(409, "ALREADY_WAIVED", "Ese cargo ya se perdonó: no se cobra.")
+    if (charge.paid)
+      throw new StoreError(
+        409,
+        "ALREADY_PAID",
+        "Ese viaje ya está pagado: si no se cobra, devuelve lo pagado («Anotar la devolución»).",
+      )
     await waiveChargeIn(tx, order, charge, input.reason, person.userId)
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -3602,6 +3638,7 @@ export async function waiveCharge(
 async function tripEventsIn(tx: Db, orderId: string) {
   return tx
     .select({
+      id: orderEvent.id,
       action: orderEvent.action,
       detail: orderEvent.detail,
       createdAt: orderEvent.createdAt,

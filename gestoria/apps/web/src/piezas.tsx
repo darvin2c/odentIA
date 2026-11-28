@@ -205,7 +205,6 @@ export async function shrinkPhoto(file: File): Promise<Blob> {
   return blob
 }
 
-/** Descarga un archivo que llegó del servidor. */
 /**
  * Una lista de renglones «lo que es / cuánto o qué pasa» en una caja con líneas (el cierre de Caja,
  * «En la puerta», «No se entregó»): `FactRow` dentro de `FactList`.
@@ -252,6 +251,7 @@ export function FactRow({
   )
 }
 
+/** Descarga un archivo que llegó del servidor. */
 export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement("a")

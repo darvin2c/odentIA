@@ -159,6 +159,25 @@ export async function chargesOfIn(tx: Db, orderId: string) {
 }
 
 /**
+ * Cuáles cargos ya están pagados, todo o en parte (dinero): lo confirmado que pasa del total del
+ * pedido cubre sus cargos vigentes en el orden en que se dejaron. Uno pagado no se perdona: eso es
+ * devolver lo pagado.
+ */
+export function paidChargesOf<T extends { amountCents: number; waived: unknown }>(
+  charges: T[],
+  balance: { confirmedCents: number; refundedCents: number },
+  totalCents: number,
+): (T & { paid: boolean })[] {
+  let left = Math.max(0, balance.confirmedCents - balance.refundedCents - totalCents)
+  return charges.map((charge) => {
+    if (charge.waived) return { ...charge, paid: false }
+    const paid = left > 0
+    left = Math.max(0, left - charge.amountCents)
+    return { ...charge, paid }
+  })
+}
+
+/**
  * «Perdonar el cargo» (dinero): su anulación con el motivo escrito, a nombre de quien perdona, y su
  * línea «cargo_perdonado» en la historia. El cargo no se toca.
  */

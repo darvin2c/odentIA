@@ -301,6 +301,8 @@ export const receiveInput = z
     paymentIds: z.array(z.uuid()).max(300).default([]),
     /** Lo que trae de vuelta (no lo quiso o no pagó): queda «De vuelta en la tienda». */
     returnIds: z.array(z.uuid()).max(100).default([]),
+    /** El día de la caja que se mira: lo cobrado con POS y con Yape o Plin es el de ese día. */
+    day: z.iso.date().optional(),
     receivedCents: cents,
     note: z
       .string()
@@ -388,9 +390,8 @@ export async function receiveCash(
       })
     // Lo que cobró con POS y con Yape o Plin desde su último «Recibí» de hoy queda con este cierre.
     const { today, timeZone } = await storeClockIn(tx, storeId)
-    const other = (await doorTodayIn(tx, storeId, { day: today, today, timeZone })).get(
-      input.courierId,
-    )
+    const day = input.day && input.day < today ? input.day : today
+    const other = (await doorTodayIn(tx, storeId, { day, today, timeZone })).get(input.courierId)
     const [handover] = await tx
       .insert(cashHandover)
       .values({
