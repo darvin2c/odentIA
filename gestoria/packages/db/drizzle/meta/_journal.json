@@ -393,6 +393,69 @@
       "when": 1795875680332,
       "tag": "0071_las_campanas_de_argos",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795875680333,
+      "tag": "0072_las_fotos_y_videos_del_producto",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795875680334,
+      "tag": "0073_reglas_fotos_y_videos",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795875680335,
+      "tag": "0074_la_ia_de_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1795875680336,
+      "tag": "0075_reglas_ia_de_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1795875680337,
+      "tag": "0076_reglas_uso_ia_de_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1795875680338,
+      "tag": "0077_lo_que_sofi_no_supo_avisa",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1795875680339,
+      "tag": "0078_reglas_lo_que_sofi_no_supo",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1795875680340,
+      "tag": "0079_pedido_de_prueba_aparte",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1795875680341,
+      "tag": "0080_reglas_pedido_de_prueba",
+      "breakpoints": true
     }
   ]
 }

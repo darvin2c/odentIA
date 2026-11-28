@@ -119,11 +119,11 @@ async function seedHistory(tx: Db, storeId: string) {
   /** Mueve un pedido, su historia, sus pagos y su venta en el kardex `days` días atrás. */
   const moveBack = async (orderId: string, days: number) => {
     const [order] = await tx
-      .select({ number: saleOrder.number })
+      .select({ number: saleOrder.number, test: saleOrder.test })
       .from(saleOrder)
       .where(eq(saleOrder.id, orderId))
     const back = sql`${days} * ${DAY}`
-    const ref = stockReference(order!.number)
+    const ref = stockReference(order!)
     await tx.execute(sql`update sale_order set created_at = created_at - ${back},
       updated_at = updated_at - ${back} where id = ${orderId}`)
     await tx.execute(
