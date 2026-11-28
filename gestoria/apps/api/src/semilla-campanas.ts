@@ -193,7 +193,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
       name: "Natalia Gómez",
       action: "combina",
       sentAgo: 4,
-      reason: "recibió su sandalia hace 3 días y zapatilla urbana combina con ella",
+      reason: "recibió su sandalia hace 3 días y combina con zapatilla urbana",
       offer: {
         text: "Zapatilla urbana blanca en talla 37 a S/ 129, en su próximo pedido. Sin descuento.",
         productId: zapatilla,
