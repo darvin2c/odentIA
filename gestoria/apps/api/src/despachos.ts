@@ -354,8 +354,13 @@ export async function dispatchBoard(
           .orderBy(asc(saleOrderLine.position))
       : []
     const linesBy = Map.groupBy(lines, (line) => line.orderId)
+    // Un recojo lo hace quien reparte (no la agencia ni la clienta en la tienda).
     const pickups = await pickupsIn(tx, [
-      ...new Set(rows.filter((row) => row.exchange_of_id).map((row) => row.id)),
+      ...new Set(
+        rows
+          .filter((row) => row.exchange_of_id && row.delivery_type === "DeliveryModeOwnFleet")
+          .map((row) => row.id),
+      ),
     ])
     // La foto de lo que lleva y, si solo recoge (una devolución), la de lo que recoge.
     const photoBy = await firstPhotosIn(tx, storeId, [
@@ -395,7 +400,9 @@ export async function dispatchBoard(
       const own = linesBy.get(row.id) ?? []
       const first = own.find((line) => !line.gift) ?? own[0]
       const goes = NOT_SHIPPED.includes(row.state)
-      const pickup = pickups.get(row.id)
+      // Lo que ya volvió y todavía no sale (un cambio) no es un recojo: ya no hay nada que recoger.
+      const found = pickups.get(row.id)
+      const pickup = found && !(found.returned && row.state !== "entregado") ? found : undefined
       // Lo que cobra en la puerta: lo que falta, menos el adelanto que paga antes con su link.
       const door = doorCentsOf(
         { state: row.state, advanceCents: row.advance_cents },
@@ -430,8 +437,11 @@ export async function dispatchBoard(
         balance,
         /** Lo que cobra en la puerta quien la lleva (si se paga al recibir). */
         doorCents: row.payment_collection === "al_recibir" ? door : 0,
-        /** El vuelto que lleva: con cuánto dijo que paga y el vuelto, del saldo único. */
-        change: changeOf(row.pays_with_cents, door),
+        /** El vuelto que lleva: con cuánto dijo que paga y el vuelto (no, si vuelve a la tienda). */
+        change:
+          row.step === "vuelve" || row.step === "en_tienda"
+            ? null
+            : changeOf(row.pays_with_cents, door),
         /** Lo que no quiso o no pagó: el viaje que va a su saldo (0 si no se cobra). */
         tripCents: row.trip_cents,
         /** Un recojo (cambio o devolución): qué se recoge y por qué; null si no recoge nada. */
@@ -558,12 +568,20 @@ type OrderToDo = Extract<ToDoItem, { orderId: string }>
 async function pickupsIn(tx: Db, orderIds: string[]) {
   const out = new Map<
     string,
-    { kind: "cambio" | "devolucion"; back: string; reason: string | null; productId: string }
+    {
+      kind: "cambio" | "devolucion"
+      back: string
+      reason: string | null
+      productId: string
+      /** Ya volvió a la tienda todo lo que se recoge. */
+      returned: boolean
+    }
   >()
   if (orderIds.length === 0) return out
   const back = await tx
     .select({
       orderId: saleOrderReturn.orderId,
+      returnedAt: saleOrderReturn.returnedAt,
       productId: saleOrderReturn.productId,
       productName: saleOrderReturn.productName,
       variantName: saleOrderReturn.variantName,
@@ -577,6 +595,7 @@ async function pickupsIn(tx: Db, orderIds: string[]) {
     .select({
       orderId: returnCase.exchangeOrderId,
       kind: returnCase.kind,
+      way: returnCase.way,
       said: returnCase.said,
     })
     .from(returnCase)
@@ -584,11 +603,14 @@ async function pickupsIn(tx: Db, orderIds: string[]) {
   const caseBy = new Map(cases.map((c) => [c.orderId, c]))
   for (const [orderId, own] of Map.groupBy(back, (line) => line.orderId)) {
     const kase = caseBy.get(orderId)
+    // Lo trae la clienta o va por agencia: no es una parada que recoge.
+    if (kase && kase.way !== "recojo") continue
     out.set(orderId, {
       kind: kase?.kind ?? "cambio",
       back: own.map(lineName).join(", "),
       reason: kase?.said ?? own[0]?.reason ?? null,
       productId: own[0]?.productId ?? "",
+      returned: own.every((line) => line.returnedAt !== null),
     })
   }
   return out
@@ -697,6 +719,7 @@ async function boardMissingIn(
       courierName: row.courier_id ? (names.get(row.courier_id) ?? null) : null,
       agency: row.agency,
       paymentCollection: row.payment_collection,
+      advanceCents: row.advance_cents,
       heldUntil: row.held_until ? new Date(row.held_until) : null,
       linkUrl: expires && expires.getTime() <= clock.now.getTime() ? null : row.link_url,
       linkExpiresAt: expires,

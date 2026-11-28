@@ -40,7 +40,9 @@ import { stamp } from "./partes"
 export function PickupBlock({ order }: { order: OrderDetail }) {
   if (
     !order.exchangeOf ||
+    order.deliveryType !== "DeliveryModeOwnFleet" ||
     order.returns.length === 0 ||
+    order.returns.every((r) => r.returnedAt) ||
     order.state === "anulado" ||
     order.state === "entregado" ||
     order.returnStage === "recogido"

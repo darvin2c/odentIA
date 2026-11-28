@@ -8,6 +8,7 @@ import {
 } from "@gestoria/db"
 import { and, asc, eq, gte, lte, type SQL, sql } from "drizzle-orm"
 import { addDays } from "./hora.js"
+import { backSql } from "./pasos.js"
 
 /**
  * Quién está libre para repartir (lienzo de Despachos, decisiones 20 y 21): los feriados de la
@@ -74,11 +75,13 @@ export const slotKey = (slot: SlotRange | null) => (slot ? `${slot.start}-${slot
  * no tiene día. `except` no se cuenta (el pedido que se está moviendo).
  */
 export function loadSql(day: SQL, today: string): SQL {
-  // Hoy, lo atrasado (y lo que sale sin día) también: como lo muestra Despachos (`onBoardAt`).
+  // Hoy, lo atrasado (y lo que sale sin día) también: como lo muestra Despachos (`onBoardAt`). Lo
+  // que no quiso o no pagó y vuelve a la tienda ya no sale con nadie (`backSql`).
   return sql`(o.state in ('por_pagar', 'por_confirmar', 'por_salir', 'en_camino') and (
     o.deliver_on = ${day}
     or (${day} = ${today}::date and (o.deliver_on < ${today}::date
-      or (o.deliver_on is null and o.state in ('por_salir', 'en_camino'))))))`
+      or (o.deliver_on is null and o.state in ('por_salir', 'en_camino')))))
+    and ${backSql("o")} is null)`
 }
 
 /** Cuánto lleva cada repartidor en cada franja de un día: «repartidor/franja» → cuántas. */

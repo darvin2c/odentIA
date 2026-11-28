@@ -895,7 +895,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "no-se-entrego",
         q: "¿Qué hago si un pedido volvió sin entregar?",
         a: [
-          "En Despachos, en «Más», o en el pedido en camino, «No se entregó»: elige qué pasó, «No estaba», «No quiso recibirlo» o «No pagó en la puerta». Antes de confirmar ves lo que pasa con el pedido y con el viaje; nada se anula y lo pagado sigue pagado.",
+          "En el cajón del pedido en camino, en ⋯, «No se entregó»: elige qué pasó, «No estaba», «No quiso recibirlo» o «No pagó en la puerta». Antes de confirmar ves lo que pasa con el pedido y con el viaje; nada se anula y lo pagado sigue pagado.",
           "Si no estaba, eliges por qué, cuándo va, en qué franja y quién lo lleva: el pedido dice «No se entregó» hasta ese día y, ese día, vuelve a «Preparando». Si no lo quiso o no pagó, vuelve a la tienda con quien lo llevaba (puedes anotar lo que dijo): dice «Vuelve a la tienda» y, cuando Caja lo recibe, «De vuelta en la tienda». Si lo quiere otro día, «Pasar a…»; si no, se anula.",
           "Con «Que Sofi le avise», ves el texto antes de confirmar: le dice cuándo va o le pregunta si lo quiere otro día. Si tu regla dice que el viaje lo paga la clienta, queda como un cargo en su saldo, y el aviso lo dice.",
           "Hasta que vuelva a salir, aparece primero en Despachos, en «No se entregó», con su motivo y lo que hay que cobrar.",
