@@ -41,6 +41,13 @@ import { openSecret } from "./secretos.js"
  *   pide por el mismo medio. Una vez por confirmación (`collectRestIn`).
  */
 
+/**
+ * Cuánto espera gestorIA, después de que vence lo separado, para anular el pedido (dinero): un pago
+ * o una captura que llega en ese mismo momento (el aviso de la pasarela puede tardar unos
+ * segundos o minutos) encuentra el pedido abierto y no se pierde. Lo separado ya se liberó al vencer.
+ */
+export const CANCEL_GRACE_MS = 10 * 60_000
+
 /** Lo que dice un pedido que gestorIA anuló porque lo separado venció. */
 export const EXPIRED_REASON = "Venció lo separado sin pago: se liberó lo que llevaba"
 
@@ -197,22 +204,26 @@ export async function prepareDueIn(
  * «por pagar»), ni uno de prueba.
  */
 export async function cancelExpiredIn(ownerDb: Db, storeId: string, now: Date): Promise<number> {
+  // Lo separado se libera al vencer; el pedido se anula pasados unos minutos más (dinero).
+  const limit = new Date(now.getTime() - CANCEL_GRACE_MS)
   const expired = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o
     where o.store_id = ${storeId} and o.test = false and o.state = 'por_pagar'
-      and o.held_until is not null and o.held_until <= ${now.toISOString()}::timestamptz
+      and o.held_until is not null and o.held_until <= ${limit.toISOString()}::timestamptz
     order by o.number`)) as { id: string }[]
   return eachOrder(
     ownerDb,
     "anular lo separado que venció",
     expired.map((row) => row.id),
     async (tx, id) => {
+      // Con el pedido tomado: lo que entró mientras tanto (una captura, un pago por el link) ya
+      // lo cambió, y aquí se ve.
       const order = await lockOrder(tx, storeId, id)
-      if (order.state !== "por_pagar" || !order.heldUntil || order.heldUntil > now) return false
-      const [waiting] = (await tx.execute<{ n: number }>(sql`
+      if (order.state !== "por_pagar" || !order.heldUntil || order.heldUntil > limit) return false
+      const [paid] = (await tx.execute<{ n: number }>(sql`
         select count(*)::int as n from order_payment
-        where order_id = ${id} and status = 'por_confirmar'`)) as { n: number }[]
-      if (Number(waiting?.n ?? 0) > 0) return false
+        where order_id = ${id} and status in ('por_confirmar', 'confirmado')`)) as { n: number }[]
+      if (Number(paid?.n ?? 0) > 0) return false
       await cancelOrderIn(tx, storeId, GESTORIA_ACTOR, id, EXPIRED_REASON, {
         mayCancelPaid: false,
         notify: false,

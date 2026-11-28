@@ -26,6 +26,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SOFI_ACTOR, withAgent } from "./agente.js"
 import { createApp } from "./app.js"
 import {
+  CANCEL_GRACE_MS,
   cancelExpiredIn,
   collectPendingRests,
   EXPIRED_REASON,
@@ -516,7 +517,15 @@ describe("separar 24 horas", () => {
     const forSale = (await call("lucia", "GET", `${base}/orders/sellable`)).json
       .variants as Json[]
     expect(forSale.find((v) => v.id === ids.t39)?.stock).toBe(1)
-    expect(await cancelExpiredIn(db.ownerDb, storeId, new Date())).toBe(1)
+    // Recién vencido, gestorIA espera unos minutos: la captura que llega en ese mismo momento
+    // encuentra el pedido abierto y lo deja esperando a una persona (dinero).
+    const late = (await create({ customerName: "Andrea Salas" })).id
+    await setOrder(late, { heldUntil: new Date(Date.now() - 60_000) })
+    expect(await cancelExpiredIn(db.ownerDb, storeId, new Date())).toBe(0)
+    await receipt(late, 20400)
+    const later = new Date(Date.now() + CANCEL_GRACE_MS)
+    expect(await cancelExpiredIn(db.ownerDb, storeId, later)).toBe(1)
+    expect((await detail(late)).state).toBe("por_confirmar")
     const gone = await detail(held)
     expect(gone).toMatchObject({ state: "anulado", step: "anulado", cancelReason: EXPIRED_REASON })
     expect((gone.events as Json[]).at(-1)).toMatchObject({
@@ -525,7 +534,7 @@ describe("separar 24 horas", () => {
       detail: { solo: true },
     })
     expect((await detail(waiting)).step).toBe("por_confirmar")
-    expect(await cancelExpiredIn(db.ownerDb, storeId, new Date())).toBe(0)
+    expect(await cancelExpiredIn(db.ownerDb, storeId, later)).toBe(0)
   })
 })
 
