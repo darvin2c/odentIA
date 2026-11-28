@@ -1,3 +1,4 @@
+import { type AnyTaxRegime, REGIMES, TAX_COUNTRY } from "../../../api/src/datos-reglas"
 import type { MyStore } from "./api"
 import type { SetupStep, SetupStepState } from "./inicio"
 import { STATUS_WORDS } from "./plan"
@@ -233,6 +234,8 @@ export function setupProgress(steps: readonly { state: SetupStepState; sells: bo
 
 export interface ConfigOverview {
   steps: { step: SetupStep; state: SetupStepState; skippable: boolean; sells: boolean }[]
+  /** El país y cómo dijo que paga sus impuestos; null en el régimen: no lo ha dicho. */
+  fiscal: { country: string | null; taxRegime: AnyTaxRegime | null }
   brand: {
     publicName: string | null
     brandColor: string | null
@@ -314,7 +317,7 @@ function plural(n: number, one: string, many: string): string {
  * y nunca se cuentan como falta.
  */
 export interface ToDoItem {
-  id: "datos" | "catalogo" | "marca" | "pagos" | "link" | "entregas" | "sofi"
+  id: "datos" | "catalogo" | "marca" | "fiscal" | "pagos" | "link" | "entregas" | "sofi"
   /** «opcional»: todavía no está, pero no frena la venta. */
   state: "hecho" | "falta" | "saltado" | "opcional"
   title: string
@@ -415,6 +418,20 @@ export function toDoItems(
             : "Falta el color de tu marca.",
     action: { label: logo && brandColor ? "Ver" : "Completar", path: SECTIONS.marca.path },
   })
+  // El RUC es opcional y solo de Perú: «Todavía no tengo RUC» ya es una respuesta.
+  const { country: at, taxRegime } = overview.fiscal
+  if (at === TAX_COUNTRY)
+    more.push({
+      id: "fiscal",
+      state: taxRegime ? "hecho" : "opcional",
+      title: "Pon tu RUC o di que aún no lo tienes",
+      detail: !taxRegime
+        ? "No frena tus ventas. Con él, tus reportes separan el IGV si tu régimen lo cobra."
+        : taxRegime === "sin_ruc"
+          ? "Dijiste que todavía no tienes RUC."
+          : `Con RUC, en ${REGIMES[taxRegime].label}.`,
+      action: { label: taxRegime ? "Ver" : "Completar", path: SECTIONS.datos.path },
+    })
   const byCapture = overview.payments
     .filter((p) => p.collection === "comprobante")
     .map((p) => p.name)
@@ -471,15 +488,19 @@ const DELIVERY_SHORT: Partial<Record<DeliveryType, string>> = {
 /** La línea de cada parte que ve quien está, con lo guardado en ella. */
 export function configLines(
   overview: ConfigOverview,
-  store: Pick<MyStore, "name" | "country" | "timeZone" | "currency">,
+  store: Pick<MyStore, "name" | "country" | "currency">,
 ): Partial<Record<ConfigSectionId, ConfigLine>> {
   const lines: Partial<Record<ConfigSectionId, ConfigLine>> = {}
-  const city = (store.timeZone.split("/").at(-1) ?? store.timeZone).replaceAll("_", " ")
+  const { taxRegime } = overview.fiscal
+  const taxes =
+    store.country !== TAX_COUNTRY || !taxRegime
+      ? null
+      : taxRegime === "sin_ruc"
+        ? "Sin RUC"
+        : REGIMES[taxRegime].label
   lines.datos = {
     id: "datos",
-    summary: [store.name, store.country ? countryName(store.country) : null, `hora de ${city}`]
-      .filter(Boolean)
-      .join(" · "),
+    summary: [store.name, taxes, shortCurrency(store.currency)].filter(Boolean).join(" · "),
     status: store.country ? "Listo" : "Falta el país",
     pending: !store.country,
   }
@@ -626,9 +647,20 @@ export function configLines(
   return lines
 }
 
-function countryName(code: string): string {
+/** Las monedas como se dicen en la calle; las demás, por su nombre. */
+const SHORT_CURRENCIES: Record<string, string> = {
+  PEN: "Soles",
+  USD: "Dólares",
+  EUR: "Euros",
+  BOB: "Bolivianos",
+}
+
+function shortCurrency(code: string): string {
+  const short = SHORT_CURRENCIES[code]
+  if (short) return short
   try {
-    return new Intl.DisplayNames(["es"], { type: "region" }).of(code) ?? code
+    const name = new Intl.DisplayNames(["es"], { type: "currency" }).of(code) ?? code
+    return name.charAt(0).toUpperCase() + name.slice(1)
   } catch {
     return code
   }
@@ -663,7 +695,27 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     section: "datos",
     terms: ["hora", "horario", "zona horaria", "hoy", "mañana"],
   },
-  { text: "Moneda", section: "datos", terms: ["moneda", "soles", "dólares"] },
+  { text: "Moneda", section: "datos", terms: ["moneda", "soles", "dólares", "cambiar moneda"] },
+  {
+    text: "RUC, razón social y dirección fiscal",
+    section: "datos",
+    terms: ["ruc", "razón social", "dirección fiscal", "sunat", "empresa"],
+  },
+  {
+    text: "IGV y régimen",
+    section: "datos",
+    terms: ["igv", "impuesto", "impuestos", "régimen", "nuevo rus", "rer", "mype"],
+  },
+  {
+    text: "WhatsApp de ventas, correo y redes",
+    section: "datos",
+    terms: ["whatsapp", "correo", "instagram", "tiktok", "facebook", "redes", "contacto"],
+  },
+  {
+    text: "Letras del número de pedido",
+    section: "datos",
+    terms: ["número de pedido", "numero", "letras", "prefijo", "pedido"],
+  },
   { text: "Logo y portada", section: "marca", terms: ["logo", "portada", "foto", "imagen"] },
   { text: "Color de tu marca", section: "marca", terms: ["color", "colores"] },
   {

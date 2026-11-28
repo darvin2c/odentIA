@@ -19,6 +19,7 @@ import { seedDemoCampaigns } from "./semilla-campanas.js"
 import { seedDemoConfiguration } from "./semilla-catalogo.js"
 import { seedDemoCustomers } from "./semilla-clientes.js"
 import { seedDemoPayments } from "./semilla-cobros.js"
+import { seedDemoStoreData } from "./semilla-datos.js"
 import { seedDemoDispatch } from "./semilla-despachos.js"
 import { seedDemoTeam } from "./semilla-equipo.js"
 import { seedDemoSheet } from "./semilla-ficha.js"
@@ -46,7 +47,8 @@ import { receiveSupportRequest } from "./soporte.js"
  * «Tu marca» en `semilla-marca.ts`, la ficha del producto en `semilla-ficha.ts`, sus fotos y su
  * video en el almacenamiento en `semilla-medios.ts`, lo que cada persona elige recibir en el
  * celular en `semilla-avisos.ts`, los grupos de las clientas en `semilla-grupos.ts` y las
- * campañas de Argos en `semilla-campanas.ts`). Inicio muestra su «Te toca» con eso mismo; para
+ * campañas de Argos en `semilla-campanas.ts`, su RUC, su contacto y sus letras en
+ * `semilla-datos.ts`). Inicio muestra su «Te toca» con eso mismo; para
  * sus primeros pasos, la
  * demo suma una tienda que recién empieza, Tortas Carmen (`semilla-primeros-pasos.ts`).
  *
@@ -121,6 +123,8 @@ export async function seedDemoStore(ownerDb: Db, invite?: string): Promise<void>
     await seedDemoOrders(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPartPayment(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoCorrections(tx as unknown as Db, DEMO_STORE_ID)
+    // Desde aquí, los pedidos nacen con su IGV separado y las letras de la tienda.
+    await seedDemoStoreData(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSofi(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSofiKnows(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoCustomers(tx as unknown as Db, DEMO_STORE_ID)
