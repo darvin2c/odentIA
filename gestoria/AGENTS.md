@@ -272,6 +272,50 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   lo resta de lo pagado: lo que sobra es lo que falta devolver. Reportes resta lo devuelto, y el cobro
   del 1 % también lo descuenta. `agentReturnsIn` solo mide lo que volvió de lo que vendió Sofi.
 
+## Cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11; ADR 0242)
+
+- La política es de cada tienda (`store_return_policy`, Configuración › Vender › «Cambios y
+  devoluciones», `configuracion`): todo se elige, con la recomendada por rubro (`RECOMMENDED` de
+  `apps/api/src/politica.ts`); sin guardarla vale la de Calzado. Se evalúa en un solo lugar
+  (`checkPolicy`): Sofi, «Te toca», la página y «Así lo dice Sofi» la usan; lo que dice Sofi son
+  frases fijas (`sofiWords`, `policyLines`), las mismas que muestra la pantalla al editar (el servidor
+  las arma: `POST …/politica-de-cambios/vista`). Nada se escribe a mano.
+- El caso (`return_case`, `apps/api/src/vueltas.ts`) va enlazado al entregado, que no se toca:
+  solicitado → aprobado (o «No se hizo», con su motivo) → recibido → revisado → cerrado, cada paso con
+  quién y cuándo (el disparador `return_case_steps` lo exige a nombre de quien lo da). Mientras está
+  solicitado se evalúa con la política de hoy; al aprobar queda lo acordado (`terms`) y sale el pedido
+  del cambio o de la devolución con `createExchangeIn` (`fromCase`): su viaje es el recojo, en un cambio
+  el mismo viaje que lleva lo nuevo. «Entregado» de ese pedido marca recibido el caso. La excepción
+  fuera de la política la decide una persona con su motivo escrito (`…/decidir`).
+- El pedido del cambio muestra «Por recoger» (el viaje de una devolución, que no lleva nada) y
+  «Recogido» (ya volvió y falta revisar): salen del caso (`returnStageSql`/`returnStage` de
+  `pasos.ts`). No se empaca un viaje que solo recoge.
+- Revisar es siempre de una persona (`entregas`): lo que se puede vender entra como «devolución»; lo
+  dañado y lo de garantía entran y salen en el mismo paso como «dañado» o «garantía con el
+  proveedor», con su motivo (`recordReturn` con `kind`). Los cambios de antes de la política (sin caso)
+  siguen entrando al stock al marcar «Entregado».
+- El dinero (`…/devolver`, `pagos.confirmar`), cuando la política dice y solo si el saldo único dice
+  que sobra: «Ya lo devolví» (la persona lo devuelve desde su app) o «Aprobar la devolución» por la
+  pasarela (`refund` del adaptador de `link-de-pago.ts`, fuera de la transacción, con la clave
+  `gestoria-devolucion-<caso>`). Lo que no se sabe si salió queda «en duda»: no se pide otra vez solo
+  ni se devuelve a mano mientras tanto.
+- El saldo a favor (`customer_credit`, `apps/api/src/saldo-a-favor.ts`) es dinero de la clienta: se
+  deja al revisar (en el pedido del cambio queda como lo devuelto, «Saldo a favor», y el saldo único
+  ya no dice que sobra) y se descuenta solo en su próxima compra en `createOrderIn` (`credit_id`,
+  `credit_cents`, como lo que vuelve de un cambio). La base no deja usar más de lo que queda, uno
+  vencido ni de otra clienta (`sale_order_credit_check`). Sale en su ficha y en Caja, aparte: Reportes
+  y Caja cuentan solo dinero. Lo que Sofi armó y pagó entero el saldo lo pasa gestorIA a «por salir».
+- Sofi (`apps/api/src/sofi/cambios.ts`): `ver_politica` la informa con frases fijas, también fuera de
+  horario; `pedir_cambio` deja el caso armado de un pedido entregado de su conversación; un reclamo es
+  un tema (`anotar_reclamo`, `conversation_topic`); `sumar_al_tema` suma lo que pregunta. Ninguno pasa
+  la conversación (como «Derivar por camino», ADR 0050 de las clínicas). La casilla de Configuración ›
+  Sofi (`store_agent.handoff_returns`): marcada (como viene), una persona aprueba; desmarcada, Sofi
+  aprueba sola lo que está dentro, es un cambio con stock y cuesta lo mismo (`agentMayApprove`), y
+  gestorIA arma el pedido del cambio en su vuelta (`openAgentExchangesIn`). La base le niega recibir,
+  revisar, cerrar, devolver, programar el recojo, enlazar el cambio y aprobar con la casilla marcada.
+- «Te toca» de los casos (`returnToDoIn`: aprobar, decidir, recibir, revisar, devolver) va en
+  `waiting.returns` de Inicio hasta que su cajón esté.
+
 ## Las clientas (entrega 4)
 
 - La clienta es la persona (ADR 0223): una ficha (`customer`) por clienta, y cada pedido lleva la
