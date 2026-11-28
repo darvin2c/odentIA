@@ -211,8 +211,9 @@ export interface StoreReport {
     daysLeft: number | null
   }[]
   /**
-   * Cambios y devoluciones del periodo: la tasa es lo que pidieron cambiar o devolver (unidades)
-   * entre lo entregado; sin lo de prueba ni lo que no se hizo. `percent` es null sin entregas.
+   * Cambios y devoluciones del periodo: de lo entregado en el periodo (unidades), lo que se pidió
+   * cambiar o devolver hasta hoy; sin lo de prueba ni lo que no se hizo. Nunca pasa de 100 %;
+   * `percent` es null sin entregas.
    */
   returns: {
     delivered: number

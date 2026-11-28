@@ -51,10 +51,11 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
 - **Todo cambio sigue la política**: se pide, se aprueba y se revisa en el cajón del pedido; el cambio a
   mano sin caso ya no existe. Cada paso deja su aviso con «Que Sofi le avise», marcada y con el texto a
   la vista.
-- **Lo que aprende gestorIA** (`aprende.ts`): Reportes da la tasa (unidades que pidieron cambiar o
-  devolver ÷ unidades entregadas) con sus motivos; un producto que vuelve por la talla (3 en 60 días y
-  un tercio de lo entregado) se propone en «Lo que aprendió» y, si una persona lo aprueba
-  (`product_fit_note`), Sofi dice una frase fija del servidor al ofrecerlo, nunca una de la tienda.
+- **Lo que aprende gestorIA** (`aprende.ts`): Reportes da la tasa (de las unidades entregadas en el
+  periodo, las que se pidió cambiar o devolver hasta hoy: nunca pasa de 100 %) con sus motivos; un
+  producto que vuelve por la talla (3 en 60 días y un tercio de lo entregado) se propone en «Lo que
+  aprendió» y, si una persona lo aprueba (`product_fit_note`), Sofi dice una frase fija del servidor
+  al ofrecerlo, nunca una de la tienda.
 
 ## Alternativas descartadas
 

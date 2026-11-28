@@ -1,7 +1,8 @@
 /**
  * «Lo que aprende gestorIA» (lienzo de Pedidos, tablero 10) contra una base real, con un token
- * firmado como el de la cuenta y un modelo controlado (nunca la red): Reportes cuenta la tasa de
- * cambios y devoluciones con sus motivos, sin lo de prueba ni lo que no se hizo; gestorIA propone la
+ * firmado como el de la cuenta y un modelo controlado (nunca la red): Reportes cuenta, de lo entregado
+ * en el periodo, cuánto se pidió cambiar o devolver (nunca más de 100 %), con sus motivos y sin lo de
+ * prueba ni lo que no se hizo; gestorIA propone la
  * horma de un producto solo desde 3 vueltas por la talla y un tercio de lo entregado en 60 días; nada
  * llega a Sofi sin que una persona lo apruebe, y después Sofi lo dice con la frase fija. Ventas no ve
  * Reportes ni decide. Cómo lo dice el modelo de verdad lo mide `eval:sofi`.
@@ -227,7 +228,7 @@ afterAll(async () => {
 })
 
 describe("Reportes: cambios y devoluciones", () => {
-  it("la tasa es lo que volvió entre lo entregado, con sus motivos por producto; sin lo de prueba ni lo que no se hizo", async () => {
+  it("la tasa es, de lo entregado, lo que se pidió cambiar o devolver, con sus motivos por producto; sin lo de prueba ni lo que no se hizo", async () => {
     const z37 = sizes["Zapatilla urbana"]!["37"]!
     const s38 = sizes.Sandalia!["38"]!
     const zapatillas = [await delivered(z37), await delivered(z37), await delivered(z37, 2)]
@@ -276,6 +277,33 @@ describe("Reportes: cambios y devoluciones", () => {
     // Reportes es de Dueño y Administrador: Ventas no lo ve.
     expect((await call("mario", "GET", `${base}/reports`)).status).toBe(200)
     expect((await call("lucia", "GET", `${base}/reports`)).status).toBe(403)
+  })
+
+  it("lo que se pide de un pedido entregado antes del periodo no cuenta en él: nunca pasa de 100 %", async () => {
+    // Un botín entregado este mes y dos entregados hace 40 días, antes del día 1; los tres piden
+    // cambio hoy (por falla, que no es de talla: no propone nada).
+    const made = await call("rosa", "POST", `${base}/products`, {
+      name: "Botín",
+      listPriceCents: 21900,
+      options: [{ name: "Talla", values: ["38"] }],
+    })
+    const b38 = (await call("rosa", "GET", `${base}/products/${made.json.product.id}`)).json.product
+      .variants[0].id as string
+    const before = new Date(Date.now() - 40 * DAY)
+    const now = await delivered(b38)
+    const old = [await delivered(b38, 1, {}, before), await delivered(b38, 1, {}, before)]
+    for (const orderId of [now, ...old]) await back(orderId, b38, "falla")
+
+    const report = (await call("rosa", "GET", `${base}/reports?periodo=mes`)).json.returns
+    // Contando lo pedido en el periodo sobre lo entregado en él, serían 3 de 1 (300 %).
+    expect(report.products.find((p: Json) => p.name === "Botín")).toMatchObject({
+      delivered: 1,
+      returned: 1,
+      percent: 100,
+    })
+    // Lo de la prueba anterior más el botín de este mes: 3 de 7.
+    expect(report).toMatchObject({ delivered: 7, returned: 3, percent: 43 })
+    for (const p of report.products as Json[]) expect(p.returned).toBeLessThanOrEqual(p.delivered)
   })
 })
 

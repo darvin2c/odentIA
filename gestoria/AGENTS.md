@@ -507,10 +507,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Un reclamo (`conversation_topic`) se ve con su conversación y su pedido (`GET …/topics/:id`) y lo
   cierra una persona con lo que se resolvió, escrito (`POST …/topics/:id/close`, `ventas.atender`;
   `resolution`). Sofi no cierra temas.
-- «Lo que aprende gestorIA» (`apps/api/src/aprende.ts`) cuenta igual en Reportes y en la propuesta
-  (lo que volvió ÷ lo entregado, en unidades, sin prueba ni «No se hizo»); la horma se propone en «Lo
-  que aprendió», la aprueba una persona (`product_fit_note`, `configuracion`) y Sofi la lee en
-  `buscar_productos` como frase fija (`FIT_WORDS`); la base no la deja escribirla.
+- «Lo que aprende gestorIA» (`apps/api/src/aprende.ts`) cuenta en unidades, sin prueba ni «No se
+  hizo», con lo entregado de una sola definición (`deliveredSince`). La tasa de Reportes es, de lo
+  entregado en el periodo, cuánto se pidió cambiar o devolver hasta hoy: nunca pasa de 100 %. La
+  propuesta de la horma mira lo pedido por la talla en 60 días ÷ lo entregado en esos 60 días; se
+  propone en «Lo que aprendió», la aprueba una persona (`product_fit_note`, `configuracion`) y Sofi la
+  lee en `buscar_productos` como frase fija (`FIT_WORDS`); la base no la deja escribirla.
 
 ## Las clientas (entrega 4)
 

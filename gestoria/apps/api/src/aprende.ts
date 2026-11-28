@@ -22,12 +22,14 @@ import { inStore, StoreError } from "./tiendas.js"
  * persona (`configuracion`) y Sofi dice una frase fija de aquí (`FIT_WORDS`), nunca una que escriba
  * la tienda. La propuesta no se guarda: se calcula; lo decidido queda en `product_fit_note`.
  *
- * Cómo se cuenta, igual en Reportes y en la propuesta:
- * - Lo que volvió: las unidades de los casos pedidos en el periodo (`return_case.returns`), por su
- *   motivo, sin los que no se hicieron («No se hizo») ni los de un pedido de prueba.
+ * Cómo se cuenta:
  * - Lo entregado: las unidades de los pedidos entregados en el periodo (su último «Entregado»), sin
- *   los de prueba ni los pedidos de un cambio, que no son otra venta.
- * - La tasa: lo que volvió ÷ lo entregado.
+ *   los de prueba ni los pedidos de un cambio, que no son otra venta (`deliveredSince`).
+ * - Reportes: de eso entregado, las unidades que se pidió cambiar o devolver hasta hoy
+ *   (`return_case.returns` de esos mismos pedidos), por su motivo, sin los casos que no se hicieron
+ *   («No se hizo»). Lo que vuelve sale de lo que se entregó: la tasa nunca pasa de 100 %.
+ * - La propuesta: lo pedido por la talla en los últimos 60 días ÷ lo entregado en esos 60 días, con
+ *   los mismos filtros de prueba y de «No se hizo» (`reachesFit`).
  */
 
 const DAY = 86_400_000
@@ -54,25 +56,33 @@ const n = (value: unknown) => Number(value ?? 0)
 const percentOf = (part: number, whole: number) =>
   whole > 0 ? Math.round((part / whole) * 100) : null
 
+/**
+ * El pedido `o` cuenta como entregado desde `since`: entregado (su último «Entregado»), de verdad (no
+ * de prueba) y no el de un cambio. Lo mismo para lo entregado y para lo que volvió de eso.
+ */
+const deliveredSince = (since: Date) => sql`o.test = false and o.state = 'entregado'
+      and o.exchange_of_id is null
+      and (select max(e.created_at) from order_event e
+        where e.order_id = o.id and e.action = 'entregado') >= ${since.toISOString()}`
+
 /** Las unidades entregadas de cada producto desde `since`. */
 async function deliveredIn(tx: Db, storeId: string, since: Date) {
   const rows = await tx.execute<{ product_id: string; units: string }>(sql`
     select l.product_id, sum(l.quantity) as units
     from sale_order o join sale_order_line l on l.order_id = o.id
-    where o.store_id = ${storeId} and o.test = false and o.state = 'entregado'
-      and o.exchange_of_id is null
-      and (select max(e.created_at) from order_event e
-        where e.order_id = o.id and e.action = 'entregado') >= ${since.toISOString()}
+    where o.store_id = ${storeId} and ${deliveredSince(since)}
     group by l.product_id`)
   return new Map([...rows].map((r) => [r.product_id, n(r.units)]))
 }
 
 /**
- * Las unidades que volvieron de cada producto, por motivo, en los casos pedidos desde `since`. Con
- * `afterDecision`, solo los motivos de talla y lo pedido después de la última decisión de ese
- * producto y motivo: lo ya decidido no se vuelve a proponer, y lo que Sofi ya dice, tampoco.
+ * Las unidades que se pidió cambiar o devolver de cada producto, por motivo. Con `of: "entregado"`
+ * (Reportes), las de los pedidos entregados desde `since`, pedidas cuando sea; con `of: "pedido"` (la
+ * propuesta), las de los casos pedidos desde `since`, solo de los motivos de talla y después de la
+ * última decisión de ese producto y motivo: lo ya decidido no se vuelve a proponer, y lo que Sofi ya
+ * dice, tampoco.
  */
-async function returnedIn(tx: Db, storeId: string, since: Date, afterDecision = false) {
+async function returnedIn(tx: Db, storeId: string, since: Date, of: "entregado" | "pedido") {
   const rows = await tx.execute<{
     product_id: string
     name: string
@@ -86,15 +96,14 @@ async function returnedIn(tx: Db, storeId: string, since: Date, afterDecision = 
     join product_variant v on v.id = (l.line->>'variantId')::uuid
     join product p on p.id = v.product_id
     where c.store_id = ${storeId} and o.test = false and c.state <> 'rechazado'
-      and c.created_at >= ${since.toISOString()}
       ${
-        afterDecision
-          ? sql`and c.motive in ('chica', 'grande')
+        of === "entregado"
+          ? sql`and ${deliveredSince(since)}`
+          : sql`and c.created_at >= ${since.toISOString()} and c.motive in ('chica', 'grande')
       and c.created_at > coalesce((select max(coalesce(f.removed_at, f.decided_at))
         from product_fit_note f where f.product_id = v.product_id and f.motive = c.motive), '-infinity')
       and not exists (select 1 from product_fit_note f where f.product_id = v.product_id
         and f.motive = c.motive and f.outcome = 'aprobada' and f.removed_at is null)`
-          : sql``
       }
     group by v.product_id, p.name, c.motive`)
   return [...rows].map((r) => ({
@@ -109,7 +118,7 @@ async function returnedIn(tx: Db, storeId: string, since: Date, afterDecision = 
 export async function fitProposalsIn(tx: Db, storeId: string, now = new Date()) {
   const since = new Date(now.getTime() - FIT_WINDOW_DAYS * DAY)
   const [back, out] = await Promise.all([
-    returnedIn(tx, storeId, since, true),
+    returnedIn(tx, storeId, since, "pedido"),
     deliveredIn(tx, storeId, since),
   ])
   return back
@@ -158,12 +167,13 @@ export async function fitNotesIn(tx: Db, storeId: string) {
 }
 
 /**
- * Cambios y devoluciones de Reportes desde `since`: la tasa, por qué vuelven y los productos que más
- * vuelven, cada uno con sus motivos y lo que gestorIA propone o Sofi ya dice de su horma.
+ * Cambios y devoluciones de Reportes desde `since`: de lo entregado en el periodo, cuánto se pidió
+ * cambiar o devolver (la tasa), por qué y los productos que más vuelven, cada uno con sus motivos y
+ * lo que gestorIA propone o Sofi ya dice de su horma.
  */
 export async function returnsReportIn(tx: Db, storeId: string, since: Date, now = new Date()) {
   const [back, out, proposals, notes] = await Promise.all([
-    returnedIn(tx, storeId, since),
+    returnedIn(tx, storeId, since, "entregado"),
     deliveredIn(tx, storeId, since),
     fitProposalsIn(tx, storeId, now),
     fitNotesIn(tx, storeId),

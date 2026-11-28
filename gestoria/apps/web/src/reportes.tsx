@@ -21,7 +21,8 @@ import { StoreHeader, useStoreContext } from "./tiendas"
  * «Reportes» (lienzo B, tablero 13): cómo va la tienda y lo que hizo Argos; lo que le toca al
  * equipo está en Inicio («Te toca»). Solo Dueño y Administrador. Cada cifra sale de un cálculo fijo del servidor sobre los pedidos, los
  * pagos, el kardex y las conversaciones; los pedidos de prueba no cuentan. «Cambios y
- * devoluciones» dice la tasa del periodo y por qué vuelve cada producto (tablero 10 de Pedidos); lo
+ * devoluciones» dice, de lo entregado en el periodo, cuánto se pidió cambiar o devolver y por qué
+ * vuelve cada producto (tablero 10 de Pedidos); lo
  * que gestorIA propone de la horma se decide en Configuración › Sofi › «Lo que aprendió».
  */
 
@@ -31,6 +32,8 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: "semana", label: "Esta semana" },
   { value: "hoy", label: "Hoy" },
 ]
+/** El periodo dentro de una frase: «De lo que entregaste este mes…». */
+const PERIOD_WORDS: Record<Period, string> = { mes: "este mes", semana: "esta semana", hoy: "hoy" }
 
 export function ReportsPage() {
   const { store } = useStoreContext()
@@ -124,7 +127,7 @@ export function ReportsPage() {
               empty="Sin productos"
             />
           </div>
-          <Returns report={r.returns} />
+          <Returns report={r.returns} period={period} />
           <section aria-labelledby="reporte-sofi" className="flex flex-col gap-3">
             <h2 id="reporte-sofi" className="flex items-center gap-2 text-lg font-bold">
               <AgentMark size="sm" />
@@ -159,8 +162,11 @@ export function ReportsPage() {
   )
 }
 
-/** Cambios y devoluciones del periodo: la tasa, por qué vuelve y cada producto con sus motivos. */
-function Returns({ report }: { report: StoreReport["returns"] }) {
+/**
+ * Cambios y devoluciones del periodo: de lo entregado, cuánto se pidió cambiar o devolver (la tasa,
+ * del servidor), por qué vuelve y cada producto con sus motivos.
+ */
+function Returns({ report, period }: { report: StoreReport["returns"]; period: Period }) {
   const { store } = useStoreContext()
   const top = report.motives[0]
   return (
@@ -185,8 +191,10 @@ function Returns({ report }: { report: StoreReport["returns"] }) {
         />
       </div>
       <p className="text-sm text-muted-foreground">
-        La tasa son las unidades que pidieron cambiar o devolver en el periodo entre las unidades
-        entregadas en el periodo. No cuenta lo de prueba ni lo que no se hizo.
+        {report.percent === null
+          ? `No entregaste nada ${PERIOD_WORDS[period]}: todavía no hay tasa.`
+          : `De lo que entregaste ${PERIOD_WORDS[period]}, ${report.percent} % pidió cambio o devolución.`}{" "}
+        Cuenta lo que pidieron hasta hoy, sin lo de prueba ni lo que no se hizo.
       </p>
       <section className="elevated overflow-hidden rounded-xl border bg-card">
         <h3 className="border-b px-4 py-3 font-bold">Lo que vuelve, por producto</h3>

@@ -517,7 +517,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "lo-que-aprende",
         q: "¿Qué aprende gestorIA de los cambios y devoluciones?",
         a: [
-          "Cuenta por qué vuelve cada producto. En Reportes, «Cambios y devoluciones» dice la tasa del periodo (las unidades que pidieron cambiar o devolver entre las entregadas) y, en «Lo que vuelve, por producto», cada uno con sus motivos. No cuenta lo de prueba ni lo que no se hizo.",
+          "Cuenta por qué vuelve cada producto. En Reportes, «Cambios y devoluciones» dice, de lo que entregaste en el periodo, cuánto pidió cambio o devolución hasta hoy (por eso nunca pasa de 100 %) y, en «Lo que vuelve, por producto», cada uno con sus motivos. No cuenta lo de prueba ni lo que no se hizo.",
           "Si un producto vuelve seguido porque le queda chico o grande (al menos 3 veces en 60 días, y un tercio de lo entregado), te lo propone en Configuración, en Sofi, «Lo que aprendió». Con «Que Sofi lo diga», Sofi lo dice al ofrecerlo con una frase fija que ves ahí mismo; con «Quitar», no lo dice. Nada se agrega solo. Lo que apruebas queda en «Lo que sabe», en «De tus productos», con «Dejar de decirlo».",
         ],
         needs: "configuracion",
