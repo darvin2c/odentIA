@@ -16,7 +16,7 @@ import { ACCOUNT, choose, STORE_ID, surface, type Who } from "./entorno"
 const SHOTS = resolve(process.env.CAPTURAS ?? "capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -42,7 +42,7 @@ test("Rosa arma sus zonas con la plantilla de Lima y las ajusta en el mapa y en 
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/entregas`)
+  await page.goto(`${BASE}/settings/delivery`)
   await expect(page.getByRole("heading", { name: "Entregas", level: 1 })).toBeVisible()
 
   // Sin zonas: desde dónde despacha y la plantilla.

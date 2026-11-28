@@ -1214,7 +1214,7 @@ function LinkField({
     queryKey: ["marca-link", store.id, name],
     queryFn: () =>
       api<{ check: LinkCheck }>(
-        `/api/stores/${store.id}/brand/link?nombre=${encodeURIComponent(name)}`,
+        `/api/stores/${store.id}/brand/link?name=${encodeURIComponent(name)}`,
       ),
     enabled: canEdit && name.length > 0 && name !== saved,
     staleTime: 30_000,

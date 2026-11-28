@@ -211,9 +211,9 @@ describe("cada pedido, con la ficha de su clienta", () => {
   })
 
   it("busca por el nombre sin tildes o por el teléfono", async () => {
-    const byName = await call("lucia", "GET", `${base}/customers?buscar=rios`)
+    const byName = await call("lucia", "GET", `${base}/customers?q=rios`)
     expect(byName.json.customers.map((c: Json) => c.id)).toEqual([mariela])
-    const byPhone = await call("lucia", "GET", `${base}/customers?buscar=654%20321`)
+    const byPhone = await call("lucia", "GET", `${base}/customers?q=654%20321`)
     expect(byPhone.json.customers.map((c: Json) => c.id).sort()).toEqual(
       [mariela, otraMariela].sort(),
     )
@@ -221,15 +221,15 @@ describe("cada pedido, con la ficha de su clienta", () => {
     const withCode = await call(
       "lucia",
       "GET",
-      `${base}/customers?buscar=${encodeURIComponent("+51 987 654 321")}`,
+      `${base}/customers?q=${encodeURIComponent("+51 987 654 321")}`,
     )
     expect(withCode.json.customers.map((c: Json) => c.id).sort()).toEqual(
       [mariela, otraMariela].sort(),
     )
     // Lo escrito se busca tal cual: «%» no trae a todas.
-    expect((await call("lucia", "GET", `${base}/customers?buscar=%25`)).json.customers).toEqual([])
+    expect((await call("lucia", "GET", `${base}/customers?q=%25`)).json.customers).toEqual([])
     // Las de una ficha, desde su aviso.
-    const of = await call("lucia", "GET", `${base}/customers/similar?de=${otraMariela}`)
+    const of = await call("lucia", "GET", `${base}/customers/similar?customer=${otraMariela}`)
     expect(of.json.pairs).toMatchObject([{ a: { id: mariela }, b: { id: otraMariela } }])
   })
 })

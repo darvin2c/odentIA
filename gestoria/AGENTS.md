@@ -18,6 +18,14 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `/webhooks/whatsapp`); lo que ve la gente, en español. El glosario está en el PR que las pasó al
   inglés. Una dirección que tiene otro servicio (un aviso, una vuelta) no se cambia sin dejar la
   de antes contestando hasta que ese servicio tenga la nueva.
+- Las páginas van en inglés con /s/$tienda, como en las clínicas (`/s/$id/orders`,
+  `/s/$id/settings/team`, `/account`, `/invitation/$id`). Las direcciones de antes, en español,
+  llevan a las de ahora desde una sola tabla (`apps/web/src/lib/rutas.ts`): hay enlaces que ya
+  salieron con ellas. Los parámetros tras `?` también van en inglés, la clave y el valor
+  (`?order=…`, `?filter=to_deliver`, `?view=planned`): los valores que en la API o la base siguen
+  en español se traducen solo en el borde de la dirección, con la misma tabla en la web
+  (`lib/direccion.ts`) y en la API (`direccion.ts`). La misma `rutas.ts` pasa las claves y los
+  valores de antes a los de ahora, y la API lee también la clave de antes.
 - Su base es `gestoria` (`packages/db`), con sus migraciones y sus reglas por tienda (RLS). Toda
   tabla nueva nace cerrada a `gestoria_app`: su migración de reglas concede solo lo que la
   aplicación usa. Lo que hace el sistema por su cuenta (avisos, revisión, la copia) usa el dueño.
@@ -27,7 +35,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## La cuenta de la persona
 
 - Mi perfil y Soporte de la cuenta son las pantallas comunes de `@odentia/ui-patterns`
-  (`AccountProfilePage`, `AccountSupportPage`; ADR 0218), en `/cuenta` y `/cuenta/soporte`, con la
+  (`AccountProfilePage`, `AccountSupportPage`; ADR 0218), en `/account` y `/account/support`, con la
   API de la cuenta en su dominio (`ACCOUNT_API`). No se rehacen aquí: lo propio de gestorIA entra
   por sus ranuras. Cerrar la cuenta no se ofrece mientras sea el único Dueño de una tienda
   (`onlyOwner` de `/api/me`).
@@ -196,7 +204,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   que falta» (Ventas) entra directo a lo suyo. Sus nombres y rutas son los de `HELP_SCREENS` de la
   Ayuda. Integraciones ya se ve en el menú, sin su pantalla (`INTEGRATIONS_READY`, pedido del
   dueño): su ruta y su pregunta en la Ayuda llegan con la Bandeja.
-- Abre en «Lo que falta» (`/configuracion`; Datos de la tienda en `/configuracion/datos`): lo que
+- Abre en «Lo que falta» (`/settings`; Datos de la tienda en `/settings/details`): lo que
   falta para vender, cada cosa con su botón, y cada parte en una línea con su estado y un punto
   con texto si tiene algo pendiente. Todo sale de `GET /api/stores/:id/settings/summary`
   (`configOverview` de `apps/api/src/configuracion.ts`): lo guardado en cada apartado y los mismos

@@ -18,7 +18,7 @@ import { ACCOUNT, API_PORT, STORE_ID, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}`
 const STORE = `/api/stores/${STORE_ID}`
 
@@ -111,13 +111,13 @@ test("la ficha: la cuadrícula con el teclado y pegando, el margen y deshacer", 
   await as("rosa")
   productId = await prepare()
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo`)
+  await page.goto(`${BASE}/catalog`)
   // El catálogo es una tabla; la fila abre la ficha.
   const row = page.getByRole("row", { name: /Zapatilla de cuero/ })
   await expect(row).toBeVisible()
   await expect(row.getByText("Disponible")).toBeVisible()
   await row.click()
-  await expect(page).toHaveURL(new RegExp(`/catalogo/${productId}$`))
+  await expect(page).toHaveURL(new RegExp(`/catalog/${productId}$`))
   await expect(page.getByRole("heading", { name: "Zapatilla de cuero", level: 1 })).toBeVisible()
   await expect(
     page.getByRole("button", { name: "Lo que sabe Sofi de este producto" }),
@@ -269,7 +269,7 @@ test("la ficha: la cuadrícula con el teclado y pegando, el margen y deshacer", 
 test("Ventas ve la ficha sin cambiarla y sin costos; el servidor la rechaza", async ({ page }) => {
   await as("lucia")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo/${productId}`)
+  await page.goto(`${BASE}/catalog/${productId}`)
   await expect(page.getByRole("heading", { name: "Zapatilla de cuero", level: 1 })).toBeVisible()
   await expect(page.getByText("Solo lectura", { exact: true })).toBeVisible()
   await expect(page.getByRole("grid")).toHaveAttribute("aria-readonly", "true")

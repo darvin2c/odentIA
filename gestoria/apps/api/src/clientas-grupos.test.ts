@@ -540,51 +540,52 @@ describe("los filtros de la lista", () => {
   const idsOf = (json: Json) => (json.customers as Json[]).map((c) => c.id).sort()
 
   it("por grupo, medida, lo que compra, distrito y promociones", async () => {
-    expect(idsOf((await list("?grupo=sin_compras")).json)).toEqual([fichas.jimena])
-    expect(idsOf((await list("?grupo=frecuente")).json)).toEqual(
+    expect(idsOf((await list("?segment=no_purchases")).json)).toEqual([fichas.jimena])
+    expect(idsOf((await list("?segment=frequent")).json)).toEqual(
       [fichas.andrea, fichas.lorena, fichas.paola].sort(),
     )
-    expect(idsOf((await list("?medida=40")).json)).toEqual([fichas.paola])
-    expect(idsOf((await list("?categoria=sandalias")).json)).toEqual(
+    expect(idsOf((await list("?measure=40")).json)).toEqual([fichas.paola])
+    expect(idsOf((await list("?category=sandalias")).json)).toEqual(
       [fichas.andrea, fichas.lorena, fichas.nueva].sort(),
     )
-    expect(idsOf((await list("?distrito=San%20Isidro")).json)).toEqual([fichas.andrea])
+    expect(idsOf((await list("?district=San%20Isidro")).json)).toEqual([fichas.andrea])
     // Nadie aceptó todavía: con «sí», ninguna; con «no», todas.
-    expect(idsOf((await list("?promociones=si")).json)).toEqual([])
-    expect((await list("?promociones=no")).json.customers).toHaveLength(5)
+    expect(idsOf((await list("?promotions=yes")).json)).toEqual([])
+    expect((await list("?promotions=no")).json.customers).toHaveLength(5)
     // Los filtros se suman, y la búsqueda también.
-    expect(idsOf((await list("?grupo=frecuente&categoria=Botines")).json)).toEqual([fichas.paola])
-    expect(idsOf((await list("?grupo=frecuente&q=lorena")).json)).toEqual([fichas.lorena])
-    // «buscar» sigue valiendo.
+    expect(idsOf((await list("?segment=frequent&category=Botines")).json)).toEqual([fichas.paola])
+    expect(idsOf((await list("?segment=frequent&q=lorena")).json)).toEqual([fichas.lorena])
+    // Las claves de antes siguen valiendo mientras se despliega: «buscar», «grupo»…
     expect(idsOf((await list("?buscar=paola")).json)).toEqual([fichas.paola])
+    expect(idsOf((await list("?grupo=sin_compras")).json)).toEqual([fichas.jimena])
     // Los facets son de toda la tienda, sin los filtros.
-    expect((await list("?grupo=riesgo")).json.facets.segments.frecuente).toBe(3)
+    expect((await list("?segment=at_risk")).json.facets.segments.frecuente).toBe(3)
   })
 
   it("por lo que gastó y por cuándo compró, en la dirección de la flecha", async () => {
     const totalsOf = async (query: string) =>
       ((await list(query)).json.customers as Json[]).map((c) => c.totalCents as number)
     // «-gasto», de más a menos; «gasto», de menos a más.
-    const down = await totalsOf("?orden=-gasto")
+    const down = await totalsOf("?sort=-spent")
     expect(down).toEqual([...down].sort((a, b) => b - a))
-    expect((await list("?orden=-gasto")).json.customers[0].id).toBe(fichas.andrea)
-    const up = await totalsOf("?orden=gasto")
+    expect((await list("?sort=-spent")).json.customers[0].id).toBe(fichas.andrea)
+    const up = await totalsOf("?sort=spent")
     expect(up).toEqual([...down].sort((a, b) => a - b))
     // «reciente», la que compró hace menos primero; «-reciente», al revés. Sin compras, al final.
     const daysOf = async (query: string) =>
       ((await list(query)).json.customers as Json[]).map((c) => c.lastBoughtDays as number | null)
-    const recent = await daysOf("?orden=reciente")
+    const recent = await daysOf("?sort=recent")
     expect(recent.at(-1)).toBeNull()
     const bought = recent.filter((d): d is number => d !== null)
     expect(bought).toEqual([...bought].sort((a, b) => a - b))
-    const old = await daysOf("?orden=-reciente")
+    const old = await daysOf("?sort=-recent")
     expect(old.at(-1)).toBeNull()
     expect(old.filter((d) => d !== null)).toEqual([...bought].sort((a, b) => b - a))
-    expect((await list("?orden=nombre")).status).toBe(400)
+    expect((await list("?sort=nombre")).status).toBe(400)
   })
 
   it("un grupo que no existe es un error, no una lista vacía", async () => {
-    expect((await list("?grupo=oro")).status).toBe(400)
+    expect((await list("?segment=oro")).status).toBe(400)
   })
 })
 
@@ -876,9 +877,9 @@ describe("lo que la lista cuenta", () => {
     expect(row(json.customers, first.customerId!)?.measure).toBe("37")
     expect(json.facets.measures).not.toContain("43")
     expect(json.facets.measures).toContain("37")
-    expect((await list("?medida=43")).json.customers).toEqual([])
+    expect((await list("?measure=43")).json.customers).toEqual([])
     // «reciente» con días distintos: la que compró hace menos primero.
-    const recent = ((await list("?orden=reciente")).json.customers as Json[])
+    const recent = ((await list("?sort=recent")).json.customers as Json[])
       .map((c) => c.lastBoughtDays as number | null)
       .filter((d): d is number => d !== null)
     expect(recent).toEqual([...recent].sort((a, b) => a - b))

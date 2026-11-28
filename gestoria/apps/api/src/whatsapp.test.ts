@@ -465,8 +465,13 @@ describe("lo que llega por WhatsApp", () => {
     expect(got.status).toBe(200)
     expect(got.headers.get("content-type")).toBe("image/jpeg")
     const unsigned = new URL(link)
-    unsigned.searchParams.set("firma", "otra")
+    unsigned.searchParams.set("signature", "otra")
     expect((await app.request(unsigned.toString())).status).toBe(404)
+    // El enlace de antes (`?vence=&firma=`) abre hasta que vence.
+    const old = new URL(link.pathname, link)
+    old.searchParams.set("vence", link.searchParams.get("expires")!)
+    old.searchParams.set("firma", link.searchParams.get("signature")!)
+    expect((await app.request(old.toString())).status).toBe(200)
     const other = new URL(link)
     other.pathname = `/whatsapp-photos/${randomUUID()}`
     expect((await app.request(other.toString())).status).toBe(404)

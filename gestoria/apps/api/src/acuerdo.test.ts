@@ -515,7 +515,7 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
   const ASK = "5b0c3a6e-1f7d-4b8e-9a2c-3d4e5f6a7b8c"
 
   it("la pantalla dice su nombre, lo que su rol puede preguntar y lo que se adjunta", async () => {
-    const path = encodeURIComponent(`/tiendas/${storeId}/pedidos`)
+    const path = encodeURIComponent(`/s/${storeId}/orders`)
     const screen = await call("lucia", "GET", `/api/stores/${storeId}/help/screen?path=${path}`)
     expect(screen.status).toBe(200)
     expect(screen.json.data).toMatchObject({
@@ -524,7 +524,7 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
     })
     expect(screen.json.data.suggestions).toHaveLength(3)
     // De Configuración, Ventas no tiene nada que hacer: no se le sugiere.
-    const settings = encodeURIComponent(`/tiendas/${storeId}/configuracion/marca`)
+    const settings = encodeURIComponent(`/s/${storeId}/settings/brand`)
     const marca = await call("lucia", "GET", `/api/stores/${storeId}/help/screen?path=${settings}`)
     expect(marca.json.data).toMatchObject({ title: "Tu marca", suggestions: [] })
     expect(
@@ -546,7 +546,7 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
     }
     const asked = await call("lucia", "POST", `/api/stores/${storeId}/help/ask`, {
       question: "¿Cómo cambio el stock de una talla?",
-      screen: `/tiendas/${storeId}/catalogo/prod-1`,
+      screen: `/s/${storeId}/catalog/prod-1`,
       previous: { question: "¿Dónde están los productos?", where: "Catálogo" },
     })
     expect(asked.status).toBe(200)
@@ -557,7 +557,7 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
       answers: [
         {
           where: "Ficha del producto",
-          path: `/tiendas/${storeId}/catalogo`,
+          path: `/s/${storeId}/catalog`,
           restriction:
             "Con tu rol (Ventas) no se puede: pídeselo a quien sí puede. Lo pueden hacer: Dueño y Administrador.",
         },
@@ -567,7 +567,7 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
     const sent = admin.helpAsked.at(-1)
     expect(sent).toMatchObject({
       question: "¿Cómo cambio el stock de una talla?",
-      screen: "/catalogo/prod-1",
+      screen: "/catalog/prod-1",
       previous: { question: "¿Dónde están los productos?", where: "Catálogo" },
     })
     expect(sent?.guide.map((topic) => topic.id)).toContain("pedidos")
@@ -581,7 +581,7 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
     }
     const data = await call("lucia", "POST", `/api/stores/${storeId}/help/ask`, {
       question: "¿Cuánto vendimos este mes?",
-      screen: `/tiendas/${storeId}`,
+      screen: `/s/${storeId}`,
     })
     expect(data.json.data).toMatchObject({ kind: "datos", argos: false, answers: [] })
     expect(data.json.data.say).toContain("Pídeselo a quien ve Reportes")
@@ -595,11 +595,11 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
     admin.help = { status: 503, answer: null }
     const exact = await call("lucia", "POST", `/api/stores/${storeId}/help/ask`, {
       question: "¿Cómo le mando un link de pago?",
-      screen: `/tiendas/${storeId}/pedidos`,
+      screen: `/s/${storeId}/orders`,
     })
     expect(exact.json.data).toMatchObject({
       kind: "guia",
-      answers: [{ where: "Pedidos", path: `/tiendas/${storeId}/pedidos`, restriction: null }],
+      answers: [{ where: "Pedidos", path: `/s/${storeId}/orders`, restriction: null }],
     })
     expect(exact.json.data.askId).toMatch(/^local-/)
     // Lo que salió sin Ariadna no se puede anotar, y se dice.
@@ -656,7 +656,7 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
   it("Ventas escribe a soporte desde su pantalla y sale con su rol; una pantalla rara no entra", async () => {
     const asked = await call("lucia", "POST", `/api/stores/${storeId}/help/requests`, {
       question,
-      screen: `/tiendas/${storeId}/pedidos`,
+      screen: `/s/${storeId}/orders`,
       kind: "problema",
     })
     expect(asked.status).toBe(204)
@@ -664,7 +664,7 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
       (row) => (row.payload.data as Json).userId === "u-lucia",
     )
     expect(mine?.payload).toMatchObject({
-      data: { account: storeId, kind: "problema", question, screen: "/pedidos", role: "Ventas" },
+      data: { account: storeId, kind: "problema", question, screen: "/orders", role: "Ventas" },
     })
     const odd = await call("lucia", "POST", `/api/stores/${storeId}/help/requests`, {
       question: "Hola",

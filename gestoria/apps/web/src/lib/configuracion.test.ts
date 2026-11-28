@@ -95,12 +95,12 @@ describe("qué ve cada rol en Configuración", () => {
   })
 
   it("cada apartado se encuentra por su ruta exacta", () => {
-    expect(configSectionOf("/configuracion")?.label).toBe("Lo que falta")
-    expect(configSectionOf("/configuracion/datos")?.label).toBe("Datos de la tienda")
-    expect(configSectionOf("/configuracion/marca")?.label).toBe("Tu marca")
-    expect(configSectionOf("/configuracion/medios-de-pago")?.label).toBe("Cobros")
-    expect(configSectionOf("/configuracion/avisos")?.label).toBe("Avisos al celular")
-    expect(configSectionOf("/configuracion/otro")).toBeNull()
+    expect(configSectionOf("/settings")?.label).toBe("Lo que falta")
+    expect(configSectionOf("/settings/details")?.label).toBe("Datos de la tienda")
+    expect(configSectionOf("/settings/brand")?.label).toBe("Tu marca")
+    expect(configSectionOf("/settings/payment-methods")?.label).toBe("Cobros")
+    expect(configSectionOf("/settings/notifications")?.label).toBe("Avisos al celular")
+    expect(configSectionOf("/settings/otro")).toBeNull()
   })
 })
 
@@ -207,7 +207,7 @@ describe("lo que falta para vender", () => {
     const link = more.find((i) => i.id === "link")
     expect(link?.action).toEqual({
       label: "Conectar pasarela",
-      path: "/configuracion/medios-de-pago",
+      path: "/settings/payment-methods",
     })
     expect(link?.detail).toContain("Yape y Plin")
     // Los chats todavía dicen «Muy pronto»: Sofi no vende sola, y el título no lo promete.

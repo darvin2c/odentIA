@@ -50,9 +50,9 @@ export function ExchangeLinks({ order }: { order: OrderDetail }) {
   const go = (id: string, number: string) => (
     <Link
       className="font-medium underline"
-      to="/tiendas/$id/pedidos"
+      to="/s/$id/orders"
       params={{ id: store.id }}
-      search={{ pedido: id }}
+      search={{ order: id }}
     >
       {number}
     </Link>
@@ -294,9 +294,9 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
         // Ya se guardó: abrir el pedido nuevo no es «salir sin guardar». La columna del pedido
         // cuenta lo que se tocó en este cajón (sus listas viven en otro portal) y preguntaba.
         void navigate({
-          to: "/tiendas/$id/pedidos",
+          to: "/s/$id/orders",
           params: { id: store.id },
-          search: { pedido: data.order.id },
+          search: { order: data.order.id },
           ignoreBlocker: true,
         })
       } catch (error) {

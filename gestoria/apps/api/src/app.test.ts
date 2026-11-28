@@ -211,7 +211,7 @@ describe("crear la tienda e invitar al equipo", () => {
       role: "admin",
     })
     expect(invited.status).toBe(201)
-    expect(invited.json.invitation.link).toBe(`${WEB}/invitacion/${invited.json.invitation.id}`)
+    expect(invited.json.invitation.link).toBe(`${WEB}/invitation/${invited.json.invitation.id}`)
     // Mario la ve al entrar, con el nombre de la tienda y de quien lo invitó.
     const forMario = await call("mario", "GET", "/api/me")
     expect(forMario.json.invitations).toEqual([
@@ -508,11 +508,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     }
   }
   async function checkLink(name: string) {
-    return call(
-      "rosa",
-      "GET",
-      `/api/stores/${storeId}/brand/link?nombre=${encodeURIComponent(name)}`,
-    )
+    return call("rosa", "GET", `/api/stores/${storeId}/brand/link?name=${encodeURIComponent(name)}`)
   }
 
   it("Ventas ve la marca y no la cambia; el Dueño cambia los datos y queda anotado", async () => {
@@ -569,7 +565,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     expect((await checkLink("zapatos-rosa")).json.check.state).toBe("libre")
     expect((await checkLink("pago")).json.check.state).toBe("no-vale")
     expect(
-      (await call("lucia", "GET", `/api/stores/${storeId}/brand/link?nombre=zapatos-ana`)).status,
+      (await call("lucia", "GET", `/api/stores/${storeId}/brand/link?name=zapatos-ana`)).status,
     ).toBe(403)
     // Si el link no se puede, no se guarda nada: tampoco el logo que iba con él.
     const taken = await brand("zapatos-ana", { logo: PNG })

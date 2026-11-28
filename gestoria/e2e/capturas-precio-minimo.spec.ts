@@ -58,7 +58,7 @@ for (const who of ["rosa", "lucia"] as const)
       const tag = `${who === "rosa" ? "duena" : "ventas"}-${width}`
       await page.emulateMedia({ reducedMotion: "reduce" })
       await page.setViewportSize({ width, height: width > 600 ? 900 : 844 })
-      await page.goto(`/tiendas/${DEMO}/catalogo/${id}`)
+      await page.goto(`/s/${DEMO}/catalog/${id}`)
       await expect(page.locator("#precio")).toBeVisible()
 
       await open(page, "promos")

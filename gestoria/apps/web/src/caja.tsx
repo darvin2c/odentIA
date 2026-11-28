@@ -37,7 +37,7 @@ export function CashPage() {
   const [day, setDay] = useState<string | null>(null)
   const box = useQuery({
     queryKey: [...CASH_KEY(store.id), day ?? "hoy"],
-    queryFn: () => api<CashBox>(`/api/stores/${store.id}/cash${day ? `?dia=${day}` : ""}`),
+    queryFn: () => api<CashBox>(`/api/stores/${store.id}/cash${day ? `?day=${day}` : ""}`),
     refetchInterval: 60_000,
   })
   const today = box.data?.today ?? storeToday(store.timeZone)

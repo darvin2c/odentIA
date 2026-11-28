@@ -18,7 +18,7 @@ import { ACCOUNT, API_PORT, STORE_ID, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}`
 const STORE = `/api/stores/${STORE_ID}`
 const PHOTOS = resolve("../apps/api/eval/fotos")
@@ -65,7 +65,7 @@ test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se 
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo`)
+  await page.goto(`${BASE}/catalog`)
   await page.getByRole("button", { name: "Agregar desde fotos" }).first().click()
   const drawer = page
     .getByRole("dialog", { name: "Agregar desde fotos" })
@@ -110,7 +110,7 @@ test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se 
   await page.keyboard.press("Escape")
 
   await drawer.getByRole("button", { name: "Guardar y abrir la ficha" }).click()
-  await expect(page).toHaveURL(/\/catalogo\/[0-9a-f-]{36}$/, { timeout: 30_000 })
+  await expect(page).toHaveURL(/\/catalog\/[0-9a-f-]{36}$/, { timeout: 30_000 })
   productId = page.url().split("/").pop()!
   await expect(page.getByRole("heading", { name: "Zapatilla de lona negra" })).toBeVisible()
   const sheet = await json("GET", `${STORE}/products/${productId}`)
@@ -139,7 +139,7 @@ test("en la ficha, «Completar» vuelve a mirar y pregunta lo que falta", async 
   await as("rosa")
   await json("PATCH", `${STORE}/products/${productId}`, { rubroData: { horma: null } })
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo/${productId}`)
+  await page.goto(`${BASE}/catalog/${productId}`)
   await page.locator("#texto").getByRole("button", { name: "Completar" }).click()
   const question = page.getByRole("group", { name: "¿Cómo calza? No se ve en las fotos." })
   await expect(question).toBeVisible({ timeout: 30_000 })
@@ -176,14 +176,14 @@ test("«Cargar muchos»: «Juntar con IA» propone y Rosa confirma el grupo", as
     const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as {
       token: string
     }
-    const sent = await fetch(`${API}${STORE}/imports/${load.id}/photos?archivo=${name}.jpg`, {
+    const sent = await fetch(`${API}${STORE}/imports/${load.id}/photos?filename=${name}.jpg`, {
       method: "POST",
       headers: { origin: WEB, authorization: `Bearer ${token}`, "content-type": "image/jpeg" },
       body: bytes,
     })
     expect(sent.status).toBe(201)
   }
-  await page.goto(`${BASE}/catalogo/cargar`)
+  await page.goto(`${BASE}/catalog/import`)
   await page.getByRole("button", { name: "Juntar con IA" }).click()
   // Las dos blancas son el mismo producto; el botín va solo. Rosa confirma el grupo.
   const group = page
@@ -209,7 +209,7 @@ test("«Cargar muchos»: «Juntar con IA» propone y Rosa confirma el grupo", as
 test("Ventas ve la ficha y no tiene propuestas para usar", async ({ page }) => {
   await as("lucia")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo/${productId}`)
+  await page.goto(`${BASE}/catalog/${productId}`)
   await expect(page.getByRole("heading", { name: "Zapatilla de lona negra" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Completar" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Aplicar todos" })).toHaveCount(0)

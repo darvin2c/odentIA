@@ -26,18 +26,18 @@ import { Shell, useMe } from "./tiendas"
  */
 
 /** Las rutas de la cuenta en gestorIA. */
-export const PROFILE_PATH = "/cuenta"
-export const SUPPORT_PATH = "/cuenta/soporte"
+export const PROFILE_PATH = "/account"
+export const SUPPORT_PATH = "/account/support"
 
-/** La tienda desde la que se llegó (`?tienda=<id>`), para volver a ella; se recuerda en la pestaña. */
+/** La tienda desde la que se llegó (`?store=<id>`), para volver a ella; se recuerda en la pestaña. */
 const DESDE_KEY = "gestoria.cuenta.desde-tienda"
 
 function useStoreOfOrigin(me: Me | undefined): MyStore | null {
-  const { tienda } = useSearch({ strict: false }) as { tienda?: string }
+  const { store: tienda } = useSearch({ strict: false }) as { store?: string }
   const [id, setId] = useState<string | null>(tienda || null)
   useEffect(() => {
     try {
-      // Llegó desde una tienda: se recuerda; desde fuera de una (`tienda` vacía), se olvida.
+      // Llegó desde una tienda: se recuerda; desde fuera de una (`store` vacía), se olvida.
       if (tienda) window.sessionStorage.setItem(DESDE_KEY, tienda)
       else if (tienda === "") window.sessionStorage.removeItem(DESDE_KEY)
       setId(tienda === undefined ? window.sessionStorage.getItem(DESDE_KEY) : tienda || null)
@@ -53,7 +53,7 @@ function BackToStore({ store }: { store: MyStore | null }) {
   if (!store) return null
   return (
     <Link
-      to="/tiendas/$id"
+      to="/s/$id"
       params={{ id: store.id }}
       className="inline-flex min-h-11 items-center gap-1 self-start rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
     >
@@ -145,7 +145,7 @@ function OnlyOwnerBlocker({ stores }: { stores: MyStore[] }) {
                 key={s.id}
                 variant="outline"
                 size="sm"
-                render={<Link to="/tiendas/$id/configuracion/equipo" params={{ id: s.id }} />}
+                render={<Link to="/s/$id/settings/team" params={{ id: s.id }} />}
               >
                 {stores.length === 1 ? "Ir al equipo" : `Equipo de ${s.name}`}
               </Button>
@@ -239,7 +239,7 @@ function Profile({
 
 /** Soporte de la cuenta en gestorIA: pedir ayuda con la cuenta y seguir sus casos. */
 export function AccountSupportRoute() {
-  const { caso } = useSearch({ strict: false }) as { caso?: string }
+  const { case: caso } = useSearch({ strict: false }) as { case?: string }
   return <AccountFrame>{(me) => <Support me={me} caso={caso} />}</AccountFrame>
 }
 

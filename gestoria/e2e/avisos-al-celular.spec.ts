@@ -19,7 +19,7 @@ import { ACCOUNT, STORE_ID, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -108,7 +108,7 @@ test("Ventas elige qué le llega, con el teclado, y lo activa y apaga en este ce
   await as("lucia")
   await fakePush(context, "lucia")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/avisos`)
+  await page.goto(`${BASE}/settings/notifications`)
   await expect(page.getByRole("heading", { name: "Avisos al celular" }).first()).toBeVisible()
   await expect(page.getByRole("heading", { name: "Apagados en este celular" })).toBeVisible()
   // Lo de su rol, y los pedidos de Sofi solo si los elige. Lo de dinero no es suyo.
@@ -142,7 +142,7 @@ test("Ventas elige qué le llega, con el teclado, y lo activa y apaga en este ce
   await expect(page.getByRole("region", { name: "Recibe los avisos en este celular" })).toHaveCount(
     0,
   )
-  await page.goto(`${BASE}/configuracion/avisos`)
+  await page.goto(`${BASE}/settings/notifications`)
   await expect(page.getByRole("heading", { name: "Activados en este celular" })).toBeVisible()
   await page.getByRole("button", { name: "Apagar en este celular" }).click()
   await expect(page.getByRole("heading", { name: "Apagados en este celular" })).toBeVisible()
@@ -153,7 +153,7 @@ test("el Dueño ve además «Lo de dinero»", async ({ page, context }) => {
   await as("rosa")
   await fakePush(context, "rosa")
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/configuracion/avisos`)
+  await page.goto(`${BASE}/settings/notifications`)
   await expect(page.getByRole("switch", { name: "Lo de dinero" })).toBeChecked()
   await expect(page.getByRole("switch", { name: "Pedidos que armó Sofi" })).toBeChecked()
   await expect(page.getByText("El Dueño y el Administrador reciben además")).toHaveCount(0)

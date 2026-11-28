@@ -61,6 +61,7 @@ import { ARGOS_KEY, type ArgosView } from "./lib/argos"
 import { device } from "./lib/avisos"
 import { configEntryFor } from "./lib/configuracion"
 import { accountToken, authClient, forgetToken, forgetUser } from "./lib/cuenta"
+import { readUrl } from "./lib/direccion"
 import { DraftGuard } from "./lib/draft-guard"
 import { atTime, endedMessage, sentence, stripMessage } from "./lib/soporte"
 
@@ -180,7 +181,7 @@ function StoreStrip({ store }: { store: MyStore }) {
         },
       },
     })
-  const toTeam = `/tiendas/${store.id}/configuracion/equipo`
+  const toTeam = `/s/${store.id}/settings/team`
   for (const row of team.data?.support ?? []) {
     if (row.status === "por_aceptar")
       notices.push({
@@ -217,7 +218,7 @@ function StoreSwitcher({ me, store }: { me: Me; store: MyStore }) {
     name: item.name,
     brand: "gestoria",
     role: roleOf(item),
-    href: `/tiendas/${item.id}`,
+    href: `/s/${item.id}`,
   }))
   const invitations = me.invitations.length
   return (
@@ -232,7 +233,7 @@ function StoreSwitcher({ me, store }: { me: Me; store: MyStore }) {
                 icon: <CreditCard aria-hidden />,
                 onSelect: () =>
                   void navigate({
-                    to: "/tiendas/$id/configuracion/plan",
+                    to: "/s/$id/settings/plan",
                     params: { id: store.id },
                   }),
               },
@@ -257,7 +258,7 @@ function StoreSwitcher({ me, store }: { me: Me; store: MyStore }) {
               {
                 label: "Crear otra tienda",
                 icon: <Plus aria-hidden />,
-                onSelect: () => void navigate({ to: "/tiendas/nueva" }),
+                onSelect: () => void navigate({ to: "/s/new" }),
               },
             ]),
       ]}
@@ -306,11 +307,9 @@ export function Shell({
   const items: AppShellNavEntry[] = store
     ? storeSections(store, dispatch.data?.missed ?? 0, argos.data?.waiting.length ?? 0)
     : [{ label: "Tus tiendas", to: "/", icon: Store }]
-  // `tienda` deja en la cuenta el enlace para volver a esta tienda, como «Mi perfil» de la
+  // `store` deja en la cuenta el enlace para volver a esta tienda, como «Mi perfil» de la
   // clínica; vacía, fuera de una tienda, olvida la de antes. Ya en la cuenta, se conserva.
-  const from: { tienda?: string } = pathname.startsWith("/cuenta")
-    ? {}
-    : { tienda: store?.id ?? "" }
+  const from: { store?: string } = pathname.startsWith("/account") ? {} : { store: store?.id ?? "" }
   return (
     <AppShell
       notice={store ? <StoreStrip store={store} /> : undefined}
@@ -331,13 +330,13 @@ export function Shell({
               {
                 label: "Mi perfil",
                 icon: UserRound,
-                to: "/cuenta",
+                to: "/account",
                 ...(from ? { search: from } : {}),
               },
               {
                 label: "Cambiar contraseña",
                 icon: KeyRound,
-                to: "/cuenta",
+                to: "/account",
                 search: { edit: "password", ...from },
               },
             ]
@@ -392,7 +391,7 @@ export function StoresPage() {
       ? me.data.stores[0]
       : null
   useEffect(() => {
-    if (only) void navigate({ to: "/tiendas/$id", params: { id: only.id }, replace: true })
+    if (only) void navigate({ to: "/s/$id", params: { id: only.id }, replace: true })
   }, [only, navigate])
 
   if (me.isPending || only)
@@ -430,7 +429,7 @@ export function StoresPage() {
             {stores.map((store) => (
               <li key={store.id}>
                 <Link
-                  to="/tiendas/$id"
+                  to="/s/$id"
                   params={{ id: store.id }}
                   className="flex items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
                 >
@@ -454,14 +453,14 @@ export function StoresPage() {
           title="Todavía no tienes una tienda"
           description="Si alguien de tu equipo ya la creó, pídele que te invite con este mismo correo."
         >
-          <Button render={<Link to="/tiendas/nueva" />}>
+          <Button render={<Link to="/s/new" />}>
             <Plus aria-hidden />
             Crear mi tienda
           </Button>
         </EmptyState>
       ) : (
         <div>
-          <Button variant="outline" render={<Link to="/tiendas/nueva" />}>
+          <Button variant="outline" render={<Link to="/s/new" />}>
             <Plus aria-hidden />
             {stores.length > 0 ? "Crear otra tienda" : "Crear mi tienda"}
           </Button>
@@ -480,7 +479,7 @@ function InvitationCard({ invitation }: { invitation: Me["invitations"][number] 
     onSuccess: async ({ storeId }) => {
       await queryClient.invalidateQueries({ queryKey: ["yo"] })
       toast.success(`Ya eres parte de ${invitation.storeName}`)
-      await navigate({ to: "/tiendas/$id", params: { id: storeId } })
+      await navigate({ to: "/s/$id", params: { id: storeId } })
     },
   })
   return (
@@ -554,7 +553,7 @@ function NewStoreForm() {
         body: { name: value.name.trim(), currency: value.currency, country: value.country },
       })
       await queryClient.invalidateQueries({ queryKey: ["yo"] })
-      await navigate({ to: "/tiendas/$id", params: { id: store.id } })
+      await navigate({ to: "/s/$id", params: { id: store.id } })
     },
   })
   const surface = useFormSurface(form)
@@ -651,12 +650,12 @@ function storeSections(store: MyStore, missed: number, argosWaiting: number): Ap
   const attends = store.permissions.includes("ventas.atender")
   return [
     // Inicio (tablero 5): lo que le toca a cada rol, para todo el equipo que atiende.
-    ...(attends ? [{ label: "Inicio", to: `/tiendas/${id}`, icon: House }] : []),
+    ...(attends ? [{ label: "Inicio", to: `/s/${id}`, icon: House }] : []),
     ...(store.permissions.includes("entregas")
       ? [
           {
             label: "Despachos",
-            to: `/tiendas/${id}/despachos`,
+            to: `/s/${id}/dispatch`,
             icon: Truck,
             ...(missed > 0
               ? {
@@ -669,27 +668,27 @@ function storeSections(store: MyStore, missed: number, argosWaiting: number): Ap
       : []),
     ...(attends
       ? [
-          { label: "Pedidos", to: `/tiendas/${id}/pedidos`, icon: ReceiptText },
+          { label: "Pedidos", to: `/s/${id}/orders`, icon: ReceiptText },
           // Del día a día (entrega 4): cada clienta con sus compras, para todo el equipo que atiende.
-          { label: "Clientes", to: `/tiendas/${id}/clientes`, icon: UserRound },
+          { label: "Clientes", to: `/s/${id}/customers`, icon: UserRound },
         ]
       : []),
     {
       label: "Gestión",
       children: [
-        { label: "Catálogo", to: `/tiendas/${id}/catalogo`, icon: Package },
+        { label: "Catálogo", to: `/s/${id}/catalog`, icon: Package },
         // Caja: lo cobrado del día y el efectivo de cada repartidor, solo Dueño y Administrador.
         ...(store.permissions.includes("caja")
-          ? [{ label: "Caja", to: `/tiendas/${id}/caja`, icon: Banknote }]
+          ? [{ label: "Caja", to: `/s/${id}/cash`, icon: Banknote }]
           : []),
         // Reportes y Argos: solo Dueño y Administrador.
         ...(store.permissions.includes("reportes.ver")
           ? [
-              { label: "Reportes", to: `/tiendas/${id}/reportes`, icon: ChartColumn },
+              { label: "Reportes", to: `/s/${id}/reports`, icon: ChartColumn },
               // Argos (ADR 0240): sus campañas, lo que hará y sus reglas.
               {
                 label: "Argos",
-                to: `/tiendas/${id}/argos`,
+                to: `/s/${id}/argos`,
                 icon: Megaphone,
                 ...(argosWaiting > 0
                   ? {
@@ -716,7 +715,7 @@ function storeFooter(store: MyStore): AppShellNavItem[] {
   // Abre en «Lo que falta» o, si no la ve, en lo primero suyo: a Ventas, sus avisos al celular.
   const first = configEntryFor(store)
   return first
-    ? [{ label: "Configuración", to: `/tiendas/${store.id}${first.path}`, icon: Settings }]
+    ? [{ label: "Configuración", to: `/s/${store.id}${first.path}`, icon: Settings }]
     : []
 }
 
@@ -735,16 +734,16 @@ export function StoreLayout() {
   if (me.isError) return <OpeningFailed error={me.error} onRetry={() => void me.refetch()} />
   if (!store) return <NotYours me={me.data} id={id} />
   // Quien solo mira (soporte) entra por el catálogo: Inicio, los pedidos y las clientas no son suyos.
-  const inside = pathname.slice(`/tiendas/${id}`.length).replace(/\/$/, "")
+  const inside = pathname.slice(`/s/${id}`.length).replace(/\/$/, "")
   if (
     !store.permissions.includes("ventas.atender") &&
     (inside === "" ||
-      inside === "/pedidos" ||
-      inside.startsWith("/clientes") ||
-      inside === "/despachos" ||
-      inside === "/caja")
+      inside === "/orders" ||
+      inside.startsWith("/customers") ||
+      inside === "/dispatch" ||
+      inside === "/cash")
   )
-    return <Navigate to="/tiendas/$id/catalogo" params={{ id }} replace />
+    return <Navigate to="/s/$id/catalog" params={{ id }} replace />
   // El color de «Tu marca» pinta la app de todo el equipo, como el de cada clínica (los tonos para
   // que se lea salen de la misma cuenta). Sin color, el naranja de gestorIA.
   const brandCss = brandColorCss(store.brandColor)
@@ -859,13 +858,13 @@ function NotYours({ me, id }: { me: Me; id: string }) {
 export function StoreHeader(props: PageHeaderProps) {
   const { store } = useStoreContext()
   const { search } = useLocation()
-  // Abierto desde los primeros pasos de Inicio (`?desde=inicio`): un toque para volver a la lista.
-  const fromHome = (search as Record<string, unknown>).desde === "inicio"
+  // Abierto desde los primeros pasos de Inicio (`?from=home`; el de antes, `?desde=inicio`, lo cambia `lib/rutas.ts`): un toque para volver a la lista.
+  const fromHome = readUrl("from", (search as Record<string, unknown>).from) === "inicio"
   return (
     <>
       {fromHome ? (
         <Link
-          to="/tiendas/$id"
+          to="/s/$id"
           params={{ id: store.id }}
           className="-mb-3 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 md:min-h-0"
         >
@@ -917,7 +916,7 @@ export function InvitationPage() {
             forgetUser()
             forgetToken()
             await authClient.signOut().catch(() => undefined)
-            window.location.assign(`/login?next=${encodeURIComponent(`/invitacion/${id}`)}`)
+            window.location.assign(`/login?next=${encodeURIComponent(`/invitation/${id}`)}`)
           }}
         >
           Entrar con otra cuenta

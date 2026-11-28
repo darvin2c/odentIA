@@ -25,7 +25,7 @@ import { ACCOUNT, CLAVE, PEOPLE, STORE_ID, surface, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 
 /** Un PNG de 1×1 de verdad. */
 const PNG = Buffer.from(
@@ -62,7 +62,7 @@ test.describe.configure({ mode: "serial" })
 test("el Dueño sube el comprobante de un cobro sin pagar", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/pedidos`)
+  await page.goto(`${BASE}/orders`)
   // El selector dice la tienda y el rol; «Plan y pagos» es una acción de la tienda.
   const switcher = page.getByRole("button", { name: /^Calzados Rosa, Tienda, Dueño\./ })
   await expect(switcher).toBeVisible()
@@ -80,7 +80,8 @@ test("el Dueño sube el comprobante de un cobro sin pagar", async ({ page }) => 
   await expect(asking.getByText("Tu rol: Dueño · Calzados Rosa")).toBeVisible()
   await help.getByRole("button", { name: "Cerrar", exact: true }).click()
   await expect(help).toHaveCount(0)
-  await page.goto(`${BASE}/plan`)
+  // La dirección de antes, en español, lleva a Configuración › Plan.
+  await page.goto(`/tiendas/${STORE_ID}/plan`)
   await expect(page.getByRole("heading", { name: "Plan y pagos" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Lo que se te cobró" })).toBeVisible()
   await noSideScroll(page)
@@ -128,12 +129,12 @@ test("el Dueño sube el comprobante de un cobro sin pagar", async ({ page }) => 
 test("la tienda deja entrar a soporte, solo a mirar, y lo saca", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo`)
+  await page.goto(`${BASE}/catalog`)
   // El pedido sale una sola vez, en la franja de arriba, y se responde en Equipo y repartidores.
   const strip = page.getByRole("region", { name: "Soporte de gestorIA" })
   await expect(strip.getByText("Ana de Soporte pide mirar tu tienda 30 minutos")).toBeVisible()
   await strip.getByRole("link", { name: "Revisar" }).click()
-  await expect(page).toHaveURL(/\/configuracion\/equipo$/)
+  await expect(page).toHaveURL(/\/settings\/team$/)
   // La caja dice qué verá, desde cuándo corren los minutos y quién puede pedirlo.
   // (El mismo texto va plegado para el celular: se mira el que se ve en escritorio.)
   await expect(
@@ -166,7 +167,7 @@ test("la tienda deja entrar a soporte, solo a mirar, y lo saca", async ({ page }
   // Si entra directo con su contraseña, sin el código de la administración, no mira.
   await as("ana")
   await staffCode(false)
-  await page.goto(`${BASE}/catalogo`)
+  await page.goto(`${BASE}/catalog`)
   await expect(
     page.getByRole("heading", { name: "Para mirar esta tienda, ábrela desde la administración" }),
   ).toBeVisible()
@@ -183,14 +184,14 @@ test("la tienda deja entrar a soporte, solo a mirar, y lo saca", async ({ page }
     ),
   ).toBeVisible()
   await expect(page.getByRole("button", { name: "Salir" })).toBeVisible()
-  await expect(page).toHaveURL(/\/catalogo$/)
+  await expect(page).toHaveURL(/\/catalog$/)
   const nav = page.getByRole("navigation", { name: "Principal" })
   await expect(nav.getByRole("link", { name: "Catálogo" })).toBeVisible()
   await expect(nav.getByRole("link", { name: "Pedidos" })).toHaveCount(0)
   // Las clientas tampoco son suyas: sin Clientes en el menú, y su dirección lleva al catálogo.
   await expect(nav.getByRole("link", { name: "Clientes" })).toHaveCount(0)
-  await page.goto(`${BASE}/clientes`)
-  await expect(page).toHaveURL(/\/catalogo$/)
+  await page.goto(`${BASE}/customers`)
+  await expect(page).toHaveURL(/\/catalog$/)
   // Soporte pregunta a la guía, pero no se escribe a sí mismo ni tiene casos.
   await page.getByRole("button", { name: "Ayuda", exact: true }).click()
   const help = surface(page, "Ayuda")
@@ -209,7 +210,7 @@ test("la tienda deja entrar a soporte, solo a mirar, y lo saca", async ({ page }
   await shot(page, "soporte-mirando-telefono")
   // En Tu marca solo mira: no se le ofrece soltar ni pegar con Ctrl + V.
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/marca`)
+  await page.goto(`${BASE}/settings/brand`)
   await expect(page.getByRole("heading", { name: "Tu marca", exact: true })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Portada" })).toBeVisible()
   await expect(page.getByText(/Ctrl \+ V/)).toHaveCount(0)
@@ -218,7 +219,7 @@ test("la tienda deja entrar a soporte, solo a mirar, y lo saca", async ({ page }
 
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/equipo`)
+  await page.goto(`${BASE}/settings/team`)
   // Ya entró: la tienda ve desde cuándo mira y quién la dejó entrar.
   await expect(page.getByText("Mirando", { exact: true })).toBeVisible()
   await expect(page.getByText(/Ana de Soporte está mirando tu tienda desde las? /)).toBeVisible()
@@ -232,7 +233,7 @@ test("la tienda deja entrar a soporte, solo a mirar, y lo saca", async ({ page }
 
   // Soporte lo sabe con su motivo, nunca «te quitaron del equipo».
   await as("ana")
-  await page.goto(`${BASE}/catalogo`)
+  await page.goto(`${BASE}/catalog`)
   await expect(page.getByRole("heading", { name: "El acceso terminó" })).toBeVisible()
   await expect(page.getByText(/: Rosa Quispe terminó tu acceso\./)).toBeVisible()
   await expect(page.getByText("Puede que te hayan quitado del equipo.")).toHaveCount(0)
@@ -261,7 +262,7 @@ test("la Ayuda responde con la guía para tu rol, y lo que escribes a soporte qu
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/pedidos`)
+  await page.goto(`${BASE}/orders`)
   // En la cabecera, para todos; se abre al lado de la página y sabe dónde estás.
   await page.getByRole("button", { name: "Ayuda", exact: true }).click()
   const help = surface(page, "Ayuda")
@@ -293,7 +294,7 @@ test("la Ayuda responde con la guía para tu rol, y lo que escribes a soporte qu
 
   // En el teléfono, la Ayuda va en el menú ⋯ de la cabecera.
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/pedidos`)
+  await page.goto(`${BASE}/orders`)
   await page.getByRole("button", { name: "Más opciones", exact: true }).click()
   await page.getByRole("menuitem", { name: "Ayuda", exact: true }).click()
   const sheet = page.getByRole("dialog", { name: "Ayuda" })
@@ -307,7 +308,7 @@ test("a Ventas la Ayuda le dice lo que su rol no hace, y solo ve sus propios cas
 }) => {
   await as("lucia")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/pedidos`)
+  await page.goto(`${BASE}/orders`)
   await page.getByRole("button", { name: "Ayuda", exact: true }).click()
   const help = surface(page, "Ayuda")
   const plan = await askHelp(help, "¿Dónde veo mi plan y lo que se me cobró?")
@@ -375,7 +376,7 @@ test("la entrada recuerda a quien entró, con su correo entero, y deja entrar co
   await page.getByLabel("Contraseña", { exact: true }).fill(CLAVE)
   await page.keyboard.press("Enter")
   // La tienda abre en Inicio (tablero 5), con lo que le toca.
-  await expect(page).toHaveURL(/\/tiendas\/[^/]+\/?$/)
+  await expect(page).toHaveURL(/\/s\/[^/]+\/?$/)
   await expect(page.getByRole("heading", { name: "Te toca" })).toBeVisible()
   await noSideScroll(page)
   await shot(page, "tienda-telefono")

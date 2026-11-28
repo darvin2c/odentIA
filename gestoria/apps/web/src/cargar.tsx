@@ -47,6 +47,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { JoinNote, LoadIaPanel, useLoadIa } from "./cargar-ia"
 import { CATALOG_KEY } from "./catalogo"
 import { ApiError, api } from "./lib/api"
+import { toUrl } from "./lib/direccion"
 import { isImageFile, MEDIA_OFF, preparePhoto } from "./lib/medios"
 import { when } from "./lib/pedidos"
 import { currencySymbol, moneyInput, readMoney } from "./lib/tienda"
@@ -166,7 +167,7 @@ export function BulkLoadPage() {
 
   const back = (
     <Link
-      to="/tiendas/$id/catalogo"
+      to="/s/$id/catalog"
       params={{ id: store.id }}
       className="inline-flex items-center gap-1 self-start rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
     >
@@ -233,7 +234,7 @@ function useUploadPhotos(loadId: string | null) {
         try {
           const blob = await preparePhoto(file)
           await api(
-            `/api/stores/${store.id}/imports/${id}/photos?archivo=${encodeURIComponent(file.name.slice(0, 200))}&producto=nuevo`,
+            `/api/stores/${store.id}/imports/${id}/photos?filename=${encodeURIComponent(file.name.slice(0, 200))}&product=${toUrl("product", "nuevo")}`,
             { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
           )
         } catch (error) {
@@ -598,7 +599,7 @@ function LoadView({
         result.created === 1 ? "Creaste 1 producto" : `Creaste ${result.created} productos`,
       )
       onClosed()
-      void navigate({ to: "/tiendas/$id/catalogo", params: { id: store.id } })
+      void navigate({ to: "/s/$id/catalog", params: { id: store.id } })
     },
     onError: (error) => toast.error(error.message),
   })

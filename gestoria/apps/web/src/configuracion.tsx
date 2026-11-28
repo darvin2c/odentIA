@@ -86,7 +86,7 @@ function useConfigOverview(store: MyStore) {
 export function ConfigFrame({ children }: { children: ReactNode }) {
   const { store } = useStoreContext()
   const { pathname } = useLocation()
-  const base = `/tiendas/${store.id}`
+  const base = `/s/${store.id}`
   const visible = configGroupsFor(store)
   const overview = useConfigOverview(store)
   // La misma cuenta que «Lo que falta» y que Inicio.
@@ -221,7 +221,7 @@ export function ConfigSearch({
           setOpen(false)
           // El foco va al título de la parte abierta: el buscador puede desaparecer (en el
           // teléfono vive en la portada) y el foco no se queda perdido en la página.
-          void navigate({ to: `/tiendas/${store.id}${result.section.path}` }).then(() =>
+          void navigate({ to: `/s/${store.id}${result.section.path}` }).then(() =>
             requestAnimationFrame(() => {
               const title =
                 document.querySelector<HTMLElement>("main h1") ??
@@ -373,7 +373,7 @@ function ToDoCard({ store, overview }: { store: MyStore; overview: ConfigOvervie
             size="sm"
             variant={item.id === first ? "default" : "outline"}
             className="max-sm:ml-11"
-            render={<Link to={`/tiendas/${store.id}${item.action.path}`} />}
+            render={<Link to={`/s/${store.id}${item.action.path}`} />}
           >
             {item.action.label}
           </Button>
@@ -439,7 +439,7 @@ function PartsIndex({
               return (
                 <li key={item.id}>
                   <Link
-                    to={`/tiendas/${store.id}${item.path}`}
+                    to={`/s/${store.id}${item.path}`}
                     className="flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset"
                   >
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-3">

@@ -226,7 +226,7 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
       }),
     ])
     // Reportes cuenta igual: es la misma cuenta.
-    const report = (await call("rosa", "GET", `${base}/reports?periodo=hoy`)).json
+    const report = (await call("rosa", "GET", `${base}/reports?period=today`)).json
     expect(report.pending).toEqual({
       toConfirm: { orders: 1, cents: 13900 },
       due: { orders: 1, cents: 13900 },
@@ -258,7 +258,7 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
       leaves: { orders: 1, missed: 0 },
     })
     expect(rosa.toDo).toEqual([])
-    const report = (await call("rosa", "GET", `${base}/reports?periodo=hoy`)).json
+    const report = (await call("rosa", "GET", `${base}/reports?period=today`)).json
     expect(report.sold).toMatchObject({ cents: 13900, orders: 1 })
   })
 
