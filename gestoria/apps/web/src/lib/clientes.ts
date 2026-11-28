@@ -7,7 +7,7 @@ import {
   type OrderState,
   storeToday,
 } from "./pedidos"
-import type { ConsentState, CustomerProfile } from "./perfil"
+import type { ConsentState, CustomerCampaigns, CustomerProfile } from "./perfil"
 import { money, type PaymentCollection } from "./tienda"
 
 /**
@@ -351,6 +351,11 @@ export interface CustomerDetail {
   whoLine?: string
   /** Lo que Argos calcula cada noche con sus pedidos pagados. Nadie la mueve a mano. */
   computed?: CustomerComputed | null
+  /**
+   * Lo que Argos le encargó a Sofi y cómo terminó, y «Esta semana: N de tope»; lo que costaría
+   * escribirle hoy llega solo para quien ve Reportes.
+   */
+  campaigns?: CustomerCampaigns | null
 }
 
 export interface CustomerComputed {

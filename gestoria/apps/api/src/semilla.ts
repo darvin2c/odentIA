@@ -15,6 +15,7 @@ import { saveState } from "./acuerdo.js"
 import { recomputeStoreIn } from "./clientas-grupos.js"
 import { seedDemoPushChoices } from "./semilla-avisos.js"
 import { seedDemoExchanges } from "./semilla-cambios.js"
+import { seedDemoCampaigns } from "./semilla-campanas.js"
 import { seedDemoConfiguration } from "./semilla-catalogo.js"
 import { seedDemoCustomers } from "./semilla-clientes.js"
 import { seedDemoPayments } from "./semilla-cobros.js"
@@ -44,8 +45,9 @@ import { receiveSupportRequest } from "./soporte.js"
  * B4 sus pedidos, B5 Sofi y Argos en `semilla-sofi.ts`, Clientes en `semilla-clientes.ts` y
  * «Tu marca» en `semilla-marca.ts`, la ficha del producto en `semilla-ficha.ts`, sus fotos y su
  * video en el almacenamiento en `semilla-medios.ts`, lo que cada persona elige recibir en el
- * celular en `semilla-avisos.ts` y los grupos de las clientas en `semilla-grupos.ts`). Inicio
- * muestra su «Te toca» con eso mismo; para sus primeros pasos, la
+ * celular en `semilla-avisos.ts`, los grupos de las clientas en `semilla-grupos.ts` y las
+ * campañas de Argos en `semilla-campanas.ts`). Inicio muestra su «Te toca» con eso mismo; para
+ * sus primeros pasos, la
  * demo suma una tienda que recién empieza, Tortas Carmen (`semilla-primeros-pasos.ts`).
  *
  * Las personas del equipo son copias de cuentas de ejemplo: no existen en la cuenta, así que no
@@ -397,6 +399,8 @@ if (isMain) {
     await profileStore(createAppDb(appUrl, { max: 1 }), DEMO_STORE_ID, new Date())
     await db.transaction((tx) => recomputeStoreIn(tx as unknown as Db, DEMO_STORE_ID))
   }
+  // Las campañas de Argos: la semana con lo que ya salió y cómo terminó, y el plan de hoy.
+  await seedDemoCampaigns(db, DEMO_STORE_ID)
   console.log("gestoria: Calzados Rosa lista")
   process.exit(0)
 }

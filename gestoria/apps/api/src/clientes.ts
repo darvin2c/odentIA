@@ -13,6 +13,7 @@ import {
 } from "@gestoria/db"
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
+import { customerCampaignsIn } from "./argos-vista.js"
 import {
   compareBy,
   consentsIn,
@@ -816,6 +817,11 @@ export async function customerDetail(
       profile,
       /** «Lo que Argos calcula»: su grupo, sus compras y lo que quiso y no compró. */
       computed: { ...computed, wanted },
+      /**
+       * Lo que Argos le encargó a Sofi y cómo terminó, y «Esta semana: N de tope» (sin costos ni
+       * presupuesto; lo que costaría escribirle hoy, solo con `reportes.ver`).
+       */
+      campaigns: await customerCampaignsIn(tx, storeId, ids, seat),
       /** Quién es, en una línea (sin su grupo, que va como insignia). */
       whoLine: whoLine({
         purchases: live?.purchases ?? [],

@@ -103,7 +103,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   anota lo que costó) y sus propuestas, `ai_proposal` (campo, valor, por qué, estado propuesta /
   usada / cambiada / descartada, quién y cuándo). Pedir, usar, cambiar, descartar y «Aplicar
   todos» es `configuracion`; ver, `catalogo.ver` (las de una carga, `configuracion`). Sofi y
-  Argos no las ven (`0072_reglas_ia_de_fotos.sql`).
+  Argos no las ven (`0075_reglas_ia_de_fotos.sql`).
 - Usar una propuesta pasa por la operación de siempre (`updateProductIn`, `saveGridIn`,
   `updatePhotoIn`; en la carga, `applyItem` y `joinPhotosIn`), con «Propuesta de la IA» en el
   historial. En un producto de una carga solo se usan el nombre, la categoría, la descripción y
@@ -172,7 +172,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## El menú y Configuración (entrega 3 del lienzo «gestorIA como odentIA»; ADR 0225)
 
 - El menú del día lleva solo pantallas que existen (Inicio, Despachos, Pedidos, Clientes y, en
-  «Gestión», Catálogo, Caja y Reportes); al pie, Configuración. La Ayuda está en la cabecera, no en
+  «Gestión», Catálogo, Caja, Reportes y Argos); al pie, Configuración. La Ayuda está en la cabecera, no en
   el menú. Una pantalla nueva entra en su lugar del tablero 4, no antes.
 - Configuración es `SectionNav` con los grupos de `apps/web/src/lib/configuracion.ts`, con nombres
   de tarea (Tu tienda, Vender, Conexiones, Tu equipo, Para ti, Tu cuenta gestorIA): cada apartado
@@ -409,6 +409,54 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Argos y Sofi anotan en la ficha propia del pedido del chat (`conversationFichasIn`), no en la que se
   ve: «Separar» se lleva lo suyo. Un chat con pedidos de familias distintas puede no ser de ella: no
   se le anota nada de lo que dice y su permiso queda sin ficha, que no cuenta para nadie.
+
+## Argos hace el marketing solo (ADR 0240)
+
+- El plan de cada día es una función pura (`planCampaigns` de `apps/api/src/sofi/campanas.ts`), con
+  cuentas fijas y sin modelo: nueve campañas en el orden de `ARGOS_ACTIONS`; si una clienta entra en
+  dos, gana la primera. Su banco son las pruebas de `campanas.test.ts` («elegir bien la campaña»).
+- Argos le ENCARGA cada campaña a Sofi (`argos_brief`): para quién, por qué (el motivo con su
+  dato), qué ofrecer (del precio de hoy y nunca bajo el mínimo de `precio.ts`), el plazo y lo que no
+  debe hacer. El primer mensaje es el texto fijo de la campaña, como de Sofi; ningún texto para ella
+  nombra a Argos. Lo escribe solo Argos; una persona solo decide (el sí o quitarla), a su nombre
+  (`0055`), y la base no le deja cambiar nada más del encargo (disparador de `0058`). Las reglas de
+  Argos las pone una persona.
+- La vuelta y una persona pueden tocar el mismo encargo a la vez: todo cambio de estado lleva
+  `where state = <el que leyó>` (la vuelta, `argos-vista.ts`) y, si cambió, gana lo que dejó la
+  persona. Sofi no mejora la oferta: en `cotizar` y `armar_pedido`, el producto del encargo no baja de
+  su `floorCents`, además del mínimo de la tienda.
+- Tope por clienta en todo Argos (1 por semana y 4 al mes de entrada), el horario de la tienda y el
+  presupuesto de Meta del mes. Nunca a quien no aceptó o pidió la baja (`lastConsentIn`), a quien solo
+  escribió por Instagram o Messenger, a las perdidas, a quien espera a una persona ni a quien tiene un
+  pedido en camino. El mismo producto o la misma promoción no se le ofrece en otra campaña dentro de
+  14 días. El carrito es un aviso de su pedido, no una promoción: no pide el permiso de promociones
+  (sí respeta su baja, el chat con Sofi y el reclamo), no cuenta en el tope y se estima con la tarifa
+  de utilidad.
+- Sus conversaciones son las enlazadas a su ficha por un pedido, por su permiso (`customer_consent`)
+  o por un dato (`customer_fact.message_id`), si todo lo enlazado es de su familia. LÍMITE: un chat
+  suyo sin pedido, permiso ni dato no se le une (nunca por el teléfono, ADR 0223); un reclamo abierto
+  ahí no se ve y no la frena.
+- Sin canal, el primer mensaje queda escrito sin enviarse (`sin_enviar`, plantilla pasadas 24 horas)
+  y el encargo «escrito» y «en cola»: nada dice «enviado». El costo estimado es la tarifa de
+  `meta_rate` vigente ese día (marketing; utilidad para el carrito; 0 dentro de las 24 horas). Sin
+  tarifa el costo no se sabe (`cost_micros` null): nunca sale sin el sí del presupuesto, y con él
+  queda null y se cuenta aparte (`unknownCost`). El sí del permiso no se salta el presupuesto
+  (`waits_for`). Lo usado del mes es lo que salió (enviado, entregado o leído) más lo reservado (lo
+  escrito en cola con plazo vigente); lo que vence sin salir libera su reserva (`campanas-dinero.ts`).
+  La Ayuda, «Campañas» y «Te toca» dicen «reservado» para lo que espera salir; lo que pasa el
+  presupuesto espera el sí de `argos.decidir`.
+- Al enviar de verdad (la Bandeja) se vuelve a decidir la plantilla y el costo con la hora de envío
+  (24 horas desde su último mensaje en ese momento), nunca con lo calculado al escribir.
+- Un encargo escrito se cierra cuando vence, cuando ella pide la baja o cuando paga un pedido en esa
+  conversación después del mensaje (y desde ese pago ya no le manda a Sofi). Con Sofi apagada, lo
+  planeado o esperando pasa a «descartado» con su motivo (`end_reason`): la vuelta recorre también
+  esas tiendas.
+- La venta de una campaña es un pedido de esa clienta pagado (saldo único) dentro de los 7 días del
+  mensaje: es solo para medir. El 1 % de gestorIA no depende de dónde vino el pedido; ningún texto
+  dice que algo «cuenta» para él.
+- El carrito reemplaza al recordatorio de pago, recuperar y despertar al «invitar a volver», y «Lo
+  que combina» al «¿Te llegó bien?» del pedido que tiene algo que combine. La pantalla de Argos es
+  `reportes.ver`; Ventas ve las campañas de cada clienta en su ficha, sin costos.
 
 ## El acuerdo con la administración (B7)
 

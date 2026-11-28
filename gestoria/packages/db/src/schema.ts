@@ -704,10 +704,19 @@ export const product = pgTable(
     offerDiscount: boolean("offer_discount").notNull().default(true),
     offerSecondUnit: boolean("offer_second_unit").notNull().default(false),
     offerGift: text("offer_gift"),
+    /**
+     * «Dura unos … días» (opcional): cuánto le dura a la clienta lo que compró (un labial, una
+     * crema). Con esto Argos le recuerda recomprar antes de que se le acabe.
+     */
+    lastsDays: smallint("lasts_days"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    check(
+      "product_lasts_check",
+      sql`${table.lastsDays} is null or ${table.lastsDays} between 1 and 730`,
+    ),
     check(
       "product_wholesale_check",
       sql`(${table.wholesaleMinQuantity} is null) = (${table.wholesalePriceCents} is null) and (${table.wholesaleMinQuantity} is null or (${table.wholesaleMinQuantity} between 2 and 10000 and ${table.wholesalePriceCents} > 0 and ${table.wholesalePriceCents} < ${table.listPriceCents}))`,
@@ -1791,6 +1800,12 @@ export const saleOrder = pgTable(
      * abajo son la copia de lo que se acordó: corregir la ficha no los cambia.
      */
     customerId: uuid("customer_id"),
+    /**
+     * El encargo de Argos de la conversación en que Sofi lo armó (la campaña y su motivo): «Venta
+     * de la campaña…» si se paga dentro de los 7 días del mensaje. Solo para medir y para Reportes:
+     * el cobro de gestorIA no depende del origen del pedido.
+     */
+    argosBriefId: uuid("argos_brief_id"),
     customerName: text("customer_name").notNull(),
     customerPhone: text("customer_phone"),
     address: text("address").notNull().default(""),
@@ -2682,8 +2697,26 @@ export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
 export const MESSAGE_DELIVERIES = ["prueba", "sin_enviar"] as const
 export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
 
-/** Los seguimientos que Argos le encarga a Sofi (decisión 5 y tablero 13). */
-export const FOLLOW_UPS = ["pago", "gracias", "volvio", "volver"] as const
+/**
+ * Los seguimientos que Argos le encarga a Sofi (decisión 5 y tablero 13) y el primer mensaje de cada
+ * campaña (`ARGOS_ACTIONS`, con `follow_up_ref` el id de su encargo). «pago» y «volver» quedan por
+ * lo ya escrito: el carrito y recuperar o despertar los reemplazan.
+ */
+export const FOLLOW_UPS = [
+  "pago",
+  "gracias",
+  "volvio",
+  "volver",
+  "carrito",
+  "combina",
+  "recompra",
+  "cumpleanos",
+  "vip",
+  "recuperar",
+  "despertar",
+  "nuevo",
+  "liquidacion",
+] as const
 export type FollowUp = (typeof FOLLOW_UPS)[number]
 
 export const conversationMessage = pgTable(
@@ -3415,5 +3448,244 @@ export const pushChoice = pgTable(
       columns: [table.storeId, table.userId],
       foreignColumns: [storeMember.storeId, storeMember.userId],
     }).onDelete("cascade"),
+  ],
+)
+
+/*
+ * Argos hace el marketing solo (lienzo «Clientas bien perfiladas y Argos que hace el marketing
+ * solo», decisiones 5 a 14; ADR 0240). Argos decide cada campaña con cuentas fijas y se la ENCARGA a
+ * Sofi: para quién, por qué (con su dato), qué ofrecer dentro del margen, el plazo y lo que no debe
+ * hacer. El primer mensaje es el texto fijo de la campaña (la plantilla de Meta) y queda escrito sin
+ * enviarse hasta la Bandeja; desde que ella responde, Sofi conversa y vende con el encargo.
+ */
+
+/** Las nueve campañas, en el orden en que ganan si una clienta entra en dos. */
+export const ARGOS_ACTIONS = [
+  "carrito",
+  "combina",
+  "recompra",
+  "cumpleanos",
+  "vip",
+  "recuperar",
+  "despertar",
+  "nuevo",
+  "liquidacion",
+] as const
+export type ArgosAction = (typeof ARGOS_ACTIONS)[number]
+
+/** Cómo sale cada campaña: sola (por defecto), pidiendo el sí de una persona, o en pausa. */
+export const ARGOS_ACTION_MODES = ["solo", "permiso", "pausa"] as const
+export type ArgosActionMode = (typeof ARGOS_ACTION_MODES)[number]
+
+/** Lo que pone la tienda para Argos. Sin fila, las cifras por defecto de abajo. */
+export const argosSettings = pgTable(
+  "argos_settings",
+  {
+    storeId: uuid("store_id").primaryKey(),
+    /** El tope por clienta, en todo Argos: mensajes por semana y por mes. */
+    weekCap: smallint("week_cap").notNull().default(1),
+    monthCap: smallint("month_cap").notNull().default(4),
+    /** El presupuesto de Meta del mes, en céntimos de la moneda de la tienda (S/ 30). */
+    metaBudgetCents: integer("meta_budget_cents").notNull().default(3000),
+    /** Lo que una persona dejó pasar del presupuesto en `budget_month`, en céntimos. */
+    budgetExtraCents: integer("budget_extra_cents").notNull().default(0),
+    budgetMonth: date("budget_month"),
+    /** Cuándo escribe, en la hora de la tienda: de `from_hour` a `until_hour`, esos días (1 = lunes). */
+    fromHour: smallint("from_hour").notNull().default(10),
+    untilHour: smallint("until_hour").notNull().default(19),
+    days: smallint("days").array().notNull().default(sql`'{1,2,3,4,5,6}'::smallint[]`),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "argos_settings_numbers_check",
+      sql`${table.weekCap} between 0 and 7 and ${table.monthCap} between 0 and 31 and ${table.weekCap} <= ${table.monthCap} and ${table.metaBudgetCents} between 0 and 10000000 and ${table.budgetExtraCents} >= 0 and ${table.fromHour} between 0 and 23 and ${table.untilHour} between 1 and 24 and ${table.fromHour} < ${table.untilHour} and cardinality(${table.days}) between 1 and 7 and ${table.days} <@ '{1,2,3,4,5,6,7}'::smallint[]`,
+    ),
+    foreignKey({
+      name: "argos_settings_store_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/** Cómo sale cada campaña en la tienda. Sin fila: sola. */
+export const argosActionSetting = pgTable(
+  "argos_action_setting",
+  {
+    storeId: uuid("store_id").notNull(),
+    action: text("action").$type<ArgosAction>().notNull(),
+    mode: text("mode").$type<ArgosActionMode>().notNull(),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.storeId, table.action] }),
+    check("argos_action_setting_action_check", inList("action", ARGOS_ACTIONS)),
+    check("argos_action_setting_mode_check", inList("mode", ARGOS_ACTION_MODES)),
+    foreignKey({
+      name: "argos_action_setting_store_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * Lo que cobra Meta por mensaje entregado, por país, categoría y moneda, desde un día (su hoja de
+ * tarifas). El costo de un mensaje se estima con la tarifa vigente ese día. Es de todas las
+ * tiendas: la escribe una migración y la app solo la lee.
+ */
+export const META_CATEGORIES = ["marketing", "utility", "service"] as const
+export type MetaCategory = (typeof META_CATEGORIES)[number]
+
+export const metaRate = pgTable(
+  "meta_rate",
+  {
+    /** ISO 3166-1 alfa-2. */
+    country: text("country").notNull(),
+    category: text("category").$type<MetaCategory>().notNull(),
+    /** ISO 4217. */
+    currency: text("currency").notNull(),
+    /** Por mensaje, en millonésimas de la moneda (S/ 0,2339 = 233900). */
+    rateMicros: bigint("rate_micros", { mode: "number" }).notNull(),
+    validFrom: date("valid_from").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.country, table.category, table.currency, table.validFrom] }),
+    check("meta_rate_category_check", inList("category", META_CATEGORIES)),
+    check(
+      "meta_rate_codes_check",
+      sql`${table.country} ~ '^[A-Z]{2}$' and ${table.currency} ~ '^[A-Z]{3}$' and ${table.rateMicros} >= 0`,
+    ),
+  ],
+)
+
+/**
+ * Dónde va cada encargo: planeado (en «Lo que hará»), espera el sí (la campaña pide permiso o pasa
+ * el presupuesto), escrito (el primer mensaje quedó en la conversación), cerrado (venció su plazo o
+ * ella pidió la baja) o descartado (una persona lo quitó, o dejó de cumplir antes de escribirse).
+ */
+export const ARGOS_BRIEF_STATES = [
+  "planeado",
+  "espera_permiso",
+  "espera_presupuesto",
+  "escrito",
+  "cerrado",
+  "descartado",
+] as const
+export type ArgosBriefState = (typeof ARGOS_BRIEF_STATES)[number]
+
+/**
+ * Cómo va el envío del primer mensaje: en cola hasta la Bandeja; después, lo que diga el aviso del
+ * canal. Ninguna pantalla dice «enviado» sin ese aviso, y nada ambiguo se reintenta.
+ */
+export const ARGOS_SEND_STATES = ["en_cola", "enviado", "entregado", "leido", "fallido"] as const
+export type ArgosSendState = (typeof ARGOS_SEND_STATES)[number]
+
+/** Por qué espera el sí un encargo: el permiso que pidió la tienda o el presupuesto del mes. */
+export const ARGOS_BRIEF_WAITS = ["permiso", "presupuesto"] as const
+export type ArgosBriefWait = (typeof ARGOS_BRIEF_WAITS)[number]
+
+/** Lo que Argos le encarga ofrecer a Sofi, dentro del margen de la tienda. */
+export interface ArgosOffer {
+  /** En palabras, para Sofi y para la pantalla: «Sandalia de plataforma blanca 37 a S/ 139…». */
+  text: string
+  /** Lo que se ofrece (el cumpleaños ofrece el envío gratis y no lleva producto). */
+  productId?: string
+  variantId?: string
+  /** Su precio de hoy y lo más bajo que Sofi puede llegar: nunca bajo el mínimo de la tienda. */
+  priceCents?: number
+  floorCents?: number
+  /** Envío gratis en su próxima compra (lo pone la tienda, del mismo margen). */
+  freeDelivery?: boolean
+  /** La promoción que ofrece (el adelanto VIP, la liquidación): no se repite en otra campaña. */
+  promotionId?: string
+}
+
+export const argosBrief = pgTable(
+  "argos_brief",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    /** Su conversación de WhatsApp: Meta no deja escribir primero por otro canal. */
+    conversationId: uuid("conversation_id"),
+    action: text("action").$type<ArgosAction>().notNull(),
+    /** Sobre qué: el pedido, el producto, el año del cumpleaños. Uno por clienta, campaña y referencia. */
+    ref: text("ref").notNull(),
+    /** El lunes de la semana del plan, en la hora de la tienda. */
+    weekOf: date("week_of").notNull(),
+    /** Por qué salió, con su dato: «compró sandalias hace 62 días y su ritmo es cada 40». */
+    reason: text("reason").notNull(),
+    offer: jsonb("offer").$type<ArgosOffer>().notNull(),
+    /** Hasta cuándo vale lo que ofrece; la campaña cierra sola después. */
+    deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
+    dont: text("dont").array().notNull().default(sql`'{}'::text[]`),
+    state: text("state").$type<ArgosBriefState>().notNull().default("planeado"),
+    /** El primer mensaje: el texto fijo de la campaña, escrito como de Sofi. */
+    messageId: uuid("message_id"),
+    /** Pasadas 24 h de su último mensaje, sale con esta plantilla de marketing aprobada. */
+    template: text("template"),
+    /**
+     * Lo que cobraría Meta, en millonésimas de la moneda de la tienda (0 dentro de las 24 h). Null:
+     * no había tarifa para su país o su moneda, el costo no se sabe (solo sale con el sí).
+     */
+    costMicros: bigint("cost_micros", { mode: "number" }).default(0),
+    sendState: text("send_state").$type<ArgosSendState>(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    /**
+     * Por qué esperó el sí la última vez que Argos lo dejó esperando: «permiso» (la tienda lo pidió)
+     * o «presupuesto» (pasaba el del mes o el costo no se sabía). El sí de una persona no lo cambia:
+     * así la vuelta sabe si ese sí ya fue el del presupuesto. Lo escribe solo Argos.
+     */
+    waitsFor: text("waits_for").$type<ArgosBriefWait>(),
+    /** Por qué terminó (descartado o cerrado), en palabras de la tienda: «Sofi está apagada». */
+    endReason: text("end_reason"),
+    /** Quién dio el sí (permiso o presupuesto) o lo quitó, y cuándo. */
+    decidedBy: text("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("argos_brief_action_check", inList("action", ARGOS_ACTIONS)),
+    check("argos_brief_state_check", inList("state", ARGOS_BRIEF_STATES)),
+    check(
+      "argos_brief_send_check",
+      sql`(${table.sendState} is null or ${inList("send_state", ARGOS_SEND_STATES)}) and (${table.state} in ('escrito','cerrado') or ${table.messageId} is null) and (${table.sentAt} is null or ${table.sendState} in ('enviado','entregado','leido'))`,
+    ),
+    check(
+      "argos_brief_texts_check",
+      sql`char_length(btrim(${table.reason})) between 3 and 300 and char_length(${table.ref}) between 1 and 80 and cardinality(${table.dont}) <= 8 and ${table.costMicros} >= 0 and jsonb_typeof(${table.offer}) = 'object'`,
+    ),
+    check(
+      "argos_brief_wait_check",
+      sql`(${table.waitsFor} is null or ${inList("waits_for", ARGOS_BRIEF_WAITS)}) and (${table.endReason} is null or char_length(btrim(${table.endReason})) between 3 and 200)`,
+    ),
+    check(
+      "argos_brief_decided_check",
+      sql`(${table.decidedAt} is null) = (${table.decidedBy} is null)`,
+    ),
+    foreignKey({
+      name: "argos_brief_customer_fkey",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "argos_brief_conversation_fkey",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }),
+    unique("argos_brief_store_id_key").on(table.storeId, table.id),
+    uniqueIndex("argos_brief_once_uidx").on(
+      table.storeId,
+      table.customerId,
+      table.action,
+      table.ref,
+    ),
+    index("argos_brief_week_idx").on(table.storeId, table.weekOf, table.state),
+    index("argos_brief_conversation_idx").on(table.storeId, table.conversationId, table.createdAt),
   ],
 )

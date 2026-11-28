@@ -319,6 +319,11 @@ export function OrderSheet({ orderId, onClose }: { orderId: string; onClose: () 
               {CHANNELS[order.channel].replace(/ \(.*\)$/, "")} · anotado el {when(order.createdAt)}
               {order.bySofi ? " · lo armó Sofi" : ""}
             </span>
+            {order.campaign ? (
+              <span className="basis-full break-words text-primary">
+                Venta de la campaña «{order.campaign.title}» · porque {order.campaign.reason}
+              </span>
+            ) : null}
           </span>
         ) : null
       }

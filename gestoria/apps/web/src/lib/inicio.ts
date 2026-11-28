@@ -72,6 +72,43 @@ export type ToDoItem =
       people: number
     }
 
+/**
+ * Lo de Argos en «Te toca», solo para quien decide (`ArgosToDo` de `apps/api/src/argos-vista.ts`):
+ * las campañas que esperan el sí y el presupuesto de Meta que llegó a su tope. null para los demás:
+ * Ventas no ve nada de Argos ni de costos.
+ */
+export interface ArgosToDo {
+  waiting: { campaigns: number; briefs: number } | null
+  budgetFull: { usedMicros: number; totalCents: number } | null
+}
+
+export type ArgosLine =
+  | { kind: "argos_si"; campaigns: number; briefs: number }
+  | { kind: "argos_tope"; totalCents: number }
+
+/** Las líneas de Argos en «Te toca», en su orden: lo que espera el sí y, luego, el tope. */
+export function argosLines(argos: ArgosToDo | null | undefined): ArgosLine[] {
+  if (!argos) return []
+  const lines: ArgosLine[] = []
+  if (argos.waiting && argos.waiting.briefs > 0)
+    lines.push({
+      kind: "argos_si",
+      campaigns: argos.waiting.campaigns,
+      briefs: argos.waiting.briefs,
+    })
+  if (argos.budgetFull) lines.push({ kind: "argos_tope", totalCents: argos.budgetFull.totalCents })
+  return lines
+}
+
+/** «2 campañas esperan tu sí · 5 clientas». */
+export function argosWaitingText(line: Extract<ArgosLine, { kind: "argos_si" }>): string {
+  const campaigns = Math.max(line.campaigns, 1)
+  return `${plural(campaigns, "campaña espera", "campañas esperan")} tu sí · ${plural(line.briefs, "clienta", "clientas")}. Lo demás sale solo.`
+}
+
+/** «Lo que hará» de la pantalla de Argos, donde se da el sí. */
+export const ARGOS_PLAN_SEARCH = { vista: "hara" } as const
+
 export type SetupStep = "datos" | "catalogo" | "pagos" | "entregas" | "chats" | "sofi" | "equipo"
 export type SetupStepState = "hecho" | "falta" | "saltado" | "pronto"
 
@@ -96,8 +133,11 @@ export interface StoreHome {
     leaves: { orders: number; missed: number }
   }
   toDo: ToDoItem[]
-  /** Lo que espera a pantallas que todavía no existen (la Bandeja): no se dibuja. */
-  waiting: { chats: unknown[] }
+  /**
+   * Lo que espera a otras pantallas: los chats, hasta la Bandeja (no se dibujan); lo de Argos, para
+   * quien decide.
+   */
+  waiting: { chats: unknown[]; argos?: ArgosToDo | null }
   /** Null: ya quedó lista, o quien lo ve no configura la tienda. */
   setup: {
     steps: { step: SetupStep; state: SetupStepState; skippable: boolean; sells: boolean }[]
