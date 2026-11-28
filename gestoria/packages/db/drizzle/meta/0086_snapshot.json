@@ -1,6 +1,6 @@
 {
-  "id": "2901b28a-118f-46c8-a916-dab19bf22f9c",
-  "prevId": "67af45cd-7f95-4f15-b518-44377982aba0",
+  "id": "b79f3dd4-e1d2-4795-973d-7f3c224d7ed3",
+  "prevId": "f8a9dd84-d2dc-441e-9723-c2cfcb8dfbca",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1337,6 +1337,13 @@
           "notNull": true,
           "default": "now()"
         },
+        "touched_at": {
+          "name": "touched_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
         "finished_by": {
           "name": "finished_by",
           "type": "text",
@@ -1376,6 +1383,22 @@
           "isUnique": false,
           "with": {},
           "method": "btree",
+          "concurrently": false
+        },
+        "bulk_load_open_touched_idx": {
+          "name": "bulk_load_open_touched_idx",
+          "columns": [
+            {
+              "expression": "touched_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"bulk_load\".\"state\" = 'abierta'",
           "concurrently": false
         }
       },
@@ -3981,12 +4004,6 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
-        "auto_key": {
-          "name": "auto_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3996,27 +4013,6 @@
         }
       },
       "indexes": {
-        "order_event_auto_key_uidx": {
-          "name": "order_event_auto_key_uidx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "auto_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
         "order_event_order_idx": {
           "name": "order_event_order_idx",
           "columns": [
@@ -4062,7 +4058,7 @@
       "checkConstraints": {
         "order_event_action_check": {
           "name": "order_event_action_check",
-          "value": "action IN ('creado','link','comprobante','pago_confirmado','pago_no_coincide','pago_link','salio','entregado','anulado','aviso','cambiado','no_entregado','reprogramado','pago_deshecho','repartidor','envio','cambio','dinero_devuelto','preparando','empacado','empaque_deshecho','cobro_resto','pago_corregido')"
+          "value": "action IN ('creado','link','comprobante','pago_confirmado','pago_no_coincide','pago_link','salio','entregado','anulado','aviso','cambiado','no_entregado','reprogramado','pago_deshecho','repartidor','envio','cambio','dinero_devuelto','pago_corregido')"
         }
       },
       "isRLSEnabled": false
@@ -4194,12 +4190,6 @@
         "reviewed_at": {
           "name": "reviewed_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "noted_cents": {
-          "name": "noted_cents",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }
@@ -4347,10 +4337,6 @@
         "order_payment_kind_check": {
           "name": "order_payment_kind_check",
           "value": "kind IN ('link','comprobante','al_recibir')"
-        },
-        "order_payment_noted_check": {
-          "name": "order_payment_noted_check",
-          "value": "\"order_payment\".\"noted_cents\" is null or (\"order_payment\".\"noted_cents\" > \"order_payment\".\"amount_cents\" and \"order_payment\".\"status\" = 'confirmado')"
         },
         "order_payment_status_check": {
           "name": "order_payment_status_check",
@@ -6755,30 +6741,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "link_cents": {
-          "name": "link_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "held_until": {
-          "name": "held_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "packed_at": {
-          "name": "packed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "packed_by": {
-          "name": "packed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "cancel_reason": {
           "name": "cancel_reason",
           "type": "text",
@@ -6919,22 +6881,6 @@
           "isUnique": false,
           "with": {},
           "method": "btree",
-          "concurrently": false
-        },
-        "sale_order_held_idx": {
-          "name": "sale_order_held_idx",
-          "columns": [
-            {
-              "expression": "held_until",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "where": "state in ('por_pagar', 'por_confirmar') and held_until is not null",
           "concurrently": false
         },
         "sale_order_customer_idx": {
@@ -7101,10 +7047,6 @@
         "sale_order_slot_check": {
           "name": "sale_order_slot_check",
           "value": "(\"sale_order\".\"slot_start\" is null) = (\"sale_order\".\"slot_end\" is null) and (\"sale_order\".\"slot_start\" is null or (\"sale_order\".\"slot_start\" >= 0 and \"sale_order\".\"slot_start\" < \"sale_order\".\"slot_end\" and \"sale_order\".\"slot_end\" <= 1440))"
-        },
-        "sale_order_packed_check": {
-          "name": "sale_order_packed_check",
-          "value": "(\"sale_order\".\"packed_at\" is null) = (\"sale_order\".\"packed_by\" is null) and (\"sale_order\".\"link_cents\" is null or \"sale_order\".\"link_cents\" > 0)"
         },
         "sale_order_agency_check": {
           "name": "sale_order_agency_check",
