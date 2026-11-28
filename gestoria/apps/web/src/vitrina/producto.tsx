@@ -672,6 +672,17 @@ export function ProductWeb({ page, choice, onChoose, onWant, cart }: ProductPage
         <span>
           <b style={{ color: "var(--vv-ink)" }}>{store.name}</b> · Hecho con gestorIA
         </span>
+        {store.contact.length ? (
+          <ul aria-label={`Escríbele a ${store.name}`} className="contact">
+            {store.contact.map((link) => (
+              <li key={link.id}>
+                <a href={link.href} target="_blank" rel="noopener noreferrer">
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </footer>
     </div>
   )

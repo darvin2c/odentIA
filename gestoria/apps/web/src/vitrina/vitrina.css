@@ -1188,8 +1188,26 @@
   color: var(--vv-ink-3);
   font-size: 13px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+
+.vvw .foot .contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.vvw .foot .contact a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--vv-ink);
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {

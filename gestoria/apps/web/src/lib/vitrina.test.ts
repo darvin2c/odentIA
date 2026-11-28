@@ -32,6 +32,7 @@ function page(over: Partial<Showcase["product"]> = {}): Showcase {
       color: "#be185d",
       currency: "PEN",
       link: "calzadosrosa",
+      contact: [],
       deliveries: [
         {
           id: "d1",

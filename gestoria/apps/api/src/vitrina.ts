@@ -15,6 +15,7 @@ import type { Storage } from "./archivos.js"
 import { colorsIn, productRow, type SaleState, saleStateOf } from "./catalogo.js"
 import { COLLECTION_RANK } from "./configuracion.js"
 import type { Person } from "./cuenta.js"
+import { contactLinks } from "./datos-reglas.js"
 import { storeClockIn } from "./hora.js"
 import { APP_LINK_SECONDS, PUBLIC_LINK_SECONDS, publicProduct, shownMediaIn } from "./medios.js"
 import { variantPrices } from "./pedidos.js"
@@ -94,6 +95,11 @@ export async function showcaseIn(
       publicName: store.publicName,
       brandColor: store.brandColor,
       currency: store.currency,
+      contactWhatsapp: store.contactWhatsapp,
+      contactEmail: store.contactEmail,
+      socialInstagram: store.socialInstagram,
+      socialTiktok: store.socialTiktok,
+      socialFacebook: store.socialFacebook,
     })
     .from(store)
     .where(eq(store.id, storeId))
@@ -228,6 +234,8 @@ export async function showcaseIn(
       color: shop!.brandColor,
       currency: shop!.currency,
       link: link?.name ?? null,
+      /** Cómo escribirle o encontrarla (Datos de la tienda): al pie de la página. */
+      contact: contactLinks(shop!),
       deliveries: deliveries.map((d) => ({
         id: d.id,
         name: d.name,
