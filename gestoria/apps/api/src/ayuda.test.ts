@@ -207,6 +207,7 @@ describe("cada respuesta para el rol de quien pregunta", () => {
     expect(text("cajon-pedido")).toContain("sin enviar")
     expect(text("te-toca-pedidos")).toContain("«Te toca»")
     expect(text("lista-pedidos")).toContain("«Repartidor»")
+    expect(text("pago-por-confirmar")).toContain("«¿Cuánto llegó?»")
     expect(text("empacar")).toContain("«Listo: se lo di a»")
     // Empacar es de quien entrega: Ventas también, el Dueño también.
     expect(helpAnswerFor("sales", STORE, "faq:empacar")).toMatchObject({

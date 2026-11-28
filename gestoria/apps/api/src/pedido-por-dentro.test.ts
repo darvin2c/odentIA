@@ -964,6 +964,23 @@ describe("la página del pedido y su cajón", () => {
     expect(created).toMatchObject({ actor: "sofi", name: "Sofi", quote: "ya, la quiero" })
   })
 
+  it("«Que Sofi le avise» sin marcar: no queda aviso ni Sofi cobra lo que falta (dinero)", async () => {
+    const id = (await create({ customerName: "Carla Mendoza" })).id
+    const payment = pendingPayment(await receipt(id, 20400))
+    const before = (await avisos(id)).length
+    const done = await call("lucia", "POST", `${base}/pedidos/${id}/pagos/${payment.id}/revision`, {
+      decision: "confirmar",
+      receivedCents: 7400,
+      notify: false,
+    })
+    expect(done.status).toBe(200)
+    const after = await detail(id)
+    expect(after.balance).toMatchObject({ confirmedCents: 7400, dueCents: 13000 })
+    expect((await avisos(id)).length).toBe(before)
+    const confirmed = (after.events as Json[]).find((e) => e.action === "pago_confirmado")!
+    expect(confirmed.detail.cobrarResto).toBeUndefined()
+  })
+
   it("muestra antes el texto del aviso: lo que llegó, lo que falta y quién lo cobra", async () => {
     const id = (await create({ customerName: "Carla Mendoza" })).id
     const payment = pendingPayment(await receipt(id, 20400))

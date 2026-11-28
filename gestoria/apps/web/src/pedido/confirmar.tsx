@@ -4,6 +4,7 @@ import { useStore } from "@tanstack/react-form"
 import { CircleAlert } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { z } from "zod"
+import { MoneyInput } from "../campos"
 import { useDeliveryAction } from "../entregas"
 import type { OrderDetail } from "../lib/pedidos"
 import { money, moneyInput, readMoney } from "../lib/tienda"
@@ -103,7 +104,9 @@ export function ConfirmPayment({ order, paymentId }: { order: OrderDetail; payme
           {short > 0 ? (
             <p className="flex items-start gap-1.5 text-muted-foreground">
               <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <span>Es una parte del total: después de confirmarlo, faltan {m(short)}.</span>
+              <span>
+                Es una parte del total: después de confirmarlo, faltan {m(short)}.
+              </span>
             </p>
           ) : null}
         </fieldset>
@@ -159,6 +162,7 @@ function Confirm({
   const { store } = useStoreContext()
   const cur = store.currency
   const m = (cents: number) => money(cents, cur)
+  const first = order.customerName.trim().split(/\s+/)[0] ?? order.customerName
   const action = useDeliveryAction(order.id, onDone)
   const form = useAppForm({
     defaultValues: { received: moneyInput(payment.amountCents, cur), notify: true },
@@ -198,12 +202,23 @@ function Confirm({
   })
   const surface = useFormSurface(form, { fieldMap: { receivedCents: "received" } })
   const values = useStore(form.store, (s) => s.values)
-  const received = payment.amountCents
+  const typed = readMoney(values.received, cur)
+  const received = typed && typed <= payment.amountCents ? typed : payment.amountCents
   const preview = useNoticePreview(order.id, {
     tipo: "confirmar",
     paymentId: payment.id,
     receivedCents: received,
   })
+  const rest = preview.data?.rest
+  const restText = !rest
+    ? "Con esto el pedido queda pagado y sigue solo."
+    : !values.notify
+      ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo. A ${first} no le llega nada.`
+      : rest.via === "link"
+        ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo y Sofi se los cobra con su link.`
+        : rest.via === "medio"
+          ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo y Sofi se los pide por ${rest.method}.`
+          : `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo.`
   return (
     <ActionForm
       {...surface}
@@ -214,6 +229,21 @@ function Confirm({
     >
       {evidence}
       <FieldGroup>
+        <form.AppField name="received">
+          {(field) => (
+            <field.Control label="¿Cuánto llegó?" description={restText}>
+              {(control) => (
+                <MoneyInput
+                  control={control}
+                  currency={cur}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  className="max-w-44"
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
         <div className="flex flex-col gap-2 rounded-xl border p-3">
           <form.AppField name="notify">
             {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}

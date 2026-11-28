@@ -2061,7 +2061,9 @@ export async function reviewPayment(
       // a la clienta lo que falta (decisión 25), con su link o por el mismo medio, fuera de esta
       // transacción (`automatico.ts`), una vez por esta confirmación. Su aviso dice lo que llegó y
       // lo que falta: no se escribe otro aquí. Un pago en partes anotado así no lo dispara.
+      // Sin «Que Sofi le avise», a la clienta no le llega nada: lo que falta queda en el saldo.
       const collect =
+        (input.notify ?? true) &&
         short &&
         !extra &&
         !order.test &&
