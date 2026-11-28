@@ -853,7 +853,7 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, invitationInput)
     const invitation = await inviteToStore(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json(
-      { invitation: { ...invitation, link: `${webOrigin}/invitacion/${invitation.id}` } },
+      { invitation: { ...invitation, link: `${webOrigin}/invitation/${invitation.id}` } },
       201,
     )
   })

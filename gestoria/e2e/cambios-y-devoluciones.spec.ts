@@ -17,7 +17,7 @@ import { ACCOUNT, API_PORT, choose, STORE_ID, surface, WEB, type Who } from "./e
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
@@ -148,7 +148,7 @@ test("Andrea cambia la 38 por la 39 con un pedido nuevo, sin tocar el entregado"
   const order = await delivered("Andrea Castillo", "+51 987 330 221")
 
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?pedido=${order.id}`)
   const sheet = surface(page, `Pedido ${order.number} · Andrea Castillo`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "Cambio o devolución" }).click()
@@ -200,7 +200,7 @@ test("Fiorella devuelve la suya y la tienda anota lo que le devolvió", async ({
   const order = await delivered("Fiorella Quispe", "+51 987 330 448")
 
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?pedido=${order.id}`)
   const sheet = surface(page, `Pedido ${order.number} · Fiorella Quispe`)
   await sheet.getByRole("button", { name: "Cambio o devolución" }).click()
   const form = surface(page, `Cambio o devolución · ${order.number}`)

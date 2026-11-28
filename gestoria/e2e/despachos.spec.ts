@@ -19,7 +19,7 @@ import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
@@ -168,7 +168,7 @@ test("el día: primero lo que no se entregó, después cada franja, y el filtro 
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/despachos`)
+  await page.goto(`${BASE}/dispatch`)
   await expect(page.getByRole("heading", { name: "Despachos", level: 1 })).toBeVisible()
   const today = page.getByRole("navigation", { name: "Días de entrega" })
   await expect(today.getByRole("button", { pressed: true })).toContainText("no se entregó")
@@ -220,7 +220,7 @@ test("«Pasar a…» con el teclado, a 390 px: Valeria pasa a mañana, de 9 a 13
 }) => {
   await as("rosa")
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/despachos`)
+  await page.goto(`${BASE}/dispatch`)
   const valeria = rowOf(page, orders.valeria.number)
   const more = valeria.getByRole("button", {
     name: `Más acciones del pedido ${orders.valeria.number}`,
@@ -262,7 +262,7 @@ test("«Salió», «Cobrar y entregar» y «Recibí» en Caja, con la diferencia
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/despachos`)
+  await page.goto(`${BASE}/dispatch`)
   await page.getByRole("button", { name: "Día siguiente" }).click()
   const valeria = rowOf(page, orders.valeria.number)
   await valeria.getByRole("button", { name: "Salió" }).click()
@@ -286,7 +286,7 @@ test("«Salió», «Cobrar y entregar» y «Recibí» en Caja, con la diferencia
   await deliver.getByRole("button", { name: "Cobré S/ 169 y entregué" }).click()
   await expect(deliver).toHaveCount(0)
 
-  await page.goto(`${BASE}/caja`)
+  await page.goto(`${BASE}/cash`)
   await expect(page.getByRole("heading", { name: "Caja", level: 1 })).toBeVisible()
   const kevin = page.getByRole("listitem").filter({ hasText: "Kevin · te entrega S/ 169" })
   await expect(kevin).toContainText(`${orders.valeria.number} · Valeria Soto`)
@@ -319,7 +319,7 @@ test("«Salió», «Cobrar y entregar» y «Recibí» en Caja, con la diferencia
 test("el Yape de Ana se confirma en el mismo paso de entregar", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/despachos`)
+  await page.goto(`${BASE}/dispatch`)
   const ana = rowOf(page, orders.ana.number)
   await ana.getByRole("button", { name: `Más acciones del pedido ${orders.ana.number}` }).click()
   await page.getByRole("menuitem", { name: "Entregado", exact: true }).click()
@@ -350,7 +350,7 @@ test("«Avisar» abre el WhatsApp con el mensaje y queda «enviado por usted»",
     route.fulfill({ status: 200, contentType: "text/html", body: "WhatsApp" }),
   )
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/despachos`)
+  await page.goto(`${BASE}/dispatch`)
   const jorge = rowOf(page, orders.jorge.number)
   await jorge.getByRole("button", { name: "Avisar" }).click()
   const notice = surface(page, "Avisar a Jorge Salinas")

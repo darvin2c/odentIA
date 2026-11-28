@@ -15,7 +15,7 @@ import { ACCOUNT, STORE_ID, surface, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const ARGOS = `${WEB}/tiendas/${STORE_ID}/argos`
+const ARGOS = `${WEB}/s/${STORE_ID}/argos`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -37,7 +37,7 @@ async function as(who: Who) {
 test("el Dueño ve las cuatro pestañas de Argos y pausa una campaña", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${WEB}/tiendas/${STORE_ID}/reportes`)
+  await page.goto(`${WEB}/s/${STORE_ID}/reports`)
   await page.getByRole("link", { name: "Argos", exact: true }).click()
   await expect(page).toHaveURL(ARGOS)
   await expect(page.getByRole("heading", { name: "Argos", level: 1 })).toBeVisible()
@@ -89,7 +89,7 @@ test("el Dueño ve las cuatro pestañas de Argos y pausa una campaña", async ({
 test("Ventas no ve Argos: ni en el menú ni abriendo su dirección", async ({ page }) => {
   await as("lucia")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${WEB}/tiendas/${STORE_ID}/clientes`)
+  await page.goto(`${WEB}/s/${STORE_ID}/customers`)
   await expect(page.getByRole("heading", { name: "Clientes", level: 1 })).toBeVisible()
   await expect(page.getByRole("link", { name: "Argos", exact: true })).toHaveCount(0)
   await page.goto(ARGOS)

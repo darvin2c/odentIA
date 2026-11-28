@@ -225,7 +225,7 @@ function Argos() {
           </h2>
           <p className="text-sm text-muted-foreground">
             Lo de rutina se lo encarga a Sofi sin preguntar. Lo delicado te lo trae a{" "}
-            <Link className="underline" to="/tiendas/$id" params={{ id: store.id }}>
+            <Link className="underline" to="/s/$id" params={{ id: store.id }}>
               Inicio
             </Link>
             , en «Te toca».

@@ -576,7 +576,7 @@ function OrderBody({ order }: { order: OrderDetail }) {
           <Row label="Clienta">
             <Link
               className="underline"
-              to="/tiendas/$id/clientes/$customerId"
+              to="/s/$id/customers/$customerId"
               params={{ id: store.id, customerId: order.customerId }}
             >
               Ver su ficha

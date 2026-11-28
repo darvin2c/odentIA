@@ -222,7 +222,7 @@ export function stepView(
         detail: facts.country
           ? `${store.name} · ${countryName(facts.country)} · hora de ${(store.timeZone.split("/").at(-1) ?? store.timeZone).replaceAll("_", " ")}`
           : "El país de tu tienda y su hora, con la que se cuenta «hoy».",
-        action: go("Completar", `${CONFIG_PATH}/datos`),
+        action: go("Completar", `${CONFIG_PATH}/details`),
       }
     case "catalogo":
       return {
@@ -230,7 +230,7 @@ export function stepView(
         detail: done
           ? `${plural(facts.productsWithStock, "producto", "productos")} con su stock.`
           : "Tus productos con su stock: Sofi vende lo que tienes. También se suben de una vez con «Subir una hoja».",
-        action: go("Agregar productos", "/catalogo"),
+        action: go("Agregar productos", "/catalog"),
       }
     case "pagos":
       return {
@@ -238,7 +238,7 @@ export function stepView(
         detail: done
           ? listText(facts.payments)
           : "Cómo te pagan: Yape, Plin, transferencia o al recibir.",
-        action: go("Agregar un medio", `${CONFIG_PATH}/medios-de-pago`),
+        action: go("Agregar un medio", `${CONFIG_PATH}/payment-methods`),
       }
     case "entregas":
       return {
@@ -246,7 +246,7 @@ export function stepView(
         detail: done
           ? listText(facts.deliveries)
           : "Tu reparto, el recojo en la tienda o la agencia, con su precio por zona.",
-        action: go("Agregar una forma", `${CONFIG_PATH}/entregas`),
+        action: go("Agregar una forma", `${CONFIG_PATH}/delivery`),
       }
     case "chats":
       return {
@@ -281,7 +281,7 @@ export function stepView(
                 ? `${plural(facts.members, "persona", "personas")} en tu equipo${facts.invitations ? `, y ${plural(facts.invitations, "invitación", "invitaciones")} por aceptar` : ""}.`
                 : `${plural(facts.invitations, "invitación", "invitaciones")} por aceptar.`
               : "Quien atiende contigo, con su rol. Si trabajas sola, sáltalo.",
-        action: go("Invitar", `${CONFIG_PATH}/equipo`),
+        action: go("Invitar", `${CONFIG_PATH}/team`),
       }
   }
 }

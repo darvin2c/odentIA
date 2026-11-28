@@ -373,7 +373,7 @@ function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string
             <DropdownMenuItem
               onClick={() =>
                 void navigate({
-                  to: "/tiendas/$id/pedidos",
+                  to: "/s/$id/orders",
                   params: { id: store.id },
                   search: { pedido: d.id },
                 })

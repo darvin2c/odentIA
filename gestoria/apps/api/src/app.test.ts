@@ -211,7 +211,7 @@ describe("crear la tienda e invitar al equipo", () => {
       role: "admin",
     })
     expect(invited.status).toBe(201)
-    expect(invited.json.invitation.link).toBe(`${WEB}/invitacion/${invited.json.invitation.id}`)
+    expect(invited.json.invitation.link).toBe(`${WEB}/invitation/${invited.json.invitation.id}`)
     // Mario la ve al entrar, con el nombre de la tienda y de quien lo invitó.
     const forMario = await call("mario", "GET", "/api/me")
     expect(forMario.json.invitations).toEqual([

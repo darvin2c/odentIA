@@ -14,7 +14,7 @@ import { ACCOUNT, API_PORT, STORE_ID, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}`
 const STORE = `/api/stores/${STORE_ID}`
 
@@ -125,7 +125,7 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
       .toContain("No destiñe. Lávala a mano con agua fría.")
 
     // Queda en la ficha: la próxima vez Sofi la lee de ahí.
-    await page.goto(`${BASE}/catalogo/${productId}`)
+    await page.goto(`${BASE}/catalog/${productId}`)
     await expect(page.getByText("No destiñe. Lávala a mano con agua fría.")).toBeVisible()
     await page.setViewportSize(PHONE)
     await page.goto(BASE)
@@ -153,7 +153,7 @@ test("una respuesta a medias en la ficha no se pierde al salir sin avisar", asyn
     await json("PATCH", `${STORE}/sofi/status`, { enabled: settings.enabled })
   }
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo/${productId}`)
+  await page.goto(`${BASE}/catalog/${productId}`)
   const box = page.getByRole("textbox", { name: "Tu respuesta a «¿Viene en caja?»" })
   await box.fill("Sí, viene en")
   // Salir por el menú pregunta, como en «Te toca», y dice qué se pierde.

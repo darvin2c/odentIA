@@ -16,7 +16,7 @@ import { ACCOUNT, API_PORT, choose, STORE_ID, surface, WEB, type Who } from "./e
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
@@ -65,8 +65,7 @@ const made: string[] = []
 
 test.afterAll(async () => {
   await as("rosa")
-  for (const id of made)
-    await call("POST", `/orders/${id}/cancel`, { reason: "Fin del recorrido" })
+  for (const id of made) await call("POST", `/orders/${id}/cancel`, { reason: "Fin del recorrido" })
   // Sus medios y su reparto se apagan: los demás recorridos arman los suyos.
   for (const id of [setup.plin, setup.efectivo])
     await call("PATCH", `/payment-methods/${id}`, { isActive: false })
@@ -133,7 +132,7 @@ test("Andrea cambia a la 38 sin anular, pasa a mañana y se deshace su pago", as
   made.push(order.id)
 
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?pedido=${order.id}`)
   const sheet = surface(page, `Pedido ${order.number} · Andrea Castillo`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "Anotar captura del pago" }).click()
@@ -220,7 +219,7 @@ test("Jorge no contestó: «No se entregó» lo vuelve a «Por salir» mañana",
   await call("POST", `/orders/${order.id}/shipped`, {})
 
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?pedido=${order.id}`)
   const sheet = surface(page, `Pedido ${order.number} · Jorge Paredes`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "No se entregó" }).click()

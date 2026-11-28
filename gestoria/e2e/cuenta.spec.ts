@@ -44,7 +44,7 @@ test("desde la tienda: cambiar la contraseña y activar los dos pasos sin salir 
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`/tiendas/${STORE_ID}/pedidos`)
+  await page.goto(`/s/${STORE_ID}/orders`)
 
   // El menú de la persona tiene «Mi perfil» y «Cambiar contraseña», como en las clínicas.
   await page.getByRole("button", { name: `Menú de ${rosa.name}` }).click()
@@ -56,7 +56,7 @@ test("desde la tienda: cambiar la contraseña y activar los dos pasos sin salir 
 
   // Mi perfil en gestorIA, con la contraseña abierta al lado (como en las clínicas: en la columna
   // lateral si la ventana es ancha, en un cajón si no) y el camino de vuelta.
-  await expect(page).toHaveURL(/\/cuenta\?/)
+  await expect(page).toHaveURL(/\/account\?/)
   const drawer = surface(page, "Cambiar contraseña")
   await expect(drawer).toBeVisible()
   await expect(drawer).toContainText("Es la de tu cuenta: vale para todas tus apps.")
@@ -115,5 +115,5 @@ test("desde la tienda: cambiar la contraseña y activar los dos pasos sin salir 
   // «← Calzados Rosa» vuelve a la tienda.
   await page.setViewportSize(DESKTOP)
   await page.getByRole("link", { name: "Calzados Rosa" }).click()
-  await expect(page).toHaveURL(new RegExp(`/tiendas/${STORE_ID}`))
+  await expect(page).toHaveURL(new RegExp(`/s/${STORE_ID}`))
 })

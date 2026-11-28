@@ -23,7 +23,7 @@ import { KEYS_REAL, KEYS_TEST, PAY_ORIGIN } from "./mercadopago-de-prueba"
 const SHOTS = resolve(process.env.CAPTURAS ?? "capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const COBROS = `/tiendas/${STORE_ID}/configuracion/medios-de-pago`
+const COBROS = `/s/${STORE_ID}/settings/payment-methods`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -127,7 +127,7 @@ test("Yape con su QR y la transferencia con su CCI revisado", async ({ page }) =
   await expect(transfer).toBeHidden()
   await expect(page.getByText("Transferencia BCP")).toBeVisible()
   await expect(
-    page.getByText(/cuenta 191-2345678-0-12 · CCI 002 191 002345678012 53/),
+    page.getByText(/account 191-2345678-0-12 · CCI 002 191 002345678012 53/),
   ).toBeVisible()
   await noSideScroll(page)
 })
@@ -149,7 +149,7 @@ test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad 
     page.getByRole("heading", { name: "gestorIA quiere cobrar en tu nombre" }),
   ).toBeVisible()
   await page.getByRole("link", { name: "Permitir" }).click()
-  await expect(page).toHaveURL(/\/configuracion\/medios-de-pago\?mp=prueba$/)
+  await expect(page).toHaveURL(/\/settings\/payment-methods\?mp=prueba$/)
   await expect(page.getByText("Modo prueba", { exact: true })).toBeVisible()
   await expect(page.getByText(/Cuenta rosa\.quispe@… · Yape y tarjeta en el link/)).toBeVisible()
   await expect(page.getByText(/Por cada S\/\s100 recibes S\/\s94[.,]70 al instante/)).toBeVisible()

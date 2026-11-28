@@ -159,7 +159,7 @@ export function BulkLoadPage() {
 
   const back = (
     <Link
-      to="/tiendas/$id/catalogo"
+      to="/s/$id/catalog"
       params={{ id: store.id }}
       className="inline-flex items-center gap-1 self-start rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
     >
@@ -585,7 +585,7 @@ function LoadView({
         result.created === 1 ? "Creaste 1 producto" : `Creaste ${result.created} productos`,
       )
       onClosed()
-      void navigate({ to: "/tiendas/$id/catalogo", params: { id: store.id } })
+      void navigate({ to: "/s/$id/catalog", params: { id: store.id } })
     },
     onError: (error) => toast.error(error.message),
   })

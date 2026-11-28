@@ -335,7 +335,7 @@ describe("la entrada de soporte", () => {
     const screen = await call(
       "soporteConCodigo",
       "GET",
-      `/api/stores/${storeId}/help/screen?path=${encodeURIComponent(`/tiendas/${storeId}/catalogo/prod-1`)}`,
+      `/api/stores/${storeId}/help/screen?path=${encodeURIComponent(`/s/${storeId}/catalog/prod-1`)}`,
     )
     expect(screen.status).toBe(200)
     expect(screen.json.data).toMatchObject({

@@ -112,7 +112,7 @@ export function CatalogPage() {
             {/* El nombre es el enlace a la ficha: con Tab se llega, Enter la abre y el lector
                 de pantalla lo lee por su nombre. Toda la fila también la abre con el mouse. */}
             <Link
-              to="/tiendas/$id/catalogo/$productId"
+              to="/s/$id/catalog/$productId"
               params={{ id: store.id, productId: row.original.id }}
               className="truncate rounded-sm font-semibold outline-none hover:underline focus-visible:underline focus-visible:ring-3 focus-visible:ring-ring/40"
             >
@@ -259,7 +259,7 @@ export function CatalogPage() {
                 label: "Cargar muchos",
                 icon: <Images aria-hidden />,
                 onClick: () =>
-                  void navigate({ to: "/tiendas/$id/catalogo/cargar", params: { id: store.id } }),
+                  void navigate({ to: "/s/$id/catalog/import", params: { id: store.id } }),
               }
             : undefined
         }
@@ -318,7 +318,7 @@ export function CatalogPage() {
           isFetching={catalog.isFetching}
           onRowClick={(item) =>
             void navigate({
-              to: "/tiendas/$id/catalogo/$productId",
+              to: "/s/$id/catalog/$productId",
               params: { id: store.id, productId: item.id },
             })
           }
@@ -547,7 +547,7 @@ function NewProduct({ onClose }: { onClose: () => void }) {
       toast.success("Producto agregado. Ahora suma sus fotos y su stock.")
       onClose()
       await navigate({
-        to: "/tiendas/$id/catalogo/$productId",
+        to: "/s/$id/catalog/$productId",
         params: { id: store.id, productId: product.id },
       })
     },

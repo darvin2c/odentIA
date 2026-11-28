@@ -21,7 +21,7 @@ import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}`
 
 async function shot(page: Page, name: string) {
@@ -119,7 +119,7 @@ test("Clientes: una persona dice que es la misma clienta, la ficha junta todo y 
   await as("rosa")
   const next = await prepare()
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/clientes`)
+  await page.goto(`${BASE}/customers`)
 
   // Clientes está en el menú del día, después de Pedidos.
   const nav = page.getByRole("navigation", { name: "Principal" })
@@ -227,7 +227,7 @@ test("Clientes: una persona dice que es la misma clienta, la ficha junta todo y 
   await page.setViewportSize(DESKTOP)
   await repeat.getByRole("button", { name: "Anotar pedido" }).click()
   await expect(page.getByText(`Pedido ${next} anotado`)).toBeVisible()
-  await expect(page).toHaveURL(/\/pedidos\?pedido=/)
+  await expect(page).toHaveURL(/\/orders\?pedido=/)
   await page.getByRole("link", { name: "Ver su ficha" }).click()
   await expect(purchases.getByText("3 pedidos", { exact: true })).toBeVisible()
 
@@ -248,7 +248,7 @@ test("Clientes: una persona dice que es la misma clienta, la ficha junta todo y 
   await expect(page.getByText("Dos fichas podrían ser la misma clienta.")).toHaveCount(0)
 
   // «Anotar un pedido» sugiere las fichas que coinciden con lo escrito; elegir una es de la persona.
-  await page.goto(`${BASE}/pedidos`)
+  await page.goto(`${BASE}/orders`)
   await page.getByRole("button", { name: "Anotar un pedido" }).click()
   const sheet = surface(page, "Anotar un pedido")
   await sheet.getByLabel("Nombre").fill("mariela")

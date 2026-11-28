@@ -458,7 +458,7 @@ export function AddFromPhotos({
       toast.success("Producto agregado. Lo punteado que no usaste sigue en la ficha (✦).")
       onClose()
       await navigate({
-        to: "/tiendas/$id/catalogo/$productId",
+        to: "/s/$id/catalog/$productId",
         params: { id: store.id, productId },
       })
     } catch (problem) {

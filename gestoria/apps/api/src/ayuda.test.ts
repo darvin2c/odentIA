@@ -100,7 +100,7 @@ describe("la guía", () => {
     expect(guide.map((topic) => topic.id)).toEqual(Object.keys(HELP_SCREENS))
     expect(guide.flatMap((topic) => topic.faqs)).toHaveLength(faqs.length)
     expect(guide.find((topic) => topic.id === "marca")).toMatchObject({
-      path: "/configuracion/marca",
+      path: "/settings/brand",
       title: "Tu marca",
       parent: "Configuración",
     })
@@ -115,29 +115,29 @@ const STORE = "6a1d6b52-6f73-4a5c-9b3a-5c0a1d0e2401"
 
 describe("la pantalla donde está", () => {
   it("es la de la ruta dentro de la tienda, la más precisa", () => {
-    expect(storePath(`/tiendas/${STORE}/pedidos?pedido=p-1`, STORE)).toBe("/pedidos")
-    expect(storePath(`/tiendas/${STORE}`, STORE)).toBe("/")
+    expect(storePath(`/s/${STORE}/orders?pedido=p-1`, STORE)).toBe("/orders")
+    expect(storePath(`/s/${STORE}`, STORE)).toBe("/")
     expect(helpScreenOf("/")).toBe("inicio")
-    expect(helpScreenOf("/catalogo")).toBe("catalogo")
+    expect(helpScreenOf("/catalog")).toBe("catalogo")
     // La ficha de un producto tiene su pantalla, con sus preguntas.
-    expect(helpScreenOf("/catalogo/prod-1")).toBe("producto")
+    expect(helpScreenOf("/catalog/prod-1")).toBe("producto")
     // Configuración abre en «Lo que falta»; Datos de la tienda tiene su ruta.
-    expect(helpScreenOf("/configuracion")).toBe("configuracion")
-    expect(helpScreenOf("/configuracion/datos")).toBe("datos")
-    expect(helpScreenOf("/configuracion/marca")).toBe("marca")
-    expect(helpScreenOf("/clientes/cl-1")).toBe("clientes")
+    expect(helpScreenOf("/settings")).toBe("configuracion")
+    expect(helpScreenOf("/settings/details")).toBe("datos")
+    expect(helpScreenOf("/settings/brand")).toBe("marca")
+    expect(helpScreenOf("/customers/cl-1")).toBe("clientes")
     expect(helpScreenOf("/no-existe")).toBeNull()
   })
 
   it("«Probar como clienta», abierto al lado de la ficha, tiene su pantalla y sus preguntas", () => {
     // La web manda el panel abierto con la ruta; lo demás tras `#` no cuenta.
-    expect(storePath(`/tiendas/${STORE}/catalogo/prod-1#probar-como-clienta`, STORE)).toBe(
-      "/catalogo/prod-1#probar-como-clienta",
+    expect(storePath(`/s/${STORE}/catalog/prod-1#probar-como-clienta`, STORE)).toBe(
+      "/catalog/prod-1#probar-como-clienta",
     )
-    expect(storePath(`/tiendas/${STORE}/catalogo/prod-1#otra-cosa`, STORE)).toBe("/catalogo/prod-1")
-    expect(helpScreenOf("/catalogo/prod-1#probar-como-clienta")).toBe("probar")
-    expect(helpScreenOf("/catalogo#probar-como-clienta")).toBe("catalogo")
-    const view = helpScreenView("owner", "/catalogo/prod-1#probar-como-clienta")
+    expect(storePath(`/s/${STORE}/catalog/prod-1#otra-cosa`, STORE)).toBe("/catalog/prod-1")
+    expect(helpScreenOf("/catalog/prod-1#probar-como-clienta")).toBe("probar")
+    expect(helpScreenOf("/catalog#probar-como-clienta")).toBe("catalogo")
+    const view = helpScreenView("owner", "/catalog/prod-1#probar-como-clienta")
     expect(view.title).toBe("Probar como clienta")
     expect(view.suggestions).toContain("¿Un pedido de prueba entra a Pedidos o mueve el stock?")
     // Lo que dice de un pedido de prueba es lo que pasa: no entra a Pedidos ni gasta su número.
@@ -147,14 +147,14 @@ describe("la pantalla donde está", () => {
   })
 
   it("sugiere hasta tres preguntas de esa pantalla que su rol puede hacer", () => {
-    const owner = helpScreenView("owner", "/pedidos")
+    const owner = helpScreenView("owner", "/orders")
     expect(owner.title).toBe("Pedidos")
     expect(owner.suggestions).toHaveLength(3)
     // A Ventas no se le sugiere lo que no puede hacer, aunque abra la pantalla: del catálogo, solo
     // responder lo que Sofi no supo y ver la vista previa, que están en la ficha.
-    expect(helpScreenView("sales", "/catalogo")).toEqual({ title: "Catálogo", suggestions: [] })
+    expect(helpScreenView("sales", "/catalog")).toEqual({ title: "Catálogo", suggestions: [] })
     // En la ficha, Ventas ve lo que sí puede: el simulador, lo que Sofi no supo y la vista previa.
-    expect(helpScreenView("sales", "/catalogo/prod-1")).toEqual({
+    expect(helpScreenView("sales", "/catalog/prod-1")).toEqual({
       title: "Ficha del producto",
       suggestions: [
         "¿Cuánto cobraría Sofi por un producto?",
@@ -162,7 +162,7 @@ describe("la pantalla donde está", () => {
         "¿Cómo se ve mi producto en la vitrina y en la web?",
       ],
     })
-    expect(helpScreenView("owner", "/catalogo/prod-1").suggestions[0]).toBe(
+    expect(helpScreenView("owner", "/catalog/prod-1").suggestions[0]).toBe(
       "¿Cómo guardo los cambios de un producto?",
     )
     // A Ventas no le dice que no puede usar el simulador.
@@ -172,20 +172,20 @@ describe("la pantalla donde está", () => {
       suggestions: ["¿Qué me toca hacer hoy?"],
     })
     // Soporte solo mira: nada de pedidos que hacer.
-    expect(helpScreenView("support", "/pedidos").suggestions).toEqual([])
-    expect(helpScreenView("owner", "/clientes").title).toBe("Clientes")
+    expect(helpScreenView("support", "/orders").suggestions).toEqual([])
+    expect(helpScreenView("owner", "/customers").title).toBe("Clientes")
     expect(helpScreenView("owner", "/no-existe")).toEqual({ title: null, suggestions: [] })
   })
 
   it("«Cargar muchos» tiene su pantalla; «Agregar desde fotos», la suya dentro del catálogo", () => {
-    expect(helpScreenOf("/catalogo/cargar")).toBe("cargar")
+    expect(helpScreenOf("/catalog/import")).toBe("cargar")
     // El panel no tiene dirección propia: en el catálogo sigue siendo el catálogo.
-    expect(helpScreenOf("/catalogo")).toBe("catalogo")
-    const cargar = helpScreenView("owner", "/catalogo/cargar")
+    expect(helpScreenOf("/catalog")).toBe("catalogo")
+    const cargar = helpScreenView("owner", "/catalog/import")
     expect(cargar.title).toBe("Cargar muchos")
     expect(cargar.suggestions[0]).toBe("¿Cómo cargo muchos productos con sus fotos de una vez?")
     // En el catálogo se sugiere también «Agregar desde fotos», como antes.
-    expect(helpScreenView("owner", "/catalogo").suggestions).toContain(
+    expect(helpScreenView("owner", "/catalog").suggestions).toContain(
       "¿Cómo agrego un producto desde sus fotos?",
     )
     const topics = helpTopics()
@@ -200,22 +200,22 @@ describe("la pantalla donde está", () => {
     // Su respuesta dice dónde, y el enlace del panel lleva al catálogo, donde está el botón.
     expect(helpAnswerFor("owner", STORE, "faq:agregar-desde-fotos")).toMatchObject({
       where: "Agregar desde fotos",
-      path: `/tiendas/${STORE}/catalogo`,
+      path: `/s/${STORE}/catalog`,
     })
     expect(helpAnswerFor("owner", STORE, "faq:cargar-muchos")).toMatchObject({
       where: "Cargar muchos",
-      path: `/tiendas/${STORE}/catalogo/cargar`,
+      path: `/s/${STORE}/catalog/import`,
     })
   })
 
   it("a quien no configura la tienda le explica por qué en Configuración solo ve sus avisos", () => {
     const why = "¿Por qué en Configuración solo veo mis avisos?"
-    expect(helpScreenView("sales", "/configuracion/avisos").suggestions).toContain(why)
+    expect(helpScreenView("sales", "/settings/notifications").suggestions).toContain(why)
     // A quien sí la configura no se le pregunta.
-    expect(helpScreenView("owner", "/configuracion/avisos").suggestions).not.toContain(why)
-    expect(helpScreenView("admin", "/configuracion/avisos").suggestions).not.toContain(why)
+    expect(helpScreenView("owner", "/settings/notifications").suggestions).not.toContain(why)
+    expect(helpScreenView("admin", "/settings/notifications").suggestions).not.toContain(why)
     // Soporte no tiene avisos: tampoco se le pregunta.
-    expect(helpScreenView("support", "/configuracion/avisos").suggestions).not.toContain(why)
+    expect(helpScreenView("support", "/settings/notifications").suggestions).not.toContain(why)
     // Y la respuesta le dice a quién pedírselo.
     expect(helpAnswerFor("sales", STORE, "faq:configuracion-sin-permiso")?.restriction).toContain(
       "Dueño y Administrador",
@@ -224,12 +224,12 @@ describe("la pantalla donde está", () => {
 
   it("a quien no configura la tienda le explica por qué en Configuración solo ve sus avisos", () => {
     const why = "¿Por qué en Configuración solo veo mis avisos?"
-    expect(helpScreenView("sales", "/configuracion/avisos").suggestions).toContain(why)
+    expect(helpScreenView("sales", "/settings/notifications").suggestions).toContain(why)
     // A quien sí la configura no se le pregunta.
-    expect(helpScreenView("owner", "/configuracion/avisos").suggestions).not.toContain(why)
-    expect(helpScreenView("admin", "/configuracion/avisos").suggestions).not.toContain(why)
+    expect(helpScreenView("owner", "/settings/notifications").suggestions).not.toContain(why)
+    expect(helpScreenView("admin", "/settings/notifications").suggestions).not.toContain(why)
     // Soporte no tiene avisos: tampoco se le pregunta.
-    expect(helpScreenView("support", "/configuracion/avisos").suggestions).not.toContain(why)
+    expect(helpScreenView("support", "/settings/notifications").suggestions).not.toContain(why)
     // Y la respuesta le dice a quién pedírselo.
     expect(helpAnswerFor("sales", STORE, "faq:configuracion-sin-permiso")?.restriction).toContain(
       "Dueño y Administrador",
@@ -243,12 +243,12 @@ describe("cada respuesta para el rol de quien pregunta", () => {
       topicId: "pedidos",
       where: "Pedidos",
       text: faqs.find((faq) => faq.id === "pago-por-confirmar")?.a.join("\n\n"),
-      path: `/tiendas/${STORE}/pedidos`,
+      path: `/s/${STORE}/orders`,
       restriction: null,
     })
     // El stock lo cambian Dueño y Administrador; el catálogo sí lo puede abrir.
     expect(helpAnswerFor("sales", STORE, "faq:cambiar-stock")).toMatchObject({
-      path: `/tiendas/${STORE}/catalogo`,
+      path: `/s/${STORE}/catalog`,
       restriction:
         "Con tu rol (Ventas) no se puede: pídeselo a quien sí puede. Lo pueden hacer: Dueño y Administrador.",
     })
@@ -258,7 +258,7 @@ describe("cada respuesta para el rol de quien pregunta", () => {
       restriction:
         "Con tu rol (Ventas) no se puede: pídeselo a quien sí puede. Lo puede hacer: Dueño.",
     })
-    expect(helpAnswerFor("sales", STORE, "faq:te-toca")?.path).toBe(`/tiendas/${STORE}`)
+    expect(helpAnswerFor("sales", STORE, "faq:te-toca")?.path).toBe(`/s/${STORE}`)
   })
 
   it("el Dueño puede todo y va a todo; el Administrador, todo menos el plan", () => {
@@ -277,7 +277,7 @@ describe("cada respuesta para el rol de quien pregunta", () => {
       restriction: expect.stringContaining("Con tu rol (Soporte de gestorIA) no se puede"),
     })
     expect(helpAnswerFor("support", STORE, "faq:agregar-producto")).toMatchObject({
-      path: `/tiendas/${STORE}/catalogo`,
+      path: `/s/${STORE}/catalog`,
     })
   })
 
@@ -318,8 +318,8 @@ describe("lo que respondió Ariadna, hecho texto", () => {
       basedOn: "La guía de gestorIA: Ficha del producto y Pedidos.",
     })
     expect(reply.answers.map((one) => [one.where, one.path])).toEqual([
-      ["Ficha del producto", `/tiendas/${STORE}/catalogo`],
-      ["Pedidos", `/tiendas/${STORE}/pedidos`],
+      ["Ficha del producto", `/s/${STORE}/catalog`],
+      ["Pedidos", `/s/${STORE}/orders`],
     ])
     expect(reply.answers[0]?.restriction).toContain("Lo pueden hacer: Dueño y Administrador.")
     expect(reply.answers[1]?.text).toBe(HELP_SCREENS.pedidos.purpose)
@@ -355,7 +355,7 @@ describe("lo que respondió Ariadna, hecho texto", () => {
     expect(helpReplyOf(answer({ verdict: "datos" }), "admin", STORE)).toMatchObject({
       kind: "datos",
       argos: false,
-      answers: [{ where: "Reportes", path: `/tiendas/${STORE}/reportes` }],
+      answers: [{ where: "Reportes", path: `/s/${STORE}/reports` }],
     })
     const sales = helpReplyOf(answer({ verdict: "datos" }), "sales", STORE)
     expect(sales).toMatchObject({ kind: "datos", argos: false, answers: [] })
@@ -373,7 +373,7 @@ describe("lo que respondió Ariadna, hecho texto", () => {
       askId: "local-1",
       kind: "guia",
       written: null,
-      answers: [{ where: "Catálogo", path: `/tiendas/${STORE}/catalogo` }],
+      answers: [{ where: "Catálogo", path: `/s/${STORE}/catalog` }],
     })
     expect(
       helpReplyWithoutAriadna("¿Cómo subo un producto?", "owner", STORE, "local-2"),

@@ -882,11 +882,7 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
         variant="outline"
         className="self-start"
         render={
-          <Link
-            to="/tiendas/$id/pedidos"
-            params={{ id: store.id }}
-            search={{ pedido: target.id }}
-          />
+          <Link to="/s/$id/orders" params={{ id: store.id }} search={{ pedido: target.id }} />
         }
       >
         Abrir el pedido

@@ -307,7 +307,7 @@ export function ProductPage() {
 
   const back = (
     <Link
-      to="/tiendas/$id/catalogo"
+      to="/s/$id/catalog"
       params={{ id: store.id }}
       className="inline-flex items-center gap-1 self-start rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
     >
@@ -830,7 +830,7 @@ function DeleteProduct({ onClose }: { onClose: () => void }) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) })
       toast.success(`${name ?? "El producto"} borrado`)
-      await navigate({ to: "/tiendas/$id/catalogo", params: { id: store.id } })
+      await navigate({ to: "/s/$id/catalog", params: { id: store.id } })
     },
   })
   return (

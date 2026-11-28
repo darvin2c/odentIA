@@ -21,7 +21,7 @@ import { ACCOUNT, API_PORT, STORE_ID, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}`
 const STORE = `/api/stores/${STORE_ID}`
 
@@ -156,7 +156,7 @@ test("probar como clienta: la foto del color, la oferta, el carrito y el pago de
     (await json("GET", `${STORE}/variants/${product.negra38}/kardex`)).stock as number
   const before = await stock()
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo/${product.id}`)
+  await page.goto(`${BASE}/catalog/${product.id}`)
   await expect(page.getByRole("heading", { name: "Zapatilla de tela", level: 1 })).toBeVisible()
   await page.getByRole("button", { name: "Probar como clienta" }).click()
   // En una ventana ancha va en la columna lateral; si no cabe, en un cajón.
@@ -238,7 +238,7 @@ test("la vitrina anuncia lo de la variante elegida y su carrito cobra lo que arm
   const shown = await json("GET", `${STORE}/products/${product.id}/storefront`)
   try {
     await page.setViewportSize(DESKTOP)
-    await page.goto(`${BASE}/catalogo/${product.id}`)
+    await page.goto(`${BASE}/catalog/${product.id}`)
     await page.getByRole("button", { name: "Probar como clienta" }).click()
     const panel = page
       .getByRole("complementary", { name: "Panel lateral" })
@@ -328,7 +328,7 @@ test("en el teléfono la prueba es un cajón, y la vista previa muestra celular 
 }) => {
   await as("rosa")
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/catalogo/${product.id}`)
+  await page.goto(`${BASE}/catalog/${product.id}`)
   await page.getByRole("button", { name: "Probar como clienta" }).click()
   const panel = page.getByRole("dialog", { name: "Probar como clienta" })
   await expect(panel).toBeVisible()
@@ -360,7 +360,7 @@ test("en el teléfono la prueba es un cajón, y la vista previa muestra celular 
   await page.keyboard.press("Escape")
 
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/catalogo/${product.id}`)
+  await page.goto(`${BASE}/catalog/${product.id}`)
   await page.getByRole("button", { name: "Vista previa" }).click()
   const preview = page.getByRole("dialog", { name: "Vista previa" })
   await expect(preview.getByText("En la vitrina, por link")).toBeVisible()

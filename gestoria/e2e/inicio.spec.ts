@@ -82,11 +82,11 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
 }) => {
   await as("carmen")
   await page.setViewportSize(DESKTOP)
-  await page.goto("/tiendas/nueva")
+  await page.goto("/s/new")
   await page.getByLabel("Nombre de la tienda").fill("Tortas Carmen")
   await page.getByRole("button", { name: "Crear la tienda" }).click()
   // Al crearla, abre en Inicio (tablero 16).
-  await expect(page).toHaveURL(/\/tiendas\/[0-9a-f-]{36}\/?$/)
+  await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}\/?$/)
   const storeId = new URL(page.url()).pathname.split("/")[2] ?? ""
   const setup = page.getByRole("region", { name: "Tu tienda está casi lista" })
   await expect(setup).toBeVisible()
@@ -112,7 +112,7 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
 
   // Cada paso abre su apartado y ofrece volver; se marca solo al guardar.
   await step("Medios de pago").getByRole("link", { name: "Agregar un medio" }).click()
-  await expect(page).toHaveURL(/\/configuracion\/medios-de-pago\?desde=inicio$/)
+  await expect(page).toHaveURL(/\/settings\/payment-methods\?desde=inicio$/)
   const yape = (
     await call(storeId, "POST", "/payment-methods", {
       name: "Yape",
@@ -121,7 +121,7 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
     })
   ).method.id as string
   await page.getByRole("link", { name: "Volver a Inicio" }).click()
-  await expect(page).toHaveURL(/\/tiendas\/[^/]+\/?$/)
+  await expect(page).toHaveURL(/\/s\/[^/]+\/?$/)
   await expect(step("Medios de pago").getByText("Hecho", { exact: true })).toBeVisible()
   await expect(step("Medios de pago").getByText("Yape", { exact: true })).toBeVisible()
   await expect(setup.getByText("2 de 5", { exact: true })).toBeVisible()
@@ -249,7 +249,7 @@ test.describe("«Te toca» en Calzados Rosa", () => {
   }) => {
     await as("rosa")
     await page.setViewportSize(DESKTOP)
-    await page.goto(`/tiendas/${STORE_ID}`)
+    await page.goto(`/s/${STORE_ID}`)
     const figures = page.getByRole("region", { name: "Las cifras de hoy" })
     for (const title of ["Cobrado hoy", "Por confirmar", "Falta cobrar", "Sale hoy"])
       await expect(figures.getByText(title, { exact: true })).toBeVisible()
@@ -291,7 +291,7 @@ test.describe("«Te toca» en Calzados Rosa", () => {
   }) => {
     await as("lucia")
     await page.setViewportSize(DESKTOP)
-    await page.goto(`/tiendas/${STORE_ID}`)
+    await page.goto(`/s/${STORE_ID}`)
     const figures = page.getByRole("region", { name: "Las cifras de hoy" })
     await expect(figures.getByText("Por confirmar", { exact: true })).toBeVisible()
     await expect(figures.getByText("Sale hoy", { exact: true })).toBeVisible()
@@ -313,6 +313,6 @@ test.describe("«Te toca» en Calzados Rosa", () => {
     await shot(page, "inicio-ventas-telefono")
     // «Sale hoy» abre Despachos, que cuenta lo mismo.
     await figures.getByRole("link", { name: /Sale hoy/ }).click()
-    await expect(page).toHaveURL(new RegExp(`/tiendas/${STORE_ID}/despachos$`))
+    await expect(page).toHaveURL(new RegExp(`/s/${STORE_ID}/dispatch$`))
   })
 })

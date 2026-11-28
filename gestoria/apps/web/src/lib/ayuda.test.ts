@@ -12,22 +12,22 @@ describe("las palabras de «Tus casos con soporte»", () => {
 
 describe("la Ayuda con «Probar como clienta» abierto", () => {
   it("manda el panel con la ruta: la pantalla y la pregunta hablan de él", () => {
-    const screen = "/api/stores/t1/help/screen?path=%2Ftiendas%2Ft1%2Fcatalogo%2Fp1"
+    const screen = "/api/stores/t1/help/screen?path=%2Fs%2Ft1%2Fcatalog%2Fp1"
     expect(helpRequestWithPanel(screen, undefined).path).toBe(screen)
     helpPanel.current = "probar-como-clienta"
     try {
       const sent = helpRequestWithPanel(screen, undefined)
       expect(new URLSearchParams(sent.path.split("?")[1]).get("path")).toBe(
-        "/tiendas/t1/catalogo/p1#probar-como-clienta",
+        "/s/t1/catalog/p1#probar-como-clienta",
       )
       expect(
         helpRequestWithPanel("/api/stores/t1/help/ask", {
           question: "¿Se mueve el stock?",
-          screen: "/tiendas/t1/catalogo/p1",
+          screen: "/s/t1/catalog/p1",
         }).body,
       ).toEqual({
         question: "¿Se mueve el stock?",
-        screen: "/tiendas/t1/catalogo/p1#probar-como-clienta",
+        screen: "/s/t1/catalog/p1#probar-como-clienta",
       })
     } finally {
       helpPanel.current = null

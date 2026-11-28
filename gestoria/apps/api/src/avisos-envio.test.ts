@@ -244,7 +244,7 @@ describe("el envío", () => {
     // Kevin (Ventas, sin elegir): sin los pedidos de Sofi y sin su propio «No se entregó».
     expect(titlesFor(deliveries, "kevin")).toEqual(["Carla Mendoza envió su Plin de S/ 149"])
     for (const delivery of deliveries) {
-      expect(delivery.message.href).toMatch(new RegExp(`^/tiendas/${storeId}/pedidos\\?pedido=`))
+      expect(delivery.message.href).toMatch(new RegExp(`^/s/${storeId}/orders\\?pedido=`))
       expect(delivery.message.tag.endsWith(`:${storeId}`)).toBe(true)
     }
     // Ya anotado: no se repite.
@@ -305,7 +305,7 @@ describe("el envío", () => {
     // Lucía eligió sin este tipo: lo que elige manda.
     expect(titlesFor(deliveries, "lucia")).toEqual([])
     expect(deliveries.find((d) => d.message.title.startsWith("Sofi no supo"))?.message.href).toBe(
-      `/tiendas/${storeId}`,
+      `/s/${storeId}`,
     )
     expect(await collectPushes(db.ownerDb)).toEqual([])
   })

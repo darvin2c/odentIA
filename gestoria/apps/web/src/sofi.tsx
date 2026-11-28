@@ -121,11 +121,7 @@ export function SofiPage() {
               label="En pausa"
               action={
                 store.permissions.includes("plan") ? (
-                  <Link
-                    to="/tiendas/$id/configuracion/plan"
-                    params={{ id: store.id }}
-                    className="underline"
-                  >
+                  <Link to="/s/$id/settings/plan" params={{ id: store.id }} className="underline">
                     Ver tu plan
                   </Link>
                 ) : undefined
@@ -1078,7 +1074,7 @@ function WhatSheKnows({ view }: { view: KnowledgeView }) {
                   </span>
                 </div>
                 <Link
-                  to="/tiendas/$id/catalogo"
+                  to="/s/$id/catalog"
                   params={{ id: store.id }}
                   search={{ producto: p.id }}
                   className="shrink-0 text-sm font-medium text-primary underline-offset-4 hover:underline"
@@ -1386,9 +1382,7 @@ function TestAsClient() {
             title="Agrega un producto para probar"
             description="La prueba es la de la clienta: pregunta por un producto, lo ve en la vitrina y lo paga de prueba."
             actionLabel="Ir al catálogo"
-            onAction={() =>
-              void navigate({ to: "/tiendas/$id/catalogo", params: { id: store.id } })
-            }
+            onAction={() => void navigate({ to: "/s/$id/catalog", params: { id: store.id } })}
           />
         </>
       ) : (
@@ -1402,7 +1396,7 @@ function TestAsClient() {
           // A la ficha, en el dato del que salió (`#dato-<clave>`, `#precio`, `#variantes`…).
           onGo={(target) =>
             void navigate({
-              to: "/tiendas/$id/catalogo/$productId",
+              to: "/s/$id/catalog/$productId",
               params: { id: store.id, productId: product.id },
               hash: anchorOf(target),
             })
