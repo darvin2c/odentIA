@@ -776,6 +776,8 @@ type Notice =
   | "vuelta"
   // «No se entregó» (el pago contra entrega): el día nuevo, o si lo quiere otro día; con su texto.
   | "no_entregado"
+  // El día de la entrega, lo que paga al recibir y su link para pagar antes; con su texto.
+  | "antes"
 
 /**
  * Un aviso al cliente. Queda en la historia del pedido con lo que diría; hoy no sale (B2 lo
@@ -830,6 +832,7 @@ export async function notifyCustomer(
     cambio: extra.text ?? `Tu cambio quedó anotado en el pedido ${n}.`,
     vuelta: extra.text ?? "",
     no_entregado: extra.text ?? "",
+    antes: extra.text ?? "",
     recordatorio: `Hola${extra.name ? ` ${extra.name}` : ""}, tu pedido ${n} (${total}) sigue separado hasta ${(extra.until ?? "hoy").replace(/\.$/, "")}. Lo pagas aquí: ${extra.url ?? ""}`,
     resto: extra.url
       ? `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: lo pagas aquí: ${extra.url}`

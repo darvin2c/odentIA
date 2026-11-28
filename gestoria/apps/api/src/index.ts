@@ -113,15 +113,24 @@ setInterval(() => void renewLinks(), HOUR).unref()
 // Lo que los pedidos hacen solos (lienzo de Pedidos, tablero 14): cada 5 minutos, en un solo
 // servidor a la vez, pasan a «Preparando» los del día (desde las 8 a. m. de cada tienda) con el
 // repartidor de siempre, se anula lo separado que venció sin pago, Sofi recuerda los links que
-// vencen en 3 horas y cobra lo que falta si se cortó al confirmar. Cada cosa pasa una vez por pedido.
+// vencen en 3 horas, cobra lo que falta si se cortó al confirmar y, a quien paga al recibir, le
+// recuerda el monto del día con su link para pagar antes. Cada cosa pasa una vez por pedido.
 async function orders() {
   try {
     const run = await withSessionLock(ownerDb, "gestoria_pedidos", () =>
       runOrderRound(ownerDb, link),
     )
-    if (run && (run.prepared || run.cancelled || run.reminded || run.collected || run.exchanges))
+    if (
+      run &&
+      (run.prepared ||
+        run.cancelled ||
+        run.reminded ||
+        run.collected ||
+        run.exchanges ||
+        run.payBefore)
+    )
       console.log(
-        `gestoria-api: pedidos, ${run.prepared} a Preparando (${run.assigned} con repartidor), ${run.cancelled} anulado(s) por vencer, ${run.reminded} recordatorio(s), ${run.collected} cobro(s) de lo que falta, ${run.exchanges} cambio(s) que aprobó Sofi`,
+        `gestoria-api: pedidos, ${run.prepared} a Preparando (${run.assigned} con repartidor), ${run.cancelled} anulado(s) por vencer, ${run.reminded} recordatorio(s), ${run.collected} cobro(s) de lo que falta, ${run.exchanges} cambio(s) que aprobó Sofi, ${run.payBefore} recordatorio(s) para pagar antes`,
       )
   } catch (error) {
     console.error("gestoria-api: la vuelta de los pedidos falló", error)
