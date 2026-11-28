@@ -1,0 +1,27 @@
+---
+// Una fila de la lista de la portada, como en la pestaña «Productos»: el producto, lo que hay, su estado
+// (sin etiqueta si está bien) y el botón que la app ofrece, aquí solo dibujado.
+import type { StockRow } from "./inventory-data"
+
+interface Props {
+  row: StockRow
+}
+const { name, hay, badge, action } = Astro.props.row
+---
+<div class="row">
+  <span class="what"><b>{name}</b><small>{hay}</small></span>
+  {badge ? <span class:list={["badge", badge.tone]}>{badge.label}</span> : null}
+  {action ? <span class="act">{action}</span> : null}
+</div>
+
+<style>
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 58px; }
+  .what { flex: 1 1 150px; display: flex; flex-direction: column; min-width: 0; }
+  .what b { font-size: 14px; line-height: 1.35; }
+  .what small { font-size: 12px; color: var(--soft); }
+  .badge { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 4px 10px; }
+  .warn { color: #8f6210; background: #fdf3dd; }
+  .bad { color: #9f1239; background: #fde7ec; }
+  .soft { color: var(--teal); background: var(--teal-soft); }
+  .act { font-size: 12px; font-weight: 700; color: var(--teal); border: 1px solid #b7dde6; border-radius: 8px; padding: 6px 10px; white-space: nowrap; }
+</style>

@@ -3,7 +3,8 @@
 // La documentación es privada, así que cada página explica sola qué hace esa parte y para quién.
 // Sin cifras de precio: esas viven solo en el inicio y en /precios (src/lib/pricing.ts).
 import type { FaqItem } from "./faq"
-import { AGENT_COLORS } from "./site"
+import { ofProduct } from "./product"
+import { AGENT_COLORS, inventoryHref } from "./site"
 
 export type AgentIndex = 0 | 1 | 2
 export type HeroVisualKind =
@@ -291,6 +292,119 @@ const FAQ_TRAINING: FaqItem = {
 }
 
 const AGENTS_PARENT: [string, string] = ["Agentes", "/agentes"]
+
+// ——— El inventario: una página en cada web, con sus palabras y su ejemplo ———
+// Cada respuesta es lo que hace la app (packages/services/src/inventory*.ts, service-materials.ts y los
+// permisos de packages/auth/src/permissions.ts). Los nombres entre «» son los de sus pantallas.
+
+const INVENTORY_LOTS: FaqItem = {
+  q: "¿Controla lotes y fechas de vencimiento?",
+  a: "Sí. Al recibir una compra anotas el lote y su vencimiento, y siempre sale primero lo que vence antes. Lo vencido no se usa ni se traslada, y lo ves para darlo de baja.",
+}
+const INVENTORY_EXCEL: FaqItem = {
+  q: "¿Puedo traer mi inventario de Excel?",
+  a: "Sí. Copias las columnas y las pegas en «Pegar mi lista», hasta 500 productos por vez. Antes de guardar ves cuáles son nuevos y cuáles ya estaban.",
+}
+const INVENTORY_BUY: FaqItem = {
+  q: "¿Me dice qué comprar?",
+  a: "Sí. «Pedir lo que falta» calcula cuánto pedir para llegar al mínimo y arma un borrador por proveedor, con el último precio. Tú lo confirmas.",
+}
+const INVENTORY_ORDER: FaqItem = {
+  q: "¿Cómo le hago el pedido al proveedor?",
+  a: "Con «Copiar el pedido» tienes el mensaje listo, con cada producto y su cantidad, para pegarlo en WhatsApp o en un correo.",
+}
+const INVENTORY_OWED: FaqItem = {
+  q: "¿Lleva lo que le debo a cada proveedor?",
+  a: "Sí. Lo que recibes queda por pagar hasta que registras el pago. Puedes pagar en partes o adelantar, y cada proveedor dice si está por pagar, a favor o al día.",
+}
+const INVENTORY_HISTORY: FaqItem = {
+  q: "¿Guarda el historial de movimientos?",
+  a: "Sí: cada entrada y salida de cada producto, en unidades, con quién, cuándo y por qué. Nada se borra: si algo quedó mal, se corrige con un ajuste que dice su motivo.",
+}
+const INVENTORY_SCANNER: FaqItem = {
+  q: "¿Sirve con lector de código de barras?",
+  a: "Sí, con un lector USB. En «Venta de mostrador», pasas el lector por el código y el producto queda en la venta.",
+}
+const INVENTORY_INCLUDED: FaqItem = {
+  q: "¿Cuesta aparte?",
+  a: "No. El inventario viene en el sistema, igual que la agenda y la caja.",
+}
+/** Lo de las clínicas y consultorios: los materiales salen al firmar la atención. */
+const INVENTORY_CARE_FAQ: FaqItem[] = [
+  INVENTORY_LOTS,
+  {
+    q: "¿Los materiales se descuentan solos?",
+    a: "Sí. Le dices una vez a cada servicio qué usa y, al firmar la atención, sale de la sede donde se atendió. Si fueron más, lo corriges desde la atención. Y si se acabó, la atención se firma igual: la próxima compra lo cubre primero.",
+  },
+  {
+    q: "¿Funciona con varias sedes?",
+    a: "Sí. Cada sede tiene su inventario, su mínimo y sus almacenes, y puedes trasladar materiales de una a otra.",
+  },
+  INVENTORY_EXCEL,
+  INVENTORY_BUY,
+  INVENTORY_ORDER,
+  INVENTORY_OWED,
+  {
+    q: "¿Cuánto gasto en materiales?",
+    a: "«Cuesta en materiales» te dice cuánto cuesta cada servicio cada vez y qué parte de su precio es. Y en tus reportes, lo pagado a proveedores aparece como gasto de Materiales.",
+  },
+  INVENTORY_HISTORY,
+  INVENTORY_SCANNER,
+  {
+    q: "¿Quién ve los precios de compra?",
+    a: "Solo quien tiene ese permiso, como la dirección. Recepción ve lo que hay sin precios y caja vende sin ver el costo.",
+  },
+  INVENTORY_INCLUDED,
+]
+
+const inventoryText = ofProduct<Pick<OwnPageData, "title" | "description"> & { faq: FaqItem[] }>({
+  dental: {
+    title: "Inventario dental: insumos, lotes y stock por sede",
+    description:
+      "Control de inventario dental: los insumos salen solos al firmar la atención, primero los que vencen antes. Stock mínimo, compras y proveedores.",
+    faq: INVENTORY_CARE_FAQ,
+  },
+  medical: {
+    title: "Inventario médico: insumos, lotes y stock por sede",
+    description:
+      "Control de inventario para tu consultorio médico: los insumos salen solos al firmar la atención, primero los que vencen antes. Stock mínimo, compras y proveedores.",
+    faq: INVENTORY_CARE_FAQ,
+  },
+  optical: {
+    title: "Inventario para ópticas: monturas, lotes y stock por sede",
+    description:
+      "Inventario para ópticas: lo que vendes sale del stock de la sede, primero lo que vence antes. Monturas y lentes de contacto, stock mínimo, compras y proveedores.",
+    faq: [
+      INVENTORY_LOTS,
+      {
+        q: "¿Lo que vendo se descuenta solo?",
+        a: "Sí. Lo que vendes sale del stock de la sede donde se vende, del lote que vence primero. Y si no había, la venta se hace igual: la próxima compra lo cubre primero.",
+      },
+      {
+        q: "¿Funciona con varias sedes?",
+        a: "Sí. Cada sede tiene su inventario, su mínimo y sus almacenes, y puedes trasladar productos de una a otra.",
+      },
+      INVENTORY_EXCEL,
+      INVENTORY_BUY,
+      INVENTORY_ORDER,
+      INVENTORY_OWED,
+      {
+        q: "¿Puedo vender monturas y lentes de contacto?",
+        a: "Sí. En «Vender lentes», la montura y los lentes de contacto salen de tu inventario. Lo suelto, como un estuche, se vende en «Venta de mostrador».",
+      },
+      INVENTORY_HISTORY,
+      {
+        q: "¿Sirve con lector de código de barras?",
+        a: "Sí, con un lector USB. En «Vender lentes» y en «Venta de mostrador», pasas el lector por el código y el producto queda en la venta.",
+      },
+      {
+        q: "¿Quién ve los precios de compra?",
+        a: "Solo quien tiene ese permiso, como la dirección y Ventas. Recepción ve lo que hay sin precios y caja vende sin ver el costo.",
+      },
+      INVENTORY_INCLUDED,
+    ],
+  },
+})
 
 export const PAGES = {
   // ——— Pilar agéntica ———
@@ -681,6 +795,8 @@ export const PAGES = {
       },
     ],
   },
+
+  inventario: { path: inventoryHref, crumb: "Inventario", ...inventoryText },
 
   enlace: {
     path: "/portal-del-paciente",

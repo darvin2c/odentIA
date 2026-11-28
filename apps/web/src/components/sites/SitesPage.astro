@@ -7,7 +7,7 @@ import { breadcrumbJsonLd, type FaqItem, faqJsonLd } from "../../lib/faq"
 import { PAGES } from "../../lib/pages-data"
 import { days, giftOf, shownPlan } from "../../lib/pricing"
 import { WORDS } from "../../lib/product"
-import { ctaOf } from "../../lib/site"
+import { ctaOf, inventoryHref } from "../../lib/site"
 import CtaBand from "../CtaBand.astro"
 import Faq from "../Faq.astro"
 import Related from "../pages/Related.astro"
@@ -31,7 +31,7 @@ const jsonLd = [
 const perSite = [
   { title: "Una agenda por sede", text: "Con sus unidades dentales, sus odontólogos y sus horarios.", href: "/agenda-odontologica", label: "Ver la agenda" },
   { title: "Una caja por sede", text: "Con su propio cierre de caja, y todas juntas en los reportes.", href: "/caja-y-cobros", label: "Ver caja y cobros" },
-  { title: "Un inventario por sede", text: "Lo que hay en cada una, lo que hace falta y lo que vence. Los materiales salen de la sede donde se atendió.", href: "/caja-y-cobros#inventario", label: "Ver el inventario" },
+  { title: "Un inventario por sede", text: "Lo que hay en cada una, lo que hace falta y lo que vence. Los materiales salen de la sede donde se atendió.", href: inventoryHref, label: "Ver el inventario" },
 ]
 const forAll = [
   { title: "Un paciente, una historia", text: "Si se atiende en otra sede, su historia va con él: lo que se hizo en una se ve en la otra." },

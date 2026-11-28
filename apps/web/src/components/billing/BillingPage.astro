@@ -1,15 +1,15 @@
 ---
 // /caja-y-cobros de odentIA (misma estructura que la de latidIA): la caja del día que se llena cobro a
 // cobro con el ticket de Carlos, lo que controla la caja, el cierre con su hoja para firmar, quién debe
-// y desde cuándo, los gastos y las comisiones del equipo, el inventario que se descuenta al firmar la
-// atención, enlaces relacionados, preguntas y cierre. Título, descripción, preguntas y enlaces son
+// y desde cuándo, los gastos y las comisiones del equipo, el inventario en tres líneas (lo demás está en
+// su página), enlaces relacionados, preguntas y cierre. Título, descripción, preguntas y enlaces son
 // los de PAGES.caja. Los montos en soles son del ejemplo de una clínica de Perú.
 import Base from "../../layouts/Base.astro"
 import { breadcrumbJsonLd, faqJsonLd } from "../../lib/faq"
 import { PAGES } from "../../lib/pages-data"
 import { giftOf, shownPlan } from "../../lib/pricing"
 import { WORDS } from "../../lib/product"
-import { ctaOf } from "../../lib/site"
+import { ctaOf, inventoryHref } from "../../lib/site"
 import FeatureGrid from "../agents/FeatureGrid.astro"
 import SplitHero from "../agents/SplitHero.astro"
 import CtaBand from "../CtaBand.astro"
@@ -111,23 +111,20 @@ const jsonLd = [
       ]}
     />
 
-    <FeatureGrid
-      id="inventario"
-      tag="Inventario"
-      title="Los materiales se descuentan solos al firmar la atención."
-      lead="Cada servicio dice qué usa cada vez. Al firmar, sale de la sede donde se atendió: nadie lleva la cuenta en un cuaderno."
-      white
-      items={[
-        { title: "«Pegar mi lista»", text: "Copias de tu Excel el nombre, la unidad, lo que hay y el mínimo, y tu inventario queda cargado." },
-        { title: "Lo que hace falta y lo que ya venció", text: "Arriba, en cada sede, con «Pedir» o «Dar de baja» al lado." },
-        { title: "Compras y proveedores", text: "La compra, lo que llega con sus lotes y lo que le debes a cada proveedor." },
-        { title: "«Contar» a fin de mes", text: "Escribes lo que hay de cada producto y la diferencia se guarda sola, con su motivo." },
-        { title: "Vendes un producto en el cobro", text: "Un cepillo o un enjuague: «Agregar producto» lo suma a la cuenta y lo descuenta de la sede." },
-        { title: "Nunca frena la atención", text: "Si se usó más de lo registrado, queda como faltante y la próxima compra lo cubre primero." },
-      ]}
-    >
-      <p class="more">Con varias sedes, cada una tiene su inventario. <a href="/varias-sedes">Cómo funcionan las sedes →</a></p>
-    </FeatureGrid>
+    <section class="bl-sec white" id="inventario">
+      <div class="wrap bl-in">
+        <div class="bl-head">
+          <span class="tag bl-tag">[ Inventario ]</span>
+          <h2 class="bl-h2">Los materiales se descuentan solos al firmar la atención.</h2>
+          <ul class="bl-sum">
+            <li>Cada servicio dice qué usa; al firmar sale de la sede donde se atendió, del lote que vence primero.</li>
+            <li>Ves lo que hace falta y lo que venció en cada sede, y «Pedir lo que falta» arma la compra.</li>
+            <li>Compras, proveedores y pagos. Para empezar, «Pegar mi lista» desde tu Excel.</li>
+          </ul>
+          <p class="more"><a href={inventoryHref}>Todo el inventario →</a></p>
+        </div>
+      </div>
+    </section>
 
     <Related hrefs={page.related} />
     <div class="faqwrap">
@@ -163,6 +160,8 @@ const jsonLd = [
   .bl-tag { font-size: 13px; letter-spacing: .12em; }
   .bl-h2 { font-size: clamp(34px, 4vw, 48px); line-height: 1.04; letter-spacing: -.035em; font-weight: 800; text-wrap: balance; }
   .bl-lead { font-size: 18px; line-height: 1.55; color: var(--muted); }
+  .bl-sum { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 17px; line-height: 1.5; color: var(--muted); }
+  .bl-sum li::marker { color: var(--teal); }
   .faqwrap { background: var(--paper); }
   @media (max-width: 720px) {
     .bl-sec { padding: 64px 0; }

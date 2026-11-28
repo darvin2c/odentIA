@@ -1,0 +1,268 @@
+---
+// El inventario, la misma página en las tres webs (lienzo aprobado del 28 nov): la portada con la lista
+// de la sede que cambia, cuatro datos, «Pruébalo aquí» (de firmar o vender a pagar al proveedor), todo
+// lo que hace, qué ve cada rol, qué se le pregunta a Argos, las preguntas y el cierre. Lo que cambia de
+// un producto a otro está en inventory-data.ts; título y preguntas, en PAGES.inventario.
+import Base from "../../layouts/Base.astro"
+import { breadcrumbJsonLd, faqJsonLd } from "../../lib/faq"
+import { PAGES } from "../../lib/pages-data"
+import { ctaOf } from "../../lib/site"
+import CtaBand from "../CtaBand.astro"
+import Faq from "../Faq.astro"
+import { HERO_CHIPS, INVENTORY } from "./inventory-data"
+import InventoryJourney from "./InventoryJourney"
+import StockRow from "./StockRow.astro"
+
+const page = PAGES.inventario
+const { hero, stock, stats, journey, featuresTitle, features, roles, argos, close } = INVENTORY
+const cta = ctaOf(Astro.locals.pricing)
+const jsonLd = [
+  breadcrumbJsonLd(Astro.site, [
+    ["Inicio", "/"],
+    [page.crumb, page.path],
+  ]),
+  faqJsonLd(page.faq),
+]
+---
+<Base title={page.title} description={page.description} jsonLd={jsonLd}>
+  <div class="inv">
+    <section class="hero inv-hero">
+      <div class="grain" aria-hidden="true"></div>
+      <div class="wrap inv-hero-in">
+        <div class="inv-copy">
+          <span class="tag tag-d rise">[ Inventario ]</span>
+          <h1 class="inv-h1 rise d1">{hero.title} <span class="acc">{hero.accent}</span></h1>
+          <p class="lead lead-d rise d2">{hero.lead} <span class="inv-wide">{hero.leadMore}</span></p>
+          <div class="inv-ctas rise d3">
+            <a class="btn btn-p" href={cta.href}>{cta.label}</a>
+            <a class="btn btn-g" href="#prueba">Pruébalo aquí <span aria-hidden="true">↓</span></a>
+          </div>
+          <ul class="inv-chips inv-wide rise d4">
+            {HERO_CHIPS.map((chip) => <li>{chip}</li>)}
+          </ul>
+        </div>
+        <div class="inv-stock rise d2">
+          <div class="inv-stock-head"><b>Inventario · {stock.sede}</b><span>Productos</span></div>
+          <ul>
+            {/* El primer producto baja y su estado cambia: las dos versiones van en el mismo lugar. */}
+            <li class="inv-swap">
+              <div class="inv-before"><StockRow row={stock.before} /></div>
+              <div class="inv-after"><StockRow row={stock.after} /></div>
+            </li>
+            {stock.rows.map((row) => <li><StockRow row={row} /></li>)}
+          </ul>
+          <p class="inv-note">{stock.note}</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="inv-stats">
+      <ul class="wrap">
+        {stats.map(([value, text]) => <li><b>{value}</b><span>{text}</span></li>)}
+      </ul>
+    </div>
+
+    <section class="inv-sec" id="prueba" aria-labelledby="inv-try">
+      <div class="wrap inv-col">
+        <div class="inv-head">
+          <span class="tag">[ Pruébalo aquí ]</span>
+          <h2 class="h2 inv-h2" id="inv-try">{journey.title}</h2>
+          <p class="lead">{journey.lead}</p>
+        </div>
+        <InventoryJourney client:visible journey={journey} cta={{ href: cta.href, label: cta.label }} />
+      </div>
+    </section>
+
+    <section class="inv-sec white" aria-labelledby="inv-all">
+      <div class="wrap inv-col">
+        <div class="inv-head">
+          <span class="tag">[ Todo lo que hace ]</span>
+          <h2 class="h2 inv-h2" id="inv-all">{featuresTitle}</h2>
+        </div>
+        {/* En el celular cada tarjeta se abre al tocarla; en la computadora van abiertas. */}
+        <div class="inv-cards">
+          {features.map((feature, index) => (
+            <details class="inv-card" open>
+              <summary>
+                <span class="inv-n">{String(index + 1).padStart(2, "0")}</span>
+                <h3>{feature.title}</h3>
+                <span class="inv-short">{feature.short}</span>
+                <span class="inv-plus" aria-hidden="true">+</span>
+              </summary>
+              <ul>
+                {feature.items.map((item) => <li>{item}</li>)}
+              </ul>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="inv-sec white inv-flush">
+      <div class="wrap inv-two">
+        <div class="inv-roles">
+          <span class="tag">[ Cada rol ve lo suyo ]</span>
+          <h2>{roles.title}</h2>
+          <dl>
+            {roles.list.map((role) => (
+              <div>
+                <dt>{role.who}</dt>
+                <dd>{role.what}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div class="inv-argos">
+          <span class="tag tag-d">[ Pregúntale a Argos ]</span>
+          <h2>Tu inventario también se pregunta.</h2>
+          <ul>
+            {argos.asks.map((ask) => <li>{ask}</li>)}
+          </ul>
+          <p>{argos.text}</p>
+          <a href="/agentes/administrador">Conoce a Argos →</a>
+        </div>
+      </div>
+    </section>
+
+    <div class="inv-faq">
+      <Faq items={page.faq} title="Sobre el inventario." />
+    </div>
+
+    <CtaBand title={close} />
+  </div>
+</Base>
+
+<script>
+  // Las tarjetas llegan abiertas (así se leen sin JavaScript). En el celular se cierran y se abren al
+  // tocarlas; en la computadora quedan abiertas y su título no es un botón.
+  const narrow = window.matchMedia("(max-width: 720px)")
+  const cards = [...document.querySelectorAll<HTMLDetailsElement>(".inv-card")]
+  const apply = () => {
+    for (const card of cards) {
+      card.open = !narrow.matches
+      const summary = card.querySelector("summary")
+      if (narrow.matches) summary?.removeAttribute("tabindex")
+      else summary?.setAttribute("tabindex", "-1")
+    }
+  }
+  for (const card of cards)
+    card.querySelector("summary")?.addEventListener("click", (event) => {
+      if (!narrow.matches) event.preventDefault()
+    })
+  narrow.addEventListener("change", apply)
+  apply()
+</script>
+
+<style>
+  .inv { background: var(--paper); }
+  /* La cabecera va encima, absoluta: el espacio de arriba es el suyo. */
+  .inv-hero { padding: 144px 0 80px; }
+  .inv-hero-in { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .92fr); gap: 48px; align-items: center; }
+  .inv-copy { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  .inv-h1 { font-size: clamp(36px, 4.2vw, 52px); line-height: 1.04; letter-spacing: -.04em; font-weight: 800; text-wrap: balance; }
+  .inv-h1 .acc { color: var(--sky-2); }
+  .inv-ctas { display: flex; flex-wrap: wrap; gap: 12px; }
+  .inv-chips { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
+  .inv-chips li { font-size: 13px; color: var(--on-night-2); border: 1px solid rgba(143, 176, 184, .35); border-radius: 999px; padding: 6px 12px; }
+
+  .inv-stock { background: var(--paper); color: var(--ink); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .inv-stock-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 16px; }
+  .inv-stock-head span { font-size: 12.5px; color: var(--soft); }
+  .inv-stock ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .inv-stock li { display: grid; }
+  .inv-swap > div { grid-area: 1 / 1; display: grid; min-width: 0; }
+  /* Quieta (también con «reducir movimiento») muestra cómo queda: bajó del mínimo. Si se mueve, cambia
+     tres veces en menos de cinco segundos y se queda así (WCAG 2.2.2). */
+  .inv-before { visibility: hidden; }
+  .inv-note { font-size: 12px; color: var(--soft); }
+  @media (prefers-reduced-motion: no-preference) {
+    .inv-before { animation: inv-before 4.8s step-end 1 both; }
+    .inv-after { animation: inv-after 4.8s step-end 1 both; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .inv-note { display: none; }
+  }
+  @keyframes inv-before {
+    0% { visibility: visible; }
+    30% { visibility: hidden; }
+    55% { visibility: visible; }
+    80%, 100% { visibility: hidden; }
+  }
+  @keyframes inv-after {
+    0% { visibility: hidden; }
+    30% { visibility: visible; }
+    55% { visibility: hidden; }
+    80%, 100% { visibility: visible; }
+  }
+
+  .inv-stats { border-bottom: 1px solid var(--line); padding: 28px 0; }
+  .inv-stats ul { list-style: none; margin-block: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+  .inv-stats li { display: flex; flex-direction: column; gap: 4px; }
+  .inv-stats b { font-size: 30px; line-height: 1.1; letter-spacing: -.03em; color: var(--teal); }
+  .inv-stats span { font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+
+  .inv-sec { padding: 96px 0; background: var(--bg); }
+  .inv-sec.white { background: var(--paper); }
+  .inv-sec.inv-flush { padding-top: 0; }
+  .inv-col { display: flex; flex-direction: column; gap: 32px; }
+  .inv-head { display: flex; flex-direction: column; gap: 14px; max-width: 880px; }
+  .inv-h2 { font-size: clamp(32px, 3.8vw, 46px); }
+  .inv-head .lead { font-size: 17px; }
+
+  .inv-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .inv-card { background: var(--bg); border-radius: 18px; padding: 20px; min-width: 0; }
+  .inv-card summary { display: flex; flex-direction: column; gap: 8px; list-style: none; cursor: default; }
+  .inv-card summary::-webkit-details-marker { display: none; }
+  .inv-n { font-family: var(--agent-font); font-size: 11.5px; color: var(--teal); }
+  .inv-card h3 { font-size: 18px; line-height: 1.2; }
+  .inv-short, .inv-plus { display: none; }
+  .inv-card ul { margin: 10px 0 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+  .inv-card li::marker { color: var(--teal); }
+
+  .inv-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .inv-two h2 { margin: 0; font-size: 24px; line-height: 1.2; letter-spacing: -.02em; }
+  .inv-roles, .inv-argos { border-radius: 20px; padding: 26px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .inv-roles { border: 1px solid var(--line); }
+  .inv-roles dl { margin: 0; display: flex; flex-direction: column; }
+  .inv-roles dl > div { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr); gap: 14px; border-top: 1px solid var(--line); padding: 12px 0; }
+  .inv-roles dt { font-size: 14px; font-weight: 800; }
+  .inv-roles dd { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+  .inv-argos { background: var(--night); color: #fff; }
+  .inv-argos ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+  .inv-argos li { background: #13404d; border-radius: 14px 14px 4px 14px; padding: 10px 14px; font-size: 15px; }
+  .inv-argos p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--on-night-2); }
+  .inv-argos a { align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; color: var(--sky-2); font-weight: 700; }
+
+  .inv-faq { background: var(--bg); }
+
+  @media (max-width: 960px) {
+    .inv-hero { padding: 110px 0 64px; }
+    .inv-hero-in { grid-template-columns: 1fr; gap: 36px; }
+    .inv-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .inv-two { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 720px) {
+    /* En el celular, la portada es el texto y sus dos botones: el recorrido va enseguida. */
+    .inv-wide, .inv-stock { display: none; }
+    .inv-hero { padding-bottom: 48px; }
+    .inv-copy { gap: 16px; }
+    .inv-ctas .btn { flex: 1 1 100%; }
+    .inv-stats { padding: 20px 0; }
+    .inv-stats ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .inv-stats b { font-size: 24px; }
+    .inv-sec { padding: 56px 0; }
+    .inv-sec.inv-flush { padding-top: 0; }
+    .inv-col { gap: 24px; }
+    .inv-cards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .inv-card { padding: 0; border-radius: 14px; }
+    .inv-card summary { position: relative; padding: 14px 44px 14px 16px; gap: 2px; min-height: 44px; cursor: pointer; }
+    .inv-card h3 { font-size: 15.5px; }
+    .inv-n { display: none; }
+    .inv-short { display: block; font-size: 13px; line-height: 1.4; color: var(--muted); }
+    .inv-plus { display: block; position: absolute; right: 18px; top: 50%; translate: 0 -50%; color: var(--teal); font-weight: 800; font-size: 20px; }
+    .inv-card[open] .inv-plus { rotate: 45deg; }
+    .inv-card ul { margin: 0; padding: 0 16px 16px 34px; }
+    .inv-roles, .inv-argos { padding: 20px; }
+    .inv-roles dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  }
+</style>

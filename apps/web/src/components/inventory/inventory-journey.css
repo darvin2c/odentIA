@@ -1,0 +1,408 @@
+/* El recorrido del inventario (isla InventoryJourney): la consulta, el inventario de la sede y la compra. */
+.ij {
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+}
+.ij-in {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.ij-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.ij-steps li {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 700;
+  background: var(--paper);
+  color: var(--muted);
+  transition:
+    background-color 0.3s,
+    color 0.3s;
+  min-width: 0;
+}
+.ij-steps li.done,
+.ij-steps li.now {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+}
+.ij-steps li.now {
+  background: var(--night);
+  border-color: var(--night);
+}
+
+.ij-panels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+.ij-panel {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  /* El alto del paso más largo: lo de abajo no sube ni baja al avanzar. */
+  min-height: 480px;
+}
+.ij-label,
+.ij-mono {
+  font-family: var(--agent-font);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+.ij-title {
+  font-size: 17px;
+  line-height: 1.3;
+}
+.ij-text {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.ij-hint {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.ij-btn {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--teal);
+  color: #fff;
+  font: 700 15px var(--font);
+  cursor: pointer;
+}
+.ij-btn:hover {
+  background: var(--teal-hover);
+}
+.ij-soft {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 13.5px var(--font);
+  cursor: pointer;
+}
+.ij-soft:hover {
+  background: var(--teal-soft);
+}
+.ij-btn:focus-visible,
+.ij-soft:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+.ij-end {
+  margin-top: auto;
+}
+.ij-short {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.ij-box {
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  animation: ij-flash 0.5s ease;
+}
+.ij-box b {
+  font-size: 14px;
+}
+.ij-box small {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.ij-ok {
+  background: #e3f4e8;
+}
+.ij-ok b {
+  color: #166534;
+}
+.ij-warn {
+  background: #fdf3dd;
+}
+.ij-warn b {
+  color: #8f6210;
+}
+
+.ij-home {
+  background: var(--night);
+  color: #fff;
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.ij-home .ij-mono {
+  color: var(--sky-2);
+}
+.ij-product {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ij-product > span:first-child,
+.ij-lot > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ij-product b {
+  font-size: 15.5px;
+}
+.ij-product small,
+.ij-lot small,
+.ij-line small {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--soft);
+}
+.ij-chip {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+.ij-chip.warn {
+  color: #8f6210;
+  background: #fdf3dd;
+}
+.ij-chip.soft {
+  color: var(--teal);
+  background: var(--teal-soft);
+}
+.ij-chip.ok {
+  color: #166534;
+  background: #e3f4e8;
+}
+.ij-sub {
+  font-size: 12.5px;
+  color: var(--soft);
+}
+.ij-lots {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ij-lot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 10px;
+  background: var(--bg);
+  font-size: 13px;
+}
+.ij-lot > b {
+  white-space: nowrap;
+}
+.ij-lot.ij-out {
+  background: var(--teal-soft);
+  border-color: var(--teal);
+}
+.ij-lot.ij-new {
+  background: #e3f4e8;
+  border-color: #86c99a;
+  animation: ij-flash 0.5s ease;
+}
+
+.ij-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--soft);
+  font-size: 14px;
+  padding: 0 10px;
+}
+.ij-order {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 15px;
+}
+.ij-line {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.ij-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ij-row > b:last-child {
+  white-space: nowrap;
+}
+.ij-line .ij-got {
+  color: #166534;
+  font-weight: 700;
+}
+.ij-balance {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 14px;
+  text-align: right;
+}
+.ij-balance > span {
+  text-align: left;
+}
+.ij-balance .paid {
+  color: #166534;
+}
+.ij-says {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.ij-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  /* El alto del botón final: al aparecer no empuja lo de abajo. */
+  min-height: 52px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.ij-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@keyframes ij-flash {
+  from {
+    background-color: var(--teal-soft);
+  }
+}
+.ij-now {
+  display: none;
+}
+
+/* Según el ancho del recorrido: en tableta, la compra debajo de la consulta y el inventario. */
+@container (max-width: 960px) {
+  .ij-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ij-buy {
+    grid-column: 1 / -1;
+    min-height: 0;
+  }
+}
+/* Celular: un paso por pantalla. Se ve solo el panel del paso en que vas y la barra son rayas. */
+@container (max-width: 680px) {
+  .ij-in {
+    gap: 14px;
+  }
+  .ij-steps {
+    display: flex;
+  }
+  .ij-steps li {
+    flex: 1 1 0;
+    height: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .ij-steps li.done,
+  .ij-steps li.now {
+    background: var(--teal);
+  }
+  .ij-steps li > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .ij-now {
+    display: block;
+    margin: -4px 0 0;
+    font-family: var(--agent-font);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--teal);
+  }
+  .ij-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ij-later {
+    display: none;
+  }
+  .ij-panel {
+    padding: 16px;
+    border-radius: 18px;
+  }
+  .ij-buy {
+    min-height: 480px;
+  }
+  .ij-says {
+    min-height: 4.5em;
+  }
+  .ij-actions,
+  .ij-actions > * {
+    flex: 1 1 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ij-box,
+  .ij-lot.ij-new {
+    animation: none;
+  }
+  .ij-steps li {
+    transition: none;
+  }
+}
