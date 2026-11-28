@@ -338,7 +338,9 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
   // El cajón sigue abierto con lo devuelto, por qué medio y quién.
   const next = drawer.getByRole("region", { name: "Lo que sigue" })
   await expect(next.getByRole("heading", { name: "La devolución terminó" })).toBeVisible()
-  await expect(next.getByText(/S\/\s129 por Yape de vueltas/)).toBeVisible()
+  // La fila de lo devuelto (el aviso que quedó también lo nombra).
+  await expect(next.getByText(/^S\/\s129 por Yape de vueltas ·/)).toBeVisible()
+  await expect(next.getByText(/te devolvimos S\/\s129/)).toBeVisible()
   await noSideScroll(page)
   await shot(page, "vuelta-devuelto-telefono")
   await page.keyboard.press("Escape")

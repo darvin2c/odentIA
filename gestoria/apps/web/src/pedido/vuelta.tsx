@@ -800,7 +800,7 @@ function Review({ kase }: { kase: ReturnCase }) {
     <ActionForm
       {...surface}
       title={`Revisar lo que volvió · ${kase.order.number}`}
-      description={`Lo que se puede vender vuelve al stock. Lo dañado o en garantía no vuelve.${fault ? " Vino con falla: elige «Garantía con el proveedor» o «Dañado»." : ""}`}
+      description={`Lo que se puede vender vuelve al stock. Lo dañado o en garantía no vuelve.${fault ? " Vino con falla: tú decides si es «Garantía con el proveedor», «Dañado» o se puede vender." : ""}`}
       submitLabel="Guardar la revisión"
     >
       <CaseImages kase={kase} recojo />
