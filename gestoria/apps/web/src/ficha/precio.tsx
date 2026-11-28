@@ -26,10 +26,17 @@ import { Minus, Plus, Trash2, TriangleAlert } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { z } from "zod"
 import { api } from "../lib/api"
+import {
+  alertText,
+  floorsOf,
+  type PriceAlert,
+  priceAlert,
+  promotionAlertOf,
+} from "../lib/aviso-precio"
 import { axesOf, type DraftPromotion, same, sameText } from "../lib/ficha"
 import { currencySymbol, type DeliveryMethod, money, moneyInput, readMoney } from "../lib/tienda"
 import { useFichaContext } from "./contexto"
-import { FieldProblem, Fold, Section, useTyped } from "./piezas"
+import { FieldProblem, Fold, PriceAlertNote, Section, useTyped } from "./piezas"
 
 /**
  * Precio y ofertas de Sofi (prototipo `ficha/precio-card.tsx`): el precio, el mínimo, el costo y
@@ -140,6 +147,8 @@ interface MarginNumbers {
   canCedeCents: number
   costCents: number | null
   floorGainCents: number | null
+  /** El precio de hoy bajo el mínimo o bajo el costo (`priceAlert`, la misma cuenta de la ficha). */
+  alert: PriceAlert | null
 }
 
 /**
@@ -149,7 +158,7 @@ interface MarginNumbers {
  * caso con el envío lo da «Probar cuánto cobraría Sofi».
  */
 function MarginBar({ numbers, stale }: { numbers: MarginNumbers; stale: boolean }) {
-  const { store, unitOne, draft } = useFichaContext()
+  const { store, unitOne, draft, base } = useFichaContext()
   const fmt = (cents: number) => money(cents, store.currency)
   const cost = numbers.costCents ?? 0
   const list = numbers.autoUnitCents
@@ -209,7 +218,12 @@ function MarginBar({ numbers, stale }: { numbers: MarginNumbers; stale: boolean 
         </span>
       </div>
       <p className="text-sm">
-        {loss ? (
+        {numbers.alert?.kind === "costo" ? (
+          <span className="inline-flex items-start gap-1.5 text-destructive">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {alertText(numbers.alert, store.currency, `El ${listLabel.toLowerCase()} queda`)}
+          </span>
+        ) : loss ? (
           <span className="inline-flex items-start gap-1.5 text-destructive">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             El mínimo está {fmt(cost - min)} por debajo del costo: si Sofi baja hasta ahí, vende a
@@ -219,14 +233,25 @@ function MarginBar({ numbers, stale }: { numbers: MarginNumbers; stale: boolean 
           <>
             Ganas <b className="tabular-nums">{fmt(gain)}</b> por {unitOne} a{" "}
             {numbers.reason === "lista" ? "precio de lista" : "precio de hoy"} ({pct} %).{" "}
-            {negotiates && numbers.floorGainCents !== null ? (
+            {numbers.alert ? (
+              // Una promoción o un precio por cantidad bajo el mínimo: vale así, solo se avisa.
+              <span className="text-warning">
+                {alertText(numbers.alert, store.currency, `El ${listLabel.toLowerCase()} queda`)}
+              </span>
+            ) : negotiates && numbers.floorGainCents !== null ? (
               <span className="text-muted-foreground">
                 En el mínimo ganas {fmt(numbers.floorGainCents)}, sin contar el envío
                 {draft.offers.delivery ? " que Sofi puede poner" : ""}. Con el envío, mira «Probar
                 cuánto cobraría Sofi».
               </span>
             ) : !negotiates ? (
-              <span className="text-muted-foreground">Sin mínimo, Sofi no negocia.</span>
+              <span className="text-muted-foreground">
+                {base.status?.kind === "liquidacion"
+                  ? "En liquidación el precio es el final."
+                  : base.minPriceCents === null
+                    ? "Sin mínimo, Sofi no negocia."
+                    : "Está en el mínimo: Sofi no rebaja más."}
+              </span>
             ) : null}
           </>
         )}
@@ -303,9 +328,16 @@ const shortDate = (iso: string) => {
   return `${Number(d)} ${months[Number(m) - 1] ?? ""}`
 }
 
+/** El alcance elegido («todo», «rows:negra», «columns:35») como lo guarda el borrador. */
+function scopeOf(value: string): DraftPromotion["scope"] {
+  if (value === "todo") return null
+  const [axis, ...rest] = value.split(":")
+  return { axis: axis as "rows" | "columns", index: -1, value: rest.join(":") }
+}
+
 /** Una promoción nueva, de todo el producto, de un color o de una talla. */
 function NewPromotion({ onClose }: { onClose: () => void }) {
-  const { draft, store, change, rubro } = useFichaContext()
+  const { draft, sheet, costs, store, change, rubro } = useFichaContext()
   const today = todayIn(store.timeZone)
   const grid = draft.grid
   const rowLabel = grid?.rowName ?? rubro?.rowLabel ?? "Color"
@@ -339,11 +371,7 @@ function NewPromotion({ onClose }: { onClose: () => void }) {
         }),
     },
     onSubmit: async ({ value }) => {
-      const [axis, ...rest] = value.scope.split(":")
-      const scope: DraftPromotion["scope"] =
-        value.scope === "todo"
-          ? null
-          : { axis: axis as "rows" | "columns", index: -1, value: rest.join(":") }
+      const scope = scopeOf(value.scope)
       change(`Promoción «${value.name.trim()}»`, (d) => {
         d.promotions.push({
           name: value.name.trim(),
@@ -446,6 +474,25 @@ function NewPromotion({ onClose }: { onClose: () => void }) {
             </field.Group>
           )}
         </form.AppField>
+        {/* Se puede poner bajo el mínimo o el costo: se avisa aquí y se agrega igual. */}
+        <form.Subscribe selector={(f) => [f.values.percentOff, f.values.scope] as const}>
+          {([percentOff, scopeValue]) => {
+            const percent = Number(percentOff)
+            if (!(percent >= 1 && percent <= 90)) return null
+            const promo = { name: "", percentOff: percent, startsOn: "", endsOn: "" }
+            return (
+              <PriceAlertNote
+                subject="Con ella, la variante más barata queda"
+                alert={promotionAlertOf(
+                  draft,
+                  sheet,
+                  { ...promo, scope: scopeOf(scopeValue) },
+                  floorsOf(draft, sheet, costs),
+                )}
+              />
+            )
+          }}
+        </form.Subscribe>
       </FieldGroup>
     </FormDrawer>
   )
@@ -474,6 +521,7 @@ interface Simulation {
   problems: Record<string, string> | null
   costCents: number | null
   gainCents: number | null
+  alert: PriceAlert | null
 }
 
 const REASONS: Record<Simulation["reason"], string> = {
@@ -688,7 +736,11 @@ function Simulator() {
               </dd>
             </>
           ) : null}
-          {!s.negotiable ? (
+          {s.alert ? (
+            <dd className="col-span-2">
+              <PriceAlertNote alert={s.alert} subject="El precio sin negociar queda" />
+            </dd>
+          ) : !s.negotiable ? (
             <dd className="col-span-2 text-xs text-muted-foreground">
               A este precio Sofi no cede nada más.
             </dd>
@@ -719,6 +771,8 @@ export function PriceCard() {
   const rowLabel = draft.grid?.rowName ?? rubro?.rowLabel ?? "Color"
   const columnLabel = draft.grid?.columnName ?? rubro?.columnLabel ?? "Talla"
   const settled = draft.status?.kind === "liquidacion"
+  // Lo que la tienda pone bajo el mínimo o bajo el costo vale: solo se avisa en su fila.
+  const floors = floorsOf(draft, sheet, costs)
   // La barra del margen: la cuenta del servidor con una unidad, al día con lo guardado.
   const margin = useQuery({
     queryKey: ["simular", store.id, sheet.id, sheet.updatedAt, "margen"],
@@ -909,6 +963,10 @@ export function PriceCard() {
                   <Trash2 aria-hidden />
                 </Button>
               ) : null}
+              <PriceAlertNote
+                className="basis-full"
+                alert={priceAlert(tier.unitPriceCents, floors)}
+              />
             </div>
           ))}
           {draft.wholesale ? (
@@ -952,6 +1010,10 @@ export function PriceCard() {
                   <Trash2 aria-hidden />
                 </Button>
               ) : null}
+              <PriceAlertNote
+                className="basis-full"
+                alert={priceAlert(draft.wholesale.unitPriceCents, floors)}
+              />
             </div>
           ) : null}
         </div>
@@ -1040,6 +1102,13 @@ export function PriceCard() {
                     <Trash2 aria-hidden />
                   </Button>
                 ) : null}
+                {past ? null : (
+                  <PriceAlertNote
+                    className="basis-full"
+                    subject="Con ella, la variante más barata queda"
+                    alert={promotionAlertOf(draft, sheet, promo, floors)}
+                  />
+                )}
               </div>
             )
           })}

@@ -1,6 +1,8 @@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger, cn, useIsMobile } from "@odentia/ui"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown, TriangleAlert } from "lucide-react"
 import { type ReactNode, useEffect, useId, useState } from "react"
+import { alertText, type PriceAlert } from "../lib/aviso-precio"
+import { useFichaContext } from "./contexto"
 
 /**
  * Lo escrito en un campo que se guarda solo: queda tal cual mientras diga lo mismo que lo
@@ -290,6 +292,38 @@ export function FieldProblem({ message, id }: { message?: string; id?: string })
   return (
     <p id={id} role="alert" className="text-sm text-destructive">
       {message}
+    </p>
+  )
+}
+
+/**
+ * El aviso de un precio bajo el mínimo o bajo el costo (`lib/aviso-precio.ts`), junto a su campo
+ * o su fila. Solo avisa: no frena ni pide nada, y el precio se guarda igual.
+ */
+export function PriceAlertNote({
+  alert,
+  subject,
+  id,
+  className,
+}: {
+  alert: PriceAlert | null
+  subject?: string
+  id?: string
+  className?: string
+}) {
+  const { store } = useFichaContext()
+  if (!alert) return null
+  return (
+    <p
+      id={id}
+      className={cn(
+        "inline-flex items-start gap-1.5 text-xs",
+        alert.kind === "costo" ? "text-destructive" : "text-warning",
+        className,
+      )}
+    >
+      <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+      <span>{alertText(alert, store.currency, subject)}</span>
     </p>
   )
 }

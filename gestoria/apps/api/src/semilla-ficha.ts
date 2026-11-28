@@ -217,6 +217,17 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
       .set({ barcode: ean13(`77512345${String(100 + i).padStart(4, "0")}`) })
       .where(eq(productVariant.id, v.id))
 
+  // Los tres pares de la blanca 41, de remate bajo el costo (S/ 68): la ficha lo avisa a quien ve
+  // costos y lo guarda igual. La negra a S/ 89, su promoción de temporada y el precio por mayor
+  // quedan bajo el mínimo (S/ 100), y la de la talla 35 deja la negra bajo el costo: también se
+  // avisan, sin frenar (ADR 0207, 28 nov).
+  const blanca41 = variants.find((v) => v.values[0] === "blanca" && v.values[1] === "41")
+  if (blanca41)
+    await tx
+      .update(productVariant)
+      .set({ priceCents: 6500 })
+      .where(eq(productVariant.id, blanca41.id))
+
   // Una promoción solo de la talla 35 y otra solo de la negra (no se suman: va la mejor).
   await tx.insert(productPromotion).values([
     {

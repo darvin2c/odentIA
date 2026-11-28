@@ -855,9 +855,10 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "precio-minimo",
         q: "¿Cómo dejo que Sofi negocie el precio?",
         a: [
-          "En la ficha, «Precio y ofertas de Sofi»: pon el «Mínimo». Sofi nunca baja de ahí y lo que cede queda escrito en el pedido. Sin mínimo, ese producto no se negocia.",
+          "En la ficha, «Precio y ofertas de Sofi»: pon el «Mínimo». Es el piso de lo que negocia Sofi: su oferta nunca queda por debajo y lo que cede queda escrito en el pedido. Sin mínimo, ese producto no se negocia.",
           "En «Lo que Sofi puede ofrecer» eliges qué puede dar de este producto: envío gratis, unos soles, precio en la 2.ª unidad o un regalo. Sofi primero dice el precio completo y lo bueno del producto, y ofrece algo solo si después el cliente duda: dice que está caro, que lo va a pensar, que en otra tienda está más barato o pide rebaja. A quien solo pregunta el precio no le rebaja ni le regala el envío. Ofrece una sola vez, con como mucho la mitad de lo que hay entre tu precio y tu mínimo, sin mejorarlo si el cliente insiste, y siempre a cambio de pagar dentro de 24 horas, con la hora exacta. Con pago al recibir no hay rebaja.",
           "En «Precio por cantidad y promociones» van el precio por cantidad, el de revendedora («Por mayor») y las promociones con fecha, de todo el producto, de un color o de una talla. No se suman: a cada variante le toca la mejor.",
+          "Esos precios, y el de una variante en «Variantes», los pones tú y pueden quedar bajo el mínimo: la ficha lo avisa en su fila y se guarda igual. A ese precio vende Sofi, sin rebajar más. Quien ve los costos también ve el aviso si queda bajo el costo.",
         ],
         needs: "configuracion",
         screen: "producto",
@@ -866,7 +867,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "margen",
         q: "¿Cuánto gano con cada producto?",
         a: [
-          "En «Precio y ofertas de Sofi», con el costo (de lo último que entró de cada variante, el más alto), la barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
+          "En «Precio y ofertas de Sofi», con el costo (de lo último que entró de cada variante, el más alto), la barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
           "Lo que ganas en el peor caso, con el envío que pone la tienda, lo dice «Probar cuánto cobraría Sofi».",
         ],
         needs: "costos.ver",
