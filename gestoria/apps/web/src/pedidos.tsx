@@ -1281,9 +1281,16 @@ export function NewOrderSheet({
           <form.AppField
             name="deliveryId"
             listeners={{
-              onChange: () => {
+              onChange: ({ value }) => {
                 form.setFieldValue("zone", "")
                 form.setFieldValue("deliveryCharged", "")
+                // Por agencia no se paga al recibir: lo elegido así se vuelve a elegir.
+                const chosen = payments.find((p) => p.id === form.getFieldValue("paymentId"))
+                if (
+                  chosen?.collection === "al_recibir" &&
+                  deliveries.find((d) => d.id === value)?.type === "ParcelService"
+                )
+                  form.setFieldValue("paymentId", "")
               },
             }}
           >
@@ -1415,7 +1422,11 @@ export function NewOrderSheet({
               )}
             </form.AppField>
             {payment?.collection === "al_recibir" && onDoor && !onDoor.ok ? (
-              <OnDeliveryWarning rule={onDoor.rule} />
+              onDoor.code === "agencia" ? (
+                <p className="text-sm text-danger">{onDoor.rule} Elige otro medio de pago.</p>
+              ) : (
+                <OnDeliveryWarning rule={onDoor.rule} />
+              )
             ) : null}
             {cashOnDoor(payment) ? (
               <form.AppField name="paysWith">
