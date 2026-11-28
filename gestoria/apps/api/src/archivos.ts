@@ -125,7 +125,7 @@ export function memoryStorage(): Storage & {
       return files.get(key)?.bytes ?? null
     },
     async signedUrl(key, ttlSeconds) {
-      return `memoria://${key}?vence=${ttlSeconds}`
+      return `memoria://${key}?expires=${ttlSeconds}`
     },
     async removeFolder(prefix) {
       const folder = prefix.endsWith("/") ? prefix : `${prefix}/`

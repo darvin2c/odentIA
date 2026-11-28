@@ -301,7 +301,7 @@ test("la vitrina anuncia lo de la variante elegida y su carrito cobra lo que arm
     )
     const { cart: tested } = await json("GET", `${STORE}/conversations/${conversation}/cart`)
     expect(tested).toMatchObject({ totalCents: 23000, paid: true })
-    const open = await json("GET", `${STORE}/orders?filtro=abiertos`)
+    const open = await json("GET", `${STORE}/orders?filter=open`)
     expect((open.orders as { id: string }[]).map((o) => o.id)).not.toContain(tested.id)
     await expect(json("POST", `${STORE}/orders/${tested.id}/shipped`, {})).rejects.toThrow(/409/)
 

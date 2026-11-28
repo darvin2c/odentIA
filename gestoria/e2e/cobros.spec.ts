@@ -149,7 +149,7 @@ test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad 
     page.getByRole("heading", { name: "gestorIA quiere cobrar en tu nombre" }),
   ).toBeVisible()
   await page.getByRole("link", { name: "Permitir" }).click()
-  await expect(page).toHaveURL(/\/settings\/payment-methods\?mp=prueba$/)
+  await expect(page).toHaveURL(/\/settings\/payment-methods\?mp=test$/)
   await expect(page.getByText("Modo prueba", { exact: true })).toBeVisible()
   await expect(page.getByText(/Cuenta rosa\.quispe@… · Yape y tarjeta en el link/)).toBeVisible()
   await expect(page.getByText(/Por cada S\/\s100 recibes S\/\s94[.,]70 al instante/)).toBeVisible()
@@ -180,7 +180,7 @@ test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad 
 
   await page.getByRole("button", { name: "Cobrar de verdad" }).click()
   await page.getByRole("link", { name: "Permitir" }).click()
-  await expect(page).toHaveURL(/\?mp=real$/)
+  await expect(page).toHaveURL(/\?mp=live$/)
   await expect(page.getByText("Cobrando de verdad")).toBeVisible()
   await expect(page.getByText(/Sofi ofrece el link primero/)).toBeVisible()
   await shot(page, "cobros-real-1440")

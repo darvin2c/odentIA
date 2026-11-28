@@ -12,6 +12,7 @@ import { Link } from "@tanstack/react-router"
 import { ChevronDown } from "lucide-react"
 import { useState } from "react"
 import { api } from "./lib/api"
+import { toUrl } from "./lib/direccion"
 import { CHANNELS, when } from "./lib/pedidos"
 import { type ArgosBoard, type StoreReport, usd } from "./lib/sofi"
 import { money } from "./lib/tienda"
@@ -36,7 +37,8 @@ export function ReportsPage() {
   // Los periodos los cuenta el servidor con la hora de la tienda.
   const report = useQuery({
     queryKey: ["reportes", store.id, period],
-    queryFn: () => api<StoreReport>(`/api/stores/${store.id}/reports?periodo=${period}`),
+    queryFn: () =>
+      api<StoreReport>(`/api/stores/${store.id}/reports?period=${toUrl("period", period)}`),
   })
   const m = (cents: number) => money(cents, store.currency)
   const r = report.data

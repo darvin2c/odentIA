@@ -49,7 +49,7 @@ test("el Dueño ve las cuatro pestañas de Argos y pausa una campaña", async ({
   await shot(page, "argos-lo-que-hizo")
 
   await tabs.getByRole("tab", { name: /^Lo que hará/ }).click()
-  await expect(page).toHaveURL(`${ARGOS}?vista=hara`)
+  await expect(page).toHaveURL(`${ARGOS}?view=planned`)
   await expect(page.getByText("Venta estimada", { exact: true })).toBeVisible()
   await shot(page, "argos-lo-que-hara")
 
@@ -78,7 +78,7 @@ test("el Dueño ve las cuatro pestañas de Argos y pausa una campaña", async ({
   await shot(page, "argos-reglas")
 
   await page.setViewportSize(PHONE)
-  for (const vista of ["", "?vista=hara", "?vista=campanas", "?vista=reglas"]) {
+  for (const vista of ["", "?view=planned", "?view=campaigns", "?view=rules"]) {
     await page.goto(`${ARGOS}${vista}`)
     await expect(page.getByRole("tablist", { name: "Qué ver de Argos" })).toBeVisible()
     await noSideScroll(page)

@@ -29,15 +29,15 @@ import { Shell, useMe } from "./tiendas"
 export const PROFILE_PATH = "/account"
 export const SUPPORT_PATH = "/account/support"
 
-/** La tienda desde la que se llegó (`?tienda=<id>`), para volver a ella; se recuerda en la pestaña. */
+/** La tienda desde la que se llegó (`?store=<id>`), para volver a ella; se recuerda en la pestaña. */
 const DESDE_KEY = "gestoria.cuenta.desde-tienda"
 
 function useStoreOfOrigin(me: Me | undefined): MyStore | null {
-  const { tienda } = useSearch({ strict: false }) as { tienda?: string }
+  const { store: tienda } = useSearch({ strict: false }) as { store?: string }
   const [id, setId] = useState<string | null>(tienda || null)
   useEffect(() => {
     try {
-      // Llegó desde una tienda: se recuerda; desde fuera de una (`tienda` vacía), se olvida.
+      // Llegó desde una tienda: se recuerda; desde fuera de una (`store` vacía), se olvida.
       if (tienda) window.sessionStorage.setItem(DESDE_KEY, tienda)
       else if (tienda === "") window.sessionStorage.removeItem(DESDE_KEY)
       setId(tienda === undefined ? window.sessionStorage.getItem(DESDE_KEY) : tienda || null)
@@ -239,7 +239,7 @@ function Profile({
 
 /** Soporte de la cuenta en gestorIA: pedir ayuda con la cuenta y seguir sus casos. */
 export function AccountSupportRoute() {
-  const { caso } = useSearch({ strict: false }) as { caso?: string }
+  const { case: caso } = useSearch({ strict: false }) as { case?: string }
   return <AccountFrame>{(me) => <Support me={me} caso={caso} />}</AccountFrame>
 }
 

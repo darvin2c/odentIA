@@ -86,8 +86,8 @@ function photoSignature(key: Buffer, photoId: string, expires: number) {
 export function productPhotoLink(apiURL: string, key: Buffer, photoId: string, now: Date) {
   const expires = now.getTime() + PHOTO_LINK_MS
   const url = new URL(`/whatsapp-photos/${photoId}`, apiURL)
-  url.searchParams.set("vence", String(expires))
-  url.searchParams.set("firma", photoSignature(key, photoId, expires))
+  url.searchParams.set("expires", String(expires))
+  url.searchParams.set("signature", photoSignature(key, photoId, expires))
   return url.toString()
 }
 
@@ -100,8 +100,9 @@ export async function productPhotoByLink(
   now = new Date(),
 ) {
   if (!key || !z.uuid().safeParse(photoId).success) return null
-  const expires = Number(params.get("vence"))
-  const given = Buffer.from(params.get("firma") ?? "")
+  // `vence` y `firma`: los enlaces de antes, que vencen en una hora.
+  const expires = Number(params.get("expires") ?? params.get("vence"))
+  const given = Buffer.from(params.get("signature") ?? params.get("firma") ?? "")
   const want = Buffer.from(photoSignature(key, photoId, expires))
   if (
     !Number.isFinite(expires) ||

@@ -52,7 +52,7 @@ export function ExchangeLinks({ order }: { order: OrderDetail }) {
       className="font-medium underline"
       to="/s/$id/orders"
       params={{ id: store.id }}
-      search={{ pedido: id }}
+      search={{ order: id }}
     >
       {number}
     </Link>
@@ -296,7 +296,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
         void navigate({
           to: "/s/$id/orders",
           params: { id: store.id },
-          search: { pedido: data.order.id },
+          search: { order: data.order.id },
           ignoreBlocker: true,
         })
       } catch (error) {

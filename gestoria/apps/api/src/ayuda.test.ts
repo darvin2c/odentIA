@@ -115,7 +115,7 @@ const STORE = "6a1d6b52-6f73-4a5c-9b3a-5c0a1d0e2401"
 
 describe("la pantalla donde está", () => {
   it("es la de la ruta dentro de la tienda, la más precisa", () => {
-    expect(storePath(`/s/${STORE}/orders?pedido=p-1`, STORE)).toBe("/orders")
+    expect(storePath(`/s/${STORE}/orders?order=p-1`, STORE)).toBe("/orders")
     expect(storePath(`/s/${STORE}`, STORE)).toBe("/")
     expect(helpScreenOf("/")).toBe("inicio")
     expect(helpScreenOf("/catalog")).toBe("catalogo")

@@ -139,6 +139,7 @@ import {
   syncAccountCopy,
 } from "./cuenta.js"
 import { dayQuery, dispatchBoard, dispatchCount } from "./despachos.js"
+import { fromUrl, type UrlKind } from "./direccion.js"
 import {
   applyLimaTemplate,
   deliveryRulesInput,
@@ -417,6 +418,35 @@ function errorBody(c: Context, code: string, message: string, fields?: Record<st
     error: { code, message, ...(fields ? { fields } : {}) },
     requestId: c.get("requestId") as string | undefined,
   }
+}
+
+/**
+ * Un parámetro de la dirección, en inglés (`?filter=`). Mientras se despliega, la web de antes
+ * todavía manda el de antes, en español (`?filtro=`): vale si falta el nuevo.
+ */
+function queryOf(c: Context, name: string, before: string): string | undefined {
+  return c.req.query(name) ?? c.req.query(before)
+}
+
+/** Lo mismo, con un valor que tiene nombre: en inglés en la dirección, el de la API aquí. */
+function namedValueOf(c: Context, name: UrlKind, before: string): string | undefined {
+  const value = queryOf(c, name, before)
+  return value === undefined ? undefined : fromUrl(name, value)
+}
+
+/** Las claves de los filtros de Clientes en la dirección y la que usan los grupos guardados. */
+const CUSTOMER_QUERY = {
+  segment: "grupo",
+  measure: "medida",
+  category: "categoria",
+  district: "distrito",
+  promotions: "promociones",
+  sort: "orden",
+} as const
+const CUSTOMER_VALUES: Partial<Record<keyof typeof CUSTOMER_QUERY, UrlKind>> = {
+  segment: "segment",
+  promotions: "promotions",
+  sort: "sort",
 }
 
 async function bodyOf<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
@@ -829,7 +859,7 @@ export function createApp(deps: AppDeps) {
         deps.appDb,
         c.get("person"),
         c.req.param("id"),
-        (c.req.query("nombre") ?? "").slice(0, 80),
+        (queryOf(c, "name", "nombre") ?? "").slice(0, 80),
       ),
     }),
   )
@@ -1022,7 +1052,7 @@ export function createApp(deps: AppDeps) {
   // «Subir una hoja»: CSV o Excel (.xlsx), con las tallas en filas o en columnas.
   app.post("/api/stores/:id/catalog/sheet", async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer())
-    const confirm = c.req.query("confirmar") === "1"
+    const confirm = queryOf(c, "confirm", "confirmar") === "1"
     return c.json(await uploadSheet(deps.appDb, c.get("person"), c.req.param("id"), bytes, confirm))
   })
 
@@ -1038,13 +1068,13 @@ export function createApp(deps: AppDeps) {
     const { id, loadId } = c.req.param()
     return c.json(await loadDetail(deps.appDb, deps.storage, c.get("person"), id, loadId))
   })
-  // La foto llega tal cual; `?archivo=` su nombre y `?producto=` a cuál va (id, «nuevo» o «suelta»).
+  // La foto llega tal cual; `?filename=` su nombre y `?product=` a cuál va (id, «nuevo» o «suelta»).
   app.post("/api/stores/:id/imports/:loadId/photos", async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer())
     const { id, loadId } = c.req.param()
     const photo = await addLoadPhoto(deps.appDb, deps.storage, c.get("person"), id, loadId, bytes, {
-      fileName: c.req.query("archivo") ?? "",
-      item: c.req.query("producto") || null,
+      fileName: queryOf(c, "filename", "archivo") ?? "",
+      item: namedValueOf(c, "product", "producto") || null,
     })
     return c.json({ photo }, 201)
   })
@@ -1344,7 +1374,7 @@ export function createApp(deps: AppDeps) {
 
   // Los pedidos (B4): armar, cobrar y entregar.
   app.get("/api/stores/:id/orders", async (c) => {
-    const filter = (c.req.query("filtro") ?? "abiertos") as OrderFilter
+    const filter = (namedValueOf(c, "filter", "filtro") ?? "abiertos") as OrderFilter
     if (!Object.hasOwn(ORDER_FILTERS, filter))
       throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
     return c.json(await listOrders(deps.appDb, c.get("person"), c.req.param("id"), filter))
@@ -1519,7 +1549,7 @@ export function createApp(deps: AppDeps) {
 
   // Despachos (entrega 3): las entregas de un día y lo que el menú cuenta.
   app.get("/api/stores/:id/dispatch", async (c) => {
-    const day = dayQuery.parse(c.req.query("dia") || undefined)
+    const day = dayQuery.parse(queryOf(c, "day", "dia") || undefined)
     return c.json(await dispatchBoard(deps.appDb, c.get("person"), c.req.param("id"), day))
   })
   app.get("/api/stores/:id/dispatch/summary", async (c) =>
@@ -1527,10 +1557,18 @@ export function createApp(deps: AppDeps) {
   )
 
   // Las clientas (entrega 4): la lista, la ficha, «¿Es la misma clienta?», unir y separar.
-  // Con los filtros de «Lo que Argos calcula» (`?grupo=…&medida=…`); «buscar» sigue valiendo como «q».
+  // Con los filtros de «Lo que Argos calcula» (`?segment=…&measure=…`), que se guardan en un grupo
+  // con sus claves de antes (`grupo`, `medida`…); «buscar» sigue valiendo como «q».
   app.get("/api/stores/:id/customers", async (c) => {
-    const query = c.req.query()
-    const filters = listFilters.parse({ ...query, q: query.q ?? query.buscar })
+    const filters = listFilters.parse({
+      ...Object.fromEntries(
+        Object.entries(CUSTOMER_QUERY).map(([name, saved]) => {
+          const kind = CUSTOMER_VALUES[name as keyof typeof CUSTOMER_QUERY]
+          return [saved, kind ? namedValueOf(c, kind, saved) : queryOf(c, name, saved)]
+        }),
+      ),
+      q: queryOf(c, "q", "buscar"),
+    })
     return c.json(await listCustomers(deps.appDb, c.get("person"), c.req.param("id"), filters))
   })
   // Los grupos guardados («Tus grupos»): sus filtros, nunca las clientas. Antes de `:customerId`.
@@ -1546,10 +1584,15 @@ export function createApp(deps: AppDeps) {
     await removeGroup(deps.appDb, c.get("person"), id, groupId)
     return c.body(null, 204)
   })
-  // «?de=…»: solo las de esa ficha (desde su aviso).
+  // «?customer=…»: solo las de esa ficha (desde su aviso).
   app.get("/api/stores/:id/customers/similar", async (c) =>
     c.json(
-      await similarCustomers(deps.appDb, c.get("person"), c.req.param("id"), c.req.query("de")),
+      await similarCustomers(
+        deps.appDb,
+        c.get("person"),
+        c.req.param("id"),
+        queryOf(c, "customer", "de"),
+      ),
     ),
   )
   app.post("/api/stores/:id/customers/merge", async (c) => {
@@ -1790,7 +1833,7 @@ export function createApp(deps: AppDeps) {
 
   // Caja (entrega 3): lo cobrado del día y «Recibí» el efectivo. Solo Dueño y Administrador.
   app.get("/api/stores/:id/cash", async (c) => {
-    const day = cashDay.parse(c.req.query("dia") || undefined)
+    const day = cashDay.parse(queryOf(c, "day", "dia") || undefined)
     return c.json(await cashBox(deps.appDb, c.get("person"), c.req.param("id"), day))
   })
   app.post("/api/stores/:id/cash/received", async (c) => {
@@ -1800,7 +1843,7 @@ export function createApp(deps: AppDeps) {
 
   // Reportes y Argos (B5): solo Dueño y Administrador.
   app.get("/api/stores/:id/reports", async (c) => {
-    const period = reportPeriod.parse(c.req.query("periodo") ?? undefined)
+    const period = reportPeriod.parse(namedValueOf(c, "period", "periodo") ?? undefined)
     return c.json(await storeReport(deps.appDb, c.get("person"), c.req.param("id"), period))
   })
   app.get("/api/stores/:id/argos", async (c) =>

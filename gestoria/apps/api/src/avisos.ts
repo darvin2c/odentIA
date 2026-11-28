@@ -596,7 +596,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
             title: push.title,
             body: `${push.body}${where}`,
             tag: `${kind}:${seat.storeId}`,
-            href: `/s/${seat.storeId}/orders?pedido=${push.orderId}`,
+            href: `/s/${seat.storeId}/orders?order=${push.orderId}`,
           },
           pushTopic(kind, seat.storeId),
           push.ttlSeconds,

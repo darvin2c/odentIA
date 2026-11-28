@@ -135,7 +135,7 @@ const knownLoginSchema = z.object({
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const search = useSearch({ strict: false }) as { next?: string; bloqueada?: string }
+  const search = useSearch({ strict: false }) as { next?: string; locked?: string }
   // Quien entró la última vez desde este navegador: su correo entero y solo la contraseña.
   const [known, setKnown] = useState(readRememberedUser)
   const [unverified, setUnverified] = useState(false)
@@ -206,7 +206,7 @@ export function LoginPage() {
         )
       }
     >
-      {search.bloqueada === "1" ? (
+      {search.locked === "1" ? (
         <AuthAlert>Tu cuenta está bloqueada. Escribe a soporte para revisarla.</AuthAlert>
       ) : null}
       <form noValidate onSubmit={onSubmit}>
@@ -469,7 +469,7 @@ export function VerifyEmailSentPage() {
 }
 
 export function ForgotPasswordPage() {
-  const search = useSearch({ strict: false }) as { email?: string; vencido?: string }
+  const search = useSearch({ strict: false }) as { email?: string; expired?: string }
   const [sentTo, setSentTo] = useState<string | null>(null)
   const form = useAppForm({
     defaultValues: { email: search.email ?? "" },
@@ -526,7 +526,7 @@ export function ForgotPasswordPage() {
         </Link>
       }
     >
-      {search.vencido === "1" ? <AuthAlert>El enlace ya venció. Pide uno nuevo.</AuthAlert> : null}
+      {search.expired === "1" ? <AuthAlert>El enlace ya venció. Pide uno nuevo.</AuthAlert> : null}
       <form noValidate onSubmit={onSubmit}>
         <FieldGroup className="gap-4">
           <form.AppField name="email">

@@ -21,7 +21,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Las páginas van en inglés con /s/$tienda, como en las clínicas (`/s/$id/orders`,
   `/s/$id/settings/team`, `/account`, `/invitation/$id`). Las direcciones de antes, en español,
   llevan a las de ahora desde una sola tabla (`apps/web/src/lib/rutas.ts`): hay enlaces que ya
-  salieron con ellas. Los parámetros tras `?` (`?pedido=`) siguen como estaban.
+  salieron con ellas. Los parámetros tras `?` también van en inglés, la clave y el valor
+  (`?order=…`, `?filter=to_deliver`, `?view=planned`): los valores que en la API o la base siguen
+  en español se traducen solo en el borde de la dirección, con la misma tabla en la web
+  (`lib/direccion.ts`) y en la API (`direccion.ts`). La misma `rutas.ts` pasa las claves y los
+  valores de antes a los de ahora, y la API lee también la clave de antes.
 - Su base es `gestoria` (`packages/db`), con sus migraciones y sus reglas por tienda (RLS). Toda
   tabla nueva nace cerrada a `gestoria_app`: su migración de reglas concede solo lo que la
   aplicación usa. Lo que hace el sistema por su cuenta (avisos, revisión, la copia) usa el dueño.

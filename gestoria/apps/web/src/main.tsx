@@ -45,6 +45,7 @@ import { argosTabOf } from "./lib/argos"
 import { startInstalledApp } from "./lib/avisos"
 import { customerSearch } from "./lib/clientes"
 import { authFetch, hasSession, safeNext } from "./lib/cuenta"
+import { readUrl, toUrl } from "./lib/direccion"
 import { FILTERS, type OrderFilter } from "./lib/pedidos"
 import { currentPath } from "./lib/rutas"
 import { BrandPage } from "./marca"
@@ -152,7 +153,7 @@ const inConfig = (Page: ComponentType) => () => (
 )
 
 // Clientes (entrega 4): la lista y la ficha, cada una en su página. La dirección lleva lo que se
-// busca y los filtros de la lista («?q=…&grupo=riesgo&medida=38&sort=gasto»): vale también en la
+// busca y los filtros de la lista («?q=…&segment=riesgo&measure=38&sort=gasto»): vale también en la
 // ficha, para volver a la lista como estaba.
 const customersRoute = createRoute({
   getParentRoute: () => storeRoute,
@@ -166,12 +167,15 @@ const storeChildren = [
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/orders",
-    // «?pedido=…» abre ese pedido (desde Inicio, Despachos o la conversación de prueba);
-    // «?filtro=…» abre en ese filtro.
-    validateSearch: (s: Record<string, unknown>): { pedido?: string; filtro?: OrderFilter } => ({
-      ...(typeof s.pedido === "string" ? { pedido: s.pedido } : {}),
-      ...(FILTERS.some((f) => f.value === s.filtro) ? { filtro: s.filtro as OrderFilter } : {}),
-    }),
+    // «?order=…» abre ese pedido (desde Inicio, Despachos o la conversación de prueba);
+    // «?filter=…» abre en ese filtro, con su nombre en inglés (`lib/direccion.ts`).
+    validateSearch: (s: Record<string, unknown>): { order?: string; filter?: string } => {
+      const filter = readUrl("filter", s.filter)
+      return {
+        ...(typeof s.order === "string" ? { order: s.order } : {}),
+        ...(FILTERS.some((f) => f.value === filter) ? { filter: toUrl("filter", filter!) } : {}),
+      }
+    },
     component: OrdersPage,
   }),
   // Despachos y Caja (entrega 3): qué sale, cuándo y quién lo lleva, y el efectivo del día.
@@ -186,14 +190,14 @@ const storeChildren = [
     }),
   ]),
   createRoute({ getParentRoute: () => storeRoute, path: "/reports", component: ReportsPage }),
-  // Argos (ADR 0240): lo que hizo, lo que hará, sus campañas y sus reglas; «?vista=» abre la
+  // Argos (ADR 0240): lo que hizo, lo que hará, sus campañas y sus reglas; «?view=» abre la
   // pestaña. Solo quien ve Reportes; a quien no, la pantalla se lo dice sin mostrarla.
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/argos",
-    validateSearch: (s: Record<string, unknown>): { vista?: string } => {
-      const vista = argosTabOf(s.vista)
-      return vista === "hizo" ? {} : { vista }
+    validateSearch: (s: Record<string, unknown>): { view?: string } => {
+      const view = argosTabOf(readUrl("view", s.view))
+      return view === "hizo" ? {} : { view: toUrl("view", view) }
     },
     component: ArgosPage,
   }),
@@ -336,7 +340,7 @@ const routeTree = rootRoute.addChildren([
       component: InvitationPage,
     }),
     // La cuenta de la persona, la misma de todas sus apps (ADR 0218): `?edit=` abre su cajón,
-    // `?tienda=` deja volver a la tienda desde la que se llegó y `?caso=` abre un caso de soporte.
+    // `?store=` deja volver a la tienda desde la que se llegó y `?case=` abre un caso de soporte.
     createRoute({
       getParentRoute: () => signedIn,
       path: PROFILE_PATH,

@@ -1,3 +1,5 @@
+import { toUrl, URL_VALUES, type UrlKind } from "./direccion"
+
 /**
  * Las direcciones de antes de las páginas, en español (`/tiendas/<id>/pedidos`), siguen abriendo:
  * llevan a la de ahora (`/s/<id>/orders`), con lo que iba tras `?` y `#`. Hay enlaces que ya
@@ -43,13 +45,77 @@ const MOVED: Record<string, string> = {
 const FIRST = new Set(["tiendas", "cuenta", "invitacion", "mercadopago"])
 
 /**
- * La dirección de ahora para una de antes, con su `?` y su `#`; null si no es de antes. Solo
- * cambia lo que es parte de la ruta: un id (`/tiendas/<id>`, `/invitacion/<id>`) queda igual.
+ * Las claves de antes tras `?` y las de ahora (`?pedido=` → `?order=`): las traen los avisos al
+ * celular ya enviados, los correos de soporte (`?caso=`), los enlaces de la administración y de las
+ * clínicas (`?tienda=`) y la cuenta compartida, que todavía vuelve con `?bloqueada=` o `?vencido=`.
+ * Su valor, si es de los que tienen nombre, también pasa al de ahora (`?filtro=para_entregar` →
+ * `?filter=to_deliver`, `?sort=-gasto` → `?sort=-spent`, con la tabla de `lib/direccion.ts`); un
+ * id o una fecha quedan igual.
+ */
+const KEYS: Record<string, string> = {
+  pedido: "order",
+  filtro: "filter",
+  vista: "view",
+  tienda: "store",
+  caso: "case",
+  bloqueada: "locked",
+  vencido: "expired",
+  desde: "from",
+  producto: "product",
+  grupo: "segment",
+  medida: "measure",
+  categoria: "category",
+  distrito: "district",
+  promociones: "promotions",
+}
+
+/** Lo que va tras `?`, con las claves de ahora y sus valores; lo demás queda escrito igual. */
+function currentQuery(query: string): string {
+  return query
+    .split("&")
+    .map((pair) => {
+      const at = pair.indexOf("=")
+      const key = at === -1 ? pair : pair.slice(0, at)
+      const now = (Object.hasOwn(KEYS, key) ? KEYS[key] : undefined) ?? key
+      if (at === -1) return now
+      const value = pair.slice(at + 1)
+      if (!Object.hasOwn(URL_VALUES, now)) return `${now}=${value}`
+      const read = decoded(value)
+      const translated = toUrl(now as UrlKind, read)
+      return `${now}=${translated === read ? value : encodeURIComponent(translated)}`
+    })
+    .join("&")
+}
+
+/** El valor tal cual se lee; uno mal escrito queda como vino. */
+function decoded(value: string): string {
+  try {
+    return decodeURIComponent(value.replace(/\+/g, " "))
+  } catch {
+    return value
+  }
+}
+
+/**
+ * La dirección de ahora para una de antes, con su `?` y su `#`; null si ya es de ahora. Solo
+ * cambia lo que es parte de la ruta y las claves tras `?`: un id (`/tiendas/<id>`,
+ * `/invitacion/<id>`) y los valores quedan igual.
  */
 export function currentPath(href: string): string | null {
-  const cut = href.search(/[?#]/)
-  const path = cut === -1 ? href : href.slice(0, cut)
-  const tail = cut === -1 ? "" : href.slice(cut)
+  const hashAt = href.indexOf("#")
+  const hash = hashAt === -1 ? "" : href.slice(hashAt)
+  const beforeHash = hashAt === -1 ? href : href.slice(0, hashAt)
+  const queryAt = beforeHash.indexOf("?")
+  const query = queryAt === -1 ? "" : currentQuery(beforeHash.slice(queryAt + 1))
+  const path = queryAt === -1 ? beforeHash : beforeHash.slice(0, queryAt)
+  const tail = `${queryAt === -1 ? "" : `?${query}`}${hash}`
+  const moved = currentRoute(path, tail)
+  if (moved) return moved
+  return tail === href.slice(path.length) ? null : `${path}${tail}`
+}
+
+/** La ruta de ahora para una de antes, con lo que va detrás; null si la ruta ya es de ahora. */
+function currentRoute(path: string, tail: string): string | null {
   const parts = path.split("/").slice(1)
   const [first] = parts
   if (!first || !FIRST.has(first)) return null

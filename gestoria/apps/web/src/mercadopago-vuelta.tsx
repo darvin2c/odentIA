@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useEffect, useRef } from "react"
 import { api } from "./lib/api"
+import { toUrl } from "./lib/direccion"
 
 /**
  * La vuelta de Mercado Pago (`/mercadopago/callback`, la dirección registrada en la aplicación de
@@ -23,7 +24,7 @@ export function MercadoPagoReturnPage() {
       }),
     onSuccess: ({ storeId, mode }) =>
       void navigate({
-        href: `/s/${storeId}/settings/payment-methods?mp=${mode}`,
+        href: `/s/${storeId}/settings/payment-methods?mp=${toUrl("mp", mode)}`,
         replace: true,
       }),
   })

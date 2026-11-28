@@ -117,7 +117,7 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
   ).order as Json
 
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/orders?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?order=${order.id}`)
   const sheet = surface(page, `Pedido ${order.number} · Diana Flores`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "Anotar captura del pago" }).click()
@@ -164,7 +164,7 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
 
   // Al entregar se cobra lo que falta, ya escrito, con su medio.
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/orders?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?order=${order.id}`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "Entregado y cobrado" }).click()
   // Abierto desde el pedido, que ya está en la columna: va en cajón.

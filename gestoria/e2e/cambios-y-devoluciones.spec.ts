@@ -148,7 +148,7 @@ test("Andrea cambia la 38 por la 39 con un pedido nuevo, sin tocar el entregado"
   const order = await delivered("Andrea Castillo", "+51 987 330 221")
 
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/orders?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?order=${order.id}`)
   const sheet = surface(page, `Pedido ${order.number} · Andrea Castillo`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "Cambio o devolución" }).click()
@@ -200,7 +200,7 @@ test("Fiorella devuelve la suya y la tienda anota lo que le devolvió", async ({
   const order = await delivered("Fiorella Quispe", "+51 987 330 448")
 
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/orders?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?order=${order.id}`)
   const sheet = surface(page, `Pedido ${order.number} · Fiorella Quispe`)
   await sheet.getByRole("button", { name: "Cambio o devolución" }).click()
   const form = surface(page, `Cambio o devolución · ${order.number}`)

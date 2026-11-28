@@ -658,7 +658,7 @@ function SheetUpload({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<{ name: string; text: Blob } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const send = (text: Blob, confirm: boolean) =>
-    api<SheetResult>(`/api/stores/${store.id}/catalog/sheet${confirm ? "?confirmar=1" : ""}`, {
+    api<SheetResult>(`/api/stores/${store.id}/catalog/sheet${confirm ? "?confirm=1" : ""}`, {
       method: "POST",
       raw: { type: text.type || "text/csv", data: text },
     })

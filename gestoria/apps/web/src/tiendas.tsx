@@ -61,6 +61,7 @@ import { ARGOS_KEY, type ArgosView } from "./lib/argos"
 import { device } from "./lib/avisos"
 import { configEntryFor } from "./lib/configuracion"
 import { accountToken, authClient, forgetToken, forgetUser } from "./lib/cuenta"
+import { readUrl } from "./lib/direccion"
 import { DraftGuard } from "./lib/draft-guard"
 import { atTime, endedMessage, sentence, stripMessage } from "./lib/soporte"
 
@@ -306,11 +307,9 @@ export function Shell({
   const items: AppShellNavEntry[] = store
     ? storeSections(store, dispatch.data?.missed ?? 0, argos.data?.waiting.length ?? 0)
     : [{ label: "Tus tiendas", to: "/", icon: Store }]
-  // `tienda` deja en la cuenta el enlace para volver a esta tienda, como «Mi perfil» de la
+  // `store` deja en la cuenta el enlace para volver a esta tienda, como «Mi perfil» de la
   // clínica; vacía, fuera de una tienda, olvida la de antes. Ya en la cuenta, se conserva.
-  const from: { tienda?: string } = pathname.startsWith("/account")
-    ? {}
-    : { tienda: store?.id ?? "" }
+  const from: { store?: string } = pathname.startsWith("/account") ? {} : { store: store?.id ?? "" }
   return (
     <AppShell
       notice={store ? <StoreStrip store={store} /> : undefined}
@@ -859,8 +858,8 @@ function NotYours({ me, id }: { me: Me; id: string }) {
 export function StoreHeader(props: PageHeaderProps) {
   const { store } = useStoreContext()
   const { search } = useLocation()
-  // Abierto desde los primeros pasos de Inicio (`?desde=inicio`): un toque para volver a la lista.
-  const fromHome = (search as Record<string, unknown>).desde === "inicio"
+  // Abierto desde los primeros pasos de Inicio (`?from=home`; el de antes, `?desde=inicio`, lo cambia `lib/rutas.ts`): un toque para volver a la lista.
+  const fromHome = readUrl("from", (search as Record<string, unknown>).from) === "inicio"
   return (
     <>
       {fromHome ? (

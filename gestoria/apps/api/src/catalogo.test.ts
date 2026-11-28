@@ -801,7 +801,7 @@ describe("subir una hoja (decisión 10)", () => {
       ...rows,
     ].join("\n")
   const sheet = (who: Who, text: string, confirm: boolean) =>
-    call(who, "POST", `${base}/catalog/sheet${confirm ? "?confirmar=1" : ""}`, undefined, {
+    call(who, "POST", `${base}/catalog/sheet${confirm ? "?confirm=1" : ""}`, undefined, {
       type: "text/csv",
       data: text,
     })

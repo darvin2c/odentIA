@@ -176,7 +176,7 @@ test("«Cargar muchos»: «Juntar con IA» propone y Rosa confirma el grupo", as
     const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as {
       token: string
     }
-    const sent = await fetch(`${API}${STORE}/imports/${load.id}/photos?archivo=${name}.jpg`, {
+    const sent = await fetch(`${API}${STORE}/imports/${load.id}/photos?filename=${name}.jpg`, {
       method: "POST",
       headers: { origin: WEB, authorization: `Bearer ${token}`, "content-type": "image/jpeg" },
       body: bytes,

@@ -73,6 +73,7 @@ import {
   waitingText,
 } from "./lib/argos"
 import { plural } from "./lib/clientes"
+import { readUrl, toUrl } from "./lib/direccion"
 import { HOME_KEY } from "./lib/inicio"
 import { storeToday } from "./lib/pedidos"
 import { clockOf, shortDate } from "./lib/perfil"
@@ -155,13 +156,13 @@ function NotYours() {
 function Argos() {
   const { store } = useStoreContext()
   const navigate = useNavigate()
-  const search = useSearch({ strict: false }) as { vista?: string }
-  const tab = argosTabOf(search.vista)
+  const search = useSearch({ strict: false }) as { view?: string }
+  const tab = argosTabOf(readUrl("view", search.view))
   const go = (next: ArgosTab) =>
     void navigate({
       to: "/s/$id/argos",
       params: { id: store.id },
-      search: next === "hizo" ? {} : { vista: next },
+      search: next === "hizo" ? {} : { view: toUrl("view", next) },
     })
   const argos = useQuery({
     queryKey: ARGOS_KEY(store.id),
@@ -425,7 +426,7 @@ function DidTab({ view, onTab }: { view: ArgosView; onTab: (tab: ArgosTab) => vo
                     <Link
                       to="/s/$id/orders"
                       params={{ id: store.id }}
-                      search={{ pedido: item.sale.orderId }}
+                      search={{ order: item.sale.orderId }}
                       className="w-fit text-xs text-primary underline-offset-4 hover:underline"
                     >
                       Pedido {item.sale.number} · Venta de la campaña «{item.title}»

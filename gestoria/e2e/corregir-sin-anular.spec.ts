@@ -132,7 +132,7 @@ test("Andrea cambia a la 38 sin anular, pasa a mañana y se deshace su pago", as
   made.push(order.id)
 
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/orders?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?order=${order.id}`)
   const sheet = surface(page, `Pedido ${order.number} · Andrea Castillo`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "Anotar captura del pago" }).click()
@@ -219,7 +219,7 @@ test("Jorge no contestó: «No se entregó» lo vuelve a «Por salir» mañana",
   await call("POST", `/orders/${order.id}/shipped`, {})
 
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/orders?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?order=${order.id}`)
   const sheet = surface(page, `Pedido ${order.number} · Jorge Paredes`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "No se entregó" }).click()

@@ -112,7 +112,7 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
 
   // Cada paso abre su apartado y ofrece volver; se marca solo al guardar.
   await step("Medios de pago").getByRole("link", { name: "Agregar un medio" }).click()
-  await expect(page).toHaveURL(/\/settings\/payment-methods\?desde=inicio$/)
+  await expect(page).toHaveURL(/\/settings\/payment-methods\?from=home$/)
   const yape = (
     await call(storeId, "POST", "/payment-methods", {
       name: "Yape",

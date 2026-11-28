@@ -130,7 +130,7 @@ afterAll(async () => {
 })
 
 const board = async (day = today, who: Who = "lucia") =>
-  (await call(who, "GET", `${base}/dispatch?dia=${day}`)).json
+  (await call(who, "GET", `${base}/dispatch?day=${day}`)).json
 
 describe("las franjas (Configuración › Formas de entrega y zonas)", () => {
   it("son opcionales, las cambia quien cambia la configuración y salen en orden", async () => {
@@ -322,7 +322,7 @@ describe("Caja", () => {
     const cash = (await call("rosa", "GET", `${base}/cash`)).json
     const kevin = (cash.toReceive as Json[]).find((g) => g.name === "Kevin")
     expect(kevin?.cents).toBe(15000)
-    const report = (await call("rosa", "GET", `${base}/reports?periodo=hoy`)).json
+    const report = (await call("rosa", "GET", `${base}/reports?period=today`)).json
     expect(cash.collected.cents).toBe(report.sold.cents)
     // Lo que falta cobrar en las entregas de hoy es la suma de «Cobrar» de Despachos.
     const due = ((await board(today, "rosa")).deliveries as Json[])

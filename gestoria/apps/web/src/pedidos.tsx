@@ -57,6 +57,7 @@ import {
   channelsText,
   purchasesText,
 } from "./lib/clientes"
+import { fromUrl, toUrl } from "./lib/direccion"
 import { HOME_KEY } from "./lib/inicio"
 import {
   CHANNELS,
@@ -120,21 +121,23 @@ function StateBadge({
 
 export function OrdersPage() {
   const { store } = useStoreContext()
-  // «?pedido=…» llega desde la conversación de prueba: abre ese pedido. «?filtro=…» abre en ese
+  // «?order=…» llega desde la conversación de prueba: abre ese pedido. «?filter=…» abre en ese
   // filtro.
-  const search = useSearch({ strict: false }) as { pedido?: string; filtro?: OrderFilter }
-  const [filter, setFilter] = useState<OrderFilter>(search.filtro ?? "abiertos")
-  const [open, setOpen] = useState<string | null>(search.pedido ?? null)
+  const search = useSearch({ strict: false }) as { order?: string; filter?: string }
+  const wanted = search.filter ? (fromUrl("filter", search.filter) as OrderFilter) : undefined
+  const [filter, setFilter] = useState<OrderFilter>(wanted ?? "abiertos")
+  const [open, setOpen] = useState<string | null>(search.order ?? null)
   useEffect(() => {
-    if (search.pedido) setOpen(search.pedido)
-  }, [search.pedido])
+    if (search.order) setOpen(search.order)
+  }, [search.order])
   useEffect(() => {
-    if (search.filtro) setFilter(search.filtro)
-  }, [search.filtro])
+    if (wanted) setFilter(wanted)
+  }, [wanted])
   const [adding, setAdding] = useState(false)
   const list = useQuery({
     queryKey: [...ORDERS_KEY(store.id), filter],
-    queryFn: () => api<OrderList>(`/api/stores/${store.id}/orders?filtro=${filter}`),
+    queryFn: () =>
+      api<OrderList>(`/api/stores/${store.id}/orders?filter=${toUrl("filter", filter)}`),
     refetchInterval: 60_000,
   })
   // El día de la tienda: «hoy», «mañana» o «ayer» se cuentan con su hora, no con la del equipo.
@@ -2395,9 +2398,7 @@ function CustomerMatches({
   const found = useQuery({
     queryKey: [...CUSTOMERS_KEY(store.id), debounced],
     queryFn: () =>
-      api<CustomerList>(
-        `/api/stores/${store.id}/customers?buscar=${encodeURIComponent(debounced)}`,
-      ),
+      api<CustomerList>(`/api/stores/${store.id}/customers?q=${encodeURIComponent(debounced)}`),
     enabled: debounced !== "",
     staleTime: 30_000,
   })

@@ -208,7 +208,7 @@ describe("las fotos en el almacenamiento", () => {
     expect(seen.status).toBe(200)
     expect(seen.json.photos.map((p: { id: string }) => p.id)).toEqual([first, second])
     expect(seen.json.photos[1]).toMatchObject({ colorId: negra, cutout: null, colorMain: false })
-    expect(seen.json.photos[0].urls.vitrina).toMatch(/\/vitrina\?vence=600$/)
+    expect(seen.json.photos[0].urls.vitrina).toMatch(/\/vitrina\?expires=600$/)
     expect(Date.parse(seen.json.expiresAt)).toBeGreaterThan(Date.now())
     const denied = await call(
       "lucia",
@@ -322,7 +322,7 @@ describe("las fotos en el almacenamiento", () => {
       sofiMediaIn(tx, storage, storeId, zapatilla, "Negra"),
     )
     expect(media.photo).toMatchObject({ kind: "foto", id: first, mimeType: "image/jpeg" })
-    expect(media.photo!.url).toMatch(/\/whatsapp\?vence=3600$/)
+    expect(media.photo!.url).toMatch(/\/whatsapp\?expires=3600$/)
     // Sofi no borra fotos: para ella no hay ninguna que borrar.
     const gone = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
       tx.delete(productPhoto).where(eq(productPhoto.id, first)).returning(),
@@ -448,7 +448,7 @@ describe("el video corto", () => {
         width: 480,
       }),
     ])
-    expect(seen.json.videos[0].urls.video).toMatch(/\/video\?vence=600$/)
+    expect(seen.json.videos[0].urls.video).toMatch(/\/video\?expires=600$/)
   })
 
   it("rechaza el que WhatsApp no muestra en Android y el que no trae póster", async () => {
@@ -482,7 +482,7 @@ describe("el video corto", () => {
     expect(shown.json.videos[0]).toMatchObject({ color: "negra", label: "Puesta, caminando" })
     // La vitrina nunca da la original.
     expect(JSON.stringify(shown.json)).not.toMatch(/original/)
-    expect(shown.json.photos[0].vitrina).toMatch(/vence=3600/)
+    expect(shown.json.photos[0].vitrina).toMatch(/expires=3600/)
   })
 
   it("la vitrina tiene un tope por quien pide y por tienda; la visita normal no lo toca", async () => {
@@ -556,21 +556,21 @@ describe("cargar muchos", () => {
     const a = await call(
       "rosa",
       "POST",
-      `${loadBase()}/photos?archivo=IMG_1.jpg`,
+      `${loadBase()}/photos?filename=IMG_1.jpg`,
       undefined,
       photo(await jpeg(250, 200, 220, 600)),
     )
     const b = await call(
       "rosa",
       "POST",
-      `${loadBase()}/photos?archivo=IMG_2.jpg`,
+      `${loadBase()}/photos?filename=IMG_2.jpg`,
       undefined,
       photo(await jpeg(250, 250, 250, 600)),
     )
     const c = await call(
       "mario",
       "POST",
-      `${loadBase()}/photos?archivo=caja.jpg&producto=suelta`,
+      `${loadBase()}/photos?filename=caja.jpg&product=loose`,
       undefined,
       photo(await jpeg(200, 180, 150, 600)),
     )
@@ -780,7 +780,7 @@ describe("cargar muchos", () => {
     const up = await call(
       "mario",
       "POST",
-      `${base}/imports/${shared}/photos?archivo=bota.jpg`,
+      `${base}/imports/${shared}/photos?filename=bota.jpg`,
       undefined,
       photo(await jpeg(90, 60, 30, 64)),
     )
@@ -820,7 +820,7 @@ describe("cargar muchos", () => {
     const up = await call(
       "rosa",
       "POST",
-      `${base}/imports/${old}/photos?archivo=sandalia.jpg`,
+      `${base}/imports/${old}/photos?filename=sandalia.jpg`,
       undefined,
       photo(await jpeg(10, 120, 200, 64)),
     )

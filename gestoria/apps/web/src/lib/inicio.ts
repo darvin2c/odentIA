@@ -107,7 +107,7 @@ export function argosWaitingText(line: Extract<ArgosLine, { kind: "argos_si" }>)
 }
 
 /** «Lo que hará» de la pantalla de Argos, donde se da el sí. */
-export const ARGOS_PLAN_SEARCH = { vista: "hara" } as const
+export const ARGOS_PLAN_SEARCH = { view: "planned" } as const
 
 export type SetupStep = "datos" | "catalogo" | "pagos" | "entregas" | "chats" | "sofi" | "equipo"
 export type SetupStepState = "hecho" | "falta" | "saltado" | "pronto"
@@ -147,8 +147,8 @@ export interface StoreHome {
 
 export const HOME_KEY = (storeId: string) => ["inicio", storeId]
 
-/** «?desde=inicio»: el apartado que se abrió desde los primeros pasos ofrece volver. */
-export const FROM_HOME = { desde: "inicio" } as const
+/** «?from=home»: el apartado que se abrió desde los primeros pasos ofrece volver. */
+export const FROM_HOME = { from: "home" } as const
 
 /** «Buenos días», «Buenas tardes» o «Buenas noches», con la hora de la tienda. */
 export function greeting(timeZone: string, now = new Date()): string {

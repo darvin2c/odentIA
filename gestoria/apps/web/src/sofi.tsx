@@ -1076,7 +1076,7 @@ function WhatSheKnows({ view }: { view: KnowledgeView }) {
                 <Link
                   to="/s/$id/catalog"
                   params={{ id: store.id }}
-                  search={{ producto: p.id }}
+                  search={{ product: p.id }}
                   className="shrink-0 text-sm font-medium text-primary underline-offset-4 hover:underline"
                 >
                   Completar
