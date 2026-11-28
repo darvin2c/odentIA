@@ -1,0 +1,18 @@
+@import "@odentia/ui/globals.css";
+@source "../../../../shared/packages/ui/src";
+@source "../../../../shared/packages/ui-patterns/src";
+@source "./";
+
+/*
+ * gestorIA Reparto: la marca de gestorIA (`<html data-brand="gestoria">`), con lo común. Lo único
+ * propio: en el celular cubre toda la pantalla (también bajo la barra del sistema); en una ventana
+ * ancha se ve como un celular, centrado.
+ */
+html,
+body,
+#app {
+  height: 100%;
+}
+body {
+  overscroll-behavior-y: none;
+}

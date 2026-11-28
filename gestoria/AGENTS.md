@@ -39,7 +39,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Roles (decisión 7): Dueño, con todo y el plan; Administrador, todo menos el plan; Ventas atiende,
   confirma pagos y entrega, sin tocar la configuración ni el equipo. La matriz única es
   `apps/api/src/permisos.ts`; el servidor la aplica en cada pedido. Solo un Dueño da, quita o toca
-  el rol de Dueño, y una tienda nunca se queda sin Dueño.
+  el rol de Dueño, y una tienda nunca se queda sin Dueño. El repartidor no es del equipo: entra a
+  su app con el lugar «Reparto» (abajo, «gestorIA Reparto»).
 - La tienda de cada pedido sale del equipo de la persona, nunca del navegador (`inStore`).
 - Una invitación se acepta solo entrando con la cuenta del correo invitado; el enlace no basta.
   No cambia lo que dice: se anula y se hace otra («Corregir» lo hace en un paso, con `replaces`;
@@ -51,9 +52,53 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - El repartidor de fuera lleva su celular y lo que la tienda le paga por entrega
   (`apps/api/src/equipo-repartidores.ts`, `equipo.gestionar`): es un dato de la tienda, gestorIA no
   le paga ni lo suma a ninguna cifra, y Ventas y soporte no lo ven. «Sacar» deja «sin repartidor»
-  lo que no salió (`unassignCourierIn`), con su línea en cada pedido. El link de un solo uso y la
-  cuenta del repartidor son de gestorIA Reparto (tablero 23): no se ofrece un link que no lleva a
-  nada.
+  lo que no salió (`unassignCourierIn`), con su línea en cada pedido, y anula su invitación
+  abierta. Se le invita a su app con un link de un solo uso (abajo, «gestorIA Reparto»); sin
+  `GESTORIA_REPARTO_URL` el mensaje sale sin link.
+
+## gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0260)
+
+- Es la app del repartidor: `apps/reparto` (`@gestoria/reparto`), solo archivos en su Worker
+  (`gestoria-reparto`, `reparto.gestoria24.com`), instalable sin tienda de apps (su manifiesto y
+  su `public/sw.js`, sin `fetch`). Una sola app para todas sus tiendas. En el celular cubre toda la
+  pantalla; en una ventana ancha se ve centrada como un celular.
+- La misma cuenta (ADR 0201): la entrada de las dos apps es una sola (`packages/entrada`: las
+  pantallas de entrar, el cliente de la cuenta y el del servidor), cada app con sus palabras
+  (`EntryWordsProvider`). La misma API: solo `/api/courier/*` responde a su origen
+  (`GESTORIA_REPARTO_URL`), y `/courier-invitations/:code` dice de qué tienda es una invitación sin
+  entrar, con tope por IP.
+- El lugar «Reparto» (`courier` en `permisos.ts`) no es un rol del equipo: es quien es repartidor
+  de la tienda con su cuenta (`store_courier.user_id`: el de fuera enlazado con su invitación,
+  `linked_at`, o una persona del equipo). El servidor entra a una tienda por vez en su modo
+  (`asCourier`: `app.store_id` y `app.courier_id`) y la base le deja ver solo los pedidos asignados
+  a él de hoy y mañana (y lo que sigue en la calle), lo que cuelga de ellos, y nada más de la
+  tienda (`0088_reglas_gestoria_reparto.sql`). Toda tabla nueva con reglas suma su regla restrictiva
+  del modo repartidor (lo prueba `packages/db/src/reparto.test.ts`). Ninguna tienda ve para qué
+  otras reparte.
+- Lo que marca es la operación de siempre de `pedidos.ts` con su transacción (`courierRun`, un
+  `StoreRun`): «Salí» (`markShipped`), «Cobrar y entregar» o «Entregado» (`markDelivered`, que no
+  entrega sin pago confirmado), el Yape o Plin a la tienda en la puerta (`addReceipt`, por
+  confirmar: va primero en «Te toca» como «Kevin está en la puerta…», `atDoor`) y la agencia (el
+  N.º de envío con `markShipped` o `setShipping`, y la foto del comprobante en el bucket,
+  `order_photo`). La app no repite reglas: recibe del servidor el paso, lo que falta cobrar y las
+  formas de cobro de la puerta (`reparto-vista.ts`, que la app importa).
+- Cada acción en su pantalla completa: arriba la clienta con «Llamar» y «Abrir el mapa», en el
+  medio lo que cobra y entrega con su foto, abajo el botón que confirma, apagado hasta que está
+  todo y diciendo qué falta. En la puerta, primero el código del link (si el pedido tiene uno
+  vigente), luego efectivo, POS con la foto del voucher y Yape o Plin a la tienda.
+- Poca señal: lo marcado y sus fotos se guardan en el celular (`src/lib/cola.ts`) y se envían en
+  orden a los 5 segundos (lo que dura «Deshacer») o al volver la señal, cada uno con su clave
+  (`courier_action`): reenviarlo no lo repite. Lo que el servidor rechaza se dice y no se reintenta.
+  La lista del día no se guarda en el celular.
+- La invitación (Equipo y repartidores, `equipo.gestionar`): un link de un solo uso, de la tienda,
+  que vence en 7 días; se guarda solo la huella del código y el link se ve una vez. Hacer otro
+  anula el anterior. Se acepta entrando con cualquier cuenta: quien no era el invitado no ve nada
+  hasta que le asignen algo, y la tienda lo saca. Un disparador no deja enlazar una cuenta de otra
+  forma. Él puede dejar una tienda: lo que no salió queda sin repartidor.
+- Su perfil (`courier_profile`): foto (en el bucket), nombre y moto con placa, una vez para todas
+  sus tiendas; la tienda lo ve en Equipo y repartidores.
+- Todavía no: «Recoger», «No se entregó» con su motivo, el vuelto, «Mi plata hoy» con el cierre y
+  los avisos al celular (del repartidor y «Kevin se unió» a la tienda).
 
 ## La configuración de la tienda (B3)
 
@@ -725,7 +770,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   para los primeros pasos de una tienda que empieza: cada entrega le suma lo suyo. Nunca se importa
   en pruebas ni corre en producción.
 - Local: `gestoria/infra/dev/.env` (desde `.env.example`), `pnpm --filter @gestoria/db migrate`,
-  `pnpm --filter @gestoria/api local` y `pnpm --filter @gestoria/web local` (la web pública: `pnpm --filter @gestoria/sitio local`). La entrada necesita la
+  `pnpm --filter @gestoria/api local` y `pnpm --filter @gestoria/web local` (gestorIA Reparto:
+  `pnpm --filter @gestoria/reparto local`; la web pública: `pnpm --filter @gestoria/sitio local`). La entrada necesita la
   API de las clínicas con `GESTORIA_DOMAIN`. No corren con el `pnpm dev` de la raíz.
 - Pruebas: `pnpm --filter @gestoria/db test` y `pnpm --filter @gestoria/api test` (PostgreSQL con
   testcontainers, imagen `postgres:18.6-bookworm`).
