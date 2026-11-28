@@ -1,5 +1,5 @@
 import { Button, cn, Input, useIsMobile } from "@odentia/ui"
-import { Eraser } from "lucide-react"
+import { Eraser, TriangleAlert } from "lucide-react"
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react"
 import { readPaste } from "./pegar"
 import { Swatch } from "./piezas"
@@ -41,6 +41,11 @@ export interface HojaProps {
   inputMode?: "numeric" | "decimal"
   /** La columna de las filas queda fija al deslizar de lado (en el celular, los colores). */
   stickyFirst?: boolean
+  /**
+   * Un aviso de la celda (un precio bajo el mínimo o bajo el costo): se marca y se lee con ella.
+   * Solo avisa; lo escrito vale igual. El texto completo lo dice quien usa la hoja, debajo.
+   */
+  flag?: (row: string, column: string) => { tone: "aviso" | "perdida"; text: string } | null
 }
 
 type Pos = { r: number; c: number }
@@ -377,15 +382,24 @@ export function Hoja(props: HojaProps) {
                   const isFocus = active && focus.r === ri && focus.c === ci
                   const selected = active && inSel(ri, ci) && count > 1
                   const differs = value !== was
+                  const flag = props.flag?.(row.id, column.id) ?? null
                   return (
                     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: dentro de role=grid, un td es gridcell
                     <td
                       key={column.id}
                       id={cellId(ri, ci)}
                       aria-selected={selected || isFocus}
-                      aria-label={`${nameOf(ri, ci)}: ${value ?? props.placeholder ?? "vacío"}${differs ? ", sin guardar" : ""}`}
+                      aria-label={`${nameOf(ri, ci)}: ${value ?? props.placeholder ?? "vacío"}${differs ? ", sin guardar" : ""}${flag ? `. ${flag.text}` : ""}`}
                       data-cambio={differs ? "1" : undefined}
-                      title={differs ? `Antes: ${was ?? props.placeholder ?? "vacío"}` : undefined}
+                      data-aviso={flag?.tone}
+                      title={
+                        [
+                          differs ? `Antes: ${was ?? props.placeholder ?? "vacío"}` : null,
+                          flag?.text,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || undefined
+                      }
                       onPointerDown={(e) => {
                         if (e.button !== 0) return
                         if (editing != null) commit(editing)
@@ -411,6 +425,7 @@ export function Hoja(props: HojaProps) {
                       className={cn(
                         "relative h-11 border-b border-l text-right transition-colors group-last/row:border-b-0",
                         touch ? "px-2.5" : "px-3",
+                        flag && (touch ? "pr-6" : "pr-7"),
                         flash.has(`${row.id}|${column.id}`) && "celda-llena",
                         edit ? "cursor-cell" : "cursor-default",
                       )}
@@ -462,6 +477,15 @@ export function Hoja(props: HojaProps) {
                         <span
                           aria-hidden
                           className="absolute top-1.5 left-1.5 size-1.5 rounded-full bg-primary"
+                        />
+                      ) : null}
+                      {flag ? (
+                        <TriangleAlert
+                          aria-hidden
+                          className={cn(
+                            "absolute top-1/2 right-2 size-3.5 -translate-y-1/2",
+                            flag.tone === "perdida" ? "text-destructive" : "text-warning",
+                          )}
                         />
                       ) : null}
                       {isFocus && editing == null ? (

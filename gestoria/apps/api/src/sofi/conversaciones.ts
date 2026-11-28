@@ -3,8 +3,10 @@ import {
   argosActionSetting,
   conversation,
   conversationMessage,
+  conversationPhoto,
   customerConsent,
   type Db,
+  MAX_PHOTO_BYTES,
   type PaymentKind,
   product,
   productVideo,
@@ -20,6 +22,7 @@ import { z } from "zod"
 import { agentStopIn } from "../acuerdo.js"
 import { agentName, SOFI_ACTOR } from "../agente.js"
 import type { Storage } from "../archivos.js"
+import { imageType } from "../catalogo.js"
 import { COLLECTION_RANK } from "../configuracion.js"
 import type { Person } from "../cuenta.js"
 import { formatMoney } from "../dinero.js"
@@ -82,12 +85,16 @@ export const agentStateInput = z.object({ enabled: z.boolean() })
 const cartLine = z.object({ variantId: z.uuid(), quantity: z.int().min(1).max(20) })
 
 export const customerMessageInput = z.object({
-  text: z.string().trim().min(1, "Escribe el mensaje").max(1000, "Máximo 1000 caracteres"),
+  // Con una foto, el texto puede ir vacío («¿tienen esto?» es la foto).
+  text: z.string().trim().max(1000, "Máximo 1000 caracteres").default(""),
   /** El producto desde el que escribe («Probar como clienta» de la ficha, o su link). */
   desde: z.uuid().optional(),
   /** Lo que tiene en el carrito de la vitrina, que es el mismo del chat. */
   carrito: z.array(cartLine).max(10).optional(),
 })
+
+/** Lo que dice el mensaje de una foto sin texto, como en WhatsApp. */
+export const PHOTO_ONLY_TEXT = "(Mandó una foto)"
 
 const DEFAULTS = {
   ...DEFAULT_CHOICES,
@@ -467,6 +474,25 @@ async function viewIn(
     .orderBy(asc(customerConsent.createdAt))
   // La campaña por la que Sofi le escribe: la línea de arriba del chat.
   const brief = await briefLineIn(tx, storeId, conversationId)
+  // Qué mensajes de la clienta traen foto (la foto se pide aparte).
+  const withPhoto = new Set(
+    messages.length
+      ? (
+          await tx
+            .select({ messageId: conversationPhoto.messageId })
+            .from(conversationPhoto)
+            .where(
+              and(
+                eq(conversationPhoto.storeId, storeId),
+                inArray(
+                  conversationPhoto.messageId,
+                  messages.filter((m) => m.author === "cliente").map((m) => m.id),
+                ),
+              ),
+            )
+        ).map((r) => r.messageId)
+      : [],
+  )
   const cost = messages.reduce(
     (sum, m) => sum + (typeof m.detail.costo === "number" ? m.detail.costo : 0),
     0,
@@ -489,6 +515,7 @@ async function viewIn(
         needsTemplate: m.needsTemplate,
         followUp: m.followUp,
         byArgos: agentName(m.actorUserId) === "Argos",
+        ...(m.author === "cliente" ? { hasPhoto: withPhoto.has(m.id) } : {}),
         ...(m.author === "sofi"
           ? {
               basis: basisOf(m.detail, seesCost),
@@ -538,8 +565,14 @@ export async function writeAsCustomer(
   storeId: string,
   conversationId: string,
   input: z.infer<typeof customerMessageInput>,
+  /** La foto que manda «la clienta» de la prueba (JPG, PNG o WebP, ya achicada). */
+  photo: Uint8Array | null = null,
 ): Promise<{ conversation: Awaited<ReturnType<typeof viewIn>>; result: AnswerResult }> {
-  await inStore(sofi.appDb, person, storeId, "configuracion", async (tx) => {
+  const type = photo ? imageType(photo) : null
+  if (photo && (!type || photo.length > MAX_PHOTO_BYTES))
+    throw new StoreError(400, "PHOTO_TYPE", "Manda la foto en JPG, PNG o WebP, de hasta 1,5 MB")
+  if (!input.text && !photo) throw new StoreError(400, "VALIDATION_ERROR", "Escribe el mensaje")
+  const messageId = await inStore(sofi.appDb, person, storeId, "configuracion", async (tx) => {
     if (!z.uuid().safeParse(conversationId).success)
       throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
     const [conv] = await tx
@@ -550,28 +583,71 @@ export async function writeAsCustomer(
     if (!conv) throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
     if (conv.channel !== "prueba")
       throw new StoreError(409, "NOT_A_TEST", "Solo se escribe como cliente en una prueba")
-    await tx.insert(conversationMessage).values({
-      storeId,
-      conversationId,
-      author: "cliente",
-      text: input.text,
-      actorUserId: person.userId,
-      // Desde qué producto escribe y su carrito de la vitrina: datos que Sofi lee, nunca órdenes.
-      detail: {
-        ...(input.desde ? { desde: input.desde } : {}),
-        ...(input.carrito?.length ? { carrito: input.carrito } : {}),
-      },
-    })
+    const [saved] = await tx
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId,
+        author: "cliente",
+        text: input.text || PHOTO_ONLY_TEXT,
+        actorUserId: person.userId,
+        // Desde qué producto escribe y su carrito de la vitrina: datos que Sofi lee, nunca órdenes.
+        detail: {
+          ...(input.desde ? { desde: input.desde } : {}),
+          ...(input.carrito?.length ? { carrito: input.carrito } : {}),
+        },
+      })
+      .returning({ id: conversationMessage.id })
     await tx
       .update(conversation)
       .set({ lastCustomerAt: sql`now()`, updatedAt: sql`now()` })
       .where(eq(conversation.id, conversationId))
+    return saved!.id
   })
+  // La foto la guarda el sistema, como la que llega por WhatsApp (la aplicación solo la lee).
+  if (photo && type)
+    await sofi.lockDb
+      .insert(conversationPhoto)
+      .values({ storeId, messageId, contentType: type, data: Buffer.from(photo) })
   const result = await answer(sofi, storeId, conversationId)
   return {
     conversation: await conversationView(sofi.appDb, person, storeId, conversationId, sofi.storage),
     result,
   }
+}
+
+/** La foto que mandó la clienta con un mensaje (la de una prueba, solo quien prueba a Sofi). */
+export async function customerPhoto(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  conversationId: string,
+  messageId: string,
+) {
+  if (!z.uuid().safeParse(conversationId).success || !z.uuid().safeParse(messageId).success)
+    throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
+  return inStore(appDb, person, storeId, "ventas.atender", async (tx, role) => {
+    const [row] = await tx
+      .select({
+        channel: conversation.channel,
+        contentType: conversationPhoto.contentType,
+        data: conversationPhoto.data,
+      })
+      .from(conversationPhoto)
+      .innerJoin(conversationMessage, eq(conversationMessage.id, conversationPhoto.messageId))
+      .innerJoin(conversation, eq(conversation.id, conversationMessage.conversationId))
+      .where(
+        and(
+          eq(conversationPhoto.storeId, storeId),
+          eq(conversationPhoto.messageId, messageId),
+          eq(conversationMessage.conversationId, conversationId),
+        ),
+      )
+    if (!row) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
+    if (row.channel === "prueba" && !can(role, "configuracion"))
+      throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
+    return { contentType: row.contentType, data: row.data }
+  })
 }
 
 /** «Devolver a Sofi»: la conversación que esperaba a una persona vuelve a ella. */

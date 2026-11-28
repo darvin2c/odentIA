@@ -1,6 +1,8 @@
 import { cn } from "@odentia/ui"
-import { ArrowLeft, SendHorizontal } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
+import { ArrowLeft, ImagePlus, SendHorizontal } from "lucide-react"
 import { type FormEvent, useEffect, useRef, useState } from "react"
+import { api } from "../lib/api"
 import type { ConversationMessage, ConversationView } from "../lib/sofi"
 import { money } from "../lib/tienda"
 import { mediaFor, type Showcase, shownPrice, type TestCart, variantOf } from "../lib/vitrina"
@@ -29,6 +31,8 @@ export interface ChatPhoneProps {
   /** Lo que podría escribir la clienta: toques que mandan el mensaje. */
   quick: string[]
   onSend: (text: string) => void
+  /** La clienta manda una foto («¿Tienen esto?»), con lo que haya escrito. */
+  onSendPhoto?: (photo: File, text: string) => void
   onOpenCart: () => void
   /** No se puede escribir (Sofi sin modelo, o la atiende una persona): por qué. */
   blocked: string | null
@@ -37,6 +41,41 @@ export interface ChatPhoneProps {
    * en una sola fila, para que la conversación tenga casi todo el alto.
    */
   compact?: boolean
+}
+
+/** La foto que mandó la clienta con su mensaje (la de la prueba). */
+function CustomerPhoto({
+  storeId,
+  conversationId,
+  messageId,
+}: {
+  storeId: string
+  conversationId: string
+  messageId: string
+}) {
+  const blob = useQuery({
+    queryKey: ["foto-clienta", storeId, messageId],
+    queryFn: () =>
+      api<Blob>(`/api/tiendas/${storeId}/conversaciones/${conversationId}/fotos/${messageId}`, {
+        as: "blob",
+      }),
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!blob.data) return
+    const next = URL.createObjectURL(blob.data)
+    setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [blob.data])
+  if (blob.isError) return <span className="h">No se pudo abrir la foto</span>
+  return url ? (
+    <img
+      src={url}
+      alt="Foto que mandó la clienta"
+      style={{ maxHeight: 192, maxWidth: "100%", borderRadius: 12, objectFit: "contain" }}
+    />
+  ) : null
 }
 
 function Bubble({
@@ -59,6 +98,9 @@ function Bubble({
   if (message.author === "cliente")
     return (
       <div className="msg me">
+        {message.hasPhoto ? (
+          <CustomerPhoto storeId={storeId} conversationId={view.id} messageId={message.id} />
+        ) : null}
         <span>{message.text}</span>
         <span className="h">{hour(message.createdAt)}</span>
       </div>
@@ -139,6 +181,7 @@ export function ChatPhone(props: ChatPhoneProps) {
   const { view } = props
   const [text, setText] = useState("")
   const body = useRef<HTMLDivElement>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
   const count = (view?.messages.length ?? 0) + (props.pending ? 1 : 0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: baja al llegar un mensaje
   useEffect(() => {
@@ -225,6 +268,34 @@ export function ChatPhone(props: ChatPhoneProps) {
         ) : null}
         {props.blocked ? <p className="dia">{props.blocked}</p> : null}
         <form className="ch-input" onSubmit={submit}>
+          {props.onSendPhoto ? (
+            <>
+              <input
+                ref={photoInput}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ""
+                  if (!file || props.pending || props.blocked) return
+                  props.onSendPhoto?.(file, text.trim())
+                  setText("")
+                }}
+              />
+              <button
+                type="button"
+                className="send"
+                aria-label="Mandar una foto, como clienta"
+                disabled={Boolean(props.pending) || Boolean(props.blocked)}
+                onClick={() => photoInput.current?.click()}
+              >
+                <ImagePlus className="size-5" aria-hidden />
+              </button>
+            </>
+          ) : null}
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}

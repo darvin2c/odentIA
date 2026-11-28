@@ -1,4 +1,7 @@
 import { formatMoney } from "./dinero.js"
+import { percentOffCents } from "./precio-aviso.js"
+
+export { type PriceAlert, priceAlert, promotionAlert } from "./precio-aviso.js"
 
 /**
  * El precio de un pedido (lienzo B, tablero 14), sin base ni red: lo usan «Anotar un pedido» y,
@@ -10,6 +13,10 @@ import { formatMoney } from "./dinero.js"
  * - Lo que se cede sale de un solo margen, el que hay entre el precio sin negociar y el mínimo de
  *   cada línea: el descuento, el envío que pone la tienda y lo que vale un regalo (a su mínimo).
  *   Así lo que entra por cada producto nunca queda bajo su mínimo.
+ * - El mínimo es el piso de lo que se negocia, no de lo que pone la tienda: una promoción, el
+ *   precio por cantidad, el de revendedora o el de una variante pueden quedar bajo él (o bajo el
+ *   costo) y valen así; la ficha solo lo avisa (`priceAlert`, ADR 0207). Entonces ese precio es
+ *   el piso y no se rebaja más.
  * - El envío se rebaja hasta lo que permite su forma de entrega. Si la compra llega al monto de
  *   «gratis desde», es gratis por regla de la tienda y no gasta margen.
  */
@@ -41,7 +48,7 @@ export function autoUnit(
   variant: PricedVariant,
   productQuantity: number,
 ): { cents: number; reason: AutoReason } {
-  const off = (percent: number) => Math.round((variant.listUnitCents * (100 - percent)) / 100)
+  const off = (percent: number) => percentOffCents(variant.listUnitCents, percent)
   const options: { cents: number; reason: AutoReason }[] = [
     { cents: variant.listUnitCents, reason: "lista" },
   ]

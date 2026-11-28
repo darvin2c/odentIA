@@ -96,6 +96,9 @@ export interface ConversationMessage {
   /** El seguimiento o la campaña por la que Sofi lo escribió (`FOLLOW_UPS`). */
   followUp: "pago" | "gracias" | "volvio" | "volver" | CampaignAction | null
   byArgos: boolean
+  /** La clienta mandó una foto con este mensaje (se pide aparte). */
+  hasPhoto?: boolean
+  /** Las fotos de productos que Sofi mandó con su respuesta. */
   /** `costMicros` llega solo a quien ve Reportes. */
   basis?: {
     tools: string[]

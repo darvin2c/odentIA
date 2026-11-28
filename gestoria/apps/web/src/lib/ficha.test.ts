@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { alertText, coveredPrices, floorsOf, priceAlert, promotionAlertOf } from "./aviso-precio"
 import {
   cellKey,
   type Draft,
@@ -267,5 +268,38 @@ describe("deshacer", () => {
     expect(history.undo).toHaveLength(2)
     history = record(history, base, "Nombre", "nombre", 5000)
     expect(history.undo).toHaveLength(3)
+  })
+})
+
+describe("el aviso de un precio bajo el mínimo o el costo, mientras se escribe", () => {
+  it("una promoción mira las variantes que alcanza, con lo del borrador", () => {
+    const draft = draftOf(sheet())
+    const negra = draft.promotions[0]!
+    expect(coveredPrices(draft, sheet(), negra)).toEqual([8900, 8900])
+    expect(coveredPrices(draft, sheet(), { ...negra, scope: null })).toEqual([
+      12900, 12900, 8900, 8900,
+    ])
+    // −10 % a la negra 36 (S/ 89): S/ 80,10, bajo el mínimo de S/ 100.
+    const floors = floorsOf(draft, sheet(), false)
+    expect(promotionAlertOf(draft, sheet(), negra, floors)).toEqual({
+      kind: "minimo",
+      belowCents: 1990,
+      minPriceCents: 10000,
+    })
+  })
+
+  it("bajo el costo solo con costos; sin ellos, el costo no llega ni se deduce", () => {
+    const withCost = sheet({ lastCostCents: 6800 })
+    const draft = draftOf(withCost)
+    expect(priceAlert(6500, floorsOf(draft, withCost, true))?.kind).toBe("costo")
+    expect(priceAlert(6500, floorsOf(draft, withCost, false))?.kind).toBe("minimo")
+    expect(priceAlert(10000, floorsOf(draft, withCost, true))).toBeNull()
+    // En liquidación no hay mínimo.
+    const settled = { ...draft, status: { kind: "liquidacion" } } as Draft
+    expect(priceAlert(9000, floorsOf(settled, withCost, false))).toBeNull()
+    const text = alertText({ kind: "minimo", belowCents: 1100, minPriceCents: 10000 }, "PEN")
+    expect(text.replace(/\s/g, " ")).toBe(
+      "Queda S/ 11 bajo el mínimo (S/ 100): se vende a ese precio y Sofi no rebaja más.",
+    )
   })
 })

@@ -34,7 +34,7 @@ import {
 import type { Person } from "./cuenta.js"
 import { deliveryListOf, pad, storeRow, todayIn, variantPrices } from "./pedidos.js"
 import { can } from "./permisos.js"
-import { autoUnit, floorOf, lowestQuote } from "./precio.js"
+import { autoUnit, floorOf, lowestQuote, priceAlert } from "./precio.js"
 import { templateIn } from "./rubros.js"
 import { lastEntryCost } from "./stock.js"
 import { constraintError, inStore, StoreError } from "./tiendas.js"
@@ -698,6 +698,14 @@ export async function simulatePrice(
        * barra del margen de la ficha. Lo ve también Ventas, que ya ve el mínimo para negociar.
        */
       canCedeCents: (auto.cents - floor) * input.quantity,
+      /**
+       * El precio sin negociar (una promoción, por cantidad, por mayor) bajo el mínimo o bajo el
+       * costo: se cobra así y solo se avisa (`priceAlert`). Bajo el costo, solo con `costos.ver`.
+       */
+      alert: priceAlert(auto.cents, {
+        minPriceCents: row.pricing.clearance ? null : row.pricing.minPriceCents,
+        costCents,
+      }),
       /** Lo que se gana vendiendo en el mínimo, sin el envío; solo con `costos.ver`. */
       floorGainCents: costCents !== null ? (floor - costCents) * input.quantity : null,
       deliveryName,

@@ -930,4 +930,54 @@ describe("el precio de la ficha (dinero)", () => {
     expect(owner.json.lowest).toMatchObject({ totalCents: 9900, deliveryFreeByPolicy: true })
     expect(owner.json.gainCents).toBe(9900 - 6800 - 1000)
   })
+
+  it("lo que pone la tienda bajo el mínimo o el costo se guarda y solo se avisa (ADR 0207, 28 nov)", async () => {
+    const remate = await newProduct("Remate de prueba del aviso", 10000, 9000)
+    const saved = await call("rosa", "POST", `${base}/productos/${remate}/cuadricula`, {
+      rows: null,
+      columns: { name: "Talla", values: [{ value: "38" }] },
+      cells: [{ row: null, column: "38", stock: 2, priceCents: null }],
+      unitCostCents: 7000,
+    })
+    expect(saved.status).toBe(200)
+    // Una promoción bajo el mínimo: se guarda; Sofi vende a ese precio y no rebaja más.
+    const promo = await call("rosa", "PATCH", `${base}/productos/${remate}`, {
+      promotions: [
+        {
+          name: "Remate",
+          percentOff: 20,
+          startsOn: "2020-01-01",
+          endsOn: "2099-12-31",
+          scope: null,
+        },
+      ],
+      quantityPrices: [{ minQuantity: 2, unitPriceCents: 6500 }],
+    })
+    expect(promo.status).toBe(200)
+    const one = await call("rosa", "POST", `${base}/productos/${remate}/simular`, { quantity: 1 })
+    expect(one.json).toMatchObject({
+      autoUnitCents: 8000,
+      reason: "promocion",
+      floorUnitCents: 8000,
+      negotiable: false,
+      alert: { kind: "minimo", belowCents: 1000, minPriceCents: 9000 },
+    })
+    expect(one.json.lowest.totalCents).toBe(8000)
+    // El precio por cantidad bajo el costo: quien ve costos lo ve; Ventas, solo bajo el mínimo.
+    const two = await call("rosa", "POST", `${base}/productos/${remate}/simular`, { quantity: 2 })
+    expect(two.json.alert).toEqual({ kind: "costo", belowCents: 500, costCents: 7000 })
+    const sales = await call("lucia", "POST", `${base}/productos/${remate}/simular`, {
+      quantity: 2,
+    })
+    expect(sales.json.alert).toEqual({ kind: "minimo", belowCents: 2500, minPriceCents: 9000 })
+    expect(sales.json).toMatchObject({ costCents: null, gainCents: null, floorGainCents: null })
+    // El precio propio de una variante bajo el costo también se guarda.
+    const variantPrice = await call("rosa", "POST", `${base}/productos/${remate}/cuadricula`, {
+      rows: null,
+      columns: { name: "Talla", values: [{ value: "38" }] },
+      cells: [{ row: null, column: "38", stock: 2, priceCents: 6000 }],
+    })
+    expect(variantPrice.status).toBe(200)
+    expect(variantPrice.json.product.variants[0].priceCents).toBe(6000)
+  })
 })

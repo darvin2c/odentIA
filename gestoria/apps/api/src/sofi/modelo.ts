@@ -21,7 +21,10 @@ export interface ToolCall {
   function: { name: string; arguments: string }
 }
 
-/** Una parte de un mensaje del usuario: texto o una imagen (la IA de fotos, `ia-fotos.ts`). */
+/**
+ * Una parte de un mensaje del usuario: texto o una imagen (la IA de fotos, `ia-fotos.ts`, y la
+ * captura de un pago, `captura.ts`).
+ */
 export type ContentPart =
   | { type: "text"; text: string }
   | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" } }
@@ -55,6 +58,8 @@ export interface ChatRequest {
   temperature?: number
   /** «auto» por omisión; «none» para que solo escriba. */
   toolChoice?: "auto" | "none"
+  /** Que responda solo un objeto JSON (`response_format` de OpenAI). */
+  json?: boolean
   /** Una respuesta con la forma de un JSON Schema (salida estructurada, `strict`). */
   responseFormat?: {
     type: "json_schema"
@@ -143,6 +148,7 @@ export function openAIModel(options: OpenAIOptions): ChatModel {
           ? { tools: request.tools, tool_choice: request.toolChoice ?? "auto" }
           : {}),
         ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+        ...(request.json ? { response_format: { type: "json_object" } } : {}),
         ...(request.responseFormat ? { response_format: request.responseFormat } : {}),
         reasoning_effort: options.reasoningEffort ?? "none",
       }),

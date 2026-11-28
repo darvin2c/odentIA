@@ -10,6 +10,7 @@ import {
   orderPayment,
   product,
   productLink,
+  productPhoto,
   productQuestion,
   productVariant,
   saleOrder,
@@ -59,6 +60,7 @@ import { chargingPaymentsIn } from "../primeros-pasos.js"
 import { type Balance, balanceIn, balancesIn } from "../saldo.js"
 import { StoreError } from "../tiendas.js"
 import { type SofiProductFacts, sofiFactsIn } from "./ficha.js"
+import { lastReceiptPhotoIn } from "./fotos.js"
 import type { ToolDef } from "./modelo.js"
 import {
   type AgentChoices,
@@ -508,8 +510,16 @@ const SCHEMAS = {
   link_de_pago: z.object({ pedido: z.string().describe("El número del pedido, como «0143»") }),
   anotar_pago: z.object({
     pedido: z.string(),
-    monto: amount.describe("El monto que se ve en la captura"),
+    monto: amount
+      .optional()
+      .describe(
+        "El monto que dijo la clienta o que se ve en la captura. Si no lo dijo, no lo pongas: se anota lo que falta cobrar",
+      ),
     operacion: z.string().max(60).optional().describe("El número de operación de la captura"),
+    con_la_foto: z
+      .boolean()
+      .optional()
+      .describe("true si la clienta mandó la captura en foto (la nota de la tienda lo dice)"),
   }),
   ver_envio: z.object({
     distrito: z
@@ -584,7 +594,7 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
   link_de_pago:
     "Crea el link de pago del pedido (primera forma de cobro). Si la tienda no tiene link, te lo dice.",
   anotar_pago:
-    "Anota la captura de un pago (Yape o transferencia) con el monto y el número de operación. Queda por confirmar: una persona del equipo lo revisa. Nunca lo das por pagado.",
+    "Anota la captura de un pago (Yape o transferencia) con el monto y el número de operación, y con la foto si la mandó. Queda por confirmar: una persona del equipo lo revisa. Nunca lo das por pagado.",
   ver_envio:
     "Lo que cuesta el envío y cuándo llega. A un distrito de Lima o del Callao: su zona, el precio, el día, la franja, si se paga al recibir, cuánto le falta para el envío gratis y qué pasa si no hay nadie para recibir. A una ciudad de provincia: el envío por agencia, con sus agencias, quién paga el flete y lo que hay que pedirle. Con lineas, el precio es el de su compra. Úsala cuando pregunten por el envío o antes de cotizar.",
   ver_pedidos: "Los pedidos de esta conversación, con su estado y su total.",
@@ -1497,12 +1507,36 @@ async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.li
 async function receipt(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.anotar_pago>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const order = await orderOf(tx, ctx, args.pedido)
-    const cents = centsOf(args.monto, ctx.currency)!
-    if (cents < 1) throw new ToolProblem("Escribe el monto que se ve en la captura", "DATOS")
-    await addReceiptIn(tx, ctx.storeId, SOFI_ACTOR, order.id, {
-      amountCents: cents,
-      operation: args.operacion?.trim() || null,
-    })
+    // Sin monto dicho, lo que falta cobrar del pedido (el mismo saldo que ve el equipo).
+    const guessed = args.monto === undefined
+    const cents = guessed
+      ? (await balanceIn(tx, order)).dueCents
+      : centsOf(args.monto!, ctx.currency)!
+    if (cents < 1)
+      throw new ToolProblem(
+        guessed
+          ? "Ese pedido ya no tiene nada por cobrar"
+          : "Escribe el monto que se ve en la captura",
+        "DATOS",
+      )
+    // La captura en foto: la última de la clienta que se vio como un pago, nunca otra imagen.
+    const photo = args.con_la_foto
+      ? await lastReceiptPhotoIn(tx, ctx.storeId, ctx.conversationId)
+      : null
+    if (args.con_la_foto && !photo)
+      throw new ToolProblem(
+        "No hay una foto de la clienta que parezca una captura: anótala sin foto o pídele la captura",
+        "SIN_FOTO",
+      )
+    await addReceiptIn(
+      tx,
+      ctx.storeId,
+      SOFI_ACTOR,
+      order.id,
+      { amountCents: cents, operation: args.operacion?.trim() || null },
+      photo ? photo.data : null,
+      photo ? photo.contentType : null,
+    )
     ctx.trace.amounts.add(cents)
     ctx.trace.amounts.add(order.totalCents)
     // Si pagó una parte (un adelanto), lo que falta sale del mismo saldo que ve el equipo.
@@ -1514,6 +1548,13 @@ async function receipt(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.anotar
       estado: stateWords({ state: "por_confirmar", paymentCollection: order.paymentCollection }),
       monto_anotado: formatMoney(cents, ctx.currency),
       total_del_pedido: formatMoney(order.totalCents, ctx.currency),
+      ...(photo ? { con_la_foto: true } : {}),
+      ...(guessed
+        ? {
+            sin_monto:
+              "No dijo el monto: anotaste lo que falta cobrar. Díselo, y que una persona lo revisa",
+          }
+        : {}),
       ...(dueCents > 0
         ? {
             falta_pagar: formatMoney(dueCents, ctx.currency),

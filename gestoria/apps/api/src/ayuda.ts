@@ -312,6 +312,14 @@ export const HELP_SCREENS = {
       "Las formas de entrega (reparto, recojo en tienda o agencia), su precio por zona, cuándo llega y desde qué compra es gratis.",
     terms: ["entregas", "envío", "delivery", "zonas", "agencia", "recojo", "costo de envío"],
   },
+  integraciones: {
+    label: "Integraciones",
+    path: "/configuracion/integraciones",
+    opens: "configuracion",
+    purpose:
+      "El WhatsApp de la tienda: conectar su número para que lo que escriben las clientas llegue a gestorIA y Sofi responda por WhatsApp.",
+    terms: ["integraciones", "WhatsApp", "número", "conectar", "Meta", "chats"],
+  },
   avisos: {
     label: "Avisos al celular",
     path: "/configuracion/avisos",
@@ -406,6 +414,17 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "sofi",
       },
       {
+        id: "sofi-foto-de-la-clienta",
+        q: "¿Qué hace Sofi si la clienta le manda una foto?",
+        a: [
+          "Si es la foto de un producto que quiere comprar, gestorIA busca en tu catálogo el que más se parece, por su nombre, su categoría y sus colores. Sofi le muestra ese producto con su foto y su precio y le pregunta si es ese: nunca arma un pedido por la foto, la clienta confirma el producto, la talla y el color. Si no la reconoce en tu catálogo, Sofi le pregunta qué producto busca o pasa la conversación a alguien del equipo: nunca le dice que no lo tienes.",
+          "Si es la captura de un pago y tiene un pedido por pagar, Sofi la anota en ese pedido con la imagen, para que alguien del equipo la confirme. Si la clienta no dijo el monto, anota lo que falta cobrar y se lo dice.",
+          "Lo pruebas en «Probar a Sofi» con el botón de la foto. Para que reconozca productos, tus productos necesitan un nombre claro y, si tienen, sus colores.",
+        ],
+        needs: "configuracion",
+        screen: "sofi",
+      },
+      {
         id: "sofi-confirma-pagos",
         q: "¿Sofi confirma pagos?",
         a: [
@@ -457,6 +476,27 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Porque llegó la captura de un pago y falta que alguien la revise. Ábrelo desde Inicio con «Ver y confirmar», o desde el filtro «Pago por confirmar» de Pedidos, mira la captura y revisa la cuenta de la tienda.",
           "Si el pago está, «Confirmar pago». Si no, «No coincide» con su motivo: el pedido vuelve a «Por pagar» y el motivo queda escrito en el pedido.",
+        ],
+        needs: "pagos.confirmar",
+        screen: "pedidos",
+      },
+      {
+        id: "captura-se-ve-distinto",
+        q: "¿Qué quiere decir «En la captura se ve distinto»?",
+        a: [
+          "Al anotar una captura con su imagen, gestorIA la lee y te avisa si algo no cuadra con lo anotado: el monto, que vaya al titular de tu medio de pago, la fecha, o que no parezca un pago hecho. Si no se ve nada distinto, también lo dice.",
+          "Es un aviso, no una confirmación: gestorIA no mira la cuenta de la tienda, y una captura se puede falsificar. El pago se confirma solo cuando está en la cuenta. Si se lee mal o no se puede leer, dice «No se pudo revisar la captura: mírala tú».",
+          "Si la misma imagen o el mismo número de operación ya se anotaron en otro pedido, también se avisa, con el número de ese pedido.",
+        ],
+        needs: "pagos.confirmar",
+        screen: "pedidos",
+      },
+      {
+        id: "corregir-lo-anotado",
+        q: "¿Cómo corrijo el monto que anoté mal?",
+        a: [
+          "En el pago por confirmar, «Corregir lo anotado»: cambia el monto o el número de operación y «Guardar». El pago sigue por confirmar, a la clienta no le llega ningún aviso y en la historia del pedido queda lo de antes.",
+          "Lo corrige quien confirma pagos. Un pago ya confirmado no se corrige: se deshace la confirmación primero.",
         ],
         needs: "pagos.confirmar",
         screen: "pedidos",
@@ -855,9 +895,10 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "precio-minimo",
         q: "¿Cómo dejo que Sofi negocie el precio?",
         a: [
-          "En la ficha, «Precio y ofertas de Sofi»: pon el «Mínimo». Sofi nunca baja de ahí y lo que cede queda escrito en el pedido. Sin mínimo, ese producto no se negocia.",
+          "En la ficha, «Precio y ofertas de Sofi»: pon el «Mínimo». Es el piso de lo que negocia Sofi: su oferta nunca queda por debajo y lo que cede queda escrito en el pedido. Sin mínimo, ese producto no se negocia.",
           "En «Lo que Sofi puede ofrecer» eliges qué puede dar de este producto: envío gratis, unos soles, precio en la 2.ª unidad o un regalo. Sofi primero dice el precio completo y lo bueno del producto, y ofrece algo solo si después el cliente duda: dice que está caro, que lo va a pensar, que en otra tienda está más barato o pide rebaja. A quien solo pregunta el precio no le rebaja ni le regala el envío. Ofrece una sola vez, con como mucho la mitad de lo que hay entre tu precio y tu mínimo, sin mejorarlo si el cliente insiste, y siempre a cambio de pagar dentro de 24 horas, con la hora exacta. Con pago al recibir no hay rebaja.",
           "En «Precio por cantidad y promociones» van el precio por cantidad, el de revendedora («Por mayor») y las promociones con fecha, de todo el producto, de un color o de una talla. No se suman: a cada variante le toca la mejor.",
+          "Esos precios, y el de una variante en «Variantes», los pones tú y pueden quedar bajo el mínimo: la ficha lo avisa en su fila y se guarda igual. A ese precio vende Sofi, sin rebajar más. Quien ve los costos también ve el aviso si queda bajo el costo.",
         ],
         needs: "configuracion",
         screen: "producto",
@@ -866,7 +907,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "margen",
         q: "¿Cuánto gano con cada producto?",
         a: [
-          "En «Precio y ofertas de Sofi», con el costo (de lo último que entró de cada variante, el más alto), la barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
+          "En «Precio y ofertas de Sofi», con el costo (de lo último que entró de cada variante, el más alto), la barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
           "Lo que ganas en el peor caso, con el envío que pone la tienda, lo dice «Probar cuánto cobraría Sofi».",
         ],
         needs: "costos.ver",
@@ -1063,6 +1104,17 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         ],
         needs: "configuracion",
         screen: "pagos",
+      },
+      {
+        id: "whatsapp",
+        q: "¿Cómo conecto el WhatsApp de mi tienda?",
+        a: [
+          "En Configuración, en Integraciones, «Conectar mi WhatsApp». Copias tres datos de «WhatsApp › Configuración de la API» en la aplicación gestorIA de Meta: el identificador del número, el de la cuenta de WhatsApp Business y la clave de acceso. gestorIA los revisa con Meta antes de guardarlos y la clave no se vuelve a mostrar. La clave de prueba de Meta vence en un día: después, «Cambiar los datos» y pegas otra.",
+          "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Las fotos que mandan se guardan con su mensaje. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después WhatsApp pide una plantilla aprobada, que gestorIA todavía no envía, y en Integraciones ves cuántos mensajes no salieron por eso.",
+          "«Desconectar» deja de recibir y de responder por WhatsApp; las conversaciones que ya llegaron se quedan y tu número no cambia en Meta.",
+        ],
+        needs: "configuracion",
+        screen: "integraciones",
       },
       {
         id: "avisos-al-celular",
