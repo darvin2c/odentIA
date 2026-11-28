@@ -50,7 +50,7 @@ test("el Dueño ve las cuatro pestañas de Argos y pausa una campaña", async ({
 
   await tabs.getByRole("tab", { name: /^Lo que hará/ }).click()
   await expect(page).toHaveURL(`${ARGOS}?vista=hara`)
-  await expect(page.getByText("Venta estimada")).toBeVisible()
+  await expect(page.getByText("Venta estimada", { exact: true })).toBeVisible()
   await shot(page, "argos-lo-que-hara")
 
   await tabs.getByRole("tab", { name: "Campañas" }).click()

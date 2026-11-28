@@ -294,7 +294,9 @@ function Bubble({
     >
       {template !== undefined ? (
         <span className="px-1 text-[11px] font-semibold text-muted-foreground">
-          {template ? `Plantilla «${template}» · promoción` : "Dentro de las 24 h · sin plantilla"}
+          {template
+            ? `Con plantilla de Meta · ${template === "sofi_carrito" ? "aviso de su pedido" : "promoción"}`
+            : "Dentro de las 24 h · sin plantilla"}
         </span>
       ) : null}
       <div className="break-words rounded-2xl rounded-br-md border border-agent-border bg-agent-soft px-3.5 py-2.5 text-sm leading-relaxed">
@@ -1350,7 +1352,7 @@ function RulesTab({ view }: { view: ArgosView }) {
               value={usedMinor}
               total={r.budget.totalCents}
               valueText={`${moneyMicros(r.budget.usedMicros, cur)} de ${money(r.budget.totalCents, cur)}`}
-              description={`Hoy suma ${moneyMicros(r.budget.plannedMicros, cur)}. Al llegar al tope, lo que cobra Meta espera tu sí y lo que no cuesta sigue saliendo.`}
+              description={`Salió ${moneyMicros(r.budget.spentMicros, cur)} y está «Reservado» ${moneyMicros(r.budget.reservedMicros, cur)}: lo escrito que espera salir (si vence sin salir, se libera). Hoy suma ${moneyMicros(r.budget.plannedMicros, cur)}. Al llegar al tope, lo que cobra Meta espera tu sí y lo que no cuesta sigue saliendo.${r.budget.unknownCost > 0 ? ` ${r.budget.unknownCost === 1 ? "Un mensaje va" : `${r.budget.unknownCost} mensajes van`} sin tarifa de Meta: no se suman.` : ""}`}
               warnAt={0.8}
               alarmAt={0.95}
             />

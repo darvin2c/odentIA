@@ -138,7 +138,14 @@ export interface ArgosRules {
     baseCents: number
     extraCents: number
     totalCents: number
+    /** Lo usado: lo que salió más lo reservado. */
     usedMicros: number
+    /** Lo que salió este mes. */
+    spentMicros: number
+    /** Lo escrito que espera salir y no venció; si vence sin salir, se libera. */
+    reservedMicros: number
+    /** Lo que salió o está reservado sin tarifa: no suma porque no se sabe. */
+    unknownCost: number
     plannedMicros: number
   }
   hours: { fromHour: number; untilHour: number; days: number[] }

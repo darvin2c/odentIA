@@ -57,6 +57,7 @@ import { z } from "zod"
 import { HelpMenuItem, StoreHelpButton } from "./ayuda"
 import type { Team } from "./equipo"
 import { ApiError, api, type Me, type MyStore, type MySupportState, ROLES } from "./lib/api"
+import { ARGOS_KEY, type ArgosView } from "./lib/argos"
 import { device } from "./lib/avisos"
 import { configEntryFor } from "./lib/configuracion"
 import { accountToken, authClient, forgetToken, forgetUser } from "./lib/cuenta"
@@ -293,8 +294,17 @@ export function Shell({
     enabled: canDispatch,
     refetchInterval: 120_000,
   })
+  // Lo que espera el sí de quien decide: el número de Argos en el menú (la misma consulta que su
+  // pantalla, así no se pide dos veces).
+  const decides = store?.permissions.includes("argos.decidir") ?? false
+  const argos = useQuery({
+    queryKey: ARGOS_KEY(store?.id ?? ""),
+    queryFn: () => api<ArgosView>(`/api/tiendas/${store?.id}/argos`),
+    enabled: decides,
+    refetchInterval: 300_000,
+  })
   const items: AppShellNavEntry[] = store
-    ? storeSections(store, dispatch.data?.missed ?? 0)
+    ? storeSections(store, dispatch.data?.missed ?? 0, argos.data?.waiting.length ?? 0)
     : [{ label: "Tus tiendas", to: "/", icon: Store }]
   // `tienda` deja en la cuenta el enlace para volver a esta tienda, como «Mi perfil» de la
   // clínica; vacía, fuera de una tienda, olvida la de antes. Ya en la cuenta, se conserva.
@@ -633,9 +643,9 @@ export function useStoreContext() {
  * primero y Despachos antes de Pedidos, y en «Gestión» lo que se mira de la tienda, con Caja. Solo
  * lo que ya existe: la Bandeja se suma cuando llegue su pantalla, en su lugar. Configuración y
  * Ayuda van al pie (`storeFooter`). El número de Despachos es lo que no se entregó y todavía no
- * sale.
+ * sale; el de Argos, lo que espera el sí de quien decide.
  */
-function storeSections(store: MyStore, missed: number): AppShellNavEntry[] {
+function storeSections(store: MyStore, missed: number, argosWaiting: number): AppShellNavEntry[] {
   const id = store.id
   // Soporte de gestorIA solo mira: sin pedidos, clientas ni conversaciones (`ventas.atender`).
   const attends = store.permissions.includes("ventas.atender")
@@ -677,7 +687,20 @@ function storeSections(store: MyStore, missed: number): AppShellNavEntry[] {
           ? [
               { label: "Reportes", to: `/tiendas/${id}/reportes`, icon: ChartColumn },
               // Argos (ADR 0240): sus campañas, lo que hará y sus reglas.
-              { label: "Argos", to: `/tiendas/${id}/argos`, icon: Megaphone },
+              {
+                label: "Argos",
+                to: `/tiendas/${id}/argos`,
+                icon: Megaphone,
+                ...(argosWaiting > 0
+                  ? {
+                      badge: argosWaiting,
+                      badgeLabel:
+                        argosWaiting === 1
+                          ? "1 encargo espera tu sí"
+                          : `${argosWaiting} encargos esperan tu sí`,
+                    }
+                  : {}),
+              },
             ]
           : []),
       ],

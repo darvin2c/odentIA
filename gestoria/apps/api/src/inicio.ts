@@ -97,10 +97,11 @@ export type ToDoItem =
     }
 
 /**
- * Lo que espera de otras pantallas, que todavía no existen: no se dibuja hasta que lleguen.
- * - `chats`: las conversaciones que esperan a una persona («Abrir Bandeja», con la Bandeja).
- * - `argos`: «N campañas esperan tu sí» y «El presupuesto de Meta llegó a su tope» («Abrir Argos»,
- *   con la pantalla de Argos), solo para quien decide (`argos.decidir`); null para los demás.
+ * Lo que viene de otras pantallas.
+ * - `chats`: las conversaciones que esperan a una persona («Abrir Bandeja»); la Bandeja todavía no
+ *   existe, así que no se dibuja hasta que llegue.
+ * - `argos`: «N campañas esperan tu sí» y «El presupuesto de Meta llegó a su tope» («Abrir
+ *   Argos»), solo para quien decide (`argos.decidir`); null para los demás.
  */
 export interface WaitingElsewhere {
   chats: { conversationId: string; customer: string | null; reason: string | null; at: Date }[]
