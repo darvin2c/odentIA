@@ -416,6 +416,8 @@ export interface SofiToolContext {
   offerDeadline: Date
   /** Dónde están las fotos y los videos (ADR 0236); sin él, elige la foto y no la firma. */
   storage?: Storage | null
+  /** El bucket de las clientas (ADR 0246): la captura que anota sale de ahí y va ahí. */
+  attachments?: Storage | null
   /** Lo que la conversación tiene para negociar (`bargainOf`). */
   bargain: Bargain
   /** Lo que eligió la tienda (`options.ts`). */
@@ -1520,9 +1522,10 @@ async function receipt(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.anotar
         "DATOS",
       )
     // La captura en foto: la última de la clienta que se vio como un pago, nunca otra imagen.
-    const photo = args.con_la_foto
-      ? await lastReceiptPhotoIn(tx, ctx.storeId, ctx.conversationId)
-      : null
+    const photo =
+      args.con_la_foto && ctx.attachments
+        ? await lastReceiptPhotoIn(tx, ctx.attachments, ctx.storeId, ctx.conversationId)
+        : null
     if (args.con_la_foto && !photo)
       throw new ToolProblem(
         "No hay una foto de la clienta que parezca una captura: anótala sin foto o pídele la captura",
@@ -1534,8 +1537,9 @@ async function receipt(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.anotar
       SOFI_ACTOR,
       order.id,
       { amountCents: cents, operation: args.operacion?.trim() || null },
-      photo ? photo.data : null,
-      photo ? photo.contentType : null,
+      photo && ctx.attachments
+        ? { files: ctx.attachments, bytes: photo.data, type: photo.contentType }
+        : null,
     )
     ctx.trace.amounts.add(cents)
     ctx.trace.amounts.add(order.totalCents)

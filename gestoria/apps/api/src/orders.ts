@@ -32,6 +32,7 @@ import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne, sql } from "d
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { agentName, isAgent, SOFI_ACTOR } from "./agent.js"
+import { paymentOwnerOf } from "./attachments.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./balance.js"
 import { imageType, sellsWithoutStock, wholesaleOf } from "./catalog.js"
 import {
@@ -45,6 +46,9 @@ import {
 } from "./couriers.js"
 import { customerForOrderIn, shownCustomerId } from "./customers.js"
 import { deliveryPriceOf, freeFromOf, payOnDeliveryOf } from "./delivery.js"
+import { type Storage, sha256Of, storedBytes } from "./files.js"
+import { paymentReceiptKey } from "./keys.js"
+import { MediaOff } from "./media.js"
 import { formatMoney } from "./money.js"
 import {
   chargesOrders,
@@ -1188,7 +1192,7 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
       methodName: orderPayment.methodName,
       methodType: orderPayment.methodType,
       operation: orderPayment.operation,
-      hasPhoto: sql<boolean>`${orderPayment.photo} is not null`,
+      hasPhoto: sql<boolean>`${orderPayment.photoType} is not null`,
       note: orderPayment.note,
       createdAt: orderPayment.createdAt,
       createdBy: orderPayment.createdBy,
@@ -1595,23 +1599,59 @@ async function methodFor(
  */
 export async function addReceipt(
   appDb: Db,
+  files: Storage | null | undefined,
   person: Person,
   storeId: string,
   orderId: string,
   input: ReceiptData,
   photo: Uint8Array | null,
 ) {
-  let photoType = null
+  let receipt: ReceiptPhoto | null = null
   if (photo) {
     if (photo.length > MAX_PHOTO_BYTES)
       throw new StoreError(400, "PHOTO_TOO_LARGE", "La captura pesa demasiado. Prueba con otra.")
-    photoType = imageType(photo)
-    if (!photoType) throw new StoreError(400, "PHOTO_TYPE", "Sube la captura en JPG, PNG o WebP")
+    const type = imageType(photo)
+    if (!type) throw new StoreError(400, "PHOTO_TYPE", "Sube la captura en JPG, PNG o WebP")
+    // La captura va al bucket de las clientas (ADR 0246): sin él no se sube y la app lo dice.
+    if (!files) throw new MediaOff()
+    receipt = { files, bytes: photo, type }
   }
   return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
-    await addReceiptIn(tx, storeId, person.userId, orderId, input, photo, photoType)
+    await addReceiptIn(tx, storeId, person.userId, orderId, input, receipt)
     return orderDetailIn(tx, storeId, orderId)
   })
+}
+
+/** La imagen de un pago y el bucket de las clientas donde se guarda. */
+export type ReceiptPhoto = { files: Storage; bytes: Uint8Array; type: PhotoType }
+
+/**
+ * Guarda la imagen de un pago en el bucket de las clientas, en la carpeta de la clienta del
+ * pedido (`keys.ts`), y da lo que lleva su fila: la clave, el tipo y la huella. Lo llama quien
+ * ya miró el permiso, dentro de la transacción del pedido; si la fila no se guarda, se borra.
+ */
+async function storeReceipt(
+  order: {
+    id: string
+    storeId: string
+    customerId: string | null
+    conversationId: string | null
+    test: boolean
+  },
+  paymentId: string,
+  photo: ReceiptPhoto,
+) {
+  const key = paymentReceiptKey(
+    order.storeId,
+    paymentOwnerOf(order),
+    paymentId,
+    crypto.randomUUID(),
+  )
+  await photo.files.put(key, photo.bytes, photo.type)
+  return {
+    row: { photoKey: key, photoType: photo.type, photoSha256: sha256Of(photo.bytes) },
+    undo: () => photo.files.remove(key).catch(() => undefined),
+  }
 }
 
 /** Lo que se anota de una captura: el monto, el número de operación y, si se elige, su medio. */
@@ -1632,8 +1672,7 @@ export async function addReceiptIn(
   actorUserId: string,
   orderId: string,
   input: ReceiptData,
-  photo: Uint8Array | null = null,
-  photoType: (typeof orderPayment.$inferInsert)["photoType"] = null,
+  photo: ReceiptPhoto | null = null,
 ) {
   const order = await lockOrder(tx, storeId, orderId)
   if (order.state === "anulado") throw stateError(order)
@@ -1648,18 +1687,25 @@ export async function addReceiptIn(
     )
   const { currency } = await storeRow(tx, storeId)
   const method = await methodFor(tx, storeId, order, "comprobante", input.methodId ?? null)
-  await tx.insert(orderPayment).values({
-    storeId,
-    orderId,
-    kind: "comprobante",
-    status: "por_confirmar",
-    amountCents: input.amountCents,
-    ...method,
-    operation: input.operation,
-    photoType,
-    photo: photo ? Buffer.from(photo) : null,
-    createdBy: actorUserId,
-  })
+  const id = crypto.randomUUID()
+  const stored = photo ? await storeReceipt(order, id, photo) : null
+  try {
+    await tx.insert(orderPayment).values({
+      id,
+      storeId,
+      orderId,
+      kind: "comprobante",
+      status: "por_confirmar",
+      amountCents: input.amountCents,
+      ...method,
+      operation: input.operation,
+      ...stored?.row,
+      createdBy: actorUserId,
+    })
+  } catch (error) {
+    await stored?.undo()
+    throw error
+  }
   if (order.state === "por_pagar") await setState(tx, order, "por_confirmar")
   await logEvent(tx, storeId, orderId, actorUserId, "comprobante", {
     monto: input.amountCents,
@@ -1988,7 +2034,10 @@ export async function markDelivered(
   orderId: string,
   input: z.infer<typeof deliverInput>,
   voucher: { photo: Uint8Array; type: PhotoType } | null = null,
+  files: Storage | null = null,
 ) {
+  // La foto del voucher va al bucket de las clientas (ADR 0246): sin él no se sube.
+  if (voucher && !files) throw new MediaOff()
   return inStore(appDb, person, storeId, "entregas", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
@@ -2035,22 +2084,32 @@ export async function markDelivered(
         )
       : -1
     const now = new Date()
-    for (const [i, one] of door.entries())
-      await tx.insert(orderPayment).values({
-        storeId,
-        orderId,
-        kind: "al_recibir",
-        status: "confirmado",
-        amountCents: one.amountCents,
-        ...methods[i]!,
-        courierId: order.courierId,
-        ...(i === withPhoto && voucher
-          ? { photo: Buffer.from(voucher.photo), photoType: voucher.type }
-          : {}),
-        createdBy: person.userId,
-        reviewedBy: person.userId,
-        reviewedAt: now,
-      })
+    for (const [i, one] of door.entries()) {
+      const id = crypto.randomUUID()
+      const stored =
+        i === withPhoto && voucher && files
+          ? await storeReceipt(order, id, { files, bytes: voucher.photo, type: voucher.type })
+          : null
+      try {
+        await tx.insert(orderPayment).values({
+          id,
+          storeId,
+          orderId,
+          kind: "al_recibir",
+          status: "confirmado",
+          amountCents: one.amountCents,
+          ...methods[i]!,
+          courierId: order.courierId,
+          ...stored?.row,
+          createdBy: person.userId,
+          reviewedBy: person.userId,
+          reviewedAt: now,
+        })
+      } catch (error) {
+        await stored?.undo()
+        throw error
+      }
+    }
     await mustSale(tx, order, person.userId)
     const back = await takeBack(tx, order, person.userId)
     await setState(tx, order, "entregado")
@@ -2714,9 +2773,13 @@ export async function cancelOrderIn(
   if (options.notify ?? true) await notifyCustomer(tx, order, actorUserId, currency, "anulado")
 }
 
-/** La captura de un pago, con la sesión (no es pública). */
+/**
+ * La captura de un pago, con la sesión (no es pública): la sirve el servidor a quien atiende ese
+ * pedido, desde el bucket de las clientas (nunca un enlace firmado) o, si no se mudó, de la base.
+ */
 export async function receiptPhoto(
   appDb: Db,
+  files: Storage | null | undefined,
   person: Person,
   storeId: string,
   orderId: string,
@@ -2725,9 +2788,13 @@ export async function receiptPhoto(
   uuidOr404(orderId)
   if (!z.uuid().safeParse(paymentId).success)
     throw new StoreError(404, "NOT_FOUND", "Esa captura ya no está")
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
-    const [row] = await tx
-      .select({ contentType: orderPayment.photoType, content: orderPayment.photo })
+  const row = await inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+    const [found] = await tx
+      .select({
+        contentType: orderPayment.photoType,
+        bytes: orderPayment.photo,
+        objectKey: orderPayment.photoKey,
+      })
       .from(orderPayment)
       .where(
         and(
@@ -2736,10 +2803,12 @@ export async function receiptPhoto(
           eq(orderPayment.storeId, storeId),
         ),
       )
-    if (!row?.content || !row.contentType)
-      throw new StoreError(404, "NOT_FOUND", "Esa captura ya no está")
-    return { contentType: row.contentType, content: row.content }
+    return found
   })
+  const content = row?.contentType ? await storedBytes(files, row) : null
+  if (!row?.contentType || !content)
+    throw new StoreError(404, "NOT_FOUND", "Esa captura ya no está")
+  return { contentType: row.contentType, content }
 }
 
 /* ------------------------------------------------------------------- el link de pago */

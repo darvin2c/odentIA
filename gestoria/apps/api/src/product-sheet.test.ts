@@ -723,8 +723,8 @@ describe("el precio de la ficha (dinero)", () => {
     })
     expect(promo.status).toBe(200)
     expect(promo.json.product.promotions[0].scope).toEqual({ optionIndex: 0, optionValue: "negra" })
-    const negra = await quoteOf([{ variantId: variant("negra,38"), quantity: 1 }])
-    expect(negra.json.quote.lines[0].autoUnitCents).toBe(9030)
+    const black = await quoteOf([{ variantId: variant("negra,38"), quantity: 1 }])
+    expect(black.json.quote.lines[0].autoUnitCents).toBe(9030)
     const blanca39 = await quoteOf([{ variantId: variant("blanca,39"), quantity: 1 }])
     expect(blanca39.json.quote.lines[0].autoUnitCents).toBe(11610)
     // La negra 39 tiene las dos: va la mejor, sin sumar.

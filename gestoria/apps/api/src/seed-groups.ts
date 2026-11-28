@@ -161,6 +161,7 @@ async function seedHistory(tx: Db, storeId: string) {
     if (!paymentId) {
       const detail = await addReceipt(
         tx,
+        null,
         lucia,
         storeId,
         orderId,

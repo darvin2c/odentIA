@@ -14,8 +14,11 @@ import {
   storeDeliveryMethod,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, eq } from "drizzle-orm"
+import { and, desc, eq } from "drizzle-orm"
+import sharp from "sharp"
 import { ARGOS_ACTOR, SOFI_ACTOR } from "./agent.js"
+import { saveMessagePhoto } from "./attachments.js"
+import type { Buckets } from "./files.js"
 import { addReceiptIn, createOrderIn, orderInput } from "./orders.js"
 import { questionKey } from "./sofi/knowledge.js"
 
@@ -25,12 +28,17 @@ import { questionKey } from "./sofi/knowledge.js"
  * captura por confirmar, un pedido por pagar, una talla agotada que pidieron y un reclamo que
  * espera a una persona) y lo que Argos le encargó a Sofi. Solo para desarrollo y demostraciones,
  * como el resto de `seed.ts`. Se agrega una vez: si la tienda ya tiene conversaciones, no
- * las toca.
+ * las toca. Con los buckets (ADR 0246), la captura de Valeria va como foto en su mensaje y en su
+ * pago, en la carpeta de su ficha del bucket de las clientas.
  */
 
 const HOUR = 3_600_000
 
-export async function seedDemoSofi(tx: Db, storeId: string): Promise<void> {
+export async function seedDemoSofi(
+  tx: Db,
+  storeId: string,
+  files: Buckets | null = null,
+): Promise<void> {
   const [any] = await tx
     .select({ id: conversation.id })
     .from(conversation)
@@ -183,10 +191,36 @@ export async function seedDemoSofi(tx: Db, storeId: string): Promise<void> {
     },
     2,
   )
-  await addReceiptIn(tx, storeId, SOFI_ACTOR, valeriaOrder.id, {
-    amountCents: 12000,
-    operation: "55667788",
-  })
+  // La captura de Yape que mandó: la foto en su mensaje (ya con su ficha, por el pedido) y la
+  // misma imagen en el pago, como la anota Sofi con `con_la_foto`.
+  const capture = files ? await demoReceiptJpeg() : null
+  if (files && capture) {
+    const [paid] = await tx
+      .select({ id: conversationMessage.id })
+      .from(conversationMessage)
+      .where(
+        and(
+          eq(conversationMessage.conversationId, valeria),
+          eq(conversationMessage.author, "cliente"),
+        ),
+      )
+      .orderBy(desc(conversationMessage.seq))
+      .limit(1)
+    await saveMessagePhoto(tx, files.attachments, {
+      storeId,
+      messageId: paid!.id,
+      type: "image/jpeg",
+      bytes: capture,
+    })
+  }
+  await addReceiptIn(
+    tx,
+    storeId,
+    SOFI_ACTOR,
+    valeriaOrder.id,
+    { amountCents: 12000, operation: "55667788" },
+    files && capture ? { files: files.attachments, bytes: capture, type: "image/jpeg" } : null,
+  )
 
   // Jorge: armó su pedido por Instagram hace 5 horas y no pagó. Argos le pidió a Sofi recordarle.
   const jorge = await talk("instagram", "Jorge Salinas", 5, [
@@ -352,4 +386,24 @@ export async function seedDemoSofiKnows(tx: Db, storeId: string): Promise<void> 
       createdAt: new Date(at + 60_000),
     })
   }
+}
+
+/**
+ * Una captura de Yape de ejemplo, hecha aquí (no se guardan imágenes en el repositorio): el monto,
+ * a quién y el número de operación del pago de Valeria. Se ve como una captura; no es un pago.
+ */
+export async function demoReceiptJpeg(): Promise<Uint8Array> {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="960" viewBox="0 0 540 960">
+  <rect width="540" height="960" fill="#742284"/>
+  <rect x="40" y="200" width="460" height="560" rx="28" fill="#ffffff"/>
+  <circle cx="270" cy="200" r="56" fill="#10b981"/>
+  <path d="M243 200 l18 18 l36 -38" stroke="#ffffff" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="270" y="320" font-family="Arial, sans-serif" font-size="30" fill="#374151" text-anchor="middle">¡Yapeaste!</text>
+  <text x="270" y="410" font-family="Arial, sans-serif" font-size="72" font-weight="700" fill="#111827" text-anchor="middle">S/ 120</text>
+  <text x="270" y="480" font-family="Arial, sans-serif" font-size="28" fill="#374151" text-anchor="middle">Rosa Quispe</text>
+  <text x="270" y="560" font-family="Arial, sans-serif" font-size="22" fill="#6b7280" text-anchor="middle">Nro. de operación</text>
+  <text x="270" y="600" font-family="Arial, sans-serif" font-size="30" fill="#111827" text-anchor="middle">55667788</text>
+  <text x="270" y="690" font-family="Arial, sans-serif" font-size="20" fill="#9ca3af" text-anchor="middle">Ejemplo de la demo · no es un pago</text>
+</svg>`
+  return new Uint8Array(await sharp(Buffer.from(svg)).jpeg({ quality: 82 }).toBuffer())
 }

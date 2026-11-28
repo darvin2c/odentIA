@@ -22,6 +22,7 @@ import {
   storePaymentMethod,
 } from "@gestoria/db"
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
+import { type Storage, storedBytes } from "./files.js"
 import type { ChatModel, Usage } from "./sofi/model.js"
 import { addDays, dayIn } from "./time.js"
 
@@ -184,8 +185,16 @@ const GIVE_UP_MS = 10 * 60_000
 export async function checkReceipts(
   ownerDb: Db,
   reader: ReceiptReader | null,
-  now = new Date(),
-  limit = 20,
+  {
+    files = null,
+    now = new Date(),
+    limit = 20,
+  }: {
+    /** El bucket de las clientas, de donde se lee la captura (ADR 0246). */
+    files?: Storage | null
+    now?: Date
+    limit?: number
+  } = {},
 ) {
   const waiting = await ownerDb
     .select({
@@ -194,6 +203,7 @@ export async function checkReceipts(
       methodName: orderPayment.methodName,
       methodType: orderPayment.methodType,
       photo: orderPayment.photo,
+      photoKey: orderPayment.photoKey,
       photoType: orderPayment.photoType,
       createdAt: orderPayment.createdAt,
     })
@@ -203,7 +213,7 @@ export async function checkReceipts(
       and(
         eq(orderPayment.kind, "comprobante"),
         eq(orderPayment.status, "por_confirmar"),
-        isNotNull(orderPayment.photo),
+        isNotNull(orderPayment.photoType),
         isNull(orderPaymentCheck.id),
       ),
     )
@@ -212,7 +222,7 @@ export async function checkReceipts(
   let read = 0
   let failed = 0
   for (const payment of waiting) {
-    if (!payment.photo || !payment.photoType) continue
+    if (!payment.photoType) continue
     // Lo de hace más de una semana que nadie revisó no se lee ahora: queda «no se pudo revisar»,
     // nunca «revisando» para siempre.
     if (!reader || now.getTime() - payment.createdAt.getTime() > OLD_MS) {
@@ -221,7 +231,9 @@ export async function checkReceipts(
       continue
     }
     try {
-      const seen = await reader.read({ type: payment.photoType, bytes: payment.photo })
+      const bytes = await storedBytes(files, { objectKey: payment.photoKey, bytes: payment.photo })
+      if (!bytes) throw new Error("la captura no está en el almacenamiento")
+      const seen = await reader.read({ type: payment.photoType, bytes })
       const [method] = await ownerDb
         .select({ holder: storePaymentMethod.holder })
         .from(storePaymentMethod)
@@ -298,7 +310,7 @@ export async function receiptChecksIn(tx: Db, storeId: string, orderId: string) 
       amountCents: orderPayment.amountCents,
       operation: orderPayment.operation,
       hash: orderPayment.photoSha256,
-      hasPhoto: sql<boolean>`${orderPayment.photo} is not null`,
+      hasPhoto: sql<boolean>`${orderPayment.photoType} is not null`,
       createdAt: orderPayment.createdAt,
       orderCreatedAt: saleOrder.createdAt,
       timeZone: store.timeZone,

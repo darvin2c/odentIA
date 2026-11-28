@@ -24,6 +24,7 @@ import {
 } from "@gestoria/db"
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import sharp from "sharp"
+import { type Storage, storedBytes } from "../files.js"
 import type { ReceiptReader } from "../receipt-check.js"
 import { JEV_MAX_SIDE, JEV_MIN_SIDE, type JevClient } from "./jev.js"
 import { addUsage, NO_USAGE, type Usage } from "./model.js"
@@ -33,6 +34,8 @@ export interface PhotoDeps {
   reader: ReceiptReader | null
   /** Jev (dice qué producto se parece); null sin su clave. */
   jev: JevClient | null
+  /** El bucket de las clientas, de donde se lee la foto (ADR 0246); sin él no se mira. */
+  files?: Storage | null
 }
 
 /** Cuántas fotos sin mirar se miran en un turno, las últimas: una ráfaga de fotos no se cobra entera. */
@@ -141,7 +144,8 @@ export async function lookAtPhotos(
     .select({
       id: conversationPhoto.id,
       contentType: conversationPhoto.contentType,
-      data: conversationPhoto.data,
+      bytes: conversationPhoto.data,
+      objectKey: conversationPhoto.objectKey,
     })
     .from(conversationPhoto)
     .innerJoin(conversationMessage, eq(conversationMessage.id, conversationPhoto.messageId))
@@ -191,9 +195,18 @@ export async function lookAtPhotos(
     const used: string[] = []
     let kind: PhotoLookKind = "no_se_pudo"
     let productId: string | null = null
-    if (deps.reader) {
+    // La foto, del bucket de las clientas (o de la base, si todavía no se mudó). Si no se puede
+    // leer, queda «no se pudo»: Sofi pregunta qué quiere con la foto.
+    const data = await storedBytes(deps.files, photo).catch((error: unknown) => {
+      console.warn(
+        "gestoria-api: no se pudo leer la foto de la clienta",
+        error instanceof Error ? error.message : error,
+      )
+      return null
+    })
+    if (deps.reader && data) {
       try {
-        const read = await deps.reader.read({ type: photo.contentType, bytes: photo.data })
+        const read = await deps.reader.read({ type: photo.contentType, bytes: data })
         if (read.usage) usage = addUsage(usage, read.usage)
         used.push(deps.reader.name)
         if (read.isPayment === true) kind = "pago"
@@ -205,8 +218,8 @@ export async function lookAtPhotos(
       }
     }
     const seen =
-      kind !== "pago" && deps.jev && products.length > 0
-        ? await forJev(photo.contentType, photo.data)
+      kind !== "pago" && deps.jev && data && products.length > 0
+        ? await forJev(photo.contentType, data)
         : null
     if (kind !== "pago" && deps.jev && seen && products.length > 0) {
       try {
@@ -299,17 +312,26 @@ export async function photoNotesIn(tx: Db, storeId: string, messageIds: string[]
   return notes
 }
 
-/** La última foto de la clienta que parece una captura, en esta conversación (para anotar_pago). */
-export async function lastReceiptPhotoIn(tx: Db, storeId: string, conversationId: string) {
+/**
+ * La última foto de la clienta que parece una captura, en esta conversación (para anotar_pago),
+ * con sus bytes del bucket de las clientas.
+ */
+export async function lastReceiptPhotoIn(
+  tx: Db,
+  files: Storage | null | undefined,
+  storeId: string,
+  conversationId: string,
+) {
   // Solo la última foto que mandó la clienta, si se vio como un pago y su imagen no está ya en
   // un pago de la tienda: nunca una captura vieja que ya se anotó, aunque la nueva no se pudiera
   // mirar.
   const [row] = await tx
     .select({
       contentType: conversationPhoto.contentType,
-      data: conversationPhoto.data,
+      bytes: conversationPhoto.data,
+      objectKey: conversationPhoto.objectKey,
       kind: conversationPhotoLook.kind,
-      used: sql<boolean>`exists (select 1 from ${orderPayment} where ${orderPayment.storeId} = ${storeId} and ${orderPayment.photoSha256} = sha256(${conversationPhoto.data}))`,
+      used: sql<boolean>`exists (select 1 from ${orderPayment} where ${orderPayment.storeId} = ${storeId} and ${orderPayment.photoSha256} = ${conversationPhoto.sha256})`,
     })
     .from(conversationPhoto)
     .innerJoin(conversationMessage, eq(conversationMessage.id, conversationPhoto.messageId))
@@ -324,5 +346,6 @@ export async function lastReceiptPhotoIn(tx: Db, storeId: string, conversationId
     .orderBy(desc(conversationMessage.seq))
     .limit(1)
   if (!row || row.kind !== "pago" || row.used) return null
-  return { contentType: row.contentType, data: row.data }
+  const data = await storedBytes(files, row)
+  return data ? { contentType: row.contentType, data } : null
 }

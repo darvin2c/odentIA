@@ -10,31 +10,40 @@ import {
 } from "@gestoria/db"
 import { and, eq } from "drizzle-orm"
 import sharp from "sharp"
-import { createS3Storage } from "./files.js"
-import { moveStoredPhotos, storePhoto, videoFolder } from "./media.js"
+import { moveStoredFiles } from "./bucket-move.js"
+import { bucketsFromEnv, type Storage } from "./files.js"
+import { importPhotoFolder, productVideoFolder, videoFile } from "./keys.js"
+import { storePhoto } from "./media.js"
 import { checkVideo } from "./video.js"
 
 /**
- * Las fotos y el video de Calzados Rosa en el almacenamiento (ADR 0236): pasa al bucket las fotos
- * que la semilla dejó en la base (como en producción, con `moveStoredPhotos`) y le suma a la
- * zapatilla negra un video corto, «Puesta, caminando», listo para WhatsApp (H.264 Main sin cuadros
- * B, AAC, el índice al principio). Solo en desarrollo: sin `GESTORIA_S3_*` no hace nada.
+ * Los buckets de la demo (ADR 0246), creados si faltan (RustFS de desarrollo); null sin
+ * `GESTORIA_S3_*`. Solo en desarrollo y en las pruebas de recorrido: en producción los crea el
+ * equipo, privados.
+ */
+export async function demoBuckets() {
+  const buckets = bucketsFromEnv({
+    ...process.env,
+    GESTORIA_S3_REGION: process.env.GESTORIA_S3_REGION || "us-east-1",
+  })
+  if (buckets) await buckets.ensureBuckets()
+  return buckets
+}
+
+/**
+ * Los archivos de Calzados Rosa en sus buckets (ADR 0236 y 0246): pasa a su bucket y su clave lo
+ * que la semilla dejó en la base (las fotos del catálogo, el logo, la portada y los QR, como en
+ * producción, con `moveStoredFiles`) y le suma a la zapatilla negra un video corto, «Puesta,
+ * caminando», listo para WhatsApp (H.264 Main sin cuadros B, AAC, el índice al principio). Solo en
+ * desarrollo: sin `GESTORIA_S3_*` no hace nada.
  */
 export async function seedDemoMedia(ownerDb: Db, storeId: string): Promise<string> {
-  const env = process.env
-  if (!env.GESTORIA_S3_ENDPOINT || !env.GESTORIA_S3_ACCESS_KEY || !env.GESTORIA_S3_SECRET_KEY)
-    return "sin GESTORIA_S3_*: las fotos quedan en la base y no hay video"
-  const storage = createS3Storage({
-    endpoint: env.GESTORIA_S3_ENDPOINT,
-    region: env.GESTORIA_S3_REGION || "us-east-1",
-    accessKeyId: env.GESTORIA_S3_ACCESS_KEY,
-    secretAccessKey: env.GESTORIA_S3_SECRET_KEY,
-    bucket: env.GESTORIA_S3_BUCKET || "gestoria-medios",
-  })
-  await storage.ensureBucket()
+  const buckets = await demoBuckets()
+  if (!buckets) return "sin GESTORIA_S3_*: las fotos quedan en la base y no hay video"
+  const storage = buckets.store
   let moved = 0
   for (;;) {
-    const run = await moveStoredPhotos(ownerDb, storage)
+    const run = await moveStoredFiles(ownerDb, buckets)
     moved += run.moved
     if (!run.more) break
   }
@@ -43,9 +52,9 @@ export async function seedDemoMedia(ownerDb: Db, storeId: string): Promise<strin
     .select({ id: product.id })
     .from(product)
     .where(and(eq(product.storeId, storeId), eq(product.name, "Zapatilla urbana")))
-  if (!zapatilla) return `${moved} foto(s) al almacenamiento; falta la zapatilla para el video`
+  if (!zapatilla) return `${moved} archivo(s) al almacenamiento; falta la zapatilla para el video`
   await seedDemoLoad(ownerDb, storage, storeId)
-  const [negra] = await ownerDb
+  const [black] = await ownerDb
     .select({ id: productColor.id })
     .from(productColor)
     .where(and(eq(productColor.productId, zapatilla.id), eq(productColor.value, "negra")))
@@ -53,7 +62,7 @@ export async function seedDemoMedia(ownerDb: Db, storeId: string): Promise<strin
     .select({ id: productVideo.id })
     .from(productVideo)
     .where(eq(productVideo.productId, zapatilla.id))
-  if (has) return `${moved} foto(s) al almacenamiento; el video ya estaba`
+  if (has) return `${moved} archivo(s) al almacenamiento; el video ya estaba`
 
   const video = new Uint8Array(
     await readFile(new URL("../seed/video-calzado.mp4", import.meta.url)),
@@ -66,14 +75,14 @@ export async function seedDemoMedia(ownerDb: Db, storeId: string): Promise<strin
     .jpeg({ quality: 80 })
     .toBuffer()
   const id = crypto.randomUUID()
-  const folder = videoFolder(storeId, zapatilla.id, id)
-  await storage.put(`${folder}/video`, video, "video/mp4")
-  await storage.put(`${folder}/poster`, new Uint8Array(poster), "image/jpeg")
+  const folder = productVideoFolder(storeId, zapatilla.id, id)
+  await storage.put(videoFile(folder, "original"), video, "video/mp4")
+  await storage.put(videoFile(folder, "poster"), new Uint8Array(poster), "image/jpeg")
   await ownerDb.insert(productVideo).values({
     id,
     storeId,
     productId: zapatilla.id,
-    colorId: negra?.id ?? null,
+    colorId: black?.id ?? null,
     label: "Puesta, caminando",
     objectKey: folder,
     sizeBytes: video.length,
@@ -82,7 +91,7 @@ export async function seedDemoMedia(ownerDb: Db, storeId: string): Promise<strin
     height: checked.facts.height,
     createdBy: "semilla-rosa",
   })
-  return `${moved} foto(s) al almacenamiento y el video de la zapatilla negra`
+  return `${moved} archivo(s) al almacenamiento y el video de la zapatilla negra`
 }
 
 /**
@@ -90,11 +99,7 @@ export async function seedDemoMedia(ownerDb: Db, storeId: string): Promise<strin
  * empezó cada una, y esta se descarta sola en 2 días si no la terminan (decisión del dueño del
  * 28 nov). Un producto con su foto, sin precio.
  */
-async function seedStaleLoad(
-  ownerDb: Db,
-  storage: ReturnType<typeof createS3Storage>,
-  storeId: string,
-) {
+async function seedStaleLoad(ownerDb: Db, storage: Storage, storeId: string) {
   const [open] = await ownerDb
     .select({ id: bulkLoad.id })
     .from(bulkLoad)
@@ -123,7 +128,7 @@ async function seedStaleLoad(
       .toBuffer(),
   )
   const id = crypto.randomUUID()
-  const folder = `tiendas/${storeId}/cargas/${load!.id}/fotos/${id}`
+  const folder = importPhotoFolder(storeId, load!.id, id)
   const stored = await storePhoto(storage, folder, bytes)
   await ownerDb.insert(bulkLoadPhoto).values({
     id,
@@ -149,11 +154,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * precio y sus tallas, un mocasín con una duda y una foto sin producto. Nada pasa al catálogo
  * hasta «Crear».
  */
-async function seedDemoLoad(
-  ownerDb: Db,
-  storage: ReturnType<typeof createS3Storage>,
-  storeId: string,
-) {
+async function seedDemoLoad(ownerDb: Db, storage: Storage, storeId: string) {
   await seedStaleLoad(ownerDb, storage, storeId)
   const [open] = await ownerDb
     .select({ id: bulkLoad.id })
@@ -209,7 +210,7 @@ async function seedDemoLoad(
         .toBuffer(),
     )
     const id = crypto.randomUUID()
-    const folder = `tiendas/${storeId}/cargas/${load!.id}/fotos/${id}`
+    const folder = importPhotoFolder(storeId, load!.id, id)
     const stored = await storePhoto(storage, folder, bytes)
     await ownerDb.insert(bulkLoadPhoto).values({
       id,

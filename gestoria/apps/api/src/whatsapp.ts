@@ -2,7 +2,6 @@ import { createHmac, timingSafeEqual } from "node:crypto"
 import {
   conversation,
   conversationMessage,
-  conversationPhoto,
   type Db,
   MAX_PHOTO_BYTES,
   productPhoto,
@@ -27,6 +26,7 @@ import { and, asc, count, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import sharp from "sharp"
 import { z } from "zod"
 import type { Person } from "./account.js"
+import { saveMessagePhoto } from "./attachments.js"
 import { imageType } from "./catalog.js"
 import type { Storage } from "./files.js"
 import { whatsappPhotoUrl } from "./media.js"
@@ -67,6 +67,11 @@ export interface WhatsAppDeps {
   apiURL?: string | null
   /** El almacenamiento de las fotos del producto: su copia para WhatsApp sale firmada de ahí. */
   storage?: Storage | null
+  /**
+   * El bucket de las clientas (ADR 0246): la foto que manda la clienta se guarda ahí. Sin él no
+   * se guarda (Sofi sabe que mandó una foto que no se pudo ver).
+   */
+  attachments?: Storage | null
   now?: () => Date
   /** Lo que corre después de contestarle a Meta (las pruebas lo esperan). */
   track?: (work: Promise<void>) => void
@@ -681,15 +686,16 @@ async function savePhoto(ownerDb: Db, deps: WhatsAppDeps, photo: Pending["photos
     })
     const kept = await photoToKeep(media.bytes)
     if (!kept) return
-    await ownerDb
-      .insert(conversationPhoto)
-      .values({
-        storeId: photo.storeId,
-        messageId: photo.messageId,
-        contentType: kept.type,
-        data: Buffer.from(kept.bytes),
-      })
-      .onConflictDoNothing()
+    if (!deps.attachments) {
+      console.warn("gestoria-api: sin GESTORIA_S3_* no se guarda la foto de la clienta")
+      return
+    }
+    await saveMessagePhoto(ownerDb, deps.attachments, {
+      storeId: photo.storeId,
+      messageId: photo.messageId,
+      type: kept.type,
+      bytes: kept.bytes,
+    })
   } catch (error) {
     console.error(
       "gestoria-api: no se pudo bajar una foto de WhatsApp",

@@ -333,9 +333,9 @@ describe("la IA mira las fotos de un producto y propone", () => {
       actorUserId: "u-rosa",
       reason: null,
     })
-    const palabras = await proposalOf("palabras")
-    const dropped = await call("rosa", "POST", `${base}/ai/proposals/${palabras.id}/discard`)
-    expect(dropped.json).toEqual({ id: palabras.id, state: "descartada" })
+    const words = await proposalOf("palabras")
+    const dropped = await call("rosa", "POST", `${base}/ai/proposals/${words.id}/discard`)
+    expect(dropped.json).toEqual({ id: words.id, state: "descartada" })
     const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     expect(detail.keywords).toEqual([])
   })

@@ -10,10 +10,10 @@
  * un producto, como llegará por el canal, y Sofi le responde.
  *
  * La cuenta de mentira: `GET /api/auth/get-session` y `/api/auth/token` responden por quien diga
- * `POST /__como/<persona>` (`nadie`: sin sesión), o por quien entró con su correo y `CLAVE`.
+ * `POST /__como/<persona>` (`nadie`: sin sesión), o por quien entró con su correo y `KEY`.
  * También lo de Mi perfil que usa el recorrido de la cuenta (ADR 0218): cambiar la contraseña
- * (la actual es `CLAVE`; la nueva no se guarda) y activar los dos pasos con el código
- * `CODIGO_TOTP`. `GET /__cuenta` dice lo que pidió la pantalla. Sin la red: ningún proveedor real.
+ * (la actual es `KEY`; la nueva no se guarda) y activar los dos pasos con el código
+ * `TOTP_CODE`. `GET /__cuenta` dice lo que pidió la pantalla. Sin la red: ningún proveedor real.
  */
 import { createECDH, randomBytes, randomUUID } from "node:crypto"
 import { createServer } from "node:http"
@@ -41,7 +41,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import { GenericContainer, Wait } from "testcontainers"
 import { fakePhotosModel } from "../apps/api/src/ai-photos.js"
 import { createApp } from "../apps/api/src/app.js"
-import { createS3Storage } from "../apps/api/src/files.js"
+import { createS3Buckets } from "../apps/api/src/files.js"
 import { defaultLinkAdapters } from "../apps/api/src/payment-link.js"
 import { fakeModel } from "../apps/api/src/sofi/model.js"
 import { answer } from "../apps/api/src/sofi/sofi.js"
@@ -63,21 +63,25 @@ const WEB = `http://127.0.0.1:${WEB_PORT}`
 const SECRET = `whsec_${Buffer.alloc(32, 3).toString("base64")}`
 
 const db = await startTestDb()
-// Las fotos y los videos (ADR 0236): un RustFS propio, el mismo S3 de desarrollo, que se borra al
-// terminar. Los enlaces firmados apuntan a su puerto en 127.0.0.1: el navegador los abre.
+// Los archivos (ADR 0236 y 0246): un RustFS propio, el mismo S3 de desarrollo, con los dos buckets
+// (el de la tienda y el de las clientas), que se borra al terminar. Los enlaces firmados apuntan a
+// su puerto en 127.0.0.1: el navegador los abre.
 const rustfs = await new GenericContainer("docker.io/rustfs/rustfs:1.0.1")
   .withEnvironment({ RUSTFS_ACCESS_KEY: "gestoria", RUSTFS_SECRET_KEY: "gestoria-e2e" })
   .withExposedPorts(9000)
   .withWaitStrategy(Wait.forHttp("/health", 9000).forStatusCode(200))
   .start()
-const storage = createS3Storage({
+const buckets = createS3Buckets({
   endpoint: `http://127.0.0.1:${rustfs.getMappedPort(9000)}`,
   region: "us-east-1",
   accessKeyId: "gestoria",
   secretAccessKey: "gestoria-e2e",
-  bucket: "gestoria-medios-e2e",
+  bucket: "gestoria-e2e",
+  attachmentsBucket: "gestoria-attachments-e2e",
 })
-await storage.ensureBucket()
+await buckets.ensureBuckets()
+const storage = buckets.store
+const attachments = buckets.attachments
 const pair = await generateKeyPair("EdDSA", { crv: "Ed25519" })
 const jwk: JWK = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "e2e" }
 
@@ -189,6 +193,7 @@ const app = createApp({
   // ofrezca. Nada se envía: el servidor de prueba no corre la vuelta de los avisos.
   vapidPublicKey: createECDH("prime256v1").generateKeys().toString("base64url"),
   storage,
+  attachments,
   // La IA de fotos, con el modelo de desarrollo: sin red, responde lo grabado para las fotos de la
   // demo y del banco (`ai-photos-sample.ts`). Nunca un proveedor real.
   photosModel: fakePhotosModel(),
@@ -199,6 +204,7 @@ const sofiDeps = {
   model,
   link: { adapters: defaultLinkAdapters(), secretsKey: null, apiURL: WEB },
   storage,
+  attachments,
 }
 
 /** Un pedido de la administración, firmado como lo firmaría ella. */
@@ -289,7 +295,7 @@ await db.ownerDb.insert(agentGap).values({
 if (process.env.E2E_DEMO === "1") {
   const { DEMO_STORE_ID, seedDemoStore } = await import("../apps/api/src/seed.js")
   const { seedDemoMedia } = await import("../apps/api/src/seed-media.js")
-  await seedDemoStore(db.ownerDb)
+  await seedDemoStore(db.ownerDb, undefined, buckets)
   await db.ownerDb.insert(storeMember).values([
     { storeId: DEMO_STORE_ID, userId: rosa.id, role: "owner", addedBy: "semilla-rosa" },
     // Lucía con Ventas: la ficha como la ve quien no ve costos.
@@ -301,7 +307,8 @@ if (process.env.E2E_DEMO === "1") {
     GESTORIA_S3_REGION: "us-east-1",
     GESTORIA_S3_ACCESS_KEY: "gestoria",
     GESTORIA_S3_SECRET_KEY: "gestoria-e2e",
-    GESTORIA_S3_BUCKET: "gestoria-medios-e2e",
+    GESTORIA_S3_BUCKET: "gestoria-e2e",
+    GESTORIA_S3_ATTACHMENTS_BUCKET: "gestoria-attachments-e2e",
   })
   console.log(`e2e: demo, ${await seedDemoMedia(db.ownerDb, DEMO_STORE_ID)}`)
 }
@@ -337,10 +344,10 @@ const account = createServer(async (request, response) => {
     response.end(JSON.stringify(value))
   }
   if (request.method === "OPTIONS") return json(204, {})
-  const como = /^\/__como\/(\w+)$/.exec(url.pathname)?.[1]
-  if (request.method === "POST" && como && (como in PEOPLE || como === "nadie")) {
-    current = como === "nadie" ? null : (como as Who)
-    return json(200, { como })
+  const actAs = /^\/__como\/(\w+)$/.exec(url.pathname)?.[1]
+  if (request.method === "POST" && actAs && (actAs in PEOPLE || actAs === "nadie")) {
+    current = actAs === "nadie" ? null : (actAs as Who)
+    return json(200, { como: actAs })
   }
   if (request.method === "GET" && url.pathname === "/__cuenta") return json(200, { asked })
   // Una clienta escribe en un chat de verdad, desde un producto, y Sofi le responde (si está
@@ -378,7 +385,7 @@ const account = createServer(async (request, response) => {
     staffCode = code === "si"
     return json(200, { staffCode })
   }
-  // Entrar con correo y contraseña (la de todas es `CLAVE`) y cerrar la sesión.
+  // Entrar con correo y contraseña (la de todas es `KEY`) y cerrar la sesión.
   if (request.method === "POST" && url.pathname === "/api/auth/sign-in/email") {
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(chunk as Buffer)

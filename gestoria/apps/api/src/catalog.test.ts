@@ -598,14 +598,14 @@ describe("el stock y su kardex (decisión 3)", () => {
     const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     const blanca38 = variantOf(detail, "blanca", "38")
     expect((await call("rosa", "DELETE", `${base}/variants/${blanca38}`)).status).toBe(409)
-    const dropBlanca = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
+    const dropWhite = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       options: [
         { name: "Color", values: ["negra"] },
         { name: "Talla", values: ["38", "39"] },
       ],
     })
-    expect(dropBlanca.status).toBe(409)
-    expect(dropBlanca.json.error.message).toContain("blanca 38 (3)")
+    expect(dropWhite.status).toBe(409)
+    expect(dropWhite.json.error.message).toContain("blanca 38 (3)")
     // Sumar una talla crea sus combinaciones; quitar la 39 (sin stock) las quita.
     const changed = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       options: [

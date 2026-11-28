@@ -151,7 +151,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     .from(productPhoto)
     .where(eq(productPhoto.productId, sandalia))
     .orderBy(asc(productPhoto.position))
-  const [blanca, negra, sandaliaNegra, sandaliaBeige] = await tx
+  const [white, black, blackSandal, sandaliaBeige] = await tx
     .insert(productColor)
     .values([
       {
@@ -189,18 +189,15 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
   // La primera y la tercera son de la blanca (la primera es la que manda Sofi); la segunda, de la negra.
   for (const photo of [photos[0], photos[2]])
     if (photo)
-      await tx
-        .update(productPhoto)
-        .set({ colorId: blanca!.id })
-        .where(eq(productPhoto.id, photo.id))
+      await tx.update(productPhoto).set({ colorId: white!.id }).where(eq(productPhoto.id, photo.id))
   if (photos[1])
     await tx
       .update(productPhoto)
-      .set({ colorId: negra!.id })
+      .set({ colorId: black!.id })
       .where(eq(productPhoto.id, photos[1].id))
 
   for (const [photo, color] of [
-    [sandaliaPhotos[0], sandaliaNegra],
+    [sandaliaPhotos[0], blackSandal],
     [sandaliaPhotos[1], sandaliaBeige],
   ] as const)
     if (photo && color)

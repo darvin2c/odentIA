@@ -15,6 +15,7 @@ import type { Person } from "./account.js"
 import { colorsIn, productRow, type SaleState, saleStateOf } from "./catalog.js"
 import type { Storage } from "./files.js"
 import { INDUSTRIES, templateIn } from "./industries.js"
+import { photoFile } from "./keys.js"
 import { APP_LINK_SECONDS, PUBLIC_LINK_SECONDS, publicProduct, shownMediaIn } from "./media.js"
 import { variantPrices } from "./orders.js"
 import { autoUnitCents } from "./pricing.js"
@@ -271,7 +272,8 @@ export async function showcaseIn(
             name: o.name,
             slug: o.slug,
             priceCents: o.listPriceCents,
-            photo: key && storage ? await storage.signedUrl(`${key}/miniatura`, seconds) : null,
+            photo:
+              key && storage ? await storage.signedUrl(photoFile(key, "thumbnail"), seconds) : null,
           }
         }),
       ),

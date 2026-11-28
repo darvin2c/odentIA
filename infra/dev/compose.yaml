@@ -50,7 +50,8 @@ services:
 
   # Crea los buckets como en producción: privados, `avatars/` público para
   # leer, versiones en el público y en adjuntos el CORS de R2
-  # (docs/deployment.md) para los dominios locales `*.localhost`.
+  # (docs/deployment.md) para los dominios locales `*.localhost`. También los
+  # dos de gestorIA, privados.
   storage-init:
     image: docker.io/amazon/aws-cli:2.37.9
     depends_on:
@@ -63,6 +64,9 @@ services:
       AWS_ENDPOINT_URL: http://storage:9000
       S3_BUCKET: ${S3_BUCKET:-dentalagent-dev}
       S3_ATTACHMENTS_BUCKET: ${S3_ATTACHMENTS_BUCKET:-dentalagent-attachments}
+      # Los dos de gestorIA (ADR 0246): la tienda y las clientas.
+      GESTORIA_S3_BUCKET: ${GESTORIA_S3_BUCKET:-gestoria}
+      GESTORIA_S3_ATTACHMENTS_BUCKET: ${GESTORIA_S3_ATTACHMENTS_BUCKET:-gestoria-attachments}
     volumes:
       - ./storage-init.sh:/storage-init.sh:ro
     entrypoint: ["/bin/sh", "/storage-init.sh"]

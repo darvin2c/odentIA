@@ -15,6 +15,9 @@ import { z } from "zod"
 import type { Person } from "./account.js"
 import { imageType } from "./catalog.js"
 import { cciBank, cciDigits, cciProblem, cciText } from "./cci.js"
+import { type Storage, storedBytes } from "./files.js"
+import { paymentQrKey } from "./keys.js"
+import { MediaOff } from "./media.js"
 import { inStore, StoreError } from "./stores.js"
 
 /**
@@ -387,9 +390,13 @@ async function walletIn(tx: Db, storeId: string, id: string) {
   return method
 }
 
-/** Sube (o cambia) el QR: su contenido tal cual, mirado por sus primeros bytes. */
+/**
+ * Sube (o cambia) el QR: su contenido tal cual, mirado por sus primeros bytes, en el bucket de la
+ * tienda (ADR 0246). Sin él no se sube (503) y la pantalla lo dice.
+ */
 export async function putPaymentQr(
   appDb: Db,
+  storage: Storage | null | undefined,
   person: Person,
   storeId: string,
   id: string,
@@ -400,28 +407,52 @@ export async function putPaymentQr(
     throw new StoreError(400, "PHOTO_TOO_LARGE", "El QR pesa demasiado. Prueba con otra imagen.")
   const contentType = imageType(bytes)
   if (!contentType) throw new StoreError(400, "PHOTO_TYPE", "Sube el QR en JPG, PNG o WebP")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    const method = await walletIn(tx, storeId, id)
-    const values = {
-      contentType,
-      content: Buffer.from(bytes),
-      updatedBy: person.userId,
-      updatedAt: sql`clock_timestamp()`,
-    }
-    const [row] = await tx
-      .insert(storePaymentQr)
-      .values({ storeId, methodId: id, ...values })
-      .onConflictDoUpdate({ target: storePaymentQr.methodId, set: values })
-      .returning({ updatedAt: storePaymentQr.updatedAt })
-    await tx.insert(storeEvent).values({
-      storeId,
-      actorUserId: person.userId,
-      action: "configuracion.pago",
-      subject: method.name,
-      detail: { qr: "cambiado", metodo: id },
+  if (!storage) throw new MediaOff()
+  const key = paymentQrKey(storeId, id, crypto.randomUUID())
+  let uploaded = false
+  try {
+    return await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+      const method = await walletIn(tx, storeId, id)
+      // Recién aquí, con el permiso mirado. El de antes lo anota la base para borrarlo.
+      await storage.put(key, bytes, contentType)
+      uploaded = true
+      return saveQrIn(tx, person, storeId, id, method.name, contentType, key)
     })
-    return { qrAt: row!.updatedAt }
+  } catch (error) {
+    if (uploaded) await storage.remove(key).catch(() => undefined)
+    throw error
+  }
+}
+
+async function saveQrIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  id: string,
+  name: string,
+  contentType: NonNullable<ReturnType<typeof imageType>>,
+  key: string,
+) {
+  const values = {
+    contentType,
+    content: null,
+    objectKey: key,
+    updatedBy: person.userId,
+    updatedAt: sql`clock_timestamp()`,
+  }
+  const [row] = await tx
+    .insert(storePaymentQr)
+    .values({ storeId, methodId: id, ...values })
+    .onConflictDoUpdate({ target: storePaymentQr.methodId, set: values })
+    .returning({ updatedAt: storePaymentQr.updatedAt })
+  await tx.insert(storeEvent).values({
+    storeId,
+    actorUserId: person.userId,
+    action: "configuracion.pago",
+    subject: name,
+    detail: { qr: "cambiado", metodo: id },
   })
+  return { qrAt: row!.updatedAt }
 }
 
 export async function removePaymentQr(appDb: Db, person: Person, storeId: string, id: string) {
@@ -444,14 +475,26 @@ export async function removePaymentQr(appDb: Db, person: Person, storeId: string
 }
 
 /** El QR, para quien ve la tienda (también Ventas, que lo reenvía a una clienta). */
-export async function paymentQrContent(appDb: Db, person: Person, storeId: string, id: string) {
+export async function paymentQrContent(
+  appDb: Db,
+  storage: Storage | null | undefined,
+  person: Person,
+  storeId: string,
+  id: string,
+) {
   methodId(id)
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
-    const [row] = await tx
-      .select({ contentType: storePaymentQr.contentType, content: storePaymentQr.content })
+  const row = await inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
+    const [found] = await tx
+      .select({
+        contentType: storePaymentQr.contentType,
+        content: storePaymentQr.content,
+        objectKey: storePaymentQr.objectKey,
+      })
       .from(storePaymentQr)
       .where(and(eq(storePaymentQr.methodId, id), eq(storePaymentQr.storeId, storeId)))
-    if (!row) throw new StoreError(404, "NOT_FOUND", "Ese QR ya no está")
-    return row
+    return found
   })
+  const content = row ? await storedBytes(storage, { ...row, bytes: row.content }) : null
+  if (!row || !content) throw new StoreError(404, "NOT_FOUND", "Ese QR ya no está")
+  return { contentType: row.contentType, content }
 }

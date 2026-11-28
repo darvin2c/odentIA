@@ -42,7 +42,7 @@ const inStoreAs = <T>(
 const inRosa = <T>(fn: (tx: Db) => Promise<T>) => inStoreAs(rosa, calzados, fn)
 const asSofi = <T>(fn: (tx: Db) => Promise<T>) =>
   withPerson(db.appDb, { userId: "agente:sofi", email: "", storeId: calzados }, fn)
-const folder = (name: string) => `tiendas/${calzados}/productos/${productId}/fotos/${name}`
+const folder = (name: string) => `stores/${calzados}/products/${productId}/photos/${name}`
 const trash = async () =>
   (await db.ownerDb.select().from(mediaTrash)).map((t) => t.objectKey).sort()
 
@@ -137,9 +137,9 @@ describe("las fotos y los videos en la base", () => {
         .set({ cutout: null, cutoutId: null })
         .where(eq(productPhoto.id, photoId)),
     )
-    expect(await trash()).toEqual([`${folder("f1")}/sin-fondo/${proposal}`])
+    expect(await trash()).toEqual([`${folder("f1")}/cutouts/${proposal}`])
     await inRosa((tx) => tx.delete(productPhoto).where(eq(productPhoto.id, photoId)))
-    expect(await trash()).toEqual([folder("f1"), `${folder("f1")}/sin-fondo/${proposal}`].sort())
+    expect(await trash()).toEqual([folder("f1"), `${folder("f1")}/cutouts/${proposal}`].sort())
     // La aplicación no ve lo que queda por borrar.
     await expect(inRosa((tx) => tx.select().from(mediaTrash))).rejects.toThrow()
     await db.ownerDb.delete(mediaTrash)
@@ -149,7 +149,7 @@ describe("las fotos y los videos en la base", () => {
     const video = {
       storeId: calzados,
       productId,
-      objectKey: `tiendas/${calzados}/productos/${productId}/videos/v1`,
+      objectKey: `stores/${calzados}/products/${productId}/videos/v1`,
       sizeBytes: 1000,
       durationMs: 12_000,
       width: 480,
@@ -171,7 +171,7 @@ describe("las fotos y los videos en la base", () => {
       inRosa((tx) =>
         tx.insert(productVideo).values({
           ...video,
-          objectKey: "tiendas/x/v2",
+          objectKey: "stores/x/v2",
           durationMs: 31_000,
           createdBy: rosa.userId,
         }),
@@ -185,7 +185,7 @@ describe("las fotos y los videos en la base", () => {
         .values({ storeId: calzados, name: "Sandalia", listPriceCents: 8900 })
         .returning({ id: product.id }),
     )
-    const key = `tiendas/${calzados}/productos/${extra!.id}/videos/v9`
+    const key = `stores/${calzados}/products/${extra!.id}/videos/v9`
     await inRosa((tx) =>
       tx
         .insert(productVideo)
@@ -211,7 +211,7 @@ describe("cargar muchos en la base", () => {
         .values({ storeId: calzados, loadId: load!.id, name: "Mocasín" })
         .returning({ id: bulkLoadItem.id }),
     )
-    const key = `tiendas/${calzados}/cargas/${load!.id}/fotos/c1`
+    const key = `stores/${calzados}/imports/${load!.id}/photos/c1`
     await inRosa((tx) =>
       tx.insert(bulkLoadPhoto).values({
         storeId: calzados,

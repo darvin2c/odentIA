@@ -219,9 +219,9 @@ describe("la cuadrícula", () => {
     const grid = gridOf(sheet())!
     expect(grid.rows.map((r) => r.value)).toEqual(["blanca", "negra"])
     expect(grid.columns.map((c) => c.value)).toEqual(["35", "36"])
-    const negra = grid.rows[1]!.id
+    const black = grid.rows[1]!.id
     const t36 = grid.columns[1]!.id
-    expect(grid.cells[cellKey(negra, t36)]).toEqual({ stock: 2, priceCents: 8900, barcode: null })
+    expect(grid.cells[cellKey(black, t36)]).toEqual({ stock: 2, priceCents: 8900, barcode: null })
   })
 
   it("un color renombrado va con su nombre de antes, para no rehacer sus variantes", () => {
@@ -242,12 +242,12 @@ describe("la cuadrícula", () => {
   it("bajar el stock o quitar un color con stock pide motivo; subirlo no", () => {
     const base = draftOf(sheet())
     const up = copy(base)
-    const [blanca, negra] = up.grid!.rows
+    const [white, negra] = up.grid!.rows
     const [t35] = up.grid!.columns
-    up.grid!.cells[cellKey(blanca!.id, t35!.id)]!.stock = 9
+    up.grid!.cells[cellKey(white!.id, t35!.id)]!.stock = 9
     expect(loweredCells(base.grid, up.grid)).toBe(0)
     const down = copy(base)
-    down.grid!.cells[cellKey(blanca!.id, t35!.id)]!.stock = 1
+    down.grid!.cells[cellKey(white!.id, t35!.id)]!.stock = 1
     expect(loweredCells(base.grid, down.grid)).toBe(1)
     const gone = copy(base)
     gone.grid!.rows = gone.grid!.rows.filter((r) => r.id !== negra!.id)

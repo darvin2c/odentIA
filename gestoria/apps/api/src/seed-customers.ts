@@ -90,7 +90,15 @@ export async function seedDemoCustomers(tx: Db, storeId: string): Promise<void> 
       }),
     )
   const deliver = async (orderId: string, amountCents: number, operation: string) => {
-    const detail = await addReceipt(tx, lucia, storeId, orderId, { amountCents, operation }, null)
+    const detail = await addReceipt(
+      tx,
+      null,
+      lucia,
+      storeId,
+      orderId,
+      { amountCents, operation },
+      null,
+    )
     await reviewPayment(tx, rosa, storeId, orderId, detail.payments.at(-1)!.id, {
       decision: "confirmar",
     })
@@ -103,7 +111,7 @@ export async function seedDemoCustomers(tx: Db, storeId: string): Promise<void> 
   }
 
   // Mariela Ríos, por Instagram: la zapatilla blanca 38 a Arequipa por agencia, ya entregada.
-  const blanca = await create({
+  const white = await create({
     customerName: "Mariela Ríos",
     channel: "instagram",
     address: "Shalom Arequipa, agencia Av. Ejército",
@@ -112,7 +120,7 @@ export async function seedDemoCustomers(tx: Db, storeId: string): Promise<void> 
     zone: null,
     deliveryListCents: 0,
   })
-  await deliver(blanca.id, blanca.totalCents, "00873311")
+  await deliver(white.id, white.totalCents, "00873311")
   const [record] = await tx
     .select({ id: customer.id })
     .from(customer)

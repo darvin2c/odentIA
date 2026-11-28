@@ -52,11 +52,11 @@ describe("la cuenta caída no es «sin sesión»", () => {
   })
 
   it("quien ya entró sigue con su token mientras no venza", async () => {
-    const vigente = token(10 * 60)
-    account(200, { token: vigente })
-    await expect(mod.accountToken()).resolves.toBe(vigente)
+    const current = token(10 * 60)
+    account(200, { token: current })
+    await expect(mod.accountToken()).resolves.toBe(current)
     account(502, { message: "Bad Gateway" })
-    await expect(mod.accountToken(true)).resolves.toBe(vigente)
+    await expect(mod.accountToken(true)).resolves.toBe(current)
   })
 
   it("con el token vencido y la cuenta caída, avisa que no responde", async () => {

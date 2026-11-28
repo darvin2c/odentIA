@@ -208,10 +208,22 @@ mientras no se encienda. Para encenderlo, en este orden:
    las clínicas (a cada usuario que hoy entra a ella se le da antes su permiso). Desde ahí, un
    usuario nuevo con login en la base de las clínicas (monitoreo, réplica) necesita su
    `GRANT CONNECT ON DATABASE dentalagent`.
-2. **El respaldo.** En el entorno del servicio `backup` de las clínicas,
-   `GESTORIA_BACKUP_DATABASE_URL` (el superusuario sobre la base `gestoria`): cada vuelta la
-   vuelca, la restaura para comprobarla y la sube a `gestoria/` del mismo bucket. Un fallo queda
-   en el registro del servicio (`[backup] …: gestorIA: FALLO en …`); todavía no sale en Soporte.
+2. **El respaldo.** En el entorno del servicio `backup` de las clínicas (el `.env` de su proyecto
+   en OpenShip, `infra/prod/.env.example`), `GESTORIA_BACKUP_DATABASE_URL` (el superusuario sobre
+   la base `gestoria`): cada vuelta la vuelca, la restaura para comprobarla y la sube, con la
+   retención de `BACKUP_RETAIN` (14). Adónde (ADR 0246): con las cuatro de abajo, a su propio
+   bucket privado de R2, en `database/<yyyy-mm-dd>T<hhmmss>Z.dump`; sin ellas, como antes, a
+   `gestoria/` del bucket de las clínicas. Un fallo queda en el registro del servicio
+   (`[backup] …: gestorIA: FALLO en …`); todavía no sale en Soporte. Solo se respalda la base:
+   los archivos de los buckets de gestorIA no se respaldan por ahora (decisión del dueño).
+
+   | Variable (servicio `backup`) | Valor |
+   | --- | --- |
+   | `GESTORIA_BACKUP_DATABASE_URL` | `postgres://<superusuario>:<clave>@postgres:5432/gestoria` |
+   | `GESTORIA_BACKUP_BUCKET` | `gestoria-backups` |
+   | `GESTORIA_BACKUP_S3_ENDPOINT` | `https://<id de la cuenta de Cloudflare>.r2.cloudflarestorage.com` |
+   | `GESTORIA_BACKUP_S3_ACCESS_KEY` | el access key de un token de R2 «Object Read & Write» solo de `gestoria-backups` |
+   | `GESTORIA_BACKUP_S3_SECRET_KEY` | el secret de ese mismo token |
 3. **El servidor.** Un proyecto nuevo en OpenShip desde este repositorio, con
    `rootDirectory: gestoria` y `composePath: gestoria/compose.prod.yaml` (el contexto `..` es la
    raíz), y las variables de `gestoria/infra/prod/.env.example`. OpenShip aísla la red de cada
@@ -223,6 +235,21 @@ mientras no se encienda. Para encenderlo, en este orden:
    `GESTORIA_OPENSHIP_PROJECT_ID` (variable); la llave es la de las clínicas salvo que haya
    `GESTORIA_OPENSHIP_DEPLOY_TOKEN`. Desde ahí cada cambio de `gestoria/` que llega a `main` se
    despliega solo en ese proyecto.
+   Los archivos (ADR 0236 y 0246) van a dos buckets privados de R2, sin acceso público ni dominio,
+   con un token de R2 «Object Read & Write» solo de esos dos (no de `gestoria-backups`). En el
+   entorno del proyecto de gestorIA en OpenShip:
+
+   | Variable (servidor de gestorIA) | Valor |
+   | --- | --- |
+   | `GESTORIA_S3_ENDPOINT` | `https://<id de la cuenta de Cloudflare>.r2.cloudflarestorage.com` |
+   | `GESTORIA_S3_REGION` | `auto` |
+   | `GESTORIA_S3_ACCESS_KEY` | el access key de ese token |
+   | `GESTORIA_S3_SECRET_KEY` | el secret de ese token |
+   | `GESTORIA_S3_BUCKET` | `gestoria` (lo de la tienda) |
+   | `GESTORIA_S3_ATTACHMENTS_BUCKET` | `gestoria-attachments` (lo de las clientas; nuevo) |
+
+   `GESTORIA_S3_BUCKET` deja de ser `gestoria-medios`. Sin `GESTORIA_S3_*` no se sube nada (503) y
+   la app lo dice. Lo que todavía esté en la base se muda solo al arrancar.
 4. **El dominio.** `gestoria24.com` en Cloudflare: en el túnel, `api.gestoria24.com` →
    `http://api:3001` (la cuenta) y `servidor.gestoria24.com` → `http://gestoria-api:3201`.
    En la API y el worker de las clínicas, `GESTORIA_DOMAIN=gestoria24.com`,
