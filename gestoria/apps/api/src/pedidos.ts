@@ -1464,7 +1464,7 @@ export async function orderDetailIn(
     storeId,
     lines.map((l) => l.productId),
   )
-  const { storeId: _s, linkRef: _r, paymentMethodId: _p, conversationId: _c, ...rest } = order
+  const { storeId: _s, linkRef: _r, conversationId: _c, ...rest } = order
   // El link solo se ofrece a un pedido por pagar, con la pasarela cobrando de verdad. En modo
   // prueba, el pedido lo dice (y se cobra con captura o al recibir).
   const link = order.state === "por_pagar" ? await linkStateIn(tx, storeId) : null

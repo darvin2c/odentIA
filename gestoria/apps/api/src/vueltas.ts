@@ -978,8 +978,9 @@ export async function caseDetailIn(
     credit: credit ?? null,
     /** La política de la tienda, en sus frases fijas: «Según tu política…». */
     policy: policyLines(store.policy),
-    /** Con qué pagó el entregado: lo que dice «Ya lo devolví». */
+    /** Con qué pagó el entregado: lo que dice «Ya lo devolví», y el medio que se propone. */
     paymentName: original.paymentName,
+    paymentMethodId: original.paymentMethodId,
     path: casePathOf(kase, check, exchange ?? null, names, {
       customer: original.customerName,
       courier: courierId ? (couriers.get(courierId) ?? null) : null,

@@ -541,8 +541,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reclamo-tema",
         q: "Sofi me pasó un reclamo, ¿qué hago?",
         a: [
-          "Un reclamo que Sofi anota (vino algo mal, no le llegó, la atendieron mal) aparece en «Te toca» con su motivo. Ábrelo: ves lo que dijo, la conversación y su pedido. La conversación sigue con Sofi, y lo que la clienta vuelva a preguntar se suma al tema.",
-          "Cuando lo resuelvas, «Cerrar el tema» con lo que se resolvió: queda con tu nombre. Sofi no cierra temas.",
+          "Un reclamo que Sofi anota (vino algo mal, no le llegó, la atendieron mal) aparece en «Te toca» con su motivo. Ábrelo: ves lo que dijo, la conversación y su pedido. La conversación sigue con Sofi, y lo que la clienta vuelva a preguntar se suma al reclamo.",
+          "Cuando lo resuelvas, «Cerrar el reclamo» con lo que se resolvió: queda con tu nombre. Sofi no cierra reclamos.",
         ],
         needs: "ventas.atender",
         screen: "pedidos",
