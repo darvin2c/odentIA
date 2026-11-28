@@ -2,12 +2,12 @@ import { accountCopy, cashHandover, cashHandoverPayment, type Db } from "@gestor
 import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
+import { courierNamesIn } from "./couriers.js"
 import { onBoard } from "./dispatch.js"
 import { formatMoney } from "./money.js"
-import { addDays, startOfDay, storeClockIn } from "./time.js"
 import { pad } from "./orders.js"
-import { courierNamesIn } from "./couriers.js"
 import { inStore, StoreError } from "./stores.js"
+import { addDays, startOfDay, storeClockIn } from "./time.js"
 
 /**
  * Caja (entrega 3 del lienzo «gestorIA como odentIA», tableros 4, 6 y 23): la caja del día, sin

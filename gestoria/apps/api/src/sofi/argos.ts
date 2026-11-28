@@ -13,17 +13,17 @@ import {
   storeAgent,
 } from "@gestoria/db"
 import { and, desc, eq, gt, gte, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
-import { agentStopIn } from "../contract.js"
-import { ARGOS_ACTOR, withAgent } from "../agent.js"
 import type { Person } from "../account.js"
-import { storeClockIn } from "../time.js"
+import { ARGOS_ACTOR, withAgent } from "../agent.js"
+import { agentStopIn } from "../contract.js"
 import { variantPrices } from "../orders.js"
 import { autoUnitCents } from "../pricing.js"
 import { inStore } from "../stores.js"
+import { storeClockIn } from "../time.js"
 import { matchCoveredIn, runCampaignsIn } from "./campaigns-loop.js"
-import { moneyText as formatMoney } from "./tools.js"
 import type { ChatModel } from "./model.js"
 import { profileStore } from "./profiling.js"
+import { moneyText as formatMoney } from "./tools.js"
 
 /**
  * Argos, el administrador de la tienda (paso B5, tablero 13): vigila los pedidos y las

@@ -731,7 +731,10 @@ export const product = pgTable(
       "product_color_option_check",
       sql`${table.colorOption} is null or ${table.colorOption} between 0 and 2`,
     ),
-    check("product_rubro_check", sql`${table.rubro} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`),
+    check(
+      "product_rubro_check",
+      sql`${table.rubro} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`,
+    ),
     check("product_rubro_data_check", sql`jsonb_typeof(${table.rubroData}) = 'object'`),
     check(
       "product_code_check",

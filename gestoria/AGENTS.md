@@ -26,6 +26,13 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   en español se traducen solo en el borde de la dirección, con la misma tabla en la web
   (`lib/url-params.ts`) y en la API (`url-params.ts`). La misma `legacy-paths.ts` pasa las claves y los
   valores de antes a los de ahora, y la API lee también la clave de antes.
+- Todo el código interno va en inglés: las apps (`apps/app` es la plataforma, `apps/web` la web de
+  marketing), las carpetas, los archivos, los nombres, las claves y los valores. En español solo lo
+  que ve la gente, los comentarios, los errores, los commits y las direcciones públicas de la web
+  de marketing (los archivos de `apps/web/src/pages`, por el SEO). Lo que todavía está en español
+  (las claves del JSON entre la API y la app, los valores guardados en la base, los permisos, los
+  eventos de la historia y las herramientas de Sofi) se pasa en su propio cambio; uno nuevo nace
+  en inglés.
 - Su base es `gestoria` (`packages/db`), con sus migraciones y sus reglas por tienda (RLS). Toda
   tabla nueva nace cerrada a `gestoria_app`: su migración de reglas concede solo lo que la
   aplicación usa. Lo que hace el sistema por su cuenta (avisos, revisión, la copia) usa el dueño.

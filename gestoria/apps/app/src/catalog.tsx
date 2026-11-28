@@ -27,9 +27,6 @@ import { useId, useMemo, useRef, useState } from "react"
 import { z } from "zod"
 import { AddFromPhotos } from "./add-from-photos"
 import { MoneyInput } from "./fields"
-import { useTemplates } from "./product/details"
-import { StateBadge } from "./product/sidebar"
-import { SofiDot, Swatch } from "./product/parts"
 import { api } from "./lib/api"
 import type { IndustryTemplate } from "./lib/product"
 import {
@@ -41,6 +38,9 @@ import {
   valuesSummary,
 } from "./lib/store"
 import { download, Photo } from "./parts"
+import { useTemplates } from "./product/details"
+import { SofiDot, Swatch } from "./product/parts"
+import { StateBadge } from "./product/sidebar"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**

@@ -13,12 +13,9 @@ import { Link } from "@tanstack/react-router"
 import { Check, Circle, Clock3, MinusCircle } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { z } from "zod"
-import { InstallCard } from "./notices"
 import { SimilarQueue } from "./customers"
-import { PRODUCT_KEY } from "./product/details"
 import { api } from "./lib/api"
 import { fromWhom } from "./lib/cash"
-import { setupProgress } from "./lib/settings"
 import {
   ARGOS_PLAN_SEARCH,
   type ArgosLine,
@@ -38,8 +35,11 @@ import {
   WHEN_TITLES,
 } from "./lib/home"
 import { dayName, storeToday } from "./lib/orders"
+import { setupProgress } from "./lib/settings"
 import { money } from "./lib/store"
+import { InstallCard } from "./notices"
 import { MoveToDay, OrderSheet } from "./orders"
+import { PRODUCT_KEY } from "./product/details"
 import { StoreHeader, useMe, useStoreContext } from "./stores"
 
 /**

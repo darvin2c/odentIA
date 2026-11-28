@@ -3,8 +3,8 @@
  * de Lima gestorIA ya contaba el día siguiente, con la hora de Londres) y los periodos de Reportes.
  */
 import { describe, expect, it } from "vitest"
-import { addDays, dayIn, isTimeZone, momentWords, startOfDay, weekdayOf } from "./time.js"
 import { periodStart } from "./sofi/reports.js"
+import { addDays, dayIn, isTimeZone, momentWords, startOfDay, weekdayOf } from "./time.js"
 
 const LIMA = "America/Lima"
 

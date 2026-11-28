@@ -54,7 +54,10 @@ describe("las fichas que podrían ser la misma clienta", () => {
   it("dos clientas distintas con todo distinto no se sugieren", () => {
     expect(
       similarPairs(
-        [record("a", "Valeria Soto", "912345678", 1), record("b", "Andrea Castillo", "955210778", 2)],
+        [
+          record("a", "Valeria Soto", "912345678", 1),
+          record("b", "Andrea Castillo", "955210778", 2),
+        ],
         [],
       ),
     ).toEqual([])

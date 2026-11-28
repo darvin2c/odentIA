@@ -27,8 +27,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { BellRing, Share } from "lucide-react"
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { ApiError, api, ROLES } from "./lib/api"
-import { device, dismissInstallCard, installCardDismissed, type PushChoices } from "./lib/notices"
 import { firstName } from "./lib/home"
+import { device, dismissInstallCard, installCardDismissed, type PushChoices } from "./lib/notices"
 import { StoreHeader, useMe, useStoreContext } from "./stores"
 
 /**

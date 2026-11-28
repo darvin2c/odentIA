@@ -12,10 +12,10 @@ import {
   storePaymentMethod,
 } from "@gestoria/db"
 import { and, desc, eq, isNull, sql } from "drizzle-orm"
-import { SOFI_ACTOR, withAgent } from "./agent.js"
 import type { Person } from "./account.js"
-import { addReceiptIn, createOrderIn, orderInput } from "./orders.js"
+import { SOFI_ACTOR, withAgent } from "./agent.js"
 import { correctFact } from "./customer-profile.js"
+import { addReceiptIn, createOrderIn, orderInput } from "./orders.js"
 import type { ChatModel } from "./sofi/model.js"
 import { profileStore } from "./sofi/profiling.js"
 

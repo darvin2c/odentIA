@@ -9,8 +9,8 @@ import {
   storeEvent,
 } from "@gestoria/db"
 import { and, eq, isNull } from "drizzle-orm"
-import { MAX_PRODUCTS, makeSku, productInput, slugOf } from "./catalog.js"
 import type { Person } from "./account.js"
+import { MAX_PRODUCTS, makeSku, productInput, slugOf } from "./catalog.js"
 import { parseMoney } from "./money.js"
 import { SheetReadError, sheetSource, toExampleColumns } from "./read-spreadsheet.js"
 import { inStore, StoreError } from "./stores.js"

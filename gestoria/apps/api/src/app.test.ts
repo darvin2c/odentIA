@@ -18,10 +18,10 @@ import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq, inArray, isNotNull, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { createApp } from "./app.js"
 import { type AccountConfig, reviewAccountCopies } from "./account.js"
-import { signMessage } from "./signature.js"
+import { createApp } from "./app.js"
 import { DEMO_STORE_ID, seedDemoStore } from "./seed.js"
+import { signMessage } from "./signature.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -461,7 +461,9 @@ describe("Configuración: lo que falta para vender", () => {
     expect(link.status).toBe(201)
     const payments = (list: { step: string; state: string }[]) =>
       list.find((s) => s.step === "pagos")?.state
-    expect(payments((await call("rosa", "GET", `${base}/settings/summary`)).json.steps)).toBe("falta")
+    expect(payments((await call("rosa", "GET", `${base}/settings/summary`)).json.steps)).toBe(
+      "falta",
+    )
     expect(payments((await call("rosa", "GET", `${base}/home`)).json.setup.steps)).toBe("falta")
     expect(
       (await call("rosa", "DELETE", `${base}/payment-methods/${link.json.method.id}`)).status,

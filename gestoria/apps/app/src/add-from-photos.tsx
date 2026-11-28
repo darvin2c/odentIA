@@ -26,10 +26,6 @@ import { Camera, ImagePlus, Sparkles, X } from "lucide-react"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { readSizes } from "./bulk-load"
 import { CATALOG_KEY, CategoryOptions } from "./catalog"
-import { Swatch } from "./product/parts"
-import { ApiError, api } from "./lib/api"
-import { toUrl } from "./lib/url-params"
-import type { IndustryTemplate } from "./lib/product"
 import {
   applyProposal,
   type Cap,
@@ -40,8 +36,12 @@ import {
   type Proposal,
   useCap,
 } from "./lib/ai"
+import { ApiError, api } from "./lib/api"
 import { isImageFile, MAX_PHOTOS, preparePhoto } from "./lib/media"
+import type { IndustryTemplate } from "./lib/product"
 import { currencySymbol, money, readMoney } from "./lib/store"
+import { toUrl } from "./lib/url-params"
+import { Swatch } from "./product/parts"
 import { useStoreContext } from "./stores"
 
 /**

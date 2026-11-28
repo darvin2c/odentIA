@@ -13,9 +13,9 @@ import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { ChevronLeft } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
+import { ACCOUNT_API, authClient, forgetToken, forgetUser, safeNext } from "./lib/account"
 import type { Me, MyStore } from "./lib/api"
 import { device } from "./lib/notices"
-import { ACCOUNT_API, authClient, forgetToken, forgetUser, safeNext } from "./lib/account"
 import { Shell, useMe } from "./stores"
 
 /**
@@ -240,14 +240,14 @@ function Profile({
 /** Soporte de la cuenta en gestorIA: pedir ayuda con la cuenta y seguir sus casos. */
 export function AccountSupportRoute() {
   const { case: supportCase } = useSearch({ strict: false }) as { case?: string }
-  return <AccountFrame>{(me) => <Support me={me} caso={supportCase} />}</AccountFrame>
+  return <AccountFrame>{(me) => <Support me={me} supportCase={supportCase} />}</AccountFrame>
 }
 
-function Support({ me, caso }: { me: Me; caso?: string }) {
+function Support({ me, supportCase }: { me: Me; supportCase?: string }) {
   const origin = useStoreOfOrigin(me)
   return (
     <AccountSupportPage
-      linkedCase={caso ?? null}
+      linkedCase={supportCase ?? null}
       back={
         <div className="flex flex-wrap items-center gap-x-4">
           <BackToStore store={origin} />

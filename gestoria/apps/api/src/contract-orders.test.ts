@@ -26,6 +26,7 @@ import { signMessage } from "@odentia/contract/signing"
 import { and, eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { createApp } from "./app.js"
 import {
   type ContractConfig,
   deliverOutbox,
@@ -33,7 +34,6 @@ import {
   purgeOutbox,
   saveState,
 } from "./contract.js"
-import { createApp } from "./app.js"
 import { defaultLinkAdapters } from "./payment-link.js"
 import { answer } from "./sofi/sofi.js"
 

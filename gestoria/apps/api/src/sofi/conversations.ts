@@ -19,21 +19,20 @@ import {
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
-import { agentStopIn } from "../contract.js"
-import { agentName, SOFI_ACTOR } from "../agent.js"
-import type { Storage } from "../files.js"
-import { imageType } from "../catalog.js"
-import { COLLECTION_RANK } from "../settings.js"
 import type { Person } from "../account.js"
-import { formatMoney } from "../money.js"
-import { momentWords, storeClockIn } from "../time.js"
+import { agentName, SOFI_ACTOR } from "../agent.js"
+import { balancesIn, unpaidBalance } from "../balance.js"
+import { imageType } from "../catalog.js"
+import { agentStopIn } from "../contract.js"
+import type { Storage } from "../files.js"
 import { APP_LINK_SECONDS, sofiMediaIn } from "../media.js"
+import { formatMoney } from "../money.js"
 import { createOrderIn, orderInput, pad, payTestOrderIn, quoteOrderIn } from "../orders.js"
 import { can, type StoreSeat } from "../permissions.js"
-import { balancesIn, unpaidBalance } from "../balance.js"
+import { COLLECTION_RANK } from "../settings.js"
 import { inStore, StoreError } from "../stores.js"
+import { momentWords, storeClockIn } from "../time.js"
 import { briefLineIn } from "./assignment.js"
-import type { SentMedia, Withheld } from "./tools.js"
 import {
   choicesInput,
   choicesOf,
@@ -46,6 +45,7 @@ import {
   teamNow,
 } from "./options.js"
 import { type AnswerResult, answer, handoffLater, type SofiDeps } from "./sofi.js"
+import type { SentMedia, Withheld } from "./tools.js"
 
 /**
  * Lo que el equipo ve y pone de Sofi (paso B5, tablero 8): lo que el dueño deja escrito y la

@@ -18,8 +18,7 @@ export function smoothScroll(): Lenis | null {
 export const desde = (computadora: string, phone = "top 94%"): string =>
   window.matchMedia("(max-width: 860px)").matches ? phone : computadora
 
-export const reduceMotion = (): boolean =>
-  matchMedia("(prefers-reduced-motion: reduce)").matches
+export const reduceMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches
 
 function cabecera() {
   const header = document.querySelector<HTMLElement>("[data-cabecera]")

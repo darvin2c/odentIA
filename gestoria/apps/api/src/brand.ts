@@ -10,11 +10,11 @@ import {
 } from "@gestoria/db"
 import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
-import { noteStoreAccount, noteStoreTeam } from "./contract.js"
-import { imageType } from "./catalog.js"
 import type { Person } from "./account.js"
-import { isTimeZone } from "./time.js"
+import { imageType } from "./catalog.js"
+import { noteStoreAccount, noteStoreTeam } from "./contract.js"
 import { inStore, StoreError, storeSummary } from "./stores.js"
+import { isTimeZone } from "./time.js"
 
 /**
  * Configuración › Datos de la tienda y Tu marca (lienzo «gestorIA como odentIA», tablero 10).

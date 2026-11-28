@@ -8,8 +8,8 @@ import {
 } from "@gestoria/db"
 import { and, eq } from "drizzle-orm"
 import type { z } from "zod"
-import { mergeCustomersIn } from "./customers.js"
 import type { Person } from "./account.js"
+import { mergeCustomersIn } from "./customers.js"
 import {
   addReceipt,
   createOrderIn,

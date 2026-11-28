@@ -11,10 +11,11 @@ import {
 } from "@gestoria/db"
 import { and, asc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
-import { SOFI_ACTOR } from "./agent.js"
 import type { Person } from "./account.js"
-import { formatMoney } from "./money.js"
+import { SOFI_ACTOR } from "./agent.js"
+import { balanceIn } from "./balance.js"
 import { deliveryPriceOf, payOnDeliveryOf } from "./delivery.js"
+import { formatMoney } from "./money.js"
 import {
   dayText,
   lockOrder,
@@ -33,7 +34,6 @@ import {
   variantPrices,
 } from "./orders.js"
 import { autoUnitCents, floorOf, MAX_ORDER_CENTS } from "./pricing.js"
-import { balanceIn } from "./balance.js"
 import { inStore, StoreError } from "./stores.js"
 
 /**

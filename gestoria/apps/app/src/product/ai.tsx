@@ -9,19 +9,19 @@ import {
 import { useQueryClient } from "@tanstack/react-query"
 import { Sparkles } from "lucide-react"
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react"
-import type { Sheet, TemplateField } from "../lib/product"
 import {
   type Cap,
   type ColorValue,
   keyOf,
   type LastLook,
   type Proposal,
-  useProductSheetProposals,
   useProductProposals,
+  useProductSheetProposals,
 } from "../lib/ai"
-import type { ProductSheetStore } from "./draft"
+import type { Sheet, TemplateField } from "../lib/product"
 import { useProductSheetContext } from "./context"
 import { PRODUCT_KEY } from "./details"
+import type { ProductSheetStore } from "./draft"
 import { Swatch } from "./parts"
 
 /**

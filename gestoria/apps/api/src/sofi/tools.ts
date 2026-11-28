@@ -21,13 +21,11 @@ import {
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { z } from "zod"
-import { countConversation } from "../contract.js"
 import { SOFI_ACTOR, withAgent } from "../agent.js"
-import type { Storage } from "../files.js"
+import { type Balance, balanceIn, balancesIn } from "../balance.js"
+import { countConversation } from "../contract.js"
+import { familyIn, lastConsentIn } from "../customer-profile.js"
 import { conversationRecordsIn, shownCustomerId } from "../customers.js"
-import { COLLECTION_RANK } from "../settings.js"
-import { fractionDigits, formatMoney as intlMoney } from "../money.js"
-import { districtFromWords, districtName } from "../districts.js"
 import {
   deliveryPriceOf,
   deliveryToDistrictIn,
@@ -37,10 +35,11 @@ import {
   payOnDeliveryOf,
   slotWords,
 } from "../delivery.js"
-import { momentWords } from "../time.js"
-import { LINK_REVOKED } from "../payment-link.js"
+import { districtFromWords, districtName } from "../districts.js"
+import type { Storage } from "../files.js"
 import { sofiMediaIn } from "../media.js"
-import { chargesOrders, linkStateIn } from "../payment-gateway.js"
+import { fractionDigits, formatMoney as intlMoney } from "../money.js"
+import { chargingPaymentsIn } from "../onboarding.js"
 import {
   addReceiptIn,
   cancelOrderIn,
@@ -53,14 +52,14 @@ import {
   quoteOrderIn,
   variantPrices,
 } from "../orders.js"
-import { familyIn, lastConsentIn } from "../customer-profile.js"
+import { chargesOrders, linkStateIn } from "../payment-gateway.js"
+import { LINK_REVOKED } from "../payment-link.js"
 import { autoUnitCents, floorOf, type Quote } from "../pricing.js"
 import { addQuestionIn } from "../questions.js"
-import { chargingPaymentsIn } from "../onboarding.js"
-import { type Balance, balanceIn, balancesIn } from "../balance.js"
+import { COLLECTION_RANK } from "../settings.js"
 import { StoreError } from "../stores.js"
-import { type SofiProductFacts, sofiFactsIn } from "./product-sheet.js"
-import { lastReceiptPhotoIn } from "./photos.js"
+import { momentWords } from "../time.js"
+import { noteGapIn } from "./knowledge.js"
 import type { ToolDef } from "./model.js"
 import {
   type AgentChoices,
@@ -69,8 +68,9 @@ import {
   offerKindsOf,
   offerNotAllowed,
 } from "./options.js"
+import { lastReceiptPhotoIn } from "./photos.js"
+import { type SofiProductFacts, sofiFactsIn } from "./product-sheet.js"
 import { amountsIn, percentsIn } from "./review.js"
-import { noteGapIn } from "./knowledge.js"
 
 /**
  * Las herramientas de Sofi (paso B5, tablero 8). Cada una llama a la misma operación de negocio

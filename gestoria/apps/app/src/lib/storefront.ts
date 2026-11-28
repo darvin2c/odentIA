@@ -1,5 +1,5 @@
-import type { SaleState } from "./product"
 import type { OrderState } from "./orders"
+import type { SaleState } from "./product"
 
 /** El tipo de un medio de pago de la tienda (`PAYMENT_KINDS` de la base). */
 export type PaymentKind = "yape" | "plin" | "transferencia" | "efectivo" | "pos" | "link" | "otro"

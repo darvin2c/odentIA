@@ -33,6 +33,8 @@ import { verifySignedMessage } from "@odentia/contract/signing"
 import { and, eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { SOFI_ACTOR, withAgent } from "./agent.js"
+import { createApp } from "./app.js"
 import {
   askAriadna,
   askForHelp,
@@ -46,8 +48,6 @@ import {
   reviewStoreTeams,
   saveState,
 } from "./contract.js"
-import { SOFI_ACTOR, withAgent } from "./agent.js"
-import { createApp } from "./app.js"
 import { defaultLinkAdapters } from "./payment-link.js"
 import { runArgos } from "./sofi/argos.js"
 import type { ChatModel } from "./sofi/model.js"

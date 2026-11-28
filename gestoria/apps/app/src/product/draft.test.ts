@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { ApiError } from "../lib/api"
 import { cellKey, type Sheet } from "../lib/product"
-import { ProductSheetStore, type GridSaved, type SaveApi } from "./draft"
+import { type GridSaved, ProductSheetStore, type SaveApi } from "./draft"
 
 /** Una zapatilla blanca en 35 y 36, con 3 de cada una. */
 function sheet(stock: { "35": number; "36": number }): Sheet {

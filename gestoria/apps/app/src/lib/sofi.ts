@@ -1,6 +1,6 @@
 import type { Balance, OrderChannel, OrderState } from "./orders"
-import type { BriefLine, CampaignAction, ConsentNote } from "./profile"
 import type { AgentStop } from "./plan"
+import type { BriefLine, CampaignAction, ConsentNote } from "./profile"
 import type { PaymentCollection } from "./store"
 
 /** Lo que la pantalla sabe de Sofi, Argos y Reportes (paso B5), como lo dice el servidor. */

@@ -29,7 +29,13 @@ import { eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { ARGOS_ACTOR, SOFI_ACTOR, withAgent } from "../agent.js"
 import type { LinkAdapter } from "../payment-link.js"
-import { briefLineIn, briefText, CAMPAIGN_TITLES, campaignTitle, openBriefIn } from "./assignment.js"
+import {
+  briefLineIn,
+  briefText,
+  CAMPAIGN_TITLES,
+  campaignTitle,
+  openBriefIn,
+} from "./assignment.js"
 import type { ChatModel, ChatRequest, ModelReply } from "./model.js"
 import { toolCall } from "./model.js"
 import { answer, SOFI_RULES } from "./sofi.js"

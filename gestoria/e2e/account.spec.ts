@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { ACCOUNT, KEY, TOTP_CODE, PEOPLE, STORE_ID, surface, type Who } from "./environment"
+import { ACCOUNT, KEY, PEOPLE, STORE_ID, surface, TOTP_CODE, type Who } from "./environment"
 
 /**
  * La cuenta dentro de gestorIA (ADR 0218): desde el menú de la persona en la tienda, Mi perfil con

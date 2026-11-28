@@ -1,8 +1,8 @@
 import { accountCopy, type Db, store, storeCourier, storeEvent, storeMember } from "@gestoria/db"
 import { and, asc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
-import { e164, personName } from "./contact.js"
 import type { Person } from "./account.js"
+import { e164, personName } from "./contact.js"
 import { unassignCourierIn } from "./orders.js"
 import { inStore, StoreError } from "./stores.js"
 

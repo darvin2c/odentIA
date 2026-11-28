@@ -10,8 +10,8 @@ import {
   primaryCta,
   REGISTER_URL,
   SITE_MAP,
-  salesWhatsAppHref,
   STORES_OPEN,
+  salesWhatsAppHref,
 } from "./site"
 
 describe("el WhatsApp de ventas", () => {

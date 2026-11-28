@@ -40,16 +40,31 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { CATALOG_KEY } from "../catalog"
 import { api } from "../lib/api"
-import { anchorOf, cellKey, type Readiness, type IndustryTemplate, type Sheet } from "../lib/product"
+import {
+  anchorOf,
+  cellKey,
+  type IndustryTemplate,
+  type Readiness,
+  type Sheet,
+} from "../lib/product"
 import { money } from "../lib/store"
 import { Photo } from "../parts"
 import { StoreHeader, useStoreContext } from "../stores"
-import { type GridSaved, isTextEntry, type SaveStatus, useProductSheet, useProductSheetStore } from "./draft"
-import { HistoryDrawer, KardexDrawer, SearchDialog, ShortcutsDialog } from "./drawers"
+import { IaBar, ProductSheetAiProvider, useProductSheetAi } from "./ai"
 import { type Ficha, ProductSheetContext } from "./context"
 import { DataCard, PRODUCT_KEY, useTemplates } from "./details"
+import {
+  type GridSaved,
+  isTextEntry,
+  type SaveStatus,
+  useProductSheet,
+  useProductSheetStore,
+} from "./draft"
+import { HistoryDrawer, KardexDrawer, SearchDialog, ShortcutsDialog } from "./drawers"
+import { goTo, SofiDot } from "./parts"
 import { PhotoCarousel, PhotosCard } from "./photos"
-import { ProductSheetAiProvider, IaBar, useProductSheetAi } from "./ai"
+import { PreviewDrawer } from "./preview"
+import { PriceCard } from "./price"
 import {
   ActivityCard,
   CrossSellCard,
@@ -61,12 +76,9 @@ import {
   stateOf,
   WebCard,
 } from "./sidebar"
-import { goTo, SofiDot } from "./parts"
-import { PriceCard } from "./price"
-import { TryPanel } from "./try"
 import { TextCard } from "./text"
+import { TryPanel } from "./try"
 import { VariantsCard } from "./variants"
-import { PreviewDrawer } from "./preview"
 
 /**
  * La ficha del producto en página completa (lienzo «La ficha del producto»; prototipo aprobado
@@ -613,7 +625,12 @@ function ProductSheet({
 
   return (
     <ProductSheetContext.Provider value={ficha}>
-      <ProductSheetAiProvider storeId={store.id} productId={sheet.id} edit={edit} store={fichaStore}>
+      <ProductSheetAiProvider
+        storeId={store.id}
+        productId={sheet.id}
+        edit={edit}
+        store={fichaStore}
+      >
         {asking ? <AskNow onDone={() => setAsking(false)} /> : null}
         {/* El ancho de la ficha, no el de la ventana: con un panel al lado, las columnas se acomodan. */}
         <div

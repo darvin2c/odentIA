@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { autoUnit, floorOf, lowestQuote, type PricedVariant, quote } from "./pricing.js"
 import { priceAlert, promotionAlert } from "./price-alert.js"
+import { autoUnit, floorOf, lowestQuote, type PricedVariant, quote } from "./pricing.js"
 
 /**
  * La tienda puede poner un precio bajo el mínimo o bajo el costo (ADR 0207, decisión del 28 nov):

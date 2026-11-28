@@ -20,6 +20,8 @@ import { ArrowRight, Copy, Plus, X } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { CategoryOptions, useCatalog } from "../catalog"
 import { api } from "../lib/api"
+import { LINK_DOMAIN, linkFromText } from "../lib/brand"
+import { when } from "../lib/orders"
 import {
   cellKey,
   type Draft,
@@ -30,12 +32,10 @@ import {
   STATES,
   type StatusDraft,
 } from "../lib/product"
-import { LINK_DOMAIN, linkFromText } from "../lib/brand"
-import { when } from "../lib/orders"
 import { money } from "../lib/store"
 import { Photo } from "../parts"
-import { useProductSheetContext } from "./context"
 import { KeywordProposals, TextProposal } from "./ai"
+import { useProductSheetContext } from "./context"
 import { FieldProblem, Section, useTyped } from "./parts"
 import { Count, todayIn } from "./price"
 

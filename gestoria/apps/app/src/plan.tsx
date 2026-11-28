@@ -23,7 +23,6 @@ import { type ReactNode, useRef, useState } from "react"
 import { z } from "zod"
 import { MoneyInput } from "./fields"
 import { api } from "./lib/api"
-import { listText } from "./lib/settings"
 import { when } from "./lib/orders"
 import {
   AGENT_STOP_WORDS,
@@ -39,6 +38,7 @@ import {
   STATUS_WORDS,
   SUPPORT_STATUS_WORDS,
 } from "./lib/plan"
+import { listText } from "./lib/settings"
 import { money, moneyInput, readMoney } from "./lib/store"
 import { shrinkPhoto } from "./parts"
 import { StoreHeader, useStoreContext } from "./stores"

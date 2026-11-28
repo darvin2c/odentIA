@@ -1,4 +1,4 @@
-import { PRODUCT_INDUSTRIES, type ProductIndustry, type IndustryValue } from "@gestoria/db"
+import { type IndustryValue, PRODUCT_INDUSTRIES, type ProductIndustry } from "@gestoria/db"
 import { z } from "zod"
 import { samplePhotosModel } from "./ai-photos-sample.js"
 import { applyIndustryData, INDUSTRIES, type TemplateField } from "./industries.js"

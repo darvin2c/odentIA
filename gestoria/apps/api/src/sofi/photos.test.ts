@@ -1,7 +1,7 @@
 import sharp from "sharp"
 import { describe, expect, it } from "vitest"
-import { forJev, imageSize, jevFormatOf, noteOf, optionText } from "./photos.js"
 import { jevClient } from "./jev.js"
+import { forJev, imageSize, jevFormatOf, noteOf, optionText } from "./photos.js"
 
 const jpegOf = (width: number, height: number) =>
   new Uint8Array([

@@ -30,15 +30,22 @@ import {
 } from "@gestoria/db"
 import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm"
 import { z } from "zod"
-import { agentName, isAgent, SOFI_ACTOR } from "./agent.js"
-import { receiptChecksIn } from "./receipt-check.js"
-import { imageType, sellsWithoutStock, wholesaleOf } from "./catalog.js"
-import { customerForOrderIn, shownCustomerId } from "./customers.js"
 import type { Person } from "./account.js"
-import { formatMoney } from "./money.js"
+import { agentName, isAgent, SOFI_ACTOR } from "./agent.js"
+import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./balance.js"
+import { imageType, sellsWithoutStock, wholesaleOf } from "./catalog.js"
+import {
+  checkSlotIn,
+  courierChoice,
+  courierFor,
+  courierNamesIn,
+  sameSlot,
+  slotInput,
+  slotLabel,
+} from "./couriers.js"
+import { customerForOrderIn, shownCustomerId } from "./customers.js"
 import { deliveryPriceOf, freeFromOf, payOnDeliveryOf } from "./delivery.js"
-import { storeClockIn } from "./time.js"
-import { LINK_REVOKED, type LinkAdapters, type LinkApp } from "./payment-link.js"
+import { formatMoney } from "./money.js"
 import {
   chargesOrders,
   linkStateIn,
@@ -47,6 +54,7 @@ import {
   revokeLinkIn,
   trialOf,
 } from "./payment-gateway.js"
+import { LINK_REVOKED, type LinkAdapters, type LinkApp } from "./payment-link.js"
 import { can } from "./permissions.js"
 import {
   autoUnitCents,
@@ -58,22 +66,14 @@ import {
   quote,
   type SofiOffers,
 } from "./pricing.js"
-import {
-  checkSlotIn,
-  courierChoice,
-  courierFor,
-  courierNamesIn,
-  sameSlot,
-  slotInput,
-  slotLabel,
-} from "./couriers.js"
-import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./balance.js"
+import { receiptChecksIn } from "./receipt-check.js"
 import { openSecret } from "./secrets.js"
-import { orderCampaignIn } from "./sofi/campaigns-money.js"
 import { campaignTitleIn } from "./sofi/assignment.js"
+import { orderCampaignIn } from "./sofi/campaigns-money.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
-import { sameText } from "./text.js"
 import { inStore, StoreError } from "./stores.js"
+import { sameText } from "./text.js"
+import { storeClockIn } from "./time.js"
 
 /**
  * Los pedidos de una tienda (paso B4 del lienzo B, tableros 2, 5 y 14): armarlos, cobrarlos y

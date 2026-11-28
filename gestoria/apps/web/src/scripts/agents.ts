@@ -3,7 +3,7 @@
 // mueve: la página ya está completa (agentes.css) y Sofi queda quieta en su lugar.
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
-import { loadSofi, liveChat, closing, mapa, prepareScroll, drawMap, sale } from "./home"
+import { closing, drawMap, liveChat, loadSofi, mapa, prepareScroll, sale } from "./home"
 import { desde, reduceMotion } from "./site"
 import type { Sofi } from "./sofi"
 

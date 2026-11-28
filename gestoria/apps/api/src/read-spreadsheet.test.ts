@@ -4,8 +4,8 @@
  */
 import { strToU8, zipSync } from "fflate"
 import { describe, expect, it } from "vitest"
-import { planSheet, readSheetBytes } from "./spreadsheet.js"
 import { readXlsx } from "./read-spreadsheet.js"
+import { planSheet, readSheetBytes } from "./spreadsheet.js"
 
 /** Un .xlsx mínimo como lo guarda Excel: textos compartidos, números y una celda vacía. */
 function xlsx(rows: (string | number | null)[][]): Uint8Array {

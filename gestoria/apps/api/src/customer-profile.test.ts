@@ -28,8 +28,8 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { ARGOS_ACTOR, SOFI_ACTOR, withAgent } from "./agent.js"
 import { createApp } from "./app.js"
-import { addReceiptIn, createOrderIn, orderInput } from "./orders.js"
 import { type MeasureCatalog, measureLabelOf } from "./customer-profile.js"
+import { addReceiptIn, createOrderIn, orderInput } from "./orders.js"
 import type { ChatModel, ChatRequest } from "./sofi/model.js"
 import {
   checkClaims,

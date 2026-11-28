@@ -15,9 +15,11 @@ import {
 } from "@gestoria/db"
 import { and, asc, eq, inArray, lt, sql } from "drizzle-orm"
 import { z } from "zod"
-import type { Storage } from "./files.js"
-import { MAX_PRODUCTS, money, namesOf, productInput, uuidOr404 } from "./catalog.js"
 import type { Person } from "./account.js"
+import { MAX_PRODUCTS, money, namesOf, productInput, uuidOr404 } from "./catalog.js"
+import type { Storage } from "./files.js"
+import { APP_LINK_SECONDS, MediaOff, storePhoto } from "./media.js"
+import { carryProposalsIn } from "./proposals.js"
 import {
   createPlanned,
   type PlannedProduct,
@@ -27,10 +29,8 @@ import {
   sheetContext,
   sheetNameKey,
 } from "./spreadsheet.js"
-import { APP_LINK_SECONDS, MediaOff, storePhoto } from "./media.js"
-import { carryProposalsIn } from "./proposals.js"
-import { sameText } from "./text.js"
 import { inStore, StoreError } from "./stores.js"
+import { sameText } from "./text.js"
 
 /**
  * «Cargar muchos» (decisiones 3 y 4 del lienzo «La ficha del producto»): una carga por vez que

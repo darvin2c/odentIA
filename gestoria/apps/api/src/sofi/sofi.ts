@@ -14,35 +14,20 @@ import {
   withSessionLock,
 } from "@gestoria/db"
 import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm"
-import { type AgentStop, agentStopIn, countConversation } from "../contract.js"
 import { SOFI_ACTOR, withAgent } from "../agent.js"
-import type { Storage } from "../files.js"
-import { conversationCustomerOrdersIn } from "../customers.js"
-import { COLLECTION_RANK } from "../settings.js"
-import { deliveryPriceOf } from "../delivery.js"
-import { storeClockIn } from "../time.js"
-import { chargesOrders, linkStateIn } from "../payment-gateway.js"
-import { type LinkDeps, pad } from "../orders.js"
-import { NEGOTIATED_PRICE_MS } from "../pricing.js"
-import { chargingPaymentsIn } from "../onboarding.js"
 import { balancesIn } from "../balance.js"
+import { type AgentStop, agentStopIn, countConversation } from "../contract.js"
+import { conversationCustomerOrdersIn } from "../customers.js"
+import { deliveryPriceOf } from "../delivery.js"
+import type { Storage } from "../files.js"
+import { chargingPaymentsIn } from "../onboarding.js"
+import { type LinkDeps, pad } from "../orders.js"
+import { chargesOrders, linkStateIn } from "../payment-gateway.js"
+import { NEGOTIATED_PRICE_MS } from "../pricing.js"
+import { COLLECTION_RANK } from "../settings.js"
+import { storeClockIn } from "../time.js"
 import { type OpenBrief, openBriefIn } from "./assignment.js"
-import { lookAtPhotos, type PhotoDeps, photoNotesIn } from "./photos.js"
-import {
-  bargainOf,
-  type ConsentNow,
-  consentIn,
-  moneyText as formatMoney,
-  freightWords,
-  newTrace,
-  offeredIn,
-  runTool,
-  SOFI_TOOLS,
-  type SofiOffer,
-  type SofiToolContext,
-  stateWords,
-  usedIn,
-} from "./tools.js"
+import { answersForAgent } from "./knowledge.js"
 import {
   addUsage,
   type ChatMessage,
@@ -62,8 +47,23 @@ import {
   styleWords,
   teamNow,
 } from "./options.js"
+import { lookAtPhotos, type PhotoDeps, photoNotesIn } from "./photos.js"
 import { amountsIn, checkReply, percentsIn } from "./review.js"
-import { answersForAgent } from "./knowledge.js"
+import {
+  bargainOf,
+  type ConsentNow,
+  consentIn,
+  moneyText as formatMoney,
+  freightWords,
+  newTrace,
+  offeredIn,
+  runTool,
+  SOFI_TOOLS,
+  type SofiOffer,
+  type SofiToolContext,
+  stateWords,
+  usedIn,
+} from "./tools.js"
 
 /**
  * Sofi, la vendedora de cada tienda (paso B5 del lienzo B, tableros 8 y 14). Responde un

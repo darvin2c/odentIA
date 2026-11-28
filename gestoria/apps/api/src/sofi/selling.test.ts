@@ -6,9 +6,9 @@
 import { describe, expect, it } from "vitest"
 import { questionKey } from "../questions.js"
 import { dateWords, statusWords, valueText } from "./product-sheet.js"
-import { offeredIn, offerProblem, usedIn } from "./tools.js"
 import { claimsInvented } from "./review.js"
 import { customerStory, offerOf } from "./sofi.js"
+import { offeredIn, offerProblem, usedIn } from "./tools.js"
 
 const now = new Date("2026-11-26T20:00:00Z")
 const tomorrow = new Date(now.getTime() + 86_400_000)

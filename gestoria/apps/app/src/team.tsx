@@ -32,8 +32,8 @@ import {
   type TeamMember,
 } from "./lib/api"
 import { firstName } from "./lib/home"
-import { supportLine } from "./lib/support"
 import { money, moneyInput, readMoney } from "./lib/store"
+import { supportLine } from "./lib/support"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**

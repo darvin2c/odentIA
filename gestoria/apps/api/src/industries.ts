@@ -1,8 +1,8 @@
 import {
   type Db,
+  type IndustryValue,
   PRODUCT_INDUSTRIES,
   type ProductIndustry,
-  type IndustryValue,
   storeEvent,
   storeTemplateField,
   TEMPLATE_FIELD_TYPES,
@@ -11,8 +11,8 @@ import {
 import { and, asc, eq } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { sameText } from "./text.js"
 import { inStore, StoreError } from "./stores.js"
+import { sameText } from "./text.js"
 
 /**
  * Los datos de cada rubro (lienzo «La ficha del producto», tablero 10; decisiones 1 y 2): lo que
@@ -593,7 +593,9 @@ export function applyIndustryData(
   template: TemplateField[],
   current: Record<string, IndustryValue>,
   patch: Record<string, unknown>,
-): { ok: true; data: Record<string, IndustryValue> } | { ok: false; fields: Record<string, string> } {
+):
+  | { ok: true; data: Record<string, IndustryValue> }
+  | { ok: false; fields: Record<string, string> } {
   const fields: Record<string, string> = {}
   const data = { ...current }
   for (const [key, raw] of Object.entries(patch)) {

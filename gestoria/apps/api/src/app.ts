@@ -16,23 +16,14 @@ import type { JWTVerifyGetKey } from "jose"
 import sharp from "sharp"
 import { ZodError, type z, z as zod } from "zod"
 import {
-  askAriadna,
-  askForHelp,
-  askSupport,
-  type ContractConfig,
-  helpAskInput,
-  helpCases,
-  helpFeedbackInput,
-  helpRequestInput,
-  helpScreen,
-  planReceiptInput,
-  planView,
-  sendHelpFeedback,
-  sendReceipt,
-  supportInput,
-} from "./contract.js"
-import { receiveAdminRequest } from "./contract-orders.js"
-import type { Storage } from "./files.js"
+  type AccountConfig,
+  AccountError,
+  accountKeys,
+  type Person,
+  readAccountToken,
+  receiveAccountEvent,
+  syncAccountCopy,
+} from "./account.js"
 import {
   approveBrief,
   argosRulesInput,
@@ -45,24 +36,16 @@ import {
   updateArgosRules,
 } from "./argos-view.js"
 import {
-  choicesInput,
-  deviceInput,
-  deviceState,
-  removeDevice,
-  saveChoices,
-  saveDevice,
-  storeChoices,
-  subscribeInput,
-} from "./notices.js"
-import { cashBox, cashDay, receiveCash, receiveInput } from "./cash.js"
-import {
-  createExchange,
-  exchangeInput,
-  previewExchange,
-  recordRefund,
-  refundInput,
-} from "./exchanges.js"
-import { receiptReaderOf } from "./receipt-check.js"
+  brandInput,
+  checkLinkName,
+  type ImageChange,
+  imageKindOf,
+  saveStoreBrand,
+  setStoreData,
+  storeBrand,
+  storeDataInput,
+  storeImageContent,
+} from "./brand.js"
 import {
   addLoadPhoto,
   createFromLoad,
@@ -80,6 +63,7 @@ import {
   updateLoadItem,
   updateLoadItems,
 } from "./bulk-loads.js"
+import { cashBox, cashDay, receiveCash, receiveInput } from "./cash.js"
 import {
   catalog,
   createProduct,
@@ -96,7 +80,26 @@ import {
   updateVariant,
   variantPatch,
 } from "./catalog.js"
+import {
+  askAriadna,
+  askForHelp,
+  askSupport,
+  type ContractConfig,
+  helpAskInput,
+  helpCases,
+  helpFeedbackInput,
+  helpRequestInput,
+  helpScreen,
+  planReceiptInput,
+  planView,
+  sendHelpFeedback,
+  sendReceipt,
+  supportInput,
+} from "./contract.js"
+import { receiveAdminRequest } from "./contract-orders.js"
+import { setDeliverySlots, slotsInput } from "./couriers.js"
 import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./customer-groups.js"
+import { correctFact, factInput } from "./customer-profile.js"
 import {
   customerDetail,
   customerPatch,
@@ -109,69 +112,27 @@ import {
   updateCustomer,
 } from "./customers.js"
 import {
-  createPayment,
-  deletePayment,
-  paymentInput,
-  paymentPatch,
-  paymentQrContent,
-  putPaymentQr,
-  removePaymentQr,
-  updatePayment,
-} from "./payment-methods.js"
-import {
-  changeZone,
-  configOverview,
-  createDelivery,
-  deleteDelivery,
-  deliveryInput,
-  deliveryPatch,
-  paymentsAndDeliveries,
-  updateDelivery,
-  zoneChange,
-} from "./settings.js"
-import {
-  type AccountConfig,
-  AccountError,
-  accountKeys,
-  type Person,
-  readAccountToken,
-  receiveAccountEvent,
-  syncAccountCopy,
-} from "./account.js"
-import { dayQuery, dispatchBoard, dispatchCount } from "./dispatch.js"
-import { fromUrl, type UrlKind } from "./url-params.js"
-import {
   applyLimaTemplate,
   deliveryRulesInput,
   deliverySetup,
   setDeliveryRules,
   templateInput,
 } from "./delivery.js"
+import { dayQuery, dispatchBoard, dispatchCount } from "./dispatch.js"
 import {
-  addCourier,
-  courierAddInput,
-  courierPatchInput,
-  removeCourier,
-  storeCouriers,
-  updateCourier,
-} from "./team-couriers.js"
-import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
-import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
-import { timeZoneInput } from "./time.js"
+  createExchange,
+  exchangeInput,
+  previewExchange,
+  recordRefund,
+  refundInput,
+} from "./exchanges.js"
+import type { Storage } from "./files.js"
 import { storeHome } from "./home.js"
-import { clientIp, createRateLimit } from "./rate-limit.js"
-import { defaultLinkAdapters } from "./payment-link.js"
 import {
-  brandInput,
-  checkLinkName,
-  type ImageChange,
-  imageKindOf,
-  saveStoreBrand,
-  setStoreData,
-  storeBrand,
-  storeDataInput,
-  storeImageContent,
-} from "./brand.js"
+  templateInput as industryTemplateInput,
+  saveTemplate,
+  storeTemplates,
+} from "./industries.js"
 import {
   addPhoto,
   addVideo,
@@ -187,19 +148,16 @@ import {
   videoPatch,
 } from "./media.js"
 import {
-  connectInput,
-  connectWithKeys,
-  createTrialLink,
-  disconnectPaymentLink,
-  finishConnect,
-  finishInput,
-  keysInput,
-  paymentLinkStatus,
-  receiveConnectNotice,
-  revokeLinkIn,
-  startConnect,
-  tryKeys,
-} from "./payment-gateway.js"
+  choicesInput,
+  deviceInput,
+  deviceState,
+  removeDevice,
+  saveChoices,
+  saveDevice,
+  storeChoices,
+  subscribeInput,
+} from "./notices.js"
+import { skipInput, skipStep } from "./onboarding.js"
 import {
   addReceipt,
   assignCourier,
@@ -242,20 +200,32 @@ import {
   undoInput,
   undoPayment,
 } from "./orders.js"
-import { correctFact, factInput } from "./customer-profile.js"
 import {
-  addSavedQuestion,
-  answerQuestion,
-  answerQuestions,
-  groupAnswerInput,
-  openQuestions,
-  answerInput as questionAnswerInput,
-  savedQuestionInput,
-  saveInput,
-  saveQuestion,
-  unsaveQuestion,
-} from "./questions.js"
-import { skipInput, skipStep } from "./onboarding.js"
+  connectInput,
+  connectWithKeys,
+  createTrialLink,
+  disconnectPaymentLink,
+  finishConnect,
+  finishInput,
+  keysInput,
+  paymentLinkStatus,
+  receiveConnectNotice,
+  revokeLinkIn,
+  startConnect,
+  tryKeys,
+} from "./payment-gateway.js"
+import { defaultLinkAdapters } from "./payment-link.js"
+import {
+  createPayment,
+  deletePayment,
+  paymentInput,
+  paymentPatch,
+  paymentQrContent,
+  putPaymentQr,
+  removePaymentQr,
+  updatePayment,
+} from "./payment-methods.js"
+import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import {
   aiCap,
   applyAll,
@@ -272,8 +242,31 @@ import {
   useInput,
   useProposal,
 } from "./proposals.js"
-import { setDeliverySlots, slotsInput } from "./couriers.js"
-import { templateInput as industryTemplateInput, saveTemplate, storeTemplates } from "./industries.js"
+import {
+  addSavedQuestion,
+  answerQuestion,
+  answerQuestions,
+  groupAnswerInput,
+  openQuestions,
+  answerInput as questionAnswerInput,
+  savedQuestionInput,
+  saveInput,
+  saveQuestion,
+  unsaveQuestion,
+} from "./questions.js"
+import { clientIp, createRateLimit } from "./rate-limit.js"
+import { receiptReaderOf } from "./receipt-check.js"
+import {
+  changeZone,
+  configOverview,
+  createDelivery,
+  deleteDelivery,
+  deliveryInput,
+  deliveryPatch,
+  paymentsAndDeliveries,
+  updateDelivery,
+  zoneChange,
+} from "./settings.js"
 import {
   agentSettings,
   agentSettingsInput,
@@ -295,8 +288,6 @@ import {
   writeAsCustomer,
 } from "./sofi/conversations.js"
 import type { JevClient } from "./sofi/jev.js"
-import type { ChatModel } from "./sofi/model.js"
-import { reportPeriod, storeReport } from "./sofi/reports.js"
 import {
   addAnswer,
   answerGap,
@@ -308,7 +299,11 @@ import {
   knowledgeView,
   removeAnswer,
 } from "./sofi/knowledge.js"
+import type { ChatModel } from "./sofi/model.js"
+import { reportPeriod, storeReport } from "./sofi/reports.js"
+import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
+import { previewShowcase, publicShowcase } from "./storefront.js"
 import {
   acceptInvitation,
   answerSupport,
@@ -332,7 +327,16 @@ import {
   storeSummary,
   storeTeam,
 } from "./stores.js"
-import { previewShowcase, publicShowcase } from "./storefront.js"
+import {
+  addCourier,
+  courierAddInput,
+  courierPatchInput,
+  removeCourier,
+  storeCouriers,
+  updateCourier,
+} from "./team-couriers.js"
+import { timeZoneInput } from "./time.js"
+import { fromUrl, type UrlKind } from "./url-params.js"
 import {
   afterWhatsApp,
   connectWhatsApp,
@@ -1288,7 +1292,9 @@ export function createApp(deps: AppDeps) {
   app.patch("/api/stores/:id/templates/:rubro", async (c) => {
     const input = await bodyOf(c, industryTemplateInput)
     const { id, rubro: industry } = c.req.param()
-    return c.json({ template: await saveTemplate(deps.appDb, c.get("person"), id, industry, input) })
+    return c.json({
+      template: await saveTemplate(deps.appDb, c.get("person"), id, industry, input),
+    })
   })
   app.get("/api/stores/:id/products/:productId/history", async (c) => {
     const { id, productId } = c.req.param()

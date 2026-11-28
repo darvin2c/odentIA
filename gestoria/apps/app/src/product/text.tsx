@@ -4,8 +4,8 @@ import { useMutation } from "@tanstack/react-query"
 import { WandSparkles } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { improveText } from "../lib/ai"
-import { useProductSheetContext } from "./context"
 import { AskButton, CapNote, TextProposal, useProductSheetAi } from "./ai"
+import { useProductSheetContext } from "./context"
 import { FieldProblem, Section } from "./parts"
 
 /**

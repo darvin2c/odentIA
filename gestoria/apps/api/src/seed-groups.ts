@@ -15,9 +15,9 @@ import {
 } from "@gestoria/db"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import type { z } from "zod"
+import type { Person } from "./account.js"
 import { SOFI_ACTOR } from "./agent.js"
 import { recomputeStoreIn } from "./customer-groups.js"
-import type { Person } from "./account.js"
 import {
   addReceipt,
   createOrderIn,

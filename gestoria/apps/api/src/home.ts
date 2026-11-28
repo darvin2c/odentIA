@@ -8,18 +8,18 @@ import {
   stockRequest,
 } from "@gestoria/db"
 import { and, asc, count, eq, isNull, ne, sql } from "drizzle-orm"
+import type { Person } from "./account.js"
 import { type ArgosToDo, argosToDoIn } from "./argos-view.js"
 import { cashToReceiveIn } from "./cash.js"
 import { similarIn } from "./customers.js"
-import type { Person } from "./account.js"
 import { dueOn } from "./dispatch.js"
-import { startOfDay, storeClockIn } from "./time.js"
+import { setupIn } from "./onboarding.js"
 import { missedSql, pad, paidWithoutStockIn } from "./orders.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { type QuestionLine, questionLinesIn } from "./questions.js"
-import { setupIn } from "./onboarding.js"
 import { collectedSinceIn, pendingNowIn } from "./sofi/reports.js"
 import { inStore } from "./stores.js"
+import { startOfDay, storeClockIn } from "./time.js"
 
 /**
  * Inicio (lienzo «gestorIA como odentIA», tablero 5; ADR 0227): abro y sé qué me toca. Lo ve todo

@@ -27,8 +27,8 @@ import { Link, Navigate, useLocation, useNavigate } from "@tanstack/react-router
 import { Check, ChevronLeft, ChevronRight, Info, Minus, Search, Settings } from "lucide-react"
 import { type ReactNode, useId, useMemo, useState } from "react"
 import { z } from "zod"
-import { useZones, zoneLabel } from "./time"
 import { api, type MyStore } from "./lib/api"
+import { DraftGuard } from "./lib/draft-guard"
 import {
   CONFIG_HOME_PATH,
   type ConfigLine,
@@ -51,9 +51,9 @@ import {
   toDoItems,
   toDoTitle,
 } from "./lib/settings"
-import { DraftGuard } from "./lib/draft-guard"
 import { currencySymbol } from "./lib/store"
 import { RouterLink, StoreHeader, useStoreContext } from "./stores"
+import { useZones, zoneLabel } from "./time"
 
 /**
  * Lo que dice una parte sin estado propio: los avisos son de cada persona y el plan, mientras la

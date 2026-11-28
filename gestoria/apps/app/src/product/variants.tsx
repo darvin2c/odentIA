@@ -37,11 +37,11 @@ import {
 } from "../lib/product"
 import { money, moneyInput, readMoney, variantName } from "../lib/store"
 import { Photo, usePhotoUrl } from "../parts"
+import { ColorProposals } from "./ai"
 import { isLight, palette } from "./color"
 import { useProductSheetContext } from "./context"
-import { Sheet, type SheetAxisItem } from "./sheet"
-import { ColorProposals } from "./ai"
 import { FieldProblem, PriceAlertNote, Section, Swatch } from "./parts"
+import { Sheet, type SheetAxisItem } from "./sheet"
 
 /**
  * Variantes (tablero 8; prototipo `product/variants.tsx`): los colores con su muestra y las tallas

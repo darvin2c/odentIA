@@ -14,12 +14,18 @@ import {
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { dayIn, storeClockIn } from "./time.js"
-import { pad } from "./orders.js"
 import { measureCatalogIn, ownConversationsIn } from "./customer-profile.js"
+import { pad } from "./orders.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { argosBoard } from "./sofi/argos.js"
+import { campaignTitle, campaignTitleIn } from "./sofi/assignment.js"
 import { briefKey, mondayOf } from "./sofi/campaigns.js"
+import {
+  actionModesIn,
+  argosSettingsIn,
+  budgetNowIn,
+  campaignPlanIn,
+} from "./sofi/campaigns-loop.js"
 import {
   type BriefResult,
   briefOutcomesIn,
@@ -31,14 +37,8 @@ import {
   orderCampaignIn,
   STATS_DAYS,
 } from "./sofi/campaigns-money.js"
-import {
-  actionModesIn,
-  argosSettingsIn,
-  budgetNowIn,
-  campaignPlanIn,
-} from "./sofi/campaigns-loop.js"
-import { campaignTitle, campaignTitleIn } from "./sofi/assignment.js"
 import { inStore, StoreError } from "./stores.js"
+import { dayIn, storeClockIn } from "./time.js"
 
 /**
  * Lo que una persona ve y decide de las campañas de Argos (lienzo «Clientas bien perfiladas y

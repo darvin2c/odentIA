@@ -4,15 +4,14 @@
  */
 import { PRODUCT_INDUSTRIES, type ProductIndustry } from "@gestoria/db"
 import { describe, expect, it } from "vitest"
-import { scoreGroups, scoreLook } from "./eval-photos.js"
 import { addedFacts, lookAtProduct, photosModelFromEnv, reviewLook } from "./ai-photos.js"
+import { scoreGroups, scoreLook } from "./eval-photos.js"
 import { INDUSTRIES, type TemplateField } from "./industries.js"
 import { scriptedModel } from "./sofi/model.js"
 
-const templates = Object.fromEntries(PRODUCT_INDUSTRIES.map((r) => [r, INDUSTRIES[r].fields])) as Record<
-  ProductIndustry,
-  TemplateField[]
->
+const templates = Object.fromEntries(
+  PRODUCT_INDUSTRIES.map((r) => [r, INDUSTRIES[r].fields]),
+) as Record<ProductIndustry, TemplateField[]>
 const photos = [
   { ref: "a", bytes: new Uint8Array([1]), contentType: "image/webp" },
   { ref: "b", bytes: new Uint8Array([2]), contentType: "image/webp" },

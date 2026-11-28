@@ -17,9 +17,9 @@ import {
 import { and, desc, eq, isNull, sql } from "drizzle-orm"
 import { ARGOS_ACTOR, SOFI_ACTOR } from "./agent.js"
 import { makeSku } from "./catalog.js"
-import { addDays, dayIn, startOfDay } from "./time.js"
 import { ALWAYS_DONT, CAMPAIGN_TEMPLATES, mondayOf } from "./sofi/campaigns.js"
 import { runCampaignsIn } from "./sofi/campaigns-loop.js"
+import { addDays, dayIn, startOfDay } from "./time.js"
 
 /**
  * Las campañas de Argos en Calzados Rosa (lienzo «Clientas bien perfiladas y Argos que hace el

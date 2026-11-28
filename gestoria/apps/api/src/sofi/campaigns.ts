@@ -6,12 +6,12 @@ import {
   type CustomerFactSource,
 } from "@gestoria/db"
 import { type Computed, daysBetween, SENSITIVITY_TEXT } from "../customer-metrics.js"
-import { formatMoney } from "../money.js"
-import { addDays, dayIn, startOfDay, weekdayOf } from "../time.js"
 import { birthdayText, type ConsentView, type ProfileChannel } from "../customer-profile.js"
+import { formatMoney } from "../money.js"
 import { floorUnitCents } from "../pricing.js"
-import { messageCostMicros } from "./campaigns-money.js"
+import { addDays, dayIn, startOfDay, weekdayOf } from "../time.js"
 import { campaignTitle } from "./assignment.js"
+import { messageCostMicros } from "./campaigns-money.js"
 
 /**
  * Las campañas de Argos (lienzo «Clientas bien perfiladas y Argos que hace el marketing solo»,

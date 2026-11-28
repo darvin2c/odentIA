@@ -13,8 +13,8 @@ import {
 } from "@gestoria/db"
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
-import { agentName } from "./agent.js"
 import type { Person } from "./account.js"
+import { agentName } from "./agent.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { inStore, StoreError } from "./stores.js"
 

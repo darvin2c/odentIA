@@ -1,12 +1,12 @@
 import type { Db } from "@gestoria/db"
 import { sql } from "drizzle-orm"
 import { z } from "zod"
+import type { Person } from "../account.js"
 import { SOFI_ACTOR } from "../agent.js"
 import { collectedBetween } from "../cash.js"
 import { agentReturnsIn } from "../exchanges.js"
-import type { Person } from "../account.js"
-import { addDays, startOfDay, storeClockIn, weekdayOf } from "../time.js"
 import { inStore } from "../stores.js"
+import { addDays, startOfDay, storeClockIn, weekdayOf } from "../time.js"
 
 /**
  * Reportes de la tienda (paso B5, tablero 13): cómo va, con cálculos fijos sobre los mismos

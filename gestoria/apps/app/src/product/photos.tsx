@@ -38,7 +38,12 @@ import {
 } from "react"
 import { CATALOG_KEY } from "../catalog"
 import { ApiError, api } from "../lib/api"
-import type { GridRow, Sheet } from "../lib/product"
+import {
+  CutoutUnsupported,
+  FIRST_DOWNLOAD_MB,
+  modelSaved,
+  removeBackground,
+} from "../lib/background-removal"
 import {
   duration,
   isImageFile,
@@ -54,12 +59,7 @@ import {
   useProductMedia,
   VideoProblem,
 } from "../lib/media"
-import {
-  CutoutUnsupported,
-  FIRST_DOWNLOAD_MB,
-  modelSaved,
-  removeBackground,
-} from "../lib/background-removal"
+import type { GridRow, Sheet } from "../lib/product"
 import { Photo } from "../parts"
 import { useProductSheetContext } from "./context"
 import { PRODUCT_KEY } from "./details"

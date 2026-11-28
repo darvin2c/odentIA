@@ -10,7 +10,6 @@ import {
 } from "@gestoria/db"
 import { and, asc, eq, gt, sql } from "drizzle-orm"
 import { ARGOS_ACTOR, withAgent } from "../agent.js"
-import { conversationRecordsIn } from "../customers.js"
 import {
   currentOf,
   type FactRow,
@@ -21,6 +20,7 @@ import {
   type MeasureCatalog,
   measureCatalogIn,
 } from "../customer-profile.js"
+import { conversationRecordsIn } from "../customers.js"
 import { addUsage, type ChatModel, costMicros, NO_USAGE, type Usage } from "./model.js"
 import { BOUGHT_STATES as BOUGHT } from "./sofi.js"
 

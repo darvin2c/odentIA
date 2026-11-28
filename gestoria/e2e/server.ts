@@ -39,9 +39,9 @@ import { signMessage } from "@odentia/contract/signing"
 import { eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { GenericContainer, Wait } from "testcontainers"
+import { fakePhotosModel } from "../apps/api/src/ai-photos.js"
 import { createApp } from "../apps/api/src/app.js"
 import { createS3Storage } from "../apps/api/src/files.js"
-import { fakePhotosModel } from "../apps/api/src/ai-photos.js"
 import { defaultLinkAdapters } from "../apps/api/src/payment-link.js"
 import { fakeModel } from "../apps/api/src/sofi/model.js"
 import { answer } from "../apps/api/src/sofi/sofi.js"
@@ -49,10 +49,10 @@ import {
   ACCOUNT_PORT,
   API_PORT,
   KEY,
-  TOTP_CODE,
   MP_PORT,
   PEOPLE,
   STORE_ID,
+  TOTP_CODE,
   WEB_PORT,
   type Who,
 } from "./environment.js"

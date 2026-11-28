@@ -1,8 +1,8 @@
 import { Button, cn, Input, useIsMobile } from "@odentia/ui"
 import { Eraser, TriangleAlert } from "lucide-react"
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react"
-import { readPaste } from "./paste"
 import { Swatch } from "./parts"
+import { readPaste } from "./paste"
 
 /**
  * La cuadrícula de variantes, como una hoja de cálculo (lienzo «La ficha del producto», tablero 8;

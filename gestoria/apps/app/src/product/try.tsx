@@ -28,9 +28,9 @@ import {
 } from "../lib/storefront"
 import { shrinkPhoto } from "../parts"
 import { ChatPhone } from "../storefront/chat"
-import { type SheetKind, Sheets } from "../storefront/sheets"
 import { PhoneFrame } from "../storefront/frames"
 import { ProductPhone } from "../storefront/product"
+import { type SheetKind, Sheets } from "../storefront/sheets"
 import { useProductSheetContext } from "./context"
 import { goTo, SofiDot } from "./parts"
 

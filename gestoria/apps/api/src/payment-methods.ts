@@ -12,9 +12,9 @@ import {
 } from "@gestoria/db"
 import { and, count, eq, sql } from "drizzle-orm"
 import { z } from "zod"
+import type { Person } from "./account.js"
 import { imageType } from "./catalog.js"
 import { cciBank, cciDigits, cciProblem, cciText } from "./cci.js"
-import type { Person } from "./account.js"
 import { inStore, StoreError } from "./stores.js"
 
 /**

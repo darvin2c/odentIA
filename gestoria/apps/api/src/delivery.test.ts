@@ -3,8 +3,8 @@
  * distritos del INEI, la plantilla de Lima, el precio de un envío y cuándo llega.
  */
 import { describe, expect, it } from "vitest"
-import { DISTRICTS, districtFromWords } from "./districts.js"
 import { arrivalDay, deliveryPriceOf, limaTemplate, plainZone, slotWords } from "./delivery.js"
+import { DISTRICTS, districtFromWords } from "./districts.js"
 
 describe("los distritos (UBIGEO del INEI)", () => {
   it("son los 43 de Lima y los 7 del Callao, sin repetirse", () => {

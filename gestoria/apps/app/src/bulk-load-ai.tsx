@@ -3,8 +3,6 @@ import { AiSuggestion, PageNotice } from "@odentia/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Sparkles } from "lucide-react"
 import { useState } from "react"
-import { Swatch } from "./product/parts"
-import { ApiError, api } from "./lib/api"
 import {
   applyProposal,
   type ColorValue,
@@ -14,6 +12,8 @@ import {
   type Proposal,
   useLoadProposals,
 } from "./lib/ai"
+import { ApiError, api } from "./lib/api"
+import { Swatch } from "./product/parts"
 import { useStoreContext } from "./stores"
 
 /**

@@ -13,6 +13,7 @@ import {
 } from "@gestoria/db"
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
+import type { Person } from "./account.js"
 import {
   type Computed,
   computedOf,
@@ -22,9 +23,6 @@ import {
   SEGMENTS,
   type Segment,
 } from "./customer-metrics.js"
-import type { Person } from "./account.js"
-import { formatMoney } from "./money.js"
-import { DEFAULT_TIME_ZONE, dayIn, isTimeZone, startOfDay, storeClockIn } from "./time.js"
 import {
   type ConsentView,
   currentOf,
@@ -33,8 +31,10 @@ import {
   type MeasureCatalog,
   measureCatalogIn,
 } from "./customer-profile.js"
+import { formatMoney } from "./money.js"
 import { BOUGHT_STATES } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
+import { DEFAULT_TIME_ZONE, dayIn, isTimeZone, startOfDay, storeClockIn } from "./time.js"
 
 /**
  * Los grupos de clientas (lienzo «Clientas bien perfiladas y Argos que hace el marketing solo»):

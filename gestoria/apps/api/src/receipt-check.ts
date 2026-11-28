@@ -22,8 +22,8 @@ import {
   storePaymentMethod,
 } from "@gestoria/db"
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
-import { addDays, dayIn } from "./time.js"
 import type { ChatModel, Usage } from "./sofi/model.js"
+import { addDays, dayIn } from "./time.js"
 
 /** Lo que el modelo leyó de una captura, sin saber lo anotado. */
 export interface ReceiptRead {

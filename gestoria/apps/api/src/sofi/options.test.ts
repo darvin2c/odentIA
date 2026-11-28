@@ -3,7 +3,6 @@
  * cede una cotización frente a lo que la tienda deja ofrecer.
  */
 import { describe, expect, it } from "vitest"
-import { bargainOf, isObjection } from "./tools.js"
 import {
   DEFAULT_CHOICES,
   daysWords,
@@ -16,6 +15,7 @@ import {
   teamNow,
 } from "./options.js"
 import { SOFI_RULES } from "./sofi.js"
+import { bargainOf, isObjection } from "./tools.js"
 
 const LIMA = "America/Lima"
 const hours = { days: [1, 2, 3, 4, 5, 6], from: "09:00", to: "19:00" }

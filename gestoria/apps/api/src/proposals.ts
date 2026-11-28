@@ -15,22 +15,7 @@ import {
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
-import { agentStopIn, countPhotoLook } from "./contract.js"
-import type { Storage } from "./files.js"
-import { applyItem, colorsOf, itemRow, joinPhotosIn, loadItemPatch, openLoadRow } from "./bulk-loads.js"
-import {
-  detailIn,
-  forRole,
-  namesOf,
-  productPatch,
-  productRow,
-  updatePhotoIn,
-  updateProductIn,
-  uuidOr404,
-} from "./catalog.js"
 import type { Person } from "./account.js"
-import { type GridInput, hexInput, saveGridIn } from "./product-sheet.js"
-import { startOfDay, storeClockIn } from "./time.js"
 import {
   groupLoosePhotos,
   LookError,
@@ -41,11 +26,33 @@ import {
   type PhotoIn,
   rewriteText,
 } from "./ai-photos.js"
-import { can } from "./permissions.js"
+import {
+  applyItem,
+  colorsOf,
+  itemRow,
+  joinPhotosIn,
+  loadItemPatch,
+  openLoadRow,
+} from "./bulk-loads.js"
+import {
+  detailIn,
+  forRole,
+  namesOf,
+  productPatch,
+  productRow,
+  updatePhotoIn,
+  updateProductIn,
+  uuidOr404,
+} from "./catalog.js"
+import { agentStopIn, countPhotoLook } from "./contract.js"
+import type { Storage } from "./files.js"
 import { INDUSTRIES, type TemplateField, templateIn } from "./industries.js"
+import { can } from "./permissions.js"
+import { type GridInput, hexInput, saveGridIn } from "./product-sheet.js"
 import { type ChatModel, costMicros, ModelError } from "./sofi/model.js"
-import { sameText } from "./text.js"
 import { inStore, StoreError } from "./stores.js"
+import { sameText } from "./text.js"
+import { startOfDay, storeClockIn } from "./time.js"
 
 /**
  * Las propuestas de la IA de fotos (lienzo «La ficha del producto», decisiones 3, 7, 9 y 10): la

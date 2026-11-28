@@ -27,19 +27,19 @@ import { useEffect, useId, useRef, useState } from "react"
 import { z } from "zod"
 import { api } from "../lib/api"
 import { DraftGuard } from "../lib/draft-guard"
+import { when } from "../lib/orders"
 import {
-  type ProductIndustry,
   type IndustryTemplate,
   type IndustryValue,
+  type ProductIndustry,
   readNumber,
   type Sheet,
   type SheetQuestion,
   type TemplateField,
   type TemplateFieldType,
 } from "../lib/product"
-import { when } from "../lib/orders"
-import { useProductSheetContext } from "./context"
 import { DataProposal, IndustryProposal } from "./ai"
+import { useProductSheetContext } from "./context"
 import { FieldProblem, Section, Sub, useTyped } from "./parts"
 
 /**
@@ -354,7 +354,13 @@ const TYPE_NAMES: Record<TemplateFieldType, string> = {
  * Ajustar la plantilla del rubro desde la ficha (tablero 10): qué pide cada producto de la tienda
  * y qué necesita Sofi. Vale para todos sus productos de ese rubro.
  */
-function TemplateDrawer({ template, onClose }: { template: IndustryTemplate; onClose: () => void }) {
+function TemplateDrawer({
+  template,
+  onClose,
+}: {
+  template: IndustryTemplate
+  onClose: () => void
+}) {
   const { store, sheet } = useProductSheetContext()
   const queryClient = useQueryClient()
   const save = useMutation({

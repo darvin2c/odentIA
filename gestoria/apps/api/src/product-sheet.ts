@@ -1,5 +1,6 @@
 import {
   type Db,
+  type IndustryValue,
   type ProductChange,
   type ProductOption,
   product,
@@ -7,7 +8,6 @@ import {
   productPhoto,
   productPromotion,
   productVariant,
-  type IndustryValue,
   saleOrder,
   saleOrderLine,
   stockMovement,
@@ -15,6 +15,7 @@ import {
 } from "@gestoria/db"
 import { and, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm"
 import { z } from "zod"
+import type { Person } from "./account.js"
 import {
   barcodeInput,
   checkVersion,
@@ -31,11 +32,10 @@ import {
   takenSkus,
   versionInput,
 } from "./catalog.js"
-import type { Person } from "./account.js"
+import { templateIn } from "./industries.js"
 import { deliveryListOf, pad, storeRow, todayIn, variantPrices } from "./orders.js"
 import { can } from "./permissions.js"
 import { autoUnit, floorOf, lowestQuote, priceAlert } from "./pricing.js"
-import { templateIn } from "./industries.js"
 import { lastEntryCost } from "./stock.js"
 import { constraintError, inStore, StoreError } from "./stores.js"
 

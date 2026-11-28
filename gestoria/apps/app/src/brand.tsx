@@ -48,7 +48,6 @@ import {
 } from "react"
 import { z } from "zod"
 import { api, type MyStore } from "./lib/api"
-import { DraftGuard } from "./lib/draft-guard"
 import {
   type BrandView,
   COVER_TYPES,
@@ -62,6 +61,7 @@ import {
   MIN_LOGO_SIDE,
   pickProblem,
 } from "./lib/brand"
+import { DraftGuard } from "./lib/draft-guard"
 import { type CatalogItem, money } from "./lib/store"
 import { Photo, shrinkPhoto } from "./parts"
 import { StoreHeader, useStoreContext } from "./stores"

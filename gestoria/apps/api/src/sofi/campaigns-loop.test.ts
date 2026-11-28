@@ -603,8 +603,8 @@ describe("el presupuesto, el permiso y el horario", () => {
 
   it("«Pedirme permiso»: espera el sí; Ventas y soporte no lo dan; el Dueño sí, a su nombre", async () => {
     expect(
-      (await call("rosa", "PATCH", `${base}/argos/campaigns/carrito`, { mode: "permiso" })).json.modes
-        .carrito,
+      (await call("rosa", "PATCH", `${base}/argos/campaigns/carrito`, { mode: "permiso" })).json
+        .modes.carrito,
     ).toBe("permiso")
     const cecilia = await withCart("Cecilia Ramos")
     await runLoop()
@@ -881,7 +881,9 @@ describe("«Lo que combina» reemplaza al «¿Te llegó bien?»", () => {
     }
     const withoutPair = await delivered("Ana Sin Par")
     await runArgos(db.ownerDb, db.appDb)
-    expect((await messagesOf(withoutPair.conversationId)).map((m) => m.followUp)).toEqual(["gracias"])
+    expect((await messagesOf(withoutPair.conversationId)).map((m) => m.followUp)).toEqual([
+      "gracias",
+    ])
     const [a, b] = [ids.zapatilla, ids.limpiador].sort()
     await db.ownerDb
       .insert(productLink)

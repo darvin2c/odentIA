@@ -1,8 +1,8 @@
 import { conversation, type Db, product, productQuestion } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 import { z } from "zod"
-import { detailIn, forRole, logProductEvent, namesOf, productRow, uuidOr404 } from "./catalog.js"
 import type { Person } from "./account.js"
+import { detailIn, forRole, logProductEvent, namesOf, productRow, uuidOr404 } from "./catalog.js"
 import { can } from "./permissions.js"
 import { inStore, StoreError } from "./stores.js"
 

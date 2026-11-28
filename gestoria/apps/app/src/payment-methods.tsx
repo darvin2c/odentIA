@@ -30,6 +30,7 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import { z } from "zod"
 import { ToggleField } from "./fields"
 import { ApiError, api } from "./lib/api"
+import { when } from "./lib/orders"
 import {
   type Bank,
   cciCheck,
@@ -47,7 +48,6 @@ import {
   walletPreview,
   whoConfirms,
 } from "./lib/payment-methods"
-import { when } from "./lib/orders"
 import { fractionDigits, money, PAYMENT_TYPES, type PaymentTypeCode } from "./lib/store"
 import { shrinkPhoto } from "./parts"
 import { StoreHeader, useStoreContext } from "./stores"

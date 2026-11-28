@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { checkedOf, differencesOf, parseRead, receiptReaderOf, toHolderOf } from "./receipt-check.js"
+import {
+  checkedOf,
+  differencesOf,
+  parseRead,
+  receiptReaderOf,
+  toHolderOf,
+} from "./receipt-check.js"
 import { scriptedModel } from "./sofi/model.js"
 
 describe("leer la captura a ciegas", () => {

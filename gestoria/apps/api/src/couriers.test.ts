@@ -3,8 +3,8 @@
  * franja, qué se acepta al configurarlas y qué se elige al asignar un repartidor.
  */
 import { describe, expect, it } from "vitest"
-import { missedInput, rescheduleInput, shipInput } from "./orders.js"
 import { courierChoice, sameSlot, slotLabel, slotsInput } from "./couriers.js"
+import { missedInput, rescheduleInput, shipInput } from "./orders.js"
 
 describe("las franjas", () => {
   it("se leen como en la tienda: «9–13 h», con los minutos solo si los hay", () => {

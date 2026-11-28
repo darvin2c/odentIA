@@ -456,7 +456,8 @@ export function sale(sofi: Sofi | null) {
         .fromTo(dot, { left: "100%" }, { left: "34.5%", duration: 0.9, ease: "power2.inOut" })
         .to(dot, { left: "69%", duration: 0.8, ease: "back.out(2)" }, "+=0.2")
     }
-    if (n === 4 && route) gsap.to(route, { strokeDashoffset: 0, duration: 1.4, ease: "power2.inOut" })
+    if (n === 4 && route)
+      gsap.to(route, { strokeDashoffset: 0, duration: 1.4, ease: "power2.inOut" })
     if (n < 4 && route) gsap.set(route, { strokeDashoffset: route.getTotalLength() })
     if (sofi && sofiEl && paso) {
       sofi.humor(sofiEl, (paso.dataset.humor as Mood) ?? "atenta")

@@ -55,15 +55,15 @@ import {
 } from "react"
 import { z } from "zod"
 import { HelpMenuItem, StoreHelpButton } from "./help"
-import type { Team } from "./team"
+import { accountToken, authClient, forgetToken, forgetUser } from "./lib/account"
 import { ApiError, api, type Me, type MyStore, type MySupportState, ROLES } from "./lib/api"
 import { ARGOS_KEY, type ArgosView } from "./lib/argos"
+import { DraftGuard } from "./lib/draft-guard"
 import { device } from "./lib/notices"
 import { configEntryFor } from "./lib/settings"
-import { accountToken, authClient, forgetToken, forgetUser } from "./lib/account"
-import { readUrl } from "./lib/url-params"
-import { DraftGuard } from "./lib/draft-guard"
 import { atTime, endedMessage, sentence, stripMessage } from "./lib/support"
+import { readUrl } from "./lib/url-params"
+import type { Team } from "./team"
 
 /** Lo que la persona ve al entrar: sus tiendas y sus invitaciones. */
 export function useMe() {

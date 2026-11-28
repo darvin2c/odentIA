@@ -269,10 +269,9 @@ function parseArgs(argv: string[]) {
   return out
 }
 
-const TEMPLATES = Object.fromEntries(PRODUCT_INDUSTRIES.map((r) => [r, INDUSTRIES[r].fields])) as Record<
-  ProductIndustry,
-  TemplateField[]
->
+const TEMPLATES = Object.fromEntries(
+  PRODUCT_INDUSTRIES.map((r) => [r, INDUSTRIES[r].fields]),
+) as Record<ProductIndustry, TemplateField[]>
 
 async function photosOf(names: string[], copy: "vitrina" | "miniatura"): Promise<PhotoIn[]> {
   const out: PhotoIn[] = []

@@ -25,6 +25,8 @@ import {
 } from "@odentia/contract"
 import { and, asc, desc, eq, gt, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { z } from "zod"
+import type { Person } from "./account.js"
+import { imageType } from "./catalog.js"
 import {
   type HelpReplyBody,
   helpReplyOf,
@@ -33,10 +35,8 @@ import {
   helpTopics,
   storePath,
 } from "./help.js"
-import { imageType } from "./catalog.js"
-import type { Person } from "./account.js"
-import { signMessage } from "./signature.js"
 import { ROLE_NAMES, type StoreSeat } from "./permissions.js"
+import { signMessage } from "./signature.js"
 import { inStore, StoreError } from "./stores.js"
 
 /**

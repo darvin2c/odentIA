@@ -12,10 +12,10 @@ import { Link } from "@tanstack/react-router"
 import { ChevronDown } from "lucide-react"
 import { useState } from "react"
 import { api } from "./lib/api"
-import { toUrl } from "./lib/url-params"
 import { CHANNELS, when } from "./lib/orders"
 import { type ArgosBoard, type StoreReport, usd } from "./lib/sofi"
 import { money } from "./lib/store"
+import { toUrl } from "./lib/url-params"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**

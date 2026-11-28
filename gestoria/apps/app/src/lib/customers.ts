@@ -1,5 +1,4 @@
 import { normalizeCountry, toE164 } from "@odentia/ui-patterns"
-import { readUrl, toUrl, type UrlKind } from "./url-params"
 import {
   type Balance,
   CHANNELS,
@@ -10,6 +9,7 @@ import {
 } from "./orders"
 import type { ConsentState, CustomerCampaigns, CustomerProfile } from "./profile"
 import { money, type PaymentCollection } from "./store"
+import { readUrl, toUrl, type UrlKind } from "./url-params"
 
 /**
  * Lo que la pantalla sabe de las clientas (entrega 4, tablero 8): sus tipos, como los dice el

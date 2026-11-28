@@ -760,7 +760,8 @@ function Simulator() {
 }
 
 export function PriceCard() {
-  const { draft, base, sheet, store, edit, costs, change, errors, unit, rubro } = useProductSheetContext()
+  const { draft, base, sheet, store, edit, costs, change, errors, unit, rubro } =
+    useProductSheetContext()
   const listId = useId()
   const [adding, setAdding] = useState(false)
   const today = todayIn(store.timeZone)

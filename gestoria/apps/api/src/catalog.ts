@@ -7,8 +7,8 @@ import {
   MAX_PRODUCT_OPTIONS,
   MAX_PRODUCT_PHOTOS,
   type PhotoType,
-  PRODUCT_RELATIONS,
   PRODUCT_INDUSTRIES,
+  PRODUCT_RELATIONS,
   type ProductChange,
   type ProductEventAction,
   type ProductOption,
@@ -43,15 +43,21 @@ import {
   sql,
 } from "drizzle-orm"
 import { z } from "zod"
-import { isAgent } from "./agent.js"
 import type { Person } from "./account.js"
+import { isAgent } from "./agent.js"
+import {
+  applyIndustryData,
+  INDUSTRIES,
+  mergeTemplate,
+  readinessOf,
+  templateIn,
+} from "./industries.js"
 import { costWarning } from "./money.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { autoUnitCents } from "./pricing.js"
-import { applyIndustryData, mergeTemplate, INDUSTRIES, readinessOf, templateIn } from "./industries.js"
 import { lastEntryCost } from "./stock.js"
-import { sameText } from "./text.js"
 import { inStore, StoreError } from "./stores.js"
+import { sameText } from "./text.js"
 
 /**
  * El catálogo de una tienda (paso B3, tableros 7 y 14): productos que agrupan sus variantes

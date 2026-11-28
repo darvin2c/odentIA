@@ -73,11 +73,11 @@ import {
   waitingText,
 } from "./lib/argos"
 import { plural } from "./lib/customers"
-import { readUrl, toUrl } from "./lib/url-params"
 import { HOME_KEY } from "./lib/home"
 import { storeToday } from "./lib/orders"
 import { clockOf, shortDate } from "./lib/profile"
 import { currencySymbol, money, moneyInput, readMoney } from "./lib/store"
+import { readUrl, toUrl } from "./lib/url-params"
 import { FromArgos } from "./profile"
 import { StoreHeader, useStoreContext } from "./stores"
 

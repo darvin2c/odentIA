@@ -13,10 +13,9 @@ import {
 } from "@gestoria/db"
 import { and, asc, count, desc, eq, gt, isNull } from "drizzle-orm"
 import { z } from "zod"
-import { noteStoreAccount, noteStoreTeam } from "./contract.js"
-import { e164, personName } from "./contact.js"
 import type { Person } from "./account.js"
-import { DEFAULT_TIME_ZONE, type timeZoneInput } from "./time.js"
+import { e164, personName } from "./contact.js"
+import { noteStoreAccount, noteStoreTeam } from "./contract.js"
 import {
   can,
   canAssign,
@@ -36,6 +35,7 @@ import {
   supportStateOf,
   supportStoresOf,
 } from "./support.js"
+import { DEFAULT_TIME_ZONE, type timeZoneInput } from "./time.js"
 
 /**
  * Las tiendas y su equipo (paso B1 del lienzo B). Cada operación corre con el rol de la

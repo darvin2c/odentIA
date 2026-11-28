@@ -15,8 +15,8 @@ import { and, count, desc, eq, gt, isNotNull, isNull, lt, ne, or, sql } from "dr
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { fractionDigits } from "./money.js"
-import type { LinkPayment } from "./payment-link.js"
 import { type LinkDeps, linkNotificationURL, storeRow, withLinkToken } from "./orders.js"
+import type { LinkPayment } from "./payment-link.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { inStore, StoreError } from "./stores.js"
 

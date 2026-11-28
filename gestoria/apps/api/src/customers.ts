@@ -13,7 +13,9 @@ import {
 } from "@gestoria/db"
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
+import type { Person } from "./account.js"
 import { customerCampaignsIn } from "./argos-view.js"
+import { balancesIn, unpaidBalance } from "./balance.js"
 import {
   compareBy,
   consentsIn,
@@ -28,11 +30,9 @@ import {
   wantedIn,
 } from "./customer-groups.js"
 import { computedOf, whoLine } from "./customer-metrics.js"
-import type { Person } from "./account.js"
-import { storeClockIn } from "./time.js"
 import { type ConsentView, customerProfileIn, measureCatalogIn } from "./customer-profile.js"
-import { balancesIn, unpaidBalance } from "./balance.js"
 import { inStore, StoreError } from "./stores.js"
+import { storeClockIn } from "./time.js"
 
 /**
  * Las clientas de una tienda (entrega 4 de «gestorIA como odentIA», tablero 8; ADR 0223): la

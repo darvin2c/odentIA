@@ -39,13 +39,13 @@ import { Check, Lightbulb, MessageCircle, Minus, Pause, Play, Plus, Trash2 } fro
 import { createContext, type ReactNode, useContext, useEffect, useId, useState } from "react"
 import { z } from "zod"
 import { MoneyInput, ToggleField } from "./fields"
-import { ClientTestPiece } from "./product/try"
 import { api } from "./lib/api"
-import { anchorOf } from "./lib/product"
 import { AGENT_STOP_WORDS } from "./lib/plan"
+import { anchorOf } from "./lib/product"
 import { type AgentSettings, DAYS, type KnowledgeView, type SofiOverview, TONES } from "./lib/sofi"
 import type { CatalogItem } from "./lib/store"
 import { money, moneyInput, readMoney } from "./lib/store"
+import { ClientTestPiece } from "./product/try"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**

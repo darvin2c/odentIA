@@ -17,13 +17,13 @@ import {
   storeAgent,
 } from "@gestoria/db"
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm"
-import { agentStopIn } from "../contract.js"
 import { ARGOS_ACTOR } from "../agent.js"
+import { agentStopIn } from "../contract.js"
 import { profilesIn } from "../customer-groups.js"
-import { addDays, dayIn, startOfDay, storeClockIn } from "../time.js"
-import { pad, variantPrices } from "../orders.js"
 import { lastConsentIn, measureCatalogIn, type ProfileChannel } from "../customer-profile.js"
+import { pad, variantPrices } from "../orders.js"
 import { autoUnitCents, floorUnitCents } from "../pricing.js"
+import { addDays, dayIn, startOfDay, storeClockIn } from "../time.js"
 import {
   allAutonomous,
   briefKey,

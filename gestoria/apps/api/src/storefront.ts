@@ -11,17 +11,17 @@ import {
   storePaymentMethod,
 } from "@gestoria/db"
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, sql } from "drizzle-orm"
-import type { Storage } from "./files.js"
-import { colorsIn, productRow, type SaleState, saleStateOf } from "./catalog.js"
-import { COLLECTION_RANK } from "./settings.js"
 import type { Person } from "./account.js"
-import { storeClockIn } from "./time.js"
+import { colorsIn, productRow, type SaleState, saleStateOf } from "./catalog.js"
+import type { Storage } from "./files.js"
+import { INDUSTRIES, templateIn } from "./industries.js"
 import { APP_LINK_SECONDS, PUBLIC_LINK_SECONDS, publicProduct, shownMediaIn } from "./media.js"
 import { variantPrices } from "./orders.js"
 import { autoUnitCents } from "./pricing.js"
-import { INDUSTRIES, templateIn } from "./industries.js"
+import { COLLECTION_RANK } from "./settings.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
 import { inStore } from "./stores.js"
+import { storeClockIn } from "./time.js"
 
 /**
  * La página de un producto en la vitrina de la tienda (lienzo «La ficha del producto», «Vitrina

@@ -19,10 +19,10 @@ import { asc, eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SOFI_ACTOR, withAgent } from "../agent.js"
 import type { LinkAdapter } from "../payment-link.js"
-import { optOutReply } from "./tools.js"
 import type { ChatModel, ChatRequest, ModelReply } from "./model.js"
 import { toolCall } from "./model.js"
 import { answer, consentWords } from "./sofi.js"
+import { optOutReply } from "./tools.js"
 
 // biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
 type Json = Record<string, any>

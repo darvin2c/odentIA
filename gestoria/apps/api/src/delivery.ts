@@ -13,10 +13,10 @@ import {
 import { and, asc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { DISTRICT_BY_CODE, DISTRICTS, type District, isDistrict } from "./districts.js"
-import { addDays, dayIn, storeClockIn, weekdayOf } from "./time.js"
 import { slotLabel, sortSlots, storeSlotsIn } from "./couriers.js"
+import { DISTRICT_BY_CODE, DISTRICTS, type District, isDistrict } from "./districts.js"
 import { inStore, StoreError } from "./stores.js"
+import { addDays, dayIn, storeClockIn, weekdayOf } from "./time.js"
 
 /**
  * Entregas por distrito (lienzo «gestorIA · Configuración, de nuevo», tablero 7; ADR 0233). Las

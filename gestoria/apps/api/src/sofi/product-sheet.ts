@@ -1,12 +1,12 @@
 import {
   type Db,
+  type IndustryValue,
   type ProductStatus,
   product,
   productColor,
   productPhoto,
   productQuestion,
   productVideo,
-  type IndustryValue,
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm"
 import { type TemplateField, templateIn } from "../industries.js"
