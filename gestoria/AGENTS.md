@@ -159,7 +159,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   sus líneas (`recordSale`), con su propia referencia; nunca se vuelve a descontar por la
   referencia del pedido. «Falta stock» compara las líneas con eso (`stockShortSql`).
 - El stock baja al confirmar el pago, o al salir si se paga al recibir, y vuelve al anular. Si al
-  pagar no alcanza, el pago se confirma igual y el pedido no sale hasta que entre stock.
+  pagar no alcanza, el pago se confirma igual y el pedido no sale hasta que entre stock. Mientras
+  está por pagar, lo suyo queda separado (abajo, «El pedido por dentro»).
 - «Hoy» es el de la tienda, con su zona horaria (`store.time_zone`, `apps/api/src/hora.ts`; ADR
   0222): nunca el del servidor ni el del navegador. Todo lo que cuenta días la usa.
 - Un solo saldo por pedido: la vista `order_balance` (`saldo.ts`). Falta cobrar = total −
@@ -182,6 +183,53 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Los avisos al cliente quedan en la historia del pedido (`order_event`, `aviso`) sin enviarse
   hasta B2. Ninguna pantalla dice que se enviaron.
 
+## El pedido por dentro (lienzo de Pedidos, tableros 5, 6 y 14; ADR 0241)
+
+- El paso que ve la tienda sale de una sola función del servidor (`apps/api/src/pasos.ts`): una
+  expresión SQL para listas, filtros y conteos (`stepSql`) y su gemela para un pedido (`stepOf`),
+  sin estados nuevos en `sale_order.state`. Por pagar · Pago por confirmar · Pagado (con un pago
+  confirmado, antes de su día) · Preparando (su día llegó y nadie lo empacó) · Por salir (con «Se lo
+  di a…») · En camino · Entregado · Anulado, y «No se entregó» mientras su nuevo día no llega. Uno
+  al recibir antes de su día es «Por pagar»: nunca «Pagado» sin pago confirmado. La lista, el pedido,
+  Despachos, Inicio, la ficha y la prueba de Sofi lo reciben hecho; la pantalla no lo calcula (su
+  nombre y su tono, en `apps/web/src/lib/pasos.ts`).
+- «Se lo di a…» (`packOrder`/`unpackOrder`, `entregas`) es una marca (`packed_at`, `packed_by`) con
+  su línea en la historia, no un estado; se borra si cambia el día, el repartidor o lo que lleva, o
+  si vuelve sin entregar. Dice con quién sale: el repartidor, la agencia o que lo recogen.
+- Un pedido por pagar separa lo suyo 24 horas, o lo que vale su precio negociado (`held_until`, el
+  mismo vencimiento de su link), sin moverlo en el kardex. Lo que se puede vender es el stock menos
+  lo separado: una sola cuenta (`separar.ts`, dentro de `variantPrices`) para cotizar, armar el
+  pedido, «Para vender», los cambios y lo que Sofi ve. Uno que espera una captura sigue separando.
+  Los de prueba, los que se pagan al recibir, los cambios y los de antes no separan.
+- Lo automático corre en la vuelta de la API (`automatico.ts`, cada 5 minutos, un servidor a la
+  vez), con el dueño de la base y siempre dentro de la tienda del pedido. Cada cosa lleva su clave
+  en la historia (`order_event.auto_key`, que solo escribe el sistema; `0081`) y pasa una vez:
+  - gestorIA (`GESTORIA_ACTOR`, «gestorIA» en la historia): desde las 8 a. m. de la tienda anota
+    «Preparando» lo del día y, en reparto propio sin repartidor, asigna al de siempre
+    (`usualCourierIn`: el único activo o el que más llevó a esa zona en 60 días). Si no hay nadie,
+    queda «Elegir repartidor» en «Te toca». Anula lo separado que venció sin pago, nunca si espera
+    una captura.
+  - Sofi (`SOFI_ACTOR`): recuerda el link una vez, 3 horas antes de que venza, con texto fijo; y
+    cobra lo que falta cuando una persona confirma menos de lo anotado (abajo).
+  Sofi sigue sin asignar repartidor, sin separar más de 24 horas, sin alargarlo y sin empacar: la base
+  se lo niega (`0027` y `0081`).
+- «¿Cuánto llegó?» (dinero): al confirmar una captura se confirma lo que llegó, nunca más de lo
+  anotado (la base no deja cambiar el monto en ningún otro paso). Si queda saldo y no se paga al
+  recibir, Sofi le deja a la clienta su link por el resto (con la pasarela cobrando de verdad) o se
+  lo pide por el mismo medio, una vez por confirmación (`collectRestIn`): la clave se anota antes de
+  llamar al proveedor, y si el proveedor falla no se reintenta. El link guarda por cuánto es
+  (`link_cents`) y su aviso se reconoce por ese monto en un pedido que ya sale.
+- Quién y cuándo de cada paso y «Lo que falta» salen del servidor (`pathOf`, en el detalle del
+  pedido), con los textos del prototipo; también de dónde vino (`origin`: Sofi o el equipo, con su
+  nombre; solo información). El catálogo y la campaña de Argos se suman en `originSql` y `originOf`
+  cuando existan.
+- La lista de pedidos acepta la etapa (`vista`) y los filtros Día, Canal, Origen, Repartidor y Cobro
+  (`orderListQuery`), cada uno con su número contado en el servidor; sus definiciones están en
+  `pasos.ts` y las usa también Despachos.
+- «Te toca» (`toDoIn`) suma «Empacar» y «Elegir repartidor»; `orderToDoIn` da, para un pedido, lo que
+  le toca a quien lo mira (el botón principal). Lo que gestorIA o Sofi hacen solas no entra. «Empacar»
+  se dibuja cuando llegue el cajón del pedido.
+
 ## Despachos y Caja (entrega 3 del lienzo «gestorIA como odentIA»; ADR 0228)
 
 - Despachos (`apps/api/src/despachos.ts`) es una vista: cada botón es la operación del pedido de
@@ -194,7 +242,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Sin pago confirmado no se entrega: «Entregado» con saldo anota en ese paso todo lo que falta, y un
   pago por confirmar se confirma antes, en la misma ventana (la revisión del pedido). Lo cobrado en
   la puerta queda a nombre del repartidor del pedido (`order_payment.courier_id`). Sofi no asigna
-  repartidor, franja ni agencia: la base lo frena al anotar y al cambiar (`0027`).
+  repartidor, franja ni agencia: la base lo frena al anotar y al cambiar (`0027`). Al repartidor de
+  siempre lo asigna gestorIA (arriba, «El pedido por dentro»).
 - Lo que suma Caja de las entregas del día usa el mismo filtro que las filas de Despachos
   (`onBoard`), y «Sale hoy» de Inicio, que abre Despachos, el de lo que sale hoy (`dueOn`): una
   cifra nueva de entregas no arma su propia consulta.

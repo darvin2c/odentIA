@@ -72,6 +72,10 @@ export const HELP_SCREENS = {
       "anular",
       "cambio",
       "devolución",
+      "preparando",
+      "por salir",
+      "separado",
+      "repartidor de siempre",
     ],
   },
   clientes: {
@@ -239,7 +243,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "te-toca",
         q: "¿Qué me toca hacer hoy?",
         a: [
-          "En Inicio, «Te toca»: lo que hay que hacer ahora, hoy y sin apuro, cada línea con su botón. Un pago por confirmar se abre con «Ver y confirmar», que muestra la captura junto al pedido; un pedido que no se entregó se mueve con «Pasar a…»; dos fichas que quizá son la misma clienta se miran con «Comparar»; un pedido pagado al que le falta stock, con «Ver pedido», y el efectivo cobrado en la puerta que nadie recibió todavía, con «Ir a Caja» (lo ve quien ve Caja).",
+          "En Inicio, «Te toca»: lo que hay que hacer ahora, hoy y sin apuro, cada línea con su botón. Un pago por confirmar se abre con «Ver y confirmar», que muestra la captura junto al pedido; un pedido que no se entregó se mueve con «Pasar a…»; dos fichas que quizá son la misma clienta se miran con «Comparar»; un pedido pagado al que le falta stock, con «Ver pedido»; uno que sale hoy y para el que gestorIA no encontró repartidor libre, también con «Ver pedido», para elegir quién lo lleva, y el efectivo cobrado en la puerta que nadie recibió todavía, con «Ir a Caja» (lo ve quien ve Caja).",
+          "Lo que gestorIA o Sofi hacen solas no aparece en «Te toca»: lo ves en la historia de cada pedido.",
           "Arriba van las cifras del día, con la hora de la tienda: «Cobrado hoy», «Por confirmar», «Falta cobrar» y «Sale hoy», que abre Despachos. Lo que está por confirmar no se suma a lo que falta cobrar. Los montos del día los ve quien puede ver Reportes; quien atiende ve lo que le toca, sin los totales.",
         ],
         needs: "ventas.atender",
@@ -302,6 +307,37 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         ],
         needs: "configuracion",
         screen: "sofi",
+      },
+      {
+        id: "pasos-del-pedido",
+        q: "¿Qué quiere decir cada paso del pedido?",
+        a: [
+          "«Por pagar»: espera su pago (uno que se paga al recibir, también, hasta su día). «Pago por confirmar»: llegó una captura y alguien tiene que revisarla. «Pagado»: tiene un pago confirmado y su día todavía no llega. «Preparando»: su día llegó y falta dárselo a quien lo lleva. «Por salir»: ya se lo dieron al repartidor, o está listo para la agencia o para que lo recojan. Después, «En camino» y «Entregado».",
+          "«No se entregó» se ve hasta el nuevo día de entrega; ese día vuelve a «Preparando». Lo que falta cobrar se dice aparte: un pedido que se paga al recibir nunca dice «Pagado» antes de cobrarse.",
+        ],
+        needs: "ventas.atender",
+        screen: "pedidos",
+      },
+      {
+        id: "gestoria-sola",
+        q: "¿Qué hace gestorIA sola con los pedidos?",
+        a: [
+          "El día de la entrega, desde las 8 a. m., pasa a «Preparando» lo que sale ese día y, si va en tu reparto y no tiene repartidor, le pone al de siempre: el único que tienes o el que más llevó a esa zona. Si no encuentra a nadie, te lo deja en «Te toca».",
+          "Si un pedido por pagar no se paga en 24 horas, libera lo separado y lo anula sola, con su motivo; no lo hace si espera que alguien confirme su captura. Sofi le recuerda el link a la clienta una vez, 3 horas antes de que venza, y si al confirmar un pago queda algo por cobrar, le pide el resto: con su link si cobras por link, o por el mismo medio.",
+          "Todo queda en la historia del pedido, con quién lo hizo: gestorIA, Sofi o la persona. Los avisos a la clienta quedan escritos ahí y todavía no se envían.",
+        ],
+        needs: "ventas.atender",
+        screen: "pedidos",
+      },
+      {
+        id: "separado",
+        q: "¿El producto queda separado mientras la clienta paga?",
+        a: [
+          "Sí: un pedido por pagar le separa lo que lleva 24 horas (o hasta que vence el precio acordado, si es antes). Mientras tanto no se le vende a otra clienta, ni desde Pedidos ni por Sofi, y el stock del Catálogo no cambia: baja recién al confirmar el pago.",
+          "Si vence sin pago, lo separado vuelve a venderse y el pedido se anula solo. Uno que se paga al recibir no separa: su stock baja al salir.",
+        ],
+        needs: "ventas.atender",
+        screen: "pedidos",
       },
       {
         id: "anotar-pedido",
@@ -474,7 +510,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "no-se-entrego",
         q: "¿Qué hago si un pedido volvió sin entregar?",
         a: [
-          "En Despachos, en «Más», o en el pedido en camino, «No se entregó»: elige qué pasó (no contestó, dirección errada, no lo quiso u otro motivo), cuándo va, en qué franja y quién lo lleva. Arriba te recuerda la regla de la tienda si la clienta no está y si es la primera vez que ese pedido no se entrega. Vuelve a «Por salir» ese día, sin anular nada, y el stock no se mueve.",
+          "En Despachos, en «Más», o en el pedido en camino, «No se entregó»: elige qué pasó (no contestó, dirección errada, no lo quiso u otro motivo), cuándo va, en qué franja y quién lo lleva. Arriba te recuerda la regla de la tienda si la clienta no está y si es la primera vez que ese pedido no se entrega. No se anula nada y el stock no se mueve: el pedido dice «No se entregó» hasta ese día y, ese día, vuelve a «Preparando» para dárselo otra vez a quien lo lleva.",
           "Hasta que vuelva a salir, aparece primero en Despachos, en «No se entregó», con su motivo y lo que hay que cobrar.",
         ],
         needs: "entregas",
