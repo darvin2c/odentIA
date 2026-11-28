@@ -88,8 +88,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   vigente), luego efectivo, POS con la foto del voucher y Yape o Plin a la tienda.
 - Poca señal: lo marcado y sus fotos se guardan en el celular (`src/lib/cola.ts`) y se envían en
   orden a los 5 segundos (lo que dura «Deshacer») o al volver la señal, cada uno con su clave
-  (`courier_action`): reenviarlo no lo repite. Lo que el servidor rechaza se dice y no se reintenta.
-  La lista del día no se guarda en el celular.
+  (`courier_action`): reenviarlo no lo repite. Lo que el servidor rechaza se dice y no se reintenta;
+  si el servidor no puede, espera solo lo de ese pedido y a los 5 intentos lo dice. La lista del día
+  no se guarda en el celular.
 - La invitación (Equipo y repartidores, `equipo.gestionar`): un link de un solo uso, de la tienda,
   que vence en 7 días; se guarda solo la huella del código y el link se ve una vez. Hacer otro
   anula el anterior. Se acepta entrando con cualquier cuenta: quien no era el invitado no ve nada

@@ -8,7 +8,6 @@ import {
   productVariant,
   saleOrder,
   stockRequest,
-  storeCourier,
 } from "@gestoria/db"
 import { and, asc, count, eq, isNull, ne, sql } from "drizzle-orm"
 import { type ArgosToDo, argosToDoIn } from "./argos-vista.js"
@@ -277,20 +276,14 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
       at: orderPayment.createdAt,
       totalCents: saleOrder.totalCents,
       confirmedCents: orderBalance.confirmedCents,
-      courier: storeCourier.name,
+      // La captura que subió el repartidor en la puerta (gestorIA Reparto): lo dice su línea.
+      courier: sql<string | null>`(select e.detail->>'enLaPuerta' from order_event e
+        where e.order_id = ${saleOrder.id} and e.action = 'comprobante'
+          and e.detail->>'pago' = ${orderPayment.id}::text limit 1)`,
     })
     .from(orderPayment)
     .innerJoin(saleOrder, eq(saleOrder.id, orderPayment.orderId))
     .innerJoin(orderBalance, eq(orderBalance.orderId, saleOrder.id))
-    // La captura que subió el repartidor del pedido en la puerta (gestorIA Reparto).
-    .leftJoin(
-      storeCourier,
-      and(
-        eq(storeCourier.id, saleOrder.courierId),
-        eq(storeCourier.userId, orderPayment.createdBy),
-        eq(orderPayment.kind, "comprobante"),
-      ),
-    )
     .where(
       and(
         eq(orderPayment.storeId, storeId),

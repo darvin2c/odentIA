@@ -29,6 +29,15 @@ export function parseMoney(text: string, currency: string): number | null {
   return whole * 10 ** digits + fraction
 }
 
+/** «S/»: el símbolo de la moneda, para poner junto a un campo de monto. */
+export function currencySymbol(currency: string): string {
+  return (
+    new Intl.NumberFormat("es-PE", { style: "currency", currency })
+      .formatToParts(0)
+      .find((part) => part.type === "currency")?.value ?? currency
+  )
+}
+
 export function formatMoney(cents: number, currency: string): string {
   const digits = fractionDigits(currency)
   return new Intl.NumberFormat("es-PE", {

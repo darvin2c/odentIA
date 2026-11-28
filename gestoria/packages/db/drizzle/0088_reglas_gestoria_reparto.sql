@@ -4,13 +4,14 @@
 -- 1. El modo repartidor. En su app, el servidor entra a UNA tienda por vez con `app.store_id` y,
 --    además, `app.courier_id`: el repartidor de esa tienda enlazado a la cuenta que pide, activo
 --    (`app_courier_ok`). En ese modo la base le deja ver solo los pedidos que le asignaron
---    (`courier_id`), de hoy y de mañana en la hora de la tienda (y los que siguen por salir o en
---    camino de días anteriores, o sin día): la dirección y el teléfono de otros días no se ven
---    porque esos pedidos no se ven. Lo de cada pedido (líneas, pagos, historia, fotos) solo si ve
+--    (`courier_id`), de hoy y de mañana en la hora de la tienda; de otros días (o sin día), solo
+--    los que siguen por salir o en camino y los que tocó hoy (el que entrega hoy sigue a la vista):
+--    la dirección y el teléfono de otros días no se ven porque esos pedidos no se ven. Lo de cada
+--    pedido (líneas, pagos, historia, fotos, sus movimientos del kardex y sus productos) solo si ve
 --    el pedido. Todo lo demás de la tienda (clientas, chats, Caja, Argos, el equipo, la
---    configuración) queda cerrado en ese modo: cada tabla con reglas lleva su regla restrictiva
---    (las que no tienen una propia, la del final). Ninguna tienda ve para qué otras reparte: cada
---    una ve solo su repartidor.
+--    configuración, el resto del catálogo y del kardex) queda cerrado en ese modo: cada tabla con
+--    reglas lleva su regla restrictiva (las que no tienen una propia, la del final). Ninguna tienda
+--    ve para qué otras reparte: cada una ve solo su repartidor.
 -- 2. Lo que hace en sus pedidos es la misma operación de Despachos (salir, cobrar en la puerta,
 --    entregar, la agencia): cambia solo sus pedidos y sin pasarlos a otro repartidor; anota lo
 --    cobrado en la puerta a su nombre (`0027`) o una captura por confirmar, nunca revisa un pago;
@@ -20,8 +21,9 @@
 --    acepta una vez: el repartidor queda enlazado a esa cuenta (un disparador no deja enlazarlo de
 --    otra forma) y la tienda lo ve en su historia. Sin el código, nada.
 -- 4. Su perfil y sus tiendas: cada persona ve y cambia su perfil, y ve los repartidores que es y
---    sus tiendas; cada tienda ve el perfil de sus repartidores. Dejar una tienda es dejar de estar
---    activo en ella.
+--    sus tiendas; cada tienda ve el perfil de sus repartidores. Dejar una tienda (dejar de estar
+--    activo y lo que no salió sin repartidor) lo hace el sistema, después de mirar en su modo que
+--    es él y que no lleva nada encima.
 CREATE FUNCTION app_courier_id() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT nullif(current_setting('app.courier_id', true), '')::uuid
 $$;--> statement-breakpoint
@@ -46,19 +48,23 @@ CREATE FUNCTION app_courier_ok() RETURNS boolean
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_courier_ok() FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app_courier_ok() TO gestoria_app;--> statement-breakpoint
--- «Hoy» en la hora de la tienda (ADR 0222). Lee solo su zona horaria.
-CREATE FUNCTION store_today(p_store uuid) RETURNS date
+-- El día de un momento en la hora de la tienda (ADR 0222). Lee solo su zona horaria.
+CREATE FUNCTION store_day(p_store uuid, p_at timestamptz) RETURNS date
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT (now() AT TIME ZONE s.time_zone)::date FROM store s WHERE s.id = p_store
+  SELECT (p_at AT TIME ZONE s.time_zone)::date FROM store s WHERE s.id = p_store
 $$;--> statement-breakpoint
-REVOKE ALL ON FUNCTION store_today(uuid) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION store_today(uuid) TO gestoria_app;--> statement-breakpoint
--- Lo que el repartidor ve de sus pedidos: hoy y mañana; de antes, solo lo que sigue en la calle.
-CREATE FUNCTION courier_window(p_store uuid, p_day date, p_state text) RETURNS boolean
-  LANGUAGE sql STABLE AS $$
-  SELECT p_day IS NULL
-    OR p_day BETWEEN store_today(p_store) AND store_today(p_store) + 1
-    OR (p_day < store_today(p_store) AND p_state IN ('por_salir', 'en_camino'))
+REVOKE ALL ON FUNCTION store_day(uuid, timestamptz) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION store_day(uuid, timestamptz) TO gestoria_app;--> statement-breakpoint
+-- Lo que el repartidor ve de sus pedidos: hoy y mañana; de otro día o sin día, solo lo que sigue en
+-- la calle y lo que se tocó hoy (lo que entregó hoy, aunque fuera de ayer).
+CREATE FUNCTION courier_window(p_store uuid, p_day date, p_state text, p_updated timestamptz)
+  RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT CASE
+    WHEN p_day IS NOT NULL AND p_day BETWEEN store_day(p_store, now()) AND store_day(p_store, now()) + 1
+      THEN true
+    WHEN p_day IS NOT NULL AND p_day > store_day(p_store, now()) + 1 THEN false
+    ELSE p_state IN ('por_salir', 'en_camino') OR store_day(p_store, p_updated) = store_day(p_store, now())
+  END
 $$;--> statement-breakpoint
 -- Ve el pedido (con las reglas de quien pide): para lo que cuelga de un pedido.
 CREATE FUNCTION courier_sees_order(p_order uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
@@ -112,10 +118,6 @@ CREATE POLICY store_courier_link ON store_courier FOR UPDATE TO gestoria_app
     )
   )
   WITH CHECK (user_id = app_user_id());--> statement-breakpoint
--- Dejar la tienda: el repartidor deja de estar activo en ella (en su modo).
-CREATE POLICY store_courier_leave ON store_courier FOR UPDATE TO gestoria_app
-  USING (user_id = app_user_id() AND id = app_courier_id())
-  WITH CHECK (user_id = app_user_id() AND NOT is_active);--> statement-breakpoint
 -- Nadie del equipo ni de fuera enlaza una cuenta a un repartidor si no es con su invitación, ni la
 -- cambia o la quita; la hora del enlace la pone la base (el dueño de la base sí puede: la demo).
 CREATE FUNCTION store_courier_link_guard() RETURNS trigger
@@ -242,14 +244,14 @@ CREATE POLICY sale_order_courier_read ON sale_order AS RESTRICTIVE FOR SELECT TO
   USING (
     app_courier_id() IS NULL OR (
       app_courier_ok() AND courier_id = app_courier_id() AND NOT test
-      AND courier_window(store_id, deliver_on, state)
+      AND courier_window(store_id, deliver_on, state, updated_at)
     )
   );--> statement-breakpoint
 CREATE POLICY sale_order_courier_change ON sale_order AS RESTRICTIVE FOR UPDATE TO gestoria_app
   USING (
     app_courier_id() IS NULL OR (
       app_courier_ok() AND courier_id = app_courier_id() AND NOT test
-      AND courier_window(store_id, deliver_on, state)
+      AND courier_window(store_id, deliver_on, state, updated_at)
     )
   )
   WITH CHECK (app_courier_id() IS NULL OR courier_id = app_courier_id() OR courier_id IS NULL);--> statement-breakpoint
@@ -319,8 +321,24 @@ CREATE POLICY courier_action_courier ON courier_action AS RESTRICTIVE FOR ALL TO
   USING (app_courier_id() IS NULL OR courier_sees_order(order_id))
   WITH CHECK (app_courier_id() IS NULL OR courier_sees_order(order_id));--> statement-breakpoint
 
--- El kardex: lo que sale al salir un pedido al recibir y lo que vuelve de un cambio, a su nombre;
--- nunca un ajuste ni una entrada.
+-- El kardex: lee solo los movimientos de sus pedidos («Pedido 0147», «Pedido 0147 · cambio 1»: lo
+-- que la operación mira antes de mover) y agrega lo que sale al salir un pedido al recibir y lo que
+-- vuelve de un cambio, a su nombre; nunca un ajuste ni una entrada.
+CREATE FUNCTION courier_order_reference(p_number integer) RETURNS text
+  LANGUAGE sql IMMUTABLE AS $$
+  SELECT 'Pedido ' || lpad(p_number::text, greatest(4, length(p_number::text)), '0')
+$$;--> statement-breakpoint
+CREATE POLICY stock_movement_courier_read ON stock_movement AS RESTRICTIVE FOR SELECT TO gestoria_app
+  USING (
+    app_courier_id() IS NULL OR EXISTS (
+      SELECT 1 FROM sale_order o
+      WHERE o.store_id = stock_movement.store_id
+        AND (
+          stock_movement.reference = courier_order_reference(o.number)
+          OR stock_movement.reference LIKE courier_order_reference(o.number) || ' · %'
+        )
+    )
+  );--> statement-breakpoint
 CREATE POLICY stock_movement_courier_create ON stock_movement AS RESTRICTIVE FOR INSERT TO gestoria_app
   WITH CHECK (
     app_courier_id() IS NULL
@@ -332,34 +350,40 @@ CREATE POLICY stock_movement_courier_remove ON stock_movement AS RESTRICTIVE FOR
   USING (app_courier_id() IS NULL);--> statement-breakpoint
 
 -- Solo lectura, en la tienda de su modo: el nombre y la hora de la tienda, los medios de pago (lo
--- cobrado en la puerta lleva el suyo), el link de pago del pedido, el producto y su foto.
+-- cobrado en la puerta lleva el suyo) y el link de pago del pedido; del catálogo, solo los productos
+-- de sus pedidos (lo que entrega o vuelve, con su foto).
 CREATE POLICY store_courier_mode ON store AS RESTRICTIVE FOR ALL TO gestoria_app
   USING (app_courier_id() IS NULL OR id = app_store_id())
   WITH CHECK (app_courier_id() IS NULL);--> statement-breakpoint
 DO $$
 DECLARE
-  t text;
+  rule record;
 BEGIN
-  FOREACH t IN ARRAY ARRAY[
-    'store_payment_method', 'store_payment_link', 'product', 'product_variant', 'product_photo',
-    'product_color'
-  ] LOOP
+  FOR rule IN SELECT * FROM (VALUES
+    ('store_payment_method', 'true'),
+    ('store_payment_link', 'true'),
+    ('product', 'EXISTS (SELECT 1 FROM sale_order_line l WHERE l.product_id = product.id)'),
+    ('product_photo', 'EXISTS (SELECT 1 FROM sale_order_line l WHERE l.product_id = product_photo.product_id)'),
+    ('product_color', 'EXISTS (SELECT 1 FROM sale_order_line l WHERE l.product_id = product_color.product_id)'),
+    ('product_variant', 'EXISTS (SELECT 1 FROM sale_order_line l WHERE l.variant_id = product_variant.id) OR EXISTS (SELECT 1 FROM sale_order_return r WHERE r.variant_id = product_variant.id)')
+  ) AS r(name, sees) LOOP
     EXECUTE format(
-      'CREATE POLICY %I ON %I AS RESTRICTIVE FOR ALL TO gestoria_app USING (true) WITH CHECK (app_courier_id() IS NULL)',
-      t || '_courier_write', t
+      'CREATE POLICY %I ON %I AS RESTRICTIVE FOR ALL TO gestoria_app USING (app_courier_id() IS NULL OR %s) WITH CHECK (app_courier_id() IS NULL)',
+      rule.name || '_courier_write', rule.name, rule.sees
     );
     EXECUTE format(
       'CREATE POLICY %I ON %I AS RESTRICTIVE FOR DELETE TO gestoria_app USING (app_courier_id() IS NULL)',
-      t || '_courier_remove', t
+      rule.name || '_courier_remove', rule.name
     );
   END LOOP;
 END
 $$;--> statement-breakpoint
 
--- Los repartidores: en su modo, solo él (su nombre en su pedido), y solo para dejar la tienda.
+-- Los repartidores: en su modo, solo él (su nombre en su pedido); no cambia nada de su lugar (dejar
+-- la tienda lo hace el sistema, con lo que deja sin repartidor).
 CREATE POLICY store_courier_courier ON store_courier AS RESTRICTIVE FOR ALL TO gestoria_app
   USING (app_courier_id() IS NULL OR id = app_courier_id())
-  WITH CHECK (app_courier_id() IS NULL OR (id = app_courier_id() AND NOT is_active));--> statement-breakpoint
+  WITH CHECK (app_courier_id() IS NULL);--> statement-breakpoint
 -- Las cuentas: en su modo, solo la suya.
 CREATE POLICY account_copy_courier_mode ON account_copy AS RESTRICTIVE FOR ALL TO gestoria_app
   USING (app_courier_id() IS NULL OR user_id = app_user_id())

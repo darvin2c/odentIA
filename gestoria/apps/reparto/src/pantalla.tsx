@@ -4,7 +4,7 @@ import { ArrowLeft, Camera, Check, Lock, Navigation, Package, Phone, RotateCcw }
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { type CourierOrder, imageURL, productPhotoPath } from "./lib/api"
 import { PhotoError, shrinkPhoto } from "./lib/fotos"
-import { addressText, firstName, mapURL, telURL } from "./lib/hoy"
+import { firstName, mapURL, telURL } from "./lib/hoy"
 
 /**
  * Las piezas de cada acción del repartidor (lienzo de Pedidos, tablero 08; decisión 2): cada acción
@@ -63,7 +63,7 @@ function CustomerBar({ order }: { order: CourierOrder }) {
       <span className="px-1">
         <b className="block text-lg leading-tight">{order.customerName}</b>
         <span className="text-sm text-muted-foreground">
-          {order.number} · {addressText(order)}
+          {order.number} · {order.address}
         </span>
         {order.notes ? (
           <span className="block text-sm text-muted-foreground">{order.notes}</span>

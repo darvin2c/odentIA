@@ -29,7 +29,7 @@ import {
   saveProfile,
   saveProfilePhoto,
 } from "./lib/api"
-import { PhotoError, shrinkPhoto } from "./lib/fotos"
+import { shrinkPhoto } from "./lib/fotos"
 import { money } from "./lib/hoy"
 
 /**
@@ -210,7 +210,7 @@ function PhotoField({ me }: { me: CourierMe }) {
         )}
         {upload.isError ? (
           <span role="alert" className="text-sm text-destructive">
-            {upload.error instanceof PhotoError ? upload.error.message : upload.error.message}
+            {upload.error.message}
           </span>
         ) : null}
       </span>

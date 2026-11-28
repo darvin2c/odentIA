@@ -1,6 +1,6 @@
 import { ApiError, SignedOut } from "@gestoria/entrada/api"
 import { describe, expect, it } from "vitest"
-import { flush, memoryQueue, outcomeOf, type Pending, UNDO_MS } from "./cola"
+import { flush, MAX_SERVER_TRIES, memoryQueue, outcomeOf, type Pending, UNDO_MS } from "./cola"
 
 /**
  * La cola de gestorIA Reparto (`cola.ts`): lo marcado se envía en orden, con su clave; sin señal
@@ -110,8 +110,26 @@ describe("la cola de lo marcado", () => {
     expect(sent).toEqual([])
   })
 
+  it("si el servidor no puede con uno, espera lo de ese pedido y no lo de los demás; al final lo dice", async () => {
+    const store = memoryQueue()
+    await store.put(item("a", { kind: "entregado", orderId: "uno" }))
+    await store.put(item("b", { at: at + 1, kind: "salio", orderId: "uno" }))
+    await store.put(item("c", { at: at + 2, kind: "salio", orderId: "dos" }))
+    const broken = async (p: Pending) => {
+      if (p.orderId === "uno") throw new ApiError(500, "INTERNAL", "Algo falló")
+    }
+    const first = await flush(store, broken, "kevin@reparto.test", at + UNDO_MS + 3)
+    expect(first.sent.map((p) => p.key)).toEqual(["c"])
+    expect(first.waiting).toBe(true)
+    for (let i = 1; i < MAX_SERVER_TRIES; i++)
+      await flush(store, broken, "kevin@reparto.test", at + UNDO_MS + 3)
+    const left = await store.all()
+    expect(left.find((p) => p.key === "a")?.rejected).toMatch(/Avísale a la tienda/)
+    expect(left.find((p) => p.key === "b")?.rejected).toBeNull()
+  })
+
   it("sin respuesta o sin sesión, espera; un no del servidor, se dice", () => {
-    expect(outcomeOf(new ApiError(0, "NETWORK", "x"))).toBe("esperar")
+    expect(outcomeOf(new ApiError(0, "NETWORK", "x"))).toBe("sin_senal")
     expect(outcomeOf(new ApiError(503, "ACCOUNT_UNAVAILABLE", "x"))).toBe("esperar")
     expect(outcomeOf(new ApiError(502, "BAD_GATEWAY", "x"))).toBe("esperar")
     expect(outcomeOf(new SignedOut("x"))).toBe("esperar")

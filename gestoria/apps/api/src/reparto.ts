@@ -55,7 +55,8 @@ import type {
 } from "./reparto-vista.js"
 import { invitationText } from "./reparto-vista.js"
 import { balancesIn } from "./saldo.js"
-import { inStore, StoreError } from "./tiendas.js"
+import { INVITATION_DAYS, inStore, StoreError } from "./tiendas.js"
+import { uniqueViolation } from "./whatsapp.js"
 
 /**
  * gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0260): la
@@ -76,14 +77,11 @@ import { inStore, StoreError } from "./tiendas.js"
 
 /* ---------------------------------------------------------------------- la invitación */
 
-/** Cuánto vale el link de la invitación. */
-export const INVITATION_DAYS = 7
-
 /** El código del link: 16 bytes al azar (22 letras). */
 const CODE = /^[A-Za-z0-9_-]{22}$/
 
 /** La huella del código: lo único que se guarda (el link se ve una sola vez, al hacerlo). */
-export const codeHash = (code: string) => createHash("sha256").update(code).digest("hex")
+const codeHash = (code: string) => createHash("sha256").update(code).digest("hex")
 
 const gone = () =>
   new StoreError(
@@ -405,11 +403,8 @@ async function marked(go: () => Promise<unknown>): Promise<CourierDone> {
     await go()
     return { ok: true, already: false }
   } catch (error) {
-    if (error instanceof AlreadyDone) return { ok: true, already: true }
-    const cause = (error as { cause?: { constraint_name?: string } }).cause
-    const constraint =
-      (error as { constraint_name?: string }).constraint_name ?? cause?.constraint_name
-    if (constraint === "courier_action_pkey") return { ok: true, already: true }
+    if (error instanceof AlreadyDone || uniqueViolation(error, "courier_action_pkey"))
+      return { ok: true, already: true }
     throw error
   }
 }
@@ -579,25 +574,15 @@ export async function courierAgency(
     },
   })
   try {
-    return await marked(() =>
+    const shipping = { tracking: input.tracking, agency: null }
+    const done = await marked(() =>
       state.state === "en_camino"
-        ? setShipping(
-            appDb,
-            person,
-            storeId,
-            orderId,
-            { tracking: input.tracking, agency: null },
-            run,
-          )
-        : markShipped(
-            appDb,
-            person,
-            storeId,
-            orderId,
-            { tracking: input.tracking, agency: null },
-            run,
-          ),
+        ? setShipping(appDb, person, storeId, orderId, shipping, run)
+        : markShipped(appDb, person, storeId, orderId, shipping, run),
     )
+    // Ya estaba hecho con esa clave: la foto de este envío no quedó en ningún pedido.
+    if (done.already) await storage.removeFolder(folder).catch(() => undefined)
+    return done
   } catch (error) {
     // La foto no quedó en ningún pedido: no queda sin dueño en el bucket.
     await storage.removeFolder(folder).catch(() => undefined)
@@ -606,9 +591,10 @@ export async function courierAgency(
 }
 
 /**
- * Dejar de repartir para una tienda: deja de estar activo en ella (en su modo, lo único que puede
- * cambiar de su lugar) y lo que todavía no salió con él queda «sin repartidor», como cuando la tienda
- * lo saca. Lo que va en camino sigue con él.
+ * Dejar de repartir para una tienda: en su modo se mira que es él, de fuera, y que no lleva nada en
+ * camino (lo entrega o lo devuelve antes); después el sistema, de una vez, lo deja de activo y lo que
+ * todavía no salió con él queda «sin repartidor», como cuando la tienda lo saca (en su modo no ve los
+ * pedidos de otros días).
  */
 export async function leaveStore(appDb: Db, ownerDb: Db, person: Person, storeId: string) {
   const courierId = await asCourier(appDb, person, storeId, async (tx, courier) => {
@@ -622,12 +608,21 @@ export async function leaveStore(appDb: Db, ownerDb: Db, person: Person, storeId
         "TEAM_COURIER",
         "Eres del equipo de esta tienda: dejas de repartir cuando dejas el equipo.",
       )
-    await tx.update(storeCourier).set({ isActive: false }).where(eq(storeCourier.id, courier.id))
+    const [carrying] = await tx
+      .select({ id: saleOrder.id })
+      .from(saleOrder)
+      .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.state, "en_camino")))
+      .limit(1)
+    if (carrying)
+      throw new StoreError(
+        409,
+        "CARRYING",
+        "Llevas pedidos en camino de esta tienda: entrégalos o devuélvelos antes de dejarla.",
+      )
     return courier.id
   })
-  // Lo que no salió lo deja sin repartidor el sistema, con su nombre en la historia: en su modo no
-  // ve los pedidos de otros días.
   const unassigned = await ownerDb.transaction(async (tx) => {
+    await tx.update(storeCourier).set({ isActive: false }).where(eq(storeCourier.id, courierId))
     const count = await unassignCourierIn(tx, storeId, courierId, person.userId)
     await tx.insert(storeEvent).values({
       storeId,
@@ -959,7 +954,11 @@ export async function courierDayIn(
         slot:
           row.slotStart === null || row.slotEnd === null
             ? null
-            : slotWords({ start: row.slotStart, end: row.slotEnd }).replace(/^entre /, ""),
+            : // «entre 2 y 6 p. m.» se lee en la lista como «2 a 6 p. m.».
+              slotWords({ start: row.slotStart, end: row.slotEnd }).replace(
+                /^entre (.+) y (.+)$/,
+                "$1 a $2",
+              ),
         step: row.step,
         atDoor: row.collection === "al_recibir",
         totalCents: row.totalCents,
@@ -994,7 +993,7 @@ export async function courierDayIn(
     }),
     shippedAt: shipped.at(-1)?.at.toISOString() ?? null,
     orders,
-    tomorrow: rows.filter((row) => row.day === tomorrow && row.state !== "anulado").length,
+    tomorrow: rows.filter((row) => row.day === tomorrow && SHOWN.includes(row.state)).length,
     money: {
       cashCents: sum((p) => p.kind === "al_recibir" && p.type === "10"),
       cardCents: sum((p) => p.kind === "al_recibir" && p.type === "48"),
@@ -1005,7 +1004,7 @@ export async function courierDayIn(
 
 /** «Hoy» con todas sus tiendas: cada una en su modo, por separado. */
 export async function courierToday(appDb: Db, person: Person, now = new Date()) {
-  const { stores } = await courierMe(appDb, person)
+  const stores = await withPerson(appDb, person, (tx) => myStoresIn(tx, person))
   const days: CourierDay[] = []
   for (const one of stores)
     days.push(

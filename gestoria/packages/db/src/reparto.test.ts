@@ -21,6 +21,7 @@ import {
   productVariant,
   saleOrder,
   saleOrderLine,
+  stockMovement,
   store,
   storeCourier,
   storeMember,
@@ -49,6 +50,9 @@ const ids = {
   deJhon: "",
   deHoja: "",
   sinCuenta: "",
+  sinDiaViejo: "",
+  sinDiaEnCamino: "",
+  variant: "",
 }
 let today = ""
 
@@ -118,7 +122,7 @@ beforeAll(async () => {
       await tx.insert(storeMember).values({ storeId: id, userId: owner.userId, role: "owner" })
     })
   const [{ today: t }] = (await db.ownerDb.execute(
-    sql`select store_today(${calzados})::text as today`,
+    sql`select store_day(${calzados}, now())::text as today`,
   )) as unknown as [{ today: string }]
   today = t
   // Kevin y Jhon ya aceptaron su invitación (la demo los enlaza así, con el dueño de la base).
@@ -161,7 +165,11 @@ beforeAll(async () => {
     .values([
       anOrder(calzados, 1, { state: "por_salir", courierId: ids.kevin, deliverOn: day(0) }),
       anOrder(calzados, 2, { state: "por_salir", courierId: ids.kevin, deliverOn: day(2) }),
-      anOrder(calzados, 3, { state: "entregado", courierId: ids.kevin, deliverOn: day(-1) }),
+      // Entregado ayer: lo tocó ayer (lo entregado hoy, aunque fuera de ayer, sí lo ve).
+      {
+        ...anOrder(calzados, 3, { state: "entregado", courierId: ids.kevin, deliverOn: day(-1) }),
+        updatedAt: new Date(Date.now() - 86_400_000),
+      },
       anOrder(calzados, 4, { state: "en_camino", courierId: ids.kevin, deliverOn: day(-1) }),
       anOrder(calzados, 5, { state: "por_salir", courierId: ids.kevin, deliverOn: day(1) }),
       anOrder(calzados, 6, { state: "por_salir", courierId: ids.jhon, deliverOn: day(0) }),
@@ -177,6 +185,24 @@ beforeAll(async () => {
   ids.manana = of(calzados, 5)
   ids.deJhon = of(calzados, 6)
   ids.deHoja = of(hoja, 1)
+  // Sin día: uno que entregó hace un mes (su dirección ya no se ve) y otro que sigue en la calle.
+  const longAgo = new Date(Date.now() - 30 * 86_400_000)
+  const [viejo, enCamino] = await db.ownerDb
+    .insert(saleOrder)
+    .values([
+      {
+        ...anOrder(calzados, 7, { state: "entregado", courierId: ids.kevin, deliverOn: day(0) }),
+        deliverOn: null,
+        updatedAt: longAgo,
+      },
+      {
+        ...anOrder(calzados, 8, { state: "en_camino", courierId: ids.kevin, deliverOn: day(0) }),
+        deliverOn: null,
+      },
+    ])
+    .returning({ id: saleOrder.id })
+  ids.sinDiaViejo = viejo!.id
+  ids.sinDiaEnCamino = enCamino!.id
   const [{ id: product }] = await db.ownerDb
     .insert(productTable)
     .values({ storeId: calzados, name: "Zapatilla", listPriceCents: 9000 })
@@ -185,6 +211,35 @@ beforeAll(async () => {
     .insert(productVariant)
     .values({ storeId: calzados, productId: product!, sku: "Z-38" })
     .returning({ id: productVariant.id })
+  ids.variant = variant!.id
+  // El kardex: una entrada con su costo y lo que salió con el pedido 1 (de Kevin) y el 6 (de Jhon).
+  await db.ownerDb.insert(stockMovement).values([
+    {
+      storeId: calzados,
+      variantId: variant!.id,
+      kind: "entrada",
+      quantity: 10,
+      unitCostCents: 4000,
+      reason: "Compra 12",
+      actorUserId: rosa.userId,
+    },
+    {
+      storeId: calzados,
+      variantId: variant!.id,
+      kind: "venta",
+      quantity: -1,
+      reference: "Pedido 0001",
+      actorUserId: rosa.userId,
+    },
+    {
+      storeId: calzados,
+      variantId: variant!.id,
+      kind: "venta",
+      quantity: -1,
+      reference: "Pedido 0006",
+      actorUserId: rosa.userId,
+    },
+  ])
   for (const [orderId, position] of [
     [ids.hoy, 0],
     [ids.deJhon, 0],
@@ -227,13 +282,58 @@ describe("en su app, el repartidor ve solo lo suyo", () => {
         .select({ id: saleOrder.id, address: saleOrder.address, phone: saleOrder.customerPhone })
         .from(saleOrder),
     )
-    expect(seen.map((o) => o.id).sort()).toEqual([ids.hoy, ids.ayerEnCamino, ids.manana].sort())
+    expect(seen.map((o) => o.id).sort()).toEqual(
+      [ids.hoy, ids.ayerEnCamino, ids.manana, ids.sinDiaEnCamino].sort(),
+    )
     // Lo de otro día (pasado mañana, lo entregado ayer) no se ve: ni su dirección ni su teléfono.
     expect(seen.find((o) => o.id === ids.pasado)).toBeUndefined()
     const other = await asCourier(kevin, hoja, ids.kevinHoja, (tx) =>
       tx.select({ id: saleOrder.id }).from(saleOrder),
     )
     expect(other.map((o) => o.id)).toEqual([ids.deHoja])
+  })
+
+  it("sin día: lo que sigue en la calle sí, lo que entregó hace un mes no", async () => {
+    const seen = await asCourier(kevin, calzados, ids.kevin, (tx) =>
+      tx.select({ id: saleOrder.id }).from(saleOrder),
+    )
+    expect(seen.map((o) => o.id)).toContain(ids.sinDiaEnCamino)
+    expect(seen.map((o) => o.id)).not.toContain(ids.sinDiaViejo)
+  })
+
+  it("entrega lo de ayer que sigue en camino, y lo sigue viendo hoy", async () => {
+    await asCourier(kevin, calzados, ids.kevin, async (tx) => {
+      await tx
+        .update(saleOrder)
+        .set({ state: "entregado", updatedAt: new Date() })
+        .where(eq(saleOrder.id, ids.ayerEnCamino))
+      await tx.insert(orderEvent).values({
+        storeId: calzados,
+        orderId: ids.ayerEnCamino,
+        actorUserId: kevin.userId,
+        action: "entregado",
+      })
+    })
+    const seen = await asCourier(kevin, calzados, ids.kevin, (tx) =>
+      tx.select({ id: saleOrder.id, state: saleOrder.state }).from(saleOrder),
+    )
+    expect(seen.find((o) => o.id === ids.ayerEnCamino)?.state).toBe("entregado")
+  })
+
+  it("del kardex y del catálogo, solo lo de sus pedidos", async () => {
+    const kardex = await asCourier(kevin, calzados, ids.kevin, (tx) =>
+      tx.select({ reference: stockMovement.reference }).from(stockMovement),
+    )
+    expect(kardex.map((m) => m.reference)).toEqual(["Pedido 0001"])
+    const variants = await asCourier(jhon, calzados, ids.jhon, (tx) =>
+      tx.select({ id: productVariant.id }).from(productVariant),
+    )
+    expect(variants.map((v) => v.id)).toEqual([ids.variant])
+    // En Hoja Viva sus pedidos no llevan productos: nada del catálogo.
+    const none = await asCourier(kevin, hoja, ids.kevinHoja, (tx) =>
+      tx.select({ id: productTable.id }).from(productTable),
+    )
+    expect(none).toEqual([])
   })
 
   it("con el repartidor de otra tienda, de otra cuenta o sin la app, nada", async () => {

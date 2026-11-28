@@ -1,7 +1,7 @@
 import { Badge, Button, buttonVariants, cn } from "@odentia/ui"
 import { EmptyState, ErrorState, LoadingState, PersonAvatar } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
-import { Link, useNavigate, useSearch } from "@tanstack/react-router"
+import { Link, Navigate, useNavigate, useSearch } from "@tanstack/react-router"
 import { Check, CloudOff, MapPin, Package, Phone, Store, Undo2 } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { AgencyScreen, DeliverScreen, type Done, LeaveScreen } from "./acciones"
@@ -66,11 +66,22 @@ export function HomePage() {
     // Mientras espera a la tienda o al link, mira seguido; si no, cada medio minuto.
     refetchInterval: () => (waitingStore.current ? 4000 : 30_000),
   })
-  const pending = queue.items.filter((item) => item.rejected === null)
-  const days = useMemo(() => withPending(today.data?.days ?? [], pending), [today.data, pending])
+  const days = useMemo(
+    () =>
+      withPending(
+        today.data?.days ?? [],
+        queue.items.filter((item) => item.rejected === null),
+      ),
+    [today.data, queue.items],
+  )
   const open = (next: Partial<HomeSearch>) =>
     void navigate({ to: "/", search: { ...(search.ver ? { ver: search.ver } : {}), ...next } })
   const close = () => open({})
+  /** Lo marcado vuelve a la lista con su resumen. */
+  const finish = (marked: Done) => {
+    setDone({ ...marked, at: Date.now() })
+    close()
+  }
 
   const order =
     search.pedido && (search.hacer === "entregar" || search.hacer === "agencia")
@@ -105,9 +116,34 @@ export function HomePage() {
   const shown = search.ver ? days.filter((day) => day.store.storeId === search.ver) : days
   const next = done ? nextAfter(days, done.orderId) : null
   const leaveDay = search.hacer === "salir" ? days.find((d) => d.store.storeId === search.de) : null
+  // La pantalla completa de la acción abierta, si hay una.
+  const screen = leaveDay ? (
+    <LeaveScreen
+      day={leaveDay}
+      orders={groupsOf(leaveDay).toLeave}
+      onBack={close}
+      onDone={finish}
+    />
+  ) : order && search.hacer === "entregar" ? (
+    <DeliverScreen
+      key={order.o.id}
+      day={order.day}
+      order={order.o}
+      waiting={order.o.waitingStore}
+      onBack={close}
+      onDone={finish}
+    />
+  ) : order && search.hacer === "agencia" ? (
+    <AgencyScreen key={order.o.id} day={order.day} order={order.o} onBack={close} onDone={finish} />
+  ) : null
 
   return (
-    <Frame name={me.data?.person.name ?? ""} photo={me.data?.profile?.photo ?? false} days={days}>
+    <Frame
+      name={me.data?.person.name ?? ""}
+      photo={me.data?.profile?.photo ?? false}
+      days={days}
+      screen={screen}
+    >
       {days.length > 1 ? (
         <nav
           aria-label="Tus tiendas"
@@ -144,7 +180,7 @@ export function HomePage() {
           className="flex items-center gap-2 border-b bg-warning-soft px-3 py-2 text-sm font-medium"
         >
           <CloudOff className="size-4 shrink-0" aria-hidden />
-          Sin señal: lo que marcaste está guardado y se envía al volver.
+          Todavía no se envía: lo que marcaste está guardado y sale en cuanto haya señal.
         </p>
       ) : null}
       {queue.items
@@ -181,42 +217,6 @@ export function HomePage() {
         ))}
       </div>
       <MoneyBar days={shown} />
-      {leaveDay ? (
-        <LeaveScreen
-          day={leaveDay}
-          orders={groupsOf(leaveDay).toLeave}
-          onBack={close}
-          onDone={(d) => {
-            setDone({ ...d, at: Date.now() })
-            close()
-          }}
-        />
-      ) : null}
-      {order && search.hacer === "entregar" ? (
-        <DeliverScreen
-          key={order.o.id}
-          day={order.day}
-          order={order.o}
-          waiting={order.o.waitingStore}
-          onBack={close}
-          onDone={(d) => {
-            setDone({ ...d, at: Date.now() })
-            close()
-          }}
-        />
-      ) : null}
-      {order && search.hacer === "agencia" ? (
-        <AgencyScreen
-          key={order.o.id}
-          day={order.day}
-          order={order.o}
-          onBack={close}
-          onDone={(d) => {
-            setDone({ ...d, at: Date.now() })
-            close()
-          }}
-        />
-      ) : null}
     </Frame>
   )
 }
@@ -226,11 +226,14 @@ function Frame({
   name,
   photo,
   days,
+  screen = null,
   children,
 }: {
   name: string
   photo: boolean
   days: CourierDay[]
+  /** La pantalla completa de una acción: lo de atrás queda inerte (ni el dedo ni el teclado). */
+  screen?: ReactNode
   children: ReactNode
 }) {
   const avatar = useQuery({
@@ -242,21 +245,24 @@ function Frame({
   })
   return (
     <div className="relative flex h-full flex-col bg-muted/40">
-      <header className="flex items-center gap-2 border-b bg-card px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
-        <span className="min-w-0 flex-1">
-          <h1 className="text-[15px] font-bold">{days[0] ? dayTitle(days[0].today) : "Hoy"}</h1>
-          <span className="text-xs text-muted-foreground">{headerText(name, days)}</span>
-        </span>
-        <Badge variant="secondary">gestorIA Reparto</Badge>
-        <Link
-          to="/perfil"
-          aria-label="Tu perfil y tus tiendas"
-          className="flex size-11 items-center justify-center rounded-full"
-        >
-          <PersonAvatar name={name} src={avatar.data ?? null} className="size-9" decorative />
-        </Link>
-      </header>
-      {children}
+      <div className="flex min-h-0 flex-1 flex-col" inert={screen ? true : undefined}>
+        <header className="flex items-center gap-2 border-b bg-card px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
+          <span className="min-w-0 flex-1">
+            <h1 className="text-[15px] font-bold">{days[0] ? dayTitle(days[0].today) : "Hoy"}</h1>
+            <span className="text-xs text-muted-foreground">{headerText(name, days)}</span>
+          </span>
+          <Badge variant="secondary">gestorIA Reparto</Badge>
+          <Link
+            to="/perfil"
+            aria-label="Tu perfil y tus tiendas"
+            className="flex size-11 items-center justify-center rounded-full"
+          >
+            <PersonAvatar name={name} src={avatar.data ?? null} className="size-9" decorative />
+          </Link>
+        </header>
+        {children}
+      </div>
+      {screen}
     </div>
   )
 }
@@ -451,8 +457,11 @@ function OrderCard({
         {done ? <Badge variant="success">Entregado</Badge> : null}
       </span>
       <span className="text-sm font-medium">
-        {done && order.doneAt
-          ? `Entregado ${clockText(order.doneAt)}`
+        {done
+          ? // Sin su hora, todavía está en la cola: se envía en un momento.
+            order.doneAt
+            ? `Entregado ${clockText(order.doneAt)}`
+            : "Entregado: se envía a la tienda"
           : chargeText(order, currency)}
       </span>
       {done ? null : (
@@ -553,9 +562,5 @@ function MoneyBar({ days }: { days: CourierDay[] }) {
 
 /** La primera vez que entra: a su perfil. */
 function FirstTime() {
-  const navigate = useNavigate()
-  useEffect(() => {
-    void navigate({ to: "/perfil", search: { primera: "1" }, replace: true })
-  }, [navigate])
-  return <LoadingState message="Abriendo tu perfil" />
+  return <Navigate to="/perfil" search={{ primera: "1" }} replace />
 }

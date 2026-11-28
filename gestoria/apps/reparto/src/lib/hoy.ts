@@ -1,7 +1,10 @@
 import { formatMoney } from "../../../api/src/dinero"
+
+export { currencySymbol } from "../../../api/src/dinero"
+
 import type { CourierDay, CourierOrder } from "../../../api/src/reparto-vista"
 
-export { dayTitle } from "../../../api/src/reparto-vista"
+export { dayTitle, shortName } from "../../../api/src/reparto-vista"
 
 /**
  * Cómo se ordena y se dice «Hoy» (lienzo de Pedidos, tablero 08): todo sale de lo que manda el
@@ -10,15 +13,6 @@ export { dayTitle } from "../../../api/src/reparto-vista"
  */
 
 export const money = (cents: number, currency: string) => formatMoney(cents, currency)
-
-/** «S/»: el símbolo de la moneda de la tienda, para el campo de cuánto le dio. */
-export function currencySymbol(currency: string): string {
-  return (
-    new Intl.NumberFormat("es-PE", { style: "currency", currency })
-      .formatToParts(0)
-      .find((part) => part.type === "currency")?.value ?? currency
-  )
-}
 
 /**
  * Lo marcado que todavía está en la cola ya se ve hecho en la lista (sin esperar al servidor):
@@ -124,25 +118,12 @@ export function headerText(name: string, days: CourierDay[]): string {
   return `${firstName(name)} · ${count}${withSome > 1 ? ` de ${withSome} tiendas` : ""}`
 }
 
-/** «Rocío P.» */
-export function shortName(name: string): string {
-  const [first, last] = name.trim().split(/\s+/)
-  return last ? `${first} ${last[0]}.` : (first ?? name)
-}
-
-/** La dirección con su distrito, sin repetirlo si ya está («…, Ate» no suma «Ate» otra vez). */
-export function addressText(order: Pick<CourierOrder, "address" | "zone">): string {
-  if (!order.zone) return order.address
-  // Sin tildes ni mayúsculas: «Lurigancho» y «LURIGANCHO» son lo mismo.
-  const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-  return plain(order.address).includes(plain(order.zone))
-    ? order.address
-    : `${order.address}, ${order.zone}`
-}
-
-/** El mapa de la dirección (Google Maps, que abre su app en el celular). */
-export function mapURL(order: Pick<CourierOrder, "address" | "zone">): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressText(order))}`
+/**
+ * El mapa de la dirección (Google Maps, que abre su app en el celular). Solo la dirección: la zona
+ * es la de la tienda («Centro y Lima Moderna»), no un lugar que el mapa encuentre.
+ */
+export function mapURL(order: Pick<CourierOrder, "address">): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.address)}`
 }
 
 /** El celular para llamar: solo los dígitos y su «+». */

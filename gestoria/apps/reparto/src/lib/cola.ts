@@ -48,6 +48,12 @@ export interface Pending {
 /** Cuánto espera antes del primer envío: lo que dura «Deshacer». */
 export const UNDO_MS = 5000
 
+/**
+ * Cuántas veces se reintenta lo que el servidor recibió y no pudo guardar (un error suyo, no la
+ * señal): después se dice, para que no frene lo demás ni se reintente para siempre.
+ */
+export const MAX_SERVER_TRIES = 5
+
 /** Dónde se guarda la cola (el celular; en las pruebas, la memoria). */
 export interface QueueStore {
   all(): Promise<Pending[]>
@@ -58,23 +64,19 @@ export interface QueueStore {
 export type Send = (item: Pending) => Promise<unknown>
 
 /**
- * Qué hacer cuando un envío falla: esperar y reintentar con la misma clave (no hubo respuesta, o
- * hay que entrar otra vez) o darlo por rechazado (el servidor dijo que no, con su motivo).
+ * Qué hacer cuando un envío falla: sin señal (no llegó nada: todo espera), esperar y reintentar
+ * con la misma clave (el servidor no pudo, o hay que entrar otra vez) o darlo por rechazado (el
+ * servidor dijo que no, con su motivo).
  */
-export function outcomeOf(error: unknown): "esperar" | { rejected: string } {
+export function outcomeOf(error: unknown): "sin_senal" | "esperar" | { rejected: string } {
   if (error instanceof SignedOut) return "esperar"
   if (error instanceof ApiError) {
-    if (
-      error.status === 0 ||
-      error.status === 401 ||
-      error.status === 408 ||
-      error.status === 429 ||
-      error.status >= 500
-    )
+    if (error.status === 0) return "sin_senal"
+    if (error.status === 401 || error.status === 408 || error.status === 429 || error.status >= 500)
       return "esperar"
     return { rejected: error.message }
   }
-  return "esperar"
+  return "sin_senal"
 }
 
 /** Lo que pasó en un envío: lo que salió, lo rechazado y si quedó algo esperando señal. */
@@ -85,8 +87,9 @@ export interface FlushResult {
 }
 
 /**
- * Envía lo que toca, en el orden en que se marcó: si una no sale por falta de señal, las que
- * siguen esperan (salir va antes que entregar). Lo que todavía se puede deshacer, espera.
+ * Envía lo que toca, en el orden en que se marcó. Sin señal, todo espera. Si el servidor no pudo con
+ * una, espera lo que sigue de ese mismo pedido (salir va antes que entregar), no lo de los demás; y
+ * después de `MAX_SERVER_TRIES` se dice. Lo que todavía se puede deshacer, espera.
  */
 export async function flush(
   store: QueueStore,
@@ -98,10 +101,14 @@ export async function flush(
   const items = (await store.all())
     .filter((item) => item.who === who && item.rejected === null)
     .sort((a, b) => a.at - b.at)
+  // Los pedidos con algo esperando: lo que sigue de ellos espera también.
+  const held = new Set<string>()
   for (const item of items) {
+    if (held.has(item.orderId)) continue
     if (now - item.at < UNDO_MS) {
       result.waiting = true
-      break
+      held.add(item.orderId)
+      continue
     }
     try {
       await send(item)
@@ -109,14 +116,28 @@ export async function flush(
       result.sent.push(item)
     } catch (error) {
       const outcome = outcomeOf(error)
-      if (outcome === "esperar") {
+      if (outcome === "sin_senal") {
         await store.put({ ...item, tries: item.tries + 1 })
         result.waiting = true
         break
       }
-      const rejected = { ...item, rejected: outcome.rejected }
+      if (outcome === "esperar" && item.tries + 1 < MAX_SERVER_TRIES) {
+        await store.put({ ...item, tries: item.tries + 1 })
+        result.waiting = true
+        held.add(item.orderId)
+        continue
+      }
+      const rejected = {
+        ...item,
+        rejected:
+          outcome === "esperar"
+            ? "gestorIA no pudo guardarlo. Avísale a la tienda para que lo marque ella."
+            : outcome.rejected,
+      }
       await store.put(rejected)
       result.rejected.push(rejected)
+      // Lo que sigue de ese pedido depende de esto: espera a que lo resuelva la tienda.
+      held.add(item.orderId)
     }
   }
   return result

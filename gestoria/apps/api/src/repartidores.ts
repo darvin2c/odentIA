@@ -229,12 +229,14 @@ export async function courierFor(
     .where(
       and(
         eq(storeCourier.storeId, storeId),
-        // Los de fuera, también el que ya usa gestorIA Reparto con su cuenta.
-        sql`(${storeCourier.userId} is null or ${storeCourier.linkedAt} is not null)`,
+        // Los de fuera: el que no tiene cuenta (aunque la tienda lo haya sacado) y el que usa
+        // gestorIA Reparto mientras siga activo. Al que tiene cuenta y se fue no se le vuelve a dar
+        // entrada por su nombre: se le invita otra vez.
+        sql`(${storeCourier.userId} is null or (${storeCourier.linkedAt} is not null and ${storeCourier.isActive}))`,
         sql`lower(btrim(${storeCourier.name})) = lower(${name})`,
       ),
     )
-    .orderBy(sql`${storeCourier.linkedAt} desc nulls last`)
+    .orderBy(sql`${storeCourier.isActive} desc`, sql`${storeCourier.linkedAt} desc nulls last`)
   if (found) {
     if (!found.isActive)
       await tx.update(storeCourier).set({ isActive: true }).where(eq(storeCourier.id, found.id))

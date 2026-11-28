@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { CourierDay, CourierOrder } from "../../../api/src/reparto-vista"
-import { addressText, chargeText, groupsOf, headerText, nextAfter, withPending } from "./hoy"
+import { chargeText, groupsOf, headerText, mapURL, nextAfter, withPending } from "./hoy"
 
 /**
  * «Hoy» de gestorIA Reparto (`hoy.ts`): lo que manda el servidor se agrupa en el orden en que
@@ -108,9 +108,8 @@ describe("«Hoy»", () => {
     expect(
       headerText("Kevin Rojas", [day([order("1"), order("2")]), day([order("3")], "Hoja Viva")]),
     ).toBe("Kevin · 3 entregas de 2 tiendas")
-    expect(addressText(order("1"))).toBe("Av. Los Ruiseñores 312, Santa Anita")
-    expect(
-      addressText(order("1", { address: "Calle Las Gaviotas 155, SURCO", zone: "Surco" })),
-    ).toBe("Calle Las Gaviotas 155, SURCO")
+    expect(mapURL(order("1"))).toBe(
+      "https://www.google.com/maps/search/?api=1&query=Av.%20Los%20Ruise%C3%B1ores%20312",
+    )
   })
 })

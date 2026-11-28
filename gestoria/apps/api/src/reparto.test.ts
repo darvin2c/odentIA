@@ -577,6 +577,10 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
         createdBy: "u-ana",
       })
       .returning({ id: saleOrder.id })
+    // De Calzados Rosa lleva el pedido de Sofía en camino: no la deja hasta entregarlo.
+    const carrying = await call("kevin", "POST", `/api/courier/stores/${storeId}/leave`)
+    expect(carrying.status).toBe(409)
+    expect(carrying.json.error.code).toBe("CARRYING")
     const left = await call("kevin", "POST", `/api/courier/stores/${hojaId}/leave`)
     expect(left.json).toEqual({ unassigned: 1 })
     const me = (await call("kevin", "GET", "/api/courier/me")).json
@@ -590,6 +594,16 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     const removed = await call("rosa", "DELETE", `${base}/couriers/${couriers.jhon}`)
     expect(removed.status).toBe(200)
     expect((await call("jhon", "GET", "/api/courier/today")).json.days).toEqual([])
+    // Anotar otro «Jhon» es otro repartidor sin cuenta: no le devuelve la tienda a la cuenta de Jhon.
+    const again = await call("rosa", "POST", `${base}/couriers`, {
+      name: "Jhon",
+      phone: "+51911222444",
+      payCents: 800,
+      failedTripPaid: true,
+    })
+    expect(again.status).toBe(201)
+    expect(again.json.courier.id).not.toBe(couriers.jhon)
+    expect((await call("jhon", "GET", "/api/courier/me")).json.stores).toEqual([])
   })
 })
 

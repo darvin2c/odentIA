@@ -45,8 +45,9 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   primero a los pocos segundos (lo que dura «Deshacer») y, sin señal, al volver. Cada acción lleva
   su clave desde que se marca, y el servidor la anota en la misma transacción que la operación
   (`courier_action`): si la respuesta se pierde y se envía otra vez, no se hace dos veces. Un rechazo
-  del servidor no se reintenta: se dice. La lista del día (direcciones, teléfonos) no se guarda en
-  el celular.
+  del servidor no se reintenta: se dice. Si el servidor no puede (un error suyo), espera solo lo de
+  ese pedido y, tras unos intentos, lo dice para que la tienda lo marque. La lista del día
+  (direcciones, teléfonos) no se guarda en el celular.
 - **La invitación de un solo uso** (ADR 0235): la hace quien gestiona el equipo para un repartidor de
   fuera; vence en 7 días y se guarda solo la huella del código (el link se ve una vez, al hacerlo).
   Con el código, y solo con él, la base deja ver esa invitación, su tienda y su repartidor, y quien

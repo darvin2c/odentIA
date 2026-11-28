@@ -128,8 +128,9 @@ async function seedKevinsDay(tx: Db, storeId: string, kevinId: string) {
   const sofia = byName("Sofía Medina")
   if (sofia && sofia.state === "por_salir")
     await assignCourier(tx, lucia, storeId, sofia.id, { courier: { courierId: kevinId } })
-  // Rocío y Ana ya salieron con él (lo marcó en su app); Luis y Jorge están empacados, por salir.
-  for (const name of ["Rocío Vega", "Ana Torres", "Luis Paredes", "Jorge Paredes"]) {
+  // Rocío y Ana ya salieron con él (lo marcó en su app); Luis está empacado, por salir. Jorge volvió
+  // sin entregar y la tienda lo empaca otra vez (Inicio): Kevin lo ve «empacándose».
+  for (const name of ["Rocío Vega", "Ana Torres", "Luis Paredes"]) {
     const order = byName(name)
     if (!order || order.state !== "por_salir") continue
     if (!order.packedAt) await packOrder(tx, lucia, storeId, order.id)

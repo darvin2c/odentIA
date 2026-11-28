@@ -181,18 +181,27 @@ async function payDetail(
 const nameTaken = (field = "Ya tienes un repartidor con ese nombre") =>
   new StoreError(409, "NAME_TAKEN", "Ya tienes un repartidor con ese nombre", { name: field })
 
-/** El de fuera con ese nombre (sin mayúsculas ni espacios de más), activo o sacado. */
+/**
+ * El de fuera con ese nombre (sin mayúsculas ni espacios de más): el que no tiene cuenta, activo o
+ * sacado, y el que usa gestorIA Reparto mientras siga activo (primero el activo).
+ */
 async function outsiderNamed(tx: Db, storeId: string, name: string) {
   const [row] = await tx
-    .select({ id: storeCourier.id, isActive: storeCourier.isActive })
+    .select({
+      id: storeCourier.id,
+      isActive: storeCourier.isActive,
+      linked: sql<boolean>`${storeCourier.userId} is not null`,
+    })
     .from(storeCourier)
     .where(
       and(
         eq(storeCourier.storeId, storeId),
-        sql`${storeCourier.userId} is null`,
+        sql`(${storeCourier.userId} is null or (${storeCourier.linkedAt} is not null and ${storeCourier.isActive}))`,
         sql`lower(btrim(${storeCourier.name})) = lower(${name})`,
       ),
     )
+    .orderBy(sql`${storeCourier.isActive} desc`)
+    .limit(1)
     .for("update")
   return row ?? null
 }
@@ -217,7 +226,8 @@ export async function addCourier(
     const found = await outsiderNamed(tx, storeId, input.name)
     if (found?.isActive) throw nameTaken()
     let id: string
-    if (found) {
+    // Vuelve el mismo si no tenía cuenta; uno con cuenta que se fue vuelve solo con otra invitación.
+    if (found && !found.linked) {
       await tx
         .update(storeCourier)
         .set({ ...values, name: input.name, isActive: true })

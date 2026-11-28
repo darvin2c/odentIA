@@ -483,7 +483,7 @@ export function AgencyScreen({
           value={number}
           onChange={(event) => setNumber(event.target.value)}
           className="h-14 text-2xl tabular-nums"
-          placeholder="7 a 10 números"
+          placeholder="El de tu comprobante"
         />
       </Field>
       <section className="flex flex-col gap-2">
