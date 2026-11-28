@@ -14,7 +14,7 @@ export interface Ruta {
 }
 
 function parse(): Ruta {
-  const raw = location.hash.replace(/^#/, "") || "/calzado/pedidos"
+  const raw = location.hash.replace(/^#/, "") || "/calzado/configuracion/entregas"
   const [pathPart, query = ""] = raw.split("?")
   const parts = (pathPart ?? "").split("/").filter(Boolean)
   const rubro = (parts[0] && parts[0] in RUBROS ? parts[0] : "calzado") as RubroId

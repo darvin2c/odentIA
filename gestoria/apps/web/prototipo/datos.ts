@@ -831,12 +831,12 @@ export const RUBROS: Record<RubroId, Rubro> = {
   cosmetica: {
     label: "Cosmética",
     store: {
-      name: "Belleza Mía",
-      color: "#a21caf",
-      owner: "Mía Salas",
-      mail: "mia@bellezamia.pe",
+      name: "Hoja Viva",
+      color: "#15803d",
+      owner: "Julia Mamani",
+      mail: "julia@hojaviva.pe",
       ventas: "Flor Díaz",
-      slug: "bellezamia",
+      slug: "hojaviva",
     },
     unit: "unidades",
     unitOne: "unidad",

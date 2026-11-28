@@ -26,11 +26,26 @@ import {
   Truck,
   UserRound,
 } from "lucide-react"
+import { lazy, Suspense, useSyncExternalStore } from "react"
 import { CameraPage } from "./camara"
+import { MarcoConfiguracion } from "./entregas/marco"
+import {
+  controles,
+  ordenar,
+  setFondo,
+  setModo,
+  subControles,
+  TIENDAS_ENTREGA,
+  type TiendaId,
+} from "./entregas/tiendas"
 import { BulkPage } from "./cargar"
 import { CatalogPage } from "./catalogo"
 import { ChatsPage } from "./conversaciones"
-import { CREDITOS, RUBRO_IDS, RUBROS } from "./datos"
+import { CREDITOS, RUBROS } from "./datos"
+
+/** Entregas va aparte: el mapa y los límites se cargan solo ahí. */
+const EntregasPage = lazy(() => import("./entregas/entregas"))
+const TIENDAS: TiendaId[] = ["calzado", "cosmetica"]
 import { ProductPage } from "./ficha/ficha"
 import { href, ir, useRuta } from "./ruta"
 import { reiniciar, useTienda } from "./tienda"
@@ -60,30 +75,20 @@ function PrototypeBar() {
       <span className="rounded-md bg-white/10 px-2 py-0.5 text-xs font-semibold tracking-wide text-white">
         Prototipo
       </span>
-      <span className="text-white/60">Rubro</span>
       <ToggleGroup
         value={[ruta.rubro]}
         onValueChange={(v) => {
-          const next = v[0]
-          if (next)
-            ir(ruta.path.startsWith("/catalogo/") ? "/catalogo" : ruta.path, {
-              rubro: next as never,
-            })
+          if (v[0]) ir(ruta.path, { rubro: v[0] as never })
         }}
         className="gap-0.5"
-        aria-label="Rubro de la tienda de ejemplo"
+        aria-label="Tienda de ejemplo"
       >
-        {RUBRO_IDS.map((r) => (
-          <ToggleGroupItem
-            key={r}
-            value={r}
-            className="h-7 rounded-full px-3 text-[13px] text-white/75 hover:bg-white/10 hover:text-white data-pressed:bg-white data-pressed:text-[#18181b]"
-          >
-            {RUBROS[r].label}
+        {TIENDAS.map((r) => (
+          <ToggleGroupItem key={r} value={r} className={CHIP}>
+            {TIENDAS_ENTREGA[r].nombre}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <span className="ml-2 text-white/60">Ver como</span>
       <ToggleGroup
         value={[ruta.ventas ? "ventas" : "dueno"]}
         onValueChange={(v) => {
@@ -105,31 +110,7 @@ function PrototypeBar() {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <span className="ml-2 text-white/60">Mirar</span>
-      <ToggleGroup
-        value={[ruta.path === "/clienta" ? "clienta" : ruta.path === "/reparto" ? "reparto" : "tienda"]}
-        onValueChange={(v) => {
-          if (v[0] === "clienta") ir("/clienta", { extra: "p=0165" })
-          else if (v[0] === "reparto") ir("/reparto")
-          else if (v[0]) ir("/pedidos")
-        }}
-        className="gap-0.5"
-        aria-label="Mirar el pedido desde"
-      >
-        {[
-          ["tienda", "La tienda"],
-          ["clienta", "La clienta"],
-          ["reparto", "El repartidor"],
-        ].map(([v, l]) => (
-          <ToggleGroupItem
-            key={v}
-            value={v!}
-            className="h-7 rounded-full px-3 text-[13px] text-white/75 hover:bg-white/10 hover:text-white data-pressed:bg-white data-pressed:text-[#18181b]"
-          >
-            {l}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      {ruta.path === "/configuracion/entregas" ? <ControlesEntregas tienda={ruta.rubro as TiendaId} /> : null}
       <span className="ml-auto flex items-center gap-1">
         <Popover>
           <PopoverTrigger
@@ -145,6 +126,11 @@ function PrototypeBar() {
             Fotos y datos
           </PopoverTrigger>
           <PopoverContent align="end" className="max-h-96 w-80 overflow-auto">
+            <p className="font-semibold">Mapa</p>
+            <p className="text-xs text-muted-foreground">
+              Distritos, costa y avenidas © OpenStreetMap (ODbL). Mapa de fondo: OpenFreeMap. Letras
+              Noto Sans (OFL). Las tiendas, las clientas y las ubicaciones son de ejemplo.
+            </p>
             <p className="font-semibold">Fotos de Wikimedia Commons, recortadas</p>
             <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
               {CREDITOS.map((c) => (
@@ -164,7 +150,8 @@ function PrototypeBar() {
           onClick={() => {
             reiniciar()
             reiniciarPedidos()
-            ir("/pedidos")
+            ordenar({ tipo: "cero", tienda: ruta.rubro as TiendaId })
+            ir("/configuracion/entregas")
           }}
         >
           <RotateCcw aria-hidden />
@@ -172,6 +159,66 @@ function PrototypeBar() {
         </Button>
       </span>
     </div>
+  )
+}
+
+const CHIP =
+  "h-7 rounded-full px-3 text-[13px] text-white/75 hover:bg-white/10 hover:text-white data-pressed:bg-white data-pressed:text-[#18181b]"
+
+/** Lo que se puede mirar en Entregas: de cero o ya armadas, sin distritos y sin el mapa de calles. */
+function ControlesEntregas({ tienda }: { tienda: TiendaId }) {
+  const c = useSyncExternalStore(subControles, controles)
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 text-white/75 hover:bg-white/10 hover:text-white"
+        onClick={() => ordenar({ tipo: "cero", tienda })}
+      >
+        De cero
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 text-white/75 hover:bg-white/10 hover:text-white"
+        onClick={() => ordenar({ tipo: "armadas", tienda })}
+      >
+        Ya armadas
+      </Button>
+      {tienda === "cosmetica" ? (
+        <ToggleGroup
+          value={[c.modo.cosmetica]}
+          onValueChange={(v) => {
+            if (v[0]) setModo("cosmetica", v[0] as never)
+          }}
+          className="ml-2 gap-0.5"
+          aria-label="Con o sin distritos"
+        >
+          <ToggleGroupItem value="distritos" className={CHIP}>
+            Con distritos
+          </ToggleGroupItem>
+          <ToggleGroupItem value="anillos" className={CHIP}>
+            Sin distritos
+          </ToggleGroupItem>
+        </ToggleGroup>
+      ) : null}
+      <ToggleGroup
+        value={[c.fondo]}
+        onValueChange={(v) => {
+          if (v[0]) setFondo(v[0] as never)
+        }}
+        className="ml-2 gap-0.5"
+        aria-label="Mapa de fondo"
+      >
+        <ToggleGroupItem value="auto" className={CHIP}>
+          Con calles
+        </ToggleGroupItem>
+        <ToggleGroupItem value="sin-calles" className={CHIP}>
+          Sin calles
+        </ToggleGroupItem>
+      </ToggleGroup>
+    </>
   )
 }
 
@@ -255,6 +302,26 @@ export function App() {
   else if (p === "/catalogo/camara") page = <CameraPage />
   else if (productId) page = <ProductPage key={`${ruta.rubro}-${productId}`} pid={productId} />
   else if (p === "/conversaciones") page = <ChatsPage />
+  else if (p === "/configuracion/entregas")
+    page = (
+      <MarcoConfiguracion pathname={p} LinkComponent={HashLink}>
+        {owner && (ruta.rubro === "calzado" || ruta.rubro === "cosmetica") ? (
+          <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando el mapa…</p>}>
+            <EntregasPage tienda={ruta.rubro} />
+          </Suspense>
+        ) : (
+          <EmptyState
+            icon={Truck}
+            title={owner ? "Elige Calzados Rosa o Hoja Viva" : "Entregas la cambia el Dueño o un Administrador"}
+            description={
+              owner
+                ? "El prototipo de Entregas tiene dos tiendas."
+                : "Tú ves el precio de cada envío al anotar un pedido; Sofi lo cotiza solo."
+            }
+          />
+        )}
+      </MarcoConfiguracion>
+    )
   else page = <Pending title={TITLES[p] ?? "gestorIA"} />
 
   const css = brandColorCss(R.store.color)
@@ -286,12 +353,12 @@ export function App() {
               brand: "gestoria",
               role: `${R.label} · ${owner ? "Dueño" : "Ventas"}`,
             }}
-            places={RUBRO_IDS.map((r) => ({
+            places={TIENDAS.map((r) => ({
               id: r,
               name: RUBROS[r].store.name,
               brand: "gestoria" as const,
               role: `${RUBROS[r].label} · ${owner ? "Dueño" : "Ventas"}`,
-              href: href("/catalogo", { rubro: r }),
+              href: href("/configuracion/entregas", { rubro: r }),
             }))}
             actions={[
               {
@@ -306,7 +373,7 @@ export function App() {
         signOutHint="En el prototipo no se cierra nada"
         onSignOut={() => ir("/catalogo")}
       >
-        <div className={cn("min-w-0")}>{page}</div>
+        <div className={cn("flex min-w-0 flex-1 flex-col")}>{page}</div>
         {/* El cajón «pedido + lo que toca» de toda la app (Despachos monta el suyo). */}
         {p === "/despachos" ? null : <CajonGlobal />}
       </AppShell>

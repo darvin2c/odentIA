@@ -163,3 +163,31 @@
     min-height: 44px;
   }
 }
+
+/* Entregas: los pines del mapa. */
+.gz-pin,
+.gz-prueba {
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
+}
+.gz-pin svg,
+.gz-prueba svg {
+  animation: gz-cae 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.gz-pin-movible {
+  cursor: grab;
+}
+.gz-pin-movible:active {
+  cursor: grabbing;
+}
+@keyframes gz-cae {
+  from {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gz-pin svg,
+  .gz-prueba svg {
+    animation: none;
+  }
+}
