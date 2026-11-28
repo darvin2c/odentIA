@@ -16,7 +16,7 @@ import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Check, CircleAlert, Info, LoaderCircle, Lock, Sparkles } from "lucide-react"
-import { type ReactNode, useEffect, useId, useRef, useState } from "react"
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react"
 import { z } from "zod"
 import {
   cleanRuc,
@@ -75,6 +75,13 @@ export function StoreDataPage() {
     queryFn: () =>
       api<{ details: StoreProfile }>(`/api/stores/${store.id}/details`).then((r) => r.details),
   })
+  // El formulario se vuelve a abrir con lo guardado (al guardar, o si cambió en otra pestaña) solo
+  // si no hay nada escrito sin guardar: con un borrador, se queda como está.
+  const dirty = useRef(false)
+  const [opens, setOpens] = useState(0)
+  const [opened, setOpened] = useState("")
+  const latest = profile.data ? JSON.stringify(valuesOf(profile.data)) : ""
+  if (latest !== opened && !dirty.current) setOpened(latest)
   return (
     <>
       <StoreHeader
@@ -112,14 +119,18 @@ export function StoreDataPage() {
             </div>
           ))}
         </SkeletonRegion>
-      ) : profile.isError ? (
+      ) : !profile.data ? (
         <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />
       ) : canEdit ? (
-        // Lo guardado manda cuando cambia (al guardar o desde otra pestaña).
         <DataForm
-          key={JSON.stringify(valuesOf(profile.data))}
+          key={`${opens}|${opened}`}
           store={store}
           profile={profile.data}
+          dirtyRef={dirty}
+          onReopen={() => {
+            dirty.current = false
+            setOpens((n) => n + 1)
+          }}
           onCurrencyChanged={setNotice}
         />
       ) : (
@@ -159,15 +170,24 @@ const dataSchema = z.custom<DataValues>().superRefine((values, ctx) => {
 function DataForm({
   store,
   profile,
+  dirtyRef,
+  onReopen,
   onCurrencyChanged,
 }: {
   store: MyStore
   profile: StoreProfile
+  /** Se anota aquí si hay algo sin guardar. */
+  dirtyRef: RefObject<boolean>
+  /** Vuelve a abrir el formulario con lo guardado: al guardar y al descartar. */
+  onReopen: () => void
   onCurrencyChanged: (notice: string) => void
 }) {
   const queryClient = useQueryClient()
   const id = useId()
-  const saved = valuesOf(profile)
+  // Lo guardado cuando se abrió: con eso se compara, así solo viaja lo que esta persona cambió.
+  const [saved] = useState(() => valuesOf(profile))
+  /** El RUC válido al que pertenecen la razón social y la dirección escritas. */
+  const lastRuc = useRef(saved.taxId)
   const zones = useZones(store.timeZone)
   const currencies = useCurrencies()
   const [help, setHelp] = useState(false)
@@ -198,11 +218,13 @@ function DataForm({
       toast.success("Datos de la tienda guardados")
       // El nombre, la moneda, la hora y los impuestos se leen en toda la app: se vuelve a pedir.
       await queryClient.invalidateQueries()
+      onReopen()
     },
   })
   const surface = useFormSurface(form, { fieldMap: SERVER_FIELDS })
   const values = useStore(form.store, (state) => state.values)
   const changed = isChanged(values, saved)
+  dirtyRef.current = changed
   const locked = profile.sales > 0
   const decimalsProblem =
     profile.hasAmounts && fractionDigits(values.currency) !== fractionDigits(saved.currency)
@@ -314,9 +336,14 @@ function DataForm({
                       // La razón social y la dirección son de un RUC: con otro, no se arrastran.
                       onChange: ({ value }) => {
                         const ruc = cleanRuc(value)
+                        if (!validRuc(ruc) || ruc === lastRuc.current) return
                         const mine = ruc === saved.taxId
-                        form.setFieldValue("legalName", mine ? saved.legalName : "")
-                        form.setFieldValue("fiscalAddress", mine ? saved.fiscalAddress : "")
+                        // El primero que se escribe no borra nada: todavía no había otro.
+                        if (lastRuc.current) {
+                          form.setFieldValue("legalName", mine ? saved.legalName : "")
+                          form.setFieldValue("fiscalAddress", mine ? saved.fiscalAddress : "")
+                        }
+                        lastRuc.current = ruc
                         if (rucKind(ruc) === "empresa" && form.getFieldValue("regime") === "rus")
                           form.setFieldValue("regime", null)
                       },
@@ -382,7 +409,7 @@ function DataForm({
                                   label="Dirección fiscal (opcional)"
                                   id={`${id}-direccion`}
                                   maxLength={250}
-                                  description="Solo la ve tu equipo. No sale en tu tienda ni se la mostramos a tus clientas."
+                                  description="No sale en tu tienda ni se la mostramos a tus clientas. La ven quienes configuran la tienda y soporte, si lo dejas entrar."
                                 />
                               )}
                             </form.AppField>
@@ -455,17 +482,22 @@ function DataForm({
                 <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
                 <span>
                   Está fija porque ya tienes{" "}
-                  {profile.sales === 1 ? "1 venta" : `${profile.sales} ventas`}. Cambiarla mezclaría
-                  tus ventas en dos monedas y tus reportes y tu caja ya no cuadrarían.
+                  {profile.sales === 1
+                    ? "1 pedido de una clienta"
+                    : `${profile.sales} pedidos de clientas`}{" "}
+                  (los de prueba no cuentan). Cambiarla mezclaría tus ventas en dos monedas y tus
+                  reportes y tu caja ya no cuadrarían.
                 </span>
               </p>
               <Button
                 type="button"
                 variant="link"
                 className="h-auto min-h-11 w-fit p-0 pl-6 sm:min-h-0"
-                onClick={() => openSupportRequest("Necesito cambiar la moneda de mi tienda a: ")}
+                onClick={() =>
+                  openSupportRequest("Mi tienda ya tiene ventas y necesito otra moneda: ")
+                }
               >
-                Si de verdad la necesitas, pídelo desde la Ayuda
+                Si de verdad la necesitas, escríbenos desde la Ayuda y vemos tu caso
               </Button>
             </Row>
           ) : (
@@ -530,7 +562,7 @@ function DataForm({
 
         <FormSection
           title="Contacto"
-          description="Lo que ve tu clienta para escribirte o encontrarte. Todo es opcional."
+          description="Para que tu clienta te escriba o te encuentre: Sofi se lo da si lo pide, y va al pie de la página de cada producto. Todo es opcional."
           className="gap-5 sm:gap-5"
         >
           <form.AppField name="whatsapp">
@@ -671,7 +703,7 @@ function DataForm({
           <UnsavedBar
             error={surface.error}
             pending={surface.isSubmitting}
-            onDiscard={() => form.reset()}
+            onDiscard={onReopen}
           />
         ) : null}
       </form>
@@ -956,7 +988,9 @@ function ReadOnlyData({ profile }: { profile: StoreProfile }) {
       </FormSection>
       <FormSection title="Moneda" className="gap-5 sm:gap-5">
         <Row label="Moneda de la tienda" value={currencyName(profile.currency)}>
-          {profile.sales > 0 ? "Fija: la tienda ya tiene ventas." : "Todavía sin ventas."}
+          {profile.sales > 0
+            ? "Fija: la tienda ya tiene pedidos de clientas."
+            : "Todavía sin ventas."}
         </Row>
       </FormSection>
       <FormSection title="Contacto" className="gap-5 sm:gap-5">

@@ -155,7 +155,12 @@ test("en el celular: el RUC se revisa, la empresa no ve Nuevo RUS y el ejemplo s
   await shot(page, "390-regimenes", false)
   await help.getByRole("button", { name: "Cerrar" }).first().click()
   await page.getByRole("radio", { name: "MYPE Tributario" }).click()
-  await page.getByRole("textbox", { name: /^Razón social/ }).fill("Brillo Natural S.A.C.")
+  const legal = page.getByRole("textbox", { name: /^Razón social/ })
+  await legal.fill("Brillo Natural S.A.C.")
+  // Un espacio en el RUC no es otro RUC: lo escrito se queda.
+  await ruc.fill("20 100047218")
+  await expect(legal).toHaveValue("Brillo Natural S.A.C.")
+  await ruc.fill("20100047218")
   await expect(page.getByText("Con el IGV incluido.")).toBeVisible()
   await expect(page.getByText("IGV (18 %)").first()).toBeVisible()
   await fits(page, true)

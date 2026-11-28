@@ -121,6 +121,15 @@ describe("las redes", () => {
     expect(socialHandle("mi tienda")).toBeUndefined()
     expect(socialHandle("https://facebook.com/profile.php?id=1")).toBeUndefined()
     expect(socialHandle("https://otra.com/casaluna")).toBeUndefined()
+    // Una publicación, un video o una página con número no son el usuario.
+    for (const address of [
+      "facebook.com/share/1AbC",
+      "facebook.com/p/Mi-Tienda-615",
+      "facebook.com/pages/Tienda/1",
+      "instagram.com/reel/Cx1",
+      "instagram.com/p/Cx1",
+    ])
+      expect(socialHandle(address), address).toBeUndefined()
   })
 })
 

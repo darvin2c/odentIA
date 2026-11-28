@@ -164,6 +164,24 @@ export const SOCIAL_NAMES: Record<Social, string> = {
 export const SOCIAL_PROBLEM = "Escribe solo tu usuario, como @tutienda."
 const SOCIAL_PATTERN = /^[A-Za-z0-9._-]{1,60}$/
 const SOCIAL_HOSTS = /^(?:https?:\/\/)?(?:www\.|m\.)?(?:instagram|tiktok|facebook|fb)\.com\//i
+/** Partes de una dirección que no son el usuario de nadie: una publicación, un video, un grupo. */
+const NOT_A_HANDLE = new Set([
+  "p",
+  "pages",
+  "people",
+  "profile.php",
+  "share",
+  "sharer",
+  "groups",
+  "watch",
+  "reel",
+  "reels",
+  "stories",
+  "explore",
+  "story.php",
+  "video",
+  "tv",
+])
 
 /**
  * El usuario de una red como se guarda: sin «@». Si pegan la dirección entera, se toma el usuario.
@@ -175,7 +193,7 @@ export function socialHandle(raw: string): string | null | undefined {
   if (SOCIAL_HOSTS.test(text))
     text = text.replace(SOCIAL_HOSTS, "").split(/[?#]/)[0]!.split("/").filter(Boolean)[0] ?? ""
   text = text.replace(/^@/, "")
-  return SOCIAL_PATTERN.test(text) && text !== "profile.php" ? text : undefined
+  return SOCIAL_PATTERN.test(text) && !NOT_A_HANDLE.has(text.toLowerCase()) ? text : undefined
 }
 
 /** La dirección de la tienda en esa red. */

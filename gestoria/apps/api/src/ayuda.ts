@@ -1103,7 +1103,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Puedo cambiar la moneda de mi tienda?",
         a: [
           "Sí, mientras la tienda no tenga ventas; los pedidos de prueba no cuentan. En Datos de la tienda, en «Moneda», elige la otra, toca «Guardar» y confirma con «Cambiar moneda». Tus precios no se convierten solos: conservan su cifra, así que revísalos con «Revisar mis precios», y mira también tus envíos y tus cobros. Con precios o envíos ya puestos no se puede pasar a una moneda con otros decimales.",
-          "Con una venta, la moneda queda fija, porque tus reportes y tu caja mezclarían dos monedas. Si de verdad la necesitas, escríbele a soporte desde esta Ayuda.",
+          "Con un pedido de una clienta (que no se anuló, o que tiene dinero anotado) la moneda queda fija, porque tus reportes y tu caja mezclarían dos monedas. Si de verdad necesitas otra, escríbele a soporte desde esta Ayuda para ver tu caso.",
         ],
         needs: "configuracion",
         screen: "datos",
@@ -1112,7 +1112,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "contacto-de-la-tienda",
         q: "¿Cómo pongo el WhatsApp, el correo y las redes de mi tienda?",
         a: [
-          "En Datos de la tienda, en «Contacto»: tu «WhatsApp de ventas» con su país, tu correo y tus redes (basta tu usuario, como @tutienda). Todo es opcional. Salen al pie de la página de cada producto que ve la clienta, y Sofi se los da a quien se los pide.",
+          "En Datos de la tienda, en «Contacto»: tu «WhatsApp de ventas» con su país, tu correo y tus redes (basta tu usuario, como @tutienda). Todo es opcional. Sofi se los da a quien se los pide, y van al pie de la página de cada producto, que ves en «Probar como clienta».",
           "La dirección para el recojo en tienda se cambia en Entregas, y el horario de atención, en Sofi: en Datos de la tienda los ves, con su enlace.",
         ],
         needs: "configuracion",

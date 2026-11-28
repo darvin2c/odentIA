@@ -1193,21 +1193,28 @@
   gap: 10px;
 }
 
-.vvw .foot .contact {
+.vv .contact,
+.vvw .contact {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 18px;
-  margin: 0 0 0 auto;
+  flex-direction: column;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.vvw .foot .contact a {
+.vv .contact a,
+.vvw .contact a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   color: var(--vv-ink);
   overflow-wrap: anywhere;
+}
+
+.vvw .foot .contact {
+  flex-flow: row wrap;
+  gap: 0 18px;
+  margin-left: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

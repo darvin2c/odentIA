@@ -116,6 +116,9 @@ function taxOf(values: DataValues) {
 /** Cada campo del servidor, a partir del formulario: así se compara y así se manda. */
 function fieldsOf(values: DataValues) {
   return {
+    name: values.name.trim(),
+    country: values.country || null,
+    timeZone: values.timeZone,
     currency: values.currency,
     contactWhatsapp: values.whatsapp || null,
     contactEmail: values.email.trim() || null,
@@ -127,15 +130,11 @@ function fieldsOf(values: DataValues) {
 }
 
 /**
- * Lo que se manda al guardar: el nombre, el país y la hora, y de lo demás solo lo que cambió, para
- * no pisar lo que otra persona cambió mientras tanto. Los impuestos van juntos y solo en Perú.
+ * Lo que se manda al guardar: solo lo que cambió respecto de lo que se abrió, para no pisar lo que
+ * otra persona cambió mientras tanto. Los impuestos van juntos y solo en Perú.
  */
 export function payloadOf(values: DataValues, saved: DataValues) {
-  const payload: Record<string, string | null> = {
-    name: values.name.trim(),
-    country: values.country || null,
-    timeZone: values.timeZone,
-  }
+  const payload: Record<string, string | null> = {}
   const now = fieldsOf(values)
   const before = fieldsOf(saved)
   for (const key of Object.keys(now) as (keyof typeof now)[])
@@ -148,13 +147,7 @@ export function payloadOf(values: DataValues, saved: DataValues) {
 
 /** Si hay algo sin guardar. */
 export function isChanged(values: DataValues, saved: DataValues): boolean {
-  const payload = payloadOf(values, saved)
-  return (
-    payload.name !== saved.name ||
-    payload.country !== (saved.country || null) ||
-    payload.timeZone !== saved.timeZone ||
-    Object.keys(payload).length > 3
-  )
+  return Object.keys(payloadOf(values, saved)).length > 0
 }
 
 export const REGIME_MISSING = "Elige tu régimen: con él se sabe si se separa el IGV."

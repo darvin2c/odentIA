@@ -338,6 +338,22 @@ function Deliveries({ page }: { page: Showcase }) {
 }
 
 /** La vitrina en el celular de la clienta: la tienda con su marca, el producto y la barra de abajo. */
+/** Cómo escribirle o encontrar a la tienda (Datos de la tienda); nada si no puso nada. */
+function Contact({ store }: { store: Showcase["store"] }) {
+  if (store.contact.length === 0) return null
+  return (
+    <ul aria-label={`Escríbele a ${store.name}`} className="contact">
+      {store.contact.map((link) => (
+        <li key={link.id}>
+          <a href={link.href} target="_blank" rel="noopener noreferrer">
+            {link.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function ProductPhone(props: ProductPageProps) {
   const { page, choice, onChoose, cart, deal, order } = props
   const { product, store } = page
@@ -450,6 +466,12 @@ export function ProductPhone(props: ProductPageProps) {
                     <span key={p}>{p}</span>
                   ))}
                 </div>
+              </section>
+            ) : null}
+            {store.contact.length ? (
+              <section className="box">
+                <h3>Contacto</h3>
+                <Contact store={store} />
               </section>
             ) : null}
             <p className="fine" style={{ textAlign: "center", paddingTop: 8 }}>
@@ -672,17 +694,7 @@ export function ProductWeb({ page, choice, onChoose, onWant, cart }: ProductPage
         <span>
           <b style={{ color: "var(--vv-ink)" }}>{store.name}</b> · Hecho con gestorIA
         </span>
-        {store.contact.length ? (
-          <ul aria-label={`Escríbele a ${store.name}`} className="contact">
-            {store.contact.map((link) => (
-              <li key={link.id}>
-                <a href={link.href} target="_blank" rel="noopener noreferrer">
-                  {link.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <Contact store={store} />
       </footer>
     </div>
   )
