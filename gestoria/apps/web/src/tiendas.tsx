@@ -56,6 +56,7 @@ import {
   House,
   KeyRound,
   MailOpen,
+  Megaphone,
   MessageCircle,
   Package,
   Plus,
@@ -707,7 +708,11 @@ function storeSections(store: MyStore, missed: number): AppShellNavEntry[] {
           : []),
         // Reportes y Argos: solo Dueño y Administrador.
         ...(store.permissions.includes("reportes.ver")
-          ? [{ label: "Reportes", to: `/tiendas/${id}/reportes`, icon: ChartColumn }]
+          ? [
+              { label: "Reportes", to: `/tiendas/${id}/reportes`, icon: ChartColumn },
+              // Argos (ADR 0240): sus campañas, lo que hará y sus reglas.
+              { label: "Argos", to: `/tiendas/${id}/argos`, icon: Megaphone },
+            ]
           : []),
       ],
     },

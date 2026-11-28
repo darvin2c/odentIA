@@ -18,6 +18,7 @@ import {
 } from "@tanstack/react-router"
 import { type ComponentType, StrictMode } from "react"
 import { createRoot } from "react-dom/client"
+import { ArgosPage } from "./argos"
 import { DeviceNoticesPage } from "./avisos"
 import { CashPage } from "./caja"
 import { CatalogPage } from "./catalogo"
@@ -34,6 +35,7 @@ import {
 } from "./entrada"
 import { HomePage } from "./inicio"
 import { ApiError, SignedOut } from "./lib/api"
+import { argosTabOf } from "./lib/argos"
 import { startInstalledApp } from "./lib/avisos"
 import { customerSearch } from "./lib/clientes"
 import { authFetch, hasSession, safeNext } from "./lib/cuenta"
@@ -123,7 +125,7 @@ const signedIn = createRoute({
 })
 
 // La tienda y sus secciones: el menú del día (Inicio, Despachos, los pedidos, las clientas, el
-// catálogo y su producto, Caja, Reportes), y al pie Configuración y la Ayuda.
+// catálogo y su producto, Caja, Reportes, Argos), y al pie Configuración y la Ayuda.
 const storeRoute = createRoute({
   getParentRoute: () => signedIn,
   path: "/tiendas/$id",
@@ -182,6 +184,17 @@ const storeChildren = [
     }),
   ]),
   createRoute({ getParentRoute: () => storeRoute, path: "/reportes", component: ReportsPage }),
+  // Argos (ADR 0240): lo que hizo, lo que hará, sus campañas y sus reglas; «?vista=» abre la
+  // pestaña. Solo quien ve Reportes; a quien no, la pantalla se lo dice sin mostrarla.
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/argos",
+    validateSearch: (s: Record<string, unknown>): { vista?: string } => {
+      const vista = argosTabOf(s.vista)
+      return vista === "hizo" ? {} : { vista }
+    },
+    component: ArgosPage,
+  }),
   createRoute({ getParentRoute: () => storeRoute, path: "/catalogo", component: CatalogPage }),
   createRoute({
     getParentRoute: () => storeRoute,
