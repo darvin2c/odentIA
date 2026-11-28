@@ -135,7 +135,7 @@ function OrderView({ order }: { order: OrderDetail }) {
           {order.test ? <Badge variant="outline">Prueba</Badge> : null}
           {order.step === "anulado" ? null : balance.paid ? (
             <Badge variant="success">Pagado</Badge>
-          ) : balance.dueCents > 0 && order.step !== "por_pagar" ? (
+          ) : balance.dueCents > 0 && (order.step !== "por_pagar" || balance.confirmedCents > 0) ? (
             <Badge variant="warning">Falta cobrar {money(balance.dueCents, cur)}</Badge>
           ) : null}
           <span className="font-semibold text-foreground tabular-nums">

@@ -1443,7 +1443,7 @@ export function NewOrderSheet({
                   <Row label="Antes">{money(editing.totalCents, cur)}</Row>
                 ) : null}
                 {changeBalance.confirmedCents > 0 ? (
-                  <Row label="Pagado">{money(changeBalance.confirmedCents, cur)}</Row>
+                  <Row label="Cobrado">{money(changeBalance.confirmedCents, cur)}</Row>
                 ) : null}
                 {changeBalance.pendingCents > 0 ? (
                   <Row label="Por confirmar">{money(changeBalance.pendingCents, cur)}</Row>

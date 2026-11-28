@@ -1539,7 +1539,8 @@ export async function orderDetailIn(
       deliverOn: order.deliverOn,
       packedAt: order.packedAt,
       missed: order.state === "por_salir" && last?.action === "no_entregado",
-      settled: order.totalCents <= 0 || payments.some((p) => p.status === "confirmado"),
+      paid: balance.paid,
+      waiting: payments.some((p) => p.status === "por_confirmar"),
       returnStage: returnStageOf(own ?? null, order.state),
     },
     today,
@@ -1569,6 +1570,8 @@ export async function orderDetailIn(
     linkExpiresAt: order.linkExpiresAt,
     dueCents: balance.dueCents,
     pendingCents: balance.pendingCents,
+    confirmedCents: balance.confirmedCents,
+    paid: balance.paid,
     currency: (await storeRow(tx, storeId)).currency,
     hadReceipt: payments.some(
       (p) => p.kind === "comprobante" || (p.kind === "link" && p.status !== "confirmado"),

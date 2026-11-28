@@ -19,8 +19,9 @@ tanto.
   Anulado). Salen del estado de la base, del día de la entrega en la hora de la tienda, de una marca
   «Se lo di a…» (`packed_at`) y de la historia, en una sola función del servidor
   (`apps/api/src/pasos.ts`): una expresión SQL para listas, filtros y conteos y su gemela para un
-  pedido, que una prueba compara. Uno al recibir antes de su día es «Por pagar»: nunca «Pagado» sin
-  un pago confirmado. Así no se migra ningún pedido ni cambia ninguna regla de la base que mira el
+  pedido, que una prueba compara. «Pagado» es no deber nada con todo confirmado (el saldo único):
+  antes de su día, lo que todavía debe (al recibir, o el resto de un pago en partes) es «Por pagar»
+  (o «Pago por confirmar» con una captura esperando), nunca «Pagado» con algo por cobrar. Así no se migra ningún pedido ni cambia ninguna regla de la base que mira el
   estado (Sofi, el kardex, el saldo).
 - **Lo automático corre en una vuelta de la API**, cada 5 minutos y en un solo servidor a la vez
   (`automatico.ts`, con `withSessionLock`), como Argos, el acuerdo y los avisos. Cada cosa es una
