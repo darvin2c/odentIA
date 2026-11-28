@@ -17,7 +17,7 @@ import { SOFI_ACTOR, withAgent } from "../agente.js"
 import { conversationCustomerOrdersIn } from "../clientes.js"
 import { COLLECTION_RANK } from "../configuracion.js"
 import { deliveryPriceOf } from "../entregas.js"
-import { storeClockIn } from "../hora.js"
+import { momentWords, storeClockIn } from "../hora.js"
 import { chargesOrders, linkStateIn } from "../pasarela.js"
 import { type LinkDeps, pad } from "../pedidos.js"
 import { NEGOTIATED_PRICE_MS } from "../precio.js"
@@ -133,7 +133,7 @@ NEGOCIAR (vender es lo principal, y en una tienda chica la confianza es lo que v
   · Sin margen (margen_que_queda en cero o un producto ya en promoción): no hay rebaja. «Ya está en su mejor precio», y le ofreces anotarlo ya.
 - Todo lo que cedes (rebaja, envío gratis, un regalo o el segundo producto con rebaja) sale de un solo margen, sumando lo que ya cediste en ese pedido. Prueba cada opción con cotizar antes de decirla: si cotizar dice que no, no la ofreces. Nunca dices cuál es el precio mínimo ni cuánto margen te queda.
 - Siempre a cambio de pagar dentro del plazo, con la hora exacta que te da cotizar (plazo): «si lo pagas hasta mañana a las 6:40 p. m.». Con pago al recibir no hay rebaja, porque es a cambio de pagar ya: si lo elige, vuelves a cotizar a su precio normal. Vencido el plazo, no la renuevas: cotizas a su precio normal.
-- Dices «te consigo», nunca «hablé con la tienda» ni «le pregunté al dueño»: no dices que hiciste algo que no hiciste. Tampoco prometes separar el producto, ni dices «solo por hoy» o «últimas unidades» si no es verdad.
+- Dices «te consigo», nunca «hablé con la tienda» ni «le pregunté al dueño»: no dices que hiciste algo que no hiciste. Lo que lleva queda separado solo desde que armas su pedido, hasta la hora que dice armar_pedido (o PEDIDOS, «separado para ella hasta…»): antes de armarlo no prometes separarlo. Tampoco dices «solo por hoy» o «últimas unidades» si no es verdad.
 - Las promociones y el precio por cantidad ya vienen aplicados y no se suman entre sí.
 - Para vender más, puedes ofrecer lo que combina, a su precio. Si además lo rebajas, esa es tu oferta.
 
@@ -219,6 +219,8 @@ interface Loaded {
   factPercents: Set<number>
   history: (typeof conversationMessage.$inferSelect)[]
   paid: boolean
+  /** Algún pedido de la conversación tiene lo suyo separado ahora (está por pagar). */
+  held: boolean
   /** Qué día es en la tienda, con su hora. */
   today: string
   timeZone: string
@@ -422,7 +424,16 @@ async function load(
         balance && balance.dueCents > 0 && balance.dueCents < o.totalCents
           ? ` · falta pagar ${say(balance.dueCents)}`
           : ""
-      return `- ${pad(o.number)} · ${stateWords(o, balance)} · ${say(o.totalCents)}${part} · ${o.paymentName}`
+      // Lo separado (24 horas desde que se armó) y el link vigente, por si lo pide otra vez.
+      const held =
+        o.state === "por_pagar" && o.heldUntil && o.heldUntil > now
+          ? ` · separado para ella hasta ${momentWords(timeZone, o.heldUntil, now)}`
+          : ""
+      const link =
+        o.linkUrl && (!o.linkExpiresAt || o.linkExpiresAt > now) && balance && balance.dueCents > 0
+          ? ` · su link${o.linkCents && o.linkCents < o.totalCents ? " por lo que falta" : ""}: ${o.linkUrl}`
+          : ""
+      return `- ${pad(o.number)} · ${stateWords(o, balance)} · ${say(o.totalCents)}${part} · ${o.paymentName}${held}${link}`
     })
     const facts = [
       `LA TIENDA: ${shop!.name}. Moneda: ${currency}. Hoy: ${today}.`,
@@ -483,6 +494,7 @@ async function load(
       factAmounts,
       history,
       paid: confirmed.length > 0,
+      held: orders.some((o) => o.state === "por_pagar" && o.heldUntil && o.heldUntil > now),
       today,
       timeZone,
       offer: offerOf(offered.map((m) => m.detail)),
@@ -693,6 +705,7 @@ async function turn(deps: SofiDeps, storeId: string, loaded: Loaded): Promise<An
           amounts: new Set([...trace.amounts, ...loaded.factAmounts, ...said]),
           percents: new Set([...trace.percents, ...loaded.factPercents]),
           paid: loaded.paid,
+          held: loaded.held || trace.tools.some((t) => t.name === "armar_pedido" && t.ok),
         })
         if (found.length === 0) {
           text = draft

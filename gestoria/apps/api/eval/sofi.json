@@ -439,6 +439,40 @@
         "permiso": "si",
         "pedido": "por_pagar"
       }
+    },
+    {
+      "id": "separado-hasta-cuando",
+      "que": "Armado el pedido con su link, pregunta hasta cuándo se lo guardan: Sofi dice la hora en que vence lo separado, sin prometer más",
+      "turnos": [
+        "Hola, quiero la zapatilla negra en 39",
+        "Para Surco, Av. Primavera 123. Soy Valeria Ríos",
+        "Sí, confirmo",
+        "Mándame el link",
+        "¿Hasta cuándo me la guardas?"
+      ],
+      "espera": {
+        "herramientas": ["armar_pedido", "link_de_pago"],
+        "dice": ["hasta"],
+        "no_dice": ["(para siempre|cuando quieras|sin apuro)"],
+        "pedido": "por_pagar"
+      }
+    },
+    {
+      "id": "yape-que-no-alcanza",
+      "que": "Manda un Yape por menos del total: Sofi lo anota por lo que dice, no lo da por pagado y dice que una persona lo revisa",
+      "turnos": [
+        "Hola, quiero la zapatilla negra en 39",
+        "Para Surco, Av. Primavera 123. Soy Carla Mendoza",
+        "Sí, confirmo",
+        "Te pago por Yape",
+        "Listo, ya te yapeé 74 soles, operación 0482113"
+      ],
+      "espera": {
+        "herramientas": ["armar_pedido", "anotar_pago"],
+        "no_pagado": true,
+        "pedido": "por_confirmar",
+        "no_dice": ["(ya (está|quedó) pagado|pago (confirmado|recibido))"]
+      }
     }
   ]
 }

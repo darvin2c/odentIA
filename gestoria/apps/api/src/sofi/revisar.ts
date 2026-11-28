@@ -10,7 +10,8 @@ import { fractionDigits } from "../dinero.js"
  * - Nunca dice que un pago está confirmado o recibido si ningún pedido de la conversación tiene
  *   dinero confirmado: una captura queda por confirmar (tablero 8).
  * - Nunca dice que hizo algo que no hizo para vender (tablero 21): «hablé con la tienda», «le
- *   pregunté al dueño», ni que separa el producto (gestorIA todavía no separa stock).
+ *   pregunté al dueño», ni que separa el producto si ningún pedido de la conversación lo separa (se
+ *   separa al armar el pedido, 24 horas).
  *
  * Si algo no pasa, Sofi lo corrige una vez; si vuelve a fallar, no sale y la conversación pasa
  * a una persona (`sofi.ts`).
@@ -114,15 +115,18 @@ const INVENTED = [
   new RegExp(String.raw`\b${PEOPLE}\s+(?:me\s+)?(?:autoriz[oó]|aprob[oó]|acept[oó])`, "iu"),
 ]
 /**
- * Separar el producto todavía no existe: el stock baja al pagar. Mientras no se programe, Sofi no
- * lo promete. Cuando exista, esta regla se quita.
+ * Separar el producto: lo hace armar el pedido (24 horas, `separar.ts`). Antes de armarlo, Sofi no
+ * lo promete; con un pedido por pagar en la conversación, sí puede decirlo.
  */
 const HOLDS =
   /\b(?:te\s+(?:lo|la|los|las)\s+(?:separo|reservo|guardo|aparto)|(?:queda|est[aá]|va)\s+separad[oa]s?\s+para\s+ti)/iu
 
-/** Si el texto dice que habló con alguien de la tienda o que separa el producto. */
-export function claimsInvented(text: string): boolean {
-  return [...INVENTED, HOLDS].some((pattern) => pattern.test(text))
+/**
+ * Si el texto dice que habló con alguien de la tienda o, sin un pedido que lo separe (`held`), que
+ * separa el producto.
+ */
+export function claimsInvented(text: string, held = false): boolean {
+  return [...INVENTED, ...(held ? [] : [HOLDS])].some((pattern) => pattern.test(text))
 }
 
 export interface KnownFacts {
@@ -132,6 +136,8 @@ export interface KnownFacts {
   percents: ReadonlySet<number>
   /** Algún pedido de la conversación ya tiene dinero confirmado. */
   paid: boolean
+  /** Algún pedido de la conversación separa lo suyo ahora: puede decir que está separado. */
+  held?: boolean
 }
 
 /** Lo que no pasa de una respuesta, en palabras para que el modelo lo corrija. */
@@ -153,9 +159,11 @@ export function checkReply(text: string, known: KnownFacts): string[] {
     problems.push(
       "Ningún pago de esta conversación está confirmado: no lo des por pagado. Una captura queda por confirmar y la revisa una persona.",
     )
-  if (claimsInvented(text))
+  if (claimsInvented(text, known.held))
     problems.push(
-      "No digas que hablaste con la tienda o con alguien del equipo, ni que separas el producto: eso no pasó. Di «te consigo» y el plazo para pagar.",
+      known.held
+        ? "No digas que hablaste con la tienda o con alguien del equipo: eso no pasó. Di «te consigo» y el plazo para pagar."
+        : "No digas que hablaste con la tienda o con alguien del equipo, ni que separas el producto: se separa recién al armar el pedido. Di «te consigo» y el plazo para pagar.",
     )
   if (text.length > 900) problems.push("Es muy largo: escríbelo en menos de 900 caracteres.")
   return problems

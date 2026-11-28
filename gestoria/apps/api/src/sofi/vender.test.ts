@@ -96,6 +96,9 @@ describe("lo que no dice para vender", () => {
     expect(claimsInvented("Le pregunté al dueño y te lo deja en S/ 119")).toBe(true)
     expect(claimsInvented("Mi jefa me autorizó S/ 10 menos")).toBe(true)
     expect(claimsInvented("Te la separo hasta mañana")).toBe(true)
+    // Con su pedido armado, lo suyo sí está separado: lo puede decir.
+    expect(claimsInvented("Te la separo hasta mañana", true)).toBe(false)
+    expect(claimsInvented("Hablé con la tienda y te la separo", true)).toBe(true)
   })
 
   it("«te consigo» y el plazo sí", () => {

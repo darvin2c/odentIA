@@ -47,6 +47,7 @@ import {
   quoteOrderIn,
   variantPrices,
 } from "../pedidos.js"
+import { availableOf, heldIn } from "../separar.js"
 import { familyIn, lastConsentIn } from "../perfil.js"
 import { autoUnitCents, type Quote } from "../precio.js"
 import { chargingPaymentsIn } from "../primeros-pasos.js"
@@ -1176,6 +1177,12 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
             plazo: `El precio negociado vale si lo paga hasta ${momentWords(ctx.timeZone, created.priceExpiresAt, ctx.now)}`,
           }
         : {}),
+      // Lo que lleva queda separado para ella: no se le vende a otra hasta esa hora.
+      ...(created.heldUntil
+        ? {
+            separado: `Lo que lleva queda separado para ella hasta ${momentWords(ctx.timeZone, created.heldUntil, ctx.now)}; si no paga hasta entonces, se libera y el pedido se anula solo`,
+          }
+        : {}),
     }
   })
 }
@@ -1306,7 +1313,12 @@ async function notifyBack(
       .from(productVariant)
       .where(and(eq(productVariant.id, args.variante_id), eq(productVariant.storeId, ctx.storeId)))
     if (!variant || variant.removedAt) throw new ToolProblem("Esa variante ya no se vende", "DATOS")
-    if (variant.stock > 0) return { ok: true, nota: `Sí hay: quedan ${variant.stock}` }
+    // Lo separado para otro pedido por pagar no está libre: se avisa cuando se libere o entre más.
+    const held = (await heldIn(tx, ctx.storeId, ctx.now, { variantIds: [args.variante_id] })).get(
+      args.variante_id,
+    )
+    const free = availableOf(variant.stock, held ?? 0)
+    if (free > 0) return { ok: true, nota: `Sí hay: quedan ${free}` }
     await tx
       .insert(stockRequest)
       .values({
