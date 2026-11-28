@@ -39,9 +39,9 @@ import { receiveSupportRequest } from "./soporte.js"
  * lo suyo (B2 sus conversaciones, B3 su configuración y su catálogo en `semilla-catalogo.ts`,
  * B4 sus pedidos, B5 Sofi y Argos en `semilla-sofi.ts`, Clientes en `semilla-clientes.ts` y
  * «Tu marca» en `semilla-marca.ts`, lo que cada persona elige recibir en el celular en
- * `semilla-avisos.ts`, los grupos de las clientas en `semilla-grupos.ts` y las campañas de Argos en
- * `semilla-campanas.ts`). Inicio muestra su
- * «Te toca» con eso mismo; para sus primeros pasos, la demo suma una tienda que recién empieza, Tortas Carmen (`semilla-primeros-pasos.ts`).
+ * `semilla-avisos.ts`, los grupos de las clientas en `semilla-grupos.ts` y las campañas de Argos
+ * en `semilla-campanas.ts`). Inicio muestra su «Te toca» con eso mismo; para sus primeros pasos, la
+ * demo suma una tienda que recién empieza, Tortas Carmen (`semilla-primeros-pasos.ts`).
  *
  * Las personas del equipo son copias de cuentas de ejemplo: no existen en la cuenta, así que no
  * se puede entrar con ellas. Para entrar a la tienda, `GESTORIA_SEMILLA_CORREO` deja una
