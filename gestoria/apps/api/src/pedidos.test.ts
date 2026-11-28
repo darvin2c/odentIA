@@ -1903,14 +1903,18 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
       district: "150119",
     })
     expect(lurin.json.quote).toMatchObject({ deliveryListCents: 1800, deliveryCents: 1800 })
-    // En «Lejanos y playas» no se paga al recibir.
+    // En «Lejanos y playas» no se paga al recibir: al equipo se le avisa la regla (no lo frena).
     const door = await call("lucia", "POST", `${base}/pedidos/calcular`, {
       ...order(),
       district: "150119",
       paymentMethodId: ids.efectivo,
     })
-    expect(door.json.quote).toBeNull()
-    expect(door.json.fields.paymentMethodId).toBe("En «Lejanos y playas» no se paga al recibir")
+    expect(door.json.quote).not.toBeNull()
+    expect(door.json.onDelivery).toMatchObject({
+      ok: false,
+      code: "zona",
+      rule: "En Lurín la tienda no acepta pago al recibir.",
+    })
   })
 
   it("un distrito está en una sola zona de la tienda", async () => {

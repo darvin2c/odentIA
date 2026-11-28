@@ -31,11 +31,19 @@ describe("cuándo un pago es «Pago doble»", () => {
       overCents: 0,
       paid: false,
       refundedCents: 0,
+      chargesCents: 0,
     })
   })
 
   it("una devolución sin pagos (total bajo cero) no debe nada: sobra lo que se devuelve", () => {
     expect(unpaidBalance(-12900)).toMatchObject({ dueCents: 0, overCents: 12900, paid: true })
+  })
+
+  it("el viaje que no se entregó se debe además del total: pagarlo no es un pago doble", () => {
+    // Melissa: S/ 99 pagados y S/ 10 del viaje; un Yape de S/ 10 paga el viaje, no pasa de lo que debe.
+    const balance = { ...unpaidBalance(9900), confirmedCents: 9900, chargesCents: 1000 }
+    expect(overIfConfirmed(balance, 9900, { amountCents: 1000, status: "por_confirmar" })).toBe(0)
+    expect(overIfConfirmed(balance, 9900, { amountCents: 1500, status: "por_confirmar" })).toBe(500)
   })
 
   it("lo devuelto ya no cuenta como pagado", () => {
