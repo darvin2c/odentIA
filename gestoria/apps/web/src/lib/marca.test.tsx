@@ -1,7 +1,7 @@
 /**
  * El logo de la web es el de la marca común (`Brand` de `@odentia/ui-patterns`, marca «gestoria»),
  * guardado como archivo: la web se arma sin React y sin las piezas de la app. Si la marca común
- * cambia, esta prueba falla; `ACTUALIZAR_MARCA=1 pnpm --filter @gestoria/sitio test` lo vuelve a
+ * cambia, esta prueba falla; `ACTUALIZAR_MARCA=1 pnpm --filter @gestoria/web test` lo vuelve a
  * escribir.
  */
 import { readFileSync, writeFileSync } from "node:fs"

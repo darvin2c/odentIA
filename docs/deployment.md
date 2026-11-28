@@ -233,7 +233,7 @@ mientras no se encienda. Para encenderlo, en este orden:
    `GESTORIA_API_URL=https://servidor.gestoria24.com`: desde ahí el CI publica el Worker
    `gestoria-web`; su ruta `app.gestoria24.com/*` se pone en el panel de Cloudflare.
 
-6. **La web.** El CI publica `gestoria/apps/sitio` en el Worker `gestoria-sitio` (solo archivos,
+6. **La web.** El CI publica `gestoria/apps/web` en el Worker `gestoria-sitio` (solo archivos,
    sin rutas) cada vez que cambia. Una vez, en Cloudflare: borrar los registros A y CNAME `www`
    de `gestoria24.com` que apuntan a Namecheap; en el Worker `gestoria-sitio`, *Settings ›
    Domains & Routes › Add › Custom domain* `gestoria24.com`; una regla de redirección (*Rules ›

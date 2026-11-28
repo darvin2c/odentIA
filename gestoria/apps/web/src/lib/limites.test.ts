@@ -32,7 +32,7 @@ describe("la web de gestorIA no usa nada de las clínicas", () => {
         const target = match[1] ?? ""
         if (target.startsWith(".")) {
           const resolved = relative(ROOT, join(file, "..", target)).replaceAll("\\", "/")
-          if (!resolved.startsWith("gestoria/apps/sitio/")) found.push(`${file} → ${target}`)
+          if (!resolved.startsWith("gestoria/apps/web/")) found.push(`${file} → ${target}`)
         } else if (!ALLOWED.test(target)) found.push(`${file} → ${target}`)
       }
     }

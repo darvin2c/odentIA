@@ -588,7 +588,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 ## La web pública (B8)
 
-- `gestoria24.com` es `apps/sitio`: Astro armado una vez al publicar, solo archivos en el Worker
+- `gestoria24.com` es `apps/web`: Astro armado una vez al publicar, solo archivos en el Worker
   `gestoria-sitio`, aparte de la app (`gestoria-web`) y de las webs de las clínicas. No usa nada
   de `apps/web` de las clínicas (lo vigila `src/lib/limites.test.ts`).
 - Existen siempre `/terminos`, `/privacidad` y `/contacto`: los enlazan los correos de la cuenta.
@@ -646,7 +646,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   para los primeros pasos de una tienda que empieza: cada entrega le suma lo suyo. Nunca se importa
   en pruebas ni corre en producción.
 - Local: `gestoria/infra/dev/.env` (desde `.env.example`), `pnpm --filter @gestoria/db migrate`,
-  `pnpm --filter @gestoria/api local` y `pnpm --filter @gestoria/app local` (la web pública: `pnpm --filter @gestoria/sitio local`). La entrada necesita la
+  `pnpm --filter @gestoria/api local` y `pnpm --filter @gestoria/app local` (la web pública: `pnpm --filter @gestoria/web local`). La entrada necesita la
   API de las clínicas con `GESTORIA_DOMAIN`. No corren con el `pnpm dev` de la raíz.
 - Pruebas: `pnpm --filter @gestoria/db test` y `pnpm --filter @gestoria/api test` (PostgreSQL con
   testcontainers, imagen `postgres:18.6-bookworm`).
