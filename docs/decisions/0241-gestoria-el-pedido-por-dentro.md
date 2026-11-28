@@ -19,8 +19,9 @@ tanto.
   Anulado). Salen del estado de la base, del día de la entrega en la hora de la tienda, de una marca
   «Se lo di a…» (`packed_at`) y de la historia, en una sola función del servidor
   (`apps/api/src/pasos.ts`): una expresión SQL para listas, filtros y conteos y su gemela para un
-  pedido, que una prueba compara. Uno al recibir antes de su día es «Por pagar»: nunca «Pagado» sin
-  un pago confirmado. Así no se migra ningún pedido ni cambia ninguna regla de la base que mira el
+  pedido, que una prueba compara. «Pagado» es no deber nada con todo confirmado (el saldo único):
+  antes de su día, lo que todavía debe (al recibir, o el resto de un pago en partes) es «Por pagar»
+  (o «Pago por confirmar» con una captura esperando), nunca «Pagado» con algo por cobrar. Así no se migra ningún pedido ni cambia ninguna regla de la base que mira el
   estado (Sofi, el kardex, el saldo).
 - **Lo automático corre en una vuelta de la API**, cada 5 minutos y en un solo servidor a la vez
   (`automatico.ts`, con `withSessionLock`), como Argos, el acuerdo y los avisos. Cada cosa es una
@@ -32,8 +33,10 @@ tanto.
     repartidor» en «Te toca»); anula lo separado que venció sin pago, nunca si espera una captura.
     Sofi no asigna repartidor ni separa por su cuenta: la base se lo sigue negando.
   - Sofi: recuerda el link una vez, 3 horas antes de que venza, con texto fijo; y cuando una persona
-    confirma que de una captura llegó menos de lo anotado y queda saldo, le deja a la clienta su
-    link por el resto (o se lo pide por el mismo medio). El link se crea fuera de la transacción, una vez por
+    confirma una captura que no alcanza (anotada por lo que dice o confirmada por menos), queda
+    saldo y el pedido no se paga al recibir, le deja a la clienta su link por el resto (o se lo pide
+    por el mismo medio). El pago en partes con el resto en la puerta se paga al recibir: no lo
+    dispara. El link se crea fuera de la transacción, una vez por
     confirmación; si el proveedor falla, no se reintenta.
   - Una persona: confirma la captura («¿Cuánto llegó?», nunca más de lo anotado) y empaca.
 - **Separar 24 horas, sin el kardex.** Un pedido por pagar guarda hasta cuándo separa

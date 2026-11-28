@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs"
 import {
+  conversation,
+  conversationMessage,
   type Db,
   orderEvent,
   product,
@@ -12,20 +15,32 @@ import type { z } from "zod"
 import { SOFI_ACTOR } from "./agente.js"
 import { cancelExpiredIn, collectPendingRests, prepareDueIn, remindLinksIn } from "./automatico.js"
 import type { Person } from "./cuenta.js"
-import { storeClockIn } from "./hora.js"
+import { addDays, storeClockIn } from "./hora.js"
 import { prepareAt } from "./pasos.js"
-import { addReceipt, createOrderIn, orderInput, reviewPayment } from "./pedidos.js"
+import {
+  addReceipt,
+  addReceiptIn,
+  createOrderIn,
+  orderInput,
+  packOrder,
+  reviewPayment,
+} from "./pedidos.js"
 
 /**
  * El pedido por dentro en Calzados Rosa (lienzo de Pedidos, tableros 5 y 14), con los casos del
  * prototipo y las mismas funciones que corren en la vuelta de la API:
  *
  * - Lucero pagó por Yape y su pedido sale hoy: gestorIA lo pasó a «Preparando» y le asignó a Kevin,
- *   el de siempre en Centro y Lima Moderna (también pasan a «Preparando» los demás de hoy). Para el de
- *   Carla, sin día y a Lima Sur, no hay nadie de siempre: queda «Elegir repartidor» en «Te toca».
- * - Carla mandó un Yape de S/ 101 y llegaron S/ 74: Rosa confirmó lo que llegó y Sofi le pidió los
+ *   el de siempre en Centro y Lima Moderna (también pasan a «Preparando» los demás de hoy): toca
+ *   «Empacar». Para el de Fiorella, hoy a Lima Sur, no hay nadie de siempre: queda «Elegir cómo
+ *   sale» en «Te toca».
+ * - Carla le compró a Sofi por Instagram y mandó su Yape («Ya te yapeé 👍»): Sofi lo anotó por lo
+ *   que dice la captura, S/ 74 de un pedido de S/ 101, y espera «Ver y confirmar» (la página del
+ *   pedido, su cajón y «¿Cuánto llegó?»). Al confirmarlo, Sofi deja el aviso por los S/ 27.
+ * - Pamela mandó un Yape de S/ 101 y llegaron S/ 74: Rosa confirmó lo que llegó y Sofi le pidió los
  *   S/ 27 que faltan. La pasarela de la demo está en modo prueba, así que se los pide por Yape (con
  *   la pasarela cobrando de verdad, le dejaría su link).
+ * - Sofía va por Olva Courier: ya está empacado y falta anotar su número de envío.
  * - Valeria tiene su link, que vence en menos de 3 horas: Sofi ya se lo recordó, una vez. Como la
  *   pasarela de la demo está en prueba, el link es de muestra: se escribe aquí, no se crea.
  * - Martín no pagó en 24 horas: gestorIA liberó lo separado y anuló el pedido sola.
@@ -77,7 +92,9 @@ export async function seedDemoOrderInside(tx: Db, storeId: string): Promise<void
   const botin = await variant("Botín de cuero marrón", "42")
   const negra40 = await variant("Zapatilla urbana", "negra 40")
   const zapatilla = await variant("Zapatilla urbana", "negra 41")
-  if (!reparto || !yape || !botin || !negra40 || !zapatilla) return
+  const blanca38 = await variant("Zapatilla urbana", "blanca 38")
+  const blanca39 = await variant("Zapatilla urbana", "blanca 39")
+  if (!reparto || !yape || !botin || !negra40 || !zapatilla || !blanca38 || !blanca39) return
   const { timeZone, today } = await storeClockIn(tx, storeId)
   const create = (input: Partial<z.input<typeof orderInput>>) =>
     createOrderIn(
@@ -108,24 +125,115 @@ export async function seedDemoOrderInside(tx: Db, storeId: string): Promise<void
     decision: "confirmar",
   })
 
-  // Carla: un Yape de S/ 101 (la zapatilla negra y el envío a Lima Sur) del que llegaron S/ 74.
+  // Carla: le compró a Sofi por Instagram y mandó la captura de su Yape. Espera a una persona.
   const before = await byName("Carla Mendoza")
-  const carla = await create({
-    customerId: before?.customerId ?? null,
-    customerName: "Carla Mendoza",
+  const chat = (
+    await tx
+      .insert(conversation)
+      .values({
+        storeId,
+        channel: "instagram",
+        customerName: "Carla Mendoza",
+        createdBy: SOFI_ACTOR,
+      })
+      .returning({ id: conversation.id })
+  )[0]!.id
+  const said = (text: string, minutesAgo: number) =>
+    tx.insert(conversationMessage).values({
+      storeId,
+      conversationId: chat,
+      author: "cliente",
+      text,
+      actorUserId: SOFI_ACTOR,
+      createdAt: new Date(Date.now() - minutesAgo * 60_000),
+    })
+  await said("Hola, ¿tienen la zapatilla negra en 40? Es para el Callao", 50)
+  await said("ya, la quiero", 40)
+  const carla = await createOrderIn(
+    tx,
+    storeId,
+    SOFI_ACTOR,
+    orderInput.parse({
+      customerId: before?.customerId ?? null,
+      customerName: "Carla Mendoza",
+      customerPhone: "+51 912 345 507",
+      channel: "instagram",
+      address: "Jr. Colón 230, Callao",
+      lines: [{ variantId: negra40, quantity: 1 }],
+      deliveryMethodId: reparto,
+      zone: "Callao",
+      paymentMethodId: yape,
+      deliverOn: today,
+    }),
+    { conversationId: chat },
+  )
+  // Sofi armó el pedido cuando Carla dijo que lo quería; la captura llegó después.
+  const armed = new Date(Date.now() - 39 * 60_000)
+  await tx.update(saleOrder).set({ createdAt: armed }).where(eq(saleOrder.id, carla.id))
+  await tx.update(orderEvent).set({ createdAt: armed }).where(eq(orderEvent.orderId, carla.id))
+  await said("Ya te yapeé 👍", 5)
+  // La captura es una imagen de ejemplo (dice «EJEMPLO»), como la que mandaría la clienta: dice
+  // S/ 74 y Sofi la anota por eso (como el prototipo), menos que el pedido.
+  await addReceiptIn(
+    tx,
+    storeId,
+    SOFI_ACTOR,
+    carla.id,
+    { amountCents: 7400, operation: "0482113" },
+    new Uint8Array(readFileSync(new URL("./semilla-captura.png", import.meta.url))),
+    "image/png",
+  )
+
+  // Pamela: un Yape de S/ 101 del que llegaron S/ 74. Rosa confirmó lo que llegó y Sofi le pide el
+  // resto por el mismo medio (la pasarela de la demo está en prueba).
+  const pamela = await create({
+    customerName: "Pamela Quiroz",
     customerPhone: "+51 987 654 321",
     channel: "instagram",
     address: "Av. Los Héroes 455, San Juan de Miraflores",
     lines: [{ variantId: negra40, quantity: 1 }],
     zone: "Lima Sur",
-    deliverOn: null,
+    deliverOn: addDays(today, 1),
   })
-  const sent = await receipt(carla.id, carla.totalCents, "0482113")
-  await reviewPayment(tx, rosa, storeId, carla.id, sent.payments.at(-1)!.id, {
+  const sent = await receipt(pamela.id, pamela.totalCents, "0517720")
+  await reviewPayment(tx, rosa, storeId, pamela.id, sent.payments.at(-1)!.id, {
     decision: "confirmar",
-    receivedCents: 7400,
+    receivedCents: Math.max(100, pamela.totalCents - 2700),
   })
-  await collectPendingRests(tx, null, new Date(), { storeId, orderId: carla.id })
+  await collectPendingRests(tx, null, new Date(), { storeId, orderId: pamela.id })
+
+  // Fiorella: pagó y sale hoy a Lima Sur, donde no hay repartidor de siempre: «Elegir cómo sale».
+  const fiorella = await create({
+    customerId: (await byName("Fiorella Quispe"))?.customerId ?? null,
+    customerName: "Fiorella Quispe",
+    customerPhone: "+51 951 220 418",
+    address: "Av. Pachacútec 1820, Villa María del Triunfo",
+    lines: [{ variantId: blanca38, quantity: 1 }],
+    zone: "Lima Sur",
+  })
+  const fromFiorella = await receipt(fiorella.id, fiorella.totalCents, "0611904")
+  await reviewPayment(tx, rosa, storeId, fiorella.id, fromFiorella.payments.at(-1)!.id, {
+    decision: "confirmar",
+  })
+
+  // Sofía: va por Olva Courier. Pagó, ya está empacado y falta dejarlo y anotar su número de envío.
+  const agencia = await method(storeDeliveryMethod, "Envío a provincia")
+  if (agencia) {
+    const sofia = await create({
+      customerName: "Sofía Medina",
+      customerPhone: "+51 976 551 208",
+      address: "Calle Real 340, Huancayo",
+      lines: [{ variantId: blanca39, quantity: 1 }],
+      deliveryMethodId: agencia,
+      zone: null,
+    })
+    await tx.update(saleOrder).set({ agency: "Olva Courier" }).where(eq(saleOrder.id, sofia.id))
+    const fromSofia = await receipt(sofia.id, sofia.totalCents, "0733015")
+    await reviewPayment(tx, rosa, storeId, sofia.id, fromSofia.payments.at(-1)!.id, {
+      decision: "confirmar",
+    })
+    await packOrder(tx, lucia, storeId, sofia.id)
+  }
 
   // Valeria: su link vence en menos de 3 horas y Sofi se lo recordó una vez.
   const valeria = await create({
@@ -172,8 +280,8 @@ export async function seedDemoOrderInside(tx: Db, storeId: string): Promise<void
   await cancelExpiredIn(tx, storeId, new Date())
 
   // La vuelta de las 8 a. m.: pasan a «Preparando» los de hoy y los que no tienen día. A Lucero le
-  // toca Kevin, el de siempre en Centro y Lima Moderna; para Carla (Lima Sur) no hay nadie de
-  // siempre y queda «Elegir repartidor» en «Te toca».
+  // toca Kevin, el de siempre en Centro y Lima Moderna; para Fiorella (Lima Sur) no hay nadie de
+  // siempre y queda «Elegir cómo sale» en «Te toca».
   const now = new Date()
   const at8 = new Date(prepareAt(timeZone, today).getTime() + 60_000)
   await prepareDueIn(tx, storeId, timeZone, now > at8 ? now : at8)

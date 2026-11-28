@@ -133,72 +133,74 @@ test("Andrea cambia a la 38 sin anular, pasa a mañana y se deshace su pago", as
   made.push(order.id)
 
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
-  const sheet = surface(page, `Pedido ${order.number} · Andrea Castillo`)
+  // La captura y su confirmación, en el cajón del pedido.
+  await page.goto(`${BASE}/pedidos/${order.id}?hacer=captura`)
+  const sheet = surface(page, new RegExp(`^Andrea Castillo · ${order.number}$`))
   await expect(sheet).toBeVisible()
-  await sheet.getByRole("button", { name: "Anotar captura del pago" }).click()
-  const capture = surface(page, `Captura del pago · pedido ${order.number}`)
-  await capture.getByLabel("Monto").fill("139")
-  await capture.getByRole("button", { name: "Anotar captura" }).click()
-  await expect(capture).toHaveCount(0)
-  await sheet.getByRole("button", { name: "Confirmar pago" }).click()
-  await expect(sheet.getByText("Nada: está pagado")).toBeVisible()
+  await sheet.getByLabel("Monto").fill("139")
+  await sheet.getByRole("button", { name: "Anotar la captura" }).click()
+  await sheet.getByRole("button", { name: "Confirmar S/ 139" }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText("Pagado", { exact: true }).first()).toBeVisible()
 
-  // «Cambiar»: el mismo pedido, con lo que ya tiene y sin cliente ni medio de pago.
-  await sheet.getByRole("button", { name: "Cambiar", exact: true }).click()
+  // «Cambiar el pedido»: el mismo pedido, con lo que ya tiene y sin cliente ni medio de pago.
+  await page.goto(`${BASE}/pedidos/${order.id}?hacer=cambiar`)
   const edit = surface(page, `Cambiar el pedido ${order.number}`)
   await expect(edit).toBeVisible()
   await expect(edit.getByText(/Andrea Castillo · paga con Plin/)).toBeVisible()
   await expect(edit.getByLabel("Medio de pago")).toHaveCount(0)
   await choose(edit.getByLabel("Producto 1"), /^Sandalia beige · 38 —/)
   await choose(edit.getByLabel("Zona"), /^Callao —/)
-  // Antes de guardar: el total nuevo, lo pagado y lo que falta, del mismo saldo.
+  // Antes de guardar: el total nuevo, lo pagado y lo que falta, del mismo saldo, y el aviso.
   const summary = edit.locator("section[aria-live]")
   await expect(summary.getByText("Total nuevo")).toBeVisible()
   await expect(summary.getByText("S/ 144", { exact: true })).toBeVisible()
   await expect(summary.getByText("S/ 139", { exact: true }).first()).toBeVisible()
   await expect(summary.getByText("S/ 5", { exact: true })).toBeVisible()
   await expect(summary.getByText(/Sandalia beige 37 → 38/)).toBeVisible()
+  await expect(summary.getByRole("checkbox", { name: "Que Sofi le avise" })).toBeChecked()
+  await expect(summary.getByText(/Cambiamos tu pedido/)).toBeVisible()
   await noSideScroll(page)
   await shot(page, "corregir-cambiar-escritorio")
   await edit.getByRole("button", { name: "Guardar cambios" }).click()
   await expect(edit).toHaveCount(0)
-  await expect(
-    sheet.getByText("Listo para salir. Falta cobrar S/ 5: se cobra al entregar."),
-  ).toBeVisible()
-  await expect(sheet.getByText("Cambió el pedido")).toBeVisible()
-  await expect(sheet.getByText(/Sandalia beige 37 → 38/)).toBeVisible()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText("Falta cobrar S/ 5")).toBeVisible()
+  await expect(page.getByText(/Cambió el pedido · .*Sandalia beige 37 → 38/)).toBeVisible()
   await shot(page, "corregir-cambiado-escritorio")
 
-  // A 390 px: «Pasar a…» mañana, sin anular nada.
+  // A 390 px: «Pasar a…» mañana, sin anular nada; «Que Sofi le avise» viene marcada.
   await page.setViewportSize(PHONE)
-  await sheet.getByRole("button", { name: "Pasar a…" }).click()
-  // Abierto desde el pedido, que ya está en la columna: va en cajón.
-  const move = page.getByRole("dialog", { name: `Pasar a… · ${order.number} Andrea Castillo` })
-  await move.getByRole("button", { name: "Mañana", exact: true }).click()
-  await expect(move.getByRole("button", { name: "Mañana", exact: true })).toHaveAttribute(
+  await page.goto(`${BASE}/pedidos/${order.id}?hacer=pasar`)
+  await expect(
+    sheet.getByRole("heading", { name: `Pasar a… · ${order.number} Andrea Castillo` }),
+  ).toBeVisible()
+  await sheet.getByRole("button", { name: "Mañana", exact: true }).click()
+  await expect(sheet.getByRole("button", { name: "Mañana", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   )
+  await expect(sheet.getByRole("checkbox", { name: "Que Sofi le avise" })).toBeChecked()
+  await expect(sheet.getByText(/ahora sale el/)).toBeVisible()
   await noSideScroll(page)
   await shot(page, "corregir-pasar-a-telefono")
-  await move.getByRole("button", { name: "Pasar a mañana" }).click()
-  await expect(move).toHaveCount(0)
-  await expect(sheet.getByText("Lo pasó a otro día")).toBeVisible()
+  await sheet.getByRole("button", { name: "Pasar a mañana" }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText(/Lo pasó a otro día/)).toBeVisible()
+  await expect(page.getByText(/ahora sale el/)).toBeVisible()
 
   // «Deshacer» la confirmación: pide motivo, y el pedido vuelve a esperar su pago.
-  await sheet.getByRole("button", { name: "Deshacer" }).click()
-  const undo = page.getByRole("alertdialog")
-  await expect(undo.getByRole("button", { name: "Deshacer" })).toBeDisabled()
-  await undo.getByRole("textbox").fill("Lo confirmé en el pedido equivocado")
+  await page.getByRole("button", { name: "Deshacer" }).click()
+  await expect(sheet.getByRole("heading", { name: "Deshacer la confirmación" })).toBeVisible()
+  await sheet.getByRole("button", { name: "Deshacer la confirmación" }).click()
+  await expect(sheet.getByText("Escribe el motivo, con al menos 3 letras")).toBeVisible()
+  await sheet.getByLabel("Motivo").fill("Lo confirmé en el pedido equivocado")
   await noSideScroll(page)
   await shot(page, "corregir-deshacer-telefono")
-  await undo.getByRole("button", { name: "Deshacer" }).click()
-  await expect(undo).toHaveCount(0)
-  await expect(
-    sheet.getByText("Revisa la cuenta de la tienda y confirma el pago, o di que no coincide."),
-  ).toBeVisible()
-  await expect(sheet.getByText("Deshizo la confirmación del pago")).toBeVisible()
+  await sheet.getByRole("button", { name: "Deshacer la confirmación" }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText(/Te toca: Confirma el Plin de Andrea/).first()).toBeVisible()
+  await expect(page.getByText(/Deshizo la confirmación del pago/)).toBeVisible()
   await noSideScroll(page)
   await shot(page, "corregir-deshecho-telefono")
 })
@@ -220,25 +222,26 @@ test("Jorge no contestó: «No se entregó» lo pasa a mañana, con su motivo", 
   await call("POST", `/pedidos/${order.id}/salio`, {})
 
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
-  const sheet = surface(page, `Pedido ${order.number} · Jorge Paredes`)
-  await expect(sheet).toBeVisible()
-  await sheet.getByRole("button", { name: "No se entregó" }).click()
-  const missed = page.getByRole("dialog", { name: `No se entregó · ${order.number} Jorge Paredes` })
-  await expect(missed.getByRole("radio", { name: "No contestó" })).toBeChecked()
-  await expect(missed.getByRole("button", { name: "Mañana" })).toHaveAttribute(
+  await page.goto(`${BASE}/pedidos/${order.id}?hacer=no_entregado`)
+  const sheet = surface(page, new RegExp(`^Jorge Paredes · ${order.number}$`))
+  await expect(
+    sheet.getByRole("heading", { name: `No se entregó · ${order.number} Jorge Paredes` }),
+  ).toBeVisible()
+  await expect(sheet.getByRole("radio", { name: "No contestó" })).toBeChecked()
+  await expect(sheet.getByRole("button", { name: "Mañana" })).toHaveAttribute(
     "aria-pressed",
     "true",
   )
   await noSideScroll(page)
   await shot(page, "corregir-no-se-entrego-telefono")
-  await missed.getByRole("button", { name: "Guardar" }).click()
-  await expect(missed).toHaveCount(0)
+  await sheet.getByRole("button", { name: "Guardar" }).click()
+  await expect(sheet).toHaveCount(0)
+  // Su paso arriba y la línea del seguimiento: «No se entregó» hasta su nuevo día.
+  await expect(page.getByText("No se entregó", { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(/No se entregó · «No contestó»/)).toBeVisible()
   await expect(
-    sheet.getByText("Volvió sin entregar («No contestó»). Sale mañana; al entregar, cobra S/ 144."),
+    page.getByText(/Te toca: No se entregó \(«No contestó»\): sale mañana/).first(),
   ).toBeVisible()
-  // Su paso arriba y la línea de la historia: «No se entregó» hasta su nuevo día.
-  await expect(sheet.getByText("No se entregó", { exact: true })).toHaveCount(2)
   await noSideScroll(page)
   await shot(page, "corregir-volvio-telefono")
   await page.setViewportSize(DESKTOP)

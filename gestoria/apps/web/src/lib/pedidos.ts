@@ -1,4 +1,5 @@
-import type { OrderStep } from "./pasos"
+import type { OrderToDo } from "./inicio"
+import type { OrderStep, PathStep } from "./pasos"
 import type { DeliveryType, PaymentCollection, PaymentTypeCode } from "./tienda"
 
 /**
@@ -42,6 +43,64 @@ export interface Balance {
 /** De dónde vino (solo información): lo armó Sofi o lo anotó alguien del equipo. */
 export type OrderOrigin = { kind: "sofi" } | { kind: "equipo"; name: string | null }
 
+/** Quién hizo o hará cada cosa (`apps/api/src/pasos.ts`), siempre con su nombre. */
+export type StepActor =
+  | "sofi"
+  | "argos"
+  | "pasarela"
+  | "repartidor"
+  | "persona"
+  | "clienta"
+  | "gestoria"
+
+/** Lo que falta: quién lo moverá, cuándo (en palabras) y qué. Lo arma el servidor. */
+export interface StepNext {
+  actor: StepActor
+  name: string
+  when: string
+  at: string | null
+  text: string
+  step: PathStep | null
+}
+
+/** Un paso del camino: el hecho con quién y cuándo; el que falta, con quién lo moverá. */
+export interface PathItem {
+  step: PathStep
+  status: "hecho" | "ahora" | "falta" | "no_llego"
+  done: { actor: StepActor; name: string; at: string } | null
+  next: StepNext | null
+}
+
+/** Las etapas de la lista (las pestañas), como las cuenta el servidor. */
+export type OrderView =
+  | "abiertos"
+  | "por_cobrar"
+  | "por_preparar"
+  | "en_camino"
+  | "entregados"
+  | "anulados"
+  | "vueltas"
+  | "todos"
+
+export const VIEWS: { value: OrderView; label: string }[] = [
+  { value: "abiertos", label: "Abiertos" },
+  { value: "por_cobrar", label: "Por cobrar" },
+  { value: "por_preparar", label: "Por preparar" },
+  { value: "en_camino", label: "En camino" },
+  { value: "entregados", label: "Entregados" },
+  { value: "anulados", label: "Anulados" },
+  { value: "vueltas", label: "Cambios y devoluciones" },
+  { value: "todos", label: "Todos" },
+]
+
+/** Los filtros de la lista que cuenta el servidor, con la misma definición que Despachos. */
+export type OrderFacet = "dia" | "canal" | "origen" | "rep" | "cobro"
+export interface FacetOption {
+  value: string
+  label?: string
+  count: number
+}
+
 export interface OrderRow {
   id: string
   number: string
@@ -54,6 +113,12 @@ export interface OrderRow {
   /** La foto del primer producto, si el catálogo la tiene. */
   photoId: string | null
   courierName: string | null
+  agency: string | null
+  tracking: string | null
+  deliveryType: DeliveryType
+  slot: { start: number; end: number; label: string } | null
+  /** Lo que le toca a quien mira en este pedido (el botón de su fila); null si avanza solo. */
+  toDo: OrderToDo | null
   channel: OrderChannel
   customerName: string
   totalCents: number
@@ -80,6 +145,12 @@ export interface OrderList {
   today: string
   orders: OrderRow[]
   counts: Record<OrderFilter, number>
+  /** «Te toca» de los pedidos, para quien mira: el botón del encabezado. */
+  toDo: OrderToDo[]
+  /** Cuántos hay en cada etapa con los filtros puestos (null en la lista de antes). */
+  views: Record<OrderView, number> | null
+  /** Cada opción de cada filtro con cuántos verías al elegirla. */
+  facets: Partial<Record<OrderFacet, FacetOption[]>>
 }
 
 export interface OrderLine {
@@ -146,6 +217,13 @@ export interface OrderEvent {
   createdAt: string
   actorName: string | null
   byLink: boolean
+  /** Quién lo hizo, para el seguimiento (gestorIA, Sofi, la pasarela, la persona, la clienta). */
+  actor: StepActor
+  name: string
+  /** El paso del camino que completó, si completó alguno. */
+  step: PathStep | null
+  /** Lo que escribió la clienta en el chat justo antes de lo que hizo Sofi. */
+  quote: string | null
 }
 
 export interface OrderDetail {
@@ -154,6 +232,12 @@ export interface OrderDetail {
   state: OrderState
   /** El paso que se ve, del servidor: el mismo de la lista, Despachos e Inicio. */
   step: OrderStep
+  /** Los pasos del camino, a lo ancho, con quién y cuándo. */
+  path: PathItem[]
+  /** Lo que falta, en orden: quién lo moverá y cuándo. */
+  missing: StepNext[]
+  /** Lo que le toca a quien lo mira (el botón principal); null si avanza solo. */
+  toDo: OrderToDo | null
   origin: OrderOrigin
   /** «Se lo di a…»: cuándo y quién lo empacó. */
   packedAt: string | null
@@ -316,6 +400,8 @@ export interface ChangePreview {
   totalCents: number | null
   balance: Balance | null
   stockPending: boolean
+  /** Lo que diría el aviso del total nuevo («Que Sofi le avise»); null si no hay aviso. */
+  notice: string | null
 }
 
 /** Lo que todavía no salió: se cambia o se pasa a otro día. */

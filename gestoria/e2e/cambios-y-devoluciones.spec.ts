@@ -149,9 +149,11 @@ test("Andrea cambia la 38 por la 39 con un pedido nuevo, sin tocar el entregado"
   const order = await delivered("Andrea Castillo", "+51 987 330 221")
 
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
-  const sheet = surface(page, `Pedido ${order.number} · Andrea Castillo`)
-  await expect(sheet).toBeVisible()
+  await page.goto(`${BASE}/pedidos/${order.id}`)
+  const sheet = page.getByRole("main")
+  await expect(
+    sheet.getByRole("heading", { name: `Pedido ${order.number} · Andrea Castillo`, level: 1 }),
+  ).toBeVisible()
   await sheet.getByRole("button", { name: "Cambio o devolución" }).click()
   const form = surface(page, `Cambio o devolución · ${order.number}`)
   await expect(form).toBeVisible()
@@ -170,13 +172,14 @@ test("Andrea cambia la 38 por la 39 con un pedido nuevo, sin tocar el entregado"
   await form.getByRole("button", { name: "Crear el cambio" }).click()
   await expect(form).toHaveCount(0)
 
-  // El cambio: un pedido nuevo, enlazado, con lo que vuelve y lo que falta cobrar.
-  const change = surface(page, /· Andrea Castillo$/)
+  // El cambio: un pedido nuevo, enlazado, con lo que vuelve y lo que falta cobrar (su página).
+  const change = page.getByRole("main")
+  await expect(change.getByRole("heading", { name: /· Andrea Castillo$/, level: 1 })).toBeVisible()
   await expect(change.getByText(`Cambio del ${order.number}.`, { exact: false })).toBeVisible()
   await expect(change.getByText("Vuelve: Sandalia de cambio 38")).toBeVisible()
   await expect(change.getByText("Le quedó chica", { exact: false }).first()).toBeVisible()
   await expect(change.getByRole("button", { name: "Cambiar", exact: true })).toHaveCount(0)
-  const id = new URL(page.url()).searchParams.get("pedido")
+  const id = new URL(page.url()).pathname.split("/").at(-1)
   if (id) made.push(id)
   await noSideScroll(page)
   await shot(page, "cambio-creado-escritorio")
@@ -189,7 +192,10 @@ test("Andrea cambia la 38 por la 39 con un pedido nuevo, sin tocar el entregado"
 
   // El entregado sigue igual, y dice en qué pedido está su cambio.
   await change.getByRole("link", { name: order.number }).click()
-  const original = surface(page, `Pedido ${order.number} · Andrea Castillo`)
+  const original = page.getByRole("main")
+  await expect(
+    original.getByRole("heading", { name: `Pedido ${order.number} · Andrea Castillo`, level: 1 }),
+  ).toBeVisible()
   await expect(original.getByText(/Cambio en el \d+/)).toBeVisible()
   await expect(original.getByText("S/ 139", { exact: true }).first()).toBeVisible()
   await noSideScroll(page)
@@ -201,8 +207,8 @@ test("Fiorella devuelve la suya y la tienda anota lo que le devolvió", async ({
   const order = await delivered("Fiorella Quispe", "+51 987 330 448")
 
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
-  const sheet = surface(page, `Pedido ${order.number} · Fiorella Quispe`)
+  await page.goto(`${BASE}/pedidos/${order.id}`)
+  const sheet = page.getByRole("main")
   await sheet.getByRole("button", { name: "Cambio o devolución" }).click()
   const form = surface(page, `Cambio o devolución · ${order.number}`)
   await form.getByRole("radio", { name: "Llegó fallado" }).click()
@@ -217,7 +223,8 @@ test("Fiorella devuelve la suya y la tienda anota lo que le devolvió", async ({
   await form.getByRole("button", { name: "Crear la devolución" }).click()
   await expect(form).toHaveCount(0)
 
-  const refund = surface(page, /· Fiorella Quispe$/)
+  const refund = page.getByRole("main")
+  await expect(refund.getByRole("heading", { name: /· Fiorella Quispe$/, level: 1 })).toBeVisible()
   await expect(refund.getByText("Es una devolución: no se lleva nada.")).toBeVisible()
   await expect(refund.getByText("Falta devolver S/ 129.", { exact: false }).first()).toBeVisible()
   await refund.getByRole("button", { name: "Anotar la devolución" }).click()
@@ -230,8 +237,8 @@ test("Fiorella devuelve la suya y la tienda anota lo que le devolvió", async ({
   await expect(dialog).toHaveCount(0)
   await expect(refund.getByText(/Devuelto · Yape de la tienda/)).toBeVisible()
   await expect(refund.getByText("Anotó lo que devolvió")).toBeVisible()
-  // Ya devuelto, no dice «Pagado»: falta recoger lo que vuelve.
-  await expect(refund.getByText("Listo para salir: recoge lo que vuelve.")).toBeVisible()
+  // Ya devuelto, no queda nada por devolver.
+  await expect(refund.getByText(/Falta devolver/)).toHaveCount(0)
   await page.setViewportSize(DESKTOP)
   await noSideScroll(page)
   await shot(page, "devolucion-anotada-escritorio")

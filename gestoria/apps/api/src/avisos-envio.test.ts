@@ -242,7 +242,8 @@ describe("el envío", () => {
     // Kevin (Ventas, sin elegir): sin los pedidos de Sofi y sin su propio «No se entregó».
     expect(titlesFor(deliveries, "kevin")).toEqual(["Carla Mendoza envió su Plin de S/ 149"])
     for (const delivery of deliveries) {
-      expect(delivery.message.href).toMatch(new RegExp(`^/tiendas/${storeId}/pedidos\\?pedido=`))
+      // Abre la página del pedido.
+      expect(delivery.message.href).toMatch(new RegExp(`^/tiendas/${storeId}/pedidos/[0-9a-f-]+$`))
       expect(delivery.message.tag.endsWith(`:${storeId}`)).toBe(true)
     }
     // Ya anotado: no se repite.

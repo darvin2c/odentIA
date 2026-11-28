@@ -20,8 +20,11 @@ export type OrderStep =
   | "vuelve"
   | "en_tienda"
 
+/** Un paso del camino (sin las salidas): lo que dibujan los pasos a lo ancho. */
+export type PathStep = Exclude<OrderStep, "anulado" | "no_entregado">
+
 /** El camino normal, en orden. Las salidas («No se entregó», «Anulado») van aparte. */
-export const PATH: OrderStep[] = [
+export const PATH: PathStep[] = [
   "por_pagar",
   "por_confirmar",
   "pagado",

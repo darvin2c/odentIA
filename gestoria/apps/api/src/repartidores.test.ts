@@ -43,8 +43,10 @@ describe("las franjas", () => {
 
 describe("mover una entrega", () => {
   it("«Pasar a…» y «No se entregó» llevan franja y repartidor solo si se eligen", () => {
+    // El aviso del día nuevo es aparte: solo si se pide.
     expect(rescheduleInput.parse({ deliverOn: "2026-11-26" })).toEqual({
       deliverOn: "2026-11-26",
+      notify: false,
     })
     expect(
       missedInput.parse({
@@ -58,6 +60,7 @@ describe("mover una entrega", () => {
       deliverOn: "2026-11-26",
       slot: null,
       courier: null,
+      notify: false,
     })
   })
 

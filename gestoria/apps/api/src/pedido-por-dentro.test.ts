@@ -11,6 +11,8 @@
  */
 import { randomBytes, randomUUID } from "node:crypto"
 import {
+  conversation,
+  conversationMessage,
   type Db,
   orderEvent,
   orderPayment,
@@ -235,12 +237,19 @@ afterAll(async () => {
 
 describe("el paso que se ve", () => {
   it("sale del estado, el día, «Se lo di a…» y si volvió sin entregar", () => {
-    const facts = { deliverOn: tomorrow, packedAt: null, missed: false, settled: true }
+    const facts = { deliverOn: tomorrow, packedAt: null, missed: false, paid: true, waiting: false }
     expect(stepOf({ ...facts, state: "por_pagar" }, today)).toBe("por_pagar")
     expect(stepOf({ ...facts, state: "por_confirmar" }, today)).toBe("por_confirmar")
     expect(stepOf({ ...facts, state: "por_salir" }, today)).toBe("pagado")
-    // Al recibir, antes de su día: «Por pagar», nunca «Pagado» sin pago confirmado.
-    expect(stepOf({ ...facts, state: "por_salir", settled: false }, today)).toBe("por_pagar")
+    // Antes de su día y con algo por cobrar (al recibir, o una parte pagada): «Por pagar», nunca
+    // «Pagado» sin el pago completo confirmado; con una captura por confirmar, «Pago por confirmar».
+    expect(stepOf({ ...facts, state: "por_salir", paid: false }, today)).toBe("por_pagar")
+    expect(stepOf({ ...facts, state: "por_salir", paid: false, waiting: true }, today)).toBe(
+      "por_confirmar",
+    )
+    expect(stepOf({ ...facts, state: "por_salir", paid: false, deliverOn: today }, today)).toBe(
+      "preparando",
+    )
     expect(stepOf({ ...facts, state: "por_salir", deliverOn: today }, today)).toBe("preparando")
     expect(stepOf({ ...facts, state: "por_salir", deliverOn: addDays(today, -2) }, today)).toBe(
       "preparando",
@@ -332,7 +341,9 @@ describe("«Se lo di a…»", () => {
       deliverOn: tomorrow,
     })
     expect(moved.json.order).toMatchObject({ step: "por_pagar", packedAt: null })
-    expect((moved.json.order.events as Json[]).at(-1)?.detail).toMatchObject({ desempacado: true })
+    expect(
+      (moved.json.order.events as Json[]).findLast((e) => e.action === "reprogramado")?.detail,
+    ).toMatchObject({ desempacado: true })
     await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/pasar-a`, { deliverOn: today })
     await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/empacado`)
     await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/salio`, {})
@@ -620,7 +631,8 @@ describe("cobrar lo que falta (dinero)", () => {
     expect(confirmed.status).toBe(200)
     const o = confirmed.json.order
     expect(o.balance).toMatchObject({ confirmedCents: 15000, pendingCents: 0, dueCents: 5400 })
-    expect(o.step).toBe("pagado")
+    // Con algo por cobrar no es «Pagado» (dinero): antes de su día, «Por pagar».
+    expect(o.step).toBe("por_pagar")
     expect((o.payments as Json[])[0]).toMatchObject({ status: "confirmado", amountCents: 15000 })
     expect((o.payments as Json[])[0].note).toContain("llegó")
     const events = o.events as Json[]
@@ -645,6 +657,50 @@ describe("cobrar lo que falta (dinero)", () => {
     )
     expect(await collectPendingRests(db.ownerDb, linkDeps, new Date())).toBe(0)
     expect(await finishUnfinishedRests(db.ownerDb, new Date(Date.now() + 3_600_000))).toBe(0)
+  })
+
+  it("anotada por lo que dice la captura y confirmada igual, Sofi pide lo que falta (Carla)", async () => {
+    // Sofi leyó S/ 140 en la captura de un pedido de S/ 204: se anota eso y se confirma tal cual.
+    const carla = (await create({ customerName: "Carla Mendoza" })).id
+    const payment = pendingPayment(await receipt(carla, 14000))
+    const preview = await call("lucia", "POST", `${base}/pedidos/${carla}/aviso`, {
+      tipo: "confirmar",
+      paymentId: payment.id,
+    })
+    expect(preview.json.rest).toMatchObject({ cents: 6400, via: "medio", method: "Yape" })
+    expect(preview.json.text).toMatch(/Recibimos S\/\s140 .*Te falta pagar S\/\s64/)
+    const confirmed = await call(
+      "lucia",
+      "POST",
+      `${base}/pedidos/${carla}/pagos/${payment.id}/revision`,
+      { decision: "confirmar" },
+    )
+    const o = confirmed.json.order
+    expect(o.balance).toMatchObject({ confirmedCents: 14000, pendingCents: 0, dueCents: 6400 })
+    // El primer pago confirmado lo deja listo para salir, como un pago completo; con algo por
+    // cobrar, antes de su día, dice «Por pagar» (nunca «Pagado»).
+    expect(o).toMatchObject({ state: "por_salir", step: "por_pagar", stockPending: false })
+    const events = o.events as Json[]
+    const done = events.find((e) => e.action === "pago_confirmado")?.detail
+    expect(done).toMatchObject({ monto: 14000, falta: 6400, cobrarResto: expect.any(String) })
+    expect(done).not.toHaveProperty("anotado")
+    const asks = events.filter((e) => e.action === "aviso" && e.detail.tipo === "resto")
+    expect(asks).toHaveLength(1)
+    expect(asks[0].detail.texto).toBe(preview.json.text)
+    expect(await collectPendingRests(db.ownerDb, linkDeps, new Date())).toBe(0)
+  })
+
+  it("con otra captura por confirmar que cubre lo que falta, Sofi no pide nada", async () => {
+    const id = (await create({ customerName: "Noelia Campos" })).id
+    await receipt(id, 10200)
+    const both = await receipt(id, 10200)
+    const [first] = (both.payments as Json[]).filter((p) => p.status === "por_confirmar")
+    const done = await call("lucia", "POST", `${base}/pedidos/${id}/pagos/${first.id}/revision`, {
+      decision: "confirmar",
+    })
+    const events = done.json.order.events as Json[]
+    expect(events.find((e) => e.action === "pago_confirmado")?.detail.cobrarResto).toBeUndefined()
+    expect(events.some((e) => e.action === "cobro_resto")).toBe(false)
   })
 
   it("«Deshacer» una confirmación por menos devuelve lo anotado y quita el link del resto", async () => {
@@ -811,7 +867,87 @@ describe("cobrar lo que falta (dinero)", () => {
     expect((confirmed.json.order.events as Json[]).some((e) => e.action === "cobro_resto")).toBe(
       false,
     )
-    expect(confirmed.json.order.step).toBe("pagado")
+    // El adelanto no lo deja «Pagado»: lo que falta se cobra al entregar.
+    expect(confirmed.json.order.step).toBe("por_pagar")
+    const paidStep = (confirmed.json.order.path as Json[]).find((s) => s.step === "pagado")
+    expect(paidStep).toMatchObject({ status: "ahora", done: null })
+    expect(paidStep?.next).toMatchObject({ step: "entregado" })
+  })
+})
+
+describe("nunca «Pagado» con algo por cobrar (dinero, Pamela)", () => {
+  it("una parte confirmada: antes de su día «Por pagar», con «Pagado» ahora y quién lo mueve", async () => {
+    const pamela = await create({ customerName: "Pamela Quiroz" })
+    const payment = pendingPayment(await receipt(pamela.id, 20400))
+    const done = await call(
+      "lucia",
+      "POST",
+      `${base}/pedidos/${pamela.id}/pagos/${payment.id}/revision`,
+      // Sin aviso, para que quién lo mueve no dependa de la pasarela de otras pruebas.
+      { decision: "confirmar", receivedCents: 17700, notify: false },
+    )
+    const o = await detail(pamela.id)
+    expect(done.status).toBe(200)
+    expect(o).toMatchObject({ state: "por_salir", step: "por_pagar", paid: false })
+    expect(o.balance).toMatchObject({ confirmedCents: 17700, dueCents: 2700, paid: false })
+    const path = o.path as Json[]
+    expect(path.find((s) => s.step === "por_confirmar")).toMatchObject({ status: "hecho" })
+    // «Pagado» no queda hecho: es lo de ahora, con quién lo mueve (la clienta con el resto).
+    const paid = path.find((s) => s.step === "pagado")
+    expect(paid).toMatchObject({ status: "ahora", done: null })
+    expect(paid?.next).toMatchObject({ actor: "clienta", name: "Pamela", step: "pagado" })
+    expect(String(paid?.next.text)).toMatch(
+      /^Pamela paga los S\/\s27 que faltan y manda su captura/,
+    )
+    expect(o.missing[0]).toMatchObject({ step: "pagado" })
+    // En la lista también: «Por pagar», en «Por cobrar» y no en «Por preparar», con «falta».
+    const list = await call("lucia", "GET", `${base}/pedidos?vista=todos`)
+    const row = (list.json.orders as Json[]).find((r) => r.id === pamela.id)
+    expect(row).toMatchObject({ step: "por_pagar", charge: "falta" })
+    const charging = await call("lucia", "GET", `${base}/pedidos?vista=por_cobrar`)
+    expect((charging.json.orders as Json[]).some((r) => r.id === pamela.id)).toBe(true)
+    const preparing = await call("lucia", "GET", `${base}/pedidos?vista=por_preparar`)
+    expect((preparing.json.orders as Json[]).some((r) => r.id === pamela.id)).toBe(false)
+    // El resto por confirmar: «Pago por confirmar», también en la lista.
+    const restCapture = pendingPayment(await receipt(pamela.id, 2700))
+    expect((await detail(pamela.id)).step).toBe("por_confirmar")
+    const waiting = await call("lucia", "GET", `${base}/pedidos?vista=todos`)
+    expect((waiting.json.orders as Json[]).find((r) => r.id === pamela.id)?.step).toBe(
+      "por_confirmar",
+    )
+    // Completo: «Pagado», hecho por quien confirmó el resto.
+    await call("lucia", "POST", `${base}/pedidos/${pamela.id}/pagos/${restCapture.id}/revision`, {
+      decision: "confirmar",
+    })
+    const full = await detail(pamela.id)
+    expect(full).toMatchObject({ step: "pagado", paid: true })
+    expect((full.path as Json[]).find((s) => s.step === "pagado")).toMatchObject({
+      status: "ahora",
+      done: { actor: "persona" },
+    })
+  })
+
+  it("el día de la entrega sigue «Preparando» con lo que falta a la vista, y «Pagado» falta", async () => {
+    const pamela = await create({ customerName: "Pamela Quiroz", deliverOn: today })
+    const payment = pendingPayment(await receipt(pamela.id, 20400))
+    await call("lucia", "POST", `${base}/pedidos/${pamela.id}/pagos/${payment.id}/revision`, {
+      decision: "confirmar",
+      receivedCents: 17700,
+    })
+    const o = await detail(pamela.id)
+    expect(o).toMatchObject({ step: "preparando", paid: false })
+    expect(o.balance).toMatchObject({ dueCents: 2700 })
+    const paid = (o.path as Json[]).find((s) => s.step === "pagado")
+    expect(paid).toMatchObject({ status: "falta", done: null })
+    expect(paid?.next).toMatchObject({ step: "pagado" })
+    const list = await call("lucia", "GET", `${base}/pedidos?vista=todos`)
+    expect((list.json.orders as Json[]).find((r) => r.id === pamela.id)).toMatchObject({
+      step: "preparando",
+      charge: "falta",
+    })
+    // «Entregado» sigue sin pasar sin el pago confirmado.
+    const early = await call("lucia", "POST", `${base}/pedidos/${pamela.id}/entregado`, {})
+    expect(early.status).toBe(400)
   })
 })
 
@@ -894,5 +1030,190 @@ describe("las reglas de la base", () => {
         .from(orderEvent)
         .where(and(eq(orderEvent.orderId, id), eq(orderEvent.action, "preparando"))),
     ).toHaveLength(0)
+  })
+})
+
+describe("la página del pedido y su cajón", () => {
+  const avisos = async (id: string) =>
+    (await detail(id)).events.filter((e: Json) => e.action === "aviso") as Json[]
+
+  it("el seguimiento dice quién hizo cada cosa y qué paso movió", async () => {
+    const id = (await create({ customerName: "Diana Flores" })).id
+    const waiting = await receipt(id, 20400)
+    const payment = pendingPayment(waiting)
+    await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${payment.id}/revision`, {
+      decision: "confirmar",
+    })
+    const events = (await detail(id)).events as Json[]
+    const by = (action: string) => events.find((e) => e.action === action)!
+    expect(by("creado")).toMatchObject({
+      actor: "persona",
+      name: "Lucía Torres",
+      step: "por_pagar",
+    })
+    expect(by("comprobante")).toMatchObject({ actor: "persona", step: "por_confirmar" })
+    expect(by("pago_confirmado")).toMatchObject({
+      actor: "persona",
+      name: "Rosa Quispe",
+      step: "pagado",
+    })
+    // Un aviso no mueve ningún paso y lo anota quien hizo lo que lo causó.
+    expect(by("aviso")).toMatchObject({ step: null, quote: null })
+  })
+
+  it("lo que hizo Sofi trae el trozo del chat de la clienta", async () => {
+    const chat = randomUUID()
+    await db.ownerDb
+      .insert(conversation)
+      .values({ id: chat, storeId, channel: "instagram", createdBy: SOFI_ACTOR })
+    await db.ownerDb.insert(conversationMessage).values({
+      storeId,
+      conversationId: chat,
+      author: "cliente",
+      text: "ya, la quiero",
+      actorUserId: SOFI_ACTOR,
+      createdAt: new Date(Date.now() - 60_000),
+    })
+    const made = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+      createOrderIn(
+        tx,
+        storeId,
+        SOFI_ACTOR,
+        {
+          ...order({ customerName: "Valeria Ríos" }),
+          customerId: null,
+          notes: "",
+          zone: null,
+          district: null,
+          deliveryListCents: null,
+          deliveryCents: null,
+          lines: [{ variantId: ids.t38, quantity: 1, unitCents: null, gift: false }],
+        } as never,
+        { conversationId: chat },
+      ),
+    )
+    const created = ((await detail(made.id)).events as Json[]).find((e) => e.action === "creado")
+    expect(created).toMatchObject({ actor: "sofi", name: "Sofi", quote: "ya, la quiero" })
+  })
+
+  it("«Que Sofi le avise» sin marcar: no queda aviso ni Sofi cobra lo que falta (dinero)", async () => {
+    const id = (await create({ customerName: "Carla Mendoza" })).id
+    const payment = pendingPayment(await receipt(id, 20400))
+    const before = (await avisos(id)).length
+    const done = await call("lucia", "POST", `${base}/pedidos/${id}/pagos/${payment.id}/revision`, {
+      decision: "confirmar",
+      receivedCents: 7400,
+      notify: false,
+    })
+    expect(done.status).toBe(200)
+    const after = await detail(id)
+    expect(after.balance).toMatchObject({ confirmedCents: 7400, dueCents: 13000 })
+    expect((await avisos(id)).length).toBe(before)
+    const confirmed = (after.events as Json[]).find((e) => e.action === "pago_confirmado")!
+    expect(confirmed.detail.cobrarResto).toBeUndefined()
+  })
+
+  it("muestra antes el texto del aviso: lo que llegó, lo que falta y quién lo cobra", async () => {
+    const id = (await create({ customerName: "Carla Mendoza" })).id
+    const payment = pendingPayment(await receipt(id, 20400))
+    const preview = (body: Json) => call("lucia", "POST", `${base}/pedidos/${id}/aviso`, body)
+    const all = await preview({ tipo: "confirmar", paymentId: payment.id })
+    expect(all.status).toBe(200)
+    expect(all.json.rest).toBeNull()
+    expect(all.json.text).toContain("Recibimos tu pago del pedido")
+    const part = await preview({ tipo: "confirmar", paymentId: payment.id, receivedCents: 7400 })
+    expect(part.json.rest).toMatchObject({ cents: 13000 })
+    expect(["link", "medio"]).toContain(part.json.rest.via)
+    expect(part.json.text).toMatch(/Te falta pagar S\/\s130/)
+    const wrong = await preview({ tipo: "no_coincide", paymentId: payment.id })
+    expect(wrong.json.text).toContain("No pudimos confirmar el pago")
+    const move = await preview({ tipo: "pasar", deliverOn: addDays(today, 3) })
+    expect(move.json.text).toContain("ahora sale el")
+    // La vista previa no guarda nada.
+    expect(pendingPayment(await detail(id)).id).toBe(payment.id)
+  })
+
+  it("lo que dice antes de confirmar es lo mismo que guarda el servidor (dinero)", async () => {
+    // Dos capturas por confirmar: al confirmar una por menos, lo que faltaría sale de la misma
+    // revisión, corrida sin guardar.
+    const id = (await create({ customerName: "Noelia Campos" })).id
+    await receipt(id, 10200)
+    const both = await receipt(id, 10200)
+    const [first] = (both.payments as Json[]).filter((p) => p.status === "por_confirmar")
+    const preview = await call("rosa", "POST", `${base}/pedidos/${id}/aviso`, {
+      tipo: "confirmar",
+      paymentId: first.id,
+      receivedCents: 5000,
+    })
+    expect(preview.json).toMatchObject({ paid: false, pendingCents: 10200 })
+    const done = await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${first.id}/revision`, {
+      decision: "confirmar",
+      receivedCents: 5000,
+    })
+    expect(preview.json.rest?.cents ?? 0).toBe(done.json.order.balance.dueCents)
+    expect(done.json.order.balance.pendingCents).toBe(preview.json.pendingCents)
+  })
+
+  it("«Pasar a…» deja el aviso del día nuevo solo si se marcó", async () => {
+    const quiet = (await create({ customerName: "Jorge Salas" })).id
+    const loud = (await create({ customerName: "Martín Rojas" })).id
+    const day = addDays(today, 4)
+    expect(
+      (
+        await call("lucia", "POST", `${base}/pedidos/${quiet}/pasar-a`, {
+          deliverOn: day,
+          notify: false,
+        })
+      ).status,
+    ).toBe(200)
+    expect(
+      (
+        await call("lucia", "POST", `${base}/pedidos/${loud}/pasar-a`, {
+          deliverOn: day,
+          notify: true,
+        })
+      ).status,
+    ).toBe(200)
+    expect((await avisos(quiet)).some((e) => e.detail.tipo === "reprogramado")).toBe(false)
+    expect(
+      (await avisos(loud)).find((e) => e.detail.tipo === "reprogramado")?.detail.texto,
+    ).toContain("ahora sale el")
+  })
+
+  it("la lista trae «Te toca» de quien mira, con el botón de cada fila", async () => {
+    const id = (await create({ customerName: "Rocío Paz" })).id
+    const payment = pendingPayment(await receipt(id, 20400))
+    const list = (await call("rosa", "GET", `${base}/pedidos?vista=abiertos`)).json
+    const pay = (list.toDo as Json[]).find((t) => t.kind === "pago" && t.orderId === id)
+    expect(pay).toMatchObject({
+      amountCents: 20400,
+      totalCents: 20400,
+      confirmedCents: 0,
+      paymentId: payment.id,
+    })
+    expect((list.orders as Json[]).find((o) => o.id === id)?.toDo).toMatchObject({
+      kind: "pago",
+    })
+    // Lo de cada fila es lo mismo que el botón principal de su página.
+    expect((await detail(id, "rosa")).toDo).toMatchObject({ kind: "pago", orderId: id })
+    expect(payment.id).toBeTruthy()
+  })
+
+  it("empacado para la agencia, toca anotar su número de envío", async () => {
+    const id = (
+      await create({
+        customerName: "Sofía Medina",
+        deliveryMethodId: ids.agencia,
+        deliverOn: today,
+      })
+    ).id
+    const payment = pendingPayment(await receipt(id, 19400))
+    await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${payment.id}/revision`, {
+      decision: "confirmar",
+    })
+    expect((await call("lucia", "POST", `${base}/pedidos/${id}/empacado`)).status).toBe(200)
+    const line = (await home("lucia")).find((t) => t.orderId === id)
+    expect(line).toMatchObject({ kind: "envio" })
+    expect((await detail(id)).toDo).toMatchObject({ kind: "envio" })
   })
 })

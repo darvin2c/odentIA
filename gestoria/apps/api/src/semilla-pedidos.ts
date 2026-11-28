@@ -204,8 +204,9 @@ export async function seedDemoOrders(tx: Db, storeId: string): Promise<void> {
 
 /**
  * El pago en partes (lienzo «gestorIA como odentIA», tablero 7): Diana pide una zapatilla de
- * S/ 117 con envío, paga S/ 80 por Yape y Rosa lo confirma; el pedido queda listo para salir con
- * S/ 37 por cobrar al entregar. Se agrega una vez, aunque la tienda ya tenga sus pedidos.
+ * S/ 117 con envío que paga al recibir, adelanta S/ 80 por Yape y Rosa lo confirma; el pedido
+ * queda listo para salir con S/ 37 por cobrar al entregar (Sofi no se los cobra antes). Se agrega
+ * una vez, aunque la tienda ya tenga sus pedidos.
  */
 export async function seedDemoPartPayment(tx: Db, storeId: string): Promise<void> {
   const [already] = await tx
@@ -224,6 +225,15 @@ export async function seedDemoPartPayment(tx: Db, storeId: string): Promise<void
     .select({ id: storePaymentMethod.id })
     .from(storePaymentMethod)
     .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.name, "Yape")))
+  const [efectivo] = await tx
+    .select({ id: storePaymentMethod.id })
+    .from(storePaymentMethod)
+    .where(
+      and(
+        eq(storePaymentMethod.storeId, storeId),
+        eq(storePaymentMethod.name, "Efectivo al recibir"),
+      ),
+    )
   const [reparto] = await tx
     .select({ id: storeDeliveryMethod.id })
     .from(storeDeliveryMethod)
@@ -233,7 +243,7 @@ export async function seedDemoPartPayment(tx: Db, storeId: string): Promise<void
         eq(storeDeliveryMethod.name, "Reparto en Lima"),
       ),
     )
-  if (!variant || !yape || !reparto) return
+  if (!variant || !yape || !efectivo || !reparto) return
   const { today } = await storeClockIn(tx, storeId)
   const created = await createOrderIn(
     tx,
@@ -248,7 +258,7 @@ export async function seedDemoPartPayment(tx: Db, storeId: string): Promise<void
       lines: [{ variantId: variant.id, quantity: 1, unitCents: 10700 }],
       deliveryMethodId: reparto.id,
       zone: "Centro y Lima Moderna",
-      paymentMethodId: yape.id,
+      paymentMethodId: efectivo.id,
       deliverOn: today,
     }),
   )
@@ -257,7 +267,7 @@ export async function seedDemoPartPayment(tx: Db, storeId: string): Promise<void
     lucia,
     storeId,
     created.id,
-    { amountCents: 8000, operation: "00556677" },
+    { amountCents: 8000, operation: "00556677", methodId: yape.id },
     null,
   )
   await reviewPayment(tx, rosa, storeId, created.id, detail.payments.at(-1)!.id, {
