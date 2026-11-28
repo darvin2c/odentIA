@@ -8,6 +8,7 @@ import {
   stockRequest,
 } from "@gestoria/db"
 import { and, asc, count, eq, isNull, ne, sql } from "drizzle-orm"
+import { type ArgosToDo, argosToDoIn } from "./argos-vista.js"
 import { cashToReceiveIn } from "./caja.js"
 import { similarIn } from "./clientes.js"
 import type { Person } from "./cuenta.js"
@@ -98,9 +99,12 @@ export type ToDoItem =
 /**
  * Lo que espera de otras pantallas, que todavía no existen: no se dibuja hasta que lleguen.
  * - `chats`: las conversaciones que esperan a una persona («Abrir Bandeja», con la Bandeja).
+ * - `argos`: «N campañas esperan tu sí» y «El presupuesto de Meta llegó a su tope» («Abrir Argos»,
+ *   con la pantalla de Argos), solo para quien decide (`argos.decidir`); null para los demás.
  */
 export interface WaitingElsewhere {
   chats: { conversationId: string; customer: string | null; reason: string | null; at: Date }[]
+  argos: ArgosToDo | null
 }
 
 async function paymentsToConfirm(tx: Db, storeId: string): Promise<ToDoItem[]> {
@@ -268,7 +272,10 @@ export async function storeHome(appDb: Db, person: Person, storeId: string, now 
       ? await collectedSinceIn(tx, storeId, startOfDay(timeZone, today))
       : null
     const pending = await pendingNowIn(tx, storeId, now)
-    const waiting: WaitingElsewhere = { chats: await waitingChats(tx, storeId) }
+    const waiting: WaitingElsewhere = {
+      chats: await waitingChats(tx, storeId),
+      argos: await argosToDoIn(tx, storeId, seat, now),
+    }
     return {
       /** El día de hoy en la tienda: con él se dice «hoy», «mañana» o «ayer». */
       today,

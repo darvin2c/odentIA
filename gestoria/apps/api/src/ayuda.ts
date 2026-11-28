@@ -551,8 +551,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Qué pasa si una clienta dice que no quiere promociones?",
         a: [
           "En su ficha, «Cuándo se le puede escribir» dice lo último que ella contestó sobre las «Promociones»: «Acepta», «Pidió que no le escriban» o «Sin permiso todavía». Sofi se lo pregunta en su primera compra y anota lo que ella responde, con sus palabras.",
-          "Si en el chat pide que no le escriban más, Sofi lo anota en ese momento y desde entonces no se le escriben promociones. Lo de sus pedidos, como el pago y la entrega, sigue igual.",
-          "Nadie del equipo puede decir por ella que sí: solo cambia si ella lo vuelve a escribir.",
+          "Si en el chat pide que no le escriban más, Sofi lo anota en ese momento y desde entonces no se le escriben promociones: Argos no le encarga ninguna campaña, y la que estaba en curso se cierra. Lo de sus pedidos, como el pago y la entrega, sigue igual.",
+          "A quien todavía no aceptó tampoco se le escribe ninguna promoción; solo el recordatorio de su carrito sin pagar, que es un aviso de su pedido. Nadie del equipo puede decir por ella que sí: solo cambia si ella lo vuelve a escribir.",
         ],
         needs: "ventas.atender",
         screen: "clientes",
@@ -779,6 +779,53 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
     ],
   },
 ]
+
+/**
+ * Las preguntas de la pantalla de Argos (sus campañas), que espera su pantalla: lo que va entre «»
+ * es lo que dirá. Entran a `HELP_GUIDE` (y su pantalla a `HELP_SCREENS`) en el mismo cambio que la
+ * pantalla; hasta entonces no se sugieren ni viajan a Ariadna, porque la guía dice solo lo que hay.
+ */
+export const ARGOS_HELP_WAITING: HelpGroup = {
+  id: "argos",
+  title: "Argos",
+  faqs: [
+    {
+      id: "argos-que-manda",
+      q: "¿Cómo decido qué manda Argos?",
+      a: [
+        "No hace falta decidir cada mensaje: Argos elige solo a quién escribirle y por qué, con cuentas fijas sobre las compras de cada clienta, y se lo encarga a Sofi, que le escribe con su nombre y su talla, conversa y vende. La clienta habla con Sofi.",
+        "En Argos, «Lo que hará» muestra cada campaña con a cuántas clientas va, el mensaje de ejemplo y quiénes quedan fuera y por qué; «Lo que hizo», lo que ya quedó escrito, y «Campañas», cómo le fue a cada una.",
+        "Cada campaña «Sale solo» de entrada. Si quieres verla antes, elige «Pedirme permiso» y espera tu sí; tu sí no pasa el presupuesto: si ya no alcanza, espera otro sí. Para que no salga, «Pausar». También puedes quitar a una clienta de un encargo antes de que se escriba.",
+        "En «Reglas» pones cuántos mensajes recibe cada clienta por semana y por mes (de entrada, 1 y 4, sumando todas las campañas; los avisos de sus pedidos, como el recordatorio de su carrito sin pagar, no cuentan), el horario en que Sofi escribe y el presupuesto de Meta del mes. Si una clienta entra en dos campañas, va la primera de la lista. A una clienta no se le ofrece lo mismo en dos campañas dentro de 14 días.",
+      ],
+      needs: "argos.decidir",
+      screen: "reportes",
+    },
+    {
+      id: "argos-cuanto-cuesta",
+      q: "¿Cuánto cuesta lo que manda Argos?",
+      a: [
+        "Meta le cobra a la tienda cada mensaje que entrega por WhatsApp; gestorIA no cobra estos mensajes. En Perú, S/ 0,2339 por promoción y S/ 0,0998 por el recordatorio del carrito, que es un aviso de su pedido. Si ella te escribió en las últimas 24 horas, el mensaje va como respuesta y no cuesta.",
+        "Argos lleva la cuenta del mes contra el presupuesto de «Reglas» (de entrada, S/ 30): lo usado es lo que ya salió más lo «Reservado», que es lo escrito que espera salir. Si vence sin salir, su reserva se libera. Lo que pasa del presupuesto espera tu sí, y lo que no tiene tarifa de Meta también; lo que no cuesta sigue saliendo. En «Lo que hará» ves cuánto costaría cada campaña antes de que salga y en «Campañas», lo vendido frente a lo que costó.",
+        "Mientras WhatsApp no esté conectado, los mensajes quedan escritos en su conversación, sin salir: no cuestan nada, pero lo que costarían queda «Reservado» hasta que salgan o venzan.",
+      ],
+      needs: "reportes.ver",
+      screen: "reportes",
+    },
+  ],
+}
+
+/** Los textos que dirá la pantalla de Argos: lo que la guía que espera pone entre «». */
+export const ARGOS_SCREEN_WORDS = [
+  "Lo que hizo",
+  "Lo que hará",
+  "Campañas",
+  "Reglas",
+  "Pausar",
+  "Pedirme permiso",
+  "Sale solo",
+  "Reservado",
+] as const
 
 /** Los roles del equipo, en el orden en que se nombran. Soporte no es del equipo: no se nombra. */
 const TEAM_ROLES = ["owner", "admin", "sales"] as const
