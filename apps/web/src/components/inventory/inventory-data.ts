@@ -26,6 +26,8 @@ export type Lot = { code: string; expires: string; quantity: number }
 export type Journey = {
   title: string
   lead: string
+  /** La sede del ejemplo. */
+  sede: string
   /** Los cinco pasos de la barra. */
   steps: [string, string, string, string, string]
   desk: {
@@ -63,11 +65,9 @@ export type InventoryContent = {
   stock: { sede: string; before: StockRow; after: StockRow; rows: StockRow[]; note: string }
   stats: Array<[string, string]>
   journey: Journey
-  featuresTitle: string
   features: Feature[]
   roles: { title: string; list: Array<{ who: string; what: string }> }
   argos: { text: string; asks: string[] }
-  close: string
 }
 
 export const HERO_CHIPS = [
@@ -255,7 +255,6 @@ const careDesk = {
   doneNote: "«Corregir» si fueron más: lo firmado no cambia.",
   shortAsk: "¿Y si se acaba en plena atención?",
 }
-const CARE_CLOSE = "Tu inventario, sin cuaderno ni Excel."
 const CARE_NOTE = "Se mueve sola: un material baja al firmar y el estado cambia."
 const ORDER_NUMBER = "OC-0015"
 const SUPPLIER = "Distribuidora Luna"
@@ -298,6 +297,7 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
     journey: {
       title: "De la limpieza de Ana a la caja de guantes pagada, sin cuaderno.",
       lead: "Firma la atención, mira cómo baja el stock del lote que vence primero, pide lo que falta, recíbelo con su lote y págalo.",
+      sede: "Miraflores",
       steps: CARE_STEPS,
       desk: {
         ...careDesk,
@@ -335,11 +335,9 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
         "Pagado. Cuenta como gasto de Materiales y el proveedor queda al día.",
       ],
     },
-    featuresTitle: "Doce cosas que hace tu inventario, con sus nombres de verdad.",
     features: careFeatures("tres sellantes descuentan tres veces", "GUA-NIT"),
     roles: careRoles("Odontólogos"),
     argos: { text: CARE_ARGOS, asks: CARE_ASKS },
-    close: CARE_CLOSE,
   },
   medical: {
     hero: { title: "Inventario médico por lotes y por sede,", ...CARE_HERO },
@@ -378,6 +376,7 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
     journey: {
       title: "De la inyección de Julia a la caja de jeringas pagada, sin cuaderno.",
       lead: "Firma la atención, mira cómo baja el stock del lote que vence primero, pide lo que falta, recíbelo con su lote y págalo.",
+      sede: "Miraflores",
       steps: CARE_STEPS,
       desk: {
         ...careDesk,
@@ -415,11 +414,9 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
         "Pagado. Cuenta como gasto de Materiales y el proveedor queda al día.",
       ],
     },
-    featuresTitle: "Doce cosas que hace tu inventario, con sus nombres de verdad.",
     features: careFeatures("dos nebulizaciones descuentan dos veces", "GUA-NIT"),
     roles: careRoles("Médicos"),
     argos: { text: CARE_ARGOS, asks: CARE_ASKS },
-    close: CARE_CLOSE,
   },
   optical: {
     hero: {
@@ -460,15 +457,11 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
       ],
       note: "Se mueve sola: una montura baja al venderla y el estado cambia.",
     },
-    stats: [
-      ["500", "productos de tu Excel de una sola vez"],
-      ["30 días", "antes de vencer, ya lo ves «Por vencer»"],
-      ["1 toque", "y tienes un borrador de compra por proveedor"],
-      ["0 cuadernos", "lo vendido sale solo del stock"],
-    ],
+    stats: [...CARE_STATS.slice(0, 3), ["0 cuadernos", "lo vendido sale solo del stock"]],
     journey: {
       title: "De la venta a Rosa a la compra de sus lentes de contacto pagada, sin cuaderno.",
       lead: "Cobra la venta, mira cómo baja el stock del lote que vence primero, pide lo que falta, recíbelo con su lote y págalo.",
+      sede: "Miraflores",
       steps: ["Vendes", "Te avisa", "Pides", "Llega", "Pagas"],
       desk: {
         label: "Tu mostrador",
@@ -510,7 +503,6 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
         "Pagado. Cuenta como gasto de Materiales y el proveedor queda al día.",
       ],
     },
-    featuresTitle: "Doce cosas que hace tu inventario, con sus nombres de verdad.",
     features: [
       {
         title: "Se descuenta al vender",
@@ -570,6 +562,5 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
       text: "Argos contesta con los datos de tu inventario: qué se acaba, qué usas más y qué no se vende.",
       asks: CARE_ASKS,
     },
-    close: "Tu inventario, sin cuaderno ni Excel.",
   },
 })

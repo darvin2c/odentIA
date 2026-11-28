@@ -14,7 +14,7 @@ import InventoryJourney from "./InventoryJourney"
 import StockRow from "./StockRow.astro"
 
 const page = PAGES.inventario
-const { hero, stock, stats, journey, featuresTitle, features, roles, argos, close } = INVENTORY
+const { hero, stock, stats, journey, features, roles, argos } = INVENTORY
 const cta = ctaOf(Astro.locals.pricing)
 const jsonLd = [
   breadcrumbJsonLd(Astro.site, [
@@ -77,22 +77,24 @@ const jsonLd = [
       <div class="wrap inv-col">
         <div class="inv-head">
           <span class="tag">[ Todo lo que hace ]</span>
-          <h2 class="h2 inv-h2" id="inv-all">{featuresTitle}</h2>
+          <h2 class="h2 inv-h2" id="inv-all">Doce cosas que hace tu inventario, con sus nombres de verdad.</h2>
         </div>
         {/* En el celular cada tarjeta se abre al tocarla; en la computadora van abiertas. */}
         <div class="inv-cards">
           {features.map((feature, index) => (
-            <details class="inv-card" open>
-              <summary>
+            <div class="inv-card">
+              <div class="inv-top">
                 <span class="inv-n">{String(index + 1).padStart(2, "0")}</span>
                 <h3>{feature.title}</h3>
-                <span class="inv-short">{feature.short}</span>
-                <span class="inv-plus" aria-hidden="true">+</span>
-              </summary>
-              <ul>
+                <p class="inv-short">{feature.short}</p>
+                <button class="inv-toggle" type="button" hidden aria-expanded="true" aria-controls={`inv-card-${index + 1}`} aria-label={feature.title}>
+                  <span aria-hidden="true">+</span>
+                </button>
+              </div>
+              <ul id={`inv-card-${index + 1}`}>
                 {feature.items.map((item) => <li>{item}</li>)}
               </ul>
-            </details>
+            </div>
           ))}
         </div>
       </div>
@@ -128,27 +130,28 @@ const jsonLd = [
       <Faq items={page.faq} title="Sobre el inventario." />
     </div>
 
-    <CtaBand title={close} />
+    <CtaBand title="Tu inventario, sin cuaderno ni Excel." />
   </div>
 </Base>
 
 <script>
-  // Las tarjetas llegan abiertas (así se leen sin JavaScript). En el celular se cierran y se abren al
-  // tocarlas; en la computadora quedan abiertas y su título no es un botón.
+  // Las tarjetas llegan abiertas (así se leen sin JavaScript). En el celular se cierran y cada una se
+  // abre tocando su encabezado; en la computadora van abiertas y no hay botón.
   const narrow = window.matchMedia("(max-width: 720px)")
-  const cards = [...document.querySelectorAll<HTMLDetailsElement>(".inv-card")]
-  const apply = () => {
-    for (const card of cards) {
-      card.open = !narrow.matches
-      const summary = card.querySelector("summary")
-      if (narrow.matches) summary?.removeAttribute("tabindex")
-      else summary?.setAttribute("tabindex", "-1")
-    }
+  const cards = [...document.querySelectorAll<HTMLElement>(".inv-card")]
+  const show = (card: HTMLElement, open: boolean) => {
+    card.classList.toggle("closed", !open)
+    card.querySelector(".inv-toggle")?.setAttribute("aria-expanded", String(open))
   }
-  for (const card of cards)
-    card.querySelector("summary")?.addEventListener("click", (event) => {
-      if (!narrow.matches) event.preventDefault()
-    })
+  const apply = () => {
+    for (const card of cards) show(card, !narrow.matches)
+  }
+  for (const card of cards) {
+    const button = card.querySelector<HTMLButtonElement>(".inv-toggle")
+    if (!button) continue
+    button.hidden = false
+    button.addEventListener("click", () => show(card, card.classList.contains("closed")))
+  }
   narrow.addEventListener("change", apply)
   apply()
 </script>
@@ -163,7 +166,7 @@ const jsonLd = [
   .inv-h1 .acc { color: var(--sky-2); }
   .inv-ctas { display: flex; flex-wrap: wrap; gap: 12px; }
   .inv-chips { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
-  .inv-chips li { font-size: 13px; color: var(--on-night-2); border: 1px solid rgba(143, 176, 184, .35); border-radius: 999px; padding: 6px 12px; }
+  .inv-chips li { font-size: 13px; color: var(--on-night-2); border: 1px solid color-mix(in srgb, var(--on-night-3) 35%, transparent); border-radius: 999px; padding: 6px 12px; }
 
   .inv-stock { background: var(--paper); color: var(--ink); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .inv-stock-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 16px; }
@@ -211,11 +214,10 @@ const jsonLd = [
 
   .inv-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .inv-card { background: var(--bg); border-radius: 18px; padding: 20px; min-width: 0; }
-  .inv-card summary { display: flex; flex-direction: column; gap: 8px; list-style: none; cursor: default; }
-  .inv-card summary::-webkit-details-marker { display: none; }
+  .inv-top { position: relative; display: flex; flex-direction: column; gap: 8px; }
   .inv-n { font-family: var(--agent-font); font-size: 11.5px; color: var(--teal); }
   .inv-card h3 { font-size: 18px; line-height: 1.2; }
-  .inv-short, .inv-plus { display: none; }
+  .inv-short, .inv-toggle { display: none; }
   .inv-card ul { margin: 10px 0 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
   .inv-card li::marker { color: var(--teal); }
 
@@ -229,7 +231,7 @@ const jsonLd = [
   .inv-roles dd { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
   .inv-argos { background: var(--night); color: #fff; }
   .inv-argos ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
-  .inv-argos li { background: #13404d; border-radius: 14px 14px 4px 14px; padding: 10px 14px; font-size: 15px; }
+  .inv-argos li { background: color-mix(in srgb, var(--sky-2) 18%, var(--night)); border-radius: 14px 14px 4px 14px; padding: 10px 14px; font-size: 15px; }
   .inv-argos p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--on-night-2); }
   .inv-argos a { align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; color: var(--sky-2); font-weight: 700; }
 
@@ -255,12 +257,15 @@ const jsonLd = [
     .inv-col { gap: 24px; }
     .inv-cards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .inv-card { padding: 0; border-radius: 14px; }
-    .inv-card summary { position: relative; padding: 14px 44px 14px 16px; gap: 2px; min-height: 44px; cursor: pointer; }
+    .inv-top { padding: 14px 44px 14px 16px; gap: 2px; min-height: 44px; }
     .inv-card h3 { font-size: 15.5px; }
     .inv-n { display: none; }
     .inv-short { display: block; font-size: 13px; line-height: 1.4; color: var(--muted); }
-    .inv-plus { display: block; position: absolute; right: 18px; top: 50%; translate: 0 -50%; color: var(--teal); font-weight: 800; font-size: 20px; }
-    .inv-card[open] .inv-plus { rotate: 45deg; }
+    /* El botón cubre el encabezado entero. */
+    .inv-toggle:not([hidden]) { display: flex; position: absolute; inset: 0; align-items: center; justify-content: flex-end; padding: 0 18px; border: 0; border-radius: 14px; background: transparent; color: var(--teal); font: 800 20px var(--font); cursor: pointer; }
+    .inv-toggle span { display: block; }
+    .inv-toggle[aria-expanded="true"] span { rotate: 45deg; }
+    .inv-card.closed ul { display: none; }
     .inv-card ul { margin: 0; padding: 0 16px 16px 34px; }
     .inv-roles, .inv-argos { padding: 20px; }
     .inv-roles dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }

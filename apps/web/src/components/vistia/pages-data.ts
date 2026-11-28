@@ -49,7 +49,6 @@ export const VISTIA_LINKS: Record<string, { label: string; text: string }> = {
   "/historia-clinica-electronica": { label: "Examen, receta e historia clínica", text: "El examen de la vista en pantalla, la receta de lentes y las pruebas del ojo." },
   "/pedidos-de-lentes": { label: "Pedidos de lentes", text: "Vendes con adelanto y sigues cada pedido hasta entregarlo." },
   "/caja-y-cobros": { label: "Caja y sedes", text: "Cobros, lo que vendes y el cierre de cada sede." },
-  "/inventario-para-opticas": { label: "Inventario", text: "Lotes, vencimientos y compras por sede." },
   "/portal-del-cliente": { label: "Su enlace y portal", text: "Tu cliente cambia su cita sin llamar y tiene sus documentos en su portal." },
   "/reportes": { label: "Reportes con Argos", text: "Lo que pasa en tu óptica, sin armar planillas." },
   "/buscador": { label: "Buscador", text: "Escribe un nombre o lo que buscas y llegas en un toque." },

@@ -65,7 +65,8 @@ export interface Alternative {
   with: string
   /** Por qué no alcanza, en una frase. */
   pitch: string
-  rows: { task: string; them: string; us: string }[]
+  /** `inventory`: la fila enlaza a la página del inventario. */
+  rows: { task: string; them: string; us: string; inventory?: true }[]
 }
 
 export interface MatrixRow {
@@ -190,7 +191,7 @@ export const ALTERNATIVES: Alternative[] = [
       { task: "Los mensajes", them: "Fuera del sistema, en el WhatsApp de un celular.", us: "Dentro, en la ficha de cada persona." },
       { task: "La agenda", them: "Alguien anota cada cita.", us: "Sofi agenda con el sí de la persona." },
       ...(HAS_CLIO ? [{ task: "La nota", them: "La escribes tú, al final del día.", us: "Dictas y Clío la prepara. Tú confirmas." }] : []),
-      { task: "El inventario", them: "Alguien anota lo que se usó y revisa qué falta.", us: INVENTORY_DOES },
+      { task: "El inventario", them: "Alguien anota lo que se usó y revisa qué falta.", us: INVENTORY_DOES, inventory: true },
       { task: "El seguimiento", them: "Un reporte que alguien tiene que leer.", us: ARGOS_BACK },
       { task: "Lo que pagas", them: "Una licencia por usuario o por sede.", us: "Por lo que hacen tus agentes, sin límite de usuarios." },
     ],
@@ -204,7 +205,7 @@ export const ALTERNATIVES: Alternative[] = [
     rows: [
       { task: "De noche", them: "El mensaje espera hasta mañana.", us: "Sofi responde y agenda a cualquier hora." },
       { task: "La agenda", them: "Un cuaderno, y alguien que se acuerde de avisar.", us: "Una agenda donde Argos recuerda las citas a quien aceptó sus avisos." },
-      { task: "El inventario", them: "Un cuaderno o un Excel que hay que contar y actualizar.", us: INVENTORY_DOES },
+      { task: "El inventario", them: "Un cuaderno o un Excel que hay que contar y actualizar.", us: INVENTORY_DOES, inventory: true },
       { task: "Los datos", them: "En el celular de quien atendió.", us: `En la ficha de ${WORDS.theClinic}, y cada rol ve solo lo suyo.` },
       { task: `Los ${P} que no volvieron`, them: "Se pierden.", us: ARGOS_BACK },
       { task: "Si cambias de recepcionista", them: "Se va con lo que sabía.", us: "Todo queda en la ficha." },

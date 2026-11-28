@@ -18,29 +18,36 @@
   gap: 6px;
 }
 .ij-steps li {
+  display: grid;
+  min-width: 0;
+}
+.ij-steps button {
   position: relative;
+  min-height: 44px;
+  padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 10px;
-  text-align: center;
-  font-size: 13.5px;
-  font-weight: 700;
+  font: 700 13.5px var(--font);
   background: var(--paper);
   color: var(--muted);
+  cursor: pointer;
   transition:
     background-color 0.3s,
     color 0.3s;
-  min-width: 0;
 }
-.ij-steps li.done,
-.ij-steps li.now {
+.ij-steps li.done button,
+.ij-steps li.now button {
   background: var(--teal);
   border-color: var(--teal);
   color: #fff;
 }
-.ij-steps li.now {
+.ij-steps li.now button {
   background: var(--night);
   border-color: var(--night);
+}
+/* Con la escena enganchada, la cabecera que vuelve al subir no tapa los pasos (salvo con el teclado). */
+html[data-ij-pinned] .site-head.pinned.shown:not(:focus-within) {
+  transform: translateY(-110%);
 }
 
 .ij-panels {
@@ -110,7 +117,8 @@
   background: var(--teal-soft);
 }
 .ij-btn:focus-visible,
-.ij-soft:focus-visible {
+.ij-soft:focus-visible,
+.ij-steps button:focus-visible {
   outline: 2px solid var(--teal);
   outline-offset: 2px;
 }
@@ -296,13 +304,6 @@
 .ij-balance .paid {
   color: #166534;
 }
-.ij-says {
-  margin: 0;
-  min-height: 1.5em;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.5;
-}
 .ij-foot {
   display: flex;
   flex-wrap: wrap;
@@ -311,6 +312,21 @@
   gap: 12px;
   /* El alto del botón final: al aparecer no empuja lo de abajo. */
   min-height: 52px;
+}
+.ij-talk {
+  flex: 1 1 360px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ij-says {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.ij-fine {
   font-size: 13px;
   color: var(--soft);
 }
@@ -328,38 +344,76 @@
   display: none;
 }
 
+/* Pantalla baja (un portátil con el texto grande, un celular chico): todo un poco más junto, para que
+   la escena entre entera y pueda engancharse al desplazamiento. */
+@media (max-height: 760px) {
+  .ij-in {
+    gap: 10px;
+  }
+  .ij-panel {
+    min-height: 410px;
+    padding: 14px 16px;
+    gap: 8px;
+  }
+  .ij-box {
+    padding: 10px;
+  }
+  .ij-home {
+    padding: 8px 12px;
+  }
+  .ij-lots {
+    gap: 6px;
+  }
+  .ij-lot {
+    padding: 5px 10px;
+  }
+  .ij-sub {
+    display: none;
+  }
+  .ij-btn {
+    min-height: 44px;
+  }
+}
+
 /* Según el ancho del recorrido: en tableta, la compra debajo de la consulta y el inventario. */
 @container (max-width: 960px) {
   .ij-panels {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* Su alto con el pedido ya armado: la escena mide lo mismo en todos los momentos. */
   .ij-buy {
     grid-column: 1 / -1;
-    min-height: 0;
+    min-height: 340px;
   }
 }
-/* Celular: un paso por pantalla. Se ve solo el panel del paso en que vas y la barra son rayas. */
+/* Celular: un paso por pantalla. Se ve solo el panel del paso en que vas y la barra son rayas, que se
+   tocan en 44 px de alto. */
 @container (max-width: 680px) {
   .ij-in {
-    gap: 14px;
+    gap: 10px;
   }
   .ij-steps {
-    display: flex;
+    margin-block: -12px;
   }
-  .ij-steps li {
-    flex: 1 1 0;
-    height: 6px;
+  .ij-steps button,
+  .ij-steps li.done button,
+  .ij-steps li.now button {
     padding: 0;
     border: 0;
+    background: transparent;
+  }
+  .ij-steps button::before {
+    content: "";
+    position: absolute;
+    inset: 19px 0;
     border-radius: 3px;
     background: var(--line);
-    overflow: hidden;
   }
-  .ij-steps li.done,
-  .ij-steps li.now {
+  .ij-steps li.done button::before,
+  .ij-steps li.now button::before {
     background: var(--teal);
   }
-  .ij-steps li > span {
+  .ij-steps button > span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -382,19 +436,37 @@
   .ij-later {
     display: none;
   }
+  .ij-panel,
+  .ij-buy {
+    min-height: 466px;
+  }
   .ij-panel {
-    padding: 16px;
+    padding: 14px 16px;
     border-radius: 18px;
   }
-  .ij-buy {
-    min-height: 480px;
+  .ij-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
   }
-  .ij-says {
-    min-height: 4.5em;
+  .ij-talk {
+    flex: none;
+    /* Lo que se anuncia ocupa hasta tres líneas: siempre el mismo alto. */
+    min-height: 6.5em;
   }
-  .ij-actions,
+  .ij-actions {
+    min-height: 52px;
+  }
   .ij-actions > * {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
+  }
+}
+@container (max-width: 680px) {
+  @media (max-height: 760px) {
+    .ij-panel,
+    .ij-buy {
+      min-height: 390px;
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -402,7 +474,7 @@
   .ij-lot.ij-new {
     animation: none;
   }
-  .ij-steps li {
+  .ij-steps button {
     transition: none;
   }
 }

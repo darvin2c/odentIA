@@ -121,7 +121,7 @@ const jsonLd = [
             <li>Ves lo que hace falta y lo que venció en cada sede, y «Pedir lo que falta» arma la compra.</li>
             <li>Compras, proveedores y pagos. Para empezar, «Pegar mi lista» desde tu Excel.</li>
           </ul>
-          <p class="more"><a href={inventoryHref}>Todo el inventario →</a></p>
+          <p class="more"><a class="bl-all" href={inventoryHref}>Todo el inventario →</a></p>
         </div>
       </div>
     </section>
@@ -162,6 +162,7 @@ const jsonLd = [
   .bl-lead { font-size: 18px; line-height: 1.55; color: var(--muted); }
   .bl-sum { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 17px; line-height: 1.5; color: var(--muted); }
   .bl-sum li::marker { color: var(--teal); }
+  .more .bl-all { display: inline-flex; align-items: center; min-height: 44px; }
   .faqwrap { background: var(--paper); }
   @media (max-width: 720px) {
     .bl-sec { padding: 64px 0; }
