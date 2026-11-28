@@ -285,10 +285,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   quién y cuándo (el disparador `return_case_steps` lo exige a nombre de quien lo da). Mientras está
   solicitado se evalúa con la política de hoy; al aprobar queda lo acordado (`terms`) y sale el pedido
   del cambio o de la devolución con `createExchangeIn` (`fromCase`): su viaje es el recojo, en un cambio
-  el mismo viaje que lleva lo nuevo. «Entregado» de ese pedido marca recibido el caso. La excepción
+  el mismo viaje que lleva lo nuevo. «Entregado» de ese pedido marca recibido el caso solo si es un
+  recojo; lo que trae a la tienda o manda por agencia se anota con «Ya llegó». Anular ese pedido deja
+  el caso «No se hizo» si todavía no volvió nada; si ya volvió, primero se revisa. La excepción
   fuera de la política la decide una persona con su motivo escrito (`…/decidir`).
 - El pedido del cambio muestra «Por recoger» (el viaje de una devolución, que no lleva nada) y
-  «Recogido» (ya volvió y falta revisar): salen del caso (`returnStageSql`/`returnStage` de
+  «Recogido» (ya volvió, ya se entregó lo nuevo y falta revisar): salen del caso (`returnStageSql`/`returnStage` de
   `pasos.ts`). No se empaca un viaje que solo recoge.
 - Revisar es siempre de una persona (`entregas`): lo que se puede vender entra como «devolución»; lo
   dañado y lo de garantía entran y salen en el mismo paso como «dañado» o «garantía con el

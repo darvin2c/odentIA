@@ -28,14 +28,14 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
   nombre de quien lo da) y sus fotos. Al aprobar sale el pedido del cambio o de la devolución de
   siempre (`createExchangeIn`): su viaje es el recojo, así Despachos y gestorIA (que asigna al
   repartidor de siempre) lo tratan como cualquier viaje. El pedido muestra «Por recoger» y «Recogido»,
-  que salen del caso.
+  que salen del caso. Anular ese pedido deja el caso «No se hizo» mientras no haya vuelto nada.
 - **Revisar es de una persona**: lo que se puede vender entra como «devolución»; lo dañado y lo de
   garantía entran y salen en el mismo paso como «dañado» o «garantía con el proveedor», con su motivo.
   El stock solo cambia con el kardex (ADR 0206).
 - **El dinero**: después de recibir y revisar (lo recomendado), o cuando la política diga, siempre una
   persona. Con Yape o Plin, «Ya lo devolví» (gestorIA no mueve ese dinero). Con la pasarela, ella lo
-  devuelve sola, fuera de la transacción y con una clave por caso; lo que no se sabe si salió queda
-  «en duda» y no se vuelve a pedir solo. **El saldo a favor** (`customer_credit`) se deja al revisar:
+  devuelve sola, fuera de la transacción y con una clave por intento; lo que no se sabe si salió (o
+  sigue en proceso) queda «en duda» y no se vuelve a pedir solo. **El saldo a favor** (`customer_credit`) se deja al revisar:
   en el pedido del cambio queda como lo devuelto, así el saldo único dice que ya no sobra nada; se
   descuenta solo en su próxima compra, como lo que vuelve de un cambio, y vence si la política lo dice.
   La base no deja usar más de lo que queda, uno vencido ni de otra clienta.

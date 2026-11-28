@@ -955,6 +955,8 @@ function casePathOf(
         ? "Lo trae a la tienda"
         : "Por recoger"
   const rejected = kase.state === "rechazado"
+  // Aprobado y después se anuló su pedido: la decisión fue sí, y no se hizo por la anulación.
+  const cancelled = rejected && kase.exchangeOrderId !== null
   const shipped = exchange && (exchange.state === "en_camino" || exchange.state === "entregado")
   const steps: CaseStepItem[] = [
     {
@@ -966,12 +968,12 @@ function casePathOf(
     },
     {
       step: "aprobado",
-      label: rejected ? "No se hizo" : "Aprobado",
+      label: rejected && !cancelled ? "No se hizo" : "Aprobado",
       status: kase.decidedAt ? "hecho" : "ahora",
       done: done(
         kase.decidedBy,
         kase.decidedAt,
-        kase.exception ? "Excepción a la política" : kase.decisionNote,
+        kase.exception ? "Excepción a la política" : cancelled ? null : kase.decisionNote,
       ),
       next: kase.decidedAt
         ? null
@@ -1060,7 +1062,15 @@ function casePathOf(
     return steps.map((s) =>
       s.step === "solicitado" || s.step === "aprobado"
         ? { ...s, status: "hecho" }
-        : { ...s, status: "no_llego", next: null },
+        : cancelled && s.step === "vuelve"
+          ? {
+              ...s,
+              label: "No se hizo: se anuló su pedido",
+              status: "hecho",
+              done: done(kase.closedBy, kase.closedAt),
+              next: null,
+            }
+          : { ...s, status: "no_llego", next: null },
     )
   // El paso de ahora es el primero que falta.
   const at = steps.findIndex((s) => s.status !== "hecho")
@@ -1166,7 +1176,9 @@ export async function approveCaseIn(
       evaluation.problems ?? {},
     )
   const check = evaluation.check
-  if (!check.inside && !input.exception)
+  // Lo que está dentro de la política no es una excepción, aunque llegue por «Decidir».
+  const exception = check.inside ? null : (input.exception ?? null)
+  if (!check.inside && !exception)
     throw new StoreError(
       409,
       "OUTSIDE_POLICY",
@@ -1190,7 +1202,7 @@ export async function approveCaseIn(
       state: "aprobado",
       decidedBy: actor,
       decidedAt: sql`now()`,
-      exception: Boolean(input.exception),
+      exception: exception !== null,
       decisionNote: input.exception ?? null,
       terms,
       pickupOn,
@@ -1208,7 +1220,7 @@ export async function approveCaseIn(
     now,
   )
   await logStep(tx, kase, actor, "aprobado", {
-    ...(input.exception ? { excepcion: input.exception } : {}),
+    ...(exception ? { excepcion: exception } : {}),
     pedido: exchange.number,
   })
   await tellCustomer(
@@ -1216,7 +1228,7 @@ export async function approveCaseIn(
     original,
     actor,
     (n, currency) =>
-      `${input.exception ? `Buenas noticias, ${n}: la tienda hizo una excepción con tu ${kase.kind === "cambio" ? "cambio" : "devolución"}.` : `Listo, ${n}: tu ${kase.kind === "cambio" ? "cambio está aprobado" : "devolución está aprobada"}.`} ${approvedWords(kase.way, kase.kind, pickupOn, check, currency)}`,
+      `${exception ? `Buenas noticias, ${n}: la tienda hizo una excepción con tu ${kase.kind === "cambio" ? "cambio" : "devolución"}.` : `Listo, ${n}: tu ${kase.kind === "cambio" ? "cambio está aprobado" : "devolución está aprobada"}.`} ${approvedWords(kase.way, kase.kind, pickupOn, check, currency)}`,
   )
   return { exchangeId: exchange.id, number: exchange.number }
 }
@@ -1407,7 +1419,7 @@ export async function openAgentExchangesIn(ownerDb: Db, now = new Date()): Promi
           now,
         }).catch(() => null)
         const check = kase.terms as PolicyCheck | null
-        if (!result?.ok || !check) {
+        const backToPerson = async () => {
           await tx
             .update(returnCase)
             .set({
@@ -1423,17 +1435,26 @@ export async function openAgentExchangesIn(ownerDb: Db, now = new Date()): Promi
           })
           return false
         }
+        if (!result?.ok || !check) return backToPerson()
+        const priced = result.priced
         const pickupOn = kase.pickupOn && kase.pickupOn >= today ? kase.pickupOn : null
-        const exchange = await openExchangeIn(
-          tx,
-          row.storeId,
-          GESTORIA_ACTOR,
-          { ...kase, pickupOn },
-          original,
-          result.priced,
-          check,
-          now,
-        )
+        // Lo que falle al armarlo (sin una forma de entrega encendida, sin stock) se deshace solo
+        // (un punto de guardado) y el caso vuelve a una persona, en vez de quedar aprobado sin pedido.
+        const exchange = await raw
+          .transaction((inner) =>
+            openExchangeIn(
+              inner as unknown as Db,
+              row.storeId,
+              GESTORIA_ACTOR,
+              { ...kase, pickupOn },
+              original,
+              priced,
+              check,
+              now,
+            ),
+          )
+          .catch(() => null)
+        if (!exchange) return backToPerson()
         await logStep(tx, kase, GESTORIA_ACTOR, "armado", { pedido: exchange.number })
         await tellCustomer(
           tx,
@@ -1533,6 +1554,39 @@ export async function arrivedIn(
 }
 
 /** El caso del pedido de un cambio o una devolución, si lo tiene (los de antes no tienen). */
+/**
+ * Al anular el pedido de un cambio o de una devolución: si todavía no volvió nada, el caso queda «No
+ * se hizo» (y lo que iba a volver puede volver en otro caso). Si ya volvió, no se anula: primero se
+ * revisa lo que llegó, que todavía no entró al stock.
+ */
+export async function cancelCaseOfExchangeIn(
+  tx: Db,
+  exchange: Pick<OrderRow, "id" | "number">,
+  actor: string,
+  reason: string,
+) {
+  const kase = await caseOfExchangeIn(tx, exchange.id)
+  if (!kase || kase.state === "cerrado" || kase.state === "rechazado") return
+  if (kase.state !== "aprobado")
+    throw new StoreError(
+      409,
+      "CASE_STATE",
+      `Lo que vuelve con el pedido ${pad(exchange.number)} ya llegó: revísalo en su caso antes de anularlo.`,
+    )
+  await tx
+    .update(returnCase)
+    .set({
+      state: "rechazado",
+      // «No se hizo» lleva su motivo escrito: el de la excepción, o el de la anulación.
+      decisionNote: kase.decisionNote ?? reason.trim().slice(0, 300),
+      closedBy: actor,
+      closedAt: sql`now()`,
+      updatedAt: new Date(),
+    })
+    .where(eq(returnCase.id, kase.id))
+  await logStep(tx, kase, actor, "anulado", { motivo: reason })
+}
+
 export async function caseOfExchangeIn(tx: Db, exchangeId: string): Promise<CaseRow | null> {
   const [row] = await tx
     .select()

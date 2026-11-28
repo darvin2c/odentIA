@@ -121,7 +121,8 @@ export function returnStageSql(o: string): SQL {
   const a = sql.raw(o)
   // Solo un pedido de cambio o devolución tiene caso: los demás no pagan la consulta.
   return sql`(case when ${a}.exchange_of_id is not null then (select case
-      when c.state = 'recibido' then 'recogido'
+      when c.state = 'recibido' and (${a}.state = 'entregado' or c.kind = 'devolucion')
+        and ${a}.state <> 'anulado' then 'recogido'
       when c.state = 'aprobado' and c.kind = 'devolucion'
         and ${a}.state in ('por_salir', 'en_camino') then 'por_recoger'
     end
@@ -130,13 +131,19 @@ export function returnStageSql(o: string): SQL {
 
 /**
  * La gemela de `returnStageSql` para un pedido con el caso que lo armó: «Recogido» si lo que volvió
- * espera su revisión; «Por recoger» si es el viaje de una devolución (no lleva nada, solo recoge).
+ * espera su revisión y el pedido ya se entregó (en un cambio, lo nuevo todavía sale si no); «Por
+ * recoger» si es el viaje de una devolución (no lleva nada, solo recoge).
  */
 export function returnStageOf(
   kase: { state: string; kind: "cambio" | "devolucion" } | null,
   orderState: OrderState,
 ): StepFacts["returnStage"] {
-  if (kase?.state === "recibido") return "recogido"
+  if (
+    kase?.state === "recibido" &&
+    orderState !== "anulado" &&
+    (orderState === "entregado" || kase.kind === "devolucion")
+  )
+    return "recogido"
   if (
     kase?.state === "aprobado" &&
     kase.kind === "devolucion" &&

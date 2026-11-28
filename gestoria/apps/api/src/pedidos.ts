@@ -91,7 +91,7 @@ import { openSecret } from "./secretos.js"
 import { availableOf, HOLD_MS, heldIn, holdUntil } from "./separar.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
 import { inStore, StoreError } from "./tiendas.js"
-import { arrivedIn, caseOfExchangeIn, casesOfOrderIn } from "./vueltas.js"
+import { arrivedIn, cancelCaseOfExchangeIn, caseOfExchangeIn, casesOfOrderIn } from "./vueltas.js"
 
 /**
  * Los pedidos de una tienda (paso B4 del lienzo B, tableros 2, 5 y 14): armarlos, cobrarlos y
@@ -2193,20 +2193,15 @@ async function takeBack(
   // Con la política de la tienda (`vueltas.ts`): en el mismo viaje, el repartidor recogió lo que
   // vuelve. Entra al stock cuando una persona lo revisa, no al llegar.
   const kase = await caseOfExchangeIn(tx, order.id)
+  // El viaje de una devolución solo recoge: el caso ya le avisó a la clienta.
+  if (kase && kase.way !== "recojo") return { names: [], pickupOnly: kase.kind === "devolucion" }
   if (kase) {
     const back = await tx
       .select()
       .from(saleOrderReturn)
       .where(eq(saleOrderReturn.orderId, order.id))
       .orderBy(asc(saleOrderReturn.position))
-    await arrivedIn(
-      tx,
-      kase,
-      order,
-      actor,
-      kase.way === "recojo" ? "Lo recogió al entregar, en el mismo viaje" : null,
-    )
-    // El viaje de una devolución solo recoge: el caso ya le avisó a la clienta.
+    await arrivedIn(tx, kase, order, actor, "Lo recogió al entregar, en el mismo viaje")
     return { names: back.map(lineName), pickupOnly: kase.kind === "devolucion" }
   }
   const back = await tx
@@ -3050,6 +3045,7 @@ export async function cancelOrderIn(
       "FORBIDDEN",
       "Un pedido que ya tiene un pago lo anula quien confirma pagos",
     )
+  if (order.exchangeOfId) await cancelCaseOfExchangeIn(tx, order, actorUserId, reason)
   const returned = await cancelSale(tx, storeId, actorUserId, stockReference(order.number))
   await setState(tx, order, "anulado", { cancelReason: reason })
   const { currency } = await storeRow(tx, storeId)

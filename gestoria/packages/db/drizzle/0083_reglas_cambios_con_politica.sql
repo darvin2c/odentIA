@@ -78,12 +78,17 @@ BEGIN
     RAISE EXCEPTION 'un paso dado no se reescribe' USING ERRCODE = '42501';
   END IF;
   -- Sofi (ADR 0234 y decisión 17 del lienzo de Pedidos): abre el caso desde su conversación y lo
-  -- completa mientras está solicitado; lo aprueba sola solo sin excepción y con la casilla de
-  -- Configuración › Sofi desmarcada; suma al tema los mensajes de la clienta. Nunca recibe, revisa,
-  -- cierra, devuelve dinero, programa el recojo ni enlaza el pedido del cambio.
+  -- completa mientras está solicitado (también el día que propone); lo aprueba sola solo sin
+  -- excepción y con la casilla de Configuración › Sofi desmarcada; suma al tema los mensajes de la
+  -- clienta. Nunca recibe, revisa, cierra, devuelve dinero, asigna el repartidor ni enlaza el pedido
+  -- del cambio.
   IF app_is_agent() THEN
     IF TG_OP = 'INSERT' THEN
-      IF NEW.state <> 'solicitado' OR NEW.conversation_id IS NULL THEN
+      IF NEW.state <> 'solicitado' OR NEW.conversation_id IS NULL
+        OR NEW.exchange_order_id IS NOT NULL OR NEW.decided_at IS NOT NULL
+        OR NEW.received_at IS NOT NULL OR NEW.reviewed_at IS NOT NULL OR NEW.closed_at IS NOT NULL
+        OR NEW.refund_attempt IS NOT NULL OR NEW.exception OR NEW.decision_note IS NOT NULL
+        OR NEW.courier_id IS NOT NULL OR NEW.slot_start IS NOT NULL OR NEW.slot_end IS NOT NULL THEN
         RAISE EXCEPTION 'el agente solo abre un caso desde su conversación' USING ERRCODE = '42501';
       END IF;
       RETURN NEW;
@@ -95,7 +100,6 @@ BEGIN
       OR NEW.refund_attempt IS DISTINCT FROM was.refund_attempt
       OR NEW.exception IS DISTINCT FROM was.exception
       OR NEW.decision_note IS DISTINCT FROM was.decision_note
-      OR NEW.pickup_on IS DISTINCT FROM was.pickup_on
       OR NEW.courier_id IS DISTINCT FROM was.courier_id
       OR NEW.slot_start IS DISTINCT FROM was.slot_start
       OR NEW.slot_end IS DISTINCT FROM was.slot_end THEN
@@ -105,7 +109,7 @@ BEGIN
       NEW.state IS DISTINCT FROM was.state OR NEW.returns IS DISTINCT FROM was.returns
       OR NEW.takes IS DISTINCT FROM was.takes OR NEW.way IS DISTINCT FROM was.way
       OR NEW.wants IS DISTINCT FROM was.wants OR NEW.terms IS DISTINCT FROM was.terms
-      OR NEW.motive IS DISTINCT FROM was.motive) THEN
+      OR NEW.motive IS DISTINCT FROM was.motive OR NEW.pickup_on IS DISTINCT FROM was.pickup_on) THEN
       RAISE EXCEPTION 'el agente no cambia un caso ya decidido' USING ERRCODE = '42501';
     END IF;
     IF was.state = 'solicitado' AND NEW.state <> 'solicitado' AND (

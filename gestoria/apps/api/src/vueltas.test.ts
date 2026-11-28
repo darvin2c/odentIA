@@ -20,6 +20,7 @@ import {
   stockMovement,
   store,
   storeAgent,
+  storeDeliveryMethod,
   storeMember,
   storePaymentLink,
 } from "@gestoria/db"
@@ -822,6 +823,88 @@ describe("devolver el dinero (dinero)", () => {
   })
 })
 
+describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
+  it("«Entregado» no da por recibido lo que trae a la tienda: eso es «Ya llegó», y el cambio sigue en preparación", async () => {
+    const original = await delivered([{ variantId: ids.z37, quantity: 1 }], {
+      customerName: "Lorena Paz",
+    })
+    const kase = (
+      await ask(original.id, {
+        way: "tienda",
+        returns: [{ variantId: ids.z37, quantity: 1 }],
+        takes: [{ variantId: ids.z38, quantity: 1 }],
+      })
+    ).json.case as Json
+    const approved = (await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})).json
+      .case as Json
+    // Dejó la 37 en la tienda antes de llevarse la 38: el pedido del cambio sigue en su paso.
+    await call("lucia", "POST", `${base}/vueltas/${kase.id}/recibido`, {})
+    expect((await orderOf(approved.exchange.id)).step).not.toBe("recogido")
+    // Al entregar la 38, el caso no se recibe dos veces y el pedido queda «Recogido» (por revisar).
+    const delivering = await call(
+      "lucia",
+      "POST",
+      `${base}/pedidos/${approved.exchange.id}/entregado`,
+      {},
+    )
+    expect(delivering.status).toBe(200)
+    expect((await caseOf(kase.id)).state).toBe("recibido")
+    expect((await orderOf(approved.exchange.id)).step).toBe("recogido")
+
+    // Otro por tienda: entregar lo nuevo antes de que llegue lo otro no lo da por recibido.
+    const second = await delivered([{ variantId: ids.z39, quantity: 1 }], {
+      customerName: "Lorena Paz",
+    })
+    const other = (
+      await ask(second.id, {
+        way: "tienda",
+        returns: [{ variantId: ids.z39, quantity: 1 }],
+        takes: [{ variantId: ids.z38, quantity: 1 }],
+      })
+    ).json.case as Json
+    const ok = (await call("lucia", "POST", `${base}/vueltas/${other.id}/aprobar`, {})).json
+      .case as Json
+    await call("lucia", "POST", `${base}/pedidos/${ok.exchange.id}/entregado`, {})
+    expect(await caseOf(other.id)).toMatchObject({ state: "aprobado", toDo: { kind: "recibir" } })
+  })
+
+  it("anular el pedido del cambio deja el caso «No se hizo» y lo que iba a volver puede volver en otro; si ya volvió, no se anula", async () => {
+    const original = await delivered([{ variantId: ids.z38, quantity: 1 }], {
+      customerName: "Mónica Luna",
+    })
+    const asking = {
+      returns: [{ variantId: ids.z38, quantity: 1 }],
+      takes: [{ variantId: ids.z39, quantity: 1 }],
+    }
+    const kase = (await ask(original.id, asking)).json.case as Json
+    const approved = (await call("lucia", "POST", `${base}/vueltas/${kase.id}/aprobar`, {})).json
+      .case as Json
+    const cancelled = await call("rosa", "POST", `${base}/pedidos/${approved.exchange.id}/anular`, {
+      reason: "La clienta ya no quiere el cambio",
+    })
+    expect(cancelled.status).toBe(200)
+    const after = await caseOf(kase.id)
+    expect(after).toMatchObject({ state: "rechazado", stage: "No se hizo", toDo: null })
+    expect(after.path.find((s: Json) => s.step === "aprobado").label).toBe("Aprobado")
+    // Lo que iba a volver puede volver en otro caso.
+    const again = await ask(original.id, asking)
+    expect(again.status).toBe(201)
+    const approvedAgain = (
+      await call("lucia", "POST", `${base}/vueltas/${again.json.case.id}/aprobar`, {})
+    ).json.case as Json
+    // Ya volvió: no se anula sin revisarlo.
+    await call("lucia", "POST", `${base}/pedidos/${approvedAgain.exchange.id}/entregado`, {})
+    const blocked = await call(
+      "rosa",
+      "POST",
+      `${base}/pedidos/${approvedAgain.exchange.id}/anular`,
+      { reason: "Error" },
+    )
+    expect([409, 400]).toContain(blocked.status)
+    expect((await caseOf(again.json.case.id)).state).toBe("recibido")
+  })
+})
+
 describe("lo que la base le niega a Sofi", () => {
   let conversationId = ""
   let caseId = ""
@@ -942,6 +1025,44 @@ describe("lo que la base le niega a Sofi", () => {
     expect(await openAgentExchangesIn(db.ownerDb)).toBe(0)
     const [opened] = await db.ownerDb.select().from(returnCase).where(eq(returnCase.id, kase.id))
     expect(opened!.exchangeOrderId).toBeTruthy()
+    // Si no se puede armar (sin una forma de entrega encendida), vuelve a una persona: no queda
+    // aprobado sin pedido.
+    const third = await delivered([{ variantId: ids.z37, quantity: 1 }], {
+      customerName: "Kiara Soto",
+    })
+    await db.ownerDb.update(saleOrder).set({ conversationId }).where(eq(saleOrder.id, third.id))
+    const stuck = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx: Db) =>
+      requestCaseIn(tx, storeId, SOFI_ACTOR, third.id, sofiAsk(ids.z37, ids.z39), {
+        conversationId,
+      }),
+    )
+    expect(
+      await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) => agentApproveIn(tx, storeId, stuck.id)),
+    ).toBe(true)
+    await db.ownerDb
+      .update(storeDeliveryMethod)
+      .set({ isActive: false })
+      .where(eq(storeDeliveryMethod.storeId, storeId))
+    expect(await openAgentExchangesIn(db.ownerDb)).toBe(0)
+    await db.ownerDb
+      .update(storeDeliveryMethod)
+      .set({ isActive: true })
+      .where(eq(storeDeliveryMethod.storeId, storeId))
+    const [back] = await db.ownerDb.select().from(returnCase).where(eq(returnCase.id, stuck.id))
+    expect(back).toMatchObject({ state: "solicitado", decidedBy: null, exchangeOrderId: null })
+    // Sofi completa su caso mientras espera, también el día que propone.
+    const later = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)
+    const moved = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx: Db) =>
+      requestCaseIn(
+        tx,
+        storeId,
+        SOFI_ACTOR,
+        third.id,
+        { ...sofiAsk(ids.z37, ids.z39), pickupOn: later },
+        { conversationId },
+      ),
+    )
+    expect(moved).toMatchObject({ id: stuck.id, pickupOn: later })
     // Una devolución no la aprueba sola, aunque la casilla esté desmarcada.
     const other = await delivered([{ variantId: ids.z39, quantity: 1 }], {
       customerName: "Kiara Soto",

@@ -166,7 +166,11 @@ function PolicyForm({ screen }: { screen: PolicyScreen }) {
         <field.SelectField
           label={label}
           description={description}
-          options={withCurrent(options, String(field.state.value), `${field.state.value} días`)}
+          options={
+            name === "exchangeDays" || name === "refundDays" || name === "faultDays"
+              ? withCurrent(options, String(field.state.value), `${field.state.value} días`)
+              : options
+          }
         />
       )}
     </form.AppField>
