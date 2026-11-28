@@ -100,7 +100,7 @@ function Pack({ order }: { order: OrderDetail }) {
         action: {
           label: "Deshacer",
           onClick: () =>
-            undo.mutate({ path: "empacado/deshacer", done: "Deshecho: vuelve a «Preparando»" }),
+            undo.mutate({ path: "packed/undo", done: "Deshecho: vuelve a «Preparando»" }),
         },
       },
     )
@@ -161,7 +161,7 @@ function Pack({ order }: { order: OrderDetail }) {
           className="basis-40 grow-[2]"
           disabled={pack.isPending}
           aria-busy={pack.isPending}
-          onClick={() => pack.mutate({ path: "empacado" })}
+          onClick={() => pack.mutate({ path: "packed" })}
         >
           {handedTo(order)}
         </Button>
@@ -205,7 +205,7 @@ function Cancel({ order }: { order: OrderDetail }) {
     validators: { onSubmit: reasonSchema },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: "anular",
+        path: "cancel",
         body: { reason: value.reason.trim() },
         done: `Pedido ${order.number} anulado`,
       })
@@ -252,7 +252,7 @@ function Undo({ order, paymentId }: { order: OrderDetail; paymentId?: string }) 
     validators: { onSubmit: reasonSchema },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: `pagos/${paymentId}/deshacer`,
+        path: `payments/${paymentId}/undo`,
         body: { reason: value.reason.trim() },
         done: "Confirmación deshecha: el pago queda por confirmar",
       })
@@ -309,7 +309,7 @@ function useMethodsFor(order: OrderDetail, collection: PaymentMethod["collection
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
       api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
+        `/api/stores/${store.id}/payments-and-delivery`,
       ),
   })
   const methods = (lists.data?.payments ?? []).filter(
@@ -360,7 +360,7 @@ function Receipt({ order }: { order: OrderDetail }) {
       if (methodId) data.set("methodId", methodId)
       if (value.file) data.set("captura", await shrinkPhoto(value.file), "captura")
       const saved = await save.mutateAsync({
-        path: "comprobante",
+        path: "receipt",
         form: data,
         done: "Captura anotada: queda por confirmar",
       })
@@ -491,7 +491,7 @@ function PaymentLink({ order }: { order: OrderDetail }) {
   const queryClient = useQueryClient()
   const link = useMutation({
     mutationFn: () =>
-      api<{ url: string }>(`/api/tiendas/${store.id}/pedidos/${order.id}/link`, { method: "POST" }),
+      api<{ url: string }>(`/api/stores/${store.id}/orders/${order.id}/link`, { method: "POST" }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["pedido", store.id, order.id] })
     },

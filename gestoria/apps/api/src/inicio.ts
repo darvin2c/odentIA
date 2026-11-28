@@ -10,6 +10,7 @@ import {
   stockRequest,
 } from "@gestoria/db"
 import { and, asc, count, eq, isNull, ne, sql } from "drizzle-orm"
+import { type ArgosToDo, argosToDoIn } from "./argos-vista.js"
 import { cashToReceiveIn } from "./caja.js"
 import { similarIn } from "./clientes.js"
 import type { Person } from "./cuenta.js"
@@ -18,6 +19,7 @@ import { startOfDay, storeClockIn } from "./hora.js"
 import { missedSql, preparedKeySql, stepSql } from "./pasos.js"
 import { pad, paidWithoutStockIn, slotOf } from "./pedidos.js"
 import { can, type StoreSeat } from "./permisos.js"
+import { type QuestionLine, questionLinesIn } from "./preguntas.js"
 import { setupIn } from "./primeros-pasos.js"
 import { slotLabel } from "./repartidores.js"
 import { collectedSinceIn, pendingNowIn } from "./sofi/reportes.js"
@@ -137,6 +139,12 @@ export type ToDoItem =
       slot: string | null
       deliverOn: string | null
     }
+  /**
+   * Lo que Sofi no supo de un producto y una clienta espera (tablero 12): «Responder». Varias
+   * iguales del mismo producto son una línea («3 clientas»). Lo que Ventas propuso guardar, para
+   * quien cambia la ficha: «Revisar y guardar».
+   */
+  | ({ kind: "pregunta"; when: "hoy" } & QuestionLine)
   /** Se acabó y alguien lo pidió: cuando entre, Sofi le avisa sola. «Registrar una entrada». */
   | {
       kind: "reponer"
@@ -148,11 +156,15 @@ export type ToDoItem =
     }
 
 /**
- * Lo que espera de otras pantallas, que todavía no existen: no se dibuja hasta que lleguen.
- * - `chats`: las conversaciones que esperan a una persona («Abrir Bandeja», con la Bandeja).
+ * Lo que viene de otras pantallas.
+ * - `chats`: las conversaciones que esperan a una persona («Abrir Bandeja»); la Bandeja todavía no
+ *   existe, así que no se dibuja hasta que llegue.
+ * - `argos`: «N campañas esperan tu sí» y «El presupuesto de Meta llegó a su tope» («Abrir
+ *   Argos»), solo para quien decide (`argos.decidir`); null para los demás.
  */
 export interface WaitingElsewhere {
   chats: { conversationId: string; customer: string | null; reason: string | null; at: Date }[]
+  argos: ArgosToDo | null
 }
 
 interface PackRow extends Record<string, unknown> {
@@ -411,6 +423,8 @@ export async function toDoIn(
       items.push({ kind: "misma", when: "hoy", ...similar.first, more: similar.count - 1 })
     for (const o of await paidWithoutStockIn(tx, storeId))
       items.push({ kind: "stock", when: "hoy", ...o })
+    for (const line of await questionLinesIn(tx, storeId, can(seat, "configuracion")))
+      items.push({ kind: "pregunta", when: "hoy", ...line })
   }
   if (can(seat, "configuracion") && only === null) items.push(...(await toRestock(tx, storeId)))
   return items
@@ -469,7 +483,10 @@ export async function storeHome(appDb: Db, person: Person, storeId: string, now 
       ? await collectedSinceIn(tx, storeId, startOfDay(timeZone, today))
       : null
     const pending = await pendingNowIn(tx, storeId, now)
-    const waiting: WaitingElsewhere = { chats: await waitingChats(tx, storeId) }
+    const waiting: WaitingElsewhere = {
+      chats: await waitingChats(tx, storeId),
+      argos: await argosToDoIn(tx, storeId, seat, now),
+    }
     return {
       /** El día de hoy en la tienda: con él se dice «hoy», «mañana» o «ayer». */
       today,

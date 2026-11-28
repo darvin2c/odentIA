@@ -1,5 +1,5 @@
 import { Badge, Button, cn } from "@odentia/ui"
-import { DetailSection } from "@odentia/ui-patterns"
+import { DetailSection, PageNotice } from "@odentia/ui-patterns"
 import { Link } from "@tanstack/react-router"
 import {
   Ban,
@@ -533,27 +533,43 @@ export function Customer({ order }: { order: OrderDetail }) {
 
 /** De dónde vino (decisión 32): solo información. */
 export function Origin({ order }: { order: OrderDetail }) {
-  const sofi = order.origin.kind === "sofi"
-  const Icon = sofi ? Sparkles : UserRound
+  const { origin } = order
   const channel = CHANNELS[order.channel].replace(/ \(.*\)$/, "")
+  // Solo información (el 1 % no lo mira): la campaña de Argos con su motivo, Sofi o el equipo.
+  const Icon = origin.kind === "campana" ? Megaphone : origin.kind === "sofi" ? Sparkles : UserRound
+  const head =
+    origin.kind === "campana"
+      ? `Campaña «${origin.title}»`
+      : origin.kind === "sofi"
+        ? `Sofi · ${channel}`
+        : `Lo anotó ${origin.name ?? "alguien del equipo"}`
+  const text =
+    origin.kind === "campana"
+      ? `Argos la eligió: ${origin.reason}. Sofi la atendió en el chat.`
+      : origin.kind === "sofi"
+        ? "Sofi la atendió y cerró la venta en el chat."
+        : `Lo anotó a mano, por ${channel}.`
+  // La venta de una campaña que mide Argos (pagado dentro de los 7 días de su mensaje), si no
+  // salió de su encargo.
+  const sale = origin.kind !== "campana" ? order.campaign : null
   return (
     <Block title="De dónde vino">
       <div className="flex items-start gap-3 text-sm">
         <Icon
           aria-hidden
-          className={cn("mt-0.5 size-4 shrink-0", sofi ? "text-primary" : "text-muted-foreground")}
+          className={cn(
+            "mt-0.5 size-4 shrink-0",
+            origin.kind === "equipo" ? "text-muted-foreground" : "text-primary",
+          )}
         />
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-medium">
-            {sofi
-              ? `Sofi · ${channel}`
-              : `Lo anotó ${order.origin.kind === "equipo" && order.origin.name ? order.origin.name : "alguien del equipo"}`}
-          </span>
-          <span className="text-muted-foreground">
-            {sofi
-              ? "Sofi la atendió y cerró la venta en el chat."
-              : `Lo anotó a mano, por ${channel}.`}
-          </span>
+          <span className="font-medium [overflow-wrap:anywhere]">{head}</span>
+          <span className="text-muted-foreground [overflow-wrap:anywhere]">{text}</span>
+          {sale ? (
+            <span className="text-primary [overflow-wrap:anywhere]">
+              Venta de la campaña «{sale.title}» · porque {sale.reason}
+            </span>
+          ) : null}
         </span>
       </div>
     </Block>
@@ -610,6 +626,17 @@ const EVENT_TEXT: Record<Exclude<OrderEvent["action"], "aviso">, string> = {
   empacado: "Lo empacó",
   empaque_deshecho: "Deshizo «Se lo di a…»",
   cobro_resto: "Dejó el aviso para cobrar lo que falta",
+  pago_corregido: "Corrigió lo anotado del pago",
+}
+
+/** Lo que decía la lectura de la captura cuando se confirmó (la constancia en la historia). */
+const CHECK_WORDS: Record<string, string> = {
+  no_es_pago: "no parecía un pago",
+  monto: "el monto",
+  titular: "el titular",
+  fecha: "la fecha",
+  no_se_pudo: "no se pudo revisar",
+  repetida: "ya anotada en otro pedido",
 }
 
 /** Lo que dice una línea de la historia, con sus datos («Confirmó el pago · S/ 74 · Yape»). */
@@ -637,6 +664,7 @@ function eventText(event: OrderEvent, currency: string): string {
     d.solo ? "lo hizo sola" : null,
     d.resto ? "por lo que falta" : null,
     d.linkAnterior ? "el link de pago de antes ya no vale" : null,
+    typeof d.antes === "number" ? `antes ${m(d.antes)}` : null,
     typeof d.monto === "number" ? m(d.monto) : null,
     typeof d.anotado === "number" ? `de ${m(d.anotado)} anotados` : null,
     typeof d.medio === "string" ? d.medio : null,
@@ -651,6 +679,11 @@ function eventText(event: OrderEvent, currency: string): string {
       : null,
     typeof d.porRevisar === "string" ? d.porRevisar : null,
     d.faltaStock ? "no alcanzaba el stock" : null,
+    list(event.detail.avisoCaptura)
+      ? `con el aviso de la captura a la vista (${(event.detail.avisoCaptura as string[])
+          .map((w) => CHECK_WORDS[w] ?? w)
+          .join(", ")})`
+      : null,
     typeof d.stockDevuelto === "number" ? "el stock volvió" : null,
   ].filter(Boolean)
   const head =
@@ -839,3 +872,36 @@ export function Row({
 }
 
 export { Package }
+
+/**
+ * Un pedido de prueba («Probar como clienta»), abierto por un enlace: lo que lleva, sin pasos de
+ * cobro ni de entrega. No es una venta: no se cobró, no movió el stock y no entra a Pedidos.
+ */
+export function TestOrderBody({ order }: { order: OrderDetail }) {
+  const { store } = useStoreContext()
+  const cur = store.currency
+  return (
+    <div className="flex flex-col gap-4">
+      <PageNotice tone="aviso" label="Es una prueba">
+        Es de «Probar como clienta»: no es una venta. No se cobró, no movió el stock, no se entrega
+        ni se le avisa a nadie, y no entra a Pedidos.
+      </PageNotice>
+      <ul className="flex flex-col gap-2 text-sm">
+        {order.lines.map((line) => (
+          <li key={line.id} className="flex justify-between gap-4">
+            <span>
+              {line.quantity} × {line.productName}
+              {line.variantName === "Única" ? "" : ` · ${line.variantName}`}
+            </span>
+            <span className="tabular-nums">
+              {line.gift ? "regalo" : money(line.unitCents * line.quantity, cur)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Row label="Total" strong>
+        {money(order.totalCents, cur)}
+      </Row>
+    </div>
+  )
+}

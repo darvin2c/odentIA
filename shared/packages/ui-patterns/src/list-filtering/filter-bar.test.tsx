@@ -5,7 +5,7 @@ import { Calendar } from "./calendar.js"
 import { FilterBar } from "./filter-bar.js"
 import { setFormatRegion } from "../locale.js"
 import { FilterControl, filterSummary } from "./filter-control.js"
-import { FilterStrip } from "./filter-strip.js"
+import { FILTER_TONE_COLORS, FilterStrip } from "./filter-strip.js"
 import { SearchInput } from "./search-input.js"
 import { SortMenu } from "./sort-menu.js"
 
@@ -517,6 +517,16 @@ describe("la tira de un filtro", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: /Todas/ }))
     expect(mocks.setParam).toHaveBeenLastCalledWith("etapa", undefined)
+  })
+
+  it("los colores de cada etapa salen de un solo lugar y son los tokens de estado, no la paleta", () => {
+    render(<FilterStrip filter={stageFilter} />)
+    const dot = screen.getByRole("button", { name: "Pago por confirmar 1" }).querySelector("span[aria-hidden]")
+    expect(dot?.className).toContain(FILTER_TONE_COLORS.warning.dot)
+    for (const { dot: fill, soft } of Object.values(FILTER_TONE_COLORS)) {
+      expect(`${fill} ${soft}`).not.toMatch(/(red|green|amber|yellow|orange|blue|emerald|rose)-\d/)
+      expect(soft).toMatch(/^bg-/)
+    }
   })
 
   it("sin nada que contar no se pinta", () => {

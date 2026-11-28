@@ -8,8 +8,11 @@ import OdontogramFront, { exampleEntries } from "../odontogram/OdontogramFront"
 import "./chart-preview.css"
 import "./child-chart.css"
 
-/** `also`: lo que el arco no muestra y de frente sí (la pulpotomía bajo la corona). */
-type Example = { finding: string; detail: string; kind: ExampleFinding; also?: string[] }
+/**
+ * `also`: lo que el arco no muestra y de frente sí (la pulpotomía bajo la corona). `plain`: el mismo
+ * detalle sin siglas, para las páginas que no son de la norma de Perú.
+ */
+type Example = { finding: string; detail: string; plain?: string; kind: ExampleFinding; also?: string[] }
 type Patient = { key: string; name: string; suggested: Dentition; examples: Record<number, Example> }
 
 const PATIENTS: Patient[] = [
@@ -18,12 +21,18 @@ const PATIENTS: Patient[] = [
     name: "Valentina, 4 años",
     suggested: "temporal",
     examples: {
-      54: { kind: "caries", finding: "Caries de dentina en oclusal", detail: "Un molar de leche: se trata como en adultos, con su sigla CD." },
+      54: {
+        kind: "caries",
+        finding: "Caries de dentina en oclusal",
+        detail: "Un molar de leche con su caries, en rojo y con su sigla CD.",
+        plain: "Un molar de leche con su caries, en rojo en la cara oclusal.",
+      },
       64: { kind: "caries", finding: "Caries de dentina en oclusal", detail: "La misma lesión en el otro lado." },
       75: {
         kind: "corona",
         finding: "Corona en buen estado",
         detail: "Corona metálica (CM) sobre una pulpotomía (PP): la de acero de un molar de leche. De frente se ve la pulpotomía dentro de la corona.",
+        plain: "Corona metálica sobre una pulpotomía: la de acero de un molar de leche. De frente se ve la pulpotomía dentro de la corona.",
         also: ["pulpotomy"],
       },
     },
@@ -35,10 +44,30 @@ const PATIENTS: Patient[] = [
     examples: {
       // Los mismos cinco de su tabla en la guía de niños.
       21: { kind: "saliendo", finding: "Está saliendo", detail: "El incisivo central permanente: la flecha en zigzag azul, en su fila de arriba. La 61, la de leche que estaba ahí, ya se cayó: en la fila de leche no se marca nada." },
-      36: { kind: "sigla", finding: "Fosas y fisuras profundas", detail: "Solo la sigla FFP en el recuadro, en azul: no es una caries." },
-      46: { kind: "sellante", finding: "Sellante en buen estado", detail: "El sellante en la cara oclusal y la sigla S, en azul." },
-      75: { kind: "caries", finding: "Caries que llega a la pulpa", detail: "En el molar de leche de abajo: la oclusal en rojo y CDP." },
-      84: { kind: "ausente", finding: "Ausente", detail: "Extraído por caries a los 5 años, antes de tiempo: aspa azul y DEX en su fila de leche." },
+      36: {
+        kind: "sigla",
+        finding: "Fosas y fisuras profundas",
+        detail: "Solo la sigla FFP en el recuadro, en azul: no es una caries.",
+        plain: "Una marca azul: no es una caries.",
+      },
+      46: {
+        kind: "sellante",
+        finding: "Sellante en buen estado",
+        detail: "El sellante en la cara oclusal y la sigla S, en azul.",
+        plain: "El sellante en la cara oclusal, en azul.",
+      },
+      75: {
+        kind: "caries",
+        finding: "Caries que llega a la pulpa",
+        detail: "En el molar de leche de abajo: la oclusal en rojo y CDP.",
+        plain: "En el molar de leche de abajo, la cara oclusal en rojo.",
+      },
+      84: {
+        kind: "ausente",
+        finding: "Ausente",
+        detail: "Extraído por caries a los 5 años, antes de tiempo: aspa azul y DEX en su fila de leche.",
+        plain: "Extraído por caries a los 5 años, antes de tiempo: aspa azul en su fila de leche.",
+      },
     },
   },
 ]
@@ -50,7 +79,7 @@ const DENTITIONS: Array<[Dentition, string]> = [
 ]
 const DENTITION_WORDS: Record<Dentition, string> = { temporal: "temporal", mixta: "mixta", permanente: "permanente" }
 
-export default function ChildChartPreview({ names }: { names: Record<number, string> }) {
+export default function ChildChartPreview({ names, plain = false }: { names: Record<number, string>; plain?: boolean }) {
   const [patient, setPatient] = useState<Patient>(PATIENTS[0] as Patient)
   const [dentition, setDentition] = useState<Dentition>(patient.suggested)
   const [tooth, setTooth] = useState<number>(Number(Object.keys(patient.examples)[0]))
@@ -127,7 +156,9 @@ export default function ChildChartPreview({ names }: { names: Record<number, str
         <span className="cp-n">PIEZA {tooth}</span>
         <b className="cp-name">{names[tooth]}</b>
         <span className={`cp-chip ${tone}`}>{example?.finding ?? "Sin hallazgos"}</span>
-        <span className="cp-detail">{example?.detail ?? "No hay hallazgos registrados en esta pieza."}</span>
+        <span className="cp-detail">
+          {(plain ? example?.plain : undefined) ?? example?.detail ?? "No hay hallazgos registrados en esta pieza."}
+        </span>
         <span className="cp-note">
           {dentition === "mixta"
             ? "En la mixta se ven los 52 dientes; marcas lo que encuentras en los que tiene en la boca. Ejemplo con datos inventados."

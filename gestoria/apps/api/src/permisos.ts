@@ -21,6 +21,10 @@ import type { StoreRole } from "@gestoria/db"
  * Despachos: salir, entregar, «No se entregó», «Pasar a…», el repartidor y la agencia.
  * «avisos.recibir» es recibir en el celular los avisos de lo que su rol resuelve y elegir cuáles
  * (tablero 15): todo el equipo; qué avisos le llegan sale de los demás permisos (`avisos.ts`).
+ * «argos.decidir» es lo que una persona decide de las campañas de Argos (lienzo «Clientas bien
+ * perfiladas y Argos que hace el marketing solo», decisiones 7 y 11): sus reglas, el modo de cada
+ * campaña, dar el sí a lo que espera, quitar a una clienta de un encargo y pasar el presupuesto de
+ * Meta del mes: Dueño y Administrador. Verlas es «reportes.ver».
  * Soporte no es del equipo: no.
  */
 export const STORE_PERMISSIONS = [
@@ -38,6 +42,7 @@ export const STORE_PERMISSIONS = [
   "ayuda.pedir",
   "caja",
   "avisos.recibir",
+  "argos.decidir",
 ] as const
 export type StorePermission = (typeof STORE_PERMISSIONS)[number]
 

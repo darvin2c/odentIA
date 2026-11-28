@@ -34,7 +34,7 @@ import { followText, ORDER_ACTIONS, type OrderAction, taskOf } from "../lib/teto
 import { money } from "../lib/tienda"
 import { useStoreContext } from "../tiendas"
 import { ActionPanel } from "./acciones"
-import { Balance, Cart, Customer, Delivery, Origin, Steps } from "./partes"
+import { Balance, Cart, Customer, Delivery, Origin, Steps, TestOrderBody } from "./partes"
 
 /**
  * El cajón «pedido + lo que toca» (lienzo de Pedidos, decisiones 12, 13 y 30): UNO para toda la
@@ -129,7 +129,7 @@ export function useOrder(orderId: string) {
   return useQuery({
     queryKey: ORDER_KEY(store.id, orderId),
     queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}`)).order,
+      (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${orderId}`)).order,
   })
 }
 
@@ -468,7 +468,11 @@ export function OrderDrawer({
     switched: first.current !== `${asked ?? ""}-${paymentId ?? ""}`,
     setDirty,
   }
-  const title = order ? `${order.customerName} · ${order.number}` : "Pedido"
+  const title = order
+    ? order.test
+      ? `Prueba ${order.number} · ${order.customerName}`
+      : `${order.customerName} · ${order.number}`
+    : "Pedido"
   const description = order
     ? [
         order.deliveryZone ?? order.deliveryName,
@@ -522,7 +526,9 @@ export function OrderDrawer({
         {detail.isError ? (
           <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
         ) : null}
-        {order ? (
+        {/* Un pedido de prueba no es una venta: se ve lo que lleva, sin pasos ni acciones. */}
+        {order?.test ? <TestOrderBody order={order} /> : null}
+        {order && !order.test ? (
           <DetailSplit aside={aside} asideLabel="Lo que toca">
             <OrderSide order={order} />
           </DetailSplit>

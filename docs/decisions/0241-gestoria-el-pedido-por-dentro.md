@@ -30,7 +30,8 @@ tanto.
 - **Quién hace cada automatismo**, anotado en la historia con su nombre:
   - gestorIA: pasa a «Preparando» desde las 8 a. m. del día de la entrega; asigna al repartidor de
     siempre (el único, o el que más llevó a esa zona en 60 días; si no hay nadie, «Elegir
-    repartidor» en «Te toca»); anula lo separado que venció sin pago, nunca si espera una captura.
+    repartidor» en «Te toca»); anula lo separado que venció sin pago (10 minutos después de vencer,
+    para que un pago que llega en ese momento lo encuentre abierto), nunca si espera una captura.
     Sofi no asigna repartidor ni separa por su cuenta: la base se lo sigue negando.
   - Sofi: recuerda el link una vez, 3 horas antes de que venza, con texto fijo; y cuando una persona
     confirma una captura que no alcanza (anotada por lo que dice o confirmada por menos), queda
@@ -67,6 +68,6 @@ tanto.
 
 ## Referencias
 
-`gestoria/packages/db/drizzle/0080_el_pedido_por_dentro.sql` y `0081_reglas_el_pedido_por_dentro.sql`;
+`gestoria/packages/db/drizzle/0085_el_pedido_por_dentro.sql` y `0086_reglas_el_pedido_por_dentro.sql`;
 `gestoria/apps/api/src/pasos.ts`, `separar.ts`, `automatico.ts`, `inicio.ts` («Te toca» y el botón
 principal) y `pedidos.ts` (`packOrder`, `reviewPayment` con lo que llegó).

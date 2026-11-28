@@ -19,9 +19,21 @@ const trail: [string, string][] = [["Inicio", "/"], [page.crumb, page.path]]
 // Los nombres de las piezas se arman aquí, en el servidor: la isla no carga el dominio dental entero.
 const names = Object.fromEntries(FDI_ADULT.map((tooth) => [tooth, toothNameOf(tooth)]))
 
-const includes = [
-  { title: "Odontograma en herradura", text: "Permanente, mixta y temporal, con su historial: «Ver estado al» cualquier fecha." },
-  { title: "Periodontograma", text: "Seis sitios por pieza, sangrado, placa, clasificación y la comparación entre fechas." },
+type Include = { title: string; text: string; links?: Array<{ href: string; label: string }> }
+const includes: Include[] = [
+  {
+    title: "Odontograma en herradura",
+    text: "Permanente, mixta y temporal, con su historial: «Ver estado al» cualquier fecha.",
+    links: [
+      { href: PAGES.odontograma.path, label: "Todo el odontograma" },
+      { href: PAGES.odontogramaPeru.path, label: "Odontograma NTS 188 (Perú)" },
+    ],
+  },
+  {
+    title: "Periodontograma",
+    text: "Seis sitios por pieza, sangrado, placa, clasificación y la comparación entre fechas.",
+    links: [{ href: PAGES.periodontograma.path, label: "Todo el periodontograma" }],
+  },
   { title: "Tomografía en el navegador", text: "Subes la carpeta del CD y la ves en panorámica y cortes, con medidas. Sin instalar nada." },
   { title: "Diagnósticos con su código", text: "De la lista que eliges: CIE-10 o CIE-11 de la OMS." },
   { title: "Consentimientos con firma electrónica", text: "En la tablet, desde su celular o en papel; con las recetas y las radiografías en una sola lista, por pieza." },
@@ -31,11 +43,7 @@ const includes = [
 // Las preguntas del tablero; las que ya estaban en PAGES.historia se toman de ahí.
 const asked = (q: string) => page.faq.find((item) => item.q === q)
 const faq: FaqItem[] = [
-  {
-    q: "¿Puedo dictar el odontograma?",
-    a: "Sí. Lo que dices de una pieza queda como sugerencia en el odontograma y entra cuando la confirmas. Implantes, endodoncias y la movilidad se marcan en la pieza.",
-  },
-  ...[asked("¿Qué notación usa el odontograma?")].filter((item): item is FaqItem => Boolean(item)),
+  ...[asked("¿Puedo dictar el odontograma?"), asked("¿Qué notación usa el odontograma?")].filter((item): item is FaqItem => Boolean(item)),
   {
     q: "¿Puedo imprimir el odontograma firmado?",
     a: "Sí. El odontograma, las recetas, las órdenes y los consentimientos tienen su versión para imprimir. En Perú el odontograma se firma como pide la norma y lo firmado ya no se altera.",
@@ -75,6 +83,9 @@ const jsonLd = [breadcrumbJsonLd(Astro.site, trail), faqJsonLd(faq)]
           <div class="hs-card">
             <h3>{item.title}</h3>
             <p>{item.text}</p>
+            {item.links?.map((link) => (
+              <a class="hs-link" href={link.href}>{link.label} <span aria-hidden="true">→</span></a>
+            ))}
           </div>
         ))}
       </div>
@@ -158,6 +169,8 @@ const jsonLd = [breadcrumbJsonLd(Astro.site, trail), faqJsonLd(faq)]
   .hs-card { background: var(--paper); border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 8px; }
   .hs-card h3 { font-size: 20px; line-height: 1.25; }
   .hs-card p { font-size: 16px; line-height: 1.5; color: var(--muted); }
+  .hs-link { align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--teal); }
+  .hs-link + .hs-link { margin-top: -8px; }
 
   .shots { display: flex; flex-direction: column; gap: 48px; }
   .shot { display: flex; flex-wrap: wrap; gap: 40px; align-items: center; }

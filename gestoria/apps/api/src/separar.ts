@@ -1,4 +1,4 @@
-import type { Db } from "@gestoria/db"
+import { type Db, stockMovement } from "@gestoria/db"
 import { type SQL, sql } from "drizzle-orm"
 
 /**
@@ -59,3 +59,28 @@ export async function heldIn(
 
 /** Lo que se puede vender de una variante: su stock menos lo separado, nunca menos de 0. */
 export const availableOf = (stock: number, held: number) => Math.max(0, stock - held)
+
+/**
+ * Para el banco de Sofi (`sofi/eval-sofi.ts`), donde todos los casos van en la misma tienda: repone
+ * con una entrada lo que separaron los casos anteriores, para que cada caso vea el stock que se
+ * sembró. `restocked` guarda lo ya repuesto de cada variante: solo se repone lo nuevo. Devuelve
+ * cuántas unidades repuso. No es para una tienda de verdad.
+ */
+export async function restockHeldIn(
+  owner: Db,
+  storeId: string,
+  now: Date,
+  restocked: Map<string, number>,
+): Promise<number> {
+  let added = 0
+  for (const [variantId, held] of await heldIn(owner, storeId, now)) {
+    const missing = held - (restocked.get(variantId) ?? 0)
+    if (missing <= 0) continue
+    await owner
+      .insert(stockMovement)
+      .values({ storeId, variantId, kind: "entrada", quantity: missing, actorUserId: "banco" })
+    restocked.set(variantId, held)
+    added += missing
+  }
+  return added
+}

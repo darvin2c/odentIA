@@ -3,7 +3,8 @@
 // La documentación es privada, así que cada página explica sola qué hace esa parte y para quién.
 // Sin cifras de precio: esas viven solo en el inicio y en /precios (src/lib/pricing.ts).
 import type { FaqItem } from "./faq"
-import { AGENT_COLORS } from "./site"
+import { ofProduct } from "./product"
+import { AGENT_COLORS, inventoryHref } from "./site"
 
 export type AgentIndex = 0 | 1 | 2
 export type HeroVisualKind =
@@ -292,6 +293,119 @@ const FAQ_TRAINING: FaqItem = {
 
 const AGENTS_PARENT: [string, string] = ["Agentes", "/agentes"]
 
+// ——— El inventario: una página en cada web, con sus palabras y su ejemplo ———
+// Cada respuesta es lo que hace la app (packages/services/src/inventory*.ts, service-materials.ts y los
+// permisos de packages/auth/src/permissions.ts). Los nombres entre «» son los de sus pantallas.
+
+const INVENTORY_LOTS: FaqItem = {
+  q: "¿Controla lotes y fechas de vencimiento?",
+  a: "Sí. Al recibir una compra anotas el lote y su vencimiento, y siempre sale primero lo que vence antes. Lo vencido no se usa ni se traslada, y lo ves para darlo de baja.",
+}
+const INVENTORY_EXCEL: FaqItem = {
+  q: "¿Puedo traer mi inventario de Excel?",
+  a: "Sí. Copias las columnas y las pegas en «Pegar mi lista», hasta 500 productos por vez. Antes de guardar ves cuáles son nuevos y cuáles ya estaban.",
+}
+const INVENTORY_BUY: FaqItem = {
+  q: "¿Me dice qué comprar?",
+  a: "Sí. «Pedir lo que falta» calcula cuánto pedir para llegar al mínimo y arma un borrador por proveedor con lo que ya compraste, al último precio. Tú lo confirmas.",
+}
+const INVENTORY_ORDER: FaqItem = {
+  q: "¿Cómo le hago el pedido al proveedor?",
+  a: "Con «Copiar el pedido» tienes el mensaje listo, con cada producto y su cantidad, para pegarlo en WhatsApp o en un correo.",
+}
+const INVENTORY_OWED: FaqItem = {
+  q: "¿Lleva lo que le debo a cada proveedor?",
+  a: "Sí. Lo que recibes queda por pagar hasta que registras el pago. Puedes pagar en partes o adelantar, y cada proveedor dice si está por pagar, a favor o al día.",
+}
+const INVENTORY_HISTORY: FaqItem = {
+  q: "¿Guarda el historial de movimientos?",
+  a: "Sí: cada entrada y salida de cada producto, en unidades, con quién, cuándo y por qué. Nada se borra: si algo quedó mal, se corrige con un ajuste que dice su motivo.",
+}
+const INVENTORY_SCANNER: FaqItem = {
+  q: "¿Sirve con lector de código de barras?",
+  a: "Sí, con un lector USB. En «Venta de mostrador», pasas el lector por el código y el producto queda en la venta.",
+}
+const INVENTORY_INCLUDED: FaqItem = {
+  q: "¿Cuesta aparte?",
+  a: "No. El inventario viene en el sistema, igual que la agenda y la caja.",
+}
+/** Lo de las clínicas y consultorios: los materiales salen al firmar la atención. */
+const INVENTORY_CARE_FAQ: FaqItem[] = [
+  INVENTORY_LOTS,
+  {
+    q: "¿Los materiales se descuentan solos?",
+    a: "Sí. Le dices una vez a cada servicio qué usa y, al firmar la atención, sale de la sede donde se atendió. Si fueron más, lo corriges desde la atención. Y si se acabó, la atención se firma igual: la próxima compra lo cubre primero.",
+  },
+  {
+    q: "¿Funciona con varias sedes?",
+    a: "Sí. Cada sede tiene su inventario, su mínimo y sus almacenes, y puedes trasladar materiales de una a otra.",
+  },
+  INVENTORY_EXCEL,
+  INVENTORY_BUY,
+  INVENTORY_ORDER,
+  INVENTORY_OWED,
+  {
+    q: "¿Cuánto gasto en materiales?",
+    a: "«Cuesta en materiales» te dice cuánto cuesta cada servicio cada vez y qué parte de su precio es. Y en tus reportes, lo pagado a proveedores aparece como gasto de Materiales.",
+  },
+  INVENTORY_HISTORY,
+  INVENTORY_SCANNER,
+  {
+    q: "¿Quién ve los precios de compra?",
+    a: "El precio de cada producto lo ve quien tiene ese permiso, como la dirección. Recepción ve lo que hay sin precios. Caja vende sin ver lo que costó cada producto; en Finanzas ve el total de cada compra para pagarla.",
+  },
+  INVENTORY_INCLUDED,
+]
+
+const inventoryText = ofProduct<Pick<OwnPageData, "title" | "description"> & { faq: FaqItem[] }>({
+  dental: {
+    title: "Inventario dental: insumos, lotes y stock por sede",
+    description:
+      "Control de inventario dental: los insumos salen solos al firmar la atención, primero los que vencen antes. Stock mínimo, compras y proveedores.",
+    faq: INVENTORY_CARE_FAQ,
+  },
+  medical: {
+    title: "Inventario médico: insumos, lotes y stock por sede",
+    description:
+      "Control de inventario para tu consultorio médico: los insumos salen solos al firmar la atención, primero los que vencen antes. Stock mínimo, compras y proveedores.",
+    faq: INVENTORY_CARE_FAQ,
+  },
+  optical: {
+    title: "Inventario para ópticas: monturas, lotes y stock por sede",
+    description:
+      "Inventario para ópticas: monturas y lentes de contacto salen del stock de la sede al venderlos, primero lo que vence antes. Mínimos, compras y proveedores.",
+    faq: [
+      INVENTORY_LOTS,
+      {
+        q: "¿Lo que vendo se descuenta solo?",
+        a: "Sí. Lo que vendes de tu inventario sale del stock de la sede donde se vende, del lote que vence primero. Y si no había, la venta se hace igual: la próxima compra lo cubre primero.",
+      },
+      {
+        q: "¿Funciona con varias sedes?",
+        a: "Sí. Cada sede tiene su inventario, su mínimo y sus almacenes, y puedes trasladar productos de una a otra.",
+      },
+      INVENTORY_EXCEL,
+      INVENTORY_BUY,
+      INVENTORY_ORDER,
+      INVENTORY_OWED,
+      {
+        q: "¿Puedo vender monturas y lentes de contacto?",
+        a: "Sí. En «Vender lentes», la montura y los lentes de contacto salen de tu inventario. Lo suelto, como un estuche, se vende en «Venta de mostrador».",
+      },
+      INVENTORY_HISTORY,
+      {
+        q: "¿Sirve con lector de código de barras?",
+        a: "Sí, con un lector USB. En «Vender lentes» y en «Venta de mostrador», pasas el lector por el código y el producto queda en la venta.",
+      },
+      {
+        q: "¿Quién ve los precios de compra?",
+        a: "El precio de cada producto lo ve quien tiene ese permiso, como la dirección y Ventas. Recepción ve lo que hay sin precios. Caja vende sin ver lo que costó cada producto; en Finanzas ve el total de cada compra para pagarla.",
+      },
+      INVENTORY_INCLUDED,
+    ],
+  },
+})
+
 export const PAGES = {
   // ——— Pilar agéntica ———
   agentes: {
@@ -447,7 +561,8 @@ export const PAGES = {
       },
       {
         q: "¿Puedo dictar el odontograma?",
-        a: "Sí. Lo que dices de una pieza (una caries, una pieza ausente, una corona) queda como sugerencia en el odontograma y entra cuando la confirmas. Los implantes, las endodoncias y la movilidad se siguen marcando en la pieza.",
+        // Lo que se dicta es `DICTATION_FINDINGS` (`packages/services/src/dental/dictation.ts`).
+        a: "Sí. Se dictan 25 hallazgos de una pieza, entre ellos implante y endodoncia. Cada uno queda como sugerencia y entra cuando lo confirmas.",
       },
       {
         q: "¿Quién puede ver la nota?",
@@ -562,7 +677,7 @@ export const PAGES = {
 
   historia: {
     path: "/historia-clinica-y-odontograma",
-    title: "Historia clínica electrónica dental y odontograma digital",
+    title: "Historia clínica electrónica dental y odontograma",
     description:
       "Historia clínica electrónica dental con odontograma digital en notación FDI, diagnósticos codificados, consentimientos con firma electrónica y cada atención en orden. Clío, tu agente clínico, prepara la nota de tu dictado y tú la confirmas.",
     crumb: "Historia y odontograma",
@@ -573,7 +688,8 @@ export const PAGES = {
       },
       {
         q: "¿Puedo dictar el odontograma?",
-        a: "Sí. Lo que dices de una pieza (una caries, una pieza ausente, una corona) queda como sugerencia en el odontograma y entra cuando la confirmas. Los implantes, las endodoncias y la movilidad se siguen marcando en la pieza.",
+        // Lo que se dicta es `DICTATION_FINDINGS` (`packages/services/src/dental/dictation.ts`).
+        a: "Sí. Se dictan 25 hallazgos de una pieza, entre ellos implante y endodoncia. Cada uno queda como sugerencia y entra cuando lo confirmas.",
       },
       {
         q: "¿Quién puede ver la historia clínica?",
@@ -583,6 +699,117 @@ export const PAGES = {
         q: "¿Puedo imprimir el odontograma y los documentos?",
         a: "Sí: el odontograma, las recetas, las órdenes y los consentimientos tienen su versión para imprimir.",
       },
+    ],
+  },
+
+  // Las tres páginas del odontograma y el periodontograma (solo odentIA). Cada respuesta es lo que
+  // hace la app (`apps/dental-clinic/src/components/dental`, `packages/dental` y
+  // `packages/services/src/dental`); los nombres entre «» son los de sus pantallas. Lo de la norma de
+  // Perú (siglas, «Ver como la norma», firma y PDF con QR) va solo en la suya.
+  odontograma: {
+    path: "/odontograma-digital",
+    title: "Odontograma digital con numeración FDI",
+    description:
+      "Odontograma digital: toca la pieza y queda dibujado. Numeración FDI, dentición temporal, mixta y permanente, diagnóstico, plan y dictado.",
+    crumb: "Odontograma digital",
+    parent: ["Historia y odontograma", "/historia-clinica-y-odontograma"],
+    faq: [
+      {
+        q: "¿Qué numeración usa?",
+        a: "La notación FDI de dos dígitos (ISO 3950): el primer número es el cuadrante y el segundo, la pieza.",
+      },
+      { q: "¿Cuántos hallazgos puedo registrar?", a: "39: 38 que se dibujan, cada uno con su color y su símbolo, y la «Observación clínica». Los que tienen variantes, las ofrecen." },
+      {
+        q: "¿Del hallazgo sale el plan?",
+        a: "Sí. Con «Registrar y agregar al plan», el hallazgo queda unido a su tratamiento, y el presupuesto nombra la pieza.",
+      },
+      { q: "¿Sirve para niños?", a: "Sí. Tiene dentición temporal, mixta y permanente, y la sugiere según la edad." },
+      {
+        q: "¿Puedo dictar el odontograma?",
+        a: "Sí. Se dictan 25 hallazgos de una pieza, entre ellos implante y endodoncia. Cada uno queda como sugerencia y entra cuando lo confirmas.",
+      },
+      {
+        q: "¿Puedo ver cómo estaba la boca antes?",
+        a: "Sí. «Ver estado al» muestra cómo quedó al terminar cada día con cambios, y cada pieza tiene su historia.",
+      },
+      { q: "¿Funciona en el celular?", a: "Sí. En el celular, una arcada va debajo de la otra." },
+      { q: "¿Puedo imprimirlo?", a: "Sí, el odontograma tiene su versión para imprimir." },
+      {
+        q: "¿Y si atiendo en Perú?",
+        a: "En clínicas de Perú, además, sigue la NTS 188-MINSA/DGIESP-2022: sus siglas, «Ver como la norma» y la firma en sus momentos.",
+      },
+    ],
+  },
+
+  odontogramaPeru: {
+    path: "/pe/odontograma-nts-188",
+    title: "Odontograma NTS 188-MINSA digital",
+    description:
+      "Odontograma digital para clínicas de Perú que sigue la NTS 188-MINSA: siglas, gráfico de la norma, firma al cerrar la atención y PDF con QR.",
+    crumb: "NTS 188 (Perú)",
+    parent: ["Odontograma digital", "/odontograma-digital"],
+    faq: [
+      {
+        q: "¿odentIA tiene el odontograma del MINSA?",
+        a: "Sí. En clínicas de Perú sigue la NTS 188-MINSA/DGIESP-2022: sus siglas, su gráfico y la firma en sus momentos.",
+      },
+      {
+        q: "¿Tengo que llenar la hoja de la norma aparte?",
+        a: "Registras una sola vez, tocando la pieza, y «Ver como la norma» muestra los mismos hallazgos en su gráfico.",
+      },
+      {
+        q: "¿Cuántos hallazgos trae?",
+        a: "39: los 38 numerales de hallazgos de la NTS 188 y la «Observación clínica».",
+      },
+      {
+        q: "¿Cuándo se firma?",
+        a: "Al cerrar una atención que cambia el odontograma: en el inicio del plan de tratamiento, con nuevos hallazgos y en su culminación. También a mano: «Reingreso», «A pedido judicial» y «A pedido de la persona».",
+      },
+      {
+        q: "¿Cómo lo imprimo?",
+        a: "El firmado sale en PDF con el membrete de tu clínica, el gráfico de la norma, tu firma y un QR para comprobarlo.",
+      },
+      {
+        q: "¿Sirve para niños?",
+        a: "Sí. Tiene dentición temporal, mixta y permanente, y el gráfico de la norma incluye las piezas temporales.",
+      },
+      {
+        q: "¿Puedo dictarlo?",
+        a: "Sí. Con Clío se dictan 25 hallazgos de una pieza, y cada uno entra cuando lo confirmas.",
+      },
+    ],
+  },
+
+  periodontograma: {
+    path: "/periodontograma-digital",
+    title: "Periodontograma digital con clasificación 2017",
+    description:
+      "Periodontograma digital: seis sitios por pieza con el teclado, pérdida de inserción e índices solos, propuesta AAP/EFP 2017 y comparación entre visitas.",
+    crumb: "Periodontograma",
+    parent: ["Historia y odontograma", "/historia-clinica-y-odontograma"],
+    faq: [
+      { q: "¿Cuántos sitios se miden?", a: "Seis por pieza: tres por fuera y tres por dentro." },
+      {
+        q: "¿Qué calcula solo?",
+        a: "La pérdida de inserción, el sangrado al sondaje, la placa de O’Leary, las bolsas de 4 y de 6 mm o más, y la movilidad y la furca máximas.",
+      },
+      {
+        q: "¿Quién decide la clasificación?",
+        a: "Tú. odentIA propone estadio, grado y extensión según la clasificación AAP/EFP 2017, con sus razones, y tú la confirmas o la cambias.",
+      },
+      {
+        q: "¿Se puede llenar con el teclado?",
+        a: "Sí. Cada cifra pasa sola al sitio siguiente, y con S y P marcas sangrado y supuración. También se llena tocando la pantalla.",
+      },
+      {
+        q: "¿Qué pasa si se cae el internet?",
+        a: "Sigues escribiendo y lo escrito se queda en la pantalla, abierta. Con la conexión de vuelta, sigue escribiendo o pulsa «Listo» y se envía.",
+      },
+      {
+        q: "¿Cómo comparo dos visitas?",
+        a: "Con «Comparar» ves el antes y el después de los índices y los sitios que cambiaron 2 mm o más.",
+      },
+      { q: "¿Y los implantes?", a: "Se sondean, tienen su estado periimplantario y van aparte de los índices." },
     ],
   },
 
@@ -681,6 +908,8 @@ export const PAGES = {
       },
     ],
   },
+
+  inventario: { path: inventoryHref, crumb: "Inventario", ...inventoryText },
 
   enlace: {
     path: "/portal-del-paciente",

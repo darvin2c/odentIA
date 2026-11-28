@@ -84,10 +84,10 @@ import {
   whatsappLink,
 } from "./lib/clientes"
 import { HOME_KEY } from "./lib/inicio"
-import { type ConsentState, shortDate } from "./lib/perfil"
+import { type ConsentState, type CustomerCampaigns, respondsText, shortDate } from "./lib/perfil"
 import { money } from "./lib/tienda"
 import { NewOrderSheet, type OrderDraft } from "./pedidos"
-import { ArgosKnows, DeArgos, ProfileCard, WhenToWrite } from "./perfil"
+import { ArgosKnows, CustomerCampaignsCard, DeArgos, ProfileCard, WhenToWrite } from "./perfil"
 import { StepBadge } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
@@ -190,7 +190,7 @@ export function CustomersIndex() {
   const { setParam, setParams } = useListSearch()
   const list = useQuery({
     queryKey: [...CUSTOMERS_KEY(store.id), query],
-    queryFn: () => api<CustomerList>(`/api/tiendas/${store.id}/clientes${query}`),
+    queryFn: () => api<CustomerList>(`/api/stores/${store.id}/customers${query}`),
     placeholderData: (previous) => previous,
   })
   const [comparing, setComparing] = useState(false)
@@ -513,12 +513,12 @@ function SavedGroups({
   const labelId = useId()
   const groups = useQuery({
     queryKey: GROUPS_KEY(store.id),
-    queryFn: () => api<{ groups: SavedGroup[] }>(`/api/tiendas/${store.id}/clientes/grupos`),
+    queryFn: () => api<{ groups: SavedGroup[] }>(`/api/stores/${store.id}/customers/groups`),
     retry: false,
   })
   const remove = useMutation({
     mutationFn: (group: SavedGroup) =>
-      api(`/api/tiendas/${store.id}/clientes/grupos/${group.id}`, { method: "DELETE" }),
+      api(`/api/stores/${store.id}/customers/groups/${group.id}`, { method: "DELETE" }),
     onSuccess: async (_data, group) => {
       await queryClient.invalidateQueries({ queryKey: GROUPS_KEY(store.id) })
       toast.success(`Grupo «${group.name}» quitado. Las clientas siguen igual.`)
@@ -593,11 +593,11 @@ function SaveGroupSheet({
   const query = listQuery(filters)
   const counted = useQuery({
     queryKey: [...CUSTOMERS_KEY(store.id), query],
-    queryFn: () => api<CustomerList>(`/api/tiendas/${store.id}/clientes${query}`),
+    queryFn: () => api<CustomerList>(`/api/stores/${store.id}/customers${query}`),
   })
   const save = useMutation({
     mutationFn: (body: { name: string; filters: CustomerFilters }) =>
-      api<{ group: SavedGroup }>(`/api/tiendas/${store.id}/clientes/grupos`, {
+      api<{ group: SavedGroup }>(`/api/stores/${store.id}/customers/groups`, {
         method: "POST",
         body,
       }),
@@ -649,7 +649,7 @@ export function CustomerPage() {
   const detail = useQuery({
     queryKey: CUSTOMER_KEY(store.id, customerId),
     queryFn: async () =>
-      (await api<{ customer: CustomerDetail }>(`/api/tiendas/${store.id}/clientes/${customerId}`))
+      (await api<{ customer: CustomerDetail }>(`/api/stores/${store.id}/customers/${customerId}`))
         .customer,
   })
   // Una ficha que quedó dentro de otra se ve como esa otra: es la misma clienta.
@@ -699,6 +699,7 @@ function CustomerSkeleton() {
           <Skeleton className="h-56 rounded-xl" />
         </div>
         <div className="flex min-w-0 flex-col gap-5">
+          <Skeleton className="h-56 rounded-xl" />
           <Skeleton className="h-36 rounded-xl" />
           <Skeleton className="h-48 rounded-xl" />
         </div>
@@ -762,8 +763,15 @@ function Figure({
  * cómo paga y lo que quiso y no compró. Son cuentas fijas sobre sus pedidos pagados, cada noche:
  * nadie la mueve de grupo a mano. Sin compras, solo su grupo y lo que quiso.
  */
-function ArgosComputes({ computed }: { computed: CustomerComputed }) {
+function ArgosComputes({
+  computed,
+  campaigns,
+}: {
+  computed: CustomerComputed
+  campaigns: CustomerCampaigns | null
+}) {
   const { store } = useStoreContext()
+  const responds = campaigns ? respondsText(campaigns.items) : null
   const bought = computed.ordersCount > 0
   const price = priceText(computed)
   const badges = boughtBadges(computed)
@@ -810,6 +818,11 @@ function ArgosComputes({ computed }: { computed: CustomerComputed }) {
             </Figure>
           </>
         ) : null}
+        {responds ? (
+          <Figure label="Cómo responde a Sofi" hint={responds.hint}>
+            {responds.value}
+          </Figure>
+        ) : null}
         {wanted.length > 0 ? (
           <Figure label="Lo que quiso y no compró" wide>
             <ul className="flex flex-col gap-0.5 font-normal">
@@ -844,7 +857,7 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
   const refresh = useRefreshCustomers()
   const separate = useMutation({
     mutationFn: (id: string) =>
-      api<{ id: string }>(`/api/tiendas/${store.id}/clientes/${id}/separar`, { method: "POST" }),
+      api<{ id: string }>(`/api/stores/${store.id}/customers/${id}/split`, { method: "POST" }),
     onSuccess: async () => {
       await refresh()
       setSeparating(null)
@@ -862,6 +875,13 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
     .filter(Boolean)
     .join(" · ")
   const computed = customer.computed ?? null
+  const campaigns = customer.campaigns ?? null
+  // «Venta de la campaña «…»» en sus compras: el pedido que salió de una campaña.
+  const soldBy = new Map(
+    (campaigns?.items ?? [])
+      .filter((item) => item.result === "compro" && item.orderNumber)
+      .map((item) => [item.orderNumber as string, item]),
+  )
   const chosen = { id: customer.id, name: customer.name, phone: customer.phones[0] ?? null }
   // «Repetir pedido» trae lo de su última compra; sin compras, el pedido nuevo va a su ficha.
   const draft: OrderDraft = customer.repeat
@@ -930,12 +950,12 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
         </PageNotice>
       ))}
 
-      {/* En ancho, lo que Argos sabe y calcula y sus compras a la izquierda; cuándo escribirle y lo
-          del equipo a la derecha. En el teléfono, una columna en ese mismo orden. */}
+      {/* En ancho, lo que Argos sabe y calcula y sus compras a la izquierda; sus campañas, cuándo
+          escribirle y lo del equipo a la derecha. En el teléfono, una columna en ese mismo orden. */}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_27rem]">
         <div className="flex min-w-0 flex-col gap-5">
           {customer.profile ? <ArgosKnows customer={customer} profile={customer.profile} /> : null}
-          {computed ? <ArgosComputes computed={computed} /> : null}
+          {computed ? <ArgosComputes computed={computed} campaigns={campaigns} /> : null}
           {customer.orders.length > 0 ? (
             <ProfileCard
               title="Compras"
@@ -963,6 +983,12 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
                             · por {channelsText([o.channel])}
                           </span>
                         ) : null}
+                        {soldBy.has(o.number) ? (
+                          <span className="block text-xs text-primary">
+                            Venta de la campaña «{soldBy.get(o.number)?.title}» · porque{" "}
+                            {soldBy.get(o.number)?.reason}
+                          </span>
+                        ) : null}
                       </span>
                       <span className="hidden text-right tabular-nums sm:block">
                         {money(o.totalCents, store.currency)}
@@ -977,7 +1003,12 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
-          {customer.profile ? <WhenToWrite profile={customer.profile} /> : null}
+          {campaigns ? (
+            <CustomerCampaignsCard customerName={customer.name} campaigns={campaigns} />
+          ) : null}
+          {customer.profile ? (
+            <WhenToWrite profile={customer.profile} campaigns={campaigns} />
+          ) : null}
 
           <ProfileCard
             title="Lo que sabemos"
@@ -1169,7 +1200,7 @@ function CompareSheet({
   const body = { a: pair.a.id, b: pair.b.id }
   const same = useMutation({
     mutationFn: () =>
-      api<{ id: string }>(`/api/tiendas/${store.id}/clientes/unir`, { method: "POST", body }),
+      api<{ id: string }>(`/api/stores/${store.id}/customers/merge`, { method: "POST", body }),
     onSuccess: async (data) => {
       await refresh()
       toast.success("Listo: ahora es una sola ficha")
@@ -1177,7 +1208,7 @@ function CompareSheet({
     },
   })
   const distinct = useMutation({
-    mutationFn: () => api(`/api/tiendas/${store.id}/clientes/distintas`, { method: "POST", body }),
+    mutationFn: () => api(`/api/stores/${store.id}/customers/distinct`, { method: "POST", body }),
     onSuccess: async () => {
       await refresh()
       toast.success("Anotado: son dos clientas")
@@ -1256,7 +1287,7 @@ export function SimilarQueue({
     queryKey: [...SIMILAR_KEY(store.id), involving ?? ""],
     queryFn: () =>
       api<{ pairs: SimilarPair[] }>(
-        `/api/tiendas/${store.id}/clientes/parecidas${involving ? `?de=${involving}` : ""}`,
+        `/api/stores/${store.id}/customers/similar${involving ? `?de=${involving}` : ""}`,
       ),
   })
   const has = (p: SimilarPair, id?: string) => Boolean(id) && (p.a.id === id || p.b.id === id)
@@ -1315,7 +1346,7 @@ function PickOtherSheet({ customer, onClose }: { customer: CustomerDetail; onClo
     queryKey: [...CUSTOMERS_KEY(store.id), debounced],
     queryFn: () =>
       api<CustomerList>(
-        `/api/tiendas/${store.id}/clientes?buscar=${encodeURIComponent(debounced)}`,
+        `/api/stores/${store.id}/customers?buscar=${encodeURIComponent(debounced)}`,
       ),
     enabled: debounced.length >= 2,
   })
@@ -1402,7 +1433,7 @@ function EditCustomerSheet({
   const refresh = useRefreshCustomers()
   const save = useMutation({
     mutationFn: (body: { name: string; phone: string; note: string }) =>
-      api(`/api/tiendas/${store.id}/clientes/${customer.id}`, { method: "PATCH", body }),
+      api(`/api/stores/${store.id}/customers/${customer.id}`, { method: "PATCH", body }),
   })
   const form = useAppForm({
     defaultValues: { name: customer.name, phone: customer.phone ?? "", note: customer.note },

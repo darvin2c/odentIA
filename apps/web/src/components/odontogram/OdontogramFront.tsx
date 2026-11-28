@@ -29,6 +29,8 @@ const EXAMPLE_ENTRY: Record<ExampleFinding, { condition: string; surface?: strin
   corona: { condition: "crown" },
   saliendo: { condition: "erupting_tooth" },
   sigla: { condition: "deep_pits_fissures" },
+  endodoncia: { condition: "root_canal_treatment" },
+  implante: { condition: "implant" },
 }
 
 /**
@@ -202,6 +204,33 @@ function ToothFront({ t, yOcc, reach, marks }: { t: FrontTooth; yOcc: number; re
         <line x1={w * 0.9} y1={ch * 0.05} x2={w * 0.1} y2={ch + rl * 0.9} {...line(paint, 1.6)} />
       </g>
     )
+  } else if (marks.body === "implant") {
+    // Un tornillo en lugar de la raíz; con corona, la corona encima; sin ella, la tapa (como la app).
+    const color = INK[marks.bodyPaint ?? "blue"]
+    const X = (f: number) => f * w
+    const R = (f: number) => ch + f * rl
+    body = (
+      <>
+        <path
+          d={`M${n(X(0.3))},${n(ch - 1)} L${n(X(0.7))},${n(ch - 1)} L${n(X(0.64))},${n(R(0.8))} Q${n(X(0.5))},${n(R(0.97))} ${n(X(0.36))},${n(R(0.8))} Z`}
+          fill={color}
+          fillOpacity={0.12}
+          stroke={color}
+          strokeWidth={1.4}
+          strokeLinejoin="round"
+        />
+        {[1, 2, 3, 4, 5, 6].map((i) => {
+          const f = i / 7.3
+          const half = 0.2 - 0.06 * f
+          return <line key={i} x1={X(0.5 - half)} y1={R(f * 0.86)} x2={X(0.5 + half)} y2={R(f * 0.86 + 0.03)} stroke={color} strokeWidth={1.1} />
+        })}
+        {marks.implantCrown ? (
+          <path d={crown} fill={INK[marks.implantCrown]} fillOpacity={0.16} stroke={INK[marks.implantCrown]} strokeWidth={2} strokeLinejoin="round" />
+        ) : (
+          <rect x={X(0.28)} y={ch - 5} width={X(0.44)} height={5} rx={1.5} fill={color} fillOpacity={0.3} stroke={color} strokeWidth={1.2} />
+        )}
+      </>
+    )
   } else {
     const arrow = marks.arrow?.kind === "erupting" ? INK[marks.arrow.paint] : null
     const x = w / 2
@@ -255,6 +284,27 @@ function ToothFront({ t, yOcc, reach, marks }: { t: FrontTooth; yOcc: number; re
   const shift = marks.shift > 0 ? Math.min(marks.shift * ch, Math.max(0, reach - ch - rl - 4)) : marks.shift * ch
   const transform = `translate(${n(t.x)} ${n(yOcc)})${t.up ? " scale(1 -1)" : ""}${shift ? ` translate(0 ${n(shift)})` : ""}`
   return <g transform={transform}>{body}</g>
+}
+
+/**
+ * Una sola pieza de frente, grande, para el panel de al lado: lo que se anota se ve ahí mismo, sin
+ * buscarlo en la boca (en el teléfono queda lejos). Es un dibujo: no se toca.
+ */
+export function ToothPortrait({ tooth, entries }: { tooth: number; entries: readonly FrontEntry[] }) {
+  const rows = layoutRows([[tooth]])
+  const placed = rows.placed[0]!
+  const t = placed.row.teeth[0]!
+  const top = placed.row.top - 6
+  const height = Math.abs(placed.row.bottom - placed.row.top) + 12
+  const reach = Math.abs((placed.row.up ? placed.row.top : placed.row.bottom) - placed.row.yOcc)
+  return (
+    <svg aria-hidden="true" className="of-portrait" viewBox={`${n(t.x - 14)} ${n(top)} ${n(t.w + 28)} ${n(height)}`}>
+      <path d={placed.row.gum} fill="#f9dde2" stroke="none" />
+      <ToothFront t={t} yOcc={placed.row.yOcc} reach={reach} marks={frontMarksOf(tooth, entries)} />
+      <path d={placed.row.gumFront} fill="#f9dde2" stroke="none" />
+      <path d={placed.row.gumLine} fill="none" stroke="#efb8c2" strokeWidth={1.2} strokeLinejoin="round" />
+    </svg>
+  )
 }
 
 /** El ancho donde va la vista: `null` hasta medirlo (en el servidor, a su tamaño). */

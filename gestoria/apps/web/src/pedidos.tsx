@@ -21,6 +21,7 @@ import {
   FilterBar,
   type FilterDef,
   FormDrawer,
+  PageNotice,
   PersonAvatar,
   RadioChips,
   TaskCard,
@@ -60,6 +61,7 @@ import { STEP } from "./lib/pasos"
 import {
   CHANNELS,
   type ChangePreview,
+  canPick,
   dayName,
   type OrderChannel,
   type OrderDetail,
@@ -69,6 +71,7 @@ import {
   type OrderView,
   type Quote,
   type SellableVariant,
+  sellableLabel,
   storeToday,
   VIEWS,
 } from "./lib/pedidos"
@@ -218,7 +221,7 @@ export function OrdersPage() {
     if (key !== "vista" && search[key]) query.set(key, search[key] as string)
   const list = useQuery({
     queryKey: [...ORDERS_KEY(store.id), query.toString()],
-    queryFn: () => api<OrderList>(`/api/tiendas/${store.id}/pedidos?${query.toString()}`),
+    queryFn: () => api<OrderList>(`/api/stores/${store.id}/orders?${query.toString()}`),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   })
@@ -516,7 +519,11 @@ const CHANNEL_LABELS: Record<string, string> = {
   messenger: "Messenger",
   otro: "Otro",
 }
-const ORIGIN_LABELS: Record<string, string> = { sofi: "Sofi", equipo: "El equipo" }
+const ORIGIN_LABELS: Record<string, string> = {
+  campana: "Campaña de Argos",
+  sofi: "Sofi",
+  equipo: "El equipo",
+}
 
 /** El pago de una línea «Ver y confirmar»: el cajón abre esa captura y no otra del pedido. */
 export function pagoOf(item: OrderToDo | null): { pago?: string } {
@@ -655,7 +662,7 @@ export function useOrderAction(storeId: string, orderId: string, onDone?: () => 
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown; done?: string }) =>
-      api<{ order: OrderDetail }>(`/api/tiendas/${storeId}/pedidos/${orderId}/${path}`, {
+      api<{ order: OrderDetail }>(`/api/stores/${storeId}/orders/${orderId}/${path}`, {
         method: "POST",
         body: body ?? {},
       }),
@@ -805,14 +812,13 @@ export function NewOrderSheet({
   const queryClient = useQueryClient()
   const sellable = useQuery({
     queryKey: ["para-vender", store.id],
-    queryFn: () =>
-      api<{ variants: SellableVariant[] }>(`/api/tiendas/${store.id}/pedidos/para-vender`),
+    queryFn: () => api<{ variants: SellableVariant[] }>(`/api/stores/${store.id}/orders/sellable`),
   })
   const lists = useQuery({
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
       api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
+        `/api/stores/${store.id}/payments-and-delivery`,
       ),
   })
   const variants = sellable.data?.variants ?? []
@@ -866,8 +872,8 @@ export function NewOrderSheet({
     mutationFn: (sentBody: unknown) =>
       api<{ order: OrderDetail }>(
         editing
-          ? `/api/tiendas/${store.id}/pedidos/${editing.id}/cambiar`
-          : `/api/tiendas/${store.id}/pedidos`,
+          ? `/api/stores/${store.id}/orders/${editing.id}/change`
+          : `/api/stores/${store.id}/orders`,
         { method: "POST", body: sentBody },
       ),
     onSuccess: async (data) => {
@@ -898,7 +904,7 @@ export function NewOrderSheet({
   const repeating = Boolean(draft?.number)
   useEffect(() => {
     if (!repeating || !sellable.data) return
-    const ids = new Set(sellable.data.variants.filter((v) => v.stock > 0).map((v) => v.id))
+    const ids = new Set(sellable.data.variants.filter(canPick).map((v) => v.id))
     form.setFieldValue(
       "lines",
       form
@@ -982,7 +988,7 @@ export function NewOrderSheet({
     queryKey: ["calcular", store.id, debounced],
     queryFn: () =>
       api<{ quote: Quote | null; fields: Record<string, string> }>(
-        `/api/tiendas/${store.id}/pedidos/calcular`,
+        `/api/stores/${store.id}/orders/quote`,
         { method: "POST", body: JSON.parse(debounced) },
       ),
     enabled: !editing && ready && debounced === quoteKey,
@@ -992,7 +998,7 @@ export function NewOrderSheet({
   const preview = useQuery({
     queryKey: ["cambiar", store.id, editing?.id, debounced],
     queryFn: () =>
-      api<ChangePreview>(`/api/tiendas/${store.id}/pedidos/${editing?.id}/cambiar/calcular`, {
+      api<ChangePreview>(`/api/stores/${store.id}/orders/${editing?.id}/change/quote`, {
         method: "POST",
         body: JSON.parse(debounced),
       }),
@@ -1153,9 +1159,10 @@ export function NewOrderSheet({
                                 }
                                 options={variants.map((x) => ({
                                   value: x.id,
-                                  label: `${x.productName}${x.variantName === "Única" ? "" : ` · ${x.variantName}`} — ${money(x.autoUnitCents, cur)}${x.stock === 0 ? " · agotado" : ` · quedan ${x.stock}`}`,
+                                  label: sellableLabel(x, money(x.autoUnitCents, cur)),
                                   // Al cambiar se puede: se guarda y no sale hasta que entre.
-                                  disabled: x.stock === 0 && !editing,
+                                  // Por encargo, con cupo o en preventa se vende sin stock.
+                                  disabled: !canPick(x) && !editing,
                                 }))}
                               />
                             )}
@@ -1541,7 +1548,7 @@ function CustomerMatches({
     queryKey: [...CUSTOMERS_KEY(store.id), debounced],
     queryFn: () =>
       api<CustomerList>(
-        `/api/tiendas/${store.id}/clientes?buscar=${encodeURIComponent(debounced)}`,
+        `/api/stores/${store.id}/customers?buscar=${encodeURIComponent(debounced)}`,
       ),
     enabled: debounced !== "",
     staleTime: 30_000,

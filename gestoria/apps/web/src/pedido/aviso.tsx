@@ -31,7 +31,7 @@ export function useNoticePreview(orderId: string, ask: NoticeAsk | null) {
   return useQuery({
     queryKey: ["aviso", store.id, orderId, ask],
     queryFn: () =>
-      api<NoticePreview>(`/api/tiendas/${store.id}/pedidos/${orderId}/aviso`, {
+      api<NoticePreview>(`/api/stores/${store.id}/orders/${orderId}/notice-preview`, {
         method: "POST",
         body: ask,
       }),

@@ -3,15 +3,25 @@ import {
   birthdayParts,
   birthdayProblem,
   birthdayValue,
+  type CampaignItem,
+  campaignMessageId,
+  campaignMessageNote,
+  campaignsSplit,
   channelsWhere,
   consentBadge,
   consentNoteText,
   consentOrigin,
+  costTodayText,
+  currentState,
   factOrigin,
+  respondsText,
+  resultBadge,
   shortDate,
   stepText,
   threadOf,
+  weekText,
 } from "./perfil"
+import { money } from "./tienda"
 
 const LIMA = "America/Lima"
 const TODAY = "2026-11-27"
@@ -95,7 +105,6 @@ describe("el cumpleaños, sin año", () => {
     expect(birthdayProblem("31", "4")).toBe("abril tiene 30 días.")
     expect(birthdayProblem("29", "2")).toBeNull()
   })
-
 })
 
 describe("cuándo se le puede escribir", () => {
@@ -149,5 +158,101 @@ describe("la nota de la baja en el chat", () => {
       "c",
       "n1",
     ])
+  })
+})
+
+describe("sus campañas", () => {
+  const item = (result: CampaignItem["result"], extra: Partial<CampaignItem> = {}) =>
+    ({
+      briefId: `b-${result}`,
+      action: "recuperar",
+      title: "Recuperar en riesgo",
+      reason: "compró zapatillas blancas hace 62 días",
+      offer: "",
+      at: "2026-11-23T21:00:00Z",
+      sendState: null,
+      result,
+      orderNumber: null,
+      ...extra,
+    }) satisfies CampaignItem
+
+  it("lo abierto va como encargo; lo escrito y cerrado, con su resultado; lo quitado no se ve", () => {
+    const split = campaignsSplit([
+      item("planeado"),
+      item("espera"),
+      item("en_cola"),
+      item("compro"),
+      item("sin_enviar"),
+      item("descartado"),
+    ])
+    expect(split.current.map((i) => i.result)).toEqual(["planeado", "espera", "en_cola"])
+    expect(split.done.map((i) => i.result)).toEqual(["compro", "sin_enviar"])
+  })
+
+  it("nunca dice «enviado» sin canal, y el sí lo pide a quien decide", () => {
+    expect(currentState(item("en_cola", { sendState: "en_cola" }), true).label).toBe(
+      "Escrito: sale cuando se conecte WhatsApp",
+    )
+    expect(currentState(item("espera"), true).label).toBe("Espera tu sí")
+    expect(currentState(item("espera"), false).label).toBe("Espera el sí del dueño")
+    for (const result of ["planeado", "espera", "en_cola"] as const)
+      expect(currentState(item(result), false).label).not.toMatch(/enviad/i)
+  })
+
+  it("cómo terminó: lo que compró, si respondió o pidió que no le escriban", () => {
+    expect(resultBadge(item("compro", { saleCents: 12900 }), "PEN").label).toBe(
+      `Compró ${money(12900, "PEN")}`,
+    )
+    expect(resultBadge(item("compro"), "PEN").label).toBe("Compró")
+    expect(resultBadge(item("baja"), "PEN")).toEqual({
+      label: "Pidió que no le escriban",
+      variant: "destructive",
+    })
+    expect(resultBadge(item("sin_respuesta"), "PEN").label).toBe("Sin respuesta")
+  })
+
+  it("esta semana frente al tope de la tienda", () => {
+    expect(weekText({ written: 1, cap: 1 })).toBe("1 de 1 mensaje (el tope de la tienda)")
+    expect(weekText({ written: 0, cap: 2 })).toBe("0 de 2 mensajes (el tope de la tienda)")
+  })
+
+  it("lo que cobraría Meta: nada dentro de las 24 horas, la tarifa con plantilla fuera", () => {
+    expect(costTodayText({ costMicros: 230_000, withinDay: false }, "PEN", true)).toBe(
+      `${money(23, "PEN")}, con plantilla`,
+    )
+    expect(costTodayText({ costMicros: 0, withinDay: true }, "PEN", true)).toBe(
+      "Nada: escribió hace menos de 24 horas",
+    )
+    expect(costTodayText({ costMicros: null, withinDay: false }, "PEN", true)).toMatch(/tarifa/)
+    expect(costTodayText({ costMicros: 230_000, withinDay: false }, "PEN", false)).toBe(
+      "No se le escribe",
+    )
+  })
+
+  it("cómo responde a Sofi cuenta solo lo que le llegó", () => {
+    expect(respondsText([])).toBeNull()
+    expect(respondsText([item("en_cola")])).toEqual({
+      value: "Aún no le escribió",
+      hint: "ninguna campaña le llegó todavía",
+    })
+    expect(respondsText([item("compro"), item("respondio"), item("sin_respuesta")])).toEqual({
+      value: "Respondió 2 de 3",
+      hint: "compró 1 vez",
+    })
+  })
+
+  it("el primer mensaje de la campaña es el último que Sofi escribió por ella", () => {
+    const messages = [
+      { id: "1", author: "sofi", followUp: "recuperar" },
+      { id: "2", author: "cliente", followUp: null },
+      { id: "3", author: "sofi", followUp: null },
+    ]
+    expect(campaignMessageId(messages, { action: "recuperar" })).toBe("1")
+    expect(campaignMessageId(messages, { action: "vip" })).toBeNull()
+    expect(campaignMessageId(messages, null)).toBeNull()
+    expect(campaignMessageNote({ delivery: "sin_enviar", needsTemplate: true })).toBe(
+      "Escrito: sale con plantilla cuando se conecte WhatsApp",
+    )
+    expect(campaignMessageNote({ delivery: "prueba", needsTemplate: false })).toBeNull()
   })
 })

@@ -14,8 +14,9 @@
 -- 3. El link guarda por cuánto es (`link_cents`).
 -- 4. «¿Cuánto llegó?»: al confirmar una captura se confirma lo que llegó, que puede ser menos que
 --    lo anotado y nunca más, y lo anotado queda guardado (`noted_cents`); «Deshacer» lo devuelve tal
---    cual. El monto no cambia en ningún otro paso (`order_payment_step`). Sofi sigue sin revisar
---    pagos (`0007_reglas_sofi.sql`).
+--    cual. El monto no cambia en ningún otro paso (`order_payment_step`), salvo «Corregir lo
+--    anotado» de una captura por confirmar (`0082_reglas_la_captura_revisada.sql`), que sigue igual.
+--    Sofi sigue sin revisar pagos (`0007_reglas_sofi.sql`).
 GRANT UPDATE (held_until, packed_at, packed_by, link_cents) ON TABLE sale_order TO gestoria_app;--> statement-breakpoint
 GRANT UPDATE (amount_cents, noted_cents) ON TABLE order_payment TO gestoria_app;--> statement-breakpoint
 
@@ -54,8 +55,10 @@ CREATE OR REPLACE FUNCTION order_payment_step() RETURNS trigger
   LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
   -- Lo que llegó de una captura: al confirmarla, entre 1 y lo anotado; si es menos, lo anotado queda
-  -- en `noted_cents`. Al deshacerla vuelve lo anotado. En lo demás, el monto no cambia.
-  IF OLD.status = 'por_confirmar' AND NEW.status = 'confirmado' THEN
+  -- en `noted_cents`. Al deshacerla vuelve lo anotado. Revisar y deshacer no cambian el número de
+  -- operación: el monto y la operación se corrigen aparte, mientras espera (`0082`).
+  IF OLD.status = 'por_confirmar' AND NEW.status = 'confirmado'
+    AND NEW.operation IS NOT DISTINCT FROM OLD.operation THEN
     IF NEW.amount_cents = OLD.amount_cents AND NEW.noted_cents IS NULL THEN
       RETURN NEW;
     END IF;
@@ -63,15 +66,23 @@ BEGIN
       AND NEW.noted_cents = OLD.amount_cents THEN
       RETURN NEW;
     END IF;
-  ELSIF OLD.status = 'por_confirmar' AND NEW.status = 'no_coincide' THEN
+  ELSIF OLD.status = 'por_confirmar' AND NEW.status = 'no_coincide'
+    AND NEW.operation IS NOT DISTINCT FROM OLD.operation THEN
     IF NEW.amount_cents = OLD.amount_cents AND NEW.noted_cents IS NULL THEN
       RETURN NEW;
     END IF;
   ELSIF OLD.status = 'confirmado' AND OLD.kind = 'comprobante' AND NEW.status = 'por_confirmar'
-    AND NEW.reviewed_by IS NULL AND NEW.reviewed_at IS NULL THEN
+    AND NEW.reviewed_by IS NULL AND NEW.reviewed_at IS NULL
+    AND NEW.operation IS NOT DISTINCT FROM OLD.operation THEN
     IF NEW.amount_cents = coalesce(OLD.noted_cents, OLD.amount_cents) AND NEW.noted_cents IS NULL THEN
       RETURN NEW;
     END IF;
+  ELSIF OLD.status = 'por_confirmar' AND NEW.status = 'por_confirmar' AND OLD.kind = 'comprobante'
+    AND NEW.kind = 'comprobante' AND NEW.amount_cents > 0 AND NEW.noted_cents IS NULL
+    AND NEW.note IS NOT DISTINCT FROM OLD.note
+    AND NEW.reviewed_by IS NULL AND NEW.reviewed_at IS NULL THEN
+    -- Corregir lo anotado: solo el monto y el número de operación de una captura por confirmar.
+    RETURN NEW;
   END IF;
   RAISE EXCEPTION 'un pago solo da los pasos de su revisión' USING ERRCODE = '23514',
     CONSTRAINT = 'order_payment_step_check';
