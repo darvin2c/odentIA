@@ -1,10 +1,12 @@
 import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
+import { configureMetaGraphVersion } from "@odentia/channels"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./acuerdo.js"
 import { createApp } from "./app.js"
 import { createS3Storage } from "./archivos.js"
 import { runPushRound, webPushSender } from "./avisos.js"
 import { discardStaleLoads } from "./cargas.js"
+import { checkReceipts, receiptReaderOf } from "./captura.js"
 import { runNightlyProfiles } from "./clientas-grupos.js"
 import { reviewAccountCopies } from "./cuenta.js"
 import { readEnv } from "./env.js"
@@ -14,7 +16,9 @@ import { emptyMediaTrash, moveStoredPhotos } from "./medios.js"
 import { checkKeyLinks, renewPaymentLinks } from "./pasarela.js"
 import { readSecretsKey } from "./secretos.js"
 import { runArgos } from "./sofi/argos.js"
+import { jevFromEnv } from "./sofi/jev.js"
 import { modelFromEnv } from "./sofi/modelo.js"
+import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
@@ -71,6 +75,35 @@ const storage =
     : null
 if (!storage)
   console.warn("gestoria-api: sin GESTORIA_S3_* no se suben fotos ni videos del producto.")
+// El WhatsApp de las tiendas (B2): con la aplicación de gestorIA en Meta y la llave de las
+// credenciales (la clave de cada número va cifrada). Sin ellas, no se ofrece.
+const metaApp =
+  env.GESTORIA_META_APP_ID && env.GESTORIA_META_APP_SECRET
+    ? {
+        appId: env.GESTORIA_META_APP_ID,
+        appSecret: env.GESTORIA_META_APP_SECRET,
+        graphVersion: env.GESTORIA_META_GRAPH_VERSION,
+      }
+    : null
+// Una sola versión del Graph para el adaptador común y para conectar el número.
+configureMetaGraphVersion(env.GESTORIA_META_GRAPH_VERSION)
+const whatsapp: WhatsAppDeps = {
+  app: metaApp,
+  verifyToken: env.GESTORIA_META_VERIFY_TOKEN,
+  secretsKey: readSecretsKey(env.GESTORIA_SECRETS_KEY),
+  fetch,
+  apiURL: env.GESTORIA_API_URL ?? null,
+  storage,
+}
+if (!metaApp || !whatsapp.secretsKey)
+  console.warn(
+    "gestoria-api: sin GESTORIA_META_APP_ID, _APP_SECRET y GESTORIA_SECRETS_KEY no se conecta el WhatsApp de las tiendas.",
+  )
+// Jev (la versión fija de las clínicas): «¿Tienen esto?» con la foto de la clienta. Sin su clave,
+// la foto no se reconoce y Sofi pregunta qué busca.
+const jev = jevFromEnv(env)
+if (!jev)
+  console.warn("gestoria-api: sin GESTORIA_JEV_API_KEY Sofi no reconoce productos en fotos.")
 const app = createApp({
   appDb,
   ownerDb,
@@ -78,8 +111,10 @@ const app = createApp({
   webURL: env.GESTORIA_WEB_URL,
   link,
   model,
+  jev,
   contract,
   vapidPublicKey: env.GESTORIA_VAPID_PUBLIC_KEY,
+  whatsapp,
   storage,
   photosModel,
   photosCapPerDay: env.GESTORIA_FOTOS_TOPE_DIA,
@@ -245,6 +280,40 @@ async function staleLoads() {
 }
 setTimeout(() => void staleLoads(), 150_000).unref()
 setInterval(() => void staleLoads(), HOUR).unref()
+
+// La captura revisada (mesa «Imágenes en gestorIA»): cada 30 segundos lee las capturas por
+// confirmar que todavía no tienen lectura, con el mismo modelo de Sofi. Fuera del candado del
+// pedido: anotar no espera al modelo. Sin modelo quedan «no se pudo revisar». Un servidor a la vez.
+const receiptReader = model && model.name !== "fake" ? receiptReaderOf(model) : null
+async function receipts() {
+  try {
+    const run = await withSessionLock(ownerDb, "gestoria_capturas", () =>
+      checkReceipts(ownerDb, receiptReader),
+    )
+    if (run?.failed) console.warn(`gestoria-api: ${run.failed} captura(s) no se pudieron leer`)
+  } catch (error) {
+    console.error("gestoria-api: la revisión de las capturas falló", error)
+  }
+}
+setInterval(() => void receipts(), 30_000).unref()
+
+// WhatsApp (B2): cada 30 segundos, en un solo servidor a la vez, sale lo que quedó por enviar
+// (lo de después de un aviso sale enseguida; esto recoge lo que quedó, como lo que escribió una
+// persona). Lo que no se sabe si salió nunca se vuelve a enviar.
+if (metaApp && whatsapp.secretsKey) {
+  const whatsappRound = async () => {
+    try {
+      const run = await withSessionLock(ownerDb, "gestoria_whatsapp", () =>
+        sendWhatsApp(ownerDb, whatsapp),
+      )
+      if (run?.unsure)
+        console.warn(`gestoria-api: ${run.unsure} mensaje(s) de WhatsApp quedaron en duda`)
+    } catch (error) {
+      console.error("gestoria-api: el envío por WhatsApp falló", error)
+    }
+  }
+  setInterval(() => void whatsappRound(), 30_000).unref()
+}
 
 // El almacenamiento (ADR 0236): cada minuto, en un solo servidor a la vez, pasa al bucket las
 // fotos que todavía están en la base y borra lo que la base anotó para borrar.

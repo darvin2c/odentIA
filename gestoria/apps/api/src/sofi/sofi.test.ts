@@ -10,7 +10,11 @@ import { randomUUID } from "node:crypto"
 import {
   conversation,
   conversationMessage,
+  conversationPhoto,
+  conversationPhotoLook,
   orderEvent,
+  orderPayment,
+  product,
   productColor,
   productPhoto,
   productQuestion,
@@ -33,6 +37,7 @@ import { defaultLinkAdapters } from "../link-de-pago.js"
 import { stockReference } from "../pedidos.js"
 import { runArgos } from "./argos.js"
 import { tellAnswer } from "./conversaciones.js"
+import type { JevClient } from "./jev.js"
 import type { ChatModel, ChatRequest, ModelReply } from "./modelo.js"
 import { toolCall } from "./modelo.js"
 import { DEFAULT_CHOICES } from "./opciones.js"
@@ -96,6 +101,74 @@ const use =
   (r) => ({
     toolCalls: [toolCall(name, args(r))],
   })
+/** Jev controlado («¿Tienen esto?»): elige la opción cuyo texto empieza así, o «ninguno». */
+let jevPick: string | null = null
+const jevSeen: Record<string, string>[] = []
+const fakeJev: JevClient = {
+  name: "jev-1.13.0",
+  async choose(input) {
+    jevSeen.push(input.options)
+    const key = jevPick
+      ? Object.entries(input.options).find(([, text]) => text.startsWith(jevPick!))?.[0]
+      : "ninguno"
+    return { choice: key ?? "ninguno", confidence: 0.9 }
+  },
+}
+/** El lector de capturas mira la foto antes que Jev: una llamada al modelo con la imagen. */
+const looksLike =
+  (isPayment: boolean): Step =>
+  (r) => {
+    expect(Array.isArray(r.messages[0]!.content)).toBe(true)
+    return {
+      content: JSON.stringify({ es_pago: isPayment, monto: null, fecha: null, destinatario: null }),
+    }
+  }
+/** Una foto JPEG de 800 × 600 (solo su cabecera): Jev la puede mirar. */
+const jpeg = () =>
+  new Uint8Array([
+    0xff,
+    0xd8,
+    0xff,
+    0xc0,
+    0x00,
+    0x11,
+    0x08,
+    0x02,
+    0x58,
+    0x03,
+    0x20,
+    0x03,
+    0x01,
+    0x22,
+    0x00,
+    0x02,
+    0x11,
+    0x01,
+    0x03,
+    0x11,
+    0x01,
+    0xff,
+    0xd9,
+    ...crypto.getRandomValues(new Uint8Array(16)),
+  ])
+
+/** Escribe como la clienta, con una foto (el formulario de «Probar a Sofi»). */
+async function writePhoto(conversationId: string, text: string, ...script: Step[]) {
+  steps.push(...script)
+  const form = new FormData()
+  form.set("text", text)
+  form.set("foto", new File([jpeg()], "foto.jpg", { type: "image/jpeg" }))
+  const response = await app.request(`${SERVER}${base}/conversaciones/${conversationId}/cliente`, {
+    method: "POST",
+    headers: { origin: WEB, authorization: `Bearer ${await tokenFor("rosa")}` },
+    body: form,
+  })
+  const json = (await response.json()) as Json
+  expect(response.status, JSON.stringify(json)).toBe(200)
+  expect(steps).toHaveLength(0)
+  return json as { conversation: Json; result: Json }
+}
+
 /** Lo que devolvió la última herramienta. */
 const lastTool = (r: ChatRequest): Json => {
   const last = [...r.messages].reverse().find((m) => m.role === "tool")
@@ -190,6 +263,7 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys },
     webURL: WEB,
     model,
+    jev: fakeJev,
   })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
   await db.ownerDb.insert(store).values([
@@ -2250,5 +2324,201 @@ describe("lo que elige la tienda, lo que sabe y lo que aprendió (ADR 0234)", ()
     const wrong = await saveSofi(settings({ teamHours: { days: [1], from: "19:00", to: "09:00" } }))
     expect(wrong.status).toBe(400)
     await saveSofi(settings())
+  })
+})
+
+describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorIA»)", () => {
+  /** La nota de la tienda que leyó el modelo en su última llamada, sobre la foto. */
+  const noteIn = (r: ChatRequest) =>
+    r.messages
+      .filter((m) => m.role === "system" && typeof m.content === "string")
+      .map((m) => m.content as string)
+      .find((c) => c.includes("Nota de la tienda sobre la foto"))
+  let zapatilla = ""
+  let photoId = ""
+  beforeAll(async () => {
+    const [found] = await db.ownerDb
+      .select({ id: product.id })
+      .from(product)
+      .where(and(eq(product.storeId, storeId), eq(product.name, "Zapatilla urbana blanca")))
+    zapatilla = found!.id
+    // Sofi manda solo las fotos que ya están en el almacenamiento (`mandar_foto`, ADR 0236).
+    const [photo] = await db.ownerDb
+      .insert(productPhoto)
+      .values({
+        storeId,
+        productId: zapatilla,
+        contentType: "image/jpeg",
+        objectKey: `tiendas/${storeId}/productos/${zapatilla}/fotos/${randomUUID()}`,
+        createdBy: "u-rosa",
+      })
+      .returning({ id: productPhoto.id })
+    photoId = photo!.id
+    // Una app nueva: el tope de mensajes de prueba por tienda vuelve a empezar.
+    app = createApp({
+      appDb: db.appDb,
+      ownerDb: db.ownerDb,
+      account: { url: ACCOUNT, eventsSecret: "", keys },
+      webURL: WEB,
+      model,
+      jev: fakeJev,
+    })
+  })
+
+  it("C1: se parece a un producto: Sofi lo muestra con su foto y pregunta, sin armar el pedido", async () => {
+    const id = await newTest()
+    jevPick = "Zapatilla urbana blanca"
+    const sent = await writePhoto(
+      id,
+      "quiero estas en 38, ¿cuánto?",
+      looksLike(false),
+      (r) => {
+        const note = noteIn(r)!
+        expect(note).toContain("«Zapatilla urbana blanca»")
+        expect(note).toContain(zapatilla)
+        // La nota va como de la tienda, nunca como mensaje de la clienta.
+        expect(
+          r.messages.some(
+            (m) => m.role === "user" && typeof m.content === "string" && m.content.includes("Nota"),
+          ),
+        ).toBe(false)
+        return { toolCalls: [toolCall("buscar_productos", { texto: "zapatilla urbana blanca" })] }
+      },
+      use("mandar_foto", () => ({ producto_id: zapatilla })),
+      (r) => {
+        expect(lastTool(r)).toMatchObject({ ok: true })
+        return { content: "¿Es esta? La Zapatilla urbana blanca cuesta S/ 129. ¿La quieres en 38?" }
+      },
+    )
+    const reply = lastSofi(sent)
+    expect(reply.media).toEqual([expect.objectContaining({ kind: "foto", id: photoId })])
+    expect(sent.conversation.orders).toEqual([])
+    // Jev eligió entre los productos de la tienda (también los agotados) y «ninguno», nunca de otra.
+    const options = Object.values(jevSeen.at(-1)!)
+    expect(options.some((o) => o.startsWith("Zapatilla urbana blanca (Zapatillas)"))).toBe(true)
+    expect(options.some((o) => o.startsWith("Zapatilla ajena"))).toBe(false)
+    // La foto de la clienta se ve en la conversación, y se mira una sola vez.
+    const mine = (sent.conversation.messages as Json[]).find((m) => m.author === "cliente")!
+    expect(mine.hasPhoto).toBe(true)
+    const picture = await app.request(`${SERVER}${base}/conversaciones/${id}/fotos/${mine.id}`, {
+      headers: { origin: WEB, authorization: `Bearer ${await tokenFor("rosa")}` },
+    })
+    expect(picture.headers.get("content-type")).toBe("image/jpeg")
+    const later = await write(id, "¿y en 39?", (r) => {
+      expect(noteIn(r)).toContain("«Zapatilla urbana blanca»")
+      return { content: "En 39 también la tengo." }
+    })
+    expect(later.result.status).toBe("respondio")
+  })
+
+  it("C2: no se reconoce en el catálogo: la nota lo dice como un hecho, sin negar el producto", async () => {
+    const id = await newTest()
+    jevPick = null
+    await writePhoto(id, "¿tienes iguales? para el sábado", looksLike(false), (r) => {
+      expect(noteIn(r)).toContain("no se reconoció en el catálogo")
+      expect(noteIn(r)).toContain("No le digas que no lo hay")
+      return {
+        content: "No la reconocí en el catálogo. ¿Me dices el nombre o el color que buscas?",
+      }
+    })
+    const [look] = await db.ownerDb
+      .select()
+      .from(conversationPhotoLook)
+      .orderBy(sql`created_at desc`)
+      .limit(1)
+    expect(look).toMatchObject({
+      kind: "ninguno",
+      productId: null,
+      model: "gpt-6-luna + jev-1.13.0",
+    })
+  })
+
+  it("C7: la captura de un pago: Sofi la anota con la foto y, sin monto dicho, lo que falta cobrar", async () => {
+    const id = await newTest()
+    const args = {
+      lineas: [{ variante_id: ids.t38, cantidad: 1 }],
+      entrega_id: ids.reparto,
+    }
+    await write(
+      id,
+      "Quiero la zapatilla blanca 38, soy Carla, Av. Primavera 123, Surco",
+      use("cotizar", () => args),
+      (r) => ({ content: `Te queda en ${lastTool(r).total}. ¿Lo confirmo?` }),
+    )
+    const made = await write(
+      id,
+      "Sí, confirmo",
+      use("armar_pedido", () => ({ ...args, nombre: "Carla", direccion: "Av. Primavera 123" })),
+      (r) => {
+        expect(lastTool(r), JSON.stringify(lastTool(r))).toMatchObject({ ok: true })
+        return { content: `Listo, tu pedido ${lastTool(r).pedido}. Puedes pagar por Yape.` }
+      },
+    )
+    const number = made.conversation.orders[0].number as string
+    const sent = await writePhoto(
+      id,
+      "",
+      looksLike(true),
+      (r) => {
+        expect(noteIn(r)).toContain("parece la captura de un pago")
+        return {
+          toolCalls: [toolCall("anotar_pago", { pedido: number, con_la_foto: true })],
+        }
+      },
+      (r) => {
+        expect(lastTool(r), JSON.stringify(lastTool(r))).toMatchObject({
+          ok: true,
+          con_la_foto: true,
+        })
+        expect(lastTool(r).sin_monto).toContain("lo que falta cobrar")
+        return {
+          content: `Anoté tu captura por ${lastTool(r).monto_anotado}: una persona del equipo la revisa.`,
+        }
+      },
+    )
+    expect(sent.conversation.orders[0].state).toBe("por_confirmar")
+    const [payment] = await db.ownerDb
+      .select()
+      .from(orderPayment)
+      .where(eq(orderPayment.orderId, sent.conversation.orders[0].id))
+    expect(payment).toMatchObject({ kind: "comprobante", status: "por_confirmar" })
+    expect(payment!.photo).not.toBeNull()
+    expect(payment!.amountCents).toBe(sent.conversation.orders[0].totalCents)
+  })
+
+  it("con la conversación en manos de una persona, la foto no se mira ni se paga", async () => {
+    const id = await newTest()
+    await db.ownerDb.update(conversation).set({ handler: "persona" }).where(eq(conversation.id, id))
+    const sent = await writePhoto(id, "¿tienen esta?")
+    expect(sent.result.status).toBe("persona")
+    const looks = await db.ownerDb
+      .select({ id: conversationPhotoLook.id })
+      .from(conversationPhotoLook)
+      .innerJoin(conversationPhoto, eq(conversationPhoto.id, conversationPhotoLook.photoId))
+      .innerJoin(conversationMessage, eq(conversationMessage.id, conversationPhoto.messageId))
+      .where(eq(conversationMessage.conversationId, id))
+    expect(looks).toEqual([])
+  })
+
+  it("una foto sin captura no se anota como pago, y otra tienda no ve la foto", async () => {
+    const id = await newTest()
+    jevPick = null
+    await writePhoto(
+      id,
+      "mira",
+      looksLike(false),
+      use("anotar_pago", () => ({ pedido: "0001", con_la_foto: true })),
+      (r) => {
+        expect(lastTool(r).ok).toBe(false)
+        return { content: "¿Qué buscas? Cuéntame." }
+      },
+    )
+    const view = await call("rosa", "GET", `${base}/conversaciones/${id}`)
+    const mine = (view.json.conversation.messages as Json[]).find((m) => m.author === "cliente")!
+    const other = await app.request(
+      `${SERVER}/api/tiendas/${otherStore}/conversaciones/${id}/fotos/${mine.id}`,
+      { headers: { origin: WEB, authorization: `Bearer ${await tokenFor("ajena")}` } },
+    )
+    expect(other.status).toBe(404)
   })
 })

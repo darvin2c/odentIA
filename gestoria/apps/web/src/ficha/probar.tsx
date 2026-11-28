@@ -26,6 +26,7 @@ import {
   type Showcase,
   type TestCart,
 } from "../lib/vitrina"
+import { shrinkPhoto } from "../piezas"
 import { ChatPhone } from "../vitrina/chat"
 import { type SheetKind, Sheets } from "../vitrina/hojas"
 import { PhoneFrame } from "../vitrina/marcos"
@@ -240,14 +241,27 @@ function useClientTest({
     queryClient.invalidateQueries({ queryKey: CART_KEY(storeId, id) })
 
   const send = useMutation({
-    mutationFn: async (text: string) => {
+    mutationFn: async (sent: string | { text: string; photo: File }) => {
       const id = await begin()
-      return api<{ conversation: ConversationView; result: { status: AnswerStatus } }>(
-        `/api/tiendas/${storeId}/conversaciones/${id}/cliente`,
-        { method: "POST", body: { text, desde: productId, carrito: lines } },
-      )
+      const path = `/api/tiendas/${storeId}/conversaciones/${id}/cliente`
+      if (typeof sent === "string")
+        return api<{ conversation: ConversationView; result: { status: AnswerStatus } }>(path, {
+          method: "POST",
+          body: { text: sent, desde: productId, carrito: lines },
+        })
+      // «¿Tienen esto?»: la foto va como la mira Jev, JPG de hasta 1568 px.
+      const form = new FormData()
+      form.set("text", sent.text)
+      form.set("desde", productId)
+      form.set("carrito", JSON.stringify(lines))
+      form.set("foto", await shrinkPhoto(sent.photo, { max: 1568, jpeg: true }), "foto.jpg")
+      return api<{ conversation: ConversationView; result: { status: AnswerStatus } }>(path, {
+        method: "POST",
+        form,
+      })
     },
-    onMutate: (text) => setPending(text),
+    onMutate: (sent) =>
+      setPending(typeof sent === "string" ? sent : sent.text || "(Mandó una foto)"),
     onSuccess: async (data) => {
       queryClient.setQueryData(VIEW_KEY(storeId, data.conversation.id), data.conversation)
       await refreshCart(data.conversation.id)
@@ -503,6 +517,7 @@ function useClientTest({
                 blocked={blocked}
                 compact={compact}
                 onSend={(text) => send.mutate(text)}
+                onSendPhoto={(photo, text) => send.mutate({ text, photo })}
                 onOpenCart={() => {
                   setTab("vitrina")
                   setSheet("carrito")

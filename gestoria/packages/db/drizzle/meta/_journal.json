@@ -460,15 +460,43 @@
     {
       "idx": 81,
       "version": "7",
-      "when": 1795884068374,
-      "tag": "0081_la_carga_se_descarta_sola",
+      "when": 1795882987897,
+      "tag": "0081_la_captura_el_whatsapp_y_las_fotos",
       "breakpoints": true
     },
     {
       "idx": 82,
       "version": "7",
-      "when": 1795884081322,
-      "tag": "0082_reglas_carga_se_descarta_sola",
+      "when": 1795882989228,
+      "tag": "0082_reglas_la_captura_revisada",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1795882990484,
+      "tag": "0083_reglas_whatsapp_de_la_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1795882991788,
+      "tag": "0084_reglas_lo_que_se_vio_en_la_foto",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1795886869483,
+      "tag": "0085_la_carga_se_descarta_sola",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1795886873237,
+      "tag": "0086_reglas_carga_se_descarta_sola",
       "breakpoints": true
     }
   ]

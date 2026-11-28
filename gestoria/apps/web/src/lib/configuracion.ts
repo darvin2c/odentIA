@@ -93,7 +93,7 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     needs: "configuracion",
     support: true,
   },
-  // Su pantalla llega con su entrega (tablero 5); la entrada ya se ve (`INTEGRATIONS_READY`).
+  // Las conexiones con otros servicios (tablero 5): por ahora, el WhatsApp de la tienda.
   integraciones: {
     id: "integraciones",
     label: "Integraciones",
@@ -126,9 +126,8 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
 }
 
 /**
- * Integraciones (chats, cobros y envíos) es su propia parte. Encendida por pedido del dueño
- * (28 nov) para verla en el menú antes de su pantalla: su ruta en `main.tsx` y su pregunta en la
- * Ayuda llegan con la entrega que la trae (tablero 5); hasta entonces abre «Página no encontrada».
+ * Integraciones (chats, cobros y envíos) es su propia parte: llegó con el WhatsApp de la tienda
+ * (B2), con su ruta en `main.tsx` y su pregunta en la Ayuda. Instagram y Messenger entran ahí.
  */
 export const INTEGRATIONS_READY = true
 
@@ -271,6 +270,8 @@ export interface ConfigOverview {
   }
   /** Null para soporte: no mira Sofi. */
   sofi: { enabled: boolean; tried: boolean; toAnswer: number } | null
+  /** El WhatsApp de la tienda: su número, o null si no está conectado. Null para soporte. */
+  whatsapp: { displayNumber: string | null } | null
   /** Solo para quien ve el plan; null si todavía no se sabe nada de él. */
   plan: {
     name: string | null
@@ -593,6 +594,16 @@ export function configLines(
     status: team.supportAsks > 0 ? "Soporte pide mirar" : "Al día",
     pending: team.supportAsks > 0,
   }
+  if (overview.whatsapp) {
+    const number = overview.whatsapp.displayNumber
+    lines.integraciones = {
+      id: "integraciones",
+      summary: number ? `WhatsApp ${number}` : "WhatsApp sin conectar",
+      status: number ? "Conectado" : "Sin conectar",
+      // Sin WhatsApp se vende igual (por «Probar a Sofi» y lo que anota el equipo): sin punto.
+      pending: false,
+    }
+  }
   if (overview.plan) {
     const { plan } = overview
     const late =
@@ -640,6 +651,11 @@ export interface SearchEntry {
 
 /** Lo que hay dentro de cada parte, con las palabras con que se busca. Solo lo que existe hoy. */
 export const SEARCH_INDEX: readonly SearchEntry[] = [
+  {
+    text: "WhatsApp de la tienda",
+    section: "integraciones",
+    terms: ["whatsapp", "número", "numero", "meta", "chat", "conectar"],
+  },
   { text: "Nombre de la tienda", section: "datos", terms: ["nombre", "tienda"] },
   { text: "País de tu tienda", section: "datos", terms: ["país", "pais", "impuesto"] },
   {

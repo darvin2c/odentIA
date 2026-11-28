@@ -2354,10 +2354,19 @@
   max-width: 860px;
   gap: 20px;
 }
+/* Siete tarjetas, la primera ancha: ocho lugares que llenan filas de cuatro o de dos. */
 .home .bento {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 20px;
+}
+.home .tile.wide {
+  grid-column: span 2;
+}
+@media (max-width: 1100px) {
+  .home .bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .home .tile {
   padding: 26px;
@@ -2445,6 +2454,23 @@
 .home .tv-link span {
   border-radius: 6px;
   background: #eef2f6;
+}
+.home .tv-stock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: center;
+}
+.home .tv-stock span {
+  height: 20px;
+  border-radius: 8px;
+  background: #eef2f6;
+}
+.home .tv-stock i {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: #d9eff5;
 }
 .home .tv-sites {
   display: grid;

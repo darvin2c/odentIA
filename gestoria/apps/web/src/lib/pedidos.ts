@@ -103,6 +103,28 @@ export interface OrderPayment {
   byLink: boolean
   /** Si se confirma, cuánto pasaría del total: más de 0 es un pago doble. */
   overIfConfirmedCents: number
+  /** La lectura de la captura: solo qué se ve distinto, nunca lo leído. Nula sin imagen. */
+  check: ReceiptCheck | null
+  /** La misma captura en otro pedido de la tienda, con el estado de ese pago. */
+  repeated: RepeatedReceipt[]
+}
+
+/** Lo que se ve distinto en la captura, frente a lo anotado. */
+export type CheckDifference = "no_es_pago" | "monto" | "titular" | "fecha"
+
+export type ReceiptCheck =
+  | { state: "revisando" }
+  | { state: "no_se_pudo" }
+  | { state: "leida"; differences: CheckDifference[]; checked: CheckField[] }
+
+/** Lo que se pudo comparar; lo demás no se leyó (o el medio no tiene titular). */
+export type CheckField = "monto" | "titular" | "fecha"
+
+export interface RepeatedReceipt {
+  orderId: string
+  number: string
+  status: OrderPayment["status"]
+  by: "imagen" | "operacion"
 }
 
 export interface OrderEvent {
@@ -126,6 +148,7 @@ export interface OrderEvent {
     | "envio"
     | "cambio"
     | "dinero_devuelto"
+    | "pago_corregido"
   detail: Record<string, unknown>
   createdAt: string
   actorName: string | null

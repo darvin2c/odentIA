@@ -900,3 +900,27 @@ export async function emptyMediaTrash(ownerDb: Db, storage: Storage, batch = 50)
   }
   return { removed, more: rows.length === batch }
 }
+
+/**
+ * El enlace firmado de la copia para WhatsApp de una foto del producto (JPEG, hecha al subirla),
+ * para que Meta la baje al enviarla. Nulo si la foto todavía está en la base (sin almacenamiento):
+ * esa sale por `productPhotoLink` de `whatsapp.ts`.
+ */
+export async function whatsappPhotoUrl(
+  ownerDb: Db,
+  storage: Storage | null | undefined,
+  photoId: string,
+  ttlSeconds: number,
+): Promise<string | null> {
+  if (!storage) return null
+  const [row] = await ownerDb
+    .select({
+      objectKey: productPhoto.objectKey,
+      cutout: productPhoto.cutout,
+      cutoutId: productPhoto.cutoutId,
+    })
+    .from(productPhoto)
+    .where(eq(productPhoto.id, photoId))
+  if (!row?.objectKey) return null
+  return storage.signedUrl(copyKey(row.objectKey, "whatsapp", row), ttlSeconds)
+}
