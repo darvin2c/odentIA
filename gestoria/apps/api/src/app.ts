@@ -272,6 +272,12 @@ export interface AppDeps {
   appDb: Db
   /** El dueño de la base: la copia de las cuentas y los avisos. */
   ownerDb: Db
+  /**
+   * El dueño de la base, aparte, para lo que el sistema hace en medio de un turno de Sofi (armar el
+   * cambio que ella aprobó sola): ese turno ya tiene una conexión de `ownerDb` tomada con su candado,
+   * así que con todas tomadas esperaría por otra. Sin ella (pruebas), `ownerDb`.
+   */
+  systemDb?: Db
   account: AccountConfig
   /** La dirección de la app (`https://app.gestoria24.com`): el único origen que la llama y la base de los enlaces. */
   webURL: string
@@ -1210,7 +1216,13 @@ export function createApp(deps: AppDeps) {
   })
 
   // Sofi (B5): lo que pone el dueño y la conversación de prueba.
-  const sofi = { appDb: deps.appDb, lockDb: deps.ownerDb, model: deps.model ?? null, link }
+  const sofi = {
+    appDb: deps.appDb,
+    lockDb: deps.ownerDb,
+    systemDb: deps.systemDb ?? deps.ownerDb,
+    model: deps.model ?? null,
+    link,
+  }
   app.get("/api/tiendas/:id/sofi", async (c) =>
     c.json(
       await agentSettings(deps.appDb, c.get("person"), c.req.param("id"), Boolean(sofi.model)),

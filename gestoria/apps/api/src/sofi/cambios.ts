@@ -20,7 +20,9 @@ import {
   requestCaseIn,
   returnPolicyIn,
 } from "../vueltas.js"
-import { orderOf, type SofiToolContext } from "./herramientas.js"
+// Solo el tipo: herramientas.ts importa este archivo, y un ciclo de módulos dejaría sus esquemas sin
+// cargar al arrancar.
+import type { SofiToolContext } from "./herramientas.js"
 import { ToolProblem } from "./problema.js"
 
 /**
@@ -119,6 +121,30 @@ export const RETURN_DESCRIPTIONS: Record<keyof typeof RETURN_SCHEMAS, string> = 
     "Cuando pregunta por un cambio, una devolución o un reclamo que tiene una persona: suma su mensaje al tema y avisa al equipo. Le dices que lo ve una persona del equipo y que le avisan por aquí.",
 }
 
+/**
+ * Un pedido de esta conversación por su número («0147»); si no es de ella, se lo dice a Sofi. Vive
+ * aquí (y no en `herramientas.ts`) para que los dos módulos no se importen en ciclo.
+ */
+export async function orderOf(
+  tx: Db,
+  ctx: Pick<SofiToolContext, "storeId" | "conversationId">,
+  pedido: string,
+) {
+  const number = Number.parseInt(pedido.replace(/\D/g, ""), 10)
+  const [found] = await tx
+    .select()
+    .from(saleOrder)
+    .where(
+      and(
+        eq(saleOrder.storeId, ctx.storeId),
+        eq(saleOrder.conversationId, ctx.conversationId),
+        eq(saleOrder.number, Number.isFinite(number) ? number : -1),
+      ),
+    )
+  if (!found) throw new ToolProblem(`El pedido ${pedido} no es de esta conversación`, "NO_ES_SUYO")
+  return found
+}
+
 /** La política, como la dice Sofi (también fuera de horario): frases fijas de cada opción. */
 export async function readPolicy(ctx: SofiToolContext) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
@@ -204,14 +230,21 @@ export async function requestReturn(
   // Lo que aprobó sola se arma en ese momento, del lado del sistema (la base no la deja armarlo):
   // si no se puede, vuelve a una persona y Sofi lo dice así. Lo que no llegue a armarse aquí lo
   // arma la vuelta.
-  const opened =
+  const opened: boolean | "luego" =
     asked.approved && ctx.systemDb
       ? await openAgentExchangeIn(ctx.systemDb, ctx.storeId, asked.caseId, ctx.now).catch(
-          () => false,
+          (error: unknown) => {
+            // Lo arma la vuelta en unos minutos (o lo pasa a una persona): Sofi no se desdice.
+            console.error(
+              `gestoria-api: no se pudo armar el cambio del caso ${asked.caseId}`,
+              error,
+            )
+            return "luego" as const
+          },
         )
       : asked.approved
   const { check } = asked
-  const backToPerson = asked.approved && !opened
+  const backToPerson = asked.approved && opened === false
   return {
     ok: true,
     tema: asked.caseId,
@@ -219,13 +252,16 @@ export async function requestReturn(
     ...(check.outside ? { fuera: check.outside.text } : {}),
     dile: backToPerson ? asked.sofi.replace(DONE_WORDS, PERSON_WORDS) : asked.sofi,
     ...(check.noStock ? { sin_stock_ofrece_en_orden: check.noStock } : {}),
-    quien_lo_aprueba: opened
-      ? "Quedó aprobado y armado: está dentro de la política y cuesta lo mismo."
-      : check.inside
-        ? "Una persona del equipo lo aprueba; tú sigues contestando lo demás."
-        : args.insiste
-          ? "Una persona del equipo decide si hace una excepción; tú sigues contestando lo demás."
-          : "Fuera de la política: se lo explicas con la regla. Si insiste, vuelve a usar pedir_cambio con insiste: true.",
+    quien_lo_aprueba:
+      opened === true
+        ? "Quedó aprobado y armado: está dentro de la política y cuesta lo mismo."
+        : opened === "luego"
+          ? "Quedó aprobado: gestorIA arma el cambio en unos minutos."
+          : check.inside
+            ? "Una persona del equipo lo aprueba; tú sigues contestando lo demás."
+            : args.insiste
+              ? "Una persona del equipo decide si hace una excepción; tú sigues contestando lo demás."
+              : "Fuera de la política: se lo explicas con la regla. Si insiste, vuelve a usar pedir_cambio con insiste: true.",
   }
 }
 

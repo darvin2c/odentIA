@@ -58,6 +58,7 @@ import {
   addToTopic,
   deliveredLinesIn,
   noteComplaint,
+  orderOf,
   RETURN_DESCRIPTIONS,
   RETURN_SCHEMAS,
   readPolicy,
@@ -831,14 +832,6 @@ async function sameOrderIn(
       )
     }) ?? null
   )
-}
-
-/** Un pedido de esta conversación por su número («0147»); si no es de ella, se lo dice a Sofi. */
-export async function orderOf(tx: Db, ctx: SofiToolContext, pedido: string) {
-  const number = Number.parseInt(pedido.replace(/\D/g, ""), 10)
-  const found = (await conversationOrders(tx, ctx)).find((o) => o.number === number)
-  if (!found) throw new ToolProblem(`El pedido ${pedido} no es de esta conversación`, "NO_ES_SUYO")
-  return found
 }
 
 /**
