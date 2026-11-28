@@ -21,7 +21,7 @@ import { addReceipt, createOrderIn, orderInput, reschedule, reviewPayment } from
  *
  * - Jhon, de fuera, reparte con Kevin; cada uno lleva como mucho 4 por franja, y Lucía 2.
  * - Hoy a la tarde Kevin, Jhon y Lucía ya tienen su cupo: la franja dice «Llena». Jhon lleva además a
- *   Melissa a la mañana. «Jhon no viene hoy» (no se marca: se prueba) le da a Kevin lo de la
+ *   Mariana a la mañana. «Jhon no viene hoy» (no se marca: se prueba) le da a Kevin lo de la
  *   mañana, donde cabe, y pasa lo de la tarde al día siguiente que se reparte.
  * - La semana con entregas: mañana, pasado y la semana siguiente, pagadas o por pagar.
  * - El feriado: el próximo feriado nacional del Perú, marcado por la tienda, con Carolina, que se
@@ -222,7 +222,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
 
   // Hoy: a la tarde Kevin y Jhon llegan a su cupo (Lucía ya lleva sus 2): la franja está llena.
   await make({
-    name: "Melissa Vargas",
+    name: "Mariana Vargas",
     phone: "+51 951 300 101",
     address: "Av. Grau 520, Barranco",
     zone: centro,
@@ -233,7 +233,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     pay: "efectivo",
   })
   await make({
-    name: "Lorena Díaz",
+    name: "Lourdes Díaz",
     phone: "+51 951 300 102",
     address: "Av. Nicolás Ayllón 4120, Ate",
     zone: "Lima Este",
