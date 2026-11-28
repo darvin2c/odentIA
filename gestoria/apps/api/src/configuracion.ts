@@ -17,6 +17,7 @@ import {
   storeLink,
   storeMember,
   type storePaymentMethod,
+  storeWhatsapp,
 } from "@gestoria/db"
 import { accountState } from "@odentia/contract"
 import { and, asc, count, countDistinct, eq, gt, isNull } from "drizzle-orm"
@@ -501,6 +502,13 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
     // Y lo que gestorIA propone de la horma de un producto que vuelve seguido por la talla.
     const fits = seesSofi ? await fitProposalsIn(tx, storeId, now) : []
     const returns = await returnPolicyIn(tx, storeId)
+    // El WhatsApp conectado: solo su número, para quien lo cambia (la clave nunca sale de aquí).
+    const [whatsapp] = seesSofi
+      ? await tx
+          .select({ displayNumber: storeWhatsapp.displayNumber })
+          .from(storeWhatsapp)
+          .where(eq(storeWhatsapp.storeId, storeId))
+      : []
     return {
       steps,
       brand: {
@@ -548,6 +556,7 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
           }
         : null,
       plan: can(seat, "plan") ? await planLineIn(tx, storeId) : null,
+      whatsapp: seesSofi ? { displayNumber: whatsapp?.displayNumber ?? null } : null,
     }
   })
 }

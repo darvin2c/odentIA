@@ -1862,7 +1862,7 @@ export async function reviewCaseIn(
     throw new StoreError(400, "VALIDATION_ERROR", "Revisa cada cosa que volvió", {
       lines: "Revisa cada cosa que volvió",
     })
-  const reference = stockReference(exchange.number)
+  const reference = stockReference(exchange)
   // Primero entra todo lo que volvió; después sale lo que no se puede vender, con su motivo.
   await recordReturn(
     tx,

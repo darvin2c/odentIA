@@ -15,7 +15,7 @@ import {
   storeDeliveryMethod,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, eq, ne } from "drizzle-orm"
+import { and, eq, isNotNull, ne } from "drizzle-orm"
 import type { z } from "zod"
 import { SOFI_ACTOR } from "./agente.js"
 import type { Person } from "./cuenta.js"
@@ -296,16 +296,14 @@ export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
     returns: [{ variantId: await variant("Zapatilla urbana", "negra 40"), quantity: 1 }],
     takes: [{ variantId: await variant("Zapatilla urbana", "negra 40"), quantity: 1 }],
   })
-  const [photo] = await tx
+  // Una foto de la demo que todavía está en la base (las pasa al almacenamiento `seedDemoMedia`).
+  const [stored] = await tx
     .select({ type: productPhoto.contentType, bytes: productPhoto.content })
     .from(productPhoto)
-    .where(eq(productPhoto.storeId, storeId))
+    .where(and(eq(productPhoto.storeId, storeId), isNotNull(productPhoto.content)))
     .limit(1)
-  if (photo)
-    await addCasePhotoIn(tx, storeId, SOFI_ACTOR, gabrielaCase.id, "falla", {
-      bytes: new Uint8Array(photo.bytes),
-      type: photo.type,
-    })
+  const photo = stored?.bytes ? { bytes: new Uint8Array(stored.bytes), type: stored.type } : null
+  if (photo) await addCasePhotoIn(tx, storeId, SOFI_ACTOR, gabrielaCase.id, "falla", photo)
   const gabrielaExchange = await approve(gabrielaCase.id, today)
   await markDelivered(tx, lucia, storeId, gabrielaExchange.exchangeId!, {
     collectedCents: null,
@@ -313,11 +311,7 @@ export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
     payments: [],
   })
   // La foto del recojo: la que tomó quien la recogió, para revisarla.
-  if (photo)
-    await addCasePhotoIn(tx, storeId, lucia.userId, gabrielaCase.id, "recojo", {
-      bytes: new Uint8Array(photo.bytes),
-      type: photo.type,
-    })
+  if (photo) await addCasePhotoIn(tx, storeId, lucia.userId, gabrielaCase.id, "recojo", photo)
 
   // Renata: devolución total desde Arequipa, por Shalom; pagó por la pasarela.
   const renata = await delivered(

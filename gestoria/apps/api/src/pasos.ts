@@ -204,16 +204,20 @@ export function daySql(o: string, today: string): SQL {
     else 'despues' end)`
 }
 
-export const ORIGIN_OPTIONS = ["sofi", "equipo"] as const
+export const ORIGIN_OPTIONS = ["campana", "sofi", "equipo"] as const
 export type OriginOption = (typeof ORIGIN_OPTIONS)[number]
 
 /**
- * De dónde vino (solo información, decisión 1: el 1 % no lo mira): Sofi o el equipo. El catálogo y
- * la campaña de Argos se suman aquí cuando existan, con su marca en el pedido.
+ * De dónde vino (solo información, decisión 1: el 1 % no lo mira): una campaña de Argos (lo armó
+ * Sofi en la conversación de su encargo: `argos_brief_id`), Sofi o el equipo. El catálogo se suma
+ * aquí cuando exista, con su marca en el pedido.
  */
 export function originSql(o: string): SQL {
   const a = sql.raw(o)
-  return sql`(case when ${a}.created_by = ${SOFI_ACTOR} then 'sofi' else 'equipo' end)`
+  return sql`(case
+    when ${a}.argos_brief_id is not null then 'campana'
+    when ${a}.created_by = ${SOFI_ACTOR} then 'sofi'
+    else 'equipo' end)`
 }
 
 /** Quién lo lleva, para filtrar: el repartidor, «por agencia» o «sin repartidor». Un recojo, nada. */

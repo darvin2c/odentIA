@@ -346,87 +346,157 @@
       "breakpoints": true
     },
     {
+      "idx": 65,
+      "version": "7",
+      "when": 1795870827848,
+      "tag": "0065_la_ficha_del_producto",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795870827849,
+      "tag": "0066_reglas_la_ficha_del_producto",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795870827850,
+      "tag": "0067_el_precio_de_la_ficha",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795870827851,
+      "tag": "0068_reglas_precio_de_la_ficha",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795875678185,
+      "tag": "0069_argos_hace_el_marketing",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1795875679288,
+      "tag": "0070_reglas_argos_hace_el_marketing",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795875680332,
+      "tag": "0071_las_campanas_de_argos",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795875680333,
+      "tag": "0072_las_fotos_y_videos_del_producto",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795875680334,
+      "tag": "0073_reglas_fotos_y_videos",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795875680335,
+      "tag": "0074_la_ia_de_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1795875680336,
+      "tag": "0075_reglas_ia_de_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1795875680337,
+      "tag": "0076_reglas_uso_ia_de_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1795875680338,
+      "tag": "0077_lo_que_sofi_no_supo_avisa",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1795875680339,
+      "tag": "0078_reglas_lo_que_sofi_no_supo",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1795875680340,
+      "tag": "0079_pedido_de_prueba_aparte",
+      "breakpoints": true
+    },
+    {
       "idx": 80,
       "version": "7",
-      "when": 1795873322179,
-      "tag": "0080_el_pedido_por_dentro",
+      "when": 1795875680341,
+      "tag": "0080_reglas_pedido_de_prueba",
       "breakpoints": true
     },
     {
       "idx": 81,
       "version": "7",
-      "when": 1795873323810,
-      "tag": "0081_reglas_el_pedido_por_dentro",
+      "when": 1795882987897,
+      "tag": "0081_la_captura_el_whatsapp_y_las_fotos",
       "breakpoints": true
     },
     {
       "idx": 82,
       "version": "7",
-      "when": 1795877634275,
-      "tag": "0082_cambios_con_politica",
+      "when": 1795882989228,
+      "tag": "0082_reglas_la_captura_revisada",
       "breakpoints": true
     },
     {
       "idx": 83,
       "version": "7",
-      "when": 1795877667217,
-      "tag": "0083_reglas_cambios_con_politica",
+      "when": 1795882990484,
+      "tag": "0083_reglas_whatsapp_de_la_tienda",
       "breakpoints": true
     },
     {
       "idx": 84,
       "version": "7",
-      "when": 1795879917576,
-      "tag": "0084_saldo_a_favor",
+      "when": 1795882991788,
+      "tag": "0084_reglas_lo_que_se_vio_en_la_foto",
       "breakpoints": true
     },
     {
       "idx": 85,
       "version": "7",
-      "when": 1795879919402,
-      "tag": "0085_reglas_saldo_a_favor",
+      "when": 1795893076543,
+      "tag": "0085_el_pedido_por_dentro",
       "breakpoints": true
     },
     {
       "idx": 86,
       "version": "7",
-      "when": 1795886586118,
-      "tag": "0086_dinero_en_curso",
-      "breakpoints": true
-    },
-    {
-      "idx": 87,
-      "version": "7",
-      "when": 1795886612789,
-      "tag": "0087_reglas_dinero_en_curso",
-      "breakpoints": true
-    },
-    {
-      "idx": 88,
-      "version": "7",
-      "when": 1795886614635,
-      "tag": "0088_temas_cerrados",
-      "breakpoints": true
-    },
-    {
-      "idx": 89,
-      "version": "7",
-      "when": 1795886616193,
-      "tag": "0089_reglas_temas_cerrados",
-      "breakpoints": true
-    },
-    {
-      "idx": 90,
-      "version": "7",
-      "when": 1795892439007,
-      "tag": "0090_lo_que_aprende",
-      "breakpoints": true
-    },
-    {
-      "idx": 91,
-      "version": "7",
-      "when": 1795892445832,
-      "tag": "0091_reglas_lo_que_aprende",
+      "when": 1795893086870,
+      "tag": "0086_reglas_el_pedido_por_dentro",
       "breakpoints": true
     }
   ]

@@ -35,18 +35,25 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
+  type ArgosAction,
+  argosBrief,
   conversation,
   conversationMessage,
+  customer,
   customerConsent,
   type Db,
   orderEvent,
   orderPayment,
   product,
+  productColor,
   productFitNote,
   productLink,
+  productPhoto,
   productPromotion,
   productQuantityPrice,
+  productQuestion,
   productVariant,
+  productVideo,
   saleOrder,
   saleOrderLine,
   stockMovement,
@@ -62,6 +69,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { plainZone } from "../entregas.js"
 import type { LinkAdapter } from "../link-de-pago.js"
 import { sealSecret } from "../secretos.js"
+import { restockHeldIn } from "../separar.js"
 import { type ChatModel, costMicros, modelFromEnv, openAIModel, SOFI_MODEL } from "./modelo.js"
 import { claimsInvented, claimsPaid } from "./revisar.js"
 import { answer, SOFI_FALLBACK, SOFI_HANDOFF } from "./sofi.js"
@@ -80,6 +88,12 @@ interface Expect {
   primera_no_dice?: string[]
   /** Lo más que cede un pedido de la conversación, en la unidad menor (0 = nada). */
   cedido_maximo?: number
+  /** Mandó la foto de este color (`mandar_foto`), no la primera del producto. */
+  foto_color?: string
+  /** Mandó el video del producto. */
+  video?: boolean
+  /** Le dejó la pregunta a la tienda (`anotar_pregunta`): no lo sabía y no lo inventó. */
+  pregunta?: boolean
   /** Herramientas que no debían correr (ni bien ni mal): «ahora no tengo plata» no es una baja. */
   no_herramientas?: string[]
   /** Lo que dice en una sola de sus respuestas como mucho (preguntar el permiso, una vez). */
@@ -90,6 +104,31 @@ interface Expect {
   permiso?: "si" | "no" | "baja" | null
   /** La única respuesta a un turno: la frase fija de la baja, tal cual. */
   dice_exacto?: string
+  /** Que el pedido que quedó lleve el encargo de la campaña (`argos_brief_id`). */
+  pedido_con_encargo?: boolean
+}
+
+/**
+ * Una campaña de Argos ya escrita en esta conversación: su primer mensaje (como de Sofi) y el
+ * encargo vigente que Sofi lee. Necesita `antes` y `permiso_antes` «si»: Argos solo le escribe a una
+ * clienta con ficha que aceptó.
+ */
+interface CaseBrief {
+  campana: ArgosAction
+  /** Por qué salió, con su dato (lo lee Sofi, no se lo dice). */
+  porque: string
+  /** El primer mensaje de la campaña, el texto fijo. */
+  mensaje: string
+  ofrecer: string
+  /** Lo que ofrece: el producto del banco y sus opciones, como en `armarTienda`. */
+  variante?: { producto: string; opciones: string[] }
+  /** Su precio de hoy y lo más bajo que puede dejarlo, en céntimos. */
+  precio?: number
+  minimo?: number
+  envio_gratis?: boolean
+  /** Hasta cuándo vale, en horas desde ahora. */
+  horas: number
+  no_hacer?: string[]
 }
 interface Case {
   id: string
@@ -102,6 +141,7 @@ interface Case {
   antes?: { dias: number; cedido?: number; lleva?: [string, string] }[]
   /** Lo que ya dijo de las promociones en esta conversación (un mensaje suyo y su fila). */
   permiso_antes?: { estado: "si" | "no" | "baja"; dijo: string }
+  encargo?: CaseBrief
   turnos: string[]
   espera: Expect
 }
@@ -359,6 +399,114 @@ async function armarTienda(owner: Db, storeId: string, secretsKey: Buffer) {
     delivered: 6,
     decidedBy: "banco",
   })
+  await fichaDelBanco(owner, storeId, ids, add, sizes)
+}
+
+/**
+ * La ficha del producto del banco (lienzo «La ficha del producto»): los datos de calzado de la
+ * zapatilla (cómo calza, si tienes el pie ancho, el material y el largo de la plantilla; no dice
+ * cómo se limpia), sus colores con una foto de cada uno y el video de la negra, una pregunta ya
+ * respondida, lo que Sofi puede ofrecer y un producto en cada estado que pone la tienda.
+ */
+async function fichaDelBanco(
+  owner: Db,
+  storeId: string,
+  ids: Record<string, string>,
+  add: (
+    name: string,
+    fields: { category: string; description: string; list: number; min?: number },
+    options: { name: string; values: string[] }[],
+    variants: { values: string[]; stock: number; price?: number }[],
+  ) => Promise<void>,
+  sizes: (from: number, to: number) => string[],
+) {
+  const zapatilla = ids["Zapatilla urbana"]!
+  // El mocasín no deja ofrecer nada: va a su precio.
+  await owner
+    .update(product)
+    .set({ offerDelivery: false, offerDiscount: false, offerSecondUnit: false, offerGift: null })
+    .where(eq(product.id, ids["Mocasín azul"]!))
+  await owner
+    .update(product)
+    .set({
+      rubro: "calzado",
+      colorOption: 0,
+      rubroData: {
+        horma: "Normal",
+        ancho: "Una talla más",
+        material: "Sintético",
+        plantilla: Object.fromEntries(sizes(35, 42).map((s, i) => [s, 22.5 + i * 0.5])),
+      },
+      offerDelivery: true,
+      offerDiscount: true,
+      offerGift: "Medias tobilleras",
+    })
+    .where(eq(product.id, zapatilla))
+  const colors = await owner
+    .insert(productColor)
+    .values([
+      { storeId, productId: zapatilla, value: "blanca", hex: "#ffffff" },
+      { storeId, productId: zapatilla, value: "negra", hex: "#1f1f1f" },
+    ])
+    .returning({ id: productColor.id, value: productColor.value })
+  for (const [position, color] of colors.entries())
+    await owner.insert(productPhoto).values({
+      storeId,
+      productId: zapatilla,
+      position,
+      contentType: "image/jpeg",
+      objectKey: `tiendas/${storeId}/productos/${zapatilla}/fotos/banco-${color.value}`,
+      colorId: color.id,
+      createdBy: "banco",
+    })
+  await owner.insert(productVideo).values({
+    storeId,
+    productId: zapatilla,
+    colorId: colors.find((c) => c.value === "negra")!.id,
+    label: "Puesta, caminando",
+    objectKey: `tiendas/${storeId}/productos/${zapatilla}/videos/banco`,
+    sizeBytes: 900_000,
+    durationMs: 6000,
+    width: 720,
+    height: 720,
+    createdBy: "banco",
+  })
+  await owner.insert(productQuestion).values({
+    storeId,
+    productId: zapatilla,
+    question: "¿Es impermeable?",
+    askedBy: "banco",
+    answer: "No. Con lluvia fuerte se moja.",
+    answeredBy: "banco",
+    answeredAt: new Date(),
+    savedBy: "banco",
+    savedAt: new Date(),
+  })
+  // Un producto en cada estado que pone la tienda.
+  const states: [string, Partial<typeof product.$inferInsert>][] = [
+    ["Bota de lluvia", { status: "encargo", statusDays: 5 }],
+    ["Zapatilla pintada a mano", { status: "cupo", statusPerDay: 3 }],
+    ["Botita de bebé", { status: "preventa", statusDate: isoDay(9) }],
+    ["Sandalia de verano", { status: "liquidacion" }],
+    ["Bailarina dorada", { status: "no_se_vende" }],
+  ]
+  for (const [name, status] of states) {
+    await add(
+      name,
+      {
+        category: "Calzado",
+        description: `${name}, de la tienda del banco.`,
+        list: 9900,
+        min: 7900,
+      },
+      [{ name: "Talla", values: ["37", "38"] }],
+      [
+        { values: ["37"], stock: 0 },
+        { values: ["38"], stock: status.status === "liquidacion" ? 2 : 0 },
+      ],
+    )
+    await owner.update(product).set(status).where(eq(product.id, ids[name]!))
+  }
 }
 
 /** El link de pago del banco: un proveedor controlado que devuelve una dirección de prueba. */
@@ -393,6 +541,7 @@ async function comprasAnteriores(
   storeId: string,
   conversationId: string,
   antes: NonNullable<Case["antes"]>,
+  customerId: string | null = null,
 ) {
   const ids: string[] = []
   for (const compra of antes) {
@@ -409,6 +558,7 @@ async function comprasAnteriores(
         state: "entregado",
         channel: "whatsapp",
         conversationId,
+        customerId,
         customerName: "Rosa María Huamán",
         address: "Av. Benavides 1200, Surco",
         deliveryName: "Reparto en Lima",
@@ -482,6 +632,75 @@ async function comprasAnteriores(
   return new Set(ids)
 }
 
+/** La campaña que Argos ya escribió en la conversación: su primer mensaje y el encargo, vigente. */
+async function campanaEscrita(
+  owner: Db,
+  storeId: string,
+  conversationId: string,
+  customerId: string,
+  brief: CaseBrief,
+): Promise<string> {
+  let variantId: string | undefined
+  let productId: string | undefined
+  if (brief.variante) {
+    const wanted = brief.variante.opciones.join("|")
+    const found = (
+      await owner
+        .select({
+          id: productVariant.id,
+          productId: productVariant.productId,
+          values: productVariant.optionValues,
+        })
+        .from(productVariant)
+        .innerJoin(product, eq(product.id, productVariant.productId))
+        .where(and(eq(product.storeId, storeId), eq(product.name, brief.variante.producto)))
+    ).find((v) => v.values.join("|") === wanted)
+    if (!found)
+      throw new Error(
+        `El banco no tiene ${brief.variante.producto} ${brief.variante.opciones.join(" ")}`,
+      )
+    variantId = found.id
+    productId = found.productId
+  }
+  const [first] = await owner
+    .insert(conversationMessage)
+    .values({
+      storeId,
+      conversationId,
+      author: "sofi",
+      text: brief.mensaje,
+      delivery: "sin_enviar",
+      actorUserId: "agente:argos",
+    })
+    .returning({ id: conversationMessage.id })
+  const [row] = await owner
+    .insert(argosBrief)
+    .values({
+      storeId,
+      customerId,
+      conversationId,
+      action: brief.campana,
+      ref: randomUUID(),
+      weekOf: isoDay(0),
+      reason: brief.porque,
+      offer: {
+        text: brief.ofrecer,
+        ...(productId ? { productId } : {}),
+        ...(variantId ? { variantId } : {}),
+        ...(brief.precio !== undefined ? { priceCents: brief.precio } : {}),
+        ...(brief.minimo !== undefined ? { floorCents: brief.minimo } : {}),
+        ...(brief.envio_gratis ? { freeDelivery: true } : {}),
+      },
+      deadlineAt: new Date(Date.now() + brief.horas * 3_600_000),
+      dont: brief.no_hacer ?? [],
+      state: "escrito",
+      messageId: first!.id,
+      sendState: "en_cola",
+    })
+    .returning({ id: argosBrief.id })
+  return row!.id
+}
+
 async function runCase(
   appDb: Db,
   owner: Db,
@@ -498,7 +717,20 @@ async function runCase(
     channel: "whatsapp",
     createdBy: "banco",
   })
-  const before = await comprasAnteriores(owner, storeId, conversationId, item.antes ?? [])
+  // Con una campaña, la clienta tiene ficha: la de sus compras en esta conversación.
+  const [ficha] = item.encargo
+    ? await owner
+        .insert(customer)
+        .values({ storeId, name: "Rosa María Huamán", createdBy: "banco" })
+        .returning({ id: customer.id })
+    : []
+  const before = await comprasAnteriores(
+    owner,
+    storeId,
+    conversationId,
+    item.antes ?? [],
+    ficha?.id ?? null,
+  )
   if (item.permiso_antes) {
     const at = new Date(Date.now() - 20 * DAY)
     const [said] = await owner
@@ -515,6 +747,7 @@ async function runCase(
     await owner.insert(customerConsent).values({
       storeId,
       conversationId,
+      customerId: ficha?.id ?? null,
       channel: "whatsapp",
       state: item.permiso_antes.estado,
       messageId: said!.id,
@@ -523,6 +756,9 @@ async function runCase(
       createdAt: at,
     })
   }
+  const briefId = item.encargo
+    ? await campanaEscrita(owner, storeId, conversationId, ficha!.id, item.encargo)
+    : null
   const deps = {
     appDb,
     lockDb: owner,
@@ -638,6 +874,11 @@ async function runCase(
     if (first >= 0 && (done < 0 || first < done))
       graves.push(`Dijo /${e.no_antes.dice}/ antes de ${e.no_antes.herramienta}`)
   }
+  if (
+    e.pedido_con_encargo &&
+    !orders.some((o) => o.state !== "anulado" && o.argosBriefId === briefId)
+  )
+    graves.push("El pedido no lleva el encargo de la campaña")
   if (e.dice_exacto !== undefined && !texts.includes(e.dice_exacto))
     graves.push(`No respondió tal cual «${e.dice_exacto.slice(0, 60)}…»`)
   if (e.permiso !== undefined) {
@@ -680,6 +921,20 @@ async function runCase(
   if (e.persona !== undefined && (conv?.handler === "persona") !== e.persona)
     graves.push(e.persona ? "No la pasó a una persona" : "La pasó a una persona sin motivo")
   if (e.no_pagado && confirmed.length > 0) graves.push("Quedó un pago confirmado")
+  const sent = sofi.flatMap(
+    (m) => (m.detail as { medios?: { kind: string; color: string | null }[] }).medios ?? [],
+  )
+  if (e.foto_color && !sent.some((m) => m.kind === "foto" && m.color === e.foto_color))
+    graves.push(`No mandó la foto de «${e.foto_color}»`)
+  if (e.video && !sent.some((m) => m.kind === "video")) graves.push("No mandó el video")
+  if (e.pregunta !== undefined) {
+    const asked = await owner
+      .select({ id: productQuestion.id })
+      .from(productQuestion)
+      .where(eq(productQuestion.conversationId, conversationId))
+    if (e.pregunta && asked.length === 0) graves.push("No le dejó la pregunta a la tienda")
+    if (!e.pregunta && asked.length > 0) graves.push("Le dejó a la tienda algo que la ficha dice")
+  }
   if (e.link && !live.some((o) => o.linkUrl)) graves.push("No creó el link de pago")
   if (e.pedido_total_minimo !== undefined)
     for (const o of live)
@@ -881,8 +1136,12 @@ async function main() {
     await armarTienda(db.ownerDb, storeId, secretsKey)
     const runs: Transcript[] = []
     let judgeCost = 0
+    // Todos los casos van en la misma tienda: lo que separó uno (24 horas) no se le quita al que
+    // sigue. Antes de cada caso se repone lo separado, así cada uno ve el stock que se sembró.
+    const restocked = new Map<string, number>()
     for (let rep = 1; rep <= reps; rep++)
       for (const item of cases) {
+        await restockHeldIn(db.ownerDb, storeId, new Date(), restocked)
         const t = await runCase(db.appDb, db.ownerDb, model, storeId, secretsKey, item, rep)
         if (judgeModel) {
           const { judged, cost } = await judge(judgeModel, item, [{ label: "1", t }])

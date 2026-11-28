@@ -22,25 +22,9 @@ import Base from "../layouts/Base.astro"
 import { faqJsonLd } from "../lib/faq"
 import { ofProduct, WORDS } from "../lib/product"
 import { businessDays, giftOf } from "../lib/pricing"
-import { ctaOf } from "../lib/site"
+import { ctaOf, HOME_META } from "../lib/site"
 
-const { title, description } = ofProduct({
-  dental: {
-    title: "odentIA · ARM dental: Agentic Relationship Management con IA",
-    description:
-      "El ARM (Agentic Relationship Management) para clínicas dentales, nacido agéntico: WhatsApp, Instagram, correo y más en una sola ficha por persona, con agentes de IA que agendan, documentan la consulta y traen de vuelta a tus pacientes.",
-  },
-  medical: {
-    title: "latidIA · ARM médico: Agentic Relationship Management con IA",
-    description:
-      "El ARM (Agentic Relationship Management) para consultorios médicos, nacido agéntico: WhatsApp, Instagram, correo y más en una sola ficha por persona, con agentes de IA que agendan, ordenan la consulta que dictas y traen de vuelta a tus pacientes.",
-  },
-  optical: {
-    title: "vistIA · ARM para ópticas: Agentic Relationship Management con IA",
-    description:
-      "El ARM (Agentic Relationship Management) para ópticas, nacido agéntico: WhatsApp, Instagram, correo y más en una sola ficha por cliente, con agentes de IA que agendan el examen de la vista, recuerdan los controles y traen de vuelta a tus clientes. Caja e inventario por sede.",
-  },
-})
+const { title, description } = HOME_META
 const pricing = Astro.locals.pricing
 const cta = ctaOf(pricing)
 const gift = giftOf(pricing)

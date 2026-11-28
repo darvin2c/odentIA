@@ -42,7 +42,14 @@ export interface Balance {
 }
 
 /** De dónde vino (solo información): lo armó Sofi o lo anotó alguien del equipo. */
-export type OrderOrigin = { kind: "sofi" } | { kind: "equipo"; name: string | null }
+/**
+ * De dónde vino (solo información): la campaña de Argos con su nombre y su motivo (si Sofi armó el
+ * pedido en la conversación de su encargo), Sofi o el equipo.
+ */
+export type OrderOrigin =
+  | { kind: "campana"; title: string; reason: string }
+  | { kind: "sofi" }
+  | { kind: "equipo"; name: string | null }
 
 /** Quién hizo o hará cada cosa (`apps/api/src/pasos.ts`), siempre con su nombre. */
 export type StepActor =
@@ -189,6 +196,28 @@ export interface OrderPayment {
   byLink: boolean
   /** Si se confirma, cuánto pasaría del total: más de 0 es un pago doble. */
   overIfConfirmedCents: number
+  /** La lectura de la captura: solo qué se ve distinto, nunca lo leído. Nula sin imagen. */
+  check: ReceiptCheck | null
+  /** La misma captura en otro pedido de la tienda, con el estado de ese pago. */
+  repeated: RepeatedReceipt[]
+}
+
+/** Lo que se ve distinto en la captura, frente a lo anotado. */
+export type CheckDifference = "no_es_pago" | "monto" | "titular" | "fecha"
+
+export type ReceiptCheck =
+  | { state: "revisando" }
+  | { state: "no_se_pudo" }
+  | { state: "leida"; differences: CheckDifference[]; checked: CheckField[] }
+
+/** Lo que se pudo comparar; lo demás no se leyó (o el medio no tiene titular). */
+export type CheckField = "monto" | "titular" | "fecha"
+
+export interface RepeatedReceipt {
+  orderId: string
+  number: string
+  status: OrderPayment["status"]
+  by: "imagen" | "operacion"
 }
 
 export interface OrderEvent {
@@ -218,6 +247,7 @@ export interface OrderEvent {
     | "cobro_resto"
     /** Un paso de un cambio o una devolución con la política (`detail.paso`). */
     | "vuelta"
+    | "pago_corregido"
   detail: Record<string, unknown>
   createdAt: string
   actorName: string | null
@@ -303,6 +333,11 @@ export interface OrderDetail {
   stockPending: boolean
   test: boolean
   bySofi: boolean
+  /**
+   * «Venta de la campaña «…»»: la campaña de Argos que lo vendió, con su motivo (solo mide: el
+   * cobro de gestorIA no depende de eso); null si no salió de una.
+   */
+  campaign?: { title: string; reason: string } | null
   lines: OrderLine[]
   payments: OrderPayment[]
   events: OrderEvent[]
@@ -431,7 +466,36 @@ export interface SellableVariant {
   autoUnitCents: number
   floorUnitCents: number
   promotion: string | null
+  /** Por encargo, con cupo o en preventa: se vende sin stock y el pedido espera a que entre. */
+  sellsWithoutStock: boolean
+  status: "encargo" | "cupo" | "preventa" | "liquidacion" | "no_se_vende" | null
 }
+
+const WITHOUT_STOCK: Record<string, string> = {
+  encargo: "por encargo",
+  cupo: "con cupo",
+  preventa: "preventa",
+}
+
+/**
+ * Cómo se lee una variante en la lista para anotar o cambiar un pedido: su precio de hoy y lo que
+ * queda. Sin stock, «agotado», salvo lo que se vende sin stock (por encargo, con cupo o en
+ * preventa), que dice eso y se puede elegir.
+ */
+export function sellableLabel(v: SellableVariant, price: string): string {
+  const name = `${v.productName}${v.variantName === "Única" ? "" : ` · ${v.variantName}`}`
+  return `${name} — ${price} · ${stockWord(v)}`
+}
+
+/** Lo que queda, en palabras: «quedan 3», «por encargo» o «agotado». */
+export function stockWord(v: Pick<SellableVariant, "stock" | "sellsWithoutStock" | "status">) {
+  if (v.stock > 0) return `quedan ${v.stock}`
+  if (v.sellsWithoutStock) return WITHOUT_STOCK[v.status ?? ""] ?? "se vende sin stock"
+  return "agotado"
+}
+
+/** Si se puede elegir para un pedido nuevo: hay stock o se vende sin él. */
+export const canPick = (v: SellableVariant) => v.stock > 0 || v.sellsWithoutStock
 
 /**
  * El nombre de cada estado. «Pago por confirmar» nunca se dice como pagado, y «Pagado» solo si no

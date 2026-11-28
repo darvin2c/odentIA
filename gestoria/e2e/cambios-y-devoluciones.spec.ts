@@ -128,7 +128,7 @@ test.beforeAll(async () => {
       options: [{ name: "Talla", values: ["38", "39"] }],
     })
   ).product.id as string
-  const variants = (await call("GET", `/productos/${product}`)).product.variants as Json[]
+  const variants = (await call("GET", `/products/${product}`)).product.variants as Json[]
   setup.t38 = variants.find((v) => v.optionValues[0] === "38")?.id
   setup.t39 = variants.find((v) => v.optionValues[0] === "39")?.id
   for (const variant of [setup.t38, setup.t39])
@@ -154,7 +154,7 @@ test.afterAll(async () => {
  */
 async function delivered(customerName: string, customerPhone: string): Promise<Json> {
   const order = (
-    await call("POST", "/pedidos", {
+    await call("POST", "/orders", {
       customerName,
       customerPhone,
       channel: "whatsapp",

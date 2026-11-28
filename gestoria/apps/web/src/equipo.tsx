@@ -98,11 +98,11 @@ export function TeamPage() {
   const canManage = store.permissions.includes("equipo.gestionar")
   const team = useQuery({
     queryKey: TEAM_KEY(store.id),
-    queryFn: () => api<Team>(`/api/tiendas/${store.id}/equipo`),
+    queryFn: () => api<Team>(`/api/stores/${store.id}/team`),
   })
   const couriers = useQuery({
     queryKey: COURIERS_KEY(store.id),
-    queryFn: () => api<{ couriers: Courier[] }>(`/api/tiendas/${store.id}/repartidores`),
+    queryFn: () => api<{ couriers: Courier[] }>(`/api/stores/${store.id}/couriers`),
     enabled: canManage,
   })
   // Invitar, o «Corregir» una invitación (con sus datos puestos). Vive aquí y no en su fila: al
@@ -371,7 +371,7 @@ function MemberForm({
     validators: { onSubmit: roleSchema },
     onSubmit: async ({ value }) => {
       if (value.role !== member.role)
-        await api(`/api/tiendas/${store.id}/equipo/${encodeURIComponent(member.userId)}`, {
+        await api(`/api/stores/${store.id}/team/${encodeURIComponent(member.userId)}`, {
           method: "PATCH",
           body: { role: value.role },
         })
@@ -387,7 +387,7 @@ function MemberForm({
   const surface = useFormSurface(form)
   const remove = useMutation({
     mutationFn: () =>
-      api(`/api/tiendas/${store.id}/equipo/${encodeURIComponent(member.userId)}`, {
+      api(`/api/stores/${store.id}/team/${encodeURIComponent(member.userId)}`, {
         method: "DELETE",
       }),
     onSuccess: async () => {
@@ -476,7 +476,7 @@ function PendingRow({
   // Anular no se deshace: el link deja de servir. Por eso se confirma.
   const revoke = useMutation({
     mutationFn: () =>
-      api(`/api/tiendas/${store.id}/invitaciones/${invitation.id}`, { method: "DELETE" }),
+      api(`/api/stores/${store.id}/invitations/${invitation.id}`, { method: "DELETE" }),
     onSuccess: async () => {
       setRevoking(false)
       await refreshTeam(queryClient, store.id)
@@ -486,7 +486,7 @@ function PendingRow({
   // Una vencida se hace otra, con lo mismo: la de antes queda anulada y su fila se va.
   const renew = useMutation({
     mutationFn: () =>
-      api<{ invitation: PendingInvitation }>(`/api/tiendas/${store.id}/invitaciones`, {
+      api<{ invitation: PendingInvitation }>(`/api/stores/${store.id}/invitations`, {
         method: "POST",
         body: {
           email: invitation.email,
@@ -603,7 +603,7 @@ function ShareInvitation({
   const text = invitationText(store, invitation)
   const shared = useMutation({
     mutationFn: () =>
-      api(`/api/tiendas/${store.id}/invitaciones/${invitation.id}/enviada`, { method: "POST" }),
+      api(`/api/stores/${store.id}/invitations/${invitation.id}/sent`, { method: "POST" }),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: TEAM_KEY(store.id) }),
   })
   const who = invitation.name ? firstName(invitation.name) : invitation.email
@@ -719,7 +719,7 @@ function InviteForm({
     validators: { onSubmit: inviteSchema },
     onSubmit: async ({ value }) => {
       const { invitation } = await api<{ invitation: PendingInvitation }>(
-        `/api/tiendas/${store.id}/invitaciones`,
+        `/api/stores/${store.id}/invitations`,
         {
           method: "POST",
           body: {
@@ -951,13 +951,13 @@ function CourierForm({
       }
       const body = team ? pay : { name: value.name.trim(), phone: value.phone, ...pay }
       if (courier) {
-        await api(`/api/tiendas/${store.id}/repartidores/${courier.id}`, { method: "PATCH", body })
+        await api(`/api/stores/${store.id}/couriers/${courier.id}`, { method: "PATCH", body })
         await refresh()
         toast.success(`Guardado: ${courier.name}`)
         onClose()
         return
       }
-      const created = await api<{ courier: Courier }>(`/api/tiendas/${store.id}/repartidores`, {
+      const created = await api<{ courier: Courier }>(`/api/stores/${store.id}/couriers`, {
         method: "POST",
         body,
       })
@@ -968,7 +968,7 @@ function CourierForm({
   const surface = useFormSurface(form)
   const remove = useMutation({
     mutationFn: () =>
-      api<{ unassigned: number }>(`/api/tiendas/${store.id}/repartidores/${courier?.id}`, {
+      api<{ unassigned: number }>(`/api/stores/${store.id}/couriers/${courier?.id}`, {
         method: "DELETE",
       }),
     onSuccess: async ({ unassigned }) => {
@@ -1135,13 +1135,18 @@ function ShareCourier({
  * entrar, no hacerlo o sacarlo es del Dueño o un Administrador; se ve también quién miró,
  * cuándo, quién lo aceptó y cómo terminó.
  */
+/** La ruta de cada respuesta al pedido de soporte (las rutas de la API van en inglés). */
+const SUPPORT_ACTION_PATH = { aceptar: "accept", rechazar: "reject", quitar: "remove" } as const
+
 function SupportAccessPanel({ store, team }: { store: MyStore; team: Team }) {
   const queryClient = useQueryClient()
   const { meId } = useStoreContext()
   const canManage = store.permissions.includes("equipo.gestionar")
   const act = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "aceptar" | "rechazar" | "quitar" }) =>
-      api(`/api/tiendas/${store.id}/soporte/${id}/${action}`, { method: "POST" }),
+      api(`/api/stores/${store.id}/support/${id}/${SUPPORT_ACTION_PATH[action]}`, {
+        method: "POST",
+      }),
     onSuccess: async (_, { action }) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: TEAM_KEY(store.id) }),

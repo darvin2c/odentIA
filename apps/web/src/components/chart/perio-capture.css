@@ -1,0 +1,253 @@
+/* «Escríbelo aquí» (PerioCapture): la pieza con su teclado y, al lado, lo que sale solo. */
+.pc {
+  color: var(--ink);
+}
+.pc-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.pc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 20px;
+}
+.pc-title {
+  font-size: 18px;
+}
+.pc-face {
+  display: grid;
+  grid-template-columns: 76px repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+}
+.pc-face legend {
+  float: left;
+  width: 100%;
+  grid-column: 1 / -1;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.pc-row {
+  display: contents;
+}
+.pc-col {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--soft);
+}
+.pc-k {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--soft);
+}
+.pc-cell {
+  position: relative;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 0;
+  cursor: pointer;
+  background: var(--paper);
+  color: var(--ink);
+  font: 800 20px var(--font);
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.pc-cell.deep {
+  background: #fde2e2;
+}
+.pc-cell.on {
+  box-shadow: inset 0 0 0 2.5px var(--teal);
+}
+.pc-bleed,
+.pc-pus {
+  position: absolute;
+  top: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.pc-bleed {
+  right: 6px;
+  background: #dc2626;
+}
+.pc-pus {
+  left: 6px;
+  background: #a16207;
+}
+.pc-loss {
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--teal);
+  font-variant-numeric: tabular-nums;
+  padding: 4px 0;
+}
+.pc-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pc-key {
+  min-height: 48px;
+  border-radius: 12px;
+  border: 0;
+  cursor: pointer;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 17px var(--font);
+  box-shadow: inset 0 0 0 1px #cbd5e1;
+}
+.pc-key:active {
+  background: var(--teal-soft);
+}
+.pc-key[aria-pressed="true"] {
+  background: var(--teal);
+  color: #fff;
+  box-shadow: none;
+}
+.pc-say {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.pc-live {
+  display: none;
+}
+.pc-help {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--soft);
+}
+.pc-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.pc-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.pc-tiles div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+}
+.pc-tiles dt {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--soft);
+  min-height: 2.7em;
+}
+.pc-tiles dd {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.pc-tiles dd.pc-where {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--soft);
+}
+.pc-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--teal-soft);
+  border: 2px solid var(--teal);
+  border-radius: 18px;
+  padding: 20px;
+  min-height: 250px;
+}
+.pc-proposal-k {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pc-proposal b {
+  font-size: 22px;
+  line-height: 1.25;
+}
+.pc-proposal ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.pc-proposal-note {
+  margin-top: auto;
+  font-size: 14px;
+  font-weight: 700;
+}
+.pc-reset {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--teal);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (max-width: 900px) {
+  .pc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .pc-card {
+    padding: 14px 10px;
+    border-radius: 18px;
+  }
+  .pc-face {
+    grid-template-columns: 68px repeat(3, minmax(0, 1fr));
+  }
+  .pc-proposal {
+    min-height: 0;
+    padding: 16px;
+  }
+  .pc-live {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--teal-soft);
+    font-size: 13.5px;
+    color: var(--ink-2);
+  }
+  .pc-live b {
+    font-size: 15.5px;
+    color: var(--ink);
+  }
+}

@@ -20,6 +20,8 @@ export type AgentActor = typeof SOFI_ACTOR | typeof ARGOS_ACTOR
  * historia se ve como «gestorIA».
  */
 export const GESTORIA_ACTOR = "sistema:gestoria"
+/** Si quien pide es un agente (Sofi o Argos): las reglas de la base lo reconocen igual. */
+export const isAgent = (actorUserId: string) => actorUserId.startsWith("agente:")
 
 /** El nombre con que se ve en la historia de un pedido o de una conversación. */
 export function agentName(actorUserId: string | null): string | null {

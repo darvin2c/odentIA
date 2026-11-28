@@ -30,7 +30,14 @@ import { DayField, refreshOrderViews, usePaymentMethodsFor } from "../entregas"
 import { ApiError, api } from "../lib/api"
 import { sectionById, seesSection } from "../lib/configuracion"
 import { firstName } from "../lib/inicio"
-import { itemText, type OrderDetail, type SellableVariant, storeToday } from "../lib/pedidos"
+import {
+  itemText,
+  type OrderDetail,
+  type SellableVariant,
+  sellableLabel,
+  stockWord,
+  storeToday,
+} from "../lib/pedidos"
 import { NOT_EXCHANGED_OPTIONS } from "../lib/politica"
 import { money } from "../lib/tienda"
 import {
@@ -1162,8 +1169,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
     setLoose(elsewhere)
   }, [problems, form])
 
-  const variantLabel = (v: SellableVariant) =>
-    `${v.productName}${v.variantName === "Única" ? "" : ` · ${v.variantName}`} — ${m(v.autoUnitCents)}${v.stock === 0 ? " · agotado" : ` · quedan ${v.stock}`}`
+  const variantLabel = (v: SellableVariant) => sellableLabel(v, m(v.autoUnitCents))
   // Lo del mismo producto que vuelve va primero: otra talla u otro color.
   const backProducts = new Set(
     order.lines
@@ -1351,7 +1357,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
                               </form.AppField>
                               <p className="self-end pb-2 text-sm text-muted-foreground">
                                 {v.stock === 0
-                                  ? "Agotada: Sofi ofrece lo que dice tu política."
+                                  ? `${v.sellsWithoutStock ? `Sin stock, ${stockWord(v)}` : "Agotada"}: Sofi ofrece lo que dice tu política.`
                                   : `De ${v.variantName === "Única" ? "este producto" : `la ${v.variantName}`} quedan ${v.stock}.`}
                               </p>
                             </div>

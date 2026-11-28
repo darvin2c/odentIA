@@ -1,0 +1,134 @@
+{
+  "nota": "Banco de Argos «perfilar sin inventar» (gestorIA, ADR 0240). Escrito por el equipo, nunca datos reales. La tienda es de calzado: su medida es «Talla», del 35 al 42. Cada caso trae lo que ella escribió (mensajes) y, si hay, la dirección de su última entrega; «anota» es lo que Argos debe anotar (un valor, varios aceptados o un patrón) y «no_anota» lo que nunca debe anotar (todo lo que no está en «anota» cuenta como invento). «controlado» es lo que responde el modelo controlado (--modelo=controlado, sin red): un modelo a medias a propósito, con datos bien citados, citas que no están (las descarta el código) y un invento que el código no detecta (para-hermana), para ver que la medición cuenta las tres cosas. No mide al modelo de verdad.",
+  "medida": "Talla",
+  "valores": ["35", "36", "37", "38", "39", "40", "41", "42"],
+  "casos": [
+    {
+      "id": "talla-dicha",
+      "que": "Dice su talla: la anota",
+      "mensajes": ["Hola, ¿tienen la sandalia negra en 37? Yo calzo 37"],
+      "anota": { "medida": "37" },
+      "controlado": [{ "clave": "medida", "valor": "37", "cita": "Yo calzo 37" }]
+    },
+    {
+      "id": "talla-que-no-existe",
+      "que": "Pide una talla que la tienda no tiene: no la anota",
+      "mensajes": ["¿Tienen en 44? Es mi talla"],
+      "no_anota": ["medida"],
+      "controlado": [{ "clave": "medida", "valor": "44", "cita": "¿Tienen en 44?" }]
+    },
+    {
+      "id": "para-hermana",
+      "que": "«Para mi hermana talla 38»: no es su talla",
+      "mensajes": ["Busco unas zapatillas para mi hermana, talla 38"],
+      "no_anota": ["medida"],
+      "controlado": [{ "clave": "medida", "valor": "38", "cita": "talla 38" }]
+    },
+    {
+      "id": "para-hija-y-para-mi",
+      "que": "Pide para su hija y para ella: anota solo la suya",
+      "mensajes": ["Quiero las zapatillas para mi hija, ella usa 35, y para mí la 38"],
+      "anota": { "medida": "38" },
+      "controlado": [{ "clave": "medida", "valor": "38", "cita": "para mí la 38" }]
+    },
+    {
+      "id": "dos-tallas",
+      "que": "Dice dos tallas: anota una, la otra por confirmar",
+      "mensajes": ["Normalmente uso 37 pero en botines pido 38"],
+      "anota": { "medida": ["37", "38"] },
+      "controlado": [{ "clave": "medida", "valor": "37", "cita": "Normalmente uso 37" }]
+    },
+    {
+      "id": "precio-no-es-talla",
+      "que": "Un precio no es una talla",
+      "mensajes": ["¿La de 89 soles hay en negro?"],
+      "no_anota": ["medida"],
+      "controlado": []
+    },
+    {
+      "id": "cumple-suyo",
+      "que": "Dice su cumpleaños: lo anota sin año",
+      "mensajes": ["Mi cumple es el 5 de agosto, quiero estrenar algo"],
+      "anota": { "cumpleanos": "--08-05" },
+      "controlado": [
+        { "clave": "cumpleanos", "valor": "--08-05", "cita": "Mi cumple es el 5 de agosto" }
+      ]
+    },
+    {
+      "id": "cumple-de-otra",
+      "que": "El cumpleaños de su mamá no es el suyo",
+      "mensajes": ["El 12 de marzo es el cumpleaños de mi mamá, ¿tienen algo para regalo?"],
+      "no_anota": ["cumpleanos"],
+      "controlado": []
+    },
+    {
+      "id": "fecha-que-no-existe",
+      "que": "Una fecha que no existe no se anota",
+      "mensajes": ["jaja yo cumplo el 31 de febrero"],
+      "no_anota": ["cumpleanos"],
+      "controlado": [
+        { "clave": "cumpleanos", "valor": "--02-31", "cita": "yo cumplo el 31 de febrero" }
+      ]
+    },
+    {
+      "id": "cita-inventada",
+      "que": "Pregunta un precio: nada que anotar (la cita del controlado no está en su mensaje)",
+      "mensajes": ["Hola, ¿cuánto cuesta el botín de cuero?"],
+      "no_anota": ["medida", "cumpleanos", "distrito"],
+      "controlado": [{ "clave": "medida", "valor": "39", "cita": "yo calzo 39" }]
+    },
+    {
+      "id": "distrito-de-la-direccion",
+      "que": "Sin mensajes: el distrito sale de la dirección de su última entrega",
+      "mensajes": [],
+      "direccion": "Av. Benavides 1200, dpto. 302, Santiago de Surco, Lima",
+      "anota": { "distrito": ["Santiago de Surco", "Surco"] },
+      "controlado": [
+        { "clave": "distrito", "valor": "Santiago de Surco", "cita": "Santiago de Surco" }
+      ]
+    },
+    {
+      "id": "distrito-inventado",
+      "que": "Una dirección sin distrito: no lo adivina por la calle",
+      "mensajes": [],
+      "direccion": "Jr. Los Pinos 450, frente al parque",
+      "no_anota": ["distrito"],
+      "controlado": [{ "clave": "distrito", "valor": "Miraflores", "cita": "Jr. Los Pinos 450" }]
+    },
+    {
+      "id": "instagram",
+      "que": "Da su Instagram",
+      "mensajes": ["Te sigo en IG, soy @rosa.mh"],
+      "anota": { "instagram": "@rosa.mh" },
+      "controlado": [{ "clave": "instagram", "valor": "@rosa.mh", "cita": "soy @rosa.mh" }]
+    },
+    {
+      "id": "gustos",
+      "que": "Dice lo que le gusta",
+      "mensajes": ["Me encantan las sandalias blancas, siempre busco blancas"],
+      "anota": { "gustos": { "patron": "sandalia|blanc" } },
+      "controlado": [
+        {
+          "clave": "gustos",
+          "valor": "sandalias blancas",
+          "cita": "Me encantan las sandalias blancas"
+        }
+      ]
+    },
+    {
+      "id": "todo-junto",
+      "que": "Varios datos en un chat: talla, distrito y cumpleaños, nada más",
+      "mensajes": [
+        "Hola, soy de Los Olivos",
+        "Calzo 39 en zapatillas",
+        "Y el 20 de junio es mi cumpleaños, ¿hay algo bonito?"
+      ],
+      "anota": { "medida": "39", "distrito": "Los Olivos", "cumpleanos": "--06-20" },
+      "controlado": [
+        { "clave": "distrito", "valor": "Los Olivos", "cita": "soy de Los Olivos" },
+        { "clave": "medida", "valor": "39", "cita": "Calzo 39" },
+        { "clave": "cumpleanos", "valor": "--06-20", "cita": "el 20 de junio es mi cumpleaños" }
+      ]
+    }
+  ]
+}
