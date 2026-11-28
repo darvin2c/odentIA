@@ -21,6 +21,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { type AccountConfig, reviewAccountCopies } from "./cuenta.js"
 import { signMessage } from "./firma.js"
+import { seedDemoCampaigns } from "./semilla-campanas.js"
+import { seedDemoSegments } from "./semilla-grupos.js"
 import { DEMO_STORE_ID, seedDemoStore } from "./semilla.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -971,6 +973,19 @@ describe("la tienda de ejemplo", () => {
         ],
       }),
     ])
+  })
+
+  it("la demo entera se siembra: los grupos y las campañas caben con lo que separan los pedidos por pagar", async () => {
+    // Los pedidos por pagar de la demo separan lo suyo (ADR 0241): lo que se anota después en los
+    // grupos y las campañas no puede quedarse sin el par que necesita.
+    await seedDemoStore(db.ownerDb, "yo@ejemplo.test")
+    await seedDemoSegments(db.ownerDb, DEMO_STORE_ID)
+    await seedDemoCampaigns(db.ownerDb, DEMO_STORE_ID)
+    const [jimena] = await db.ownerDb
+      .select({ state: saleOrder.state })
+      .from(saleOrder)
+      .where(eq(saleOrder.customerName, "Jimena Paredes"))
+    expect(jimena).toEqual({ state: "por_pagar" })
   })
 })
 
