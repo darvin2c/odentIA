@@ -51,7 +51,7 @@ El moderador es la sesión principal y conduce como dice `mesa.md`: lee el códi
 
 Las voces entran a la vez, en segundo plano, cada una con su sesión del navegador y sus propios datos: crea su paciente, su cita o su pedido y no toca los ajenos. Lo que una voz ve cambiar por lo que hizo otra lo anota así, y se repite a solas antes de contarlo. Diseño UX entra al final, con los informes de las demás.
 
-**Recorrido base.** Toda ronda y toda QA antes de entregar corren el recorrido base del sistema (la tabla de `mesa.md`) con su guion guardado, `~/odentia-qa/guiones/base-<sistema>.js`, en el verificador. Si el guion no existe o la pantalla cambió, desarrollo lo recorre y deja el guion nuevo. Una función principal que falla es un hallazgo alto aunque no sea del área.
+**Recorrido base.** Toda ronda y toda QA antes de entregar corren el recorrido base que la tabla de `mesa.md` da a su sistema, con su guion guardado, `~/odentia-qa/guiones/base-<sistema>.js`, en el verificador. Si el guion no existe o la pantalla cambió, desarrollo lo recorre y deja el guion nuevo. Una función principal que falla es un hallazgo alto aunque no sea del área.
 
 ### Navegar rápido y barato
 
