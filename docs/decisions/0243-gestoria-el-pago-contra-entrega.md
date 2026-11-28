@@ -47,7 +47,8 @@ de vuelta.
 - **El viaje que no se entregó es un cargo del pedido** (`order_charge`, dinero): si la regla dice que lo
   paga la clienta («la primera vez la tienda» cuenta los «No se entregó» de ese pedido), se deja con su
   «No se entregó», por el precio de lista del envío de ese viaje, solo en reparto propio y nunca en el
-  pedido de un cambio. Solo se agrega. El saldo único lo suma: falta cobrar = total + cargos − pagado −
+  pedido de un cambio. Solo se agrega. El mismo viaje anotado otra vez ese día sin salir otra vez (para
+  corregir el motivo, o un doble toque) no es otro viaje: no deja otro cargo. El saldo único lo suma: falta cobrar = total + cargos − pagado −
   por confirmar, así se cobra si lo quiere otro día (en la puerta o con su link) y **si el pedido se
   anula no se cobra** (la vista lo deja en 0 para un anulado; el cargo queda escrito).
 - **El cargo no es venta**: no entra al total del pedido, del que sale el 1 % (el total con envío de cada

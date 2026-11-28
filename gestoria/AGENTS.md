@@ -340,11 +340,13 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   paga con él, ya no debe nada y no se cobra en la puerta.
 - «No se entregó» pide qué pasó: no estaba (otro día), no quiso recibirlo o no pagó. En los dos últimos
   vuelve a la tienda: «Vuelve a la tienda» y, cuando Caja recibe a quien lo llevaba, «De vuelta en la
-  tienda» (`backSql`/`backOf` de `pasos.ts`); no sale ni lo prepara gestorIA hasta que una persona lo
-  pasa a otro día o lo anula. «Que Sofi le avise» deja su aviso fijo.
+  tienda» (`backSql`/`backOf` de `pasos.ts`); queda sin día y no sale ni lo prepara gestorIA hasta que
+  una persona lo pasa a otro día («Pasar a…» o «Cambiar» con su día) o lo anula, y no se marca otra
+  vez. «Que Sofi le avise» deja su aviso fijo.
 - El viaje que no se entregó, si la regla dice que lo paga la clienta, es un cargo del pedido
-  (`order_charge`, `apps/api/src/cargos.ts`; dinero): uno por «No se entregó», solo se agrega, solo en
-  reparto propio y no en un cambio. El saldo único lo suma (falta cobrar = total + cargos − pagado − por
+  (`order_charge`, `apps/api/src/cargos.ts`; dinero): uno por viaje, solo se agrega, solo en reparto
+  propio y no en un cambio. El mismo viaje anotado otra vez ese día sin salir otra vez (`repite`) no
+  deja otro. El saldo único lo suma (falta cobrar = total + cargos − pagado − por
   confirmar) y en un anulado no se cobra. No es venta: no va al total (el 1 %) y Reportes lo resta de
   lo vendido (`tripChargesCollectedIn`); Caja lo cuenta como dinero cobrado. Sofi no deja cargos
   (`0089`).
