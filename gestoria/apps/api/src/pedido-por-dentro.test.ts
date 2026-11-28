@@ -76,7 +76,7 @@ const fakeAdapter: LinkAdapter = {
   refresh: async () => {
     throw new Error("no se usa")
   },
-  account: async () => ({ id: "77", label: null }),
+  account: async () => ({ id: "77", label: null, test: false }),
   create: async (_token, order) => {
     if (provider.fail) throw new Error("se cortó la conexión con el proveedor")
     provider.created.push(order)

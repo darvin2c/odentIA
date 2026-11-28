@@ -16,6 +16,7 @@ import {
   type OrderRow,
   pad,
   storeRow,
+  withLinkToken,
 } from "./pedidos.js"
 import { balanceIn } from "./saldo.js"
 import { openSecret } from "./secretos.js"
@@ -369,24 +370,28 @@ export async function collectRestIn(
       amounts,
       storeName: name,
       provider: state.row.provider,
-      token: openSecret(link.secretsKey, storeId, await linkTokenIn(tx, storeId)),
+      sealed: await linkTokenIn(tx, storeId),
     }
   })
   if (!prepared) return null
   if (prepared.kind === "mismo_medio") return "mismo_medio"
   let created: { url: string; ref: string } | null = null
   try {
-    created = await link!.adapters[prepared.provider].create(prepared.token, {
-      id: orderId,
-      number: pad(prepared.order.number),
-      storeName: prepared.storeName,
-      totalCents: prepared.amounts.dueCents,
-      currency: prepared.currency,
-      expiresAt: null,
-      notificationURL: linkNotificationURL(link!, storeId),
-      title: `Pedido ${pad(prepared.order.number)} · ${prepared.storeName} · lo que falta`,
-      idempotencyKey: `gestoria-${orderId}-resto-${ask.confirmationId}`,
-    })
+    const token = openSecret(link!.secretsKey!, storeId, prepared.sealed)
+    // Si Mercado Pago ya no reconoce el token, la pasarela queda «sin permiso» (`withLinkToken`).
+    created = await withLinkToken(link!, storeId, prepared.sealed, () =>
+      link!.adapters[prepared.provider].create(token, {
+        id: orderId,
+        number: pad(prepared.order.number),
+        storeName: prepared.storeName,
+        totalCents: prepared.amounts.dueCents,
+        currency: prepared.currency,
+        expiresAt: null,
+        notificationURL: linkNotificationURL(link!, storeId),
+        title: `Pedido ${pad(prepared.order.number)} · ${prepared.storeName} · lo que falta`,
+        idempotencyKey: `gestoria-${orderId}-resto-${ask.confirmationId}`,
+      }),
+    )
   } catch (error) {
     // No se sabe si el proveedor lo creó: no se pide otro. Sofi le pide el resto por el mismo medio.
     console.warn(

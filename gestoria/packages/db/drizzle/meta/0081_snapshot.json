@@ -1,6 +1,6 @@
 {
-  "id": "93bcdd6f-289b-4bd0-8052-b3c06f1a6d3e",
-  "prevId": "bb833b57-782f-4966-a0fb-ccfa338e1ba7",
+  "id": "55cb871b-6540-426d-9152-6f16cc0ea578",
+  "prevId": "f233234f-9695-4ad7-84cc-d946b9fe4371",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6094,6 +6094,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "connected_with": {
+          "name": "connected_with",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'cuenta'"
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "hint": {
           "name": "hint",
           "type": "text",
@@ -6163,6 +6176,10 @@
         "store_payment_link_mode_check": {
           "name": "store_payment_link_mode_check",
           "value": "mode IN ('prueba','real')"
+        },
+        "store_payment_link_connected_with_check": {
+          "name": "store_payment_link_connected_with_check",
+          "value": "connected_with IN ('cuenta','claves')"
         },
         "store_payment_link_hint_check": {
           "name": "store_payment_link_hint_check",
