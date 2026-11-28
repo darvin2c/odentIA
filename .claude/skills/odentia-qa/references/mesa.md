@@ -24,15 +24,17 @@ Es la sesión principal. No es una voz y no opina sobre el diseño: prepara, rep
 
 Primero el sistema: en un cambio sale de `git diff --name-only origin/main...HEAD`; sobre un área, del pedido. Después, el riesgo. Una voz que no tiene nada que recorrer no suma: su informe es ruido que se paga.
 
-- **Siempre:** el novato, en el rol que hace la tarea, y desarrollo. En la web, desarrollo entra solo si el cambio toca rutas, el mapa del sitio o un formulario que llama a la API.
+- **Siempre:** el novato, en el rol que hace la tarea, y desarrollo, salvo en una página de la web (abajo). En una ronda de la web, desarrollo entra solo si el área toca rutas, el mapa del sitio o un formulario que llama a la API.
 - **La experta del negocio**, cuando el área es suya: clínica si toca datos o decisiones clínicas; comercial siempre en gestorIA y en la web, y en las clínicas si el área vende (Oportunidades, el presupuesto que se presenta y se acepta, la Bandeja y lo que Sofi dice para reservar, el registro y la primera vez de la clínica en el panel).
-- **Por riesgo:** el auditor si hay dinero, stock, cifras o estados que deben cuadrar, y en la web si cambian precios o planes; diseño UX si cambia cómo se ve o se recorre una pantalla.
+- **Por riesgo:** el auditor si hay dinero, stock, cifras o estados que deben cuadrar, y en la web si cambian precios o planes o en una página; diseño UX si cambia cómo se ve o se recorre una pantalla.
 - **Un solo novato.** Si el área tiene tareas de dos personas distintas (la clínica arma el formulario y el paciente lo llena en su celular), el mismo novato hace las dos. Lo que otro rol del equipo puede o no puede hacer lo recorre desarrollo, en la pantalla y por la API.
+- **Una página de la web** (`apps/web/` o `gestoria/apps/sitio/`), nueva o con otro texto, en una entrega: no cambia el trabajo de nadie, y lo que puede salir mal es que prometa lo que la app no hace, que no venda o que se rompa. Sin mesa: antes de escribir, el moderador saca del código lo que la app hace de verdad en lo que la página nombra (pantalla, permiso y servicio, con `archivo:línea`). En la QA, una sola pasada de comercial y el auditor, los dos con Sonnet: comercial juzga si vende y la mide en el celular con Lighthouse, y el auditor compara cada promesa con esa lista. Clínica entra si explica algo clínico, como una guía, y diseño UX si estrena un diseño. Sin novato, sin desarrollo y sin recorrido base: lo que se rompe (la ruta, el mapa del sitio, los enlaces, el celular) lo dicen el armado y las pruebas de la web, que corre quien implementa, y sus capturas a 390 y 1440 px. Si el cambio toca precios o planes, el registro, la invitación o un formulario que llama a la API, no es una página: lleva las voces de siempre.
 
 | Lo que cambia | Sistema | Experta del negocio | Recorrido base |
 |---|---|---|---|
-| `apps/web/` | La web de las clínicas | Comercial | De la búsqueda a la cuenta: la página, la llamada a la acción y la invitación o el registro |
-| `gestoria/` | gestorIA | Comercial; nunca clínica | Subir un producto con tallas y stock, venderlo en «Probar a Sofi», anotar un pedido, cobrarlo con captura y entregarlo |
+| `apps/web/` | La web de las clínicas | Comercial | De la búsqueda a la cuenta: la página, la llamada a la acción y la invitación o el registro; una página no lo corre |
+| `gestoria/apps/sitio/` | La web de gestorIA | Comercial; nunca clínica | De la búsqueda al botón principal (el WhatsApp de ventas o «Crea tu tienda»); una página no lo corre |
+| El resto de `gestoria/` | gestorIA | Comercial; nunca clínica | Subir un producto con tallas y stock, venderlo en «Probar a Sofi», anotar un pedido, cobrarlo con captura y entregarlo |
 | `apps/dental-clinic/` y las carpetas `dental/` de `packages/` | odentIA | Clínica, con `clinica/odontologia.md` | Registrar un paciente, reservar, atender, subir una imagen, recetar, firmar y cobrar |
 | `apps/medical-clinic/` y las carpetas `medical/` | latidIA | Clínica, con `clinica/medicina.md` | El mismo, en latidIA |
 | `apps/optical-clinic/` y las carpetas `optical/` | vistIA | Clínica, con `clinica/optica.md` | El mismo, en vistIA |
@@ -47,7 +49,7 @@ Si el cambio toca dos sistemas, cada voz recorre solo el sistema por el que entr
 
 | Tamaño | Cuándo | Qué corre |
 |---|---|---|
-| **Sin mesa** | Un lienzo ya aprobado, un error, un cambio pequeño dentro de un patrón que ya existe, un cambio interno | Nada. La QA antes de entregar corre igual |
+| **Sin mesa** | Un lienzo ya aprobado, un error, un cambio pequeño dentro de un patrón que ya existe, un cambio interno, una página de la web | Nada. La QA antes de entregar corre igual |
 | **Una vuelta** | Una función nueva o un recorrido que cambia, sin lienzo | Las voces que piden el sistema y el riesgo, una sola vez, y la propuesta |
 | **Sobre un área** | La ronda | La vuelta, la confirmación y lo listo para programar de `SKILL.md` |
 
