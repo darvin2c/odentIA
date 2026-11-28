@@ -1205,7 +1205,9 @@ function WeekCell({
     <div
       {...drop.props}
       className={cn(
-        "flex min-h-24 flex-col gap-1.5 rounded-xl border border-transparent bg-muted/40 p-1.5 transition-colors",
+        // `relative`: el texto para el lector (`sr-only`) se queda en su celda; si no, el de las
+        // semanas de al lado ensancharía la página.
+        "relative flex min-h-24 flex-col gap-1.5 rounded-xl border border-transparent bg-muted/40 p-1.5 transition-colors",
         day === data.today && "bg-primary-soft/40",
         holiday &&
           "bg-[repeating-linear-gradient(135deg,transparent_0_8px,var(--color-muted)_8px_10px)]",

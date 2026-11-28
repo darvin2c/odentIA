@@ -368,7 +368,7 @@ test("con el mouse y el teclado, a 1440 px: el cajón al lado en «El día» y e
 
   // La semana: la grilla por franja y, al tocar una entrega, el cajón encima.
   await page.goto(`${BASE}/despachos`)
-  const grid = page.getByRole("region", { name: "La semana por franja" })
+  const grid = page.getByRole("region", { name: "La semana por franja" }).and(shown(page))
   await expect(grid).toBeVisible()
   await grid
     .getByRole("button", { name: new RegExp(`^Mónica Táctil, pedido ${orders.monica.number}`) })

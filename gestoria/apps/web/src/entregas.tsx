@@ -18,6 +18,7 @@ import {
 import {
   DatePickerButton,
   FormFieldGroup,
+  formatDayShort,
   LoadingState,
   RadioChips,
   useAppForm,
@@ -1003,10 +1004,10 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
   )
 }
 
-/** «Pasar a hoy», «Pasar a mañana», «Pasar al jue, 27 nov». */
+/** «Pasar a hoy», «Pasar a mañana», «Pasar al jue 27»: corto, que entre en el botón del celular. */
 function moveLabel(day: string, today: string): string {
   const name = dayName(day, today)
-  return ["hoy", "mañana"].includes(name) ? `Pasar a ${name}` : `Pasar al ${name}`
+  return ["hoy", "mañana"].includes(name) ? `Pasar a ${name}` : `Pasar al ${formatDayShort(day)}`
 }
 
 /**
@@ -1156,8 +1157,7 @@ function MoveForm({
   const chosenId = chosen.startsWith("c:") ? chosen.slice(2) : (chosenCourier?.id ?? null)
   const who = place.data?.couriers.find((c) => c.id === chosenId)
   const loads = slot ? (place.data?.couriers ?? []).filter((c) => c.perSlot !== null) : []
-  // Ya lleno (soltada en Despachos, o el día que propone un feriado): se ve en una línea y
-  // «Cambiar…» abre los campos.
+  // Ya lleno (soltada en Despachos, o el día que propone un feriado): se ve en una línea.
   const [editing, setEditing] = useState(!destination && !proposedDay)
   const courierName =
     chosen === "" || chosen === NEW
@@ -1172,7 +1172,6 @@ function MoveForm({
   return (
     <ActionForm
       {...surface}
-      secondaryAction={editing ? undefined : { label: "Cambiar…", onClick: () => setEditing(true) }}
       title={choose ? "Elegir cómo sale" : `Pasar a… · ${target.number} ${target.customerName}`}
       description={
         choose
@@ -1196,10 +1195,17 @@ function MoveForm({
             {choose ? null : courierField}
           </>
         ) : (
-          <p className="rounded-xl border px-3.5 py-2.5 text-sm">
-            Pasa a <b className="font-semibold">{dayName(values.day, today)}</b>
-            {` · ${slot?.label ?? "sin franja"} · ${courierName ?? "sin repartidor"}`}
-          </p>
+          // Ya lleno, en una línea; «Cambiar…» abre los campos (al lado, para que el pie lleve solo
+          // «Volver» y el botón que pasa).
+          <div className="flex items-center gap-2 rounded-xl border py-1 pr-1 pl-3.5 text-sm">
+            <p className="min-w-0 flex-1">
+              Pasa a <b className="font-semibold">{dayName(values.day, today)}</b>
+              {` · ${slot?.label ?? "sin franja"} · ${courierName ?? "sin repartidor"}`}
+            </p>
+            <Button variant="ghost" className="h-11 shrink-0" onClick={() => setEditing(true)}>
+              Cambiar…
+            </Button>
+          </div>
         )}
         {loads.length ? (
           <p className="text-sm text-muted-foreground">

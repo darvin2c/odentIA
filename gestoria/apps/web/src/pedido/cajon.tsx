@@ -231,7 +231,9 @@ export function OrderDrawerHost() {
   if (!orderId) return null
   return (
     <OrderDrawer
-      key={orderId}
+      // El cajón decide al abrirse si va al lado o encima: si la pantalla lo pide después (al
+      // cargar Despachos con un pedido abierto, o al pasar de la semana al día), se abre de nuevo.
+      key={`${orderId}-${docked ? "lado" : "encima"}`}
       orderId={orderId}
       action={search.hacer}
       paymentId={search.pago}

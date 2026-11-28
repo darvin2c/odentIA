@@ -59,7 +59,8 @@ const shortAgency = (agency: string | null) => agency?.trim().split(/\s+/)[0] ??
 
 /** Lo que toca hacer con ese pedido, en una frase, con su botón. */
 export function taskOf(item: OrderToDo, money: (cents: number) => string, today: string): Task {
-  const day = (date: string | null) => (date ? dayName(date, today) : "hoy")
+  // «mié, 9 dic» sin el punto de la abreviatura: va en medio o al final de una frase («… dic..»).
+  const day = (date: string | null) => (date ? dayName(date, today).replace(/\.$/, "") : "hoy")
   switch (item.kind) {
     case "pago": {
       const who = first(item.customer)
