@@ -12,9 +12,9 @@ import {
 } from "@odentia/ui-patterns"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { MailCheck } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { createContext, type ReactNode, useContext, useState } from "react"
 import { z } from "zod"
-import { ApiError } from "./lib/api"
+import { ApiError } from "./api"
 import {
   accountErrorText,
   authClient,
@@ -25,7 +25,7 @@ import {
   rememberUser,
   safeNext,
   TERMS_VERSION,
-} from "./lib/cuenta"
+} from "./cuenta"
 
 /**
  * La entrada de gestorIA con la cuenta única (lienzo B, tablero 9): entrar, crear la cuenta,
@@ -37,6 +37,25 @@ import {
  * tablero 5). Los formularios son los comunes (`useAppForm`): cada error en su campo y lo que no
  * es de ninguno, junto al botón.
  */
+
+/**
+ * Las palabras de cada app en su entrada: la de la tienda («Entra a tu tienda») y gestorIA Reparto
+ * («Entra a repartir»). Lo demás es lo mismo: es la misma cuenta.
+ */
+export interface EntryWords {
+  /** El título de «Entrar». */
+  login: string
+  /** Lo que dice bajo «Crea tu cuenta». */
+  register: string
+}
+
+const EntryWordsContext = createContext<EntryWords>({
+  login: "Entra a tu tienda",
+  register: "Tu cuenta es la misma en todas tus apps. Después creas tu tienda.",
+})
+
+/** Las palabras de la entrada de una app (sin él, las de la tienda). */
+export const EntryWordsProvider = EntryWordsContext.Provider
 
 /** Un aviso dentro de un formulario de la entrada: junto al botón, no en uno que se va. */
 function AuthAlert({ children, id }: { children: ReactNode; id?: string }) {
@@ -60,7 +79,7 @@ function SameAccount() {
   )
 }
 
-const EMAIL_PROBLEM = "Escribe un correo válido, como nombre@tienda.com"
+const EMAIL_PROBLEM = "Escribe un correo válido, como nombre@gmail.com"
 const NO_CONNECTION = "No hay conexión con tu cuenta. Revisa tu internet e inténtalo de nuevo."
 const email = z.string().trim().email(EMAIL_PROBLEM)
 
@@ -134,6 +153,7 @@ const knownLoginSchema = z.object({
 })
 
 export function LoginPage() {
+  const words = useContext(EntryWordsContext)
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as { next?: string; bloqueada?: string }
   // Quien entró la última vez desde este navegador: su correo entero y solo la contraseña.
@@ -190,7 +210,7 @@ export function LoginPage() {
 
   return (
     <AuthSplit
-      title="Entra a tu tienda"
+      title={words.login}
       footer={
         known ? null : (
           <>
@@ -299,6 +319,7 @@ const registerSchema = z.object({
 })
 
 export function RegisterPage() {
+  const words = useContext(EntryWordsContext)
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as { next?: string }
   const next = safeNext(search.next)
@@ -332,7 +353,7 @@ export function RegisterPage() {
   return (
     <AuthSplit
       title="Crea tu cuenta"
-      description="Tu cuenta es la misma en todas tus apps. Después creas tu tienda."
+      description={words.register}
       footer={
         <>
           ¿Ya tienes cuenta?{" "}

@@ -24,6 +24,8 @@ export type ToDoItem =
       /** El total del pedido y lo ya confirmado, para decir cuánto pide el pedido. */
       totalCents: number
       confirmedCents: number
+      /** El repartidor que la mandó desde la puerta (gestorIA Reparto); null si no. */
+      atDoor?: string | null
     }
   | {
       kind: "no_entregado"
