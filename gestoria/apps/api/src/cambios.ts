@@ -622,6 +622,17 @@ export async function recordRefund(
 ) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+    // Lo que sobra del pedido de un cambio o de una devolución se devuelve en su caso («Ya lo devolví»):
+    // así queda su aviso y el caso se cierra.
+    const [ofCase] = await tx.execute<{ id: string }>(sql`
+      select c.id from return_case c
+      where c.exchange_order_id = ${orderId} and c.state not in ('cerrado', 'rechazado')`)
+    if (ofCase)
+      throw new StoreError(
+        409,
+        "CASE_REFUND",
+        "Esto se devuelve en su cambio o devolución: ábrelo y toca «Ya lo devolví».",
+      )
     await recordRefundIn(tx, storeId, person.userId, orderId, input)
     return orderDetailIn(tx, storeId, orderId)
   })

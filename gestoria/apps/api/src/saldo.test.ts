@@ -31,6 +31,7 @@ describe("cuándo un pago es «Pago doble»", () => {
       overCents: 0,
       paid: false,
       refundedCents: 0,
+      refundingCents: 0,
     })
   })
 

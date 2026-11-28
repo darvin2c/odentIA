@@ -912,8 +912,11 @@ export async function caseDetailIn(
       short: t.short,
     })),
   }
-  const overCents = exchange ? (await balanceIn(tx, exchange)).overCents : 0
-  const toDo = seat ? caseToDoOf(kase, check, seat, original, overCents) : null
+  const balance = exchange ? await balanceIn(tx, exchange) : null
+  const overCents = balance?.overCents ?? 0
+  const toDo = seat
+    ? caseToDoOf(kase, check, seat, original, overCents, balance?.refundingCents ?? 0)
+    : null
   // Lo que la pasarela está devolviendo (o no se sabe si devolvió), y el saldo a favor que dejó.
   const pending = exchange ? await refundInProgressIn(tx, exchange.id) : null
   const [credit] = await tx
@@ -1226,15 +1229,23 @@ function caseToDoOf(
   original: Pick<OrderRow, "paymentCollection">,
   /** Lo que sobra del pedido del cambio (el saldo único): lo que falta devolver. */
   overCents: number,
+  /** Lo que la pasarela está devolviendo (o no se sabe si devolvió): sigue siendo de quien devuelve. */
+  refundingCents = 0,
 ): CaseToDo | null {
   if (kase.state === "solicitado" && can(seat, "ventas.atender")) {
     // Fuera de la política: lo que pidió una persona lo decide ella; lo de Sofi, si la clienta insiste.
     if (check && !check.inside)
-      return kase.insists || !agentName(kase.createdBy) ? { kind: "decidir", label: "Decidir" } : null
+      return kase.insists || !agentName(kase.createdBy)
+        ? { kind: "decidir", label: "Decidir" }
+        : null
     return { kind: "aprobar", label: "Aprobar" }
   }
   // El dinero, cuando la política dice (después de revisar, por omisión), y solo si sobra algo.
-  if (overCents > 0 && moneyDue(kase, check) && can(seat, "pagos.confirmar")) {
+  if (
+    (overCents > 0 || refundingCents > 0) &&
+    moneyDue(kase, check) &&
+    can(seat, "pagos.confirmar")
+  ) {
     const viaPasarela = original.paymentCollection === "link"
     return viaPasarela
       ? { kind: "devolver", label: "Aprobar la devolución", viaPasarela }
@@ -2097,8 +2108,15 @@ export async function returnToDoIn(
     const original = orders.get(kase.orderId)
     if (!original) continue
     const evaluation = await evaluateIn(tx, storeId, kase, original, now, store)
-    const over = kase.exchangeOrderId ? (balances.get(kase.exchangeOrderId)?.overCents ?? 0) : 0
-    const toDo = caseToDoOf(kase, evaluation.check, seat, original, over)
+    const balance = kase.exchangeOrderId ? balances.get(kase.exchangeOrderId) : undefined
+    const toDo = caseToDoOf(
+      kase,
+      evaluation.check,
+      seat,
+      original,
+      balance?.overCents ?? 0,
+      balance?.refundingCents ?? 0,
+    )
     if (!toDo) continue
     // Con la casilla desmarcada, lo que Sofi puede hacer sola no le toca a nadie.
     if (toDo.kind === "aprobar" && evaluation.approver === "sofi") continue
@@ -2638,6 +2656,12 @@ export async function refundCase(
   }
   return inStore(appDb, person, storeId, "pagos.confirmar", async (tx, seat) => {
     const kase = await caseIn(tx, storeId, caseId, true)
+    // Mientras tanto otra persona pudo darla por hecha («Ya salió»): entonces no hay nada que anotar.
+    const [row] = await tx
+      .select({ status: orderRefund.status })
+      .from(orderRefund)
+      .where(eq(orderRefund.id, prepared.refundId))
+    if (row?.status !== "en_curso") return caseDetailIn(tx, storeId, caseId, seat, now)
     if (result.kind === "hecha") {
       // El dinero ya salió: lo que estaba en curso queda hecho, con su número de devolución.
       await settleRefundIn(tx, storeId, person.userId, prepared.refundId, result)

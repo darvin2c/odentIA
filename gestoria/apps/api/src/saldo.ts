@@ -24,6 +24,8 @@ export interface Balance {
   paid: boolean
   /** Lo que la tienda ya devolvió. */
   refundedCents: number
+  /** Lo que la pasarela está devolviendo, o no se sabe si devolvió (ni falta ni se devolvió). */
+  refundingCents: number
 }
 
 /** El saldo de un pedido sin pagos (o que no se pudo leer): debe su total. */
@@ -34,6 +36,7 @@ export const unpaidBalance = (totalCents: number): Balance => ({
   overCents: Math.max(-totalCents, 0),
   paid: totalCents <= 0,
   refundedCents: 0,
+  refundingCents: 0,
 })
 
 /** El saldo de varios pedidos de la tienda, por su id. */
@@ -50,6 +53,7 @@ export async function balancesIn(tx: Db, orderIds: string[]): Promise<Map<string
         overCents: Number(row.overCents),
         paid: Boolean(row.paid),
         refundedCents: Number(row.refundedCents),
+        refundingCents: Number(row.refundingCents),
       },
     ]),
   )

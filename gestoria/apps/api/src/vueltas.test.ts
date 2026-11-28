@@ -774,6 +774,8 @@ describe("devolver el dinero (dinero)", () => {
     expect(unsure.json.case).toMatchObject({
       state: "revisado",
       refund: { attempt: "en_duda", cents: 12900 },
+      // Sigue siendo de quien devuelve: «Ya salió» o pedirla otra vez.
+      toDo: { kind: "devolver" },
     })
     expect(gateway.refunds).toHaveLength(1)
     // En el libro del dinero está en curso: ya no falta devolverlo, y tampoco se devolvió.
