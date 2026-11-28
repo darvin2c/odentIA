@@ -305,8 +305,8 @@ export function prepareAt(timeZone: string, day: string): Date {
   return new Date(startOfDay(timeZone, day).getTime() + PREPARE_HOUR * 3_600_000)
 }
 
-/** Quién hizo un paso de la historia, con su nombre. */
-function whoOf(
+/** Quién hizo un paso de la historia, con su nombre (también cada línea del seguimiento). */
+export function whoOf(
   event: PathInput["events"][number],
   input: Pick<PathInput, "customerName">,
 ): StepWho {
@@ -345,6 +345,11 @@ function completes(step: PathStep, event: PathInput["events"][number]): boolean 
     case "entregado":
       return event.action === "entregado"
   }
+}
+
+/** El paso del camino que completó una línea de la historia, si completó alguno («Pagado»). */
+export function stepOfEvent(event: PathInput["events"][number]): PathStep | null {
+  return PATH.find((step) => completes(step, event)) ?? null
 }
 
 /**
