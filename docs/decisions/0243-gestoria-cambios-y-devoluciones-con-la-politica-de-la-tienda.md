@@ -1,4 +1,4 @@
-# 0242 · En gestorIA, los cambios y devoluciones siguen la política de cada tienda, con su caso, la revisión y el dinero
+# 0243 · En gestorIA, los cambios y devoluciones siguen la política de cada tienda, con su caso, la revisión y el dinero
 
 Fecha: 2026-11-28 · Estado: aceptada · Lienzo de Pedidos (tableros 10 y 11; decisiones 15 a 22 y 26;
 puntos 8 a 12 de «Para programar»), sobre el cambio enlazado del ADR 0230 y el saldo único del ADR

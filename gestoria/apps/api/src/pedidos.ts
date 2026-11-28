@@ -817,7 +817,7 @@ export async function logEvent(
 /**
  * Anota lo que gestorIA o Sofi hacen solas, con su clave: si esa clave ya está en el pedido, no anota
  * nada y devuelve false (ya se hizo). Solo el sistema la escribe, con el dueño de la base
- * (`0086_reglas_el_pedido_por_dentro.sql`).
+ * (`0088_reglas_el_pedido_por_dentro.sql`).
  */
 export async function logOnce(
   tx: Db,

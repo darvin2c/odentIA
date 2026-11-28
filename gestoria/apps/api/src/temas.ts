@@ -15,7 +15,7 @@ import { can, type StoreSeat } from "./permisos.js"
 import { inStore, StoreError } from "./tiendas.js"
 
 /**
- * Los reclamos que Sofi pasa a una persona como un tema (`conversation_topic`, ADR 0242): la
+ * Los reclamos que Sofi pasa a una persona como un tema (`conversation_topic`, ADR 0243): la
  * conversación sigue con ella; el tema lo ve y lo cierra una persona (`ventas.atender`) con lo que
  * se resolvió, escrito. Sofi no cierra temas: la base no la deja.
  */
