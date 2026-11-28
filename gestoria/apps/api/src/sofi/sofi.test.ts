@@ -2495,7 +2495,11 @@ describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorI
       .from(orderPayment)
       .where(eq(orderPayment.orderId, sent.conversation.orders[0].id))
     expect(payment).toMatchObject({ kind: "comprobante", status: "por_confirmar" })
-    expect(payment!.photo).not.toBeNull()
+    // La captura va al bucket de las clientas, con su huella; nunca a la base (ADR 0246).
+    expect(payment!.photo).toBeNull()
+    expect(payment!.photoKey).toMatch(/\/payments\/[0-9a-f-]{36}\/receipt\/[0-9a-f-]{36}$/)
+    expect(testBuckets.attachments.files.has(payment!.photoKey!)).toBe(true)
+    expect(payment!.photoSha256?.length).toBe(32)
     expect(payment!.amountCents).toBe(sent.conversation.orders[0].totalCents)
   })
 

@@ -342,11 +342,11 @@ describe("la mudanza de lo que estaba en la base", () => {
 })
 
 describe("lo que se borra, se borra del bucket", () => {
-  it("al borrar la conversación, su foto queda anotada y se borra del bucket de las clientas", async () => {
+  it("al borrar el mensaje, su foto queda anotada y se borra del bucket de las clientas", async () => {
     const v = await valeria()
     const key = v.photo.objectKey!
     expect(buckets.attachments.files.has(key)).toBe(true)
-    await db.ownerDb.delete(conversation).where(eq(conversation.id, v.conversationId))
+    await db.ownerDb.delete(conversationMessage).where(eq(conversationMessage.id, v.messageId))
     const trash = await db.ownerDb.select().from(mediaTrash).where(eq(mediaTrash.objectKey, key))
     expect(trash).toHaveLength(1)
     for (;;) if (!(await emptyMediaTrash(db.ownerDb, buckets)).more) break

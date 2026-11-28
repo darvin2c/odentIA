@@ -481,8 +481,8 @@ describe("el video corto", () => {
     expect(shown.response.headers.get("access-control-allow-origin")).toBe("*")
     expect(shown.json.videos).toHaveLength(1)
     expect(shown.json.videos[0]).toMatchObject({ color: "negra", label: "Puesta, caminando" })
-    // La vitrina nunca da la original.
-    expect(JSON.stringify(shown.json)).not.toMatch(/original/)
+    // La vitrina nunca da la original de una foto (el video sí: es el que se ve).
+    expect(JSON.stringify(shown.json)).not.toMatch(/photos\/[0-9a-f-]+\/original/)
     expect(shown.json.photos[0].vitrina).toMatch(/expires=3600/)
   })
 

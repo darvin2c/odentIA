@@ -123,7 +123,9 @@ for (const [width, height] of SIZES) {
       ])
       .jpeg({ quality: 85 })
       .toBuffer()
-    await page.locator('input[type="file"][accept="image/jpeg,image/png,image/webp"]').last()
+    await page
+      .locator('input[type="file"][accept="image/jpeg,image/png,image/webp"]')
+      .last()
       .setInputFiles({ name: "zapatilla.jpg", mimeType: "image/jpeg", buffer: photo })
     await loaded(page, 'img[src^="blob:"]')
     await shot(page, `foto-de-la-clienta-${width}`)
