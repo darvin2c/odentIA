@@ -43,7 +43,8 @@ import {
  * - La política: acepta pago al recibir, hasta S/ 400, sin adelanto, para todas; el viaje que no se
  *   entrega lo paga la clienta; en «Lejanos y playas» (ahí va también Carabayllo) no se cobra al
  *   recibir.
- * - Lorena paga con S/ 300 un pedido de S/ 229 que le armó Sofi: Kevin lleva vuelto de S/ 71.
+ * - Lorena paga con S/ 300 un pedido de S/ 219 (el envío le sale gratis) que le armó Sofi: Kevin lleva
+ *   vuelto de S/ 81.
  * - Brenda pagaba al recibir y, con el recordatorio de las 8 a. m., pagó antes con su link: Jhon ya
  *   no cobra en la puerta. La pasarela de la demo está en prueba: su link y su pago son de muestra.
  * - Melissa no quiso recibirlo: vuelve a la tienda con Jhon y el viaje (S/ 10) va a su saldo.
@@ -211,12 +212,12 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
     )
   }
 
-  // Lorena: Sofi le dijo que sí y le preguntó con cuánto paga; Kevin lleva vuelto de S/ 71.
+  // Lorena: Sofi le dijo que sí y le preguntó con cuánto paga; Kevin lleva vuelto de S/ 81.
   const lorenaChat = await chat("Lorena Díaz", [
     ["cliente", "Hola, quiero el botín marrón en 39 para Lince. ¿Lo puedo pagar cuando llegue?"],
-    ["sofi", say("Lorena", "Lince", 22900, true)],
+    ["sofi", say("Lorena", "Lince", 21900, true)],
     ["cliente", "Con un billete de 300"],
-    ["sofi", "Listo, Lorena: Kevin lleva vuelto de S/ 71. Llega hoy de 2 a 6 p. m."],
+    ["sofi", "Listo, Lorena: Kevin lleva vuelto de S/ 81. Llega hoy de 2 a 6 p. m."],
   ])
   const lorena = await create(
     SOFI_ACTOR,

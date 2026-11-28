@@ -28,6 +28,7 @@ import {
   dayName,
   isBack,
   itemText,
+  lastMissOf,
   type OrderDetail,
   type OrderEvent,
   paidBefore,
@@ -195,6 +196,8 @@ export function Steps({ order, compact = false }: { order: OrderDetail; compact?
   const cur = store.currency
   const { balance } = order
   const lastDone = order.path.filter((p) => p.done).slice(-3)
+  const trip = lastMissOf(order)?.charge
+  const tripCharge = trip && !trip.waived ? trip.amountCents : 0
   const steps = (
     <PathCells
       label="Pasos del pedido"
@@ -242,9 +245,19 @@ export function Steps({ order, compact = false }: { order: OrderDetail; compact?
         <StepBadge step={order.step} />
         {order.step === "anulado" ? null : balance.paid ? (
           <span className="text-sm font-medium text-success">Pagado</span>
+        ) : isBack(order) ? (
+          // Lo que vuelve a la tienda: lo que dice es el viaje que va a su saldo (como el prototipo).
+          tripCharge ? (
+            <span className="text-sm font-medium text-danger">
+              Viaje {money(tripCharge, cur)} a su saldo
+            </span>
+          ) : null
         ) : balance.dueCents > 0 ? (
           <span className="text-sm font-medium text-warning">
-            Falta {money(balance.dueCents, cur)}
+            {order.paymentCollection === "al_recibir" && balance.confirmedCents === 0
+              ? "Al recibir"
+              : "Falta"}{" "}
+            {money(balance.dueCents, cur)}
           </span>
         ) : null}
         <span className="ml-auto text-sm font-semibold tabular-nums">

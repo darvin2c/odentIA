@@ -579,6 +579,8 @@ export function OrderDrawer({
         corrections={corrections}
         onPick={(next) => drawer.switchTo(orderId, next)}
       />
+      {/* Lo que vuelve a la tienda dice primero qué pasó, antes de elegir su día. */}
+      {action === "pasar" && isBack(order) ? <DoorBlock order={order} /> : null}
       {action ? (
         <ActionPanel
           key={`${action}-${paymentId ?? ""}-${caseId ?? ""}-${topic ?? ""}`}
@@ -593,9 +595,7 @@ export function OrderDrawer({
         <CaseFollowOf caseId={following} order={order} />
       ) : null}
       {/* Lo de la puerta (el pago al recibir, o qué pasó si no se entregó), con lo que toca. */}
-      {!action || action === "empacar" || (action === "pasar" && isBack(order)) ? (
-        <DoorBlock order={order} />
-      ) : null}
+      {!action || action === "empacar" ? <DoorBlock order={order} /> : null}
       {/* Los botones, fijos al pie: en escritorio, de esta columna; en el celular, del cajón. */}
       {isMobile ? null : (
         <div
