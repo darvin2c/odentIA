@@ -22,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { type AccountConfig, reviewAccountCopies } from "./cuenta.js"
 import { signMessage } from "./firma.js"
+import { addDays } from "./hora.js"
 import { DEMO_STORE_ID, seedDemoStore } from "./semilla.js"
 import { seedDemoCampaigns } from "./semilla-campanas.js"
 import { seedDemoSegments } from "./semilla-grupos.js"
@@ -970,6 +971,48 @@ describe("la tienda de ejemplo", () => {
       ]),
     )
     expect(home.setup).toBeNull()
+    // Despachos hoy (lienzo de Despachos, decisiones 3 a 5, 17 y 22): Kiara es una parada «Por
+    // recoger» de Kevin, Lorena lleva vuelto de S/ 81, Melissa vuelve a la tienda con el viaje a su
+    // saldo y, para quien ve Caja, el cierre de Jhon.
+    const board = (await (await asYo("GET", `/api/stores/${DEMO_STORE_ID}/dispatch`)).json()) as {
+      deliveries: {
+        id: string
+        customerName: string
+        step: string
+        change: { changeCents: number | null } | null
+        tripCents: number
+        pickup: { kind: string; back: string } | null
+        photoId: string | null
+      }[]
+      today: string
+      toReceive: { name: string | null; cents: number }[] | null
+    }
+    const shown = (name: string) => board.deliveries.find((d) => d.customerName === name)
+    expect(shown("Kiara Soto")).toMatchObject({
+      step: "por_recoger",
+      pickup: { kind: "devolucion", back: expect.stringContaining("Zapatilla urbana") },
+      photoId: expect.any(String),
+    })
+    expect(shown("Lorena Díaz")?.change).toMatchObject({ changeCents: 8100 })
+    expect(shown("Melissa Ruiz")).toMatchObject({ step: "vuelve", tripCents: 1000 })
+    expect(board.toReceive?.some((g) => g.name?.startsWith("Jhon") && g.cents > 0)).toBe(true)
+    // «Pasar a…» del recojo mueve también el día del caso, no la entrega que ya se hizo.
+    const trip = shown("Kiara Soto")
+    const tomorrow = addDays(board.today, 1)
+    const moved = await app.request(
+      `https://servidor.gestoria.test/api/stores/${DEMO_STORE_ID}/orders/${trip?.id}/reschedule`,
+      {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ deliverOn: tomorrow, notify: false }),
+      },
+    )
+    expect(moved.status, await moved.clone().text()).toBe(200)
+    const [kiaraCase] = await db.ownerDb
+      .select({ pickupOn: returnCase.pickupOn })
+      .from(returnCase)
+      .where(eq(returnCase.exchangeOrderId, trip?.id ?? ""))
+    expect(kiaraCase?.pickupOn).toBe(tomorrow)
     // «Lo que falta» (Configuración): Calzados Rosa vende, pero le falta la pasarela y probar a
     // Sofi, y soporte pide mirar la tienda (se responde en Equipo y repartidores).
     const overview = (await (

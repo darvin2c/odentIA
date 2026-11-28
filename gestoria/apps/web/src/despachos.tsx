@@ -13,6 +13,7 @@ import {
 import {
   EmptyState,
   ErrorState,
+  FILTER_TONE_COLORS,
   FilterBar,
   type FilterDef,
   FilterStrip,
@@ -44,15 +45,19 @@ import {
   MapPin,
   MoreHorizontal,
   Package,
+  Repeat2,
   Truck,
   UserRound,
   X,
 } from "lucide-react"
-import { type ReactNode, useId, useMemo } from "react"
+import { type ReactNode, useId, useMemo, useState } from "react"
+import { ReceiveCashDrawer } from "./caja"
 import { api } from "./lib/api"
+import type { CashBox } from "./lib/caja"
 import {
   addDays,
   type BoardCourier,
+  boardCharge,
   boardSlots,
   courierGroups,
   type Delivery,
@@ -65,6 +70,7 @@ import {
   itemLine,
   mondayOf,
   needsSomeone,
+  pickupLine,
   placeOf,
   type Slot,
   slotKeyOf,
@@ -75,14 +81,7 @@ import {
 } from "./lib/despachos"
 import { longDay } from "./lib/inicio"
 import { type OrderStep, PATH, STEP } from "./lib/pasos"
-import {
-  CHARGE_LABELS,
-  chargeLabel,
-  dayName,
-  facetOptions,
-  REP_LABELS,
-  storeToday,
-} from "./lib/pedidos"
+import { CHARGE_LABELS, dayName, facetOptions, REP_LABELS, storeToday } from "./lib/pedidos"
 import { taskOf } from "./lib/tetoca"
 import { money } from "./lib/tienda"
 import { destinationText, extraOf, useOrderDrawer, useOrderDrawerBeside } from "./pedido/cajon"
@@ -111,18 +110,21 @@ import { StoreHeader, useStoreContext } from "./tiendas"
 type View = "dia" | "semana"
 type Order = "franja" | "repartidor"
 
-/** El orden de la tira de etapas: el camino y después la salida. */
-const STRIP_STEPS: OrderStep[] = [...PATH, "no_entregado"]
+/**
+ * El orden de la tira de etapas: el camino y después las salidas (lo que no se entregó, los recojos
+ * y lo que vuelve a la tienda). Solo se ven las que tienen algo.
+ */
+const STRIP_STEPS: OrderStep[] = [
+  ...PATH,
+  "no_entregado",
+  "por_recoger",
+  "recogido",
+  "vuelve",
+  "en_tienda",
+]
 
-/** El color de cada tono de etapa, para las barras de la semana (el de su `Badge`). */
-const TONE_BG: Record<string, string> = {
-  warning: "bg-warning",
-  soft: "bg-primary/60",
-  success: "bg-success",
-  secondary: "bg-muted-foreground/50",
-  outline: "bg-foreground/30",
-  destructive: "bg-destructive",
-}
+/** El color de una etapa, el de su punto en la tira (en `outline`, un aro). */
+const toneDot = (step: OrderStep) => FILTER_TONE_COLORS[STEP[step].tone].dot
 
 /** El tablero de un día o de su semana, con los filtros de la dirección. */
 function useBoard(
@@ -472,7 +474,7 @@ function useDelivery(d: Delivery, today: string, ghost?: () => ReactNode) {
   })
   return {
     task,
-    charge: chargeLabel(d, m),
+    charge: boardCharge(d, m),
     drag,
     open: () => drawer.open(d.id, task?.action ?? undefined, extraOf(d.toDo)),
   }
@@ -647,15 +649,63 @@ function DropSection({
   )
 }
 
-/** «Cobra en la puerta S/ …»: lo que cobra un repartidor ese día (del servidor). */
-function DoorCharge({ cents }: { cents: number }) {
+/**
+ * Lo que cobra un repartidor ese día (del servidor): «Cobra en la puerta», con cuánto sencillo sale
+ * para el vuelto y, para quien ve Caja, lo que ya cobró y «Recibí S/ … de Jhon» (decisiones 2, 5 y
+ * 22): el mismo cajón y la misma cifra de Caja.
+ */
+function CourierMoney({
+  doorCents,
+  changeCents = 0,
+  close,
+  day,
+}: {
+  doorCents: number
+  changeCents?: number
+  /** Su grupo en Caja: lo que cobró y no entregó todavía, y lo que trae de vuelta. */
+  close?: CashBox["toReceive"][number] | null
+  day?: string
+}) {
   const { store } = useStoreContext()
-  if (cents <= 0) return null
+  const [receiving, setReceiving] = useState(false)
+  const m = (cents: number) => money(cents, store.currency)
+  const rows: { label: string; value: string }[] = []
+  if (doorCents > 0) rows.push({ label: "Cobra en la puerta", value: m(doorCents) })
+  if (changeCents > 0)
+    rows.push({ label: "Sale con sencillo para el vuelto", value: m(changeCents) })
+  if (close && close.cents > 0) rows.push({ label: "Ya cobró en efectivo", value: m(close.cents) })
+  if (close && (close.posCents > 0 || close.walletCents > 0))
+    rows.push({
+      label: "Con POS · con Yape o Plin",
+      value: `${m(close.posCents)} · ${m(close.walletCents)}`,
+    })
+  const receive = close && day && (close.payments.length > 0 || close.returning.length > 0)
+  if (rows.length === 0 && !receive) return null
   return (
-    <dl className="flex justify-between gap-3 rounded-xl bg-muted/70 px-3 py-2 text-sm">
-      <dt className="text-muted-foreground">Cobra en la puerta</dt>
-      <dd className="font-semibold tabular-nums">{money(cents, store.currency)}</dd>
-    </dl>
+    <div className="flex flex-col gap-2 rounded-xl bg-muted/70 px-3 py-2 text-sm">
+      {rows.length ? (
+        <dl className="flex flex-col gap-1">
+          {rows.map((row) => (
+            <div key={row.label} className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">{row.label}</dt>
+              <dd className="font-semibold tabular-nums">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {receive ? (
+        <>
+          <Button variant="secondary" className="h-11" onClick={() => setReceiving(true)}>
+            {close.payments.length
+              ? `Recibí ${m(close.cents)} de ${close.name ?? "la tienda"}`
+              : `Recibir lo que trae ${close.name ?? ""}`.trim()}
+          </Button>
+          {receiving ? (
+            <ReceiveCashDrawer group={close} day={day} onClose={() => setReceiving(false)} />
+          ) : null}
+        </>
+      ) : null}
+    </div>
   )
 }
 
@@ -764,7 +814,19 @@ function ByCourier({
                   </>
                 ) : null
               }
-              footer={c ? <DoorCharge cents={c.doorCents} /> : null}
+              footer={
+                c ? (
+                  <CourierMoney
+                    doorCents={c.doorCents}
+                    close={
+                      day === today
+                        ? data.toReceive?.find((group) => group.courierId === c.id)
+                        : null
+                    }
+                    day={day}
+                  />
+                ) : null
+              }
             >
               {group.deliveries.length ? (
                 <ol className="flex flex-col gap-2">
@@ -855,12 +917,13 @@ function RouteCard({ data }: { data: DispatchBoard }) {
           {route.name} no tiene paradas con estos filtros.
         </p>
       )}
-      <DoorCharge cents={route.doorCents} />
+      <CourierMoney doorCents={route.doorCents} changeCents={route.changeCents} />
     </section>
   )
 }
 
 function RouteStop({ d, stop, today }: { d: Delivery; stop: number; today: string }) {
+  const { store } = useStoreContext()
   const { charge, open } = useDelivery(d, today)
   return (
     <li>
@@ -882,8 +945,13 @@ function RouteStop({ d, stop, today }: { d: Delivery; stop: number; today: strin
             {[d.slot?.label, d.deliveryZone, STEP[d.step].short].filter(Boolean).join(" · ")}
           </span>
         </span>
-        <span className="shrink-0 text-xs">
+        <span className="flex shrink-0 flex-col items-end text-xs">
           <ChargeText charge={charge} />
+          {d.change?.changeCents ? (
+            <span className="text-muted-foreground tabular-nums">
+              vuelto {money(d.change.changeCents, store.currency)}
+            </span>
+          ) : null}
         </span>
       </button>
     </li>
@@ -893,10 +961,7 @@ function RouteStop({ d, stop, today }: { d: Delivery; stop: number; today: strin
 /** El punto de color de una etapa (el de su `Badge`); el nombre va siempre al lado. */
 function StepDot({ step }: { step: OrderStep }) {
   return (
-    <span
-      aria-hidden
-      className={cn("inline-block size-2 shrink-0 rounded-full", TONE_BG[STEP[step].tone])}
-    />
+    <span aria-hidden className={cn("inline-block size-2 shrink-0 rounded-full", toneDot(step))} />
   )
 }
 
@@ -964,7 +1029,27 @@ function DeliveryCard({
         </>
       }
       details={[
-        itemLine(d),
+        ...(d.change?.changeCents
+          ? [
+              <span
+                key="vuelto"
+                className="inline-flex w-fit items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 font-medium text-warning"
+              >
+                <Banknote aria-hidden className="size-4" />
+                Lleva vuelto de {money(d.change.changeCents, store.currency)}
+              </span>,
+            ]
+          : []),
+        // Un recojo: la devolución dice lo que se recoge; el cambio, lo que lleva y lo que recoge.
+        ...(d.pickup?.kind === "devolucion" ? [] : [itemLine(d)]),
+        ...(d.pickup
+          ? [
+              <span key="recojo" className="inline-flex items-start gap-1.5">
+                <Repeat2 aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+                {pickupLine(d)}
+              </span>,
+            ]
+          : []),
         whereText(d),
         ...(d.missed
           ? [
@@ -1172,7 +1257,7 @@ function DayHeader({
             <span
               key={step}
               style={{ flexGrow: steps.get(step)?.length ?? 0 }}
-              className={cn("h-full", TONE_BG[STEP[step].tone])}
+              className={cn("h-full", toneDot(step))}
             />
           ))}
         </span>

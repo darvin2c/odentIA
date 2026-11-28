@@ -456,12 +456,16 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   una fila.
 - El feriado (`store_holiday`, Configuración › Entregas), el cupo por franja de cada repartidor
   (`store_courier.per_slot`, Equipo y repartidores) y «no viene hoy» (`courier_absence`) salen de
-  `libres.ts` y avisan, no prohíben: «Pasar a…» los dice antes de confirmar (`/despachos/lugar`). La
+  `libres.ts` y avisan, no prohíben: «Pasar a…» los dice antes de confirmar (`/dispatch/availability`). La
   asignación sola (`usualCourierIn`) los mira en la misma función; Sofi no ofrece un feriado
   (`arrivalDay`); lo que quedó en un feriado va a «Te toca» con el día siguiente ya propuesto.
 - «No viene hoy» (`absencePlanIn`/`markAbsent`): gestorIA propone sin mover nada y una persona
   confirma «Hacerlo así»; el servidor rechaza todo si algo cambió desde que se vio, o si algo cae
-  en un feriado. Sofi no escribe feriados ni ausencias (`0096`).
+  en un feriado. Sofi no escribe feriados ni ausencias (`0098`).
+- Los recojos son paradas (`pickupsIn`): el viaje de un cambio o una devolución sale en su día con
+  lo que recoge; «Pasar a…» de ese viaje mueve también el día del caso (`rescheduleIn`).
+- El vuelto, lo que cobra en la puerta y el cierre de cada repartidor son los de Pedidos y Caja
+  (`doorCentsOf`, `changeOf`, `cashToReceiveIn`, `ReceiveCashDrawer`): Despachos no los recalcula.
 
 ## Cambios y devoluciones (entrega 8; ADR 0230)
 

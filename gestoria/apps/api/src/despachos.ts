@@ -6,11 +6,13 @@ import {
   orderEvent,
   orderPayment,
   type PaymentCollection,
+  returnCase,
   saleOrderLine,
+  saleOrderReturn,
 } from "@gestoria/db"
 import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
-import { changeOf } from "./al-recibir.js"
+import { changeOf, doorCentsOf } from "./al-recibir.js"
 import { usualCourierIn } from "./automatico.js"
 import { cashToReceiveIn } from "./caja.js"
 import type { Person } from "./cuenta.js"
@@ -191,6 +193,9 @@ interface Row extends Record<string, unknown> {
   link_expires_at: string | null
   packed_at: string | null
   pays_with_cents: number | null
+  advance_cents: number
+  exchange_of_id: string | null
+  trip_cents: number
   last_action: string | null
   missed_detail: Record<string, unknown> | null
   missed_at: string | null
@@ -236,7 +241,10 @@ export async function dispatchBoard(
         to_json(o.created_at) #>> '{}' as created_at, to_json(o.held_until) #>> '{}' as held_until,
         o.link_url, to_json(o.link_expires_at) #>> '{}' as link_expires_at,
         to_json(o.packed_at) #>> '{}' as packed_at,
-        o.pays_with_cents,
+        o.pays_with_cents, o.advance_cents, o.exchange_of_id,
+        -- El viaje que no se entregó y va a su saldo (sin los perdonados): lo dice lo que vuelve.
+        (select coalesce(sum(c.amount_cents), 0)::int from order_charge c where c.order_id = o.id
+          and not exists (select 1 from order_charge_waiver w where w.charge_id = c.id)) as trip_cents,
         last.action as last_action,
         missed.detail as missed_detail, missed.at as missed_at, missed.day as missed_day
       from ${range}
@@ -345,8 +353,15 @@ export async function dispatchBoard(
           .orderBy(asc(saleOrderLine.position))
       : []
     const linesBy = Map.groupBy(lines, (line) => line.orderId)
+    const pickups = await pickupsIn(tx, [
+      ...new Set(rows.filter((row) => row.exchange_of_id).map((row) => row.id)),
+    ])
+    // La foto de lo que lleva y, si solo recoge (una devolución), la de lo que recoge.
     const photoBy = await firstPhotosIn(tx, storeId, [
-      ...new Set(lines.map((line) => line.productId)),
+      ...new Set([
+        ...lines.map((line) => line.productId),
+        ...[...pickups.values()].map((p) => p.productId),
+      ]),
     ])
     const missing = await boardMissingIn(tx, storeId, rows, balances, names, {
       today,
@@ -379,6 +394,11 @@ export async function dispatchBoard(
       const own = linesBy.get(row.id) ?? []
       const first = own.find((line) => !line.gift) ?? own[0]
       const goes = NOT_SHIPPED.includes(row.state)
+      // Lo que cobra en la puerta: lo que falta, menos el adelanto que paga antes con su link.
+      const door = doorCentsOf(
+        { state: row.state, advanceCents: row.advance_cents },
+        balance.dueCents,
+      )
       return {
         id: row.id,
         /** El día del tablero en que sale (en la semana, una entrega puede salir en dos días). */
@@ -406,8 +426,17 @@ export async function dispatchBoard(
         paymentCollection: row.payment_collection,
         /** El saldo único del pedido. */
         balance,
+        /** Lo que cobra en la puerta quien la lleva (si se paga al recibir). */
+        doorCents: row.payment_collection === "al_recibir" ? door : 0,
         /** El vuelto que lleva: con cuánto dijo que paga y el vuelto, del saldo único. */
-        change: changeOf(row.pays_with_cents, balance.dueCents),
+        change: changeOf(row.pays_with_cents, door),
+        /** Lo que no quiso o no pagó: el viaje que va a su saldo (0 si no se cobra). */
+        tripCents: row.trip_cents,
+        /** Un recojo (cambio o devolución): qué se recoge y por qué; null si no recoge nada. */
+        pickup: (() => {
+          const pickup = pickups.get(row.id)
+          return pickup ? { kind: pickup.kind, back: pickup.back, reason: pickup.reason } : null
+        })(),
         /** El cobro, del saldo único: «al_recibir», «pagado» o «falta». */
         charge: row.charge,
         /** Empacado: «Se lo di a…». */
@@ -421,7 +450,7 @@ export async function dispatchBoard(
               more: own.filter((line) => !line.gift).length - 1,
             }
           : null,
-        photoId: first ? (photoBy.get(first.productId) ?? null) : null,
+        photoId: photoBy.get(first?.productId ?? pickups.get(row.id)?.productId ?? "") ?? null,
         /** Todavía no salió: se puede pasar a otro día (y arrastrar). */
         movable: goes,
         /** El feriado de su día, si todavía no salió: «Quedó en un feriado». */
@@ -445,8 +474,13 @@ export async function dispatchBoard(
 
     // «La ruta de Kevin»: con un repartidor elegido, mirando un día.
     const courierId = query.rep && z.uuid().safeParse(query.rep).success ? query.rep : null
+    // Lo que todavía sale: sin lo entregado, lo que ya salió otra vez ni lo que vuelve a la tienda.
     const goingOut = deliveries.filter(
-      (d) => d.state !== "entregado" && !d.missed?.resolved,
+      (d) =>
+        d.state !== "entregado" &&
+        !d.missed?.resolved &&
+        d.step !== "vuelve" &&
+        d.step !== "en_tienda",
     )
     const route =
       courierId && view === "dia"
@@ -455,9 +489,9 @@ export async function dispatchBoard(
             name: names.get(courierId) ?? "Repartidor",
             stops: deliveries.length,
             /** Lo que cobra en la puerta: lo que falta de lo que se paga al recibir. */
-            doorCents: goingOut
-              .filter((d) => d.paymentCollection === "al_recibir")
-              .reduce((sum, d) => sum + d.balance.dueCents, 0),
+            doorCents: goingOut.reduce((sum, d) => sum + d.doorCents, 0),
+            /** Con cuánto sencillo sale: la suma de los vueltos que lleva. */
+            changeCents: goingOut.reduce((sum, d) => sum + (d.change?.changeCents ?? 0), 0),
           }
         : null
     const inRange = (d: string) => d >= from && d <= to
@@ -492,8 +526,8 @@ export async function dispatchBoard(
         ...c,
         absent: (absentBy.get(c.id) ?? []).map((a) => a.day).filter(inRange),
         doorCents: goingOut
-          .filter((d) => d.courierId === c.id && d.paymentCollection === "al_recibir")
-          .reduce((sum, d) => sum + d.balance.dueCents, 0),
+          .filter((d) => d.courierId === c.id)
+          .reduce((sum, d) => sum + d.doorCents, 0),
       })),
       deliveries,
       /** Cuántas hay en cada etapa con los demás filtros puestos: la tira. */
@@ -516,6 +550,55 @@ export async function dispatchBoard(
 
 /** Lo que toca con un pedido: una línea de «Te toca». */
 type OrderToDo = Extract<ToDoItem, { orderId: string }>
+
+/**
+ * Los recojos del tablero (decisión 17 del lienzo de Despachos): de cada pedido de cambio o
+ * devolución, lo que vuelve («Zapatilla de lona negra 39»), por qué y si es una devolución (el viaje
+ * solo recoge) o un cambio (lleva uno y recoge otro en el mismo viaje).
+ */
+async function pickupsIn(tx: Db, orderIds: string[]) {
+  const out = new Map<
+    string,
+    { kind: "cambio" | "devolucion"; back: string; reason: string | null; productId: string }
+  >()
+  if (orderIds.length === 0) return out
+  const back = await tx
+    .select({
+      orderId: saleOrderReturn.orderId,
+      productId: saleOrderReturn.productId,
+      productName: saleOrderReturn.productName,
+      variantName: saleOrderReturn.variantName,
+      quantity: saleOrderReturn.quantity,
+      reason: saleOrderReturn.reason,
+    })
+    .from(saleOrderReturn)
+    .where(inArray(saleOrderReturn.orderId, orderIds))
+    .orderBy(asc(saleOrderReturn.position))
+  const cases = await tx
+    .select({
+      orderId: returnCase.exchangeOrderId,
+      kind: returnCase.kind,
+      said: returnCase.said,
+    })
+    .from(returnCase)
+    .where(inArray(returnCase.exchangeOrderId, orderIds))
+  const caseBy = new Map(cases.map((c) => [c.orderId, c]))
+  for (const [orderId, own] of Map.groupBy(back, (line) => line.orderId)) {
+    const kase = caseBy.get(orderId)
+    out.set(orderId, {
+      kind: kase?.kind ?? "cambio",
+      back: own
+        .map(
+          (line) =>
+            `${line.productName}${line.variantName === "Única" ? "" : ` ${line.variantName}`}${line.quantity > 1 ? ` × ${line.quantity}` : ""}`,
+        )
+        .join(", "),
+      reason: kase?.said ?? own[0]?.reason ?? null,
+      productId: own[0]?.productId ?? "",
+    })
+  }
+  return out
+}
 
 /**
  * Los lugares de cada franja en cada día de `from` a `to`: lo que lleva cada repartidor que sale

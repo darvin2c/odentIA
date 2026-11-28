@@ -10,14 +10,25 @@ import type { CheckDifference, CheckField, OrderPayment } from "./lib/pedidos"
 import { money } from "./lib/tienda"
 import { type CaseState, caseTone } from "./lib/vueltas"
 
-/** El cobro aparte de la etapa (`chargeLabel`): verde si está pagado, ámbar si falta algo. */
-export function ChargeText({ charge }: { charge: { text: string; tone: "ok" | "due" } | null }) {
+/**
+ * El cobro aparte de la etapa (`chargeLabel`): verde si está pagado, ámbar si falta algo y rojo si
+ * es el viaje que no se entregó y va a su saldo.
+ */
+export function ChargeText({
+  charge,
+}: {
+  charge: { text: string; tone: "ok" | "due" | "danger" } | null
+}) {
   if (!charge) return null
   return (
     <span
       className={cn(
         "font-medium tabular-nums",
-        charge.tone === "ok" ? "text-success" : "text-warning",
+        charge.tone === "ok"
+          ? "text-success"
+          : charge.tone === "danger"
+            ? "text-destructive"
+            : "text-warning",
       )}
     >
       {charge.text}

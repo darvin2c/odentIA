@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   type BoardCourier,
+  boardCharge,
   courierGroups,
   type Delivery,
   dayTitle,
@@ -10,6 +11,7 @@ import {
   mondayOf,
   noticeLink,
   noticeText,
+  pickupLine,
   slotSections,
   weekOf,
   weekRange,
@@ -55,6 +57,10 @@ const delivery = (over: Partial<Delivery> = {}): Delivery => ({
   paymentCollection: "comprobante",
   balance: paid,
   charge: "pagado",
+  doorCents: 0,
+  change: null,
+  tripCents: 0,
+  pickup: null,
   movable: true,
   item: { productName: "Zapatilla urbana", variantName: "38", quantity: 1, more: 0 },
   photoId: null,
@@ -261,5 +267,28 @@ describe("«Avisar»", () => {
     expect(noticeLink("987 654 321", "Hola", "PE")).toBe("https://wa.me/51987654321?text=Hola")
     expect(noticeLink("987 654 321", "Hola", null)).toBeNull()
     expect(noticeLink(null, "Hola", "PE")).toBeNull()
+  })
+})
+
+describe("el pago contra entrega y los recojos", () => {
+  it("lo que vuelve dice el viaje a su saldo; un recojo sin cobro, «Sin cobro»", () => {
+    expect(boardCharge(delivery({ step: "vuelve", tripCents: 1000 }), money)).toEqual({
+      text: "Viaje S/ 10 a su saldo",
+      tone: "danger",
+    })
+    expect(boardCharge(delivery({ step: "en_tienda", tripCents: 0 }), money)).toBeNull()
+    const kiara = delivery({
+      step: "por_recoger",
+      pickup: { kind: "devolucion", back: "Zapatilla de lona negra 39", reason: "Me quedó grande" },
+    })
+    expect(boardCharge(kiara, money)).toEqual({ text: "Sin cobro", tone: "ok" })
+    expect(pickupLine(kiara)).toBe("Devolución · Zapatilla de lona negra 39")
+    expect(
+      pickupLine(
+        delivery({ pickup: { kind: "cambio", back: "Sandalia dorado 37", reason: null } }),
+      ),
+    ).toBe("Lleva una y recoge otra: Sandalia dorado 37")
+    // Lo demás, como en Pedidos.
+    expect(boardCharge(delivery(), money)).toEqual({ text: "Pagado", tone: "ok" })
   })
 })

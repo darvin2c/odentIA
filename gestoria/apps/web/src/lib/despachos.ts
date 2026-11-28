@@ -1,10 +1,11 @@
 import { weekDates } from "@odentia/ui-patterns"
+import type { CashBox } from "./caja"
 import { whatsappLink } from "./clientes"
 import type { OrderToDo } from "./inicio"
 import { longDay } from "./inicio"
 import type { OrderStep } from "./pasos"
-import type { Balance, FacetOption, OrderState, StepNext } from "./pedidos"
-import { dayName } from "./pedidos"
+import type { Balance, FacetOption, OrderState, PayChange, StepNext } from "./pedidos"
+import { chargeLabel, dayName } from "./pedidos"
 import { followText } from "./tetoca"
 import type { DeliveryType, PaymentCollection } from "./tienda"
 
@@ -54,6 +55,14 @@ export interface Delivery {
   paymentCollection: PaymentCollection
   balance: Balance
   charge: "al_recibir" | "pagado" | "falta" | null
+  /** Lo que cobra en la puerta quien la lleva (0 si no se paga al recibir). */
+  doorCents: number
+  /** «Lleva vuelto de S/ 71»: con cuánto paga en efectivo y el vuelto; null si no lo dijo. */
+  change: PayChange | null
+  /** Lo que no quiso o no pagó: el viaje que va a su saldo (0 si no se cobra). */
+  tripCents: number
+  /** Un recojo: qué se recoge y por qué; si es un cambio, lleva uno y recoge otro. */
+  pickup: { kind: "cambio" | "devolucion"; back: string; reason: string | null } | null
   item: { productName: string; variantName: string; quantity: number; more: number } | null
   photoId: string | null
   /** Todavía no salió: se puede pasar a otro día (y arrastrar). */
@@ -92,7 +101,16 @@ export interface DispatchBoard {
   deliveries: Delivery[]
   steps: Partial<Record<OrderStep, number>>
   facets: { rep: FacetOption[]; cobro: FacetOption[]; zona: FacetOption[] }
-  route: { courierId: string; name: string; stops: number; doorCents: number } | null
+  route: {
+    courierId: string
+    name: string
+    stops: number
+    doorCents: number
+    /** Con cuánto sencillo sale: la suma de los vueltos que lleva. */
+    changeCents: number
+  } | null
+  /** El cierre de cada repartidor, el de Caja (null para quien no ve Caja o mirando la semana). */
+  toReceive: CashBox["toReceive"] | null
 }
 
 export const DISPATCH_KEY = (storeId: string) => ["despachos", storeId]
@@ -145,6 +163,32 @@ export function itemLine(d: Pick<Delivery, "item">): string {
   const variant = item.variantName === "Única" ? "" : ` · ${item.variantName}`
   const many = item.quantity > 1 ? ` × ${item.quantity}` : ""
   return `${item.productName}${variant}${many}${item.more > 0 ? ` · +${item.more}` : ""}`
+}
+
+/**
+ * El cobro de una tarjeta de Despachos, aparte de la etapa (decisiones 3, 4 y 17): el de Pedidos
+ * (`chargeLabel`), salvo lo que vuelve a la tienda («Viaje S/ 10 a su saldo») y un recojo sin nada
+ * que cobrar («Sin cobro»).
+ */
+export function boardCharge(
+  d: Pick<Delivery, "step" | "balance" | "paymentCollection" | "tripCents" | "pickup">,
+  money: (cents: number) => string,
+): { text: string; tone: "ok" | "due" | "danger" } | null {
+  if (d.step === "vuelve" || d.step === "en_tienda")
+    return d.tripCents > 0
+      ? { text: `Viaje ${money(d.tripCents)} a su saldo`, tone: "danger" }
+      : null
+  if (d.pickup && d.balance.dueCents === 0 && d.balance.pendingCents === 0)
+    return { text: "Sin cobro", tone: "ok" }
+  return chargeLabel(d, money)
+}
+
+/** «Devolución · Zapatilla de lona negra 39» o «Lleva una y recoge otra: …». */
+export function pickupLine(d: Pick<Delivery, "pickup">): string {
+  if (!d.pickup) return ""
+  return d.pickup.kind === "devolucion"
+    ? `Devolución · ${d.pickup.back}`
+    : `Lleva una y recoge otra: ${d.pickup.back}`
 }
 
 /** «14–18 h · Kevin · Lima Sur», «Olva Courier · N.º 8841207», «Lo recoge en la tienda». */

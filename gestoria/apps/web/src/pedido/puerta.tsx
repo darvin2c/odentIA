@@ -1,7 +1,7 @@
 import { Button, FieldGroup } from "@odentia/ui"
 import { RadioChips, useAppForm, useFormSurface } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import { Banknote, Check, TriangleAlert, Undo2 } from "lucide-react"
+import { Banknote, Camera, Check, Repeat2, TriangleAlert, Undo2 } from "lucide-react"
 import { z } from "zod"
 import { MoneyInput } from "../campos"
 import { useDeliveryAction } from "../entregas"
@@ -31,6 +31,50 @@ import { stamp } from "./partes"
  * - «No se entregó»: qué pasó, lo que dijo la clienta, dónde está el producto y el viaje.
  * - «Perdonar el cargo» (dinero): con su motivo escrito, por quien confirma pagos.
  */
+
+/**
+ * Un recojo (lienzo de Despachos, decisión 17): el viaje de una devolución o de un cambio, con qué
+ * se recoge, por qué, lo que hace quien lo lleva en la puerta y, si es un cambio, lo que lleva en el
+ * mismo viaje. Nada si el pedido no recoge nada o ya volvió.
+ */
+export function PickupBlock({ order }: { order: OrderDetail }) {
+  if (
+    !order.exchangeOf ||
+    order.returns.length === 0 ||
+    order.state === "anulado" ||
+    order.state === "entregado" ||
+    order.returnStage === "recogido"
+  )
+    return null
+  const devolution = order.cases[0]?.kind === "devolucion"
+  const name = (line: { productName: string; variantName: string; quantity: number }) =>
+    `${line.productName}${line.variantName === "Única" ? "" : ` · ${line.variantName}`}${line.quantity > 1 ? ` × ${line.quantity}` : ""}`
+  const carries = order.lines.filter((line) => !line.gift)
+  const who = order.courierName ?? "Quien lo lleva"
+  const reason = order.returns.find((r) => r.reason)?.reason ?? null
+  return (
+    <section aria-label="El recojo" className="flex flex-col gap-2 rounded-xl border p-3 text-sm">
+      <b className="flex items-center gap-2">
+        <Repeat2 aria-hidden className="size-4 text-primary" />
+        {devolution ? `La devolución: ${who} la recoge` : "El cambio: lleva uno y recoge otro"}
+      </b>
+      <FactList>
+        <FactRow label="Se recoge">{order.returns.map(name).join(", ")}</FactRow>
+        {reason ? <FactRow label="Por qué">«{reason}»</FactRow> : null}
+        {!devolution && carries.length ? (
+          <FactRow label="Lleva">{carries.map(name).join(", ")}</FactRow>
+        ) : null}
+      </FactList>
+      <p className="flex items-start gap-2 text-muted-foreground">
+        <Camera aria-hidden className="mt-0.5 size-4 shrink-0" />
+        <span>
+          <b className="text-foreground">En la puerta:</b> revisa cómo está, le toma una foto y lo
+          trae a la tienda.
+        </span>
+      </p>
+    </section>
+  )
+}
 
 /**
  * Lo de la puerta, bajo lo que toca en el cajón (como `PuertaB` del prototipo): «En la puerta»,

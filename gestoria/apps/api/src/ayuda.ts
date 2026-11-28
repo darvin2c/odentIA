@@ -824,7 +824,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo veo solo una etapa, un repartidor o una zona?",
         a: [
           "Arriba del día, la tira de etapas dice cuántas hay en cada una: toca una para ver solo esas y tócala otra vez para quitarla. Repartidor, Cobro y Zona filtran igual que en Pedidos, cada opción con su número, y valen también en la semana.",
-          "Al elegir un repartidor aparece «La ruta de» ese repartidor: sus paradas del día en orden, con lo que cobra en cada puerta.",
+          "Al elegir un repartidor aparece «La ruta de» ese repartidor: sus paradas del día en orden, con lo que cobra en cada puerta, el vuelto que lleva a cada una y con cuánto sencillo sale.",
         ],
         needs: "entregas",
         screen: "despachos",
@@ -835,6 +835,17 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Cada entrega es una tarjeta: arriba el pedido, abajo lo que toca. Si te toca algo, tiene su botón («Empacar», «Ver y confirmar», «Elegir cómo sale», «Pasar a otro día»); si no, dice qué sigue solo y quién lo hace.",
           "Tocar la tarjeta o su botón abre el cajón del pedido, donde se confirma: ningún botón cambia algo solo. En la computadora, en «El día», el cajón se abre al lado; en la semana, encima.",
+          "Si la clienta paga en efectivo y dijo con cuánto, la tarjeta dice «Lleva vuelto de» y cuánto. Lo que no quiso o no pagó dice «Vuelve a la tienda» con el viaje que va a su saldo, y cuando Caja lo recibe, «De vuelta en la tienda».",
+        ],
+        needs: "entregas",
+        screen: "despachos",
+      },
+      {
+        id: "despachos-recojos",
+        q: "¿Cómo veo los cambios y las devoluciones que hay que recoger?",
+        a: [
+          "Un cambio o una devolución aprobados son una parada más del día, en el orden de su repartidor: la devolución dice «Por recoger» y lo que se recoge; el cambio, «Lleva una y recoge otra». Tócala para ver qué se recoge, por qué, lo que hace en la puerta y lo que lleva.",
+          "Para cambiar el día del recojo, arrástrala a otro día o usa «Pasar a…» en su cajón: se mueve el recojo, no la entrega que ya se hizo.",
         ],
         needs: "entregas",
         screen: "despachos",
@@ -855,6 +866,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Casi nunca hace falta: el día de la entrega, a las 8 a. m., gestorIA le da cada pedido al repartidor de siempre en esa zona, sin pasar del cupo de cada uno ni dárselo a quien no viene. Si no hay nadie, queda en «Te toca» con «Elegir cómo sale».",
           "Para cambiarlo, en el cajón del pedido, en ⋯, «Cambiar repartidor»: una persona del equipo o, con «Otro: escribe el nombre», alguien de fuera, que queda para la próxima vez. Lo que se cobre en la puerta queda a nombre de quien lo lleva.",
+          "En «Por repartidor», bajo las entregas de cada uno, ves lo que cobra en la puerta y, si ves Caja, lo que ya cobró en efectivo y «Recibí» para recibirle la plata: es lo mismo que en Caja, con la misma cifra y, si no cuadra, la diferencia con su motivo.",
         ],
         needs: "entregas",
         screen: "despachos",

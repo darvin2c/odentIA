@@ -38,7 +38,7 @@ import { caseOpen } from "../lib/vueltas"
 import { useStoreContext } from "../tiendas"
 import { ActionPanel } from "./acciones"
 import { Balance, Cart, Customer, Delivery, Origin, Steps, TestOrderBody } from "./partes"
-import { DoorBlock } from "./puerta"
+import { DoorBlock, PickupBlock } from "./puerta"
 import { TopicPanel, useTopic } from "./tema"
 import { CaseBlocks, CaseFollowOf, useFollowCase } from "./vuelta"
 
@@ -726,7 +726,12 @@ export function OrderDrawer({
         <CaseFollowOf caseId={following} order={order} />
       ) : null}
       {/* Lo de la puerta (el pago al recibir, o qué pasó si no se entregó), con lo que toca. */}
-      {!action || action === "empacar" ? <DoorBlock order={order} /> : null}
+      {!action || action === "empacar" ? (
+        <>
+          <PickupBlock order={order} />
+          <DoorBlock order={order} />
+        </>
+      ) : null}
       {/* Los botones, fijos al pie: en escritorio, de esta columna; en el celular, del cajón. */}
       {isMobile ? null : (
         <div

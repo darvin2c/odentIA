@@ -23,6 +23,7 @@ import {
   productPromotion,
   productQuantityPrice,
   productVariant,
+  returnCase,
   saleOrder,
   saleOrderLine,
   saleOrderReturn,
@@ -3921,6 +3922,20 @@ export async function rescheduleIn(
     .update(saleOrder)
     .set({ deliverOn: input.deliverOn, ...move.set, ...unpack.set, updatedAt: new Date() })
     .where(eq(saleOrder.id, orderId))
+  // El viaje de un cambio o una devolución (decisión 17 del lienzo de Despachos): «Pasar el recojo
+  // a…» mueve también el día del caso (y su franja y su repartidor), no la entrega ya hecha.
+  if (order.exchangeOfId)
+    await tx
+      .update(returnCase)
+      .set({
+        pickupOn: input.deliverOn,
+        ...("slotStart" in move.set
+          ? { slotStart: move.set.slotStart ?? null, slotEnd: move.set.slotEnd ?? null }
+          : {}),
+        ...("courierId" in move.set ? { courierId: move.set.courierId ?? null } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(returnCase.exchangeOrderId, orderId))
   await logEvent(tx, storeId, orderId, actorUserId, "reprogramado", {
     ...(order.deliverOn !== input.deliverOn
       ? { dia: `${dayText(order.deliverOn)} → ${dayText(input.deliverOn)}` }

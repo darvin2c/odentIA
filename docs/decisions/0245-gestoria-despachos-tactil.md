@@ -38,6 +38,17 @@ que ya iba lleno, que no vino o un día que la tienda no reparte.
   entonces, o si algo cae en un feriado. Cada entrega se mueve con «Pasar a…» y dice por qué en su
   historia.
 
+- **Los recojos son paradas del día.** El viaje de un cambio o una devolución aprobados (el pedido
+  del cambio, `exchange_of_id`) sale en su día, en el orden de su repartidor: la devolución dice
+  «Por recoger» y lo que se recoge; el cambio, «Lleva una y recoge otra». Su cajón dice qué se
+  recoge, por qué, lo que hace en la puerta y lo que lleva. «Pasar a…» de ese viaje mueve también
+  el día del caso (`return_case.pickup_on`, su franja y su repartidor), nunca la entrega ya hecha.
+- **El pago contra entrega se ve en Despachos** (lo del ADR 0244, sin reglas nuevas): «Lleva vuelto
+  de S/ …» en la tarjeta y en la ruta, con cuánto sencillo sale cada repartidor; lo que no quiso o
+  no pagó, «Vuelve a la tienda» con el viaje que va a su saldo y, ya recibido, «De vuelta en la
+  tienda»; y «Recibí S/ … de Jhon» al pie de «Por repartidor» abre el mismo cajón de Caja, con la
+  misma operación y la misma cifra (solo para quien ve Caja).
+
 ## Alternativas descartadas
 
 - Que soltar mueva la entrega al momento, con «Deshacer»: movería días y avisos a la clienta sin
@@ -50,5 +61,5 @@ que ya iba lleno, que no vino o un día que la tienda no reparte.
 
 - Toda tabla nueva nace cerrada: solo una persona del equipo escribe feriados y ausencias, Sofi los
   lee y no los escribe (`0098_reglas_despachos_tactil.sql`).
-- Lo que sigue es de los PR siguientes de la serie: los recojos de cambios y devoluciones como
-  paradas, el vuelto y el cierre del repartidor desde «Por repartidor».
+- Lo que cobra en la puerta y el vuelto salen de `doorCentsOf` y `changeOf` (`al-recibir.ts`), los
+  mismos de Pedidos: Despachos no los recalcula.
