@@ -1,0 +1,5 @@
+-- El reclamo que Sofi pasa como un tema se cierra con lo que se resolvió (`conversation_topic.resolution`).
+-- Su regla, en 0089.
+ALTER TABLE "conversation_topic" DROP CONSTRAINT "conversation_topic_texts_check";--> statement-breakpoint
+ALTER TABLE "conversation_topic" ADD COLUMN "resolution" text;--> statement-breakpoint
+ALTER TABLE "conversation_topic" ADD CONSTRAINT "conversation_topic_texts_check" CHECK (char_length(btrim("conversation_topic"."reason")) between 3 and 200 and ("conversation_topic"."said" is null or char_length("conversation_topic"."said") between 1 and 500) and ("conversation_topic"."closed_at" is null) = ("conversation_topic"."closed_by" is null) and ("conversation_topic"."closed_at" is null) = ("conversation_topic"."resolution" is null) and ("conversation_topic"."resolution" is null or char_length(btrim("conversation_topic"."resolution")) between 3 and 300));

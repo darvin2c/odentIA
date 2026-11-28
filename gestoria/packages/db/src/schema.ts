@@ -3117,11 +3117,13 @@ export const conversationTopic = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     closedBy: text("closed_by"),
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    /** Lo que se resolvió, en palabras de quien cierra el tema. */
+    resolution: text("resolution"),
   },
   (table) => [
     check(
       "conversation_topic_texts_check",
-      sql`char_length(btrim(${table.reason})) between 3 and 200 and (${table.said} is null or char_length(${table.said}) between 1 and 500) and (${table.closedAt} is null) = (${table.closedBy} is null)`,
+      sql`char_length(btrim(${table.reason})) between 3 and 200 and (${table.said} is null or char_length(${table.said}) between 1 and 500) and (${table.closedAt} is null) = (${table.closedBy} is null) and (${table.closedAt} is null) = (${table.resolution} is null) and (${table.resolution} is null or char_length(btrim(${table.resolution})) between 3 and 300)`,
     ),
     foreignKey({
       name: "conversation_topic_conversation_fkey",

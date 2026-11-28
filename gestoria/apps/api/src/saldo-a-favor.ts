@@ -146,7 +146,7 @@ export async function leaveCreditIn(
   if (!root) return none
   const { overCents } = await balanceIn(tx, input.exchange)
   if (overCents <= 0) return none
-  const expiresAt = input.months ? addMonths(now, input.months) : null
+  const expiresAt = creditExpiry(now, input.months)
   const [credit] = await tx
     .insert(customerCredit)
     .values({
@@ -170,6 +170,10 @@ export async function leaveCreditIn(
   })
   return { cents: overCents, expiresAt }
 }
+
+/** Hasta cuándo vale un saldo a favor que se deja ahora (null: no vence). */
+export const creditExpiry = (now: Date, months: number | null) =>
+  months ? addMonths(now, months) : null
 
 /** El mismo día del mes, tantos meses después (el último del mes si ese día no existe). */
 function addMonths(at: Date, months: number): Date {

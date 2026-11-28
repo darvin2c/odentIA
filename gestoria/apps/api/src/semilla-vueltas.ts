@@ -1,4 +1,7 @@
 import {
+  conversation,
+  conversationMessage,
+  conversationTopic,
   type Db,
   orderEvent,
   orderPayment,
@@ -438,5 +441,100 @@ export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
     collectedCents: null,
     methodId: null,
     payments: [],
+  })
+
+  // Los reclamos que Sofi pasó como un tema: el de Lorena espera a una persona; el de Rocío ya se
+  // cerró con lo que se resolvió.
+  const complaint = async (input: {
+    order: string
+    customer: string
+    said: string
+    reason: string
+    hoursAgo: number
+    closed?: { by: string; resolution: string; hoursAgo: number }
+  }) => {
+    const at = new Date(Date.now() - input.hoursAgo * 3_600_000)
+    const [chat] = await tx
+      .insert(conversation)
+      .values({ storeId, channel: "whatsapp", customerName: input.customer, createdBy: "semilla" })
+      .returning({ id: conversation.id })
+    await tx
+      .update(saleOrder)
+      .set({ conversationId: chat!.id })
+      .where(eq(saleOrder.id, input.order))
+    const [said] = await tx
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: chat!.id,
+        author: "cliente",
+        text: input.said,
+        actorUserId: "cliente",
+        createdAt: at,
+      })
+      .returning({ id: conversationMessage.id })
+    await tx.insert(conversationMessage).values({
+      storeId,
+      conversationId: chat!.id,
+      author: "sofi",
+      delivery: "sin_enviar",
+      text: "Qué pena, lo siento mucho. Ya se lo paso a una persona del equipo para que lo vea y te escriben por aquí.",
+      actorUserId: SOFI_ACTOR,
+      createdAt: new Date(at.getTime() + 60_000),
+    })
+    await tx.insert(conversationTopic).values({
+      storeId,
+      conversationId: chat!.id,
+      orderId: input.order,
+      reason: input.reason,
+      said: input.said,
+      askedMessageIds: [said!.id],
+      createdBy: SOFI_ACTOR,
+      createdAt: new Date(at.getTime() + 60_000),
+      ...(input.closed
+        ? {
+            closedBy: input.closed.by,
+            closedAt: new Date(Date.now() - input.closed.hoursAgo * 3_600_000),
+            resolution: input.closed.resolution,
+          }
+        : {}),
+    })
+  }
+  const lorena = await delivered(
+    {
+      customerName: "Lorena Paz",
+      customerPhone: "+51 922 330 611",
+      address: "Jr. Cuzco 340, Lince",
+      lines: [{ variantId: await variant("Sandalia", "beige 38"), quantity: 1 }],
+    },
+    1,
+  )
+  await complaint({
+    order: lorena,
+    customer: "Lorena Paz",
+    said: "Hola, me llegó la sandalia negra y yo pedí la beige 😕",
+    reason: "Le llegó otro color",
+    hoursAgo: 3,
+  })
+  const rocio = await delivered(
+    {
+      customerName: "Rocío Vega",
+      customerPhone: "+51 922 330 612",
+      address: "Av. Arequipa 2450, Lince",
+      lines: [{ variantId: await variant("Mocasín azul", "38"), quantity: 1 }],
+    },
+    3,
+  )
+  await complaint({
+    order: rocio,
+    customer: "Rocío Vega",
+    said: "La caja llegó toda aplastada, el mocasín está bien pero es para regalo",
+    reason: "La caja llegó aplastada",
+    hoursAgo: 50,
+    closed: {
+      by: rosa.userId,
+      resolution: "Le pedimos disculpas y Kevin le llevó una caja nueva sin costo",
+      hoursAgo: 46,
+    },
   })
 }

@@ -258,7 +258,8 @@ export function viewSql(o: string, view: OrderView, today: string): SQL {
   if (view === "todos") return sql`true`
   if (view === "vueltas")
     return sql`(${a}.exchange_of_id is not null or exists (
-      select 1 from sale_order x where x.exchange_of_id = ${a}.id))`
+      select 1 from sale_order x where x.exchange_of_id = ${a}.id) or exists (
+      select 1 from return_case c where c.order_id = ${a}.id))`
   return sql`${stepSql(o, today)} in (${sql.join(
     ORDER_VIEWS[view].map((step) => sql`${step}`),
     sql`, `,

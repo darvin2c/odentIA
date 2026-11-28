@@ -335,7 +335,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "politica-de-cambios",
         q: "¿Cómo pongo mi política de cambios y devoluciones?",
         a: [
-          "En Configuración, en «Cambios y devoluciones». Viene con la recomendada para tu rubro: eliges si aceptas cambios y devoluciones de dinero, los plazos, la garantía si vino con falla, las condiciones (sin uso, con etiqueta o caja), lo que no se cambia, cómo vuelve el dinero, quién paga el envío de vuelta y qué ofrece Sofi si no hay stock. Todo se elige: no se escribe nada.",
+          "En Configuración, en «Cambios y devoluciones» (también desde el menú ⋯ de Pedidos, «Política de cambios y devoluciones»). Viene con la recomendada para tu rubro: eliges si aceptas cambios y devoluciones de dinero, los plazos, la garantía si vino con falla, las condiciones (sin uso, con etiqueta o caja), lo que no se cambia, cómo vuelve el dinero, quién paga el envío de vuelta y qué ofrece Sofi si no hay stock. Todo se elige: no se escribe nada.",
           "A la derecha, «Así lo dice Sofi» muestra con tres ejemplos lo que diría Sofi con lo que eliges, y si cada caso queda dentro o fuera. Al tocar «Guardar la política», Sofi la usa desde ya y la dice con esas palabras, también fuera de tu horario.",
           "Revisar lo que volvió y devolver el dinero siempre lo hace una persona. Lo que vuelve dañado o en garantía no vuelve a tu stock.",
         ],
@@ -347,7 +347,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Sofi hace los cambios y devoluciones sola?",
         a: [
           "Sofi informa tu política y deja cada cambio o devolución armado según ella, como un tema para tu equipo, sin dejar de contestar lo demás. Un reclamo también te llega así.",
-          "En Configuración, en Sofi, «Cuándo te pasa el chat», la casilla «Si es un reclamo, un cambio o una devolución» viene marcada: una persona aprueba cada cambio. Si la desmarcas, Sofi aprueba sola lo que está dentro de tu política y cuesta lo mismo, y solo te pasa lo demás.",
+          "En Configuración, en Sofi, «Cuándo te pasa el chat», la casilla «Si es un reclamo, un cambio o una devolución» viene marcada: una persona aprueba cada cambio. Si la desmarcas, Sofi aprueba sola lo que está dentro de tu política, es un cambio con stock y cuesta lo mismo, y su pedido del cambio sale en ese momento; solo te pasa lo demás.",
         ],
         needs: "configuracion",
         screen: "sofi",
@@ -509,7 +509,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En el pedido, en el menú ⋯, «Cambiar el pedido»: la talla, el color, la cantidad, otro producto, la entrega, la dirección o el día, y «Guardar cambios». Es el mismo pedido, con su número y sus pagos: antes de guardar ves el total nuevo y lo que falta cobrar, y lo que cambió queda en su historia. Lo que ya salió del stock se mueve solo.",
           "Se cambia mientras no sale. Si la talla nueva no tiene stock, se guarda igual y no sale hasta que entre. Si sobra de lo que pagó, queda anotado para ver si se devuelve.",
-          "Si ya no va, en el menú ⋯, «Anular…»: escribe el motivo y «Anular el pedido». Un pedido pagado lo anula solo quien puede confirmar pagos, y la devolución del dinero se hace fuera de gestorIA. Un pedido entregado ya no se anula: si la clienta quiere otra talla o devolverlo, usa «Cambio o devolución».",
+          "Si ya no va, en el menú ⋯, «Anular…»: escribe el motivo y «Anular el pedido». Un pedido pagado lo anula solo quien puede confirmar pagos, y la devolución del dinero se hace fuera de gestorIA. Un pedido entregado ya no se anula: si la clienta quiere otra talla o devolverlo, en su menú ⋯, «Pedir un cambio o devolución».",
         ],
         needs: "ventas.atender",
         screen: "pedidos",
@@ -518,9 +518,11 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "cambio-devolucion",
         q: "¿Cómo hago un cambio o una devolución de un pedido entregado?",
         a: [
-          "En el pedido entregado, «Cambio o devolución»: marca lo que vuelve y por qué, elige lo que se lleva (otra talla u otro producto) o «Nada: es una devolución», y la entrega del cambio, con quién paga el envío. «Crear el cambio» arma un pedido nuevo, enlazado al entregado; el entregado no cambia su total ni su pago.",
-          "Lo que vuelve entra a tu stock con su motivo al marcar «Entregado» el cambio, cuando llega a la tienda. Si lo nuevo cuesta más, falta cobrar la diferencia, como en cualquier pedido; si cuesta menos, el cambio dice cuánto falta devolver.",
-          "Puedes abrir el WhatsApp de tu celular con el aviso del cambio ya escrito, para enviarlo tú.",
+          "En el pedido entregado, en el menú ⋯, «Pedir un cambio o devolución»: lo que vuelve y por qué, lo que se lleva (otra talla u otro producto) y cómo vuelve (lo recoge el repartidor, lo trae a la tienda o llega por agencia). Antes de pedirlo ves qué dice tu política, con sus números, y lo que Sofi le diría. «Pedir el cambio» o «Pedir la devolución» lo deja por aprobar; el entregado no cambia su total ni su pago.",
+          "Para aprobarlo, «Aprobar el cambio» o «Aprobar la devolución», con el día del recojo: sale un pedido nuevo, enlazado al entregado, y en un cambio el repartidor lleva lo nuevo y recoge lo otro en el mismo viaje. Si está fuera de tu política, «Decidir»: «Sí, esta vez» o «No», siempre con el motivo escrito.",
+          "Cuando llega lo que trae a la tienda o por agencia, «Ya llegó» (el recojo lo marca el viaje). Después, revisa cada cosa: «Se puede vender» vuelve a tu stock; «Dañado» y «Garantía con el proveedor» entran y salen en el mismo paso, con su motivo, y no se venden. «Guardar la revisión».",
+          "Si vuelve dinero: con Yape, Plin o efectivo, devuélvelo desde tu app y toca «Ya lo devolví»; si pagó por el link, «Aprobar la devolución» lo devuelve la pasarela. Si no se sabe si salió, queda en duda: míralo en tu panel y toca «Ya salió», o vuelve a pedirla. Si tu política deja saldo a favor, queda en su ficha y se descuenta solo de su próxima compra.",
+          "Cada paso deja un aviso para la clienta con «Que Sofi le avise», marcada y con el texto a la vista: desmárcala si no quieres que le quede. Lo que te toca de cada caso está en «Te toca» de Inicio y de Pedidos, y en la vista «Cambios y devoluciones».",
         ],
         needs: "ventas.atender",
         screen: "pedidos",
@@ -529,10 +531,20 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "anotar-devolucion",
         q: "Le devolví dinero a una clienta, ¿cómo lo anoto?",
         a: [
-          "Si un cambio cuesta menos, es una devolución o pagó de más, el pedido dice cuánto falta devolver. Devuélvelo desde tu app y, en el pedido, «Anotar la devolución» con cuánto y con qué medio: queda con tu nombre. gestorIA no mueve el dinero.",
-          "Lo devuelto deja de contar como vendido en Reportes, y un pedido con dinero devuelto ya no se anula.",
+          "Si pagó de más (por ejemplo, un pago doble), el pedido dice cuánto sobra. Devuélvelo desde tu app y, en el pedido, «Anotar la devolución» con cuánto y con qué medio: queda con tu nombre. gestorIA no mueve ese dinero. Lo de un cambio o una devolución se devuelve en su caso, con «Ya lo devolví».",
+          "Lo devuelto deja de contar como vendido en Reportes, y un pedido con dinero devuelto ya no se anula. Lo que la pasarela está devolviendo no cuenta como devuelto hasta que sale, ni como algo que falta devolver.",
         ],
         needs: "pagos.confirmar",
+        screen: "pedidos",
+      },
+      {
+        id: "reclamo-tema",
+        q: "Sofi me pasó un reclamo, ¿qué hago?",
+        a: [
+          "Un reclamo que Sofi anota (vino algo mal, no le llegó, la atendieron mal) aparece en «Te toca» con su motivo. Ábrelo: ves lo que dijo, la conversación y su pedido. La conversación sigue con Sofi, y lo que la clienta vuelva a preguntar se suma al tema.",
+          "Cuando lo resuelvas, «Cerrar el tema» con lo que se resolvió: queda con tu nombre. Sofi no cierra temas.",
+        ],
+        needs: "ventas.atender",
         screen: "pedidos",
       },
       {

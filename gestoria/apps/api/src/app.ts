@@ -41,13 +41,7 @@ import {
   subscribeInput,
 } from "./avisos.js"
 import { cashBox, cashDay, receiveCash, receiveInput } from "./caja.js"
-import {
-  createExchange,
-  exchangeInput,
-  previewExchange,
-  recordRefund,
-  refundInput,
-} from "./cambios.js"
+import { recordRefund, refundInput } from "./cambios.js"
 import {
   addPhoto,
   catalog,
@@ -225,6 +219,7 @@ import {
   removeAnswer,
 } from "./sofi/saber.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
+import { closeTopic, topicCloseInput, topicDetail } from "./temas.js"
 import {
   acceptInvitation,
   answerSupport,
@@ -255,11 +250,14 @@ import {
   caseDecideInput,
   caseDetail,
   caseInput,
+  caseNotice,
+  caseNoticeInput,
   casePhoto,
   caseReceiveInput,
   caseRefundInput,
   caseReviewInput,
   decideCase,
+  previewCase,
   previewReturnPolicy,
   receiveCase,
   refundCase,
@@ -993,23 +991,32 @@ export function createApp(deps: AppDeps) {
     const { id, orderId } = c.req.param()
     return c.json({ order: await reschedule(deps.appDb, c.get("person"), id, orderId, input) })
   })
-  // Cambiar o devolver después de entregar (tablero 17): un pedido nuevo, enlazado al entregado.
-  app.post("/api/tiendas/:id/pedidos/:orderId/cambio/calcular", async (c) => {
-    const input = await bodyOf(c, exchangeInput)
-    const { id, orderId } = c.req.param()
-    return c.json(await previewExchange(deps.appDb, c.get("person"), id, orderId, input))
-  })
-  app.post("/api/tiendas/:id/pedidos/:orderId/cambio", async (c) => {
-    const input = await bodyOf(c, exchangeInput)
-    const { id, orderId } = c.req.param()
-    return c.json(await createExchange(deps.appDb, c.get("person"), id, orderId, input), 201)
-  })
   // Cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11): el
   // caso, enlazado al entregado, con cada paso y su permiso (`vueltas.ts`).
   app.post("/api/tiendas/:id/pedidos/:orderId/vueltas", async (c) => {
     const input = await bodyOf(c, caseInput)
     const { id, orderId } = c.req.param()
     return c.json({ case: await requestCase(deps.appDb, c.get("person"), id, orderId, input) }, 201)
+  })
+  app.post("/api/tiendas/:id/pedidos/:orderId/vueltas/vista", async (c) => {
+    const input = await bodyOf(c, caseInput)
+    const { id, orderId } = c.req.param()
+    return c.json({ preview: await previewCase(deps.appDb, c.get("person"), id, orderId, input) })
+  })
+  app.post("/api/tiendas/:id/vueltas/:caseId/aviso", async (c) => {
+    const input = await bodyOf(c, caseNoticeInput)
+    const { id, caseId } = c.req.param()
+    return c.json(await caseNotice(deps.appDb, c.get("person"), id, caseId, input))
+  })
+  // Los reclamos que Sofi pasa como un tema: se ven y los cierra una persona (`temas.ts`).
+  app.get("/api/tiendas/:id/temas/:topicId", async (c) => {
+    const { id, topicId } = c.req.param()
+    return c.json({ topic: await topicDetail(deps.appDb, c.get("person"), id, topicId) })
+  })
+  app.post("/api/tiendas/:id/temas/:topicId/cerrar", async (c) => {
+    const input = await bodyOf(c, topicCloseInput)
+    const { id, topicId } = c.req.param()
+    return c.json({ topic: await closeTopic(deps.appDb, c.get("person"), id, topicId, input) })
   })
   app.get("/api/tiendas/:id/vueltas/:caseId", async (c) => {
     const { id, caseId } = c.req.param()

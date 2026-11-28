@@ -21,6 +21,7 @@ import { can, type StoreSeat } from "./permisos.js"
 import { setupIn } from "./primeros-pasos.js"
 import { slotLabel } from "./repartidores.js"
 import { collectedSinceIn, pendingNowIn } from "./sofi/reportes.js"
+import { type TopicToDo, topicsToDoIn } from "./temas.js"
 import { inStore } from "./tiendas.js"
 import { type ReturnToDo, returnToDoIn } from "./vueltas.js"
 
@@ -147,16 +148,20 @@ export type ToDoItem =
       variant: string
       people: number
     }
+  /**
+   * Un cambio o una devolución que le toca a quien mira (aprobar, decidir, «Ya llegó», revisar,
+   * devolver el dinero; `returnToDoIn` de `vueltas.ts`): se hace en el cajón del pedido entregado.
+   */
+  | ReturnToDo
+  /** Un reclamo que Sofi pasó como un tema: se ve y se cierra en su cajón (`temas.ts`). */
+  | TopicToDo
 
 /**
  * Lo que espera de otras pantallas, que todavía no existen: no se dibuja hasta que lleguen.
  * - `chats`: las conversaciones que esperan a una persona («Abrir Bandeja», con la Bandeja).
- * - `returns`: los cambios y devoluciones que le tocan a quien mira (aprobar, decidir, recibir,
- *   revisar, devolver el dinero; `returnToDoIn` de `vueltas.ts`), hasta que su cajón esté.
  */
 export interface WaitingElsewhere {
   chats: { conversationId: string; customer: string | null; reason: string | null; at: Date }[]
-  returns: ReturnToDo[]
 }
 
 interface PackRow extends Record<string, unknown> {
@@ -416,6 +421,9 @@ export async function toDoIn(
     for (const o of await paidWithoutStockIn(tx, storeId))
       items.push({ kind: "stock", when: "hoy", ...o })
   }
+  // Los cambios y devoluciones (cada paso con su permiso) y los reclamos que pasó Sofi.
+  items.push(...(await returnToDoIn(tx, storeId, seat)))
+  items.push(...(await topicsToDoIn(tx, storeId, seat)))
   if (can(seat, "configuracion") && only === null) items.push(...(await toRestock(tx, storeId)))
   return items
 }
@@ -448,7 +456,11 @@ export async function orderToDoIn(
     const short = (await paidWithoutStockIn(tx, storeId)).find((o) => o.orderId === orderId)
     if (short) return { kind: "stock", when: "hoy", ...short }
   }
-  return null
+  // Su cambio o su devolución (en el entregado o en el pedido del cambio), y después su reclamo.
+  const [kase] = await returnToDoIn(tx, storeId, role, new Date(), orderId)
+  if (kase) return kase
+  const [topic] = await topicsToDoIn(tx, storeId, role, orderId)
+  return topic ?? null
 }
 
 /**
@@ -473,10 +485,7 @@ export async function storeHome(appDb: Db, person: Person, storeId: string, now 
       ? await collectedSinceIn(tx, storeId, startOfDay(timeZone, today))
       : null
     const pending = await pendingNowIn(tx, storeId, now)
-    const waiting: WaitingElsewhere = {
-      chats: await waitingChats(tx, storeId),
-      returns: await returnToDoIn(tx, storeId, seat, now),
-    }
+    const waiting: WaitingElsewhere = { chats: await waitingChats(tx, storeId) }
     return {
       /** El día de hoy en la tienda: con él se dice «hoy», «mañana» o «ayer». */
       today,

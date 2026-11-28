@@ -400,6 +400,20 @@
       "when": 1795886612789,
       "tag": "0087_reglas_dinero_en_curso",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1795886614635,
+      "tag": "0088_temas_cerrados",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1795886616193,
+      "tag": "0089_reglas_temas_cerrados",
+      "breakpoints": true
     }
   ]
 }

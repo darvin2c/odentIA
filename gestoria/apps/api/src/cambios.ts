@@ -444,64 +444,6 @@ async function priceExchange(
   }
 }
 
-/** Lo que ve la persona antes de crear el cambio, con las mismas cifras que se guardarían. */
-function summaryOf(priced: PricedExchange) {
-  const { totals } = priced
-  return {
-    /** Lo que vuelve, a lo que se pagó. */
-    backCents: totals.creditCents,
-    /** Lo que se lleva, a lo que se cobra. */
-    takesCents: totals.subtotalCents,
-    deliveryCents: totals.deliveryCents,
-    deliveryListCents: totals.deliveryListCents,
-    totalCents: totals.totalCents,
-    /** Lo que falta cobrar, si lo nuevo cuesta más. */
-    dueCents: Math.max(totals.totalCents, 0),
-    /** Lo que la tienda devuelve, si cuesta menos o es una devolución. */
-    refundCents: Math.max(-totals.totalCents, 0),
-    paymentName: priced.payment.name,
-    payOnDelivery: priced.payment.collection === "al_recibir",
-    takes: priced.takes.map((t) => ({
-      variantId: t.variantId,
-      unitCents: t.unitCents,
-      stock: t.stock,
-      short: t.stock < t.quantity,
-    })),
-  }
-}
-
-/** El resumen del cambio sin guardarlo: lo que vuelve, lo que se lleva, la diferencia y el envío. */
-export async function previewExchange(
-  appDb: Db,
-  person: Person,
-  storeId: string,
-  orderId: string,
-  input: ExchangeInput,
-  now = new Date(),
-) {
-  uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
-    const [original] = await tx
-      .select()
-      .from(saleOrder)
-      .where(and(eq(saleOrder.id, orderId), eq(saleOrder.storeId, storeId)))
-    if (!original) throw new StoreError(404, "NOT_FOUND", "Ese pedido ya no está")
-    mustBeDelivered(original)
-    const { currency } = await storeRow(tx, storeId)
-    const result = await priceExchange(
-      tx,
-      storeId,
-      original,
-      input,
-      await todayIn(tx, storeId, now),
-      currency,
-    )
-    return result.ok
-      ? { summary: summaryOf(result.priced), fields: {} as Record<string, string> }
-      : { summary: null, fields: result.fields }
-  })
-}
-
 /**
  * Crea el cambio de un pedido entregado, dentro de la transacción de la tienda: un pedido nuevo con
  * lo que se lleva, lo que vuelve, su entrega y su cobro, enlazado al entregado. El entregado no
@@ -652,21 +594,6 @@ export async function createExchangeIn(
       opened: input.whatsapp,
     })
   return { id: order!.id, number: n, notice, stockPending }
-}
-
-/** «Crear el cambio»: el pedido nuevo, con el aviso para abrirlo en WhatsApp si se eligió. */
-export async function createExchange(
-  appDb: Db,
-  person: Person,
-  storeId: string,
-  orderId: string,
-  input: ExchangeInput,
-) {
-  uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
-    const created = await createExchangeIn(tx, storeId, person.userId, orderId, input)
-    return { order: await orderDetailIn(tx, storeId, created.id), notice: created.notice }
-  })
 }
 
 /* ------------------------------------------------------------------- el dinero devuelto */

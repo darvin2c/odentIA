@@ -95,7 +95,13 @@ import { openSecret } from "./secretos.js"
 import { availableOf, HOLD_MS, heldIn, holdUntil } from "./separar.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
 import { inStore, StoreError } from "./tiendas.js"
-import { arrivedIn, cancelCaseOfExchangeIn, caseOfExchangeIn, casesOfOrderIn } from "./vueltas.js"
+import {
+  arrivedIn,
+  cancelCaseOfExchangeIn,
+  caseOfExchangeIn,
+  casesOfOrderIn,
+  rowCasesIn,
+} from "./vueltas.js"
 
 /**
  * Los pedidos de una tienda (paso B4 del lienzo B, tableros 2, 5 y 14): armarlos, cobrarlos y
@@ -1260,11 +1266,17 @@ export async function listOrders(
 
     // «Te toca» de los pedidos (decisión 14): lo que necesita a quien mira, de la misma función que
     // Inicio (`toDoIn`), solo lo de un pedido. Cada fila lleva lo suyo: su botón abre el cajón.
+    // También los cambios, devoluciones y reclamos (un reclamo sin pedido va solo en el encabezado).
     const toDo = (await toDoIn(tx, storeId, seat, today, "pedidos")).filter(
-      (item): item is Extract<ToDoItem, { orderId: string }> => "orderId" in item,
+      (item) => "orderId" in item,
     )
-    const toDoBy = new Map<string, (typeof toDo)[number]>()
-    for (const item of toDo) if (!toDoBy.has(item.orderId)) toDoBy.set(item.orderId, item)
+    const toDoBy = new Map<string, ToDoItem>()
+    for (const item of toDo)
+      if ("orderId" in item && item.orderId && !toDoBy.has(item.orderId))
+        toDoBy.set(item.orderId, item)
+    // El caso de cada fila (el del entregado o el del pedido del cambio): su etapa, para la vista
+    // «Cambios y devoluciones».
+    const caseBy = await rowCasesIn(tx, ids)
     return {
       /** El día de hoy en la tienda: con él se dice «hoy», «mañana» o «ayer». */
       today,
@@ -1296,6 +1308,8 @@ export async function listOrders(
           paid: balance.paid,
           /** Lo que le toca a quien mira en este pedido (su botón en la lista), o null. */
           toDo: toDoBy.get(row.id) ?? null,
+          /** Su cambio o su devolución (el más nuevo), con su etapa; null si no tiene. */
+          returnCase: caseBy.get(row.id) ?? null,
         }
       }),
       /** Lo de la lista de antes: cuántos hay en cada una de sus pestañas. */
@@ -1690,7 +1704,7 @@ async function chatQuotesIn(
 }
 
 /** La primera foto de cada producto (la de su posición más baja), por su id. */
-async function firstPhotosIn(
+export async function firstPhotosIn(
   tx: Db,
   storeId: string,
   productIds: string[],
@@ -2920,14 +2934,9 @@ export async function changeOrderIn(
   // clienta no le llega nada.
   const notice =
     totalCents !== order.totalCents && (input.notify ?? true)
-      ? await notifyCustomer(
-          tx,
-          { ...order, totalCents },
-          actorUserId,
-          currency,
-          "cambiado",
-          { dueCents: balance.dueCents },
-        )
+      ? await notifyCustomer(tx, { ...order, totalCents }, actorUserId, currency, "cambiado", {
+          dueCents: balance.dueCents,
+        })
       : null
   return { changes, stockPending, totalCents: totalCents as number | null, balance, notice }
 }
