@@ -40,7 +40,7 @@ const ARGOS_BACK = ofProduct({
 const INVENTORY_DOES = ofProduct({
   dental: "Los materiales salen al firmar la atención y «Pedir lo que falta» arma la compra.",
   medical: "Los insumos salen al firmar la atención y «Pedir lo que falta» arma la compra.",
-  optical: "Lo vendido sale del stock de la sede y «Pedir lo que falta» arma la compra.",
+  optical: "Lo que vendes de tu inventario sale del stock de la sede y «Pedir lo que falta» arma la compra.",
 })
 
 /** El sistema de cada producto, en pocas palabras. */

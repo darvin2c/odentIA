@@ -26,6 +26,8 @@ describe("llms.txt", () => {
       "«Pegar mi lista»",
       "hasta 500",
       "¿Qué productos están por agotarse?",
+      "software dental",
+      "orden de compra",
     ])
       expect(text, fact).toContain(fact)
     // Cada línea de lista es un enlace con sus hechos, como pide el formato.

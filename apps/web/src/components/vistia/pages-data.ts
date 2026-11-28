@@ -642,7 +642,7 @@ export const VISTIA_PAGES = {
       tag: "Caja y sedes",
       title: "Cobra el examen y lo que vendes,",
       accent: "en la misma caja.",
-      lead: "Cada cobro con su ticket, los adelantos y lo que debe cada cliente. Lo que vendes sale del stock de la sede, con ficha o sin ella, y el cierre de caja se imprime para firmar.",
+      lead: "Cada cobro con su ticket, los adelantos y lo que debe cada cliente. Lo que vendes de tu inventario sale del stock de la sede, con ficha o sin ella, y el cierre de caja se imprime para firmar.",
       visual: "caja",
       secondary: { href: "/pedidos-de-lentes", label: "Ver los pedidos de lentes" },
     },
@@ -663,9 +663,9 @@ export const VISTIA_PAGES = {
       {
         kind: "split",
         tag: "El inventario",
-        title: "Monturas, lunas y lentes, con lo que queda en cada sede.",
+        title: "Tu inventario, con lo que queda en cada sede.",
         paragraphs: [
-          "Lo que vendes sale del stock de la sede, del lote que vence primero.",
+          "Lo que vendes de tu inventario sale del stock de la sede, del lote que vence primero.",
           "Ves lo que hace falta y lo que venció, y «Pedir lo que falta» arma la compra.",
           "Compras, proveedores y pagos. Para empezar, pegas tu lista desde una planilla.",
         ],

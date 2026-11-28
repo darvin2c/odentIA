@@ -14,7 +14,7 @@ import InventoryJourney from "./InventoryJourney"
 import StockRow from "./StockRow.astro"
 
 const page = PAGES.inventario
-const { hero, stock, stats, journey, features, roles, argos } = INVENTORY
+const { hero, stock, stats, intro, journey, features, roles, argos } = INVENTORY
 const cta = ctaOf(Astro.locals.pricing)
 const jsonLd = [
   breadcrumbJsonLd(Astro.site, [
@@ -78,6 +78,7 @@ const jsonLd = [
         <div class="inv-head">
           <span class="tag">[ Todo lo que hace ]</span>
           <h2 class="h2 inv-h2" id="inv-all">Doce cosas que hace tu inventario, con sus nombres de verdad.</h2>
+          <p class="lead">{intro}</p>
         </div>
         {/* En el celular cada tarjeta se abre al tocarla; en la computadora van abiertas. */}
         <div class="inv-cards">

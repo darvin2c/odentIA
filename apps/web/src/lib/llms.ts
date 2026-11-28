@@ -13,7 +13,7 @@ export function llmsText(site: URL): string {
   const menu = (entry: NavEntry) =>
     (entry.menu?.items ?? []).map((item) => link(item.label, item.href, item.text))
   const inventory = PAGES.inventario
-  const { features, roles, argos } = INVENTORY
+  const { intro, features, roles, argos } = INVENTORY
   const sections: Array<[string, string[]]> = [
     ...mainNav
       .filter((entry) => entry.menu)
@@ -35,7 +35,7 @@ export function llmsText(site: URL): string {
     [
       "Inventario",
       [
-        link(inventory.title, inventory.path, inventory.description),
+        link(inventory.title, inventory.path, `${intro} ${inventory.description}`),
         ...features.map((feature) => link(feature.title, inventory.path, feature.items.join(" "))),
         link(
           "Qué ve cada rol",

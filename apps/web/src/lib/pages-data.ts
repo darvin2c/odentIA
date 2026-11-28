@@ -307,7 +307,7 @@ const INVENTORY_EXCEL: FaqItem = {
 }
 const INVENTORY_BUY: FaqItem = {
   q: "¿Me dice qué comprar?",
-  a: "Sí. «Pedir lo que falta» calcula cuánto pedir para llegar al mínimo y arma un borrador por proveedor, con el último precio. Tú lo confirmas.",
+  a: "Sí. «Pedir lo que falta» calcula cuánto pedir para llegar al mínimo y arma un borrador por proveedor con lo que ya compraste, al último precio. Tú lo confirmas.",
 }
 const INVENTORY_ORDER: FaqItem = {
   q: "¿Cómo le hago el pedido al proveedor?",
@@ -352,7 +352,7 @@ const INVENTORY_CARE_FAQ: FaqItem[] = [
   INVENTORY_SCANNER,
   {
     q: "¿Quién ve los precios de compra?",
-    a: "Solo quien tiene ese permiso, como la dirección. Recepción ve lo que hay sin precios y caja vende sin ver el costo.",
+    a: "El precio de cada producto lo ve quien tiene ese permiso, como la dirección. Recepción ve lo que hay sin precios. Caja vende sin ver lo que costó cada producto; en Finanzas ve el total de cada compra para pagarla.",
   },
   INVENTORY_INCLUDED,
 ]
@@ -373,12 +373,12 @@ const inventoryText = ofProduct<Pick<OwnPageData, "title" | "description"> & { f
   optical: {
     title: "Inventario para ópticas: monturas, lotes y stock por sede",
     description:
-      "Inventario para ópticas: lo que vendes sale del stock de la sede, primero lo que vence antes. Monturas y lentes de contacto, stock mínimo, compras y proveedores.",
+      "Inventario para ópticas: monturas y lentes de contacto salen del stock de la sede al venderlos, primero lo que vence antes. Mínimos, compras y proveedores.",
     faq: [
       INVENTORY_LOTS,
       {
         q: "¿Lo que vendo se descuenta solo?",
-        a: "Sí. Lo que vendes sale del stock de la sede donde se vende, del lote que vence primero. Y si no había, la venta se hace igual: la próxima compra lo cubre primero.",
+        a: "Sí. Lo que vendes de tu inventario sale del stock de la sede donde se vende, del lote que vence primero. Y si no había, la venta se hace igual: la próxima compra lo cubre primero.",
       },
       {
         q: "¿Funciona con varias sedes?",
@@ -399,7 +399,7 @@ const inventoryText = ofProduct<Pick<OwnPageData, "title" | "description"> & { f
       },
       {
         q: "¿Quién ve los precios de compra?",
-        a: "Solo quien tiene ese permiso, como la dirección y Ventas. Recepción ve lo que hay sin precios y caja vende sin ver el costo.",
+        a: "El precio de cada producto lo ve quien tiene ese permiso, como la dirección y Ventas. Recepción ve lo que hay sin precios. Caja vende sin ver lo que costó cada producto; en Finanzas ve el total de cada compra para pagarla.",
       },
       INVENTORY_INCLUDED,
     ],

@@ -80,10 +80,22 @@ export default function InventoryJourney({ journey, cta }: Props) {
     const resized = () => {
       if (window.innerWidth !== width || Math.abs(window.innerHeight - view) > 120) measure()
     }
+    // Si la escena crece ya enganchada (el botón del final en dos líneas), su borde de abajo, donde está
+    // lo que se toca, sigue a la vista.
+    const grown = new ResizeObserver(() => {
+      const height = root.current?.offsetHeight ?? 0
+      setPin((was) =>
+        was && height > 0 && height !== was.height
+          ? { ...was, height, top: Math.min(Math.round((view - height) / 2), view - height - 4) }
+          : was,
+      )
+    })
+    if (root.current) grown.observe(root.current)
     measure()
     calm.addEventListener("change", measure)
     window.addEventListener("resize", resized)
     return () => {
+      grown.disconnect()
       calm.removeEventListener("change", measure)
       window.removeEventListener("resize", resized)
     }

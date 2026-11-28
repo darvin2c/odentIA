@@ -64,6 +64,8 @@ export type InventoryContent = {
   hero: { title: string; accent: string; lead: string; leadMore: string }
   stock: { sede: string; before: StockRow; after: StockRow; rows: StockRow[]; note: string }
   stats: Array<[string, string]>
+  /** Qué es, con las palabras con que se busca: bajo «Todo lo que hace» y en /llms.txt. */
+  intro: string
   journey: Journey
   features: Feature[]
   roles: { title: string; list: Array<{ who: string; what: string }> }
@@ -105,7 +107,8 @@ const REORDER: Feature = {
     "Calcula cuánto pedir para llegar al mínimo, en la unidad en que compras.",
     "Descuenta lo que ya viene en camino.",
     "Te dice a quién le compraste y a qué precio.",
-    "Arma un borrador por proveedor. Nada se pide solo.",
+    "Arma un borrador por proveedor con lo que ya compraste. Nada se pide solo.",
+    "Lo que compras por primera vez te pregunta a quién pedirlo.",
   ],
 }
 const PURCHASES: Feature = {
@@ -142,7 +145,7 @@ const COUNT: Feature = {
   short: "Cada movimiento con su motivo",
   items: [
     "«Contar» a fin de mes: la diferencia se guarda con su motivo.",
-    "Puedes dejar el conteo a medias y seguir después.",
+    "Puedes dejar el conteo a medias y seguir después en el mismo equipo.",
     "Cada movimiento con quién, cuándo y por qué: llegó, usado, vendido, trasladado.",
     "No se borran: se corrigen con un ajuste.",
   ],
@@ -162,7 +165,7 @@ const HOME: Feature = {
   items: [
     "«Te espera» le muestra a la dirección qué falta y qué venció en cada sede.",
     "Desde ahí, «Pedir lo que falta» arma los borradores.",
-    "Se va solo cuando ya no falta nada.",
+    "Se va cuando repones lo que falta y das de baja lo vencido.",
   ],
 }
 const SERVICE_COST: Feature = {
@@ -171,10 +174,13 @@ const SERVICE_COST: Feature = {
   items: [
     "«Cuesta en materiales»: el costo por vez y qué parte del precio es.",
     "Con tus últimos precios de compra.",
-    "«Empieza por estos 5»: los servicios que más haces.",
+    "«Empieza por estos 5»: servicios que haces seguido y aún no tienen materiales.",
   ],
 }
 
+/** Caja no tiene el inventario, pero paga las compras desde Finanzas (packages/auth: `finance.write`). */
+const CASHIER =
+  "Vende en el cobro sin ver lo que costó cada producto. En Finanzas ve el total de cada compra y la paga."
 /** Odontólogos, médicos: los materiales salen al firmar. `twice` es el ejemplo de «cada vez». */
 const careDiscount = (twice: string): Feature => ({
   title: "Se descuenta solo al firmar",
@@ -194,7 +200,7 @@ const CARE_SELL: Feature = {
     "«Agregar producto» en Cobrar y «Venta de mostrador».",
     "En la venta de mostrador, con lector de código de barras.",
     "Si lo devuelven en buen estado, vuelve al stock.",
-    "Caja no ve el costo.",
+    "Al cobrar, caja no ve lo que costó cada producto.",
   ],
 }
 const careFeatures = (twice: string, code: string): Feature[] => [
@@ -212,7 +218,7 @@ const careFeatures = (twice: string, code: string): Feature[] => [
   HOME,
 ]
 const careRoles = (clinicians: string): InventoryContent["roles"] => ({
-  title: "Los precios de compra, solo para quien decide.",
+  title: "Los precios, según el rol.",
   list: [
     {
       who: "Dirección y administración",
@@ -223,7 +229,7 @@ const careRoles = (clinicians: string): InventoryContent["roles"] => ({
       what: "Ve lo que hay, sin precios. Recibe lo que llega y registra lo usado.",
     },
     { who: clinicians, what: "Corrigen los materiales de su atención. No ven el inventario." },
-    { who: "Caja", what: "Vende productos en el cobro sin ver lo que costaron." },
+    { who: "Caja", what: CASHIER },
   ],
 })
 // Las preguntas que Argos contesta (packages/agent/eval/argos-owner.json), comprobadas en la demo.
@@ -234,11 +240,11 @@ const CARE_ASKS = [
   "¿Qué productos llevan más tiempo sin venderse?",
 ]
 const CARE_ARGOS =
-  "Argos contesta con los datos de tu inventario: qué se acaba, qué usas más y qué no se mueve."
+  "Argos contesta con los datos de tu inventario: qué se acaba, qué usas más y qué no se vende."
 const CARE_STATS: Array<[string, string]> = [
-  ["500", "productos de tu Excel de una sola vez"],
+  ["500", "productos de tu Excel de una sola vez, con «Pegar mi lista»"],
   ["30 días", "antes de vencer, ya lo ves «Por vencer»"],
-  ["1 toque", "y tienes un borrador de compra por proveedor"],
+  ["1 toque", "y lo que ya compraste queda en un borrador por proveedor"],
   ["0 cuadernos", "lo usado sale solo al firmar la atención"],
 ]
 const CARE_HERO = {
@@ -294,6 +300,8 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
       note: CARE_NOTE,
     },
     stats: CARE_STATS,
+    intro:
+      "Es el control de inventario del software dental odentIA, para tu clínica dental: insumos odontológicos, stock mínimo, lotes y vencimientos, orden de compra y proveedores, en cada sede.",
     journey: {
       title: "De la limpieza de Ana a la caja de guantes pagada, sin cuaderno.",
       lead: "Firma la atención, mira cómo baja el stock del lote que vence primero, pide lo que falta, recíbelo con su lote y págalo.",
@@ -373,6 +381,8 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
       note: CARE_NOTE,
     },
     stats: CARE_STATS,
+    intro:
+      "Es el control de inventario del software médico latidIA, para tu consultorio: insumos médicos, stock mínimo, lotes y vencimientos, orden de compra y proveedores, en cada sede.",
     journey: {
       title: "De la inyección de Julia a la caja de jeringas pagada, sin cuaderno.",
       lead: "Firma la atención, mira cómo baja el stock del lote que vence primero, pide lo que falta, recíbelo con su lote y págalo.",
@@ -422,7 +432,7 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
     hero: {
       title: "Inventario para ópticas por lotes y por sede,",
       accent: "que se descuenta al vender.",
-      lead: "Lo que vendes sale del stock de la sede, primero lo que vence antes.",
+      lead: "Lo que vendes de tu inventario sale del stock de la sede, primero lo que vence antes.",
       leadMore:
         "Ves qué falta en cada sede, armas la compra con un toque y sabes cuánto le debes a cada proveedor.",
     },
@@ -457,7 +467,12 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
       ],
       note: "Se mueve sola: una montura baja al venderla y el estado cambia.",
     },
-    stats: [...CARE_STATS.slice(0, 3), ["0 cuadernos", "lo vendido sale solo del stock"]],
+    stats: [
+      ...CARE_STATS.slice(0, 3),
+      ["0 cuadernos", "lo que vendes de tu inventario sale solo del stock"],
+    ],
+    intro:
+      "Es el control de inventario del software para ópticas vistIA: monturas y lentes de contacto, stock mínimo, lotes y vencimientos, orden de compra y proveedores, en cada sede.",
     journey: {
       title: "De la venta a Rosa a la compra de sus lentes de contacto pagada, sin cuaderno.",
       lead: "Cobra la venta, mira cómo baja el stock del lote que vence primero, pide lo que falta, recíbelo con su lote y págalo.",
@@ -529,7 +544,7 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
           "«Venta de mostrador», sin abrir una ficha, y «Agregar producto» en Cobrar.",
           "En la venta de mostrador y en «Vender lentes», con lector de código de barras.",
           "Si lo devuelven en buen estado, vuelve al stock.",
-          "Caja no ve el costo.",
+          "Al cobrar, caja no ve lo que costó cada producto.",
         ],
       },
       IMPORT,
@@ -537,7 +552,7 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
       HOME,
     ],
     roles: {
-      title: "Los precios de compra, solo para quien los necesita.",
+      title: "Los precios, según el rol.",
       list: [
         {
           who: "Dirección y administración",
@@ -545,7 +560,7 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
         },
         {
           who: "Ventas",
-          what: "Ve el inventario con precios, vende y recibe lo que llega. No crea compras.",
+          what: "Ve el inventario con precios, vende, recibe lo que llega y registra pagos a proveedores. No crea compras.",
         },
         {
           who: "Recepción",
@@ -555,12 +570,17 @@ export const INVENTORY: InventoryContent = ofProduct<InventoryContent>({
           who: "Optómetras",
           what: "Corrigen los materiales de su atención. No ven el inventario.",
         },
-        { who: "Caja", what: "Vende productos en el cobro sin ver lo que costaron." },
+        { who: "Caja", what: CASHIER },
       ],
     },
     argos: {
-      text: "Argos contesta con los datos de tu inventario: qué se acaba, qué usas más y qué no se vende.",
-      asks: CARE_ASKS,
+      text: "Argos contesta con los datos de tu inventario: qué se acaba, qué vendes más y qué no se vende.",
+      // Comprobadas en la demo de la óptica.
+      asks: [
+        "¿Qué productos están por agotarse?",
+        "¿Qué productos vendimos más este mes?",
+        "¿Qué productos llevan más tiempo sin venderse?",
+      ],
     },
   },
 })
