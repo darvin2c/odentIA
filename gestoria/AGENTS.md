@@ -251,7 +251,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   chat (`quote`), la captura, los avisos «sin enviar» y «Lo que falta» (`missing`). Las correcciones
   a mano van en el ⋯ (`correctionsOf`). Tocar una fila de Pedidos abre la página.
 - Un solo cajón «pedido + lo que toca» (`apps/web/src/pedido/cajon.tsx`): `DetailDrawer
-  size="split"` con `DetailSplit`, siempre cajón (`dock={false}`). Se abre desde cualquier pantalla
+  size="split"` con `DetailSplit`, cajón encima (`dock={false}`) salvo en «El día» de Despachos, donde va
+  en la columna lateral. Se abre desde cualquier pantalla
   de la tienda con `useOrderDrawer().open(id, acción?)`, que lo deja en la dirección
   (`?pedido=…&hacer=…&pago=…`, `orderDrawerSearch`): «Atrás» lo cierra, al cerrarlo se vuelve a lo
   que había debajo e ir a otra pantalla lo cierra. Pedidos, la página, Inicio y Despachos no tienen
@@ -277,8 +278,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 - Despachos (`apps/api/src/despachos.ts`) es una vista: cada botón abre el cajón del pedido con su
   acción, la misma operación de `pedidos.ts` que usa Pedidos (los formularios de `entregas.tsx`).
-  «No se entregó» es la última novedad de entrega del pedido, nunca una columna aparte. «Pasar a…»
-  es la única forma de mover una entrega: sin arrastrar.
+  «No se entregó» es la última novedad de entrega del pedido, nunca una columna aparte. La única
+  operación que mueve una entrega es «Pasar a…» (`rescheduleIn`): arrastrar solo abre el cajón con
+  ella ya llena (abajo, «Despachos táctil»).
 - La franja y el repartidor son opcionales: un pedido sin ellos sale igual. La franja es una copia
   en el pedido (de `store.delivery_slots`); el repartidor es de la tienda (`store_courier`, del
   equipo o un nombre externo, listo para enlazarse a gestorIA Reparto) y no se borra.
@@ -296,6 +298,31 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   lo recalcula. El efectivo por recibir (`cashToReceiveIn`) es también una línea de «Te toca», solo
   para quien ve Caja.
 - «Avisar» abre el WhatsApp del celular con el texto y queda «enviado por usted»: nunca entregado.
+
+## Despachos táctil (lienzo de Despachos, decisiones 1–3 y 7–21; ADR 0249)
+
+- La semana y el día se deslizan (`ScheduleSnapPager`, `ScheduleDayStrip` con su número y el
+  feriado); al lado siempre están las flechas, «Hoy» y tocar el día. El día va «Por franja» o «Por
+  repartidor» y, en escritorio, también «La semana». Todo en la dirección (`dispatchSearch`).
+- El tablero (`dispatchBoard`) trae el día o su semana con los filtros de Pedidos (`pasos.ts`:
+  Repartidor, Cobro, la etapa como tira y la Zona, `zoneSql`), cada opción contada en el servidor
+  con lo demás puesto; y, de cada entrega, lo que toca a quien mira (`toDoIn`) y lo primero de «Lo
+  que falta» (`missingOf`). Con un repartidor elegido, su ruta y lo que cobra en la puerta. La
+  pantalla no cuenta ni calcula.
+- Cada entrega es una `TaskCard` (el pedido con su etapa y su cobro aparte; abajo lo que toca, con
+  su botón solo si toca a una persona). Tocarla o tocar su botón abre el cajón común; en «El día» de
+  una ventana ancha, al lado (`useOrderDrawerBeside`), y en lo demás, encima.
+- Mantener y arrastrar (`ScheduleDropProvider`) a otro día, franja o repartidor no mueve nada: abre
+  el cajón con «Pasar a…» ya lleno (`?destino=día~franja~repartidor`). Nunca acciones al deslizar
+  una fila.
+- El feriado (`store_holiday`, Configuración › Entregas), el cupo por franja de cada repartidor
+  (`store_courier.per_slot`, Equipo y repartidores) y «no viene hoy» (`courier_absence`) salen de
+  `libres.ts` y avisan, no prohíben: «Pasar a…» los dice antes de confirmar (`/despachos/lugar`). La
+  asignación sola (`usualCourierIn`) los mira en la misma función; Sofi no ofrece un feriado
+  (`arrivalDay`); lo que quedó en un feriado va a «Te toca» con el día siguiente ya propuesto.
+- «No viene hoy» (`absencePlanIn`/`markAbsent`): gestorIA propone sin mover nada y una persona
+  confirma «Hacerlo así»; el servidor rechaza todo si algo cambió desde que se vio, o si algo cae
+  en un feriado. Sofi no escribe feriados ni ausencias (`0096`).
 
 ## Cambios y devoluciones (entrega 8; ADR 0230)
 
