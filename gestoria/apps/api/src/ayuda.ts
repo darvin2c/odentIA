@@ -329,6 +329,27 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "pedidos",
       },
       {
+        id: "captura-se-ve-distinto",
+        q: "¿Qué quiere decir «En la captura se ve distinto»?",
+        a: [
+          "Al anotar una captura con su imagen, gestorIA la lee y te avisa si algo no cuadra con lo anotado: el monto, que vaya al titular de tu medio de pago, la fecha, o que no parezca un pago hecho. Si no se ve nada distinto, también lo dice.",
+          "Es un aviso, no una confirmación: gestorIA no mira la cuenta de la tienda, y una captura se puede falsificar. El pago se confirma solo cuando está en la cuenta. Si se lee mal o no se puede leer, dice «No se pudo revisar la captura: mírala tú».",
+          "Si la misma imagen o el mismo número de operación ya se anotaron en otro pedido, también se avisa, con el número de ese pedido.",
+        ],
+        needs: "pagos.confirmar",
+        screen: "pedidos",
+      },
+      {
+        id: "corregir-lo-anotado",
+        q: "¿Cómo corrijo el monto que anoté mal?",
+        a: [
+          "En el pago por confirmar, «Corregir lo anotado»: cambia el monto o el número de operación y «Guardar». El pago sigue por confirmar, a la clienta no le llega ningún aviso y en la historia del pedido queda lo de antes.",
+          "Lo corrige quien confirma pagos. Un pago ya confirmado no se corrige: se deshace la confirmación primero.",
+        ],
+        needs: "pagos.confirmar",
+        screen: "pedidos",
+      },
+      {
         id: "anotar-captura",
         q: "El cliente me mandó la captura, ¿dónde la anoto?",
         a: [

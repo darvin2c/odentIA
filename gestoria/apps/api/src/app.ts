@@ -161,6 +161,8 @@ import {
   cancelOrder,
   changeInput,
   changeOrder,
+  correctInput,
+  correctPayment,
   courierInput,
   createOrder,
   createPaymentLink,
@@ -940,6 +942,13 @@ export function createApp(deps: AppDeps) {
     const { id, orderId, paymentId } = c.req.param()
     return c.json({
       order: await undoPayment(deps.appDb, c.get("person"), id, orderId, paymentId, input),
+    })
+  })
+  app.post("/api/tiendas/:id/pedidos/:orderId/pagos/:paymentId/corregir", async (c) => {
+    const input = await bodyOf(c, correctInput)
+    const { id, orderId, paymentId } = c.req.param()
+    return c.json({
+      order: await correctPayment(deps.appDb, c.get("person"), id, orderId, paymentId, input),
     })
   })
   app.get("/api/tiendas/:id/pedidos/:orderId/pagos/:paymentId/captura", async (c) => {

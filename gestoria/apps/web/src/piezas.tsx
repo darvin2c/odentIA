@@ -1,8 +1,11 @@
 import { cn } from "@odentia/ui"
+import { Dialog, DialogContent, DialogTitle } from "@odentia/ui/components/dialog"
 import { useQuery } from "@tanstack/react-query"
-import { ImageOff } from "lucide-react"
+import { ImageOff, ScanSearch, TriangleAlert } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { api } from "./lib/api"
+import type { CheckDifference, OrderPayment } from "./lib/pedidos"
+import { money } from "./lib/tienda"
 
 /**
  * Lo que gestorIA necesita y lo común no tiene: las fotos del catálogo y la captura de un pago
@@ -96,7 +99,7 @@ export function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** La captura (o el voucher) de un pago, que se abre en grande con un toque. */
+/** La captura (o el voucher) de un pago, que se abre en grande con un toque, sin salir. */
 export function ReceiptImage({
   storeId,
   orderId,
@@ -115,6 +118,7 @@ export function ReceiptImage({
     staleTime: Number.POSITIVE_INFINITY,
   })
   const [url, setUrl] = useState<string | null>(null)
+  const [big, setBig] = useState(false)
   useEffect(() => {
     if (!blob.data) return
     const next = URL.createObjectURL(blob.data)
@@ -128,10 +132,108 @@ export function ReceiptImage({
       </span>
     )
   return url ? (
-    <a href={url} target="_blank" rel="noreferrer" className="block w-fit">
-      <img src={url} alt="Captura del pago" className="max-h-64 rounded-lg border object-contain" />
-    </a>
+    <>
+      <button
+        type="button"
+        className="block w-fit rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        onClick={() => setBig(true)}
+        aria-label="Ver la captura en grande"
+      >
+        <img
+          src={url}
+          alt="Captura del pago"
+          className="max-h-64 rounded-lg border object-contain"
+        />
+      </button>
+      <Dialog open={big} onOpenChange={setBig}>
+        <DialogContent className="max-h-[92dvh] gap-3 p-3 sm:max-w-2xl">
+          <DialogTitle className="px-2 pt-1">Captura del pago</DialogTitle>
+          <img
+            src={url}
+            alt="Captura del pago, en grande"
+            className="max-h-[80dvh] w-full rounded-lg object-contain"
+          />
+        </DialogContent>
+      </Dialog>
+    </>
   ) : (
     <span className="block h-24 w-40 animate-pulse rounded-lg bg-muted" />
+  )
+}
+
+const DIFFERENCE_TEXT: Record<CheckDifference, (payment: OrderPayment, cur: string) => string> = {
+  no_es_pago: () => "no parece la constancia de un pago hecho",
+  monto: (p, cur) => `el monto no parece ser ${money(p.amountCents, cur)}, lo anotado`,
+  titular: (p) => `no parece ir al titular de tu medio ${p.methodName}`,
+  fecha: () => "la fecha no parece de este pedido",
+}
+
+const STATUS_WORD: Record<OrderPayment["status"], string> = {
+  por_confirmar: "por confirmar",
+  confirmado: "confirmado",
+  no_coincide: "no coincide",
+}
+
+/**
+ * Lo que dice la lectura de la captura (mesa «Imágenes en gestorIA»): un aviso para quien
+ * confirma, nunca una confirmación. Nunca muestra lo leído (un «muestra S/ 99» respaldaría un
+ * Yape falso bien hecho): solo qué se ve distinto, y siempre la prueba real, la cuenta de la
+ * tienda. La misma pieza en el pedido y en Despachos; `id` la liga al botón de confirmar
+ * (`aria-describedby`).
+ */
+export function ReceiptCheckNote({
+  id,
+  payment,
+  currency,
+}: {
+  id: string
+  payment: OrderPayment
+  currency: string
+}) {
+  const check = payment.check
+  if (!check && payment.repeated.length === 0) return null
+  const proof = "Confírmalo solo si el pago está en la cuenta de la tienda."
+  const differences = check?.state === "leida" ? check.differences : []
+  const warn =
+    differences.length > 0 || check?.state === "no_se_pudo" || payment.repeated.length > 0
+  return (
+    <div
+      id={id}
+      className={cn(
+        "flex gap-2 rounded-lg border px-3 py-2 text-sm",
+        warn ? "border-warning/40 bg-warning-soft" : "bg-surface-muted",
+      )}
+    >
+      {warn ? (
+        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+      ) : (
+        <ScanSearch className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      )}
+      <div className="flex flex-col gap-1">
+        {payment.repeated.map((r) => (
+          <p key={r.orderId}>
+            {r.by === "imagen" ? "Esta misma captura" : "Este número de operación"} ya se anotó en
+            el pedido {r.number} ({STATUS_WORD[r.status]}).
+          </p>
+        ))}
+        {check?.state === "revisando" ? (
+          <p className="text-muted-foreground">Revisando la captura…</p>
+        ) : check?.state === "no_se_pudo" ? (
+          <p>No se pudo revisar la captura: mírala tú.</p>
+        ) : check?.state === "leida" ? (
+          differences.length ? (
+            <p>
+              En la captura se ve distinto:{" "}
+              {differences.map((d) => DIFFERENCE_TEXT[d](payment, currency)).join("; ")}. {proof}
+            </p>
+          ) : (
+            <p>
+              Lectura de la captura: no se ve nada distinto en el monto, el nombre ni la fecha.{" "}
+              {proof}
+            </p>
+          )
+        ) : null}
+      </div>
+    </div>
   )
 }

@@ -7,12 +7,20 @@
  * mentira (un `fetch` controlado): prueba nuestro código, no que Mercado Pago responda así.
  */
 import { createHmac, randomBytes, randomUUID } from "node:crypto"
-import { store, storeMember, storePaymentLink, storePaymentLinkAttempt } from "@gestoria/db"
+import {
+  orderPayment,
+  store,
+  storeMember,
+  storePaymentLink,
+  storePaymentLinkAttempt,
+  storePaymentMethod,
+} from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
+import { checkReceipts, type ReceiptRead, type ReceiptReader } from "./captura.js"
 import { dayIn } from "./hora.js"
 import { mercadoPago } from "./link-de-pago.js"
 import { checkKeyLinks, renewPaymentLinks } from "./pasarela.js"
@@ -2010,5 +2018,217 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     const done = await call("rosa", "PATCH", `${base}/entregas/reglas`, { failedTrip: "clienta" })
     expect(done.status).toBe(200)
     expect((await call("lucia", "GET", `${base}/entregas`)).json.failedTrip).toBe("clienta")
+  })
+})
+
+describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
+  const today = () => dayIn("America/Lima", new Date())
+  /** Lo que «lee» el modelo controlado; a ciegas: no recibe lo anotado. */
+  let reading: ReceiptRead | Error = {
+    isPayment: true,
+    amountCents: 13900,
+    paidOn: null,
+    recipient: "Rosa Qui*",
+  }
+  const seen: { type: string; bytes: number }[] = []
+  const reader: ReceiptReader = {
+    name: "prueba",
+    async read(photo) {
+      seen.push({ type: photo.type, bytes: photo.bytes.length })
+      if (reading instanceof Error) throw reading
+      return reading
+    },
+  }
+  const image = () =>
+    Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(24)])
+  async function annotate(amountCents: number, photo: Buffer | null = image(), operation = "") {
+    const made = await call(
+      "lucia",
+      "POST",
+      `${base}/pedidos`,
+      order({
+        lines: [{ variantId: variant, quantity: 1 }],
+        deliveryMethodId: ids.agencia,
+        deliveryListCents: 1000,
+      }),
+    )
+    expect(made.status, JSON.stringify(made.json)).toBe(201)
+    const id = made.json.order.id as string
+    const form = new FormData()
+    form.set("amountCents", String(amountCents))
+    if (operation) form.set("operation", operation)
+    if (photo) form.set("captura", new File([photo], "captura.png", { type: "image/png" }))
+    const sent = await call("lucia", "POST", `${base}/pedidos/${id}/comprobante`, undefined, form)
+    expect(sent.status).toBe(200)
+    return { id, paymentId: sent.json.order.payments[0].id as string }
+  }
+  const detail = async (id: string) =>
+    (await call("rosa", "GET", `${base}/pedidos/${id}`)).json.order as Json
+
+  let variant = ""
+  beforeAll(async () => {
+    const made = await call("rosa", "POST", `${base}/productos`, {
+      name: "Zapatilla de la captura",
+      listPriceCents: 12900,
+    })
+    variant = (await call("rosa", "GET", `${base}/productos/${made.json.product.id}`)).json.product
+      .variants[0].id
+    await call("rosa", "POST", `${base}/variantes/${variant}/movimientos`, {
+      kind: "entrada",
+      quantity: 100,
+    })
+    // El medio Yape de la tienda, con su titular (Cobros).
+    await db.ownerDb
+      .update(storePaymentMethod)
+      .set({ holder: "Rosa Quispe" })
+      .where(eq(storePaymentMethod.id, ids.yape))
+  })
+
+  it("C4: se lee a ciegas y, si no se ve nada distinto, lo dice sin mostrar lo leído", async () => {
+    reading = { isPayment: true, amountCents: 13900, paidOn: today(), recipient: "Rosa Qui*" }
+    const { id, paymentId } = await annotate(13900)
+    expect((await detail(id)).payments[0].check).toEqual({ state: "revisando" })
+    await checkReceipts(db.ownerDb, reader)
+    expect(seen.at(-1)).toMatchObject({ type: "image/png" })
+    const payment = (await detail(id)).payments[0]
+    expect(payment.check).toEqual({ state: "leida", differences: [] })
+    // Lo leído no sale: ni el monto, ni la fecha, ni a quién.
+    expect(JSON.stringify(payment.check)).not.toContain("13900")
+    const ok = await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${paymentId}/revision`, {
+      decision: "confirmar",
+    })
+    const event = (ok.json.order.events as Json[]).find((e) => e.action === "pago_confirmado")!
+    expect(event.detail.avisoCaptura).toBeUndefined()
+    // Una sola lectura por pago: otra vuelta no la vuelve a leer.
+    const before = seen.length
+    await checkReceipts(db.ownerDb, reader)
+    expect(seen.length).toBe(before)
+  })
+
+  it("C5: el monto mal tecleado se ve distinto y se corrige sin «No coincide» ni aviso a la clienta", async () => {
+    reading = { isPayment: true, amountCents: 13900, paidOn: today(), recipient: null }
+    const { id, paymentId } = await annotate(12900)
+    await checkReceipts(db.ownerDb, reader)
+    expect((await detail(id)).payments[0].check).toEqual({
+      state: "leida",
+      differences: ["monto"],
+    })
+    const avisos = ((await detail(id)).events as Json[]).filter((e) => e.action === "aviso").length
+    const same = await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${paymentId}/corregir`, {
+      amountCents: 12900,
+      operation: "",
+    })
+    expect(same.status).toBe(400)
+    const fixed = await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${paymentId}/corregir`, {
+      amountCents: 13900,
+      operation: "33019842",
+    })
+    expect(fixed.status).toBe(200)
+    expect(fixed.json.order.state).toBe("por_confirmar")
+    expect(fixed.json.order.payments[0]).toMatchObject({
+      status: "por_confirmar",
+      amountCents: 13900,
+      operation: "33019842",
+      check: { state: "leida", differences: [] },
+    })
+    const events = fixed.json.order.events as Json[]
+    expect(events.find((e) => e.action === "pago_corregido")?.detail).toMatchObject({
+      antes: 12900,
+      monto: 13900,
+    })
+    expect(events.filter((e) => e.action === "aviso").length).toBe(avisos)
+    // Ya revisado, no se corrige.
+    await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${paymentId}/revision`, {
+      decision: "confirmar",
+    })
+    const late = await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${paymentId}/corregir`, {
+      amountCents: 100,
+      operation: "",
+    })
+    expect(late.status).toBe(409)
+  })
+
+  it("C6: a otro nombre, o algo que no es un pago, se dice; confirmar así deja la constancia", async () => {
+    reading = { isPayment: false, amountCents: null, paidOn: null, recipient: "Juan Pérez" }
+    const { id, paymentId } = await annotate(13900)
+    await checkReceipts(db.ownerDb, reader)
+    expect((await detail(id)).payments[0].check).toEqual({
+      state: "leida",
+      differences: ["no_es_pago", "titular"],
+    })
+    const ok = await call("rosa", "POST", `${base}/pedidos/${id}/pagos/${paymentId}/revision`, {
+      decision: "confirmar",
+    })
+    const event = (ok.json.order.events as Json[]).find((e) => e.action === "pago_confirmado")!
+    expect(event.detail.avisoCaptura).toEqual(["no_es_pago", "titular"])
+  })
+
+  it("C8: si el modelo falla se reintenta y después queda «no se pudo revisar»; sin modelo, de una", async () => {
+    reading = new Error("el proveedor respondió 503")
+    const { id } = await annotate(13900)
+    await checkReceipts(db.ownerDb, reader)
+    expect((await detail(id)).payments[0].check).toEqual({ state: "revisando" })
+    await checkReceipts(db.ownerDb, reader, new Date(Date.now() + 11 * 60_000))
+    expect((await detail(id)).payments[0].check).toEqual({ state: "no_se_pudo" })
+    const other = await annotate(13900)
+    await checkReceipts(db.ownerDb, null)
+    expect((await detail(other.id)).payments[0].check).toEqual({ state: "no_se_pudo" })
+  })
+
+  it("C9: pagado el día antes de anotar el pedido no avisa la fecha; de una semana antes, sí", async () => {
+    const yesterday = new Date(Date.now() - 86_400_000)
+    reading = {
+      isPayment: true,
+      amountCents: 13900,
+      paidOn: dayIn("America/Lima", yesterday),
+      recipient: null,
+    }
+    const fresh = await annotate(13900)
+    await checkReceipts(db.ownerDb, reader)
+    expect((await detail(fresh.id)).payments[0].check.differences).toEqual([])
+    reading = {
+      ...reading,
+      paidOn: dayIn("America/Lima", new Date(Date.now() - 7 * 86_400_000)),
+    }
+    const old = await annotate(13900)
+    await checkReceipts(db.ownerDb, reader)
+    expect((await detail(old.id)).payments[0].check.differences).toEqual(["fecha"])
+  })
+
+  it("C10: la misma captura o el mismo número de operación en otro pedido lo dicen los dos", async () => {
+    const photo = image()
+    const first = await annotate(13900, photo)
+    const second = await annotate(13900, photo)
+    const a = (await detail(first.id)) as Json
+    const b = (await detail(second.id)) as Json
+    expect(a.payments[0].repeated).toEqual([
+      { orderId: second.id, number: b.number, status: "por_confirmar", by: "imagen" },
+    ])
+    expect(b.payments[0].repeated).toEqual([
+      { orderId: first.id, number: a.number, status: "por_confirmar", by: "imagen" },
+    ])
+    const third = await annotate(13900, null, "77001122")
+    const fourth = await annotate(13900, image(), "77001122")
+    expect((await detail(fourth.id)).payments[0].repeated).toMatchObject([
+      { orderId: third.id, by: "operacion" },
+    ])
+    // Sin imagen no hay lectura, pero la repetida sí se dice.
+    expect((await detail(third.id)).payments[0]).toMatchObject({
+      check: null,
+      repeated: [{ orderId: fourth.id }],
+    })
+  })
+
+  it("la base solo deja corregir el monto y la operación de una captura por confirmar", async () => {
+    const { paymentId } = await annotate(13900)
+    await expect(
+      db.ownerDb
+        .update(orderPayment)
+        .set({ amountCents: 100, note: "otra cosa" })
+        .where(eq(orderPayment.id, paymentId)),
+    ).rejects.toThrow()
+    await expect(
+      db.ownerDb.update(orderPayment).set({ amountCents: 0 }).where(eq(orderPayment.id, paymentId)),
+    ).rejects.toThrow()
   })
 })

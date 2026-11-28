@@ -190,6 +190,15 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   con qué medio; si pagó una parte antes, cobra lo que falta).
   Un pedido con un pago lo anula solo quien confirma pagos; uno entregado no se anula: se cambia o
   se devuelve con un pedido nuevo (abajo).
+- La captura revisada (`apps/api/src/captura.ts`; mesa «Imágenes en gestorIA»): el sistema lee
+  cada captura por confirmar con el mismo modelo de Sofi, a ciegas (sin lo anotado), en su vuelta y
+  fuera del candado del pedido; lo leído va a `order_payment_check`, que solo se agrega y escribe el
+  dueño. La API dice solo qué se ve distinto (`differencesOf`), nunca lo leído ni el número de
+  operación que «leyó»; siempre con «Confírmalo solo si el pago está en la cuenta de la tienda».
+  Sin lectura posible queda «no se pudo revisar». La captura repetida sale de la huella de la imagen
+  (`photo_sha256`) o del número de operación anotado, sin modelo. «Corregir lo anotado» cambia solo
+  el monto y la operación de una captura por confirmar (`correctPayment`, `pagos.confirmar`), sin
+  aviso a la clienta; confirmar con un aviso a la vista lo deja en la historia (`avisoCaptura`).
 - El link de pago es un adaptador (`link-de-pago.ts`). El aviso del proveedor solo dice qué pago
   mirar: se lee del proveedor con el token de la tienda. Lo que no coincide queda por confirmar,
   nunca se descarta. Las credenciales van cifradas (`secretos.ts`) y nunca vuelven al navegador.

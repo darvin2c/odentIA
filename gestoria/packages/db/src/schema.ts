@@ -1708,6 +1708,11 @@ export const orderPayment = pgTable(
     /** La captura, guardada como las fotos del catálogo (ADR 0206). */
     photoType: text("photo_type").$type<PhotoType>(),
     photo: bytea("photo"),
+    /**
+     * La huella de la captura (SHA-256 de la imagen): la misma imagen anotada en otro pedido se
+     * avisa sin ningún modelo. La calcula la base.
+     */
+    photoSha256: bytea("photo_sha256").generatedAlwaysAs(sql`sha256(photo)`),
     /** Por qué no coincide, o lo que anotó el sistema. */
     note: text("note"),
     /**
@@ -1756,6 +1761,57 @@ export const orderPayment = pgTable(
       .on(table.storeId, table.provider, table.providerRef)
       .where(sql`provider_ref is not null`),
     index("order_payment_order_idx").on(table.orderId, table.createdAt),
+    index("order_payment_photo_idx")
+      .on(table.storeId, table.photoSha256)
+      .where(sql`photo_sha256 is not null`),
+    index("order_payment_operation_idx")
+      .on(table.storeId, table.operation)
+      .where(sql`operation is not null`),
+  ],
+)
+
+/** Cómo terminó la lectura de una captura: se leyó, o no se pudo (se mira a mano). */
+export const PAYMENT_CHECK_OUTCOMES = ["leida", "no_se_pudo"] as const
+export type PaymentCheckOutcome = (typeof PAYMENT_CHECK_OUTCOMES)[number]
+
+/**
+ * La lectura de una captura (mesa «Imágenes en gestorIA»): un aviso para quien confirma, nunca una
+ * confirmación. El modelo la lee a ciegas, sin saber lo anotado: el monto, la fecha, si es un pago
+ * hecho y si va al titular del medio de la tienda (eso lo compara el código al leer). Lo leído no
+ * vuelve al navegador: la API dice solo qué se ve distinto. Solo se agrega, y la escribe el sistema
+ * (el pago no cambia después de anotado, `order_payment_step`); una por pago.
+ */
+export const orderPaymentCheck = pgTable(
+  "order_payment_check",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    paymentId: uuid("payment_id").notNull(),
+    outcome: text("outcome").$type<PaymentCheckOutcome>().notNull(),
+    /** Si la imagen parece un pago hecho (y no un QR, un chat o un pago por hacer). */
+    isPayment: boolean("is_payment"),
+    /** El monto que se ve, en céntimos; nulo si no se ve. */
+    amountCents: integer("amount_cents"),
+    /** El día que se ve (AAAA-MM-DD); nulo si no se ve. */
+    paidOn: text("paid_on"),
+    /** Si va al titular del medio: nulo si el medio no tiene titular o no se ve a quién. */
+    toHolder: boolean("to_holder"),
+    /** El modelo que la leyó, como en cada respuesta de Sofi. */
+    model: text("model"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("order_payment_check_outcome_check", inList("outcome", PAYMENT_CHECK_OUTCOMES)),
+    check(
+      "order_payment_check_read_check",
+      sql`(${table.paidOn} is null or ${table.paidOn} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') and (${table.amountCents} is null or ${table.amountCents} >= 0)`,
+    ),
+    foreignKey({
+      name: "order_payment_check_payment_fkey",
+      columns: [table.storeId, table.paymentId],
+      foreignColumns: [orderPayment.storeId, orderPayment.id],
+    }).onDelete("cascade"),
+    uniqueIndex("order_payment_check_payment_uidx").on(table.paymentId),
   ],
 )
 
@@ -1913,6 +1969,8 @@ export const ORDER_EVENT_ACTIONS = [
   // y el dinero que la tienda devolvió de lo que sobra.
   "cambio",
   "dinero_devuelto",
+  // Imágenes (mesa del 27 nov): «Corregir lo anotado» en un pago por confirmar.
+  "pago_corregido",
 ] as const
 export type OrderEventAction = (typeof ORDER_EVENT_ACTIONS)[number]
 

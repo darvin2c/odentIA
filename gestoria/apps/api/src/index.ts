@@ -3,6 +3,7 @@ import { serve } from "@hono/node-server"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./acuerdo.js"
 import { createApp } from "./app.js"
 import { runPushRound, webPushSender } from "./avisos.js"
+import { checkReceipts, receiptReaderOf } from "./captura.js"
 import { runNightlyProfiles } from "./clientas-grupos.js"
 import { reviewAccountCopies } from "./cuenta.js"
 import { readEnv } from "./env.js"
@@ -205,3 +206,19 @@ if (env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTO
   }
   setInterval(() => void pushRound(), 20_000).unref()
 } else console.warn("gestoria-api: sin las claves VAPID, los avisos al celular no se envían.")
+
+// La captura revisada (mesa «Imágenes en gestorIA»): cada 30 segundos lee las capturas por
+// confirmar que todavía no tienen lectura, con el mismo modelo de Sofi. Fuera del candado del
+// pedido: anotar no espera al modelo. Sin modelo quedan «no se pudo revisar». Un servidor a la vez.
+const receiptReader = model && model.name !== "fake" ? receiptReaderOf(model) : null
+async function receipts() {
+  try {
+    const run = await withSessionLock(ownerDb, "gestoria_capturas", () =>
+      checkReceipts(ownerDb, receiptReader),
+    )
+    if (run?.failed) console.warn(`gestoria-api: ${run.failed} captura(s) no se pudieron leer`)
+  } catch (error) {
+    console.error("gestoria-api: la revisión de las capturas falló", error)
+  }
+}
+setInterval(() => void receipts(), 30_000).unref()
