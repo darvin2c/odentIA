@@ -191,9 +191,9 @@ La víspera de empezar a agendar en odentIA, con los pacientes y la configuraci�
    }
    ```
 3. **Preparar** con `pnpm --filter @odentia/services import:citas -- <carpeta>/citas.mapa.json`. Escribe `citas.json` y resume, sin datos de pacientes: cuántas entran, de qué días, quién atiende (con su correo o sin él) y lo que queda fuera con su motivo (cancelada o atendida, antes del corte, sin hora, quien atiende sin su correo en el mapa).
-4. **Ensayar en producción** con `citas-ensayo`. Por cita, dice:
+4. **Ensayar en producción** con `citas-ensayo`, fuera del horario de atención: mientras corre, la agenda de esos profesionales espera (unos 30 segundos por cada 1 000 citas). Por cita, dice:
    - `nueva`: entra.
-   - `espera`: quien atiende todavía no aceptó su invitación. Dice cuándo vence y su primera cita. Entra al repetir el plan después de que acepte; si venció, se reenvía cargando otra vez la configuración.
+   - `espera`: quien atiende todavía no aceptó su invitación. Dice cuándo vence y su primera cita. Cuando acepte: primero se vuelve a cargar la configuración (`cargar` con el mismo `clinica.json`), que le pone su horario, y después se repite este plan; sin su horario, sus citas salen `error` por estar fuera de horario. Si la invitación venció, esa misma carga de la configuración la reenvía.
    - `ya_paso`: su hora ya pasó.
    - `ya_esta`: la clínica ya la registró a mano.
    - `decide`: lo decide una persona con la clínica, en la agenda de odentIA. Pasa cuando el mismo paciente ya tiene otra cita ese día con quien atiende; cuando la clínica ya movió, cerró o borró la que se cargó; cuando cambió de sede o de paciente en el archivo, o cuando una cita cargada ya no viene en el archivo. Si la cancelaron en su sistema anterior, se cancela en odentIA: si no, sigue en pie y recibe sus recordatorios.

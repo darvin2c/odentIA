@@ -205,7 +205,7 @@ async function context(tx: Db, orgId: string, plan: ClinicAppointmentPlan): Prom
             },
       )
     const invitations = await tx
-      .select({ email: invitation.email, expiresAt: invitation.expiresAt })
+      .select({ email: invitation.email, expiresAt: invitation.expiresAt, role: invitation.role })
       .from(invitation)
       .where(
         and(
@@ -216,6 +216,14 @@ async function context(tx: Db, orgId: string, plan: ClinicAppointmentPlan): Prom
       )
     for (const row of invitations) {
       const email = row.email.toLowerCase()
+      // Invitada con un rol que no atiende: aunque acepte, no puede tener citas.
+      if (row.role && !canAttend(row.role)) {
+        if (!staff.has(email))
+          staff.set(email, {
+            problem: `${row.email} está invitada con un rol que no atiende: cámbialo en Equipo o elige a quien atiende`,
+          })
+        continue
+      }
       const before = invited.get(email)
       if (!before || row.expiresAt > before) invited.set(email, row.expiresAt)
     }
@@ -335,6 +343,11 @@ export async function runClinicAppointmentImport(
   options: { mode: "ensayo" | "cargar"; from?: number },
 ): Promise<ClinicAppointmentRunResult> {
   const staffActor = requireImportAdmin(actor)
+  // Una carga de citas de la clínica a la vez: otra que llega espera a que esta termine, y lee
+  // lo que esta dejó (sin decir «ya está» de lo que la primera acaba de crear).
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`clinic_import:${orgId}`}), hashtext('cita'))`,
+  )
   const ctx = await context(tx, orgId, plan)
   const total = plan.appointments.length
   const from = options.mode === "ensayo" ? 0 : (options.from ?? 0)
@@ -400,7 +413,7 @@ export async function runClinicAppointmentImport(
       say(
         row,
         "error",
-        `No hay una sede «${row.branch}» en la clínica: escribe el nombre que tiene en odentIA`,
+        `No hay una sede «${row.branch}» en la clínica: escribe el nombre que tiene en la configuración`,
       )
       continue
     }
@@ -467,7 +480,7 @@ export async function runClinicAppointmentImport(
       say(
         row,
         "error",
-        `La sede «${row.branch}» no tiene «${row.room}»: escribe el nombre que tiene en odentIA`,
+        `La sede «${row.branch}» no tiene «${row.room}»: escribe el nombre que tiene en la configuración`,
       )
       continue
     }
@@ -548,17 +561,20 @@ export async function runClinicAppointmentImport(
       continue
     }
 
-    // La clínica ya la registró a mano: el mismo paciente con quien atiende ese día.
+    // La clínica ya la registró a mano: el mismo paciente ese día, con quien atiende o con otra
+    // persona del equipo (recepción reasigna las citas de quien todavía no entró).
     const dayStart = zonedTimeToUtc(row.date, 0, place.zone)
     const dayEnd = zonedTimeToUtc(nextDay(row.date), 0, place.zone)
     const [same] = await tx
-      .select({ startsAt: appointment.startsAt })
+      .select({
+        startsAt: appointment.startsAt,
+        professionalUserId: appointment.professionalUserId,
+      })
       .from(appointment)
       .where(
         and(
           eq(appointment.organizationId, orgId),
           eq(appointment.patientId, patientId),
-          eq(appointment.professionalUserId, who.userId),
           inArray(appointment.status, ["programada", "confirmada"]),
           // Las que trajo esta carga no cuentan: dos citas del archivo el mismo día entran las dos.
           ...(loadedIds.length ? [notInArray(appointment.id, loadedIds)] : []),
@@ -568,7 +584,8 @@ export async function runClinicAppointmentImport(
       )
       .limit(1)
     if (same) {
-      if (same.startsAt.getTime() === startsAt.getTime()) say(row, "ya_esta")
+      if (same.startsAt.getTime() === startsAt.getTime() && same.professionalUserId === who.userId)
+        say(row, "ya_esta")
       else {
         const local = new Intl.DateTimeFormat("es", {
           timeZone: place.zone,
@@ -579,7 +596,9 @@ export async function runClinicAppointmentImport(
         say(
           row,
           "decide",
-          `Ya tiene cita ese día a las ${local} con quien atiende: decide cuál queda`,
+          same.professionalUserId === who.userId
+            ? `Ya tiene cita ese día a las ${local} con quien atiende: decide cuál queda`
+            : `Ya tiene cita ese día a las ${local} con otra persona del equipo: decide cuál queda`,
         )
       }
       continue

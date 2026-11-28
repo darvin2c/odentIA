@@ -20,6 +20,7 @@ setupTestDb()
 const ORG = randomUUID()
 const OWNER = `owner-${ORG}`
 const PRO = `pro-${ORG}`
+const PRO2 = `pro2-${ORG}`
 const PRO_EMAIL = "ana.torres@citas.test"
 const INVITED = "luis.paredes@citas.test"
 const admin: AdminActor = { userId: `t-cita-admin-${ORG}`, role: "admin" }
@@ -98,6 +99,7 @@ beforeAll(async () => {
   await ownerDb.insert(user).values([
     { id: OWNER, name: "Dueña", email: `${OWNER}@citas.test`, emailVerified: true },
     { id: PRO, name: "Dra. Ana Torres", email: PRO_EMAIL, emailVerified: true },
+    { id: PRO2, name: "Dr. Raúl Díaz", email: "raul.diaz@citas.test", emailVerified: true },
     ...[admin, support].map((actor) => ({
       id: actor.userId,
       name: `Equipo ${actor.role}`,
@@ -108,6 +110,13 @@ beforeAll(async () => {
   await ownerDb.insert(member).values([
     { id: `m-${OWNER}`, userId: OWNER, organizationId: ORG, role: "owner", createdAt: new Date() },
     { id: `m-${PRO}`, userId: PRO, organizationId: ORG, role: "clinician", createdAt: new Date() },
+    {
+      id: `m-${PRO2}`,
+      userId: PRO2,
+      organizationId: ORG,
+      role: "clinician",
+      createdAt: new Date(),
+    },
   ])
   // El Dr. Paredes todavía no aceptó su invitación.
   await ownerDb.insert(invitation).values({
@@ -131,6 +140,17 @@ beforeAll(async () => {
     setProfessionalSchedule(tx, ORG, OWNER, {
       branchId,
       professionalUserId: PRO,
+      rules: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+        weekday,
+        startMin: 7 * 60,
+        endMin: 20 * 60,
+      })),
+    }),
+  )
+  await withOrgContext(appDb, ORG, (tx) =>
+    setProfessionalSchedule(tx, ORG, OWNER, {
+      branchId,
+      professionalUserId: PRO2,
       rules: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
         weekday,
         startMin: 7 * 60,
@@ -329,7 +349,9 @@ describe("cargar las citas del día de corte", () => {
     const first = await load(two)
     expect(first.totals).toMatchObject({ nuevas: 2 })
     // Otra exportación ya no trae la de las 15:00 (la cancelaron allá): sale para decidir, no se borra sola.
-    const later = await rehearse(planOf([cita("d1", "1043", { date: day, time: "09:00", status: "confirmada" })]))
+    const later = await rehearse(
+      planOf([cita("d1", "1043", { date: day, time: "09:00", status: "confirmada" })]),
+    )
     expect(statusOf(later, "d2")).toMatchObject({ status: "decide" })
     expect(statusOf(later, "d2")?.message).toContain("ya no está en el archivo")
     // La confirmada que cambia de día en el archivo sigue confirmada.
@@ -344,7 +366,40 @@ describe("cargar las citas del día de corte", () => {
       .select({ status: appointment.status })
       .from(appointment)
       .innerJoin(clinicImportRow, eq(clinicImportRow.recordId, appointment.id))
-      .where(and(eq(clinicImportRow.organizationId, ORG), eq(clinicImportRow.kind, "cita"), eq(clinicImportRow.sourceKey, "d1")))
+      .where(
+        and(
+          eq(clinicImportRow.organizationId, ORG),
+          eq(clinicImportRow.kind, "cita"),
+          eq(clinicImportRow.sourceKey, "d1"),
+        ),
+      )
     expect(d1?.status).toBe("confirmada")
+  })
+
+  it("la cita que recepción ya le dio con otra profesional ese día sale para decidir", async () => {
+    const day = dayFromNow(8)
+    const [carmen] = await ownerDb
+      .select({ patientId: clinicImportRow.patientId })
+      .from(clinicImportRow)
+      .where(
+        and(
+          eq(clinicImportRow.organizationId, ORG),
+          eq(clinicImportRow.kind, "paciente"),
+          eq(clinicImportRow.sourceKey, "1044"),
+        ),
+      )
+    await inOrg((tx) =>
+      createAppointment(tx, ORG, OWNER, {
+        branchId,
+        patientId: carmen!.patientId!,
+        professionalUserId: PRO2,
+        startsAt: zonedTimeToUtc(day, 10 * 60, "America/Lima").toISOString(),
+        durationMin: 30,
+        notice: false,
+      }),
+    )
+    const result = await rehearse(planOf([cita("e1", "1044", { date: day, time: "10:00" })]))
+    expect(statusOf(result, "e1")).toMatchObject({ status: "decide" })
+    expect(statusOf(result, "e1")?.message).toContain("otra persona del equipo")
   })
 })
