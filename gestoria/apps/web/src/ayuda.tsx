@@ -22,7 +22,7 @@ export function StoreHelpButton({ store }: { store: MyStore }) {
       appName="gestorIA"
       peopleWord="clientes"
       placeWord="tienda"
-      apiBase={`/api/tiendas/${store.id}/ayuda`}
+      apiBase={`/api/stores/${store.id}/help`}
       fetcher={helpFetch}
       // La administración no dice qué respuestas ya se leyeron: el botón no cuenta ninguna.
       unseen={0}
@@ -66,7 +66,7 @@ export function HelpMenuItem() {
 function SupportCases({ storeId }: { storeId: string }) {
   const cases = useQuery({
     queryKey: HELP_KEY(storeId),
-    queryFn: () => api<{ questions: HelpQuestion[] }>(`/api/tiendas/${storeId}/ayuda/casos`),
+    queryFn: () => api<{ questions: HelpQuestion[] }>(`/api/stores/${storeId}/help/cases`),
     staleTime: 30_000,
     retry: false,
   })

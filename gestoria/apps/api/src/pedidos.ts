@@ -2783,7 +2783,7 @@ export async function withLinkToken<T>(
 }
 
 export function linkNotificationURL(deps: LinkDeps, storeId: string): string {
-  return new URL(`/avisos/link-de-pago/${storeId}`, deps.apiURL).toString()
+  return new URL(`/webhooks/payment-link/${storeId}`, deps.apiURL).toString()
 }
 
 /**

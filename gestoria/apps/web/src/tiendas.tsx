@@ -66,7 +66,7 @@ import { atTime, endedMessage, sentence, stripMessage } from "./lib/soporte"
 
 /** Lo que la persona ve al entrar: sus tiendas y sus invitaciones. */
 export function useMe() {
-  return useQuery({ queryKey: ["yo"], queryFn: () => api<Me>("/api/yo") })
+  return useQuery({ queryKey: ["yo"], queryFn: () => api<Me>("/api/me") })
 }
 
 /**
@@ -146,7 +146,7 @@ function StoreStrip({ store }: { store: MyStore }) {
   const answers = store.permissions.includes("equipo.gestionar")
   const team = useQuery({
     queryKey: ["equipo", store.id],
-    queryFn: () => api<Team>(`/api/tiendas/${store.id}/equipo`),
+    queryFn: () => api<Team>(`/api/stores/${store.id}/team`),
     enabled: answers,
     refetchInterval: answers ? 120_000 : false,
   })
@@ -162,7 +162,7 @@ function StoreStrip({ store }: { store: MyStore }) {
     }
   }, [watching, until, queryClient])
   const leave = useMutation({
-    mutationFn: () => api(`/api/tiendas/${store.id}/soporte/salir`, { method: "POST" }),
+    mutationFn: () => api(`/api/stores/${store.id}/support/leave`, { method: "POST" }),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["yo"] }),
     onError: (error) => toast.error(error.message),
   })
@@ -290,7 +290,7 @@ export function Shell({
   const canDispatch = store?.permissions.includes("entregas") ?? false
   const dispatch = useQuery({
     queryKey: ["despachos-resumen", store?.id],
-    queryFn: () => api<{ missed: number }>(`/api/tiendas/${store?.id}/despachos/resumen`),
+    queryFn: () => api<{ missed: number }>(`/api/stores/${store?.id}/dispatch/summary`),
     enabled: canDispatch,
     refetchInterval: 120_000,
   })
@@ -299,7 +299,7 @@ export function Shell({
   const decides = store?.permissions.includes("argos.decidir") ?? false
   const argos = useQuery({
     queryKey: ARGOS_KEY(store?.id ?? ""),
-    queryFn: () => api<ArgosView>(`/api/tiendas/${store?.id}/argos`),
+    queryFn: () => api<ArgosView>(`/api/stores/${store?.id}/argos`),
     enabled: decides,
     refetchInterval: 300_000,
   })
@@ -476,7 +476,7 @@ function InvitationCard({ invitation }: { invitation: Me["invitations"][number] 
   const queryClient = useQueryClient()
   const accept = useMutation({
     mutationFn: () =>
-      api<{ storeId: string }>(`/api/invitaciones/${invitation.id}/aceptar`, { method: "POST" }),
+      api<{ storeId: string }>(`/api/invitations/${invitation.id}/accept`, { method: "POST" }),
     onSuccess: async ({ storeId }) => {
       await queryClient.invalidateQueries({ queryKey: ["yo"] })
       toast.success(`Ya eres parte de ${invitation.storeName}`)
@@ -549,7 +549,7 @@ function NewStoreForm() {
     defaultValues: { name: "", currency: "PEN", country: regionCountry() as string },
     validators: { onSubmit: newStoreSchema },
     onSubmit: async ({ value }) => {
-      const { store } = await api<{ store: MyStore }>("/api/tiendas", {
+      const { store } = await api<{ store: MyStore }>("/api/stores", {
         method: "POST",
         body: { name: value.name.trim(), currency: value.currency, country: value.country },
       })
@@ -769,11 +769,11 @@ function NotYours({ me, id }: { me: Me; id: string }) {
   const state = useQuery({
     queryKey: ["soporte-mio", id],
     queryFn: async () => {
-      const first = await api<MySupportState>(`/api/tiendas/${id}/soporte/mio`)
+      const first = await api<MySupportState>(`/api/stores/${id}/support/mine`)
       if (first.state !== "falta_codigo") return first
       // Un token pedido antes de abrirla desde la administración no trae el código: otro, una vez.
       await accountToken(true)
-      return api<MySupportState>(`/api/tiendas/${id}/soporte/mio`)
+      return api<MySupportState>(`/api/stores/${id}/support/mine`)
     },
     retry: false,
     // Pedir el estado pide un token nuevo si falta el código: no a cada vuelta a la pestaña.

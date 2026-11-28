@@ -65,7 +65,7 @@ export function PlanPage() {
   const { store } = useStoreContext()
   const plan = useQuery({
     queryKey: PLAN_KEY(store.id),
-    queryFn: () => api<PlanView>(`/api/tiendas/${store.id}/plan`),
+    queryFn: () => api<PlanView>(`/api/stores/${store.id}/plan`),
   })
   return (
     <>
@@ -500,7 +500,7 @@ function ReceiptSheet({
           value.file.type === "application/pdf" ? value.file : await shrinkPhoto(value.file),
           "comprobante",
         )
-      await api(`/api/tiendas/${store.id}/plan/comprobante`, { method: "POST", form: body })
+      await api(`/api/stores/${store.id}/plan/receipt`, { method: "POST", form: body })
       await queryClient.invalidateQueries({ queryKey: PLAN_KEY(store.id) })
       toast.success("Comprobante subido: lo revisamos y confirmamos tu pago.")
       onClose()

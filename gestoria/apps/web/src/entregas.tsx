@@ -110,7 +110,7 @@ export function useDeliveryOptions() {
         deliveries: DeliveryMethod[]
         slots?: Slot[]
         couriers?: Courier[]
-      }>(`/api/tiendas/${store.id}/pagos-y-entregas`),
+      }>(`/api/stores/${store.id}/payments-and-delivery`),
   })
   return {
     payments: query.data?.payments ?? [],
@@ -139,7 +139,7 @@ export function useDeliveryAction(orderId: string, onDone?: () => void) {
       form?: FormData
       done?: string
     }) =>
-      api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}/${path}`, {
+      api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${orderId}/${path}`, {
         method: "POST",
         ...(form ? { form } : { body: body ?? {} }),
       }),
@@ -522,7 +522,7 @@ function ShipDialog({
     },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: later ? "envio" : "salio",
+        path: later ? "shipping" : "shipped",
         body: { agency: parcel ? chosenAgency(value) : "", tracking: value.tracking },
         done: later ? "Envío anotado" : "En camino",
       })
@@ -643,8 +643,8 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
         const data = new FormData()
         data.set("datos", JSON.stringify(body))
         data.set("voucher", await shrinkPhoto(value.voucher))
-        await action.mutateAsync({ path: "entregado", form: data, done: "Entregado" })
-      } else await action.mutateAsync({ path: "entregado", body, done: "Entregado" })
+        await action.mutateAsync({ path: "delivered", form: data, done: "Entregado" })
+      } else await action.mutateAsync({ path: "delivered", body, done: "Entregado" })
     },
   })
   const surface = useFormSurface(form, {
@@ -814,12 +814,12 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
   const detail = useQuery({
     queryKey: ["pedido", store.id, target.id],
     queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${target.id}`)).order,
+      (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${target.id}`)).order,
   })
   const confirm = useMutation({
     mutationFn: (paymentId: string) =>
       api<{ order: OrderDetail }>(
-        `/api/tiendas/${store.id}/pedidos/${target.id}/pagos/${paymentId}/revision`,
+        `/api/stores/${store.id}/orders/${target.id}/payments/${paymentId}/review`,
         { method: "POST", body: { decision: "confirmar" } },
       ),
     onSuccess: async (data) => {
@@ -905,13 +905,13 @@ function FailedTripNote({ orderId }: { orderId: string }) {
   const { store } = useStoreContext()
   const setup = useQuery({
     queryKey: ["pagos-y-entregas", store.id, "entregas"],
-    queryFn: () => api<DeliverySetup>(`/api/tiendas/${store.id}/entregas`),
+    queryFn: () => api<DeliverySetup>(`/api/stores/${store.id}/delivery`),
   })
   // La misma consulta que el detalle del pedido: si ya está abierto, no se vuelve a pedir.
   const order = useQuery({
     queryKey: ["pedido", store.id, orderId],
     queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}`)).order,
+      (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${orderId}`)).order,
   })
   if (!setup.data) return null
   return (
@@ -961,7 +961,7 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
     onSubmit: async ({ value }) => {
       const slot = slotOf(value.slot, options)
       await action.mutateAsync({
-        path: "no-se-entrego",
+        path: "not-delivered",
         body: {
           reason: reasonOf(value),
           deliverOn: value.day,
@@ -1053,7 +1053,7 @@ function MoveDialog({ target, onClose }: { target: DeliveryTarget; onClose: () =
     onSubmit: async ({ value }) => {
       const slot = slotOf(value.slot, options)
       await action.mutateAsync({
-        path: "pasar-a",
+        path: "reschedule",
         body: {
           deliverOn: value.day,
           slot: slot ? { start: slot.start, end: slot.end } : null,
@@ -1111,7 +1111,7 @@ function CourierDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
       if (!("courier" in changed)) return onClose()
       const pick = changed.courier
       await action.mutateAsync({
-        path: "repartidor",
+        path: "courier",
         body: { courier: pick },
         done: pick ? "Repartidor cambiado" : "Sin repartidor",
       })
@@ -1158,7 +1158,7 @@ function NoticeDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
     },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: "avisado",
+        path: "notified",
         body: { text: value.text.trim() },
         done: "Queda como enviado por usted",
       })

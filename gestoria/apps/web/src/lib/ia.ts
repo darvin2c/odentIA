@@ -97,14 +97,14 @@ export const keyOf = (field: string) => field.slice(field.indexOf(":") + 1)
 export function useProductProposals(storeId: string, productId: string) {
   return useQuery({
     queryKey: PROPOSALS_KEY(storeId, productId),
-    queryFn: () => api<ProductProposals>(`/api/tiendas/${storeId}/productos/${productId}/ia`),
+    queryFn: () => api<ProductProposals>(`/api/stores/${storeId}/products/${productId}/ai`),
   })
 }
 
 export function useLoadProposals(storeId: string, loadId: string | null) {
   return useQuery({
     queryKey: LOAD_PROPOSALS_KEY(storeId, loadId ?? ""),
-    queryFn: () => api<LoadProposals>(`/api/tiendas/${storeId}/cargas/${loadId}/ia`),
+    queryFn: () => api<LoadProposals>(`/api/stores/${storeId}/imports/${loadId}/ai`),
     enabled: !!loadId,
   })
 }
@@ -112,25 +112,25 @@ export function useLoadProposals(storeId: string, loadId: string | null) {
 export function useCap(storeId: string) {
   return useQuery({
     queryKey: ["ia-tope", storeId],
-    queryFn: () => api<{ cap: Cap }>(`/api/tiendas/${storeId}/ia`).then((r) => r.cap),
+    queryFn: () => api<{ cap: Cap }>(`/api/stores/${storeId}/ai`).then((r) => r.cap),
   })
 }
 
 /** Usar (o cambiar, con `value`) una propuesta: devuelve la ficha o el producto de la carga. */
 export function applyProposal(storeId: string, id: string, value?: unknown) {
-  return api<{ result: unknown }>(`/api/tiendas/${storeId}/ia/propuestas/${id}/usar`, {
+  return api<{ result: unknown }>(`/api/stores/${storeId}/ai/proposals/${id}/use`, {
     method: "POST",
     body: value === undefined ? {} : { value },
   }).then((r) => r.result)
 }
 
 export function discardProposal(storeId: string, id: string) {
-  return api(`/api/tiendas/${storeId}/ia/propuestas/${id}/descartar`, { method: "POST" })
+  return api(`/api/stores/${storeId}/ai/proposals/${id}/discard`, { method: "POST" })
 }
 
 export function improveText(storeId: string, text: string) {
   return api<{ text: string | null; unchanged: boolean; why: string | null }>(
-    `/api/tiendas/${storeId}/ia/mejorar-texto`,
+    `/api/stores/${storeId}/ai/improve-text`,
     { method: "POST", body: { text } },
   )
 }
@@ -153,7 +153,7 @@ export function useFichaProposals(
   }
   const look = useMutation({
     mutationFn: () =>
-      api<ProductProposals>(`/api/tiendas/${storeId}/productos/${productId}/ia`, {
+      api<ProductProposals>(`/api/stores/${storeId}/products/${productId}/ai`, {
         method: "POST",
       }),
     onSuccess: (data) => {
@@ -172,7 +172,7 @@ export function useFichaProposals(
   const use = useMutation({
     mutationFn: async ({ id, value }: { id: string; value?: unknown }) => {
       await options.beforeUse()
-      return api<{ result: Sheet }>(`/api/tiendas/${storeId}/ia/propuestas/${id}/usar`, {
+      return api<{ result: Sheet }>(`/api/stores/${storeId}/ai/proposals/${id}/use`, {
         method: "POST",
         body: value === undefined ? {} : { value },
       })
@@ -201,7 +201,7 @@ export function useFichaProposals(
         applied: number
         skipped: { id: string; field: string; message: string }[]
         product: Sheet
-      }>(`/api/tiendas/${storeId}/productos/${productId}/ia/aplicar-todos`, { method: "POST" })
+      }>(`/api/stores/${storeId}/products/${productId}/ai/apply-all`, { method: "POST" })
     },
     onSuccess: (data) => {
       options.onSheet(data.product)

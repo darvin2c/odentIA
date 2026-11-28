@@ -12,7 +12,7 @@ describe("las palabras de «Tus casos con soporte»", () => {
 
 describe("la Ayuda con «Probar como clienta» abierto", () => {
   it("manda el panel con la ruta: la pantalla y la pregunta hablan de él", () => {
-    const screen = "/api/tiendas/t1/ayuda/screen?path=%2Ftiendas%2Ft1%2Fcatalogo%2Fp1"
+    const screen = "/api/stores/t1/help/screen?path=%2Ftiendas%2Ft1%2Fcatalogo%2Fp1"
     expect(helpRequestWithPanel(screen, undefined).path).toBe(screen)
     helpPanel.current = "probar-como-clienta"
     try {
@@ -21,7 +21,7 @@ describe("la Ayuda con «Probar como clienta» abierto", () => {
         "/tiendas/t1/catalogo/p1#probar-como-clienta",
       )
       expect(
-        helpRequestWithPanel("/api/tiendas/t1/ayuda/ask", {
+        helpRequestWithPanel("/api/stores/t1/help/ask", {
           question: "¿Se mueve el stock?",
           screen: "/tiendas/t1/catalogo/p1",
         }).body,

@@ -16,7 +16,7 @@ const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}`
-const STORE = `/api/tiendas/${STORE_ID}`
+const STORE = `/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -66,26 +66,26 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
   page,
 }) => {
   await as("rosa")
-  await json("GET", "/api/yo")
-  const created = await json("POST", `${STORE}/productos`, {
+  await json("GET", "/api/me")
+  const created = await json("POST", `${STORE}/products`, {
     name: "Sandalia de tiras",
     category: "Sandalias",
     listPriceCents: 8900,
     options: [{ name: "Talla", values: ["36", "37"] }],
   })
   const productId = created.product.id as string
-  await json("PATCH", `${STORE}/productos/${productId}`, {
+  await json("PATCH", `${STORE}/products/${productId}`, {
     rubro: "calzado",
     rubroData: { horma: "Normal", material: "Sintético" },
   })
   // Sofi atiende los chats de verdad mientras dura este recorrido: encender va aparte (ADR 0234).
   const { settings } = await json("GET", `${STORE}/sofi`)
-  await json("PATCH", `${STORE}/sofi/estado`, { enabled: true })
+  await json("PATCH", `${STORE}/sofi/status`, { enabled: true })
   try {
     const carla = await customerWrites("Carla", "¿Destiñe al lavarla?", productId)
     const valeria = await customerWrites("Valeria", "¿Destiñe al lavarla?", productId)
     expect([carla.status, valeria.status]).toEqual(["respondio", "respondio"])
-    const said = await json("GET", `${STORE}/conversaciones/${carla.conversationId}`)
+    const said = await json("GET", `${STORE}/conversations/${carla.conversationId}`)
     const sofi = (said.conversation.messages as { author: string; text: string }[]).at(-1)!
     expect(sofi.text).toContain("No lo tengo confirmado. Le pregunto a la tienda y te escribo")
 
@@ -117,7 +117,7 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
     await expect
       .poll(
         async () => {
-          const view = await json("GET", `${STORE}/conversaciones/${valeria.conversationId}`)
+          const view = await json("GET", `${STORE}/conversations/${valeria.conversationId}`)
           return (view.conversation.messages as { text: string }[]).at(-1)?.text ?? ""
         },
         { timeout: 20_000 },
@@ -131,14 +131,14 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
     await page.goto(BASE)
     await noSideScroll(page)
   } finally {
-    await json("PATCH", `${STORE}/sofi/estado`, { enabled: settings.enabled })
+    await json("PATCH", `${STORE}/sofi/status`, { enabled: settings.enabled })
   }
 })
 
 test("una respuesta a medias en la ficha no se pierde al salir sin avisar", async ({ page }) => {
   await as("rosa")
-  await json("GET", "/api/yo")
-  const created = await json("POST", `${STORE}/productos`, {
+  await json("GET", "/api/me")
+  const created = await json("POST", `${STORE}/products`, {
     name: "Sandalia de corcho",
     category: "Sandalias",
     listPriceCents: 7900,
@@ -146,11 +146,11 @@ test("una respuesta a medias en la ficha no se pierde al salir sin avisar", asyn
   })
   const productId = created.product.id as string
   const { settings } = await json("GET", `${STORE}/sofi`)
-  await json("PATCH", `${STORE}/sofi/estado`, { enabled: true })
+  await json("PATCH", `${STORE}/sofi/status`, { enabled: true })
   try {
     await customerWrites("Carla", "¿Viene en caja?", productId)
   } finally {
-    await json("PATCH", `${STORE}/sofi/estado`, { enabled: settings.enabled })
+    await json("PATCH", `${STORE}/sofi/status`, { enabled: settings.enabled })
   }
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalogo/${productId}`)

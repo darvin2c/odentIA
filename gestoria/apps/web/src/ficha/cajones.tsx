@@ -66,13 +66,13 @@ export function KardexDrawer({ onClose }: { onClose: () => void }) {
     queryKey: key,
     queryFn: () =>
       api<{ stock: number; movements: Movement[] }>(
-        `/api/tiendas/${store.id}/variantes/${variantId}/kardex`,
+        `/api/stores/${store.id}/variants/${variantId}/kardex`,
       ),
     enabled: !!variantId,
   })
   const move = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
-      api(`/api/tiendas/${store.id}/variantes/${variantId}/movimientos`, { method: "POST", body }),
+      api(`/api/stores/${store.id}/variants/${variantId}/movements`, { method: "POST", body }),
   })
   const [kind, setKind] = useState<MovementKind>("entrada")
   const form = useAppForm({

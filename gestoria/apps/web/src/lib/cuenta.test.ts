@@ -68,7 +68,7 @@ describe("la cuenta caída no es «sin sesión»", () => {
 
   it("el servidor de gestorIA recibe un error que se reintenta, no un «entra otra vez»", async () => {
     account(503, { message: "Service Unavailable" })
-    const error = await mod.api("/api/yo").catch((e: unknown) => e)
+    const error = await mod.api("/api/me").catch((e: unknown) => e)
     expect(error).not.toBeInstanceOf(mod.SignedOut)
     expect(error).toBeInstanceOf(mod.ApiError)
     expect((error as InstanceType<typeof mod.ApiError>).code).toBe("ACCOUNT_UNAVAILABLE")

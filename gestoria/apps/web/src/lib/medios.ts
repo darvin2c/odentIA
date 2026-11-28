@@ -46,7 +46,7 @@ export const MEDIA_KEY = (storeId: string, productId: string) => ["medios", stor
 export function useProductMedia(storeId: string, productId: string) {
   return useQuery({
     queryKey: MEDIA_KEY(storeId, productId),
-    queryFn: () => api<ProductMedia>(`/api/tiendas/${storeId}/productos/${productId}/medios`),
+    queryFn: () => api<ProductMedia>(`/api/stores/${storeId}/products/${productId}/media`),
     staleTime: 4 * 60_000,
     refetchInterval: 8 * 60_000,
   })

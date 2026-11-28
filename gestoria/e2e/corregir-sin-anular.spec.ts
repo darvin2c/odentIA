@@ -17,7 +17,7 @@ const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
-const API = `http://127.0.0.1:${API_PORT}/api/tiendas/${STORE_ID}`
+const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -66,31 +66,31 @@ const made: string[] = []
 test.afterAll(async () => {
   await as("rosa")
   for (const id of made)
-    await call("POST", `/pedidos/${id}/anular`, { reason: "Fin del recorrido" })
+    await call("POST", `/orders/${id}/cancel`, { reason: "Fin del recorrido" })
   // Sus medios y su reparto se apagan: los demás recorridos arman los suyos.
   for (const id of [setup.plin, setup.efectivo])
-    await call("PATCH", `/medios-de-pago/${id}`, { isActive: false })
-  await call("PATCH", `/formas-de-entrega/${setup.reparto}`, { isActive: false })
+    await call("PATCH", `/payment-methods/${id}`, { isActive: false })
+  await call("PATCH", `/delivery-methods/${setup.reparto}`, { isActive: false })
 })
 
 test.beforeAll(async () => {
   await as("rosa")
   setup.plin = (
-    await call("POST", "/medios-de-pago", {
+    await call("POST", "/payment-methods", {
       name: "Plin",
       typeCode: "68",
       collection: "comprobante",
     })
   ).method.id
   setup.efectivo = (
-    await call("POST", "/medios-de-pago", {
+    await call("POST", "/payment-methods", {
       name: "Efectivo contra entrega",
       typeCode: "10",
       collection: "al_recibir",
     })
   ).method.id
   setup.reparto = (
-    await call("POST", "/formas-de-entrega", {
+    await call("POST", "/delivery-methods", {
       name: "Reparto por zona",
       type: "DeliveryModeOwnFleet",
       cost: "por_zona",
@@ -102,24 +102,24 @@ test.beforeAll(async () => {
     })
   ).method.id
   const product = (
-    await call("POST", "/productos", {
+    await call("POST", "/products", {
       name: "Sandalia beige",
       listPriceCents: 12900,
       options: [{ name: "Talla", values: ["37", "38"] }],
     })
   ).product.id as string
-  const variants = (await call("GET", `/productos/${product}`)).product.variants as Json[]
+  const variants = (await call("GET", `/products/${product}`)).product.variants as Json[]
   setup.t37 = variants.find((v) => v.optionValues[0] === "37")?.id
   setup.t38 = variants.find((v) => v.optionValues[0] === "38")?.id
   for (const variant of [setup.t37, setup.t38])
-    await call("POST", `/variantes/${variant}/movimientos`, { kind: "entrada", quantity: 3 })
+    await call("POST", `/variants/${variant}/movements`, { kind: "entrada", quantity: 3 })
 })
 
 test("Andrea cambia a la 38 sin anular, pasa a mañana y se deshace su pago", async ({ page }) => {
   await as("rosa")
   // Sandalia 37 a S/ 129 + envío a Surco S/ 10 = S/ 139.
   const order = (
-    await call("POST", "/pedidos", {
+    await call("POST", "/orders", {
       customerName: "Andrea Castillo",
       customerPhone: "+51 987 220 114",
       channel: "whatsapp",
@@ -206,7 +206,7 @@ test("Andrea cambia a la 38 sin anular, pasa a mañana y se deshace su pago", as
 test("Jorge no contestó: «No se entregó» lo vuelve a «Por salir» mañana", async ({ page }) => {
   await as("lucia")
   const order = (
-    await call("POST", "/pedidos", {
+    await call("POST", "/orders", {
       customerName: "Jorge Paredes",
       channel: "whatsapp",
       address: "Jr. Callao 450, Callao",
@@ -217,7 +217,7 @@ test("Jorge no contestó: «No se entregó» lo vuelve a «Por salir» mañana",
     })
   ).order as Json
   made.push(order.id)
-  await call("POST", `/pedidos/${order.id}/salio`, {})
+  await call("POST", `/orders/${order.id}/shipped`, {})
 
   await page.setViewportSize(PHONE)
   await page.goto(`${BASE}/pedidos?pedido=${order.id}`)

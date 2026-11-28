@@ -63,7 +63,7 @@ export function HomePage() {
   const me = useMe()
   const home = useQuery({
     queryKey: HOME_KEY(store.id),
-    queryFn: () => api<StoreHome>(`/api/tiendas/${store.id}/inicio`),
+    queryFn: () => api<StoreHome>(`/api/stores/${store.id}/home`),
     refetchInterval: 60_000,
   })
   const today = home.data?.today ?? storeToday(store.timeZone)
@@ -435,11 +435,11 @@ function AnswerQuestion({
   const answer = useMutation({
     mutationFn: (body: { answer: string; save: boolean; tell: boolean }) =>
       proposal
-        ? api(`/api/tiendas/${store.id}/preguntas/${proposal.id}/guardar`, {
+        ? api(`/api/stores/${store.id}/questions/${proposal.id}/save`, {
             method: "POST",
             body: { answer: body.answer },
           })
-        : api<{ told: number }>(`/api/tiendas/${store.id}/preguntas/respuesta`, {
+        : api<{ told: number }>(`/api/stores/${store.id}/questions/answer`, {
             method: "POST",
             body: { ...body, ids: item.ids },
           }),
@@ -580,7 +580,7 @@ function FirstSteps({ setup }: { setup: NonNullable<StoreHome["setup"]> }) {
   const done = setup.steps.filter((s) => s.state === "hecho")
   const skip = useMutation({
     mutationFn: (step: string) =>
-      api(`/api/tiendas/${store.id}/primeros-pasos/saltar`, { method: "POST", body: { step } }),
+      api(`/api/stores/${store.id}/onboarding/skip`, { method: "POST", body: { step } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) })
       toast.success("Listo: ese paso ya no falta")

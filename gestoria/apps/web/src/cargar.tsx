@@ -146,7 +146,7 @@ export function BulkLoadPage() {
   const canEdit = store.permissions.includes("configuracion")
   const loads = useQuery({
     queryKey: LOADS_KEY(store.id),
-    queryFn: () => api<{ loads: LoadSummary[] }>(`/api/tiendas/${store.id}/cargas`),
+    queryFn: () => api<{ loads: LoadSummary[] }>(`/api/stores/${store.id}/imports`),
     enabled: canEdit,
   })
   const open = loads.data?.loads.find((l) => l.state === "abierta")
@@ -224,7 +224,7 @@ function useUploadPhotos(loadId: string | null) {
         try {
           const blob = await preparePhoto(file)
           await api(
-            `/api/tiendas/${store.id}/cargas/${id}/fotos?archivo=${encodeURIComponent(file.name.slice(0, 200))}&producto=nuevo`,
+            `/api/stores/${store.id}/imports/${id}/photos?archivo=${encodeURIComponent(file.name.slice(0, 200))}&producto=nuevo`,
             { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
           )
         } catch (error) {
@@ -445,7 +445,7 @@ function Start({
 }) {
   const { store } = useStoreContext()
   const openLoad = async () => {
-    const { load } = await api<{ load: { id: string } }>(`/api/tiendas/${store.id}/cargas`, {
+    const { load } = await api<{ load: { id: string } }>(`/api/stores/${store.id}/imports`, {
       method: "POST",
     })
     return load.id
@@ -497,7 +497,7 @@ function useSheet() {
   return useMutation({
     mutationFn: async ({ file, loadId }: { file: File; loadId: string }) => {
       const result = await api<{ added: number; errors: { row: number; message: string }[] }>(
-        `/api/tiendas/${store.id}/cargas/${loadId}/hoja`,
+        `/api/stores/${store.id}/imports/${loadId}/sheet`,
         { method: "POST", raw: { type: file.type || "text/csv", data: file } },
       )
       return { ...result, loadId }
@@ -538,7 +538,7 @@ function LoadView({
   const [discarding, setDiscarding] = useState(false)
   const detail = useQuery({
     queryKey: LOAD_KEY(store.id, loadId),
-    queryFn: () => api<LoadDetail>(`/api/tiendas/${store.id}/cargas/${loadId}`),
+    queryFn: () => api<LoadDetail>(`/api/stores/${store.id}/imports/${loadId}`),
     staleTime: 4 * 60_000,
     refetchInterval: 8 * 60_000,
   })
@@ -548,7 +548,7 @@ function LoadView({
   // Cambia cuando un dato no se pudo guardar: cada campo vuelve a lo guardado.
   const [reset, setReset] = useState(0)
   const refresh = () => queryClient.invalidateQueries({ queryKey: LOAD_KEY(store.id, loadId) })
-  const base = `/api/tiendas/${store.id}/cargas/${loadId}`
+  const base = `/api/stores/${store.id}/imports/${loadId}`
   const ia = useLoadIa(loadId, refresh)
   const iaRef = useRef(ia)
   iaRef.current = ia
@@ -564,7 +564,7 @@ function LoadView({
   })
   const create = useMutation({
     mutationFn: () =>
-      api<{ created: number; errors: { itemId: string; message: string }[] }>(`${base}/crear`, {
+      api<{ created: number; errors: { itemId: string; message: string }[] }>(`${base}/create`, {
         method: "POST",
       }),
     onSuccess: async (result) => {
@@ -626,14 +626,14 @@ function LoadView({
   /** «Mover a…»: a otro producto de la carga, a uno nuevo o sin producto. */
   const moveTo = (photoId: string, target: string | null | "nuevo") =>
     call.mutate({
-      path: `/fotos/${photoId}`,
+      path: `/photos/${photoId}`,
       method: "PATCH",
       body: target === "nuevo" ? { newItem: true } : { itemId: target },
     })
   const save = (itemId: string, body: Record<string, unknown>) => {
     setErrors(({ [itemId]: _, ...rest }) => rest)
     call.mutate(
-      { path: `/productos/${itemId}`, method: "PATCH", body },
+      { path: `/products/${itemId}`, method: "PATCH", body },
       { onError: () => setReset((n) => n + 1) },
     )
   }
@@ -644,7 +644,7 @@ function LoadView({
    */
   const leave = useMutation({
     mutationFn: (item: LoadItem) =>
-      api(`${base}/productos/${item.id}`, { method: "PATCH", body: { state: "quitado" } }),
+      api(`${base}/products/${item.id}`, { method: "PATCH", body: { state: "quitado" } }),
     onSuccess: async (_, item) => {
       await refresh()
       toast.success(`${nameOf(item)} no se va a crear`, {
@@ -940,7 +940,7 @@ function LoadView({
           busy={call.isPending}
           onApply={(set) => {
             call.mutate(
-              { path: "/productos", method: "PATCH", body: { ids: chosen, set } },
+              { path: "/products", method: "PATCH", body: { ids: chosen, set } },
               { onSuccess: () => toast.success(`Listo: se aplicó a ${chosen.length}`) },
             )
           }}
@@ -949,7 +949,7 @@ function LoadView({
               ? () => {
                   const [first, ...rest] = chosen
                   call.mutate(
-                    { path: `/productos/${first}/juntar`, method: "POST", body: { from: rest } },
+                    { path: `/products/${first}/merge`, method: "POST", body: { from: rest } },
                     {
                       onSuccess: () => {
                         setSelection({})

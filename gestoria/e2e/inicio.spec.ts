@@ -54,7 +54,7 @@ async function call(
   form?: FormData,
 ) {
   const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as { token: string }
-  const response = await fetch(`http://127.0.0.1:${API_PORT}/api/tiendas/${storeId}${path}`, {
+  const response = await fetch(`http://127.0.0.1:${API_PORT}/api/stores/${storeId}${path}`, {
     method,
     headers: {
       authorization: `Bearer ${token}`,
@@ -114,7 +114,7 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
   await step("Medios de pago").getByRole("link", { name: "Agregar un medio" }).click()
   await expect(page).toHaveURL(/\/configuracion\/medios-de-pago\?desde=inicio$/)
   const yape = (
-    await call(storeId, "POST", "/medios-de-pago", {
+    await call(storeId, "POST", "/payment-methods", {
       name: "Yape",
       typeCode: "68",
       collection: "comprobante",
@@ -139,16 +139,16 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
   await shot(page, "inicio-primeros-pasos-telefono")
 
   // Con lo que falta guardado y Sofi saltada, la lista se va de Inicio y no vuelve.
-  await call(storeId, "POST", "/formas-de-entrega", {
+  await call(storeId, "POST", "/delivery-methods", {
     name: "Recojo en el taller",
     type: "OnSitePickup",
     cost: "gratis",
   })
   const product = (
-    await call(storeId, "POST", "/productos", { name: "Torta de chocolate", listPriceCents: 6500 })
+    await call(storeId, "POST", "/products", { name: "Torta de chocolate", listPriceCents: 6500 })
   ).product.id as string
-  const variant = (await call(storeId, "GET", `/productos/${product}`)).product.variants[0].id
-  await call(storeId, "POST", `/variantes/${variant}/movimientos`, {
+  const variant = (await call(storeId, "GET", `/products/${product}`)).product.variants[0].id
+  await call(storeId, "POST", `/variants/${variant}/movements`, {
     kind: "entrada",
     quantity: 12,
   })
@@ -158,7 +158,7 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
   await expect(setup).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Te toca" })).toBeVisible()
   // Aunque después se apague el medio de pago, la lista no vuelve.
-  await call(storeId, "PATCH", `/medios-de-pago/${yape}`, { isActive: false })
+  await call(storeId, "PATCH", `/payment-methods/${yape}`, { isActive: false })
   await page.reload()
   await expect(page.getByRole("heading", { name: "Te toca" })).toBeVisible()
   await expect(setup).toHaveCount(0)

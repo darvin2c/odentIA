@@ -121,10 +121,13 @@ function useCorrectFact(customer: CustomerDetail) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: { key: CustomerFactKey; value: string }) =>
-      api<{ profile: CustomerProfile }>(`/api/tiendas/${store.id}/clientes/${customer.id}/datos`, {
-        method: "POST",
-        body,
-      }),
+      api<{ profile: CustomerProfile }>(
+        `/api/stores/${store.id}/customers/${customer.id}/details`,
+        {
+          method: "POST",
+          body,
+        },
+      ),
     onSuccess: ({ profile }) => {
       queryClient.setQueriesData<CustomerDetail>({ queryKey: CUSTOMER_KEY(store.id) }, (old) =>
         old && old.id === customer.id ? { ...old, profile } : old,

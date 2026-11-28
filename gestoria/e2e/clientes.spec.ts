@@ -62,24 +62,24 @@ async function call(method: string, path: string, body?: unknown): Promise<any> 
 
 /** Lo que la tienda necesita para vender y los dos pedidos de Mariela Ríos; da el número que sigue. */
 async function prepare() {
-  await call("GET", "/api/yo")
-  const store = `/api/tiendas/${STORE_ID}`
+  await call("GET", "/api/me")
+  const store = `/api/stores/${STORE_ID}`
   const yape = (
-    await call("POST", `${store}/medios-de-pago`, {
+    await call("POST", `${store}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
       collection: "comprobante",
     })
   ).method.id as string
   const shalom = (
-    await call("POST", `${store}/formas-de-entrega`, {
+    await call("POST", `${store}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
       cost: "fijo",
       priceCents: 1000,
     })
   ).method.id as string
-  const created = await call("POST", `${store}/productos`, {
+  const created = await call("POST", `${store}/products`, {
     name: "Zapatilla urbana",
     listPriceCents: 12900,
     options: [
@@ -87,13 +87,13 @@ async function prepare() {
       { name: "Talla", values: ["38"] },
     ],
   })
-  const variants = (await call("GET", `${store}/productos/${created.product.id}`)).product
+  const variants = (await call("GET", `${store}/products/${created.product.id}`)).product
     .variants as { id: string; optionValues: string[] }[]
   for (const v of variants)
-    await call("POST", `${store}/variantes/${v.id}/movimientos`, { kind: "entrada", quantity: 5 })
+    await call("POST", `${store}/variants/${v.id}/movements`, { kind: "entrada", quantity: 5 })
   const of = (color: string) => variants.find((v) => v.optionValues[0] === color)!.id
   const order = (over: Record<string, unknown>) =>
-    call("POST", `${store}/pedidos`, {
+    call("POST", `${store}/orders`, {
       customerName: "Mariela Ríos",
       address: "Shalom Arequipa, agencia Av. Ejército",
       deliveryMethodId: shalom,

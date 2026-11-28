@@ -211,7 +211,7 @@ export function sectionById(id: ConfigSectionId): ConfigSection {
 
 /*
  * «Lo que falta para vender» (tablero 3): lo que manda el servidor
- * (`GET /api/tiendas/:id/configuracion/resumen`), con lo guardado en cada apartado, y las
+ * (`GET /api/stores/:id/settings/summary`), con lo guardado en cada apartado, y las
  * palabras de la pantalla. Nada se marca a mano.
  */
 

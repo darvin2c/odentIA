@@ -75,7 +75,7 @@ const schema = z.object({
    */
   /**
    * La aplicación de gestorIA en Meta (B2): su id, su clave secreta (firma los avisos de WhatsApp),
-   * lo que Meta repite al suscribir la dirección de los avisos (`/avisos/whatsapp`) y la versión
+   * lo que Meta repite al suscribir la dirección de los avisos (`/webhooks/whatsapp`) y la versión
    * del Graph. Vacías: el WhatsApp de las tiendas no se ofrece; lo demás funciona.
    */
   GESTORIA_META_APP_ID: z.string().trim().default(""),

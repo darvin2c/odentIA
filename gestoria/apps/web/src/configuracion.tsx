@@ -71,7 +71,7 @@ function useConfigOverview(store: MyStore) {
   const home = configSectionOf(CONFIG_HOME_PATH)
   return useQuery({
     queryKey: ["configuracion-resumen", store.id],
-    queryFn: () => api<ConfigOverview>(`/api/tiendas/${store.id}/configuracion/resumen`),
+    queryFn: () => api<ConfigOverview>(`/api/stores/${store.id}/settings/summary`),
     enabled: home !== null && seesSection(store, home),
   })
 }
@@ -523,7 +523,7 @@ function StoreDataForm({ store }: { store: MyStore }) {
     defaultValues: { name: store.name, country: store.country ?? "", timeZone: store.timeZone },
     validators: { onSubmit: storeDataSchema },
     onSubmit: async ({ value }) => {
-      await api(`/api/tiendas/${store.id}/datos`, {
+      await api(`/api/stores/${store.id}/details`, {
         method: "PATCH",
         body: { name: value.name.trim(), country: value.country || null, timeZone: value.timeZone },
       })

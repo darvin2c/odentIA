@@ -219,14 +219,13 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
   const navigate = useNavigate()
   const sellable = useQuery({
     queryKey: ["para-vender", store.id],
-    queryFn: () =>
-      api<{ variants: SellableVariant[] }>(`/api/tiendas/${store.id}/pedidos/para-vender`),
+    queryFn: () => api<{ variants: SellableVariant[] }>(`/api/stores/${store.id}/orders/sellable`),
   })
   const lists = useQuery({
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
       api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
+        `/api/stores/${store.id}/payments-and-delivery`,
       ),
   })
   const deliveries = (lists.data?.deliveries ?? []).filter((d) => d.isActive)
@@ -269,7 +268,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
       tab.current = null
       try {
         const data = await api<{ order: OrderDetail; notice: string }>(
-          `/api/tiendas/${store.id}/pedidos/${order.id}/cambio`,
+          `/api/stores/${store.id}/orders/${order.id}/exchange`,
           {
             method: "POST",
             body: {
@@ -348,7 +347,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
     queryKey: ["cambio", store.id, order.id, debounced],
     queryFn: () =>
       api<{ summary: ExchangeSummary | null; fields: Record<string, string> }>(
-        `/api/tiendas/${store.id}/pedidos/${order.id}/cambio/calcular`,
+        `/api/stores/${store.id}/orders/${order.id}/exchange/quote`,
         { method: "POST", body: JSON.parse(debounced) },
       ),
     enabled: ready && debounced === key,
@@ -800,7 +799,7 @@ function RefundDialog({ order, onClose }: { order: OrderDetail; onClose: () => v
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
       api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
+        `/api/stores/${store.id}/payments-and-delivery`,
       ),
   })
   const methods = (lists.data?.payments ?? []).filter((m) => m.isActive && m.collection !== "link")
@@ -819,7 +818,7 @@ function RefundDialog({ order, onClose }: { order: OrderDetail; onClose: () => v
     },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: "devolucion",
+        path: "return",
         body: {
           amountCents: readMoney(value.amount, cur),
           methodId: value.methodId || proposed || null,

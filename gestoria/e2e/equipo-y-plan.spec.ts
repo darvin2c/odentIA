@@ -138,7 +138,7 @@ test("«Invitar otra vez» una vencida deja abierto el cajón para enviar la nue
   await first.getByRole("button", { name: "Listo" }).click()
 
   // Vencer de verdad toma siete días: la lista dice que venció la que se acaba de crear.
-  await page.route(`**/api/tiendas/${STORE_ID}/equipo`, async (route) => {
+  await page.route(`**/api/stores/${STORE_ID}/team`, async (route) => {
     const response = await route.fetch()
     const body = (await response.json()) as {
       invitations: { id: string; expired: boolean }[]
@@ -162,7 +162,7 @@ test("«Invitar otra vez» una vencida deja abierto el cajón para enviar la nue
     .getAttribute("href")
   expect(newLink).not.toBe(oldLink)
   await share.getByRole("button", { name: "Listo" }).click()
-  await page.unroute(`**/api/tiendas/${STORE_ID}/equipo`)
+  await page.unroute(`**/api/stores/${STORE_ID}/team`)
 })
 
 test("Rosa suma a Kevin con su pago por entrega, lo cambia y lo saca", async ({ page }) => {
