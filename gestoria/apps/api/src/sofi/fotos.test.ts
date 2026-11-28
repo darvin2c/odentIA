@@ -1,5 +1,6 @@
+import sharp from "sharp"
 import { describe, expect, it } from "vitest"
-import { imageSize, jevFormatOf, noteOf, optionText } from "./fotos.js"
+import { forJev, imageSize, jevFormatOf, noteOf, optionText } from "./fotos.js"
 import { jevClient } from "./jev.js"
 
 const jpegOf = (width: number, height: number) =>
@@ -136,5 +137,22 @@ describe("el adaptador de Jev", () => {
     })
     expect((await busy.choose(input)).choice).toBe("ninguno")
     expect(calls).toBe(2)
+  })
+})
+
+describe("la foto de WhatsApp, como Jev la puede mirar", () => {
+  const photo = (width: number, height: number, as: "jpeg" | "webp") =>
+    sharp({ create: { width, height, channels: 3, background: "#ffffff" } })
+      [as]()
+      .toBuffer()
+  it("una grande o en WebP se achica a JPEG de 1568 px; una chica no se agranda", async () => {
+    const big = await forJev("image/jpeg", await photo(4000, 3000, "jpeg"))
+    expect(big?.format).toBe("jpg")
+    expect(imageSize(big!.bytes)).toEqual({ width: 1568, height: 1176 })
+    const webp = await forJev("image/webp", await photo(1200, 900, "webp"))
+    expect(webp?.format).toBe("jpg")
+    expect(imageSize(webp!.bytes)).toEqual({ width: 1200, height: 900 })
+    expect(await forJev("image/jpeg", await photo(200, 600, "jpeg"))).toBeNull()
+    expect(await forJev("image/jpeg", Buffer.from("no es una imagen"))).toBeNull()
   })
 })

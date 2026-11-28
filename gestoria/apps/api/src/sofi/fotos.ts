@@ -22,6 +22,7 @@ import {
   product,
 } from "@gestoria/db"
 import { and, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
+import sharp from "sharp"
 import type { ReceiptReader } from "../captura.js"
 import { JEV_MAX_SIDE, JEV_MIN_SIDE, type JevClient } from "./jev.js"
 
@@ -69,6 +70,39 @@ export function jevFormatOf(type: string, bytes: Uint8Array): "png" | "jpg" | nu
   if (!size) return null
   const fits = (side: number) => side >= JEV_MIN_SIDE && side <= JEV_MAX_SIDE
   return fits(size.width) && fits(size.height) ? format : null
+}
+
+/**
+ * La foto como Jev la puede mirar. Las fotos de WhatsApp suelen pasar de 1568 px o llegar en WebP:
+ * se achican y se pasan a JPEG en el servidor (con `sharp`, el mismo de la API de las clínicas),
+ * sin cambiar la que se guardó. Una foto de menos de 280 px por lado no se agranda: no se mira.
+ */
+export async function forJev(
+  type: string,
+  bytes: Uint8Array,
+): Promise<{ format: "png" | "jpg"; bytes: Uint8Array } | null> {
+  const format = jevFormatOf(type, bytes)
+  if (format) return { format, bytes }
+  try {
+    const image = sharp(bytes, { limitInputPixels: 40_000_000 }).rotate()
+    const meta = await image.metadata()
+    const width = meta.autoOrient?.width ?? meta.width
+    const height = meta.autoOrient?.height ?? meta.height
+    if (!width || !height || Math.min(width, height) < JEV_MIN_SIDE) return null
+    const scale = Math.min(1, JEV_MAX_SIDE / Math.max(width, height))
+    if (Math.min(width, height) * scale < JEV_MIN_SIDE) return null
+    const out = await image
+      .resize({
+        width: Math.floor(width * scale),
+        height: Math.floor(height * scale),
+        fit: "inside",
+      })
+      .jpeg({ quality: 85 })
+      .toBuffer()
+    return jevFormatOf("image/jpeg", out) ? { format: "jpg", bytes: out } : null
+  } catch {
+    return null
+  }
 }
 
 /** Lo que se le da a Jev de cada producto: su nombre, su categoría y sus colores. */
@@ -165,11 +199,14 @@ export async function lookAtPhotos(
         )
       }
     }
-    const format = jevFormatOf(photo.contentType, photo.data)
-    if (kind !== "pago" && deps.jev && format && products.length > 0) {
+    const seen =
+      kind !== "pago" && deps.jev && products.length > 0
+        ? await forJev(photo.contentType, photo.data)
+        : null
+    if (kind !== "pago" && deps.jev && seen && products.length > 0) {
       try {
         const chosen = await deps.jev.choose({
-          image: { format, bytes: photo.data },
+          image: seen,
           instructions:
             "¿Cuál producto de la tienda es el que se ve en `foto`? La manda una clienta por chat porque quiere comprarlo.",
           options,

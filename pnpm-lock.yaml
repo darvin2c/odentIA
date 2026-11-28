@@ -918,6 +918,9 @@ importers:
       jose:
         specifier: 6.2.12
         version: 6.2.12
+      sharp:
+        specifier: 0.34.4
+        version: 0.34.4
       tsx:
         specifier: 4.23.13
         version: 4.23.13
