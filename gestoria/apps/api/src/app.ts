@@ -58,6 +58,7 @@ import {
   recordRefund,
   refundInput,
 } from "./cambios.js"
+import { receiptReaderOf } from "./captura.js"
 import {
   addPhoto,
   catalog,
@@ -227,12 +228,14 @@ import {
   agentStateInput,
   conversationView,
   customerMessageInput,
+  customerPhoto,
   newTestConversation,
   returnToSofi,
   saveAgentSettings,
   setAgentEnabled,
   writeAsCustomer,
 } from "./sofi/conversaciones.js"
+import type { JevClient } from "./sofi/jev.js"
 import type { ChatModel } from "./sofi/modelo.js"
 import { reportPeriod, storeReport } from "./sofi/reportes.js"
 import {
@@ -293,6 +296,8 @@ export interface AppDeps {
   link?: LinkDeps
   /** El modelo de Sofi (B5); null o sin él, Sofi no responde y la pantalla lo dice. */
   model?: ChatModel | null
+  /** Jev, para «¿Tienen esto?» (la foto de la clienta); sin él, la foto no se reconoce. */
+  jev?: JevClient | null
   /** El acuerdo con la administración (B7); sin secreto, no se envía ni se pregunta. */
   contract?: ContractConfig
   /** La clave pública VAPID de los avisos al celular (tablero 15); sin ella no se ofrecen. */
@@ -363,7 +368,18 @@ export function createApp(deps: AppDeps) {
     fetch,
   }
   // Sofi (B5): la misma para «Probar a Sofi» y para lo que llega por WhatsApp.
-  const sofi = { appDb: deps.appDb, lockDb: deps.ownerDb, model: deps.model ?? null, link }
+  // La foto de la clienta la miran el lector de capturas (el mismo modelo) y Jev (`sofi/fotos.ts`).
+  const model = deps.model ?? null
+  const sofi = {
+    appDb: deps.appDb,
+    lockDb: deps.ownerDb,
+    model,
+    link,
+    photos: {
+      reader: model && model.name !== "fake" ? receiptReaderOf(model) : null,
+      jev: deps.jev ?? null,
+    },
+  }
   const app = new Hono<Env>()
   const contract: ContractConfig = deps.contract ?? { url: deps.account.url, secret: "" }
 
@@ -1285,8 +1301,32 @@ export function createApp(deps: AppDeps) {
     })
   })
   const testsBy = new Map<string, { since: number; count: number }>()
+  app.get("/api/tiendas/:id/conversaciones/:conversationId/fotos/:messageId", async (c) => {
+    const { id, conversationId, messageId } = c.req.param()
+    const photo = await customerPhoto(deps.appDb, c.get("person"), id, conversationId, messageId)
+    return new Response(new Uint8Array(photo.data), {
+      headers: {
+        "content-type": photo.contentType,
+        "cache-control": "private, max-age=3600",
+        "x-content-type-options": "nosniff",
+      },
+    })
+  })
   app.post("/api/tiendas/:id/conversaciones/:conversationId/cliente", async (c) => {
-    const input = await bodyOf(c, customerMessageInput)
+    // Con foto llega como formulario (`texto` y `foto`); sin foto, como siempre.
+    let input: { text: string }
+    let photo: Uint8Array | null = null
+    if ((c.req.header("content-type") ?? "").startsWith("multipart/form-data")) {
+      let form: FormData
+      try {
+        form = await c.req.formData()
+      } catch {
+        throw new StoreError(400, "VALIDATION_ERROR", "El mensaje no se pudo leer")
+      }
+      input = customerMessageInput.parse({ text: String(form.get("text") ?? "") })
+      const file = form.get("foto")
+      if (file instanceof File && file.size > 0) photo = new Uint8Array(await file.arrayBuffer())
+    } else input = await bodyOf(c, customerMessageInput)
     const { id, conversationId } = c.req.param()
     // Primero el permiso: quien no prueba a Sofi (Configuración) no gasta el cupo de la tienda.
     await inStore(deps.appDb, c.get("person"), id, "configuracion", async () => {})
@@ -1300,7 +1340,7 @@ export function createApp(deps: AppDeps) {
         "Muchos mensajes de prueba seguidos. Espera unos minutos y sigue.",
       )
     if (testsBy.size > 10_000) testsBy.clear()
-    return c.json(await writeAsCustomer(sofi, c.get("person"), id, conversationId, input))
+    return c.json(await writeAsCustomer(sofi, c.get("person"), id, conversationId, input, photo))
   })
   app.post("/api/tiendas/:id/conversaciones/:conversationId/devolver", async (c) => {
     const { id, conversationId } = c.req.param()

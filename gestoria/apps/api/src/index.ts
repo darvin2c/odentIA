@@ -12,6 +12,7 @@ import { defaultLinkAdapters } from "./link-de-pago.js"
 import { checkKeyLinks, renewPaymentLinks } from "./pasarela.js"
 import { readSecretsKey } from "./secretos.js"
 import { runArgos } from "./sofi/argos.js"
+import { jevFromEnv } from "./sofi/jev.js"
 import { modelFromEnv } from "./sofi/modelo.js"
 import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
@@ -75,6 +76,11 @@ if (!metaApp || !whatsapp.secretsKey)
   console.warn(
     "gestoria-api: sin GESTORIA_META_APP_ID, _APP_SECRET y GESTORIA_SECRETS_KEY no se conecta el WhatsApp de las tiendas.",
   )
+// Jev (la versión fija de las clínicas): «¿Tienen esto?» con la foto de la clienta. Sin su clave,
+// la foto no se reconoce y Sofi pregunta qué busca.
+const jev = jevFromEnv(env)
+if (!jev)
+  console.warn("gestoria-api: sin GESTORIA_JEV_API_KEY Sofi no reconoce productos en fotos.")
 const app = createApp({
   appDb,
   ownerDb,
@@ -82,6 +88,7 @@ const app = createApp({
   webURL: env.GESTORIA_WEB_URL,
   link,
   model,
+  jev,
   contract,
   vapidPublicKey: env.GESTORIA_VAPID_PUBLIC_KEY,
   whatsapp,

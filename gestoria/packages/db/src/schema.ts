@@ -2530,6 +2530,44 @@ export const conversationPhoto = pgTable(
       foreignColumns: [conversationMessage.storeId, conversationMessage.id],
     }).onDelete("cascade"),
     uniqueIndex("conversation_photo_message_uidx").on(table.messageId),
+    unique("conversation_photo_store_id_key").on(table.storeId, table.id),
+  ],
+)
+
+/**
+ * Lo que se vio en la foto de la clienta («¿Tienen esto?», mesa «Imágenes en gestorIA»): una sola
+ * fuente dice si es la captura de un pago (el lector de capturas, `captura.ts`); si no, Jev elige
+ * el producto de la tienda que más se parece, o ninguno. Una por foto, solo se agrega y la escribe
+ * el sistema. Con esto el código arma la nota a Sofi: nunca un texto que venga de la foto.
+ */
+export const PHOTO_LOOK_KINDS = ["pago", "producto", "ninguno", "no_se_pudo"] as const
+export type PhotoLookKind = (typeof PHOTO_LOOK_KINDS)[number]
+
+export const conversationPhotoLook = pgTable(
+  "conversation_photo_look",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    photoId: uuid("photo_id").notNull(),
+    kind: text("kind").$type<PhotoLookKind>().notNull(),
+    /** El producto que se parece (solo con «producto»); si después se borra, la nota no lo nombra. */
+    productId: uuid("product_id"),
+    /** Los modelos que la miraron, como en cada respuesta de Sofi. */
+    model: text("model"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("conversation_photo_look_kind_check", inList("kind", PHOTO_LOOK_KINDS)),
+    check(
+      "conversation_photo_look_product_check",
+      sql`(${table.kind} = 'producto') = (${table.productId} is not null)`,
+    ),
+    foreignKey({
+      name: "conversation_photo_look_photo_fkey",
+      columns: [table.storeId, table.photoId],
+      foreignColumns: [conversationPhoto.storeId, conversationPhoto.id],
+    }).onDelete("cascade"),
+    uniqueIndex("conversation_photo_look_photo_uidx").on(table.photoId),
   ],
 )
 

@@ -3,16 +3,19 @@ import {
   argosActionSetting,
   conversation,
   conversationMessage,
+  conversationPhoto,
   customerConsent,
   type Db,
+  MAX_PHOTO_BYTES,
   saleOrder,
   storeAgent,
   storeEvent,
 } from "@gestoria/db"
-import { and, asc, desc, eq, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { agentStopIn } from "../acuerdo.js"
 import { agentName } from "../agente.js"
+import { imageType } from "../catalogo.js"
 import type { Person } from "../cuenta.js"
 import { storeClockIn } from "../hora.js"
 import { pad } from "../pedidos.js"
@@ -69,8 +72,12 @@ export const agentSettingsInput = optionsInput
 export const agentStateInput = z.object({ enabled: z.boolean() })
 
 export const customerMessageInput = z.object({
-  text: z.string().trim().min(1, "Escribe el mensaje").max(1000, "Máximo 1000 caracteres"),
+  // Con una foto, el texto puede ir vacío («¿tienen esto?» es la foto).
+  text: z.string().trim().max(1000, "Máximo 1000 caracteres").default(""),
 })
+
+/** Lo que dice el mensaje de una foto sin texto, como en WhatsApp. */
+export const PHOTO_ONLY_TEXT = "(Mandó una foto)"
 
 const DEFAULTS = {
   ...DEFAULT_CHOICES,
@@ -264,6 +271,7 @@ const TOOL_WORDS: Record<string, string> = {
   armar_pedido: "Anotó el pedido",
   link_de_pago: "Pidió el link de pago",
   anotar_pago: "Anotó la captura",
+  mostrar_foto: "Mandó la foto del producto",
   ver_envio: "Miró el envío al distrito",
   ver_pedidos: "Miró los pedidos",
   avisar_cuando_vuelva: "Quedó en avisar cuando vuelva",
@@ -323,6 +331,16 @@ export function whyOf(detail: Record<string, unknown>): string[] {
  * Lo que hizo Sofi para responder, en palabras del equipo (la marca «Agente» del tablero 8). Lo
  * que costó el modelo es una cifra de Reportes: va solo a quien los ve (`reportes.ver`).
  */
+/** Las fotos de productos que Sofi mandó con su respuesta (`mostrar_foto`). */
+function photosOf(detail: Record<string, unknown>): { productId: string; photoId: string }[] {
+  if (!Array.isArray(detail.fotos)) return []
+  return (detail.fotos as { producto_id?: unknown; foto_id?: unknown }[]).flatMap((f) =>
+    typeof f.producto_id === "string" && typeof f.foto_id === "string"
+      ? [{ productId: f.producto_id, photoId: f.foto_id }]
+      : [],
+  )
+}
+
 function basisOf(detail: Record<string, unknown>, seesCost: boolean) {
   const tools = Array.isArray(detail.tools)
     ? (detail.tools as { name: string; ok: boolean }[]).map(
@@ -390,6 +408,25 @@ async function viewIn(tx: Db, storeId: string, conversationId: string, role: Sto
     .orderBy(asc(customerConsent.createdAt))
   // La campaña por la que Sofi le escribe: la línea de arriba del chat.
   const brief = await briefLineIn(tx, storeId, conversationId)
+  // Qué mensajes de la clienta traen foto (la foto se pide aparte).
+  const withPhoto = new Set(
+    messages.length
+      ? (
+          await tx
+            .select({ messageId: conversationPhoto.messageId })
+            .from(conversationPhoto)
+            .where(
+              and(
+                eq(conversationPhoto.storeId, storeId),
+                inArray(
+                  conversationPhoto.messageId,
+                  messages.filter((m) => m.author === "cliente").map((m) => m.id),
+                ),
+              ),
+            )
+        ).map((r) => r.messageId)
+      : [],
+  )
   const cost = messages.reduce(
     (sum, m) => sum + (typeof m.detail.costo === "number" ? m.detail.costo : 0),
     0,
@@ -411,7 +448,10 @@ async function viewIn(tx: Db, storeId: string, conversationId: string, role: Sto
       needsTemplate: m.needsTemplate,
       followUp: m.followUp,
       byArgos: agentName(m.actorUserId) === "Argos",
-      ...(m.author === "sofi" ? { basis: basisOf(m.detail, seesCost) } : {}),
+      ...(m.author === "cliente" ? { hasPhoto: withPhoto.has(m.id) } : {}),
+      ...(m.author === "sofi"
+        ? { basis: basisOf(m.detail, seesCost), photos: photosOf(m.detail) }
+        : {}),
     })),
     orders: orders.map((o) => ({
       ...o,
@@ -448,8 +488,14 @@ export async function writeAsCustomer(
   storeId: string,
   conversationId: string,
   input: z.infer<typeof customerMessageInput>,
+  /** La foto que manda «la clienta» de la prueba (JPG, PNG o WebP, ya achicada). */
+  photo: Uint8Array | null = null,
 ): Promise<{ conversation: Awaited<ReturnType<typeof viewIn>>; result: AnswerResult }> {
-  await inStore(sofi.appDb, person, storeId, "configuracion", async (tx) => {
+  const type = photo ? imageType(photo) : null
+  if (photo && (!type || photo.length > MAX_PHOTO_BYTES))
+    throw new StoreError(400, "PHOTO_TYPE", "Manda la foto en JPG, PNG o WebP, de hasta 1,5 MB")
+  if (!input.text && !photo) throw new StoreError(400, "VALIDATION_ERROR", "Escribe el mensaje")
+  const messageId = await inStore(sofi.appDb, person, storeId, "configuracion", async (tx) => {
     if (!z.uuid().safeParse(conversationId).success)
       throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
     const [conv] = await tx
@@ -460,23 +506,66 @@ export async function writeAsCustomer(
     if (!conv) throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
     if (conv.channel !== "prueba")
       throw new StoreError(409, "NOT_A_TEST", "Solo se escribe como cliente en una prueba")
-    await tx.insert(conversationMessage).values({
-      storeId,
-      conversationId,
-      author: "cliente",
-      text: input.text,
-      actorUserId: person.userId,
-    })
+    const [saved] = await tx
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId,
+        author: "cliente",
+        text: input.text || PHOTO_ONLY_TEXT,
+        actorUserId: person.userId,
+      })
+      .returning({ id: conversationMessage.id })
     await tx
       .update(conversation)
       .set({ lastCustomerAt: sql`now()`, updatedAt: sql`now()` })
       .where(eq(conversation.id, conversationId))
+    return saved!.id
   })
+  // La foto la guarda el sistema, como la que llega por WhatsApp (la aplicación solo la lee).
+  if (photo && type)
+    await sofi.lockDb
+      .insert(conversationPhoto)
+      .values({ storeId, messageId, contentType: type, data: Buffer.from(photo) })
   const result = await answer(sofi, storeId, conversationId)
   return {
     conversation: await conversationView(sofi.appDb, person, storeId, conversationId),
     result,
   }
+}
+
+/** La foto que mandó la clienta con un mensaje (la de una prueba, solo quien prueba a Sofi). */
+export async function customerPhoto(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  conversationId: string,
+  messageId: string,
+) {
+  if (!z.uuid().safeParse(conversationId).success || !z.uuid().safeParse(messageId).success)
+    throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
+  return inStore(appDb, person, storeId, "ventas.atender", async (tx, role) => {
+    const [row] = await tx
+      .select({
+        channel: conversation.channel,
+        contentType: conversationPhoto.contentType,
+        data: conversationPhoto.data,
+      })
+      .from(conversationPhoto)
+      .innerJoin(conversationMessage, eq(conversationMessage.id, conversationPhoto.messageId))
+      .innerJoin(conversation, eq(conversation.id, conversationMessage.conversationId))
+      .where(
+        and(
+          eq(conversationPhoto.storeId, storeId),
+          eq(conversationPhoto.messageId, messageId),
+          eq(conversationMessage.conversationId, conversationId),
+        ),
+      )
+    if (!row) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
+    if (row.channel === "prueba" && !can(role, "configuracion"))
+      throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
+    return { contentType: row.contentType, data: row.data }
+  })
 }
 
 /** «Devolver a Sofi»: la conversación que esperaba a una persona vuelve a ella. */

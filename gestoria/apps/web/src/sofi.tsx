@@ -26,6 +26,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
   Check,
+  ImagePlus,
   Lightbulb,
   MessageCircle,
   MessageSquarePlus,
@@ -35,6 +36,7 @@ import {
   Plus,
   SendHorizontal,
   Trash2,
+  X,
 } from "lucide-react"
 import {
   createContext,
@@ -65,6 +67,7 @@ import {
 } from "./lib/sofi"
 import { money, moneyInput, readMoney } from "./lib/tienda"
 import { BriefBar, ConsentNoteLine } from "./perfil"
+import { Photo, shrinkPhoto } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -1318,7 +1321,7 @@ function GapForm({ gap, onClose }: { gap: Gap; onClose: () => void }) {
 /* ------------------------------------------------------------------- probar a Sofi */
 
 const messageSchema = z.object({
-  text: z.string().trim().min(1, "Escribe el mensaje, como cliente."),
+  text: z.string().trim(),
 })
 
 /** Lo que se suele probar: llena el mensaje, no lo envía. */
@@ -1352,15 +1355,27 @@ function TestChat({ overview }: { overview: SofiOverview }) {
     },
   })
   const [pendingText, setPendingText] = useState<string | null>(null)
+  // La foto que manda «la clienta» («¿Tienen esto?»): JPG de hasta 1568 px, lo que mira Jev.
+  const [photo, setPhoto] = useState<File | null>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
   const send = useMutation({
-    mutationFn: async (message: string) => {
+    mutationFn: async (sent: { text: string; photo: File | null }) => {
       const id = conversationId ?? (await start.mutateAsync()).id
-      return api<{ conversation: ConversationView; result: { status: AnswerStatus } }>(
-        `/api/tiendas/${store.id}/conversaciones/${id}/cliente`,
-        { method: "POST", body: { text: message } },
-      )
+      const path = `/api/tiendas/${store.id}/conversaciones/${id}/cliente`
+      if (!sent.photo)
+        return api<{ conversation: ConversationView; result: { status: AnswerStatus } }>(path, {
+          method: "POST",
+          body: { text: sent.text },
+        })
+      const form = new FormData()
+      form.set("text", sent.text)
+      form.set("foto", await shrinkPhoto(sent.photo, { max: 1568, jpeg: true }), "foto.jpg")
+      return api<{ conversation: ConversationView; result: { status: AnswerStatus } }>(path, {
+        method: "POST",
+        form,
+      })
     },
-    onMutate: (message) => setPendingText(message),
+    onMutate: (sent) => setPendingText(sent.text || "(Mandó una foto)"),
     onSuccess: (data) => {
       queryClient.setQueryData(["conversacion", store.id, data.conversation.id], data.conversation)
       if (data.result.status === "sin_modelo")
@@ -1390,8 +1405,11 @@ function TestChat({ overview }: { overview: SofiOverview }) {
     validators: { onSubmit: messageSchema },
     onSubmit: async ({ value, formApi }) => {
       if (disabled) return
-      await send.mutateAsync(value.text.trim())
+      const text = value.text.trim()
+      if (!text && !photo) throw new Error("Escribe el mensaje o manda una foto, como cliente.")
+      await send.mutateAsync({ text, photo })
       formApi.reset()
+      setPhoto(null)
     },
   })
   const { onSubmit, error: sendError } = useFormSurface(form)
@@ -1465,6 +1483,7 @@ function TestChat({ overview }: { overview: SofiOverview }) {
                 key={item.message.id}
                 message={item.message}
                 campaign={item.message.id === campaignMessage ? (view.brief?.title ?? null) : null}
+                conversationId={view.id}
               />
             ),
           )
@@ -1535,7 +1554,43 @@ function TestChat({ overview }: { overview: SofiOverview }) {
           </button>
         ))}
       </fieldset>
+      {photo ? (
+        <p className="flex items-center gap-2 text-sm">
+          <ImagePlus className="size-4 text-muted-foreground" aria-hidden />
+          <span className="min-w-0 truncate">Foto: {photo.name}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Quitar la foto"
+            onClick={() => setPhoto(null)}
+          >
+            <X aria-hidden />
+          </Button>
+        </p>
+      ) : null}
       <form noValidate onSubmit={onSubmit} className="flex items-end gap-2">
+        <input
+          ref={photoInput}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(event) => {
+            setPhoto(event.target.files?.[0] ?? null)
+            event.target.value = ""
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          aria-label="Mandar una foto, como cliente"
+          disabled={!overview.modelReady || view?.handler === "persona"}
+          onClick={() => photoInput.current?.click()}
+        >
+          <ImagePlus aria-hidden />
+        </Button>
         <form.AppField name="text">
           {(field) => (
             <field.TextareaField
@@ -1566,14 +1621,54 @@ function TestChat({ overview }: { overview: SofiOverview }) {
   )
 }
 
+/** La foto que mandó la clienta con su mensaje. */
+function CustomerPhoto({
+  conversationId,
+  messageId,
+}: {
+  conversationId: string
+  messageId: string
+}) {
+  const { store } = useStoreContext()
+  const blob = useQuery({
+    queryKey: ["foto-clienta", store.id, messageId],
+    queryFn: () =>
+      api<Blob>(`/api/tiendas/${store.id}/conversaciones/${conversationId}/fotos/${messageId}`, {
+        as: "blob",
+      }),
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!blob.data) return
+    const next = URL.createObjectURL(blob.data)
+    setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [blob.data])
+  if (blob.isError) return <p className="text-xs text-muted-foreground">No se pudo abrir la foto</p>
+  return url ? (
+    <img
+      src={url}
+      alt="Foto que mandó la clienta"
+      className="max-h-48 max-w-[70%] rounded-lg border object-contain"
+    />
+  ) : (
+    <span className="block h-24 w-32 animate-pulse rounded-lg bg-muted" />
+  )
+}
+
 function Bubble({
   message,
   campaign = null,
+  conversationId = null,
 }: {
   message: ConversationMessage
   /** El primer mensaje de una campaña: «Sofi · campaña «…»». */
   campaign?: string | null
+  /** La conversación, para pedir la foto de la clienta. */
+  conversationId?: string | null
 }) {
+  const { store } = useStoreContext()
   const mine = message.author === "cliente"
   const note = campaign ? campaignMessageNote(message) : null
   const basis = message.basis
@@ -1609,6 +1704,22 @@ function Bubble({
       >
         {message.text}
       </p>
+      {mine && message.hasPhoto && conversationId ? (
+        <CustomerPhoto conversationId={conversationId} messageId={message.id} />
+      ) : null}
+      {message.photos?.length ? (
+        <div className="flex max-w-[90%] flex-wrap gap-2">
+          {message.photos.map((p) => (
+            <Photo
+              key={p.photoId}
+              storeId={store.id}
+              photoId={p.photoId}
+              alt="Foto del producto que mandó Sofi"
+              className="size-32 rounded-lg border object-cover"
+            />
+          ))}
+        </div>
+      ) : null}
       {note ? <p className="max-w-[85%] text-xs text-muted-foreground">{note}</p> : null}
       {basis && (basis.tools.length > 0 || why.length > 0) ? (
         <div className="max-w-[90%] rounded-lg border border-dashed bg-card/60 px-2.5 py-1.5 text-xs text-muted-foreground">

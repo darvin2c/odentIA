@@ -414,6 +414,20 @@
       "when": 1795879168968,
       "tag": "0074_reglas_whatsapp_de_la_tienda",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1795880317913,
+      "tag": "0075_lo_que_se_vio_en_la_foto",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1795880319323,
+      "tag": "0076_reglas_lo_que_se_vio_en_la_foto",
+      "breakpoints": true
     }
   ]
 }

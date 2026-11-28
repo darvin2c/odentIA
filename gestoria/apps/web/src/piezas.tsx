@@ -71,11 +71,15 @@ export function Photo({
  * Achica una foto antes de subirla (hasta 1600 px por lado, WebP o, si el navegador no lo
  * escribe, JPEG): llega más rápido y pesa menos de lo que acepta el servidor.
  */
-export async function shrinkPhoto(file: File): Promise<Blob> {
+export async function shrinkPhoto(
+  file: File,
+  /** El lado más largo y el formato: Jev mira hasta 1568 px y solo JPG o PNG. */
+  options: { max?: number; jpeg?: boolean } = {},
+): Promise<Blob> {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error("No se pudo abrir esa imagen. Prueba con una foto en JPG, PNG o WebP.")
   })
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
+  const scale = Math.min(1, (options.max ?? 1600) / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement("canvas")
   canvas.width = Math.round(bitmap.width * scale)
   canvas.height = Math.round(bitmap.height * scale)
@@ -83,7 +87,7 @@ export async function shrinkPhoto(file: File): Promise<Blob> {
   bitmap.close()
   const encode = (type: string) =>
     new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.85))
-  const webp = await encode("image/webp")
+  const webp = options.jpeg ? null : await encode("image/webp")
   const blob = webp?.type === "image/webp" ? webp : await encode("image/jpeg")
   if (!blob) throw new Error("No se pudo preparar la foto. Prueba con otra.")
   return blob

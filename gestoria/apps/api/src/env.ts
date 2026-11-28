@@ -61,6 +61,14 @@ const schema = z.object({
   /** Solo si no es la API pública de OpenAI. */
   GESTORIA_OPENAI_BASE_URL: z.string().trim().default(""),
   /**
+   * Jev (TypeSafe AI) para «¿Tienen esto?»: clave propia de gestorIA, la misma versión fija que las
+   * clínicas (`jev-1.13.0`) y su dirección solo si no es la pública. Sin clave, las fotos de la
+   * clienta no se reconocen.
+   */
+  GESTORIA_JEV_API_KEY: z.string().trim().default(""),
+  GESTORIA_JEV_BASE_URL: z.string().trim().default(""),
+  GESTORIA_JEV_MODEL: z.string().trim().default("jev-1.13.0"),
+  /**
    * Los avisos al celular (push web, RFC 8292): el par de claves VAPID de gestorIA, propio (no el
    * de las clínicas), y a quién escribir si un servicio de push tiene un problema (`mailto:` o
    * `https:`). Vacías: los avisos al celular no se ofrecen y no se envía nada.
