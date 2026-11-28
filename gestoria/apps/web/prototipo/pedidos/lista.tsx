@@ -1,0 +1,478 @@
+import { Button, cn, useIsMobile } from "@odentia/ui"
+import {
+  DataTable,
+  FilterBar,
+  type FilterDef,
+  ListSearchScope,
+  PageHeader,
+  PageShell,
+  useListSearch,
+  useScopedListSearch,
+  ViewTabs,
+} from "@odentia/ui-patterns"
+import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import {
+  CalendarDays,
+  Megaphone,
+  Plus,
+  Route,
+  ScrollText,
+  Sparkles,
+  Store,
+  UserRound,
+  Workflow,
+} from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+import { foto } from "../datos"
+import { ir, useRuta } from "../ruta"
+import { Anotar } from "./acciones"
+import { abrirCajon } from "./cajon"
+import { filtrosComunes, pasaFiltros } from "./filtros"
+import { EtapaBadge, TeTocaPanel } from "./tarjeta"
+import { LoQueAprende } from "./vuelta-ui"
+import {
+  CANAL,
+  cuentas,
+  entregaTexto,
+  money,
+  ORIGEN_LABEL,
+  type Paso,
+  type Pedido,
+  teToca,
+  tocaDe,
+  usePedidos,
+} from "./modelo"
+import { ConRouter } from "./router"
+
+type Vista =
+  | "abiertos"
+  | "por_cobrar"
+  | "por_preparar"
+  | "en_camino"
+  | "entregados"
+  | "anulados"
+  | "vueltas"
+  | "todos"
+const VISTAS: Record<Vista, { label: string; pasos: Paso[] | null }> = {
+  abiertos: {
+    label: "Abiertos",
+    pasos: ["por_pagar", "por_confirmar", "pagado", "preparando", "por_salir", "en_camino"],
+  },
+  por_cobrar: { label: "Por cobrar", pasos: ["por_pagar", "por_confirmar"] },
+  por_preparar: { label: "Por preparar", pasos: ["pagado", "preparando", "por_salir"] },
+  en_camino: { label: "En camino", pasos: ["en_camino"] },
+  entregados: { label: "Entregados", pasos: ["entregado"] },
+  anulados: { label: "Anulados", pasos: ["anulado"] },
+  vueltas: { label: "Cambios y devoluciones", pasos: null },
+  todos: { label: "Todos", pasos: null },
+}
+
+const diaDe = (p: Pedido) =>
+  p.entrega.dia === "Hoy"
+    ? "hoy"
+    : p.entrega.dia === "Vie 28"
+      ? "manana"
+      : p.entrega.dia
+        ? "antes"
+        : "sin"
+
+function Foto({ p }: { p: Pedido }) {
+  return p.lineas[0]?.foto ? (
+    <img
+      src={foto(p.lineas[0].foto)}
+      alt=""
+      className="size-12 shrink-0 rounded-lg bg-muted object-cover"
+    />
+  ) : (
+    <span className="size-12 shrink-0 rounded-lg bg-muted" />
+  )
+}
+
+/** El botón de lo que toca en una fila: abre el cajón del pedido, no la página. */
+function BotonToca({ p, fila }: { p: Pedido; fila?: boolean }) {
+  const t = tocaDe(p)!
+  return (
+    <span
+      className={cn(
+        "flex items-center gap-2",
+        fila && "mt-1 -mx-1 rounded-lg bg-warning-soft/60 px-2 py-1.5 text-xs font-normal",
+      )}
+    >
+      {fila ? <span className="min-w-0 flex-1 leading-snug">{t.texto}</span> : null}
+      <Button
+        size={fila ? "default" : "sm"}
+        className={cn("shrink-0 whitespace-nowrap", fila && "h-11")}
+        onClick={(ev) => {
+          ev.stopPropagation()
+          abrirCajon(p.id)
+        }}
+      >
+        {t.boton}
+      </Button>
+    </span>
+  )
+}
+
+function Cobro({ p }: { p: Pedido }) {
+  const k = cuentas(p)
+  if (p.paso === "anulado") return <span className="text-muted-foreground">—</span>
+  if (k.alRecibir && !k.confirmado)
+    return (
+      <span className="tabular-nums">
+        {money(k.total)} <span className="text-muted-foreground">· al recibir</span>
+      </span>
+    )
+  return k.pagado ? (
+    <span className="tabular-nums">
+      {money(k.total)} <span className="text-success">· pagado</span>
+    </span>
+  ) : (
+    <span className="tabular-nums">
+      {money(k.total)}{" "}
+      <span className="text-warning">· falta {money(k.falta || k.porConfirmar)}</span>
+    </span>
+  )
+}
+
+function OrigenIcon({ p }: { p: Pedido }) {
+  const I =
+    p.origen.k === "campana"
+      ? Megaphone
+      : p.origen.k === "equipo"
+        ? UserRound
+        : p.origen.k === "catalogo"
+          ? Store
+          : Sparkles
+  return (
+    <I
+      className={"size-3.5 shrink-0 text-muted-foreground"}
+      aria-hidden
+    />
+  )
+}
+
+function Lista() {
+  const { rubro } = useRuta()
+  const all = usePedidos(rubro)
+  const isMobile = useIsMobile()
+  const { get } = useListSearch()
+  const [vista, setVistaS] = useState<Vista>(memo.vista)
+  const setVista = (v: Vista) => {
+    memo.vista = v
+    setVistaS(v)
+  }
+  const [anotar, setAnotar] = useState(false)
+  const [teTocaAbierto, setTeToca] = useState(false)
+  const abrir = (id: string) => ir(`/pedidos/${id}`)
+  const nToca = teToca(all).length
+
+  const busca = (get("q") ?? "").toLowerCase()
+  const fDia = get("dia")
+  const fCanal = get("canal")
+  const fOrigen = get("origen")
+  const fRep = get("rep")
+  const fCobro = get("cobro")
+  const sort = get("sort")
+  const filtrados = all.filter(
+    (p) =>
+      (!busca ||
+        `${p.id} ${p.clienta} ${p.telefono} ${p.lineas.map((l) => l.nombre).join(" ")}`
+          .toLowerCase()
+          .includes(busca)) &&
+      (!fDia || diaDe(p) === fDia) &&
+      (!fCanal || p.canal === fCanal) &&
+      (!fOrigen || p.origen.k === fOrigen) &&
+      pasaFiltros(p, { rep: fRep, cobro: fCobro }),
+  )
+  const enVista = (v: Vista) =>
+    filtrados.filter((p) =>
+      v === "vueltas"
+        ? !!p.vuelta || !!p.cambioDe
+        : !VISTAS[v].pasos || VISTAS[v].pasos!.includes(p.paso),
+    )
+  // La tabla recibe la misma lista mientras no cambie nada: una lista nueva en cada render la
+  // vuelve a medir sin fin.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: depende de lo que filtra
+  const filas = useMemo(
+    () =>
+      [...enVista(vista)].sort((a, b) =>
+        sort?.endsWith("falta")
+          ? cuentas(b).falta - cuentas(a).falta
+          : sort?.endsWith("sale")
+            ? diaDe(a).localeCompare(diaDe(b)) * -1
+            : Number(b.id) - Number(a.id),
+      ),
+    [all, vista, busca, fDia, fCanal, fOrigen, fRep, fCobro, sort],
+  )
+
+  const filters: FilterDef[] = [
+    {
+      key: "dia",
+      label: "Día",
+      icon: CalendarDays,
+      type: "select",
+      options: [
+        { value: "hoy", label: "Sale hoy" },
+        { value: "manana", label: "Sale mañana" },
+        { value: "antes", label: "Días pasados" },
+      ],
+    },
+    // Los mismos Repartidor y Cobro que Despachos: las dos pantallas filtran igual.
+    ...filtrosComunes(all, false),
+    {
+      key: "canal",
+      label: "Canal",
+      type: "select",
+      options: Object.entries(CANAL).map(([value, label]) => ({
+        value,
+        label,
+        count: all.filter((p) => p.canal === value).length,
+      })),
+    },
+    {
+      key: "origen",
+      label: "Origen",
+      type: "select",
+      options: Object.entries(ORIGEN_LABEL).map(([value, label]) => ({
+        value,
+        label,
+        count: all.filter((p) => p.origen.k === value).length,
+      })),
+    },
+  ]
+
+  const columns = useMemo<ColumnDef<Pedido>[]>(
+    () => [
+      {
+        id: "foto",
+        header: "Foto",
+        meta: { view: isMobile ? { tableOnly: true } : { role: "media" } },
+        cell: ({ row }) => <Foto p={row.original} />,
+      },
+      {
+        id: "pedido",
+        header: "Pedido",
+        meta: { view: { role: "title" } },
+        cell: ({ row }) => {
+          const p = row.original
+          const lleva = p.lineas
+            .filter((l) => !l.vuelve)
+            .map((l) => `${l.nombre} ${l.variante}`)
+            .join(" + ")
+          // En el celular, la tarjeta entera va en el título: foto a la izquierda y
+          // estado, cobro y entrega debajo, sin separadores que queden colgando.
+          if (isMobile)
+            return (
+              <span className="flex min-w-0 items-start gap-3">
+                <Foto p={p} />
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="truncate font-semibold">
+                    {p.id} · {p.clienta}
+                  </span>
+                  <span className="truncate text-xs font-normal text-muted-foreground">{lleva}</span>
+                  <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <EtapaBadge p={p} />
+                    <span className="text-sm font-normal">
+                      <Cobro p={p} />
+                    </span>
+                  </span>
+                  {p.paso !== "anulado" ? (
+                    <span className="truncate text-xs font-normal text-muted-foreground">
+                      {entregaTexto(p.entrega)}
+                    </span>
+                  ) : null}
+                  {tocaDe(p) ? <BotonToca p={p} fila /> : null}
+                </span>
+              </span>
+            )
+          return (
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate font-semibold">
+                {p.id} · {p.clienta}
+              </span>
+              <span className="truncate text-xs text-muted-foreground">{lleva}</span>
+            </span>
+          )
+        },
+      },
+      {
+        id: "estado",
+        header: "Estado",
+        meta: { view: isMobile ? { tableOnly: true } : { primary: true } },
+        cell: ({ row }) => {
+          const p = row.original
+          return (
+            <span className="flex flex-wrap items-center gap-1.5">
+              <EtapaBadge p={p} />
+            </span>
+          )
+        },
+      },
+      {
+        id: "toca",
+        header: "Te toca",
+        meta: { view: { tableOnly: true } },
+        cell: ({ row }) => (tocaDe(row.original) ? <BotonToca p={row.original} /> : null),
+      },
+      {
+        id: "cobro",
+        header: "Cobro",
+        meta: { view: isMobile ? { tableOnly: true } : { primary: true } },
+        cell: ({ row }) => <Cobro p={row.original} />,
+      },
+      {
+        id: "entrega",
+        header: "Entrega",
+        meta: { view: isMobile ? { tableOnly: true } : { primary: true } },
+        cell: ({ row }) => (
+          <span className="truncate text-sm">
+            {row.original.paso === "anulado" ? "—" : entregaTexto(row.original.entrega)}
+          </span>
+        ),
+      },
+      {
+        id: "origen",
+        header: "Origen",
+        meta: { view: { tableOnly: true } },
+        cell: ({ row }) => {
+          const p = row.original
+          return (
+            <span className="flex min-w-0 items-center gap-1.5 text-sm">
+              <OrigenIcon p={p} />
+              <span className="truncate">
+                {p.origen.k === "campana"
+                  ? "Campaña de Argos"
+                  : p.origen.k === "sofi"
+                    ? `Sofi · ${CANAL[p.canal]}`
+                    : p.origen.k === "equipo"
+                      ? `Anotó ${p.origen.quien}`
+                      : "Catálogo"}
+              </span>
+            </span>
+          )
+        },
+      },
+    ],
+    [isMobile],
+  )
+  const table = useReactTable({ data: filas, columns, getCoreRowModel: getCoreRowModel() })
+
+  const abiertos = all.filter((p) => VISTAS.abiertos.pasos!.includes(p.paso))
+  const salenHoy = all.filter(
+    (p) => p.entrega.dia === "Hoy" && ["preparando", "por_salir", "en_camino"].includes(p.paso),
+  ).length
+
+  return (
+    <PageShell className="flex flex-col gap-6">
+      <PageHeader
+        title="Pedidos"
+        subtitle={
+          isMobile && nToca ? (
+            <span className="flex items-center justify-between gap-3">
+              <span>
+                {abiertos.length} abiertos · {salenHoy} salen hoy
+              </span>
+              <Button className="h-11 shrink-0 px-4" onClick={() => setTeToca(true)}>
+                <UserRound aria-hidden />
+                Te toca · {nToca}
+              </Button>
+            </span>
+          ) : (
+            `${abiertos.length} abiertos · ${salenHoy} salen hoy`
+          )
+        }
+        primary={{
+          label: "Anotar pedido",
+          icon: <Plus aria-hidden />,
+          onClick: () => setAnotar(true),
+        }}
+        secondary={
+          nToca && !isMobile
+            ? { label: `Te toca · ${nToca}`, icon: <UserRound aria-hidden />, onClick: () => setTeToca(true) }
+            : undefined
+        }
+        menu={[
+          {
+            label: "Cómo avanza",
+            icon: <Workflow aria-hidden />,
+            onSelect: () => ir("/pedidos/como-avanza"),
+          },
+          {
+            label: "Política de cambios y devoluciones",
+            icon: <ScrollText aria-hidden />,
+            onSelect: () => ir("/pedidos/politica"),
+          },
+          {
+            label: "Ver lo que ve la clienta",
+            icon: <Route aria-hidden />,
+            onSelect: () => ir("/clienta", { extra: "p=0165" }),
+          },
+          {
+            label: "Cobros: pago al recibir",
+            icon: <ScrollText aria-hidden />,
+            onSelect: () => ir("/configuracion/cobros"),
+          },
+          {
+            label: "Ver la app del repartidor",
+            icon: <Route aria-hidden />,
+            onSelect: () => ir("/reparto"),
+          },
+        ]}
+      />
+      <div className="flex flex-col gap-3">
+        <ViewTabs
+          label="Qué pedidos ver"
+          value={vista}
+          onValueChange={setVista}
+          options={(Object.keys(VISTAS) as Vista[]).map((v) => ({
+            value: v,
+            label: VISTAS[v].label,
+            count: enVista(v).length,
+          }))}
+        />
+        <FilterBar
+          className="filtros-dedo"
+          filters={filters}
+          sortOptions={[
+            { value: "reciente", label: "Más recientes" },
+            { value: "sale", label: "Sale primero" },
+            { value: "falta", label: "Más por cobrar" },
+          ]}
+          searchLabel="Buscar en pedidos"
+          searchPlaceholder="Nombre, número o teléfono"
+        />
+        {vista === "vueltas" ? <LoQueAprende list={all} /> : null}
+        <DataTable table={table} onRowClick={(p) => abrir(p.id)} />
+        {!filas.length ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            No hay pedidos con estos filtros.
+          </p>
+        ) : null}
+      </div>
+      {anotar ? <Anotar onClose={() => setAnotar(false)} /> : null}
+      <TeTocaPanel list={all} open={teTocaAbierto} setOpen={setTeToca} />
+    </PageShell>
+  )
+}
+
+/** Los filtros y la vista de la lista, para volver a ella tal como estaba. */
+const memo: { filtros: Record<string, string | undefined>; vista: Vista } = {
+  filtros: {},
+  vista: "abiertos",
+}
+
+/** Pedidos: lo que necesita a una persona arriba, y la lista por estado, con filtros. */
+export function PedidosPage() {
+  const scope = useScopedListSearch(memo.filtros)
+  // «Volver a Pedidos» regresa a la lista con sus filtros: se guardan al salir.
+  useEffect(() => {
+    memo.filtros = scope.search as typeof memo.filtros
+  }, [scope.search])
+  return (
+    <ConRouter>
+      <ListSearchScope value={scope}>
+        <Lista />
+      </ListSearchScope>
+    </ConRouter>
+  )
+}
