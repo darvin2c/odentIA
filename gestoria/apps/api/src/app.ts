@@ -273,11 +273,12 @@ export interface AppDeps {
   /** El dueño de la base: la copia de las cuentas y los avisos. */
   ownerDb: Db
   /**
-   * El dueño de la base, aparte, para lo que el sistema hace en medio de un turno de Sofi (armar el
-   * cambio que ella aprobó sola): ese turno ya tiene una conexión de `ownerDb` tomada con su candado,
-   * así que con todas tomadas esperaría por otra. Sin ella (pruebas), `ownerDb`.
+   * El dueño de la base, aparte, solo para el candado de cada conversación de Sofi: un turno la tiene
+   * tomada mientras responde el modelo. Así cinco turnos a la vez no dejan sin conexión a `ownerDb`
+   * (los avisos, las cuentas, y lo que el sistema arma en medio de un turno). Sin ella (pruebas),
+   * `ownerDb`.
    */
-  systemDb?: Db
+  lockDb?: Db
   account: AccountConfig
   /** La dirección de la app (`https://app.gestoria24.com`): el único origen que la llama y la base de los enlaces. */
   webURL: string
@@ -1218,8 +1219,8 @@ export function createApp(deps: AppDeps) {
   // Sofi (B5): lo que pone el dueño y la conversación de prueba.
   const sofi = {
     appDb: deps.appDb,
-    lockDb: deps.ownerDb,
-    systemDb: deps.systemDb ?? deps.ownerDb,
+    lockDb: deps.lockDb ?? deps.ownerDb,
+    systemDb: deps.ownerDb,
     model: deps.model ?? null,
     link,
   }

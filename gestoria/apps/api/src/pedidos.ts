@@ -1599,7 +1599,17 @@ export async function orderDetailIn(
     /** «Se lo di a…»: quién lo empacó. */
     packedByName: order.packedBy ? (actorNames.get(order.packedBy) ?? null) : null,
     /** Lo que le toca a quien lo mira (el botón principal), de la misma función que «Te toca». */
-    toDo: seat ? await orderToDoIn(tx, storeId, order.id, seat, today, stockPending) : null,
+    toDo: seat
+      ? await orderToDoIn(
+          tx,
+          storeId,
+          order.id,
+          seat,
+          today,
+          stockPending,
+          cases.some((c) => c.state !== "cerrado" && c.state !== "rechazado"),
+        )
+      : null,
     /** Su franja, «9–13 h»; null: sin franja. */
     slot: slot ? { ...slot, label: slotLabel(slot) } : null,
     /** Quién lo lleva. */

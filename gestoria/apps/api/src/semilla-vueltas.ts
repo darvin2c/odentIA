@@ -15,7 +15,7 @@ import {
   storeDeliveryMethod,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, eq } from "drizzle-orm"
+import { and, eq, ne } from "drizzle-orm"
 import type { z } from "zod"
 import { SOFI_ACTOR } from "./agente.js"
 import type { Person } from "./cuenta.js"
@@ -222,6 +222,11 @@ export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
     )
     .limit(1)
   if (andrea) {
+    // Se entregó hace 3 días, y lo de antes, antes (sus pasos quedan en orden).
+    await tx
+      .update(orderEvent)
+      .set({ createdAt: new Date(Date.now() - 3 * DAY_MS - 3_600_000) })
+      .where(and(eq(orderEvent.orderId, andrea.id), ne(orderEvent.action, "entregado")))
     await tx
       .update(orderEvent)
       .set({ createdAt: new Date(Date.now() - 3 * DAY_MS) })
@@ -304,6 +309,12 @@ export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
     methodId: null,
     payments: [],
   })
+  // La foto del recojo: la que tomó quien la recogió, para revisarla.
+  if (photo)
+    await addCasePhotoIn(tx, storeId, lucia.userId, gabrielaCase.id, "recojo", {
+      bytes: new Uint8Array(photo.bytes),
+      type: photo.type,
+    })
 
   // Renata: devolución total desde Arequipa, por Shalom; pagó por la pasarela.
   const renata = await delivered(

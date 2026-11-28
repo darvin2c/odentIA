@@ -14,6 +14,7 @@ import { SOFI_ACTOR, withAgent } from "../agente.js"
 import { lineName, pad } from "../pedidos.js"
 import { DONE_WORDS, PERSON_WORDS, policyLines } from "../politica.js"
 import {
+  type AgentExchange,
   agentApproveIn,
   caseDetailIn,
   openAgentExchangeIn,
@@ -230,8 +231,10 @@ export async function requestReturn(
   // Lo que aprobó sola se arma en ese momento, del lado del sistema (la base no la deja armarlo):
   // si no se puede, vuelve a una persona y Sofi lo dice así. Lo que no llegue a armarse aquí lo
   // arma la vuelta.
-  const opened: boolean | "luego" =
-    asked.approved && ctx.systemDb
+  // Lo que pasó: armado (o ya estaba), a una persona, o «luego» si falló y lo arma la vuelta.
+  const opened: AgentExchange | "luego" | null = !asked.approved
+    ? null
+    : ctx.systemDb
       ? await openAgentExchangeIn(ctx.systemDb, ctx.storeId, asked.caseId, ctx.now).catch(
           (error: unknown) => {
             // Lo arma la vuelta en unos minutos (o lo pasa a una persona): Sofi no se desdice.
@@ -242,9 +245,9 @@ export async function requestReturn(
             return "luego" as const
           },
         )
-      : asked.approved
+      : "luego"
   const { check } = asked
-  const backToPerson = asked.approved && opened === false
+  const backToPerson = opened === "a_persona"
   return {
     ok: true,
     tema: asked.caseId,
@@ -253,7 +256,7 @@ export async function requestReturn(
     dile: backToPerson ? asked.sofi.replace(DONE_WORDS, PERSON_WORDS) : asked.sofi,
     ...(check.noStock ? { sin_stock_ofrece_en_orden: check.noStock } : {}),
     quien_lo_aprueba:
-      opened === true
+      opened === "armado" || opened === "ya_estaba"
         ? "Quedó aprobado y armado: está dentro de la política y cuesta lo mismo."
         : opened === "luego"
           ? "Quedó aprobado: gestorIA arma el cambio en unos minutos."

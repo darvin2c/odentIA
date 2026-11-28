@@ -15,8 +15,8 @@ import { modelFromEnv } from "./sofi/modelo.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
-// Aparte del de los candados: lo que el sistema hace en medio de un turno de Sofi (`AppDeps.systemDb`).
-const systemDb = createOwnerDb(env.GESTORIA_DATABASE_URL, { max: 2 })
+// Aparte, el de los candados de las conversaciones de Sofi (`AppDeps.lockDb`).
+const lockDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
 const appDb = createAppDb(env.GESTORIA_APP_DATABASE_URL)
 const account = { url: env.GESTORIA_ACCOUNT_URL, eventsSecret: env.GESTORIA_ACCOUNT_EVENTS_SECRET }
 
@@ -56,7 +56,7 @@ const contract = { url: env.GESTORIA_ACCOUNT_URL, secret: env.GESTORIA_CONTRACT_
 const app = createApp({
   appDb,
   ownerDb,
-  systemDb,
+  lockDb,
   account,
   webURL: env.GESTORIA_WEB_URL,
   link,

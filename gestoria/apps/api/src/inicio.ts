@@ -441,6 +441,8 @@ export async function orderToDoIn(
   role: StoreSeat,
   today: string,
   stockShort: boolean,
+  /** Si tiene un cambio o una devolución abierta (el detalle ya lo sabe): si no, no se busca. */
+  openCase = true,
 ): Promise<ToDoItem | null> {
   if (can(role, "pagos.confirmar")) {
     const [pay] = await paymentsToConfirm(tx, storeId, orderId)
@@ -457,7 +459,7 @@ export async function orderToDoIn(
     if (short) return { kind: "stock", when: "hoy", ...short }
   }
   // Su cambio o su devolución (en el entregado o en el pedido del cambio), y después su reclamo.
-  const [kase] = await returnToDoIn(tx, storeId, role, new Date(), orderId)
+  const [kase] = openCase ? await returnToDoIn(tx, storeId, role, new Date(), orderId) : []
   if (kase) return kase
   const [topic] = await topicsToDoIn(tx, storeId, role, orderId)
   return topic ?? null

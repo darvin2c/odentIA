@@ -191,7 +191,7 @@ export interface SofiDeps {
    * lo dejarían sin conexiones.
    */
   lockDb: Db
-  /** Lo que el sistema hace en medio del turno (armar el cambio que Sofi aprobó sola): otra conexión. */
+  /** Lo que el sistema hace en medio del turno (armar el cambio que Sofi aprobó sola). */
   systemDb?: Db
   /** Null: no hay modelo configurado y Sofi no responde. */
   model: ChatModel | null

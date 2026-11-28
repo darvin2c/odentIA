@@ -418,7 +418,7 @@ export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.
 export const PERSON_WORDS = "Una persona del equipo lo confirma y te aviso por aquí."
 export const DONE_WORDS = "¡Listo, ya quedó!"
 
-const listOf = (items: string[]) =>
+export const listOf = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`
 
 /**
