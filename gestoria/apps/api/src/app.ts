@@ -83,6 +83,7 @@ import {
   updateVariant,
   variantPatch,
 } from "./catalogo.js"
+import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./clientas-grupos.js"
 import {
   customerDetail,
   customerPatch,
@@ -173,13 +174,17 @@ import {
 } from "./medios.js"
 import {
   connectInput,
+  connectWithKeys,
   createTrialLink,
   disconnectPaymentLink,
   finishConnect,
   finishInput,
+  keysInput,
   paymentLinkStatus,
   receiveConnectNotice,
+  revokeLinkIn,
   startConnect,
+  tryKeys,
 } from "./pasarela.js"
 import {
   addReceipt,
@@ -369,10 +374,10 @@ async function bodyOf<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
 export function createApp(deps: AppDeps) {
   const keys: JWTVerifyGetKey = accountKeys(deps.account)
   const webOrigin = new URL(deps.webURL).origin
-  const link: LinkDeps = deps.link ?? {
-    adapters: defaultLinkAdapters(),
-    secretsKey: null,
-    apiURL: deps.webURL,
+  const link: LinkDeps = {
+    ...(deps.link ?? { adapters: defaultLinkAdapters(), secretsKey: null, apiURL: deps.webURL }),
+    // Si Mercado Pago ya no reconoce el token al usarlo (y lo confirma), lo anota el sistema.
+    revoke: (storeId, accessTokenEnc) => revokeLinkIn(deps.ownerDb, link, storeId, accessTokenEnc),
   }
   const app = new Hono<Env>()
   const contract: ContractConfig = deps.contract ?? { url: deps.account.url, secret: "" }
@@ -1274,11 +1279,25 @@ export function createApp(deps: AppDeps) {
   )
 
   // Las clientas (entrega 4): la lista, la ficha, «¿Es la misma clienta?», unir y separar.
-  app.get("/api/tiendas/:id/clientes", async (c) =>
-    c.json(
-      await listCustomers(deps.appDb, c.get("person"), c.req.param("id"), c.req.query("buscar")),
-    ),
+  // Con los filtros de «Lo que Argos calcula» (`?grupo=…&medida=…`); «buscar» sigue valiendo como «q».
+  app.get("/api/tiendas/:id/clientes", async (c) => {
+    const query = c.req.query()
+    const filters = listFilters.parse({ ...query, q: query.q ?? query.buscar })
+    return c.json(await listCustomers(deps.appDb, c.get("person"), c.req.param("id"), filters))
+  })
+  // Los grupos guardados («Tus grupos»): sus filtros, nunca las clientas. Antes de `:customerId`.
+  app.get("/api/tiendas/:id/clientes/grupos", async (c) =>
+    c.json(await listGroups(deps.appDb, c.get("person"), c.req.param("id"))),
   )
+  app.post("/api/tiendas/:id/clientes/grupos", async (c) => {
+    const input = await bodyOf(c, groupInput)
+    return c.json(await createGroup(deps.appDb, c.get("person"), c.req.param("id"), input), 201)
+  })
+  app.delete("/api/tiendas/:id/clientes/grupos/:groupId", async (c) => {
+    const { id, groupId } = c.req.param()
+    await removeGroup(deps.appDb, c.get("person"), id, groupId)
+    return c.body(null, 204)
+  })
   // «?de=…»: solo las de esa ficha (desde su aviso).
   app.get("/api/tiendas/:id/clientes/parecidas", async (c) =>
     c.json(
@@ -1314,7 +1333,8 @@ export function createApp(deps: AppDeps) {
     return c.json(await correctFact(deps.appDb, c.get("person"), id, customerId, input))
   })
 
-  // La pasarela de la tienda (Cobros, tablero 6): se conecta entrando a la cuenta de Mercado Pago.
+  // La pasarela de la tienda (Cobros, tablero 6): se conecta entrando a la cuenta de Mercado Pago
+  // o con las claves de la tienda (su Access Token).
   app.get("/api/tiendas/:id/link-de-pago", async (c) =>
     c.json(await paymentLinkStatus(deps.appDb, c.get("person"), c.req.param("id"), link)),
   )
@@ -1326,6 +1346,17 @@ export function createApp(deps: AppDeps) {
   app.post("/api/link-de-pago/vuelta", async (c) => {
     const input = await bodyOf(c, finishInput)
     return c.json(await finishConnect(deps.appDb, c.get("person"), input, link))
+  })
+  // «Probar» las claves: si sirven y de qué cuenta son, sin guardar nada.
+  app.post("/api/tiendas/:id/link-de-pago/claves/probar", async (c) => {
+    const input = await bodyOf(c, keysInput)
+    return c.json(await tryKeys(deps.appDb, c.get("person"), c.req.param("id"), input, link))
+  })
+  app.post("/api/tiendas/:id/link-de-pago/claves", async (c) => {
+    const input = await bodyOf(c, keysInput)
+    return c.json(
+      await connectWithKeys(deps.appDb, c.get("person"), c.req.param("id"), input, link),
+    )
   })
   app.post("/api/tiendas/:id/link-de-pago/prueba", async (c) =>
     c.json({ trial: await createTrialLink(deps.appDb, c.get("person"), c.req.param("id"), link) }),
