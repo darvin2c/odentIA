@@ -35,6 +35,17 @@ function glifos() {
   return `${base}glifos/{fontstack}/{range}.pbf`
 }
 
+/**
+ * La página publicada no sirve archivos .pbf ni rutas con espacios: los glifos propios van como
+ * `glifos/noto-sans-bold-0-255.woff2`. Solo cambia el nombre; el contenido es el mismo PBF.
+ */
+function glifoServido(url: string): string {
+  const m = /glifos\/([^/]+)\/(\d+-\d+)\.pbf$/.exec(url)
+  if (!m) return url
+  const pila = decodeURIComponent(m[1]!).toLowerCase().replaceAll(" ", "-")
+  return `${url.slice(0, m.index)}glifos/${pila}-${m[2]}.woff2`
+}
+
 /** El fondo propio: sin teselas, solo lo que viene en el prototipo. */
 function estiloPropio(t: TiendaId): StyleSpecification {
   const mar = MAR[t]
@@ -174,6 +185,7 @@ export function Mapa(p: MapaProps) {
     const m = new MapLibre({
       container: el,
       style: propio ? estiloPropio(t) : OPENFREEMAP,
+      transformRequest: (url) => ({ url: glifoServido(url) }),
       center: inicio ?? [geo.features[0]!.properties.k[0], geo.features[0]!.properties.k[1]],
       zoom: 11,
       minZoom: 7,
