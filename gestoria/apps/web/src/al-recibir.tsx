@@ -50,7 +50,8 @@ export function OnDeliverySection() {
         </h2>
         <p className="text-sm text-muted-foreground">
           Tu política: Sofi lo ofrece o no según ella y, si no se puede, dice tu regla y deja otra
-          forma de pagar. Tu equipo puede anotarlo igual: el pedido le avisa la regla.
+          forma de pagar. Tu equipo puede anotarlo igual, salvo por agencia: al anotarlo ve la
+          regla.
         </p>
       </div>
       {screen.isPending ? (
