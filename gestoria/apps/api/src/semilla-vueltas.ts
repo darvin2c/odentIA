@@ -1,0 +1,442 @@
+import {
+  type Db,
+  orderEvent,
+  orderPayment,
+  product,
+  productPhoto,
+  productVariant,
+  returnCase,
+  saleOrder,
+  stockMovement,
+  storeCourier,
+  storeDeliveryMethod,
+  storePaymentMethod,
+} from "@gestoria/db"
+import { and, eq } from "drizzle-orm"
+import type { z } from "zod"
+import { SOFI_ACTOR } from "./agente.js"
+import type { Person } from "./cuenta.js"
+import { addDays, storeClockIn } from "./hora.js"
+import {
+  addReceipt,
+  createOrderIn,
+  markDelivered,
+  markShipped,
+  orderInput,
+  reviewPayment,
+  trySale,
+} from "./pedidos.js"
+import {
+  addCasePhotoIn,
+  approveCaseIn,
+  type CaseInput,
+  receiveCaseIn,
+  requestCaseIn,
+  reviewCaseIn,
+} from "./vueltas.js"
+
+/**
+ * Los cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11),
+ * con los casos del prototipo, armados con las mismas operaciones que usan Sofi y el equipo. La
+ * política es la recomendada de Calzado (7 días, sin uso y con su caja, el primer cambio sin costo,
+ * Sofi ofrece primero el saldo a favor). Corre después de las clientas y de los cambios de antes:
+ *
+ * - Andrea Castillo: la sandalia beige 37 le quedó chica, la 38 al mismo precio; Kevin lleva la 38 y
+ *   recoge la 37 en el mismo viaje. Por aprobar.
+ * - Patricia Gómez: la zapatilla blanca por el mocasín azul, S/ 20 más. Por aprobar.
+ * - Jimena Prado: 12 días de 7, fuera de plazo, e insiste: «Decidir».
+ * - Gabriela Ruiz: la zapatilla negra vino con la suela despegada, con su foto; el par nuevo ya
+ *   salió en el mismo viaje del recojo y queda «Revisar» (garantía con el proveedor).
+ * - Renata Flores: devolución total desde Arequipa por Shalom; pagó por la pasarela, ya llegó y se
+ *   revisó: «Aprobar la devolución».
+ * - Daniela Ríos: devuelve uno de dos (la zapatilla; la sandalia, que era de oferta, solo se cambia);
+ *   pagó con Yape, se revisó: «Ya lo devolví».
+ * - Kiara Soto: no había su talla y eligió saldo a favor; Kevin la recoge hoy («Por recoger»).
+ * - Sandra Paz: el mocasín por la zapatilla, S/ 20 menos, lo trae a la tienda: Sofi le ofrece
+ *   primero el saldo a favor (con la otra política, se lo devolvería por Yape). Por aprobar.
+ * - Melissa Vargas: cambió por algo más barato y ya tiene S/ 20 a favor en su ficha.
+ *
+ * Se agrega una vez: si la tienda ya tiene un caso, no los toca.
+ */
+
+const rosa: Person = {
+  userId: "semilla-rosa",
+  email: "rosa@calzadosrosa.demo",
+  name: "Rosa Quispe",
+}
+const lucia: Person = {
+  userId: "semilla-lucia",
+  email: "lucia@calzadosrosa.demo",
+  name: "Lucía Torres",
+}
+
+const DAY_MS = 86_400_000
+
+export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
+  const [already] = await tx
+    .select({ id: returnCase.id })
+    .from(returnCase)
+    .where(eq(returnCase.storeId, storeId))
+    .limit(1)
+  if (already) return
+  // Lo que llevan estos pedidos entra antes al stock (una entrada por variante): así no choca con
+  // lo que otras partes de la semilla dejaron separado.
+  const stocked = new Set<string>()
+  const variant = async (name: string, values: string) => {
+    const rows = await tx
+      .select({ id: productVariant.id, values: productVariant.optionValues })
+      .from(productVariant)
+      .innerJoin(product, eq(product.id, productVariant.productId))
+      .where(and(eq(productVariant.storeId, storeId), eq(product.name, name)))
+    const row = rows.find((r) => r.values.join(" ") === values)
+    if (!row) throw new Error(`semilla: falta ${name} ${values}`)
+    if (!stocked.has(row.id)) {
+      stocked.add(row.id)
+      await tx.insert(stockMovement).values({
+        storeId,
+        variantId: row.id,
+        kind: "entrada",
+        quantity: 2,
+        reason: "Llegó del proveedor",
+        actorUserId: rosa.userId,
+      })
+    }
+    return row.id
+  }
+  const idOf = async (
+    table: typeof storePaymentMethod | typeof storeDeliveryMethod,
+    name: string,
+  ) => {
+    const [row] = await tx
+      .select({ id: table.id })
+      .from(table)
+      .where(and(eq(table.storeId, storeId), eq(table.name, name)))
+    if (!row) throw new Error(`semilla: falta ${name}`)
+    return row.id
+  }
+  const reparto = await idOf(storeDeliveryMethod, "Reparto en Lima")
+  const provincia = await idOf(storeDeliveryMethod, "Envío a provincia")
+  const yape = await idOf(storePaymentMethod, "Yape")
+  const link = await idOf(storePaymentMethod, "Link de pago (Yape o tarjeta)")
+  const [kevin] = await tx
+    .select({ id: storeCourier.id })
+    .from(storeCourier)
+    .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.name, "Kevin")))
+  const { today } = await storeClockIn(tx, storeId)
+
+  /** Un pedido entregado hace `days` días, pagado con Yape (o por el link), con sus líneas. */
+  const delivered = async (
+    input: Partial<z.input<typeof orderInput>>,
+    days: number,
+    byLink = false,
+  ) => {
+    const order = await createOrderIn(
+      tx,
+      storeId,
+      lucia.userId,
+      orderInput.parse({
+        channel: "whatsapp",
+        deliveryMethodId: reparto,
+        zone: "Centro y Lima Moderna",
+        paymentMethodId: byLink ? link : yape,
+        ...input,
+      }),
+    )
+    if (byLink) {
+      // Pagó por la pasarela: el pago confirmado con su número, como lo deja el aviso del proveedor.
+      await tx.insert(orderPayment).values({
+        storeId,
+        orderId: order.id,
+        kind: "link",
+        status: "confirmado",
+        amountCents: order.totalCents,
+        methodName: "Link de pago (Yape o tarjeta)",
+        methodType: "68",
+        provider: "mercadopago",
+        providerRef: `demo-${order.number}`,
+        reviewedAt: new Date(),
+      })
+      const [row] = await tx
+        .update(saleOrder)
+        .set({ state: "por_salir", heldUntil: null })
+        .where(eq(saleOrder.id, order.id))
+        .returning()
+      await trySale(tx, row!, lucia.userId)
+    } else {
+      const detail = await addReceipt(
+        tx,
+        lucia,
+        storeId,
+        order.id,
+        { amountCents: order.totalCents, operation: `00${900_000 + Number(order.number)}` },
+        null,
+      )
+      await reviewPayment(tx, rosa, storeId, order.id, detail.payments.at(-1)!.id, {
+        decision: "confirmar",
+      })
+    }
+    if (input.deliveryMethodId === provincia)
+      await markShipped(tx, lucia, storeId, order.id, { tracking: "SHALOM-77120", agency: null })
+    await markDelivered(tx, lucia, storeId, order.id, {
+      collectedCents: null,
+      methodId: null,
+      payments: [],
+    })
+    // Se entregó hace `days` días: con esa fecha se cuenta el plazo de la política.
+    const at = new Date(Date.now() - days * DAY_MS)
+    await tx.update(orderEvent).set({ createdAt: at }).where(eq(orderEvent.orderId, order.id))
+    await tx.update(saleOrder).set({ createdAt: at }).where(eq(saleOrder.id, order.id))
+    return order.id
+  }
+  const ask = (orderId: string, input: Partial<CaseInput>, actor = SOFI_ACTOR) =>
+    requestCaseIn(tx, storeId, actor, orderId, {
+      kind: "cambio",
+      motive: "chica",
+      said: null,
+      notChangeable: null,
+      returns: [],
+      takes: [],
+      way: "recojo",
+      agency: null,
+      agencyCity: null,
+      wants: null,
+      pickupOn: null,
+      ...input,
+    })
+  const approve = (caseId: string, pickupOn: string | null = null) =>
+    approveCaseIn(tx, storeId, rosa.userId, caseId, { pickupOn })
+
+  // Andrea Castillo: ya tiene su sandalia beige 37 entregada (`semilla-clientes.ts`).
+  const [andrea] = await tx
+    .select({ id: saleOrder.id })
+    .from(saleOrder)
+    .where(
+      and(
+        eq(saleOrder.storeId, storeId),
+        eq(saleOrder.customerName, "Andrea Castillo"),
+        eq(saleOrder.state, "entregado"),
+      ),
+    )
+    .limit(1)
+  if (andrea) {
+    await tx
+      .update(orderEvent)
+      .set({ createdAt: new Date(Date.now() - 3 * DAY_MS) })
+      .where(and(eq(orderEvent.orderId, andrea.id), eq(orderEvent.action, "entregado")))
+    await ask(andrea.id, {
+      said: "Hola, la sandalia me quedó chica, ¿me la cambias por la 38?",
+      returns: [{ variantId: await variant("Sandalia", "beige 37"), quantity: 1 }],
+      takes: [{ variantId: await variant("Sandalia", "beige 38"), quantity: 1 }],
+      pickupOn: addDays(today, 1),
+    })
+  }
+
+  // Patricia: la zapatilla blanca por el mocasín azul, que cuesta S/ 20 más.
+  const patricia = await delivered(
+    {
+      customerName: "Patricia Gómez",
+      customerPhone: "+51 944 120 300",
+      address: "Av. Arequipa 2450, Lince",
+      lines: [{ variantId: await variant("Zapatilla urbana", "blanca 39"), quantity: 1 }],
+    },
+    4,
+  )
+  await ask(patricia, {
+    motive: "otro_modelo",
+    said: "¿La puedo cambiar por el mocasín azul? Pago la diferencia",
+    returns: [{ variantId: await variant("Zapatilla urbana", "blanca 39"), quantity: 1 }],
+    takes: [{ variantId: await variant("Mocasín azul", "39"), quantity: 1 }],
+    pickupOn: addDays(today, 1),
+  })
+
+  // Jimena: 12 días de 7; Sofi se lo explicó e insiste.
+  const jimena = await delivered(
+    {
+      customerName: "Jimena Prado",
+      customerPhone: "+51 955 300 412",
+      address: "Jr. Los Pinos 155, Surco",
+      lines: [{ variantId: await variant("Sandalia", "negra 37"), quantity: 1 }],
+    },
+    12,
+  )
+  const jimenaCase = await ask(jimena, {
+    motive: "grande",
+    said: "Me quedó grande, la quiero en 36. Solo la usé una vez dentro de casa",
+    returns: [{ variantId: await variant("Sandalia", "negra 37"), quantity: 1 }],
+    takes: [{ variantId: await variant("Sandalia", "negra 36"), quantity: 1 }],
+    pickupOn: addDays(today, 2),
+  })
+  await tx.update(returnCase).set({ insists: true }).where(eq(returnCase.id, jimenaCase.id))
+
+  // Gabriela: vino con la suela despegada, con su foto. El par nuevo salió en el mismo viaje del
+  // recojo; a Rosa solo le queda revisar.
+  const gabriela = await delivered(
+    {
+      customerName: "Gabriela Ruiz",
+      customerPhone: "+51 966 401 220",
+      address: "Av. Brasil 1820, Pueblo Libre",
+      lines: [{ variantId: await variant("Zapatilla urbana", "negra 40"), quantity: 1 }],
+    },
+    20,
+  )
+  const gabrielaCase = await ask(gabriela, {
+    motive: "falla",
+    said: "Se le despegó la suela del talón, te mando la foto",
+    returns: [{ variantId: await variant("Zapatilla urbana", "negra 40"), quantity: 1 }],
+    takes: [{ variantId: await variant("Zapatilla urbana", "negra 40"), quantity: 1 }],
+  })
+  const [photo] = await tx
+    .select({ type: productPhoto.contentType, bytes: productPhoto.content })
+    .from(productPhoto)
+    .where(eq(productPhoto.storeId, storeId))
+    .limit(1)
+  if (photo)
+    await addCasePhotoIn(tx, storeId, SOFI_ACTOR, gabrielaCase.id, "falla", {
+      bytes: new Uint8Array(photo.bytes),
+      type: photo.type,
+    })
+  const gabrielaExchange = await approve(gabrielaCase.id, today)
+  await markDelivered(tx, lucia, storeId, gabrielaExchange.exchangeId!, {
+    collectedCents: null,
+    methodId: null,
+    payments: [],
+  })
+
+  // Renata: devolución total desde Arequipa, por Shalom; pagó por la pasarela.
+  const renata = await delivered(
+    {
+      customerName: "Renata Flores",
+      customerPhone: "+51 977 210 455",
+      address: "Shalom Arequipa, agencia Av. Ejército",
+      lines: [{ variantId: await variant("Botín de cuero marrón", "40"), quantity: 1 }],
+      deliveryMethodId: provincia,
+      zone: null,
+      deliveryListCents: 1500,
+    },
+    5,
+    true,
+  )
+  const renataCase = await ask(renata, {
+    kind: "devolucion",
+    motive: "no_quiere",
+    said: "Ya no lo quiero, ¿me devuelven el dinero? Lo mando por Shalom",
+    returns: [{ variantId: await variant("Botín de cuero marrón", "40"), quantity: 1 }],
+    way: "agencia",
+    agency: "Shalom",
+    agencyCity: "Arequipa",
+    wants: "medio",
+  })
+  await approve(renataCase.id)
+  await receiveCaseIn(tx, storeId, lucia.userId, renataCase.id, {
+    note: "Llegó en su caja, sin uso",
+    tracking: "SHALOM-90441",
+  })
+  await reviewCaseIn(tx, storeId, rosa.userId, renataCase.id, {
+    lines: [
+      { variantId: await variant("Botín de cuero marrón", "40"), outcome: "vender", note: null },
+    ],
+  })
+
+  // Daniela: devuelve una de dos; pagó con Yape. Kevin la recogió y Rosa la revisó.
+  const daniela = await delivered(
+    {
+      customerName: "Daniela Ríos",
+      customerPhone: "+51 988 120 776",
+      address: "Calle Las Begonias 340, San Isidro",
+      lines: [
+        { variantId: await variant("Sandalia", "beige 36"), quantity: 1 },
+        { variantId: await variant("Zapatilla urbana", "blanca 37"), quantity: 1 },
+      ],
+    },
+    2,
+  )
+  const danielaCase = await ask(daniela, {
+    kind: "devolucion",
+    motive: "no_quiere",
+    said: "La zapatilla no me convenció, devuélvanme esa nomás",
+    returns: [{ variantId: await variant("Zapatilla urbana", "blanca 37"), quantity: 1 }],
+    wants: "medio",
+  })
+  await approve(danielaCase.id, today)
+  await receiveCaseIn(tx, storeId, lucia.userId, danielaCase.id, {
+    note: "Con su caja, sin uso",
+    tracking: null,
+  })
+  await reviewCaseIn(tx, storeId, rosa.userId, danielaCase.id, {
+    lines: [
+      { variantId: await variant("Zapatilla urbana", "blanca 37"), outcome: "vender", note: null },
+    ],
+  })
+
+  // Kiara: no había su talla y eligió el saldo a favor; Kevin la recoge hoy.
+  const kiara = await delivered(
+    {
+      customerName: "Kiara Soto",
+      customerPhone: "+51 999 410 220",
+      address: "Av. La Marina 2200, San Miguel",
+      lines: [{ variantId: await variant("Zapatilla urbana", "blanca 41"), quantity: 1 }],
+    },
+    3,
+  )
+  const kiaraCase = await ask(kiara, {
+    kind: "devolucion",
+    motive: "chica",
+    said: "Me quedó chica y no hay la 42; prefiero dejarlo a favor",
+    returns: [{ variantId: await variant("Zapatilla urbana", "blanca 41"), quantity: 1 }],
+    wants: "saldo",
+    pickupOn: today,
+  })
+  const kiaraTrip = await approve(kiaraCase.id, today)
+  if (kevin)
+    await tx
+      .update(saleOrder)
+      .set({ courierId: kevin.id })
+      .where(eq(saleOrder.id, kiaraTrip.exchangeId!))
+
+  // Sandra: el mocasín por la zapatilla blanca, S/ 20 menos; lo trae a la tienda.
+  const sandra = await delivered(
+    {
+      customerName: "Sandra Paz",
+      customerPhone: "+51 911 220 518",
+      address: "Av. Universitaria 1801, San Miguel",
+      lines: [{ variantId: await variant("Mocasín azul", "40"), quantity: 1 }],
+    },
+    4,
+  )
+  await ask(sandra, {
+    motive: "otro_modelo",
+    said: "Prefiero la zapatilla blanca en 40, la llevo a la tienda",
+    returns: [{ variantId: await variant("Mocasín azul", "40"), quantity: 1 }],
+    takes: [{ variantId: await variant("Zapatilla urbana", "blanca 40"), quantity: 1 }],
+    way: "tienda",
+  })
+
+  // Melissa: cambió por algo más barato y ya tiene su saldo a favor.
+  const melissa = await delivered(
+    {
+      customerName: "Melissa Vargas",
+      customerPhone: "+51 922 330 610",
+      address: "Av. Salaverry 2010, Jesús María",
+      lines: [{ variantId: await variant("Mocasín azul", "38"), quantity: 1 }],
+    },
+    6,
+  )
+  const melissaCase = await ask(melissa, {
+    motive: "otro_modelo",
+    said: "¿La cambio por la zapatilla blanca 38? Lo llevo a la tienda",
+    returns: [{ variantId: await variant("Mocasín azul", "38"), quantity: 1 }],
+    takes: [{ variantId: await variant("Zapatilla urbana", "blanca 38"), quantity: 1 }],
+    way: "tienda",
+    wants: "saldo",
+  })
+  const melissaExchange = await approve(melissaCase.id)
+  await receiveCaseIn(tx, storeId, lucia.userId, melissaCase.id, { note: null, tracking: null })
+  await reviewCaseIn(tx, storeId, rosa.userId, melissaCase.id, {
+    lines: [{ variantId: await variant("Mocasín azul", "38"), outcome: "vender", note: null }],
+  })
+  await markDelivered(tx, lucia, storeId, melissaExchange.exchangeId!, {
+    collectedCents: null,
+    methodId: null,
+    payments: [],
+  })
+}

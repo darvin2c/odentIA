@@ -13,6 +13,7 @@ import {
   storeEvent,
   storeLink,
   storeMember,
+  returnCase,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq, inArray, isNotNull, sql } from "drizzle-orm"
@@ -907,8 +908,8 @@ describe("la tienda de ejemplo", () => {
       ]),
     )
 
-    // Cambios y devoluciones: el cambio de Andrea sale mañana; la devolución de Mariela ya volvió y
-    // quedó anotado lo que se le devolvió.
+    // Cambios y devoluciones: la devolución de Mariela (de antes de la política) ya volvió y quedó
+    // anotado lo que se le devolvió.
     const exchanges = await db.ownerDb
       .select({
         name: saleOrder.customerName,
@@ -922,11 +923,33 @@ describe("la tienda de ejemplo", () => {
       .where(isNotNull(saleOrder.exchangeOfId))
     expect(exchanges).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ name: "Andrea Castillo", state: "por_salir", total: 1000 }),
         expect.objectContaining({ name: "Mariela Ríos", state: "entregado", over: 0 }),
       ]),
     )
     expect(exchanges.find((e) => e.name === "Mariela Ríos")!.refunded).toBeGreaterThan(0)
+    // Con la política de la tienda (lienzo de Pedidos, tablero 10): los casos del prototipo, cada uno
+    // en su paso, una sola vez aunque se siembre otra vez.
+    const cases = await db.ownerDb
+      .select({
+        name: saleOrder.customerName,
+        state: returnCase.state,
+        insists: returnCase.insists,
+      })
+      .from(returnCase)
+      .innerJoin(saleOrder, eq(saleOrder.id, returnCase.orderId))
+    expect(cases.map((c) => [c.name, c.state, c.insists]).sort()).toEqual(
+      [
+        ["Andrea Castillo", "solicitado", false],
+        ["Daniela Ríos", "revisado", false],
+        ["Gabriela Ruiz", "recibido", false],
+        ["Jimena Prado", "solicitado", true],
+        ["Kiara Soto", "aprobado", false],
+        ["Melissa Vargas", "cerrado", false],
+        ["Patricia Gómez", "solicitado", false],
+        ["Renata Flores", "revisado", false],
+        ["Sandra Paz", "solicitado", false],
+      ].sort(),
+    )
 
     // Ya en el equipo, sembrar otra vez no le deja otra invitación y le suma su pregunta en la
     // Ayuda, que muestra a cada persona solo las suyas.

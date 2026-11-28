@@ -10,7 +10,7 @@ import {
 import { and, eq, isNotNull } from "drizzle-orm"
 import { createExchangeIn, exchangeInput, recordRefund } from "./cambios.js"
 import type { Person } from "./cuenta.js"
-import { addDays, storeClockIn } from "./hora.js"
+import { storeClockIn } from "./hora.js"
 import { markDelivered } from "./pedidos.js"
 import { balanceIn } from "./saldo.js"
 
@@ -19,12 +19,11 @@ import { balanceIn } from "./saldo.js"
  * armados con las mismas operaciones que usa el equipo. Corre después de las clientas
  * (`semilla-clientes.ts`), que dejan entregados los pedidos de los que salen:
  *
- * - Andrea Castillo recibió la sandalia beige 37 y le quedó chica: el cambio por la 38 sale mañana,
- *   con el envío por su cuenta y por cobrar al entregar. Su pedido entregado no cambia.
  * - Mariela Ríos devolvió la zapatilla blanca 38 porque llegó fallada: la tienda pagó el envío de
  *   vuelta, la zapatilla volvió al stock como «devolución» y Rosa anotó lo que le devolvió por Yape.
  *
- * Se agrega una vez: si la tienda ya tiene un cambio, no los toca.
+ * Se agrega una vez: si la tienda ya tiene un cambio, no los toca. Los cambios con la política de la
+ * tienda (el de Andrea Castillo, entre otros) están en `semilla-vueltas.ts`.
  */
 
 const rosa: Person = {
@@ -82,34 +81,13 @@ export async function seedDemoExchanges(tx: Db, storeId: string): Promise<void> 
     .select({ id: storePaymentMethod.id })
     .from(storePaymentMethod)
     .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.name, "Yape")))
-  const [andrea, b37, b38, mariela, blanca38, reparto, provincia] = [
-    await delivered("Andrea Castillo", "Sandalia", "beige 37"),
-    await variant("Sandalia", "beige 37"),
-    await variant("Sandalia", "beige 38"),
+  const [mariela, blanca38, provincia] = [
     await delivered("Mariela Ríos", "Zapatilla urbana", "blanca 38"),
     await variant("Zapatilla urbana", "blanca 38"),
-    await delivery("Reparto en Lima"),
     await delivery("Envío a provincia"),
   ]
-  if (!andrea || !b37 || !b38 || !mariela || !blanca38 || !reparto || !provincia || !yape) return
+  if (!mariela || !blanca38 || !provincia || !yape) return
   const { today } = await storeClockIn(tx, storeId)
-
-  // Andrea: la 37 le quedó chica; Kevin recoge la 37 y lleva la 38 mañana.
-  await createExchangeIn(
-    tx,
-    storeId,
-    lucia.userId,
-    andrea,
-    exchangeInput.parse({
-      returns: [{ variantId: b37, quantity: 1 }],
-      reason: "Le quedó chica",
-      takes: [{ variantId: b38, quantity: 1 }],
-      deliveryMethodId: reparto,
-      zone: "Centro y Lima Moderna",
-      address: "Av. Javier Prado Oeste 640, San Isidro",
-      deliverOn: addDays(today, 1),
-    }),
-  )
 
   // Mariela: la blanca 38 llegó fallada; la tienda paga el envío de vuelta y le devuelve lo pagado.
   const back = await createExchangeIn(
