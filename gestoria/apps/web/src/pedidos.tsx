@@ -20,6 +20,7 @@ import {
   EmptyState,
   ErrorState,
   FormDrawer,
+  PageNotice,
   PersonAvatar,
   RadioChips,
   SubmitButton,
@@ -60,6 +61,7 @@ import { HOME_KEY } from "./lib/inicio"
 import {
   CHANNELS,
   type ChangePreview,
+  canPick,
   dayName,
   FILTERS,
   missedReason,
@@ -72,12 +74,13 @@ import {
   type OrderRow,
   type Quote,
   type SellableVariant,
+  sellableLabel,
   storeToday,
   when,
 } from "./lib/pedidos"
 import { type DeliveryMethod, money, moneyInput, type PaymentMethod, readMoney } from "./lib/tienda"
 import { agencySite } from "./lib/zonas"
-import { Photo, ReceiptImage, StepBadge, shrinkPhoto } from "./piezas"
+import { Photo, ReceiptCheckNote, ReceiptImage, StepBadge, shrinkPhoto } from "./piezas"
 import { StoreHeader, useStoreContext } from "./tiendas"
 
 /**
@@ -121,7 +124,7 @@ export function OrdersPage() {
   const [adding, setAdding] = useState(false)
   const list = useQuery({
     queryKey: [...ORDERS_KEY(store.id), filter],
-    queryFn: () => api<OrderList>(`/api/tiendas/${store.id}/pedidos?filtro=${filter}`),
+    queryFn: () => api<OrderList>(`/api/stores/${store.id}/orders?filtro=${filter}`),
     refetchInterval: 60_000,
   })
   // El día de la tienda: «hoy», «mañana» o «ayer» se cuentan con su hora, no con la del equipo.
@@ -265,7 +268,7 @@ export function useOrderAction(storeId: string, orderId: string, onDone?: () => 
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown; done?: string }) =>
-      api<{ order: OrderDetail }>(`/api/tiendas/${storeId}/pedidos/${orderId}/${path}`, {
+      api<{ order: OrderDetail }>(`/api/stores/${storeId}/orders/${orderId}/${path}`, {
         method: "POST",
         body: body ?? {},
       }),
@@ -288,14 +291,19 @@ export function OrderSheet({ orderId, onClose }: { orderId: string; onClose: () 
   const detail = useQuery({
     queryKey: ["pedido", store.id, orderId],
     queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${orderId}`)).order,
+      (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${orderId}`)).order,
   })
   const order = detail.data
   return (
     <DetailDrawer
       open
       size="xl"
-      title={order ? `Pedido ${order.number} · ${order.customerName}` : "Pedido"}
+      // Un pedido de prueba lleva su numeración: se dice «Prueba», nunca como una venta.
+      title={
+        order
+          ? `${order.test ? "Prueba" : "Pedido"} ${order.number} · ${order.customerName}`
+          : "Pedido"
+      }
       headerContent={
         order ? (
           <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -305,6 +313,11 @@ export function OrderSheet({ orderId, onClose }: { orderId: string; onClose: () 
               {CHANNELS[order.channel].replace(/ \(.*\)$/, "")} · anotado el {when(order.createdAt)}
               {order.bySofi ? " · lo armó Sofi" : ""}
             </span>
+            {order.campaign ? (
+              <span className="basis-full break-words text-primary">
+                Venta de la campaña «{order.campaign.title}» · porque {order.campaign.reason}
+              </span>
+            ) : null}
           </span>
         ) : null
       }
@@ -348,6 +361,35 @@ export function Row({
   )
 }
 
+/** Un pedido de prueba, abierto por un enlace: lo que lleva, sin pasos de cobro ni de entrega. */
+function TestOrderBody({ order }: { order: OrderDetail }) {
+  const cur = useStoreContext().store.currency
+  return (
+    <div className="flex flex-col gap-4">
+      <PageNotice tone="aviso" label="Es una prueba">
+        Es de «Probar como clienta»: no es una venta. No se cobró, no movió el stock, no se entrega
+        ni se le avisa a nadie, y no entra a Pedidos.
+      </PageNotice>
+      <ul className="flex flex-col gap-2 text-sm">
+        {order.lines.map((line) => (
+          <li key={line.id} className="flex justify-between gap-4">
+            <span>
+              {line.quantity} × {line.productName}
+              {line.variantName === "Única" ? "" : ` · ${line.variantName}`}
+            </span>
+            <span className="tabular-nums">
+              {line.gift ? "regalo" : money(line.unitCents * line.quantity, cur)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Row label="Total" strong>
+        {money(order.totalCents, cur)}
+      </Row>
+    </div>
+  )
+}
+
 function OrderBody({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const can = (p: string) => store.permissions.includes(p)
@@ -362,6 +404,10 @@ function OrderBody({ order }: { order: OrderDetail }) {
   const { balance } = order
   // Un cambio (tablero 17): lo que vuelve se descuenta; un total bajo cero es lo que se devuelve.
   const exchange = order.exchangeOf !== null
+
+  // Un pedido de prueba no es una venta: no entra a Pedidos, no sale ni se entrega (el servidor
+  // también lo frena). Si se abre por un enlace, se ve sin sus pasos.
+  if (order.test) return <TestOrderBody order={order} />
 
   return (
     <div className="flex flex-col">
@@ -665,6 +711,8 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
   const canConfirm = store.permissions.includes("pagos.confirmar")
   const [rejecting, setRejecting] = useState(false)
   const [undoing, setUndoing] = useState(false)
+  const [correcting, setCorrecting] = useState(false)
+  const checkId = useId()
   const [reason, setReason] = useState("")
   const action = useOrderAction(store.id, order.id, () => {
     setRejecting(false)
@@ -682,7 +730,7 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
     order.paymentCollection !== "al_recibir"
   const review = (body: { decision: "confirmar" } | { decision: "no_coincide"; reason: string }) =>
     action.mutate({
-      path: `pagos/${payment.id}/revision`,
+      path: `payments/${payment.id}/review`,
       body,
       done: body.decision === "confirmar" ? "Pago confirmado" : "Anotado: el pago no coincide",
     })
@@ -721,6 +769,9 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
         <ReceiptImage storeId={store.id} orderId={order.id} paymentId={payment.id} />
       ) : null}
       {payment.status === "por_confirmar" ? (
+        <ReceiptCheckNote id={checkId} payment={payment} currency={cur} />
+      ) : null}
+      {payment.status === "por_confirmar" ? (
         canConfirm ? (
           <>
             {order.state === "anulado" ? (
@@ -746,15 +797,21 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
             <div className="flex flex-wrap gap-2">
               <SubmitButton
                 pending={
-                  action.isPending && action.variables?.path.endsWith("revision") && !rejecting
+                  action.isPending && action.variables?.path.endsWith("review") && !rejecting
                 }
                 onClick={() => review({ decision: "confirmar" })}
+                aria-describedby={payment.check || payment.repeated.length ? checkId : undefined}
               >
                 Confirmar pago
               </SubmitButton>
               <Button variant="outline" onClick={() => setRejecting(true)}>
                 No coincide
               </Button>
+              {payment.kind === "comprobante" ? (
+                <Button variant="ghost" onClick={() => setCorrecting(true)}>
+                  Corregir lo anotado
+                </Button>
+              ) : null}
             </div>
             {action.isError && !rejecting && !undoing ? (
               <p role="alert" className="text-sm text-danger">
@@ -807,7 +864,7 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
         error={action.isError && undoing ? action.error.message : null}
         onConfirm={() =>
           action.mutate({
-            path: `pagos/${payment.id}/deshacer`,
+            path: `payments/${payment.id}/undo`,
             body: { reason },
             done: "Confirmación deshecha: el pago queda por confirmar",
           })
@@ -820,7 +877,103 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
           placeholder="Por ejemplo: lo confirmé en el pedido equivocado"
         />
       </ConfirmDialog>
+      {correcting ? (
+        <CorrectSheet order={order} payment={payment} onClose={() => setCorrecting(false)} />
+      ) : null}
     </li>
+  )
+}
+
+/**
+ * «Corregir lo anotado» (mesa «Imágenes en gestorIA»): el monto o el número de operación que se
+ * tecleó mal. El pago sigue por confirmar, sin «No coincide» y sin avisarle a la clienta; queda en
+ * la historia con lo de antes.
+ */
+function CorrectSheet({
+  order,
+  payment,
+  onClose,
+}: {
+  order: OrderDetail
+  payment: OrderPayment
+  onClose: () => void
+}) {
+  const { store } = useStoreContext()
+  const cur = store.currency
+  const queryClient = useQueryClient()
+  const save = useMutation({
+    mutationFn: (sent: { amountCents: number; operation: string }) =>
+      api<{ order: OrderDetail }>(
+        `/api/stores/${store.id}/orders/${order.id}/payments/${payment.id}/correct`,
+        { method: "POST", body: sent },
+      ),
+    onSuccess: async (data) => {
+      queryClient.setQueryData(["pedido", store.id, order.id], data.order)
+      await queryClient.invalidateQueries({ queryKey: ORDERS_KEY(store.id) })
+      toast.success("Corregido: el pago sigue por confirmar")
+      onClose()
+    },
+  })
+  const form = useAppForm({
+    defaultValues: {
+      amount: moneyInput(payment.amountCents, cur),
+      operation: payment.operation ?? "",
+    },
+    validators: {
+      onSubmit: z.object({
+        amount: z
+          .string()
+          .refine(
+            (text) => Boolean(readMoney(text, cur)),
+            "Escribe el monto que se ve en la captura",
+          ),
+        operation: z.string(),
+      }),
+    },
+    onSubmit: async ({ value }) => {
+      await save.mutateAsync({
+        amountCents: readMoney(value.amount, cur) ?? 0,
+        operation: value.operation.trim(),
+      })
+    },
+  })
+  const surface = useFormSurface(form, { fieldMap: { amountCents: "amount" } })
+  return (
+    <FormDrawer
+      {...surface}
+      open
+      title={`Corregir lo anotado · pedido ${order.number}`}
+      description="Arregla lo que se tecleó mal. El pago sigue por confirmar y a la clienta no le llega ningún aviso."
+      submitLabel="Guardar"
+      onClose={onClose}
+    >
+      <FieldGroup>
+        {payment.hasPhoto ? (
+          <ReceiptImage storeId={store.id} orderId={order.id} paymentId={payment.id} />
+        ) : null}
+        <form.AppField name="amount">
+          {(field) => (
+            <field.Control
+              label="Monto"
+              description={`Anotado: ${money(payment.amountCents, cur)}. Escribe el que se ve en la captura.`}
+            >
+              {(control) => (
+                <MoneyInput
+                  control={control}
+                  currency={cur}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  autoFocus
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <form.AppField name="operation">
+          {(field) => <field.TextField label="Número de operación (opcional)" maxLength={60} />}
+        </form.AppField>
+      </FieldGroup>
+    </FormDrawer>
   )
 }
 
@@ -857,7 +1010,7 @@ function CollectActions({ order }: { order: OrderDetail }) {
   const [capturing, setCapturing] = useState(false)
   const link = useMutation({
     mutationFn: () =>
-      api<{ url: string }>(`/api/tiendas/${store.id}/pedidos/${order.id}/link`, { method: "POST" }),
+      api<{ url: string }>(`/api/stores/${store.id}/orders/${order.id}/link`, { method: "POST" }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["pedido", store.id, order.id] })
     },
@@ -945,7 +1098,7 @@ function useMethodsFor(order: OrderDetail, collection: PaymentMethod["collection
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
       api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
+        `/api/stores/${store.id}/payments-and-delivery`,
       ),
   })
   const methods = (lists.data?.payments ?? []).filter(
@@ -991,13 +1144,10 @@ function ReceiptSheet({ order, onClose }: { order: OrderDetail; onClose: () => v
       form.set("operation", sent.operation)
       if (sent.methodId) form.set("methodId", sent.methodId)
       if (sent.file) form.set("captura", await shrinkPhoto(sent.file), "captura")
-      return api<{ order: OrderDetail }>(
-        `/api/tiendas/${store.id}/pedidos/${order.id}/comprobante`,
-        {
-          method: "POST",
-          form,
-        },
-      )
+      return api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${order.id}/receipt`, {
+        method: "POST",
+        form,
+      })
     },
     onSuccess: async (data) => {
       queryClient.setQueryData(["pedido", store.id, order.id], data.order)
@@ -1215,7 +1365,7 @@ export function MoveToDay({
         : queryClient.fetchQuery({
             queryKey: ["pedido", store.id, order.id],
             queryFn: async () =>
-              (await api<{ order: OrderDetail }>(`/api/tiendas/${store.id}/pedidos/${order.id}`))
+              (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${order.id}`))
                 .order,
           }),
     onSuccess: setTarget,
@@ -1269,7 +1419,7 @@ function CancelOrder({ order }: { order: OrderDetail }) {
         confirmDisabled={reason.trim().length < 3}
         error={action.isError ? action.error.message : null}
         onConfirm={() =>
-          action.mutate({ path: "anular", body: { reason }, done: "Pedido anulado" })
+          action.mutate({ path: "cancel", body: { reason }, done: "Pedido anulado" })
         }
         onClose={() => setAsking(false)}
       >
@@ -1305,6 +1455,17 @@ const EVENT_TEXT: Record<Exclude<OrderDetail["events"][number]["action"], "aviso
   empacado: "Lo empacó",
   empaque_deshecho: "Deshizo «Se lo di a…»",
   cobro_resto: "Le cobra a la clienta lo que falta",
+  pago_corregido: "Corrigió lo anotado del pago",
+}
+
+/** Lo que decía la lectura de la captura cuando se confirmó (la constancia en la historia). */
+const CHECK_WORDS: Record<string, string> = {
+  no_es_pago: "no parecía un pago",
+  monto: "el monto",
+  titular: "el titular",
+  fecha: "la fecha",
+  no_se_pudo: "no se pudo revisar",
+  repetida: "ya anotada en otro pedido",
 }
 
 function History({ order }: { order: OrderDetail }) {
@@ -1351,6 +1512,7 @@ function History({ order }: { order: OrderDetail }) {
           d.solo ? "lo hizo sola" : null,
           d.resto ? "por lo que falta" : null,
           d.linkAnterior ? "el link de pago de antes ya no vale" : null,
+          typeof d.antes === "number" ? `antes ${money(d.antes, store.currency)}` : null,
           typeof d.monto === "number" ? money(d.monto, store.currency) : null,
           typeof d.anotado === "number" ? `de ${money(d.anotado, store.currency)} anotados` : null,
           typeof d.medio === "string" ? d.medio : null,
@@ -1365,6 +1527,11 @@ function History({ order }: { order: OrderDetail }) {
           typeof d.repartidor === "string" ? `lo lleva ${d.repartidor}` : null,
           typeof d.porRevisar === "string" ? d.porRevisar : null,
           d.faltaStock ? "no alcanzaba el stock" : null,
+          list(event.detail.avisoCaptura)
+            ? `con el aviso de la captura a la vista (${(event.detail.avisoCaptura as string[])
+                .map((w) => CHECK_WORDS[w] ?? w)
+                .join(", ")})`
+            : null,
           typeof d.stockDevuelto === "number" ? "el stock volvió" : null,
         ].filter(Boolean)
         return (
@@ -1515,14 +1682,13 @@ export function NewOrderSheet({
   const queryClient = useQueryClient()
   const sellable = useQuery({
     queryKey: ["para-vender", store.id],
-    queryFn: () =>
-      api<{ variants: SellableVariant[] }>(`/api/tiendas/${store.id}/pedidos/para-vender`),
+    queryFn: () => api<{ variants: SellableVariant[] }>(`/api/stores/${store.id}/orders/sellable`),
   })
   const lists = useQuery({
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
       api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
+        `/api/stores/${store.id}/payments-and-delivery`,
       ),
   })
   const variants = sellable.data?.variants ?? []
@@ -1575,8 +1741,8 @@ export function NewOrderSheet({
     mutationFn: (sentBody: unknown) =>
       api<{ order: OrderDetail }>(
         editing
-          ? `/api/tiendas/${store.id}/pedidos/${editing.id}/cambiar`
-          : `/api/tiendas/${store.id}/pedidos`,
+          ? `/api/stores/${store.id}/orders/${editing.id}/change`
+          : `/api/stores/${store.id}/orders`,
         { method: "POST", body: sentBody },
       ),
     onSuccess: async (data) => {
@@ -1605,7 +1771,7 @@ export function NewOrderSheet({
   const repeating = Boolean(draft?.number)
   useEffect(() => {
     if (!repeating || !sellable.data) return
-    const ids = new Set(sellable.data.variants.filter((v) => v.stock > 0).map((v) => v.id))
+    const ids = new Set(sellable.data.variants.filter(canPick).map((v) => v.id))
     form.setFieldValue(
       "lines",
       form
@@ -1688,7 +1854,7 @@ export function NewOrderSheet({
     queryKey: ["calcular", store.id, debounced],
     queryFn: () =>
       api<{ quote: Quote | null; fields: Record<string, string> }>(
-        `/api/tiendas/${store.id}/pedidos/calcular`,
+        `/api/stores/${store.id}/orders/quote`,
         { method: "POST", body: JSON.parse(debounced) },
       ),
     enabled: !editing && ready && debounced === quoteKey,
@@ -1698,7 +1864,7 @@ export function NewOrderSheet({
   const preview = useQuery({
     queryKey: ["cambiar", store.id, editing?.id, debounced],
     queryFn: () =>
-      api<ChangePreview>(`/api/tiendas/${store.id}/pedidos/${editing?.id}/cambiar/calcular`, {
+      api<ChangePreview>(`/api/stores/${store.id}/orders/${editing?.id}/change/quote`, {
         method: "POST",
         body: JSON.parse(debounced),
       }),
@@ -1859,9 +2025,10 @@ export function NewOrderSheet({
                                 }
                                 options={variants.map((x) => ({
                                   value: x.id,
-                                  label: `${x.productName}${x.variantName === "Única" ? "" : ` · ${x.variantName}`} — ${money(x.autoUnitCents, cur)}${x.stock === 0 ? " · agotado" : ` · quedan ${x.stock}`}`,
+                                  label: sellableLabel(x, money(x.autoUnitCents, cur)),
                                   // Al cambiar se puede: se guarda y no sale hasta que entre.
-                                  disabled: x.stock === 0 && !editing,
+                                  // Por encargo, con cupo o en preventa se vende sin stock.
+                                  disabled: !canPick(x) && !editing,
                                 }))}
                               />
                             )}
@@ -2237,7 +2404,7 @@ function CustomerMatches({
     queryKey: [...CUSTOMERS_KEY(store.id), debounced],
     queryFn: () =>
       api<CustomerList>(
-        `/api/tiendas/${store.id}/clientes?buscar=${encodeURIComponent(debounced)}`,
+        `/api/stores/${store.id}/customers?buscar=${encodeURIComponent(debounced)}`,
       ),
     enabled: debounced !== "",
     staleTime: 30_000,

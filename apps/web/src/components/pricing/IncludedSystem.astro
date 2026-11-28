@@ -4,6 +4,7 @@
 // Cada web lista lo suyo; en latidIA y vistIA «Varias sedes» no tiene página propia. Lienzo «Precios: por lo que hizo».
 import { money, shownPlan } from "../../lib/pricing"
 import { AGENTS, HAS_CLIO, ofProduct, WORDS } from "../../lib/product"
+import { inventoryHref } from "../../lib/site"
 
 const plan = shownPlan(Astro.locals.pricing)
 const currency = plan?.currency ?? "USD"
@@ -25,6 +26,7 @@ const items: Item[] = ofProduct<Item[]>({
     { name: "Historia clínica y signos vitales", what: "Examen por sistemas, antecedentes y lista de problemas", href: "/historia-clinica-electronica" },
     { name: "Receta y descanso médico", what: "Avisos de alergia y embarazo; se emiten con tu firma", href: "/receta-y-descanso-medico" },
     { name: "Caja y cobros", what: "Pagos, saldos y deudas al día", href: "/caja-y-cobros" },
+    { name: "Inventario", what: "Insumos por sede, lotes, vencimientos y compras", href: inventoryHref },
     { name: "Omnicanal", what: "WhatsApp, Messenger, Instagram, correo y chat web en una bandeja", href: "/omnicanal" },
     { name: "Su enlace y QR", what: "El paciente reserva, se registra y ve lo suyo", href: "/portal-del-paciente" },
     { name: "Reportes", what: `Pacientes, citas, cobros y lo que te dejó ${WORDS.name}`, href: "/reportes" },
@@ -35,7 +37,8 @@ const items: Item[] = ofProduct<Item[]>({
     { name: "Agenda odontológica", what: "Citas, unidades dentales y recordatorios", href: "/agenda-odontologica" },
     { name: "Historia clínica y odontograma", what: "Periodontograma, tomografías e imágenes", href: "/historia-clinica-y-odontograma" },
     { name: "Presupuestos y oportunidades", what: "Hasta tres opciones, con su enlace para aceptar, y tu tablero de ventas", href: "/presupuestos-dentales" },
-    { name: "Caja, gastos e inventario", what: "Cobros, deudas, comisiones del equipo y materiales por sede", href: "/caja-y-cobros" },
+    { name: "Caja y gastos", what: "Cobros, deudas y comisiones del equipo", href: "/caja-y-cobros" },
+    { name: "Inventario", what: "Materiales por sede, lotes, vencimientos y compras", href: inventoryHref },
     { name: "Omnicanal", what: "WhatsApp, Messenger, Instagram, correo y chat web en una bandeja", href: "/omnicanal" },
     { name: "Su enlace y QR", what: "El paciente reserva, se registra y ve lo suyo", href: "/portal-del-paciente" },
     { name: "Reportes", what: `Pacientes, citas, cobros y lo que te dejó ${WORDS.name}`, href: "/reportes" },
@@ -46,7 +49,8 @@ const items: Item[] = ofProduct<Item[]>({
     { name: "Agenda y controles", what: "Citas por sala de examen y optómetra, recordatorios y el control que se repite", href: "/agenda-para-opticas" },
     { name: "Examen, receta e historia", what: "El examen de la vista, la receta de lentes, consentimientos y pruebas del ojo", href: "/historia-clinica-electronica" },
     { name: "Pedidos de lentes", what: "Del adelanto a la entrega, con el aviso cuando están listos", href: "/pedidos-de-lentes" },
-    { name: "Caja e inventario", what: "Cobros, saldos y lo que vendes, con su stock por sede", href: "/caja-y-cobros" },
+    { name: "Caja y cobros", what: "Cobros, saldos y gastos de cada sede", href: "/caja-y-cobros" },
+    { name: "Inventario", what: "Monturas y lentes por sede, lotes, vencimientos y compras", href: inventoryHref },
     { name: "Omnicanal", what: "WhatsApp, Messenger, Instagram, correo y chat web en una bandeja", href: "/omnicanal" },
     { name: "Su enlace y portal", what: "El cliente ve su cita, la cambia y, en su portal, sus pedidos y documentos", href: "/portal-del-cliente" },
     { name: "Reportes", what: `Clientes, citas, cobros y lo que te dejó ${WORDS.name}`, href: "/reportes" },

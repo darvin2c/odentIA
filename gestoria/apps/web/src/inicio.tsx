@@ -1,15 +1,29 @@
-import { Badge, Button, cn, toast } from "@odentia/ui"
-import { ErrorState, KpiCard, LoadingState, submitErrorMessage } from "@odentia/ui-patterns"
+import { Badge, Button, cn, FieldGroup, toast } from "@odentia/ui"
+import {
+  ErrorState,
+  FormDrawer,
+  KpiCard,
+  LoadingState,
+  submitErrorMessage,
+  useAppForm,
+  useFormSurface,
+} from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Check, Circle, Clock3, MinusCircle } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
+import { z } from "zod"
 import { InstallCard } from "./avisos"
 import { SimilarQueue } from "./clientes"
+import { PRODUCT_KEY } from "./ficha/datos"
 import { api } from "./lib/api"
 import { fromWhom } from "./lib/caja"
 import { setupProgress } from "./lib/configuracion"
 import {
+  ARGOS_PLAN_SEARCH,
+  type ArgosLine,
+  argosLines,
+  argosWaitingText,
   byWhen,
   FROM_HOME,
   firstName,
@@ -49,16 +63,18 @@ export function HomePage() {
   const me = useMe()
   const home = useQuery({
     queryKey: HOME_KEY(store.id),
-    queryFn: () => api<StoreHome>(`/api/tiendas/${store.id}/inicio`),
+    queryFn: () => api<StoreHome>(`/api/stores/${store.id}/home`),
     refetchInterval: 60_000,
   })
   const today = home.data?.today ?? storeToday(store.timeZone)
   const name = firstName(me.data?.person.name ?? "")
   const data = home.data
+  const argos = argosLines(data?.waiting.argos)
   const quiet =
     data !== undefined &&
     data.setup !== null &&
     data.toDo.length === 0 &&
+    argos.length === 0 &&
     !data.figures.collected?.cents &&
     !data.figures.toConfirm.payments &&
     !data.figures.due?.cents &&
@@ -77,7 +93,7 @@ export function HomePage() {
       {data?.setup ? <FirstSteps setup={data.setup} /> : null}
       {/* Una tienda que recién empieza, sin nada todavía, no ve cifras en cero. */}
       {data && !quiet ? <Figures figures={data.figures} /> : null}
-      {data ? <ToDo items={data.toDo} today={data.today} /> : null}
+      {data ? <ToDo items={data.toDo} argos={argos} today={data.today} /> : null}
     </>
   )
 }
@@ -153,23 +169,38 @@ const TAGS: Record<ToDoItem["kind"], string> = {
   efectivo: "Efectivo",
   misma: "Clienta",
   stock: "Stock",
+  pregunta: "Sofi no supo",
   reponer: "Reponer",
 }
 
-function ToDo({ items: all, today }: { items: ToDoItem[]; today: string }) {
+function ToDo({
+  items: all,
+  argos,
+  today,
+}: {
+  items: ToDoItem[]
+  /** Lo de Argos, solo para quien decide: va primero en «Hoy». */
+  argos: ArgosLine[]
+  today: string
+}) {
   const id = useId()
   // «Empacar» se confirma en el cajón del pedido, que llega con su página: hasta entonces no se
   // dibuja aquí (el servidor ya lo cuenta en «Te toca»).
   const items = all.filter((item) => item.kind !== "empacar")
   const groups = byWhen(items)
+  if (argos.length > 0 && !groups.some((group) => group.when === "hoy")) {
+    const at = groups.findIndex((group) => group.when === "sin_apuro")
+    groups.splice(at === -1 ? groups.length : at, 0, { when: "hoy", items: [] })
+  }
   const [order, setOrder] = useState<string | null>(null)
   const [comparing, setComparing] = useState<string | null>(null)
+  const [answering, setAnswering] = useState<Extract<ToDoItem, { kind: "pregunta" }> | null>(null)
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <h2 id={id} className="text-lg font-bold">
         Te toca
       </h2>
-      {groups.length === 0 ? (
+      {groups.length === 0 && argos.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-5 text-sm text-muted-foreground">
           Nada por ahora. Cuando lleguen pedidos, aquí verás lo que te toca, con su botón.
         </p>
@@ -180,6 +211,9 @@ function ToDo({ items: all, today }: { items: ToDoItem[]; today: string }) {
               {WHEN_TITLES[group.when]}
             </h3>
             <ul className="elevated flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
+              {group.when === "hoy"
+                ? argos.map((line) => <ArgosToDoLine key={line.kind} line={line} />)
+                : null}
               {group.items.map((item) => (
                 <ToDoLine
                   key={lineKey(item)}
@@ -187,6 +221,7 @@ function ToDo({ items: all, today }: { items: ToDoItem[]; today: string }) {
                   today={today}
                   onOpenOrder={setOrder}
                   onCompare={setComparing}
+                  onAnswer={setAnswering}
                 />
               ))}
             </ul>
@@ -195,6 +230,13 @@ function ToDo({ items: all, today }: { items: ToDoItem[]; today: string }) {
       )}
       {order ? <OrderSheet orderId={order} onClose={() => setOrder(null)} /> : null}
       {comparing ? <SimilarQueue first={comparing} onClose={() => setComparing(null)} /> : null}
+      {answering ? (
+        <AnswerQuestion
+          key={answering.ids.join()}
+          item={answering}
+          onClose={() => setAnswering(null)}
+        />
+      ) : null}
     </section>
   )
 }
@@ -214,6 +256,8 @@ function lineKey(item: ToDoItem): string {
       return `misma-${item.a.id}-${item.b.id}`
     case "reponer":
       return `reponer-${item.productId}-${item.variant}`
+    case "pregunta":
+      return `pregunta-${item.ids[0]}`
   }
 }
 
@@ -222,11 +266,13 @@ function ToDoLine({
   today,
   onOpenOrder,
   onCompare,
+  onAnswer,
 }: {
   item: ToDoItem
   today: string
   onOpenOrder: (orderId: string) => void
   onCompare: (customerId: string) => void
+  onAnswer: (item: Extract<ToDoItem, { kind: "pregunta" }>) => void
 }) {
   const { store } = useStoreContext()
   const m = (cents: number) => money(cents, store.currency)
@@ -328,6 +374,27 @@ function ToDoLine({
       // «Empacar» se confirma en el cajón del pedido, que llega con su página: hasta entonces la
       // línea no se dibuja (`ToDo` la deja fuera).
       return null
+    case "pregunta":
+      text = item.proposed ? (
+        <>
+          <strong className="font-semibold">«{item.question}»</strong> · {item.product}. Ventas
+          propuso: «{item.proposed.answer}»
+        </>
+      ) : (
+        <>
+          <strong className="font-semibold">«{item.question}»</strong> · {item.product}.{" "}
+          {item.people > 1
+            ? `${item.people} clientas esperan`
+            : `${item.customer ?? "Una clienta"} te espera`}{" "}
+          · {sinceText(item.askedAt)}
+        </>
+      )
+      action = (
+        <Button size="sm" variant="outline" onClick={() => onAnswer(item)}>
+          {item.proposed ? "Revisar y guardar" : "Responder"}
+        </Button>
+      )
+      break
     case "reponer":
       text = (
         <>
@@ -367,6 +434,150 @@ function ToDoLine({
   )
 }
 
+/** Hace cuánto preguntó: «hace 5 min», «hace 2 h», «ayer». */
+function sinceText(iso: string): string {
+  const minutes = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60_000))
+  if (minutes < 60) return `hace ${minutes} min`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `hace ${hours} h`
+  return hours < 48 ? "ayer" : `hace ${Math.round(hours / 24)} días`
+}
+
+/**
+ * Responder lo que Sofi no supo, una vez (lienzo «La ficha del producto», tablero 12): «Que Sofi
+ * se lo diga» le escribe a cada clienta que preguntó; «Guardarlo en la ficha» lo deja en el
+ * producto para la próxima. Ventas lo propone y lo guarda quien cambia la ficha.
+ */
+function AnswerQuestion({
+  item,
+  onClose,
+}: {
+  item: Extract<ToDoItem, { kind: "pregunta" }>
+  onClose: () => void
+}) {
+  const { store } = useStoreContext()
+  const queryClient = useQueryClient()
+  const editor = store.permissions.includes("configuracion")
+  const proposal = item.proposed
+  const answer = useMutation({
+    mutationFn: (body: { answer: string; save: boolean; tell: boolean }) =>
+      proposal
+        ? api(`/api/stores/${store.id}/questions/${proposal.id}/save`, {
+            method: "POST",
+            body: { answer: body.answer },
+          })
+        : api<{ told: number }>(`/api/stores/${store.id}/questions/answer`, {
+            method: "POST",
+            body: { ...body, ids: item.ids },
+          }),
+  })
+  const who = item.people > 1 ? `las ${item.people} clientas` : (item.customer ?? "la clienta")
+  const form = useAppForm({
+    defaultValues: { answer: proposal?.answer ?? "", tell: true, save: true },
+    validators: {
+      onSubmit: z.object({
+        answer: z
+          .string()
+          .trim()
+          .min(1, "Escribe la respuesta")
+          .max(1000, "Máximo 1000 caracteres"),
+        tell: z.boolean(),
+        save: z.boolean(),
+      }),
+    },
+    onSubmit: async ({ value }) => {
+      await answer.mutateAsync({ answer: value.answer.trim(), save: value.save, tell: value.tell })
+      await queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) })
+      void queryClient.invalidateQueries({ queryKey: PRODUCT_KEY(store.id, item.productId) })
+      toast.success(
+        proposal
+          ? "Guardado en la ficha: Sofi ya lo sabe"
+          : value.tell
+            ? `Respondido. Sofi se lo escribe a ${who}, si atiende su chat.`
+            : "Respondido",
+      )
+      onClose()
+    },
+  })
+  const surface = useFormSurface(form)
+  return (
+    <FormDrawer
+      {...surface}
+      open
+      title={proposal ? "Guardar en la ficha" : "Responder lo que Sofi no supo"}
+      description={`«${item.question}» · ${item.product}`}
+      onClose={onClose}
+      submitLabel={proposal ? "Guardar en la ficha" : "Responder"}
+    >
+      <FieldGroup className="gap-5">
+        <form.AppField name="answer">
+          {(field) => (
+            <field.TextareaField
+              label="Tu respuesta"
+              rows={3}
+              maxLength={1000}
+              autoFocus
+              description="Escríbela una vez. Sofi se lo dice con sus palabras, sin agregar datos."
+            />
+          )}
+        </form.AppField>
+        {proposal ? null : (
+          <>
+            <form.AppField name="tell">
+              {(field) => (
+                <field.CheckboxField
+                  label="Que Sofi se lo diga"
+                  description={`Sofi le escribe la respuesta a ${who} por el mismo chat, si ella lo atiende. Si lo atiende una persona, díselo tú.`}
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="save">
+              {(field) => (
+                <field.CheckboxField
+                  label="Guardarlo en la ficha"
+                  description={
+                    editor
+                      ? `Queda en ${item.product} y en su página de la vitrina, en «Lo que más preguntan»: la próxima vez Sofi responde sin esperar.`
+                      : "Lo propones: lo guarda el Dueño o un Administrador."
+                  }
+                />
+              )}
+            </form.AppField>
+          </>
+        )}
+      </FieldGroup>
+    </FormDrawer>
+  )
+}
+
+/**
+ * Lo de Argos que espera a quien decide: cuántas campañas esperan el sí y si el presupuesto de Meta
+ * llegó a su tope. Su botón abre «Lo que hará», donde se decide.
+ */
+function ArgosToDoLine({ line }: { line: ArgosLine }) {
+  const { store } = useStoreContext()
+  return (
+    <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <Badge variant="outline">Argos</Badge>
+        <p className="text-sm">
+          {line.kind === "argos_si"
+            ? argosWaitingText(line)
+            : `El presupuesto de Meta del mes llegó a su tope (${money(line.totalCents, store.currency)}). Lo que pase espera tu sí.`}
+        </p>
+      </div>
+      <div className="shrink-0 self-start sm:self-center">
+        <Button
+          size="sm"
+          render={<Link to={`/tiendas/${store.id}/argos`} search={ARGOS_PLAN_SEARCH} />}
+        >
+          Ver lo que hará
+        </Button>
+      </div>
+    </li>
+  )
+}
+
 /* --------------------------------------------------------------- los primeros pasos */
 
 const STATE_BADGES: Record<
@@ -396,7 +607,7 @@ function FirstSteps({ setup }: { setup: NonNullable<StoreHome["setup"]> }) {
   const done = setup.steps.filter((s) => s.state === "hecho")
   const skip = useMutation({
     mutationFn: (step: string) =>
-      api(`/api/tiendas/${store.id}/primeros-pasos/saltar`, { method: "POST", body: { step } }),
+      api(`/api/stores/${store.id}/onboarding/skip`, { method: "POST", body: { step } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) })
       toast.success("Listo: ese paso ya no falta")

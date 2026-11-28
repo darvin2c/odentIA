@@ -18,8 +18,10 @@ import {
 } from "@tanstack/react-router"
 import { type ComponentType, StrictMode } from "react"
 import { createRoot } from "react-dom/client"
+import { ArgosPage } from "./argos"
 import { DeviceNoticesPage } from "./avisos"
 import { CashPage } from "./caja"
+import { BulkLoadPage } from "./cargar"
 import { CatalogPage } from "./catalogo"
 import { CustomerPage, CustomersIndex, CustomersLayout } from "./clientes"
 import { PaymentMethodsPage } from "./cobros"
@@ -35,8 +37,11 @@ import {
   VerifyEmailSentPage,
 } from "./entrada"
 import { TeamPage } from "./equipo"
+import { ProductPage } from "./ficha/ficha"
 import { HomePage } from "./inicio"
+import { IntegrationsPage } from "./integraciones"
 import { ApiError, SignedOut } from "./lib/api"
+import { argosTabOf } from "./lib/argos"
 import { startInstalledApp } from "./lib/avisos"
 import { customerSearch } from "./lib/clientes"
 import { authFetch, hasSession, safeNext } from "./lib/cuenta"
@@ -45,7 +50,6 @@ import { BrandPage } from "./marca"
 import { MercadoPagoReturnPage } from "./mercadopago-vuelta"
 import { OrdersPage } from "./pedidos"
 import { PlanPage } from "./plan"
-import { ProductPage } from "./producto"
 import { ReportsPage } from "./reportes"
 import { SofiPage } from "./sofi"
 import { InvitationPage, NewStorePage, StoreLayout, StoresPage } from "./tiendas"
@@ -126,7 +130,7 @@ const signedIn = createRoute({
 })
 
 // La tienda y sus secciones: el menú del día (Inicio, Despachos, los pedidos, las clientas, el
-// catálogo y su producto, Caja, Reportes), y al pie Configuración y la Ayuda.
+// catálogo y su producto, Caja, Reportes, Argos), y al pie Configuración y la Ayuda.
 const storeRoute = createRoute({
   getParentRoute: () => signedIn,
   path: "/tiendas/$id",
@@ -185,7 +189,24 @@ const storeChildren = [
     }),
   ]),
   createRoute({ getParentRoute: () => storeRoute, path: "/reportes", component: ReportsPage }),
+  // Argos (ADR 0240): lo que hizo, lo que hará, sus campañas y sus reglas; «?vista=» abre la
+  // pestaña. Solo quien ve Reportes; a quien no, la pantalla se lo dice sin mostrarla.
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/argos",
+    validateSearch: (s: Record<string, unknown>): { vista?: string } => {
+      const vista = argosTabOf(s.vista)
+      return vista === "hizo" ? {} : { vista }
+    },
+    component: ArgosPage,
+  }),
   createRoute({ getParentRoute: () => storeRoute, path: "/catalogo", component: CatalogPage }),
+  // «Cargar muchos» (ADR 0236): antes de la ficha, que toma cualquier nombre.
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/catalogo/cargar",
+    component: BulkLoadPage,
+  }),
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/catalogo/$productId",
@@ -227,6 +248,11 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/configuracion/entregas",
     component: inConfig(DeliveriesPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/configuracion/integraciones",
+    component: inConfig(IntegrationsPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

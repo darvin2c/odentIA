@@ -55,7 +55,7 @@ const people = {
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 const today = dayIn(ZONE)
 const tomorrow = addDays(today, 1)
 /** Las 8 a. m. de hoy en la tienda, y un minuto antes y después. */
@@ -139,17 +139,17 @@ const order = (over: Json = {}) => ({
 })
 
 const create = async (over: Json = {}, who: Who = "lucia") => {
-  const made = await call(who, "POST", `${base}/pedidos`, order(over))
+  const made = await call(who, "POST", `${base}/orders`, order(over))
   expect(made.status).toBe(201)
   return made.json.order as Json
 }
 const detail = async (id: string, who: Who = "lucia") =>
-  (await call(who, "GET", `${base}/pedidos/${id}`)).json.order as Json
+  (await call(who, "GET", `${base}/orders/${id}`)).json.order as Json
 const receipt = async (id: string, amountCents: number) => {
   const form = new FormData()
   form.set("amountCents", String(amountCents))
   form.set("operation", "0482113")
-  const response = await app.request(`${SERVER}${base}/pedidos/${id}/comprobante`, {
+  const response = await app.request(`${SERVER}${base}/orders/${id}/receipt`, {
     method: "POST",
     headers: { origin: WEB, authorization: `Bearer ${await tokenFor("lucia")}` },
     body: form,
@@ -160,7 +160,7 @@ const receipt = async (id: string, amountCents: number) => {
 const pendingPayment = (o: Json) =>
   (o.payments as Json[]).find((p) => p.status === "por_confirmar")!
 const home = async (who: Who = "lucia") =>
-  (await call(who, "GET", `${base}/inicio`)).json.toDo as Json[]
+  (await call(who, "GET", `${base}/home`)).json.toDo as Json[]
 /** Lo que el tiempo hace en la base: se mueve a mano, como si hubiera pasado. */
 const setOrder = (id: string, values: Partial<typeof saleOrder.$inferInsert>) =>
   db.ownerDb.update(saleOrder).set(values).where(eq(saleOrder.id, id))
@@ -186,11 +186,11 @@ beforeAll(async () => {
     { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
   ])
   const pay = async (body: Json) =>
-    (await call("rosa", "POST", `${base}/medios-de-pago`, body)).json.method.id as string
+    (await call("rosa", "POST", `${base}/payment-methods`, body)).json.method.id as string
   ids.yape = await pay({ name: "Yape", typeCode: "68", collection: "comprobante" })
   ids.efectivo = await pay({ name: "Efectivo", typeCode: "10", collection: "al_recibir" })
   const deliver = async (body: Json) =>
-    (await call("rosa", "POST", `${base}/formas-de-entrega`, body)).json.method.id as string
+    (await call("rosa", "POST", `${base}/delivery-methods`, body)).json.method.id as string
   ids.reparto = await deliver({
     name: "Reparto en Lima",
     type: "DeliveryModeOwnFleet",
@@ -210,20 +210,20 @@ beforeAll(async () => {
     cost: "gratis",
     acceptsPayOnDelivery: true,
   })
-  const zapatilla = await call("rosa", "POST", `${base}/productos`, {
+  const zapatilla = await call("rosa", "POST", `${base}/products`, {
     name: "Zapatilla urbana",
     listPriceCents: 19400,
     options: [{ name: "Talla", values: ["38", "39"] }],
   })
-  const variants = (await call("rosa", "GET", `${base}/productos/${zapatilla.json.product.id}`))
+  const variants = (await call("rosa", "GET", `${base}/products/${zapatilla.json.product.id}`))
     .json.product.variants as Json[]
   ids.t38 = variants.find((v) => v.optionValues[0] === "38")?.id
   ids.t39 = variants.find((v) => v.optionValues[0] === "39")?.id
-  await call("rosa", "POST", `${base}/variantes/${ids.t38}/movimientos`, {
+  await call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, {
     kind: "entrada",
     quantity: 40,
   })
-  await call("rosa", "POST", `${base}/variantes/${ids.t39}/movimientos`, {
+  await call("rosa", "POST", `${base}/variants/${ids.t39}/movements`, {
     kind: "entrada",
     quantity: 1,
   })
@@ -275,7 +275,7 @@ describe("el paso que se ve", () => {
     const reviewed = await call(
       "lucia",
       "POST",
-      `${base}/pedidos/${carla.id}/pagos/${pendingPayment(waiting).id}/revision`,
+      `${base}/orders/${carla.id}/payments/${pendingPayment(waiting).id}/review`,
       { decision: "confirmar" },
     )
     expect(reviewed.json.order.step).toBe("pagado")
@@ -297,7 +297,7 @@ describe("«Se lo di a…»", () => {
 
   it("con quién sale, va a «Te toca» como «Empacar» y es el botón principal del pedido", async () => {
     kevinOrder = (await create({ paymentMethodId: ids.efectivo, deliverOn: today })).id
-    await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/repartidor`, {
+    await call("lucia", "POST", `${base}/orders/${kevinOrder}/courier`, {
       courier: { name: "Kevin" },
     })
     const seen = await detail(kevinOrder)
@@ -307,7 +307,7 @@ describe("«Se lo di a…»", () => {
   })
 
   it("empacar lo pasa a «Por salir»; otra vez no; «Deshacer» lo devuelve", async () => {
-    const packed = await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/empacado`)
+    const packed = await call("lucia", "POST", `${base}/orders/${kevinOrder}/packed`)
     expect(packed.status).toBe(200)
     expect(packed.json.order).toMatchObject({
       step: "por_salir",
@@ -320,23 +320,23 @@ describe("«Se lo di a…»", () => {
       detail: { texto: "Lo empacó y se lo dio a Kevin", repartidor: "Kevin" },
     })
     expect((await home()).some((t) => t.orderId === kevinOrder)).toBe(false)
-    expect((await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/empacado`)).status).toBe(409)
-    const undone = await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/empacado/deshacer`)
+    expect((await call("lucia", "POST", `${base}/orders/${kevinOrder}/packed`)).status).toBe(409)
+    const undone = await call("lucia", "POST", `${base}/orders/${kevinOrder}/packed/undo`)
     expect(undone.json.order).toMatchObject({ step: "preparando", packedAt: null })
     expect((undone.json.order.events as Json[]).at(-1)?.action).toBe("empaque_deshecho")
   })
 
   it("pasarlo a otro día o volver sin entregar lo saca de «Por salir»", async () => {
-    await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/empacado`)
-    const moved = await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/pasar-a`, {
+    await call("lucia", "POST", `${base}/orders/${kevinOrder}/packed`)
+    const moved = await call("lucia", "POST", `${base}/orders/${kevinOrder}/reschedule`, {
       deliverOn: tomorrow,
     })
     expect(moved.json.order).toMatchObject({ step: "por_pagar", packedAt: null })
     expect((moved.json.order.events as Json[]).at(-1)?.detail).toMatchObject({ desempacado: true })
-    await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/pasar-a`, { deliverOn: today })
-    await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/empacado`)
-    await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/salio`, {})
-    const missed = await call("lucia", "POST", `${base}/pedidos/${kevinOrder}/no-se-entrego`, {
+    await call("lucia", "POST", `${base}/orders/${kevinOrder}/reschedule`, { deliverOn: today })
+    await call("lucia", "POST", `${base}/orders/${kevinOrder}/packed`)
+    await call("lucia", "POST", `${base}/orders/${kevinOrder}/shipped`, {})
+    const missed = await call("lucia", "POST", `${base}/orders/${kevinOrder}/not-delivered`, {
       reason: "No contestó",
       deliverOn: tomorrow,
     })
@@ -345,18 +345,18 @@ describe("«Se lo di a…»", () => {
 
   it("dice listo para la agencia o para que lo recojan; lo que no está por salir no se empaca", async () => {
     const pickup = await create({ paymentMethodId: ids.efectivo, deliveryMethodId: ids.recojo })
-    const packed = await call("lucia", "POST", `${base}/pedidos/${pickup.id}/empacado`)
+    const packed = await call("lucia", "POST", `${base}/orders/${pickup.id}/packed`)
     expect((packed.json.order.events as Json[]).at(-1)?.detail.texto).toBe(
       "Lo empacó: listo para que lo recojan",
     )
     expect((packed.json.order.path as Json[]).map((s) => s.step)).not.toContain("en_camino")
     const parcel = await create({ paymentMethodId: ids.efectivo, deliveryMethodId: ids.agencia })
-    const sent = await call("lucia", "POST", `${base}/pedidos/${parcel.id}/empacado`)
+    const sent = await call("lucia", "POST", `${base}/orders/${parcel.id}/packed`)
     expect((sent.json.order.events as Json[]).at(-1)?.detail.texto).toBe(
       "Lo empacó: listo para la agencia",
     )
     const unpaid = await create()
-    expect((await call("lucia", "POST", `${base}/pedidos/${unpaid.id}/empacado`)).status).toBe(409)
+    expect((await call("lucia", "POST", `${base}/orders/${unpaid.id}/packed`)).status).toBe(409)
   })
 })
 
@@ -393,7 +393,7 @@ describe("lo que gestorIA hace sola", () => {
     // Jhon llevó dos a Surco este mes.
     for (let i = 0; i < 2; i++) {
       const old = (await create({ paymentMethodId: ids.efectivo })).id
-      await call("lucia", "POST", `${base}/pedidos/${old}/repartidor`, {
+      await call("lucia", "POST", `${base}/orders/${old}/courier`, {
         courier: { name: "Jhon" },
       })
       await setOrder(old, { deliveryZone: "Surco", state: "entregado" })
@@ -429,7 +429,7 @@ describe("separar 24 horas", () => {
     const other = await call(
       "lucia",
       "POST",
-      `${base}/pedidos`,
+      `${base}/orders`,
       order({ customerName: "Lorena Paz", lines: [{ variantId: ids.t39, quantity: 1 }] }),
     )
     expect(other.status).toBe(400)
@@ -439,11 +439,11 @@ describe("separar 24 horas", () => {
     const quote = await call(
       "lucia",
       "POST",
-      `${base}/pedidos/calcular`,
+      `${base}/orders/quote`,
       order({ lines: [{ variantId: ids.t39, quantity: 1 }] }),
     )
     expect(quote.json.fields["lines.0.quantity"]).toBeDefined()
-    const forSale = (await call("lucia", "GET", `${base}/pedidos/para-vender`)).json
+    const forSale = (await call("lucia", "GET", `${base}/orders/sellable`)).json
       .variants as Json[]
     expect(forSale.find((v) => v.id === ids.t39)?.stock).toBe(0)
     // El kardex no se movió: el stock sigue en 1.
@@ -513,7 +513,7 @@ describe("separar 24 horas", () => {
     await setOrder(held, { heldUntil: new Date(Date.now() - 60_000) })
     await setOrder(waiting, { heldUntil: new Date(Date.now() - 60_000) })
     // Vencido, ya se puede vender aunque la vuelta todavía no pasó.
-    const forSale = (await call("lucia", "GET", `${base}/pedidos/para-vender`)).json
+    const forSale = (await call("lucia", "GET", `${base}/orders/sellable`)).json
       .variants as Json[]
     expect(forSale.find((v) => v.id === ids.t39)?.stock).toBe(1)
     expect(await cancelExpiredIn(db.ownerDb, storeId, new Date())).toBe(1)
@@ -583,7 +583,7 @@ describe("cobrar lo que falta (dinero)", () => {
     const more = await call(
       "lucia",
       "POST",
-      `${base}/pedidos/${carla}/pagos/${payment.id}/revision`,
+      `${base}/orders/${carla}/payments/${payment.id}/review`,
       { decision: "confirmar", receivedCents: 30000 },
     )
     expect(more.status).toBe(400)
@@ -614,7 +614,7 @@ describe("cobrar lo que falta (dinero)", () => {
     const confirmed = await call(
       "lucia",
       "POST",
-      `${base}/pedidos/${carla}/pagos/${payment.id}/revision`,
+      `${base}/orders/${carla}/payments/${payment.id}/review`,
       { decision: "confirmar", receivedCents: 15000 },
     )
     expect(confirmed.status).toBe(200)
@@ -650,14 +650,14 @@ describe("cobrar lo que falta (dinero)", () => {
   it("«Deshacer» una confirmación por menos devuelve lo anotado y quita el link del resto", async () => {
     const carla = (await create()).id
     const payment = pendingPayment(await receipt(carla, 20400))
-    await call("lucia", "POST", `${base}/pedidos/${carla}/pagos/${payment.id}/revision`, {
+    await call("lucia", "POST", `${base}/orders/${carla}/payments/${payment.id}/review`, {
       decision: "confirmar",
       receivedCents: 15000,
     })
     const undone = await call(
       "rosa",
       "POST",
-      `${base}/pedidos/${carla}/pagos/${payment.id}/deshacer`,
+      `${base}/orders/${carla}/payments/${payment.id}/undo`,
       { reason: "Leí mal el monto" },
     )
     expect(undone.status).toBe(200)
@@ -670,7 +670,7 @@ describe("cobrar lo que falta (dinero)", () => {
     const again = await call(
       "lucia",
       "POST",
-      `${base}/pedidos/${carla}/pagos/${payment.id}/revision`,
+      `${base}/orders/${carla}/payments/${payment.id}/review`,
       { decision: "confirmar" },
     )
     expect(again.json.order.balance).toMatchObject({ dueCents: 0, paid: true })
@@ -686,7 +686,7 @@ describe("cobrar lo que falta (dinero)", () => {
     const back = await call(
       "lucia",
       "POST",
-      `${base}/pedidos/${lorena}/pagos/${payment.id}/revision`,
+      `${base}/orders/${lorena}/payments/${payment.id}/review`,
       { decision: "no_coincide", reason: "No llegó nada a la cuenta" },
     )
     expect(back.json.order.step).toBe("por_pagar")
@@ -711,7 +711,7 @@ describe("cobrar lo que falta (dinero)", () => {
     const confirmed = await call(
       "lucia",
       "POST",
-      `${base}/pedidos/${carla}/pagos/${payment.id}/revision`,
+      `${base}/orders/${carla}/payments/${payment.id}/review`,
       { decision: "confirmar", receivedCents: 15000 },
     )
     expect(provider.created).toHaveLength(before + 1)
@@ -760,7 +760,7 @@ describe("cobrar lo que falta (dinero)", () => {
     const carla = (await create()).id
     const payment = pendingPayment(await receipt(carla, 20400))
     provider.fail = true
-    await call("lucia", "POST", `${base}/pedidos/${carla}/pagos/${payment.id}/revision`, {
+    await call("lucia", "POST", `${base}/orders/${carla}/payments/${payment.id}/review`, {
       decision: "confirmar",
       receivedCents: 15000,
     })
@@ -787,7 +787,7 @@ describe("cobrar lo que falta (dinero)", () => {
     const confirmed = await call(
       "lucia",
       "POST",
-      `${base}/pedidos/${carla}/pagos/${payment.id}/revision`,
+      `${base}/orders/${carla}/payments/${payment.id}/review`,
       { decision: "confirmar", receivedCents: 15000 },
     )
     provider.fail = false
@@ -805,7 +805,7 @@ describe("cobrar lo que falta (dinero)", () => {
     const confirmed = await call(
       "lucia",
       "POST",
-      `${base}/pedidos/${diana}/pagos/${payment.id}/revision`,
+      `${base}/orders/${diana}/payments/${payment.id}/review`,
       { decision: "confirmar" },
     )
     expect((confirmed.json.order.events as Json[]).some((e) => e.action === "cobro_resto")).toBe(
@@ -817,7 +817,7 @@ describe("cobrar lo que falta (dinero)", () => {
 
 describe("la lista con sus filtros", () => {
   it("cada opción dice cuántos verías, contado en el servidor", async () => {
-    const all = (await call("lucia", "GET", `${base}/pedidos?vista=todos`)).json
+    const all = (await call("lucia", "GET", `${base}/orders?vista=todos`)).json
     const total = (all.orders as Json[]).length
     expect(all.views.todos).toBe(total)
     const sum = (facet: string) =>
@@ -826,7 +826,7 @@ describe("la lista con sus filtros", () => {
     expect(sum("canal")).toBe(total)
     expect(sum("dia")).toBe(total)
     expect(all.facets.origen.find((o: Json) => o.value === "sofi").count).toBe(1)
-    const onDoor = (await call("lucia", "GET", `${base}/pedidos?vista=todos&cobro=al_recibir`)).json
+    const onDoor = (await call("lucia", "GET", `${base}/orders?vista=todos&cobro=al_recibir`)).json
     expect((onDoor.orders as Json[]).every((o) => o.charge === "al_recibir")).toBe(true)
     expect(onDoor.orders.length).toBe(
       all.facets.cobro.find((o: Json) => o.value === "al_recibir").count,
@@ -834,23 +834,23 @@ describe("la lista con sus filtros", () => {
     // El filtro que se cuenta no se cuenta a sí mismo: sus opciones siguen siendo las de todos.
     expect(onDoor.facets.cobro).toEqual(all.facets.cobro)
     const kevin = all.facets.rep.find((o: Json) => o.label === "Kevin")
-    const byKevin = (await call("lucia", "GET", `${base}/pedidos?vista=todos&rep=${kevin.value}`))
+    const byKevin = (await call("lucia", "GET", `${base}/orders?vista=todos&rep=${kevin.value}`))
       .json
     expect((byKevin.orders as Json[]).every((o) => o.courierName === "Kevin")).toBe(true)
-    const noOne = (await call("lucia", "GET", `${base}/pedidos?vista=todos&rep=sin`)).json
+    const noOne = (await call("lucia", "GET", `${base}/orders?vista=todos&rep=sin`)).json
     expect((noOne.orders as Json[]).every((o) => o.courierName === null)).toBe(true)
-    const due = (await call("lucia", "GET", `${base}/pedidos?vista=todos&dia=hoy`)).json
+    const due = (await call("lucia", "GET", `${base}/orders?vista=todos&dia=hoy`)).json
     expect((due.orders as Json[]).every((o) => o.deliverOn === today)).toBe(true)
-    const cancelled = (await call("lucia", "GET", `${base}/pedidos?vista=anulados`)).json
+    const cancelled = (await call("lucia", "GET", `${base}/orders?vista=anulados`)).json
     expect(cancelled.orders.length).toBe(all.views.anulados)
-    expect((await call("lucia", "GET", `${base}/pedidos?vista=nada`)).status).toBe(400)
-    expect((await call("lucia", "GET", `${base}/pedidos?rep=Kevin`)).status).toBe(400)
+    expect((await call("lucia", "GET", `${base}/orders?vista=nada`)).status).toBe(400)
+    expect((await call("lucia", "GET", `${base}/orders?rep=Kevin`)).status).toBe(400)
   })
 
   it("la lista, el pedido y Despachos dicen el mismo paso (la consulta y su gemela)", async () => {
-    const all = (await call("lucia", "GET", `${base}/pedidos?vista=todos`)).json
+    const all = (await call("lucia", "GET", `${base}/orders?vista=todos`)).json
     for (const row of all.orders as Json[]) expect((await detail(row.id)).step).toBe(row.step)
-    const board = (await call("lucia", "GET", `${base}/despachos?dia=${today}`)).json
+    const board = (await call("lucia", "GET", `${base}/dispatch?dia=${today}`)).json
     for (const row of board.deliveries as Json[])
       expect(row.step).toBe((all.orders as Json[]).find((o) => o.id === row.id)?.step)
     // Cada fila con su cobro, su origen y su foto (si el catálogo la tiene).
@@ -861,7 +861,7 @@ describe("la lista con sus filtros", () => {
   })
 
   it("Ventas no recibe costos", async () => {
-    const list = await call("lucia", "GET", `${base}/pedidos?vista=todos`)
+    const list = await call("lucia", "GET", `${base}/orders?vista=todos`)
     expect(JSON.stringify(list.json)).not.toMatch(/cost/i)
     const id = (list.json.orders as Json[])[0].id
     expect(JSON.stringify(await detail(id))).not.toMatch(/cost/i)

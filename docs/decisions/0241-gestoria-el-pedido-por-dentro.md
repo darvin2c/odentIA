@@ -64,6 +64,6 @@ tanto.
 
 ## Referencias
 
-`gestoria/packages/db/drizzle/0080_el_pedido_por_dentro.sql` y `0081_reglas_el_pedido_por_dentro.sql`;
+`gestoria/packages/db/drizzle/0085_el_pedido_por_dentro.sql` y `0086_reglas_el_pedido_por_dentro.sql`;
 `gestoria/apps/api/src/pasos.ts`, `separar.ts`, `automatico.ts`, `inicio.ts` («Te toca» y el botón
 principal) y `pedidos.ts` (`packOrder`, `reviewPayment` con lo que llegó).

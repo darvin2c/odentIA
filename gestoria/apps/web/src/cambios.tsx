@@ -28,6 +28,8 @@ import {
   type OrderDetail,
   RETURN_REASONS,
   type SellableVariant,
+  sellableLabel,
+  stockWord,
   storeToday,
   whatsappWithText,
 } from "./lib/pedidos"
@@ -217,14 +219,13 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
   const navigate = useNavigate()
   const sellable = useQuery({
     queryKey: ["para-vender", store.id],
-    queryFn: () =>
-      api<{ variants: SellableVariant[] }>(`/api/tiendas/${store.id}/pedidos/para-vender`),
+    queryFn: () => api<{ variants: SellableVariant[] }>(`/api/stores/${store.id}/orders/sellable`),
   })
   const lists = useQuery({
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
       api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
+        `/api/stores/${store.id}/payments-and-delivery`,
       ),
   })
   const deliveries = (lists.data?.deliveries ?? []).filter((d) => d.isActive)
@@ -267,7 +268,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
       tab.current = null
       try {
         const data = await api<{ order: OrderDetail; notice: string }>(
-          `/api/tiendas/${store.id}/pedidos/${order.id}/cambio`,
+          `/api/stores/${store.id}/orders/${order.id}/exchange`,
           {
             method: "POST",
             body: {
@@ -346,7 +347,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
     queryKey: ["cambio", store.id, order.id, debounced],
     queryFn: () =>
       api<{ summary: ExchangeSummary | null; fields: Record<string, string> }>(
-        `/api/tiendas/${store.id}/pedidos/${order.id}/cambio/calcular`,
+        `/api/stores/${store.id}/orders/${order.id}/exchange/quote`,
         { method: "POST", body: JSON.parse(debounced) },
       ),
     enabled: ready && debounced === key,
@@ -370,8 +371,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
     if (previewed.current.size > 0) addSubmitErrors(form, shown)
   }, [previewFields, form])
 
-  const variantLabel = (v: SellableVariant) =>
-    `${v.productName}${v.variantName === "Única" ? "" : ` · ${v.variantName}`} — ${money(v.autoUnitCents, cur)}${v.stock === 0 ? " · agotado" : ` · quedan ${v.stock}`}`
+  const variantLabel = (v: SellableVariant) => sellableLabel(v, money(v.autoUnitCents, cur))
   // Lo del mismo producto que vuelve va primero: otra talla u otro color.
   const backProducts = new Set(
     order.lines
@@ -521,9 +521,11 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
                                   )}
                                 </form.AppField>
                                 <p className="self-end pb-2 text-sm text-muted-foreground">
-                                  {v.stock === 0
-                                    ? "Agotada: el cambio se crea igual y no sale hasta que entre."
-                                    : `De ${v.variantName === "Única" ? "este producto" : `la ${v.variantName}`} quedan ${v.stock}.`}
+                                  {v.stock === 0 && v.sellsWithoutStock
+                                    ? `Sin stock, ${stockWord(v)}: el cambio espera a que entre.`
+                                    : v.stock === 0
+                                      ? "Agotada: el cambio se crea igual y no sale hasta que entre."
+                                      : `De ${v.variantName === "Única" ? "este producto" : `la ${v.variantName}`} quedan ${v.stock}.`}
                                   {priced && priced.unitCents < v.autoUnitCents
                                     ? ` Va a ${money(priced.unitCents, cur)}, lo que pagó por lo que vuelve.`
                                     : ""}
@@ -797,7 +799,7 @@ function RefundDialog({ order, onClose }: { order: OrderDetail; onClose: () => v
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
       api<{ payments: PaymentMethod[]; deliveries: DeliveryMethod[] }>(
-        `/api/tiendas/${store.id}/pagos-y-entregas`,
+        `/api/stores/${store.id}/payments-and-delivery`,
       ),
   })
   const methods = (lists.data?.payments ?? []).filter((m) => m.isActive && m.collection !== "link")
@@ -816,7 +818,7 @@ function RefundDialog({ order, onClose }: { order: OrderDetail; onClose: () => v
     },
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
-        path: "devolucion",
+        path: "return",
         body: {
           amountCents: readMoney(value.amount, cur),
           methodId: value.methodId || proposed || null,

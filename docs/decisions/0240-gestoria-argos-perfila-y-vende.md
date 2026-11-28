@@ -27,6 +27,27 @@ Escribirle primero por WhatsApp cuesta (Meta cobra cada promoción entregada) y 
   cada fila (`customer_consent`) sale de un mensaje de ella, con su cita, y solo la escribe Sofi.
   Una persona no dice por ella que sí. A quien no aceptó o pidió la baja nunca se le escribe una
   promoción.
+- **Argos decide cada campaña y se la encarga a Sofi.** Nueve campañas (carrito sin pagar, lo que
+  combina, recompra, cumpleaños, adelanto VIP, recuperar en riesgo, despertar dormidas, lo nuevo en
+  su medida y liquidación), elegidas con cuentas fijas en una función pura, en ese orden de
+  prioridad. El encargo (`argos_brief`) dice para quién, por qué salió (con su dato), qué ofrecer
+  dentro del margen y de las promociones de la tienda (nunca bajo el mínimo de `precio.ts`), el
+  plazo y lo que Sofi no debe hacer. Sofi escribe el primer mensaje fijo de la campaña y desde que
+  ella responde conversa y vende con el encargo; la clienta no ve a Argos.
+- **Salen solas, dentro de un tope y de un presupuesto.** Tope por clienta en todo Argos (1 por
+  semana y 4 al mes de entrada; si entra en dos, gana la primera; los avisos de sus pedidos no
+  cuentan), el horario de la tienda y el presupuesto de Meta del mes (S/ 30 de entrada). «Pedirme
+  permiso» y «Pausar» son por campaña. Lo que pasa el presupuesto espera el sí del Dueño o del
+  Administrador; lo que no cuesta sigue saliendo.
+- **El costo es el de Meta ese día.** Cada mensaje fuera de las 24 horas de su último mensaje sale
+  con plantilla de marketing y se estima con la tarifa vigente de `meta_rate` (Perú, S/ 0,2339 desde
+  el 1 de octubre de 2026); dentro de las 24 horas, 0. Sin tarifa para el país o la moneda, el costo
+  no se sabe y no sale sin el sí. Mientras WhatsApp no esté conectado, el mensaje queda escrito y en
+  cola, sin enviarse, y nada dice «enviado».
+- **La venta de una campaña es solo para medir.** Un pedido de esa clienta pagado (saldo único)
+  dentro de los 7 días desde que se envió el mensaje, con su encargo (o el más reciente, si Sofi no
+  lo anotó). Da las cifras de «Campañas» y de Reportes; el 1 % de gestorIA se cobra de toda venta
+  completada, venga de donde venga.
 
 ## Alternativas descartadas
 
@@ -36,6 +57,12 @@ Escribirle primero por WhatsApp cuesta (Meta cobra cada promoción entregada) y 
 - **Columnas por rubro** (talla de calzado, de ropa, tono): una clave «medida» con la etiqueta de la
   primera opción del catálogo sirve a todos los rubros sin migraciones.
 - **Unir fichas por el teléfono**: sigue prohibido (ADR 0223). Argos solo lo sugiere.
+- **Que el modelo elija la campaña o escriba el primer mensaje**: no se puede explicar ni probar,
+  y su costo no es fijo. El modelo de Sofi solo conversa después, con el encargo.
+- **Pedir el sí de una persona para cada campaña**: es el CRM que se quiere dejar atrás. Se pide
+  solo para lo que pasa el presupuesto o si la tienda lo elige en una campaña.
+- **Cobrar el 1 % solo de las ventas de campaña**: el dueño decidió cobrarlo de toda venta
+  completada; la atribución queda solo para medir.
 
 ## Consecuencias
 
@@ -45,8 +72,14 @@ Escribirle primero por WhatsApp cuesta (Meta cobra cada promoción entregada) y 
 - Revisar si el modelo inventa más de lo que la comprobación de la cita detecta (el banco de Argos lo
   mide).
 
+- Escribirle primero cuesta: cada promoción entregada la cobra Meta a la tienda. El tope y el
+  presupuesto lo acotan, y «Campañas» muestra lo vendido frente a lo que costó.
+- Hasta que WhatsApp esté conectado, «Campañas» cuenta 0 recibidos: lo escrito va aparte, en cola.
+
 ## Referencias
 
 `gestoria/packages/db/drizzle/0050_el_perfil_de_la_clienta.sql` y su migración de reglas;
 `gestoria/apps/api/src/perfil.ts`, `sofi/perfilar.ts` y las herramientas `anotar_permiso` y
-`anotar_baja` de `sofi/herramientas.ts`.
+`anotar_baja` de `sofi/herramientas.ts`. Las campañas: `drizzle/0054` a `0056`,
+`apps/api/src/sofi/campanas.ts` (el plan), `campanas-dinero.ts` (costo, presupuesto y venta),
+`campanas-vuelta.ts` (la vuelta) y `apps/api/src/argos-vista.ts` (lo que ve y decide una persona).

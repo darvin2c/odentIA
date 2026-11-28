@@ -4,6 +4,7 @@
 // fila es una tarjeta: la tarea arriba, la alternativa y luego nosotros.
 import type { Alternative } from "../../lib/arm"
 import { WORDS } from "../../lib/product"
+import { inventoryHref } from "../../lib/site"
 
 interface Props {
   alt: Alternative
@@ -23,7 +24,10 @@ const { alt } = Astro.props
       <tr>
         <th scope="row">{r.task}</th>
         <td data-label={alt.with}>{r.them}</td>
-        <td data-label={`Con ${WORDS.name}`} class="us">{r.us}</td>
+        <td data-label={`Con ${WORDS.name}`} class="us">
+          {r.us}
+          {r.inventory && <a href={inventoryHref}>Ver el inventario <span aria-hidden="true">→</span></a>}
+        </td>
       </tr>
     ))}
   </tbody>
@@ -38,6 +42,7 @@ const { alt } = Astro.props
   .arm-t td { width: 39%; color: var(--muted); }
   .arm-t td.us { color: var(--ink); font-weight: 600; background: var(--teal-soft); }
   .arm-t tbody tr:last-child td.us { border-radius: 0 0 16px 16px; }
+  .arm-t td a { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; font-weight: 800; color: var(--teal); }
   @media (max-width: 720px) {
     .arm-t, .arm-t tbody, .arm-t tr, .arm-t th, .arm-t td { display: block; width: auto; }
     .arm-t thead { display: none; }
