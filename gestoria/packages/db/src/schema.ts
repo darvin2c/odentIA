@@ -3272,7 +3272,10 @@ export const orderCharge = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    check("order_charge_check", sql`${inList("kind", ORDER_CHARGE_KINDS)} and ${table.amountCents} > 0`),
+    check(
+      "order_charge_check",
+      sql`${inList("kind", ORDER_CHARGE_KINDS)} and ${table.amountCents} > 0`,
+    ),
     foreignKey({
       name: "order_charge_order_fkey",
       columns: [table.storeId, table.orderId],

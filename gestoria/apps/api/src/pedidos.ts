@@ -50,11 +50,11 @@ import {
   trialOf,
 } from "./pasarela.js"
 import {
+  backOf,
   CHARGE_OPTIONS,
   type ChargeOption,
   chargeSql,
   courierSql,
-  backOf,
   DAY_OPTIONS,
   daySql,
   firstName,
@@ -1637,6 +1637,7 @@ export async function orderDetailIn(
     courierName,
     agency: order.agency,
     paymentCollection: order.paymentCollection,
+    advanceCents: order.advanceCents,
     heldUntil: order.heldUntil,
     linkUrl: order.linkExpiresAt && order.linkExpiresAt.getTime() <= now ? null : order.linkUrl,
     linkExpiresAt: order.linkExpiresAt,
@@ -2971,9 +2972,7 @@ export async function markMissed(
         "Por agencia, lo que no se recoge vuelve con la agencia: anota «No estaba» con su día, o anula el pedido.",
       )
     if (!back) await dayFromToday(tx, storeId, input.deliverOn!)
-    const move = back
-      ? { set: {}, detail: {} }
-      : await movedTo(tx, order, person.userId, input)
+    const move = back ? { set: {}, detail: {} } : await movedTo(tx, order, person.userId, input)
     // Volvió a la tienda (o va a volver): hay que dárselo otra vez a quien lo lleve.
     const unpack = unpackOf(order)
     await setState(tx, order, "por_salir", {
@@ -3024,7 +3023,6 @@ export async function markMissed(
     return orderDetailIn(tx, storeId, orderId)
   })
 }
-
 
 /**
  * Con cuánto paga (decisión 5): lo dice la clienta después de armar el pedido y lo anota quien

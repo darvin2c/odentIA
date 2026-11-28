@@ -361,6 +361,8 @@ export interface PathInput {
   courierName: string | null
   agency: string | null
   paymentCollection: PaymentCollection
+  /** Al recibir con adelanto: lo que paga antes con su link (0: nada). */
+  advanceCents?: number
   heldUntil: Date | null
   linkUrl: string | null
   linkExpiresAt: Date | null
@@ -523,7 +525,9 @@ export function missingOf(input: PathInput): StepNext[] {
   const day = input.deliverOn
   const words = (at: Date) => upper(momentWords(input.timeZone, at, input.now))
 
-  if (step === "por_pagar" && input.paymentCollection !== "al_recibir") {
+  // Al recibir con adelanto, espera ese pago como cualquier pedido por pagar.
+  const advance = input.paymentCollection === "al_recibir" ? (input.advanceCents ?? 0) : 0
+  if (step === "por_pagar" && (input.paymentCollection !== "al_recibir" || advance > 0)) {
     const until = input.linkUrl ? input.linkExpiresAt : input.heldUntil
     // Cuándo lo recuerda de verdad (`remindLinksIn`): 3 horas antes de que venza, y no antes de
     // una hora de haberlo recibido. Si eso ya no cabe antes de que venza, no lo recuerda. Cada link
@@ -560,9 +564,15 @@ export function missingOf(input: PathInput): StepNext[] {
       name: input.linkUrl ? `${n} y la pasarela` : n,
       at: until?.toISOString() ?? null,
       when: until ? `Hasta ${momentWords(input.timeZone, until, input.now)}` : "Cuando pague",
-      text: input.linkUrl
-        ? `${n} paga en su link y la pasarela lo confirma sola.${until ? " Si no paga, se libera el producto y se anula solo." : ""}`
-        : `${n} paga y manda su captura.${input.heldUntil ? " Si no paga, se libera el producto y se anula solo." : ""}`,
+      text: `${
+        advance > 0
+          ? input.linkUrl
+            ? `${n} adelanta ${money(advance)} en su link y la pasarela lo confirma sola; el resto, en la puerta.`
+            : `${n} adelanta ${money(advance)} y manda su captura; el resto, en la puerta.`
+          : input.linkUrl
+            ? `${n} paga en su link y la pasarela lo confirma sola.`
+            : `${n} paga y manda su captura.`
+      }${(input.linkUrl ? until : input.heldUntil) ? " Si no paga, se libera el producto y se anula solo." : ""}`,
       step: input.linkUrl ? "pagado" : "por_confirmar",
     })
   }

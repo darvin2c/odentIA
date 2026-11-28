@@ -1,4 +1,11 @@
-import { accountCopy, type Db, orderPayment, saleOrder, storeCourier } from "@gestoria/db"
+import {
+  accountCopy,
+  type Db,
+  orderEvent,
+  orderPayment,
+  saleOrder,
+  storeCourier,
+} from "@gestoria/db"
 import { and, eq, sql } from "drizzle-orm"
 import { GESTORIA_ACTOR, SOFI_ACTOR } from "./agente.js"
 import { changeOf } from "./al-recibir.js"
@@ -568,8 +575,10 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
  * tienda, Sofi le recuerda a la clienta que paga al recibir (o a la que debe algo que se cobra en la
  * puerta, como el viaje de otro día) cuánto es, con su vuelto si dijo con cuánto paga, y le ofrece
  * su link para pagar ya y no esperar el vuelto. Una vez por día de entrega: la clave
- * `antes:<día>` se anota antes de llamar al proveedor. Si paga con ese link, ya no debe nada y quien
- * entrega no cobra en la puerta (el link es por lo que falta, como el de `collectRestIn`).
+ * `antes:<día>` se anota antes de llamar al proveedor, y el aviso lleva la suya (`aviso_antes:<día>`).
+ * Si la API se corta entre medio, pasados 10 minutos el aviso sale sin link (no se sabe si se creó).
+ * Si paga con ese link, ya no debe nada y quien entrega no cobra en la puerta (el link es por lo que
+ * falta, como el de `collectRestIn`).
  *
  * El link se crea fuera de la transacción y no se reintenta: si el proveedor falla, el aviso sale
  * sin link. Sin la pasarela cobrando de verdad, el aviso solo le recuerda el monto. Solo en reparto
@@ -584,7 +593,7 @@ export async function remindPayBeforeIn(
 ): Promise<number> {
   const today = dayIn(timeZone, now)
   if (now < prepareAt(timeZone, today)) return 0
-  const key = `antes:${today}`
+  const key = `aviso_antes:${today}`
   const due = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o join order_balance b on b.order_id = o.id
     where o.store_id = ${storeId} and o.test = false and o.state = 'por_salir'
@@ -596,7 +605,7 @@ export async function remindPayBeforeIn(
   let reminded = 0
   for (const { id } of due)
     try {
-      if (await remindPayBefore(ownerDb, link, storeId, id, today)) reminded++
+      if (await remindPayBefore(ownerDb, link, storeId, id, today, now)) reminded++
     } catch (error) {
       console.error(`gestoria-api: Sofi no pudo recordar el pago del pedido ${id}`, error)
     }
@@ -610,6 +619,7 @@ async function remindPayBefore(
   storeId: string,
   orderId: string,
   today: string,
+  now: Date,
 ): Promise<boolean> {
   const prepared = await ownerDb.transaction(async (raw) => {
     const tx = asDb(raw)
@@ -617,11 +627,28 @@ async function remindPayBefore(
     if (order.state !== "por_salir" || order.deliverOn !== today) return null
     const balance = await balanceIn(tx, order)
     if (balance.dueCents <= 0 || balance.pendingCents > 0) return null
-    const claimed = await logOnce(tx, storeId, orderId, SOFI_ACTOR, "cobro_antes", `antes:${today}`, {
-      monto: balance.dueCents,
-    })
-    if (!claimed) return null
+    const claimed = await logOnce(
+      tx,
+      storeId,
+      orderId,
+      SOFI_ACTOR,
+      "cobro_antes",
+      `antes:${today}`,
+      {
+        monto: balance.dueCents,
+      },
+    )
     const { name, currency } = await storeRow(tx, storeId)
+    if (!claimed) {
+      // Quedó a medias: la API se cortó con el proveedor. Pasado un rato, el aviso sale sin link.
+      const [claim] = await tx
+        .select({ at: orderEvent.createdAt })
+        .from(orderEvent)
+        .where(and(eq(orderEvent.orderId, orderId), eq(orderEvent.autoKey, `antes:${today}`)))
+      if (!claim || claim.at.getTime() > now.getTime() - UNFINISHED_MS) return null
+      await askPayBefore(tx, order, currency, today, balance.dueCents, null)
+      return { kind: "listo" as const }
+    }
     const state = await linkStateIn(tx, storeId)
     // El link que ya tiene por lo mismo (el del resto, o uno de antes) sirve igual.
     const current =
@@ -662,7 +689,10 @@ async function remindPayBefore(
     )
   } catch (error) {
     // No se sabe si el proveedor lo creó: no se pide otro. El aviso sale sin link.
-    console.warn(`gestoria-api: no se pudo crear el link para pagar antes del pedido ${orderId}`, error)
+    console.warn(
+      `gestoria-api: no se pudo crear el link para pagar antes del pedido ${orderId}`,
+      error,
+    )
   }
   return ownerDb.transaction(async (raw) => {
     const tx = asDb(raw)
@@ -714,10 +744,9 @@ function askPayBefore(
       ? ` ${slotWords({ start: order.slotStart, end: order.slotEnd })}`
       : ""
   const change = changeOf(order.paysWithCents, dueCents)
-  const back =
-    change?.changeCents
-      ? ` (pagas con ${money(change.paysWithCents)}: el repartidor lleva tu vuelto de ${money(change.changeCents)})`
-      : ""
+  const back = change?.changeCents
+    ? ` (pagas con ${money(change.paysWithCents)}: el repartidor lleva tu vuelto de ${money(change.changeCents)})`
+    : ""
   const text = `Hola ${firstName(order.customerName)}, hoy llega tu pedido ${pad(order.number)}${slot}. Son ${money(dueCents)} al recibir${back}.${url ? ` Si prefieres, paga ya con tu link y así no esperas el vuelto: ${url}` : ""}`
   return notifyCustomer(tx, order, SOFI_ACTOR, currency, "antes", {
     text,

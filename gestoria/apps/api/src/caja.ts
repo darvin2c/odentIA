@@ -1,10 +1,4 @@
-import {
-  accountCopy,
-  cashHandover,
-  cashHandoverPayment,
-  type Db,
-  orderEvent,
-} from "@gestoria/db"
+import { accountCopy, cashHandover, cashHandoverPayment, type Db, orderEvent } from "@gestoria/db"
 import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./cuenta.js"
@@ -304,12 +298,12 @@ export const receiveInput = z
     /** Lo que trae de vuelta (no lo quiso o no pagó): queda «De vuelta en la tienda». */
     returnIds: z.array(z.uuid()).max(100).default([]),
     receivedCents: cents,
-  note: z
-    .string()
-    .trim()
-    .max(300, "Máximo 300 caracteres")
-    .default("")
-    .transform((value) => value || null),
+    note: z
+      .string()
+      .trim()
+      .max(300, "Máximo 300 caracteres")
+      .default("")
+      .transform((value) => value || null),
   })
   .refine((input) => input.paymentIds.length + input.returnIds.length > 0, {
     message: "No hay nada por recibir",

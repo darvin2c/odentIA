@@ -218,9 +218,7 @@ async function armarTienda(owner: Db, storeId: string, secretsKey: Buffer) {
     },
   ])
   // Al recibir, hasta S/ 400 (la política de pago al recibir, tablero 12).
-  await owner
-    .insert(storeOnDeliveryPolicy)
-    .values({ storeId, maxCents: 40000, updatedBy: "banco" })
+  await owner.insert(storeOnDeliveryPolicy).values({ storeId, maxCents: 40000, updatedBy: "banco" })
   const ids: Record<string, string> = {}
   const add = async (
     name: string,

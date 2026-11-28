@@ -505,7 +505,10 @@ async function screenOf(
   failedTrip: FailedTrip,
   places: OnDeliveryPlace[],
 ) {
-  const [shop] = await tx.select({ currency: store.currency }).from(store).where(eq(store.id, storeId))
+  const [shop] = await tx
+    .select({ currency: store.currency })
+    .from(store)
+    .where(eq(store.id, storeId))
   const currency = shop?.currency ?? "PEN"
   const ways = await onDeliveryWaysIn(tx, storeId)
   return {
@@ -548,9 +551,7 @@ export async function previewOnDelivery(
   return inStore(appDb, person, storeId, "configuracion", async (tx) => {
     const current = await onDeliveryPlacesIn(tx, storeId)
     const places = current.map((place) => {
-      const sent = input.places.find(
-        (p) => p.methodId === place.methodId && p.zone === place.zone,
-      )
+      const sent = input.places.find((p) => p.methodId === place.methodId && p.zone === place.zone)
       return sent ? { ...place, accepts: sent.accepts } : place
     })
     return screenOf(tx, storeId, policyOf(input), false, input.failedTrip, places)

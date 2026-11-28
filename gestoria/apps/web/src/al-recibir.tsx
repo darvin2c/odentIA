@@ -218,7 +218,9 @@ function OnDeliveryForm({ screen }: { screen: OnDeliveryScreen }) {
                         key={places[0]!.methodId}
                         places={places}
                         value={field.state.value}
-                        onChange={(key, on) => field.handleChange({ ...field.state.value, [key]: on })}
+                        onChange={(key, on) =>
+                          field.handleChange({ ...field.state.value, [key]: on })
+                        }
                         title={fleets.length > 1 ? places[0]!.method : null}
                       />
                     ))}
