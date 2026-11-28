@@ -82,21 +82,27 @@ export async function pendingNowIn(tx: Db, storeId: string, now = new Date()) {
 /**
  * El IGV de lo vendido y cobrado del periodo (lienzo «Datos de la tienda», tablero 5): lo cobrado
  * de cada pedido menos lo que se le devolvió, partido según el régimen que tenía la tienda cuando
- * nació ese pedido. Se parte pedido por pedido, así cuadra con su resumen. `untaxedCents` es lo
- * del periodo en pedidos que no lo separan (sin RUC, Nuevo RUS o de antes). Null si ninguno del
- * periodo lo separa.
+ * nació ese pedido. Lo que se devuelve en un cambio o una devolución resta con el régimen de la
+ * venta de la que sale (lo que nunca separó IGV no lo resta). Se parte pedido por pedido, así
+ * cuadra con su resumen. `untaxedCents` es lo del periodo que no lo separa (sin RUC, Nuevo RUS o
+ * de antes). Null si nada del periodo lo separa.
  */
 async function taxCollectedIn(tx: Db, storeId: string, since: string, soldCents: number) {
   const rows = await tx.execute<{ tax_regime: string | null; cents: string }>(sql`
-    select o.tax_regime, sum(m.cents) as cents from (
-      select p.order_id, p.amount_cents as cents from order_payment p
-        where p.store_id = ${storeId} and p.status = 'confirmado' and p.reviewed_at >= ${since}
+    select m.tax_regime, sum(m.cents) as cents from (
+      select p.order_id, o.tax_regime, p.amount_cents as cents
+        from order_payment p join sale_order o on o.id = p.order_id
+        where p.store_id = ${storeId} and o.test = false and p.status = 'confirmado'
+          and p.reviewed_at >= ${since}
       union all
-      select r.order_id, -r.amount_cents from order_refund r
-        where r.store_id = ${storeId} and r.created_at >= ${since}
-    ) m join sale_order o on o.id = m.order_id
-    where o.store_id = ${storeId} and o.test = false
-    group by o.id, o.tax_regime`)
+      select r.order_id,
+        case when o.exchange_of_id is null then o.tax_regime else origin.tax_regime end,
+        -r.amount_cents
+        from order_refund r join sale_order o on o.id = r.order_id
+        left join sale_order origin on origin.id = o.exchange_of_id
+        where r.store_id = ${storeId} and o.test = false and r.created_at >= ${since}
+    ) m
+    group by m.order_id, m.tax_regime`)
   const taxed = [...rows].filter((row) => separatesTax(row.tax_regime))
   if (taxed.length === 0) return null
   let baseCents = 0

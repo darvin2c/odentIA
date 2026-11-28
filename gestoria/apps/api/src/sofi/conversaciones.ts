@@ -12,6 +12,7 @@ import {
   productVideo,
   saleOrder,
   saleOrderLine,
+  store,
   storeAgent,
   storeDeliveryMethod,
   storeEvent,
@@ -699,6 +700,9 @@ async function cartIn(tx: Db, storeId: string, conversationId: string) {
         eq(saleOrder.storeId, storeId),
         eq(saleOrder.conversationId, conversationId),
         sql`${saleOrder.state} <> 'anulado'`,
+        // Una prueba anotada antes de cambiar la moneda no es el carrito de ahora.
+        sql`${saleOrder.currency} = (select ${store.currency} from ${store}
+          where ${store.id} = ${storeId})`,
       ),
     )
     .orderBy(desc(saleOrder.number))

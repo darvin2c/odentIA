@@ -25,9 +25,10 @@ CREATE TRIGGER sale_order_stamp BEFORE INSERT ON sale_order
   FOR EACH ROW EXECUTE FUNCTION sale_order_stamp();
 --> statement-breakpoint
 
--- La moneda queda fija con la primera venta (un pedido de una clienta sin anular, o con un pago
--- confirmado; los de prueba no cuentan): cambiarla mezclaría dos monedas en reportes y caja. La
--- aplicación lo dice antes con sus palabras; esto lo cuida en la base.
+-- La moneda queda fija con la primera venta: un pedido de una clienta sin anular, o anulado con
+-- dinero todavía en esa moneda (un pago confirmado o por confirmar, o un link sin vencer). Los de
+-- prueba no cuentan. Cambiarla mezclaría dos monedas en reportes y caja. La aplicación lo dice
+-- antes con sus palabras; esto lo cuida en la base.
 CREATE FUNCTION store_currency_locked() RETURNS trigger
   LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
@@ -35,7 +36,10 @@ BEGIN
     SELECT 1 FROM sale_order o
     WHERE o.store_id = OLD.id AND NOT o.test AND (
       o.state <> 'anulado'
-      OR EXISTS (SELECT 1 FROM order_payment p WHERE p.order_id = o.id AND p.status = 'confirmado')
+      OR o.link_expires_at > now()
+      OR EXISTS (
+        SELECT 1 FROM order_payment p WHERE p.order_id = o.id AND p.status <> 'no_coincide'
+      )
     )
   ) THEN
     RAISE EXCEPTION 'la moneda de una tienda con ventas no se cambia' USING ERRCODE = '23514';

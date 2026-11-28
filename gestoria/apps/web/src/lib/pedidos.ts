@@ -45,6 +45,8 @@ export interface OrderRow {
   channel: OrderChannel
   customerName: string
   totalCents: number
+  /** La moneda con que nació: un anulado de antes de cambiarla sigue en la suya. */
+  currency: string | null
   paymentName: string
   paymentCollection: PaymentCollection
   deliveryName: string

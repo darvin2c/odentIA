@@ -540,6 +540,7 @@ export async function customerDetail(
         customerId: saleOrder.customerId,
         number: saleOrder.number,
         code: saleOrder.code,
+        currency: saleOrder.currency,
         state: saleOrder.state,
         channel: saleOrder.channel,
         paymentCollection: saleOrder.paymentCollection,
@@ -746,6 +747,7 @@ export async function customerDetail(
       orders: orders.map((o) => ({
         id: o.id,
         number: o.code,
+        currency: o.currency,
         state: o.state as OrderState,
         paymentCollection: o.paymentCollection as PaymentCollection,
         channel: o.channel,

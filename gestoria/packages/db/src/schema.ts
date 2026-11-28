@@ -91,7 +91,7 @@ export type FailedTrip = (typeof FAILED_TRIPS)[number]
 /**
  * Cómo paga sus impuestos una tienda de Perú (lienzo «Datos de la tienda», tablero 5): todavía sin
  * RUC, o uno de los cuatro regímenes de SUNAT. Cuáles separan el IGV lo dice la aplicación
- * (`apps/api/src/impuestos.ts`). Nulo: no lo ha dicho.
+ * (`apps/api/src/datos-reglas.ts`). Nulo: no lo ha dicho.
  */
 export const TAX_REGIMES = ["sin_ruc", "rus", "rer", "rmt", "general"] as const
 export type TaxRegime = (typeof TAX_REGIMES)[number]

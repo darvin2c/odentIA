@@ -340,6 +340,27 @@ describe("lo que cada pedido guarda desde que nace", () => {
       untaxedCents: 19900,
     })
   })
+
+  it("lo que se devuelve de una venta sin IGV no le resta IGV, aunque hoy la tienda lo separe", async () => {
+    expect((await save({ taxRegime: "rmt", taxId: "10456789124" })).status).toBe(200)
+    // La devolución del pedido 0001 (sin IGV) nace hoy, ya con MYPE Tributario.
+    const [back] = (await db.ownerDb.execute(sql`insert into sale_order
+      (store_id, number, state, channel, customer_name, delivery_name, delivery_type,
+        delivery_list_cents, delivery_cents, payment_name, payment_collection, items_auto_cents,
+        subtotal_cents, total_cents, return_credit_cents, exchange_of_id, created_by)
+      select store_id, 900, 'entregado', channel, customer_name, delivery_name, delivery_type,
+        0, 0, payment_name, payment_collection, 0, 0, -5000, 5000, id, 'u-rosa'
+      from sale_order where store_id = ${storeId} and code = '0001'
+      returning id, tax_regime`)) as unknown as { id: string; tax_regime: string }[]
+    expect(back?.tax_regime).toBe("rmt")
+    await db.ownerDb.execute(sql`insert into order_refund
+      (store_id, order_id, amount_cents, method_name, method_type, created_by)
+      values (${storeId}, ${back!.id}, 5000, 'Plin', '68', 'u-rosa')`)
+    const report = (await call("rosa", "GET", `/api/stores/${storeId}/reports`)).json
+    expect(report.sold.cents).toBe(34800)
+    expect(report.tax).toMatchObject({ baseCents: 16864, taxCents: 3036, untaxedCents: 14900 })
+    await save({ taxRegime: "rus", taxId: "10456789124" })
+  })
 })
 
 describe("la moneda", () => {
@@ -382,6 +403,37 @@ describe("la moneda", () => {
       reason: "Era una prueba",
     })
     expect((await save({ name: "Brillo Natural", currency: "PEN" }, newStore)).status).toBe(200)
+  })
+
+  it("un anulado con una captura por confirmar la fija: ese dinero está en la moneda de antes", async () => {
+    const created = await note(newStore)
+    await db.ownerDb.execute(sql`insert into order_payment
+      (store_id, order_id, kind, status, amount_cents, method_name, method_type, created_by)
+      values (${newStore}, ${created.id}, 'comprobante', 'por_confirmar', 5000, 'Yape', '68', 'u-rosa')`)
+    await call("rosa", "POST", `/api/stores/${newStore}/orders/${created.id}/cancel`, {
+      reason: "Ya no lo quiere",
+    })
+    const locked = await save({ currency: "USD" }, newStore)
+    expect(locked.status).toBe(409)
+    // La captura que no coincide ya no es dinero.
+    await db.ownerDb.execute(sql`update order_payment set status = 'no_coincide', note = 'No llegó',
+      reviewed_by = 'u-rosa', reviewed_at = now() where order_id = ${created.id}`)
+    expect((await save({ currency: "USD" }, newStore)).status).toBe(200)
+  })
+})
+
+describe("guardar solo lo que cambió", () => {
+  it("un PATCH con un solo dato no toca el nombre, el país ni la hora", async () => {
+    const before = await profile()
+    expect(
+      (await call("rosa", "PATCH", `/api/stores/${storeId}/details`, { orderPrefix: "ZZ" })).status,
+    ).toBe(200)
+    expect(await profile()).toMatchObject({
+      name: before.name,
+      country: before.country,
+      timeZone: before.timeZone,
+      orderPrefix: "ZZ",
+    })
   })
 })
 

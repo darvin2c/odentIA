@@ -1,4 +1,5 @@
 import {
+  argosSettings,
   bulkLoadItem,
   type Db,
   product,
@@ -88,14 +89,16 @@ const social = shaped((value) => socialHandle(value) ?? undefined, SOCIAL_PROBLE
 
 const emailShape = z.email().max(254)
 
-/**
- * Lo que se guarda. El nombre, el país y la hora van siempre; lo demás, solo si cambia (lo que no
- * viene no se toca).
- */
+/** Lo que se guarda: solo lo que cambia (lo que no viene no se toca). */
 export const storeDataInput = z.object({
-  name: z.string().trim().min(1, "Escribe el nombre de tu tienda").max(80, "Máximo 80 caracteres"),
-  country,
-  timeZone: z.string().trim().refine(isTimeZone, "Elige una hora de la lista"),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Escribe el nombre de tu tienda")
+    .max(80, "Máximo 80 caracteres")
+    .optional(),
+  country: country.optional(),
+  timeZone: z.string().trim().refine(isTimeZone, "Elige una hora de la lista").optional(),
   currency: z
     .string()
     .trim()
@@ -195,8 +198,9 @@ function taxAfter(before: TaxData, patch: StoreDataInput, country: string | null
 }
 
 /**
- * Las ventas de la tienda: los pedidos de clientas que no se anularon, o que tienen un pago
- * confirmado. Los de prueba no cuentan. Con una sola, la moneda queda fija.
+ * Las ventas de la tienda, para la moneda: los pedidos de clientas que no se anularon y los
+ * anulados que todavía tienen dinero en su moneda (un pago confirmado o por confirmar, o un link
+ * de pago sin vencer). Los de prueba no cuentan. Con una sola, la moneda queda fija.
  */
 async function salesIn(tx: Db, storeId: string): Promise<number> {
   const [row] = await tx
@@ -206,23 +210,24 @@ async function salesIn(tx: Db, storeId: string): Promise<number> {
       and(
         eq(saleOrder.storeId, storeId),
         eq(saleOrder.test, false),
-        sql`(${saleOrder.state} <> 'anulado' or exists (select 1 from order_payment p
-          where p.order_id = ${saleOrder.id} and p.status = 'confirmado'))`,
+        sql`(${saleOrder.state} <> 'anulado' or ${saleOrder.linkExpiresAt} > now()
+          or exists (select 1 from order_payment p
+            where p.order_id = ${saleOrder.id} and p.status <> 'no_coincide'))`,
       ),
     )
   return row?.n ?? 0
 }
 
 /**
- * Si la tienda ya tiene importes escritos (productos, envíos, lo que paga a un repartidor o el
- * monto con que Sofi pasa el chat): al cambiar a una moneda con otros decimales, esas cifras
- * cambiarían.
+ * Si la tienda ya tiene importes escritos (productos, envíos, lo que paga a un repartidor, el
+ * monto con que Sofi pasa el chat o el presupuesto de Argos): al cambiar a una moneda con otros
+ * decimales, esas cifras cambiarían.
  */
 async function hasAmountsIn(tx: Db, storeId: string): Promise<boolean> {
   const [row] = await tx.execute<{ amounts: boolean }>(sql`select (
     exists (select 1 from ${product} where ${product.storeId} = ${storeId})
-    or exists (select 1 from ${bulkLoadItem} where ${bulkLoadItem.storeId} = ${storeId}
-      and ${bulkLoadItem.listPriceCents} is not null)
+    or exists (select 1 from ${bulkLoadItem} where ${bulkLoadItem.storeId} = ${storeId})
+    or exists (select 1 from ${argosSettings} where ${argosSettings.storeId} = ${storeId})
     or exists (select 1 from ${storeDeliveryMethod} where ${storeDeliveryMethod.storeId} = ${storeId}
       and (${storeDeliveryMethod.priceCents} is not null
         or ${storeDeliveryMethod.maxDiscountCents} is not null
@@ -266,7 +271,9 @@ export async function setStoreData(
     const next = {
       ...before,
       ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)),
-      ...(touchesTax ? taxAfter(before, input, input.country) : {}),
+      ...(touchesTax
+        ? taxAfter(before, input, input.country === undefined ? before.country : input.country)
+        : {}),
     } as typeof before
     if (next.currency !== before.currency) {
       if ((await salesIn(tx, storeId)) > 0)
@@ -407,11 +414,18 @@ export async function storeProfile(
   })
 }
 
-/** Lo que una tienda puede mirar en el padrón en una hora: cada consulta sale de un cupo pagado. */
+/**
+ * Lo que se puede mirar en el padrón en una hora, porque cada consulta sale de un cupo pagado:
+ * por tienda y por persona (abrir más tiendas no da más), y entre todas.
+ */
 export const TAX_LOOKUPS_PER_HOUR = 15
+export const TAX_LOOKUPS_PER_HOUR_ALL = 60
 
 export function taxLookupLimit() {
-  return createRateLimit({ max: TAX_LOOKUPS_PER_HOUR, windowMs: 3_600_000 })
+  const mine = createRateLimit({ max: TAX_LOOKUPS_PER_HOUR, windowMs: 3_600_000 })
+  const all = createRateLimit({ max: TAX_LOOKUPS_PER_HOUR_ALL, windowMs: 3_600_000 })
+  return (storeId: string, userId: string) =>
+    mine.hit(`tienda:${storeId}`) && mine.hit(`persona:${userId}`) && all.hit("todas")
 }
 
 /**
@@ -433,7 +447,7 @@ export async function lookupTaxId(
     throw new StoreError(404, "NOT_AVAILABLE", "La consulta a SUNAT no está disponible")
   const problem = rucProblem(taxId)
   if (!taxId || problem) throw invalid("taxId", problem ?? "Escribe tu RUC")
-  if (!limit.hit(storeId))
+  if (!limit(storeId, person.userId))
     throw new StoreError(
       429,
       "TOO_MANY",

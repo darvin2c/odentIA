@@ -992,7 +992,7 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
                         ) : null}
                       </span>
                       <span className="hidden text-right tabular-nums sm:block">
-                        {money(o.totalCents, store.currency)}
+                        {money(o.totalCents, o.currency ?? store.currency)}
                       </span>
                       <Badge variant={STATE_TONE[o.state]}>{stateName(o)}</Badge>
                     </Link>

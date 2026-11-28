@@ -475,14 +475,17 @@ async function load(
         `${i + 1}. ${p.id} · ${p.name} · ${COLLECTION_WORDS[p.collection]}${p.details ? ` · datos para el cliente: ${p.details}` : ""}`,
     )
     // El saldo de cada pedido, el mismo que ve el equipo: si pagó una parte, cuánto falta.
-    const orderLines = orders.map((o) => {
-      const balance = balances.get(o.id)
-      const part =
-        balance && balance.dueCents > 0 && balance.dueCents < o.totalCents
-          ? ` · falta pagar ${say(balance.dueCents)}`
-          : ""
-      return `- ${o.code} · ${stateWords(o, balance)} · ${say(o.totalCents)}${part} · ${o.paymentName}`
-    })
+    // Una prueba anotada antes de cambiar la moneda ya no se nombra.
+    const orderLines = orders
+      .filter((o) => o.currency === currency)
+      .map((o) => {
+        const balance = balances.get(o.id)
+        const part =
+          balance && balance.dueCents > 0 && balance.dueCents < o.totalCents
+            ? ` · falta pagar ${say(balance.dueCents)}`
+            : ""
+        return `- ${o.code} · ${stateWords(o, balance)} · ${say(o.totalCents)}${part} · ${o.paymentName}`
+      })
     const facts = [
       `LA TIENDA: ${shop!.name}. Moneda: ${currency}. Hoy: ${today}.`,
       `Te presentas como «${display}».`,

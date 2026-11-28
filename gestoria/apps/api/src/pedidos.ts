@@ -1037,6 +1037,8 @@ export async function listOrders(
       .select({
         id: saleOrder.id,
         number: saleOrder.code,
+        /** La moneda con que nació: un anulado de antes de cambiarla sigue en la suya. */
+        currency: saleOrder.currency,
         state: saleOrder.state,
         channel: saleOrder.channel,
         customerName: saleOrder.customerName,
