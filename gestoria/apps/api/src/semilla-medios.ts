@@ -86,6 +86,65 @@ export async function seedDemoMedia(ownerDb: Db, storeId: string): Promise<strin
 }
 
 /**
+ * Otra carga abierta, la que empezó Mario y nadie tocó en 28 días: «Cargas abiertas» dice quién
+ * empezó cada una, y esta se descarta sola en 2 días si no la terminan (decisión del dueño del
+ * 28 nov). Un producto con su foto, sin precio.
+ */
+async function seedStaleLoad(
+  ownerDb: Db,
+  storage: ReturnType<typeof createS3Storage>,
+  storeId: string,
+) {
+  const [open] = await ownerDb
+    .select({ id: bulkLoad.id })
+    .from(bulkLoad)
+    .where(
+      and(
+        eq(bulkLoad.storeId, storeId),
+        eq(bulkLoad.state, "abierta"),
+        eq(bulkLoad.createdBy, "semilla-mario"),
+      ),
+    )
+  if (open) return
+  const started = new Date(Date.now() - 34 * DAY_MS)
+  const [load] = await ownerDb
+    .insert(bulkLoad)
+    .values({ storeId, createdBy: "semilla-mario", createdAt: started })
+    .returning({ id: bulkLoad.id })
+  const [botin] = await ownerDb
+    .insert(bulkLoadItem)
+    .values({ storeId, loadId: load!.id, name: "Botín de gamuza", category: "Botines" })
+    .returning({ id: bulkLoadItem.id })
+  const bytes = new Uint8Array(
+    await sharp({
+      create: { width: 800, height: 800, channels: 3, background: { r: 120, g: 84, b: 60 } },
+    })
+      .jpeg({ quality: 80 })
+      .toBuffer(),
+  )
+  const id = crypto.randomUUID()
+  const folder = `tiendas/${storeId}/cargas/${load!.id}/fotos/${id}`
+  const stored = await storePhoto(storage, folder, bytes)
+  await ownerDb.insert(bulkLoadPhoto).values({
+    id,
+    storeId,
+    loadId: load!.id,
+    itemId: botin!.id,
+    fileName: "IMG_0398.jpg",
+    objectKey: folder,
+    ...stored,
+    createdBy: "semilla-mario",
+  })
+  // La base la marca tocada al sumarle la foto: se deja como la tocó Mario hace 28 días.
+  await ownerDb
+    .update(bulkLoad)
+    .set({ touchedAt: new Date(Date.now() - 28 * DAY_MS) })
+    .where(eq(bulkLoad.id, load!.id))
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
  * Una carga de ejemplo abierta (tablero 7): tres fotos, una zapatilla lista para revisar con su
  * precio y sus tallas, un mocasín con una duda y una foto sin producto. Nada pasa al catálogo
  * hasta «Crear».
@@ -95,10 +154,17 @@ async function seedDemoLoad(
   storage: ReturnType<typeof createS3Storage>,
   storeId: string,
 ) {
+  await seedStaleLoad(ownerDb, storage, storeId)
   const [open] = await ownerDb
     .select({ id: bulkLoad.id })
     .from(bulkLoad)
-    .where(and(eq(bulkLoad.storeId, storeId), eq(bulkLoad.state, "abierta")))
+    .where(
+      and(
+        eq(bulkLoad.storeId, storeId),
+        eq(bulkLoad.state, "abierta"),
+        eq(bulkLoad.createdBy, "semilla-rosa"),
+      ),
+    )
   if (open) return
   const [load] = await ownerDb
     .insert(bulkLoad)

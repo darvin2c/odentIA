@@ -20,6 +20,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   Camera,
   Check,
+  Eraser,
   ImagePlus,
   MoreHorizontal,
   Play,
@@ -53,6 +54,12 @@ import {
   useProductMedia,
   VideoProblem,
 } from "../lib/medios"
+import {
+  CutoutUnsupported,
+  FIRST_DOWNLOAD_MB,
+  modelSaved,
+  removeBackground,
+} from "../lib/sin-fondo"
 import { Photo } from "../piezas"
 import { useFichaContext } from "./contexto"
 import { PRODUCT_KEY } from "./datos"
@@ -64,6 +71,8 @@ import { Section, Swatch } from "./piezas"
  * galería; se ordenan arrastrando o con «Mover» (también Alt y las flechas). Cada foto puede ser de
  * un color, y una por color es la que manda Sofi (★). El video corto va al final, con su duración.
  * La foto sin fondo es una propuesta: se ve solo si hay una, con «Usar esta» o «Dejar la original».
+ * Se pide con «Quitar el fondo», en el menú de la foto, y se hace en el equipo de la persona
+ * (`lib/sin-fondo.ts`): nunca sola.
  */
 
 /** El color de la foto que manda Sofi (★): el que la tiene como su foto en la cuadrícula. */
@@ -179,7 +188,50 @@ function useMediaActions() {
     },
     onError: (error) => fail(error),
   })
-  return { upload, patch, remove, off, progress }
+  /**
+   * «Quitar el fondo»: en este equipo, sobre la copia de la vitrina; lo que se sube es la propuesta,
+   * que la persona usa o deja. Si el equipo no puede, lo dice y no se toca nada en el servidor.
+   */
+  const cutout = useMutation({
+    mutationFn: async (photoId: string) => {
+      const first = !(await modelSaved())
+      const id = toast.loading("Quitando el fondo…", {
+        description: first
+          ? `La primera vez se baja la herramienta (unos ${FIRST_DOWNLOAD_MB} MB, mejor con wifi).`
+          : "Se hace en tu equipo, sin mandar la foto a ningún servicio.",
+      })
+      try {
+        const original = await api<Blob>(`/api/tiendas/${store.id}/fotos/${photoId}`, {
+          as: "blob",
+        })
+        const ready = await removeBackground(original, (s) =>
+          toast.loading(
+            s.step === "bajando"
+              ? `Bajando la herramienta… ${Math.round(s.part * 100)} %`
+              : "Quitando el fondo…",
+            { id },
+          ),
+        )
+        await api(`/api/tiendas/${store.id}/fotos/${photoId}/sin-fondo`, {
+          method: "POST",
+          raw: { type: ready.type, data: ready },
+        })
+      } finally {
+        toast.dismiss(id)
+      }
+    },
+    onSuccess: async () => {
+      await refresh()
+      toast.success("Listo: la foto sin fondo es una propuesta", {
+        description: "Toca «Sin fondo» en la foto para usarla o dejar la original.",
+      })
+    },
+    onError: (error) => {
+      if (error instanceof CutoutUnsupported) toast.error(error.message)
+      else fail(error)
+    },
+  })
+  return { upload, patch, remove, cutout, off, progress }
 }
 
 /** Pegar una foto con Ctrl+V en la ficha (fuera de un campo de texto). */
@@ -204,7 +256,7 @@ function usePaste(enabled: boolean, onFiles: (files: File[]) => void) {
 export function PhotosCard() {
   const { sheet, draft, store, edit, change } = useFichaContext()
   const media = useProductMedia(store.id, sheet.id)
-  const { upload, patch, remove, off, progress } = useMediaActions()
+  const { upload, patch, remove, cutout, off, progress } = useMediaActions()
   const rows = draft.grid?.rowName ? draft.grid.rows : []
   const input = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
@@ -636,6 +688,15 @@ export function PhotosCard() {
                             Mover después
                           </DropdownMenuItem>
                         ) : null}
+                        {m && !m.cutout ? (
+                          <DropdownMenuItem
+                            disabled={cutout.isPending}
+                            onClick={() => cutout.mutate(id)}
+                          >
+                            <Eraser aria-hidden />
+                            Quitar el fondo
+                          </DropdownMenuItem>
+                        ) : null}
                         {m?.cutout === "usada" ? (
                           <DropdownMenuItem
                             onClick={() =>
@@ -760,7 +821,7 @@ function CutoutProposal({
         Sin fondo
       </PopoverTrigger>
       <PopoverContent className="w-80">
-        <p className="mb-2 text-sm font-medium">Propuesta de la IA: la foto sin fondo</p>
+        <p className="mb-2 text-sm font-medium">La foto sin fondo, para que elijas</p>
         <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
           <figure className="flex flex-col gap-1">
             <img

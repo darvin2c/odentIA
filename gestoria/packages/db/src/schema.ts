@@ -1042,6 +1042,14 @@ export type BulkItemState = (typeof BULK_ITEM_STATES)[number]
 /** Lo más que lleva una carga: fotos y productos. */
 export const MAX_BULK_PHOTOS = 500
 export const MAX_BULK_ITEMS = 300
+/**
+ * Una carga abierta que nadie toca en estos días se descarta sola (decisión del dueño del 28 nov):
+ * sus fotos van a `media_trash`, como al «Descartar». Tocarla es sumarle, cambiarle o quitarle un
+ * producto o una foto (`touched_at`, que anota la base).
+ */
+export const BULK_LOAD_STALE_DAYS = 30
+/** Quien descarta sola una carga vencida (`finished_by`): no es una persona. */
+export const BULK_LOAD_STALE_ACTOR = "sistema:carga-vencida"
 
 /** Una variante de un producto de la carga: los valores de sus opciones, su stock y, si quiere, su código, su precio y su costo. */
 export interface BulkVariant {
@@ -1064,6 +1072,8 @@ export const bulkLoad = pgTable(
     state: text("state").$type<BulkLoadState>().notNull().default("abierta"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** La última vez que alguien le sumó, cambió o quitó un producto o una foto (lo anota la base). */
+    touchedAt: timestamp("touched_at", { withTimezone: true }).notNull().defaultNow(),
     /** Quién la creó o la descartó, cuándo y cuántos productos pasaron al catálogo. */
     finishedBy: text("finished_by"),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -1081,6 +1091,7 @@ export const bulkLoad = pgTable(
     }).onDelete("cascade"),
     unique("bulk_load_store_id_key").on(table.storeId, table.id),
     index("bulk_load_store_idx").on(table.storeId, table.createdAt),
+    index("bulk_load_open_touched_idx").on(table.touchedAt).where(sql`${table.state} = 'abierta'`),
   ],
 )
 

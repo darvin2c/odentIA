@@ -1,6 +1,6 @@
 import tailwindcss from "@tailwindcss/vite"
 import viteReact from "@vitejs/plugin-react"
-import { defineConfig } from "vite"
+import { defaultClientConditions, defineConfig } from "vite"
 
 /**
  * La app de gestorIA: una página que corre toda en el navegador (sin servidor propio), publicada
@@ -13,4 +13,9 @@ export default defineConfig({
     strictPort: Boolean(process.env.PORT),
   },
   plugins: [tailwindcss(), viteReact()],
+  resolve: {
+    // «Quitar el fondo» (`src/lib/sin-fondo.ts`): ONNX Runtime sin su motor dentro, que pesa más
+    // que el tope por archivo del hosting; el motor se baja de su versión fija al pedirlo.
+    conditions: ["onnxruntime-web-use-extern-wasm", ...defaultClientConditions],
+  },
 })

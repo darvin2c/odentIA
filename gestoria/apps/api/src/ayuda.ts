@@ -755,6 +755,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "«No crear este» lo deja aparte: el aviso trae «Deshacer» y abajo de la tabla sigue con «Volver a incluir». Al «Crear», lo que quedó aparte no pasa al catálogo y sus fotos se borran.",
           "«Descartar la carga» primero te pregunta: si sigues, se borran sus fotos y sus productos por crear, y nada pasa al catálogo. No se puede deshacer.",
+          "Una carga que nadie toca en 30 días se descarta sola, igual que al descartarla: arriba dice la fecha. Basta con cambiarle algo (sumar una foto, ponerle un nombre o un precio) para que vuelva a contar.",
         ],
         needs: "configuracion",
         screen: "cargar",
@@ -763,7 +764,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "cargar-de-quien",
         q: "¿Quién más ve la carga que abrí?",
         a: [
-          "La carga abierta es de la tienda: la ve y la puede cambiar quien puede cambiar el catálogo. Arriba dice quién la abrió y cuándo; si la abrió otra persona, lo que cambies, crees o descartes cambia también para ella.",
+          "La carga abierta es de la tienda: la ve y la puede seguir quien puede cambiar el catálogo. Arriba dice quién la abrió y cuándo; si la abrió otra persona, lo que cambies, crees o descartes cambia también para ella.",
+          "Si hay más de una abierta, la lista «Cargas abiertas» dice quién empezó cada una y cuándo: toca la que quieres seguir. Para no pisar la de otra persona, en el menú ⋯, «Empezar otra carga».",
           "«Agregar desde fotos» también usa una carga mientras miras las fotos: si alguien la crea o la descarta desde «Cargar muchos», al guardar te dice quién lo hizo.",
         ],
         needs: "configuracion",
@@ -846,7 +848,18 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo pongo el color de cada variante y la foto que manda Sofi?",
         a: [
           "En «Variantes», toca el chip del color: su nombre, el color sacado de sus fotos o escrito como código, con «Cuentagotas» sobre la foto, y si «Es de dos colores». Abajo eliges su foto: es la que manda Sofi cuando piden ese color.",
-          "También desde «Fotos y videos»: en el menú de cada foto, «Es del color» y «La que manda Sofi» (la ★). Si una foto trae «Sin fondo», es una propuesta: «Usar esta» o «Dejar la original»; la original se guarda siempre.",
+          "También desde «Fotos y videos»: en el menú de cada foto, «Es del color» y «La que manda Sofi» (la ★).",
+        ],
+        needs: "configuracion",
+        screen: "producto",
+      },
+      {
+        id: "quitar-fondo",
+        q: "¿Cómo le quito el fondo a una foto?",
+        a: [
+          "En «Fotos y videos», en el menú de la foto, «Quitar el fondo». Se hace en tu celular o tu computadora y solo cuando lo pides: nunca se quita solo. La primera vez descarga la herramienta (unos 130 MB, mejor con wifi); después ya la tiene.",
+          "Queda como propuesta: la foto trae «Sin fondo», y ahí ves las dos y eliges «Usar esta» o «Dejar la original». La original se guarda siempre, y si después cambias de idea, «Volver a la original».",
+          "Si tu equipo no puede hacerlo, te lo dice y no cambia nada: prueba desde una computadora.",
         ],
         needs: "configuracion",
         screen: "producto",

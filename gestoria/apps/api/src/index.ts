@@ -4,6 +4,7 @@ import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./a
 import { createApp } from "./app.js"
 import { createS3Storage } from "./archivos.js"
 import { runPushRound, webPushSender } from "./avisos.js"
+import { discardStaleLoads } from "./cargas.js"
 import { runNightlyProfiles } from "./clientas-grupos.js"
 import { reviewAccountCopies } from "./cuenta.js"
 import { readEnv } from "./env.js"
@@ -228,6 +229,22 @@ if (env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTO
   }
   setInterval(() => void pushRound(), 20_000).unref()
 } else console.warn("gestoria-api: sin las claves VAPID, los avisos al celular no se envían.")
+
+// «Cargar muchos»: cada hora, en un solo servidor a la vez, las cargas abiertas que nadie tocó en
+// 30 días se descartan solas; sus fotos van a `media_trash` y las borra la vuelta de abajo.
+async function staleLoads() {
+  try {
+    const run = await withSessionLock(ownerDb, "gestoria_cargas_vencidas", () =>
+      discardStaleLoads(ownerDb),
+    )
+    if (run?.discarded)
+      console.log(`gestoria-api: ${run.discarded} carga(s) sin tocar en 30 días se descartaron`)
+  } catch (error) {
+    console.error("gestoria-api: descartar las cargas vencidas falló", error)
+  }
+}
+setTimeout(() => void staleLoads(), 150_000).unref()
+setInterval(() => void staleLoads(), HOUR).unref()
 
 // El almacenamiento (ADR 0236): cada minuto, en un solo servidor a la vez, pasa al bucket las
 // fotos que todavía están en la base y borra lo que la base anotó para borrar.

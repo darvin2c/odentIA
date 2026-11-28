@@ -9,6 +9,8 @@
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import {
+  BULK_LOAD_STALE_ACTOR,
+  bulkLoad,
   bulkLoadPhoto,
   mediaTrash,
   product,
@@ -19,13 +21,14 @@ import {
   storeMember,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import sharp from "sharp"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest"
 import { SOFI_ACTOR, withAgent } from "./agente.js"
 import { createApp } from "./app.js"
 import { memoryStorage } from "./archivos.js"
+import { discardStaleLoads } from "./cargas.js"
 import { emptyMediaTrash, moveStoredPhotos, sofiMediaIn } from "./medios.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -739,5 +742,123 @@ describe("cargar muchos", () => {
       tx.select().from(bulkLoadPhoto),
     )
     expect(seen).toEqual([])
+  })
+
+  it("la carga es de la tienda: otra persona del catálogo la ve y la sigue, y la lista dice quién y cuándo", async () => {
+    const opened = await call("rosa", "POST", `${base}/cargas`)
+    const shared = opened.json.load.id as string
+    onTestFinished(async () => {
+      await call("rosa", "DELETE", `${base}/cargas/${shared}`)
+    })
+    const listed = (await call("mario", "GET", `${base}/cargas`)).json.loads
+    const row = listed.find((l: { id: string }) => l.id === shared)
+    expect(row).toMatchObject({
+      state: "abierta",
+      createdBy: "u-rosa",
+      createdByName: "Rosa Quispe",
+    })
+    // Se descarta sola a los 30 días de la última vez que alguien la tocó.
+    expect(new Date(row.discardsAt).getTime() - new Date(row.touchedAt).getTime()).toBe(
+      30 * 24 * 60 * 60 * 1000,
+    )
+    expect(Date.parse(row.createdAt)).toBeLessThanOrEqual(Date.parse(row.touchedAt))
+    // Mario (Administrador) le suma una foto y le pone nombre a la carga que empezó Rosa.
+    const up = await call(
+      "mario",
+      "POST",
+      `${base}/cargas/${shared}/fotos?archivo=bota.jpg`,
+      undefined,
+      photo(await jpeg(90, 60, 30, 64)),
+    )
+    expect(up.status).toBe(201)
+    const named = await call(
+      "mario",
+      "PATCH",
+      `${base}/cargas/${shared}/productos/${up.json.photo.itemId}`,
+      {
+        name: "Bota de cuero",
+      },
+    )
+    expect(named.status).toBe(200)
+    const seen = (await call("rosa", "GET", `${base}/cargas/${shared}`)).json
+    expect(seen.items.map((i: { name: string }) => i.name)).toEqual(["Bota de cuero"])
+    expect(seen.load).toMatchObject({ createdByName: "Rosa Quispe" })
+    expect(seen.load.discardsAt).toBeTruthy()
+    // Ventas no cambia el catálogo: no ve ni sigue las cargas.
+    expect((await call("lucia", "GET", `${base}/cargas`)).status).toBe(403)
+    expect((await call("lucia", "GET", `${base}/cargas/${shared}`)).status).toBe(403)
+    expect(
+      (
+        await call("lucia", "PATCH", `${base}/cargas/${shared}/productos/${up.json.photo.itemId}`, {
+          name: "Otra",
+        })
+      ).status,
+    ).toBe(403)
+  })
+
+  it("una carga que nadie toca en 30 días se descarta sola; sus fotos van a la papelera", async () => {
+    await emptyMediaTrash(db.ownerDb, storage)
+    const old = (await call("rosa", "POST", `${base}/cargas`)).json.load.id as string
+    const fresh = (await call("rosa", "POST", `${base}/cargas`)).json.load.id as string
+    onTestFinished(async () => {
+      await call("rosa", "DELETE", `${base}/cargas/${fresh}`)
+    })
+    const up = await call(
+      "rosa",
+      "POST",
+      `${base}/cargas/${old}/fotos?archivo=sandalia.jpg`,
+      undefined,
+      photo(await jpeg(10, 120, 200, 64)),
+    )
+    expect(up.status).toBe(201)
+    const touchedOf = async (id: string) =>
+      (await db.ownerDb.select().from(bulkLoad).where(eq(bulkLoad.id, id)))[0]!.touchedAt
+    const age = (id: string, days: number) =>
+      db.ownerDb
+        .update(bulkLoad)
+        .set({ touchedAt: sql`now() - make_interval(days => ${days})` })
+        .where(eq(bulkLoad.id, id))
+    // Tocarla la vuelve a contar: Mario le cambia el nombre a un producto a los 31 días.
+    await age(old, 31)
+    const before = await touchedOf(old)
+    expect(
+      (
+        await call("mario", "PATCH", `${base}/cargas/${old}/productos/${up.json.photo.itemId}`, {
+          name: "Sandalia",
+        })
+      ).status,
+    ).toBe(200)
+    expect((await touchedOf(old)).getTime()).toBeGreaterThan(before.getTime())
+    expect((await discardStaleLoads(db.ownerDb)).discarded).toBe(0)
+    // Mirarla no la toca.
+    await age(old, 31)
+    await age(fresh, 29)
+    await call("mario", "GET", `${base}/cargas/${old}`)
+    expect((await discardStaleLoads(db.ownerDb)).discarded).toBe(1)
+    const [gone] = await db.ownerDb.select().from(bulkLoad).where(eq(bulkLoad.id, old))
+    expect(gone).toMatchObject({ state: "descartada", finishedBy: BULK_LOAD_STALE_ACTOR })
+    // Las fotos no se borran de golpe: la base anota su carpeta y el servidor la vacía después.
+    expect((await db.ownerDb.select().from(mediaTrash)).map((t) => t.objectKey)).toEqual([
+      `tiendas/${storeId}/cargas/${old}/fotos/${up.json.photo.id}`,
+    ])
+    expect(
+      await db.ownerDb.select().from(bulkLoadPhoto).where(eq(bulkLoadPhoto.loadId, old)),
+    ).toEqual([])
+    // La de 29 días sigue abierta, y quien vuelve a la vencida sabe qué pasó.
+    const [kept] = await db.ownerDb.select().from(bulkLoad).where(eq(bulkLoad.id, fresh))
+    expect(kept!.state).toBe("abierta")
+    const late = await call(
+      "rosa",
+      "POST",
+      `${base}/cargas/${old}/fotos`,
+      undefined,
+      photo(await jpeg(1, 2, 3, 64)),
+    )
+    expect(late.status).toBe(409)
+    expect(late.json.error.message).toBe(
+      "Esta carga se descartó sola: pasaron 30 días sin tocarla. Abre otra para seguir.",
+    )
+    await emptyMediaTrash(db.ownerDb, storage)
+    expect(await db.ownerDb.select().from(mediaTrash)).toEqual([])
   })
 })
