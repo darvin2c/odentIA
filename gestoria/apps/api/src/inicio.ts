@@ -15,7 +15,7 @@ import { similarIn } from "./clientes.js"
 import type { Person } from "./cuenta.js"
 import { dueOn } from "./despachos.js"
 import { startOfDay, storeClockIn } from "./hora.js"
-import { missedSql, preparedKeySql, stepSql } from "./pasos.js"
+import { backSql, missedSql, preparedKeySql, stepSql } from "./pasos.js"
 import { pad, paidWithoutStockIn, slotOf } from "./pedidos.js"
 import { can, type StoreSeat } from "./permisos.js"
 import { setupIn } from "./primeros-pasos.js"
@@ -291,6 +291,11 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
   }))
 }
 
+/**
+ * Lo que volvió sin entregarse y todavía no sale otra vez: «Pasar a…». Lo que vuelve a la tienda
+ * porque no lo quiso o no pagó, con el aviso de Sofi que le pregunta si lo quiere otro día, espera su
+ * respuesta: no le toca a nadie hasta que ella diga (como el prototipo, «Sigue solo»).
+ */
 async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<ToDoItem[]> {
   const rows = await tx.execute<{
     id: string
@@ -304,10 +309,14 @@ async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<
       e.detail->>'motivo' as reason, e.created_at as missed_at
     from sale_order o
     join lateral (
-      select detail, created_at from order_event
+      select seq, detail, created_at from order_event
       where order_id = o.id and action = 'no_entregado'
       order by seq desc limit 1) e on true
     where o.store_id = ${storeId} and o.test = false and ${missedSql("o")}
+      and not (${backSql("o")} is not null and exists (
+        select 1 from order_event a
+        where a.order_id = o.id and a.action = 'aviso' and a.detail->>'tipo' = 'no_entregado'
+          and a.seq > e.seq))
       ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by o.deliver_on nulls first, o.number`)
   return [...rows].map((o) => ({

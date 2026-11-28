@@ -785,11 +785,12 @@ describe("«No se entregó» con su motivo", () => {
       dijo: "Ya no lo necesito",
     })
     expect(aviso(o, "no_entregado")[0].detail.texto).toContain("¿Lo quieres otro día?")
-    // Ya no sale: Despachos no lo cuenta y gestorIA no lo prepara; «Te toca» lo deja a una persona.
+    // Ya no sale: Despachos no lo cuenta y gestorIA no lo prepara. Sofi le preguntó si lo quiere
+    // otro día: espera su respuesta, no le toca a nadie todavía («Sigue solo»).
     const board = (await call("rosa", "GET", `${base}/despachos?dia=${today}`)).json
     expect(board.deliveries.find((d: Json) => d.id === made.id)?.step).toBe("vuelve")
     const toDo = (await call("lucia", "GET", `${base}/inicio`)).json.toDo as Json[]
-    expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(true)
+    expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(false)
     expect(toDo.some((t) => t.kind === "empacar" && t.orderId === made.id)).toBe(false)
     expect(o.missing[0]).toMatchObject({ actor: "repartidor", name: "Jhon" })
     // Marcarlo otra vez (un doble toque, o para corregir el motivo) no se puede: ya vuelve.
@@ -847,6 +848,9 @@ describe("«No se entregó» con su motivo", () => {
       motive: "no_pago",
     })
     expect(back.json.order.step).toBe("en_tienda")
+    // Sin el aviso de Sofi nadie le preguntó: le toca a una persona («Pasar a…» o anularlo).
+    const toDo = (await call("lucia", "GET", `${base}/inicio`)).json.toDo as Json[]
+    expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(true)
     const agency = await create({
       deliveryMethodId: ids.agencia,
       district: null,
@@ -938,7 +942,9 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     })
     expect(back.status).toBe(200)
     expect(back.json.tripCents).toBe(1000)
-    expect(back.json.text).toMatch(/^Melissa, Jhon no pudo dejarte tu pedido \d+ y vuelve a la tienda/)
+    expect(back.json.text).toMatch(
+      /^Melissa, Jhon no pudo dejarte tu pedido \d+ y vuelve a la tienda/,
+    )
     const away = await call("lucia", "POST", `${base}/pedidos/${made.id}/aviso`, {
       tipo: "no_entregado",
       motive: "no_estaba",
