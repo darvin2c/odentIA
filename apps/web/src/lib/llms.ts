@@ -1,11 +1,22 @@
 // /llms.txt de cada web (formato de llmstxt.org: título, resumen y secciones con enlaces, cada uno con
 // sus hechos): para que un asistente de IA cuente qué hace el producto sin tener que adivinarlo. Se arma
-// con los mismos datos de las páginas (el menú, la portada y el inventario), así no se desactualiza.
-// Sin cifras de precio: esas viven en /precios.
+// con los mismos datos de las páginas (el menú, la portada, el inventario y las del odontograma), así
+// no se desactualiza. Sin cifras de precio: esas viven en /precios.
 import { INVENTORY } from "../components/inventory/inventory-data"
 import { PAGES } from "./pages-data"
-import { WORDS } from "./product"
+import { ofProduct, WORDS } from "./product"
 import { HOME_META, mainNav, type NavEntry } from "./site"
+
+/** Las páginas que se cuentan con sus preguntas: las del odontograma, solo en odentIA. */
+const DETAILED = ofProduct({
+  dental: [
+    { title: "Odontograma digital", page: PAGES.odontograma },
+    { title: "Odontograma NTS 188-MINSA (clínicas de Perú)", page: PAGES.odontogramaPeru },
+    { title: "Periodontograma digital", page: PAGES.periodontograma },
+  ],
+  medical: [],
+  optical: [],
+})
 
 export function llmsText(site: URL): string {
   const link = (label: string, path: string, facts: string) =>
@@ -32,6 +43,13 @@ export function llmsText(site: URL): string {
           ),
         ),
     ],
+    ...DETAILED.map(({ title, page }): [string, string[]] => [
+      title,
+      [
+        link(page.title, page.path, page.description),
+        ...page.faq.map((item) => link(item.q, `${page.path}#preguntas`, item.a)),
+      ],
+    ]),
     [
       "Inventario",
       [

@@ -1,0 +1,222 @@
+---
+// /odontograma-digital: el odontograma para cualquier país, sin la norma de Perú (esa tiene su página,
+// /pe/odontograma-nts-188). Se toca, los niños, del hallazgo al plan, el buscador, el historial, el
+// dictado y las preguntas. Título, descripción, migas y preguntas salen de PAGES.odontograma. Cada
+// frase es lo que hace la app; los nombres entre «» son los de sus pantallas.
+import { FDI_ADULT, FDI_CHILD, FINDINGS, toothNameOf } from "@odentia/dental"
+import Base from "../../layouts/Base.astro"
+import { breadcrumbJsonLd, faqJsonLd } from "../../lib/faq"
+import { PAGES } from "../../lib/pages-data"
+import { guideBySlug } from "../../lib/guides"
+import { ctaOf } from "../../lib/site"
+import CtaBand from "../CtaBand.astro"
+import ChildChartPreview from "../clinical/ChildChartPreview"
+import Faq from "../Faq.astro"
+import TopicGuides from "../guides/TopicGuides.astro"
+import OdontogramArch from "../odontogram/OdontogramArch"
+import { DEMO_DIAGNOSES } from "./demo-diagnoses"
+import { EXAMPLE_MOUTH } from "./demo-findings"
+import OfferNote from "./OfferNote.astro"
+import ToothDemo from "./ToothDemo"
+import "./chart-page.css"
+
+const page = PAGES.odontograma
+const cta = ctaOf(Astro.locals.pricing)
+const trail: [string, string][] = [["Inicio", "/"], page.parent!, [page.crumb, page.path]]
+const jsonLd = [breadcrumbJsonLd(Astro.site, trail), faqJsonLd(page.faq!)]
+// Los nombres de las piezas y los títulos de los diagnósticos se arman aquí, en el servidor.
+const names = Object.fromEntries(
+  [...FDI_ADULT, ...FDI_CHILD].map((tooth) => [tooth, toothNameOf(tooth)]),
+)
+// Cómo se escribe en la clínica y el hallazgo que encuentra (`finding-search.ts` de la app).
+const WORDS = [
+  ["resina, curación, obturación", "Restauración definitiva"],
+  ["funda", "Corona"],
+  ["perno", "Espigo-muñón"],
+  ["brackets", "Aparato ortodóntico fijo"],
+  ["endodoncia", "Tratamiento de conducto"],
+]
+const daily = [
+  {
+    title: "Cinco caras y forma observada",
+    text: "Mesial, distal, vestibular, lingual o palatina y oclusal o incisal. Con «Trazar forma observada», la dibujas a mano.",
+  },
+  {
+    title: "Varias piezas a la vez",
+    text: "«Seleccionar varias», «Arcada superior», «Arcada inferior» y los pilares de un puente.",
+  },
+  {
+    title: "Con el teclado",
+    text: "Las flechas pasan de pieza en pieza, Ctrl+Enter suma piezas y Escape te devuelve a la boca.",
+  },
+  {
+    title: "En el celular",
+    text: "Una arcada debajo de la otra, cada una con su arco y sus piezas de frente.",
+  },
+  {
+    title: "En la copia de la historia",
+    text: "La hoja del odontograma de hoy, en PDF.",
+  },
+  {
+    title: "También en papel",
+    text: "Lo imprimes, y en las guías hay plantillas en blanco en PDF.",
+  },
+]
+---
+<Base title={page.title} description={page.description} jsonLd={jsonLd}>
+  <section class="hero cx-hero">
+    <div class="grain" aria-hidden="true"></div>
+    <div class="wrap cx-hero-in">
+      <div class="cx-copy">
+        <span class="tag tag-d rise">[ Odontograma digital ]</span>
+        <h1 class="cx-h1 rise d1">Odontograma digital: toca la pieza <span class="cx-acc">y queda dibujado.</span></h1>
+        <p class="cx-lead rise d2">En la atención tocas la pieza, eliges lo que ves y queda dibujado en rojo o azul, con numeración FDI y sus cinco caras. De adultos y de niños, con su diagnóstico y su plan al lado.</p>
+        <div class="cx-ctas rise d3">
+          <a class="btn btn-p" href={cta.href}>{cta.label}</a>
+          <a class="btn btn-g" href="#prueba">Tócalo aquí <span aria-hidden="true">↓</span></a>
+        </div>
+        <OfferNote />
+        <ul class="cx-chips rise d3">
+          <li>{FINDINGS.length} hallazgos</li>
+          <li>Numeración FDI</li>
+          <li>Temporal, mixta y permanente</li>
+          <li>Dictado con Clío</li>
+        </ul>
+        <a class="cx-alt rise d4" href={PAGES.odontogramaPeru.path}>¿Atiendes en Perú? Odontograma <span class="cx-nw">NTS 188-MINSA <span aria-hidden="true">→</span></span></a>
+      </div>
+      <div class="cx-card rise d2">
+        <OdontogramArch
+          client:idle
+          findings={EXAMPLE_MOUTH}
+          description="Odontograma en herradura con numeración FDI: una corona sobre su endodoncia en la 11, una restauración en la 26, una caries en la 36 y la 46 ausente."
+        />
+      </div>
+    </div>
+  </section>
+
+  <section class="section cx-bg" id="prueba">
+    <div class="wrap cx-in">
+      <div class="cx-head">
+        <span class="tag">[ Tócalo aquí ]</span>
+        <h2 class="cx-h2">Toca una pieza. Míralo desde arriba y de frente.</h2>
+      </div>
+      <ToothDemo client:visible names={names} diagnoses={DEMO_DIAGNOSES} />
+      <a class="btn btn-p cx-after" href={cta.href}>{cta.label}</a>
+    </div>
+  </section>
+
+  <section class="section section-white">
+    <div class="wrap cx-split">
+      <div class="cx-head">
+        <span class="tag">[ Niños ]</span>
+        <h2 class="cx-h2">Odontograma de niños: la dentición llega sugerida por la edad.</h2>
+        <p class="cx-text">Temporal hasta los 5 años, mixta de 6 a 12 y permanente desde los 13, y la cambias con un toque. En la mixta, las permanentes van en el arco exterior y las temporales en el interior.</p>
+        <a class="cx-link" href="/guias/odontograma-en-ninos">{guideBySlug("odontograma-en-ninos").name}, con su PDF <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="cx-body cx-bordered">
+        <ChildChartPreview client:visible names={names} plain />
+      </div>
+    </div>
+  </section>
+
+  <section class="section cx-bg">
+    <div class="wrap cx-in">
+      <div class="cx-head">
+        <span class="tag">[ Del hallazgo al plan ]</span>
+        <h2 class="cx-h2">Del hallazgo al diagnóstico <span class="cx-nw">CIE-10</span> y al plan, sin volver a escribir.</h2>
+      </div>
+      <ol class="cx-grid">
+        <li class="cx-item"><span class="cx-step">1 · Lo que ves</span><h3>Pieza 36 · oclusal</h3><span class="cx-tagline red">Caries de dentina</span></li>
+        <li class="cx-item"><span class="cx-step">2 · El diagnóstico propuesto</span><h3>K02.1 · {DEMO_DIAGNOSES["K02.1"]}</h3><p>«Presuntivo hasta que lo confirmes.»</p></li>
+        <li class="cx-item"><span class="cx-step">3 · El plan</span><h3>Resina oclusal · pieza 36</h3><span class="cx-tagline act">Registrar y agregar al plan</span></li>
+      </ol>
+      <div class="cx-grid">
+        <p class="cx-text">Ante una caries que compromete la pulpa, quedan a un toque pulpitis, necrosis pulpar y periodontitis apical.</p>
+        <p class="cx-text">Lo que indicas desde un hallazgo queda unido a él. Y con «Deja en la pieza», lo tratado queda dibujado.</p>
+        <p class="cx-text">El presupuesto nombra la pieza: «Endodoncia posterior vital, pieza 36». Los diagnósticos salen de la lista de tu clínica: CIE-10 o CIE-11.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-white">
+    <div class="wrap cx-split">
+      <div class="cx-head">
+        <span class="tag">[ El buscador ]</span>
+        <h2 class="cx-h2">Escribe como se habla en la clínica.</h2>
+        <p class="cx-text">Escribes «funda» y encuentras la corona. Escribes «perno» y encuentras el espigo-muñón.</p>
+      </div>
+      <ul class="cx-list cx-body" aria-label="Lo que escribes y el hallazgo que encuentra">
+        {WORDS.map(([typed, found]) => (
+          <li><span>«{typed}»</span><b>{found}</b></li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="section cx-bg">
+    <div class="wrap cx-in">
+      <div class="cx-head">
+        <span class="tag">[ El historial ]</span>
+        <h2 class="cx-h2">«Ver estado al»: la boca como quedó cualquier día.</h2>
+        <p class="cx-text">Eliges un día y ves la boca como quedó al terminarlo, en «Estado histórico · solo lectura». Y cada pieza tiene su historia: hallazgos, diagnósticos, procedimientos, controles e imágenes.</p>
+      </div>
+      <div class="cx-grid">
+        <ul class="cx-list" aria-label="Ejemplo de «Ver estado al»">
+          <li><span>Actual</span><span>Hoy</span></li>
+          <li><span>12 mar 2026</span><span>3 cambios</span></li>
+          <li><span>5 feb 2026</span><span>1 cambio</span></li>
+        </ul>
+        <ul class="cx-list" aria-label="Ejemplo de la historia de la pieza 36">
+          <li><span>36 · Restauración definitiva</span><b class="blue">Vigente</b></li>
+          <li><span>36 · Caries de dentina</span><b class="green">Tratado</b></li>
+          <li><span>Cada hallazgo queda como Vigente, Tratado, Reemplazado o Anulado. Para anular un registro se escribe el motivo, y queda quién lo hizo.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section cx-night">
+    <div class="wrap cx-split">
+      <div class="cx-head">
+        <span class="tag">[ Clío · tu agente clínico ]</span>
+        <h2 class="cx-h2">Díctalo con las manos ocupadas y confírmalo.</h2>
+        <p class="cx-text">Se dictan 25 hallazgos de una pieza, entre ellos implante, endodoncia, espigo-muñón e impactación. Cada uno queda como sugerencia, con su diagnóstico cuando le toca, y entra cuando lo confirmas. La cara o el estado que falte, lo eliges con un botón.</p>
+        <a class="cx-link" href="/agentes/asistente-clinico">Conoce a Clío <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="cx-body cx-in">
+        <p class="cx-said">«La treinta y seis, caries en dentina en oclusal. La once, corona metalcerámica en buen estado y una endodoncia.»</p>
+        <ul class="cx-suggestions" aria-label="Lo que Clío deja como sugerencia">
+          <li><b>36 · Caries de dentina, oclusal · K02.1</b><span>Sugerencia · espera tu confirmación</span></li>
+          <li><b>11 · Corona metalcerámica, buen estado</b><span>Sugerencia · espera tu confirmación</span></li>
+          <li><b>11 · Tratamiento de conducto</b><span>Por revisar · «¿En buen o mal estado?», lo eliges con un botón</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-white">
+    <div class="wrap cx-in">
+      <div class="cx-head"><h2 class="cx-h2">Y en el día a día.</h2></div>
+      <ul class="cx-grid">
+        {daily.map((item) => (
+          <li class="cx-item"><h3>{item.title}</h3><p>{item.text}</p></li>
+        ))}
+      </ul>
+      <div class="cx-more">
+        <div><h3>El periodontograma, en la misma atención</h3><p>Seis sitios por pieza, con el teclado, y las cuentas salen solas.</p></div>
+        <a class="btn btn-d" href={PAGES.periodontograma.path}>Mira el periodontograma <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <div class="cx-faq">
+    <Faq items={page.faq!} />
+  </div>
+  <TopicGuides slugs={["como-llenar-un-odontograma", "odontograma-en-ninos", "como-llenar-un-periodontograma"]} />
+  <CtaBand title="Tu odontograma, claro desde hoy." />
+</Base>
+
+<style>
+  /* La demo de niños trae su propia tarjeta blanca: sobre blanco, con borde. */
+  .cx-bordered :global(.cp) { border: 1px solid var(--line); }
+</style>

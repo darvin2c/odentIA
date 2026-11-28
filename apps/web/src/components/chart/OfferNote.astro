@@ -1,0 +1,16 @@
+---
+// Qué es la oferta del botón de la portada, junto a él: con las palabras del cierre (`CtaBand`) y las
+// cifras del plan publicado (`lib/offer.ts`).
+import { offerOf } from "../../lib/offer"
+
+const offer = offerOf(Astro.locals.pricing)
+---
+<p class="cx-offer rise d3">
+  {offer.gift && offer.founder ? (
+    <>Los primeros <b class="gift">{offer.gift}</b> de tus agentes los pagamos nosotros. Sin tarjeta.</>
+  ) : offer.gift ? (
+    <><b class="gift">{offer.gift}</b> de crédito para probarlo {offer.trial}, sin tarjeta.</>
+  ) : (
+    <>Sin tarjeta.</>
+  )}
+</p>
