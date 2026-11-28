@@ -28,7 +28,7 @@ import type { Person } from "../cuenta.js"
 import { formatMoney } from "../dinero.js"
 import { momentWords, storeClockIn } from "../hora.js"
 import { APP_LINK_SECONDS, sofiMediaIn } from "../medios.js"
-import { createOrderIn, orderInput, pad, payTestOrderIn, quoteOrderIn } from "../pedidos.js"
+import { createOrderIn, orderInput, payTestOrderIn, quoteOrderIn } from "../pedidos.js"
 import { can, type StoreSeat } from "../permisos.js"
 import { balancesIn, unpaidBalance } from "../saldo.js"
 import { inStore, StoreError } from "../tiendas.js"
@@ -446,10 +446,12 @@ async function viewIn(
   const orders = await tx
     .select({
       id: saleOrder.id,
-      number: saleOrder.number,
+      number: saleOrder.code,
       state: saleOrder.state,
       paymentCollection: saleOrder.paymentCollection,
       totalCents: saleOrder.totalCents,
+      /** La moneda con que nació: una prueba de antes de cambiarla sigue en la suya. */
+      currency: saleOrder.currency,
       test: saleOrder.test,
     })
     .from(saleOrder)
@@ -531,7 +533,6 @@ async function viewIn(
     ),
     orders: orders.map((o) => ({
       ...o,
-      number: pad(o.number),
       balance: balances.get(o.id) ?? unpaidBalance(o.totalCents),
     })),
     consentNotes: consents.map((c) => ({
@@ -733,7 +734,7 @@ async function cartIn(tx: Db, storeId: string, conversationId: string) {
   const expires = order.priceExpiresAt
   return {
     id: order.id,
-    number: pad(order.number),
+    number: order.code,
     state: order.state,
     bySofi: order.createdBy === SOFI_ACTOR,
     paid: balance.paid,

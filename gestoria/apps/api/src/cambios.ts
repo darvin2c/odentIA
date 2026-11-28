@@ -23,7 +23,6 @@ import {
   notifyCustomer,
   type OrderRow,
   orderDetailIn,
-  pad,
   returnableIn,
   stateError,
   storeRow,
@@ -240,7 +239,7 @@ function mustBeDelivered(original: OrderRow) {
     throw new StoreError(
       409,
       "ORDER_STATE",
-      `El pedido ${pad(original.number)} todavía no se entregó: usa «Cambiar».`,
+      `El pedido ${original.code} todavía no se entregó: usa «Cambiar».`,
     )
 }
 
@@ -271,7 +270,7 @@ async function priceExchange(
   input.returns.forEach((ret, i) => {
     const line = lines.find((l) => l.variantId === ret.variantId)
     if (!line) {
-      fields[`returns.${i}.variantId`] = `Eso no va en el pedido ${pad(original.number)}`
+      fields[`returns.${i}.variantId`] = `Eso no va en el pedido ${original.code}`
       return
     }
     if (input.returns.findIndex((r) => r.variantId === ret.variantId) !== i) {
@@ -586,10 +585,10 @@ export async function createExchangeIn(
   )
   const backNames = back.map(itemName)
   const takeNames = takes.map(itemName)
-  const n = pad(number)
+  const n = order!.code
   await logEvent(tx, storeId, order!.id, actorUserId, "creado", {
     canal: original.channel,
-    cambioDe: pad(original.number),
+    cambioDe: original.code,
     vuelve: backNames,
     motivo: input.reason,
     ...(takeNames.length ? { sale: takeNames } : {}),
@@ -671,7 +670,7 @@ export async function recordRefund(
       throw new StoreError(
         409,
         "NOTHING_OVER",
-        `El pedido ${pad(order.number)} no tiene nada que devolver. Recarga para verlo.`,
+        `El pedido ${order.code} no tiene nada que devolver. Recarga para verlo.`,
       )
     if (input.amountCents > overCents)
       throw new StoreError(

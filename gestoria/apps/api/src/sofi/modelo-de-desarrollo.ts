@@ -126,7 +126,7 @@ function dev(messages: ChatMessage[]): Partial<ModelReply> {
   const where = { entrega_id: delivery, ...(zone ? { zona: zone } : {}) }
 
   if (notice) {
-    const order = /pedido (\d+)/.exec(text)?.[1] ?? ""
+    const order = /pedido ((?:[A-Z]{2,4}-)?\d+)/.exec(text)?.[1] ?? ""
     const other = p.combina?.[0]
     if (other && !results.has("mandar_foto"))
       return call("mandar_foto", { producto_id: other.producto_id })
@@ -202,7 +202,7 @@ function dev(messages: ChatMessage[]): Partial<ModelReply> {
     const made = results.get("armar_pedido")!
     if (made.ok)
       return say(
-        `¡Listo! Tu pedido ${String(made.pedido).padStart(4, "0")} quedó anotado: ${made.total}${free ? ", con el envío gratis" : ""}. Aquí lo pagas: toca «Ver y pagar».`,
+        `¡Listo! Tu pedido ${made.pedido} quedó anotado: ${made.total}${free ? ", con el envío gratis" : ""}. Aquí lo pagas: toca «Ver y pagar».`,
       )
     return say(`${greeting}Te queda en ${quote.total}, con envío ${quote.envio}. ¿Lo confirmo?`)
   }

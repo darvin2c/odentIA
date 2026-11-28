@@ -3,7 +3,6 @@ import { type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./cuenta.js"
 import { addDays, storeClockIn } from "./hora.js"
-import { pad } from "./pedidos.js"
 import { courierNamesIn, couriersIn, slotLabel, storeSlotsIn } from "./repartidores.js"
 import { balancesIn, unpaidBalance } from "./saldo.js"
 import { inStore } from "./tiendas.js"
@@ -58,6 +57,7 @@ export const onBoard = (storeId: string, day: string, today: string, timeZone: s
 interface Row extends Record<string, unknown> {
   id: string
   number: number
+  code: string
   state: OrderState
   customer_name: string
   customer_phone: string | null
@@ -91,7 +91,7 @@ export async function dispatchBoard(
     const { timeZone, today } = await storeClockIn(tx, storeId, now)
     const chosen = day ?? today
     const rows = (await tx.execute<Row>(sql`
-      select o.id, o.number, o.state, o.customer_name, o.customer_phone, o.address,
+      select o.id, o.number, o.code, o.state, o.customer_name, o.customer_phone, o.address,
         o.delivery_name, o.delivery_type, o.delivery_zone, o.deliver_on::text as deliver_on,
         o.slot_start, o.slot_end, o.courier_id, o.agency, o.tracking, o.total_cents,
         o.payment_name, o.payment_collection,
@@ -158,7 +158,7 @@ export async function dispatchBoard(
         const missedThatDay = row.missed_day === chosen
         return {
           id: row.id,
-          number: pad(row.number),
+          number: row.code,
           state: row.state,
           customerName: row.customer_name,
           customerPhone: row.customer_phone,

@@ -20,7 +20,7 @@ const step = (over: Partial<OrderStep>): OrderStep => ({
   actorUserId: "agente:sofi",
   detail: {},
   orderId: "o-1",
-  number: 142,
+  code: "0142",
   customerName: "Carla Mendoza",
   totalCents: 8500,
   state: "por_confirmar",

@@ -5,7 +5,6 @@ import type { Person } from "./cuenta.js"
 import { onBoard } from "./despachos.js"
 import { formatMoney } from "./dinero.js"
 import { addDays, startOfDay, storeClockIn } from "./hora.js"
-import { pad } from "./pedidos.js"
 import { courierNamesIn } from "./repartidores.js"
 import { inStore, StoreError } from "./tiendas.js"
 
@@ -79,12 +78,12 @@ export async function cashToReceiveIn(tx: Db, storeId: string) {
     id: string
     courier_id: string | null
     order_id: string
-    number: number
+    code: string
     customer_name: string
     amount_cents: number
     at: string
   }>(sql`
-    select p.id, p.courier_id, p.order_id, o.number, o.customer_name, p.amount_cents,
+    select p.id, p.courier_id, p.order_id, o.code, o.customer_name, p.amount_cents,
       to_json(p.reviewed_at) #>> '{}' as at
     from order_payment p join sale_order o on o.id = p.order_id
     where p.store_id = ${storeId} and o.test = false and ${CASH}
@@ -99,7 +98,7 @@ export async function cashToReceiveIn(tx: Db, storeId: string) {
     payments: rows.map((row) => ({
       id: row.id,
       orderId: row.order_id,
-      number: pad(row.number),
+      number: row.code,
       customerName: row.customer_name,
       amountCents: row.amount_cents,
       at: row.at,

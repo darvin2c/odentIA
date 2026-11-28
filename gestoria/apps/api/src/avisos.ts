@@ -12,7 +12,6 @@ import { z } from "zod"
 import { SOFI_ACTOR } from "./agente.js"
 import type { Person } from "./cuenta.js"
 import { formatMoney } from "./dinero.js"
-import { pad } from "./pedidos.js"
 import { can, type StorePermission, type StoreSeat } from "./permisos.js"
 import { inStore, StoreError } from "./tiendas.js"
 
@@ -319,7 +318,8 @@ export interface OrderStep {
   actorUserId: string | null
   detail: Record<string, unknown>
   orderId: string
-  number: number
+  /** El número como lo ve la persona. */
+  code: string
   customerName: string
   totalCents: number
   state: string
@@ -345,7 +345,7 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
       return {
         kind: "pagos",
         title: `${who} envió su ${text(step.detail.medio, "pago")} de ${money(step.detail.monto)}`,
-        body: `Ver y confirmar · Pedido ${pad(step.number)}`,
+        body: `Ver y confirmar · Pedido ${step.code}`,
         ttlSeconds: 6 * HOUR,
         urgency: "high",
       }
@@ -355,21 +355,21 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
         return {
           kind: "pagos",
           title: `El pago por link de ${who} no coincide`,
-          body: `${money(step.detail.monto)} · Ver y revisar · Pedido ${pad(step.number)}`,
+          body: `${money(step.detail.monto)} · Ver y revisar · Pedido ${step.code}`,
           ttlSeconds: 6 * HOUR,
           urgency: "high",
         }
       return {
         kind: "dinero",
         title: "Entró un pago por link",
-        body: `${who}, ${money(step.detail.monto)} · Pedido ${pad(step.number)}`,
+        body: `${who}, ${money(step.detail.monto)} · Pedido ${step.code}`,
         ttlSeconds: 24 * HOUR,
         urgency: "normal",
       }
     case "no_entregado":
       return {
         kind: "no_entregado",
-        title: `No se entregó el ${pad(step.number)} de ${who}`,
+        title: `No se entregó el ${step.code} de ${who}`,
         body: `${text(step.detail.motivo, "Volvió sin entregar")} · vuelve a salir el ${text(step.detail.dia, "día elegido")}`,
         ttlSeconds: 6 * HOUR,
         urgency: "high",
@@ -565,12 +565,12 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
         actorUserId: string | null
         detail: Record<string, unknown>
         orderId: string
-        number: number
+        code: string
         customerName: string
         totalCents: number
         state: string
       }>(sql`select e.seq::text as seq, e.action, e.actor_user_id as "actorUserId", e.detail,
-          o.id as "orderId", o.number, o.customer_name as "customerName",
+          o.id as "orderId", o.code, o.customer_name as "customerName",
           o.total_cents as "totalCents", o.state
         from order_event e join sale_order o on o.store_id = e.store_id and o.id = e.order_id
         where e.store_id = ${seat.storeId} and e.seq > ${seat.lastEventSeq}::bigint

@@ -167,7 +167,8 @@ export async function monthUseIn(
 
 export interface CampaignSale {
   orderId: string
-  number: number
+  /** El número como lo ve la persona. */
+  code: string
   totalCents: number
   paidAt: Date
   briefId: string
@@ -195,7 +196,7 @@ export async function campaignSalesIn(
   const orders = filter.orderIds ? sql`and o.id in (${uuids(filter.orderIds)})` : sql``
   const rows = await tx.execute<{
     order_id: string
-    number: number
+    code: string
     total_cents: number
     paid_at: Date | string
     brief_id: string
@@ -207,7 +208,7 @@ export async function campaignSalesIn(
       from argos_brief b join customer bc on bc.id = b.customer_id
       where b.store_id = ${storeId} and b.sent_at is not null ${briefs} ${since}
     ), paid as (
-      select o.id, o.number, o.total_cents, o.created_at, o.argos_brief_id,
+      select o.id, o.code, o.total_cents, o.created_at, o.argos_brief_id,
         coalesce(oc.merged_into, oc.id) as root,
         (select max(p.reviewed_at) from order_payment p
           where p.order_id = o.id and p.status = 'confirmado') as paid_at
@@ -217,7 +218,7 @@ export async function campaignSalesIn(
       where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
         and o.exchange_of_id is null and ob.paid ${orders}
     )
-    select distinct on (paid.id) paid.id as order_id, paid.number, paid.total_cents, paid.paid_at,
+    select distinct on (paid.id) paid.id as order_id, paid.code, paid.total_cents, paid.paid_at,
       sent.id as brief_id, sent.action, sent.reason
     from paid join sent on sent.root = paid.root
     where paid.paid_at is not null
@@ -229,7 +230,7 @@ export async function campaignSalesIn(
     order by paid.id, (paid.argos_brief_id is not distinct from sent.id) desc, sent.sent_at desc`)
   return [...rows].map((r) => ({
     orderId: r.order_id,
-    number: Number(r.number),
+    code: r.code,
     totalCents: Number(r.total_cents),
     paidAt: new Date(r.paid_at),
     briefId: r.brief_id,

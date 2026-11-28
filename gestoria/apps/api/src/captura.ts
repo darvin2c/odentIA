@@ -280,7 +280,8 @@ export type ReceiptCheckView =
 /** La misma captura en otro pedido de la tienda, con el estado de ese pago. */
 export interface RepeatedReceipt {
   orderId: string
-  number: number
+  /** El número del pedido como lo ve la persona («CR-0147»). */
+  number: string
   status: (typeof orderPayment.$inferSelect)["status"]
   /** Por qué se sabe: la misma imagen o el mismo número de operación. */
   by: "imagen" | "operacion"
@@ -327,7 +328,7 @@ export async function receiptChecksIn(tx: Db, storeId: string, orderId: string) 
           .select({
             id: orderPayment.id,
             orderId: orderPayment.orderId,
-            number: saleOrder.number,
+            number: saleOrder.code,
             status: orderPayment.status,
             hash: orderPayment.photoSha256,
             operation: orderPayment.operation,

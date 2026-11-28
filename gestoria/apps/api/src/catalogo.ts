@@ -1494,7 +1494,7 @@ export async function removeVariant(appDb: Db, person: Person, storeId: string, 
       )
     // Un pedido abierto todavía tiene que descontarla: primero se entrega o se anula.
     const [open] = await tx
-      .select({ number: saleOrder.number })
+      .select({ code: saleOrder.code })
       .from(saleOrderLine)
       .innerJoin(saleOrder, eq(saleOrder.id, saleOrderLine.orderId))
       .where(
@@ -1508,7 +1508,7 @@ export async function removeVariant(appDb: Db, person: Person, storeId: string, 
       throw new StoreError(
         409,
         "VARIANT_IN_ORDER",
-        `Está en el pedido ${String(open.number).padStart(4, "0")}, todavía abierto. Entrégalo o anúlalo antes de quitarla.`,
+        `Está en el pedido ${open.code}, todavía abierto. Entrégalo o anúlalo antes de quitarla.`,
       )
     const others = await tx
       .select({ id: productVariant.id })
