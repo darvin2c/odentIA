@@ -45,6 +45,8 @@ import { reiniciarPedidos, teToca, usePedidos } from "./pedidos/modelo"
 import { RepartoPage } from "./pedidos/reparto"
 import { PoliticaPage } from "./pedidos/vuelta-ui"
 import { CobrosPage } from "./pedidos/cobros-ui"
+import { CASOS, type CasoId, reiniciarDatos } from "./datos-tienda/modelo"
+import { DatosPage, irCon, OtraParte, PortadaConfig, useCaso } from "./datos-tienda/pagina"
 
 const HashLink: ShellLinkComponent = ({ to, className, children, title, onClick }) => (
   <a href={href(to)} className={className} title={title} onClick={onClick}>
@@ -55,12 +57,14 @@ const HashLink: ShellLinkComponent = ({ to, className, children, title, onClick 
 /** La barra del prototipo: el rubro, el rol y volver a empezar. No es parte de gestorIA. */
 function PrototypeBar() {
   const ruta = useRuta()
+  const caso = useCaso()
+  const enConfig = ruta.path.startsWith("/configuracion")
   return (
     <div className="sticky top-0 z-40 hidden h-11 items-center gap-3 border-b border-white/10 bg-[#18181b] px-4 text-[13px] text-white/80 md:flex">
       <span className="rounded-md bg-white/10 px-2 py-0.5 text-xs font-semibold tracking-wide text-white">
         Prototipo
       </span>
-      <span className="text-white/60">Rubro</span>
+      {enConfig ? null : <span className="text-white/60">Rubro</span>}
       <ToggleGroup
         value={[ruta.rubro]}
         onValueChange={(v) => {
@@ -72,6 +76,7 @@ function PrototypeBar() {
         }}
         className="gap-0.5"
         aria-label="Rubro de la tienda de ejemplo"
+        hidden={enConfig}
       >
         {RUBRO_IDS.map((r) => (
           <ToggleGroupItem
@@ -83,11 +88,12 @@ function PrototypeBar() {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <span className="ml-2 text-white/60">Ver como</span>
+      <span className="ml-2 whitespace-nowrap text-white/60">Ver como</span>
       <ToggleGroup
-        value={[ruta.ventas ? "ventas" : "dueno"]}
+        value={[ruta.ventas ? "ventas" : ruta.q.get("ver") === "soporte" ? "soporte" : "dueno"]}
         onValueChange={(v) => {
-          if (v[0]) ir(ruta.path, { ventas: v[0] === "ventas" })
+          if (v[0])
+            irCon({ ventas: v[0] === "ventas" ? "1" : null, ver: v[0] === "soporte" ? "soporte" : null })
         }}
         className="gap-0.5"
         aria-label="Ver como"
@@ -95,6 +101,7 @@ function PrototypeBar() {
         {[
           ["dueno", "Dueño"],
           ["ventas", "Ventas"],
+          ["soporte", "Soporte"],
         ].map(([v, l]) => (
           <ToggleGroupItem
             key={v}
@@ -105,8 +112,33 @@ function PrototypeBar() {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <span className="ml-2 text-white/60">Mirar</span>
+      {ruta.path.startsWith("/configuracion") ? (
+        <>
+          <span className="ml-2 text-white/60">Caso</span>
+          <ToggleGroup
+            value={[caso]}
+            onValueChange={(v) => {
+              const c = v[0] as CasoId | undefined
+              if (c) irCon({ caso: c }, { rubro: CASOS[c].rubro })
+            }}
+            className="gap-0.5"
+            aria-label="Tienda de ejemplo"
+          >
+            {(Object.keys(CASOS) as CasoId[]).map((c) => (
+              <ToggleGroupItem
+                key={c}
+                value={c}
+                className="h-7 rounded-full px-3 text-[13px] text-white/75 hover:bg-white/10 hover:text-white data-pressed:bg-white data-pressed:text-[#18181b]"
+              >
+                {CASOS[c].label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </>
+      ) : null}
+      {enConfig ? null : <span className="ml-2 text-white/60">Mirar</span>}
       <ToggleGroup
+        hidden={enConfig}
         value={[ruta.path === "/clienta" ? "clienta" : ruta.path === "/reparto" ? "reparto" : "tienda"]}
         onValueChange={(v) => {
           if (v[0] === "clienta") ir("/clienta", { extra: "p=0165" })
@@ -163,6 +195,7 @@ function PrototypeBar() {
           className="text-white/75 hover:bg-white/10 hover:text-white"
           onClick={() => {
             reiniciar()
+            reiniciarDatos()
             reiniciarPedidos()
             ir("/pedidos")
           }}
@@ -247,6 +280,9 @@ export function App() {
   else if (p === "/pedidos/como-avanza") page = <ComoAvanzaPage />
   else if (p === "/pedidos/politica") page = <PoliticaPage key={ruta.rubro} />
   else if (p === "/configuracion/cobros") page = <CobrosPage key={ruta.rubro} />
+  else if (p === "/configuracion") page = <PortadaConfig />
+  else if (p === "/configuracion/datos") page = <DatosPage />
+  else if (p.startsWith("/configuracion/")) page = <OtraParte />
   else if (pedidoId) page = <PedidoPage key={`${ruta.rubro}-${pedidoId}`} pid={pedidoId} />
   else if (p === "/clienta") page = <ClientaPage />
   else if (p === "/reparto") page = <RepartoPage />
