@@ -53,7 +53,8 @@ import {
  * - Pilar pidió pagar al recibir en Carabayllo: Sofi le dijo la regla y le dejó su link.
  *
  * Solo para desarrollo y demostraciones. Va después de Despachos, del equipo y del pedido por dentro.
- * Se agrega una vez: si ya está el pedido de Lorena, no lo toca.
+ * Se agrega una vez: si ya está el pedido de Lorena Díaz, no lo toca (la Lorena Paz de los reclamos
+ * es otra clienta).
  */
 
 const lucia: Person = {
@@ -74,7 +75,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
   const [already] = await tx
     .select({ id: saleOrder.id })
     .from(saleOrder)
-    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.customerName, "Lorena Paz")))
+    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.customerName, "Lorena Díaz")))
   if (already) return
   const variant = async (name: string, values: string) =>
     (
@@ -211,7 +212,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
   }
 
   // Lorena: Sofi le dijo que sí y le preguntó con cuánto paga; Kevin lleva vuelto de S/ 71.
-  const lorenaChat = await chat("Lorena Paz", [
+  const lorenaChat = await chat("Lorena Díaz", [
     ["cliente", "Hola, quiero el botín marrón en 39 para Lince. ¿Lo puedo pagar cuando llegue?"],
     ["sofi", say("Lorena", "Lince", 22900, true)],
     ["cliente", "Con un billete de 300"],
@@ -220,7 +221,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
   const lorena = await create(
     SOFI_ACTOR,
     {
-      customerName: "Lorena Paz",
+      customerName: "Lorena Díaz",
       customerPhone: "+51 912 345 155",
       address: "Av. Arequipa 2450, Lince",
       lines: [{ variantId: botin, quantity: 1 }],
