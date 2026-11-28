@@ -406,7 +406,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   lo vendido (`tripChargesCollectedIn`); Caja lo cuenta como dinero cobrado. Sofi no deja cargos
   (`0093`).
 - «Perdonar el cargo» (dinero): quien confirma pagos (`pagos.confirmar`) deja de cobrar un cargo con su
-  motivo escrito, siempre (`waiveCharge`, `…/cargos/:chargeId/perdonar`). No se borra nada: el cargo
+  motivo escrito, siempre (`waiveCharge`, `…/charges/:chargeId/waive`). No se borra nada: el cargo
   queda y su anulación también (`order_charge_waiver`, una por cargo, con su `cargo_perdonado` en la
   historia); el saldo único y Reportes dejan de sumarlo. Sofi no perdona ni lo perdonado se borra
   (`0095`).

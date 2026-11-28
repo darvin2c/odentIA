@@ -966,7 +966,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     })
     const charge = missed.json.order.charges[0] as Json
     expect(missed.json.order.balance).toMatchObject({ chargesCents: 1000, dueCents: 14900 })
-    const path = `${base}/pedidos/${made.id}/cargos/${charge.id}/perdonar`
+    const path = `${base}/pedidos/${made.id}/charges/${charge.id}/waive`
     // Sin motivo escrito, no.
     const blank = await call("rosa", "POST", path, { reason: "  " })
     expect(blank.status).toBe(400)

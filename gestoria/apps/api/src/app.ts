@@ -1004,7 +1004,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ order: await markMissed(deps.appDb, c.get("person"), id, orderId, input) })
   })
   // «Perdonar el cargo» del viaje que no se entregó (dinero), con su motivo escrito.
-  app.post("/api/tiendas/:id/pedidos/:orderId/cargos/:chargeId/perdonar", async (c) => {
+  app.post("/api/tiendas/:id/pedidos/:orderId/charges/:chargeId/waive", async (c) => {
     const input = await bodyOf(c, waiveInput)
     const { id, orderId, chargeId } = c.req.param()
     return c.json({

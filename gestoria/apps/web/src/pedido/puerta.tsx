@@ -278,7 +278,7 @@ export function WaiveCharge({ order }: { order: OrderDetail }) {
     onSubmit: async ({ value }) => {
       const charge = open.find((c) => c.id === value.chargeId)
       await save.mutateAsync({
-        path: `cargos/${value.chargeId}/perdonar`,
+        path: `charges/${value.chargeId}/waive`,
         body: { reason: value.reason.trim() },
         done: `Perdonado: el viaje de ${money(charge?.amountCents ?? 0, cur)} ya no se cobra`,
       })
