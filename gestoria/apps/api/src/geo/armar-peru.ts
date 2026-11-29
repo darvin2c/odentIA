@@ -271,7 +271,10 @@ function main() {
   const noCode: string[] = []
   for (const e of levels) {
     const code = e.tags?.["pe:ubigeo"]
-    const name = e.tags?.["name:es"] ?? e.tags?.name
+    const name = (e.tags?.["name:es"] ?? e.tags?.name)?.replace(
+      /^(?:Distrito|Provincia|Departamento) (?:de |del )?/i,
+      "",
+    )
     if (code && name && !nameOf.has(code)) nameOf.set(code, name)
     if (e.tags?.admin_level === "8" && !code) noCode.push(`${e.tags?.name ?? "?"} (r${e.id})`)
   }
@@ -332,11 +335,13 @@ function main() {
       if (!centre) capitalMissing.push(`${code} ${e.tags?.name ?? ""}`)
       const official = ineiByCode.get(code)
       if (!official) notInei.push(`${code} ${e.tags?.name ?? ""}`)
-      const name =
+      // Algunos nombres de OpenStreetMap traen «Distrito de» delante: la clienta dice «Cusco».
+      const name = (
         LIMA_NAMES[code] ??
         e.tags?.["name:es"] ??
         e.tags?.name ??
         titleCase(official?.district ?? code)
+      ).replace(/^(?:Distrito|Provincia|Departamento) (?:de |del )?/i, "")
       const before = features.get(code)
       const size = polys.reduce((sum, r) => sum + Math.abs(area(r)), 0)
       if (before) {

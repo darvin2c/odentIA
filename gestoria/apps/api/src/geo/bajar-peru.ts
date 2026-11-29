@@ -100,7 +100,7 @@ function capitalsOf(file: string): { code: string; capital: [number, number] }[]
 
 async function main() {
   const dir = process.argv[2]
-  if (!dir) throw new Error("Uso: tsx src/geo/bajar-peru.ts <carpeta>")
+  if (!dir) throw new Error("Uso: node src/geo/bajar-peru.ts <carpeta> [departamentos primero]")
   mkdirSync(dir, { recursive: true })
   const pause = async (did: boolean) => {
     if (did) await new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
@@ -117,7 +117,10 @@ async function main() {
   // Primero las formas de los distritos (lo indispensable); después el fondo de cada ciudad. La
   // etiqueta `pe:ubigeo` es solo del Perú: no hace falta el área del país, que pesa en la consulta.
   // Un departamento que no sale en tres intentos se pide por provincias, más chicas.
-  const deps = Array.from({ length: 25 }, (_, i) => String(i + 1).padStart(2, "0"))
+  // Los que se piden primero (por ejemplo «15» para Lima), como tercer argumento: «15,04».
+  const first = (process.argv[3] ?? "").split(",").filter(Boolean)
+  const all = Array.from({ length: 25 }, (_, i) => String(i + 1).padStart(2, "0"))
+  const deps = [...first, ...all.filter((d) => !first.includes(d))]
   const districtsQuery = (prefix: string) =>
     `[out:json][timeout:600][maxsize:1073741824];rel[boundary=administrative][admin_level=8]["pe:ubigeo"~"^${prefix}"];out geom;`
   const provincesOf = (dep: string) => {

@@ -1877,6 +1877,26 @@ describe("el envío por distrito (lienzos «gestorIA · Configuración, de nuevo
   const stores = `/api/stores/${storeId}`
   const GAMARRA = [-77.015, -12.0655]
 
+  beforeAll(async () => {
+    // La propuesta se arma sobre el reparto por zona que muestra la pantalla; aquí, sobre el
+    // primero de la tienda: el «Reparto por zona» de «Cambiar» pasa a precio fijo, apagado.
+    const setup = await call("rosa", "GET", `${base}/delivery`)
+    for (const d of setup.json.deliveries as Json[])
+      if (d.cost === "por_zona" && d.id !== ids.reparto)
+        expect(
+          (
+            await call("rosa", "PATCH", `${base}/delivery-methods/${d.id}`, {
+              ...d,
+              cost: "fijo",
+              priceCents: 500,
+              zones: [],
+              isActive: false,
+              version: d.updatedAt,
+            })
+          ).status,
+        ).toBe(200)
+  })
+
   it("la propuesta por cercanía la confirma quien configura; el distrito dice la zona y su precio", async () => {
     // Ventas ve lo que propondría, pero no la confirma.
     const seen = await call("lucia", "POST", `${stores}/delivery/proposal`, { point: GAMARRA })
@@ -2055,7 +2075,7 @@ describe("el envío por distrito (lienzos «gestorIA · Configuración, de nuevo
     expect(stale.json.error.code).toBe("STALE")
     expect(stale.json.error.message).toContain("Recarga")
     // Editar una zona con lo visto viejo (la B cambió su precio): 409, y nada cambia.
-    const centro = (seen.zones as Json[])[0]!
+    const media = (seen.zones as Json[])[1]!
     const priced = await call("rosa", "PATCH", `${path}/zones`, {
       op: "zona",
       before: "Media",
@@ -2065,9 +2085,9 @@ describe("el envío por distrito (lienzos «gestorIA · Configuración, de nuevo
     expect(priced.status).toBe(200)
     const old = await call("rosa", "PATCH", `${path}/zones`, {
       op: "zona",
-      before: "Cerca",
-      seen: centro,
-      zone: { ...centro, priceCents: 900 },
+      before: "Media",
+      seen: media,
+      zone: { ...media, priceCents: 900 },
     })
     expect(old.status).toBe(409)
     // Guardar la forma entera sobre una versión vieja (o sin versión) tampoco pisa.
@@ -2197,7 +2217,13 @@ describe("el envío por distrito (lienzos «gestorIA · Configuración, de nuevo
       slots: [morning, afternoon],
       zones: {
         methodId: ids.reparto,
-        byZone: { [names[0]!]: ["600-780", "840-1080"], [names[1]!]: ["840-1080"] },
+        // Como la pantalla: cada zona con las suyas; la que no viene se queda con las que tenía.
+        byZone: {
+          [names[0]!]: ["600-780", "840-1080"],
+          [names[1]!]: ["840-1080"],
+          [names[2]!]: [],
+          [names[3]!]: [],
+        },
       },
     })
     expect(saved.status).toBe(200)

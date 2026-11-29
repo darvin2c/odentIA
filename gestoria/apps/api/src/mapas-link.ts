@@ -45,7 +45,7 @@ const GOOGLE = /^(?:maps\.app\.goo\.gl|goo\.gl|(?:www\.|maps\.|consent\.)?google
 function googleUrl(text: string): URL | null {
   try {
     const url = new URL(text)
-    return url.protocol === "https:" && GOOGLE.test(url.hostname) ? url : null
+    return url.protocol === "https:" && url.port === "" && GOOGLE.test(url.hostname) ? url : null
   } catch {
     return null
   }
@@ -94,7 +94,12 @@ export async function pointFromLink(
     await response.body?.cancel().catch(() => undefined)
     const location = response.headers.get("location")
     if (!location || response.status < 300 || response.status >= 400) break
-    const next = new URL(location, current)
+    let next: URL
+    try {
+      next = new URL(location, current)
+    } catch {
+      return { ok: false, reason: "no_abre" }
+    }
     // La página de consentimiento de Google trae la dirección de verdad en `continue`.
     const target =
       next.hostname === "consent.google.com" ? (next.searchParams.get("continue") ?? "") : next.href

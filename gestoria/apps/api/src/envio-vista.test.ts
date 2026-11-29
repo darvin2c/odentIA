@@ -80,7 +80,11 @@ const config: DeliveryConfig = {
   today: "2026-11-25",
   now: new Date("2026-11-25T15:00:00Z"),
 }
-const say = (q: string, c = config) => answerOf(c, q, "PEN")
+/** Lo que dice, con espacios comunes en lugar del espacio fijo de los montos («S/ 8»). */
+const say = (q: string, c = config) => {
+  const answer = answerOf(c, q, "PEN")
+  return { ...answer, text: answer.text.replace(/\s/g, " ") }
+}
 
 describe("«Así lo dice Sofi»", () => {
   it("elige el tema de la pregunta", () => {
