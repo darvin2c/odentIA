@@ -326,7 +326,8 @@ serve({
     const path = new URL(req.url).pathname
     if (
       process.env.E2E_ANDROID_TRACE === "1" &&
-      ["/api/courier/trip", "/api/courier/trip/status", "/api/courier/location"].includes(path)
+      (["/api/courier/trip", "/api/courier/trip/status", "/api/courier/location"].includes(path) ||
+        (path.startsWith("/api/courier/") && path.endsWith("/delivered")))
     )
       console.info("Android de ensayo", req.method, path, response.status)
     return response

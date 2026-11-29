@@ -34,7 +34,7 @@ def screen():
     return list(root.iter("node"))
 
 
-def wait(pattern, *, scroll=False, timeout=45, widget=None):
+def wait(pattern, *, scroll=False, timeout=45, widget=None, button=False):
     until = time.monotonic() + timeout
     nodes = []
     while time.monotonic() < until:
@@ -55,6 +55,8 @@ def wait(pattern, *, scroll=False, timeout=45, widget=None):
                 press(later)
                 continue
         for node in sorted(nodes, key=lambda n: n.get("class") != "android.widget.EditText"):
+            if button and (node.get("clickable") != "true" or node.get("enabled") != "true"):
+                continue
             if widget and node.get("class") != widget:
                 continue
             for key in ("text", "content-desc"):
@@ -155,6 +157,8 @@ def main():
             print("Verificados en Android: entrada, perfil, QR, alta por tienda, salida, cobro, entrega y cierre con la sesión vencida.")
             return
         time.sleep(2)
+    print("Estado del pedido de ensayo:", result.get("state"), flush=True)
+    print("Pantalla:", [n.get("text") or n.get("content-desc") for n in screen() if n.get("text") or n.get("content-desc")], flush=True)
     raise AssertionError("La tienda no recibió el pago y la entrega")
 
 
@@ -180,7 +184,9 @@ def complete_order(owner):
     tap(r"Cobrar y entregar(?: .*)?", scroll=True)
     tap(r"(?:[○●] )?Efectivo(?: .*)?", scroll=True)
     type_into(r"¿Cuánto te dio\? .*", "150")
-    tap(r"Recibí .*Entregado", scroll=True)
+    wait(r"Dale de vuelto .*21(?:[,.]00)?", scroll=True)
+    tap(r"Recibí .*Entregado", button=True)
+    wait(r"Listo: entregaste el pedido de .*", scroll=True)
 
 
 if __name__ == "__main__":
