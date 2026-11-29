@@ -25,7 +25,7 @@ para el mismo pedido.
   el resumen del pedido y Reportes lo parten del total de cada pedido según su régimen; en Nuevo
   RUS, sin RUC o en pedidos de antes, no se separa.
 - **El RUC es opcional** y se revisa con su dígito de control (módulo 11). Traer la razón social y
-  la dirección es un adaptador (`padron.ts`): sin su clave no se ofrece, solo propone y la
+  la dirección es un adaptador (`tax-registry.ts`): sin su clave no se ofrece, solo propone y la
   dirección de una persona natural se usa solo si la dueña la confirma.
 
 ## Alternativas descartadas
@@ -46,5 +46,5 @@ para el mismo pedido.
 
 ## Referencias
 
-`gestoria/apps/api/src/datos-tienda.ts`, `datos-reglas.ts`, `padron.ts`;
+`gestoria/apps/api/src/store-details.ts`, `store-rules.ts`, `tax-registry.ts`;
 `gestoria/packages/db/drizzle/*_reglas_datos_de_la_tienda.sql`.

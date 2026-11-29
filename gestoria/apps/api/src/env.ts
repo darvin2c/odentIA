@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { isSigningSecret } from "./firma.js"
+import { isSigningSecret } from "./signature.js"
 
 /**
  * Lo que necesita el servidor de gestorIA. Sus nombres llevan `GESTORIA_` para que nunca tome

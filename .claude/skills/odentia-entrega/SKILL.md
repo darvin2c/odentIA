@@ -45,7 +45,7 @@ La mesa corre solo si el usuario la pide. La QA antes de entregar es una sola pa
 | Lienzo aprobado | Sin mesa: el lienzo ya decidió y trae los casos. Se mira que `main` no cambió lo que da por hecho | Ya está | La pasada |
 | Función nueva que cambia una pantalla o un recorrido, sin lienzo | Solo si el usuario la pide | Si hay más de una forma razonable | La pasada |
 | Función pequeña dentro de un patrón que ya existe, o mover algo de lugar | Sin mesa | No | La pasada |
-| Una página de la web (`apps/web` o `gestoria/apps/sitio`), aunque sea nueva, o el texto de una | Sin mesa. Antes de escribir, la lista de lo que la app hace de verdad en lo que la página nombra («Una página de la web», en `mesa.md`) | Solo si estrena un diseño y hay más de una forma razonable | Comercial y auditor en una sola pasada |
+| Una página de la web (`apps/web` o `gestoria/apps/web`), aunque sea nueva, o el texto de una | Sin mesa. Antes de escribir, la lista de lo que la app hace de verdad en lo que la página nombra («Una página de la web», en `mesa.md`) | Solo si estrena un diseño y hay más de una forma razonable | Comercial y auditor en una sola pasada |
 | Error | Sin mesa | No | La pasada, sobre los pasos del error |
 | Cambio interno, sin efecto visible | Sin mesa | No | Sin pasada: bastan las pruebas y la revisión |
 | Cambio de la administración (`admin/apps/web`) | Sin mesa | Si cambia una pantalla y hay más de una forma razonable | Sin pasada: la recorre quien implementa |
