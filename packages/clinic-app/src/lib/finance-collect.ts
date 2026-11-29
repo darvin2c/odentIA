@@ -773,6 +773,8 @@ export interface AccountPendingItem {
   productQuantity?: number | null
   /** Lo pagado con un adelanto «Para» este tratamiento: no está en `totalCents` ni en `paidCents`. */
   advancePaidCents?: number
+  /** «Saldo anterior»: lo que debía en el sistema que la clínica dejó, y desde cuándo. */
+  priorSince?: string | null
   /** Lo devuelto de este concepto (ADR 0068): tampoco está en `totalCents`, que es lo que queda. */
   returnedCents?: number
 }
@@ -870,6 +872,8 @@ export interface AccountHistoric {
   status: "vigente" | "anulado"
   voidReason: string | null
   origin: "historico"
+  /** Lo que tenía a favor en el sistema anterior: desde cuándo; nulo en un pago de verdad. */
+  priorSince?: string | null
 }
 
 /** De qué cobro viene el saldo a favor. */
