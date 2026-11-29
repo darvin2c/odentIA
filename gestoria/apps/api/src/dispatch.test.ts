@@ -160,7 +160,7 @@ describe("Despachos", () => {
     const row = (view.deliveries as Json[]).find((d) => d.id === jorge)
     expect(row).toMatchObject({ slot: null, courierName: null, missed: null })
     expect(row?.balance.dueCents).toBe(20400)
-    expect(view.days).toHaveLength(7)
+    expect(view.days).toHaveLength(21)
   })
 
   it("«Pasar a…» con franja y un repartidor externo escrito ahí mismo", async () => {

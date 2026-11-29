@@ -31,6 +31,8 @@ import {
 } from "./customer-groups.js"
 import { computedOf, whoLine } from "./customer-metrics.js"
 import { type ConsentView, customerProfileIn, measureCatalogIn } from "./customer-profile.js"
+import { type OrderStep, stepSql } from "./pasos.js"
+import { creditLeft, creditsOfIn } from "./saldo-a-favor.js"
 import { inStore, StoreError } from "./stores.js"
 import { storeClockIn } from "./time.js"
 
@@ -536,12 +538,15 @@ export async function customerDetail(
       )
       .orderBy(asc(customer.createdAt))
     const ids = members.map((m) => m.id)
+    const { today } = await storeClockIn(tx, storeId)
     const orders = await tx
       .select({
         id: saleOrder.id,
         customerId: saleOrder.customerId,
         number: saleOrder.number,
         state: saleOrder.state,
+        /** El paso que se ve (`pasos.ts`): el mismo de Pedidos. */
+        step: sql<OrderStep>`${stepSql("sale_order", today)}`,
         channel: saleOrder.channel,
         paymentCollection: saleOrder.paymentCollection,
         totalCents: saleOrder.totalCents,
@@ -730,6 +735,8 @@ export async function customerDetail(
     const live = (await profilesIn(tx, storeId, clock, [head.id])).get(head.id)
     const wanted = await wantedIn(tx, storeId, ids)
     const computed = live?.computed ?? computedOf([], clock.today, "PEN")
+    // Su saldo a favor, de las fichas que ya están cargadas.
+    const credits = await creditsOfIn(tx, storeId, head.id, undefined, ids)
     return {
       id: head.id,
       name: head.name,
@@ -744,10 +751,17 @@ export async function customerDetail(
       purchases: counted?.n ?? orders.length,
       dueCents: owed?.dueCents ?? 0,
       dueOnDelivery: owed?.dueOnDelivery ?? false,
+      /**
+       * Su saldo a favor (dinero de ella, lienzo de Pedidos, tablero 10): lo que tiene vigente y cada
+       * uno con lo que le queda, de qué cambio salió y hasta cuándo vale (o si venció). Se descuenta
+       * solo en su próxima compra.
+       */
+      credit: { leftCents: creditLeft(credits), items: credits },
       orders: orders.map((o) => ({
         id: o.id,
         number: orderNumber(o.number),
         state: o.state as OrderState,
+        step: o.step,
         paymentCollection: o.paymentCollection as PaymentCollection,
         channel: o.channel,
         totalCents: o.totalCents,

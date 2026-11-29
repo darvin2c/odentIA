@@ -80,6 +80,9 @@ describe("«Te toca»", () => {
     method: "Yape",
     byLink: false,
     at: "2026-11-26T15:00:00Z",
+    totalCents: 10000,
+    confirmedCents: 0,
+    paymentId: "p-1",
   }
   const same: ToDoItem = {
     kind: "misma",

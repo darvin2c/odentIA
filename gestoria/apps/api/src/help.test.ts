@@ -2,6 +2,7 @@
  * La guía de la Ayuda (entrega 7, tablero 19), sin base: que cada respuesta diga bien quién puede,
  * que no nombre lo que no existe y que lleve a pantallas que existen.
  */
+
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -116,6 +117,8 @@ const STORE = "6a1d6b52-6f73-4a5c-9b3a-5c0a1d0e2401"
 describe("la pantalla donde está", () => {
   it("es la de la ruta dentro de la tienda, la más precisa", () => {
     expect(storePath(`/s/${STORE}/orders?order=p-1`, STORE)).toBe("/orders")
+    // La página de un pedido y su cajón son de Pedidos: la Ayuda de ahí habla de pedidos.
+    expect(helpScreenOf(storePath(`/s/${STORE}/orders/p-1?do=empacar`, STORE))).toBe("pedidos")
     expect(storePath(`/s/${STORE}`, STORE)).toBe("/")
     expect(helpScreenOf("/")).toBe("inicio")
     expect(helpScreenOf("/catalog")).toBe("catalogo")
@@ -262,6 +265,25 @@ describe("cada respuesta para el rol de quien pregunta", () => {
         "Con tu rol (Ventas) no se puede: pídeselo a quien sí puede. Lo puede hacer: Dueño.",
     })
     expect(helpAnswerFor("sales", STORE, "faq:te-toca")?.path).toBe(`/s/${STORE}`)
+  })
+
+  it("la página del pedido, su cajón, «Te toca», los filtros, «¿Cuánto llegó?» y empacar", () => {
+    const text = (id: string) => faqs.find((faq) => faq.id === id)?.a.join(" ") ?? ""
+    expect(text("pagina-pedido")).toContain("«El seguimiento»")
+    expect(text("cajon-pedido")).toContain("«Que Sofi le avise»")
+    expect(text("cajon-pedido")).toContain("sin enviar")
+    expect(text("te-toca-pedidos")).toContain("«Te toca»")
+    expect(text("lista-pedidos")).toContain("«Repartidor»")
+    expect(text("pago-por-confirmar")).toContain("«¿Cuánto llegó?»")
+    expect(text("empacar")).toContain("«Listo: se lo di a»")
+    // Empacar es de quien entrega: Ventas también, el Dueño también.
+    expect(helpAnswerFor("sales", STORE, "faq:empacar")).toMatchObject({
+      path: `/s/${STORE}/orders`,
+      restriction: null,
+    })
+    // Ningún texto promete que se envió ni que algo se hace con un solo toque.
+    for (const id of ["pagina-pedido", "cajon-pedido", "te-toca-pedidos", "empacar"])
+      expect(text(id)).not.toMatch(/un toque|se envió|le llegó el aviso/)
   })
 
   it("el Dueño puede todo y va a todo; el Administrador, todo menos el plan", () => {

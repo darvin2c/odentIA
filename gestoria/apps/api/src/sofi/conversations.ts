@@ -30,6 +30,7 @@ import { videoFile } from "../keys.js"
 import { APP_LINK_SECONDS, MediaOff, sofiMediaIn } from "../media.js"
 import { formatMoney } from "../money.js"
 import { createOrderIn, orderInput, pad, payTestOrderIn, quoteOrderIn } from "../orders.js"
+import { type OrderStep, stepSql } from "../pasos.js"
 import { can, type StoreSeat } from "../permissions.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { inStore, StoreError } from "../stores.js"
@@ -315,15 +316,20 @@ const strings = (value: unknown) =>
 
 /**
  * «Por qué respondió así», solo de lo que quedó anotado en su respuesta (lo que de verdad le
- * llegó): cómo habla, lo que leyó de «Lo que sabe», lo que ofreció de la lista de la tienda, lo que
- * la tienda no la dejó ofrecer, la pregunta que no supo y si el equipo no estaba. No adivina por
- * qué el modelo eligió algo.
+ * llegó): cómo habla, lo que leyó de «Lo que sabe», la horma aprobada que dijo, lo que ofreció de
+ * la lista de la tienda, lo que la tienda no la dejó ofrecer, la pregunta que no supo y si el
+ * equipo no estaba. No adivina por qué el modelo eligió algo.
  */
 export function whyOf(detail: Record<string, unknown>): string[] {
   const why: string[] = []
   if (typeof detail.estilo === "string") why.push(`Habló ${detail.estilo}, como elegiste.`)
   const read = strings(detail.sabe)
   if (read.length) why.push(`Usó de «Lo que sabe»: ${read.map((q) => `«${q}»`).join(", ")}.`)
+  const fits = strings(detail.calce)
+  if (fits.length)
+    why.push(
+      `Dijo cómo calza ${fits.map((name) => `«${name}»`).join(", ")}, como aprobaste en «Lo que aprendió».`,
+    )
   const offered = strings(detail.ofrecio).filter((k): k is OfferKind => k in OFFER_NAMES)
   if (offered.length)
     why.push(
@@ -451,11 +457,14 @@ async function viewIn(
     .from(conversationMessage)
     .where(eq(conversationMessage.conversationId, conversationId))
     .orderBy(asc(conversationMessage.seq))
+  const { today } = await storeClockIn(tx, storeId)
   const orders = await tx
     .select({
       id: saleOrder.id,
       number: saleOrder.number,
       state: saleOrder.state,
+      /** El paso que se ve (`pasos.ts`): el mismo de Pedidos. */
+      step: sql<OrderStep>`${stepSql("sale_order", today)}`,
       paymentCollection: saleOrder.paymentCollection,
       totalCents: saleOrder.totalCents,
       test: saleOrder.test,

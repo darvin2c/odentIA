@@ -79,6 +79,12 @@ export const PUSH_KIND_INFO: Record<
     needs: "ventas.atender",
     byDefault: () => true,
   },
+  equipo: {
+    label: "Repartidores que se unen",
+    hint: "Cuando un repartidor acepta tu invitación.",
+    needs: "equipo.gestionar",
+    byDefault: () => true,
+  },
 }
 
 /** Lo que un rol puede recibir, en el orden en que se muestra. */
@@ -157,6 +163,8 @@ export async function saveDevice(
   ownerDb: Db,
   person: Person,
   input: z.infer<typeof subscribeInput>,
+  /** La app donde se activa: la de la tienda o gestorIA Reparto (`push_device.app`). */
+  from: "tienda" | "reparto" = "tienda",
 ) {
   const { endpoint: url, keys } = input
   const [taken] = await ownerDb
@@ -177,7 +185,13 @@ export async function saveDevice(
   await withPerson(appDb, person, async (tx) => {
     await tx
       .insert(pushDevice)
-      .values({ userId: person.userId, endpoint: url, p256dh: keys.p256dh, auth: keys.auth })
+      .values({
+        userId: person.userId,
+        endpoint: url,
+        p256dh: keys.p256dh,
+        auth: keys.auth,
+        app: from,
+      })
       .onConflictDoUpdate({
         target: pushDevice.endpoint,
         set: { p256dh: keys.p256dh, auth: keys.auth },
@@ -344,7 +358,11 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
     case "comprobante":
       return {
         kind: "pagos",
-        title: `${who} envió su ${text(step.detail.medio, "pago")} de ${money(step.detail.monto)}`,
+        // Desde la puerta (gestorIA Reparto), el repartidor espera el sí para entregar.
+        title:
+          typeof step.detail.enLaPuerta === "string"
+            ? `${text(step.detail.enLaPuerta, "El repartidor")} está en la puerta: confirma el ${text(step.detail.medio, "pago")} de ${money(step.detail.monto)}`
+            : `${who} envió su ${text(step.detail.medio, "pago")} de ${money(step.detail.monto)}`,
         body: `Ver y confirmar · Pedido ${pad(step.number)}`,
         ttlSeconds: 6 * HOUR,
         urgency: "high",
@@ -440,6 +458,8 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
     }>(sql`select d.id, d.user_id as "userId", d.endpoint, d.p256dh, d.auth,
         d.welcomed_at::text as "welcomedAt"
       from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'activa'
+      -- Los de gestorIA Reparto los avisa avisos-reparto.ts: sus rutas no son las de la tienda.
+      where d.app = 'tienda'
       order by d.created_at for update of d skip locked`)
     if (devices.length === 0) return []
     const users = [...new Set(devices.map((device) => device.userId))]
@@ -596,7 +616,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
             title: push.title,
             body: `${push.body}${where}`,
             tag: `${kind}:${seat.storeId}`,
-            href: `/s/${seat.storeId}/orders?order=${push.orderId}`,
+            href: `/s/${seat.storeId}/orders/${push.orderId}`,
           },
           pushTopic(kind, seat.storeId),
           push.ttlSeconds,

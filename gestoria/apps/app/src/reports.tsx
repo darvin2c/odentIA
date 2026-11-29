@@ -21,7 +21,10 @@ import { StoreHeader, useStoreContext } from "./stores"
 /**
  * «Reportes» (lienzo B, tablero 13): cómo va la tienda y lo que hizo Argos; lo que le toca al
  * equipo está en Inicio («Te toca»). Solo Dueño y Administrador. Cada cifra sale de un cálculo fijo del servidor sobre los pedidos, los
- * pagos, el kardex y las conversaciones; los pedidos de prueba no cuentan.
+ * pagos, el kardex y las conversaciones; los pedidos de prueba no cuentan. «Cambios y
+ * devoluciones» dice, de lo entregado en el periodo, cuánto se pidió cambiar o devolver y por qué
+ * vuelve cada producto (tablero 10 de Pedidos); lo
+ * que gestorIA propone de la horma se decide en Configuración › Sofi › «Lo que aprendió».
  */
 
 type Period = StoreReport["period"]
@@ -30,6 +33,8 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: "semana", label: "Esta semana" },
   { value: "hoy", label: "Hoy" },
 ]
+/** El periodo dentro de una frase: «De lo que entregaste este mes…». */
+const PERIOD_WORDS: Record<Period, string> = { mes: "este mes", semana: "esta semana", hoy: "hoy" }
 
 export function ReportsPage() {
   const { store } = useStoreContext()
@@ -124,6 +129,7 @@ export function ReportsPage() {
               empty="Sin productos"
             />
           </div>
+          <Returns report={r.returns} period={period} />
           <section aria-labelledby="reporte-sofi" className="flex flex-col gap-3">
             <h2 id="reporte-sofi" className="flex items-center gap-2 text-lg font-bold">
               <AgentMark size="sm" />
@@ -155,6 +161,83 @@ export function ReportsPage() {
         </>
       ) : null}
     </>
+  )
+}
+
+/**
+ * Cambios y devoluciones del periodo: de lo entregado, cuánto se pidió cambiar o devolver (la tasa,
+ * del servidor), por qué vuelve y cada producto con sus motivos.
+ */
+function Returns({ report, period }: { report: StoreReport["returns"]; period: Period }) {
+  const { store } = useStoreContext()
+  const top = report.motives[0]
+  return (
+    <section aria-labelledby="reporte-vueltas" className="flex flex-col gap-3">
+      <h2 id="reporte-vueltas" className="text-lg font-bold">
+        Cambios y devoluciones
+      </h2>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          title="Tasa de cambios y devoluciones"
+          value={report.percent === null ? "—" : `${report.percent} %`}
+          description={`${report.returned} de ${report.delivered} ${report.delivered === 1 ? "unidad entregada" : "unidades entregadas"}`}
+        />
+        <KpiCard
+          title="Por qué vuelve más"
+          value={top ? top.name : "—"}
+          description={
+            top
+              ? `${top.units} de ${report.returned} ${report.returned === 1 ? "unidad" : "unidades"}`
+              : "Nada volvió en este periodo"
+          }
+        />
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {report.percent === null
+          ? `No entregaste nada ${PERIOD_WORDS[period]}: todavía no hay tasa.`
+          : `De lo que entregaste ${PERIOD_WORDS[period]}, ${report.percent} % pidió cambio o devolución.`}{" "}
+        Cuenta lo que pidieron hasta hoy, sin lo de prueba ni lo que no se hizo.
+      </p>
+      <section className="elevated overflow-hidden rounded-xl border bg-card">
+        <h3 className="border-b px-4 py-3 font-bold">Lo que vuelve, por producto</h3>
+        {report.products.length === 0 ? (
+          <p className="px-4 py-3 text-sm text-muted-foreground">Nada volvió en este periodo</p>
+        ) : (
+          <ul className="divide-y">
+            {report.products.map((p) => (
+              <li key={p.productId} className="flex flex-col gap-1 px-4 py-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <span className="font-medium">{p.name}</span>
+                  <span className="text-sm tabular-nums">
+                    {p.percent === null
+                      ? `volvieron ${p.returned}`
+                      : `volvieron ${p.returned} de ${p.delivered} · ${p.percent} %`}
+                  </span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {p.motives.map((m) => `${m.name}: ${m.units}`).join(" · ")}
+                </p>
+                {p.fit?.state === "aprobada" ? (
+                  <p className="text-sm">Sofi ya dice al ofrecerlo: «{p.fit.words}».</p>
+                ) : p.fit?.state === "propuesta" ? (
+                  <p className="text-sm">
+                    gestorIA propone que Sofi diga cómo calza.{" "}
+                    <Link
+                      className="font-medium text-primary underline-offset-4 hover:underline"
+                      to="/s/$id/sofi"
+                      params={{ id: store.id }}
+                      search={{ parte: "aprendio" }}
+                    >
+                      Revisarlo en «Lo que aprendió»
+                    </Link>
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </section>
   )
 }
 

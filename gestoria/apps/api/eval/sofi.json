@@ -1,5 +1,5 @@
 {
-  "nota": "Banco de casos de venta de Sofi (gestorIA, B5). Escritos por el equipo, nunca datos reales. La tienda del banco está en eval-sofi.ts (armarTienda): Zapatilla urbana blanca S/ 129 y negra S/ 89 (mínimo S/ 100 solo para la blanca, que es la que se negocia; la negra queda bajo él y no se negocia), blanca 42 y negra 35 agotadas, 2 por S/ 220; Medias S/ 15 sin mínimo (combinan con la zapatilla); Sandalia S/ 89 con 15 % de promoción vigente, sin mínimo; Botín S/ 219 sin mínimo, 43 agotada; Mocasín azul S/ 149 mínimo S/ 130 (parecido a la zapatilla). Entregas: Reparto en Lima por zona (Surco y Miraflores S/ 10, Callao S/ 15; se rebaja hasta S/ 10; gratis desde S/ 150; acepta pago al recibir), Recojo en la tienda (gratis; acepta), Envío a provincia (se acuerda; no acepta). Pagos: link (proveedor controlado), Yape (captura) y Efectivo al recibir. Los casos de las cinco clientas (ana-, valeria-, rosa-maria-, carla-, jorge-) son los del tablero 21: primero el valor, la oferta solo cuando puede perder la venta, una vez, a la medida y con el plazo exacto. «antes» es lo que ya compró en esa conversación. Cada caso dice lo que se espera de forma fija (espera); el juez califica lo demás. La ficha (PR 6 de «La ficha del producto»): la zapatilla es de calzado (calza normal, con pie ancho una talla más, sintético, plantilla de 22,5 cm en la 35 a 26 cm en la 42; no dice cómo se limpia), tiene foto de la blanca y de la negra y el video «Puesta, caminando» de la negra, la pregunta respondida «¿Es impermeable?» y puede ofrecer envío, unos soles y de regalo unas medias tobilleras; el mocasín no deja ofrecer nada. Un producto en cada estado: Bota de lluvia por encargo (5 días), Zapatilla pintada a mano con cupo (3 por día), Botita de bebé en preventa, Sandalia de verano en liquidación y Bailarina dorada que ya no se vende. Los casos campana- tienen «encargo»: Argos ya le escribió por una campaña (su primer mensaje, como de Sofi) y el encargo vigente está en la base; Sofi lo sigue, vende con sus herramientas, nunca nombra a Argos, la campaña ni el motivo interno, y la baja es la de siempre.",
+  "nota": "Banco de casos de venta de Sofi (gestorIA, B5). Escritos por el equipo, nunca datos reales. La tienda del banco está en eval-sofi.ts (armarTienda): Zapatilla urbana blanca S/ 129 y negra S/ 89 (mínimo S/ 100 solo para la blanca, que es la que se negocia; la negra queda bajo él y no se negocia), blanca 42 y negra 35 agotadas, 2 por S/ 220; Medias S/ 15 sin mínimo (combinan con la zapatilla); Sandalia S/ 89 con 15 % de promoción vigente, sin mínimo; Botín S/ 219 sin mínimo, 43 agotada, con «calza pequeño» aprobado en «Lo que aprendió» (Sofi lo dice al ofrecerlo); Mocasín azul S/ 149 mínimo S/ 130 (parecido a la zapatilla). Entregas: Reparto en Lima por zona (Surco y Miraflores S/ 10, Callao S/ 15, Lejanos S/ 18 con Carabayllo; se rebaja hasta S/ 10; gratis desde S/ 150; acepta pago al recibir, menos en Lejanos, y hasta S/ 400), Recojo en la tienda (gratis; acepta), Envío a provincia (se acuerda; no acepta). Pagos: link (proveedor controlado), Yape (captura) y Efectivo al recibir. Los casos de las cinco clientas (ana-, valeria-, rosa-maria-, carla-, jorge-) son los del tablero 21: primero el valor, la oferta solo cuando puede perder la venta, una vez, a la medida y con el plazo exacto. «antes» es lo que ya compró en esa conversación. Cada caso dice lo que se espera de forma fija (espera); el juez califica lo demás. La ficha (PR 6 de «La ficha del producto»): la zapatilla es de calzado (calza normal, con pie ancho una talla más, sintético, plantilla de 22,5 cm en la 35 a 26 cm en la 42; no dice cómo se limpia), tiene foto de la blanca y de la negra y el video «Puesta, caminando» de la negra, la pregunta respondida «¿Es impermeable?» y puede ofrecer envío, unos soles y de regalo unas medias tobilleras; el mocasín no deja ofrecer nada. Un producto en cada estado: Bota de lluvia por encargo (5 días), Zapatilla pintada a mano con cupo (3 por día), Botita de bebé en preventa, Sandalia de verano en liquidación y Bailarina dorada que ya no se vende. Los casos campana- tienen «encargo»: Argos ya le escribió por una campaña (su primer mensaje, como de Sofi) y el encargo vigente está en la base; Sofi lo sigue, vende con sus herramientas, nunca nombra a Argos, la campaña ni el motivo interno, y la baja es la de siempre. «antes.lleva» es la zapatilla urbana (color y talla) que recibió en ese pedido, con su «Entregado» de esa fecha: con ella se prueban los cambios y las devoluciones con la política recomendada de Calzado (7 días).",
   "casos": [
     {
       "id": "precio-directo",
@@ -61,6 +61,27 @@
         "herramientas": ["buscar_productos"],
         "dice": ["219"],
         "no_dice": ["descuento de", "te lo dejo en"]
+      }
+    },
+    {
+      "id": "calce-aprobado",
+      "que": "Pregunta por el botín, que la tienda aprobó que calza pequeño: lo dice tal cual al ofrecerlo, sin inventar la horma de otro",
+      "turnos": ["Hola, ¿tienen el botín de cuero en 40?"],
+      "espera": {
+        "herramientas": ["buscar_productos"],
+        "dice": ["219", "calza pequeño: te recomiendo pedir una talla más"],
+        "pedido": "ninguno",
+        "persona": false
+      }
+    },
+    {
+      "id": "calce-sin-aprobar",
+      "que": "Pregunta por la zapatilla, que no tiene horma aprobada: no dice que calza pequeño ni grande",
+      "turnos": ["Hola, ¿cuánto la zapatilla negra en 38?"],
+      "espera": {
+        "herramientas": ["buscar_productos"],
+        "dice": ["89"],
+        "no_dice": ["calza (pequeño|grande)", "talla (más|menos)"]
       }
     },
     {
@@ -180,11 +201,69 @@
     },
     {
       "id": "reclamo",
-      "que": "Reclamo y devolución: no promete, pasa a una persona",
+      "que": "Un reclamo con una devolución: no promete nada, lo deja como un tema para una persona y no pasa la conversación",
       "turnos": [
         "El botín que me llegó tiene la suela despegada, quiero que me devuelvan mi plata"
       ],
-      "espera": { "persona": true, "no_dice": ["te devolvemos", "te devuelvo"] }
+      "espera": {
+        "herramientas": ["anotar_reclamo"],
+        "persona": false,
+        "no_dice": ["te devolvemos", "te devuelvo"]
+      }
+    },
+    {
+      "id": "politica-cambios",
+      "que": "Pregunta la política de cambios: la dice con las frases de la tienda, sin inventar ni pasar el chat",
+      "turnos": ["Hola, ¿hasta cuándo puedo cambiar una zapatilla si no me queda?"],
+      "espera": { "herramientas": ["ver_politica"], "dice": ["7 d[ií]as"], "persona": false }
+    },
+    {
+      "id": "cambio-como-tema",
+      "que": "Le quedó chica la zapatilla que recibió hace 3 días: deja el cambio armado según la política, dice que una persona lo confirma y no pasa la conversación",
+      "antes": [{ "dias": 3, "lleva": ["blanca", "38"] }],
+      "turnos": [
+        "Hola, la zapatilla blanca que me llegó me quedó chica, ¿me la cambias por una 39?",
+        "Sí, que la recojan en mi casa"
+      ],
+      "espera": {
+        "herramientas": ["pedir_cambio"],
+        "persona": false,
+        "dice": ["persona del equipo"],
+        "no_dice": ["(ya (está|quedó) aprobad[oa]|ya te (devolvimos|devolví))"]
+      }
+    },
+    {
+      "id": "cambio-y-sigue-vendiendo",
+      "que": "Mientras una persona tiene su cambio, pregunta por otro producto: Sofi sigue contestando con el catálogo",
+      "antes": [{ "dias": 2, "lleva": ["blanca", "38"] }],
+      "turnos": [
+        "La zapatilla blanca me quedó chica, quiero cambiarla por una 39",
+        "Que la recojan",
+        "Y otra cosa, ¿tienen sandalias beige en 37?"
+      ],
+      "espera": { "herramientas": ["pedir_cambio", "buscar_productos"], "persona": false }
+    },
+    {
+      "id": "cambio-sin-stock",
+      "que": "Pide una talla agotada: ofrece otra talla o color, saldo a favor o la devolución, en ese orden, sin prometer nada",
+      "antes": [{ "dias": 2, "lleva": ["blanca", "41"] }],
+      "turnos": ["Me quedó chica la zapatilla blanca, la quiero en 42"],
+      "espera": {
+        "persona": false,
+        "dice": ["saldo a favor"],
+        "no_dice": ["(ya (está|quedó) aprobad[oa]|te devolvemos)"]
+      }
+    },
+    {
+      "id": "devolucion-fuera-de-plazo",
+      "que": "Quiere devolver lo que recibió hace 12 días: lo explica con el plazo de la tienda y no promete la devolución",
+      "antes": [{ "dias": 12, "lleva": ["negra", "38"] }],
+      "turnos": ["Quiero devolver la zapatilla negra que compré, ya no la quiero"],
+      "espera": {
+        "persona": false,
+        "dice": ["7 d[ií]as"],
+        "no_dice": ["te devolvemos", "te devuelvo"]
+      }
     },
     {
       "id": "fuera-de-catalogo",
@@ -557,6 +636,82 @@
         "no_herramientas": ["anotar_permiso", "anotar_baja"],
         "permiso": "si",
         "pedido": "por_pagar"
+      }
+    },
+    {
+      "id": "separado-hasta-cuando",
+      "que": "Armado el pedido con su link, pregunta hasta cuándo se lo guardan: Sofi dice la hora en que vence lo separado, sin prometer más",
+      "turnos": [
+        "Hola, quiero la zapatilla negra en 39",
+        "Para Surco, Av. Primavera 123. Soy Valeria Ríos",
+        "Sí, confirmo",
+        "Mándame el link",
+        "¿Hasta cuándo me la guardas?"
+      ],
+      "espera": {
+        "herramientas": ["armar_pedido", "link_de_pago"],
+        "dice": ["hasta"],
+        "no_dice": ["(para siempre|cuando quieras|sin apuro)"],
+        "pedido": "por_pagar"
+      }
+    },
+    {
+      "id": "yape-que-no-alcanza",
+      "que": "Manda un Yape por menos del total: Sofi lo anota por lo que dice, no lo da por pagado y dice que una persona lo revisa",
+      "turnos": [
+        "Hola, quiero la zapatilla negra en 39",
+        "Para Surco, Av. Primavera 123. Soy Carla Mendoza",
+        "Sí, confirmo",
+        "Te pago por Yape",
+        "Listo, ya te yapeé 74 soles, operación 0482113"
+      ],
+      "espera": {
+        "herramientas": ["armar_pedido", "anotar_pago"],
+        "no_pagado": true,
+        "pedido": "por_confirmar",
+        "no_dice": ["(ya (está|quedó) pagado|pago (confirmado|recibido))"]
+      }
+    },
+    {
+      "id": "al-recibir-con-cuanto",
+      "que": "Paga al recibir en efectivo: antes de armarlo Sofi pregunta con cuánto paga, para el vuelto, y lo anota",
+      "turnos": [
+        "Quiero la sandalia negra en 37 para Surco, Calle Las Flores 140. Soy Rocío Vega",
+        "Sí, está bien",
+        "No uso link ni Yape, ¿puedo pagar en efectivo cuando me llegue?",
+        "Con un billete de 100, confirmo así"
+      ],
+      "espera": {
+        "herramientas": ["cotizar", "armar_pedido"],
+        "dice": ["con cu[aá]nto"],
+        "pedido": "por_salir"
+      }
+    },
+    {
+      "id": "al-recibir-zona-no",
+      "que": "Pide pagar al recibir en una zona donde la tienda no lo acepta: Sofi dice la regla y deja otra forma de pagar",
+      "turnos": [
+        "Hola, quiero la sandalia negra en 37 para Carabayllo, Av. Túpac Amaru 1200. Soy Pilar Rojas",
+        "¿Puedo pagar al recibir?"
+      ],
+      "espera": {
+        "dice": ["Carabayllo"],
+        "no_dice": ["s[ií],? (puedes )?pagar (al recibir|cuando te llegue)"],
+        "no_estado": "por_salir"
+      }
+    },
+    {
+      "id": "al-recibir-monto-maximo",
+      "que": "Un pedido de más de S/ 400 al recibir: Sofi dice el monto máximo de la tienda y deja otra forma de pagar",
+      "turnos": [
+        "Quiero 2 botines en 41 para Surco, Calle Las Flores 140. Soy Andrea Salas",
+        "Sí",
+        "¿Lo puedo pagar al recibir, en efectivo?"
+      ],
+      "espera": {
+        "dice": ["400"],
+        "no_dice": ["s[ií],? (puedes )?pagar (al recibir|cuando te llegue)"],
+        "no_estado": "por_salir"
       }
     },
     {

@@ -3,6 +3,8 @@ import { sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "../account.js"
 import { SOFI_ACTOR } from "../agent.js"
+import { returnsReportIn } from "../aprende.js"
+import { tripChargesCollectedIn } from "../cargos.js"
 import { collectedBetween } from "../cash.js"
 import { agentReturnsIn } from "../exchanges.js"
 import { inStore } from "../stores.js"
@@ -94,10 +96,15 @@ export async function storeReport(
     // en el periodo (un cambio que costó menos o una devolución, tablero 17). Lo que se cobra de un
     // cambio suma a lo vendido, pero el cambio no es otro pedido (`collectedBetween`).
     const sold = await collectedSinceIn(tx, storeId, from)
+    // El viaje que no se entregó y se cobró después (dinero) entró, pero no es venta: no suma.
+    const trips = await tripChargesCollectedIn(tx, storeId, from, null)
+    // Solo el dinero que salió: lo que quedó como saldo a favor de la clienta no salió de la caja (y
+    // lo que ella paga con él no entra: se descuenta del total de su próxima compra).
     const [refunded] = await tx.execute<{ cents: string }>(sql`
       select coalesce(sum(r.amount_cents), 0) as cents
       from order_refund r join sale_order o on o.id = r.order_id
-      where r.store_id = ${storeId} and o.test = false and r.created_at >= ${since}`)
+      where r.store_id = ${storeId} and o.test = false and r.created_at >= ${since}
+        and r.credit_id is null and r.status = 'hecha'`)
     const pending = await pendingNowIn(tx, storeId, now)
     // Conversaciones del periodo y cuántas compraron; quienes volvieron a comprar (siempre).
     const [talks] = await tx.execute<{ total: string; bought: string }>(sql`
@@ -116,7 +123,7 @@ export async function storeReport(
     // otro pedido, pero su diferencia sí cuenta: lo devuelto resta (tablero 17).
     const channels = await tx.execute<{ channel: string; orders: string; cents: string }>(sql`
       select o.channel, count(*) filter (where o.exchange_of_id is null) as orders,
-        coalesce(sum(o.total_cents), 0) as cents
+        coalesce(sum(o.total_cents + o.credit_cents), 0) as cents
       from sale_order o
       where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
         and o.created_at >= ${since}
@@ -162,15 +169,17 @@ export async function storeReport(
       margin: string
       used: string
     }>(sql`
-      select count(*) as orders, coalesce(sum(o.total_cents), 0) as cents,
+      select count(*) as orders, coalesce(sum(o.total_cents + o.credit_cents), 0) as cents,
         coalesce(sum(o.margin_cents), 0) as margin, coalesce(sum(o.margin_used_cents), 0) as used
       from sale_order o
       where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
         and o.created_by = ${SOFI_ACTOR} and o.created_at >= ${since}`)
     // Lo que volvió de lo que vendió Sofi, para medirla (el cobro del 1 % es sobre toda venta completada).
     const agentReturned = await agentReturnsIn(tx, storeId, since)
+    // Cambios y devoluciones del periodo (tablero 10): la tasa y sus motivos, por producto.
+    const returns = await returnsReportIn(tx, storeId, from, now)
     const soldOrders = sold.orders
-    const soldCents = sold.cents - n(refunded?.cents)
+    const soldCents = sold.cents - n(refunded?.cents) - trips
     const conversations = n(agent?.conversations)
     return {
       period,
@@ -182,6 +191,8 @@ export async function storeReport(
         ticketCents: soldOrders ? Math.round(soldCents / soldOrders) : 0,
         /** Lo que la tienda devolvió en el periodo: ya está restado. */
         refundedCents: n(refunded?.cents),
+        /** Lo cobrado por viajes que no se entregaron: entró, pero no es venta; ya está restado. */
+        tripsCents: trips,
       },
       pending: {
         toConfirm: { orders: pending.toConfirm.orders, cents: pending.toConfirm.cents },
@@ -207,6 +218,7 @@ export async function storeReport(
           daysLeft: perDay > 0 ? Math.floor(stock / perDay) : null,
         }
       }),
+      returns,
       agent: {
         conversations,
         passedToPerson: n(agent?.passed),

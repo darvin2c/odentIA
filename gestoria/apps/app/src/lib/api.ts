@@ -1,7 +1,5 @@
-import { AccountUnavailable, accountToken } from "./account"
-
-/** El servidor de gestorIA (`https://servidor.gestoria24.com`). */
-export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? ""
+/** El cliente del servidor: lo comparten la app de la tienda y gestorIA Reparto. */
+export { API_URL, ApiError, api, SignedOut } from "@gestoria/entrada/api"
 
 export type StoreRole = "owner" | "admin" | "sales"
 
@@ -93,114 +91,6 @@ export interface PendingInvitation {
   sharedAt: string | null
   /** Quién abrió ese WhatsApp. */
   sharedBy: string | null
-}
-
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly fields: Record<string, string> = {},
-  ) {
-    super(message)
-  }
-
-  /** Lo que leen los formularios comunes (`submitErrorOf` de `@odentia/ui-patterns`). */
-  get shape(): { code: string; message: string; fields: Record<string, string> } {
-    return { code: this.code, message: this.message, fields: this.fields }
-  }
-}
-
-/** Sin sesión de la cuenta: la pantalla manda a entrar. */
-export class SignedOut extends Error {}
-
-/**
- * Llama al servidor de gestorIA con el token de la cuenta. Si el token venció entre medio,
- * pide otro una vez. Los errores llegan como `ApiError`, con el mensaje para la persona.
- */
-export async function api<T>(
-  path: string,
-  init: {
-    method?: string
-    body?: unknown
-    /** Un cuerpo que no es JSON: una foto o una hoja. */
-    raw?: { type: string; data: Blob | string }
-    /** Un formulario con archivo (la captura de un pago): el navegador pone su tipo. */
-    form?: FormData
-    /** La respuesta como archivo (una foto, la hoja de ejemplo). */
-    as?: "blob"
-    /** Que salga aunque la página se cierre (descartar lo que quedó a medias). */
-    keepalive?: boolean
-  } = {},
-): Promise<T> {
-  for (const force of [false, true]) {
-    let token: string | null
-    try {
-      // eslint-disable-next-line no-await-in-loop
-      token = await accountToken(force)
-    } catch (error) {
-      // La cuenta no respondió: se dice y se reintenta, sin mandar a entrar.
-      if (error instanceof AccountUnavailable)
-        throw new ApiError(503, "ACCOUNT_UNAVAILABLE", error.message)
-      throw error
-    }
-    if (!token) throw new SignedOut("Entra con tu cuenta para seguir.")
-    let response: Response
-    try {
-      // eslint-disable-next-line no-await-in-loop
-      response = await fetch(`${API_URL}${path}`, {
-        method: init.method ?? "GET",
-        ...(init.keepalive ? { keepalive: true } : {}),
-        headers: {
-          authorization: `Bearer ${token}`,
-          ...(init.form
-            ? {}
-            : init.raw
-              ? { "content-type": init.raw.type }
-              : init.body === undefined
-                ? {}
-                : { "content-type": "application/json" }),
-        },
-        ...(init.form
-          ? { body: init.form }
-          : init.raw
-            ? { body: init.raw.data }
-            : init.body === undefined
-              ? {}
-              : { body: JSON.stringify(init.body) }),
-      })
-    } catch {
-      throw new ApiError(
-        0,
-        "NETWORK",
-        "No hay conexión con gestorIA. Revisa tu internet e inténtalo de nuevo.",
-      )
-    }
-    if (response.status === 401 && !force) continue
-    if (response.status === 204) return undefined as T
-    // eslint-disable-next-line no-await-in-loop
-    if (response.ok && init.as === "blob") return (await response.blob()) as T
-    // eslint-disable-next-line no-await-in-loop
-    const body = (await response.json().catch(() => ({}))) as {
-      error?: { code?: string; message?: string; fields?: Record<string, string> }
-    }
-    if (response.ok) return body as T
-    // Con sesión en la cuenta y un token recién pedido, un rechazo no se arregla entrando otra
-    // vez (volvería aquí): se dice, sin mandar a entrar.
-    if (response.status === 401)
-      throw new ApiError(
-        401,
-        "TOKEN_REJECTED",
-        "No pudimos confirmar tu sesión con gestorIA. Recarga la página; si sigue, sal y vuelve a entrar.",
-      )
-    throw new ApiError(
-      response.status,
-      body.error?.code ?? "ERROR",
-      body.error?.message ?? "Algo falló. Inténtalo de nuevo.",
-      body.error?.fields ?? {},
-    )
-  }
-  throw new SignedOut("Entra con tu cuenta para seguir.")
 }
 
 /** Los nombres de cada rol y lo que puede (decisión 7 del lienzo B), como los ve la persona. */

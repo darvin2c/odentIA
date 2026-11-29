@@ -7,6 +7,7 @@ import {
   type OrderState,
   storeToday,
 } from "./orders"
+import type { OrderStep } from "./pasos"
 import type { ConsentState, CustomerCampaigns, CustomerProfile } from "./profile"
 import { money, type PaymentCollection } from "./store"
 import { readUrl, toUrl, type UrlKind } from "./url-params"
@@ -353,6 +354,7 @@ export interface CustomerDetail {
     id: string
     number: string
     state: OrderState
+    step: OrderStep
     paymentCollection: PaymentCollection
     channel: OrderChannel
     totalCents: number

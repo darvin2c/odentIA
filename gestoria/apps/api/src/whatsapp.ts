@@ -412,7 +412,8 @@ export async function connectWhatsApp(
 }
 
 /** Si el error es la clave única `constraint` (código 23505), también envuelto por drizzle. */
-function uniqueViolation(error: unknown, constraint: string): boolean {
+/** Si el error (o su causa) es la clave única `constraint` repetida. */
+export function uniqueViolation(error: unknown, constraint: string): boolean {
   for (let e: unknown = error; e && typeof e === "object"; e = (e as { cause?: unknown }).cause) {
     const pg = e as { code?: unknown; constraint_name?: unknown; constraint?: unknown }
     if (pg.code === "23505" && (pg.constraint_name ?? pg.constraint) === constraint) return true

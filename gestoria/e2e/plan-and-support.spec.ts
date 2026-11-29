@@ -81,7 +81,7 @@ test("el Dueño sube el comprobante de un cobro sin pagar", async ({ page }) => 
   await help.getByRole("button", { name: "Cerrar", exact: true }).click()
   await expect(help).toHaveCount(0)
   // La dirección de antes, en español, lleva a Configuración › Plan.
-  await page.goto(`/tiendas/${STORE_ID}/plan`)
+  await page.goto(`/s/${STORE_ID}/plan`)
   await expect(page.getByRole("heading", { name: "Plan y pagos" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Lo que se te cobró" })).toBeVisible()
   await noSideScroll(page)

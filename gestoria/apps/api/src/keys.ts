@@ -124,6 +124,20 @@ export const paymentReceiptKey = (
   return `${folder}/payments/${paymentId}/receipt/${id}`
 }
 
+/** La foto que deja el repartidor de un pedido (hoy, el comprobante de la agencia). */
+export const orderPhotoFolder = (storeId: string, owner: PaymentOwner, photoId: string) => {
+  const folder =
+    "customerId" in owner
+      ? customerFolder(storeId, owner.customerId)
+      : "orderId" in owner
+        ? `${root(storeId)}/orders/${owner.orderId}`
+        : `${root(storeId)}/tests/${owner.conversationId}`
+  return `${folder}/delivery-photos/${photoId}`
+}
+
+/** La foto del perfil de un repartidor (es suya, no de una tienda): en el bucket de la tienda. */
+export const courierPhotoFolder = (id: string) => `couriers/profiles/${id}`
+
 /* ------------------------------------------------------------------------- de cuál es */
 
 const ATTACHMENTS = /^stores\/[0-9a-f-]{36}\/(customers|conversations|orders|tests)\//

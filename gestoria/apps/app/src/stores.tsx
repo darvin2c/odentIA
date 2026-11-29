@@ -64,6 +64,8 @@ import { device } from "./lib/notices"
 import { configEntryFor, sectionById, seesSection } from "./lib/settings"
 import { atTime, endedMessage, sentence, stripMessage } from "./lib/support"
 import { readUrl } from "./lib/url-params"
+import { OrderDrawerHost } from "./pedido/cajon"
+import { NoShowHost } from "./pedido/no-viene"
 import type { Team } from "./team"
 
 /** Lo que la persona ve al entrar: sus tiendas y sus invitaciones. */
@@ -374,6 +376,10 @@ export function Shell({
             </div>
             <SideDockSlot />
           </div>
+          {/* El cajón «pedido + lo que toca», uno para toda la tienda: se abre con la dirección. */}
+          {store ? <OrderDrawerHost /> : null}
+          {/* «Kevin no viene hoy»: desde «Por repartidor» o desde el cajón de una de sus entregas. */}
+          {store?.permissions.includes("entregas") ? <NoShowHost /> : null}
         </HeaderUtilitiesProvider>
       </SideDockProvider>
     </AppShell>

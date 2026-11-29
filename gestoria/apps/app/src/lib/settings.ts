@@ -1,8 +1,14 @@
 import type { MyStore } from "./api"
 import type { SetupStep, SetupStepState } from "./home"
 import { STATUS_WORDS } from "./plan"
-import type { DeliveryCost, DeliveryType, PaymentCollection, PaymentTypeCode } from "./store"
-import { money } from "./store"
+import { policySummary } from "./politica"
+import {
+  type DeliveryCost,
+  type DeliveryType,
+  money,
+  type PaymentCollection,
+  type PaymentTypeCode,
+} from "./store"
 
 /**
  * Configuración, al pie del menú (lienzo «gestorIA · Configuración, de nuevo», tablero 3): abre con
@@ -20,6 +26,7 @@ export type ConfigSectionId =
   | "sofi"
   | "pagos"
   | "entregas"
+  | "politica"
   | "integraciones"
   | "equipo"
   | "avisos"
@@ -93,6 +100,14 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     needs: "configuracion",
     support: true,
   },
+  // La política de cambios y devoluciones (lienzo de Pedidos, tablero 11): Sofi la sigue.
+  politica: {
+    id: "politica",
+    label: "Cambios y devoluciones",
+    path: `${CONFIG_PATH}/returns`,
+    needs: "configuracion",
+    support: false,
+  },
   // Las cuentas que conecta la tienda, agrupadas en chats y cobros con link.
   integraciones: {
     id: "integraciones",
@@ -138,7 +153,7 @@ export const INTEGRATIONS_READY = true
 export const CONFIG_GROUPS: readonly ConfigGroup[] = [
   { label: "Resumen", items: [SECTIONS.falta] },
   { label: "Tu tienda", items: [SECTIONS.datos, SECTIONS.marca] },
-  { label: "Vender", items: [SECTIONS.pagos, SECTIONS.entregas] },
+  { label: "Vender", items: [SECTIONS.pagos, SECTIONS.entregas, SECTIONS.politica] },
   { label: "Conexiones", items: INTEGRATIONS_READY ? [SECTIONS.integraciones] : [] },
   { label: "Tu equipo", items: [SECTIONS.equipo] },
   { label: "Para ti", items: [SECTIONS.avisos] },
@@ -264,6 +279,13 @@ export interface ConfigOverview {
     acceptsPayOnDelivery: boolean
   }[]
   slots: number
+  /** La política de cambios y devoluciones: la guardada o la recomendada (sin guardar). */
+  returnPolicy: {
+    saved: boolean
+    rubro: string
+    exchangeDays: number
+    refunds: "si" | "falla" | "no"
+  }
   team: {
     members: number
     invitations: number
@@ -275,7 +297,8 @@ export interface ConfigOverview {
     supportAsks: number
   }
   /** Null para soporte: no mira Sofi. */
-  sofi: { enabled: boolean; tried: boolean; toAnswer: number } | null
+  /** `toReview`: lo que gestorIA propone de la horma de un producto, en «Lo que aprendió». */
+  sofi: { enabled: boolean; tried: boolean; toAnswer: number; toReview: number } | null
   /** El WhatsApp de la tienda: su número, o null si no está conectado. Null para soporte. */
   whatsapp: { displayNumber: string | null } | null
   /** Solo para quien ve el plan; null si todavía no se sabe nada de él. */
@@ -515,17 +538,20 @@ export function configLines(
     const onOff = overview.sofi.enabled ? "Encendida" : "Apagada"
     const untried = !overview.sofi.tried && !skipped
     const toAnswer = overview.sofi.toAnswer
-    const pending = untried || toAnswer > 0
+    const toReview = overview.sofi.toReview
+    const pending = untried || toAnswer > 0 || toReview > 0
     lines.sofi = {
       id: "sofi",
-      // Lo pendiente va en el estado, junto a su punto: «Encendida · ● Sin probar», o las
-      // preguntas que esperan respuesta en «Lo que aprendió».
+      // Lo pendiente va en el estado, junto a su punto: «Encendida · ● Sin probar», o lo que
+      // espera en «Lo que aprendió» (las preguntas primero; después, lo que propone gestorIA).
       summary: overview.sofi.tried ? "Ya la probaste" : skipped ? "No la usas por ahora" : onOff,
       status: untried
         ? "Sin probar"
         : toAnswer > 0
           ? `${toAnswer === 1 ? "Una pregunta" : `${toAnswer} preguntas`} por responder`
-          : onOff,
+          : toReview > 0
+            ? `${toReview === 1 ? "Una propuesta" : `${toReview} propuestas`} por revisar`
+            : onOff,
       pending,
     }
   }
@@ -582,6 +608,14 @@ export function configLines(
               ? "Sin zonas"
               : "Al día",
     pending: overview.deliveries.length === 0,
+  }
+  const policy = overview.returnPolicy
+  lines.politica = {
+    id: "politica",
+    summary: policySummary(policy),
+    // No frena la venta: sin guardarla vale la recomendada, y lo dice.
+    status: policy.saved ? "La tuya" : "La recomendada",
+    pending: false,
   }
   const { team } = overview
   lines.equipo = {
@@ -745,6 +779,27 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     terms: ["efectivo", "contraentrega", "al recibir", "puerta"],
   },
   {
+    text: "Tu política de pago al recibir",
+    section: "pagos",
+    terms: [
+      "contraentrega",
+      "contra entrega",
+      "al recibir",
+      "monto máximo",
+      "tope",
+      "adelanto",
+      "adelantar",
+      "compras anteriores",
+      "zonas",
+      "vuelto",
+    ],
+  },
+  {
+    text: "Quién paga el viaje si no lo recibe o no paga",
+    section: "pagos",
+    terms: ["viaje", "viaje fallido", "no lo recibe", "no quiso", "no pagó", "cargo", "saldo"],
+  },
+  {
     text: "Reparto propio y zonas",
     section: "entregas",
     terms: [
@@ -795,6 +850,37 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     text: "Franjas de entrega",
     section: "entregas",
     terms: ["franja", "horario", "hora de entrega", "turno"],
+  },
+  {
+    text: "Feriados",
+    section: "entregas",
+    terms: ["feriado", "festivo", "no repartir", "día libre", "cerrado"],
+  },
+  {
+    text: "Cupo por franja de cada repartidor",
+    section: "equipo",
+    terms: ["cupo", "franja llena", "máximo", "cuántas entregas", "repartidor"],
+  },
+  {
+    text: "Política de cambios y devoluciones",
+    section: "politica",
+    terms: [
+      "cambio",
+      "cambios",
+      "devolución",
+      "devoluciones",
+      "plazo",
+      "garantía",
+      "falla",
+      "saldo a favor",
+      "reembolso",
+      "talla",
+    ],
+  },
+  {
+    text: "Quién paga el envío de vuelta",
+    section: "politica",
+    terms: ["envío", "recojo", "agencia", "devolver", "costo"],
   },
   {
     text: "Invitar a tu equipo",

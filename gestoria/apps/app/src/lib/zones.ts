@@ -25,6 +25,8 @@ export interface DeliverySetup {
   timeZone: string
   template: boolean
   districts: District[]
+  /** Los feriados de la tienda desde hoy: no reparte y Sofi no ofrece ese día. */
+  holidays: { day: string; name: string }[]
 }
 
 /**
@@ -174,13 +176,6 @@ export const FAILED_TRIP_TEXT: Record<FailedTrip, string> = {
   primera_tienda: "La primera vez lo asumo yo; el siguiente viaje lo paga ella",
   clienta: "Cada viaje lo paga ella",
   tienda: "Lo asumo siempre",
-}
-
-/** La misma regla, dicha a quien anota «No se entregó» (puede no ser quien la eligió). */
-export const FAILED_TRIP_NOTE: Record<FailedTrip, string> = {
-  primera_tienda: "la primera vez la tienda asume el viaje; el siguiente lo paga la clienta",
-  clienta: "cada viaje que se repite lo paga la clienta",
-  tienda: "la tienda asume siempre el viaje que se repite",
 }
 
 /** Las agencias de siempre; otra se escribe. Solo dan el número: se sigue en su web. */

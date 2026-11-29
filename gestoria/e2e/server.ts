@@ -13,8 +13,11 @@
  * `POST /__como/<persona>` (`nadie`: sin sesión), o por quien entró con su correo y `KEY`.
  * También lo de Mi perfil que usa el recorrido de la cuenta (ADR 0218): cambiar la contraseña
  * (la actual es `KEY`; la nueva no se guarda) y activar los dos pasos con el código
- * `TOTP_CODE`. `GET /__cuenta` dice lo que pidió la pantalla. Sin la red: ningún proveedor real.
+ * `TOTP_CODE`. `GET /__cuenta` dice lo que pidió la pantalla. `POST /__reclamo` deja un reclamo
+ * como lo anota Sofi (su conversación y su tema, con el pedido si se dice). Sin la red: ningún
+ * proveedor real.
  */
+
 import { createECDH, randomBytes, randomUUID } from "node:crypto"
 import { createServer } from "node:http"
 import {
@@ -22,6 +25,7 @@ import {
   agentGap,
   conversation,
   conversationMessage,
+  conversationTopic,
   storeMember,
   storeSupportAccess,
 } from "@gestoria/db"
@@ -51,6 +55,7 @@ import {
   KEY,
   MP_PORT,
   PEOPLE,
+  REPARTO,
   STORE_ID,
   TOTP_CODE,
   WEB_PORT,
@@ -175,6 +180,8 @@ const app = createApp({
   ownerDb: db.ownerDb,
   account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
   webURL: WEB,
+  // gestorIA Reparto (ADR 0247): su app, compilada como en producción, en su propio puerto.
+  repartoURL: REPARTO,
   link: {
     adapters: { mercadopago: mercadoPago.adapter },
     secretsKey: randomBytes(32),
@@ -333,7 +340,9 @@ const readBody = async (request: import("node:http").IncomingMessage) => {
 const account = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", ACCOUNT)
   const headers = {
-    "access-control-allow-origin": WEB,
+    // La cuenta acepta la entrada de las dos apps de gestorIA: la tienda y gestorIA Reparto.
+    "access-control-allow-origin": request.headers.origin === REPARTO ? REPARTO : WEB,
+    vary: "Origin",
     "access-control-allow-credentials": "true",
     "access-control-allow-headers": "content-type, authorization",
     "access-control-allow-methods": "GET, POST, OPTIONS",
@@ -384,6 +393,46 @@ const account = createServer(async (request, response) => {
   if (request.method === "POST" && code) {
     staffCode = code === "si"
     return json(200, { staffCode })
+  }
+  // Un reclamo como lo deja Sofi con `anotar_reclamo`: la conversación con lo que escribió la clienta
+  // y el tema, con su pedido si lo tiene. Sofi no corre en el recorrido: se escribe en la base.
+  if (request.method === "POST" && url.pathname === "/__reclamo") {
+    const body = (await readBody(request)) as {
+      orderId?: string | null
+      customerName?: string
+      reason?: string
+      said?: string | null
+    }
+    const [chat] = await db.ownerDb
+      .insert(conversation)
+      .values({
+        storeId: STORE_ID,
+        channel: "whatsapp",
+        createdBy: rosa.id,
+        customerName: body.customerName ?? "Clienta",
+      })
+      .returning({ id: conversation.id })
+    if (!chat) return json(500, { error: "No se creó la conversación" })
+    if (body.said)
+      await db.ownerDb.insert(conversationMessage).values({
+        storeId: STORE_ID,
+        conversationId: chat.id,
+        author: "cliente",
+        text: body.said,
+        actorUserId: rosa.id,
+      })
+    const [topic] = await db.ownerDb
+      .insert(conversationTopic)
+      .values({
+        storeId: STORE_ID,
+        conversationId: chat.id,
+        orderId: body.orderId ?? null,
+        reason: body.reason ?? "Un reclamo",
+        said: body.said ?? null,
+        createdBy: "agente:sofi",
+      })
+      .returning({ id: conversationTopic.id })
+    return topic ? json(201, { id: topic.id }) : json(500, { error: "No se creó el tema" })
   }
   // Entrar con correo y contraseña (la de todas es `KEY`) y cerrar la sesión.
   if (request.method === "POST" && url.pathname === "/api/auth/sign-in/email") {

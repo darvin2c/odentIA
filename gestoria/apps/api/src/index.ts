@@ -4,6 +4,8 @@ import { configureMetaGraphVersion } from "@odentia/channels"
 import { reviewAccountCopies } from "./account.js"
 import { photosModelFromEnv } from "./ai-photos.js"
 import { createApp } from "./app.js"
+import { runOrderRound } from "./automatico.js"
+import { runCourierPushRound } from "./avisos-reparto.js"
 import { moveStoredFiles } from "./bucket-move.js"
 import { discardStaleLoads } from "./bulk-loads.js"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./contract.js"
@@ -23,6 +25,8 @@ import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
+// Aparte, el de los candados de las conversaciones de Sofi (`AppDeps.lockDb`).
+const lockDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
 const appDb = createAppDb(env.GESTORIA_APP_DATABASE_URL)
 const account = { url: env.GESTORIA_ACCOUNT_URL, eventsSecret: env.GESTORIA_ACCOUNT_EVENTS_SECRET }
 
@@ -102,8 +106,10 @@ if (!jev)
 const app = createApp({
   appDb,
   ownerDb,
+  lockDb,
   account,
   webURL: env.GESTORIA_WEB_URL,
+  repartoURL: env.GESTORIA_REPARTO_URL || null,
   link,
   model,
   jev,
@@ -163,6 +169,26 @@ async function renewLinks() {
 }
 setTimeout(() => void renewLinks(), 120_000).unref()
 setInterval(() => void renewLinks(), HOUR).unref()
+
+// Lo que los pedidos hacen solos (lienzo de Pedidos, tablero 14): cada 5 minutos, en un solo
+// servidor a la vez, pasan a «Preparando» los del día (desde las 8 a. m. de cada tienda) con el
+// repartidor de siempre, se anula lo separado que venció sin pago, Sofi recuerda los links que
+// vencen en 3 horas y cobra lo que falta si se cortó al confirmar. Cada cosa pasa una vez por pedido.
+async function orders() {
+  try {
+    const run = await withSessionLock(ownerDb, "gestoria_pedidos", () =>
+      runOrderRound(ownerDb, link),
+    )
+    if (run && (run.prepared || run.cancelled || run.reminded || run.collected || run.exchanges))
+      console.log(
+        `gestoria-api: pedidos, ${run.prepared} a Preparando (${run.assigned} con repartidor), ${run.cancelled} anulado(s) por vencer, ${run.reminded} recordatorio(s), ${run.collected} cobro(s) de lo que falta, ${run.exchanges} cambio(s) que aprobó Sofi`,
+      )
+  } catch (error) {
+    console.error("gestoria-api: la vuelta de los pedidos falló", error)
+  }
+}
+setTimeout(() => void orders(), 45_000).unref()
+setInterval(() => void orders(), 5 * 60_000).unref()
 
 // Argos (B5): cada 15 minutos mira las tiendas con Sofi encendida y le encarga los seguimientos.
 // Si hay dos servidores, corre en uno solo (candado de la base).
@@ -258,7 +284,20 @@ if (env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTO
       console.error("gestoria-api: los avisos al celular fallaron", error)
     }
   }
+  // Los de gestorIA Reparto (a quien le asignan una entrega y «Kevin se unió»), en su propia vuelta.
+  const courierPushRound = async () => {
+    try {
+      const run = await withSessionLock(ownerDb, "gestoria_avisos_reparto", () =>
+        runCourierPushRound(ownerDb, sender),
+      )
+      if (run?.uncertain)
+        console.warn(`gestoria-api: ${run.uncertain} aviso(s) de Reparto quedaron en duda`)
+    } catch (error) {
+      console.error("gestoria-api: los avisos de Reparto fallaron", error)
+    }
+  }
   setInterval(() => void pushRound(), 20_000).unref()
+  setInterval(() => void courierPushRound(), 20_000).unref()
 } else console.warn("gestoria-api: sin las claves VAPID, los avisos al celular no se envían.")
 
 // «Cargar muchos»: cada hora, en un solo servidor a la vez, las cargas abiertas que nadie tocó en

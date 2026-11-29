@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, isNull, max, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "../account.js"
 import { SOFI_ACTOR } from "../agent.js"
+import { fitNotesIn, fitProposalsIn } from "../aprende.js"
 import { inStore, StoreError } from "../stores.js"
 
 /**
@@ -15,6 +16,8 @@ import { inStore, StoreError } from "../stores.js"
  * - «Lo que aprendió» son las preguntas que Sofi no supo responder en una conversación de verdad
  *   (`agent_gap`), anotadas al pasar el chat a una persona. Solo propone: la tienda la responde
  *   (va a «Lo que sabe») o la quita. Nada se agrega solo.
+ * - También lo que aprende gestorIA de lo que vuelve (`aprende.ts`): la horma de un producto que
+ *   vuelve seguido por la talla. Aprobada, queda en «Lo que sabe», en sus productos.
  */
 
 /** Lo más que Sofi lista de «Lo que sabe» en lo que lee: las más nuevas. */
@@ -43,10 +46,13 @@ export function questionKey(question: string): string {
 const idInput = z.uuid()
 const notFound = () => new StoreError(404, "NOT_FOUND", "Esa pregunta ya no está")
 
-/** Lo que sabe Sofi, lo que aprendió y los productos sin descripción (de su ficha en Catálogo). */
+/**
+ * Lo que sabe Sofi, lo que aprendió, la horma que propone gestorIA y la que Sofi ya dice, y los
+ * productos sin descripción (de su ficha en Catálogo).
+ */
 export async function knowledgeView(appDb: Db, person: Person, storeId: string) {
   return inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    const [answers, gaps, bare] = await Promise.all([
+    const [answers, gaps, bare, fits, fitNotes] = await Promise.all([
       tx
         .select({
           id: storeAgentAnswer.id,
@@ -81,11 +87,15 @@ export async function knowledgeView(appDb: Db, person: Person, storeId: string) 
         )
         .orderBy(asc(product.name))
         .limit(20),
+      fitProposalsIn(tx, storeId),
+      fitNotesIn(tx, storeId),
     ])
     return {
       answers,
       gaps: gaps.map((g) => ({ ...g, lastAt: g.lastAt ?? null })),
       productsWithoutDescription: bare,
+      fits,
+      fitNotes,
     }
   })
 }

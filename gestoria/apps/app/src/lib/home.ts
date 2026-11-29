@@ -1,5 +1,7 @@
 import type { MyStore } from "./api"
 import { CONFIG_PATH } from "./settings"
+import type { DeliveryType } from "./store"
+import type { CaseStep } from "./vueltas"
 
 /**
  * Lo que la pantalla sabe de Inicio (lienzo «gestorIA como odentIA», tableros 5 y 16): lo arma el
@@ -18,6 +20,13 @@ export type ToDoItem =
       method: string
       byLink: boolean
       at: string
+      /** El pago que se confirma: dos capturas del mismo pedido son dos líneas. */
+      paymentId: string
+      /** El total del pedido y lo ya confirmado, para decir cuánto pide el pedido. */
+      totalCents: number
+      confirmedCents: number
+      /** El repartidor que la mandó desde la puerta (gestorIA Reparto); null si no. */
+      atDoor?: string | null
     }
   | {
       kind: "no_entregado"
@@ -45,8 +54,97 @@ export type ToDoItem =
       courier: string | null
       cents: number
       payments: number
+      /** Cuántos pedidos trae de vuelta (no los quiso o no pagó). */
+      returns: number
     }
   | { kind: "stock"; when: "hoy"; orderId: string; number: string; customer: string }
+  /** Está «Preparando» y se sabe con quién sale: se empaca en el cajón del pedido. */
+  | {
+      kind: "empacar"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      deliveryType: DeliveryType
+      courier: string | null
+      agency: string | null
+      slot: string | null
+      deliverOn: string | null
+    }
+  /** Empacado para la agencia: falta dejarlo ahí y anotar su número de envío. */
+  | {
+      kind: "envio"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      agency: string | null
+      deliverOn: string | null
+    }
+  /** Sale hoy en reparto propio y gestorIA no encontró a nadie libre: lo elige una persona. */
+  | {
+      kind: "repartidor"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      zone: string | null
+      slot: string | null
+      deliverOn: string | null
+    }
+  /**
+   * Sale un día que la tienda marcó como feriado (se anotó antes): «Pasar a otro día», con el
+   * primero que reparte ya propuesto (`openDay`, del servidor).
+   */
+  | {
+      kind: "feriado"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      holiday: string
+      deliverOn: string
+      openDay: string
+    }
+  /**
+   * Un cambio o una devolución que le toca a quien mira (aprobar, decidir la excepción, «Ya llegó»,
+   * revisar o devolver el dinero): abre el cajón del pedido entregado con el caso.
+   */
+  | {
+      kind: "vuelta"
+      when: "ahora"
+      caseId: string
+      /** El pedido entregado. */
+      orderId: string
+      /** El pedido del cambio, si ya se aprobó. */
+      exchangeId: string | null
+      /** El número del entregado («0147»). */
+      number: string
+      customer: string
+      step: CaseStep
+      /** El texto del botón: «Aprobar», «Decidir», «Ya llegó», «Revisar», «Ya lo devolví»… */
+      label: string
+      /** «Cambio», «Cambio por falla» o «Devolución». */
+      title: string
+      /** La línea del caso, ya armada: «Cambio de Andrea: 37 → 38…». */
+      text: string
+      /** La foto del producto que vuelve. */
+      photoId: string | null
+      at: string
+    }
+  /** Un reclamo que Sofi anotó como tema: lo mira una persona y lo cierra con lo que se resolvió. */
+  | {
+      kind: "tema"
+      when: "hoy"
+      topicId: string
+      orderId: string | null
+      number: string | null
+      customer: string | null
+      reason: string
+      said: string | null
+      photoId: string | null
+      at: string
+    }
   /**
    * Lo que Sofi no supo de un producto (tablero 12): «Responder». Varias iguales son una línea
    * («3 clientas»). Lo que Ventas propuso guardar, para quien cambia la ficha: «Revisar y guardar».
@@ -146,6 +244,19 @@ export interface StoreHome {
 }
 
 export const HOME_KEY = (storeId: string) => ["inicio", storeId]
+
+/** Lo de «Te toca» que es de un pedido: abre el cajón de ese pedido con lo que toca. */
+export type OrderToDo = Extract<ToDoItem, { orderId: string }>
+
+/** Un reclamo de «Te toca»: abre su cajón, con el pedido si tiene. */
+export type TopicToDo = Extract<ToDoItem, { kind: "tema" }>
+
+/** Lo de «Te toca» que va en tarjeta y abre el cajón: lo de un pedido y los reclamos. */
+export type CardToDo = OrderToDo | TopicToDo
+
+/** Si una línea de «Te toca» va en tarjeta (abre el cajón) o en su línea (Caja, reponer…). */
+export const isCard = (item: ToDoItem): item is CardToDo =>
+  item.kind === "tema" || "orderId" in item
 
 /** «?from=home»: el apartado que se abrió desde los primeros pasos ofrece volver. */
 export const FROM_HOME = { from: "home" } as const

@@ -36,6 +36,11 @@ import { seedDemoSheet } from "./seed-product-sheet.js"
 import { seedDemoProfiles } from "./seed-profile.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
 import { seedDemoTeam } from "./seed-team.js"
+import { seedDemoOnDelivery } from "./semilla-al-recibir.js"
+import { seedDemoDispatchWeek } from "./semilla-despachos-semana.js"
+import { seedDemoOrderInside } from "./semilla-pedido-por-dentro.js"
+import { seedDemoReparto, seedDemoRepartoCalle, seedDemoRepartoPlata } from "./semilla-reparto.js"
+import { seedDemoReturns } from "./semilla-vueltas.js"
 import { profileStore } from "./sofi/profiling.js"
 import { receiveSupportRequest } from "./support.js"
 
@@ -46,10 +51,10 @@ import { receiveSupportRequest } from "./support.js"
  * B4 sus pedidos, B5 Sofi y Argos en `seed-sofi.ts`, Clientes en `seed-customers.ts` y
  * «Tu marca» en `seed-brand.ts`, la ficha del producto en `seed-product-sheet.ts`, sus fotos y su
  * video en el almacenamiento en `seed-media.ts`, lo que cada persona elige recibir en el
- * celular en `seed-notices.ts`, los grupos de las clientas en `seed-groups.ts` y las
- * campañas de Argos en `seed-campaigns.ts`). Inicio muestra su «Te toca» con eso mismo; para
- * sus primeros pasos, la
- * demo suma una tienda que recién empieza, Tortas Carmen (`seed-onboarding.ts`).
+ * celular en `seed-notices.ts`, los grupos de las clientas en `seed-groups.ts`, las
+ * campañas de Argos en `seed-campaigns.ts` y el pago contra entrega en `semilla-al-recibir.ts`).
+ * Inicio muestra su «Te toca» con eso mismo; para sus primeros pasos, la demo suma una tienda que
+ * recién empieza, Tortas Carmen (`seed-onboarding.ts`).
  *
  * Las personas del equipo son copias de cuentas de ejemplo: no existen en la cuenta, así que no
  * se puede entrar con ellas. Para entrar a la tienda, `GESTORIA_SEMILLA_CORREO` deja una
@@ -139,6 +144,13 @@ export async function seedDemoStore(
     await seedDemoSheet(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoProposals(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoTeam(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoOrderInside(tx as unknown as Db, DEMO_STORE_ID, files)
+    await seedDemoReparto(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoReturns(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoRepartoCalle(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoRepartoPlata(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).
