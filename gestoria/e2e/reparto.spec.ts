@@ -107,7 +107,7 @@ test.beforeAll(async () => {
   ).method.id
   const product = (
     await send("POST", "/products", {
-      name: "Zapatilla de lona",
+      name: "Zapatilla del reparto",
       listPriceCents: 12900,
       options: [{ name: "Talla", values: ["38"] }],
     })
