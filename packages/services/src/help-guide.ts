@@ -1736,7 +1736,7 @@ const BASE_TOPICS: readonly HelpTopic[] = [
       {
         id: "saldo-anterior",
         q: "¿Qué es «Saldo anterior» en la cuenta?",
-        a: "Es lo que la persona debía o tenía a favor en el sistema que usabas antes; lo trajo nuestro equipo al cargar tus datos. Lo que debe se cobra como cualquier concepto y su antigüedad cuenta desde la fecha de antes («debe desde»). Lo que tiene a favor se usa o se devuelve como cualquier saldo a favor, pero no cuenta como cobrado ni pasó por tu caja; en Reportes, lo pagado o devuelto de ese saldo se dice aparte.",
+        a: "Es lo que la persona debía o tenía a favor en el sistema que usabas antes; lo trajo nuestro equipo al cargar tus datos. Lo que debe se cobra como cualquier concepto y su antigüedad cuenta desde la fecha de antes («debe desde»). Lo que tiene a favor se usa o se devuelve como cualquier saldo a favor, pero no cuenta como cobrado ni pasó por tu caja; en Reportes, lo que se pague o se devuelva con eso que tenía a favor se dice aparte.",
         forms: ["saldo anterior", "qué es saldo anterior", "deuda del sistema anterior", "saldos que trajo la carga", "a favor del sistema anterior", "pagado con saldo anterior"],
       },
       {
