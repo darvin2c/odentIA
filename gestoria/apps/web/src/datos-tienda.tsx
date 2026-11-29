@@ -220,11 +220,14 @@ function DataForm({
     onSubmit: () => problemsOf(form.state.values)[name],
   })
   const values = useStore(form.store, (state) => state.values)
+  const tried = useStore(form.store, (state) => state.submissionAttempts > 0)
+  /** A una moneda con otros decimales no se pasa con cifras puestas: ni se pide confirmarlo. */
+  const otherDecimals = (to: string) =>
+    profile.hasAmounts && fractionDigits(to) !== fractionDigits(saved.currency)
   const changed = isChanged(values, saved)
   dirtyRef.current = changed
   const locked = profile.sales > 0
-  const decimalsProblem =
-    profile.hasAmounts && fractionDigits(values.currency) !== fractionDigits(saved.currency)
+  const decimalsProblem = otherDecimals(values.currency)
   const base = `/s/${store.id}`
 
   return (
@@ -508,7 +511,15 @@ function DataForm({
             </Row>
           ) : (
             <>
-              <form.AppField name="currency">
+              <form.AppField
+                name="currency"
+                validators={{
+                  onSubmit: ({ value }) =>
+                    otherDecimals(value)
+                      ? `Con precios o envíos ya puestos no se puede pasar a ${currencyName(value)}: usa otra cantidad de decimales y tus cifras cambiarían.`
+                      : undefined,
+                }}
+              >
                 {(field) => (
                   <field.SelectField
                     label="Moneda de tu tienda"
@@ -525,7 +536,7 @@ function DataForm({
                   />
                 )}
               </form.AppField>
-              {values.currency !== saved.currency ? (
+              {values.currency !== saved.currency && !(decimalsProblem && tried) ? (
                 <p
                   role="status"
                   className={cn(
@@ -645,7 +656,8 @@ function DataForm({
             <p>
               {profile.hours ? (
                 <>
-                  <b className="text-foreground">{profile.hours}</b>. Es el que usa Sofi para decir
+                  <b className="text-foreground">{profile.hours.replace(/\.$/, "")}</b>. Es el que usa
+                  Sofi para decir
                   cuándo responde una persona. Se cambia en{" "}
                 </>
               ) : (
