@@ -191,7 +191,7 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
         <Button
           variant="outline"
           className="min-h-11 self-start sm:min-h-10"
-          onClick={() => drawer.go("paga_con")}
+          onClick={() => drawer.go("pays_with")}
         >
           {order.paysWithCents ? "Cambiar con cuánto paga" : "Anotar con cuánto paga"}
         </Button>

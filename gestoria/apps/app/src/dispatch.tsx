@@ -244,7 +244,8 @@ export function DispatchPage() {
       (target.date === undefined || target.date === d.day) &&
       (target.slot === undefined || target.slot === slotKeyOf(d.slot)) &&
       (target.resourceId === undefined || target.resourceId === d.courierId)
-    if (orderId && !same) drawer.open(orderId, "pasar", { destino: destinationText(target) })
+    if (orderId && !same)
+      drawer.open(orderId, "reschedule", { destination: destinationText(target) })
   }
   const can = (permission: string) => store.permissions.includes(permission)
 
@@ -382,9 +383,7 @@ export function DispatchPage() {
               </div>
               <Tabs
                 value={order}
-                onValueChange={(v) =>
-                  setSearch({ sort: v === "courier" ? "courier" : undefined })
-                }
+                onValueChange={(v) => setSearch({ sort: v === "courier" ? "courier" : undefined })}
                 className="w-full sm:w-auto"
               >
                 <TabsList

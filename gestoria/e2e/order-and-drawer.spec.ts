@@ -220,7 +220,7 @@ test("«Te toca · N» abre las tarjetas; empacar se confirma en el cajón y se 
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/orders`)
   await page.getByRole("button", { name: /^Te toca · \d+$/ }).click()
-  await expect(page).toHaveURL(/tetoca=si/)
+  await expect(page).toHaveURL(/my_turn=yes/)
   const list = page.getByRole("dialog", { name: /^Te toca · \d+$/ })
   const card = list.getByRole("listitem").filter({ hasText: "Lucero Cajón" })
   await expect(card.getByText("Empácalo: sale hoy")).toBeVisible()
@@ -255,7 +255,7 @@ test("la etapa y los filtros quedan en la dirección", async ({ page }) => {
   await expect(page).toHaveURL(/view=por_preparar/)
   await page.getByRole("button", { name: /^Día/ }).click()
   await page.getByRole("option", { name: /^Sale hoy/ }).click()
-  await expect(page).toHaveURL(/dia=hoy/)
+  await expect(page).toHaveURL(/day=today/)
   await page.keyboard.press("Escape")
   // Carla también sale hoy, pero falta cobrarle: «Cobro: Pagado» la deja fuera.
   await expect(page.getByRole("row").filter({ hasText: "Carla Cajón" })).toBeVisible()

@@ -83,7 +83,7 @@ async function sendReceipt(orderId: string, cents: number) {
   const form = new FormData()
   form.set("amountCents", String(cents))
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
-  form.set("captura", new File([png], "captura.png", { type: "image/png" }))
+  form.set("proof", new File([png], "captura.png", { type: "image/png" }))
   const sent = await call("lucia", "POST", `${base}/orders/${orderId}/receipt`, undefined, form)
   return (sent.json.order.payments as Json[]).find((p) => p.status === "to_confirm")
 }
@@ -222,7 +222,7 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
     })
     expect(rosa.toDo).toEqual([
       expect.objectContaining({
-        kind: "pago",
+        kind: "payment",
         when: "now",
         orderId: paid,
         customer: "Carla Mendoza",
@@ -245,7 +245,7 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
       leaves: { orders: 0, missed: 0 },
     })
     // Ventas confirma pagos: la línea es suya también, y no ve los primeros pasos.
-    expect(lucia.toDo.map((i: Json) => i.kind)).toEqual(["pago"])
+    expect(lucia.toDo.map((i: Json) => i.kind)).toEqual(["payment"])
     expect(lucia.setup).toBeNull()
   })
 
@@ -254,7 +254,7 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
       (p: Json) => p.status === "to_confirm",
     )
     await call("lucia", "POST", `${base}/orders/${paid}/payments/${payment.id}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const rosa = await home("rosa")
     expect(rosa.figures).toEqual({
@@ -336,7 +336,7 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
     expect(done.status).toBe(200)
     expect((await home("rosa")).toDo).toEqual([
       {
-        kind: "efectivo",
+        kind: "cash",
         when: "today",
         returns: 0,
         courierId: null,

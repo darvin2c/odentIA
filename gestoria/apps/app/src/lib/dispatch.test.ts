@@ -234,8 +234,8 @@ describe("los días y la dirección", () => {
 
   it("lee de la dirección solo lo que entiende", () => {
     expect(
-      dispatchSearch({ dia: "2026-11-27", ver: "mes", orden: "repartidor", rep: "sin", x: "1" }),
-    ).toEqual({ dia: "2026-11-27", orden: "repartidor", rep: "sin" })
+      dispatchSearch({ day: "2026-11-27", view: "mes", sort: "courier", courier: "none", x: "1" }),
+    ).toEqual({ day: "2026-11-27", sort: "courier", courier: "none" })
     expect(dispatchSearch({ dia: "mañana" })).toEqual({})
   })
 })

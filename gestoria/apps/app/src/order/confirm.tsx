@@ -37,7 +37,7 @@ export function ConfirmPayment({ order, paymentId }: { order: OrderDetail; payme
   const payment =
     order.payments.find((p) => p.id === paymentId && p.status === "to_confirm") ??
     order.payments.find((p) => p.status === "to_confirm")
-  const [mode, setMode] = useState<"confirmar" | "mismatch" | "corregir">("confirmar")
+  const [mode, setMode] = useState<"confirm" | "mismatch" | "corregir">("confirm")
   // Al pasar de «Confirmar» a «No coincide» o «Corregir» (o volver), el foco va al título de lo nuevo.
   const [toggled, setToggled] = useState(false)
   if (!payment)
@@ -57,7 +57,7 @@ export function ConfirmPayment({ order, paymentId }: { order: OrderDetail; payme
     setToggled(true)
     setMode(next)
   }
-  const back = () => swap("confirmar")
+  const back = () => swap("confirm")
   return mode === "mismatch" ? (
     <Mismatch order={order} payment={payment} focusTitle={toggled} onBack={back} />
   ) : mode === "corregir" ? (
@@ -252,7 +252,7 @@ function Confirm({
       const saved = await action.mutateAsync({
         path: `payments/${payment.id}/review`,
         body: {
-          decision: "confirmar",
+          decision: "confirm",
           ...(received < payment.amountCents ? { receivedCents: received } : {}),
           notify: value.notify,
         },
@@ -286,7 +286,7 @@ function Confirm({
   const preview = useNoticePreview(
     { pedido: order.id },
     {
-      tipo: "confirmar",
+      tipo: "confirm",
       paymentId: payment.id,
       receivedCents: received,
     },

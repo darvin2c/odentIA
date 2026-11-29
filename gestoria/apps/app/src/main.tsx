@@ -145,7 +145,7 @@ const signedIn = createRoute({
 
 // La tienda y sus secciones: el menú del día (Inicio, Despachos, los pedidos, las clientas, el
 // catálogo y su producto, Caja, Reportes, Argos), y al pie Configuración y la Ayuda.
-// «?pedido=…&hacer=…» abre, en cualquier pantalla de la tienda, el cajón «pedido + lo que toca»
+// «?order=…&action=…» abre, en cualquier pantalla de la tienda, el cajón «pedido + lo que toca»
 // (`order/drawer.tsx`): Pedidos, la página del pedido, Inicio y Despachos lo usan igual.
 const storeRoute = createRoute({
   getParentRoute: () => signedIn,
@@ -173,8 +173,8 @@ const customersRoute = createRoute({
 const storeChildren = [
   // Inicio (tableros 5 y 16): lo que le toca a cada rol y los primeros pasos de una tienda nueva.
   createRoute({ getParentRoute: () => storeRoute, path: "/", component: HomePage }),
-  // Pedidos: la lista con su etapa y sus filtros en la dirección («?vista=por_cobrar&dia=hoy»), y
-  // «?tetoca=1» abre «Te toca». Cada pedido tiene su página.
+  // Pedidos: la lista con su etapa y sus filtros en la dirección («?view=to_collect&day=today»), y
+  // «?my_turn=yes» abre «Te toca». Cada pedido tiene su página.
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/orders",
@@ -188,7 +188,7 @@ const storeChildren = [
     pendingComponent: OrderPageSkeleton,
   }),
   // Despachos y Caja (entrega 3): qué sale, cuándo y quién lo lleva, y el efectivo del día.
-  // Despachos: el día (o su semana) y sus filtros en la dirección («?dia=…&rep=…&etapa=…»).
+  // Despachos: el día (o su semana) y sus filtros en la dirección («?day=…&courier=…&step=…»).
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/dispatch",
@@ -253,7 +253,7 @@ const storeChildren = [
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/sofi",
-    // «?parte=aprendio» abre «Lo que aprendió» (desde Reportes).
+    // «?part=learned» abre «Lo que aprendió» (desde Reportes).
     validateSearch: sofiSearch,
     component: SofiPage,
   }),

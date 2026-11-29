@@ -132,19 +132,19 @@ export function useDeliveryOptions() {
 /**
  * Los medios de la tienda para un pago o para devolver dinero, con el del pedido primero (por su id,
  * como el servidor): `proof`, `on_delivery`… los de esa forma (el del pedido aunque se haya
- * apagado); `devolver`, los encendidos con que se devuelve a mano (no el link). El servidor los
+ * apagado); `refund`, los encendidos con que se devuelve a mano (no el link). El servidor los
  * vuelve a comprobar.
  */
 export function usePaymentMethodsFor(
   own: { paymentMethodId: string | null; paymentName: string },
-  use: PaymentMethod["collection"] | "devolver",
+  use: PaymentMethod["collection"] | "refund",
 ) {
   const { payments, isPending } = useDeliveryOptions()
   // El del pedido, por su id; uno de antes, sin id, por su nombre.
   const isOwn = (m: PaymentMethod) =>
     own.paymentMethodId ? m.id === own.paymentMethodId : m.name === own.paymentName
   const usable = payments.filter((m) =>
-    use === "devolver"
+    use === "refund"
       ? m.isActive && m.collection !== "link"
       : m.collection === use && (m.isActive || isOwn(m)),
   )
@@ -214,14 +214,14 @@ export function useDeliveryAction(orderId: string, onDone?: () => void) {
 }
 
 export type DeliveryStep =
-  | "salio"
-  | "entregado"
+  | "shipped"
+  | "delivered"
   | "no_entregado"
-  | "pasar"
-  | "repartidor"
+  | "reschedule"
+  | "courier"
   | "elegir"
-  | "envio"
-  | "avisar"
+  | "shipping"
+  | "notify"
 
 /** El paso de una entrega, en el cajón del pedido. */
 export function DeliveryStepForm({
@@ -240,15 +240,15 @@ export function DeliveryStepForm({
   proposedDay?: string
 }) {
   switch (step) {
-    case "salio":
+    case "shipped":
       return <ShipDialog target={target} onClose={onClose} />
-    case "envio":
+    case "shipping":
       return <ShipDialog target={target} onClose={onClose} later />
-    case "entregado":
+    case "delivered":
       return <DeliverDialog target={target} onClose={onClose} />
     case "no_entregado":
       return <MissedDialog target={target} onClose={onClose} />
-    case "pasar":
+    case "reschedule":
       return (
         <MoveDialog
           target={target}
@@ -259,9 +259,9 @@ export function DeliveryStepForm({
       )
     case "elegir":
       return <MoveDialog target={target} onClose={onClose} choose />
-    case "repartidor":
+    case "courier":
       return <CourierDialog target={target} onClose={onClose} />
-    case "avisar":
+    case "notify":
       return <NoticeDialog target={target} onClose={onClose} />
     default:
       return null
@@ -925,7 +925,7 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
               type="button"
               variant="outline"
               className="self-start"
-              onClick={() => drawer.go("confirmar", { pago: payment.id, luego: "entregado" })}
+              onClick={() => drawer.go("confirm", { payment: payment.id, then: "delivered" })}
               aria-describedby={
                 payment.check || payment.repeated.length ? `${checkId}-${payment.id}` : undefined
               }
@@ -1277,7 +1277,7 @@ function MoveForm({
     { pedido: target.id },
     moved
       ? {
-          tipo: "pasar",
+          tipo: "reschedule",
           deliverOn: values.day,
           slot: slot ? { start: slot.start, end: slot.end } : null,
         }

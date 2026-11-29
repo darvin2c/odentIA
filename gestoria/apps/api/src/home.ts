@@ -48,7 +48,7 @@ export type ToDoWhen = "now" | "today" | "no_rush"
 export type ToDoItem =
   /** Un pago que espera a una persona: «Ver y confirmar» abre el pedido con su captura. */
   | {
-      kind: "pago"
+      kind: "payment"
       when: "now"
       orderId: string
       number: string
@@ -82,7 +82,7 @@ export type ToDoItem =
     }
   /** Dos fichas que quizá son la misma clienta: «Comparar». */
   | {
-      kind: "misma"
+      kind: "same"
       when: "today"
       reason: "telefono" | "nombre"
       a: { id: string; name: string }
@@ -96,7 +96,7 @@ export type ToDoItem =
    * recibe con «Recibí». Solo para quien ve Caja.
    */
   | {
-      kind: "efectivo"
+      kind: "cash"
       when: "today"
       courierId: string | null
       courier: string | null
@@ -112,7 +112,7 @@ export type ToDoItem =
    * sabe con quién: el repartidor, la agencia o que lo recogen. Se confirma en el cajón del pedido.
    */
   | {
-      kind: "empacar"
+      kind: "pack"
       when: "today"
       orderId: string
       number: string
@@ -128,7 +128,7 @@ export type ToDoItem =
    * número de envío, con lo que pasa a «En camino» (lo hace una persona: gestorIA no lo sabe).
    */
   | {
-      kind: "envio"
+      kind: "shipping"
       when: "today"
       orderId: string
       number: string
@@ -141,7 +141,7 @@ export type ToDoItem =
    * solo va a «Te toca» si no hay nadie libre). Lo que gestorIA asigna sola no llega aquí.
    */
   | {
-      kind: "repartidor"
+      kind: "courier"
       when: "today"
       orderId: string
       number: string
@@ -156,7 +156,7 @@ export type ToDoItem =
    * siguiente que no es feriado ya puesto (`openDay`). Sofi no ofrece ese día.
    */
   | {
-      kind: "feriado"
+      kind: "holiday"
       when: "today"
       orderId: string
       number: string
@@ -170,10 +170,10 @@ export type ToDoItem =
    * iguales del mismo producto son una línea («3 clientas»). Lo que Ventas propuso guardar, para
    * quien cambia la ficha: «Revisar y guardar».
    */
-  | ({ kind: "pregunta"; when: "today" } & QuestionLine)
+  | ({ kind: "question"; when: "today" } & QuestionLine)
   /** Se acabó y alguien lo pidió: cuando entre, Sofi le avisa sola. «Registrar una entrada». */
   | {
-      kind: "reponer"
+      kind: "restock"
       when: "no_rush"
       productId: string
       product: string
@@ -249,7 +249,7 @@ async function preparingToDo(
   for (const o of rows) {
     if (o.packed) {
       items.push({
-        kind: "envio",
+        kind: "shipping",
         when: "today",
         orderId: o.id,
         number: pad(o.number),
@@ -270,7 +270,7 @@ async function preparingToDo(
       // Antes de su hora gestorIA todavía lo puede asignar: no le toca a nadie todavía.
       if (o.looked)
         items.push({
-          kind: "repartidor",
+          kind: "courier",
           when: "today",
           ...base,
           zone: o.delivery_zone,
@@ -279,7 +279,7 @@ async function preparingToDo(
       continue
     }
     items.push({
-      kind: "empacar",
+      kind: "pack",
       when: "today",
       ...base,
       deliveryType: o.delivery_type,
@@ -330,7 +330,7 @@ async function onHolidays(
   const last = rows.reduce((max, row) => (row.day > max ? row.day : max), today)
   const holidays = await holidaysIn(tx, storeId, today, addDays(last, 32))
   return rows.map((o) => ({
-    kind: "feriado",
+    kind: "holiday",
     when: "today",
     orderId: o.id,
     number: pad(o.number),
@@ -372,7 +372,7 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
     )
     .orderBy(asc(orderPayment.createdAt))
   return rows.map((p) => ({
-    kind: "pago",
+    kind: "payment",
     when: "now",
     orderId: p.orderId,
     paymentId: p.paymentId,
@@ -453,7 +453,7 @@ async function toRestock(tx: Db, storeId: string): Promise<ToDoItem[]> {
     .groupBy(productVariant.id, product.id, product.name, productVariant.optionValues)
     .orderBy(asc(product.name))
   return rows.map((r) => ({
-    kind: "reponer",
+    kind: "restock",
     when: "no_rush",
     productId: r.productId,
     product: r.productName,
@@ -500,8 +500,8 @@ export async function toDoIn(
     // Lo que espera un repartidor en la puerta va primero: no puede entregar sin el sí.
     const payments = await paymentsToConfirm(tx, storeId)
     items.push(
-      ...payments.filter((p) => p.kind === "pago" && p.atDoor),
-      ...payments.filter((p) => !(p.kind === "pago" && p.atDoor)),
+      ...payments.filter((p) => p.kind === "payment" && p.atDoor),
+      ...payments.filter((p) => !(p.kind === "payment" && p.atDoor)),
     )
   }
   if (can(seat, "deliveries")) {
@@ -525,7 +525,7 @@ export async function toDoIn(
   if (can(seat, "cash") && only === null)
     for (const group of await cashToReceiveIn(tx, storeId))
       items.push({
-        kind: "efectivo",
+        kind: "cash",
         when: "today",
         courierId: group.courierId,
         courier: group.name,
@@ -536,11 +536,11 @@ export async function toDoIn(
   if (can(seat, "sales.handle")) {
     const similar = only === null ? await similarIn(tx, storeId) : { first: null, count: 0 }
     if (similar.first)
-      items.push({ kind: "misma", when: "today", ...similar.first, more: similar.count - 1 })
+      items.push({ kind: "same", when: "today", ...similar.first, more: similar.count - 1 })
     for (const o of await paidWithoutStockIn(tx, storeId))
       items.push({ kind: "stock", when: "today", ...o })
     for (const line of await questionLinesIn(tx, storeId, can(seat, "settings")))
-      items.push({ kind: "pregunta", when: "today", ...line })
+      items.push({ kind: "question", when: "today", ...line })
   }
   // Los cambios y devoluciones (cada paso con su permiso) y los reclamos que pasó Sofi.
   items.push(...(await returnToDoIn(tx, storeId, seat)))

@@ -12,61 +12,61 @@ import type { ReturnCase } from "./return-cases"
 
 /** Lo que se hace en el cajón del pedido: lo que toca o una corrección del ⋯. */
 export type OrderAction =
-  | "confirmar"
-  | "empacar"
-  | "repartidor"
-  | "salio"
-  | "envio"
-  | "entregado"
+  | "confirm"
+  | "pack"
+  | "courier"
+  | "shipped"
+  | "shipping"
+  | "delivered"
   | "no_entregado"
-  | "pasar"
-  | "avisar"
-  | "cambiar"
-  | "anular"
-  | "deshacer"
-  | "captura"
+  | "reschedule"
+  | "notify"
+  | "change"
+  | "cancel"
+  | "undo"
+  | "proof"
   | "link"
   /** Pedir un cambio o una devolución de un pedido entregado (el ⋯). */
-  | "pedir_vuelta"
-  /** Lo que toca en un cambio o una devolución (`?caso=`): el mismo nombre que su paso. */
-  | "aprobar"
-  | "decidir"
-  | "recibir"
-  | "revisar"
-  | "devolver"
+  | "request_return"
+  /** Lo que toca en un cambio o una devolución (`?case=`): el mismo nombre que su paso. */
+  | "approve"
+  | "decide"
+  | "receive"
+  | "review"
+  | "refund"
   /** «Anotar la devolución»: el dinero que sobra de un pedido sin caso (un pago doble). */
-  | "devolucion"
-  /** Un reclamo (`?tema=`): su historia y «Cerrar el tema». */
-  | "tema"
+  | "money_refund"
+  /** Un reclamo (`?topic=`): su historia y «Cerrar el tema». */
+  | "topic"
   /** El pago contra entrega: con cuánto paga (el vuelto) y perdonar el cargo del viaje. */
-  | "paga_con"
-  | "perdonar"
+  | "pays_with"
+  | "waive"
 
 export const ORDER_ACTIONS: readonly OrderAction[] = [
-  "confirmar",
-  "empacar",
-  "repartidor",
-  "salio",
-  "envio",
-  "entregado",
+  "confirm",
+  "pack",
+  "courier",
+  "shipped",
+  "shipping",
+  "delivered",
   "no_entregado",
-  "pasar",
-  "avisar",
-  "cambiar",
-  "anular",
-  "deshacer",
-  "captura",
+  "reschedule",
+  "notify",
+  "change",
+  "cancel",
+  "undo",
+  "proof",
   "link",
-  "pedir_vuelta",
-  "aprobar",
-  "decidir",
-  "recibir",
-  "revisar",
-  "devolver",
-  "devolucion",
-  "tema",
-  "paga_con",
-  "perdonar",
+  "request_return",
+  "approve",
+  "decide",
+  "receive",
+  "review",
+  "refund",
+  "money_refund",
+  "topic",
+  "pays_with",
+  "waive",
 ]
 
 export interface Task {
@@ -88,7 +88,7 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
   // «mié, 9 dic» sin el punto de la abreviatura: va en medio o al final de una frase («… dic..»).
   const day = (date: string | null) => (date ? dayName(date, today).replace(/\.$/, "") : "hoy")
   switch (item.kind) {
-    case "pago": {
+    case "payment": {
       const who = first(item.customer)
       // Si la captura dice justo lo que falta, no se repiten las cifras (como el prototipo); si
       // no, se dicen las dos para mirarlas antes de abrir.
@@ -102,10 +102,10 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
               ? `Confirma el ${item.method} de ${who}${item.confirmedCents > 0 ? " por lo que faltaba" : ""}: mira tu app y confirma lo que llegó.`
               : `Confirma el ${item.method} de ${who}: la captura dice ${money(item.amountCents)} y el pedido es ${money(item.totalCents)}${item.confirmedCents > 0 ? `; ya pagó ${money(item.confirmedCents)}` : ""}.`,
         button: "Ver y confirmar",
-        action: "confirmar",
+        action: "confirm",
       }
     }
-    case "empacar":
+    case "pack":
       return {
         text:
           item.deliveryType === "OnSitePickup"
@@ -114,31 +114,31 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
               ? `Empácalo para ${item.agency ?? "la agencia"}.`
               : `Empácalo: sale ${day(item.deliverOn)}${item.slot ? ` de ${item.slot}` : ""}${item.courier ? ` con ${item.courier}` : ""}.`,
         button: "Empacar",
-        action: "empacar",
+        action: "pack",
       }
-    case "envio":
+    case "shipping":
       return {
         text: `Déjalo en ${item.agency ?? "la agencia"} y anota su número de envío.`,
         button: `Anotar el N.º de ${shortAgency(item.agency)}`,
-        action: "salio",
+        action: "shipped",
       }
-    case "repartidor":
+    case "courier":
       return {
         text: `Sale ${day(item.deliverOn)}${item.zone ? ` a ${item.zone}` : ""}${item.slot ? `, ${item.slot}` : ""}, y gestorIA no encontró un repartidor libre: otro repartidor, otra franja u otro día.`,
         button: "Elegir cómo sale",
-        action: "repartidor",
+        action: "courier",
       }
     case "no_entregado":
       return {
         text: `No se entregó${item.reason ? ` («${item.reason}»)` : ""}${item.deliverOn ? `: sale ${day(item.deliverOn)}` : ""}. Elige cuándo va.`,
         button: "Pasar a…",
-        action: "pasar",
+        action: "reschedule",
       }
-    case "feriado":
+    case "holiday":
       return {
         text: `Quedó en un feriado (${item.holiday}): pásalo a otro día. El primero que repartes es ${day(item.openDay)}.`,
         button: "Pasar a otro día",
-        action: "pasar",
+        action: "reschedule",
       }
     case "stock":
       return {
@@ -147,13 +147,13 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
         action: null,
       }
     // La línea del caso la arma el servidor con la política (`cardText`); su botón, también.
-    case "vuelta":
+    case "return_case":
       return { text: item.text, button: item.label, action: item.step }
-    case "tema":
+    case "topic":
       return {
         text: `Reclamo${item.customer ? ` de ${first(item.customer)}` : ""}${item.number ? ` (pedido ${item.number})` : ""}: ${item.reason.replace(/\.$/, "")}.${item.said ? ` «${item.said}»` : ""} Míralo y ciérralo con lo que se resolvió.`,
         button: "Ver el reclamo",
-        action: "tema",
+        action: "topic",
       }
   }
 }

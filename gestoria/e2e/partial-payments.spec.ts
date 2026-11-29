@@ -120,7 +120,7 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
 
   await page.setViewportSize(DESKTOP)
   // La captura se anota en el cajón del pedido (su ⋯, «Anotar una captura»).
-  await page.goto(`${BASE}/orders/${order.id}?hacer=captura`)
+  await page.goto(`${BASE}/orders/${order.id}?action=proof`)
   const sheet = surface(page, new RegExp(`^Diana Flores · ${order.number}$`))
   await expect(sheet).toBeVisible()
   await expect(sheet.getByText("Si paga una parte, anota lo que pagó.")).toBeVisible()
@@ -173,7 +173,7 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
 
   // Al entregar se cobra lo que falta, ya escrito, con su medio: en el cajón del pedido.
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/orders/${order.id}?hacer=entregado`)
+  await page.goto(`${BASE}/orders/${order.id}?action=delivered`)
   await expect(sheet.getByRole("heading", { name: "Cobrar S/ 37 y entregar" })).toBeVisible()
   await expect(sheet.getByLabel("Cobraste")).toHaveValue("37")
   await expect(sheet.getByText("Falta cobrar S/ 37 de S/ 117.")).toBeVisible()

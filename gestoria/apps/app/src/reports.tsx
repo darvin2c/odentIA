@@ -226,7 +226,7 @@ function Returns({ report, period }: { report: StoreReport["returns"]; period: P
                       className="font-medium text-primary underline-offset-4 hover:underline"
                       to="/s/$id/sofi"
                       params={{ id: store.id }}
-                      search={{ parte: "aprendio" }}
+                      search={{ part: "learned" }}
                     >
                       Revisarlo en «Lo que aprendió»
                     </Link>

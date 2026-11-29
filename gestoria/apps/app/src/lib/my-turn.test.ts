@@ -9,7 +9,7 @@ const today = "2026-11-28"
 describe("«Te toca» de un pedido", () => {
   it("un Yape por confirmar dice lo que dice la captura y lo que pide el pedido", () => {
     const pago: OrderToDo = {
-      kind: "pago",
+      kind: "payment",
       when: "now",
       orderId: "o-1",
       number: "0164",
@@ -25,7 +25,7 @@ describe("«Te toca» de un pedido", () => {
     expect(taskOf(pago, money, today)).toEqual({
       text: "Confirma el Yape de Carla: la captura dice S/ 74 y el pedido es S/ 101.",
       button: "Ver y confirmar",
-      action: "confirmar",
+      action: "confirm",
     })
     // Con una parte ya pagada, dice lo que ya pagó.
     expect(taskOf({ ...pago, amountCents: 2000, confirmedCents: 8000 }, money, today).text).toBe(
@@ -35,7 +35,7 @@ describe("«Te toca» de un pedido", () => {
 
   it("si la captura dice justo lo que falta, no repite las cifras", () => {
     const pago: OrderToDo = {
-      kind: "pago",
+      kind: "payment",
       when: "now",
       orderId: "o-1",
       number: "0164",
@@ -58,7 +58,7 @@ describe("«Te toca» de un pedido", () => {
 
   it("empacar dice con quién sale; por agencia, después, su número de envío", () => {
     const pack: OrderToDo = {
-      kind: "empacar",
+      kind: "pack",
       when: "today",
       orderId: "o-2",
       number: "0166",
@@ -72,12 +72,12 @@ describe("«Te toca» de un pedido", () => {
     expect(taskOf(pack, money, today)).toEqual({
       text: "Empácalo: sale hoy de 2 a 6 p. m. con Kevin.",
       button: "Empacar",
-      action: "empacar",
+      action: "pack",
     })
     expect(
       taskOf(
         {
-          kind: "envio",
+          kind: "shipping",
           when: "today",
           orderId: "o-3",
           number: "0170",
@@ -88,14 +88,14 @@ describe("«Te toca» de un pedido", () => {
         money,
         today,
       ),
-    ).toMatchObject({ button: "Anotar el N.º de Olva", action: "salio" })
+    ).toMatchObject({ button: "Anotar el N.º de Olva", action: "shipped" })
   })
 
   it("sin repartidor libre, «Elegir cómo sale»; lo que no se entregó, «Pasar a…»", () => {
     expect(
       taskOf(
         {
-          kind: "repartidor",
+          kind: "courier",
           when: "today",
           orderId: "o-4",
           number: "0161",
@@ -107,7 +107,7 @@ describe("«Te toca» de un pedido", () => {
         money,
         today,
       ),
-    ).toMatchObject({ button: "Elegir cómo sale", action: "repartidor" })
+    ).toMatchObject({ button: "Elegir cómo sale", action: "courier" })
     expect(
       taskOf(
         {
@@ -123,21 +123,21 @@ describe("«Te toca» de un pedido", () => {
         money,
         today,
       ),
-    ).toMatchObject({ button: "Pasar a…", action: "pasar" })
+    ).toMatchObject({ button: "Pasar a…", action: "reschedule" })
   })
 })
 
 describe("«Te toca» de un cambio, una devolución o un reclamo", () => {
   it("la línea del caso es la del servidor, y su botón abre el paso en el cajón", () => {
     const vuelta: OrderToDo = {
-      kind: "vuelta",
+      kind: "return_case",
       when: "now",
       caseId: "c-1",
       orderId: "o-7",
       exchangeId: null,
       number: "0147",
       customer: "Andrea Castillo",
-      step: "aprobar",
+      step: "approve",
       label: "Aprobar",
       title: "Cambio",
       text: "Cambio de Andrea: 37 → 38, mismo precio, lo recoge el repartidor. Dentro de tu política.",
@@ -147,22 +147,22 @@ describe("«Te toca» de un cambio, una devolución o un reclamo", () => {
     expect(taskOf(vuelta, money, today)).toEqual({
       text: vuelta.text,
       button: "Aprobar",
-      action: "aprobar",
+      action: "approve",
     })
     // Cada paso del caso es una acción del cajón, con el mismo nombre.
-    for (const step of ["aprobar", "decidir", "recibir", "revisar", "devolver"] as const) {
+    for (const step of ["approve", "decide", "receive", "review", "refund"] as const) {
       const task = taskOf({ ...vuelta, step, label: "Botón" }, money, today)
       expect(task.action).toBe(step)
       expect(ORDER_ACTIONS).toContain(task.action)
     }
-    expect(
-      taskOf({ ...vuelta, step: "devolver", label: "Ya lo devolví" }, money, today).button,
-    ).toBe("Ya lo devolví")
+    expect(taskOf({ ...vuelta, step: "refund", label: "Ya lo devolví" }, money, today).button).toBe(
+      "Ya lo devolví",
+    )
   })
 
   it("un reclamo dice de quién, de qué pedido y lo que dijo; sin pedido, también se abre", () => {
     const tema: TopicToDo = {
-      kind: "tema",
+      kind: "topic",
       when: "today",
       topicId: "t-1",
       orderId: "o-9",
@@ -176,7 +176,7 @@ describe("«Te toca» de un cambio, una devolución o un reclamo", () => {
     expect(taskOf(tema, money, today)).toEqual({
       text: "Reclamo de Lorena (pedido 0152): La caja llegó aplastada. «la caja vino toda chancada» Míralo y ciérralo con lo que se resolvió.",
       button: "Ver el reclamo",
-      action: "tema",
+      action: "topic",
     })
     expect(
       taskOf({ ...tema, orderId: null, number: null, customer: null, said: null }, money, today)

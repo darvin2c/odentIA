@@ -73,7 +73,7 @@ describe("los primeros pasos", () => {
 
 describe("«Te toca»", () => {
   const payment: ToDoItem = {
-    kind: "pago",
+    kind: "payment",
     when: "now",
     orderId: "o-1",
     number: "0154",
@@ -87,7 +87,7 @@ describe("«Te toca»", () => {
     paymentId: "p-1",
   }
   const same: ToDoItem = {
-    kind: "misma",
+    kind: "same",
     when: "today",
     reason: "nombre",
     a: { id: "c-1", name: "Mariela Ríos" },
@@ -101,12 +101,12 @@ describe("«Te toca»", () => {
   })
 
   it("pregunta si son la misma clienta con lo que las hace parecidas", () => {
-    expect(sameText(same as Extract<ToDoItem, { kind: "misma" }>)).toBe(
+    expect(sameText(same as Extract<ToDoItem, { kind: "same" }>)).toBe(
       "¿Las dos fichas de Mariela Ríos son la misma clienta?",
     )
     expect(
       sameText({
-        ...(same as Extract<ToDoItem, { kind: "misma" }>),
+        ...(same as Extract<ToDoItem, { kind: "same" }>),
         reason: "telefono",
         b: { id: "c-3", name: "Mari R." },
         more: 2,

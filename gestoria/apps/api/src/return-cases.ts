@@ -1289,15 +1289,15 @@ function toDoText(
     kase.returns.map((r) => nameOf(r.variantId)).filter((x): x is string => x !== null),
   )
   switch (toDo.kind) {
-    case "recibir":
+    case "receive":
       return kase.way === "agency"
         ? `Lo de ${n} llega por ${kase.agency ?? "agencia"}${kase.tracking ? ` (N.º ${kase.tracking})` : ""}: anótalo con «Ya llegó» cuando llegue.`
         : `${n} trae ${items || "lo que vuelve"} a la tienda: anótalo con «Ya llegó» cuando llegue.`
-    case "revisar":
+    case "review":
       return kase.motive === "fault"
         ? `Revisa lo que volvió de ${n}${items ? `: ${items}` : ""}. Vino por falla.`
         : `Revisa lo que volvió de ${n}${items ? `: ${items}` : ""}. Lo que se puede vender vuelve a tu stock.`
-    case "devolver": {
+    case "refund": {
       const money = formatMoney(overCents, currency)
       if (toDo.viaPasarela)
         return kase.refundAttempt === "in_doubt"
@@ -1313,11 +1313,11 @@ function toDoText(
 
 /** Lo que le toca a quien mira el caso, si le toca: su único botón. */
 export type CaseToDo =
-  | { kind: "aprobar"; label: "Aprobar" }
-  | { kind: "decidir"; label: "Decidir" }
-  | { kind: "recibir"; label: "Ya llegó" }
-  | { kind: "revisar"; label: "Revisar" }
-  | { kind: "devolver"; label: "Aprobar la devolución" | "Ya lo devolví"; viaPasarela: boolean }
+  | { kind: "approve"; label: "Aprobar" }
+  | { kind: "decide"; label: "Decidir" }
+  | { kind: "receive"; label: "Ya llegó" }
+  | { kind: "review"; label: "Revisar" }
+  | { kind: "refund"; label: "Aprobar la devolución" | "Ya lo devolví"; viaPasarela: boolean }
 
 function caseToDoOf(
   kase: CaseRow,
@@ -1333,9 +1333,9 @@ function caseToDoOf(
     // Fuera de la política: lo que pidió una persona lo decide ella; lo de Sofi, si la clienta insiste.
     if (check && !check.inside)
       return kase.insists || !agentName(kase.createdBy)
-        ? { kind: "decidir", label: "Decidir" }
+        ? { kind: "decide", label: "Decidir" }
         : null
-    return { kind: "aprobar", label: "Aprobar" }
+    return { kind: "approve", label: "Aprobar" }
   }
   // El dinero, cuando la política dice (después de revisar, por omisión), y solo si sobra algo.
   if (
@@ -1345,8 +1345,8 @@ function caseToDoOf(
   ) {
     const viaPasarela = original.paymentCollection === "link"
     return viaPasarela
-      ? { kind: "devolver", label: "Aprobar la devolución", viaPasarela }
-      : { kind: "devolver", label: "Ya lo devolví", viaPasarela }
+      ? { kind: "refund", label: "Aprobar la devolución", viaPasarela }
+      : { kind: "refund", label: "Ya lo devolví", viaPasarela }
   }
   // Lo trae a la tienda o llega por agencia: quien lo recibe lo anota. El recojo lo marca el viaje.
   // Lo que Sofi aprobó sola espera su pedido del cambio (lo arma gestorIA en su vuelta).
@@ -1356,9 +1356,9 @@ function caseToDoOf(
     kase.way !== "pickup" &&
     can(seat, "deliveries")
   )
-    return { kind: "recibir", label: "Ya llegó" }
+    return { kind: "receive", label: "Ya llegó" }
   if (kase.state === "received" && can(seat, "deliveries"))
-    return { kind: "revisar", label: "Revisar" }
+    return { kind: "review", label: "Revisar" }
   return null
 }
 
@@ -2181,7 +2181,7 @@ export async function casesOfOrderIn(tx: Db, storeId: string, orderId: string) {
 
 /** «Te toca» de un caso: el paso que le toca a quien mira, con su botón y su línea. */
 export interface ReturnToDo {
-  kind: "vuelta"
+  kind: "return_case"
   when: "now"
   caseId: string
   /** El pedido entregado (el cajón muestra su caso); el del cambio, si ya salió. */
@@ -2272,11 +2272,11 @@ export async function returnToDoIn(
     )
     if (!toDo) continue
     // Con la casilla desmarcada, lo que Sofi puede hacer sola no le toca a nadie.
-    if (toDo.kind === "aprobar" && evaluation.approver === "sofi") continue
+    if (toDo.kind === "approve" && evaluation.approver === "sofi") continue
     const first = kase.returns[0]
     const product = first ? productOf.get(`${kase.orderId}:${first.variantId}`) : undefined
     items.push({
-      kind: "vuelta",
+      kind: "return_case",
       when: "now",
       caseId: kase.id,
       orderId: original.id,
@@ -2362,7 +2362,7 @@ export async function previewCaseIn(
 }
 
 export const caseNoticeInput = z.object({
-  action: z.enum(["aprobar", "decidir", "recibido", "revision", "devolver"]),
+  action: z.enum(["approve", "decide", "received", "review", "refund"]),
   pickupOn: caseApproveInput.shape.pickupOn,
   decision: z.enum(["si", "no"]).nullish(),
   note: z.string().trim().max(300).nullish(),
@@ -2389,23 +2389,23 @@ export async function caseNoticeIn(
   const store = await caseStoreIn(tx, storeId, now)
   const n = firstName(original.customerName)
   const { currency } = store
-  if (input.action === "aprobar" || input.action === "decidir") {
+  if (input.action === "approve" || input.action === "decide") {
     const evaluation = await evaluateIn(tx, storeId, kase, original, now, store)
     const check = evaluation.check
     if (!check) throw caseStateError(kase)
-    if (input.action === "decidir" && input.decision === "no")
+    if (input.action === "decide" && input.decision === "no")
       return { text: rejectedNotice(n, kase, check.outside?.text ?? null) }
     const pickupOn = input.pickupOn ?? kase.pickupOn
     const exception = check.inside ? null : (input.note ?? "")
     return { text: approvedNotice(n, currency, kase, pickupOn, check, exception) }
   }
-  if (input.action === "recibido") return { text: receivedNotice(n, kase) }
+  if (input.action === "received") return { text: receivedNotice(n, kase) }
   const check = kase.terms as PolicyCheck | null
   const [exchange] = kase.exchangeOrderId
     ? await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.exchangeOrderId))
     : []
   const overCents = exchange ? (await balanceIn(tx, exchange)).overCents : 0
-  if (input.action === "revision") {
+  if (input.action === "review") {
     // Con saldo a favor, lo que sobra queda en su ficha, con su vencimiento según la política.
     const credit =
       check?.money === "store_credit" &&
@@ -2472,9 +2472,9 @@ export async function caseNotice(
   input: z.infer<typeof caseNoticeInput>,
 ) {
   const permission =
-    input.action === "recibido" || input.action === "revision"
+    input.action === "received" || input.action === "review"
       ? "deliveries"
-      : input.action === "devolver"
+      : input.action === "refund"
         ? "payments.confirm"
         : "sales.handle"
   return inStore(appDb, person, storeId, permission, (tx) =>

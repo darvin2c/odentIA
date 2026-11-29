@@ -14,9 +14,9 @@ import { useStoreContext } from "../stores"
  */
 
 export type NoticeAsk =
-  | { tipo: "confirmar"; paymentId: string; receivedCents?: number | null }
+  | { tipo: "confirm"; paymentId: string; receivedCents?: number | null }
   | { tipo: "mismatch"; paymentId: string }
-  | { tipo: "pasar"; deliverOn: string; slot?: { start: number; end: number } | null }
+  | { tipo: "reschedule"; deliverOn: string; slot?: { start: number; end: number } | null }
   | {
       tipo: "not_delivered"
       motive: MissedMotive
@@ -39,7 +39,7 @@ export interface NoticePreview {
 
 /** Lo que se va a hacer con un cambio o una devolución, para el texto de su aviso. */
 export interface CaseNoticeAsk {
-  action: "aprobar" | "decidir" | "recibido" | "revision" | "devolver"
+  action: "approve" | "decide" | "received" | "review" | "refund"
   pickupOn?: string | null
   decision?: "si" | "no"
   note?: string

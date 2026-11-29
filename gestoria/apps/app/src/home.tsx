@@ -126,11 +126,11 @@ function Figures({ figures }: { figures: StoreHome["figures"] }) {
       ) : null}
       <KpiCard
         title="Por confirmar"
-        value={toConfirm.cents !== null ? m(toConfirm.cents) : plural(waiting, "pago", "pagos")}
+        value={toConfirm.cents !== null ? m(toConfirm.cents) : plural(waiting, "payment", "pagos")}
         description={
           waiting
             ? toConfirm.cents !== null
-              ? `${plural(waiting, "pago", "pagos")}: revisa la captura`
+              ? `${plural(waiting, "payment", "pagos")}: revisa la captura`
               : "Revisa la captura"
             : "Nada por revisar"
         }
@@ -166,19 +166,19 @@ function Figures({ figures }: { figures: StoreHome["figures"] }) {
 /* --------------------------------------------------------------------------- Te toca */
 
 const TAGS: Record<ToDoItem["kind"], string> = {
-  pago: "Pago",
+  payment: "Pago",
   no_entregado: "No se entregó",
-  empacar: "Empacar",
-  envio: "Agencia",
-  repartidor: "Repartidor",
-  feriado: "Feriado",
-  efectivo: "Efectivo",
-  misma: "Clienta",
+  pack: "Empacar",
+  shipping: "Agencia",
+  courier: "Repartidor",
+  holiday: "Feriado",
+  cash: "Efectivo",
+  same: "Clienta",
   stock: "Stock",
-  pregunta: "Sofi no supo",
-  reponer: "Reponer",
-  vuelta: "Cambio",
-  tema: "Reclamo",
+  question: "Sofi no supo",
+  restock: "Reponer",
+  return_case: "Cambio",
+  topic: "Reclamo",
 }
 
 function ToDo({
@@ -202,7 +202,7 @@ function ToDo({
     groups.splice(at === -1 ? groups.length : at, 0, { when: "today", items: [] })
   }
   const [comparing, setComparing] = useState<string | null>(null)
-  const [answering, setAnswering] = useState<Extract<ToDoItem, { kind: "pregunta" }> | null>(null)
+  const [answering, setAnswering] = useState<Extract<ToDoItem, { kind: "question" }> | null>(null)
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <h2 id={id} className="text-lg font-bold">
@@ -253,15 +253,15 @@ function ToDo({
 
 function lineKey(item: ToDoItem): string {
   switch (item.kind) {
-    case "efectivo":
+    case "cash":
       return `efectivo-${item.courierId ?? "tienda"}`
-    case "misma":
+    case "same":
       return `misma-${item.a.id}-${item.b.id}`
-    case "reponer":
+    case "restock":
       return `reponer-${item.productId}-${item.variant}`
-    case "tema":
+    case "topic":
       return `tema-${item.topicId}`
-    case "pregunta":
+    case "question":
       return `pregunta-${item.ids[0]}`
     default:
       return `${item.kind}-${item.orderId}`
@@ -276,14 +276,14 @@ function ToDoLine({
 }: {
   item: ToDoItem
   onCompare: (customerId: string) => void
-  onAnswer: (item: Extract<ToDoItem, { kind: "pregunta" }>) => void
+  onAnswer: (item: Extract<ToDoItem, { kind: "question" }>) => void
 }) {
   const { store } = useStoreContext()
   const m = (cents: number) => money(cents, store.currency)
   let text: ReactNode
   let action: ReactNode
   switch (item.kind) {
-    case "efectivo":
+    case "cash":
       text = (
         <>
           <strong className="font-semibold">{fromWhom(item.courier)}</strong>:{" "}
@@ -305,7 +305,7 @@ function ToDoLine({
         </Button>
       )
       break
-    case "misma":
+    case "same":
       text = sameText(item)
       action = (
         <Button size="sm" variant="outline" onClick={() => onCompare(item.b.id)}>
@@ -313,7 +313,7 @@ function ToDoLine({
         </Button>
       )
       break
-    case "pregunta":
+    case "question":
       text = item.proposed ? (
         <>
           <strong className="font-semibold">«{item.question}»</strong> · {item.product}. Ventas
@@ -334,7 +334,7 @@ function ToDoLine({
         </Button>
       )
       break
-    case "reponer":
+    case "restock":
       text = (
         <>
           <strong className="font-semibold">
@@ -393,7 +393,7 @@ function AnswerQuestion({
   item,
   onClose,
 }: {
-  item: Extract<ToDoItem, { kind: "pregunta" }>
+  item: Extract<ToDoItem, { kind: "question" }>
   onClose: () => void
 }) {
   const { store } = useStoreContext()

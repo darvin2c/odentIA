@@ -39,73 +39,73 @@ export function ActionPanel({
   paymentId?: string
   /** Soltada en Despachos: «Pasar a…» ya lleno con adónde se soltó. */
   destination?: Destination
-  /** El cambio o la devolución de la acción (`?caso=`). */
+  /** El cambio o la devolución de la acción (`?case=`). */
   caseId?: string
-  /** El reclamo (`?tema=`). */
+  /** El reclamo (`?topic=`). */
   topicId?: string
-  /** El cargo del viaje que se perdona (`?cargo=`). */
+  /** El cargo del viaje que se perdona (`?charge=`). */
   chargeId?: string
 }) {
   const drawer = useInDrawer()
   switch (action) {
-    case "confirmar":
+    case "confirm":
       return <ConfirmPayment order={order} paymentId={paymentId} />
-    case "empacar":
+    case "pack":
       return <Pack order={order} />
-    case "repartidor":
+    case "courier":
       return (
         <DeliveryStepForm
           target={order}
-          step={order.toDo?.kind === "repartidor" ? "elegir" : "repartidor"}
+          step={order.toDo?.kind === "courier" ? "elegir" : "courier"}
           onClose={drawer.done}
         />
       )
-    case "pasar":
+    case "reschedule":
       return (
         <DeliveryStepForm
           target={order}
-          step="pasar"
+          step="reschedule"
           onClose={drawer.done}
           destination={destination}
           // Quedó en un feriado: el primer día que reparte, ya propuesto (del servidor).
-          proposedDay={order.toDo?.kind === "feriado" ? order.toDo.openDay : undefined}
+          proposedDay={order.toDo?.kind === "holiday" ? order.toDo.openDay : undefined}
         />
       )
-    case "salio":
-    case "envio":
-    case "entregado":
+    case "shipped":
+    case "shipping":
+    case "delivered":
     case "no_entregado":
-    case "avisar":
+    case "notify":
       return <DeliveryStepForm target={order} step={action} onClose={drawer.done} />
-    case "cambiar":
+    case "change":
       return <Change order={order} />
-    case "anular":
+    case "cancel":
       return <Cancel order={order} />
-    case "deshacer":
+    case "undo":
       return <Undo order={order} paymentId={paymentId} />
-    case "captura":
+    case "proof":
       return <Receipt order={order} />
     case "link":
       return <PaymentLink order={order} />
-    case "paga_con":
+    case "pays_with":
       return <PaysWith order={order} />
-    case "perdonar":
+    case "waive":
       return <WaiveCharge order={order} chargeId={chargeId} />
-    case "pedir_vuelta":
+    case "request_return":
       return <RequestCase order={order} />
-    case "aprobar":
-    case "decidir":
-    case "recibir":
-    case "revisar":
-    case "devolver":
+    case "approve":
+    case "decide":
+    case "receive":
+    case "review":
+    case "refund":
       return caseId ? (
         <CaseAction order={order} caseId={caseId} action={action} />
       ) : (
         <Gone text="Ese cambio o devolución ya no está. Cierra y vuelve a abrir el pedido." />
       )
-    case "devolucion":
+    case "money_refund":
       return <RefundOrder order={order} />
-    case "tema":
+    case "topic":
       return topicId ? (
         <TopicPanel topicId={topicId} />
       ) : (
@@ -321,7 +321,7 @@ function Undo({ order, paymentId }: { order: OrderDetail; paymentId?: string }) 
       title="Deshacer la confirmación"
       description={`${payment.methodName} · ${money(payment.amountCents, store.currency)}. ${
         only
-          ? "El pago vuelve a «Por confirmar» y el pedido espera su pago: lo que salió del stock vuelve hasta que se confirme otra vez."
+          ? "El pago vuelve a «Por confirmar» y el pedido espera su payment: lo que salió del stock vuelve hasta que se confirme otra vez."
           : "El pago vuelve a «Por confirmar» para revisarlo otra vez."
       }`}
       submitLabel="Deshacer la confirmación"
@@ -381,7 +381,7 @@ function Receipt({ order }: { order: OrderDetail }) {
       data.set("operation", value.operation.trim())
       const methodId = value.methodId || methods[0]?.id || ""
       if (methodId) data.set("methodId", methodId)
-      if (value.file) data.set("captura", await shrinkPhoto(value.file), "captura")
+      if (value.file) data.set("proof", await shrinkPhoto(value.file), "proof")
       const saved = await save.mutateAsync({
         path: "receipt",
         form: data,
@@ -393,7 +393,7 @@ function Receipt({ order }: { order: OrderDetail }) {
         .filter((p) => p.status === "to_confirm")
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
       if (store.permissions.includes("payments.confirm") && noted)
-        drawer.go("confirmar", { pago: noted.id })
+        drawer.go("confirm", { payment: noted.id })
       else drawer.done()
     },
   })
@@ -547,7 +547,7 @@ function RefundOrder({ order }: { order: OrderDetail }) {
   const drawer = useInDrawer()
   const over = order.balance.overCents
   // Sin elegir, el del pedido o el primero: el mismo que se anota.
-  const { methods, proposed: own, isPending } = usePaymentMethodsFor(order, "devolver")
+  const { methods, proposed: own, isPending } = usePaymentMethodsFor(order, "refund")
   const proposed = own?.id ?? ""
   const action = useDeliveryAction(order.id, drawer.done)
   const form = useAppForm({

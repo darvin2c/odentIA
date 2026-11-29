@@ -93,13 +93,13 @@ function BackToList() {
 }
 
 const ICONS: Partial<Record<OrderAction, typeof Ban>> = {
-  cambiar: PencilLine,
-  pasar: CalendarClock,
-  repartidor: Bike,
-  anular: Ban,
+  change: PencilLine,
+  reschedule: CalendarClock,
+  courier: Bike,
+  cancel: Ban,
   no_entregado: RotateCcw,
-  entregado: Check,
-  pedir_vuelta: Repeat,
+  delivered: Check,
+  request_return: Repeat,
 }
 
 function OrderView({ order }: { order: OrderDetail }) {
@@ -120,9 +120,9 @@ function OrderView({ order }: { order: OrderDetail }) {
       {order.state !== "cancelled" ? (
         <Balance
           order={order}
-          onUndo={(pago) => drawer.open(order.id, "deshacer", { pago })}
-          onWaive={(cargo) => drawer.open(order.id, "perdonar", { cargo })}
-          onRefund={() => drawer.open(order.id, "devolucion")}
+          onUndo={(payment) => drawer.open(order.id, "undo", { payment })}
+          onWaive={(charge) => drawer.open(order.id, "waive", { charge })}
+          onRefund={() => drawer.open(order.id, "money_refund")}
         />
       ) : null}
       <Delivery order={order} />

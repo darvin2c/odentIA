@@ -180,7 +180,7 @@ test("Lorena: con cuánto paga deja el vuelto y «Entregado» trae «Recibí» l
   ).toBeVisible()
   await noSideScroll(page)
   await shot(page, "puerta-lorena-vuelto-escritorio")
-  await page.goto(`${BASE}/orders?order=${orders.lorena.id}&hacer=entregado`)
+  await page.goto(`${BASE}/orders?order=${orders.lorena.id}&action=delivered`)
   await expect(drawer.getByLabel("Recibí (opcional)")).toHaveValue("300")
   await expect(drawer.getByText(/Su vuelto: S\/\s71/)).toBeVisible()
   await shot(page, "puerta-lorena-entregado-escritorio")
@@ -199,7 +199,7 @@ test("Melissa no quiso recibirlo: el viaje va a su saldo y «Perdonar el cargo»
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/orders?order=${orders.melissa.id}&hacer=no_entregado`)
+  await page.goto(`${BASE}/orders?order=${orders.melissa.id}&action=not_delivered`)
   const drawer = page.getByRole("dialog", { name: `Melissa Puerta · ${orders.melissa.number}` })
   await drawer.getByRole("radio", { name: "No quiso recibirlo" }).click()
   // Antes de confirmar: dónde queda el producto, el viaje y lo que dirá Sofi.

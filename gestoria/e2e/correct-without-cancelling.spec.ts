@@ -133,7 +133,7 @@ test("Andrea cambia a la 38 sin anular, pasa a mañana y se deshace su pago", as
 
   await page.setViewportSize(DESKTOP)
   // La captura y su confirmación, en el cajón del pedido.
-  await page.goto(`${BASE}/orders/${order.id}?hacer=captura`)
+  await page.goto(`${BASE}/orders/${order.id}?action=proof`)
   const sheet = surface(page, new RegExp(`^Andrea Castillo · ${order.number}$`))
   await expect(sheet).toBeVisible()
   await sheet.getByLabel("Monto").fill("139")
@@ -143,7 +143,7 @@ test("Andrea cambia a la 38 sin anular, pasa a mañana y se deshace su pago", as
   await expect(page.getByText("Pagado", { exact: true }).first()).toBeVisible()
 
   // «Cambiar el pedido»: el mismo pedido, con lo que ya tiene y sin cliente ni medio de pago.
-  await page.goto(`${BASE}/orders/${order.id}?hacer=cambiar`)
+  await page.goto(`${BASE}/orders/${order.id}?action=change`)
   const edit = surface(page, `Cambiar el pedido ${order.number}`)
   await expect(edit).toBeVisible()
   await expect(edit.getByText(/Andrea Castillo · paga con Plin/)).toBeVisible()
@@ -170,7 +170,7 @@ test("Andrea cambia a la 38 sin anular, pasa a mañana y se deshace su pago", as
 
   // A 390 px: «Pasar a…» mañana, sin anular nada; «Que Sofi le avise» viene marcada.
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/orders/${order.id}?hacer=pasar`)
+  await page.goto(`${BASE}/orders/${order.id}?action=reschedule`)
   await expect(
     sheet.getByRole("heading", { name: `Pasar a… · ${order.number} Andrea Castillo` }),
   ).toBeVisible()
@@ -221,7 +221,7 @@ test("Jorge no contestó: «No se entregó» lo pasa a mañana, con su motivo", 
   await call("POST", `/orders/${order.id}/shipped`, {})
 
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/orders/${order.id}?hacer=no_entregado`)
+  await page.goto(`${BASE}/orders/${order.id}?action=not_delivered`)
   const sheet = surface(page, new RegExp(`^Jorge Paredes · ${order.number}$`))
   await expect(
     sheet.getByRole("heading", { name: `No se entregó · ${order.number} Jorge Paredes` }),

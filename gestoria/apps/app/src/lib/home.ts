@@ -11,7 +11,7 @@ import type { DeliveryType } from "./store"
 
 export type ToDoItem =
   | {
-      kind: "pago"
+      kind: "payment"
       when: "now"
       orderId: string
       number: string
@@ -39,7 +39,7 @@ export type ToDoItem =
       deliverOn: string | null
     }
   | {
-      kind: "misma"
+      kind: "same"
       when: "today"
       reason: "telefono" | "nombre"
       a: { id: string; name: string }
@@ -47,7 +47,7 @@ export type ToDoItem =
       more: number
     }
   | {
-      kind: "efectivo"
+      kind: "cash"
       when: "today"
       courierId: string | null
       /** null: cobrado en la tienda, sin repartidor. */
@@ -60,7 +60,7 @@ export type ToDoItem =
   | { kind: "stock"; when: "today"; orderId: string; number: string; customer: string }
   /** Está «Preparando» y se sabe con quién sale: se empaca en el cajón del pedido. */
   | {
-      kind: "empacar"
+      kind: "pack"
       when: "today"
       orderId: string
       number: string
@@ -73,7 +73,7 @@ export type ToDoItem =
     }
   /** Empacado para la agencia: falta dejarlo ahí y anotar su número de envío. */
   | {
-      kind: "envio"
+      kind: "shipping"
       when: "today"
       orderId: string
       number: string
@@ -83,7 +83,7 @@ export type ToDoItem =
     }
   /** Sale hoy en reparto propio y gestorIA no encontró a nadie libre: lo elige una persona. */
   | {
-      kind: "repartidor"
+      kind: "courier"
       when: "today"
       orderId: string
       number: string
@@ -97,7 +97,7 @@ export type ToDoItem =
    * primero que reparte ya propuesto (`openDay`, del servidor).
    */
   | {
-      kind: "feriado"
+      kind: "holiday"
       when: "today"
       orderId: string
       number: string
@@ -111,7 +111,7 @@ export type ToDoItem =
    * revisar o devolver el dinero): abre el cajón del pedido entregado con el caso.
    */
   | {
-      kind: "vuelta"
+      kind: "return_case"
       when: "now"
       caseId: string
       /** El pedido entregado. */
@@ -134,7 +134,7 @@ export type ToDoItem =
     }
   /** Un reclamo que Sofi anotó como tema: lo mira una persona y lo cierra con lo que se resolvió. */
   | {
-      kind: "tema"
+      kind: "topic"
       when: "today"
       topicId: string
       orderId: string | null
@@ -150,7 +150,7 @@ export type ToDoItem =
    * («3 clientas»). Lo que Ventas propuso guardar, para quien cambia la ficha: «Revisar y guardar».
    */
   | {
-      kind: "pregunta"
+      kind: "question"
       when: "today"
       productId: string
       product: string
@@ -162,7 +162,7 @@ export type ToDoItem =
       proposed: { id: string; answer: string } | null
     }
   | {
-      kind: "reponer"
+      kind: "restock"
       when: "no_rush"
       productId: string
       product: string
@@ -256,14 +256,14 @@ export const HOME_KEY = (storeId: string) => ["inicio", storeId]
 export type OrderToDo = Extract<ToDoItem, { orderId: string }>
 
 /** Un reclamo de «Te toca»: abre su cajón, con el pedido si tiene. */
-export type TopicToDo = Extract<ToDoItem, { kind: "tema" }>
+export type TopicToDo = Extract<ToDoItem, { kind: "topic" }>
 
 /** Lo de «Te toca» que va en tarjeta y abre el cajón: lo de un pedido y los reclamos. */
 export type CardToDo = OrderToDo | TopicToDo
 
 /** Si una línea de «Te toca» va en tarjeta (abre el cajón) o en su línea (Caja, reponer…). */
 export const isCard = (item: ToDoItem): item is CardToDo =>
-  item.kind === "tema" || "orderId" in item
+  item.kind === "topic" || "orderId" in item
 
 /** «?from=home»: el apartado que se abrió desde los primeros pasos ofrece volver. */
 export const FROM_HOME = { from: "home" } as const
@@ -414,7 +414,7 @@ export function byWhen(items: ToDoItem[]): { when: ToDoItem["when"]; items: ToDo
 }
 
 /** La pregunta de «¿Es la misma clienta?», con lo que las parece iguales. */
-export function sameText(item: Extract<ToDoItem, { kind: "misma" }>): string {
+export function sameText(item: Extract<ToDoItem, { kind: "same" }>): string {
   const more =
     item.more > 0 ? ` Hay ${plural(item.more, "pareja más", "parejas más")} por mirar.` : ""
   return item.reason === "nombre" && item.a.name === item.b.name

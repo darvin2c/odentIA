@@ -412,15 +412,15 @@ export function CaseAction({
     )
   const done = () => setFinished(true)
   switch (toDo.kind) {
-    case "aprobar":
+    case "approve":
       return <Approve kase={kase} onDone={done} />
-    case "decidir":
+    case "decide":
       return <Decide kase={kase} onDone={done} />
-    case "recibir":
+    case "receive":
       return <Receive kase={kase} />
-    case "revisar":
+    case "review":
       return <Review kase={kase} />
-    case "devolver":
+    case "refund":
       return <Refund kase={kase} order={order} toDo={toDo} onDone={done} />
   }
 }
@@ -473,7 +473,7 @@ function Approve({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
   const pickupOn = useStore(form.store, (s) => s.values.pickupOn)
   const preview = useNoticePreview(
     { caso: kase.id },
-    { action: "aprobar", pickupOn: pickup ? pickupOn || null : null },
+    { action: "approve", pickupOn: pickup ? pickupOn || null : null },
   )
   const fault = kase.check?.fault && kase.photos.some((p) => p.kind === "fault")
   const approveLabel = kase.kind === "exchange" ? "Aprobar el cambio" : "Aprobar la devolución"
@@ -558,9 +558,9 @@ function Decide({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
   // El aviso no dice el motivo: con «Sí» basta saber si hay motivo; con «No», nada más.
   const ask: CaseNoticeAsk | null =
     decision === "si"
-      ? { action: "decidir", decision, note: noted ? "x" : "" }
+      ? { action: "decide", decision, note: noted ? "x" : "" }
       : decision === "no"
-        ? { action: "decidir", decision }
+        ? { action: "decide", decision }
         : null
   const preview = useNoticePreview({ caso: kase.id }, ask)
   const outside = kase.check?.outside?.text
@@ -672,7 +672,7 @@ function Receive({ kase }: { kase: ReturnCase }) {
     },
   })
   const surface = useFormSurface(form)
-  const preview = useNoticePreview({ caso: kase.id }, { action: "recibido" })
+  const preview = useNoticePreview({ caso: kase.id }, { action: "received" })
   return (
     <ActionForm
       {...surface}
@@ -801,7 +801,7 @@ function Review({ kase }: { kase: ReturnCase }) {
     },
   })
   const surface = useFormSurface(form, { fieldMap: reviewField })
-  const preview = useNoticePreview({ caso: kase.id }, { action: "revision" })
+  const preview = useNoticePreview({ caso: kase.id }, { action: "review" })
   const many = kase.returns.length > 1
   return (
     <ActionForm
@@ -898,7 +898,7 @@ function Refund({
 }: {
   kase: ReturnCase
   order: OrderDetail
-  toDo: Extract<CaseToDo, { kind: "devolver" }>
+  toDo: Extract<CaseToDo, { kind: "refund" }>
   onDone: () => void
 }) {
   const { store } = useStoreContext()
@@ -911,7 +911,7 @@ function Refund({
   const cents = refund?.cents ?? kase.check?.moneyCents ?? order.balance.overCents
   // «Pedirla otra vez» (en duda): no es «Ya salió».
   const again = useRef(false)
-  const { methods, proposed, isPending } = usePaymentMethodsFor(kase, "devolver")
+  const { methods, proposed, isPending } = usePaymentMethodsFor(kase, "refund")
   const form = useAppForm({
     defaultValues: { methodId: "", notify: true },
     validators: { onSubmit: z.object({ methodId: z.string(), notify: z.boolean() }) },
@@ -943,8 +943,8 @@ function Refund({
   const preview = useNoticePreview(
     { caso: kase.id },
     via === "medio"
-      ? { action: "devolver", via, methodId: chosen?.id ?? null }
-      : { action: "devolver", via },
+      ? { action: "refund", via, methodId: chosen?.id ?? null }
+      : { action: "refund", via },
   )
   const say =
     via === "medio"
@@ -1118,7 +1118,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
       void refreshOrderViews(queryClient, store.id, [order.id])
       toast.success(value.kind === "exchange" ? "Cambio pedido." : "Devolución pedida.")
       const next = kase.toDo
-      if (next?.kind === "aprobar" || next?.kind === "decidir")
+      if (next?.kind === "approve" || next?.kind === "decide")
         drawer.go(next.kind, { case: kase.id })
       else drawer.done()
     },

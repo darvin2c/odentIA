@@ -140,7 +140,7 @@ export async function closeTopic(
 
 /** «Te toca»: los reclamos abiertos, para quien atiende. */
 export interface TopicToDo {
-  kind: "tema"
+  kind: "topic"
   when: "today"
   topicId: string
   orderId: string | null
@@ -197,7 +197,7 @@ export async function topicsToDoIn(
   return rows.map((r) => {
     const product = r.orderId ? productOf.get(r.orderId) : undefined
     return {
-      kind: "tema" as const,
+      kind: "topic" as const,
       when: "today" as const,
       topicId: r.id,
       orderId: r.orderId,

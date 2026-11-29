@@ -22,7 +22,7 @@ import { NOTICE_HELP, NOTICE_LABEL, NoticeText } from "./notice"
  * «Kevin no viene hoy» (lienzo de Despachos, decisión 20; tablero 09): gestorIA reparte sus
  * entregas de hoy (a otro que tiene lugar lo que cabe, lo demás al día siguiente que reparte, en
  * la misma franja) y lo muestra; nada se mueve hasta que una persona confirma «Hacerlo así». Lo
- * abren el ⋯ de «Por repartidor» y el ⋯ del cajón de una de sus entregas, con `?noviene=<id>`.
+ * abren el ⋯ de «Por repartidor» y el ⋯ del cajón de una de sus entregas, con `?not_coming=<id>`.
  * Cada entrega se mueve con «Pasar a…», la misma operación del pedido, y «Que Sofi le avise» viene
  * marcada para las que cambian de día, con su texto a la vista.
  */
@@ -47,13 +47,13 @@ interface Plan {
 /** Lo monta la tienda una vez: se abre con la dirección, desde Despachos o desde el cajón. */
 export function NoShowHost() {
   const list = useListSearch()
-  const courierId = list.get("noviene")
+  const courierId = list.get("not_coming")
   if (!courierId) return null
   return (
     <NoShowDrawer
       key={courierId}
       courierId={courierId}
-      onClose={() => list.setParam("noviene", undefined, { replace: true })}
+      onClose={() => list.setParam("not_coming", undefined, { replace: true })}
     />
   )
 }

@@ -67,9 +67,9 @@ const CONFIG_KEY = (storeId: string) => ["configuracion", storeId]
 
 type Part = "habla" | "ofrece" | "persona" | "sabe" | "aprendio"
 
-/** «?parte=aprendio» abre «Lo que aprendió»: Reportes lleva ahí lo que gestorIA propone. */
-export function sofiSearch(search: Record<string, unknown>): { parte?: "aprendio" } {
-  return search.parte === "aprendio" ? { parte: "aprendio" } : {}
+/** «?part=learned» abre «Lo que aprendió»: Reportes lleva ahí lo que gestorIA propone. */
+export function sofiSearch(search: Record<string, unknown>): { part?: "learned" } {
+  return search.part === "learned" ? { part: "learned" } : {}
 }
 
 /** Lo que espera en «Lo que aprendió», en una línea. */
@@ -133,8 +133,8 @@ function SofiContent() {
     queryKey: KNOWS_KEY(store.id),
     queryFn: () => api<KnowledgeView>(`/api/stores/${store.id}/sofi/knowledge`),
   })
-  const search = useSearch({ strict: false }) as { parte?: string }
-  const [part, setPart] = useState<Part>(search.parte === "aprendio" ? "aprendio" : "habla")
+  const search = useSearch({ strict: false }) as { part?: string }
+  const [part, setPart] = useState<Part>(search.part === "learned" ? "aprendio" : "habla")
   const questions = knows.data?.gaps.length ?? 0
   const fits = knows.data?.fits.length ?? 0
   const toAnswer = questions + fits

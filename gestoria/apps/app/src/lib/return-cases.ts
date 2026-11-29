@@ -16,7 +16,7 @@ export type CaseMotive = "too_small" | "too_big" | "fault" | "unwanted" | "other
 export type CaseWay = "pickup" | "store" | "agency"
 export type CaseOutcome = "sellable" | "damaged" | "warranty"
 /** Lo que le toca a una persona en un caso: el nombre de su acción en el cajón del pedido. */
-export type CaseStep = "aprobar" | "decidir" | "recibir" | "revisar" | "devolver"
+export type CaseStep = "approve" | "decide" | "receive" | "review" | "refund"
 
 /** La evaluación con la política (`checkPolicy`): la de hoy mientras espera, lo acordado después. */
 export interface CaseCheck {
@@ -53,11 +53,11 @@ export interface CasePathItem {
 }
 
 export type CaseToDo =
-  | { kind: "aprobar"; label: string }
-  | { kind: "decidir"; label: string }
-  | { kind: "recibir"; label: string }
-  | { kind: "revisar"; label: string }
-  | { kind: "devolver"; label: string; viaPasarela: boolean }
+  | { kind: "approve"; label: string }
+  | { kind: "decide"; label: string }
+  | { kind: "receive"; label: string }
+  | { kind: "review"; label: string }
+  | { kind: "refund"; label: string; viaPasarela: boolean }
 
 export interface ReturnCase {
   id: string
@@ -179,8 +179,8 @@ export interface Topic {
   }[]
 }
 
-export const CASE_KEY = (storeId: string, caseId: string) => ["vuelta", storeId, caseId]
-export const TOPIC_KEY = (storeId: string, topicId: string) => ["tema", storeId, topicId]
+export const CASE_KEY = (storeId: string, caseId: string) => ["return_case", storeId, caseId]
+export const TOPIC_KEY = (storeId: string, topicId: string) => ["topic", storeId, topicId]
 
 const option = <T extends string>(value: T, label: string) => ({ value, label })
 

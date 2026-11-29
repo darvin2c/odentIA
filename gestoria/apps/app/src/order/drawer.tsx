@@ -50,38 +50,47 @@ import { TopicPanel, useTopic } from "./topic"
  * misma de Despachos y de Sofi): el cajón no repite reglas ni recalcula el saldo.
  *
  * - Se abre desde cualquier pantalla de la tienda con `useOrderDrawer().open(id, acción?)`, que
- *   lo deja en la dirección (`?order=…&hacer=…`): «Atrás» lo cierra y al cerrarlo se vuelve a
+ *   lo deja en la dirección (`?order=…&action=…`): «Atrás» lo cierra y al cerrarlo se vuelve a
  *   lo que había debajo (la lista de «Te toca», con la siguiente). Ir a otra pantalla lo cierra.
  * - En escritorio, dos columnas (`DetailSplit`): a la izquierda el pedido; a la derecha lo que
  *   toca, con su imagen grande y sus botones. En el celular, primero la acción y los botones
  *   fijos abajo (el pie del cajón).
  * - Una acción nueva se suma en `ORDER_ACTIONS` (`lib/my-turn.ts`), en `ActionPanel`
  *   (`acciones.tsx`) y, si es una corrección a mano, en `correctionsOf`.
- * - Un cambio o una devolución va con su caso (`?case=`), y un reclamo con su tema (`?tema=`); un
+ * - Un cambio o una devolución va con su caso (`?case=`), y un reclamo con su tema (`?topic=`); un
  *   reclamo sin pedido abre el cajón solo con el tema.
  */
 
-const KEYS = ["order", "hacer", "pago", "luego", "case", "tema", "cargo", "destino"] as const
+const KEYS = [
+  "order",
+  "action",
+  "payment",
+  "then",
+  "case",
+  "topic",
+  "charge",
+  "destination",
+] as const
 
 export interface OrderDrawerSearch {
   order?: string
-  hacer?: OrderAction
-  pago?: string
+  action?: OrderAction
+  payment?: string
   /** Lo que se vuelve a abrir al terminar (confirmar un pago desde «Entregado»). */
-  luego?: OrderAction
+  then?: OrderAction
   /** El cambio o la devolución de la acción (aprobar, decidir, «Ya llegó», revisar, devolver). */
   case?: string
   /** El reclamo. */
-  tema?: string
+  topic?: string
   /** El cargo del viaje que se perdona (el de su renglón en el saldo). */
-  cargo?: string
+  charge?: string
   /**
    * Adónde se soltó la entrega en Despachos: «Pasar a…» ya lleno (`día~franja~repartidor`, lo que
    * no se dice queda como está; `parseDestination`).
    */
-  destino?: string
+  destination?: string
   /** «Kevin no viene hoy»: el repartidor cuyo reparto propone gestorIA (`order/not-coming.tsx`). */
-  noviene?: string
+  not_coming?: string
 }
 
 /** Adónde se soltó una entrega: el día, la franja («sin»: sin franja) y el repartidor («sin»). */
@@ -122,31 +131,34 @@ export function parseDestination(text: string | undefined): Destination | undefi
 /** Lo que el cajón lee de la dirección (`validateSearch` de la tienda). */
 export function orderDrawerSearch(search: Record<string, unknown>): OrderDrawerSearch {
   const text = (value: unknown) => (typeof value === "string" && value ? value : undefined)
-  const hacer = text(search.hacer)
+  const action = text(search.action)
   return {
     ...(text(search.order) ? { order: text(search.order) } : {}),
-    ...(hacer && ORDER_ACTIONS.includes(hacer as OrderAction)
-      ? { hacer: hacer as OrderAction }
+    ...(action && ORDER_ACTIONS.includes(action as OrderAction)
+      ? { action: action as OrderAction }
       : {}),
-    ...(text(search.pago) ? { pago: text(search.pago) } : {}),
-    ...(ORDER_ACTIONS.includes(text(search.luego) as OrderAction)
-      ? { luego: text(search.luego) as OrderAction }
+    ...(text(search.payment) ? { payment: text(search.payment) } : {}),
+    ...(ORDER_ACTIONS.includes(text(search.then) as OrderAction)
+      ? { then: text(search.then) as OrderAction }
       : {}),
     ...(text(search.case) ? { case: text(search.case) } : {}),
-    ...(text(search.tema) ? { tema: text(search.tema) } : {}),
-    ...(text(search.cargo) ? { cargo: text(search.cargo) } : {}),
-    ...(text(search.destino) ? { destino: text(search.destino) } : {}),
-    ...(text(search.noviene) ? { noviene: text(search.noviene) } : {}),
+    ...(text(search.topic) ? { topic: text(search.topic) } : {}),
+    ...(text(search.charge) ? { charge: text(search.charge) } : {}),
+    ...(text(search.destination) ? { destination: text(search.destination) } : {}),
+    ...(text(search.not_coming) ? { not_coming: text(search.not_coming) } : {}),
   }
 }
 
-type Extra = Pick<OrderDrawerSearch, "pago" | "luego" | "case" | "tema" | "cargo" | "destino">
+type Extra = Pick<
+  OrderDrawerSearch,
+  "payment" | "then" | "case" | "topic" | "charge" | "destination"
+>
 
 /** Lo que una línea de «Te toca» abre además de su pedido: su pago, su caso o su reclamo. */
 export function extraOf(item: CardToDo | null): Extra {
-  if (item?.kind === "pago") return { pago: item.paymentId }
-  if (item?.kind === "vuelta") return { case: item.caseId }
-  if (item?.kind === "tema") return { tema: item.topicId }
+  if (item?.kind === "payment") return { payment: item.paymentId }
+  if (item?.kind === "return_case") return { case: item.caseId }
+  if (item?.kind === "topic") return { topic: item.topicId }
   return {}
 }
 
@@ -209,7 +221,7 @@ export function useOrderDrawer() {
     const already =
       typeof (router.state.location.search as Record<string, unknown>).order === "string"
     if (!already) openedHere = true
-    go({ order: orderId, ...(action ? { hacer: action } : {}), ...extra }, already)
+    go({ order: orderId, ...(action ? { action: action } : {}), ...extra }, already)
   }
   return {
     open,
@@ -219,18 +231,18 @@ export function useOrderDrawer() {
      */
     openItem: (item: CardToDo, action: OrderAction | undefined) => {
       if (item.orderId) open(item.orderId, action, extraOf(item))
-      else if (item.kind === "tema") {
+      else if (item.kind === "topic") {
         openedHere = true
-        go({ tema: item.topicId }, false)
+        go({ topic: item.topicId }, false)
       }
     },
     /** Otra acción del mismo pedido (del ⋯, «Deshacer» un pago): sin otro paso en el historial. */
     switchTo: (orderId: string, action: OrderAction | undefined, extra: Extra = {}) =>
-      go({ order: orderId, ...(action ? { hacer: action } : {}), ...extra }, true),
+      go({ order: orderId, ...(action ? { action: action } : {}), ...extra }, true),
     /** «Kevin no viene hoy»: cierra el cajón y abre lo que propone gestorIA, en su lugar. */
     noShow: (courierId: string) => {
       openedHere = false
-      go({ noviene: courierId }, true)
+      go({ not_coming: courierId }, true)
     },
     /**
      * Cerrar: si se abrió aquí, «Atrás» (el paso que agregó abrirlo), así el historial no se llena
@@ -261,14 +273,14 @@ export function useOrder(orderId: string, options: { enabled?: boolean } = {}) {
 /** El cajón de la tienda: lo monta el armazón una vez y se abre con la dirección. */
 export function OrderDrawerHost() {
   const search = orderDrawerSearch(useSearch({ strict: false }) as Record<string, unknown>)
-  // En la página de un pedido, «?hacer=…» basta: es el de la página.
+  // En la página de un pedido, «?action=…» basta: es el de la página.
   const { orderId: page } = useParams({ strict: false }) as { orderId?: string }
   const drawer = useOrderDrawer()
   const docked = useBeside()
-  const orderId = search.order ?? (search.hacer ? page : undefined)
+  const orderId = search.order ?? (search.action ? page : undefined)
   if (!orderId)
-    return search.tema ? (
-      <TopicDrawer key={search.tema} topicId={search.tema} onClose={drawer.close} />
+    return search.topic ? (
+      <TopicDrawer key={search.topic} topicId={search.topic} onClose={drawer.close} />
     ) : null
   return (
     <OrderDrawer
@@ -276,13 +288,13 @@ export function OrderDrawerHost() {
       // cargar Despachos con un pedido abierto, o al pasar de la semana al día), se abre de nuevo.
       key={`${orderId}-${docked ? "lado" : "encima"}`}
       orderId={orderId}
-      action={search.hacer}
-      paymentId={search.pago}
+      action={search.action}
+      paymentId={search.payment}
       caseId={search.case}
-      topicId={search.tema}
-      chargeId={search.cargo}
-      then={search.luego}
-      destination={parseDestination(search.destino)}
+      topicId={search.topic}
+      chargeId={search.charge}
+      then={search.then}
+      destination={parseDestination(search.destination)}
       beside={docked}
       onClose={drawer.close}
     />
@@ -318,10 +330,10 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
   const parcel = order.deliveryType === "ParcelService"
   const deliveries = can("deliveries")
   const exchange = order.exchangeOf !== null
-  add("cambiar", "Cambiar el pedido", notShipped && !exchange && can("sales.handle"))
+  add("change", "Cambiar el pedido", notShipped && !exchange && can("sales.handle"))
   // Entregado no se corrige: se pide un cambio o una devolución, con la política de la tienda.
   add(
-    "pedir_vuelta",
+    "request_return",
     "Pedir un cambio o devolución",
     order.state === "delivered" &&
       !exchange &&
@@ -329,29 +341,29 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
       order.returnable.length > 0 &&
       can("sales.handle"),
   )
-  add("pasar", "Pasar a…", notShipped && deliveries)
+  add("reschedule", "Pasar a…", notShipped && deliveries)
   add(
-    "repartidor",
+    "courier",
     order.courierName ? "Cambiar repartidor" : "Elegir repartidor",
     going && !pickup && !parcel && deliveries,
   )
-  add("empacar", "Empacar", order.state === "to_ship" && !order.packedAt && deliveries)
+  add("pack", "Empacar", order.state === "to_ship" && !order.packedAt && deliveries)
   add(
-    "salio",
+    "shipped",
     parcel ? `Anotar el N.º de ${order.agency ?? "la agencia"}` : "Salió",
     order.state === "to_ship" && !pickup && deliveries,
   )
-  add("envio", "Agencia y N.º de envío", order.state === "on_the_way" && parcel && deliveries)
+  add("shipping", "Agencia y N.º de envío", order.state === "on_the_way" && parcel && deliveries)
   add(
-    "entregado",
+    "delivered",
     order.balance.dueCents > 0 ? "Cobrar y entregar" : "Marcar entregado",
     going && deliveries,
   )
   add("no_entregado", "No se entregó", order.state === "on_the_way" && deliveries)
-  add("avisar", "Avisarle desde tu WhatsApp", going && deliveries)
+  add("notify", "Avisarle desde tu WhatsApp", going && deliveries)
   add("link", "Crear link de pago", order.state === "to_pay" && order.linkConnected)
   add(
-    "captura",
+    "proof",
     order.payments.length > 0 ? "Anotar otro pago" : "Anotar una captura",
     order.state !== "cancelled" &&
       order.state !== "delivered" &&
@@ -360,7 +372,7 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
   )
   // Un pedido con dinero devuelto ya no se anula; uno con un pago, solo quien confirma pagos.
   add(
-    "anular",
+    "cancel",
     "Anular…",
     !["delivered", "cancelled"].includes(order.state) &&
       order.refunds.length === 0 &&
@@ -636,7 +648,7 @@ export function OrderDrawer({
   if (order && openedWith.current === null)
     openedWith.current = {
       action: task?.action ?? undefined,
-      topic: order.toDo?.kind === "tema" ? order.toDo.topicId : undefined,
+      topic: order.toDo?.kind === "topic" ? order.toDo.topicId : undefined,
     }
   const main = task?.action ?? openedWith.current?.action
   const action = asked ?? main
@@ -646,7 +658,7 @@ export function OrderDrawer({
   // El caso de la acción: el de la dirección, el de lo que toca o el que sigue abierto.
   const caseId =
     askedCase ??
-    (order?.toDo?.kind === "vuelta" ? order.toDo.caseId : undefined) ??
+    (order?.toDo?.kind === "return_case" ? order.toDo.caseId : undefined) ??
     order?.cases.find((c) => caseOpen(c.state))?.id
   const corrections = order ? correctionsOf(order, can) : []
   const context: DrawerContext = {
@@ -668,7 +680,7 @@ export function OrderDrawer({
   const returned = delivered ? order?.cases[0] : undefined
   const description = !order
     ? undefined
-    : delivered && action === "tema"
+    : delivered && action === "topic"
       ? `Reclamo de un pedido entregado · ${m(order.totalCents)}`
       : returned
         ? `${returned.kind === "exchange" ? "Cambio" : "Devolución"} de un pedido entregado · ${m(order.totalCents)}`
@@ -695,7 +707,7 @@ export function OrderDrawer({
   const following = caseId ?? order?.cases[0]?.id
   // Lo que le toca a quien mira se dice siempre, aunque se haya abierto otra acción (del ⋯). Al
   // soltar una entrega, lo que toca es pasarla a donde se soltó.
-  const dropped = Boolean(destination) && action === "pasar"
+  const dropped = Boolean(destination) && action === "reschedule"
   const person = Boolean(task) || dropped
 
   const aside = order ? (
@@ -720,24 +732,24 @@ export function OrderDrawer({
         }
       />
       {/* Lo que vuelve a la tienda dice primero qué pasó, antes de elegir su día. */}
-      {action === "pasar" && isBack(order) ? <DoorBlock order={order} /> : null}
+      {action === "reschedule" && isBack(order) ? <DoorBlock order={order} /> : null}
       {action ? (
         <ActionPanel
           // Soltarla otra vez en otro lado vuelve a llenar «Pasar a…» con lo nuevo.
-          key={`${action}-${paymentId ?? ""}-${caseId ?? ""}-${topic ?? ""}-${action === "pasar" && destination ? JSON.stringify(destination) : ""}`}
+          key={`${action}-${paymentId ?? ""}-${caseId ?? ""}-${topic ?? ""}-${action === "reschedule" && destination ? JSON.stringify(destination) : ""}`}
           order={order}
           action={action}
           paymentId={paymentId}
           caseId={caseId}
           topicId={topic}
           chargeId={chargeId}
-          destination={action === "pasar" ? destination : undefined}
+          destination={action === "reschedule" ? destination : undefined}
         />
       ) : following ? (
         <CaseFollowOf caseId={following} order={order} />
       ) : null}
       {/* Lo de la puerta (el pago al recibir, o qué pasó si no se entregó), con lo que toca. */}
-      {!action || action === "empacar" ? (
+      {!action || action === "pack" ? (
         <>
           <PickupBlock order={order} />
           <DoorBlock order={order} />
@@ -798,9 +810,9 @@ function OrderSide({ order }: { order: OrderDetail }) {
       {order.state !== "cancelled" ? (
         <Balance
           order={order}
-          onUndo={(pago) => drawer.go("deshacer", { pago })}
-          onWaive={(cargo) => drawer.go("perdonar", { cargo })}
-          onRefund={() => drawer.go("devolucion")}
+          onUndo={(payment) => drawer.go("undo", { payment })}
+          onWaive={(charge) => drawer.go("waive", { charge })}
+          onRefund={() => drawer.go("money_refund")}
         />
       ) : null}
       <Delivery order={order} />

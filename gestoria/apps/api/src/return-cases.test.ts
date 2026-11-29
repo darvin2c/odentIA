@@ -294,7 +294,7 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
       state: "requested",
       stage: "Cambio por aprobar",
       check: { inside: true, dueCents: 0, moneyCents: 0, shippingPayer: "store" },
-      toDo: { kind: "aprobar" },
+      toDo: { kind: "approve" },
       approver: "persona",
     })
     expect(kase.sofi).toContain("Una persona del equipo lo confirma")
@@ -309,7 +309,7 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
     const home = await call("lucia", "GET", `${base}/home`)
     expect(
       home.json.toDo.some(
-        (r: Json) => r.kind === "vuelta" && r.caseId === kase.id && r.step === "aprobar",
+        (r: Json) => r.kind === "return_case" && r.caseId === kase.id && r.step === "approve",
       ),
     ).toBe(true)
 
@@ -436,7 +436,7 @@ describe("fuera de la política", () => {
     // No se aprueba sin excepción; lo pidió una persona, así que le toca decidirlo (lo de Sofi espera
     // a que la clienta insista).
     expect((await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})).status).toBe(409)
-    expect(kase.toDo).toMatchObject({ kind: "decidir" })
+    expect(kase.toDo).toMatchObject({ kind: "decide" })
     const noReason = await call("lucia", "POST", `${base}/returns/${kase.id}/decide`, {
       decision: "yes",
       note: "",
@@ -677,7 +677,7 @@ describe("el saldo a favor (dinero)", () => {
     expect(kase.check).toMatchObject({ moneyCents: 3000, money: "store_credit", moneyChoice: true })
     const approved = (await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})).json
       .case as Json
-    expect(approved.toDo).toMatchObject({ kind: "recibir" })
+    expect(approved.toDo).toMatchObject({ kind: "receive" })
     await call("lucia", "POST", `${base}/returns/${kase.id}/received`, { note: "Con su caja" })
     const reviewed = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
       lines: [{ variantId: ids.z37, outcome: "sellable" }],
@@ -812,7 +812,7 @@ describe("devolver el dinero (dinero)", () => {
     await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
       lines: [{ variantId: ids.z38, outcome: "sellable" }],
     })
-    expect((await caseOf(kase.id)).toDo).toMatchObject({ kind: "devolver", label: "Ya lo devolví" })
+    expect((await caseOf(kase.id)).toDo).toMatchObject({ kind: "refund", label: "Ya lo devolví" })
     const before = (await call("rosa", "GET", `${base}/reports`)).json.sold.refundedCents as number
     const done = await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, {
       via: "original_method",
@@ -932,7 +932,7 @@ describe("devolver el dinero (dinero)", () => {
       .onConflictDoNothing()
     const renata = await paidByLink("Renata Flores", "pay-renata")
     expect((await caseOf(renata)).toDo).toMatchObject({
-      kind: "devolver",
+      kind: "refund",
       label: "Aprobar la devolución",
     })
     // Se cortó: no se sabe si la hizo. Queda en duda, sin anotar nada y sin volver a pedirla sola.
@@ -945,7 +945,7 @@ describe("devolver el dinero (dinero)", () => {
       state: "reviewed",
       refund: { attempt: "in_doubt", cents: 12900 },
       // Sigue siendo de quien devuelve: «Ya salió» o pedirla otra vez.
-      toDo: { kind: "devolver" },
+      toDo: { kind: "refund" },
     })
     expect(gateway.refunds).toHaveLength(1)
     // En el libro del dinero está en curso: ya no falta devolverlo, y tampoco se devolvió.
@@ -1067,7 +1067,7 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
     const ok = (await call("lucia", "POST", `${base}/returns/${other.id}/approve`, {})).json
       .case as Json
     await call("lucia", "POST", `${base}/orders/${ok.exchange.id}/delivered`, {})
-    expect(await caseOf(other.id)).toMatchObject({ state: "approved", toDo: { kind: "recibir" } })
+    expect(await caseOf(other.id)).toMatchObject({ state: "approved", toDo: { kind: "receive" } })
   })
 
   it("anular el pedido del cambio deja el caso «No se hizo» y lo que iba a volver puede volver en otro; si ya volvió, no se anula", async () => {
@@ -1131,7 +1131,7 @@ describe("antes de confirmar: lo que dice la política y el aviso", () => {
     expect(kase.paymentName).toBe("Efectivo")
     expect(kase.returns[0]).toHaveProperty("photoId")
     const notice = await call("lucia", "POST", `${base}/returns/${kase.id}/notice-preview`, {
-      action: "aprobar",
+      action: "approve",
     })
     expect(notice.json.text).toContain("tu cambio está aprobado")
     const before = ((await orderOf(original.id)).events as Json[]).filter(
@@ -1262,7 +1262,7 @@ describe("un reclamo que pasa Sofi", () => {
     expect(home.json.toDo).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          kind: "tema",
+          kind: "topic",
           topicId: topic!.id,
           orderId: original.id,
           reason: "La caja llegó rota",

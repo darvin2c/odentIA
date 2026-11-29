@@ -427,9 +427,7 @@ export function OrdersPage() {
         onClick: () => setSearch({ my_turn: "yes" }),
       }
     : undefined
-  const subtitle = views
-    ? `${views.open} abiertos · ${count("day", "today") ?? 0} salen hoy`
-    : null
+  const subtitle = views ? `${views.open} abiertos · ${count("day", "today") ?? 0} salen hoy` : null
   // La política de cambios y devoluciones, para quien la puede cambiar (Configuración › Vender).
   const policy = sectionById("politica")
 
@@ -611,7 +609,7 @@ export function ToDoCards({
   return (
     <ul className={cn("grid gap-3", className)}>
       {items.map((item) =>
-        item.kind === "tema" ? (
+        item.kind === "topic" ? (
           <TopicCard
             key={`tema-${item.topicId}`}
             item={item}
@@ -620,7 +618,7 @@ export function ToDoCards({
           />
         ) : (
           <ToDoCard
-            key={`${item.kind}-${item.orderId}-${item.kind === "pago" ? item.paymentId : item.kind === "vuelta" ? item.caseId : ""}`}
+            key={`${item.kind}-${item.orderId}-${item.kind === "payment" ? item.paymentId : item.kind === "return_case" ? item.caseId : ""}`}
             item={item}
             task={taskOf(item, m, today)}
             today={today}
@@ -651,7 +649,8 @@ function ToDoCard({
   const order = useOrder(item.orderId).data
   const m = (cents: number) => money(cents, store.currency)
   // Un cambio o una devolución dice cómo va su caso; la foto es la de lo que vuelve.
-  const kase = item.kind === "vuelta" ? order?.cases.find((c) => c.id === item.caseId) : undefined
+  const kase =
+    item.kind === "return_case" ? order?.cases.find((c) => c.id === item.caseId) : undefined
   return (
     <TaskCard
       title={item.customer}
@@ -659,7 +658,7 @@ function ToDoCard({
       media={
         <Photo
           storeId={store.id}
-          photoId={item.kind === "vuelta" ? item.photoId : (order?.lines[0]?.photoId ?? null)}
+          photoId={item.kind === "return_case" ? item.photoId : (order?.lines[0]?.photoId ?? null)}
           alt=""
           className="size-12"
         />
@@ -1046,7 +1045,7 @@ export function NewOrderSheet({
   })
   // Al cambiar: cómo quedaría, con la misma operación que al guardar (no guarda nada).
   const preview = useQuery({
-    queryKey: ["cambiar", store.id, editing?.id, debounced],
+    queryKey: ["change", store.id, editing?.id, debounced],
     queryFn: () =>
       api<ChangePreview>(`/api/stores/${store.id}/orders/${editing?.id}/change/quote`, {
         method: "POST",

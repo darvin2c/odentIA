@@ -81,7 +81,7 @@ const andrea: ReturnCase = {
   receivedNote: null,
   photos: [],
   path: [],
-  toDo: { kind: "aprobar", label: "Aprobar" },
+  toDo: { kind: "approve", label: "Aprobar" },
   currency: "PEN",
   approver: "persona",
   policy: [],
