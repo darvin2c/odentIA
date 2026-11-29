@@ -20,6 +20,7 @@ import { eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
+import { memoryBuckets } from "./archivos.js"
 import { checkReceipts, type ReceiptRead, type ReceiptReader } from "./captura.js"
 import { dayIn } from "./hora.js"
 import { mercadoPago } from "./link-de-pago.js"
@@ -46,6 +47,7 @@ const KEYS_TEST = "APP_USR-5555555555-112233-clavedeprueba0rosa-4512"
 const KEYS_REAL = "APP_USR-6666666666-445566-clavedeproduccion-0077"
 
 let db: TestDb
+const buckets = memoryBuckets()
 let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"]
 let app: ReturnType<typeof createApp>
 let linkDeps: LinkDeps
@@ -232,6 +234,7 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys: accountKeys },
     webURL: WEB,
     link: linkDeps,
+    attachments: buckets.attachments,
   })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb
@@ -2097,7 +2100,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     reading = { isPayment: true, amountCents: 13900, paidOn: today(), recipient: "Rosa Qui*" }
     const { id, paymentId } = await annotate(13900)
     expect((await detail(id)).payments[0].check).toEqual({ state: "revisando" })
-    await checkReceipts(db.ownerDb, reader)
+    await checkReceipts(db.ownerDb, reader, { files: buckets.attachments })
     expect(seen.at(-1)).toMatchObject({ type: "image/png" })
     const payment = (await detail(id)).payments[0]
     expect(payment.check).toEqual({
@@ -2114,14 +2117,14 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     expect(event.detail.avisoCaptura).toBeUndefined()
     // Una sola lectura por pago: otra vuelta no la vuelve a leer.
     const before = seen.length
-    await checkReceipts(db.ownerDb, reader)
+    await checkReceipts(db.ownerDb, reader, { files: buckets.attachments })
     expect(seen.length).toBe(before)
   })
 
   it("C5: el monto mal tecleado se ve distinto y se corrige sin «No coincide» ni aviso a la clienta", async () => {
     reading = { isPayment: true, amountCents: 13900, paidOn: today(), recipient: null }
     const { id, paymentId } = await annotate(12900)
-    await checkReceipts(db.ownerDb, reader)
+    await checkReceipts(db.ownerDb, reader, { files: buckets.attachments })
     expect((await detail(id)).payments[0].check).toEqual({
       state: "leida",
       differences: ["monto"],
@@ -2166,7 +2169,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
   it("C6: a otro nombre, o algo que no es un pago, se dice; confirmar así deja la constancia", async () => {
     reading = { isPayment: false, amountCents: null, paidOn: null, recipient: "Juan Pérez" }
     const { id, paymentId } = await annotate(13900)
-    await checkReceipts(db.ownerDb, reader)
+    await checkReceipts(db.ownerDb, reader, { files: buckets.attachments })
     expect((await detail(id)).payments[0].check).toEqual({
       state: "leida",
       differences: ["no_es_pago", "titular"],
@@ -2182,12 +2185,15 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
   it("C8: si el modelo falla se reintenta y después queda «no se pudo revisar»; sin modelo, de una", async () => {
     reading = new Error("el proveedor respondió 503")
     const { id } = await annotate(13900)
-    await checkReceipts(db.ownerDb, reader)
+    await checkReceipts(db.ownerDb, reader, { files: buckets.attachments })
     expect((await detail(id)).payments[0].check).toEqual({ state: "revisando" })
-    await checkReceipts(db.ownerDb, reader, new Date(Date.now() + 11 * 60_000))
+    await checkReceipts(db.ownerDb, reader, {
+      files: buckets.attachments,
+      now: new Date(Date.now() + 11 * 60_000),
+    })
     expect((await detail(id)).payments[0].check).toEqual({ state: "no_se_pudo" })
     const other = await annotate(13900)
-    await checkReceipts(db.ownerDb, null)
+    await checkReceipts(db.ownerDb, null, { files: buckets.attachments })
     expect((await detail(other.id)).payments[0].check).toEqual({ state: "no_se_pudo" })
   })
 
@@ -2200,14 +2206,14 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
       recipient: null,
     }
     const fresh = await annotate(13900)
-    await checkReceipts(db.ownerDb, reader)
+    await checkReceipts(db.ownerDb, reader, { files: buckets.attachments })
     expect((await detail(fresh.id)).payments[0].check.differences).toEqual([])
     reading = {
       ...reading,
       paidOn: dayIn("America/Lima", new Date(Date.now() - 7 * 86_400_000)),
     }
     const old = await annotate(13900)
-    await checkReceipts(db.ownerDb, reader)
+    await checkReceipts(db.ownerDb, reader, { files: buckets.attachments })
     expect((await detail(old.id)).payments[0].check.differences).toEqual(["fecha"])
   })
 
@@ -2239,7 +2245,10 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     reading = { isPayment: true, amountCents: 13900, paidOn: null, recipient: null }
     const { id } = await annotate(13900)
     const before = seen.length
-    await checkReceipts(db.ownerDb, reader, new Date(Date.now() + 8 * 86_400_000))
+    await checkReceipts(db.ownerDb, reader, {
+      files: buckets.attachments,
+      now: new Date(Date.now() + 8 * 86_400_000),
+    })
     expect(seen.length).toBe(before)
     expect((await detail(id)).payments[0].check).toEqual({ state: "no_se_pudo" })
   })

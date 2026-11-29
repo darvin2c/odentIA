@@ -40,7 +40,7 @@ import { eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { GenericContainer, Wait } from "testcontainers"
 import { createApp } from "../apps/api/src/app.js"
-import { createS3Storage } from "../apps/api/src/archivos.js"
+import { createS3Buckets } from "../apps/api/src/archivos.js"
 import { fakePhotosModel } from "../apps/api/src/ia-fotos.js"
 import { defaultLinkAdapters } from "../apps/api/src/link-de-pago.js"
 import { fakeModel } from "../apps/api/src/sofi/modelo.js"
@@ -63,21 +63,25 @@ const WEB = `http://127.0.0.1:${WEB_PORT}`
 const SECRET = `whsec_${Buffer.alloc(32, 3).toString("base64")}`
 
 const db = await startTestDb()
-// Las fotos y los videos (ADR 0236): un RustFS propio, el mismo S3 de desarrollo, que se borra al
-// terminar. Los enlaces firmados apuntan a su puerto en 127.0.0.1: el navegador los abre.
+// Los archivos (ADR 0236 y 0246): un RustFS propio, el mismo S3 de desarrollo, con los dos buckets
+// (el de la tienda y el de las clientas), que se borra al terminar. Los enlaces firmados apuntan a
+// su puerto en 127.0.0.1: el navegador los abre.
 const rustfs = await new GenericContainer("docker.io/rustfs/rustfs:1.0.1")
   .withEnvironment({ RUSTFS_ACCESS_KEY: "gestoria", RUSTFS_SECRET_KEY: "gestoria-e2e" })
   .withExposedPorts(9000)
   .withWaitStrategy(Wait.forHttp("/health", 9000).forStatusCode(200))
   .start()
-const storage = createS3Storage({
+const buckets = createS3Buckets({
   endpoint: `http://127.0.0.1:${rustfs.getMappedPort(9000)}`,
   region: "us-east-1",
   accessKeyId: "gestoria",
   secretAccessKey: "gestoria-e2e",
-  bucket: "gestoria-medios-e2e",
+  bucket: "gestoria-e2e",
+  attachmentsBucket: "gestoria-attachments-e2e",
 })
-await storage.ensureBucket()
+await buckets.ensureBuckets()
+const storage = buckets.store
+const attachments = buckets.attachments
 const pair = await generateKeyPair("EdDSA", { crv: "Ed25519" })
 const jwk: JWK = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "e2e" }
 
@@ -189,6 +193,7 @@ const app = createApp({
   // ofrezca. Nada se envía: el servidor de prueba no corre la vuelta de los avisos.
   vapidPublicKey: createECDH("prime256v1").generateKeys().toString("base64url"),
   storage,
+  attachments,
   // La IA de fotos, con el modelo de desarrollo: sin red, responde lo grabado para las fotos de la
   // demo y del banco (`ia-fotos-muestra.ts`). Nunca un proveedor real.
   photosModel: fakePhotosModel(),
@@ -199,6 +204,7 @@ const sofiDeps = {
   model,
   link: { adapters: defaultLinkAdapters(), secretsKey: null, apiURL: WEB },
   storage,
+  attachments,
 }
 
 /** Un pedido de la administración, firmado como lo firmaría ella. */
@@ -286,7 +292,7 @@ await db.ownerDb.insert(agentGap).values({
 if (process.env.E2E_DEMO === "1") {
   const { DEMO_STORE_ID, seedDemoStore } = await import("../apps/api/src/semilla.js")
   const { seedDemoMedia } = await import("../apps/api/src/semilla-medios.js")
-  await seedDemoStore(db.ownerDb)
+  await seedDemoStore(db.ownerDb, undefined, buckets)
   await db.ownerDb.insert(storeMember).values([
     { storeId: DEMO_STORE_ID, userId: rosa.id, role: "owner", addedBy: "semilla-rosa" },
     // Lucía con Ventas: la ficha como la ve quien no ve costos.
@@ -298,7 +304,8 @@ if (process.env.E2E_DEMO === "1") {
     GESTORIA_S3_REGION: "us-east-1",
     GESTORIA_S3_ACCESS_KEY: "gestoria",
     GESTORIA_S3_SECRET_KEY: "gestoria-e2e",
-    GESTORIA_S3_BUCKET: "gestoria-medios-e2e",
+    GESTORIA_S3_BUCKET: "gestoria-e2e",
+    GESTORIA_S3_ATTACHMENTS_BUCKET: "gestoria-attachments-e2e",
   })
   console.log(`e2e: demo, ${await seedDemoMedia(db.ownerDb, DEMO_STORE_ID)}`)
 }

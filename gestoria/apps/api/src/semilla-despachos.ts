@@ -156,6 +156,7 @@ export async function seedDemoDispatch(tx: Db, storeId: string): Promise<void> {
   })
   const receipt = await addReceipt(
     tx,
+    null,
     lucia,
     storeId,
     mariela.id,

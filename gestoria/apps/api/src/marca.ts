@@ -10,8 +10,11 @@ import {
 } from "@gestoria/db"
 import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
+import { type Storage, storedBytes } from "./archivos.js"
 import { imageType } from "./catalogo.js"
+import { brandImageKey } from "./claves.js"
 import type { Person } from "./cuenta.js"
+import { MediaOff } from "./medios.js"
 import { inStore, StoreError } from "./tiendas.js"
 
 /**
@@ -167,7 +170,7 @@ function checkedImage(kind: StoreImageKind, bytes: Uint8Array) {
     )
   const contentType = imageType(bytes)
   if (!contentType) throw problem("PHOTO_TYPE", "Sube una imagen en JPG, PNG o WebP")
-  return { contentType, content: Buffer.from(bytes) }
+  return { contentType, bytes }
 }
 
 /**
@@ -184,11 +187,33 @@ export async function saveStoreBrand(
   storeId: string,
   input: z.infer<typeof brandInput>,
   images: Partial<Record<StoreImageKind, ImageChange>> = {},
+  storage: Storage | null = null,
 ) {
   const checked = Object.entries(images).map(([kind, change]) => {
     const known = kind as StoreImageKind
     return [known, change === "quitar" ? null : checkedImage(known, change)] as const
   })
+  // Una imagen nueva va al bucket de la tienda (ADR 0246): sin él no se sube (y la app lo dice).
+  if (!storage && checked.some(([, image]) => image)) throw new MediaOff()
+  const uploaded: string[] = []
+  try {
+    return await brandSaveIn(appDb, person, storeId, input, checked, storage, uploaded)
+  } catch (error) {
+    // Lo que alcanzó a subirse no queda sin dueño.
+    for (const key of uploaded) await storage?.remove(key).catch(() => undefined)
+    throw error
+  }
+}
+
+async function brandSaveIn(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof brandInput>,
+  checked: (readonly [StoreImageKind, ReturnType<typeof checkedImage> | null])[],
+  storage: Storage | null,
+  uploaded: string[],
+) {
   return inStore(appDb, person, storeId, "configuracion", async (tx) => {
     const before = await brandIn(tx, storeId)
     const changes: Record<string, unknown> = {}
@@ -219,8 +244,18 @@ export async function saveStoreBrand(
     }
     for (const [kind, image] of checked) {
       if (image) {
+        // Recién aquí, con el permiso mirado: la clave es nueva y la de antes la anota la base.
+        const key = brandImageKey(
+          storeId,
+          kind === "portada" ? "cover" : "logo",
+          crypto.randomUUID(),
+        )
+        await storage!.put(key, image.bytes, image.contentType)
+        uploaded.push(key)
         const values = {
-          ...image,
+          contentType: image.contentType,
+          content: null,
+          objectKey: key,
           updatedBy: person.userId,
           updatedAt: sql`clock_timestamp()`,
         }
@@ -305,18 +340,26 @@ export async function checkLinkName(appDb: Db, person: Person, storeId: string, 
   })
 }
 
+/** El logo o la portada, para quien ve la tienda: de su bucket o, si no se mudó, de la base. */
 export async function storeImageContent(
   appDb: Db,
+  storage: Storage | null | undefined,
   person: Person,
   storeId: string,
   kind: StoreImageKind,
 ) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
-    const [row] = await tx
-      .select({ contentType: storeImage.contentType, content: storeImage.content })
+  const row = await inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
+    const [found] = await tx
+      .select({
+        contentType: storeImage.contentType,
+        content: storeImage.content,
+        objectKey: storeImage.objectKey,
+      })
       .from(storeImage)
       .where(and(eq(storeImage.storeId, storeId), eq(storeImage.kind, kind)))
-    if (!row) throw new StoreError(404, "NOT_FOUND", `${IMAGE_NAMES[kind]} ya no está`)
-    return row
+    return found
   })
+  const content = row ? await storedBytes(storage, { ...row, bytes: row.content }) : null
+  if (!row || !content) throw new StoreError(404, "NOT_FOUND", `${IMAGE_NAMES[kind]} ya no está`)
+  return { contentType: row.contentType, content }
 }

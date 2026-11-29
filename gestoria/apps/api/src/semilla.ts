@@ -12,6 +12,7 @@ import {
 import type { AccountState } from "@odentia/contract"
 import { and, eq, isNull } from "drizzle-orm"
 import { saveState } from "./acuerdo.js"
+import type { Buckets } from "./archivos.js"
 import { recomputeStoreIn } from "./clientas-grupos.js"
 import { seedDemoPushChoices } from "./semilla-avisos.js"
 import { seedDemoExchanges } from "./semilla-cambios.js"
@@ -26,7 +27,7 @@ import { seedDemoSheet } from "./semilla-ficha.js"
 import { seedDemoSegments } from "./semilla-grupos.js"
 import { seedDemoProposals } from "./semilla-ia.js"
 import { seedDemoBrand } from "./semilla-marca.js"
-import { seedDemoMedia } from "./semilla-medios.js"
+import { demoBuckets, seedDemoMedia } from "./semilla-medios.js"
 import { seedDemoCorrections, seedDemoOrders, seedDemoPartPayment } from "./semilla-pedidos.js"
 import { seedDemoProfiles } from "./semilla-perfil.js"
 import {
@@ -79,7 +80,15 @@ const TEAM = [
   },
 ]
 
-export async function seedDemoStore(ownerDb: Db, invite?: string): Promise<void> {
+/**
+ * Siembra la tienda. Con los buckets (`demoBuckets`, ADR 0246), la captura de Valeria va como foto
+ * en su conversación y en su pago; sin ellos, sin foto.
+ */
+export async function seedDemoStore(
+  ownerDb: Db,
+  invite?: string,
+  files: Buckets | null = null,
+): Promise<void> {
   await ownerDb.transaction(async (tx) => {
     await tx
       .insert(accountCopy)
@@ -125,7 +134,7 @@ export async function seedDemoStore(ownerDb: Db, invite?: string): Promise<void>
     await seedDemoCorrections(tx as unknown as Db, DEMO_STORE_ID)
     // Desde aquí, los pedidos nacen con su IGV separado y las letras de la tienda.
     await seedDemoStoreData(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoSofi(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoSofi(tx as unknown as Db, DEMO_STORE_ID, files)
     await seedDemoSofiKnows(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoCustomers(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoExchanges(tx as unknown as Db, DEMO_STORE_ID)
@@ -389,7 +398,7 @@ if (isMain) {
   if (!url)
     throw new Error("GESTORIA_DATABASE_URL es obligatoria para sembrar la tienda de ejemplo")
   const db = createOwnerDb(url, { max: 1 })
-  await seedDemoStore(db, process.env.GESTORIA_SEMILLA_CORREO)
+  await seedDemoStore(db, process.env.GESTORIA_SEMILLA_CORREO, await demoBuckets())
   // Las fotos y el video, en el almacenamiento (ADR 0236): fuera de la transacción de la tienda.
   console.log(`gestoria: ${await seedDemoMedia(db, DEMO_STORE_ID)}`)
   // El perfil de las clientas lo anotan Sofi, Argos y Lucía con sus reglas: con la base de la app.

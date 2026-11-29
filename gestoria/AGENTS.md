@@ -110,14 +110,31 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - La hoja del catálogo llega en CSV o Excel (.xlsx), con las tallas en filas o en columnas
   (`leer-hoja.ts`); todo pasa por la misma revisión (`planSheet`) y se guarda con `createPlanned`.
 
-## Las fotos y los videos (ADR 0236)
+## Los archivos: dos buckets (ADR 0236 y 0246)
 
-- Van al bucket privado de gestorIA (`archivos.ts`, variables `GESTORIA_S3_*`), nunca a la base ni
-  al de las clínicas: la base guarda su carpeta (`object_key`). Una foto nueva no lleva `content`
-  (regla de la base); las de antes se mudan solas (`moveStoredPhotos`).
+- Ningún archivo va a la base ni a los buckets de las clínicas: la base guarda su clave. Dos buckets
+  privados de R2 según de quién es el dato, con un mismo token (`archivos.ts`, `GESTORIA_S3_*`):
+  `gestoria` (`GESTORIA_S3_BUCKET`), lo de la tienda (logo, portada, QR, fotos y videos del
+  producto, fotos de «Cargar muchos»); y `gestoria-attachments`
+  (`GESTORIA_S3_ATTACHMENTS_BUCKET`), lo de las clientas (sus fotos en los mensajes y las capturas
+  de sus pagos), una carpeta por clienta (`stores/<tienda>/customers/<ficha>/…`): borrar a una
+  clienta es borrar su carpeta. Sin ficha todavía, `conversations/<id>`; un pedido sin ficha,
+  `orders/<id>`; «Probar a Sofi», `tests/<conversación>`. Nunca por el teléfono.
+- Toda clave sale de `claves.ts` (en inglés, como las rutas): nadie arma una a mano. Cada `Storage`
+  es de un solo bucket y rechaza la clave del otro. La vitrina pública solo recibe el de la tienda;
+  lo de las clientas no se firma nunca: lo sirve el servidor a quien tiene permiso sobre esa
+  conversación o ese pedido (`ventas.atender`; la prueba, `configuracion`).
+- Lo nuevo no lleva bytes (regla de la base para la aplicación; lo del sistema, por código). Lo de
+  antes se muda solo al arrancar y cada minuto (`mudanza.ts`, `moveStoredFiles`) y se sigue viendo
+  mientras tanto. La huella de la captura (`photo_sha256`) y la de la foto de la clienta (`sha256`)
+  las calcula el servidor: con ellas se avisa la captura repetida sin bajar la imagen.
+- Sin `GESTORIA_S3_*` no se sube nada (503 `MEDIA_OFF`, la pantalla lo dice) y la foto que llega
+  por WhatsApp no se guarda (Sofi sabe que mandó una foto que no pudo ver).
+- El respaldo es solo de la base (`gestoria-backups`, `infra/prod/backup/backup.sh`): los buckets no
+  se respaldan por ahora (decisión del dueño).
 - Subir pasa por el servidor (`medios.ts`): permiso, tipo por sus primeros bytes y tamaño (foto 8
   MB; video 16 MB y 30 s, listo para WhatsApp según `video.ts`). La original se guarda tal cual;
-  las copias (miniatura, vitrina, WhatsApp) las arma `imagenes.ts`. El video no se rearma.
+  las copias (`thumbnail`, `storefront`, `whatsapp`) las arma `imagenes.ts`. El video no se rearma.
 - Ver es un enlace firmado que vence: la app (`catalogo.ver`), la vitrina pública
   (`/storefront/:link/:producto/media`, solo lo que se ve en la web, nunca la original) y lo que
   manda Sofi (`sofiMediaIn`, la copia de WhatsApp de la foto del color pedido o, sin ella, la que

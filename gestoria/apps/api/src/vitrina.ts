@@ -13,6 +13,7 @@ import {
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, sql } from "drizzle-orm"
 import type { Storage } from "./archivos.js"
 import { colorsIn, productRow, type SaleState, saleStateOf } from "./catalogo.js"
+import { photoFile } from "./claves.js"
 import { COLLECTION_RANK } from "./configuracion.js"
 import type { Person } from "./cuenta.js"
 import { contactLinks } from "./datos-reglas.js"
@@ -279,7 +280,8 @@ export async function showcaseIn(
             name: o.name,
             slug: o.slug,
             priceCents: o.listPriceCents,
-            photo: key && storage ? await storage.signedUrl(`${key}/miniatura`, seconds) : null,
+            photo:
+              key && storage ? await storage.signedUrl(photoFile(key, "thumbnail"), seconds) : null,
           }
         }),
       ),
