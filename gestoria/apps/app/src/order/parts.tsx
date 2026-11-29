@@ -799,10 +799,10 @@ export function Origin({ order }: { order: OrderDetail }) {
 export const ACTOR: Record<StepActor, { Icon: typeof Bot; tone: string }> = {
   sofi: { Icon: Sparkles, tone: "bg-primary-soft text-primary-soft-foreground" },
   argos: { Icon: Megaphone, tone: "bg-primary-soft text-primary-soft-foreground" },
-  pasarela: { Icon: CreditCard, tone: "bg-success-soft text-success" },
-  repartidor: { Icon: Bike, tone: "bg-secondary text-secondary-foreground" },
-  persona: { Icon: UserRound, tone: "bg-warning-soft text-warning" },
-  clienta: { Icon: MessageCircle, tone: "bg-muted text-muted-foreground" },
+  gateway: { Icon: CreditCard, tone: "bg-success-soft text-success" },
+  courier: { Icon: Bike, tone: "bg-secondary text-secondary-foreground" },
+  person: { Icon: UserRound, tone: "bg-warning-soft text-warning" },
+  customer: { Icon: MessageCircle, tone: "bg-muted text-muted-foreground" },
   gestoria: { Icon: Bot, tone: "bg-muted text-muted-foreground" },
 }
 

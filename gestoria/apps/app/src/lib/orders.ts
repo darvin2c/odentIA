@@ -55,10 +55,10 @@ export type OrderOrigin =
 export type StepActor =
   | "sofi"
   | "argos"
-  | "pasarela"
-  | "repartidor"
-  | "persona"
-  | "clienta"
+  | "gateway"
+  | "courier"
+  | "person"
+  | "customer"
   | "gestoria"
 
 /** Lo que falta: quién lo moverá, cuándo (en palabras) y qué. Lo arma el servidor. */

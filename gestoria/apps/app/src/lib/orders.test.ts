@@ -83,7 +83,7 @@ describe("volvió sin entregar (tablero 6)", () => {
     createdAt: "2026-11-25T19:05:00Z",
     actorName: "Kevin",
     byLink: false,
-    actor: "repartidor",
+    actor: "courier",
     name: "Kevin",
     step: null,
     quote: null,

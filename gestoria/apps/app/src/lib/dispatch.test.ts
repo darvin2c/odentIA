@@ -177,7 +177,7 @@ describe("la tarjeta", () => {
         delivery({
           step: "to_ship",
           next: {
-            actor: "repartidor",
+            actor: "courier",
             name: "Kevin",
             when: "Al salir",
             at: null,
@@ -208,7 +208,7 @@ describe("la tarjeta", () => {
         delivery({
           step: "to_pay",
           next: {
-            actor: "clienta",
+            actor: "customer",
             name: "Valeria",
             when: "Cuando pague",
             at: null,

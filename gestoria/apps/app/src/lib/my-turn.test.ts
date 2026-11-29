@@ -199,7 +199,7 @@ describe("lo que pasa cuando no le toca a quien mira", () => {
       followText({
         step: "to_confirm",
         cancelReason: null,
-        missing: [{ ...next, actor: "persona", name: "Una persona", text: "Mira su app." }],
+        missing: [{ ...next, actor: "person", name: "Una persona", text: "Mira su app." }],
       }),
     ).toEqual({ label: "Falta", text: "Una persona: Mira su app." })
     expect(followText({ step: "cancelled", cancelReason: "Se arrepintió", missing: [] }).text).toBe(

@@ -208,7 +208,7 @@ export function followText(
     }
   const next = order.missing[0]
   if (!next) return { label: "Sigue solo", text: "Avanza solo." }
-  if (next.actor === "persona") return { label: "Falta", text: `${next.name}: ${next.text}` }
+  if (next.actor === "person") return { label: "Falta", text: `${next.name}: ${next.text}` }
   // Con quién lo hace delante («Kevin marca «Salió»…»), salvo que el texto ya lo diga; lo de
   // gestorIA a una hora, con su hora («el viernes 28 a las 8 a. m., gestorIA pasa a…»).
   const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)

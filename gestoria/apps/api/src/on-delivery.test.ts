@@ -793,7 +793,7 @@ describe("«No se entregó» con su motivo", () => {
     const toDo = (await call("lucia", "GET", `${base}/home`)).json.toDo as Json[]
     expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(true)
     expect(toDo.some((t) => t.kind === "empacar" && t.orderId === made.id)).toBe(false)
-    expect(o.missing[0]).toMatchObject({ actor: "repartidor", name: "Jhon" })
+    expect(o.missing[0]).toMatchObject({ actor: "courier", name: "Jhon" })
     // Marcarlo otra vez (un doble toque, o para corregir el motivo) no se puede: ya vuelve.
     const again = await call("lucia", "POST", `${base}/orders/${made.id}/not-delivered`, {
       motive: "no_pago",

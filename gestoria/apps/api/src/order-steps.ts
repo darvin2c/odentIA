@@ -355,10 +355,10 @@ export function viewSql(o: string, view: OrderView, today: string): SQL {
 export type StepActor =
   | "sofi"
   | "argos"
-  | "pasarela"
-  | "repartidor"
-  | "persona"
-  | "clienta"
+  | "gateway"
+  | "courier"
+  | "person"
+  | "customer"
   | "gestoria"
 
 export interface StepWho {
@@ -452,15 +452,15 @@ export function whoOf(
   event: PathInput["events"][number],
   input: Pick<PathInput, "customerName">,
 ): StepWho {
-  if (event.actorUserId === null) return { actor: "pasarela", name: "La pasarela" }
+  if (event.actorUserId === null) return { actor: "gateway", name: "La pasarela" }
   if (event.actorUserId === GESTORIA_ACTOR) return { actor: "gestoria", name: "gestorIA" }
   if (event.actorUserId === ARGOS_ACTOR) return { actor: "argos", name: "Argos" }
   if (event.actorUserId === SOFI_ACTOR)
     // La captura la manda la clienta; Sofi solo la anota.
     return event.action === "proof"
-      ? { actor: "clienta", name: firstName(input.customerName) }
+      ? { actor: "customer", name: firstName(input.customerName) }
       : { actor: "sofi", name: "Sofi" }
-  return { actor: "persona", name: event.actorName ?? "Alguien del equipo" }
+  return { actor: "person", name: event.actorName ?? "Alguien del equipo" }
 }
 
 /** Lo que completa cada paso en la historia. */
@@ -550,7 +550,7 @@ export function missingOf(input: PathInput): StepNext[] {
       ...(step === "returning"
         ? [
             {
-              actor: "repartidor" as const,
+              actor: "courier" as const,
               name: input.courierName ?? "Quien lo llevaba",
               at: null,
               when: "Al volver",
@@ -560,7 +560,7 @@ export function missingOf(input: PathInput): StepNext[] {
           ]
         : []),
       {
-        actor: "persona",
+        actor: "person",
         name: "Una persona",
         at: null,
         when: `Cuando ${n} diga`,
@@ -597,7 +597,7 @@ export function missingOf(input: PathInput): StepNext[] {
     const due = money(input.dueCents)
     const until = input.linkUrl ? input.linkExpiresAt : null
     out.push({
-      actor: input.linkUrl ? "pasarela" : "clienta",
+      actor: input.linkUrl ? "gateway" : "customer",
       name: input.linkUrl ? `${n} y la pasarela` : n,
       at: until?.toISOString() ?? null,
       when: until ? `Hasta ${momentWords(input.timeZone, until, input.now)}` : "Cuando pague",
@@ -640,7 +640,7 @@ export function missingOf(input: PathInput): StepNext[] {
         step: null,
       })
     out.push({
-      actor: input.linkUrl ? "pasarela" : "clienta",
+      actor: input.linkUrl ? "gateway" : "customer",
       name: input.linkUrl ? `${n} y la pasarela` : n,
       at: until?.toISOString() ?? null,
       when: until ? `Hasta ${momentWords(input.timeZone, until, input.now)}` : "Cuando pague",
@@ -658,7 +658,7 @@ export function missingOf(input: PathInput): StepNext[] {
   }
   if (step === "to_confirm")
     out.push({
-      actor: "persona",
+      actor: "person",
       name: "Una persona",
       at: null,
       when: "Ahora",
@@ -668,7 +668,7 @@ export function missingOf(input: PathInput): StepNext[] {
   if (before("preparing") && day && input.holiday && day >= input.today)
     // Ese día la tienda no reparte (`prepareDueIn` no lo prepara): lo pasa una persona.
     out.push({
-      actor: "persona",
+      actor: "person",
       name: "Una persona",
       at: null,
       when: "Antes de ese día",
@@ -697,7 +697,7 @@ export function missingOf(input: PathInput): StepNext[] {
   }
   if (before("to_ship"))
     out.push({
-      actor: "persona",
+      actor: "person",
       name: "Una persona",
       at: null,
       when: `${!day || day <= input.today ? "Hoy" : upper(dayWords(day, input.today))}, antes de la franja`,
@@ -714,7 +714,7 @@ export function missingOf(input: PathInput): StepNext[] {
     out.push(
       moto
         ? {
-            actor: "repartidor",
+            actor: "courier",
             name: rider ?? "El repartidor",
             at: null,
             when: "Al salir",
@@ -722,7 +722,7 @@ export function missingOf(input: PathInput): StepNext[] {
             step: "on_the_way",
           }
         : {
-            actor: "persona",
+            actor: "person",
             name: "Una persona",
             at: null,
             when: "Al dejarlo en la agencia",
@@ -737,7 +737,7 @@ export function missingOf(input: PathInput): StepNext[] {
     out.push(
       pickup
         ? {
-            actor: "clienta",
+            actor: "customer",
             name: n,
             at: null,
             when: "Al recogerlo en la tienda",
@@ -748,7 +748,7 @@ export function missingOf(input: PathInput): StepNext[] {
           }
         : !moto
           ? {
-              actor: "clienta",
+              actor: "customer",
               name: n,
               at: null,
               when: "Al recogerlo",
@@ -756,7 +756,7 @@ export function missingOf(input: PathInput): StepNext[] {
               step: "delivered",
             }
           : {
-              actor: "repartidor",
+              actor: "courier",
               name: rider ?? "El repartidor",
               at: null,
               when: input.slotLabel ? `En la puerta, ${input.slotLabel}` : "En la puerta",

@@ -204,7 +204,7 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
     const fatima = mine.find((d) => d.customerName === "Fátima Rojas")
     expect(fatima).toMatchObject({ step: "to_pay", charge: "due", courierId: null })
     // Lo que sigue solo viene del servidor: quién lo mueve y cuándo.
-    expect(fatima?.next).toMatchObject({ actor: "clienta" })
+    expect(fatima?.next).toMatchObject({ actor: "customer" })
     expect(mine.find((d) => d.customerName === "Lorena Díaz")).toMatchObject({
       deliveryZone: "Centro y Lima Moderna",
       courierName: "Kevin",
@@ -412,7 +412,7 @@ describe("el feriado", () => {
     // «Lo que falta» no promete que gestorIA lo prepara ese día: lo pasa una persona.
     expect(
       (detail.json.order.missing as Json[]).find((m) => m.step === "preparing"),
-    ).toMatchObject({ actor: "persona", text: expect.stringContaining("feriado") })
+    ).toMatchObject({ actor: "person", text: expect.stringContaining("feriado") })
     // Quitarlo: vuelve a repartir y deja de tocar.
     await call("rosa", "DELETE", `${base}/delivery/holidays/${holiday}`)
     const back = await call("rosa", "GET", `${base}/orders/${carolina}`)

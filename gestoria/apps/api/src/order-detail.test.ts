@@ -293,10 +293,10 @@ describe("el paso que se ve", () => {
     const path = reviewed.json.order.path as Json[]
     expect(path.find((s) => s.step === "paid")).toMatchObject({
       status: "current",
-      done: { actor: "persona", name: "Lucía Torres" },
+      done: { actor: "person", name: "Lucía Torres" },
     })
     expect(path.find((s) => s.step === "to_confirm")?.done).toMatchObject({
-      actor: "persona",
+      actor: "person",
     })
     // Lo que falta: gestorIA lo pasa a «Preparando» mañana a las 8 y le asigna repartidor.
     expect(reviewed.json.order.missing[0]).toMatchObject({ actor: "gestoria", step: "preparing" })
@@ -988,7 +988,7 @@ describe("nunca «Pagado» con algo por cobrar (dinero, Pamela)", () => {
     // «Pagado» no queda hecho: es lo de ahora, con quién lo mueve (la clienta con el resto).
     const paid = path.find((s) => s.step === "paid")
     expect(paid).toMatchObject({ status: "current", done: null })
-    expect(paid?.next).toMatchObject({ actor: "clienta", name: "Pamela", step: "paid" })
+    expect(paid?.next).toMatchObject({ actor: "customer", name: "Pamela", step: "paid" })
     expect(String(paid?.next.text)).toMatch(
       /^Pamela paga los S\/\s27 que faltan y manda su captura/,
     )
@@ -1014,7 +1014,7 @@ describe("nunca «Pagado» con algo por cobrar (dinero, Pamela)", () => {
     expect(full).toMatchObject({ step: "paid", paid: true })
     expect((full.path as Json[]).find((s) => s.step === "paid")).toMatchObject({
       status: "current",
-      done: { actor: "persona" },
+      done: { actor: "person" },
     })
   })
 
@@ -1169,13 +1169,13 @@ describe("la página del pedido y su cajón", () => {
     const events = (await detail(id)).events as Json[]
     const by = (action: string) => events.find((e) => e.action === action)!
     expect(by("created")).toMatchObject({
-      actor: "persona",
+      actor: "person",
       name: "Lucía Torres",
       step: "to_pay",
     })
-    expect(by("proof")).toMatchObject({ actor: "persona", step: "to_confirm" })
+    expect(by("proof")).toMatchObject({ actor: "person", step: "to_confirm" })
     expect(by("payment_confirmed")).toMatchObject({
-      actor: "persona",
+      actor: "person",
       name: "Rosa Quispe",
       step: "paid",
     })
