@@ -25,6 +25,7 @@ import {
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
+import type { CourierPairingCode, CourierPairingPreview } from "./courier-view.js"
 import type { Storage } from "./files.js"
 import { photoFile } from "./keys.js"
 import { inStore, StoreError } from "./stores.js"
@@ -58,23 +59,6 @@ export const pairingAddInput = z.object({
   /** Uno de fuera que la tienda ya anotó sin app: queda con su cuenta, con lo que llevó y su pago. */
   courierId: z.uuid("Elige el repartidor").nullish(),
 })
-
-/** «Mi QR»: lo que la app del repartidor muestra. */
-export interface CourierPairingCode {
-  code: string
-  expiresAt: string
-}
-
-/** Quién es, antes de agregarlo. */
-export interface CourierPairingPreview {
-  name: string
-  /** La foto de su perfil (como `data:`) o la de su cuenta; null si no tiene. */
-  photo: string | null
-  /** Su moto con placa, como la puso. */
-  vehicle: string | null
-  /** Ya repartió para esta tienda con esta cuenta: vuelve el mismo. */
-  previous: { name: string } | null
-}
 
 const invalid = () =>
   new StoreError(

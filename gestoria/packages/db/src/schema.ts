@@ -4146,7 +4146,9 @@ export const pushNotice = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id").notNull(),
-    kind: text("kind").notNull().$type<"assigned" | "changed" | "removed" | "joined" | "added">(),
+    kind: text("kind")
+      .notNull()
+      .$type<"assigned" | "changed" | "removed" | "joined" | "added">(),
     /** El repartidor a quien toca (`store_courier.id`). */
     courierId: uuid("courier_id").notNull(),
     orderId: uuid("order_id"),

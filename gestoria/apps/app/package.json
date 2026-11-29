@@ -22,6 +22,7 @@
     "@tanstack/react-router": "^1.170.41",
     "@tanstack/react-table": "^8.21.3",
     "better-auth": "1.7.4",
+    "jsqr": "1.4.0",
     "lucide-react": "^0.468.0",
     "maplibre-gl": "6.20.0",
     "mediabunny": "1.65.2",

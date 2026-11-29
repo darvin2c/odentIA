@@ -2,7 +2,7 @@ import { nativeDevice } from "./firebase.js"
 /**
  * Los avisos de gestorIA Reparto (ADR 0247, segunda parte) contra una base real y un token firmado
  * como el de la cuenta: «<tienda> te asignó N entregas para <día>» en un solo aviso, lo que le
- * cambian o le quitan, «Kevin se unió» para quien gestiona el equipo, y que a otro repartidor, a otra
+ * cambian o le quitan, «Te agregó» y «Kevin se unió» al agregarlo, y que a otro repartidor, a otra
  * persona del equipo o a la app de la tienda no le llega lo que no es suyo. El servicio de push es
  * de mentira (un emisor de prueba): se prueba nuestro código, no que el aviso llegue a un celular.
  */
@@ -32,6 +32,8 @@ const people = {
   lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
   kevin: { id: "u-kevin", email: "kevin@reparto.test", name: "Kevin Rojas" },
   jhon: { id: "u-jhon", email: "jhon@reparto.test", name: "Jhon Vega" },
+  mario: { id: "u-mario", email: "mario@calzados.test", name: "Mario Díaz" },
+  pedro: { id: "u-pedro", email: "pedro@reparto.test", name: "Pedro Soto" },
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
@@ -156,12 +158,13 @@ beforeAll(async () => {
   await db.ownerDb.insert(storeMember).values([
     { storeId, userId: people.rosa.id, role: "owner" },
     { storeId, userId: people.lucia.id, role: "sales", addedBy: people.rosa.id },
+    { storeId, userId: people.mario.id, role: "admin", addedBy: people.rosa.id },
   ])
   const made = await db.ownerDb
     .insert(storeCourier)
     .values([
       { storeId, name: "Kevin R.", phone: "+51911222333", createdBy: people.rosa.id },
-      // Jhon ya es de la app (su cuenta enlazada): no pasa por la invitación.
+      // Jhon ya es de la app (su cuenta enlazada): no pasa por «Mi QR».
       { storeId, name: "Jhon V.", userId: people.jhon.id, createdBy: people.rosa.id },
     ])
     .returning({ id: storeCourier.id, name: storeCourier.name })
@@ -245,15 +248,18 @@ describe("activar los avisos en la app de Reparto", () => {
   })
 })
 
-describe("a la tienda: «Kevin se unió»", () => {
-  it("avisa una vez a quien gestiona el equipo y no a quien no", async () => {
-    const invited = await call("rosa", "POST", `${base}/couriers/${couriers.kevin}/invitation`)
-    expect(invited.status).toBeLessThan(300)
-    const code = String(invited.json.link).split("/i/")[1]
-    const accepted = await call("kevin", "POST", `/api/courier/invitations/${code}/accept`)
-    expect(accepted.status).toBe(200)
+/** Él muestra «Mi QR» y Mario (Administrador) lo agrega. */
+async function addByQr(who: Who, courierId?: string) {
+  const { code } = (await call(who, "POST", "/api/courier/pairing")).json
+  return call("mario", "POST", `${base}/couriers/pairing`, { code, courierId })
+}
+
+describe("al agregarlo con su QR", () => {
+  it("«Te agregó <tienda>» a él y «Kevin se unió» a quien gestiona el equipo, una vez", async () => {
+    expect((await addByQr("kevin", couriers.kevin)).status).toBe(201)
     const { sender, sent } = fakeSender()
     await runCourierPushRound(db.ownerDb, sender, later())
+    expect(titlesFor(sent, "kevin", "courier")).toEqual(["Te agregó Calzados Rosa"])
     // Rosa (Dueña) lo recibe en su celular de la tienda; Lucía (Ventas) no gestiona el equipo.
     expect(titlesFor(sent, "rosa", "store")).toEqual(["Kevin R. se unió"])
     expect(titlesFor(sent, "lucia", "store")).toEqual([])
@@ -261,21 +267,18 @@ describe("a la tienda: «Kevin se unió»", () => {
     const again = fakeSender()
     await runCourierPushRound(db.ownerDb, again.sender, later())
     expect(titlesFor(again.sent, "rosa", "store")).toEqual([])
+    expect(titlesFor(again.sent, "kevin", "courier")).toEqual([])
   })
 
-  it("quien lo apagó en «Avisos al celular» no lo recibe", async () => {
+  it("quien lo apagó en «Avisos al celular» no lo recibe; si ya lo sacaron, a él tampoco", async () => {
     await call("rosa", "PATCH", `${base}/notifications`, { kinds: ["pagos"] })
-    const [other] = await db.ownerDb
-      .insert(storeCourier)
-      .values({ storeId, name: "Luis P.", createdBy: people.rosa.id })
-      .returning({ id: storeCourier.id })
-    await db.ownerDb
-      .update(storeCourier)
-      .set({ userId: people.lucia.id })
-      .where(eq(storeCourier.id, other!.id))
+    const added = await addByQr("pedro")
+    expect(added.status).toBe(201)
+    await call("mario", "DELETE", `${base}/couriers/${added.json.courier.id}`)
     const { sender, sent } = fakeSender()
     await runCourierPushRound(db.ownerDb, sender, later())
     expect(titlesFor(sent, "rosa", "store")).toEqual([])
+    expect(sent.some((d) => d.message.title.startsWith("Te agregó"))).toBe(false)
   })
 })
 

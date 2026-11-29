@@ -248,6 +248,23 @@ export interface CourierInvitationView {
   expiresAt: string
 }
 
+/** «Mi QR»: lo que la app del repartidor muestra para que la tienda lo agregue. */
+export interface CourierPairingCode {
+  code: string
+  expiresAt: string
+}
+
+/** Quién es, como lo ve la tienda antes de agregarlo. */
+export interface CourierPairingPreview {
+  name: string
+  /** La foto de su perfil (como `data:`) o la de su cuenta; null si no tiene. */
+  photo: string | null
+  /** Su moto con placa, como la puso. */
+  vehicle: string | null
+  /** Ya repartió para esta tienda con esta cuenta: vuelve el mismo. */
+  previous: { name: string } | null
+}
+
 /** Lo que pasa al marcar: hecho ahora, o ya estaba hecho con esa misma clave. */
 export interface CourierDone {
   ok: true
