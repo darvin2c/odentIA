@@ -50,7 +50,7 @@ import {
   UserRound,
   X,
 } from "lucide-react"
-import { type ReactNode, useId, useMemo, useState } from "react"
+import { lazy, Suspense, type ReactNode, useId, useMemo, useState } from "react"
 import { ReceiveCashDrawer } from "./cash"
 import { api } from "./lib/api"
 import type { CashBox } from "./lib/cash"
@@ -149,6 +149,8 @@ function useBoard(
   })
 }
 
+const CouriersLive = lazy(() => import("./couriers-live"))
+
 export function DispatchPage() {
   const { store } = useStoreContext()
   const navigate = useNavigate()
@@ -170,7 +172,8 @@ export function DispatchPage() {
   const filtered = Object.keys(filters).length > 0
   const monday = mondayOf(day)
   // La semana se pide por su lunes: es la misma que piden sus paneles.
-  const board = useBoard(view === "week" ? monday : day, view, filters, true)
+  const live = search.view === "street"
+  const board = useBoard(view === "week" ? monday : day, view, filters, true, !live)
   const data = board.data
   const today = data?.today ?? localToday
   const openOrder = typeof raw.pedido === "string" ? raw.pedido : null
@@ -287,6 +290,16 @@ export function DispatchPage() {
               : []),
           ]}
         />
+        <Tabs value={live ? "street" : view} onValueChange={v => setSearch({view:v})}>
+          <TabsList aria-label="Qué ver">
+            {wide && <TabsTrigger value="week">La semana</TabsTrigger>}
+            <TabsTrigger value="day">El día</TabsTrigger>
+            <TabsTrigger value="street">En la calle</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {live ? <Suspense fallback={<LoadingState message="Abriendo el mapa" />}>
+          <CouriersLive key={store.id} storeId={store.id} timeZone={store.timeZone} />
+        </Suspense> : <>
         <FilterBar
           filters={filterDefs}
           sortOptions={[]}
@@ -323,18 +336,7 @@ export function DispatchPage() {
             >
               Hoy
             </Button>
-            {wide ? (
-              <Tabs
-                value={view}
-                onValueChange={(v) => setSearch({ view: v === "day" ? "day" : undefined })}
-                className="ml-3"
-              >
-                <TabsList aria-label="Qué ver" className="group-data-horizontal/tabs:h-14">
-                  <TabsTrigger value="week">La semana</TabsTrigger>
-                  <TabsTrigger value="day">El día</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            ) : null}
+
           </div>
           {view === "day" ? (
             <ScheduleSnapPager
@@ -429,6 +431,7 @@ export function DispatchPage() {
             Volver a hoy
           </Button>
         ) : null}
+        </>}
       </div>
     </ScheduleDropProvider>
   )

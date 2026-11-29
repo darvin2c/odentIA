@@ -1,3 +1,4 @@
+import { liveCouriers } from "./couriers-live.js"
 import {
   type Db,
   MAX_MEDIA_PHOTO_BYTES,
@@ -2245,6 +2246,10 @@ export function createApp(deps: AppDeps) {
   // Lo vacío no cuenta.
   const boardParams = (c: Context) =>
     Object.fromEntries(Object.entries(c.req.query()).filter(([, value]) => value !== ""))
+  app.get("/api/stores/:id/dispatch/couriers-live", async c => {
+    c.header("Cache-Control","no-store")
+    return c.json(await liveCouriers(deps.appDb,c.get("person"),c.req.param("id")))
+  })
   app.get("/api/stores/:id/dispatch", async (c) => {
     const parsed = boardQuery.safeParse(boardParams(c))
     if (!parsed.success) throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
