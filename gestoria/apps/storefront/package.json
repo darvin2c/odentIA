@@ -1,0 +1,30 @@
+{
+  "name": "@gestoria/storefront",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "local": "astro dev",
+    "build": "astro build",
+    "typecheck": "astro check",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "14.3.4",
+    "@astrojs/react": "7.0.0",
+    "@gestoria/app": "workspace:*",
+    "astro": "7.3.5",
+    "lucide-react": "^0.468.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.10",
+    "@tailwindcss/vite": "4.3.3",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.5",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.9.3",
+    "wrangler": "4.148.0"
+  }
+}

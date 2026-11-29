@@ -1,12 +1,14 @@
 import {
   type Db,
   product,
+  productColor,
   productLink,
   productPhoto,
   productPromotion,
   productQuestion,
   store,
   storeDeliveryMethod,
+  storeImage,
   storeLink,
   storePaymentMethod,
 } from "@gestoria/db"
@@ -16,7 +18,13 @@ import { colorsIn, productRow, type SaleState, saleStateOf } from "./catalog.js"
 import type { Storage } from "./files.js"
 import { INDUSTRIES, templateIn } from "./industries.js"
 import { photoFile } from "./keys.js"
-import { APP_LINK_SECONDS, PUBLIC_LINK_SECONDS, publicProduct, shownMediaIn } from "./media.js"
+import {
+  APP_LINK_SECONDS,
+  copyKey,
+  PUBLIC_LINK_SECONDS,
+  publicProduct,
+  shownMediaIn,
+} from "./media.js"
 import { variantPrices } from "./orders.js"
 import { autoUnitCents } from "./pricing.js"
 import { COLLECTION_RANK } from "./settings.js"
@@ -39,7 +47,7 @@ import { storeClockIn } from "./time.js"
  */
 
 /** Hasta cuántas quedan se dice el número: más, solo «hay». */
-const FEW = 3
+export const FEW = 3
 
 /** Lo que se dice de un estado en la vitrina; null si está disponible o agotado (sale del stock). */
 function stateText(row: {
@@ -80,16 +88,17 @@ export interface ShowcaseVariant {
   tiers: { minQuantity: number; unitCents: number }[]
 }
 
-/** La página del producto, dentro de la tienda (`db` ya filtra por ella). */
-export async function showcaseIn(
+/**
+ * La tienda como la ve la clienta, en el catálogo y en la página de un producto: su marca, cómo
+ * llega, cómo paga y cómo escribirle. El logo y la portada son del bucket de la tienda; sin
+ * almacenamiento, o antes de mudarse, no se dan.
+ */
+export async function storefrontStoreIn(
   db: Db,
   storage: Storage | null | undefined,
   storeId: string,
-  productId: string,
   seconds: number,
 ) {
-  const row = await productRow(db, storeId, productId)
-  const { today } = await storeClockIn(db, storeId)
   const [shop] = await db
     .select({
       name: store.name,
@@ -108,6 +117,73 @@ export async function showcaseIn(
     .select({ name: storeLink.name })
     .from(storeLink)
     .where(and(eq(storeLink.storeId, storeId), eq(storeLink.current, true)))
+  const images = await db
+    .select({ kind: storeImage.kind, objectKey: storeImage.objectKey })
+    .from(storeImage)
+    .where(eq(storeImage.storeId, storeId))
+  const image = async (kind: "logo" | "cover") => {
+    const key = images.find((i) => i.kind === kind)?.objectKey
+    return key && storage ? storage.signedUrl(key, seconds) : null
+  }
+  const deliveries = await db
+    .select()
+    .from(storeDeliveryMethod)
+    .where(and(eq(storeDeliveryMethod.storeId, storeId), eq(storeDeliveryMethod.isActive, true)))
+    .orderBy(asc(storeDeliveryMethod.createdAt))
+  // En el orden en que cobra Sofi: link, captura y al final al recibir.
+  const payments = (
+    await db
+      .select({
+        id: storePaymentMethod.id,
+        name: storePaymentMethod.name,
+        kind: storePaymentMethod.kind,
+        collection: storePaymentMethod.collection,
+      })
+      .from(storePaymentMethod)
+      .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
+      .orderBy(asc(storePaymentMethod.createdAt))
+  ).sort((a, b) => COLLECTION_RANK[a.collection] - COLLECTION_RANK[b.collection])
+  return {
+    name: shop!.publicName ?? shop!.name,
+    color: shop!.brandColor,
+    currency: shop!.currency,
+    link: link?.name ?? null,
+    logo: await image("logo"),
+    cover: await image("cover"),
+    /** Cómo escribirle o encontrarla (Datos de la tienda): al pie de la página. */
+    contact: contactLinks(shop!),
+    deliveries: deliveries.map((d) => ({
+      id: d.id,
+      name: d.name,
+      eta: d.eta,
+      /** Gratis, fijo, por zona o se acuerda en el chat. */
+      cost: d.cost,
+      priceCents: d.cost === "fixed" ? (d.priceCents ?? 0) : null,
+      // De una zona solo se dice su nombre y su precio.
+      zones:
+        d.cost === "by_zone"
+          ? d.zones.map((z) => ({ name: z.name, priceCents: z.priceCents }))
+          : [],
+      freeFromCents: d.freeFromCents,
+    })),
+    payments: payments.map((p) => p.name),
+    /** Con qué se paga ya, al tocar «Pagar ahora» (no lo que se paga al recibir). */
+    payNow: payments
+      .filter((p) => p.collection !== "on_delivery")
+      .map((p) => ({ id: p.id, name: p.name, kind: p.kind })),
+  }
+}
+
+/** La página del producto, dentro de la tienda (`db` ya filtra por ella). */
+export async function showcaseIn(
+  db: Db,
+  storage: Storage | null | undefined,
+  storeId: string,
+  productId: string,
+  seconds: number,
+) {
+  const row = await productRow(db, storeId, productId)
+  const { today } = await storeClockIn(db, storeId)
   const variants = await variantPrices(db, storeId, today, undefined, productId)
   const colorIndex = row.colorOption
   const colors = await colorsIn(db, row)
@@ -209,50 +285,10 @@ export async function showcaseIn(
         )
         .orderBy(asc(productPhoto.position))
     : []
-  const deliveries = await db
-    .select()
-    .from(storeDeliveryMethod)
-    .where(and(eq(storeDeliveryMethod.storeId, storeId), eq(storeDeliveryMethod.isActive, true)))
-    .orderBy(asc(storeDeliveryMethod.createdAt))
-  // En el orden en que cobra Sofi: link, captura y al final al recibir.
-  const payments = (
-    await db
-      .select({
-        id: storePaymentMethod.id,
-        name: storePaymentMethod.name,
-        kind: storePaymentMethod.kind,
-        collection: storePaymentMethod.collection,
-      })
-      .from(storePaymentMethod)
-      .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
-      .orderBy(asc(storePaymentMethod.createdAt))
-  ).sort((a, b) => COLLECTION_RANK[a.collection] - COLLECTION_RANK[b.collection])
   const industry = row.industry ? INDUSTRIES[row.industry] : null
   const state: SaleState = saleStateOf(row.status, stock)
   return {
-    store: {
-      name: shop!.publicName ?? shop!.name,
-      color: shop!.brandColor,
-      currency: shop!.currency,
-      link: link?.name ?? null,
-      /** Cómo escribirle o encontrarla (Datos de la tienda): al pie de la página. */
-      contact: contactLinks(shop!),
-      deliveries: deliveries.map((d) => ({
-        id: d.id,
-        name: d.name,
-        eta: d.eta,
-        /** Gratis, fijo, por zona o se acuerda en el chat. */
-        cost: d.cost,
-        priceCents: d.cost === "fixed" ? (d.priceCents ?? 0) : null,
-        zones: d.cost === "by_zone" ? d.zones : [],
-        freeFromCents: d.freeFromCents,
-      })),
-      payments: payments.map((p) => p.name),
-      /** Con qué se paga ya, al tocar «Pagar ahora» (no lo que se paga al recibir). */
-      payNow: payments
-        .filter((p) => p.collection !== "on_delivery")
-        .map((p) => ({ id: p.id, name: p.name, kind: p.kind })),
-    },
+    store: await storefrontStoreIn(db, storage, storeId, seconds),
     product: {
       id: row.id,
       name: row.name,
@@ -269,7 +305,10 @@ export async function showcaseIn(
       variants: shown,
       answers: answers.map((a) => ({ question: a.question, answer: a.answer! })),
       facts: template
-        .map((field) => ({ label: field.label, value: valueText(field, row.industryData[field.key]) }))
+        .map((field) => ({
+          label: field.label,
+          value: valueText(field, row.industryData[field.key]),
+        }))
         .filter((f): f is { label: string; value: string } => !!f.value && f.value !== "No aplica")
         .slice(0, 6),
       combina: await Promise.all(
@@ -307,6 +346,194 @@ export async function publicShowcase(
   const found = await publicProduct(ownerDb, link, slugOrId)
   if (!found) return null
   return showcaseIn(ownerDb, storage, found.storeId, found.productId, PUBLIC_LINK_SECONDS)
+}
+
+/** Un producto en la portada del catálogo: lo justo para mostrarlo, buscarlo y filtrarlo. */
+export interface CatalogProduct {
+  id: string
+  /** Su dirección en la web de la tienda: el nombre en el link o, si no tiene, su id. */
+  slug: string
+  name: string
+  category: string | null
+  /** Las palabras con que lo buscan las clientas: el buscador las lee. */
+  keywords: string[]
+  state: SaleState
+  stateText: string | null
+  /** El precio más bajo de lo que se puede pedir (sin nada, el más bajo de sus variantes). */
+  priceCents: number
+  /** Ese precio sin la promoción: se muestra tachado si es mayor. */
+  listCents: number
+  /** Sus variantes cuestan distinto: se dice «Desde». */
+  from: boolean
+  /** La promoción de hoy; `all`: vale para todo lo que se puede pedir (si no, solo en algunas). */
+  sale: { percentOff: number; all: boolean } | null
+  available: boolean
+  colors: { value: string; hex: string | null; hex2: string | null }[]
+  /** Las tallas que se pueden pedir; vacío si el producto no va por talla. */
+  sizes: string[]
+  photo: { thumbnail: string; storefront: string } | null
+}
+
+/** La opción que es la talla: la que no es el color y se llama así (en la plantilla o a mano). */
+function sizeOptionOf(row: {
+  options: { name: string }[]
+  colorOption: number | null
+  industry: keyof typeof INDUSTRIES | null
+}): number {
+  const columnLabel = row.industry ? INDUSTRIES[row.industry].columnLabel : null
+  const named = row.options.findIndex(
+    (o, i) => i !== row.colorOption && /^tallas?\b/i.test(o.name.trim()),
+  )
+  if (named >= 0) return named
+  return columnLabel === "Talla" ? row.options.findIndex((_, i) => i !== row.colorOption) : -1
+}
+
+/**
+ * El catálogo de una tienda, dentro de ella (cada consulta filtra por su id: lo lee el dueño de la
+ * base): solo lo que se ve en la web y se vende, con el precio y el stock de las mismas cuentas del
+ * pedido (`variantPrices`, `autoUnitCents`). Nada que la página de un producto no diga.
+ */
+async function catalogIn(
+  db: Db,
+  storage: Storage | null | undefined,
+  storeId: string,
+  seconds: number,
+) {
+  const { today } = await storeClockIn(db, storeId)
+  const rows = await db
+    .select({
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      keywords: product.keywords,
+      slug: product.webSlug,
+      status: product.status,
+      statusDays: product.statusDays,
+      statusDate: product.statusDate,
+      options: product.options,
+      colorOption: product.colorOption,
+      industry: product.industry,
+    })
+    .from(product)
+    .where(
+      and(
+        eq(product.storeId, storeId),
+        eq(product.webVisible, true),
+        sql`${product.status} is distinct from 'discontinued'`,
+      ),
+    )
+    // Lo último que entró al catálogo, primero.
+    .orderBy(desc(product.createdAt), asc(product.name))
+  const ids = rows.map((r) => r.id)
+  const variantsBy = Map.groupBy(await variantPrices(db, storeId, today), (v) => v.productId)
+  const looks = ids.length
+    ? await db
+        .select()
+        .from(productColor)
+        .where(and(eq(productColor.storeId, storeId), inArray(productColor.productId, ids)))
+    : []
+  const photos =
+    ids.length && storage
+      ? await db
+          .select({
+            productId: productPhoto.productId,
+            objectKey: productPhoto.objectKey,
+            cutout: productPhoto.cutout,
+            cutoutId: productPhoto.cutoutId,
+          })
+          .from(productPhoto)
+          .where(
+            and(
+              eq(productPhoto.storeId, storeId),
+              inArray(productPhoto.productId, ids),
+              isNotNull(productPhoto.objectKey),
+            ),
+          )
+          .orderBy(asc(productPhoto.position), asc(productPhoto.createdAt))
+      : []
+  const firstPhoto = new Map<string, (typeof photos)[number]>()
+  for (const photo of photos)
+    if (!firstPhoto.has(photo.productId)) firstPhoto.set(photo.productId, photo)
+
+  const products = await Promise.all(
+    rows.map(async (row): Promise<CatalogProduct | null> => {
+      const variants = (variantsBy.get(row.id) ?? []).map((v) => ({
+        ...v,
+        priceCents: autoUnitCents(v.pricing, 1),
+        available: v.stock > 0 || v.sellsWithoutStock,
+      }))
+      if (!variants.length) return null
+      const orderable = variants.filter((v) => v.available)
+      const pool = orderable.length ? orderable : variants
+      const cheapest = pool.reduce((a, b) => (b.priceCents < a.priceCents ? b : a))
+      const promoted = pool.filter((v) => v.promotion && v.pricing.percentOff)
+      const sizeIndex = sizeOptionOf(row)
+      const withSize = new Set(orderable.map((v) => v.optionValues[sizeIndex]))
+      const stock = variants.reduce((n, v) => n + v.stock, 0)
+      const photo = firstPhoto.get(row.id)
+      const sign = (copy: "thumbnail" | "storefront") =>
+        storage!.signedUrl(copyKey(photo!.objectKey!, copy, photo!), seconds)
+      const colorValues =
+        row.colorOption === null ? [] : (row.options[row.colorOption]?.values ?? [])
+      return {
+        id: row.id,
+        slug: row.slug ?? row.id,
+        name: row.name,
+        category: row.category,
+        keywords: row.keywords,
+        state: saleStateOf(row.status, stock),
+        stateText: stateText(row),
+        priceCents: cheapest.priceCents,
+        listCents: cheapest.pricing.listUnitCents,
+        from: pool.some((v) => v.priceCents !== cheapest.priceCents),
+        sale: promoted.length
+          ? {
+              percentOff: Math.max(...promoted.map((v) => v.pricing.percentOff!)),
+              all:
+                promoted.length === pool.length &&
+                new Set(promoted.map((v) => v.pricing.percentOff)).size === 1,
+            }
+          : null,
+        available: orderable.length > 0,
+        colors: colorValues.map((value) => {
+          const look = looks.find(
+            (l) =>
+              l.productId === row.id &&
+              l.value.localeCompare(value, "es", { sensitivity: "base" }) === 0,
+          )
+          return { value, hex: look?.hex ?? null, hex2: look?.hex2 ?? null }
+        }),
+        sizes: sizeIndex < 0 ? [] : row.options[sizeIndex]!.values.filter((s) => withSize.has(s)),
+        photo: photo
+          ? { thumbnail: await sign("thumbnail"), storefront: await sign("storefront") }
+          : null,
+      }
+    }),
+  )
+  return {
+    store: await storefrontStoreIn(db, storage, storeId, seconds),
+    products: products.filter((p) => p !== null),
+  }
+}
+
+export type Catalog = Awaited<ReturnType<typeof catalogIn>>
+
+/**
+ * El catálogo público de una tienda (`<tienda>.gestoria24.com`), por su link. Un nombre que la
+ * tienda ya cambió sigue siendo suyo: responde igual y `store.link` dice el de ahora, para que la
+ * web la lleve ahí. Sin cuenta: es lo público de la tienda.
+ */
+export async function publicCatalog(
+  ownerDb: Db,
+  storage: Storage | null | undefined,
+  link: string,
+) {
+  if (!/^[a-z0-9-]{3,63}$/.test(link)) return null
+  const [found] = await ownerDb
+    .select({ storeId: storeLink.storeId })
+    .from(storeLink)
+    .where(eq(storeLink.name, link))
+  return found ? catalogIn(ownerDb, storage, found.storeId, PUBLIC_LINK_SECONDS) : null
 }
 
 /**

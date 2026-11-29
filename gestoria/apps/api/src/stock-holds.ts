@@ -1,5 +1,6 @@
-import { type Db, stockMovement } from "@gestoria/db"
-import { type SQL, sql } from "drizzle-orm"
+import { type Db, stockMovement, store } from "@gestoria/db"
+import { eq, type SQL, sql } from "drizzle-orm"
+import { DEFAULT_HOLD_HOURS } from "./store-rules.js"
 
 /**
  * Separar lo que lleva un pedido por pagar (lienzo de Pedidos, tablero 5; ADR 0241). El stock baja
@@ -15,16 +16,23 @@ import { type SQL, sql } from "drizzle-orm"
  * - Los pedidos de «Probar a Sofi», los cambios y los de antes no separan.
  */
 
-/** Cuánto separa un pedido por pagar. */
-export const HOLD_MS = 24 * 3_600_000
+/** El día más para otra captura tras «No coincide»: es del pago y no sigue lo que elige la tienda. */
+export const HOLD_MS = DEFAULT_HOLD_HOURS * 3_600_000
+
+/** Las horas que separa la tienda un pedido por pagar (Datos de la tienda). */
+export async function holdHoursIn(tx: Db, storeId: string): Promise<number> {
+  const [row] = await tx.select({ hours: store.holdHours }).from(store).where(eq(store.id, storeId))
+  return row?.hours ?? DEFAULT_HOLD_HOURS
+}
 
 /**
- * Hasta cuándo separa un pedido que se anota ahora: 24 horas, o lo que vale su precio negociado si
- * vence antes (la clienta oyó esa hora). Así el link, lo separado y el precio vencen juntos.
+ * Hasta cuándo separa un pedido que se anota ahora: las horas de su tienda (`holdHoursIn`), o lo
+ * que vale su precio negociado si vence antes (la clienta oyó esa hora). La usan el pedido del
+ * equipo, el de Sofi y el plazo de lo que ella ofrece.
  */
-export function holdUntil(now: Date, priceExpiresAt: Date | null): Date {
-  const day = new Date(now.getTime() + HOLD_MS)
-  return priceExpiresAt && priceExpiresAt < day ? priceExpiresAt : day
+export function holdUntil(now: Date, hours: number, priceExpiresAt: Date | null): Date {
+  const limit = new Date(now.getTime() + hours * 3_600_000)
+  return priceExpiresAt && priceExpiresAt < limit ? priceExpiresAt : limit
 }
 
 /**

@@ -55,7 +55,8 @@ export async function linkedChatsIn(tx: Db, storeId: string, chatId: string) {
     .from(conversation)
     .where(and(eq(conversation.storeId, storeId), eq(conversation.id, chatId)))
   if (!source) return []
-  if (source.channel === "test") return [chatId]
+  // La de prueba y la de la web van solas: ni leen otros chats ni otros las leen.
+  if (source.channel === "test" || source.channel === "web") return [chatId]
   const records = await conversationRecordsIn(tx, storeId, chatId)
   if (!records || records.mixed) return [chatId]
   const family = await familyIn(tx, storeId, records.root)
@@ -77,6 +78,7 @@ export async function linkedChatsIn(tx: Db, storeId: string, chatId: string) {
       and(
         eq(conversation.storeId, storeId),
         ne(conversation.channel, "test"),
+        ne(conversation.channel, "web"),
         inArray(conversation.id, candidates),
         sql`not exists(select 1 from ${saleOrder} o where o.store_id=${storeId} and o.conversation_id=${conversation.id} and o.customer_id is not null and o.customer_id not in (${sql.join(
           family.map((id) => sql`${id}::uuid`),

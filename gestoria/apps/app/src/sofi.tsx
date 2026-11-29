@@ -639,8 +639,9 @@ function WhatSheOffers({ overview }: { overview: SofiOverview }) {
             <span className="font-medium">Siempre igual, no se cambia: </span>
             primero dice el precio completo, y ofrece solo si la clienta duda después de oírlo. Una
             sola vez, con como mucho la mitad de lo que hay sobre tu mínimo, a cambio de pagar
-            dentro de 24 horas, con la hora exacta. Nunca baja del mínimo de cada producto (lo pones
-            en Catálogo). Con pago al recibir, no hay oferta.
+            dentro de 24 horas (o de tus horas de separado, si son menos), con la hora exacta. Nunca
+            baja del mínimo de cada producto (lo pones en Catálogo). Con pago al recibir, no hay
+            oferta.
           </p>
         </div>
       </Panel>

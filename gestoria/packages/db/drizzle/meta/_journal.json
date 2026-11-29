@@ -759,17 +759,66 @@
       "breakpoints": true
     },
     {
+      "idx": 124,
+      "version": "7",
+      "when": 1796000000004,
+      "tag": "0124_payment_attempt",
+      "breakpoints": true
+    },
+    {
       "idx": 125,
       "version": "7",
       "when": 1796000000005,
-      "tag": "0125_payment_rules",
+      "tag": "0125_store_hold_hours",
       "breakpoints": true
     },
     {
       "idx": 126,
       "version": "7",
       "when": 1796000000006,
-      "tag": "0126_payment_rules_policies",
+      "tag": "0126_storefront_order_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1796000000007,
+      "tag": "0127_storefront_cart",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1796000000008,
+      "tag": "0128_storefront_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1796000000009,
+      "tag": "0129_storefront_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1796000000010,
+      "tag": "0130_storefront_tighten",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1796000000011,
+      "tag": "0131_payment_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1796000000012,
+      "tag": "0132_payment_rules_policies",
       "breakpoints": true
     }
   ]

@@ -118,12 +118,12 @@ export const DAYS = [
 export interface ConversationMessage {
   attachment?: { type: string; name: string } | null
   sourceChatId?: string
-  channel?: "whatsapp" | "instagram" | "messenger" | "test"
+  channel?: "whatsapp" | "instagram" | "messenger" | "test" | "web"
   id: string
   author: "customer" | "sofi" | "person"
   text: string
   createdAt: string
-  delivery: "test" | "unsent" | "sent_externally" | null
+  delivery: "test" | "unsent" | "sent_externally" | "web" | null
   receipt?:
     | "waiting_template"
     | "sending"
@@ -171,7 +171,7 @@ export interface ConversationMessage {
 
 export interface ConversationView {
   id: string
-  channel: "whatsapp" | "instagram" | "messenger" | "test"
+  channel: "whatsapp" | "instagram" | "messenger" | "test" | "web"
   customerName: string | null
   handler: "sofi" | "person"
   waitingReason: string | null

@@ -150,6 +150,21 @@ export function orderCode(prefix: string | null, number: number): string {
   return `${prefix ? `${prefix}-` : ""}${String(number).padStart(4, "0")}`
 }
 
+/* ------------------------------------------------------------------- las horas de separado */
+
+/** Cuántas horas separa un pedido por pagar si la tienda no elige otra cosa (la base pone igual). */
+export const DEFAULT_HOLD_HOURS = 24
+/** Los topes de lo que se elige, los mismos del CHECK de `store.hold_hours`. */
+export const MIN_HOLD_HOURS = 1
+export const MAX_HOLD_HOURS = 72
+export const HOLD_HOURS_PROBLEM = `Escribe un número entero de ${MIN_HOLD_HOURS} a ${MAX_HOLD_HOURS} horas.`
+
+export const validHoldHours = (hours: number): boolean =>
+  Number.isInteger(hours) && hours >= MIN_HOLD_HOURS && hours <= MAX_HOLD_HOURS
+
+/** «1 hora», «24 horas». */
+export const hoursLabel = (hours: number): string => (hours === 1 ? "1 hora" : `${hours} horas`)
+
 /* ------------------------------------------------------------------------------- las redes */
 
 export const SOCIALS = ["instagram", "tiktok", "facebook"] as const

@@ -16,6 +16,7 @@ import {
   type PaymentCollection,
   type PaymentTypeCode,
   type PhotoType,
+  paymentAttempt,
   product,
   productLink,
   productPhoto,
@@ -51,7 +52,7 @@ import {
 } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { agentName, isAgent, SOFI_ACTOR } from "./agent.js"
+import { agentName, isAgent, SOFI_ACTOR, STOREFRONT_ACTOR } from "./agent.js"
 import { paymentOwnerOf } from "./attachments.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./balance.js"
 import { sellsWithoutStock, wholesaleOf } from "./catalog.js"
@@ -152,9 +153,10 @@ import { openSecret } from "./secrets.js"
 import { campaignTitleIn } from "./sofi/assignment.js"
 import { orderCampaignIn } from "./sofi/campaigns-money.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
-import { availableOf, HOLD_MS, heldIn, holdsSql, holdUntil } from "./stock-holds.js"
+import { availableOf, HOLD_MS, heldIn, holdHoursIn, holdsSql, holdUntil } from "./stock-holds.js"
 import { creditForOrderIn } from "./store-credit.js"
 import { orderTaxOf } from "./store-rules.js"
+import { existingOrderUrl, hasStoreLinkIn, storefrontOrderUrl } from "./storefront-payment.js"
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
 import { dayIn, storeClockIn } from "./time.js"
@@ -1210,6 +1212,8 @@ export async function createOrderIn(
     priceExpiresAt?: Date | null
     /** El encargo de Argos de la conversación, si lo arma Sofi en ella (la base lo mira). */
     argosBriefId?: string | null
+    /** La ficha del carrito de la vitrina que ya pidió antes (`customerForOrderIn`). */
+    cartCustomerId?: string | null
   } = {},
 ) {
   const now = options.now ?? new Date()
@@ -1238,6 +1242,7 @@ export async function createOrderIn(
   const client = await customerForOrderIn(tx, storeId, actorUserId, input, {
     conversationId: options.conversationId,
     test: options.test,
+    cartCustomerId: options.cartCustomerId,
   })
   if (!client && !input.customerName)
     throw new StoreError(400, "VALIDATION_ERROR", "Escribe el nombre de la clienta", {
@@ -1246,7 +1251,10 @@ export async function createOrderIn(
   const number = await nextNumber(tx, storeId, options.test ?? false, { lock: false })
   // Su saldo a favor (dinero): se usa solo en su próxima compra, hasta lo que cuesta. Lo de prueba no.
   const credit =
-    client && !options.test ? await creditForOrderIn(tx, storeId, client.id, now) : null
+    // La web sin cuenta no conoce el saldo a favor (cotiza sin él): ahí lo aplica la tienda o Sofi.
+    client && !options.test && actorUserId !== STOREFRONT_ACTOR
+      ? await creditForOrderIn(tx, storeId, client.id, now)
+      : null
   const creditCents = credit ? Math.min(credit.leftCents, q.totalCents) : 0
   const totalCents = q.totalCents - creditCents
   // Al recibir (lienzo de Pedidos, tablero 12): la regla única de la tienda. A Sofi la frena (dice la
@@ -1282,16 +1290,20 @@ export async function createOrderIn(
     (paidByCredit && !agentName(actorUserId))
       ? "to_ship"
       : "to_pay"
+  // Por pagar, separa lo suyo las horas de la tienda (o lo que vale su precio negociado, si vence
+  // antes): no se le vende a otra clienta mientras tanto (también lo que Sofi armó pagado con su
+  // saldo a favor, hasta que gestorIA lo pasa). Uno de prueba no separa stock real.
+  const heldUntil =
+    state === "to_pay" && !options.test
+      ? holdUntil(now, await holdHoursIn(tx, storeId), expiresAt)
+      : null
   const [order] = await tx
     .insert(saleOrder)
     .values({
       storeId,
       number,
       state,
-      // Por pagar, separa lo suyo 24 horas (o lo que vale su precio negociado): no se le vende a
-      // otra clienta mientras tanto (también lo que Sofi armó pagado con su saldo a favor, hasta que
-      // gestorIA lo pasa). Uno de prueba no separa stock real.
-      heldUntil: state === "to_pay" && !options.test ? holdUntil(now, expiresAt) : null,
+      heldUntil,
       channel: input.channel,
       conversationId: options.conversationId ?? null,
       argosBriefId: options.argosBriefId ?? null,
@@ -1814,6 +1826,7 @@ export async function orderDetailIn(
   storeId: string,
   orderId: string,
   seat: StoreSeat | null = null,
+  linkKey?: Buffer | null,
 ) {
   const [order] = await tx
     .select()
@@ -1955,10 +1968,13 @@ export async function orderDetailIn(
       : []
   // El link vigente (dinero): sin vencer y con la pasarela todavía conectada y usable. Uno de una
   // cuenta que ya no está (o que venció o perdió el permiso) no se muestra como vigente.
+  const publicLink =
+    linkConnected && linkKey ? await existingOrderUrl(tx, storeId, orderId, linkKey) : null
   const liveLink =
-    order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now) && link?.usable
+    publicLink ??
+    (order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now) && link?.usable
       ? order.linkUrl
-      : null
+      : null)
   // Cambios y devoluciones (tablero 17): de qué pedido sale este, los que salieron de este, lo que
   // vuelve y, si está entregado, lo que todavía puede volver.
   const [from] = order.exchangeOfId
@@ -2306,7 +2322,10 @@ export function originOf(
   campaign: OriginCampaign | null = null,
 ): OrderOrigin {
   if (campaign) return { kind: "campaign", ...campaign }
-  return createdBy === SOFI_ACTOR ? { kind: "sofi" } : { kind: "team", name }
+  // Lo que pidió la clienta desde la web todavía no tiene origen propio: dice «Vitrina web».
+  return createdBy === SOFI_ACTOR
+    ? { kind: "sofi" }
+    : { kind: "team", name: name ?? agentName(createdBy) }
 }
 
 /**
@@ -2334,10 +2353,16 @@ export async function originCampaignsIn(
   return out
 }
 
-export async function orderDetail(appDb: Db, person: Person, storeId: string, orderId: string) {
+export async function orderDetail(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  linkKey?: Buffer | null,
+) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "sales.handle", (tx, seat) =>
-    orderDetailIn(tx, storeId, orderId, seat),
+    orderDetailIn(tx, storeId, orderId, seat, linkKey),
   )
 }
 
@@ -4749,6 +4774,7 @@ export async function createPaymentLink(
   storeId: string,
   orderId: string,
   deps: LinkDeps,
+  rotate = false,
 ) {
   return createPaymentLinkWith(
     (fn) => inStore(appDb, person, storeId, "sales.handle", (tx) => fn(tx)),
@@ -4756,6 +4782,7 @@ export async function createPaymentLink(
     storeId,
     orderId,
     deps,
+    rotate,
   )
 }
 
@@ -4781,14 +4808,11 @@ export async function createPaymentLinkWith(
   storeId: string,
   orderId: string,
   deps: LinkDeps,
+  rotate = false,
 ) {
   uuidOr404(orderId)
   const prepared = await run(async (tx) => {
-    const [order] = await tx
-      .select()
-      .from(saleOrder)
-      .where(and(eq(saleOrder.id, orderId), eq(saleOrder.storeId, storeId)))
-    if (!order) throw new StoreError(404, "NOT_FOUND", "Ese pedido ya no está")
+    const order = await lockOrder(tx, storeId, orderId)
     if (order.state !== "to_pay") throw stateError(order)
     if (order.test)
       throw new StoreError(
@@ -4797,8 +4821,6 @@ export async function createPaymentLinkWith(
         "En una prueba no se crea un link de pago real: en una conversación de verdad, aquí iría el link.",
       )
     const now = Date.now()
-    if (order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now))
-      return { url: order.linkUrl }
     if (order.priceExpiresAt && order.priceExpiresAt.getTime() <= now)
       throw new StoreError(
         409,
@@ -4831,24 +4853,44 @@ export async function createPaymentLinkWith(
         "LINK_TEST_MODE",
         "Mercado Pago está en modo prueba: este pedido se cobra con captura o al recibir hasta que pases a «Cobrar de verdad» en Integraciones › Mercado Pago.",
       )
-    const connection = link.row
     const { name, currency } = await storeRow(tx, storeId)
+    const amountCents = advanceDue(order)
+    // Con la web de la tienda, el link es la página del pedido: la preferencia de Mercado Pago se
+    // crea recién al tocar «Pagar ahora» (`storefront-payment.ts`). Pedirlo otra vez devuelve el
+    // mismo, sin volver a avisar; uno nuevo (o cambiado) se anota y se le avisa a la clienta.
+    if (await hasStoreLinkIn(tx, storeId)) {
+      const before = rotate ? null : await existingOrderUrl(tx, storeId, orderId, deps.secretsKey)
+      if (before) return { url: before }
+      const url = await storefrontOrderUrl(tx, storeId, orderId, deps.secretsKey, rotate)
+      await logEvent(tx, storeId, orderId, actorUserId, "link", {
+        provider: link.row.provider,
+        ...(rotate ? { rotated: true } : {}),
+      })
+      await notifyCustomer(tx, order, actorUserId, currency, "link", {
+        url,
+        linkCents: amountCents,
+      })
+      return { url }
+    }
+    // Sin web (la tienda no eligió su link en Tu marca): el link de Mercado Pago, como siempre.
+    if (order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now))
+      return { url: order.linkUrl }
     const sealed = await linkTokenIn(tx, storeId)
     return {
       order,
-      connection,
+      connection: link.row,
       name,
       currency,
+      amountCents,
       sealed,
       token: openSecret(deps.secretsKey, storeId, sealed),
     }
   })
   if ("url" in prepared) return { url: prepared.url }
-  const { order, connection, name, currency, sealed, token } = prepared
+  const { order, connection, name, currency, amountCents, sealed, token } = prepared
   // El link vence con lo separado (y con el precio negociado, que vence a la misma hora o antes).
   const expiresAt = order.heldUntil ?? order.priceExpiresAt
   // Al recibir con adelanto (tablero 12): el link es por lo que se adelanta; el resto, en la puerta.
-  const amountCents = advanceDue(order)
   const link = await withLinkToken(deps, storeId, sealed, () =>
     deps.adapters[connection.provider].create(token, {
       id: order.id,
@@ -4946,10 +4988,26 @@ export async function receiveLinkNotice(
   }
   // En modo prueba ningún pedido se cobra por link: un pago de prueba nunca paga un pedido.
   if (connection.mode !== "live") return done
-  if (!payment?.approved || !payment.orderId || !z.uuid().safeParse(payment.orderId).success)
-    return done
-  const orderId = payment.orderId
+  if (!payment?.approved || !payment.orderId) return done
+  const reference = payment.orderId
+  const fromPage = reference.startsWith("attempt:")
+  const id = fromPage ? reference.slice("attempt:".length) : reference
+  if (!z.uuid().safeParse(id).success) return done
   return ownerDb.transaction(async (tx) => {
+    const [attempt] = fromPage
+      ? await tx
+          .select()
+          .from(paymentAttempt)
+          .where(
+            and(
+              eq(paymentAttempt.storeId, storeId),
+              eq(paymentAttempt.id, id),
+              eq(paymentAttempt.provider, connection.provider),
+            ),
+          )
+      : []
+    if (fromPage && !attempt) return done
+    const orderId = attempt?.orderId ?? id
     const [order] = await tx
       .select()
       .from(saleOrder)
@@ -4977,6 +5035,8 @@ export async function receiveLinkNotice(
     const waiting = order.state === "to_pay" || order.state === "to_confirm" || rest
     // Por pagar, el link es por su total o, al recibir con adelanto, por lo que adelanta.
     const matches =
+      (!attempt ||
+        (attempt.amountCents === payment.amountCents && attempt.currency === payment.currency)) &&
       payment.currency === currency &&
       payment.amountCents === (rest ? order.linkCents : advanceDue(order))
     const note = !waiting
@@ -4988,6 +5048,11 @@ export async function receiveLinkNotice(
     const now = new Date()
     const db = tx as unknown as Db
     const method = await methodFor(db, storeId, order, "link")
+    if (attempt)
+      await tx
+        .update(paymentAttempt)
+        .set({ status: "paid", updatedAt: now })
+        .where(eq(paymentAttempt.id, attempt.id))
     if (waiting && matches) {
       await tx.insert(orderPayment).values({
         storeId,

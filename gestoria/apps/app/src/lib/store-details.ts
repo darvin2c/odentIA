@@ -1,6 +1,7 @@
 import {
   type AnyTaxRegime,
   cleanRuc,
+  HOLD_HOURS_PROBLEM,
   invoiceProblem,
   isRucRegime,
   ORDER_PREFIX_PATTERN,
@@ -12,6 +13,7 @@ import {
   SOCIALS,
   socialHandle,
   TAX_COUNTRY,
+  validHoldHours,
 } from "../../../api/src/store-rules"
 
 /**
@@ -44,6 +46,8 @@ export interface StoreProfile {
     facebook: string | null
   }
   orderPrefix: string | null
+  /** Las horas que separa un pedido por pagar. */
+  holdHours: number
   suggestedPrefix: string | null
   nextNumber: number
   sales: number
@@ -77,6 +81,7 @@ export interface DataValues {
   tiktok: string
   facebook: string
   prefix: string
+  holdHours: string
 }
 
 const at = (handle: string | null) => (handle ? `@${handle}` : "")
@@ -100,6 +105,7 @@ export function valuesOf(profile: StoreProfile): DataValues {
     tiktok: at(contact.tiktok),
     facebook: at(contact.facebook),
     prefix: profile.orderPrefix ?? "",
+    holdHours: String(profile.holdHours),
   }
 }
 
@@ -136,6 +142,8 @@ function fieldsOf(values: DataValues) {
     socialTiktok: socialHandle(values.tiktok) ?? (values.tiktok.trim() || null),
     socialFacebook: socialHandle(values.facebook) ?? (values.facebook.trim() || null),
     orderPrefix: values.prefix.trim().toUpperCase() || null,
+    // Vacío o mal escrito no llega a enviarse: lo frena `problemsOf`.
+    holdHours: Number(values.holdHours.trim()),
   }
 }
 
@@ -145,11 +153,12 @@ function fieldsOf(values: DataValues) {
  * razón social y su dirección, aunque digan lo mismo que las de antes.
  */
 export function payloadOf(values: DataValues, saved: DataValues) {
-  const payload: Record<string, string | boolean | null> = {}
+  const payload: Record<string, string | number | boolean | null> = {}
   const now = fieldsOf(values)
   const before = fieldsOf(saved)
+  // `Object.is`: unas horas mal escritas (NaN) en los dos lados no son un cambio.
   for (const key of Object.keys(now) as (keyof typeof now)[])
-    if (now[key] !== before[key]) payload[key] = now[key]
+    if (!Object.is(now[key], before[key])) payload[key] = now[key]
   if (values.country !== TAX_COUNTRY) return payload
   const tax = taxOf(values)
   const old = taxOf(saved)
@@ -189,6 +198,7 @@ export function problemsOf(values: DataValues): Partial<Record<keyof DataValues,
     if (socialHandle(values[social]) === undefined) problems[social] = SOCIAL_PROBLEM
   const prefix = values.prefix.trim().toUpperCase()
   if (prefix && !ORDER_PREFIX_PATTERN.test(prefix)) problems.prefix = ORDER_PREFIX_PROBLEM
+  if (!validHoldHours(Number(values.holdHours.trim()))) problems.holdHours = HOLD_HOURS_PROBLEM
   return problems
 }
 
@@ -204,4 +214,5 @@ export const SERVER_FIELDS: Record<string, keyof DataValues> = {
   socialTiktok: "tiktok",
   socialFacebook: "facebook",
   orderPrefix: "prefix",
+  holdHours: "holdHours",
 }

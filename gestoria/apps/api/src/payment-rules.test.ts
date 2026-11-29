@@ -169,7 +169,7 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
     attachments: files,
-    publicOrders: async (token) => pageLinks.get(token) ?? null,
+    publicOrders: async (_link, token) => pageLinks.get(token) ?? null,
   })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
   await db.ownerDb.insert(store).values([
@@ -550,14 +550,14 @@ describe("la captura", () => {
   it("la clienta la sube desde la página, como foto o PDF, y queda por confirmar", async () => {
     const made = await create({ customerName: "Kira Paz" })
     pageLinks.set("enlace-kira", { storeId, orderId: made.id })
-    const missing = await app.request(`${SERVER}/public/orders/no-existe/proofs`, {
+    const missing = await app.request(`${SERVER}/public/stores/calzados/orders/no-existe/proofs`, {
       method: "POST",
       body: new FormData(),
     })
     expect(missing.status).toBe(404)
     const body = new FormData()
     body.set("captura", new Blob([PDF], { type: "application/pdf" }))
-    const sent = await app.request(`${SERVER}/public/orders/enlace-kira/proofs`, {
+    const sent = await app.request(`${SERVER}/public/stores/calzados/orders/enlace-kira/proofs`, {
       method: "POST",
       body,
     })

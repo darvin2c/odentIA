@@ -38,6 +38,7 @@ import { saveChannelMedia } from "./message-attachments.js"
 import { checkPilotVersion, lockSettings, pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
+import { claimWebCartIn } from "./storefront-messages.js"
 import { inStore, StoreError } from "./stores.js"
 
 /**
@@ -599,6 +600,13 @@ export async function receiveWhatsApp(
         continue
       }
       const saved = await ownerDb.transaction(async (tx) => {
+        // Trae una foto: si no se puede bajar o guardar, la nota a Sofi dice que no se pudo mirar.
+        const detail = {
+          inboundReview: message.content.type === "media" ? "attachment" : "message",
+          ...(message.content.type === "media" && message.content.mimeType.startsWith("image/")
+            ? { photo: true }
+            : {}),
+        }
         const [saved] = await tx
           .insert(conversationMessage)
           .values({
@@ -608,18 +616,19 @@ export async function receiveWhatsApp(
             text: content.text,
             externalId: message.externalMessageId.slice(0, 200),
             actorUserId: WHATSAPP_ACTOR,
-            // Trae una foto: si no se puede bajar o guardar, la nota a Sofi dice que no se pudo mirar.
-            detail: {
-              inboundReview: message.content.type === "media" ? "attachment" : "message",
-              ...(message.content.type === "media" && message.content.mimeType.startsWith("image/")
-                ? { photo: true }
-                : {}),
-            },
+            detail,
           })
           // El mismo mensaje dos veces (Meta reintenta): entra una sola.
           .onConflictDoNothing()
           .returning({ id: conversationMessage.id })
         if (!saved) return null
+        // «Seguir por WhatsApp» desde la web: su carrito llega como dato de este mensaje.
+        const web = await claimWebCartIn(tx as unknown as Db, storeId, content.text)
+        if (web)
+          await tx
+            .update(conversationMessage)
+            .set({ detail: { ...detail, ...web } })
+            .where(eq(conversationMessage.id, saved.id))
         await tx
           .update(conversation)
           .set({

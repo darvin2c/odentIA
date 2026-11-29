@@ -1,4 +1,4 @@
--- Las reglas de `0125_payment_rules.sql` para la aplicación. Como en las migraciones de reglas
+-- Las reglas de `0131_payment_rules.sql` para la aplicación. Como en las migraciones de reglas
 -- anteriores, lo nuevo nace cerrado a `gestoria_app`: se concede solo lo que la aplicación usa y
 -- cada tienda ve solo lo suyo. Qué rol puede hacer qué lo decide el servidor (`permissions.ts`).
 --
