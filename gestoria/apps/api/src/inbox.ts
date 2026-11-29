@@ -5,6 +5,7 @@ import {
   conversationMessage,
   customer,
   type Db,
+  messageAttachment,
   saleOrder,
   storeEvent,
 } from "@gestoria/db"
@@ -15,6 +16,7 @@ import { linkedChatsIn } from "./conversation-history.js"
 import { conversationRecordsIn } from "./customers.js"
 import { inStore, StoreError } from "./stores.js"
 
+const canReply = sql<boolean>`coalesce(public.inbox_destination(${conversation.channel},${conversation.channelAccountId}),false) and ${conversation.externalThreadId} is not null`
 export async function inbox(db: Db, person: Person, storeId: string) {
   return inStore(db, person, storeId, "sales.handle", async (tx) => {
     const links = tx
@@ -41,7 +43,7 @@ export async function inbox(db: Db, person: Person, storeId: string) {
         explicitlyLinked: sql<boolean>`${conversationCustomerLink.conversationId} is not null`,
         channel: conversation.channel,
         lastCustomerAt: conversation.lastCustomerAt,
-        canReply: sql<boolean>`${conversation.channelAccountId} is not null`,
+        canReply,
         name: conversation.customerName,
         handler: conversation.handler,
         assignedTo: accountCopy.name,
@@ -88,6 +90,9 @@ export async function attend(
   storeId: string,
   chatId: string,
   action: z.infer<typeof inboxAction>,
+  file?: Pick<typeof messageAttachment.$inferInsert, "filename" | "objectKey" | "contentType"> & {
+    hash: string
+  },
 ) {
   return inStore(db, person, storeId, "sales.handle", async (tx) => {
     if (!z.uuid().safeParse(chatId).success)
@@ -98,7 +103,7 @@ export async function attend(
       ne(conversation.channel, "test"),
     )
     const [found] = await tx
-      .select({ id: conversation.id, accountId: conversation.channelAccountId })
+      .select({ id: conversation.id, canReply, closedAt: conversation.closedAt })
       .from(conversation)
       .where(where)
     if (!found) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
@@ -164,7 +169,7 @@ export async function attend(
         })
       return { ok: true }
     }
-    if (action.action === "reply" && !found.accountId)
+    if (action.action === "reply" && (!found.canReply || found.closedAt))
       throw new StoreError(
         409,
         "NO_DESTINATION",
@@ -186,7 +191,9 @@ export async function attend(
           text: action.text,
           detail: action.template
             ? { templateName: action.template.name, templateLanguage: action.template.language }
-            : {},
+            : file
+              ? { fileHash: file.hash }
+              : {},
           delivery: "unsent",
         })
         .onConflictDoNothing()
@@ -202,11 +209,22 @@ export async function attend(
               eq(conversationMessage.id, action.id),
               eq(conversationMessage.actorUserId, person.userId),
               eq(conversationMessage.text, action.text),
+              sql`(${conversationMessage.detail}->>'fileHash') is not distinct from ${file?.hash ?? null}::text`,
             ),
           )
         if (!existing) throw new StoreError(409, "CONFLICT", "No se pudo guardar esta respuesta")
-        return { ok: true }
+        return { ok: true, duplicate: true }
       }
+      if (file)
+        await tx
+          .insert(messageAttachment)
+          .values({
+            storeId,
+            messageId: saved.id,
+            filename: file.filename,
+            objectKey: file.objectKey,
+            contentType: file.contentType,
+          })
     }
     const human = action.action === "reply" || action.action === "take"
     if (linked.length > 1 && action.action !== "close") {

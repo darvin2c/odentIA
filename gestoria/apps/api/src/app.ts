@@ -127,6 +127,7 @@ import {
 import type { Storage } from "./files.js"
 import { storeHome } from "./home.js"
 import { attend, inbox, inboxAction } from "./inbox.js"
+import { replyWithFile } from "./inbox-files.js"
 import {
   templateInput as industryTemplateInput,
   saveTemplate,
@@ -642,6 +643,11 @@ export function createApp(deps: AppDeps) {
     "El archivo pesa demasiado: hasta 1,5 MB.",
   )
   app.use("*", (c, next) => {
+    if (
+      c.req.method === "POST" &&
+      /^\/api\/stores\/[^/]+\/inbox\/[^/]+\/attachments\/[^/]+$/.test(c.req.path)
+    )
+      return mediaPhoto(c, next)
     if (c.req.method === "POST" && MEDIA_PHOTO_UPLOAD.test(c.req.path)) return mediaPhoto(c, next)
     if (c.req.method === "POST" && VIDEO_UPLOAD.test(c.req.path)) return video(c, next)
     if (c.req.method === "POST" && BRAND_SAVE.test(c.req.path)) return brandSave(c, next)
@@ -1892,6 +1898,25 @@ export function createApp(deps: AppDeps) {
     const { id, chatId } = c.req.param()
     const action = await bodyOf(c, inboxAction)
     return c.json(await attend(deps.appDb, c.get("person"), id, chatId, action))
+  })
+  app.post("/api/stores/:id/inbox/:chatId/attachments/:messageId", async (c) => {
+    const { id, chatId, messageId } = c.req.param()
+    if (!zod.uuid().safeParse(chatId).success || !zod.uuid().safeParse(messageId).success)
+      return c.body(null, 404)
+    const file = (await c.req.formData().catch(() => null))?.get("file")
+    if (!(file instanceof File))
+      throw new StoreError(400, "INVALID_FILE", "Elige un archivo para enviar")
+    return c.json(
+      await replyWithFile(
+        deps.appDb,
+        c.get("person"),
+        id,
+        chatId,
+        messageId,
+        file,
+        deps.attachments,
+      ),
+    )
   })
   app.get("/api/stores/:id/conversations/:conversationId", async (c) => {
     const { id, conversationId } = c.req.param()

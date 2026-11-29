@@ -8,7 +8,7 @@ import { inStore, StoreError } from "./stores.js"
 import { photoToKeep } from "./whatsapp.js"
 
 /** Solo los formatos reconocidos por sus bytes se reproducen. Los demás se descargan. */
-function attachmentType(bytes: Uint8Array) {
+export function attachmentType(bytes: Uint8Array) {
   const head = Buffer.from(bytes.subarray(0, 16))
   const signature = head.toString("latin1")
   if (signature.startsWith("OggS")) return "audio/ogg"

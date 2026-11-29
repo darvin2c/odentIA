@@ -47,6 +47,7 @@ function Inbox() {
   const [group, setGroup] = useState<(typeof groups)[number]>("Te esperan")
   const [selected, select] = useState<string | null>(null)
   const [sheet, setSheet] = useState(false)
+  const [files, setFiles] = useState<Record<string, { id: string; file: File }>>({})
   const [drafts, setDrafts] = useState<
     Record<string, { text: string; id: string; template?: { name: string; language: string } }>
   >({})
@@ -58,6 +59,24 @@ function Inbox() {
     refetchInterval: 4000,
   })
   const chat = list.data?.chats.find((row) => row.id === selected)
+  const attachment = chat && files[chat.id]
+  const upload = useMutation({
+    mutationFn: async ({ chatId, id, file }: { chatId: string; id: string; file: File }) => {
+      const form = new FormData()
+      form.set("file", file)
+      await api(`${base}/inbox/${chatId}/attachments/${id}`, { method: "POST", form })
+    },
+    onSuccess: async (_, input) => {
+      setFiles((previous) => {
+        if (previous[input.chatId]?.id !== input.id) return previous
+        const next = { ...previous }
+        delete next[input.chatId]
+        return next
+      })
+      await client.invalidateQueries({ queryKey: listKey })
+      await client.invalidateQueries({ queryKey: ["inbox-thread", store.id, meId, input.chatId] })
+    },
+  })
   const outsideWindow =
     chat && (!chat.lastCustomerAt || Date.now() - Date.parse(chat.lastCustomerAt) >= 86_400_000)
   const needsTemplate =
@@ -347,12 +366,6 @@ function Inbox() {
                 {action.error.message}
               </p>
             )}
-            {!chat.canReply && (
-              <p className="p-3 text-sm">
-                Historial de la tienda. El siguiente mensaje de la clienta aparecerá en el chat de
-                su cuenta conectada.
-              </p>
-            )}
             {!chat.closedAt && !chat.canReply && (
               <p className="p-3 text-sm">
                 Este chat conserva el historial. Para responder, abre el chat de la cuenta
@@ -405,6 +418,55 @@ function Inbox() {
                   Responder por {channels[chat.channel]}
                 </Button>
               </form>
+            )}
+            {chat.canReply && !chat.closedAt && !outsideWindow && (
+              <div className="flex flex-wrap items-center gap-2 p-3">
+                <label className="cursor-pointer rounded border px-3 py-2 text-sm focus-within:outline">
+                  Adjuntar archivo
+                  <input
+                    className="sr-only"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,audio/ogg,audio/mpeg,audio/wav,audio/mp4,application/pdf"
+                    onChange={(e) => {
+                      const file = e.currentTarget.files?.[0]
+                      if (file)
+                        setFiles((previous) => ({
+                          ...previous,
+                          [chat.id]: { file, id: crypto.randomUUID() },
+                        }))
+                      e.currentTarget.value = ""
+                      upload.reset()
+                    }}
+                  />
+                </label>
+                {attachment && (
+                  <>
+                    <span className="max-w-full truncate text-sm">{attachment.file.name}</span>
+                    <Button
+                      disabled={upload.isPending}
+                      onClick={() => upload.mutate({ chatId: chat.id, ...attachment })}
+                    >
+                      Enviar archivo
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={upload.isPending}
+                      onClick={() =>
+                        setFiles((previous) => {
+                          const next = { ...previous }
+                          delete next[chat.id]
+                          return next
+                        })
+                      }
+                    >
+                      Quitar
+                    </Button>
+                  </>
+                )}
+                {upload.isError && upload.variables.chatId === chat.id && (
+                  <p role="alert">{upload.error.message}</p>
+                )}
+              </div>
             )}
           </section>
         ) : (
@@ -531,6 +593,8 @@ function Attachment({ path, file }: { path: string; file: { type: string; name: 
   return file.type.startsWith("audio/") ? (
     // biome-ignore lint/a11y/useMediaCaption: es una nota de voz recibida sin transcripción.
     <audio controls src={url} aria-label="Audio de la clienta" className="max-w-full" />
+  ) : file.type.startsWith("image/") ? (
+    <img src={url} alt={file.name} className="max-h-64 max-w-full rounded" />
   ) : (
     <a href={url} download={file.name} className="underline">
       Descargar {file.name}

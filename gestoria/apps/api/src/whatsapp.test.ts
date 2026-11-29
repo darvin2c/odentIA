@@ -450,6 +450,45 @@ describe("lo que llega por WhatsApp", () => {
     expect(status.json.week.late).toBe(1)
   })
 
+  it("consulta la plantilla aprobada al enviar fuera de la ventana", async () => {
+    const chat = await theConversation()
+    const name = "order_summary"
+    meta.set(`GET /v25.0/${WABA_ID}/message_templates`, () =>
+      json({
+        data: [
+          {
+            id: "101",
+            name,
+            language: "es",
+            status: "APPROVED",
+            category: "UTILITY",
+            components: [{ type: "BODY", text: "Tu pedido {{1}} está listo." }],
+          },
+        ],
+      }),
+    )
+    await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: chat.id,
+        author: "person",
+        actorUserId: "system:orders",
+        text: "Tu pedido 123 está listo.",
+        delivery: "unsent",
+        detail: { orderNotice: "summary" },
+      })
+    expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 1 })
+    expect(asked.find((a) => a.url.pathname.endsWith("/messages"))?.body).toMatchObject({
+      type: "template",
+      template: {
+        name,
+        language: { code: "es" },
+        components: [{ type: "body", parameters: [{ type: "text", text: "123" }] }],
+      },
+    })
+  })
+
   it("si no se sabe si salió, queda en duda y no se vuelve a enviar", async () => {
     const conv = await theConversation()
     await db.ownerDb
@@ -640,6 +679,30 @@ describe("lo que llega por WhatsApp", () => {
     },
   )
 
+  it("Ventas adjunta un PDF al chat y el proveedor recibe un solo envío", async () => {
+    const chat = await theConversation()
+    const id = randomUUID()
+    const token = await tokenFor("lucia")
+    const put = async () => {
+      const form = new FormData()
+      form.set("file", new Blob(["%PDF-1.4 comprobante simulado"]), "pedido.pdf")
+      return app.request(`${SERVER}${base}/inbox/${chat.id}/attachments/${id}`, {
+        method: "POST",
+        headers: { authorization: "Bearer " + token, origin: WEB },
+        body: form,
+      })
+    }
+    expect((await put()).status).toBe(200)
+    expect((await put()).status).toBe(200)
+    expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 1 })
+    expect(asked.find((a) => a.url.pathname.endsWith("/messages"))?.body).toMatchObject({
+      type: "document",
+      document: { filename: "pedido.pdf" },
+    })
+    expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 0 })
+    await call("lucia", "POST", base + "/inbox/" + chat.id, { action: "return" })
+  })
+
   it("el vínculo comprobado reúne los canales y se puede corregir sin borrar mensajes", async () => {
     const [profile] = await db.ownerDb
       .insert(customer)
@@ -657,15 +720,13 @@ describe("lo que llega por WhatsApp", () => {
       )
       .returning()
     const text = "El color reservado es turquesa."
-    await db.ownerDb
-      .insert(conversationMessage)
-      .values({
-        storeId,
-        conversationId: first!.id,
-        author: "customer",
-        actorUserId: people.rosa.id,
-        text,
-      })
+    await db.ownerDb.insert(conversationMessage).values({
+      storeId,
+      conversationId: first!.id,
+      author: "customer",
+      actorUserId: people.rosa.id,
+      text,
+    })
     const history = async () =>
       (
         await call("lucia", "GET", base + "/conversations/" + second!.id + "?history=linked")

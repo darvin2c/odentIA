@@ -29,7 +29,7 @@ import sharp from "sharp"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { imageType } from "./catalog.js"
-import { outboundContext, withDeliveryLock } from "./channel-outbox.js"
+import { outboundContext, outgoingContent, withDeliveryLock } from "./channel-outbox.js"
 import { recordBusinessReply } from "./conversation-history.js"
 import type { Storage } from "./files.js"
 import { matchingTemplate, usableTemplate } from "./inbox-templates.js"
@@ -595,34 +595,38 @@ export async function receiveWhatsApp(
         )
         continue
       }
-      const [saved] = await ownerDb
-        .insert(conversationMessage)
-        .values({
-          storeId,
-          conversationId,
-          author: "customer",
-          text: content.text,
-          externalId: message.externalMessageId.slice(0, 200),
-          actorUserId: WHATSAPP_ACTOR,
-          // Trae una foto: si no se puede bajar o guardar, la nota a Sofi dice que no se pudo mirar.
-          ...(message.content.type === "media" && message.content.mimeType.startsWith("image/")
-            ? { detail: { photo: true } }
-            : {}),
-        })
-        // El mismo mensaje dos veces (Meta reintenta): entra una sola.
-        .onConflictDoNothing()
-        .returning({ id: conversationMessage.id })
+      const saved = await ownerDb.transaction(async (tx) => {
+        const [saved] = await tx
+          .insert(conversationMessage)
+          .values({
+            storeId,
+            conversationId,
+            author: "customer",
+            text: content.text,
+            externalId: message.externalMessageId.slice(0, 200),
+            actorUserId: WHATSAPP_ACTOR,
+            // Trae una foto: si no se puede bajar o guardar, la nota a Sofi dice que no se pudo mirar.
+            ...(message.content.type === "media" && message.content.mimeType.startsWith("image/")
+              ? { detail: { photo: true } }
+              : {}),
+          })
+          // El mismo mensaje dos veces (Meta reintenta): entra una sola.
+          .onConflictDoNothing()
+          .returning({ id: conversationMessage.id })
+        if (!saved) return null
+        await tx
+          .update(conversation)
+          .set({
+            // Un aviso atrasado no vuelve a abrir la ventana ni adelanta el reloj de la tienda.
+            lastCustomerAt: sql`greatest(${conversation.lastCustomerAt}, least(${message.sentAt}::timestamptz, now()))`,
+            handler: sql`case when ${conversation.closedAt} is null then ${conversation.handler} else 'sofi' end`,
+            closedAt: null,
+            updatedAt: sql`now()`,
+          })
+          .where(eq(conversation.id, conversationId))
+        return saved
+      })
       if (!saved) continue
-      await ownerDb
-        .update(conversation)
-        .set({
-          // Un aviso atrasado no vuelve a abrir la ventana ni adelanta el reloj de la tienda.
-          lastCustomerAt: sql`greatest(${conversation.lastCustomerAt}, least(${message.sentAt}::timestamptz, now()))`,
-          handler: sql`case when ${conversation.closedAt} is null then ${conversation.handler} else 'sofi' end`,
-          closedAt: null,
-          updatedAt: sql`now()`,
-        })
-        .where(eq(conversation.id, conversationId))
       if (content.mediaId)
         pending.photos.push({
           storeId,
@@ -933,6 +937,8 @@ export async function sendWhatsApp(
         kind = template
       }
       try {
+        if (kind.type === "text" && current.file)
+          kind = await outgoingContent(message.text, current.file, deps.attachments)
         const { externalId } = await whatsappCloudApiAdapter.sendMessage(
           line.config,
           { to: message.thread, kind },

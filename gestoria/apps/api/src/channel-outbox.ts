@@ -3,11 +3,16 @@ import {
   conversation,
   conversationMessage,
   type Db,
+  messageAttachment,
   withSessionLock,
 } from "@gestoria/db"
+import type { OutboundMessage } from "@odentia/channels"
 import { and, eq, sql } from "drizzle-orm"
 import { familyIn, lastConsentIn } from "./customer-profile.js"
 import { conversationRecordsIn } from "./customers.js"
+import type { Storage } from "./files.js"
+import { CAMPAIGN_TEMPLATES, campaignConsentReason } from "./sofi/campaigns.js"
+import { paidAfterBriefSql } from "./sofi/campaigns-money.js"
 
 /** Un aviso conserva su id y su hora original. Conectar o reconectar nunca libera la cola anterior. */
 export async function queueOrderNotices(db: Db) {
@@ -30,9 +35,16 @@ export async function queueOrderNotices(db: Db) {
 
 export async function outboundContext(db: Db, storeId: string, messageId: string) {
   const [row] = await db
-    .select({ chat: conversation, message: conversationMessage })
+    .select({ chat: conversation, message: conversationMessage, file: messageAttachment })
     .from(conversationMessage)
     .innerJoin(conversation, eq(conversation.id, conversationMessage.conversationId))
+    .leftJoin(
+      messageAttachment,
+      and(
+        eq(messageAttachment.storeId, storeId),
+        eq(messageAttachment.messageId, conversationMessage.id),
+      ),
+    )
     .where(
       and(
         eq(conversation.storeId, storeId),
@@ -61,10 +73,34 @@ export async function outboundContext(db: Db, storeId: string, messageId: string
       conversationId: chat.id,
       skipTest: true,
     })
-    if (records?.mixed || consent?.state !== "yes") blocked = "Falta permiso vigente de la clienta"
-    templateName = brief?.template ?? null
+    if (records?.mixed) blocked = "Falta identificar a la clienta"
+    blocked ??= campaignConsentReason(consent?.state ?? "not_asked", brief?.action) || null
+    if (brief) {
+      const [paid] = await db.execute(
+        sql`select b.id from argos_brief b where b.id=${brief.id} and ${paidAfterBriefSql}`,
+      )
+      if (paid) blocked = "La clienta ya pagó el pedido"
+    }
+    templateName = brief ? CAMPAIGN_TEMPLATES[brief.action] : null
   }
-  return { blocked, templateName, lastCustomerAt: chat.lastCustomerAt }
+  return { blocked, templateName, lastCustomerAt: chat.lastCustomerAt, file: row.file }
+}
+
+export async function outgoingContent(
+  text: string,
+  file: typeof messageAttachment.$inferSelect | null,
+  files?: Storage | null,
+): Promise<OutboundMessage["kind"]> {
+  if (!file) return { type: "text", text }
+  if (!files) throw new Error("El almacenamiento no está disponible")
+  return {
+    type: "media",
+    media: {
+      url: await files.signedUrl(file.objectKey, 300),
+      mimeType: file.contentType,
+      filename: file.filename,
+    },
+  }
 }
 
 export async function syncCampaignReceipts(db: Db) {
