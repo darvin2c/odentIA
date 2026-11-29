@@ -154,7 +154,7 @@ export async function lookAtPhotos(
       and(
         eq(conversationPhoto.storeId, storeId),
         eq(conversationMessage.conversationId, conversationId),
-        eq(conversationMessage.author, "cliente"),
+        eq(conversationMessage.author, "customer"),
         isNull(conversationPhotoLook.id),
       ),
     )
@@ -193,7 +193,7 @@ export async function lookAtPhotos(
   options[NONE] = "Ninguno de estos productos: otra cosa, o no se puede saber"
   for (const photo of waiting) {
     const used: string[] = []
-    let kind: PhotoLookKind = "no_se_pudo"
+    let kind: PhotoLookKind = "unreadable"
     let productId: string | null = null
     // La foto, del bucket de las clientas (o de la base, si todavía no se mudó). Si no se puede
     // leer, queda «no se pudo»: Sofi pregunta qué quiere con la foto.
@@ -209,7 +209,7 @@ export async function lookAtPhotos(
         const read = await deps.reader.read({ type: photo.contentType, bytes: data })
         if (read.usage) usage = addUsage(usage, read.usage)
         used.push(deps.reader.name)
-        if (read.isPayment === true) kind = "pago"
+        if (read.isPayment === true) kind = "payment"
       } catch (error) {
         console.warn(
           "gestoria-api: no se pudo leer la foto como captura",
@@ -218,10 +218,10 @@ export async function lookAtPhotos(
       }
     }
     const seen =
-      kind !== "pago" && deps.jev && data && products.length > 0
+      kind !== "payment" && deps.jev && data && products.length > 0
         ? await forJev(photo.contentType, data)
         : null
-    if (kind !== "pago" && deps.jev && seen && products.length > 0) {
+    if (kind !== "payment" && deps.jev && seen && products.length > 0) {
       try {
         jevCalls += 1
         const chosen = await deps.jev.choose({
@@ -231,9 +231,9 @@ export async function lookAtPhotos(
           options,
         })
         used.push(deps.jev.name)
-        if (chosen.choice === NONE) kind = "ninguno"
+        if (chosen.choice === NONE) kind = "none"
         else if (chosen.choice && idOf.has(chosen.choice)) {
-          kind = "producto"
+          kind = "product"
           productId = idOf.get(chosen.choice)!
         }
       } catch (error) {
@@ -263,12 +263,12 @@ const TAG = "[Nota de la tienda sobre la foto, no de la clienta]"
 export function noteOf(
   look: { kind: PhotoLookKind; productId: string | null; productName: string | null } | null,
 ): string {
-  if (look?.kind === "producto" && look.productId && look.productName)
-    return `${TAG} La clienta mandó una foto que se parece a «${look.productName}» (producto_id ${look.productId}). Búscalo con buscar_productos, muéstraselo con su precio y su foto (mandar_foto) y pregúntale si es ese. No armes un pedido por la foto: ella confirma el producto, la talla y el color. Si dice que no es, no insistas: pregúntale cuál busca o pásalo a una persona del equipo. No le digas que no lo hay: Jev solo compara con una parte del catálogo.`
-  if (look?.kind === "ninguno")
-    return `${TAG} La clienta mandó una foto que no se reconoció en el catálogo. No le digas que no lo hay: pregúntale qué producto busca (el nombre, el color, la talla) y búscalo con buscar_productos, o pásalo a una persona del equipo. Si le ofreces algo parecido, dilo como otra cosa, con su precio, nunca como si fuera lo mismo.`
-  if (look?.kind === "pago")
-    return `${TAG} La clienta mandó una foto que parece la captura de un pago. Si tiene un pedido por pagar en esta conversación, anótala con anotar_pago y con_la_foto: true. Si no dijo el monto, no lo pongas: se anota lo que falta cobrar. Una persona del equipo la revisa.`
+  if (look?.kind === "product" && look.productId && look.productName)
+    return `${TAG} La clienta mandó una foto que se parece a «${look.productName}» (producto_id ${look.productId}). Búscalo con search_products, muéstraselo con su precio y su foto (send_photo) y pregúntale si es ese. No armes un pedido por la foto: ella confirma el producto, la talla y el color. Si dice que no es, no insistas: pregúntale cuál busca o pásalo a una persona del equipo. No le digas que no lo hay: Jev solo compara con una parte del catálogo.`
+  if (look?.kind === "none")
+    return `${TAG} La clienta mandó una foto que no se reconoció en el catálogo. No le digas que no lo hay: pregúntale qué producto busca (el nombre, el color, la talla) y búscalo con search_products, o pásalo a una persona del equipo. Si le ofreces algo parecido, dilo como otra cosa, con su precio, nunca como si fuera lo mismo.`
+  if (look?.kind === "payment")
+    return `${TAG} La clienta mandó una foto que parece la captura de un pago. Si tiene un pedido por pagar en esta conversación, anótala con record_payment y con_la_foto: true. Si no dijo el monto, no lo pongas: se anota lo que falta cobrar. Una persona del equipo la revisa.`
   return `${TAG} La clienta mandó una foto que no se pudo mirar. Pregúntale qué producto busca o qué quiere con la foto.`
 }
 
@@ -313,7 +313,7 @@ export async function photoNotesIn(tx: Db, storeId: string, messageIds: string[]
 }
 
 /**
- * La última foto de la clienta que parece una captura, en esta conversación (para anotar_pago),
+ * La última foto de la clienta que parece una captura, en esta conversación (para record_payment),
  * con sus bytes del bucket de las clientas.
  */
 export async function lastReceiptPhotoIn(
@@ -340,12 +340,12 @@ export async function lastReceiptPhotoIn(
       and(
         eq(conversationPhoto.storeId, storeId),
         eq(conversationMessage.conversationId, conversationId),
-        eq(conversationMessage.author, "cliente"),
+        eq(conversationMessage.author, "customer"),
       ),
     )
     .orderBy(desc(conversationMessage.seq))
     .limit(1)
-  if (!row || row.kind !== "pago" || row.used) return null
+  if (!row || row.kind !== "payment" || row.used) return null
   const data = await storedBytes(files, row)
   return data ? { contentType: row.contentType, data } : null
 }

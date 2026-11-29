@@ -22,7 +22,7 @@ import {
 
 const item = (over: Partial<CustomerHistoryItem>): CustomerHistoryItem => ({
   id: "e1",
-  action: "unida",
+  action: "merged",
   createdAt: "2026-11-26T14:40:00Z",
   actorName: "Lucía Torres",
   self: false,
@@ -88,13 +88,13 @@ describe("cómo se dice una clienta", () => {
     expect(historyText(item({ self: true, with: { id: "c1", name: "Mariela Ríos" } }))).toBe(
       "Lucía Torres dijo que esta ficha es la misma clienta que «Mariela Ríos».",
     )
-    expect(historyText(item({ action: "separada" }))).toBe(
+    expect(historyText(item({ action: "split" }))).toBe(
       "Lucía Torres separó «Mari R.»: volvió a ser otra ficha.",
     )
-    expect(historyText(item({ action: "separada", self: true }))).toBe(
+    expect(historyText(item({ action: "split", self: true }))).toBe(
       "Lucía Torres separó esta ficha de «Mari R.».",
     )
-    expect(historyText(item({ action: "distintas", actorName: null }))).toBe(
+    expect(historyText(item({ action: "distinct", actorName: null }))).toBe(
       "Alguien del equipo dijo que «Mari R.» es otra clienta.",
     )
   })
@@ -123,9 +123,9 @@ describe("los filtros de Clientes, en la dirección", () => {
 
   it("el orden va como «orden» al servidor, con la dirección de la flecha del menú", () => {
     const filters = filtersOf({ segment: "at_risk", sort: "-spent", q: "ana" })
-    expect(filters).toEqual({ grupo: "riesgo", orden: "-gasto" })
+    expect(filters).toEqual({ segment: "at_risk", sort: "-spent" })
     expect(listQuery(filters, "ana")).toBe("?segment=at_risk&sort=-spent&q=ana")
-    expect(filtersOf({ sort: "recent" })).toEqual({ orden: "reciente" })
+    expect(filtersOf({ sort: "recent" })).toEqual({ sort: "recent" })
     expect(filtersOf({ sort: "-nombre" })).toEqual({})
     expect(listQuery({})).toBe("")
   })
@@ -147,12 +147,12 @@ describe("los filtros de Clientes, en la dirección", () => {
   })
 
   it("el orden solo no es un grupo que se pueda guardar", () => {
-    expect(hasFilters({ orden: "gasto" })).toBe(false)
-    expect(hasFilters({ distrito: "Surco" })).toBe(true)
+    expect(hasFilters({ sort: "spent" })).toBe(false)
+    expect(hasFilters({ district: "Surco" })).toBe(true)
   })
 
   it("un grupo guardado reemplaza lo elegido y se reconoce como el de ahora", () => {
-    const saved = { grupo: "riesgo" as const, categoria: "Sandalias" }
+    const saved = { segment: "at_risk" as const, category: "Sandalias" }
     expect(searchOfGroup(saved)).toEqual({
       q: undefined,
       segment: "at_risk",
@@ -162,8 +162,8 @@ describe("los filtros de Clientes, en la dirección", () => {
       promotions: undefined,
       sort: undefined,
     })
-    expect(sameFilters(saved, { categoria: "Sandalias", grupo: "riesgo" })).toBe(true)
-    expect(sameFilters(saved, { grupo: "riesgo" })).toBe(false)
+    expect(sameFilters(saved, { category: "Sandalias", segment: "at_risk" })).toBe(true)
+    expect(sameFilters(saved, { segment: "at_risk" })).toBe(false)
     expect(groupNameOf(saved)).toBe("En riesgo · Sandalias")
     expect(groupNameOf({})).toBe("Mi grupo")
   })
@@ -183,7 +183,7 @@ describe("lo que Argos calcula, en palabras", () => {
       why: "sin rebaja en sus compras",
     })
     expect(
-      priceText({ priceSensitivity: "rebaja", sensitivityWhy: "2 de 3 compras con rebaja" }),
+      priceText({ priceSensitivity: "discount", sensitivityWhy: "2 de 3 compras con rebaja" }),
     ).toEqual({ value: "Pide rebaja", why: "2 de 3 compras con rebaja" })
   })
 })
@@ -192,8 +192,8 @@ describe("una talla en la dirección", () => {
   it("vale aunque la dirección la lea como número", () => {
     expect(customerSearch({ measure: 37 }).measure).toBe("37")
     expect(filtersOf(customerSearch({ segment: "frequent", measure: 37 }))).toEqual({
-      grupo: "frecuente",
-      medida: "37",
+      segment: "frequent",
+      measure: "37",
     })
   })
 })

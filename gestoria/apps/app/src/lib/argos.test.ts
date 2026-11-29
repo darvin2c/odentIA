@@ -67,7 +67,7 @@ describe("lo que espera el sí", () => {
           customerId: "c",
           customerName: "Mariela Ríos",
           reason: "",
-          state: "espera_presupuesto" as const,
+          state: "waiting_budget" as const,
           costMicros: 233_900,
         },
         {
@@ -77,7 +77,7 @@ describe("lo que espera el sí", () => {
           customerId: "d",
           customerName: "Rosa",
           reason: "",
-          state: "espera_permiso" as const,
+          state: "waiting_permission" as const,
           costMicros: 233_900,
         },
       ],
@@ -97,7 +97,7 @@ describe("lo que espera el sí", () => {
           customerId: "c",
           customerName: "",
           reason: "",
-          state: "espera_presupuesto",
+          state: "waiting_budget",
           costMicros: 1,
         },
       ]),
@@ -109,7 +109,11 @@ describe("lo que espera el sí", () => {
 
 describe("las palabras de la pantalla", () => {
   it("los modos son los del servidor y de la Ayuda", () => {
-    expect(MODE_LABELS).toEqual({ solo: "Sale solo", permiso: "Pedirme permiso", pausa: "Pausar" })
+    expect(MODE_LABELS).toEqual({
+      auto: "Sale solo",
+      permission: "Pedirme permiso",
+      paused: "Pausar",
+    })
   })
 
   it("nada dice «enviado»: lo escrito sin canal queda en cola", () => {

@@ -123,7 +123,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Ver es un enlace firmado que vence: la app (`catalogo.ver`), la vitrina pública
   (`/storefront/:link/:producto/media`, solo lo que se ve en la web, nunca la original) y lo que
   manda Sofi (`sofiMediaIn`, la copia de WhatsApp de la foto del color pedido o, sin ella, la que
-  es para todos; nunca la de otro color. La elige su herramienta `mandar_foto`, y sin
+  es para todos; nunca la de otro color. La elige su herramienta `send_photo`, y sin
   almacenamiento elige igual y no firma).
 - La foto sin fondo es una propuesta (`cutout`), cada una en su carpeta (`cutout_id`); la original
   no se borra nunca. Se hace solo si la persona lo pide («Quitar el fondo» en el menú de la foto) y
@@ -196,7 +196,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - El precio de revendedora, el combo, las promociones de un color o una talla y la liquidación
   son opciones de `autoUnit`/`floorOf` en `pricing.ts`; lo que Sofi puede ofrecer de cada producto
   solo la frena a ella (`byAgent`). El simulador es `lowestQuote`: nunca otra cuenta.
-- Lo que Sofi no supo (`questions.ts`, ADR 0237): Sofi solo anota la pregunta (`anotar_pregunta`);
+- Lo que Sofi no supo (`questions.ts`, ADR 0237): Sofi solo anota la pregunta (`record_question`);
   va a «Te toca» (iguales del mismo producto, una línea) y al celular, salvo las de la prueba, que
   quedan solo en la ficha. Ventas responde (una vez para todas, `answerQuestions`) y propone
   guardarla; quien tiene `configuracion` la guarda. «Que Sofi se lo diga» le escribe a cada clienta
@@ -333,7 +333,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   los productos que se venden, también los agotados, con nombre, categoría y colores, nunca con las
   fotos del catálogo. La nota a Sofi la arma el código (`noteOf`), como mensaje de la tienda. Sofi
   manda la foto del producto con `mostrar_foto`; nunca arma un pedido por una foto. Con
-  `anotar_pago` y `con_la_foto` adjunta la última foto vista como pago; sin monto dicho, anota lo
+  `record_payment` y `con_la_foto` adjunta la última foto vista como pago; sin monto dicho, anota lo
   que falta cobrar.
 - El link de pago es un adaptador (`payment-link.ts`). El aviso del proveedor solo dice qué pago
   mirar: se lee del proveedor con el token de la tienda. Lo que no coincide queda por confirmar,
@@ -420,7 +420,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - A Sofi se la configura eligiendo (ADR 0234): cada opción de `store_agent` (tono, trato, emojis,
   lo que ofrece, cuándo pasa el chat, el horario) tiene su frase fija en `sofi/options.ts`; nada
   que escriba la tienda va como instrucción. Lo que puede ofrecer lo frenan también cotizar y
-  armar_pedido. «Lo que sabe» llega por `leer_lo_que_sabe` (las preguntas, como JSON en los datos);
+  build_order. «Lo que sabe» llega por `read_knowledge` (las preguntas, como JSON en los datos);
   «Lo que aprendió» lo anota solo Sofi, en chats de verdad, y lo cierra solo una persona: nada se
   agrega solo. «Por qué» en la prueba sale solo de lo anotado en su respuesta (`whyOf`).
 - Guardar opciones de Sofi manda solo lo que cambió y la versión que se vio (`version`); sobre una
@@ -429,7 +429,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   enciende ni pausa a Sofi.
 - Ofrece una sola vez por conversación, del mismo margen y a cambio de pagar a una hora exacta
   (ADR 0224). Lo frena la herramienta, no solo el prompt (`bargainProblem` de
-  `sofi/tools.ts`, en cotizar y armar_pedido): nada se cede antes de que Sofi haya dicho el
+  `sofi/tools.ts`, en cotizar y build_order): nada se cede antes de que Sofi haya dicho el
   precio completo de lo que lleva, ni sin una duda de la clienta después de oírlo (`isObjection`;
   preguntar el precio no es una duda), y la primera oferta cede como mucho la mitad del margen
   sobre los mínimos. «Por qué» dice la duda que abrió la oferta o por qué no ofreció. Lo que sabe de la clienta para elegirla sale de su ficha, por cualquier chat
@@ -489,7 +489,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   Argos las pone una persona.
 - La vuelta y una persona pueden tocar el mismo encargo a la vez: todo cambio de estado lleva
   `where state = <el que leyó>` (la vuelta, `argos-view.ts`) y, si cambió, gana lo que dejó la
-  persona. Sofi no mejora la oferta: en `cotizar` y `armar_pedido`, el producto del encargo no baja de
+  persona. Sofi no mejora la oferta: en `quote` y `build_order`, el producto del encargo no baja de
   su `floorCents`, además del mínimo de la tienda.
 - Tope por clienta en todo Argos (1 por semana y 4 al mes de entrada), el horario de la tienda y el
   presupuesto de Meta del mes. Nunca a quien no aceptó o pidió la baja (`lastConsentIn`), a quien solo

@@ -35,7 +35,7 @@ describe("el grupo de una clienta", () => {
   it("sin compras", () => {
     const k = of()
     expect(k).toMatchObject({
-      segment: "sin_compras",
+      segment: "no_purchases",
       ordersCount: 0,
       totalCents: 0,
       rhythmDays: null,
@@ -46,24 +46,24 @@ describe("el grupo de una clienta", () => {
   })
 
   it("una sola compra es nueva hasta los 90 días; a los 91, dormida", () => {
-    expect(of(buy(0))).toMatchObject({ segment: "nueva", why: "Su primera compra fue hoy." })
+    expect(of(buy(0))).toMatchObject({ segment: "new", why: "Su primera compra fue hoy." })
     expect(of(buy(1)).why).toBe("Su primera compra fue hace 1 día.")
     expect(of(buy(90))).toMatchObject({
-      segment: "nueva",
+      segment: "new",
       why: "Su primera compra fue hace 90 días.",
       rhythmDays: null,
       lastBoughtDays: 90,
     })
     expect(of(buy(91))).toMatchObject({
-      segment: "dormida",
+      segment: "dormant",
       why: "91 días sin comprar (más de 90).",
     })
   })
 
   it("dormida hasta los 365 días; a los 366, perdida", () => {
-    expect(of(buy(365), buy(400)).segment).toBe("dormida")
+    expect(of(buy(365), buy(400)).segment).toBe("dormant")
     expect(of(buy(366))).toMatchObject({
-      segment: "perdida",
+      segment: "lost",
       why: "No compra hace 366 días, más de un año.",
     })
   })
@@ -77,22 +77,22 @@ describe("el grupo de una clienta", () => {
 
   it("en riesgo: pasó max(45, vez y media su ritmo) sin comprar", () => {
     // Ritmo 10: el tope es 45. A los 45 sigue frecuente; a los 46, en riesgo.
-    expect(of(buy(45), buy(55)).segment).toBe("frecuente")
+    expect(of(buy(45), buy(55)).segment).toBe("frequent")
     expect(of(buy(46), buy(56))).toMatchObject({
-      segment: "riesgo",
+      segment: "at_risk",
       why: "Compraba cada 10 días y ya van 46.",
     })
     // Ritmo 40: el tope es 60.
-    expect(of(buy(60), buy(100), buy(140)).segment).toBe("frecuente")
+    expect(of(buy(60), buy(100), buy(140)).segment).toBe("frequent")
     expect(of(buy(62), buy(102), buy(142))).toMatchObject({
-      segment: "riesgo",
+      segment: "at_risk",
       why: "Compraba cada 40 días y ya van 62.",
     })
   })
 
   it("frecuente: 2 compras o más, al día con su ritmo", () => {
     expect(of(buy(25), buy(60))).toMatchObject({
-      segment: "frecuente",
+      segment: "frequent",
       why: "2 compras, una cada 35 días.",
     })
     expect(of(buy(0), buy(0)).why).toBe("2 compras, el mismo día.")
@@ -102,7 +102,7 @@ describe("el grupo de una clienta", () => {
 
   it("con un ritmo de 0, el porqué no da un ritmo", () => {
     expect(of(buy(60), buy(60))).toMatchObject({
-      segment: "riesgo",
+      segment: "at_risk",
       rhythmDays: 0,
       why: "Compró 2 veces el mismo día y ya van 60.",
     })
@@ -119,9 +119,9 @@ describe("el grupo de una clienta", () => {
       avgCents: 10_000,
     })
     // Cuatro en el año y una de antes: no es VIP.
-    expect(of(buy(3), buy(40), buy(80), buy(120), buy(370)).segment).toBe("frecuente")
+    expect(of(buy(3), buy(40), buy(80), buy(120), buy(370)).segment).toBe("frequent")
     // Cinco en el año, pero la última hace 91: dormida gana antes.
-    expect(of(buy(91), buy(120), buy(150), buy(200), buy(300)).segment).toBe("dormida")
+    expect(of(buy(91), buy(120), buy(150), buy(200), buy(300)).segment).toBe("dormant")
     // Cinco en el año aunque ya pasó su ritmo: VIP va antes que en riesgo.
     expect(of(buy(90), buy(100), buy(110), buy(120), buy(130)).segment).toBe("vip")
   })
@@ -167,20 +167,20 @@ describe("si es sensible al precio", () => {
       buy(50),
     )
     expect(k).toMatchObject({
-      priceSensitivity: "rebaja",
+      priceSensitivity: "discount",
       sensitivityWhy: "4 de 6 compras con rebaja",
     })
-    expect(of(buy(1, { ceded: true }), buy(10)).priceSensitivity).toBe("rebaja")
+    expect(of(buy(1, { ceded: true }), buy(10)).priceSensitivity).toBe("discount")
     // Menos de la mitad: nada.
     expect(of(buy(1, { ceded: true }), buy(10), buy(20)).priceSensitivity).toBeNull()
   })
 
   it("si pesa más la promoción, «compra en liquidación»; si empatan, rebaja", () => {
     expect(of(buy(1, { promo: true }), buy(10, { promo: true }), buy(20))).toMatchObject({
-      priceSensitivity: "liquidacion",
+      priceSensitivity: "clearance",
       sensitivityWhy: "2 de 3 compras en liquidación",
     })
-    expect(of(buy(1, { promo: true }), buy(10, { ceded: true })).priceSensitivity).toBe("rebaja")
+    expect(of(buy(1, { promo: true }), buy(10, { ceded: true })).priceSensitivity).toBe("discount")
   })
 
   it("con una sola compra no se dice", () => {

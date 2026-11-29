@@ -9,15 +9,15 @@ import { fractionDigits, money } from "./store"
  */
 
 export type CustomerFactKey =
-  | "medida"
-  | "distrito"
-  | "cumpleanos"
-  | "canal"
+  | "measure"
+  | "district"
+  | "birthday"
+  | "channel"
   | "instagram"
-  | "gustos"
-export type FactSource = "chat" | "pedido" | "respuesta" | "tienda"
+  | "tastes"
+export type FactSource = "chat" | "order" | "reply" | "store"
 export type ProfileChannel = "whatsapp" | "instagram" | "messenger"
-export type ConsentState = "si" | "no" | "baja" | "sin_preguntar"
+export type ConsentState = "yes" | "no" | "unsubscribed" | "not_asked"
 
 export interface FactStep {
   value: string
@@ -65,14 +65,14 @@ export interface CustomerProfile {
 /** Las dos columnas de «Lo que Argos sabe de ella», en su orden, con lo que se dice sin el dato. */
 export const FACT_COLUMNS: { key: CustomerFactKey; label: string | null; empty: string }[][] = [
   [
-    { key: "medida", label: null, empty: "Todavía no lo dijo" },
-    { key: "distrito", label: "Distrito", empty: "Argos lo anota de su dirección o del chat" },
-    { key: "cumpleanos", label: "Cumpleaños", empty: "Solo si ella lo dice" },
+    { key: "measure", label: null, empty: "Todavía no lo dijo" },
+    { key: "district", label: "Distrito", empty: "Argos lo anota de su dirección o del chat" },
+    { key: "birthday", label: "Cumpleaños", empty: "Solo si ella lo dice" },
   ],
   [
-    { key: "canal", label: "Canal preferido", empty: "Argos lo anota cuando lo diga" },
+    { key: "channel", label: "Canal preferido", empty: "Argos lo anota cuando lo diga" },
     { key: "instagram", label: "Instagram", empty: "No escribió por Instagram" },
-    { key: "gustos", label: "Lo que le gusta", empty: "Argos lo anota cuando lo diga" },
+    { key: "tastes", label: "Lo que le gusta", empty: "Argos lo anota cuando lo diga" },
   ],
 ]
 
@@ -126,7 +126,7 @@ export function factOrigin(
   today = storeToday(timeZone),
 ): { byStore: boolean; text: string } {
   const day = shortDate(fact.at, timeZone, today)
-  if (fact.source === "tienda" || fact.byName)
+  if (fact.source === "store" || fact.byName)
     return {
       byStore: true,
       text: `${fact.byName ? firstName(fact.byName) : "Alguien del equipo"} lo corrigió el ${day}. Argos no lo vuelve a pisar.`,
@@ -140,20 +140,20 @@ export function factOrigin(
     }
   return {
     byStore: false,
-    text: `Argos lo anotó ${fact.source === "pedido" ? "de sus pedidos" : "de cómo responde"} · ${day}`,
+    text: `Argos lo anotó ${fact.source === "order" ? "de sus pedidos" : "de cómo responde"} · ${day}`,
   }
 }
 
 /** Un paso del historial: cuándo, quién y de dónde («26 set · Argos · del pedido 0147»). */
 export function stepText(step: FactStep, timeZone: string, today = storeToday(timeZone)): string {
   const where =
-    step.source === "tienda"
+    step.source === "store"
       ? "lo corrigió a mano"
       : step.source === "chat"
         ? step.quote
           ? `del chat: «${step.quote}»`
           : "del chat"
-        : step.source === "pedido"
+        : step.source === "order"
           ? step.orderNumber
             ? `del pedido ${step.orderNumber}`
             : "de sus pedidos"
@@ -167,9 +167,9 @@ export function consentBadge(state: ConsentState): {
   variant: "success" | "destructive" | "outline"
 } {
   switch (state) {
-    case "si":
+    case "yes":
       return { label: "Acepta", variant: "success" }
-    case "baja":
+    case "unsubscribed":
       return { label: "Pidió que no le escriban", variant: "destructive" }
     case "no":
       return { label: "Dijo que no", variant: "outline" }
@@ -184,9 +184,13 @@ export function consentOrigin(
   timeZone: string,
   today = storeToday(timeZone),
 ): string | null {
-  if (consent.state === "sin_preguntar") return null
+  if (consent.state === "not_asked") return null
   const verb =
-    consent.state === "si" ? "Aceptó" : consent.state === "baja" ? "Pidió la baja" : "Dijo que no"
+    consent.state === "yes"
+      ? "Aceptó"
+      : consent.state === "unsubscribed"
+        ? "Pidió la baja"
+        : "Dijo que no"
   const where = consent.at
     ? `en el chat del ${shortDate(consent.at, timeZone, today)}`
     : "en el chat"
@@ -248,7 +252,7 @@ export function birthdayValue(day: string, month: string): string {
  */
 export interface ConsentNote {
   id: string
-  state: "si" | "no" | "baja"
+  state: "yes" | "no" | "unsubscribed"
   createdAt: string
   /** El mensaje de ella que la causó (`customer_consent.message_id`). */
   messageId?: string | null
@@ -265,9 +269,9 @@ export function consentNoteText(
       : `el ${shortDate(note.createdAt, timeZone, today)}`
   const since = `Desde ${day}, ${clockOf(note.createdAt, timeZone)}`
   switch (note.state) {
-    case "baja":
+    case "unsubscribed":
       return `Sofi le confirmó y anotó la baja en su ficha. ${since}, no recibe promociones.`
-    case "si":
+    case "yes":
       return `Sofi anotó en su ficha que acepta promociones. ${since}, puede recibirlas.`
     default:
       return "Sofi anotó en su ficha que no quiere promociones."
@@ -301,7 +305,7 @@ export function threadOf<M extends { id: string; author: string; createdAt: stri
   }
   for (const message of messages) {
     // Lo que le respondieron termina cuando ella vuelve a escribir.
-    if (message.author === "cliente") flush()
+    if (message.author === "customer") flush()
     while (byTime[0] && time(byTime[0].createdAt) < time(message.createdAt))
       out.push({ kind: "nota", note: byTime.shift() as ConsentNote })
     out.push({ kind: "mensaje", message })
@@ -321,15 +325,15 @@ export function threadOf<M extends { id: string; author: string; createdAt: stri
  * escribirle hoy llega solo para quien ve Reportes. Hoy no hay canal: nada se dice «enviado».
  */
 export type CampaignAction =
-  | "carrito"
-  | "combina"
-  | "recompra"
-  | "cumpleanos"
+  | "cart"
+  | "pairs_with"
+  | "repurchase"
+  | "birthday"
   | "vip"
-  | "recuperar"
-  | "despertar"
-  | "nuevo"
-  | "liquidacion"
+  | "win_back"
+  | "wake_up"
+  | "new"
+  | "clearance"
 
 /** Cómo terminó un encargo (`BriefResult` de `campaigns-money.ts`). */
 export type CampaignResult =
@@ -343,7 +347,7 @@ export type CampaignResult =
   | "espera"
   | "descartado"
 
-export type CampaignSendState = "en_cola" | "enviado" | "entregado" | "leido" | "fallido"
+export type CampaignSendState = "queued" | "sent" | "delivered" | "read" | "failed"
 
 export interface CampaignItem {
   briefId: string
@@ -378,7 +382,7 @@ export interface BriefLine {
   reason: string
   offer: string
   deadlineAt: string
-  state: "planeado" | "espera_permiso" | "espera_presupuesto" | "escrito" | "cerrado" | "descartado"
+  state: "planned" | "waiting_permission" | "waiting_budget" | "written" | "closed" | "discarded"
   dont?: string[]
 }
 
@@ -409,7 +413,7 @@ export function currentState(
   if (item.result === "espera")
     return { label: canDecide ? "Espera tu sí" : "Espera el sí del dueño", variant: "warning" }
   if (item.result === "en_cola")
-    return item.sendState === "fallido"
+    return item.sendState === "failed"
       ? { label: "No salió: el canal no lo aceptó", variant: "destructive" }
       : { label: "Escrito: sale cuando se conecte WhatsApp", variant: "warning" }
   return { label: "Sofi le escribe dentro del horario", variant: "soft" }
@@ -516,7 +520,7 @@ export function campaignMessageNote(message: {
   delivery: string | null
   needsTemplate: boolean
 }): string | null {
-  if (message.delivery !== "sin_enviar") return null
+  if (message.delivery !== "unsent") return null
   return message.needsTemplate
     ? "Escrito: sale con plantilla cuando se conecte WhatsApp"
     : "Escrito: sale cuando se conecte WhatsApp"

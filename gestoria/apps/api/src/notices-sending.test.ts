@@ -257,14 +257,14 @@ describe("el envío", () => {
         storeId,
         channel: "whatsapp",
         customerName: "Carla Mendoza",
-        handler: "persona",
+        handler: "person",
         waitingReason: "El cliente lo pidió",
         createdBy: SOFI_ACTOR,
       },
       {
         storeId,
-        channel: "prueba",
-        handler: "persona",
+        channel: "test",
+        handler: "person",
         waitingReason: "Un reclamo",
         createdBy: people.rosa.id,
       },
@@ -287,7 +287,7 @@ describe("el envío", () => {
       .insert(conversation)
       .values([
         { storeId, channel: "whatsapp", customerName: "Valeria", createdBy: SOFI_ACTOR },
-        { storeId, channel: "prueba", createdBy: people.rosa.id },
+        { storeId, channel: "test", createdBy: people.rosa.id },
       ])
       .returning({ id: conversation.id })
     await db.ownerDb.insert(productQuestion).values(

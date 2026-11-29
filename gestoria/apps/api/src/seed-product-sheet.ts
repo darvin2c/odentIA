@@ -255,7 +255,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
   const chats = await tx
     .select({ id: conversation.id })
     .from(conversation)
-    .where(and(eq(conversation.storeId, storeId), ne(conversation.channel, "prueba")))
+    .where(and(eq(conversation.storeId, storeId), ne(conversation.channel, "test")))
     .orderBy(asc(conversation.createdAt))
     .limit(2)
   const chat = chats[0]
@@ -348,7 +348,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
     .insert(conversation)
     .values({
       storeId,
-      channel: "prueba",
+      channel: "test",
       createdBy: OWNER,
       createdAt: daysAgo(0),
       updatedAt: daysAgo(0),
@@ -359,7 +359,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
     {
       storeId,
       conversationId: test!.id,
-      author: "cliente",
+      author: "customer",
       text: "¿Tienes la negra en 38?",
       actorUserId: OWNER,
       detail: { desde: zapatilla },
@@ -370,12 +370,12 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
       conversationId: test!.id,
       author: "sofi",
       text: `¡Hola! Soy Sofi, de Calzados Rosa. Sí: la zapatilla urbana negra 38 está a ${price} y me quedan ${negra.stock}. ¿Te la envío o la recoges?`,
-      delivery: "prueba",
+      delivery: "test",
       actorUserId: "agente:sofi",
       detail: {
         tools: [
-          { name: "buscar_productos", ok: true },
-          { name: "mandar_foto", ok: true },
+          { name: "search_products", ok: true },
+          { name: "send_photo", ok: true },
         ],
         ...(look?.photoId
           ? {
@@ -402,7 +402,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
     {
       storeId,
       conversationId: test!.id,
-      author: "cliente",
+      author: "customer",
       text: "¿Tiene plantilla de memoria?",
       actorUserId: OWNER,
       detail: { desde: zapatilla },
@@ -413,12 +413,12 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
       conversationId: test!.id,
       author: "sofi",
       text: "No lo tengo confirmado. Le pregunto a la tienda y te escribo. Mientras, ¿en qué talla la buscas?",
-      delivery: "prueba",
+      delivery: "test",
       actorUserId: "agente:sofi",
       detail: {
         tools: [
-          { name: "buscar_productos", ok: true },
-          { name: "anotar_pregunta", ok: true },
+          { name: "search_products", ok: true },
+          { name: "record_question", ok: true },
         ],
         no_supo: [{ productId: zapatilla, question: "¿Tiene plantilla de memoria?" }],
         usados: [],

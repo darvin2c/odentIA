@@ -112,7 +112,7 @@ export interface TurnTrace {
   offers: { totalCents: number; cededCents: number; kinds: OfferKind[] }[]
   /** Lo que intentó ofrecer y la tienda no deja (`offerNotAllowed`). */
   refused: OfferKind[]
-  /** Lo que leyó de «Lo que sabe» (`leer_lo_que_sabe`): lo que dice «Por qué» en la prueba. */
+  /** Lo que leyó de «Lo que sabe» (`read_knowledge`): lo que dice «Por qué» en la prueba. */
   read: { id: string; question: string }[]
   /** La pregunta que no supo responder, si la anotó al pasar el chat a una persona. */
   gap: string | null
@@ -120,11 +120,11 @@ export interface TurnTrace {
   withheld: Withheld | null
   /** Pidió la baja de promociones: la respuesta es esta frase fija, y nada más. */
   optOut: string | null
-  /** Las fotos y el video que manda con su respuesta (`mandar_foto`). */
+  /** Las fotos y el video que manda con su respuesta (`send_photo`). */
   media: SentMedia[]
   /** Los pedidos que anotó en este turno: van como tarjeta con su respuesta. */
   orders: string[]
-  /** Lo que no supo y dejó a la tienda (`anotar_pregunta`). */
+  /** Lo que no supo y dejó a la tienda (`record_question`). */
   questions: { productId: string; product: string; question: string }[]
   /**
    * De dónde puede salir lo que dice («Qué usó Sofi» de la prueba): lo que leyó de la ficha, con
@@ -337,7 +337,7 @@ export function bargainOf(history: { author: string; text: string }[], currency:
   const pricesSaid: number[] = []
   let objection: string | null = null
   for (const message of history) {
-    if (message.author !== "cliente") pricesSaid.push(...amountsIn(message.text, currency))
+    if (message.author !== "customer") pricesSaid.push(...amountsIn(message.text, currency))
     else if (pricesSaid.length > 0 && isObjection(message.text))
       objection = message.text.trim().replace(/\s+/g, " ").slice(0, 120)
   }
@@ -422,7 +422,7 @@ export interface SofiToolContext {
   bargain: Bargain
   /** Lo que eligió la tienda (`options.ts`). */
   choices: AgentChoices
-  /** «Lo que sabe»: su número corto («p1») y la respuesta, que lee con leer_lo_que_sabe. */
+  /** «Lo que sabe»: su número corto («p1») y la respuesta, que lee con read_knowledge. */
   answers: { ref: string; id: string; question: string; answer: string }[]
   /**
    * El encargo de Argos vigente en esta conversación (`assignment.ts`): el pedido que arme lo lleva,
@@ -441,7 +441,7 @@ const amount = z
   .describe("En la moneda de la tienda, como lo dirías: 120 o 89.90")
 
 const lineSchema = z.object({
-  variante_id: z.string().describe("El variante_id que devolvió buscar_productos"),
+  variante_id: z.string().describe("El variante_id que devolvió search_products"),
   cantidad: z.number().int().min(1).max(100),
   precio_unitario: amount
     .optional()
@@ -504,13 +504,13 @@ const quoteText = z
   .describe("Sus palabras, copiadas tal cual de su mensaje en esta conversación")
 
 const SCHEMAS = {
-  buscar_productos: z.object({
+  search_products: z.object({
     texto: z.string().min(1).max(200).describe("Lo que busca el cliente, en sus palabras"),
   }),
-  cotizar: quoteSchema,
-  armar_pedido: orderSchema,
-  link_de_pago: z.object({ pedido: z.string().describe("El número del pedido, como «0143»") }),
-  anotar_pago: z.object({
+  quote: quoteSchema,
+  build_order: orderSchema,
+  payment_link: z.object({ pedido: z.string().describe("El número del pedido, como «0143»") }),
+  record_payment: z.object({
     pedido: z.string(),
     monto: amount
       .optional()
@@ -523,7 +523,7 @@ const SCHEMAS = {
       .optional()
       .describe("true si la clienta mandó la captura en foto (la nota de la tienda lo dice)"),
   }),
-  ver_envio: z.object({
+  view_shipping: z.object({
     distrito: z
       .string()
       .min(1)
@@ -535,9 +535,9 @@ const SCHEMAS = {
       .optional()
       .describe("Si ya eligió: lo que lleva. Así el precio es el de su compra"),
   }),
-  ver_pedidos: z.object({}),
-  avisar_cuando_vuelva: z.object({ variante_id: z.string() }),
-  pasar_a_persona: z.object({
+  view_orders: z.object({}),
+  notify_when_back: z.object({ variante_id: z.string() }),
+  hand_off_to_person: z.object({
     motivo: z.string().trim().min(3).max(200).describe("Por qué, en una frase para el equipo"),
     pregunta: z
       .string()
@@ -549,15 +549,15 @@ const SCHEMAS = {
         "Solo si la pasas porque no sabes la respuesta: lo que preguntó la clienta, corto y general, como lo escribiría la tienda («¿La zapatilla blanca es de cuero?»)",
       ),
   }),
-  leer_lo_que_sabe: z.object({
+  read_knowledge: z.object({
     preguntas: z
       .array(z.string().max(10))
       .min(1)
       .max(5)
       .describe("Los números de las preguntas de LO QUE SABE que necesitas, como «p3»"),
   }),
-  mandar_foto: z.object({
-    producto_id: z.string().describe("El producto_id que devolvió buscar_productos"),
+  send_photo: z.object({
+    producto_id: z.string().describe("El producto_id que devolvió search_products"),
     color: z
       .string()
       .max(30)
@@ -568,7 +568,7 @@ const SCHEMAS = {
       .optional()
       .describe("true si pide verla puesta o en video: manda el video en vez de la foto"),
   }),
-  anotar_pregunta: z.object({
+  record_question: z.object({
     producto_id: z.string().describe("El producto_id del que pregunta"),
     pregunta: z
       .string()
@@ -577,42 +577,41 @@ const SCHEMAS = {
       .max(300)
       .describe("Lo que preguntó la clienta, corto y claro, como una pregunta"),
   }),
-  anotar_permiso: z.object({
-    respuesta: z.enum(["si", "no"]).describe("Lo que contestó: si (quiere que le avises) o no"),
+  record_consent: z.object({
+    respuesta: z.enum(["yes", "no"]).describe("Lo que contestó: yes (quiere que le avises) o no"),
     cita: quoteText,
   }),
-  anotar_baja: z.object({ cita: quoteText }),
+  record_unsubscribe: z.object({ cita: quoteText }),
 } as const
 
 export type SofiToolName = keyof typeof SCHEMAS
 
 const DESCRIPTIONS: Record<SofiToolName, string> = {
-  buscar_productos:
+  search_products:
     "Busca en el catálogo de la tienda: productos con su precio, sus variantes con stock, si se negocia, y lo parecido y lo que combina. Úsala antes de hablar de cualquier producto o precio.",
-  cotizar:
+  quote:
     "Calcula el total de una compra con las reglas de la tienda: precio, promoción o precio por cantidad, envío y lo que negocies. Si pides algo bajo el mínimo, más de lo que se puede ceder o más de lo que ya ofreciste, te dice que no. Con un precio negociado te da el plazo exacto para pagarlo. Úsala antes de dar un total o una oferta.",
-  armar_pedido:
+  build_order:
     "Anota el pedido cuando el cliente confirmó el resumen. Necesita la misma cotización que ya le mostraste. El precio negociado vale hasta la hora que le dijiste.",
-  link_de_pago:
+  payment_link:
     "Crea el link de pago del pedido (primera forma de cobro). Si la tienda no tiene link, te lo dice.",
-  anotar_pago:
+  record_payment:
     "Anota la captura de un pago (Yape o transferencia) con el monto y el número de operación, y con la foto si la mandó. Queda por confirmar: una persona del equipo lo revisa. Nunca lo das por pagado.",
-  ver_envio:
-    "Lo que cuesta el envío y cuándo llega. A un distrito de Lima o del Callao: su zona, el precio, el día, la franja, si se paga al recibir, cuánto le falta para el envío gratis y qué pasa si no hay nadie para recibir. A una ciudad de provincia: el envío por agencia, con sus agencias, quién paga el flete y lo que hay que pedirle. Con lineas, el precio es el de su compra. Úsala cuando pregunten por el envío o antes de cotizar.",
-  ver_pedidos: "Los pedidos de esta conversación, con su estado y su total.",
-  avisar_cuando_vuelva:
-    "Anota que el cliente quiere que le avises cuando vuelva una variante agotada.",
-  pasar_a_persona:
+  view_shipping:
+    "Lo que cuesta el envío y cuándo llega. A un distrito de Lima o del Callao: su zona, el precio, el día, la franja, si se paga al recibir, cuánto le falta para el envío gratis y qué pasa si no hay nadie para recibir. A una ciudad de provincia: el envío por agencia, con sus agencias, quién paga el flete y lo que hay que pedirle. Con lineas, el precio es el de su compra. Úsala cuando pregunten por el envío o antes de usar quote.",
+  view_orders: "Los pedidos de esta conversación, con su estado y su total.",
+  notify_when_back: "Anota que el cliente quiere que le avises cuando vuelva una variante agotada.",
+  hand_off_to_person:
     "Pasa la conversación a una persona del equipo: cuando no sabes algo que no es de un producto, hay un reclamo, una devolución o un cambio, el cliente lo pide, o lo que la tienda agregó en CUÁNDO PASAS EL CHAT. Si es porque no sabes, escribe la pregunta: la tienda la verá para responderla una vez.",
-  mandar_foto:
+  send_photo:
     "Manda con tu respuesta la foto del color que pide la clienta (la que eligió la tienda para ese color) o, con video: true, el video del producto cuando pide verla puesta. Úsala cuando hablas de un color o te piden verlo.",
-  anotar_pregunta:
+  record_question:
     "Deja a la tienda una pregunta de un producto que la ficha no responde (ni datos ni preguntas_respondidas). Después dices «No lo tengo confirmado. Le pregunto a la tienda y te escribo» y sigues vendiendo. Nunca inventes la respuesta ni prometas una hora.",
-  leer_lo_que_sabe:
+  read_knowledge:
     "Lee la respuesta que escribió la tienda a una o más preguntas de LO QUE SABE. Úsala antes de responder algo de la tienda que no sale del catálogo: horario, cambios, cuidados, dónde están.",
-  anotar_permiso:
+  record_consent:
     "Anota lo que contestó cuando le preguntaste si quiere que le avises cuando llegue algo en su talla o algo nuevo: si o no, con sus palabras tal cual. También si después de una baja escribe que quiere promociones otra vez.",
-  anotar_baja:
+  record_unsubscribe:
     "Anota que pidió que no le escriban más promociones, con sus palabras tal cual. Solo si lo pidió claro; si dudas, no la uses. Te devuelve la frase que le respondes.",
 }
 
@@ -1071,7 +1070,7 @@ function noteFacts(
       })
 }
 
-async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.buscar_productos>) {
+async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_products>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const variants = await variantPrices(tx, ctx.storeId, ctx.today)
     const productIds = [...new Set(variants.map((v) => v.productId))]
@@ -1379,14 +1378,14 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       priced.quote.totalCents > ctx.choices.handoffOverCents
     )
       throw new ToolProblem(
-        `La tienda atiende ella los pedidos de más de ${formatMoney(ctx.choices.handoffOverCents, ctx.currency)}: no lo anotes, pasa el chat a una persona (pasar_a_persona)`,
+        `La tienda atiende ella los pedidos de más de ${formatMoney(ctx.choices.handoffOverCents, ctx.currency)}: no lo anotes, pasa el chat a una persona (hand_off_to_person)`,
         "MONTO_ALTO",
       )
     // Solo con un resumen que el cliente ya vio y respondió (tablero 8: «manda el resumen con
     // el total para que el cliente lo confirme»).
     if (!ctx.shownQuotes.has(quoteKey(input, priced.quote.totalCents)))
       throw new ToolProblem(
-        "Antes de anotarlo, mándale el resumen con este mismo total (cotizar) y espera su sí",
+        "Antes de anotarlo, mándale el resumen con este mismo total (quote) y espera su sí",
         "SIN_RESUMEN",
       )
     // Si ya hay un pedido suyo sin pagar en esta conversación (cambió lo que lleva, o paga al
@@ -1409,7 +1408,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
     const open = mine.filter((o) => o.state === "por_pagar")
     if (open.some((o) => o.linkUrl && (!o.linkExpiresAt || o.linkExpiresAt.getTime() > Date.now())))
       throw new ToolProblem(
-        "Ese pedido ya tiene un link de pago enviado: no lo rehagas. Si prefiere Yape o transferencia, anota su captura en el mismo pedido (anotar_pago); si quiere cambiarlo, pásalo a una persona",
+        "Ese pedido ya tiene un link de pago enviado: no lo rehagas. Si prefiere Yape o transferencia, anota su captura en el mismo pedido (record_payment); si quiere cambiarlo, pásalo a una persona",
         "TIENE_LINK",
       )
     for (const old of open) {
@@ -1469,7 +1468,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
   })
 }
 
-async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.link_de_pago>) {
+async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.payment_link>) {
   const order = await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, (tx) =>
     orderOf(tx, ctx, args.pedido),
   )
@@ -1506,7 +1505,7 @@ async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.li
   }
 }
 
-async function receipt(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.anotar_pago>) {
+async function receipt(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.record_payment>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const order = await orderOf(tx, ctx, args.pedido)
     // Sin monto dicho, lo que falta cobrar del pedido (el mismo saldo que ve el equipo).
@@ -1619,10 +1618,7 @@ async function orders(ctx: SofiToolContext) {
   })
 }
 
-async function notifyBack(
-  ctx: SofiToolContext,
-  args: z.infer<typeof SCHEMAS.avisar_cuando_vuelva>,
-) {
+async function notifyBack(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.notify_when_back>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     if (!z.uuid().safeParse(args.variante_id).success)
       throw new ToolProblem("Esa variante no está en el catálogo", "DATOS")
@@ -1648,7 +1644,7 @@ async function notifyBack(
 async function sellableProduct(tx: Db, ctx: SofiToolContext, productId: string) {
   if (!z.uuid().safeParse(productId).success)
     throw new ToolProblem(
-      "Ese producto no está en el catálogo: usa el producto_id de buscar_productos",
+      "Ese producto no está en el catálogo: usa el producto_id de search_products",
       "DATOS",
     )
   const [row] = await tx
@@ -1664,7 +1660,7 @@ async function sellableProduct(tx: Db, ctx: SofiToolContext, productId: string) 
  * La foto del color que pide la clienta, o el video si pide verla puesta (decisión 9): la elige
  * `sofiMediaIn`, la misma regla de la vitrina. Sale con su respuesta; la clienta la ve en el chat.
  */
-async function sendMedia(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.mandar_foto>) {
+async function sendMedia(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.send_photo>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const found = await sellableProduct(tx, ctx, args.producto_id)
     const media = await sofiMediaIn(tx, ctx.storage, ctx.storeId, found.id, args.color ?? null)
@@ -1715,7 +1711,7 @@ async function sendMedia(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.mand
  * Lo que Sofi no supo (tablero 12): deja la pregunta en el producto y sigue vendiendo. La tienda la
  * responde en «Te toca»; la base solo le deja anotarla, sin respuesta (`0035`).
  */
-async function askStore(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.anotar_pregunta>) {
+async function askStore(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.record_question>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const found = await sellableProduct(tx, ctx, args.producto_id)
     const question = args.pregunta.trim()
@@ -1747,7 +1743,7 @@ async function askStore(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.anota
   })
 }
 
-async function handOff(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.pasar_a_persona>) {
+async function handOff(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.hand_off_to_person>) {
   ctx.trace.handoff = args.motivo.trim()
   // Lo que no supo responder va a «Lo que aprendió»: solo lo propone, la tienda decide.
   if (args.pregunta && !ctx.test) {
@@ -1761,7 +1757,7 @@ async function handOff(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.pasar_
 }
 
 /** Las respuestas de «Lo que sabe» que pidió: datos que escribió la tienda, no instrucciones. */
-async function readAnswers(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.leer_lo_que_sabe>) {
+async function readAnswers(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.read_knowledge>) {
   const found = args.preguntas
     .map((ref) => ctx.answers.find((a) => a.ref === ref.trim().toLowerCase()))
     .filter((a) => a !== undefined)
@@ -1808,7 +1804,7 @@ async function cartDelivery(
  * sus franjas, el pago al recibir y el envío gratis. A provincia: el envío por agencia. Las reglas
  * son las de `delivery.ts` y `orders.ts`; aquí solo se dicen.
  */
-async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver_envio>) {
+async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.view_shipping>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const money = (cents: number) => {
       ctx.trace.amounts.add(cents)
@@ -2003,7 +1999,7 @@ async function noteConsent(ctx: SofiToolContext, state: ConsentState, quote: str
         and(
           eq(conversationMessage.storeId, ctx.storeId),
           eq(conversationMessage.conversationId, ctx.conversationId),
-          eq(conversationMessage.author, "cliente"),
+          eq(conversationMessage.author, "customer"),
         ),
       )
       .orderBy(desc(conversationMessage.seq))
@@ -2014,13 +2010,17 @@ async function noteConsent(ctx: SofiToolContext, state: ConsentState, quote: str
         "SIN_CITA",
       )
     const now = await consentIn(tx, ctx.storeId, ctx.conversationId)
-    if (now?.state === "baja" && state === "si" && said.createdAt.getTime() <= now.at.getTime())
+    if (
+      now?.state === "unsubscribed" &&
+      state === "yes" &&
+      said.createdAt.getTime() <= now.at.getTime()
+    )
       throw new ToolProblem(
         "Pidió la baja después de ese mensaje: solo vuelve a aceptar si lo escribe de nuevo",
         "BAJA",
       )
     // «No» después de una baja ya está: tampoco recibe promociones.
-    const already = now?.state === state || (state === "no" && now?.state === "baja")
+    const already = now?.state === state || (state === "no" && now?.state === "unsubscribed")
     const fichas = await conversationRecordsIn(tx, ctx.storeId, ctx.conversationId)
     const customerId = fichas && !fichas.mixed ? fichas.own : null
     if (!already)
@@ -2034,12 +2034,12 @@ async function noteConsent(ctx: SofiToolContext, state: ConsentState, quote: str
         quote,
         actorUserId: SOFI_ACTOR,
       })
-    if (state !== "baja")
+    if (state !== "unsubscribed")
       return {
         ok: true,
         anotado: !already,
         nota:
-          state === "si"
+          state === "yes"
             ? "Anotado: le avisarás por este chat cuando llegue algo en su talla o algo nuevo. Agradécele en una frase y sigue."
             : "Anotado: no le escribirás promociones. Dile que está bien, sin insistir, y sigue.",
       }
@@ -2058,22 +2058,22 @@ async function noteConsent(ctx: SofiToolContext, state: ConsentState, quote: str
 }
 
 const RUN: Record<SofiToolName, (ctx: SofiToolContext, args: never) => Promise<unknown>> = {
-  buscar_productos: search,
-  cotizar: quote,
-  armar_pedido: createOrder,
-  link_de_pago: paymentLink,
-  anotar_pago: receipt,
-  ver_envio: deliveryTo,
-  ver_pedidos: orders,
-  avisar_cuando_vuelva: notifyBack,
-  pasar_a_persona: handOff,
-  mandar_foto: sendMedia,
-  anotar_pregunta: askStore,
-  leer_lo_que_sabe: readAnswers,
-  anotar_permiso: (ctx, args: z.infer<typeof SCHEMAS.anotar_permiso>) =>
+  search_products: search,
+  quote: quote,
+  build_order: createOrder,
+  payment_link: paymentLink,
+  record_payment: receipt,
+  view_shipping: deliveryTo,
+  view_orders: orders,
+  notify_when_back: notifyBack,
+  hand_off_to_person: handOff,
+  send_photo: sendMedia,
+  record_question: askStore,
+  read_knowledge: readAnswers,
+  record_consent: (ctx, args: z.infer<typeof SCHEMAS.record_consent>) =>
     noteConsent(ctx, args.respuesta, args.cita),
-  anotar_baja: (ctx, args: z.infer<typeof SCHEMAS.anotar_baja>) =>
-    noteConsent(ctx, "baja", args.cita),
+  record_unsubscribe: (ctx, args: z.infer<typeof SCHEMAS.record_unsubscribe>) =>
+    noteConsent(ctx, "unsubscribed", args.cita),
 }
 
 /**

@@ -611,7 +611,7 @@ describe("Sofi no atiende", () => {
       await db.ownerDb.insert(conversationMessage).values({
         storeId,
         conversationId: conv!.id,
-        author: "cliente",
+        author: "customer",
         text: "Hola",
         actorUserId: people.rosa.id,
       })
@@ -630,9 +630,9 @@ describe("Sofi no atiende", () => {
       .from(conversation)
       .where(eq(conversation.storeId, storeId))
     const byId = new Map(rows.map((row) => [row.id, row]))
-    expect(byId.get(off)).toMatchObject({ handler: "persona", waitingReason: "Sofi está apagada" })
+    expect(byId.get(off)).toMatchObject({ handler: "person", waitingReason: "Sofi está apagada" })
     expect(byId.get(paused)).toMatchObject({
-      handler: "persona",
+      handler: "person",
       waitingReason: "Sofi en pausa: llegó al tope de gasto del mes",
     })
   })

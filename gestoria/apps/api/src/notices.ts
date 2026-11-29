@@ -526,7 +526,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
         reason: string | null
       }>(sql`select id, customer_name as "customerName", waiting_reason as reason
         from conversation
-        where store_id = ${seat.storeId} and channel <> 'prueba' and handler = 'persona'
+        where store_id = ${seat.storeId} and channel <> 'test' and handler = 'person'
           and waiting_reason is not null
         order by updated_at desc limit 50`)
       const waitingIds = waiting.map((chat) => chat.id)
@@ -537,7 +537,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
         from product_question q
           join product p on p.id = q.product_id
           join conversation c on c.store_id = q.store_id and c.id = q.conversation_id
-        where q.store_id = ${seat.storeId} and q.answer is null and c.channel <> 'prueba'
+        where q.store_id = ${seat.storeId} and q.answer is null and c.channel <> 'test'
         order by q.asked_at desc limit 200`)
       const askedArray = sql`${`{${asked.map((q) => q.id).join(",")}}`}::uuid[]`
 

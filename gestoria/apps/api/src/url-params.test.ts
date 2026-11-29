@@ -12,8 +12,8 @@ describe("los valores de la dirección, en inglés", () => {
       entregados: "delivered",
       anulados: "cancelled",
     })
-    expect(URL_VALUES.segment.riesgo).toBe("at_risk")
-    expect(URL_VALUES.sort["-gasto"]).toBe("-spent")
+    expect(URL_VALUES.segment.at_risk).toBe("at_risk")
+    expect(URL_VALUES.sort["-spent"]).toBe("-spent")
     expect(URL_VALUES.period.mes).toBe("month")
     expect(URL_VALUES.product).toEqual({ nuevo: "new", suelta: "loose" })
   })
@@ -22,5 +22,9 @@ describe("los valores de la dirección, en inglés", () => {
     expect(fromUrl("filter", "para_entregar")).toBe("para_entregar")
     expect(fromUrl("product", "loose")).toBe("suelta")
     expect(fromUrl("product", "6f1c")).toBe("6f1c")
+    expect(fromUrl("segment", "riesgo")).toBe("at_risk")
+    expect(fromUrl("segment", "at_risk")).toBe("at_risk")
+    expect(fromUrl("promotions", "si")).toBe("yes")
+    expect(fromUrl("sort", "-gasto")).toBe("-spent")
   })
 })

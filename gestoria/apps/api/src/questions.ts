@@ -12,7 +12,7 @@ import { inStore, StoreError } from "./stores.js"
  * proponer que la respuesta se guarde en la ficha; el Dueño o el Administrador (`configuracion`)
  * la guardan, y desde ahí Sofi la usa la próxima vez. Sofi solo anota la pregunta: la base no la
  * deja responder ni guardar (`0066_reglas_la_ficha_del_producto.sql`); la anota con su herramienta
- * `anotar_pregunta`. Las que esperan van a «Te toca» de Inicio (`questionLinesIn`): varias iguales
+ * `record_question`. Las que esperan van a «Te toca» de Inicio (`questionLinesIn`): varias iguales
  * del mismo producto son una línea, y se responden de una vez (`answerQuestions`). Las de «Probar a
  * Sofi» quedan en la ficha, pero no van a «Te toca» ni avisan.
  */
@@ -265,7 +265,7 @@ export async function questionLinesIn(
     .where(
       and(
         eq(productQuestion.storeId, storeId),
-        ne(conversation.channel, "prueba"),
+        ne(conversation.channel, "test"),
         proposals
           ? or(isNull(productQuestion.answer), eq(productQuestion.saveRequested, true))
           : isNull(productQuestion.answer),

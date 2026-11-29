@@ -197,7 +197,7 @@ async function toRestock(tx: Db, storeId: string): Promise<ToDoItem[]> {
         isNull(stockRequest.notifiedAt),
         eq(productVariant.stock, 0),
         isNull(productVariant.removedAt),
-        ne(conversation.channel, "prueba"),
+        ne(conversation.channel, "test"),
       ),
     )
     .groupBy(productVariant.id, product.id, product.name, productVariant.optionValues)
@@ -224,8 +224,8 @@ async function waitingChats(tx: Db, storeId: string): Promise<WaitingElsewhere["
     .where(
       and(
         eq(conversation.storeId, storeId),
-        eq(conversation.handler, "persona"),
-        ne(conversation.channel, "prueba"),
+        eq(conversation.handler, "person"),
+        ne(conversation.channel, "test"),
       ),
     )
     .orderBy(asc(conversation.updatedAt))

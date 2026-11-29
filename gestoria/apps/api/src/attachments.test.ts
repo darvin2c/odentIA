@@ -235,7 +235,7 @@ describe("la mudanza de lo que estaba en la base", () => {
       .values({
         storeId: DEMO_STORE_ID,
         conversationId: v.conversationId,
-        author: "cliente",
+        author: "customer",
         text: "(Mandó una foto)",
         actorUserId: "canal:whatsapp",
       })

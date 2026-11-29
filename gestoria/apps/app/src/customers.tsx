@@ -158,10 +158,10 @@ const CONSENT_SHORT: Record<
   ConsentState,
   { label: string; variant: "success" | "destructive" | "outline" }
 > = {
-  si: { label: "Acepta", variant: "success" },
-  baja: { label: "Pidió que no", variant: "destructive" },
+  yes: { label: "Acepta", variant: "success" },
+  unsubscribed: { label: "Pidió que no", variant: "destructive" },
   no: { label: "Dijo que no", variant: "outline" },
-  sin_preguntar: { label: "Sin permiso", variant: "outline" },
+  not_asked: { label: "Sin permiso", variant: "outline" },
 }
 
 /* ------------------------------------------------------------------------- la lista */
@@ -235,7 +235,7 @@ export function CustomersIndex() {
     label: "Promociones",
     type: "select",
     options: [
-      { value: toUrl("promotions", "si"), label: "Aceptan promociones" },
+      { value: toUrl("promotions", "yes"), label: "Aceptan promociones" },
       { value: "no", label: "No las reciben" },
     ],
   })
@@ -401,13 +401,13 @@ export function CustomersIndex() {
       {facets ? (
         <ViewTabs
           label="Grupo de la clienta"
-          value={filters.grupo ?? "todas"}
+          value={filters.segment ?? "todas"}
           onValueChange={(value) =>
             setParam("segment", value === "todas" ? undefined : toUrl("segment", value))
           }
           options={[
             { value: "todas", label: "Todas", count: total },
-            ...SEGMENT_IDS.filter((id) => (counts[id] ?? 0) > 0 || filters.grupo === id).map(
+            ...SEGMENT_IDS.filter((id) => (counts[id] ?? 0) > 0 || filters.segment === id).map(
               (id) => ({ value: id, label: SEGMENTS[id].label, count: counts[id] ?? 0 }),
             ),
           ]}
@@ -416,8 +416,8 @@ export function CustomersIndex() {
       <FilterBar
         filters={filterDefs}
         sortOptions={[
-          { value: toUrl("sort", "reciente"), label: "Compró hace menos" },
-          { value: toUrl("sort", "gasto"), label: "Lo que gastó" },
+          { value: toUrl("sort", "recent"), label: "Compró hace menos" },
+          { value: toUrl("sort", "spent"), label: "Lo que gastó" },
         ]}
         searchLabel="Buscar en clientes"
         searchPlaceholder="Buscar por nombre o teléfono"
@@ -978,7 +978,7 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
                         {dayOf(o.createdAt, store.timeZone)} · {o.text}
                         {o.priceNote ? (
                           <span className="text-muted-foreground">
-                            {o.priceNote === "rebaja" ? " · con rebaja" : " · en liquidación"}
+                            {o.priceNote === "discount" ? " · con rebaja" : " · en liquidación"}
                           </span>
                         ) : null}
                         {o.channel !== "otro" ? (

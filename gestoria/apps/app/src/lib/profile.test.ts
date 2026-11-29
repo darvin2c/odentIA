@@ -29,7 +29,7 @@ const TODAY = "2026-11-27"
 describe("de dónde salió cada dato", () => {
   it("lo que anotó Argos dice de dónde, con el día de la tienda", () => {
     const base = { quote: null, byName: null, at: "2026-09-26T15:00:00Z" }
-    expect(factOrigin({ ...base, source: "pedido" }, LIMA, TODAY)).toEqual({
+    expect(factOrigin({ ...base, source: "order" }, LIMA, TODAY)).toEqual({
       byStore: false,
       text: "Argos lo anotó de sus pedidos · 26 set",
     })
@@ -40,7 +40,7 @@ describe("de dónde salió cada dato", () => {
         TODAY,
       ).text,
     ).toBe("Argos lo anotó del chat del 20 nov: «calzo 37»")
-    expect(factOrigin({ ...base, source: "respuesta" }, LIMA, TODAY).text).toBe(
+    expect(factOrigin({ ...base, source: "reply" }, LIMA, TODAY).text).toBe(
       "Argos lo anotó de cómo responde · 26 set",
     )
   })
@@ -48,7 +48,7 @@ describe("de dónde salió cada dato", () => {
   it("lo que corrigió una persona queda suyo", () => {
     expect(
       factOrigin(
-        { source: "tienda", quote: null, byName: "Lucía Torres", at: "2026-11-22T15:00:00Z" },
+        { source: "store", quote: null, byName: "Lucía Torres", at: "2026-11-22T15:00:00Z" },
         LIMA,
         TODAY,
       ),
@@ -66,7 +66,7 @@ describe("de dónde salió cada dato", () => {
       stepText(
         {
           value: "37",
-          source: "pedido",
+          source: "order",
           quote: null,
           orderNumber: "0147",
           byName: null,
@@ -80,7 +80,7 @@ describe("de dónde salió cada dato", () => {
       stepText(
         {
           value: "38",
-          source: "tienda",
+          source: "store",
           quote: null,
           orderNumber: null,
           byName: "Lucía Torres",
@@ -109,22 +109,22 @@ describe("el cumpleaños, sin año", () => {
 
 describe("cuándo se le puede escribir", () => {
   it("la insignia de cada permiso", () => {
-    expect(consentBadge("si")).toEqual({ label: "Acepta", variant: "success" })
-    expect(consentBadge("baja").label).toBe("Pidió que no le escriban")
-    expect(consentBadge("sin_preguntar").label).toBe("Sin permiso todavía")
+    expect(consentBadge("yes")).toEqual({ label: "Acepta", variant: "success" })
+    expect(consentBadge("unsubscribed").label).toBe("Pidió que no le escriban")
+    expect(consentBadge("not_asked").label).toBe("Sin permiso todavía")
     expect(consentBadge("no").label).toBe("Dijo que no")
   })
 
   it("el permiso sale de lo que dijo ella", () => {
     expect(
       consentOrigin(
-        { state: "si", quote: "sí, avísame", at: "2026-08-12T15:00:00Z", channel: "whatsapp" },
+        { state: "yes", quote: "sí, avísame", at: "2026-08-12T15:00:00Z", channel: "whatsapp" },
         LIMA,
         TODAY,
       ),
     ).toBe("Aceptó en el chat del 12 ago: «sí, avísame»")
     expect(
-      consentOrigin({ state: "sin_preguntar", quote: null, at: null, channel: null }, LIMA),
+      consentOrigin({ state: "not_asked", quote: null, at: null, channel: null }, LIMA),
     ).toBeNull()
   })
 
@@ -138,7 +138,11 @@ describe("cuándo se le puede escribir", () => {
 describe("la nota de la baja en el chat", () => {
   it("dice la hora de la tienda", () => {
     expect(
-      consentNoteText({ id: "n1", state: "baja", createdAt: "2026-11-27T14:48:00Z" }, LIMA, TODAY),
+      consentNoteText(
+        { id: "n1", state: "unsubscribed", createdAt: "2026-11-27T14:48:00Z" },
+        LIMA,
+        TODAY,
+      ),
     ).toBe("Sofi le confirmó y anotó la baja en su ficha. Desde hoy, 09:48, no recibe promociones.")
   })
 
@@ -148,9 +152,9 @@ describe("la nota de la baja en el chat", () => {
       author,
       createdAt: `2026-11-27T14:${at}:00Z`,
     })
-    const messages = [m("a", "sofi", "00"), m("b", "cliente", "48"), m("c", "sofi", "49")]
+    const messages = [m("a", "sofi", "00"), m("b", "customer", "48"), m("c", "sofi", "49")]
     const thread = threadOf(messages, [
-      { id: "n1", state: "baja", createdAt: "2026-11-27T14:48:30Z", messageId: "b" },
+      { id: "n1", state: "unsubscribed", createdAt: "2026-11-27T14:48:30Z", messageId: "b" },
     ])
     expect(thread.map((t) => (t.kind === "nota" ? t.note.id : t.message.id))).toEqual([
       "a",
@@ -165,7 +169,7 @@ describe("sus campañas", () => {
   const item = (result: CampaignItem["result"], extra: Partial<CampaignItem> = {}) =>
     ({
       briefId: `b-${result}`,
-      action: "recuperar",
+      action: "win_back",
       title: "Recuperar en riesgo",
       reason: "compró zapatillas blancas hace 62 días",
       offer: "",
@@ -190,7 +194,7 @@ describe("sus campañas", () => {
   })
 
   it("nunca dice «enviado» sin canal, y el sí lo pide a quien decide", () => {
-    expect(currentState(item("en_cola", { sendState: "en_cola" }), true).label).toBe(
+    expect(currentState(item("en_cola", { sendState: "queued" }), true).label).toBe(
       "Escrito: sale cuando se conecte WhatsApp",
     )
     expect(currentState(item("espera"), true).label).toBe("Espera tu sí")
@@ -243,16 +247,16 @@ describe("sus campañas", () => {
 
   it("el primer mensaje de la campaña es el último que Sofi escribió por ella", () => {
     const messages = [
-      { id: "1", author: "sofi", followUp: "recuperar" },
-      { id: "2", author: "cliente", followUp: null },
+      { id: "1", author: "sofi", followUp: "win_back" },
+      { id: "2", author: "customer", followUp: null },
       { id: "3", author: "sofi", followUp: null },
     ]
-    expect(campaignMessageId(messages, { action: "recuperar" })).toBe("1")
+    expect(campaignMessageId(messages, { action: "win_back" })).toBe("1")
     expect(campaignMessageId(messages, { action: "vip" })).toBeNull()
     expect(campaignMessageId(messages, null)).toBeNull()
-    expect(campaignMessageNote({ delivery: "sin_enviar", needsTemplate: true })).toBe(
+    expect(campaignMessageNote({ delivery: "unsent", needsTemplate: true })).toBe(
       "Escrito: sale con plantilla cuando se conecte WhatsApp",
     )
-    expect(campaignMessageNote({ delivery: "prueba", needsTemplate: false })).toBeNull()
+    expect(campaignMessageNote({ delivery: "test", needsTemplate: false })).toBeNull()
   })
 })

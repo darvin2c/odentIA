@@ -642,7 +642,7 @@ export interface SofiMedia {
  * que es para todos (sin color) o ninguna: nunca la de otro color. Sin color pedido, la primera
  * del producto. El video, el del color o, si no tiene, el del producto. Cada uno dice de qué
  * color es (`color`), para que Sofi diga el hecho. Lee con el mismo `tx` de la herramienta de
- * Sofi (`mandar_foto`), ya dentro de la tienda. Sin almacenamiento elige igual y no firma: la
+ * Sofi (`send_photo`), ya dentro de la tienda. Sin almacenamiento elige igual y no firma: la
  * pantalla dice que no hay dónde verlas.
  */
 export async function sofiMediaIn(

@@ -265,7 +265,7 @@ const [conv] = await db.ownerDb
 await db.ownerDb.insert(conversationMessage).values({
   storeId: STORE_ID,
   conversationId: conv!.id,
-  author: "cliente",
+  author: "customer",
   text: "Hola, ¿tienen sandalias talla 38?",
   actorUserId: rosa.id,
 })
@@ -366,7 +366,7 @@ const account = createServer(async (request, response) => {
     await db.ownerDb.insert(conversationMessage).values({
       storeId: STORE_ID,
       conversationId: chat!.id,
-      author: "cliente",
+      author: "customer",
       text: body.text ?? "Hola",
       actorUserId: rosa.id,
       detail: body.productId ? { desde: body.productId } : {},

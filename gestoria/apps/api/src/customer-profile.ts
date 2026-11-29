@@ -71,7 +71,7 @@ export interface ProfileFact {
   history: FactStep[]
 }
 
-export type ConsentView = "si" | "no" | "baja" | "sin_preguntar"
+export type ConsentView = "yes" | "no" | "unsubscribed" | "not_asked"
 
 export interface CustomerProfile {
   measureLabel: string
@@ -90,12 +90,12 @@ export interface CustomerProfile {
 /** Sin catálogo con opciones, la medida se llama así. */
 export const DEFAULT_MEASURE_LABEL = "Talla"
 
-const FIXED_LABELS: Record<Exclude<CustomerFactKey, "medida">, string> = {
-  distrito: "Distrito",
-  cumpleanos: "Cumpleaños",
-  canal: "Canal preferido",
+const FIXED_LABELS: Record<Exclude<CustomerFactKey, "measure">, string> = {
+  district: "Distrito",
+  birthday: "Cumpleaños",
+  channel: "Canal preferido",
   instagram: "Instagram",
-  gustos: "Lo que le gusta",
+  tastes: "Lo que le gusta",
 }
 
 const CHANNEL_NAMES: Record<ProfileChannel, string> = {
@@ -201,8 +201,8 @@ export function isBirthday(raw: string): boolean {
 
 /** Lo guardado de un dato, como se lee en la ficha. */
 export function factText(key: CustomerFactKey, raw: string): string {
-  if (key === "cumpleanos") return birthdayText(raw)
-  if (key === "canal") return CHANNEL_NAMES[raw as ProfileChannel] ?? raw
+  if (key === "birthday") return birthdayText(raw)
+  if (key === "channel") return CHANNEL_NAMES[raw as ProfileChannel] ?? raw
   return raw
 }
 
@@ -224,9 +224,9 @@ function shortText(text: string): string | null {
  */
 export function factValue(key: CustomerFactKey, value: string): string | null {
   switch (key) {
-    case "cumpleanos":
+    case "birthday":
       return isBirthday(value.trim()) ? value.trim() : null
-    case "canal":
+    case "channel":
       return (PROFILE_CHANNELS as readonly string[]).includes(value.trim()) ? value.trim() : null
     case "instagram":
       return instagramHandle(value)
@@ -236,12 +236,12 @@ export function factValue(key: CustomerFactKey, value: string): string | null {
 }
 
 const FACT_ERRORS: Record<CustomerFactKey, string> = {
-  medida: "Escribe la medida (hasta 120 caracteres)",
-  distrito: "Escribe el distrito (hasta 120 caracteres)",
-  cumpleanos: "Elige un día y un mes que existan",
-  canal: "Elige WhatsApp, Instagram o Messenger",
+  measure: "Escribe la medida (hasta 120 caracteres)",
+  district: "Escribe el distrito (hasta 120 caracteres)",
+  birthday: "Elige un día y un mes que existan",
+  channel: "Elige WhatsApp, Instagram o Messenger",
   instagram: "Escribe su usuario de Instagram: letras, números, punto o guion bajo, hasta 30",
-  gustos: "Escribe lo que le gusta (hasta 120 caracteres)",
+  tastes: "Escribe lo que le gusta (hasta 120 caracteres)",
 }
 
 export const factInput = z.object({
@@ -278,7 +278,7 @@ export async function familyConversationsIn(tx: Db, storeId: string, family: str
         eq(saleOrder.storeId, storeId),
         inArray(saleOrder.customerId, family),
         isNotNull(saleOrder.conversationId),
-        ne(conversation.channel, "prueba"),
+        ne(conversation.channel, "test"),
       ),
     )
 }
@@ -335,7 +335,7 @@ export async function lastConsentIn(
     .where(
       and(
         eq(customerConsent.storeId, storeId),
-        options.skipTest ? ne(customerConsent.channel, "prueba") : undefined,
+        options.skipTest ? ne(customerConsent.channel, "test") : undefined,
         or(...reach),
       ),
     )
@@ -385,7 +385,7 @@ export async function factRowsIn(tx: Db, storeId: string, family: string[]): Pro
 /** El valor de hoy de un dato: el último de la tienda, si puso alguno; si no, el último. */
 export function currentOf(rows: FactRow[], key: CustomerFactKey): FactRow | null {
   const mine = rows.filter((r) => r.key === key)
-  return mine.find((r) => r.source === "tienda") ?? mine[0] ?? null
+  return mine.find((r) => r.source === "store") ?? mine[0] ?? null
 }
 
 /** Quién lo anotó, para la ficha: null es Argos; alguien del equipo, con su nombre. */
@@ -415,7 +415,7 @@ export async function customerProfileIn(
     if (!now) continue
     facts[key] = {
       key,
-      label: key === "medida" ? measureLabel : FIXED_LABELS[key],
+      label: key === "measure" ? measureLabel : FIXED_LABELS[key],
       value: factText(key, now.value),
       raw: now.value,
       source: now.source,
@@ -425,7 +425,7 @@ export async function customerProfileIn(
       byName: byNameOf(now),
       // Lo que corrigió la tienda está claro.
       alternatives:
-        now.source === "tienda"
+        now.source === "store"
           ? []
           : now.alternatives.map((raw) => ({ value: factText(key, raw), raw })),
       history: rows
@@ -453,9 +453,9 @@ export async function customerProfileIn(
           state: consent.state,
           quote: consent.quote,
           at: consent.at.toISOString(),
-          channel: consent.channel === "prueba" ? null : consent.channel,
+          channel: consent.channel === "test" ? null : consent.channel,
         }
-      : { state: "sin_preguntar", quote: null, at: null, channel: null },
+      : { state: "not_asked", quote: null, at: null, channel: null },
     channels,
     canCorrect: can(seat, "ventas.atender"),
   }
@@ -482,13 +482,13 @@ export async function correctFactIn(
     })
   const family = await familyIn(tx, storeId, rootId)
   const now = currentOf(await factRowsIn(tx, storeId, family), input.key)
-  if (!(now?.source === "tienda" && now.value === value))
+  if (!(now?.source === "store" && now.value === value))
     await tx.insert(customerFact).values({
       storeId,
       customerId: rootId,
       key: input.key,
       value,
-      source: "tienda",
+      source: "store",
       actorUserId,
     })
   return customerProfileIn(tx, storeId, rootId, seat)

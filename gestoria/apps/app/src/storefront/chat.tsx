@@ -95,7 +95,7 @@ function Bubble({
   storeName: string
   onOpenCart: () => void
 }) {
-  if (message.author === "cliente")
+  if (message.author === "customer")
     return (
       <div className="msg me">
         {message.hasPhoto ? (
@@ -112,7 +112,7 @@ function Bubble({
     <div className="msg so">
       <p className="who">
         <SofiMini size={16} />
-        {message.author === "persona" ? "Una persona del equipo" : "Sofi"}
+        {message.author === "person" ? "Una persona del equipo" : "Sofi"}
       </p>
       {(message.media ?? []).map((m) =>
         m.kind === "video" && m.urls ? (
@@ -248,7 +248,7 @@ export function ChatPhone(props: ChatPhoneProps) {
               </div>
             </>
           ) : null}
-          {view?.handler === "persona" ? (
+          {view?.handler === "person" ? (
             <p className="dia">Sofi la pasó a una persona: {view.waitingReason ?? "sin motivo"}</p>
           ) : null}
         </div>

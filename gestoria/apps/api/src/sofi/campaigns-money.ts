@@ -144,12 +144,12 @@ export async function monthUseIn(
     unknown: string | number | null
   }>(sql`
     with counted as (
-      select b.cost_micros, (b.send_state in ('enviado', 'entregado', 'leido')) as went
+      select b.cost_micros, (b.send_state in ('sent', 'delivered', 'read')) as went
       from argos_brief b
       where b.store_id = ${storeId}
-        and ((b.send_state in ('enviado', 'entregado', 'leido')
+        and ((b.send_state in ('sent', 'delivered', 'read')
             and b.sent_at >= ${from.toISOString()})
-          or (b.state = 'escrito' and b.send_state = 'en_cola' and b.sent_at is null
+          or (b.state = 'written' and b.send_state = 'queued' and b.sent_at is null
             and b.deadline_at > ${now.toISOString()}))
     )
     select coalesce(sum(cost_micros) filter (where went), 0) as spent,
@@ -225,7 +225,7 @@ export async function campaignSalesIn(
       and paid.paid_at <= sent.sent_at + make_interval(days => ${ATTRIBUTION_DAYS})
       and (paid.argos_brief_id = sent.id
         or (paid.argos_brief_id is null and (paid.created_at >= sent.sent_at
-          or (sent.action = 'carrito' and sent.ref = paid.id::text))))
+          or (sent.action = 'cart' and sent.ref = paid.id::text))))
     order by paid.id, (paid.argos_brief_id is not distinct from sent.id) desc, sent.sent_at desc`)
   return [...rows].map((r) => ({
     orderId: r.order_id,
@@ -322,11 +322,11 @@ export async function briefOutcomesIn(
       case when b.sent_at is null then null else (
         select count(*) from conversation_message x
         where x.store_id = b.store_id and x.conversation_id = b.conversation_id
-          and x.author = 'cliente' and x.created_at > b.sent_at and x.created_at < b.deadline_at)
+          and x.author = 'customer' and x.created_at > b.sent_at and x.created_at < b.deadline_at)
       end as replies,
       (b.sent_at is not null and exists (
         select 1 from customer_consent k
-        where k.store_id = b.store_id and k.state = 'baja' and k.channel <> 'prueba'
+        where k.store_id = b.store_id and k.state = 'unsubscribed' and k.channel <> 'test'
           and (k.conversation_id = b.conversation_id or k.customer_id in (
             select f.id from customer f
             where f.store_id = b.store_id
@@ -354,10 +354,10 @@ export async function briefOutcomesIn(
     const replies = r.replies === null ? null : Number(r.replies)
     const sale = saleOf.get(r.id) ?? null
     let result: BriefResult
-    if (r.state === "descartado") result = "descartado"
-    else if (r.state === "planeado") result = "planeado"
-    else if (r.state === "espera_permiso" || r.state === "espera_presupuesto") result = "espera"
-    else if (!sentAt) result = r.state === "cerrado" ? "sin_enviar" : "en_cola"
+    if (r.state === "discarded") result = "descartado"
+    else if (r.state === "planned") result = "planeado"
+    else if (r.state === "waiting_permission" || r.state === "waiting_budget") result = "espera"
+    else if (!sentAt) result = r.state === "closed" ? "sin_enviar" : "en_cola"
     else if (sale) result = "compro"
     else if (r.opted_out) result = "baja"
     else if ((replies ?? 0) > 0) result = "respondio"
@@ -424,7 +424,7 @@ export function figuresOf(outcomes: BriefOutcome[], currency: string): CampaignF
   const costMicros = sent.reduce((sum, o) => sum + (o.costMicros ?? 0), 0)
   return {
     received: sent.length,
-    queued: outcomes.filter((o) => o.state === "escrito" && !o.sentAt).length,
+    queued: outcomes.filter((o) => o.state === "written" && !o.sentAt).length,
     responded: sent.filter((o) => (o.replies ?? 0) > 0).length,
     conversed: sent.filter((o) => (o.replies ?? 0) >= 2).length,
     bought: buyers.size,
@@ -461,6 +461,6 @@ export const paidAfterBriefSql = sql`exists (
   where o.store_id = b.store_id and o.conversation_id = b.conversation_id and o.test = false
     and ob.paid
     and (o.argos_brief_id = b.id or o.created_at >= bm.created_at
-      or (b.action = 'carrito' and b.ref = o.id::text))
+      or (b.action = 'cart' and b.ref = o.id::text))
     and (select max(p.reviewed_at) from order_payment p
       where p.order_id = o.id and p.status = 'confirmado') >= bm.created_at)`

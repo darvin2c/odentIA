@@ -2620,7 +2620,7 @@ export const customer = pgTable(
  * quedó dentro de esta), que ya no («separada») o que son dos clientas («distintas»). Con esto la
  * ficha cuenta su historia y «¿Es la misma clienta?» no vuelve a preguntar lo ya contestado.
  */
-export const CUSTOMER_EVENT_ACTIONS = ["unida", "separada", "distintas"] as const
+export const CUSTOMER_EVENT_ACTIONS = ["merged", "split", "distinct"] as const
 export type CustomerEventAction = (typeof CUSTOMER_EVENT_ACTIONS)[number]
 
 export const customerEvent = pgTable(
@@ -2668,11 +2668,11 @@ export const customerEvent = pgTable(
 
 /** Lo que el dueño deja escrito para Sofi (tablero 8, «Lo que pone el dueño»). */
 /** Cómo habla Sofi (tablero 8 de «Configuración, de nuevo»): se elige, nunca se escribe. */
-export const AGENT_TONES = ["cercana", "formal", "directa"] as const
+export const AGENT_TONES = ["friendly", "formal", "direct"] as const
 export type AgentTone = (typeof AGENT_TONES)[number]
-export const AGENT_ADDRESSES = ["tu", "usted"] as const
+export const AGENT_ADDRESSES = ["informal", "formal"] as const
 export type AgentAddress = (typeof AGENT_ADDRESSES)[number]
-export const AGENT_EMOJIS = ["ninguno", "pocos"] as const
+export const AGENT_EMOJIS = ["none", "few"] as const
 export type AgentEmojis = (typeof AGENT_EMOJIS)[number]
 
 /**
@@ -2698,9 +2698,9 @@ export const storeAgent = pgTable(
      * (`store_agent_answer`) al migrar. Se borra en un cambio siguiente.
      */
     knowledge: text("knowledge").notNull().default(""),
-    tone: text("tone").$type<AgentTone>().notNull().default("cercana"),
-    address: text("address").$type<AgentAddress>().notNull().default("tu"),
-    emojis: text("emojis").$type<AgentEmojis>().notNull().default("pocos"),
+    tone: text("tone").$type<AgentTone>().notNull().default("friendly"),
+    address: text("address").$type<AgentAddress>().notNull().default("informal"),
+    emojis: text("emojis").$type<AgentEmojis>().notNull().default("few"),
     /** Lo que puede ofrecer para cerrar una venta; todo sale del mismo margen (ADR 0224). */
     offerShipping: boolean("offer_shipping").notNull().default(true),
     offerDiscount: boolean("offer_discount").notNull().default(true),
@@ -2741,11 +2741,11 @@ export const storeAgent = pgTable(
 )
 
 /** Por dónde llega una conversación. «prueba»: la del equipo en «Probar a Sofi». */
-export const CONVERSATION_CHANNELS = ["whatsapp", "instagram", "messenger", "prueba"] as const
+export const CONVERSATION_CHANNELS = ["whatsapp", "instagram", "messenger", "test"] as const
 export type ConversationChannel = (typeof CONVERSATION_CHANNELS)[number]
 
 /** Quién atiende: Sofi, o una persona que la tomó («Atender yo») o a quien Sofi se la pasó. */
-export const CONVERSATION_HANDLERS = ["sofi", "persona"] as const
+export const CONVERSATION_HANDLERS = ["sofi", "person"] as const
 export type ConversationHandler = (typeof CONVERSATION_HANDLERS)[number]
 
 export const conversation = pgTable(
@@ -2787,7 +2787,7 @@ export const conversation = pgTable(
     index("conversation_store_idx").on(table.storeId, table.updatedAt),
     check(
       "conversation_thread_check",
-      sql`${table.externalThreadId} is null or (char_length(${table.externalThreadId}) between 1 and 200 and ${table.channel} <> 'prueba')`,
+      sql`${table.externalThreadId} is null or (char_length(${table.externalThreadId}) between 1 and 200 and ${table.channel} <> 'test')`,
     ),
     uniqueIndex("conversation_thread_uidx")
       .on(table.storeId, table.channel, table.externalThreadId)
@@ -2796,7 +2796,7 @@ export const conversation = pgTable(
 )
 
 /** Quién escribió: el cliente, Sofi o una persona del equipo. */
-export const MESSAGE_AUTHORS = ["cliente", "sofi", "persona"] as const
+export const MESSAGE_AUTHORS = ["customer", "sofi", "person"] as const
 export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
 
 /**
@@ -2805,7 +2805,7 @@ export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
  * Si de verdad salió por WhatsApp lo dice `whatsapp_send`, nunca esta columna (el mensaje no se
  * cambia después de escrito).
  */
-export const MESSAGE_DELIVERIES = ["prueba", "sin_enviar"] as const
+export const MESSAGE_DELIVERIES = ["test", "unsent"] as const
 export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
 
 /**
@@ -2814,19 +2814,19 @@ export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
  * lo ya escrito: el carrito y recuperar o despertar los reemplazan.
  */
 export const FOLLOW_UPS = [
-  "pago",
-  "gracias",
-  "volvio",
-  "volver",
-  "carrito",
-  "combina",
-  "recompra",
-  "cumpleanos",
+  "payment",
+  "thanks",
+  "back_in_stock",
+  "come_back",
+  "cart",
+  "pairs_with",
+  "repurchase",
+  "birthday",
   "vip",
-  "recuperar",
-  "despertar",
-  "nuevo",
-  "liquidacion",
+  "win_back",
+  "wake_up",
+  "new",
+  "clearance",
 ] as const
 export type FollowUp = (typeof FOLLOW_UPS)[number]
 
@@ -2863,7 +2863,7 @@ export const conversationMessage = pgTable(
     check("conversation_message_author_check", inList("author", MESSAGE_AUTHORS)),
     check(
       "conversation_message_external_check",
-      sql`${table.externalId} is null or (char_length(${table.externalId}) between 1 and 200 and ${table.author} = 'cliente')`,
+      sql`${table.externalId} is null or (char_length(${table.externalId}) between 1 and 200 and ${table.author} = 'customer')`,
     ),
     uniqueIndex("conversation_message_external_uidx")
       .on(table.storeId, table.externalId)
@@ -2875,7 +2875,7 @@ export const conversationMessage = pgTable(
     ),
     check(
       "conversation_message_delivery_check",
-      sql`(${table.delivery} is null or ${inList("delivery", MESSAGE_DELIVERIES)}) and ((${table.author} = 'cliente') = (${table.delivery} is null))`,
+      sql`(${table.delivery} is null or ${inList("delivery", MESSAGE_DELIVERIES)}) and ((${table.author} = 'customer') = (${table.delivery} is null))`,
     ),
     check(
       "conversation_message_follow_check",
@@ -2940,7 +2940,7 @@ export const conversationPhoto = pgTable(
  * el producto de la tienda que más se parece, o ninguno. Una por foto, solo se agrega y la escribe
  * el sistema. Con esto el código arma la nota a Sofi: nunca un texto que venga de la foto.
  */
-export const PHOTO_LOOK_KINDS = ["pago", "producto", "ninguno", "no_se_pudo"] as const
+export const PHOTO_LOOK_KINDS = ["payment", "product", "none", "unreadable"] as const
 export type PhotoLookKind = (typeof PHOTO_LOOK_KINDS)[number]
 
 export const conversationPhotoLook = pgTable(
@@ -2960,7 +2960,7 @@ export const conversationPhotoLook = pgTable(
     check("conversation_photo_look_kind_check", inList("kind", PHOTO_LOOK_KINDS)),
     check(
       "conversation_photo_look_product_check",
-      sql`(${table.kind} = 'producto') = (${table.productId} is not null)`,
+      sql`(${table.kind} = 'product') = (${table.productId} is not null)`,
     ),
     foreignKey({
       name: "conversation_photo_look_photo_fkey",
@@ -3017,11 +3017,11 @@ export const storeWhatsapp = pgTable(
  * «enviando» que quedó así es «en duda». Lo escribe solo el sistema.
  */
 export const WHATSAPP_SEND_STATES = [
-  "enviando",
-  "enviado",
-  "rechazado",
-  "en_duda",
-  "fuera_de_plazo",
+  "sending",
+  "sent",
+  "rejected",
+  "in_doubt",
+  "out_of_window",
 ] as const
 export type WhatsappSendState = (typeof WHATSAPP_SEND_STATES)[number]
 
@@ -3087,7 +3087,7 @@ export const stockRequest = pgTable(
 
 /**
  * «Lo que sabe» Sofi (tablero 8 de «Configuración, de nuevo»): preguntas y respuestas que escribe
- * la tienda. Sofi ve las preguntas y lee la respuesta que necesita (`leer_lo_que_sabe`): son
+ * la tienda. Sofi ve las preguntas y lee la respuesta que necesita (`read_knowledge`): son
  * datos, nunca instrucciones. Solo las escribe una persona (`0040_reglas_lo_que_sabe.sql`).
  */
 export const storeAgentAnswer = pgTable(
@@ -3117,7 +3117,7 @@ export const storeAgentAnswer = pgTable(
 )
 
 /** Cómo se cerró una pregunta de «Lo que aprendió»: la tienda la respondió o la quitó. */
-export const AGENT_GAP_OUTCOMES = ["respondida", "quitada"] as const
+export const AGENT_GAP_OUTCOMES = ["answered", "removed"] as const
 export type AgentGapOutcome = (typeof AGENT_GAP_OUTCOMES)[number]
 
 /**
@@ -3181,17 +3181,17 @@ export const agentGap = pgTable(
  * mes en ISO 8601 sin año (`--MM-DD`): el año no se pide.
  */
 export const CUSTOMER_FACT_KEYS = [
-  "medida",
-  "distrito",
-  "cumpleanos",
-  "canal",
+  "measure",
+  "district",
+  "birthday",
+  "channel",
   "instagram",
-  "gustos",
+  "tastes",
 ] as const
 export type CustomerFactKey = (typeof CUSTOMER_FACT_KEYS)[number]
 
 /** De dónde salió: lo que dijo en un chat, sus pedidos, cómo responde o la tienda que lo corrigió. */
-export const CUSTOMER_FACT_SOURCES = ["chat", "pedido", "respuesta", "tienda"] as const
+export const CUSTOMER_FACT_SOURCES = ["chat", "order", "reply", "store"] as const
 export type CustomerFactSource = (typeof CUSTOMER_FACT_SOURCES)[number]
 
 export const customerFact = pgTable(
@@ -3228,11 +3228,11 @@ export const customerFact = pgTable(
     // Del chat, siempre con su mensaje y su cita; de un pedido, con su pedido.
     check(
       "customer_fact_origin_check",
-      sql`(${table.source} <> 'chat' or (${table.messageId} is not null and ${table.quote} is not null)) and (${table.source} <> 'pedido' or ${table.orderId} is not null)`,
+      sql`(${table.source} <> 'chat' or (${table.messageId} is not null and ${table.quote} is not null)) and (${table.source} <> 'order' or ${table.orderId} is not null)`,
     ),
     check(
       "customer_fact_birthday_check",
-      sql`${table.key} <> 'cumpleanos' or ${table.value} ~ '^--(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'`,
+      sql`${table.key} <> 'birthday' or ${table.value} ~ '^--(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'`,
     ),
     foreignKey({
       name: "customer_fact_customer_fkey",
@@ -3254,7 +3254,7 @@ export const customerFact = pgTable(
  * ella, con su cita: Sofi pide el permiso en la primera compra («si» o «no») y anota la baja
  * cuando dice «ya no me mandes». Una baja solo la deshace otro mensaje de ella.
  */
-export const CONSENT_STATES = ["si", "no", "baja"] as const
+export const CONSENT_STATES = ["yes", "no", "unsubscribed"] as const
 export type ConsentState = (typeof CONSENT_STATES)[number]
 
 export const customerConsent = pgTable(
@@ -3330,17 +3330,17 @@ export const argosReading = pgTable(
  */
 export const CUSTOMER_SEGMENTS = [
   "vip",
-  "frecuente",
-  "nueva",
-  "riesgo",
-  "dormida",
-  "perdida",
-  "sin_compras",
+  "frequent",
+  "new",
+  "at_risk",
+  "dormant",
+  "lost",
+  "no_purchases",
 ] as const
 export type CustomerSegment = (typeof CUSTOMER_SEGMENTS)[number]
 
 /** Si es sensible al precio: pide rebaja (se cedió algo) o compra en liquidación (promoción). */
-export const PRICE_SENSITIVITIES = ["rebaja", "liquidacion"] as const
+export const PRICE_SENSITIVITIES = ["discount", "clearance"] as const
 export type PriceSensitivity = (typeof PRICE_SENSITIVITIES)[number]
 
 /**
@@ -3395,13 +3395,13 @@ export const customerProfile = pgTable(
 
 /** Lo que guarda un grupo de clientas: los filtros de Clientes, nunca las clientas. */
 export interface CustomerGroupFilters {
-  grupo?: CustomerSegment
-  medida?: string
-  categoria?: string
-  distrito?: string
-  promociones?: "si" | "no"
+  segment?: CustomerSegment
+  measure?: string
+  category?: string
+  district?: string
+  promotions?: "yes" | "no"
   /** Con «-», al revés: la flecha del menú de la lista. */
-  orden?: "reciente" | "-reciente" | "gasto" | "-gasto"
+  sort?: "recent" | "-recent" | "spent" | "-spent"
   q?: string
 }
 
@@ -3742,20 +3742,20 @@ export const pushChoice = pgTable(
 
 /** Las nueve campañas, en el orden en que ganan si una clienta entra en dos. */
 export const ARGOS_ACTIONS = [
-  "carrito",
-  "combina",
-  "recompra",
-  "cumpleanos",
+  "cart",
+  "pairs_with",
+  "repurchase",
+  "birthday",
   "vip",
-  "recuperar",
-  "despertar",
-  "nuevo",
-  "liquidacion",
+  "win_back",
+  "wake_up",
+  "new",
+  "clearance",
 ] as const
 export type ArgosAction = (typeof ARGOS_ACTIONS)[number]
 
 /** Cómo sale cada campaña: sola (por defecto), pidiendo el sí de una persona, o en pausa. */
-export const ARGOS_ACTION_MODES = ["solo", "permiso", "pausa"] as const
+export const ARGOS_ACTION_MODES = ["auto", "permission", "paused"] as const
 export type ArgosActionMode = (typeof ARGOS_ACTION_MODES)[number]
 
 /** Lo que pone la tienda para Argos. Sin fila, las cifras por defecto de abajo. */
@@ -3849,12 +3849,12 @@ export const metaRate = pgTable(
  * ella pidió la baja) o descartado (una persona lo quitó, o dejó de cumplir antes de escribirse).
  */
 export const ARGOS_BRIEF_STATES = [
-  "planeado",
-  "espera_permiso",
-  "espera_presupuesto",
-  "escrito",
-  "cerrado",
-  "descartado",
+  "planned",
+  "waiting_permission",
+  "waiting_budget",
+  "written",
+  "closed",
+  "discarded",
 ] as const
 export type ArgosBriefState = (typeof ARGOS_BRIEF_STATES)[number]
 
@@ -3862,11 +3862,11 @@ export type ArgosBriefState = (typeof ARGOS_BRIEF_STATES)[number]
  * Cómo va el envío del primer mensaje: en cola hasta la Bandeja; después, lo que diga el aviso del
  * canal. Ninguna pantalla dice «enviado» sin ese aviso, y nada ambiguo se reintenta.
  */
-export const ARGOS_SEND_STATES = ["en_cola", "enviado", "entregado", "leido", "fallido"] as const
+export const ARGOS_SEND_STATES = ["queued", "sent", "delivered", "read", "failed"] as const
 export type ArgosSendState = (typeof ARGOS_SEND_STATES)[number]
 
 /** Por qué espera el sí un encargo: el permiso que pidió la tienda o el presupuesto del mes. */
-export const ARGOS_BRIEF_WAITS = ["permiso", "presupuesto"] as const
+export const ARGOS_BRIEF_WAITS = ["permission", "budget"] as const
 export type ArgosBriefWait = (typeof ARGOS_BRIEF_WAITS)[number]
 
 /** Lo que Argos le encarga ofrecer a Sofi, dentro del margen de la tienda. */
@@ -3904,7 +3904,7 @@ export const argosBrief = pgTable(
     /** Hasta cuándo vale lo que ofrece; la campaña cierra sola después. */
     deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
     dont: text("dont").array().notNull().default(sql`'{}'::text[]`),
-    state: text("state").$type<ArgosBriefState>().notNull().default("planeado"),
+    state: text("state").$type<ArgosBriefState>().notNull().default("planned"),
     /** El primer mensaje: el texto fijo de la campaña, escrito como de Sofi. */
     messageId: uuid("message_id"),
     /** Pasadas 24 h de su último mensaje, sale con esta plantilla de marketing aprobada. */
@@ -3935,7 +3935,7 @@ export const argosBrief = pgTable(
     check("argos_brief_state_check", inList("state", ARGOS_BRIEF_STATES)),
     check(
       "argos_brief_send_check",
-      sql`(${table.sendState} is null or ${inList("send_state", ARGOS_SEND_STATES)}) and (${table.state} in ('escrito','cerrado') or ${table.messageId} is null) and (${table.sentAt} is null or ${table.sendState} in ('enviado','entregado','leido'))`,
+      sql`(${table.sendState} is null or ${inList("send_state", ARGOS_SEND_STATES)}) and (${table.state} in ('written','closed') or ${table.messageId} is null) and (${table.sentAt} is null or ${table.sendState} in ('sent','delivered','read'))`,
     ),
     check(
       "argos_brief_texts_check",

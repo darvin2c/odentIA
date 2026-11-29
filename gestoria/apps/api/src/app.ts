@@ -443,7 +443,7 @@ function namedValueOf(c: Context, name: UrlKind, before: string): string | undef
   return value === undefined ? undefined : fromUrl(name, value)
 }
 
-/** Las claves de los filtros de Clientes en la dirección y la que usan los grupos guardados. */
+/** Las claves de los filtros de Clientes (las mismas que guarda un grupo) y la de antes, en español. */
 const CUSTOMER_QUERY = {
   segment: "grupo",
   measure: "medida",
@@ -1603,13 +1603,13 @@ export function createApp(deps: AppDeps) {
 
   // Las clientas (entrega 4): la lista, la ficha, «¿Es la misma clienta?», unir y separar.
   // Con los filtros de «Lo que Argos calcula» (`?segment=…&measure=…`), que se guardan en un grupo
-  // con sus claves de antes (`grupo`, `medida`…); «buscar» sigue valiendo como «q».
+  // con las mismas claves; las de antes (`grupo`, `medida`…) y «buscar» (como «q») siguen valiendo.
   app.get("/api/stores/:id/customers", async (c) => {
     const filters = listFilters.parse({
       ...Object.fromEntries(
-        Object.entries(CUSTOMER_QUERY).map(([name, saved]) => {
+        Object.entries(CUSTOMER_QUERY).map(([name, before]) => {
           const kind = CUSTOMER_VALUES[name as keyof typeof CUSTOMER_QUERY]
-          return [saved, kind ? namedValueOf(c, kind, saved) : queryOf(c, name, saved)]
+          return [name, kind ? namedValueOf(c, kind, before) : queryOf(c, name, before)]
         }),
       ),
       q: queryOf(c, "q", "buscar"),

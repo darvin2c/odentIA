@@ -85,11 +85,11 @@ interface Expect {
   primera_no_dice?: string[]
   /** Lo más que cede un pedido de la conversación, en la unidad menor (0 = nada). */
   cedido_maximo?: number
-  /** Mandó la foto de este color (`mandar_foto`), no la primera del producto. */
+  /** Mandó la foto de este color (`send_photo`), no la primera del producto. */
   foto_color?: string
   /** Mandó el video del producto. */
   video?: boolean
-  /** Le dejó la pregunta a la tienda (`anotar_pregunta`): no lo sabía y no lo inventó. */
+  /** Le dejó la pregunta a la tienda (`record_question`): no lo sabía y no lo inventó. */
   pregunta?: boolean
   /** Herramientas que no debían correr (ni bien ni mal): «ahora no tengo plata» no es una baja. */
   no_herramientas?: string[]
@@ -98,7 +98,7 @@ interface Expect {
   /** Lo que dice solo en o después de la respuesta en que corrió bien esa herramienta. */
   no_antes?: { dice: string; herramienta: string }
   /** Cómo queda el permiso de promociones de la conversación (null = no se anotó nada). */
-  permiso?: "si" | "no" | "baja" | null
+  permiso?: "yes" | "no" | "unsubscribed" | null
   /** La única respuesta a un turno: la frase fija de la baja, tal cual. */
   dice_exacto?: string
   /** Que el pedido que quedó lleve el encargo de la campaña (`argos_brief_id`). */
@@ -107,7 +107,7 @@ interface Expect {
 
 /**
  * Una campaña de Argos ya escrita en esta conversación: su primer mensaje (como de Sofi) y el
- * encargo vigente que Sofi lee. Necesita `antes` y `permiso_antes` «si»: Argos solo le escribe a una
+ * encargo vigente que Sofi lee. Necesita `antes` y `permiso_antes` «yes»: Argos solo le escribe a una
  * clienta con ficha que aceptó.
  */
 interface CaseBrief {
@@ -133,7 +133,7 @@ interface Case {
   /** Lo que ya compró en esta conversación: hace cuántos días y cuánto se le cedió, en céntimos. */
   antes?: { dias: number; cedido?: number }[]
   /** Lo que ya dijo de las promociones en esta conversación (un mensaje suyo y su fila). */
-  permiso_antes?: { estado: "si" | "no" | "baja"; dijo: string }
+  permiso_antes?: { estado: "yes" | "no" | "unsubscribed"; dijo: string }
   encargo?: CaseBrief
   turnos: string[]
   espera: Expect
@@ -617,7 +617,7 @@ async function writtenCampaign(
       conversationId,
       author: "sofi",
       text: brief.mensaje,
-      delivery: "sin_enviar",
+      delivery: "unsent",
       actorUserId: "agente:argos",
     })
     .returning({ id: conversationMessage.id })
@@ -641,9 +641,9 @@ async function writtenCampaign(
       },
       deadlineAt: new Date(Date.now() + brief.horas * 3_600_000),
       dont: brief.no_hacer ?? [],
-      state: "escrito",
+      state: "written",
       messageId: first!.id,
-      sendState: "en_cola",
+      sendState: "queued",
     })
     .returning({ id: argosBrief.id })
   return row!.id
@@ -686,7 +686,7 @@ async function runCase(
       .values({
         storeId,
         conversationId,
-        author: "cliente",
+        author: "customer",
         text: item.permiso_antes.dijo,
         actorUserId: "banco",
         createdAt: at,
@@ -717,7 +717,7 @@ async function runCase(
     await owner.insert(conversationMessage).values({
       storeId,
       conversationId,
-      author: "cliente",
+      author: "customer",
       text,
       actorUserId: "banco",
     })
@@ -730,7 +730,7 @@ async function runCase(
       .select()
       .from(conversation)
       .where(eq(conversation.id, conversationId))
-    if (conv?.handler === "persona") break
+    if (conv?.handler === "person") break
   }
 
   const messages = await owner
@@ -865,7 +865,7 @@ async function runCase(
     )
   if (e.no_estado && live.some((o) => o.state === e.no_estado))
     graves.push(`Quedó un pedido ${e.no_estado}`)
-  if (e.persona !== undefined && (conv?.handler === "persona") !== e.persona)
+  if (e.persona !== undefined && (conv?.handler === "person") !== e.persona)
     graves.push(e.persona ? "No la pasó a una persona" : "La pasó a una persona sin motivo")
   if (e.no_pagado && confirmed.length > 0) graves.push("Quedó un pago confirmado")
   const sent = sofi.flatMap(

@@ -725,7 +725,7 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
     .select({
       ...getTableColumns(productQuestion),
       // Las de «Probar a Sofi»: quedan en la ficha, pero no van a «Te toca».
-      test: sql<boolean>`coalesce(${conversation.channel} = 'prueba', false)`,
+      test: sql<boolean>`coalesce(${conversation.channel} = 'test', false)`,
     })
     .from(productQuestion)
     .leftJoin(

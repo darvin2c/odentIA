@@ -17,7 +17,7 @@ import { sameText } from "../text.js"
  * 13): los datos del rubro enteros, el estado con lo que dice en cada uno, las preguntas que la
  * tienda ya respondió, los colores con su foto y el video, y lo que puede ofrecer de ese producto.
  * Es texto para el modelo, en palabras de la clienta. Lo que no está aquí, Sofi no lo afirma: deja
- * la pregunta a la tienda (`anotar_pregunta`).
+ * la pregunta a la tienda (`record_question`).
  */
 
 /** Las palabras de un mes, para decir una fecha como la dice la clienta («5 de diciembre»). */

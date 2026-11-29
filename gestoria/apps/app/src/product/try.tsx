@@ -333,7 +333,7 @@ function useClientTest({
   const count = openOrder
     ? openOrder.lines.reduce((n, l) => n + l.quantity, 0)
     : lines.reduce((n, l) => n + l.quantity, 0)
-  const handedOff = view.data?.handler === "persona"
+  const handedOff = view.data?.handler === "person"
   const blocked = !overview.data
     ? null
     : !overview.data.modelReady

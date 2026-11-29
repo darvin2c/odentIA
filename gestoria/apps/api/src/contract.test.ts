@@ -215,7 +215,7 @@ async function customerWrites(conversationId: string) {
   await db.ownerDb.insert(conversationMessage).values({
     storeId,
     conversationId,
-    author: "cliente",
+    author: "customer",
     text: "Hola, ¿tienen zapatillas?",
     actorUserId: "u-rosa",
   })
@@ -778,7 +778,7 @@ describe("Argos se detiene con Sofi", () => {
           .where(
             and(
               eq(conversationMessage.conversationId, conv!.id),
-              eq(conversationMessage.followUp, "volvio"),
+              eq(conversationMessage.followUp, "back_in_stock"),
             ),
           )
       ).length

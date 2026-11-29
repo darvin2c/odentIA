@@ -411,11 +411,9 @@ function HowSheTalks({ overview }: { overview: SofiOverview }) {
       </div>
       <DetailList className="@lg:grid-cols-3">
         <DetailField label="Trata a la clienta de">
-          {settings.address === "tu" ? "Tú" : "Usted"}
+          {settings.address === "informal" ? "Tú" : "Usted"}
         </DetailField>
-        <DetailField label="Emojis">
-          {settings.emojis === "ninguno" ? "Ninguno" : "Pocos"}
-        </DetailField>
+        <DetailField label="Emojis">{settings.emojis === "none" ? "Ninguno" : "Pocos"}</DetailField>
         <DetailField label="Se presenta como">
           {settings.displayName ?? `Sofi, de ${store.name}`}
         </DetailField>
@@ -426,9 +424,9 @@ function HowSheTalks({ overview }: { overview: SofiOverview }) {
 }
 
 const talkSchema = z.object({
-  tone: z.enum(["cercana", "formal", "directa"]),
-  address: z.enum(["tu", "usted"]),
-  emojis: z.enum(["ninguno", "pocos"]),
+  tone: z.enum(["friendly", "formal", "direct"]),
+  address: z.enum(["informal", "formal"]),
+  emojis: z.enum(["none", "few"]),
   displayName: z.string().trim().max(60, "Máximo 60 caracteres"),
 })
 
@@ -473,10 +471,10 @@ function TalkForm({ overview, onClose }: { overview: SofiOverview; onClose: () =
                   invalid={control.invalid}
                   onBlur={control.onBlur}
                   value={field.state.value}
-                  onChange={(next) => field.handleChange(next as "tu" | "usted")}
+                  onChange={(next) => field.handleChange(next as "informal" | "formal")}
                   options={[
-                    { value: "tu", label: "Tú" },
-                    { value: "usted", label: "Usted" },
+                    { value: "informal", label: "Tú" },
+                    { value: "formal", label: "Usted" },
                   ]}
                 />
               )}
@@ -493,10 +491,10 @@ function TalkForm({ overview, onClose }: { overview: SofiOverview; onClose: () =
                   invalid={control.invalid}
                   onBlur={control.onBlur}
                   value={field.state.value}
-                  onChange={(next) => field.handleChange(next as "ninguno" | "pocos")}
+                  onChange={(next) => field.handleChange(next as "none" | "few")}
                   options={[
-                    { value: "ninguno", label: "Ninguno" },
-                    { value: "pocos", label: "Pocos" },
+                    { value: "none", label: "Ninguno" },
+                    { value: "few", label: "Pocos" },
                   ]}
                 />
               )}

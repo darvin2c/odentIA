@@ -618,7 +618,7 @@ describe("lo que Sofi no supo (decisión 11)", () => {
     id = await newProduct("Sandalia")
     const [chat] = await db.ownerDb
       .insert(conversation)
-      .values({ storeId, channel: "prueba", createdBy: "u-rosa" })
+      .values({ storeId, channel: "test", createdBy: "u-rosa" })
       .returning({ id: conversation.id })
     const asked = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
       addQuestionIn(tx, storeId, SOFI_ACTOR, {
