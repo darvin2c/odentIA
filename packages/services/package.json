@@ -20,6 +20,7 @@
     "bench:reports": "tsx --env-file-if-exists=../../infra/dev/.env src/bench-reports.ts",
     "import:peek": "tsx src/clinic-import-cli.ts peek",
     "import:prepare": "tsx src/clinic-import-cli.ts prepare",
+    "import:citas": "tsx src/clinic-import-cli.ts appointments",
     "import:carta": "tsx src/clinic-import-cli.ts letter",
     "import:clinica": "tsx src/clinic-import-cli.ts setup",
     "import:informe": "tsx src/clinic-import-cli.ts report",

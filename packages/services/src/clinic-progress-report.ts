@@ -684,11 +684,11 @@ export async function progressReportsOf(tx: Db, orgIds: string[]): Promise<Map<s
   return out
 }
 
-/** Una carga en el registro de la clínica: la configuración o los pacientes de un plan. */
+/** Una carga en el registro de la clínica: la configuración, los pacientes o las citas de un plan. */
 export interface ClinicLoadRecord {
-  /** La primera fila de la auditoría de esa carga (la tanda 0 de los pacientes): no cambia al seguir. */
+  /** La primera fila de la auditoría de esa carga (la tanda 0 de los pacientes o las citas): no cambia al seguir. */
   id: string
-  kind: "configuracion" | "pacientes"
+  kind: "configuracion" | "pacientes" | "citas"
   at: string
   by: string | null
   /** Quién la hizo (la tanda más nueva): a esa persona le toca lo que siga de esa carga. */
@@ -713,6 +713,17 @@ function loadSummary(kind: ClinicLoadRecord["kind"], totals: Record<string, numb
           n("espera") && `${n("espera")} espera${n("espera") === 1 ? "" : "n"} a que acepten su invitación`,
           n("error") && `${n("error")} no ${n("error") === 1 ? "entró" : "entraron"}`,
         ]
+      : kind === "citas"
+        ? [
+            n("nuevas") && plural(n("nuevas"), "cita creada", "citas creadas"),
+            n("cambian") && plural(n("cambian"), "cita movida", "citas movidas"),
+            n("cargadas") && `${n("cargadas")} ya ${n("cargadas") === 1 ? "se había" : "se habían"} cargado`,
+            n("yaEstan") && `${n("yaEstan")} ya estaba${n("yaEstan") === 1 ? "" : "n"} en la agenda`,
+            n("espera") && `${n("espera")} espera${n("espera") === 1 ? "" : "n"} a que acepten su invitación`,
+            n("yaPasaron") && `${n("yaPasaron")} ya ${n("yaPasaron") === 1 ? "pasó" : "pasaron"}`,
+            n("decide") && `${n("decide")} para decidir`,
+            n("errores") && `${n("errores")} no ${n("errores") === 1 ? "entró" : "entraron"}`,
+          ]
       : [
           n("creadas") && plural(n("creadas"), "persona creada", "personas creadas"),
           n("existentes") && `${n("existentes")} ya estaba${n("existentes") === 1 ? "" : "n"}`,
@@ -724,7 +735,7 @@ function loadSummary(kind: ClinicLoadRecord["kind"], totals: Record<string, numb
 
 /**
  * Las cargas de esa clínica, de la más nueva a la más vieja, con quién las hizo. Los
- * pacientes se cargan por tandas: las tandas seguidas del mismo plan son una sola carga.
+ * pacientes y las citas se cargan por tandas: las tandas seguidas del mismo plan son una sola carga.
  */
 export async function listClinicLoads(tx: Db, orgId: string): Promise<ClinicLoadRecord[]> {
   const rows = await tx.execute<{ id: string; action: string; created_at: Date | string; metadata: Record<string, unknown> | null; name: string | null; actor_user_id: string | null }>(sql`
@@ -738,18 +749,20 @@ export async function listClinicLoads(tx: Db, orgId: string): Promise<ClinicLoad
   const loads: Array<{ id: string; kind: ClinicLoadRecord["kind"]; at: string; by: string | null; byUserId: string | null; plan: unknown; open: boolean; totals: Record<string, number> }> = []
   for (const row of rows) {
     const meta = row.metadata ?? {}
-    const kind = row.action === "org.setup_import" ? "configuracion" : "pacientes"
+    const kind: ClinicLoadRecord["kind"] = row.action === "org.setup_import" ? "configuracion" : meta.kind === "citas" ? "citas" : "pacientes"
     const numbers = Object.fromEntries(Object.entries(meta).filter(([, value]) => typeof value === "number")) as Record<string, number>
     const { from, to: _to, total: _total, invitations: _invitations, ...totals } = numbers
-    const first = kind === "pacientes" && from === 0
+    // Pacientes y citas van por tandas: las de un mismo plan son una carga.
+    const batched = kind !== "configuracion"
+    const first = batched && from === 0
     const last = loads.at(-1)
-    if (kind === "pacientes" && last?.kind === "pacientes" && last.open && last.plan === meta.planSha256) {
+    if (batched && last?.kind === kind && last.open && last.plan === meta.planSha256) {
       for (const [key, value] of Object.entries(totals)) last.totals[key] = (last.totals[key] ?? 0) + value
       last.id = row.id
       if (first) last.open = false
       continue
     }
-    loads.push({ id: row.id, kind, at: new Date(row.created_at).toISOString(), by: row.name, byUserId: row.actor_user_id, plan: meta.planSha256, open: kind === "pacientes" && !first, totals })
+    loads.push({ id: row.id, kind, at: new Date(row.created_at).toISOString(), by: row.name, byUserId: row.actor_user_id, plan: meta.planSha256, open: batched && !first, totals })
   }
   return loads.slice(0, 100).map(({ id, kind, at, by, byUserId, totals }) => ({
     id,
