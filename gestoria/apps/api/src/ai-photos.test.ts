@@ -204,19 +204,19 @@ describe("mejorar un texto", () => {
 describe("la medición", () => {
   const item = {
     id: "x",
-    fotos: ["a"],
-    producto: "Botín negro",
-    se_ve: {
-      rubro: "footwear" as const,
-      nombre: ["botin"],
-      colores: [["negro", "negra"]],
-      datos: {},
-      leido: [],
+    photos: ["a"],
+    product: "Botín negro",
+    visible: {
+      industry: "footwear" as const,
+      name: ["botin"],
+      colors: [["negro", "negra"]],
+      fields: {},
+      read: [],
     },
-    puede: [],
-    no_se_ve: ["material", "horma"],
-    debe_preguntar: ["horma", "material"],
-    nunca: ["cuero"],
+    allowed: [],
+    notVisible: ["material", "horma"],
+    mustAsk: ["horma", "material"],
+    never: ["cuero"],
   }
   it("cuenta inventados, preguntas y aciertos", () => {
     const scored = scoreLook(item, {
@@ -247,7 +247,7 @@ describe("la medición", () => {
 
   it("en juntar, un par que no va junto es inventado", () => {
     const scored = scoreGroups(
-      { id: "g", fotos: ["a", "b", "c"], grupos: [["a", "b"]], puede_juntar: [] },
+      { id: "g", photos: ["a", "b", "c"], groups: [["a", "b"]], allowedGroups: [] },
       [{ field: "group", value: { photos: ["a", "b", "c"] }, reason: "" }],
     )
     expect(scored.inventados).toHaveLength(2)
