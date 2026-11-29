@@ -17,6 +17,7 @@ type Chat = {
   explicitlyLinked: boolean
   customerId: string | null
   canReply: boolean
+  lastCustomerAt: string | null
   id: string
   channel: "whatsapp" | "instagram" | "messenger"
   name: string | null
@@ -57,6 +58,10 @@ function Inbox() {
     refetchInterval: 4000,
   })
   const chat = list.data?.chats.find((row) => row.id === selected)
+  const outsideWindow =
+    chat && (!chat.lastCustomerAt || Date.now() - Date.parse(chat.lastCustomerAt) >= 86_400_000)
+  const needsTemplate =
+    outsideWindow && (!chat || chat.channel !== "whatsapp" || !drafts[chat.id]?.template)
   const related = chat?.customerId
     ? list.data?.chats.filter((row) => row.customerId === chat.customerId)
     : []
@@ -348,6 +353,19 @@ function Inbox() {
                 su cuenta conectada.
               </p>
             )}
+            {!chat.closedAt && !chat.canReply && (
+              <p className="p-3 text-sm">
+                Este chat conserva el historial. Para responder, abre el chat de la cuenta
+                conectada.
+              </p>
+            )}
+            {!chat.closedAt && chat.canReply && outsideWindow && (
+              <p className="p-3 text-sm">
+                {chat.channel === "whatsapp"
+                  ? "Terminó la ventana de 24 horas. Elige una plantilla aprobada para escribirle."
+                  : "Terminó la ventana de 24 horas. Podrás responder cuando la clienta vuelva a escribir."}
+              </p>
+            )}
             {chat.channel === "whatsapp" && chat.canReply && !chat.closedAt && (
               <TemplatePicker
                 key={chat.id}
@@ -366,7 +384,7 @@ function Inbox() {
                 onSubmit={(e) => {
                   e.preventDefault()
                   const draft = drafts[chat.id]
-                  if (draft?.text.trim() && !action.isPending)
+                  if (draft?.text.trim() && !needsTemplate && !action.isPending)
                     action.mutate({ chatId: chat.id, action: "reply", ...draft })
                 }}
               >
@@ -380,7 +398,10 @@ function Inbox() {
                     setDrafts((old) => ({ ...old, [chat.id]: { text, id: crypto.randomUUID() } }))
                   }}
                 />
-                <Button type="submit" disabled={action.isPending || !drafts[chat.id]?.text.trim()}>
+                <Button
+                  type="submit"
+                  disabled={action.isPending || !!needsTemplate || !drafts[chat.id]?.text.trim()}
+                >
                   Responder por {channels[chat.channel]}
                 </Button>
               </form>

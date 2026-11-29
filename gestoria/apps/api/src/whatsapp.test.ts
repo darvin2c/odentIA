@@ -11,6 +11,8 @@ import {
   conversation,
   conversationMessage,
   conversationPhoto,
+  customer,
+  messageAttachment,
   productPhoto,
   store,
   storeAgent,
@@ -372,6 +374,39 @@ describe("lo que llega por WhatsApp", () => {
     expect(buckets.store.files.size).toBe(0)
   })
 
+  it("lee el audio desde el bucket privado solo en el chat que lo recibió", async () => {
+    const bytes = Buffer.from("OggS-audio-simulado")
+    meta.set("GET /v25.0/audio-1", () =>
+      json({ url: "https://lookaside.fbsbx.test/audio", mime_type: "audio/ogg" }),
+    )
+    meta.set("GET /audio", () => new Response(bytes, { headers: { "content-type": "audio/ogg" } }))
+    replies.push("Recibí tu nota de voz.")
+    await notice({
+      id: "wamid.audio",
+      type: "audio",
+      audio: { id: "audio-1", mime_type: "audio/ogg" },
+    })
+    await settle()
+    const [message] = await db.ownerDb
+      .select()
+      .from(conversationMessage)
+      .where(eq(conversationMessage.externalId, "wamid.audio"))
+    const [file] = await db.ownerDb
+      .select()
+      .from(messageAttachment)
+      .where(eq(messageAttachment.messageId, message!.id))
+    expect(file?.contentType).toBe("audio/ogg")
+    const read = (chatId: string) =>
+      app.request(`${SERVER}${base}/conversations/${chatId}/attachments/${message!.id}`, {
+        headers: { authorization: "Bearer " + token },
+      })
+    const token = await tokenFor("lucia")
+    expect((await read(randomUUID())).status).toBe(404)
+    const response = await read(message!.conversationId)
+    expect(response.headers.get("cache-control")).toContain("no-store")
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes)
+  })
+
   it("un aviso atrasado conserva la hora del último mensaje de la clienta", async () => {
     const before = await theConversation()
     const stamp = Math.floor((Date.now() - 26 * 3_600_000) / 1000)
@@ -542,6 +577,117 @@ describe("lo que llega por WhatsApp", () => {
     expect((await theConversation()).handler).toBe("sofi")
   })
 
+  it.each(["messenger", "instagram"] as const)(
+    "recibe una sola vez y responde por %s con el proveedor simulado",
+    async (channel) => {
+      const pageId = "172001"
+      const igId = "172002"
+      const accountId = channel === "instagram" ? igId : pageId
+      meta.set("GET /v25.0/me", () =>
+        json({ id: pageId, instagram_business_account: { id: igId } }),
+      )
+      meta.set(`GET /v25.0/${accountId}`, () =>
+        json({ id: accountId, name: "Calzados", username: "calzados" }),
+      )
+      meta.set(`POST /v25.0/${pageId}/subscribed_apps`, () => json({ success: true }))
+      meta.set(`POST /v25.0/${pageId}/messages`, () =>
+        json({ recipient_id: "551122", message_id: "sent-" + channel }),
+      )
+      const settings = base + "/social-channels/" + channel
+      expect((await call("lucia", "POST", settings, { accessToken: TOKEN })).status).toBe(403)
+      expect((await call("rosa", "POST", settings, { accessToken: TOKEN })).status).toBe(200)
+      const text = "Hola, ¿qué tallas tienen?"
+      const mid = "incoming-" + channel
+      const body = JSON.stringify({
+        object: channel === "instagram" ? "instagram" : "page",
+        entry: [
+          {
+            id: accountId,
+            messaging: [
+              {
+                timestamp: Date.now(),
+                sender: { id: "551122" },
+                recipient: { id: accountId },
+                message: { mid, text },
+              },
+            ],
+          },
+        ],
+      })
+      const post = (secret: string) =>
+        app.request(SERVER + "/webhooks/whatsapp", {
+          method: "POST",
+          body,
+          headers: {
+            "x-hub-signature-256":
+              "sha256=" + createHmac("sha256", secret).update(body).digest("hex"),
+          },
+        })
+      expect((await post("firma-equivocada")).status).toBe(401)
+      replies.push("Te ayudo con las tallas.")
+      expect((await post(APP_SECRET)).status).toBe(200)
+      await settle()
+      expect((await post(APP_SECRET)).status).toBe(200)
+      await settle()
+      expect(
+        await db.ownerDb
+          .select()
+          .from(conversationMessage)
+          .where(eq(conversationMessage.externalId, mid)),
+      ).toHaveLength(1)
+      expect(asked.filter((a) => a.url.pathname === `/v25.0/${pageId}/messages`)).toHaveLength(1)
+      expect((await call("rosa", "DELETE", settings)).status).toBe(204)
+    },
+  )
+
+  it("el vínculo comprobado reúne los canales y se puede corregir sin borrar mensajes", async () => {
+    const [profile] = await db.ownerDb
+      .insert(customer)
+      .values({ storeId, name: "Valeria", createdBy: people.rosa.id })
+      .returning()
+    const [first, second] = await db.ownerDb
+      .insert(conversation)
+      .values(
+        (["instagram", "messenger"] as const).map((channel) => ({
+          storeId,
+          channel,
+          customerName: "Valeria",
+          createdBy: people.rosa.id,
+        })),
+      )
+      .returning()
+    const text = "El color reservado es turquesa."
+    await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: first!.id,
+        author: "customer",
+        actorUserId: people.rosa.id,
+        text,
+      })
+    const history = async () =>
+      (
+        await call("lucia", "GET", base + "/conversations/" + second!.id + "?history=linked")
+      ).json.conversation.messages.map((m: Json) => m.text)
+    expect(await history()).not.toContain(text)
+    for (const chat of [first!, second!])
+      expect(
+        (
+          await call("lucia", "POST", base + "/inbox/" + chat.id, {
+            action: "link_customer",
+            customerId: profile!.id,
+          })
+        ).status,
+      ).toBe(200)
+    expect(await history()).toContain(text)
+    expect(
+      (await call("lucia", "POST", base + "/inbox/" + second!.id, { action: "unlink_customer" }))
+        .status,
+    ).toBe(200)
+    expect(await history()).not.toContain(text)
+  })
+
   it("un número que ninguna tienda conectó no guarda nada", async () => {
     await call("rosa", "DELETE", `${base}/whatsapp`)
     const before = (await db.ownerDb.select().from(conversationMessage)).length
@@ -551,25 +697,33 @@ describe("lo que llega por WhatsApp", () => {
   })
 
   it("la tienda piloto verifica su webhook antes de conectar y solo admite su firma", async () => {
-    const settings = {appId:APP_ID,appSecret:"app-simulada-de-la-tienda-piloto"}
-    expect((await call("lucia","POST",base+"/meta-app",settings)).status).toBe(403)
-    const setup=await call("rosa","POST",base+"/meta-app",settings)
+    const settings = { appId: APP_ID, appSecret: "app-simulada-de-la-tienda-piloto" }
+    expect((await call("lucia", "POST", base + "/meta-app", settings)).status).toBe(403)
+    const setup = await call("rosa", "POST", base + "/meta-app", settings)
     expect(setup.status).toBe(200)
-    const path=setup.json.webhookPath
-    expect(path).toBe("/webhooks/meta/"+storeId)
+    const path = setup.json.webhookPath
+    expect(path).toBe("/webhooks/meta/" + storeId)
     expect((await connect()).status).toBe(409)
-    const verify=new URL(path,SERVER)
-    verify.search=new URLSearchParams({"hub.mode":"subscribe","hub.challenge":"8181","hub.verify_token":setup.json.verifyToken}).toString()
+    const verify = new URL(path, SERVER)
+    verify.search = new URLSearchParams({
+      "hub.mode": "subscribe",
+      "hub.challenge": "8181",
+      "hub.verify_token": setup.json.verifyToken,
+    }).toString()
     expect(await (await app.request(verify.toString())).text()).toBe("8181")
     expect((await connect()).status).toBe(200)
-    const incoming={id:"wamid.piloto",type:"text",text:{body:"¿Tienen la talla 36?"}}
-    expect((await notice(incoming,APP_SECRET,path)).status).toBe(401)
+    const incoming = { id: "wamid.piloto", type: "text", text: { body: "¿Tienen la talla 36?" } }
+    expect((await notice(incoming, APP_SECRET, path)).status).toBe(401)
     await notice(incoming)
     await settle()
-    const saved=()=>db.ownerDb.select().from(conversationMessage).where(eq(conversationMessage.externalId,incoming.id))
+    const saved = () =>
+      db.ownerDb
+        .select()
+        .from(conversationMessage)
+        .where(eq(conversationMessage.externalId, incoming.id))
     expect(await saved()).toHaveLength(0)
     replies.push("Hola, te ayudo con la talla.")
-    expect((await notice(incoming,settings.appSecret,path)).status).toBe(200)
+    expect((await notice(incoming, settings.appSecret, path)).status).toBe(200)
     await settle()
     expect(await saved()).toHaveLength(1)
   })

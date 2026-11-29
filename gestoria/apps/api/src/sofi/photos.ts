@@ -305,7 +305,7 @@ export async function photoNotesIn(tx: Db, storeId: string, messageIds: string[]
       and(
         eq(conversationMessage.storeId, storeId),
         inArray(conversationMessage.id, messageIds),
-        sql`${conversationMessage.detail} ->> 'foto' = 'true'`,
+        sql`coalesce(${conversationMessage.detail} ->> 'photo',${conversationMessage.detail} ->> 'foto') = 'true'`,
       ),
     )
   for (const m of lost) if (!notes.has(m.id)) notes.set(m.id, noteOf(null))

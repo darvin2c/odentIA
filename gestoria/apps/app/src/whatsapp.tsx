@@ -284,7 +284,7 @@ function Connected({
             <p className="text-warning">
               {plural(week.late, "mensaje no salió", "mensajes no salieron")}: pasaron más de 24
               horas desde lo último que escribió la clienta, y WhatsApp solo deja escribirle con una
-              plantilla aprobada, que gestorIA todavía no envía.
+              plantilla aprobada. Puedes elegirla en la Bandeja.
             </p>
           ) : null}
           {week.failed > 0 ? (

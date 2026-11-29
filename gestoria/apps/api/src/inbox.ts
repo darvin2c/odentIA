@@ -40,6 +40,7 @@ export async function inbox(db: Db, person: Person, storeId: string) {
         >`case when ${links.roots}>1 then null when ${links.customerId} is not null and coalesce(${customer.mergedInto},${customer.id}) is not null and ${links.customerId}<>coalesce(${customer.mergedInto},${customer.id})::text then null else coalesce(${links.customerId},coalesce(${customer.mergedInto},${customer.id})::text) end`,
         explicitlyLinked: sql<boolean>`${conversationCustomerLink.conversationId} is not null`,
         channel: conversation.channel,
+        lastCustomerAt: conversation.lastCustomerAt,
         canReply: sql<boolean>`${conversation.channelAccountId} is not null`,
         name: conversation.customerName,
         handler: conversation.handler,
@@ -119,15 +120,13 @@ export async function attend(
           .update(conversation)
           .set({ humanTookOverAt: new Date() })
           .where(and(eq(conversation.storeId, storeId), inArray(conversation.id, linked)))
-        await tx
-          .insert(storeEvent)
-          .values({
-            storeId,
-            actorUserId: person.userId,
-            action: "conversation.customer_unlinked",
-            subject: chatId,
-            detail: { customerId: removed.customerId },
-          })
+        await tx.insert(storeEvent).values({
+          storeId,
+          actorUserId: person.userId,
+          action: "conversation.customer_unlinked",
+          subject: chatId,
+          detail: { customerId: removed.customerId },
+        })
       }
       return { ok: true }
     }
@@ -156,15 +155,13 @@ export async function attend(
         .onConflictDoNothing()
         .returning({ id: conversationCustomerLink.customerId })
       if (created)
-        await tx
-          .insert(storeEvent)
-          .values({
-            storeId,
-            actorUserId: person.userId,
-            action: "conversation.customer_linked",
-            subject: chatId,
-            detail: { customerId: created.id },
-          })
+        await tx.insert(storeEvent).values({
+          storeId,
+          actorUserId: person.userId,
+          action: "conversation.customer_linked",
+          subject: chatId,
+          detail: { customerId: created.id },
+        })
       return { ok: true }
     }
     if (action.action === "reply" && !found.accountId)

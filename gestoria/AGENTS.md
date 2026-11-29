@@ -218,7 +218,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 ## El menú y Configuración (entrega 3 del lienzo «gestorIA como odentIA»; ADR 0225)
 
-- El menú del día lleva solo pantallas que existen (Inicio, Despachos, Pedidos, Clientes y, en
+- El menú del día lleva solo pantallas que existen (Inicio, Bandeja, Despachos, Pedidos, Clientes y, en
   «Gestión», Catálogo, Caja y Reportes; en «Tus agentes», Sofi y Argos); al pie, Configuración. La Ayuda está en la cabecera, no en
   el menú. Una pantalla nueva entra en su lugar del tablero 4, no antes.
 - Configuración es `SectionNav` con los grupos de `apps/app/src/lib/settings.ts`, con nombres
@@ -226,8 +226,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   lo ve quien puede cambiarlo (su `needs` de `permissions.ts`), soporte mira lo que su permiso lee y
   quien no ve ninguno no ve la entrada. Abrir uno ajeno lo dice, sin mostrarlo; quien no ve «Lo
   que falta» (Ventas) entra directo a lo suyo. Sus nombres y rutas son los de `HELP_SCREENS` de la
-  Ayuda. Integraciones ya se ve en el menú, sin su pantalla (`INTEGRATIONS_READY`, pedido del
-  dueño): su ruta y su pregunta en la Ayuda llegan con la Bandeja.
+  Ayuda. En Integraciones se conectan los canales. La Bandeja usa la ficha comprobada para reunir chats (ADR 0247).
 - Abre en «Lo que falta» (`/settings`; Datos de la tienda en `/settings/details`): lo que
   falta para vender, cada cosa con su botón, y cada parte en una línea con su estado y un punto
   con texto si tiene algo pendiente. Todo sale de `GET /api/stores/:id/settings/summary`
@@ -511,7 +510,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   escrito en cola con plazo vigente); lo que vence sin salir libera su reserva (`campaigns-money.ts`).
   La Ayuda, «Campañas» y «Te toca» dicen «reservado» para lo que espera salir; lo que pasa el
   presupuesto espera el sí de `argos.decide`.
-- Al enviar de verdad (la Bandeja) se vuelve a decidir la plantilla y el costo con la hora de envío
+- Al enviar de verdad (la Bandeja) se vuelve a decidir la plantilla con la hora de envío
   (24 horas desde su último mensaje en ese momento), nunca con lo calculado al escribir.
 - Un encargo escrito se cierra cuando vence, cuando ella pide la baja o cuando paga un pedido en esa
   conversación después del mensaje (y desde ese pago ya no le manda a Sofi). Con Sofi apagada, lo

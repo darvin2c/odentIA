@@ -325,7 +325,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "settings",
     purpose:
-      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp; Instagram y Messenger pronto) y Cobros con link (Mercado Pago; Culqi, Izipay y Niubiz pronto). Cada conexión disponible tiene su página para ver y cambiar sus datos.",
+      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y Cobros con link (Mercado Pago; Culqi, Izipay y Niubiz pronto). Cada conexión disponible tiene su página para ver y cambiar sus datos.",
     terms: [
       "integraciones",
       "WhatsApp",
@@ -1175,7 +1175,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "integraciones",
         q: "¿Dónde veo las cuentas conectadas de mi tienda?",
         a: [
-          "En Configuración, en Integraciones. Chats reúne WhatsApp; Instagram y Messenger dicen Pronto y todavía no se conectan. Cobros con link reúne Mercado Pago; Culqi, Izipay y Niubiz dicen Pronto. Abre una conexión para ver sus datos y vuelve con la miga Integraciones.",
+          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Cobros con link reúne Mercado Pago; Culqi, Izipay y Niubiz dicen Pronto. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
           "El estado viene de la conexión: Sin conectar, Conectado, Modo prueba o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
         ],
         needs: "settings",

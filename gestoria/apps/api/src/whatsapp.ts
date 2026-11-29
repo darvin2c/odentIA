@@ -605,7 +605,9 @@ export async function receiveWhatsApp(
           externalId: message.externalMessageId.slice(0, 200),
           actorUserId: WHATSAPP_ACTOR,
           // Trae una foto: si no se puede bajar o guardar, la nota a Sofi dice que no se pudo mirar.
-          ...(content.mediaId ? { detail: { foto: true } } : {}),
+          ...(message.content.type === "media" && message.content.mimeType.startsWith("image/")
+            ? { detail: { photo: true } }
+            : {}),
         })
         // El mismo mensaje dos veces (Meta reintenta): entra una sola.
         .onConflictDoNothing()
