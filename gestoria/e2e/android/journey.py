@@ -35,8 +35,18 @@ def screen():
 
 def wait(pattern, *, scroll=False, timeout=45):
     until = time.monotonic() + timeout
+    nodes = []
     while time.monotonic() < until:
-        nodes = screen()
+        try:
+            nodes = screen()
+        except (subprocess.CalledProcessError, ET.ParseError):
+            time.sleep(.5)
+            continue
+        if any(n.get("text") == "Tu ubicación durante el reparto" for n in nodes):
+            later = next((n for n in nodes if n.get("text", "").lower() == "ahora no"), None)
+            if later is not None:
+                press(later)
+                continue
         for node in sorted(nodes, key=lambda n: n.get("class") != "android.widget.EditText"):
             for key in ("text", "content-desc"):
                 if re.fullmatch(pattern, node.get(key, ""), re.IGNORECASE):
@@ -49,7 +59,10 @@ def wait(pattern, *, scroll=False, timeout=45):
 
 
 def tap(pattern, **kwargs):
-    node = wait(pattern, **kwargs)
+    press(wait(pattern, **kwargs))
+
+
+def press(node):
     x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
     adb("shell", "input", "tap", str((x + right) // 2), str((y + bottom) // 2))
 

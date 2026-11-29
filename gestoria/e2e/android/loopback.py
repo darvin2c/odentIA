@@ -15,5 +15,5 @@ resource = root / "res/xml/qa_loopback.xml"
 resource.parent.mkdir(exist_ok=True)
 resource.write_text("""<network-security-config>
   <base-config cleartextTrafficPermitted="false"/>
-  <domain-config cleartextTrafficPermitted="true"><domain>127.0.0.1</domain></domain-config>
+  <domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">127.0.0.1</domain></domain-config>
 </network-security-config>""", encoding="utf-8")
