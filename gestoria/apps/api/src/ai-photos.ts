@@ -283,7 +283,7 @@ const LOOK_SCHEMA = {
 
 /** Lo que la IA puede proponer de un rubro, como lo lee el modelo. */
 function industryLines(industry: ProductIndustry, fields: TemplateField[]) {
-  const can = fields.filter((f) => f.visible && (f.type === "opcion" || f.type === "texto"))
+  const can = fields.filter((f) => f.visible && (f.type === "option" || f.type === "text"))
   const list = can.length
     ? can
         .map(
@@ -436,7 +436,7 @@ export function reviewLook(
       drop(key, "No es un dato de la plantilla", item.valor)
       continue
     }
-    if (!field.visible || (field.type !== "opcion" && field.type !== "texto")) {
+    if (!field.visible || (field.type !== "option" && field.type !== "text")) {
       drop(key, "Ese dato no se ve en una foto: se pregunta", item.valor)
       continue
     }

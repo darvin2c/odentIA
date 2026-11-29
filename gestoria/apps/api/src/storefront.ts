@@ -47,13 +47,13 @@ function stateText(row: {
   statusDate: string | null
 }): string | null {
   switch (row.status) {
-    case "encargo":
+    case "made_to_order":
       return `Por encargo · llega en ${row.statusDays} días`
-    case "cupo":
+    case "limited_capacity":
       return "Hecho a pedido"
-    case "preventa":
+    case "presale":
       return `Preventa · llega el ${dateWords(row.statusDate ?? "")}`
-    case "liquidacion":
+    case "clearance":
       return "Liquidación · precio final"
     default:
       return null
@@ -163,7 +163,7 @@ export async function showcaseIn(
     .from(productLink)
     .where(
       and(
-        eq(productLink.kind, "combina"),
+        eq(productLink.kind, "matches"),
         or(eq(productLink.productA, productId), eq(productLink.productB, productId)),
       ),
     )
@@ -182,7 +182,7 @@ export async function showcaseIn(
             eq(product.storeId, storeId),
             inArray(product.id, otherIds),
             eq(product.webVisible, true),
-            sql`${product.status} is distinct from 'no_se_vende'`,
+            sql`${product.status} is distinct from 'discontinued'`,
           ),
         )
     : []
@@ -198,7 +198,7 @@ export async function showcaseIn(
               others.map((o) => o.id),
             ),
             isNotNull(productPhoto.objectKey),
-            sql`${productPhoto.cutout} is distinct from 'usada'`,
+            sql`${productPhoto.cutout} is distinct from 'used'`,
           ),
         )
         .orderBy(asc(productPhoto.position))
@@ -235,14 +235,14 @@ export async function showcaseIn(
         eta: d.eta,
         /** Gratis, fijo, por zona o se acuerda en el chat. */
         cost: d.cost,
-        priceCents: d.cost === "fijo" ? (d.priceCents ?? 0) : null,
-        zones: d.cost === "por_zona" ? d.zones : [],
+        priceCents: d.cost === "fixed" ? (d.priceCents ?? 0) : null,
+        zones: d.cost === "by_zone" ? d.zones : [],
         freeFromCents: d.freeFromCents,
       })),
       payments: payments.map((p) => p.name),
       /** Con qué se paga ya, al tocar «Pagar ahora» (no lo que se paga al recibir). */
       payNow: payments
-        .filter((p) => p.collection !== "al_recibir")
+        .filter((p) => p.collection !== "on_delivery")
         .map((p) => ({ id: p.id, name: p.name, kind: p.kind })),
     },
     product: {
@@ -312,7 +312,7 @@ export async function previewShowcase(
   storeId: string,
   productId: string,
 ) {
-  return inStore(appDb, person, storeId, "catalogo.ver", (tx) =>
+  return inStore(appDb, person, storeId, "catalog.view", (tx) =>
     showcaseIn(tx, storage, storeId, productId, APP_LINK_SECONDS),
   )
 }

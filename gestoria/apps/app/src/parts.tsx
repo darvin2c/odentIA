@@ -210,9 +210,9 @@ function wordsOf(fields: CheckField[], last: "y" | "ni") {
 }
 
 const STATUS_WORD: Record<OrderPayment["status"], string> = {
-  por_confirmar: "por confirmar",
-  confirmado: "confirmado",
-  no_coincide: "no coincide",
+  to_confirm: "por confirmar",
+  confirmed: "confirmado",
+  mismatch: "no coincide",
 }
 
 /**
@@ -234,15 +234,15 @@ export function ReceiptCheckNote({
   const check = payment.check
   if (!check && payment.repeated.length === 0) return null
   const proof = "Confírmalo solo si el pago está en la cuenta de la tienda."
-  const differences = check?.state === "leida" ? check.differences : []
-  const checked = check?.state === "leida" ? check.checked : []
+  const differences = check?.state === "read" ? check.differences : []
+  const checked = check?.state === "read" ? check.checked : []
   // Lo que no se leyó se dice: nunca se da por revisado lo que no se comparó.
   const unread = FIELDS.filter((f) => !checked.includes(f))
   const unreadText = unread.length ? ` No se pudo leer ${wordsOf(unread, "ni")}.` : ""
   const warn =
     differences.length > 0 ||
-    check?.state === "no_se_pudo" ||
-    (check?.state === "leida" && checked.length === 0) ||
+    check?.state === "unreadable" ||
+    (check?.state === "read" && checked.length === 0) ||
     payment.repeated.length > 0
   return (
     <div
@@ -266,9 +266,9 @@ export function ReceiptCheckNote({
         ))}
         {check?.state === "revisando" ? (
           <p className="text-muted-foreground">Revisando la captura…</p>
-        ) : check?.state === "no_se_pudo" ? (
+        ) : check?.state === "unreadable" ? (
           <p>No se pudo revisar la captura: mírala tú.</p>
-        ) : check?.state === "leida" ? (
+        ) : check?.state === "read" ? (
           differences.length ? (
             <p>
               En la captura se ve distinto:{" "}

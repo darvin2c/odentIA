@@ -35,27 +35,27 @@ import { moneyText } from "./tools.js"
  * la medida de la tienda: `campaignTitle`.
  */
 export const CAMPAIGN_TITLES: Record<ArgosAction, string> = {
-  carrito: "Carrito sin pagar",
-  combina: "Lo que combina, después de la entrega",
-  recompra: "Recompra de lo que se acaba",
-  cumpleanos: "Cumpleaños",
+  cart: "Carrito sin pagar",
+  pairs_with: "Lo que combina, después de la entrega",
+  repurchase: "Recompra de lo que se acaba",
+  birthday: "Cumpleaños",
   vip: "Adelanto para VIP",
-  recuperar: "Recuperar en riesgo",
-  despertar: "Despertar a las dormidas",
-  nuevo: "Lo nuevo, en su talla",
-  liquidacion: "Liquidación, a las que buscan precio",
+  win_back: "Recuperar en riesgo",
+  wake_up: "Despertar a las dormidas",
+  new: "Lo nuevo, en su talla",
+  clearance: "Liquidación, a las que buscan precio",
 }
 
 /** El nombre de la campaña con la medida de la tienda («Lo nuevo, en su tono»). */
 export function campaignTitle(action: ArgosAction, measureLabel?: string | null): string {
   const label = measureLabel?.trim()
-  if (action === "nuevo" && label) return `Lo nuevo, en su ${label.toLowerCase()}`
+  if (action === "new" && label) return `Lo nuevo, en su ${label.toLowerCase()}`
   return CAMPAIGN_TITLES[action]
 }
 
 /** El nombre de la campaña en la tienda: solo «Lo nuevo» mira su catálogo. */
 export async function campaignTitleIn(tx: Db, storeId: string, action: ArgosAction) {
-  if (action !== "nuevo") return CAMPAIGN_TITLES[action]
+  if (action !== "new") return CAMPAIGN_TITLES[action]
   const products = await tx
     .select({ options: product.options })
     .from(product)
@@ -127,7 +127,7 @@ export async function openBriefIn(
       and(
         eq(argosBrief.storeId, storeId),
         eq(argosBrief.conversationId, conversationId),
-        eq(argosBrief.state, "escrito"),
+        eq(argosBrief.state, "written"),
         gt(argosBrief.deadlineAt, now),
       ),
     )
@@ -163,7 +163,7 @@ export async function openBriefIn(
 }
 
 /** Los estados en que el primer mensaje de la campaña quedó en la conversación. */
-const WRITTEN: ArgosBriefState[] = ["escrito", "cerrado"]
+const WRITTEN: ArgosBriefState[] = ["written", "closed"]
 
 /** Lo que ve el equipo arriba del chat: «Sofi le escribe por la campaña «…» · porque…». */
 export interface BriefLine {

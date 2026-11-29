@@ -17,7 +17,7 @@ import { sameText } from "../text.js"
  * 13): los datos del rubro enteros, el estado con lo que dice en cada uno, las preguntas que la
  * tienda ya respondió, los colores con su foto y el video, y lo que puede ofrecer de ese producto.
  * Es texto para el modelo, en palabras de la clienta. Lo que no está aquí, Sofi no lo afirma: deja
- * la pregunta a la tienda (`anotar_pregunta`).
+ * la pregunta a la tienda (`record_question`).
  */
 
 /** Las palabras de un mes, para decir una fecha como la dice la clienta («5 de diciembre»). */
@@ -54,13 +54,13 @@ export function statusWords(row: {
   statusDate: string | null
 }): string | null {
   switch (row.status) {
-    case "encargo":
+    case "made_to_order":
       return `Por encargo: no lo tiene ahora y lo consigue en ${row.statusDays} días. Dilo así: «No la tengo ahora: te la consigo en ${row.statusDays} días.» Se puede anotar el pedido: sale cuando llegue.`
-    case "cupo":
+    case "limited_capacity":
       return `Con cupo por día: la tienda hace ${row.statusPerDay} por día. Pregunta para qué fecha lo quiere («Hago ${row.statusPerDay} por día. ¿Para qué fecha la quieres?»). No confirmes que hay cupo para una fecha: eso lo confirma una persona.`
-    case "preventa":
+    case "presale":
       return `Preventa: llega el ${dateWords(row.statusDate ?? "")}. Dilo así: «Llega el ${dateWords(row.statusDate ?? "")}. Si la pides hoy, sale apenas llegue.»`
-    case "liquidacion":
+    case "clearance":
       return "Liquidación: «Está en liquidación: es su precio final.» No se negocia ni se rebaja más."
     default:
       return null
@@ -72,14 +72,14 @@ export function valueText(field: TemplateField, value: IndustryValue | undefined
   if (value === undefined || value === null) return null
   if (typeof value === "string") return value.trim() || null
   if (typeof value === "number")
-    return field.type === "fecha"
+    return field.type === "date"
       ? null
       : `${String(value).replace(".", ",")}${field.unit ? ` ${field.unit}` : ""}`
   if ("noAplica" in value) return "No aplica"
   const unit = field.unit ? ` ${field.unit}` : ""
   const entries = Object.entries(value)
   if (entries.length === 0) return null
-  if (field.type === "tabla")
+  if (field.type === "table")
     return entries
       .map(([size, cells]) => {
         const row = (Array.isArray(cells) ? cells : [])
@@ -102,29 +102,29 @@ export function valueText(field: TemplateField, value: IndustryValue | undefined
 
 /** Un dato del rubro de una fecha («2028-06») como lo dice Sofi. */
 function fieldText(field: TemplateField, value: IndustryValue | undefined): string | null {
-  if (field.type === "fecha" && typeof value === "string") return dateWords(value)
+  if (field.type === "date" && typeof value === "string") return dateWords(value)
   return valueText(field, value)
 }
 
 export interface SofiProductFacts {
   /** Lo que dice cada dato del rubro que la tienda respondió: «Cómo calza: Normal». */
-  datos: {
-    dato: string
-    valor: string /** Su clave en la ficha (`#dato-<clave>`); no va al modelo. */
-    clave: string
+  details: {
+    field: string
+    value: string /** Su clave en la ficha (`#dato-<clave>`); no va al modelo. */
+    key: string
   }[]
   /** Lo que la ficha todavía no dice: Sofi no lo afirma. */
-  sin_dato: string[]
+  missing: string[]
   /** Lo que hace y dice en su estado (encargo, cupo, preventa, liquidación); null si está disponible. */
-  estado: string | null
+  status: string | null
   /** Las preguntas que la tienda ya respondió y guardó en la ficha. */
-  preguntas_respondidas: { pregunta: string; respuesta: string }[]
+  answered_questions: { question: string; answer: string }[]
   /** Los colores y si tienen su foto para mandarla. */
-  colores: { color: string; foto: boolean }[]
+  colors: { color: string; foto: boolean }[]
   /** El video (lo que muestra) si tiene; null si no. */
   video: string | null
   /** Lo que Sofi puede ofrecer de este producto para cerrar; lo demás, no. */
-  puede_ofrecer: string[]
+  can_offer: string[]
 }
 
 /** Lo que Sofi lee de la ficha de varios productos, en su misma transacción (`withAgent`). */
@@ -183,11 +183,11 @@ export async function sofiFactsIn(
       template = templates.get(row.rubro) ?? (await templateIn(tx, storeId, row.rubro))
       templates.set(row.rubro, template)
     }
-    const details: SofiProductFacts["datos"] = []
+    const details: SofiProductFacts["details"] = []
     const missing: string[] = []
     for (const field of template) {
       const text = fieldText(field, row.rubroData[field.key])
-      if (text) details.push({ dato: field.label, valor: text, clave: field.key })
+      if (text) details.push({ field: field.label, value: text, key: field.key })
       else missing.push(field.label)
     }
     const colorValues = row.colorOption === null ? [] : (row.options[row.colorOption]?.values ?? [])
@@ -206,14 +206,14 @@ export async function sofiFactsIn(
       row.offerGift ? `un regalo: ${row.offerGift}` : null,
     ].filter((o): o is string => o !== null)
     facts.set(row.id, {
-      datos: details,
-      sin_dato: missing,
-      estado: statusWords(row),
-      preguntas_respondidas: questions
+      details: details,
+      missing: missing,
+      status: statusWords(row),
+      answered_questions: questions
         .filter((q) => q.productId === row.id && q.answer)
         .slice(0, 12)
-        .map((q) => ({ pregunta: q.question, respuesta: q.answer! })),
-      colores: colorValues.map((value) => {
+        .map((q) => ({ question: q.question, answer: q.answer! })),
+      colors: colorValues.map((value) => {
         const look = own.find((l) => sameText(l.value, value))
         return {
           color: value,
@@ -224,7 +224,7 @@ export async function sofiFactsIn(
         }
       }),
       video: video ? video.label || "Video del producto" : null,
-      puede_ofrecer: offers,
+      can_offer: offers,
     })
   }
   return facts

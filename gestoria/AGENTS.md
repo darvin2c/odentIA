@@ -64,7 +64,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   (E.164) y sale por el WhatsApp del celular de quien invita. Lo envía la persona: se anota solo que
   se abrió (`shared_at`) y se dice «enviada por ti», nunca que llegó.
 - El repartidor de fuera lleva su celular y lo que la tienda le paga por entrega
-  (`apps/api/src/team-couriers.ts`, `equipo.gestionar`): es un dato de la tienda, gestorIA no
+  (`apps/api/src/team-couriers.ts`, `team.manage`): es un dato de la tienda, gestorIA no
   le paga ni lo suma a ninguna cifra, y Ventas y soporte no lo ven. «Sacar» deja «sin repartidor»
   lo que no salió (`unassignCourierIn`), con su línea en cada pedido. El link de un solo uso y la
   cuenta del repartidor son de gestorIA Reparto (tablero 23): no se ofrece un link que no lleva a
@@ -85,13 +85,13 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   el piso de lo negociado: una promoción, el precio por cantidad, por mayor o de una variante
   pueden quedar bajo él o bajo el costo, el servidor los guarda y la ficha avisa en su fila con
   `priceAlert` (`apps/api/src/price-alert.ts`, la única cuenta, que la web importa); bajo el
-  costo, solo con `costos.ver` (ADR 0207).
+  costo, solo con `costs.view` (ADR 0207).
 - El stock no lo escribe la aplicación: solo cambia con un movimiento del kardex, que la base pone
   al día (ADR 0206). Un ajuste a mano pide motivo escrito. Nunca `on conflict do nothing` al
   agregar un movimiento. Las ventas de B4 usan `recordSale` y `cancelSale` (`apps/api/src/stock.ts`).
-- Ventas ve el catálogo y el stock (`catalogo.ver`), sin cambiarlos (`configuracion`); la API le
-  da lo de la tienda que necesita para vender (`tienda.ver`), pero no ve Configuración. Lo que costó cada producto (costo de las entradas y aviso del mínimo) es
-  `costos.ver`: la API no se lo devuelve a Ventas.
+- Ventas ve el catálogo y el stock (`catalog.view`), sin cambiarlos (`configuracion`); la API le
+  da lo de la tienda que necesita para vender (`store.view`), pero no ve Configuración. Lo que costó cada producto (costo de las entradas y aviso del mínimo) es
+  `costs.view`: la API no se lo devuelve a Ventas.
 - La hoja del catálogo llega en CSV o Excel (.xlsx), con las tallas en filas o en columnas
   (`read-spreadsheet.ts`); todo pasa por la misma revisión (`planSheet`) y se guarda con `createPlanned`.
 
@@ -108,7 +108,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Toda clave sale de `keys.ts` (en inglés, como las rutas): nadie arma una a mano. Cada `Storage`
   es de un solo bucket y rechaza la clave del otro. La vitrina pública solo recibe el de la tienda;
   lo de las clientas no se firma nunca: lo sirve el servidor a quien tiene permiso sobre esa
-  conversación o ese pedido (`ventas.atender`; la prueba, `configuracion`).
+  conversación o ese pedido (`sales.handle`; la prueba, `configuracion`).
 - Lo nuevo no lleva bytes (regla de la base para la aplicación; lo del sistema, por código). Lo de
   antes se muda solo al arrancar y cada minuto (`bucket-move.ts`, `moveStoredFiles`) y se sigue viendo
   mientras tanto. La huella de la captura (`photo_sha256`) y la de la foto de la clienta (`sha256`)
@@ -120,10 +120,10 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Subir pasa por el servidor (`media.ts`): permiso, tipo por sus primeros bytes y tamaño (foto 8
   MB; video 16 MB y 30 s, listo para WhatsApp según `video.ts`). La original se guarda tal cual;
   las copias (`thumbnail`, `storefront`, `whatsapp`) las arma `images.ts`. El video no se rearma.
-- Ver es un enlace firmado que vence: la app (`catalogo.ver`), la vitrina pública
+- Ver es un enlace firmado que vence: la app (`catalog.view`), la vitrina pública
   (`/storefront/:link/:producto/media`, solo lo que se ve en la web, nunca la original) y lo que
   manda Sofi (`sofiMediaIn`, la copia de WhatsApp de la foto del color pedido o, sin ella, la que
-  es para todos; nunca la de otro color. La elige su herramienta `mandar_foto`, y sin
+  es para todos; nunca la de otro color. La elige su herramienta `send_photo`, y sin
   almacenamiento elige igual y no firma).
 - La foto sin fondo es una propuesta (`cutout`), cada una en su carpeta (`cutout_id`); la original
   no se borra nunca. Se hace solo si la persona lo pide («Quitar el fondo» en el menú de la foto) y
@@ -149,7 +149,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Mira y propone; nunca guarda sola. Cada vez que mira es un `ai_look` (cuenta para el tope y
   anota lo que costó) y sus propuestas, `ai_proposal` (campo, valor, por qué, estado propuesta /
   usada / cambiada / descartada, quién y cuándo). Pedir, usar, cambiar, descartar y «Aplicar
-  todos» es `configuracion`; ver, `catalogo.ver` (las de una carga, `configuracion`). Sofi y
+  todos» es `configuracion`; ver, `catalog.view` (las de una carga, `configuracion`). Sofi y
   Argos no las ven (`0075_reglas_ia_de_fotos.sql`).
 - Usar una propuesta pasa por la operación de siempre (`updateProductIn`, `saveGridIn`,
   `updatePhotoIn`; en la carga, `applyItem` y `joinPhotosIn`), con «Propuesta de la IA» en el
@@ -196,7 +196,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - El precio de revendedora, el combo, las promociones de un color o una talla y la liquidación
   son opciones de `autoUnit`/`floorOf` en `pricing.ts`; lo que Sofi puede ofrecer de cada producto
   solo la frena a ella (`byAgent`). El simulador es `lowestQuote`: nunca otra cuenta.
-- Lo que Sofi no supo (`questions.ts`, ADR 0237): Sofi solo anota la pregunta (`anotar_pregunta`);
+- Lo que Sofi no supo (`questions.ts`, ADR 0237): Sofi solo anota la pregunta (`record_question`);
   va a «Te toca» (iguales del mismo producto, una línea) y al celular, salvo las de la prueba, que
   quedan solo en la ficha. Ventas responde (una vez para todas, `answerQuestions`) y propone
   guardarla; quien tiene `configuracion` la guarda. «Que Sofi se lo diga» le escribe a cada clienta
@@ -213,7 +213,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   diferencia sobre el stock de ahora (`saveGrid`), nunca un total que pise una venta, y dice lo
   que se vendió mientras tanto (`meanwhile`); si baja el stock, espera el motivo sin frenar lo
   demás. El margen se dibuja con el costo
-  que da el servidor solo con `costos.ver`; lo que cobraría Sofi es siempre `POST /simular`. Las
+  que da el servidor solo con `costs.view`; lo que cobraría Sofi es siempre `POST /simular`. Las
   propuestas de la IA entran con `AiSuggestion`, nunca dibujadas a mano.
 
 ## El menú y Configuración (entrega 3 del lienzo «gestorIA como odentIA»; ADR 0225)
@@ -249,7 +249,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   su barra (anotado para moverlo a `shared/` en su propio cambio).
 - El pedido de soporte para mirar la tienda y quién mira ahora salen una sola vez, en la franja
   de arriba (`StoreStrip` de `stores.tsx`, una `NoticeStrip`), para quien puede responder
-  (`equipo.gestionar`), y se responden en Equipo y repartidores: nunca una tarjeta en cada
+  (`team.manage`), y se responden en Equipo y repartidores: nunca una tarjeta en cada
   apartado.
 - «Tu marca» (`apps/api/src/brand.ts`): el color pinta la app con `brandColorCss` de
   `@odentia/ui/lib/brand-color`, la cuenta común con las clínicas; no se copia aquí. El nombre del
@@ -277,10 +277,10 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 ## Inicio y los primeros pasos (entregas 3 y 6 del lienzo «gestorIA como odentIA»; ADR 0227)
 
-- gestorIA abre en Inicio, primero en el menú, para quien atiende (`ventas.atender`); soporte entra
+- gestorIA abre en Inicio, primero en el menú, para quien atiende (`sales.handle`); soporte entra
   por el catálogo. Sus cifras salen de las mismas funciones que Reportes (`collectedSinceIn`,
   `pendingNowIn` de `sofi/reports.ts`), sobre el saldo único: Inicio no recalcula nada. Los
-  montos del día son de `reportes.ver`; no se crea un permiso para ellos.
+  montos del día son de `reports.view`; no se crea un permiso para ellos.
 - «Te toca» (`apps/api/src/home.ts`) vive solo en Inicio: cada línea, para quien puede
   resolverla, con su único botón y la operación de siempre (el pedido con su captura, «Pasar a…»,
   «Comparar», «Responder» lo que Sofi no supo). Una línea que depende de una pantalla que no existe va en `waiting` y no se dibuja.
@@ -313,7 +313,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   lo confirmado pasa del total. Ninguna pantalla ni respuesta lo recalcula. Un pedido acepta varios
   pagos mientras falte cobrar, cada uno con su medio (el de la tienda, copiado).
 - El cobro va en orden: link de pago (se confirma solo), captura (la confirma quien tiene
-  `pagos.confirmar`; «No coincide» pide motivo) y al recibir (quien entrega anota lo que cobró y
+  `payments.confirm`; «No coincide» pide motivo) y al recibir (quien entrega anota lo que cobró y
   con qué medio; si pagó una parte antes, cobra lo que falta).
   Un pedido con un pago lo anula solo quien confirma pagos; uno entregado no se anula: se cambia o
   se devuelve con un pedido nuevo (abajo).
@@ -324,7 +324,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   operación que «leyó»; siempre con «Confírmalo solo si el pago está en la cuenta de la tienda».
   Sin lectura posible queda «no se pudo revisar». La captura repetida sale de la huella de la imagen
   (`photo_sha256`) o del número de operación anotado, sin modelo. «Corregir lo anotado» cambia solo
-  el monto y la operación de una captura por confirmar (`correctPayment`, `pagos.confirmar`), sin
+  el monto y la operación de una captura por confirmar (`correctPayment`, `payments.confirm`), sin
   aviso a la clienta; confirmar con un aviso a la vista lo deja en la historia (`avisoCaptura`).
 - «¿Tienen esto?» (`apps/api/src/sofi/photos.ts`; mesa «Imágenes en gestorIA»): la foto de la
   clienta se mira una vez antes de que Sofi responda, y lo visto va a `conversation_photo_look`
@@ -333,7 +333,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   los productos que se venden, también los agotados, con nombre, categoría y colores, nunca con las
   fotos del catálogo. La nota a Sofi la arma el código (`noteOf`), como mensaje de la tienda. Sofi
   manda la foto del producto con `mostrar_foto`; nunca arma un pedido por una foto. Con
-  `anotar_pago` y `con_la_foto` adjunta la última foto vista como pago; sin monto dicho, anota lo
+  `record_payment` y `con_la_foto` adjunta la última foto vista como pago; sin monto dicho, anota lo
   que falta cobrar.
 - El link de pago es un adaptador (`payment-link.ts`). El aviso del proveedor solo dice qué pago
   mirar: se lee del proveedor con el token de la tienda. Lo que no coincide queda por confirmar,
@@ -382,7 +382,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Lo que vuelve entra al kardex como «devolución», con su motivo y la referencia del cambio, al
   marcar «Entregado» el cambio (`recordReturn` de `stock.ts`); nunca antes. No vuelve dos veces lo
   mismo, salvo que el cambio se anule. Un cambio no se «Cambia».
-- El dinero devuelto se anota en `order_refund` (medio y quién, `pagos.confirmar`) y el saldo único
+- El dinero devuelto se anota en `order_refund` (medio y quién, `payments.confirm`) y el saldo único
   lo resta de lo pagado: lo que sobra es lo que falta devolver. Reportes resta lo devuelto, y el cobro
   del 1 % también lo descuenta. `agentReturnsIn` solo mide lo que volvió de lo que vendió Sofi.
 
@@ -393,7 +393,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   anotarlo, la de los pedidos anteriores del mismo chat o una nueva. Nunca se busca ni se une por
   el teléfono o el nombre: eso solo sugiere «¿Es la misma clienta?», que no frena ninguna venta.
   Los pedidos de «Probar a Sofi» y los de antes de Clientes no tienen ficha.
-- Unir, separar y «son distintas» los decide una persona que atiende (`ventas.atender`). Unir deja
+- Unir, separar y «son distintas» los decide una persona que atiende (`sales.handle`). Unir deja
   la ficha más nueva dentro de la más antigua (`merged_into`), sin mover ni borrar nada; «Separar»
   la deja sola, con las que se le unieron antes. Lo decidido va a `customer_event` y no se vuelve a
   preguntar. Un pedido no cambia de ficha. Sofi abre fichas, pero no las cambia ni anota
@@ -420,7 +420,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - A Sofi se la configura eligiendo (ADR 0234): cada opción de `store_agent` (tono, trato, emojis,
   lo que ofrece, cuándo pasa el chat, el horario) tiene su frase fija en `sofi/options.ts`; nada
   que escriba la tienda va como instrucción. Lo que puede ofrecer lo frenan también cotizar y
-  armar_pedido. «Lo que sabe» llega por `leer_lo_que_sabe` (las preguntas, como JSON en los datos);
+  build_order. «Lo que sabe» llega por `read_knowledge` (las preguntas, como JSON en los datos);
   «Lo que aprendió» lo anota solo Sofi, en chats de verdad, y lo cierra solo una persona: nada se
   agrega solo. «Por qué» en la prueba sale solo de lo anotado en su respuesta (`whyOf`).
 - Guardar opciones de Sofi manda solo lo que cambió y la versión que se vio (`version`); sobre una
@@ -429,7 +429,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   enciende ni pausa a Sofi.
 - Ofrece una sola vez por conversación, del mismo margen y a cambio de pagar a una hora exacta
   (ADR 0224). Lo frena la herramienta, no solo el prompt (`bargainProblem` de
-  `sofi/tools.ts`, en cotizar y armar_pedido): nada se cede antes de que Sofi haya dicho el
+  `sofi/tools.ts`, en cotizar y build_order): nada se cede antes de que Sofi haya dicho el
   precio completo de lo que lleva, ni sin una duda de la clienta después de oírlo (`isObjection`;
   preguntar el precio no es una duda), y la primera oferta cede como mucho la mitad del margen
   sobre los mínimos. «Por qué» dice la duda que abrió la oferta o por qué no ofreció. Lo que sabe de la clienta para elegirla sale de su ficha, por cualquier chat
@@ -447,7 +447,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   que leyó y está en lo que escribió (`usedIn`), no del modelo.
 - Argos no decide con el modelo: Reportes y «Te toca» son cálculos fijos y los seguimientos son
   textos fijos, uno por motivo y pedido. El modelo solo lee lo que dijo la clienta (abajo, «El perfil
-  de la clienta»). Solo Dueño y Administrador ven Reportes (`reportes.ver`).
+  de la clienta»). Solo Dueño y Administrador ven Reportes (`reports.view`).
 - Un cambio en lo que Sofi lee o puede hacer (prompt, herramientas, modelo) se mide con
   `pnpm --filter @gestoria/api eval:sofi` (banco `apps/api/eval/sofi.json`), un solo juez para
   las dos versiones (`--juzgar=a.json,b.json`). Las pruebas usan un modelo controlado, nunca la red.
@@ -457,7 +457,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Argos perfila solo (`apps/api/src/sofi/profiling.ts`, en su vuelta) y la ficha lo muestra
   (`customerProfileIn` de `apps/api/src/customer-profile.ts`, sobre la familia de fichas unidas). Cada dato es
   una fila de `customer_fact` con su fuente, su cita y su hora: nada se edita. El de hoy es el último
-  de la tienda o, si no hay, el último. Lo que corrige una persona («Corregir», `ventas.atender`)
+  de la tienda o, si no hay, el último. Lo que corrige una persona («Corregir», `sales.handle`)
   queda «Lo puso la tienda» y Argos no lo vuelve a escribir; la base también se lo niega (`0051`).
 - Argos usa el modelo (el de Sofi) SOLO para leer lo que ella escribió y la dirección de su última
   entrega: lo de ella va como mensaje del usuario y cada dato trae su cita, que el código comprueba
@@ -489,7 +489,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   Argos las pone una persona.
 - La vuelta y una persona pueden tocar el mismo encargo a la vez: todo cambio de estado lleva
   `where state = <el que leyó>` (la vuelta, `argos-view.ts`) y, si cambió, gana lo que dejó la
-  persona. Sofi no mejora la oferta: en `cotizar` y `armar_pedido`, el producto del encargo no baja de
+  persona. Sofi no mejora la oferta: en `quote` y `build_order`, el producto del encargo no baja de
   su `floorCents`, además del mínimo de la tienda.
 - Tope por clienta en todo Argos (1 por semana y 4 al mes de entrada), el horario de la tienda y el
   presupuesto de Meta del mes. Nunca a quien no aceptó o pidió la baja (`lastConsentIn`), a quien solo
@@ -510,7 +510,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   (`waits_for`). Lo usado del mes es lo que salió (enviado, entregado o leído) más lo reservado (lo
   escrito en cola con plazo vigente); lo que vence sin salir libera su reserva (`campaigns-money.ts`).
   La Ayuda, «Campañas» y «Te toca» dicen «reservado» para lo que espera salir; lo que pasa el
-  presupuesto espera el sí de `argos.decidir`.
+  presupuesto espera el sí de `argos.decide`.
 - Al enviar de verdad (la Bandeja) se vuelve a decidir la plantilla y el costo con la hora de envío
   (24 horas desde su último mensaje en ese momento), nunca con lo calculado al escribir.
 - Un encargo escrito se cierra cuando vence, cuando ella pide la baja o cuando paga un pedido en esa
@@ -522,7 +522,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   dice que algo «cuenta» para él.
 - El carrito reemplaza al recordatorio de pago, recuperar y despertar al «invitar a volver», y «Lo
   que combina» al «¿Te llegó bien?» del pedido que tiene algo que combine. La pantalla de Argos es
-  `reportes.ver`; Ventas ve las campañas de cada clienta en su ficha, sin costos.
+  `reports.view`; Ventas ve las campañas de cada clienta en su ficha, sin costos.
 
 ## El acuerdo con la administración (B7)
 
@@ -588,7 +588,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   no responde, solo se responde una pregunta que es exactamente de la guía; lo demás, «Ahora no
   puedo buscar bien en la guía.». Lo que dice la persona de una respuesta va a
   `CONTRACT_PATHS.helpFeedback`; si no llega, se dice (502/503).
-- Escribir a soporte desde la Ayuda es de todo el equipo (`ayuda.pedir`; soporte no), con la
+- Escribir a soporte desde la Ayuda es de todo el equipo (`help.request`; soporte no), con la
   pantalla y el rol: sale por `soporte.pedido` a la Bandeja de la administración. «Tus casos con
   soporte», dentro del panel, muestra a cada persona solo lo suyo y sus respuestas (`helpCases`,
   ADR 0221); «Plan y pagos» del Dueño, las de toda la tienda, y lo del cobro sigue siendo solo de

@@ -194,7 +194,7 @@ export async function saveGrid(
   productId: string,
   grid: GridInput,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     try {
       return await saveGridIn(tx, person, storeId, productId, grid)
     } catch (error) {
@@ -327,7 +327,7 @@ export async function saveGridIn(
             saleOrderLine.variantId,
             gone.map((v) => v.id),
           ),
-          notInArray(saleOrder.state, ["entregado", "anulado"]),
+          notInArray(saleOrder.state, ["delivered", "cancelled"]),
         ),
       )
       .limit(1)
@@ -348,7 +348,7 @@ export async function saveGridIn(
       await tx.insert(stockMovement).values({
         storeId,
         variantId: variant.id,
-        kind: "ajuste",
+        kind: "adjustment",
         quantity: -variant.stock,
         reason,
         actorUserId: person.userId,
@@ -438,7 +438,7 @@ export async function saveGridIn(
         ? {
             storeId,
             variantId: move.id,
-            kind: "entrada" as const,
+            kind: "entry" as const,
             quantity: move.delta,
             unitCostCents: grid.unitCostCents,
             reason: "Tallas y stock",
@@ -447,7 +447,7 @@ export async function saveGridIn(
         : {
             storeId,
             variantId: move.id,
-            kind: "ajuste" as const,
+            kind: "adjustment" as const,
             quantity: move.delta,
             reason,
             actorUserId: person.userId,
@@ -460,7 +460,7 @@ export async function saveGridIn(
   // El producto: sus opciones, cuál es el color y las tallas de sus datos del rubro con su nombre nuevo.
   const sizeKeys = current.rubro
     ? (await templateIn(tx, storeId, current.rubro))
-        .filter((f) => f.type === "por_talla" || f.type === "tabla")
+        .filter((f) => f.type === "by_size" || f.type === "table")
         .map((f) => f.key)
     : []
   const industryData = grid.columns
@@ -587,7 +587,7 @@ export async function saveGridIn(
     storeId,
     productId,
     person.userId,
-    "cuadricula",
+    "grid",
     changes,
     lowered ? reason : note,
   )
@@ -628,7 +628,7 @@ export async function simulatePrice(
   productId: string,
   input: z.infer<typeof simulateInput>,
 ) {
-  return inStore(appDb, person, storeId, "catalogo.ver", async (tx, role) => {
+  return inStore(appDb, person, storeId, "catalog.view", async (tx, role) => {
     await productRow(tx, storeId, productId)
     const { currency } = await storeRow(tx, storeId)
     const today = await todayIn(tx, storeId)
@@ -659,7 +659,7 @@ export async function simulatePrice(
         deliveryName = method.name
         delivery = {
           listCents,
-          maxDiscountCents: method.cost === "se_acuerda" ? null : method.maxDiscountCents,
+          maxDiscountCents: method.cost === "negotiated" ? null : method.maxDiscountCents,
           freeFromCents: method.freeFromCents,
         }
       }
@@ -679,7 +679,7 @@ export async function simulatePrice(
       delivery,
       currency,
     )
-    const costCents = can(role, "costos.ver") ? await lastEntryCost(tx, productId) : null
+    const costCents = can(role, "costs.view") ? await lastEntryCost(tx, productId) : null
     const lowest = result.ok ? result.quote : null
     return {
       variantId: row.id,
@@ -700,19 +700,19 @@ export async function simulatePrice(
       canCedeCents: (auto.cents - floor) * input.quantity,
       /**
        * El precio sin negociar (una promoción, por cantidad, por mayor) bajo el mínimo o bajo el
-       * costo: se cobra así y solo se avisa (`priceAlert`). Bajo el costo, solo con `costos.ver`.
+       * costo: se cobra así y solo se avisa (`priceAlert`). Bajo el costo, solo con `costs.view`.
        */
       alert: priceAlert(auto.cents, {
         minPriceCents: row.pricing.clearance ? null : row.pricing.minPriceCents,
         costCents,
       }),
-      /** Lo que se gana vendiendo en el mínimo, sin el envío; solo con `costos.ver`. */
+      /** Lo que se gana vendiendo en el mínimo, sin el envío; solo con `costs.view`. */
       floorGainCents: costCents !== null ? (floor - costCents) * input.quantity : null,
       deliveryName,
       deliveryListCents: delivery.listCents,
       lowest,
       problems: result.ok ? null : result.fields,
-      // Lo que costó y lo que se gana en el peor caso, solo con `costos.ver`.
+      // Lo que costó y lo que se gana en el peor caso, solo con `costs.view`.
       costCents,
       gainCents:
         costCents !== null && lowest

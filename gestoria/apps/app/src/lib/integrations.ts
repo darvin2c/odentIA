@@ -12,7 +12,7 @@ export type IntegrationState =
 export function paymentLinkState(data: LinkStatus): IntegrationState {
   if (!data.connection) return "Sin conectar"
   if (data.connection.state !== "conectada") return "Se cayó"
-  return data.connection.mode === "prueba" ? "Modo prueba" : "Conectado"
+  return data.connection.mode === "test" ? "Modo prueba" : "Conectado"
 }
 
 export function paymentLinkSummary(data: LinkStatus): string {

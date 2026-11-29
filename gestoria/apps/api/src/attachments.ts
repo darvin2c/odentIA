@@ -31,7 +31,7 @@ export async function conversationOwnerIn(
     .select({ channel: conversation.channel })
     .from(conversation)
     .where(and(eq(conversation.id, conversationId), eq(conversation.storeId, storeId)))
-  if (row?.channel === "prueba") return { conversationId, test: true }
+  if (row?.channel === "test") return { conversationId, test: true }
   const records = await conversationRecordsIn(db, storeId, conversationId)
   return records && !records.mixed ? { customerId: records.own } : { conversationId, test: false }
 }

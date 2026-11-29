@@ -16,33 +16,33 @@ import {
 
 const step = (over: Partial<OrderStep>): OrderStep => ({
   seq: 1,
-  action: "comprobante",
+  action: "proof",
   actorUserId: "agente:sofi",
   detail: {},
   orderId: "o-1",
   number: 142,
   customerName: "Carla Mendoza",
   totalCents: 8500,
-  state: "por_confirmar",
+  state: "to_confirm",
   ...over,
 })
 
 describe("a cada rol lo suyo", () => {
   it("Ventas recibe lo que resuelve; el Dueño y el Administrador, además lo de dinero", () => {
     expect(kindsFor("sales")).toEqual([
-      "pagos",
+      "payments",
       "chats",
-      "no_entregado",
-      "sofi_pedido",
-      "preguntas",
+      "undelivered",
+      "sofi_order",
+      "questions",
     ])
     expect(kindsFor("admin")).toEqual([
-      "pagos",
+      "payments",
       "chats",
-      "no_entregado",
-      "sofi_pedido",
-      "dinero",
-      "preguntas",
+      "undelivered",
+      "sofi_order",
+      "money",
+      "questions",
     ])
     expect(kindsFor("owner")).toEqual(kindsFor("admin"))
     // Soporte de gestorIA no es del equipo: no recibe nada.
@@ -50,12 +50,22 @@ describe("a cada rol lo suyo", () => {
   })
 
   it("sin elegir, a Ventas no le llegan los pedidos de Sofi; al Dueño, todo", () => {
-    expect([...activeKinds("sales", null)]).toEqual(["pagos", "chats", "no_entregado", "preguntas"])
+    expect([...activeKinds("sales", null)]).toEqual([
+      "payments",
+      "chats",
+      "undelivered",
+      "questions",
+    ])
     expect([...activeKinds("owner", null)]).toEqual(kindsFor("owner"))
   })
 
   it("lo elegido vale solo dentro de lo que su rol puede", () => {
-    expect([...activeKinds("sales", ["sofi_pedido", "dinero"])]).toEqual(["sofi_pedido"])
+    expect([...activeKinds("sales", ["sofi_order", "money"])]).toEqual(["sofi_order"])
+    // Lo guardado con los nombres de antes se lee igual.
+    expect([...activeKinds("sales", ["sofi_pedido", "dinero", "pagos"])]).toEqual([
+      "payments",
+      "sofi_order",
+    ])
     expect([...activeKinds("admin", [])]).toEqual([])
   })
 })
@@ -79,28 +89,35 @@ describe("lo que dice cada aviso", () => {
 
   it("una captura: quién, con qué y cuánto, y lleva a confirmarla", () => {
     const push = orderPush(step({ detail: { monto: 8500, medio: "Yape", moneda: "PEN" } }), "PEN")
-    expect(push).toMatchObject({ kind: "pagos", urgency: "high" })
+    expect(push).toMatchObject({ kind: "payments", urgency: "high" })
     expect(push?.title).toMatch(/^Carla Mendoza envió su Yape de S\/\s?85$/)
     expect(push?.body).toBe("Ver y confirmar · Pedido 0142")
   })
 
   it("un pago por link que entró es lo de dinero; el que no coincide espera a una persona", () => {
     expect(
-      orderPush(step({ action: "pago_link", actorUserId: null, detail: { monto: 13900 } }), "PEN"),
-    ).toMatchObject({ kind: "dinero", title: "Entró un pago por link", urgency: "normal" })
-    expect(
       orderPush(
-        step({ action: "pago_link", actorUserId: null, detail: { monto: 100, porRevisar: "x" } }),
+        step({ action: "payment_link", actorUserId: null, detail: { monto: 13900 } }),
         "PEN",
       ),
-    ).toMatchObject({ kind: "pagos", title: "El pago por link de Carla Mendoza no coincide" })
+    ).toMatchObject({ kind: "money", title: "Entró un pago por link", urgency: "normal" })
+    expect(
+      orderPush(
+        step({
+          action: "payment_link",
+          actorUserId: null,
+          detail: { monto: 100, porRevisar: "x" },
+        }),
+        "PEN",
+      ),
+    ).toMatchObject({ kind: "payments", title: "El pago por link de Carla Mendoza no coincide" })
   })
 
   it("lo que no se entregó dice el pedido, el motivo y cuándo vuelve a salir", () => {
     expect(
       orderPush(
         step({
-          action: "no_entregado",
+          action: "not_delivered",
           actorUserId: "u-kevin",
           customerName: "Jorge Ramos",
           detail: { motivo: "No contestó", dia: "jue, 27 nov" },
@@ -108,7 +125,7 @@ describe("lo que dice cada aviso", () => {
         "PEN",
       ),
     ).toMatchObject({
-      kind: "no_entregado",
+      kind: "undelivered",
       title: "No se entregó el 0142 de Jorge Ramos",
       body: "No contestó · vuelve a salir el jue, 27 nov",
     })
@@ -116,13 +133,13 @@ describe("lo que dice cada aviso", () => {
 
   it("un pedido armado avisa solo si lo armó Sofi", () => {
     const sofi = orderPush(
-      step({ action: "creado", state: "por_pagar", customerName: "Luis Gómez", totalCents: 9900 }),
+      step({ action: "created", state: "to_pay", customerName: "Luis Gómez", totalCents: 9900 }),
       "PEN",
     )
-    expect(sofi).toMatchObject({ kind: "sofi_pedido", title: "Sofi armó un pedido" })
+    expect(sofi).toMatchObject({ kind: "sofi_order", title: "Sofi armó un pedido" })
     expect(sofi?.body).toMatch(/^Luis Gómez · S\/\s?99 · por pagar$/)
-    expect(orderPush(step({ action: "creado", actorUserId: "u-lucia" }), "PEN")).toBeNull()
-    expect(orderPush(step({ action: "salio" }), "PEN")).toBeNull()
+    expect(orderPush(step({ action: "created", actorUserId: "u-lucia" }), "PEN")).toBeNull()
+    expect(orderPush(step({ action: "shipped" }), "PEN")).toBeNull()
   })
 
   it("los chats: el nombre y el motivo, o cuántos si son varios", () => {
@@ -143,8 +160,8 @@ describe("lo que dice cada aviso", () => {
   })
 
   it("el tipo de aviso en el servicio de push: base64url y hasta 32 caracteres", () => {
-    const topic = pushTopic("no_entregado", "3f1c2b8e-1d2a-4c3b-9e8f-0a1b2c3d4e5f")
-    expect(topic).toBe("no-entregado-3f1c2b8e1d2a")
+    const topic = pushTopic("undelivered", "3f1c2b8e-1d2a-4c3b-9e8f-0a1b2c3d4e5f")
+    expect(topic).toBe("undelivered-3f1c2b8e1d2a")
     expect(topic).toMatch(/^[A-Za-z0-9_-]{1,32}$/)
   })
 })

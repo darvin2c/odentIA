@@ -59,7 +59,7 @@ import { useStoreContext } from "./stores"
  * El perfil de la clienta en su ficha (ADR 0240): «Lo que Argos sabe de ella», cada dato con su
  * fuente y su historial, y «Cuándo se le puede escribir». Argos lo anota solo; lo que corrige una
  * persona queda suyo y Argos no lo vuelve a pisar. La ficha la ve solo quien atiende
- * (`ventas.atender`), que es quien puede «Corregir»: soporte no la ve. `canCorrect` queda por si un
+ * (`sales.handle`), que es quien puede «Corregir»: soporte no la ve. `canCorrect` queda por si un
  * día la ve alguien con otro permiso.
  */
 
@@ -346,7 +346,7 @@ function FactEditor({
       onSubmit: z
         .object({ value: z.string(), day: z.string(), month: z.string() })
         .superRefine((value, ctx) => {
-          if (factKey === "cumpleanos") {
+          if (factKey === "birthday") {
             const problem = birthdayProblem(value.day, value.month)
             if (problem)
               ctx.addIssue({
@@ -357,7 +357,7 @@ function FactEditor({
           } else if (!value.value.trim())
             ctx.addIssue({
               code: "custom",
-              message: factKey === "canal" ? "Elige el canal." : "Escribe cómo es.",
+              message: factKey === "channel" ? "Elige el canal." : "Escribe cómo es.",
               path: ["value"],
             })
         }),
@@ -365,15 +365,14 @@ function FactEditor({
     onSubmit: async ({ value }) => {
       await save.mutateAsync({
         key: factKey,
-        value:
-          factKey === "cumpleanos" ? birthdayValue(value.day, value.month) : value.value.trim(),
+        value: factKey === "birthday" ? birthdayValue(value.day, value.month) : value.value.trim(),
       })
       onClose()
     },
   })
   // Lo que el servidor diga del valor, en el campo que se ve.
   const onSubmit = useFormSubmit(form, {
-    fieldMap: factKey === "cumpleanos" ? { value: "day" } : undefined,
+    fieldMap: factKey === "birthday" ? { value: "day" } : undefined,
   })
   const formError = useFormSubmitError(form)
   // Al abrir, el foco va al campo.
@@ -400,7 +399,7 @@ function FactEditor({
       className="flex flex-col gap-2"
     >
       <FieldGroup className="gap-3">
-        {factKey === "cumpleanos" ? (
+        {factKey === "birthday" ? (
           <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2">
             <form.AppField name="day">
               {(field) => (
@@ -424,7 +423,7 @@ function FactEditor({
               )}
             </form.AppField>
           </div>
-        ) : factKey === "canal" ? (
+        ) : factKey === "channel" ? (
           <form.AppField name="value">
             {(field) => (
               <field.SelectField
@@ -481,7 +480,7 @@ export function WhenToWrite({
   const badge = consentBadge(profile.consent.state)
   const origin = consentOrigin(profile.consent, store.timeZone)
   // Meta deja escribir primero solo por WhatsApp, y solo a quien aceptó.
-  const canWrite = profile.consent.state === "si" && profile.channels.includes("whatsapp")
+  const canWrite = profile.consent.state === "yes" && profile.channels.includes("whatsapp")
   return (
     <ProfileCard title="Cuándo se le puede escribir">
       <DetailList columns={1}>
@@ -612,7 +611,7 @@ export function CustomerCampaignsCard({
   campaigns: CustomerCampaigns
 }) {
   const { store } = useStoreContext()
-  const canDecide = store.permissions.includes("argos.decidir")
+  const canDecide = store.permissions.includes("argos.decide")
   const { current, done } = campaignsSplit(campaigns.items)
   return (
     <ProfileCard
@@ -720,14 +719,14 @@ export function BriefBar({
 /** En el hilo: Sofi anotó el permiso o la baja en su ficha. */
 export function ConsentNoteLine({ note }: { note: ConsentNote }) {
   const { store } = useStoreContext()
-  const Icon = note.state === "si" ? UserRoundCheck : UserRoundX
+  const Icon = note.state === "yes" ? UserRoundCheck : UserRoundX
   return (
     <p
       className={cn(
         "flex max-w-[92%] items-center gap-2 self-center rounded-2xl px-3 py-1.5 text-center text-xs font-medium",
-        note.state === "si"
+        note.state === "yes"
           ? "bg-success-soft text-success"
-          : note.state === "baja"
+          : note.state === "unsubscribed"
             ? "bg-danger-soft text-destructive"
             : "bg-surface-muted text-muted-foreground",
       )}

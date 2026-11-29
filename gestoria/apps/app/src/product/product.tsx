@@ -281,7 +281,7 @@ export function ProductPage() {
   const { store } = useStoreContext()
   const { productId } = useParams({ strict: false }) as { productId: string }
   const queryClient = useQueryClient()
-  const edit = store.permissions.includes("configuracion")
+  const edit = store.permissions.includes("settings")
   const product = useQuery({
     queryKey: PRODUCT_KEY(store.id, productId),
     queryFn: () => api<{ product: Sheet }>(`/api/stores/${store.id}/products/${productId}`),
@@ -376,7 +376,7 @@ function ProductSheet({
   const industry = templates.find((t) => t.id === draft.rubro) ?? null
   const unit = industry?.unit ?? "unidades"
   const unitOne = industry?.unitOne ?? "unidad"
-  const costs = store.permissions.includes("costos.ver")
+  const costs = store.permissions.includes("costs.view")
 
   const undo = useCallback(() => {
     const label = fichaStore.undo()

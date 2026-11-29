@@ -72,7 +72,7 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
   // Solo conversaciones de verdad que atiende Sofi: si una persona la tomó, Sofi no escribe.
   const open = and(
     eq(conversation.storeId, storeId),
-    ne(conversation.channel, "prueba"),
+    ne(conversation.channel, "test"),
     eq(conversation.handler, "sofi"),
   )
   const orderConv = () =>
@@ -92,12 +92,12 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
     const rows = await orderConv()
       .innerJoin(
         orderEvent,
-        and(eq(orderEvent.orderId, saleOrder.id), eq(orderEvent.action, "entregado")),
+        and(eq(orderEvent.orderId, saleOrder.id), eq(orderEvent.action, "delivered")),
       )
       .where(
         and(
           open,
-          eq(saleOrder.state, "entregado"),
+          eq(saleOrder.state, "delivered"),
           eq(saleOrder.test, false),
           lte(orderEvent.createdAt, new Date(now.getTime() - THANKS_AFTER_MS)),
           gte(orderEvent.createdAt, new Date(now.getTime() - THANKS_UNTIL_MS)),
@@ -114,7 +114,7 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
       if (!covered.has(order.id))
         due.push({
           conversationId: conv.id,
-          kind: "gracias",
+          kind: "thanks",
           ref: order.id,
           text: `Gracias por tu compra${firstName(order.customerName ?? conv.name)}. ¿Te llegó bien?`,
           lastCustomerAt: conv.lastCustomerAt,
@@ -161,7 +161,7 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
       const variant = row.variant.optionValues.join(" · ")
       due.push({
         conversationId: row.conv.id,
-        kind: "volvio",
+        kind: "back_in_stock",
         ref: row.request.id,
         text: `Hola${firstName(row.conv.name)}. ¡Volvió ${row.product.name}${variant ? ` en ${variant}` : ""}!${price ? ` Cuesta ${money(price)}.` : ""} ¿Te lo anoto?`,
         lastCustomerAt: row.conv.lastCustomerAt,
@@ -222,7 +222,7 @@ export async function runArgos(
             conversationId: item.conversationId,
             author: "sofi",
             text: item.text,
-            delivery: "sin_enviar",
+            delivery: "unsent",
             needsTemplate:
               !item.lastCustomerAt ||
               now.getTime() - new Date(item.lastCustomerAt).getTime() > SERVICE_WINDOW_MS,
@@ -236,7 +236,7 @@ export async function runArgos(
           .returning({ id: conversationMessage.id })
         if (inserted.length === 0) continue
         n += 1
-        if (item.kind === "volvio")
+        if (item.kind === "back_in_stock")
           await tx
             .update(stockRequest)
             .set({ notifiedAt: now })
@@ -264,19 +264,19 @@ export async function runArgos(
 /* ------------------------------------------------------------- lo que ve el equipo */
 
 const FOLLOW_WORDS: Record<FollowUp, string> = {
-  pago: "recordar el pago",
-  gracias: "agradecer y preguntar si llegó",
-  volvio: "avisar que volvió",
-  volver: "invitar a volver",
-  carrito: "recordar su carrito sin pagar",
-  combina: "ofrecer lo que combina con lo que recibió",
-  recompra: "ofrecer lo que se le acaba",
-  cumpleanos: "saludar por su cumpleaños",
+  payment: "recordar el pago",
+  thanks: "agradecer y preguntar si llegó",
+  back_in_stock: "avisar que volvió",
+  come_back: "invitar a volver",
+  cart: "recordar su carrito sin pagar",
+  pairs_with: "ofrecer lo que combina con lo que recibió",
+  repurchase: "ofrecer lo que se le acaba",
+  birthday: "saludar por su cumpleaños",
   vip: "dar la promoción un día antes a las VIP",
-  recuperar: "recuperar a las que están en riesgo",
-  despertar: "despertar a las dormidas",
-  nuevo: "contar lo nuevo en su medida",
-  liquidacion: "contar la liquidación a las que buscan precio",
+  win_back: "recuperar a las que están en riesgo",
+  wake_up: "despertar a las dormidas",
+  new: "contar lo nuevo en su medida",
+  clearance: "contar la liquidación a las que buscan precio",
 }
 
 /**
@@ -284,7 +284,7 @@ const FOLLOW_WORDS: Record<FollowUp, string> = {
  * se mudó a Inicio («Te toca», `home.ts`), para cada rol.
  */
 export async function argosBoard(appDb: Db, person: Person, storeId: string, now = new Date()) {
-  return inStore(appDb, person, storeId, "reportes.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "reports.view", async (tx) => {
     // Lo que Argos le encargó a Sofi en la última semana.
     const since = new Date(now.getTime() - 7 * DAY)
     const followUps = await tx
@@ -328,7 +328,7 @@ export async function argosBoard(appDb: Db, person: Person, storeId: string, now
         .where(
           and(
             eq(orderPayment.storeId, storeId),
-            eq(orderPayment.status, "confirmado"),
+            eq(orderPayment.status, "confirmed"),
             eq(saleOrder.test, false),
             gte(orderPayment.reviewedAt, from),
             lte(orderPayment.reviewedAt, to),
@@ -350,7 +350,7 @@ export async function argosBoard(appDb: Db, person: Person, storeId: string, now
           eq(conversationMessage.storeId, storeId),
           eq(conversationMessage.author, "sofi"),
           isNull(conversationMessage.followUp),
-          ne(conversation.channel, "prueba"),
+          ne(conversation.channel, "test"),
           gte(conversationMessage.createdAt, weekAgo),
         ),
       )

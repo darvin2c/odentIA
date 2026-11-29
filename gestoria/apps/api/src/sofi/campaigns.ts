@@ -169,7 +169,7 @@ export interface CampaignRules {
 
 /** Un encargo que ya existe y sigue abierto (planeado o esperando el sí). */
 export interface HeldBrief {
-  state: "planeado" | "espera_permiso" | "espera_presupuesto"
+  state: "planned" | "waiting_permission" | "waiting_budget"
   /** Una persona le dio el sí (a lo que fuera): ya no espera el permiso que pidió la tienda. */
   permitted: boolean
   /**
@@ -222,7 +222,7 @@ export interface PlanInput {
 /* ----------------------------------------------------------------- lo que sale */
 
 /** Sale sola; espera el sí que pidió la tienda; espera el sí por el presupuesto; en pausa. */
-export type PlanState = "sale" | "espera_permiso" | "espera_presupuesto" | "pausa"
+export type PlanState = "send" | "waiting_permission" | "waiting_budget" | "paused"
 
 export interface PlanRecipient {
   key: string
@@ -312,15 +312,15 @@ const storeWorks = (rules: CampaignRules, day: string) => rules.days.includes(we
 /* -------------------------------------------------------------- las campañas */
 
 export const CAMPAIGN_WHO: Record<ArgosAction, string> = {
-  carrito: "Dejó su carrito sin pagar hace más de 3 horas y menos de 24",
-  combina: "Recibió su pedido hace 2 a 7 días y hay algo que combina",
-  recompra: "Lo que compró dura unos días y ya se le acaba",
-  cumpleanos: "Cumple esta semana",
+  cart: "Dejó su carrito sin pagar hace más de 3 horas y menos de 24",
+  pairs_with: "Recibió su pedido hace 2 a 7 días y hay algo que combina",
+  repurchase: "Lo que compró dura unos días y ya se le acaba",
+  birthday: "Cumple esta semana",
   vip: "VIP: la promoción un día antes",
-  recuperar: "En riesgo: ya pasó su ritmo de compra, y llegó algo en su medida",
-  despertar: "Dormidas: más de 90 días sin comprar, y llegó algo en su medida",
-  nuevo: "Compra esa categoría y llegó algo nuevo en su medida",
-  liquidacion: "Pide rebaja o compra en liquidación, y empezó una promoción",
+  win_back: "En riesgo: ya pasó su ritmo de compra, y llegó algo en su medida",
+  wake_up: "Dormidas: más de 90 días sin comprar, y llegó algo en su medida",
+  new: "Compra esa categoría y llegó algo nuevo en su medida",
+  clearance: "Pide rebaja o compra en liquidación, y empezó una promoción",
 }
 
 /**
@@ -328,15 +328,15 @@ export const CAMPAIGN_WHO: Record<ArgosAction, string> = {
  * medida como variables). Solo hace falta pasadas 24 horas de su último mensaje.
  */
 export const CAMPAIGN_TEMPLATES: Record<ArgosAction, string> = {
-  carrito: "sofi_carrito",
-  combina: "sofi_combina",
-  recompra: "sofi_recompra",
-  cumpleanos: "sofi_cumpleanos",
+  cart: "sofi_carrito",
+  pairs_with: "sofi_combina",
+  repurchase: "sofi_recompra",
+  birthday: "sofi_cumpleanos",
   vip: "sofi_vip",
-  recuperar: "sofi_recuperar",
-  despertar: "sofi_despertar",
-  nuevo: "sofi_nuevo",
-  liquidacion: "sofi_liquidacion",
+  win_back: "sofi_recuperar",
+  wake_up: "sofi_despertar",
+  new: "sofi_nuevo",
+  clearance: "sofi_liquidacion",
 }
 
 /** Lo que Sofi no hace en ninguna campaña. */
@@ -353,8 +353,8 @@ export const ALWAYS_DONT = [
  * pedido: no pide el permiso de promociones, pero respeta su baja.
  */
 export function blockOf(c: CampaignCustomer, action?: ArgosAction): string {
-  if (c.consent === "baja") return "Pidió que no le escriban"
-  if (c.consent !== "si" && action !== "carrito") return "No aceptó promociones todavía"
+  if (c.consent === "unsubscribed") return "Pidió que no le escriban"
+  if (c.consent !== "yes" && action !== "cart") return "No aceptó promociones todavía"
   if (!c.whatsapp) {
     if (c.channels.includes("instagram"))
       return "Solo escribió por Instagram: ahí no se le puede escribir primero"
@@ -362,7 +362,7 @@ export function blockOf(c: CampaignCustomer, action?: ArgosAction): string {
       return "Solo escribió por Messenger: ahí no se le puede escribir primero"
     return "No tiene un chat de WhatsApp con la tienda"
   }
-  if (c.computed.segment === "perdida")
+  if (c.computed.segment === "lost")
     return "Más de un año sin comprar: escribirle arriesga tu número en Meta"
   if (c.waitingPerson) return "Tiene un reclamo abierto: espera a una persona"
   if (c.onTheWay) return "Tiene un pedido en camino"
@@ -491,7 +491,7 @@ function entryOf(
   const k = c.computed
   const topCategory = k.categories[0]?.[0] ?? null
   switch (action) {
-    case "carrito": {
+    case "cart": {
       const cart = c.cart
       if (!cart) return null
       const age = input.now.getTime() - cart.createdAt.getTime()
@@ -513,7 +513,7 @@ function entryOf(
         writeOn: input.today,
       }
     }
-    case "combina": {
+    case "pairs_with": {
       for (const purchase of c.purchases) {
         if (!purchase.deliveredAt) continue
         const days = daysBetween(dayIn(input.timeZone, purchase.deliveredAt), input.today)
@@ -547,7 +547,7 @@ function entryOf(
       }
       return null
     }
-    case "recompra": {
+    case "repurchase": {
       for (const purchase of c.purchases) {
         const days = daysBetween(purchase.day, input.today)
         for (const item of purchase.items) {
@@ -582,7 +582,7 @@ function entryOf(
       }
       return null
     }
-    case "cumpleanos": {
+    case "birthday": {
       const b = c.birthday
       const match = b ? /^--(\d{2})-(\d{2})$/.exec(b.raw) : null
       if (!b || !match) return null
@@ -601,9 +601,9 @@ function entryOf(
         }
       if (!writeOn) return null
       const said =
-        b.source === "tienda"
+        b.source === "store"
           ? "lo anotó la tienda"
-          : b.source === "pedido"
+          : b.source === "order"
             ? "de su pedido"
             : "lo dijo ella"
       const reason = `cumple el ${birthdayText(b.raw)} (${said})`
@@ -669,9 +669,9 @@ function entryOf(
         }
       return null
     }
-    case "recuperar":
-    case "despertar": {
-      if (k.segment !== (action === "recuperar" ? "riesgo" : "dormida")) return null
+    case "win_back":
+    case "wake_up": {
+      if (k.segment !== (action === "win_back" ? "at_risk" : "dormant")) return null
       const found = newForHer(c, input)
       if (!found) return null
       const { product, variant } = found
@@ -681,19 +681,19 @@ function entryOf(
       return {
         ref: product.id,
         reason:
-          action === "recuperar"
+          action === "win_back"
             ? `compró ${cat} hace ${plural(k.lastBoughtDays ?? 0, "día", "días")} y su ritmo es cada ${k.rhythmDays ?? 0} · en riesgo`
             : `no compra hace ${plural(k.lastBoughtDays ?? 0, "día", "días")} y compraba ${cat}${c.measure ? ` ${c.measure}` : ""} · dormida`,
         ...offer,
         deadlineAt: week,
         text:
-          action === "recuperar"
+          action === "win_back"
             ? `Hola, ${name}. ¿Qué tal ${topCategory ? `tus ${lower(topCategory)}` : "tu última compra"}? Llegó ${shown}. ¿Te mando fotos?`
             : `Hola, ${name}. Hace tiempo no te vemos por ${input.storeName}. Llegó ${shown}. ¿Te mando fotos?`,
         writeOn: input.today,
       }
     }
-    case "nuevo": {
+    case "new": {
       for (const [category, times] of k.categories) {
         const found = newForHer(c, input, category)
         if (!found) continue
@@ -711,7 +711,7 @@ function entryOf(
       }
       return null
     }
-    case "liquidacion": {
+    case "clearance": {
       if (!k.priceSensitivity) return null
       for (const product of input.products)
         for (const promo of product.promotions) {
@@ -792,7 +792,7 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
   let planned = 0
   const campaigns: PlanCampaign[] = []
   for (const action of ARGOS_ACTIONS) {
-    const mode = rules.modes[action] ?? "solo"
+    const mode = rules.modes[action] ?? "auto"
     const title = campaignTitle(action, input.measureLabel)
     const campaign: PlanCampaign = {
       action,
@@ -819,7 +819,7 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
         continue
       }
       // El carrito es un aviso de su pedido: el tope no lo frena ni lo cuenta.
-      const notice = action === "carrito"
+      const notice = action === "cart"
       const mine = offered.get(c.id)
       const what = offeredOf(entry.offer)
       if (
@@ -860,17 +860,17 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
         notice ? input.utilityRateMicros : input.rateMicros,
       )
       const held = history.held.get(key)
-      let state: PlanState = "sale"
-      if (mode === "pausa") state = "pausa"
+      let state: PlanState = "send"
+      if (mode === "paused") state = "paused"
       // El sí del presupuesto (y con él, el del permiso): sale.
-      else if (held?.budgetOk) state = "sale"
-      else if (mode === "permiso" && !held?.permitted) state = "espera_permiso"
+      else if (held?.budgetOk) state = "send"
+      else if (mode === "permission" && !held?.permitted) state = "waiting_permission"
       // El sí del permiso no se salta el presupuesto; sin tarifa, el costo no se sabe.
-      else if (cost === null) state = "espera_presupuesto"
+      else if (cost === null) state = "waiting_budget"
       else if (cost > 0 && rules.usedMicros + planned + cost > rules.budgetMicros)
-        state = "espera_presupuesto"
+        state = "waiting_budget"
       // En pausa no ocupa su tope, el presupuesto ni lo ofrecido; el carrito no ocupa el tope.
-      if (state !== "pausa") {
+      if (state !== "paused") {
         if (!notice) {
           week.set(c.id, (week.get(c.id) ?? 0) + 1)
           weekTitle.set(c.id, title)
@@ -884,7 +884,7 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
         if (what.promotionId) list.promotions.add(what.promotionId)
         offered.set(c.id, list)
       }
-      if (state === "sale") planned += cost ?? 0
+      if (state === "send") planned += cost ?? 0
       campaign.to.push({
         key,
         customerId: c.id,
@@ -931,4 +931,4 @@ export const DEFAULT_RULES: Omit<CampaignRules, "budgetMicros" | "usedMicros" | 
 
 /** Todas en «Sale solo»: lo que no tiene fila en `argos_action_setting`. */
 export const allAutonomous = (): Record<ArgosAction, ArgosActionMode> =>
-  Object.fromEntries(ARGOS_ACTIONS.map((a) => [a, "solo"])) as Record<ArgosAction, ArgosActionMode>
+  Object.fromEntries(ARGOS_ACTIONS.map((a) => [a, "auto"])) as Record<ArgosAction, ArgosActionMode>

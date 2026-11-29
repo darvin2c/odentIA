@@ -57,9 +57,9 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
 
   // La plantilla de calzado de la tienda: la del prototipo, con «Alto de la suela» que suma.
   await tx.insert(storeTemplateField).values([
-    ...INDUSTRIES.calzado.fields.map((field, position) => ({
+    ...INDUSTRIES.footwear.fields.map((field, position) => ({
       storeId,
-      rubro: "calzado" as const,
+      rubro: "footwear" as const,
       key: field.key,
       position,
       needed: field.needed,
@@ -68,12 +68,12 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     })),
     {
       storeId,
-      rubro: "calzado" as const,
+      rubro: "footwear" as const,
       key: "alto_suela",
-      position: INDUSTRIES.calzado.fields.length,
+      position: INDUSTRIES.footwear.fields.length,
       needed: false,
       label: "Alto de la suela",
-      type: "numero" as const,
+      type: "number" as const,
       unit: "cm",
       updatedBy: OWNER,
       updatedAt: daysAgo(7),
@@ -83,7 +83,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
   const update = (id: string, values: Partial<typeof product.$inferInsert>) =>
     tx.update(product).set(values).where(eq(product.id, id))
   await update(zapatilla, {
-    rubro: "calzado",
+    rubro: "footwear",
     rubroData: {
       horma: "Normal",
       ancho: "Una talla más",
@@ -114,7 +114,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     offerGift: "Medias tobilleras",
   })
   await update(sandalia, {
-    rubro: "calzado",
+    rubro: "footwear",
     rubroData: { horma: "Normal", material: "Sintético", limpia: "Con un paño húmedo." },
     code: "SAN-TAC",
     colorOption: 0,
@@ -124,18 +124,18 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
   })
   // En liquidación: su precio es el final.
   await update(botin, {
-    rubro: "calzado",
+    rubro: "footwear",
     rubroData: { horma: "Chico", ancho: "Una talla más", material: "Cuero" },
     code: "BOT-MAR",
-    status: "liquidacion",
+    status: "clearance",
     webSlug: "botin-de-cuero-marron",
     offerDiscount: false,
   })
   // Agotado, pero se consigue por encargo: Sofi lo vende sin stock.
   await update(mocasin, {
-    rubro: "calzado",
+    rubro: "footwear",
     rubroData: { material: "Gamuza" },
-    status: "encargo",
+    status: "made_to_order",
     statusDays: 7,
     webVisible: false,
   })
@@ -255,7 +255,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
   const chats = await tx
     .select({ id: conversation.id })
     .from(conversation)
-    .where(and(eq(conversation.storeId, storeId), ne(conversation.channel, "prueba")))
+    .where(and(eq(conversation.storeId, storeId), ne(conversation.channel, "test")))
     .orderBy(asc(conversation.createdAt))
     .limit(2)
   const chat = chats[0]
@@ -298,12 +298,12 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
 
   // Un poco de historial: quién cambió qué.
   await tx.insert(productEvent).values([
-    { storeId, productId: zapatilla, actorUserId: OWNER, action: "creado", createdAt: daysAgo(8) },
+    { storeId, productId: zapatilla, actorUserId: OWNER, action: "created", createdAt: daysAgo(8) },
     {
       storeId,
       productId: zapatilla,
       actorUserId: ADMIN,
-      action: "cambiado",
+      action: "changed",
       changes: [{ field: "minPriceCents", from: 9900, to: 10000 }],
       createdAt: daysAgo(5),
     },
@@ -311,7 +311,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
       storeId,
       productId: zapatilla,
       actorUserId: OWNER,
-      action: "pregunta",
+      action: "question",
       changes: [{ field: "question", from: null, to: "No. Con lluvia fuerte se moja." }],
       createdAt: daysAgo(6),
     },
@@ -348,7 +348,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
     .insert(conversation)
     .values({
       storeId,
-      channel: "prueba",
+      channel: "test",
       createdBy: OWNER,
       createdAt: daysAgo(0),
       updatedAt: daysAgo(0),
@@ -359,7 +359,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
     {
       storeId,
       conversationId: test!.id,
-      author: "cliente",
+      author: "customer",
       text: "¿Tienes la negra en 38?",
       actorUserId: OWNER,
       detail: { desde: zapatilla },
@@ -370,12 +370,12 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
       conversationId: test!.id,
       author: "sofi",
       text: `¡Hola! Soy Sofi, de Calzados Rosa. Sí: la zapatilla urbana negra 38 está a ${price} y me quedan ${negra.stock}. ¿Te la envío o la recoges?`,
-      delivery: "prueba",
+      delivery: "test",
       actorUserId: "agente:sofi",
       detail: {
         tools: [
-          { name: "buscar_productos", ok: true },
-          { name: "mandar_foto", ok: true },
+          { name: "search_products", ok: true },
+          { name: "send_photo", ok: true },
         ],
         ...(look?.photoId
           ? {
@@ -402,7 +402,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
     {
       storeId,
       conversationId: test!.id,
-      author: "cliente",
+      author: "customer",
       text: "¿Tiene plantilla de memoria?",
       actorUserId: OWNER,
       detail: { desde: zapatilla },
@@ -413,12 +413,12 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
       conversationId: test!.id,
       author: "sofi",
       text: "No lo tengo confirmado. Le pregunto a la tienda y te escribo. Mientras, ¿en qué talla la buscas?",
-      delivery: "prueba",
+      delivery: "test",
       actorUserId: "agente:sofi",
       detail: {
         tools: [
-          { name: "buscar_productos", ok: true },
-          { name: "anotar_pregunta", ok: true },
+          { name: "search_products", ok: true },
+          { name: "record_question", ok: true },
         ],
         no_supo: [{ productId: zapatilla, question: "¿Tiene plantilla de memoria?" }],
         usados: [],

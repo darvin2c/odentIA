@@ -215,7 +215,7 @@ async function customerWrites(conversationId: string) {
   await db.ownerDb.insert(conversationMessage).values({
     storeId,
     conversationId,
-    author: "cliente",
+    author: "customer",
     text: "Hola, ¿tienen zapatillas?",
     actorUserId: "u-rosa",
   })
@@ -227,7 +227,7 @@ const outbox = (type?: string) =>
     .from(contractOutbox)
     .where(
       type
-        ? and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, type as "uso.contado"))
+        ? and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, type as "usage.counted"))
         : eq(contractOutbox.storeId, storeId),
     )
     .orderBy(contractOutbox.createdAt)
@@ -264,9 +264,9 @@ describe("gestorIA avisa a la administración", () => {
     })
     expect(created.status).toBe(201)
     storeId = created.json.store.id
-    const [opened] = await outbox("cuenta.abierta")
+    const [opened] = await outbox("account.opened")
     expect(opened?.payload).toMatchObject({
-      type: "cuenta.abierta",
+      type: "account.opened",
       data: { account: storeId, name: "Calzados Rosa", country: "PE", ownerUserId: "u-rosa" },
     })
     expect(opened?.sentAt).toBeNull()
@@ -283,7 +283,7 @@ describe("gestorIA avisa a la administración", () => {
     admin.loseNextReply = true
     const first = await deliverOutbox(db.ownerDb, contract)
     expect(first).toEqual({ sent: 0, failed: 1 })
-    const [pending] = await outbox("cuenta.abierta")
+    const [pending] = await outbox("account.opened")
     expect(pending?.sentAt).toBeNull()
     expect(pending?.attempts).toBe(1)
     expect(pending?.nextAttemptAt.getTime()).toBeGreaterThan(Date.now())
@@ -292,8 +292,8 @@ describe("gestorIA avisa a la administración", () => {
     const later = new Date(Date.now() + 60_000)
     expect(await deliverOutbox(db.ownerDb, contract, later)).toEqual({ sent: 2, failed: 0 })
     expect(admin.deliveries).toBe(3)
-    expect(counted("cuenta.abierta")).toHaveLength(1)
-    const [team] = await outbox("equipo.cambiado")
+    expect(counted("account.opened")).toHaveLength(1)
+    const [team] = await outbox("team.changed")
     expect([...admin.received.keys()]).toEqual([pending!.id, team!.id])
     // Lo enviado no vuelve a salir.
     expect(await deliverOutbox(db.ownerDb, contract, later)).toEqual({ sent: 0, failed: 0 })
@@ -309,10 +309,10 @@ describe("gestorIA avisa a la administración", () => {
       (await call("rosa", "PATCH", `/api/stores/${storeId}/team/u-mario`, { role: "owner" }))
         .status,
     ).toBe(204)
-    expect(await outbox("cuenta.abierta")).toHaveLength(1)
+    expect(await outbox("account.opened")).toHaveLength(1)
     // Rosa deja la tienda: ahora el Dueño es Mario.
     expect((await call("mario", "DELETE", `/api/stores/${storeId}/team/u-rosa`)).status).toBe(204)
-    const opened = await outbox("cuenta.abierta")
+    const opened = await outbox("account.opened")
     expect(opened).toHaveLength(2)
     expect(opened[1]?.payload).toMatchObject({ data: { ownerUserId: "u-mario" } })
     // Rosa vuelve como Dueña para las pruebas siguientes.
@@ -323,17 +323,17 @@ describe("gestorIA avisa a la administración", () => {
     await db.ownerDb.insert(storeAgent).values({ storeId, enabled: true, updatedBy: "u-rosa" })
     const convId = await whatsappConversation()
     const now = new Date()
-    expect((await answer(sofiDeps(now), storeId, convId)).status).toBe("respondio")
+    expect((await answer(sofiDeps(now), storeId, convId)).status).toBe("replied")
     // El cliente escribe otra vez en la misma ventana: no se cuenta de nuevo.
     await customerWrites(convId)
     expect((await answer(sofiDeps(new Date(now.getTime() + 60_000)), storeId, convId)).status).toBe(
-      "respondio",
+      "replied",
     )
-    let usage = await outbox("uso.contado")
+    let usage = await outbox("usage.counted")
     expect(usage).toHaveLength(1)
     expect(usage[0]?.payload).toMatchObject({
       data: {
-        outcome: "atendida",
+        outcome: "attended",
         conversation: `${convId}:${now.getTime()}`,
         channel: "whatsapp",
       },
@@ -341,34 +341,34 @@ describe("gestorIA avisa a la administración", () => {
     // Tomó un pedido en la misma ventana: sube, con la misma clave de conversación.
     const order = async (at: Date) =>
       withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
-        countConversation(tx, storeId, { id: convId, channel: "whatsapp" }, "pedido", at),
+        countConversation(tx, storeId, { id: convId, channel: "whatsapp" }, "order", at),
       )
     await order(new Date(now.getTime() + 120_000))
     await order(new Date(now.getTime() + 180_000))
-    usage = await outbox("uso.contado")
+    usage = await outbox("usage.counted")
     expect(usage).toHaveLength(2)
     expect(usage[1]?.payload).toMatchObject({
-      data: { outcome: "pedido", conversation: `${convId}:${now.getTime()}` },
+      data: { outcome: "order", conversation: `${convId}:${now.getTime()}` },
     })
     // Pasadas 24 horas, es otra conversación que se cobra.
     const tomorrow = new Date(now.getTime() + CONVERSATION_WINDOW_MS + 1000)
     await customerWrites(convId)
-    expect((await answer(sofiDeps(tomorrow), storeId, convId)).status).toBe("respondio")
-    usage = await outbox("uso.contado")
+    expect((await answer(sofiDeps(tomorrow), storeId, convId)).status).toBe("replied")
+    usage = await outbox("usage.counted")
     expect(usage).toHaveLength(3)
     expect(usage[2]?.payload).toMatchObject({
-      data: { outcome: "atendida", conversation: `${convId}:${tomorrow.getTime()}` },
+      data: { outcome: "attended", conversation: `${convId}:${tomorrow.getTime()}` },
     })
     // La conversación de «Probar a Sofi» no se cobra.
     const test = await call("rosa", "POST", `/api/stores/${storeId}/sofi/tests`)
     await call("rosa", "POST", `/api/stores/${storeId}/conversations/${test.json.id}/customer`, {
       text: "Hola",
     })
-    expect(await outbox("uso.contado")).toHaveLength(3)
+    expect(await outbox("usage.counted")).toHaveLength(3)
     // Una persona no puede anotar uso a nombre de Sofi; Sofi no puede anotar otra cosa.
     await expect(
       withPerson(db.appDb, { userId: "u-rosa", email: people.rosa.email, storeId }, (tx) =>
-        countConversation(tx, storeId, { id: convId, channel: "whatsapp" }, "pedido", tomorrow),
+        countConversation(tx, storeId, { id: convId, channel: "whatsapp" }, "order", tomorrow),
       ),
     ).rejects.toThrow()
   })
@@ -389,27 +389,27 @@ describe("gestorIA avisa a la administración", () => {
     expect(total).toBe(pendingIds.length)
     expect(admin.received.size).toBe(before + pendingIds.length)
     for (const id of pendingIds) expect(admin.received.has(id)).toBe(true)
-    expect(counted("uso.contado")).toHaveLength(3)
+    expect(counted("usage.counted")).toHaveLength(3)
   })
 
   it("sin secreto no envía ni pregunta, guarda lo que pasa y no acepta preguntas de ayuda", async () => {
     const off: ContractConfig = { url: ACCOUNT, secret: "", fetch: adminFetch }
     const rosa = { userId: "u-rosa", email: people.rosa.email, name: people.rosa.name }
     await expect(
-      askSupport(db.appDb, off, rosa, storeId, { kind: "pregunta", question: "Hola" }),
+      askSupport(db.appDb, off, rosa, storeId, { kind: "question", question: "Hola" }),
     ).rejects.toMatchObject({ status: 409 })
     const deliveries = admin.deliveries
     const ask = await call("rosa", "POST", `/api/stores/${storeId}/plan/help`, {
-      kind: "cobro",
+      kind: "billing",
       question: "¿Cuándo me cobran?",
     })
     expect(ask.status).toBe(204)
     expect(await deliverOutbox(db.ownerDb, off)).toEqual({ sent: 0, failed: 0 })
     expect(await refreshStates(db.ownerDb, off)).toBe(0)
     expect(admin.deliveries).toBe(deliveries)
-    const [support] = await outbox("soporte.pedido")
+    const [support] = await outbox("support.requested")
     expect(support?.payload).toMatchObject({
-      data: { userId: "u-rosa", kind: "cobro", question: "¿Cuándo me cobran?" },
+      data: { userId: "u-rosa", kind: "billing", question: "¿Cuándo me cobran?" },
     })
   })
 })
@@ -417,29 +417,29 @@ describe("gestorIA avisa a la administración", () => {
 describe("gestorIA pregunta y nunca se detiene por la administración", () => {
   it("si nunca supo nada, Sofi atiende; si la administración no la conoce, le avisa otra vez", async () => {
     await deliverOutbox(db.ownerDb, contract, new Date(Date.now() + 10 * 3_600_000))
-    const opened = (await outbox("cuenta.abierta")).length
+    const opened = (await outbox("account.opened")).length
     expect(await refreshStates(db.ownerDb, contract)).toBe(1)
     const [row] = await db.ownerDb.select().from(contractState)
     expect(row?.state).toMatchObject({ found: false })
     // Se le avisó hace poco: no se repite en cada vuelta.
-    expect(await outbox("cuenta.abierta")).toHaveLength(opened)
+    expect(await outbox("account.opened")).toHaveLength(opened)
     // Pasado un día sin que la conozca, se le avisa otra vez.
     await db.ownerDb
       .update(contractOutbox)
       .set({ createdAt: new Date(Date.now() - 2 * 86_400_000) })
-      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "cuenta.abierta")))
+      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "account.opened")))
     await db.ownerDb.delete(contractState).where(eq(contractState.storeId, storeId))
     expect(await refreshStates(db.ownerDb, contract)).toBe(1)
-    expect(await outbox("cuenta.abierta")).toHaveLength(opened + 1)
+    expect(await outbox("account.opened")).toHaveLength(opened + 1)
     const convId = await whatsappConversation()
-    expect((await answer(sofiDeps(), storeId, convId)).status).toBe("respondio")
+    expect((await answer(sofiDeps(), storeId, convId)).status).toBe("replied")
   })
 
   it("Sofi se detiene en lo de verdad cuando la administración lo dice; la prueba sigue", async () => {
     admin.states.set(storeId, {
       access: {
         allowed: true,
-        status: "activa",
+        status: "active",
         reason: null,
         readOnlyAt: null,
         trialEndsAt: null,
@@ -451,7 +451,7 @@ describe("gestorIA pregunta y nunca se detiene por la administración", () => {
     const convId = await whatsappConversation()
     const calls = modelCalls
     expect(await answer(sofiDeps(), storeId, convId)).toEqual({
-      status: "detenida",
+      status: "stopped",
       reason: "tope",
     })
     expect(modelCalls).toBe(calls)
@@ -464,7 +464,7 @@ describe("gestorIA pregunta y nunca se detiene por la administración", () => {
       `/api/stores/${storeId}/conversations/${test.json.id}/customer`,
       { text: "Hola" },
     )
-    expect(sent.json.result.status).toBe("respondio")
+    expect(sent.json.result.status).toBe("replied")
   })
 
   it("si la administración cae, sigue con lo último que supo y la pantalla lo dice", async () => {
@@ -474,7 +474,7 @@ describe("gestorIA pregunta y nunca se detiene por la administración", () => {
     expect(row?.lastError).toBe("La administración no respondió")
     expect(row?.state).toMatchObject({ found: true, agents: { capReached: true } })
     const convId = await whatsappConversation()
-    expect((await answer(sofiDeps(), storeId, convId)).status).toBe("detenida")
+    expect((await answer(sofiDeps(), storeId, convId)).status).toBe("stopped")
     const view = await call("rosa", "GET", `/api/stores/${storeId}/plan`)
     expect(view.status).toBe(200)
     expect(view.json).toMatchObject({
@@ -499,7 +499,7 @@ describe("gestorIA pregunta y nunca se detiene por la administración", () => {
     expect(
       (
         await call("lucia", "POST", `/api/stores/${storeId}/plan/help`, {
-          kind: "pregunta",
+          kind: "question",
           question: "Hola",
         })
       ).status,
@@ -657,14 +657,14 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
     const asked = await call("lucia", "POST", `/api/stores/${storeId}/help/requests`, {
       question,
       screen: `/s/${storeId}/orders`,
-      kind: "problema",
+      kind: "problem",
     })
     expect(asked.status).toBe(204)
-    const mine = (await outbox("soporte.pedido")).find(
+    const mine = (await outbox("support.requested")).find(
       (row) => (row.payload.data as Json).userId === "u-lucia",
     )
     expect(mine?.payload).toMatchObject({
-      data: { account: storeId, kind: "problema", question, screen: "/orders", role: "Ventas" },
+      data: { account: storeId, kind: "problem", question, screen: "/orders", role: "Ventas" },
     })
     const odd = await call("lucia", "POST", `/api/stores/${storeId}/help/requests`, {
       question: "Hola",
@@ -672,7 +672,7 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
     })
     expect(odd.status).toBe(400)
     // Lo de «Plan y pagos» sigue siendo del Dueño, y sale con su pantalla.
-    const plan = (await outbox("soporte.pedido")).find(
+    const plan = (await outbox("support.requested")).find(
       (row) => (row.payload.data as Json).userId === "u-rosa",
     )
     expect(plan?.payload).toMatchObject({ data: { screen: "/plan", role: "Dueño" } })
@@ -732,7 +732,7 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
   it("sin secreto, no acepta lo que se escribe a soporte", async () => {
     const off: ContractConfig = { url: ACCOUNT, secret: "", fetch: adminFetch }
     await expect(
-      askForHelp(db.appDb, off, lucia, storeId, { question: "Hola", kind: "pregunta" }),
+      askForHelp(db.appDb, off, lucia, storeId, { question: "Hola", kind: "question" }),
     ).rejects.toMatchObject({ status: 409 })
   })
 })
@@ -758,7 +758,7 @@ describe("Argos se detiene con Sofi", () => {
     expect(
       (
         await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
-          kind: "entrada",
+          kind: "entry",
           quantity: 3,
         })
       ).status,
@@ -778,7 +778,7 @@ describe("Argos se detiene con Sofi", () => {
           .where(
             and(
               eq(conversationMessage.conversationId, conv!.id),
-              eq(conversationMessage.followUp, "volvio"),
+              eq(conversationMessage.followUp, "back_in_stock"),
             ),
           )
       ).length
@@ -788,7 +788,7 @@ describe("Argos se detiene con Sofi", () => {
       at: new Date().toISOString(),
       access: {
         allowed: true,
-        status: "activa",
+        status: "active",
         reason: null,
         readOnlyAt: null,
         trialEndsAt: null,
@@ -807,7 +807,7 @@ describe("Argos se detiene con Sofi", () => {
       {
         access: {
           allowed: false,
-          status: "restringida",
+          status: "restricted",
           reason: "Pago vencido",
           readOnlyAt: null,
           trialEndsAt: null,
@@ -838,7 +838,7 @@ describe("el orden de cada tienda", () => {
     expect(
       (
         await call("rosa", "POST", `/api/stores/${shopId}/plan/help`, {
-          kind: "pregunta",
+          kind: "question",
           question: "¿Cómo empiezo?",
         })
       ).status,
@@ -855,15 +855,15 @@ describe("el orden de cada tienda", () => {
     const [question] = await db.ownerDb
       .select()
       .from(contractOutbox)
-      .where(and(eq(contractOutbox.storeId, shopId), eq(contractOutbox.type, "soporte.pedido")))
+      .where(and(eq(contractOutbox.storeId, shopId), eq(contractOutbox.type, "support.requested")))
     expect(question?.attempts).toBe(0)
     // La administración la acepta: sale primero el aviso y después la pregunta.
     admin.reject.delete(shopId)
     await deliverOutbox(db.ownerDb, contract, new Date(t0.getTime() + 3_600_000))
     expect(ofShop().map((e) => e.type)).toEqual([
-      "cuenta.abierta",
-      "equipo.cambiado",
-      "soporte.pedido",
+      "account.opened",
+      "team.changed",
+      "support.requested",
     ])
   })
 })
@@ -874,11 +874,11 @@ describe("gestorIA avisa a la cuenta quién está en cada tienda (ADR 0217)", ()
       await db.ownerDb
         .select()
         .from(contractOutbox)
-        .where(and(eq(contractOutbox.storeId, shopId), eq(contractOutbox.type, "equipo.cambiado")))
+        .where(and(eq(contractOutbox.storeId, shopId), eq(contractOutbox.type, "team.changed")))
         .orderBy(contractOutbox.createdAt)
     ).map((row) => {
       const event = appEvent.parse(row.payload)
-      if (event.type !== "equipo.cambiado") throw new Error(event.type)
+      if (event.type !== "team.changed") throw new Error(event.type)
       return event.data
     })
 
@@ -920,7 +920,7 @@ describe("gestorIA avisa a la cuenta quién está en cada tienda (ADR 0217)", ()
     // Como una tienda de antes de este aviso: su equipo nunca se avisó.
     await db.ownerDb
       .delete(contractOutbox)
-      .where(and(eq(contractOutbox.storeId, shopId), eq(contractOutbox.type, "equipo.cambiado")))
+      .where(and(eq(contractOutbox.storeId, shopId), eq(contractOutbox.type, "team.changed")))
     await db.ownerDb
       .insert(storeMember)
       .values({ storeId: shopId, userId: "u-mario", role: "sales" })

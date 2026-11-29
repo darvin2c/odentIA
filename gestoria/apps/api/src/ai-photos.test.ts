@@ -46,7 +46,7 @@ describe("la revisión de lo propuesto", () => {
           { clave: "piel", valor: "Sensible", de: "foto", porque: "Parece" },
         ],
       }),
-      { photos, rubro: "cosmetica", templates },
+      { photos, rubro: "cosmetics", templates },
       photos,
     )
     expect(out.proposals).toContainEqual({
@@ -72,7 +72,7 @@ describe("la revisión de lo propuesto", () => {
         descripcion: "Audífonos con batería de 20 horas.",
         palabras: ["audífonos", "bluetooth 5.0"],
       }),
-      { photos, rubro: "tecnologia", templates },
+      { photos, rubro: "technology", templates },
       photos,
     )
     expect(fields(out)).toEqual([
@@ -90,7 +90,7 @@ describe("la revisión de lo propuesto", () => {
         nombre: { valor: "Botín de cuero", porque: "?" },
         descripcion: "Botín negro con taco ancho.",
       }),
-      { photos, rubro: "calzado", templates },
+      { photos, rubro: "footwear", templates },
       photos,
     )
     expect(fields(out)).toContain("pregunta:material")
@@ -131,7 +131,7 @@ describe("la revisión de lo propuesto", () => {
           { nombre: "blanca, negra", hex: "#ffffff", hex2: null, fotos: [1], porque: "" },
         ],
       }),
-      { photos, rubro: "calzado", templates },
+      { photos, rubro: "footwear", templates },
       photos,
     )
     const colors = out.proposals.filter((p) => p.field === "color")
@@ -149,7 +149,7 @@ describe("la revisión de lo propuesto", () => {
       reply({ nombre: { valor: "zapatilla urbana", porque: "" } }),
       {
         photos,
-        rubro: "calzado",
+        rubro: "footwear",
         templates,
         current: { name: "Zapatilla urbana", rubroData: { horma: "Normal", material: "Lona" } },
       },
@@ -207,7 +207,7 @@ describe("la medición", () => {
     fotos: ["a"],
     producto: "Botín negro",
     se_ve: {
-      rubro: "calzado" as const,
+      rubro: "footwear" as const,
       nombre: ["botin"],
       colores: [["negro", "negra"]],
       datos: {},
@@ -221,7 +221,7 @@ describe("la medición", () => {
   it("cuenta inventados, preguntas y aciertos", () => {
     const scored = scoreLook(item, {
       proposals: [
-        { field: "rubro", value: "calzado", reason: "" },
+        { field: "rubro", value: "footwear", reason: "" },
         { field: "nombre", value: "Botín negro de cuero", reason: "" },
         { field: "dato:material", value: "Cuero", reason: "" },
         { field: "pregunta:horma", value: null, reason: "" },

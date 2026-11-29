@@ -3,41 +3,41 @@ import { fractionDigits, money } from "./store"
 
 /**
  * La pantalla de Argos (ADR 0240): lo que hizo, lo que hará, sus campañas y sus reglas. El contrato
- * es el de `apps/api/src/argos-view.ts` (`GET /api/stores/:id/argos`, `reportes.ver`); lo que
- * se decide pide `argos.decidir`. Aquí solo se dice en palabras: ninguna cuenta de Argos se rehace.
+ * es el de `apps/api/src/argos-view.ts` (`GET /api/stores/:id/argos`, `reports.view`); lo que
+ * se decide pide `argos.decide`. Aquí solo se dice en palabras: ninguna cuenta de Argos se rehace.
  * Sin canal, lo escrito queda «en cola»: nada dice «enviado».
  */
 
 export const ARGOS_KEY = (storeId: string) => ["argos", storeId]
 
 export const ARGOS_ACTIONS = [
-  "carrito",
-  "combina",
-  "recompra",
-  "cumpleanos",
+  "cart",
+  "pairs_with",
+  "repurchase",
+  "birthday",
   "vip",
-  "recuperar",
-  "despertar",
-  "nuevo",
-  "liquidacion",
+  "win_back",
+  "wake_up",
+  "new",
+  "clearance",
 ] as const
 export type ArgosAction = (typeof ARGOS_ACTIONS)[number]
 
-export const ARGOS_MODES = ["solo", "permiso", "pausa"] as const
+export const ARGOS_MODES = ["auto", "permission", "paused"] as const
 export type ArgosMode = (typeof ARGOS_MODES)[number]
 
-export type ArgosSendState = "en_cola" | "enviado" | "entregado" | "leido" | "fallido"
+export type ArgosSendState = "queued" | "sent" | "delivered" | "read" | "failed"
 
 export type BriefResult =
-  | "compro"
-  | "respondio"
-  | "sin_respuesta"
-  | "baja"
-  | "en_cola"
-  | "sin_enviar"
-  | "planeado"
-  | "espera"
-  | "descartado"
+  | "bought"
+  | "replied"
+  | "no_reply"
+  | "unsubscribed"
+  | "queued"
+  | "unsent"
+  | "planned"
+  | "waiting"
+  | "discarded"
 
 export interface ArgosDidItem {
   briefId: string
@@ -56,7 +56,7 @@ export interface ArgosDidItem {
   costMicros: number
 }
 
-export type PlanState = "sale" | "espera_permiso" | "espera_presupuesto" | "pausa"
+export type PlanState = "send" | "waiting_permission" | "waiting_budget" | "paused"
 
 export interface ArgosPlanRecipient {
   briefId: string | null
@@ -94,7 +94,7 @@ export interface ArgosWaiting {
   customerId: string
   customerName: string
   reason: string
-  state: "espera_permiso" | "espera_presupuesto"
+  state: "waiting_permission" | "waiting_budget"
   costMicros: number | null
 }
 
@@ -181,9 +181,9 @@ export function argosTabOf(value: unknown): ArgosTab {
 
 /** Cómo sale cada campaña, con las palabras del botón. */
 export const MODE_LABELS: Record<ArgosMode, string> = {
-  solo: "Sale solo",
-  permiso: "Pedirme permiso",
-  pausa: "Pausar",
+  auto: "Sale solo",
+  permission: "Pedirme permiso",
+  paused: "Pausar",
 }
 
 /** Lo que dice la campaña de sí misma, en su tarjeta. */
@@ -191,32 +191,32 @@ export const MODE_STATE: Record<
   ArgosMode,
   { label: string; variant: "success" | "warning" | "secondary" }
 > = {
-  solo: { label: "Sale solo", variant: "success" },
-  permiso: { label: "Te pide permiso", variant: "warning" },
-  pausa: { label: "En pausa", variant: "secondary" },
+  auto: { label: "Sale solo", variant: "success" },
+  permission: { label: "Te pide permiso", variant: "warning" },
+  paused: { label: "En pausa", variant: "secondary" },
 }
 
 type BadgeVariant = "success" | "warning" | "destructive" | "secondary" | "outline" | "soft"
 
 /** Cómo terminó un encargo. Lo que no salió nunca se dice «enviado». */
 export const RESULT_LABELS: Record<BriefResult, { label: string; variant: BadgeVariant }> = {
-  compro: { label: "Compró", variant: "success" },
-  respondio: { label: "Respondió", variant: "secondary" },
-  sin_respuesta: { label: "Sin respuesta", variant: "outline" },
-  baja: { label: "Pidió la baja", variant: "destructive" },
-  en_cola: { label: "Escrito, en cola", variant: "outline" },
-  sin_enviar: { label: "No salió", variant: "outline" },
-  planeado: { label: "Sofi le escribe pronto", variant: "soft" },
-  espera: { label: "Espera tu sí", variant: "warning" },
-  descartado: { label: "La quitaste", variant: "outline" },
+  bought: { label: "Compró", variant: "success" },
+  replied: { label: "Respondió", variant: "secondary" },
+  no_reply: { label: "Sin respuesta", variant: "outline" },
+  unsubscribed: { label: "Pidió la baja", variant: "destructive" },
+  queued: { label: "Escrito, en cola", variant: "outline" },
+  unsent: { label: "No salió", variant: "outline" },
+  planned: { label: "Sofi le escribe pronto", variant: "soft" },
+  waiting: { label: "Espera tu sí", variant: "warning" },
+  discarded: { label: "La quitaste", variant: "outline" },
 }
 
 /** Dónde está una clienta del plan de hoy. */
 export const PLAN_STATE_LABELS: Record<PlanState, { label: string; variant: BadgeVariant }> = {
-  sale: { label: "Sale hoy", variant: "soft" },
-  espera_permiso: { label: "Espera tu permiso", variant: "warning" },
-  espera_presupuesto: { label: "Espera tu sí: pasa el presupuesto", variant: "warning" },
-  pausa: { label: "En pausa", variant: "secondary" },
+  send: { label: "Sale hoy", variant: "soft" },
+  waiting_permission: { label: "Espera tu permiso", variant: "warning" },
+  waiting_budget: { label: "Espera tu sí: pasa el presupuesto", variant: "warning" },
+  paused: { label: "En pausa", variant: "secondary" },
 }
 
 /** Los costos de Meta llegan en millonésimas de la moneda: aquí, en sus centavos (o su unidad). */
@@ -292,7 +292,7 @@ export function planTotals(plan: ArgosPlanCampaign[]) {
       estimated = true
     }
     for (const r of campaign.recipients)
-      if (r.state === "sale") {
+      if (r.state === "send") {
         going++
         people.add(r.customerId)
       }
@@ -345,7 +345,7 @@ export function percentText(part: number, whole: number): string {
 export function budgetShortMinor(view: Pick<ArgosView, "currency" | "waiting" | "rules">): number {
   const { budget } = view.rules
   const waitingMicros = view.waiting
-    .filter((w) => w.state === "espera_presupuesto" && w.costMicros !== null)
+    .filter((w) => w.state === "waiting_budget" && w.costMicros !== null)
     .reduce((sum, w) => sum + (w.costMicros ?? 0), 0)
   if (waitingMicros === 0) return 0
   const needed = microsToMinor(
@@ -357,7 +357,7 @@ export function budgetShortMinor(view: Pick<ArgosView, "currency" | "waiting" | 
 
 /** Lo que espera el sí, en una frase para el aviso de arriba. */
 export function waitingText(waiting: ArgosWaiting[]): string {
-  const budget = waiting.filter((w) => w.state === "espera_presupuesto").length
+  const budget = waiting.filter((w) => w.state === "waiting_budget").length
   const permission = waiting.length - budget
   const parts = [
     permission > 0

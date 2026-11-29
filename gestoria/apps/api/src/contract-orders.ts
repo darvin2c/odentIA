@@ -23,17 +23,17 @@ export interface RequestReceipt {
   body: AdminRequestResult | { message: string }
 }
 
-type Result = { status: "hecho" | "fallo"; message: string }
+type Result = { status: "done" | "failed"; message: string }
 
 /** Abre la tienda de un cliente con el id que eligió la administración, a nombre de su dueño. */
 async function openStore(
   tx: Db,
-  data: Extract<AdminRequest, { type: "cuenta.abrir" }>["data"],
+  data: Extract<AdminRequest, { type: "account.open" }>["data"],
 ): Promise<Result> {
   const [existing] = await tx.select({ id: store.id }).from(store).where(eq(store.id, data.account))
-  if (existing) return { status: "hecho", message: "La tienda ya estaba abierta." }
+  if (existing) return { status: "done", message: "La tienda ya estaba abierta." }
   if (!isCurrency(data.currency))
-    return { status: "fallo", message: `gestorIA no vende en ${data.currency}: elige otra moneda.` }
+    return { status: "failed", message: `gestorIA no vende en ${data.currency}: elige otra moneda.` }
   // La copia de su cuenta: la de la administración hasta que entre (cada token la pone al día).
   await tx
     .insert(accountCopy)
@@ -43,8 +43,8 @@ async function openStore(
     .select({ state: accountCopy.state })
     .from(accountCopy)
     .where(eq(accountCopy.userId, data.owner.userId))
-  if (copy?.state !== "activa")
-    return { status: "fallo", message: "La cuenta de esa persona está cerrada o bloqueada." }
+  if (copy?.state !== "active")
+    return { status: "failed", message: "La cuenta de esa persona está cerrada o bloqueada." }
   await openStoreIn(tx, {
     id: data.account,
     name: data.name,
@@ -59,22 +59,22 @@ async function openStore(
       country: data.country,
     },
   })
-  return { status: "hecho", message: "Tienda abierta: su dueño ya puede entrar." }
+  return { status: "done", message: "Tienda abierta: su dueño ya puede entrar." }
 }
 
 /** Quita a una persona de la tienda, con el motivo. La tienda nunca se queda sin Dueño. */
 async function removePerson(
   tx: Db,
-  data: Extract<AdminRequest, { type: "equipo.quitar" }>["data"],
+  data: Extract<AdminRequest, { type: "team.remove" }>["data"],
 ): Promise<Result> {
   const storeId = data.account
   const [shop] = await tx.select({ id: store.id }).from(store).where(eq(store.id, storeId))
-  if (!shop) return { status: "fallo", message: "Esa tienda no existe en gestorIA." }
+  if (!shop) return { status: "failed", message: "Esa tienda no existe en gestorIA." }
   const [target] = await tx
     .select({ role: storeMember.role })
     .from(storeMember)
     .where(and(eq(storeMember.storeId, storeId), eq(storeMember.userId, data.userId)))
-  if (!target) return { status: "hecho", message: "Esa persona ya no estaba en la tienda." }
+  if (!target) return { status: "done", message: "Esa persona ya no estaba en la tienda." }
   try {
     // Con su propio punto de vuelta: si dejaría la tienda sin Dueño, no queda nada hecho.
     await tx.transaction((inner) =>
@@ -86,12 +86,12 @@ async function removePerson(
   } catch (error) {
     if (error instanceof StoreError && error.code === "LAST_OWNER")
       return {
-        status: "fallo",
+        status: "failed",
         message: "Es el único Dueño de la tienda: antes, la tienda tiene que tener otro Dueño.",
       }
     throw error
   }
-  return { status: "hecho", message: "Quitada de la tienda." }
+  return { status: "done", message: "Quitada de la tienda." }
 }
 
 /** Recibe un pedido firmado de la administración y lo aplica una sola vez. */
@@ -122,11 +122,18 @@ export async function receiveAdminRequest(
       .select()
       .from(contractRequestReceipt)
       .where(eq(contractRequestReceipt.webhookId, id))
-    if (seen) return { status: seen.status, message: seen.message }
+    // Lo guardado con «hecho» o «fallo» (de antes) se contesta igual, en inglés.
+    if (seen) {
+      const saved: string = seen.status
+      return {
+        status: (saved === "hecho" ? "done" : saved === "fallo" ? "failed" : saved) as Result["status"],
+        message: seen.message,
+      }
+    }
     const result =
-      parsed.type === "cuenta.abrir"
+      parsed.type === "account.open"
         ? await openStore(tx, parsed.data)
-        : parsed.type === "equipo.quitar"
+        : parsed.type === "team.remove"
           ? await removePerson(tx, parsed.data)
           : await receiveSupportRequest(tx, parsed.data, now)
     await tx.insert(contractRequestReceipt).values({

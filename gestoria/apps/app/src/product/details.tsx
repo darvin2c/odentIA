@@ -188,7 +188,7 @@ function Field({ field }: { field: TemplateField }) {
   let control: React.ReactNode = null
   if (notApplicable)
     control = <p className="text-sm text-muted-foreground">No aplica a este producto.</p>
-  else if (field.type === "opcion")
+  else if (field.type === "option")
     control = (
       <RadioChips
         aria-labelledby={`${id}-l`}
@@ -198,7 +198,7 @@ function Field({ field }: { field: TemplateField }) {
         onChange={(o) => set(o)}
       />
     )
-  else if (field.type === "texto")
+  else if (field.type === "text")
     control = (
       <Textarea
         id={id}
@@ -209,7 +209,7 @@ function Field({ field }: { field: TemplateField }) {
         onChange={(e) => set(e.target.value || null, `dato-${field.key}`)}
       />
     )
-  else if (field.type === "numero")
+  else if (field.type === "number")
     control = (
       <NumberText
         id={id}
@@ -219,7 +219,7 @@ function Field({ field }: { field: TemplateField }) {
         onChange={(n) => set(n, `dato-${field.key}`)}
       />
     )
-  else if (field.type === "fecha")
+  else if (field.type === "date")
     control = (
       <MonthText
         id={id}
@@ -228,7 +228,7 @@ function Field({ field }: { field: TemplateField }) {
         onChange={(v) => set(v)}
       />
     )
-  else if (field.type === "por_talla") {
+  else if (field.type === "by_size") {
     const map = (value && typeof value === "object" && !notApplicable ? value : {}) as Record<
       string,
       number
@@ -260,7 +260,7 @@ function Field({ field }: { field: TemplateField }) {
     ) : (
       <p className="text-sm text-muted-foreground">Primero pon sus tallas en «Variantes».</p>
     )
-  } else if (field.type === "tabla") {
+  } else if (field.type === "table") {
     const map = (value && typeof value === "object" && !notApplicable ? value : {}) as Record<
       string,
       (number | null)[]
@@ -342,12 +342,12 @@ function Field({ field }: { field: TemplateField }) {
 }
 
 const TYPE_NAMES: Record<TemplateFieldType, string> = {
-  opcion: "Una opción",
-  texto: "Un texto",
-  numero: "Un número",
-  por_talla: "Uno por talla",
-  tabla: "Una tabla por talla",
-  fecha: "Una fecha",
+  option: "Una opción",
+  text: "Un texto",
+  number: "Un número",
+  by_size: "Uno por talla",
+  table: "Una tabla por talla",
+  date: "Una fecha",
 }
 
 /**
@@ -378,7 +378,7 @@ function TemplateDrawer({
         choice: f.needed ? "need" : "suma",
       })),
       newLabel: "",
-      newType: "texto" as TemplateFieldType,
+      newType: "text" as TemplateFieldType,
       newOptions: "",
     },
     validators: {
@@ -386,10 +386,10 @@ function TemplateDrawer({
         .object({
           fields: z.array(z.object({ key: z.string(), label: z.string(), choice: z.string() })),
           newLabel: z.string(),
-          newType: z.enum(["opcion", "numero", "texto", "por_talla", "tabla", "fecha"]),
+          newType: z.enum(["option", "number", "text", "by_size", "table", "date"]),
           newOptions: z.string(),
         })
-        .refine((v) => !(v.newLabel.trim() && v.newType === "opcion" && !v.newOptions.trim()), {
+        .refine((v) => !(v.newLabel.trim() && v.newType === "option" && !v.newOptions.trim()), {
           message: "Escribe las opciones, separadas por comas",
           path: ["newOptions"],
         }),
@@ -404,7 +404,7 @@ function TemplateDrawer({
               label: value.newLabel.trim(),
               type: value.newType,
               needed: false,
-              ...(value.newType === "opcion"
+              ...(value.newType === "option"
                 ? {
                     options: value.newOptions
                       .split(",")
@@ -412,7 +412,7 @@ function TemplateDrawer({
                       .filter(Boolean),
                   }
                 : {}),
-              ...(value.newType === "tabla" ? { columns: ["Medida"] } : {}),
+              ...(value.newType === "table" ? { columns: ["Medida"] } : {}),
             },
           ]
         : []
@@ -492,14 +492,14 @@ function TemplateDrawer({
                             items={TYPE_NAMES}
                             value={field.state.value}
                             onValueChange={(v) =>
-                              field.handleChange((v ?? "texto") as TemplateFieldType)
+                              field.handleChange((v ?? "text") as TemplateFieldType)
                             }
                           >
                             <SelectTrigger className="w-full" aria-label="Cómo se responde">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              {(["texto", "opcion", "numero", "por_talla", "fecha"] as const).map(
+                              {(["text", "option", "number", "by_size", "date"] as const).map(
                                 (t) => (
                                   <SelectItem key={t} value={t}>
                                     {TYPE_NAMES[t]}
@@ -512,7 +512,7 @@ function TemplateDrawer({
                       </field.Group>
                     )}
                   </form.AppField>
-                  {type === "opcion" ? (
+                  {type === "option" ? (
                     <form.AppField name="newOptions">
                       {(field) => (
                         <field.TextField
@@ -537,7 +537,7 @@ function TemplateDrawer({
 function Questions() {
   const { sheet, store, edit } = useProductSheetContext()
   const queryClient = useQueryClient()
-  const answers = store.permissions.includes("ventas.atender")
+  const answers = store.permissions.includes("sales.handle")
   const [adding, setAdding] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const done = (product: Sheet, message: string) => {

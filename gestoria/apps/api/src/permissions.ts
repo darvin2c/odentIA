@@ -28,40 +28,40 @@ import type { StoreRole } from "@gestoria/db"
  * Soporte no es del equipo: no.
  */
 export const STORE_PERMISSIONS = [
-  "tienda.ver",
-  "equipo.ver",
-  "equipo.gestionar",
-  "configuracion",
-  "catalogo.ver",
-  "costos.ver",
-  "reportes.ver",
+  "store.view",
+  "team.view",
+  "team.manage",
+  "settings",
+  "catalog.view",
+  "costs.view",
+  "reports.view",
   "plan",
-  "ventas.atender",
-  "pagos.confirmar",
-  "entregas",
-  "ayuda.pedir",
-  "caja",
-  "avisos.recibir",
-  "argos.decidir",
+  "sales.handle",
+  "payments.confirm",
+  "deliveries",
+  "help.request",
+  "cash",
+  "notices.receive",
+  "argos.decide",
 ] as const
 export type StorePermission = (typeof STORE_PERMISSIONS)[number]
 
 const SALES: readonly StorePermission[] = [
-  "tienda.ver",
-  "equipo.ver",
-  "catalogo.ver",
-  "ventas.atender",
-  "pagos.confirmar",
-  "entregas",
-  "ayuda.pedir",
-  "avisos.recibir",
+  "store.view",
+  "team.view",
+  "catalog.view",
+  "sales.handle",
+  "payments.confirm",
+  "deliveries",
+  "help.request",
+  "notices.receive",
 ]
 
 /**
  * Soporte de gestorIA, mientras su entrada esté aceptada (ADR 0214): no es del equipo ni un rol que
  * se da, y solo mira lo que no se toca al mirarlo (la tienda, su equipo y su catálogo, sin costos).
  * Lo que se lee con permisos que también escriben (atender, pagos, entregas) queda fuera, y no le
- * pide ayuda a su propio equipo (`ayuda.pedir`).
+ * pide ayuda a su propio equipo (`help.request`).
  */
 export type StoreSeat = StoreRole | "support"
 
@@ -69,7 +69,7 @@ export const ROLE_PERMISSIONS: Record<StoreSeat, readonly StorePermission[]> = {
   owner: STORE_PERMISSIONS,
   admin: STORE_PERMISSIONS.filter((permission) => permission !== "plan"),
   sales: SALES,
-  support: ["tienda.ver", "equipo.ver", "catalogo.ver"],
+  support: ["store.view", "team.view", "catalog.view"],
 }
 
 /** Los nombres de cada rol, como los ve la persona. */
@@ -89,6 +89,6 @@ export function can(role: StoreSeat, permission: StorePermission): boolean {
  * alguien que lo tiene: solo un Dueño hace o toca a otro Dueño, porque el Dueño decide el plan.
  */
 export function canAssign(actor: StoreSeat, target: StoreRole): boolean {
-  if (!can(actor, "equipo.gestionar")) return false
+  if (!can(actor, "team.manage")) return false
   return target !== "owner" || actor === "owner"
 }

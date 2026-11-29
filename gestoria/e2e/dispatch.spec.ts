@@ -83,21 +83,21 @@ test.beforeAll(async () => {
     await send("POST", "/payment-methods", {
       name: "Efectivo en la puerta",
       typeCode: "10",
-      collection: "al_recibir",
+      collection: "on_delivery",
     })
   ).method.id
   setup.yape = (
     await send("POST", "/payment-methods", {
       name: "Yape a la tienda",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).method.id
   setup.reparto = (
     await send("POST", "/delivery-methods", {
       name: "Reparto propio",
       type: "DeliveryModeOwnFleet",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
       acceptsPayOnDelivery: true,
     })
@@ -110,7 +110,7 @@ test.beforeAll(async () => {
     })
   ).product.id as string
   setup.variant = (await send("GET", `/products/${product}`)).product.variants[0].id
-  await send("POST", `/variants/${setup.variant}/movements`, { kind: "entrada", quantity: 5 })
+  await send("POST", `/variants/${setup.variant}/movements`, { kind: "entry", quantity: 5 })
   setup.today = (await send("GET", "/dispatch")).today
   // Botín S/ 159 + envío S/ 10 = S/ 169, en efectivo al recibir.
   const make = async (customerName: string) => {

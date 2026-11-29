@@ -12,9 +12,9 @@ const status: LinkStatus = {
 }
 const connection: NonNullable<LinkStatus["connection"]> = {
   provider: "mercadopago",
-  via: "claves",
+  via: "keys",
   state: "conectada",
-  mode: "prueba",
+  mode: "test",
   account: null,
   connectedAt: "2026-11-28",
   connectedByName: null,
@@ -30,7 +30,7 @@ describe("estados de las conexiones", () => {
     expect(paymentLinkSummary({ ...status, connection })).toBe(
       "Link de pago: Mercado Pago · Conectado · Modo prueba",
     )
-    expect(paymentLinkState({ ...status, connection: { ...connection, mode: "real" } })).toBe(
+    expect(paymentLinkState({ ...status, connection: { ...connection, mode: "live" } })).toBe(
       "Conectado",
     )
   })
