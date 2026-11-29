@@ -60,7 +60,8 @@ Docker Compose 2.24 o posterior permite el archivo de entorno opcional del stack
 cp infra/prod/.env.example infra/prod/.env
 # Rellenar infra/prod/.env antes de continuar.
 docker compose --env-file infra/prod/.env -f compose.prod.yaml config --quiet
-docker compose --env-file infra/prod/.env -f compose.prod.yaml up -d --build
+flock /run/lock/odentia-docker-deploy.lock \
+  docker compose --env-file infra/prod/.env -f compose.prod.yaml up -d --build
 ```
 
 Las rutas se resuelven desde la raíz, donde vive `compose.prod.yaml`. No copiar el
@@ -82,12 +83,7 @@ OpenShip y los manuales, usen el mismo candado en el VPS desde antes de construi
 imágenes hasta terminar el despliegue. El candado solo coordina procesos que lo usan. Si OpenShip
 no puede usarlo durante todo el despliegue, la limpieza queda desactivada.
 
-Para un despliegue manual, ejecuta el comando de Compose bajo el candado:
-
-```bash
-flock /run/lock/odentia-docker-deploy.lock \
-  docker compose --env-file infra/prod/.env -f compose.prod.yaml up -d --build
-```
+Para un despliegue manual, usa el comando con candado de [Ejecución sin OpenShip](#ejecución-sin-openship).
 
 Una vez comprobado el candado en todos los despliegues, copia el servicio y el temporizador
 a `/etc/systemd/system/`. Crea el archivo vacío `/etc/odentia/deploy-lock-ready` y ejecuta
