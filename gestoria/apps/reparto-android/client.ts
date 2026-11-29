@@ -49,6 +49,25 @@ export async function account<T>(path: string, data?: object): Promise<T> {
   }))
 }
 
+/** La persona copia el enlace de su propio correo. La app consulta exclusivamente a la cuenta. */
+export async function verifyMailLink(value: string, recovery: boolean) {
+  const path = recovery ? "/api/auth/access-link/verify" : "/api/auth/verify-email"
+  let token: string | null = null
+  try {
+    const url = new URL(value.trim())
+    if (url.origin === ACCOUNT && url.pathname === path) token = url.searchParams.get("token")
+  } catch {}
+  if (!token || token.length > 4096) throw new Error("Copia el enlace completo del último correo de gestorIA.")
+  const res = await send(ACCOUNT + path + "?token=" + encodeURIComponent(token), { credentials: "include" })
+  if (res.url && new URL(res.url).pathname === "/two-factor") return "factor"
+  const session = await account<{ user?: { id: string } } | null>("/get-session")
+  if (!session?.user) throw new Error("El enlace venció o ya se usó. Pide otro correo.")
+  if (recovery && !(await account<{pending:boolean}>("/access-link/status")).pending)
+    throw new Error("Pide otro enlace para elegir tu contraseña.")
+  clearIdentity()
+  return recovery ? "password" : "verified"
+}
+
 export async function authHeaders(refresh = false) {
   if (!cached || refresh || cached.until < Date.now()) {
     const owner = generation

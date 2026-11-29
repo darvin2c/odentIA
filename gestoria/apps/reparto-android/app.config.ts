@@ -3,18 +3,19 @@ import { version } from "./package.json"
 
 const preview = process.env.EXPO_PUBLIC_PREVIEW === "1"
 const build = preview ? Number(process.env.GITHUB_RUN_NUMBER) : 1
+const play = process.env.EXPO_PUBLIC_DISTRIBUTION === "play"
 if (preview) {
-  const site = process.env.EXPO_PUBLIC_PREVIEW_SITE
+  const account = process.env.EXPO_PUBLIC_PREVIEW_ACCOUNT
   const api = process.env.EXPO_PUBLIC_PREVIEW_API
-  if (!!site !== !!api) throw new Error("Configura juntas las dos direcciones de prueba.")
-  for (const address of [site, api]) {
+  if (!account || !api) throw new Error("Configura la cuenta y el servidor de ensayo.")
+  for (const address of [account, api]) {
     if (!address) continue
     const url = new URL(address)
     if (
-      url.protocol !== "https:" ||
+      (url.protocol !== "https:" && !(url.protocol === "http:" && url.hostname === "127.0.0.1" && process.env.CI === "1")) ||
       url.origin !== address ||
       url.hostname.endsWith(".") ||
-      ["reparto.gestoria24.com", "servidor.gestoria24.com"].includes(url.hostname)
+      ["api.gestoria24.com", "servidor.gestoria24.com"].includes(url.hostname)
     )
       throw new Error("Usa solo orígenes HTTPS del entorno de prueba.")
   }
@@ -30,7 +31,8 @@ const config: ExpoConfig = {
     package: preview ? "com.gestoria24.reparto.preview" : "com.gestoria24.reparto",
     versionCode: build,
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON,
-    permissions: ["CAMERA", "REQUEST_INSTALL_PACKAGES"],
+    permissions: play ? ["CAMERA"] : ["CAMERA", "REQUEST_INSTALL_PACKAGES"],
+    blockedPermissions: play ? ["android.permission.REQUEST_INSTALL_PACKAGES"] : [],
   },
   plugins: [
     [
@@ -38,6 +40,7 @@ const config: ExpoConfig = {
       { isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true },
     ],
     "expo-notifications",
+    "expo-image-picker",
     "expo-secure-store",
   ],
   updates: { enabled: false },

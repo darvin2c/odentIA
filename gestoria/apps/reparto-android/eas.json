@@ -1,3 +1,10 @@
 {
-  "build": { "production": { "android": { "buildType": "apk" }, "credentialsSource": "remote" } }
+  "build": {
+    "production": { "android": { "buildType": "apk" }, "credentialsSource": "remote" },
+    "play": {
+      "android": { "buildType": "app-bundle" },
+      "env": { "EXPO_PUBLIC_DISTRIBUTION": "play" },
+      "credentialsSource": "remote"
+    }
+  }
 }

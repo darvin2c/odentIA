@@ -18,6 +18,8 @@ export interface Release {
 
 /** El instalador solo recibe el archivo completo cuya huella publicó la API. */
 export async function installUpdate(release: Release) {
+  if (process.env.EXPO_PUBLIC_DISTRIBUTION === "play")
+    throw new Error("Actualiza Reparto desde Google Play.")
   if (!release.url || !release.sha256 || !/^[a-f0-9]{64}$/.test(release.sha256))
     throw new Error("La actualización aún no está disponible.")
   const target = new File(Paths.cache, `reparto-${release.latest}.apk`)
