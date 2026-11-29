@@ -190,6 +190,7 @@ function Inbox() {
           <p>Responde preguntas y anota pedidos. Tu equipo confirma los pagos.</p>
           <Button
             size="sm"
+            className="min-h-11"
             variant="outline"
             onClick={() => {
               localStorage.setItem(introKey, "seen")
@@ -432,7 +433,7 @@ function Inbox() {
             )}
             {chat.canReply && !chat.closedAt && !outsideWindow && (
               <div className="flex flex-wrap items-center gap-2 p-3">
-                <label className="cursor-pointer rounded border px-3 py-2 text-sm focus-within:outline">
+                <label className="inline-flex min-h-11 cursor-pointer items-center rounded border px-3 py-2 text-sm focus-within:outline">
                   Adjuntar archivo
                   <input
                     className="sr-only"
