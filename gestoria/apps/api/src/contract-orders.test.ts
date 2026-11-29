@@ -160,7 +160,7 @@ describe("los pedidos de la administración", () => {
   it("abre la tienda de un cliente a nombre de su dueño, aunque nunca haya entrado", async () => {
     storeId = randomUUID()
     const request: AdminRequest = {
-      type: "cuenta.abrir",
+      type: "account.open",
       timestamp: now(),
       data: {
         account: storeId,
@@ -174,7 +174,7 @@ describe("los pedidos de la administración", () => {
     const first = await ask(request, key)
     expect(first).toEqual({
       status: 200,
-      json: { status: "hecho", message: "Tienda abierta: su dueño ya puede entrar." },
+      json: { status: "done", message: "Tienda abierta: su dueño ya puede entrar." },
     })
     // Repetido con la misma clave: la misma respuesta y nada nuevo.
     expect((await ask(request, key)).json).toEqual(first.json)
@@ -194,7 +194,7 @@ describe("los pedidos de la administración", () => {
 
   it("sin firma, con otra o con algo que no es del acuerdo, no hace nada", async () => {
     const request: AdminRequest = {
-      type: "equipo.quitar",
+      type: "team.remove",
       timestamp: now(),
       data: { account: storeId, userId: people.rosa.id, reason: "Prueba" },
     }
@@ -216,20 +216,20 @@ describe("los pedidos de la administración", () => {
     await call("mario", "GET", "/api/me")
     await db.ownerDb.insert(storeMember).values({ storeId, userId: people.mario.id, role: "sales" })
     const lastOwner = await ask({
-      type: "equipo.quitar",
+      type: "team.remove",
       timestamp: now(),
       data: { account: storeId, userId: people.rosa.id, reason: "Lo pidió por correo" },
     })
     expect(lastOwner.json).toEqual({
-      status: "fallo",
+      status: "failed",
       message: "Es el único Dueño de la tienda: antes, la tienda tiene que tener otro Dueño.",
     })
     const removed = await ask({
-      type: "equipo.quitar",
+      type: "team.remove",
       timestamp: now(),
       data: { account: storeId, userId: people.mario.id, reason: "Ya no trabaja aquí" },
     })
-    expect(removed.json.status).toBe("hecho")
+    expect(removed.json.status).toBe("done")
     expect((await call("mario", "GET", `/api/stores/${storeId}`)).status).toBe(404)
     const [event] = (await events(storeId)).filter((e) => e.action === "team.removed")
     expect(event).toMatchObject({
@@ -239,12 +239,12 @@ describe("los pedidos de la administración", () => {
     })
     // Quitar a alguien que ya no está: hecho, sin cambiar nada.
     const again = await ask({
-      type: "equipo.quitar",
+      type: "team.remove",
       timestamp: now(),
       data: { account: storeId, userId: people.mario.id, reason: "Ya no trabaja aquí" },
     })
     expect(again.json).toEqual({
-      status: "hecho",
+      status: "done",
       message: "Esa persona ya no estaba en la tienda.",
     })
   })
@@ -259,7 +259,7 @@ describe("la entrada de soporte", () => {
   let accessId = ""
   const askToEnter = () =>
     ask({
-      type: "soporte.entrar",
+      type: "support.enter",
       timestamp: now(),
       data: { account: storeId, staff, minutes: 30, reason: "Ver por qué no carga su catálogo" },
     })
@@ -267,10 +267,10 @@ describe("la entrada de soporte", () => {
     call(who, "GET", `/api/stores/${storeId}/support/mine`)
 
   it("se pide una vez, y soporte no entra hasta que la tienda lo acepta", async () => {
-    expect((await askToEnter()).json.status).toBe("hecho")
+    expect((await askToEnter()).json.status).toBe("done")
     // Un pedido por vez: otro sin respuesta falla con su motivo (la tienda solo vería el primero).
     const twice = await askToEnter()
-    expect(twice.json).toMatchObject({ status: "fallo" })
+    expect(twice.json).toMatchObject({ status: "failed" })
     expect(twice.json.message).toMatch(/^Ya lo pediste y la tienda todavía no responde/)
     expect((await call("soporteConCodigo", "GET", "/api/me")).json.stores).toEqual([])
     // A quien pidió, el servidor le dice que la tienda todavía no responde; a cualquier otra
@@ -410,7 +410,7 @@ describe("la entrada de soporte", () => {
   })
 
   it("«Salir» termina solo su mirada, y queda anotado", async () => {
-    expect((await askToEnter()).json.status).toBe("hecho")
+    expect((await askToEnter()).json.status).toBe("done")
     const team = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     const second = team.json.support.find((row: Json) => row.status === "por_aceptar").id
     await call("rosa", "POST", `/api/stores/${storeId}/support/${second}/accept`)
@@ -431,7 +431,7 @@ describe("la entrada de soporte", () => {
   })
 
   it("se terminó el tiempo o la tienda dijo que no: lo dice con su motivo", async () => {
-    expect((await askToEnter()).json.status).toBe("hecho")
+    expect((await askToEnter()).json.status).toBe("done")
     let team = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     const third = team.json.support.find((row: Json) => row.status === "por_aceptar").id
     await call("rosa", "POST", `/api/stores/${storeId}/support/${third}/accept`)
@@ -441,7 +441,7 @@ describe("la entrada de soporte", () => {
       .set({ expiresAt: new Date(Date.now() - 60_000) })
       .where(eq(storeSupportAccess.id, third))
     expect((await mine()).json).toMatchObject({ state: "terminado", reason: "tiempo" })
-    expect((await askToEnter()).json.status).toBe("hecho")
+    expect((await askToEnter()).json.status).toBe("done")
     team = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     const fourth = team.json.support.find((row: Json) => row.status === "por_aceptar").id
     await call("rosa", "POST", `/api/stores/${storeId}/support/${fourth}/reject`)

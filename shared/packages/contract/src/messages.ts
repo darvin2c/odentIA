@@ -423,7 +423,7 @@ const reason = z.string().trim().min(3).max(500)
  * que manda) y la app crea la cuenta con ese id, a nombre de su dueño. Repetido, no abre otra.
  */
 export const openAccountRequest = z.object({
-  type: z.literal("cuenta.abrir"),
+  type: z.literal("account.open"),
   timestamp: instant,
   data: z.object({
     account: z.uuid(),
@@ -443,7 +443,7 @@ export const SUPPORT_ACCESS_MAX_MINUTES = 60
  * decide cómo (en gestorIA lo acepta su Dueño o su Administrador) y lo deja anotado.
  */
 export const supportAccessRequest = z.object({
-  type: z.literal("soporte.entrar"),
+  type: z.literal("support.enter"),
   timestamp: instant,
   data: z.object({
     account: accountRef,
@@ -455,29 +455,47 @@ export const supportAccessRequest = z.object({
 
 /** Quitar a una persona de la cuenta, con el motivo. */
 export const removePersonRequest = z.object({
-  type: z.literal("equipo.quitar"),
+  type: z.literal("team.remove"),
   timestamp: instant,
   data: z.object({ account: accountRef, userId, reason }),
 })
 
-export const adminRequest = z.discriminatedUnion("type", [
+const adminRequestStrict = z.discriminatedUnion("type", [
   openAccountRequest,
   supportAccessRequest,
   removePersonRequest,
 ])
-export type AdminRequest = z.infer<typeof adminRequest>
+/** Los nombres de antes de lo que pide la administración: la app los acepta y los pasa al inglés. */
+const LEGACY_REQUEST_TYPES: Record<string, string> = {
+  "cuenta.abrir": "account.open",
+  "soporte.entrar": "support.enter",
+  "equipo.quitar": "team.remove",
+}
+export function normalizeLegacyAdminRequest(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input
+  const request = input as Record<string, unknown>
+  return { ...request, type: mapped(LEGACY_REQUEST_TYPES, request.type) }
+}
+export const adminRequest = z.preprocess(normalizeLegacyAdminRequest, adminRequestStrict)
+export type AdminRequest = z.infer<typeof adminRequestStrict>
 export type AdminRequestType = AdminRequest["type"]
 
 /**
- * Lo que responde la app a un pedido (siempre 200 si lo leyó): «hecho» o «fallo» con su motivo
+ * Lo que responde la app a un pedido (siempre 200 si lo leyó): «done» o «failed» con su motivo
  * en palabras para el equipo (es la app la que sabe por qué). Repetido con la misma clave, la
  * misma respuesta. Cualquier otra respuesta (sin firma, caída) se reintenta con la misma clave.
  */
-export const adminRequestResult = z.object({
-  status: z.enum(["hecho", "fallo"]),
+const adminRequestResultStrict = z.object({
+  status: z.enum(["done", "failed"]),
   message: z.string().max(500).nullable(),
 })
-export type AdminRequestResult = z.infer<typeof adminRequestResult>
+/** La administración acepta también «hecho» y «fallo», lo de antes. */
+export const adminRequestResult = z.preprocess((input) => {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input
+  const result = input as Record<string, unknown>
+  return { ...result, status: mapped({ hecho: "done", fallo: "failed" }, result.status) }
+}, adminRequestResultStrict)
+export type AdminRequestResult = z.infer<typeof adminRequestResultStrict>
 
 /* ---------- La app le pregunta a Ariadna (la Ayuda) ---------- */
 

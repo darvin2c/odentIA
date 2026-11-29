@@ -275,7 +275,7 @@ describe("lo nuevo del acuerdo (ADR 0213)", () => {
   it("lo que pide la administración: abrir, dejar entrar a soporte y quitar, con su motivo", () => {
     const owner = { userId: "u-1", name: "Rosa", email: "Rosa@Tienda.test" }
     const open = adminRequest.parse({
-      type: "cuenta.abrir",
+      type: "account.open",
       timestamp: at,
       data: {
         account: "7d0f1f6e-1d7b-4c43-9a3b-5f3e1d7b4c43",
@@ -285,10 +285,10 @@ describe("lo nuevo del acuerdo (ADR 0213)", () => {
         owner,
       },
     })
-    expect(open.type === "cuenta.abrir" && open.data.owner.email).toBe("rosa@tienda.test")
+    expect(open.type === "account.open" && open.data.owner.email).toBe("rosa@tienda.test")
     expect(
       adminRequest.safeParse({
-        type: "soporte.entrar",
+        type: "support.enter",
         timestamp: at,
         data: { account: "t", staff: owner, minutes: 30, reason: "Mirar el catálogo" },
       }).success,
@@ -296,23 +296,32 @@ describe("lo nuevo del acuerdo (ADR 0213)", () => {
     for (const bad of [
       // La tienda la elige la administración: un id, no un nombre.
       {
-        type: "cuenta.abrir",
+        type: "account.open",
         timestamp: at,
         data: { account: "tienda", name: "x", currency: "PEN", country: null, owner },
       },
       // Más de una hora, como en las clínicas, no.
       {
-        type: "soporte.entrar",
+        type: "support.enter",
         timestamp: at,
         data: { account: "t", staff: owner, minutes: 120, reason: "Mirar" },
       },
       // Sin motivo, no.
-      { type: "equipo.quitar", timestamp: at, data: { account: "t", userId: "u-2", reason: " " } },
+      { type: "team.remove", timestamp: at, data: { account: "t", userId: "u-2", reason: " " } },
       { type: "cuenta.cerrar", timestamp: at, data: { account: "t" } },
     ])
       expect(adminRequest.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
-    expect(adminRequestResult.safeParse({ status: "hecho", message: null }).success).toBe(true)
+    expect(adminRequestResult.safeParse({ status: "done", message: null }).success).toBe(true)
     expect(adminRequestResult.safeParse({ status: "listo", message: null }).success).toBe(false)
+    // Lo de antes se acepta y sale en inglés.
+    expect(adminRequestResult.parse({ status: "fallo", message: null }).status).toBe("failed")
+    expect(
+      adminRequest.parse({
+        type: "equipo.quitar",
+        timestamp: "2026-11-22T12:00:00.000Z",
+        data: { account: "t", userId: "u-2", reason: "Se fue" },
+      }).type,
+    ).toBe("team.remove")
   })
 
   it("el equipo de una cuenta va entero, cada persona una vez y con un rol del acuerdo", () => {

@@ -46,18 +46,18 @@ export function supportStatusOf(row: SupportAccessRow, now = new Date()): Suppor
  */
 export async function receiveSupportRequest(
   tx: Db,
-  data: Extract<AdminRequest, { type: "soporte.entrar" }>["data"],
+  data: Extract<AdminRequest, { type: "support.enter" }>["data"],
   now = new Date(),
-): Promise<{ status: "hecho" | "fallo"; message: string }> {
+): Promise<{ status: "done" | "failed"; message: string }> {
   const storeId = data.account
   if (!z.uuid().safeParse(storeId).success)
-    return { status: "fallo", message: "Esa tienda no existe en gestorIA." }
+    return { status: "failed", message: "Esa tienda no existe en gestorIA." }
   // Un pedido por vez también si llegan dos a la vez: el segundo espera y ve el primero.
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtext(${`soporte:${storeId}:${data.staff.userId}`}))`,
   )
   const [shop] = await tx.select({ id: store.id }).from(store).where(eq(store.id, storeId))
-  if (!shop) return { status: "fallo", message: "Esa tienda no existe en gestorIA." }
+  if (!shop) return { status: "failed", message: "Esa tienda no existe en gestorIA." }
   const [pending] = await tx
     .select({ id: storeSupportAccess.id })
     .from(storeSupportAccess)
@@ -71,7 +71,7 @@ export async function receiveSupportRequest(
     )
   if (pending)
     return {
-      status: "fallo",
+      status: "failed",
       message:
         "Ya lo pediste y la tienda todavía no responde. Espera su respuesta o a que venza el pedido (24 horas).",
     }
@@ -92,7 +92,7 @@ export async function receiveSupportRequest(
     detail: { nombre: data.staff.name, minutos: data.minutes, motivo: data.reason },
   })
   return {
-    status: "hecho",
+    status: "done",
     message: "Pedido a la tienda: su Dueño o un Administrador decide si entras.",
   }
 }

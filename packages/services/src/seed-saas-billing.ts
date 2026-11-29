@@ -585,7 +585,7 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
         accountId: account.id,
         type: "soporte.entrar",
         payload: {
-          type: "soporte.entrar",
+          type: "support.enter",
           timestamp: ago(5).toISOString(),
           data: {
             account: "tienda-demo",
@@ -606,7 +606,7 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
         accountId: account.id,
         type: "equipo.quitar",
         payload: {
-          type: "equipo.quitar",
+          type: "team.remove",
           timestamp: ago(2).toISOString(),
           data: { account: "tienda-demo", userId: DEMO_ACTOR, reason: "Lo pidió por correo (ficticio)" },
         },

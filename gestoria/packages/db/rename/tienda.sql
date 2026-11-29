@@ -160,4 +160,11 @@ UPDATE "contract_state" SET "state" = jsonb_set("state", '{access,status}', to_j
   WHEN 'sin_suscripcion' THEN 'no_subscription' ELSE "state" -> 'access' ->> 'status' END), false)
 WHERE jsonb_typeof("state" -> 'access') = 'object' AND "state" -> 'access' ->> 'status' IS NOT NULL;--> statement-breakpoint
 
+-- ---------------------------------------------------------------- contract_request_receipt (lo que pide la administración)
+-- Los pedidos ya recibidos guardan su tipo y su respuesta; la app contesta lo mismo si llega repetido.
+UPDATE "contract_request_receipt" SET
+  "type" = CASE "type" WHEN 'cuenta.abrir' THEN 'account.open' WHEN 'soporte.entrar' THEN 'support.enter'
+    WHEN 'equipo.quitar' THEN 'team.remove' ELSE "type" END,
+  "status" = CASE "status" WHEN 'hecho' THEN 'done' WHEN 'fallo' THEN 'failed' ELSE "status" END;--> statement-breakpoint
+
 COMMIT;

@@ -3535,7 +3535,7 @@ export const contractRequestReceipt = pgTable("contract_request_receipt", {
   webhookId: text("webhook_id").primaryKey(),
   type: text("type").notNull(),
   storeId: uuid("store_id"),
-  status: text("status").$type<"hecho" | "fallo">().notNull(),
+  status: text("status").$type<"done" | "failed">().notNull(),
   message: text("message"),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
 })
