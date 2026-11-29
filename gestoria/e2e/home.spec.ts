@@ -223,7 +223,7 @@ test.describe("«Te toca» en Calzados Rosa", () => {
     made.push(camila.id)
     const form = new FormData()
     form.set("amountCents", String(camila.totalCents))
-    form.set("captura", new File([PNG], "captura.png", { type: "image/png" }))
+    form.set("captura", new File([PNG, crypto.randomUUID()], "captura.png", { type: "image/png" }))
     await store("POST", `/orders/${camila.id}/receipt`, undefined, form)
     // Martín no contestó: volvió sin entregar y sale otra vez hoy.
     const martin = (await order("Martín Vega", "+51 987 300 451", ids.efectivo)).order
