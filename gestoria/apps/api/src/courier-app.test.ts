@@ -373,7 +373,8 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       `${courierBase}/orders/${mine.b}/receipt`,
       { key: randomUUID(), methodId: ids.yape, amountCents: 20400 },
       "captura",
-      PNG,
+      // Otra imagen que la del voucher: la misma sería una captura repetida (pide otro sí).
+      Buffer.concat([PNG, Buffer.from("yape")]),
     )
     expect(yape.json).toEqual({ ok: true, already: false })
     // En «Te toca» de quien confirma: Kevin está en la puerta.

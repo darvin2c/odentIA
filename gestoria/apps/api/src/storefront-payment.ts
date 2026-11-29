@@ -55,6 +55,25 @@ export async function storefrontOrderUrl(tx: Db, storeId: string, orderId: strin
   return orderUrl(link.name, token)
 }
 
+/**
+ * La tienda y el pedido del enlace de su página, sin tomar el pedido; null si no existe, se cambió o
+ * es de prueba. Lo usa la captura que sube la clienta (`page-payments.ts`).
+ */
+export async function publicOrderRef(
+  db: Db,
+  link: string,
+  token: string,
+): Promise<{ storeId: string; orderId: string } | null> {
+  if (!/^[A-Za-z0-9_-]{22}$/.test(token)) return null
+  const [row] = await db.execute<{ store_id: string; order_id: string }>(sql`
+    select k.store_id, k.order_id from storefront_order_link k
+    join store_link l on l.store_id = k.store_id and l.current
+    join sale_order o on o.id = k.order_id and o.test = false
+    where l.name = ${link} and k.token_hash = ${hashOf(token)}
+  `)
+  return row ? { storeId: row.store_id, orderId: row.order_id } : null
+}
+
 async function findOrder(tx: Db, link: string, token: string) {
   if (!/^[A-Za-z0-9_-]{22}$/.test(token)) throw missing()
   const [row] = await tx.execute<{ store_id: string; order_id: string }>(sql`

@@ -6,7 +6,6 @@ import {
   customType,
   date,
   doublePrecision,
-  real,
   foreignKey,
   index,
   integer,
@@ -16,6 +15,7 @@ import {
   pgTable,
   pgView,
   primaryKey,
+  real,
   smallint,
   text,
   timestamp,
@@ -152,6 +152,12 @@ export const store = pgTable(
     legalName: text("legal_name"),
     fiscalAddress: text("fiscal_address"),
     /**
+     * «Doy factura» (lienzo de pasarelas, tablero 14; decisión 41): apagado al empezar. Solo con RUC
+     * y en un régimen que factura (RER, MYPE Tributario o General); en Nuevo RUS o sin RUC no se
+     * enciende, y si la tienda pasa a uno de ellos se apaga en el mismo cambio.
+     */
+    issuesInvoices: boolean("issues_invoices").notNull().default(false),
+    /**
      * Cómo encuentran a la tienda (opcional): el WhatsApp de ventas en E.164, el correo y el usuario
      * de cada red, sin «@» ni dirección web.
      */
@@ -211,6 +217,10 @@ export const store = pgTable(
     check(
       "store_tax_rus_check",
       sql`${table.taxRegime} is distinct from 'rus' or ${table.taxId} like '10%'`,
+    ),
+    check(
+      "store_issues_invoices_check",
+      sql`not ${table.issuesInvoices} or (${table.taxId} is not null and ${table.taxRegime} in ('rer', 'rmt', 'general'))`,
     ),
     check(
       "store_legal_check",
@@ -894,6 +904,13 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
 
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const
 export type PhotoType = (typeof PHOTO_TYPES)[number]
+
+/**
+ * Lo que puede ser la captura de un pago: una imagen, o el PDF que da el banco (lienzo de
+ * pasarelas, decisión 29). El PDF no se lee con el modelo: queda «no se pudo revisar».
+ */
+export const RECEIPT_TYPES = [...PHOTO_TYPES, "application/pdf"] as const
+export type ReceiptType = (typeof RECEIPT_TYPES)[number]
 /** Lo más que pesa una foto (la pantalla la achica antes de subirla) y cuántas lleva un producto. */
 export const MAX_PHOTO_BYTES = 1_500_000
 export const MAX_PRODUCT_PHOTOS = 8
@@ -2124,6 +2141,13 @@ export const saleOrder = pgTable(
     packedBy: text("packed_by"),
     cancelReason: text("cancel_reason"),
     /**
+     * Lo que la tienda se queda de lo pagado al anular (dinero; lienzo de pasarelas, tablero 16):
+     * solo el adelanto de un pedido al recibir que no se entregó porque no lo quiso o no pagó, según
+     * su regla (`store_on_delivery_policy.advance_on_failure`). Se fija al anular y no cambia. Lo
+     * demás de lo pagado falta devolverlo (`order_balance.over_cents`).
+     */
+    keptCents: integer("kept_cents").notNull().default(0),
+    /**
      * Salió de «Probar a Sofi» (B5): es un pedido de verdad para ver el recorrido, pero no mueve
      * el stock, no crea un link de pago real y no cuenta en Reportes ni en Argos.
      */
@@ -2162,6 +2186,10 @@ export const saleOrder = pgTable(
     check(
       "sale_order_cancel_check",
       sql`(${table.state} = 'cancelled') = (${table.cancelReason} is not null) and (${table.cancelReason} is null or char_length(btrim(${table.cancelReason})) between 3 and 300)`,
+    ),
+    check(
+      "sale_order_kept_check",
+      sql`${table.keptCents} >= 0 and (${table.keptCents} = 0 or ${table.state} = 'cancelled')`,
     ),
     check(
       "sale_order_tracking_check",
@@ -2379,7 +2407,7 @@ export const orderPayment = pgTable(
      * la carpeta de la clienta del pedido. `photo` es lo de antes, que el servidor muda solo al
      * arrancar y se borra en otra entrega.
      */
-    photoType: text("photo_type").$type<PhotoType>(),
+    photoType: text("photo_type").$type<ReceiptType>(),
     photo: bytea("photo"),
     photoKey: text("photo_key"),
     /**
@@ -2425,7 +2453,7 @@ export const orderPayment = pgTable(
     ),
     check(
       "order_payment_photo_check",
-      sql`(${table.photo} is null and ${table.photoKey} is null) = (${table.photoType} is null) and not (${table.photo} is not null and ${table.photoKey} is not null) and (${table.photoSha256} is null) = (${table.photoType} is null) and (${table.photoSha256} is null or octet_length(${table.photoSha256}) = 32) and (${table.photoType} is null or ${inList("photo_type", PHOTO_TYPES)}) and (${table.photo} is null or octet_length(${table.photo}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}) and (${table.photoKey} is null or ${table.photoKey} ~ '^[a-z0-9/-]{1,200}$')`,
+      sql`(${table.photo} is null and ${table.photoKey} is null) = (${table.photoType} is null) and not (${table.photo} is not null and ${table.photoKey} is not null) and (${table.photoSha256} is null) = (${table.photoType} is null) and (${table.photoSha256} is null or octet_length(${table.photoSha256}) = 32) and (${table.photoType} is null or ${inList("photo_type", RECEIPT_TYPES)}) and (${table.photo} is null or octet_length(${table.photo}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}) and (${table.photoKey} is null or ${table.photoKey} ~ '^[a-z0-9/-]{1,200}$')`,
     ),
     check(
       "order_payment_reviewed_check",
@@ -2723,6 +2751,11 @@ export const ORDER_EVENT_ACTIONS = [
   "charge_waived",
   // Imágenes (mesa del 27 nov): «Corregir lo anotado» en un pago por confirmar.
   "payment_corrected",
+  // Las reglas de los pagos (lienzo de pasarelas, tableros 15 y 14): la captura que nadie revisó en
+  // 30 minutos (gestorIA lo recuerda a quien confirma pagos) y la factura de la clienta (pedida,
+  // corregida o emitida, `detail.step`).
+  "proof_waiting",
+  "invoice",
 ] as const
 export type OrderEventAction = (typeof ORDER_EVENT_ACTIONS)[number]
 
@@ -2782,9 +2815,14 @@ export const paymentAttempt = pgTable(
       columns: [table.storeId, table.orderId],
       foreignColumns: [saleOrder.storeId, saleOrder.id],
     }),
-    uniqueIndex("payment_attempt_active_uidx").on(table.orderId)
+    uniqueIndex("payment_attempt_active_uidx")
+      .on(table.orderId)
       .where(sql`status in ('open', 'unknown')`),
-    uniqueIndex("payment_attempt_provider_uidx").on(table.storeId, table.provider, table.providerRef),
+    uniqueIndex("payment_attempt_provider_uidx").on(
+      table.storeId,
+      table.provider,
+      table.providerRef,
+    ),
     check("payment_attempt_amount_check", sql`amount_cents > 0 and currency ~ '^[A-Z]{3}$'`),
     check("payment_attempt_status_check", inList("status", PAYMENT_ATTEMPT_STATUSES)),
   ],
@@ -4195,9 +4233,7 @@ export const pushNotice = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id").notNull(),
-    kind: text("kind")
-      .notNull()
-      .$type<"assigned" | "changed" | "removed" | "joined" | "added">(),
+    kind: text("kind").notNull().$type<"assigned" | "changed" | "removed" | "joined" | "added">(),
     /** El repartidor a quien toca (`store_courier.id`). */
     courierId: uuid("courier_id").notNull(),
     orderId: uuid("order_id"),
@@ -4880,9 +4916,20 @@ export const customerCredit = pgTable(
 /*  El pago contra entrega (lienzo de Pedidos, tablero 12; lienzo de Despachos, tablero 7)      */
 /* ------------------------------------------------------------------------------------------- */
 
-/** Lo que la tienda pide adelantar con el link antes de que salga un pedido al recibir. */
-export const ON_DELIVERY_ADVANCES = ["none", "shipping", "half"] as const
+/**
+ * Lo que la tienda pide adelantar antes de que salga un pedido al recibir: nada, el envío, la mitad o
+ * un porcentaje (`advance_percent`; lienzo de pasarelas, decisión 31).
+ */
+export const ON_DELIVERY_ADVANCES = ["none", "shipping", "half", "percent"] as const
 export type OnDeliveryAdvance = (typeof ON_DELIVERY_ADVANCES)[number]
+
+/**
+ * Qué pasa con el adelanto si la clienta no recibe el pedido o no paga en la puerta y se anula
+ * (lienzo de pasarelas, tablero 16): cubrir el viaje (el cargo que dejó «No se entregó») y devolver
+ * el resto, que es lo que viene; quedárselo entero; o devolverlo todo.
+ */
+export const ADVANCE_ON_FAILURE = ["cover_trip", "keep", "refund_all"] as const
+export type AdvanceOnFailure = (typeof ADVANCE_ON_FAILURE)[number]
 
 /**
  * La política de pago al recibir de la tienda (decisión 4, Configuración › Cobros): si lo acepta,
@@ -4899,6 +4946,12 @@ export const storeOnDeliveryPolicy = pgTable(
     /** El monto máximo de un pedido al recibir; nulo: sin tope. */
     maxCents: integer("max_cents"),
     advance: text("advance").$type<OnDeliveryAdvance>().notNull().default("none"),
+    /** El porcentaje del total que adelanta (de 1 a 99), solo con `advance` «percent». */
+    advancePercent: smallint("advance_percent"),
+    advanceOnFailure: text("advance_on_failure")
+      .$type<AdvanceOnFailure>()
+      .notNull()
+      .default("cover_trip"),
     onlyReturning: boolean("only_returning").notNull().default(false),
     updatedBy: text("updated_by").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -4906,7 +4959,7 @@ export const storeOnDeliveryPolicy = pgTable(
   (table) => [
     check(
       "store_on_delivery_policy_check",
-      sql`(${table.maxCents} is null or ${table.maxCents} > 0) and ${inList("advance", ON_DELIVERY_ADVANCES)}`,
+      sql`(${table.maxCents} is null or ${table.maxCents} > 0) and ${inList("advance", ON_DELIVERY_ADVANCES)} and (${table.advance} = 'percent') = (${table.advancePercent} is not null) and (${table.advancePercent} is null or ${table.advancePercent} between 1 and 99) and ${inList("advance_on_failure", ADVANCE_ON_FAILURE)}`,
     ),
     foreignKey({
       name: "store_on_delivery_policy_store_id_fkey",
@@ -5468,5 +5521,62 @@ export const storefrontOrderLink = pgTable(
       foreignColumns: [saleOrder.storeId, saleOrder.id],
     }),
     check("storefront_order_link_token_hash_check", sql`token_hash ~ '^[0-9a-f]{64}$'`),
+  ],
+)
+
+/* ------------------------------------------------------------------------------------------- */
+/*  La factura de la clienta (lienzo de pasarelas, tablero 14; decisiones 38 a 41)              */
+/* ------------------------------------------------------------------------------------------- */
+
+export const ORDER_INVOICE_STATES = ["pending", "issued"] as const
+export type OrderInvoiceState = (typeof ORDER_INVOICE_STATES)[number]
+
+/**
+ * La factura que pidió la clienta para un pedido: sin fila, es boleta. Lleva sus cuatro datos (el
+ * RUC, cuyo dígito de control revisa la aplicación sin consultar a nadie; la razón social, la
+ * dirección fiscal y el correo). La tienda factura a mano en su sistema: queda «Falta facturar»
+ * (`pending`) hasta que una persona sube el PDF o dice que ya facturó (`issued`). El PDF va al
+ * bucket de las clientas (`orderInvoiceKey`). Para prellenar la próxima, se lee la última de la
+ * misma clienta en la misma tienda; nunca entre tiendas.
+ */
+export const orderInvoice = pgTable(
+  "order_invoice",
+  {
+    orderId: uuid("order_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    customerId: uuid("customer_id"),
+    taxId: text("tax_id").notNull(),
+    legalName: text("legal_name").notNull(),
+    taxAddress: text("tax_address").notNull(),
+    email: text("email").notNull(),
+    status: text("status").$type<OrderInvoiceState>().notNull().default("pending"),
+    pdfKey: text("pdf_key"),
+    issuedBy: text("issued_by"),
+    issuedAt: timestamp("issued_at", { withTimezone: true }),
+    requestedBy: text("requested_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "order_invoice_data_check",
+      sql`${table.taxId} ~ '^(10|15|17|20)[0-9]{9}$' and char_length(btrim(${table.legalName})) between 1 and 160 and char_length(btrim(${table.taxAddress})) between 1 and 250 and char_length(${table.email}) <= 254 and ${table.email} ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'`,
+    ),
+    check(
+      "order_invoice_status_check",
+      sql`${inList("status", ORDER_INVOICE_STATES)} and (${table.status} = 'issued') = (${table.issuedAt} is not null) and (${table.issuedAt} is null) = (${table.issuedBy} is null) and (${table.pdfKey} is null or (${table.status} = 'issued' and ${table.pdfKey} ~ '^[a-z0-9/-]{1,200}$'))`,
+    ),
+    foreignKey({
+      name: "order_invoice_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "order_invoice_customer_fkey",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }),
+    index("order_invoice_customer_idx").on(table.storeId, table.customerId, table.createdAt),
+    index("order_invoice_pending_idx").on(table.storeId).where(sql`status = 'pending'`),
   ],
 )

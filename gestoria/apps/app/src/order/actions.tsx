@@ -1,7 +1,7 @@
 import { Button, FieldGroup, Input, toast } from "@odentia/ui"
-import { LoadingState, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { LoadingState, RadioChips, useAppForm, useFormSurface } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy } from "lucide-react"
 import { z } from "zod"
 import { DeliveryStepForm, useDeliveryAction, usePaymentMethodsFor } from "../deliveries"
@@ -16,6 +16,8 @@ import { useStoreContext } from "../stores"
 import { ConfirmPayment } from "./confirm"
 import { PaysWith, WaiveCharge } from "./door"
 import { ActionButtons, ActionForm, type Destination, useInDrawer } from "./drawer"
+import { Invoice, InvoiceDrop, InvoiceRequest } from "./invoice"
+import { NOTICE_HELP, NOTICE_LABEL, NoticeField } from "./notice"
 import { CaseAction, RequestCase } from "./return-case"
 import { TopicPanel } from "./topic"
 
@@ -105,6 +107,12 @@ export function ActionPanel({
       )
     case "money_refund":
       return <RefundOrder order={order} />
+    case "invoice":
+      return <Invoice order={order} />
+    case "invoice_request":
+      return <InvoiceRequest order={order} />
+    case "invoice_drop":
+      return <InvoiceDrop order={order} />
     case "topic":
       return topicId ? (
         <TopicPanel topicId={topicId} />
@@ -243,44 +251,215 @@ const reasonSchema = z.object({
   reason: z.string().trim().min(3, "Escribe el motivo, con al menos 3 letras"),
 })
 
-/** «Anular…» con su motivo escrito. Lo que ya pasó con el dinero se dice antes. */
+/** Lo que dice `POST …/cancel/preview`: lo pagado, lo que se queda la tienda y lo que se devuelve. */
+interface CancelPreview {
+  paidCents: number
+  keptCents: number
+  ruleKeptCents: number
+  refundCents: number
+  rule: string | null
+  refundingCents: number
+  /** Lo que diría el aviso a la clienta. */
+  notice: string
+}
+
+/**
+ * «Anular…» con su motivo escrito. Con dinero pagado, dice lo que pasaría con él antes de confirmar
+ * (la vista previa del servidor, `…/cancel/preview`): lo que la tienda se queda por su regla del
+ * adelanto, lo que falta devolver y el aviso a la clienta. La pantalla no calcula nada.
+ */
 function Cancel({ order }: { order: OrderDetail }) {
+  const { store } = useStoreContext()
+  const cur = order.currency
   const drawer = useInDrawer()
   const action = useDeliveryAction(order.id, drawer.done)
+  // El medio con que se devuelve, el mismo que elige «Anotar la devolución».
+  const { methods, proposed, isPending: methodsPending } = usePaymentMethodsFor(order, "refund")
   const form = useAppForm({
-    defaultValues: { reason: "" },
-    validators: { onSubmit: reasonSchema },
+    defaultValues: {
+      reason: "",
+      refundAll: false,
+      how: "later" as "done" | "later",
+      methodId: "",
+      notify: true,
+    },
+    validators: {
+      onSubmit: reasonSchema.extend({
+        refundAll: z.boolean(),
+        how: z.enum(["done", "later"]),
+        methodId: z.string(),
+        notify: z.boolean(),
+      }),
+    },
     onSubmit: async ({ value }) => {
+      const plan = preview.data && !preview.isPlaceholderData ? preview.data : null
+      const paid = Boolean(plan && plan.paidCents > 0)
+      // Lo que la pasarela está devolviendo no se anota también a mano.
+      const owes = Boolean(plan && plan.refundCents > 0 && plan.refundingCents === 0)
       await action.mutateAsync({
         path: "cancel",
-        body: { reason: value.reason.trim() },
+        body: {
+          reason: value.reason.trim(),
+          ...(paid
+            ? {
+                refundAll: value.refundAll,
+                refund:
+                  owes && value.how === "done"
+                    ? { methodId: value.methodId || proposed?.id || null }
+                    : null,
+                notify: value.notify,
+              }
+            : {}),
+        },
         done: `Pedido ${order.number} anulado`,
       })
     },
   })
   const surface = useFormSurface(form)
+  const values = useStore(form.store, (s) => s.values)
+  const chosen = methods.find((x) => x.id === (values.methodId || proposed?.id))
+  const preview = useQuery({
+    queryKey: ["anular-vista", store.id, order.id, values.refundAll, values.how, chosen?.name],
+    queryFn: () =>
+      api<CancelPreview>(`/api/stores/${store.id}/orders/${order.id}/cancel/preview`, {
+        method: "POST",
+        body: {
+          refundAll: values.refundAll,
+          methodName: values.how === "done" ? (chosen?.name ?? null) : null,
+        },
+      }),
+    enabled: order.moneyIn,
+    placeholderData: keepPreviousData,
+  })
+  const plan = preview.data
+  const settled = Boolean(plan) && !preview.isPlaceholderData
+  const m = (cents: number) => money(cents, cur)
   return (
     <ActionForm
       {...surface}
+      isLoading={order.moneyIn && preview.isPending}
+      submitDisabled={order.moneyIn && !settled}
       title={`Anular el pedido ${order.number}`}
       description={
         order.moneyIn
-          ? "Ya pagó: el stock vuelve, pero la devolución del dinero la haces tú, fuera de gestorIA."
+          ? "Ya pagó: el stock vuelve y lo separado se libera. gestorIA no mueve el dinero: lo devuelves tú desde tu app y aquí lo anotas."
           : "Lo que salió del stock vuelve con su movimiento, y lo separado se libera."
       }
       submitLabel="Anular el pedido"
     >
-      <form.AppField name="reason">
-        {(field) => (
-          <field.TextareaField
-            label="Motivo"
-            maxLength={300}
-            rows={3}
-            placeholder="Por ejemplo: se arrepintió, no había su talla"
-            description="Queda escrito en el pedido, con tu nombre."
-          />
-        )}
-      </form.AppField>
+      <FieldGroup>
+        <form.AppField name="reason">
+          {(field) => (
+            <field.TextareaField
+              label="Motivo"
+              maxLength={300}
+              rows={3}
+              placeholder="Por ejemplo: se arrepintió, no había su talla"
+              description="Queda escrito en el pedido, con tu nombre."
+            />
+          )}
+        </form.AppField>
+        {preview.isError ? (
+          <p role="alert" className="text-sm text-danger">
+            No se pudo ver qué pasa con el dinero que pagó. Cierra y vuelve a abrir el pedido.
+          </p>
+        ) : null}
+        {plan && plan.paidCents > 0 ? (
+          <>
+            <dl className="flex flex-col divide-y rounded-xl border text-sm">
+              <div className="flex justify-between gap-4 px-3 py-2">
+                <dt className="text-muted-foreground">Pagó</dt>
+                <dd className="font-semibold tabular-nums">{m(plan.paidCents)}</dd>
+              </div>
+              {plan.keptCents > 0 ? (
+                <div className="flex justify-between gap-4 px-3 py-2">
+                  <dt className="text-muted-foreground">Por tu regla del adelanto te quedas</dt>
+                  <dd className="font-semibold tabular-nums">{m(plan.keptCents)}</dd>
+                </div>
+              ) : null}
+              {plan.refundCents > 0 ? (
+                <div className="flex justify-between gap-4 px-3 py-2">
+                  <dt className="text-muted-foreground">
+                    {values.how === "done" && plan.refundingCents === 0
+                      ? "Le devolviste"
+                      : "Falta devolver"}
+                  </dt>
+                  <dd className="font-semibold tabular-nums text-warning">{m(plan.refundCents)}</dd>
+                </div>
+              ) : null}
+            </dl>
+            {plan.ruleKeptCents > 0 ? (
+              <form.AppField name="refundAll">
+                {(field) => (
+                  <field.CheckboxField
+                    label="Devolverle todo esta vez"
+                    description={`Esta vez no te quedas los ${m(plan.ruleKeptCents)} de tu regla del adelanto.`}
+                  />
+                )}
+              </form.AppField>
+            ) : null}
+            {plan.refundCents > 0 && plan.refundingCents > 0 ? (
+              <p className="text-sm text-muted-foreground">
+                La pasarela está devolviendo {m(plan.refundingCents)}: no hace falta anotarlo a
+                mano.
+              </p>
+            ) : null}
+            {plan.refundCents > 0 && plan.refundingCents === 0 ? (
+              <>
+                <form.AppField name="how">
+                  {(field) => (
+                    <field.Group legend="El dinero de la clienta">
+                      {(control) => (
+                        <RadioChips
+                          aria-describedby={control.describedBy}
+                          invalid={control.invalid}
+                          onBlur={control.onBlur}
+                          value={field.state.value}
+                          onChange={(next) => field.handleChange(next as "done" | "later")}
+                          options={[
+                            { value: "done", label: "Ya se lo devolví" },
+                            { value: "later", label: "Se lo devuelvo después" },
+                          ]}
+                        />
+                      )}
+                    </field.Group>
+                  )}
+                </form.AppField>
+                {values.how === "done" ? (
+                  methods.length > 1 ? (
+                    <form.AppField name="methodId">
+                      {(field) => (
+                        <field.SelectField
+                          label="Con qué lo devolviste"
+                          placeholder={proposed?.name}
+                          disabled={methodsPending}
+                          options={methods.map((x) => ({ value: x.id, label: x.name }))}
+                        />
+                      )}
+                    </form.AppField>
+                  ) : null
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Queda en «Te toca» como «Anotar la devolución», hasta que lo devuelvas.
+                  </p>
+                )}
+              </>
+            ) : null}
+            <form.AppField name="notify">
+              {(field) => (
+                <NoticeField
+                  field={field}
+                  preview={{
+                    data: settled ? { text: plan.notice } : undefined,
+                    isPlaceholderData: preview.isPlaceholderData,
+                    isError: preview.isError,
+                  }}
+                />
+              )}
+            </form.AppField>
+          </>
+        ) : null}
+      </FieldGroup>
     </ActionForm>
   )
 }
@@ -381,7 +560,13 @@ function Receipt({ order }: { order: OrderDetail }) {
       data.set("operation", value.operation.trim())
       const methodId = value.methodId || methods[0]?.id || ""
       if (methodId) data.set("methodId", methodId)
-      if (value.file) data.set("proof", await shrinkPhoto(value.file), "proof")
+      // Una imagen se achica; un PDF va tal cual.
+      if (value.file)
+        data.set(
+          "proof",
+          value.file.type === "application/pdf" ? value.file : await shrinkPhoto(value.file),
+          "proof",
+        )
       const saved = await save.mutateAsync({
         path: "receipt",
         form: data,
@@ -444,11 +629,12 @@ function Receipt({ order }: { order: OrderDetail }) {
         <form.AppField name="file">
           {(field) => (
             <field.Control
-              label="Imagen de la captura (opcional)"
+              label="Imagen o PDF de la captura (opcional)"
               description="Queda guardada con el pedido para revisarla después."
             >
               {(control) => (
                 <ImageFileField
+                  pdf
                   control={control}
                   value={field.state.value}
                   onChange={field.handleChange}
@@ -472,7 +658,10 @@ function PaymentLink({ order }: { order: OrderDetail }) {
   const queryClient = useQueryClient()
   const link = useMutation({
     mutationFn: (rotate: boolean) =>
-      api<{ url: string }>(`/api/stores/${store.id}/orders/${order.id}/link${rotate ? "?rotate=1" : ""}`, { method: "POST" }),
+      api<{ url: string }>(
+        `/api/stores/${store.id}/orders/${order.id}/link${rotate ? "?rotate=1" : ""}`,
+        { method: "POST" },
+      ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["pedido", store.id, order.id] })
     },
@@ -512,13 +701,18 @@ function PaymentLink({ order }: { order: OrderDetail }) {
         ) : null}
         {url ? (
           <>
-          <Button type="button" variant="outline" disabled={link.isPending} onClick={() => link.mutate(true)}>
-            Cambiar el enlace
-          </Button>
-          <Button type="button" className="basis-40 grow-[2]" onClick={() => void copy(url)}>
-            <Copy aria-hidden />
-            Copiar el link
-          </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={link.isPending}
+              onClick={() => link.mutate(true)}
+            >
+              Cambiar el enlace
+            </Button>
+            <Button type="button" className="basis-40 grow-[2]" onClick={() => void copy(url)}>
+              <Copy aria-hidden />
+              Copiar el link
+            </Button>
           </>
         ) : (
           <Button
@@ -551,18 +745,20 @@ function RefundOrder({ order }: { order: OrderDetail }) {
   const cur = order.currency
   const drawer = useInDrawer()
   const over = order.balance.overCents
+  const cancelled = order.state === "cancelled"
   // Sin elegir, el del pedido o el primero: el mismo que se anota.
   const { methods, proposed: own, isPending } = usePaymentMethodsFor(order, "refund")
   const proposed = own?.id ?? ""
   const action = useDeliveryAction(order.id, drawer.done)
   const form = useAppForm({
-    defaultValues: { amount: moneyInput(over, cur), methodId: "" },
+    defaultValues: { amount: moneyInput(over, cur), methodId: "", notify: true },
     validators: {
       onSubmit: z.object({
         amount: z
           .string()
           .refine((text) => Boolean(readMoney(text, cur)), "Escribe cuánto devolviste"),
         methodId: z.string(),
+        notify: z.boolean(),
       }),
     },
     onSubmit: async ({ value }) => {
@@ -571,6 +767,7 @@ function RefundOrder({ order }: { order: OrderDetail }) {
         body: {
           amountCents: readMoney(value.amount, cur),
           methodId: value.methodId || proposed || null,
+          notify: value.notify,
         },
         done: "Devolución anotada",
       })
@@ -590,7 +787,12 @@ function RefundOrder({ order }: { order: OrderDetail }) {
       <FieldGroup>
         <form.AppField name="amount">
           {(field) => (
-            <field.Control label="Devolver" description={`Sobran ${money(over, cur)}.`}>
+            <field.Control
+              label="Devolver"
+              description={
+                cancelled ? `Falta devolver ${money(over, cur)}.` : `Sobran ${money(over, cur)}.`
+              }
+            >
               {(control) => (
                 <MoneyInput
                   control={control}
@@ -614,6 +816,9 @@ function RefundOrder({ order }: { order: OrderDetail }) {
             )}
           </form.AppField>
         ) : null}
+        <form.AppField name="notify">
+          {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
+        </form.AppField>
       </FieldGroup>
     </ActionForm>
   )

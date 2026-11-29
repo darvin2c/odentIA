@@ -28,8 +28,8 @@ import { NEGOTIATED_PRICE_MS } from "../pricing.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { holdUntil } from "../stock-holds.js"
 import { creditForOrderIn } from "../store-credit.js"
-import { conversationCartLinesIn } from "../storefront-cart.js"
 import { contactLinks, type StoreContact } from "../store-rules.js"
+import { conversationCartLinesIn } from "../storefront-cart.js"
 import { momentWords, storeClockIn } from "../time.js"
 import { type OpenBrief, openBriefIn } from "./assignment.js"
 import { answersForAgent } from "./knowledge.js"
@@ -827,9 +827,7 @@ export async function answer(
         // Lo que se responde ahora, antes de reordenar: de ahí sale si se lee en la web.
         const unanswered =
           round === 0
-            ? loaded.history.slice(
-                loaded.history.findLastIndex((m) => m.author !== "customer") + 1,
-              )
+            ? loaded.history.slice(loaded.history.findLastIndex((m) => m.author !== "customer") + 1)
             : fresh
         loaded.history = [...loaded.history.filter((m) => !fresh.includes(m)), ...fresh]
         answered = Math.max(...fresh.map((m) => m.seq))

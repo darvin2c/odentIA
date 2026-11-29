@@ -9,11 +9,12 @@
 
 import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import {
-  paymentAttempt,
   orderPayment,
+  paymentAttempt,
+  saleOrder,
   store,
-  storeMember,
   storeLink,
+  storeMember,
   storePaymentLink,
   storePaymentLinkAttempt,
   storePaymentMethod,
@@ -552,6 +553,8 @@ describe("anular, con motivo escrito", () => {
 })
 
 describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor controlado)", () => {
+  // Lo que se paga al recibir en las pruebas de antes separa su zapatilla hasta salir.
+  beforeAll(() => moreT38())
   let id = ""
   /** Conectar de punta a punta: empezar, «dar permiso» en Mercado Pago y volver con el código. */
   async function connect(mode: "test" | "live", who: Who = "rosa", code = "codigo-bueno") {
@@ -708,7 +711,9 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     )
     const before = mp.preferences.length
     const link = await call("lucia", "POST", `${base}/orders/${id}/link`)
-    expect(link.json.url).toMatch(/^https:\/\/calzadosrosa\.gestoria24\.com\/order\/[A-Za-z0-9_-]{22}$/)
+    expect(link.json.url).toMatch(
+      /^https:\/\/calzadosrosa\.gestoria24\.com\/order\/[A-Za-z0-9_-]{22}$/,
+    )
     const path = publicPath(link.json.url)
     const summary = await app.request(SERVER + path)
     expect(summary.status).toBe(200)
@@ -718,10 +723,16 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     // Cómo llega sin la dirección: el método, la zona y el día; nunca el teléfono.
     expect(Object.keys(shown.delivery as Json).sort()).toEqual(["name", "on", "zone"])
     expect(JSON.stringify(shown)).not.toMatch(/9\d{8}/)
-    expect((await app.request(SERVER + path.replace("calzadosrosa", "otratienda"))).status).toBe(404)
+    expect((await app.request(SERVER + path.replace("calzadosrosa", "otratienda"))).status).toBe(
+      404,
+    )
     expect(mp.preferences).toHaveLength(before)
-    expect((await app.request(SERVER + path + "/payment-attempts", { method: "POST" })).status).toBe(200)
-    expect((await app.request(SERVER + path + "/payment-attempts", { method: "POST" })).status).toBe(200)
+    expect(
+      (await app.request(SERVER + path + "/payment-attempts", { method: "POST" })).status,
+    ).toBe(200)
+    expect(
+      (await app.request(SERVER + path + "/payment-attempts", { method: "POST" })).status,
+    ).toBe(200)
     expect(mp.preferences).toHaveLength(before + 1)
     expect(mp.preferences.at(-1)).toMatchObject({
       external_reference: expect.stringMatching(/^attempt:/),
@@ -914,8 +925,16 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     const id = (await call("lucia", "POST", `${base}/orders`, order({ paymentMethodId: ids.link })))
       .json.order.id
     const shared = await call("lucia", "POST", `${base}/orders/${id}/link`)
-    expect((await call("lucia", "GET", `${base}/orders/${id}`)).json.order.linkUrl).toBe(shared.json.url)
-    expect((await app.request(SERVER + publicPath(shared.json.url) + "/payment-attempts", { method: "POST" })).status).toBe(200)
+    expect((await call("lucia", "GET", `${base}/orders/${id}`)).json.order.linkUrl).toBe(
+      shared.json.url,
+    )
+    expect(
+      (
+        await app.request(SERVER + publicPath(shared.json.url) + "/payment-attempts", {
+          method: "POST",
+        })
+      ).status,
+    ).toBe(200)
     expect((await call("rosa", "GET", `${base}/payment-link`)).json.openLinks).toBeGreaterThan(0)
     expect((await call("lucia", "DELETE", `${base}/payment-link`)).status).toBe(403)
     expect((await call("rosa", "DELETE", `${base}/payment-link`)).status).toBe(204)
@@ -1038,7 +1057,13 @@ describe("el link de pago con las claves de la tienda (su Access Token, con un p
     const id = (await call("lucia", "POST", `${base}/orders`, order({ paymentMethodId: ids.link })))
       .json.order.id
     const link = await call("lucia", "POST", `${base}/orders/${id}/link`)
-    expect((await app.request(SERVER + publicPath(link.json.url) + "/payment-attempts", { method: "POST" })).status).toBe(200)
+    expect(
+      (
+        await app.request(SERVER + publicPath(link.json.url) + "/payment-attempts", {
+          method: "POST",
+        })
+      ).status,
+    ).toBe(200)
     // El aviso va en cada link: la tienda no configura nada en su panel.
     expect(mp.preferences.at(-1)).toMatchObject({
       notification_url: `${SERVER}/webhooks/payment-link/${storeId}`,
@@ -1085,8 +1110,10 @@ describe("el link de pago con las claves de la tienda (su Access Token, con un p
     const id = (await call("lucia", "POST", `${base}/orders`, order({ paymentMethodId: ids.link })))
       .json.order.id
     const link = await call("lucia", "POST", `${base}/orders/${id}/link`)
-    const attempt = await app.request(SERVER + publicPath(link.json.url) + "/payment-attempts", { method: "POST" })
-    expect((await attempt.json() as Json).error.code).toBe("LINK_REVOKED")
+    const attempt = await app.request(SERVER + publicPath(link.json.url) + "/payment-attempts", {
+      method: "POST",
+    })
+    expect(((await attempt.json()) as Json).error.code).toBe("LINK_REVOKED")
     expect((await status()).connection.state).toBe("sin_permiso")
     mp.revokedTokens.delete(KEYS_REAL)
     expect((await keys("rosa", "live", KEYS_REAL)).status).toBe(200)
@@ -1132,21 +1159,26 @@ describe("el link de pago con las claves de la tienda (su Access Token, con un p
 
 describe("si al pagar no alcanza el stock", () => {
   it("el pago se confirma igual y no sale hasta que entre stock", async () => {
-    // Dos pedidos por la única talla 39; el primero se paga y sale.
-    const first = (
-      await call(
-        "lucia",
-        "POST",
-        `${base}/orders`,
-        order({ lines: [{ variantId: ids.t39, quantity: 1 }], paymentMethodId: ids.efectivo }),
-      )
-    ).json.order.id
+    // Dos pedidos por la única talla 39. El segundo se anota antes y lo separado le vence (sigue
+    // por pagar); el primero se paga al recibir, separa la 39 y sale.
     const second = (
       await call(
         "lucia",
         "POST",
         `${base}/orders`,
         order({ lines: [{ variantId: ids.t39, quantity: 1 }] }),
+      )
+    ).json.order.id
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ heldUntil: new Date(Date.now() - 60_000) })
+      .where(eq(saleOrder.id, second))
+    const first = (
+      await call(
+        "lucia",
+        "POST",
+        `${base}/orders`,
+        order({ lines: [{ variantId: ids.t39, quantity: 1 }], paymentMethodId: ids.efectivo }),
       )
     ).json.order.id
     await call("lucia", "POST", `${base}/orders/${first}/shipped`, {})
@@ -1572,6 +1604,8 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
   })
 
   it("antes de pagar, cambiar no mueve el stock", async () => {
+    // La 37 nueva tiene que estar libre: las pruebas de antes separaron las suyas.
+    await restock(2)
     const created = (await call("lucia", "POST", `${base}/orders`, andrea())).json.order.id
     const before = [await stock(v.t37), await stock(v.t38)]
     const saved = await change(created, { lines: [{ variantId: v.t37, quantity: 2 }] })

@@ -5,7 +5,6 @@ import {
   conversationMessage,
   type Db,
   type DeliveryZone,
-  MAX_PHOTO_BYTES,
   ORDER_CHANNELS,
   ORDER_STATES,
   type OrderEventAction,
@@ -14,16 +13,17 @@ import {
   orderEvent,
   orderPayment,
   orderRefund,
-  paymentAttempt,
   type PaymentCollection,
   type PaymentTypeCode,
   type PhotoType,
+  paymentAttempt,
   product,
   productLink,
   productPhoto,
   productPromotion,
   productQuantityPrice,
   productVariant,
+  type ReceiptType,
   returnCase,
   saleOrder,
   saleOrderLine,
@@ -55,7 +55,7 @@ import type { Person } from "./account.js"
 import { agentName, isAgent, SOFI_ACTOR, STOREFRONT_ACTOR } from "./agent.js"
 import { paymentOwnerOf } from "./attachments.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./balance.js"
-import { imageType, sellsWithoutStock, wholesaleOf } from "./catalog.js"
+import { sellsWithoutStock, wholesaleOf } from "./catalog.js"
 import {
   addTripChargeIn,
   chargesOfIn,
@@ -78,17 +78,22 @@ import {
 import { conversationCustomerIn, customerForOrderIn, shownCustomerId } from "./customers.js"
 import { dayWords, deliveryPriceOf, freeFromOf } from "./delivery.js"
 import { trackingURL } from "./delivery-status.js"
+import { recordRefundIn } from "./exchanges.js"
 import { type Storage, sha256Of, storedBytes } from "./files.js"
 import { orderToDoIn, type ToDoItem, toDoIn } from "./home.js"
+import { invoiceViewIn, issuesInvoicesIn } from "./invoices.js"
 import { paymentReceiptKey } from "./keys.js"
 import { MediaOff } from "./media.js"
 import { formatMoney } from "./money.js"
 import {
   changeOf,
+  DEFAULT_ON_DELIVERY,
   doorCentsOf,
+  keptOnCancelOf,
   type OnDeliveryCheck,
   onDeliveryBlocks,
   onDeliveryCheckIn,
+  onDeliveryPolicyIn,
 } from "./on-delivery.js"
 import {
   backOf,
@@ -115,6 +120,7 @@ import {
   viewSql,
   whoOf,
 } from "./order-steps.js"
+import { receiptFileOf } from "./page-payments.js"
 import {
   chargesOrders,
   linkStateIn,
@@ -147,7 +153,7 @@ import { openSecret } from "./secrets.js"
 import { campaignTitleIn } from "./sofi/assignment.js"
 import { orderCampaignIn } from "./sofi/campaigns-money.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
-import { availableOf, HOLD_MS, heldIn, holdHoursIn, holdUntil } from "./stock-holds.js"
+import { availableOf, HOLD_MS, heldIn, holdHoursIn, holdsSql, holdUntil } from "./stock-holds.js"
 import { creditForOrderIn } from "./store-credit.js"
 import { orderTaxOf } from "./store-rules.js"
 import { existingOrderUrl, hasStoreLinkIn, storefrontOrderUrl } from "./storefront-payment.js"
@@ -342,6 +348,11 @@ export const reviewInput = z.discriminatedUnion("decision", [
      * anotado. Se confirma eso; lo que falta queda en el saldo y Sofi se lo cobra a la clienta.
      */
     receivedCents: cents.min(1, "Escribe cuánto llegó").nullish(),
+    /**
+     * La captura ya se usó en otro pedido (la misma imagen o el mismo número de operación): se
+     * confirma solo con este segundo sí (lienzo de pasarelas, decisión 30).
+     */
+    confirmRepeated: z.boolean().optional(),
     notify,
   }),
   z.object({ decision: z.literal("mismatch"), reason, notify }),
@@ -390,7 +401,26 @@ export const deliverInput = z.object({
     .default([]),
 })
 
-export const cancelInput = z.object({ reason })
+/**
+ * Anular, con su motivo escrito. Con lo pagado (dinero; lienzo de pasarelas, tablero 16), gestorIA
+ * pregunta cómo se devuelve: `refund` con el medio con que la persona ya lo devolvió (Yape,
+ * transferencia o la pasarela, desde su panel), o nada si lo devuelve después («Te toca» se lo
+ * recuerda). `refundAll` devuelve también lo que la regla del adelanto deja a la tienda.
+ */
+export const cancelInput = z.object({
+  reason,
+  refundAll: z.boolean().default(false),
+  refund: z
+    .object({
+      methodId: z
+        .union([z.uuid("Elige con qué lo devolviste"), z.literal("")])
+        .nullish()
+        .transform((value) => value || null),
+    })
+    .nullish()
+    .transform((value) => value ?? null),
+  notify: z.boolean().default(true),
+})
 
 /**
  * «Cambiar» un pedido: sus productos (talla, color, cantidad, otro producto), su forma de entrega,
@@ -515,7 +545,15 @@ interface Priced {
   quote: Quote
   variants: Map<
     string,
-    { productId: string; productName: string; variantName: string; sku: string }
+    {
+      productId: string
+      productName: string
+      variantName: string
+      sku: string
+      /** Lo que se puede vender ahora: el stock menos lo separado (también por este pedido). */
+      stock: number
+      sellsWithoutStock: boolean
+    }
   >
   delivery: typeof storeDeliveryMethod.$inferSelect
   /** La zona del envío, si es por zona. */
@@ -839,6 +877,8 @@ async function priceOrder(
             productName: row.productName,
             variantName: row.variantName,
             sku: row.sku,
+            stock: row.stock,
+            sellsWithoutStock: row.sellsWithoutStock,
           },
         ]),
       ),
@@ -990,6 +1030,10 @@ type Notice =
   | "not_delivered"
   // El día de la entrega, lo que paga al recibir y su link para pagar antes; con su texto.
   | "before_delivery"
+  // Lo que la tienda devolvió de un pedido anulado o de lo que sobraba (un pago doble); con su texto.
+  | "refunded"
+  // La factura que la tienda subió para la clienta; con su texto.
+  | "invoice"
 
 /**
  * Un aviso al cliente. Queda en la historia del pedido con lo que diría; hoy no sale (B2 lo
@@ -1093,7 +1137,7 @@ export function noticeText(
     payment_mismatch: `No pudimos confirmar el pago de tu pedido ${n}. ¿Puedes revisarlo y enviarnos la captura otra vez?`,
     on_the_way: `Tu pedido ${n} va en camino${extra.agency ? ` por ${extra.agency}` : ""}.${extra.tracking ? ` Número de envío: ${extra.tracking}.` : ""}${extra.url ? ` Sigue tu entrega: ${extra.url}` : ""}`,
     delivered: `Tu pedido ${n} fue entregado. ¡Gracias por tu compra!`,
-    cancelled: `Tu pedido ${n} fue anulado. Si es un error, escríbenos.`,
+    cancelled: extra.text ?? `Tu pedido ${n} fue anulado. Si es un error, escríbenos.`,
     changed: extra.dueCents
       ? `Cambiamos tu pedido ${n}. Nuevo total: ${total}. Falta pagar ${formatMoney(extra.dueCents, currency)}.`
       : `Cambiamos tu pedido ${n}. Nuevo total: ${total}.`,
@@ -1107,6 +1151,8 @@ export function noticeText(
     rest: extra.url
       ? `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: lo pagas aquí: ${extra.url}`
       : `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: puedes pagarlo por ${extra.method ?? "el mismo medio"} y enviarnos la captura.`,
+    refunded: extra.text ?? "",
+    invoice: extra.text ?? `Ya emitimos la factura de tu pedido ${n}.`,
     rescheduled: `Tu pedido ${n} ahora sale el ${(extra.day ?? "día que acordamos").replace(/\.$/, "")}${extra.slot ? `, ${extra.slot}` : ""}. Si no te queda bien, escríbenos.`,
   }
   return text[kind]
@@ -1922,9 +1968,11 @@ export async function orderDetailIn(
       : []
   // El link vigente (dinero): sin vencer y con la pasarela todavía conectada y usable. Uno de una
   // cuenta que ya no está (o que venció o perdió el permiso) no se muestra como vigente.
-  const publicLink = linkConnected && linkKey ? await existingOrderUrl(tx, storeId, orderId, linkKey) : null
-  const liveLink = publicLink ?? (
-    order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now) && link?.usable
+  const publicLink =
+    linkConnected && linkKey ? await existingOrderUrl(tx, storeId, orderId, linkKey) : null
+  const liveLink =
+    publicLink ??
+    (order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now) && link?.usable
       ? order.linkUrl
       : null)
   // Cambios y devoluciones (tablero 17): de qué pedido sale este, los que salieron de este, lo que
@@ -2102,6 +2150,15 @@ export async function orderDetailIn(
     returnable,
     /** Lo que la tienda devolvió de lo que sobra («Devuelto · Plin − S/ 129»). */
     refunds,
+    /** Lo que la tienda se queda de lo pagado al anular (su regla del adelanto). */
+    keptCents: events.some(
+      (e) => e.action === "cancelled" && typeof e.detail.keptCents === "number",
+    )
+      ? order.keptCents
+      : 0,
+    /** La factura que pidió (entera, para copiarla) y si la tienda da factura; null: boleta. */
+    invoice: await invoiceViewIn(tx, order.id),
+    issuesInvoices: await issuesInvoicesIn(tx, storeId),
     /** Sus cambios y devoluciones con la política (o el caso del que salió este pedido). */
     cases: cases.map(({ exchange: _, ...c }) => c),
     /** Lo armó Sofi en la conversación. */
@@ -2296,7 +2353,13 @@ export async function originCampaignsIn(
   return out
 }
 
-export async function orderDetail(appDb: Db, person: Person, storeId: string, orderId: string, linkKey?: Buffer | null) {
+export async function orderDetail(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  linkKey?: Buffer | null,
+) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "sales.handle", (tx, seat) =>
     orderDetailIn(tx, storeId, orderId, seat, linkKey),
@@ -2429,6 +2492,14 @@ export async function trySale(tx: Db, order: OrderRow, actor: string): Promise<b
   }
 }
 
+/** Si el pedido separa ahora lo que lleva (la misma regla de `stock-holds.ts`). */
+async function holdsNowIn(tx: Db, order: Pick<OrderRow, "id">, now: Date): Promise<boolean> {
+  const [row] = await tx.execute<{ holds: boolean }>(
+    sql`select ${holdsSql("o", now)} as holds from sale_order o where o.id = ${order.id}`,
+  )
+  return Boolean(row?.holds)
+}
+
 /** Al salir (o entregar sin salir), el stock tiene que alcanzar: lo que no hay no sale. */
 async function mustSale(tx: Db, order: OrderRow, actor: string) {
   if (order.test) return
@@ -2526,16 +2597,8 @@ export async function addReceipt(
   photo: Uint8Array | null,
   run: StoreRun = teamRun(appDb, person, storeId, "sales.handle"),
 ) {
-  let receipt: ReceiptPhoto | null = null
-  if (photo) {
-    if (photo.length > MAX_PHOTO_BYTES)
-      throw new StoreError(400, "PHOTO_TOO_LARGE", "La captura pesa demasiado. Prueba con otra.")
-    const type = imageType(photo)
-    if (!type) throw new StoreError(400, "PHOTO_TYPE", "Sube la captura en JPG, PNG o WebP")
-    // La captura va al bucket de las clientas (ADR 0246): sin él no se sube y la app lo dice.
-    if (!files) throw new MediaOff()
-    receipt = { files, bytes: photo, type }
-  }
+  // Una foto o el PDF del banco (lienzo de pasarelas, decisión 29), revisada como la de la página.
+  const receipt: ReceiptPhoto | null = photo ? receiptFileOf(files, photo) : null
   return run(async (tx) => {
     await addReceiptIn(tx, storeId, person.userId, orderId, input, receipt)
     return orderDetailIn(tx, storeId, orderId)
@@ -2543,7 +2606,7 @@ export async function addReceipt(
 }
 
 /** La imagen de un pago y el bucket de las clientas donde se guarda. */
-export type ReceiptPhoto = { files: Storage; bytes: Uint8Array; type: PhotoType }
+export type ReceiptPhoto = { files: Storage; bytes: Uint8Array; type: ReceiptType }
 
 /**
  * Guarda la imagen de un pago en el bucket de las clientas, en la carpeta de la clienta del
@@ -2692,6 +2755,15 @@ async function reviewPaymentIn(
   if (input.decision === "confirm") {
     // Si se confirma con un aviso de la captura a la vista, queda la constancia en la historia.
     const seen = (await receiptChecksIn(tx, storeId, orderId)).get(paymentId)
+    // Una captura repetida pide una segunda confirmación, diciendo en qué pedido se usó.
+    if (seen?.repeated.length && !input.confirmRepeated) {
+      const where = seen.repeated.map((r) => r.number).join(", ")
+      throw new StoreError(
+        409,
+        "REPEATED_RECEIPT",
+        `Esta captura ya se usó en el pedido ${where}. Confírmalo solo si el pago está en tu cuenta.`,
+      )
+    }
     const warned = [
       ...(seen?.check?.state === "read" ? seen.check.differences : []),
       ...(seen?.check?.state === "unreadable" ? ["unreadable"] : []),
@@ -2949,7 +3021,13 @@ export async function noticePreview(
             orderId,
             input.paymentId,
             input.type === "confirm"
-              ? { decision: "confirm", receivedCents: input.receivedCents ?? null, notify: true }
+              ? {
+                  decision: "confirm",
+                  receivedCents: input.receivedCents ?? null,
+                  // La vista previa dice el aviso; el segundo sí de una repetida se pide al guardar.
+                  confirmRepeated: true,
+                  notify: true,
+                }
               : { decision: "mismatch", reason: "Vista previa", notify: true },
           ),
         )
@@ -3162,6 +3240,21 @@ export async function markShipped(
     notForTest(order)
     if (order.state !== "to_ship") throw stateError(order)
     const shipping = shippingOf(order, input)
+    // Por agencia no se cobra al recibir (lienzo de pasarelas, decisión 32): sin el total pagado y
+    // confirmado no sale. Nada se entrega sin el total pagado.
+    if (order.deliveryType === "ParcelService") {
+      const balance = await balanceIn(tx, order)
+      if (!balance.paid) {
+        const { currency } = await storeRow(tx, storeId)
+        throw new StoreError(
+          409,
+          "NOT_PAID",
+          balance.dueCents > 0
+            ? `Por agencia no se envía sin el total pagado: falta ${formatMoney(balance.dueCents, currency)}.`
+            : "Por agencia no se envía sin el total pagado: confirma antes el pago que espera.",
+        )
+      }
+    }
     await mustSale(tx, order, person.userId)
     await setState(tx, order, "on_the_way", shipping)
     const { currency } = await storeRow(tx, storeId)
@@ -3624,13 +3717,29 @@ export async function changeOrderIn(
   )
     changes.push("el precio acordado vale 24 horas más")
   if (changes.length === 0) throw new StoreError(409, "NO_CHANGE", "No cambiaste nada del pedido")
-  // Otro precio acordado, en uno por pagar: lo separado se renueva como al anotarlo (las horas de
-  // la tienda, sin pasar del precio) y nunca se acorta.
-  const renewed =
-    q.negotiated && order.state === "to_pay" && order.heldUntil
-      ? holdUntil(now, await holdHoursIn(tx, storeId), negotiatedUntil(now))
-      : null
-  const heldUntil = renewed && order.heldUntil && renewed > order.heldUntil ? renewed : null
+  // Lo separado no se alarga al cambiar (lienzo de pasarelas, decisión 26): el reloj sigue el de
+  // cuando se anotó, aunque el precio acordado se renueve. Y lo nuevo tiene que estar libre: si no
+  // hay la talla o el color nuevo (lo separado por otros pedidos no cuenta como libre), no se cambia.
+  const holding = !order.test && (await holdsNowIn(tx, order, now))
+  if (holding) {
+    const mine = new Map<string, number>()
+    for (const line of before)
+      mine.set(line.variantId, (mine.get(line.variantId) ?? 0) + line.quantity)
+    for (const line of input.lines) {
+      const v = variants.get(line.variantId)!
+      if (v.sellsWithoutStock) continue
+      const free = v.stock + (mine.get(line.variantId) ?? 0)
+      if (line.quantity > free)
+        throw new StoreError(
+          409,
+          "NOT_ENOUGH_STOCK",
+          free === 0
+            ? `No hay ${v.productName} ${v.variantName}: el pedido sigue como estaba.`
+            : `De ${v.productName} ${v.variantName} quedan ${free} libres: el pedido sigue como estaba.`,
+          { [`lines.${input.lines.indexOf(line)}.quantity`]: `Quedan ${free} libres` },
+        )
+    }
+  }
   // Al recibir y por pagar: lo que adelanta sale otra vez de la regla con el total nuevo. Si ya no
   // pide nada, sale como cualquiera que se paga al recibir.
   const advanceCents =
@@ -3638,13 +3747,11 @@ export async function changeOrderIn(
       ? onDelivery.advanceCents
       : order.advanceCents
   const noAdvance = order.advanceCents > 0 && advanceCents === 0
-  // El link vigente era por el total (o el adelanto) de antes, o vencía antes que lo separado: ya no
-  // vale y se crea otro (el link, lo separado y el precio vencen juntos).
+  // El link vigente era por el total (o el adelanto) de antes: ya no vale y se crea otro. Lo separado
+  // no cambia, y el link sigue venciendo con él.
   const linkGone =
     order.linkUrl !== null &&
-    (totalCents !== order.totalCents ||
-      advanceCents !== order.advanceCents ||
-      (heldUntil !== null && (order.linkExpiresAt === null || order.linkExpiresAt < heldUntil)))
+    (totalCents !== order.totalCents || advanceCents !== order.advanceCents)
   await tx
     .update(saleOrder)
     .set({
@@ -3669,7 +3776,6 @@ export async function changeOrderIn(
       priceExpiresAt: q.negotiated ? negotiatedUntil(now) : null,
       deliverOn: input.deliverOn,
       ...(linkGone ? { linkUrl: null, linkRef: null, linkExpiresAt: null, linkCents: null } : {}),
-      ...(heldUntil ? { heldUntil } : {}),
       ...(advanceCents !== order.advanceCents ? { advanceCents } : {}),
       ...(noAdvance ? { state: "to_ship" as const, heldUntil: null } : {}),
       ...unpackOf(order).set,
@@ -4371,20 +4477,122 @@ export async function noteSentByYou(
 }
 
 /**
+ * Lo que pasa con lo pagado si se anula ahora (dinero; lienzo de pasarelas, tablero 16): lo pagado
+ * que queda (confirmado menos devuelto y en curso), lo que la tienda se queda por la regla del
+ * adelanto (`keptOnCancelOf`: solo si volvió porque no lo quiso o no pagó) y lo que falta devolver.
+ * La misma cuenta para lo que muestra «Anular» antes de confirmar y para lo que se guarda.
+ */
+export async function cancelPlanIn(tx: Db, order: OrderRow, refundAll = false) {
+  const balance = await balanceIn(tx, order)
+  const paidCents = Math.max(
+    0,
+    balance.confirmedCents - balance.refundedCents - balance.refundingCents,
+  )
+  const failed =
+    order.paymentCollection === "on_delivery" &&
+    order.advanceCents > 0 &&
+    backOf(order.state, await tripEventsIn(tx, order.id)) !== null
+  const { policy } = failed
+    ? await onDeliveryPolicyIn(tx, order.storeId)
+    : { policy: DEFAULT_ON_DELIVERY }
+  const tripCents = failed
+    ? (await chargesOfIn(tx, order.id))
+        .filter((charge) => !charge.waived)
+        .reduce((sum, charge) => sum + charge.amountCents, 0)
+    : 0
+  const args = {
+    rule: policy.advanceOnFailure,
+    failed,
+    paidCents,
+    advanceCents: order.advanceCents,
+    tripCents,
+  }
+  const keptCents = keptOnCancelOf({ ...args, refundAll })
+  return {
+    paidCents,
+    /** Lo que se queda la tienda por su regla (0 con «Devolverle todo»). */
+    keptCents,
+    /** Lo que se quedaría por la regla, aunque esta vez se devuelva todo: para ofrecerlo. */
+    ruleKeptCents: keptOnCancelOf(args),
+    refundCents: paidCents - keptCents,
+    rule: failed ? policy.advanceOnFailure : null,
+    /** Lo que la pasarela está devolviendo: no se anota también a mano. */
+    refundingCents: balance.refundingCents,
+  }
+}
+
+/** Lo que agrega el aviso a la clienta sobre lo devuelto al anular (o lo que se le devolverá). */
+function cancelRefundText(
+  plan: { keptCents: number; refundCents: number },
+  refunded: { methodName: string } | null,
+  currency: string,
+): string {
+  const money = (cents: number) => formatMoney(cents, currency)
+  const kept =
+    plan.keptCents > 0
+      ? ` De tu adelanto, la tienda se queda ${money(plan.keptCents)} según sus condiciones de entrega.`
+      : ""
+  if (plan.refundCents <= 0) return kept
+  return refunded
+    ? ` Te devolvimos ${money(plan.refundCents)} por ${refunded.methodName}.${kept}`
+    : ` Te devolveremos ${money(plan.refundCents)}; te avisamos cuando salga.${kept}`
+}
+
+export const cancelPreviewInput = z.object({
+  refundAll: z.boolean().default(false),
+  /** El medio con que lo devolvería ahora, para el texto del aviso. */
+  methodName: z.string().trim().max(80).nullish(),
+})
+
+/** «Anular»: lo que pasaría con lo pagado, antes de confirmar (`cancelPlanIn`). */
+export async function cancelPreview(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  input: { refundAll?: boolean; methodName?: string | null },
+) {
+  uuidOr404(orderId)
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
+    const order = await lockOrder(tx, storeId, orderId)
+    const plan = await cancelPlanIn(tx, order, input.refundAll ?? false)
+    const { currency } = await storeRow(tx, storeId)
+    const base = noticeText(order, currency, "cancelled")
+    return {
+      ...plan,
+      /** Lo que diría el aviso a la clienta: devuelto ya con ese medio, o que se le devolverá. */
+      notice:
+        plan.paidCents > 0
+          ? base +
+            cancelRefundText(
+              plan,
+              input.methodName ? { methodName: input.methodName } : null,
+              currency,
+            )
+          : base,
+    }
+  })
+}
+
+/**
  * Anular, con motivo escrito: el stock que salió vuelve con su movimiento. Un pedido pagado lo
  * anula quien puede confirmar pagos; uno entregado ya no se anula (los cambios y devoluciones
- * los ve una persona, fuera de B4).
+ * los ve una persona, fuera de B4). Con lo pagado, se anota cómo se devolvió, o que falta.
  */
 export async function cancelOrder(
   appDb: Db,
   person: Person,
   storeId: string,
   orderId: string,
-  input: z.infer<typeof cancelInput>,
+  input: z.input<typeof cancelInput>,
 ) {
+  const parsed = cancelInput.parse(input)
   return inStore(appDb, person, storeId, "sales.handle", async (tx, role) => {
-    await cancelOrderIn(tx, storeId, person.userId, orderId, input.reason, {
+    await cancelOrderIn(tx, storeId, person.userId, orderId, parsed.reason, {
       mayCancelPaid: can(role, "payments.confirm"),
+      refundAll: parsed.refundAll,
+      refund: parsed.refund,
+      notify: parsed.notify,
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -4401,17 +4609,27 @@ export async function cancelOrderIn(
   orderId: string,
   reason: string,
   /** `auto`: lo anula gestorIA sola (lo separado venció sin pago), y su historia lo dice. */
-  options: { mayCancelPaid: boolean; notify?: boolean; auto?: boolean },
+  options: {
+    mayCancelPaid: boolean
+    notify?: boolean
+    auto?: boolean
+    refundAll?: boolean
+    /** Ya lo devolvió, con este medio de la tienda (null: el del pedido). */
+    refund?: { methodId: string | null } | null
+  },
 ) {
   const order = await lockOrder(tx, storeId, orderId)
   if (order.state === "delivered" || order.state === "cancelled") throw stateError(order)
   const paid = await moneyReceived(tx, orderId)
-  // Lo devuelto ya salió de la caja: el pedido queda con su historia, sin anularse.
-  const [refunded] = await tx
-    .select({ id: orderRefund.id })
-    .from(orderRefund)
-    .where(and(eq(orderRefund.orderId, orderId), ne(orderRefund.status, "rejected")))
-    .limit(1)
+  // Lo devuelto de un cambio ya salió de la caja con su caso: el pedido del cambio queda con su
+  // historia, sin anularse.
+  const [refunded] = order.exchangeOfId
+    ? await tx
+        .select({ id: orderRefund.id })
+        .from(orderRefund)
+        .where(and(eq(orderRefund.orderId, orderId), ne(orderRefund.status, "rejected")))
+        .limit(1)
+    : []
   if (refunded)
     throw new StoreError(
       409,
@@ -4424,21 +4642,43 @@ export async function cancelOrderIn(
       "FORBIDDEN",
       "Un pedido que ya tiene un pago lo anula quien confirma pagos",
     )
+  const plan = await cancelPlanIn(tx, order, options.refundAll ?? false)
   if (order.exchangeOfId) await cancelCaseOfExchangeIn(tx, order, actorUserId, reason)
   // Una prueba nunca movió stock, y su número es de la numeración de prueba: «Pedido 0005» en el
   // kardex es el de una venta, que no se toca.
   const returned = order.test
     ? 0
     : await cancelSale(tx, storeId, actorUserId, stockReference(order))
-  await setState(tx, order, "cancelled", { cancelReason: reason })
+  await setState(tx, order, "cancelled", {
+    cancelReason: reason,
+    ...(plan.keptCents > 0 ? { keptCents: plan.keptCents } : {}),
+  })
   const { currency } = await storeRow(tx, storeId)
   await logEvent(tx, storeId, orderId, actorUserId, "cancelled", {
     reason: reason,
     ...(options.auto ? { auto: true } : {}),
     ...(paid ? { paid: true } : {}),
     ...(returned > 0 ? { returnedStock: returned } : {}),
+    ...(plan.keptCents > 0 ? { keptCents: plan.keptCents, keptRule: plan.rule } : {}),
+    ...(plan.refundCents > 0 ? { refundDueCents: plan.refundCents } : {}),
   })
-  if (options.notify ?? true) await notifyCustomer(tx, order, actorUserId, currency, "cancelled")
+  // Ya lo devolvió (desde su app o el panel de la pasarela): queda anotado con su medio. Lo que la
+  // pasarela está devolviendo no se anota también a mano.
+  const done =
+    options.refund && plan.refundCents > 0 && plan.refundingCents === 0 && !order.test
+      ? await recordRefundIn(tx, storeId, actorUserId, orderId, {
+          amountCents: plan.refundCents,
+          methodId: options.refund.methodId,
+        })
+      : null
+  if (options.notify ?? true)
+    await notifyCustomer(tx, order, actorUserId, currency, "cancelled", {
+      ...(plan.paidCents > 0
+        ? {
+            text: noticeText(order, currency, "cancelled") + cancelRefundText(plan, done, currency),
+          }
+        : {}),
+    })
 }
 
 /**
@@ -4626,7 +4866,10 @@ export async function createPaymentLinkWith(
         provider: link.row.provider,
         ...(rotate ? { rotated: true } : {}),
       })
-      await notifyCustomer(tx, order, actorUserId, currency, "link", { url, linkCents: amountCents })
+      await notifyCustomer(tx, order, actorUserId, currency, "link", {
+        url,
+        linkCents: amountCents,
+      })
       return { url }
     }
     // Sin web (la tienda no eligió su link en Tu marca): el link de Mercado Pago, como siempre.
@@ -4751,9 +4994,18 @@ export async function receiveLinkNotice(
   const id = fromPage ? reference.slice("attempt:".length) : reference
   if (!z.uuid().safeParse(id).success) return done
   return ownerDb.transaction(async (tx) => {
-    const [attempt] = fromPage ? await tx.select().from(paymentAttempt).where(and(
-      eq(paymentAttempt.storeId, storeId), eq(paymentAttempt.id, id), eq(paymentAttempt.provider, connection.provider),
-    )) : []
+    const [attempt] = fromPage
+      ? await tx
+          .select()
+          .from(paymentAttempt)
+          .where(
+            and(
+              eq(paymentAttempt.storeId, storeId),
+              eq(paymentAttempt.id, id),
+              eq(paymentAttempt.provider, connection.provider),
+            ),
+          )
+      : []
     if (fromPage && !attempt) return done
     const orderId = attempt?.orderId ?? id
     const [order] = await tx
@@ -4783,7 +5035,8 @@ export async function receiveLinkNotice(
     const waiting = order.state === "to_pay" || order.state === "to_confirm" || rest
     // Por pagar, el link es por su total o, al recibir con adelanto, por lo que adelanta.
     const matches =
-      (!attempt || (attempt.amountCents === payment.amountCents && attempt.currency === payment.currency)) &&
+      (!attempt ||
+        (attempt.amountCents === payment.amountCents && attempt.currency === payment.currency)) &&
       payment.currency === currency &&
       payment.amountCents === (rest ? order.linkCents : advanceDue(order))
     const note = !waiting
@@ -4795,8 +5048,11 @@ export async function receiveLinkNotice(
     const now = new Date()
     const db = tx as unknown as Db
     const method = await methodFor(db, storeId, order, "link")
-    if (attempt) await tx.update(paymentAttempt).set({ status: "paid", updatedAt: now })
-      .where(eq(paymentAttempt.id, attempt.id))
+    if (attempt)
+      await tx
+        .update(paymentAttempt)
+        .set({ status: "paid", updatedAt: now })
+        .where(eq(paymentAttempt.id, attempt.id))
     if (waiting && matches) {
       await tx.insert(orderPayment).values({
         storeId,

@@ -1,6 +1,7 @@
 // Solo la lectura del teléfono: la web pública no carga el resto de las piezas comunes.
-import { internationalText } from "@odentia/ui-patterns/src/phone/phone.ts"
+
 import { cn } from "@odentia/ui/lib/utils"
+import { internationalText } from "@odentia/ui-patterns/src/phone/phone.ts"
 import { Clock, Play, ShoppingBag, Truck } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { money } from "../lib/store"
@@ -622,7 +623,9 @@ export function ProductWeb(props: ProductPageProps) {
       .slice(0, 1)
       .map((p) => ({ id: p.id, thumb: p.thumbnail, big: p.storefront, video: false })),
     ...videos.slice(0, 1).map((v) => ({ id: v.id, thumb: v.poster, big: v.video, video: true })),
-    ...photos.slice(1).map((p) => ({ id: p.id, thumb: p.thumbnail, big: p.storefront, video: false })),
+    ...photos
+      .slice(1)
+      .map((p) => ({ id: p.id, thumb: p.thumbnail, big: p.storefront, video: false })),
   ]
   const [selected, setSelected] = useState(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: al cambiar de color vuelve a la primera

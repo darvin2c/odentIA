@@ -420,15 +420,27 @@ function Returns({ order }: { order: OrderDetail }) {
  * Si se puede anotar dinero devuelto de lo que sobra («Anotar la devolución»): un pedido que no es
  * el de un cambio o una devolución abiertos (un pago doble, un cambio de antes o ya terminado), sin
  * otra devolución en curso, para quien confirma pagos. Lo de un caso abierto se devuelve en su caso,
- * como dice el servidor.
+ * como dice el servidor. Un pedido anulado con lo pagado por devolver también se devuelve aquí.
  */
 export function refundable(order: OrderDetail, can: (permission: string) => boolean): boolean {
   return (
-    order.state !== "cancelled" &&
     order.balance.overCents > 0 &&
     !(order.exchangeOf && order.cases.some((c) => caseOpen(c.state))) &&
     !order.refunds.some((r) => r.status === "in_progress") &&
     can("payments.confirm")
+  )
+}
+
+/**
+ * Si el saldo se ve: siempre, menos en un pedido anulado, que lo muestra solo si queda dinero por
+ * devolver o la tienda se quedó con algo por su regla del adelanto.
+ */
+export function showBalance(order: OrderDetail): boolean {
+  return (
+    order.state !== "cancelled" ||
+    order.balance.overCents > 0 ||
+    order.keptCents > 0 ||
+    order.refunds.length > 0
   )
 }
 
@@ -462,6 +474,7 @@ export function Balance({
   const { balance } = order
   const onDoor = order.paymentCollection === "on_delivery"
   const back = isBack(order)
+  const cancelled = order.state === "cancelled"
   return (
     <Block
       title="El saldo y los pagos"
@@ -479,27 +492,44 @@ export function Balance({
         ) : null
       }
     >
-      <dl className="grid grid-cols-3 gap-2 text-center text-sm">
-        {(
-          [
-            ["Total", m(order.totalCents)],
-            ["Cobrado", m(balance.confirmedCents)],
+      {cancelled ? (
+        <dl className="grid grid-cols-2 gap-2 text-center text-sm">
+          {(
             [
-              back
-                ? "Si lo quiere otro día"
-                : onDoor && balance.dueCents > 0
-                  ? "Falta · al recibir"
-                  : "Falta",
-              m(balance.dueCents),
-            ],
-          ] as const
-        ).map(([label, value]) => (
-          <div key={label} className="rounded-xl bg-muted/60 px-2 py-2">
-            <dt className="text-[11px] text-muted-foreground">{label}</dt>
-            <dd className="font-semibold tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
+              ["Pagó", m(balance.confirmedCents)],
+              ...(balance.overCents > 0 ? [["Falta devolver", m(balance.overCents)]] : []),
+              ...(order.keptCents > 0 ? [["Te quedaste", m(order.keptCents)]] : []),
+            ] as [string, string][]
+          ).map(([label, value]) => (
+            <div key={label} className="rounded-xl bg-muted/60 px-2 py-2">
+              <dt className="text-[11px] text-muted-foreground">{label}</dt>
+              <dd className="font-semibold tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <dl className="grid grid-cols-3 gap-2 text-center text-sm">
+          {(
+            [
+              ["Total", m(order.totalCents)],
+              ["Cobrado", m(balance.confirmedCents)],
+              [
+                back
+                  ? "Si lo quiere otro día"
+                  : onDoor && balance.dueCents > 0
+                    ? "Falta · al recibir"
+                    : "Falta",
+                m(balance.dueCents),
+              ],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label} className="rounded-xl bg-muted/60 px-2 py-2">
+              <dt className="text-[11px] text-muted-foreground">{label}</dt>
+              <dd className="font-semibold tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <ChargeLines order={order} onWaive={onWaive} />
       {order.change && !back && order.state !== "delivered" && order.state !== "cancelled" ? (
         <p className="rounded-lg bg-warning-soft px-2.5 py-1.5 text-[13px]">
@@ -570,11 +600,16 @@ export function Balance({
           ))}
         </ul>
       ) : null}
-      {balance.overCents > 0 && order.state !== "cancelled" ? (
+      {balance.overCents > 0 ? (
         <p className="text-sm text-warning">
-          {order.exchangeOf
+          {order.exchangeOf || cancelled
             ? `Falta devolver ${m(balance.overCents)}.`
             : `Sobra ${m(balance.overCents)} de lo pagado: revisa si hay que devolverlo.`}
+        </p>
+      ) : null}
+      {cancelled && order.keptCents > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Te quedaste {m(order.keptCents)} por tu regla del adelanto.
         </p>
       ) : null}
       {refundable(order, (p) => store.permissions.includes(p)) ? (
@@ -583,18 +618,20 @@ export function Balance({
           Anotar la devolución
         </Button>
       ) : null}
-      <p className="text-xs text-muted-foreground">
-        {order.exchangeOf && order.totalCents <= 0
-          ? "No hay nada que cobrar."
-          : onDoor
-            ? paidBefore(order)
-              ? "Era al recibir y pagó antes con su link: ya no se cobra en la puerta."
-              : `Se paga al recibir: quien lo entrega anota lo que cobró y con qué (efectivo, o POS con la foto del voucher). El día de la entrega, Sofi le recuerda el monto${order.linkConnected ? " y le ofrece pagar ya con su link" : ""}.`
-            : order.paymentName.toLowerCase().includes("link")
-              ? "Paga en su link: la pasarela lo confirma sola."
-              : `${order.paymentName}: una persona mira la captura y confirma lo que llegó. Si falta algo, queda en el saldo y Sofi deja el aviso para cobrarlo.`}{" "}
-        Sin pago confirmado no se entrega.
-      </p>
+      {cancelled ? null : (
+        <p className="text-xs text-muted-foreground">
+          {order.exchangeOf && order.totalCents <= 0
+            ? "No hay nada que cobrar."
+            : onDoor
+              ? paidBefore(order)
+                ? "Era al recibir y pagó antes con su link: ya no se cobra en la puerta."
+                : `Se paga al recibir: quien lo entrega anota lo que cobró y con qué (efectivo, o POS con la foto del voucher). El día de la entrega, Sofi le recuerda el monto${order.linkConnected ? " y le ofrece pagar ya con su link" : ""}.`
+              : order.paymentName.toLowerCase().includes("link")
+                ? "Paga en su link: la pasarela lo confirma sola."
+                : `${order.paymentName}: una persona mira la captura y confirma lo que llegó. Si falta algo, queda en el saldo y Sofi deja el aviso para cobrarlo.`}{" "}
+          Sin pago confirmado no se entrega.
+        </p>
+      )}
     </Block>
   )
 }
@@ -823,7 +860,18 @@ function Dot({ actor, future, Icon }: { actor: StepActor; future?: boolean; Icon
   )
 }
 
-const EVENT_TEXT: Record<Exclude<OrderEvent["action"], "notice" | "return_case">, string> = {
+/** La factura de la clienta, según el paso (`detail.step`). */
+const INVOICE_STEP_TEXT: Record<string, string> = {
+  requested: "Pidió factura",
+  changed: "Corrigió la factura",
+  dropped: "Volvió a boleta",
+  issued: "Facturó",
+}
+
+const EVENT_TEXT: Record<
+  Exclude<OrderEvent["action"], "notice" | "return_case" | "invoice">,
+  string
+> = {
   created: "Anotó el pedido",
   link: "Creó el link de pago",
   proof: "Mandó la captura de un pago",
@@ -850,6 +898,7 @@ const EVENT_TEXT: Record<Exclude<OrderEvent["action"], "notice" | "return_case">
   payment_reminder: "Dejó el recordatorio de lo que paga al recibir",
   charge_waived: "Perdonó el cargo del viaje",
   payment_corrected: "Corrigió lo anotado del pago",
+  proof_waiting: "La captura espera hace 30 minutos: se lo recordó a quien confirma pagos",
 }
 
 /** Lo que decía la lectura de la captura cuando se confirmó (la constancia en la historia). */
@@ -905,6 +954,9 @@ function eventText(event: OrderEvent, currency: string): string {
     typeof d.methodName === "string" ? d.methodName : null,
     typeof d.collectedCents === "number" ? `cobró ${m(d.collectedCents)}` : null,
     typeof d.dueCents === "number" ? `faltan ${m(d.dueCents)}` : null,
+    event.action === "cancelled" && typeof d.keptCents === "number"
+      ? `la tienda se queda ${m(d.keptCents)}`
+      : null,
     typeof d.refundDueCents === "number" ? `falta devolver ${m(d.refundDueCents)}` : null,
     typeof d.agency === "string" && event.action !== "packed" ? `por ${d.agency}` : null,
     typeof d.tracking === "string" ? `envío ${d.tracking}` : null,
@@ -930,7 +982,9 @@ function eventText(event: OrderEvent, currency: string): string {
         ? caseEventText(event.detail)
         : event.action === "packed" && typeof d.text === "string"
           ? d.text
-          : EVENT_TEXT[event.action]
+          : event.action === "invoice"
+            ? (INVOICE_STEP_TEXT[String(d.step)] ?? "Cambió la factura")
+            : EVENT_TEXT[event.action]
   return extra.length ? `${head} · ${extra.join(" · ")}` : head
 }
 

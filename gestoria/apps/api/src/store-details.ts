@@ -24,6 +24,7 @@ import { hoursWords } from "./sofi/options.js"
 import {
   cleanRuc,
   HOLD_HOURS_PROBLEM,
+  invoiceProblem,
   isRucRegime,
   MAX_HOLD_HOURS,
   MIN_HOLD_HOURS,
@@ -117,6 +118,8 @@ export const storeDataInput = z.object({
     .optional(),
   legalName: optionalText(160).optional(),
   fiscalAddress: optionalText(250).optional(),
+  /** «Doy factura» (Impuestos): solo con RUC y en RER, MYPE Tributario o General. */
+  issuesInvoices: z.boolean().optional(),
   contactWhatsapp: shaped(
     (value) => (/^\+[1-9]\d{6,14}$/.test(value) ? value : undefined),
     "Escribe tu WhatsApp con su código de país, como +51 912 345 678",
@@ -152,6 +155,7 @@ const DATA_COLUMNS = {
   taxId: store.taxId,
   legalName: store.legalName,
   fiscalAddress: store.fiscalAddress,
+  issuesInvoices: store.issuesInvoices,
   contactWhatsapp: store.contactWhatsapp,
   contactEmail: store.contactEmail,
   socialInstagram: store.socialInstagram,
@@ -288,6 +292,13 @@ export async function setStoreData(
         ? taxAfter(before, input, input.country === undefined ? before.country : input.country)
         : {}),
     } as typeof before
+    // «Doy factura» va con el RUC y el régimen que quedan: no se enciende sin ellos, y si la tienda
+    // pasa a Nuevo RUS o se queda sin RUC se apaga en el mismo cambio.
+    const invoiceBlock = invoiceProblem(next.taxRegime, next.taxId)
+    if (invoiceBlock) {
+      if (input.issuesInvoices === true) throw invalid("issuesInvoices", invoiceBlock)
+      next.issuesInvoices = false
+    }
     if (next.currency !== before.currency) {
       if ((await salesIn(tx, storeId)) > 0)
         throw new StoreError(409, "CURRENCY_LOCKED", CURRENCY_LOCKED, { currency: CURRENCY_LOCKED })
@@ -397,6 +408,9 @@ export async function storeProfile(appDb: Db, person: Person, storeId: string) {
         taxId: data.taxId,
         legalName: data.legalName,
         fiscalAddress: data.fiscalAddress,
+        /** «Doy factura»; y por qué no se puede encender ahora (sin RUC o en Nuevo RUS). */
+        issuesInvoices: data.issuesInvoices,
+        invoiceBlock: invoiceProblem(data.taxRegime, data.taxId) ?? null,
       },
       contact: {
         whatsapp: data.contactWhatsapp,

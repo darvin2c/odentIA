@@ -225,7 +225,12 @@ export async function checkReceipts(
     if (!payment.photoType) continue
     // Lo de hace más de una semana que nadie revisó no se lee ahora: queda «no se pudo revisar»,
     // nunca «revisando» para siempre.
-    if (!reader || now.getTime() - payment.createdAt.getTime() > OLD_MS) {
+    // El PDF del banco no se lee con el modelo (solo mira imágenes): queda «no se pudo revisar».
+    if (
+      !reader ||
+      payment.photoType === "application/pdf" ||
+      now.getTime() - payment.createdAt.getTime() > OLD_MS
+    ) {
       await saveCheck(ownerDb, payment, { outcome: "unreadable" })
       failed += 1
       continue
