@@ -1,5 +1,13 @@
 # Publicar gestorIA Reparto en Android
 
+## Instalar una versión de prueba desde GitHub
+
+En GitHub abre **Actions → APK de prueba de Reparto**, elige la ejecución verde y descarga el archivo `.apk` de sus artefactos desde tu Android. Toca el archivo para instalar **Reparto de prueba**. El nombre incluye la versión del proyecto, el número de compilación y el commit. La firma se genera para cada ejecución. Para instalar otra compilación, primero desinstala la prueba anterior. El APK se conserva 30 días.
+
+Para probar pedidos y ubicación, configura las variables del repositorio `COURIER_PREVIEW_SITE` y `COURIER_PREVIEW_API` con los orígenes HTTPS de la web y la API de pruebas antes de compilar. Con ambas vacías, el APK permite comprobar la instalación y ver su versión. El flujo no publica la descarga en la web.
+
+## Publicar la versión para los repartidores
+
 Estos pasos los hace el dueño con **soporte@gestoria24.com**.
 
 1. Crea la cuenta en Expo y el proyecto de gestorIA Reparto. Desde `gestoria/apps/reparto-android`, ejecuta `npx eas-cli login` y `npx eas-cli init`. Si EAS pide editar la configuración dinámica, añade el identificador público del proyecto en `extra.eas.projectId` de `app.config.ts`. El paquete Android es `com.gestoria24.reparto`.

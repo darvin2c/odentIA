@@ -4,8 +4,9 @@ import { File, Paths } from "expo-file-system"
 import { getContentUriAsync } from "expo-file-system/legacy"
 import { startActivityAsync } from "expo-intent-launcher"
 
-export const SITE = "https://reparto.gestoria24.com"
-export const API = "https://servidor.gestoria24.com"
+const preview = process.env.EXPO_PUBLIC_PREVIEW === "1"
+export const SITE = preview ? process.env.EXPO_PUBLIC_PREVIEW_SITE || "" : "https://reparto.gestoria24.com"
+export const API = preview ? process.env.EXPO_PUBLIC_PREVIEW_API || "" : "https://servidor.gestoria24.com"
 
 export interface Release {
   latest: number

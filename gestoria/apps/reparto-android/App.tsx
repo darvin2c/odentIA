@@ -1,5 +1,5 @@
 import { bindNotices, disableNotices } from "./notices"
-import { nativeBuildVersion } from "expo-application"
+import { nativeApplicationVersion, nativeBuildVersion } from "expo-application"
 import * as Location from "expo-location"
 import * as Notifications from "expo-notifications"
 import { useEffect, useRef, useState } from "react"
@@ -113,7 +113,13 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={{ flex: 1 }}>
-        {failed ? (
+        {!SITE ? (
+          <View style={{ padding: 24, gap: 12 }}>
+            <Text accessibilityRole="header">Reparto de prueba</Text>
+            <Text>Versión {nativeApplicationVersion}</Text>
+            <Text>La instalación está lista. Para ver tus pedidos se necesita una compilación conectada a la tienda de prueba.</Text>
+          </View>
+        ) : failed ? (
           <View>
             <Text>No pudimos abrir Reparto. Revisa tu conexión.</Text>
             <Button title="Volver a intentar" onPress={() => setFailed(false)} />

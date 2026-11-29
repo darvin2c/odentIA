@@ -1,0 +1,76 @@
+name: APK de prueba de Reparto
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [darvin2c/gestoria-reparto-app]
+    paths:
+      - gestoria/apps/reparto-android/**
+      - pnpm-lock.yaml
+      - .github/workflows/courier-android.yml
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CI: "1"
+      EXPO_PUBLIC_PREVIEW: "1"
+      EXPO_PUBLIC_PREVIEW_SITE: ${{ vars.COURIER_PREVIEW_SITE }}
+      EXPO_PUBLIC_PREVIEW_API: ${{ vars.COURIER_PREVIEW_API }}
+    defaults:
+      run:
+        working-directory: gestoria/apps/reparto-android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Instalar paquetes y generar el proyecto Android
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts=false
+          pnpm exec expo prebuild --platform android --no-install
+      - name: Firmar la prueba con una llave temporal del corredor
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/preview.jks" -alias androiddebugkey \
+            -storepass android -keypass android -keyalg RSA -keysize 2048 \
+            -validity 365 -dname "CN=Reparto de prueba"
+          cp "$RUNNER_TEMP/preview.jks" android/app/debug.keystore
+      - name: Compilar el APK con las pantallas nativas y JavaScript incluido
+        working-directory: gestoria/apps/reparto-android/android
+        env:
+          NODE_ENV: production
+        run: bash gradlew :app:assembleRelease --no-daemon --max-workers=2
+      - name: Comprobar firma, versión y contenido del APK
+        id: verify
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose "$apk"
+          version="$(node -p "require('./package.json').version")-test.$GITHUB_RUN_NUMBER.${GITHUB_SHA:0:8}"
+          package_info=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
+          [[ "$package_info" == *"name='com.gestoria24.reparto.preview'"* ]]
+          [[ "$package_info" == *"versionName='$version'"* ]]
+          [[ "$package_info" == *"versionCode='$GITHUB_RUN_NUMBER'"* ]]
+          unzip -tq "$apk" assets/index.android.bundle
+          file="gestoria-reparto-$version.apk"
+          cp "$apk" "$RUNNER_TEMP/$file"
+          echo "file=$RUNNER_TEMP/$file" >> "$GITHUB_OUTPUT"
+          (cd "$RUNNER_TEMP" && sha256sum "$file") >> "$GITHUB_STEP_SUMMARY"
+      - name: Guardar el APK para instalarlo en el celular
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.verify.outputs.file }}
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
