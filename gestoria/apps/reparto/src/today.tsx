@@ -1,3 +1,4 @@
+import { AndroidTools } from "./android-tools"
 import { Badge, Button, buttonVariants, cn } from "@odentia/ui"
 import { EmptyState, ErrorState, LoadingState, PersonAvatar } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
@@ -325,6 +326,7 @@ function Frame({
             <PersonAvatar name={name} src={avatar.data ?? null} className="size-9" decorative />
           </Link>
         </header>
+        <AndroidTools />
         {children}
       </div>
       {screen}
@@ -505,12 +507,15 @@ function OrderCard({
       {next ? <span className="text-xs font-semibold text-primary">Sigue</span> : null}
       <span className="flex items-start gap-3">
         {line ? (
-          <ProductImage
+          <span className="flex shrink-0 flex-col items-center gap-1 text-xs">
+            <ProductImage
             storeId={storeId}
             photoId={line.photoId}
             alt=""
             className="size-12 shrink-0"
-          />
+            />
+            {order.lines.length > 1 && <span>+{order.lines.length - 1} más</span>}
+          </span>
         ) : null}
         <span className="min-w-0 flex-1">
           <b className="block text-[15px]">

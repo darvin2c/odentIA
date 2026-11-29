@@ -1,0 +1,47 @@
+import { sha256 } from "@noble/hashes/sha256"
+import { bytesToHex } from "@noble/hashes/utils"
+import { File, Paths } from "expo-file-system"
+import { getContentUriAsync } from "expo-file-system/legacy"
+import { startActivityAsync } from "expo-intent-launcher"
+
+export const SITE = "https://reparto.gestoria24.com"
+export const API = "https://servidor.gestoria24.com"
+
+export interface Release {
+  latest: number
+  minimum: number
+  url: string | null
+  sha256: string | null
+  notes: string
+}
+
+/** El instalador solo recibe el archivo completo cuya huella publicó la API. */
+export async function installUpdate(release: Release) {
+  if (!release.url || !release.sha256 || !/^[a-f0-9]{64}$/.test(release.sha256))
+    throw new Error("La actualización aún no está disponible.")
+  const target = new File(Paths.cache, `reparto-${release.latest}.apk`)
+  if (target.exists) target.delete()
+  await File.downloadFileAsync(release.url, target)
+  const hash = sha256.create()
+  const reader = target.open()
+  try {
+    let remaining = target.size
+    while (remaining > 0) {
+      const bytes = reader.readBytes(Math.min(remaining, 256 * 1024))
+      if (!bytes.length) throw new Error("La descarga quedó incompleta.")
+      hash.update(bytes)
+      remaining -= bytes.length
+    }
+  } finally {
+    reader.close()
+  }
+  if (bytesToHex(hash.digest()) !== release.sha256) {
+    target.delete()
+    throw new Error("La descarga no coincide con la versión publicada.")
+  }
+  await startActivityAsync("android.intent.action.VIEW", {
+    data: await getContentUriAsync(target.uri),
+    flags: 1,
+    type: "application/vnd.android.package-archive",
+  })
+}

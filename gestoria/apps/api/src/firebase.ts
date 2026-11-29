@@ -1,0 +1,62 @@
+import { createHash } from "node:crypto"
+import { type Db, withPerson } from "@gestoria/db"
+import { sql } from "drizzle-orm"
+import { importPKCS8, SignJWT } from "jose"
+import { z } from "zod"
+import type { Person } from "./account.js"
+import type { PushDelivery } from "./notices.js"
+
+export const nativeDeviceInput = z.object({ token: z.string().min(16).max(4096).regex(/^[A-Za-z0-9_:-]+$/) })
+
+export async function nativeDevice(db: Db, person: Person, token: string, remove: boolean) {
+  const endpoint = "fcm:" + createHash("sha256").update(token).digest("hex")
+  await withPerson(db, person, async tx => {
+    if (remove) {
+      await tx.execute(sql`delete from push_device where endpoint = ${endpoint} and user_id = ${person.userId}`)
+    } else {
+      await tx.execute(sql`insert into push_device(user_id, app, endpoint, auth, p256dh, fcm_token)
+        values (${person.userId}, 'reparto_android', ${endpoint}, '', '', ${token})
+        on conflict (endpoint) do nothing`)
+    }
+  })
+}
+
+export function firebaseSender(config?: string) {
+  if (!config) return null
+  const parsed = z.object({
+    project_id: z.string().regex(/^[a-z0-9-]+$/),
+    client_email: z.string().email(),
+    private_key: z.string().min(1),
+  }).safeParse(JSON.parse(config))
+  if (!parsed.success) throw new Error("Revisa la configuración de Firebase.")
+  const credentials = parsed.data
+  let cached: { value: string; expires: number } | null = null
+  async function access() {
+    if (cached && cached.expires > Date.now()) return cached.value
+    const audience = "https://oauth2.googleapis.com/token"
+    const key = await importPKCS8(credentials.private_key, "RS256")
+    const assertion = await new SignJWT({ scope: "https://www.googleapis.com/auth/firebase.messaging" })
+      .setProtectedHeader({alg: "RS256"}).setIssuedAt().setIssuer(credentials.client_email)
+      .setAudience(audience).setExpirationTime("1h").sign(key)
+    const response = await fetch(audience, { method: "POST", signal: AbortSignal.timeout(10000),
+      body: new URLSearchParams({grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion}) })
+    if (!response.ok) throw new Error("Firebase no aceptó la credencial.")
+    const { access_token, expires_in } = z.object({access_token: z.string(), expires_in: z.number()}).parse(await response.json())
+    cached = { value: access_token, expires: Date.now() + (expires_in - 60) * 1000 }
+    return access_token
+  }
+  return async (delivery: PushDelivery, token: string) => {
+    const response = await fetch(`https://fcm.googleapis.com/v1/projects/${credentials.project_id}/messages:send`, {
+      method: "POST", signal: AbortSignal.timeout(10000),
+      headers: {Authorization: `Bearer ${await access()}`, "Content-Type": "application/json"},
+      body: JSON.stringify({message: {token, notification: {title: delivery.message.title, body: delivery.message.body},
+        android: {ttl: `${delivery.ttlSeconds}s`, notification: {channel_id: "deliveries"}}}}),
+    })
+    if (!response.ok) {
+      const error = await response.json().catch(() => null) as {error?: {details?: {errorCode?: string}[]}} | null
+      if (error?.error?.details?.some(detail => detail.errorCode === "UNREGISTERED")) return {gone: true}
+      throw new Error("No se pudo confirmar el aviso de Firebase.")
+    }
+    return {gone: false}
+  }
+}

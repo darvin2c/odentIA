@@ -4108,17 +4108,18 @@ export const pushDevice = pgTable(
      * La app donde se activó: la de la tienda o gestorIA Reparto (otro origen, otro service worker).
      * Cada aviso sale solo a las de su app: lo del repartidor no abre rutas de la tienda.
      */
-    app: text("app").notNull().default("store").$type<"store" | "courier">(),
+    app: text("app").notNull().default("store").$type<"store" | "courier" | "reparto_android">(),
+    fcmToken: text("fcm_token"),
     /** Cuándo salió «Listo» a este celular, para que se vea que funciona. Lo anota el sistema. */
     welcomedAt: timestamp("welcomed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     unique("push_device_endpoint_key").on(table.endpoint),
-    check("push_device_app_check", sql`${table.app} in ('store', 'courier')`),
+    check("push_device_app_check", sql`${table.app} in ('store', 'courier', 'reparto_android')`),
     check(
       "push_device_keys_check",
-      sql`char_length(${table.endpoint}) between 10 and 1000 and char_length(${table.p256dh}) between 1 and 200 and char_length(${table.auth}) between 1 and 100`,
+      sql`(${table.app} = 'reparto_android' and ${table.fcmToken} is not null and char_length(${table.fcmToken}) between 16 and 4096 and ${table.endpoint} like 'fcm:%' and ${table.auth} = '' and ${table.p256dh} = '') or (${table.app} <> 'reparto_android' and ${table.fcmToken} is null and char_length(${table.endpoint}) between 10 and 1000 and char_length(${table.p256dh}) between 1 and 200 and char_length(${table.auth}) between 1 and 100)`,
     ),
     foreignKey({
       name: "push_device_user_id_fkey",

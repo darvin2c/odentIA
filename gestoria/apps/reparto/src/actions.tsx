@@ -7,7 +7,7 @@ import { parseMoney } from "../../api/src/money"
 import type { CourierDay, CourierOrder, DoorMethod } from "./lib/api"
 import { chargeText, currencySymbol, firstName, isPaid, money, shortName } from "./lib/today"
 import { useQueue } from "./queue"
-import { Confirm, PhotoTaker, ProductImage, Products, Screen } from "./screen"
+import { Confirm, PhotoTaker, Products, Screen } from "./screen"
 
 /**
  * Las acciones del repartidor, cada una en su pantalla completa (lienzo de Pedidos, tablero 08):
@@ -101,7 +101,7 @@ export function LeaveScreen({
             <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
               {index + 1}
             </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
               <span>
                 <b className="block text-[15px]">
                   {order.number} · {shortName(order.customerName)}
@@ -110,20 +110,9 @@ export function LeaveScreen({
                   {[order.zone, order.slot].filter(Boolean).join(" · ") || order.address}
                 </span>
               </span>
-              <span className="flex flex-wrap gap-2">
-                {order.lines.map((line, i) => (
-                  <ProductImage
-                    // biome-ignore lint/suspicious/noArrayIndexKey: las líneas no cambian de orden.
-                    key={i}
-                    storeId={day.store.storeId}
-                    photoId={line.photoId}
-                    alt={`${line.name} · ${line.variant}`}
-                    className="size-16"
-                  />
-                ))}
-              </span>
+              <Products title="Productos" storeId={day.store.storeId} order={order} />
               <span className="text-sm font-medium">{chargeText(order, currency)}</span>
-            </span>
+            </div>
           </li>
         ))}
       </ol>

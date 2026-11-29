@@ -1,0 +1,66 @@
+import { nativeBuildVersion } from "expo-application"
+import * as Notifications from "expo-notifications"
+import { useEffect, useRef, useState } from "react"
+import { Alert, BackHandler, Button, Linking, Text, View } from "react-native"
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
+import { WebView } from "react-native-webview"
+import { API, installUpdate, type Release, SITE } from "./update"
+
+const internal = (url: string) => url === SITE || url.startsWith(SITE + "/")
+
+export default function App() {
+  const web = useRef<WebView>(null)
+  const history = useRef(false)
+  const [failed, setFailed] = useState(false)
+  const updating = useRef(false)
+  useEffect(() => {
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!history.current) return false
+      web.current?.goBack()
+      return true
+    })
+    return () => back.remove()
+  }, [])
+  async function message(raw: string, origin: string) {
+    if (!internal(origin) || raw.length > 2048) return
+    const data = JSON.parse(raw)
+    if (data.type === "update" && !updating.current) {
+      updating.current = true
+      try {
+        const res = await fetch(API + "/api/courier/app-version")
+        if (!res.ok) throw new Error()
+        const release: Release = await res.json()
+        if (release.latest > Number(nativeBuildVersion)) await installUpdate(release)
+      } finally {
+        updating.current = false
+      }
+    }
+    if (data.type === "enable-notices") {
+      await Notifications.setNotificationChannelAsync("deliveries", {
+        name: "Entregas", importance: Notifications.AndroidImportance.DEFAULT,
+      })
+      const permission = await Notifications.requestPermissionsAsync()
+      if (!permission.granted) return
+      const token = await Notifications.getDevicePushTokenAsync()
+      web.current?.postMessage(JSON.stringify({ type: "notice-token", token: token.data }))
+    }
+  }
+  return <SafeAreaProvider><SafeAreaView style={{ flex: 1 }}>
+    {failed ? <View><Text>No pudimos abrir Reparto. Revisa tu conexión.</Text>
+      <Button title="Volver a intentar" onPress={() => setFailed(false)} /></View> :
+      <WebView ref={web} source={{ uri: SITE }} originWhitelist={["*"]}
+        onNavigationStateChange={state => { history.current = state.canGoBack }}
+        onError={() => setFailed(true)}
+        allowFileAccess={false} mixedContentMode="never" geolocationEnabled={false}
+        setSupportMultipleWindows={false}
+        onShouldStartLoadWithRequest={({ url }) => {
+          if (internal(url)) return true
+          if (/^(https:\/\/|tel:|sms:|geo:)/.test(url)) void Linking.openURL(url).catch(() => undefined)
+          return false
+        }}
+        onMessage={event => { void message(event.nativeEvent.data, event.nativeEvent.url)
+          .catch(() => Alert.alert("Reparto", "No pudimos completar la acción. Puedes seguir repartiendo.")) }}
+        applicationNameForUserAgent={`GestoriaReparto/${nativeBuildVersion ?? 1}`}
+      />}
+  </SafeAreaView></SafeAreaProvider>
+}

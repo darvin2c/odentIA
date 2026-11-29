@@ -115,7 +115,7 @@ export function InvitationPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          {GOOGLE ? (
+          {GOOGLE && !("ReactNativeWebView" in window) ? (
             <Button
               variant="outline"
               className="h-14 text-base"

@@ -57,7 +57,7 @@ type NoticeRow = {
 }
 
 /** Un envío con los avisos anotados que cubre, para anotar cómo salió cada uno. */
-type Delivery = PushDelivery & { notices: string[] }
+type Delivery = PushDelivery & { fcmToken?: string | null; notices: string[] }
 
 /** Un aviso por armar, con los avisos anotados que cubre. */
 interface Group {
@@ -272,11 +272,12 @@ export async function collectCourierPushes(
       ? await tx.execute<{
           id: string
           userId: string
-          app: "store" | "courier"
+          fcmToken: string | null
+          app: "store" | "courier" | "reparto_android"
           endpoint: string
           p256dh: string
           auth: string
-        }>(sql`select d.id, d.user_id as "userId", d.app, d.endpoint, d.p256dh, d.auth
+        }>(sql`select d.id, d.user_id as "userId", d.fcm_token as "fcmToken", d.app, d.endpoint, d.p256dh, d.auth
           from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'active'
           where d.user_id in (${sql.join(
             wanted.map((id) => sql`${id}`),
@@ -288,11 +289,12 @@ export async function collectCourierPushes(
     for (const group of groups) {
       let delivered = 0
       for (const device of devices.filter(
-        (entry) => entry.app === group.app && group.userIds.includes(entry.userId),
+        (entry) => (entry.app === group.app || (entry.app === "reparto_android" && group.app === "courier")) && group.userIds.includes(entry.userId),
       )) {
         delivered += 1
         deliveries.push({
           deviceId: device.id,
+          fcmToken: device.fcmToken,
           endpoint: device.endpoint,
           p256dh: device.p256dh,
           auth: device.auth,
@@ -324,7 +326,7 @@ async function mark(ownerDb: Db, ids: string[], outcome: Outcome) {
  * tope. Lo que falla se anota como `duda` y no se reintenta; el celular que el servicio ya no
  * conoce se olvida. También da la bienvenida («Listo») a cada celular nuevo de la app.
  */
-export async function runCourierPushRound(ownerDb: Db, sender: PushSender, now: Date = new Date()) {
+export async function runCourierPushRound(ownerDb: Db, sender: PushSender | null, now: Date = new Date(), fcm?: ((delivery: PushDelivery, token: string) => Promise<{gone: boolean}>) | null) {
   const result = { sent: 0, gone: 0, uncertain: 0 }
   const { deliveries, outcomes } = await collectCourierPushes(ownerDb, now)
   const welcome = await welcomeDevices(ownerDb, now)
@@ -333,7 +335,8 @@ export async function runCourierPushRound(ownerDb: Db, sender: PushSender, now: 
   const deliver = async (delivery: Delivery) => {
     const { notices } = delivery
     try {
-      const { gone } = await sender.send(delivery)
+      if (delivery.fcmToken ? !fcm : !sender) return
+      const { gone } = delivery.fcmToken ? await fcm!(delivery, delivery.fcmToken) : await sender!.send(delivery)
       if (gone) {
         await ownerDb.delete(pushDevice).where(eq(pushDevice.id, delivery.deviceId))
         result.gone += 1

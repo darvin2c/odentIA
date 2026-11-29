@@ -30,6 +30,7 @@ import {
 } from "@tanstack/react-router"
 import { type ReactNode, StrictMode } from "react"
 import { createRoot } from "react-dom/client"
+import { AndroidPage } from "./android"
 import { InvitationPage } from "./invitation"
 import { getMe } from "./lib/api"
 import { ProfilePage } from "./profile"
@@ -167,6 +168,7 @@ const entry = (path: string, component: () => ReactNode, guard = true) =>
   })
 
 const routeTree = rootRoute.addChildren([
+  entry("/android", AndroidPage, false),
   entry("/login", LoginPage),
   entry("/register", RegisterPage),
   entry("/verify-email-sent", VerifyEmailSentPage, false),

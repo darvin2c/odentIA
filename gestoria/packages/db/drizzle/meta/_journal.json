@@ -729,6 +729,13 @@
       "when": 1795935949585,
       "tag": "0119_reglas_fotos_del_caso_en_el_bucket",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1796000000000,
+      "tag": "0120_android_notices",
+      "breakpoints": true
     }
   ]
 }

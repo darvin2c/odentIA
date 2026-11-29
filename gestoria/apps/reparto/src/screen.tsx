@@ -155,8 +155,7 @@ export function Products({
           />
           <span className="text-[15px]">
             <b className="block">{line.name}</b>
-            {line.variant === "Única" ? null : line.variant}
-            {line.quantity > 1 ? ` · ${line.quantity} unidades` : ""}
+            {[line.variant, `${line.quantity} ${line.quantity === 1 ? "unidad" : "unidades"}`].filter(Boolean).join(" · ")}
           </span>
         </span>
       ))}

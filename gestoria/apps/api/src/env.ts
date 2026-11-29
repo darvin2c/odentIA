@@ -92,6 +92,7 @@ const schema = z.object({
     .trim()
     .default("v25.0")
     .refine((value) => /^v\d+\.\d+$/.test(value), "Es la versión con su «v»: v25.0"),
+  GESTORIA_FCM_SERVICE_ACCOUNT: z.string().trim().default(""),
   GESTORIA_VAPID_PUBLIC_KEY: z.string().trim().default(""),
   GESTORIA_VAPID_PRIVATE_KEY: z.string().trim().default(""),
   GESTORIA_VAPID_SUBJECT: z

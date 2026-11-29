@@ -444,6 +444,9 @@ import {
   whatsappStatus,
 } from "./whatsapp.js"
 
+import { nativeDevice, nativeDeviceInput } from "./firebase.js"
+import { androidRelease } from "./android-release.js"
+
 export interface AppDeps {
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */
   appDb: Db
@@ -473,6 +476,7 @@ export interface AppDeps {
   /** El acuerdo con la administración (B7); sin secreto, no se envía ni se pregunta. */
   contract?: ContractConfig
   /** La clave pública VAPID de los avisos al celular (tablero 15); sin ella no se ofrecen. */
+  firebaseEnabled?: boolean
   vapidPublicKey?: string
   /** El WhatsApp de las tiendas (B2), con la aplicación de gestorIA en Meta; sin ella, apagado. */
   whatsapp?: WhatsAppDeps
@@ -1011,6 +1015,11 @@ export function createApp(deps: AppDeps) {
     return c.json({ invitation: await courierInvitationView(deps.appDb, c.req.param("code")) })
   })
 
+  app.get("/api/courier/app-version", async (c) => {
+    c.header("Cache-Control", "no-store")
+    return c.json({ ...(await androidRelease(deps.storage)), notices: Boolean(deps.firebaseEnabled) })
+  })
+
   // Todo lo de /api pide el token de la cuenta y una copia activa.
   app.use("/api/*", async (c, next) => {
     if (c.req.method === "OPTIONS") return next()
@@ -1030,6 +1039,17 @@ export function createApp(deps: AppDeps) {
 
   // gestorIA Reparto (ADR 0247): lo del repartidor, con todas sus tiendas. Cada tienda por
   // separado, en su modo (la base le da solo lo suyo); lo que marca es la operación de Despachos.
+  app.post("/api/courier/native-device", async c => {
+    if (!deps.firebaseEnabled) return c.json({active: false})
+    const {token} = await bodyOf(c, nativeDeviceInput)
+    await nativeDevice(deps.appDb, c.get("person"), token, false)
+    return c.json({active: true})
+  })
+  app.delete("/api/courier/native-device", async c => {
+    const {token} = await bodyOf(c, nativeDeviceInput)
+    await nativeDevice(deps.appDb, c.get("person"), token, true)
+    return c.json({active: false})
+  })
   app.get("/api/courier/me", async (c) => c.json(await courierMe(deps.appDb, c.get("person"))))
   app.get("/api/courier/today", async (c) =>
     c.json(await courierToday(deps.appDb, c.get("person"))),
