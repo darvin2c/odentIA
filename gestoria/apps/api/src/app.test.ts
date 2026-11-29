@@ -18,10 +18,14 @@ import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq, inArray, isNotNull, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { type AccountConfig, reviewAccountCopies } from "./account.js"
 import { createApp } from "./app.js"
-import { type AccountConfig, reviewAccountCopies } from "./cuenta.js"
-import { signMessage } from "./firma.js"
-import { DEMO_STORE_ID, seedDemoStore } from "./semilla.js"
+import { memoryBuckets } from "./files.js"
+import { DEMO_STORE_ID, seedDemoStore } from "./seed.js"
+import { signMessage } from "./signature.js"
+
+/** Los dos buckets en memoria (ADR 0246): el de la tienda y el de las clientas. */
+const testBuckets = memoryBuckets()
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -58,7 +62,14 @@ beforeAll(async () => {
   const pair = await generateKeyPair("EdDSA", { crv: "Ed25519" })
   privateKey = pair.privateKey
   jwk = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "k1" }
-  app = createApp({ appDb: db.appDb, ownerDb: db.ownerDb, account: config(), webURL: WEB })
+  app = createApp({
+    appDb: db.appDb,
+    ownerDb: db.ownerDb,
+    account: config(),
+    webURL: WEB,
+    storage: testBuckets.store,
+    attachments: testBuckets.attachments,
+  })
 })
 
 afterAll(async () => {
@@ -211,7 +222,7 @@ describe("crear la tienda e invitar al equipo", () => {
       role: "admin",
     })
     expect(invited.status).toBe(201)
-    expect(invited.json.invitation.link).toBe(`${WEB}/invitacion/${invited.json.invitation.id}`)
+    expect(invited.json.invitation.link).toBe(`${WEB}/invitation/${invited.json.invitation.id}`)
     // Mario la ve al entrar, con el nombre de la tienda y de quien lo invitó.
     const forMario = await call("mario", "GET", "/api/me")
     expect(forMario.json.invitations).toEqual([
@@ -459,10 +470,12 @@ describe("Configuración: lo que falta para vender", () => {
       collection: "link",
     })
     expect(link.status).toBe(201)
-    const pagos = (list: { step: string; state: string }[]) =>
+    const payments = (list: { step: string; state: string }[]) =>
       list.find((s) => s.step === "pagos")?.state
-    expect(pagos((await call("rosa", "GET", `${base}/settings/summary`)).json.steps)).toBe("falta")
-    expect(pagos((await call("rosa", "GET", `${base}/home`)).json.setup.steps)).toBe("falta")
+    expect(payments((await call("rosa", "GET", `${base}/settings/summary`)).json.steps)).toBe(
+      "falta",
+    )
+    expect(payments((await call("rosa", "GET", `${base}/home`)).json.setup.steps)).toBe("falta")
     expect(
       (await call("rosa", "DELETE", `${base}/payment-methods/${link.json.method.id}`)).status,
     ).toBe(204)
@@ -508,11 +521,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     }
   }
   async function checkLink(name: string) {
-    return call(
-      "rosa",
-      "GET",
-      `/api/stores/${storeId}/brand/link?nombre=${encodeURIComponent(name)}`,
-    )
+    return call("rosa", "GET", `/api/stores/${storeId}/brand/link?name=${encodeURIComponent(name)}`)
   }
 
   it("Ventas ve la marca y no la cambia; el Dueño cambia los datos y queda anotado", async () => {
@@ -569,7 +578,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     expect((await checkLink("zapatos-rosa")).json.check.state).toBe("libre")
     expect((await checkLink("pago")).json.check.state).toBe("no-vale")
     expect(
-      (await call("lucia", "GET", `/api/stores/${storeId}/brand/link?nombre=zapatos-ana`)).status,
+      (await call("lucia", "GET", `/api/stores/${storeId}/brand/link?name=zapatos-ana`)).status,
     ).toBe(403)
     // Si el link no se puede, no se guarda nada: tampoco el logo que iba con él.
     const taken = await brand("zapatos-ana", { logo: PNG })
@@ -865,16 +874,16 @@ describe("la tienda de ejemplo", () => {
     expect(body.invitations).toHaveLength(2)
     const rosaInvitation = body.invitations.find((i) => i.storeName === "Calzados Rosa")
     // Clientes (entrega 4): dos Mariela Ríos por mirar, y Andrea Castillo ya unida por una persona.
-    const fichas = await db.ownerDb
+    const records = await db.ownerDb
       .select({ name: customer.name, mergedInto: customer.mergedInto })
       .from(customer)
       .where(inArray(customer.name, ["Mariela Ríos", "Andrea Castillo"]))
-    expect(fichas.filter((f) => f.name === "Mariela Ríos").map((f) => f.mergedInto)).toEqual([
+    expect(records.filter((f) => f.name === "Mariela Ríos").map((f) => f.mergedInto)).toEqual([
       null,
       null,
     ])
     expect(
-      fichas
+      records
         .filter((f) => f.name === "Andrea Castillo")
         .map((f) => Boolean(f.mergedInto))
         .sort(),

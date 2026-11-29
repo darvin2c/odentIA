@@ -1,11 +1,11 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { ACCOUNT, STORE_ID, surface, WEB, type Who } from "./entorno"
+import { ACCOUNT, STORE_ID, surface, WEB, type Who } from "./environment"
 
 /**
  * La pantalla de Argos en un navegador (ADR 0240), contra su servidor y su base de verdad:
- * - El Dueño la abre desde «Gestión», ve sus cuatro pestañas («Lo que hizo», «Lo que hará»,
+ * - El Dueño la abre desde «Tus agentes», ve sus cuatro pestañas («Lo que hizo», «Lo que hará»,
  *   «Campañas» y «Reglas») y cambia el modo de una campaña con el formulario de las reglas: queda
  *   «En pausa».
  * - Ventas no tiene Argos en el menú y, si abre la dirección, la pantalla se lo dice sin mostrarla.
@@ -15,7 +15,7 @@ import { ACCOUNT, STORE_ID, surface, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const ARGOS = `${WEB}/tiendas/${STORE_ID}/argos`
+const ARGOS = `${WEB}/s/${STORE_ID}/argos`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -37,7 +37,7 @@ async function as(who: Who) {
 test("el Dueño ve las cuatro pestañas de Argos y pausa una campaña", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${WEB}/tiendas/${STORE_ID}/reportes`)
+  await page.goto(`${WEB}/s/${STORE_ID}/reports`)
   await page.getByRole("link", { name: "Argos", exact: true }).click()
   await expect(page).toHaveURL(ARGOS)
   await expect(page.getByRole("heading", { name: "Argos", level: 1 })).toBeVisible()
@@ -49,7 +49,7 @@ test("el Dueño ve las cuatro pestañas de Argos y pausa una campaña", async ({
   await shot(page, "argos-lo-que-hizo")
 
   await tabs.getByRole("tab", { name: /^Lo que hará/ }).click()
-  await expect(page).toHaveURL(`${ARGOS}?vista=hara`)
+  await expect(page).toHaveURL(`${ARGOS}?view=planned`)
   await expect(page.getByText("Venta estimada", { exact: true })).toBeVisible()
   await shot(page, "argos-lo-que-hara")
 
@@ -78,8 +78,8 @@ test("el Dueño ve las cuatro pestañas de Argos y pausa una campaña", async ({
   await shot(page, "argos-reglas")
 
   await page.setViewportSize(PHONE)
-  for (const vista of ["", "?vista=hara", "?vista=campanas", "?vista=reglas"]) {
-    await page.goto(`${ARGOS}${vista}`)
+  for (const view of ["", "?view=planned", "?view=campaigns", "?view=rules"]) {
+    await page.goto(`${ARGOS}${view}`)
     await expect(page.getByRole("tablist", { name: "Qué ver de Argos" })).toBeVisible()
     await noSideScroll(page)
   }
@@ -89,7 +89,7 @@ test("el Dueño ve las cuatro pestañas de Argos y pausa una campaña", async ({
 test("Ventas no ve Argos: ni en el menú ni abriendo su dirección", async ({ page }) => {
   await as("lucia")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${WEB}/tiendas/${STORE_ID}/clientes`)
+  await page.goto(`${WEB}/s/${STORE_ID}/customers`)
   await expect(page.getByRole("heading", { name: "Clientes", level: 1 })).toBeVisible()
   await expect(page.getByRole("link", { name: "Argos", exact: true })).toHaveCount(0)
   await page.goto(ARGOS)

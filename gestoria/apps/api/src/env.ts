@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { isSigningSecret } from "./firma.js"
+import { isSigningSecret } from "./signature.js"
 
 /**
  * Lo que necesita el servidor de gestorIA. Sus nombres llevan `GESTORIA_` para que nunca tome
@@ -97,15 +97,18 @@ const schema = z.object({
       "Es mailto: o https://",
     ),
   /**
-   * Dónde se guardan las fotos y los videos del producto (ADR 0236): un bucket privado de gestorIA
-   * con la API de S3 (RustFS en local, R2 en producción), nunca el de las clínicas. Vacías: no se
-   * suben fotos ni videos (lo dice la pantalla) y las de antes siguen en la base.
+   * Dónde se guardan los archivos (ADR 0236 y 0246): dos buckets privados de gestorIA con la API
+   * de S3 (RustFS en local, R2 en producción), nunca los de las clínicas, con un mismo token. El de
+   * la tienda (`gestoria`: logo, portada, QR, fotos y videos del producto) y el de las clientas
+   * (`gestoria-attachments`: sus fotos en los mensajes y las capturas de sus pagos). Vacías: no se
+   * sube nada (lo dice la pantalla) y lo de antes sigue en la base.
    */
   GESTORIA_S3_ENDPOINT: z.string().trim().default(""),
   GESTORIA_S3_REGION: z.string().trim().default("auto"),
   GESTORIA_S3_ACCESS_KEY: z.string().trim().default(""),
   GESTORIA_S3_SECRET_KEY: z.string().trim().default(""),
-  GESTORIA_S3_BUCKET: z.string().trim().default("gestoria-medios"),
+  GESTORIA_S3_BUCKET: z.string().trim().default("gestoria"),
+  GESTORIA_S3_ATTACHMENTS_BUCKET: z.string().trim().default("gestoria-attachments"),
   /**
    * La IA de fotos: su modelo (por omisión el de Sofi, `gpt-6-luna`, con la misma clave; «fake»
    * propone sin red, solo en desarrollo) y cuántas fotos mira por día y tienda.

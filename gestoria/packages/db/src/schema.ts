@@ -30,7 +30,7 @@ import {
  * migración de reglas (`drizzle/0001_reglas.sql`); toda tabla nueva nace cerrada a ese rol.
  */
 
-/** Los roles de una tienda (decisión 7 del lienzo B). Qué puede cada uno: `permisos.ts` de la API. */
+/** Los roles de una tienda (decisión 7 del lienzo B). Qué puede cada uno: `permissions.ts` de la API. */
 export const STORE_ROLES = ["owner", "admin", "sales"] as const
 export type StoreRole = (typeof STORE_ROLES)[number]
 
@@ -605,11 +605,11 @@ export const MAX_PRODUCT_OPTIONS = 3
 
 /**
  * Los rubros de la ficha del producto (lienzo «La ficha del producto», tablero 10; decisión 1):
- * cada uno con su plantilla fija en `apps/api/src/rubros.ts`, que cada tienda ajusta en
+ * cada uno con su plantilla fija en `apps/api/src/industries.ts`, que cada tienda ajusta en
  * `store_template_field`.
  */
-export const PRODUCT_RUBROS = ["calzado", "ropa", "cosmetica", "tecnologia", "hogar"] as const
-export type ProductRubro = (typeof PRODUCT_RUBROS)[number]
+export const PRODUCT_INDUSTRIES = ["calzado", "ropa", "cosmetica", "tecnologia", "hogar"] as const
+export type ProductIndustry = (typeof PRODUCT_INDUSTRIES)[number]
 
 /**
  * Lo que la tienda dice del producto (decisión 8). «Disponible» y «agotado» no se guardan: salen
@@ -630,7 +630,7 @@ export type ProductStatus = (typeof PRODUCT_STATUSES)[number]
  * plantilla), uno por cada talla (`{ "38": 24 }`), una tabla por talla (`{ "M": [50, 68] }`, en
  * el orden de sus columnas), una fecha ISO 8601 (`2028-06` o `2028-06-15`) o «No aplica».
  */
-export type RubroValue =
+export type IndustryValue =
   | string
   | number
   | Record<string, number>
@@ -663,9 +663,9 @@ export const product = pgTable(
      */
     colorOption: smallint("color_option"),
     /** El rubro de su plantilla; nulo: sin datos del rubro. */
-    rubro: text("rubro").$type<ProductRubro>(),
-    /** Los datos del rubro, por la clave de cada dato de la plantilla (`RubroValue`). */
-    rubroData: jsonb("rubro_data").$type<Record<string, RubroValue>>().notNull().default({}),
+    rubro: text("rubro").$type<ProductIndustry>(),
+    /** Los datos del rubro, por la clave de cada dato de la plantilla (`IndustryValue`). */
+    rubroData: jsonb("rubro_data").$type<Record<string, IndustryValue>>().notNull().default({}),
     /** El código del producto («ZAP-LONA»), único en la tienda; cada variante tiene el suyo (SKU). */
     code: text("code"),
     status: text("status").$type<ProductStatus>(),
@@ -731,7 +731,10 @@ export const product = pgTable(
       "product_color_option_check",
       sql`${table.colorOption} is null or ${table.colorOption} between 0 and 2`,
     ),
-    check("product_rubro_check", sql`${table.rubro} is null or ${inList("rubro", PRODUCT_RUBROS)}`),
+    check(
+      "product_rubro_check",
+      sql`${table.rubro} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`,
+    ),
     check("product_rubro_data_check", sql`jsonb_typeof(${table.rubroData}) = 'object'`),
     check(
       "product_code_check",
@@ -784,7 +787,7 @@ export const product = pgTable(
   ],
 )
 
-/** El contenido de una foto: se guarda en la base tal como llegó (la pantalla ya la achicó). */
+/** El contenido de una imagen en la base: lo de antes de los buckets (ADR 0236 y 0246), que se muda solo. */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" })
 
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const
@@ -806,7 +809,11 @@ export const MAX_VIDEO_MS = 30_000
 export const CUTOUT_STATES = ["propuesta", "usada"] as const
 export type CutoutState = (typeof CUTOUT_STATES)[number]
 
-/** Las imágenes de «Tu marca»: el logo y la foto de portada, una de cada una por tienda. */
+/**
+ * Las imágenes de «Tu marca»: el logo y la foto de portada, una de cada una por tienda. Están en el
+ * bucket de la tienda (`object_key`, ADR 0246); `content` es lo de antes, que el servidor muda solo
+ * al arrancar y se borra en otra entrega.
+ */
 export const STORE_IMAGE_KINDS = ["logo", "portada"] as const
 export type StoreImageKind = (typeof STORE_IMAGE_KINDS)[number]
 
@@ -816,7 +823,9 @@ export const storeImage = pgTable(
     storeId: uuid("store_id").notNull(),
     kind: text("kind").$type<StoreImageKind>().notNull(),
     contentType: text("content_type").$type<PhotoType>().notNull(),
-    content: bytea("content").notNull(),
+    content: bytea("content"),
+    /** Dónde está en el bucket de la tienda (`stores/<tienda>/brand/<logo|cover>/<id>`). */
+    objectKey: text("object_key"),
     updatedBy: text("updated_by").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -826,7 +835,11 @@ export const storeImage = pgTable(
     check("store_image_type_check", inList("content_type", PHOTO_TYPES)),
     check(
       "store_image_size_check",
-      sql`octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+      sql`${table.content} is null or octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    check(
+      "store_image_where_check",
+      sql`(${table.content} is null) <> (${table.objectKey} is null) and (${table.objectKey} is null or ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$')`,
     ),
     foreignKey({
       name: "store_image_store_id_fkey",
@@ -838,7 +851,8 @@ export const storeImage = pgTable(
 
 /**
  * El QR de Yape o Plin de un medio de pago (tablero 6): la imagen tal como la baja la tienda de
- * su app, en la base y mirada por su contenido (JPEG, PNG o WebP), una por medio. Se borra con él.
+ * su app, mirada por su contenido (JPEG, PNG o WebP), una por medio. Se borra con él. Está en el
+ * bucket de la tienda (`object_key`, ADR 0246); `content` es lo de antes, que se muda solo.
  */
 export const storePaymentQr = pgTable(
   "store_payment_qr",
@@ -846,7 +860,9 @@ export const storePaymentQr = pgTable(
     storeId: uuid("store_id").notNull(),
     methodId: uuid("method_id").notNull(),
     contentType: text("content_type").$type<PhotoType>().notNull(),
-    content: bytea("content").notNull(),
+    content: bytea("content"),
+    /** Dónde está en el bucket de la tienda (`stores/<tienda>/payment-methods/<medio>/qr/<id>`). */
+    objectKey: text("object_key"),
     updatedBy: text("updated_by").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -855,7 +871,11 @@ export const storePaymentQr = pgTable(
     check("store_payment_qr_type_check", inList("content_type", PHOTO_TYPES)),
     check(
       "store_payment_qr_size_check",
-      sql`octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+      sql`${table.content} is null or octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    check(
+      "store_payment_qr_where_check",
+      sql`(${table.content} is null) <> (${table.objectKey} is null) and (${table.objectKey} is null or ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$')`,
     ),
     foreignKey({
       name: "store_payment_qr_method_fkey",
@@ -917,7 +937,7 @@ export const productPhoto = pgTable(
     height: integer("height"),
     /** La propuesta de quitar el fondo (decisión 9): nula si no hay; la original se guarda siempre. */
     cutout: text("cutout").$type<CutoutState>(),
-    /** La carpeta de esa propuesta (`<object_key>/sin-fondo/<id>`): cada propuesta, la suya. */
+    /** La carpeta de esa propuesta (`<object_key>/cutouts/<id>`): cada propuesta, la suya. */
     cutoutId: uuid("cutout_id"),
     /** El color al que pertenece (decisión 9); nulo: vale para todos. */
     colorId: uuid("color_id"),
@@ -1044,6 +1064,14 @@ export type BulkItemState = (typeof BULK_ITEM_STATES)[number]
 /** Lo más que lleva una carga: fotos y productos. */
 export const MAX_BULK_PHOTOS = 500
 export const MAX_BULK_ITEMS = 300
+/**
+ * Una carga abierta que nadie toca en estos días se descarta sola (decisión del dueño del 28 nov):
+ * sus fotos van a `media_trash`, como al «Descartar». Tocarla es sumarle, cambiarle o quitarle un
+ * producto o una foto (`touched_at`, que anota la base).
+ */
+export const BULK_LOAD_STALE_DAYS = 30
+/** Quien descarta sola una carga vencida (`finished_by`): no es una persona. */
+export const BULK_LOAD_STALE_ACTOR = "sistema:carga-vencida"
 
 /** Una variante de un producto de la carga: los valores de sus opciones, su stock y, si quiere, su código, su precio y su costo. */
 export interface BulkVariant {
@@ -1066,6 +1094,8 @@ export const bulkLoad = pgTable(
     state: text("state").$type<BulkLoadState>().notNull().default("abierta"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** La última vez que alguien le sumó, cambió o quitó un producto o una foto (lo anota la base). */
+    touchedAt: timestamp("touched_at", { withTimezone: true }).notNull().defaultNow(),
     /** Quién la creó o la descartó, cuándo y cuántos productos pasaron al catálogo. */
     finishedBy: text("finished_by"),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -1083,6 +1113,7 @@ export const bulkLoad = pgTable(
     }).onDelete("cascade"),
     unique("bulk_load_store_id_key").on(table.storeId, table.id),
     index("bulk_load_store_idx").on(table.storeId, table.createdAt),
+    index("bulk_load_open_touched_idx").on(table.touchedAt).where(sql`${table.state} = 'abierta'`),
   ],
 )
 
@@ -1554,7 +1585,7 @@ export type TemplateFieldType = (typeof TEMPLATE_FIELD_TYPES)[number]
 
 /**
  * Lo que la tienda ajustó de la plantilla de un rubro (decisión 1). La plantilla fija vive en el
- * código (`apps/api/src/rubros.ts`); sin filas, la tienda usa esa. Con filas, la plantilla de la
+ * código (`apps/api/src/industries.ts`); sin filas, la tienda usa esa. Con filas, la plantilla de la
  * tienda es esta lista, en su orden: un dato fijo guarda solo si Sofi lo necesita, su lugar y si se
  * quitó (`hidden`), y su nombre, tipo y valores siguen saliendo del código; uno propio de la tienda
  * guarda también su nombre, su tipo y sus valores.
@@ -1563,7 +1594,7 @@ export const storeTemplateField = pgTable(
   "store_template_field",
   {
     storeId: uuid("store_id").notNull(),
-    rubro: text("rubro").$type<ProductRubro>().notNull(),
+    rubro: text("rubro").$type<ProductIndustry>().notNull(),
     key: text("key").notNull(),
     position: smallint("position").notNull(),
     needed: boolean("needed").notNull(),
@@ -1582,7 +1613,7 @@ export const storeTemplateField = pgTable(
       name: "store_template_field_pkey",
       columns: [table.storeId, table.rubro, table.key],
     }),
-    check("store_template_field_rubro_check", inList("rubro", PRODUCT_RUBROS)),
+    check("store_template_field_rubro_check", inList("rubro", PRODUCT_INDUSTRIES)),
     check("store_template_field_key_check", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),
     check(
       "store_template_field_own_check",
@@ -2077,14 +2108,20 @@ export const orderPayment = pgTable(
     /** El proveedor del link y su número de pago: un mismo pago no se anota dos veces. */
     provider: text("provider"),
     providerRef: text("provider_ref"),
-    /** La captura, guardada como las fotos del catálogo (ADR 0206). */
+    /**
+     * La captura (o la foto del voucher): en el bucket de las clientas (`photo_key`, ADR 0246), en
+     * la carpeta de la clienta del pedido. `photo` es lo de antes, que el servidor muda solo al
+     * arrancar y se borra en otra entrega.
+     */
     photoType: text("photo_type").$type<PhotoType>(),
     photo: bytea("photo"),
+    photoKey: text("photo_key"),
     /**
-     * La huella de la captura (SHA-256 de la imagen): la misma imagen anotada en otro pedido se
-     * avisa sin ningún modelo. La calcula la base.
+     * La huella de la captura (SHA-256 de la imagen, 32 bytes): la misma imagen anotada en otro
+     * pedido se avisa sin ningún modelo. La calcula el servidor al guardarla (la imagen ya no está
+     * en la base) y la base pide que toda captura la tenga.
      */
-    photoSha256: bytea("photo_sha256").generatedAlwaysAs(sql`sha256(photo)`),
+    photoSha256: bytea("photo_sha256"),
     /** Por qué no coincide, o lo que anotó el sistema. */
     note: text("note"),
     /**
@@ -2112,7 +2149,7 @@ export const orderPayment = pgTable(
     ),
     check(
       "order_payment_photo_check",
-      sql`(${table.photo} is null) = (${table.photoType} is null) and (${table.photoType} is null or ${inList("photo_type", PHOTO_TYPES)}) and (${table.photo} is null or octet_length(${table.photo}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))})`,
+      sql`(${table.photo} is null and ${table.photoKey} is null) = (${table.photoType} is null) and not (${table.photo} is not null and ${table.photoKey} is not null) and (${table.photoSha256} is null) = (${table.photoType} is null) and (${table.photoSha256} is null or octet_length(${table.photoSha256}) = 32) and (${table.photoType} is null or ${inList("photo_type", PHOTO_TYPES)}) and (${table.photo} is null or octet_length(${table.photo}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}) and (${table.photoKey} is null or ${table.photoKey} ~ '^[a-z0-9/-]{1,200}$')`,
     ),
     check(
       "order_payment_reviewed_check",
@@ -2392,7 +2429,7 @@ export type PaymentLinkConnection = (typeof PAYMENT_LINK_CONNECTIONS)[number]
 
 /**
  * La cuenta del proveedor del link de pago de la tienda, con sus credenciales cifradas
- * (`secretos.ts` de la API). Nunca vuelven al navegador: la pantalla solo sabe si está conectada,
+ * (`secrets.ts` de la API). Nunca vuelven al navegador: la pantalla solo sabe si está conectada,
  * en qué modo y con qué cuenta (su correo a medias).
  *
  * Se conecta entrando a la cuenta del proveedor (OAuth): el token dura lo que dice el proveedor
@@ -2859,9 +2896,10 @@ export const conversationMessage = pgTable(
 )
 
 /**
- * La foto que mandó la clienta con un mensaje (WhatsApp, B2), guardada como las fotos del catálogo:
- * en la base, por su contenido (ADR 0206). Una por mensaje; el mensaje lleva su texto o «(Mandó una
- * foto)». La escribe el sistema al bajarla del canal.
+ * La foto que mandó la clienta con un mensaje (WhatsApp, B2), mirada por su contenido. Una por
+ * mensaje; el mensaje lleva su texto o «(Mandó una foto)». La escribe el sistema al bajarla del
+ * canal. Está en el bucket de las clientas (`object_key`, ADR 0246), en la carpeta de su clienta (o
+ * de la conversación, si todavía no tiene ficha); `data` es lo de antes, que se muda solo.
  */
 export const conversationPhoto = pgTable(
   "conversation_photo",
@@ -2870,14 +2908,21 @@ export const conversationPhoto = pgTable(
     storeId: uuid("store_id").notNull(),
     messageId: uuid("message_id").notNull(),
     contentType: text("content_type").$type<PhotoType>().notNull(),
-    data: bytea("data").notNull(),
+    data: bytea("data"),
+    objectKey: text("object_key"),
+    /** Su huella (SHA-256): si ya se anotó como captura de un pago, no se vuelve a anotar. */
+    sha256: bytea("sha256").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("conversation_photo_type_check", inList("content_type", PHOTO_TYPES)),
     check(
       "conversation_photo_size_check",
-      sql`octet_length(${table.data}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+      sql`${table.data} is null or octet_length(${table.data}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    check(
+      "conversation_photo_where_check",
+      sql`(${table.data} is null) <> (${table.objectKey} is null) and (${table.objectKey} is null or ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$') and octet_length(${table.sha256}) = 32`,
     ),
     foreignKey({
       name: "conversation_photo_message_fkey",
@@ -2891,7 +2936,7 @@ export const conversationPhoto = pgTable(
 
 /**
  * Lo que se vio en la foto de la clienta («¿Tienen esto?», mesa «Imágenes en gestorIA»): una sola
- * fuente dice si es la captura de un pago (el lector de capturas, `captura.ts`); si no, Jev elige
+ * fuente dice si es la captura de un pago (el lector de capturas, `receipt-check.ts`); si no, Jev elige
  * el producto de la tienda que más se parece, o ninguno. Una por foto, solo se agrega y la escribe
  * el sistema. Con esto el código arma la nota a Sofi: nunca un texto que venga de la foto.
  */
@@ -2928,7 +2973,7 @@ export const conversationPhotoLook = pgTable(
 
 /**
  * El WhatsApp de la tienda (B2): su número en la Cloud API de Meta, con la aplicación de gestorIA.
- * La clave de acceso va cifrada (`secretos.ts` de la API) y nunca vuelve al navegador: la pantalla
+ * La clave de acceso va cifrada (`secrets.ts` de la API) y nunca vuelve al navegador: la pantalla
  * sabe el número, el nombre que muestra Meta y los últimos caracteres de la clave. Un número es
  * de una sola tienda (los avisos de Meta llegan por él).
  */
@@ -3281,7 +3326,7 @@ export const argosReading = pgTable(
 /**
  * El grupo de cada clienta (nueva, frecuente, VIP, en riesgo, dormida, perdida o sin compras) y lo
  * que se filtra en Clientes. Son cuentas fijas sobre sus compras, nunca del modelo
- * (`apps/api/src/clientas-perfil.ts`).
+ * (`apps/api/src/customer-metrics.ts`).
  */
 export const CUSTOMER_SEGMENTS = [
   "vip",
@@ -3505,7 +3550,7 @@ export type SupportAccessState = (typeof SUPPORT_ACCESS_STATES)[number]
 /**
  * La entrada de soporte a una tienda (ADR 0214): la pide la administración por el acuerdo, a nombre
  * de una persona del equipo de gestorIA, por un rato y para algo. Entra solo si el Dueño o un
- * Administrador la acepta, solo a mirar (`permisos.ts`) y hasta que vence o la quitan. Su id en
+ * Administrador la acepta, solo a mirar (`permissions.ts`) y hasta que vence o la quitan. Su id en
  * la cuenta única es el de su token: entra con su propia cuenta. Lo que pasa queda en
  * `store_event`.
  */
@@ -3596,7 +3641,7 @@ export const storeSetup = pgTable(
 
 /**
  * Los avisos al celular (lienzo «gestorIA como odentIA», tablero 15): de qué avisa gestorIA con la
- * app cerrada. Cada uno lo recibe quien puede resolverlo (`permisos.ts` de la API) y abre la
+ * app cerrada. Cada uno lo recibe quien puede resolverlo (`permissions.ts` de la API) y abre la
  * pantalla que lo resuelve.
  *
  * - `pagos`: un pago por confirmar (una captura, o un link que no coincide).

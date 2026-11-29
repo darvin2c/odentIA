@@ -13,7 +13,7 @@
       "!**/coverage",
       "!**/apps/web/src/presentations/*/deck.js",
       "!**/apps/web/src/presentations/*/deck.html",
-      "!**/gestoria/apps/sitio/public/assets"
+      "!**/gestoria/apps/web/public/assets"
     ]
   },
   "formatter": {

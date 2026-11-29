@@ -1,10 +1,11 @@
 # La mesa
 
-La mesa es la forma de convocar a las voces de `voces.md` y de conducirlas. Sirve para tres cosas:
+La mesa es la forma de convocar a las voces de `voces.md` y de conducirlas. Sirve para dos cosas, y solo cuando el usuario la pide. Antes de entregar no hay mesa: va una sola pasada (apartado 8 de `SKILL.md`).
+
+Las dos cosas:
 
 - **Sobre un área**, sin cambio: la ronda de `SKILL.md`, o «lanza la mesa sobre Cobros».
 - **Sobre un cambio**, en la etapa 1 de `odentia-entrega`, cuando hace falta (ver «El tamaño»).
-- **Antes de entregar** (apartado 8 de `SKILL.md`): las voces recorren los casos del acta sobre el cambio hecho.
 
 Una voz simulada no es una clínica real. La mesa encuentra a tiempo lo que sería caro corregir después: un concepto que sobra, un rol sin permiso, un dato que no llega, el caso de otro día. No aprueba, y lo que diga nunca es evidencia de que una clínica lo encuentre fácil.
 
@@ -12,7 +13,7 @@ Una voz simulada no es una clínica real. La mesa encuentra a tiempo lo que ser�
 
 Es la sesión principal. No es una voz y no opina sobre el diseño: prepara, reparte, comprueba y decide.
 
-1. **Conoce los hechos antes de llamar a nadie.** Lee él mismo el código del área (ruta o componente → servicio → tablas → permiso en `packages/auth/src/permissions.ts`; en gestorIA, `gestoria/apps/api/src/permisos.ts`) y recorre una vez el caso principal. Quien no conoce los hechos no nota cuando una voz inventa.
+1. **Conoce los hechos antes de llamar a nadie.** Lee él mismo el código del área (ruta o componente → servicio → tablas → permiso en `packages/auth/src/permissions.ts`; en gestorIA, `gestoria/apps/api/src/permissions.ts`) y recorre una vez el caso principal. Quien no conoce los hechos no nota cuando una voz inventa.
 2. **Elige las voces** y el modelo de cada una, y lo dice en una línea con el motivo.
 3. **Arma el expediente** y una ficha neutra por voz.
 4. **Guarda los pendientes conocidos** del área sin pasarlos a las voces.
@@ -22,18 +23,20 @@ Es la sesión principal. No es una voz y no opina sobre el diseño: prepara, rep
 
 ## Quién entra
 
+**Dos voces como máximo:** el novato y la del riesgo mayor del área (clínica, comercial, auditor o desarrollo). La lista de abajo dice cuál es esa voz; no se convocan todas.
+
 Primero el sistema: en un cambio sale de `git diff --name-only origin/main...HEAD`; sobre un área, del pedido. Después, el riesgo. Una voz que no tiene nada que recorrer no suma: su informe es ruido que se paga.
 
 - **Siempre:** el novato, en el rol que hace la tarea, y desarrollo, salvo en una página de la web (abajo). En una ronda de la web, desarrollo entra solo si el área toca rutas, el mapa del sitio o un formulario que llama a la API.
 - **La experta del negocio**, cuando el área es suya: clínica si toca datos o decisiones clínicas; comercial siempre en gestorIA y en la web, y en las clínicas si el área vende (Oportunidades, el presupuesto que se presenta y se acepta, la Bandeja y lo que Sofi dice para reservar, el registro y la primera vez de la clínica en el panel).
 - **Por riesgo:** el auditor si hay dinero, stock, cifras o estados que deben cuadrar, y en la web si cambian precios o planes o en una página; diseño UX si cambia cómo se ve o se recorre una pantalla.
 - **Un solo novato.** Si el área tiene tareas de dos personas distintas (la clínica arma el formulario y el paciente lo llena en su celular), el mismo novato hace las dos. Lo que otro rol del equipo puede o no puede hacer lo recorre desarrollo, en la pantalla y por la API.
-- **Una página de la web** (`apps/web/` o `gestoria/apps/sitio/`), nueva o con otro texto, en una entrega: no cambia el trabajo de nadie, y lo que puede salir mal es que prometa lo que la app no hace, que no venda o que se rompa. Sin mesa: antes de escribir, el moderador saca del código lo que la app hace de verdad en lo que la página nombra (pantalla, permiso y servicio, con `archivo:línea`). En la QA, una sola pasada de comercial y el auditor, los dos con Sonnet: comercial juzga si vende y la mide en el celular con Lighthouse, y el auditor compara cada promesa con esa lista. Clínica entra si explica algo clínico, como una guía, y diseño UX si estrena un diseño. Sin novato, sin desarrollo y sin recorrido base: lo que se rompe (la ruta, el mapa del sitio, los enlaces, el celular) lo dicen el armado y las pruebas de la web, que corre quien implementa, y sus capturas a 390 y 1440 px. Si el cambio toca precios o planes, el registro, la invitación o un formulario que llama a la API, no es una página: lleva las voces de siempre.
+- **Una página de la web** (`apps/web/` o `gestoria/apps/web/`), nueva o con otro texto, en una entrega: no cambia el trabajo de nadie, y lo que puede salir mal es que prometa lo que la app no hace, que no venda o que se rompa. Sin mesa: antes de escribir, el moderador saca del código lo que la app hace de verdad en lo que la página nombra (pantalla, permiso y servicio, con `archivo:línea`). En la QA, una sola pasada de comercial y el auditor, los dos con Sonnet: comercial juzga si vende y la mide en el celular con Lighthouse, y el auditor compara cada promesa con esa lista. Clínica entra si explica algo clínico, como una guía, y diseño UX si estrena un diseño. Sin novato, sin desarrollo y sin recorrido base: lo que se rompe (la ruta, el mapa del sitio, los enlaces, el celular) lo dicen el armado y las pruebas de la web, que corre quien implementa, y sus capturas a 390 y 1440 px. Si el cambio toca precios o planes, el registro, la invitación o un formulario que llama a la API, no es una página: lleva las voces de siempre.
 
 | Lo que cambia | Sistema | Experta del negocio | Recorrido base |
 |---|---|---|---|
 | `apps/web/` | La web de las clínicas | Comercial | De la búsqueda a la cuenta: la página, la llamada a la acción y la invitación o el registro; una página no lo corre |
-| `gestoria/apps/sitio/` | La web de gestorIA | Comercial; nunca clínica | De la búsqueda al botón principal (el WhatsApp de ventas o «Crea tu tienda»); una página no lo corre |
+| `gestoria/apps/web/` | La web de gestorIA | Comercial; nunca clínica | De la búsqueda al botón principal (el WhatsApp de ventas o «Crea tu tienda»); una página no lo corre |
 | El resto de `gestoria/` | gestorIA | Comercial; nunca clínica | Subir un producto con tallas y stock, venderlo en «Probar a Sofi», anotar un pedido, cobrarlo con captura y entregarlo |
 | `apps/dental-clinic/` y las carpetas `dental/` de `packages/` | odentIA | Clínica, con `clinica/odontologia.md` | Registrar un paciente, reservar, atender, subir una imagen, recetar, firmar y cobrar |
 | `apps/medical-clinic/` y las carpetas `medical/` | latidIA | Clínica, con `clinica/medicina.md` | El mismo, en latidIA |
@@ -50,7 +53,7 @@ Si el cambio toca dos sistemas, cada voz recorre solo el sistema por el que entr
 | Tamaño | Cuándo | Qué corre |
 |---|---|---|
 | **Sin mesa** | Un lienzo ya aprobado, un error, un cambio pequeño dentro de un patrón que ya existe, un cambio interno, una página de la web | Nada. La QA antes de entregar corre igual |
-| **Una vuelta** | Una función nueva o un recorrido que cambia, sin lienzo | Las voces que piden el sistema y el riesgo, una sola vez, y la propuesta |
+| **Una vuelta** | Si el usuario la pide: una función nueva o un recorrido que cambia, sin lienzo | Las voces que piden el sistema y el riesgo, una sola vez, y la propuesta |
 | **Sobre un área** | La ronda | La vuelta, la confirmación y lo listo para programar de `SKILL.md` |
 
 Si al preparar o al recorrer aparece un riesgo (dinero, firmas, datos clínicos, permisos, otro rol que lo verá), entra la voz que corresponde. En un lienzo aprobado, lo decidido no se reabre.
@@ -61,15 +64,13 @@ Cada subagente de `.claude/agents/` fija su modelo y su esfuerzo de partida:
 
 | Subagente | Modelo y esfuerzo | Por qué |
 |---|---|---|
-| `voz-desarrollo` | Opus, alto | Leer el código es lo que más errores reales encuentra |
-| `voz-clinica` | Opus, alto | El juicio clínico con fuentes; un error sale caro |
-| `voz-ux` | Opus, alto | Juzga cómo se ve, busca la causa en los informes de todas y propone |
-| `voz-comercial` | Sonnet, alto | Juzga textos, el camino a la venta y cómo vende Sofi |
-| `voz-auditor` | Sonnet, alto | Recalcula y cruza datos; sube a Opus si toca dinero o stock |
-| `voz-novato` | Sonnet, medio | Debe tropezar con la pantalla, no con la herramienta |
+| `voz-pasada` | Sonnet, medio | La pasada antes de entregar: una sola, corta, con la lista de todas |
+| `voz-desarrollo`, `voz-clinica`, `voz-ux`, `voz-comercial`, `voz-auditor`, `voz-novato` | Sonnet, medio | Para la mesa y las rondas que pide el usuario |
 | `voz-verificador` | Haiku, bajo | Corre un guion ya escrito y copia lo que pasa; sube a Sonnet si no hay guion |
 
-El moderador lo sube o lo baja un escalón en la llamada (`model` y `effort`) por el tamaño de lo que la voz tiene delante. El piso es que maneje bien el navegador: un modelo que tropieza con la herramienta da falsas alarmas. Si una voz vuelve genérica (opina sin casos, no cita, se queda en la primera pantalla), se lanza de nuevo un escalón arriba. Si un subagente no aparece en la sesión, se lanza `general-purpose` con el modelo de la tabla y la ficha le dice que lea su archivo de `.claude/agents/`.
+Opus solo si el moderador lo justifica en una línea (por ejemplo, un juicio clínico difícil). Nunca xhigh ni max.
+
+El moderador puede bajarlo un escalón por el tamaño de lo que la voz tiene delante. El piso es que maneje bien el navegador: un modelo que tropieza con la herramienta da falsas alarmas. Si una voz vuelve genérica (opina sin casos, no cita, se queda en la primera pantalla), se lanza de nuevo un escalón arriba. Si un subagente no aparece en la sesión, se lanza `general-purpose` con el modelo de la tabla y la ficha le dice que lea su archivo de `.claude/agents/`.
 
 ## Reglas de las voces
 
@@ -168,7 +169,7 @@ Al usuario se le muestra en menos de 10 líneas; los criterios completos quedan 
 
 ## La mesa aprende
 
-Cada ronda y cada QA antes de entregar dejan una fila en `~/odentia-qa/recorrido.md`: la fecha, el área o el PR, el commit, el sistema, el enlace del lienzo o la carpeta, el resultado (errores y mejoras confirmados, procesos clínicos por estado, descartadas) y los minutos de la ronda entera. Y **por voz: modelo, esfuerzo, tokens, minutos, y los altos y medios propios, los que ninguna otra voz vio.** Después de una mesa, también lo que anticipó, lo que se escapó y qué voz debió verlo; los errores del código nuevo no cuentan en contra de la mesa.
+Cada ronda y cada pasada antes de entregar dejan una fila en `~/odentia-qa/recorrido.md`: la fecha, el área o el PR, el commit, el sistema, el enlace del lienzo o la carpeta, el resultado (errores y mejoras confirmados, procesos clínicos por estado, descartadas) y los minutos de la ronda entera. Y **por voz: modelo, esfuerzo, tokens, minutos, y los altos y medios propios, los que ninguna otra voz vio.** Después de una mesa, también lo que anticipó, lo que se escapó y qué voz debió verlo; los errores del código nuevo no cuentan en contra de la mesa.
 
 - **Una voz que en tres rondas seguidas de un sistema no trae ningún alto ni medio propio** se propone, en el informe, para salir de las voces de ese sistema o bajar de modelo. Cambiarlo es un PR.
 - **Lo que se escapó** entra al catálogo de la voz que debía verlo, como comprobación en «Ya falló», con el caso que lo mostró. Si vuelve a escaparse, se cambia su método en `voces.md`.

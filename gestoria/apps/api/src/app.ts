@@ -16,23 +16,14 @@ import type { JWTVerifyGetKey } from "jose"
 import sharp from "sharp"
 import { ZodError, type z, z as zod } from "zod"
 import {
-  askAriadna,
-  askForHelp,
-  askSupport,
-  type ContractConfig,
-  helpAskInput,
-  helpCases,
-  helpFeedbackInput,
-  helpRequestInput,
-  helpScreen,
-  planReceiptInput,
-  planView,
-  sendHelpFeedback,
-  sendReceipt,
-  supportInput,
-} from "./acuerdo.js"
-import { receiveAdminRequest } from "./acuerdo-pedidos.js"
-import type { Storage } from "./archivos.js"
+  type AccountConfig,
+  AccountError,
+  accountKeys,
+  type Person,
+  readAccountToken,
+  receiveAccountEvent,
+  syncAccountCopy,
+} from "./account.js"
 import {
   approveBrief,
   argosRulesInput,
@@ -43,26 +34,18 @@ import {
   removeFromBrief,
   setCampaignMode,
   updateArgosRules,
-} from "./argos-vista.js"
+} from "./argos-view.js"
 import {
-  choicesInput,
-  deviceInput,
-  deviceState,
-  removeDevice,
-  saveChoices,
-  saveDevice,
-  storeChoices,
-  subscribeInput,
-} from "./avisos.js"
-import { cashBox, cashDay, receiveCash, receiveInput } from "./caja.js"
-import {
-  createExchange,
-  exchangeInput,
-  previewExchange,
-  recordRefund,
-  refundInput,
-} from "./cambios.js"
-import { receiptReaderOf } from "./captura.js"
+  brandInput,
+  checkLinkName,
+  type ImageChange,
+  imageKindOf,
+  saveStoreBrand,
+  setStoreData,
+  storeBrand,
+  storeDataInput,
+  storeImageContent,
+} from "./brand.js"
 import {
   addLoadPhoto,
   createFromLoad,
@@ -79,7 +62,8 @@ import {
   storeLoads,
   updateLoadItem,
   updateLoadItems,
-} from "./cargas.js"
+} from "./bulk-loads.js"
+import { cashBox, cashDay, receiveCash, receiveInput } from "./cash.js"
 import {
   catalog,
   createProduct,
@@ -95,8 +79,27 @@ import {
   updateProduct,
   updateVariant,
   variantPatch,
-} from "./catalogo.js"
-import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./clientas-grupos.js"
+} from "./catalog.js"
+import {
+  askAriadna,
+  askForHelp,
+  askSupport,
+  type ContractConfig,
+  helpAskInput,
+  helpCases,
+  helpFeedbackInput,
+  helpRequestInput,
+  helpScreen,
+  planReceiptInput,
+  planView,
+  sendHelpFeedback,
+  sendReceipt,
+  supportInput,
+} from "./contract.js"
+import { receiveAdminRequest } from "./contract-orders.js"
+import { setDeliverySlots, slotsInput } from "./couriers.js"
+import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./customer-groups.js"
+import { correctFact, factInput } from "./customer-profile.js"
 import {
   customerDetail,
   customerPatch,
@@ -107,70 +110,29 @@ import {
   separateCustomer,
   similarCustomers,
   updateCustomer,
-} from "./clientes.js"
-import {
-  createPayment,
-  deletePayment,
-  paymentInput,
-  paymentPatch,
-  paymentQrContent,
-  putPaymentQr,
-  removePaymentQr,
-  updatePayment,
-} from "./cobros.js"
-import {
-  changeZone,
-  configOverview,
-  createDelivery,
-  deleteDelivery,
-  deliveryInput,
-  deliveryPatch,
-  paymentsAndDeliveries,
-  updateDelivery,
-  zoneChange,
-} from "./configuracion.js"
-import {
-  type AccountConfig,
-  AccountError,
-  accountKeys,
-  type Person,
-  readAccountToken,
-  receiveAccountEvent,
-  syncAccountCopy,
-} from "./cuenta.js"
-import { dayQuery, dispatchBoard, dispatchCount } from "./despachos.js"
+} from "./customers.js"
 import {
   applyLimaTemplate,
   deliveryRulesInput,
   deliverySetup,
   setDeliveryRules,
   templateInput,
-} from "./entregas.js"
+} from "./delivery.js"
+import { dayQuery, dispatchBoard, dispatchCount } from "./dispatch.js"
 import {
-  addCourier,
-  courierAddInput,
-  courierPatchInput,
-  removeCourier,
-  storeCouriers,
-  updateCourier,
-} from "./equipo-repartidores.js"
-import { gridInput, saveGrid, simulateInput, simulatePrice } from "./ficha.js"
-import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./hoja.js"
-import { timeZoneInput } from "./hora.js"
-import { storeHome } from "./inicio.js"
-import { clientIp, createRateLimit } from "./limite.js"
-import { defaultLinkAdapters } from "./link-de-pago.js"
+  createExchange,
+  exchangeInput,
+  previewExchange,
+  recordRefund,
+  refundInput,
+} from "./exchanges.js"
+import type { Storage } from "./files.js"
+import { storeHome } from "./home.js"
 import {
-  brandInput,
-  checkLinkName,
-  type ImageChange,
-  imageKindOf,
-  saveStoreBrand,
-  setStoreData,
-  storeBrand,
-  storeDataInput,
-  storeImageContent,
-} from "./marca.js"
+  templateInput as industryTemplateInput,
+  saveTemplate,
+  storeTemplates,
+} from "./industries.js"
 import {
   addPhoto,
   addVideo,
@@ -184,21 +146,18 @@ import {
   updateVideo,
   videoInput,
   videoPatch,
-} from "./medios.js"
+} from "./media.js"
 import {
-  connectInput,
-  connectWithKeys,
-  createTrialLink,
-  disconnectPaymentLink,
-  finishConnect,
-  finishInput,
-  keysInput,
-  paymentLinkStatus,
-  receiveConnectNotice,
-  revokeLinkIn,
-  startConnect,
-  tryKeys,
-} from "./pasarela.js"
+  choicesInput,
+  deviceInput,
+  deviceState,
+  removeDevice,
+  saveChoices,
+  saveDevice,
+  storeChoices,
+  subscribeInput,
+} from "./notices.js"
+import { skipInput, skipStep } from "./onboarding.js"
 import {
   addReceipt,
   assignCourier,
@@ -240,21 +199,33 @@ import {
   shippingInput,
   undoInput,
   undoPayment,
-} from "./pedidos.js"
-import { correctFact, factInput } from "./perfil.js"
+} from "./orders.js"
 import {
-  addSavedQuestion,
-  answerQuestion,
-  answerQuestions,
-  groupAnswerInput,
-  openQuestions,
-  answerInput as questionAnswerInput,
-  savedQuestionInput,
-  saveInput,
-  saveQuestion,
-  unsaveQuestion,
-} from "./preguntas.js"
-import { skipInput, skipStep } from "./primeros-pasos.js"
+  connectInput,
+  connectWithKeys,
+  createTrialLink,
+  disconnectPaymentLink,
+  finishConnect,
+  finishInput,
+  keysInput,
+  paymentLinkStatus,
+  receiveConnectNotice,
+  revokeLinkIn,
+  startConnect,
+  tryKeys,
+} from "./payment-gateway.js"
+import { defaultLinkAdapters } from "./payment-link.js"
+import {
+  createPayment,
+  deletePayment,
+  paymentInput,
+  paymentPatch,
+  paymentQrContent,
+  putPaymentQr,
+  removePaymentQr,
+  updatePayment,
+} from "./payment-methods.js"
+import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import {
   aiCap,
   applyAll,
@@ -270,9 +241,32 @@ import {
   rewriteInput,
   useInput,
   useProposal,
-} from "./propuestas.js"
-import { setDeliverySlots, slotsInput } from "./repartidores.js"
-import { templateInput as rubroTemplateInput, saveTemplate, storeTemplates } from "./rubros.js"
+} from "./proposals.js"
+import {
+  addSavedQuestion,
+  answerQuestion,
+  answerQuestions,
+  groupAnswerInput,
+  openQuestions,
+  answerInput as questionAnswerInput,
+  savedQuestionInput,
+  saveInput,
+  saveQuestion,
+  unsaveQuestion,
+} from "./questions.js"
+import { clientIp, createRateLimit } from "./rate-limit.js"
+import { receiptReaderOf } from "./receipt-check.js"
+import {
+  changeZone,
+  configOverview,
+  createDelivery,
+  deleteDelivery,
+  deliveryInput,
+  deliveryPatch,
+  paymentsAndDeliveries,
+  updateDelivery,
+  zoneChange,
+} from "./settings.js"
 import {
   agentSettings,
   agentSettingsInput,
@@ -292,10 +286,8 @@ import {
   testOrderInput,
   testPayInput,
   writeAsCustomer,
-} from "./sofi/conversaciones.js"
+} from "./sofi/conversations.js"
 import type { JevClient } from "./sofi/jev.js"
-import type { ChatModel } from "./sofi/modelo.js"
-import { reportPeriod, storeReport } from "./sofi/reportes.js"
 import {
   addAnswer,
   answerGap,
@@ -306,8 +298,12 @@ import {
   gapDismissInput,
   knowledgeView,
   removeAnswer,
-} from "./sofi/saber.js"
+} from "./sofi/knowledge.js"
+import type { ChatModel } from "./sofi/model.js"
+import { reportPeriod, storeReport } from "./sofi/reports.js"
+import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
+import { previewShowcase, publicShowcase } from "./storefront.js"
 import {
   acceptInvitation,
   answerSupport,
@@ -330,8 +326,17 @@ import {
   setStoreTimeZone,
   storeSummary,
   storeTeam,
-} from "./tiendas.js"
-import { previewShowcase, publicShowcase } from "./vitrina.js"
+} from "./stores.js"
+import {
+  addCourier,
+  courierAddInput,
+  courierPatchInput,
+  removeCourier,
+  storeCouriers,
+  updateCourier,
+} from "./team-couriers.js"
+import { timeZoneInput } from "./time.js"
+import { fromUrl, type UrlKind } from "./url-params.js"
 import {
   afterWhatsApp,
   connectWhatsApp,
@@ -365,10 +370,15 @@ export interface AppDeps {
   /** El WhatsApp de las tiendas (B2), con la aplicación de gestorIA en Meta; sin ella, apagado. */
   whatsapp?: WhatsAppDeps
   /**
-   * Dónde se guardan las fotos y los videos del producto (ADR 0236). Sin él no se suben (503) y
-   * solo se ven las fotos que todavía están en la base.
+   * El bucket de la tienda (ADR 0236 y 0246): el logo, la portada, el QR y las fotos y los videos
+   * del producto. Sin él no se suben (503) y solo se ve lo que todavía está en la base.
    */
   storage?: Storage | null
+  /**
+   * El bucket de las clientas (ADR 0246): sus fotos en los mensajes y las capturas de sus pagos.
+   * Nunca se firma para la vitrina: lo sirve el servidor a quien tiene permiso. Sin él no se suben.
+   */
+  attachments?: Storage | null
   /**
    * La IA de fotos (lienzo «La ficha del producto»): el modelo que mira y el tope de fotos por día
    * y tienda. Sin modelo, la IA no está y se carga a mano.
@@ -419,6 +429,35 @@ function errorBody(c: Context, code: string, message: string, fields?: Record<st
   }
 }
 
+/**
+ * Un parámetro de la dirección, en inglés (`?filter=`). Mientras se despliega, la web de antes
+ * todavía manda el de antes, en español (`?filtro=`): vale si falta el nuevo.
+ */
+function queryOf(c: Context, name: string, before: string): string | undefined {
+  return c.req.query(name) ?? c.req.query(before)
+}
+
+/** Lo mismo, con un valor que tiene nombre: en inglés en la dirección, el de la API aquí. */
+function namedValueOf(c: Context, name: UrlKind, before: string): string | undefined {
+  const value = queryOf(c, name, before)
+  return value === undefined ? undefined : fromUrl(name, value)
+}
+
+/** Las claves de los filtros de Clientes en la dirección y la que usan los grupos guardados. */
+const CUSTOMER_QUERY = {
+  segment: "grupo",
+  measure: "medida",
+  category: "categoria",
+  district: "distrito",
+  promotions: "promociones",
+  sort: "orden",
+} as const
+const CUSTOMER_VALUES: Partial<Record<keyof typeof CUSTOMER_QUERY, UrlKind>> = {
+  segment: "segment",
+  promotions: "promotions",
+  sort: "sort",
+}
+
 async function bodyOf<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
   let raw: unknown
   try {
@@ -461,7 +500,7 @@ export function createApp(deps: AppDeps) {
   const contract: ContractConfig = deps.contract ?? { url: deps.account.url, secret: "" }
   // Sofi (B5): la misma tubería para una conversación de verdad (también por WhatsApp), la prueba
   // y sus avisos. La foto de la clienta la miran el lector de capturas (el mismo modelo) y Jev
-  // (`sofi/fotos.ts`).
+  // (`sofi/photos.ts`).
   const model = deps.model ?? null
   const sofi = {
     appDb: deps.appDb,
@@ -469,9 +508,11 @@ export function createApp(deps: AppDeps) {
     model,
     link,
     storage: deps.storage ?? null,
+    attachments: deps.attachments ?? null,
     photos: {
       reader: model && model.name !== "fake" ? receiptReaderOf(model) : null,
       jev: deps.jev ?? null,
+      files: deps.attachments ?? null,
     },
   }
   /**
@@ -819,6 +860,7 @@ export function createApp(deps: AppDeps) {
         c.req.param("id"),
         parsed.data,
         images,
+        deps.storage ?? null,
       ),
     })
   })
@@ -829,13 +871,19 @@ export function createApp(deps: AppDeps) {
         deps.appDb,
         c.get("person"),
         c.req.param("id"),
-        (c.req.query("nombre") ?? "").slice(0, 80),
+        (queryOf(c, "name", "nombre") ?? "").slice(0, 80),
       ),
     }),
   )
   app.get("/api/stores/:id/brand/:kind", async (c) => {
     const kind = imageKindOf(c.req.param("kind"))
-    const image = await storeImageContent(deps.appDb, c.get("person"), c.req.param("id"), kind)
+    const image = await storeImageContent(
+      deps.appDb,
+      deps.storage,
+      c.get("person"),
+      c.req.param("id"),
+      kind,
+    )
     return c.body(new Uint8Array(image.content), 200, {
       "content-type": image.contentType,
       "x-content-type-options": "nosniff",
@@ -853,7 +901,7 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, invitationInput)
     const invitation = await inviteToStore(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json(
-      { invitation: { ...invitation, link: `${webOrigin}/invitacion/${invitation.id}` } },
+      { invitation: { ...invitation, link: `${webOrigin}/invitation/${invitation.id}` } },
       201,
     )
   })
@@ -945,7 +993,9 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/payment-methods/:methodId/qr", async (c) => {
     const { id, methodId } = c.req.param()
     const bytes = new Uint8Array(await c.req.arrayBuffer())
-    return c.json(await putPaymentQr(deps.appDb, c.get("person"), id, methodId, bytes))
+    return c.json(
+      await putPaymentQr(deps.appDb, deps.storage, c.get("person"), id, methodId, bytes),
+    )
   })
   app.delete("/api/stores/:id/payment-methods/:methodId/qr", async (c) => {
     const { id, methodId } = c.req.param()
@@ -954,7 +1004,7 @@ export function createApp(deps: AppDeps) {
   })
   app.get("/api/stores/:id/payment-methods/:methodId/qr", async (c) => {
     const { id, methodId } = c.req.param()
-    const image = await paymentQrContent(deps.appDb, c.get("person"), id, methodId)
+    const image = await paymentQrContent(deps.appDb, deps.storage, c.get("person"), id, methodId)
     return c.body(new Uint8Array(image.content), 200, {
       "content-type": image.contentType,
       "x-content-type-options": "nosniff",
@@ -1022,7 +1072,7 @@ export function createApp(deps: AppDeps) {
   // «Subir una hoja»: CSV o Excel (.xlsx), con las tallas en filas o en columnas.
   app.post("/api/stores/:id/catalog/sheet", async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer())
-    const confirm = c.req.query("confirmar") === "1"
+    const confirm = queryOf(c, "confirm", "confirmar") === "1"
     return c.json(await uploadSheet(deps.appDb, c.get("person"), c.req.param("id"), bytes, confirm))
   })
 
@@ -1038,13 +1088,13 @@ export function createApp(deps: AppDeps) {
     const { id, loadId } = c.req.param()
     return c.json(await loadDetail(deps.appDb, deps.storage, c.get("person"), id, loadId))
   })
-  // La foto llega tal cual; `?archivo=` su nombre y `?producto=` a cuál va (id, «nuevo» o «suelta»).
+  // La foto llega tal cual; `?filename=` su nombre y `?product=` a cuál va (id, «nuevo» o «suelta»).
   app.post("/api/stores/:id/imports/:loadId/photos", async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer())
     const { id, loadId } = c.req.param()
     const photo = await addLoadPhoto(deps.appDb, deps.storage, c.get("person"), id, loadId, bytes, {
-      fileName: c.req.query("archivo") ?? "",
-      item: c.req.query("producto") || null,
+      fileName: queryOf(c, "filename", "archivo") ?? "",
+      item: namedValueOf(c, "product", "producto") || null,
     })
     return c.json({ photo }, 201)
   })
@@ -1256,9 +1306,11 @@ export function createApp(deps: AppDeps) {
     c.json(await storeTemplates(deps.appDb, c.get("person"), c.req.param("id"))),
   )
   app.patch("/api/stores/:id/templates/:rubro", async (c) => {
-    const input = await bodyOf(c, rubroTemplateInput)
-    const { id, rubro } = c.req.param()
-    return c.json({ template: await saveTemplate(deps.appDb, c.get("person"), id, rubro, input) })
+    const input = await bodyOf(c, industryTemplateInput)
+    const { id, rubro: industry } = c.req.param()
+    return c.json({
+      template: await saveTemplate(deps.appDb, c.get("person"), id, industry, input),
+    })
   })
   app.get("/api/stores/:id/products/:productId/history", async (c) => {
     const { id, productId } = c.req.param()
@@ -1344,7 +1396,7 @@ export function createApp(deps: AppDeps) {
 
   // Los pedidos (B4): armar, cobrar y entregar.
   app.get("/api/stores/:id/orders", async (c) => {
-    const filter = (c.req.query("filtro") ?? "abiertos") as OrderFilter
+    const filter = (namedValueOf(c, "filter", "filtro") ?? "abiertos") as OrderFilter
     if (!Object.hasOwn(ORDER_FILTERS, filter))
       throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
     return c.json(await listOrders(deps.appDb, c.get("person"), c.req.param("id"), filter))
@@ -1385,7 +1437,15 @@ export function createApp(deps: AppDeps) {
     })
     const photo =
       file instanceof File && file.size > 0 ? new Uint8Array(await file.arrayBuffer()) : null
-    const order = await addReceipt(deps.appDb, c.get("person"), id, orderId, input, photo)
+    const order = await addReceipt(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      orderId,
+      input,
+      photo,
+    )
     return c.json({ order })
   })
   app.post("/api/stores/:id/orders/:orderId/payments/:paymentId/review", async (c) => {
@@ -1411,7 +1471,14 @@ export function createApp(deps: AppDeps) {
   })
   app.get("/api/stores/:id/orders/:orderId/payments/:paymentId/image", async (c) => {
     const { id, orderId, paymentId } = c.req.param()
-    const photo = await receiptPhoto(deps.appDb, c.get("person"), id, orderId, paymentId)
+    const photo = await receiptPhoto(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      orderId,
+      paymentId,
+    )
     return c.body(new Uint8Array(photo.content), 200, {
       "content-type": photo.contentType,
       "x-content-type-options": "nosniff",
@@ -1454,7 +1521,15 @@ export function createApp(deps: AppDeps) {
       }
     } else input = await bodyOf(c, deliverInput)
     return c.json({
-      order: await markDelivered(deps.appDb, c.get("person"), id, orderId, input, voucher),
+      order: await markDelivered(
+        deps.appDb,
+        c.get("person"),
+        id,
+        orderId,
+        input,
+        voucher,
+        deps.attachments,
+      ),
     })
   })
   // Corregir sin anular (ADR 0226): cambiar, no se entregó y pasar a otro día.
@@ -1519,7 +1594,7 @@ export function createApp(deps: AppDeps) {
 
   // Despachos (entrega 3): las entregas de un día y lo que el menú cuenta.
   app.get("/api/stores/:id/dispatch", async (c) => {
-    const day = dayQuery.parse(c.req.query("dia") || undefined)
+    const day = dayQuery.parse(queryOf(c, "day", "dia") || undefined)
     return c.json(await dispatchBoard(deps.appDb, c.get("person"), c.req.param("id"), day))
   })
   app.get("/api/stores/:id/dispatch/summary", async (c) =>
@@ -1527,10 +1602,18 @@ export function createApp(deps: AppDeps) {
   )
 
   // Las clientas (entrega 4): la lista, la ficha, «¿Es la misma clienta?», unir y separar.
-  // Con los filtros de «Lo que Argos calcula» (`?grupo=…&medida=…`); «buscar» sigue valiendo como «q».
+  // Con los filtros de «Lo que Argos calcula» (`?segment=…&measure=…`), que se guardan en un grupo
+  // con sus claves de antes (`grupo`, `medida`…); «buscar» sigue valiendo como «q».
   app.get("/api/stores/:id/customers", async (c) => {
-    const query = c.req.query()
-    const filters = listFilters.parse({ ...query, q: query.q ?? query.buscar })
+    const filters = listFilters.parse({
+      ...Object.fromEntries(
+        Object.entries(CUSTOMER_QUERY).map(([name, saved]) => {
+          const kind = CUSTOMER_VALUES[name as keyof typeof CUSTOMER_QUERY]
+          return [saved, kind ? namedValueOf(c, kind, saved) : queryOf(c, name, saved)]
+        }),
+      ),
+      q: queryOf(c, "q", "buscar"),
+    })
     return c.json(await listCustomers(deps.appDb, c.get("person"), c.req.param("id"), filters))
   })
   // Los grupos guardados («Tus grupos»): sus filtros, nunca las clientas. Antes de `:customerId`.
@@ -1546,10 +1629,15 @@ export function createApp(deps: AppDeps) {
     await removeGroup(deps.appDb, c.get("person"), id, groupId)
     return c.body(null, 204)
   })
-  // «?de=…»: solo las de esa ficha (desde su aviso).
+  // «?customer=…»: solo las de esa ficha (desde su aviso).
   app.get("/api/stores/:id/customers/similar", async (c) =>
     c.json(
-      await similarCustomers(deps.appDb, c.get("person"), c.req.param("id"), c.req.query("de")),
+      await similarCustomers(
+        deps.appDb,
+        c.get("person"),
+        c.req.param("id"),
+        queryOf(c, "customer", "de"),
+      ),
     ),
   )
   app.post("/api/stores/:id/customers/merge", async (c) => {
@@ -1696,7 +1784,14 @@ export function createApp(deps: AppDeps) {
   const testsBy = new Map<string, { since: number; count: number }>()
   app.get("/api/stores/:id/conversations/:conversationId/photos/:messageId", async (c) => {
     const { id, conversationId, messageId } = c.req.param()
-    const photo = await customerPhoto(deps.appDb, c.get("person"), id, conversationId, messageId)
+    const photo = await customerPhoto(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      conversationId,
+      messageId,
+    )
     return new Response(new Uint8Array(photo.data), {
       headers: {
         "content-type": photo.contentType,
@@ -1790,7 +1885,7 @@ export function createApp(deps: AppDeps) {
 
   // Caja (entrega 3): lo cobrado del día y «Recibí» el efectivo. Solo Dueño y Administrador.
   app.get("/api/stores/:id/cash", async (c) => {
-    const day = cashDay.parse(c.req.query("dia") || undefined)
+    const day = cashDay.parse(queryOf(c, "day", "dia") || undefined)
     return c.json(await cashBox(deps.appDb, c.get("person"), c.req.param("id"), day))
   })
   app.post("/api/stores/:id/cash/received", async (c) => {
@@ -1800,13 +1895,13 @@ export function createApp(deps: AppDeps) {
 
   // Reportes y Argos (B5): solo Dueño y Administrador.
   app.get("/api/stores/:id/reports", async (c) => {
-    const period = reportPeriod.parse(c.req.query("periodo") ?? undefined)
+    const period = reportPeriod.parse(namedValueOf(c, "period", "periodo") ?? undefined)
     return c.json(await storeReport(deps.appDb, c.get("person"), c.req.param("id"), period))
   })
   app.get("/api/stores/:id/argos", async (c) =>
     c.json(await argosView(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  // Lo que decide una persona de las campañas de Argos (`argos.decidir`, `argos-vista.ts`).
+  // Lo que decide una persona de las campañas de Argos (`argos.decidir`, `argos-view.ts`).
   app.patch("/api/stores/:id/argos/rules", async (c) => {
     const input = await bodyOf(c, argosRulesInput)
     return c.json(await updateArgosRules(deps.appDb, c.get("person"), c.req.param("id"), input))

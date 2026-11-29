@@ -24,7 +24,8 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
-import type { ChatModel } from "./sofi/modelo.js"
+import { memoryBuckets } from "./files.js"
+import type { ChatModel } from "./sofi/model.js"
 import { photoToKeep, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -109,7 +110,9 @@ const model: ChatModel = {
 
 /** Lo que corre después de contestarle a Meta: cada prueba lo espera. */
 let background: Promise<void>[] = []
+const buckets = memoryBuckets()
 const deps: WhatsAppDeps = {
+  attachments: buckets.attachments,
   app: { appId: APP_ID, appSecret: APP_SECRET, graphVersion: "v25.0" },
   verifyToken: "token-de-la-suscripcion",
   secretsKey: randomBytes(32),
@@ -209,6 +212,7 @@ beforeAll(async () => {
     webURL: WEB,
     model,
     whatsapp: deps,
+    attachments: buckets.attachments,
   })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb
@@ -356,7 +360,16 @@ describe("lo que llega por WhatsApp", () => {
       .from(conversationPhoto)
       .where(eq(conversationPhoto.messageId, message!.id))
     expect(photo?.contentType).toBe("image/jpeg")
-    expect(Buffer.compare(photo!.data, jpeg)).toBe(0)
+    // En el bucket de las clientas, en la carpeta de su conversación (todavía no tiene ficha),
+    // nunca en la base (ADR 0246).
+    expect(photo!.data).toBeNull()
+    expect(photo!.objectKey).toBe(
+      `stores/${storeId}/conversations/${message!.conversationId}/messages/${message!.id}/${photo!.id}`,
+    )
+    expect(
+      Buffer.compare(Buffer.from(buckets.attachments.files.get(photo!.objectKey!)!.bytes), jpeg),
+    ).toBe(0)
+    expect(buckets.store.files.size).toBe(0)
   })
 
   it("pasadas 24 horas de su último mensaje no sale, y lo dice", async () => {
@@ -465,8 +478,13 @@ describe("lo que llega por WhatsApp", () => {
     expect(got.status).toBe(200)
     expect(got.headers.get("content-type")).toBe("image/jpeg")
     const unsigned = new URL(link)
-    unsigned.searchParams.set("firma", "otra")
+    unsigned.searchParams.set("signature", "otra")
     expect((await app.request(unsigned.toString())).status).toBe(404)
+    // El enlace de antes (`?vence=&firma=`) abre hasta que vence.
+    const old = new URL(link.pathname, link)
+    old.searchParams.set("vence", link.searchParams.get("expires")!)
+    old.searchParams.set("firma", link.searchParams.get("signature")!)
+    expect((await app.request(old.toString())).status).toBe(200)
     const other = new URL(link)
     other.pathname = `/whatsapp-photos/${randomUUID()}`
     expect((await app.request(other.toString())).status).toBe(404)

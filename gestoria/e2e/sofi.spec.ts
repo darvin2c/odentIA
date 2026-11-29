@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./entorno"
+import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./environment"
 
 /**
  * Sofi en Configuración (tablero 8 de «gestorIA · Configuración, de nuevo»; ADR 0234), contra su
@@ -18,7 +18,7 @@ import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -68,7 +68,7 @@ test("Sofi se elige con ejemplos y la prueba dice por qué respondió así", asy
   await aProduct()
   // El ancho de la laptop de la tienda: la prueba queda al lado, también con el cajón abierto.
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto(`${BASE}/configuracion/sofi`)
+  await page.goto(`${BASE}/sofi`)
   await expect(page.getByRole("heading", { name: "Sofi", level: 1 })).toBeVisible()
   await expect(page.getByText("Su tono: Cercana")).toBeVisible()
   const chat = page.getByRole("region", { name: "Probar a Sofi" })
@@ -120,7 +120,7 @@ test("lo que no supo se responde una vez y pasa a «Lo que sabe»", async ({ pag
   // En el teléfono las pestañas se deslizan y «Lo que aprendió» queda al final: lo pendiente se
   // ve igual, con su botón, sin deslizar.
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/configuracion/sofi`)
+  await page.goto(`${BASE}/sofi`)
   const pending = page.getByRole("button", { name: /^1 pregunta que Sofi no supo responder/ })
   await expect(pending).toBeInViewport()
   await shot(page, "sofi-pendiente-telefono")
@@ -130,7 +130,7 @@ test("lo que no supo se responde una vez y pasa a «Lo que sabe»", async ({ pag
   await noSideScroll(page)
 
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/sofi`)
+  await page.goto(`${BASE}/sofi`)
   // En la pantalla ancha caben las pestañas: el número va en la suya y la línea no se repite.
   await expect(pending).toBeHidden()
   await page.getByRole("tab", { name: "Lo que aprendió · 1" }).click()
@@ -155,7 +155,7 @@ test("el horario del equipo se elige con días y horas, y en el teléfono no se 
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/sofi`)
+  await page.goto(`${BASE}/sofi`)
   await page.getByRole("tab", { name: "Cuándo te pasa el chat" }).click()
   await page
     .getByRole("region", { name: "Horario de tu equipo" })

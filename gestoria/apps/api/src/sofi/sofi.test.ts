@@ -31,18 +31,22 @@ import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { and, eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { withAgent } from "../agente.js"
+import { withAgent } from "../agent.js"
 import { createApp } from "../app.js"
-import { defaultLinkAdapters } from "../link-de-pago.js"
-import { stockReference } from "../pedidos.js"
+import { memoryBuckets } from "../files.js"
+import { stockReference } from "../orders.js"
+import { defaultLinkAdapters } from "../payment-link.js"
 import { runArgos } from "./argos.js"
-import { tellAnswer } from "./conversaciones.js"
+import { tellAnswer } from "./conversations.js"
 import type { JevClient } from "./jev.js"
-import type { ChatModel, ChatRequest, ModelReply } from "./modelo.js"
-import { toolCall } from "./modelo.js"
-import { DEFAULT_CHOICES } from "./opciones.js"
-import { amountsIn, claimsPaid } from "./revisar.js"
+import type { ChatModel, ChatRequest, ModelReply } from "./model.js"
+import { toolCall } from "./model.js"
+import { DEFAULT_CHOICES } from "./options.js"
+import { amountsIn, claimsPaid } from "./review.js"
 import { answer, SOFI_FALLBACK, SOFI_HANDOFF } from "./sofi.js"
+
+/** Los dos buckets en memoria (ADR 0246): el de la tienda y el de las clientas. */
+const testBuckets = memoryBuckets()
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -258,6 +262,8 @@ beforeAll(async () => {
   const jwk: JWK = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "k1" }
   keys = createLocalJWKSet({ keys: [jwk] })
   app = createApp({
+    storage: testBuckets.store,
+    attachments: testBuckets.attachments,
     appDb: db.appDb,
     ownerDb: db.ownerDb,
     account: { url: ACCOUNT, eventsSecret: "", keys },
@@ -373,6 +379,8 @@ describe("Sofi vende con las reglas de la tienda", () => {
   it("sin modelo no responde, y la prueba lo dice", async () => {
     const withModel = app
     app = createApp({
+      storage: testBuckets.store,
+      attachments: testBuckets.attachments,
       appDb: db.appDb,
       ownerDb: db.ownerDb,
       account: { url: ACCOUNT, eventsSecret: "", keys },
@@ -741,8 +749,8 @@ describe("Sofi vende con las reglas de la tienda", () => {
   it("la primera oferta cede como mucho la mitad de lo que hay sobre el mínimo", async () => {
     const id = await newTest()
     await heardPrice(id)
-    const line = (precio: number) => ({
-      lineas: [{ variante_id: ids.t38, cantidad: 1, precio_unitario: precio }],
+    const line = (price: number) => ({
+      lineas: [{ variante_id: ids.t38, cantidad: 1, precio_unitario: price }],
       entrega_id: ids.reparto,
     })
     // S/ 129 con mínimo S/ 100: hay S/ 29 para ceder; la primera vez, hasta S/ 14.50.
@@ -950,7 +958,7 @@ describe("el envío que dice Sofi", () => {
   }
 
   it("a provincia: nombra las agencias, dice que el flete se paga al recoger y pide el DNI, no la dirección", async () => {
-    const agencia = await deliver({
+    const agency = await deliver({
       name: "Envío a provincia",
       type: "ParcelService",
       cost: "fijo",
@@ -960,7 +968,7 @@ describe("el envío que dice Sofi", () => {
       eta: "De 2 a 4 días",
     })
     const id = await newTest()
-    const args = { lineas: [{ variante_id: ids.t38, cantidad: 1 }], entrega_id: agencia }
+    const args = { lineas: [{ variante_id: ids.t38, cantidad: 1 }], entrega_id: agency }
     const asked = await write(
       id,
       "Hola, soy de Huancayo, ¿me la mandan? ¿cuánto sería todo?",
@@ -971,7 +979,7 @@ describe("el envío que dice Sofi", () => {
         expect(result.ok).toBe(true)
         expect(result.por_agencia).toEqual([
           expect.objectContaining({
-            entrega_id: agencia,
+            entrega_id: agency,
             agencias: "Shalom, Olva Courier",
             llevarlo_a_la_agencia: "S/ 8",
             flete: expect.stringContaining("al recoger"),
@@ -1085,7 +1093,7 @@ describe("el envío que dice Sofi", () => {
   })
 
   it("en Lima, con lo que lleva: cuánto le falta para el envío gratis, y gratis sin decir antes un precio", async () => {
-    const zonas = await deliver({
+    const zones = await deliver({
       name: "Reparto por zona",
       type: "DeliveryModeOwnFleet",
       cost: "por_zona",
@@ -1103,7 +1111,7 @@ describe("el envío que dice Sofi", () => {
       (r) => {
         const [option] = lastTool(r).opciones as Json[]
         expect(option).toMatchObject({
-          entrega_id: zonas,
+          entrega_id: zones,
           precio_para_su_compra: "S/ 10",
           para_envio_gratis: expect.stringContaining("S/ 71"),
         })
@@ -1125,7 +1133,7 @@ describe("el envío que dice Sofi", () => {
         return { content: "A Lince te llega por S/ 10. Si sumas S/ 71 más, el envío es gratis." }
       },
     )
-    expect((await call("rosa", "DELETE", `${base}/delivery-methods/${zonas}`)).status).toBe(204)
+    expect((await call("rosa", "DELETE", `${base}/delivery-methods/${zones}`)).status).toBe(204)
   })
 })
 
@@ -1239,6 +1247,19 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
       { text: "Hola" },
     )
     expect(written.status).toBe(403)
+    // «Probar a Sofi» y «Probar como clienta» son la misma conversación de prueba: solo Dueño y
+    // Administrador (decisión del dueño del 28 nov). Ventas no la ve, ni su carrito, ni la paga.
+    const chat = `${base}/conversations/${test.json.id as string}`
+    const anyId = randomUUID()
+    const cart = { lines: [{ variantId: anyId, quantity: 1 }], deliveryMethodId: anyId }
+    const tried = [
+      await call("lucia", "GET", chat),
+      await call("lucia", "GET", `${chat}/cart`),
+      await call("lucia", "POST", `${chat}/cart`, cart),
+      await call("lucia", "POST", `${base}/storefront/cart/quote`, cart),
+      await call("lucia", "POST", `${chat}/pay`, { orderId: anyId, paymentMethodId: anyId }),
+    ]
+    expect(tried.map((r) => r.status)).toEqual([403, 403, 403, 403, 403])
     const save = await call("lucia", "PATCH", `${base}/sofi`, { tone: "formal", version: null })
     expect(save.status).toBe(403)
     const turnOn = await call("lucia", "PATCH", `${base}/sofi/status`, { enabled: true })
@@ -1313,7 +1334,7 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
   })
 
   it("Reportes no cuenta los pedidos de prueba", async () => {
-    const report = await call("rosa", "GET", `${base}/reports?periodo=mes`)
+    const report = await call("rosa", "GET", `${base}/reports?period=month`)
     expect(report.status).toBe(200)
     expect(report.json.sold).toEqual({ cents: 0, orders: 0, ticketCents: 0, refundedCents: 0 })
     expect(report.json.agent.conversations).toBe(0)
@@ -1436,15 +1457,15 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       quantity: 2,
     })
     // Los colores con su hex y una foto de cada uno: la de la negra es la que manda Sofi.
-    const [blanca, negra] = await db.ownerDb
+    const [white, black] = await db.ownerDb
       .insert(productColor)
       .values([
         { storeId, productId: lona.id, value: "blanca", hex: "#ffffff" },
         { storeId, productId: lona.id, value: "negra", hex: "#1f1f1f" },
       ])
       .returning({ id: productColor.id })
-    lona.blanca = blanca!.id
-    lona.negra = negra!.id
+    lona.blanca = white!.id
+    lona.negra = black!.id
     const photo = (colorId: string, position: number) => ({
       storeId,
       productId: lona.id,
@@ -1454,12 +1475,12 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       colorId,
       createdBy: "u-rosa",
     })
-    const [fotoBlanca, fotoNegra] = await db.ownerDb
+    const [whitePhoto, blackPhoto] = await db.ownerDb
       .insert(productPhoto)
       .values([photo(lona.blanca, 0), photo(lona.negra, 1)])
       .returning({ id: productPhoto.id })
-    lona.fotoBlanca = fotoBlanca!.id
-    lona.fotoNegra = fotoNegra!.id
+    lona.fotoBlanca = whitePhoto!.id
+    lona.fotoNegra = blackPhoto!.id
     await db.ownerDb
       .update(productColor)
       .set({ photoId: lona.fotoNegra })
@@ -1877,7 +1898,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
   })
 
   it("un pedido de prueba no es una venta: no entra a Pedidos, lleva su numeración, no sale ni avisa", async () => {
-    const list = async () => (await call("lucia", "GET", `${base}/orders?filtro=abiertos`)).json
+    const list = async () => (await call("lucia", "GET", `${base}/orders?filter=open`)).json
     const before = await list()
     const [lastReal] = await db.ownerDb
       .select({ n: sql<number>`coalesce(max(${saleOrder.number}), 0)` })
@@ -1913,7 +1934,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     expect((after.orders as Json[]).some((o) => o.test)).toBe(false)
     expect(after.counts).toEqual(before.counts)
     for (const filter of ["para_entregar", "hoy", "por_pagar", "entregados"]) {
-      const rows = (await call("lucia", "GET", `${base}/orders?filtro=${filter}`)).json.orders
+      const rows = (await call("lucia", "GET", `${base}/orders?filter=${filter}`)).json.orders
       expect((rows as Json[]).some((o) => o.test)).toBe(false)
     }
 
@@ -2067,6 +2088,8 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       expect(text, secret).not.toContain(secret)
     // El mismo tope de la vitrina (por quien pide y por tienda): la visita normal no lo toca.
     const limited = createApp({
+      storage: testBuckets.store,
+      attachments: testBuckets.attachments,
       appDb: db.appDb,
       ownerDb: db.ownerDb,
       account: { url: ACCOUNT, eventsSecret: "", keys },
@@ -2344,6 +2367,8 @@ describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorI
     photoId = photo!.id
     // Una app nueva: el tope de mensajes de prueba por tienda vuelve a empezar.
     app = createApp({
+      storage: testBuckets.store,
+      attachments: testBuckets.attachments,
       appDb: db.appDb,
       ownerDb: db.ownerDb,
       account: { url: ACCOUNT, eventsSecret: "", keys },
@@ -2470,7 +2495,11 @@ describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorI
       .from(orderPayment)
       .where(eq(orderPayment.orderId, sent.conversation.orders[0].id))
     expect(payment).toMatchObject({ kind: "comprobante", status: "por_confirmar" })
-    expect(payment!.photo).not.toBeNull()
+    // La captura va al bucket de las clientas, con su huella; nunca a la base (ADR 0246).
+    expect(payment!.photo).toBeNull()
+    expect(payment!.photoKey).toMatch(/\/payments\/[0-9a-f-]{36}\/receipt\/[0-9a-f-]{36}$/)
+    expect(testBuckets.attachments.files.has(payment!.photoKey!)).toBe(true)
+    expect(payment!.photoSha256?.length).toBe(32)
     expect(payment!.amountCents).toBe(sent.conversation.orders[0].totalCents)
   })
 

@@ -71,11 +71,36 @@ stop_verify() {
   [ -f "$work/data/postmaster.pid" ] && gosu postgres pg_ctl -D "$work/data" -m fast -w stop >/dev/null 2>&1 || true
 }
 
-# La base de gestorIA (ADR 0203), en el mismo servidor: su propio volcado, verificado igual, en
-# `gestoria/` del mismo bucket y con la misma retención. Solo si `GESTORIA_BACKUP_DATABASE_URL`
-# está puesta; sin ella, nada cambia. No se anota en admin.platform_backup: ese registro es el
-# aviso de las clínicas («Backup sin verificar») y lee solo la última vuelta. Un fallo de gestorIA
-# queda en el registro del servicio, con «gestorIA» al inicio.
+# La base de gestorIA (ADR 0203), en el mismo servidor: su propio volcado, verificado igual y con
+# la misma retención. Solo si `GESTORIA_BACKUP_DATABASE_URL` está puesta; sin ella, nada cambia.
+# No se anota en admin.platform_backup: ese registro es el aviso de las clínicas («Backup sin
+# verificar») y lee solo la última vuelta. Un fallo de gestorIA queda en el registro del servicio,
+# con «gestorIA» al inicio.
+#
+# Adónde va (ADR 0246): con `GESTORIA_BACKUP_BUCKET`, `GESTORIA_BACKUP_S3_ENDPOINT`,
+# `GESTORIA_BACKUP_S3_ACCESS_KEY` y `GESTORIA_BACKUP_S3_SECRET_KEY`, a su propio bucket
+# (`gestoria-backups`), con su propio token, en `database/<fecha>.dump`. Sin las cuatro, como
+# antes: a `gestoria/` del bucket de las clínicas. Solo se respalda la base: los archivos de los
+# buckets de gestorIA (fotos, logos, QR, capturas) no se respaldan por ahora (decisión del dueño,
+# 28 nov).
+if [ -n "${GESTORIA_BACKUP_BUCKET:-}" ] && [ -n "${GESTORIA_BACKUP_S3_ENDPOINT:-}" ] \
+  && [ -n "${GESTORIA_BACKUP_S3_ACCESS_KEY:-}" ] && [ -n "${GESTORIA_BACKUP_S3_SECRET_KEY:-}" ]; then
+  export RCLONE_CONFIG_GESTORIA_TYPE=s3
+  export RCLONE_CONFIG_GESTORIA_PROVIDER=Cloudflare
+  export RCLONE_CONFIG_GESTORIA_NO_CHECK_BUCKET=true
+  export RCLONE_CONFIG_GESTORIA_ENDPOINT="$GESTORIA_BACKUP_S3_ENDPOINT"
+  export RCLONE_CONFIG_GESTORIA_ACCESS_KEY_ID="$GESTORIA_BACKUP_S3_ACCESS_KEY"
+  export RCLONE_CONFIG_GESTORIA_SECRET_ACCESS_KEY="$GESTORIA_BACKUP_S3_SECRET_KEY"
+  GESTORIA_DEST="gestoria:$GESTORIA_BACKUP_BUCKET/database"
+  GESTORIA_PATTERN='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.dump$'
+else
+  if [ -n "${GESTORIA_BACKUP_BUCKET:-}" ]; then
+    echo "[backup] GESTORIA_BACKUP_BUCKET sin su endpoint o su token: gestorIA va a gestoria/ de $BACKUP_BUCKET" >&2
+  fi
+  GESTORIA_DEST="r2:$BACKUP_BUCKET/gestoria"
+  GESTORIA_PATTERN='^gestoria-.*\.dump$'
+fi
+
 gestoria_fail() {
   echo "[backup] $ts: gestorIA: FALLO en $1: $2" >&2
 }
@@ -85,7 +110,12 @@ backup_gestoria() {
   work=$(mktemp -d /tmp/backup-gestoria.XXXXXX)
   chown postgres "$work"
   log="$work/log"
-  object="gestoria/gestoria-$ts.dump"
+  # En su bucket, por fecha (`2026-11-28T030000Z.dump`); en el de las clínicas, como antes.
+  if [ "${GESTORIA_DEST%%:*}" = gestoria ]; then
+    object="$(date -u -d "@$epoch" +%Y-%m-%dT%H%M%SZ).dump"
+  else
+    object="gestoria-$ts.dump"
+  fi
   if ! pg_dump --format=custom --no-owner --file="$work/dump" "$GESTORIA_BACKUP_DATABASE_URL" 2>"$log"; then
     gestoria_fail volcado "$(tail -c 900 "$log")"
   elif ! verify "$work/dump" "$work" "$log"; then
@@ -98,16 +128,16 @@ backup_gestoria() {
     stop_verify "$work"
     if [ -z "$migrations" ] || [ "$migrations" = 0 ] || [ "$migrations" != "$expected" ]; then
       gestoria_fail comprobacion "restaurado con $migrations migraciones (producción: $expected)"
-    elif ! rclone copyto "$work/dump" "r2:$BACKUP_BUCKET/$object" 2>"$log"; then
+    elif ! rclone copyto "$work/dump" "$GESTORIA_DEST/$object" 2>"$log"; then
       gestoria_fail subida "$(tail -c 900 "$log")"
     else
       size=$(stat -c %s "$work/dump")
-      echo "[backup] $ts: gestorIA verificado y subido ($size bytes, $migrations migraciones)"
-      rclone lsf "r2:$BACKUP_BUCKET/gestoria" --files-only 2>/dev/null | grep -E '^gestoria-.*\.dump$' | sort -r \
+      echo "[backup] $ts: gestorIA verificado y subido a $GESTORIA_DEST/$object ($size bytes, $migrations migraciones)"
+      rclone lsf "$GESTORIA_DEST" --files-only 2>/dev/null | grep -E "$GESTORIA_PATTERN" | sort -r \
         | tail -n "+$((RETAIN + 1))" \
         | while read -r f; do
-            echo "[backup] purgando gestoria/$f"
-            rclone deletefile "r2:$BACKUP_BUCKET/gestoria/$f" >/dev/null
+            echo "[backup] purgando $GESTORIA_DEST/$f"
+            rclone deletefile "$GESTORIA_DEST/$f" >/dev/null
           done
     fi
   fi
@@ -116,7 +146,8 @@ backup_gestoria() {
 }
 
 while true; do
-  ts=$(date -u +%Y%m%dT%H%M%SZ)
+  epoch=$(date -u +%s)
+  ts=$(date -u -d "@$epoch" +%Y%m%dT%H%M%SZ)
   started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   object="pg-$ts.dump"
   work=$(mktemp -d /tmp/backup.XXXXXX)

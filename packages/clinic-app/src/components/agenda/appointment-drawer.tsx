@@ -99,6 +99,8 @@ const SOURCE_WORDS: Record<string, string> = {
   // «Sofi» se cambia por el nombre de la clínica al mostrarlo.
   agent: "Sofi, en una conversación",
   portal: "Portal del paciente",
+  // La trajo la carga de datos al empezar: ya estaba agendada en el sistema que usaba la clínica.
+  carga: "Tu sistema anterior",
 }
 
 const STATUS_DONE: Record<AppointmentStatus, string> = {

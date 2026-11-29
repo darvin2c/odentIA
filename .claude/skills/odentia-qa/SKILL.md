@@ -30,7 +30,7 @@ Quién entra, el moderador y el proceso están en `references/mesa.md`; el méto
 
 Una ronda, un área: una pantalla o un recorrido. Ir a fondo en poco encuentra más que pasar por todo. Si no la pidieron, la que hace más tiempo no se recorre, según `~/odentia-qa/recorrido.md`. El sistema del área decide las voces («Quién entra», en `mesa.md`).
 
-El mapa de pantallas: en las clínicas, los temas de `packages/services/src/help-guide.ts` y `packages/services/src/medical/help.ts`; en gestorIA, `gestoria/apps/web/src/`; en la web, `apps/web/src/pages/`.
+El mapa de pantallas: en las clínicas, los temas de `packages/services/src/help-guide.ts` y `packages/services/src/medical/help.ts`; en gestorIA, `gestoria/apps/app/src/`; en la web, `apps/web/src/pages/`.
 
 Los archivos van fuera del repositorio, en `~/odentia-qa/<fecha>-<área>/`: `comun.md` (direcciones, cuentas, reglas de datos y la tabla de hallazgos), un informe por voz, `guiones/` y `capturas/`.
 
@@ -43,7 +43,7 @@ Los archivos van fuera del repositorio, en `~/odentia-qa/<fecha>-<área>/`: `com
 3. **Las barreras:** con la cuenta de propietario, el WhatsApp deshabilitado y ningún otro canal conectado. Si algo está conectado, la ronda no empieza.
 4. **El commit:** se anota. En una ronda se lee el código de ese commit (`git show <commit>:<ruta>`); antes de entregar, el de la rama.
 
-El aislamiento entre clínicas se prueba solo en local (contraseña `Demo1234`). Cada voz pide cerca de 1 GB libre, además de la demo: antes de lanzar se mira la memoria y nunca van más de cuatro a la vez.
+El aislamiento entre clínicas se prueba solo en local (contraseña `Demo1234`). Cada voz pide cerca de 1 GB libre, además de la demo: antes de lanzar se mira la memoria. Una ronda lleva como máximo dos voces, en Sonnet y con esfuerzo medio.
 
 ## 3. Recorrer
 
@@ -51,7 +51,7 @@ El moderador es la sesión principal y conduce como dice `mesa.md`: lee el códi
 
 Las voces entran a la vez, en segundo plano, cada una con su sesión del navegador y sus propios datos: crea su paciente, su cita o su pedido y no toca los ajenos. Lo que una voz ve cambiar por lo que hizo otra lo anota así, y se repite a solas antes de contarlo. Diseño UX entra al final, con los informes de las demás.
 
-**Recorrido base.** Toda ronda y toda QA antes de entregar corren el recorrido base que la tabla de `mesa.md` da a su sistema, con su guion guardado, `~/odentia-qa/guiones/base-<sistema>.js`, en el verificador. Si el guion no existe o la pantalla cambió, desarrollo lo recorre y deja el guion nuevo. Una función principal que falla es un hallazgo alto aunque no sea del área.
+**Recorrido base.** Toda ronda corre el recorrido base que la tabla de `mesa.md` da a su sistema, con su guion guardado, `~/odentia-qa/guiones/base-<sistema>.js`, en el verificador. Si el guion no existe o la pantalla cambió, desarrollo lo recorre y deja el guion nuevo. Una función principal que falla es un hallazgo alto aunque no sea del área.
 
 ### Navegar rápido y barato
 
@@ -129,20 +129,18 @@ Con eso, `odentia-entrega` programa sin otra mesa. Si una entrega no quedó list
 
 ## 8. Antes de entregar
 
-La llama `odentia-entrega` (su etapa 7) con el cambio implementado, probado y revisado, para verlo en la pantalla real antes de pedir el sí. Corre siempre, también en un cambio chico. Respecto de la ronda, cambia esto:
+La llama `odentia-entrega` (su etapa 7) con el cambio implementado, probado y revisado. No es una ronda: es **una sola pasada**, con un solo subagente, `voz-pasada` (Sonnet, medio), que junta en una lista corta lo que antes miraba cada voz.
 
-- **Al día con `main`.** Antes de lanzar, `git merge-tree` dice si la rama se une sola con `origin/main`. Si no, se pone al día primero: lo que se prueba debe ser lo que se unirá.
-- **Dónde y qué:** en local, sobre la rama, en cada producto al que llega si es común; sin demo en producción. El cambio, lo vecino que puede haber roto y el recorrido base.
-- **Qué voces:** las de «Por dónde entra cada cambio» de `odentia-entrega`, con el sistema y el riesgo de «Quién entra» de `mesa.md`. Si el cambio no se ve, al menos desarrollo.
-- **El piso son los casos del acta y la lista de lo que cambia** («El expediente», en `mesa.md`): cada voz recorre los suyos y las líneas que le tocan, y marca el criterio de cada caso (cumple, no cumple o no se pudo ver); el novato los recibe como tareas, sin el criterio. Después, lo suyo.
-- **La Ayuda:** el novato le pregunta cómo se hace cada caso; el auditor, o desarrollo si el auditor no entra, compara la respuesta con la pantalla y con «En la Ayuda» del acta. Una función nueva que la Ayuda no explica quedó a medias.
-- **Confirmar**, como el apartado 4.
-- **El informe** va en `~/odentia-qa/<fecha>-entrega-<rama>/`, con un resumen para el PR, sin lienzo ni issues. Cada hallazgo confirmado va a uno de estos grupos:
-  - **Lo rompió o lo dejó a medias este cambio:** se corrige en el mismo PR y el verificador repite esos pasos hasta que pasan. Las voces no se vuelven a llamar.
-  - **Ya estaba antes:** pendiente en el PR y en la memoria. Un fallo de permisos, aislamiento o datos no va al PR, porque el repositorio es público: solo al informe privado, y se le avisa al usuario.
+- **Al día con `main`.** Antes de lanzar, `git merge-tree` dice si la rama se une sola con `origin/main`. Si no, se pone al día primero.
+- **Dónde y qué:** en local, sobre la rama (apartado 2), solo lo que cambió y los casos con su criterio (del lienzo, del acta o del error), a 390 y a 1440. Sin recorrido base: lo cubren los recorridos del CI.
+- **Topes:** 20 minutos y 6 capturas. Si la demo no levanta en 15 minutos, no se espera: el PR lo lleva como límite.
+- **Otra voz** entra solo si el usuario la pide. Sin pedirla, entra una sola más (clínica o el auditor), y solo cuando el cambio toca de verdad lo clínico o los cobros de una función nueva. Va en la misma vuelta.
+- **Confirmar:** quien implementa comprueba en el código o en la pantalla cada hallazgo antes de contarlo.
+- **Con lo encontrado:**
+  - **Lo rompió o lo dejó a medias este cambio:** se corrige en el mismo PR y `voz-verificador` repite solo esos pasos hasta que pasan. No se vuelve a lanzar la pasada.
+  - **Ya estaba antes:** pendiente en el PR. Un fallo de permisos, aislamiento o datos no va al PR, porque el repositorio es público: solo al informe privado, y se le avisa al usuario.
   - **Decisión de producto:** a la parada del sí, como pregunta con su recomendación.
-  - **Para el catálogo:** se suma a su catálogo en el mismo PR.
-- **Una fila en `recorrido.md`**, marcada «antes de entregar» y con el número del PR.
+- **El informe** de la pasada va en `~/odentia-qa/<fecha>-entrega-<rama>/`, y su resumen, en el PR.
 
 ## 9. Varios PR de una sesión
 
@@ -150,6 +148,6 @@ Un cambio es un PR. Si una sesión tiene varios PR abiertos del mismo sistema (u
 
 1. **Juntar:** una rama nueva desde `origin/main` con `git merge` de cada rama, en orden. Lo que choca se resuelve aquí, sin reescribir commits.
 2. **Un PR:** se abre con todo, y los otros se cierran con un enlace a él. Lo de dinero o firmas sigue en sus propios commits, y el PR lo nombra.
-3. **La QA:** la de «Antes de entregar» (apartado 8), sobre ese PR, con las voces que piden el sistema y el riesgo de todo lo junto, y la lista de lo que cambia de todas las partes.
+3. **La pasada:** la de «Antes de entregar» (apartado 8), una sola vez sobre ese PR, con la lista de lo que cambia de todas las partes.
 
 No se juntan PR de sesiones distintas, porque cada sesión conoce su cambio y lo corrige; los cubre el paso «Al día con `main`» del apartado 8. Tampoco se juntan PR de sistemas distintos ni un arreglo urgente, que sale solo.
