@@ -671,8 +671,12 @@ it("la copia trae cada hallazgo vigente de la pieza, con sus caras, en el PDF y 
   expect(lines).toMatch(/Pieza 46: Implante[^|]*buen estado/)
   expect(lines).toMatch(/Pieza 46: Corona[^|]*mal estado/)
   expect(lines).toMatch(/Pieza 16: [^|]*[Cc]aries[^|]*\(mesial, oclusal\)/)
-  expect(lines).toMatch(/Pieza 16: [^|]*anulado por corrección: Cara equivocada/)
-  expect(section.lines).toHaveLength(5)
+  expect(section.lines).toHaveLength(4)
+  // Lo anulado va en su sección: no es vigente.
+  expect(lines).not.toContain("anulado")
+  const [, voided] = await f.run((tx) => dentalRecordSections(tx, ORG, f.patient.id))
+  expect(voided!.title).toBe("Odontograma: anulado por corrección")
+  expect(voided!.lines.join(" | ")).toMatch(/Pieza 16: [^|]*anulado por corrección: Cara equivocada/)
   const resources = section.fhir!
   expect(resources).toHaveLength(4)
   expect(new Set(resources.map((r) => r.id)).size).toBe(4)

@@ -151,6 +151,9 @@ function useToothSaver(patientId: string, chartId: string, latest: React.RefObje
     saved.current = new Map(Object.entries(teeth).map(([tooth, record]) => [Number(tooth), toothSaveBody(record)]))
   }, [])
 
+  // Lo enviado sin respuesta (se cortó): pudo haber llegado, así que la base ya no se sabe.
+  const unconfirmed = useRef(new Map<number, PeriodontalToothSave>())
+
   // Las piezas que otra pestaña guardó: no se vuelven a enviar hasta recargar, y las demás siguen.
   // Mientras quede una, no se dice «Guardado».
   const conflicted = useRef(new Set<number>())
@@ -164,13 +167,23 @@ function useToothSaver(patientId: string, chartId: string, latest: React.RefObje
         pending.current.delete(tooth)
         const record = latest.current?.teeth[tooth]
         if (!record) continue
+        // Antes que lo nuevo se confirma eso mismo: si había llegado o no, el servidor lo acepta, y lo nuevo
+        // parte de ahí. Si no, seguir sondeando la pieza daba un falso «otra pestaña la guardó» (QA del 29 nov).
+        const next = toothSaveBody(record)
+        const doubt = unconfirmed.current.get(tooth)
+        const sending = doubt ?? next
         try {
           // Sin guardar todavía, la base es la pieza vacía: dos pestañas con un sondaje nuevo tampoco se pisan.
           const base = saved.current?.get(tooth) ?? toothSaveBody(emptyPeriodontalTooth(tooth))
-          const done = await savePeriodontalTooth(patientId, chartId, tooth, { ...toothSaveBody(record), base })
+          const done = await savePeriodontalTooth(patientId, chartId, tooth, { ...sending, base })
           saved.current?.set(tooth, toothSaveBody(done.data))
+          unconfirmed.current.delete(tooth)
+          if (doubt && JSON.stringify(doubt) !== JSON.stringify(next)) pending.current.add(tooth)
         } catch (err) {
           pending.current.add(tooth)
+          // Un rechazo del servidor dice que no se guardó; sin respuesta o con un fallo suyo, no se sabe.
+          if (err instanceof ApiError && err.status < 500) unconfirmed.current.delete(tooth)
+          else if (!doubt) unconfirmed.current.set(tooth, sending)
           if (err instanceof ApiError && err.shape.code === "STALE_DRAFT") {
             conflicted.current.add(tooth)
             conflict.current = { tooth, message: submitErrorMessage(err) }
@@ -664,7 +677,7 @@ export function PeriodontalCapture({
               {saveText}
             </span>
             {saver.state === "error" ? (
-              <Button type="button" size="sm" variant="outline" onClick={saver.retry}>
+              <Button type="button" size="sm" variant="outline" className="max-sm:min-h-11" onClick={saver.retry}>
                 Reintentar
               </Button>
             ) : null}
@@ -687,10 +700,10 @@ export function PeriodontalCapture({
           <div role="alert" className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/50 bg-warning-soft px-4 py-3 text-sm sm:mx-6">
             <span>Hay piezas sin guardar. Si cierras ahora, se pierde lo que no se guardó.</span>
             <span className="flex gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={saver.retry}>
+              <Button type="button" size="sm" variant="outline" className="max-sm:min-h-11" onClick={saver.retry}>
                 Reintentar
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+              <Button type="button" size="sm" variant="ghost" className="max-sm:min-h-11" onClick={onClose}>
                 Cerrar igual
               </Button>
             </span>
