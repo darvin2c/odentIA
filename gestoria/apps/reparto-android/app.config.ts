@@ -3,7 +3,7 @@ import { version } from "./package.json"
 
 const preview = process.env.EXPO_PUBLIC_PREVIEW === "1"
 const build = Number(
-  (preview ? process.env.GITHUB_RUN_NUMBER : process.env.ANDROID_VERSION_CODE) ?? 1,
+  process.env.ANDROID_VERSION_CODE ?? (preview ? process.env.GITHUB_RUN_NUMBER : undefined) ?? 1,
 )
 if (!Number.isSafeInteger(build) || build < 1 || build > 2100000000)
   throw new Error("Elige un número de versión de Android entre 1 y 2100000000.")
@@ -20,6 +20,8 @@ if (preview) {
         !(url.protocol === "http:" && url.hostname === "127.0.0.1" && process.env.CI === "1")) ||
       url.origin !== address ||
       url.hostname.endsWith(".") ||
+      url.username !== "" ||
+      url.password !== "" ||
       ["api.gestoria24.com", "servidor.gestoria24.com"].includes(url.hostname)
     )
       throw new Error("Usa solo orígenes HTTPS del entorno de prueba.")

@@ -7,6 +7,10 @@ on:
         description: "Preparar el APK firmado con autorización del dueño"
         type: boolean
         default: false
+      for_phone_test:
+        description: "Conectar el APK al entorno de ensayo para probar en un celular"
+        type: boolean
+        default: true
       version_code:
         description: "Número de versión mayor que el último publicado"
         type: string
@@ -119,6 +123,9 @@ jobs:
         working-directory: gestoria/apps/reparto-android
     env:
       ANDROID_VERSION_CODE: ${{ inputs.version_code }}
+      EXPO_PUBLIC_PREVIEW: ${{ inputs.for_phone_test && '1' || '0' }}
+      EXPO_PUBLIC_PREVIEW_ACCOUNT: ${{ vars.ANDROID_TEST_ACCOUNT_ORIGIN }}
+      EXPO_PUBLIC_PREVIEW_API: ${{ vars.ANDROID_TEST_API_ORIGIN }}
       NODE_ENV: production
     steps:
       - uses: actions/checkout@v4
@@ -138,8 +145,11 @@ jobs:
           pnpm install --frozen-lockfile --prod=false
       - name: Compilar para celulares
         env:
-          FIREBASE_CONFIG: ${{ secrets.ANDROID_GOOGLE_SERVICES_BASE64 }}
+          FIREBASE_RELEASE_CONFIG: ${{ secrets.ANDROID_GOOGLE_SERVICES_BASE64 }}
+          FIREBASE_TEST_CONFIG: ${{ secrets.ANDROID_TEST_GOOGLE_SERVICES_BASE64 }}
         run: |
+          FIREBASE_CONFIG="$FIREBASE_RELEASE_CONFIG"
+          if [[ "$EXPO_PUBLIC_PREVIEW" == "1" ]]; then FIREBASE_CONFIG="$FIREBASE_TEST_CONFIG"; fi
           if [[ -n "$FIREBASE_CONFIG" ]]; then
             export GOOGLE_SERVICES_JSON="$RUNNER_TEMP/google-services.json"
             printf '%s' "$FIREBASE_CONFIG" | base64 --decode > "$GOOGLE_SERVICES_JSON"
