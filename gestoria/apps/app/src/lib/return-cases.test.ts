@@ -7,7 +7,7 @@ import {
   caseTone,
   type ReturnCase,
   requestBody,
-} from "./vueltas"
+} from "./return-cases"
 
 /** Cómo se dice un cambio o una devolución: todo viene evaluado del servidor, aquí solo se nombra. */
 const money = (cents: number) => `S/ ${cents / 100}`

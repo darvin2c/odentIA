@@ -80,12 +80,12 @@ import {
   whereText,
 } from "./lib/dispatch"
 import { longDay } from "./lib/home"
+import { taskOf } from "./lib/my-turn"
+import { type OrderStep, PATH, STEP } from "./lib/order-steps"
 import { CHARGE_LABELS, dayName, facetOptions, REP_LABELS, storeToday } from "./lib/orders"
-import { type OrderStep, PATH, STEP } from "./lib/pasos"
 import { money } from "./lib/store"
-import { taskOf } from "./lib/tetoca"
+import { destinationText, extraOf, useOrderDrawer, useOrderDrawerBeside } from "./order/drawer"
 import { ChargeText, Photo, StepBadge } from "./parts"
-import { destinationText, extraOf, useOrderDrawer, useOrderDrawerBeside } from "./pedido/cajon"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**

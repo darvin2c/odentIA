@@ -35,7 +35,7 @@ import {
   type ReturnRubro,
   SHIPPING_OPTIONS,
   WHEN_OPTIONS,
-} from "./lib/politica"
+} from "./lib/return-policy"
 import { CONFIG_HOME_PATH } from "./lib/settings"
 import { StoreHeader, useStoreContext } from "./stores"
 

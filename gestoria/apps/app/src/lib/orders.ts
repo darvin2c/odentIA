@@ -1,7 +1,7 @@
 import type { CardToDo, OrderToDo } from "./home"
-import type { OrderStep, PathStep } from "./pasos"
+import type { OrderStep, PathStep } from "./order-steps"
+import type { CaseKind, CaseState } from "./return-cases"
 import { type DeliveryType, money, type PaymentCollection, type PaymentTypeCode } from "./store"
-import type { CaseKind, CaseState } from "./vueltas"
 
 /**
  * Lo que la pantalla sabe de los pedidos (paso B4): sus tipos, como los dice el servidor, y sus
@@ -51,7 +51,7 @@ export type OrderOrigin =
   | { kind: "sofi" }
   | { kind: "equipo"; name: string | null }
 
-/** Quién hizo o hará cada cosa (`apps/api/src/pasos.ts`), siempre con su nombre. */
+/** Quién hizo o hará cada cosa (`apps/api/src/order-steps.ts`), siempre con su nombre. */
 export type StepActor =
   | "sofi"
   | "argos"
@@ -160,7 +160,7 @@ export interface OrderRow {
   id: string
   number: string
   state: OrderState
-  /** El paso que se ve, del servidor (`lib/pasos.ts` dice su nombre). */
+  /** El paso que se ve, del servidor (`lib/order-steps.ts` dice su nombre). */
   step: OrderStep
   /** El cobro, del saldo: al recibir, pagado o falta cobrar; null si se anuló. */
   charge: "al_recibir" | "pagado" | "falta" | null
@@ -515,7 +515,7 @@ export interface ChangePreview {
 
 /**
  * ¿Se puede pagar al recibir? Lo dice el servidor con la regla única de la tienda (`checkOnDelivery`
- * de `apps/api/src/al-recibir.ts`): si se puede, cuánto adelanta con su link; si no, la regla.
+ * de `apps/api/src/on-delivery.ts`): si se puede, cuánto adelanta con su link; si no, la regla.
  */
 export type OnDeliveryCheck =
   | { ok: true; advanceCents: number; rule: string }

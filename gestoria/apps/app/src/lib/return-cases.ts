@@ -1,11 +1,11 @@
 import { firstName } from "./home"
 import { dayName, type OrderState } from "./orders"
-import type { NotExchanged } from "./politica"
 import { shortDate } from "./profile"
+import type { NotExchanged } from "./return-policy"
 
 /**
  * Los cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11):
- * lo que la pantalla sabe del caso, como lo arma el servidor (`apps/api/src/vueltas.ts`). Si está
+ * lo que la pantalla sabe del caso, como lo arma el servidor (`apps/api/src/return-cases.ts`). Si está
  * dentro de la política, lo que se cobra o se devuelve, sus pasos y lo que le toca a quien mira
  * vienen hechos: aquí solo se dice con palabras. Los reclamos (`conversation_topic`) también.
  */

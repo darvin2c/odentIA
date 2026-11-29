@@ -3,11 +3,11 @@ import type { CashBox } from "./cash"
 import { whatsappLink } from "./customers"
 import type { OrderToDo } from "./home"
 import { longDay } from "./home"
+import { followText } from "./my-turn"
+import type { OrderStep } from "./order-steps"
 import type { Balance, FacetOption, OrderState, PayChange, StepNext } from "./orders"
 import { chargeLabel, dayName } from "./orders"
-import type { OrderStep } from "./pasos"
 import type { DeliveryType, PaymentCollection } from "./store"
-import { followText } from "./tetoca"
 
 export { addDays } from "@odentia/ui-patterns"
 

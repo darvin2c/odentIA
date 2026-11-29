@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Banknote, Check, Sparkles, X } from "lucide-react"
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react"
 import { ToggleField } from "./fields"
+import { api } from "./lib/api"
 import {
   ADVANCE_OPTIONS,
   MAX_AMOUNTS,
@@ -22,8 +23,7 @@ import {
   type OnDeliveryPlace,
   type OnDeliveryScreen,
   placeKey,
-} from "./lib/al-recibir"
-import { api } from "./lib/api"
+} from "./lib/on-delivery"
 import { fractionDigits, money } from "./lib/store"
 import { FAILED_TRIP_TEXT, type FailedTrip } from "./lib/zones"
 import { useStoreContext } from "./stores"

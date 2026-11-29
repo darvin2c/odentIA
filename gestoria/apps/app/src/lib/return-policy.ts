@@ -1,6 +1,6 @@
 /**
  * La política de cambios y devoluciones de la tienda (lienzo de Pedidos, tablero 11): lo que manda
- * el servidor (`apps/api/src/politica.ts`, `vueltas.ts`) y las palabras de cada opción de la
+ * el servidor (`apps/api/src/return-policy.ts`, `return-cases.ts`) y las palabras de cada opción de la
  * pantalla. Lo que dice Sofi con ella («Así lo dice Sofi») lo arma siempre el servidor: son las
  * mismas frases que usará con la clienta, nunca un texto de aquí.
  */

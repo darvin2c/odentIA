@@ -1,5 +1,5 @@
 /** El cliente del servidor: lo comparten la app de la tienda y gestorIA Reparto. */
-export { API_URL, ApiError, api, SignedOut } from "@gestoria/entrada/api"
+export { API_URL, ApiError, api, SignedOut } from "@gestoria/sign-in/api"
 
 export type StoreRole = "owner" | "admin" | "sales"
 

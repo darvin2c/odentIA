@@ -61,13 +61,13 @@ describe("gestorIA no repite las piezas comunes", () => {
 
 /**
  * Lo que pasó al cajón «pedido + lo que toca» (lienzo de Pedidos, tableros 10 y 11): pedir un cambio
- * o una devolución, sus pasos y el dinero devuelto se hacen solo ahí (`pedido/vuelta.tsx`,
- * `pedido/acciones.tsx`). No vuelve una segunda forma de hacer lo mismo.
+ * o una devolución, sus pasos y el dinero devuelto se hacen solo ahí (`order/return-case.tsx`,
+ * `order/actions.tsx`). No vuelve una segunda forma de hacer lo mismo.
  */
 const MOVED: { pattern: RegExp; instead: string }[] = [
   {
     pattern: /\bfunction\s+(ExchangeSheet|ExchangeAction)\b|<Exchange(Sheet|Action)\b/,
-    instead: "«Pedir un cambio o devolución» del cajón (pedido/vuelta.tsx)",
+    instead: "«Pedir un cambio o devolución» del cajón (order/return-case.tsx)",
   },
   {
     pattern: /\bfunction\s+(RefundDialog|RefundAction)\b|<Refund(Dialog|Action)\b/,

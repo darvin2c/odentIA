@@ -1,7 +1,7 @@
 import type { MyStore } from "./api"
+import type { CaseStep } from "./return-cases"
 import { CONFIG_PATH } from "./settings"
 import type { DeliveryType } from "./store"
-import type { CaseStep } from "./vueltas"
 
 /**
  * Lo que la pantalla sabe de Inicio (lienzo «gestorIA como odentIA», tableros 5 y 16): lo arma el

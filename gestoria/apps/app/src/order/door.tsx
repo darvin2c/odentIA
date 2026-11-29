@@ -10,8 +10,8 @@ import { isBack, lastMissOf, type OrderDetail, paidBefore, tripText, waivable } 
 import { money, moneyInput, readMoney } from "../lib/store"
 import { FactList, FactRow } from "../parts"
 import { useStoreContext } from "../stores"
-import { ActionForm, useInDrawer } from "./cajon"
-import { stamp } from "./partes"
+import { ActionForm, useInDrawer } from "./drawer"
+import { stamp } from "./parts"
 
 /**
  * El pago contra entrega en el cajón del pedido (lienzo de Pedidos, tablero 12; decisiones 5 a 9):

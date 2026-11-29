@@ -64,8 +64,8 @@ import { device } from "./lib/notices"
 import { configEntryFor, sectionById, seesSection } from "./lib/settings"
 import { atTime, endedMessage, sentence, stripMessage } from "./lib/support"
 import { readUrl } from "./lib/url-params"
-import { OrderDrawerHost } from "./pedido/cajon"
-import { NoShowHost } from "./pedido/no-viene"
+import { OrderDrawerHost } from "./order/drawer"
+import { NoShowHost } from "./order/not-coming"
 import type { Team } from "./team"
 
 /** Lo que la persona ve al entrar: sus tiendas y sus invitaciones. */

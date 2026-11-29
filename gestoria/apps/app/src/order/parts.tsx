@@ -22,6 +22,8 @@ import {
   UserRound,
 } from "lucide-react"
 import type { ReactNode } from "react"
+import { followText, taskOf } from "../lib/my-turn"
+import { STEP } from "../lib/order-steps"
 import {
   CHANNELS,
   dayName,
@@ -34,10 +36,8 @@ import {
   type StepActor,
   storeToday,
 } from "../lib/orders"
-import { STEP } from "../lib/pasos"
+import { caseEventText, caseOpen } from "../lib/return-cases"
 import { money } from "../lib/store"
-import { followText, taskOf } from "../lib/tetoca"
-import { caseEventText, caseOpen } from "../lib/vueltas"
 import { agencySite } from "../lib/zones"
 import { Photo, ReceiptImage, StepBadge } from "../parts"
 import { useStoreContext } from "../stores"

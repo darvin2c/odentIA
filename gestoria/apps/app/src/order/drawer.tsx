@@ -30,17 +30,17 @@ import {
 import { createPortal } from "react-dom"
 import { api } from "../lib/api"
 import type { CardToDo } from "../lib/home"
+import { followText, ORDER_ACTIONS, type OrderAction, taskOf } from "../lib/my-turn"
+import { STEP } from "../lib/order-steps"
 import { dayName, isBack, NOT_SHIPPED, type OrderDetail, storeToday } from "../lib/orders"
-import { STEP } from "../lib/pasos"
+import { caseOpen } from "../lib/return-cases"
 import { money } from "../lib/store"
-import { followText, ORDER_ACTIONS, type OrderAction, taskOf } from "../lib/tetoca"
-import { caseOpen } from "../lib/vueltas"
 import { useStoreContext } from "../stores"
-import { ActionPanel } from "./acciones"
-import { Balance, Cart, Customer, Delivery, Origin, Steps, TestOrderBody } from "./partes"
-import { DoorBlock, PickupBlock } from "./puerta"
-import { TopicPanel, useTopic } from "./tema"
-import { CaseBlocks, CaseFollowOf, useFollowCase } from "./vuelta"
+import { ActionPanel } from "./actions"
+import { DoorBlock, PickupBlock } from "./door"
+import { Balance, Cart, Customer, Delivery, Origin, Steps, TestOrderBody } from "./parts"
+import { CaseBlocks, CaseFollowOf, useFollowCase } from "./return-case"
+import { TopicPanel, useTopic } from "./topic"
 
 /**
  * El cajón «pedido + lo que toca» (lienzo de Pedidos, decisiones 12, 13 y 30): UNO para toda la
@@ -55,7 +55,7 @@ import { CaseBlocks, CaseFollowOf, useFollowCase } from "./vuelta"
  * - En escritorio, dos columnas (`DetailSplit`): a la izquierda el pedido; a la derecha lo que
  *   toca, con su imagen grande y sus botones. En el celular, primero la acción y los botones
  *   fijos abajo (el pie del cajón).
- * - Una acción nueva se suma en `ORDER_ACTIONS` (`lib/tetoca.ts`), en `ActionPanel`
+ * - Una acción nueva se suma en `ORDER_ACTIONS` (`lib/my-turn.ts`), en `ActionPanel`
  *   (`acciones.tsx`) y, si es una corrección a mano, en `correctionsOf`.
  * - Un cambio o una devolución va con su caso (`?case=`), y un reclamo con su tema (`?tema=`); un
  *   reclamo sin pedido abre el cajón solo con el tema.
@@ -80,7 +80,7 @@ export interface OrderDrawerSearch {
    * no se dice queda como está; `parseDestination`).
    */
   destino?: string
-  /** «Kevin no viene hoy»: el repartidor cuyo reparto propone gestorIA (`pedido/no-viene.tsx`). */
+  /** «Kevin no viene hoy»: el repartidor cuyo reparto propone gestorIA (`order/not-coming.tsx`). */
   noviene?: string
 }
 

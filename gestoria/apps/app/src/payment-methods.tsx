@@ -19,7 +19,6 @@ import { Link } from "@tanstack/react-router"
 import { Check, Clipboard, CreditCard, ImageUp, Plus, Trash2 } from "lucide-react"
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react"
 import { z } from "zod"
-import { OnDeliverySection } from "./al-recibir"
 import { ToggleField } from "./fields"
 import { api } from "./lib/api"
 import { paymentLinkSummary } from "./lib/integrations"
@@ -41,6 +40,7 @@ import {
   whoConfirms,
 } from "./lib/payment-methods"
 import { money, PAYMENT_TYPES, type PaymentTypeCode } from "./lib/store"
+import { OnDeliverySection } from "./on-delivery"
 import { shrinkPhoto } from "./parts"
 import { StoreHeader, useStoreContext } from "./stores"
 

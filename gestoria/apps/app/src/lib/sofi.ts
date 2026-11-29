@@ -1,5 +1,5 @@
+import type { OrderStep } from "./order-steps"
 import type { Balance, OrderChannel, OrderState } from "./orders"
-import type { OrderStep } from "./pasos"
 import type { AgentStop } from "./plan"
 import type { BriefLine, CampaignAction, ConsentNote } from "./profile"
 import type { PaymentCollection } from "./store"

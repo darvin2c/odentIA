@@ -5,10 +5,10 @@ import { useQuery } from "@tanstack/react-query"
 import { ImageOff, Maximize2, ScanSearch, TriangleAlert } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { api } from "./lib/api"
+import { type OrderStep, STEP } from "./lib/order-steps"
 import type { CheckDifference, CheckField, OrderPayment } from "./lib/orders"
-import { type OrderStep, STEP } from "./lib/pasos"
+import { type CaseState, caseTone } from "./lib/return-cases"
 import { money } from "./lib/store"
-import { type CaseState, caseTone } from "./lib/vueltas"
 
 /**
  * El cobro aparte de la etapa (`chargeLabel`): verde si está pagado, ámbar si falta algo y rojo si
@@ -36,7 +36,7 @@ export function ChargeText({
   )
 }
 
-/** El paso de un pedido con su nombre y su tono (`lib/pasos.ts`): el mismo en toda la app. */
+/** El paso de un pedido con su nombre y su tono (`lib/order-steps.ts`): el mismo en toda la app. */
 export function StepBadge({ step }: { step: OrderStep }) {
   return <Badge variant={STEP[step].tone}>{STEP[step].label}</Badge>
 }

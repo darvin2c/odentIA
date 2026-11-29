@@ -60,9 +60,9 @@ import {
   type PaymentMethod,
   readMoney,
 } from "./lib/store"
+import { ActionForm, type Destination, useInDrawer } from "./order/drawer"
+import { NOTICE_HELP, NOTICE_LABEL, NoticeText, useNoticePreview } from "./order/notice"
 import { FactList, FactRow, ReceiptCheckNote, ReceiptImage, shrinkPhoto } from "./parts"
-import { NOTICE_HELP, NOTICE_LABEL, NoticeText, useNoticePreview } from "./pedido/aviso"
-import { ActionForm, type Destination, useInDrawer } from "./pedido/cajon"
 import { useStoreContext } from "./stores"
 
 /**
@@ -72,7 +72,7 @@ import { useStoreContext } from "./stores"
  * servidor; aquí solo se elige y se dice lo que pasa.
  *
  * Cada paso es un formulario común (`useAppForm`) que se muestra en el cajón «pedido + lo que
- * toca» (`pedido/cajon.tsx`, decisión 13 del lienzo de Pedidos), con el pedido a la vista: Pedidos,
+ * toca» (`order/drawer.tsx`, decisión 13 del lienzo de Pedidos), con el pedido a la vista: Pedidos,
  * su página, Inicio y Despachos abren ese cajón. Lo que el servidor rechaza se dice en su campo.
  *
  * «Pasar a…» es la única forma de mover una entrega: sin arrastrar, con teclado y en el celular.

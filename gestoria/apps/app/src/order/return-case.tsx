@@ -37,9 +37,6 @@ import {
   stockWord,
   storeToday,
 } from "../lib/orders"
-import { NOT_EXCHANGED_OPTIONS } from "../lib/politica"
-import { sectionById, seesSection } from "../lib/settings"
-import { money } from "../lib/store"
 import {
   afterReviewText,
   CASE_KEY,
@@ -62,12 +59,15 @@ import {
   requestBody,
   WANTS_OPTIONS,
   WAY_OPTIONS,
-} from "../lib/vueltas"
+} from "../lib/return-cases"
+import { NOT_EXCHANGED_OPTIONS } from "../lib/return-policy"
+import { sectionById, seesSection } from "../lib/settings"
+import { money } from "../lib/store"
 import { CaseBadge, ImageFileField, Photo, shrinkPhoto } from "../parts"
 import { useStoreContext } from "../stores"
-import { type CaseNoticeAsk, NoticeField, useNoticePreview } from "./aviso"
-import { ActionForm, useInDrawer, useOrder, useOrderDrawer } from "./cajon"
-import { PathCells, stamp } from "./partes"
+import { ActionForm, useInDrawer, useOrder, useOrderDrawer } from "./drawer"
+import { type CaseNoticeAsk, NoticeField, useNoticePreview } from "./notice"
+import { PathCells, stamp } from "./parts"
 
 /**
  * El cambio o la devolución en el cajón del pedido (lienzo de Pedidos, tableros 10 y 11; como
@@ -75,7 +75,7 @@ import { PathCells, stamp } from "./partes"
  * cuándo, por qué, la política, lo que vuelve y lo que sale, el dinero y cómo vuelve. A la derecha,
  * lo que toca: pedirlo, aprobarlo con el día del recojo, decidir la excepción, «Ya llegó», revisar
  * lo que volvió y devolver el dinero, cada uno con su imagen grande, «Según tu política…» y «Que
- * Sofi le avise». Todo lo evalúa el servidor con la política (`apps/api/src/vueltas.ts`): aquí no
+ * Sofi le avise». Todo lo evalúa el servidor con la política (`apps/api/src/return-cases.ts`): aquí no
  * se calcula nada.
  */
 

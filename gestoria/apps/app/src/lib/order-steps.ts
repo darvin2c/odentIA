@@ -1,6 +1,6 @@
 /**
  * El paso que ve la tienda en cada pedido (lienzo de Pedidos, tablero 5): lo calcula el servidor
- * (`apps/api/src/pasos.ts`); aquí solo su nombre, su tono y su orden, en un solo lugar para Pedidos,
+ * (`apps/api/src/order-steps.ts`); aquí solo su nombre, su tono y su orden, en un solo lugar para Pedidos,
  * Despachos, Inicio, la ficha de la clienta y la prueba de Sofi. La pantalla no lo calcula.
  */
 export type OrderStep =

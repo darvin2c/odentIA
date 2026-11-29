@@ -1,4 +1,5 @@
 import { normalizeCountry, toE164 } from "@odentia/ui-patterns"
+import type { OrderStep } from "./order-steps"
 import {
   type Balance,
   CHANNELS,
@@ -7,7 +8,6 @@ import {
   type OrderState,
   storeToday,
 } from "./orders"
-import type { OrderStep } from "./pasos"
 import type { ConsentState, CustomerCampaigns, CustomerProfile } from "./profile"
 import { money, type PaymentCollection } from "./store"
 import { readUrl, toUrl, type UrlKind } from "./url-params"

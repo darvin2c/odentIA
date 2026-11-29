@@ -57,6 +57,8 @@ import {
   purchasesText,
 } from "./lib/customers"
 import { type CardToDo, HOME_KEY, type OrderToDo, type TopicToDo } from "./lib/home"
+import { type OrderAction, taskOf } from "./lib/my-turn"
+import { STEP } from "./lib/order-steps"
 import {
   CHANNELS,
   CHARGE_LABELS,
@@ -79,7 +81,7 @@ import {
   storeToday,
   VIEWS,
 } from "./lib/orders"
-import { STEP } from "./lib/pasos"
+import { caseOpen } from "./lib/return-cases"
 import { sectionById, seesSection } from "./lib/settings"
 import {
   cashOnDoor,
@@ -89,14 +91,12 @@ import {
   type PaymentMethod,
   readMoney,
 } from "./lib/store"
-import { type OrderAction, taskOf } from "./lib/tetoca"
 import { readUrl } from "./lib/url-params"
-import { caseOpen } from "./lib/vueltas"
+import { OnDeliveryWarning } from "./order/door"
+import { useOrder, useOrderDrawer } from "./order/drawer"
+import { NOTICE_HELP, NOTICE_LABEL, NoticeText } from "./order/notice"
+import { Row } from "./order/parts"
 import { CaseBadge, ChargeText, Photo, StepBadge } from "./parts"
-import { NOTICE_HELP, NOTICE_LABEL, NoticeText } from "./pedido/aviso"
-import { useOrder, useOrderDrawer } from "./pedido/cajon"
-import { Row } from "./pedido/partes"
-import { OnDeliveryWarning } from "./pedido/puerta"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
@@ -107,7 +107,7 @@ import { StoreHeader, useStoreContext } from "./stores"
  * fila abre la página del pedido; el botón de una fila abre el cajón, donde se confirma.
  *
  * Las etapas, los filtros y cuántos hay en cada uno los cuenta el servidor (`listOrders`, con las
- * definiciones de `apps/api/src/pasos.ts` que usa también Despachos). La pantalla no cuenta nada.
+ * definiciones de `apps/api/src/order-steps.ts` que usa también Despachos). La pantalla no cuenta nada.
  * «Anotar un pedido» es para la venta que llega por otro lado.
  */
 

@@ -12,8 +12,8 @@ import type { OrderDetail } from "../lib/orders"
 import { money, moneyInput, readMoney } from "../lib/store"
 import { ReceiptCheckNote, ReceiptImage } from "../parts"
 import { useStoreContext } from "../stores"
-import { NoticeField, type NoticePreview, useNoticePreview } from "./aviso"
-import { ActionForm, ORDER_KEY, useInDrawer } from "./cajon"
+import { ActionForm, ORDER_KEY, useInDrawer } from "./drawer"
+import { NoticeField, type NoticePreview, useNoticePreview } from "./notice"
 
 /**
  * «Ver y confirmar» un Yape o Plin (lienzo de Pedidos, tableros 6 y 9, decisiones 25 y 31): la

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { OrderToDo, TopicToDo } from "./home"
-import { caseNextText, followText, ORDER_ACTIONS, taskOf } from "./tetoca"
+import { caseNextText, followText, ORDER_ACTIONS, taskOf } from "./my-turn"
 
 /** Lo que dice cada línea de «Te toca» y qué abre su botón: nunca actúa, abre el cajón. */
 const money = (cents: number) => `S/ ${cents / 100}`

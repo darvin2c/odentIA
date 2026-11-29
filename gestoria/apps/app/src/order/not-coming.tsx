@@ -16,7 +16,7 @@ import { api } from "../lib/api"
 import { dayName, storeToday } from "../lib/orders"
 import { Photo } from "../parts"
 import { useStoreContext } from "../stores"
-import { NOTICE_HELP, NOTICE_LABEL, NoticeText } from "./aviso"
+import { NOTICE_HELP, NOTICE_LABEL, NoticeText } from "./notice"
 
 /**
  * «Kevin no viene hoy» (lienzo de Despachos, decisión 20; tablero 09): gestorIA reparte sus

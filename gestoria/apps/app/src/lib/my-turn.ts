@@ -1,6 +1,6 @@
 import { type CardToDo, firstName } from "./home"
 import { dayName, type OrderDetail } from "./orders"
-import type { ReturnCase } from "./vueltas"
+import type { ReturnCase } from "./return-cases"
 
 /**
  * Lo que toca hacer con un pedido, dicho una sola vez para Inicio, «Te toca · N» de Pedidos, la

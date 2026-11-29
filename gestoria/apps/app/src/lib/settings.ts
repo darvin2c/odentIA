@@ -1,7 +1,7 @@
 import type { MyStore } from "./api"
 import type { SetupStep, SetupStepState } from "./home"
 import { STATUS_WORDS } from "./plan"
-import { policySummary } from "./politica"
+import { policySummary } from "./return-policy"
 import {
   type DeliveryCost,
   type DeliveryType,

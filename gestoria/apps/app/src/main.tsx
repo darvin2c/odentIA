@@ -23,7 +23,7 @@ import { BrandPage } from "./brand"
 import { BulkLoadPage } from "./bulk-load"
 import { CashPage } from "./cash"
 import { CatalogPage } from "./catalog"
-import { OrderPageSkeleton } from "./components/skeletons/pedido"
+import { OrderPageSkeleton } from "./components/skeletons/order"
 import { CustomerPage, CustomersIndex, CustomersLayout } from "./customers"
 import { DeliveriesPage } from "./delivery-settings"
 import { DispatchPage } from "./dispatch"
@@ -40,14 +40,14 @@ import { readUrl, toUrl } from "./lib/url-params"
 import { MercadoPagoPage } from "./mercado-pago"
 import { MercadoPagoReturnPage } from "./mercadopago-callback"
 import { DeviceNoticesPage } from "./notices"
+import { orderDrawerSearch } from "./order/drawer"
+import { OrderPage } from "./order/page"
 import { OrdersPage, ordersSearch } from "./orders"
 import { PaymentMethodsPage } from "./payment-methods"
-import { orderDrawerSearch } from "./pedido/cajon"
-import { OrderPage } from "./pedido/pagina"
 import { PlanPage } from "./plan"
-import { ReturnPolicyPage } from "./politica"
 import { ProductPage } from "./product/product"
 import { ReportsPage } from "./reports"
+import { ReturnPolicyPage } from "./return-policy"
 import { ConfigFrame, ConfigHomePage, StoreDataPage } from "./settings"
 import {
   ForgotPasswordPage,
@@ -146,7 +146,7 @@ const signedIn = createRoute({
 // La tienda y sus secciones: el menú del día (Inicio, Despachos, los pedidos, las clientas, el
 // catálogo y su producto, Caja, Reportes, Argos), y al pie Configuración y la Ayuda.
 // «?pedido=…&hacer=…» abre, en cualquier pantalla de la tienda, el cajón «pedido + lo que toca»
-// (`pedido/cajon.tsx`): Pedidos, la página del pedido, Inicio y Despachos lo usan igual.
+// (`order/drawer.tsx`): Pedidos, la página del pedido, Inicio y Despachos lo usan igual.
 const storeRoute = createRoute({
   getParentRoute: () => signedIn,
   path: "/s/$id",

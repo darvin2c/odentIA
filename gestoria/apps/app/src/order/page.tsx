@@ -12,15 +12,15 @@ import {
   RotateCcw,
   UserRound,
 } from "lucide-react"
-import { OrderPageSkeleton } from "../components/skeletons/pedido"
+import { OrderPageSkeleton } from "../components/skeletons/order"
 import { ApiError } from "../lib/api"
+import { followText, type OrderAction, taskOf } from "../lib/my-turn"
 import { CHANNELS, type OrderDetail, storeToday } from "../lib/orders"
 import { money } from "../lib/store"
-import { followText, type OrderAction, taskOf } from "../lib/tetoca"
 import { ordersListSearch } from "../orders"
 import { StepBadge } from "../parts"
 import { useStoreContext } from "../stores"
-import { correctionsOf, useOrder, useOrderDrawer } from "./cajon"
+import { correctionsOf, useOrder, useOrderDrawer } from "./drawer"
 import {
   Balance,
   Cart,
@@ -32,8 +32,8 @@ import {
   Steps,
   stamp,
   TestOrderBody,
-} from "./partes"
-import { CaseBlocks, useFollowCase } from "./vuelta"
+} from "./parts"
+import { CaseBlocks, useFollowCase } from "./return-case"
 
 /**
  * La página del pedido (lienzo de Pedidos, tablero 4; decisiones 23, 27 y 28), en
