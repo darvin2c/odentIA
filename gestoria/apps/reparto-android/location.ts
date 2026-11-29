@@ -122,7 +122,10 @@ export async function locationPermission() {
       ])
     return false
   }
-  if (!(await SecureStore.getItemAsync("courier.backgroundAsked"))) {
+  if (
+    !(await SecureStore.getItemAsync("courier.backgroundAsked")) &&
+    !(await Location.getBackgroundPermissionsAsync()).granted
+  ) {
     await SecureStore.setItemAsync("courier.backgroundAsked", "1")
     await new Promise<void>((resolve) =>
       Alert.alert(
