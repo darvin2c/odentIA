@@ -109,6 +109,55 @@ async function ingest(orgId: string, connectionId: string, event: NormalizedInbo
   return withOrgContext(appDb, orgId, (tx) => ingestInbound(tx, job, stubAdapter, deps))
 }
 
+it.each(["messenger", "instagram"] as const)("muestra el perfil de %s sin usarlo como identidad", async (channel) => {
+  const prefix = channel === "messenger" ? "msgr" : "ig"
+  const channelLabel = channel === "messenger" ? "Messenger" : "Instagram"
+  const providerName = channel === "messenger" ? "Lucía Prado" : "@lucia.prado"
+  const config = channel === "messenger"
+    ? { pageId: "social-page", pageAccessToken: "test", appSecret: "test" }
+    : { instagramId: "social-ig", accessToken: "test", appSecret: "test" }
+  const connection = await withOrgContext(appDb, "org_a", (tx) => createConnection(
+    tx, "org_a", KEY, { channel, provider: channel, config }, { fetch, validateExternal: false },
+  ))
+  const providerFetch = vi.fn<typeof fetch>(async (input) => {
+    const url = new URL(String(input))
+    expect(url.hostname).toBe(channel === "messenger" ? "graph.facebook.com" : "graph.instagram.com")
+    if (url.pathname.endsWith("/3")) return new Response(null, { status: 403 })
+    return Response.json({ name: "Lucía Prado", ...(channel === "instagram" ? { username: "lucia.prado" } : {}) })
+  })
+  await withOrgContext(appDb, "org_a", async (tx) => {
+    const receive = (n: number, attempt = 1) => ingestInbound(tx, {
+      orgId: "org_a", connectionId: connection.id, event: {
+        externalEventId: `evt-${prefix}-${n}-${attempt}`,
+        externalMessageId: `msg-${prefix}-${n}-${attempt}`,
+        externalThreadId: `${prefix}:${n}`,
+        senderExternalId: `${prefix}:${n}`,
+        content: { type: "text", text: "Hola" },
+        sentAt: new Date().toISOString(),
+      },
+    }, stubAdapter, { ...deps, fetch: providerFetch })
+    const first = await receive(1)
+    const second = await receive(2)
+    const missing = await receive(3)
+    const { items: rows } = await listConversations(tx, "org_a", { channel })
+    const named = rows.find((row) => row.id === first.conversationId)!.contact
+    const sameName = rows.find((row) => row.id === second.conversationId)!.contact
+    expect(named.displayName).toBe(providerName)
+    expect(sameName.displayName).toBe(providerName)
+    expect(sameName.id).not.toBe(named.id)
+    expect(rows.find((row) => row.id === missing.conversationId)?.contact.displayName).toBe(`Persona de ${channelLabel}`)
+    const detail = await getConversationDetail(tx, "org_a", missing.conversationId)
+    expect(detail.contact.displayName).toBe(`Persona de ${channelLabel}`)
+    // Una ficha anterior tenía el código como nombre. Se muestra la etiqueta y puede mejorar al entrar otro mensaje.
+    await updateContact(tx, "org_a", detail.contact.id, { displayName: `${prefix}:3` })
+    expect((await getConversationDetail(tx, "org_a", missing.conversationId)).contact.displayName).toBe(`Persona de ${channelLabel}`)
+    providerFetch.mockResolvedValueOnce(Response.json({ name: "Nombre recuperado" }))
+    await receive(3, 2)
+    expect((await getConversationDetail(tx, "org_a", missing.conversationId)).contact.displayName).toBe("Nombre recuperado")
+  })
+  expect(providerFetch).toHaveBeenCalledTimes(4)
+})
+
 it("ingesta crea contacto, conversación y mensaje; repetida dedupea", async () => {
   const connId = await makeTelegramConnection("org_a")
   const first = await ingest("org_a", connId, textEvent())

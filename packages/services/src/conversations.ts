@@ -1,6 +1,7 @@
 import {
   type ChannelAdapter,
   channelAdapters,
+  metaGraphVersion,
   type NormalizedStatus,
   type ReplyButton,
   type TemplateCategory,
@@ -85,6 +86,8 @@ export interface IngestDeps {
   storage: Storage
   fetch: typeof fetch
   secretsKey: Buffer
+  /** En el entorno simulado no se consulta el perfil en Meta. */
+  lookupSocialProfiles?: boolean
   /** Transcripción best-effort de notas de voz; ausente = desactivada. */
   transcribe?: TranscribeFn
 }
@@ -259,6 +262,47 @@ async function audit(
     metadata: (input.metadata ?? null) as Record<string, unknown> | null,
   })
 }
+function socialContactLabel(channel: string): string | null {
+  if (channel === "messenger") return "Persona de Messenger"
+  if (channel === "instagram") return "Persona de Instagram"
+  return null
+}
+
+function conversationContactName(channel: string, address: string, name: string): string {
+  return name === address ? socialContactLabel(channel) ?? name : name
+}
+
+/** El nombre del perfil solo sirve para mostrarlo. La consulta es opcional y no frena la ingesta. */
+async function socialProfileName(
+  channel: string,
+  address: string,
+  encryptedConfig: string,
+  deps: IngestDeps,
+): Promise<string | null> {
+  if (deps.lookupSocialProfiles === false) return null
+  const match = (channel === "messenger" ? /^msgr:([0-9]+)$/ : /^ig:([0-9]+)$/).exec(address)
+  if (!match) return null
+  try {
+    const config = decryptConfig(deps.secretsKey, encryptedConfig)
+    const viaFacebook = channel === "messenger" || Boolean(config.pageId && config.pageAccessToken)
+    const token = viaFacebook ? config.pageAccessToken : config.accessToken
+    if (typeof token !== "string" || !token) return null
+    const host = viaFacebook ? "graph.facebook.com" : "graph.instagram.com"
+    const fields = channel === "instagram" ? "name,username" : "name"
+    const response = await deps.fetch(`https://${host}/${metaGraphVersion()}/${match[1]}?fields=${fields}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(2_000),
+    })
+    if (!response.ok) return null
+    const profile = (await response.json()) as { name?: unknown; username?: unknown } | null
+    const username = typeof profile?.username === "string" ? profile.username.trim() : ""
+    if (username) return `@${username.replace(/^@+/, "")}`
+    return typeof profile?.name === "string" ? profile.name.trim() || null : null
+  } catch {
+    return null
+  }
+}
+
 export async function ingestInbound(
   tx: Db,
   job: InboundMessageJob,
@@ -300,6 +344,11 @@ export async function ingestInbound(
   await lockChannelIdentity(tx, orgId, channel, event.senderExternalId)
   let identity = await findChannelIdentity(tx, orgId, channel, event.senderExternalId)
   let contactId: string
+  const socialLabel = socialContactLabel(channel)
+  const suppliedName = event.senderDisplayName?.trim() || null
+  const resolveName = () => suppliedName ?? (socialLabel && !fromTeam && !past
+    ? socialProfileName(channel, event.senderExternalId, connection.configEncrypted, deps)
+    : null)
   if (identity) {
     // El archivado no bloquea la recepción entrante ni crea un contacto
     // nuevo: se reutiliza el contacto, y escribir lo saca del archivo
@@ -307,7 +356,7 @@ export async function ingestInbound(
     // no responderle a alguien está «Bloquear».
     contactId = identity.contactId
     const [person] = await tx
-      .select({ isActive: contact.isActive, recordLockedAt: contact.recordLockedAt })
+      .select({ isActive: contact.isActive, recordLockedAt: contact.recordLockedAt, displayName: contact.displayName })
       .from(contact)
       .where(and(eq(contact.id, contactId), eq(contact.organizationId, orgId)))
       .limit(1)
@@ -326,6 +375,14 @@ export async function ingestInbound(
     } else if (person && !person.isActive && !fromTeam && !past) {
       await applyContactActive(tx, orgId, contactId, true, { userId: null })
     }
+    if (socialLabel && person && !person.recordLockedAt && !fromTeam && !past &&
+      (person.displayName === event.senderExternalId || person.displayName === socialLabel)) {
+      const name = await resolveName()
+      if (name) await tx.update(contact).set({ displayName: name }).where(and(
+        eq(contact.organizationId, orgId), eq(contact.id, contactId),
+        eq(contact.displayName, person.displayName), isNull(contact.recordLockedAt),
+      ))
+    }
     // Escribió desde ese número: sí tiene WhatsApp (decisión 23).
     if (identity.noWhatsappAt) {
       await tx
@@ -334,13 +391,14 @@ export async function ingestInbound(
         .where(and(eq(contactIdentity.organizationId, orgId), eq(contactIdentity.id, identity.id)))
     }
   } else {
+    const name = socialLabel ? await resolveName() : event.senderDisplayName
     const [created] = await tx
       .insert(contact)
       .values({
         organizationId: orgId,
         // Quien oculta su número y no tiene nombre de perfil no se llama por su BSUID (ADR 0110).
         displayName:
-          event.senderDisplayName ??
+          name ?? socialLabel ??
           (event.senderUserId && event.senderExternalId === whatsappHiddenAddress(event.senderUserId)
             ? "Persona de WhatsApp"
             : event.senderExternalId),
@@ -360,7 +418,7 @@ export async function ingestInbound(
         channel,
         externalUserId: event.senderExternalId,
         ...(event.senderUserId ? { providerUserId: event.senderUserId } : {}),
-        displayName: event.senderDisplayName ?? null,
+        displayName: name ?? null,
         isPrimary: true,
       })
       .onConflictDoNothing({
@@ -1387,7 +1445,7 @@ async function toListItems(tx: Db, page: ListRow[]): Promise<ConversationListIte
     isTest: r.conversation.isTest,
     contact: {
       id: r.contact.id,
-      displayName: r.contact.displayName,
+      displayName: conversationContactName(r.connection.channel, r.conversation.externalThreadId, r.contact.displayName),
       isActive: r.contact.isActive,
       screen: (r.contact.screen as ContactScreen | null) ?? null,
       screenReason: r.contact.screenReason,
@@ -1802,7 +1860,7 @@ export async function getConversationDetail(
     },
     contact: {
       id: row.contact.id,
-      displayName: row.contact.displayName,
+      displayName: conversationContactName(row.connection.channel, row.conversation.externalThreadId, row.contact.displayName),
       isActive: row.contact.isActive,
       isPatient: patientId !== null,
     },
