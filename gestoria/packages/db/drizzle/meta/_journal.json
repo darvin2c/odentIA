@@ -596,6 +596,20 @@
       "when": 1795910953495,
       "tag": "0100_reglas_gestoria_reparto",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1795911795681,
+      "tag": "0101_recoger_y_no_entregado",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1795911817745,
+      "tag": "0102_reglas_recoger_y_no_entregado",
+      "breakpoints": true
     }
   ]
 }

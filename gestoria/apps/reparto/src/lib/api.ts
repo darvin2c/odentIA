@@ -17,9 +17,12 @@ export type {
   CourierInvitationView,
   CourierMe,
   CourierOrder,
+  CourierPickup,
   CourierStore,
   DoorMethod,
 } from "../../../api/src/reparto-vista"
+
+export { MISSED_CHOICES, PICKUP_CONDITIONS } from "../../../api/src/reparto-vista"
 
 export const getMe = () => api<CourierMe>("/api/courier/me")
 export const getToday = () => api<CourierToday>("/api/courier/today")
@@ -87,7 +90,7 @@ export function sendAction(action: {
   key: string
   storeId: string
   orderId: string
-  path: "shipped" | "delivered" | "receipt" | "agency"
+  path: "shipped" | "delivered" | "receipt" | "agency" | "picked-up" | "not-delivered"
   data: Record<string, unknown>
   photo: Blob | null
   field: string | null

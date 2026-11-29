@@ -15,6 +15,12 @@ export type CourierStep =
   | "entregado"
   | "anulado"
   | "no_entregado"
+  /** Lo que se recoge (un cambio o una devolución): todavía no, o ya. */
+  | "por_recoger"
+  | "recogido"
+  /** No se entregó y vuelve a la tienda con él, o ya está en ella. */
+  | "vuelve"
+  | "en_tienda"
 
 /** Una tienda para la que reparte, como la ve él. */
 export interface CourierStore {
@@ -66,6 +72,40 @@ export interface CourierLine {
 /** Cómo sale: lo lleva él, lo deja en una agencia. */
 export type CourierTrip = "reparto" | "agencia"
 
+/** Cómo llega lo que recoge, en sus palabras («Sin uso, con su caja»): la tienda lo revisa después. */
+export const PICKUP_CONDITIONS = [
+  { value: "nuevo", label: "Sin uso, con su caja" },
+  { value: "con_uso", label: "Con uso" },
+  { value: "con_falla", label: "Con falla" },
+] as const
+export type PickupCondition = (typeof PICKUP_CONDITIONS)[number]["value"]
+
+/**
+ * Un recojo (el cambio o la devolución de una clienta): lo que recoge, con su foto y su talla, y, si
+ * es un cambio, lo que deja (`lines` del pedido). Sale del caso (`vueltas.ts`), no de otro dato.
+ */
+export interface CourierPickup {
+  kind: "cambio" | "devolucion"
+  /** Lo que dijo la clienta, si lo dijo. */
+  said: string | null
+  back: CourierLine[]
+  /** Ya lo recogió: queda por revisar en la tienda. */
+  done: boolean
+}
+
+/** Qué pasó en la puerta, con las mismas claves de «No se entregó» de Despachos (`pedidos.ts`). */
+export const MISSED_CHOICES = [
+  { value: "no_estaba", label: "No estaba: nadie abrió" },
+  { value: "no_quiso", label: "No quiso recibirlo" },
+  { value: "no_pago", label: "No pagó en la puerta" },
+] as const
+
+/** Lo que pasó la última vez que no se entregó: su motivo y si vuelve a la tienda. */
+export interface CourierMissed {
+  reason: string
+  back: boolean
+}
+
 export interface CourierOrder {
   id: string
   /** «0163». */
@@ -99,6 +139,15 @@ export interface CourierOrder {
   lines: CourierLine[]
   /** Cuándo lo entregó o salió por la agencia, si ya pasó. */
   doneAt: string | null
+  /** Hay algo que recoger en esta parada (un cambio o una devolución); null si no. */
+  pickup: CourierPickup | null
+  /** La última vez que no se entregó, si pasó. */
+  missed: CourierMissed | null
+  /**
+   * Lo que costaría el viaje si no se entrega ahora y la regla de la tienda dice que lo paga la
+   * clienta (0 si lo asume la tienda), y esa regla dicha: la misma de «No se entregó» en Despachos.
+   */
+  failedTrip: { cents: number; note: string } | null
 }
 
 /** Lo que cobró hoy en esa tienda, por medio (lo cuenta el servidor). */

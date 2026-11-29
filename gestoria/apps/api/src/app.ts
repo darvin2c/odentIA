@@ -305,8 +305,12 @@ import {
   courierInvitationShared,
   courierInvitationView,
   courierMe,
+  courierMissed,
+  courierMissedInput,
   courierPhoto,
   courierPhotoOf,
+  courierPickedUp,
+  courierPickupInput,
   courierProductPhoto,
   courierProfileInput,
   courierReceipt,
@@ -492,7 +496,8 @@ const RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/orders\/[^/]+\/(receipt|delivered
 /** El comprobante del plan (una foto o un PDF) va a la administración: su propio tope. */
 const PLAN_RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/plan\/receipt$/
 /** gestorIA Reparto: el voucher del POS y la captura del Yape van con el pago (su tope). */
-const COURIER_PAYMENT_UPLOAD = /^\/api\/courier\/stores\/[^/]+\/orders\/[^/]+\/(delivered|receipt)$/
+const COURIER_PAYMENT_UPLOAD =
+  /^\/api\/courier\/stores\/[^/]+\/orders\/[^/]+\/(delivered|receipt|picked-up)$/
 /** El comprobante de la agencia y su foto de perfil van al almacenamiento, como las del catálogo. */
 const COURIER_MEDIA_UPLOAD =
   /^\/api\/courier\/(stores\/[^/]+\/orders\/[^/]+\/agency|profile\/photo)$/
@@ -990,6 +995,29 @@ export function createApp(deps: AppDeps) {
     return c.json(
       await courierReceipt(deps.appDb, c.get("person"), storeId, orderId, input, capture.photo),
     )
+  })
+  // «Recoger»: el recojo de un cambio o una devolución, con la foto de cómo está.
+  app.post("/api/courier/stores/:storeId/orders/:orderId/picked-up", async (c) => {
+    const { storeId, orderId } = c.req.param()
+    const { data, photo } = await courierForm(c, "recojo")
+    const input = courierPickupInput.parse(data)
+    if (!photo) throw new StoreError(400, "PHOTO_MISSING", "Toma la foto de cómo está")
+    return c.json(
+      await courierPickedUp(
+        deps.appDb,
+        c.get("person"),
+        storeId,
+        orderId,
+        input,
+        courierPhoto(photo, MAX_PHOTO_BYTES),
+      ),
+    )
+  })
+  // «No se entregó»: qué pasó en la puerta, con la misma operación de Despachos.
+  app.post("/api/courier/stores/:storeId/orders/:orderId/not-delivered", async (c) => {
+    const input = await bodyOf(c, courierMissedInput)
+    const { storeId, orderId } = c.req.param()
+    return c.json(await courierMissed(deps.appDb, c.get("person"), storeId, orderId, input))
   })
   // «Dejar en la agencia»: el N.º de envío y la foto del comprobante.
   app.post("/api/courier/stores/:storeId/orders/:orderId/agency", async (c) => {

@@ -3716,9 +3716,10 @@ export async function markMissed(
   storeId: string,
   orderId: string,
   input: z.infer<typeof missedInput>,
+  run: StoreRun = teamRun(appDb, person, storeId, "entregas"),
 ) {
   uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return run(async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
     if (order.state !== "en_camino" && order.state !== "por_salir") throw stateError(order)
@@ -3788,6 +3789,18 @@ export async function markMissed(
     }
     return orderDetailIn(tx, storeId, orderId)
   })
+}
+
+/**
+ * Lo que dice «No se entregó» del viaje antes de anotarlo (el cargo y la regla de la tienda): lo
+ * mismo que Despachos antes de confirmar, para quien lo anota en la calle (gestorIA Reparto).
+ */
+export async function missedTripNoteIn(
+  tx: Db,
+  order: Parameters<typeof tripChargeOf>[1],
+): Promise<{ cents: number; note: string }> {
+  const trip = await missedTripIn(tx, order.storeId, order, await tripEventsIn(tx, order.id))
+  return { cents: trip.shownCents, note: await tripNoteIn(tx, order) }
 }
 
 /**

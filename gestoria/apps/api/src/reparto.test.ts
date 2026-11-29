@@ -5,21 +5,25 @@
  * solo lo asignado de hoy, y cada acción con la misma operación de Despachos: «Salí», cobrar en la
  * puerta con efectivo, POS (con la foto del voucher) o Yape a la tienda (que la tienda confirma),
  * «Entregado» que el servidor rechaza sin pago confirmado, la agencia con su número y la foto del
- * comprobante, y una acción repetida por la cola de la app que no se hace dos veces.
+ * comprobante, y una acción repetida por la cola de la app que no se hace dos veces. «Recoger» (el
+ * recojo de una devolución, con la misma operación de «Ya llegó») y «No se entregó» (con el cargo
+ * del viaje de la regla de la tienda), sin que otro repartidor de la tienda pueda tocarlos.
  */
 import { randomUUID } from "node:crypto"
 import {
   courierInvitation,
+  orderCharge,
   orderEvent,
   orderPayment,
   orderPhoto,
+  returnCase,
   saleOrder,
   store,
   storeCourier,
   storeMember,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
@@ -552,6 +556,157 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .where(eq(orderPhoto.orderId, sofia.id))
     expect(photos).toHaveLength(1)
     expect(storage.files.has(`${photos[0]!.key}/original`)).toBe(true)
+  })
+
+  /** Una devolución con recojo hoy, aprobada y asignada a Kevin: su viaje solo recoge. */
+  async function pickupTrip(customerName: string) {
+    const made = (
+      await call("lucia", "POST", `${base}/orders`, order({ customerName, deliverOn: null }))
+    ).json.order
+    const delivered = await call("lucia", "POST", `${base}/orders/${made.id}/delivered`, {
+      collectedCents: made.totalCents,
+      methodId: ids.efectivo,
+    })
+    expect(delivered.status).toBe(200)
+    const asked = await call("lucia", "POST", `${base}/orders/${made.id}/returns`, {
+      kind: "devolucion",
+      motive: "chica",
+      way: "recojo",
+      wants: "saldo",
+      takes: [],
+      said: "Me quedó chica",
+      returns: [{ variantId: ids.t38, quantity: 1 }],
+    })
+    expect(asked.status).toBe(201)
+    const approved = await call("lucia", "POST", `${base}/returns/${asked.json.case.id}/approve`, {
+      pickupOn: today,
+    })
+    expect(approved.status).toBe(200)
+    const trip = approved.json.case.exchange.id as string
+    expect(
+      (
+        await call("lucia", "POST", `${base}/orders/${trip}/courier`, {
+          courier: { courierId: couriers.kevin },
+        })
+      ).status,
+    ).toBe(200)
+    return { caseId: asked.json.case.id as string, trip }
+  }
+
+  const kevinOrder = async (id: string) =>
+    ((await call("kevin", "GET", "/api/courier/today")).json.days[0].orders as Json[]).find(
+      (o) => o.id === id,
+    )
+
+  it("«Recoger»: lo que recoge con su foto y su talla; la misma operación de «Ya llegó»; otro repartidor no puede", async () => {
+    const { caseId, trip } = await pickupTrip("Kiara Soto")
+    const stop = await kevinOrder(trip)
+    expect(stop).toMatchObject({
+      step: "por_recoger",
+      pickup: { kind: "devolucion", said: "Me quedó chica", done: false },
+    })
+    expect(stop?.pickup.back).toEqual([
+      expect.objectContaining({ name: "Zapatilla urbana", quantity: 1 }),
+    ])
+    // Otro repartidor de la tienda no lo toca, ni con su clave.
+    const key = randomUUID()
+    const url = `${courierBase}/orders/${trip}/picked-up`
+    const other = await send("jhon", url, { key, condition: "nuevo" }, "recojo", PNG)
+    expect(other.status).toBe(404)
+    // Sin foto o sin decir cómo está, no se recoge.
+    expect((await send("kevin", url, { key, condition: "nuevo" }, "recojo", null)).status).toBe(400)
+    expect((await send("kevin", url, { key, condition: "roto" }, "recojo", PNG)).status).toBe(400)
+    const kase = async () =>
+      (await call("lucia", "GET", `${base}/returns/${caseId}`)).json.case as Json
+    expect((await kase()).state).toBe("aprobado")
+    const picked = await send("kevin", url, { key, condition: "con_uso" }, "recojo", PNG)
+    expect(picked.json).toEqual({ ok: true, already: false })
+    // La cola que lo manda otra vez no lo repite.
+    const again = await send("kevin", url, { key, condition: "con_uso" }, "recojo", PNG)
+    expect(again.json).toEqual({ ok: true, already: true })
+    // La tienda lo ve como cuando lo marca ella: «Revisar», con cómo llegó, a nombre de Kevin.
+    const after = await kase()
+    expect(after.state).toBe("recibido")
+    expect(JSON.stringify(after)).toContain("Con uso")
+    const [received] = await db.ownerDb
+      .select({ by: returnCase.receivedBy })
+      .from(returnCase)
+      .where(eq(returnCase.id, caseId))
+    expect(received?.by).toBe("u-kevin")
+    const photos = await db.ownerDb.execute<{ n: number }>(
+      sql`select count(*)::int as n from return_case_photo where case_id = ${caseId} and kind = 'recojo'`,
+    )
+    expect(photos[0]?.n).toBe(1)
+    const [state] = await db.ownerDb
+      .select({ state: saleOrder.state })
+      .from(saleOrder)
+      .where(eq(saleOrder.id, trip))
+    expect(state?.state).toBe("entregado")
+    expect(await kevinOrder(trip)).toMatchObject({ step: "recogido", pickup: { done: true } })
+  })
+
+  it("«No se entregó»: «No estaba» vuelve a salir mañana; solo con sus motivos y solo de lo suyo", async () => {
+    const away = (await orderFor(couriers.kevin, { customerName: "Elena Ríos" })).id
+    const url = `${courierBase}/orders/${away}/not-delivered`
+    const body = { key: randomUUID(), motive: "no_estaba", note: "Tocó dos veces" }
+    expect((await call("jhon", "POST", url, body)).status).toBe(404)
+    expect((await call("kevin", "POST", url, { key: randomUUID(), motive: "otro" })).status).toBe(
+      400,
+    )
+    expect((await call("kevin", "POST", url, body)).json).toEqual({ ok: true, already: false })
+    expect((await call("kevin", "POST", url, body)).json).toEqual({ ok: true, already: true })
+    const [row] = await db.ownerDb
+      .select({ state: saleOrder.state, day: saleOrder.deliverOn, courier: saleOrder.courierId })
+      .from(saleOrder)
+      .where(eq(saleOrder.id, away))
+    expect(row).toEqual({ state: "por_salir", day: addDays(today, 1), courier: couriers.kevin })
+    const [event] = await db.ownerDb
+      .select({ actor: orderEvent.actorUserId, detail: orderEvent.detail })
+      .from(orderEvent)
+      .where(and(eq(orderEvent.orderId, away), eq(orderEvent.action, "no_entregado")))
+    expect(event?.actor).toBe("u-kevin")
+    expect(event?.detail).toMatchObject({ clave: "no_estaba", motivo: "No estaba: Tocó dos veces" })
+    // Ya no está en su lista de hoy.
+    expect(await kevinOrder(away)).toBeUndefined()
+  })
+
+  it("«No se entregó»: no pagó en la puerta, vuelve con él; si la regla cobra el viaje, la pantalla lo dice y queda el cargo", async () => {
+    await db.ownerDb.update(store).set({ failedTrip: "clienta" }).where(eq(store.id, storeId))
+    try {
+      const back = (await orderFor(couriers.kevin, { customerName: "Valeria Núñez" })).id
+      const before = await kevinOrder(back)
+      expect(before?.failedTrip).toMatchObject({ cents: 1000 })
+      expect(before?.failedTrip.note).toContain("la clienta")
+      const url = `${courierBase}/orders/${back}/not-delivered`
+      const sent = await call("kevin", "POST", url, {
+        key: randomUUID(),
+        motive: "no_pago",
+        note: "No tenía efectivo",
+      })
+      expect(sent.json).toEqual({ ok: true, already: false })
+      expect(await kevinOrder(back)).toMatchObject({
+        step: "vuelve",
+        missed: { reason: "No pagó en la puerta", back: true },
+      })
+      const [charge] = await db.ownerDb
+        .select({
+          cents: orderCharge.amountCents,
+          by: orderCharge.createdBy,
+          kind: orderCharge.kind,
+        })
+        .from(orderCharge)
+        .where(eq(orderCharge.orderId, back))
+      expect(charge).toEqual({ cents: 1000, by: "u-kevin", kind: "viaje" })
+      // La tienda lo ve en su pedido, con lo que dijo la clienta y a nombre de Kevin.
+      const detail = (await call("lucia", "GET", `${base}/orders/${back}`)).json.order
+      const missed = (detail.events as Json[]).find((e) => e.action === "no_entregado")
+      expect(missed?.detail).toMatchObject({ clave: "no_pago", dijo: "No tenía efectivo" })
+    } finally {
+      await db.ownerDb
+        .update(store)
+        .set({ failedTrip: "primera_tienda" })
+        .where(eq(store.id, storeId))
+    }
   })
 
   it("deja una tienda: ya no la ve y lo suyo queda sin repartidor; la tienda saca a quien no era", async () => {

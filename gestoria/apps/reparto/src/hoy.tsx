@@ -15,15 +15,18 @@ import {
   firstName,
   groupsOf,
   headerText,
+  isBack,
   isDone,
   isPaid,
   money,
   nextAfter,
   shortName,
   telURL,
+  toPick,
   withPending,
 } from "./lib/hoy"
 import { ProductImage } from "./pantalla"
+import { MissedScreen, PickupScreen } from "./recoger"
 
 /**
  * «Hoy» de gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08): lo de
@@ -36,8 +39,11 @@ import { ProductImage } from "./pantalla"
 export interface HomeSearch {
   /** El filtro de arriba: una de sus tiendas. */
   ver?: string
-  /** La pantalla abierta: «salir» (de una tienda), «entregar» o «agencia» (de un pedido). */
-  hacer?: "salir" | "entregar" | "agencia"
+  /**
+   * La pantalla abierta: «salir» (de una tienda), «entregar», «agencia», «recoger» o «noentrego»
+   * (de un pedido).
+   */
+  hacer?: "salir" | "entregar" | "agencia" | "recoger" | "noentrego"
   pedido?: string
   de?: string
 }
@@ -47,7 +53,14 @@ export function homeSearch(search: Record<string, unknown>): HomeSearch {
   const hacer = text(search.hacer)
   return {
     ver: text(search.ver),
-    hacer: hacer === "salir" || hacer === "entregar" || hacer === "agencia" ? hacer : undefined,
+    hacer:
+      hacer === "salir" ||
+      hacer === "entregar" ||
+      hacer === "agencia" ||
+      hacer === "recoger" ||
+      hacer === "noentrego"
+        ? hacer
+        : undefined,
     pedido: text(search.pedido),
     de: text(search.de),
   }
@@ -84,7 +97,7 @@ export function HomePage() {
   }
 
   const order =
-    search.pedido && (search.hacer === "entregar" || search.hacer === "agencia")
+    search.pedido && search.hacer && search.hacer !== "salir"
       ? days
           .flatMap((day) => day.orders.map((o) => ({ day, o })))
           .find((x) => x.o.id === search.pedido)
@@ -132,7 +145,19 @@ export function HomePage() {
       waiting={order.o.waitingStore}
       onBack={close}
       onDone={finish}
+      onMissed={() => open({ hacer: "noentrego", pedido: order.o.id })}
     />
+  ) : order && search.hacer === "recoger" ? (
+    <PickupScreen
+      key={order.o.id}
+      day={order.day}
+      order={order.o}
+      onBack={close}
+      onDone={finish}
+      onMissed={() => open({ hacer: "noentrego", pedido: order.o.id })}
+    />
+  ) : order && search.hacer === "noentrego" ? (
+    <MissedScreen key={order.o.id} day={order.day} order={order.o} onBack={close} onDone={finish} />
   ) : order && search.hacer === "agencia" ? (
     <AgencyScreen key={order.o.id} day={order.day} order={order.o} onBack={close} onDone={finish} />
   ) : null
@@ -332,7 +357,7 @@ function StoreDay({
 }: {
   day: CourierDay
   next: string | null
-  onOpen: (hacer: "salir" | "entregar" | "agencia", id: string) => void
+  onOpen: (hacer: "salir" | "entregar" | "agencia" | "recoger", id: string) => void
 }) {
   const { toLeave, route, agency, packing } = groupsOf(day)
   const { currency } = day.store
@@ -373,7 +398,7 @@ function StoreDay({
             storeId={day.store.storeId}
             currency={currency}
             next={next === order.id}
-            onOpen={() => onOpen("entregar", order.id)}
+            onOpen={() => onOpen(toPick(order) ? "recoger" : "entregar", order.id)}
           />
         ))}
         {agency.map((order) => (
@@ -420,6 +445,8 @@ function OrderCard({
   onOpen: () => void
 }) {
   const done = isDone(order)
+  const back = isBack(order)
+  const pick = toPick(order)
   const ref = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (next) ref.current?.scrollIntoView({ block: "center", behavior: "smooth" })
@@ -454,17 +481,31 @@ function OrderCard({
             {order.address}
           </span>
         </span>
-        {done ? <Badge variant="success">Entregado</Badge> : null}
+        {back ? (
+          <Badge variant="destructive">Vuelve a la tienda</Badge>
+        ) : done ? (
+          <Badge variant="success">{order.pickup ? "Recogido" : "Entregado"}</Badge>
+        ) : pick ? (
+          <Badge variant="soft">Recoger</Badge>
+        ) : null}
       </span>
       <span className="text-sm font-medium">
-        {done
-          ? // Sin su hora, todavía está en la cola: se envía en un momento.
-            order.doneAt
-            ? `Entregado ${clockText(order.doneAt)}`
-            : "Entregado: se envía a la tienda"
-          : chargeText(order, currency)}
+        {back
+          ? order.step === "en_tienda"
+            ? "Ya está en la tienda."
+            : `No se entregó: ${order.missed?.reason.toLowerCase() ?? "vuelve a la tienda"}.`
+          : done
+            ? // Sin su hora, todavía está en la cola: se envía en un momento.
+              order.doneAt
+              ? `${order.pickup ? "Recogido" : "Entregado"} ${clockText(order.doneAt)}`
+              : `${order.pickup ? "Recogido" : "Entregado"}: se envía a la tienda`
+            : pick && order.pickup?.kind === "devolucion"
+              ? "No cobras nada: solo recoges."
+              : pick
+                ? `Lleva y recoge · ${chargeText(order, currency)}`
+                : chargeText(order, currency)}
       </span>
-      {done ? null : (
+      {done || back ? null : (
         <span className="flex gap-2">
           {order.phone ? (
             <a
@@ -476,7 +517,11 @@ function OrderCard({
             </a>
           ) : null}
           <Button className="h-11 flex-1" onClick={onOpen}>
-            {isPaid(order) && !order.waitingStore ? "Entregado" : "Cobrar y entregar"}
+            {pick
+              ? "Recoger"
+              : isPaid(order) && !order.waitingStore
+                ? "Entregado"
+                : "Cobrar y entregar"}
           </Button>
         </span>
       )}

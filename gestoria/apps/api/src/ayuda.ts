@@ -1478,6 +1478,26 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "equipo",
       },
       {
+        id: "reparto-recoger",
+        q: "¿Cómo recoge un cambio o una devolución el repartidor en su app?",
+        a: [
+          "Un cambio o una devolución con recojo aparece en su lista como una parada más, con lo que recoge (la foto y la talla de cada cosa) y, si es un cambio, lo que deja. En la puerta toma la foto de cómo está, elige si está sin uso y con su caja, con uso o con falla, y toca el botón verde de abajo. No cobra nada.",
+          "Es lo mismo que «Ya llegó» en el cambio o la devolución, a su nombre: queda la hora y la foto, y el caso pasa a «Revisar». Si es una devolución, el viaje queda entregado. Lo que decide la revisión sigue siendo tuyo: nada entra al stock hasta entonces.",
+        ],
+        needs: "equipo.gestionar",
+        screen: "equipo",
+      },
+      {
+        id: "reparto-no-entrego",
+        q: "¿Qué pasa si el repartidor no pudo entregar y lo marca en su app?",
+        a: [
+          "En la pantalla de la entrega, el botón de abajo dice que no se entregó: elige qué pasó, con los mismos motivos de Despachos (no estaba, no quiso recibirlo, no pagó en la puerta), y puede escribir una nota. Antes de confirmar ve qué pasa: si no estaba, el pedido vuelve a salir mañana; si no lo quiso o no pagó, vuelve a la tienda con él y Caja lo recibe con su plata.",
+          "El viaje lo dice tu regla de Cobros: si la paga la clienta, ve el cargo antes de confirmar y queda en el pedido. Es lo mismo que «No se entregó» en Despachos, a su nombre, y de ahí lo pasas a otro día o lo anulas.",
+        ],
+        needs: "equipo.gestionar",
+        screen: "equipo",
+      },
+      {
         id: "soporte-mira",
         q: "¿Qué ve soporte cuando lo dejo entrar y cómo sé si entró?",
         a: [

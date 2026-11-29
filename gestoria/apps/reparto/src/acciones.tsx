@@ -1,4 +1,4 @@
-import { Field, FieldDescription, FieldLabel, Input } from "@odentia/ui"
+import { Button, Field, FieldDescription, FieldLabel, Input } from "@odentia/ui"
 import { RadioChips } from "@odentia/ui-patterns"
 import { Check, QrCode } from "lucide-react"
 import QRCode from "qrcode"
@@ -11,7 +11,8 @@ import { Confirm, PhotoTaker, ProductImage, Products, Screen } from "./pantalla"
 
 /**
  * Las acciones del repartidor, cada una en su pantalla completa (lienzo de Pedidos, tablero 08):
- * «Salí», «Cobrar y entregar» (o «Entregado») y «Dejar en la agencia». Cada una deja lo marcado en
+ * «Salí», «Cobrar y entregar» (o «Entregado»), «Dejar en la agencia», «Recoger» y «No se entregó».
+ * Cada una deja lo marcado en
  * la cola (`cola.tsx`), que lo envía a la MISMA operación de Despachos; la regla la pone el servidor
  * («Entregado» sin pago confirmado no pasa), y la pantalla solo no ofrece lo que no se puede.
  */
@@ -119,8 +120,7 @@ type Way = "link" | "efectivo" | "pos" | "yape"
 
 /** Las formas de cobrar en la puerta, en su orden (decisión 33): primero el link. */
 function waysOf(order: CourierOrder, methods: DoorMethod[]) {
-  const ways: { way: Way; title: string; detail: string; method?: DoorMethod }[] =
-    []
+  const ways: { way: Way; title: string; detail: string; method?: DoorMethod }[] = []
   if (order.link)
     ways.push({
       way: "link",
@@ -184,6 +184,7 @@ export function DeliverScreen({
   waiting,
   onBack,
   onDone,
+  onMissed,
 }: {
   day: CourierDay
   order: CourierOrder
@@ -191,6 +192,8 @@ export function DeliverScreen({
   waiting: boolean
   onBack: () => void
   onDone: (done: Done) => void
+  /** «No se entregó»: abre su pantalla. */
+  onMissed: () => void
 }) {
   const queue = useQueue()
   const { currency, storeId } = day.store
@@ -391,6 +394,9 @@ export function DeliverScreen({
           ) : null}
         </section>
       )}
+      <Button variant="outline" className="h-12 text-destructive" onClick={onMissed}>
+        No se entregó
+      </Button>
     </Screen>
   )
 }

@@ -20,7 +20,11 @@ export const money = (cents: number, currency: string) => formatMoney(cents, cur
  */
 export function withPending(
   days: CourierDay[],
-  pending: { orderId: string; kind: "salio" | "entregado" | "captura" | "agencia" }[],
+  pending: {
+    orderId: string
+    kind: "salio" | "entregado" | "captura" | "agencia" | "recogido" | "no_entregado"
+    data?: Record<string, unknown>
+  }[],
 ): CourierDay[] {
   const kinds = new Map<string, Set<string>>()
   for (const item of pending) {
@@ -35,6 +39,20 @@ export function withPending(
       const marked = kinds.get(order.id)
       if (!marked) return order
       if (marked.has("entregado")) return { ...order, step: "entregado" as const }
+      // Recogido: el recojo se ve hecho; en un cambio, lo que falta es entregar lo nuevo.
+      if (marked.has("recogido"))
+        return {
+          ...order,
+          pickup: order.pickup ? { ...order.pickup, done: true } : order.pickup,
+          step: order.pickup?.kind === "devolucion" ? ("recogido" as const) : order.step,
+        }
+      // No se entregó: ya no hay nada que hacer en la calle (vuelve a salir o vuelve a la tienda).
+      if (marked.has("no_entregado"))
+        return {
+          ...order,
+          step: "vuelve" as const,
+          missed: { reason: "Ya lo anotaste: se envía a la tienda", back: true },
+        }
       if (marked.has("agencia")) return { ...order, step: "en_camino" as const }
       return {
         ...order,
@@ -52,7 +70,15 @@ export const isPaid = (order: CourierOrder) => order.dueCents === 0 && order.pen
 
 /** Ya lo hizo: entregado, o dejado en la agencia con su número. */
 export const isDone = (order: CourierOrder) =>
-  order.step === "entregado" || (order.trip === "agencia" && order.step === "en_camino")
+  order.step === "entregado" ||
+  order.step === "recogido" ||
+  (order.trip === "agencia" && order.step === "en_camino")
+
+/** No se entregó y vuelve a la tienda con él (o ya está en ella): ya no hay nada que hacer en la calle. */
+export const isBack = (order: CourierOrder) => order.step === "vuelve" || order.step === "en_tienda"
+
+/** Lo que recoge todavía (un cambio o una devolución): su botón es «Recoger». */
+export const toPick = (order: CourierOrder) => Boolean(order.pickup && !order.pickup.done)
 
 /** Lo de una tienda, como lo ve en la lista. */
 export interface DayGroups {
@@ -70,7 +96,14 @@ export function groupsOf(day: CourierDay): DayGroups {
   const own = day.orders.filter((o) => o.trip === "reparto")
   return {
     toLeave: own.filter((o) => o.step === "por_salir"),
-    route: own.filter((o) => o.step === "en_camino" || o.step === "entregado"),
+    route: own.filter(
+      (o) =>
+        o.step === "en_camino" ||
+        o.step === "entregado" ||
+        o.step === "por_recoger" ||
+        o.step === "recogido" ||
+        isBack(o),
+    ),
     agency: day.orders.filter(
       (o) =>
         o.trip === "agencia" && (o.step === "por_salir" || o.step === "preparando" || isDone(o)),
@@ -82,7 +115,7 @@ export function groupsOf(day: CourierDay): DayGroups {
 /** Lo que le toca todavía, en el orden en que lo recoge: la ruta y lo de la agencia. */
 export function pendingOf(day: CourierDay): CourierOrder[] {
   const { route, agency } = groupsOf(day)
-  return [...route, ...agency].filter((o) => !isDone(o))
+  return [...route, ...agency].filter((o) => !isDone(o) && !isBack(o))
 }
 
 /**

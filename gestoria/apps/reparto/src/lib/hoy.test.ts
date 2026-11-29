@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest"
 import type { CourierDay, CourierOrder } from "../../../api/src/reparto-vista"
-import { chargeText, groupsOf, headerText, mapURL, nextAfter, withPending } from "./hoy"
+import {
+  chargeText,
+  groupsOf,
+  headerText,
+  isBack,
+  mapURL,
+  nextAfter,
+  pendingOf,
+  toPick,
+  withPending,
+} from "./hoy"
 
 /**
  * «Hoy» de gestorIA Reparto (`hoy.ts`): lo que manda el servidor se agrupa en el orden en que
@@ -31,6 +41,9 @@ function order(id: string, over: Partial<CourierOrder> = {}): CourierOrder {
     link: null,
     lines: [],
     doneAt: null,
+    pickup: null,
+    missed: null,
+    failedTrip: null,
     ...over,
   }
 }
@@ -96,6 +109,45 @@ describe("«Hoy»", () => {
       ["entregado", false],
       ["en_camino", true],
     ])
+  })
+
+  it("los recojos van en la ruta; lo que vuelve a la tienda ya no toca", () => {
+    const pickup = { kind: "devolucion" as const, said: null, back: [], done: false }
+    const days = [
+      day([
+        order("1", { step: "por_recoger", pickup }),
+        order("2", { step: "recogido", pickup: { ...pickup, done: true } }),
+        order("3", { step: "vuelve" }),
+        order("4"),
+      ]),
+    ]
+    expect(groupsOf(days[0]!).route.map((o) => o.id)).toEqual(["1", "2", "3", "4"])
+    expect(pendingOf(days[0]!).map((o) => o.id)).toEqual(["1", "4"])
+    expect(toPick(days[0]!.orders[0]!)).toBe(true)
+    expect(toPick(days[0]!.orders[1]!)).toBe(false)
+  })
+
+  it("lo recogido y lo que no se entregó se ven hechos sin esperar al servidor", () => {
+    const pickup = { kind: "devolucion" as const, said: null, back: [], done: false }
+    const cambio = { ...pickup, kind: "cambio" as const }
+    const [shown] = withPending(
+      [
+        day([
+          order("1", { step: "por_recoger", pickup }),
+          order("2", { pickup: cambio }),
+          order("3"),
+        ]),
+      ],
+      [
+        { orderId: "1", kind: "recogido" },
+        { orderId: "2", kind: "recogido" },
+        { orderId: "3", kind: "no_entregado" },
+      ],
+    )
+    expect(shown!.orders.map((o) => o.step)).toEqual(["recogido", "en_camino", "vuelve"])
+    // En un cambio, recoger no entrega lo nuevo: sigue su entrega.
+    expect(toPick(shown!.orders[1]!)).toBe(false)
+    expect(isBack(shown!.orders[2]!)).toBe(true)
   })
 
   it("lo que cobra y la cabecera, como el prototipo", () => {

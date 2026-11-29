@@ -15,7 +15,7 @@ import {
 import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import type { Person } from "./cuenta.js"
 import { storeClockIn } from "./hora.js"
-import { assignCourier, markShipped, packOrder } from "./pedidos.js"
+import { assignCourier, markMissed, markShipped, nextNumber, packOrder } from "./pedidos.js"
 import { courierRun } from "./reparto.js"
 
 /**
@@ -27,6 +27,11 @@ import { courierRun } from "./reparto.js"
  * agencia. Reparte también para Hoja Viva (otra tienda, de Ana), con un pedido pagado de hoy: «Hoy»
  * con sus dos tiendas. Jhon Vega, otro de fuera, ya usa la app sin entregas todavía. Son cuentas de
  * ejemplo, nunca reales. Va después de Despachos y del pedido por dentro; se agrega una vez.
+ *
+ * Después de los cambios y devoluciones (`seedDemoRepartoCalle`), lo de «Recoger» y «No se
+ * entregó»: Kiara Soto es su recojo de hoy (`semilla-vueltas.ts`: una devolución que Kevin recoge:
+ * «Por recoger»), y Valeria Núñez, un pedido al recibir que no pagó en la puerta: lo anotó Kevin
+ * con la misma operación de su app y vuelve a la tienda con él.
  */
 
 export const DEMO_KEVIN: Person = {
@@ -248,4 +253,90 @@ async function seedHojaViva(tx: Db) {
     reviewedBy: ANA.userId,
     reviewedAt: new Date(),
   })
+}
+
+/**
+ * Un «No se entregó» de Kevin en Calzados Rosa, con las mismas operaciones de su app: Valeria Núñez
+ * no pagó en la puerta y el pedido vuelve a la tienda con él («Vuelve a la tienda» en su lista). El
+ * recojo de hoy es el de Kiara Soto, de los casos de cambios y devoluciones. Se agrega una vez.
+ */
+export async function seedDemoRepartoCalle(tx: Db, storeId: string): Promise<void> {
+  const [already] = await tx
+    .select({ id: saleOrder.id })
+    .from(saleOrder)
+    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.customerName, "Valeria Núñez")))
+  if (already) return
+  const [kevin] = await tx
+    .select({ id: storeCourier.id })
+    .from(storeCourier)
+    .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.userId, DEMO_KEVIN.userId)))
+  const [item] = await tx
+    .select({
+      productId: productVariant.productId,
+      variantId: productVariant.id,
+      sku: productVariant.sku,
+      name: product.name,
+    })
+    .from(productVariant)
+    .innerJoin(product, eq(product.id, productVariant.productId))
+    .where(and(eq(productVariant.storeId, storeId), eq(product.name, "Zapatilla urbana")))
+    .limit(1)
+  if (!kevin || !item) return
+  const { today } = await storeClockIn(tx, storeId)
+  const [order] = await tx
+    .insert(saleOrder)
+    .values({
+      storeId,
+      number: await nextNumber(tx, storeId),
+      state: "por_salir",
+      channel: "whatsapp",
+      customerName: "Valeria Núñez",
+      customerPhone: "+51 977 204 118",
+      address: "Av. Benavides 1420, Surco",
+      deliveryName: "Reparto en Lima",
+      deliveryType: "DeliveryModeOwnFleet",
+      deliveryZone: "Surco",
+      deliveryListCents: 1000,
+      deliveryCents: 1000,
+      paymentName: "Efectivo",
+      paymentCollection: "al_recibir",
+      itemsAutoCents: 12900,
+      subtotalCents: 12900,
+      totalCents: 13900,
+      deliverOn: today,
+      slotStart: 9 * 60,
+      slotEnd: 13 * 60,
+      courierId: kevin.id,
+      packedAt: new Date(),
+      packedBy: lucia.userId,
+      createdBy: lucia.userId,
+    })
+    .returning({ id: saleOrder.id })
+  await tx.insert(saleOrderLine).values({
+    storeId,
+    orderId: order!.id,
+    position: 0,
+    productId: item.productId,
+    variantId: item.variantId,
+    productName: item.name,
+    variantName: "Única",
+    sku: item.sku,
+    quantity: 1,
+    listUnitCents: 12900,
+    autoUnitCents: 12900,
+    floorUnitCents: 12900,
+    unitCents: 12900,
+  })
+  await markMissed(
+    tx,
+    DEMO_KEVIN,
+    storeId,
+    order!.id,
+    { motive: "no_pago", said: "Dijo que no tenía efectivo en casa", notify: true },
+    courierRun(tx, DEMO_KEVIN, storeId, {
+      key: randomUUID(),
+      orderId: order!.id,
+      kind: "no_entregado",
+    }),
+  )
 }

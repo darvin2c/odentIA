@@ -98,8 +98,14 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   forma. Él puede dejar una tienda: lo que no salió queda sin repartidor.
 - Su perfil (`courier_profile`): foto (en el bucket), nombre y moto con placa, una vez para todas
   sus tiendas; la tienda lo ve en Equipo y repartidores.
-- Todavía no: «Recoger», «No se entregó» con su motivo, el vuelto, «Mi plata hoy» con el cierre y
-  los avisos al celular (del repartidor y «Kevin se unió» a la tienda).
+- «Recoger» (`receiveCaseIn` de `vueltas.ts`, la misma de «Ya llegó»): el recojo de un cambio o una
+  devolución es una parada más, con lo que recoge (foto y talla), lo que deja si es un cambio, la
+  foto de cómo está y cómo está; la tienda lo revisa después. «No se entregó» (`markMissed`, con los
+  motivos de Despachos): «No estaba» vuelve a salir mañana, «No quiso» y «No pagó» vuelven a la
+  tienda con él, y la pantalla dice el cargo del viaje que pone la regla de Cobros. Las reglas de la
+  base para las dos son `0102_reglas_recoger_y_no_entregado.sql`.
+- Todavía no: el vuelto, «Mi plata hoy» con el cierre y los avisos al celular (del repartidor y
+  «Kevin se unió» a la tienda).
 
 ## La configuración de la tienda (B3)
 

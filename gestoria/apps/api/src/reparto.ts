@@ -11,8 +11,10 @@ import {
   orderPhoto,
   type PhotoType,
   productPhoto,
+  returnCase,
   saleOrder,
   saleOrderLine,
+  saleOrderReturn,
   store,
   storeCourier,
   storeEvent,
@@ -34,8 +36,12 @@ import { stepSql } from "./pasos.js"
 import {
   addReceipt,
   firstPhotosIn,
+  MISSED_MOTIVES,
+  MISSED_WORDS,
   markDelivered,
+  markMissed,
   markShipped,
+  missedTripNoteIn,
   pad,
   type StoreRun,
   setShipping,
@@ -47,15 +53,19 @@ import type {
   CourierDay,
   CourierDone,
   CourierInvitationView,
+  CourierLine,
   CourierMe,
+  CourierMissed,
   CourierOrder,
+  CourierPickup,
   CourierStep,
   CourierStore,
   DoorKind,
 } from "./reparto-vista.js"
-import { invitationText } from "./reparto-vista.js"
+import { invitationText, PICKUP_CONDITIONS } from "./reparto-vista.js"
 import { balancesIn } from "./saldo.js"
 import { INVITATION_DAYS, inStore, StoreError } from "./tiendas.js"
+import { addCasePhotoIn, caseOfExchangeIn, caseReceiveInput, receiveCaseIn } from "./vueltas.js"
 import { uniqueViolation } from "./whatsapp.js"
 
 /**
@@ -590,6 +600,104 @@ export async function courierAgency(
   }
 }
 
+/* ------------------------------------------------------------- «Recoger» y «No se entregó» */
+
+export const courierPickupInput = z.object({
+  key: markKey,
+  /** Cómo está lo que recoge, de la lista (`PICKUP_CONDITIONS`). */
+  condition: z.enum(PICKUP_CONDITIONS.map((c) => c.value) as [string, ...string[]], {
+    error: "Elige cómo está",
+  }),
+})
+
+/**
+ * «Recoger»: el recojo de un cambio o una devolución, con la foto de cómo está y cómo está. Es la
+ * misma operación con que Despachos marca «Llegó lo que vuelve» (`receiveCaseIn`, `vueltas.ts`): queda
+ * la hora en que volvió y el caso pasa a «Revisar» en la tienda; el repartidor no decide nada más. En
+ * la devolución (un viaje solo para recoger) el pedido queda entregado; en el cambio sigue su entrega.
+ */
+export async function courierPickedUp(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  input: z.infer<typeof courierPickupInput>,
+  photo: { photo: Uint8Array; type: PhotoType },
+) {
+  uuidOr404(orderId)
+  const words = PICKUP_CONDITIONS.find((c) => c.value === input.condition)?.label ?? input.condition
+  return marked(() =>
+    courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "recogido" })(
+      async (tx) => {
+        const kase = await caseOfExchangeIn(tx, orderId)
+        if (!kase || kase.way !== "recojo")
+          throw new StoreError(409, "NOT_PICKUP", "Este pedido no tiene nada que recoger")
+        await addCasePhotoIn(tx, storeId, person.userId, kase.id, "recojo", {
+          bytes: photo.photo,
+          type: photo.type,
+        })
+        await receiveCaseIn(
+          tx,
+          storeId,
+          person.userId,
+          kase.id,
+          caseReceiveInput.parse({ note: words }),
+        )
+      },
+    ),
+  )
+}
+
+export const courierMissedInput = z.object({
+  key: markKey,
+  motive: z.enum(MISSED_MOTIVES, { error: "Elige qué pasó" }),
+  /** Lo que quiera anotar (lo que dijo la clienta, o por qué no estaba). */
+  note: z.string().trim().max(300, "Máximo 300 caracteres").optional(),
+})
+
+/**
+ * «No se entregó»: la misma operación de Despachos (`markMissed`, decisión 7 del lienzo de Pedidos),
+ * con el motivo de su lista. «No estaba» vuelve a salir mañana (en la hora de la tienda); «No quiso
+ * recibirlo» y «No pagó en la puerta» vuelven a la tienda con él. El cargo del viaje lo pone la regla
+ * de la tienda (lo dice la pantalla antes), y Sofi le avisa a la clienta como en Despachos.
+ */
+export async function courierMissed(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  input: z.infer<typeof courierMissedInput>,
+) {
+  uuidOr404(orderId)
+  const tomorrow = await asCourier(appDb, person, storeId, async (tx) =>
+    addDays((await storeClockIn(tx, storeId)).today, 1),
+  )
+  const away = input.motive === "no_estaba"
+  return marked(() =>
+    markMissed(
+      appDb,
+      person,
+      storeId,
+      orderId,
+      {
+        motive: input.motive,
+        notify: true,
+        ...(away
+          ? {
+              reason: input.note
+                ? `${MISSED_WORDS.no_estaba}: ${input.note}`
+                : `${MISSED_WORDS.no_estaba}: nadie abrió`,
+              deliverOn: tomorrow,
+            }
+          : input.note
+            ? { said: input.note }
+            : {}),
+      },
+      courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "no_entregado" }),
+    ),
+  )
+}
+
 /**
  * Dejar de repartir para una tienda: en su modo se mira que es él, de fuera, y que no lleva nada en
  * camino (lo entrega o lo devuelve antes); después el sistema, de una vez, lo deja de activo y lo que
@@ -847,6 +955,8 @@ export async function courierDayIn(
       linkUrl: saleOrder.linkUrl,
       linkExpiresAt: saleOrder.linkExpiresAt,
       linkCents: saleOrder.linkCents,
+      deliveryListCents: saleOrder.deliveryListCents,
+      exchangeOfId: saleOrder.exchangeOfId,
       step: sql<CourierStep>`${stepSql("sale_order", today)}`,
     })
     .from(saleOrder)
@@ -854,136 +964,217 @@ export async function courierDayIn(
     .orderBy(sql`${saleOrder.slotStart} asc nulls last`, asc(saleOrder.number))
   const ofToday = rows.filter((row) => row.day === null || row.day <= today)
   const todayIds = ofToday.map((row) => row.id)
-  const [lines, balances, events, payments, methods, link] = await Promise.all([
-    todayIds.length
-      ? tx
-          .select({
-            orderId: saleOrderLine.orderId,
-            productId: saleOrderLine.productId,
-            name: saleOrderLine.productName,
-            variant: saleOrderLine.variantName,
-            quantity: saleOrderLine.quantity,
-          })
-          .from(saleOrderLine)
-          .where(inArray(saleOrderLine.orderId, todayIds))
-          .orderBy(asc(saleOrderLine.position))
-      : [],
-    balancesIn(tx, todayIds),
-    todayIds.length
-      ? tx
-          .select({
-            orderId: orderEvent.orderId,
-            action: orderEvent.action,
-            actor: orderEvent.actorUserId,
-            at: orderEvent.createdAt,
-          })
-          .from(orderEvent)
-          .where(
-            and(
-              inArray(orderEvent.orderId, todayIds),
-              inArray(orderEvent.action, ["salio", "entregado"]),
-              gte(orderEvent.createdAt, startOfDay(timeZone, today)),
-            ),
-          )
-          .orderBy(asc(orderEvent.createdAt))
-      : [],
-    todayIds.length
-      ? tx
-          .select({
-            orderId: orderPayment.orderId,
-            kind: orderPayment.kind,
-            status: orderPayment.status,
-            type: orderPayment.methodType,
-            amountCents: orderPayment.amountCents,
-            courierId: orderPayment.courierId,
-            createdBy: orderPayment.createdBy,
-            at: orderPayment.createdAt,
-          })
-          .from(orderPayment)
-          .where(inArray(orderPayment.orderId, todayIds))
-      : [],
-    tx
-      .select({
-        id: storePaymentMethod.id,
-        name: storePaymentMethod.name,
-        kind: storePaymentMethod.kind,
-        typeCode: storePaymentMethod.typeCode,
-        collection: storePaymentMethod.collection,
-      })
-      .from(storePaymentMethod)
-      .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
-      .orderBy(asc(storePaymentMethod.createdAt)),
-    linkStateIn(tx, storeId, now),
+  const [lines, balances, events, payments, methods, link, cases, backLines, missedEvents] =
+    await Promise.all([
+      todayIds.length
+        ? tx
+            .select({
+              orderId: saleOrderLine.orderId,
+              productId: saleOrderLine.productId,
+              name: saleOrderLine.productName,
+              variant: saleOrderLine.variantName,
+              quantity: saleOrderLine.quantity,
+            })
+            .from(saleOrderLine)
+            .where(inArray(saleOrderLine.orderId, todayIds))
+            .orderBy(asc(saleOrderLine.position))
+        : [],
+      balancesIn(tx, todayIds),
+      todayIds.length
+        ? tx
+            .select({
+              orderId: orderEvent.orderId,
+              action: orderEvent.action,
+              actor: orderEvent.actorUserId,
+              at: orderEvent.createdAt,
+            })
+            .from(orderEvent)
+            .where(
+              and(
+                inArray(orderEvent.orderId, todayIds),
+                inArray(orderEvent.action, ["salio", "entregado"]),
+                gte(orderEvent.createdAt, startOfDay(timeZone, today)),
+              ),
+            )
+            .orderBy(asc(orderEvent.createdAt))
+        : [],
+      todayIds.length
+        ? tx
+            .select({
+              orderId: orderPayment.orderId,
+              kind: orderPayment.kind,
+              status: orderPayment.status,
+              type: orderPayment.methodType,
+              amountCents: orderPayment.amountCents,
+              courierId: orderPayment.courierId,
+              createdBy: orderPayment.createdBy,
+              at: orderPayment.createdAt,
+            })
+            .from(orderPayment)
+            .where(inArray(orderPayment.orderId, todayIds))
+        : [],
+      tx
+        .select({
+          id: storePaymentMethod.id,
+          name: storePaymentMethod.name,
+          kind: storePaymentMethod.kind,
+          typeCode: storePaymentMethod.typeCode,
+          collection: storePaymentMethod.collection,
+        })
+        .from(storePaymentMethod)
+        .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
+        .orderBy(asc(storePaymentMethod.createdAt)),
+      linkStateIn(tx, storeId, now),
+      // Lo que recoge (un cambio o una devolución): el caso de cada parada y lo que vuelve.
+      todayIds.length
+        ? tx
+            .select({
+              orderId: returnCase.exchangeOrderId,
+              kind: returnCase.kind,
+              way: returnCase.way,
+              state: returnCase.state,
+              said: returnCase.said,
+            })
+            .from(returnCase)
+            .where(inArray(returnCase.exchangeOrderId, todayIds))
+        : [],
+      todayIds.length
+        ? tx
+            .select({
+              orderId: saleOrderReturn.orderId,
+              productId: saleOrderReturn.productId,
+              name: saleOrderReturn.productName,
+              variant: saleOrderReturn.variantName,
+              quantity: saleOrderReturn.quantity,
+            })
+            .from(saleOrderReturn)
+            .where(inArray(saleOrderReturn.orderId, todayIds))
+            .orderBy(asc(saleOrderReturn.position))
+        : [],
+      // La última vez que no se entregó cada uno.
+      todayIds.length
+        ? tx
+            .select({
+              orderId: orderEvent.orderId,
+              detail: orderEvent.detail,
+            })
+            .from(orderEvent)
+            .where(
+              and(inArray(orderEvent.orderId, todayIds), eq(orderEvent.action, "no_entregado")),
+            )
+            .orderBy(asc(orderEvent.seq))
+        : [],
+    ])
+  const photos = await firstPhotosIn(tx, storeId, [
+    ...new Set([...lines.map((l) => l.productId), ...backLines.map((l) => l.productId)]),
   ])
-  const photos = await firstPhotosIn(tx, storeId, [...new Set(lines.map((l) => l.productId))])
+  const caseOf = new Map(cases.map((c) => [c.orderId, c]))
+  /** Un recojo: lo que recoge, con su foto y su talla; solo si lo recoge él (no lo trae la clienta). */
+  const pickupOf = (orderId: string): CourierPickup | null => {
+    const kase = caseOf.get(orderId)
+    if (!kase || kase.way !== "recojo") return null
+    const back: CourierLine[] = backLines
+      .filter((line) => line.orderId === orderId)
+      .map((line) => ({
+        name: line.name,
+        variant: line.variant,
+        quantity: line.quantity,
+        photoId: photos.get(line.productId) ?? null,
+      }))
+    return { kind: kase.kind, said: kase.said, back, done: kase.state !== "aprobado" }
+  }
+  const missedOf = (orderId: string): CourierMissed | null => {
+    const last = missedEvents.findLast((e) => e.orderId === orderId)
+    return last
+      ? { reason: String(last.detail.motivo ?? ""), back: last.detail.vuelve === true }
+      : null
+  }
   const since = startOfDay(timeZone, today)
   const mine = payments.filter((p) => p.createdBy === person.userId && p.at >= since)
   const sum = (pick: (p: (typeof mine)[number]) => boolean) =>
     mine.filter(pick).reduce((total, p) => total + p.amountCents, 0)
   const shipped = events.filter((e) => e.action === "salio" && e.actor === person.userId)
-  const orders: CourierOrder[] = ofToday
+  const shown = ofToday
     // Lo que puede llevar o ya llevó: lo que todavía espera su pago no sale.
     .filter((row) => SHOWN.includes(row.state))
-    .map((row) => {
-      const balance = balances.get(row.id)
-      const due = balance?.dueCents ?? Math.max(row.totalCents, 0)
-      // El link del pedido, solo con la pasarela conectada y cobrando de verdad (como el pedido).
-      const linkOk =
-        link?.usable &&
-        link.mode === "real" &&
-        row.linkUrl &&
-        (!row.linkExpiresAt || row.linkExpiresAt > now) &&
-        (row.linkCents === null || row.linkCents === due)
-      const done = events.findLast(
-        (e) =>
-          e.orderId === row.id &&
-          (e.action === "entregado" || (e.action === "salio" && row.type === "ParcelService")),
+  // Lo que dice «No se entregó» del viaje de cada uno que todavía puede no entregarse (la regla de la
+  // tienda, como en Despachos); por agencia no hay «No se entregó».
+  const trips = new Map<string, { cents: number; note: string }>()
+  for (const row of shown)
+    if (row.type !== "ParcelService" && (row.state === "por_salir" || row.state === "en_camino"))
+      trips.set(
+        row.id,
+        await missedTripNoteIn(tx, {
+          id: row.id,
+          storeId,
+          deliveryType: row.type,
+          deliveryListCents: row.deliveryListCents,
+          exchangeOfId: row.exchangeOfId,
+        }),
       )
-      return {
-        id: row.id,
-        number: pad(row.number),
-        customerName: row.customerName,
-        phone: row.phone,
-        address: row.address,
-        zone: row.zone,
-        notes: row.notes,
-        trip: row.type === "ParcelService" ? "agencia" : "reparto",
-        agency: row.agency,
-        tracking: row.tracking,
-        day: row.day,
-        slot:
-          row.slotStart === null || row.slotEnd === null
-            ? null
-            : // «entre 2 y 6 p. m.» se lee en la lista como «2 a 6 p. m.».
-              slotWords({ start: row.slotStart, end: row.slotEnd }).replace(
-                /^entre (.+) y (.+)$/,
-                "$1 a $2",
-              ),
-        step: row.step,
-        atDoor: row.collection === "al_recibir",
-        totalCents: row.totalCents,
-        dueCents: due,
-        pendingCents: balance?.pendingCents ?? 0,
-        confirmedCents: balance?.confirmedCents ?? 0,
-        waitingStore: payments.some(
-          (p) =>
-            p.orderId === row.id &&
-            p.kind === "comprobante" &&
-            p.status === "por_confirmar" &&
-            p.createdBy === person.userId,
-        ),
-        link: linkOk ? row.linkUrl : null,
-        lines: lines
-          .filter((line) => line.orderId === row.id)
-          .map((line) => ({
-            name: line.name,
-            variant: line.variant,
-            quantity: line.quantity,
-            photoId: photos.get(line.productId) ?? null,
-          })),
-        doneAt: done ? done.at.toISOString() : null,
-      }
-    })
+  const orders: CourierOrder[] = shown.map((row) => {
+    const balance = balances.get(row.id)
+    const due = balance?.dueCents ?? Math.max(row.totalCents, 0)
+    // El link del pedido, solo con la pasarela conectada y cobrando de verdad (como el pedido).
+    const linkOk =
+      link?.usable &&
+      link.mode === "real" &&
+      row.linkUrl &&
+      (!row.linkExpiresAt || row.linkExpiresAt > now) &&
+      (row.linkCents === null || row.linkCents === due)
+    const done = events.findLast(
+      (e) =>
+        e.orderId === row.id &&
+        (e.action === "entregado" || (e.action === "salio" && row.type === "ParcelService")),
+    )
+    return {
+      id: row.id,
+      number: pad(row.number),
+      customerName: row.customerName,
+      phone: row.phone,
+      address: row.address,
+      zone: row.zone,
+      notes: row.notes,
+      trip: row.type === "ParcelService" ? "agencia" : "reparto",
+      agency: row.agency,
+      tracking: row.tracking,
+      day: row.day,
+      slot:
+        row.slotStart === null || row.slotEnd === null
+          ? null
+          : // «entre 2 y 6 p. m.» se lee en la lista como «2 a 6 p. m.».
+            slotWords({ start: row.slotStart, end: row.slotEnd }).replace(
+              /^entre (.+) y (.+)$/,
+              "$1 a $2",
+            ),
+      step: row.step,
+      atDoor: row.collection === "al_recibir",
+      totalCents: row.totalCents,
+      dueCents: due,
+      pendingCents: balance?.pendingCents ?? 0,
+      confirmedCents: balance?.confirmedCents ?? 0,
+      waitingStore: payments.some(
+        (p) =>
+          p.orderId === row.id &&
+          p.kind === "comprobante" &&
+          p.status === "por_confirmar" &&
+          p.createdBy === person.userId,
+      ),
+      link: linkOk ? row.linkUrl : null,
+      lines: lines
+        .filter((line) => line.orderId === row.id)
+        .map((line) => ({
+          name: line.name,
+          variant: line.variant,
+          quantity: line.quantity,
+          photoId: photos.get(line.productId) ?? null,
+        })),
+      doneAt: done ? done.at.toISOString() : null,
+      pickup: pickupOf(row.id),
+      missed: missedOf(row.id),
+      failedTrip: trips.get(row.id) ?? null,
+    }
+  })
   return {
     store: courierStore,
     today,

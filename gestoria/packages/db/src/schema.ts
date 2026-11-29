@@ -4830,7 +4830,14 @@ export const orderPhoto = pgTable(
 )
 
 /** Lo que el repartidor marca desde su app; cada vez con la clave que manda la app. */
-export const COURIER_ACTIONS = ["salio", "entregado", "captura", "agencia"] as const
+export const COURIER_ACTIONS = [
+  "salio",
+  "entregado",
+  "captura",
+  "agencia",
+  "recogido",
+  "no_entregado",
+] as const
 export type CourierActionKind = (typeof COURIER_ACTIONS)[number]
 
 /**
