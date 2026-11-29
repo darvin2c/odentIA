@@ -104,6 +104,13 @@
   font-size: calc(var(--s) * 0.38);
   letter-spacing: -0.03em;
 }
+.vv .logo img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #fff;
+}
 .vv .hd-name {
   font-family: var(--vv-display);
   font-weight: 800;
@@ -606,6 +613,12 @@
   45% {
     transform: scale(1.5);
   }
+}
+
+/* en la web pública el celular es la página: la barra queda fija abajo */
+.vv.flow .bar {
+  position: fixed;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 /* hojas dentro del teléfono */

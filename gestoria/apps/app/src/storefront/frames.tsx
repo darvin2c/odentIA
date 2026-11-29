@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@odentia/ui/lib/utils"
 import { Lock } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react"
 import { initials } from "../lib/storefront"
@@ -14,10 +14,12 @@ export function brandStyle(color: string | null): CSSProperties {
   return { "--vv-brand": color ?? "#ea580c" } as CSSProperties
 }
 
-export function Logo({ name, size = 36 }: { name: string; size?: number }) {
+/** El logo de la tienda; sin él, sus iniciales. */
+export function Logo(props: { name: string; size?: number; src?: string | null }) {
+  const { name, size = 36, src } = props
   return (
     <span className="logo" style={{ "--s": `${size}px` } as CSSProperties} aria-hidden>
-      {initials(name)}
+      {src ? <img src={src} alt="" /> : initials(name)}
     </span>
   )
 }

@@ -1,7 +1,8 @@
-import { cn } from "@odentia/ui"
-import { internationalText } from "@odentia/ui-patterns"
+// Solo la lectura del teléfono: la web pública no carga el resto de las piezas comunes.
+import { internationalText } from "@odentia/ui-patterns/src/phone/phone.ts"
+import { cn } from "@odentia/ui/lib/utils"
 import { Clock, Play, ShoppingBag, Truck } from "lucide-react"
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { money } from "../lib/store"
 import {
   bubble,
@@ -24,7 +25,7 @@ import { brandStyle, Logo, SofiFig, SofiMini } from "./frames"
  * `vitrina/tienda.tsx`), en el celular y en la web. Es una pieza: la usan la vista previa y
  * «Probar como clienta» de la ficha, y la usará el catálogo por link. Todo sale de la página que
  * da el servidor (`Showcase`, solo lo vendible); quien la usa decide qué hace «Lo quiero», el
- * carrito y el chat.
+ * carrito y el chat. La web pública (`apps/storefront`) la arma en el servidor.
  */
 
 export interface ProductPageProps {
@@ -45,6 +46,12 @@ export interface ProductPageProps {
   onChat?: () => void
   /** Las hojas del carrito, el pago y el pedido, dentro del celular. */
   sheets?: ReactNode
+  /** En la web pública: la portada de la tienda, otro producto y una categoría, como enlaces. */
+  homeHref?: string
+  productHref?: (slugOrId: string) => string
+  categoryHref?: (category: string) => string
+  /** El celular es la página entera: se desplaza con ella y la barra queda fija abajo. */
+  flow?: boolean
 }
 
 /** El reloj de lo acordado, cada segundo. */
@@ -63,11 +70,45 @@ const fmtTime = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 }
 
-/** La galería que se pasa con el dedo: al cambiar de color, entra la foto de ese color. */
+const REDUCED = "(prefers-reduced-motion: reduce)"
+const watchMotion = (changed: () => void) => {
+  const media = window.matchMedia(REDUCED)
+  media.addEventListener("change", changed)
+  return () => media.removeEventListener("change", changed)
+}
 /** Con «reducir movimiento», el video no arranca solo: se da play. */
-const still =
-  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+const useStill = () =>
+  useSyncExternalStore(
+    watchMotion,
+    () => window.matchMedia(REDUCED).matches,
+    // Armada en el servidor, la página todavía no sabe qué prefiere: el video espera.
+    () => true,
+  )
 
+/** El video del producto, sin sonido; arranca solo salvo con «reducir movimiento». */
+function Clip({ src, poster, controls }: { src: string; poster: string; controls?: boolean }) {
+  const still = useStill()
+  const video = useRef<HTMLVideoElement>(null)
+  // `autoPlay` puesto después de cargar no arranca solo: se pide.
+  useEffect(() => {
+    if (!still) video.current?.play()?.catch(() => {})
+  }, [still])
+  return (
+    <video
+      ref={video}
+      src={src}
+      poster={poster}
+      muted
+      loop
+      playsInline
+      autoPlay={!still}
+      controls={controls || still}
+      aria-label="Video del producto"
+    />
+  )
+}
+
+/** La galería que se pasa con el dedo: al cambiar de color, entra la foto de ese color. */
 function Gallery({ page, choice }: { page: Showcase; choice: Choice }) {
   const { photos, videos } = mediaFor(page, choice.color)
   const color = page.product.colors.find((c) => c.value === choice.color)
@@ -109,16 +150,7 @@ function Gallery({ page, choice }: { page: Showcase; choice: Choice }) {
         {slides.map((m) => (
           <div key={`${choice.color}-${m.id}`} className="gal-slide">
             {m.kind === "video" ? (
-              <video
-                src={m.src}
-                poster={m.poster}
-                muted
-                loop
-                playsInline
-                autoPlay={!still}
-                controls={still}
-                aria-label="Video del producto"
-              />
+              <Clip src={m.src} poster={m.poster} />
             ) : (
               <img
                 src={m.src}
@@ -340,7 +372,7 @@ function Deliveries({ page }: { page: Showcase }) {
 
 /** La vitrina en el celular de la clienta: la tienda con su marca, el producto y la barra de abajo. */
 /** Cómo escribirle o encontrar a la tienda (Datos de la tienda); nada si no puso nada. */
-function Contact({ store }: { store: Showcase["store"] }) {
+export function Contact({ store }: { store: Showcase["store"] }) {
   if (store.contact.length === 0) return null
   return (
     <ul aria-label={`Escríbele a ${store.name}`} className="contact">
@@ -371,13 +403,25 @@ export function ProductPhone(props: ProductPageProps) {
   }, [count])
   // El precio por cantidad de la variante elegida, sobre su propio precio (lo calcula el servidor).
   const tier = tierFor(page, choice)
+  const Name = props.flow ? "h1" : "h2"
   return (
-    <div className="vv" style={{ ...brandStyle(store.color), height: "100%" }}>
-      <div style={{ position: "absolute", inset: 0, overflowY: "auto", scrollbarWidth: "none" }}>
+    <div
+      className={cn("vv", props.flow && "flow")}
+      style={{ ...brandStyle(store.color), height: props.flow ? undefined : "100%" }}
+    >
+      <div
+        style={
+          props.flow
+            ? undefined
+            : { position: "absolute", inset: 0, overflowY: "auto", scrollbarWidth: "none" }
+        }
+      >
         <header className="hd gut">
-          <Logo name={store.name} />
+          <Logo name={store.name} src={store.logo} />
           <div className="grow" style={{ minWidth: 0 }}>
-            <p className="hd-name">{store.name}</p>
+            <p className="hd-name">
+              {props.homeHref ? <a href={props.homeHref}>{store.name}</a> : store.name}
+            </p>
             {store.payments.length ? (
               <p className="hd-sub">Pagas con {store.payments.slice(0, 3).join(", ")}</p>
             ) : null}
@@ -402,7 +446,7 @@ export function ProductPhone(props: ProductPageProps) {
         </div>
         <div className="gut flex flex-col" style={{ gap: 18, paddingTop: 14, paddingBottom: 140 }}>
           <div className="flex flex-col" style={{ gap: 6 }}>
-            <h2 className="name">{product.name || "Producto sin nombre"}</h2>
+            <Name className="name">{product.name || "Producto sin nombre"}</Name>
             <PriceLine page={page} choice={choice} />
             {product.stateText ? <p className="sold">{product.stateText}</p> : null}
             {tier ? (
@@ -549,7 +593,8 @@ export function ProductPhone(props: ProductPageProps) {
 }
 
 /** La misma página en la web de la tienda, en computadora, con «Tu marca». */
-export function ProductWeb({ page, choice, onChoose, onWant, cart }: ProductPageProps) {
+export function ProductWeb(props: ProductPageProps) {
+  const { page, choice, onChoose, onWant, cart, homeHref, productHref, categoryHref } = props
   const { product, store } = page
   const { missing, want } = useWant(page, choice, onWant)
   const { photos, videos } = mediaFor(page, choice.color)
@@ -571,13 +616,22 @@ export function ProductWeb({ page, choice, onChoose, onWant, cart }: ProductPage
   return (
     <div className="vv vvw" style={brandStyle(store.color)}>
       <header className="top">
-        <Logo name={store.name} size={40} />
+        <Logo name={store.name} size={40} src={store.logo} />
         <span className="hd-name" style={{ fontSize: 22 }}>
-          {store.name}
+          {homeHref ? <a href={homeHref}>{store.name}</a> : store.name}
         </span>
         <nav className="nav" aria-label="Categorías">
           {product.category ? (
-            <span style={{ color: "var(--vv-ink)", fontWeight: 700 }}>{product.category}</span>
+            categoryHref ? (
+              <a
+                href={categoryHref(product.category)}
+                style={{ color: "var(--vv-ink)", fontWeight: 700 }}
+              >
+                {product.category}
+              </a>
+            ) : (
+              <span style={{ color: "var(--vv-ink)", fontWeight: 700 }}>{product.category}</span>
+            )
           ) : null}
         </nav>
         <span className="grow" />
@@ -588,10 +642,22 @@ export function ProductWeb({ page, choice, onChoose, onWant, cart }: ProductPage
           <SofiMini size={22} />
           Sofi responde por chat
         </span>
-        <span className="icon-btn" role="img" aria-label={`Tu carrito, ${count}`}>
-          <ShoppingBag className="size-5" aria-hidden />
-          {count ? <span className="badge">{count}</span> : null}
-        </span>
+        {props.onOpenCart ? (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={`Tu carrito, ${count} ${count === 1 ? "producto" : "productos"}`}
+            onClick={props.onOpenCart}
+          >
+            <ShoppingBag className="size-5" aria-hidden />
+            {count ? <span className="badge">{count}</span> : null}
+          </button>
+        ) : (
+          <span className="icon-btn" role="img" aria-label={`Tu carrito, ${count}`}>
+            <ShoppingBag className="size-5" aria-hidden />
+            {count ? <span className="badge">{count}</span> : null}
+          </span>
+        )}
       </header>
       <div className="cover">
         <div style={{ position: "relative", zIndex: 1, maxWidth: 560 }}>
@@ -604,8 +670,18 @@ export function ProductWeb({ page, choice, onChoose, onWant, cart }: ProductPage
         </div>
       </div>
       <p className="crumbs">
-        Inicio{product.category ? ` / ${product.category}` : ""} /{" "}
-        <span style={{ color: "var(--vv-ink)" }}>{product.name}</span>
+        {homeHref ? <a href={homeHref}>Inicio</a> : "Inicio"}
+        {product.category ? (
+          <>
+            {" / "}
+            {categoryHref ? (
+              <a href={categoryHref(product.category)}>{product.category}</a>
+            ) : (
+              product.category
+            )}
+          </>
+        ) : null}{" "}
+        / <span style={{ color: "var(--vv-ink)" }}>{product.name}</span>
       </p>
       <div className="pdp">
         <div className="thumbs" role="tablist" aria-label="Fotos">
@@ -630,15 +706,7 @@ export function ProductWeb({ page, choice, onChoose, onWant, cart }: ProductPage
             style={{ width: "100%" }}
           >
             {current?.video ? (
-              <video
-                src={current.big}
-                poster={current.thumb}
-                muted
-                loop
-                playsInline
-                autoPlay={!still}
-                controls
-              />
+              <Clip src={current.big} poster={current.thumb} controls />
             ) : current ? (
               <img src={current.big} alt={product.name} />
             ) : (
@@ -667,10 +735,17 @@ export function ProductWeb({ page, choice, onChoose, onWant, cart }: ProductPage
             <button type="button" className="btn grow" onClick={want}>
               Lo quiero
             </button>
-            <span className="btn line">
-              <SofiMini size={20} />
-              Pregúntale a Sofi
-            </span>
+            {props.onChat ? (
+              <button type="button" className="btn line" onClick={props.onChat}>
+                <SofiMini size={20} />
+                Pregúntale a Sofi
+              </button>
+            ) : (
+              <span className="btn line">
+                <SofiMini size={20} />
+                Pregúntale a Sofi
+              </span>
+            )}
           </div>
           <Deliveries page={page} />
           {product.description ? <p className="muted">{product.description}</p> : null}
@@ -680,20 +755,35 @@ export function ProductWeb({ page, choice, onChoose, onWant, cart }: ProductPage
         <>
           <h3 style={{ padding: "0 48px", fontSize: 24 }}>Combina con</h3>
           <div className="more">
-            {product.combina.slice(0, 4).map((other) => (
-              <div key={other.id} className="card flex flex-col gap-2">
-                {other.photo ? <img src={other.photo} alt="" /> : <span className="card-empty" />}
-                <span style={{ fontWeight: 600 }}>{other.name}</span>
-                <b className="disp" style={{ fontSize: 18, fontWeight: 700 }}>
-                  {money(other.priceCents, store.currency)}
-                </b>
-              </div>
-            ))}
+            {product.combina.slice(0, 4).map((other) => {
+              const body = (
+                <>
+                  {other.photo ? <img src={other.photo} alt="" /> : <span className="card-empty" />}
+                  <span style={{ fontWeight: 600 }}>{other.name}</span>
+                  <b className="disp" style={{ fontSize: 18, fontWeight: 700 }}>
+                    {money(other.priceCents, store.currency)}
+                  </b>
+                </>
+              )
+              return productHref ? (
+                <a
+                  key={other.id}
+                  href={productHref(other.slug ?? other.id)}
+                  className="card flex flex-col gap-2"
+                >
+                  {body}
+                </a>
+              ) : (
+                <div key={other.id} className="card flex flex-col gap-2">
+                  {body}
+                </div>
+              )
+            })}
           </div>
         </>
       ) : null}
       <footer className="foot">
-        <Logo name={store.name} size={28} />
+        <Logo name={store.name} size={28} src={store.logo} />
         <span>
           <b style={{ color: "var(--vv-ink)" }}>{store.name}</b> · Hecho con gestorIA
         </span>
