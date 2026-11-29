@@ -362,7 +362,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
       author: "customer",
       text: "¿Tienes la negra en 38?",
       actorUserId: OWNER,
-      detail: { desde: zapatilla },
+      detail: { productId: zapatilla },
       createdAt: at(12),
     },
     {
@@ -379,7 +379,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
         ],
         ...(look?.photoId
           ? {
-              medios: [
+              media: [
                 {
                   kind: "foto",
                   id: look.photoId,
@@ -391,11 +391,11 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
               ],
             }
           : {}),
-        usados: [
+        used: [
           { label: `Stock negra 38: ${negra.stock}`, target: "stock" },
           { label: "Foto de «negra»", target: "fotos" },
         ],
-        modelo: "fake",
+        model: "fake",
       },
       createdAt: at(12),
     },
@@ -405,7 +405,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
       author: "customer",
       text: "¿Tiene plantilla de memoria?",
       actorUserId: OWNER,
-      detail: { desde: zapatilla },
+      detail: { productId: zapatilla },
       createdAt: at(10),
     },
     {
@@ -420,9 +420,9 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
           { name: "search_products", ok: true },
           { name: "record_question", ok: true },
         ],
-        no_supo: [{ productId: zapatilla, question: "¿Tiene plantilla de memoria?" }],
-        usados: [],
-        modelo: "fake",
+        unansweredQuestions: [{ productId: zapatilla, question: "¿Tiene plantilla de memoria?" }],
+        used: [],
+        model: "fake",
       },
       createdAt: at(10),
     },

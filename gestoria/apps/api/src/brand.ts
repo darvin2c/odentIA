@@ -68,7 +68,7 @@ export async function setStoreData(
       action: "settings.store",
       subject: "Datos de la tienda",
       detail: Object.fromEntries(
-        changed.map((key) => [key, { antes: before[key], ahora: input[key] }]),
+        changed.map((key) => [key, { before: before[key], after: input[key] }]),
       ),
     })
     // La administración cobra con el nombre y el país; el selector de las clínicas, con el nombre.
@@ -273,9 +273,9 @@ async function brandSaveIn(
         .set({ publicName: input.publicName, brandColor: input.brandColor })
         .where(eq(store.id, storeId))
       if (before.publicName !== input.publicName)
-        changes.publicName = { antes: before.publicName, ahora: input.publicName }
+        changes.publicName = { before: before.publicName, after: input.publicName }
       if (before.brandColor !== input.brandColor)
-        changes.brandColor = { antes: before.brandColor, ahora: input.brandColor }
+        changes.brandColor = { before: before.brandColor, after: input.brandColor }
     }
     // Un link puesto no se quita: se cambia por otro.
     if (input.link && input.link !== before.link) {
@@ -290,7 +290,7 @@ async function brandSaveIn(
         .returning({ name: storeLink.name })
       if (!own)
         await tx.insert(storeLink).values({ name: input.link, storeId, createdBy: person.userId })
-      changes.link = { antes: before.link, ahora: input.link }
+      changes.link = { before: before.link, after: input.link }
     }
     for (const [kind, image] of checked) {
       if (image) {
@@ -309,13 +309,13 @@ async function brandSaveIn(
           .insert(storeImage)
           .values({ storeId, kind, ...values })
           .onConflictDoUpdate({ target: [storeImage.storeId, storeImage.kind], set: values })
-        changes[kind] = "cambiado"
+        changes[kind] = "changed"
       } else {
         const removed = await tx
           .delete(storeImage)
           .where(and(eq(storeImage.storeId, storeId), eq(storeImage.kind, kind)))
           .returning({ kind: storeImage.kind })
-        if (removed.length > 0) changes[kind] = "quitado"
+        if (removed.length > 0) changes[kind] = "removed"
       }
     }
     if (Object.keys(changes).length > 0)

@@ -623,8 +623,8 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     const events = await db.ownerDb.select().from(storeEvent).where(eq(storeEvent.storeId, storeId))
     expect(events.filter((e) => e.action === "settings.brand").map((e) => e.detail)).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ logo: "cambiado", cover: "cambiado" }),
-        { logo: "quitado" },
+        expect.objectContaining({ logo: "changed", cover: "changed" }),
+        { logo: "removed" },
       ]),
     )
   })

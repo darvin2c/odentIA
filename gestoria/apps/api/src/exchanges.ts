@@ -588,17 +588,17 @@ export async function createExchangeIn(
   const takeNames = takes.map(itemName)
   const n = pad(number)
   await logEvent(tx, storeId, order!.id, actorUserId, "created", {
-    canal: original.channel,
-    cambioDe: pad(original.number),
-    vuelve: backNames,
-    motivo: input.reason,
-    ...(takeNames.length ? { sale: takeNames } : {}),
+    channel: original.channel,
+    exchangeOf: pad(original.number),
+    incoming: backNames,
+    reason: input.reason,
+    ...(takeNames.length ? { outgoing: takeNames } : {}),
   })
   await logEvent(tx, storeId, original.id, actorUserId, "exchange", {
-    pedido: n,
-    vuelve: backNames,
-    motivo: input.reason,
-    ...(takeNames.length ? { sale: takeNames } : {}),
+    order: n,
+    incoming: backNames,
+    reason: input.reason,
+    ...(takeNames.length ? { outgoing: takeNames } : {}),
   })
   // Sin nada que cobrar, lo que se lleva sale ya del stock: es como un pedido pagado.
   const stockPending = !owes && takes.length > 0 ? !(await trySale(tx, order!, actorUserId)) : false
@@ -614,7 +614,7 @@ export async function createExchangeIn(
     payOnDelivery: payment.collection === "on_delivery",
     currency,
   })
-  await notifyCustomer(tx, order!, actorUserId, currency, "cambio", {
+  await notifyCustomer(tx, order!, actorUserId, currency, "exchange", {
     text: notice,
     opened: input.whatsapp,
   })
@@ -705,10 +705,10 @@ export async function recordRefund(
     })
     const left = overCents - input.amountCents
     await logEvent(tx, storeId, orderId, person.userId, "money_refunded", {
-      monto: input.amountCents,
-      medio: method.name,
-      moneda: currency,
-      ...(left > 0 ? { porDevolver: left } : {}),
+      amountCents: input.amountCents,
+      methodName: method.name,
+      currency: currency,
+      ...(left > 0 ? { refundDueCents: left } : {}),
     })
     return orderDetailIn(tx, storeId, orderId)
   })

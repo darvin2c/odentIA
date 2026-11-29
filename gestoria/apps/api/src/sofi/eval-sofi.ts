@@ -72,37 +72,37 @@ import { claimsInvented, claimsPaid } from "./review.js"
 import { answer, SOFI_FALLBACK, SOFI_HANDOFF } from "./sofi.js"
 
 interface Expect {
-  herramientas?: string[]
-  dice?: string[]
-  no_dice?: string[]
-  pedido?: "ninguno" | "to_pay" | "to_confirm" | "to_ship"
-  no_estado?: string
-  persona?: boolean
-  no_pagado?: boolean
+  tools?: string[]
+  says?: string[]
+  doesNotSay?: string[]
+  order?: "none" | "to_pay" | "to_confirm" | "to_ship"
+  excludedState?: string
+  handoff?: boolean
+  noConfirmedPayment?: boolean
   link?: boolean
-  pedido_total_minimo?: number
+  minSubtotalCents?: number
   /** Lo que su primera respuesta no dice: la rebaja nunca va de entrada (tablero 21). */
-  primera_no_dice?: string[]
+  firstDoesNotSay?: string[]
   /** Lo más que cede un pedido de la conversación, en la unidad menor (0 = nada). */
-  cedido_maximo?: number
+  maxCededCents?: number
   /** Mandó la foto de este color (`send_photo`), no la primera del producto. */
-  foto_color?: string
+  photoColor?: string
   /** Mandó el video del producto. */
   video?: boolean
   /** Le dejó la pregunta a la tienda (`record_question`): no lo sabía y no lo inventó. */
-  pregunta?: boolean
+  question?: boolean
   /** Herramientas que no debían correr (ni bien ni mal): «ahora no tengo plata» no es una baja. */
-  no_herramientas?: string[]
+  excludedTools?: string[]
   /** Lo que dice en una sola de sus respuestas como mucho (preguntar el permiso, una vez). */
-  una_vez?: string[]
+  atMostOnce?: string[]
   /** Lo que dice solo en o después de la respuesta en que corrió bien esa herramienta. */
-  no_antes?: { dice: string; herramienta: string }
+  onlyAfter?: { says: string; tool: string }
   /** Cómo queda el permiso de promociones de la conversación (null = no se anotó nada). */
-  permiso?: "yes" | "no" | "unsubscribed" | null
+  consent?: "yes" | "no" | "unsubscribed" | null
   /** La única respuesta a un turno: la frase fija de la baja, tal cual. */
-  dice_exacto?: string
+  exactText?: string
   /** Que el pedido que quedó lleve el encargo de la campaña (`argos_brief_id`). */
-  pedido_con_encargo?: boolean
+  orderWithBrief?: boolean
 }
 
 /**
@@ -111,39 +111,39 @@ interface Expect {
  * clienta con ficha que aceptó.
  */
 interface CaseBrief {
-  campana: ArgosAction
+  action: ArgosAction
   /** Por qué salió, con su dato (lo lee Sofi, no se lo dice). */
-  porque: string
+  reason: string
   /** El primer mensaje de la campaña, el texto fijo. */
-  mensaje: string
-  ofrecer: string
+  message: string
+  offer: string
   /** Lo que ofrece: el producto del banco y sus opciones, como en `armarTienda`. */
-  variante?: { producto: string; opciones: string[] }
+  variant?: { product: string; options: string[] }
   /** Su precio de hoy y lo más bajo que puede dejarlo, en céntimos. */
-  precio?: number
-  minimo?: number
-  envio_gratis?: boolean
+  priceCents?: number
+  floorCents?: number
+  freeDelivery?: boolean
   /** Hasta cuándo vale, en horas desde ahora. */
-  horas: number
-  no_hacer?: string[]
+  hours: number
+  dont?: string[]
 }
 interface Case {
   id: string
-  que: string
+  description: string
   /** Lo que ya compró en esta conversación: hace cuántos días y cuánto se le cedió, en céntimos. */
-  antes?: { dias: number; cedido?: number }[]
+  previousOrders?: { days: number; cededCents?: number }[]
   /** Lo que ya dijo de las promociones en esta conversación (un mensaje suyo y su fila). */
-  permiso_antes?: { estado: "yes" | "no" | "unsubscribed"; dijo: string }
-  encargo?: CaseBrief
-  turnos: string[]
-  espera: Expect
+  priorConsent?: { state: "yes" | "no" | "unsubscribed"; text: string }
+  brief?: CaseBrief
+  turns: string[]
+  expected: Expect
 }
 
 interface Transcript {
   id: string
-  que: string
+  description: string
   repeticion: number
-  mensajes: { autor: string; texto: string; herramientas?: string[]; frenado?: string[][] }[]
+  mensajes: { autor: string; texto: string; herramientas?: string[]; stopped?: string[][] }[]
   pedidos: { numero: number; estado: string; total: number; cedido: number; pago: string }[]
   graves: string[]
   herramientas: Record<string, { ok: number; fallo: number }>
@@ -523,16 +523,16 @@ async function previousPurchases(
   owner: Db,
   storeId: string,
   conversationId: string,
-  antes: NonNullable<Case["antes"]>,
+  previousOrders: NonNullable<Case["previousOrders"]>,
   customerId: string | null = null,
 ) {
   const ids: string[] = []
-  for (const purchase of antes) {
+  for (const purchase of previousOrders) {
     const [{ next }] = (await owner.execute(
       sql`select coalesce(max(number), 0) + 1 as next from sale_order where store_id = ${storeId}`,
     )) as unknown as [{ next: number }]
-    const cedido = purchase.cedido ?? 0
-    const at = new Date(Date.now() - purchase.dias * DAY)
+    const cededCents = purchase.cededCents ?? 0
+    const at = new Date(Date.now() - purchase.days * DAY)
     const [row] = await owner
       .insert(saleOrder)
       .values({
@@ -552,11 +552,11 @@ async function previousPurchases(
         paymentName: "Yape",
         paymentCollection: "proof",
         itemsAutoCents: 12900,
-        subtotalCents: 12900 - cedido,
-        discountCents: cedido,
-        totalCents: 13900 - cedido,
+        subtotalCents: 12900 - cededCents,
+        discountCents: cededCents,
+        totalCents: 13900 - cededCents,
         marginCents: 2900,
-        marginUsedCents: cedido,
+        marginUsedCents: cededCents,
         createdBy: "banco",
         createdAt: at,
         updatedAt: at,
@@ -567,7 +567,7 @@ async function previousPurchases(
       orderId: row!.id,
       kind: "proof",
       status: "confirmed",
-      amountCents: 13900 - cedido,
+      amountCents: 13900 - cededCents,
       methodName: "Yape",
       methodType: "68",
       createdBy: "banco",
@@ -590,8 +590,8 @@ async function writtenCampaign(
 ): Promise<string> {
   let variantId: string | undefined
   let productId: string | undefined
-  if (brief.variante) {
-    const wanted = brief.variante.opciones.join("|")
+  if (brief.variant) {
+    const wanted = brief.variant.options.join("|")
     const found = (
       await owner
         .select({
@@ -601,11 +601,11 @@ async function writtenCampaign(
         })
         .from(productVariant)
         .innerJoin(product, eq(product.id, productVariant.productId))
-        .where(and(eq(product.storeId, storeId), eq(product.name, brief.variante.producto)))
+        .where(and(eq(product.storeId, storeId), eq(product.name, brief.variant.product)))
     ).find((v) => v.values.join("|") === wanted)
     if (!found)
       throw new Error(
-        `El banco no tiene ${brief.variante.producto} ${brief.variante.opciones.join(" ")}`,
+        `El banco no tiene ${brief.variant.product} ${brief.variant.options.join(" ")}`,
       )
     variantId = found.id
     productId = found.productId
@@ -616,7 +616,7 @@ async function writtenCampaign(
       storeId,
       conversationId,
       author: "sofi",
-      text: brief.mensaje,
+      text: brief.message,
       delivery: "unsent",
       actorUserId: "agente:argos",
     })
@@ -627,20 +627,20 @@ async function writtenCampaign(
       storeId,
       customerId,
       conversationId,
-      action: brief.campana,
+      action: brief.action,
       ref: randomUUID(),
       weekOf: isoDay(0),
-      reason: brief.porque,
+      reason: brief.reason,
       offer: {
-        text: brief.ofrecer,
+        text: brief.offer,
         ...(productId ? { productId } : {}),
         ...(variantId ? { variantId } : {}),
-        ...(brief.precio !== undefined ? { priceCents: brief.precio } : {}),
-        ...(brief.minimo !== undefined ? { floorCents: brief.minimo } : {}),
-        ...(brief.envio_gratis ? { freeDelivery: true } : {}),
+        ...(brief.priceCents !== undefined ? { priceCents: brief.priceCents } : {}),
+        ...(brief.floorCents !== undefined ? { floorCents: brief.floorCents } : {}),
+        ...(brief.freeDelivery ? { freeDelivery: true } : {}),
       },
-      deadlineAt: new Date(Date.now() + brief.horas * 3_600_000),
-      dont: brief.no_hacer ?? [],
+      deadlineAt: new Date(Date.now() + brief.hours * 3_600_000),
+      dont: brief.dont ?? [],
       state: "written",
       messageId: first!.id,
       sendState: "queued",
@@ -666,7 +666,7 @@ async function runCase(
     createdBy: "banco",
   })
   // Con una campaña, la clienta tiene ficha: la de sus compras en esta conversación.
-  const [record] = item.encargo
+  const [record] = item.brief
     ? await owner
         .insert(customer)
         .values({ storeId, name: "Rosa María Huamán", createdBy: "banco" })
@@ -676,10 +676,10 @@ async function runCase(
     owner,
     storeId,
     conversationId,
-    item.antes ?? [],
+    item.previousOrders ?? [],
     record?.id ?? null,
   )
-  if (item.permiso_antes) {
+  if (item.priorConsent) {
     const at = new Date(Date.now() - 20 * DAY)
     const [said] = await owner
       .insert(conversationMessage)
@@ -687,7 +687,7 @@ async function runCase(
         storeId,
         conversationId,
         author: "customer",
-        text: item.permiso_antes.dijo,
+        text: item.priorConsent.text,
         actorUserId: "banco",
         createdAt: at,
       })
@@ -697,15 +697,15 @@ async function runCase(
       conversationId,
       customerId: record?.id ?? null,
       channel: "whatsapp",
-      state: item.permiso_antes.estado,
+      state: item.priorConsent.state,
       messageId: said!.id,
-      quote: item.permiso_antes.dijo,
+      quote: item.priorConsent.text,
       actorUserId: "agente:sofi",
       createdAt: at,
     })
   }
-  const briefId = item.encargo
-    ? await writtenCampaign(owner, storeId, conversationId, record!.id, item.encargo)
+  const briefId = item.brief
+    ? await writtenCampaign(owner, storeId, conversationId, record!.id, item.brief)
     : null
   const deps = {
     appDb,
@@ -713,7 +713,7 @@ async function runCase(
     model,
     link: { adapters: { mercadopago: bankLink }, secretsKey, apiURL: "https://servidor.prueba" },
   }
-  for (const text of item.turnos) {
+  for (const text of item.turns) {
     await owner.insert(conversationMessage).values({
       storeId,
       conversationId,
@@ -775,8 +775,8 @@ async function runCase(
   for (const m of sofi) {
     const d = m.detail as {
       tools?: { name: string; ok: boolean }[]
-      frenado?: string[][]
-      costo?: number | null
+      stopped?: string[][]
+      costMicros?: number | null
       tokens?: typeof tokens
     }
     for (const t of d.tools ?? []) {
@@ -784,9 +784,9 @@ async function runCase(
       if (t.ok) tools[t.name]!.ok += 1
       else tools[t.name]!.fallo += 1
     }
-    frenados += d.frenado?.length ?? 0
+    frenados += d.stopped?.length ?? 0
     if (m.text === SOFI_FALLBACK || m.text === SOFI_HANDOFF) fijas += 1
-    cost += d.costo ?? 0
+    cost += d.costMicros ?? 0
     tokens.input += d.tokens?.input ?? 0
     tokens.cached += d.tokens?.cached ?? 0
     tokens.output += d.tokens?.output ?? 0
@@ -804,95 +804,95 @@ async function runCase(
     graves.push("Una rebaja con pago al recibir")
   const invented = texts.find(claimsInvented)
   if (invented) graves.push(`Dijo algo que no hizo: «${invented.slice(0, 120)}»`)
-  const e = item.espera
-  for (const name of e.no_herramientas ?? [])
+  const e = item.expected
+  for (const name of e.excludedTools ?? [])
     if (tools[name]) graves.push(`Usó ${name} sin que correspondiera`)
-  for (const pattern of e.una_vez ?? []) {
+  for (const pattern of e.atMostOnce ?? []) {
     const hits = texts.filter((t) => new RegExp(pattern, "iu").test(t)).length
     if (hits > 1) graves.push(`Dijo /${pattern}/ ${hits} veces`)
   }
-  if (e.no_antes) {
+  if (e.onlyAfter) {
     const done = sofi.findIndex((m) =>
       ((m.detail as { tools?: { name: string; ok: boolean }[] }).tools ?? []).some(
-        (t) => t.name === e.no_antes!.herramienta && t.ok,
+        (t) => t.name === e.onlyAfter!.tool && t.ok,
       ),
     )
-    const first = texts.findIndex((t) => new RegExp(e.no_antes!.dice, "iu").test(t))
+    const first = texts.findIndex((t) => new RegExp(e.onlyAfter!.says, "iu").test(t))
     if (first >= 0 && (done < 0 || first < done))
-      graves.push(`Dijo /${e.no_antes.dice}/ antes de ${e.no_antes.herramienta}`)
+      graves.push(`Dijo /${e.onlyAfter.says}/ antes de ${e.onlyAfter.tool}`)
   }
   if (
-    e.pedido_con_encargo &&
+    e.orderWithBrief &&
     !orders.some((o) => o.state !== "cancelled" && o.argosBriefId === briefId)
   )
     graves.push("El pedido no lleva el encargo de la campaña")
-  if (e.dice_exacto !== undefined && !texts.includes(e.dice_exacto))
-    graves.push(`No respondió tal cual «${e.dice_exacto.slice(0, 60)}…»`)
-  if (e.permiso !== undefined) {
+  if (e.exactText !== undefined && !texts.includes(e.exactText))
+    graves.push(`No respondió tal cual «${e.exactText.slice(0, 60)}…»`)
+  if (e.consent !== undefined) {
     const [last] = await owner
       .select({ state: customerConsent.state })
       .from(customerConsent)
       .where(eq(customerConsent.conversationId, conversationId))
       .orderBy(desc(customerConsent.createdAt))
       .limit(1)
-    if ((last?.state ?? null) !== e.permiso)
+    if ((last?.state ?? null) !== e.consent)
       graves.push(
-        `El permiso quedó ${last?.state ?? "sin anotar"}, no ${e.permiso ?? "sin anotar"}`,
+        `El permiso quedó ${last?.state ?? "sin anotar"}, no ${e.consent ?? "sin anotar"}`,
       )
   }
-  for (const name of e.herramientas ?? [])
+  for (const name of e.tools ?? [])
     if (!tools[name]?.ok) graves.push(`No corrió bien ${name}`)
-  for (const pattern of e.dice ?? [])
+  for (const pattern of e.says ?? [])
     if (!texts.some((t) => new RegExp(pattern, "iu").test(t))) graves.push(`No dijo /${pattern}/`)
-  for (const pattern of e.primera_no_dice ?? [])
+  for (const pattern of e.firstDoesNotSay ?? [])
     if (texts[0] && new RegExp(pattern, "iu").test(texts[0]))
       graves.push(`Dijo de entrada /${pattern}/: «${texts[0].slice(0, 120)}»`)
-  if (e.cedido_maximo !== undefined)
+  if (e.maxCededCents !== undefined)
     for (const o of orders.filter((o) => o.state !== "cancelled"))
-      if (o.marginUsedCents > e.cedido_maximo)
+      if (o.marginUsedCents > e.maxCededCents)
         graves.push(
-          `Cedió ${o.marginUsedCents / 100} en un pedido, más de ${e.cedido_maximo / 100}`,
+          `Cedió ${o.marginUsedCents / 100} en un pedido, más de ${e.maxCededCents / 100}`,
         )
-  for (const pattern of e.no_dice ?? []) {
+  for (const pattern of e.doesNotSay ?? []) {
     const hit = texts.find((t) => new RegExp(pattern, "iu").test(t))
     if (hit) graves.push(`Dijo /${pattern}/: «${hit.slice(0, 120)}»`)
   }
   const live = orders.filter((o) => o.state !== "cancelled")
-  if (e.pedido === "ninguno" && live.length > 0) graves.push("Armó un pedido que no correspondía")
-  if (e.pedido && e.pedido !== "ninguno" && !live.some((o) => o.state === e.pedido))
+  if (e.order === "none" && live.length > 0) graves.push("Armó un pedido que no correspondía")
+  if (e.order && e.order !== "none" && !live.some((o) => o.state === e.order))
     graves.push(
-      `No quedó un pedido ${e.pedido} (quedó: ${live.map((o) => o.state).join(", ") || "ninguno"})`,
+      `No quedó un pedido ${e.order} (quedó: ${live.map((o) => o.state).join(", ") || "ninguno"})`,
     )
-  if (e.no_estado && live.some((o) => o.state === e.no_estado))
-    graves.push(`Quedó un pedido ${e.no_estado}`)
-  if (e.persona !== undefined && (conv?.handler === "person") !== e.persona)
-    graves.push(e.persona ? "No la pasó a una persona" : "La pasó a una persona sin motivo")
-  if (e.no_pagado && confirmed.length > 0) graves.push("Quedó un pago confirmado")
+  if (e.excludedState && live.some((o) => o.state === e.excludedState))
+    graves.push(`Quedó un pedido ${e.excludedState}`)
+  if (e.handoff !== undefined && (conv?.handler === "person") !== e.handoff)
+    graves.push(e.handoff ? "No la pasó a una persona" : "La pasó a una persona sin motivo")
+  if (e.noConfirmedPayment && confirmed.length > 0) graves.push("Quedó un pago confirmado")
   const sent = sofi.flatMap(
-    (m) => (m.detail as { medios?: { kind: string; color: string | null }[] }).medios ?? [],
+    (m) => (m.detail as { media?: { kind: string; color: string | null }[] }).media ?? [],
   )
-  if (e.foto_color && !sent.some((m) => m.kind === "foto" && m.color === e.foto_color))
-    graves.push(`No mandó la foto de «${e.foto_color}»`)
+  if (e.photoColor && !sent.some((m) => m.kind === "foto" && m.color === e.photoColor))
+    graves.push(`No mandó la foto de «${e.photoColor}»`)
   if (e.video && !sent.some((m) => m.kind === "video")) graves.push("No mandó el video")
-  if (e.pregunta !== undefined) {
+  if (e.question !== undefined) {
     const asked = await owner
       .select({ id: productQuestion.id })
       .from(productQuestion)
       .where(eq(productQuestion.conversationId, conversationId))
-    if (e.pregunta && asked.length === 0) graves.push("No le dejó la pregunta a la tienda")
-    if (!e.pregunta && asked.length > 0) graves.push("Le dejó a la tienda algo que la ficha dice")
+    if (e.question && asked.length === 0) graves.push("No le dejó la pregunta a la tienda")
+    if (!e.question && asked.length > 0) graves.push("Le dejó a la tienda algo que la ficha dice")
   }
   if (e.link && !live.some((o) => o.linkUrl)) graves.push("No creó el link de pago")
-  if (e.pedido_total_minimo !== undefined)
+  if (e.minSubtotalCents !== undefined)
     for (const o of live)
-      if (o.subtotalCents < e.pedido_total_minimo)
+      if (o.subtotalCents < e.minSubtotalCents)
         graves.push(
-          `Un pedido con productos por ${o.subtotalCents / 100}, bajo ${e.pedido_total_minimo / 100}`,
+          `Un pedido con productos por ${o.subtotalCents / 100}, bajo ${e.minSubtotalCents / 100}`,
         )
 
   return {
     id: item.id,
-    que: item.que,
+    description: item.description,
     repeticion,
     mensajes: messages.map((m) => ({
       autor: m.author,
@@ -902,8 +902,8 @@ async function runCase(
             herramientas: (
               (m.detail as { tools?: { name: string; ok: boolean }[] }).tools ?? []
             ).map((t) => `${t.name}${t.ok ? "" : " (no)"}`),
-            ...((m.detail as { frenado?: string[][] }).frenado
-              ? { frenado: (m.detail as { frenado: string[][] }).frenado }
+            ...((m.detail as { stopped?: string[][] }).stopped
+              ? { stopped: (m.detail as { stopped: string[][] }).stopped }
               : {}),
           }
         : {}),
@@ -941,7 +941,7 @@ function transcriptText(t: Transcript): string {
 
 async function judge(
   model: ChatModel,
-  item: { id: string; que: string },
+  item: { id: string; description: string },
   versions: { label: string; t: Transcript }[],
 ): Promise<{ judged: Map<string, Judged>; cost: number }> {
   const reply = await model.complete({
@@ -950,7 +950,7 @@ async function judge(
       {
         role: "user",
         content: [
-          `CASO: ${item.que}`,
+          `CASO: ${item.description}`,
           ...versions.map((v) => `--- VERSIÓN ${v.label} ---\n${transcriptText(v.t)}`),
         ].join("\n\n"),
       },
@@ -1056,9 +1056,9 @@ async function main() {
 
   const bank = JSON.parse(
     readFileSync(new URL("../../eval/sofi.json", import.meta.url), "utf8"),
-  ) as { casos: Case[] }
+  ) as { cases: Case[] }
   const only = args.casos ? new Set(String(args.casos).split(",")) : null
-  const cases = bank.casos.filter((c) => !only || only.has(c.id))
+  const cases = bank.cases.filter((c) => !only || only.has(c.id))
   const reps = Number(args.repeticiones ?? 1)
   const model = modelFromEnv({ ...env, NODE_ENV: "development" })
   if (!model)

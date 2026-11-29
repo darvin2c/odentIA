@@ -151,8 +151,8 @@ export async function storeReport(
       cost: string
     }>(sql`
       select count(distinct m.conversation_id) as conversations,
-        count(distinct m.conversation_id) filter (where m.detail ? 'paso') as passed,
-        coalesce(sum((m.detail->>'costo')::bigint) filter (where jsonb_typeof(m.detail->'costo') = 'number'), 0) as cost
+        count(distinct m.conversation_id) filter (where m.detail ? 'handoff') as passed,
+        coalesce(sum((m.detail->>'costMicros')::bigint) filter (where jsonb_typeof(m.detail->'costMicros') = 'number'), 0) as cost
       from conversation_message m join conversation c on c.id = m.conversation_id
       where m.store_id = ${storeId} and m.author = 'sofi' and m.follow_up is null
         and c.channel <> 'test' and m.created_at >= ${since}`)

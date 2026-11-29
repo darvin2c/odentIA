@@ -166,7 +166,7 @@ async function writePhoto(conversationId: string, text: string, ...script: Step[
   steps.push(...script)
   const form = new FormData()
   form.set("text", text)
-  form.set("foto", new File([jpeg()], "foto.jpg", { type: "image/jpeg" }))
+  form.set("photo", new File([jpeg()], "foto.jpg", { type: "image/jpeg" }))
   const response = await app.request(`${SERVER}${base}/conversations/${conversationId}/customer`, {
     method: "POST",
     headers: { origin: WEB, authorization: `Bearer ${await tokenFor("rosa")}` },
@@ -745,7 +745,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
         and(
           eq(conversationMessage.conversationId, id),
           eq(conversationMessage.author, "sofi"),
-          sql`(${conversationMessage.detail} -> 'oferta') is not null`,
+          sql`(${conversationMessage.detail} -> 'offer') is not null`,
         ),
       )
     expect(said).toBeUndefined()
@@ -825,11 +825,11 @@ describe("Sofi vende con las reglas de la tienda", () => {
         and(
           eq(conversationMessage.conversationId, id),
           eq(conversationMessage.author, "sofi"),
-          sql`(${conversationMessage.detail} -> 'oferta') is not null`,
+          sql`(${conversationMessage.detail} -> 'offer') is not null`,
         ),
       )
-    const offer = (said!.detail as Json).oferta
-    expect(offer.cedido).toBe(1000)
+    const offer = (said!.detail as Json).offer
+    expect(offer.cededCents).toBe(1000)
 
     // Insiste: no la mejora.
     await write(
@@ -861,7 +861,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
       .from(saleOrder)
       .where(eq(saleOrder.id, confirmed.conversation.orders[0].id))
     expect(order).toMatchObject({ marginUsedCents: 1000, state: "to_pay" })
-    expect(order!.priceExpiresAt?.toISOString()).toBe(offer.vence)
+    expect(order!.priceExpiresAt?.toISOString()).toBe(offer.expiresAt)
   })
 
   it("si la clienta pregunta por tarjeta o link, el mismo pedido no se anota otra vez", async () => {
@@ -1228,7 +1228,7 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
         author: "sofi",
         text: "¡Hola!",
         delivery: "unsent",
-        detail: { tools: [], costo: 987_654_321 },
+        detail: { tools: [], costMicros: 987_654_321 },
         actorUserId: "agente:sofi",
       },
     ])
@@ -1292,7 +1292,7 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
       .select()
       .from(storeEvent)
       .where(and(eq(storeEvent.storeId, storeId), eq(storeEvent.action, "settings.sofi")))
-    expect(said.map((e) => e.detail)).toEqual([{ encendida: true }])
+    expect(said.map((e) => e.detail)).toEqual([{ enabled: true }])
   })
 
   it("una pestaña vieja no vuelve a encender a Sofi ni pisa lo que otra persona cambió", async () => {

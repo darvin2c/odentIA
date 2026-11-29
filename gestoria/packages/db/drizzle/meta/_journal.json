@@ -519,6 +519,13 @@
       "when": 1795914559381,
       "tag": "0089_datos_en_ingles",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795920397470,
+      "tag": "0090_detalles_en_ingles",
+      "breakpoints": true
     }
   ]
 }

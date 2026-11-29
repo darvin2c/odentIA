@@ -234,7 +234,7 @@ export async function createDelivery(
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: input.name,
-      detail: { creado: row!.id },
+      detail: { created: row!.id },
     })
     return row!
   })
@@ -268,7 +268,7 @@ export async function updateDelivery(
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: row.name,
-      detail: { cambiado: id, ...patch },
+      detail: { changed: id, ...patch },
     })
     return row
   })
@@ -388,7 +388,7 @@ export async function changeZone(
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: method.name,
-      detail: { cambiado: id, ...detail },
+      detail: { changed: id, ...detail },
     })
     return row!
   })
@@ -407,7 +407,7 @@ export async function deleteDelivery(appDb: Db, person: Person, storeId: string,
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: row.name,
-      detail: { borrado: id },
+      detail: { deleted: id },
     })
   })
 }

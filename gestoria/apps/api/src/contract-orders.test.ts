@@ -235,7 +235,7 @@ describe("los pedidos de la administración", () => {
     expect(event).toMatchObject({
       actorUserId: null,
       subject: people.mario.id,
-      detail: { por: "administracion", motivo: "Ya no trabaja aquí" },
+      detail: { source: "admin", reason: "Ya no trabaja aquí" },
     })
     // Quitar a alguien que ya no está: hecho, sin cambiar nada.
     const again = await ask({

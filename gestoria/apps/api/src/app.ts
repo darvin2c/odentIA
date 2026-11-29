@@ -1823,19 +1823,19 @@ export function createApp(deps: AppDeps) {
       } catch {
         throw new StoreError(400, "VALIDATION_ERROR", "El mensaje no se pudo leer")
       }
-      let carrito: unknown
+      let cart: unknown
       try {
-        carrito = JSON.parse(String(form.get("carrito") ?? "[]"))
+        cart = JSON.parse(String(form.get("cart") ?? "[]"))
       } catch {
-        carrito = []
+        cart = []
       }
-      const desde = form.get("desde")
+      const productId = form.get("productId")
       input = customerMessageInput.parse({
         text: String(form.get("text") ?? ""),
-        ...(typeof desde === "string" && desde ? { desde } : {}),
-        ...(Array.isArray(carrito) && carrito.length ? { carrito } : {}),
+        ...(typeof productId === "string" && productId ? { productId } : {}),
+        ...(Array.isArray(cart) && cart.length ? { cart } : {}),
       })
-      const file = form.get("foto")
+      const file = form.get("photo")
       if (file instanceof File && file.size > 0) photo = new Uint8Array(await file.arrayBuffer())
     } else input = await bodyOf(c, customerMessageInput)
     const { id, conversationId } = c.req.param()

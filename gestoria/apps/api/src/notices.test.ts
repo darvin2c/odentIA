@@ -88,7 +88,7 @@ describe("lo que dice cada aviso", () => {
   })
 
   it("una captura: quién, con qué y cuánto, y lleva a confirmarla", () => {
-    const push = orderPush(step({ detail: { monto: 8500, medio: "Yape", moneda: "PEN" } }), "PEN")
+    const push = orderPush(step({ detail: { amountCents: 8500, methodName: "Yape", currency: "PEN" } }), "PEN")
     expect(push).toMatchObject({ kind: "payments", urgency: "high" })
     expect(push?.title).toMatch(/^Carla Mendoza envió su Yape de S\/\s?85$/)
     expect(push?.body).toBe("Ver y confirmar · Pedido 0142")
@@ -97,7 +97,7 @@ describe("lo que dice cada aviso", () => {
   it("un pago por link que entró es lo de dinero; el que no coincide espera a una persona", () => {
     expect(
       orderPush(
-        step({ action: "payment_link", actorUserId: null, detail: { monto: 13900 } }),
+        step({ action: "payment_link", actorUserId: null, detail: { amountCents: 13900 } }),
         "PEN",
       ),
     ).toMatchObject({ kind: "money", title: "Entró un pago por link", urgency: "normal" })
@@ -106,7 +106,7 @@ describe("lo que dice cada aviso", () => {
         step({
           action: "payment_link",
           actorUserId: null,
-          detail: { monto: 100, porRevisar: "x" },
+          detail: { amountCents: 100, reviewNote: "x" },
         }),
         "PEN",
       ),
@@ -120,7 +120,7 @@ describe("lo que dice cada aviso", () => {
           action: "not_delivered",
           actorUserId: "u-kevin",
           customerName: "Jorge Ramos",
-          detail: { motivo: "No contestó", dia: "jue, 27 nov" },
+          detail: { reason: "No contestó", day: "jue, 27 nov" },
         }),
         "PEN",
       ),

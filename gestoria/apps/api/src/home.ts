@@ -159,7 +159,7 @@ async function missedOrders(tx: Db, storeId: string): Promise<ToDoItem[]> {
     missed_at: string
   }>(sql`
     select o.id, o.number, o.customer_name, o.deliver_on::text as deliver_on,
-      e.detail->>'motivo' as reason, e.created_at as missed_at
+      e.detail->>'reason' as reason, e.created_at as missed_at
     from sale_order o
     join lateral (
       select detail, created_at from order_event

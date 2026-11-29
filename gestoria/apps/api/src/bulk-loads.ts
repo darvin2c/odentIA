@@ -825,10 +825,10 @@ export async function createFromLoad(appDb: Db, person: Person, storeId: string,
       actorUserId: person.userId,
       action: "catalog.bulk_load",
       detail: {
-        carga: loadId,
-        productos: planned.length,
-        variantes: planned.reduce((n, p) => n + p.variants.length, 0),
-        fotos: moved.length,
+        loadId: loadId,
+        products: planned.length,
+        variants: planned.reduce((n, p) => n + p.variants.length, 0),
+        photos: moved.length,
       },
     })
     return { created: planned.length, errors: [] as LoadError[], productIds: [...idOf.values()] }

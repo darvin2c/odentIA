@@ -650,7 +650,7 @@ describe("el dinero devuelto (tablero 17)", () => {
           orderId: test!.id,
           actorUserId: rosa.userId,
           action: "notice",
-          detail: { tipo: "payment_confirmed" },
+          detail: { kind: "payment_confirmed" },
         }),
       ),
     ).rejects.toThrow()
@@ -661,7 +661,7 @@ describe("el dinero devuelto (tablero 17)", () => {
         orderId,
         actorUserId: rosa.userId,
         action: "notice",
-        detail: { tipo: "resumen" },
+        detail: { kind: "summary" },
       }),
     )
   })

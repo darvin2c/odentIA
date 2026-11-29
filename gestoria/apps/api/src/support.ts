@@ -89,7 +89,7 @@ export async function receiveSupportRequest(
     actorUserId: null,
     action: "support.requested",
     subject: data.staff.userId,
-    detail: { nombre: data.staff.name, minutos: data.minutes, motivo: data.reason },
+    detail: { name: data.staff.name, minutes: data.minutes, reason: data.reason },
   })
   return {
     status: "done",
@@ -142,7 +142,7 @@ export async function noteSupportEntry(
       actorUserId: access.staffUserId,
       action: "support.entered",
       subject: access.staffUserId,
-      detail: { nombre: access.staffName },
+      detail: { name: access.staffName },
     })
 }
 
@@ -373,7 +373,7 @@ export async function answerSupportIn(
     actorUserId: userId,
     action: accept ? "support.accepted" : "support.rejected",
     subject: row.staffUserId,
-    detail: { nombre: row.staffName, ...(expiresAt ? { hasta: expiresAt.toISOString() } : {}) },
+    detail: { name: row.staffName, ...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}) },
   })
 }
 
@@ -398,7 +398,7 @@ export async function endSupportIn(
     actorUserId: userId,
     action: "support.removed",
     subject: row.staffUserId,
-    detail: { nombre: row.staffName },
+    detail: { name: row.staffName },
   })
 }
 
@@ -423,6 +423,6 @@ export async function leaveSupportIn(tx: Db, storeId: string, userId: string, no
     actorUserId: userId,
     action: "support.left",
     subject: userId,
-    detail: { nombre: row.staffName },
+    detail: { name: row.staffName },
   })
 }

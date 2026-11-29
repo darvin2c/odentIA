@@ -309,7 +309,7 @@ describe("armar un pedido (tablero 14)", () => {
     expect((await stockOf(ids.t38)).stock).toBe(10)
     // El aviso al cliente queda escrito, sin enviarse.
     const notice = (created.json.order.events as Json[]).find((e) => e.action === "notice")
-    expect(notice?.detail).toMatchObject({ tipo: "resumen", enviado: false })
+    expect(notice?.detail).toMatchObject({ kind: "summary", sent: false })
   })
 
   it("nunca bajo el mínimo; lo cedido queda escrito y el precio vence en 24 horas", async () => {
@@ -1135,7 +1135,7 @@ describe("el pago en partes (Diana, tablero 7)", () => {
     expect((await stockOf(ids.t38)).stock).toBe(stock - 1)
     // El aviso dice cuánto falta.
     const notice = (ok.json.order.events as Json[]).filter((e) => e.action === "notice").at(-1)
-    expect(String(notice?.detail.texto)).toMatch(/Falta pagar S\/\s37/)
+    expect(String(notice?.detail.text)).toMatch(/Falta pagar S\/\s37/)
     // La lista dice la misma cifra.
     const list = await call("lucia", "GET", `${base}/orders?filter=to_deliver`)
     const row = (list.json.orders as Json[]).find((o) => o.id === id)
@@ -1163,7 +1163,7 @@ describe("el pago en partes (Diana, tablero 7)", () => {
     const notice = (rejected.json.order.events as Json[])
       .filter((e) => e.action === "notice")
       .at(-1)
-    expect(String(notice?.detail.texto)).toContain("No pudimos confirmar el pago")
+    expect(String(notice?.detail.text)).toContain("No pudimos confirmar el pago")
   })
 
   it("al entregar se cobra lo que falta, con su medio, y queda «Pagado»", async () => {
@@ -1394,13 +1394,13 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
     expect(saved.json.order.lines).toHaveLength(1)
     expect(saved.json.order.lines[0].variantName).toBe("38")
     const changed = (saved.json.order.events as Json[]).find((e) => e.action === "changed")!
-    expect(changed.detail.cambios).toEqual(
+    expect(changed.detail.changes).toEqual(
       expect.arrayContaining([
         "Sandalia beige 37 → 38",
         "entrega: Reparto por zona (Surco y Miraflores) → Reparto por zona (San Isidro y Lince)",
       ]),
     )
-    expect(changed.detail.falta).toBe(200)
+    expect(changed.detail.dueCents).toBe(200)
     expect([await stock(v.t37), await stock(v.t38)]).toEqual([3, 1])
   })
 
@@ -1475,7 +1475,7 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
       balance: { confirmedCents: 13900, dueCents: 0, overCents: 500 },
     })
     const changed = (saved.json.order.events as Json[]).find((e) => e.action === "changed")!
-    expect(changed.detail.porRevisar).toMatch(/^Sobra S\/\s5 de lo pagado/)
+    expect(changed.detail.reviewNote).toMatch(/^Sobra S\/\s5 de lo pagado/)
   })
 
   it("antes de pagar, cambiar no mueve el stock", async () => {
@@ -1510,7 +1510,7 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
     expect(missed.json.order).toMatchObject({ state: "to_ship", deliverOn: tomorrow() })
     expect((missed.json.order.events as Json[]).at(-1)).toMatchObject({
       action: "not_delivered",
-      detail: { motivo: "No contestó" },
+      detail: { reason: "No contestó" },
     })
     expect(await stock(v.t37)).toBe(before)
     // Vuelve a salir sin descontar otra vez, y se cobra en la puerta.
@@ -1601,7 +1601,7 @@ describe("deshacer la confirmación de un pago (tablero 7)", () => {
     })
     expect((undone.json.order.events as Json[]).at(-1)).toMatchObject({
       action: "payment_undone",
-      detail: { motivo: "Lo confirmé en el pedido equivocado", stockDevuelto: 1 },
+      detail: { reason: "Lo confirmé en el pedido equivocado", returnedStock: 1 },
     })
     expect((await stockOf(ids.t38)).stock).toBe(sold + 1)
     // Se vuelve a confirmar y el stock baja otra vez, con la referencia del paso.
@@ -1726,7 +1726,7 @@ describe("cambiar o devolver después de entregar (Andrea, tablero 17)", () => {
       }),
     ])
     const notice = (change.events as Json[]).find((e) => e.action === "notice")!
-    expect(notice.detail).toMatchObject({ tipo: "cambio", enviado: false, abierto: true })
+    expect(notice.detail).toMatchObject({ kind: "exchange", sent: false, opened: true })
     // El entregado: el mismo total y el mismo pago, con el cambio en su historia.
     const after = (await call("lucia", "GET", `${base}/orders/${original.id}`)).json.order
     expect(after).toMatchObject({ state: "delivered", totalCents: 13900, returnable: [] })
@@ -1734,7 +1734,7 @@ describe("cambiar o devolver después de entregar (Andrea, tablero 17)", () => {
     expect(after.exchanges).toEqual([{ id: change.id, number: change.number, state: "to_ship" }])
     expect((after.events as Json[]).at(-1)).toMatchObject({
       action: "exchange",
-      detail: { pedido: change.number, motivo: "Le quedó chica" },
+      detail: { order: change.number, reason: "Le quedó chica" },
     })
     // Nada se mueve hasta que el cambio sale y vuelve.
     expect([await stock(v.s38), await stock(v.s39)]).toEqual([s38, s39])
@@ -1752,7 +1752,7 @@ describe("cambiar o devolver después de entregar (Andrea, tablero 17)", () => {
     expect(soldAfter.orders).toBe(sold.orders)
     expect(done.json.order.returns[0].returnedAt).not.toBeNull()
     expect((done.json.order.events as Json[]).find((e) => e.action === "delivered")).toMatchObject({
-      detail: { volvio: ["Sandalia de verano 38"] },
+      detail: { returned: ["Sandalia de verano 38"] },
     })
     // La 38 vuelve como «devolución», con su motivo y la referencia del cambio.
     const kardex = await stockOf(v.s38)
@@ -1818,7 +1818,7 @@ describe("cambiar o devolver después de entregar (Andrea, tablero 17)", () => {
     expect(refunded.json.order.refunds[0].createdByName).toBe("Lucía Torres")
     expect((refunded.json.order.events as Json[]).at(-1)).toMatchObject({
       action: "money_refunded",
-      detail: { monto: 12900, medio: "Yape" },
+      detail: { amountCents: 12900, methodName: "Yape" },
     })
     const again = await call("lucia", "POST", `${base}/orders/${id}/return`, {
       amountCents: 100,
@@ -2116,7 +2116,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
       decision: "confirmar",
     })
     const event = (ok.json.order.events as Json[]).find((e) => e.action === "payment_confirmed")!
-    expect(event.detail.avisoCaptura).toBeUndefined()
+    expect(event.detail.proofWarnings).toBeUndefined()
     // Una sola lectura por pago: otra vuelta no la vuelve a leer.
     const before = seen.length
     await checkReceipts(db.ownerDb, reader, { files: buckets.attachments })
@@ -2155,8 +2155,8 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     })
     const events = fixed.json.order.events as Json[]
     expect(events.find((e) => e.action === "payment_corrected")?.detail).toMatchObject({
-      antes: 12900,
-      monto: 13900,
+      before: 12900,
+      amountCents: 13900,
     })
     expect(events.filter((e) => e.action === "notice").length).toBe(notices)
     // Ya revisado, no se corrige.
@@ -2183,7 +2183,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
       decision: "confirmar",
     })
     const event = (ok.json.order.events as Json[]).find((e) => e.action === "payment_confirmed")!
-    expect(event.detail.avisoCaptura).toEqual(["no_es_pago", "titular"])
+    expect(event.detail.proofWarnings).toEqual(["no_es_pago", "titular"])
   })
 
   it("C8: si el modelo falla se reintenta y después queda «no se pudo revisar»; sin modelo, de una", async () => {

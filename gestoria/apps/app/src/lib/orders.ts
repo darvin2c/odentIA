@@ -342,7 +342,7 @@ export function nextDay(date: string): string {
 export function missedReason(order: Pick<OrderDetail, "state" | "events">): string | null {
   if (order.state !== "to_ship") return null
   const last = order.events.findLast((e) => e.action === "shipped" || e.action === "not_delivered")
-  return last?.action === "not_delivered" ? String(last.detail.motivo ?? "") : null
+  return last?.action === "not_delivered" ? String(last.detail.reason ?? "") : null
 }
 
 /** Cuántas veces ya volvió sin entregar (cada «No se entregó» de su historia). */

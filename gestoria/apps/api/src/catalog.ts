@@ -999,7 +999,7 @@ export async function createProduct(
       action: "catalog.product",
       subject: input.name,
       detail: {
-        creado: created.id,
+        created: created.id,
         listPriceCents: input.listPriceCents,
         minPriceCents: input.minPriceCents,
       },
@@ -1280,7 +1280,7 @@ export async function updateProductIn(
       action: "catalog.product",
       subject: patch.name ?? current.name,
       detail: {
-        cambiado: productId,
+        changed: productId,
         listPriceCents: { from: current.listPriceCents, to: listPriceCents },
         minPriceCents: { from: current.minPriceCents, to: minPriceCents },
       },
@@ -1430,7 +1430,7 @@ export async function deleteProduct(appDb: Db, person: Person, storeId: string, 
       actorUserId: person.userId,
       action: "catalog.product",
       subject: current.name,
-      detail: { borrado: productId },
+      detail: { deleted: productId },
     })
   })
 }

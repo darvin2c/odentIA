@@ -537,7 +537,7 @@ export async function saveTemplate(
       actorUserId: person.userId,
       action: "catalog.template",
       subject: INDUSTRIES[id].label,
-      detail: { datos: rows.filter((r) => !r.hidden).map((r) => r.key) },
+      detail: { fields: rows.filter((r) => !r.hidden).map((r) => r.key) },
     })
     return { id, fields: mergeTemplate(id, rows) }
   })
