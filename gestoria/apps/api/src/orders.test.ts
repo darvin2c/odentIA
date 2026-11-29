@@ -2173,7 +2173,7 @@ describe("el envío por distrito (lienzos «gestorIA · Configuración, de nuevo
       [false, false],
       [false, false],
     ])
-    expect((await call("rosa", "GET", `${base}/delivery`)).json.failedTrip).toBe("clienta")
+    expect((await call("rosa", "GET", `${base}/delivery`)).json.failedTrip).toBe("customer")
     // Con dos pares a Lince (Cerca) es gratis; a Lurín (Muy lejos) se cobra.
     const two = { ...order(), lines: [{ variantId: ids.t38, quantity: 2 }] }
     const lince = await call("lucia", "POST", `${base}/orders/quote`, {
