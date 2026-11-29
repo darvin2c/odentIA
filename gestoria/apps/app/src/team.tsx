@@ -17,12 +17,12 @@ import {
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ChevronRight, Copy, MessageCircle, Smartphone, Truck, UserPlus } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { ChevronRight, Copy, MessageCircle, ScanLine, Truck, UserPlus } from "lucide-react"
+import { type ReactNode, useState } from "react"
 import { z } from "zod"
+import { PairingDrawer } from "./courier-pairing"
 import { MoneyInput } from "./fields"
 import {
-  ApiError,
   api,
   invitationLink,
   type MyStore,
@@ -61,13 +61,8 @@ interface Courier {
   phone: string | null
   payCents: number | null
   failedTripPaid: boolean
-  /**
-   * gestorIA Reparto (tablero 23): «usa» la app con su cuenta, o tiene una invitación abierta (hasta
-   * `invitedUntil`; `invitationShared`: se abrió el WhatsApp con ella). Null: sin la app.
-   */
-  app?: "usa" | "invitado" | null
-  invitedUntil?: string | null
-  invitationShared?: boolean
+  /** gestorIA Reparto: «usa» la app con su cuenta; null, sin la app. */
+  app?: "usa" | null
   /** Tiene foto en su perfil de gestorIA Reparto, y su moto con placa. */
   photo?: boolean
   vehicle?: string | null
@@ -84,6 +79,15 @@ const refreshTeam = (queryClient: ReturnType<typeof useQueryClient>, storeId: st
     queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", storeId] }),
   ])
 const COURIERS_KEY = (storeId: string) => ["repartidores", storeId]
+
+/** Todo lo que muestra a los repartidores, después de sumar o cambiar a uno. */
+const refreshCouriers = (queryClient: ReturnType<typeof useQueryClient>, storeId: string) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: COURIERS_KEY(storeId) }),
+    queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", storeId] }),
+    queryClient.invalidateQueries({ queryKey: ["pagos-y-entregas", storeId] }),
+    queryClient.invalidateQueries({ queryKey: ["despachos", storeId] }),
+  ])
 
 /** Los roles que quien está puede dar: solo un Dueño da el rol de Dueño. */
 function assignable(store: MyStore): StoreRole[] {
@@ -832,21 +836,23 @@ function Couriers({
   query: ReturnType<typeof useQuery<{ couriers: Courier[] }, Error>>
 }) {
   const [editing, setEditing] = useState<Courier | "nuevo" | null>(null)
-  // «Invitar a gestorIA Reparto» (tablero 23): el link de un solo uso por WhatsApp.
-  const [inviting, setInviting] = useState<Courier | null>(null)
+  // «Agregar repartidor»: se escanea su QR en persona; `target`, si se abrió desde uno anotado.
+  const [pairing, setPairing] = useState<{ target: Courier | null } | null>(null)
+  const queryClient = useQueryClient()
   const currency = store.currency
   const add = (
     <Button
       variant="outline"
       size="sm"
       className="max-sm:min-h-11"
-      onClick={() => setEditing("nuevo")}
+      onClick={() => setPairing({ target: null })}
     >
       <Truck aria-hidden />
       Agregar repartidor
     </Button>
   )
   const list = query.data?.couriers ?? []
+  const unlinked = list.filter((courier) => !courier.team && courier.app !== "usa")
   return (
     <Card id="repartidores" title="Repartidores" action={list.length > 0 ? add : undefined}>
       {query.isPending ? <LoadingState message="Cargando los repartidores" /> : null}
@@ -868,12 +874,10 @@ function Couriers({
                         variant="outline"
                         size="sm"
                         className="max-sm:min-h-11"
-                        onClick={() => setInviting(courier)}
+                        onClick={() => setPairing({ target: courier })}
                       >
-                        <Smartphone aria-hidden />
-                        {courier.app === "invitado"
-                          ? "Enviar otra invitación"
-                          : "Invitar a gestorIA Reparto"}
+                        <ScanLine aria-hidden />
+                        Escanear su QR
                       </Button>
                     ) : undefined
                   }
@@ -908,9 +912,9 @@ function Couriers({
           <EmptyState
             icon={Truck}
             title="Todavía no tienes repartidores"
-            description="Suma a quien lleva tus pedidos, con su celular y lo que le pagas por entrega. Luego lo eliges al despachar, en Despachos."
+            description="Agrega a quien lleva tus pedidos escaneando su QR de gestorIA Reparto. Luego lo eliges al despachar, en Despachos."
             actionLabel="Agregar repartidor"
-            onAction={() => setEditing("nuevo")}
+            onAction={() => setPairing({ target: null })}
           />
         )
       ) : null}
@@ -922,12 +926,21 @@ function Couriers({
           onClose={() => setEditing(null)}
         />
       ) : null}
-      {inviting ? (
-        <ShareCourier
+      {pairing ? (
+        <PairingDrawer
           store={store}
-          courier={inviting}
-          currency={currency}
-          onClose={() => setInviting(null)}
+          unlinked={unlinked}
+          target={pairing.target}
+          onAdded={() => refreshCouriers(queryClient, store.id)}
+          onManual={
+            pairing.target
+              ? undefined
+              : () => {
+                  setPairing(null)
+                  setEditing("nuevo")
+                }
+          }
+          onClose={() => setPairing(null)}
         />
       ) : null}
     </Card>
@@ -956,15 +969,9 @@ function CourierForm({
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
-  const [added, setAdded] = useState<Courier | null>(null)
   const [removing, setRemoving] = useState(false)
   const team = courier?.team ?? false
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: COURIERS_KEY(store.id) }),
-      queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", store.id] }),
-      queryClient.invalidateQueries({ queryKey: ["pagos-y-entregas", store.id] }),
-    ])
+  const refresh = () => refreshCouriers(queryClient, store.id)
   const schema = z.object({
     name: z.string().trim().min(1, "Escribe su nombre").max(80, "Máximo 80 caracteres"),
     phone: z.string().nullable(),
@@ -1017,7 +1024,8 @@ function CourierForm({
         body,
       })
       await refresh()
-      setAdded(created.courier)
+      toast.success(`${created.courier.name} ya reparte para tu tienda`)
+      onClose()
     },
   })
   const surface = useFormSurface(form)
@@ -1027,10 +1035,7 @@ function CourierForm({
         method: "DELETE",
       }),
     onSuccess: async ({ unassigned }) => {
-      await Promise.all([
-        refresh(),
-        queryClient.invalidateQueries({ queryKey: ["despachos", store.id] }),
-      ])
+      await refresh()
       toast.success(
         unassigned > 0
           ? `${courier?.name} ya no reparte. ${unassigned === 1 ? "Un pedido quedó" : `${unassigned} pedidos quedaron`} sin repartidor en Despachos.`
@@ -1040,23 +1045,21 @@ function CourierForm({
       onClose()
     },
   })
-  if (added)
-    return (
-      <ShareCourier store={store} courier={added} currency={currency} added onClose={onClose} />
-    )
   return (
     <>
       <FormDrawer
         {...surface}
         open
-        title={courier ? courier.name : "Agregar repartidor"}
+        title={courier ? courier.name : "Anotar repartidor sin app"}
         description={
           team
             ? "Es de tu equipo: aquí anotas lo que le pagas por entrega."
-            : "Su nombre, su celular y lo que le pagas por entrega."
+            : courier
+              ? "Su nombre, su celular y lo que le pagas por entrega."
+              : "Su nombre, su celular y lo que le pagas por entrega. Cuando tenga la app, escanea su QR desde su fila."
         }
         onClose={onClose}
-        submitLabel={courier ? "Guardar" : "Agregar repartidor"}
+        submitLabel={courier ? "Guardar" : "Anotar repartidor"}
         secondaryAction={
           courier && !team ? { label: "Sacar", onClick: () => setRemoving(true) } : undefined
         }
@@ -1137,7 +1140,7 @@ function CourierForm({
       <ConfirmDialog
         open={removing}
         title={`¿Sacar a ${courier?.name}?`}
-        description="Deja de aparecer en Despachos. Lo que tiene asignado y todavía no salió queda «sin repartidor»; lo que ya va en camino sigue con él. Lo que llevó y cobró sigue con su nombre."
+        description="Deja de aparecer en Despachos y, si usa la app, deja de ver al instante lo de tu tienda. Lo que tiene asignado y todavía no salió queda «sin repartidor»; lo que ya va en camino sigue con su nombre. Lo que llevó y cobró también."
         confirmLabel="Sacar"
         variant="destructive"
         pending={remove.isPending}
@@ -1152,16 +1155,10 @@ function CourierForm({
   )
 }
 
-/** «Usa gestorIA Reparto», «Invitado a gestorIA Reparto · vence el 5 de diciembre». */
+/** «Usa gestorIA Reparto», con su moto si la puso. */
 function appText(courier: Courier): string[] {
-  if (courier.team) return []
-  if (courier.app === "usa")
-    return [courier.vehicle ? `Usa gestorIA Reparto · ${courier.vehicle}` : "Usa gestorIA Reparto"]
-  if (courier.app === "invitado" && courier.invitedUntil)
-    return [
-      `${courier.invitationShared ? "Invitación enviada por WhatsApp" : "Invitado a gestorIA Reparto"} · vence el ${longDay(courier.invitedUntil)}`,
-    ]
-  return []
+  if (courier.team || courier.app !== "usa") return []
+  return [courier.vehicle ? `Usa gestorIA Reparto · ${courier.vehicle}` : "Usa gestorIA Reparto"]
 }
 
 /** Su foto de gestorIA Reparto, si la puso; si no, sus iniciales. */
@@ -1177,143 +1174,6 @@ function CourierAvatar({ store, courier }: { store: MyStore; courier: Courier })
     retry: false,
   })
   return <PersonAvatar name={courier.name} src={photo.data ?? null} />
-}
-
-/** El link de gestorIA Reparto, hecho por el servidor: se ve una vez (solo se guarda su huella). */
-interface CourierInvite {
-  link: string
-  expiresAt: string
-  text: string
-  phone: string | null
-}
-
-/**
- * Invitar al repartidor a gestorIA Reparto (tablero 23): el link de un solo uso (de esta tienda,
- * vence en 7 días) y «Enviar por WhatsApp», que abre el WhatsApp de este celular con el mensaje. Lo
- * envía la persona: queda «enviada por ti», nunca que llegó. Hacer otra anula la anterior. Si la app
- * del repartidor no está encendida, el aviso de siempre, sin link (`REPARTO_OFF`).
- */
-function ShareCourier({
-  store,
-  courier,
-  currency,
-  added = false,
-  onClose,
-}: {
-  store: MyStore
-  courier: Courier
-  currency: string
-  /** Recién sumado: el cajón lo confirma y ofrece su app. */
-  added?: boolean
-  onClose: () => void
-}) {
-  const queryClient = useQueryClient()
-  const invite = useQuery({
-    queryKey: ["repartidor-invitacion", store.id, courier.id],
-    queryFn: () =>
-      api<CourierInvite>(`/api/stores/${store.id}/couriers/${courier.id}/invitation`, {
-        method: "POST",
-      }),
-    // Una vez por cajón: cada link nuevo anula el anterior.
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
-    retry: false,
-  })
-  useEffect(() => {
-    if (invite.isSuccess) void queryClient.invalidateQueries({ queryKey: COURIERS_KEY(store.id) })
-  }, [invite.isSuccess, queryClient, store.id])
-  const shared = useMutation({
-    mutationFn: () =>
-      api(`/api/stores/${store.id}/couriers/${courier.id}/invitation/sent`, { method: "POST" }),
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: COURIERS_KEY(store.id) }),
-  })
-  const off = invite.error instanceof ApiError && invite.error.code === "REPARTO_OFF"
-  const pay =
-    courier.payCents !== null ? ` Te pago ${money(courier.payCents, currency)} por entrega.` : ""
-  const text = invite.data
-    ? invite.data.text
-    : `Hola ${firstName(courier.name)}, te sumé como repartidor de ${store.name}.${pay} Te escribo por aquí cuando tengas entregas.`
-  const ready = invite.isSuccess || off
-  return (
-    <DetailDrawer
-      open
-      title={
-        off || added
-          ? `${courier.name} ya reparte para tu tienda`
-          : `Invita a ${firstName(courier.name)} a gestorIA Reparto`
-      }
-      description={
-        off
-          ? "Ya lo puedes elegir al despachar, en Despachos. Si quieres, avísale por WhatsApp: se abre tu WhatsApp con el mensaje y lo envías tú."
-          : invite.data
-            ? `${added ? "Ya lo puedes elegir al despachar, en Despachos. Con gestorIA Reparto, su app, " : "Con su app "}ve sus entregas, marca cuando sale y entrega, y cobra en la puerta. El link sirve una vez y vence el ${longDay(invite.data.expiresAt)}. Al tocar «Enviar por WhatsApp» se abre tu WhatsApp con el mensaje; lo envías tú.`
-            : "Preparando su link…"
-      }
-      onClose={onClose}
-      closeLabel="Listo"
-      actions={
-        ready ? (
-          <>
-            {invite.data && !courier.phone ? (
-              <Button
-                variant="outline"
-                className="min-h-11"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(invite.data!.link)
-                    toast.success("Link copiado")
-                  } catch {
-                    toast.error("No se pudo copiar. Mantén presionado el link para copiarlo.")
-                  }
-                }}
-              >
-                <Copy aria-hidden />
-                Copiar link
-              </Button>
-            ) : null}
-            {courier.phone ? (
-              <Button
-                className="min-h-11"
-                render={
-                  // biome-ignore lint/a11y/useAnchorContent: el texto va dentro del botón.
-                  <a
-                    href={whatsappHref(courier.phone, text)}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() => {
-                      if (invite.data) shared.mutate()
-                    }}
-                  />
-                }
-              >
-                <MessageCircle aria-hidden />
-                Enviar por WhatsApp
-              </Button>
-            ) : null}
-          </>
-        ) : undefined
-      }
-    >
-      <div className="flex flex-col gap-4">
-        {invite.isPending ? <LoadingState message="Preparando su link" /> : null}
-        {invite.isError && !off ? (
-          <ErrorState error={invite.error} onRetry={() => void invite.refetch()} />
-        ) : null}
-        {ready ? <MessagePreview text={text} to={courier.phone} /> : null}
-        {invite.data ? (
-          <p className="text-sm text-muted-foreground">
-            Entra con su cuenta (o la crea ahí) y toca «Aceptar». Si lo abre otra persona, no ve
-            nada hasta que le asignes algo, y la sacas desde aquí.
-          </p>
-        ) : null}
-        {shared.isSuccess ? (
-          <p role="status" className="text-sm">
-            Queda como enviada por ti. gestorIA no sabe si le llegó: lo verás cuando se una.
-          </p>
-        ) : null}
-      </div>
-    </DetailDrawer>
-  )
 }
 
 /* ------------------------------------------------------------------ soporte de gestorIA */

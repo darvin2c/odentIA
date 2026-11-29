@@ -67,23 +67,27 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - El repartidor de fuera lleva su celular y lo que la tienda le paga por entrega
   (`apps/api/src/team-couriers.ts`, `team.manage`): es un dato de la tienda, gestorIA no
   le paga ni lo suma a ninguna cifra, y Ventas y soporte no lo ven. «Sacar» deja «sin repartidor»
-  lo que no salió (`unassignCourierIn`), con su línea en cada pedido, y anula su invitación
-  abierta. Se le invita a su app con un link de un solo uso (abajo, «gestorIA Reparto»); sin
-  `GESTORIA_REPARTO_URL` el mensaje sale sin link.
+  lo que no salió (`unassignCourierIn`), con su línea en cada pedido. A su app se le agrega en
+  persona, con «Mi QR» (abajo, «gestorIA Reparto»).
 
-## gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0247)
+## gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0247 y 0249)
 
-- Es la app del repartidor: `apps/reparto` (`@gestoria/reparto`), solo archivos en su Worker
-  (`gestoria-reparto`, `reparto.gestoria24.com`), instalable sin tienda de apps (su manifiesto y
-  su `public/sw.js`, sin `fetch`). Una sola app para todas sus tiendas. En el celular cubre toda la
-  pantalla; en una ventana ancha se ve centrada como un celular.
-- La misma cuenta (ADR 0201): la entrada de las dos apps es una sola (`packages/sign-in`: las
-  pantallas de entrar, el cliente de la cuenta y el del servidor), cada app con sus palabras
-  (`EntryWordsProvider`). La misma API: solo `/api/courier/*` responde a su origen
-  (`GESTORIA_REPARTO_URL`), y `/courier-invitations/:code` dice de qué tienda es una invitación sin
-  entrar, con tope por IP.
+- Es la app del repartidor y es nativa de Android: `apps/reparto-android`
+  (`@gestoria/reparto-android`, React Native con Expo), sin WebView ni pantallas web. Una sola app
+  para todas sus tiendas. Usa la misma API (`/api/courier/*`).
+- La descarga es `gestoria24.com/android` (`apps/web`), pública y sin cuenta: ofrece el archivo solo
+  si el servidor encuentra en el bucket el manifiesto y su APK (`android-release.ts`). El CI no
+  publica ningún APK.
+- La clienta sigue su entrega en `gestoria24.com/delivery#<clave>` (`trackingURL` de
+  `delivery-status.ts`, en el aviso de «Salí» con repartidor propio): logo y color de la tienda,
+  primer nombre de quien reparte y si está a menos de 1 km, sin mapa y sin el punto. La pieza es
+  `apps/web/src/scripts/delivery-tracking.ts` (con `lib/courier.ts` y sus estilos): el link del
+  pedido la monta, no la repite. Esa página va con `noindex`, fuera del mapa del sitio y sin dar
+  su dirección a otros.
+- `/api/courier/app-version` y `/api/courier/delivery-status` no piden cuenta y responden a
+  cualquier origen, sin cookies (`PUBLIC_PATHS` de `app.ts`); una ruta nueva no entra ahí sola.
 - El lugar «Reparto» (`courier` en `permissions.ts`) no es un rol del equipo: es quien es repartidor
-  de la tienda con su cuenta (`store_courier.user_id`: el de fuera enlazado con su invitación,
+  de la tienda con su cuenta (`store_courier.user_id`: el de fuera enlazado con su QR,
   `linked_at`, o una persona del equipo). El servidor entra a una tienda por vez en su modo
   (`asCourier`: `app.store_id` y `app.courier_id`) y la base le deja ver solo los pedidos asignados
   a él de hoy y mañana (y lo que sigue en la calle), lo que cuelga de ellos, y nada más de la
@@ -104,16 +108,17 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   medio lo que cobra y entrega con su foto, abajo el botón que confirma, apagado hasta que está
   todo y diciendo qué falta. En la puerta, primero el código del link (si el pedido tiene uno
   vigente), luego efectivo, POS con la foto del voucher y Yape o Plin a la tienda.
-- Poca señal: lo marcado y sus fotos se guardan en el celular (`src/lib/queue.ts`) y se envían en
+- Poca señal: lo marcado y sus fotos se guardan en el celular (`queue.ts` de la app) y se envían en
   orden a los 5 segundos (lo que dura «Deshacer») o al volver la señal, cada uno con su clave
   (`courier_action`): reenviarlo no lo repite. Lo que el servidor rechaza se dice y no se reintenta;
   si el servidor no puede, espera solo lo de ese pedido y a los 5 intentos lo dice. La lista del día
   no se guarda en el celular.
-- La invitación (Equipo y repartidores, `equipo.gestionar`): un link de un solo uso, de la tienda,
-  que vence en 7 días; se guarda solo la huella del código y el link se ve una vez. Hacer otro
-  anula el anterior. Se acepta entrando con cualquier cuenta: quien no era el invitado no ve nada
-  hasta que le asignen algo, y la tienda lo saca. Un disparador no deja enlazar una cuenta de otra
-  forma. Él puede dejar una tienda: lo que no salió queda sin repartidor.
+- Se le agrega en persona (Equipo y repartidores, `team.manage`; `courier-pairing.ts`): muestra
+  «Mi QR» y la tienda lo escanea o escribe su código, ve su nombre y su foto y toca «Agregar», sin
+  un segundo paso de él. El código vence en 5 minutos, sirve una vez, no lleva datos de nadie, se
+  guarda solo su huella y los intentos tienen tope. Un disparador no deja enlazar una cuenta de
+  fuera de otra forma (`0122_courier_pairing.sql`). No hay invitaciones por correo, link ni
+  WhatsApp. Él puede dejar una tienda: lo que no salió queda sin repartidor.
 - Su perfil (`courier_profile`): foto (en el bucket), nombre y moto con placa, una vez para todas
   sus tiendas; la tienda lo ve en Equipo y repartidores.
 - «Recoger» (`receiveCaseIn` de `return-cases.ts`, la misma de «Ya llegó»): el recojo de un cambio o una
@@ -1007,8 +1012,13 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   para los primeros pasos de una tienda que empieza: cada entrega le suma lo suyo. Nunca se importa
   en pruebas ni corre en producción.
 - Local: `gestoria/infra/dev/.env` (desde `.env.example`), `pnpm --filter @gestoria/db migrate`,
-  `pnpm --filter @gestoria/api local` y `pnpm --filter @gestoria/app local` (gestorIA Reparto:
-  `pnpm --filter @gestoria/reparto local`; la web pública: `pnpm --filter @gestoria/web local`). La entrada necesita la
-  API de las clínicas con `GESTORIA_DOMAIN`. No corren con el `pnpm dev` de la raíz.
+  `pnpm --filter @gestoria/api local` y `pnpm --filter @gestoria/app local` (la web pública:
+  `pnpm --filter @gestoria/web local`; la app del repartidor se arma como dice su README). La
+  entrada necesita la API de las clínicas con `GESTORIA_DOMAIN`. No corren con el `pnpm dev` de la
+  raíz.
 - Pruebas: `pnpm --filter @gestoria/db test` y `pnpm --filter @gestoria/api test` (PostgreSQL con
   testcontainers, imagen `postgres:18.6-bookworm`).
+
+## Ubicación de Reparto
+La app es nativa: entra con correo y contraseña, comparte la ubicación y guarda su cola en el celular.
+Cada tienda puede leer únicamente el último punto tomado mientras el repartidor llevaba pedidos suyos. El enlace de la clienta devuelve el primer nombre y la cercanía. El token de viaje autoriza exclusivamente el envío del punto.

@@ -292,7 +292,7 @@ export async function courierFor(
         eq(storeCourier.storeId, storeId),
         // Los de fuera: el que no tiene cuenta (aunque la tienda lo haya sacado) y el que usa
         // gestorIA Reparto mientras siga activo. Al que tiene cuenta y se fue no se le vuelve a dar
-        // entrada por su nombre: se le invita otra vez.
+        // entrada por su nombre: la tienda lo agrega otra vez con su QR.
         sql`(${storeCourier.userId} is null or (${storeCourier.linkedAt} is not null and ${storeCourier.isActive}))`,
         sql`lower(btrim(${storeCourier.name})) = lower(${name})`,
       ),

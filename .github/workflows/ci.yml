@@ -282,7 +282,7 @@ jobs:
   # Solo si cambia lo suyo. Las capturas de cada estado se suben siempre.
   e2e-gestoria:
     needs: [alcance, ya-probado]
-    if: ${{ !cancelled() && needs.alcance.result == 'success' && needs.ya-probado.outputs.probado != 'true' && (needs.alcance.outputs.gestoria_vps == 'true' || contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/app') || contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/reparto')) }}
+    if: ${{ !cancelled() && needs.alcance.result == 'success' && needs.ya-probado.outputs.probado != 'true' && (needs.alcance.outputs.gestoria_vps == 'true' || contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/app')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -294,7 +294,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter @gestoria/e2e... --filter @gestoria/api... --filter @gestoria/app... --filter @gestoria/reparto...
+      - run: pnpm install --frozen-lockfile --filter @gestoria/e2e... --filter @gestoria/api... --filter @gestoria/app...
       - name: Caché de Chromium
         uses: actions/cache@v4
         with:
@@ -497,7 +497,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - if: env.OMITIR != 'true'
-        run: pnpm install --frozen-lockfile --filter @odentia/web... --filter @odentia/panel... --filter @odentia/admin... --filter @odentia/dental-clinic... --filter @odentia/medical-clinic... --filter @odentia/optical-clinic... --filter @gestoria/app... --filter @gestoria/web... --filter @gestoria/reparto...
+        run: pnpm install --frozen-lockfile --filter @odentia/web... --filter @odentia/panel... --filter @odentia/admin... --filter @odentia/dental-clinic... --filter @odentia/medical-clinic... --filter @odentia/optical-clinic... --filter @gestoria/app... --filter @gestoria/web...
       # Cada web es un build con su dominio y su producto; las dos usan la misma carpeta, así que
       # se publica una antes de armar la otra. La clave de Cloudflare solo llega al paso que publica.
       # `SALES_WHATSAPP` (variable del repositorio, E.164) es el WhatsApp de ventas del Grupo Sallca:
@@ -704,25 +704,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler deploy
-      # gestorIA Reparto, la app del repartidor (ADR 0247): solo archivos, en su Worker
-      # `gestoria-reparto`, con las mismas direcciones que la app de la tienda. Sin ellas, apagada.
-      # Su ruta `reparto.gestoria24.com/*` se pone en el panel de Cloudflare (docs/deployment.md).
-      # «Continuar con Google» sale solo con GESTORIA_GOOGLE_LOGIN=1 (la cuenta configurada).
-      - name: Armar gestorIA Reparto
-        if: env.OMITIR != 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/reparto')
-        working-directory: gestoria/apps/reparto
-        env:
-          VITE_ACCOUNT_URL: ${{ vars.GESTORIA_ACCOUNT_URL || 'https://api.gestoria24.com' }}
-          VITE_API_URL: ${{ vars.GESTORIA_API_URL || 'https://servidor.gestoria24.com' }}
-          VITE_GOOGLE_LOGIN: ${{ vars.GESTORIA_GOOGLE_LOGIN }}
-        run: pnpm build && pnpm exec wrangler deploy --dry-run
-      - name: Publicar gestorIA Reparto
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && vars.GESTORIA_API_URL != '' && vars.GESTORIA_ACCOUNT_URL != '' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/reparto')
-        working-directory: gestoria/apps/reparto
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm exec wrangler deploy
       # La web pública de gestorIA (gestoria24.com, lienzo B8): solo archivos, en su propio Worker
       # `gestoria-sitio`. El armado comprueba cada página que enlazan los correos de la cuenta. Sin
       # rutas: el dominio se conecta a mano en Cloudflare (docs/deployment.md).
@@ -731,6 +712,8 @@ jobs:
         working-directory: gestoria/apps/web
         env:
           VITE_SALES_WHATSAPP: ${{ vars.SALES_WHATSAPP }}
+          # Lo público del reparto: /android y /delivery (ADR 0249).
+          VITE_API_URL: ${{ vars.GESTORIA_API_URL || 'https://servidor.gestoria24.com' }}
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la web de gestorIA
         if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/web')

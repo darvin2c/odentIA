@@ -2,7 +2,7 @@
  * Las reglas de gestorIA Reparto en la base (`0111_reglas_gestoria_reparto.sql`, ADR 0247), con el
  * rol de la aplicación y una base real: en el modo repartidor ve solo los pedidos que le asignaron,
  * de hoy y de mañana, de cada tienda por separado, y nada más de la tienda; no los pasa a otro ni
- * revisa pagos; la invitación sirve una vez, con su código, y nadie enlaza una cuenta de otra forma;
+ * revisa pagos; una cuenta de fuera se enlaza solo con su código, una vez, y de ninguna otra forma;
  * cada tienda ve solo a sus repartidores. Y toda tabla con reglas tiene la suya para ese modo.
  */
 import { createHash, randomUUID } from "node:crypto"
@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
   accountCopy,
   courierInvitation,
+  courierPairing,
   courierProfile,
   customer,
   type Db,
@@ -460,79 +461,121 @@ describe("en su app, el repartidor ve solo lo suyo", () => {
   })
 })
 
-describe("la invitación de un solo uso", () => {
-  const code = "K7P2abcdefghijklmnopqr"
-  const hash = createHash("sha256").update(code).digest("hex")
-  const withCode = <T>(
-    who: { userId: string; email: string },
-    value: string,
-    fn: (tx: Db) => Promise<T>,
-  ) =>
-    withPerson(db.appDb, who, async (tx) => {
-      await tx.execute(sql`select set_config('app.courier_code', ${value}, true)`)
+describe("una cuenta de fuera se enlaza solo con el código que ella mostró", () => {
+  const hash = createHash("sha256").update("ABCD2345").digest("hex")
+  /** La tienda, con el código que escaneó. */
+  const withCode = <T>(value: string, fn: (tx: Db) => Promise<T>) =>
+    inStore(rosa, calzados, async (tx) => {
+      await tx.execute(sql`select set_config('app.pairing_code', ${value}, true)`)
       return fn(tx)
     })
+  const use = (tx: Db) =>
+    tx
+      .update(courierPairing)
+      .set({
+        usedAt: sql`now()`,
+        usedBy: rosa.userId,
+        usedStoreId: calzados,
+        usedCourierId: ids.sinCuenta,
+      })
+      .where(eq(courierPairing.codeHash, hash))
+      .returning({ userId: courierPairing.userId })
+  const link = (tx: Db) =>
+    tx
+      .update(storeCourier)
+      .set({ userId: pedro.userId, isActive: true })
+      .where(eq(storeCourier.id, ids.sinCuenta))
+      .returning({ linkedAt: storeCourier.linkedAt })
 
   beforeAll(async () => {
-    await inStore(rosa, calzados, (tx) =>
-      tx.insert(courierInvitation).values({
-        storeId: calzados,
-        courierId: ids.sinCuenta,
+    await withPerson(db.appDb, pedro, (tx) =>
+      tx.insert(courierPairing).values({
+        userId: pedro.userId,
         codeHash: hash,
-        createdBy: rosa.userId,
-        expiresAt: new Date(Date.now() + 7 * 86_400_000),
+        expiresAt: new Date(Date.now() + 5 * 60_000),
       }),
     )
   })
 
-  it("la tienda no enlaza una cuenta a mano", async () => {
+  it("la tienda no enlaza una cuenta a mano, ni al cambiar ni al anotar", async () => {
+    await expect(inStore(rosa, calzados, link)).rejects.toThrow()
     await expect(
       inStore(rosa, calzados, (tx) =>
-        tx
-          .update(storeCourier)
-          .set({ userId: jhon.userId })
-          .where(eq(storeCourier.id, ids.sinCuenta)),
+        tx.insert(storeCourier).values({
+          storeId: calzados,
+          name: "Pedro otra vez",
+          userId: pedro.userId,
+          createdBy: rosa.userId,
+        }),
       ),
     ).rejects.toThrow()
+    // Traer el código sin usarlo no basta.
+    await expect(withCode(hash, link)).rejects.toThrow()
   })
 
-  it("sin el código no se ve; con él, la tienda y su repartidor, y se acepta una vez", async () => {
-    const none = await withCode(pedro, "0".repeat(64), (tx) =>
-      tx.select({ id: courierInvitation.id }).from(courierInvitation),
-    )
-    expect(none).toEqual([])
-    const seen = await withCode(pedro, hash, async (tx) => ({
-      shop: await tx.select({ name: store.name }).from(store),
-      courier: await tx.select({ name: storeCourier.name }).from(storeCourier),
+  it("sin el código no se ve el de otra persona ni quién es", async () => {
+    const none = await withCode("0".repeat(64), async (tx) => ({
+      codes: await tx.select({ userId: courierPairing.userId }).from(courierPairing),
+      people: await tx
+        .select({ name: accountCopy.name })
+        .from(accountCopy)
+        .where(eq(accountCopy.userId, pedro.userId)),
     }))
-    expect(seen.shop.map((s) => s.name)).toContain("Calzados Rosa")
-    expect(seen.courier.map((c) => c.name)).toContain("Pedro")
-    await withCode(pedro, hash, async (tx) => {
-      const linked = await tx
-        .update(storeCourier)
-        .set({ userId: pedro.userId })
-        .where(eq(storeCourier.id, ids.sinCuenta))
-        .returning({ linkedAt: storeCourier.linkedAt })
+    expect(none).toEqual({ codes: [], people: [] })
+    const seen = await withCode(hash, (tx) =>
+      tx
+        .select({ name: accountCopy.name })
+        .from(accountCopy)
+        .where(eq(accountCopy.userId, pedro.userId)),
+    )
+    expect(seen).toEqual([{ name: "Pedro Soto" }])
+  })
+
+  it("un código vencido no se usa", async () => {
+    const at = (created: number, expires: number) =>
+      db.ownerDb
+        .update(courierPairing)
+        .set({
+          createdAt: new Date(Date.now() + created),
+          expiresAt: new Date(Date.now() + expires),
+        })
+        .where(eq(courierPairing.userId, pedro.userId))
+    await at(-600_000, -1_000)
+    expect(await withCode(hash, use)).toEqual([])
+    await at(0, 300_000)
+  })
+
+  it("usado en la misma transacción lo enlaza; después ya no sirve para nada", async () => {
+    await withCode(hash, async (tx) => {
+      expect(await use(tx)).toEqual([{ userId: pedro.userId }])
+      const linked = await link(tx)
       expect(linked[0]?.linkedAt).toBeInstanceOf(Date)
-      await tx
-        .update(courierInvitation)
-        .set({ acceptedAt: new Date(), acceptedBy: pedro.userId })
-        .where(eq(courierInvitation.codeHash, hash))
     })
-    // Usada, ya no enlaza a nadie más.
-    await expect(
-      withCode(kevin, hash, (tx) =>
-        tx
-          .update(storeCourier)
-          .set({ userId: kevin.userId })
-          .where(eq(storeCourier.id, ids.sinCuenta)),
-      ),
-    ).resolves.toBeDefined()
+    expect(await withCode(hash, use)).toEqual([])
+    // La tienda lo saca; con el código ya usado no lo vuelve a meter.
+    await inStore(rosa, calzados, (tx) =>
+      tx.update(storeCourier).set({ isActive: false }).where(eq(storeCourier.id, ids.sinCuenta)),
+    )
+    await expect(withCode(hash, link)).rejects.toThrow()
     const [row] = await db.ownerDb
-      .select({ userId: storeCourier.userId })
+      .select({ userId: storeCourier.userId, isActive: storeCourier.isActive })
       .from(storeCourier)
       .where(eq(storeCourier.id, ids.sinCuenta))
-    expect(row?.userId).toBe(pedro.userId)
+    expect(row).toEqual({ userId: pedro.userId, isActive: false })
+  })
+
+  it("la invitación por link ya no se crea", async () => {
+    await expect(
+      inStore(rosa, calzados, (tx) =>
+        tx.insert(courierInvitation).values({
+          storeId: calzados,
+          courierId: ids.sinCuenta,
+          codeHash: hash,
+          createdBy: rosa.userId,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        }),
+      ),
+    ).rejects.toThrow()
   })
 })
 
@@ -583,4 +626,36 @@ describe("toda tabla con reglas tiene la suya en el modo repartidor", () => {
       order by 1`)) as unknown as { name: string }[]
     expect(open.map((r) => r.name)).toEqual([])
   })
+})
+it("solo muestra el último punto tomado durante un reparto de esa tienda", async () => {
+  const points = (who: typeof rosa, storeId: string) =>
+    inStore(who, storeId, (tx) => tx.execute(sql`select lat from courier_position`))
+  await db.ownerDb.execute(sql`update store set time_zone=case when extract(hour from now() at time zone 'UTC')=23 then 'America/Lima' else 'UTC' end
+    where id in (${calzados},${hoja})`)
+  await db.ownerDb.execute(sql`update sale_order set state='on_the_way' where id=${ids.hoy}`)
+  const [trip] = await db.ownerDb.execute<{
+    id: string
+  }>(sql`insert into courier_trip(user_id,device_id,token_hash,expires_at)
+    values(${kevin.userId},gen_random_uuid(),'huella-de-prueba',now()+interval '1 hour') returning id`)
+  await db.ownerDb.execute(
+    sql`insert into courier_position values(${kevin.userId},${trip!.id},-12,-77,8,false,false,1,clock_timestamp(),clock_timestamp())`,
+  )
+  expect(await points(rosa, calzados)).toHaveLength(1)
+  expect(await points(hojaDuena, hoja)).toHaveLength(0)
+  await db.ownerDb.execute(sql`update sale_order set state='on_the_way' where id=${ids.deHoja}`)
+  expect(await points(hojaDuena, hoja)).toHaveLength(0)
+  await db.ownerDb.execute(
+    sql`update courier_position set lat=-12.01, recorded_at=clock_timestamp(),received_at=clock_timestamp()`,
+  )
+  expect(await points(hojaDuena, hoja)).toHaveLength(1)
+  await db.ownerDb.execute(sql`update sale_order set state='delivered' where id=${ids.deHoja}`)
+  expect(await points(hojaDuena, hoja)).toHaveLength(0)
+  expect(await points(rosa, calzados)).toHaveLength(1)
+  await db.ownerDb.execute(
+    sql`update sale_order set state='delivered' where courier_id=${ids.kevin} and state='on_the_way'`,
+  )
+  expect(await db.ownerDb.execute(sql`select lat from courier_position`)).toHaveLength(0)
+  await expect(
+    inStore(rosa, calzados, (tx) => tx.execute(sql`select token_hash from courier_trip`)),
+  ).rejects.toThrow()
 })

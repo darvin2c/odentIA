@@ -1,3 +1,5 @@
+import { deliveryStatus } from "./delivery-status.js"
+import { liveCouriers } from "./couriers-live.js"
 import {
   type Db,
   MAX_MEDIA_PHOTO_BYTES,
@@ -96,14 +98,11 @@ import {
 } from "./contract.js"
 import { receiveAdminRequest } from "./contract-orders.js"
 import {
-  acceptCourierInvitation,
   courierAgency,
   courierAgencyInput,
   courierCash,
   courierDelivered,
   courierDeliverInput,
-  courierInvitationShared,
-  courierInvitationView,
   courierMe,
   courierMissed,
   courierMissedInput,
@@ -117,13 +116,19 @@ import {
   courierReceiptInput,
   courierShipped,
   courierToday,
-  inviteCourier,
   leaveStore,
   markKey,
   saveCourierPhoto,
   saveCourierProfile,
   storeCourierPhoto,
 } from "./courier-app.js"
+import {
+  addPairedCourier,
+  createPairing,
+  pairingAddInput,
+  pairingPreviewInput,
+  previewPairing,
+} from "./courier-pairing.js"
 import { setDeliverySlots, slotsInput } from "./couriers.js"
 import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./customer-groups.js"
 import { correctFact, factInput } from "./customer-profile.js"
@@ -444,6 +449,21 @@ import {
   whatsappStatus,
 } from "./whatsapp.js"
 
+import {
+  changeTrip,
+  locationInput,
+  recordLocation,
+  tripInput,
+  tripState,
+} from "./courier-location.js"
+import {
+  NATIVE_DEVICE_TRIES,
+  NATIVE_DEVICE_WINDOW_MS,
+  nativeDevice,
+  nativeDeviceInput,
+} from "./firebase.js"
+import { androidRelease } from "./android-release.js"
+
 export interface AppDeps {
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */
   appDb: Db
@@ -459,11 +479,6 @@ export interface AppDeps {
   account: AccountConfig
   /** La dirección de la app (`https://app.gestoria24.com`): el único origen que la llama y la base de los enlaces. */
   webURL: string
-  /**
-   * gestorIA Reparto (`https://reparto.gestoria24.com`, ADR 0247): llama solo a lo del repartidor
-   * (`/api/courier/*`) y es la base del link de su invitación. Null: apagada.
-   */
-  repartoURL?: string | null
   /** El link de pago: sus proveedores, la llave de las credenciales y la dirección de este servidor. */
   link?: LinkDeps
   /** El modelo de Sofi (B5); null o sin él, Sofi no responde y la pantalla lo dice. */
@@ -473,6 +488,7 @@ export interface AppDeps {
   /** El acuerdo con la administración (B7); sin secreto, no se envía ni se pregunta. */
   contract?: ContractConfig
   /** La clave pública VAPID de los avisos al celular (tablero 15); sin ella no se ofrecen. */
+  firebaseEnabled?: boolean
   vapidPublicKey?: string
   /** El WhatsApp de las tiendas (B2), con la aplicación de gestorIA en Meta; sin ella, apagado. */
   whatsapp?: WhatsAppDeps
@@ -497,6 +513,9 @@ export interface AppDeps {
 }
 
 type Env = { Variables: { person: Person } }
+
+/** Las rutas sin cuenta que llama la web pública de gestorIA (ADR 0249). */
+const PUBLIC_PATHS = new Set(["/api/courier/app-version", "/api/courier/delivery-status"])
 
 /** «Usar esta» o «Dejar la original» de la foto sin fondo; «Juntar» de «Cargar muchos». */
 const cutoutChoice = zod.object({ usar: zod.boolean() })
@@ -653,7 +672,6 @@ async function courierForm(
 export function createApp(deps: AppDeps) {
   const keys: JWTVerifyGetKey = accountKeys(deps.account)
   const webOrigin = new URL(deps.webURL).origin
-  const repartoOrigin = deps.repartoURL ? new URL(deps.repartoURL).origin : null
   const link: LinkDeps = {
     ...(deps.link ?? { adapters: defaultLinkAdapters(), secretsKey: null, apiURL: deps.webURL }),
     // Si Mercado Pago ya no reconoce el token al usarlo (y lo confirma), lo anota el sistema.
@@ -710,11 +728,12 @@ export function createApp(deps: AppDeps) {
   app.use(
     "/api/*",
     cors({
-      // gestorIA Reparto llama solo a lo del repartidor.
-      origin: (origin, c) =>
-        origin === webOrigin || (origin === repartoOrigin && c.req.path.startsWith("/api/courier/"))
-          ? origin
-          : "",
+      // Lo público de la web (gestoria24.com/android y /delivery) responde a cualquier origen:
+      // sin cuenta ni cookies. La app del repartidor es de Android: no pasa por CORS.
+      origin: (origin, c) => {
+        if (PUBLIC_PATHS.has(c.req.path)) return "*"
+        return origin === webOrigin ? origin : ""
+      },
       allowHeaders: ["Authorization", "Content-Type"],
       // PUT: guardar algo entero de una vez («Reglas» y el punto de despacho de Entregas).
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
@@ -994,21 +1013,39 @@ export function createApp(deps: AppDeps) {
     return c.json({ message: "Recibido" })
   })
 
-  // La invitación a gestorIA Reparto, antes de entrar (tablero 23): de qué tienda es y si sirve.
-  // Solo con el código del link; con tope por IP, como la vitrina.
-  const invitationsByIp = createRateLimit({ max: 30, windowMs: 60_000 })
-  app.get("/courier-invitations/:code", async (c) => {
-    if (repartoOrigin) c.header("access-control-allow-origin", repartoOrigin)
-    c.header("vary", "Origin")
-    c.header("cache-control", "no-store")
-    if (!invitationsByIp.hit(clientIp(c.req.raw.headers))) {
-      c.header("retry-after", "60")
+  app.get("/api/courier/app-version", async (c) => {
+    c.header("Cache-Control", "no-store")
+    return c.json({
+      ...(await androidRelease(deps.storage)),
+      notices: Boolean(deps.firebaseEnabled),
+    })
+  })
+
+  const statusLimit = createRateLimit({ max: 60, windowMs: 60000 })
+  app.post("/api/courier/delivery-status", async (c) => {
+    if (!statusLimit.hit(clientIp(c.req.raw.headers)))
       return c.json(
-        errorBody(c, "TOO_MANY", "Demasiados intentos seguidos. Prueba en un minuto."),
+        errorBody(c, "RATE_LIMIT", "Espera un momento antes de volver a consultar."),
         429,
       )
-    }
-    return c.json({ invitation: await courierInvitationView(deps.appDb, c.req.param("code")) })
+    const { key } = await bodyOf(c, zod.object({ key: zod.string().regex(/^[a-f0-9]{64}$/) }))
+    c.header("Cache-Control", "no-store")
+    const status = await deliveryStatus(deps.ownerDb, deps.storage, key)
+    return status
+      ? c.json(status)
+      : c.json(errorBody(c, "NOT_FOUND", "Este enlace ya no tiene una entrega en camino."), 404)
+  })
+  app.post("/api/courier/location", async (c) => {
+    const key = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(c.req.header("Authorization") ?? "")?.[1]
+    if (!key) return c.json(errorBody(c, "TRIP_ENDED", "Este viaje ya terminó."), 403)
+    const point = await bodyOf(c, locationInput)
+    if (point.version < (await androidRelease(deps.storage)).minimum)
+      return c.json(
+        errorBody(c, "UPDATE_REQUIRED", "Actualiza Reparto para volver a compartir."),
+        403,
+      )
+    await recordLocation(deps.ownerDb, key, point)
+    return c.body(null, 204)
   })
 
   // Todo lo de /api pide el token de la cuenta y una copia activa.
@@ -1030,6 +1067,50 @@ export function createApp(deps: AppDeps) {
 
   // gestorIA Reparto (ADR 0247): lo del repartidor, con todas sus tiendas. Cada tienda por
   // separado, en su modo (la base le da solo lo suyo); lo que marca es la operación de Despachos.
+  app.get("/api/courier/trip/status", async (c) => {
+    c.header("Cache-Control", "no-store")
+    return c.json(
+      await tripState(
+        deps.ownerDb,
+        c.get("person").userId,
+        zod.uuid().parse(c.req.query("device")),
+      ),
+    )
+  })
+  app.post("/api/courier/trip", async (c) => {
+    const input = await bodyOf(c, tripInput)
+    // Los tres entregan un token: una versión antigua no lo recibe.
+    if (["start", "resume", "refresh"].includes(input.action)) {
+      if (input.version < (await androidRelease(deps.storage)).minimum)
+        return c.json(
+          errorBody(c, "UPDATE_REQUIRED", "Actualiza la app para compartir tu ubicación."),
+          409,
+        )
+    }
+    c.header("Cache-Control", "no-store")
+    return c.json(await changeTrip(deps.ownerDb, c.get("person").userId, input))
+  })
+  // Las altas tienen tope por cuenta; darse de baja, nunca.
+  const nativeDeviceTries = createRateLimit({
+    max: NATIVE_DEVICE_TRIES,
+    windowMs: NATIVE_DEVICE_WINDOW_MS,
+  })
+  app.post("/api/courier/native-device", async (c) => {
+    if (!deps.firebaseEnabled) return c.json({ active: false })
+    if (!nativeDeviceTries.hit(c.get("person").userId))
+      return c.json(
+        errorBody(c, "RATE_LIMIT", "Espera unos minutos antes de volver a activar los avisos."),
+        429,
+      )
+    const { token } = await bodyOf(c, nativeDeviceInput)
+    const device = await nativeDevice(deps.ownerDb, c.get("person"), token, false)
+    return c.json({ active: Boolean(device), device })
+  })
+  app.delete("/api/courier/native-device", async (c) => {
+    const { token } = await bodyOf(c, nativeDeviceInput)
+    await nativeDevice(deps.appDb, c.get("person"), token, true)
+    return c.json({ active: false })
+  })
   app.get("/api/courier/me", async (c) => c.json(await courierMe(deps.appDb, c.get("person"))))
   app.get("/api/courier/today", async (c) =>
     c.json(await courierToday(deps.appDb, c.get("person"))),
@@ -1079,9 +1160,11 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, deviceInput)
     return c.json(await removeDevice(deps.appDb, c.get("person"), input))
   })
-  app.post("/api/courier/invitations/:code/accept", async (c) =>
-    c.json(await acceptCourierInvitation(deps.appDb, c.get("person"), c.req.param("code"))),
-  )
+  // «Mi QR»: el código que la tienda escanea para agregarlo, en persona.
+  app.post("/api/courier/pairing", async (c) => {
+    c.header("Cache-Control", "no-store")
+    return c.json(await createPairing(deps.appDb, c.get("person")))
+  })
   app.post("/api/courier/stores/:storeId/leave", async (c) =>
     c.json(await leaveStore(deps.appDb, deps.ownerDb, c.get("person"), c.req.param("storeId"))),
   )
@@ -1335,13 +1418,19 @@ export function createApp(deps: AppDeps) {
     const { id, courierId } = c.req.param()
     return c.json(await removeCourier(deps.appDb, c.get("person"), id, courierId))
   })
-  // «Invitar a gestorIA Reparto» (tablero 23): el link de un solo uso, que se ve solo ahora.
-  app.post("/api/stores/:id/couriers/:courierId/invitation", async (c) => {
-    const { id, courierId } = c.req.param()
+  // «Agregar repartidor», en persona: la tienda escanea o escribe el código de «Mi QR», ve quién es
+  // y lo agrega. Los dos son `team.manage` y cuentan para el tope de intentos.
+  app.post("/api/stores/:id/couriers/pairing/preview", async (c) => {
+    const input = await bodyOf(c, pairingPreviewInput)
+    c.header("Cache-Control", "no-store")
     return c.json(
-      await inviteCourier(deps.appDb, c.get("person"), id, courierId, deps.repartoURL ?? null),
-      201,
+      await previewPairing(deps.appDb, deps.storage, c.get("person"), c.req.param("id"), input),
     )
+  })
+  app.post("/api/stores/:id/couriers/pairing", async (c) => {
+    const input = await bodyOf(c, pairingAddInput)
+    const courier = await addPairedCourier(deps.appDb, c.get("person"), c.req.param("id"), input)
+    return c.json({ courier }, 201)
   })
   app.get("/api/stores/:id/couriers/:courierId/photo", async (c) => {
     const { id, courierId } = c.req.param()
@@ -1352,11 +1441,6 @@ export function createApp(deps: AppDeps) {
       "content-security-policy": "default-src 'none'; sandbox",
       "cache-control": "private, no-cache",
     })
-  })
-  app.post("/api/stores/:id/couriers/:courierId/invitation/sent", async (c) => {
-    const { id, courierId } = c.req.param()
-    await courierInvitationShared(deps.appDb, c.get("person"), id, courierId)
-    return c.body(null, 204)
   })
 
   app.patch("/api/stores/:id/team/:userId", async (c) => {
@@ -2207,6 +2291,10 @@ export function createApp(deps: AppDeps) {
   // Lo vacío no cuenta.
   const boardParams = (c: Context) =>
     Object.fromEntries(Object.entries(c.req.query()).filter(([, value]) => value !== ""))
+  app.get("/api/stores/:id/dispatch/couriers-live", async (c) => {
+    c.header("Cache-Control", "no-store")
+    return c.json(await liveCouriers(deps.appDb, c.get("person"), c.req.param("id")))
+  })
   app.get("/api/stores/:id/dispatch", async (c) => {
     const parsed = boardQuery.safeParse(boardParams(c))
     if (!parsed.success) throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")

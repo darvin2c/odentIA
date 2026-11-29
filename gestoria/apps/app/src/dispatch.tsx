@@ -50,7 +50,7 @@ import {
   UserRound,
   X,
 } from "lucide-react"
-import { type ReactNode, useId, useMemo, useState } from "react"
+import { lazy, Suspense, type ReactNode, useId, useMemo, useState } from "react"
 import { ReceiveCashDrawer } from "./cash"
 import { api } from "./lib/api"
 import type { CashBox } from "./lib/cash"
@@ -149,6 +149,8 @@ function useBoard(
   })
 }
 
+const CouriersLive = lazy(() => import("./couriers-live"))
+
 export function DispatchPage() {
   const { store } = useStoreContext()
   const navigate = useNavigate()
@@ -170,7 +172,8 @@ export function DispatchPage() {
   const filtered = Object.keys(filters).length > 0
   const monday = mondayOf(day)
   // La semana se pide por su lunes: es la misma que piden sus paneles.
-  const board = useBoard(view === "week" ? monday : day, view, filters, true)
+  const live = search.view === "street"
+  const board = useBoard(view === "week" ? monday : day, view, filters, true, !live)
   const data = board.data
   const today = data?.today ?? localToday
   const openOrder = typeof raw.pedido === "string" ? raw.pedido : null
@@ -287,148 +290,161 @@ export function DispatchPage() {
               : []),
           ]}
         />
-        <FilterBar
-          filters={filterDefs}
-          sortOptions={[]}
-          searchLabel="Buscar en despachos"
-          searchPlaceholder="Nombre o número"
-          searchPending={board.isFetching && !board.isPending}
-          resetKeys={[...FILTER_KEYS]}
-        />
-        {/* La semana: deslizar, las flechas, «Hoy» o tocar un día. Queda arriba al bajar. */}
-        <div className="sticky top-0 z-20 -mx-4 flex flex-col gap-2 bg-canvas/95 px-4 pt-1 pb-2 backdrop-blur sm:-mx-6 sm:px-6">
-          <div className="flex items-center gap-1">
-            <ScheduleStepArrow
-              direction={-1}
-              label="Semana anterior"
-              onStep={() => goDay(addDays(day, -7))}
-            />
-            <span
-              className="min-w-0 flex-1 truncate text-center text-sm font-semibold"
-              aria-live="polite"
-            >
-              {weekRange(monday)}
-            </span>
-            <ScheduleStepArrow
-              direction={1}
-              label="Semana siguiente"
-              onStep={() => goDay(addDays(day, 7))}
-            />
-            <Button
-              variant="outline"
-              className="ml-1 h-11 rounded-full px-4"
-              aria-label="Volver a hoy"
-              disabled={day === today}
-              onClick={() => goDay(today)}
-            >
-              Hoy
-            </Button>
-            {wide ? (
-              <Tabs
-                value={view}
-                onValueChange={(v) => setSearch({ view: v === "day" ? "day" : undefined })}
-                className="ml-3"
-              >
-                <TabsList aria-label="Qué ver" className="group-data-horizontal/tabs:h-14">
-                  <TabsTrigger value="week">La semana</TabsTrigger>
-                  <TabsTrigger value="day">El día</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            ) : null}
-          </div>
-          {view === "day" ? (
-            <ScheduleSnapPager
-              aria-label="Semanas: desliza a la izquierda para la siguiente"
-              position={monday}
-              onStep={(dir) => goDay(addDays(day, 7 * dir))}
-              // `relative`: lo que el lector lee y no se ve (`sr-only`) se queda en su panel; si no, el de
-              // los días de al lado ensancha la página.
-              paneClassName="relative px-0.5"
-              renderPane={(offset) => (
-                <ScheduleDayStrip
-                  dates={weekOf(addDays(monday, 7 * offset))}
-                  value={day}
-                  today={today}
-                  onChange={goDay}
-                  load={(date) => loadOf(data, date)}
-                  loadDisplay="count"
-                  noun={["entrega", "entregas"]}
-                />
-              )}
-            />
-          ) : null}
-        </div>
-
-        {board.isError ? (
-          <ErrorState error={board.error} onRetry={() => void board.refetch()} />
-        ) : null}
-        {board.isPending ? <LoadingState message="Cargando las entregas…" /> : null}
-
-        {data && view === "week" ? (
-          <WeekView
-            monday={monday}
-            filters={filters}
-            center={data}
-            strip={strip}
-            onDay={(d) => setSearch({ day: d === today ? undefined : d, view: "day" })}
-            onStep={(dir) => goDay(addDays(day, 7 * dir))}
-          />
-        ) : null}
-        {data && view === "day" ? (
+        <Tabs value={live ? "street" : view} onValueChange={(v) => setSearch({ view: v })}>
+          <TabsList aria-label="Qué ver" className="group-data-horizontal/tabs:h-14">
+            {wide && (
+              <TabsTrigger className="min-h-11" value="week">
+                La semana
+              </TabsTrigger>
+            )}
+            <TabsTrigger className="min-h-11" value="day">
+              El día
+            </TabsTrigger>
+            <TabsTrigger className="min-h-11" value="street">
+              En la calle
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {live ? (
+          <Suspense fallback={<LoadingState message="Abriendo el mapa" />}>
+            <CouriersLive key={store.id} storeId={store.id} timeZone={store.timeZone} />
+          </Suspense>
+        ) : (
           <>
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="flex min-w-0 flex-col" aria-live="polite">
-                <h2 className="text-lg font-semibold">{dayTitle(day, today)}</h2>
-                <p className="text-sm text-muted-foreground">{summaryOf(data.deliveries)}</p>
-              </div>
-              <Tabs
-                value={order}
-                onValueChange={(v) => setSearch({ sort: v === "courier" ? "courier" : undefined })}
-                className="w-full sm:w-auto"
-              >
-                <TabsList
-                  aria-label="Ordenar el día"
-                  className="w-full group-data-horizontal/tabs:h-14 sm:w-auto"
-                >
-                  <TabsTrigger value="slot">Por franja</TabsTrigger>
-                  <TabsTrigger value="courier">Por repartidor</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </div>
-            <FilterStrip filter={strip} />
-            <ScheduleSnapPager
-              aria-label="Días: desliza a la izquierda para el día siguiente"
-              position={day}
-              onStep={(dir) => goDay(addDays(day, dir))}
-              className="-mx-4 items-start sm:-mx-6"
-              paneClassName="relative px-4 sm:px-6"
-              renderPane={(offset) => (
-                <DayPane
-                  day={addDays(day, offset)}
-                  filters={filters}
-                  filtered={filtered}
-                  center={offset === 0 ? data : undefined}
-                  order={order}
-                  narrow={!wide || beside}
-                  openOrder={openOrder}
-                  onClear={() =>
-                    setSearch(Object.fromEntries(FILTER_KEYS.map((key) => [key, undefined])))
-                  }
-                />
-              )}
+            <FilterBar
+              filters={filterDefs}
+              sortOptions={[]}
+              searchLabel="Buscar en despachos"
+              searchPlaceholder="Nombre o número"
+              searchPending={board.isFetching && !board.isPending}
+              resetKeys={[...FILTER_KEYS]}
             />
-          </>
-        ) : null}
+            {/* La semana: deslizar, las flechas, «Hoy» o tocar un día. Queda arriba al bajar. */}
+            <div className="sticky top-0 z-20 -mx-4 flex flex-col gap-2 bg-canvas/95 px-4 pt-1 pb-2 backdrop-blur sm:-mx-6 sm:px-6">
+              <div className="flex items-center gap-1">
+                <ScheduleStepArrow
+                  direction={-1}
+                  label="Semana anterior"
+                  onStep={() => goDay(addDays(day, -7))}
+                />
+                <span
+                  className="min-w-0 flex-1 truncate text-center text-sm font-semibold"
+                  aria-live="polite"
+                >
+                  {weekRange(monday)}
+                </span>
+                <ScheduleStepArrow
+                  direction={1}
+                  label="Semana siguiente"
+                  onStep={() => goDay(addDays(day, 7))}
+                />
+                <Button
+                  variant="outline"
+                  className="ml-1 h-11 rounded-full px-4"
+                  aria-label="Volver a hoy"
+                  disabled={day === today}
+                  onClick={() => goDay(today)}
+                >
+                  Hoy
+                </Button>
+              </div>
+              {view === "day" ? (
+                <ScheduleSnapPager
+                  aria-label="Semanas: desliza a la izquierda para la siguiente"
+                  position={monday}
+                  onStep={(dir) => goDay(addDays(day, 7 * dir))}
+                  // `relative`: lo que el lector lee y no se ve (`sr-only`) se queda en su panel; si no, el de
+                  // los días de al lado ensancha la página.
+                  paneClassName="relative px-0.5"
+                  renderPane={(offset) => (
+                    <ScheduleDayStrip
+                      dates={weekOf(addDays(monday, 7 * offset))}
+                      value={day}
+                      today={today}
+                      onChange={goDay}
+                      load={(date) => loadOf(data, date)}
+                      loadDisplay="count"
+                      noun={["entrega", "entregas"]}
+                    />
+                  )}
+                />
+              ) : null}
+            </div>
 
-        {day !== today ? (
-          <Button
-            className="fixed bottom-5 left-1/2 z-30 h-12 -translate-x-1/2 rounded-full px-6 shadow-lg lg:hidden"
-            onClick={() => goDay(today)}
-          >
-            <CalendarCheck aria-hidden />
-            Volver a hoy
-          </Button>
-        ) : null}
+            {board.isError ? (
+              <ErrorState error={board.error} onRetry={() => void board.refetch()} />
+            ) : null}
+            {board.isPending ? <LoadingState message="Cargando las entregas…" /> : null}
+
+            {data && view === "week" ? (
+              <WeekView
+                monday={monday}
+                filters={filters}
+                center={data}
+                strip={strip}
+                onDay={(d) => setSearch({ day: d === today ? undefined : d, view: "day" })}
+                onStep={(dir) => goDay(addDays(day, 7 * dir))}
+              />
+            ) : null}
+            {data && view === "day" ? (
+              <>
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="flex min-w-0 flex-col" aria-live="polite">
+                    <h2 className="text-lg font-semibold">{dayTitle(day, today)}</h2>
+                    <p className="text-sm text-muted-foreground">{summaryOf(data.deliveries)}</p>
+                  </div>
+                  <Tabs
+                    value={order}
+                    onValueChange={(v) =>
+                      setSearch({ sort: v === "courier" ? "courier" : undefined })
+                    }
+                    className="w-full sm:w-auto"
+                  >
+                    <TabsList
+                      aria-label="Ordenar el día"
+                      className="w-full group-data-horizontal/tabs:h-14 sm:w-auto"
+                    >
+                      <TabsTrigger value="slot">Por franja</TabsTrigger>
+                      <TabsTrigger value="courier">Por repartidor</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                </div>
+                <FilterStrip filter={strip} />
+                <ScheduleSnapPager
+                  aria-label="Días: desliza a la izquierda para el día siguiente"
+                  position={day}
+                  onStep={(dir) => goDay(addDays(day, dir))}
+                  className="-mx-4 items-start sm:-mx-6"
+                  paneClassName="relative px-4 sm:px-6"
+                  renderPane={(offset) => (
+                    <DayPane
+                      day={addDays(day, offset)}
+                      filters={filters}
+                      filtered={filtered}
+                      center={offset === 0 ? data : undefined}
+                      order={order}
+                      narrow={!wide || beside}
+                      openOrder={openOrder}
+                      onClear={() =>
+                        setSearch(Object.fromEntries(FILTER_KEYS.map((key) => [key, undefined])))
+                      }
+                    />
+                  )}
+                />
+              </>
+            ) : null}
+
+            {day !== today ? (
+              <Button
+                className="fixed bottom-5 left-1/2 z-30 h-12 -translate-x-1/2 rounded-full px-6 shadow-lg lg:hidden"
+                onClick={() => goDay(today)}
+              >
+                <CalendarCheck aria-hidden />
+                Volver a hoy
+              </Button>
+            ) : null}
+          </>
+        )}
       </div>
     </ScheduleDropProvider>
   )

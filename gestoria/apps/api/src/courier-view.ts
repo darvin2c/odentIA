@@ -1,7 +1,7 @@
 /**
- * Lo que la API le da a gestorIA Reparto (`apps/reparto`), sin nada del servidor: la app lo importa
- * tal cual (como la web importa `precio-aviso.ts`). La app no calcula cobros, pasos ni reglas: los
- * recibe hechos de aquí (ADR 0247).
+ * Lo que la API le da a gestorIA Reparto (`apps/reparto-android`), sin nada del servidor: la app lo
+ * importa tal cual (como la web importa `price-alert.ts`). La app no calcula cobros, pasos ni reglas:
+ * los recibe hechos de aquí (ADR 0247).
  */
 
 /** El paso que ve todo gestorIA (`order-steps.ts`): el mismo nombre en Pedidos, Despachos y la app. */
@@ -232,14 +232,21 @@ export interface CourierToday {
   days: CourierDay[]
 }
 
-/** La invitación, como la ve quien abre el link (sin entrar todavía). */
-export interface CourierInvitationView {
-  storeName: string
-  color: string | null
-  /** Cómo lo llama la tienda. */
-  courierName: string
-  state: "abierta" | "usada" | "vencida" | "anulada"
+/** «Mi QR»: lo que la app del repartidor muestra para que la tienda lo agregue. */
+export interface CourierPairingCode {
+  code: string
   expiresAt: string
+}
+
+/** Quién es, como lo ve la tienda antes de agregarlo. */
+export interface CourierPairingPreview {
+  name: string
+  /** La foto de su perfil (como `data:`) o la de su cuenta; null si no tiene. */
+  photo: string | null
+  /** Su moto con placa, como la puso. */
+  vehicle: string | null
+  /** Ya repartió para esta tienda con esta cuenta: vuelve el mismo. */
+  previous: { name: string } | null
 }
 
 /** Lo que pasa al marcar: hecho ahora, o ya estaba hecho con esa misma clave. */
@@ -256,12 +263,6 @@ export function dayTitle(day: string): string {
     timeZone: "UTC",
   }).format(new Date(`${day}T12:00:00Z`))
   return `Hoy · ${words}`
-}
-
-/** El mensaje de WhatsApp con el que la tienda invita a repartir (tablero 23). */
-export function invitationText(courierName: string, storeName: string, link: string): string {
-  const first = courierName.trim().split(/\s+/)[0] ?? courierName
-  return `Hola ${first}, ${storeName} te invita a repartir con gestorIA. Entra aquí: ${link}`
 }
 
 /** «Rocío P.»: el nombre y la inicial del apellido. */

@@ -909,6 +909,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Dónde veo qué sale cada día y quién lo lleva?",
         a: [
           "En Despachos: arriba la semana, con cuántas entregas tiene cada día. Desliza de lado, usa las flechas o «Hoy», o toca el día. Cada día va «Por franja», para empacar, o «Por repartidor», para entregar y cerrar; en la computadora también ves «La semana» entera.",
+          "En «En la calle» ves el último punto que el repartidor compartió mientras llevaba pedidos de tu tienda. La lista indica si pausó, perdió señal o no comparte. Puede entregar en cualquiera de esos casos.",
           "Cada entrega dice su etapa, con el mismo nombre que en Pedidos, y aparte su cobro. Hoy trae también lo atrasado y lo que no tiene día; lo que espera su pago sale en su día, para verlo venir.",
         ],
         needs: "deliveries",
@@ -1592,7 +1593,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo me entero de un pago o de una entrega aunque gestorIA esté cerrada?",
         a: [
           "Instala gestorIA en tu celular y activa los avisos: en Inicio, la tarjeta «Recibe los avisos en este celular» te guía, o en Configuración, en Avisos al celular, «Activar en este celular». No cuesta nada. En iPhone, primero agrégala a la pantalla de inicio desde Safari y ábrela desde ese ícono.",
-          "Te llega lo que tu rol puede resolver: los pagos por confirmar, los chats que esperan a una persona, lo que Sofi no supo de un producto, lo que no se entregó, cuando un repartidor acepta tu invitación (si gestionas el equipo) y, si lo eliges, los pedidos que armó Sofi; a quien ve Reportes, también lo de dinero. Cada aviso abre lo que toca resolver, y el siguiente del mismo tipo reemplaza al anterior.",
+          "Te llega lo que tu rol puede resolver: los pagos por confirmar, los chats que esperan a una persona, lo que Sofi no supo de un producto, lo que no se entregó, cuando otra persona del equipo agrega a un repartidor (si gestionas el equipo) y, si lo eliges, los pedidos que armó Sofi; a quien ve Reportes, también lo de dinero. Cada aviso abre lo que toca resolver, y el siguiente del mismo tipo reemplaza al anterior.",
           "En Avisos al celular eliges qué te llega, y vale en todos tus celulares. «Apagar en este celular» los apaga solo en ese celular; al cerrar sesión también se apagan en él.",
         ],
         needs: "notices.receive",
@@ -1613,7 +1614,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "repartidores",
         q: "¿Cómo sumo a un repartidor y anoto lo que le pago?",
         a: [
-          "En Configuración, en Equipo y repartidores, «Agregar repartidor»: su nombre, su celular, «Le pagas por entrega» y qué pasa «Si la clienta no estaba». Desde ese momento lo eliges al despachar, en Despachos, y le mandas por WhatsApp, desde tu celular, el link de su app, gestorIA Reparto.",
+          "Con su app, gestorIA Reparto, y en persona: en Configuración, en Equipo y repartidores, «Agregar repartidor» y escanea su QR. Si no usa la app, ahí mismo «Anotar sin app»: su nombre, su celular, «Le pagas por entrega» y qué pasa «Si la clienta no estaba». Desde ese momento lo eliges al despachar, en Despachos. Para anotar o cambiar el pago de quien agregaste con su QR, tócalo en la lista.",
           "Si quieres, su «Cupo por franja»: cuántas entregas lleva como mucho en una franja. Despachos avisa cuando la franja se llena y gestorIA no le asigna sola una más; tú sí puedes, si hace falta.",
           "Lo que le pagas por entrega es para que sepas cuánto le debes: gestorIA no le paga ni lo descuenta de nada. Quien es de tu equipo y ya llevó un pedido también aparece, con su pago si se lo anotas.",
           "Para que deje de repartir, tócalo en la lista y «Sacar»: lo que tenía asignado y todavía no salió queda sin repartidor en Despachos; lo que llevó y cobró sigue con su nombre.",
@@ -1623,11 +1624,31 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
       },
       {
         id: "reparto",
-        q: "¿Cómo invito a un repartidor a gestorIA Reparto y qué ve en su app?",
+        q: "¿Cómo agrego a un repartidor con gestorIA Reparto y qué ve en su app?",
         a: [
-          "En Configuración, en Equipo y repartidores: al sumarlo con «Agregar repartidor», o después con «Invitar a gestorIA Reparto» en su fila. Se arma su link, que sirve una vez, es de tu tienda y vence en 7 días, y «Enviar por WhatsApp» abre el WhatsApp de tu celular con el mensaje. Lo envías tú: gestorIA no sabe si le llegó. Hacer otro link anula el anterior.",
-          "Él abre el link, entra con su cuenta (la misma de todas las apps, o la crea ahí) y acepta. En la lista ves que usa gestorIA Reparto, con su foto y su moto. Si lo abrió otra persona, no ve nada hasta que le asignes algo: tócalo y «Sacar».",
+          "Con él delante: en su app toca «Mostrar mi QR». Tú, en Configuración, en Equipo y repartidores, «Agregar repartidor» y «Escanear con la cámara»; sin cámara, escribe el código que sale debajo de su QR. «Ver quién es» muestra su nombre y su foto, y «Agregar» lo suma: él no tiene que aceptar nada. El código vence en pocos minutos y sirve una vez; tras muchos intentos seguidos hay que esperar unos minutos. No se invita por correo, link ni WhatsApp.",
+          "Si ya lo tenías anotado sin app, usa «Escanear su QR» en su fila, o elígelo en «¿Ya lo tenías anotado?»: queda con su pago y sus entregas. Le llega el aviso de que lo agregaste, si tiene los avisos activos, y puede salir de tu tienda desde su app. Si lo sacas, deja de ver lo de tu tienda al instante.",
           "En su app ve solo lo que le asignas, de hoy y de mañana, y cada tienda por separado: ninguna sabe para qué otras reparte. Marca cuando sale, cobra en la puerta (con el link de la clienta, en efectivo, con el POS y la foto del voucher, o con un Yape o Plin al número de tu tienda, que confirmas en «Te toca» mientras él espera en la puerta) y entrega: sin pago confirmado no puede entregar. Es lo mismo que marcar en Despachos, a su nombre.",
+        ],
+        needs: "team.manage",
+        screen: "equipo",
+      },
+      {
+        id: "reparto-descarga",
+        q: "¿Dónde descarga el repartidor la app gestorIA Reparto?",
+        a: [
+          "La app es para celulares Android. Se descarga en gestoria24.com/android, sin cuenta; mientras no haya una versión publicada, la página dice que la descarga aún no está disponible.",
+          "En su celular abre el archivo descargado, permite la instalación cuando Android lo pregunte y entra con su correo y contraseña. Para iPhone, por ahora, no hay app.",
+        ],
+        needs: "team.manage",
+        screen: "equipo",
+      },
+      {
+        id: "reparto-seguimiento",
+        q: "¿Qué ve la clienta mientras su pedido va en camino con mi repartidor?",
+        a: [
+          "Al salir un pedido con repartidor, el aviso a la clienta lleva un link a su entrega: el logo y el color de tu tienda, el primer nombre de quien reparte y, si está a menos de un kilómetro, que está cerca. No hay mapa ni ve dónde está. Un envío por agencia no lleva este link.",
+          "Que está cerca sale solo si el repartidor comparte su ubicación y la dirección del pedido trae el punto del mapa. Al terminar esa entrega, el link dice que ya no tiene una entrega en camino.",
         ],
         needs: "team.manage",
         screen: "equipo",
@@ -1636,8 +1657,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reparto-avisos",
         q: "¿Cómo prendo o apago los avisos?",
         a: [
-          "El repartidor, en gestorIA Reparto: tu perfil (el ícono de su cara en su lista), la sección Avisos en este celular y su interruptor. La primera vez el celular pregunta si permite los avisos: dice que sí. Con ese mismo interruptor los apaga, y al salir de su cuenta también se apagan en ese celular. En iPhone, primero agrega la app a la pantalla de inicio.",
-          "Le avisa cuando le asignas entregas (el aviso dice cuántas y para qué día, y junta las de un mismo día en uno solo), le cambias una o se la quitas. A ti, en tu celular, te avisa con su nombre cuando acepta tu invitación: lo prendes o apagas en Configuración, en Avisos al celular, en Repartidores que se unen. Si algún aviso no sale, la entrega queda igual en su lista.",
+          "El repartidor, en gestorIA Reparto: tu perfil (el ícono de su cara en su lista), la sección Avisos en este celular y su interruptor. La primera vez el celular pregunta si permite los avisos: dice que sí. Con ese mismo interruptor los apaga, y al salir de su cuenta también se apagan en ese celular.",
+          "Le avisa cuando le asignas entregas (el aviso dice cuántas y para qué día, y junta las de un mismo día en uno solo), le cambias una o se la quitas. A ti, en tu celular, te avisa con su nombre cuando otra persona del equipo lo agrega: lo prendes o apagas en Configuración, en Avisos al celular, en Repartidores que se unen. Si algún aviso no sale, la entrega queda igual en su lista.",
         ],
         needs: "team.manage",
         screen: "equipo",

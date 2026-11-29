@@ -1,0 +1,197 @@
+name: APK de prueba de Reparto
+
+on:
+  workflow_dispatch:
+    inputs:
+      prepare_signed:
+        description: "Preparar el APK firmado con autorización del dueño"
+        type: boolean
+        default: false
+      for_phone_test:
+        description: "Conectar el APK al entorno de ensayo para probar en un celular"
+        type: boolean
+        default: true
+      version_code:
+        description: "Número de versión mayor que el último publicado"
+        type: string
+  pull_request:
+    paths:
+      - "gestoria/apps/reparto-android/**"
+      - "gestoria/e2e/android/**"
+      - "gestoria/e2e/server.ts"
+      - "gestoria/apps/api/src/app.ts"
+      - "gestoria/apps/api/src/courier-*.ts"
+      - "gestoria/apps/api/src/orders.ts"
+      - "gestoria/apps/app/src/courier-pairing.tsx"
+      - "gestoria/packages/db/drizzle/*.sql"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/courier-android.yml"
+permissions:
+  contents: read
+concurrency:
+  group: courier-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CI: "1"
+      EXPO_PUBLIC_PREVIEW: "1"
+      EXPO_PUBLIC_PREVIEW_ACCOUNT: http://127.0.0.1:4711
+      EXPO_PUBLIC_PREVIEW_API: http://127.0.0.1:4710
+    defaults:
+      run:
+        working-directory: gestoria/apps/reparto-android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Instalar paquetes y generar el proyecto Android
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts=false
+          pnpm exec expo prebuild --platform android --no-install
+          python ../../../gestoria/e2e/android/loopback.py android/app/src/main
+      - name: Firmar la prueba con una llave temporal del corredor
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/preview.jks" -alias androiddebugkey \
+            -storepass android -keypass android -keyalg RSA -keysize 2048 \
+            -validity 365 -dname "CN=Reparto de prueba"
+          cp "$RUNNER_TEMP/preview.jks" android/app/debug.keystore
+      - name: Compilar el APK con las pantallas nativas y JavaScript incluido
+        working-directory: gestoria/apps/reparto-android/android
+        env:
+          NODE_ENV: production
+        run: bash gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --max-workers=2
+      - name: Comprobar firma, versión y contenido del APK
+        id: verify
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose "$apk"
+          version="$(node -p "require('./package.json').version")-test.$GITHUB_RUN_NUMBER.${GITHUB_SHA:0:8}"
+          package_info=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
+          [[ "$package_info" == *"name='com.gestoria24.reparto.preview'"* ]]
+          [[ "$package_info" == *"versionName='$version'"* ]]
+          [[ "$package_info" == *"versionCode='$GITHUB_RUN_NUMBER'"* ]]
+          unzip -tq "$apk" assets/index.android.bundle
+          file="gestoria-reparto-$version.apk"
+          cp "$apk" "$RUNNER_TEMP/$file"
+          echo "file=$RUNNER_TEMP/$file" >> "$GITHUB_OUTPUT"
+          echo "filename=$file" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          (cd "$RUNNER_TEMP" && sha256sum "$file") >> "$GITHUB_STEP_SUMMARY"
+      - name: Levantar el servidor y la base de ensayo del recorrido
+        working-directory: gestoria/e2e
+        run: |
+          E2E_ANDROID_TRACE=1 node --import tsx server.ts > "$RUNNER_TEMP/reparto-server.log" 2>&1 &
+          for attempt in {1..150}; do
+            if curl -fsS http://127.0.0.1:4710/health >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          tail -80 "$RUNNER_TEMP/reparto-server.log"
+          exit 1
+      - name: Habilitar aceleración del emulador
+        run: sudo chmod a+rw /dev/kvm
+      - name: Recorrer la entrega en Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          script: python gestoria/e2e/android/journey.py gestoria/apps/reparto-android/android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Mostrar el estado de las peticiones de ubicación si falla el emulador
+        if: failure()
+        run: grep -F "Android de ensayo" "$RUNNER_TEMP/reparto-server.log" | tail -40 || true
+      - name: Guardar la pantalla de ensayo para verificar la lectura del QR
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-test-qr
+          path: android-test-qr.png
+          retention-days: 2
+          if-no-files-found: ignore
+
+  distribution:
+    if: github.event_name == 'workflow_dispatch' && inputs.prepare_signed && github.ref == 'refs/heads/main'
+    needs: apk
+    environment: android-distribution
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: gestoria/apps/reparto-android
+    env:
+      ANDROID_VERSION_CODE: ${{ inputs.version_code }}
+      EXPO_PUBLIC_PREVIEW: ${{ inputs.for_phone_test && '1' || '0' }}
+      EXPO_PUBLIC_PREVIEW_ACCOUNT: ${{ vars.ANDROID_TEST_ACCOUNT_ORIGIN }}
+      EXPO_PUBLIC_PREVIEW_API: ${{ vars.ANDROID_TEST_API_ORIGIN }}
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Preparar la compilación autorizada
+        run: |
+          [[ "$ANDROID_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]
+          pnpm install --frozen-lockfile --prod=false
+      - name: Compilar para celulares
+        env:
+          FIREBASE_RELEASE_CONFIG: ${{ secrets.ANDROID_GOOGLE_SERVICES_BASE64 }}
+          FIREBASE_TEST_CONFIG: ${{ secrets.ANDROID_TEST_GOOGLE_SERVICES_BASE64 }}
+        run: |
+          FIREBASE_CONFIG="$FIREBASE_RELEASE_CONFIG"
+          if [[ "$EXPO_PUBLIC_PREVIEW" == "1" ]]; then FIREBASE_CONFIG="$FIREBASE_TEST_CONFIG"; fi
+          if [[ -n "$FIREBASE_CONFIG" ]]; then
+            export GOOGLE_SERVICES_JSON="$RUNNER_TEMP/google-services.json"
+            printf '%s' "$FIREBASE_CONFIG" | base64 --decode > "$GOOGLE_SERVICES_JSON"
+          fi
+          pnpm exec expo prebuild --platform android --no-install
+          cd android
+          bash gradlew :app:assembleRelease --no-daemon --max-workers=2
+      - name: Firmar con la llave del dueño y comprobar el certificado
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+          CERT_DIGEST: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -eu
+          umask 077
+          key="$RUNNER_TEMP/reparto.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          file="$RUNNER_TEMP/reparto-$ANDROID_VERSION_CODE.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$file" android/app/build/outputs/apk/release/app-release.apk
+          "$tools/apksigner" verify --print-certs "$file" | grep -Fxi "Signer #1 certificate SHA-256 digest: $CERT_DIGEST"
+          (cd "$RUNNER_TEMP" && sha256sum "reparto-$ANDROID_VERSION_CODE.apk") >> "$GITHUB_STEP_SUMMARY"
+      - name: Guardar el APK autorizado para que el dueño lo pruebe
+        uses: actions/upload-artifact@v7
+        with:
+          name: reparto-${{ inputs.version_code }}.apk
+          path: ${{ runner.temp }}/reparto-${{ inputs.version_code }}.apk
+          archive: false
+          retention-days: 3
+          if-no-files-found: error

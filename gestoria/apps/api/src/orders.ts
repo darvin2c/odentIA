@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import {
   accountCopy,
   argosBrief,
@@ -28,13 +28,27 @@ import {
   saleOrderLine,
   saleOrderReturn,
   store,
+  storeCourier,
   storeDeliveryMethod,
   storeEvent,
   storePaymentLink,
   storePaymentMethod,
   whatsappSend,
 } from "@gestoria/db"
-import { and, asc, count, eq, gte, inArray, isNull, lte, ne, type SQL, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { agentName, isAgent, SOFI_ACTOR } from "./agent.js"
@@ -50,6 +64,7 @@ import {
   waiveChargeIn,
 } from "./charges.js"
 import { holidaysIn } from "./courier-availability.js"
+import { NOT_SHIPPED, unassignCourierIn } from "./courier-unassign.js"
 import {
   checkSlotIn,
   courierChoice,
@@ -61,6 +76,7 @@ import {
 } from "./couriers.js"
 import { conversationCustomerIn, customerForOrderIn, shownCustomerId } from "./customers.js"
 import { dayWords, deliveryPriceOf, freeFromOf } from "./delivery.js"
+import { trackingURL } from "./delivery-status.js"
 import { type Storage, sha256Of, storedBytes } from "./files.js"
 import { orderToDoIn, type ToDoItem, toDoIn } from "./home.js"
 import { paymentReceiptKey } from "./keys.js"
@@ -207,8 +223,8 @@ export async function paidWithoutStockIn(tx: Db, storeId: string) {
 const OPEN: OrderState[] = ["to_pay", "to_confirm", "to_ship", "on_the_way"]
 /** Lo que sale: «Para entregar hoy» es lo de estos estados con su día hasta hoy. */
 export const TO_DELIVER: OrderState[] = ["to_ship", "on_the_way"]
-/** Lo que se cambia o se pasa a otro día: lo que todavía no salió. */
-export const NOT_SHIPPED: OrderState[] = ["to_pay", "to_confirm", "to_ship"]
+/** Lo que se cambia o se pasa a otro día, y dejar sin repartidor: lo que todavía no salió. */
+export { NOT_SHIPPED, unassignCourierIn }
 
 /**
  * Los filtros de la lista (tablero 5). «Pago por confirmar» es todo pedido con un pago que espera
@@ -1073,7 +1089,7 @@ export function noticeText(
           ? `Recibimos tu pago del pedido ${n}. ¡Gracias!`
           : `Recibimos tu pago del pedido ${n}. ¡Gracias! Te avisamos cuando salga.`,
     payment_mismatch: `No pudimos confirmar el pago de tu pedido ${n}. ¿Puedes revisarlo y enviarnos la captura otra vez?`,
-    on_the_way: `Tu pedido ${n} va en camino${extra.agency ? ` por ${extra.agency}` : ""}.${extra.tracking ? ` Número de envío: ${extra.tracking}.` : ""}`,
+    on_the_way: `Tu pedido ${n} va en camino${extra.agency ? ` por ${extra.agency}` : ""}.${extra.tracking ? ` Número de envío: ${extra.tracking}.` : ""}${extra.url ? ` Sigue tu entrega: ${extra.url}` : ""}`,
     delivered: `Tu pedido ${n} fue entregado. ¡Gracias por tu compra!`,
     cancelled: `Tu pedido ${n} fue anulado. Si es un error, escríbenos.`,
     changed: extra.dueCents
@@ -1795,38 +1811,56 @@ export async function orderDetailIn(
     .from(orderPayment)
     .where(eq(orderPayment.orderId, orderId))
     .orderBy(asc(orderPayment.createdAt))
-  const events = await tx
-    .select({
-      id: orderEvent.id,
-      deliveryStatus: whatsappSend.state,
-      action: orderEvent.action,
-      detail: orderEvent.detail,
-      createdAt: orderEvent.createdAt,
-      actorName: accountCopy.name,
-      actorUserId: orderEvent.actorUserId,
-    })
-    .from(orderEvent)
-    .leftJoin(
-      whatsappSend,
-      and(eq(whatsappSend.messageId, orderEvent.id), eq(whatsappSend.storeId, orderEvent.storeId)),
-    )
-    .leftJoin(accountCopy, eq(accountCopy.userId, orderEvent.actorUserId))
-    .where(eq(orderEvent.orderId, orderId))
-    .orderBy(asc(orderEvent.seq))
+  // A quien ya no reparte, la tienda no le ve la cuenta (`0123`): lo que hizo queda con el nombre
+  // con que lo tenía de repartidor.
+  const courierPeople = new Map(
+    (
+      await tx
+        .select({ userId: storeCourier.userId, name: storeCourier.name })
+        .from(storeCourier)
+        .where(and(eq(storeCourier.storeId, storeId), isNotNull(storeCourier.userId)))
+    ).map((row) => [row.userId, row.name]),
+  )
+  const events = (
+    await tx
+      .select({
+        id: orderEvent.id,
+        deliveryStatus: whatsappSend.state,
+        action: orderEvent.action,
+        detail: orderEvent.detail,
+        createdAt: orderEvent.createdAt,
+        actorName: accountCopy.name,
+        actorUserId: orderEvent.actorUserId,
+      })
+      .from(orderEvent)
+      .leftJoin(
+        whatsappSend,
+        and(
+          eq(whatsappSend.messageId, orderEvent.id),
+          eq(whatsappSend.storeId, orderEvent.storeId),
+        ),
+      )
+      .leftJoin(accountCopy, eq(accountCopy.userId, orderEvent.actorUserId))
+      .where(eq(orderEvent.orderId, orderId))
+      .orderBy(asc(orderEvent.seq))
+  ).map((event) => ({
+    ...event,
+    actorName: event.actorName ?? courierPeople.get(event.actorUserId) ?? null,
+  }))
   const checks = await receiptChecksIn(tx, storeId, orderId)
   const people = [...new Set(payments.flatMap((p) => [p.createdBy, p.reviewedBy]))].filter(
     (id): id is string => Boolean(id),
   )
-  const names = new Map(
-    people.length
-      ? (
-          await tx
-            .select({ userId: accountCopy.userId, name: accountCopy.name })
-            .from(accountCopy)
-            .where(inArray(accountCopy.userId, people))
-        ).map((row) => [row.userId, row.name])
-      : [],
-  )
+  const accounts = people.length
+    ? await tx
+        .select({ userId: accountCopy.userId, name: accountCopy.name })
+        .from(accountCopy)
+        .where(inArray(accountCopy.userId, people))
+    : []
+  const names = new Map<string | null, string>([
+    ...courierPeople,
+    ...accounts.map((row): [string, string] => [row.userId, row.name]),
+  ])
   // Pagado y por salir sin tener fuera lo de sus líneas: no alcanzaba el stock al pagar, o al
   // cambiarlo.
   const stockPending =
@@ -3114,11 +3148,19 @@ export async function markShipped(
     await mustSale(tx, order, person.userId)
     await setState(tx, order, "on_the_way", shipping)
     const { currency } = await storeRow(tx, storeId)
+    const deliveryKey =
+      order.courierId && order.deliveryType !== "ParcelService"
+        ? randomBytes(32).toString("hex")
+        : null
     await logEvent(tx, storeId, orderId, person.userId, "shipped", {
+      ...(deliveryKey ? { deliveryKey, deliveryCourier: order.courierId } : {}),
       tracking: shipping.tracking,
       ...(shipping.agency ? { agency: shipping.agency } : {}),
     })
-    await notifyCustomer(tx, order, person.userId, currency, "on_the_way", shipping)
+    await notifyCustomer(tx, order, person.userId, currency, "on_the_way", {
+      ...shipping,
+      url: deliveryKey ? trackingURL(deliveryKey) : undefined,
+    })
     return orderDetailIn(tx, storeId, orderId)
   })
 }
@@ -4183,42 +4225,6 @@ export async function assignCourier(
     })
     return orderDetailIn(tx, storeId, orderId)
   })
-}
-
-/**
- * Cuando la tienda saca a un repartidor (Equipo y repartidores, tablero 9): lo que todavía no salió
- * queda «sin repartidor» en Despachos, cada pedido con su línea en la historia. Lo que ya va en
- * camino sigue con él: lo lleva encima y lo que cobre en la puerta queda a su nombre. Devuelve
- * cuántos pedidos quedaron sin repartidor.
- */
-export async function unassignCourierIn(
-  tx: Db,
-  storeId: string,
-  courierId: string,
-  actorUserId: string,
-): Promise<number> {
-  const orders = await tx
-    .update(saleOrder)
-    .set({ courierId: null, packedAt: null, packedBy: null, updatedAt: new Date() })
-    .where(
-      and(
-        eq(saleOrder.storeId, storeId),
-        eq(saleOrder.courierId, courierId),
-        inArray(saleOrder.state, NOT_SHIPPED),
-      ),
-    )
-    .returning({ id: saleOrder.id })
-  if (orders.length > 0)
-    await tx.insert(orderEvent).values(
-      orders.map((order) => ({
-        storeId,
-        orderId: order.id,
-        actorUserId,
-        action: "courier" as const,
-        detail: { courier: "sin repartidor" },
-      })),
-    )
-  return orders.length
 }
 
 /**

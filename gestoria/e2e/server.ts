@@ -56,7 +56,6 @@ import {
   KEY,
   MP_PORT,
   PEOPLE,
-  REPARTO,
   STORE_ID,
   TOTP_CODE,
   WEB_PORT,
@@ -183,8 +182,6 @@ const app = createApp({
   ownerDb: db.ownerDb,
   account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
   webURL: WEB,
-  // gestorIA Reparto (ADR 0247): su app, compilada como en producción, en su propio puerto.
-  repartoURL: REPARTO,
   link: {
     adapters: { mercadopago: mercadoPago.adapter },
     secretsKey: randomBytes(32),
@@ -323,7 +320,21 @@ if (process.env.E2E_DEMO === "1") {
   console.log(`e2e: demo, ${await seedDemoMedia(db.ownerDb, DEMO_STORE_ID)}`)
 }
 
-serve({ fetch: app.fetch, port: API_PORT, hostname: "127.0.0.1" })
+serve({
+  fetch: async (req) => {
+    const response = await app.fetch(req)
+    const path = new URL(req.url).pathname
+    if (
+      process.env.E2E_ANDROID_TRACE === "1" &&
+      (["/api/courier/trip", "/api/courier/trip/status", "/api/courier/location"].includes(path) ||
+        (path.startsWith("/api/courier/") && path.endsWith("/delivered")))
+    )
+      console.info("Android de ensayo", req.method, path, response.status)
+    return response
+  },
+  port: API_PORT,
+  hostname: "127.0.0.1",
+})
 
 // La cuenta de mentira, con las cabeceras que pide la pantalla (credenciales, su origen).
 let current: Who | null = "rosa"
@@ -343,8 +354,7 @@ const readBody = async (request: import("node:http").IncomingMessage) => {
 const account = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", ACCOUNT)
   const headers = {
-    // La cuenta acepta la entrada de las dos apps de gestorIA: la tienda y gestorIA Reparto.
-    "access-control-allow-origin": request.headers.origin === REPARTO ? REPARTO : WEB,
+    "access-control-allow-origin": WEB,
     vary: "Origin",
     "access-control-allow-credentials": "true",
     "access-control-allow-headers": "content-type, authorization",
@@ -493,6 +503,9 @@ const account = createServer(async (request, response) => {
         message: "Invalid email or password",
       })
     current = who
+    if (request.headers.origin === ACCOUNT) {
+      response.setHeader("set-cookie", `reparto_qa=${who}; Path=/api/auth; HttpOnly; SameSite=Lax`)
+    }
     const person = PEOPLE[who]
     return json(200, {
       redirect: false,
@@ -504,7 +517,12 @@ const account = createServer(async (request, response) => {
     current = null
     return json(200, { success: true })
   }
-  if (!current) {
+  // La prueba Android comprueba que la cookie vuelve con la petición de sesión y del token.
+  if (
+    !current ||
+    (request.headers.origin === ACCOUNT &&
+      !request.headers.cookie?.split("; ").includes(`reparto_qa=${current}`))
+  ) {
     if (url.pathname === "/api/auth/get-session") return json(200, null)
     return json(401, { message: "Sin sesión" })
   }

@@ -1,7 +1,7 @@
 /**
  * gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0247),
- * contra una base real y un token firmado como el de la cuenta: la invitación de un solo uso (vence,
- * se anula al hacer otra, otra cuenta no la usa dos veces), «Hoy» con cada tienda por separado y
+ * contra una base real y un token firmado como el de la cuenta (agregarlo con su QR se prueba en
+ * `courier-pairing.test.ts`): «Hoy» con cada tienda por separado y
  * solo lo asignado de hoy, y cada acción con la misma operación de Despachos: «Salí», cobrar en la
  * puerta con efectivo, POS (con la foto del voucher) o Yape a la tienda (que la tienda confirma),
  * «Entregado» que el servidor rechaza sin pago confirmado, la agencia con su número y la foto del
@@ -11,7 +11,6 @@
  */
 import { randomUUID } from "node:crypto"
 import {
-  courierInvitation,
   orderCharge,
   orderEvent,
   orderPayment,
@@ -33,7 +32,6 @@ import { addDays, dayIn } from "./time.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
-const REPARTO = "https://reparto.gestoria.test"
 const SERVER = "https://servidor.gestoria.test"
 
 let db: TestDb
@@ -83,7 +81,8 @@ async function call(who: Who | null, method: string, path: string, body?: unknow
   const response = await app.request(`${SERVER}${path}`, {
     method,
     headers: {
-      origin: path.startsWith("/api/courier") || path.startsWith("/courier-") ? REPARTO : WEB,
+      // La app del repartidor es de Android: llama sin origen.
+      ...(path.startsWith("/api/courier") || path.startsWith("/courier-") ? {} : { origin: WEB }),
       ...(who ? { authorization: `Bearer ${await tokenFor(who)}` } : {}),
       ...(body === undefined ? {} : { "content-type": "application/json" }),
     },
@@ -104,7 +103,7 @@ async function send(who: Who, path: string, data: Json, field: string, photo: Bu
   if (photo) form.set(field, new File([photo], "foto.png", { type: "image/png" }))
   const response = await app.request(`${SERVER}${path}`, {
     method: "POST",
-    headers: { origin: REPARTO, authorization: `Bearer ${await tokenFor(who)}` },
+    headers: { authorization: `Bearer ${await tokenFor(who)}` },
     body: form,
   })
   const text = await response.text()
@@ -138,7 +137,11 @@ async function orderFor(courierId: string, over: Json = {}, packed = true) {
   return made as Json
 }
 
-const codeOf = (link: string) => link.split("/i/")[1]!
+/** Él muestra «Mi QR» y la tienda lo agrega en el registro que ya tenía. */
+async function addByQr(who: Who, courierId: string, owner: Who = "rosa", shop = storeId) {
+  const { code } = (await call(who, "POST", "/api/courier/pairing")).json
+  return call(owner, "POST", `/api/stores/${shop}/couriers/pairing`, { code, courierId })
+}
 
 beforeAll(async () => {
   db = await startTestDb()
@@ -150,7 +153,6 @@ beforeAll(async () => {
     ownerDb: db.ownerDb,
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
-    repartoURL: REPARTO,
     storage: buckets.store,
     attachments: buckets.attachments,
   })
@@ -203,98 +205,31 @@ beforeAll(async () => {
   couriers.kevin = await add("Kevin", "+51911222333")
   couriers.jhon = await add("Jhon", "+51911222444")
   couriers.luis = await add("Luis", "+51911222555")
+  // «Mi QR» pide su perfil de repartidor.
+  for (const who of ["kevin", "jhon", "pedro"] as const) {
+    const saved = await call(who, "PATCH", "/api/courier/profile", {
+      name: people[who].name,
+      vehicle: "",
+      plate: "",
+    })
+    expect(saved.status).toBe(200)
+  }
 }, 120_000)
 
 afterAll(async () => {
   await db?.stop()
 })
 
-describe("la invitación de un solo uso", () => {
-  it("la hace quien gestiona el equipo: el link con el mensaje, que se ve una vez", async () => {
-    expect(
-      (await call("lucia", "POST", `${base}/couriers/${couriers.kevin}/invitation`)).status,
-    ).toBe(403)
-    const made = await call("rosa", "POST", `${base}/couriers/${couriers.kevin}/invitation`)
-    expect(made.status).toBe(201)
-    expect(made.json.link).toMatch(new RegExp(`^${REPARTO}/i/[A-Za-z0-9_-]{22}$`))
-    expect(made.json.text).toBe(
-      `Hola Kevin, Calzados Rosa te invita a repartir con gestorIA. Entra aquí: ${made.json.link}`,
-    )
-    // Lo que se guarda es su huella, nunca el código.
-    const [row] = await db.ownerDb
-      .select({ hash: courierInvitation.codeHash })
-      .from(courierInvitation)
-      .where(eq(courierInvitation.courierId, couriers.kevin))
-    expect(row?.hash).not.toContain(codeOf(made.json.link))
-    const shared = await call("rosa", "POST", `${base}/couriers/${couriers.kevin}/invitation/sent`)
-    expect(shared.status).toBe(204)
+describe("la tienda agrega con su QR a quienes ya tenía anotados", () => {
+  it("quedan en su registro, con su app", async () => {
+    for (const who of ["kevin", "jhon"] as const)
+      expect((await addByQr(who, couriers[who])).status).toBe(201)
     const list = await call("rosa", "GET", `${base}/couriers`)
     expect(list.json.couriers.find((c: Json) => c.id === couriers.kevin)).toMatchObject({
-      app: "invitado",
-      invitationShared: true,
-    })
-    // Quien la abre ve de qué tienda es, sin entrar.
-    const view = await call(null, "GET", `/courier-invitations/${codeOf(made.json.link)}`)
-    expect(view.json.invitation).toMatchObject({
-      storeName: "Calzados Rosa",
-      courierName: "Kevin",
-      state: "abierta",
-    })
-    expect(view.headers.get("access-control-allow-origin")).toBe(REPARTO)
-    // Kevin entra con su cuenta y «Aceptar»: una vez; otra cuenta ya no la usa.
-    const code = codeOf(made.json.link)
-    const accepted = await call("kevin", "POST", `/api/courier/invitations/${code}/accept`)
-    expect(accepted.json).toEqual({ storeId })
-    expect((await call("kevin", "POST", `/api/courier/invitations/${code}/accept`)).status).toBe(
-      200,
-    )
-    const other = await call("pedro", "POST", `/api/courier/invitations/${code}/accept`)
-    expect(other.status).toBe(409)
-    expect(other.json.error.code).toBe("USED")
-    expect((await call(null, "GET", `/courier-invitations/${code}`)).json.invitation.state).toBe(
-      "usada",
-    )
-    // La tienda lo ve unido, con su app, y en su historia.
-    const after = await call("rosa", "GET", `${base}/couriers`)
-    expect(after.json.couriers.find((c: Json) => c.id === couriers.kevin)).toMatchObject({
       name: "Kevin",
       team: false,
       app: "usa",
     })
-    expect(
-      (await call("rosa", "POST", `${base}/couriers/${couriers.kevin}/invitation`)).status,
-    ).toBe(409)
-  })
-
-  it("otra invitación anula la anterior; la vencida no sirve; un código inventado no ve nada", async () => {
-    const first = await call("rosa", "POST", `${base}/couriers/${couriers.jhon}/invitation`)
-    const second = await call("rosa", "POST", `${base}/couriers/${couriers.jhon}/invitation`)
-    const old = await call(
-      "jhon",
-      "POST",
-      `/api/courier/invitations/${codeOf(first.json.link)}/accept`,
-    )
-    expect(old.json.error.code).toBe("REVOKED")
-    expect(
-      (await call("jhon", "POST", `/api/courier/invitations/${codeOf(second.json.link)}/accept`))
-        .status,
-    ).toBe(200)
-    const luis = await call("rosa", "POST", `${base}/couriers/${couriers.luis}/invitation`)
-    await db.ownerDb
-      .update(courierInvitation)
-      .set({
-        createdAt: new Date(Date.now() - 9 * 86_400_000),
-        expiresAt: new Date(Date.now() - 86_400_000),
-      })
-      .where(eq(courierInvitation.courierId, couriers.luis))
-    const expired = await call(
-      "pedro",
-      "POST",
-      `/api/courier/invitations/${codeOf(luis.json.link)}/accept`,
-    )
-    expect(expired.json.error.code).toBe("EXPIRED")
-    const made = await call(null, "GET", `/courier-invitations/${"x".repeat(22)}`)
-    expect(made.status).toBe(404)
     expect((await call("pedro", "GET", "/api/courier/me")).json.stores).toEqual([])
   })
 })
@@ -355,23 +290,17 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .values({ storeId: hojaId, name: "Kevin R.", phone: "+51911222333", createdBy: "u-ana" })
       .returning({ id: storeCourier.id })
     couriers.kevinHoja = kevinHoja!.id
-    const invited = await call(
-      "ana",
-      "POST",
-      `/api/stores/${hojaId}/couriers/${couriers.kevinHoja}/invitation`,
-    )
-    await call("kevin", "POST", `/api/courier/invitations/${codeOf(invited.json.link)}/accept`)
+    expect((await addByQr("kevin", couriers.kevinHoja, "ana", hojaId)).status).toBe(201)
     const me = (await call("kevin", "GET", "/api/courier/me")).json
     expect(me.stores.map((s: Json) => s.name).sort()).toEqual(["Calzados Rosa", "Hoja Viva"])
     const rosa = (await call("rosa", "GET", `${base}/couriers`)).json.couriers as Json[]
     expect(rosa.map((c) => c.id)).not.toContain(couriers.kevinHoja)
     const today2 = (await call("kevin", "GET", "/api/courier/today")).json.days as Json[]
     expect(today2.find((d) => d.store.name === "Hoja Viva")?.orders).toEqual([])
-    // Ni su app abre lo de la tienda: solo lo del repartidor responde a su origen.
+    // Ni su cuenta abre lo de la tienda.
     const fromApp = await app.request(`${SERVER}${base}/orders`, {
-      headers: { origin: REPARTO, authorization: `Bearer ${await tokenFor("kevin")}` },
+      headers: { authorization: `Bearer ${await tokenFor("kevin")}` },
     })
-    expect(fromApp.headers.get("access-control-allow-origin")).toBeNull()
     expect(fromApp.status).toBe(404)
   })
 
@@ -860,11 +789,7 @@ describe("«Mi plata hoy»: lo que cobró en efectivo y lo que falta entregar", 
   }
 
   beforeAll(async () => {
-    const invite = await call("rosa", "POST", `${base}/couriers/${couriers.luis}/invitation`)
-    expect(
-      (await call("pedro", "POST", `/api/courier/invitations/${codeOf(invite.json.link)}/accept`))
-        .status,
-    ).toBe(200)
+    expect((await addByQr("pedro", couriers.luis)).status).toBe(201)
   })
 
   it("sin cobrar nada: ceros y sin lista", async () => {
@@ -1052,7 +977,6 @@ describe("su perfil, una vez para todas sus tiendas", () => {
     const photo = await app.request(`${SERVER}/api/courier/profile/photo`, {
       method: "POST",
       headers: {
-        origin: REPARTO,
         authorization: `Bearer ${await tokenFor("kevin")}`,
         "content-type": "image/png",
       },
@@ -1071,4 +995,93 @@ describe("su perfil, una vez para todas sus tiendas", () => {
     // Repartir no lo hace del equipo.
     expect(member).toBeUndefined()
   })
+})
+it("el token solo escribe el último punto y la clienta solo ve el nombre y la cercanía", async () => {
+  await db.ownerDb.execute(
+    sql`update store set time_zone=case when extract(hour from now() at time zone 'UTC')=23 then 'America/Lima' else 'UTC' end where id=${storeId}`,
+  )
+  const made = await orderFor(couriers.kevin, { address: "-12.10, -77.02" })
+  expect(
+    (await call("kevin", "POST", `${courierBase}/orders/${made.id}/shipped`, { key: randomUUID() }))
+      .status,
+  ).toBe(200)
+  const device = randomUUID()
+  const trip = (action: string, id = device) =>
+    call("kevin", "POST", "/api/courier/trip", { device: id, action, version: 1 })
+  const begun = await trip("start")
+  expect(begun.status).toBe(200)
+  const post = (key: string, lat: number, recordedAt: string) =>
+    app.request(SERVER + "/api/courier/location", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lat,
+        lng: -77.02,
+        recordedAt,
+        accuracy: 10,
+        batteryLow: false,
+        mocked: false,
+        version: 1,
+      }),
+    })
+  let key = begun.json.token
+  const at = new Date().toISOString()
+  expect((await post(key, -12.1, at)).status).toBe(204)
+  expect(
+    (await app.request(SERVER + "/api/courier/me", { headers: { Authorization: "Bearer " + key } }))
+      .status,
+  ).toBe(401)
+  // Tampoco cambia el viaje: ni pausarlo ni cerrarlo se puede sin la sesión de la cuenta.
+  for (const action of ["refresh", "pause", "end"]) {
+    const denied = await app.request(SERVER + "/api/courier/trip", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ device, action, version: 1 }),
+    })
+    expect(denied.status).toBe(401)
+  }
+  // Con la sesión se pide otro, y el anterior deja de servir.
+  const renewed = await trip("refresh")
+  expect(renewed.status).toBe(200)
+  expect(renewed.json.expires).toBe(begun.json.expires)
+  expect((await post(key, -12.1, at)).status).toBe(403)
+  key = renewed.json.token
+  await post(key, 42, new Date(Date.now() + 1000).toISOString())
+  await post(key, 1, new Date(Date.now() - 60000).toISOString())
+  const live = await call("lucia", "GET", base + "/dispatch/couriers-live")
+  expect(live.status).toBe(200)
+  expect(live.json).toEqual(expect.arrayContaining([expect.objectContaining({ lat: -12.1 })]))
+  const [shipment] = await db.ownerDb.execute<{ key: string }>(
+    sql`select detail->>'deliveryKey' as key from order_event where action='shipped' and order_id=${made.id}`,
+  )
+  const status = () => call(null, "POST", "/api/courier/delivery-status", { key: shipment!.key })
+  const [shop] = await db.ownerDb.execute<{ name: string; color: string | null }>(
+    sql`select coalesce(public_name,name) as name, brand_color as color from store where id=${storeId}`,
+  )
+  // De la tienda solo su marca: ni el pedido, ni la dirección, ni el punto.
+  const brand = { name: shop!.name, color: shop!.color, logo: null }
+  expect((await status()).json).toEqual({ name: "Kevin", near: true, store: brand })
+  // La web pública la consulta desde su origen, también en la comprobación previa del navegador.
+  for (const path of ["/api/courier/delivery-status", "/api/courier/app-version"]) {
+    const preflight = await app.request(SERVER + path, {
+      method: "OPTIONS",
+      headers: { Origin: "https://gestoria24.com", "Access-Control-Request-Method": "POST" },
+    })
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("*")
+  }
+  const closed = await app.request(SERVER + "/api/courier/today", {
+    method: "OPTIONS",
+    headers: { Origin: "https://gestoria24.com", "Access-Control-Request-Method": "GET" },
+  })
+  expect(closed.headers.get("access-control-allow-origin")).toBeNull()
+  expect((await trip("pause")).status).toBe(200)
+  expect((await post(key, -12.1, at)).status).toBe(403)
+  expect((await status()).json).toEqual({ name: "Kevin", near: false, store: brand })
+  // Renovar nunca quita la pausa.
+  expect((await trip("refresh")).status).toBe(403)
+  expect((await status()).json).toEqual({ name: "Kevin", near: false, store: brand })
+  const other = await trip("start", randomUUID())
+  expect(other.json.token).toBeTruthy()
+  expect((await trip("refresh")).status).toBe(403)
+  expect((await post(key, -12.1, at)).status).toBe(403)
 })

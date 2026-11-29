@@ -284,17 +284,16 @@ mientras no se encienda. Para encenderlo, en este orden:
    *Email › Email Routing*, `hola@gestoria24.com` reenviado al correo que elija el equipo. El
    botón de WhatsApp sale con `SALES_WHATSAPP` (variable del repositorio, E.164); sin ella, la
    web manda a `/contacto`.
-7. **gestorIA Reparto** (la app del repartidor, ADR 0247). El CI la arma y la publica en el
-   Worker `gestoria-reparto` con las mismas `GESTORIA_ACCOUNT_URL` y `GESTORIA_API_URL` de la app.
-   Una vez: en Cloudflare, la ruta `reparto.gestoria24.com/*` del Worker (*Settings › Domains &
-   Routes*, o un dominio propio) con su registro proxied; agregar `https://reparto.odentia32.com` a `TRUSTED_ORIGINS` de la API
-   de las clínicas; la cuenta lo vuelve `https://reparto.gestoria24.com` (como `app.`: acepta su
-   entrada); en el servidor de
-   gestorIA, `GESTORIA_REPARTO_URL=https://reparto.gestoria24.com` (sin ella no se invita a la app
-   y nada responde a ese origen). «Continuar con Google» en la invitación sale solo con
-   `GESTORIA_GOOGLE_LOGIN=1` (variable del repositorio), después de sumar
-   `https://api.gestoria24.com/api/auth/callback/google` a las direcciones de la aplicación de
-   Google de la cuenta.
+7. **gestorIA Reparto** (la app del repartidor, solo Android; ADR 0249). No tiene web ni dominio
+   propio. La web (`gestoria-sitio`) sirve `gestoria24.com/android`, la descarga, y
+   `gestoria24.com/delivery`, el seguimiento de la clienta; ambas preguntan a
+   `GESTORIA_API_URL`, sin cuenta. Publicar la web y el servidor juntos: los avisos nuevos ya
+   enlazan a `/delivery`. La descarga aparece sola cuando el dueño sube el APK firmado y su
+   manifiesto al bucket (pasos en `gestoria/apps/reparto-android/README.md`); el CI no publica
+   APK. Si se llegó a montar la web anterior, quitar a mano: la ruta y el Worker
+   `gestoria-reparto` con su registro en Cloudflare, `https://reparto.odentia32.com` de
+   `TRUSTED_ORIGINS` de la API de las clínicas, `GESTORIA_REPARTO_URL` del servidor de gestorIA y
+   la variable `GESTORIA_GOOGLE_LOGIN` del repositorio si solo se usaba para ella.
 
 La entrada de gestorIA a la cuenta sigue respondiendo 404 hasta que sus correos tengan su marca
 (cambio aparte en `shared/packages/mail`).

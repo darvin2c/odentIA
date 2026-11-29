@@ -1,0 +1,37 @@
+{
+  "name": "@gestoria/reparto-android",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "build": "expo export --platform android --max-workers 1",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/hashes": "1.8.0",
+    "expo": "54.0.38",
+    "expo-application": "~7.0.8",
+    "expo-battery": "~10.0.8",
+    "expo-crypto": "~15.0.9",
+    "expo-file-system": "~19.0.24",
+    "expo-image-manipulator": "~14.0.8",
+    "expo-image-picker": "~17.0.11",
+    "expo-intent-launcher": "~13.0.8",
+    "expo-location": "~19.0.8",
+    "expo-notifications": "~0.32.17",
+    "expo-secure-store": "~15.0.8",
+    "expo-task-manager": "~14.0.9",
+    "qrcode": "1.5.4",
+    "react": "19.1.0",
+    "react-native": "0.81.5",
+    "react-native-safe-area-context": "~5.6.0",
+    "react-native-svg": "15.12.1"
+  },
+  "devDependencies": {
+    "@types/qrcode": "1.5.6",
+    "@types/react": "~19.1.10",
+    "typescript": "5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

@@ -1,8 +1,7 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import {
   type CourierActionKind,
   courierAction,
-  courierInvitation,
   courierProfile,
   type Db,
   enterStore,
@@ -34,7 +33,6 @@ import type {
   CourierCashToday,
   CourierDay,
   CourierDone,
-  CourierInvitationView,
   CourierLine,
   CourierMe,
   CourierMissed,
@@ -44,7 +42,7 @@ import type {
   CourierStore,
   DoorKind,
 } from "./courier-view.js"
-import { invitationText, PICKUP_CONDITIONS } from "./courier-view.js"
+import { PICKUP_CONDITIONS } from "./courier-view.js"
 import { slotWords } from "./delivery.js"
 import type { Storage } from "./files.js"
 import { COPY_TYPE } from "./images.js"
@@ -75,13 +73,13 @@ import {
   dropUploaded,
   receiveCaseIn,
 } from "./return-cases.js"
-import { INVITATION_DAYS, inStore, StoreError } from "./stores.js"
+import { inStore, StoreError } from "./stores.js"
 import { addDays, startOfDay, storeClockIn } from "./time.js"
 import { uniqueViolation } from "./whatsapp.js"
 
 /**
  * gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0247): la
- * app del repartidor, en `reparto.gestoria24.com`, con la misma cuenta, esta API y la misma base.
+ * app del repartidor, la de Android (ADR 0249), con la misma cuenta, esta API y la misma base.
  *
  * - Una sola app para todas sus tiendas. Entra a cada tienda por separado, en el modo repartidor
  *   (`asCourier`): la base le deja ver solo los pedidos que le asignaron, de hoy y de mañana, y nada
@@ -92,236 +90,8 @@ import { uniqueViolation } from "./whatsapp.js"
  * - Con poca señal la app guarda lo marcado y lo manda al volver, con una clave por acción
  *   (`courier_action`): la clave se anota en la misma transacción, y si llega otra vez no se hace dos
  *   veces.
- * - Lo invita la tienda con un link de un solo uso, de esa tienda, que vence en 7 días; solo se
- *   guarda la huella del código.
+ * - Lo agrega la tienda en persona, con el QR que él muestra (`courier-pairing.ts`).
  */
-
-/* ---------------------------------------------------------------------- la invitación */
-
-/** El código del link: 16 bytes al azar (22 letras). */
-const CODE = /^[A-Za-z0-9_-]{22}$/
-
-/** La huella del código: lo único que se guarda (el link se ve una sola vez, al hacerlo). */
-const codeHash = (code: string) => createHash("sha256").update(code).digest("hex")
-
-const gone = () =>
-  new StoreError(
-    404,
-    "NOT_FOUND",
-    "Este link no es de ninguna invitación. Pídele uno nuevo a la tienda.",
-  )
-
-/** Entra con la huella del código: la base deja ver solo esa invitación, su tienda y su repartidor. */
-async function withCode(tx: Db, code: string) {
-  if (!CODE.test(code)) throw gone()
-  const hash = codeHash(code)
-  await tx.execute(sql`select set_config('app.courier_code', ${hash}, true)`)
-  return hash
-}
-
-/**
- * «Invitar a gestorIA Reparto» (Equipo y repartidores): el link de un solo uso de un repartidor de
- * fuera, con el mensaje para enviarlo por WhatsApp. Uno abierto por repartidor: hacer otro anula el
- * anterior. El link se ve solo ahora.
- */
-export async function inviteCourier(
-  appDb: Db,
-  person: Person,
-  storeId: string,
-  courierId: string,
-  repartoURL: string | null,
-  now = new Date(),
-) {
-  uuidOr404(courierId)
-  if (!repartoURL)
-    throw new StoreError(
-      503,
-      "REPARTO_OFF",
-      "gestorIA Reparto todavía no está disponible. Avísale a soporte de gestorIA.",
-    )
-  return inStore(appDb, person, storeId, "team.manage", async (tx) => {
-    const [row] = await tx
-      .select({
-        id: storeCourier.id,
-        name: storeCourier.name,
-        userId: storeCourier.userId,
-        isActive: storeCourier.isActive,
-        phone: storeCourier.phone,
-      })
-      .from(storeCourier)
-      .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.id, courierId)))
-      .for("update")
-    if (!row || !row.isActive) throw new StoreError(404, "NOT_FOUND", "Ese repartidor ya no está")
-    if (row.userId)
-      throw new StoreError(
-        409,
-        "ALREADY_LINKED",
-        "Ya entra a gestorIA Reparto con su cuenta: no necesita otra invitación.",
-      )
-    await tx
-      .update(courierInvitation)
-      .set({ revokedAt: now, revokedBy: person.userId })
-      .where(
-        and(
-          eq(courierInvitation.courierId, row.id),
-          isNull(courierInvitation.acceptedAt),
-          isNull(courierInvitation.revokedAt),
-        ),
-      )
-    const code = randomBytes(16).toString("base64url")
-    const expiresAt = new Date(now.getTime() + INVITATION_DAYS * 86_400_000)
-    await tx.insert(courierInvitation).values({
-      storeId,
-      courierId: row.id,
-      codeHash: codeHash(code),
-      createdBy: person.userId,
-      createdAt: now,
-      expiresAt,
-    })
-    await tx.insert(storeEvent).values({
-      storeId,
-      actorUserId: person.userId,
-      action: "courier.invited",
-      subject: row.name,
-      detail: { vence: expiresAt.toISOString() },
-    })
-    const [shop] = await tx.select({ name: store.name }).from(store).where(eq(store.id, storeId))
-    const link = `${repartoURL.replace(/\/+$/, "")}/i/${code}`
-    return {
-      link,
-      expiresAt: expiresAt.toISOString(),
-      text: invitationText(row.name, shop?.name ?? "", link),
-      phone: row.phone,
-    }
-  })
-}
-
-/** Se abrió el WhatsApp con la invitación: «enviada por ti», nunca que llegó. */
-export async function courierInvitationShared(
-  appDb: Db,
-  person: Person,
-  storeId: string,
-  courierId: string,
-) {
-  uuidOr404(courierId)
-  return inStore(appDb, person, storeId, "team.manage", async (tx) => {
-    const done = await tx
-      .update(courierInvitation)
-      .set({ sharedAt: new Date(), sharedBy: person.userId })
-      .where(
-        and(
-          eq(courierInvitation.storeId, storeId),
-          eq(courierInvitation.courierId, courierId),
-          isNull(courierInvitation.acceptedAt),
-          isNull(courierInvitation.revokedAt),
-        ),
-      )
-      .returning({ id: courierInvitation.id })
-    if (done.length === 0) throw new StoreError(404, "NOT_FOUND", "Esa invitación ya no está")
-  })
-}
-
-/** Quien abre el link, antes de entrar: de qué tienda es y si todavía sirve. */
-export async function courierInvitationView(
-  appDb: Db,
-  code: string,
-  now = new Date(),
-): Promise<CourierInvitationView> {
-  return withPerson(appDb, { userId: "", email: "" }, async (tx) => {
-    const hash = await withCode(tx, code)
-    const [row] = await tx
-      .select({
-        storeName: store.name,
-        color: store.brandColor,
-        courierName: storeCourier.name,
-        expiresAt: courierInvitation.expiresAt,
-        acceptedAt: courierInvitation.acceptedAt,
-        revokedAt: courierInvitation.revokedAt,
-      })
-      .from(courierInvitation)
-      .innerJoin(store, eq(store.id, courierInvitation.storeId))
-      .innerJoin(storeCourier, eq(storeCourier.id, courierInvitation.courierId))
-      .where(eq(courierInvitation.codeHash, hash))
-    if (!row) throw gone()
-    return {
-      storeName: row.storeName,
-      color: row.color,
-      courierName: row.courierName,
-      expiresAt: row.expiresAt.toISOString(),
-      state: row.acceptedAt
-        ? "usada"
-        : row.revokedAt
-          ? "anulada"
-          : row.expiresAt <= now
-            ? "vencida"
-            : "abierta",
-    }
-  })
-}
-
-/**
- * «Aceptar»: quien abre el link con su cuenta queda como ese repartidor de la tienda, una vez.
- * Si ya reparte para otras tiendas, la suma a «Mis tiendas». La tienda lo ve en su historia y en
- * Equipo y repartidores. Si no era el invitado, no ve nada hasta que le asignen algo, y la tienda
- * lo saca.
- */
-export async function acceptCourierInvitation(appDb: Db, person: Person, code: string) {
-  return withPerson(appDb, person, async (tx) => {
-    const hash = await withCode(tx, code)
-    const [invitation] = await tx
-      .select()
-      .from(courierInvitation)
-      .where(eq(courierInvitation.codeHash, hash))
-    if (!invitation) throw gone()
-    if (invitation.acceptedAt) {
-      if (invitation.acceptedBy === person.userId) return { storeId: invitation.storeId }
-      throw new StoreError(409, "USED", "Este link ya se usó. Pídele uno nuevo a la tienda.")
-    }
-    if (invitation.revokedAt)
-      throw new StoreError(409, "REVOKED", "La tienda anuló este link. Pídele uno nuevo.")
-    if (invitation.expiresAt.getTime() <= Date.now())
-      throw new StoreError(
-        409,
-        "EXPIRED",
-        "Este link venció (dura 7 días). Pídele uno nuevo a la tienda.",
-      )
-    const [mine] = await tx
-      .select({ id: storeCourier.id })
-      .from(storeCourier)
-      .where(
-        and(eq(storeCourier.storeId, invitation.storeId), eq(storeCourier.userId, person.userId)),
-      )
-    if (mine)
-      throw new StoreError(
-        409,
-        "ALREADY_COURIER",
-        "Ya repartes para esta tienda con tu cuenta. Si es otra persona, que abra el link con la suya.",
-      )
-    const linked = await tx
-      .update(storeCourier)
-      .set({ userId: person.userId })
-      .where(and(eq(storeCourier.id, invitation.courierId), isNull(storeCourier.userId)))
-      .returning({ name: storeCourier.name })
-    const used = () =>
-      new StoreError(409, "USED", "Este link ya se usó. Pídele uno nuevo a la tienda.")
-    if (linked.length === 0) throw used()
-    // Una vez: si otra cuenta la aceptó al mismo tiempo, esta no (y su enlace se deshace).
-    const accepted = await tx
-      .update(courierInvitation)
-      .set({ acceptedAt: new Date(), acceptedBy: person.userId })
-      .where(and(eq(courierInvitation.id, invitation.id), isNull(courierInvitation.acceptedAt)))
-      .returning({ id: courierInvitation.id })
-    if (accepted.length === 0) throw used()
-    await tx.insert(storeEvent).values({
-      storeId: invitation.storeId,
-      actorUserId: person.userId,
-      action: "courier.joined",
-      subject: linked[0]!.name,
-      detail: { cuenta: person.name },
-    })
-    return { storeId: invitation.storeId }
-  })
-}
 
 /* ------------------------------------------------------------ el repartidor y su modo */
 
@@ -914,7 +684,8 @@ export async function courierPhotoOf(
 
 /**
  * La foto de un repartidor de la tienda (la de su perfil de gestorIA Reparto), para el equipo: con
- * ella lo reconoce en Equipo y repartidores.
+ * ella lo reconoce en Equipo y repartidores. Solo de quien reparte hoy (del equipo, o enlazado y
+ * activo): a quien la tienda sacó ya no se le ve, tampoco una foto que suba después.
  */
 export async function storeCourierPhoto(
   appDb: Db,
@@ -928,7 +699,20 @@ export async function storeCourierPhoto(
     const [row] = await tx
       .select({ userId: storeCourier.userId })
       .from(storeCourier)
-      .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.id, courierId)))
+      .leftJoin(
+        storeMember,
+        and(
+          eq(storeMember.storeId, storeCourier.storeId),
+          eq(storeMember.userId, storeCourier.userId),
+        ),
+      )
+      .where(
+        and(
+          eq(storeCourier.storeId, storeId),
+          eq(storeCourier.id, courierId),
+          sql`((${storeCourier.isActive} and ${storeCourier.linkedAt} is not null) or ${storeMember.userId} is not null)`,
+        ),
+      )
     return row?.userId ? courierPhotoOf(tx, storage, row.userId) : null
   })
   if (!photo) throw new StoreError(404, "NOT_FOUND", "No tiene foto")

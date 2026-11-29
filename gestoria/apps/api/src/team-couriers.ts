@@ -1,6 +1,5 @@
 import {
   accountCopy,
-  courierInvitation,
   courierProfile,
   type Db,
   store,
@@ -8,7 +7,7 @@ import {
   storeEvent,
   storeMember,
 } from "@gestoria/db"
-import { and, asc, eq, isNull, sql } from "drizzle-orm"
+import { and, asc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { e164, personName } from "./contact.js"
@@ -23,9 +22,9 @@ import { inStore, StoreError } from "./stores.js"
  * El repartidor es el mismo de Despachos (`store_courier`, ADR 0228): uno de fuera que la tienda
  * suma aquí o al escribir su nombre en Despachos, o una persona del equipo que ya llevó un pedido.
  * Lo que se le paga lo anota la tienda para saber cuánto le debe: gestorIA no le paga, no lo
- * descuenta de nada y no lo suma a ninguna cifra. Su cuenta y su app (gestorIA Reparto) llegan con
- * el tablero 23 del lienzo principal: el de fuera se invita con un link de un solo uso
- * (`reparto.ts`) y, al aceptarlo, queda enlazado a su cuenta en este mismo registro (ADR 0247).
+ * descuenta de nada y no lo suma a ninguna cifra. Su cuenta y su app (gestorIA Reparto): la tienda
+ * escanea su QR en persona (`courier-pairing.ts`) y queda enlazado a su cuenta en este mismo
+ * registro o en uno nuevo.
  */
 
 /** Lo que se le paga por entrega, en la unidad menor de la moneda de la tienda. Null: nada. */
@@ -68,13 +67,8 @@ export interface CourierRow {
   /** Su cuenta: la de la persona del equipo o la del de fuera que usa gestorIA Reparto. */
   userId: string | null
   team: boolean
-  /**
-   * gestorIA Reparto (tablero 23): «usa» la app con su cuenta (del equipo o enlazado), o tiene una
-   * invitación abierta (`invitedUntil`, y si se abrió el WhatsApp con ella); null, sin la app.
-   */
-  app: "usa" | "invitado" | null
-  invitedUntil: string | null
-  invitationShared: boolean
+  /** gestorIA Reparto: «usa» la app con su cuenta (del equipo o agregado con su QR); null, sin ella. */
+  app: "usa" | null
   /** Tiene foto en su perfil de gestorIA Reparto. */
   photo: boolean
   /** Su moto y su placa, como las puso en su perfil. */
@@ -107,8 +101,6 @@ export async function storeCouriersIn(
       failedTripPaid: storeCourier.failedTripPaid,
       linkedAt: storeCourier.linkedAt,
       member: storeMember.userId,
-      invitedUntil: courierInvitation.expiresAt,
-      sharedAt: courierInvitation.sharedAt,
       profileName: courierProfile.name,
       vehicle: courierProfile.vehicle,
       plate: courierProfile.plate,
@@ -118,15 +110,6 @@ export async function storeCouriersIn(
     .from(storeCourier)
     .leftJoin(accountCopy, eq(accountCopy.userId, storeCourier.userId))
     .leftJoin(courierProfile, eq(courierProfile.userId, storeCourier.userId))
-    .leftJoin(
-      courierInvitation,
-      and(
-        eq(courierInvitation.courierId, storeCourier.id),
-        isNull(courierInvitation.acceptedAt),
-        isNull(courierInvitation.revokedAt),
-        sql`${courierInvitation.expiresAt} > now()`,
-      ),
-    )
     .leftJoin(
       storeMember,
       and(
@@ -154,9 +137,7 @@ export async function storeCouriersIn(
       phone: row.phone,
       payCents: row.payCents,
       failedTripPaid: row.failedTripPaid,
-      app: row.userId !== null ? ("usa" as const) : row.invitedUntil ? ("invitado" as const) : null,
-      invitedUntil: row.invitedUntil?.toISOString() ?? null,
-      invitationShared: row.sharedAt !== null,
+      app: row.userId !== null ? ("usa" as const) : null,
       photo: row.photoKey !== null,
       vehicle: row.profileName
         ? [row.vehicle, row.plate].filter(Boolean).join(" · ") || null
@@ -174,7 +155,11 @@ export async function storeCouriers(appDb: Db, person: Person, storeId: string) 
 }
 
 /** El que se acaba de guardar, como lo ve la pantalla. */
-async function courierRowIn(tx: Db, storeId: string, courierId: string): Promise<CourierRow> {
+export async function courierRowIn(
+  tx: Db,
+  storeId: string,
+  courierId: string,
+): Promise<CourierRow> {
   const [row] = await storeCouriersIn(tx, storeId, courierId)
   if (!row) throw new StoreError(404, "NOT_FOUND", "Ese repartidor ya no está")
   return row
@@ -246,7 +231,7 @@ export async function addCourier(
     const found = await outsiderNamed(tx, storeId, input.name)
     if (found?.isActive) throw nameTaken()
     let id: string
-    // Vuelve el mismo si no tenía cuenta; uno con cuenta que se fue vuelve solo con otra invitación.
+    // Vuelve el mismo si no tenía cuenta; uno con cuenta que se fue vuelve solo con su QR.
     if (found && !found.linked) {
       await tx
         .update(storeCourier)
@@ -358,17 +343,6 @@ export async function removeCourier(appDb: Db, person: Person, storeId: string, 
         "Es del equipo: puede repartir mientras sea del equipo. Para que no reparta, no le asignes entregas.",
       )
     await tx.update(storeCourier).set({ isActive: false }).where(eq(storeCourier.id, row.id))
-    // Su invitación abierta deja de servir: quien la abra ya no entra.
-    await tx
-      .update(courierInvitation)
-      .set({ revokedAt: new Date(), revokedBy: person.userId })
-      .where(
-        and(
-          eq(courierInvitation.courierId, row.id),
-          isNull(courierInvitation.acceptedAt),
-          isNull(courierInvitation.revokedAt),
-        ),
-      )
     const unassigned = await unassignCourierIn(tx, storeId, row.id, person.userId)
     await tx.insert(storeEvent).values({
       storeId,

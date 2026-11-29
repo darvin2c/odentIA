@@ -127,7 +127,8 @@ export function dispatchSearch(search: Record<string, unknown>): Record<string, 
     if ((typeof value === "string" && value) || typeof value === "number") out[key] = String(value)
   }
   if (out.day && !/^\d{4}-\d{2}-\d{2}$/.test(out.day)) delete out.day
-  if (out.view && out.view !== "day" && out.view !== "week") delete out.view
+  if (out.view && out.view !== "day" && out.view !== "week" && out.view !== "street")
+    delete out.view
   if (out.sort && out.sort !== "slot" && out.sort !== "courier") delete out.sort
   return out
 }

@@ -1,7 +1,8 @@
+import { NATIVE_DEVICE_TRIES, nativeDevice } from "./firebase.js"
 /**
  * Los avisos de gestorIA Reparto (ADR 0247, segunda parte) contra una base real y un token firmado
  * como el de la cuenta: «<tienda> te asignó N entregas para <día>» en un solo aviso, lo que le
- * cambian o le quitan, «Kevin se unió» para quien gestiona el equipo, y que a otro repartidor, a otra
+ * cambian o le quitan, «Te agregó» y «Kevin se unió» al agregarlo, y que a otro repartidor, a otra
  * persona del equipo o a la app de la tienda no le llega lo que no es suyo. El servicio de push es
  * de mentira (un emisor de prueba): se prueba nuestro código, no que el aviso llegue a un celular.
  */
@@ -13,12 +14,11 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { netKind, runCourierPushRound, SETTLE_MS, whenText } from "./courier-notices.js"
-import type { PushDelivery, PushSender } from "./notices.js"
+import { DEVICES_PER_PERSON, type PushDelivery, type PushSender } from "./notices.js"
 import { addDays, dayIn } from "./time.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
-const REPARTO = "https://reparto.gestoria.test"
 const SERVER = "https://servidor.gestoria.test"
 
 let db: TestDb
@@ -31,6 +31,8 @@ const people = {
   lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
   kevin: { id: "u-kevin", email: "kevin@reparto.test", name: "Kevin Rojas" },
   jhon: { id: "u-jhon", email: "jhon@reparto.test", name: "Jhon Vega" },
+  mario: { id: "u-mario", email: "mario@calzados.test", name: "Mario Díaz" },
+  pedro: { id: "u-pedro", email: "pedro@reparto.test", name: "Pedro Soto" },
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
@@ -63,7 +65,8 @@ async function call(who: Who, method: string, path: string, body?: unknown) {
   const response = await app.request(`${SERVER}${path}`, {
     method,
     headers: {
-      origin: path.startsWith("/api/courier") ? REPARTO : WEB,
+      // La app del repartidor es de Android: llama sin origen.
+      ...(path.startsWith("/api/courier") ? {} : { origin: WEB }),
       authorization: `Bearer ${await tokenFor(who)}`,
       ...(body === undefined ? {} : { "content-type": "application/json" }),
     },
@@ -145,7 +148,6 @@ beforeAll(async () => {
     ownerDb: db.ownerDb,
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [publicJwk] }) },
     webURL: WEB,
-    repartoURL: REPARTO,
     vapidPublicKey: "BPublicaDePrueba",
   })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
@@ -155,17 +157,27 @@ beforeAll(async () => {
   await db.ownerDb.insert(storeMember).values([
     { storeId, userId: people.rosa.id, role: "owner" },
     { storeId, userId: people.lucia.id, role: "sales", addedBy: people.rosa.id },
+    { storeId, userId: people.mario.id, role: "admin", addedBy: people.rosa.id },
   ])
   const made = await db.ownerDb
     .insert(storeCourier)
     .values([
       { storeId, name: "Kevin R.", phone: "+51911222333", createdBy: people.rosa.id },
-      // Jhon ya es de la app (su cuenta enlazada): no pasa por la invitación.
+      // Jhon ya es de la app (su cuenta enlazada): no pasa por «Mi QR».
       { storeId, name: "Jhon V.", userId: people.jhon.id, createdBy: people.rosa.id },
     ])
     .returning({ id: storeCourier.id, name: storeCourier.name })
   couriers.kevin = made.find((courier) => courier.name === "Kevin R.")!.id
   couriers.jhon = made.find((courier) => courier.name === "Jhon V.")!.id
+  // «Mi QR» pide su perfil de repartidor.
+  for (const who of ["kevin", "pedro"] as const) {
+    const saved = await call(who, "PATCH", "/api/courier/profile", {
+      name: people[who].name,
+      vehicle: "",
+      plate: "",
+    })
+    expect(saved.status).toBe(200)
+  }
 })
 
 afterAll(async () => {
@@ -186,7 +198,7 @@ describe("activar los avisos en la app de Reparto", () => {
           })
         ).status,
       ).toBe(200)
-    // Kevin también tiene la app de la tienda en el mismo celular (otra dirección, otro origen).
+    // Kevin también tiene la app de la tienda en el mismo celular (otro aviso, otra dirección).
     for (const who of ["kevin", "rosa", "lucia"] as const)
       expect(
         (
@@ -224,10 +236,8 @@ describe("activar los avisos en la app de Reparto", () => {
       ownerDb: db.ownerDb,
       account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [publicJwk] }) },
       webURL: WEB,
-      repartoURL: REPARTO,
     })
     const headers = {
-      origin: REPARTO,
       authorization: `Bearer ${await tokenFor("kevin")}`,
       "content-type": "application/json",
     }
@@ -244,15 +254,18 @@ describe("activar los avisos en la app de Reparto", () => {
   })
 })
 
-describe("a la tienda: «Kevin se unió»", () => {
-  it("avisa una vez a quien gestiona el equipo y no a quien no", async () => {
-    const invited = await call("rosa", "POST", `${base}/couriers/${couriers.kevin}/invitation`)
-    expect(invited.status).toBeLessThan(300)
-    const code = String(invited.json.link).split("/i/")[1]
-    const accepted = await call("kevin", "POST", `/api/courier/invitations/${code}/accept`)
-    expect(accepted.status).toBe(200)
+/** Él muestra «Mi QR» y Mario (Administrador) lo agrega. */
+async function addByQr(who: Who, courierId?: string) {
+  const { code } = (await call(who, "POST", "/api/courier/pairing")).json
+  return call("mario", "POST", `${base}/couriers/pairing`, { code, courierId })
+}
+
+describe("al agregarlo con su QR", () => {
+  it("«Te agregó <tienda>» a él y «Kevin se unió» a quien gestiona el equipo, una vez", async () => {
+    expect((await addByQr("kevin", couriers.kevin)).status).toBe(201)
     const { sender, sent } = fakeSender()
     await runCourierPushRound(db.ownerDb, sender, later())
+    expect(titlesFor(sent, "kevin", "courier")).toEqual(["Te agregó Calzados Rosa"])
     // Rosa (Dueña) lo recibe en su celular de la tienda; Lucía (Ventas) no gestiona el equipo.
     expect(titlesFor(sent, "rosa", "store")).toEqual(["Kevin R. se unió"])
     expect(titlesFor(sent, "lucia", "store")).toEqual([])
@@ -260,21 +273,18 @@ describe("a la tienda: «Kevin se unió»", () => {
     const again = fakeSender()
     await runCourierPushRound(db.ownerDb, again.sender, later())
     expect(titlesFor(again.sent, "rosa", "store")).toEqual([])
+    expect(titlesFor(again.sent, "kevin", "courier")).toEqual([])
   })
 
-  it("quien lo apagó en «Avisos al celular» no lo recibe", async () => {
+  it("quien lo apagó en «Avisos al celular» no lo recibe; si ya lo sacaron, a él tampoco", async () => {
     await call("rosa", "PATCH", `${base}/notifications`, { kinds: ["pagos"] })
-    const [other] = await db.ownerDb
-      .insert(storeCourier)
-      .values({ storeId, name: "Luis P.", createdBy: people.rosa.id })
-      .returning({ id: storeCourier.id })
-    await db.ownerDb
-      .update(storeCourier)
-      .set({ userId: people.lucia.id })
-      .where(eq(storeCourier.id, other!.id))
+    const added = await addByQr("pedro")
+    expect(added.status).toBe(201)
+    await call("mario", "DELETE", `${base}/couriers/${added.json.courier.id}`)
     const { sender, sent } = fakeSender()
     await runCourierPushRound(db.ownerDb, sender, later())
     expect(titlesFor(sent, "rosa", "store")).toEqual([])
+    expect(sent.some((d) => d.message.title.startsWith("Te agregó"))).toBe(false)
   })
 })
 
@@ -389,5 +399,75 @@ describe("lo que se avisa de verdad", () => {
     expect(whenText(today, today)).toBe("hoy")
     expect(whenText(tomorrow, today)).toBe("mañana")
     expect(whenText(addDays(today, 3), today)).not.toBe("mañana")
+  })
+})
+it("al cambiar de cuenta, la instalación Android cambia de destinatario",async()=>{
+  const token="token-fcm-de-prueba-compartido"
+  const person=(who:"kevin"|"jhon")=>({userId:people[who].id,email:people[who].email,name:people[who].name})
+  const first=await nativeDevice(db.ownerDb,person("kevin"),token,false)
+  expect(first).toBeTruthy()
+  expect(await nativeDevice(db.ownerDb,person("kevin"),token,false)).toBe(first)
+  const next=await nativeDevice(db.ownerDb,person("jhon"),token,false)
+  expect(next).toBeTruthy()
+  expect(next).not.toBe(first)
+  await nativeDevice(db.appDb,person("kevin"),token,true)
+  const rows=await db.ownerDb.execute(sql`select user_id,id from push_device where fcm_token=${token}`)
+  expect(Array.from(rows)).toEqual([{user_id:people.jhon.id,id:next}])
+})
+
+const mario = { userId: people.mario.id, email: people.mario.email, name: people.mario.name }
+const tokensOf = async (userId: string) =>
+  Array.from(
+    await db.ownerDb.execute(sql`select fcm_token from push_device where user_id=${userId}`),
+  ).map((row) => row.fcm_token)
+
+describe("el tope de celulares Android", () => {
+  const token = (n: number) => `token-fcm-inventado-${String(n).padStart(3, "0")}`
+
+  it("con más que el tope se olvidan los más antiguos; el que se vuelve a anotar se queda", async () => {
+    for (let n = 0; n < DEVICES_PER_PERSON; n++)
+      await nativeDevice(db.ownerDb, mario, token(n), false)
+    // El primero se usa otra vez: ahora el más antiguo es el segundo.
+    await nativeDevice(db.ownerDb, mario, token(0), false)
+    await nativeDevice(db.ownerDb, mario, token(DEVICES_PER_PERSON), false)
+    const kept = await tokensOf(mario.userId)
+    expect(kept).toHaveLength(DEVICES_PER_PERSON)
+    expect(kept).toContain(token(0))
+    expect(kept).toContain(token(DEVICES_PER_PERSON))
+    expect(kept).not.toContain(token(1))
+  })
+
+  it("muchas altas a la vez no pasan el tope", async () => {
+    await Promise.all(
+      Array.from({ length: DEVICES_PER_PERSON + 5 }, (_, n) =>
+        nativeDevice(db.ownerDb, mario, token(100 + n), false),
+      ),
+    )
+    expect(await tokensOf(mario.userId)).toHaveLength(DEVICES_PER_PERSON)
+  })
+
+  it("las altas tienen tope de intentos; darse de baja, no", async () => {
+    const android = createApp({
+      appDb: db.appDb,
+      ownerDb: db.ownerDb,
+      account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [publicJwk] }) },
+      webURL: WEB,
+      firebaseEnabled: true,
+    })
+    const device = async (method: "POST" | "DELETE") =>
+      (
+        await android.request(`${SERVER}/api/courier/native-device`, {
+          method,
+          headers: {
+            authorization: `Bearer ${await tokenFor("pedro")}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ token: token(200) }),
+        })
+      ).status
+    for (let n = 0; n < NATIVE_DEVICE_TRIES; n++) expect(await device("POST")).toBe(200)
+    expect(await device("POST")).toBe(429)
+    expect(await device("DELETE")).toBe(200)
+    expect(await tokensOf(people.pedro.id)).not.toContain(token(200))
   })
 })

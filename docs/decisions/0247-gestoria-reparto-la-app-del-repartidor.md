@@ -1,6 +1,9 @@
 # 0247 · gestorIA Reparto: la app del repartidor, con la misma cuenta, la misma API y la misma base
 
-Fecha: 2026-11-28 · Estado: aceptada · Lienzo principal, tablero 23; lienzo de Pedidos, tablero 08
+Fecha: 2026-11-28 · Estado: sustituida en parte por
+[0249](0249-gestoria-reparto-es-una-app-android.md): ya no hay web ni dominio del repartidor, ni
+invitación por enlace; el modo repartidor, la operación única, las claves de cada acción y sus
+reglas en la base siguen vigentes · Lienzo principal, tablero 23; lienzo de Pedidos, tablero 08
 y decisiones 2, 7, 13 y 33 (sobre ADR 0201, 0203, 0228, 0229, 0235 y 0236)
 
 ## Problema
@@ -114,8 +117,8 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   No se cambian una vez en uso (los celulares activados con otras claves dejan de recibir).
 - Las migraciones `0116_avisos_al_repartidor` y `0117_reglas_avisos_al_repartidor` corren con el
   despliegue de la API. Los celulares de la tienda ya activados quedan como `tienda`.
-- Hay que publicar también el Worker `gestoria-reparto` (su `public/sw.js` ya trae el aviso) y que el
-  repartidor active el interruptor una vez en su celular: el navegador pide el permiso la primera vez.
+- Ya no se publica un Worker del repartidor ni sus avisos pasan por un navegador (sustituido por
+  [0249](0249-gestoria-reparto-es-una-app-android.md)).
 - Real sin probar: el envío a un celular de verdad (Android e iPhone) no se probó; las pruebas usan
   un emisor de prueba.
 

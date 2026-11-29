@@ -1,3 +1,4 @@
+import { cleanTrips } from "./courier-location.js"
 import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
 import { configureMetaGraphVersion } from "@odentia/channels"
@@ -13,6 +14,7 @@ import {
   syncCampaignReceipts,
 } from "./channel-outbox.js"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./contract.js"
+import { firebaseSender } from "./firebase.js"
 import { runCourierPushRound } from "./courier-notices.js"
 import { runNightlyProfiles } from "./customer-groups.js"
 import { readEnv } from "./env.js"
@@ -114,13 +116,19 @@ if (!metaApp || !whatsapp.secretsKey)
 const jev = jevFromEnv(env)
 if (!jev)
   console.warn("gestoria-api: sin GESTORIA_JEV_API_KEY Sofi no reconoce productos en fotos.")
+setInterval(() => {
+  void cleanTrips(ownerDb).catch(() =>
+    console.error("No se pudieron cerrar los viajes terminados."),
+  )
+}, 60000).unref()
+const fcm = firebaseSender(env.GESTORIA_FCM_SERVICE_ACCOUNT)
 const app = createApp({
+  firebaseEnabled: Boolean(fcm),
   appDb,
   ownerDb,
   lockDb,
   account,
   webURL: env.GESTORIA_WEB_URL,
-  repartoURL: env.GESTORIA_REPARTO_URL || null,
   link,
   model,
   jev,
@@ -278,12 +286,15 @@ else
 
 // Los avisos al celular (tablero 15): cada 20 segundos, en un solo servidor a la vez, anota lo que
 // toca y lo envía. Sin las tres claves VAPID no se ofrecen ni se envía nada.
-if (env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTORIA_VAPID_SUBJECT) {
-  const sender = webPushSender({
-    publicKey: env.GESTORIA_VAPID_PUBLIC_KEY,
-    privateKey: env.GESTORIA_VAPID_PRIVATE_KEY,
-    subject: env.GESTORIA_VAPID_SUBJECT,
-  })
+const sender =
+  env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTORIA_VAPID_SUBJECT
+    ? webPushSender({
+        publicKey: env.GESTORIA_VAPID_PUBLIC_KEY,
+        privateKey: env.GESTORIA_VAPID_PRIVATE_KEY,
+        subject: env.GESTORIA_VAPID_SUBJECT,
+      })
+    : null
+if (sender) {
   const pushRound = async () => {
     try {
       const run = await withSessionLock(workerLocks, "gestoria_avisos", () =>
@@ -295,11 +306,14 @@ if (env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTO
       console.error("gestoria-api: los avisos al celular fallaron", error)
     }
   }
+  setInterval(() => void pushRound(), 20_000).unref()
+}
+if (sender || fcm) {
   // Los de gestorIA Reparto (a quien le asignan una entrega y «Kevin se unió»), en su propia vuelta.
   const courierPushRound = async () => {
     try {
       const run = await withSessionLock(ownerDb, "gestoria_avisos_reparto", () =>
-        runCourierPushRound(ownerDb, sender),
+        runCourierPushRound(ownerDb, sender, new Date(), fcm),
       )
       if (run?.uncertain)
         console.warn(`gestoria-api: ${run.uncertain} aviso(s) de Reparto quedaron en duda`)
@@ -307,7 +321,6 @@ if (env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTO
       console.error("gestoria-api: los avisos de Reparto fallaron", error)
     }
   }
-  setInterval(() => void pushRound(), 20_000).unref()
   setInterval(() => void courierPushRound(), 20_000).unref()
 } else console.warn("gestoria-api: sin las claves VAPID, los avisos al celular no se envían.")
 

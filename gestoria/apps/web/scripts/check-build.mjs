@@ -28,10 +28,14 @@ const PAGINAS = [
   "arm.html",
   "arm-vs-crm.html",
   "arm-vs-chatbot.html",
+  "android.html",
   "404.html",
 ]
+// El seguimiento de una entrega: existe, no se indexa y no va en el mapa.
+const SEGUIMIENTO = "delivery.html"
 for (const file of [
   ...PAGINAS,
+  SEGUIMIENTO,
   "sitemap-index.xml",
   "sitemap-0.xml",
   "robots.txt",
@@ -63,6 +67,10 @@ if (fallos.length === 0) {
       if (!existe) fallos.push(`${file} enlaza a ${href}, que no existe`)
     }
   }
+  if (!read(SEGUIMIENTO).includes('name="robots" content="noindex'))
+    fallos.push(`${SEGUIMIENTO} no lleva noindex`)
+  if (mapa.includes(`<loc>${site}/delivery</loc>`))
+    fallos.push("el seguimiento está en el mapa del sitio")
   if (!read("index.html").includes("gestorIA es una marca del Grupo Sallca"))
     fallos.push("la portada no lleva la firma")
   // El enlace del logo ya dice «gestorIA, inicio»: el dibujo no se lee otra vez.

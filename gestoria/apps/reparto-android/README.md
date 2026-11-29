@@ -1,0 +1,38 @@
+# Publicar gestorIA Reparto en Android
+
+## La prueba en GitHub
+
+El flujo **APK de prueba de Reparto** compila **Reparto de prueba** contra un servidor de ensayo y lo recorre en un emulador. No publica el APK ni lo guarda, y ese archivo no sirve para un celular. Publicar es siempre un paso del dueño (abajo).
+
+## Publicar la versión para los repartidores
+
+Estos pasos los hace el dueño con **soporte@gestoria24.com**.
+
+1. Tras aprobar el PR y el despliegue de la API, prepara la firma. Si ya distribuiste una versión con el paquete `com.gestoria24.reparto`, usa su llave original. Para una app nueva, con el JDK ejecuta `keytool -genkeypair -storetype PKCS12 -keystore reparto.p12 -alias reparto -keyalg RSA -keysize 3072 -validity 10000`. Guarda el archivo y la contraseña en una copia cifrada. Con PKCS12 la contraseña del alias coincide con la del archivo.
+2. En GitHub abre Settings → Environments y crea `android-distribution`, restringido a `main` y con aprobación del dueño. Guarda como secretos `ANDROID_KEYSTORE_BASE64` (el archivo en base64), `ANDROID_STORE_PASSWORD` y `ANDROID_KEY_PASSWORD`. Como variables guarda `ANDROID_KEY_ALIAS` y `ANDROID_CERT_SHA256`. La huella se consulta con `keytool -list -v -keystore reparto.p12 -alias reparto`; cópiala en minúsculas y sin los dos puntos.
+3. Los avisos son opcionales. Para un ensayo con avisos, el paquete es `com.gestoria24.reparto.preview` y el secreto de esa app es `ANDROID_TEST_GOOGLE_SERVICES_BASE64`. Para activarlos en distribución registra el paquete en Firebase, guarda el archivo de configuración codificado en base64 como secreto `ANDROID_GOOGLE_SERVICES_BASE64` del entorno, habilita FCM v1 y guarda las credenciales de envío en `GESTORIA_FCM_SERVICE_ACCOUNT` del servidor. [Guía de Firebase](https://firebase.google.com/docs/cloud-messaging/send/v1-api)
+4. En Actions abre **APK de prueba de Reparto**, elige `main`, marca **Preparar el APK firmado con autorización del dueño** e introduce un número de versión mayor al anterior. Al pasar el recorrido en el emulador, aprueba la firma. Para tu celular deja marcada **Conectar el APK al entorno de ensayo**. En ese entorno configura `ANDROID_TEST_ACCOUNT_ORIGIN` (dirección HTTPS del servicio de cuentas de ensayo) y `ANDROID_TEST_API_ORIGIN` (dirección HTTPS del servidor de pedidos de ensayo). Ambas deben ser accesibles desde tu celular. Usa una tienda y pedidos de ensayo. Descarga el APK del resultado con tu cuenta de GitHub y pásalo a tu celular. Para publicar, desmarca esa opción en una compilación nueva y aprobada. Solo el APK de distribución se ofrece a los repartidores. El enlace público se habilita en el paso 6.
+5. Antes de ofrecer la descarga, usa el APK un día en Samsung, Xiaomi y Motorola. Prueba correo y contraseña, la cámara y la galería, una pausa, dos tiendas, pantalla apagada, última entrega, falta de señal, batería baja, reinicio y un aviso FCM con la app cerrada. Prueba una actualización firmada sobre la versión anterior. Anota versión de Android, batería y datos usados. La exportación de JavaScript en CI no prueba estos pasos.
+6. Calcula la huella del APK con `Get-FileHash -Algorithm SHA256 -LiteralPath reparto-1.apk`. En el bucket privado de gestorIA, sube primero el APK a `releases/android/reparto-1.apk`. Después sube `releases/android/current.json` con los datos reales. Por ejemplo, para la primera versión:
+   ```json
+   {"latest":1,"minimum":1,"sha256":"<huella real de 64 caracteres en minúsculas>","notes":"Primera versión para Android."}
+   ```
+   Abre `https://gestoria24.com/android`, pública y sin cuenta. La página ofrece descargar solo cuando el servidor encuentra el manifiesto y el archivo; hasta entonces dice que aún no está disponible. En versiones futuras, sube `minimum` solo si el servidor deja de entender la ubicación de versiones anteriores.
+7. En Android se entra por correo y contraseña. Quien creó la cuenta con Google puede usar «¿Olvidaste tu contraseña?», abrir su correo, elegir una contraseña y volver a Reparto. La entrada con Google dentro de Android queda pendiente.
+
+## Qué faltaría para Google Play
+
+Estudio para más adelante: no se ha creado ninguna cuenta ni enviado nada. Los requisitos cambian; revisarlos en Play Console antes de empezar.
+
+Ya está preparado: el perfil `play` de `eas.json` arma el AAB con `EXPO_PUBLIC_DISTRIBUTION=play`, sin el permiso `REQUEST_INSTALL_PACKAGES` y con la actualización propia apagada (Google Play no admite que una app se actualice por fuera de la tienda).
+
+Falta:
+
+1. **Cuenta de organización** de SALLCA GROUP E.I.R.L., con su número **D-U-N-S** (los datos deben coincidir con los de la empresa), la verificación de identidad, un correo y un teléfono públicos y el pago único de registro. [Requisitos de la cuenta](https://support.google.com/googleplay/android-developer/answer/13628312)
+2. **Ubicación en segundo plano**: la declaración de permisos con un video que muestre la función, y antes de pedir el permiso un aviso propio y destacado que diga que Reparto recoge la ubicación también con la app cerrada o sin uso, para qué y hasta cuándo, con aceptación expresa. El texto de ahora en `location.ts` no dice todo eso. Conviene medir primero si basta el servicio en primer plano, sin ese permiso. [Ubicación en segundo plano](https://support.google.com/googleplay/android-developer/answer/9799150)
+3. **Servicio en primer plano** de ubicación: su declaración en Play Console, también con video.
+4. **Versión**: cada envío necesita un `ANDROID_VERSION_CODE` mayor que el anterior. Comprobar el nivel de API objetivo que exija Play.
+5. **Firma**: decidir la llave en Play App Signing antes del primer envío. Para que quien instaló el APK actualice desde la tienda sin desinstalar, Play debe firmar con la misma llave.
+6. **Ficha y formularios**: política de privacidad que nombre la app, la ubicación, las fotos y los avisos; Seguridad de los datos; cómo pedir que se elimine la cuenta, dentro de la app y por una dirección web; clasificación de contenido; público; ícono, capturas y descripción.
+7. **Revisión**: una cuenta de ensayo con una tienda y pedidos para quien revisa, sin datos de clientas reales.
+8. **Pruebas**: una ronda en pista interna con el AAB firmado antes de producción, y quitar de `/android` la descarga directa cuando la tienda sea el camino.

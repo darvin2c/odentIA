@@ -4,6 +4,7 @@ import {
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -29,6 +30,7 @@ export interface Storage {
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>
   /** El contenido de un archivo; null si no está. */
   get(key: string): Promise<Uint8Array | null>
+  exists?(key: string): Promise<boolean>
   /**
    * Un enlace de lectura que vence en `ttlSeconds`: lo usan la app, la vitrina y Sofi. Lo da
    * solo quien ya miró el permiso.
@@ -85,6 +87,10 @@ function only(bucket: Bucket, inner: Storage): Storage {
     if (bucketOf(key) !== bucket) throw new WrongBucket(bucket, key)
   }
   return {
+    async exists(key) {
+      check(key)
+      return inner.exists ? inner.exists(key) : Boolean(await inner.get(key))
+    },
     async put(key, bytes, type) {
       check(key)
       return inner.put(key, bytes, type)
@@ -106,6 +112,18 @@ function only(bucket: Bucket, inner: Storage): Storage {
 
 function s3Bucket(client: S3Client, Bucket: string): Storage & { ensure(): Promise<void> } {
   return {
+    async exists(key) {
+      try {
+        await client.send(new HeadObjectCommand({ Bucket, Key: key }))
+        return true
+      } catch (error) {
+        if (
+          (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404
+        )
+          return false
+        throw error
+      }
+    },
     async put(key, bytes, contentType) {
       await client.send(
         new PutObjectCommand({

@@ -1,0 +1,56 @@
+---
+// El seguimiento que recibe la clienta (ADR 0249): `gestoria24.com/delivery#<clave>`. Es la página
+// de la tienda, no la de gestorIA: sin cabecera, pie ni botones de venta, fuera de los buscadores y
+// sin dar su dirección a otros sitios.
+import "@fontsource-variable/geist"
+import "../styles/base.css"
+import "../styles/delivery-tracking.css"
+import { API_URL } from "../lib/site"
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Tu entrega</title>
+    <meta name="description" content="Cómo va la entrega de tu pedido." />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <main class="entrega" data-seguimiento data-api={API_URL}>
+      <noscript>Para ver cómo va tu entrega, activa JavaScript en tu navegador.</noscript>
+    </main>
+    <script>
+      import { trackingKey } from "../lib/courier"
+      import { mountDeliveryTracking } from "../scripts/delivery-tracking"
+
+      const root = document.querySelector<HTMLElement>("[data-seguimiento]")
+      if (root) {
+        const mount = () =>
+          mountDeliveryTracking(root, {
+            apiURL: root.dataset.api ?? "",
+            key: trackingKey(location.hash),
+            heading: "h1",
+          })
+        let unmount = mount()
+        // Otro enlace abierto en la misma pestaña es otra entrega.
+        window.addEventListener("hashchange", () => {
+          unmount()
+          unmount = mount()
+        })
+      }
+    </script>
+  </body>
+</html>
+
+<style>
+  .entrega {
+    width: 100%;
+    max-width: 460px;
+    margin-inline: auto;
+    padding: max(32px, env(safe-area-inset-top)) 20px 48px;
+  }
+</style>

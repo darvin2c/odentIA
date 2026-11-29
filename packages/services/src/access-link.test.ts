@@ -173,6 +173,31 @@ describe("enlace de acceso", () => {
     ).toBe(200)
   }, 120_000)
 
+  it("quien entraba solo con Google puede elegir contraseña y entrar con el mismo usuario", async () => {
+    const sent: MailMessage[] = []
+    const auth = makeAuth(sent)
+    const phone = browser(auth)
+    const id = "courier-google-only"
+    const email = "repartidor@cuenta.test"
+    await ownerDb.execute(sql`insert into "user" (id, name, email, email_verified)
+      values (${id}, 'Kevin Rojas', ${email}, true)`)
+    await ownerDb.execute(sql`insert into account (id, account_id, provider_id, user_id, created_at, updated_at)
+      values ('courier-google-account', 'google-subject', 'google', ${id}, now(), now())`)
+    expect((await phone.post("/access-link/request", { email })).status).toBe(200)
+    expect((await phone.get(tokenOf(sent[0]).toString())).status).toBe(302)
+    expect(await (await phone.get(`${API}/access-link/status`)).json()).toMatchObject({
+      pending: true,
+      hasPassword: false,
+    })
+    const password = "primera-clave-segura"
+    expect((await phone.post("/access-link/set-password", { newPassword: password })).status).toBe(
+      200,
+    )
+    const fresh = browser(auth)
+    expect((await fresh.post("/sign-in/email", { email, password })).status).toBe(200)
+    expect(await (await fresh.get(`${API}/get-session`)).json()).toMatchObject({ user: { id } })
+  })
+
   it("con segundo factor el enlace no deja entrar: pide el código", async () => {
     const sent: MailMessage[] = []
     const auth = makeAuth(sent)

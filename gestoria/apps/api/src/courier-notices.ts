@@ -17,10 +17,11 @@ import type { StoreSeat } from "./permissions.js"
  * - Al repartidor: «<tienda> te asignó N entregas para <día>» cuando se las asignan (la asignación
  *   automática, Despachos o «No viene hoy»), y cuando le cambian el día o la franja de una o se la
  *   quitan. Agrupa por tienda y día: nunca un aviso por pedido.
- * - A la tienda: «Kevin se unió» cuando un repartidor de fuera acepta su invitación, a quien
+ * - Al repartidor que la tienda agrega con su QR: «Te agregó <tienda>».
+ * - A la tienda: «Kevin se unió» cuando otra persona agrega a un repartidor de fuera, a quien
  *   gestiona el equipo y no lo apagó (el tipo `equipo` de «Avisos al celular»).
  *
- * Qué avisar lo anota la base (`push_notice`, los disparadores de `0114`) en la misma transacción
+ * Qué avisar lo anota la base (`push_notice`, sus disparadores) en la misma transacción
  * que el cambio: nada avisa antes de guardar ni se olvida un camino. Esta vuelta lo toma UNA vez
  * (`claimed_at`, antes de enviar) y anota cómo salió (`outcome`): si corre dos veces no repite, y
  * un envío que falla o queda en duda no se reintenta (lo asignado sigue en su lista). Espera unos
@@ -34,7 +35,7 @@ const NOTICES_PER_ROUND = 500
 const HOUR = 3600
 const PARALLEL_SENDS = 8
 
-type NoticeKind = "assigned" | "changed" | "removed" | "joined"
+type NoticeKind = "assigned" | "changed" | "removed" | "joined" | "added"
 type Outcome = "sent" | "in_doubt" | "no_device" | "skipped"
 
 type NoticeRow = {
@@ -54,10 +55,12 @@ type NoticeRow = {
   stillHis: boolean | null
   orderNumber: number | null
   selfMade: boolean
+  /** Quién del equipo lo agregó con su QR; null si no se sabe. */
+  addedBy: string | null
 }
 
 /** Un envío con los avisos anotados que cubre, para anotar cómo salió cada uno. */
-type Delivery = PushDelivery & { notices: string[] }
+type Delivery = PushDelivery & { fcmToken?: string | null; notices: string[] }
 
 /** Un aviso por armar, con los avisos anotados que cubre. */
 interface Group {
@@ -211,7 +214,9 @@ export async function collectCourierPushes(
           select e.actor_user_id = c.user_id from order_event e
           where e.store_id = n.store_id and e.order_id = n.order_id and e.action = 'courier'
           order by e.seq desc limit 1
-        ), false) as "selfMade"
+        ), false) as "selfMade",
+        (select p.used_by from courier_pairing p
+          where p.user_id = c.user_id and p.used_courier_id = c.id) as "addedBy"
       from push_notice n
         join store s on s.id = n.store_id
         join store_courier c on c.store_id = n.store_id and c.id = n.courier_id
@@ -233,11 +238,35 @@ export async function collectCourierPushes(
 
     const omitted = new Set<string>()
     const groups = courierGroups(
-      rows.filter((row) => row.kind !== "joined"),
+      rows.filter((row) => row.kind !== "joined" && row.kind !== "added"),
       omitted,
     )
 
-    // «Kevin se unió»: a quien gestiona el equipo de esa tienda y no lo apagó.
+    // «Te agregó <tienda>»: al repartidor que la tienda agregó con su QR, con cómo salir. Si ya no
+    // está (lo sacaron o salió antes del envío), no se avisa.
+    for (const row of rows.filter((entry) => entry.kind === "added")) {
+      if (!row.courierUserId || !row.courierActive) {
+        omitted.add(row.id)
+        continue
+      }
+      groups.push({
+        userIds: [row.courierUserId],
+        app: "courier",
+        message: {
+          title: `Te agregó ${row.storeName}`,
+          body: "Ya puedes recibir sus entregas. Si no vas a repartir para esta tienda, sal de ella en la app.",
+          tag: `agregado:${row.storeId}`,
+          href: "/",
+        },
+        topic: topicOf("t", row.storeId, null),
+        ttlSeconds: 24 * HOUR,
+        urgency: "high",
+        noticeIds: [row.id],
+      })
+    }
+
+    // «Kevin se unió»: a quien gestiona el equipo de esa tienda y no lo apagó (menos a quien acaba
+    // de agregarlo).
     for (const row of rows.filter((entry) => entry.kind === "joined")) {
       const team = await tx.execute<{
         userId: string
@@ -248,7 +277,7 @@ export async function collectCourierPushes(
           left join push_choice c on c.store_id = m.store_id and c.user_id = m.user_id
         where m.store_id = ${row.storeId}`)
       const userIds = team
-        .filter((member) => member.userId !== row.courierUserId)
+        .filter((member) => member.userId !== row.courierUserId && member.userId !== row.addedBy)
         .filter((member) => activeKinds(member.role, member.kinds).has("team"))
         .map((member) => member.userId)
       groups.push({
@@ -272,11 +301,12 @@ export async function collectCourierPushes(
       ? await tx.execute<{
           id: string
           userId: string
-          app: "store" | "courier"
+          fcmToken: string | null
+          app: "store" | "courier" | "reparto_android"
           endpoint: string
           p256dh: string
           auth: string
-        }>(sql`select d.id, d.user_id as "userId", d.app, d.endpoint, d.p256dh, d.auth
+        }>(sql`select d.id, d.user_id as "userId", d.fcm_token as "fcmToken", d.app, d.endpoint, d.p256dh, d.auth
           from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'active'
           where d.user_id in (${sql.join(
             wanted.map((id) => sql`${id}`),
@@ -288,11 +318,15 @@ export async function collectCourierPushes(
     for (const group of groups) {
       let delivered = 0
       for (const device of devices.filter(
-        (entry) => entry.app === group.app && group.userIds.includes(entry.userId),
+        (entry) =>
+          (entry.app === group.app ||
+            (entry.app === "reparto_android" && group.app === "courier")) &&
+          group.userIds.includes(entry.userId),
       )) {
         delivered += 1
         deliveries.push({
           deviceId: device.id,
+          fcmToken: device.fcmToken,
           endpoint: device.endpoint,
           p256dh: device.p256dh,
           auth: device.auth,
@@ -324,7 +358,12 @@ async function mark(ownerDb: Db, ids: string[], outcome: Outcome) {
  * tope. Lo que falla se anota como `duda` y no se reintenta; el celular que el servicio ya no
  * conoce se olvida. También da la bienvenida («Listo») a cada celular nuevo de la app.
  */
-export async function runCourierPushRound(ownerDb: Db, sender: PushSender, now: Date = new Date()) {
+export async function runCourierPushRound(
+  ownerDb: Db,
+  sender: PushSender | null,
+  now: Date = new Date(),
+  fcm?: ((delivery: PushDelivery, token: string) => Promise<{ gone: boolean }>) | null,
+) {
   const result = { sent: 0, gone: 0, uncertain: 0 }
   const { deliveries, outcomes } = await collectCourierPushes(ownerDb, now)
   const welcome = await welcomeDevices(ownerDb, now)
@@ -333,7 +372,10 @@ export async function runCourierPushRound(ownerDb: Db, sender: PushSender, now: 
   const deliver = async (delivery: Delivery) => {
     const { notices } = delivery
     try {
-      const { gone } = await sender.send(delivery)
+      if (delivery.fcmToken ? !fcm : !sender) return
+      const { gone } = delivery.fcmToken
+        ? await fcm!(delivery, delivery.fcmToken)
+        : await sender!.send(delivery)
       if (gone) {
         await ownerDb.delete(pushDevice).where(eq(pushDevice.id, delivery.deviceId))
         result.gone += 1
@@ -376,9 +418,10 @@ async function welcomeDevices(ownerDb: Db, now: Date): Promise<PushDelivery[]> {
       endpoint: string
       p256dh: string
       auth: string
-    }>(sql`select d.id, d.endpoint, d.p256dh, d.auth
+      fcmToken: string | null
+    }>(sql`select d.id,d.fcm_token as "fcmToken", d.endpoint, d.p256dh, d.auth
       from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'active'
-      where d.app = 'courier' and d.welcomed_at is null
+      where d.app in ('courier','reparto_android') and d.welcomed_at is null
       order by d.created_at for update of d skip locked`)
     if (fresh.length === 0) return []
     await tx
@@ -392,6 +435,7 @@ async function welcomeDevices(ownerDb: Db, now: Date): Promise<PushDelivery[]> {
       )
     return fresh.map((device) => ({
       deviceId: device.id,
+      fcmToken: device.fcmToken,
       endpoint: device.endpoint,
       p256dh: device.p256dh,
       auth: device.auth,

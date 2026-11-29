@@ -80,7 +80,7 @@ export const PUSH_KIND_INFO: Record<
   },
   team: {
     label: "Repartidores que se unen",
-    hint: "Cuando un repartidor acepta tu invitación.",
+    hint: "Cuando otra persona del equipo agrega un repartidor.",
     needs: "team.manage",
     byDefault: () => true,
   },
