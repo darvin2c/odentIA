@@ -373,7 +373,7 @@ async function saveConnection(
     actorUserId: person.userId,
     action: "settings.payment",
     subject: "Link de pago",
-    detail: { conectado: values.provider, modo: values.mode, con: values.connectedWith },
+    detail: { connected: values.provider, mode: values.mode, connectedWith: values.connectedWith },
   })
 }
 
@@ -576,7 +576,7 @@ export async function revokeLinkIn(
       actorUserId: null,
       action: "settings.payment",
       subject: "Link de pago",
-      detail: { sinPermiso: row.provider },
+      detail: { permissionDenied: row.provider },
     })
   })
 }
@@ -648,7 +648,7 @@ export async function disconnectPaymentLink(appDb: Db, person: Person, storeId: 
       actorUserId: person.userId,
       action: "settings.payment",
       subject: "Link de pago",
-      detail: { desconectado: row.provider },
+      detail: { disconnected: row.provider },
     })
   })
 }

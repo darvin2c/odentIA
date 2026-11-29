@@ -598,7 +598,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     const detail = (await call("lucia", "GET", `${base}/orders/${sofia.id}`)).json.order
     expect(detail).toMatchObject({ state: "on_the_way", tracking: "7781234" })
     const notice = (detail.events as Json[]).filter((e) => e.action === "notice").at(-1)
-    expect(String(notice?.detail.texto)).toContain("7781234")
+    expect(String(notice?.detail.text)).toContain("7781234")
     const photos = await db.ownerDb
       .select({ key: orderPhoto.objectKey })
       .from(orderPhoto)
@@ -700,7 +700,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     expect(state?.state).toBe("delivered")
     expect(await kevinOrder(trip)).toMatchObject({ step: "picked_up", pickup: { done: true } })
     // El hueco de antes: la historia del pedido entregado dice «Ya recogimos», con la misma operación
-    // de la tienda, sin que Kevin pueda leer ese pedido (`courier_case_original`, 0105).
+    // de la tienda, sin que Kevin pueda leer ese pedido (`courier_case_original`, 0111).
     const [original] = await db.ownerDb
       .select({ id: returnCase.orderId })
       .from(returnCase)

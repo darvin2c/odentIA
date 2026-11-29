@@ -21,16 +21,16 @@ import { addDays, startOfDay, storeClockIn, weekdayOf } from "../time.js"
  * el mismo que ve el pedido.
  */
 
-export const REPORT_PERIODS = ["hoy", "semana", "mes"] as const
+export const REPORT_PERIODS = ["today", "week", "month"] as const
 export type ReportPeriod = (typeof REPORT_PERIODS)[number]
-export const reportPeriod = z.enum(REPORT_PERIODS).default("mes")
+export const reportPeriod = z.enum(REPORT_PERIODS).default("month")
 
 const DAY = 86_400_000
 
 /** Desde cuándo cuenta el periodo: hoy, desde el lunes o desde el día 1, a las 00:00 de la tienda. */
 export function periodStart(period: ReportPeriod, today: string, timeZone: string): Date {
-  if (period === "hoy") return startOfDay(timeZone, today)
-  if (period === "mes") return startOfDay(timeZone, `${today.slice(0, 8)}01`)
+  if (period === "today") return startOfDay(timeZone, today)
+  if (period === "month") return startOfDay(timeZone, `${today.slice(0, 8)}01`)
   return startOfDay(timeZone, addDays(today, -weekdayOf(today)))
 }
 
@@ -197,8 +197,8 @@ export async function storeReport(
       cost: string
     }>(sql`
       select count(distinct m.conversation_id) as conversations,
-        count(distinct m.conversation_id) filter (where m.detail ? 'paso') as passed,
-        coalesce(sum((m.detail->>'costo')::bigint) filter (where jsonb_typeof(m.detail->'costo') = 'number'), 0) as cost
+        count(distinct m.conversation_id) filter (where m.detail ? 'handoff') as passed,
+        coalesce(sum((m.detail->>'costMicros')::bigint) filter (where jsonb_typeof(m.detail->'costMicros') = 'number'), 0) as cost
       from conversation_message m join conversation c on c.id = m.conversation_id
       where m.store_id = ${storeId} and m.author = 'sofi' and m.follow_up is null
         and c.channel <> 'test' and m.created_at >= ${since}`)

@@ -125,7 +125,7 @@ export function TeamPage() {
   const [sharing, setSharing] = useState<PendingInvitation | null>(null)
   // Lo de soporte que hay que responder o que está abierto va primero: ahí lleva la franja.
   const supportNow = (team.data?.support ?? []).some(
-    (row) => row.status === "por_aceptar" || row.status === "vigente",
+    (row) => row.status === "requested" || row.status === "active",
   )
   const delivers = new Set(
     (couriers.data?.couriers ?? []).flatMap((courier) => (courier.userId ? [courier.userId] : [])),
@@ -1364,7 +1364,7 @@ function SupportAccessPanel({ store, team }: { store: MyStore; team: Team }) {
               <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
                 <span className="font-medium">{line.title}</span>
                 {line.detail ? <span className="text-muted-foreground">{line.detail}</span> : null}
-                {row.status === "por_aceptar" ? (
+                {row.status === "requested" ? (
                   <>
                     <span className="max-sm:hidden">{sees}</span>
                     {/* En el celular se pliega para no empujar lo que se estaba haciendo. */}
@@ -1377,11 +1377,11 @@ function SupportAccessPanel({ store, team }: { store: MyStore; team: Team }) {
                   </>
                 ) : null}
               </div>
-              {row.status === "por_aceptar" ? <Badge variant="outline">Pide entrar</Badge> : null}
-              {row.status === "vigente" ? (
+              {row.status === "requested" ? <Badge variant="outline">Pide entrar</Badge> : null}
+              {row.status === "active" ? (
                 <Badge variant="outline">{row.usedAt ? "Mirando" : "Puede mirar"}</Badge>
               ) : null}
-              {canManage && row.status === "por_aceptar" ? (
+              {canManage && row.status === "requested" ? (
                 <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:gap-2">
                   <Button
                     className="max-sm:h-12"
@@ -1400,7 +1400,7 @@ function SupportAccessPanel({ store, team }: { store: MyStore; team: Team }) {
                   </Button>
                 </div>
               ) : null}
-              {canManage && row.status === "vigente" ? (
+              {canManage && row.status === "active" ? (
                 <Button
                   variant="outline"
                   className="max-sm:h-12"

@@ -19,7 +19,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SOFI_ACTOR, withAgent } from "./agent.js"
 import { createApp } from "./app.js"
 import { usualCourierIn } from "./automations.js"
-import { arrivalDay, deliveryToDistrictIn } from "./delivery.js"
+import { arrivalDay } from "./delivery.js"
+import { deliveryConfigIn, placeFacts } from "./delivery-facts.js"
 import { addDays, dayIn } from "./time.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -388,11 +389,11 @@ describe("el feriado", () => {
       day: tomorrow,
       name: "Día de la tienda",
     })
-    const sofi = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
-      deliveryToDistrictIn(tx, storeId, "150122", now),
+    const sofi = await withAgent(db.appDb, SOFI_ACTOR, storeId, async (tx) =>
+      placeFacts(await deliveryConfigIn(tx, storeId, now), { words: "Miraflores" }),
     )
-    expect(sofi.found[0]?.day).not.toBe(tomorrow)
-    expect(sofi.found[0]?.day).not.toBe(holiday)
+    expect(sofi.reach[0]?.day).not.toBe(tomorrow)
+    expect(sofi.reach[0]?.day).not.toBe(holiday)
     await call("rosa", "DELETE", `${base}/delivery/holidays/${tomorrow}`)
   })
 
@@ -527,12 +528,12 @@ describe("«Kevin no viene hoy»", () => {
     expect(events.findLast((e) => e.action === "rescheduled")?.detail.why).toBe(
       "Kevin no viene hoy",
     )
-    expect(events.some((e) => e.action === "notice" && e.detail.tipo === "rescheduled")).toBe(true)
+    expect(events.some((e) => e.action === "notice" && e.detail.kind === "rescheduled")).toBe(true)
     // A la que sigue hoy con Jhon no se le escribe: su día no cambió.
     const pamela = await call("rosa", "GET", `${base}/orders/${orders.b}`)
     expect(
       (pamela.json.order.events as Json[]).some(
-        (e) => e.action === "notice" && e.detail.tipo === "rescheduled",
+        (e) => e.action === "notice" && e.detail.kind === "rescheduled",
       ),
     ).toBe(false)
     const again = await call("lucia", "POST", `${base}/dispatch/absence`, {

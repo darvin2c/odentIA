@@ -20,6 +20,14 @@ import { can, ROLE_NAMES, type StorePermission, type StoreSeat } from "./permiss
  * abrirla y, para Ariadna, para qué sirve y con qué palabras la busca la gente.
  */
 export const HELP_SCREENS = {
+  inbox: {
+    label: "Bandeja",
+    path: "/inbox",
+    opens: "sales.handle",
+    purpose:
+      "Leer y contestar los chats de la tienda, ver quién atiende y revisar el pedido junto a la conversación.",
+    terms: ["bandeja", "chats", "atender yo", "devolver a sofi"],
+  },
   inicio: {
     label: "Inicio",
     path: "/",
@@ -375,15 +383,20 @@ export const HELP_SCREENS = {
     path: "/settings/delivery",
     opens: "settings",
     purpose:
-      "Las formas de entrega (reparto, recojo en tienda o agencia), su precio por zona, cuándo llega y desde qué compra es gratis.",
+      "Desde dónde despachas, tus zonas en el mapa (por distrito, o por distancia donde no hay distritos), su precio y cuándo llega, el envío gratis, el pago al recibir, el recojo, la agencia y las franjas; probar cuánto le cobras a una dirección y ver lo que dice Sofi.",
     terms: [
       "entregas",
       "envío",
       "delivery",
       "zonas",
+      "mapa",
+      "distritos",
+      "punto de despacho",
       "agencia",
       "recojo",
       "costo de envío",
+      "link de Google Maps",
+      "ubicación",
       "feriados",
       "franjas",
     ],
@@ -393,7 +406,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "settings",
     purpose:
-      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp; Instagram y Messenger pronto) y Cobros con link (Mercado Pago; Culqi, Izipay y Niubiz pronto). Cada conexión disponible tiene su página para ver y cambiar sus datos.",
+      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y Cobros con link (Mercado Pago; Culqi, Izipay y Niubiz pronto). Cada conexión disponible tiene su página para ver y cambiar sus datos.",
     terms: [
       "integraciones",
       "WhatsApp",
@@ -497,6 +510,32 @@ export interface HelpGroup {
 }
 
 export const HELP_GUIDE: readonly HelpGroup[] = [
+  {
+    id: "inbox",
+    title: "Bandeja",
+    faqs: [
+      {
+        id: "customer-history",
+        q: "¿Cómo reconoce Sofi a la clienta si escribe por otro canal?",
+        a: [
+          "Abre «Clienta y pedido». Si ya comprobaste quién te escribe, usa «Vincular con su ficha». Los chats de esa ficha quedan juntos y puedes elegir por qué canal responder. Sofi consulta fragmentos del historial cuando los necesita.",
+          "Al conectar un canal, los mensajes escritos antes de la conexión quedan en el historial. Para un aviso nuevo se revisan la cuenta, el permiso que corresponda y la ventana del canal al enviarlo.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+      {
+        id: "attend-chat",
+        q: "¿Cómo atiendo un chat sin que Sofi responda a la vez?",
+        a: [
+          "En Bandeja, abre el chat y elige «Atender yo». Si escribes una respuesta, el chat también queda a tu cargo. «Devolver a Sofi» le deja atender los siguientes mensajes. Al cambiar de chat, el texto que estabas escribiendo queda como borrador.",
+          "En el celular, abre «Clienta y pedido» para revisar la captura y confirmar el pago o marcar «No coincide». Si un envío figura en duda, revisa el chat en el canal antes de escribir de nuevo.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+    ],
+  },
   {
     id: "inicio",
     title: "Inicio",
@@ -1498,9 +1537,19 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "formas-de-entrega",
         q: "¿Cómo pongo el costo del envío por zona?",
         a: [
-          "En Configuración, en Entregas. Mientras no tienes zonas, eliges desde qué distrito despachas y «Usar la plantilla de Lima» (los 50 distritos de Lima y el Callao en 6 zonas, con precios de partida que cambias) o «Prefiero armarlas yo». Con las zonas ya hechas esos botones no están: los distritos se cambian en el mapa (tocas uno y eliges su zona o «No entrego ahí») o en la lista de cada zona, con «Editar», y una zona nueva (por ejemplo, solo para Lurín) con «Agregar zona». Un distrito está en una sola zona.",
-          "Cada zona, con «Editar»: su precio, cuándo llega (hoy antes de una hora, al día siguiente o en días fijos), sus franjas, si acepta pago al recibir y si tiene envío gratis. En «Reglas», desde qué compra es gratis, quién paga si la clienta no está y dónde se paga al recibir. Sofi cotiza con el distrito de la clienta.",
-          "El recojo y la agencia van en sus tarjetas («Agregar recojo», «Agregar agencia»). A una clienta de provincia, Sofi le nombra tus agencias, le dice lo que cobras por llevarlo y quién paga el flete, y le pide la ciudad, la agencia de destino y el nombre y DNI de quien recoge. Las franjas, en «Franjas de entrega», «Agregar franja» con su hora de inicio y de fin. Son opcionales: un pedido sin franja sale igual.",
+          "En Configuración, en Entregas. Primero «¿Desde dónde despachas?»: «Usar mi ubicación», tocas el mapa o eliges tu distrito, y «Proponer mis zonas». gestorIA mide la distancia de tu punto a la plaza de cada distrito de tu ciudad y propone cuatro zonas (Cerca, Media, Lejos y Muy lejos) con precios de partida que cambias; lo que queda más lejos va en «No entrego ahí». Revisas y tocas «Confirmar mis zonas». Si en tu ciudad no tenemos los distritos, las zonas son por distancia (hasta cuántos km de tu tienda).",
+          "Después, un distrito se cambia de zona tocándolo en el mapa o en «Distritos» (con el buscador): eliges su zona y el botón dice el precio. Cada zona, tocándola en la lista: su precio, cuándo llega (hoy antes de una hora, al día siguiente o en días fijos) y sus franjas. En «Reglas», desde qué compra es gratis y en qué zonas vale, quién paga si la clienta no está y dónde se paga al recibir. «Ver en el mapa» pinta el mapa por precio, pago al recibir o envío gratis. Un distrito está en una sola zona; «Mover mi punto» vuelve a proponer.",
+          "El recojo y la agencia van en sus tarjetas, cada una con «Editar» y su cajón: ahí la enciendes o la apagas. A una clienta de provincia, Sofi le nombra tus agencias, le dice lo que cobras por llevarlo y quién paga el flete, y le pide la ciudad, la agencia de destino y el nombre y DNI de quien recoge. Las franjas, en «Franjas de entrega», «Agregar franja» y en qué zonas vale cada una. Son opcionales: un pedido sin franja sale igual. Cada cajón dice «Así lo dirá Sofi» antes de guardar.",
+        ],
+        needs: "settings",
+        screen: "entregas",
+      },
+      {
+        id: "probar-direccion",
+        q: "¿Cómo pruebo una dirección para saber cuánto cobrar el envío?",
+        a: [
+          "En Configuración, en Entregas, «Probar una dirección»: pegas el link de Google Maps que te mandó la clienta (también los cortos) o sus coordenadas y tocas «Probar». Sale su distrito, la zona, el precio y cuándo llega, con su punto en el mapa: es la misma cuenta que usa Sofi. Si el distrito no es el que ella dice, «¿No es ese distrito?» lo corrige para esa prueba; los límites del mapa son referenciales. «Abrir en Google Maps» es solo un enlace.",
+          "En «Así lo dice Sofi» ves lo que respondería a ocho preguntas de entregas (el precio, cuándo llega, el envío gratis, el pago al recibir, si no está, el recojo, la agencia y donde no entregas), o a la que escribas. «Por qué» dice de qué ajuste sale y «Cambiar» lo abre ahí mismo. Es una vista previa: no se envía nada a nadie.",
         ],
         needs: "settings",
         screen: "entregas",
@@ -1509,7 +1558,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "integraciones",
         q: "¿Dónde veo las cuentas conectadas de mi tienda?",
         a: [
-          "En Configuración, en Integraciones. Chats reúne WhatsApp; Instagram y Messenger dicen Pronto y todavía no se conectan. Cobros con link reúne Mercado Pago; Culqi, Izipay y Niubiz dicen Pronto. Abre una conexión para ver sus datos y vuelve con la miga Integraciones.",
+          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Cobros con link reúne Mercado Pago; Culqi, Izipay y Niubiz dicen Pronto. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
           "El estado viene de la conexión: Sin conectar, Conectado, Modo prueba o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
         ],
         needs: "settings",
@@ -1532,7 +1581,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo conecto el WhatsApp de mi tienda?",
         a: [
           "En Configuración, en Integraciones, abre WhatsApp y toca «Conectar mi WhatsApp». Copias tres datos de «WhatsApp › Configuración de la API» en la aplicación gestorIA de Meta: el identificador del número, el de la cuenta de WhatsApp Business y la clave de acceso. gestorIA los revisa con Meta antes de guardarlos y la clave no se vuelve a mostrar. La clave de prueba de Meta vence en un día: después, «Cambiar los datos» y pegas otra.",
-          "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Las fotos que mandan se guardan con su mensaje. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después WhatsApp pide una plantilla aprobada, que gestorIA todavía no envía, y en Integraciones ves cuántos mensajes no salieron por eso.",
+          "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Las fotos que mandan se guardan con su mensaje. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después WhatsApp pide una plantilla aprobada, que puedes elegir en la Bandeja. Ahí ves si el mensaje salió, quedó en duda o espera una plantilla.",
           "«Desconectar» deja de recibir y de responder por WhatsApp; las conversaciones que ya llegaron se quedan y tu número no cambia en Meta.",
         ],
         needs: "settings",

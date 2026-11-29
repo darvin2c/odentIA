@@ -9,6 +9,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   type PgTableExtraConfigValue,
   pgTable,
   pgView,
@@ -159,6 +160,14 @@ export const store = pgTable(
     socialFacebook: text("social_facebook"),
     /** Las letras del número de pedido («CR»), de 2 a 4. Nulas: el número va solo. */
     orderPrefix: text("order_prefix"),
+    /**
+     * El punto de despacho (lienzo «Entregas con un mapa real», decisión 4): latitud y longitud
+     * (WGS 84, seis decimales: unos 10 cm), las dos o ninguna. Con él gestorIA propone las zonas
+     * por cercanía y mide los anillos de km; `ship_from` es el distrito de ese punto. Las tiendas
+     * de antes no lo tienen: se ve en la plaza de su distrito, «por confirmar».
+     */
+    shipFromLat: numeric("ship_from_lat", { precision: 8, scale: 6, mode: "number" }),
+    shipFromLng: numeric("ship_from_lng", { precision: 9, scale: 6, mode: "number" }),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -215,6 +224,10 @@ export const store = pgTable(
     check(
       "store_order_prefix_check",
       sql`${table.orderPrefix} is null or ${table.orderPrefix} ~ '^[A-Z]{2,4}$'`,
+    ),
+    check(
+      "store_ship_from_point_check",
+      sql`(${table.shipFromLat} is null) = (${table.shipFromLng} is null) and (${table.shipFromLat} is null or (${table.shipFromLat} between -90 and 90 and ${table.shipFromLng} between -180 and 180))`,
     ),
     check(
       "store_time_zone_check",
@@ -367,6 +380,8 @@ export const STORE_EVENT_ACTIONS = [
   "courier.left",
   // El WhatsApp de la tienda: se conectó o se desconectó su número (B2).
   "settings.whatsapp",
+  "conversation.customer_linked",
+  "conversation.customer_unlinked",
 ] as const
 export type StoreEventAction = (typeof STORE_EVENT_ACTIONS)[number]
 
@@ -556,6 +571,12 @@ export interface DeliveryZone {
   slots: DeliverySlot[]
   payOnDelivery: boolean
   freeShipping: boolean
+  /**
+   * Por distancia (lienzo «Entregas con un mapa real», decisión 7): donde no hay distritos que usar,
+   * la zona es un anillo de hasta tantos km del punto de despacho, en línea recta, y no lleva
+   * distritos. Nulo o ausente: la zona es la de sus distritos.
+   */
+  maxKm?: number | null
 }
 
 /** El horario del recojo: días (ISO 8601) y de qué hora a qué hora, en minutos desde las 00:00. */
@@ -728,9 +749,11 @@ export const product = pgTable(
      */
     colorOption: smallint("color_option"),
     /** El rubro de su plantilla; nulo: sin datos del rubro. */
-    rubro: text("rubro").$type<ProductIndustry>(),
+    legacyIndustry: text("rubro").$type<ProductIndustry>(),
+    industry: text("industry").$type<ProductIndustry>(),
     /** Los datos del rubro, por la clave de cada dato de la plantilla (`IndustryValue`). */
-    rubroData: jsonb("rubro_data").$type<Record<string, IndustryValue>>().notNull().default({}),
+    legacyIndustryData: jsonb("rubro_data").$type<Record<string, IndustryValue>>().notNull().default({}),
+    industryData: jsonb("industry_data").$type<Record<string, IndustryValue>>().notNull().default({}),
     /** El código del producto («ZAP-LONA»), único en la tienda; cada variante tiene el suyo (SKU). */
     code: text("code"),
     status: text("status").$type<ProductStatus>(),
@@ -798,9 +821,9 @@ export const product = pgTable(
     ),
     check(
       "product_rubro_check",
-      sql`${table.rubro} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`,
+      sql`${table.legacyIndustry} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`,
     ),
-    check("product_rubro_data_check", sql`jsonb_typeof(${table.rubroData}) = 'object'`),
+    check("product_rubro_data_check", sql`jsonb_typeof(${table.legacyIndustryData}) = 'object'`),
     check(
       "product_code_check",
       sql`${table.code} is null or ${table.code} ~ '^[A-Za-z0-9._/-]{1,40}$'`,
@@ -1372,7 +1395,7 @@ export const aiProposal = pgTable(
   (table) => [
     check(
       "ai_proposal_check",
-      sql`${inList("state", AI_PROPOSAL_STATES)} and ${table.field} ~ '^(nombre|categoria|rubro|descripcion|palabras|color|juntar|(dato|pregunta):[a-z][a-z0-9_]{0,39})$' and char_length(${table.reason}) between 1 and 300 and (${table.value} is null or octet_length(${table.value}::text) <= 8000) and (${table.appliedValue} is null or octet_length(${table.appliedValue}::text) <= 8000) and (${table.state} = 'proposed') = (${table.decidedAt} is null) and (${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.productId} is not null or ${table.itemId} is not null or ${table.loadId} is not null)`,
+      sql`${inList("state", AI_PROPOSAL_STATES)} and ${table.field} ~ '^(name|category|industry|description|keywords|color|group|(field|question):[a-z][a-z0-9_]{0,39})$' and char_length(${table.reason}) between 1 and 300 and (${table.value} is null or octet_length(${table.value}::text) <= 8000) and (${table.appliedValue} is null or octet_length(${table.appliedValue}::text) <= 8000) and (${table.state} = 'proposed') = (${table.decidedAt} is null) and (${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.productId} is not null or ${table.itemId} is not null or ${table.loadId} is not null)`,
     ),
     foreignKey({
       name: "ai_proposal_look_fkey",
@@ -1663,7 +1686,8 @@ export const storeTemplateField = pgTable(
   "store_template_field",
   {
     storeId: uuid("store_id").notNull(),
-    rubro: text("rubro").$type<ProductIndustry>().notNull(),
+    legacyIndustry: text("rubro").$type<ProductIndustry>().notNull().default(sql`NULL`),
+    industry: text("industry").$type<ProductIndustry>().notNull(),
     key: text("key").notNull(),
     position: smallint("position").notNull(),
     needed: boolean("needed").notNull(),
@@ -1680,7 +1704,7 @@ export const storeTemplateField = pgTable(
   (table) => [
     primaryKey({
       name: "store_template_field_pkey",
-      columns: [table.storeId, table.rubro, table.key],
+      columns: [table.storeId, table.legacyIndustry, table.key],
     }),
     check("store_template_field_rubro_check", inList("rubro", PRODUCT_INDUSTRIES)),
     check("store_template_field_key_check", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),
@@ -2191,7 +2215,7 @@ export const saleOrder = pgTable(
     }),
     index("sale_order_exchange_idx").on(table.exchangeOfId),
     // El saldo a favor que usa es de la misma tienda: su llave (`sale_order_credit_fkey`) va en
-    // `0095_reglas_cambios_y_devoluciones.sql`, porque aquí se referirían una a la otra.
+    // `0101_reglas_cambios_y_devoluciones.sql`, porque aquí se referirían una a la otra.
     index("sale_order_credit_idx").on(table.creditId).where(sql`credit_id is not null`),
   ],
 )
@@ -2613,7 +2637,7 @@ export const cashHandoverPayment = pgTable(
  * corre con los permisos de quien la lee (`security_invoker`): cada tienda ve solo lo suyo, con
  * las reglas de sus tablas. Se crea a mano en `0016_el_saldo_y_el_pago_en_partes.sql` y suma lo
  * devuelto en `0032_el_dinero_devuelto.sql`; los cargos (el viaje que no se entregó), en
- * `0098_el_cargo_del_viaje_y_el_cierre.sql` (sin los perdonados desde `0100_perdonar_el_cargo.sql`):
+ * `0104_el_cargo_del_viaje_y_el_cierre.sql` (sin los perdonados desde `0106_perdonar_el_cargo.sql`):
  * falta cobrar = total + cargos − pagado − por confirmar.
  */
 export const orderBalance = pgView("order_balance", {
@@ -3075,6 +3099,9 @@ export const conversation = pgTable(
     /** El nombre que dio el cliente (o el del canal). */
     customerName: text("customer_name"),
     handler: text("handler").$type<ConversationHandler>().notNull().default("sofi"),
+    assignedUserId: text("assigned_user_id"),
+    humanTookOverAt: timestamp("human_took_over_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
     /** Por qué espera a una persona («El cliente lo pidió», «Un reclamo»); nulo si no espera. */
     waitingReason: text("waiting_reason"),
     /** El último mensaje del cliente: pasadas 24 horas, solo sale una plantilla aprobada. */
@@ -3085,6 +3112,7 @@ export const conversation = pgTable(
      * las de la demo, que no llegaron por un canal.
      */
     externalThreadId: text("external_thread_id"),
+    channelAccountId: text("channel_account_id"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -3108,7 +3136,7 @@ export const conversation = pgTable(
       sql`${table.externalThreadId} is null or (char_length(${table.externalThreadId}) between 1 and 200 and ${table.channel} <> 'test')`,
     ),
     uniqueIndex("conversation_thread_uidx")
-      .on(table.storeId, table.channel, table.externalThreadId)
+      .on(table.storeId, table.channel, table.channelAccountId, table.externalThreadId)
       .where(sql`external_thread_id is not null`),
   ],
 )
@@ -3123,7 +3151,7 @@ export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
  * Si de verdad salió por WhatsApp lo dice `whatsapp_send`, nunca esta columna (el mensaje no se
  * cambia después de escrito).
  */
-export const MESSAGE_DELIVERIES = ["test", "unsent"] as const
+export const MESSAGE_DELIVERIES = ["test", "unsent", "sent_externally"] as const
 export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
 
 /**
@@ -3147,6 +3175,28 @@ export const FOLLOW_UPS = [
   "clearance",
 ] as const
 export type FollowUp = (typeof FOLLOW_UPS)[number]
+
+export const conversationCustomerLink = pgTable(
+  "conversation_customer_link",
+  {
+    conversationId: uuid("conversation_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    verifiedBy: text("verified_by").notNull(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }).onDelete("cascade"),
+    index("conversation_customer_link_customer_idx").on(table.storeId, table.customerId),
+  ],
+)
 
 export const conversationMessage = pgTable(
   "conversation_message",
@@ -3181,7 +3231,7 @@ export const conversationMessage = pgTable(
     check("conversation_message_author_check", inList("author", MESSAGE_AUTHORS)),
     check(
       "conversation_message_external_check",
-      sql`${table.externalId} is null or (char_length(${table.externalId}) between 1 and 200 and ${table.author} = 'customer')`,
+      sql`${table.externalId} is null or (char_length(${table.externalId}) between 1 and 200 and (${table.author} = 'customer' or (${table.author} = 'person' and ${table.delivery} = 'sent_externally')))`,
     ),
     uniqueIndex("conversation_message_external_uidx")
       .on(table.storeId, table.externalId)
@@ -3219,6 +3269,23 @@ export const conversationMessage = pgTable(
  * canal. Está en el bucket de las clientas (`object_key`, ADR 0246), en la carpeta de su clienta (o
  * de la conversación, si todavía no tiene ficha); `data` es lo de antes, que se muda solo.
  */
+export const messageAttachment = pgTable(
+  "message_attachment",
+  {
+    messageId: uuid("message_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    objectKey: text("object_key").notNull(),
+    contentType: text("content_type").notNull(),
+    filename: text("filename").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.storeId, table.messageId],
+      foreignColumns: [conversationMessage.storeId, conversationMessage.id],
+    }).onDelete("cascade"),
+  ],
+)
+
 export const conversationPhoto = pgTable(
   "conversation_photo",
   {
@@ -3295,6 +3362,38 @@ export const conversationPhotoLook = pgTable(
  * sabe el número, el nombre que muestra Meta y los últimos caracteres de la clave. Un número es
  * de una sola tienda (los avisos de Meta llegan por él).
  */
+export const storeMetaApp = pgTable("store_meta_app", {
+  storeId: uuid("store_id")
+    .primaryKey()
+    .references(() => store.id, { onDelete: "cascade" }),
+  appId: text("app_id").notNull(),
+  appSecretEnc: text("app_secret_enc").notNull(),
+  verifyTokenEnc: text("verify_token_enc").notNull(),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  updatedBy: text("updated_by").notNull(),
+})
+
+export const socialConnection = pgTable(
+  "social_connection",
+  {
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => store.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<"instagram" | "messenger">().notNull(),
+    accountId: text("account_id").notNull(),
+    appId: text("app_id").notNull(),
+    displayName: text("display_name").notNull(),
+    accessTokenEnc: text("access_token_enc").notNull(),
+    connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+    connectedBy: text("connected_by").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.storeId, table.channel] }),
+    unique("social_connection_account_key").on(table.channel, table.accountId),
+    check("social_connection_channel_check", inList("channel", ["instagram", "messenger"])),
+  ],
+)
+
 export const storeWhatsapp = pgTable(
   "store_whatsapp",
   {
@@ -3335,11 +3434,14 @@ export const storeWhatsapp = pgTable(
  * «enviando» que quedó así es «en duda». Lo escribe solo el sistema.
  */
 export const WHATSAPP_SEND_STATES = [
+  "waiting_template",
   "sending",
   "sent",
   "rejected",
   "in_doubt",
   "out_of_window",
+  "delivered",
+  "read",
 ] as const
 export type WhatsappSendState = (typeof WHATSAPP_SEND_STATES)[number]
 
@@ -4851,7 +4953,7 @@ export type FitOutcome = (typeof FIT_OUTCOMES)[number]
  * queda grande» y lo propone en «Lo que aprendió»; la propuesta no se guarda, se calcula
  * (`apps/api/src/fit-learning.ts`). Aquí queda quién la aprobó o la descartó y cuándo, con lo que se
  * contó entonces. Aprobada, Sofi dice la frase fija del servidor al ofrecer ese producto, hasta que
- * alguien la quita. Sofi solo la lee (`0095_reglas_cambios_y_devoluciones.sql`).
+ * alguien la quita. Sofi solo la lee (`0101_reglas_cambios_y_devoluciones.sql`).
  */
 export const productFitNote = pgTable(
   "product_fit_note",

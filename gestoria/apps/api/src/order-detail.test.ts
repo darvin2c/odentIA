@@ -359,7 +359,7 @@ describe("«Se lo di a…»", () => {
   it("dice listo para la agencia o para que lo recojan; lo que no está por salir no se empaca", async () => {
     const pickup = await create({ paymentMethodId: ids.efectivo, deliveryMethodId: ids.recojo })
     const packed = await call("lucia", "POST", `${base}/orders/${pickup.id}/packed`)
-    expect((packed.json.order.events as Json[]).at(-1)?.detail.texto).toBe(
+    expect((packed.json.order.events as Json[]).at(-1)?.detail.text).toBe(
       "Lo empacó: listo para que lo recojan",
     )
     expect((packed.json.order.path as Json[]).map((s) => s.step)).not.toContain("on_the_way")
@@ -370,7 +370,7 @@ describe("«Se lo di a…»", () => {
       decision: "confirm",
     })
     const sent = await call("lucia", "POST", `${base}/orders/${parcel.id}/packed`)
-    expect((sent.json.order.events as Json[]).at(-1)?.detail.texto).toBe(
+    expect((sent.json.order.events as Json[]).at(-1)?.detail.text).toBe(
       "Lo empacó: listo para la agencia",
     )
     const unpaid = await create()
@@ -589,10 +589,10 @@ describe("el recordatorio del link", () => {
     expect(await remindLinksIn(db.ownerDb, storeId, ZONE, new Date())).toBe(1)
     expect(await remindLinksIn(db.ownerDb, storeId, ZONE, new Date())).toBe(0)
     const after = await detail(valeria)
-    const reminder = (after.events as Json[]).filter((e) => e.detail.tipo === "reminder")
+    const reminder = (after.events as Json[]).filter((e) => e.detail.kind === "reminder")
     expect(reminder).toHaveLength(1)
     expect(reminder[0]).toMatchObject({ actorName: "Sofi", detail: { enviado: false } })
-    expect(reminder[0].detail.texto).toContain("https://pago.test/valeria")
+    expect(reminder[0].detail.text).toContain("https://pago.test/valeria")
     expect((after.missing as Json[]).some((m) => m.actor === "sofi")).toBe(false)
   })
 
@@ -704,12 +704,12 @@ describe("cobrar lo que falta (dinero)", () => {
       actorName: "Sofi",
       detail: { monto: 5400, medio: "Yape" },
     })
-    const asks = events.filter((e) => e.action === "notice" && e.detail.tipo === "rest")
+    const asks = events.filter((e) => e.action === "notice" && e.detail.kind === "rest")
     expect(asks).toHaveLength(1)
-    expect(asks[0].detail.texto.replace(/ /g, " ")).toContain("S/ 54")
-    expect(asks[0].detail.texto).toContain("Yape")
+    expect(asks[0].detail.text.replace(/ /g, " ")).toContain("S/ 54")
+    expect(asks[0].detail.text).toContain("Yape")
     // El aviso de «pago confirmado» no se repite: el de Sofi ya dice lo que llegó y lo que falta.
-    expect(events.some((e) => e.action === "notice" && e.detail.tipo === "payment_confirmed")).toBe(
+    expect(events.some((e) => e.action === "notice" && e.detail.kind === "payment_confirmed")).toBe(
       false,
     )
     expect(await collectPendingRests(db.ownerDb, linkDeps, new Date())).toBe(0)
@@ -741,9 +741,9 @@ describe("cobrar lo que falta (dinero)", () => {
     const done = events.find((e) => e.action === "payment_confirmed")?.detail
     expect(done).toMatchObject({ monto: 14000, falta: 6400, collectRest: expect.any(String) })
     expect(done).not.toHaveProperty("anotado")
-    const asks = events.filter((e) => e.action === "notice" && e.detail.tipo === "rest")
+    const asks = events.filter((e) => e.action === "notice" && e.detail.kind === "rest")
     expect(asks).toHaveLength(1)
-    expect(asks[0].detail.texto).toBe(preview.json.text)
+    expect(asks[0].detail.text).toBe(preview.json.text)
     expect(await collectPendingRests(db.ownerDb, linkDeps, new Date())).toBe(0)
   })
 
@@ -835,8 +835,8 @@ describe("cobrar lo que falta (dinero)", () => {
     })
     const o = confirmed.json.order
     expect(o.linkCents).toBe(5400)
-    const ask = (o.events as Json[]).find((e) => e.action === "notice" && e.detail.tipo === "rest")
-    expect(ask?.detail.texto).toContain(o.linkUrl)
+    const ask = (o.events as Json[]).find((e) => e.action === "notice" && e.detail.kind === "rest")
+    expect(ask?.detail.text).toContain(o.linkUrl)
     expect((o.events as Json[]).find((e) => e.action === "link")).toMatchObject({
       actorName: "Sofi",
       detail: { monto: 5400, rest: true },
@@ -886,10 +886,10 @@ describe("cobrar lo que falta (dinero)", () => {
     expect(await finishUnfinishedRests(db.ownerDb, later)).toBe(1)
     expect(await finishUnfinishedRests(db.ownerDb, later)).toBe(0)
     const asks = ((await detail(carla)).events as Json[]).filter(
-      (e) => e.action === "notice" && e.detail.tipo === "rest",
+      (e) => e.action === "notice" && e.detail.kind === "rest",
     )
     expect(asks).toHaveLength(1)
-    expect(asks[0].detail.texto).toContain("Yape")
+    expect(asks[0].detail.text).toContain("Yape")
   })
 
   it("si la vuelta tarda más de un día, Sofi igual pide el resto, una vez y por la última confirmación (dinero)", async () => {
@@ -923,7 +923,7 @@ describe("cobrar lo que falta (dinero)", () => {
     expect(await collectPendingRests(db.ownerDb, linkDeps, new Date())).toBe(0)
     provider.fail = false
     const asks = ((await detail(carla)).events as Json[]).filter(
-      (e) => e.action === "notice" && e.detail.tipo === "rest",
+      (e) => e.action === "notice" && e.detail.kind === "rest",
     )
     expect(asks).toHaveLength(1)
   })
@@ -941,9 +941,9 @@ describe("cobrar lo que falta (dinero)", () => {
     )
     provider.fail = false
     const ask = (confirmed.json.order.events as Json[]).find(
-      (e) => e.action === "notice" && e.detail.tipo === "rest",
+      (e) => e.action === "notice" && e.detail.kind === "rest",
     )
-    expect(ask?.detail.texto).toContain("Yape")
+    expect(ask?.detail.text).toContain("Yape")
     expect(await collectPendingRests(db.ownerDb, linkDeps, new Date())).toBe(0)
     expect(provider.created).toHaveLength(before)
   })
@@ -1311,9 +1311,9 @@ describe("la página del pedido y su cajón", () => {
         })
       ).status,
     ).toBe(200)
-    expect((await avisos(quiet)).some((e) => e.detail.tipo === "rescheduled")).toBe(false)
+    expect((await avisos(quiet)).some((e) => e.detail.kind === "rescheduled")).toBe(false)
     expect(
-      (await avisos(loud)).find((e) => e.detail.tipo === "rescheduled")?.detail.texto,
+      (await avisos(loud)).find((e) => e.detail.kind === "rescheduled")?.detail.text,
     ).toContain("ahora sale el")
   })
 

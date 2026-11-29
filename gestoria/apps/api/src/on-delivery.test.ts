@@ -174,7 +174,7 @@ const withCourier = (id: string, name: string) =>
   call("lucia", "POST", `${base}/orders/${id}/courier`, { courier: { name } })
 const shipped = (id: string) => call("lucia", "POST", `${base}/orders/${id}/shipped`, {})
 const aviso = (o: Json, tipo: string) =>
-  (o.events as Json[]).filter((e) => e.action === "notice" && e.detail.tipo === tipo)
+  (o.events as Json[]).filter((e) => e.action === "notice" && e.detail.kind === tipo)
 
 const sofi = (over: Partial<SofiToolContext> = {}): SofiToolContext => ({
   appDb: db.appDb,
@@ -588,7 +588,7 @@ describe("el adelanto y el vuelto", () => {
     expect(link.status).toBe(200)
     expect(provider.created.at(-1)).toMatchObject({ totalCents: 1000 })
     const [ask] = aviso(await detail(made.id), "link")
-    expect(ask.detail.texto).toMatch(
+    expect(ask.detail.text).toMatch(
       /Puedes adelantar S\/\s10 de tu pedido .* El resto \(S\/\s129\)/,
     )
     provider.payments.set("adelanto-1", {
@@ -707,10 +707,10 @@ describe("pagar antes", () => {
     expect(provider.created.slice(before).filter((o) => o.id === made.id)).toHaveLength(1)
     const seen = await detail(made.id)
     const [ask] = aviso(seen, "before_delivery")
-    expect(ask.detail.texto).toMatch(/Son S\/\s139 al recibir/)
-    expect(ask.detail.texto).toMatch(/vuelto de S\/\s61/)
-    expect(ask.detail.texto).toContain(seen.linkUrl)
-    expect(ask.detail.enviado).toBe(false)
+    expect(ask.detail.text).toMatch(/Son S\/\s139 al recibir/)
+    expect(ask.detail.text).toMatch(/vuelto de S\/\s61/)
+    expect(ask.detail.text).toContain(seen.linkUrl)
+    expect(ask.detail.sent).toBe(false)
     // Otra vuelta no lo repite.
     await remindPayBeforeIn(db.ownerDb, linkDeps, storeId, ZONE, at8)
     expect(aviso(await detail(made.id), "before_delivery")).toHaveLength(1)
@@ -759,7 +759,7 @@ describe("pagar antes", () => {
     await remindPayBeforeIn(db.ownerDb, linkDeps, storeId, ZONE, now)
     expect(provider.created.slice(before).some((o) => o.id === made.id)).toBe(false)
     const [ask] = aviso(await detail(made.id), "before_delivery")
-    expect(ask.detail.texto).toMatch(/Son S\/\s139 al recibir\.$/)
+    expect(ask.detail.text).toMatch(/Son S\/\s139 al recibir\.$/)
   })
 })
 
@@ -782,10 +782,10 @@ describe("«No se entregó» con su motivo", () => {
     expect(event.detail).toMatchObject({
       motivo: "No quiso recibirlo",
       key: "no_quiso",
-      vuelve: true,
+      back: true,
       said: "Ya no lo necesito",
     })
-    expect(aviso(o, "not_delivered")[0].detail.texto).toContain("¿Lo quieres otro día?")
+    expect(aviso(o, "not_delivered")[0].detail.text).toContain("¿Lo quieres otro día?")
     // Ya no sale: Despachos no lo cuenta y gestorIA no lo prepara. El aviso de Sofi quedó escrito
     // sin enviar (WhatsApp sin conectar): nadie le preguntó, así que «Te toca» lo deja a una persona.
     const board = (await call("rosa", "GET", `${base}/dispatch?day=${today}`)).json
@@ -895,7 +895,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     expect(o.charges).toHaveLength(1)
     expect(o.charges[0]).toMatchObject({ kind: "trip", amountCents: 1000 })
     expect(o.balance).toMatchObject({ chargesCents: 1000, dueCents: 14900 })
-    expect(aviso(o, "not_delivered")[0].detail.texto).toMatch(/El viaje de hoy \(S\/\s10\)/)
+    expect(aviso(o, "not_delivered")[0].detail.text).toMatch(/El viaje de hoy \(S\/\s10\)/)
     // Lo quiere en la tarde: «Pasar a…» hoy la saca de «vuelve» y se cobra todo en la puerta.
     const moved = await call("lucia", "POST", `${base}/orders/${made.id}/reschedule`, {
       deliverOn: today,

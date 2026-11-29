@@ -87,7 +87,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `linked_at`, o una persona del equipo). El servidor entra a una tienda por vez en su modo
   (`asCourier`: `app.store_id` y `app.courier_id`) y la base le deja ver solo los pedidos asignados
   a él de hoy y mañana (y lo que sigue en la calle), lo que cuelga de ellos, y nada más de la
-  tienda (`0105_reglas_gestoria_reparto.sql`). Toda tabla nueva con reglas suma su regla restrictiva
+  tienda (`0111_reglas_gestoria_reparto.sql`). Toda tabla nueva con reglas suma su regla restrictiva
   del modo repartidor (lo prueba `packages/db/src/reparto.test.ts`). Ninguna tienda ve para qué
   otras reparte.
 - Sus avisos al celular son los de la tienda (ADR 0229) con su app propia (`push_device.app`): qué
@@ -121,15 +121,15 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   foto de cómo está y cómo está; la tienda lo revisa después. «No se entregó» (`markMissed`, con los
   motivos de Despachos): «No estaba» vuelve a salir mañana, «No quiso» y «No pagó» vuelven a la
   tienda con él, y la pantalla dice el cargo del viaje que pone la regla de Cobros. Las reglas de la
-  base para las dos son `0107_reglas_recoger_y_no_entregado.sql`.
+  base para las dos son `0113_reglas_recoger_y_no_entregado.sql`.
 - El vuelto (`doorCentsOf` y `changeOf`, la misma cuenta del pedido): la pantalla de cobro dice cuánto
   cobrar y parte de con cuánto dijo la clienta que paga; «Salí» avisa el sencillo que conviene llevar
   (`sencilloCents`). Por agencia no se cobra al recibir. «Recoger» le cuenta a la clienta que ya
-  recogimos con `courier_case_original` (`0106`), que da solo seis datos del pedido original.
+  recogimos con `courier_case_original` (`0112`), que da solo seis datos del pedido original.
 - «Mi plata hoy» (`GET /api/courier/money`, `courierPlataIn`): su efectivo cobrado hoy pedido por
   pedido, lo que le falta entregar (el mismo efectivo de Caja, `CASH`) y lo que la tienda le recibió
   (`cash_handover`). Reparto solo lo muestra; recibir sigue siendo de Caja. Sus reglas de lectura son
-  `0109_reglas_mi_plata_hoy.sql`.
+  `0115_reglas_mi_plata_hoy.sql`.
 - Todavía no: los avisos al celular (del repartidor y «Kevin se unió» a la tienda).
 
 ## Datos de la tienda (lienzo «Datos de la tienda»; ADR 0244)
@@ -301,7 +301,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 ## El menú y Configuración (entrega 3 del lienzo «gestorIA como odentIA»; ADR 0225)
 
-- El menú del día lleva solo pantallas que existen (Inicio, Despachos, Pedidos, Clientes y, en
+- El menú del día lleva solo pantallas que existen (Inicio, Bandeja, Despachos, Pedidos, Clientes y, en
   «Gestión», Catálogo, Caja y Reportes; en «Tus agentes», Sofi y Argos); al pie, Configuración. La Ayuda está en la cabecera, no en
   el menú. Una pantalla nueva entra en su lugar del tablero 4, no antes.
 - Configuración es `SectionNav` con los grupos de `apps/app/src/lib/settings.ts`, con nombres
@@ -309,8 +309,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   lo ve quien puede cambiarlo (su `needs` de `permissions.ts`), soporte mira lo que su permiso lee y
   quien no ve ninguno no ve la entrada. Abrir uno ajeno lo dice, sin mostrarlo; quien no ve «Lo
   que falta» (Ventas) entra directo a lo suyo. Sus nombres y rutas son los de `HELP_SCREENS` de la
-  Ayuda. Integraciones ya se ve en el menú, sin su pantalla (`INTEGRATIONS_READY`, pedido del
-  dueño): su ruta y su pregunta en la Ayuda llegan con la Bandeja.
+  Ayuda. En Integraciones se conectan los canales. La Bandeja usa la ficha comprobada para reunir chats (ADR 0247).
 - Abre en «Lo que falta» (`/settings`; Datos de la tienda en `/settings/details`): lo que
   falta para vender, cada cosa con su botón, y cada parte en una línea con su estado y un punto
   con texto si tiene algo pendiente. Todo sale de `GET /api/stores/:id/settings/summary`
@@ -346,14 +345,36 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   SVG (el servidor mira el contenido). La vista previa de la clienta dice que el catálogo con link
   aún no se publica.
 
-## Entregas por distrito (lienzo «gestorIA · Configuración, de nuevo», tablero 7; ADR 0233)
+## Entregas por distrito, con el mapa (lienzos «gestorIA · Configuración, de nuevo», tablero 7, y «Entregas con un mapa real»; ADR 0233 y 0243)
 
-- Los distritos son códigos UBIGEO del INEI (`apps/api/src/districts.ts`: los 43 de Lima y los 7
-  del Callao), nunca texto: la pantalla los elige del mapa esquemático o de la lista de cada zona.
-  Un distrito está en una sola zona en toda la tienda (`checkZonesIn`).
+- Los distritos son códigos UBIGEO del INEI, nunca texto: los de todo el Perú, con sus formas de
+  OpenStreetMap por provincia en `apps/api/geo/peru/` (las bajan y arman `src/geo/download-peru.ts` y
+  `build-peru.ts`; ODbL, con «© OpenStreetMap»). Una provincia lleva formas solo si cada distrito de
+  la lista del INEI tiene la suya (`geo.test.ts`). El distrito de un punto lo calcula el servidor
+  (`districtAt` de `src/geo/geo.ts`), nunca un servicio de afuera. Un distrito está en una sola zona
+  en toda la tienda (`checkZonesIn`).
+- Se empieza por el punto de despacho (`store.ship_from_lat/lng`; `ship_from` es su distrito, que
+  sale del punto). La propuesta de zonas es `proposeZones` de `delivery.ts`, por la distancia a la
+  capital de cada distrito; el servidor la vuelve a calcular al confirmar (`confirmProposal`). Una
+  tienda sin punto se ve en la plaza de su distrito, «por confirmar».
+- La ciudad de la tienda es la provincia de su punto y las de capital a menos de 30 km (`cityArea`).
+  Sofi lee el distrito que nombra la clienta primero ahí (`districtFromWords` con la ciudad).
+- Donde no hay distritos que usar (la provincia sin todas sus formas, o fuera del Perú) las zonas son
+  anillos de km desde el punto (`maxKm`, sin distritos): lo decide gestorIA, no la tienda.
 - El precio de un envío sale solo de `deliveryPriceOf` (`apps/api/src/delivery.ts`), con el pago
   al recibir y el envío gratis por zona (`payOnDeliveryOf`, `freeFromOf`): pedidos, «Cambiar»,
-  cambios y Sofi la usan; nadie más calcula el envío. Cuándo llega se cuenta en la hora de la tienda.
+  cambios y Sofi la usan; nadie más calcula el envío. Con anillos, la zona sale de la distancia del
+  punto de la tienda al de la clienta. Cuándo llega se cuenta en la hora de la tienda.
+- Lo que llega a un lugar (el reparto, el recojo con su horario, la agencia y el ajuste que produjo
+  cada dato) es una sola cuenta, `placeFacts` de `delivery-facts.ts`: la usan `view_shipping`, «Probar una
+  dirección» y «Así lo dice Sofi» (`delivery-preview.ts`). La vista previa de un cajón corre en el
+  servidor con su borrador (`withDraft`), sin guardar.
+- Nada que cambie el dinero o lo que ve la clienta se guarda con un toque: el envío gratis, el pago
+  al recibir y el viaje fallido van en «Reglas» (`saveDeliveryRules`, una transacción sobre la
+  versión vista); encender o apagar el reparto, el recojo o la agencia, en su cajón o confirmando.
+- El mapa (`apps/app/src/delivery-settings/map.tsx`) es MapLibre con OpenFreeMap, en su propio
+  pedazo; a los 3 segundos sin fondo, el propio. Nunca es la única forma: la lista con el buscador
+  común y el teclado hacen lo mismo. Google, solo por enlace.
 - Las franjas de una zona son de las de la tienda (`store.delivery_slots`): no hay otra lista.
 - Quién paga el viaje fallido es `store.failed_trip`: Sofi lo dice antes de que pague y, si lo paga la
   clienta, «No se entregó» deja el cargo del viaje en el saldo del pedido (abajo, «El pago contra
@@ -576,7 +597,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   (`arrivalDay`); lo que quedó en un feriado va a «Te toca» con el día siguiente ya propuesto.
 - «No viene hoy» (`absencePlanIn`/`markAbsent`): gestorIA propone sin mover nada y una persona
   confirma «Hacerlo así»; el servidor rechaza todo si algo cambió desde que se vio, o si algo cae
-  en un feriado. Sofi no escribe feriados ni ausencias (`0101`).
+  en un feriado. Sofi no escribe feriados ni ausencias (`0107`).
 - Los recojos son paradas (`pickupsIn`): el viaje de un cambio o una devolución sale en su día con
   lo que recoge; «Pasar a…» de ese viaje mueve también el día del caso (`rescheduleIn`).
 - El vuelto, lo que cobra en la puerta y el cierre de cada repartidor son los de Pedidos y Caja
@@ -694,12 +715,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   deja otro. El saldo único lo suma (falta cobrar = total + cargos − pagado − por
   confirmar) y en un anulado no se cobra. No es venta: no va al total (el 1 %) y Reportes lo resta de
   lo vendido (`tripChargesCollectedIn`); Caja lo cuenta como dinero cobrado. Sofi no deja cargos
-  (`0097`).
+  (`0103`).
 - «Perdonar el cargo» (dinero): quien confirma pagos (`pagos.confirmar`) deja de cobrar un cargo con su
   motivo escrito, siempre (`waiveCharge`, `…/charges/:chargeId/waive`). No se borra nada: el cargo
   queda y su anulación también (`order_charge_waiver`, una por cargo, con su `charge_waived` en la
   historia); el saldo único y Reportes dejan de sumarlo. Sofi no perdona ni lo perdonado se borra
-  (`0099`).
+  (`0105`).
 - En pantalla, todo en el cajón común (`order/door.tsx`): «En la puerta» con lo que cobra, con
   cuánto paga y el vuelto, y «Anotar con cuánto paga»; «Era al recibir y pagó antes»; «No se entregó»
   con lo que pasó, lo que dijo y el viaje; los cargos en el saldo con «Perdonar el cargo». «Entregado»

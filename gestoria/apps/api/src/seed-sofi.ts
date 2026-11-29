@@ -75,7 +75,7 @@ export async function seedDemoSofi(
 
   /** Una conversación de un canal, con sus mensajes de hace `hoursAgo` horas en adelante. */
   const talk = async (
-    channel: "whatsapp" | "instagram",
+    channel: "whatsapp" | "instagram" | "messenger",
     customerName: string,
     hoursAgo: number,
     lines: [MessageAuthor, string][],
@@ -87,6 +87,7 @@ export async function seedDemoSofi(
       .values({
         storeId,
         channel,
+        channelAccountId: "demo-" + channel,
         customerName,
         createdBy: "canal",
         createdAt: new Date(start),
@@ -109,7 +110,7 @@ export async function seedDemoSofi(
         createdAt: new Date(start + i * 60_000),
         // La respuesta con la que la pasó a una persona lleva su motivo, como la de Sofi.
         ...(author === "sofi" && i === lines.length - 1 && extra.waitingReason
-          ? { detail: { paso: extra.waitingReason } }
+          ? { detail: { handoff: extra.waitingReason } }
           : {}),
       })
     return row!.id
@@ -126,7 +127,7 @@ export async function seedDemoSofi(
       orderInput.parse({
         channel: "whatsapp",
         deliveryMethodId: reparto,
-        zone: "Centro y Lima Moderna",
+        zone: "Cerca",
         paymentMethodId: yape,
         ...input,
       }),
@@ -148,7 +149,7 @@ export async function seedDemoSofi(
       needsTemplate: true,
       followUp: kind,
       followUpRef: ref,
-      detail: { encargo: "argos" },
+      detail: { brief: "argos" },
       actorUserId: ARGOS_ACTOR,
     })
 
@@ -275,6 +276,16 @@ export async function seedDemoSofi(
 
   // Luis: un reclamo. Sofi no promete devoluciones: la pasó a una persona.
   await talk(
+    "messenger",
+    "Mariela Rojas",
+    30,
+    [
+      ["customer", "Ya recibí el paquete, gracias."],
+      ["person", "Gracias por avisarnos, Mariela."],
+    ],
+    { handler: "person", closedAt: new Date(Date.now() - 29 * HOUR) },
+  )
+  await talk(
     "whatsapp",
     "Luis Paredes",
     1,
@@ -373,7 +384,7 @@ export async function seedDemoSofiKnows(tx: Db, storeId: string): Promise<void> 
         text: "Déjame consultarlo con el equipo. Te paso con una persona del equipo, que te escribe por aquí en un momento.",
         delivery: "unsent",
         actorUserId: SOFI_ACTOR,
-        detail: { paso: "No sabe la respuesta", pregunta: question },
+        detail: { handoff: "No sabe la respuesta", question: question },
         createdAt: new Date(at + 60_000),
       },
     ])

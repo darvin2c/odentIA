@@ -23,7 +23,7 @@ import { sameText } from "./text.js"
  */
 
 export interface TemplateField {
-  /** La clave del dato en `product.rubro_data`. */
+  /** La clave del dato en `product.industry_data`. */
   key: string
   label: string
   type: TemplateFieldType
@@ -336,7 +336,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
 /** La plantilla de un rubro para la tienda: la fija con lo que ella ajustó, en su orden. */
 export function mergeTemplate(
   industry: ProductIndustry,
-  rows: (typeof storeTemplateField.$inferSelect)[],
+  rows: Omit<typeof storeTemplateField.$inferSelect, "legacyIndustry">[],
 ): TemplateField[] {
   const fixed = INDUSTRIES[industry].fields
   if (rows.length === 0) return fixed
@@ -361,13 +361,13 @@ export function mergeTemplate(
   return out
 }
 
-export async function templateIn(tx: Db, storeId: string, rubro: ProductIndustry) {
+export async function templateIn(tx: Db, storeId: string, industry: ProductIndustry) {
   const rows = await tx
     .select()
     .from(storeTemplateField)
-    .where(and(eq(storeTemplateField.storeId, storeId), eq(storeTemplateField.rubro, rubro)))
+    .where(and(eq(storeTemplateField.storeId, storeId), eq(storeTemplateField.industry, industry)))
     .orderBy(asc(storeTemplateField.position))
-  return mergeTemplate(rubro, rows)
+  return mergeTemplate(industry, rows)
 }
 
 /** Las plantillas de todos los rubros, como las tiene la tienda: para la ficha y para ajustarlas. */
@@ -378,8 +378,8 @@ export async function storeTemplates(appDb: Db, person: Person, storeId: string)
       .from(storeTemplateField)
       .where(eq(storeTemplateField.storeId, storeId))
     return {
-      rubros: PRODUCT_INDUSTRIES.map((id) => {
-        const own = rows.filter((row) => row.rubro === id)
+      industries: PRODUCT_INDUSTRIES.map((id) => {
+        const own = rows.filter((row) => row.industry === id)
         const { fields: _fixed, ...rest } = INDUSTRIES[id]
         return {
           id,
@@ -447,17 +447,17 @@ export async function saveTemplate(
   appDb: Db,
   person: Person,
   storeId: string,
-  rubro: string,
+  industry: string,
   input: z.infer<typeof templateInput>,
 ) {
-  const id = PRODUCT_INDUSTRIES.find((r) => r === rubro)
+  const id = PRODUCT_INDUSTRIES.find((r) => r === industry)
   if (!id) throw new StoreError(404, "NOT_FOUND", "Ese rubro no existe")
   return inStore(appDb, person, storeId, "settings", async (tx) => {
     const fixed = INDUSTRIES[id].fields
     const current = await tx
       .select()
       .from(storeTemplateField)
-      .where(and(eq(storeTemplateField.storeId, storeId), eq(storeTemplateField.rubro, id)))
+      .where(and(eq(storeTemplateField.storeId, storeId), eq(storeTemplateField.industry, id)))
     const taken = new Set([...fixed.map((f) => f.key), ...current.map((row) => row.key)])
     const fields: Record<string, string> = {}
     const seen = new Set<string>()
@@ -484,7 +484,7 @@ export async function saveTemplate(
       seen.add(key)
       return {
         storeId,
-        rubro: id,
+        industry: id,
         key,
         position,
         needed: field.needed,
@@ -503,7 +503,7 @@ export async function saveTemplate(
       if (!seen.has(field.key))
         rows.push({
           storeId,
-          rubro: id,
+          industry: id,
           key: field.key,
           position: rows.length,
           needed: field.needed,
@@ -530,14 +530,14 @@ export async function saveTemplate(
       throw new StoreError(400, "VALIDATION_ERROR", Object.values(fields)[0]!, fields)
     await tx
       .delete(storeTemplateField)
-      .where(and(eq(storeTemplateField.storeId, storeId), eq(storeTemplateField.rubro, id)))
+      .where(and(eq(storeTemplateField.storeId, storeId), eq(storeTemplateField.industry, id)))
     await tx.insert(storeTemplateField).values(rows)
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
       action: "catalog.template",
       subject: INDUSTRIES[id].label,
-      detail: { datos: rows.filter((r) => !r.hidden).map((r) => r.key) },
+      detail: { fields: rows.filter((r) => !r.hidden).map((r) => r.key) },
     })
     return { id, fields: mergeTemplate(id, rows) }
   })
@@ -601,7 +601,7 @@ export function applyIndustryData(
   for (const [key, raw] of Object.entries(patch)) {
     const field = template.find((f) => f.key === key)
     if (!field) {
-      fields[`rubroData.${key}`] = "Ese dato no está en la plantilla"
+      fields[`industryData.${key}`] = "Ese dato no está en la plantilla"
       continue
     }
     if (raw === null || raw === "") {
@@ -609,7 +609,7 @@ export function applyIndustryData(
       continue
     }
     const parsed = valueSchema(field).safeParse(raw)
-    if (!parsed.success) fields[`rubroData.${key}`] = parsed.error.issues[0]?.message ?? "No vale"
+    if (!parsed.success) fields[`industryData.${key}`] = parsed.error.issues[0]?.message ?? "No vale"
     else data[key] = parsed.data
   }
   return Object.keys(fields).length > 0 ? { ok: false, fields } : { ok: true, data }
@@ -649,7 +649,7 @@ export interface ReadinessInput {
   photoCount: number
   rowLabel: string
   template: TemplateField[]
-  rubroData: Record<string, IndustryValue>
+  industryData: Record<string, IndustryValue>
   /** Si Sofi puede ofrecer algo (envío, unos soles, un regalo, la 2.ª unidad). */
   offersSomething: boolean
   keywordCount: number
@@ -685,7 +685,7 @@ export function readinessOf(input: ReadinessInput) {
     ...input.template.map((field) => ({
       id: `dato:${field.key}`,
       label: field.label,
-      ok: isAnswered(input.rubroData[field.key]),
+      ok: isAnswered(input.industryData[field.key]),
       needed: field.needed,
     })),
     { id: "ofertas", label: "Lo que puede ofrecer", ok: input.offersSomething, needed: false },

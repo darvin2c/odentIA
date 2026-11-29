@@ -291,7 +291,7 @@ async function closeCopy(tx: Db, userId: string, now: Date): Promise<void> {
       actorUserId: null,
       action: "team.role",
       subject: admin.userId,
-      detail: { from: "admin", to: "owner", motivo: "El único Dueño cerró su cuenta" },
+      detail: { from: "admin", to: "owner", reason: "El único Dueño cerró su cuenta" },
     })
     // eslint-disable-next-line no-await-in-loop
     await noteStoreAccount(tx, m.storeId, now)

@@ -1,6 +1,7 @@
 import {
   accountCopy,
   type CustomerEventAction,
+  conversationCustomerLink,
   customer,
   customerEvent,
   type Db,
@@ -1100,19 +1101,8 @@ export async function conversationCustomerIn(
   storeId: string,
   conversationId: string,
 ): Promise<CustomerRow | null> {
-  const [previous] = await tx
-    .select({ customerId: saleOrder.customerId })
-    .from(saleOrder)
-    .where(
-      and(
-        eq(saleOrder.storeId, storeId),
-        eq(saleOrder.conversationId, conversationId),
-        isNotNull(saleOrder.customerId),
-      ),
-    )
-    .orderBy(desc(saleOrder.createdAt))
-    .limit(1)
-  return previous?.customerId ? rootRow(tx, storeId, previous.customerId) : null
+  const records = await conversationRecordsIn(tx, storeId, conversationId)
+  return records && !records.mixed ? rootRow(tx, storeId, records.root) : null
 }
 
 export interface ConversationRecords {
@@ -1143,9 +1133,20 @@ export async function conversationRecordsIn(
     .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.conversationId, conversationId)))
     .orderBy(desc(saleOrder.createdAt))
   const last = rows[0]
-  if (!last) return null
-  const roots = new Set(rows.map((r) => r.mergedInto ?? r.id))
-  return { own: last.id, root: last.mergedInto ?? last.id, mixed: roots.size > 1 }
+  const [verified] = await tx
+    .select({ id: customer.id, mergedInto: customer.mergedInto })
+    .from(conversationCustomerLink)
+    .innerJoin(customer, eq(customer.id, conversationCustomerLink.customerId))
+    .where(
+      and(
+        eq(conversationCustomerLink.storeId, storeId),
+        eq(conversationCustomerLink.conversationId, conversationId),
+      ),
+    )
+  const who = verified ?? last
+  if (!who) return null
+  const root = who.mergedInto ?? who.id
+  return { own: who.id, root, mixed: rows.some((r) => (r.mergedInto ?? r.id) !== root) }
 }
 
 /**

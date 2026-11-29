@@ -38,30 +38,30 @@ import {
 } from "./model.js"
 import { checkClaims, parseClaims, pickFacts, type Reading, readingMessages } from "./profiling.js"
 
-type Accepted = string | string[] | { patron: string }
+type Accepted = string | string[] | { pattern: string }
 
 interface Case {
   id: string
-  que: string
-  mensajes: string[]
-  direccion?: string
+  description: string
+  messages: string[]
+  address?: string
   /** La medida que más compró, si la tiene (desempata dos medidas dichas). */
-  compra_medida?: string
-  anota?: Record<string, Accepted>
-  no_anota?: string[]
+  purchasedMeasure?: string
+  expected?: Record<string, Accepted>
+  excluded?: string[]
   /** Lo que responde el modelo controlado: el arreglo de datos con su cita. */
-  controlado: unknown[]
+  controlled: unknown[]
 }
 
 interface Bank {
-  medida: string
-  valores: string[]
-  casos: Case[]
+  measure: string
+  values: string[]
+  cases: Case[]
 }
 
 interface Result {
   id: string
-  que: string
+  description: string
   repeticion: number
   propuso: unknown[] | null
   anotaria: { clave: string; valor: string; cita: string | null; otras: string[] }[]
@@ -84,17 +84,17 @@ const fold = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim()
 
 /** El catálogo de la tienda del banco: su medida y sus valores, como `measureCatalogIn`. */
-function bankCatalog(bank: Pick<Bank, "medida" | "valores">): MeasureCatalog {
+function bankCatalog(bank: Pick<Bank, "measure" | "values">): MeasureCatalog {
   return {
-    label: bank.medida,
-    values: new Map(bank.valores.map((v) => [fold(v), v])),
+    label: bank.measure,
+    values: new Map(bank.values.map((v) => [fold(v), v])),
     indexOf: new Map(),
   }
 }
 
 /** La conversación del caso, como la arma `readingsIn`: sus mensajes y su última dirección. */
-function bankReading(item: Pick<Case, "id" | "mensajes" | "direccion">): Reading {
-  const messages = item.mensajes.map((text, i) => ({ id: `${item.id}-${i + 1}`, seq: i + 1, text }))
+function bankReading(item: Pick<Case, "id" | "messages" | "address">): Reading {
+  const messages = item.messages.map((text, i) => ({ id: `${item.id}-${i + 1}`, seq: i + 1, text }))
   return {
     conversationId: item.id,
     rootId: "clienta",
@@ -103,8 +103,8 @@ function bankReading(item: Pick<Case, "id" | "mensajes" | "direccion">): Reading
     messages,
     cursor: 0,
     lastSeq: messages.length,
-    address: item.direccion
-      ? { orderId: "pedido", customerId: "clienta", text: item.direccion }
+    address: item.address
+      ? { orderId: "pedido", customerId: "clienta", text: item.address }
       : null,
   }
 }
@@ -112,15 +112,15 @@ function bankReading(item: Pick<Case, "id" | "mensajes" | "direccion">): Reading
 function accepts(accepted: Accepted, value: string): boolean {
   if (typeof accepted === "string") return fold(accepted) === fold(value)
   if (Array.isArray(accepted)) return accepted.some((a) => fold(a) === fold(value))
-  return new RegExp(accepted.patron, "iu").test(value)
+  return new RegExp(accepted.pattern, "iu").test(value)
 }
 
 /** Lo que se anotaría, comparado con lo esperado. */
 function score(
-  item: Pick<Case, "anota">,
+  item: Pick<Case, "expected">,
   facts: { key: string; value: string }[],
 ): { aciertos: string[]; faltan: string[]; inventos: string[] } {
-  const expected = item.anota ?? {}
+  const expected = item.expected ?? {}
   const aciertos: string[] = []
   const inventos: string[] = []
   for (const fact of facts) {
@@ -158,10 +158,10 @@ async function runCase(
   }
   const checked = checkClaims(claims, reading, catalog)
   descartes += checked.discarded
-  const facts = pickFacts(checked.checked, item.compra_medida ?? null)
+  const facts = pickFacts(checked.checked, item.purchasedMeasure ?? null)
   return {
     id: item.id,
-    que: item.que,
+    description: item.description,
     repeticion,
     propuso,
     anotaria: facts.map((f) => ({
@@ -199,7 +199,7 @@ async function main() {
     readFileSync(new URL("../../eval/argos.json", import.meta.url), "utf8"),
   ) as Bank
   const only = args.casos ? new Set(String(args.casos).split(",")) : null
-  const cases = bank.casos.filter((c) => !only || only.has(c.id))
+  const cases = bank.cases.filter((c) => !only || only.has(c.id))
   const reps = Number(args.repeticiones ?? 1)
   const controlled = args.modelo === "controlado"
   const catalog = bankCatalog(bank)
@@ -213,7 +213,7 @@ async function main() {
       // El controlado responde lo del caso; nunca la red.
       const model =
         realModel ??
-        scriptedModel([() => ({ content: JSON.stringify(item.controlado) })], "controlado")
+        scriptedModel([() => ({ content: JSON.stringify(item.controlled) })], "controlado")
       const result = await runCase(model, catalog, item, rep)
       results.push(result)
       console.log(
@@ -222,7 +222,7 @@ async function main() {
     }
   const out = {
     modelo: controlled ? "controlado" : realModel!.name,
-    controlado: controlled,
+    controlled: controlled,
     resumen: summary(results),
     corridas: results,
   }

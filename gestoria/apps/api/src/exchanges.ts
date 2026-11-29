@@ -566,17 +566,17 @@ export async function createExchangeIn(
   const takeNames = takes.map(itemName)
   const n = order!.code
   await logEvent(tx, storeId, order!.id, actorUserId, "created", {
-    canal: original.channel,
-    cambioDe: original.code,
-    vuelve: backNames,
-    motivo: input.reason,
-    ...(takeNames.length ? { sale: takeNames } : {}),
+    channel: original.channel,
+    exchangeOf: original.code,
+    incoming: backNames,
+    reason: input.reason,
+    ...(takeNames.length ? { outgoing: takeNames } : {}),
   })
   await logEvent(tx, storeId, original.id, actorUserId, "exchange", {
-    pedido: n,
-    vuelve: backNames,
-    motivo: input.reason,
-    ...(takeNames.length ? { sale: takeNames } : {}),
+    order: n,
+    incoming: backNames,
+    reason: input.reason,
+    ...(takeNames.length ? { outgoing: takeNames } : {}),
   })
   // Sin nada que cobrar, lo que se lleva sale ya del stock: es como un pedido pagado.
   const stockPending = !owes && takes.length > 0 ? !(await trySale(tx, order!, actorUserId)) : false
@@ -708,11 +708,11 @@ export async function recordRefundIn(
   // Lo que está en curso todavía no salió: su historia la escribe `settleRefundIn` al saberse.
   if (!options.inProgress)
     await logEvent(tx, storeId, orderId, actorUserId, "money_refunded", {
-      monto: input.amountCents,
-      medio: method.name,
-      moneda: currency,
+      amountCents: input.amountCents,
+      methodName: method.name,
+      currency: currency,
       ...(gateway ? { gateway: gateway.provider } : {}),
-      ...(left > 0 ? { porDevolver: left } : {}),
+      ...(left > 0 ? { refundDueCents: left } : {}),
     })
   return { left, id: row!.id, amountCents: row!.amountCents, methodName: method.name }
 }
@@ -777,9 +777,9 @@ export async function settleRefundIn(
   if (!row || result.kind !== "done") return
   const { currency } = await storeRow(tx, storeId)
   await logEvent(tx, storeId, row.orderId, actorUserId, "money_refunded", {
-    monto: row.amountCents,
-    medio: row.methodName,
-    moneda: currency,
+    amountCents: row.amountCents,
+    methodName: row.methodName,
+    currency: currency,
     ...(row.provider ? { gateway: row.provider } : {}),
   })
 }

@@ -420,7 +420,7 @@ export async function receiveCash(
           orderId,
           actorUserId: person.userId,
           action: "back_at_store" as const,
-          detail: { recibio: handover!.id, ...(name ? { repartidor: name } : {}) },
+          detail: { handoverId: handover!.id, ...(name ? { courier: name } : {}) },
         })),
       )
     return {
@@ -446,10 +446,10 @@ async function withReturnedIn<T extends { id: string }, U>(
 ) {
   const back = rows.length
     ? await tx.execute<{ handover: string; id: string; code: string; customer_name: string }>(sql`
-      select e.detail->>'recibio' as handover, o.id, o.code, o.customer_name
+      select e.detail->>'handoverId' as handover, o.id, o.code, o.customer_name
       from order_event e join sale_order o on o.id = e.order_id
       where e.store_id = ${storeId} and e.action = 'back_at_store'
-        and e.detail->>'recibio' in (${sql.join(
+        and e.detail->>'handoverId' in (${sql.join(
           rows.map((row) => sql`${row.id}`),
           sql`, `,
         )})

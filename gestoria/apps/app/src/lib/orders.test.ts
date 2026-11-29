@@ -90,7 +90,7 @@ describe("volvió sin entregar (tablero 6)", () => {
   })
 
   it("el 0142 no contestó y vuelve a salir: se dice el motivo hasta que sale otra vez", () => {
-    const back = [event("shipped"), event("not_delivered", { motivo: "No contestó" })]
+    const back = [event("shipped"), event("not_delivered", { reason: "No contestó" })]
     expect(missedReason({ state: "to_ship", events: back })).toBe("No contestó")
     expect(missedReason({ state: "on_the_way", events: [...back, event("shipped")] })).toBeNull()
     expect(missedReason({ state: "to_ship", events: [event("shipped")] })).toBeNull()

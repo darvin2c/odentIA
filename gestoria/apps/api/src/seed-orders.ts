@@ -91,7 +91,7 @@ export async function seedDemoOrders(tx: Db, storeId: string): Promise<void> {
         orderInput.parse({
           channel: "whatsapp",
           deliveryMethodId: reparto,
-          zone: "Centro y Lima Moderna",
+          zone: "Cerca",
           paymentMethodId: yape,
           deliverOn: today,
           ...input,
@@ -269,7 +269,7 @@ export async function seedDemoPartPayment(tx: Db, storeId: string): Promise<void
       notes: "El resto lo paga en efectivo al recibir",
       lines: [{ variantId: variant.id, quantity: 1, unitCents: 10700 }],
       deliveryMethodId: reparto.id,
-      zone: "Centro y Lima Moderna",
+      zone: "Cerca",
       paymentMethodId: cash.id,
       deliverOn: today,
     }),
@@ -343,7 +343,7 @@ export async function seedDemoCorrections(tx: Db, storeId: string): Promise<void
       orderInput.parse({
         channel: "whatsapp",
         deliveryMethodId: reparto.id,
-        zone: "Centro y Lima Moderna",
+        zone: "Cerca",
         deliverOn: today,
         ...input,
       }),
@@ -371,7 +371,7 @@ export async function seedDemoCorrections(tx: Db, storeId: string): Promise<void
   await changeOrderIn(tx, storeId, lucia.userId, gabriela.id, {
     lines: [{ variantId: b38, quantity: 1, unitCents: null, gift: false }],
     deliveryMethodId: reparto.id,
-    zone: "Callao",
+    zone: "Lejos",
     district: null,
     deliveryListCents: null,
     deliveryCents: null,
@@ -383,7 +383,7 @@ export async function seedDemoCorrections(tx: Db, storeId: string): Promise<void
     customerName: "Jorge Paredes",
     customerPhone: "+51 923 445 566",
     address: "Av. Sáenz Peña 820, Callao",
-    zone: "Callao",
+    zone: "Lejos",
     lines: [{ variantId: z39, quantity: 1 }],
     paymentMethodId: efectivo,
   })

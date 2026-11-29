@@ -32,6 +32,7 @@ import {
   storeEvent,
   storePaymentLink,
   storePaymentMethod,
+  whatsappSend,
 } from "@gestoria/db"
 import { and, asc, count, eq, gte, inArray, isNull, lte, ne, type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
@@ -214,13 +215,13 @@ export const NOT_SHIPPED: OrderState[] = ["to_pay", "to_confirm", "to_ship"]
  * a una persona, también el segundo pago de uno que ya sale (el pago en partes).
  */
 export const ORDER_FILTERS = {
-  abiertos: OPEN,
+  open: OPEN,
   to_confirm: [...ORDER_STATES],
   to_pay: ["to_pay"],
-  para_entregar: TO_DELIVER,
-  hoy: TO_DELIVER,
-  entregados: ["delivered"],
-  anulados: ["cancelled"],
+  to_deliver: TO_DELIVER,
+  today: TO_DELIVER,
+  delivered: ["delivered"],
+  cancelled: ["cancelled"],
 } satisfies Record<string, OrderState[]>
 export type OrderFilter = keyof typeof ORDER_FILTERS
 
@@ -1021,11 +1022,11 @@ export async function notifyCustomer(
   // A la clienta de una prueba no se le avisa nada: no existe (la base también lo frena).
   if (order.test) return text
   const detail = {
-    tipo: kind,
-    texto: text,
-    enviado: false,
-    motivo: NOT_SENT,
-    ...(extra.opened ? { abierto: true } : {}),
+    kind: kind,
+    text: text,
+    sent: false,
+    reason: NOT_SENT,
+    ...(extra.opened ? { opened: true } : {}),
   }
   if (extra.autoKey && actorUserId) {
     const done = await logOnce(
@@ -1288,7 +1289,7 @@ export async function createOrderIn(
     }),
   )
   await logEvent(tx, storeId, order!.id, actorUserId, "created", {
-    canal: input.channel,
+    channel: input.channel,
     ...(creditCents > 0 ? { storeCredit: creditCents } : {}),
     ...(advanceCents > 0 ? { advance: advanceCents } : {}),
     ...(input.paysWithCents ? { paysWith: input.paysWithCents } : {}),
@@ -1296,10 +1297,10 @@ export async function createOrderIn(
     ...(onDelivery && !onDelivery.ok ? { onDeliveryOutsideRule: onDelivery.rule } : {}),
     ...(q.negotiated
       ? {
-          cedido: {
-            descuento: q.discountCents,
-            envio: q.deliveryFreeByPolicy ? 0 : q.deliveryListCents - q.deliveryCents,
-            regalo: q.giftCents,
+          concession: {
+            discountCents: q.discountCents,
+            deliveryCents: q.deliveryFreeByPolicy ? 0 : q.deliveryListCents - q.deliveryCents,
+            giftCents: q.giftCents,
           },
         }
       : {}),
@@ -1419,7 +1420,7 @@ export async function listOrders(
 ) {
   return inStore(appDb, person, storeId, "sales.handle", async (tx, seat) => {
     const today = await todayIn(tx, storeId, now)
-    const filter = query.filtro ?? (query.view ? null : "abiertos")
+    const filter = query.filtro ?? (query.view ? null : "open")
     // Lo de antes: un estado de la base, «para entregar hoy» y «pago por confirmar».
     const dueToday = sql`o.state in ('to_ship', 'on_the_way') and o.deliver_on <= ${today}::date`
     const toConfirm = sql`exists (select 1 from order_payment p where p.order_id = o.id and p.status = 'to_confirm')`
@@ -1429,7 +1430,7 @@ export async function listOrders(
         : sql`o.state in (${sql.join(
             ORDER_FILTERS[f].map((state) => sql`${state}`),
             sql`, `,
-          )}) ${f === "hoy" ? sql`and ${dueToday}` : sql``}
+          )}) ${f === "today" ? sql`and ${dueToday}` : sql``}
           ${f === "to_confirm" ? sql`and ${toConfirm}` : sql``}`
     const search = searchSql("o", query.q)
     // Todo lo pedido, menos el filtro que se está contando (así cada opción dice cuántos verías).
@@ -1448,7 +1449,7 @@ export async function listOrders(
         ],
         sql` and `,
       )
-    const byDay = filter === "hoy" || filter === "para_entregar"
+    const byDay = filter === "today" || filter === "to_deliver"
     const found = (await tx.execute<{
       id: string
       step: OrderStep
@@ -1687,13 +1688,13 @@ export async function listOrders(
       }),
       /** Lo de la lista de antes: cuántos hay en cada una de sus pestañas. */
       counts: {
-        abiertos: total(OPEN),
+        open: total(OPEN),
         to_confirm: await countWhere(toConfirm),
         to_pay: total(["to_pay"]),
-        para_entregar: total(TO_DELIVER),
-        hoy: await countWhere(dueToday),
-        entregados: total(["delivered"]),
-        anulados: total(["cancelled"]),
+        to_deliver: total(TO_DELIVER),
+        today: await countWhere(dueToday),
+        delivered: total(["delivered"]),
+        cancelled: total(["cancelled"]),
       } satisfies Record<OrderFilter, number>,
       /** Cuántos hay en cada etapa, con los filtros puestos; null si no se pidió una etapa. */
       views,
@@ -1797,6 +1798,7 @@ export async function orderDetailIn(
   const events = await tx
     .select({
       id: orderEvent.id,
+      deliveryStatus: whatsappSend.state,
       action: orderEvent.action,
       detail: orderEvent.detail,
       createdAt: orderEvent.createdAt,
@@ -1804,6 +1806,10 @@ export async function orderDetailIn(
       actorUserId: orderEvent.actorUserId,
     })
     .from(orderEvent)
+    .leftJoin(
+      whatsappSend,
+      and(eq(whatsappSend.messageId, orderEvent.id), eq(whatsappSend.storeId, orderEvent.storeId)),
+    )
     .leftJoin(accountCopy, eq(accountCopy.userId, orderEvent.actorUserId))
     .where(eq(orderEvent.orderId, orderId))
     .orderBy(asc(orderEvent.seq))
@@ -2574,10 +2580,10 @@ export async function addReceiptIn(
   if (order.state === "to_pay") await setState(tx, order, "to_confirm")
   await logEvent(tx, storeId, orderId, actorUserId, "proof", {
     ...{ paymentId: id },
-    monto: input.amountCents,
-    medio: method.methodName,
-    operacion: input.operation,
-    moneda: currency,
+    amountCents: input.amountCents,
+    methodName: method.methodName,
+    operation: input.operation,
+    currency: currency,
     ...(input.atDoor ? { atDoor: input.atDoor } : {}),
   })
 }
@@ -2708,14 +2714,14 @@ async function reviewPaymentIn(
       after.dueCents > 0 &&
       after.pendingCents === 0
     await logEvent(tx, storeId, orderId, person.userId, "payment_confirmed", {
-      monto: received,
-      medio: payment.methodName,
+      amountCents: received,
+      methodName: payment.methodName,
       ...(short ? { noted: payment.amountCents } : {}),
-      ...(after.dueCents > 0 ? { falta: after.dueCents } : {}),
-      ...(stockPending ? { faltaStock: true } : {}),
-      ...(order.state !== "to_confirm" ? { estado: order.state } : {}),
-      ...(extra ? { porRevisar: extra } : {}),
-      ...(warned.length ? { avisoCaptura: warned } : {}),
+      ...(after.dueCents > 0 ? { dueCents: after.dueCents } : {}),
+      ...(stockPending ? { stockPending: true } : {}),
+      ...(order.state !== "to_confirm" ? { state: order.state } : {}),
+      ...(extra ? { reviewNote: extra } : {}),
+      ...(warned.length ? { proofWarnings: warned } : {}),
       // Esta confirmación, con su id: Sofi cobra lo que falta una vez por ella (`collectRestIn`).
       ...(collect ? { paymentId: payment.id, collectRest: randomUUID() } : {}),
     })
@@ -2751,8 +2757,8 @@ async function reviewPaymentIn(
           : {},
       )
     await logEvent(tx, storeId, orderId, person.userId, "payment_mismatch", {
-      monto: payment.amountCents,
-      motivo: input.reason,
+      amountCents: payment.amountCents,
+      reason: input.reason,
     })
     if ((input.notify ?? true) && mismatchNotified(order, payment))
       await notifyCustomer(tx, order, person.userId, currency, "payment_mismatch")
@@ -2907,7 +2913,7 @@ export async function noticePreview(
     }
     const { balance } = after
     const last = after.events.at(-1)
-    const wrote = last?.action === "notice" ? String(last.detail.texto ?? "") : null
+    const wrote = last?.action === "notice" ? String(last.detail.text ?? "") : null
     const confirmed = after.events.findLast(
       (e) => e.action === "payment_confirmed" && e.detail.paymentId === input.paymentId,
     )
@@ -2984,12 +2990,12 @@ export async function correctPayment(
       .where(eq(orderPayment.id, paymentId))
     const { currency } = await storeRow(tx, storeId)
     await logEvent(tx, storeId, orderId, person.userId, "payment_corrected", {
-      antes: payment.amountCents,
-      monto: input.amountCents,
-      medio: payment.methodName,
-      moneda: currency,
+      before: payment.amountCents,
+      amountCents: input.amountCents,
+      methodName: payment.methodName,
+      currency: currency,
       ...(payment.operation !== input.operation
-        ? { operacionAntes: payment.operation, operacion: input.operation }
+        ? { previousOperation: payment.operation, operation: input.operation }
         : {}),
     })
     return orderDetailIn(tx, storeId, orderId)
@@ -3068,12 +3074,12 @@ export async function undoPayment(
       await setState(tx, order, state, unpackOf(order).set)
     }
     await logEvent(tx, storeId, orderId, person.userId, "payment_undone", {
-      monto: payment.amountCents,
-      medio: payment.methodName,
-      motivo: input.reason,
-      ...(state !== order.state ? { estado: state } : {}),
-      ...(back > 0 ? { stockDevuelto: back } : {}),
-      ...(restLink ? { linkAnterior: true } : {}),
+      amountCents: payment.amountCents,
+      methodName: payment.methodName,
+      reason: input.reason,
+      ...(state !== order.state ? { state: state } : {}),
+      ...(back > 0 ? { returnedStock: back } : {}),
+      ...(restLink ? { previousLink: true } : {}),
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -3109,8 +3115,8 @@ export async function markShipped(
     await setState(tx, order, "on_the_way", shipping)
     const { currency } = await storeRow(tx, storeId)
     await logEvent(tx, storeId, orderId, person.userId, "shipped", {
-      envio: shipping.tracking,
-      ...(shipping.agency ? { agencia: shipping.agency } : {}),
+      tracking: shipping.tracking,
+      ...(shipping.agency ? { agency: shipping.agency } : {}),
     })
     await notifyCustomer(tx, order, person.userId, currency, "on_the_way", shipping)
     return orderDetailIn(tx, storeId, orderId)
@@ -3288,19 +3294,19 @@ export async function markDelivered(
     const back = await takeBack(tx, order, person.userId)
     await setState(tx, order, "delivered")
     if (order.state === "to_ship" && order.deliveryType !== "OnSitePickup")
-      await logEvent(tx, storeId, orderId, person.userId, "shipped", { completado: true })
+      await logEvent(tx, storeId, orderId, person.userId, "shipped", { completed: true })
     await logEvent(tx, storeId, orderId, person.userId, "delivered", {
       ...(door.length > 0
         ? {
-            cobrado: dueCents,
-            medio: [...new Set(methods.map((m) => m.methodName))].join(" y "),
-            moneda: currency,
+            collectedCents: dueCents,
+            methodName: [...new Set(methods.map((m) => m.methodName))].join(" y "),
+            currency: currency,
             ...(tendered !== null && tendered > dueCents
               ? { paidWith: tendered, change: tendered - dueCents }
               : {}),
           }
         : {}),
-      ...(back.names.length > 0 ? { volvio: back.names } : {}),
+      ...(back.names.length > 0 ? { returned: back.names } : {}),
     })
     if (!back.pickupOnly) await notifyCustomer(tx, order, person.userId, currency, "delivered")
     return orderDetailIn(tx, storeId, orderId)
@@ -3636,22 +3642,22 @@ export async function changeOrderIn(
   const balance = await balanceIn(tx, { id: orderId, totalCents })
   if (wasBack && input.deliverOn && input.deliverOn !== order.deliverOn)
     await logEvent(tx, storeId, orderId, actorUserId, "rescheduled", {
-      dia: `${dayText(order.deliverOn)} → ${dayText(input.deliverOn)}`,
+      day: `${dayText(order.deliverOn)} → ${dayText(input.deliverOn)}`,
     })
   await logEvent(tx, storeId, orderId, actorUserId, "changed", {
-    cambios: changes,
-    antes: order.totalCents,
+    changes: changes,
+    before: order.totalCents,
     total: totalCents,
     ...(balance.dueCents > 0 && balance.confirmedCents + balance.pendingCents > 0
-      ? { falta: balance.dueCents }
+      ? { dueCents: balance.dueCents }
       : {}),
     ...(balance.overCents > 0
       ? {
-          porRevisar: `Sobra ${formatMoney(balance.overCents, currency)} de lo pagado: revisa si hay que devolverlo`,
+          reviewNote: `Sobra ${formatMoney(balance.overCents, currency)} de lo pagado: revisa si hay que devolverlo`,
         }
       : {}),
-    ...(stockPending ? { faltaStock: true } : {}),
-    ...(linkGone ? { linkAnterior: true } : {}),
+    ...(stockPending ? { stockPending: true } : {}),
+    ...(linkGone ? { previousLink: true } : {}),
     ...unpackOf(order).detail,
   })
   // Con «Que Sofi le avise» (decisión 31): el total nuevo (con su saldo a favor). Sin marcar, a la
@@ -3757,13 +3763,13 @@ async function movedTo(
     await checkSlotIn(tx, order.storeId, input.slot, before)
     set.slotStart = input.slot?.start ?? null
     set.slotEnd = input.slot?.end ?? null
-    detail.franja = input.slot ? slotLabel(input.slot) : "sin franja"
+    detail.slot = input.slot ? slotLabel(input.slot) : "sin franja"
   }
   if (input.courier !== undefined) {
     const courier = await courierFor(tx, order.storeId, actorUserId, input.courier)
     if ((courier?.id ?? null) !== order.courierId) {
       set.courierId = courier?.id ?? null
-      detail.repartidor = courier?.name ?? "sin repartidor"
+      detail.courier = courier?.name ?? "sin repartidor"
     }
   }
   return { set, detail }
@@ -3850,9 +3856,9 @@ export async function markMissed(
         actorUserId: person.userId,
         action: "not_delivered",
         detail: {
-          motivo: back ? MISSED_WORDS[motive] : input.reason!,
+          reason: back ? MISSED_WORDS[motive] : input.reason!,
           key: motive,
-          ...(back ? { vuelve: true } : { dia: dayText(input.deliverOn!) }),
+          ...(back ? { back: true } : { day: dayText(input.deliverOn!) }),
           ...(input.said ? { said: input.said } : {}),
           ...(tripCents > 0 ? { charge: tripCents } : {}),
           ...(repeat ? { repeated: true } : {}),
@@ -3996,7 +4002,7 @@ export async function setPaysWith(
       .set({ paysWithCents: input.paysWithCents, updatedAt: new Date() })
       .where(eq(saleOrder.id, orderId))
     await logEvent(tx, storeId, orderId, person.userId, "pays_with", {
-      monto: input.paysWithCents,
+      amountCents: input.paysWithCents,
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -4024,7 +4030,7 @@ export async function rescheduleIn(
     })
   if (order.deliverOn !== input.deliverOn) await dayFromToday(tx, storeId, input.deliverOn)
   // Otro día u otro repartidor: lo empacado para ese viaje deja de estar «Por salir».
-  const moved = order.deliverOn !== input.deliverOn || Boolean(move.detail.repartidor)
+  const moved = order.deliverOn !== input.deliverOn || Boolean(move.detail.courier)
   const unpack = unpackOf(moved ? order : { packedAt: null })
   await tx
     .update(saleOrder)
@@ -4046,7 +4052,7 @@ export async function rescheduleIn(
       .where(eq(returnCase.exchangeOrderId, orderId))
   await logEvent(tx, storeId, orderId, actorUserId, "rescheduled", {
     ...(order.deliverOn !== input.deliverOn
-      ? { dia: `${dayText(order.deliverOn)} → ${dayText(input.deliverOn)}` }
+      ? { day: `${dayText(order.deliverOn)} → ${dayText(input.deliverOn)}` }
       : {}),
     ...move.detail,
     ...unpack.detail,
@@ -4162,7 +4168,7 @@ export async function assignCourier(
     notForTest(order)
     if (!OPEN.includes(order.state)) throw stateError(order)
     const move = await movedTo(tx, order, person.userId, { courier: input.courier })
-    if (!move.detail.repartidor)
+    if (!move.detail.courier)
       throw new StoreError(409, "NO_CHANGE", "Ya lo lleva esa persona", {
         courier: "Ya lo lleva esa persona",
       })
@@ -4209,7 +4215,7 @@ export async function unassignCourierIn(
         orderId: order.id,
         actorUserId,
         action: "courier" as const,
-        detail: { repartidor: "sin repartidor" },
+        detail: { courier: "sin repartidor" },
       })),
     )
   return orders.length
@@ -4239,8 +4245,8 @@ export async function setShipping(
       .set({ ...shipping, updatedAt: new Date() })
       .where(eq(saleOrder.id, orderId))
     await logEvent(tx, storeId, orderId, person.userId, "shipping", {
-      ...(shipping.agency ? { agencia: shipping.agency } : {}),
-      ...(shipping.tracking ? { envio: shipping.tracking } : {}),
+      ...(shipping.agency ? { agency: shipping.agency } : {}),
+      ...(shipping.tracking ? { tracking: shipping.tracking } : {}),
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -4285,9 +4291,9 @@ export async function packOrder(appDb: Db, person: Person, storeId: string, orde
       .set({ packedAt: now, packedBy: person.userId, updatedAt: now })
       .where(eq(saleOrder.id, orderId))
     await logEvent(tx, storeId, orderId, person.userId, "packed", {
-      texto: packedText(order, courier),
-      ...(courier ? { repartidor: courier } : {}),
-      ...(order.agency ? { agencia: order.agency } : {}),
+      text: packedText(order, courier),
+      ...(courier ? { courier: courier } : {}),
+      ...(order.agency ? { agency: order.agency } : {}),
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -4330,11 +4336,11 @@ export async function noteSentByYou(
     notForTest(order)
     if (order.state === "cancelled") throw stateError(order)
     await logEvent(tx, storeId, orderId, person.userId, "notice", {
-      tipo: "despacho",
-      texto: input.text,
-      enviado: false,
-      porUsted: true,
-      motivo: SENT_BY_YOU,
+      kind: "dispatch",
+      text: input.text,
+      sent: false,
+      sentByYou: true,
+      reason: SENT_BY_YOU,
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -4403,10 +4409,10 @@ export async function cancelOrderIn(
   await setState(tx, order, "cancelled", { cancelReason: reason })
   const { currency } = await storeRow(tx, storeId)
   await logEvent(tx, storeId, orderId, actorUserId, "cancelled", {
-    motivo: reason,
+    reason: reason,
     ...(options.auto ? { auto: true } : {}),
-    ...(paid ? { pagado: true } : {}),
-    ...(returned > 0 ? { stockDevuelto: returned } : {}),
+    ...(paid ? { paid: true } : {}),
+    ...(returned > 0 ? { returnedStock: returned } : {}),
   })
   if (options.notify ?? true) await notifyCustomer(tx, order, actorUserId, currency, "cancelled")
 }
@@ -4634,7 +4640,7 @@ export async function createPaymentLinkWith(
         updatedAt: new Date(),
       })
       .where(eq(saleOrder.id, orderId))
-    await logEvent(tx, storeId, orderId, actorUserId, "link", { proveedor: connection.provider })
+    await logEvent(tx, storeId, orderId, actorUserId, "link", { provider: connection.provider })
     await notifyCustomer(tx, current, actorUserId, currency, "link", {
       url: link.url,
       linkCents: amountCents,
@@ -4760,10 +4766,10 @@ export async function receiveLinkNotice(
       if (!rest) await setState(db, order, "to_ship")
       const after = await balanceIn(db, order)
       await logEvent(db, storeId, orderId, null, "payment_link", {
-        monto: payment.amountCents,
-        proveedor: connection.provider,
+        amountCents: payment.amountCents,
+        provider: connection.provider,
         ...(rest ? { rest: true } : {}),
-        ...(stockOk ? {} : { faltaStock: true }),
+        ...(stockOk ? {} : { stockPending: true }),
       })
       await notifyCustomer(db, order, null, currency, "payment_confirmed", {
         paidCents: payment.amountCents,
@@ -4785,9 +4791,9 @@ export async function receiveLinkNotice(
     })
     if (order.state === "to_pay") await setState(db, order, "to_confirm")
     await logEvent(db, storeId, orderId, null, "payment_link", {
-      monto: payment.amountCents,
-      proveedor: connection.provider,
-      porRevisar: note,
+      amountCents: payment.amountCents,
+      provider: connection.provider,
+      reviewNote: note,
     })
     return done
   })
@@ -4836,8 +4842,8 @@ export async function payTestOrderIn(
   await trySale(tx, order, actorUserId)
   await setState(tx, order, "to_ship")
   await logEvent(tx, storeId, orderId, actorUserId, "payment_confirmed", {
-    monto: order.totalCents,
-    prueba: true,
+    amountCents: order.totalCents,
+    test: true,
   })
   return { number: order.code, totalCents: order.totalCents }
 }

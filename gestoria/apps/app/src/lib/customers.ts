@@ -402,7 +402,7 @@ export interface CustomerComputed {
   priceSensitivity: "discount" | "clearance" | null
   sensitivityWhy: string | null
   wanted: {
-    kind: "agotado" | "cotizo" | "carrito"
+    kind: "out_of_stock" | "quoted" | "cart"
     text: string
     at: string
     orderNumber?: string
@@ -425,9 +425,9 @@ export function priceText(
 
 /** Por qué no lo compró, en palabras. */
 export const WANTED_KIND: Record<CustomerComputed["wanted"][number]["kind"], string> = {
-  agotado: "estaba agotado",
-  cotizo: "lo cotizó y no cerró",
-  carrito: "carrito sin pagar",
+  out_of_stock: "estaba agotado",
+  quoted: "lo cotizó y no cerró",
+  cart: "carrito sin pagar",
 }
 
 /** «Sandalias ×3», de lo que compra: categorías, y sus dos colores y medidas más compradas. */

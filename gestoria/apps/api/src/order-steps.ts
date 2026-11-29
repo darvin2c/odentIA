@@ -119,7 +119,7 @@ export function missedSql(o: string): SQL {
 export function backSql(o: string): SQL {
   const a = sql.raw(o)
   return sql`(case when ${a}.state = 'to_ship' then (
-    select case when e.detail->>'vuelve' = 'true' then
+    select case when e.detail->>'back' = 'true' then
       case when exists (select 1 from order_event t where t.order_id = ${a}.id
         and t.action = 'back_at_store' and t.seq > e.seq) then 'at_store' else 'returning' end end
     from order_event e
@@ -137,7 +137,7 @@ export function backOf(
     (e) => e.action === "shipped" || e.action === "not_delivered" || e.action === "rescheduled",
   )
   const last = events[at]
-  if (!last || last.action !== "not_delivered" || last.detail.vuelve !== true) return null
+  if (!last || last.action !== "not_delivered" || last.detail.back !== true) return null
   return events.slice(at + 1).some((e) => e.action === "back_at_store") ? "at_store" : "returning"
 }
 
@@ -472,14 +472,14 @@ function completes(step: PathStep, event: PathInput["events"][number]): boolean 
     case "to_confirm":
       return (
         event.action === "proof" ||
-        (event.action === "payment_link" && typeof event.detail.porRevisar === "string")
+        (event.action === "payment_link" && typeof event.detail.reviewNote === "string")
       )
     case "paid":
       // Una confirmación que dejó algo por cobrar (`pending`) no lo deja pagado: lo completa la que
       // cubre lo que faltaba.
       return (
-        (event.action === "payment_confirmed" && event.detail.falta === undefined) ||
-        (event.action === "payment_link" && typeof event.detail.porRevisar !== "string")
+        (event.action === "payment_confirmed" && event.detail.dueCents === undefined) ||
+        (event.action === "payment_link" && typeof event.detail.reviewNote !== "string")
       )
     case "preparing":
       return event.action === "preparing"
@@ -594,7 +594,7 @@ export function missingOf(input: PathInput): StepNext[] {
   const advance = input.paymentCollection === "on_delivery" ? (input.advanceCents ?? 0) : 0
   if (rest && step !== "to_confirm") {
     const asked = input.events.findLast((e) => e.action === "balance_request")
-    const by = typeof asked?.detail.medio === "string" ? asked.detail.medio : null
+    const by = typeof asked?.detail.methodName === "string" ? asked.detail.methodName : null
     const due = money(input.dueCents)
     const until = input.linkUrl ? input.linkExpiresAt : null
     out.push({
@@ -615,7 +615,7 @@ export function missingOf(input: PathInput): StepNext[] {
     // se recuerda una vez: uno nuevo, otra vez.
     const linked = input.events.findLast((e) => e.action === "link")?.createdAt ?? input.createdAt
     const reminded = input.events.some(
-      (e) => e.action === "notice" && e.detail.tipo === "reminder" && e.createdAt >= linked,
+      (e) => e.action === "notice" && e.detail.kind === "reminder" && e.createdAt >= linked,
     )
     const remindAt =
       input.linkExpiresAt &&

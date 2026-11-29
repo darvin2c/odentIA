@@ -195,7 +195,7 @@ export async function waiveChargeIn(
       orderId: order.id,
       actorUserId,
       action: "charge_waived",
-      detail: { charge: charge.amountCents, motivo: reason },
+      detail: { charge: charge.amountCents, reason: reason },
     })
     .returning({ id: orderEvent.id })
   await tx.insert(orderChargeWaiver).values({

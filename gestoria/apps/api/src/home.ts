@@ -404,7 +404,7 @@ async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<
     missed_at: string
   }>(sql`
     select o.id, o.code, o.customer_name, o.deliver_on::text as deliver_on,
-      e.detail->>'motivo' as reason, e.created_at as missed_at
+      e.detail->>'reason' as reason, e.created_at as missed_at
     from sale_order o
     join lateral (
       select seq, detail, created_at from order_event
@@ -413,8 +413,8 @@ async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<
     where o.store_id = ${storeId} and o.test = false and ${missedSql("o")}
       and not (${backSql("o")} is not null and exists (
         select 1 from order_event a
-        where a.order_id = o.id and a.action = 'notice' and a.detail->>'tipo' = 'not_delivered'
-          and a.detail->>'enviado' = 'true' and a.seq > e.seq))
+        where a.order_id = o.id and a.action = 'notice' and a.detail->>'kind' = 'not_delivered'
+          and a.detail->>'sent' = 'true' and a.seq > e.seq))
       ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by o.deliver_on nulls first, o.number`)
   return [...rows].map((o) => ({

@@ -56,7 +56,7 @@ async function openStore(
     ownerId: data.owner.userId,
     actorUserId: null,
     detail: {
-      por: "administracion",
+      source: "admin",
       name: data.name,
       currency: data.currency,
       country: data.country,
@@ -82,8 +82,8 @@ async function removePerson(
     // Con su propio punto de vuelta: si dejaría la tienda sin Dueño, no queda nada hecho.
     await tx.transaction((inner) =>
       removeMemberIn(inner as unknown as Db, storeId, data.userId, null, {
-        por: "administracion",
-        motivo: data.reason,
+        source: "admin",
+        reason: data.reason,
       }),
     )
   } catch (error) {

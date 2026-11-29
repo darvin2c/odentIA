@@ -71,24 +71,24 @@ describe("lo que Sofi puede ofrecer", () => {
 
   it("lee qué cede cada cotización", () => {
     expect(offerKindsOf(quote, DEFAULT_CHOICES)).toEqual([])
-    expect(offerKindsOf({ ...quote, deliveryCents: 0 }, DEFAULT_CHOICES)).toEqual(["envio"])
+    expect(offerKindsOf({ ...quote, deliveryCents: 0 }, DEFAULT_CHOICES)).toEqual(["delivery"])
     // El envío gratis por el monto es la regla de la tienda: no es una oferta.
     expect(
       offerKindsOf({ ...quote, deliveryCents: 0, deliveryFreeByPolicy: true }, DEFAULT_CHOICES),
     ).toEqual([])
     expect(offerKindsOf({ ...quote, discountCents: 900, giftCents: 300 }, DEFAULT_CHOICES)).toEqual(
-      ["descuento", "regalo"],
+      ["discount", "gift"],
     )
   })
 
   it("lo que la tienda apaga no se ofrece; la rebaja por dos vale solo si lleva dos", () => {
     const noDiscount = { ...DEFAULT_CHOICES, offerDiscount: false, offerSecond: true }
-    expect(offerNotAllowed(["descuento"], noDiscount)).toBe("descuento")
+    expect(offerNotAllowed(["discount"], noDiscount)).toBe("discount")
     const two = { ...quote, discountCents: 900, lines: [{ quantity: 2, gift: false }] }
     const kinds = offerKindsOf(two as typeof quote, noDiscount)
-    expect(kinds).toEqual(["segundo"])
+    expect(kinds).toEqual(["quantity_discount"])
     expect(offerNotAllowed(kinds, noDiscount)).toBeNull()
-    expect(offerNotAllowed(["envio"], { ...DEFAULT_CHOICES, offerShipping: false })).toBe("envio")
+    expect(offerNotAllowed(["delivery"], { ...DEFAULT_CHOICES, offerShipping: false })).toBe("delivery")
   })
 })
 
@@ -111,11 +111,11 @@ describe("lo que Sofi lee de cómo habla y de lo que no puede dar", () => {
 
   it("a lo que la tienda no deja dar, no abre con «¡Sí!» ni «¡Claro!»", () => {
     const noDiscount = { ...DEFAULT_CHOICES, offerDiscount: false }
-    const words = notAllowedWords("descuento", noDiscount)
+    const words = notAllowedWords("discount", noDiscount)
     expect(words).toContain("La tienda no deja ofrecer un descuento.")
     expect(words).toContain("sin abrir con «¡Sí!» ni «¡Claro!»")
     expect(words).toContain("Puedes ofrecer: envío gratis o más barato; un regalo.")
-    const nothing = notAllowedWords("descuento", {
+    const nothing = notAllowedWords("discount", {
       ...noDiscount,
       offerShipping: false,
       offerGift: false,

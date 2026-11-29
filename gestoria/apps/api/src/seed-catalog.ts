@@ -16,10 +16,13 @@ import {
 } from "@gestoria/db"
 import { eq } from "drizzle-orm"
 import { combinations, makeSku } from "./catalog.js"
-import { limaTemplate } from "./delivery.js"
+import { proposeZones } from "./delivery.js"
+import type { LngLat } from "./geo/geo.js"
 
 /** Calzados Rosa despacha desde Gamarra, en La Victoria (UBIGEO 150115). */
 const SHIP_FROM = "150115"
+/** Jr. Gamarra 650, La Victoria: el punto de despacho de Calzados Rosa. */
+const SHIP_POINT: LngLat = [-77.015, -12.0655]
 
 /**
  * La configuración de Calzados Rosa (paso B3, tableros 6, 7 y 14): sus medios de pago, sus
@@ -123,7 +126,7 @@ const CATALOG: SeedProduct[] = [
       [226, 223, 215],
     ],
     // La blanca, la negra (las de su muestra) y otra de la blanca.
-    photos: ["blanca1", "negra1", "blanca2"],
+    photos: ["white-1", "black-1", "white-2"],
   },
   {
     name: "Sandalia",
@@ -141,7 +144,7 @@ const CATALOG: SeedProduct[] = [
       [231, 216, 195],
     ],
     // La negra y la beige, en ese orden (las de su muestra).
-    photos: ["dorada1", "plataforma1"],
+    photos: ["gold-1", "platform-1"],
   },
   {
     name: "Botín de cuero marrón",
@@ -154,7 +157,7 @@ const CATALOG: SeedProduct[] = [
     stock: ([size]) => (size === "43" ? 0 : size === "39" ? 3 : size === "40" ? 2 : 1),
     costCents: () => 13500,
     colors: [[180, 120, 80]],
-    photos: ["botin1", "botin2"],
+    photos: ["ankle-boot-1", "ankle-boot-2"],
   },
   {
     name: "Mocasín azul",
@@ -165,7 +168,7 @@ const CATALOG: SeedProduct[] = [
     stock: () => 1,
     costCents: () => 7900,
     colors: [[147, 197, 253]],
-    photos: ["mocasin2"],
+    photos: ["loafer-2"],
   },
 ]
 
@@ -250,8 +253,11 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
         name: "Reparto en Lima",
         type: "DeliveryModeOwnFleet",
         cost: "by_zone",
-        // La plantilla de Lima desde La Victoria (Gamarra): seis zonas con los 50 distritos.
-        zones: limaTemplate(SHIP_FROM),
+        // Las cuatro zonas que propone gestorIA desde Gamarra, con Cerca a S/ 10.
+        zones: proposeZones(SHIP_POINT, "PEN").zones.map(({ maxKm: _, ...zone }, i) => ({
+          ...zone,
+          priceCents: i === 0 ? 1000 : (zone.priceCents ?? 0),
+        })),
         acceptsPayOnDelivery: true,
         maxDiscountCents: 1000,
         freeFromCents: 20000,
@@ -277,8 +283,11 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
         eta: "De 2 a 4 días",
       },
     ])
-  // Desde dónde despacha: La Victoria. Las franjas de la plantilla van con las de Despachos.
-  await tx.update(store).set({ shipFrom: SHIP_FROM }).where(eq(store.id, storeId))
+  // Desde dónde despacha: Gamarra, en La Victoria. Las franjas de la propuesta van con las de Despachos.
+  await tx
+    .update(store)
+    .set({ shipFrom: SHIP_FROM, shipFromLng: SHIP_POINT[0], shipFromLat: SHIP_POINT[1] })
+    .where(eq(store.id, storeId))
 
   const [anyProduct] = await tx
     .select({ id: product.id })

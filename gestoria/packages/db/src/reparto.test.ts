@@ -1,5 +1,5 @@
 /**
- * Las reglas de gestorIA Reparto en la base (`0105_reglas_gestoria_reparto.sql`, ADR 0247), con el
+ * Las reglas de gestorIA Reparto en la base (`0111_reglas_gestoria_reparto.sql`, ADR 0247), con el
  * rol de la aplicación y una base real: en el modo repartidor ve solo los pedidos que le asignaron,
  * de hoy y de mañana, de cada tienda por separado, y nada más de la tienda; no los pasa a otro ni
  * revisa pagos; la invitación sirve una vez, con su código, y nadie enlaza una cuenta de otra forma;

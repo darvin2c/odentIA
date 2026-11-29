@@ -145,8 +145,8 @@ test("el buscador de Configuración encuentra lo que hay dentro y lo abre con el
   await expect(page).toHaveURL(/\/settings\/delivery$/)
   // El foco queda en el título de la parte abierta, no perdido en la página.
   await expect(page.getByRole("heading", { level: 1, name: "Entregas" })).toBeFocused()
-  // «plantilla» (la de las zonas de Lima) lleva a Entregas.
-  await search.fill("plantilla")
+  // «google maps» (probar una dirección) lleva a Entregas.
+  await search.fill("google maps")
   await expect(results.getByRole("option").first()).toContainText("Entregas")
   // Con las palabras de quien vende, sin tildes.
   await search.fill("envio gratis")

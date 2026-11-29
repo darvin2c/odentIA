@@ -81,6 +81,6 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
 
 ## Referencias
 
-`gestoria/packages/db/drizzle/0094_cambios_y_devoluciones.sql` y `0095_reglas_cambios_y_devoluciones.sql`;
+`gestoria/packages/db/drizzle/0100_cambios_y_devoluciones.sql` y `0101_reglas_cambios_y_devoluciones.sql`;
 `gestoria/apps/api/src/return-policy.ts`, `return-cases.ts`, `topics.ts`, `store-credit.ts`, `sofi/return-tools.ts`,
 `payment-link.ts` (`refund`), `order-steps.ts` (`returnStageSql`); `gestoria/apps/app/src/return-policy.tsx`.

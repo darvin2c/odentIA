@@ -60,6 +60,6 @@ que ya iba lleno, que no vino o un día que la tienda no reparte.
 ## Consecuencias
 
 - Toda tabla nueva nace cerrada: solo una persona del equipo escribe feriados y ausencias, Sofi los
-  lee y no los escribe (`0103_reglas_despachos_tactil.sql`).
+  lee y no los escribe (`0109_reglas_despachos_tactil.sql`).
 - Lo que cobra en la puerta y el vuelto salen de `doorCentsOf` y `changeOf` (`on-delivery.ts`), los
   mismos de Pedidos: Despachos no los recalcula.

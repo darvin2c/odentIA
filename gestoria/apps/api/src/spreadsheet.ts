@@ -540,8 +540,8 @@ export async function uploadSheet(
       actorUserId: person.userId,
       action: "catalog.sheet",
       detail: {
-        productos: plan.products.length,
-        variantes: plan.products.reduce((n, p) => n + p.variants.length, 0),
+        products: plan.products.length,
+        variants: plan.products.reduce((n, p) => n + p.variants.length, 0),
       },
     })
     return { ...result, saved: true }

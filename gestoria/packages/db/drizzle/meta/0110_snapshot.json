@@ -1,6 +1,6 @@
 {
-  "id": "06bcafd4-bf2d-4102-b1a3-0e6066a8ac58",
-  "prevId": "c7babf17-4126-4c14-bb5f-66567eb6686b",
+  "id": "d5c8a1c8-b81f-477c-bfac-bb799b6d4c1b",
+  "prevId": "c2ad0d67-2934-47f8-96e1-765081373c68",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6525,7 +6525,7 @@
       "checkConstraints": {
         "push_choice_kinds_check": {
           "name": "push_choice_kinds_check",
-          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team']::text[]"
+          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions']::text[]"
         }
       },
       "isRLSEnabled": false
@@ -6577,13 +6577,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "app": {
-          "name": "app",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'store'"
         }
       },
       "indexes": {
@@ -6639,10 +6632,6 @@
         "push_device_keys_check": {
           "name": "push_device_keys_check",
           "value": "char_length(\"push_device\".\"endpoint\") between 10 and 1000 and char_length(\"push_device\".\"p256dh\") between 1 and 200 and char_length(\"push_device\".\"auth\") between 1 and 100"
-        },
-        "push_device_app_check": {
-          "name": "push_device_app_check",
-          "value": "\"push_device\".\"app\" in ('store', 'courier')"
         }
       },
       "isRLSEnabled": false
@@ -11008,7 +10997,7 @@
       "checkConstraints": {
         "courier_action_kind_check": {
           "name": "courier_action_kind_check",
-          "value": "kind IN ('shipped','delivered','proof','agency','picked_up','not_delivered')"
+          "value": "kind IN ('shipped','delivered','proof','agency')"
         }
       },
       "isRLSEnabled": false
@@ -11904,139 +11893,6 @@
         "product_fit_note_check": {
           "name": "product_fit_note_check",
           "value": "motive IN ('too_small','too_big') and outcome IN ('approved','discarded') and \"product_fit_note\".\"returned\" >= 0 and \"product_fit_note\".\"delivered\" >= 0 and (\"product_fit_note\".\"removed_at\" is null) = (\"product_fit_note\".\"removed_by\" is null) and (\"product_fit_note\".\"outcome\" = 'approved' or \"product_fit_note\".\"removed_at\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.push_notice": {
-      "name": "push_notice",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "courier_id": {
-          "name": "courier_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "claimed_at": {
-          "name": "claimed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "push_notice_key_uidx": {
-          "name": "push_notice_key_uidx",
-          "columns": [
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"push_notice\".\"key\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "push_notice_pending_idx": {
-          "name": "push_notice_pending_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"push_notice\".\"claimed_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "push_notice_courier_fkey": {
-          "name": "push_notice_courier_fkey",
-          "tableFrom": "push_notice",
-          "tableTo": "store_courier",
-          "columnsFrom": [
-            "store_id",
-            "courier_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "push_notice_kind_check": {
-          "name": "push_notice_kind_check",
-          "value": "\"push_notice\".\"kind\" in ('assigned', 'changed', 'removed', 'joined')"
-        },
-        "push_notice_outcome_check": {
-          "name": "push_notice_outcome_check",
-          "value": "\"push_notice\".\"outcome\" is null or \"push_notice\".\"outcome\" in ('sent', 'in_doubt', 'no_device', 'skipped')"
         }
       },
       "isRLSEnabled": false

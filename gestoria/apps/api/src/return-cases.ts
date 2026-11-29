@@ -693,7 +693,7 @@ type CaseOriginal = Pick<
 
 /**
  * El pedido entregado del caso. En el modo repartidor la base no se lo deja leer (es otro pedido, con
- * la dirección y el cobro de otro día): solo le da, por `courier_case_original` (`0106`), lo que el
+ * la dirección y el cobro de otro día): solo le da, por `courier_case_original` (`0112`), lo que el
  * aviso «Ya recogimos» necesita, y solo si el caso es el de su viaje.
  */
 async function originalOfCaseIn(
@@ -899,7 +899,7 @@ export async function requestCaseIn(
       .returning()
     kase = row!
     await logStep(tx, kase, actor, "requested", {
-      motivo: MOTIVE_NAMES[input.motive],
+      reason: MOTIVE_NAMES[input.motive],
       ...(input.said ? { quote: input.said } : {}),
     })
   }
@@ -1468,7 +1468,7 @@ export async function approveCaseIn(
   )
   await logStep(tx, kase, actor, "approved", {
     ...(exception ? { exception: exception } : {}),
-    pedido: exchange.number,
+    order: exchange.number,
   })
   await tellCustomer(
     tx,
@@ -1590,7 +1590,7 @@ export async function decideCaseIn(
       updatedAt: new Date(),
     })
     .where(eq(returnCase.id, kase.id))
-  await logStep(tx, kase, actor, "rejected", { motivo: input.note })
+  await logStep(tx, kase, actor, "rejected", { reason: input.note })
   const why = evaluation.check?.outside?.text ?? null
   await tellCustomer(tx, original, actor, (n) => rejectedNotice(n, kase, why), input.notify)
   return { exchangeId: null, number: null }
@@ -1686,7 +1686,7 @@ export async function openAgentExchangeIn(
         })
         .where(eq(returnCase.id, kase.id))
       await logStep(tx, kase, GESTORIA_ACTOR, "awaiting_approval", {
-        motivo: "No se pudo armar el cambio: lo aprueba una persona",
+        reason: "No se pudo armar el cambio: lo aprueba una persona",
       })
       return "a_persona" as const
     }
@@ -1722,7 +1722,7 @@ export async function openAgentExchangeIn(
       )
       .catch(() => null)
     if (!exchange) return backToPerson()
-    await logStep(tx, kase, GESTORIA_ACTOR, "exchange_created", { pedido: exchange.number })
+    await logStep(tx, kase, GESTORIA_ACTOR, "exchange_created", { order: exchange.number })
     await tellCustomer(
       tx,
       original,
@@ -1839,7 +1839,7 @@ export async function cancelCaseOfExchangeIn(
       updatedAt: new Date(),
     })
     .where(eq(returnCase.id, kase.id))
-  await logStep(tx, kase, actor, "cancelled", { motivo: reason })
+  await logStep(tx, kase, actor, "cancelled", { reason: reason })
 }
 
 export async function caseOfExchangeIn(tx: Db, exchangeId: string): Promise<CaseRow | null> {
@@ -1948,7 +1948,7 @@ export async function reviewCaseIn(
     review: back.map((b) => ({
       item: itemName(b.productName, b.variantName, b.quantity),
       how: OUTCOME_WORDS[byVariant.get(b.variantId)!.outcome],
-      ...(byVariant.get(b.variantId)!.note ? { motivo: byVariant.get(b.variantId)!.note } : {}),
+      ...(byVariant.get(b.variantId)!.note ? { reason: byVariant.get(b.variantId)!.note } : {}),
     })),
   })
   return settleAfterReviewIn(tx, storeId, actor, kase.id, new Date(), input.notify)
@@ -1989,7 +1989,7 @@ export async function settleAfterReviewIn(
       now,
     )
     if (left.cents > 0) {
-      await logStep(tx, kase, actor, "store_credit", { monto: left.cents })
+      await logStep(tx, kase, actor, "store_credit", { amountCents: left.cents })
       await closeCaseIn(tx, kase, actor, "closed")
       await tellCustomer(
         tx,
@@ -2653,7 +2653,7 @@ async function refundedIn(
 ) {
   const original = await orderIn(tx, storeId, kase.orderId)
   await logStep(tx, kase, actor, "money_refunded", {
-    monto: cents,
+    amountCents: cents,
     original_method: via.method,
     ...(via.gateway ? { gateway: true } : {}),
   })
@@ -2805,7 +2805,7 @@ export async function refundCase(
         updatedAt: new Date(),
       })
       .where(eq(returnCase.id, kase.id))
-    await logStep(tx, kase, person.userId, "refund_requested", { monto: refund.amountCents })
+    await logStep(tx, kase, person.userId, "refund_requested", { amountCents: refund.amountCents })
     const { currency } = await storeRow(tx, storeId)
     return {
       refundId: refund.id,
@@ -2878,7 +2878,7 @@ export async function refundCase(
         })
         .where(eq(returnCase.id, kase.id))
       await logStep(tx, kase, person.userId, `refund_${result.kind}`, {
-        motivo: result.message,
+        reason: result.message,
       })
     }
     return caseDetailIn(tx, storeId, caseId, seat, now)

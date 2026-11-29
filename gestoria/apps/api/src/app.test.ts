@@ -185,6 +185,8 @@ describe("entrar con la cuenta", () => {
         },
       })
     expect((await preflight(WEB)).headers.get("access-control-allow-origin")).toBe(WEB)
+    // La app guarda con todos los métodos que usa: sin PUT, «Guardar reglas» no salía del navegador.
+    expect((await preflight(WEB)).headers.get("access-control-allow-methods")).toContain("PUT")
     expect(
       (await preflight("https://app.odentia.test")).headers.get("access-control-allow-origin"),
     ).toBeNull()
@@ -575,12 +577,12 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     // La pantalla lo dice al escribirlo, con uno libre parecido; de la otra tienda no sabe nada más.
     expect((await checkLink("zapatos-ana")).json.check).toEqual({
       name: "zapatos-ana",
-      state: "ocupado",
+      state: "taken",
       message: "Ese nombre ya es de otra tienda.",
       suggestion: "zapatos-ana-lima",
     })
-    expect((await checkLink("zapatos-rosa")).json.check.state).toBe("libre")
-    expect((await checkLink("pago")).json.check.state).toBe("no-vale")
+    expect((await checkLink("zapatos-rosa")).json.check.state).toBe("available")
+    expect((await checkLink("pago")).json.check.state).toBe("invalid")
     expect(
       (await call("lucia", "GET", `/api/stores/${storeId}/brand/link?name=zapatos-ana`)).status,
     ).toBe(403)
@@ -590,14 +592,14 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     expect(taken.json.error.fields).toHaveProperty("link")
     expect((await call("rosa", "GET", `/api/stores/${storeId}/brand`)).json.brand.logo).toBeNull()
     expect((await brand("calzadosrosa")).json.brand.link).toBe("calzadosrosa")
-    expect((await checkLink("calzadosrosa")).json.check.state).toBe("vigente")
+    expect((await checkLink("calzadosrosa")).json.check.state).toBe("current")
     // Volver al de antes lo vuelve a usar, sin chocar consigo mismo.
     expect((await brand("calzados-rosa")).json.brand).toMatchObject({
       link: "calzados-rosa",
       publicName: null,
       brandColor: null,
     })
-    expect((await checkLink("calzadosrosa")).json.check.state).toBe("tuyo")
+    expect((await checkLink("calzadosrosa")).json.check.state).toBe("owned")
     const links = await db.ownerDb.select().from(storeLink).where(eq(storeLink.storeId, storeId))
     expect(links.filter((l) => l.current).map((l) => l.name)).toEqual(["calzados-rosa"])
     expect(links.map((l) => l.name).sort()).toEqual(["calzados-rosa", "calzadosrosa"])
@@ -627,8 +629,8 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     const events = await db.ownerDb.select().from(storeEvent).where(eq(storeEvent.storeId, storeId))
     expect(events.filter((e) => e.action === "settings.brand").map((e) => e.detail)).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ logo: "cambiado", cover: "cambiado" }),
-        { logo: "quitado" },
+        expect.objectContaining({ logo: "changed", cover: "changed" }),
+        { logo: "removed" },
       ]),
     )
   })

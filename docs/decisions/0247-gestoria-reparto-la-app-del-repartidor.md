@@ -28,7 +28,7 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
 - **La misma API** (`gestoria/apps/api`), con rutas propias en inglés bajo `/api/courier/*`, el
   único prefijo que acepta su origen (`GESTORIA_REPARTO_URL`); la invitación antes de entrar en
   `/courier-invitations/:code`, sin sesión y con tope por IP.
-- **El lugar «Reparto», con su regla en la base** (`permissions.ts`, `0105_reglas_gestoria_reparto.sql`).
+- **El lugar «Reparto», con su regla en la base** (`permissions.ts`, `0111_reglas_gestoria_reparto.sql`).
   No es un rol del equipo: es quien es repartidor de la tienda con su cuenta (`store_courier.user_id`,
   el de fuera enlazado por su invitación o una persona del equipo). El servidor entra a UNA tienda
   por vez en el modo repartidor (`app.store_id` y `app.courier_id`); en ese modo la base le deja ver
@@ -81,17 +81,17 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   que la base les deja ver, y la ruta del repartidor responde solo «hecho».
 - Hecho en la segunda parte: «Recoger» (cambios y devoluciones, con `receiveCaseIn`) y «No se
   entregó» con su motivo (`markMissed`), ambas con la misma operación de Despachos y sus reglas en
-  `0107_reglas_recoger_y_no_entregado.sql`.
+  `0113_reglas_recoger_y_no_entregado.sql`.
 - Hecho en la tercera parte: cobrar en la puerta con vuelto (cuánto cobrar con `doorCentsOf`, el
   vuelto con `changeOf` y el sencillo al salir), «Mi plata hoy» (solo lectura del efectivo y de los
-  «Recibí» de Caja, `0109`) y el aviso «Ya recogimos» de «Recoger» con el menor permiso (`0108`).
+  «Recibí» de Caja, `0115`) y el aviso «Ya recogimos» de «Recoger» con el menor permiso (`0114`).
 - Hecho en la cuarta parte: los avisos al celular. Reusan lo de la tienda (ADR 0229): el servicio de
   push, las claves VAPID (`GESTORIA_VAPID_*`, las mismas) y `createDevicePush` en la app. El
   celular queda marcado con la app donde se activó (`push_device.app`: `tienda` o `reparto`), y cada
   vuelta avisa solo a las de su app. Qué avisar lo anota la base (`push_notice`, disparadores de
-  `0110`, en la misma transacción que el cambio, venga de la asignación automática, de Despachos,
+  `0116`, en la misma transacción que el cambio, venga de la asignación automática, de Despachos,
   de «No viene hoy» o de «Sacar»); la tabla es cerrada: `gestoria_app` no la lee ni la escribe
-  (`0111`). `courier-notices.ts` la toma una vez por vuelta (`claimed_at`, antes de enviar, con
+  (`0117`). `courier-notices.ts` la toma una vez por vuelta (`claimed_at`, antes de enviar, con
   `for update skip locked`), junta lo asignado en el mismo día en un solo aviso («<tienda> te asignó
   N entregas para <día>»), avisa cuando le cambian el día o la franja de una o se la quitan, y
   anota cómo salió (`outcome`: `enviado`, `duda`, `sin_celular`, `omitido`). Lo asignado y quitado
@@ -112,7 +112,7 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   `GESTORIA_VAPID_SUBJECT`) ya son las de la tienda; no hay variables nuevas. Con las tres puestas
   en la API de producción, los avisos de Reparto se ofrecen solos; sin ellas, la app no los ofrece.
   No se cambian una vez en uso (los celulares activados con otras claves dejan de recibir).
-- Las migraciones `0110_avisos_al_repartidor` y `0111_reglas_avisos_al_repartidor` corren con el
+- Las migraciones `0116_avisos_al_repartidor` y `0117_reglas_avisos_al_repartidor` corren con el
   despliegue de la API. Los celulares de la tienda ya activados quedan como `tienda`.
 - Hay que publicar también el Worker `gestoria-reparto` (su `public/sw.js` ya trae el aviso) y que el
   repartidor active el interruptor una vez en su celular: el navegador pide el permiso la primera vez.
@@ -122,5 +122,5 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
 ## Referencias
 
 `gestoria/apps/reparto/`, `gestoria/packages/sign-in/`, `gestoria/apps/api/src/courier-app.ts` y
-`courier-view.ts`, `gestoria/packages/db/drizzle/0104_gestoria_reparto.sql` y
-`0105_reglas_gestoria_reparto.sql`, `gestoria/AGENTS.md` («gestorIA Reparto»).
+`courier-view.ts`, `gestoria/packages/db/drizzle/0110_gestoria_reparto.sql` y
+`0111_reglas_gestoria_reparto.sql`, `gestoria/AGENTS.md` («gestorIA Reparto»).

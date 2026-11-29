@@ -85,7 +85,7 @@ import { uniqueViolation } from "./whatsapp.js"
  *
  * - Una sola app para todas sus tiendas. Entra a cada tienda por separado, en el modo repartidor
  *   (`asCourier`): la base le deja ver solo los pedidos que le asignaron, de hoy y de mañana, y nada
- *   más de la tienda (`0105_reglas_gestoria_reparto.sql`). Ninguna tienda sabe para qué otras reparte.
+ *   más de la tienda (`0111_reglas_gestoria_reparto.sql`). Ninguna tienda sabe para qué otras reparte.
  * - Lo que marca (salí, cobrar en la puerta, entregado, la agencia) es la MISMA operación de
  *   Despachos y del cajón del pedido (`pedidos.ts`), con su transacción de repartidor
  *   (`courierRun`): la app no repite reglas. «Entregado» sin pago confirmado lo rechaza esa operación.
@@ -1124,7 +1124,7 @@ export async function courierDayIn(
   const missedOf = (orderId: string): CourierMissed | null => {
     const last = missedEvents.findLast((e) => e.orderId === orderId)
     return last
-      ? { reason: String(last.detail.motivo ?? ""), back: last.detail.vuelve === true }
+      ? { reason: String(last.detail.reason ?? ""), back: last.detail.back === true }
       : null
   }
   const shipped = events.filter((e) => e.action === "shipped" && e.actor === person.userId)
@@ -1239,7 +1239,7 @@ export async function courierDayIn(
  * tienda ya le recibió. Las cifras salen de aquí, no de la pantalla, con las definiciones de Caja:
  * el efectivo es el de `CASH` (cobrado en la puerta, confirmado), y lo recibido es un «Recibí»
  * (`cash_handover`) que lo cubrió, el mismo de `receiveCash`. Reparto no cambia cómo lo recibe la
- * tienda. La base le deja leer solo lo suyo (`0109_reglas_mi_plata_hoy.sql`).
+ * tienda. La base le deja leer solo lo suyo (`0115_reglas_mi_plata_hoy.sql`).
  */
 export async function courierCashIn(
   tx: Db,

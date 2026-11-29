@@ -57,6 +57,7 @@ import {
   purchasesText,
 } from "./lib/customers"
 import { type CardToDo, HOME_KEY, type OrderToDo, type TopicToDo } from "./lib/home"
+import { receiptWords } from "./lib/message-delivery"
 import { type OrderAction, taskOf } from "./lib/my-turn"
 import { STEP } from "./lib/order-steps"
 import {

@@ -191,8 +191,8 @@ async function payDetail(
     .from(store)
     .where(eq(store.id, storeId))
   return {
-    pagoPorEntrega: row.payCents === null ? null : { cents: row.payCents, moneda: shop?.currency },
-    viajeFallidoSePaga: row.failedTripPaid,
+    deliveryPay: row.payCents === null ? null : { cents: row.payCents, currency: shop?.currency },
+    failedTripPaid: row.failedTripPaid,
   }
 }
 
@@ -333,8 +333,8 @@ export async function updateCourier(
       action: "courier.changed",
       subject: row.userId ?? row.name,
       detail: {
-        ...(next.name !== row.name ? { antes: row.name, ahora: next.name } : {}),
-        ...(next.phone !== row.phone ? { celular: "changed" } : {}),
+        ...(next.name !== row.name ? { before: row.name, after: next.name } : {}),
+        ...(next.phone !== row.phone ? { phone: "changed" } : {}),
         ...(next.perSlot !== row.perSlot ? { perSlot: next.perSlot } : {}),
         ...(await payDetail(tx, storeId, next)),
       },
@@ -375,7 +375,7 @@ export async function removeCourier(appDb: Db, person: Person, storeId: string, 
       actorUserId: person.userId,
       action: "courier.removed",
       subject: row.name,
-      detail: { pedidosSinRepartidor: unassigned },
+      detail: { unassignedOrders: unassigned },
     })
     return { unassigned }
   })

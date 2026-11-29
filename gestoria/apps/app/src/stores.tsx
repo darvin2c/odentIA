@@ -186,7 +186,7 @@ function StoreStrip({ store }: { store: MyStore }) {
     })
   const toTeam = `/s/${store.id}/settings/team`
   for (const row of team.data?.support ?? []) {
-    if (row.status === "por_aceptar")
+    if (row.status === "requested")
       notices.push({
         id: `soporte-pide-${row.id}`,
         tone: "aviso",
@@ -194,7 +194,7 @@ function StoreStrip({ store }: { store: MyStore }) {
         short: `Soporte pide mirar ${row.minutes} minutos`,
         action: { label: "Revisar", to: toTeam },
       })
-    else if (row.status === "vigente" && row.expiresAt)
+    else if (row.status === "active" && row.expiresAt)
       notices.push({
         id: `soporte-vigente-${row.id}`,
         tone: "aviso",
@@ -660,6 +660,7 @@ function storeSections(store: MyStore, missed: number, argosWaiting: number): Ap
   return [
     // Inicio (tablero 5): lo que le toca a cada rol, para todo el equipo que atiende.
     ...(attends ? [{ label: "Inicio", to: `/s/${id}`, icon: House }] : []),
+    ...(attends ? [{ label: "Bandeja", to: `/s/${id}/inbox`, icon: MessageCircle }] : []),
     ...(store.permissions.includes("deliveries")
       ? [
           {
@@ -790,7 +791,7 @@ function NotYours({ me, id }: { me: Me; id: string }) {
     queryKey: ["soporte-mio", id],
     queryFn: async () => {
       const first = await api<MySupportState>(`/api/stores/${id}/support/mine`)
-      if (first.state !== "falta_codigo") return first
+      if (first.state !== "code_required") return first
       // Un token pedido antes de abrirla desde la administración no trae el código: otro, una vez.
       await accountToken(true)
       return api<MySupportState>(`/api/stores/${id}/support/mine`)
@@ -799,7 +800,7 @@ function NotYours({ me, id }: { me: Me; id: string }) {
     // Pedir el estado pide un token nuevo si falta el código: no a cada vuelta a la pestaña.
     refetchOnWindowFocus: false,
   })
-  const ready = state.data?.state === "puede_mirar"
+  const ready = state.data?.state === "can_view"
   useEffect(() => {
     if (ready) void queryClient.invalidateQueries({ queryKey: ["yo"] })
   }, [ready, queryClient])
@@ -835,7 +836,7 @@ function NotYours({ me, id }: { me: Me; id: string }) {
   ) : null
   return (
     <Shell me={me}>
-      {found.state === "pendiente" ? (
+      {found.state === "pending" ? (
         <>
           <PageHeader title="La tienda todavía no responde" />
           <p className="max-w-prose text-sm text-muted-foreground">
@@ -846,7 +847,7 @@ function NotYours({ me, id }: { me: Me; id: string }) {
             Volver a probar
           </Button>
         </>
-      ) : found.state === "falta_codigo" ? (
+      ) : found.state === "code_required" ? (
         <>
           <PageHeader title="Para mirar esta tienda, ábrela desde la administración" />
           <p className="max-w-prose text-sm text-muted-foreground">
@@ -855,7 +856,7 @@ function NotYours({ me, id }: { me: Me; id: string }) {
           </p>
           {close}
         </>
-      ) : found.state === "terminado" ? (
+      ) : found.state === "ended" ? (
         <>
           <PageHeader title="El acceso terminó" />
           <div className="flex max-w-prose flex-col gap-2 text-sm">
@@ -880,7 +881,7 @@ export function StoreHeader(props: PageHeaderProps) {
   const { store } = useStoreContext()
   const { search } = useLocation()
   // Abierto desde los primeros pasos de Inicio (`?from=home`; el de antes, `?desde=inicio`, lo cambia `lib/legacy-paths.ts`): un toque para volver a la lista.
-  const fromHome = readUrl("from", (search as Record<string, unknown>).from) === "inicio"
+  const fromHome = readUrl("from", (search as Record<string, unknown>).from) === "home"
   return (
     <>
       {fromHome ? (

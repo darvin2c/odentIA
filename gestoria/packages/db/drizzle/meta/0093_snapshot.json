@@ -1,6 +1,6 @@
 {
-  "id": "2901b28a-118f-46c8-a916-dab19bf22f9c",
-  "prevId": "67af45cd-7f95-4f15-b518-44377982aba0",
+  "id": "764ad552-7910-4cdd-83c9-6833510336a5",
+  "prevId": "41ce702d-189b-4872-be9f-c0a7ca6efbca",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -742,7 +742,7 @@
       "checkConstraints": {
         "ai_proposal_check": {
           "name": "ai_proposal_check",
-          "value": "state IN ('proposed','used','changed','discarded') and \"ai_proposal\".\"field\" ~ '^(nombre|categoria|rubro|descripcion|palabras|color|juntar|(dato|pregunta):[a-z][a-z0-9_]{0,39})$' and char_length(\"ai_proposal\".\"reason\") between 1 and 300 and (\"ai_proposal\".\"value\" is null or octet_length(\"ai_proposal\".\"value\"::text) <= 8000) and (\"ai_proposal\".\"applied_value\" is null or octet_length(\"ai_proposal\".\"applied_value\"::text) <= 8000) and (\"ai_proposal\".\"state\" = 'proposed') = (\"ai_proposal\".\"decided_at\" is null) and (\"ai_proposal\".\"decided_at\" is null) = (\"ai_proposal\".\"decided_by\" is null) and (\"ai_proposal\".\"product_id\" is not null or \"ai_proposal\".\"item_id\" is not null or \"ai_proposal\".\"load_id\" is not null)"
+          "value": "state IN ('proposed','used','changed','discarded') and \"ai_proposal\".\"field\" ~ '^(name|category|industry|description|keywords|color|group|(field|question):[a-z][a-z0-9_]{0,39})$' and char_length(\"ai_proposal\".\"reason\") between 1 and 300 and (\"ai_proposal\".\"value\" is null or octet_length(\"ai_proposal\".\"value\"::text) <= 8000) and (\"ai_proposal\".\"applied_value\" is null or octet_length(\"ai_proposal\".\"applied_value\"::text) <= 8000) and (\"ai_proposal\".\"state\" = 'proposed') = (\"ai_proposal\".\"decided_at\" is null) and (\"ai_proposal\".\"decided_at\" is null) = (\"ai_proposal\".\"decided_by\" is null) and (\"ai_proposal\".\"product_id\" is not null or \"ai_proposal\".\"item_id\" is not null or \"ai_proposal\".\"load_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -4026,12 +4026,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "auto_key": {
-          "name": "auto_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -4052,27 +4046,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "order_event_auto_key_uidx": {
-          "name": "order_event_auto_key_uidx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "auto_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4101,7 +4074,7 @@
       "checkConstraints": {
         "order_event_action_check": {
           "name": "order_event_action_check",
-          "value": "action IN ('created','link','proof','payment_confirmed','payment_mismatch','payment_link','shipped','delivered','cancelled','notice','changed','not_delivered','rescheduled','payment_undone','courier','shipping','exchange','money_refunded','preparing','packed','packing_undone','balance_request','payment_corrected')"
+          "value": "action IN ('created','link','proof','payment_confirmed','payment_mismatch','payment_link','shipped','delivered','cancelled','notice','changed','not_delivered','rescheduled','payment_undone','courier','shipping','exchange','money_refunded','payment_corrected')"
         }
       },
       "isRLSEnabled": false
@@ -4235,12 +4208,6 @@
         "reviewed_at": {
           "name": "reviewed_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "noted_cents": {
-          "name": "noted_cents",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }
@@ -4412,10 +4379,6 @@
         "order_payment_reviewed_check": {
           "name": "order_payment_reviewed_check",
           "value": "(\"order_payment\".\"status\" = 'to_confirm') = (\"order_payment\".\"reviewed_at\" is null) and (\"order_payment\".\"status\" <> 'mismatch' or char_length(btrim(coalesce(\"order_payment\".\"note\", ''))) >= 3)"
-        },
-        "order_payment_noted_check": {
-          "name": "order_payment_noted_check",
-          "value": "\"order_payment\".\"noted_cents\" is null or (\"order_payment\".\"noted_cents\" > \"order_payment\".\"amount_cents\" and \"order_payment\".\"status\" = 'confirmed')"
         }
       },
       "isRLSEnabled": false
@@ -4734,8 +4697,21 @@
           "primaryKey": false,
           "notNull": false
         },
+        "industry": {
+          "name": "industry",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "rubro_data": {
           "name": "rubro_data",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "industry_data": {
+          "name": "industry_data",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
@@ -6553,6 +6529,34 @@
           "primaryKey": false,
           "notNull": true
         },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_regime": {
+          "name": "tax_regime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "number_prefix": {
+          "name": "number_prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "coalesce(number_prefix || '-', '') || case when number < 10000 then lpad(number::text, 4, '0') else number::text end",
+            "type": "stored"
+          }
+        },
         "state": {
           "name": "state",
           "type": "text",
@@ -6828,30 +6832,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "held_until": {
-          "name": "held_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "packed_at": {
-          "name": "packed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "packed_by": {
-          "name": "packed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "link_cents": {
-          "name": "link_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -6997,22 +6977,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "sale_order_held_idx": {
-          "name": "sale_order_held_idx",
-          "columns": [
-            {
-              "expression": "held_until",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "state in ('to_pay', 'to_confirm') and held_until is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -7115,6 +7079,14 @@
           "name": "sale_order_number_check",
           "value": "\"sale_order\".\"number\" > 0"
         },
+        "sale_order_stamp_check": {
+          "name": "sale_order_stamp_check",
+          "value": "(\"sale_order\".\"currency\" is null or \"sale_order\".\"currency\" ~ '^[A-Z]{3}$') and (\"sale_order\".\"number_prefix\" is null or \"sale_order\".\"number_prefix\" ~ '^[A-Z]{2,4}$')"
+        },
+        "sale_order_tax_regime_check": {
+          "name": "sale_order_tax_regime_check",
+          "value": "tax_regime IN ('no_ruc','rus','rer','rmt','general')"
+        },
         "sale_order_customer_check": {
           "name": "sale_order_customer_check",
           "value": "char_length(btrim(\"sale_order\".\"customer_name\")) between 1 and 120 and (\"sale_order\".\"customer_phone\" is null or char_length(\"sale_order\".\"customer_phone\") <= 30) and char_length(\"sale_order\".\"address\") <= 300 and char_length(\"sale_order\".\"notes\") <= 500"
@@ -7146,10 +7118,6 @@
         "sale_order_agency_check": {
           "name": "sale_order_agency_check",
           "value": "\"sale_order\".\"agency\" is null or char_length(btrim(\"sale_order\".\"agency\")) between 1 and 60"
-        },
-        "sale_order_packed_check": {
-          "name": "sale_order_packed_check",
-          "value": "(\"sale_order\".\"packed_at\" is null) = (\"sale_order\".\"packed_by\" is null) and (\"sale_order\".\"link_cents\" is null or \"sale_order\".\"link_cents\" > 0)"
         }
       },
       "isRLSEnabled": false
@@ -7882,6 +7850,66 @@
           "notNull": true,
           "default": "'first_store'"
         },
+        "tax_regime": {
+          "name": "tax_regime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_id": {
+          "name": "tax_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "legal_name": {
+          "name": "legal_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fiscal_address": {
+          "name": "fiscal_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contact_whatsapp": {
+          "name": "contact_whatsapp",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contact_email": {
+          "name": "contact_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "social_instagram": {
+          "name": "social_instagram",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "social_tiktok": {
+          "name": "social_tiktok",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "social_facebook": {
+          "name": "social_facebook",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "order_prefix": {
+          "name": "order_prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -7947,6 +7975,42 @@
         "store_failed_trip_check": {
           "name": "store_failed_trip_check",
           "value": "failed_trip IN ('first_store','customer','store')"
+        },
+        "store_tax_regime_check": {
+          "name": "store_tax_regime_check",
+          "value": "tax_regime IN ('no_ruc','rus','rer','rmt','general')"
+        },
+        "store_tax_id_check": {
+          "name": "store_tax_id_check",
+          "value": "\"store\".\"tax_id\" is null or \"store\".\"tax_id\" ~ '^(10|20)[0-9]{9}$'"
+        },
+        "store_tax_regime_id_check": {
+          "name": "store_tax_regime_id_check",
+          "value": "(\"store\".\"tax_id\" is not null) = coalesce(\"store\".\"tax_regime\" <> 'no_ruc', false)"
+        },
+        "store_tax_rus_check": {
+          "name": "store_tax_rus_check",
+          "value": "\"store\".\"tax_regime\" is distinct from 'rus' or \"store\".\"tax_id\" like '10%'"
+        },
+        "store_legal_check": {
+          "name": "store_legal_check",
+          "value": "(\"store\".\"tax_id\" is not null or (\"store\".\"legal_name\" is null and \"store\".\"fiscal_address\" is null)) and (\"store\".\"legal_name\" is null or char_length(btrim(\"store\".\"legal_name\")) between 1 and 160) and (\"store\".\"fiscal_address\" is null or char_length(btrim(\"store\".\"fiscal_address\")) between 1 and 250)"
+        },
+        "store_contact_whatsapp_check": {
+          "name": "store_contact_whatsapp_check",
+          "value": "\"store\".\"contact_whatsapp\" is null or \"store\".\"contact_whatsapp\" ~ '^[+][1-9][0-9]{6,14}$'"
+        },
+        "store_contact_email_check": {
+          "name": "store_contact_email_check",
+          "value": "\"store\".\"contact_email\" is null or (char_length(\"store\".\"contact_email\") <= 254 and \"store\".\"contact_email\" ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$')"
+        },
+        "store_social_check": {
+          "name": "store_social_check",
+          "value": "coalesce(\"store\".\"social_instagram\", 'a') ~ '^[A-Za-z0-9._-]{1,60}$' and coalesce(\"store\".\"social_tiktok\", 'a') ~ '^[A-Za-z0-9._-]{1,60}$' and coalesce(\"store\".\"social_facebook\", 'a') ~ '^[A-Za-z0-9._-]{1,60}$'"
+        },
+        "store_order_prefix_check": {
+          "name": "store_order_prefix_check",
+          "value": "\"store\".\"order_prefix\" is null or \"store\".\"order_prefix\" ~ '^[A-Z]{2,4}$'"
         },
         "store_time_zone_check": {
           "name": "store_time_zone_check",
@@ -10153,6 +10217,13 @@
         },
         "rubro": {
           "name": "rubro",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "NULL"
+        },
+        "industry": {
+          "name": "industry",
           "type": "text",
           "primaryKey": false,
           "notNull": true

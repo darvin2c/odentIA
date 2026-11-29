@@ -16,7 +16,20 @@ import { z } from "zod"
 import type { Person } from "./account.js"
 import { holidaysIn, openDayFrom } from "./courier-availability.js"
 import { slotLabel, sortSlots, storeSlotsIn } from "./couriers.js"
-import { DISTRICT_BY_CODE, DISTRICTS, type District, isDistrict } from "./districts.js"
+import {
+  areaDistricts,
+  CITY_KM,
+  type CityArea,
+  cityArea,
+  districtAt,
+  districtFeature,
+  districtNameOf,
+  geoAttribution,
+  geoVersion,
+  isDistrictCode,
+  kmBetween,
+  type LngLat,
+} from "./geo/geo.js"
 import { inStore, StoreError } from "./stores.js"
 import { addDays, dayIn, storeClockIn, weekdayOf } from "./time.js"
 
@@ -55,7 +68,7 @@ export const zoneInput = z
     name: z.string().trim().min(1, "Escribe el nombre de la zona").max(60),
     priceCents: z.number().int("Escribe un monto válido").min(0).max(100_000_000),
     districts: z
-      .array(z.string().refine(isDistrict, "Ese distrito no está en la lista oficial"))
+      .array(z.string().refine(isDistrictCode, "Ese distrito no está en la lista oficial"))
       .max(60)
       .optional(),
     lead: z.enum(ZONE_LEADS).default("tomorrow"),
@@ -64,6 +77,13 @@ export const zoneInput = z
     slots: z.array(slot).max(MAX_DELIVERY_SLOTS).default([]),
     payOnDelivery: z.boolean().optional(),
     freeShipping: z.boolean().default(true),
+    /** Con anillos: hasta cuántos km del punto de despacho. */
+    maxKm: z
+      .number()
+      .positive("Escribe cuántos km")
+      .max(200, "Hasta 200 km")
+      .nullable()
+      .default(null),
   })
   .superRefine((zone, ctx) => {
     if (zone.lead === "today" && zone.cutoff === null)
@@ -78,14 +98,33 @@ export const zoneInput = z
     slots: sortSlots(zone.slots),
   }))
 
-/** Las zonas de una forma de entrega: nombres distintos y cada distrito una sola vez. */
-export function zonesProblem(zones: { name: string; districts?: string[] }[]): {
+/**
+ * Las zonas de una forma de entrega: nombres distintos y cada distrito una sola vez. Con anillos,
+ * todas son anillos, sin distritos y de km distintos.
+ */
+export function zonesProblem(
+  zones: { name: string; districts?: string[]; maxKm?: number | null }[],
+): {
   path: (string | number)[]
   message: string
 } | null {
   const names = new Set<string>()
   const seen = new Map<string, string>()
+  const byKm = zones.some((zone) => zone.maxKm != null)
+  const kms = new Set<number>()
   for (const [i, zone] of zones.entries()) {
+    if (byKm && zone.maxKm == null)
+      return { path: ["zones", i, "maxKm"], message: "Escribe hasta cuántos km llega esta zona" }
+    if (byKm && zone.districts?.length)
+      return {
+        path: ["zones", i, "districts"],
+        message: "Una zona por distancia no lleva distritos",
+      }
+    if (zone.maxKm != null) {
+      if (kms.has(zone.maxKm))
+        return { path: ["zones", i, "maxKm"], message: "Ya hay una zona hasta esos km" }
+      kms.add(zone.maxKm)
+    }
     const key = zone.name.toLocaleLowerCase("es")
     if (names.has(key))
       return { path: ["zones", i, "name"], message: "Ya hay una zona con ese nombre" }
@@ -95,7 +134,7 @@ export function zonesProblem(zones: { name: string; districts?: string[] }[]): {
       if (other)
         return {
           path: ["zones", i, "districts"],
-          message: `${DISTRICT_BY_CODE.get(code)?.short ?? code} ya está en «${other}»`,
+          message: `${districtNameOf(code)} ya está en «${other}»`,
         }
       seen.set(code, zone.name)
     }
@@ -147,13 +186,16 @@ export async function checkZonesIn(
     for (const code of zone.districts) {
       const owner = taken.get(code)
       if (owner) {
-        const message = `${DISTRICT_BY_CODE.get(code)?.short ?? code} ya está en «${owner}»`
+        const message = `${districtNameOf(code)} ya está en «${owner}»`
         throw new StoreError(409, "DISTRICT_TAKEN", message, { [`zones.${i}.districts`]: message })
       }
     }
   const problem = zonesProblem(zones)
   if (problem) throw new StoreError(400, "VALIDATION_ERROR", problem.message)
-  return zones
+  // Con anillos, de la más cerca a la más lejos: la lista dice «de 6 a 11 km» en orden.
+  return zones.some((zone) => zone.maxKm != null)
+    ? [...zones].sort((a, b) => (a.maxKm ?? 0) - (b.maxKm ?? 0))
+    : zones
 }
 
 /** Una zona como llega, ya revisada: sin distritos si no los trae (los guarda `checkZonesIn`). */
@@ -187,18 +229,32 @@ export interface DeliveryChoice {
   zone: string | null
   /** El distrito (UBIGEO), si se sabe: manda sobre el nombre de la zona. */
   district?: string | null
+  /** Con anillos: dónde está la clienta y desde dónde despacha la tienda ([longitud, latitud]). */
+  point?: LngLat | null
+  origin?: LngLat | null
   /** Con «se acuerda en el chat»: cuánto cuesta. */
-  listCents: number | null
+  listCents?: number | null
 }
 
 export type DeliveryPrice =
   | { ok: true; listCents: number; zone: DeliveryZone | null }
   | { ok: false; field: string; message: string }
 
+/** La zona de un anillo: la primera (la de menos km) que alcanza esa distancia. */
+export function ringZoneOf(zones: DeliveryZone[], km: number): DeliveryZone | null {
+  return (
+    [...zones]
+      .filter((z) => z.maxKm != null)
+      .sort((a, b) => (a.maxKm ?? 0) - (b.maxKm ?? 0))
+      .find((z) => km <= (z.maxKm ?? 0)) ?? null
+  )
+}
+
 /**
  * Lo que cuesta un envío antes de negociar: la única regla, para el equipo y para Sofi. Por
- * zona, la del distrito (o la elegida por su nombre); por agencia, llevarlo a la agencia más el
- * flete, si la tienda lo cobra antes.
+ * zona, la del distrito (o la elegida por su nombre); con anillos, la de la distancia de la
+ * tienda a la clienta, si se sabe su punto; por agencia, llevarlo a la agencia más el flete, si la
+ * tienda lo cobra antes.
  */
 export function deliveryPriceOf(method: Method, choice: DeliveryChoice): DeliveryPrice {
   const freight = method.freight === "upfront" ? (method.freightCents ?? 0) : 0
@@ -208,13 +264,25 @@ export function deliveryPriceOf(method: Method, choice: DeliveryChoice): Deliver
     case "fixed":
       return { ok: true, listCents: (method.priceCents ?? 0) + freight, zone: null }
     case "by_zone": {
-      if (choice.district) {
+      const byKm = method.zones.some((z) => z.maxKm != null)
+      if (byKm && choice.point && choice.origin) {
+        const km = kmBetween(choice.origin, choice.point)
+        const zone = ringZoneOf(method.zones, km)
+        if (!zone)
+          return {
+            ok: false,
+            field: "zone",
+            message: `A ${km.toLocaleString("es-PE", { maximumFractionDigits: 1 })} km de tu tienda: no entregas tan lejos con «${method.name}»`,
+          }
+        return { ok: true, listCents: zone.priceCents, zone }
+      }
+      if (choice.district && !byKm) {
         const zone = method.zones.find((z) => z.districts?.includes(choice.district ?? ""))
         if (!zone)
           return {
             ok: false,
             field: "zone",
-            message: `${DISTRICT_BY_CODE.get(choice.district)?.short ?? "Ese distrito"}: no entregas ahí con «${method.name}»`,
+            message: `${isDistrictCode(choice.district) ? districtNameOf(choice.district) : "Ese distrito"}: no entregas ahí con «${method.name}»`,
           }
         return { ok: true, listCents: zone.priceCents, zone }
       }
@@ -223,7 +291,7 @@ export function deliveryPriceOf(method: Method, choice: DeliveryChoice): Deliver
       return { ok: true, listCents: zone.priceCents, zone }
     }
     default:
-      if (choice.listCents === null)
+      if (choice.listCents == null)
         return { ok: false, field: "deliveryListCents", message: "Escribe cuánto cuesta el envío" }
       return { ok: true, listCents: choice.listCents, zone: null }
   }
@@ -322,87 +390,168 @@ export function dayWords(day: string, today: string): string {
   return `el ${WEEKDAYS[weekdayOf(day)]} ${d}`
 }
 
-/* ---------------------------------------------------------------- la plantilla de Lima */
-
-/**
- * «Lejanos y playas»: no es de Ipsos, es nuestra. Ahí los couriers de Lima cobran de S/ 15 a
- * S/ 20 o van en días fijos: Ancón y Santa Rosa al norte, Ventanilla y Mi Perú en el Callao,
- * Chosica, Chaclacayo y Cieneguilla al este, y Lurín, Pachacámac y las playas del sur.
- */
-export const FAR_DISTRICTS = [
-  "150102",
-  "150139",
-  "070106",
-  "070107",
-  "150118",
-  "150107",
-  "150109",
-  "150119",
-  "150123",
-  "150126",
-  "150127",
-  "150129",
-  "150138",
-  "150124",
-]
+/* ------------------------------------------------------------- la propuesta por cercanía */
 
 const MORNING: DeliverySlot = { start: 10 * 60, end: 13 * 60 }
 const AFTERNOON: DeliverySlot = { start: 14 * 60, end: 18 * 60 }
 
-/** Los grupos de la plantilla: los de Ipsos (Centro y Lima Moderna juntos) y los lejanos. */
-const TEMPLATE_GROUPS: { name: string; of: (district: District) => boolean }[] = [
-  { name: "Centro y Lima Moderna", of: (x) => x.ipsos === "centro" || x.ipsos === "moderna" },
-  { name: "Lima Este", of: (x) => x.ipsos === "este" },
-  { name: "Lima Norte", of: (x) => x.ipsos === "norte" },
-  { name: "Lima Sur", of: (x) => x.ipsos === "sur" },
-  { name: "Callao", of: (x) => x.ipsos === "callao" },
-]
-
 /**
- * Las zonas de la plantilla de Lima (decisión 5): seis, con los 50 distritos. Los precios son de
- * partida, lo que publican couriers de Lima para tiendas (de S/ 10 a S/ 18): la zona desde la
- * que despacha la tienda (o Centro y Lima Moderna) a S/ 10 y hoy si pide antes de la 1 p. m.;
- * las demás a S/ 12, al día siguiente; «Lejanos y playas» a S/ 18, martes y viernes, sin pago
- * al recibir ni envío gratis. La tienda cambia lo que quiera.
+ * Las cuatro zonas de partida (lienzo «Entregas con un mapa real», decisiones 5 y 6): hasta cuántos
+ * km de la tienda queda la plaza de cada distrito (su capital, no el centro del dibujo: Cayma o
+ * Carabayllo se estiran hacia el campo y el centro cae lejos de la gente) y su precio de partida en
+ * soles. No hay un tarifario oficial que citar: la tienda los cambia antes de confirmar. Más lejos
+ * de la última, «No entrego ahí».
  */
-export function limaTemplate(shipFrom: string | null): DeliveryZone[] {
-  const far = new Set(FAR_DISTRICTS)
-  const home = shipFrom && !far.has(shipFrom) ? DISTRICT_BY_CODE.get(shipFrom) : undefined
-  const near = home ? TEMPLATE_GROUPS.findIndex((group) => group.of(home)) : 0
-  const zones: DeliveryZone[] = TEMPLATE_GROUPS.map((group, i) => ({
-    name: group.name,
-    priceCents: i === near ? 1000 : 1200,
-    districts: DISTRICTS.filter((x) => !far.has(x.code) && group.of(x)).map((x) => x.code),
-    lead: i === near ? "today" : "tomorrow",
-    cutoff: i === near ? 13 * 60 : null,
+export const PROPOSED_ZONES: readonly (Omit<DeliveryZone, "districts"> & { maxKm: number })[] = [
+  {
+    name: "Cerca",
+    maxKm: 6,
+    priceCents: 800,
+    lead: "today",
+    cutoff: 13 * 60,
     weekdays: [],
-    slots: i === near ? [MORNING, AFTERNOON] : [AFTERNOON],
+    slots: [MORNING, AFTERNOON],
     payOnDelivery: true,
     freeShipping: true,
-  }))
-  zones.push({
-    name: "Lejanos y playas",
-    priceCents: 1800,
-    districts: FAR_DISTRICTS,
+  },
+  {
+    name: "Media",
+    maxKm: 11,
+    priceCents: 1200,
+    lead: "tomorrow",
+    cutoff: null,
+    weekdays: [],
+    slots: [AFTERNOON],
+    payOnDelivery: true,
+    freeShipping: true,
+  },
+  {
+    name: "Lejos",
+    maxKm: 20,
+    priceCents: 1500,
+    lead: "tomorrow",
+    cutoff: null,
+    weekdays: [],
+    slots: [AFTERNOON],
+    payOnDelivery: true,
+    freeShipping: true,
+  },
+  {
+    name: "Muy lejos",
+    maxKm: CITY_KM,
+    priceCents: 2000,
     lead: "days",
     cutoff: null,
     weekdays: [2, 5],
     slots: [],
     payOnDelivery: false,
     freeShipping: false,
-  })
-  return zones
+  },
+]
+
+const km1 = (km: number) => Math.round(km * 10) / 10
+
+/** Cada distrito de la ciudad con la distancia de la tienda a su plaza; el del punto, a 0 km. */
+export function districtDistances(point: LngLat, area: CityArea) {
+  const home = districtAt(point)?.properties.u ?? null
+  return areaDistricts(area)
+    .map((f) => ({
+      code: f.properties.u,
+      name: f.properties.n,
+      km: f.properties.u === home ? 0 : km1(kmBetween(point, f.properties.k)),
+    }))
+    .sort((a, b) => a.km - b.km || a.name.localeCompare(b.name, "es"))
+}
+
+export interface ProposedZone extends Omit<DeliveryZone, "priceCents"> {
+  /** El de partida, en soles; null si la tienda vende en otra moneda (lo escribe ella). */
+  priceCents: number | null
+  maxKm: number
+}
+
+export interface Proposal {
+  home: { code: string; name: string } | null
+  /** La ciudad del punto: las provincias que se dibujan, o anillos. */
+  city: { name: string | null; provinces: { code: string; name: string }[]; rings: boolean }
+  /** Sin distritos que usar en su ciudad: las zonas son anillos de km desde el punto. */
+  rings: boolean
+  zones: ProposedZone[]
+  /** Los distritos más lejos que la última zona: «No entrego ahí». */
+  outside: { code: string; name: string; km: number }[]
+}
+
+/**
+ * Lo que propone gestorIA desde el punto de despacho: cada distrito de su ciudad a la primera zona
+ * que lo alcanza; más lejos, «No entrego ahí». Sin distritos que usar, las mismas cuatro zonas
+ * como anillos de km. Es una función pura: la pantalla la muestra y `confirmProposal` la vuelve a
+ * calcular en el servidor, nunca toma los distritos del navegador.
+ */
+export function proposeZones(point: LngLat, currency: string): Proposal {
+  const area = cityArea(point)
+  const soles = currency === "PEN"
+  const homeFeature = districtAt(point)
+  const home = homeFeature
+    ? { code: homeFeature.properties.u, name: homeFeature.properties.n }
+    : null
+  const zones: ProposedZone[] = PROPOSED_ZONES.map((zone) => ({
+    ...zone,
+    priceCents: soles ? zone.priceCents : null,
+    slots: zone.slots.map((s) => ({ ...s })),
+    weekdays: [...zone.weekdays],
+    districts: [],
+  }))
+  const city = {
+    name: area.home?.name ?? null,
+    provinces: area.provinces.map((p) => ({ code: p.code, name: p.name })),
+    rings: area.rings,
+  }
+  if (area.rings) return { home, city, rings: true, zones, outside: [] }
+  const outside: Proposal["outside"] = []
+  for (const district of districtDistances(point, area)) {
+    const zone = zones.find((z) => district.km <= z.maxKm)
+    if (zone) zone.districts.push(district.code)
+    else outside.push(district)
+  }
+  return { home, city, rings: false, zones, outside }
 }
 
 /* ----------------------------------------------------------------- lo de la pantalla */
 
-/** Lo que lleva la pantalla de Entregas: las formas, las franjas, las reglas y los distritos. */
+type ShopPoint = { shipFromLat: number | null; shipFromLng: number | null; shipFrom: string | null }
+
+/** El punto de despacho guardado, o null. */
+export function pointOf(shop: Omit<ShopPoint, "shipFrom">): LngLat | null {
+  return shop.shipFromLat !== null && shop.shipFromLng !== null
+    ? [Number(shop.shipFromLng), Number(shop.shipFromLat)]
+    : null
+}
+
+/**
+ * Desde dónde despacha la tienda: su punto, o (las tiendas de antes del mapa) la plaza de su
+ * distrito, «por confirmar». Null si no dijo ninguno.
+ */
+export function shipPointOf(shop: ShopPoint): { point: LngLat; confirmed: boolean } | null {
+  const point = pointOf(shop)
+  if (point) return { point, confirmed: true }
+  const capital = shop.shipFrom ? districtFeature(shop.shipFrom)?.properties.k : undefined
+  return capital ? { point: capital, confirmed: false } : null
+}
+
+/** La ciudad de la tienda: la de su punto (el mismo cálculo para la pantalla, la prueba y Sofi). */
+export function storeCityOf(shop: ShopPoint): CityArea | null {
+  const where = shipPointOf(shop)
+  return where ? cityArea(where.point) : null
+}
+
+/** Lo que lleva la pantalla de Entregas: las formas, las franjas, las reglas, el punto y su ciudad. */
 export async function deliverySetup(appDb: Db, person: Person, storeId: string) {
   return inStore(appDb, person, storeId, "store.view", async (tx) => {
     const [shop] = await tx
       .select({
         currency: store.currency,
         shipFrom: store.shipFrom,
+        shipFromLat: store.shipFromLat,
+        shipFromLng: store.shipFromLng,
         failedTrip: store.failedTrip,
       })
       .from(store)
@@ -413,15 +562,30 @@ export async function deliverySetup(appDb: Db, person: Person, storeId: string) 
       .where(eq(storeDeliveryMethod.storeId, storeId))
       .orderBy(asc(storeDeliveryMethod.createdAt))
     const { timeZone } = await storeClockIn(tx, storeId)
+    const where = shop ? shipPointOf(shop) : null
+    const area = where ? cityArea(where.point) : null
     return {
       deliveries: deliveries.map(({ storeId: _, ...m }) => m),
       slots: (await storeSlotsIn(tx, storeId)).map((s) => ({ ...s, label: slotLabel(s) })),
       shipFrom: shop?.shipFrom ?? null,
+      /** El punto de despacho ([longitud, latitud]); sin confirmar, el de la plaza de su distrito. */
+      point: where?.point ?? null,
+      pointConfirmed: where?.confirmed ?? false,
+      home: shop?.shipFrom ? { code: shop.shipFrom, name: districtNameOf(shop.shipFrom) } : null,
+      /** Su ciudad: las provincias que se dibujan, o anillos si no hay distritos que usar. */
+      city: area
+        ? {
+            name: area.home?.name ?? null,
+            provinces: area.provinces.map((p) => ({ code: p.code, name: p.name })),
+            rings: area.rings,
+          }
+        : null,
+      /** Los distritos de su ciudad, con la distancia de la tienda a la plaza de cada uno. */
+      districts: where && area ? districtDistances(where.point, area) : [],
       failedTrip: shop?.failedTrip ?? "first_store",
       timeZone,
-      /** La plantilla de Lima va en soles: solo se ofrece a una tienda que vende en soles. */
-      template: shop?.currency === "PEN",
-      districts: DISTRICTS.map(({ aliases: _, ...district }) => district),
+      currency: shop?.currency ?? "PEN",
+      geo: { version: geoVersion(), attribution: geoAttribution() },
       /** Los feriados de la tienda desde hoy: no reparte y Sofi no ofrece ese día. */
       holidays: await upcomingHolidaysIn(tx, storeId),
     }
@@ -476,7 +640,7 @@ export async function addHoliday(
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: "Feriados",
-      detail: { feriado: input.day, nombre: input.name },
+      detail: { holiday: input.day, name: input.name },
     })
     return { holidays: await upcomingHolidaysIn(tx, storeId) }
   })
@@ -498,20 +662,19 @@ export async function removeHoliday(appDb: Db, person: Person, storeId: string, 
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: "Feriados",
-      detail: { quitado: day, nombre: gone[0]!.name },
+      detail: { removed: day, name: gone[0]!.name },
     })
     return { holidays: await upcomingHolidaysIn(tx, storeId) }
   })
 }
 
-export const deliveryRulesInput = z
-  .object({
-    shipFrom: z.string().refine(isDistrict, "Elige un distrito de la lista").nullable().optional(),
-    failedTrip: z.enum(FAILED_TRIPS).optional(),
-  })
-  .strict()
+const pointInput = z
+  .tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])
+  .describe("[longitud, latitud]")
 
-/** Desde dónde despacha la tienda y quién paga el viaje fallido. */
+export const deliveryRulesInput = z.object({ failedTrip: z.enum(FAILED_TRIPS).optional() }).strict()
+
+/** Quién paga el viaje fallido (decisión 6 del lienzo de Configuración). */
 export async function setDeliveryRules(
   appDb: Db,
   person: Person,
@@ -519,8 +682,7 @@ export async function setDeliveryRules(
   input: z.infer<typeof deliveryRulesInput>,
 ) {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
-    const set: { shipFrom?: string | null; failedTrip?: FailedTrip } = {}
-    if (input.shipFrom !== undefined) set.shipFrom = input.shipFrom
+    const set: { failedTrip?: FailedTrip } = {}
     if (input.failedTrip) set.failedTrip = input.failedTrip
     if (Object.keys(set).length === 0) return { ok: true }
     await tx.update(store).set(set).where(eq(store.id, storeId))
@@ -535,64 +697,159 @@ export async function setDeliveryRules(
   })
 }
 
-export const templateInput = z
-  .object({ shipFrom: z.string().refine(isDistrict, "Elige un distrito de la lista").nullable() })
-  .strict()
+const rounded = (p: LngLat): LngLat => [Math.round(p[0] * 1e6) / 1e6, Math.round(p[1] * 1e6) / 1e6]
+
+export const shipFromInput = z.object({ point: pointInput }).strict()
 
 /**
- * Usar la plantilla de Lima: el reparto de la tienda (el primero, o uno nuevo «Reparto en Lima»)
- * pasa a sus seis zonas, y las franjas de la plantilla se suman a las de la tienda si caben.
- * Ningún distrito puede quedar en otra forma de entrega: si otra los tiene, lo dice.
+ * Guarda el punto de despacho sin tocar las zonas («Guardar solo el punto»): el distrito de la
+ * tienda sale del punto, en el servidor.
  */
-export async function applyLimaTemplate(
+export async function setShipFrom(
   appDb: Db,
   person: Person,
   storeId: string,
-  input: z.infer<typeof templateInput>,
+  input: z.infer<typeof shipFromInput>,
 ) {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
-    const [shop] = await tx
-      .select({ currency: store.currency, slots: store.deliverySlots })
-      .from(store)
-      .where(eq(store.id, storeId))
-    if (shop?.currency !== "PEN")
-      throw new StoreError(409, "NOT_PEN", "La plantilla de Lima es en soles")
-    const slots = [...(shop.slots ?? [])]
-    for (const add of [MORNING, AFTERNOON])
-      if (
-        !slots.some((s) => s.start === add.start && s.end === add.end) &&
-        slots.length < MAX_DELIVERY_SLOTS
-      )
-        slots.push(add)
-    const mine = new Set(slots.map((s) => `${s.start}-${s.end}`))
-    const zones = limaTemplate(input.shipFrom).map((zone) => ({
-      ...zone,
-      slots: zone.slots.filter((s) => mine.has(`${s.start}-${s.end}`)),
-    }))
+    const home = districtAt(input.point)?.properties.u ?? null
+    const [lng, lat] = rounded(input.point)
     await tx
       .update(store)
-      .set({ shipFrom: input.shipFrom, deliverySlots: sortSlots(slots) })
+      .set({ shipFromLat: lat, shipFromLng: lng, shipFrom: home })
       .where(eq(store.id, storeId))
-    const [fleet] = await tx
-      .select()
-      .from(storeDeliveryMethod)
-      .where(
-        and(
-          eq(storeDeliveryMethod.storeId, storeId),
-          eq(storeDeliveryMethod.type, "DeliveryModeOwnFleet"),
-        ),
-      )
-      .orderBy(asc(storeDeliveryMethod.createdAt))
-      .limit(1)
+    await tx.insert(storeEvent).values({
+      storeId,
+      actorUserId: person.userId,
+      action: "settings.delivery",
+      subject: "Desde dónde despachas",
+      detail: { point: [lng, lat], district: home },
+    })
+    return { home: home ? { code: home, name: districtNameOf(home) } : null }
+  })
+}
+
+export const proposalInput = z.object({ point: pointInput }).strict()
+
+/** Lo que propone gestorIA desde un punto, sin guardar nada. */
+export async function deliveryProposal(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof proposalInput>,
+) {
+  return inStore(appDb, person, storeId, "store.view", async (tx) => {
+    const { shop, fleet } = await fleetAndShopIn(tx, storeId)
+    const proposal = proposeZones(input.point, shop?.currency ?? "PEN")
+    const fitted = fitToStore(proposal.zones, fleet, shop?.slots ?? [])
+    return { ...proposal, zones: fitted.zones, addsSlots: fitted.addsSlots }
+  })
+}
+
+/**
+ * El reparto que se arma con la propuesta: el primero por zona (el que muestra la pantalla) o, si no
+ * hay, el primer reparto propio; y la tienda, con su moneda y sus franjas.
+ */
+async function fleetAndShopIn(tx: Db, storeId: string) {
+  const [shop] = await tx
+    .select({ currency: store.currency, slots: store.deliverySlots })
+    .from(store)
+    .where(eq(store.id, storeId))
+  const fleets = await tx
+    .select()
+    .from(storeDeliveryMethod)
+    .where(
+      and(
+        eq(storeDeliveryMethod.storeId, storeId),
+        eq(storeDeliveryMethod.type, "DeliveryModeOwnFleet"),
+      ),
+    )
+    .orderBy(asc(storeDeliveryMethod.createdAt))
+  return { shop, fleet: fleets.find((m) => m.cost === "by_zone") ?? fleets[0] ?? null }
+}
+
+/**
+ * La propuesta, ajustada a lo que la tienda ya decidió: si nunca aceptó pago al recibir, las zonas
+ * nuevas tampoco; si daba envío gratis solo en algunas zonas o en ninguna, las nuevas no cuentan.
+ * Las franjas son las de la tienda; solo si no tiene ninguna se suman las de la propuesta. La
+ * pantalla lo muestra antes de confirmar, zona por zona.
+ */
+export function fitToStore(
+  zones: ProposedZone[],
+  fleet: typeof storeDeliveryMethod.$inferSelect | null,
+  slots: DeliverySlot[],
+): { zones: ProposedZone[]; addsSlots: DeliverySlot[] } {
+  const before = fleet?.cost === "by_zone" ? fleet.zones : []
+  const pays = before.length === 0 || before.some((z) => z.payOnDelivery)
+  const free =
+    before.length === 0 || fleet?.freeFromCents == null || before.every((z) => z.freeShipping)
+  const addsSlots = slots.length ? [] : [MORNING, AFTERNOON]
+  const mine = new Set([...slots, ...addsSlots].map((s) => `${s.start}-${s.end}`))
+  return {
+    zones: zones.map((zone) => ({
+      ...zone,
+      payOnDelivery: zone.payOnDelivery && pays,
+      freeShipping: zone.freeShipping && free,
+      slots: zone.slots.filter((s) => mine.has(`${s.start}-${s.end}`)),
+    })),
+    addsSlots,
+  }
+}
+
+export const confirmProposalInput = z
+  .object({
+    point: pointInput,
+    /** El precio de cada zona propuesta, en su orden, como lo dejó la tienda. */
+    prices: z
+      .array(z.number().int("Escribe un monto válido").min(0).max(100_000_000))
+      .length(PROPOSED_ZONES.length, "Falta el precio de una zona"),
+  })
+  .strict()
+
+/**
+ * «Confirmar mis zonas»: guarda el punto y el reparto de la tienda (el primero, o uno nuevo
+ * «Reparto propio») pasa a las zonas propuestas, que el servidor vuelve a calcular desde el punto
+ * con los precios que dejó la tienda. Las franjas de la propuesta se suman a las de la tienda si
+ * caben. El envío gratis no se inventa: queda el que tenía el reparto, o ninguno. Ningún distrito
+ * puede quedar en otra forma de entrega: si otra lo tiene, lo dice.
+ */
+export async function confirmProposal(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof confirmProposalInput>,
+) {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
+    const { shop, fleet } = await fleetAndShopIn(tx, storeId)
+    const proposal = proposeZones(input.point, shop?.currency ?? "PEN")
+    const fitted = fitToStore(proposal.zones, fleet, shop?.slots ?? [])
+    const slots = [...(shop?.slots ?? []), ...fitted.addsSlots].slice(0, MAX_DELIVERY_SLOTS)
+    const zones: DeliveryZone[] = fitted.zones.map(({ maxKm, ...zone }, i) => ({
+      ...zone,
+      priceCents: input.prices[i]!,
+      // Con distritos, la zona es la de sus distritos; sin ellos, su anillo de km.
+      ...(proposal.rings ? { maxKm } : {}),
+    }))
+    const [lng, lat] = rounded(input.point)
+    await tx
+      .update(store)
+      .set({
+        shipFrom: proposal.home?.code ?? null,
+        shipFromLat: lat,
+        shipFromLng: lng,
+        deliverySlots: sortSlots(slots),
+      })
+      .where(eq(store.id, storeId))
     const checked = await checkZonesIn(tx, storeId, fleet?.id ?? null, zones)
+    // Encendido o apagado, como estaba: confirmar las zonas no enciende un reparto apagado.
     const values = {
       cost: "by_zone" as const,
       priceCents: null,
       zones: checked,
       eta: "",
-      acceptsPayOnDelivery: true,
-      freeFromCents: fleet?.freeFromCents ?? 20000,
-      isActive: true,
+      acceptsPayOnDelivery: checked.some((z) => z.payOnDelivery),
+      freeFromCents: fleet?.freeFromCents ?? null,
+      isActive: fleet?.isActive ?? true,
     }
     const [row] = fleet
       ? await tx
@@ -602,14 +859,18 @@ export async function applyLimaTemplate(
           .returning()
       : await tx
           .insert(storeDeliveryMethod)
-          .values({ storeId, name: "Reparto en Lima", type: "DeliveryModeOwnFleet", ...values })
+          .values({ storeId, name: "Reparto propio", type: "DeliveryModeOwnFleet", ...values })
           .returning()
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: row!.name,
-      detail: { plantilla: "lima", desde: input.shipFrom },
+      detail: {
+        proposal: proposal.rings ? "rings" : "districts",
+        from: proposal.home?.code ?? null,
+        prices: input.prices,
+      },
     })
     return row!
   })
@@ -617,41 +878,7 @@ export async function applyLimaTemplate(
 
 /* --------------------------------------------------------------- lo que le dice Sofi */
 
-/**
- * Lo que llega a un distrito con cada forma de reparto encendida: su zona, el precio, cuándo y
- * en qué franja, si se paga al recibir y desde qué compra es gratis. Si ninguna llega, lo dice.
- */
-export async function deliveryToDistrictIn(tx: Db, storeId: string, code: string, now: Date) {
-  const { timeZone, today } = await storeClockIn(tx, storeId, now)
-  const methods = await tx
-    .select()
-    .from(storeDeliveryMethod)
-    .where(and(eq(storeDeliveryMethod.storeId, storeId), eq(storeDeliveryMethod.isActive, true)))
-    .orderBy(asc(storeDeliveryMethod.createdAt))
-  const [shop] = await tx
-    .select({ failedTrip: store.failedTrip })
-    .from(store)
-    .where(eq(store.id, storeId))
-  // Sofi no ofrece un feriado de la tienda: el día que dice es el primero que reparte.
-  const holidays = await holidaysIn(tx, storeId, today, addDays(today, 90))
-  const found = methods.flatMap((method) => {
-    if (method.cost !== "by_zone") return []
-    const zone = method.zones.find((z) => z.districts?.includes(code))
-    if (!zone) return []
-    const day = arrivalDay(zone, timeZone, now, holidays)
-    return [{ method, zone, day, dayText: dayWords(day, today) }]
-  })
-  // Un reparto sin zonas (un precio para todo, gratis o se acuerda) llega a cualquier distrito.
-  const anywhere = methods.filter(
-    (method) => method.type === "DeliveryModeOwnFleet" && method.cost !== "by_zone",
-  )
-  return { found, anywhere, failedTrip: shop?.failedTrip ?? "first_store", timeZone, today }
-}
-
-/**
- * Lo que dice Sofi de quién paga el viaje si nadie lo recibe, no lo quiere recibir o no paga en la
- * puerta, antes de que pague. Si lo paga la clienta, queda en lo que paga (`charges.ts`).
- */
+/** Lo que dice Sofi de quién paga si la clienta no está, antes de que pague. */
 export const FAILED_TRIP_WORDS: Record<FailedTrip, string> = {
   first_store:
     "Si no hay nadie para recibir, no lo recibe o no paga en la puerta, la primera vez la tienda asume el viaje; el siguiente viaje se suma a lo que paga la clienta.",

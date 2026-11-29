@@ -17,13 +17,13 @@ export type OrderState =
   | "cancelled"
 export type OrderChannel = "whatsapp" | "instagram" | "messenger" | "other"
 export type OrderFilter =
-  | "abiertos"
+  | "open"
   | "to_confirm"
   | "to_pay"
-  | "para_entregar"
-  | "hoy"
-  | "entregados"
-  | "anulados"
+  | "to_deliver"
+  | "today"
+  | "delivered"
+  | "cancelled"
 
 /**
  * El saldo de un pedido, como lo calcula el servidor en un solo lugar: lo cobrado, lo que espera a
@@ -277,7 +277,7 @@ export interface OrderPayment {
 }
 
 /** Lo que se ve distinto en la captura, frente a lo anotado. */
-export type CheckDifference = "no_es_pago" | "monto" | "titular" | "fecha"
+export type CheckDifference = "not_payment" | "amount" | "holder" | "date"
 
 export type ReceiptCheck =
   | { state: "revisando" }
@@ -285,7 +285,7 @@ export type ReceiptCheck =
   | { state: "read"; differences: CheckDifference[]; checked: CheckField[] }
 
 /** Lo que se pudo comparar; lo demás no se leyó (o el medio no tiene titular). */
-export type CheckField = "monto" | "titular" | "fecha"
+export type CheckField = "amount" | "holder" | "date"
 
 export interface RepeatedReceipt {
   orderId: string
@@ -295,6 +295,7 @@ export interface RepeatedReceipt {
 }
 
 export interface OrderEvent {
+  deliveryStatus?: keyof typeof import("./message-delivery").receiptWords | null
   id: string
   action:
     | "created"
@@ -578,16 +579,16 @@ export function lastMissOf(order: Pick<OrderDetail, "events" | "charges">) {
   const d = event.detail
   const notice = order.events
     .slice(at + 1)
-    .findLast((e) => e.action === "notice" && e.detail.tipo === "not_delivered")
+    .findLast((e) => e.action === "notice" && e.detail.kind === "not_delivered")
   // El cargo es del viaje: si este «No se entregó» lo repite (el mismo viaje), es el de la primera vez.
   const trip = order.events.findLast(
     (e) => e.action === "not_delivered" && e.detail.repeated !== true,
   )
   return {
-    reason: typeof d.motivo === "string" ? d.motivo : "",
+    reason: typeof d.reason === "string" ? d.reason : "",
     said: typeof d.said === "string" ? d.said : null,
     charge: order.charges.find((c) => c.eventId === (trip ?? event).id),
-    notice: notice ? (notice.detail.enviado === true ? "enviado" : "escrito") : null,
+    notice: notice ? (notice.detail.sent === true ? "enviado" : "escrito") : null,
   }
 }
 
@@ -610,7 +611,7 @@ export function nextDay(date: string): string {
 export function missedReason(order: Pick<OrderDetail, "state" | "events">): string | null {
   if (order.state !== "to_ship") return null
   const last = order.events.findLast((e) => e.action === "shipped" || e.action === "not_delivered")
-  return last?.action === "not_delivered" ? String(last.detail.motivo ?? "") : null
+  return last?.action === "not_delivered" ? String(last.detail.reason ?? "") : null
 }
 
 export interface SellableVariant {
@@ -702,13 +703,13 @@ export const CHANNELS: Record<OrderChannel, string> = {
 }
 
 export const FILTERS: { value: OrderFilter; label: string }[] = [
-  { value: "abiertos", label: "Abiertos" },
-  { value: "hoy", label: "Para entregar hoy" },
+  { value: "open", label: "Abiertos" },
+  { value: "today", label: "Para entregar hoy" },
   { value: "to_confirm", label: "Pago por confirmar" },
   { value: "to_pay", label: "Por pagar" },
-  { value: "para_entregar", label: "Para entregar" },
-  { value: "entregados", label: "Entregados" },
-  { value: "anulados", label: "Anulados" },
+  { value: "to_deliver", label: "Para entregar" },
+  { value: "delivered", label: "Entregados" },
+  { value: "cancelled", label: "Anulados" },
 ]
 
 /**

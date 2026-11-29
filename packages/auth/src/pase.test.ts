@@ -127,7 +127,9 @@ const clinic = `https://pediatria.${LATIDIA}/home`
 const goTo = (target: string, from = ODENTIA) =>
   `https://api.${LATIDIA}/api/auth/pase/ir?desde=${from}&next=${encodeURIComponent(target)}`
 
-describe("el pase entre dominios", () => {
+// Cada sesión cifra una contraseña de verdad (2 a 4 s por prueba); en un CI cargado, la que
+// entra dos veces pasaba de los 5 s por defecto y el fallo no decía nada del pase.
+describe("el pase entre dominios", { timeout: 20_000 }, () => {
   it("lleva la misma sesión al otro dominio, sin pedir la clave", async () => {
     const rosa = new Browser()
     await signIn(rosa, ODENTIA, "rosa@test.dev")

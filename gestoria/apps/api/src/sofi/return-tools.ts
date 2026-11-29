@@ -35,7 +35,7 @@ import type { SofiToolContext } from "./tools.js"
  * 0050). Si la clienta pregunta por lo que tiene la persona, Sofi le dice cómo va y lo suma al tema.
  *
  * La base sigue negándole a Sofi revisar lo que volvió, mover el stock, devolver dinero, armar el
- * pedido del cambio y aprobar con la casilla marcada (`0095_reglas_cambios_y_devoluciones.sql`).
+ * pedido del cambio y aprobar con la casilla marcada (`0101_reglas_cambios_y_devoluciones.sql`).
  */
 
 const quote = z

@@ -1163,6 +1163,13 @@
       "when": 1795916923215,
       "tag": "0165_prior_balance",
       "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "7",
+      "when": 1795924833980,
+      "tag": "0166_columnas_del_acuerdo",
+      "breakpoints": true
     }
   ]
 }

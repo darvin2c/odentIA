@@ -453,7 +453,7 @@ describe("fuera de la política", () => {
     })
     const history = (await orderOf(original.id)).events as Json[]
     expect(
-      history.some((e) => e.action === "notice" && String(e.detail.texto).includes("excepción")),
+      history.some((e) => e.action === "notice" && String(e.detail.text).includes("excepción")),
     ).toBe(true)
   })
 
@@ -484,7 +484,7 @@ describe("fuera de la política", () => {
     const history = (await orderOf(original.id)).events as Json[]
     expect(
       history.some(
-        (e) => e.action === "notice" && String(e.detail.texto).includes("esta vez no podemos"),
+        (e) => e.action === "notice" && String(e.detail.text).includes("esta vez no podemos"),
       ),
     ).toBe(true)
   })
@@ -705,7 +705,7 @@ describe("el saldo a favor (dinero)", () => {
     )
     const history = (await orderOf(original.id)).events as Json[]
     expect(
-      history.some((e) => e.action === "notice" && String(e.detail.texto).includes("a favor")),
+      history.some((e) => e.action === "notice" && String(e.detail.text).includes("a favor")),
     ).toBe(true)
   })
 

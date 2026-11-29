@@ -84,7 +84,7 @@ export async function seedDemoCustomers(tx: Db, storeId: string): Promise<void> 
       orderInput.parse({
         channel: "whatsapp",
         deliveryMethodId: reparto,
-        zone: "Centro y Lima Moderna",
+        zone: "Cerca",
         paymentMethodId: yape,
         ...input,
       }),

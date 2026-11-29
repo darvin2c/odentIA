@@ -867,32 +867,32 @@ function eventText(event: OrderEvent, currency: string): string {
   const m = (cents: number) => money(cents, currency)
   const list = (value: unknown) => (Array.isArray(value) && value.length ? value.join(", ") : null)
   const extra = [
-    Array.isArray(event.detail.cambios) ? event.detail.cambios.join(" · ") : null,
-    typeof d.cambioDe === "string" ? `cambio del ${d.cambioDe}` : null,
-    typeof d.pedido === "string" ? `pedido ${d.pedido}` : null,
-    list(event.detail.vuelve) ? `vuelve ${list(event.detail.vuelve)}` : null,
-    list(event.detail.sale) ? `sale ${list(event.detail.sale)}` : null,
-    list(event.detail.volvio) ? `volvió ${list(event.detail.volvio)}` : null,
-    typeof d.motivo === "string" ? `«${d.motivo}»` : null,
+    Array.isArray(event.detail.changes) ? event.detail.changes.join(" · ") : null,
+    typeof d.exchangeOf === "string" ? `cambio del ${d.exchangeOf}` : null,
+    typeof d.order === "string" ? `pedido ${d.order}` : null,
+    list(event.detail.incoming) ? `vuelve ${list(event.detail.incoming)}` : null,
+    list(event.detail.outgoing) ? `sale ${list(event.detail.outgoing)}` : null,
+    list(event.detail.returned) ? `volvió ${list(event.detail.returned)}` : null,
+    typeof d.reason === "string" ? `«${d.reason}»` : null,
     typeof d.said === "string" ? `dijo «${d.said}»` : null,
-    d.vuelve === true ? "vuelve a la tienda" : null,
+    d.back === true ? "vuelve a la tienda" : null,
     typeof d.quote === "string" ? `«${d.quote}»` : null,
     typeof d.how === "string" ? `llegó: ${d.how}` : null,
-    typeof d.dia === "string"
+    typeof d.day === "string"
       ? event.action === "not_delivered"
-        ? `sale el ${d.dia}`
-        : d.dia
+        ? `sale el ${d.day}`
+        : d.day
       : null,
-    d.completado ? "al marcar «Entregado»" : null,
+    d.completed ? "al marcar «Entregado»" : null,
     typeof d.why === "string" ? d.why : null,
     d.noCourier ? "no encontró repartidor libre: lo elige una persona" : null,
     d.unpacked ? "ya no está empacado" : null,
     d.auto ? "lo hizo sola" : null,
     d.rest ? "por lo que falta" : null,
-    d.linkAnterior ? "el link de pago de antes ya no vale" : null,
-    typeof d.antes === "number" ? `antes ${m(d.antes)}` : null,
-    typeof d.monto === "number" ? m(d.monto) : null,
-    event.action === "pays_with" && d.monto === null ? "ya no lo dijo" : null,
+    d.previousLink ? "el link de pago de antes ya no vale" : null,
+    typeof d.before === "number" ? `antes ${m(d.before)}` : null,
+    typeof d.amountCents === "number" ? m(d.amountCents) : null,
+    event.action === "pays_with" && d.amountCents === null ? "ya no lo dijo" : null,
     typeof d.paysWith === "number" ? `pagó con ${m(d.paysWith)}` : null,
     typeof d.change === "number" ? `vuelto ${m(d.change)}` : null,
     typeof d.charge === "number"
@@ -901,34 +901,34 @@ function eventText(event: OrderEvent, currency: string): string {
         : `el viaje (${m(d.charge)}) va a su saldo`
       : null,
     typeof d.noted === "number" ? `de ${m(d.noted)} anotados` : null,
-    typeof d.medio === "string" ? d.medio : null,
-    typeof d.cobrado === "number" ? `cobró ${m(d.cobrado)}` : null,
-    typeof d.falta === "number" ? `faltan ${m(d.falta)}` : null,
-    typeof d.porDevolver === "number" ? `falta devolver ${m(d.porDevolver)}` : null,
-    typeof d.agencia === "string" && event.action !== "packed" ? `por ${d.agencia}` : null,
-    typeof d.envio === "string" ? `envío ${d.envio}` : null,
-    typeof d.franja === "string" ? d.franja : null,
-    typeof d.repartidor === "string" && event.action !== "packed"
+    typeof d.methodName === "string" ? d.methodName : null,
+    typeof d.collectedCents === "number" ? `cobró ${m(d.collectedCents)}` : null,
+    typeof d.dueCents === "number" ? `faltan ${m(d.dueCents)}` : null,
+    typeof d.refundDueCents === "number" ? `falta devolver ${m(d.refundDueCents)}` : null,
+    typeof d.agency === "string" && event.action !== "packed" ? `por ${d.agency}` : null,
+    typeof d.tracking === "string" ? `envío ${d.tracking}` : null,
+    typeof d.slot === "string" ? d.slot : null,
+    typeof d.courier === "string" && event.action !== "packed"
       ? event.action === "back_at_store"
-        ? `lo trajo ${d.repartidor}`
-        : `lo lleva ${d.repartidor}`
+        ? `lo trajo ${d.courier}`
+        : `lo lleva ${d.courier}`
       : null,
-    typeof d.porRevisar === "string" ? d.porRevisar : null,
-    d.faltaStock ? "no alcanzaba el stock" : null,
-    list(event.detail.avisoCaptura)
-      ? `con el aviso de la captura a la vista (${(event.detail.avisoCaptura as string[])
+    typeof d.reviewNote === "string" ? d.reviewNote : null,
+    d.stockPending ? "no alcanzaba el stock" : null,
+    list(event.detail.proofWarnings)
+      ? `con el aviso de la captura a la vista (${(event.detail.proofWarnings as string[])
           .map((w) => CHECK_WORDS[w] ?? w)
           .join(", ")})`
       : null,
-    typeof d.stockDevuelto === "number" ? "el stock volvió" : null,
+    typeof d.returnedStock === "number" ? "el stock volvió" : null,
   ].filter(Boolean)
   const head =
     event.action === "notice"
       ? ""
       : event.action === "return_case"
         ? caseEventText(event.detail)
-        : event.action === "packed" && typeof d.texto === "string"
-          ? d.texto
+        : event.action === "packed" && typeof d.text === "string"
+          ? d.text
           : EVENT_TEXT[event.action]
   return extra.length ? `${head} · ${extra.join(" · ")}` : head
 }
@@ -936,9 +936,9 @@ function eventText(event: OrderEvent, currency: string): string {
 /** Lo que dice un aviso de su envío: nunca que llegó, porque WhatsApp no está conectado. */
 function noticeState(event: OrderEvent): string {
   const d = event.detail as Record<string, unknown>
-  if (d.porUsted)
+  if (d.sentByYou)
     return `enviado por usted desde su WhatsApp, por ${event.actorName ?? "alguien del equipo"}`
-  if (d.abierto) return "se abrió en el WhatsApp del celular para enviarlo"
+  if (d.opened) return "se abrió en el WhatsApp del celular para enviarlo"
   return "sin enviar: WhatsApp todavía no está conectado"
 }
 

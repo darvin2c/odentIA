@@ -214,7 +214,7 @@ export async function prepareDueIn(
         "preparing",
         `preparing:${order.deliverOn ?? "no-day"}`,
         {
-          ...(order.deliverOn ? { dia: dayText(order.deliverOn) } : {}),
+          ...(order.deliverOn ? { day: dayText(order.deliverOn) } : {}),
           ...(needs && !courier ? { noCourier: true } : {}),
         },
       )
@@ -225,7 +225,7 @@ export async function prepareDueIn(
         .set({ courierId: courier.id, updatedAt: new Date() })
         .where(eq(saleOrder.id, id))
       await logEvent(tx, storeId, id, GESTORIA_ACTOR, "courier", {
-        repartidor: courier.name,
+        courier: courier.name,
         why: courier.why,
         auto: true,
       })
@@ -398,7 +398,7 @@ export async function collectRestIn(
       SOFI_ACTOR,
       "balance_request",
       `balance_request:${ask.confirmationId}`,
-      { monto: balance.dueCents, medio: payment.methodName },
+      { amountCents: balance.dueCents, methodName: payment.methodName },
     )
     if (!claimed) return null
     const { name, currency } = await storeRow(tx, storeId)
@@ -479,8 +479,8 @@ export async function collectRestIn(
       })
       .where(eq(saleOrder.id, orderId))
     await logEvent(tx, storeId, orderId, SOFI_ACTOR, "link", {
-      proveedor: prepared.provider,
-      monto: prepared.amounts.dueCents,
+      provider: prepared.provider,
+      amountCents: prepared.amounts.dueCents,
       rest: true,
     })
     return "link"
@@ -583,7 +583,7 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
         if (order.state === "cancelled" || balance.dueCents <= 0 || balance.pendingCents > 0)
           return false
         const [claim] = (await tx.execute<{ medio: string | null }>(sql`
-        select detail->>'medio' as medio from order_event
+        select detail->>'methodName' as medio from order_event
         where order_id = ${id} and auto_key = ${`balance_request:${row.confirmation_id}`}`)) as {
           medio: string | null
         }[]
@@ -673,7 +673,7 @@ async function remindPayBefore(
       "payment_reminder",
       `before_delivery:${today}`,
       {
-        monto: balance.dueCents,
+        amountCents: balance.dueCents,
       },
     )
     const { name, currency } = await storeRow(tx, storeId)
@@ -752,9 +752,9 @@ async function remindPayBefore(
         })
         .where(eq(saleOrder.id, orderId))
       await logEvent(tx, storeId, orderId, SOFI_ACTOR, "link", {
-        proveedor: prepared.provider,
-        monto: prepared.dueCents,
-        antes: true,
+        provider: prepared.provider,
+        amountCents: prepared.dueCents,
+        prepaid: true,
       })
     }
     const sent = await askPayBefore(
@@ -823,7 +823,7 @@ export async function settleCreditPaidIn(ownerDb: Db, now: Date): Promise<number
       const stockOk = await trySale(tx, { ...order, state: "to_ship" }, GESTORIA_ACTOR)
       await logEvent(tx, storeId, id, GESTORIA_ACTOR, "payment_confirmed", {
         storeCredit: order.creditCents,
-        ...(stockOk ? {} : { faltaStock: true }),
+        ...(stockOk ? {} : { stockPending: true }),
       })
       return true
     },

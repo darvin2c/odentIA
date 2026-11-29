@@ -20,7 +20,7 @@ import type { StoreSeat } from "./permissions.js"
  * - A la tienda: «Kevin se unió» cuando un repartidor de fuera acepta su invitación, a quien
  *   gestiona el equipo y no lo apagó (el tipo `equipo` de «Avisos al celular»).
  *
- * Qué avisar lo anota la base (`push_notice`, los disparadores de `0108`) en la misma transacción
+ * Qué avisar lo anota la base (`push_notice`, los disparadores de `0114`) en la misma transacción
  * que el cambio: nada avisa antes de guardar ni se olvida un camino. Esta vuelta lo toma UNA vez
  * (`claimed_at`, antes de enviar) y anota cómo salió (`outcome`): si corre dos veces no repite, y
  * un envío que falla o queda en duda no se reintenta (lo asignado sigue en su lista). Espera unos

@@ -25,10 +25,11 @@ import { CashPage } from "./cash"
 import { CatalogPage } from "./catalog"
 import { OrderPageSkeleton } from "./components/skeletons/order"
 import { CustomerPage, CustomersIndex, CustomersLayout } from "./customers"
-import { DeliveriesPage } from "./delivery-settings"
+import { DeliveriesPage } from "./delivery-settings/page"
 import { DispatchPage } from "./dispatch"
 import { HomePage } from "./home"
 import { IntegrationsPage } from "./integrations"
+import { InboxPage } from "./inbox"
 import { authFetch, hasSession, safeNext } from "./lib/account"
 import { ApiError, SignedOut } from "./lib/api"
 import { argosTabOf } from "./lib/argos"
@@ -175,6 +176,7 @@ const storeChildren = [
   createRoute({ getParentRoute: () => storeRoute, path: "/", component: HomePage }),
   // Pedidos: la lista con su etapa y sus filtros en la dirección («?view=to_collect&day=today»), y
   // «?my_turn=yes» abre «Te toca». Cada pedido tiene su página.
+  createRoute({ getParentRoute: () => storeRoute, path: "/inbox", component: InboxPage }),
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/orders",
@@ -212,7 +214,7 @@ const storeChildren = [
     path: "/argos",
     validateSearch: (s: Record<string, unknown>): { view?: string } => {
       const view = argosTabOf(readUrl("view", s.view))
-      return view === "hizo" ? {} : { view: toUrl("view", view) }
+      return view === "done" ? {} : { view: toUrl("view", view) }
     },
     component: ArgosPage,
   }),

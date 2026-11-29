@@ -381,7 +381,7 @@ export async function setStoreTimeZone(
       actorUserId: person.userId,
       action: "settings.store",
       subject: "Hora de la tienda",
-      detail: { antes: before.timeZone, ahora: input.timeZone },
+      detail: { before: before.timeZone, after: input.timeZone },
     })
   })
   return storeSummary(appDb, person, storeId)
@@ -548,7 +548,7 @@ export async function inviteToStore(
         actorUserId: person.userId,
         action: "invitation.canceled",
         subject: replaced.email,
-        detail: { por: "corregir" },
+        detail: { source: "correction" },
       })
     }
     const [pending] = await tx
@@ -656,7 +656,7 @@ export async function noteInvitationShared(
       actorUserId: person.userId,
       action: "invitation.sent",
       subject: row.email,
-      detail: { por: "whatsapp" },
+      detail: { source: "whatsapp" },
     })
     return { sharedAt: now }
   })

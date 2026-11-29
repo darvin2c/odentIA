@@ -19,7 +19,7 @@ import { z } from "zod"
 import type { Person } from "./account.js"
 import { conversationCustomerIn } from "./customers.js"
 import { payOnDeliveryOf } from "./delivery.js"
-import { DISTRICT_BY_CODE } from "./districts.js"
+import { districtNameOf } from "./geo/geo.js"
 import { formatMoney, fractionDigits } from "./money.js"
 import { chargesOrders, linkStateIn } from "./payment-gateway.js"
 import { inStore, StoreError } from "./stores.js"
@@ -322,7 +322,7 @@ export async function purchasesIn(
 
 /** Dónde, como lo dice Sofi: el distrito si se sabe, si no la zona. */
 export function placeOf(zone: Pick<DeliveryZone, "name"> | null, district?: string | null) {
-  return (district ? DISTRICT_BY_CODE.get(district)?.short : null) ?? zone?.name ?? null
+  return (district ? districtNameOf(district) : null) ?? zone?.name ?? null
 }
 
 type Method = typeof storeDeliveryMethod.$inferSelect
@@ -424,7 +424,7 @@ export async function onDeliveryPlacesIn(tx: Db, storeId: string): Promise<OnDel
             type: m.type,
             zone: zone.name,
             districts: (zone.districts ?? []).map(
-              (code) => DISTRICT_BY_CODE.get(code)?.short ?? code,
+              (code) => districtNameOf(code),
             ),
             accepts: payOnDeliveryOf(m, zone),
           }))
