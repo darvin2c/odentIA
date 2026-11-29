@@ -1,0 +1,81 @@
+---
+import { API_ORIGIN } from "../../lib/origin"
+import { storeOf } from "../../lib/store"
+
+export const prerender = false
+interface Summary {
+  shop: { name: string; currency: string; color: string | null }
+  code: string
+  state: string
+  name: string
+  lines: { name: string; variant: string; quantity: number; unitCents: number }[]
+  totalCents: number
+  deliveryCents: number
+  heldUntil: string | null
+  paid: boolean
+  dueCents: number
+}
+const link = storeOf(Astro.url.hostname, import.meta.env.DEV)
+const token = Astro.params.token ?? ""
+const endpoint = link && /^[A-Za-z0-9_-]{22}$/.test(token) ? new URL(`/public/stores/${link}/orders/${token}`, API_ORIGIN) : null
+const headers = Astro.response.headers
+headers.set("Cache-Control", "private, no-store")
+// «same-origin» y no «no-referrer»: con ese, el navegador manda `Origin: null` en el formulario de
+// pago y se rechazaría. Hacia afuera la dirección sigue sin salir.
+headers.set("Referrer-Policy", "same-origin")
+headers.set("X-Robots-Tag", "noindex, nofollow")
+headers.set("Content-Security-Policy", "frame-ancestors 'none'; form-action 'self' https:")
+let summary: Summary | null = null
+let message = ""
+try {
+  if (!endpoint) Astro.response.status = 404
+  else if (Astro.request.method === "POST" && Astro.request.headers.get("origin") !== Astro.url.origin) {
+    Astro.response.status = 403
+    message = "Abre el pedido desde el enlace de tu tienda."
+  } else {
+    if (Astro.request.method === "POST") {
+      // En Workers solo existen «follow» y «manual»: no se sigue ninguna redirección.
+      const attempt = await fetch(`${endpoint}/payment-attempts`, { method: "POST", redirect: "manual" })
+      const data = await attempt.json() as { url?: string; error?: { message: string } }
+      if (attempt.ok && data.url && new URL(data.url).protocol === "https:") {
+        return new Response(null, { status: 303, headers: { Location: data.url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } })
+      }
+      message = data.error?.message ?? "No pudimos abrir el pago. Revisa el estado de tu pedido."
+      Astro.response.status = attempt.ok ? 502 : attempt.status
+    }
+    const response = await fetch(endpoint, { redirect: "manual" })
+    if (response.ok) summary = await response.json() as Summary
+    else Astro.response.status = response.status
+  }
+} catch {
+  Astro.response.status = 503
+  message = "No pudimos consultar tu pedido. Vuelve a abrir este enlace en un momento."
+}
+const money = (cents: number) => new Intl.NumberFormat("es-PE", { style: "currency", currency: summary!.shop.currency }).format(cents / 100)
+const expired = summary?.heldUntil && Date.parse(summary.heldUntil) <= Date.now()
+const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid ? "Pago confirmado" : summary?.state === "to_confirm" ? "Pago en revisión" : expired && summary?.state === "to_pay" ? "El separado venció" : "Tu pedido"
+---
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/><title>{summary ? `${status} · ${summary.shop.name}` : "Pedido"}</title></head>
+<body style={summary?.shop.color?.match(/^#[a-f\d]{6}$/i) ? `--brand:${summary.shop.color}` : undefined}>
+<main>
+  {summary ? <>
+    <header><a href="/">{summary.shop.name}</a><span>Pedido {summary.code}</span></header>
+    <h1>{status}</h1>
+    {summary.name && <p>{summary.name}, este es el detalle de tu compra.</p>}
+    <div class="columns">
+      <section aria-label="Productos">{summary.lines.map(line => <article><div><strong>{line.name}</strong><p>{line.variant} · Cantidad {line.quantity}</p></div><b>{money(line.unitCents * line.quantity)}</b></article>)}</section>
+      <section class="total" aria-label="Resumen del pedido"><p>Envío <b>{money(summary.deliveryCents)}</b></p><h2>Total <span>{money(summary.totalCents)}</span></h2>
+        {summary.state === "to_pay" && !expired && !summary.paid && <form method="post"><button>Pagar ahora</button></form>}
+      </section>
+    </div></> : <h1>{Astro.response.status === 404 ? "No encontramos ese pedido" : "No pudimos abrir tu pedido"}</h1>}
+  {message && <p role="alert">{message}</p>}
+</main></body></html>
+<style>
+  *{box-sizing:border-box}body{margin:0;color:#202020;background:#faf9f7;font:1rem/1.5 system-ui,sans-serif}main{max-width:66rem;margin:auto;padding:clamp(1rem,4vw,4rem)}
+  header,article,.total p,.total h2{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}header{padding:1rem 0;border-bottom:1px solid #ddd}header a{font-weight:700;color:inherit}h1{font-size:clamp(2rem,6vw,3.8rem);line-height:1.1;margin-bottom:.4rem}
+  article{padding:1.4rem 0;border-bottom:1px solid #ddd}article p{margin:.25rem 0;color:#555}.columns{display:grid;gap:2rem;margin-top:2rem}.total{padding:1.4rem;background:white;border-radius:1rem;align-self:start}.total p{margin-top:0}.total h2{font-size:1.3rem}
+  button{width:100%;font:inherit;font-weight:700;background:color-mix(in srgb,var(--brand,#97374d) 65%,#171717);color:white;border:0;border-radius:2rem;padding:.85rem;cursor:pointer}
+  @media(min-width:48rem){.columns{grid-template-columns:1.6fr 1fr}}
+</style>

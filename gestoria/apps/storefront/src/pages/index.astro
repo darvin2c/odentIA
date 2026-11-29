@@ -1,0 +1,64 @@
+---
+import { CartCheckout } from "../components/cart/CartCheckout"
+import { CatalogView } from "../components/CatalogView"
+import Unavailable from "../components/Unavailable.astro"
+import Base from "../layouts/Base.astro"
+import { load, movedTo } from "../lib/api"
+import { type Catalog, filtersOf } from "../lib/catalog"
+import { API_ORIGIN } from "../lib/origin"
+import { catalogDescription, catalogJsonLd } from "../lib/seo"
+import { storeOf } from "../lib/store"
+
+const link = storeOf(Astro.url.hostname, import.meta.env.DEV)
+const result = link
+  ? await load<Catalog>(API_ORIGIN, `/storefront/${link}`)
+  : ({ status: "missing" } as const)
+const catalog = result.status === "ok" ? result.data : null
+const moved = catalog && link ? movedTo(Astro.url, link, catalog.store.link) : null
+if (moved) return Astro.redirect(moved, 302)
+
+if (result.status !== "ok") Astro.response.status = result.status === "missing" ? 404 : 503
+Astro.response.headers.set("Cache-Control", catalog ? "public, max-age=60" : "no-store")
+if (result.status === "unavailable") Astro.response.headers.set("Retry-After", "60")
+
+const filters = filtersOf(Astro.url.searchParams)
+const filtered = Object.values(filters).some(Boolean)
+const origin = Astro.url.origin
+const image = catalog
+  ? catalog.store.cover
+    ? `${origin}/brand/cover`
+    : catalog.products.some((p) => p.photo)
+      ? `${origin}/photo/${catalog.products.find((p) => p.photo)!.slug}`
+      : null
+  : null
+---
+
+{
+  catalog ? (
+    <Base
+      title={`${catalog.store.name} · Catálogo`}
+      description={catalogDescription(catalog)}
+      canonical={`${origin}/`}
+      image={image}
+      siteName={catalog.store.name}
+      color={catalog.store.color}
+      icon={catalog.store.logo ? "/brand/logo" : null}
+      noindex={filtered}
+      jsonLd={catalogJsonLd(catalog, origin)}
+    >
+      <CatalogView client:load catalog={catalog} initial={filters} />
+      <CartCheckout client:load store={catalog.store} />
+    </Base>
+  ) : result.status === "missing" ? (
+    <Unavailable
+      title="No encontramos esta tienda"
+      text="Revisa que la dirección esté bien escrita."
+    />
+  ) : (
+    <Unavailable
+      title="No pudimos abrir la tienda"
+      text="Vuelve a intentarlo en un momento."
+      action={{ href: Astro.url.pathname + Astro.url.search, label: "Volver a intentar" }}
+    />
+  )
+}

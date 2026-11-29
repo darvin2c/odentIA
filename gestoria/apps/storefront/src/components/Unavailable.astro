@@ -1,0 +1,26 @@
+---
+import Base from "../layouts/Base.astro"
+
+interface Props {
+  title: string
+  text: string
+  /** A dónde seguir: la portada de la tienda o la misma página. */
+  action?: { href: string; label: string }
+}
+
+const { title, text, action } = Astro.props
+---
+
+<Base title={title} noindex>
+  <main class="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
+    <h1 class="m-0 text-2xl font-bold">{title}</h1>
+    <p class="m-0">{text}</p>
+    {
+      action && (
+        <a class="mt-2 inline-flex min-h-11 items-center font-bold underline" href={action.href}>
+          {action.label}
+        </a>
+      )
+    }
+  </main>
+</Base>
