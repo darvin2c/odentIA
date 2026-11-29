@@ -373,7 +373,7 @@ function KeysDrawer({
 
   return (
     <FormDrawer
-      className="[&_input]:min-h-11"
+      className="[&_input]:min-h-11 [&_button]:min-h-11 [&_button]:min-w-11"
       {...surface}
       open
       title={real ? "Cobrar de verdad con tus claves" : "Conectar con tus claves"}
@@ -545,7 +545,7 @@ function DisconnectDrawer({
   })
   return (
     <FormDrawer
-      className="[&_input]:min-h-11"
+      className="[&_input]:min-h-11 [&_button]:min-h-11 [&_button]:min-w-11"
       open
       dock={false}
       title="Desconectar Mercado Pago"

@@ -238,7 +238,7 @@ function ConnectDrawer({ storeId, onClose }: { storeId: string; onClose: () => v
   const surface = useFormSurface(form)
   return (
     <FormDrawer
-      className="[&_input]:min-h-11"
+      className="[&_input]:min-h-11 [&_button]:min-h-11 [&_button]:min-w-11"
       {...surface}
       open
       title="Conectar tu WhatsApp"
@@ -298,7 +298,7 @@ function DisconnectDrawer({
   })
   return (
     <FormDrawer
-      className="[&_input]:min-h-11"
+      className="[&_input]:min-h-11 [&_button]:min-h-11 [&_button]:min-w-11"
       open
       dock={false}
       title={`Desconectar ${number}`}
