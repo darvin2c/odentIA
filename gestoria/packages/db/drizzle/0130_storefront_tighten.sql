@@ -40,3 +40,9 @@ $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION storefront_chat_expire_previous() FROM PUBLIC;--> statement-breakpoint
 CREATE TRIGGER storefront_chat_expire_previous BEFORE INSERT ON storefront_chat
   FOR EACH ROW EXECUTE FUNCTION storefront_chat_expire_previous();
+--> statement-breakpoint
+-- El modo repartidor no ve los intentos de pago ni los enlaces de los pedidos (como toda tabla).
+CREATE POLICY payment_attempt_courier ON payment_attempt AS RESTRICTIVE FOR ALL TO gestoria_app
+  USING (app_courier_id() IS NULL) WITH CHECK (app_courier_id() IS NULL);--> statement-breakpoint
+CREATE POLICY storefront_order_link_courier ON storefront_order_link AS RESTRICTIVE FOR ALL TO gestoria_app
+  USING (app_courier_id() IS NULL) WITH CHECK (app_courier_id() IS NULL);
