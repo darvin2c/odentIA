@@ -71,17 +71,25 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   abierta. Se le invita a su app con un link de un solo uso (abajo, «gestorIA Reparto»); sin
   `GESTORIA_REPARTO_URL` el mensaje sale sin link.
 
-## gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0247)
+## gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0247 y 0249)
 
-- Es la app del repartidor: `apps/reparto` (`@gestoria/reparto`), solo archivos en su Worker
-  (`gestoria-reparto`, `reparto.gestoria24.com`), instalable sin tienda de apps (su manifiesto y
-  su `public/sw.js`, sin `fetch`). Una sola app para todas sus tiendas. En el celular cubre toda la
-  pantalla; en una ventana ancha se ve centrada como un celular.
-- La misma cuenta (ADR 0201): la entrada de las dos apps es una sola (`packages/sign-in`: las
-  pantallas de entrar, el cliente de la cuenta y el del servidor), cada app con sus palabras
-  (`EntryWordsProvider`). La misma API: solo `/api/courier/*` responde a su origen
-  (`GESTORIA_REPARTO_URL`), y `/courier-invitations/:code` dice de qué tienda es una invitación sin
-  entrar, con tope por IP.
+- Es la app del repartidor y es nativa de Android: `apps/reparto-android`
+  (`@gestoria/reparto-android`, React Native con Expo), sin WebView ni pantallas web. Una sola app
+  para todas sus tiendas. No tiene web ni dominio propio: `reparto.gestoria24.com` no existe y nada
+  apunta ahí. La carpeta `apps/reparto` queda solo como referencia hasta que la app cubra todo: no se
+  publica ni se le suma nada.
+- La misma cuenta (ADR 0201), con correo y contraseña, y la misma API (`/api/courier/*`).
+- La descarga es `gestoria24.com/android` (`apps/web`), pública y sin cuenta: ofrece el archivo solo
+  si el servidor encuentra en el bucket el manifiesto y su APK (`android-release.ts`). El CI no
+  publica ningún APK.
+- La clienta sigue su entrega en `gestoria24.com/delivery#<clave>` (`trackingURL` de
+  `delivery-status.ts`, en el aviso de «Salí» con repartidor propio): logo y color de la tienda,
+  primer nombre de quien reparte y si está a menos de 1 km, sin mapa y sin el punto. La pieza es
+  `apps/web/src/scripts/delivery-tracking.ts` (con `lib/courier.ts` y sus estilos): el link del
+  pedido la monta, no la repite. Esa página va con `noindex`, fuera del mapa del sitio y sin dar
+  su dirección a otros.
+- `/api/courier/app-version` y `/api/courier/delivery-status` no piden cuenta y responden a
+  cualquier origen, sin cookies (`PUBLIC_PATHS` de `app.ts`); una ruta nueva no entra ahí sola.
 - El lugar «Reparto» (`courier` en `permissions.ts`) no es un rol del equipo: es quien es repartidor
   de la tienda con su cuenta (`store_courier.user_id`: el de fuera enlazado con su invitación,
   `linked_at`, o una persona del equipo). El servidor entra a una tienda por vez en su modo

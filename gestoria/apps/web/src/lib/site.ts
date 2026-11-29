@@ -9,6 +9,8 @@ export const APP_URL = `https://app.${DOMAIN}`
 export const LOGIN_URL = `${APP_URL}/login`
 export const REGISTER_URL = `${APP_URL}/register`
 export const CONTACT_EMAIL = `hola@${DOMAIN}`
+/** El servidor de gestorIA: la web solo le pregunta lo público del reparto (`lib/courier.ts`). */
+export const API_URL = import.meta.env.VITE_API_URL || `https://servidor.${DOMAIN}`
 
 /**
  * ¿Ya se puede abrir una tienda y vender en sus chats? Mientras WhatsApp, Instagram y Messenger de

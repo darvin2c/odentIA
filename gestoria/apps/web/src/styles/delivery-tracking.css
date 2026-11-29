@@ -1,0 +1,68 @@
+/* El seguimiento de una entrega (scripts/delivery-tracking.ts). Los colores de la tienda llegan en
+   `--marca*`; sin color elegido, tinta sobre gris. Nada de la marca de gestorIA. */
+.seguimiento {
+  --marca: #181818;
+  --marca-suave: #ededed;
+  --marca-suave-letra: #181818;
+  --marca-relleno: #181818;
+  --marca-letra: #ffffff;
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.seguimiento [hidden] {
+  display: none;
+}
+.seguimiento__tienda {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 3px solid var(--marca);
+  justify-self: stretch;
+}
+.seguimiento__logo {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.seguimiento__nombre {
+  font-size: 20px;
+  font-weight: 600;
+}
+.seguimiento__titulo {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 500;
+}
+.seguimiento__noticia {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.seguimiento__estado {
+  font-size: 20px;
+}
+.seguimiento__cerca {
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--marca-suave);
+  color: var(--marca-suave-letra);
+  font-weight: 600;
+}
+.seguimiento__problema {
+  color: #55555c;
+}
+.seguimiento__reintentar {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--marca-relleno);
+  color: var(--marca-letra);
+  font-weight: 600;
+}
+.seguimiento :focus-visible {
+  outline-color: var(--marca);
+}

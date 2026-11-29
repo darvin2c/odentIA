@@ -1,6 +1,9 @@
 # 0247 · gestorIA Reparto: la app del repartidor, con la misma cuenta, la misma API y la misma base
 
-Fecha: 2026-11-28 · Estado: aceptada · Lienzo principal, tablero 23; lienzo de Pedidos, tablero 08
+Fecha: 2026-11-28 · Estado: sustituida en parte por
+[0249](0249-gestoria-reparto-es-una-app-android.md): ya no hay web ni dominio del repartidor, ni
+invitación por enlace; el modo repartidor, la operación única, las claves de cada acción y sus
+reglas en la base siguen vigentes · Lienzo principal, tablero 23; lienzo de Pedidos, tablero 08
 y decisiones 2, 7, 13 y 33 (sobre ADR 0201, 0203, 0228, 0229, 0235 y 0236)
 
 ## Problema
