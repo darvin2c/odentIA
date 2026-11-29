@@ -1115,7 +1115,12 @@ export function splitWhatsAppWebhook(rawBody: string): WhatsAppDelivery[] {
   return [...numbers.values(), ...accounts.values()]
 }
 
+import {sendPrivateMetaFile} from "./meta-private-files.js"
 export const whatsappCloudApiAdapter: ChannelAdapter = {
+  async sendFile(config,to,file,deps) {
+    const cfg=getConfig(config)
+    return sendPrivateMetaFile({channel:"whatsapp",host:"graph.facebook.com",account:cfg.phoneNumberId,token:cfg.accessToken,recipient:to.replace(/^wa:/,"")},file,deps)
+  },
   provider: "whatsapp_cloud_api",
   capabilities: {
     templates: true,
