@@ -446,7 +446,7 @@ import {
   whatsappStatus,
 } from "./whatsapp.js"
 
-import { changeTrip, locationInput, recordLocation, tripInput } from "./courier-location.js"
+import { changeTrip, locationInput, recordLocation, tripInput, tripState } from "./courier-location.js"
 import { nativeDevice, nativeDeviceInput } from "./firebase.js"
 import { androidRelease } from "./android-release.js"
 
@@ -1058,6 +1058,10 @@ export function createApp(deps: AppDeps) {
 
   // gestorIA Reparto (ADR 0247): lo del repartidor, con todas sus tiendas. Cada tienda por
   // separado, en su modo (la base le da solo lo suyo); lo que marca es la operación de Despachos.
+  app.get("/api/courier/trip/status", async c => {
+    c.header("Cache-Control","no-store")
+    return c.json(await tripState(deps.ownerDb,c.get("person").userId,zod.uuid().parse(c.req.query("device"))))
+  })
   app.post("/api/courier/trip", async c => {
     const input = await bodyOf(c, tripInput)
     if (input.action === "start" || input.action === "resume") {

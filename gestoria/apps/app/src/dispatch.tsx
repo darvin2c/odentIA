@@ -291,7 +291,7 @@ export function DispatchPage() {
           ]}
         />
         <Tabs value={live ? "street" : view} onValueChange={v => setSearch({view:v})}>
-          <TabsList aria-label="Qué ver">
+          <TabsList aria-label="Qué ver" className="group-data-horizontal/tabs:h-14">
             {wide && <TabsTrigger value="week">La semana</TabsTrigger>}
             <TabsTrigger value="day">El día</TabsTrigger>
             <TabsTrigger value="street">En la calle</TabsTrigger>

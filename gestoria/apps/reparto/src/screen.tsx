@@ -186,7 +186,21 @@ export function PhotoTaker({
     setPreview(url)
     return () => URL.revokeObjectURL(url)
   }, [photo])
-  const take = () => input.current?.click()
+  const [camera,setCamera]=useState(false)
+  useEffect(()=>{
+    const receive=(event:Event)=>{
+      if (!(event instanceof MessageEvent) || (event.origin && event.origin!==location.origin)) return
+      try {const data=JSON.parse(String(event.data));if(data.type==="camera-ready"){
+        setCamera(data.granted===true)
+        setProblem(data.granted ? "Cámara lista. Toca para tomar la foto." : "Puedes elegir una foto de tu galería.")
+      }} catch { /* Otro mensaje del celular. */ }
+    }
+    document.addEventListener("message",receive);return ()=>document.removeEventListener("message",receive)
+  },[])
+  const take = () => {
+    if (window.ReactNativeWebView && !camera) window.ReactNativeWebView.postMessage(JSON.stringify({type:"camera-permission"}))
+    else { input.current?.setAttribute("capture","environment"); input.current?.click() }
+  }
   return (
     <div className="flex flex-col gap-2">
       <input
@@ -212,6 +226,7 @@ export function PhotoTaker({
           }
         }}
       />
+      {window.ReactNativeWebView && <button className="min-h-11 underline" onClick={()=>{input.current?.removeAttribute("capture");input.current?.click()}}>Elegir de la galería</button>}
       {preview ? (
         <>
           <img

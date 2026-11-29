@@ -85,3 +85,10 @@ export async function cleanTrips(db:Db) {
     where ended_at is null and (expires_at<=now() or not exists(select 1 from courier_live_order o where o.user_id=t.user_id))`)
   await db.execute(sql`delete from courier_trip where ended_at<now()-interval '30 days'`)
 }
+export async function tripState(db:Db, user:string, device:string) {
+  const [trip]=await db.execute<{mode:"other"|"on"|"paused"}>(sql`select
+    case when device_id<>${device} then 'other' when paused_at is not null then 'paused' else 'on' end as mode
+    from courier_trip t where user_id=${user} and ended_at is null and expires_at>now()
+    and exists(select 1 from courier_live_order o where o.user_id=t.user_id)`)
+  return {mode:trip?.mode ?? "off"}
+}

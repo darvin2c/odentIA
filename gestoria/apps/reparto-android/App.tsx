@@ -1,8 +1,9 @@
 import { clearReminder, locationPermission, pauseReminder, startLocation, stopLocation } from "./location"
+import * as Location from "expo-location"
 import { nativeBuildVersion } from "expo-application"
 import * as Notifications from "expo-notifications"
 import { useEffect, useRef, useState } from "react"
-import { Alert, BackHandler, Button, Linking, Text, View } from "react-native"
+import { Alert, BackHandler, Button, Linking, PermissionsAndroid, Platform, Text, View } from "react-native"
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
 import { WebView } from "react-native-webview"
 import { API, installUpdate, type Release, SITE } from "./update"
@@ -25,6 +26,19 @@ export default function App() {
   async function message(raw: string, origin: string) {
     if (!internal(origin) || raw.length > 2048) return
     const data = JSON.parse(raw)
+    if (data.type === "camera-permission") {
+      const result=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA)
+      web.current?.postMessage(JSON.stringify({type:"camera-ready",granted:result==="granted"}))
+    }
+    if (data.type === "interrupted") {
+      const brand=Platform.OS==="android" ? Platform.constants.Brand : ""
+      if (/xiaomi|huawei|oppo|vivo|samsung/i.test(brand)) Alert.alert(`Ubicación en tu ${brand}`,
+        "Si se cortó con la pantalla apagada, abre los ajustes de Reparto y revisa Batería. Según el modelo puede aparecer «Sin restricciones» o «Inicio automático».",[
+          {text:"Cerrar"},{text:"Abrir ajustes",onPress:()=>void Linking.openSettings()}])
+    }
+    if (data.type === "location-check" && !await Location.hasStartedLocationUpdatesAsync("courier-location")) {
+      web.current?.postMessage(JSON.stringify({type:"location-missing"}))
+    }
     if (data.type === "location-permission") {
       web.current?.postMessage(JSON.stringify({type:"location-permission", granted: await locationPermission()}))
     }

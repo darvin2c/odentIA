@@ -18,12 +18,16 @@ export async function forgetNativeNotices() {
   }
 }
 
-export function AndroidTools() {
+export function AndroidTools({profile=false}:{profile?:boolean}) {
+  const android=/Android/i.test(navigator.userAgent)
+  const iphone=/iPhone/i.test(navigator.userAgent)
+  const [dismissed,setDismissed]=useState(()=>Number(localStorage.getItem("reparto.android-offer")??0))
+  const [later,setLater]=useState(()=>Boolean(localStorage.getItem("reparto.notice-later")))
   const build = Number(/GestoriaReparto\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0)
   const [status, setStatus] = useState("")
   const [registered, setRegistered] = useState(() => Boolean(localStorage.getItem("reparto.notice-token")))
   const version = useQuery({
-    queryKey: ["native-release"], enabled: !!window.ReactNativeWebView,
+    queryKey: ["native-release"], enabled: !!window.ReactNativeWebView || android,
     queryFn: async () => {
       const res = await fetch(`${API_URL}/api/courier/app-version`)
       if (!res.ok) throw new Error("No pudimos comprobar la versión.")
@@ -45,14 +49,22 @@ export function AndroidTools() {
     document.addEventListener("message", receive)
     return () => document.removeEventListener("message", receive)
   }, [])
-  if (!window.ReactNativeWebView) return null
+  if (!window.ReactNativeWebView) {
+    const hide=()=>{const now=Date.now();localStorage.setItem("reparto.android-offer",String(now));setDismissed(now)}
+    if (iphone && (profile || !dismissed)) return <div className="p-3">En iPhone puedes repartir desde la web. Tu tienda ve tus entregas y no recibe tu ubicación. {!profile && <button className="underline" onClick={hide}>Entendido</button>}</div>
+    if (android && version.data?.url && (profile || Date.now()-dismissed>7*86400000))
+      return <div className="p-3"><a className="underline" href="/android">Instalar Reparto para compartir mi ubicación</a>
+        {!profile && <button className="ml-3 underline" onClick={hide}>Ahora no</button>}</div>
+    return null
+  }
   return <>
     {version.data?.url && version.data.latest > build && <section className="rounded-lg border p-3">
       <p>{version.data.minimum > build ? "Tu app es antigua y ya no comparte tu ubicación." : "Hay una versión nueva de Reparto."}</p>
       <p>{version.data.notes}</p>
       <button className="min-h-11 underline" onClick={() => native("update")}>Actualizar</button>
     </section>}
-    {version.data?.notices && !registered && <button className="min-h-11 underline" onClick={() => native("enable-notices")}>Activar avisos de entregas</button>}
+    {version.data?.notices && !registered && (profile || !later) && <div><button className="min-h-11 underline" onClick={() => native("enable-notices")}>Activar avisos de entregas</button>{!profile && <button className="ml-3 underline" onClick={()=>{localStorage.setItem("reparto.notice-later","1");setLater(true)}}>Ahora no</button>}</div>}
+    {profile && registered && <button onClick={async()=>{await forgetNativeNotices();setRegistered(false)}}>Apagar avisos de entregas</button>}
     {status && <p role="status">{status}</p>}
   </>
 }

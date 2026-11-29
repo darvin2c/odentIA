@@ -1,5 +1,5 @@
 import { stopTrip } from "./trip"
-import { forgetNativeNotices } from "./android-tools"
+import { AndroidTools, forgetNativeNotices } from "./android-tools"
 import { authClient, forgetToken } from "@gestoria/sign-in/account"
 import { Button, FieldGroup, toast } from "@odentia/ui"
 import {
@@ -76,8 +76,8 @@ export function ProfilePage() {
       </header>
       <div className="flex flex-col gap-4 p-4">
         <ProfileForm me={me.data} first={first} />
-        <InstallCard />
-        <NoticesCard />
+        <AndroidTools profile />
+        {!window.ReactNativeWebView && <><InstallCard /><NoticesCard /></>}
         <MyStores stores={me.data.stores} />
         {first ? null : <SignOut />}
       </div>

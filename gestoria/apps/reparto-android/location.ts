@@ -1,10 +1,11 @@
 import { nativeBuildVersion } from "expo-application"
-import { getBatteryLevelAsync } from "expo-battery"
+import { startActivityAsync } from "expo-intent-launcher"
+import { getBatteryLevelAsync, isBatteryOptimizationEnabledAsync } from "expo-battery"
 import * as Location from "expo-location"
 import * as Notifications from "expo-notifications"
 import * as SecureStore from "expo-secure-store"
 import * as TaskManager from "expo-task-manager"
-import { Alert, Linking } from "react-native"
+import { Alert, AppState, Linking } from "react-native"
 import { API } from "./update"
 
 const TASK = "courier-location"
@@ -33,7 +34,7 @@ TaskManager.defineTask<{locations: Location.LocationObject[]}>(TASK, async ({dat
   if (!point || Date.now()-point.timestamp > 60000 || point.coords.accuracy == null) return
   const battery = await getBatteryLevelAsync().catch(() => -1)
   const low = battery >= 0 && battery < 0.15
-  if (low !== lowMode) { lowMode = low; await options(low, trip.stores) }
+  if (low !== lowMode && AppState.currentState === "active") { lowMode = low; await options(low, trip.stores) }
   if (point.timestamp-lastSent < (low ? 120000 : 30000)) return
   lastSent = point.timestamp
   const response = await fetch(API + "/api/courier/location", {method: "POST",
@@ -58,6 +59,12 @@ export async function locationPermission() {
       "En Ajustes puedes permitir la ubicación todo el tiempo durante tu reparto.",[
         {text:"Ahora no",onPress:()=>resolve()},{text:"Ir a Ajustes",onPress:()=>{void Location.requestBackgroundPermissionsAsync().finally(resolve)}},
       ]))
+  }
+  if (!await SecureStore.getItemAsync("courier.batteryAsked") && await isBatteryOptimizationEnabledAsync()) {
+    await SecureStore.setItemAsync("courier.batteryAsked","1")
+    Alert.alert("Batería durante el reparto","Para que Android siga compartiendo con la pantalla apagada, puedes ajustar el ahorro de batería de Reparto.",[
+      {text:"Ahora no"}, {text:"Abrir ajustes",onPress:()=>void startActivityAsync("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(()=>Linking.openSettings())},
+    ])
   }
   return true
 }
