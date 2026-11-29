@@ -923,7 +923,7 @@ export function ToothDrawer({
     ) : null
   // Lo que ya tiene la pieza, antes de «¿Qué observas?»: se lee antes de anotar algo nuevo (lienzo del
   // 24 nov). Lo de esta atención va en «Registrado hoy», con su «Anular».
-  const now = <ToothNow teeth={teeth} entriesOf={entriesOf} encounterId={encounterId} />
+  const now = <ToothNow teeth={teeth} entriesOf={entriesOf} encounterId={encounterId} recordedToday={todayFindings.length > 0} />
   const body = (
     <div className="flex flex-col gap-5">
       {savedMessage && (
@@ -1641,10 +1641,13 @@ function ToothNow({
   teeth,
   entriesOf,
   encounterId,
+  recordedToday,
 }: {
   teeth: number[]
   entriesOf: (tooth: number) => OdontogramEntry[]
   encounterId?: string
+  /** Lo de esta atención va en «Registrado hoy»: con solo eso, «Sin hallazgos vigentes» sería falso. */
+  recordedToday: boolean
 }): React.JSX.Element | null {
   const official = useOdontogramNotation()
   if (teeth.length === 0) return null
@@ -1656,6 +1659,7 @@ function ToothNow({
     )
     .filter((row, i, all) => all.findIndex((other) => other.ids.join(",") === row.ids.join(",")) === i)
   const needsReview = rows.filter((row) => row.first.needsReview).length
+  if (rows.length === 0 && recordedToday) return null
   return (
     <section aria-label="Lo que tiene ahora" className="flex flex-col gap-2">
       <h3 className="text-sm font-medium">Tiene ahora</h3>
