@@ -41,6 +41,8 @@ export interface DeliveryZone {
   slots: { start: number; end: number }[]
   payOnDelivery: boolean
   freeShipping: boolean
+  /** Con anillos (sin distritos que usar): hasta cuántos km del punto de despacho. */
+  maxKm?: number | null
 }
 
 export interface OpeningHours {

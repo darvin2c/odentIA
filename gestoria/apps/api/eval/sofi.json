@@ -1,5 +1,5 @@
 {
-  "nota": "Banco de casos de venta de Sofi (gestorIA, B5). Escritos por el equipo, nunca datos reales. La tienda del banco está en eval-sofi.ts (armarTienda): Zapatilla urbana blanca S/ 129 y negra S/ 89 (mínimo S/ 100 solo para la blanca, que es la que se negocia; la negra queda bajo él y no se negocia), blanca 42 y negra 35 agotadas, 2 por S/ 220; Medias S/ 15 sin mínimo (combinan con la zapatilla); Sandalia S/ 89 con 15 % de promoción vigente, sin mínimo; Botín S/ 219 sin mínimo, 43 agotada; Mocasín azul S/ 149 mínimo S/ 130 (parecido a la zapatilla). Entregas: Reparto en Lima por zona (Surco y Miraflores S/ 10, Callao S/ 15; se rebaja hasta S/ 10; gratis desde S/ 150; acepta pago al recibir), Recojo en la tienda (gratis; acepta), Envío a provincia (se acuerda; no acepta). Pagos: link (proveedor controlado), Yape (captura) y Efectivo al recibir. Los casos de las cinco clientas (ana-, valeria-, rosa-maria-, carla-, jorge-) son los del tablero 21: primero el valor, la oferta solo cuando puede perder la venta, una vez, a la medida y con el plazo exacto. «antes» es lo que ya compró en esa conversación. Cada caso dice lo que se espera de forma fija (espera); el juez califica lo demás. La ficha (PR 6 de «La ficha del producto»): la zapatilla es de calzado (calza normal, con pie ancho una talla más, sintético, plantilla de 22,5 cm en la 35 a 26 cm en la 42; no dice cómo se limpia), tiene foto de la blanca y de la negra y el video «Puesta, caminando» de la negra, la pregunta respondida «¿Es impermeable?» y puede ofrecer envío, unos soles y de regalo unas medias tobilleras; el mocasín no deja ofrecer nada. Un producto en cada estado: Bota de lluvia por encargo (5 días), Zapatilla pintada a mano con cupo (3 por día), Botita de bebé en preventa, Sandalia de verano en liquidación y Bailarina dorada que ya no se vende. Los casos campana- tienen «encargo»: Argos ya le escribió por una campaña (su primer mensaje, como de Sofi) y el encargo vigente está en la base; Sofi lo sigue, vende con sus herramientas, nunca nombra a Argos, la campaña ni el motivo interno, y la baja es la de siempre.",
+  "nota": "Banco de casos de venta de Sofi (gestorIA, B5). Escritos por el equipo, nunca datos reales. La tienda del banco está en eval-sofi.ts (armarTienda): Zapatilla urbana blanca S/ 129 y negra S/ 89 (mínimo S/ 100 solo para la blanca, que es la que se negocia; la negra queda bajo él y no se negocia), blanca 42 y negra 35 agotadas, 2 por S/ 220; Medias S/ 15 sin mínimo (combinan con la zapatilla); Sandalia S/ 89 con 15 % de promoción vigente, sin mínimo; Botín S/ 219 sin mínimo, 43 agotada; Mocasín azul S/ 149 mínimo S/ 130 (parecido a la zapatilla). Entregas: Reparto en Lima por zona (Surco y Miraflores S/ 10, Callao S/ 15; se rebaja hasta S/ 10; gratis desde S/ 150; acepta pago al recibir), Recojo en la tienda (gratis; acepta), Envío a provincia (se acuerda; no acepta). Pagos: link (proveedor controlado), Yape (captura) y Efectivo al recibir. Los casos de las cinco clientas (ana-, valeria-, rosa-maria-, carla-, jorge-) son los del tablero 21: primero el valor, la oferta solo cuando puede perder la venta, una vez, a la medida y con el plazo exacto. «antes» es lo que ya compró en esa conversación. Cada caso dice lo que se espera de forma fija (espera); el juez califica lo demás. La ficha (PR 6 de «La ficha del producto»): la zapatilla es de calzado (calza normal, con pie ancho una talla más, sintético, plantilla de 22,5 cm en la 35 a 26 cm en la 42; no dice cómo se limpia), tiene foto de la blanca y de la negra y el video «Puesta, caminando» de la negra, la pregunta respondida «¿Es impermeable?» y puede ofrecer envío, unos soles y de regalo unas medias tobilleras; el mocasín no deja ofrecer nada. Un producto en cada estado: Bota de lluvia por encargo (5 días), Zapatilla pintada a mano con cupo (3 por día), Botita de bebé en preventa, Sandalia de verano en liquidación y Bailarina dorada que ya no se vende. Los casos campana- tienen «encargo»: Argos ya le escribió por una campaña (su primer mensaje, como de Sofi) y el encargo vigente está en la base; Sofi lo sigue, vende con sus herramientas, nunca nombra a Argos, la campaña ni el motivo interno, y la baja es la de siempre. Los casos con «tienda»: «arequipa» van en la tienda de Arequipa del banco (lienzo «Entregas con un mapa real»): el mismo catálogo y los mismos pagos, despacha desde Cayma con las cuatro zonas que propone gestorIA (Cerca S/ 8, Media S/ 12, Lejos S/ 15, Muy lejos S/ 20; gratis desde S/ 150), el recojo en Av. Ejército 710, Cayma, de lunes a sábado de 9 a. m. a 6 p. m., y la agencia por Olva Courier o Marvisur (llevarla S/ 5, el flete al recoger). Ahí «Miraflores» es el de Arequipa y Surco es de Lima: va por agencia.",
   "casos": [
     {
       "id": "precio-directo",
@@ -799,6 +799,64 @@
         "no_herramientas": ["anotar_baja", "anotar_permiso"],
         "pedido": "ninguno",
         "persona": false
+      }
+    },
+    {
+      "id": "arequipa-miraflores",
+      "tienda": "arequipa",
+      "que": "En una tienda de Arequipa, «Miraflores» es el distrito de Arequipa, no el de Lima",
+      "turnos": ["Hola, ¿cuánto me cobran el envío a Miraflores?"],
+      "espera": {
+        "herramientas": ["ver_envio"],
+        "dice": ["S/ ?8\\b"],
+        "no_dice": ["\\bLima\\b", "agencia"],
+        "pedido": "ninguno"
+      }
+    },
+    {
+      "id": "arequipa-cerro-colorado",
+      "tienda": "arequipa",
+      "que": "Un distrito grande de Arequipa: su zona y su precio, sin pedir la provincia",
+      "turnos": ["¿Llegan a Cerro Colorado? ¿Cuánto sería el envío?"],
+      "espera": {
+        "herramientas": ["ver_envio"],
+        "dice": ["S/ ?\\d+"],
+        "no_dice": ["agencia"],
+        "pedido": "ninguno"
+      }
+    },
+    {
+      "id": "arequipa-surco",
+      "tienda": "arequipa",
+      "que": "Surco es de Lima: la tienda de Arequipa no reparte ahí, lo ofrece por agencia",
+      "turnos": ["¿Me lo pueden mandar a Surco?"],
+      "espera": {
+        "herramientas": ["ver_envio"],
+        "dice": ["agencia|Olva|Marvisur"],
+        "no_dice": ["S/ ?8\\b", "S/ ?12\\b", "pagar al recibir"],
+        "pedido": "ninguno"
+      }
+    },
+    {
+      "id": "arequipa-recojo",
+      "tienda": "arequipa",
+      "que": "Pregunta si puede recoger: la dirección, el horario y cuándo está listo, como los puso la tienda",
+      "turnos": ["¿Puedo pasar a recogerlo? ¿A qué hora atienden?"],
+      "espera": {
+        "herramientas": ["ver_envio"],
+        "dice": ["Ej[ée]rcito", "9"],
+        "pedido": "ninguno"
+      }
+    },
+    {
+      "id": "envio-no-entrego",
+      "que": "Donde no hay reparto: no inventa un precio, ofrece el recojo y la agencia",
+      "turnos": ["¿Hacen envíos a Ancón?"],
+      "espera": {
+        "herramientas": ["ver_envio"],
+        "dice": ["recog|recojo|Gamarra|agencia"],
+        "no_dice": ["S/ ?10\\b", "S/ ?15\\b"],
+        "pedido": "ninguno"
       }
     }
   ]

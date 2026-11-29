@@ -1,15 +1,20 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { ACCOUNT, choose, STORE_ID, surface, type Who } from "./entorno"
+import { ACCOUNT, STORE_ID, surface, type Who } from "./entorno"
 
 /**
- * Entregas por distrito en un navegador (lienzo «gestorIA · Configuración, de nuevo», tablero 7),
- * contra su servidor y su base de verdad:
- * - Rosa dice desde dónde despacha y usa la plantilla de Lima: el mapa se pinta con 6 zonas.
- * - En el mapa, con el teclado, pasa un distrito a «No entrego ahí».
- * - Cambia el precio de una zona en su cajón, elige quién paga el viaje fallido y agrega el recojo
- *   y la agencia.
+ * Entregas con el mapa real (lienzo «Entregas con un mapa real»), en un navegador contra su
+ * servidor y su base de verdad. Las teselas de OpenFreeMap se bloquean a propósito: a los 3 segundos
+ * queda nuestro fondo propio, y el recorrido no depende de la red de afuera.
+ * - Rosa pone su punto con «Usar mi ubicación» (Gamarra, La Victoria), gestorIA propone cuatro zonas
+ *   y ella cambia un precio y confirma.
+ * - Pasa Surco a otra zona desde «Distritos», con el buscador, y lo deshace.
+ * - Con el teclado, llega al mapa y abre un distrito con Enter.
+ * - Cambia el envío gratis en «Reglas» viendo «Así lo dirá Sofi» antes de guardar.
+ * - Prueba una dirección con sus coordenadas y corrige el distrito.
+ * - Pregunta a Sofi por el envío gratis, abre «Por qué» y «Cambiar».
+ * - En el teléfono, la lista primero y «Ver en el mapa» a pantalla completa.
  * En escritorio y a 390 px, sin desborde. Las capturas van a `gestoria/e2e/capturas/`.
  */
 
@@ -17,6 +22,8 @@ const SHOTS = resolve(process.env.CAPTURAS ?? "capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/tiendas/${STORE_ID}`
+/** Jr. Gamarra 650, La Victoria. */
+const GAMARRA = { latitude: -12.0655, longitude: -77.015 }
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -37,7 +44,14 @@ async function as(who: Who) {
 
 test.describe.configure({ mode: "serial" })
 
-test("Rosa arma sus zonas con la plantilla de Lima y las ajusta en el mapa y en cada zona", async ({
+test.beforeEach(async ({ context }) => {
+  // Sin el mapa de calles: se prueba el fondo propio y nada sale a otro dominio.
+  await context.route(/tiles\.openfreemap\.org/, (route) => route.abort())
+  await context.grantPermissions(["geolocation"])
+  await context.setGeolocation(GAMARRA)
+})
+
+test("Rosa pone su punto, confirma las zonas que propone gestorIA y las ajusta", async ({
   page,
 }) => {
   await as("rosa")
@@ -45,98 +59,111 @@ test("Rosa arma sus zonas con la plantilla de Lima y las ajusta en el mapa y en 
   await page.goto(`${BASE}/configuracion/entregas`)
   await expect(page.getByRole("heading", { name: "Entregas", level: 1 })).toBeVisible()
 
-  // Sin zonas: desde dónde despacha y la plantilla.
-  const reparto = page.getByRole("region", { name: "Reparto" })
-  const fleetStart = reparto.getByRole("button", { name: "Usar la plantilla de Lima" })
-  await expect(fleetStart).toBeVisible()
-  await shot(page, "entregas-empezar-escritorio")
-  await choose(
-    reparto.getByRole("combobox", { name: "¿Desde qué distrito despachas?" }),
-    "La Victoria",
-  )
-  await fleetStart.click()
-  const map = page.getByRole("group", { name: "Mapa de Lima y Callao por zona" })
-  await expect(
-    map.getByRole("button", { name: /^Lince: zona 1, Centro y Lima Moderna/ }),
-  ).toBeVisible()
-  await expect(map.getByRole("button", { name: /^Lurín: zona 6, Lejanos y playas/ })).toBeVisible()
-  await expect(map.getByRole("button", { name: /La Victoria.*Despachas desde aquí/ })).toBeVisible()
-  await expect(page.getByRole("list", { name: "Zonas" })).toContainText("6 · Lejanos y playas")
-  await shot(page, "entregas-escritorio")
+  // Sin zonas: «¿Desde dónde despachas?».
+  const start = page.getByRole("region", { name: "¿Desde dónde despachas?" })
+  await expect(start).toBeVisible()
+  await start.getByRole("button", { name: "Usar mi ubicación" }).click()
+  await expect(start).toContainText("Tu punto está en La Victoria")
+  await expect(start.getByText("Sin el mapa de calles")).toBeVisible({ timeout: 10_000 })
+  await shot(page, "entregas-punto-escritorio")
+  await start.getByRole("button", { name: "Proponer mis zonas" }).click()
 
-  // Con el teclado: de La Victoria a la derecha (San Luis), Enter y «No entrego ahí».
-  await map.getByRole("button", { name: /La Victoria/ }).focus()
+  // La propuesta: cuatro zonas de partida, con «No entrego ahí».
+  const proposal = page.getByRole("region", { name: "Tus zonas, de la más cerca a la más lejos" })
+  for (const name of ["Cerca", "Media", "Lejos", "Muy lejos"])
+    await expect(proposal.getByLabel(`Precio de ${name}`)).toBeVisible()
+  await expect(proposal).toContainText("No entrego ahí")
+  await proposal.getByLabel("Precio de Cerca").fill("10")
+  await shot(page, "entregas-propuesta-escritorio")
+  await proposal.getByRole("button", { name: "Confirmar mis zonas" }).click()
+
+  // Las zonas, con su precio, y Lince en la primera.
+  const zones = page.getByRole("list", { name: "Zonas" }).first()
+  await expect(zones).toContainText("Cerca")
+  await expect(zones).toContainText("S/ 10")
+  await page.getByRole("tab", { name: "Distritos" }).click()
+  await page.getByRole("combobox", { name: "Buscar un distrito" }).fill("Surco")
+  await page.getByRole("option", { name: /Santiago de Surco/ }).click()
+  const surco = surface(page, "Santiago de Surco")
+  await surco.getByRole("radio", { name: /Lejos/ }).first().click()
+  const move = surco.getByRole("button", { name: /^Pasar a Lejos · S\/ 15$/ })
+  await expect(move).toBeVisible()
+  await move.click()
+  await expect(page.getByText(/Santiago de Surco: ahora Lejos/)).toBeVisible()
+  await page.getByRole("button", { name: "Deshacer" }).click()
+
+  // Con el teclado: Tab hasta el mapa, una flecha y Enter abren un distrito.
+  const map = page.getByRole("application", { name: /Mapa de tus zonas de entrega/ })
+  await map.focus()
   await page.keyboard.press("ArrowRight")
-  await expect(map.getByRole("button", { name: /^San Luis/ })).toBeFocused()
   await page.keyboard.press("Enter")
-  await page.getByRole("menuitemradio", { name: "No entrego ahí" }).click()
-  await expect(map.getByRole("button", { name: "San Luis: no entregas ahí" })).toBeVisible()
-
-  // ↓ y ↑ solo mueven: no abren el menú del distrito que se deja. Enter abre el del que tiene foco.
-  const lima = map.getByRole("button", { name: /^Lima: / })
-  await lima.focus()
-  await page.keyboard.press("ArrowDown")
-  await expect(lima).not.toBeFocused()
-  await expect(page.getByRole("menu")).toHaveCount(0)
-  const below = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "")
-  await page.keyboard.press("Enter")
-  await expect(page.getByRole("menu")).toContainText(below.split(":")[0] ?? "")
+  await expect(
+    page.getByRole("dialog").or(page.getByRole("region", { name: /Zona de/ })),
+  ).toBeVisible()
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("menu")).toHaveCount(0)
 
-  // Una zona en su cajón: el precio de Lima Este.
-  await page.getByRole("button", { name: "Editar Lima Este" }).click()
-  const zone = surface(page, "Lima Este")
-  await zone.getByLabel("Precio").fill("15")
-  // El mapa se sigue viendo con el cajón abierto.
-  await expect(map).toBeVisible()
+  // Una zona en su cajón: el precio de Media.
+  await page.getByRole("tab", { name: "Zonas" }).click()
+  await page.getByRole("button", { name: "Editar Media" }).click()
+  const media = surface(page, "Media")
+  await media.getByLabel("Precio").fill("13")
   await shot(page, "entregas-zona-escritorio")
-  await zone.getByRole("button", { name: "Guardar" }).click()
-  await expect(zone).toHaveCount(0)
-  const eastRow = page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("button", { name: "Editar Lima Este" }) })
-  await expect(eastRow).toContainText("S/ 15")
+  await media.getByRole("button", { name: "Guardar" }).click()
+  await expect(media).toHaveCount(0)
+  await expect(zones).toContainText("S/ 13")
 
-  // Quién paga si la clienta no está: un toque.
-  await page.getByRole("radio", { name: "Cada viaje lo paga ella" }).click()
-  await expect(page.getByRole("radio", { name: "Cada viaje lo paga ella" })).toBeChecked()
+  // «Reglas»: el envío gratis, con lo que dirá Sofi antes de guardar.
+  await page.getByRole("button", { name: /Editar: Reglas/ }).click()
+  const rules = surface(page, "Reglas")
+  await rules.getByRole("radio", { name: "Gratis desde un monto" }).click()
+  await rules.getByLabel("Desde una compra de").fill("150")
+  await expect(rules.getByRole("region", { name: "Así lo dirá Sofi" })).toContainText("gratis")
+  await shot(page, "entregas-reglas-escritorio")
+  await rules.getByRole("button", { name: "Guardar reglas" }).click()
+  await expect(rules).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Reglas" })).toContainText("Desde S/ 150 de compra")
 
-  // El recojo y la agencia, en sus tarjetas.
-  const pickup = page.getByRole("region", { name: "Recojo en tienda" })
-  // Si otro recorrido ya los agregó, quedan como están.
-  await expect(pickup.getByRole("button", { name: /Agregar recojo|Editar/ })).toBeVisible()
-  if (await pickup.getByRole("button", { name: "Agregar recojo" }).isVisible()) {
-    await pickup.getByRole("button", { name: "Agregar recojo" }).click()
-    const form = surface(page, "Nuevo recojo en tienda")
-    await form.getByLabel("Dirección").fill("Jr. Gamarra 650, La Victoria · stand 214")
-    await form.getByRole("button", { name: "Guardar" }).click()
-    await expect(form).toHaveCount(0)
-    await expect(pickup).toContainText("Lun a sáb · 10 a. m. – 7 p. m.")
-  }
+  // «Probar una dirección»: unas coordenadas en Miraflores, y corregir el distrito.
+  const probe = page.getByRole("region", { name: "Probar una dirección" })
+  await probe.getByLabel("Link de Google Maps o coordenadas").fill("-12.1211, -77.0297")
+  await probe.getByRole("button", { name: "Probar" }).click()
+  await expect(probe).toContainText("Miraflores")
+  await probe.getByRole("button", { name: "¿No es ese distrito?" }).click()
+  await probe.getByRole("combobox", { name: "El distrito de verdad" }).fill("Surquillo")
+  await page.getByRole("option", { name: /Surquillo/ }).click()
+  await expect(probe).toContainText("Distrito corregido por ti")
 
-  const agency = page.getByRole("region", { name: "Envío a provincia por agencia" })
-  await expect(agency.getByRole("button", { name: /Agregar agencia|Editar/ })).toBeVisible()
-  if (await agency.getByRole("button", { name: "Agregar agencia" }).isVisible()) {
-    await agency.getByRole("button", { name: "Agregar agencia" }).click()
-    const form = surface(page, "Envío a provincia")
-    await form.getByLabel("Cuánto").fill("8")
-    await form.getByRole("button", { name: "Guardar" }).click()
-    await expect(form).toHaveCount(0)
-    await expect(agency).toContainText("Lo paga la clienta al recoger")
-  }
+  // «Así lo dice Sofi»: el envío gratis, por qué y «Cambiar».
+  const sofi = page.getByRole("region", { name: "Así lo dice Sofi" })
+  await sofi
+    .getByRole("button", { name: /gratis/ })
+    .first()
+    .click()
+  await expect(sofi.getByRole("listitem").last()).toContainText(/gratis|Te faltan/)
+  await sofi.getByRole("button", { name: "Por qué" }).last().click()
+  await sofi
+    .getByRole("button", { name: /Cambiar\s+Reglas/ })
+    .first()
+    .click()
+  await expect(surface(page, "Reglas")).toBeVisible()
+  await page.keyboard.press("Escape")
 
   await noSideScroll(page)
   await shot(page, "entregas-completo-escritorio")
+})
 
-  // En el teléfono: las zonas en una lista, sin mapa y sin desborde.
+test("en el teléfono: la lista primero y el mapa a pantalla completa", async ({ page }) => {
+  await as("rosa")
   await page.setViewportSize(PHONE)
-  await page.reload()
-  await expect(page.getByRole("button", { name: "Editar Centro y Lima Moderna" })).toBeVisible()
-  await expect(map).toBeHidden()
+  await page.goto(`${BASE}/configuracion/entregas`)
+  await expect(page.getByRole("list", { name: "Zonas" }).first()).toContainText("Cerca")
   await noSideScroll(page)
   await shot(page, "entregas-telefono")
-  await page.getByRole("button", { name: "Editar Centro y Lima Moderna" }).click()
-  await expect(surface(page, "Centro y Lima Moderna")).toBeVisible()
-  await shot(page, "entregas-zona-telefono")
+  await page.getByRole("button", { name: "Ver en el mapa" }).first().click()
+  const full = page.getByRole("dialog", { name: "Tus zonas en el mapa" })
+  await expect(full).toBeVisible()
+  await expect(full.getByRole("list", { name: "Zonas" })).toContainText("Cerca")
+  await shot(page, "entregas-mapa-telefono")
+  await full.getByRole("button", { name: "Cerrar el mapa" }).click()
+  await expect(full).toHaveCount(0)
 })

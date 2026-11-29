@@ -27,18 +27,21 @@ import type { Storage } from "../archivos.js"
 import { conversationFichasIn, shownCustomerId } from "../clientes.js"
 import { COLLECTION_RANK } from "../configuracion.js"
 import { fractionDigits, formatMoney as intlMoney } from "../dinero.js"
-import { districtFromWords, districtName } from "../distritos.js"
+import { districtFromWords } from "../distritos.js"
+import { deliveryPriceOf, FAILED_TRIP_WORDS, leadWords, slotWords } from "../entregas.js"
 import {
-  deliveryPriceOf,
-  deliveryToDistrictIn,
-  FAILED_TRIP_WORDS,
-  freeFromOf,
-  leadWords,
-  payOnDeliveryOf,
-  slotWords,
-} from "../entregas.js"
+  cityName,
+  deliveryConfigIn,
+  type Method,
+  type PlaceFacts,
+  placeFacts,
+  storeCityIn,
+} from "../envio.js"
+import { hoursWords, READY_WORDS } from "../envio-vista.js"
+import type { LngLat } from "../geo/geo.js"
 import { momentWords } from "../hora.js"
 import { LINK_REVOKED } from "../link-de-pago.js"
+import { pointFromLink } from "../mapas-link.js"
 import { sofiMediaIn } from "../medios.js"
 import { chargesOrders, linkStateIn } from "../pasarela.js"
 import {
@@ -526,7 +529,15 @@ const SCHEMAS = {
       .string()
       .min(1)
       .max(80)
-      .describe("El distrito de Lima o del Callao, o la ciudad de provincia, como lo dijo"),
+      .optional()
+      .describe("El distrito (de la ciudad de la tienda) o la ciudad de provincia, como lo dijo"),
+    ubicacion: z
+      .string()
+      .max(2000)
+      .optional()
+      .describe(
+        "Si mandó un link de Google Maps o sus coordenadas: el link o las coordenadas tal cual",
+      ),
     lineas: z
       .array(lineSchema)
       .max(10)
@@ -596,7 +607,7 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
   anotar_pago:
     "Anota la captura de un pago (Yape o transferencia) con el monto y el número de operación, y con la foto si la mandó. Queda por confirmar: una persona del equipo lo revisa. Nunca lo das por pagado.",
   ver_envio:
-    "Lo que cuesta el envío y cuándo llega. A un distrito de Lima o del Callao: su zona, el precio, el día, la franja, si se paga al recibir, cuánto le falta para el envío gratis y qué pasa si no hay nadie para recibir. A una ciudad de provincia: el envío por agencia, con sus agencias, quién paga el flete y lo que hay que pedirle. Con lineas, el precio es el de su compra. Úsala cuando pregunten por el envío o antes de cotizar.",
+    "Lo que cuesta el envío y cuándo llega. A un distrito de la ciudad de la tienda: su zona, el precio, el día, la franja, si se paga al recibir, el envío gratis (cuánto le falta, o si no vale en su zona) y qué pasa si no hay nadie para recibir. Siempre trae el recojo en tienda (dirección, horario y cuándo está listo) si la tienda lo tiene. A otra ciudad, o donde no hay reparto: el envío por agencia y el recojo, con lo que hay que pedirle. Con ubicacion (su link de Google Maps o sus coordenadas) da el distrito exacto; si la tienda va por distancia, sin ubicacion no hay precio. Con lineas, el precio es el de su compra. Lo que dice «ajuste» es de dónde sale el dato en la tienda: no se lo digas a la clienta. Úsala cuando pregunten por el envío o antes de cotizar.",
   ver_pedidos: "Los pedidos de esta conversación, con su estado y su total.",
   avisar_cuando_vuelva:
     "Anota que el cliente quiere que le avises cuando vuelva una variante agotada.",
@@ -670,22 +681,29 @@ function centsOf(value: number | undefined, currency: string): number | null {
   return Math.round(value * 10 ** fractionDigits(currency))
 }
 
-/** Si esa forma de entrega cobra por zona: solo entonces importa el distrito. */
+/**
+ * Si esa forma de entrega cobra por zona de distritos: solo entonces importa el distrito. Con
+ * anillos, la zona es la que dio ver_envio con su ubicación, por su nombre.
+ */
 async function byZone(tx: Db, storeId: string, methodId: string): Promise<boolean> {
   if (!z.uuid().safeParse(methodId).success) return false
   const [method] = await tx
-    .select({ cost: storeDeliveryMethod.cost })
+    .select({ cost: storeDeliveryMethod.cost, zones: storeDeliveryMethod.zones })
     .from(storeDeliveryMethod)
     .where(and(eq(storeDeliveryMethod.storeId, storeId), eq(storeDeliveryMethod.id, methodId)))
-  return method?.cost === "por_zona"
+  return method?.cost === "por_zona" && !method.zones.some((zone) => zone.maxKm != null)
 }
 
-/** El código del distrito que nombró la clienta; si no se entiende, que pregunte. */
-function districtCode(words: string): string {
-  const found = districtFromWords(words)
-  if (!found)
+/** El código del distrito que nombró la clienta, de la ciudad de la tienda; si no, que pregunte. */
+async function districtCode(tx: Db, storeId: string, words: string): Promise<string> {
+  const city = await storeCityIn(tx, storeId)
+  const found = districtFromWords(words, city)
+  const where = city?.home?.name ? ` de ${city.home.name}` : ""
+  if (!found || found.kind !== "local")
     throw new ToolProblem(
-      `No reconozco el distrito «${words}»: pregúntale en qué distrito de Lima o del Callao recibe`,
+      found
+        ? `«${words}» es de ${found.province || "otra ciudad"}, no de la ciudad de la tienda: el reparto no llega ahí; usa ver_envio para ofrecerle la agencia o el recojo`
+        : `No reconozco el distrito «${words}»: pregúntale en qué distrito${where} recibe`,
       "DISTRITO",
     )
   return found.code
@@ -744,6 +762,22 @@ function parcelFacts(method: DeliveryRow, money: (cents: number) => string) {
     ...(method.eta ? { llega: method.eta } : {}),
     pago_al_recibir: method.acceptsPayOnDelivery ? "sí" : "no: paga antes",
     para_anotarlo: PARCEL_ASK,
+    ajuste: "Envío por agencia",
+  }
+}
+
+/** El recojo en tienda, con su dirección, su horario y cuándo está listo (S2). */
+function pickupFacts(method: Method) {
+  return {
+    entrega_id: method.id,
+    forma: method.name,
+    direccion: method.details || "La tienda no anotó la dirección: pregúntale a una persona",
+    ...(method.openingHours.length
+      ? { horario: method.openingHours.map(hoursWords).join(" y ") }
+      : { horario: "La tienda no anotó el horario: no lo inventes" }),
+    ...(method.readyIn ? { listo: READY_WORDS[method.readyIn] } : {}),
+    pago_al_recoger: method.acceptsPayOnDelivery ? "sí" : "no: paga antes de recoger",
+    ajuste: "Recojo en tienda",
   }
 }
 
@@ -893,7 +927,7 @@ async function toOrderInput(
     zone: args.zona ?? null,
     district:
       args.distrito && (await byZone(tx, ctx.storeId, args.entrega_id))
-        ? districtCode(args.distrito)
+        ? await districtCode(tx, ctx.storeId, args.distrito)
         : null,
     deliveryListCents: centsOf(args.costo_envio, ctx.currency),
     deliveryCents: centsOf(args.envio_cobrado, ctx.currency),
@@ -1784,7 +1818,7 @@ async function cartDelivery(
   ctx: SofiToolContext,
   lineas: z.infer<typeof lineSchema>[],
   methodId: string,
-  district: string,
+  where: { district: string } | { zone: string },
 ) {
   let input: OrderInput
   try {
@@ -1792,75 +1826,132 @@ async function cartDelivery(
   } catch {
     return null
   }
-  const priced = await quoteOrderIn(tx, ctx.storeId, { ...input, district }, ctx.today, {
-    byAgent: true,
-  })
+  const priced = await quoteOrderIn(
+    tx,
+    ctx.storeId,
+    "district" in where ? { ...input, district: where.district } : { ...input, zone: where.zone },
+    ctx.today,
+    { byAgent: true },
+  )
   return priced.quote ? { quote: priced.quote, freeFromCents: priced.freeFromCents } : null
 }
 
 /**
- * El envío (tablero 7). A un distrito de Lima o del Callao: la zona de cada reparto encendido que
- * llega ahí, con su precio (el de su compra si dice lo que lleva), el día en la hora de la tienda,
- * sus franjas, el pago al recibir y el envío gratis. A provincia: el envío por agencia. Las reglas
- * son las de `entregas.ts` y `pedidos.ts`; aquí solo se dicen.
+ * El envío (tablero 7; lienzo «Entregas con un mapa real», S1–S7). A un distrito de la ciudad de
+ * la tienda: la zona de cada reparto encendido que llega ahí, con su precio (el de su compra si dice
+ * lo que lleva), el día en la hora de la tienda, sus franjas, el pago al recibir y el envío gratis
+ * (o que no vale en su zona). Siempre el recojo, si está; donde no hay reparto y a otra ciudad, la
+ * agencia. Las reglas son las de `entregas.ts` y `envio.ts` (la misma cuenta que «Probar una
+ * dirección» y «Así lo dice Sofi»); aquí solo se dicen.
  */
 async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver_envio>) {
+  // El link corto se abre antes de la transacción: no la tiene esperando a Google.
+  let point: LngLat | null = null
+  if (args.ubicacion) {
+    const read = await pointFromLink(args.ubicacion)
+    if (!read.ok && !args.distrito)
+      throw new ToolProblem(
+        "No encuentro un lugar en esa ubicación: pídele que la mande otra vez o que te diga su distrito",
+        "UBICACION",
+      )
+    if (read.ok) point = read.point
+  }
+  if (!point && !args.distrito)
+    throw new ToolProblem(
+      "Pregúntale en qué distrito recibe, o que te mande su ubicación",
+      "DISTRITO",
+    )
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const money = (cents: number) => {
       ctx.trace.amounts.add(cents)
       return formatMoney(cents, ctx.currency)
     }
-    const parcels = (
-      await tx
-        .select()
-        .from(storeDeliveryMethod)
-        .where(
-          and(
-            eq(storeDeliveryMethod.storeId, ctx.storeId),
-            eq(storeDeliveryMethod.isActive, true),
-            eq(storeDeliveryMethod.type, "ParcelService"),
-          ),
-        )
-        .orderBy(asc(storeDeliveryMethod.createdAt))
-    ).map((method) => parcelFacts(method, money))
-    const district = districtFromWords(args.distrito)
-    if (!district) {
-      // No es un distrito de Lima ni del Callao: una ciudad de provincia va por agencia.
-      if (parcels.length === 0)
-        throw new ToolProblem(
-          `No reconozco «${args.distrito}» como distrito de Lima o del Callao, y la tienda no envía por agencia a provincia: pregúntale en qué distrito recibe, u ofrécele el recojo en tienda si está`,
-          "DISTRITO",
-        )
+    const config = await deliveryConfigIn(tx, ctx.storeId, ctx.now)
+    const facts: PlaceFacts = placeFacts(config, point ? { point } : { words: args.distrito ?? "" })
+    const city = cityName(config)
+    const pickups = facts.pickups.map(pickupFacts)
+    const recojo = pickups.length
+      ? { recojo: pickups }
+      : { recojo: "La tienda no tiene recojo en tienda: no lo ofrezcas" }
+    const parcels = facts.agencies.map((method) => parcelFacts(method, money))
+    const agency = parcels.length
+      ? { por_agencia: parcels }
+      : { por_agencia: "La tienda no envía por agencia: no lo ofrezcas" }
+    const nothing =
+      !pickups.length && !parcels.length
+        ? {
+            sin_otra_forma:
+              "No hay recojo ni agencia: dile que eso lo confirma una persona y pásalo con pasar_a_persona",
+          }
+        : {}
+    const failed = {
+      si_no_hay_nadie: FAILED_TRIP_WORDS[facts.failedTrip],
+      ajuste_si_no_hay_nadie: "Reglas",
+    }
+    const where = facts.where
+    // Con anillos, el distrito no basta: lo que falta es su ubicación, no el nombre.
+    if (where.kind === "unknown" && facts.rings && !point)
       return {
         ok: true,
         lugar: args.distrito,
         reparto:
-          "Fuera de Lima y el Callao no hay reparto: va por agencia. Si es un distrito de Lima que no reconoces, pregúntale cuál es",
-        por_agencia: parcels,
+          "La tienda cobra el envío por distancia desde su local: pídele su ubicación (o su link de Google Maps) y vuelve a usar ver_envio con ubicacion",
+        ...recojo,
+        ...failed,
       }
-    }
-    const code = district.code
-    const { found, anywhere, failedTrip } = await deliveryToDistrictIn(
-      tx,
-      ctx.storeId,
-      code,
-      ctx.now,
-    )
-    const name = districtName(code)
-    if (found.length === 0 && anywhere.length === 0)
+    if (where.kind === "unknown")
+      throw new ToolProblem(
+        point
+          ? "Esa ubicación no cae en un distrito que conozca: pregúntale su distrito"
+          : `No reconozco «${args.distrito}» como distrito${city ? ` de ${city}` : ""} ni como ciudad del Perú: pregúntale en qué distrito recibe, u ofrécele el recojo en tienda si está`,
+        "DISTRITO",
+      )
+    if (where.kind === "elsewhere")
+      return {
+        ok: true,
+        lugar: where.name,
+        provincia: where.province,
+        reparto: `${where.name} es de ${where.province || "otra ciudad"}, no de${city ? ` ${city}` : " la ciudad de la tienda"}: no hay reparto, va por agencia`,
+        ...agency,
+        ...recojo,
+        ...nothing,
+      }
+    if (facts.needsPoint)
+      return {
+        ok: true,
+        lugar: where.name ?? args.distrito,
+        reparto:
+          "La tienda cobra el envío por distancia desde su local: el distrito no basta. Pídele su ubicación (o su link de Google Maps) y vuelve a usar ver_envio con ubicacion",
+        ...recojo,
+        ...failed,
+      }
+    const name = where.name ?? args.distrito ?? ""
+    if (facts.notHere)
       return {
         ok: true,
         distrito: name,
-        reparto:
-          "No hay reparto a ese distrito. Ofrece el recojo en tienda o la agencia, si están.",
+        ...(where.km !== null ? { a_km_de_la_tienda: where.km } : {}),
+        reparto: `No hay reparto a ${name} («No entrego ahí»): no lo cotices. Ofrece lo que hay en recojo y por_agencia`,
+        ajuste: "zona del distrito",
+        ...recojo,
+        ...agency,
+        ...nothing,
       }
     const opciones = []
-    for (const { method, zone, dayText } of found) {
-      const freeFrom = freeFromOf(method, zone)
+    for (const reach of facts.reach) {
+      const { method, zone } = reach
+      const byKm = zone.maxKm != null
       const cart = args.lineas?.length
-        ? await cartDelivery(tx, ctx, args.lineas, method.id, code)
+        ? await cartDelivery(
+            tx,
+            ctx,
+            args.lineas,
+            method.id,
+            byKm || !where.code ? { zone: zone.name } : { district: where.code },
+          )
         : null
       const q = cart?.quote
+      const freeFrom = reach.freeFrom
       // Con su compra, un solo precio: el de cotizar. Sin ella, el de lista y desde cuánto es gratis.
       const price = q
         ? {
@@ -1877,7 +1968,7 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver
               : {}),
           }
         : {
-            precio: money(zone.priceCents),
+            precio: money(reach.listCents),
             ...(freeFrom !== null
               ? {
                   gratis_desde: `${money(freeFrom)} de compra: con lo que lleva (lineas) te digo si ya es gratis o cuánto le falta`,
@@ -1889,38 +1980,37 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver
         forma: method.name,
         zona: zone.name,
         ...price,
-        llega: dayText,
+        ...(reach.freeNotHere ? { envio_gratis: "no vale en su zona: no se lo prometas" } : {}),
+        llega: reach.dayText,
         regla: leadWords(zone),
         ...(zone.slots.length ? { franjas: zone.slots.map(slotWords) } : {}),
-        pago_al_recibir: payOnDeliveryOf(method, zone) ? "sí" : "no: paga antes",
+        pago_al_recibir: reach.payOnDelivery ? "sí" : "no: paga antes",
+        ajuste: `zona «${zone.name}»`,
       })
     }
     return {
       ok: true,
       distrito: name,
+      ...(where.km !== null ? { a_km_de_la_tienda: where.km } : {}),
       opciones,
-      ...(anywhere.length
+      ...(facts.anywhere.length
         ? {
-            a_cualquier_distrito: anywhere.map((method) => {
-              const price = deliveryPriceOf(method, { zone: null, listCents: null })
-              return {
-                entrega_id: method.id,
-                forma: method.name,
-                precio:
-                  method.cost === "se_acuerda"
-                    ? "se acuerda en el chat"
-                    : price.ok
-                      ? price.listCents === 0
-                        ? "gratis"
-                        : money(price.listCents)
-                      : "se acuerda en el chat",
-                ...(method.eta ? { llega: method.eta } : {}),
-                pago_al_recibir: method.acceptsPayOnDelivery ? "sí" : "no: paga antes",
-              }
-            }),
+            a_cualquier_distrito: facts.anywhere.map(({ method, listCents, payOnDelivery }) => ({
+              entrega_id: method.id,
+              forma: method.name,
+              precio:
+                listCents === null
+                  ? "se acuerda en el chat"
+                  : listCents === 0
+                    ? "gratis"
+                    : money(listCents),
+              ...(method.eta ? { llega: method.eta } : {}),
+              pago_al_recibir: payOnDelivery ? "sí" : "no: paga antes",
+            })),
           }
         : {}),
-      si_no_hay_nadie: FAILED_TRIP_WORDS[failedTrip],
+      ...recojo,
+      ...failed,
     }
   })
 }

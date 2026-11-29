@@ -24,7 +24,7 @@ import { and, asc, count, countDistinct, eq, gt, isNull } from "drizzle-orm"
 import { z } from "zod"
 import { BANKS, MAX_METHODS, patchOf, paymentMethodsIn } from "./cobros.js"
 import type { Person } from "./cuenta.js"
-import { checkZonesIn, type ZoneSent, zoneInput, zonesProblem } from "./entregas.js"
+import { checkZonesIn, shipPointOf, type ZoneSent, zoneInput, zonesProblem } from "./entregas.js"
 import { linkStateIn } from "./pasarela.js"
 import { can } from "./permisos.js"
 import { chargingPaymentsIn, setupFactsIn, setupSteps, skippedStepsIn } from "./primeros-pasos.js"
@@ -317,6 +317,7 @@ function zoneKey(zone: unknown): string {
     slots,
     z.payOnDelivery ?? null,
     z.freeShipping ?? true,
+    z.maxKm ?? null,
   ])
 }
 
@@ -463,6 +464,15 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
       .where(and(eq(storeDeliveryMethod.storeId, storeId), eq(storeDeliveryMethod.isActive, true)))
       .orderBy(asc(storeDeliveryMethod.createdAt))
     const slots = await storeSlotsIn(tx, storeId)
+    const [where] = await tx
+      .select({
+        shipFrom: store.shipFrom,
+        shipFromLat: store.shipFromLat,
+        shipFromLng: store.shipFromLng,
+      })
+      .from(store)
+      .where(eq(store.id, storeId))
+    const shipPoint = where ? shipPointOf(where) : null
     const [members] = await tx
       .select({ n: count() })
       .from(storeMember)
@@ -525,7 +535,11 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
         ...delivery,
         zones: zones.length,
         districts: zones.reduce((sum, zone) => sum + (zone.districts?.length ?? 0), 0),
+        /** Sus zonas son anillos de km (donde no hay distritos que usar). */
+        byKm: zones.some((zone) => zone.maxKm != null),
       })),
+      /** El punto de despacho: puesto, por confirmar (la plaza de su distrito) o sin poner. */
+      shipPoint: shipPoint?.confirmed ? "puesto" : shipPoint ? "por_confirmar" : "falta",
       slots: slots.length,
       team: {
         members: Number(members?.n ?? 0),

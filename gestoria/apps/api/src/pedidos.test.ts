@@ -1856,31 +1856,44 @@ describe("cambiar o devolver después de entregar (Andrea, tablero 17)", () => {
   })
 })
 
-describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo», tablero 7)", () => {
-  it("la plantilla de Lima la usa quien configura; el distrito dice la zona y su precio", async () => {
-    const denied = await call("lucia", "POST", `${base}/entregas/plantilla-lima`, {
-      shipFrom: "150115",
+/** Un distrito de la zona en esa posición del reparto. */
+function zoneDistrict(method: Json, index: number): string {
+  return ((method.zones as Json[])[index]!.districts as string[])[0]!
+}
+
+describe("el envío por distrito (lienzos «gestorIA · Configuración, de nuevo», tablero 7, y «Entregas con un mapa real»)", () => {
+  const stores = `/api/stores/${storeId}`
+  const GAMARRA = [-77.015, -12.0655]
+
+  it("la propuesta por cercanía la confirma quien configura; el distrito dice la zona y su precio", async () => {
+    // Ventas ve lo que propondría, pero no la confirma.
+    const seen = await call("lucia", "POST", `${stores}/delivery/proposal`, { point: GAMARRA })
+    expect(seen.status).toBe(200)
+    expect(seen.json.home).toMatchObject({ code: "150115", name: "La Victoria" })
+    expect(seen.json.city.provinces.map((p: Json) => p.code).sort()).toEqual(["0701", "1501"])
+    const denied = await call("lucia", "POST", `${stores}/delivery/proposal/confirm`, {
+      point: GAMARRA,
+      prices: [1000, 1200, 1500, 1800],
     })
     expect(denied.status).toBe(403)
-    const used = await call("rosa", "POST", `${base}/entregas/plantilla-lima`, {
-      shipFrom: "150115",
+    const used = await call("rosa", "POST", `${stores}/delivery/proposal/confirm`, {
+      point: GAMARRA,
+      prices: [1000, 1200, 1500, 1800],
     })
     expect(used.status).toBe(200)
     expect(used.json.method.id).toBe(ids.reparto)
     const setup = await call("lucia", "GET", `${base}/entregas`)
-    expect(setup.json.shipFrom).toBe("150115")
+    expect(setup.json).toMatchObject({ shipFrom: "150115", point: GAMARRA, pointConfirmed: true })
     const zones = setup.json.deliveries.find((d: Json) => d.id === ids.reparto).zones as Json[]
-    expect(zones.map((z) => z.name)).toEqual([
-      "Centro y Lima Moderna",
-      "Lima Este",
-      "Lima Norte",
-      "Lima Sur",
-      "Callao",
-      "Lejanos y playas",
+    expect(zones.map((z) => [z.name, z.priceCents])).toEqual([
+      ["Cerca", 1000],
+      ["Media", 1200],
+      ["Lejos", 1500],
+      ["Muy lejos", 1800],
     ])
-    expect(zones.flatMap((z) => z.districts as string[])).toHaveLength(50)
-
-    // Lince (zona 1) a S/ 10; Lurín (lejanos) a S/ 18.
+    // El envío gratis no se inventa: queda el que tenía el reparto.
+    expect(setup.json.deliveries.find((d: Json) => d.id === ids.reparto).freeFromCents).toBe(25000)
+    // Lince queda cerca, a S/ 10; Lurín, muy lejos, a S/ 18 y sin pago al recibir.
     const lince = await call("lucia", "POST", `${base}/pedidos/calcular`, {
       ...order(),
       district: "150116",
@@ -1891,14 +1904,79 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
       district: "150119",
     })
     expect(lurin.json.quote).toMatchObject({ deliveryListCents: 1800, deliveryCents: 1800 })
-    // En «Lejanos y playas» no se paga al recibir.
     const door = await call("lucia", "POST", `${base}/pedidos/calcular`, {
       ...order(),
       district: "150119",
       paymentMethodId: ids.efectivo,
     })
     expect(door.json.quote).toBeNull()
-    expect(door.json.fields.paymentMethodId).toBe("En «Lejanos y playas» no se paga al recibir")
+    expect(door.json.fields.paymentMethodId).toBe("En «Muy lejos» no se paga al recibir")
+    // «Lo que falta» sabe que el punto está puesto.
+    const overview = await call("rosa", "GET", `${base}/configuracion/resumen`)
+    expect(overview.json.shipPoint).toBe("puesto")
+  })
+
+  it("volver a proponer no enciende un reparto apagado ni el pago al recibir que no tenía", async () => {
+    const fleetNow = async () =>
+      (await call("rosa", "GET", `${base}/entregas`)).json.deliveries.find(
+        (d: Json) => d.id === ids.reparto,
+      ) as Json
+    const before = await fleetNow()
+    const names = (before.zones as Json[]).map((z) => z.name as string)
+    // Sin pago al recibir en ninguna zona, y el reparto apagado.
+    await call("rosa", "PUT", `${stores}/delivery/rules`, {
+      failedTrip: "primera_tienda",
+      fleet: {
+        id: ids.reparto,
+        version: before.updatedAt,
+        freeFromCents: 25000,
+        freeZones: names,
+        payZones: [],
+      },
+    })
+    expect(
+      (await call("rosa", "PATCH", `${base}/formas-de-entrega/${ids.reparto}`, { isActive: false }))
+        .status,
+    ).toBe(200)
+    const again = await call("rosa", "POST", `${stores}/delivery/proposal`, { point: GAMARRA })
+    expect(again.json.zones.every((z: Json) => z.payOnDelivery === false)).toBe(true)
+    const confirmed = await call("rosa", "POST", `${stores}/delivery/proposal/confirm`, {
+      point: GAMARRA,
+      prices: [1000, 1200, 1500, 1800],
+    })
+    expect(confirmed.json.method).toMatchObject({ isActive: false, acceptsPayOnDelivery: false })
+    // Se deja como estaba: encendido, con pago al recibir en las tres primeras.
+    await call("rosa", "PATCH", `${base}/formas-de-entrega/${ids.reparto}`, { isActive: true })
+    const now = await fleetNow()
+    await call("rosa", "PUT", `${stores}/delivery/rules`, {
+      failedTrip: "primera_tienda",
+      fleet: {
+        id: ids.reparto,
+        version: now.updatedAt,
+        freeFromCents: 25000,
+        freeZones: names.slice(0, 3),
+        payZones: names.slice(0, 3),
+      },
+    })
+  })
+
+  it("mover solo el punto no cambia las zonas; el distrito sale del punto", async () => {
+    const before = (await call("rosa", "GET", `${base}/entregas`)).json
+    const denied = await call("lucia", "PUT", `${stores}/delivery/ship-from`, {
+      point: [-77.0365, -12.0828],
+    })
+    expect(denied.status).toBe(403)
+    // Lince.
+    const moved = await call("rosa", "PUT", `${stores}/delivery/ship-from`, {
+      point: [-77.0365, -12.0828],
+    })
+    expect(moved.json.home).toMatchObject({ code: "150116" })
+    const after = (await call("rosa", "GET", `${base}/entregas`)).json
+    expect(after.shipFrom).toBe("150116")
+    expect(after.deliveries.find((d: Json) => d.id === ids.reparto).zones).toEqual(
+      before.deliveries.find((d: Json) => d.id === ids.reparto).zones,
+    )
+    await call("rosa", "PUT", `${stores}/delivery/ship-from`, { point: GAMARRA })
   })
 
   it("un distrito está en una sola zona de la tienda", async () => {
@@ -1933,12 +2011,13 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     const seen = await read()
     const zoneOf = (method: Json, code: string) =>
       (method.zones as Json[]).find((z) => (z.districts as string[]).includes(code))?.name ?? null
-    expect(zoneOf(seen, "150140")).toBe("Centro y Lima Moderna")
+    const surco = zoneOf(seen, "150140")
+    expect(surco).not.toBeNull()
     // La B saca Surco.
     const b = await call("rosa", "PATCH", `${path}/zonas`, {
       op: "distrito",
       district: "150140",
-      from: "Centro y Lima Moderna",
+      from: surco,
       to: null,
     })
     expect(b.status).toBe(200)
@@ -1957,8 +2036,8 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     const stale = await call("rosa", "PATCH", `${path}/zonas`, {
       op: "distrito",
       district: "150140",
-      from: "Centro y Lima Moderna",
-      to: "Lima Sur",
+      from: surco,
+      to: "Lejos",
     })
     expect(stale.status).toBe(409)
     expect(stale.json.error.code).toBe("STALE")
@@ -1967,14 +2046,14 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     const centro = (seen.zones as Json[])[0]!
     const priced = await call("rosa", "PATCH", `${path}/zonas`, {
       op: "zona",
-      before: "Lima Este",
+      before: "Media",
       seen: (after.zones as Json[])[1],
       zone: { ...(after.zones as Json[])[1], priceCents: 1300 },
     })
     expect(priced.status).toBe(200)
     const old = await call("rosa", "PATCH", `${path}/zonas`, {
       op: "zona",
-      before: "Centro y Lima Moderna",
+      before: "Cerca",
       seen: centro,
       zone: { ...centro, priceCents: 900 },
     })
@@ -1996,12 +2075,12 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
       op: "distrito",
       district: "150140",
       from: null,
-      to: "Centro y Lima Moderna",
+      to: surco,
     })
     expect(denied.status).toBe(403)
     // Se deja como estaba.
     for (const [district, to] of [
-      ["150140", "Centro y Lima Moderna"],
+      ["150140", surco],
       ["150109", zoneOf(seen, "150109")],
     ] as const)
       expect(
@@ -2018,6 +2097,184 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     const done = await call("rosa", "PATCH", `${base}/entregas/reglas`, { failedTrip: "clienta" })
     expect(done.status).toBe(200)
     expect((await call("lucia", "GET", `${base}/entregas`)).json.failedTrip).toBe("clienta")
+  })
+
+  it("«Reglas»: el envío gratis, el pago al recibir y el viaje fallido en un guardado, sobre la versión vista", async () => {
+    const stores = `/api/stores/${storeId}`
+    const fleetNow = async () =>
+      (await call("rosa", "GET", `${base}/entregas`)).json.deliveries.find(
+        (d: Json) => d.id === ids.reparto,
+      ) as Json
+    const seen = await fleetNow()
+    const names = (seen.zones as Json[]).map((z) => z.name as string)
+    const body = (version: string) => ({
+      failedTrip: "clienta",
+      fleet: {
+        id: ids.reparto,
+        version,
+        freeFromCents: 15000,
+        freeZones: names.slice(0, 2),
+        payZones: names.slice(0, 1),
+      },
+    })
+    // Ventas no cambia las reglas.
+    expect(
+      (await call("lucia", "PUT", `${stores}/delivery/rules`, body(seen.updatedAt))).status,
+    ).toBe(403)
+    // Sobre una versión vieja, no pisa.
+    const stale = await call(
+      "rosa",
+      "PUT",
+      `${stores}/delivery/rules`,
+      body("2020-01-01T00:00:00.000Z"),
+    )
+    expect([stale.status, stale.json.error.code]).toEqual([409, "STALE"])
+    const saved = await call("rosa", "PUT", `${stores}/delivery/rules`, body(seen.updatedAt))
+    expect(saved.status).toBe(200)
+    const after = await fleetNow()
+    expect(after.freeFromCents).toBe(15000)
+    expect((after.zones as Json[]).map((z) => [z.freeShipping, z.payOnDelivery])).toEqual([
+      [true, true],
+      [true, false],
+      [false, false],
+      [false, false],
+    ])
+    expect((await call("rosa", "GET", `${base}/entregas`)).json.failedTrip).toBe("clienta")
+    // Con dos pares a Lince (Cerca) es gratis; a Lurín (Muy lejos) se cobra.
+    const two = { ...order(), lines: [{ variantId: ids.t38, quantity: 2 }] }
+    const lince = await call("lucia", "POST", `${base}/pedidos/calcular`, {
+      ...two,
+      district: "150116",
+    })
+    expect(lince.json.quote).toMatchObject({ deliveryCents: 0 })
+    const lurin = await call("lucia", "POST", `${base}/pedidos/calcular`, {
+      ...two,
+      district: "150119",
+    })
+    expect(lurin.json.quote.deliveryCents).toBeGreaterThan(0)
+    // Pago al recibir solo en Cerca: en Media, no.
+    const media = await call("lucia", "POST", `${base}/pedidos/calcular`, {
+      ...order(),
+      district: zoneDistrict(after, 1),
+      paymentMethodId: ids.efectivo,
+    })
+    expect(media.json.fields.paymentMethodId).toBe("En «Media» no se paga al recibir")
+    // Se deja como estaba.
+    const back = await call("rosa", "PUT", `${stores}/delivery/rules`, {
+      failedTrip: "primera_tienda",
+      fleet: {
+        id: ids.reparto,
+        version: after.updatedAt,
+        freeFromCents: 25000,
+        freeZones: names.slice(0, 3),
+        payZones: names.slice(0, 3),
+      },
+    })
+    expect(back.status).toBe(200)
+  })
+
+  it("las franjas y en qué zonas vale cada una, en un guardado", async () => {
+    const fleetNow = async () =>
+      (await call("rosa", "GET", `${base}/entregas`)).json.deliveries.find(
+        (d: Json) => d.id === ids.reparto,
+      ) as Json
+    const names = ((await fleetNow()).zones as Json[]).map((z) => z.name as string)
+    const morning = { start: 600, end: 780 }
+    const afternoon = { start: 840, end: 1080 }
+    const saved = await call("rosa", "PATCH", `${base}/franjas`, {
+      slots: [morning, afternoon],
+      zones: {
+        methodId: ids.reparto,
+        byZone: { [names[0]!]: ["600-780", "840-1080"], [names[1]!]: ["840-1080"] },
+      },
+    })
+    expect(saved.status).toBe(200)
+    const zones = (await fleetNow()).zones as Json[]
+    expect(zones[0]!.slots).toEqual([morning, afternoon])
+    expect(zones[1]!.slots).toEqual([afternoon])
+    expect(zones[2]!.slots).toEqual([])
+    // Lo visto viejo (otra pestaña cambió las franjas) no pisa: 409.
+    const stale = await call("rosa", "PATCH", `${base}/franjas`, {
+      slots: [morning],
+      zones: {
+        methodId: ids.reparto,
+        byZone: {},
+        seen: { slots: ["600-780"], byZone: {} },
+      },
+    })
+    expect([stale.status, stale.json.error.code]).toEqual([409, "STALE"])
+    // Quitar una franja la saca de las zonas que la tenían.
+    await call("rosa", "PATCH", `${base}/franjas`, { slots: [afternoon] })
+    expect(((await fleetNow()).zones as Json[])[0]!.slots).toEqual([afternoon])
+    // Se deja como la propuso gestorIA.
+    await call("rosa", "PATCH", `${base}/franjas`, {
+      slots: [morning, afternoon],
+      zones: {
+        methodId: ids.reparto,
+        byZone: {
+          [names[0]!]: ["600-780", "840-1080"],
+          [names[1]!]: ["840-1080"],
+          [names[2]!]: ["840-1080"],
+        },
+      },
+    })
+  })
+
+  it("«Probar una dirección»: el distrito, la zona y el precio, y corregir el distrito", async () => {
+    const stores = `/api/stores/${storeId}`
+    const tried = await call("lucia", "POST", `${stores}/delivery/try`, {
+      text: "-12.1211, -77.0297",
+    })
+    expect(tried.status).toBe(200)
+    expect(tried.json).toMatchObject({
+      ok: true,
+      point: [-77.0297, -12.1211],
+      district: { code: "150122", name: "Miraflores" },
+      corrected: false,
+    })
+    expect(tried.json.zone.priceCents).toBeGreaterThan(0)
+    expect(tried.json.googleMaps).toContain("query=-12.12110,-77.02970")
+    // «¿No es ese distrito?»: para esta prueba, sin tocar el mapa.
+    const fixed = await call("lucia", "POST", `${stores}/delivery/try`, {
+      point: [-77.0297, -12.1211],
+      district: "150141",
+    })
+    expect(fixed.json).toMatchObject({ district: { code: "150141" }, corrected: true })
+    // Donde no entrega: lo que Sofi ofrece en su lugar.
+    const ancon = await call("lucia", "POST", `${stores}/delivery/try`, { text: "-11.775, -77.15" })
+    expect(ancon.json).toMatchObject({ district: { code: "150102" }, zone: null, notHere: true })
+    // Un link que no es de Google no se abre.
+    const other = await call("lucia", "POST", `${stores}/delivery/try`, {
+      text: "https://ejemplo.invalid/mapa",
+    })
+    expect(other.json).toMatchObject({ ok: false, message: expect.stringContaining("Google Maps") })
+    // Otra tienda no lo ve.
+    const foreign = await call("ajena", "POST", `${stores}/delivery/try`, {
+      text: "-12.12, -77.03",
+    })
+    expect([403, 404]).toContain(foreign.status)
+  })
+
+  it("«Así lo dice Sofi»: las ocho preguntas con lo guardado, y el borrador de un cajón sin guardar", async () => {
+    const stores = `/api/stores/${storeId}`
+    const preview = await call("rosa", "POST", `${stores}/delivery/preview`, {})
+    expect(preview.status).toBe(200)
+    expect(preview.json.samples).toHaveLength(8)
+    expect(preview.json.answers).toHaveLength(8)
+    const free = preview.json.answers.find((a: Json) => a.topic === "gratis") as Json
+    expect(free.why.some((r: Json) => (r.adjust as Json | undefined)?.kind === "rules")).toBe(true)
+    // Con el borrador de «Reglas»: sin envío gratis, Sofi lo dice; lo guardado no cambia.
+    const draft = await call("rosa", "POST", `${stores}/delivery/preview`, {
+      questions: ["¿el envío a Lince es gratis?"],
+      draft: {
+        rules: { failedTrip: "primera_tienda", freeFromCents: null, freeZones: [], payZones: [] },
+      },
+    })
+    expect(draft.json.answers[0].text).toContain("no tenemos envío gratis")
+    const fleet = (await call("rosa", "GET", `${base}/entregas`)).json.deliveries.find(
+      (d: Json) => d.id === ids.reparto,
+    )
+    expect(fleet.freeFromCents).toBe(25000)
   })
 })
 

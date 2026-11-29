@@ -1,105 +1,46 @@
 import type { DeliveryMethod, DeliveryZone, OpeningHours } from "./tienda"
 
 /**
- * Lo que la pantalla de Entregas sabe de las zonas (lienzo «gestorIA · Configuración, de nuevo»,
- * tablero 7). Los distritos y sus nombres los manda el servidor (`distritos.ts` de la API, con
- * sus códigos UBIGEO del INEI); aquí solo va dónde se dibuja cada uno en el mapa y cómo se dicen
- * las reglas. Qué vale y qué no lo decide el servidor.
+ * Lo que la pantalla de Entregas sabe de las zonas (lienzo «Entregas con un mapa real»). Los
+ * distritos, sus nombres y sus distancias los manda el servidor (los de OpenStreetMap con su
+ * UBIGEO del INEI, en `geo/peru/` de la API); aquí solo cómo se pintan y cómo se dicen las reglas.
+ * Qué vale y qué no lo decide el servidor.
  */
 
+/** Un distrito de la ciudad de la tienda, con la distancia de la tienda a su plaza. */
 export interface District {
   code: string
   name: string
-  short: string
-  province: "Lima" | "Callao"
-  ipsos: string
+  km: number
 }
 
 export type FailedTrip = "primera_tienda" | "clienta" | "tienda"
+export type LngLat = [number, number]
 
 export interface DeliverySetup {
   deliveries: DeliveryMethod[]
   slots: { start: number; end: number; label: string }[]
   shipFrom: string | null
+  /** Desde dónde despacha ([longitud, latitud]); sin confirmar, la plaza de su distrito. */
+  point: LngLat | null
+  pointConfirmed: boolean
+  home: { code: string; name: string } | null
+  /** Su ciudad: las provincias que se dibujan, o anillos de km si no hay distritos que usar. */
+  city: { name: string | null; provinces: { code: string; name: string }[]; rings: boolean } | null
+  districts: District[]
   failedTrip: FailedTrip
   timeZone: string
-  template: boolean
-  districts: District[]
+  currency: string
+  geo: { version: string; attribution: string }
 }
 
 /**
- * El mapa esquemático: cada distrito en su lugar aproximado, en una rejilla de 11 columnas y 13
- * filas (columna, fila). No es un mapa de calles: el mar queda al oeste, el norte arriba.
+ * El color de cada zona, de la más cerca a la más lejos: de oscuro a claro (añil, cian, lima,
+ * ámbar…), para seguir el orden en el mapa. Nunca es la única señal: la lista y la leyenda dicen
+ * el nombre y el precio, y «No entrego ahí» va rayado.
  */
-export const MAP_COLUMNS = 11
-export const MAP_ROWS = 13
-export const MAP_PLACES: Record<string, [number, number]> = {
-  "150102": [4, 0],
-  "150139": [3, 1],
-  "150125": [5, 1],
-  "150106": [6, 1],
-  "070106": [2, 2],
-  "070107": [3, 2],
-  "150117": [5, 2],
-  "150110": [6, 2],
-  "070101": [2, 3],
-  "070103": [3, 3],
-  "150135": [4, 3],
-  "150112": [5, 3],
-  "150132": [7, 3],
-  "150118": [9, 3],
-  "070105": [0, 4],
-  "070104": [1, 4],
-  "070102": [2, 4],
-  "150105": [4, 4],
-  "150101": [5, 4],
-  "150128": [6, 4],
-  "150111": [7, 4],
-  "150137": [8, 4],
-  "150107": [10, 4],
-  "150136": [2, 5],
-  "150121": [3, 5],
-  "150113": [4, 5],
-  "150116": [5, 5],
-  "150115": [6, 5],
-  "150134": [7, 5],
-  "150103": [8, 5],
-  "150120": [3, 6],
-  "150131": [4, 6],
-  "150141": [5, 6],
-  "150130": [6, 6],
-  "150114": [7, 6],
-  "150109": [9, 6],
-  "150122": [4, 7],
-  "150140": [6, 7],
-  "150104": [4, 8],
-  "150108": [5, 8],
-  "150133": [6, 8],
-  "150143": [7, 8],
-  "150142": [6, 9],
-  "150119": [7, 9],
-  "150123": [8, 9],
-  "150126": [7, 10],
-  "150127": [8, 10],
-  "150129": [8, 11],
-  "150138": [9, 11],
-  "150124": [9, 12],
-}
-
-/**
- * El color de cada zona, en su orden (después de la sexta se repiten). Nunca es la única señal:
- * cada distrito dice su número de zona y su nombre.
- */
-export const ZONE_TONES = [
-  "border-sky-500 bg-sky-100 dark:bg-sky-950",
-  "border-emerald-500 bg-emerald-100 dark:bg-emerald-950",
-  "border-amber-500 bg-amber-100 dark:bg-amber-950",
-  "border-violet-500 bg-violet-100 dark:bg-violet-950",
-  "border-rose-500 bg-rose-100 dark:bg-rose-950",
-  "border-zinc-500 bg-zinc-200 dark:bg-zinc-800",
-]
-
-export const zoneTone = (index: number) => ZONE_TONES[index % ZONE_TONES.length] ?? ""
+export const ZONE_TONES = ["#4338ca", "#0891b2", "#65a30d", "#eab308", "#f97316", "#a8a29e"]
+export const zoneTone = (index: number) => ZONE_TONES[Math.min(index, ZONE_TONES.length - 1)] ?? ""
 
 /** La zona de cada distrito (su posición en la lista), por su código. */
 export function zoneOfDistrict(zones: DeliveryZone[]): Map<string, number> {
@@ -109,6 +50,9 @@ export function zoneOfDistrict(zones: DeliveryZone[]): Map<string, number> {
   })
   return map
 }
+
+/** Si las zonas son anillos de km desde el punto (sin distritos que usar). */
+export const byKm = (zones: DeliveryZone[]) => zones.some((zone) => zone.maxKm != null)
 
 /** «1 p. m.», «10:30 a. m.». */
 export function clockText(minutes: number): string {
@@ -193,14 +137,6 @@ export const AGENCY_SITES: Record<string, string | null> = {
 /** La web donde se sigue un envío de esa agencia, o null si no la conocemos. */
 export function agencySite(agency: string | null): string | null {
   return agency ? (AGENCY_SITES[agency] ?? null) : null
-}
-
-/** Las zonas que nombra una lista: «La Victoria, Lince, Miraflores y 14 más». */
-export function districtsText(codes: string[], names: Map<string, string>, shown = 4): string {
-  const list = codes.map((code) => names.get(code) ?? code)
-  if (list.length === 0) return "Sin distritos"
-  if (list.length <= shown) return listText(list)
-  return `${list.slice(0, shown).join(", ")} y ${list.length - shown} más`
 }
 
 /**
