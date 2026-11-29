@@ -1,10 +1,8 @@
 # Publicar gestorIA Reparto en Android
 
-## Instalar una versión de prueba desde GitHub
+## La prueba en GitHub
 
-Desde tu Android abre **Releases** en el repositorio público, elige **Reparto de prueba** con la versión deseada y toca el archivo `.apk` en **Assets**. Este enlace funciona sin cuenta de GitHub. Toca el archivo para instalar **Reparto de prueba**. El nombre incluye la versión del proyecto, el número de compilación y el commit. La firma se genera para cada ejecución. Para instalar otra compilación, primero desinstala la prueba anterior. El archivo de la versión queda en Releases. La copia interna de Actions se conserva 30 días.
-
-El APK abre Reparto para entrar, completar el perfil y ver los pedidos asignados. Por defecto usa reparto.gestoria24.com y servidor.gestoria24.com. Para usar una tienda de ensayo configura juntos los orígenes HTTPS en `COURIER_PREVIEW_SITE` y `COURIER_PREVIEW_API`. Antes de publicar, GitHub comprueba que la entrada a Reparto y la API responden.
+El flujo **APK de prueba de Reparto** compila **Reparto de prueba** contra un servidor de ensayo y lo recorre en un emulador. No publica el APK ni lo guarda, y ese archivo no sirve para un celular. Publicar es siempre un paso del dueño (abajo).
 
 ## Publicar la versión para los repartidores
 
@@ -19,5 +17,22 @@ Estos pasos los hace el dueño con **soporte@gestoria24.com**.
    ```json
    {"latest":1,"minimum":1,"sha256":"<huella real de 64 caracteres en minúsculas>","notes":"Primera versión para Android."}
    ```
-   Abre `https://reparto.gestoria24.com/android`. La página ofrece descargar cuando el servidor encuentra el manifiesto y el archivo. En versiones futuras, sube `minimum` solo si el servidor deja de entender la ubicación de versiones anteriores.
+   Abre `https://gestoria24.com/android`, pública y sin cuenta. La página ofrece descargar solo cuando el servidor encuentra el manifiesto y el archivo; hasta entonces dice que aún no está disponible. En versiones futuras, sube `minimum` solo si el servidor deja de entender la ubicación de versiones anteriores.
 7. En Android se entra por correo y contraseña. Quien creó la cuenta con Google puede usar «¿Olvidaste tu contraseña?», abrir su correo, elegir una contraseña y volver a Reparto. La entrada con Google dentro de Android queda pendiente.
+
+## Qué faltaría para Google Play
+
+Estudio para más adelante: no se ha creado ninguna cuenta ni enviado nada. Los requisitos cambian; revisarlos en Play Console antes de empezar.
+
+Ya está preparado: el perfil `play` de `eas.json` arma el AAB con `EXPO_PUBLIC_DISTRIBUTION=play`, sin el permiso `REQUEST_INSTALL_PACKAGES` y con la actualización propia apagada (Google Play no admite que una app se actualice por fuera de la tienda).
+
+Falta:
+
+1. **Cuenta de organización** de SALLCA GROUP E.I.R.L., con su número **D-U-N-S** (los datos deben coincidir con los de la empresa), la verificación de identidad, un correo y un teléfono públicos y el pago único de registro. [Requisitos de la cuenta](https://support.google.com/googleplay/android-developer/answer/13628312)
+2. **Ubicación en segundo plano**: la declaración de permisos con un video que muestre la función, y antes de pedir el permiso un aviso propio y destacado que diga que Reparto recoge la ubicación también con la app cerrada o sin uso, para qué y hasta cuándo, con aceptación expresa. El texto de ahora en `location.ts` no dice todo eso. Conviene medir primero si basta el servicio en primer plano, sin ese permiso. [Ubicación en segundo plano](https://support.google.com/googleplay/android-developer/answer/9799150)
+3. **Servicio en primer plano** de ubicación: su declaración en Play Console, también con video.
+4. **Versión**: fuera de la prueba `versionCode` está fijo en 1 (`app.config.ts`); cada envío necesita uno mayor. Comprobar el nivel de API objetivo que exija Play.
+5. **Firma**: decidir la llave en Play App Signing antes del primer envío. Para que quien instaló el APK actualice desde la tienda sin desinstalar, Play debe firmar con la misma llave.
+6. **Ficha y formularios**: política de privacidad que nombre la app, la ubicación, las fotos y los avisos; Seguridad de los datos; cómo pedir que se elimine la cuenta, dentro de la app y por una dirección web; clasificación de contenido; público; ícono, capturas y descripción.
+7. **Revisión**: una cuenta de ensayo con una tienda y pedidos para quien revisa, sin datos de clientas reales.
+8. **Pruebas**: una ronda en pista interna con el AAB firmado antes de producción, y quitar de `/android` la descarga directa cuando la tienda sea el camino.

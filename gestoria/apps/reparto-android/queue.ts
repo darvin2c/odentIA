@@ -415,6 +415,8 @@ export function useQueue(who: string, afterSend: () => void) {
           ]).catch(() => undefined)
           clearTimeout(limit)
         }
+      } catch {
+        // El celular no dejó leer o escribir: lo marcado sigue y se repite en la próxima vuelta.
       } finally {
         sending = false
         await refresh()

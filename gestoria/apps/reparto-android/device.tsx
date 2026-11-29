@@ -230,6 +230,7 @@ function Trip({ days }: { days: CourierDay[] }) {
   const start = useCallback(
     async (action: "start" | "refresh" | "resume", turn: number) => {
       const stale = () => closed || turn !== tripTurn
+      if (stale()) return
       try {
         await clearReminder()
         const trip = await changeTrip(action)
@@ -378,70 +379,70 @@ function Trip({ days }: { days: CourierDay[] }) {
 
   if (!names || !mode) return null
   return (
-        <View style={styles.card}>
-          {mode === "on" ? (
+    <View style={styles.card}>
+      {mode === "on" ? (
+        <>
+          <Text accessibilityLiveRegion="polite" style={styles.body}>
+            {offline
+              ? "Sin señal. La tienda ve tu último punto."
+              : `${names} ve dónde estás hasta tu última entrega.`}
+          </Text>
+          {pausing ? (
             <>
-              <Text accessibilityLiveRegion="polite" style={styles.body}>
-                {offline
-                  ? "Sin señal. La tienda ve tu último punto."
-                  : `${names} ve dónde estás hasta tu última entrega.`}
+              <Text style={styles.body}>
+                ¿Pausar tu ubicación? La tienda verá tu último punto y la hora.
               </Text>
-              {pausing ? (
-                <>
-                  <Text style={styles.body}>
-                    ¿Pausar tu ubicación? La tienda verá tu último punto y la hora.
-                  </Text>
-                  <Choices<Reason>
-                    label="Motivo"
-                    value={reason}
-                    options={[
-                      { value: "none", label: "Prefiero no decir" },
-                      { value: "lunch", label: "Almuerzo" },
-                      { value: "personal", label: "Algo personal" },
-                    ]}
-                    onChange={setReason}
-                  />
-                  <Action label="Confirmar pausa" onPress={pause} />
-                  <Action label="Seguir compartiendo" secondary onPress={() => setPausing(false)} />
-                </>
-              ) : (
-                <Action label="Pausar" secondary onPress={() => setPausing(true)} />
-              )}
+              <Choices<Reason>
+                label="Motivo"
+                value={reason}
+                options={[
+                  { value: "none", label: "Prefiero no decir" },
+                  { value: "lunch", label: "Almuerzo" },
+                  { value: "personal", label: "Algo personal" },
+                ]}
+                onChange={setReason}
+              />
+              <Action label="Confirmar pausa" onPress={pause} />
+              <Action label="Seguir compartiendo" secondary onPress={() => setPausing(false)} />
             </>
           ) : (
-            <>
-              <Text accessibilityLiveRegion="polite" style={styles.body}>
-                {mode === "paused"
-                  ? "Tu ubicación está en pausa."
-                  : mode === "other"
-                    ? "Compartes desde otro celular."
-                    : mode === "off"
-                      ? "No compartes tu ubicación."
-                      : `Mientras llevas sus pedidos, ${names} puede ver tu ubicación. Puedes pausarla cuando quieras.`}
-              </Text>
-              <Action
-                label={mode === "paused" ? "Reanudar" : "Activar ubicación"}
-                secondary
-                onPress={activate}
-              />
-              {mode === "ask" ? (
-                <Action
-                  label="Ahora no"
-                  secondary
-                  onPress={() => {
-                    tripTurn++
-                    return save("off")
-                  }}
-                />
-              ) : null}
-            </>
+            <Action label="Pausar" secondary onPress={() => setPausing(true)} />
           )}
-          {problem ? (
-            <Text accessibilityRole="alert" style={styles.body}>
-              {problem}
-            </Text>
+        </>
+      ) : (
+        <>
+          <Text accessibilityLiveRegion="polite" style={styles.body}>
+            {mode === "paused"
+              ? "Tu ubicación está en pausa."
+              : mode === "other"
+                ? "Compartes desde otro celular."
+                : mode === "off"
+                  ? "No compartes tu ubicación."
+                  : `Mientras llevas sus pedidos, ${names} puede ver tu ubicación. Puedes pausarla cuando quieras.`}
+          </Text>
+          <Action
+            label={mode === "paused" ? "Reanudar" : "Activar ubicación"}
+            secondary
+            onPress={activate}
+          />
+          {mode === "ask" ? (
+            <Action
+              label="Ahora no"
+              secondary
+              onPress={() => {
+                tripTurn++
+                return save("off")
+              }}
+            />
           ) : null}
-        </View>
+        </>
+      )}
+      {problem ? (
+        <Text accessibilityRole="alert" style={styles.body}>
+          {problem}
+        </Text>
+      ) : null}
+    </View>
   )
 }
 

@@ -837,7 +837,7 @@ function ProductImage({
     )
   return (
     <Image
-      key={headers.Authorization}
+      key={renewed ? "renewed" : "first"}
       accessibilityLabel={label}
       source={{ uri: `${API}/api/courier/stores/${storeId}/photos/${photoId}`, headers }}
       style={[local.photo, frame]}
