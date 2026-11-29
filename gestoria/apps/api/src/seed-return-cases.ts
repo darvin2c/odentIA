@@ -106,7 +106,7 @@ export async function seedDemoReturns(
       await tx.insert(stockMovement).values({
         storeId,
         variantId: row.id,
-        kind: "entrada",
+        kind: "entry",
         quantity: 2,
         reason: "Llegó del proveedor",
         actorUserId: rosa.userId,
@@ -159,7 +159,7 @@ export async function seedDemoReturns(
         storeId,
         orderId: order.id,
         kind: "link",
-        status: "confirmado",
+        status: "confirmed",
         amountCents: order.totalCents,
         methodName: "Link de pago (Yape o tarjeta)",
         methodType: "68",
@@ -169,7 +169,7 @@ export async function seedDemoReturns(
       })
       const [row] = await tx
         .update(saleOrder)
-        .set({ state: "por_salir", heldUntil: null })
+        .set({ state: "to_ship", heldUntil: null })
         .where(eq(saleOrder.id, order.id))
         .returning()
       await trySale(tx, row!, lucia.userId)
@@ -202,13 +202,13 @@ export async function seedDemoReturns(
   }
   const ask = (orderId: string, input: Partial<CaseInput>, actor = SOFI_ACTOR) =>
     requestCaseIn(tx, storeId, actor, orderId, {
-      kind: "cambio",
-      motive: "chica",
+      kind: "exchange",
+      motive: "too_small",
       said: null,
       notChangeable: null,
       returns: [],
       takes: [],
-      way: "recojo",
+      way: "pickup",
       agency: null,
       agencyCity: null,
       wants: null,
@@ -226,7 +226,7 @@ export async function seedDemoReturns(
       and(
         eq(saleOrder.storeId, storeId),
         eq(saleOrder.customerName, "Andrea Castillo"),
-        eq(saleOrder.state, "entregado"),
+        eq(saleOrder.state, "delivered"),
       ),
     )
     .limit(1)
@@ -235,11 +235,11 @@ export async function seedDemoReturns(
     await tx
       .update(orderEvent)
       .set({ createdAt: new Date(Date.now() - 3 * DAY_MS - 3_600_000) })
-      .where(and(eq(orderEvent.orderId, andrea.id), ne(orderEvent.action, "entregado")))
+      .where(and(eq(orderEvent.orderId, andrea.id), ne(orderEvent.action, "delivered")))
     await tx
       .update(orderEvent)
       .set({ createdAt: new Date(Date.now() - 3 * DAY_MS) })
-      .where(and(eq(orderEvent.orderId, andrea.id), eq(orderEvent.action, "entregado")))
+      .where(and(eq(orderEvent.orderId, andrea.id), eq(orderEvent.action, "delivered")))
     await ask(andrea.id, {
       said: "Hola, la sandalia me quedó chica, ¿me la cambias por la 38?",
       returns: [{ variantId: await variant("Sandalia", "beige 37"), quantity: 1 }],
@@ -259,7 +259,7 @@ export async function seedDemoReturns(
     4,
   )
   await ask(patricia, {
-    motive: "otro_modelo",
+    motive: "other_model",
     said: "¿La puedo cambiar por el mocasín azul? Pago la diferencia",
     returns: [{ variantId: await variant("Zapatilla urbana", "blanca 39"), quantity: 1 }],
     takes: [{ variantId: await variant("Mocasín azul", "39"), quantity: 1 }],
@@ -277,7 +277,7 @@ export async function seedDemoReturns(
     12,
   )
   const jimenaCase = await ask(jimena, {
-    motive: "grande",
+    motive: "too_big",
     said: "Me quedó grande, la quiero en 36. Solo la usé una vez dentro de casa",
     returns: [{ variantId: await variant("Sandalia", "negra 37"), quantity: 1 }],
     takes: [{ variantId: await variant("Sandalia", "negra 36"), quantity: 1 }],
@@ -297,7 +297,7 @@ export async function seedDemoReturns(
     20,
   )
   const gabrielaCase = await ask(gabriela, {
-    motive: "falla",
+    motive: "fault",
     said: "Se le despegó la suela del talón, te mando la foto",
     returns: [{ variantId: await variant("Zapatilla urbana", "negra 40"), quantity: 1 }],
     takes: [{ variantId: await variant("Zapatilla urbana", "negra 40"), quantity: 1 }],
@@ -317,7 +317,7 @@ export async function seedDemoReturns(
       storeId,
       SOFI_ACTOR,
       gabrielaCase.id,
-      "falla",
+      "fault",
       photo,
     )
   const gabrielaExchange = await approve(gabrielaCase.id, today)
@@ -334,7 +334,7 @@ export async function seedDemoReturns(
       storeId,
       lucia.userId,
       gabrielaCase.id,
-      "recojo",
+      "pickup",
       photo,
     )
 
@@ -353,14 +353,14 @@ export async function seedDemoReturns(
     true,
   )
   const renataCase = await ask(renata, {
-    kind: "devolucion",
-    motive: "no_quiere",
+    kind: "return",
+    motive: "unwanted",
     said: "Ya no lo quiero, ¿me devuelven el dinero? Lo mando por Shalom",
     returns: [{ variantId: await variant("Botín de cuero marrón", "40"), quantity: 1 }],
-    way: "agencia",
+    way: "agency",
     agency: "Shalom",
     agencyCity: "Arequipa",
-    wants: "medio",
+    wants: "original_method",
   })
   await approve(renataCase.id)
   await receiveCaseIn(tx, storeId, lucia.userId, renataCase.id, {
@@ -369,7 +369,7 @@ export async function seedDemoReturns(
   })
   await reviewCaseIn(tx, storeId, rosa.userId, renataCase.id, {
     lines: [
-      { variantId: await variant("Botín de cuero marrón", "40"), outcome: "vender", note: null },
+      { variantId: await variant("Botín de cuero marrón", "40"), outcome: "sellable", note: null },
     ],
   })
 
@@ -387,11 +387,11 @@ export async function seedDemoReturns(
     2,
   )
   const danielaCase = await ask(daniela, {
-    kind: "devolucion",
-    motive: "no_quiere",
+    kind: "return",
+    motive: "unwanted",
     said: "La zapatilla no me convenció, devuélvanme esa nomás",
     returns: [{ variantId: await variant("Zapatilla urbana", "blanca 37"), quantity: 1 }],
-    wants: "medio",
+    wants: "original_method",
   })
   await approve(danielaCase.id, today)
   await receiveCaseIn(tx, storeId, lucia.userId, danielaCase.id, {
@@ -400,7 +400,7 @@ export async function seedDemoReturns(
   })
   await reviewCaseIn(tx, storeId, rosa.userId, danielaCase.id, {
     lines: [
-      { variantId: await variant("Zapatilla urbana", "blanca 37"), outcome: "vender", note: null },
+      { variantId: await variant("Zapatilla urbana", "blanca 37"), outcome: "sellable", note: null },
     ],
   })
 
@@ -415,11 +415,11 @@ export async function seedDemoReturns(
     3,
   )
   const kiaraCase = await ask(kiara, {
-    kind: "devolucion",
-    motive: "chica",
+    kind: "return",
+    motive: "too_small",
     said: "Me quedó chica y no hay la 42; prefiero dejarlo a favor",
     returns: [{ variantId: await variant("Zapatilla urbana", "blanca 41"), quantity: 1 }],
-    wants: "saldo",
+    wants: "store_credit",
     pickupOn: today,
   })
   const kiaraTrip = await approve(kiaraCase.id, today)
@@ -440,11 +440,11 @@ export async function seedDemoReturns(
     4,
   )
   await ask(sandra, {
-    motive: "otro_modelo",
+    motive: "other_model",
     said: "Prefiero la zapatilla blanca en 40, la llevo a la tienda",
     returns: [{ variantId: await variant("Mocasín azul", "40"), quantity: 1 }],
     takes: [{ variantId: await variant("Zapatilla urbana", "blanca 40"), quantity: 1 }],
-    way: "tienda",
+    way: "store",
   })
 
   // Melissa: cambió por algo más barato y ya tiene su saldo a favor.
@@ -458,17 +458,17 @@ export async function seedDemoReturns(
     6,
   )
   const melissaCase = await ask(melissa, {
-    motive: "otro_modelo",
+    motive: "other_model",
     said: "¿La cambio por la zapatilla blanca 38? Lo llevo a la tienda",
     returns: [{ variantId: await variant("Mocasín azul", "38"), quantity: 1 }],
     takes: [{ variantId: await variant("Zapatilla urbana", "blanca 38"), quantity: 1 }],
-    way: "tienda",
-    wants: "saldo",
+    way: "store",
+    wants: "store_credit",
   })
   const melissaExchange = await approve(melissaCase.id)
   await receiveCaseIn(tx, storeId, lucia.userId, melissaCase.id, { note: null, tracking: null })
   await reviewCaseIn(tx, storeId, rosa.userId, melissaCase.id, {
-    lines: [{ variantId: await variant("Mocasín azul", "38"), outcome: "vender", note: null }],
+    lines: [{ variantId: await variant("Mocasín azul", "38"), outcome: "sellable", note: null }],
   })
   await markDelivered(tx, lucia, storeId, melissaExchange.exchangeId!, {
     collectedCents: null,
@@ -483,7 +483,7 @@ export async function seedDemoReturns(
     await tx.insert(stockMovement).values({
       storeId,
       variantId: await variant("Mocasín azul", size),
-      kind: "entrada",
+      kind: "entry",
       quantity: 2,
       reason: "Llegó del proveedor",
       actorUserId: rosa.userId,
@@ -515,7 +515,7 @@ export async function seedDemoReturns(
       payments: [],
     })
     await reviewCaseIn(tx, storeId, rosa.userId, tight.id, {
-      lines: [{ variantId: await variant("Mocasín azul", size), outcome: "vender", note: null }],
+      lines: [{ variantId: await variant("Mocasín azul", size), outcome: "sellable", note: null }],
     })
   }
 
@@ -543,9 +543,9 @@ export async function seedDemoReturns(
       .values({
         storeId,
         conversationId: chat!.id,
-        author: "cliente",
+        author: "customer",
         text: input.said,
-        actorUserId: "cliente",
+        actorUserId: "customer",
         createdAt: at,
       })
       .returning({ id: conversationMessage.id })
@@ -553,7 +553,7 @@ export async function seedDemoReturns(
       storeId,
       conversationId: chat!.id,
       author: "sofi",
-      delivery: "sin_enviar",
+      delivery: "unsent",
       text: "Qué pena, lo siento mucho. Ya se lo paso a una persona del equipo para que lo vea y te escriben por aquí.",
       actorUserId: SOFI_ACTOR,
       createdAt: new Date(at.getTime() + 60_000),

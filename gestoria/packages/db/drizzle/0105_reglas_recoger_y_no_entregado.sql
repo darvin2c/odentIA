@@ -4,7 +4,7 @@
 --
 -- 1. «Recoger» (`receiveCaseIn`, la misma operación de «Llegó lo que vuelve»): el caso del pedido de
 --    su cambio o devolución, su foto del recojo y lo que el caso le cuenta al pedido entregado
---    (la historia de ese pedido, que él no ve: solo puede agregarle «vuelta» y «aviso»). Los
+--    (la historia de ese pedido, que él no ve: solo puede agregarle «return_case» y «notice»). Los
 --    productos de lo que recoge (su foto) se ven igual que los de lo que entrega.
 -- 2. «No se entregó» (`markMissed`): el cargo del viaje, cuando la regla de la tienda dice que lo
 --    paga la clienta, a nombre de quien lo anota. Nunca lo cambia ni lo perdona.
@@ -34,7 +34,7 @@ CREATE POLICY return_case_courier_change ON return_case AS RESTRICTIVE FOR UPDAT
     app_courier_id() IS NULL
     OR (
       exchange_order_id IS NOT NULL AND courier_sees_order(exchange_order_id)
-      AND state IN ('aprobado', 'recibido')
+      AND state IN ('approved', 'received')
       AND (courier_id IS NULL OR courier_id = app_courier_id())
     )
   );--> statement-breakpoint
@@ -53,7 +53,7 @@ CREATE POLICY return_case_photo_courier_read ON return_case_photo AS RESTRICTIVE
 CREATE POLICY return_case_photo_courier_create ON return_case_photo AS RESTRICTIVE FOR INSERT TO gestoria_app
   WITH CHECK (
     app_courier_id() IS NULL
-    OR (kind = 'recojo' AND EXISTS (SELECT 1 FROM return_case c WHERE c.id = return_case_photo.case_id))
+    OR (kind = 'pickup' AND EXISTS (SELECT 1 FROM return_case c WHERE c.id = return_case_photo.case_id))
   );--> statement-breakpoint
 CREATE POLICY return_case_photo_courier_change ON return_case_photo AS RESTRICTIVE FOR UPDATE TO gestoria_app
   USING (app_courier_id() IS NULL);--> statement-breakpoint
@@ -61,14 +61,14 @@ CREATE POLICY return_case_photo_courier_remove ON return_case_photo AS RESTRICTI
   USING (app_courier_id() IS NULL);--> statement-breakpoint
 
 -- La historia: la de sus pedidos como antes; del pedido entregado de su caso, solo agrega lo que el
--- caso le cuenta («vuelta») y su aviso, sin leerla.
+-- caso le cuenta («return_case») y su aviso, sin leerla.
 DROP POLICY order_event_courier ON order_event;--> statement-breakpoint
 CREATE POLICY order_event_courier_read ON order_event AS RESTRICTIVE FOR SELECT TO gestoria_app
   USING (app_courier_id() IS NULL OR courier_sees_order(order_id));--> statement-breakpoint
 CREATE POLICY order_event_courier_create ON order_event AS RESTRICTIVE FOR INSERT TO gestoria_app
   WITH CHECK (
     app_courier_id() IS NULL OR courier_sees_order(order_id)
-    OR (action IN ('vuelta', 'aviso') AND courier_sees_case_order(order_id))
+    OR (action IN ('return_case', 'notice') AND courier_sees_case_order(order_id))
   );--> statement-breakpoint
 CREATE POLICY order_event_courier_change ON order_event AS RESTRICTIVE FOR UPDATE TO gestoria_app
   USING (app_courier_id() IS NULL OR courier_sees_order(order_id))
@@ -101,7 +101,7 @@ DROP POLICY order_charge_courier_closed ON order_charge;--> statement-breakpoint
 CREATE POLICY order_charge_courier_read ON order_charge AS RESTRICTIVE FOR SELECT TO gestoria_app
   USING (app_courier_id() IS NULL OR courier_sees_order(order_id));--> statement-breakpoint
 CREATE POLICY order_charge_courier_create ON order_charge AS RESTRICTIVE FOR INSERT TO gestoria_app
-  WITH CHECK (app_courier_id() IS NULL OR (kind = 'viaje' AND courier_sees_order(order_id)));--> statement-breakpoint
+  WITH CHECK (app_courier_id() IS NULL OR (kind = 'trip' AND courier_sees_order(order_id)));--> statement-breakpoint
 CREATE POLICY order_charge_courier_change ON order_charge AS RESTRICTIVE FOR UPDATE TO gestoria_app
   USING (app_courier_id() IS NULL);--> statement-breakpoint
 CREATE POLICY order_charge_courier_remove ON order_charge AS RESTRICTIVE FOR DELETE TO gestoria_app

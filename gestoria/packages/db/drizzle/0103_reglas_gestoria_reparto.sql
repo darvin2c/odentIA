@@ -63,7 +63,7 @@ CREATE FUNCTION courier_window(p_store uuid, p_day date, p_state text, p_updated
     WHEN p_day IS NOT NULL AND p_day BETWEEN store_day(p_store, now()) AND store_day(p_store, now()) + 1
       THEN true
     WHEN p_day IS NOT NULL AND p_day > store_day(p_store, now()) + 1 THEN false
-    ELSE p_state IN ('por_salir', 'en_camino') OR store_day(p_store, p_updated) = store_day(p_store, now())
+    ELSE p_state IN ('to_ship', 'on_the_way') OR store_day(p_store, p_updated) = store_day(p_store, now())
   END
 $$;--> statement-breakpoint
 -- Ve el pedido (con las reglas de quien pide): para lo que cuelga de un pedido.
@@ -193,7 +193,7 @@ CREATE POLICY courier_invitation_accept ON courier_invitation FOR UPDATE TO gest
 -- La tienda ve en su historia quién se unió.
 CREATE POLICY store_event_courier_joined ON store_event FOR INSERT TO gestoria_app
   WITH CHECK (
-    action = 'repartidor.unido' AND actor_user_id = app_user_id()
+    action = 'courier.joined' AND actor_user_id = app_user_id()
     AND EXISTS (
       SELECT 1 FROM courier_invitation i
       WHERE i.store_id = store_event.store_id AND i.code_hash = app_courier_code()
@@ -289,8 +289,8 @@ CREATE POLICY order_payment_courier_create ON order_payment AS RESTRICTIVE FOR I
   WITH CHECK (
     app_courier_id() IS NULL OR (
       courier_sees_order(order_id) AND created_by = app_user_id() AND (
-        (kind = 'al_recibir' AND courier_id = app_courier_id())
-        OR (kind = 'comprobante' AND status = 'por_confirmar' AND courier_id IS NULL)
+        (kind = 'on_delivery' AND courier_id = app_courier_id())
+        OR (kind = 'proof' AND status = 'to_confirm' AND courier_id IS NULL)
       )
     )
   );--> statement-breakpoint
@@ -342,7 +342,7 @@ CREATE POLICY stock_movement_courier_read ON stock_movement AS RESTRICTIVE FOR S
 CREATE POLICY stock_movement_courier_create ON stock_movement AS RESTRICTIVE FOR INSERT TO gestoria_app
   WITH CHECK (
     app_courier_id() IS NULL
-    OR (kind IN ('venta', 'anulacion', 'devolucion') AND actor_user_id = app_user_id())
+    OR (kind IN ('sale', 'cancellation', 'return') AND actor_user_id = app_user_id())
   );--> statement-breakpoint
 CREATE POLICY stock_movement_courier_change ON stock_movement AS RESTRICTIVE FOR UPDATE TO gestoria_app
   USING (app_courier_id() IS NULL);--> statement-breakpoint

@@ -25,7 +25,7 @@ import type { StoreRole } from "@gestoria/db"
  * perfiladas y Argos que hace el marketing solo», decisiones 7 y 11): sus reglas, el modo de cada
  * campaña, dar el sí a lo que espera, quitar a una clienta de un encargo y pasar el presupuesto de
  * Meta del mes: Dueño y Administrador. Verlas es «reportes.ver».
- * «reparto» es lo que hace el repartidor desde gestorIA Reparto (tablero 23 del lienzo principal;
+ * «courier.deliver» es lo que hace el repartidor desde gestorIA Reparto (tablero 23 del lienzo principal;
  * ADR 0247): ver solo los pedidos que le asignaron, salir, cobrar en la puerta, entregar y dejar en
  * la agencia. No es un rol del equipo: es el lugar «Reparto», de quien es repartidor de la tienda
  * con su cuenta (`store_courier.user_id`), del equipo o de fuera; la base le deja ver solo lo suyo
@@ -33,53 +33,53 @@ import type { StoreRole } from "@gestoria/db"
  * Soporte no es del equipo: no.
  */
 export const STORE_PERMISSIONS = [
-  "tienda.ver",
-  "equipo.ver",
-  "equipo.gestionar",
-  "configuracion",
-  "catalogo.ver",
-  "costos.ver",
-  "reportes.ver",
+  "store.view",
+  "team.view",
+  "team.manage",
+  "settings",
+  "catalog.view",
+  "costs.view",
+  "reports.view",
   "plan",
-  "ventas.atender",
-  "pagos.confirmar",
-  "entregas",
-  "ayuda.pedir",
-  "caja",
-  "avisos.recibir",
-  "argos.decidir",
-  "reparto",
+  "sales.handle",
+  "payments.confirm",
+  "deliveries",
+  "help.request",
+  "cash",
+  "notices.receive",
+  "argos.decide",
+  "courier.deliver",
 ] as const
 export type StorePermission = (typeof STORE_PERMISSIONS)[number]
 
 const SALES: readonly StorePermission[] = [
-  "tienda.ver",
-  "equipo.ver",
-  "catalogo.ver",
-  "ventas.atender",
-  "pagos.confirmar",
-  "entregas",
-  "ayuda.pedir",
-  "avisos.recibir",
+  "store.view",
+  "team.view",
+  "catalog.view",
+  "sales.handle",
+  "payments.confirm",
+  "deliveries",
+  "help.request",
+  "notices.receive",
 ]
 
 /**
  * Soporte de gestorIA, mientras su entrada esté aceptada (ADR 0214): no es del equipo ni un rol que
  * se da, y solo mira lo que no se toca al mirarlo (la tienda, su equipo y su catálogo, sin costos).
  * Lo que se lee con permisos que también escriben (atender, pagos, entregas) queda fuera, y no le
- * pide ayuda a su propio equipo (`ayuda.pedir`).
+ * pide ayuda a su propio equipo (`help.request`).
  */
 export type StoreSeat = StoreRole | "support" | "courier"
 
 /** Lo que tiene todo el equipo de la tienda: el repartidor entra por su app, no por su rol. */
-const TEAM = STORE_PERMISSIONS.filter((permission) => permission !== "reparto")
+const TEAM = STORE_PERMISSIONS.filter((permission) => permission !== "courier.deliver")
 
 export const ROLE_PERMISSIONS: Record<StoreSeat, readonly StorePermission[]> = {
   owner: TEAM,
   admin: TEAM.filter((permission) => permission !== "plan"),
   sales: SALES,
-  support: ["tienda.ver", "equipo.ver", "catalogo.ver"],
-  courier: ["reparto"],
+  support: ["store.view", "team.view", "catalog.view"],
+  courier: ["courier.deliver"],
 }
 
 /** Los nombres de cada rol, como los ve la persona. */
@@ -100,6 +100,6 @@ export function can(role: StoreSeat, permission: StorePermission): boolean {
  * alguien que lo tiene: solo un Dueño hace o toca a otro Dueño, porque el Dueño decide el plan.
  */
 export function canAssign(actor: StoreSeat, target: StoreRole): boolean {
-  if (!can(actor, "equipo.gestionar")) return false
+  if (!can(actor, "team.manage")) return false
   return target !== "owner" || actor === "owner"
 }

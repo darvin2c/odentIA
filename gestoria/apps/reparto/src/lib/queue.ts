@@ -13,7 +13,7 @@ import { ApiError, SignedOut } from "@gestoria/sign-in/api"
  * memoria de la app mientras está abierta.
  */
 
-export type ActionKind = "salio" | "entregado" | "captura" | "agencia" | "recogido" | "no_entregado"
+export type ActionKind = "shipped" | "delivered" | "proof" | "agency" | "picked_up" | "not_delivered"
 
 /** La ruta de cada acción y el campo de su foto. */
 export const ACTION_ROUTES: Record<
@@ -23,12 +23,12 @@ export const ACTION_ROUTES: Record<
     field: string | null
   }
 > = {
-  salio: { path: "shipped", field: null },
-  entregado: { path: "delivered", field: "voucher" },
-  captura: { path: "receipt", field: "captura" },
-  agencia: { path: "agency", field: "comprobante" },
-  recogido: { path: "picked-up", field: "recojo" },
-  no_entregado: { path: "not-delivered", field: null },
+  shipped: { path: "shipped", field: null },
+  delivered: { path: "delivered", field: "voucher" },
+  proof: { path: "receipt", field: "captura" },
+  agency: { path: "agency", field: "proof" },
+  picked_up: { path: "picked-up", field: "recojo" },
+  not_delivered: { path: "not-delivered", field: null },
 }
 
 export interface Pending {

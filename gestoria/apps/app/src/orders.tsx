@@ -177,14 +177,14 @@ export function deliveryText(
 function Charge({ order }: { order: OrderRow }) {
   const { store } = useStoreContext()
   const m = (cents: number) => money(cents, store.currency)
-  if (order.step === "anulado" || order.charge === null)
+  if (order.step === "cancelled" || order.charge === null)
     return <span className="text-muted-foreground">—</span>
   return (
     <span className="whitespace-nowrap tabular-nums">
       {m(order.totalCents)}{" "}
       {order.charge === "pagado" ? (
         <span className="text-success">· pagado</span>
-      ) : order.charge === "al_recibir" && order.balance.confirmedCents === 0 ? (
+      ) : order.charge === "on_delivery" && order.balance.confirmedCents === 0 ? (
         <span className="text-muted-foreground">· al recibir</span>
       ) : order.balance.dueCents > 0 ? (
         <span className="text-warning">· falta {m(order.balance.dueCents)}</span>
@@ -358,7 +358,7 @@ export function OrdersPage() {
                       <Charge order={o} />
                     </span>
                   </span>
-                  {o.step !== "anulado" ? (
+                  {o.step !== "cancelled" ? (
                     <span className="truncate text-xs font-normal text-muted-foreground">
                       {deliveryText(o, today)}
                     </span>
@@ -409,7 +409,7 @@ export function OrdersPage() {
         meta: { view: { primary: true, tableOnly: isMobile } },
         cell: ({ row }) => (
           <span className="truncate text-sm">
-            {row.original.step === "anulado" ? "—" : deliveryText(row.original, today)}
+            {row.original.step === "cancelled" ? "—" : deliveryText(row.original, today)}
           </span>
         ),
       },
@@ -870,7 +870,7 @@ export function NewOrderSheet({
     chosen: draft?.customer ?? null,
     customerName: "",
     customerPhone: "",
-    channel: draft?.channel ?? "otro",
+    channel: draft?.channel ?? "other",
     // Al cambiar, una línea negociada guarda su precio acordado; la que iba a su precio, o la que
     // cambia de variante, toma el de hoy.
     lines: editing
@@ -993,8 +993,8 @@ export function NewOrderSheet({
           gift: l.gift,
         })),
       deliveryMethodId: v.deliveryId,
-      zone: chosenDelivery?.cost === "por_zona" ? v.zone || null : null,
-      deliveryListCents: chosenDelivery?.cost === "se_acuerda" ? money_(v.deliveryCost) : null,
+      zone: chosenDelivery?.cost === "by_zone" ? v.zone || null : null,
+      deliveryListCents: chosenDelivery?.cost === "negotiated" ? money_(v.deliveryCost) : null,
       deliveryCents: money_(v.deliveryCharged),
       paymentMethodId: v.paymentId,
       // Solo al recibir en efectivo: con cuánto paga, para el vuelto.
@@ -1320,7 +1320,7 @@ export function NewOrderSheet({
                 // Por agencia no se paga al recibir: lo elegido así se vuelve a elegir.
                 const chosen = payments.find((p) => p.id === form.getFieldValue("paymentId"))
                 if (
-                  chosen?.collection === "al_recibir" &&
+                  chosen?.collection === "on_delivery" &&
                   deliveries.find((d) => d.id === value)?.type === "ParcelService"
                 )
                   form.setFieldValue("paymentId", "")
@@ -1334,7 +1334,7 @@ export function NewOrderSheet({
                 // Por agencia nunca se paga al recibir: uno que se paga al recibir no pasa a agencia.
                 options={deliveries.map((d) => {
                   const off =
-                    editing?.paymentCollection === "al_recibir" && d.type === "ParcelService"
+                    editing?.paymentCollection === "on_delivery" && d.type === "ParcelService"
                   return {
                     value: d.id,
                     label: off ? `${d.name} (no, si paga al recibir)` : d.name,
@@ -1344,7 +1344,7 @@ export function NewOrderSheet({
               />
             )}
           </form.AppField>
-          {delivery?.cost === "por_zona" ? (
+          {delivery?.cost === "by_zone" ? (
             <form.AppField
               name="zone"
               listeners={{ onChange: () => form.setFieldValue("deliveryCharged", "") }}
@@ -1361,7 +1361,7 @@ export function NewOrderSheet({
               )}
             </form.AppField>
           ) : null}
-          {delivery?.cost === "se_acuerda" ? (
+          {delivery?.cost === "negotiated" ? (
             <form.AppField name="deliveryCost">
               {(field) => (
                 <field.Control
@@ -1380,7 +1380,7 @@ export function NewOrderSheet({
               )}
             </form.AppField>
           ) : null}
-          {delivery && (delivery.cost === "fijo" || delivery.cost === "por_zona") ? (
+          {delivery && (delivery.cost === "fixed" || delivery.cost === "by_zone") ? (
             <form.AppField name="deliveryCharged">
               {(field) => (
                 <field.Control
@@ -1435,7 +1435,7 @@ export function NewOrderSheet({
                   label="Medio de pago"
                   placeholder="Elige cómo paga"
                   description={
-                    payment?.collection === "al_recibir" && onDoor?.ok
+                    payment?.collection === "on_delivery" && onDoor?.ok
                       ? onDoor.advanceCents > 0
                         ? `Adelanta ${money(onDoor.advanceCents, cur)} con su link y el resto se cobra en la puerta.`
                         : "Se cobra en la puerta: el pedido queda listo para salir."
@@ -1444,7 +1444,7 @@ export function NewOrderSheet({
                   // Por agencia nunca se paga al recibir (gestorIA no puede seguir ese cobro): no se
                   // ofrece. Lo demás de la regla de la tienda avisa abajo y la persona decide.
                   options={payments.map((p) => {
-                    const off = p.collection === "al_recibir" && delivery?.type === "ParcelService"
+                    const off = p.collection === "on_delivery" && delivery?.type === "ParcelService"
                     return {
                       value: p.id,
                       label: off ? `${p.name} (por agencia se paga antes)` : p.name,
@@ -1454,7 +1454,7 @@ export function NewOrderSheet({
                 />
               )}
             </form.AppField>
-            {payment?.collection === "al_recibir" && onDoor && !onDoor.ok ? (
+            {payment?.collection === "on_delivery" && onDoor && !onDoor.ok ? (
               onDoor.code === "agencia" ? (
                 <p className="text-sm text-danger">{onDoor.rule} Elige otro medio de pago.</p>
               ) : (

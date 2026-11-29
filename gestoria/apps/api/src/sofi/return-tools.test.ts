@@ -50,7 +50,7 @@ beforeAll(async () => {
     storeId,
     name: "Reparto en Lima",
     type: "DeliveryModeOwnFleet",
-    cost: "fijo",
+    cost: "fixed",
     priceCents: 1200,
     isActive: true,
   })
@@ -74,7 +74,7 @@ beforeAll(async () => {
       await owner.insert(stockMovement).values({
         storeId,
         variantId: v!.id,
-        kind: "entrada",
+        kind: "entry",
         quantity: 5,
         actorUserId: "u-rosa",
       })
@@ -109,7 +109,7 @@ async function delivered(size: string, days = 2) {
     .values({
       storeId,
       number,
-      state: "entregado",
+      state: "delivered",
       channel: "whatsapp",
       conversationId,
       customerId,
@@ -120,7 +120,7 @@ async function delivered(size: string, days = 2) {
       deliveryListCents: 1200,
       deliveryCents: 1200,
       paymentName: "Yape",
-      paymentCollection: "comprobante",
+      paymentCollection: "proof",
       itemsAutoCents: 12900,
       subtotalCents: 12900,
       totalCents: 14100,
@@ -151,7 +151,7 @@ async function delivered(size: string, days = 2) {
     storeId,
     orderId: order!.id,
     actorUserId: "u-rosa",
-    action: "entregado",
+    action: "delivered",
     createdAt: at,
   })
   return order!
@@ -194,15 +194,15 @@ const ask = async (
   JSON.parse(
     await runTool(
       run,
-      "pedir_cambio",
+      "request_return",
       JSON.stringify({
         pedido: String(orderNumber),
-        tipo: take ? "cambio" : "devolucion",
-        motivo: "chica",
+        tipo: take ? "exchange" : "return",
+        motivo: "too_small",
         cita: "me quedó chica",
-        vuelve: [{ variante_id: variants[back], cantidad: 1 }],
-        ...(take ? { lleva: [{ variante_id: variants[take], cantidad: 1 }] } : {}),
-        como: "recojo",
+        vuelve: [{ variant_id: variants[back], cantidad: 1 }],
+        ...(take ? { lleva: [{ variant_id: variants[take], cantidad: 1 }] } : {}),
+        como: "pickup",
         ...extra,
       }),
     ),
@@ -210,19 +210,19 @@ const ask = async (
 
 describe("Sofi y los cambios", () => {
   it("cita la política con frases fijas, también sin pedido", async () => {
-    const reply = JSON.parse(await runTool(ctx(), "ver_politica", "{}"))
+    const reply = JSON.parse(await runTool(ctx(), "view_policy", "{}"))
     expect(reply.ok).toBe(true)
     expect(reply.politica[0]).toBe(
       "Cambios hasta 7 días después de la entrega, sin uso y con su caja.",
     )
   })
 
-  it("ver_pedidos dice lo que llevó lo entregado, con su variante_id", async () => {
+  it("view_orders dice lo que llevó lo entregado, con su variant_id", async () => {
     const order = await delivered("37")
-    const reply = JSON.parse(await runTool(ctx(), "ver_pedidos", "{}"))
+    const reply = JSON.parse(await runTool(ctx(), "view_orders", "{}"))
     const mine = reply.pedidos.find((p: { pedido: string }) => Number(p.pedido) === order.number)
     expect(mine.llevo).toEqual([
-      { variante_id: variants["37"], producto: "Zapatilla urbana 37", cantidad: 1 },
+      { variant_id: variants["37"], producto: "Zapatilla urbana 37", cantidad: 1 },
     ])
   })
 
@@ -240,18 +240,18 @@ describe("Sofi y los cambios", () => {
       .select()
       .from(returnCase)
       .where(eq(returnCase.orderId, order.id))
-    expect(kase).toMatchObject({ state: "solicitado", createdBy: SOFI_ACTOR, conversationId })
+    expect(kase).toMatchObject({ state: "requested", createdBy: SOFI_ACTOR, conversationId })
     // Si vuelve a pedirlo en la misma conversación, completa el mismo caso.
-    await ask(ctx(), order.number, "37", "38", { prefiere: "saldo" })
+    await ask(ctx(), order.number, "37", "38", { prefiere: "store_credit" })
     const cases = await db.ownerDb.select().from(returnCase).where(eq(returnCase.orderId, order.id))
     expect(cases).toHaveLength(1)
-    expect(cases[0]!.wants).toBe("saldo")
+    expect(cases[0]!.wants).toBe("store_credit")
   })
 
   it("sin stock ofrece en el orden de la política", async () => {
     const order = await delivered("38")
     const reply = await ask(ctx(), order.number, "38", "39")
-    expect(reply.sin_stock_ofrece_en_orden).toEqual(["otra", "saldo", "devolucion"])
+    expect(reply.sin_stock_ofrece_en_orden).toEqual(["otra", "store_credit", "return"])
     expect(reply.dile).toContain(
       "Te puedo ofrecer, en este orden: otra talla u otro color, saldo a favor para tu próxima compra, la devolución de tu dinero.",
     )
@@ -291,7 +291,7 @@ describe("Sofi y los cambios", () => {
       .select()
       .from(returnCase)
       .where(eq(returnCase.orderId, order.id))
-    expect(kase).toMatchObject({ state: "aprobado", decidedBy: SOFI_ACTOR })
+    expect(kase).toMatchObject({ state: "approved", decidedBy: SOFI_ACTOR })
     expect(kase!.exchangeOrderId).toBeTruthy()
     // Si no se puede armar (sin una forma de entrega encendida), vuelve a una persona y Sofi lo
     // dice así: no promete lo que no quedó.
@@ -318,7 +318,7 @@ describe("Sofi y los cambios", () => {
       .select()
       .from(returnCase)
       .where(eq(returnCase.orderId, other.id))
-    expect(stuck).toMatchObject({ state: "solicitado", exchangeOrderId: null })
+    expect(stuck).toMatchObject({ state: "requested", exchangeOrderId: null })
     await db.ownerDb
       .update(storeAgent)
       .set({ handoffReturns: true })
@@ -330,7 +330,7 @@ describe("Sofi y los cambios", () => {
     const reply = JSON.parse(
       await runTool(
         run,
-        "anotar_reclamo",
+        "record_complaint",
         JSON.stringify({ motivo: "Le llegó otro color", cita: "me llegó negra y pedí blanca" }),
       ),
     )
@@ -349,7 +349,7 @@ describe("Sofi y los cambios", () => {
     const added = JSON.parse(
       await runTool(
         ctx({ lastCustomerMessageId: message }),
-        "sumar_al_tema",
+        "add_to_topic",
         JSON.stringify({ tema: topic!.id }),
       ),
     )
@@ -365,14 +365,14 @@ describe("Sofi y los cambios", () => {
     const reply = JSON.parse(
       await runTool(
         ctx({ test: true }),
-        "pedir_cambio",
+        "request_return",
         JSON.stringify({
           pedido: "1",
-          tipo: "cambio",
-          motivo: "chica",
+          tipo: "exchange",
+          motivo: "too_small",
           cita: "me quedó chica",
-          vuelve: [{ variante_id: variants["37"], cantidad: 1 }],
-          como: "recojo",
+          vuelve: [{ variant_id: variants["37"], cantidad: 1 }],
+          como: "pickup",
         }),
       ),
     )

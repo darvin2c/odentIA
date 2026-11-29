@@ -104,19 +104,19 @@ beforeAll(async () => {
   ])
   const pay = async (body: Json) =>
     (await call("rosa", "POST", `${base}/payment-methods`, body)).json.method.id as string
-  ids.yape = await pay({ name: "Yape", typeCode: "68", collection: "comprobante" })
-  ids.efectivo = await pay({ name: "Efectivo", typeCode: "10", collection: "al_recibir" })
-  ids.pos = await pay({ name: "Tarjeta con POS", typeCode: "48", collection: "al_recibir" })
+  ids.yape = await pay({ name: "Yape", typeCode: "68", collection: "proof" })
+  ids.efectivo = await pay({ name: "Efectivo", typeCode: "10", collection: "on_delivery" })
+  ids.pos = await pay({ name: "Tarjeta con POS", typeCode: "48", collection: "on_delivery" })
   const deliver = async (body: Json) =>
     (await call("rosa", "POST", `${base}/delivery-methods`, body)).json.method.id as string
   ids.reparto = await deliver({
     name: "Reparto en Lima",
     type: "DeliveryModeOwnFleet",
-    cost: "fijo",
+    cost: "fixed",
     priceCents: 1000,
     acceptsPayOnDelivery: true,
   })
-  ids.agencia = await deliver({ name: "Envío a provincia", type: "ParcelService", cost: "gratis" })
+  ids.agencia = await deliver({ name: "Envío a provincia", type: "ParcelService", cost: "free" })
   const zapatilla = await call("rosa", "POST", `${base}/products`, {
     name: "Zapatilla urbana",
     listPriceCents: 19400,
@@ -126,7 +126,7 @@ beforeAll(async () => {
     await call("rosa", "GET", `${base}/products/${zapatilla.json.product.id}`)
   ).json.product.variants[0].id
   await call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, {
-    kind: "entrada",
+    kind: "entry",
     quantity: 30,
   })
 }, 120_000)
@@ -195,7 +195,7 @@ describe("Despachos", () => {
       deliverOn: today,
       slot: EVENING,
     })
-    expect(missed.json.order).toMatchObject({ state: "por_salir", courierName: "Kevin" })
+    expect(missed.json.order).toMatchObject({ state: "to_ship", courierName: "Kevin" })
     const row = ((await board()).deliveries as Json[]).find((d) => d.id === jorge)
     expect(row?.missed).toMatchObject({ reason: "No contestó", resolved: false })
     expect(row?.slot.label).toBe("18–21 h")
@@ -231,12 +231,12 @@ describe("Despachos", () => {
     const out = await call("lucia", "POST", `${base}/orders/${mariela.id}/shipped`, {
       agency: "Shalom",
     })
-    expect(out.json.order).toMatchObject({ state: "en_camino", agency: "Shalom", tracking: null })
+    expect(out.json.order).toMatchObject({ state: "on_the_way", agency: "Shalom", tracking: null })
     const later = await call("lucia", "POST", `${base}/orders/${mariela.id}/shipping`, {
       tracking: "77812",
     })
     expect(later.json.order).toMatchObject({ agency: "Shalom", tracking: "77812" })
-    const notice = (out.json.order.events as Json[]).filter((e) => e.action === "aviso").at(-1)
+    const notice = (out.json.order.events as Json[]).filter((e) => e.action === "notice").at(-1)
     expect(String(notice?.detail.texto)).toContain("va en camino por Shalom")
     const notParcel = await call("lucia", "POST", `${base}/orders/${jorge}/shipping`, {
       agency: "Olva",
@@ -249,7 +249,7 @@ describe("Despachos", () => {
       text: "Hola Jorge, tu pedido sale hoy entre 18 y 21 h.",
     })
     const event = (sent.json.order.events as Json[]).at(-1)
-    expect(event).toMatchObject({ action: "aviso" })
+    expect(event).toMatchObject({ action: "notice" })
     expect(event?.detail).toMatchObject({ porUsted: true, enviado: false })
   })
 
@@ -278,7 +278,7 @@ describe("Despachos", () => {
       ],
     })
     expect(done.status).toBe(200)
-    expect(done.json.order).toMatchObject({ state: "entregado", paid: true })
+    expect(done.json.order).toMatchObject({ state: "delivered", paid: true })
     expect((done.json.order.payments as Json[]).map((p) => [p.methodName, p.amountCents])).toEqual([
       ["Efectivo", 15000],
       ["Tarjeta con POS", 5400],
@@ -332,7 +332,7 @@ describe("Caja", () => {
     expect(cash.collected.cents).toBe(report.sold.cents)
     // Lo que falta cobrar en las entregas de hoy es la suma de «Cobrar» de Despachos.
     const due = ((await board(today, "rosa")).deliveries as Json[])
-      .filter((d) => d.state === "por_salir" || d.state === "en_camino")
+      .filter((d) => d.state === "to_ship" || d.state === "on_the_way")
       .reduce((total, d) => total + d.balance.dueCents, 0)
     expect(cash.due.cents).toBe(due)
   })

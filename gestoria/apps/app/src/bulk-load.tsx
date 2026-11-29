@@ -72,7 +72,7 @@ interface LoadPhoto {
 interface LoadItem {
   id: string
   position: number
-  state: "revisar" | "listo" | "quitado"
+  state: "to_review" | "ready" | "removed"
   name: string
   category: string | null
   listPriceCents: number | null
@@ -88,7 +88,7 @@ interface LoadItem {
 interface LoadDetail {
   load: {
     id: string
-    state: "abierta" | "creada" | "descartada"
+    state: "open" | "created" | "discarded"
     createdProducts: number | null
     createdBy: string
     createdByName: string | null
@@ -103,7 +103,7 @@ interface LoadDetail {
 
 interface LoadSummary {
   id: string
-  state: "abierta" | "creada" | "descartada"
+  state: "open" | "created" | "discarded"
   createdBy: string
   createdByName: string | null
   createdAt: string
@@ -151,13 +151,13 @@ const sizesText = (sizes: string[]) => {
 
 export function BulkLoadPage() {
   const { store } = useStoreContext()
-  const canEdit = store.permissions.includes("configuracion")
+  const canEdit = store.permissions.includes("settings")
   const loads = useQuery({
     queryKey: LOADS_KEY(store.id),
     queryFn: () => api<{ loads: LoadSummary[] }>(`/api/stores/${store.id}/imports`),
     enabled: canEdit,
   })
-  const openLoads = (loads.data?.loads ?? []).filter((l) => l.state === "abierta")
+  const openLoads = (loads.data?.loads ?? []).filter((l) => l.state === "open")
   const [loadId, setLoadId] = useState<string | null>(null)
   const current = loadId ?? openLoads[0]?.id ?? null
   // Viven aquí y no en cada vista: la primera subida sigue (con su avance y su aviso) cuando la
@@ -627,11 +627,11 @@ function LoadView({
   })
 
   const items = useMemo(
-    () => (detail.data?.items ?? []).filter((i) => i.state !== "quitado"),
+    () => (detail.data?.items ?? []).filter((i) => i.state !== "removed"),
     [detail.data],
   )
   // «No crear este» no borra nada: el producto queda aparte, con «Volver a incluir».
-  const removed = (detail.data?.items ?? []).filter((i) => i.state === "quitado")
+  const removed = (detail.data?.items ?? []).filter((i) => i.state === "removed")
   const everyPhoto = (detail.data?.items ?? []).reduce(
     (n, i) => n + i.photos.length,
     detail.data?.loosePhotos.length ?? 0,
@@ -671,7 +671,7 @@ function LoadView({
    */
   const leave = useMutation({
     mutationFn: (item: LoadItem) =>
-      api(`${base}/products/${item.id}`, { method: "PATCH", body: { state: "quitado" } }),
+      api(`${base}/products/${item.id}`, { method: "PATCH", body: { state: "removed" } }),
     onSuccess: async (_, item) => {
       await refresh()
       toast.success(`${nameOf(item)} no se va a crear`, {
@@ -687,7 +687,7 @@ function LoadView({
   const leaveOut = (item: LoadItem) => leave.mutate(item)
   // Vuelve como se ve: con nombre y precio, lista para crear; si no, por revisar.
   const include = (item: LoadItem) =>
-    save(item.id, { state: item.name.trim() && item.listPriceCents ? "listo" : "revisar" })
+    save(item.id, { state: item.name.trim() && item.listPriceCents ? "ready" : "to_review" })
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: las acciones no cambian la forma de la tabla
   const columns = useMemo<ColumnDef<LoadItem>[]>(
@@ -874,7 +874,7 @@ function LoadView({
         title="Cargar muchos"
         subtitle={
           counts
-            ? `${allPhotos} ${allPhotos === 1 ? "foto" : "fotos"} en ${counts.items} ${counts.items === 1 ? "producto" : "productos"} · ${ready} ${ready === 1 ? "listo" : "listos"}${counts.doubts ? ` · ${counts.doubts} con ${counts.doubts === 1 ? "duda" : "dudas"}` : ""}${counts.withoutPrice ? ` · ${counts.withoutPrice} sin precio` : ""}`
+            ? `${allPhotos} ${allPhotos === 1 ? "foto" : "fotos"} en ${counts.items} ${counts.items === 1 ? "producto" : "productos"} · ${ready} ${ready === 1 ? "ready" : "listos"}${counts.doubts ? ` · ${counts.doubts} con ${counts.doubts === 1 ? "duda" : "dudas"}` : ""}${counts.withoutPrice ? ` · ${counts.withoutPrice} sin precio` : ""}`
             : "Nada pasa al catálogo hasta «Crear»."
         }
         primary={{

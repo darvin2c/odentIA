@@ -190,34 +190,34 @@ describe("lo que pasa cuando no le toca a quien mira", () => {
     const next = { name: "Sofi", when: "Hoy", at: null, step: null }
     expect(
       followText({
-        step: "por_pagar",
+        step: "to_pay",
         cancelReason: null,
         missing: [{ ...next, actor: "sofi", text: "Le recuerda el link." }],
       }),
     ).toEqual({ label: "Sigue solo", text: "Sofi le recuerda el link." })
     expect(
       followText({
-        step: "por_confirmar",
+        step: "to_confirm",
         cancelReason: null,
         missing: [{ ...next, actor: "persona", name: "Una persona", text: "Mira su app." }],
       }),
     ).toEqual({ label: "Falta", text: "Una persona: Mira su app." })
-    expect(followText({ step: "anulado", cancelReason: "Se arrepintió", missing: [] }).text).toBe(
+    expect(followText({ step: "cancelled", cancelReason: "Se arrepintió", missing: [] }).text).toBe(
       "Anulado: Se arrepintió",
     )
   })
 
   it("un entregado con su cambio o devolución dice cómo va", () => {
-    const delivered = { step: "entregado" as const, cancelReason: null, missing: [] }
-    const kase = { id: "c-1", kind: "devolucion" as const, stage: "Devolución por revisar" }
-    expect(followText({ ...delivered, cases: [{ ...kase, state: "recibido" }] })).toEqual({
+    const delivered = { step: "delivered" as const, cancelReason: null, missing: [] }
+    const kase = { id: "c-1", kind: "return" as const, stage: "Devolución por revisar" }
+    expect(followText({ ...delivered, cases: [{ ...kase, state: "received" }] })).toEqual({
       label: "Falta",
       text: "Devolución por revisar.",
     })
     expect(
-      followText({ ...delivered, cases: [{ ...kase, state: "aprobado", stage: "Por recoger" }] }),
+      followText({ ...delivered, cases: [{ ...kase, state: "approved", stage: "Por recoger" }] }),
     ).toEqual({ label: "Sigue solo", text: "Por recoger." })
-    expect(followText({ ...delivered, cases: [{ ...kase, state: "cerrado" }] }).text).toBe(
+    expect(followText({ ...delivered, cases: [{ ...kase, state: "closed" }] }).text).toBe(
       "la devolución terminó.",
     )
     expect(followText({ ...delivered, cases: [] }).text).toBe("Entregado.")
@@ -226,7 +226,7 @@ describe("lo que pasa cuando no le toca a quien mira", () => {
   it("con el caso leído, dice su paso siguiente con quién y cuándo", () => {
     const path = [
       {
-        step: "solicitado" as const,
+        step: "requested" as const,
         label: "Solicitado",
         status: "hecho" as const,
         done: null,
@@ -242,8 +242,8 @@ describe("lo que pasa cuando no le toca a quien mira", () => {
     ]
     const kase = {
       id: "c-1",
-      state: "aprobado" as const,
-      way: "recojo" as const,
+      state: "approved" as const,
+      way: "pickup" as const,
       path,
       agency: null,
       customer: { id: null, name: "Andrea Castillo" },
@@ -251,16 +251,16 @@ describe("lo que pasa cuando no le toca a quien mira", () => {
     expect(caseNextText(kase)).toBe(
       "Kevin lo recoge el dom 29 nov; al llegar, pasa a «Te toca» para revisarlo.",
     )
-    expect(caseNextText({ ...kase, way: "tienda" })).toBe(
+    expect(caseNextText({ ...kase, way: "store" })).toBe(
       "Andrea lo trae a la tienda; al llegar, se anota con «Ya llegó».",
     )
     expect(
       followText(
         {
-          step: "entregado",
+          step: "delivered",
           cancelReason: null,
           missing: [],
-          cases: [{ id: "c-1", kind: "cambio", state: "aprobado", stage: "Por recoger" }],
+          cases: [{ id: "c-1", kind: "exchange", state: "approved", stage: "Por recoger" }],
         },
         kase,
       ),

@@ -111,7 +111,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
     await tx.insert(stockMovement).values({
       storeId,
       variantId,
-      kind: "entrada",
+      kind: "entry",
       quantity: 3,
       reason: "Llegó mercadería",
       actorUserId: rosa.userId,
@@ -124,7 +124,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
     maxCents: 40000,
     updatedBy: rosa.userId,
   })
-  await tx.update(store).set({ failedTrip: "clienta" }).where(eq(store.id, storeId))
+  await tx.update(store).set({ failedTrip: "customer" }).where(eq(store.id, storeId))
   const [fleet] = await tx
     .select({ zones: storeDeliveryMethod.zones })
     .from(storeDeliveryMethod)
@@ -161,7 +161,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
       }),
       { conversationId },
     )
-  const chat = async (customerName: string, lines: ["cliente" | "sofi", string][]) => {
+  const chat = async (customerName: string, lines: ["customer" | "sofi", string][]) => {
     const start = Date.now() - 18 * 3_600_000
     const [row] = await tx
       .insert(conversation)
@@ -181,7 +181,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
         conversationId: row!.id,
         author,
         text,
-        delivery: author === "cliente" ? null : "sin_enviar",
+        delivery: author === "customer" ? null : "unsent",
         actorUserId: author === "sofi" ? SOFI_ACTOR : "canal",
         createdAt: new Date(start + i * 60_000),
       })
@@ -214,9 +214,9 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
 
   // Lorena: Sofi le dijo que sí y le preguntó con cuánto paga; Kevin lleva vuelto de S/ 81.
   const lorenaChat = await chat("Lorena Díaz", [
-    ["cliente", "Hola, quiero el botín marrón en 39 para Lince. ¿Lo puedo pagar cuando llegue?"],
+    ["customer", "Hola, quiero el botín marrón en 39 para Lince. ¿Lo puedo pagar cuando llegue?"],
     ["sofi", say("Lorena", "Lince", 21900, true)],
-    ["cliente", "Con un billete de 300"],
+    ["customer", "Con un billete de 300"],
     ["sofi", "Listo, Lorena: Kevin lleva vuelto de S/ 81. Llega hoy de 2 a 6 p. m."],
   ])
   const lorena = await create(
@@ -294,7 +294,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
 
   // Pilar pidió pagar al recibir en Carabayllo: Sofi le dijo la regla y le dejó su link.
   const pilarChat = await chat("Pilar Rojas", [
-    ["cliente", "Hola, ¿puedo pagar al recibir? Vivo en Carabayllo"],
+    ["customer", "Hola, ¿puedo pagar al recibir? Vivo en Carabayllo"],
     ["sofi", say("Pilar", "Carabayllo", 14700, false)],
   ])
   const pilar = await create(
@@ -344,7 +344,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
     storeId,
     orderId: brenda.id,
     kind: "link",
-    status: "confirmado",
+    status: "confirmed",
     amountCents: brenda.totalCents,
     methodName: "Link de pago",
     methodType: "68",
@@ -356,7 +356,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
     storeId,
     orderId: brenda.id,
     actorUserId: null,
-    action: "pago_link",
+    action: "payment_link",
     detail: { monto: brenda.totalCents, proveedor: "mercadopago", resto: true },
   })
 }

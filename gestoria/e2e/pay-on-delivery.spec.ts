@@ -83,14 +83,14 @@ test.beforeAll(async () => {
     await call("POST", "/payment-methods", {
       name: "Efectivo en la puerta",
       typeCode: "10",
-      collection: "al_recibir",
+      collection: "on_delivery",
     })
   ).method.id
   ids.reparto = (
     await call("POST", "/delivery-methods", {
       name: "Reparto de la puerta",
       type: "DeliveryModeOwnFleet",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
       acceptsPayOnDelivery: true,
     })
@@ -103,7 +103,7 @@ test.beforeAll(async () => {
     })
   ).product.id as string
   ids.variant = (await call("GET", `/products/${product}`)).product.variants[0].id
-  await call("POST", `/variants/${ids.variant}/movements`, { kind: "entrada", quantity: 6 })
+  await call("POST", `/variants/${ids.variant}/movements`, { kind: "entry", quantity: 6 })
   await call("PUT", "/on-delivery-policy", { ...POLICY, failedTrip: "clienta" })
   const order = async (customerName: string, courier: string) => {
     const made = (
@@ -187,8 +187,8 @@ test("Lorena: con cuánto paga deja el vuelto y «Entregado» trae «Recibí» l
   await drawer.getByRole("button", { name: "Cobré S/ 229 y entregué" }).click()
   await expect(drawer).toHaveCount(0)
   const done = (await call("GET", `/orders/${orders.lorena.id}`)).order
-  expect(done.state).toBe("entregado")
-  expect((done.events as Json[]).findLast((e) => e.action === "entregado")?.detail).toMatchObject({
+  expect(done.state).toBe("delivered")
+  expect((done.events as Json[]).findLast((e) => e.action === "delivered")?.detail).toMatchObject({
     pagoCon: 30000,
     vuelto: 7100,
   })

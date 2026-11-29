@@ -31,7 +31,7 @@ const root = (storeId: string) => `stores/${storeId}`
 
 /* ------------------------------------------------------------------ bucket de la tienda */
 
-/** La imagen de «Tu marca»: el logo o la portada (`portada` en la base, `cover` en la clave). */
+/** La imagen de «Tu marca»: el logo o la portada (`cover` en la base, `cover` en la clave). */
 export const brandImageKey = (storeId: string, kind: "logo" | "cover", id: string) =>
   `${root(storeId)}/brand/${kind}/${id}`
 

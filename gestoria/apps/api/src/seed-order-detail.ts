@@ -147,7 +147,7 @@ export async function seedDemoOrderInside(
     tx.insert(conversationMessage).values({
       storeId,
       conversationId: chat,
-      author: "cliente",
+      author: "customer",
       text,
       actorUserId: SOFI_ACTOR,
       createdAt: new Date(Date.now() - minutesAgo * 60_000),

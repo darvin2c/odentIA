@@ -152,7 +152,7 @@ export function InstallCard() {
   const [later, setLater] = useState(installCardDismissed)
   const [installing, setInstalling] = useState(false)
 
-  if (!store.permissions.includes("avisos.recibir") || later) return null
+  if (!store.permissions.includes("notices.receive") || later) return null
   if (!["apagado", "instalar-en-iphone", "sin-revisar"].includes(state) && !problem) return null
 
   const offerApp = installable && !isInstalled()
@@ -371,7 +371,7 @@ export function DeviceNoticesPage() {
                 {submitErrorMessage(save.error)}
               </p>
             ) : null}
-            {!store.permissions.includes("reportes.ver") ? (
+            {!store.permissions.includes("reports.view") ? (
               <p className="text-sm text-muted-foreground">
                 El Dueño y el Administrador reciben además «Lo de dinero».
               </p>

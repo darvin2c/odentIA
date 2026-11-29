@@ -78,14 +78,14 @@ test.beforeAll(async () => {
     await call("POST", "/payment-methods", {
       name: "Yape del cajón",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).method.id
   ids.reparto = (
     await call("POST", "/delivery-methods", {
       name: "Reparto del cajón",
       type: "DeliveryModeOwnFleet",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1200,
       acceptsPayOnDelivery: true,
     })
@@ -98,7 +98,7 @@ test.beforeAll(async () => {
     })
   ).product.id as string
   ids.variant = (await call("GET", `/products/${product}`)).product.variants[0].id
-  await call("POST", `/variants/${ids.variant}/movements`, { kind: "entrada", quantity: 6 })
+  await call("POST", `/variants/${ids.variant}/movements`, { kind: "entry", quantity: 6 })
   const order = async (customerName: string) =>
     (
       await call("POST", "/orders", {
@@ -124,7 +124,7 @@ test.beforeAll(async () => {
   // Lucero pagó y sale hoy con Kevin: toca empacarlo.
   orders.lucero = await order("Lucero Cajón")
   const paid = await receipt(orders.lucero.id, orders.lucero.totalCents)
-  const payment = (paid.payments as Json[]).find((p) => p.status === "por_confirmar")
+  const payment = (paid.payments as Json[]).find((p) => p.status === "to_confirm")
   await call("POST", `/orders/${orders.lucero.id}/payments/${payment?.id}/review`, {
     decision: "confirmar",
   })
@@ -238,7 +238,7 @@ test("«Te toca · N» abre las tarjetas; empacar se confirma en el cajón y se 
   await expect(drawer).toHaveCount(0)
   await expect(page.getByText("Listo: lo tiene Kevin. Sigue solo.")).toBeVisible()
   await expect(list).toBeVisible()
-  expect((await call("GET", `/orders/${orders.lucero.id}`)).order.step).toBe("por_salir")
+  expect((await call("GET", `/orders/${orders.lucero.id}`)).order.step).toBe("to_ship")
   await shot(page, "pedido-empacado-escritorio")
   await page.locator("[data-sonner-toast]").getByRole("button", { name: "Deshacer" }).click()
   await expect(page.getByText("Deshecho: vuelve a «Preparando»")).toBeVisible()

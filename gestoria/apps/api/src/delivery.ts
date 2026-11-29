@@ -58,7 +58,7 @@ export const zoneInput = z
       .array(z.string().refine(isDistrict, "Ese distrito no está en la lista oficial"))
       .max(60)
       .optional(),
-    lead: z.enum(ZONE_LEADS).default("manana"),
+    lead: z.enum(ZONE_LEADS).default("tomorrow"),
     cutoff: minute.nullable().default(null),
     weekdays: z.array(weekday).max(7).default([]),
     slots: z.array(slot).max(MAX_DELIVERY_SLOTS).default([]),
@@ -66,15 +66,15 @@ export const zoneInput = z
     freeShipping: z.boolean().default(true),
   })
   .superRefine((zone, ctx) => {
-    if (zone.lead === "hoy" && zone.cutoff === null)
+    if (zone.lead === "today" && zone.cutoff === null)
       ctx.addIssue({ code: "custom", path: ["cutoff"], message: "Elige hasta qué hora es hoy" })
-    if (zone.lead === "dias" && zone.weekdays.length === 0)
+    if (zone.lead === "days" && zone.weekdays.length === 0)
       ctx.addIssue({ code: "custom", path: ["weekdays"], message: "Elige qué días vas" })
   })
   .transform((zone) => ({
     ...zone,
-    cutoff: zone.lead === "hoy" ? zone.cutoff : null,
-    weekdays: zone.lead === "dias" ? [...new Set(zone.weekdays)].sort() : [],
+    cutoff: zone.lead === "today" ? zone.cutoff : null,
+    weekdays: zone.lead === "days" ? [...new Set(zone.weekdays)].sort() : [],
     slots: sortSlots(zone.slots),
   }))
 
@@ -169,7 +169,7 @@ export function plainZone(
     name,
     priceCents,
     districts,
-    lead: "manana",
+    lead: "tomorrow",
     cutoff: null,
     weekdays: [],
     slots: [],
@@ -201,13 +201,13 @@ export type DeliveryPrice =
  * flete, si la tienda lo cobra antes.
  */
 export function deliveryPriceOf(method: Method, choice: DeliveryChoice): DeliveryPrice {
-  const freight = method.freight === "antes" ? (method.freightCents ?? 0) : 0
+  const freight = method.freight === "upfront" ? (method.freightCents ?? 0) : 0
   switch (method.cost) {
-    case "gratis":
+    case "free":
       return { ok: true, listCents: freight, zone: null }
-    case "fijo":
+    case "fixed":
       return { ok: true, listCents: (method.priceCents ?? 0) + freight, zone: null }
-    case "por_zona": {
+    case "by_zone": {
       if (choice.district) {
         const zone = method.zones.find((z) => z.districts?.includes(choice.district ?? ""))
         if (!zone)
@@ -231,13 +231,13 @@ export function deliveryPriceOf(method: Method, choice: DeliveryChoice): Deliver
 
 /** Si se puede pagar al recibir: por zona, lo de su zona; si no, lo de la forma de entrega. */
 export function payOnDeliveryOf(method: Method, zone: DeliveryZone | null): boolean {
-  if (method.cost === "por_zona" && zone) return zone.payOnDelivery ?? method.acceptsPayOnDelivery
+  if (method.cost === "by_zone" && zone) return zone.payOnDelivery ?? method.acceptsPayOnDelivery
   return method.acceptsPayOnDelivery
 }
 
 /** Desde qué compra es gratis: por zona, solo en las zonas que lo tienen. */
 export function freeFromOf(method: Method, zone: DeliveryZone | null): number | null {
-  if (method.cost === "por_zona" && zone && zone.freeShipping === false) return null
+  if (method.cost === "by_zone" && zone && zone.freeShipping === false) return null
   return method.freeFromCents
 }
 
@@ -283,8 +283,8 @@ export function weekdaysWords(days: number[]): string {
 
 /** Cuándo llega lo de una zona, como regla: «hoy si pide antes de la 1 p. m.». */
 export function leadWords(zone: Pick<DeliveryZone, "lead" | "cutoff" | "weekdays">): string {
-  if (zone.lead === "hoy") return `hoy si pide antes de la ${clockWords(zone.cutoff ?? 0)}`
-  if (zone.lead === "dias") return `los ${weekdaysWords(zone.weekdays)}`
+  if (zone.lead === "today") return `hoy si pide antes de la ${clockWords(zone.cutoff ?? 0)}`
+  if (zone.lead === "days") return `los ${weekdaysWords(zone.weekdays)}`
   return "al día siguiente"
 }
 
@@ -300,9 +300,9 @@ export function arrivalDay(
   holidays: ReadonlyMap<string, string> = new Map(),
 ): string {
   const today = dayIn(timeZone, now)
-  if (zone.lead === "hoy" && minutesIn(timeZone, now) < (zone.cutoff ?? 0) && !holidays.has(today))
+  if (zone.lead === "today" && minutesIn(timeZone, now) < (zone.cutoff ?? 0) && !holidays.has(today))
     return today
-  if (zone.lead === "dias" && zone.weekdays.length > 0)
+  if (zone.lead === "days" && zone.weekdays.length > 0)
     for (let i = 1; i <= 60; i++) {
       const day = addDays(today, i)
       if (zone.weekdays.includes(weekdayOf(day) + 1) && !holidays.has(day)) return day
@@ -369,7 +369,7 @@ export function limaTemplate(shipFrom: string | null): DeliveryZone[] {
     name: group.name,
     priceCents: i === near ? 1000 : 1200,
     districts: DISTRICTS.filter((x) => !far.has(x.code) && group.of(x)).map((x) => x.code),
-    lead: i === near ? "hoy" : "manana",
+    lead: i === near ? "today" : "tomorrow",
     cutoff: i === near ? 13 * 60 : null,
     weekdays: [],
     slots: i === near ? [MORNING, AFTERNOON] : [AFTERNOON],
@@ -380,7 +380,7 @@ export function limaTemplate(shipFrom: string | null): DeliveryZone[] {
     name: "Lejanos y playas",
     priceCents: 1800,
     districts: FAR_DISTRICTS,
-    lead: "dias",
+    lead: "days",
     cutoff: null,
     weekdays: [2, 5],
     slots: [],
@@ -394,7 +394,7 @@ export function limaTemplate(shipFrom: string | null): DeliveryZone[] {
 
 /** Lo que lleva la pantalla de Entregas: las formas, las franjas, las reglas y los distritos. */
 export async function deliverySetup(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "store.view", async (tx) => {
     const [shop] = await tx
       .select({
         currency: store.currency,
@@ -413,7 +413,7 @@ export async function deliverySetup(appDb: Db, person: Person, storeId: string) 
       deliveries: deliveries.map(({ storeId: _, ...m }) => m),
       slots: (await storeSlotsIn(tx, storeId)).map((s) => ({ ...s, label: slotLabel(s) })),
       shipFrom: shop?.shipFrom ?? null,
-      failedTrip: shop?.failedTrip ?? "primera_tienda",
+      failedTrip: shop?.failedTrip ?? "first_store",
       timeZone,
       /** La plantilla de Lima va en soles: solo se ofrece a una tienda que vende en soles. */
       template: shop?.currency === "PEN",
@@ -454,7 +454,7 @@ export async function addHoliday(
   storeId: string,
   input: z.infer<typeof holidayInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const { today } = await storeClockIn(tx, storeId)
     if (input.day < today)
       throw new StoreError(400, "VALIDATION_ERROR", "Elige hoy o un día que viene", {
@@ -470,7 +470,7 @@ export async function addHoliday(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: "Feriados",
       detail: { feriado: input.day, nombre: input.name },
     })
@@ -483,7 +483,7 @@ export async function removeHoliday(appDb: Db, person: Person, storeId: string, 
   // Un día que no existe no es un feriado de la tienda (y Postgres no lo leería).
   if (!z.iso.date().safeParse(day).success)
     throw new StoreError(404, "NOT_FOUND", "Ese feriado ya no está")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const gone = await tx
       .delete(storeHoliday)
       .where(and(eq(storeHoliday.storeId, storeId), eq(storeHoliday.day, day)))
@@ -492,7 +492,7 @@ export async function removeHoliday(appDb: Db, person: Person, storeId: string, 
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: "Feriados",
       detail: { quitado: day, nombre: gone[0]!.name },
     })
@@ -514,7 +514,7 @@ export async function setDeliveryRules(
   storeId: string,
   input: z.infer<typeof deliveryRulesInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const set: { shipFrom?: string | null; failedTrip?: FailedTrip } = {}
     if (input.shipFrom !== undefined) set.shipFrom = input.shipFrom
     if (input.failedTrip) set.failedTrip = input.failedTrip
@@ -523,7 +523,7 @@ export async function setDeliveryRules(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: "Reglas de entrega",
       detail: set,
     })
@@ -546,7 +546,7 @@ export async function applyLimaTemplate(
   storeId: string,
   input: z.infer<typeof templateInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [shop] = await tx
       .select({ currency: store.currency, slots: store.deliverySlots })
       .from(store)
@@ -582,7 +582,7 @@ export async function applyLimaTemplate(
       .limit(1)
     const checked = await checkZonesIn(tx, storeId, fleet?.id ?? null, zones)
     const values = {
-      cost: "por_zona" as const,
+      cost: "by_zone" as const,
       priceCents: null,
       zones: checked,
       eta: "",
@@ -603,7 +603,7 @@ export async function applyLimaTemplate(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: row!.name,
       detail: { plantilla: "lima", desde: input.shipFrom },
     })
@@ -631,7 +631,7 @@ export async function deliveryToDistrictIn(tx: Db, storeId: string, code: string
   // Sofi no ofrece un feriado de la tienda: el día que dice es el primero que reparte.
   const holidays = await holidaysIn(tx, storeId, today, addDays(today, 90))
   const found = methods.flatMap((method) => {
-    if (method.cost !== "por_zona") return []
+    if (method.cost !== "by_zone") return []
     const zone = method.zones.find((z) => z.districts?.includes(code))
     if (!zone) return []
     const day = arrivalDay(zone, timeZone, now, holidays)
@@ -639,9 +639,9 @@ export async function deliveryToDistrictIn(tx: Db, storeId: string, code: string
   })
   // Un reparto sin zonas (un precio para todo, gratis o se acuerda) llega a cualquier distrito.
   const anywhere = methods.filter(
-    (method) => method.type === "DeliveryModeOwnFleet" && method.cost !== "por_zona",
+    (method) => method.type === "DeliveryModeOwnFleet" && method.cost !== "by_zone",
   )
-  return { found, anywhere, failedTrip: shop?.failedTrip ?? "primera_tienda", timeZone, today }
+  return { found, anywhere, failedTrip: shop?.failedTrip ?? "first_store", timeZone, today }
 }
 
 /**
@@ -649,10 +649,10 @@ export async function deliveryToDistrictIn(tx: Db, storeId: string, code: string
  * puerta, antes de que pague. Si lo paga la clienta, queda en lo que paga (`charges.ts`).
  */
 export const FAILED_TRIP_WORDS: Record<FailedTrip, string> = {
-  primera_tienda:
+  first_store:
     "Si no hay nadie para recibir, no lo recibe o no paga en la puerta, la primera vez la tienda asume el viaje; el siguiente viaje se suma a lo que paga la clienta.",
-  clienta:
+  customer:
     "Si no hay nadie para recibir, no lo recibe o no paga en la puerta, ese viaje se suma a lo que paga la clienta.",
-  tienda:
+  store:
     "Si no hay nadie para recibir, no lo recibe o no paga en la puerta, la tienda asume el viaje.",
 }

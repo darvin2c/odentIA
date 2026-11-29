@@ -31,7 +31,7 @@ function order(id: string, over: Partial<CourierOrder> = {}): CourierOrder {
     tracking: null,
     day: "2026-11-27",
     slot: null,
-    step: "en_camino",
+    step: "on_the_way",
     atDoor: true,
     totalCents: 15200,
     dueCents: 15200,
@@ -75,10 +75,10 @@ describe("«Hoy»", () => {
   it("agrupa lo de una tienda: por salir, la ruta, la agencia y lo que se empaca", () => {
     const groups = groupsOf(
       day([
-        order("1", { step: "por_salir" }),
+        order("1", { step: "to_ship" }),
         order("2"),
-        order("3", { step: "entregado" }),
-        order("4", { trip: "agencia", step: "por_salir", agency: "Olva Courier" }),
+        order("3", { step: "delivered" }),
+        order("4", { trip: "agencia", step: "to_ship", agency: "Olva Courier" }),
         order("5", { step: "preparando" }),
       ]),
     )
@@ -90,7 +90,7 @@ describe("«Hoy»", () => {
 
   it("«Sigue»: el siguiente de la ruta que falta, aunque sea de otra tienda", () => {
     const days = [
-      day([order("1", { step: "entregado" }), order("2")]),
+      day([order("1", { step: "delivered" }), order("2")]),
       day([order("3")], "Hoja Viva"),
     ]
     expect(nextAfter(days, "1")).toBe("2")
@@ -100,22 +100,22 @@ describe("«Hoy»", () => {
 
   it("lo marcado sin señal ya se ve hecho", () => {
     const [shown] = withPending(
-      [day([order("1", { step: "por_salir" }), order("2"), order("3")])],
+      [day([order("1", { step: "to_ship" }), order("2"), order("3")])],
       [
-        { orderId: "1", kind: "salio" },
-        { orderId: "2", kind: "entregado" },
-        { orderId: "3", kind: "captura" },
+        { orderId: "1", kind: "shipped" },
+        { orderId: "2", kind: "delivered" },
+        { orderId: "3", kind: "proof" },
       ],
     )
     expect(shown!.orders.map((o) => [o.step, o.waitingStore])).toEqual([
-      ["en_camino", false],
-      ["entregado", false],
-      ["en_camino", true],
+      ["on_the_way", false],
+      ["delivered", false],
+      ["on_the_way", true],
     ])
   })
 
   it("los recojos van en la ruta; lo que vuelve a la tienda ya no toca", () => {
-    const pickup = { kind: "devolucion" as const, said: null, back: [], done: false }
+    const pickup = { kind: "return" as const, said: null, back: [], done: false }
     const days = [
       day([
         order("1", { step: "por_recoger", pickup }),
@@ -131,8 +131,8 @@ describe("«Hoy»", () => {
   })
 
   it("lo recogido y lo que no se entregó se ven hechos sin esperar al servidor", () => {
-    const pickup = { kind: "devolucion" as const, said: null, back: [], done: false }
-    const cambio = { ...pickup, kind: "cambio" as const }
+    const pickup = { kind: "return" as const, said: null, back: [], done: false }
+    const cambio = { ...pickup, kind: "exchange" as const }
     const [shown] = withPending(
       [
         day([
@@ -142,12 +142,12 @@ describe("«Hoy»", () => {
         ]),
       ],
       [
-        { orderId: "1", kind: "recogido" },
-        { orderId: "2", kind: "recogido" },
-        { orderId: "3", kind: "no_entregado" },
+        { orderId: "1", kind: "picked_up" },
+        { orderId: "2", kind: "picked_up" },
+        { orderId: "3", kind: "not_delivered" },
       ],
     )
-    expect(shown!.orders.map((o) => o.step)).toEqual(["recogido", "en_camino", "vuelve"])
+    expect(shown!.orders.map((o) => o.step)).toEqual(["recogido", "on_the_way", "vuelve"])
     // En un cambio, recoger no entrega lo nuevo: sigue su entrega.
     expect(toPick(shown!.orders[1]!)).toBe(false)
     expect(isBack(shown!.orders[2]!)).toBe(true)

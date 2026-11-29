@@ -148,7 +148,7 @@ export async function usualCourierIn(
     ? ((await tx.execute<{ id: string }>(sql`
     select o.courier_id as id from sale_order o
     where o.store_id = ${storeId} and o.test = false and o.id <> ${order.id}
-      and o.state in ('en_camino', 'entregado') and o.delivery_zone = ${order.deliveryZone}
+      and o.state in ('on_the_way', 'delivered') and o.delivery_zone = ${order.deliveryZone}
       and o.created_at >= ${since.toISOString()}::timestamptz
       and o.courier_id in (${sql.join(
         pool.map((c) => sql`${c.id}::uuid`),
@@ -190,7 +190,7 @@ export async function prepareDueIn(
   // Sin día sale apenas esté: se prepara una vez (su clave es `preparando:sin-dia`).
   const due = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o
-    where o.store_id = ${storeId} and o.test = false and o.state = 'por_salir'
+    where o.store_id = ${storeId} and o.test = false and o.state = 'to_ship'
       and o.packed_at is null and (o.deliver_on is null or o.deliver_on <= ${today}::date)
       and ${backSql("o")} is null
       and not exists (select 1 from order_event e where e.order_id = o.id
@@ -202,7 +202,7 @@ export async function prepareDueIn(
     due.map((row) => row.id),
     async (tx, id) => {
       const order = await lockOrder(tx, storeId, id)
-      if (order.state !== "por_salir" || order.packedAt) return false
+      if (order.state !== "to_ship" || order.packedAt) return false
       if (order.deliverOn && order.deliverOn > today) return false
       const needs = order.deliveryType === "DeliveryModeOwnFleet" && !order.courierId
       const courier = needs ? await usualCourierIn(tx, storeId, order, now) : null
@@ -211,7 +211,7 @@ export async function prepareDueIn(
         storeId,
         id,
         GESTORIA_ACTOR,
-        "preparando",
+        "preparing",
         `preparando:${order.deliverOn ?? "sin-dia"}`,
         {
           ...(order.deliverOn ? { dia: dayText(order.deliverOn) } : {}),
@@ -224,7 +224,7 @@ export async function prepareDueIn(
         .update(saleOrder)
         .set({ courierId: courier.id, updatedAt: new Date() })
         .where(eq(saleOrder.id, id))
-      await logEvent(tx, storeId, id, GESTORIA_ACTOR, "repartidor", {
+      await logEvent(tx, storeId, id, GESTORIA_ACTOR, "courier", {
         repartidor: courier.name,
         porque: courier.why,
         solo: true,
@@ -248,7 +248,7 @@ export async function cancelExpiredIn(ownerDb: Db, storeId: string, now: Date): 
   const limit = new Date(now.getTime() - CANCEL_GRACE_MS)
   const expired = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o
-    where o.store_id = ${storeId} and o.test = false and o.state = 'por_pagar'
+    where o.store_id = ${storeId} and o.test = false and o.state = 'to_pay'
       and o.held_until is not null and o.held_until <= ${limit.toISOString()}::timestamptz
     order by o.number`)) as { id: string }[]
   return eachOrder(
@@ -259,10 +259,10 @@ export async function cancelExpiredIn(ownerDb: Db, storeId: string, now: Date): 
       // Con el pedido tomado: lo que entró mientras tanto (una captura, un pago por el link) ya
       // lo cambió, y aquí se ve.
       const order = await lockOrder(tx, storeId, id)
-      if (order.state !== "por_pagar" || !order.heldUntil || order.heldUntil > limit) return false
+      if (order.state !== "to_pay" || !order.heldUntil || order.heldUntil > limit) return false
       const [paid] = (await tx.execute<{ n: number }>(sql`
         select count(*)::int as n from order_payment
-        where order_id = ${id} and status in ('por_confirmar', 'confirmado')`)) as { n: number }[]
+        where order_id = ${id} and status in ('to_confirm', 'confirmed')`)) as { n: number }[]
       if (Number(paid?.n ?? 0) > 0) return false
       await cancelOrderIn(tx, storeId, GESTORIA_ACTOR, id, EXPIRED_REASON, {
         mayCancelPaid: false,
@@ -290,7 +290,7 @@ export async function remindLinksIn(
   const fresh = new Date(now.getTime() - FRESH_LINK_MS)
   const due = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o
-    where o.store_id = ${storeId} and o.test = false and o.state = 'por_pagar'
+    where o.store_id = ${storeId} and o.test = false and o.state = 'to_pay'
       and o.link_url is not null and o.link_ref is not null
       and o.link_expires_at > ${now.toISOString()}::timestamptz
       -- Con la pasarela desconectada, vencida o sin permiso, el link ya no se cobra: no se recuerda.
@@ -309,11 +309,11 @@ export async function remindLinksIn(
     due.map((row) => row.id),
     async (tx, id) => {
       const order = await lockOrder(tx, storeId, id)
-      if (order.state !== "por_pagar" || !order.linkUrl || !order.linkRef || !order.linkExpiresAt)
+      if (order.state !== "to_pay" || !order.linkUrl || !order.linkRef || !order.linkExpiresAt)
         return false
       if (order.linkExpiresAt <= now) return false
       const { currency } = await storeRow(tx, storeId)
-      const sent = await notifyCustomer(tx, order, SOFI_ACTOR, currency, "recordatorio", {
+      const sent = await notifyCustomer(tx, order, SOFI_ACTOR, currency, "reminder", {
         url: order.linkUrl,
         linkCents: order.linkCents,
         name: firstName(order.customerName),
@@ -349,7 +349,7 @@ async function askRest(
   amounts: { paidCents: number; dueCents: number; method: string },
   url: string | null,
 ) {
-  return notifyCustomer(tx, order, SOFI_ACTOR, currency, "resto", {
+  return notifyCustomer(tx, order, SOFI_ACTOR, currency, "rest", {
     paidCents: amounts.paidCents,
     dueCents: amounts.dueCents,
     ...(url ? { url } : { method: amounts.method }),
@@ -378,8 +378,8 @@ export async function collectRestIn(
   const prepared = await ownerDb.transaction(async (raw) => {
     const tx = asDb(raw)
     const order = await lockOrder(tx, storeId, orderId)
-    if (order.test || order.paymentCollection === "al_recibir") return null
-    if (order.state !== "por_salir" && order.state !== "en_camino") return null
+    if (order.test || order.paymentCollection === "on_delivery") return null
+    if (order.state !== "to_ship" && order.state !== "on_the_way") return null
     const balance = await balanceIn(tx, order)
     if (balance.dueCents <= 0 || balance.pendingCents > 0) return null
     const [payment] = await tx
@@ -390,13 +390,13 @@ export async function collectRestIn(
       })
       .from(orderPayment)
       .where(and(eq(orderPayment.id, ask.paymentId), eq(orderPayment.orderId, orderId)))
-    if (payment?.status !== "confirmado") return null
+    if (payment?.status !== "confirmed") return null
     const claimed = await logOnce(
       tx,
       storeId,
       orderId,
       SOFI_ACTOR,
-      "cobro_resto",
+      "balance_request",
       `cobro_resto:${ask.confirmationId}`,
       { monto: balance.dueCents, medio: payment.methodName },
     )
@@ -453,7 +453,7 @@ export async function collectRestIn(
     const order = await lockOrder(tx, storeId, orderId)
     const balance = await balanceIn(tx, order)
     // Pagó entre medio (o se anuló): el link nuevo no se guarda ni se le manda.
-    if (balance.dueCents !== prepared.amounts.dueCents || order.state === "anulado") return null
+    if (balance.dueCents !== prepared.amounts.dueCents || order.state === "cancelled") return null
     if (!created) {
       await askRest(tx, order, prepared.currency, ask.confirmationId, prepared.amounts, null)
       return "mismo_medio"
@@ -513,8 +513,8 @@ export async function collectPendingRests(
       select distinct on (e.order_id) e.store_id, e.order_id, e.detail->>'pago' as payment_id,
         e.detail->>'cobrarResto' as confirmation_id, e.created_at
       from sale_order o join order_event e on e.order_id = o.id
-      where o.state in ('por_salir', 'en_camino')
-        and e.action = 'pago_confirmado' and e.detail ? 'cobrarResto' and e.detail ? 'pago'
+      where o.state in ('to_ship', 'on_the_way')
+        and e.action = 'payment_confirmed' and e.detail ? 'cobrarResto' and e.detail ? 'pago'
         ${only ? sql`and e.store_id = ${only.storeId} and e.order_id = ${only.orderId}` : sql``}
       order by e.order_id, e.created_at desc, e.seq desc
     ) last
@@ -562,7 +562,7 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
   }>(sql`
     select c.store_id, c.order_id, substr(c.auto_key, length('cobro_resto:') + 1) as confirmation_id
     from sale_order o join order_event c on c.order_id = o.id
-    where o.state in ('por_salir', 'en_camino')
+    where o.state in ('to_ship', 'on_the_way')
       and c.action = 'cobro_resto' and c.auto_key like 'cobro_resto:%'
       and c.created_at <= ${before.toISOString()}::timestamptz
       and not exists (select 1 from order_event a where a.order_id = c.order_id
@@ -580,7 +580,7 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
       async (tx, id) => {
         const order = await lockOrder(tx, row.store_id, id)
         const balance = await balanceIn(tx, order)
-        if (order.state === "anulado" || balance.dueCents <= 0 || balance.pendingCents > 0)
+        if (order.state === "cancelled" || balance.dueCents <= 0 || balance.pendingCents > 0)
           return false
         const [claim] = (await tx.execute<{ medio: string | null }>(sql`
         select detail->>'medio' as medio from order_event
@@ -634,7 +634,7 @@ export async function remindPayBeforeIn(
   const key = `aviso_antes:${today}`
   const due = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o join order_balance b on b.order_id = o.id
-    where o.store_id = ${storeId} and o.test = false and o.state = 'por_salir'
+    where o.store_id = ${storeId} and o.test = false and o.state = 'to_ship'
       and o.delivery_type = 'DeliveryModeOwnFleet' and o.deliver_on = ${today}::date
       and b.due_cents > 0 and b.pending_cents = 0
       and ${backSql("o")} is null
@@ -662,7 +662,7 @@ async function remindPayBefore(
   const prepared = await ownerDb.transaction(async (raw) => {
     const tx = asDb(raw)
     const order = await lockOrder(tx, storeId, orderId)
-    if (order.state !== "por_salir" || order.deliverOn !== today) return null
+    if (order.state !== "to_ship" || order.deliverOn !== today) return null
     const balance = await balanceIn(tx, order)
     if (balance.dueCents <= 0 || balance.pendingCents > 0) return null
     const claimed = await logOnce(
@@ -670,7 +670,7 @@ async function remindPayBefore(
       storeId,
       orderId,
       SOFI_ACTOR,
-      "cobro_antes",
+      "payment_reminder",
       `antes:${today}`,
       {
         monto: balance.dueCents,
@@ -737,7 +737,7 @@ async function remindPayBefore(
     const order = await lockOrder(tx, storeId, orderId)
     const balance = await balanceIn(tx, order)
     // Pagó entre medio, cambió lo que debe o ya no sale hoy: el link nuevo no se guarda.
-    if (balance.dueCents !== prepared.dueCents || order.state !== "por_salir") return false
+    if (balance.dueCents !== prepared.dueCents || order.state !== "to_ship") return false
     if (created) {
       await tx
         .update(saleOrder)
@@ -786,7 +786,7 @@ function askPayBefore(
     ? ` (pagas con ${money(change.paysWithCents)}: el repartidor lleva tu vuelto de ${money(change.changeCents)})`
     : ""
   const text = `Hola ${firstName(order.customerName)}, hoy llega tu pedido ${pad(order.number)}${slot}. Son ${money(dueCents)} al recibir${back}.${url ? ` Si prefieres, paga ya con tu link y así no esperas el vuelto: ${url}` : ""}`
-  return notifyCustomer(tx, order, SOFI_ACTOR, currency, "antes", {
+  return notifyCustomer(tx, order, SOFI_ACTOR, currency, "before_delivery", {
     text,
     autoKey: `aviso_antes:${today}`,
   })
@@ -802,7 +802,7 @@ function askPayBefore(
 export async function settleCreditPaidIn(ownerDb: Db, now: Date): Promise<number> {
   const due = (await ownerDb.execute<{ id: string; store_id: string }>(sql`
     select o.id, o.store_id from sale_order o
-    where o.credit_id is not null and o.state = 'por_pagar' and o.test = false and o.total_cents = 0
+    where o.credit_id is not null and o.state = 'to_pay' and o.test = false and o.total_cents = 0
     order by o.created_at`)) as { id: string; store_id: string }[]
   const stores = new Map(due.map((row) => [row.id, row.store_id]))
   return eachOrder(
@@ -812,14 +812,14 @@ export async function settleCreditPaidIn(ownerDb: Db, now: Date): Promise<number
     async (tx, id) => {
       const storeId = stores.get(id)!
       const order = await lockOrder(tx, storeId, id)
-      if (order.state !== "por_pagar" || order.totalCents !== 0 || order.creditCents === 0)
+      if (order.state !== "to_pay" || order.totalCents !== 0 || order.creditCents === 0)
         return false
       await tx
         .update(saleOrder)
-        .set({ state: "por_salir", heldUntil: null, updatedAt: now })
+        .set({ state: "to_ship", heldUntil: null, updatedAt: now })
         .where(eq(saleOrder.id, id))
-      const stockOk = await trySale(tx, { ...order, state: "por_salir" }, GESTORIA_ACTOR)
-      await logEvent(tx, storeId, id, GESTORIA_ACTOR, "pago_confirmado", {
+      const stockOk = await trySale(tx, { ...order, state: "to_ship" }, GESTORIA_ACTOR)
+      await logEvent(tx, storeId, id, GESTORIA_ACTOR, "payment_confirmed", {
         saldoAFavor: order.creditCents,
         ...(stockOk ? {} : { faltaStock: true }),
       })
@@ -862,7 +862,7 @@ export async function runOrderRound(
   const stores = (await ownerDb.execute<{ id: string; time_zone: string | null }>(sql`
     select s.id, s.time_zone from store s
     where exists (select 1 from sale_order o where o.store_id = s.id and o.test = false
-      and o.state in ('por_pagar', 'por_confirmar', 'por_salir'))`)) as {
+      and o.state in ('to_pay', 'to_confirm', 'to_ship'))`)) as {
     id: string
     time_zone: string | null
   }[]

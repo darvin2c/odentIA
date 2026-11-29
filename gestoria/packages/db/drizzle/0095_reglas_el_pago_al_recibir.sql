@@ -46,4 +46,4 @@ END
 $$;--> statement-breakpoint
 
 CREATE POLICY order_event_agent_on_delivery ON order_event AS RESTRICTIVE FOR INSERT TO gestoria_app
-  WITH CHECK (NOT app_is_agent() OR action NOT IN ('en_tienda', 'paga_con', 'cobro_antes'));
+  WITH CHECK (NOT app_is_agent() OR action NOT IN ('back_at_store', 'pays_with', 'payment_reminder'));

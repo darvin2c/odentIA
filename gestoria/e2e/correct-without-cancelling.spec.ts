@@ -78,21 +78,21 @@ test.beforeAll(async () => {
     await call("POST", "/payment-methods", {
       name: "Plin",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).method.id
   setup.efectivo = (
     await call("POST", "/payment-methods", {
       name: "Efectivo contra entrega",
       typeCode: "10",
-      collection: "al_recibir",
+      collection: "on_delivery",
     })
   ).method.id
   setup.reparto = (
     await call("POST", "/delivery-methods", {
       name: "Reparto por zona",
       type: "DeliveryModeOwnFleet",
-      cost: "por_zona",
+      cost: "by_zone",
       zones: [
         { name: "Surco", priceCents: 1000 },
         { name: "Callao", priceCents: 1500 },
@@ -111,7 +111,7 @@ test.beforeAll(async () => {
   setup.t37 = variants.find((v) => v.optionValues[0] === "37")?.id
   setup.t38 = variants.find((v) => v.optionValues[0] === "38")?.id
   for (const variant of [setup.t37, setup.t38])
-    await call("POST", `/variants/${variant}/movements`, { kind: "entrada", quantity: 3 })
+    await call("POST", `/variants/${variant}/movements`, { kind: "entry", quantity: 3 })
 })
 
 test("Andrea cambia a la 38 sin anular, pasa a mañana y se deshace su pago", async ({ page }) => {

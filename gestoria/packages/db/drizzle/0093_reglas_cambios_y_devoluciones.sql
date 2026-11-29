@@ -87,7 +87,7 @@ BEGIN
   -- del cambio.
   IF app_is_agent() THEN
     IF TG_OP = 'INSERT' THEN
-      IF NEW.state <> 'solicitado' OR NEW.conversation_id IS NULL
+      IF NEW.state <> 'requested' OR NEW.conversation_id IS NULL
         OR NEW.exchange_order_id IS NOT NULL OR NEW.decided_at IS NOT NULL
         OR NEW.received_at IS NOT NULL OR NEW.reviewed_at IS NOT NULL OR NEW.closed_at IS NOT NULL
         OR NEW.refund_attempt IS NOT NULL OR NEW.exception OR NEW.decision_note IS NOT NULL
@@ -108,15 +108,15 @@ BEGIN
       OR NEW.slot_end IS DISTINCT FROM was.slot_end THEN
       RAISE EXCEPTION 'el agente no recibe, revisa, cierra ni devuelve' USING ERRCODE = '42501';
     END IF;
-    IF was.state <> 'solicitado' AND (
+    IF was.state <> 'requested' AND (
       NEW.state IS DISTINCT FROM was.state OR NEW.returns IS DISTINCT FROM was.returns
       OR NEW.takes IS DISTINCT FROM was.takes OR NEW.way IS DISTINCT FROM was.way
       OR NEW.wants IS DISTINCT FROM was.wants OR NEW.terms IS DISTINCT FROM was.terms
       OR NEW.motive IS DISTINCT FROM was.motive OR NEW.pickup_on IS DISTINCT FROM was.pickup_on) THEN
       RAISE EXCEPTION 'el agente no cambia un caso ya decidido' USING ERRCODE = '42501';
     END IF;
-    IF was.state = 'solicitado' AND NEW.state <> 'solicitado' AND (
-      NEW.state <> 'aprobado'
+    IF was.state = 'requested' AND NEW.state <> 'requested' AND (
+      NEW.state <> 'approved'
       OR NOT EXISTS (
         SELECT 1 FROM store_agent a WHERE a.store_id = NEW.store_id AND NOT a.handoff_returns)) THEN
       RAISE EXCEPTION 'el agente aprueba solo con la casilla desmarcada' USING ERRCODE = '42501';
@@ -137,7 +137,7 @@ CREATE POLICY return_case_photo_create ON return_case_photo FOR INSERT TO gestor
   WITH CHECK (store_id = app_store_id() AND created_by = app_user_id() AND created_at = now());--> statement-breakpoint
 -- La foto del recojo la toma quien recoge, nunca Sofi.
 CREATE POLICY return_case_photo_agent ON return_case_photo AS RESTRICTIVE FOR INSERT TO gestoria_app
-  WITH CHECK (NOT app_is_agent() OR kind = 'falla');--> statement-breakpoint
+  WITH CHECK (NOT app_is_agent() OR kind = 'fault');--> statement-breakpoint
 
 GRANT SELECT, INSERT ON TABLE conversation_topic TO gestoria_app;--> statement-breakpoint
 GRANT UPDATE (asked_message_ids, closed_by, closed_at) ON TABLE conversation_topic TO gestoria_app;--> statement-breakpoint
@@ -220,7 +220,7 @@ BEGIN
   END IF;
   -- Una variante quitada ya no recibe ni vende; solo vuelve lo de una venta anulada o devuelta (y lo
   -- devuelto con falla sale como dañado o garantía).
-  IF gone IS NOT NULL AND NEW.kind NOT IN ('anulacion', 'devolucion', 'danado', 'garantia') THEN
+  IF gone IS NOT NULL AND NEW.kind NOT IN ('cancellation', 'return', 'damaged', 'warranty') THEN
     RAISE EXCEPTION 'la variante ya no se vende' USING ERRCODE = '23514',
       CONSTRAINT = 'stock_movement_removed_check';
   END IF;
@@ -285,8 +285,8 @@ BEGIN
       CONSTRAINT = 'sale_order_credit_expired_check';
   END IF;
   SELECT coalesce(sum(o.credit_cents), 0) INTO used FROM sale_order o
-    WHERE o.credit_id = NEW.credit_id AND o.id <> NEW.id AND o.state <> 'anulado';
-  IF NEW.state <> 'anulado' AND used + NEW.credit_cents > credit.amount_cents THEN
+    WHERE o.credit_id = NEW.credit_id AND o.id <> NEW.id AND o.state <> 'cancelled';
+  IF NEW.state <> 'cancelled' AND used + NEW.credit_cents > credit.amount_cents THEN
     RAISE EXCEPTION 'no alcanza el saldo a favor' USING ERRCODE = '23514',
       CONSTRAINT = 'sale_order_credit_amount_check';
   END IF;
@@ -321,17 +321,17 @@ CREATE TRIGGER order_refund_credit_check BEFORE INSERT ON order_refund
 -- cambia. El saldo único ya no dice que falta devolverlo ni que se devolvió: lo dice aparte.
 GRANT UPDATE (status, provider_ref) ON TABLE order_refund TO gestoria_app;--> statement-breakpoint
 CREATE POLICY order_refund_settle ON order_refund FOR UPDATE TO gestoria_app
-  USING (store_id = app_store_id() AND status = 'en_curso' AND NOT app_is_agent())
-  WITH CHECK (store_id = app_store_id() AND status IN ('hecha', 'rechazada'));--> statement-breakpoint
+  USING (store_id = app_store_id() AND status = 'in_progress' AND NOT app_is_agent())
+  WITH CHECK (store_id = app_store_id() AND status IN ('done', 'rejected'));--> statement-breakpoint
 CREATE FUNCTION order_refund_settle_check() RETURNS trigger
   LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
-  IF OLD.status <> 'en_curso' OR NEW.status NOT IN ('hecha', 'rechazada') THEN
+  IF OLD.status <> 'in_progress' OR NEW.status NOT IN ('done', 'rejected') THEN
     RAISE EXCEPTION 'solo se da por hecha o rechazada una devolución en curso'
       USING ERRCODE = '23514', CONSTRAINT = 'order_refund_settle_check';
   END IF;
   -- El número de devolución llega solo con la devolución hecha (en duda puede no tenerlo).
-  IF NEW.provider_ref IS DISTINCT FROM OLD.provider_ref AND NEW.status <> 'hecha' THEN
+  IF NEW.provider_ref IS DISTINCT FROM OLD.provider_ref AND NEW.status <> 'done' THEN
     RAISE EXCEPTION 'el número de devolución va con la devolución hecha'
       USING ERRCODE = '23514', CONSTRAINT = 'order_refund_settle_check';
   END IF;
@@ -351,10 +351,10 @@ SELECT
   s.total_cents,
   s.confirmed_cents,
   s.pending_cents,
-  CASE WHEN s.state = 'anulado' THEN 0
+  CASE WHEN s.state = 'cancelled' THEN 0
     ELSE greatest(s.total_cents - (s.confirmed_cents - s.refunded_cents) - s.pending_cents, 0) END AS due_cents,
   greatest(s.confirmed_cents - s.refunded_cents - s.refunding_cents - s.total_cents, 0) AS over_cents,
-  (s.state <> 'anulado' AND s.pending_cents = 0
+  (s.state <> 'cancelled' AND s.pending_cents = 0
     AND s.confirmed_cents - s.refunded_cents >= s.total_cents) AS paid,
   s.refunded_cents,
   s.refunding_cents
@@ -365,13 +365,13 @@ FROM (
     o.state,
     o.total_cents,
     coalesce((SELECT sum(p.amount_cents) FROM "order_payment" p
-      WHERE p.order_id = o.id AND p.store_id = o.store_id AND p.status = 'confirmado'), 0)::integer AS confirmed_cents,
+      WHERE p.order_id = o.id AND p.store_id = o.store_id AND p.status = 'confirmed'), 0)::integer AS confirmed_cents,
     coalesce((SELECT sum(p.amount_cents) FROM "order_payment" p
-      WHERE p.order_id = o.id AND p.store_id = o.store_id AND p.status = 'por_confirmar'), 0)::integer AS pending_cents,
+      WHERE p.order_id = o.id AND p.store_id = o.store_id AND p.status = 'to_confirm'), 0)::integer AS pending_cents,
     coalesce((SELECT sum(r.amount_cents) FROM "order_refund" r
-      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'hecha'), 0)::integer AS refunded_cents,
+      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'done'), 0)::integer AS refunded_cents,
     coalesce((SELECT sum(r.amount_cents) FROM "order_refund" r
-      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'en_curso'), 0)::integer AS refunding_cents
+      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'in_progress'), 0)::integer AS refunding_cents
   FROM "sale_order" o
 ) s;--> statement-breakpoint
 
@@ -395,7 +395,7 @@ CREATE POLICY product_fit_note_create ON product_fit_note FOR INSERT TO gestoria
     AND removed_at IS NULL
   );--> statement-breakpoint
 CREATE POLICY product_fit_note_remove ON product_fit_note FOR UPDATE TO gestoria_app
-  USING (store_id = app_store_id() AND outcome = 'aprobada' AND removed_at IS NULL)
+  USING (store_id = app_store_id() AND outcome = 'approved' AND removed_at IS NULL)
   WITH CHECK (store_id = app_store_id() AND removed_by = app_user_id() AND removed_at = now());--> statement-breakpoint
 -- El agente nunca la escribe (como «Lo que sabe», `0058_reglas_lo_que_sabe.sql`).
 CREATE POLICY product_fit_note_agent_create ON product_fit_note AS RESTRICTIVE FOR INSERT TO gestoria_app

@@ -219,8 +219,8 @@ describe("la mudanza de lo que estaba en la base", () => {
       .values({
         storeId: DEMO_STORE_ID,
         orderId: v.order.id,
-        kind: "comprobante",
-        status: "por_confirmar",
+        kind: "proof",
+        status: "to_confirm",
         amountCents: 100,
         methodName: "Yape",
         methodType: "68",
@@ -235,7 +235,7 @@ describe("la mudanza de lo que estaba en la base", () => {
       .values({
         storeId: DEMO_STORE_ID,
         conversationId: v.conversationId,
-        author: "cliente",
+        author: "customer",
         text: "(Mandó una foto)",
         actorUserId: "canal:whatsapp",
       })
@@ -326,8 +326,8 @@ describe("la mudanza de lo que estaba en la base", () => {
         tx.insert(orderPayment).values({
           storeId: DEMO_STORE_ID,
           orderId: v.order.id,
-          kind: "comprobante",
-          status: "por_confirmar",
+          kind: "proof",
+          status: "to_confirm",
           amountCents: 100,
           methodName: "Yape",
           methodType: "68",

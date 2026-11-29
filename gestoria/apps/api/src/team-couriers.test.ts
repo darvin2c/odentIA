@@ -86,14 +86,14 @@ beforeAll(async () => {
     await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Efectivo",
       typeCode: "10",
-      collection: "al_recibir",
+      collection: "on_delivery",
     })
   ).json.method.id
   ids.reparto = (
     await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Reparto en Lima",
       type: "DeliveryModeOwnFleet",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
       acceptsPayOnDelivery: true,
     })
@@ -107,7 +107,7 @@ beforeAll(async () => {
     await call("rosa", "GET", `${base}/products/${zapatilla.json.product.id}`)
   ).json.product.variants[0].id
   await call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, {
-    kind: "entrada",
+    kind: "entry",
     quantity: 30,
   })
 }, 120_000)

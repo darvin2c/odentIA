@@ -43,7 +43,7 @@ import { StoreHeader, useStoreContext } from "./stores"
  * entrega. La invitación sale por WhatsApp desde el celular de quien invita, con el mensaje
  * escrito: lo envía la persona, así que queda «enviada por ti», nunca que llegó. Se acepta solo
  * entrando con la cuenta del correo invitado. Aquí se responde también el pedido de soporte para
- * mirar la tienda, que la franja de arriba avisa en toda la tienda. Es de `equipo.gestionar`.
+ * mirar la tienda, que la franja de arriba avisa en toda la tienda. Es de `team.manage`.
  */
 
 export interface Team {
@@ -108,7 +108,7 @@ function whatsappHref(phone: string | null, text: string): string {
 
 export function TeamPage() {
   const { store, meId } = useStoreContext()
-  const canManage = store.permissions.includes("equipo.gestionar")
+  const canManage = store.permissions.includes("team.manage")
   const team = useQuery({
     queryKey: TEAM_KEY(store.id),
     queryFn: () => api<Team>(`/api/stores/${store.id}/team`),
@@ -1330,7 +1330,7 @@ const SUPPORT_ACTION_PATH = { aceptar: "accept", rechazar: "reject", quitar: "re
 function SupportAccessPanel({ store, team }: { store: MyStore; team: Team }) {
   const queryClient = useQueryClient()
   const { meId } = useStoreContext()
-  const canManage = store.permissions.includes("equipo.gestionar")
+  const canManage = store.permissions.includes("team.manage")
   const act = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "aceptar" | "rechazar" | "quitar" }) =>
       api(`/api/stores/${store.id}/support/${id}/${SUPPORT_ACTION_PATH[action]}`, {

@@ -36,13 +36,13 @@ export function PickupBlock({ order }: { order: OrderDetail }) {
     order.deliveryType !== "DeliveryModeOwnFleet" ||
     order.returns.length === 0 ||
     order.returns.every((r) => r.returnedAt) ||
-    order.state === "anulado" ||
-    order.state === "entregado" ||
+    order.state === "cancelled" ||
+    order.state === "delivered" ||
     order.returnStage === "recogido"
   )
     return null
   const withCase = order.cases.length > 0
-  const devolution = order.cases[0]?.kind === "devolucion"
+  const devolution = order.cases[0]?.kind === "return"
   const name = (line: { productName: string; variantName: string; quantity: number }) =>
     `${line.productName}${line.variantName === "Única" ? "" : ` · ${line.variantName}`}${line.quantity > 1 ? ` × ${line.quantity}` : ""}`
   const carries = order.lines.filter((line) => !line.gift)
@@ -135,7 +135,7 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
     )
   }
 
-  if (order.state === "anulado" || order.state === "entregado") return null
+  if (order.state === "cancelled" || order.state === "delivered") return null
 
   if (paidBefore(order))
     return (
@@ -150,10 +150,10 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
 
   if (!order.door || order.door.cents <= 0) return null
   // Con adelanto, antes de salir paga lo que adelanta con su link; en la puerta, el resto.
-  const advance = order.state === "por_pagar" ? order.advanceCents : 0
+  const advance = order.state === "to_pay" ? order.advanceCents : 0
   const door = order.door.cents
   const who = order.courierName ?? "Quien lo lleva"
-  const canNote = order.door.cash && store.permissions.includes("ventas.atender")
+  const canNote = order.door.cash && store.permissions.includes("sales.handle")
   const change = order.change
   return (
     <section

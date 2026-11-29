@@ -178,7 +178,7 @@ export function followText(
   label: string
   text: string
 } {
-  if (order.step === "anulado")
+  if (order.step === "cancelled")
     return {
       label: "Sigue solo",
       text: order.cancelReason ? `Anulado: ${order.cancelReason}` : "Anulado.",
@@ -186,17 +186,17 @@ export function followText(
   // Un entregado con su cambio o devolución dice cómo va: lo que espera a una persona es «Falta»;
   // el recojo y lo terminado siguen solos.
   const open = order.cases?.[0]
-  if (order.step === "entregado" && open) {
-    const what = open.kind === "cambio" ? "el cambio" : "la devolución"
-    if (open.state === "cerrado") return { label: "Sigue solo", text: `${what} terminó.` }
-    if (open.state === "rechazado") return { label: "Sigue solo", text: `${what} no se hizo.` }
+  if (order.step === "delivered" && open) {
+    const what = open.kind === "exchange" ? "el cambio" : "la devolución"
+    if (open.state === "closed") return { label: "Sigue solo", text: `${what} terminó.` }
+    if (open.state === "rejected") return { label: "Sigue solo", text: `${what} no se hizo.` }
     const next = kase?.id === open.id ? caseNextText(kase) : null
     return {
-      label: open.state === "aprobado" ? "Sigue solo" : "Falta",
+      label: open.state === "approved" ? "Sigue solo" : "Falta",
       text: next ?? `${open.stage}.`,
     }
   }
-  if (order.step === "entregado") {
+  if (order.step === "delivered") {
     const by = order.courierName ?? order.agency
     return { label: "Sigue solo", text: by ? `Entregado por ${by}.` : "Entregado." }
   }
@@ -230,9 +230,9 @@ export function caseNextText(
   const next = now?.next
   if (!now || !next) return null
   if (now.step === "vuelve") {
-    if (kase.way === "tienda")
+    if (kase.way === "store")
       return `${firstName(kase.customer.name)} lo trae a la tienda; al llegar, se anota con «Ya llegó».`
-    if (kase.way === "agencia")
+    if (kase.way === "agency")
       return `Vuelve por ${next.name} (${next.when.charAt(0).toLowerCase()}${next.when.slice(1)}); al llegar, se anota con «Ya llegó».`
     const when = next.when === "Su día" ? "su día" : `el ${next.when}`
     return `${next.name} lo recoge ${when}; al llegar, pasa a «Te toca» para revisarlo.`

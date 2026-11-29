@@ -15,10 +15,10 @@ import { useStoreContext } from "../stores"
 
 export type NoticeAsk =
   | { tipo: "confirmar"; paymentId: string; receivedCents?: number | null }
-  | { tipo: "no_coincide"; paymentId: string }
+  | { tipo: "mismatch"; paymentId: string }
   | { tipo: "pasar"; deliverOn: string; slot?: { start: number; end: number } | null }
   | {
-      tipo: "no_entregado"
+      tipo: "not_delivered"
       motive: MissedMotive
       deliverOn?: string
     }
@@ -26,7 +26,7 @@ export type NoticeAsk =
 export interface NoticePreview {
   text: string | null
   /** Lo que faltaría cobrar tras confirmar y cómo: Sofi con su link, por el mismo medio, o en el saldo. */
-  rest: { cents: number; via: "link" | "medio" | "al_recibir" | "saldo"; method: string } | null
+  rest: { cents: number; via: "link" | "medio" | "on_delivery" | "saldo"; method: string } | null
   /** Al confirmar, queda pagado (nada falta y nada espera a una persona). */
   paid: boolean
   /** Lo que seguiría esperando a una persona (otra captura). */

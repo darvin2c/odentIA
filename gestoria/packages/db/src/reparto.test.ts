@@ -82,7 +82,7 @@ const inStore = <T>(
 const anOrder = (
   storeId: string,
   number: number,
-  over: { state: "por_salir" | "en_camino" | "entregado"; courierId: string; deliverOn: string },
+  over: { state: "to_ship" | "on_the_way" | "delivered"; courierId: string; deliverOn: string },
 ) => ({
   storeId,
   number,
@@ -95,7 +95,7 @@ const anOrder = (
   deliveryListCents: 1000,
   deliveryCents: 1000,
   paymentName: "Efectivo",
-  paymentCollection: "al_recibir" as const,
+  paymentCollection: "on_delivery" as const,
   itemsAutoCents: 9000,
   subtotalCents: 9000,
   totalCents: 10000,
@@ -163,17 +163,17 @@ beforeAll(async () => {
   const orders = await db.ownerDb
     .insert(saleOrder)
     .values([
-      anOrder(calzados, 1, { state: "por_salir", courierId: ids.kevin, deliverOn: day(0) }),
-      anOrder(calzados, 2, { state: "por_salir", courierId: ids.kevin, deliverOn: day(2) }),
+      anOrder(calzados, 1, { state: "to_ship", courierId: ids.kevin, deliverOn: day(0) }),
+      anOrder(calzados, 2, { state: "to_ship", courierId: ids.kevin, deliverOn: day(2) }),
       // Entregado ayer: lo tocó ayer (lo entregado hoy, aunque fuera de ayer, sí lo ve).
       {
-        ...anOrder(calzados, 3, { state: "entregado", courierId: ids.kevin, deliverOn: day(-1) }),
+        ...anOrder(calzados, 3, { state: "delivered", courierId: ids.kevin, deliverOn: day(-1) }),
         updatedAt: new Date(Date.now() - 86_400_000),
       },
-      anOrder(calzados, 4, { state: "en_camino", courierId: ids.kevin, deliverOn: day(-1) }),
-      anOrder(calzados, 5, { state: "por_salir", courierId: ids.kevin, deliverOn: day(1) }),
-      anOrder(calzados, 6, { state: "por_salir", courierId: ids.jhon, deliverOn: day(0) }),
-      anOrder(hoja, 1, { state: "por_salir", courierId: ids.kevinHoja, deliverOn: day(0) }),
+      anOrder(calzados, 4, { state: "on_the_way", courierId: ids.kevin, deliverOn: day(-1) }),
+      anOrder(calzados, 5, { state: "to_ship", courierId: ids.kevin, deliverOn: day(1) }),
+      anOrder(calzados, 6, { state: "to_ship", courierId: ids.jhon, deliverOn: day(0) }),
+      anOrder(hoja, 1, { state: "to_ship", courierId: ids.kevinHoja, deliverOn: day(0) }),
     ])
     .returning({ id: saleOrder.id, number: saleOrder.number, storeId: saleOrder.storeId })
   const of = (storeId: string, n: number) =>
@@ -191,12 +191,12 @@ beforeAll(async () => {
     .insert(saleOrder)
     .values([
       {
-        ...anOrder(calzados, 7, { state: "entregado", courierId: ids.kevin, deliverOn: day(0) }),
+        ...anOrder(calzados, 7, { state: "delivered", courierId: ids.kevin, deliverOn: day(0) }),
         deliverOn: null,
         updatedAt: longAgo,
       },
       {
-        ...anOrder(calzados, 8, { state: "en_camino", courierId: ids.kevin, deliverOn: day(0) }),
+        ...anOrder(calzados, 8, { state: "on_the_way", courierId: ids.kevin, deliverOn: day(0) }),
         deliverOn: null,
       },
     ])
@@ -217,7 +217,7 @@ beforeAll(async () => {
     {
       storeId: calzados,
       variantId: variant!.id,
-      kind: "entrada",
+      kind: "entry",
       quantity: 10,
       unitCostCents: 4000,
       reason: "Compra 12",
@@ -226,7 +226,7 @@ beforeAll(async () => {
     {
       storeId: calzados,
       variantId: variant!.id,
-      kind: "venta",
+      kind: "sale",
       quantity: -1,
       reference: "Pedido 0001",
       actorUserId: rosa.userId,
@@ -234,7 +234,7 @@ beforeAll(async () => {
     {
       storeId: calzados,
       variantId: variant!.id,
-      kind: "venta",
+      kind: "sale",
       quantity: -1,
       reference: "Pedido 0006",
       actorUserId: rosa.userId,
@@ -263,8 +263,8 @@ beforeAll(async () => {
     storeId: calzados,
     name: "Efectivo",
     typeCode: "10",
-    collection: "al_recibir",
-    kind: "efectivo",
+    collection: "on_delivery",
+    kind: "cash",
   })
   await db.ownerDb
     .insert(customer)
@@ -305,19 +305,19 @@ describe("en su app, el repartidor ve solo lo suyo", () => {
     await asCourier(kevin, calzados, ids.kevin, async (tx) => {
       await tx
         .update(saleOrder)
-        .set({ state: "entregado", updatedAt: new Date() })
+        .set({ state: "delivered", updatedAt: new Date() })
         .where(eq(saleOrder.id, ids.ayerEnCamino))
       await tx.insert(orderEvent).values({
         storeId: calzados,
         orderId: ids.ayerEnCamino,
         actorUserId: kevin.userId,
-        action: "entregado",
+        action: "delivered",
       })
     })
     const seen = await asCourier(kevin, calzados, ids.kevin, (tx) =>
       tx.select({ id: saleOrder.id, state: saleOrder.state }).from(saleOrder),
     )
-    expect(seen.find((o) => o.id === ids.ayerEnCamino)?.state).toBe("entregado")
+    expect(seen.find((o) => o.id === ids.ayerEnCamino)?.state).toBe("delivered")
   })
 
   it("del kardex y del catálogo, solo lo de sus pedidos", async () => {
@@ -362,7 +362,7 @@ describe("en su app, el repartidor ve solo lo suyo", () => {
           storeId: calzados,
           orderId: ids.deJhon,
           actorUserId: kevin.userId,
-          action: "salio",
+          action: "shipped",
         }),
       ),
     ).rejects.toThrow()
@@ -398,7 +398,7 @@ describe("en su app, el repartidor ve solo lo suyo", () => {
     const moved = await asCourier(kevin, calzados, ids.kevin, (tx) =>
       tx
         .update(saleOrder)
-        .set({ state: "en_camino" })
+        .set({ state: "on_the_way" })
         .where(eq(saleOrder.id, ids.hoy))
         .returning({ id: saleOrder.id }),
     )
@@ -412,7 +412,7 @@ describe("en su app, el repartidor ve solo lo suyo", () => {
     const other = await asCourier(kevin, calzados, ids.kevin, (tx) =>
       tx
         .update(saleOrder)
-        .set({ state: "en_camino" })
+        .set({ state: "on_the_way" })
         .where(eq(saleOrder.id, ids.deJhon))
         .returning({ id: saleOrder.id }),
     )
@@ -420,8 +420,8 @@ describe("en su app, el repartidor ve solo lo suyo", () => {
     const cash = {
       storeId: calzados,
       orderId: ids.hoy,
-      kind: "al_recibir" as const,
-      status: "confirmado" as const,
+      kind: "on_delivery" as const,
+      status: "confirmed" as const,
       amountCents: 10000,
       methodName: "Efectivo",
       methodType: "10" as const,
@@ -448,7 +448,7 @@ describe("en su app, el repartidor ve solo lo suyo", () => {
         tx
           .update(orderPayment)
           .set({
-            status: "no_coincide",
+            status: "mismatch",
             note: "No llegó",
             reviewedBy: kevin.userId,
             reviewedAt: new Date(),

@@ -131,7 +131,7 @@ export function useDeliveryOptions() {
 
 /**
  * Los medios de la tienda para un pago o para devolver dinero, con el del pedido primero (por su id,
- * como el servidor): `comprobante`, `al_recibir`… los de esa forma (el del pedido aunque se haya
+ * como el servidor): `proof`, `on_delivery`… los de esa forma (el del pedido aunque se haya
  * apagado); `devolver`, los encendidos con que se devuelve a mano (no el link). El servidor los
  * vuelve a comprobar.
  */
@@ -636,7 +636,7 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
   const pending = target.balance.pendingCents
   const options = useDeliveryOptions()
   const methods = options.payments.filter(
-    (m) => m.collection === "al_recibir" && (m.isActive || m.name === target.paymentName),
+    (m) => m.collection === "on_delivery" && (m.isActive || m.name === target.paymentName),
   )
   const first = (methods.find((m) => m.name === target.paymentName) ?? methods[0])?.id ?? ""
   const action = useDeliveryAction(target.id, onClose)
@@ -891,14 +891,14 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
   const { store } = useStoreContext()
   const cur = store.currency
   const drawer = useInDrawer()
-  const canConfirm = store.permissions.includes("pagos.confirmar")
+  const canConfirm = store.permissions.includes("payments.confirm")
   const checkId = useId()
   const detail = useQuery({
     queryKey: ["pedido", store.id, target.id],
     queryFn: async () =>
       (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${target.id}`)).order,
   })
-  const waiting = (detail.data?.payments ?? []).filter((p) => p.status === "por_confirmar")
+  const waiting = (detail.data?.payments ?? []).filter((p) => p.status === "to_confirm")
   return (
     <div className="flex flex-col gap-3">
       {detail.isPending ? <p className="text-sm text-muted-foreground">Cargando el pago…</p> : null}
@@ -1031,7 +1031,7 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
   const preview = useNoticePreview(
     { pedido: target.id },
     {
-      tipo: "no_entregado",
+      tipo: "not_delivered",
       motive: values.motive,
       ...(back ? {} : { deliverOn: values.day }),
     },
@@ -1294,7 +1294,7 @@ function MoveForm({
         })}`,
       ),
     placeholderData: keepPreviousData,
-    enabled: store.permissions.includes("entregas"),
+    enabled: store.permissions.includes("deliveries"),
   })
   // Quién lo llevaría: el elegido, por su repartidor de la tienda (el del equipo, por su cuenta).
   const chosen = values.courier.choice

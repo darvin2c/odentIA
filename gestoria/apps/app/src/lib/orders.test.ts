@@ -28,8 +28,8 @@ const balance = (over: Partial<Balance>): Balance => ({
 describe("el estado con su saldo", () => {
   it("Diana pagó S/ 80 de S/ 117: sale, pero falta cobrar (nunca «Pagado»)", () => {
     const name = stateName({
-      state: "por_salir",
-      paymentCollection: "comprobante",
+      state: "to_ship",
+      paymentCollection: "proof",
       balance: balance({ confirmedCents: 8000, dueCents: 3700 }),
     })
     expect(name).toBe("Por salir · falta cobrar")
@@ -37,26 +37,26 @@ describe("el estado con su saldo", () => {
 
   it("«Pagado» solo sin nada que cobrar y con todo confirmado", () => {
     const paid = balance({ confirmedCents: 11700, dueCents: 0, paid: true })
-    expect(stateName({ state: "por_salir", paymentCollection: "comprobante", balance: paid })).toBe(
+    expect(stateName({ state: "to_ship", paymentCollection: "proof", balance: paid })).toBe(
       "Pagado · por salir",
     )
     const waiting = balance({ confirmedCents: 8000, pendingCents: 3700, dueCents: 0 })
-    expect(
-      stateName({ state: "por_salir", paymentCollection: "comprobante", balance: waiting }),
-    ).toBe("Por salir · pago por confirmar")
+    expect(stateName({ state: "to_ship", paymentCollection: "proof", balance: waiting })).toBe(
+      "Por salir · pago por confirmar",
+    )
   })
 
   it("al recibir, sin pagos: se cobra en la puerta", () => {
     expect(
-      stateName({ state: "por_salir", paymentCollection: "al_recibir", balance: balance({}) }),
+      stateName({ state: "to_ship", paymentCollection: "on_delivery", balance: balance({}) }),
     ).toBe("Por salir · cobra al recibir")
   })
 
   it("entregado con algo por cobrar lo dice", () => {
     expect(
       stateName({
-        state: "entregado",
-        paymentCollection: "al_recibir",
+        state: "delivered",
+        paymentCollection: "on_delivery",
         balance: balance({ confirmedCents: 10000, dueCents: 1700 }),
       }),
     ).toBe("Entregado · falta cobrar")
@@ -90,10 +90,10 @@ describe("volvió sin entregar (tablero 6)", () => {
   })
 
   it("el 0142 no contestó y vuelve a salir: se dice el motivo hasta que sale otra vez", () => {
-    const back = [event("salio"), event("no_entregado", { motivo: "No contestó" })]
-    expect(missedReason({ state: "por_salir", events: back })).toBe("No contestó")
-    expect(missedReason({ state: "en_camino", events: [...back, event("salio")] })).toBeNull()
-    expect(missedReason({ state: "por_salir", events: [event("salio")] })).toBeNull()
+    const back = [event("shipped"), event("not_delivered", { motivo: "No contestó" })]
+    expect(missedReason({ state: "to_ship", events: back })).toBe("No contestó")
+    expect(missedReason({ state: "on_the_way", events: [...back, event("shipped")] })).toBeNull()
+    expect(missedReason({ state: "to_ship", events: [event("shipped")] })).toBeNull()
   })
 
   it("«Mañana» es el día siguiente en el calendario, también a fin de mes", () => {
@@ -108,16 +108,16 @@ describe("los cambios y devoluciones (tablero 17)", () => {
     const owed = balance({ dueCents: 0, overCents: 12900, paid: true })
     expect(
       stateName({
-        state: "por_salir",
-        paymentCollection: "comprobante",
+        state: "to_ship",
+        paymentCollection: "proof",
         balance: owed,
         totalCents: -12900,
       }),
     ).toBe("Por salir · falta devolver")
     expect(
       stateName({
-        state: "entregado",
-        paymentCollection: "comprobante",
+        state: "delivered",
+        paymentCollection: "proof",
         balance: owed,
         totalCents: -12900,
       }),
@@ -125,16 +125,16 @@ describe("los cambios y devoluciones (tablero 17)", () => {
     const done = balance({ dueCents: 0, overCents: 0, refundedCents: 12900, paid: true })
     expect(
       stateName({
-        state: "entregado",
-        paymentCollection: "comprobante",
+        state: "delivered",
+        paymentCollection: "proof",
         balance: done,
         totalCents: -12900,
       }),
     ).toBe("Entregado")
     expect(
       stateName({
-        state: "por_salir",
-        paymentCollection: "comprobante",
+        state: "to_ship",
+        paymentCollection: "proof",
         balance: done,
         totalCents: -12900,
       }),

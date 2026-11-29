@@ -9,16 +9,16 @@ CREATE TABLE "store_on_delivery_policy" (
 	"store_id" uuid PRIMARY KEY NOT NULL,
 	"enabled" boolean DEFAULT true NOT NULL,
 	"max_cents" integer,
-	"advance" text DEFAULT 'nada' NOT NULL,
+	"advance" text DEFAULT 'none' NOT NULL,
 	"only_returning" boolean DEFAULT false NOT NULL,
 	"updated_by" text NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "store_on_delivery_policy_check" CHECK (("store_on_delivery_policy"."max_cents" is null or "store_on_delivery_policy"."max_cents" > 0) and advance IN ('nada','envio','mitad'))
+	CONSTRAINT "store_on_delivery_policy_check" CHECK (("store_on_delivery_policy"."max_cents" is null or "store_on_delivery_policy"."max_cents" > 0) and advance IN ('none','shipping','half'))
 );
 --> statement-breakpoint
 ALTER TABLE "order_event" DROP CONSTRAINT "order_event_action_check";--> statement-breakpoint
 ALTER TABLE "sale_order" ADD COLUMN "pays_with_cents" integer;--> statement-breakpoint
 ALTER TABLE "sale_order" ADD COLUMN "advance_cents" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "store_on_delivery_policy" ADD CONSTRAINT "store_on_delivery_policy_store_id_fkey" FOREIGN KEY ("store_id") REFERENCES "public"."store"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "order_event" ADD CONSTRAINT "order_event_action_check" CHECK (action IN ('creado','link','comprobante','pago_confirmado','pago_no_coincide','pago_link','salio','entregado','anulado','aviso','cambiado','no_entregado','reprogramado','pago_deshecho','repartidor','envio','cambio','dinero_devuelto','preparando','empacado','empaque_deshecho','cobro_resto','vuelta','paga_con','en_tienda','cobro_antes','pago_corregido'));--> statement-breakpoint
-ALTER TABLE "sale_order" ADD CONSTRAINT "sale_order_on_delivery_check" CHECK (("sale_order"."pays_with_cents" is null or "sale_order"."pays_with_cents" > 0) and "sale_order"."advance_cents" >= 0 and ("sale_order"."advance_cents" = 0 or "sale_order"."payment_collection" = 'al_recibir'));
+ALTER TABLE "order_event" ADD CONSTRAINT "order_event_action_check" CHECK (action IN ('created','link','proof','payment_confirmed','payment_mismatch','payment_link','shipped','delivered','cancelled','notice','changed','not_delivered','rescheduled','payment_undone','courier','shipping','exchange','money_refunded','preparing','packed','packing_undone','balance_request','return_case','pays_with','back_at_store','payment_reminder','payment_corrected'));--> statement-breakpoint
+ALTER TABLE "sale_order" ADD CONSTRAINT "sale_order_on_delivery_check" CHECK (("sale_order"."pays_with_cents" is null or "sale_order"."pays_with_cents" > 0) and "sale_order"."advance_cents" >= 0 and ("sale_order"."advance_cents" = 0 or "sale_order"."payment_collection" = 'on_delivery'));

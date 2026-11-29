@@ -148,12 +148,12 @@ export function checkReply(text: string, known: KnownFacts): string[] {
     problems.push(
       `Estos importes no salieron de tus herramientas ni de la tienda: ${unknown
         .map((a) => a / 10 ** fractionDigits(known.currency))
-        .join(", ")}. Usa solo los que te dieron (cotizar si negocias).`,
+        .join(", ")}. Usa solo los que te dieron (quote si negocias).`,
     )
   const percents = [...new Set(percentsIn(text))].filter((p) => !known.percents.has(p))
   if (percents.length > 0)
     problems.push(
-      `Estos porcentajes no son de una promoción de la tienda: ${percents.join(", ")} %. Habla en importes que salgan de cotizar.`,
+      `Estos porcentajes no son de una promoción de la tienda: ${percents.join(", ")} %. Habla en importes que salgan de quote.`,
     )
   if (!known.paid && claimsPaid(text))
     problems.push(

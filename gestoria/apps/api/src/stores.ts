@@ -266,7 +266,7 @@ export async function openStoreIn(
   await tx.insert(storeEvent).values({
     storeId: input.id,
     actorUserId: input.actorUserId,
-    action: "tienda.creada",
+    action: "store.created",
     ...(input.actorUserId ? {} : { subject: input.ownerId }),
     detail: input.detail,
   })
@@ -342,7 +342,7 @@ export async function inStore<T>(
 }
 
 export async function storeSummary(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx, role) => {
+  return inStore(appDb, person, storeId, "store.view", async (tx, role) => {
     const [row] = await tx
       .select({
         id: store.id,
@@ -369,7 +369,7 @@ export async function setStoreTimeZone(
   storeId: string,
   input: z.infer<typeof timeZoneInput>,
 ) {
-  await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  await inStore(appDb, person, storeId, "settings", async (tx) => {
     const [before] = await tx
       .select({ timeZone: store.timeZone })
       .from(store)
@@ -379,7 +379,7 @@ export async function setStoreTimeZone(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.tienda",
+      action: "settings.store",
       subject: "Hora de la tienda",
       detail: { antes: before.timeZone, ahora: input.timeZone },
     })
@@ -388,7 +388,7 @@ export async function setStoreTimeZone(
 }
 
 export async function storeTeam(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "equipo.ver", async (tx, seat) => {
+  return inStore(appDb, person, storeId, "team.view", async (tx, seat) => {
     const members = await tx
       .select({
         userId: storeMember.userId,
@@ -425,7 +425,7 @@ export async function storeTeam(appDb: Db, person: Person, storeId: string) {
       .orderBy(desc(storeInvitation.createdAt))
     const now = Date.now()
     // El celular del invitado es para escribirle: solo lo ve quien invita (soporte y Ventas, no).
-    const contact = can(seat, "equipo.gestionar")
+    const contact = can(seat, "team.manage")
     return {
       members,
       invitations: invitations.map((i) => ({
@@ -446,7 +446,7 @@ export async function answerSupport(
   accessId: string,
   accept: boolean,
 ) {
-  return inStore(appDb, person, storeId, "equipo.gestionar", (tx) =>
+  return inStore(appDb, person, storeId, "team.manage", (tx) =>
     answerSupportIn(tx, storeId, person.userId, accessId, accept),
   )
 }
@@ -476,7 +476,7 @@ export async function leaveSupport(appDb: Db, person: Person, storeId: string) {
 
 /** El Dueño o un Administrador saca a soporte antes de que venza. */
 export async function endSupport(appDb: Db, person: Person, storeId: string, accessId: string) {
-  return inStore(appDb, person, storeId, "equipo.gestionar", (tx) =>
+  return inStore(appDb, person, storeId, "team.manage", (tx) =>
     endSupportIn(tx, storeId, person.userId, accessId),
   )
 }
@@ -493,7 +493,7 @@ export async function inviteToStore(
   input: z.infer<typeof invitationInput>,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "equipo.gestionar", async (tx, role) => {
+  return inStore(appDb, person, storeId, "team.manage", async (tx, role) => {
     if (!canAssign(role, input.role))
       throw new StoreError(403, "FORBIDDEN", "Solo el dueño puede invitar a otro dueño", {
         role: "Solo el dueño puede invitar a otro dueño",
@@ -546,7 +546,7 @@ export async function inviteToStore(
       await tx.insert(storeEvent).values({
         storeId,
         actorUserId: person.userId,
-        action: "invitacion.anulada",
+        action: "invitation.canceled",
         subject: replaced.email,
         detail: { por: "corregir" },
       })
@@ -600,7 +600,7 @@ export async function inviteToStore(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "invitacion.creada",
+      action: "invitation.created",
       subject: input.email,
       detail: {
         role: input.role,
@@ -629,7 +629,7 @@ export async function noteInvitationShared(
   invitationId: string,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "equipo.gestionar", async (tx, role) => {
+  return inStore(appDb, person, storeId, "team.manage", async (tx, role) => {
     if (!z.uuid().safeParse(invitationId).success)
       throw new StoreError(404, "NOT_FOUND", "Esa invitación ya no está")
     const [row] = await tx
@@ -654,7 +654,7 @@ export async function noteInvitationShared(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "invitacion.enviada",
+      action: "invitation.sent",
       subject: row.email,
       detail: { por: "whatsapp" },
     })
@@ -669,7 +669,7 @@ export async function revokeInvitation(
   invitationId: string,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "equipo.gestionar", async (tx, role) => {
+  return inStore(appDb, person, storeId, "team.manage", async (tx, role) => {
     if (!z.uuid().safeParse(invitationId).success)
       throw new StoreError(404, "NOT_FOUND", "Esa invitación ya no está")
     const [row] = await tx
@@ -693,7 +693,7 @@ export async function revokeInvitation(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "invitacion.anulada",
+      action: "invitation.canceled",
       subject: row.email,
     })
   })
@@ -772,7 +772,7 @@ export async function acceptInvitation(
     await tx.insert(storeEvent).values({
       storeId: invitation.storeId,
       actorUserId: person.userId,
-      action: "invitacion.aceptada",
+      action: "invitation.accepted",
       subject: person.email,
       detail: { role: member?.role ?? invitation.role },
     })
@@ -814,7 +814,7 @@ export async function changeRole(
   userId: string,
   role: StoreRole,
 ) {
-  return inStore(appDb, person, storeId, "equipo.gestionar", async (tx, actor) => {
+  return inStore(appDb, person, storeId, "team.manage", async (tx, actor) => {
     const target = await targetMember(tx, storeId, userId)
     if (!canAssign(actor, target.role) || !canAssign(actor, role))
       throw new StoreError(403, "FORBIDDEN", "Solo el dueño puede dar o quitar el rol de dueño")
@@ -833,7 +833,7 @@ export async function changeRole(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "equipo.rol",
+      action: "team.role",
       subject: userId,
       detail: { from: target.role, to: role },
     })
@@ -868,7 +868,7 @@ export async function removeMemberIn(
   await tx.insert(storeEvent).values({
     storeId,
     actorUserId,
-    action: "equipo.quitado",
+    action: "team.removed",
     subject: userId,
     detail: { role: target.role, ...detail },
   })
@@ -877,7 +877,7 @@ export async function removeMemberIn(
 }
 
 export async function removeMember(appDb: Db, person: Person, storeId: string, userId: string) {
-  return inStore(appDb, person, storeId, "equipo.gestionar", async (tx, actor) => {
+  return inStore(appDb, person, storeId, "team.manage", async (tx, actor) => {
     const target = await targetMember(tx, storeId, userId)
     if (!canAssign(actor, target.role))
       throw new StoreError(403, "FORBIDDEN", "Solo el dueño puede quitar a otro dueño")

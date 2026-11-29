@@ -562,6 +562,18 @@ const CUSTOMER_VALUES: Partial<Record<keyof typeof CUSTOMER_QUERY, UrlKind>> = {
   sort: "sort",
 }
 
+/** Las campañas de Argos con el nombre de antes, en español: valen un despliegue más en la ruta. */
+const LEGACY_ACTIONS: Record<string, string> = {
+  carrito: "cart",
+  combina: "pairs_with",
+  recompra: "repurchase",
+  cumpleanos: "birthday",
+  recuperar: "win_back",
+  despertar: "wake_up",
+  nuevo: "new",
+  liquidacion: "clearance",
+}
+
 async function bodyOf<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
   let raw: unknown
   try {
@@ -1011,7 +1023,7 @@ export function createApp(deps: AppDeps) {
         503,
       )
     const input = await bodyOf(c, subscribeInput)
-    return c.json(await saveDevice(deps.appDb, deps.ownerDb, c.get("person"), input, "reparto"))
+    return c.json(await saveDevice(deps.appDb, deps.ownerDb, c.get("person"), input, "courier"))
   })
   app.post("/api/courier/push/device/status", async (c) => {
     const input = await bodyOf(c, deviceInput)
@@ -1112,7 +1124,7 @@ export function createApp(deps: AppDeps) {
   // «Dejar en la agencia»: el N.º de envío y la foto del comprobante.
   app.post("/api/courier/stores/:storeId/orders/:orderId/agency", async (c) => {
     const { storeId, orderId } = c.req.param()
-    const { data, photo } = await courierForm(c, "comprobante")
+    const { data, photo } = await courierForm(c, "proof")
     const input = courierAgencyInput.parse(data)
     if (!photo) throw new StoreError(400, "PHOTO_MISSING", "Toma la foto del comprobante")
     return c.json(
@@ -1419,7 +1431,7 @@ export function createApp(deps: AppDeps) {
   )
   app.get("/api/stores/:id/catalog/sample-sheet", async (c) => {
     // Se pide desde la tienda, como todo lo de /api; la hoja no lleva datos de nadie.
-    await inStore(deps.appDb, c.get("person"), c.req.param("id"), "catalogo.ver", async () => {})
+    await inStore(deps.appDb, c.get("person"), c.req.param("id"), "catalog.view", async () => {})
     return c.body(exampleSheet(), 200, {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": 'attachment; filename="catalogo-ejemplo.csv"',
@@ -1813,7 +1825,7 @@ export function createApp(deps: AppDeps) {
     // Si quedó algo por cobrar, Sofi se lo cobra ya (su link o el mismo medio), fuera de la
     // transacción de la persona: una vez por confirmación. Si falla, la vuelta lo intenta.
     const asked = order.events.some(
-      (e) => e.action === "pago_confirmado" && e.detail.pago === paymentId && e.detail.cobrarResto,
+      (e) => e.action === "payment_confirmed" && e.detail.pago === paymentId && e.detail.cobrarResto,
     )
     if (!asked) return c.json({ order })
     try {
@@ -2011,7 +2023,7 @@ export function createApp(deps: AppDeps) {
   // sus primeros bytes como las capturas.
   app.post("/api/stores/:id/returns/:caseId/photos", async (c) => {
     const { id, caseId } = c.req.param()
-    const kind = c.req.query("tipo") === "recojo" ? "recojo" : "falla"
+    const kind = c.req.query("tipo") === "recojo" ? "pickup" : "fault"
     const bytes = new Uint8Array(await c.req.arrayBuffer())
     const type = imageType(bytes)
     if (!type)
@@ -2136,13 +2148,13 @@ export function createApp(deps: AppDeps) {
 
   // Las clientas (entrega 4): la lista, la ficha, «¿Es la misma clienta?», unir y separar.
   // Con los filtros de «Lo que Argos calcula» (`?segment=…&measure=…`), que se guardan en un grupo
-  // con sus claves de antes (`grupo`, `medida`…); «buscar» sigue valiendo como «q».
+  // con las mismas claves; las de antes (`grupo`, `medida`…) y «buscar» (como «q») siguen valiendo.
   app.get("/api/stores/:id/customers", async (c) => {
     const filters = listFilters.parse({
       ...Object.fromEntries(
-        Object.entries(CUSTOMER_QUERY).map(([name, saved]) => {
+        Object.entries(CUSTOMER_QUERY).map(([name, before]) => {
           const kind = CUSTOMER_VALUES[name as keyof typeof CUSTOMER_QUERY]
-          return [saved, kind ? namedValueOf(c, kind, saved) : queryOf(c, name, saved)]
+          return [name, kind ? namedValueOf(c, kind, before) : queryOf(c, name, before)]
         }),
       ),
       q: queryOf(c, "q", "buscar"),
@@ -2303,13 +2315,13 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/sofi/learned/fit", async (c) => {
     const input = await bodyOf(c, fitInput)
     return c.json(
-      await decideFit(deps.appDb, c.get("person"), c.req.param("id"), input, "aprobada"),
+      await decideFit(deps.appDb, c.get("person"), c.req.param("id"), input, "approved"),
       201,
     )
   })
   app.post("/api/stores/:id/sofi/learned/fit/discard", async (c) => {
     const input = await bodyOf(c, fitInput)
-    await decideFit(deps.appDb, c.get("person"), c.req.param("id"), input, "descartada")
+    await decideFit(deps.appDb, c.get("person"), c.req.param("id"), input, "discarded")
     return c.body(null, 204)
   })
   app.delete("/api/stores/:id/sofi/knowledge/fit/:noteId", async (c) => {
@@ -2379,7 +2391,7 @@ export function createApp(deps: AppDeps) {
     } else input = await bodyOf(c, customerMessageInput)
     const { id, conversationId } = c.req.param()
     // Primero el permiso: quien no prueba a Sofi (Configuración) no gasta el cupo de la tienda.
-    await inStore(deps.appDb, c.get("person"), id, "configuracion", async () => {})
+    await inStore(deps.appDb, c.get("person"), id, "settings", async () => {})
     const now = Date.now()
     const seen = testsBy.get(id)
     if (!seen || now - seen.since > TEST_WINDOW_MS) testsBy.set(id, { since: now, count: 1 })
@@ -2452,7 +2464,7 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/argos", async (c) =>
     c.json(await argosView(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  // Lo que decide una persona de las campañas de Argos (`argos.decidir`, `argos-view.ts`).
+  // Lo que decide una persona de las campañas de Argos (`argos.decide`, `argos-view.ts`).
   app.patch("/api/stores/:id/argos/rules", async (c) => {
     const input = await bodyOf(c, argosRulesInput)
     return c.json(await updateArgosRules(deps.appDb, c.get("person"), c.req.param("id"), input))
@@ -2460,7 +2472,15 @@ export function createApp(deps: AppDeps) {
   app.patch("/api/stores/:id/argos/campaigns/:action", async (c) => {
     const input = await bodyOf(c, campaignModeInput)
     const { id, action } = c.req.param()
-    return c.json(await setCampaignMode(deps.appDb, c.get("person"), id, action, input))
+    return c.json(
+      await setCampaignMode(
+        deps.appDb,
+        c.get("person"),
+        id,
+        LEGACY_ACTIONS[action] ?? action,
+        input,
+      ),
+    )
   })
   app.post("/api/stores/:id/argos/briefs/:briefId/approve", async (c) => {
     const { id, briefId } = c.req.param()
@@ -2507,7 +2527,7 @@ export function createApp(deps: AppDeps) {
 
   // La Ayuda (ADR 0227): el panel común de todas las apps pide aquí la pantalla, le pregunta a
   // Ariadna con la guía de gestorIA, dice si le sirvió y escribe a soporte. «Tus casos con
-  // soporte» es de quien puede escribirle (`ayuda.pedir`).
+  // soporte» es de quien puede escribirle (`help.request`).
   app.get("/api/stores/:id/help/screen", async (c) =>
     c.json({
       data: await helpScreen(

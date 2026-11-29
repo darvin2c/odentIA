@@ -65,14 +65,14 @@ export function bankOf(code: string | null) {
 
 /** Cada forma con su tipo de 4461 y su manera de confirmarse (lo mismo exige la base). */
 export const KIND_RULES: Record<
-  Exclude<PaymentKind, "otro" | "link">,
+  Exclude<PaymentKind, "other" | "link">,
   { typeCode: PaymentTypeCode; collection: PaymentCollection; name: string }
 > = {
-  yape: { typeCode: "68", collection: "comprobante", name: "Yape" },
-  plin: { typeCode: "68", collection: "comprobante", name: "Plin" },
-  transferencia: { typeCode: "30", collection: "comprobante", name: "Transferencia" },
-  efectivo: { typeCode: "10", collection: "al_recibir", name: "Efectivo al recibir" },
-  pos: { typeCode: "48", collection: "al_recibir", name: "Tarjeta con tu POS" },
+  yape: { typeCode: "68", collection: "proof", name: "Yape" },
+  plin: { typeCode: "68", collection: "proof", name: "Plin" },
+  transfer: { typeCode: "30", collection: "proof", name: "Transferencia" },
+  cash: { typeCode: "10", collection: "on_delivery", name: "Efectivo al recibir" },
+  pos: { typeCode: "48", collection: "on_delivery", name: "Tarjeta con tu POS" },
 }
 
 /** «+51987654321» → «987 654 321». Otro país, tal cual. */
@@ -100,7 +100,7 @@ const walletInput = (kind: "yape" | "plin") =>
 
 const transferInput = z
   .object({
-    kind: z.literal("transferencia"),
+    kind: z.literal("transfer"),
     bankCode: z.enum(BANK_CODES, "Elige tu banco de la lista"),
     accountNumber: z
       .string("Escribe el número de cuenta")
@@ -134,20 +134,20 @@ const transferInput = z
       })
   })
 
-const atDeliveryInput = (kind: "efectivo" | "pos") =>
+const atDeliveryInput = (kind: "cash" | "pos") =>
   z.object({ kind: z.literal(kind), details: note, isActive })
 
 /** «Otro» (y el link): como antes, un nombre, su tipo, cómo se confirma y lo que envía Sofi. */
 const otherInput = z
   .object({
-    kind: z.enum(["otro", "link"]),
+    kind: z.enum(["other", "link"]),
     name: z.string().trim().min(1, "Escribe cómo lo dirá Sofi").max(80, "Máximo 80 caracteres"),
     typeCode: z.enum(PAYMENT_TYPE_CODES),
     collection: z.enum(PAYMENT_COLLECTIONS),
     details: z.string().trim().max(500, "Máximo 500 caracteres").default(""),
     isActive,
   })
-  .refine((m) => m.typeCode !== "10" || m.collection === "al_recibir", {
+  .refine((m) => m.typeCode !== "10" || m.collection === "on_delivery", {
     message: "El efectivo se cobra al recibir",
     path: ["collection"],
   })
@@ -160,7 +160,7 @@ const anyInput = z.discriminatedUnion("kind", [
   walletInput("yape"),
   walletInput("plin"),
   transferInput,
-  atDeliveryInput("efectivo"),
+  atDeliveryInput("cash"),
   atDeliveryInput("pos"),
   otherInput,
 ])
@@ -183,7 +183,7 @@ export interface PaymentValues {
 export function detailsOf(values: Omit<PaymentValues, "details" | "name">): string {
   if ((values.kind === "yape" || values.kind === "plin") && values.phone && values.holder)
     return `${KIND_RULES[values.kind].name} al ${phoneText(values.phone)} a nombre de ${values.holder}`
-  if (values.kind === "transferencia" && values.bankCode && values.accountNumber && values.holder)
+  if (values.kind === "transfer" && values.bankCode && values.accountNumber && values.holder)
     return [
       bankOf(values.bankCode)?.short ?? values.bankCode,
       `cuenta ${values.accountNumber}`,
@@ -205,7 +205,7 @@ export const paymentInput = z
     typeof raw === "object" && raw !== null && !("kind" in raw)
       ? {
           ...raw,
-          kind: (raw as { collection?: unknown }).collection === "link" ? "link" : "otro",
+          kind: (raw as { collection?: unknown }).collection === "link" ? "link" : "other",
         }
       : raw,
   )
@@ -218,18 +218,18 @@ export const paymentInput = z
         const values = { ...empty, ...KIND_RULES[input.kind], ...input }
         return { ...values, details: detailsOf(values) }
       }
-      case "transferencia": {
+      case "transfer": {
         const bank = bankOf(input.bankCode)
         const values = {
           ...empty,
-          ...KIND_RULES.transferencia,
+          ...KIND_RULES.transfer,
           ...input,
           name: `Transferencia ${bank?.short ?? ""}`.trim(),
           cci: input.cci || null,
         }
         return { ...values, details: detailsOf(values) }
       }
-      case "efectivo":
+      case "cash":
       case "pos":
         return { ...empty, ...KIND_RULES[input.kind], ...input }
       default:
@@ -295,7 +295,7 @@ export async function createPayment(
   storeId: string,
   input: PaymentValues,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [methods] = await tx
       .select({ n: count() })
       .from(storePaymentMethod)
@@ -313,7 +313,7 @@ export async function createPayment(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: input.name,
       detail: { creado: row!.id },
     })
@@ -329,7 +329,7 @@ export async function updatePayment(
   patch: z.infer<typeof paymentPatch>,
 ) {
   methodId(id)
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .update(storePaymentMethod)
       .set({ ...patch, updatedAt: new Date() })
@@ -351,7 +351,7 @@ export async function updatePayment(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: row.name,
       detail: { cambiado: id, ...said },
     })
@@ -361,7 +361,7 @@ export async function updatePayment(
 
 export async function deletePayment(appDb: Db, person: Person, storeId: string, id: string) {
   methodId(id)
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .delete(storePaymentMethod)
       .where(and(eq(storePaymentMethod.id, id), eq(storePaymentMethod.storeId, storeId)))
@@ -370,7 +370,7 @@ export async function deletePayment(appDb: Db, person: Person, storeId: string, 
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: row.name,
       detail: { borrado: id },
     })
@@ -411,7 +411,7 @@ export async function putPaymentQr(
   const key = paymentQrKey(storeId, id, crypto.randomUUID())
   let uploaded = false
   try {
-    return await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+    return await inStore(appDb, person, storeId, "settings", async (tx) => {
       const method = await walletIn(tx, storeId, id)
       // Recién aquí, con el permiso mirado. El de antes lo anota la base para borrarlo.
       await storage.put(key, bytes, contentType)
@@ -448,7 +448,7 @@ async function saveQrIn(
   await tx.insert(storeEvent).values({
     storeId,
     actorUserId: person.userId,
-    action: "configuracion.pago",
+    action: "settings.payment",
     subject: name,
     detail: { qr: "cambiado", metodo: id },
   })
@@ -457,7 +457,7 @@ async function saveQrIn(
 
 export async function removePaymentQr(appDb: Db, person: Person, storeId: string, id: string) {
   methodId(id)
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const method = await walletIn(tx, storeId, id)
     const removed = await tx
       .delete(storePaymentQr)
@@ -467,7 +467,7 @@ export async function removePaymentQr(appDb: Db, person: Person, storeId: string
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: method.name,
       detail: { qr: "quitado", metodo: id },
     })
@@ -483,7 +483,7 @@ export async function paymentQrContent(
   id: string,
 ) {
   methodId(id)
-  const row = await inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
+  const row = await inStore(appDb, person, storeId, "store.view", async (tx) => {
     const [found] = await tx
       .select({
         contentType: storePaymentQr.contentType,

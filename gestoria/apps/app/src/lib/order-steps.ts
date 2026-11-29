@@ -4,15 +4,15 @@
  * Despachos, Inicio, la ficha de la clienta y la prueba de Sofi. La pantalla no lo calcula.
  */
 export type OrderStep =
-  | "por_pagar"
-  | "por_confirmar"
+  | "to_pay"
+  | "to_confirm"
   | "pagado"
   | "preparando"
-  | "por_salir"
-  | "en_camino"
-  | "entregado"
-  | "anulado"
-  | "no_entregado"
+  | "to_ship"
+  | "on_the_way"
+  | "delivered"
+  | "cancelled"
+  | "not_delivered"
   /** Del cambio o la devolución con la política: el viaje que recoge y lo que ya volvió. */
   | "por_recoger"
   | "recogido"
@@ -21,17 +21,17 @@ export type OrderStep =
   | "en_tienda"
 
 /** Un paso del camino (sin las salidas): lo que dibujan los pasos a lo ancho. */
-export type PathStep = Exclude<OrderStep, "anulado" | "no_entregado">
+export type PathStep = Exclude<OrderStep, "cancelled" | "not_delivered">
 
 /** El camino normal, en orden. Las salidas («No se entregó», «Anulado») van aparte. */
 export const PATH: PathStep[] = [
-  "por_pagar",
-  "por_confirmar",
+  "to_pay",
+  "to_confirm",
   "pagado",
   "preparando",
-  "por_salir",
-  "en_camino",
-  "entregado",
+  "to_ship",
+  "on_the_way",
+  "delivered",
 ]
 
 export const STEP: Record<
@@ -42,15 +42,15 @@ export const STEP: Record<
     tone: "warning" | "soft" | "success" | "secondary" | "outline" | "destructive"
   }
 > = {
-  por_pagar: { label: "Por pagar", short: "Por pagar", tone: "secondary" },
-  por_confirmar: { label: "Pago por confirmar", short: "Por confirmar", tone: "warning" },
+  to_pay: { label: "Por pagar", short: "Por pagar", tone: "secondary" },
+  to_confirm: { label: "Pago por confirmar", short: "Por confirmar", tone: "warning" },
   pagado: { label: "Pagado", short: "Pagado", tone: "success" },
   preparando: { label: "Preparando", short: "Preparando", tone: "soft" },
-  por_salir: { label: "Por salir", short: "Por salir", tone: "soft" },
-  en_camino: { label: "En camino", short: "En camino", tone: "soft" },
-  entregado: { label: "Entregado", short: "Entregado", tone: "success" },
-  anulado: { label: "Anulado", short: "Anulado", tone: "outline" },
-  no_entregado: { label: "No se entregó", short: "No se entregó", tone: "warning" },
+  to_ship: { label: "Por salir", short: "Por salir", tone: "soft" },
+  on_the_way: { label: "En camino", short: "En camino", tone: "soft" },
+  delivered: { label: "Entregado", short: "Entregado", tone: "success" },
+  cancelled: { label: "Anulado", short: "Anulado", tone: "outline" },
+  not_delivered: { label: "No se entregó", short: "No se entregó", tone: "warning" },
   por_recoger: { label: "Por recoger", short: "Por recoger", tone: "soft" },
   recogido: { label: "Recogido", short: "Recogido", tone: "success" },
   vuelve: { label: "Vuelve a la tienda", short: "Vuelve", tone: "destructive" },

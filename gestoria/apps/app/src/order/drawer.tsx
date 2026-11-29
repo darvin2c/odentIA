@@ -292,7 +292,7 @@ export function OrderDrawerHost() {
 /** Sale hoy (o ya debía salir) y todavía no salió: lo de hoy de su repartidor. */
 function leavesToday(order: OrderDetail, today: string): boolean {
   if (!NOT_SHIPPED.includes(order.state)) return false
-  return order.deliverOn === null ? order.state === "por_salir" : order.deliverOn <= today
+  return order.deliverOn === null ? order.state === "to_ship" : order.deliverOn <= today
 }
 
 /* ------------------------------------------------------------------ las correcciones */
@@ -313,21 +313,21 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
     if (when) out.push({ action, label })
   }
   const notShipped = NOT_SHIPPED.includes(order.state)
-  const going = order.state === "por_salir" || order.state === "en_camino"
+  const going = order.state === "to_ship" || order.state === "on_the_way"
   const pickup = order.deliveryType === "OnSitePickup"
   const parcel = order.deliveryType === "ParcelService"
-  const deliveries = can("entregas")
+  const deliveries = can("deliveries")
   const exchange = order.exchangeOf !== null
-  add("cambiar", "Cambiar el pedido", notShipped && !exchange && can("ventas.atender"))
+  add("cambiar", "Cambiar el pedido", notShipped && !exchange && can("sales.handle"))
   // Entregado no se corrige: se pide un cambio o una devolución, con la política de la tienda.
   add(
     "pedir_vuelta",
     "Pedir un cambio o devolución",
-    order.state === "entregado" &&
+    order.state === "delivered" &&
       !exchange &&
       !order.test &&
       order.returnable.length > 0 &&
-      can("ventas.atender"),
+      can("sales.handle"),
   )
   add("pasar", "Pasar a…", notShipped && deliveries)
   add(
@@ -335,36 +335,36 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
     order.courierName ? "Cambiar repartidor" : "Elegir repartidor",
     going && !pickup && !parcel && deliveries,
   )
-  add("empacar", "Empacar", order.state === "por_salir" && !order.packedAt && deliveries)
+  add("empacar", "Empacar", order.state === "to_ship" && !order.packedAt && deliveries)
   add(
     "salio",
     parcel ? `Anotar el N.º de ${order.agency ?? "la agencia"}` : "Salió",
-    order.state === "por_salir" && !pickup && deliveries,
+    order.state === "to_ship" && !pickup && deliveries,
   )
-  add("envio", "Agencia y N.º de envío", order.state === "en_camino" && parcel && deliveries)
+  add("envio", "Agencia y N.º de envío", order.state === "on_the_way" && parcel && deliveries)
   add(
     "entregado",
     order.balance.dueCents > 0 ? "Cobrar y entregar" : "Marcar entregado",
     going && deliveries,
   )
-  add("no_entregado", "No se entregó", order.state === "en_camino" && deliveries)
+  add("no_entregado", "No se entregó", order.state === "on_the_way" && deliveries)
   add("avisar", "Avisarle desde tu WhatsApp", going && deliveries)
-  add("link", "Crear link de pago", order.state === "por_pagar" && order.linkConnected)
+  add("link", "Crear link de pago", order.state === "to_pay" && order.linkConnected)
   add(
     "captura",
     order.payments.length > 0 ? "Anotar otro pago" : "Anotar una captura",
-    order.state !== "anulado" &&
-      order.state !== "entregado" &&
+    order.state !== "cancelled" &&
+      order.state !== "delivered" &&
       order.balance.dueCents > 0 &&
-      can("ventas.atender"),
+      can("sales.handle"),
   )
   // Un pedido con dinero devuelto ya no se anula; uno con un pago, solo quien confirma pagos.
   add(
     "anular",
     "Anular…",
-    !["entregado", "anulado"].includes(order.state) &&
+    !["delivered", "cancelled"].includes(order.state) &&
       order.refunds.length === 0 &&
-      (!order.moneyIn || can("pagos.confirmar")),
+      (!order.moneyIn || can("payments.confirm")),
   )
   return out
 }
@@ -664,19 +664,19 @@ export function OrderDrawer({
       : `${order.customerName} · ${order.number}`
     : "Pedido"
   // El entregado con su reclamo, su cambio o su devolución dice eso; los demás, su entrega y su paso.
-  const delivered = order?.state === "entregado"
+  const delivered = order?.state === "delivered"
   const returned = delivered ? order?.cases[0] : undefined
   const description = !order
     ? undefined
     : delivered && action === "tema"
       ? `Reclamo de un pedido entregado · ${m(order.totalCents)}`
       : returned
-        ? `${returned.kind === "cambio" ? "Cambio" : "Devolución"} de un pedido entregado · ${m(order.totalCents)}`
+        ? `${returned.kind === "exchange" ? "Cambio" : "Devolución"} de un pedido entregado · ${m(order.totalCents)}`
         : order.returnStage === "por_recoger" ||
             (order.exchangeOf && order.returns.length && !delivered)
           ? // Un recojo (lienzo de Despachos, decisión 17): qué viaje es, cuándo y con quién.
             [
-              order.cases[0]?.kind === "devolucion"
+              order.cases[0]?.kind === "return"
                 ? "Recojo de la devolución"
                 : "Recojo del cambio",
               order.deliverOn ? dayName(order.deliverOn, storeToday(store.timeZone)) : null,
@@ -716,7 +716,7 @@ export function OrderDrawer({
         corrections={corrections}
         onPick={(next) => drawer.switchTo(orderId, next)}
         onNoShow={
-          can("entregas") && order.courierId && leavesToday(order, storeToday(store.timeZone))
+          can("deliveries") && order.courierId && leavesToday(order, storeToday(store.timeZone))
             ? () => drawer.noShow(order.courierId as string)
             : undefined
         }
@@ -797,7 +797,7 @@ function OrderSide({ order }: { order: OrderDetail }) {
       <Steps order={order} compact />
       <CaseBlocks order={order} />
       <Cart order={order} />
-      {order.state !== "anulado" ? (
+      {order.state !== "cancelled" ? (
         <Balance
           order={order}
           onUndo={(pago) => drawer.go("deshacer", { pago })}

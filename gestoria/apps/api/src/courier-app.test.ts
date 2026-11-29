@@ -167,18 +167,18 @@ beforeAll(async () => {
   const pay = async (body: Json) =>
     (await call("rosa", "POST", `${base}/payment-methods`, body)).json.method.id as string
   ids.yape = await pay({ kind: "yape", phone: "+51987654321", holder: "Rosa Quispe" })
-  ids.efectivo = await pay({ kind: "efectivo" })
+  ids.efectivo = await pay({ kind: "cash" })
   ids.pos = await pay({ kind: "pos" })
   const deliver = async (body: Json) =>
     (await call("rosa", "POST", `${base}/delivery-methods`, body)).json.method.id as string
   ids.reparto = await deliver({
     name: "Reparto en Lima",
     type: "DeliveryModeOwnFleet",
-    cost: "fijo",
+    cost: "fixed",
     priceCents: 1000,
     acceptsPayOnDelivery: true,
   })
-  ids.agencia = await deliver({ name: "Envío a provincia", type: "ParcelService", cost: "gratis" })
+  ids.agencia = await deliver({ name: "Envío a provincia", type: "ParcelService", cost: "free" })
   const zapatilla = await call("rosa", "POST", `${base}/products`, {
     name: "Zapatilla urbana",
     listPriceCents: 19400,
@@ -188,7 +188,7 @@ beforeAll(async () => {
     await call("rosa", "GET", `${base}/products/${zapatilla.json.product.id}`)
   ).json.product.variants[0].id
   await call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, {
-    kind: "entrada",
+    kind: "entry",
     quantity: 30,
   })
   const add = async (name: string, phone: string) =>
@@ -338,13 +338,13 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     expect(rocio).toMatchObject({
       customerName: "Rocío Paredes",
       phone: "+51 987 654 321",
-      step: "por_salir",
+      step: "to_ship",
       atDoor: true,
       dueCents: 20400,
       trip: "reparto",
     })
     expect(rocio?.lines[0]).toMatchObject({ name: "Zapatilla urbana", variant: "38", quantity: 1 })
-    expect((day.methods as Json[]).map((m) => m.kind).sort()).toEqual(["efectivo", "pos", "yape"])
+    expect((day.methods as Json[]).map((m) => m.kind).sort()).toEqual(["cash", "pos", "yape"])
     const jhon = (await call("jhon", "GET", "/api/courier/today")).json.days[0]
     expect((jhon.orders as Json[]).map((o) => o.id)).toEqual([mine.jhon])
   })
@@ -391,16 +391,16 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     const events = await db.ownerDb
       .select({ action: orderEvent.action, actor: orderEvent.actorUserId })
       .from(orderEvent)
-      .where(and(eq(orderEvent.orderId, mine.a), eq(orderEvent.action, "salio")))
-    expect(events).toEqual([{ action: "salio", actor: "u-kevin" }])
+      .where(and(eq(orderEvent.orderId, mine.a), eq(orderEvent.action, "shipped")))
+    expect(events).toEqual([{ action: "shipped", actor: "u-kevin" }])
     const [row] = await db.ownerDb
       .select({ state: saleOrder.state })
       .from(saleOrder)
       .where(eq(saleOrder.id, mine.a))
-    expect(row?.state).toBe("en_camino")
+    expect(row?.state).toBe("on_the_way")
     // La tienda lo ve en su pedido: salió, a nombre de Kevin.
     const detail = (await call("lucia", "GET", `${base}/orders/${mine.a}`)).json.order
-    expect((detail.events as Json[]).some((e) => e.action === "salio")).toBe(true)
+    expect((detail.events as Json[]).some((e) => e.action === "shipped")).toBe(true)
   })
 
   it("con el POS: la foto del voucher; queda cobrado a su nombre y entregado", async () => {
@@ -422,7 +422,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .from(orderPayment)
       .where(eq(orderPayment.orderId, mine.a))
     expect(payment).toEqual({
-      kind: "al_recibir",
+      kind: "on_delivery",
       courierId: couriers.kevin,
       createdBy: "u-kevin",
       photo: "image/png",
@@ -430,7 +430,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     const day = (await call("kevin", "GET", "/api/courier/today")).json.days[0]
     const plata = (await call("kevin", "GET", "/api/courier/money")).json.stores[0]
     expect(plata.posCents).toBe(20400)
-    expect((day.orders as Json[]).find((o) => o.id === mine.a)?.step).toBe("entregado")
+    expect((day.orders as Json[]).find((o) => o.id === mine.a)?.step).toBe("delivered")
   })
 
   it("«Entregado» sin pago confirmado lo rechaza el servidor; el Yape en la puerta espera a la tienda", async () => {
@@ -583,7 +583,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       "kevin",
       `${courierBase}/orders/${sofia.id}/agency`,
       { key: randomUUID(), tracking: "7781234" },
-      "comprobante",
+      "proof",
       null,
     )
     expect(noPhoto.status).toBe(400)
@@ -591,13 +591,13 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       "kevin",
       `${courierBase}/orders/${sofia.id}/agency`,
       { key: randomUUID(), tracking: "7781234" },
-      "comprobante",
+      "proof",
       PNG,
     )
     expect(left.json).toEqual({ ok: true, already: false })
     const detail = (await call("lucia", "GET", `${base}/orders/${sofia.id}`)).json.order
-    expect(detail).toMatchObject({ state: "en_camino", tracking: "7781234" })
-    const notice = (detail.events as Json[]).filter((e) => e.action === "aviso").at(-1)
+    expect(detail).toMatchObject({ state: "on_the_way", tracking: "7781234" })
+    const notice = (detail.events as Json[]).filter((e) => e.action === "notice").at(-1)
     expect(String(notice?.detail.texto)).toContain("7781234")
     const photos = await db.ownerDb
       .select({ key: orderPhoto.objectKey })
@@ -618,7 +618,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     })
     expect(delivered.status).toBe(200)
     const asked = await call("lucia", "POST", `${base}/orders/${made.id}/returns`, {
-      kind: "devolucion",
+      kind: "return",
       motive: "chica",
       way: "recojo",
       wants: "saldo",
@@ -652,7 +652,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     const stop = await kevinOrder(trip)
     expect(stop).toMatchObject({
       step: "por_recoger",
-      pickup: { kind: "devolucion", said: "Me quedó chica", done: false },
+      pickup: { kind: "return", said: "Me quedó chica", done: false },
     })
     expect(stop?.pickup.back).toEqual([
       expect.objectContaining({ name: "Zapatilla urbana", quantity: 1 }),
@@ -697,7 +697,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .select({ state: saleOrder.state })
       .from(saleOrder)
       .where(eq(saleOrder.id, trip))
-    expect(state?.state).toBe("entregado")
+    expect(state?.state).toBe("delivered")
     expect(await kevinOrder(trip)).toMatchObject({ step: "recogido", pickup: { done: true } })
     // El hueco de antes: la historia del pedido entregado dice «Ya recogimos», con la misma operación
     // de la tienda, sin que Kevin pueda leer ese pedido (`courier_case_original`, 0103).
@@ -708,7 +708,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     const notices = await db.ownerDb
       .select({ text: sql<string>`${orderEvent.detail}->>'texto'`, by: orderEvent.actorUserId })
       .from(orderEvent)
-      .where(and(eq(orderEvent.orderId, original!.id), eq(orderEvent.action, "aviso")))
+      .where(and(eq(orderEvent.orderId, original!.id), eq(orderEvent.action, "notice")))
     const recogimos = notices.filter((n) => n.text.startsWith("Ya recogimos lo que vuelve, Kiara."))
     expect(recogimos).toHaveLength(1)
     expect(recogimos[0]?.by).toBe("u-kevin")
@@ -734,11 +734,11 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .select({ state: saleOrder.state, day: saleOrder.deliverOn, courier: saleOrder.courierId })
       .from(saleOrder)
       .where(eq(saleOrder.id, away))
-    expect(row).toEqual({ state: "por_salir", day: addDays(today, 1), courier: couriers.kevin })
+    expect(row).toEqual({ state: "to_ship", day: addDays(today, 1), courier: couriers.kevin })
     const [event] = await db.ownerDb
       .select({ actor: orderEvent.actorUserId, detail: orderEvent.detail })
       .from(orderEvent)
-      .where(and(eq(orderEvent.orderId, away), eq(orderEvent.action, "no_entregado")))
+      .where(and(eq(orderEvent.orderId, away), eq(orderEvent.action, "not_delivered")))
     expect(event?.actor).toBe("u-kevin")
     expect(event?.detail).toMatchObject({ clave: "no_estaba", motivo: "No estaba: Tocó dos veces" })
     // Ya no está en su lista de hoy.
@@ -746,7 +746,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
   })
 
   it("«No se entregó»: no pagó en la puerta, vuelve con él; si la regla cobra el viaje, la pantalla lo dice y queda el cargo", async () => {
-    await db.ownerDb.update(store).set({ failedTrip: "clienta" }).where(eq(store.id, storeId))
+    await db.ownerDb.update(store).set({ failedTrip: "customer" }).where(eq(store.id, storeId))
     try {
       const back = (await orderFor(couriers.kevin, { customerName: "Valeria Núñez" })).id
       const before = await kevinOrder(back)
@@ -774,12 +774,12 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       expect(charge).toEqual({ cents: 1000, by: "u-kevin", kind: "viaje" })
       // La tienda lo ve en su pedido, con lo que dijo la clienta y a nombre de Kevin.
       const detail = (await call("lucia", "GET", `${base}/orders/${back}`)).json.order
-      const missed = (detail.events as Json[]).find((e) => e.action === "no_entregado")
+      const missed = (detail.events as Json[]).find((e) => e.action === "not_delivered")
       expect(missed?.detail).toMatchObject({ clave: "no_pago", dijo: "No tenía efectivo" })
     } finally {
       await db.ownerDb
         .update(store)
-        .set({ failedTrip: "primera_tienda" })
+        .set({ failedTrip: "first_store" })
         .where(eq(store.id, storeId))
     }
   })
@@ -790,7 +790,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .values({
         storeId: hojaId,
         number: 1,
-        state: "por_salir",
+        state: "to_ship",
         channel: "whatsapp",
         customerName: "María F.",
         deliveryName: "Reparto",
@@ -798,7 +798,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
         deliveryListCents: 0,
         deliveryCents: 0,
         paymentName: "Efectivo",
-        paymentCollection: "al_recibir",
+        paymentCollection: "on_delivery",
         itemsAutoCents: 5000,
         subtotalCents: 5000,
         totalCents: 5000,

@@ -50,8 +50,8 @@ export async function tripChargeOf(
     .from(store)
     .where(eq(store.id, order.storeId))
   const rule = shop?.failedTrip ?? "primera_tienda"
-  if (rule === "tienda") return 0
-  if (rule === "primera_tienda") {
+  if (rule === "store") return 0
+  if (rule === "first_store") {
     // La primera vez que este pedido no se entrega, el viaje lo asume la tienda. El mismo viaje
     // anotado otra vez (`repite`) no cuenta.
     const [before] = await tx
@@ -60,7 +60,7 @@ export async function tripChargeOf(
       .where(
         and(
           eq(orderEvent.orderId, order.id),
-          eq(orderEvent.action, "no_entregado"),
+          eq(orderEvent.action, "not_delivered"),
           sql`not (${orderEvent.detail} ? 'repite')`,
         ),
       )
@@ -85,7 +85,7 @@ export async function tripNoteIn(tx: Db, order: { id: string; storeId: string })
     .where(
       and(
         eq(orderEvent.orderId, order.id),
-        eq(orderEvent.action, "no_entregado"),
+        eq(orderEvent.action, "not_delivered"),
         sql`not (${orderEvent.detail} ? 'repite')`,
       ),
     )
@@ -99,10 +99,10 @@ export async function tripNoteIn(tx: Db, order: { id: string; storeId: string })
 
 /** La regla de la tienda si la clienta no está, dicha a quien anota «No se entregó». */
 const FAILED_TRIP_NOTE: Record<FailedTrip, string> = {
-  primera_tienda:
+  first_store:
     "La regla de la tienda: la primera vez la tienda asume el viaje; el siguiente lo paga la clienta.",
-  clienta: "La regla de la tienda: cada viaje que se repite lo paga la clienta.",
-  tienda: "La regla de la tienda: la tienda asume siempre el viaje que se repite.",
+  customer: "La regla de la tienda: cada viaje que se repite lo paga la clienta.",
+  store: "La regla de la tienda: la tienda asume siempre el viaje que se repite.",
 }
 
 /** Deja el cargo del viaje con su «No se entregó», a nombre de quien lo anota. */
@@ -117,7 +117,7 @@ export async function addTripChargeIn(
   await tx.insert(orderCharge).values({
     storeId: order.storeId,
     orderId: order.id,
-    kind: "viaje",
+    kind: "trip",
     amountCents,
     eventId,
     createdBy: actorUserId,
@@ -194,7 +194,7 @@ export async function waiveChargeIn(
       storeId: order.storeId,
       orderId: order.id,
       actorUserId,
-      action: "cargo_perdonado",
+      action: "charge_waived",
       detail: { cargo: charge.amountCents, motivo: reason },
     })
     .returning({ id: orderEvent.id })
@@ -231,7 +231,7 @@ export async function tripChargesCollectedIn(
         sum(p.amount_cents) over (partition by p.order_id order by p.reviewed_at, p.id) as cum
       from order_payment p join sale_order o on o.id = p.order_id
         join order_balance b on b.order_id = o.id
-      where p.store_id = ${storeId} and p.status = 'confirmado' and o.test = false
+      where p.store_id = ${storeId} and p.status = 'confirmed' and o.test = false
         and b.charges_cents > 0
     ) x
     where x.reviewed_at >= ${from.toISOString()} ${until}`)) as { cents: string }[]

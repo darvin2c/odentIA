@@ -16,11 +16,11 @@ const LIMA = "America/Lima"
 
 const andrea: ReturnCase = {
   id: "c-1",
-  kind: "cambio",
+  kind: "exchange",
   title: "Cambio",
   stage: "Cambio por aprobar",
-  state: "solicitado",
-  motive: "chica",
+  state: "requested",
+  motive: "too_small",
   motiveText: "Le queda chica",
   said: "me quedó chica, ¿la puedo cambiar por una talla más?",
   notChangeable: null,
@@ -49,7 +49,7 @@ const andrea: ReturnCase = {
       photoId: null,
     },
   ],
-  way: "recojo",
+  way: "pickup",
   agency: null,
   agencyCity: null,
   tracking: null,
@@ -60,7 +60,7 @@ const andrea: ReturnCase = {
     days: 2,
     limitDays: 7,
     fault: false,
-    shippingPayer: "tienda",
+    shippingPayer: "store",
     shippingCents: 0,
     chargedCents: 0,
     differenceCents: 0,
@@ -68,7 +68,7 @@ const andrea: ReturnCase = {
     moneyCents: 0,
     money: null,
     moneyChoice: false,
-    moneyWhen: "revisar",
+    moneyWhen: "on_review",
     noStock: null,
     creditMonths: 6,
   },
@@ -124,10 +124,10 @@ describe("el caso, como lo dice el cajón", () => {
   it("una devolución por agencia dice lo que se devuelve, por dónde y lo que paga ella", () => {
     const renata: ReturnCase = {
       ...andrea,
-      kind: "devolucion",
+      kind: "return",
       title: "Devolución",
       takes: [],
-      way: "agencia",
+      way: "agency",
       agency: "Shalom",
       agencyCity: "Arequipa",
       tracking: "8830-1175",
@@ -135,10 +135,10 @@ describe("el caso, como lo dice el cajón", () => {
       paymentName: "Link de pago",
       check: andrea.check && {
         ...andrea.check,
-        shippingPayer: "clienta",
+        shippingPayer: "customer",
         shippingCents: 1500,
         moneyCents: 12900,
-        money: "medio",
+        money: "original_method",
       },
     }
     const rows = Object.fromEntries(caseRows(renata, money, today, LIMA))
@@ -148,7 +148,7 @@ describe("el caso, como lo dice el cajón", () => {
     expect(afterReviewText(renata, money)).toBe("Después toca devolverle S/ 129 por Link de pago.")
     expect(
       afterReviewText(
-        { ...renata, check: renata.check && { ...renata.check, money: "saldo" } },
+        { ...renata, check: renata.check && { ...renata.check, money: "store_credit" } },
         money,
       ),
     ).toBe("gestorIA deja S/ 129 a favor de Renata: se descuenta solo en su próxima compra.")
@@ -157,11 +157,11 @@ describe("el caso, como lo dice el cajón", () => {
   it("lo revisado dice lo que pasó en el kardex", () => {
     const reviewed: ReturnCase = {
       ...andrea,
-      state: "revisado",
+      state: "reviewed",
       returns: [
         {
           ...(andrea.returns[0] as ReturnCase["returns"][number]),
-          outcome: "garantia",
+          outcome: "warranty",
           outcomeNote: "Suela despegada en el talón",
         },
       ],
@@ -172,21 +172,21 @@ describe("el caso, como lo dice el cajón", () => {
   })
 
   it("el tono: abierto en ámbar, terminado en verde, lo que no se hizo en gris", () => {
-    expect(caseTone("solicitado")).toBe("warning")
-    expect(caseTone("revisado")).toBe("warning")
-    expect(caseTone("cerrado")).toBe("success")
-    expect(caseTone("rechazado")).toBe("outline")
+    expect(caseTone("requested")).toBe("warning")
+    expect(caseTone("reviewed")).toBe("warning")
+    expect(caseTone("closed")).toBe("success")
+    expect(caseTone("rejected")).toBe("outline")
   })
 
   it("la historia nombra cada paso del caso", () => {
-    expect(caseEventText({ paso: "solicitado", tipo: "cambio" })).toBe("Pidió un cambio")
-    expect(caseEventText({ paso: "aprobado", tipo: "devolucion", sola: true })).toBe(
+    expect(caseEventText({ step: "requested", kind: "exchange" })).toBe("Pidió un cambio")
+    expect(caseEventText({ step: "approved", kind: "return", sola: true })).toBe(
       "Aprobó la devolución sola, dentro de tu política",
     )
-    expect(caseEventText({ paso: "revisado", tipo: "cambio" })).toBe("Revisó lo que volvió")
+    expect(caseEventText({ step: "reviewed", kind: "exchange" })).toBe("Revisó lo que volvió")
     expect(
       caseEventText({
-        paso: "tema_cerrado",
+        step: "topic_closed",
         tema: "La caja llegó aplastada",
         resuelto: "Le mandamos una caja nueva",
       }),
@@ -196,8 +196,8 @@ describe("el caso, como lo dice el cajón", () => {
 
 describe("pedir un cambio o una devolución", () => {
   const values = {
-    kind: "cambio" as const,
-    motive: "chica" as const,
+    kind: "exchange" as const,
+    motive: "too_small" as const,
     said: "  ",
     notChangeable: "no",
     back: [
@@ -208,7 +208,7 @@ describe("pedir un cambio o una devolución", () => {
       { variantId: "v-38", quantity: "1" },
       { variantId: "", quantity: "1" },
     ],
-    way: "recojo" as const,
+    way: "pickup" as const,
     agency: "Shalom",
     agencyCity: "Arequipa",
     wants: "",
@@ -217,13 +217,13 @@ describe("pedir un cambio o una devolución", () => {
 
   it("manda solo lo marcado, sin campos vacíos ni lo que no aplica a cómo vuelve", () => {
     expect(requestBody(values)).toEqual({
-      kind: "cambio",
-      motive: "chica",
+      kind: "exchange",
+      motive: "too_small",
       said: null,
       notChangeable: null,
       returns: [{ variantId: "v-37", quantity: 1 }],
       takes: [{ variantId: "v-38", quantity: 1 }],
-      way: "recojo",
+      way: "pickup",
       agency: null,
       agencyCity: null,
       wants: null,
@@ -234,19 +234,19 @@ describe("pedir un cambio o una devolución", () => {
   it("una devolución no se lleva nada; por agencia lleva su agencia y no el día del recojo", () => {
     const body = requestBody({
       ...values,
-      kind: "devolucion",
-      way: "agencia",
-      wants: "saldo",
-      notChangeable: "interior",
+      kind: "return",
+      way: "agency",
+      wants: "store_credit",
+      notChangeable: "underwear",
     })
     expect(body.takes).toEqual([])
     expect(body.agency).toBe("Shalom")
     expect(body.pickupOn).toBeNull()
-    expect(body.wants).toBe("saldo")
-    expect(body.notChangeable).toBe("interior")
+    expect(body.wants).toBe("store_credit")
+    expect(body.notChangeable).toBe("underwear")
     // Si vino fallado, lo que no se cambia no aplica.
     expect(
-      requestBody({ ...values, motive: "falla", notChangeable: "interior" }).notChangeable,
+      requestBody({ ...values, motive: "fault", notChangeable: "underwear" }).notChangeable,
     ).toBe(null)
   })
 })

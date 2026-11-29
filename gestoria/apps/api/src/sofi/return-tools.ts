@@ -46,19 +46,19 @@ const quote = z
   .describe("Sus palabras, copiadas tal cual de su mensaje en esta conversación")
 
 const caseLine = z.object({
-  variante_id: z
+  variant_id: z
     .string()
     .describe(
-      "El variante_id: de ver_pedidos (lo que vuelve) o de buscar_productos (lo que se lleva)",
+      "El variant_id: de view_orders (lo que vuelve) o de search_products (lo que se lleva)",
     ),
   cantidad: z.number().int().min(1).max(100),
 })
 
 export const RETURN_SCHEMAS = {
-  ver_politica: z.object({}),
-  pedir_cambio: z.object({
+  view_policy: z.object({}),
+  request_return: z.object({
     pedido: z.string().describe("El número del pedido entregado, como «0147»"),
-    tipo: z.enum(["cambio", "devolucion"]),
+    tipo: z.enum(["exchange", "return"]),
     motivo: z
       .enum(RETURN_MOTIVES)
       .describe(
@@ -70,14 +70,14 @@ export const RETURN_SCHEMAS = {
       .array(caseLine)
       .max(10)
       .optional()
-      .describe("En un cambio: lo que se lleva en su lugar (de buscar_productos)"),
+      .describe("En un cambio: lo que se lleva en su lugar (de search_products)"),
     como: z
       .enum(RETURN_WAYS)
-      .describe("Cómo lo devuelve: recojo (lo recoge el repartidor), tienda (lo trae) o agencia"),
+      .describe("Cómo lo devuelve: pickup (lo recoge el repartidor), store (lo trae) o agency"),
     agencia: z.string().max(60).optional().describe("Por agencia: cuál, si lo dijo"),
     ciudad: z.string().max(80).optional().describe("Por agencia: desde qué ciudad"),
     prefiere: z
-      .enum(["saldo", "medio"])
+      .enum(["store_credit", "original_method"])
       .optional()
       .describe("Solo si eligió: saldo a favor o que le devuelvan por su medio"),
     no_se_cambia: z
@@ -96,7 +96,7 @@ export const RETURN_SCHEMAS = {
       .optional()
       .describe("Quedó fuera de la política y ella insiste: lo decide una persona del equipo"),
   }),
-  anotar_reclamo: z.object({
+  record_complaint: z.object({
     motivo: z
       .string()
       .trim()
@@ -106,19 +106,19 @@ export const RETURN_SCHEMAS = {
     cita: quote,
     pedido: z.string().optional().describe("El número del pedido, si es de uno"),
   }),
-  sumar_al_tema: z.object({
+  add_to_topic: z.object({
     tema: z.string().describe("El id del tema, de TEMAS QUE TIENE UNA PERSONA"),
   }),
 } as const
 
 export const RETURN_DESCRIPTIONS: Record<keyof typeof RETURN_SCHEMAS, string> = {
-  ver_politica:
+  view_policy:
     "La política de cambios y devoluciones de la tienda, en frases fijas: plazos, condiciones, lo que no se cambia, quién paga el envío, cómo vuelve el dinero. Úsala antes de hablar de cambios o devoluciones, también fuera de horario. No dices nada que no esté ahí.",
-  pedir_cambio:
+  request_return:
     "Deja armado el cambio o la devolución de un pedido entregado de esta conversación, según la política: dice si está dentro o fuera, qué le dices («dile») y quién lo aprueba. Una persona del equipo lo tiene como un tema y tú sigues contestando lo demás. Con insiste: true, una persona decide la excepción.",
-  anotar_reclamo:
+  record_complaint:
     "Anota un reclamo (vino algo mal, no le llegó, la atendieron mal) como un tema que ve una persona del equipo. No pasa la conversación: sigues contestando lo demás.",
-  sumar_al_tema:
+  add_to_topic:
     "Cuando pregunta por un cambio, una devolución o un reclamo que tiene una persona: suma su mensaje al tema y avisa al equipo. Le dices que lo ve una persona del equipo y que le avisan por aquí.",
 }
 
@@ -166,17 +166,17 @@ export async function readPolicy(ctx: SofiToolContext) {
  */
 export async function requestReturn(
   ctx: SofiToolContext,
-  args: z.infer<typeof RETURN_SCHEMAS.pedir_cambio>,
+  args: z.infer<typeof RETURN_SCHEMAS.request_return>,
 ) {
   if (ctx.test)
     throw new ToolProblem(
       "En «Probar a Sofi» no hay pedidos entregados de verdad: en una conversación real, aquí quedaría armado el cambio para el equipo.",
       "PRUEBA",
     )
-  const ids = [...args.vuelve, ...(args.lleva ?? [])].map((l) => l.variante_id)
+  const ids = [...args.vuelve, ...(args.lleva ?? [])].map((l) => l.variant_id)
   if (ids.some((id) => !z.uuid().safeParse(id).success))
     throw new ToolProblem(
-      "Usa el variante_id que te dieron ver_pedidos o buscar_productos",
+      "Usa el variant_id que te dieron view_orders o search_products",
       "DATOS",
     )
   const asked = await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
@@ -191,8 +191,8 @@ export async function requestReturn(
         motive: args.motivo,
         said: args.cita,
         notChangeable: args.no_se_cambia ?? null,
-        returns: args.vuelve.map((l) => ({ variantId: l.variante_id, quantity: l.cantidad })),
-        takes: (args.lleva ?? []).map((l) => ({ variantId: l.variante_id, quantity: l.cantidad })),
+        returns: args.vuelve.map((l) => ({ variantId: l.variant_id, quantity: l.cantidad })),
+        takes: (args.lleva ?? []).map((l) => ({ variantId: l.variant_id, quantity: l.cantidad })),
         way: args.como,
         agency: args.agencia ?? null,
         agencyCity: args.ciudad ?? null,
@@ -264,14 +264,14 @@ export async function requestReturn(
             ? "Una persona del equipo lo aprueba; tú sigues contestando lo demás."
             : args.insiste
               ? "Una persona del equipo decide si hace una excepción; tú sigues contestando lo demás."
-              : "Fuera de la política: se lo explicas con la regla. Si insiste, vuelve a usar pedir_cambio con insiste: true.",
+              : "Fuera de la política: se lo explicas con la regla. Si insiste, vuelve a usar request_return con insiste: true.",
   }
 }
 
 /** Un reclamo, como un tema que ve una persona: la conversación sigue con Sofi. */
 export async function noteComplaint(
   ctx: SofiToolContext,
-  args: z.infer<typeof RETURN_SCHEMAS.anotar_reclamo>,
+  args: z.infer<typeof RETURN_SCHEMAS.record_complaint>,
 ) {
   ctx.trace.topic = args.motivo.trim()
   if (ctx.test) return { ok: true, nota: "Anotado para el equipo (en la prueba no se guarda)." }
@@ -300,7 +300,7 @@ export async function noteComplaint(
 /** Lo que pregunta por un tema que tiene una persona: se suma al tema, y Sofi le dice cómo va. */
 export async function addToTopic(
   ctx: SofiToolContext,
-  args: z.infer<typeof RETURN_SCHEMAS.sumar_al_tema>,
+  args: z.infer<typeof RETURN_SCHEMAS.add_to_topic>,
 ) {
   if (!z.uuid().safeParse(args.tema).success)
     throw new ToolProblem("Usa el id de TEMAS QUE TIENE UNA PERSONA", "DATOS")
@@ -313,7 +313,7 @@ export async function addToTopic(
         and(
           eq(returnCase.id, args.tema),
           eq(returnCase.conversationId, ctx.conversationId),
-          notInArray(returnCase.state, ["cerrado", "rechazado"]),
+          notInArray(returnCase.state, ["closed", "rejected"]),
         ),
       )
     const [topic] = kase
@@ -369,7 +369,7 @@ export async function topicsFactsIn(
       and(
         eq(returnCase.storeId, storeId),
         eq(returnCase.conversationId, conversationId),
-        notInArray(returnCase.state, ["cerrado", "rechazado"]),
+        notInArray(returnCase.state, ["closed", "rejected"]),
       ),
     )
     .orderBy(asc(returnCase.createdAt))
@@ -387,7 +387,7 @@ export async function topicsFactsIn(
   return [
     ...cases.map(
       (c) =>
-        `- ${c.id} · ${c.kind === "cambio" ? "Cambio" : "Devolución"} del ${pad(c.number)} · ${CASE_WORDS[c.state] ?? ""}`,
+        `- ${c.id} · ${c.kind === "exchange" ? "Cambio" : "Devolución"} del ${pad(c.number)} · ${CASE_WORDS[c.state] ?? ""}`,
     ),
     ...topics.map((t) => `- ${t.id} · Reclamo: ${t.reason} · lo ve una persona del equipo`),
   ]
@@ -395,15 +395,15 @@ export async function topicsFactsIn(
 
 /** Cómo va un caso, en palabras que Sofi puede decir: nada que no haya pasado. */
 const CASE_WORDS: Partial<Record<(typeof returnCase.$inferSelect)["state"], string>> = {
-  solicitado: "lo tiene una persona del equipo para aprobarlo",
-  aprobado: "aprobado; falta que vuelva el producto",
-  recibido: "ya llegó a la tienda; una persona lo revisa",
-  revisado: "ya se revisó; una persona del equipo le devuelve su dinero",
+  requested: "lo tiene una persona del equipo para aprobarlo",
+  approved: "aprobado; falta que vuelva el producto",
+  received: "ya llegó a la tienda; una persona lo revisa",
+  reviewed: "ya se revisó; una persona del equipo le devuelve su dinero",
 }
 
-/** Lo que llevó un pedido entregado, para que Sofi diga qué vuelve con su variante_id. */
+/** Lo que llevó un pedido entregado, para que Sofi diga qué vuelve con su variant_id. */
 export async function deliveredLinesIn(tx: Db, orderIds: string[]) {
-  const byOrder = new Map<string, { variante_id: string; producto: string; cantidad: number }[]>()
+  const byOrder = new Map<string, { variant_id: string; producto: string; cantidad: number }[]>()
   if (orderIds.length === 0) return byOrder
   const lines = await tx
     .select()
@@ -413,7 +413,7 @@ export async function deliveredLinesIn(tx: Db, orderIds: string[]) {
   for (const l of lines)
     byOrder.set(l.orderId, [
       ...(byOrder.get(l.orderId) ?? []),
-      { variante_id: l.variantId, producto: lineName({ ...l, quantity: 1 }), cantidad: l.quantity },
+      { variant_id: l.variantId, producto: lineName({ ...l, quantity: 1 }), cantidad: l.quantity },
     ])
   return byOrder
 }

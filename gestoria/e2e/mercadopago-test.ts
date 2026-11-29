@@ -88,17 +88,17 @@ export function fakeMercadoPago(options: {
     // proveedor; nunca más de lo que se pagó.
     async refund(_token, paymentRef, input) {
       const payment = payments.get(paymentRef)
-      if (!payment?.approved) return { kind: "rechazada", message: "Ese pago no existe." }
+      if (!payment?.approved) return { kind: "rejected", message: "Ese pago no existe." }
       const done = refunds.get(input.idempotencyKey)
-      if (done) return { kind: "hecha", ref: done.ref }
+      if (done) return { kind: "done", ref: done.ref }
       const back = [...refunds.values()]
         .filter((r) => r.paymentRef === paymentRef)
         .reduce((total, r) => total + r.cents, 0)
       if (back + input.amountCents > payment.amountCents)
-        return { kind: "rechazada", message: "Es más de lo que se pagó." }
+        return { kind: "rejected", message: "Es más de lo que se pagó." }
       const ref = String(nextRefund++)
       refunds.set(input.idempotencyKey, { ref, paymentRef, cents: input.amountCents })
-      return { kind: "hecha", ref }
+      return { kind: "done", ref }
     },
   }
 

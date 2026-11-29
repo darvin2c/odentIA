@@ -545,27 +545,27 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
     })
   const at = now.toISOString()
   await receiveAppEvent(db, "gestoria", "demo-tienda-abre", {
-    type: "cuenta.abierta",
+    type: "account.opened",
     timestamp: at,
     data: { account: "tienda-demo", name: "Calzados Rosa (ficticia)", country: "PE", ownerUserId: DEMO_ACTOR },
   })
   for (let index = 0; index < 6; index++)
     await receiveAppEvent(db, "gestoria", `demo-tienda-uso-${index}`, {
-      type: "uso.contado",
+      type: "usage.counted",
       timestamp: at,
       data: {
         account: "tienda-demo",
-        kind: "conversacion",
-        outcome: index % 2 === 0 ? "pedido" : "atendida",
+        kind: "conversation",
+        outcome: index % 2 === 0 ? "order" : "attended",
         conversation: `demo-${index}`,
         occurredAt: new Date(now.getTime() - (index + 1) * 3_600_000).toISOString(),
         channel: "whatsapp",
       },
     })
   await receiveAppEvent(db, "gestoria", "demo-tienda-soporte", {
-    type: "soporte.pedido",
+    type: "support.requested",
     timestamp: at,
-    data: { account: "tienda-demo", userId: DEMO_ACTOR, kind: "cobro", question: "¿Cómo pago mi plan? (ficticio)" },
+    data: { account: "tienda-demo", userId: DEMO_ACTOR, kind: "billing", question: "¿Cómo pago mi plan? (ficticio)" },
   })
   // Lo que la administración le pidió a la tienda (ADR 0213): ya respondido, así nada sale en
   // desarrollo aunque la conexión esté encendida. Uno hecho y uno que falló, con su motivo.
@@ -585,7 +585,7 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
         accountId: account.id,
         type: "soporte.entrar",
         payload: {
-          type: "soporte.entrar",
+          type: "support.enter",
           timestamp: ago(5).toISOString(),
           data: {
             account: "tienda-demo",
@@ -606,7 +606,7 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
         accountId: account.id,
         type: "equipo.quitar",
         payload: {
-          type: "equipo.quitar",
+          type: "team.remove",
           timestamp: ago(2).toISOString(),
           data: { account: "tienda-demo", userId: DEMO_ACTOR, reason: "Lo pidió por correo (ficticio)" },
         },

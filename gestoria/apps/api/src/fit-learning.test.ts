@@ -111,7 +111,7 @@ async function delivered(variantId: string, quantity = 1, over: Json = {}, at = 
     .values({
       storeId,
       number,
-      state: "entregado",
+      state: "delivered",
       channel: "whatsapp",
       customerName: "Andrea Salas",
       deliveryName: "Reparto en Lima",
@@ -119,7 +119,7 @@ async function delivered(variantId: string, quantity = 1, over: Json = {}, at = 
       deliveryListCents: 0,
       deliveryCents: 0,
       paymentName: "Yape",
-      paymentCollection: "comprobante",
+      paymentCollection: "proof",
       itemsAutoCents: 10000 * quantity,
       subtotalCents: 10000 * quantity,
       totalCents: 10000 * quantity,
@@ -148,7 +148,7 @@ async function delivered(variantId: string, quantity = 1, over: Json = {}, at = 
     storeId,
     orderId: order!.id,
     actorUserId: "u-lucia",
-    action: "entregado",
+    action: "delivered",
     createdAt: at,
   })
   return order!.id
@@ -159,10 +159,10 @@ async function back(orderId: string, variantId: string, motive: string, over: Js
   await db.ownerDb.insert(returnCase).values({
     storeId,
     orderId,
-    kind: "cambio",
-    motive: motive as "chica",
+    kind: "exchange",
+    motive: motive as "too_small",
     returns: [{ variantId, quantity: 1 }],
-    way: "recojo",
+    way: "pickup",
     createdBy: "u-lucia",
     ...over,
   })
@@ -233,11 +233,11 @@ describe("Reportes: cambios y devoluciones", () => {
     const s38 = sizes.Sandalia!["38"]!
     const zapatillas = [await delivered(z37), await delivered(z37), await delivered(z37, 2)]
     const sandalia = await delivered(s38, 2)
-    await back(zapatillas[0]!, z37, "chica")
-    await back(zapatillas[1]!, z37, "falla")
+    await back(zapatillas[0]!, z37, "too_small")
+    await back(zapatillas[1]!, z37, "fault")
     // «No se hizo»: la pidió, pero no volvió.
-    await back(sandalia, s38, "grande", {
-      state: "rechazado",
+    await back(sandalia, s38, "too_big", {
+      state: "rejected",
       decidedBy: "u-rosa",
       decidedAt: new Date(),
       closedBy: "u-rosa",
@@ -246,7 +246,7 @@ describe("Reportes: cambios y devoluciones", () => {
     })
     // Lo de prueba no cuenta, ni lo que lleva un cambio (no es otra venta).
     const test = await delivered(z37, 1, { test: true })
-    await back(test, z37, "chica")
+    await back(test, z37, "too_small")
     await delivered(z37, 1, { exchangeOfId: zapatillas[0] })
 
     const report = await call("rosa", "GET", `${base}/reports?periodo=mes`)
@@ -256,8 +256,8 @@ describe("Reportes: cambios y devoluciones", () => {
       returned: 2,
       percent: 33,
       motives: [
-        { motive: "chica", name: "Le queda chica", units: 1 },
-        { motive: "falla", name: "Vino fallado", units: 1 },
+        { motive: "too_small", name: "Le queda chica", units: 1 },
+        { motive: "fault", name: "Vino fallado", units: 1 },
       ],
       products: [
         {
@@ -267,8 +267,8 @@ describe("Reportes: cambios y devoluciones", () => {
           returned: 2,
           percent: 50,
           motives: [
-            { motive: "chica", name: "Le queda chica", units: 1 },
-            { motive: "falla", name: "Vino fallado", units: 1 },
+            { motive: "too_small", name: "Le queda chica", units: 1 },
+            { motive: "fault", name: "Vino fallado", units: 1 },
           ],
           fit: null,
         },
@@ -292,7 +292,7 @@ describe("Reportes: cambios y devoluciones", () => {
     const before = new Date(Date.now() - 40 * DAY)
     const now = await delivered(b38)
     const old = [await delivered(b38, 1, {}, before), await delivered(b38, 1, {}, before)]
-    for (const orderId of [now, ...old]) await back(orderId, b38, "falla")
+    for (const orderId of [now, ...old]) await back(orderId, b38, "fault")
 
     const report = (await call("rosa", "GET", `${base}/reports?periodo=mes`)).json.returns
     // Contando lo pedido en el periodo sobre lo entregado en él, serían 3 de 1 (300 %).
@@ -318,30 +318,30 @@ describe("lo que propone gestorIA de la horma", () => {
   it("2 vueltas por «Le queda chica» no alcanzan; la 3.ª sí, si es un tercio de lo entregado en 60 días", async () => {
     const m37 = sizes["Mocasín azul"]!["37"]!
     const orders = [await delivered(m37, 3), await delivered(m37, 3), await delivered(m37, 3)]
-    await back(orders[0]!, m37, "chica")
-    await back(orders[1]!, m37, "chica")
+    await back(orders[0]!, m37, "too_small")
+    await back(orders[1]!, m37, "too_small")
     // Ni lo de hace más de 60 días, ni otro motivo, ni lo de prueba.
-    await back(orders[2]!, m37, "chica", { createdAt: new Date(Date.now() - 70 * DAY) })
-    await back(orders[2]!, m37, "otro_modelo")
-    await back(await delivered(m37, 1, { test: true }), m37, "chica")
+    await back(orders[2]!, m37, "too_small", { createdAt: new Date(Date.now() - 70 * DAY) })
+    await back(orders[2]!, m37, "other_model")
+    await back(await delivered(m37, 1, { test: true }), m37, "too_small")
     expect((await knows()).fits).toEqual([])
 
-    await back(orders[2]!, m37, "chica")
+    await back(orders[2]!, m37, "too_small")
     expect((await knows()).fits).toEqual([
       {
         productId: products["Mocasín azul"],
         name: "Mocasín azul",
-        motive: "chica",
+        motive: "too_small",
         motiveName: "Le queda chica",
         returned: 3,
         delivered: 9,
-        words: FIT_WORDS.chica,
+        words: FIT_WORDS.too_small,
       },
     ])
     // Una más entregada: 3 ya no es un tercio de 10. Con otra vuelta, sí.
     const more = await delivered(m37)
     expect((await knows()).fits).toEqual([])
-    await back(more, m37, "chica")
+    await back(more, m37, "too_small")
     expect((await knows()).fits).toEqual([
       expect.objectContaining({ name: "Mocasín azul", returned: 4, delivered: 10 }),
     ])
@@ -350,14 +350,14 @@ describe("lo que propone gestorIA de la horma", () => {
     expect(overview.json.sofi).toMatchObject({ toReview: 1 })
     const report = await call("rosa", "GET", `${base}/reports?periodo=mes`)
     expect(report.json.returns.products.find((p: Json) => p.name === "Mocasín azul")).toMatchObject(
-      { fit: { state: "propuesta", words: FIT_WORDS.chica } },
+      { fit: { state: "propuesta", words: FIT_WORDS.too_small } },
     )
   })
 })
 
 describe("Sofi lo dice solo si una persona lo aprobó", () => {
   const ask = (check: (found: Json) => void, reply: string): Step[] => [
-    () => ({ toolCalls: [toolCall("buscar_productos", { texto: "mocasín azul" })] }),
+    () => ({ toolCalls: [toolCall("search_products", { texto: "mocasín azul" })] }),
     (r) => {
       check(lastTool(r).productos.find((p: Json) => p.nombre === "Mocasín azul"))
       return { content: reply }
@@ -370,7 +370,7 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
       ...ask((found) => expect(found).not.toHaveProperty("calce"), "Sí, cuesta S/ 149."),
     )
     // Lo decide quien configura a Sofi: Ventas no lo ve ni lo aprueba.
-    const fit = { productId: products["Mocasín azul"], motive: "chica" }
+    const fit = { productId: products["Mocasín azul"], motive: "too_small" }
     expect((await call("lucia", "GET", `${base}/sofi/knowledge`)).status).toBe(403)
     expect((await call("lucia", "POST", `${base}/sofi/learned/fit`, fit)).status).toBe(403)
     expect((await call("lucia", "POST", `${base}/sofi/learned/fit/discard`, fit)).status).toBe(403)
@@ -380,8 +380,8 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
         tx.insert(productFitNote).values({
           storeId,
           productId: products["Mocasín azul"]!,
-          motive: "chica",
-          outcome: "aprobada",
+          motive: "too_small",
+          outcome: "approved",
           returned: 4,
           delivered: 10,
           decidedBy: SOFI_ACTOR,
@@ -397,7 +397,7 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
       .where(eq(productFitNote.id, approved.json.id))
     // Queda quién y cuándo, con lo que se contó.
     expect(row).toMatchObject({
-      outcome: "aprobada",
+      outcome: "approved",
       decidedBy: "u-rosa",
       returned: 4,
       delivered: 10,
@@ -410,8 +410,8 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
     expect(view.fitNotes).toEqual([
       expect.objectContaining({
         name: "Mocasín azul",
-        motive: "chica",
-        words: FIT_WORDS.chica,
+        motive: "too_small",
+        words: FIT_WORDS.too_small,
         decidedBy: "Rosa Quispe",
       }),
     ])
@@ -419,8 +419,8 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
     const said = await write(
       "¿Tienen el mocasín azul?",
       ...ask(
-        (found) => expect(found.calce).toBe(FIT_WORDS.chica),
-        `Sí, cuesta S/ 149. ${FIT_WORDS.chica}.`,
+        (found) => expect(found.calce).toBe(FIT_WORDS.too_small),
+        `Sí, cuesta S/ 149. ${FIT_WORDS.too_small}.`,
       ),
     )
     expect(said.text).toContain("Ese modelo calza pequeño: te recomiendo pedir una talla más")
@@ -429,7 +429,7 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
     )
     const report = await call("rosa", "GET", `${base}/reports?periodo=mes`)
     expect(report.json.returns.products.find((p: Json) => p.name === "Mocasín azul")).toMatchObject(
-      { fit: { state: "aprobada" } },
+      { fit: { state: "approved" } },
     )
 
     // «Dejar de decirlo»: de quien configura; Sofi deja de recibirlo y no se vuelve a proponer
@@ -447,18 +447,18 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
 
   it("«Quitar» la descarta a nombre de quien la quitó, y lo contado no se vuelve a proponer", async () => {
     const s37 = sizes.Sandalia!["37"]!
-    for (let i = 0; i < 3; i++) await back(await delivered(s37), s37, "grande")
+    for (let i = 0; i < 3; i++) await back(await delivered(s37), s37, "too_big")
     expect((await knows()).fits).toEqual([
-      expect.objectContaining({ name: "Sandalia", motive: "grande", words: FIT_WORDS.grande }),
+      expect.objectContaining({ name: "Sandalia", motive: "too_big", words: FIT_WORDS.too_big }),
     ])
-    const fit = { productId: products.Sandalia, motive: "grande" }
+    const fit = { productId: products.Sandalia, motive: "too_big" }
     expect((await call("mario", "POST", `${base}/sofi/learned/fit/discard`, fit)).status).toBe(204)
     expect((await knows()).fits).toEqual([])
     const [row] = await db.ownerDb
       .select()
       .from(productFitNote)
       .where(eq(productFitNote.productId, products.Sandalia!))
-    expect(row).toMatchObject({ outcome: "descartada", decidedBy: "u-mario", returned: 3 })
+    expect(row).toMatchObject({ outcome: "discarded", decidedBy: "u-mario", returned: 3 })
     // Descartada, Sofi no la dice.
     expect((await knows()).fitNotes).toEqual([])
     expect((await call("rosa", "POST", `${base}/sofi/learned/fit/discard`, fit)).status).toBe(409)

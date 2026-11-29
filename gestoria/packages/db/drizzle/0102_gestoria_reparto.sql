@@ -17,7 +17,7 @@ CREATE TABLE "courier_action" (
 	"kind" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "courier_action_pkey" PRIMARY KEY("user_id","key"),
-	CONSTRAINT "courier_action_kind_check" CHECK (kind IN ('salio','entregado','captura','agencia'))
+	CONSTRAINT "courier_action_kind_check" CHECK (kind IN ('shipped','delivered','proof','agency'))
 );
 --> statement-breakpoint
 CREATE TABLE "courier_invitation" (
@@ -57,7 +57,7 @@ CREATE TABLE "order_photo" (
 	"size_bytes" integer NOT NULL,
 	"created_by" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "order_photo_check" CHECK (kind IN ('agencia') and content_type IN ('image/jpeg','image/png','image/webp') and "order_photo"."object_key" ~ '^[a-z0-9/-]{1,200}$' and "order_photo"."size_bytes" between 1 and 8000000)
+	CONSTRAINT "order_photo_check" CHECK (kind IN ('agency') and content_type IN ('image/jpeg','image/png','image/webp') and "order_photo"."object_key" ~ '^[a-z0-9/-]{1,200}$' and "order_photo"."size_bytes" between 1 and 8000000)
 );
 --> statement-breakpoint
 ALTER TABLE "store_event" DROP CONSTRAINT "store_event_action_check";--> statement-breakpoint
@@ -69,4 +69,4 @@ ALTER TABLE "order_photo" ADD CONSTRAINT "order_photo_order_fkey" FOREIGN KEY ("
 CREATE UNIQUE INDEX "courier_invitation_code_uidx" ON "courier_invitation" USING btree ("code_hash");--> statement-breakpoint
 CREATE UNIQUE INDEX "courier_invitation_open_uidx" ON "courier_invitation" USING btree ("courier_id") WHERE accepted_at is null and revoked_at is null;--> statement-breakpoint
 CREATE INDEX "order_photo_order_idx" ON "order_photo" USING btree ("order_id","created_at");--> statement-breakpoint
-ALTER TABLE "store_event" ADD CONSTRAINT "store_event_action_check" CHECK (action IN ('tienda.creada','invitacion.creada','invitacion.anulada','invitacion.aceptada','invitacion.enviada','equipo.rol','equipo.quitado','cuenta.cerrada','configuracion.pago','configuracion.entrega','catalogo.producto','catalogo.hoja','configuracion.sofi','soporte.pedido','soporte.aceptado','soporte.rechazado','soporte.quitado','soporte.entro','soporte.salio','configuracion.tienda','configuracion.marca','catalogo.plantilla','catalogo.carga','repartidor.agregado','repartidor.cambiado','repartidor.quitado','repartidor.invitado','repartidor.unido','repartidor.dejo','configuracion.whatsapp'));
+ALTER TABLE "store_event" ADD CONSTRAINT "store_event_action_check" CHECK (action IN ('store.created','invitation.created','invitation.canceled','invitation.accepted','invitation.sent','team.role','team.removed','account.closed','settings.payment','settings.delivery','catalog.product','catalog.sheet','settings.sofi','support.requested','support.accepted','support.rejected','support.removed','support.entered','support.left','settings.store','settings.brand','catalog.template','catalog.bulk_load','courier.added','courier.changed','courier.removed','courier.invited','courier.joined','courier.left','settings.whatsapp'));

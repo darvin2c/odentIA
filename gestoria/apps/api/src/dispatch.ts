@@ -105,7 +105,7 @@ export const mondayOf = (day: string) => addDays(day, -weekdayOf(day))
  * pagó y vuelve a la tienda no sale: se ve el día en que no se entregó, y después espera que una
  * persona lo pase a otro día (`backSql`).
  */
-export const dueOn = (day: SQL, today: string) => sql`(o.state in ('por_salir', 'en_camino') and (
+export const dueOn = (day: SQL, today: string) => sql`(o.state in ('to_ship', 'on_the_way') and (
   o.deliver_on = ${day}
   or (${day} = ${today}::date and (o.deliver_on < ${day} or o.deliver_on is null)))
   and ${backSql("o")} is null)`
@@ -122,12 +122,12 @@ const happenedOn = (action: string, day: SQL, timeZone: string) => sql`exists (
  * ese día no se entregó (menos lo que después se anuló).
  */
 export const onBoardAt = (storeId: string, day: SQL, today: string, timeZone: string) => sql`(
-  o.store_id = ${storeId} and o.test = false and o.state <> 'anulado' and (
+  o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled' and (
     ${dueOn(day, today)}
-    or (o.state in ('por_pagar', 'por_confirmar') and ${day} >= ${today}::date and (
+    or (o.state in ('to_pay', 'to_confirm') and ${day} >= ${today}::date and (
       o.deliver_on = ${day} or (${day} = ${today}::date and o.deliver_on < ${today}::date)))
-    or (o.state = 'entregado' and ${happenedOn("entregado", day, timeZone)})
-    or ${happenedOn("no_entregado", day, timeZone)}))`
+    or (o.state = 'delivered' and ${happenedOn("delivered", day, timeZone)})
+    or ${happenedOn("not_delivered", day, timeZone)}))`
 
 /**
  * Lo que puede salir en el tablero de esos días (`cand`, el alias de una consulta `with`): lo que
@@ -137,10 +137,10 @@ export const onBoardAt = (storeId: string, day: SQL, today: string, timeZone: st
 function candidatesSql(storeId: string, from: string, to: string, timeZone: string): SQL {
   return sql`cand as materialized (
     select o.* from sale_order o
-    where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado' and (
-      o.state in ('por_pagar', 'por_confirmar', 'por_salir', 'en_camino')
+    where o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled' and (
+      o.state in ('to_pay', 'to_confirm', 'to_ship', 'on_the_way')
       or exists (select 1 from order_event e where e.order_id = o.id
-        and e.action in ('entregado', 'no_entregado')
+        and e.action in ('delivered', 'not_delivered')
         and e.created_at >= (${from}::date)::timestamp at time zone ${timeZone}
         and e.created_at < (${to}::date + 1)::timestamp at time zone ${timeZone})))`
 }
@@ -210,7 +210,7 @@ export async function dispatchBoard(
   query: BoardQuery = {},
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx, seat) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx, seat) => {
     const { timeZone, today } = await storeClockIn(tx, storeId, now)
     const day = query.dia ?? today
     const view = query.ver ?? "dia"
@@ -252,13 +252,13 @@ export async function dispatchBoard(
       join cand o on ${board}
       left join lateral (
         select e.action from order_event e
-        where e.order_id = o.id and e.action in ('salio', 'no_entregado', 'entregado')
+        where e.order_id = o.id and e.action in ('shipped', 'not_delivered', 'delivered')
         order by e.seq desc limit 1) last on true
       left join lateral (
         select e.detail, to_json(e.created_at) #>> '{}' as at,
           (e.created_at at time zone ${timeZone})::date::text as day
         from order_event e
-        where e.order_id = o.id and e.action = 'no_entregado'
+        where e.order_id = o.id and e.action = 'not_delivered'
         -- La de ese día, si no se entregó ese día; si no, la última.
         order by ((e.created_at at time zone ${timeZone})::date = d.day::date) desc, e.seq desc
         limit 1) missed on true
@@ -320,8 +320,8 @@ export async function dispatchBoard(
           select (e.created_at at time zone ${timeZone})::date::text as day,
             count(distinct e.order_id)::int as n
           from order_event e join sale_order o on o.id = e.order_id
-          where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
-            and e.action = 'no_entregado'
+          where o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled'
+            and e.action = 'not_delivered'
             and e.created_at >= (${stripFrom}::date)::timestamp at time zone ${timeZone}
             and e.created_at < (${stripTo}::date + 1)::timestamp at time zone ${timeZone}
           group by 1`)) as { day: string; n: number }[]
@@ -395,14 +395,14 @@ export async function dispatchBoard(
           ? null
           : { start: row.slot_start, end: row.slot_end }
       // Volvió sin entregar y no salió otra vez; o, mirando el día en que no se entregó, lo que pasó.
-      const back = row.state === "por_salir" && row.last_action === "no_entregado"
+      const back = row.state === "to_ship" && row.last_action === "not_delivered"
       const missedThatDay = row.missed_day === row.board_day
       const own = linesBy.get(row.id) ?? []
       const first = own.find((line) => !line.gift) ?? own[0]
       const goes = NOT_SHIPPED.includes(row.state)
       // Lo que ya volvió y todavía no sale (un cambio) no es un recojo: ya no hay nada que recoger.
       const found = pickups.get(row.id)
-      const pickup = found && !(found.returned && row.state !== "entregado") ? found : undefined
+      const pickup = found && !(found.returned && row.state !== "delivered") ? found : undefined
       // Lo que cobra en la puerta: lo que falta, menos el adelanto que paga antes con su link.
       const door = doorCentsOf(
         { state: row.state, advanceCents: row.advance_cents },
@@ -425,7 +425,7 @@ export async function dispatchBoard(
         late:
           row.deliver_on !== null &&
           row.deliver_on < today &&
-          (row.state === "por_salir" || row.state === "en_camino"),
+          (row.state === "to_ship" || row.state === "on_the_way"),
         slot: slot ? { ...slot, label: slotLabel(slot) } : null,
         courierId: row.courier_id,
         courierName: row.courier_id ? (names.get(row.courier_id) ?? null) : null,
@@ -436,7 +436,7 @@ export async function dispatchBoard(
         /** El saldo único del pedido. */
         balance,
         /** Lo que cobra en la puerta quien la lleva (si se paga al recibir). */
-        doorCents: row.payment_collection === "al_recibir" ? door : 0,
+        doorCents: row.payment_collection === "on_delivery" ? door : 0,
         /** El vuelto que lleva: con cuánto dijo que paga y el vuelto (no, si vuelve a la tienda). */
         change:
           row.step === "vuelve" || row.step === "en_tienda"
@@ -486,7 +486,7 @@ export async function dispatchBoard(
     // Lo que todavía sale: sin lo entregado, lo que ya salió otra vez ni lo que vuelve a la tienda.
     const goingOut = deliveries.filter(
       (d) =>
-        d.state !== "entregado" &&
+        d.state !== "delivered" &&
         !d.missed?.resolved &&
         d.step !== "vuelve" &&
         d.step !== "en_tienda",
@@ -550,7 +550,7 @@ export async function dispatchBoard(
        * Ventas) y solo mirando un día.
        */
       toReceive:
-        view === "dia" && can(seat, "caja")
+        view === "dia" && can(seat, "cash")
           ? await cashToReceiveIn(tx, storeId, { day, today, timeZone })
           : null,
     }
@@ -569,7 +569,7 @@ async function pickupsIn(tx: Db, orderIds: string[]) {
   const out = new Map<
     string,
     {
-      kind: "cambio" | "devolucion"
+      kind: "exchange" | "return"
       back: string
       reason: string | null
       productId: string
@@ -604,9 +604,9 @@ async function pickupsIn(tx: Db, orderIds: string[]) {
   for (const [orderId, own] of Map.groupBy(back, (line) => line.orderId)) {
     const kase = caseBy.get(orderId)
     // Lo trae la clienta o va por agencia: no es una parada que recoge.
-    if (kase && kase.way !== "recojo") continue
+    if (kase && kase.way !== "pickup") continue
     out.set(orderId, {
-      kind: kase?.kind ?? "cambio",
+      kind: kase?.kind ?? "exchange",
       back: own.map(lineName).join(", "),
       reason: kase?.said ?? own[0]?.reason ?? null,
       productId: own[0]?.productId ?? "",
@@ -690,7 +690,7 @@ async function boardMissingIn(
     .where(
       and(
         inArray(orderEvent.orderId, ids),
-        inArray(orderEvent.action, ["link", "aviso", "cobro_resto"]),
+        inArray(orderEvent.action, ["link", "notice", "balance_request"]),
       ),
     )
     .orderBy(asc(orderEvent.seq))
@@ -729,7 +729,7 @@ async function boardMissingIn(
       paid: balance.paid,
       currency,
       hadReceipt: own.some(
-        (p) => p.kind === "comprobante" || (p.kind === "link" && p.status !== "confirmado"),
+        (p) => p.kind === "proof" || (p.kind === "link" && p.status !== "confirmed"),
       ),
       anyPayment: own.length > 0,
       events: (eventsBy.get(row.id) ?? []).map((e) => ({ ...e, actorName: null })),
@@ -749,13 +749,13 @@ async function boardMissingIn(
  * toca».
  */
 export async function dispatchCount(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     const [row] = (await tx.execute<{ n: string }>(sql`
       select count(*) as n from sale_order o
-      where o.store_id = ${storeId} and o.test = false and o.state = 'por_salir'
+      where o.store_id = ${storeId} and o.test = false and o.state = 'to_ship'
         and (select e.action from order_event e
-          where e.order_id = o.id and e.action in ('salio', 'no_entregado', 'entregado')
-          order by e.seq desc limit 1) = 'no_entregado'
+          where e.order_id = o.id and e.action in ('shipped', 'not_delivered', 'delivered')
+          order by e.seq desc limit 1) = 'not_delivered'
         and ${backSql("o")} is null`)) as { n: string }[]
     return { missed: Number(row?.n ?? 0) }
   })
@@ -785,7 +785,7 @@ export async function dispatchPlace(
   query: z.infer<typeof placeQuery>,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     const { today } = await storeClockIn(tx, storeId, now)
     const [start, end] = query.franja ? query.franja.split("-").map(Number) : []
     const slot: SlotRange | null = start !== undefined && end !== undefined ? { start, end } : null
@@ -833,7 +833,7 @@ async function absentLoadIn(
       o.slot_start, o.slot_end
     from sale_order o
     where o.store_id = ${storeId} and o.test = false and o.courier_id = ${courierId}
-      and o.state <> 'en_camino' and ${loadSql(sql`${today}::date`, today)}
+      and o.state <> 'on_the_way' and ${loadSql(sql`${today}::date`, today)}
     order by o.slot_start nulls last, o.number
     ${lock ? sql`for update of o` : sql``}`)) as {
     id: string
@@ -915,7 +915,7 @@ export async function absencePlanIn(
       ? noticeText(
           { number: exampleOrder.number, totalCents: 0 },
           (await storeRow(tx, storeId)).currency,
-          "reprogramado",
+          "rescheduled",
           { day: dayText(example.to.day), slot: example.slot?.label ?? null },
         )
       : null
@@ -949,7 +949,7 @@ export async function absencePlan(
   courierId: string,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     if (!z.uuid().safeParse(courierId).success)
       throw new StoreError(404, "NOT_FOUND", "Ese repartidor ya no está")
     const name = await courierNamed(tx, storeId, courierId)
@@ -993,7 +993,7 @@ export async function markAbsent(
   input: z.infer<typeof absenceInput>,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     const name = await courierNamed(tx, storeId, input.courierId)
     const { today } = await storeClockIn(tx, storeId, now)
     if ((await absentIn(tx, storeId, today)).has(input.courierId))
@@ -1057,7 +1057,7 @@ export async function cancelAbsence(
   courierId: string,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     if (!z.uuid().safeParse(courierId).success)
       throw new StoreError(404, "NOT_FOUND", "Ese repartidor ya no está")
     const { today } = await storeClockIn(tx, storeId, now)

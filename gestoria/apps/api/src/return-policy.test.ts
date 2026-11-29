@@ -17,17 +17,17 @@ import {
   type WordsContext,
 } from "./return-policy.js"
 
-const calzado = RECOMMENDED.calzado
+const calzado = RECOMMENDED.footwear
 
 /** Andrea: la 37 le quedó chica, quiere la 38, al mismo precio, a los 3 días, con recojo. */
 const andrea: CaseFacts = {
-  kind: "cambio",
-  motive: "chica",
+  kind: "exchange",
+  motive: "too_small",
   photo: false,
   days: 3,
   notChangeable: null,
   onSale: false,
-  way: "recojo",
+  way: "pickup",
   backCents: 12900,
   takesCents: 12900,
   tripCents: 1200,
@@ -51,23 +51,23 @@ const words: WordsContext = {
 describe("lo que prefiere la clienta", () => {
   it("solo cuenta si la política la deja elegir: si la tienda solo da saldo, es saldo", () => {
     const facts = {
-      kind: "devolucion" as const,
-      motive: "no_quiere" as const,
+      kind: "return" as const,
+      motive: "unwanted" as const,
       photo: false,
       days: 2,
       notChangeable: null,
       onSale: false,
-      way: "tienda" as const,
+      way: "store" as const,
       backCents: 12900,
       takesCents: 0,
       tripCents: 0,
       exchangesBefore: 0,
       short: [],
       hasCustomer: true,
-      wants: "medio" as const,
+      wants: "original_method" as const,
     }
-    expect(checkPolicy({ ...RECOMMENDED.calzado, money: "saldo" }, facts).money).toBe("saldo")
-    expect(checkPolicy({ ...RECOMMENDED.calzado, money: "elige" }, facts).money).toBe("medio")
+    expect(checkPolicy({ ...RECOMMENDED.footwear, money: "store_credit" }, facts).money).toBe("store_credit")
+    expect(checkPolicy({ ...RECOMMENDED.footwear, money: "customer_choice" }, facts).money).toBe("original_method")
   })
 })
 
@@ -78,33 +78,33 @@ describe("la política recomendada por rubro", () => {
       refundDays: 7,
       unused: true,
       withBox: true,
-      onSale: "solo_cambio",
-      returnShipping: "falla",
+      onSale: "exchange_only",
+      returnShipping: "fault",
       freeExchanges: 1,
-      money: "elige",
-      offerFirst: "saldo",
-      refundWhen: "revisar",
-      noStock: "otra_saldo_dev",
+      money: "customer_choice",
+      offerFirst: "store_credit",
+      refundWhen: "on_review",
+      noStock: "other_credit_refund",
     })
   })
 
   it("cada rubro trae lo suyo y todas son una política que se puede guardar", () => {
-    expect(RECOMMENDED.ropa).toMatchObject({ withTag: true, notExchanged: ["interior"] })
-    expect(RECOMMENDED.cosmetica).toMatchObject({
-      refunds: "falla",
-      notExchanged: ["abierto"],
+    expect(RECOMMENDED.clothing).toMatchObject({ withTag: true, notExchanged: ["underwear"] })
+    expect(RECOMMENDED.cosmetics).toMatchObject({
+      refunds: "fault",
+      notExchanged: ["opened"],
       onSale: "no",
-      money: "medio",
+      money: "original_method",
     })
-    expect(RECOMMENDED.tecnologia).toMatchObject({
-      refunds: "falla",
+    expect(RECOMMENDED.technology).toMatchObject({
+      refunds: "fault",
       faultDays: 180,
-      notExchanged: ["sello"],
+      notExchanged: ["broken_seal"],
     })
-    expect(RECOMMENDED.hogar).toMatchObject({
+    expect(RECOMMENDED.home).toMatchObject({
       exchangeDays: 15,
-      returnShipping: "clienta",
-      notExchanged: ["medida"],
+      returnShipping: "customer",
+      notExchanged: ["custom_made"],
     })
     for (const policy of Object.values(RECOMMENDED)) {
       expect(policyInput.parse(policy)).toEqual(policy)
@@ -126,7 +126,7 @@ describe("la evaluación", () => {
       inside: true,
       outside: null,
       limitDays: 7,
-      shippingPayer: "tienda",
+      shippingPayer: "store",
       shippingCents: 0,
       differenceCents: 0,
       dueCents: 0,
@@ -137,8 +137,8 @@ describe("la evaluación", () => {
 
   it("el segundo cambio lo paga la clienta; si la tienda pone el envío, nunca", () => {
     const second = checkPolicy(calzado, { ...andrea, exchangesBefore: 1 })
-    expect(second).toMatchObject({ shippingPayer: "clienta", shippingCents: 1200, dueCents: 1200 })
-    const store: ReturnPolicy = { ...calzado, returnShipping: "tienda" }
+    expect(second).toMatchObject({ shippingPayer: "customer", shippingCents: 1200, dueCents: 1200 })
+    const store: ReturnPolicy = { ...calzado, returnShipping: "store" }
     expect(checkPolicy(store, { ...andrea, exchangesBefore: 1 }).dueCents).toBe(0)
   })
 
@@ -152,42 +152,42 @@ describe("la evaluación", () => {
   })
 
   it("la falla usa la garantía y la tienda paga el envío, aunque no haga cambios", () => {
-    const gabriela = { ...andrea, motive: "falla" as const, days: 40, exchangesBefore: 3 }
+    const gabriela = { ...andrea, motive: "fault" as const, days: 40, exchangesBefore: 3 }
     const check = checkPolicy({ ...calzado, exchanges: false }, gabriela)
     expect(check).toMatchObject({ inside: true, fault: true, limitDays: 90, shippingCents: 0 })
   })
 
   it("lo de oferta solo se cambia: la devolución queda fuera", () => {
-    const daniela: CaseFacts = { ...andrea, kind: "devolucion", takesCents: 0, onSale: true }
+    const daniela: CaseFacts = { ...andrea, kind: "return", takesCents: 0, onSale: true }
     expect(checkPolicy(calzado, daniela).outside?.code).toBe("oferta_solo_cambio")
-    expect(checkPolicy(calzado, { ...daniela, kind: "cambio", takesCents: 12900 }).inside).toBe(
+    expect(checkPolicy(calzado, { ...daniela, kind: "exchange", takesCents: 12900 }).inside).toBe(
       true,
     )
   })
 
   it("lo que la tienda no cambia queda fuera, salvo que vino con falla", () => {
-    const crema: CaseFacts = { ...andrea, notChangeable: "abierto" }
-    expect(checkPolicy(RECOMMENDED.cosmetica, crema).outside?.code).toBe("no_se_cambia")
-    expect(checkPolicy(RECOMMENDED.cosmetica, { ...crema, motive: "falla" }).inside).toBe(true)
+    const crema: CaseFacts = { ...andrea, notChangeable: "opened" }
+    expect(checkPolicy(RECOMMENDED.cosmetics, crema).outside?.code).toBe("no_se_cambia")
+    expect(checkPolicy(RECOMMENDED.cosmetics, { ...crema, motive: "fault" }).inside).toBe(true)
   })
 
   it("Sandra cambia por algo S/ 30 más barato: Sofi ofrece primero el saldo a favor", () => {
-    const sandra: CaseFacts = { ...andrea, way: "tienda", backCents: 14900, takesCents: 11900 }
+    const sandra: CaseFacts = { ...andrea, way: "store", backCents: 14900, takesCents: 11900 }
     const check = checkPolicy(calzado, sandra)
     expect(check).toMatchObject({
       moneyCents: 3000,
-      money: "saldo",
+      money: "store_credit",
       moneyChoice: true,
       dueCents: 0,
     })
     // Si eligió su dinero, o la política devuelve por el medio, vuelve por el medio.
-    expect(checkPolicy(calzado, { ...sandra, wants: "medio" }).money).toBe("medio")
-    expect(checkPolicy({ ...calzado, money: "medio" }, sandra)).toMatchObject({
-      money: "medio",
+    expect(checkPolicy(calzado, { ...sandra, wants: "original_method" }).money).toBe("original_method")
+    expect(checkPolicy({ ...calzado, money: "original_method" }, sandra)).toMatchObject({
+      money: "original_method",
       moneyChoice: false,
     })
     // Sin ficha no hay dónde guardar el saldo: vuelve por su medio.
-    expect(checkPolicy(calzado, { ...sandra, hasCustomer: false }).money).toBe("medio")
+    expect(checkPolicy(calzado, { ...sandra, hasCustomer: false }).money).toBe("original_method")
   })
 
   it("Patricia cambia por algo S/ 20 más caro: lo cobra con su link", () => {
@@ -202,47 +202,47 @@ describe("la evaluación", () => {
   it("una devolución con recojo que paga la clienta: el recojo se descuenta de lo que vuelve", () => {
     const devolucion: CaseFacts = {
       ...andrea,
-      kind: "devolucion",
+      kind: "return",
       takesCents: 0,
-      motive: "no_quiere",
+      motive: "unwanted",
     }
-    expect(checkPolicy({ ...calzado, returnShipping: "clienta" }, devolucion)).toMatchObject({
+    expect(checkPolicy({ ...calzado, returnShipping: "customer" }, devolucion)).toMatchObject({
       moneyCents: 12900 - 1200,
       shippingCents: 1200,
     })
     // Por agencia, el envío lo paga ella a la agencia: no se descuenta.
     expect(
-      checkPolicy({ ...calzado, returnShipping: "clienta" }, { ...devolucion, way: "agencia" })
+      checkPolicy({ ...calzado, returnShipping: "customer" }, { ...devolucion, way: "agency" })
         .moneyCents,
     ).toBe(12900)
   })
 
   it("sin stock, lo que ofrece va en el orden de la política", () => {
     const kiara = { ...andrea, short: ["Sandalia beige 36"] }
-    expect(checkPolicy(calzado, kiara).noStock).toEqual(["otra", "saldo", "devolucion"])
-    expect(checkPolicy({ ...calzado, noStock: "saldo_otra_dev" }, kiara).noStock).toEqual([
-      "saldo",
+    expect(checkPolicy(calzado, kiara).noStock).toEqual(["otra", "store_credit", "return"])
+    expect(checkPolicy({ ...calzado, noStock: "credit_other_refund" }, kiara).noStock).toEqual([
+      "store_credit",
       "otra",
-      "devolucion",
+      "return",
     ])
   })
 
   it("la forma de volver que la tienda no acepta queda fuera", () => {
     expect(
-      checkPolicy({ ...calzado, byAgency: false }, { ...andrea, way: "agencia" }).outside?.code,
+      checkPolicy({ ...calzado, byAgency: false }, { ...andrea, way: "agency" }).outside?.code,
     ).toBe("como")
   })
 
   it("con la falla clara y su foto, el dinero vuelve al aprobar solo si la política lo dice", () => {
     const falla = {
       ...andrea,
-      kind: "devolucion" as const,
+      kind: "return" as const,
       takesCents: 0,
-      motive: "falla" as const,
+      motive: "fault" as const,
     }
-    const policy = { ...calzado, refundWhen: "falla_foto" as const }
-    expect(checkPolicy(policy, { ...falla, photo: true }).moneyWhen).toBe("falla_foto")
-    expect(checkPolicy(policy, falla).moneyWhen).toBe("revisar")
+    const policy = { ...calzado, refundWhen: "fault_photo" as const }
+    expect(checkPolicy(policy, { ...falla, photo: true }).moneyWhen).toBe("fault_photo")
+    expect(checkPolicy(policy, falla).moneyWhen).toBe("on_review")
   })
 })
 
@@ -279,7 +279,7 @@ describe("lo que dice Sofi", () => {
     expect(before.find((e) => e.id === "envio")?.sofi).toContain("El envío lo pone la tienda.")
     expect(before.find((e) => e.id === "dinero")?.sofi).toContain("Te puedo dejar S/ 30 a favor")
     const after = policyExamples(
-      { ...calzado, exchangeDays: 15, money: "medio", returnShipping: "clienta", freeExchanges: 0 },
+      { ...calzado, exchangeDays: 15, money: "original_method", returnShipping: "customer", freeExchanges: 0 },
       "Calzados Rosa",
       "PEN",
     )

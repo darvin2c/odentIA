@@ -25,7 +25,7 @@ const ask = { amountCents: 12900, currency: "PEN", idempotencyKey: "gestoria-dev
 describe("devolver un pago con Mercado Pago", () => {
   it("pide la devolución parcial con su clave y dice su número", async () => {
     const { adapter, calls } = provider(() => json(201, { id: 77001, status: "approved" }))
-    expect(await adapter.refund!("token", "pay-1", ask)).toEqual({ kind: "hecha", ref: "77001" })
+    expect(await adapter.refund!("token", "pay-1", ask)).toEqual({ kind: "done", ref: "77001" })
     expect(calls[0]!.url).toBe("https://api.mercadopago.com/v1/payments/pay-1/refunds")
     const headers = calls[0]!.init.headers as Record<string, string>
     expect(headers["x-idempotency-key"]).toBe("gestoria-devolucion-c1")

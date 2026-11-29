@@ -54,7 +54,7 @@ export interface OnDeliveryPolicy {
 export const DEFAULT_ON_DELIVERY: OnDeliveryPolicy = {
   enabled: true,
   maxCents: null,
-  advance: "nada",
+  advance: "none",
   onlyReturning: false,
 }
 
@@ -122,9 +122,9 @@ export function advanceOf(
 ): number {
   const unit = 10 ** fractionDigits(currency)
   const cents =
-    advance === "envio"
+    advance === "shipping"
       ? facts.deliveryCents
-      : advance === "mitad"
+      : advance === "half"
         ? Math.ceil(facts.totalCents / 2 / unit) * unit
         : 0
   return Math.max(0, Math.min(cents, facts.totalCents))
@@ -170,7 +170,7 @@ export function checkOnDelivery(
     advanceCents,
     rule:
       advanceCents > 0
-        ? `Al recibir, adelantando ${policy.advance === "envio" ? "el envío" : "la mitad"} con el link.`
+        ? `Al recibir, adelantando ${policy.advance === "shipping" ? "el envío" : "la mitad"} con el link.`
         : "Al recibir, todo en la puerta.",
   }
 }
@@ -270,16 +270,16 @@ export async function onDeliveryWaysIn(tx: Db, storeId: string): Promise<OnDeliv
   const door = [
     ...new Set(
       methods
-        .filter((m) => m.collection === "al_recibir")
+        .filter((m) => m.collection === "on_delivery")
         .map((m) => DOOR_WORDS[m.typeCode] ?? `con ${m.name.toLowerCase()}`),
     ),
   ]
   return {
     door: listOf(door),
-    cash: methods.some((m) => m.collection === "al_recibir" && m.typeCode === "10"),
+    cash: methods.some((m) => m.collection === "on_delivery" && m.typeCode === "10"),
     link: chargesOrders(await linkStateIn(tx, storeId)),
     captures: [
-      ...new Set(methods.filter((m) => m.collection === "comprobante").map((m) => m.name)),
+      ...new Set(methods.filter((m) => m.collection === "proof").map((m) => m.name)),
     ],
   }
 }
@@ -313,7 +313,7 @@ export async function purchasesIn(
     .where(
       and(
         eq(saleOrder.storeId, storeId),
-        eq(saleOrder.state, "entregado"),
+        eq(saleOrder.state, "delivered"),
         eq(saleOrder.test, false),
         isNull(saleOrder.exchangeOfId),
         or(eq(customer.id, head), eq(customer.mergedInto, head)),
@@ -376,7 +376,7 @@ export function doorCentsOf(
   order: { state: string; advanceCents: number },
   dueCents: number,
 ): number {
-  return Math.max(0, dueCents - (order.state === "por_pagar" ? order.advanceCents : 0))
+  return Math.max(0, dueCents - (order.state === "to_pay" ? order.advanceCents : 0))
 }
 
 /**
@@ -419,7 +419,7 @@ export async function onDeliveryPlacesIn(tx: Db, storeId: string): Promise<OnDel
   return methods
     .filter((m) => m.isActive && m.type !== "ParcelService")
     .flatMap((m): OnDeliveryPlace[] =>
-      m.cost === "por_zona" && m.zones.length > 0
+      m.cost === "by_zone" && m.zones.length > 0
         ? m.zones.map((zone) => ({
             methodId: m.id,
             method: m.name,
@@ -547,7 +547,7 @@ async function screenOf(
 
 /** Configuración › Cobros: la política de pago al recibir, con sus zonas y lo que dice Sofi. */
 export async function onDeliveryScreen(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const { policy, saved } = await onDeliveryPolicyIn(tx, storeId)
     const [shop] = await tx
       .select({ failedTrip: store.failedTrip })
@@ -571,7 +571,7 @@ export async function previewOnDelivery(
   storeId: string,
   input: OnDeliveryInput,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const current = await onDeliveryPlacesIn(tx, storeId)
     const places = current.map((place) => {
       const sent = input.places.find((p) => p.methodId === place.methodId && p.zone === place.zone)
@@ -593,7 +593,7 @@ export async function saveOnDelivery(
   storeId: string,
   input: OnDeliveryInput,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const policy = policyOf(input)
     const values = { ...policy, updatedBy: person.userId, updatedAt: new Date() }
     await tx
@@ -619,7 +619,7 @@ export async function saveOnDelivery(
         const method = methods.find((m) => m.id === methodId)
         if (!method)
           throw new StoreError(409, "STALE", "Una forma de entrega ya no está. Recarga para verla.")
-        const withZones = method.cost === "por_zona" && method.zones.length > 0
+        const withZones = method.cost === "by_zone" && method.zones.length > 0
         if (!withZones) {
           const one = sent.find((p) => p.zone === null)
           if (!one || one.accepts === method.acceptsPayOnDelivery) continue
@@ -657,7 +657,7 @@ export async function saveOnDelivery(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: "Pago al recibir",
       detail: { ...policy, viaje: input.failedTrip },
     })

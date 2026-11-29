@@ -40,8 +40,8 @@ export const FIT_MIN_RETURNED = 3
 
 /** Lo que dice Sofi al ofrecer un producto con su horma aprobada. Fijo: la tienda no lo escribe. */
 export const FIT_WORDS: Record<FitMotive, string> = {
-  chica: "Ese modelo calza pequeño: te recomiendo pedir una talla más",
-  grande: "Ese modelo calza grande: te recomiendo pedir una talla menos",
+  too_small: "Ese modelo calza pequeño: te recomiendo pedir una talla más",
+  too_big: "Ese modelo calza grande: te recomiendo pedir una talla menos",
 }
 
 /**
@@ -60,10 +60,10 @@ const percentOf = (part: number, whole: number) =>
  * El pedido `o` cuenta como entregado desde `since`: entregado (su último «Entregado»), de verdad (no
  * de prueba) y no el de un cambio. Lo mismo para lo entregado y para lo que volvió de eso.
  */
-const deliveredSince = (since: Date) => sql`o.test = false and o.state = 'entregado'
+const deliveredSince = (since: Date) => sql`o.test = false and o.state = 'delivered'
       and o.exchange_of_id is null
       and (select max(e.created_at) from order_event e
-        where e.order_id = o.id and e.action = 'entregado') >= ${since.toISOString()}`
+        where e.order_id = o.id and e.action = 'delivered') >= ${since.toISOString()}`
 
 /** Las unidades entregadas de cada producto desde `since`. */
 async function deliveredIn(tx: Db, storeId: string, since: Date) {
@@ -76,13 +76,13 @@ async function deliveredIn(tx: Db, storeId: string, since: Date) {
 }
 
 /**
- * Las unidades que se pidió cambiar o devolver de cada producto, por motivo. Con `of: "entregado"`
+ * Las unidades que se pidió cambiar o devolver de cada producto, por motivo. Con `of: "delivered"`
  * (Reportes), las de los pedidos entregados desde `since`, pedidas cuando sea; con `of: "pedido"` (la
  * propuesta), las de los casos pedidos desde `since`, solo de los motivos de talla y después de la
  * última decisión de ese producto y motivo: lo ya decidido no se vuelve a proponer, y lo que Sofi ya
  * dice, tampoco.
  */
-async function returnedIn(tx: Db, storeId: string, since: Date, of: "entregado" | "pedido") {
+async function returnedIn(tx: Db, storeId: string, since: Date, of: "delivered" | "pedido") {
   const rows = await tx.execute<{
     product_id: string
     name: string
@@ -95,15 +95,15 @@ async function returnedIn(tx: Db, storeId: string, since: Date, of: "entregado" 
     cross join lateral jsonb_array_elements(c.returns) as l(line)
     join product_variant v on v.id = (l.line->>'variantId')::uuid
     join product p on p.id = v.product_id
-    where c.store_id = ${storeId} and o.test = false and c.state <> 'rechazado'
+    where c.store_id = ${storeId} and o.test = false and c.state <> 'rejected'
       ${
-        of === "entregado"
+        of === "delivered"
           ? sql`and ${deliveredSince(since)}`
-          : sql`and c.created_at >= ${since.toISOString()} and c.motive in ('chica', 'grande')
+          : sql`and c.created_at >= ${since.toISOString()} and c.motive in ('too_small', 'too_big')
       and c.created_at > coalesce((select max(coalesce(f.removed_at, f.decided_at))
         from product_fit_note f where f.product_id = v.product_id and f.motive = c.motive), '-infinity')
       and not exists (select 1 from product_fit_note f where f.product_id = v.product_id
-        and f.motive = c.motive and f.outcome = 'aprobada' and f.removed_at is null)`
+        and f.motive = c.motive and f.outcome = 'approved' and f.removed_at is null)`
       }
     group by v.product_id, p.name, c.motive`)
   return [...rows].map((r) => ({
@@ -158,7 +158,7 @@ export async function fitNotesIn(tx: Db, storeId: string) {
     .where(
       and(
         eq(productFitNote.storeId, storeId),
-        eq(productFitNote.outcome, "aprobada"),
+        eq(productFitNote.outcome, "approved"),
         isNull(productFitNote.removedAt),
       ),
     )
@@ -173,7 +173,7 @@ export async function fitNotesIn(tx: Db, storeId: string) {
  */
 export async function returnsReportIn(tx: Db, storeId: string, since: Date, now = new Date()) {
   const [back, out, proposals, notes] = await Promise.all([
-    returnedIn(tx, storeId, since, "entregado"),
+    returnedIn(tx, storeId, since, "delivered"),
     deliveredIn(tx, storeId, since),
     fitProposalsIn(tx, storeId, now),
     fitNotesIn(tx, storeId),
@@ -206,7 +206,7 @@ export async function returnsReportIn(tx: Db, storeId: string, since: Date, now 
         fit: proposal
           ? { state: "propuesta" as const, words: proposal.words }
           : note
-            ? { state: "aprobada" as const, words: note.words }
+            ? { state: "approved" as const, words: note.words }
             : null,
       }
     })
@@ -237,12 +237,12 @@ export async function decideFit(
   outcome: FitOutcome,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const proposal = (await fitProposalsIn(tx, storeId, now)).find(
       (p) => p.productId === input.productId && p.motive === input.motive,
     )
     if (!proposal) throw new StoreError(409, "FIT_DECIDED", "Eso ya se decidió o ya no se propone")
-    if (outcome === "aprobada")
+    if (outcome === "approved")
       await tx
         .update(productFitNote)
         .set({ removedBy: person.userId, removedAt: sql`now()` })
@@ -250,7 +250,7 @@ export async function decideFit(
           and(
             eq(productFitNote.storeId, storeId),
             eq(productFitNote.productId, input.productId),
-            eq(productFitNote.outcome, "aprobada"),
+            eq(productFitNote.outcome, "approved"),
             isNull(productFitNote.removedAt),
           ),
         )
@@ -274,7 +274,7 @@ export async function decideFit(
 export async function stopFit(appDb: Db, person: Person, storeId: string, noteId: string) {
   const gone = () => new StoreError(404, "NOT_FOUND", "Sofi ya no lo dice")
   if (!z.uuid().safeParse(noteId).success) throw gone()
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .update(productFitNote)
       .set({ removedBy: person.userId, removedAt: sql`now()` })
@@ -282,7 +282,7 @@ export async function stopFit(appDb: Db, person: Person, storeId: string, noteId
         and(
           eq(productFitNote.id, noteId),
           eq(productFitNote.storeId, storeId),
-          eq(productFitNote.outcome, "aprobada"),
+          eq(productFitNote.outcome, "approved"),
           isNull(productFitNote.removedAt),
         ),
       )
@@ -307,7 +307,7 @@ export async function fitWordsIn(
       and(
         eq(productFitNote.storeId, storeId),
         inArray(productFitNote.productId, productIds),
-        eq(productFitNote.outcome, "aprobada"),
+        eq(productFitNote.outcome, "approved"),
         isNull(productFitNote.removedAt),
       ),
     )

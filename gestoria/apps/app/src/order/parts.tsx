@@ -211,9 +211,9 @@ export function Steps({ order, compact = false }: { order: OrderDetail; compact?
     />
   )
   const exits =
-    order.step === "anulado" || order.step === "no_entregado" ? (
+    order.step === "cancelled" || order.step === "not_delivered" ? (
       <div className="flex flex-wrap gap-2 text-xs">
-        {order.step === "anulado" ? (
+        {order.step === "cancelled" ? (
           <Badge variant="outline">
             <Ban aria-hidden /> Anulado{order.cancelReason ? `: ${order.cancelReason}` : ""}
           </Badge>
@@ -243,7 +243,7 @@ export function Steps({ order, compact = false }: { order: OrderDetail; compact?
     >
       <div className="flex flex-wrap items-center gap-2">
         <StepBadge step={order.step} />
-        {order.step === "anulado" ? null : balance.paid ? (
+        {order.step === "cancelled" ? null : balance.paid ? (
           <span className="text-sm font-medium text-success">Pagado</span>
         ) : isBack(order) ? (
           // Lo que vuelve a la tienda: lo que dice es el viaje que va a su saldo (como el prototipo).
@@ -254,7 +254,7 @@ export function Steps({ order, compact = false }: { order: OrderDetail; compact?
           ) : null
         ) : balance.dueCents > 0 ? (
           <span className="text-sm font-medium text-warning">
-            {order.paymentCollection === "al_recibir" && balance.confirmedCents === 0
+            {order.paymentCollection === "on_delivery" && balance.confirmedCents === 0
               ? "Al recibir"
               : "Falta"}{" "}
             {money(balance.dueCents, cur)}
@@ -351,7 +351,7 @@ export function Cart({ order }: { order: OrderDetail }) {
               .join(", ")
               .replace(/^./, (c) => `Se cedió: ${c}`)}
             .
-            {order.priceExpiresAt && !order.moneyIn && order.state !== "anulado"
+            {order.priceExpiresAt && !order.moneyIn && order.state !== "cancelled"
               ? order.priceExpired
                 ? " El precio acordado ya venció."
                 : " El precio acordado vale 24 horas."
@@ -399,20 +399,20 @@ function Returns({ order }: { order: OrderDetail }) {
  */
 export function refundable(order: OrderDetail, can: (permission: string) => boolean): boolean {
   return (
-    order.state !== "anulado" &&
+    order.state !== "cancelled" &&
     order.balance.overCents > 0 &&
     !(order.exchangeOf && order.cases.some((c) => caseOpen(c.state))) &&
-    !order.refunds.some((r) => r.status === "en_curso") &&
-    can("pagos.confirmar")
+    !order.refunds.some((r) => r.status === "in_progress") &&
+    can("payments.confirm")
   )
 }
 
 /** Lo que se puede deshacer: la confirmación de una captura, mientras no se entrega ni se anula. */
 export function undoable(order: OrderDetail, payment: OrderDetail["payments"][number]) {
   return (
-    payment.kind === "comprobante" &&
-    payment.status === "confirmado" &&
-    !["entregado", "anulado"].includes(order.state)
+    payment.kind === "proof" &&
+    payment.status === "confirmed" &&
+    !["delivered", "cancelled"].includes(order.state)
   )
 }
 
@@ -433,9 +433,9 @@ export function Balance({
   const { store } = useStoreContext()
   const cur = store.currency
   const m = (cents: number) => money(cents, cur)
-  const canConfirm = store.permissions.includes("pagos.confirmar")
+  const canConfirm = store.permissions.includes("payments.confirm")
   const { balance } = order
-  const onDoor = order.paymentCollection === "al_recibir"
+  const onDoor = order.paymentCollection === "on_delivery"
   const back = isBack(order)
   return (
     <Block
@@ -476,7 +476,7 @@ export function Balance({
         ))}
       </dl>
       <ChargeLines order={order} onWaive={onWaive} />
-      {order.change && !back && order.state !== "entregado" && order.state !== "anulado" ? (
+      {order.change && !back && order.state !== "delivered" && order.state !== "cancelled" ? (
         <p className="rounded-lg bg-warning-soft px-2.5 py-1.5 text-[13px]">
           <b>Paga con {m(order.change.paysWithCents)} en efectivo:</b>{" "}
           {order.change.changeCents
@@ -494,15 +494,15 @@ export function Balance({
                   {p.methodName} · {m(p.amountCents)}
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                  {p.status === "confirmado"
+                  {p.status === "confirmed"
                     ? p.byLink
                       ? `Lo confirmó la pasarela · ${stamp(p.reviewedAt ?? p.createdAt, store.timeZone)}`
                       : `Confirmó ${p.reviewedByName ?? "alguien del equipo"} · ${stamp(p.reviewedAt ?? p.createdAt, store.timeZone)}`
-                    : p.status === "por_confirmar"
+                    : p.status === "to_confirm"
                       ? `Llegó la captura · ${stamp(p.createdAt, store.timeZone)}`
                       : `No coincide${p.note ? `: ${p.note}` : ""}`}
                 </span>
-                {p.note && p.status === "confirmado" ? (
+                {p.note && p.status === "confirmed" ? (
                   <span className="block text-xs text-muted-foreground">{p.note}</span>
                 ) : null}
               </span>
@@ -513,16 +513,16 @@ export function Balance({
               ) : (
                 <Badge
                   variant={
-                    p.status === "confirmado"
+                    p.status === "confirmed"
                       ? "success"
-                      : p.status === "por_confirmar"
+                      : p.status === "to_confirm"
                         ? "warning"
                         : "outline"
                   }
                 >
-                  {p.status === "confirmado"
+                  {p.status === "confirmed"
                     ? "Confirmado"
-                    : p.status === "por_confirmar"
+                    : p.status === "to_confirm"
                       ? "Por confirmar"
                       : "No coincide"}
                 </Badge>
@@ -536,7 +536,7 @@ export function Balance({
           {order.refunds.map((r) => (
             <li key={r.id} className="flex justify-between gap-4 text-sm">
               <span className="text-muted-foreground">
-                {r.status === "en_curso" ? "Devolviendo (la pasarela)" : "Devuelto"} ·{" "}
+                {r.status === "in_progress" ? "Devolviendo (la pasarela)" : "Devuelto"} ·{" "}
                 {r.methodName}
                 {r.createdByName ? ` · ${r.createdByName}` : ""}
               </span>
@@ -545,7 +545,7 @@ export function Balance({
           ))}
         </ul>
       ) : null}
-      {balance.overCents > 0 && order.state !== "anulado" ? (
+      {balance.overCents > 0 && order.state !== "cancelled" ? (
         <p className="text-sm text-warning">
           {order.exchangeOf
             ? `Falta devolver ${m(balance.overCents)}.`
@@ -588,7 +588,7 @@ function ChargeLines({
 }) {
   const { store } = useStoreContext()
   const cur = store.currency
-  const canWaive = store.permissions.includes("pagos.confirmar")
+  const canWaive = store.permissions.includes("payments.confirm")
   if (order.charges.length === 0) return null
   return (
     <ul className="flex flex-col divide-y rounded-xl border border-dashed px-3">
@@ -637,7 +637,7 @@ export function Delivery({ order }: { order: OrderDetail }) {
   const Icon = parcel ? Truck : pickup ? Store : Bike
   // Ya entregado, dice quién lo entregó y cuándo (no «sin repartidor»).
   const handed =
-    order.state === "entregado" ? order.path.find((p) => p.step === "entregado")?.done : null
+    order.state === "delivered" ? order.path.find((p) => p.step === "delivered")?.done : null
   const who = parcel
     ? [order.agency ?? "Por agencia", order.tracking ? `N.º ${order.tracking}` : null]
     : pickup
@@ -797,33 +797,33 @@ function Dot({ actor, future, Icon }: { actor: StepActor; future?: boolean; Icon
   )
 }
 
-const EVENT_TEXT: Record<Exclude<OrderEvent["action"], "aviso" | "vuelta">, string> = {
-  creado: "Anotó el pedido",
+const EVENT_TEXT: Record<Exclude<OrderEvent["action"], "notice" | "return_case">, string> = {
+  created: "Anotó el pedido",
   link: "Creó el link de pago",
-  comprobante: "Mandó la captura de un pago",
-  pago_confirmado: "Confirmó el pago",
-  pago_no_coincide: "Anotó que el pago no coincide",
-  pago_link: "Confirmó el pago del link",
-  salio: "Salió",
-  entregado: "Entregado",
-  anulado: "Anuló el pedido",
-  cambiado: "Cambió el pedido",
-  no_entregado: "No se entregó",
-  reprogramado: "Lo pasó a otro día",
-  pago_deshecho: "Deshizo la confirmación del pago",
-  repartidor: "Cambió quién lo lleva",
-  envio: "Anotó el envío por agencia",
-  cambio: "Creó un cambio",
-  dinero_devuelto: "Anotó lo que devolvió",
-  preparando: "Pasó a Preparando",
-  empacado: "Lo empacó",
-  empaque_deshecho: "Deshizo «Se lo di a…»",
-  cobro_resto: "Dejó el aviso para cobrar lo que falta",
-  paga_con: "Anotó con cuánto paga",
-  en_tienda: "Volvió a la tienda",
-  cobro_antes: "Dejó el recordatorio de lo que paga al recibir",
-  cargo_perdonado: "Perdonó el cargo del viaje",
-  pago_corregido: "Corrigió lo anotado del pago",
+  proof: "Mandó la captura de un pago",
+  payment_confirmed: "Confirmó el pago",
+  payment_mismatch: "Anotó que el pago no coincide",
+  payment_link: "Confirmó el pago del link",
+  shipped: "Salió",
+  delivered: "Entregado",
+  cancelled: "Anuló el pedido",
+  changed: "Cambió el pedido",
+  not_delivered: "No se entregó",
+  rescheduled: "Lo pasó a otro día",
+  payment_undone: "Deshizo la confirmación del pago",
+  courier: "Cambió quién lo lleva",
+  shipping: "Anotó el envío por agencia",
+  exchange: "Creó un cambio",
+  money_refunded: "Anotó lo que devolvió",
+  preparing: "Pasó a Preparando",
+  packed: "Lo empacó",
+  packing_undone: "Deshizo «Se lo di a…»",
+  balance_request: "Dejó el aviso para cobrar lo que falta",
+  pays_with: "Anotó con cuánto paga",
+  back_at_store: "Volvió a la tienda",
+  payment_reminder: "Dejó el recordatorio de lo que paga al recibir",
+  charge_waived: "Perdonó el cargo del viaje",
+  payment_corrected: "Corrigió lo anotado del pago",
 }
 
 /** Lo que decía la lectura de la captura cuando se confirmó (la constancia en la historia). */
@@ -854,7 +854,7 @@ function eventText(event: OrderEvent, currency: string): string {
     typeof d.cita === "string" ? `«${d.cita}»` : null,
     typeof d.como === "string" ? `llegó: ${d.como}` : null,
     typeof d.dia === "string"
-      ? event.action === "no_entregado"
+      ? event.action === "not_delivered"
         ? `sale el ${d.dia}`
         : d.dia
       : null,
@@ -867,11 +867,11 @@ function eventText(event: OrderEvent, currency: string): string {
     d.linkAnterior ? "el link de pago de antes ya no vale" : null,
     typeof d.antes === "number" ? `antes ${m(d.antes)}` : null,
     typeof d.monto === "number" ? m(d.monto) : null,
-    event.action === "paga_con" && d.monto === null ? "ya no lo dijo" : null,
+    event.action === "pays_with" && d.monto === null ? "ya no lo dijo" : null,
     typeof d.pagaCon === "number" ? `pagó con ${m(d.pagaCon)}` : null,
     typeof d.vuelto === "number" ? `vuelto ${m(d.vuelto)}` : null,
     typeof d.cargo === "number"
-      ? event.action === "cargo_perdonado"
+      ? event.action === "charge_waived"
         ? m(d.cargo)
         : `el viaje (${m(d.cargo)}) va a su saldo`
       : null,
@@ -880,11 +880,11 @@ function eventText(event: OrderEvent, currency: string): string {
     typeof d.cobrado === "number" ? `cobró ${m(d.cobrado)}` : null,
     typeof d.falta === "number" ? `faltan ${m(d.falta)}` : null,
     typeof d.porDevolver === "number" ? `falta devolver ${m(d.porDevolver)}` : null,
-    typeof d.agencia === "string" && event.action !== "empacado" ? `por ${d.agencia}` : null,
+    typeof d.agencia === "string" && event.action !== "packed" ? `por ${d.agencia}` : null,
     typeof d.envio === "string" ? `envío ${d.envio}` : null,
     typeof d.franja === "string" ? d.franja : null,
-    typeof d.repartidor === "string" && event.action !== "empacado"
-      ? event.action === "en_tienda"
+    typeof d.repartidor === "string" && event.action !== "packed"
+      ? event.action === "back_at_store"
         ? `lo trajo ${d.repartidor}`
         : `lo lleva ${d.repartidor}`
       : null,
@@ -898,11 +898,11 @@ function eventText(event: OrderEvent, currency: string): string {
     typeof d.stockDevuelto === "number" ? "el stock volvió" : null,
   ].filter(Boolean)
   const head =
-    event.action === "aviso"
+    event.action === "notice"
       ? ""
-      : event.action === "vuelta"
+      : event.action === "return_case"
         ? caseEventText(event.detail)
-        : event.action === "empacado" && typeof d.texto === "string"
+        : event.action === "packed" && typeof d.texto === "string"
           ? d.texto
           : EVENT_TEXT[event.action]
   return extra.length ? `${head} · ${extra.join(" · ")}` : head
@@ -919,7 +919,7 @@ function noticeState(event: OrderEvent): string {
 
 /** La captura del pago que llegó con esa línea de la historia, si se guardó su imagen. */
 function receiptOf(order: OrderDetail, event: OrderEvent) {
-  if (event.action !== "comprobante") return null
+  if (event.action !== "proof") return null
   // La captura lleva el id de su pago; las de antes, se buscan por la hora.
   if (typeof event.detail.pago === "string")
     return order.payments.find((p) => p.id === event.detail.pago && p.hasPhoto) ?? null
@@ -947,7 +947,7 @@ export function FollowUp({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const cur = store.currency
   const first = order.customerName.trim().split(/\s+/)[0] ?? order.customerName
-  const notices = order.events.filter((e) => e.action === "aviso")
+  const notices = order.events.filter((e) => e.action === "notice")
   const things = order.events.length - notices.length
   const task = order.toDo
     ? taskOf(order.toDo, (c) => money(c, cur), storeToday(store.timeZone))
@@ -968,7 +968,7 @@ export function FollowUp({ order }: { order: OrderDetail }) {
       </div>
       <ol className="relative flex flex-col gap-4 before:absolute before:top-3 before:bottom-3 before:left-[15px] before:w-px before:bg-border">
         {order.events.map((event) =>
-          event.action === "aviso" ? (
+          event.action === "notice" ? (
             <li key={event.id} className="relative flex gap-3">
               <Dot actor="sofi" Icon={Send} />
               <span className="flex min-w-0 flex-1 flex-col gap-1 pt-0.5 text-sm">
@@ -1091,7 +1091,7 @@ export function Links({ order }: { order: OrderDetail }) {
             <span key={e.id}>
               {i > 0 ? (i === order.exchanges.length - 1 ? " y " : ", ") : ""}
               {go(e.id, e.number)}
-              {e.state === "anulado" ? " (anulado)" : ""}
+              {e.state === "cancelled" ? " (anulado)" : ""}
             </span>
           ))}
           . Su total y su pago no cambian.

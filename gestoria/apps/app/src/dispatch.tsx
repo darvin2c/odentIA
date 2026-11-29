@@ -116,7 +116,7 @@ type Order = "franja" | "repartidor"
  */
 const STRIP_STEPS: OrderStep[] = [
   ...PATH,
-  "no_entregado",
+  "not_delivered",
   "por_recoger",
   "recogido",
   "vuelve",
@@ -258,7 +258,7 @@ export function DispatchPage() {
         <StoreHeader
           title="Despachos"
           menu={[
-            ...(can("configuracion")
+            ...(can("settings")
               ? [
                   {
                     label: "Feriados y franjas",
@@ -271,7 +271,7 @@ export function DispatchPage() {
                   },
                 ]
               : []),
-            ...(can("equipo.gestionar")
+            ...(can("team.manage")
               ? [
                   {
                     label: "Cupo de cada repartidor",
@@ -1020,7 +1020,7 @@ function DeliveryCard({
             storeId={store.id}
             photoId={d.photoId}
             alt=""
-            className={cn("size-12", d.step === "entregado" && "opacity-60")}
+            className={cn("size-12", d.step === "delivered" && "opacity-60")}
           />
         </span>
       }
@@ -1043,7 +1043,7 @@ function DeliveryCard({
             ]
           : []),
         // Un recojo: la devolución dice lo que se recoge; el cambio, lo que lleva y lo que recoge.
-        ...(d.pickup?.kind === "devolucion" ? [] : [itemLine(d)]),
+        ...(d.pickup?.kind === "return" ? [] : [itemLine(d)]),
         ...(d.pickup
           ? [
               <span key="recojo" className="inline-flex items-start gap-1.5">
@@ -1067,7 +1067,7 @@ function DeliveryCard({
       actionLabel={task?.button}
       label={`${stop ? `Parada ${stop}: ` : ""}${d.customerName}, pedido ${d.number}: ${STEP[d.step].label}${charge ? `, ${charge.text}` : ""}, ${whereText(d)}`}
       selected={openOrder === d.id}
-      className={cn(d.step === "entregado" && "bg-card/60")}
+      className={cn(d.step === "delivered" && "bg-card/60")}
       onOpen={open}
     />
   )
@@ -1337,7 +1337,7 @@ function CompactCard({ d, today }: { d: Delivery; today: string }) {
       aria-label={`${d.customerName}, pedido ${d.number}: ${STEP[d.step].label}${charge ? `, ${charge.text}` : ""}. ${task ? task.text : followLine(d)}`}
       className={cn(
         "flex min-h-12 w-full touch-manipulation items-start gap-1.5 rounded-lg border bg-card p-1.5 text-left text-xs outline-none select-none [-webkit-touch-callout:none] hover:border-primary focus-visible:ring-2 focus-visible:ring-ring",
-        d.step === "entregado" && "opacity-60",
+        d.step === "delivered" && "opacity-60",
         task && "border-warning",
         "data-[dragging=true]:opacity-30",
       )}

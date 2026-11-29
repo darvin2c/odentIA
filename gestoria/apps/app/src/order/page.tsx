@@ -117,7 +117,7 @@ function OrderView({ order }: { order: OrderDetail }) {
     <>
       <CaseBlocks order={order} />
       <Cart order={order} />
-      {order.state !== "anulado" ? (
+      {order.state !== "cancelled" ? (
         <Balance
           order={order}
           onUndo={(pago) => drawer.open(order.id, "deshacer", { pago })}
@@ -157,9 +157,9 @@ function OrderView({ order }: { order: OrderDetail }) {
           <StepBadge step={order.step} />
           {order.test ? <Badge variant="outline">Prueba</Badge> : null}
           {order.origin.kind === "campana" ? <Badge variant="secondary">Campaña</Badge> : null}
-          {order.step === "anulado" ? null : balance.paid ? (
+          {order.step === "cancelled" ? null : balance.paid ? (
             <Badge variant="success">Pagado</Badge>
-          ) : balance.dueCents > 0 && (order.step !== "por_pagar" || balance.confirmedCents > 0) ? (
+          ) : balance.dueCents > 0 && (order.step !== "to_pay" || balance.confirmedCents > 0) ? (
             <Badge variant="warning">Falta cobrar {money(balance.dueCents, cur)}</Badge>
           ) : null}
           <span className="font-semibold text-foreground tabular-nums">

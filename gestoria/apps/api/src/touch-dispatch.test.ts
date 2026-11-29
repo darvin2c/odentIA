@@ -134,8 +134,8 @@ beforeAll(async () => {
   ])
   const pay = async (body: Json) =>
     (await call("rosa", "POST", `${base}/payment-methods`, body)).json.method.id as string
-  ids.yape = await pay({ name: "Yape", typeCode: "68", collection: "comprobante" })
-  ids.efectivo = await pay({ name: "Efectivo", typeCode: "10", collection: "al_recibir" })
+  ids.yape = await pay({ name: "Yape", typeCode: "68", collection: "proof" })
+  ids.efectivo = await pay({ name: "Efectivo", typeCode: "10", collection: "on_delivery" })
   // La plantilla de Lima: seis zonas con sus distritos y dos franjas (10–13 y 14–18 h).
   const template = await call("rosa", "POST", `${base}/delivery/lima-template`, {
     shipFrom: "150122",
@@ -151,7 +151,7 @@ beforeAll(async () => {
     await call("rosa", "GET", `${base}/products/${zapatilla.json.product.id}`)
   ).json.product.variants[0].id
   await call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, {
-    kind: "entrada",
+    kind: "entry",
     quantity: 50,
   })
   const courier = async (name: string) => {
@@ -202,7 +202,7 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
       expect([d.step, d.charge]).toEqual([row?.step, row?.charge])
     }
     const fatima = mine.find((d) => d.customerName === "Fátima Rojas")
-    expect(fatima).toMatchObject({ step: "por_pagar", charge: "falta", courierId: null })
+    expect(fatima).toMatchObject({ step: "to_pay", charge: "falta", courierId: null })
     // Lo que sigue solo viene del servidor: quién lo mueve y cuándo.
     expect(fatima?.next).toMatchObject({ actor: "clienta" })
     expect(mine.find((d) => d.customerName === "Lorena Díaz")).toMatchObject({
@@ -374,13 +374,13 @@ describe("el feriado", () => {
 
   it("Sofi no ofrece ese día: el que dice es el siguiente que reparte", async () => {
     const now = new Date()
-    const plain = arrivalDay({ lead: "manana", cutoff: null, weekdays: [] }, ZONE, now)
+    const plain = arrivalDay({ lead: "tomorrow", cutoff: null, weekdays: [] }, ZONE, now)
     expect(plain).toBe(tomorrow)
     const closed = new Map([
       [tomorrow, "Uno"],
       [addDays(today, 2), "Dos"],
     ])
-    expect(arrivalDay({ lead: "manana", cutoff: null, weekdays: [] }, ZONE, now, closed)).toBe(
+    expect(arrivalDay({ lead: "tomorrow", cutoff: null, weekdays: [] }, ZONE, now, closed)).toBe(
       addDays(today, 3),
     )
     // Sofi lee los feriados de la tienda (y nada más): la mañana siguiente al feriado.
@@ -524,15 +524,15 @@ describe("«Kevin no viene hoy»", () => {
     const lorena = await call("rosa", "GET", `${base}/orders/${orders.a}`)
     expect(lorena.json.order.deliverOn).toBe(plan.nextDay)
     const events = lorena.json.order.events as Json[]
-    expect(events.findLast((e) => e.action === "reprogramado")?.detail.porque).toBe(
+    expect(events.findLast((e) => e.action === "rescheduled")?.detail.porque).toBe(
       "Kevin no viene hoy",
     )
-    expect(events.some((e) => e.action === "aviso" && e.detail.tipo === "reprogramado")).toBe(true)
+    expect(events.some((e) => e.action === "notice" && e.detail.tipo === "rescheduled")).toBe(true)
     // A la que sigue hoy con Jhon no se le escribe: su día no cambió.
     const pamela = await call("rosa", "GET", `${base}/orders/${orders.b}`)
     expect(
       (pamela.json.order.events as Json[]).some(
-        (e) => e.action === "aviso" && e.detail.tipo === "reprogramado",
+        (e) => e.action === "notice" && e.detail.tipo === "rescheduled",
       ),
     ).toBe(false)
     const again = await call("lucia", "POST", `${base}/dispatch/absence`, {

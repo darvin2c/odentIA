@@ -174,7 +174,7 @@ const withCourier = (id: string, name: string) =>
   call("lucia", "POST", `${base}/orders/${id}/courier`, { courier: { name } })
 const shipped = (id: string) => call("lucia", "POST", `${base}/orders/${id}/shipped`, {})
 const aviso = (o: Json, tipo: string) =>
-  (o.events as Json[]).filter((e) => e.action === "aviso" && e.detail.tipo === tipo)
+  (o.events as Json[]).filter((e) => e.action === "notice" && e.detail.tipo === tipo)
 
 const sofi = (over: Partial<SofiToolContext> = {}): SofiToolContext => ({
   appDb: db.appDb,
@@ -199,7 +199,7 @@ const sofi = (over: Partial<SofiToolContext> = {}): SofiToolContext => ({
   ...over,
 })
 const quoteArgs = (over: Json = {}) => ({
-  lineas: [{ variante_id: ids.t38, cantidad: 1 }],
+  lineas: [{ variant_id: ids.t38, cantidad: 1 }],
   entrega_id: ids.reparto,
   distrito: "Miraflores",
   pago_id: ids.efectivo,
@@ -228,13 +228,13 @@ beforeAll(async () => {
   ])
   const pay = async (body: Json) =>
     (await call("rosa", "POST", `${base}/payment-methods`, body)).json.method.id as string
-  ids.yape = await pay({ name: "Yape", typeCode: "68", collection: "comprobante" })
+  ids.yape = await pay({ name: "Yape", typeCode: "68", collection: "proof" })
   ids.efectivo = await pay({
     name: "Efectivo al recibir",
     typeCode: "10",
-    collection: "al_recibir",
+    collection: "on_delivery",
   })
-  ids.pos = await pay({ name: "Tarjeta con tu POS", typeCode: "48", collection: "al_recibir" })
+  ids.pos = await pay({ name: "Tarjeta con tu POS", typeCode: "48", collection: "on_delivery" })
   const deliver = async (body: Json) => {
     const made = await call("rosa", "POST", `${base}/delivery-methods`, body)
     expect(made.status).toBe(201)
@@ -243,7 +243,7 @@ beforeAll(async () => {
   ids.reparto = await deliver({
     name: "Reparto en Lima",
     type: "DeliveryModeOwnFleet",
-    cost: "por_zona",
+    cost: "by_zone",
     zones: [
       { name: "Lima Moderna", priceCents: 1000, districts: [MIRAFLORES], payOnDelivery: true },
       { name: "Lejanos", priceCents: 1800, districts: [CARABAYLLO], payOnDelivery: false },
@@ -254,13 +254,13 @@ beforeAll(async () => {
   ids.agencia = await deliver({
     name: "Envío a provincia",
     type: "ParcelService",
-    cost: "gratis",
+    cost: "free",
     acceptsPayOnDelivery: true,
   })
   ids.recojo = await deliver({
     name: "Recojo en la tienda",
     type: "OnSitePickup",
-    cost: "gratis",
+    cost: "free",
     acceptsPayOnDelivery: true,
   })
   const zapatilla = await call("rosa", "POST", `${base}/products`, {
@@ -272,7 +272,7 @@ beforeAll(async () => {
     .product.variants as Json[]
   ids.t38 = variants[0]!.id
   await call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, {
-    kind: "entrada",
+    kind: "entry",
     quantity: 60,
   })
   // La pasarela cobra de verdad (con el proveedor de mentira): Sofi deja el link si no se puede.
@@ -280,7 +280,7 @@ beforeAll(async () => {
     storeId,
     provider: "mercadopago",
     accessTokenEnc: sealSecret(KEY, storeId, "token-de-la-tienda"),
-    mode: "real",
+    mode: "live",
     hint: "7777",
     connectedBy: "u-rosa",
   })
@@ -349,12 +349,12 @@ describe("la regla única «¿se puede al recibir?»", () => {
   })
 
   it("el adelanto: el envío, o la mitad redondeada a la unidad, nunca más que el total", () => {
-    expect(advanceOf("nada", facts, "PEN")).toBe(0)
-    expect(advanceOf("envio", facts, "PEN")).toBe(1000)
-    expect(advanceOf("mitad", facts, "PEN")).toBe(7000)
-    expect(advanceOf("envio", { totalCents: 500, deliveryCents: 1000 }, "PEN")).toBe(500)
+    expect(advanceOf("none", facts, "PEN")).toBe(0)
+    expect(advanceOf("shipping", facts, "PEN")).toBe(1000)
+    expect(advanceOf("half", facts, "PEN")).toBe(7000)
+    expect(advanceOf("shipping", { totalCents: 500, deliveryCents: 1000 }, "PEN")).toBe(500)
     expect(
-      checkOnDelivery({ ...DEFAULT_ON_DELIVERY, advance: "envio" }, facts, "PEN"),
+      checkOnDelivery({ ...DEFAULT_ON_DELIVERY, advance: "shipping" }, facts, "PEN"),
     ).toMatchObject({ ok: true, advanceCents: 1000 })
   })
 
@@ -369,7 +369,7 @@ describe("la regla única «¿se puede al recibir?»", () => {
     const max = { ...DEFAULT_ON_DELIVERY, maxCents: 40000 }
     const big = { ...facts, totalCents: 45000 }
     expect(words(checkOnDelivery(max, big, "PEN"), big, max)).toMatch(/hasta S\/\s400/)
-    const half = { ...DEFAULT_ON_DELIVERY, advance: "mitad" as const }
+    const half = { ...DEFAULT_ON_DELIVERY, advance: "half" as const }
     expect(words(checkOnDelivery(half, facts, "PEN"), facts, half)).toMatch(
       /adelantar S\/\s70 con tu link; el resto \(S\/\s69\)/,
     )
@@ -481,9 +481,9 @@ describe("anotar al recibir fuera de la regla", () => {
     expect(quote.json.onDelivery).toMatchObject({ ok: false, code: "zona" })
     const made = await create({ district: CARABAYLLO, customerName: "Pilar Rojas" })
     expect(made.onDeliveryWarning).toBe("En Carabayllo la tienda no acepta pago al recibir.")
-    expect(made.state).toBe("por_salir")
+    expect(made.state).toBe("to_ship")
     const seen = await detail(made.id)
-    expect(seen.events.find((e: Json) => e.action === "creado").detail.alRecibirFueraDeRegla).toBe(
+    expect(seen.events.find((e: Json) => e.action === "created").detail.alRecibirFueraDeRegla).toBe(
       "En Carabayllo la tienda no acepta pago al recibir.",
     )
     // Por agencia, nunca: tampoco el equipo lo anota así (gestorIA no puede seguir ese cobro).
@@ -532,7 +532,7 @@ describe("anotar al recibir fuera de la regla", () => {
       await runTool(
         sofi(),
         "cotizar",
-        JSON.stringify(quoteArgs({ lineas: [{ variante_id: ids.t38, cantidad: 4 }] })),
+        JSON.stringify(quoteArgs({ lineas: [{ variant_id: ids.t38, cantidad: 4 }] })),
       ),
     )
     expect(big.ok).toBe(false)
@@ -545,7 +545,7 @@ describe("anotar al recibir fuera de la regla", () => {
     const made = JSON.parse(
       await runTool(
         sofi({ shownQuotes: new Set(run.trace.quotes.keys()) }),
-        "armar_pedido",
+        "build_order",
         JSON.stringify({ ...quoteArgs(), nombre: "Rocío Vega", paga_con: 200 }),
       ),
     )
@@ -555,7 +555,7 @@ describe("anotar al recibir fuera de la regla", () => {
       .select()
       .from(saleOrder)
       .where(eq(saleOrder.number, Number(made.pedido)))
-    expect(row).toMatchObject({ paysWithCents: 20000, state: "por_salir" })
+    expect(row).toMatchObject({ paysWithCents: 20000, state: "to_ship" })
   })
 
   it("solo para clientas con compras: la nueva no, la que ya compró sí", async () => {
@@ -564,7 +564,7 @@ describe("anotar al recibir fuera de la regla", () => {
     expect(fresh.onDeliveryWarning).toBe("Al recibir, solo para clientas que ya compraron.")
     // Lorena ya recibió un pedido: para ella sí.
     const first = await create({ paymentMethodId: ids.yape, customerName: "Lorena Paz" })
-    await db.ownerDb.update(saleOrder).set({ state: "entregado" }).where(eq(saleOrder.id, first.id))
+    await db.ownerDb.update(saleOrder).set({ state: "delivered" }).where(eq(saleOrder.id, first.id))
     const again = await create({ customerId: first.customerId, customerName: "" })
     expect(again.onDeliveryWarning).toBeNull()
     await policy({ maxCents: 40000, failedTrip: "clienta" })
@@ -577,7 +577,7 @@ describe("el adelanto y el vuelto", () => {
   it("con adelanto del envío espera su pago por link antes de salir; pagado, el resto en la puerta", async () => {
     await policy({ maxCents: 40000, failedTrip: "clienta", advance: "envio" })
     const made = await create({ customerName: "Brenda Soto" })
-    expect(made).toMatchObject({ state: "por_pagar", advanceCents: 1000 })
+    expect(made).toMatchObject({ state: "to_pay", advanceCents: 1000 })
     // «Lo que falta» dice lo que adelanta; el resto, en la puerta.
     expect(
       ((await detail(made.id)).missing as Json[]).some((m) =>
@@ -605,7 +605,7 @@ describe("el adelanto y el vuelto", () => {
       linkDeps,
     )
     const paid = await detail(made.id)
-    expect(paid.state).toBe("por_salir")
+    expect(paid.state).toBe("to_ship")
     expect(paid.balance).toMatchObject({ confirmedCents: 1000, dueCents: 12900 })
     // Con la mitad, «Cambiar» la cantidad vuelve a calcular lo que adelanta y su link ya no vale.
     await policy({ maxCents: 40000, failedTrip: "clienta", advance: "mitad" })
@@ -640,7 +640,7 @@ describe("el adelanto y el vuelto", () => {
       `${base}/orders`,
       order({ paymentMethodId: ids.pos, paysWithCents: 20000 }),
     )
-    expect(pos.json.error.fields.paysWithCents).toContain("efectivo")
+    expect(pos.json.error.fields.paysWithCents).toContain("cash")
     // Lo dice después: se anota, con su línea en la historia.
     const later = await create({ customerName: "Rocío Vega" })
     const noted = await call("lucia", "POST", `${base}/orders/${later.id}/pays-with`, {
@@ -667,7 +667,7 @@ describe("el adelanto y el vuelto", () => {
     })
     expect(done.status).toBe(200)
     expect(done.json.order.balance).toMatchObject({ confirmedCents: 13900, dueCents: 0 })
-    expect(done.json.order.events.find((e: Json) => e.action === "entregado").detail).toMatchObject(
+    expect(done.json.order.events.find((e: Json) => e.action === "delivered").detail).toMatchObject(
       {
         cobrado: 13900,
         pagoCon: 30000,
@@ -706,7 +706,7 @@ describe("pagar antes", () => {
     ).toBeGreaterThanOrEqual(1)
     expect(provider.created.slice(before).filter((o) => o.id === made.id)).toHaveLength(1)
     const seen = await detail(made.id)
-    const [ask] = aviso(seen, "antes")
+    const [ask] = aviso(seen, "before_delivery")
     expect(ask.detail.texto).toMatch(/Son S\/\s139 al recibir/)
     expect(ask.detail.texto).toMatch(/vuelto de S\/\s61/)
     expect(ask.detail.texto).toContain(seen.linkUrl)
@@ -750,7 +750,7 @@ describe("pagar antes", () => {
       storeId,
       orderId: made.id,
       actorUserId: SOFI_ACTOR,
-      action: "cobro_antes",
+      action: "payment_reminder",
       autoKey: `antes:${today}`,
       detail: { monto: made.totalCents },
       createdAt: new Date(now.getTime() - 20 * 60_000),
@@ -777,15 +777,15 @@ describe("«No se entregó» con su motivo", () => {
     })
     expect(missed.status).toBe(200)
     const o = missed.json.order
-    expect(o).toMatchObject({ state: "por_salir", step: "vuelve", deliverOn: null })
-    const event = (o.events as Json[]).find((e) => e.action === "no_entregado")!
+    expect(o).toMatchObject({ state: "to_ship", step: "vuelve", deliverOn: null })
+    const event = (o.events as Json[]).find((e) => e.action === "not_delivered")!
     expect(event.detail).toMatchObject({
       motivo: "No quiso recibirlo",
       clave: "no_quiso",
       vuelve: true,
       dijo: "Ya no lo necesito",
     })
-    expect(aviso(o, "no_entregado")[0].detail.texto).toContain("¿Lo quieres otro día?")
+    expect(aviso(o, "not_delivered")[0].detail.texto).toContain("¿Lo quieres otro día?")
     // Ya no sale: Despachos no lo cuenta y gestorIA no lo prepara. El aviso de Sofi quedó escrito
     // sin enviar (WhatsApp sin conectar): nadie le preguntó, así que «Te toca» lo deja a una persona.
     const board = (await call("rosa", "GET", `${base}/dispatch?dia=${today}`)).json
@@ -835,7 +835,7 @@ describe("«No se entregó» con su motivo", () => {
       deliverOn: dayAfter(2),
     })
     expect(changed.status).toBe(200)
-    expect(changed.json.order.step).toBe("no_entregado")
+    expect(changed.json.order.step).toBe("not_delivered")
   })
 
   it("sin día nuevo «no estaba» no se puede; por agencia no vuelve así; sin repartidor ya está en la tienda", async () => {
@@ -860,7 +860,7 @@ describe("«No se entregó» con su motivo", () => {
     })
     await db.ownerDb
       .update(saleOrder)
-      .set({ state: "en_camino" })
+      .set({ state: "on_the_way" })
       .where(eq(saleOrder.id, agency.id))
     const refused = await call("lucia", "POST", `${base}/orders/${agency.id}/not-delivered`, {
       motive: "no_quiso",
@@ -885,7 +885,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     expect(o.charges).toHaveLength(1)
     expect(o.charges[0]).toMatchObject({ kind: "viaje", amountCents: 1000 })
     expect(o.balance).toMatchObject({ chargesCents: 1000, dueCents: 14900 })
-    expect(aviso(o, "no_entregado")[0].detail.texto).toMatch(/El viaje de hoy \(S\/\s10\)/)
+    expect(aviso(o, "not_delivered")[0].detail.texto).toMatch(/El viaje de hoy \(S\/\s10\)/)
     // Lo quiere en la tarde: «Pasar a…» hoy la saca de «vuelve» y se cobra todo en la puerta.
     const moved = await call("lucia", "POST", `${base}/orders/${made.id}/reschedule`, {
       deliverOn: today,
@@ -934,7 +934,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     expect(once.json.order.balance.chargesCents).toBe(1000)
     // Antes de anotarlo otra vez, dice el cargo que ese viaje ya dejó (no deja otro).
     const preview = await call("lucia", "POST", `${base}/orders/${made.id}/notice-preview`, {
-      tipo: "no_entregado",
+      tipo: "not_delivered",
       motive: "no_estaba",
       deliverOn: dayAfter(1),
     })
@@ -947,7 +947,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     expect(twice.status).toBe(200)
     expect(twice.json.order.charges).toHaveLength(1)
     expect(
-      twice.json.order.events.findLast((e: Json) => e.action === "no_entregado").detail,
+      twice.json.order.events.findLast((e: Json) => e.action === "not_delivered").detail,
     ).toMatchObject({ repite: true })
   })
 
@@ -956,7 +956,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     await withCourier(made.id, "Jhon")
     await shipped(made.id)
     const back = await call("lucia", "POST", `${base}/orders/${made.id}/notice-preview`, {
-      tipo: "no_entregado",
+      tipo: "not_delivered",
       motive: "no_quiso",
     })
     expect(back.status).toBe(200)
@@ -965,7 +965,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
       /^Melissa, Jhon no pudo dejarte tu pedido \d+ y vuelve a la tienda/,
     )
     const away = await call("lucia", "POST", `${base}/orders/${made.id}/notice-preview`, {
-      tipo: "no_entregado",
+      tipo: "not_delivered",
       motive: "no_estaba",
       deliverOn: dayAfter(1),
     })
@@ -973,7 +973,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     // Nada se guardó.
     const seen = await detail(made.id)
     expect(seen.charges).toHaveLength(0)
-    expect(seen.state).toBe("en_camino")
+    expect(seen.state).toBe("on_the_way")
   })
 
   it("dinero: «Perdonar el cargo» con su motivo, por quien confirma pagos; el cargo queda", async () => {
@@ -998,7 +998,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
       byName: people.lucia.name,
     })
     expect(o.balance).toMatchObject({ chargesCents: 0, dueCents: 13900 })
-    expect(o.events.findLast((e: Json) => e.action === "cargo_perdonado").detail).toMatchObject({
+    expect(o.events.findLast((e: Json) => e.action === "charge_waived").detail).toMatchObject({
       cargo: 1000,
       motivo: "La dirección la anotamos mal",
     })
@@ -1173,7 +1173,7 @@ describe("Sofi no deja cargos, ni recibe, ni cobra en la puerta", () => {
     const made = await create({ customerName: "Prueba de reglas" })
     const [missed] = await db.ownerDb
       .insert(orderEvent)
-      .values({ storeId, orderId: made.id, actorUserId: "u-rosa", action: "no_entregado" })
+      .values({ storeId, orderId: made.id, actorUserId: "u-rosa", action: "not_delivered" })
       .returning({ id: orderEvent.id })
     const asSofi = (fn: (tx: Db) => Promise<unknown>) =>
       withAgent(db.appDb, SOFI_ACTOR, storeId, async (tx) => {
@@ -1184,7 +1184,7 @@ describe("Sofi no deja cargos, ni recibe, ni cobra en la puerta", () => {
         tx.insert(orderCharge).values({
           storeId,
           orderId: made.id,
-          kind: "viaje",
+          kind: "trip",
           amountCents: 1000,
           eventId: missed!.id,
           createdBy: SOFI_ACTOR,
@@ -1214,7 +1214,7 @@ describe("Sofi no deja cargos, ni recibe, ni cobra en la puerta", () => {
           storeId,
           orderId: mine!.id,
           actorUserId: SOFI_ACTOR,
-          action: "en_tienda",
+          action: "back_at_store",
         }),
       ),
     ).rejects.toThrow()
@@ -1234,7 +1234,7 @@ describe("Sofi no deja cargos, ni recibe, ni cobra en la puerta", () => {
         { conversationId: ids.conversation },
       ),
     )
-    expect(waiting.state).toBe("por_pagar")
+    expect(waiting.state).toBe("to_pay")
     await expect(
       asSofi((tx) =>
         tx.update(saleOrder).set({ paysWithCents: 50000 }).where(eq(saleOrder.id, waiting.id)),
@@ -1245,12 +1245,12 @@ describe("Sofi no deja cargos, ni recibe, ni cobra en la puerta", () => {
       db.ownerDb.insert(orderCharge).values({
         storeId,
         orderId: made.id,
-        kind: "viaje",
+        kind: "trip",
         amountCents: 1000,
         eventId: (
           await db.ownerDb
             .insert(orderEvent)
-            .values({ storeId, orderId: made.id, actorUserId: "u-rosa", action: "salio" })
+            .values({ storeId, orderId: made.id, actorUserId: "u-rosa", action: "shipped" })
             .returning({ id: orderEvent.id })
         )[0]!.id,
         createdBy: "u-rosa",

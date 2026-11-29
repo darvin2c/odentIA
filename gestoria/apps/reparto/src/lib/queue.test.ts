@@ -13,7 +13,7 @@ const at = 1_000_000
 function item(key: string, over: Partial<Pending> = {}): Pending {
   return {
     key,
-    kind: "salio",
+    kind: "shipped",
     who: "kevin@reparto.test",
     storeId: "tienda",
     orderId: `pedido-${key}`,
@@ -60,13 +60,13 @@ describe("la cola de lo marcado", () => {
 
   it("sin señal espera con la misma clave, y lo que sigue también (salir va antes que entregar)", async () => {
     const store = memoryQueue()
-    await store.put(item("salio"))
-    await store.put(item("entregado", { at: at + 1, kind: "entregado" }))
+    await store.put(item("shipped"))
+    await store.put(item("delivered", { at: at + 1, kind: "delivered" }))
     const sent: string[] = []
     const result = await flush(
       store,
       async (p) => {
-        if (p.key === "salio") throw new ApiError(0, "NETWORK", "Sin conexión")
+        if (p.key === "shipped") throw new ApiError(0, "NETWORK", "Sin conexión")
         sent.push(p.key)
       },
       "kevin@reparto.test",
@@ -76,18 +76,18 @@ describe("la cola de lo marcado", () => {
     expect(result.waiting).toBe(true)
     const kept = await store.all()
     expect(kept.map((p) => [p.key, p.tries])).toEqual([
-      ["salio", 1],
-      ["entregado", 0],
+      ["shipped", 1],
+      ["delivered", 0],
     ])
     // Al volver la señal sale todo, con las mismas claves.
     const keys: string[] = []
     await flush(store, async (p) => void keys.push(p.key), "kevin@reparto.test", at + UNDO_MS + 2)
-    expect(keys).toEqual(["salio", "entregado"])
+    expect(keys).toEqual(["shipped", "delivered"])
   })
 
   it("lo que el servidor rechaza no se reintenta: queda con su motivo", async () => {
     const store = memoryQueue()
-    await store.put(item("a", { kind: "entregado" }))
+    await store.put(item("a", { kind: "delivered" }))
     const result = await flush(
       store,
       async () => {
@@ -112,9 +112,9 @@ describe("la cola de lo marcado", () => {
 
   it("si el servidor no puede con uno, espera lo de ese pedido y no lo de los demás; al final lo dice", async () => {
     const store = memoryQueue()
-    await store.put(item("a", { kind: "entregado", orderId: "uno" }))
-    await store.put(item("b", { at: at + 1, kind: "salio", orderId: "uno" }))
-    await store.put(item("c", { at: at + 2, kind: "salio", orderId: "dos" }))
+    await store.put(item("a", { kind: "delivered", orderId: "uno" }))
+    await store.put(item("b", { at: at + 1, kind: "shipped", orderId: "uno" }))
+    await store.put(item("c", { at: at + 2, kind: "shipped", orderId: "dos" }))
     const broken = async (p: Pending) => {
       if (p.orderId === "uno") throw new ApiError(500, "INTERNAL", "Algo falló")
     }

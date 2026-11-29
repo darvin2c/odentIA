@@ -24,7 +24,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM order_event e
     WHERE e.id = NEW.event_id AND e.order_id = NEW.order_id AND e.store_id = NEW.store_id
-      AND e.action = 'no_entregado'
+      AND e.action = 'not_delivered'
   ) THEN
     RAISE EXCEPTION 'el cargo del viaje va con su «No se entregó»' USING ERRCODE = '23514',
       CONSTRAINT = 'order_charge_trip_check';

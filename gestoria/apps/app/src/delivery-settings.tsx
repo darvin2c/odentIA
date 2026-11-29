@@ -118,7 +118,7 @@ const STALE_SEEN =
 
 export function DeliveriesPage() {
   const { store } = useStoreContext()
-  const canEdit = store.permissions.includes("configuracion")
+  const canEdit = store.permissions.includes("settings")
   const setup = useQuery({
     queryKey: SETUP_KEY(store.id),
     queryFn: () => api<DeliverySetup>(`/api/stores/${store.id}/delivery`),
@@ -131,7 +131,7 @@ export function DeliveriesPage() {
   // nombre), se empieza por desde dónde despacha.
   const mapped =
     fleet !== null &&
-    fleet.cost === "por_zona" &&
+    fleet.cost === "by_zone" &&
     fleet.zones.some((zone) => zone.districts.length > 0)
   const others = data?.deliveries.filter((d) => d !== fleet && d !== pickup && d !== agency) ?? []
 
@@ -267,7 +267,7 @@ function FleetStart({
           name: "Zona 1",
           priceCents: 1000,
           districts: shipFrom ? [shipFrom] : [],
-          lead: "manana",
+          lead: "tomorrow",
           cutoff: null,
           weekdays: [],
           slots: [],
@@ -276,7 +276,7 @@ function FleetStart({
         }
         // Las zonas de antes se quedan: el distrito de la tienda entra en la primera.
         const zones =
-          fleet?.cost === "por_zona" && fleet.zones.length > 0
+          fleet?.cost === "by_zone" && fleet.zones.length > 0
             ? fleet.zones.map((z, i) =>
                 i === 0 && shipFrom ? { ...z, districts: [...z.districts, shipFrom] } : z,
               )
@@ -285,14 +285,14 @@ function FleetStart({
           fleet
             ? {
                 id: fleet.id,
-                body: methodBody(fleet, { cost: "por_zona", priceCents: null, zones }),
+                body: methodBody(fleet, { cost: "by_zone", priceCents: null, zones }),
               }
             : {
                 id: null,
                 body: {
                   name: "Reparto propio",
                   type: "DeliveryModeOwnFleet",
-                  cost: "por_zona",
+                  cost: "by_zone",
                   zones: [zone],
                   acceptsPayOnDelivery: true,
                 },
@@ -308,14 +308,14 @@ function FleetStart({
   })
   const surface = useFormSurface(form)
   const current =
-    fleet?.cost === "por_zona"
+    fleet?.cost === "by_zone"
       ? fleet.zones.length > 0
         ? `Hoy «${fleet.name}» cobra por zona, sin distritos: ${fleet.zones.map((z) => `${z.name} ${money(z.priceCents, store.currency)}`).join(", ")}. La plantilla las cambia por las de Lima; armarlas tú las conserva.`
         : null
       : fleet
-        ? fleet.cost === "fijo"
+        ? fleet.cost === "fixed"
           ? `Hoy «${fleet.name}» cobra ${money(fleet.priceCents ?? 0, store.currency)} a cualquier distrito.`
-          : fleet.cost === "gratis"
+          : fleet.cost === "free"
             ? `Hoy «${fleet.name}» es gratis a cualquier distrito.`
             : `Hoy «${fleet.name}» se acuerda en el chat.`
         : null
@@ -614,9 +614,9 @@ function ShipFromForm({ setup, onClose }: { setup: DeliverySetup; onClose: () =>
 }
 
 const LEAD_OPTIONS: { value: ZoneLead; label: string }[] = [
-  { value: "hoy", label: "Hoy, con hora de corte" },
-  { value: "manana", label: "Al día siguiente" },
-  { value: "dias", label: "Días fijos" },
+  { value: "today", label: "Hoy, con hora de corte" },
+  { value: "tomorrow", label: "Al día siguiente" },
+  { value: "days", label: "Días fijos" },
 ]
 
 /**
@@ -649,7 +649,7 @@ function ZoneForm({
     defaultValues: {
       name: zone?.name ?? `Zona ${fleet.zones.length + 1}`,
       price: moneyInput(zone?.priceCents ?? null, store.currency),
-      lead: (zone?.lead ?? "manana") as ZoneLead,
+      lead: (zone?.lead ?? "tomorrow") as ZoneLead,
       cutoff: toClock(zone?.cutoff ?? null),
       weekdays: zone?.weekdays ?? ([] as number[]),
       slots: (zone?.slots ?? []).map((s) => `${s.start}-${s.end}`),
@@ -693,13 +693,13 @@ function ZoneForm({
               path: ["price"],
               message: "Escribe el precio, como 10 o 12.50",
             })
-          if (v.lead === "hoy" && clockMinutes(v.cutoff) === null)
+          if (v.lead === "today" && clockMinutes(v.cutoff) === null)
             ctx.addIssue({
               code: "custom",
               path: ["cutoff"],
               message: "Elige hasta qué hora es hoy",
             })
-          if (v.lead === "dias" && v.weekdays.length === 0)
+          if (v.lead === "days" && v.weekdays.length === 0)
             ctx.addIssue({ code: "custom", path: ["weekdays"], message: "Elige qué días vas" })
         }),
     },
@@ -709,8 +709,8 @@ function ZoneForm({
         priceCents: readMoney(value.price, store.currency) ?? 0,
         districts: value.districts,
         lead: value.lead,
-        cutoff: value.lead === "hoy" ? clockMinutes(value.cutoff) : null,
-        weekdays: value.lead === "dias" ? value.weekdays : [],
+        cutoff: value.lead === "today" ? clockMinutes(value.cutoff) : null,
+        weekdays: value.lead === "days" ? value.weekdays : [],
         slots: setup.slots
           .filter((s) => value.slots.includes(`${s.start}-${s.end}`))
           .map((s) => ({ start: s.start, end: s.end })),
@@ -794,7 +794,7 @@ function ZoneForm({
         </form.AppField>
         <form.Subscribe selector={(state) => state.values.lead}>
           {(lead) =>
-            lead === "hoy" ? (
+            lead === "today" ? (
               <form.AppField name="cutoff">
                 {(field) => (
                   <field.Control
@@ -819,7 +819,7 @@ function ZoneForm({
                   </field.Control>
                 )}
               </form.AppField>
-            ) : lead === "dias" ? (
+            ) : lead === "days" ? (
               <form.AppField name="weekdays">
                 {(field) => (
                   <field.Group legend="Qué días vas">
@@ -1255,7 +1255,7 @@ function PickupCard({ method, canEdit }: { method: DeliveryMethod | null; canEdi
         method ? (
           <>
             <Badge variant="outline">
-              {method.cost === "gratis" ? "Gratis" : money(method.priceCents ?? 0, store.currency)}
+              {method.cost === "free" ? "Gratis" : money(method.priceCents ?? 0, store.currency)}
             </Badge>
             <ActiveSwitch
               path={`/api/stores/${store.id}/delivery-methods/${method.id}`}
@@ -1381,7 +1381,7 @@ function PickupForm({ method, onClose }: { method: DeliveryMethod | null; onClos
       await save.mutateAsync(
         method
           ? { id: method.id, body: methodBody(method, change) }
-          : { id: null, body: { ...change, type: "OnSitePickup", cost: "gratis" } },
+          : { id: null, body: { ...change, type: "OnSitePickup", cost: "free" } },
       )
       await refresh()
       toast.success(method ? "Recojo guardado" : "Recojo agregado")
@@ -1580,19 +1580,19 @@ function AgencyCard({ method, canEdit }: { method: DeliveryMethod | null; canEdi
           </dd>
           <dt className="text-muted-foreground">El flete</dt>
           <dd>
-            {method.freight === "antes"
+            {method.freight === "upfront"
               ? `Lo cobras antes: ${money(method.freightCents ?? 0, store.currency)}`
-              : method.freight === "al_recoger"
+              : method.freight === "on_pickup"
                 ? "Lo paga la clienta al recoger"
                 : "Sin decir"}
           </dd>
           <dt className="text-muted-foreground">Llevarlo</dt>
           <dd>
-            {method.cost === "gratis"
+            {method.cost === "free"
               ? "Gratis"
-              : method.cost === "fijo"
+              : method.cost === "fixed"
                 ? money(method.priceCents ?? 0, store.currency)
-                : method.cost === "se_acuerda"
+                : method.cost === "negotiated"
                   ? "Se acuerda en el chat"
                   : "Por zona"}
           </dd>
@@ -1641,9 +1641,9 @@ function AgencyForm({ method, onClose }: { method: DeliveryMethod | null; onClos
         "Olva Courier",
       ],
       other: method?.agencies.filter((a) => !KNOWN_AGENCIES.includes(a)).join(", ") ?? "",
-      freight: (method?.freight ?? "al_recoger") as Freight,
+      freight: (method?.freight ?? "on_pickup") as Freight,
       freightAmount: moneyInput(method?.freightCents ?? null, store.currency),
-      carry: (method?.cost === "gratis" ? "gratis" : "cobro") as "gratis" | "cobro",
+      carry: (method?.cost === "free" ? "free" : "cobro") as "free" | "cobro",
       carryAmount: moneyInput(method?.priceCents ?? null, store.currency),
       eta: method?.eta ?? "De 2 a 4 días",
     },
@@ -1655,7 +1655,7 @@ function AgencyForm({ method, onClose }: { method: DeliveryMethod | null; onClos
           other: z.string(),
           freight: z.custom<Freight>(),
           freightAmount: z.string(),
-          carry: z.custom<"cobro" | "gratis">(),
+          carry: z.custom<"cobro" | "free">(),
           carryAmount: z.string(),
           eta: z.string(),
         })
@@ -1668,7 +1668,7 @@ function AgencyForm({ method, onClose }: { method: DeliveryMethod | null; onClos
               path: ["agencies"],
               message: "Elige al menos una agencia",
             })
-          if (v.freight === "antes" && !readMoney(v.freightAmount, store.currency))
+          if (v.freight === "upfront" && !readMoney(v.freightAmount, store.currency))
             ctx.addIssue({
               code: "custom",
               path: ["freightAmount"],
@@ -1692,9 +1692,9 @@ function AgencyForm({ method, onClose }: { method: DeliveryMethod | null; onClos
         agencies: [...value.agencies, ...others],
         freight: value.freight,
         freightCents:
-          value.freight === "antes" ? readMoney(value.freightAmount, store.currency) : null,
-        cost: value.carry === "gratis" ? ("gratis" as const) : ("fijo" as const),
-        priceCents: value.carry === "gratis" ? null : readMoney(value.carryAmount, store.currency),
+          value.freight === "upfront" ? readMoney(value.freightAmount, store.currency) : null,
+        cost: value.carry === "free" ? ("free" as const) : ("fixed" as const),
+        priceCents: value.carry === "free" ? null : readMoney(value.carryAmount, store.currency),
         zones: [],
         maxDiscountCents: null,
         freeFromCents: null,
@@ -1793,8 +1793,8 @@ function AgencyForm({ method, onClose }: { method: DeliveryMethod | null; onClos
                   aria-labelledby={freightId}
                   value={field.state.value}
                   options={[
-                    { value: "al_recoger", label: "Lo paga la clienta al recoger" },
-                    { value: "antes", label: "Lo cobro antes" },
+                    { value: "on_pickup", label: "Lo paga la clienta al recoger" },
+                    { value: "upfront", label: "Lo cobro antes" },
                   ]}
                   onChange={(next) => field.handleChange(next)}
                 />
@@ -1803,7 +1803,7 @@ function AgencyForm({ method, onClose }: { method: DeliveryMethod | null; onClos
           )}
         </form.AppField>
         <form.Subscribe selector={(state) => state.values.freight}>
-          {(freight) => (freight === "antes" ? amount("freightAmount", "Flete") : null)}
+          {(freight) => (freight === "upfront" ? amount("freightAmount", "Flete") : null)}
         </form.Subscribe>
         <form.AppField name="carry">
           {(field) => (
@@ -1815,7 +1815,7 @@ function AgencyForm({ method, onClose }: { method: DeliveryMethod | null; onClos
                   value={field.state.value}
                   options={[
                     { value: "cobro", label: "Lo cobro" },
-                    { value: "gratis", label: "Gratis" },
+                    { value: "free", label: "Gratis" },
                   ]}
                   onChange={(next) => field.handleChange(next)}
                 />

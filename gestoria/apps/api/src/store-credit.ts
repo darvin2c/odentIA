@@ -41,7 +41,7 @@ export interface CreditRow {
 /** Lo usado de un saldo (`c`, el alias de `customer_credit`): en pedidos que no se anularon. */
 const usedSql = (c: SQL | string) =>
   sql`coalesce((select sum(o.credit_cents) from sale_order o
-    where o.credit_id = ${typeof c === "string" ? sql.raw(c) : c} and o.state <> 'anulado'), 0)`
+    where o.credit_id = ${typeof c === "string" ? sql.raw(c) : c} and o.state <> 'cancelled'), 0)`
 
 /**
  * Los saldos a favor de una clienta (de su ficha y de las fichas unidas a ella). Con `family`, las
@@ -235,7 +235,7 @@ export async function creditsBetweenIn(
           eq(saleOrder.storeId, storeId),
           // Con su saldo (el índice parcial de `credit_id`): lo que pagó con saldo a favor.
           isNotNull(saleOrder.creditId),
-          ne(saleOrder.state, "anulado"),
+          ne(saleOrder.state, "cancelled"),
           gte(saleOrder.createdAt, from),
           until(saleOrder.createdAt),
         ),

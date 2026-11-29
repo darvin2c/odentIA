@@ -449,7 +449,7 @@ export function sale(sofi: Sofi | null) {
           : { opacity: 0, y: 24, scale: 0.94, duration: 0.35 },
       )
     }
-    estado?.classList.toggle("confirmado", n >= 3)
+    estado?.classList.toggle("confirmed", n >= 3)
     if (n === 1 && dot) {
       gsap
         .timeline()

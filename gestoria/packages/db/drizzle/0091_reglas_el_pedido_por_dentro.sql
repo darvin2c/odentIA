@@ -57,28 +57,28 @@ BEGIN
   -- Lo que llegó de una captura: al confirmarla, entre 1 y lo anotado; si es menos, lo anotado queda
   -- en `noted_cents`. Al deshacerla vuelve lo anotado. Revisar y deshacer no cambian el número de
   -- operación: el monto y la operación se corrigen aparte, mientras espera (`0082`).
-  IF OLD.status = 'por_confirmar' AND NEW.status = 'confirmado'
+  IF OLD.status = 'to_confirm' AND NEW.status = 'confirmed'
     AND NEW.operation IS NOT DISTINCT FROM OLD.operation THEN
     IF NEW.amount_cents = OLD.amount_cents AND NEW.noted_cents IS NULL THEN
       RETURN NEW;
     END IF;
-    IF OLD.kind = 'comprobante' AND NEW.amount_cents BETWEEN 1 AND OLD.amount_cents - 1
+    IF OLD.kind = 'proof' AND NEW.amount_cents BETWEEN 1 AND OLD.amount_cents - 1
       AND NEW.noted_cents = OLD.amount_cents THEN
       RETURN NEW;
     END IF;
-  ELSIF OLD.status = 'por_confirmar' AND NEW.status = 'no_coincide'
+  ELSIF OLD.status = 'to_confirm' AND NEW.status = 'mismatch'
     AND NEW.operation IS NOT DISTINCT FROM OLD.operation THEN
     IF NEW.amount_cents = OLD.amount_cents AND NEW.noted_cents IS NULL THEN
       RETURN NEW;
     END IF;
-  ELSIF OLD.status = 'confirmado' AND OLD.kind = 'comprobante' AND NEW.status = 'por_confirmar'
+  ELSIF OLD.status = 'confirmed' AND OLD.kind = 'proof' AND NEW.status = 'to_confirm'
     AND NEW.reviewed_by IS NULL AND NEW.reviewed_at IS NULL
     AND NEW.operation IS NOT DISTINCT FROM OLD.operation THEN
     IF NEW.amount_cents = coalesce(OLD.noted_cents, OLD.amount_cents) AND NEW.noted_cents IS NULL THEN
       RETURN NEW;
     END IF;
-  ELSIF OLD.status = 'por_confirmar' AND NEW.status = 'por_confirmar' AND OLD.kind = 'comprobante'
-    AND NEW.kind = 'comprobante' AND NEW.amount_cents > 0 AND NEW.noted_cents IS NULL
+  ELSIF OLD.status = 'to_confirm' AND NEW.status = 'to_confirm' AND OLD.kind = 'proof'
+    AND NEW.kind = 'proof' AND NEW.amount_cents > 0 AND NEW.noted_cents IS NULL
     AND NEW.note IS NOT DISTINCT FROM OLD.note
     AND NEW.reviewed_by IS NULL AND NEW.reviewed_at IS NULL THEN
     -- Corregir lo anotado: solo el monto y el número de operación de una captura por confirmar.

@@ -39,11 +39,11 @@ import { Logo } from "./frames"
 const PAY_ICON: Record<PaymentKind, typeof Smartphone> = {
   yape: Smartphone,
   plin: Smartphone,
-  transferencia: Banknote,
-  efectivo: Banknote,
+  transfer: Banknote,
+  cash: Banknote,
   pos: CreditCard,
   link: Link2,
-  otro: CreditCard,
+  other: CreditCard,
 }
 
 export type SheetKind = "carrito" | "pago" | "pedido"
@@ -137,10 +137,10 @@ export function Sheets(props: SheetsProps) {
   const m = (cents: number) => money(cents, currency)
   const link = page.store.link ? `${page.store.link}.gestoria24.com` : null
   // En la vitrina se elige lo que tiene precio: lo que «se acuerda» se ve con Sofi en el chat.
-  const options = page.store.deliveries.filter((d) => d.cost !== "se_acuerda")
+  const options = page.store.deliveries.filter((d) => d.cost !== "negotiated")
   const delivery = options.find((d) => d.id === props.deliveryId) ?? options[0] ?? null
-  const needsZone = delivery?.cost === "por_zona" && !props.zone
-  const open = order && order.state === "por_pagar" ? order : null
+  const needsZone = delivery?.cost === "by_zone" && !props.zone
+  const open = order && order.state === "to_pay" ? order : null
   // Lo elegido en la vitrina, con el precio que da el servidor a cada línea (por cantidad, la
   // promoción o el de revendedora): nada se calcula aquí.
   const chosen = props.lines.flatMap((line) => {
@@ -149,7 +149,7 @@ export function Sheets(props: SheetsProps) {
   })
   const quote = props.quote
   const quotedLine = (variantId: string) => quote?.lines.find((l) => l.variantId === variantId)
-  const free = quote?.deliveryCents === 0 && delivery?.cost !== "gratis"
+  const free = quote?.deliveryCents === 0 && delivery?.cost !== "free"
   const missingForFree =
     quote &&
     quote.freeFromCents != null &&
@@ -338,13 +338,13 @@ export function Sheets(props: SheetsProps) {
                     ? "Se acuerda"
                     : from === 0 || (on && free)
                       ? "Gratis"
-                      : `${d.cost === "por_zona" ? "desde " : ""}${m(from)}`}
+                      : `${d.cost === "by_zone" ? "desde " : ""}${m(from)}`}
                 </b>
               </button>
             )
           })
         )}
-        {!open && delivery?.cost === "por_zona" ? (
+        {!open && delivery?.cost === "by_zone" ? (
           <div className="pay" role="group" aria-label="Tu zona">
             {delivery.zones.map((z) => (
               <button

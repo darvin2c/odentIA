@@ -69,7 +69,7 @@ const base = `/api/stores/${storeId}`
 /** La pasarela de mentira: lo que se le pidió devolver y cómo responde (hecha, en duda o se corta). */
 const gateway = {
   refunds: [] as { paymentRef: string; amountCents: number; idempotencyKey: string }[],
-  answer: "hecha" as "hecha" | "en_duda" | "se_corta" | "rechazada",
+  answer: "done" as "done" | "in_doubt" | "se_corta" | "rejected",
 }
 const fakeAdapter: LinkAdapter = {
   authorizeURL: () => "https://proveedor.test/autorizar",
@@ -86,11 +86,11 @@ const fakeAdapter: LinkAdapter = {
   refund: async (_token, paymentRef, input) => {
     gateway.refunds.push({ paymentRef, ...input })
     if (gateway.answer === "se_corta") throw new Error("se cortó la conexión con el proveedor")
-    if (gateway.answer === "en_duda") return { kind: "en_duda", message: "Tardó demasiado." }
-    if (gateway.answer === "rechazada")
-      return { kind: "rechazada", message: "No alcanza el saldo." }
+    if (gateway.answer === "in_doubt") return { kind: "in_doubt", message: "Tardó demasiado." }
+    if (gateway.answer === "rejected")
+      return { kind: "rejected", message: "No alcanza el saldo." }
     // Con la misma clave, el proveedor da la misma devolución.
-    return { kind: "hecha", ref: `dev-${input.idempotencyKey.slice(-6)}` }
+    return { kind: "done", ref: `dev-${input.idempotencyKey.slice(-6)}` }
   },
 }
 const linkDeps: LinkDeps = {
@@ -129,7 +129,7 @@ async function call(who: Who, method: string, path: string, body?: unknown) {
   return { status: response.status, json: (text ? JSON.parse(text) : {}) as Json }
 }
 
-const ids = { efectivo: "", reparto: "", recojo: "", z37: "", z38: "", z39: "", s36: "" }
+const ids = { efectivo: "", reparto: "", pickup: "", z37: "", z38: "", z39: "", s36: "" }
 
 /** Un pedido entregado: se paga al recibir y Lucía lo entrega cobrando todo. */
 async function delivered(lines: { variantId: string; quantity: number }[], over: Json = {}) {
@@ -156,9 +156,9 @@ async function delivered(lines: { variantId: string; quantity: number }[], over:
 
 const ask = (orderId: string, body: Json, who: Who = "lucia") =>
   call(who, "POST", `${base}/orders/${orderId}/returns`, {
-    kind: "cambio",
-    motive: "chica",
-    way: "recojo",
+    kind: "exchange",
+    motive: "too_small",
+    way: "pickup",
     takes: [],
     ...body,
   })
@@ -200,7 +200,7 @@ beforeAll(async () => {
     await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Efectivo",
       typeCode: "10",
-      collection: "al_recibir",
+      collection: "on_delivery",
     })
   ).json.method.id
   const deliver = async (body: Json) =>
@@ -208,14 +208,14 @@ beforeAll(async () => {
   ids.reparto = await deliver({
     name: "Reparto en Lima",
     type: "DeliveryModeOwnFleet",
-    cost: "fijo",
+    cost: "fixed",
     priceCents: 1200,
     acceptsPayOnDelivery: true,
   })
-  ids.recojo = await deliver({
+  ids.pickup = await deliver({
     name: "Recojo en la tienda",
     type: "OnSitePickup",
-    cost: "gratis",
+    cost: "free",
     acceptsPayOnDelivery: true,
   })
   const product = async (name: string, priceCents: number, sizes: string[]) => {
@@ -236,7 +236,7 @@ beforeAll(async () => {
   ids.s36 = s["36"]!
   for (const id of [ids.z37, ids.z38, ids.z39, ids.s36])
     await call("rosa", "POST", `${base}/variants/${id}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 10,
     })
 }, 180_000)
@@ -251,7 +251,7 @@ describe("la política de la tienda", () => {
     expect(screen.status).toBe(200)
     expect(screen.json).toMatchObject({
       saved: false,
-      policy: { rubro: "calzado", exchangeDays: 7 },
+      policy: { rubro: "footwear", exchangeDays: 7 },
     })
     expect(screen.json.examples).toHaveLength(3)
     // Ventas no ve Configuración.
@@ -290,9 +290,9 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
     expect(asked.status).toBe(201)
     const kase = asked.json.case as Json
     expect(kase).toMatchObject({
-      state: "solicitado",
+      state: "requested",
       stage: "Cambio por aprobar",
-      check: { inside: true, dueCents: 0, moneyCents: 0, shippingPayer: "tienda" },
+      check: { inside: true, dueCents: 0, moneyCents: 0, shippingPayer: "store" },
       toDo: { kind: "aprobar" },
       approver: "persona",
     })
@@ -315,13 +315,13 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
     const approved = await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})
     expect(approved.status).toBe(200)
     const after = approved.json.case as Json
-    expect(after).toMatchObject({ state: "aprobado", stage: "Cambio por recoger" })
+    expect(after).toMatchObject({ state: "approved", stage: "Cambio por recoger" })
     expect(after.exchange).toBeTruthy()
     // El entregado no se toca.
     const stillDelivered = await orderOf(original.id)
-    expect(stillDelivered).toMatchObject({ state: "entregado", totalCents: original.totalCents })
+    expect(stillDelivered).toMatchObject({ state: "delivered", totalCents: original.totalCents })
     expect(stillDelivered.cases).toEqual([
-      expect.objectContaining({ id: kase.id, state: "aprobado" }),
+      expect.objectContaining({ id: kase.id, state: "approved" }),
     ])
     // El cambio sale como cualquier pedido: el repartidor lleva la 38 y, en el mismo viaje, recoge la 37.
     const exchange = await orderOf(after.exchange.id)
@@ -330,22 +330,22 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
     expect(delivering.status).toBe(200)
     expect((await orderOf(exchange.id)).step).toBe("recogido")
     const received = await caseOf(kase.id)
-    expect(received).toMatchObject({ state: "recibido", toDo: { kind: "revisar" } })
+    expect(received).toMatchObject({ state: "received", toDo: { kind: "on_review" } })
     // Todavía no entra al stock: eso lo decide la revisión.
     expect((await stockOf(ids.z37)).stock).toBe(before37)
 
     const reviewed = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
-      lines: [{ variantId: ids.z37, outcome: "vender" }],
+      lines: [{ variantId: ids.z37, outcome: "sellable" }],
     })
     expect(reviewed.status).toBe(200)
-    expect(reviewed.json.case).toMatchObject({ state: "cerrado", stage: "Terminado" })
+    expect(reviewed.json.case).toMatchObject({ state: "closed", stage: "Terminado" })
     const kardex = await stockOf(ids.z37)
     expect(kardex.stock).toBe(before37 + 1)
-    expect(kardex.movements[0]).toMatchObject({ kind: "devolucion", quantity: 1 })
-    expect((await orderOf(exchange.id)).step).toBe("entregado")
+    expect(kardex.movements[0]).toMatchObject({ kind: "return", quantity: 1 })
+    expect((await orderOf(exchange.id)).step).toBe("delivered")
     // Revisar dos veces no vuelve a mover el stock.
     const again = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
-      lines: [{ variantId: ids.z37, outcome: "vender" }],
+      lines: [{ variantId: ids.z37, outcome: "sellable" }],
     })
     expect(again.status).toBe(409)
   })
@@ -359,11 +359,11 @@ describe("una devolución que vuelve con falla", () => {
     const before = (await stockOf(ids.z39)).stock
     const kase = (
       await ask(original.id, {
-        kind: "devolucion",
-        motive: "falla",
+        kind: "return",
+        motive: "fault",
         said: "se despegó la suela",
         // Prefiere su dinero, no el saldo a favor que Sofi ofrece primero.
-        wants: "medio",
+        wants: "original_method",
         returns: [{ variantId: ids.z39, quantity: 1 }],
       })
     ).json.case as Json
@@ -383,30 +383,30 @@ describe("una devolución que vuelve con falla", () => {
       note: "Sin caja, suela despegada en el talón",
     })
     expect(received.json.case).toMatchObject({
-      state: "recibido",
+      state: "received",
       receivedNote: "Sin caja, suela despegada en el talón",
     })
     expect((await orderOf(trip.id)).step).toBe("recogido")
     // Dañado o garantía piden su motivo.
     const noNote = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
-      lines: [{ variantId: ids.z39, outcome: "garantia" }],
+      lines: [{ variantId: ids.z39, outcome: "warranty" }],
     })
     expect(noNote.status).toBe(400)
     const reviewed = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
-      lines: [{ variantId: ids.z39, outcome: "garantia", note: "Suela despegada: al proveedor" }],
+      lines: [{ variantId: ids.z39, outcome: "warranty", note: "Suela despegada: al proveedor" }],
     })
     expect(reviewed.status).toBe(200)
     // Vuelve dinero: espera a quien lo devuelve (por su medio).
-    expect(reviewed.json.case).toMatchObject({ state: "revisado", stage: "Dinero por devolver" })
+    expect(reviewed.json.case).toMatchObject({ state: "reviewed", stage: "Dinero por devolver" })
     const kardex = await stockOf(ids.z39)
     expect(kardex.stock).toBe(before)
     // Los dos del mismo paso (misma hora): entra como devolución y sale como garantía, con su motivo.
     const step = (kardex.movements as Json[]).slice(0, 2)
     expect(step.map((m) => [m.kind, m.quantity]).sort()).toEqual([
-      ["devolucion", 1],
-      ["garantia", -1],
+      ["return", 1],
+      ["warranty", -1],
     ])
-    expect(step.find((m) => m.kind === "garantia")?.reason).toBe("Suela despegada: al proveedor")
+    expect(step.find((m) => m.kind === "warranty")?.reason).toBe("Suela despegada: al proveedor")
   })
 })
 
@@ -419,10 +419,10 @@ describe("fuera de la política", () => {
     await db.ownerDb
       .update(orderEvent)
       .set({ createdAt: new Date(Date.now() - 12 * 86_400_000) })
-      .where(and(eq(orderEvent.orderId, original.id), eq(orderEvent.action, "entregado")))
+      .where(and(eq(orderEvent.orderId, original.id), eq(orderEvent.action, "delivered")))
     const kase = (
       await ask(original.id, {
-        motive: "grande",
+        motive: "too_big",
         returns: [{ variantId: ids.z38, quantity: 1 }],
         takes: [{ variantId: ids.z37, quantity: 1 }],
       })
@@ -434,22 +434,22 @@ describe("fuera de la política", () => {
     expect((await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})).status).toBe(409)
     expect(kase.toDo).toMatchObject({ kind: "decidir" })
     const noReason = await call("lucia", "POST", `${base}/returns/${kase.id}/decide`, {
-      decision: "si",
+      decision: "yes",
       note: "",
     })
     expect(noReason.status).toBe(400)
     const decided = await call("lucia", "POST", `${base}/returns/${kase.id}/decide`, {
-      decision: "si",
+      decision: "yes",
       note: "Clienta frecuente; solo las usó en casa",
     })
     expect(decided.json.case).toMatchObject({
-      state: "aprobado",
+      state: "approved",
       exception: true,
       decisionNote: "Clienta frecuente; solo las usó en casa",
     })
     const history = (await orderOf(original.id)).events as Json[]
     expect(
-      history.some((e) => e.action === "aviso" && String(e.detail.texto).includes("excepción")),
+      history.some((e) => e.action === "notice" && String(e.detail.texto).includes("excepción")),
     ).toBe(true)
   })
 
@@ -460,11 +460,11 @@ describe("fuera de la política", () => {
     await db.ownerDb
       .update(orderEvent)
       .set({ createdAt: new Date(Date.now() - 20 * 86_400_000) })
-      .where(and(eq(orderEvent.orderId, original.id), eq(orderEvent.action, "entregado")))
+      .where(and(eq(orderEvent.orderId, original.id), eq(orderEvent.action, "delivered")))
     const kase = (
       await ask(original.id, {
-        kind: "devolucion",
-        motive: "no_quiere",
+        kind: "return",
+        motive: "unwanted",
         returns: [{ variantId: ids.z38, quantity: 1 }],
       })
     ).json.case as Json
@@ -473,14 +473,14 @@ describe("fuera de la política", () => {
       note: "Pasó el plazo y ya tuvo uso",
     })
     expect(decided.json.case).toMatchObject({
-      state: "rechazado",
+      state: "rejected",
       stage: "No se hizo",
       exchange: null,
     })
     const history = (await orderOf(original.id)).events as Json[]
     expect(
       history.some(
-        (e) => e.action === "aviso" && String(e.detail.texto).includes("esta vez no podemos"),
+        (e) => e.action === "notice" && String(e.detail.texto).includes("esta vez no podemos"),
       ),
     ).toBe(true)
   })
@@ -568,7 +568,7 @@ describe("las fotos del caso, en el bucket de las clientas (ADR 0246)", () => {
         tx.insert(returnCasePhoto).values({
           storeId,
           caseId,
-          kind: "falla",
+          kind: "fault",
           photoType: "image/png",
           photoKey,
           createdBy: lucia.userId,
@@ -639,7 +639,7 @@ describe("lo que vuelve, una vez", () => {
     })
     expect(first.status).toBe(201)
     const second = await ask(original.id, {
-      kind: "devolucion",
+      kind: "return",
       returns: [{ variantId: ids.z37, quantity: 1 }],
     })
     expect(second.status).toBe(400)
@@ -654,22 +654,22 @@ describe("el saldo a favor (dinero)", () => {
     })
     const kase = (
       await ask(original.id, {
-        motive: "otro_modelo",
-        way: "tienda",
+        motive: "other_model",
+        way: "store",
         returns: [{ variantId: ids.z37, quantity: 1 }],
         takes: [{ variantId: ids.s36, quantity: 1 }],
       })
     ).json.case as Json
     // La recomendada de Calzado deja elegir y Sofi ofrece primero el saldo a favor.
-    expect(kase.check).toMatchObject({ moneyCents: 3000, money: "saldo", moneyChoice: true })
+    expect(kase.check).toMatchObject({ moneyCents: 3000, money: "store_credit", moneyChoice: true })
     const approved = (await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})).json
       .case as Json
     expect(approved.toDo).toMatchObject({ kind: "recibir" })
     await call("lucia", "POST", `${base}/returns/${kase.id}/received`, { note: "Con su caja" })
     const reviewed = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
-      lines: [{ variantId: ids.z37, outcome: "vender" }],
+      lines: [{ variantId: ids.z37, outcome: "sellable" }],
     })
-    expect(reviewed.json.case).toMatchObject({ state: "cerrado", stage: "Terminado" })
+    expect(reviewed.json.case).toMatchObject({ state: "closed", stage: "Terminado" })
     // En el pedido del cambio queda como lo devuelto: el saldo único dice que ya no sobra nada.
     const exchange = await orderOf(approved.exchange.id)
     expect(exchange.balance).toMatchObject({ overCents: 0, refundedCents: 3000 })
@@ -692,7 +692,7 @@ describe("el saldo a favor (dinero)", () => {
     )
     const history = (await orderOf(original.id)).events as Json[]
     expect(
-      history.some((e) => e.action === "aviso" && String(e.detail.texto).includes("a favor")),
+      history.some((e) => e.action === "notice" && String(e.detail.texto).includes("a favor")),
     ).toBe(true)
   })
 
@@ -702,17 +702,17 @@ describe("el saldo a favor (dinero)", () => {
     })
     const kase = (
       await ask(original.id, {
-        kind: "devolucion",
-        motive: "no_quiere",
-        way: "tienda",
-        wants: "saldo",
+        kind: "return",
+        motive: "unwanted",
+        way: "store",
+        wants: "store_credit",
         returns: [{ variantId: ids.z38, quantity: 1 }],
       })
     ).json.case as Json
     await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})
     await call("lucia", "POST", `${base}/returns/${kase.id}/received`, {})
     await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
-      lines: [{ variantId: ids.z38, outcome: "vender" }],
+      lines: [{ variantId: ids.z38, outcome: "sellable" }],
     })
     const reportBefore = (await call("rosa", "GET", `${base}/reports`)).json as Json
     // Su próxima compra: la zapatilla (S/ 129 + S/ 12 de envío) menos sus S/ 129 a favor.
@@ -782,29 +782,29 @@ describe("devolver el dinero (dinero)", () => {
     })
     const kase = (
       await ask(original.id, {
-        kind: "devolucion",
-        motive: "no_quiere",
-        way: "tienda",
-        wants: "medio",
+        kind: "return",
+        motive: "unwanted",
+        way: "store",
+        wants: "original_method",
         returns: [{ variantId: ids.z38, quantity: 1 }],
       })
     ).json.case as Json
     // El dinero vuelve después de recibir y revisar, nunca antes.
     await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})
     expect(
-      (await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, { via: "medio" })).status,
+      (await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, { via: "original_method" })).status,
     ).toBe(409)
     await call("lucia", "POST", `${base}/returns/${kase.id}/received`, {})
     await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
-      lines: [{ variantId: ids.z38, outcome: "vender" }],
+      lines: [{ variantId: ids.z38, outcome: "sellable" }],
     })
     expect((await caseOf(kase.id)).toDo).toMatchObject({ kind: "devolver", label: "Ya lo devolví" })
     const before = (await call("rosa", "GET", `${base}/reports`)).json.sold.refundedCents as number
     const done = await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, {
-      via: "medio",
+      via: "original_method",
     })
     expect(done.status).toBe(200)
-    expect(done.json.case).toMatchObject({ state: "cerrado", toDo: null })
+    expect(done.json.case).toMatchObject({ state: "closed", toDo: null })
     const exchange = await orderOf(done.json.case.exchange.id)
     expect(exchange.balance).toMatchObject({ overCents: 0, refundedCents: 12900 })
     expect(exchange.refunds).toEqual([
@@ -815,7 +815,7 @@ describe("devolver el dinero (dinero)", () => {
       before + 12900,
     )
     expect(
-      (await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, { via: "medio" })).status,
+      (await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, { via: "original_method" })).status,
     ).toBe(409)
   })
 
@@ -833,7 +833,7 @@ describe("devolver el dinero (dinero)", () => {
       .values({
         storeId,
         number: Number(next),
-        state: "entregado",
+        state: "delivered",
         channel: "whatsapp",
         customerId: ficha!.id,
         customerName: name,
@@ -874,7 +874,7 @@ describe("devolver el dinero (dinero)", () => {
       storeId,
       orderId: order!.id,
       kind: "link",
-      status: "confirmado",
+      status: "confirmed",
       amountCents: 14100,
       methodName: "Link de pago",
       methodType: "68",
@@ -884,21 +884,21 @@ describe("devolver el dinero (dinero)", () => {
     })
     await db.ownerDb
       .insert(orderEvent)
-      .values({ storeId, orderId: order!.id, actorUserId: "u-rosa", action: "entregado" })
+      .values({ storeId, orderId: order!.id, actorUserId: "u-rosa", action: "delivered" })
     const kase = (
       await ask(order!.id, {
-        kind: "devolucion",
-        motive: "no_quiere",
-        way: "agencia",
+        kind: "return",
+        motive: "unwanted",
+        way: "agency",
         agency: "Shalom",
-        wants: "medio",
+        wants: "original_method",
         returns: [{ variantId: ids.z37, quantity: 1 }],
       })
     ).json.case as Json
     await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})
     await call("lucia", "POST", `${base}/returns/${kase.id}/received`, { tracking: "SH-55120" })
     await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
-      lines: [{ variantId: ids.z37, outcome: "vender" }],
+      lines: [{ variantId: ids.z37, outcome: "sellable" }],
     })
     return kase.id as string
   }
@@ -910,7 +910,7 @@ describe("devolver el dinero (dinero)", () => {
         storeId,
         provider: "mercadopago",
         accessTokenEnc: sealSecret(linkDeps.secretsKey!, storeId, "token-de-la-tienda"),
-        mode: "real",
+        mode: "live",
         hint: "7777",
         connectedBy: "u-rosa",
       })
@@ -927,8 +927,8 @@ describe("devolver el dinero (dinero)", () => {
     })
     expect(unsure.status).toBe(200)
     expect(unsure.json.case).toMatchObject({
-      state: "revisado",
-      refund: { attempt: "en_duda", cents: 12900 },
+      state: "reviewed",
+      refund: { attempt: "in_doubt", cents: 12900 },
       // Sigue siendo de quien devuelve: «Ya salió» o pedirla otra vez.
       toDo: { kind: "devolver" },
     })
@@ -936,7 +936,7 @@ describe("devolver el dinero (dinero)", () => {
     // En el libro del dinero está en curso: ya no falta devolverlo, y tampoco se devolvió.
     const doubt = await orderOf(unsure.json.case.exchange.id)
     expect(doubt.refunds).toEqual([
-      expect.objectContaining({ amountCents: 12900, status: "en_curso" }),
+      expect.objectContaining({ amountCents: 12900, status: "in_progress" }),
     ])
     const [ledger] = await db.ownerDb
       .select()
@@ -953,20 +953,20 @@ describe("devolver el dinero (dinero)", () => {
     ).toBe(409)
     // Mientras está en duda, no se devuelve también a mano.
     expect(
-      (await call("lucia", "POST", `${base}/returns/${renata}/refund`, { via: "medio" })).status,
+      (await call("lucia", "POST", `${base}/returns/${renata}/refund`, { via: "original_method" })).status,
     ).toBe(409)
     // La persona la vuelve a pedir: la misma clave, así el proveedor no devuelve dos veces.
-    gateway.answer = "hecha"
+    gateway.answer = "done"
     const done = await call("lucia", "POST", `${base}/returns/${renata}/refund`, {
       via: "pasarela",
     })
-    expect(done.json.case).toMatchObject({ state: "cerrado", refund: null })
+    expect(done.json.case).toMatchObject({ state: "closed", refund: null })
     expect(gateway.refunds).toHaveLength(2)
     expect(gateway.refunds[0]).toEqual(gateway.refunds[1])
     expect(gateway.refunds[0]).toMatchObject({ paymentRef: "pay-renata", amountCents: 12900 })
     const exchange = await orderOf(done.json.case.exchange.id)
     expect(exchange.refunds).toEqual([
-      expect.objectContaining({ amountCents: 12900, methodName: "Link de pago", status: "hecha" }),
+      expect.objectContaining({ amountCents: 12900, methodName: "Link de pago", status: "done" }),
     ])
     const [settled] = await db.ownerDb
       .select()
@@ -981,14 +981,14 @@ describe("devolver el dinero (dinero)", () => {
 
   it("después de un no, pedirla otra vez lleva una clave nueva (con la misma, repetiría el no)", async () => {
     const paola = await paidByLink("Paola Díaz", "pay-paola")
-    gateway.answer = "rechazada"
+    gateway.answer = "rejected"
     const no = await call("lucia", "POST", `${base}/returns/${paola}/refund`, { via: "pasarela" })
-    expect(no.json.case).toMatchObject({ state: "revisado", refund: { attempt: "rechazada" } })
-    gateway.answer = "hecha"
+    expect(no.json.case).toMatchObject({ state: "reviewed", refund: { attempt: "rejected" } })
+    gateway.answer = "done"
     const done = await call("lucia", "POST", `${base}/returns/${paola}/refund`, {
       via: "pasarela",
     })
-    expect(done.json.case).toMatchObject({ state: "cerrado" })
+    expect(done.json.case).toMatchObject({ state: "closed" })
     const [first, second] = gateway.refunds.slice(-2)
     expect(first!.paymentRef).toBe("pay-paola")
     expect(second!.idempotencyKey).not.toBe(first!.idempotencyKey)
@@ -996,16 +996,16 @@ describe("devolver el dinero (dinero)", () => {
 
   it("en duda, si en su panel se ve que salió, se anota sin volver a pedirla", async () => {
     const vale = await paidByLink("Valeria Ríos", "pay-valeria")
-    gateway.answer = "en_duda"
+    gateway.answer = "in_doubt"
     await call("lucia", "POST", `${base}/returns/${vale}/refund`, { via: "pasarela" })
     const calls = gateway.refunds.length
     const confirmed = await call("lucia", "POST", `${base}/returns/${vale}/refund`, {
       via: "pasarela",
       confirmed: true,
     })
-    expect(confirmed.json.case).toMatchObject({ state: "cerrado" })
+    expect(confirmed.json.case).toMatchObject({ state: "closed" })
     expect(gateway.refunds).toHaveLength(calls)
-    gateway.answer = "hecha"
+    gateway.answer = "done"
   })
 })
 
@@ -1016,7 +1016,7 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
     })
     const kase = (
       await ask(original.id, {
-        way: "tienda",
+        way: "store",
         returns: [{ variantId: ids.z37, quantity: 1 }],
         takes: [{ variantId: ids.z38, quantity: 1 }],
       })
@@ -1034,7 +1034,7 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
       {},
     )
     expect(delivering.status).toBe(200)
-    expect((await caseOf(kase.id)).state).toBe("recibido")
+    expect((await caseOf(kase.id)).state).toBe("received")
     expect((await orderOf(approved.exchange.id)).step).toBe("recogido")
 
     // Otro por tienda: entregar lo nuevo antes de que llegue lo otro no lo da por recibido.
@@ -1043,7 +1043,7 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
     })
     const other = (
       await ask(second.id, {
-        way: "tienda",
+        way: "store",
         returns: [{ variantId: ids.z39, quantity: 1 }],
         takes: [{ variantId: ids.z38, quantity: 1 }],
       })
@@ -1051,7 +1051,7 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
     const ok = (await call("lucia", "POST", `${base}/returns/${other.id}/approve`, {})).json
       .case as Json
     await call("lucia", "POST", `${base}/orders/${ok.exchange.id}/delivered`, {})
-    expect(await caseOf(other.id)).toMatchObject({ state: "aprobado", toDo: { kind: "recibir" } })
+    expect(await caseOf(other.id)).toMatchObject({ state: "approved", toDo: { kind: "recibir" } })
   })
 
   it("anular el pedido del cambio deja el caso «No se hizo» y lo que iba a volver puede volver en otro; si ya volvió, no se anula", async () => {
@@ -1070,8 +1070,8 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
     })
     expect(cancelled.status).toBe(200)
     const after = await caseOf(kase.id)
-    expect(after).toMatchObject({ state: "rechazado", stage: "No se hizo", toDo: null })
-    expect(after.path.find((s: Json) => s.step === "aprobado").label).toBe("Aprobado")
+    expect(after).toMatchObject({ state: "rejected", stage: "No se hizo", toDo: null })
+    expect(after.path.find((s: Json) => s.step === "approved").label).toBe("Aprobado")
     // Lo que iba a volver puede volver en otro caso.
     const again = await ask(original.id, asking)
     expect(again.status).toBe(201)
@@ -1087,7 +1087,7 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
       { reason: "Error" },
     )
     expect([409, 400]).toContain(blocked.status)
-    expect((await caseOf(again.json.case.id)).state).toBe("recibido")
+    expect((await caseOf(again.json.case.id)).state).toBe("received")
   })
 })
 
@@ -1101,9 +1101,9 @@ describe("antes de confirmar: lo que dice la política y el aviso", () => {
       takes: [{ variantId: ids.z38, quantity: 1 }],
     }
     const preview = await call("lucia", "POST", `${base}/orders/${original.id}/returns/preview`, {
-      kind: "cambio",
-      motive: "chica",
-      way: "recojo",
+      kind: "exchange",
+      motive: "too_small",
+      way: "pickup",
       ...body,
     })
     expect(preview.status).toBe(200)
@@ -1119,11 +1119,11 @@ describe("antes de confirmar: lo que dice la política y el aviso", () => {
     })
     expect(notice.json.text).toContain("tu cambio está aprobado")
     const before = ((await orderOf(original.id)).events as Json[]).filter(
-      (e) => e.action === "aviso",
+      (e) => e.action === "notice",
     ).length
     await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, { notify: false })
     const after = ((await orderOf(original.id)).events as Json[]).filter(
-      (e) => e.action === "aviso",
+      (e) => e.action === "notice",
     ).length
     expect(after).toBe(before)
     // El pedido del cambio no se «Cambia»: un cambio se pide otra vez sobre el entregado.
@@ -1143,7 +1143,7 @@ describe("antes de confirmar: lo que dice la política y el aviso", () => {
       await call("rosa", "POST", `${base}/delivery-methods`, {
         name: "Envío a provincia",
         type: "ParcelService",
-        cost: "fijo",
+        cost: "fixed",
         priceCents: 1500,
         acceptsPayOnDelivery: true,
       })
@@ -1152,7 +1152,7 @@ describe("antes de confirmar: lo que dice la política y el aviso", () => {
       await call("rosa", "POST", `${base}/payment-methods`, {
         name: "Yape del cambio",
         typeCode: "68",
-        collection: "comprobante",
+        collection: "proof",
       })
     ).json.method.id as string
     const original = await delivered([{ variantId: ids.s36, quantity: 1 }], {
@@ -1161,8 +1161,8 @@ describe("antes de confirmar: lo que dice la política y el aviso", () => {
     // De la sandalia (S/ 99) a la zapatilla (S/ 129): falta cobrar la diferencia.
     const kase = (
       await ask(original.id, {
-        motive: "chica",
-        way: "agencia",
+        motive: "too_small",
+        way: "agency",
         agency: "Shalom",
         returns: [{ variantId: ids.s36, quantity: 1 }],
         takes: [{ variantId: ids.z38, quantity: 1 }],
@@ -1172,7 +1172,7 @@ describe("antes de confirmar: lo que dice la política y el aviso", () => {
     expect(approved.status).toBe(200)
     const exchange = await orderOf((await caseOf(kase.id)).exchange.id)
     expect(exchange.deliveryType).toBe("ParcelService")
-    expect(exchange.paymentCollection).not.toBe("al_recibir")
+    expect(exchange.paymentCollection).not.toBe("on_delivery")
     expect(exchange.balance.dueCents).toBeGreaterThan(0)
     await call("rosa", "PATCH", `${base}/delivery-methods/${agencia}`, { isActive: false })
     await call("rosa", "PATCH", `${base}/payment-methods/${yape}`, { isActive: false })
@@ -1223,9 +1223,9 @@ describe("un reclamo que pasa Sofi", () => {
       .values({
         storeId,
         conversationId: conv!.id,
-        author: "cliente",
+        author: "customer",
         text: "me llegó con la caja rota",
-        actorUserId: "cliente",
+        actorUserId: "customer",
       })
       .returning()
     const [topic] = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx: Db) =>
@@ -1314,7 +1314,7 @@ describe("lo que la base le niega a Sofi", () => {
 
   it("abre el caso desde su conversación, como un tema: la conversación sigue con ella", async () => {
     const [kase] = await db.ownerDb.select().from(returnCase).where(eq(returnCase.id, caseId))
-    expect(kase).toMatchObject({ state: "solicitado", createdBy: SOFI_ACTOR, conversationId })
+    expect(kase).toMatchObject({ state: "requested", createdBy: SOFI_ACTOR, conversationId })
     const [conv] = await db.ownerDb
       .select()
       .from(conversation)
@@ -1326,10 +1326,10 @@ describe("lo que la base le niega a Sofi", () => {
         tx.insert(returnCase).values({
           storeId,
           orderId: kase!.orderId,
-          kind: "cambio",
-          motive: "chica",
+          kind: "exchange",
+          motive: "too_small",
           returns: [{ variantId: ids.z37, quantity: 1 }],
-          way: "recojo",
+          way: "pickup",
           createdBy: SOFI_ACTOR,
         }),
       ),
@@ -1345,7 +1345,7 @@ describe("lo que la base le niega a Sofi", () => {
       withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
         tx
           .update(returnCase)
-          .set({ state: "aprobado", decidedBy: SOFI_ACTOR, decidedAt: sql`now()` })
+          .set({ state: "approved", decidedBy: SOFI_ACTOR, decidedAt: sql`now()` })
           .where(eq(returnCase.id, caseId)),
       ),
     ).rejects.toThrow()
@@ -1360,7 +1360,7 @@ describe("lo que la base le niega a Sofi", () => {
     await expect(
       withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
         reviewCaseIn(tx, storeId, SOFI_ACTOR, caseId, {
-          lines: [{ variantId: ids.z37, outcome: "vender", note: null }],
+          lines: [{ variantId: ids.z37, outcome: "sellable", note: null }],
         }),
       ),
     ).rejects.toThrow()
@@ -1369,7 +1369,7 @@ describe("lo que la base le niega a Sofi", () => {
         tx.insert(stockMovement).values({
           storeId,
           variantId: ids.z37,
-          kind: "devolucion",
+          kind: "return",
           quantity: 1,
           reason: "Le quedó chica",
           reference: "Pedido 9999",
@@ -1399,7 +1399,7 @@ describe("lo que la base le niega a Sofi", () => {
     ).toBe(true)
     const [approved] = await db.ownerDb.select().from(returnCase).where(eq(returnCase.id, kase.id))
     expect(approved).toMatchObject({
-      state: "aprobado",
+      state: "approved",
       decidedBy: SOFI_ACTOR,
       exchangeOrderId: null,
     })
@@ -1435,7 +1435,7 @@ describe("lo que la base le niega a Sofi", () => {
       .set({ isActive: true })
       .where(eq(storeDeliveryMethod.storeId, storeId))
     const [back] = await db.ownerDb.select().from(returnCase).where(eq(returnCase.id, stuck.id))
-    expect(back).toMatchObject({ state: "solicitado", decidedBy: null, exchangeOrderId: null })
+    expect(back).toMatchObject({ state: "requested", decidedBy: null, exchangeOrderId: null })
     // Sofi completa su caso mientras espera, también el día que propone.
     const later = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)
     const moved = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx: Db) =>
@@ -1460,7 +1460,7 @@ describe("lo que la base le niega a Sofi", () => {
         storeId,
         SOFI_ACTOR,
         other.id,
-        { ...sofiAsk(ids.z39, ids.z39), kind: "devolucion", motive: "no_quiere", takes: [] },
+        { ...sofiAsk(ids.z39, ids.z39), kind: "return", motive: "unwanted", takes: [] },
         { conversationId },
       ),
     )
@@ -1480,13 +1480,13 @@ describe("lo que la base le niega a Sofi", () => {
 /** Lo que Sofi deja armado: vuelve una, se lleva otra, con recojo. */
 function sofiAsk(back: string, take: string) {
   return {
-    kind: "cambio" as const,
-    motive: "chica" as const,
+    kind: "exchange" as const,
+    motive: "too_small" as const,
     said: "me quedó chica",
     notChangeable: null,
     returns: [{ variantId: back, quantity: 1 }],
     takes: [{ variantId: take, quantity: 1 }],
-    way: "recojo" as const,
+    way: "pickup" as const,
     agency: null,
     agencyCity: null,
     wants: null,

@@ -35,7 +35,7 @@ export const STORE_ROLES = ["owner", "admin", "sales"] as const
 export type StoreRole = (typeof STORE_ROLES)[number]
 
 /** El estado de la copia de una cuenta. */
-export const ACCOUNT_COPY_STATES = ["activa", "bloqueada", "cerrada"] as const
+export const ACCOUNT_COPY_STATES = ["active", "blocked", "closed"] as const
 export type AccountCopyState = (typeof ACCOUNT_COPY_STATES)[number]
 
 const inList = (column: string, values: readonly string[]) =>
@@ -55,7 +55,7 @@ export const accountCopy = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     image: text("image"),
-    state: text("state").$type<AccountCopyState>().notNull().default("activa"),
+    state: text("state").$type<AccountCopyState>().notNull().default("active"),
     /** Cuándo cambió el estado: un token emitido después prueba que la cuenta volvió a abrirse. */
     stateChangedAt: timestamp("state_changed_at", { withTimezone: true }).notNull().defaultNow(),
     /** El último token visto (se anota cada pocos minutos, no en cada pedido). */
@@ -85,7 +85,7 @@ export const MAX_DELIVERY_SLOTS = 8
  * Quién paga el viaje cuando la clienta no estuvo: la primera vez la tienda y el siguiente ella,
  * siempre ella, o siempre la tienda.
  */
-export const FAILED_TRIPS = ["primera_tienda", "clienta", "tienda"] as const
+export const FAILED_TRIPS = ["first_store", "customer", "store"] as const
 export type FailedTrip = (typeof FAILED_TRIPS)[number]
 
 /**
@@ -129,7 +129,7 @@ export const store = pgTable(
      * no se pudo entregar (decisión 6: la primera vez lo asume la tienda; el siguiente, la clienta).
      */
     shipFrom: text("ship_from"),
-    failedTrip: text("failed_trip").$type<FailedTrip>().notNull().default("primera_tienda"),
+    failedTrip: text("failed_trip").$type<FailedTrip>().notNull().default("first_store"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -264,47 +264,47 @@ export const storeInvitation = pgTable(
 
 /** Lo que se anota de cada tienda: quién hizo qué en su equipo (crear, invitar, cambiar un rol). */
 export const STORE_EVENT_ACTIONS = [
-  "tienda.creada",
-  "invitacion.creada",
-  "invitacion.anulada",
-  "invitacion.aceptada",
+  "store.created",
+  "invitation.created",
+  "invitation.canceled",
+  "invitation.accepted",
   // Se abrió el WhatsApp con la invitación: lo envía la persona (tablero 9).
-  "invitacion.enviada",
-  "equipo.rol",
-  "equipo.quitado",
-  "cuenta.cerrada",
-  "configuracion.pago",
-  "configuracion.entrega",
-  "catalogo.producto",
-  "catalogo.hoja",
-  "configuracion.sofi",
+  "invitation.sent",
+  "team.role",
+  "team.removed",
+  "account.closed",
+  "settings.payment",
+  "settings.delivery",
+  "catalog.product",
+  "catalog.sheet",
+  "settings.sofi",
   // Lo que pidió la administración (ADR 0214) y la entrada de soporte.
-  "soporte.pedido",
-  "soporte.aceptado",
-  "soporte.rechazado",
-  "soporte.quitado",
-  "soporte.entro",
+  "support.requested",
+  "support.accepted",
+  "support.rejected",
+  "support.removed",
+  "support.entered",
   // Soporte terminó su mirada con «Salir» (ADR 0219).
-  "soporte.salio",
+  "support.left",
   // Los datos de la tienda: su nombre, su país y su hora (ADR 0222).
-  "configuracion.tienda",
+  "settings.store",
   // «Tu marca»: el nombre que ve el cliente, el color, el logo, la portada y el nombre del link.
-  "configuracion.marca",
+  "settings.brand",
   // La plantilla de un rubro que ajustó la tienda (lienzo «La ficha del producto», decisión 1).
-  "catalogo.plantilla",
+  "catalog.template",
   // «Cargar muchos»: lo que pasó al catálogo con «Crear» (ADR 0236).
-  "catalogo.carga",
+  "catalog.bulk_load",
   // Los repartidores de la tienda y su pago por entrega (tablero 9).
-  "repartidor.agregado",
-  "repartidor.cambiado",
-  "repartidor.quitado",
+  "courier.added",
+  "courier.changed",
+  "courier.removed",
   // gestorIA Reparto (tablero 23): la invitación de un solo uso, quien la aceptó y quien dejó la
   // tienda desde su app.
-  "repartidor.invitado",
-  "repartidor.unido",
-  "repartidor.dejo",
+  "courier.invited",
+  "courier.joined",
+  "courier.left",
   // El WhatsApp de la tienda: se conectó o se desconectó su número (B2).
-  "configuracion.whatsapp",
+  "settings.whatsapp",
 ] as const
 export type StoreEventAction = (typeof STORE_EVENT_ACTIONS)[number]
 
@@ -363,7 +363,7 @@ export type PaymentTypeCode = (typeof PAYMENT_TYPE_CODES)[number]
  * confirma una persona, y al final el pago al recibir, si la forma de entrega lo acepta.
  * UN/CEFACT 4461 dice con qué se paga, no cómo se confirma: por eso va aparte.
  */
-export const PAYMENT_COLLECTIONS = ["link", "comprobante", "al_recibir"] as const
+export const PAYMENT_COLLECTIONS = ["link", "proof", "on_delivery"] as const
 export type PaymentCollection = (typeof PAYMENT_COLLECTIONS)[number]
 
 /**
@@ -373,15 +373,7 @@ export type PaymentCollection = (typeof PAYMENT_COLLECTIONS)[number]
  * libre. El tipo de UN/CEFACT 4461 (`type_code`) sigue diciendo con qué se paga: cada forma lleva
  * el suyo fijo, menos «otro».
  */
-export const PAYMENT_KINDS = [
-  "yape",
-  "plin",
-  "transferencia",
-  "efectivo",
-  "pos",
-  "link",
-  "otro",
-] as const
+export const PAYMENT_KINDS = ["yape", "plin", "transfer", "cash", "pos", "link", "other"] as const
 export type PaymentKind = (typeof PAYMENT_KINDS)[number]
 
 export const storePaymentMethod = pgTable(
@@ -393,7 +385,7 @@ export const storePaymentMethod = pgTable(
     name: text("name").notNull(),
     typeCode: text("type_code").$type<PaymentTypeCode>().notNull(),
     collection: text("collection").$type<PaymentCollection>().notNull(),
-    kind: text("kind").$type<PaymentKind>().notNull().default("otro"),
+    kind: text("kind").$type<PaymentKind>().notNull().default("other"),
     /**
      * Lo que Sofi le envía al cliente para pagar: el número, la cuenta, a nombre de quién. En Yape,
      * Plin y la transferencia lo arma el servidor con sus datos; en lo demás, lo escribe la tienda.
@@ -422,7 +414,7 @@ export const storePaymentMethod = pgTable(
     // El efectivo solo se cobra al recibir.
     check(
       "store_payment_method_cash_check",
-      sql`${table.typeCode} <> '10' or ${table.collection} = 'al_recibir'`,
+      sql`${table.typeCode} <> '10' or ${table.collection} = 'on_delivery'`,
     ),
     check("store_payment_method_details_check", sql`char_length(${table.details}) <= 500`),
     check("store_payment_method_kind_check", inList("kind", PAYMENT_KINDS)),
@@ -430,11 +422,11 @@ export const storePaymentMethod = pgTable(
     check(
       "store_payment_method_kind_type_check",
       sql`case ${table.kind}
-        when 'yape' then ${table.typeCode} = '68' and ${table.collection} = 'comprobante'
-        when 'plin' then ${table.typeCode} = '68' and ${table.collection} = 'comprobante'
-        when 'transferencia' then ${table.typeCode} = '30' and ${table.collection} = 'comprobante'
-        when 'efectivo' then ${table.typeCode} = '10' and ${table.collection} = 'al_recibir'
-        when 'pos' then ${table.typeCode} = '48' and ${table.collection} = 'al_recibir'
+        when 'yape' then ${table.typeCode} = '68' and ${table.collection} = 'proof'
+        when 'plin' then ${table.typeCode} = '68' and ${table.collection} = 'proof'
+        when 'transfer' then ${table.typeCode} = '30' and ${table.collection} = 'proof'
+        when 'cash' then ${table.typeCode} = '10' and ${table.collection} = 'on_delivery'
+        when 'pos' then ${table.typeCode} = '48' and ${table.collection} = 'on_delivery'
         when 'link' then ${table.collection} = 'link'
         else ${table.collection} <> 'link' end`,
     ),
@@ -442,7 +434,7 @@ export const storePaymentMethod = pgTable(
     check(
       "store_payment_method_kind_data_check",
       sql`(${table.kind} not in ('yape', 'plin') or (${table.phone} is not null and ${table.holder} is not null))
-        and (${table.kind} <> 'transferencia' or (${table.bankCode} is not null and ${table.accountNumber} is not null and ${table.holder} is not null))`,
+        and (${table.kind} <> 'transfer' or (${table.bankCode} is not null and ${table.accountNumber} is not null and ${table.holder} is not null))`,
     ),
     check("store_payment_method_phone_check", sql`${table.phone} ~ '^[+][1-9][0-9]{7,14}$'`),
     check(
@@ -479,11 +471,11 @@ export const DELIVERY_TYPES = [
 export type DeliveryType = (typeof DELIVERY_TYPES)[number]
 
 /** Cuánto cuesta el envío: gratis, un precio fijo, por zona o se acuerda en el chat. */
-export const DELIVERY_COSTS = ["gratis", "fijo", "por_zona", "se_acuerda"] as const
+export const DELIVERY_COSTS = ["free", "fixed", "by_zone", "negotiated"] as const
 export type DeliveryCost = (typeof DELIVERY_COSTS)[number]
 
 /** Cuándo llega lo de una zona: hoy si pide antes de la hora de corte, al día siguiente o en días fijos. */
-export const ZONE_LEADS = ["hoy", "manana", "dias"] as const
+export const ZONE_LEADS = ["today", "tomorrow", "days"] as const
 export type ZoneLead = (typeof ZONE_LEADS)[number]
 
 /**
@@ -512,11 +504,11 @@ export interface OpeningHours {
 }
 
 /** En cuánto está listo para recoger. */
-export const READY_IN = ["1h", "2h", "dia_siguiente"] as const
+export const READY_IN = ["1h", "2h", "next_day"] as const
 export type ReadyIn = (typeof READY_IN)[number]
 
 /** El flete de la agencia: lo paga la clienta al recoger, o la tienda lo cobra antes. */
-export const FREIGHTS = ["al_recoger", "antes"] as const
+export const FREIGHTS = ["on_pickup", "upfront"] as const
 export type Freight = (typeof FREIGHTS)[number]
 
 export const storeDeliveryMethod = pgTable(
@@ -562,16 +554,16 @@ export const storeDeliveryMethod = pgTable(
     check("store_delivery_method_cost_check", inList("cost", DELIVERY_COSTS)),
     check(
       "store_delivery_method_price_check",
-      sql`(${table.cost} = 'fijo') = (${table.priceCents} is not null) and (${table.priceCents} is null or ${table.priceCents} >= 0)`,
+      sql`(${table.cost} = 'fixed') = (${table.priceCents} is not null) and (${table.priceCents} is null or ${table.priceCents} >= 0)`,
     ),
     check(
       "store_delivery_method_zones_check",
-      sql`jsonb_typeof(${table.zones}) = 'array' and ((${table.cost} = 'por_zona') = (jsonb_array_length(${table.zones}) > 0))`,
+      sql`jsonb_typeof(${table.zones}) = 'array' and ((${table.cost} = 'by_zone') = (jsonb_array_length(${table.zones}) > 0))`,
     ),
     // Lo negociable es de un envío que cuesta: fijo o por zona.
     check(
       "store_delivery_method_deal_check",
-      sql`(${table.maxDiscountCents} is null and ${table.freeFromCents} is null) or ${table.cost} in ('fijo','por_zona')`,
+      sql`(${table.maxDiscountCents} is null and ${table.freeFromCents} is null) or ${table.cost} in ('fixed','by_zone')`,
     ),
     check(
       "store_delivery_method_deal_amounts_check",
@@ -584,7 +576,7 @@ export const storeDeliveryMethod = pgTable(
     // El flete cobrado antes lleva su monto; si no, no hay monto.
     check(
       "store_delivery_method_agency_check",
-      sql`jsonb_typeof(${table.agencies}) = 'array' and jsonb_array_length(${table.agencies}) <= 10 and (${table.freight} is null or ${inList("freight", FREIGHTS)}) and ((${table.freight} = 'antes') = (${table.freightCents} is not null)) and (${table.freightCents} is null or ${table.freightCents} > 0)`,
+      sql`jsonb_typeof(${table.agencies}) = 'array' and jsonb_array_length(${table.agencies}) <= 10 and (${table.freight} is null or ${inList("freight", FREIGHTS)}) and ((${table.freight} = 'upfront') = (${table.freightCents} is not null)) and (${table.freightCents} is null or ${table.freightCents} > 0)`,
     ),
     check(
       "store_delivery_method_texts_check",
@@ -613,7 +605,13 @@ export const MAX_PRODUCT_OPTIONS = 3
  * cada uno con su plantilla fija en `apps/api/src/industries.ts`, que cada tienda ajusta en
  * `store_template_field`.
  */
-export const PRODUCT_INDUSTRIES = ["calzado", "ropa", "cosmetica", "tecnologia", "hogar"] as const
+export const PRODUCT_INDUSTRIES = [
+  "footwear",
+  "clothing",
+  "cosmetics",
+  "technology",
+  "home",
+] as const
 export type ProductIndustry = (typeof PRODUCT_INDUSTRIES)[number]
 
 /**
@@ -622,11 +620,11 @@ export type ProductIndustry = (typeof PRODUCT_INDUSTRIES)[number]
  * En liquidación el mínimo es el precio: no se negocia. «Ya no se vende» no entra a un pedido.
  */
 export const PRODUCT_STATUSES = [
-  "encargo",
-  "cupo",
-  "preventa",
-  "liquidacion",
-  "no_se_vende",
+  "made_to_order",
+  "limited_capacity",
+  "presale",
+  "clearance",
+  "discontinued",
 ] as const
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number]
 
@@ -747,7 +745,7 @@ export const product = pgTable(
     ),
     check(
       "product_status_check",
-      sql`(${table.status} is null or ${inList("status", PRODUCT_STATUSES)}) and coalesce(${table.status} = 'encargo', false) = (${table.statusDays} is not null) and coalesce(${table.status} = 'cupo', false) = (${table.statusPerDay} is not null) and coalesce(${table.status} = 'preventa', false) = (${table.statusDate} is not null) and (${table.statusDays} is null or ${table.statusDays} between 1 and 365) and (${table.statusPerDay} is null or ${table.statusPerDay} between 1 and 1000)`,
+      sql`(${table.status} is null or ${inList("status", PRODUCT_STATUSES)}) and coalesce(${table.status} = 'made_to_order', false) = (${table.statusDays} is not null) and coalesce(${table.status} = 'limited_capacity', false) = (${table.statusPerDay} is not null) and coalesce(${table.status} = 'presale', false) = (${table.statusDate} is not null) and (${table.statusDays} is null or ${table.statusDays} between 1 and 365) and (${table.statusPerDay} is null or ${table.statusPerDay} between 1 and 1000)`,
     ),
     check(
       "product_package_check",
@@ -811,7 +809,7 @@ export const MAX_MEDIA_PHOTO_BYTES = 8_000_000
 export const MAX_VIDEO_BYTES = 16_000_000
 export const MAX_VIDEO_MS = 30_000
 /** La propuesta de quitar el fondo: la que se ve (`usada`) o solo propuesta. La original se guarda siempre. */
-export const CUTOUT_STATES = ["propuesta", "usada"] as const
+export const CUTOUT_STATES = ["proposed", "used"] as const
 export type CutoutState = (typeof CUTOUT_STATES)[number]
 
 /**
@@ -819,7 +817,7 @@ export type CutoutState = (typeof CUTOUT_STATES)[number]
  * bucket de la tienda (`object_key`, ADR 0246); `content` es lo de antes, que el servidor muda solo
  * al arrancar y se borra en otra entrega.
  */
-export const STORE_IMAGE_KINDS = ["logo", "portada"] as const
+export const STORE_IMAGE_KINDS = ["logo", "cover"] as const
 export type StoreImageKind = (typeof STORE_IMAGE_KINDS)[number]
 
 export const storeImage = pgTable(
@@ -1061,10 +1059,10 @@ export const productVideo = pgTable(
 )
 
 /** «Cargar muchos» (decisiones 3 y 4): una carga abierta se revisa; nada pasa al catálogo hasta «Crear». */
-export const BULK_LOAD_STATES = ["abierta", "creada", "descartada"] as const
+export const BULK_LOAD_STATES = ["open", "created", "discarded"] as const
 export type BulkLoadState = (typeof BULK_LOAD_STATES)[number]
 /** Cada producto de la carga: por revisar, listo o quitado (no se crea). */
-export const BULK_ITEM_STATES = ["revisar", "listo", "quitado"] as const
+export const BULK_ITEM_STATES = ["to_review", "ready", "removed"] as const
 export type BulkItemState = (typeof BULK_ITEM_STATES)[number]
 /** Lo más que lleva una carga: fotos y productos. */
 export const MAX_BULK_PHOTOS = 500
@@ -1096,7 +1094,7 @@ export const bulkLoad = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id").notNull(),
-    state: text("state").$type<BulkLoadState>().notNull().default("abierta"),
+    state: text("state").$type<BulkLoadState>().notNull().default("open"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** La última vez que alguien le sumó, cambió o quitó un producto o una foto (lo anota la base). */
@@ -1109,7 +1107,7 @@ export const bulkLoad = pgTable(
   (table) => [
     check(
       "bulk_load_state_check",
-      sql`${inList("state", BULK_LOAD_STATES)} and (${table.state} = 'abierta') = (${table.finishedAt} is null) and (${table.state} = 'creada') = (${table.createdProducts} is not null)`,
+      sql`${inList("state", BULK_LOAD_STATES)} and (${table.state} = 'open') = (${table.finishedAt} is null) and (${table.state} = 'created') = (${table.createdProducts} is not null)`,
     ),
     foreignKey({
       name: "bulk_load_store_id_fkey",
@@ -1118,7 +1116,7 @@ export const bulkLoad = pgTable(
     }).onDelete("cascade"),
     unique("bulk_load_store_id_key").on(table.storeId, table.id),
     index("bulk_load_store_idx").on(table.storeId, table.createdAt),
-    index("bulk_load_open_touched_idx").on(table.touchedAt).where(sql`${table.state} = 'abierta'`),
+    index("bulk_load_open_touched_idx").on(table.touchedAt).where(sql`${table.state} = 'open'`),
   ],
 )
 
@@ -1130,7 +1128,7 @@ export const bulkLoadItem = pgTable(
     storeId: uuid("store_id").notNull(),
     loadId: uuid("load_id").notNull(),
     position: integer("position").notNull().default(0),
-    state: text("state").$type<BulkItemState>().notNull().default("revisar"),
+    state: text("state").$type<BulkItemState>().notNull().default("to_review"),
     name: text("name").notNull().default(""),
     category: text("category"),
     description: text("description").notNull().default(""),
@@ -1216,10 +1214,10 @@ export const mediaTrash = pgTable("media_trash", {
  */
 
 /** Qué miró: las fotos de un producto, las de un producto de una carga, las fotos sueltas de una carga (para juntarlas) o un texto que la persona escribió (solo para reescribirlo). */
-export const AI_LOOK_KINDS = ["producto", "carga_producto", "carga", "texto"] as const
+export const AI_LOOK_KINDS = ["product", "bulk_item", "bulk_load", "text"] as const
 export type AiLookKind = (typeof AI_LOOK_KINDS)[number]
 /** Mirando (esperando al modelo), lista o falló (con su motivo). */
-export const AI_LOOK_STATES = ["mirando", "lista", "fallo"] as const
+export const AI_LOOK_STATES = ["looking", "done", "failed"] as const
 export type AiLookState = (typeof AI_LOOK_STATES)[number]
 
 /** Cada vez que la IA mira: a pedido de quién, cuántas fotos (lo que cuenta para el tope) y lo que costó. */
@@ -1235,7 +1233,7 @@ export const aiLook = pgTable(
     itemId: uuid("item_id"),
     /** Cuántas fotos miró; un texto cuenta como una. Es lo que suma para el tope del día. */
     photos: integer("photos").notNull(),
-    state: text("state").$type<AiLookState>().notNull().default("mirando"),
+    state: text("state").$type<AiLookState>().notNull().default("looking"),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens"),
     cachedTokens: integer("cached_tokens"),
@@ -1253,7 +1251,7 @@ export const aiLook = pgTable(
   (table) => [
     check(
       "ai_look_check",
-      sql`${inList("kind", AI_LOOK_KINDS)} and ${inList("state", AI_LOOK_STATES)} and ${table.photos} between 1 and 100 and (${table.state} = 'mirando') = (${table.finishedAt} is null) and (${table.failure} is null or char_length(${table.failure}) <= 300) and (${table.notice} is null or char_length(${table.notice}) <= 300) and (${table.kind} <> 'producto' or ${table.productId} is not null) and (${table.kind} not in ('carga', 'carga_producto') or ${table.loadId} is not null) and (${table.kind} <> 'carga_producto' or ${table.itemId} is not null)`,
+      sql`${inList("kind", AI_LOOK_KINDS)} and ${inList("state", AI_LOOK_STATES)} and ${table.photos} between 1 and 100 and (${table.state} = 'looking') = (${table.finishedAt} is null) and (${table.failure} is null or char_length(${table.failure}) <= 300) and (${table.notice} is null or char_length(${table.notice}) <= 300) and (${table.kind} <> 'product' or ${table.productId} is not null) and (${table.kind} not in ('bulk_load', 'bulk_item') or ${table.loadId} is not null) and (${table.kind} <> 'bulk_item' or ${table.itemId} is not null)`,
     ),
     foreignKey({
       name: "ai_look_product_fkey",
@@ -1276,7 +1274,7 @@ export const aiLook = pgTable(
 )
 
 /** El estado de una propuesta: propuesta (espera a una persona), usada, cambiada (usada con otro valor) o descartada. */
-export const AI_PROPOSAL_STATES = ["propuesta", "usada", "cambiada", "descartada"] as const
+export const AI_PROPOSAL_STATES = ["proposed", "used", "changed", "discarded"] as const
 export type AiProposalState = (typeof AI_PROPOSAL_STATES)[number]
 
 /**
@@ -1301,7 +1299,7 @@ export const aiProposal = pgTable(
     value: jsonb("value").$type<unknown>(),
     /** Por qué lo propone, en palabras («Se lee en la etiqueta»), o la pregunta. */
     reason: text("reason").notNull(),
-    state: text("state").$type<AiProposalState>().notNull().default("propuesta"),
+    state: text("state").$type<AiProposalState>().notNull().default("proposed"),
     /** Lo que quedó al cambiarla («Cambiar»). */
     appliedValue: jsonb("applied_value").$type<unknown>(),
     createdBy: text("created_by").notNull(),
@@ -1312,7 +1310,7 @@ export const aiProposal = pgTable(
   (table) => [
     check(
       "ai_proposal_check",
-      sql`${inList("state", AI_PROPOSAL_STATES)} and ${table.field} ~ '^(nombre|categoria|rubro|descripcion|palabras|color|juntar|(dato|pregunta):[a-z][a-z0-9_]{0,39})$' and char_length(${table.reason}) between 1 and 300 and (${table.value} is null or octet_length(${table.value}::text) <= 8000) and (${table.appliedValue} is null or octet_length(${table.appliedValue}::text) <= 8000) and (${table.state} = 'propuesta') = (${table.decidedAt} is null) and (${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.productId} is not null or ${table.itemId} is not null or ${table.loadId} is not null)`,
+      sql`${inList("state", AI_PROPOSAL_STATES)} and ${table.field} ~ '^(nombre|categoria|rubro|descripcion|palabras|color|juntar|(dato|pregunta):[a-z][a-z0-9_]{0,39})$' and char_length(${table.reason}) between 1 and 300 and (${table.value} is null or octet_length(${table.value}::text) <= 8000) and (${table.appliedValue} is null or octet_length(${table.appliedValue}::text) <= 8000) and (${table.state} = 'proposed') = (${table.decidedAt} is null) and (${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.productId} is not null or ${table.itemId} is not null or ${table.loadId} is not null)`,
     ),
     foreignKey({
       name: "ai_proposal_look_fkey",
@@ -1412,13 +1410,13 @@ export const productVariant = pgTable(
  * paso como «dañado» o «garantía con el proveedor», con su motivo: no vuelve a lo que se vende.
  */
 export const STOCK_MOVEMENT_KINDS = [
-  "entrada",
-  "venta",
-  "anulacion",
-  "ajuste",
-  "devolucion",
-  "danado",
-  "garantia",
+  "entry",
+  "sale",
+  "cancellation",
+  "adjustment",
+  "return",
+  "damaged",
+  "warranty",
 ] as const
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number]
 
@@ -1452,19 +1450,19 @@ export const stockMovement = pgTable(
     check("stock_movement_kind_check", inList("kind", STOCK_MOVEMENT_KINDS)),
     check(
       "stock_movement_sign_check",
-      sql`case ${table.kind} when 'entrada' then ${table.quantity} > 0 when 'anulacion' then ${table.quantity} > 0 when 'devolucion' then ${table.quantity} > 0 when 'venta' then ${table.quantity} < 0 when 'danado' then ${table.quantity} < 0 when 'garantia' then ${table.quantity} < 0 else ${table.quantity} <> 0 end`,
+      sql`case ${table.kind} when 'entry' then ${table.quantity} > 0 when 'cancellation' then ${table.quantity} > 0 when 'return' then ${table.quantity} > 0 when 'sale' then ${table.quantity} < 0 when 'damaged' then ${table.quantity} < 0 when 'warranty' then ${table.quantity} < 0 else ${table.quantity} <> 0 end`,
     ),
     check(
       "stock_movement_reason_check",
-      sql`(${table.kind} not in ('ajuste','devolucion','danado','garantia') or char_length(btrim(coalesce(${table.reason}, ''))) >= 3) and (${table.reason} is null or char_length(${table.reason}) <= 300)`,
+      sql`(${table.kind} not in ('adjustment','return','damaged','warranty') or char_length(btrim(coalesce(${table.reason}, ''))) >= 3) and (${table.reason} is null or char_length(${table.reason}) <= 300)`,
     ),
     check(
       "stock_movement_cost_check",
-      sql`${table.unitCostCents} is null or (${table.kind} = 'entrada' and ${table.unitCostCents} >= 0)`,
+      sql`${table.unitCostCents} is null or (${table.kind} = 'entry' and ${table.unitCostCents} >= 0)`,
     ),
     check(
       "stock_movement_reference_check",
-      sql`(${table.kind} in ('venta','anulacion','devolucion','danado','garantia')) = (${table.reference} is not null) and (${table.reference} is null or char_length(${table.reference}) between 1 and 80)`,
+      sql`(${table.kind} in ('sale','cancellation','return','damaged','warranty')) = (${table.reference} is not null) and (${table.reference} is null or char_length(${table.reference}) between 1 and 80)`,
     ),
     check("stock_movement_balance_check", sql`${table.balance} >= 0`),
     foreignKey({
@@ -1543,7 +1541,7 @@ export const productPromotion = pgTable(
 )
 
 /** Lo que Sofi puede recomendar junto a un producto: algo parecido o algo que combina. */
-export const PRODUCT_RELATIONS = ["parecido", "combina"] as const
+export const PRODUCT_RELATIONS = ["similar", "matches"] as const
 export type ProductRelation = (typeof PRODUCT_RELATIONS)[number]
 
 /** Una relación entre dos productos; vale para los dos, así que se guarda una vez (el menor primero). */
@@ -1583,12 +1581,12 @@ export const productLink = pgTable(
 
 /** Los tipos de un dato del rubro: una opción, un número con su unidad, un texto, uno por talla, una tabla por talla o una fecha. */
 export const TEMPLATE_FIELD_TYPES = [
-  "opcion",
-  "numero",
-  "texto",
-  "por_talla",
-  "tabla",
-  "fecha",
+  "option",
+  "number",
+  "text",
+  "by_size",
+  "table",
+  "date",
 ] as const
 export type TemplateFieldType = (typeof TEMPLATE_FIELD_TYPES)[number]
 
@@ -1692,13 +1690,7 @@ export const productQuestion = pgTable(
 )
 
 /** Lo que se anota de cada cambio de la ficha. */
-export const PRODUCT_EVENT_ACTIONS = [
-  "creado",
-  "cambiado",
-  "cuadricula",
-  "foto",
-  "pregunta",
-] as const
+export const PRODUCT_EVENT_ACTIONS = ["created", "changed", "grid", "photo", "question"] as const
 export type ProductEventAction = (typeof PRODUCT_EVENT_ACTIONS)[number]
 
 /** Un cambio de un campo: cómo estaba y cómo quedó (lo que usa «Deshacer»). */
@@ -1877,20 +1869,20 @@ export const courierAbsence = pgTable(
 
 /**
  * Los estados de un pedido (tablero 2). «Pago por confirmar» nunca se muestra como pagado.
- * Uno que se paga al recibir empieza en `por_salir`: se cobra en la puerta.
+ * Uno que se paga al recibir empieza en `to_ship`: se cobra en la puerta.
  */
 export const ORDER_STATES = [
-  "por_pagar",
-  "por_confirmar",
-  "por_salir",
-  "en_camino",
-  "entregado",
-  "anulado",
+  "to_pay",
+  "to_confirm",
+  "to_ship",
+  "on_the_way",
+  "delivered",
+  "cancelled",
 ] as const
 export type OrderState = (typeof ORDER_STATES)[number]
 
 /** Por dónde llegó la venta. «otro» es la que llega por otro lado: una llamada o la tienda. */
-export const ORDER_CHANNELS = ["whatsapp", "instagram", "messenger", "otro"] as const
+export const ORDER_CHANNELS = ["whatsapp", "instagram", "messenger", "other"] as const
 export type OrderChannel = (typeof ORDER_CHANNELS)[number]
 
 export const saleOrder = pgTable(
@@ -2048,7 +2040,7 @@ export const saleOrder = pgTable(
     ),
     check(
       "sale_order_cancel_check",
-      sql`(${table.state} = 'anulado') = (${table.cancelReason} is not null) and (${table.cancelReason} is null or char_length(btrim(${table.cancelReason})) between 3 and 300)`,
+      sql`(${table.state} = 'cancelled') = (${table.cancelReason} is not null) and (${table.cancelReason} is null or char_length(btrim(${table.cancelReason})) between 3 and 300)`,
     ),
     check(
       "sale_order_tracking_check",
@@ -2064,7 +2056,7 @@ export const saleOrder = pgTable(
     ),
     check(
       "sale_order_on_delivery_check",
-      sql`(${table.paysWithCents} is null or ${table.paysWithCents} > 0) and ${table.advanceCents} >= 0 and (${table.advanceCents} = 0 or ${table.paymentCollection} = 'al_recibir')`,
+      sql`(${table.paysWithCents} is null or ${table.paysWithCents} > 0) and ${table.advanceCents} >= 0 and (${table.advanceCents} = 0 or ${table.paymentCollection} = 'on_delivery')`,
     ),
     check(
       "sale_order_agency_check",
@@ -2101,7 +2093,7 @@ export const saleOrder = pgTable(
     // Lo que la vuelta de gestorIA mira cada pocos minutos: lo separado que vence.
     index("sale_order_held_idx")
       .on(table.heldUntil)
-      .where(sql`state in ('por_pagar', 'por_confirmar') and held_until is not null`),
+      .where(sql`state in ('to_pay', 'to_confirm') and held_until is not null`),
     // La ficha de la misma tienda (entrega 4).
     foreignKey({
       name: "sale_order_customer_fkey",
@@ -2173,7 +2165,7 @@ export const saleOrderLine = pgTable(
  * «devolución» cuando llega a la tienda: al marcar «Entregado» el cambio (`returned_at`).
  */
 /** Cómo llegó lo que volvió, al revisarlo: se puede vender, dañado o garantía con el proveedor. */
-export const RETURN_OUTCOMES = ["vender", "danado", "garantia"] as const
+export const RETURN_OUTCOMES = ["sellable", "damaged", "warranty"] as const
 export type ReturnOutcome = (typeof RETURN_OUTCOMES)[number]
 
 export const saleOrderReturn = pgTable(
@@ -2210,7 +2202,7 @@ export const saleOrderReturn = pgTable(
     check("sale_order_return_quantity_check", sql`${table.quantity} between 1 and 1000`),
     check(
       "sale_order_return_review_check",
-      sql`(${table.outcome} is null) = (${table.reviewedAt} is null) and (${table.reviewedAt} is null) = (${table.reviewedBy} is null) and (${table.outcome} is null or ${inList("outcome", RETURN_OUTCOMES)}) and (${table.outcome} is null or ${table.outcome} = 'vender' or char_length(btrim(coalesce(${table.outcomeNote}, ''))) >= 3) and (${table.outcomeNote} is null or char_length(${table.outcomeNote}) <= 300) and (${table.outcome} is null or ${table.returnedAt} is not null)`,
+      sql`(${table.outcome} is null) = (${table.reviewedAt} is null) and (${table.reviewedAt} is null) = (${table.reviewedBy} is null) and (${table.outcome} is null or ${inList("outcome", RETURN_OUTCOMES)}) and (${table.outcome} is null or ${table.outcome} = 'sellable' or char_length(btrim(coalesce(${table.outcomeNote}, ''))) >= 3) and (${table.outcomeNote} is null or char_length(${table.outcomeNote}) <= 300) and (${table.outcome} is null or ${table.returnedAt} is not null)`,
     ),
     check("sale_order_return_price_check", sql`${table.unitCents} >= 0`),
     check(
@@ -2234,7 +2226,7 @@ export const saleOrderReturn = pgTable(
 )
 
 /** Cómo va un pago anotado: espera a una persona, confirmado o no coincide. */
-export const ORDER_PAYMENT_STATES = ["por_confirmar", "confirmado", "no_coincide"] as const
+export const ORDER_PAYMENT_STATES = ["to_confirm", "confirmed", "mismatch"] as const
 export type OrderPaymentState = (typeof ORDER_PAYMENT_STATES)[number]
 
 /**
@@ -2298,7 +2290,7 @@ export const orderPayment = pgTable(
     check("order_payment_kind_check", inList("kind", PAYMENT_COLLECTIONS)),
     check(
       "order_payment_noted_check",
-      sql`${table.notedCents} is null or (${table.notedCents} > ${table.amountCents} and ${table.status} = 'confirmado')`,
+      sql`${table.notedCents} is null or (${table.notedCents} > ${table.amountCents} and ${table.status} = 'confirmed')`,
     ),
     check("order_payment_status_check", inList("status", ORDER_PAYMENT_STATES)),
     check("order_payment_amount_check", sql`${table.amountCents} >= 0`),
@@ -2316,7 +2308,7 @@ export const orderPayment = pgTable(
     ),
     check(
       "order_payment_reviewed_check",
-      sql`(${table.status} = 'por_confirmar') = (${table.reviewedAt} is null) and (${table.status} <> 'no_coincide' or char_length(btrim(coalesce(${table.note}, ''))) >= 3)`,
+      sql`(${table.status} = 'to_confirm') = (${table.reviewedAt} is null) and (${table.status} <> 'mismatch' or char_length(btrim(coalesce(${table.note}, ''))) >= 3)`,
     ),
     foreignKey({
       name: "order_payment_order_fkey",
@@ -2343,7 +2335,7 @@ export const orderPayment = pgTable(
 )
 
 /** Cómo terminó la lectura de una captura: se leyó, o no se pudo (se mira a mano). */
-export const PAYMENT_CHECK_OUTCOMES = ["leida", "no_se_pudo"] as const
+export const PAYMENT_CHECK_OUTCOMES = ["read", "unreadable"] as const
 export type PaymentCheckOutcome = (typeof PAYMENT_CHECK_OUTCOMES)[number]
 
 /**
@@ -2392,7 +2384,7 @@ export const orderPaymentCheck = pgTable(
  * menos, una devolución o un pago doble), con su medio, quién lo devolvió y cuándo. gestorIA no
  * mueve el dinero: anota lo que la persona devolvió desde su app. Solo se agrega.
  */
-export const REFUND_STATUSES = ["en_curso", "hecha", "rechazada"] as const
+export const REFUND_STATUSES = ["in_progress", "done", "rejected"] as const
 export type RefundStatus = (typeof REFUND_STATUSES)[number]
 
 export const orderRefund = pgTable(
@@ -2418,7 +2410,7 @@ export const orderRefund = pgTable(
      * dice que falta devolverlo, ni que se devolvió). «hecha»: salió. «rechazada»: no salió (queda en
      * la historia, sin contar). Lo anotado a mano y el saldo a favor nacen hechos.
      */
-    status: text("status").$type<RefundStatus>().notNull().default("hecha"),
+    status: text("status").$type<RefundStatus>().notNull().default("done"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -2426,10 +2418,10 @@ export const orderRefund = pgTable(
     check("order_refund_amount_check", sql`${table.amountCents} > 0`),
     check(
       "order_refund_source_check",
-      sql`(${table.providerRef} is null or ${table.provider} is not null) and (${table.creditId} is null or ${table.provider} is null) and (${table.providerRef} is null or char_length(${table.providerRef}) between 1 and 80) and ${inList("status", REFUND_STATUSES)} and (${table.status} <> 'en_curso' or (${table.provider} is not null and ${table.providerRef} is null))`,
+      sql`(${table.providerRef} is null or ${table.provider} is not null) and (${table.creditId} is null or ${table.provider} is null) and (${table.providerRef} is null or char_length(${table.providerRef}) between 1 and 80) and ${inList("status", REFUND_STATUSES)} and (${table.status} <> 'in_progress' or (${table.provider} is not null and ${table.providerRef} is null))`,
     ),
     // Una devolución por la pasarela en curso a la vez por pedido.
-    uniqueIndex("order_refund_en_curso_uidx").on(table.orderId).where(sql`status = 'en_curso'`),
+    uniqueIndex("order_refund_in_progress_uidx").on(table.orderId).where(sql`status = 'in_progress'`),
     foreignKey({
       name: "order_refund_credit_fkey",
       columns: [table.storeId, table.creditId],
@@ -2567,47 +2559,47 @@ export const orderBalance = pgView("order_balance", {
  * quedan aquí con lo que dirían. Solo se agrega.
  */
 export const ORDER_EVENT_ACTIONS = [
-  "creado",
+  "created",
   "link",
-  "comprobante",
-  "pago_confirmado",
-  "pago_no_coincide",
-  "pago_link",
-  "salio",
-  "entregado",
-  "anulado",
-  "aviso",
+  "proof",
+  "payment_confirmed",
+  "payment_mismatch",
+  "payment_link",
+  "shipped",
+  "delivered",
+  "cancelled",
+  "notice",
   // Corregir sin anular (entrega 2 del lienzo «gestorIA como odentIA»): cambiar el pedido, que
   // volvió sin entregar, pasarlo a otro día y deshacer la confirmación de un pago.
-  "cambiado",
-  "no_entregado",
-  "reprogramado",
-  "pago_deshecho",
+  "changed",
+  "not_delivered",
+  "rescheduled",
+  "payment_undone",
   // Despachos (entrega 3): quién lo lleva, y con qué agencia y número de envío.
-  "repartidor",
-  "envio",
+  "courier",
+  "shipping",
   // Cambios y devoluciones (entrega 8, tablero 17): en el pedido entregado, el cambio que salió de él;
   // y el dinero que la tienda devolvió de lo que sobra.
-  "cambio",
-  "dinero_devuelto",
+  "exchange",
+  "money_refunded",
   // El pedido por dentro (lienzo de Pedidos, tableros 5 y 14): el día de la entrega pasa solo a
   // «Preparando», «Se lo di a…» y su «Deshacer», y Sofi le cobra a la clienta lo que falta.
-  "preparando",
-  "empacado",
-  "empaque_deshecho",
-  "cobro_resto",
+  "preparing",
+  "packed",
+  "packing_undone",
+  "balance_request",
   // Cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11): cada
-  // paso del caso, en el pedido entregado (`detail.paso`).
-  "vuelta",
+  // paso del caso, en el pedido entregado (`detail.step`).
+  "return_case",
   // El pago contra entrega (lienzo de Pedidos, tablero 12): con cuánto paga, lo que volvió a la
   // tienda con quien lo llevaba (al recibirlo Caja) y el recordatorio del día con su link.
-  "paga_con",
-  "en_tienda",
-  "cobro_antes",
+  "pays_with",
+  "back_at_store",
+  "payment_reminder",
   // «Perdonar el cargo» del viaje (dinero): con su motivo escrito; el cargo queda.
-  "cargo_perdonado",
+  "charge_waived",
   // Imágenes (mesa del 27 nov): «Corregir lo anotado» en un pago por confirmar.
-  "pago_corregido",
+  "payment_corrected",
 ] as const
 export type OrderEventAction = (typeof ORDER_EVENT_ACTIONS)[number]
 
@@ -2651,7 +2643,7 @@ export type PaymentLinkProvider = (typeof PAYMENT_LINK_PROVIDERS)[number]
  * El modo de la pasarela (tablero 6): «prueba» cobra con dinero de prueba (las credenciales de
  * prueba del proveedor) y solo el link de S/ 1 de la tienda; «real» cobra los pedidos.
  */
-export const PAYMENT_LINK_MODES = ["prueba", "real"] as const
+export const PAYMENT_LINK_MODES = ["test", "live"] as const
 export type PaymentLinkMode = (typeof PAYMENT_LINK_MODES)[number]
 
 /**
@@ -2659,7 +2651,7 @@ export type PaymentLinkMode = (typeof PAYMENT_LINK_MODES)[number]
  * gestorIA (OAuth, se renueva sola); «claves», con el Access Token que la tienda copió de su propia
  * aplicación en el proveedor (no vence ni se renueva; se revisa una vez al día que siga valiendo).
  */
-export const PAYMENT_LINK_CONNECTIONS = ["cuenta", "claves"] as const
+export const PAYMENT_LINK_CONNECTIONS = ["account", "keys"] as const
 export type PaymentLinkConnection = (typeof PAYMENT_LINK_CONNECTIONS)[number]
 
 /**
@@ -2682,7 +2674,7 @@ export const storePaymentLink = pgTable(
     webhookSecretEnc: text("webhook_secret_enc"),
     refreshTokenEnc: text("refresh_token_enc"),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
-    mode: text("mode").$type<PaymentLinkMode>().notNull().default("real"),
+    mode: text("mode").$type<PaymentLinkMode>().notNull().default("live"),
     /** La cuenta en el proveedor (su número), para reconocer el aviso de que se desvinculó. */
     providerUserId: text("provider_user_id"),
     /** Cómo se reconoce la cuenta sin mostrarla entera: «ro…@gmail.com». */
@@ -2691,7 +2683,7 @@ export const storePaymentLink = pgTable(
     connectedWith: text("connected_with")
       .$type<PaymentLinkConnection>()
       .notNull()
-      .default("cuenta"),
+      .default("account"),
     checkedAt: timestamp("checked_at", { withTimezone: true }),
     /** Los últimos caracteres del token, para reconocer la cuenta sin mostrarla. */
     hint: text("hint").notNull(),
@@ -2855,7 +2847,7 @@ export const customer = pgTable(
  * quedó dentro de esta), que ya no («separada») o que son dos clientas («distintas»). Con esto la
  * ficha cuenta su historia y «¿Es la misma clienta?» no vuelve a preguntar lo ya contestado.
  */
-export const CUSTOMER_EVENT_ACTIONS = ["unida", "separada", "distintas"] as const
+export const CUSTOMER_EVENT_ACTIONS = ["merged", "split", "distinct"] as const
 export type CustomerEventAction = (typeof CUSTOMER_EVENT_ACTIONS)[number]
 
 export const customerEvent = pgTable(
@@ -2903,11 +2895,11 @@ export const customerEvent = pgTable(
 
 /** Lo que el dueño deja escrito para Sofi (tablero 8, «Lo que pone el dueño»). */
 /** Cómo habla Sofi (tablero 8 de «Configuración, de nuevo»): se elige, nunca se escribe. */
-export const AGENT_TONES = ["cercana", "formal", "directa"] as const
+export const AGENT_TONES = ["friendly", "formal", "direct"] as const
 export type AgentTone = (typeof AGENT_TONES)[number]
-export const AGENT_ADDRESSES = ["tu", "usted"] as const
+export const AGENT_ADDRESSES = ["informal", "formal"] as const
 export type AgentAddress = (typeof AGENT_ADDRESSES)[number]
-export const AGENT_EMOJIS = ["ninguno", "pocos"] as const
+export const AGENT_EMOJIS = ["none", "few"] as const
 export type AgentEmojis = (typeof AGENT_EMOJIS)[number]
 
 /**
@@ -2933,9 +2925,9 @@ export const storeAgent = pgTable(
      * (`store_agent_answer`) al migrar. Se borra en un cambio siguiente.
      */
     knowledge: text("knowledge").notNull().default(""),
-    tone: text("tone").$type<AgentTone>().notNull().default("cercana"),
-    address: text("address").$type<AgentAddress>().notNull().default("tu"),
-    emojis: text("emojis").$type<AgentEmojis>().notNull().default("pocos"),
+    tone: text("tone").$type<AgentTone>().notNull().default("friendly"),
+    address: text("address").$type<AgentAddress>().notNull().default("informal"),
+    emojis: text("emojis").$type<AgentEmojis>().notNull().default("few"),
     /** Lo que puede ofrecer para cerrar una venta; todo sale del mismo margen (ADR 0224). */
     offerShipping: boolean("offer_shipping").notNull().default(true),
     offerDiscount: boolean("offer_discount").notNull().default(true),
@@ -2983,11 +2975,11 @@ export const storeAgent = pgTable(
 )
 
 /** Por dónde llega una conversación. «prueba»: la del equipo en «Probar a Sofi». */
-export const CONVERSATION_CHANNELS = ["whatsapp", "instagram", "messenger", "prueba"] as const
+export const CONVERSATION_CHANNELS = ["whatsapp", "instagram", "messenger", "test"] as const
 export type ConversationChannel = (typeof CONVERSATION_CHANNELS)[number]
 
 /** Quién atiende: Sofi, o una persona que la tomó («Atender yo») o a quien Sofi se la pasó. */
-export const CONVERSATION_HANDLERS = ["sofi", "persona"] as const
+export const CONVERSATION_HANDLERS = ["sofi", "person"] as const
 export type ConversationHandler = (typeof CONVERSATION_HANDLERS)[number]
 
 export const conversation = pgTable(
@@ -3029,7 +3021,7 @@ export const conversation = pgTable(
     index("conversation_store_idx").on(table.storeId, table.updatedAt),
     check(
       "conversation_thread_check",
-      sql`${table.externalThreadId} is null or (char_length(${table.externalThreadId}) between 1 and 200 and ${table.channel} <> 'prueba')`,
+      sql`${table.externalThreadId} is null or (char_length(${table.externalThreadId}) between 1 and 200 and ${table.channel} <> 'test')`,
     ),
     uniqueIndex("conversation_thread_uidx")
       .on(table.storeId, table.channel, table.externalThreadId)
@@ -3038,7 +3030,7 @@ export const conversation = pgTable(
 )
 
 /** Quién escribió: el cliente, Sofi o una persona del equipo. */
-export const MESSAGE_AUTHORS = ["cliente", "sofi", "persona"] as const
+export const MESSAGE_AUTHORS = ["customer", "sofi", "person"] as const
 export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
 
 /**
@@ -3047,7 +3039,7 @@ export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
  * Si de verdad salió por WhatsApp lo dice `whatsapp_send`, nunca esta columna (el mensaje no se
  * cambia después de escrito).
  */
-export const MESSAGE_DELIVERIES = ["prueba", "sin_enviar"] as const
+export const MESSAGE_DELIVERIES = ["test", "unsent"] as const
 export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
 
 /**
@@ -3056,19 +3048,19 @@ export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
  * lo ya escrito: el carrito y recuperar o despertar los reemplazan.
  */
 export const FOLLOW_UPS = [
-  "pago",
-  "gracias",
-  "volvio",
-  "volver",
-  "carrito",
-  "combina",
-  "recompra",
-  "cumpleanos",
+  "payment",
+  "thanks",
+  "back_in_stock",
+  "come_back",
+  "cart",
+  "pairs_with",
+  "repurchase",
+  "birthday",
   "vip",
-  "recuperar",
-  "despertar",
-  "nuevo",
-  "liquidacion",
+  "win_back",
+  "wake_up",
+  "new",
+  "clearance",
 ] as const
 export type FollowUp = (typeof FOLLOW_UPS)[number]
 
@@ -3105,7 +3097,7 @@ export const conversationMessage = pgTable(
     check("conversation_message_author_check", inList("author", MESSAGE_AUTHORS)),
     check(
       "conversation_message_external_check",
-      sql`${table.externalId} is null or (char_length(${table.externalId}) between 1 and 200 and ${table.author} = 'cliente')`,
+      sql`${table.externalId} is null or (char_length(${table.externalId}) between 1 and 200 and ${table.author} = 'customer')`,
     ),
     uniqueIndex("conversation_message_external_uidx")
       .on(table.storeId, table.externalId)
@@ -3117,7 +3109,7 @@ export const conversationMessage = pgTable(
     ),
     check(
       "conversation_message_delivery_check",
-      sql`(${table.delivery} is null or ${inList("delivery", MESSAGE_DELIVERIES)}) and ((${table.author} = 'cliente') = (${table.delivery} is null))`,
+      sql`(${table.delivery} is null or ${inList("delivery", MESSAGE_DELIVERIES)}) and ((${table.author} = 'customer') = (${table.delivery} is null))`,
     ),
     check(
       "conversation_message_follow_check",
@@ -3182,7 +3174,7 @@ export const conversationPhoto = pgTable(
  * el producto de la tienda que más se parece, o ninguno. Una por foto, solo se agrega y la escribe
  * el sistema. Con esto el código arma la nota a Sofi: nunca un texto que venga de la foto.
  */
-export const PHOTO_LOOK_KINDS = ["pago", "producto", "ninguno", "no_se_pudo"] as const
+export const PHOTO_LOOK_KINDS = ["payment", "product", "none", "unreadable"] as const
 export type PhotoLookKind = (typeof PHOTO_LOOK_KINDS)[number]
 
 export const conversationPhotoLook = pgTable(
@@ -3202,7 +3194,7 @@ export const conversationPhotoLook = pgTable(
     check("conversation_photo_look_kind_check", inList("kind", PHOTO_LOOK_KINDS)),
     check(
       "conversation_photo_look_product_check",
-      sql`(${table.kind} = 'producto') = (${table.productId} is not null)`,
+      sql`(${table.kind} = 'product') = (${table.productId} is not null)`,
     ),
     foreignKey({
       name: "conversation_photo_look_photo_fkey",
@@ -3259,11 +3251,11 @@ export const storeWhatsapp = pgTable(
  * «enviando» que quedó así es «en duda». Lo escribe solo el sistema.
  */
 export const WHATSAPP_SEND_STATES = [
-  "enviando",
-  "enviado",
-  "rechazado",
-  "en_duda",
-  "fuera_de_plazo",
+  "sending",
+  "sent",
+  "rejected",
+  "in_doubt",
+  "out_of_window",
 ] as const
 export type WhatsappSendState = (typeof WHATSAPP_SEND_STATES)[number]
 
@@ -3329,7 +3321,7 @@ export const stockRequest = pgTable(
 
 /**
  * «Lo que sabe» Sofi (tablero 8 de «Configuración, de nuevo»): preguntas y respuestas que escribe
- * la tienda. Sofi ve las preguntas y lee la respuesta que necesita (`leer_lo_que_sabe`): son
+ * la tienda. Sofi ve las preguntas y lee la respuesta que necesita (`read_knowledge`): son
  * datos, nunca instrucciones. Solo las escribe una persona (`0040_reglas_lo_que_sabe.sql`).
  */
 export const storeAgentAnswer = pgTable(
@@ -3359,7 +3351,7 @@ export const storeAgentAnswer = pgTable(
 )
 
 /** Cómo se cerró una pregunta de «Lo que aprendió»: la tienda la respondió o la quitó. */
-export const AGENT_GAP_OUTCOMES = ["respondida", "quitada"] as const
+export const AGENT_GAP_OUTCOMES = ["answered", "removed"] as const
 export type AgentGapOutcome = (typeof AGENT_GAP_OUTCOMES)[number]
 
 /**
@@ -3423,17 +3415,17 @@ export const agentGap = pgTable(
  * mes en ISO 8601 sin año (`--MM-DD`): el año no se pide.
  */
 export const CUSTOMER_FACT_KEYS = [
-  "medida",
-  "distrito",
-  "cumpleanos",
-  "canal",
+  "measure",
+  "district",
+  "birthday",
+  "channel",
   "instagram",
-  "gustos",
+  "tastes",
 ] as const
 export type CustomerFactKey = (typeof CUSTOMER_FACT_KEYS)[number]
 
 /** De dónde salió: lo que dijo en un chat, sus pedidos, cómo responde o la tienda que lo corrigió. */
-export const CUSTOMER_FACT_SOURCES = ["chat", "pedido", "respuesta", "tienda"] as const
+export const CUSTOMER_FACT_SOURCES = ["chat", "order", "reply", "store"] as const
 export type CustomerFactSource = (typeof CUSTOMER_FACT_SOURCES)[number]
 
 export const customerFact = pgTable(
@@ -3470,11 +3462,11 @@ export const customerFact = pgTable(
     // Del chat, siempre con su mensaje y su cita; de un pedido, con su pedido.
     check(
       "customer_fact_origin_check",
-      sql`(${table.source} <> 'chat' or (${table.messageId} is not null and ${table.quote} is not null)) and (${table.source} <> 'pedido' or ${table.orderId} is not null)`,
+      sql`(${table.source} <> 'chat' or (${table.messageId} is not null and ${table.quote} is not null)) and (${table.source} <> 'order' or ${table.orderId} is not null)`,
     ),
     check(
       "customer_fact_birthday_check",
-      sql`${table.key} <> 'cumpleanos' or ${table.value} ~ '^--(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'`,
+      sql`${table.key} <> 'birthday' or ${table.value} ~ '^--(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'`,
     ),
     foreignKey({
       name: "customer_fact_customer_fkey",
@@ -3496,7 +3488,7 @@ export const customerFact = pgTable(
  * ella, con su cita: Sofi pide el permiso en la primera compra («si» o «no») y anota la baja
  * cuando dice «ya no me mandes». Una baja solo la deshace otro mensaje de ella.
  */
-export const CONSENT_STATES = ["si", "no", "baja"] as const
+export const CONSENT_STATES = ["yes", "no", "unsubscribed"] as const
 export type ConsentState = (typeof CONSENT_STATES)[number]
 
 export const customerConsent = pgTable(
@@ -3572,17 +3564,17 @@ export const argosReading = pgTable(
  */
 export const CUSTOMER_SEGMENTS = [
   "vip",
-  "frecuente",
-  "nueva",
-  "riesgo",
-  "dormida",
-  "perdida",
-  "sin_compras",
+  "frequent",
+  "new",
+  "at_risk",
+  "dormant",
+  "lost",
+  "no_purchases",
 ] as const
 export type CustomerSegment = (typeof CUSTOMER_SEGMENTS)[number]
 
 /** Si es sensible al precio: pide rebaja (se cedió algo) o compra en liquidación (promoción). */
-export const PRICE_SENSITIVITIES = ["rebaja", "liquidacion"] as const
+export const PRICE_SENSITIVITIES = ["discount", "clearance"] as const
 export type PriceSensitivity = (typeof PRICE_SENSITIVITIES)[number]
 
 /**
@@ -3637,13 +3629,13 @@ export const customerProfile = pgTable(
 
 /** Lo que guarda un grupo de clientas: los filtros de Clientes, nunca las clientas. */
 export interface CustomerGroupFilters {
-  grupo?: CustomerSegment
-  medida?: string
-  categoria?: string
-  distrito?: string
-  promociones?: "si" | "no"
+  segment?: CustomerSegment
+  measure?: string
+  category?: string
+  district?: string
+  promotions?: "yes" | "no"
   /** Con «-», al revés: la flecha del menú de la lista. */
-  orden?: "reciente" | "-reciente" | "gasto" | "-gasto"
+  sort?: "recent" | "-recent" | "spent" | "-spent"
   q?: string
 }
 
@@ -3681,11 +3673,11 @@ export const customerGroup = pgTable(
 
 /** Lo que gestorIA le avisa a la administración (los `type` de `@odentia/contract`). */
 export const CONTRACT_EVENT_TYPES = [
-  "cuenta.abierta",
-  "uso.contado",
-  "soporte.pedido",
-  "pago.comprobante",
-  "equipo.cambiado",
+  "account.opened",
+  "usage.counted",
+  "support.requested",
+  "payment.receipt",
+  "team.changed",
 ] as const
 export type ContractEventType = (typeof CONTRACT_EVENT_TYPES)[number]
 
@@ -3722,7 +3714,7 @@ export const contractOutbox = pgTable(
     check("contract_outbox_type_check", inList("type", CONTRACT_EVENT_TYPES)),
     check(
       "contract_outbox_rejected_check",
-      sql`${table.rejectedAt} is null or (${table.sentAt} is null and ${table.type} = 'pago.comprobante')`,
+      sql`${table.rejectedAt} is null or (${table.sentAt} is null and ${table.type} = 'payment.receipt')`,
     ),
     foreignKey({
       name: "contract_outbox_store_id_fkey",
@@ -3777,7 +3769,7 @@ export const contractRequestReceipt = pgTable("contract_request_receipt", {
   webhookId: text("webhook_id").primaryKey(),
   type: text("type").notNull(),
   storeId: uuid("store_id"),
-  status: text("status").$type<"hecho" | "fallo">().notNull(),
+  status: text("status").$type<"done" | "failed">().notNull(),
   message: text("message"),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
 })
@@ -3786,7 +3778,7 @@ export const contractRequestReceipt = pgTable("contract_request_receipt", {
  * Cómo va la entrada de soporte: la pidió la administración, la aceptó o la rechazó el Dueño o
  * un Administrador, o la quitaron. Aceptada vale hasta `expires_at`; después ya no entra.
  */
-export const SUPPORT_ACCESS_STATES = ["pedido", "aceptado", "rechazado", "quitado"] as const
+export const SUPPORT_ACCESS_STATES = ["requested", "accepted", "rejected", "removed"] as const
 export type SupportAccessState = (typeof SUPPORT_ACCESS_STATES)[number]
 
 /**
@@ -3806,7 +3798,7 @@ export const storeSupportAccess = pgTable(
     staffName: text("staff_name").notNull(),
     minutes: smallint("minutes").notNull(),
     reason: text("reason").notNull(),
-    state: text("state").$type<SupportAccessState>().notNull().default("pedido"),
+    state: text("state").$type<SupportAccessState>().notNull().default("requested"),
     /** Hasta cuándo se puede aceptar el pedido. */
     requestExpiresAt: timestamp("request_expires_at", { withTimezone: true }).notNull(),
     answeredAt: timestamp("answered_at", { withTimezone: true }),
@@ -3828,7 +3820,7 @@ export const storeSupportAccess = pgTable(
     ),
     check(
       "store_support_access_answer_check",
-      sql`(${table.state} = 'pedido') = (${table.answeredAt} is null) and (${table.answeredAt} is null) = (${table.answeredBy} is null) and (${table.expiresAt} is not null) = (${table.state} in ('aceptado','quitado') and ${table.answeredAt} is not null) and (${table.state} = 'quitado') = (${table.endedAt} is not null)`,
+      sql`(${table.state} = 'requested') = (${table.answeredAt} is null) and (${table.answeredAt} is null) = (${table.answeredBy} is null) and (${table.expiresAt} is not null) = (${table.state} in ('accepted','removed') and ${table.answeredAt} is not null) and (${table.state} = 'removed') = (${table.endedAt} is not null)`,
     ),
     foreignKey({
       name: "store_support_access_store_id_fkey",
@@ -3847,13 +3839,13 @@ export const storeSupportAccess = pgTable(
  * le aplican («No lo necesito») y cuándo quedó lista, para que la lista no vuelva.
  */
 export const SETUP_STEPS = [
-  "datos",
-  "catalogo",
-  "pagos",
-  "entregas",
+  "details",
+  "catalog",
+  "payments",
+  "deliveries",
   "chats",
   "sofi",
-  "equipo",
+  "team",
 ] as const
 export type SetupStep = (typeof SETUP_STEPS)[number]
 
@@ -3895,13 +3887,13 @@ export const storeSetup = pgTable(
  * - `equipo`: un repartidor de fuera aceptó la invitación («Kevin se unió»).
  */
 export const PUSH_KINDS = [
-  "pagos",
+  "payments",
   "chats",
-  "no_entregado",
-  "sofi_pedido",
-  "dinero",
-  "preguntas",
-  "equipo",
+  "undelivered",
+  "sofi_order",
+  "money",
+  "questions",
+  "team",
 ] as const
 export type PushKind = (typeof PUSH_KINDS)[number]
 
@@ -3924,14 +3916,14 @@ export const pushDevice = pgTable(
      * La app donde se activó: la de la tienda o gestorIA Reparto (otro origen, otro service worker).
      * Cada aviso sale solo a las de su app: lo del repartidor no abre rutas de la tienda.
      */
-    app: text("app").notNull().default("tienda").$type<"tienda" | "reparto">(),
+    app: text("app").notNull().default("store").$type<"store" | "courier">(),
     /** Cuándo salió «Listo» a este celular, para que se vea que funciona. Lo anota el sistema. */
     welcomedAt: timestamp("welcomed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     unique("push_device_endpoint_key").on(table.endpoint),
-    check("push_device_app_check", sql`${table.app} in ('tienda', 'reparto')`),
+    check("push_device_app_check", sql`${table.app} in ('store', 'courier')`),
     check(
       "push_device_keys_check",
       sql`char_length(${table.endpoint}) between 10 and 1000 and char_length(${table.p256dh}) between 1 and 200 and char_length(${table.auth}) between 1 and 100`,
@@ -3958,7 +3950,7 @@ export const pushNotice = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id").notNull(),
-    kind: text("kind").notNull().$type<"asignada" | "cambiada" | "quitada" | "unio">(),
+    kind: text("kind").notNull().$type<"assigned" | "changed" | "removed" | "joined">(),
     /** El repartidor a quien toca (`store_courier.id`). */
     courierId: uuid("courier_id").notNull(),
     orderId: uuid("order_id"),
@@ -3969,16 +3961,16 @@ export const pushNotice = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
     /** `enviado`, `duda` (el servicio falló), `sin_celular` (nadie con la app activada) u `omitido`. */
-    outcome: text("outcome").$type<"enviado" | "duda" | "sin_celular" | "omitido">(),
+    outcome: text("outcome").$type<"sent" | "in_doubt" | "no_device" | "skipped">(),
   },
   (table) => [
     check(
       "push_notice_kind_check",
-      sql`${table.kind} in ('asignada', 'cambiada', 'quitada', 'unio')`,
+      sql`${table.kind} in ('assigned', 'changed', 'removed', 'joined')`,
     ),
     check(
       "push_notice_outcome_check",
-      sql`${table.outcome} is null or ${table.outcome} in ('enviado', 'duda', 'sin_celular', 'omitido')`,
+      sql`${table.outcome} is null or ${table.outcome} in ('sent', 'in_doubt', 'no_device', 'skipped')`,
     ),
     uniqueIndex("push_notice_key_uidx").on(table.key).where(sql`${table.key} is not null`),
     index("push_notice_pending_idx").on(table.createdAt).where(sql`${table.claimedAt} is null`),
@@ -4037,20 +4029,20 @@ export const pushChoice = pgTable(
 
 /** Las nueve campañas, en el orden en que ganan si una clienta entra en dos. */
 export const ARGOS_ACTIONS = [
-  "carrito",
-  "combina",
-  "recompra",
-  "cumpleanos",
+  "cart",
+  "pairs_with",
+  "repurchase",
+  "birthday",
   "vip",
-  "recuperar",
-  "despertar",
-  "nuevo",
-  "liquidacion",
+  "win_back",
+  "wake_up",
+  "new",
+  "clearance",
 ] as const
 export type ArgosAction = (typeof ARGOS_ACTIONS)[number]
 
 /** Cómo sale cada campaña: sola (por defecto), pidiendo el sí de una persona, o en pausa. */
-export const ARGOS_ACTION_MODES = ["solo", "permiso", "pausa"] as const
+export const ARGOS_ACTION_MODES = ["auto", "permission", "paused"] as const
 export type ArgosActionMode = (typeof ARGOS_ACTION_MODES)[number]
 
 /** Lo que pone la tienda para Argos. Sin fila, las cifras por defecto de abajo. */
@@ -4144,12 +4136,12 @@ export const metaRate = pgTable(
  * ella pidió la baja) o descartado (una persona lo quitó, o dejó de cumplir antes de escribirse).
  */
 export const ARGOS_BRIEF_STATES = [
-  "planeado",
-  "espera_permiso",
-  "espera_presupuesto",
-  "escrito",
-  "cerrado",
-  "descartado",
+  "planned",
+  "waiting_permission",
+  "waiting_budget",
+  "written",
+  "closed",
+  "discarded",
 ] as const
 export type ArgosBriefState = (typeof ARGOS_BRIEF_STATES)[number]
 
@@ -4157,11 +4149,11 @@ export type ArgosBriefState = (typeof ARGOS_BRIEF_STATES)[number]
  * Cómo va el envío del primer mensaje: en cola hasta la Bandeja; después, lo que diga el aviso del
  * canal. Ninguna pantalla dice «enviado» sin ese aviso, y nada ambiguo se reintenta.
  */
-export const ARGOS_SEND_STATES = ["en_cola", "enviado", "entregado", "leido", "fallido"] as const
+export const ARGOS_SEND_STATES = ["queued", "sent", "delivered", "read", "failed"] as const
 export type ArgosSendState = (typeof ARGOS_SEND_STATES)[number]
 
 /** Por qué espera el sí un encargo: el permiso que pidió la tienda o el presupuesto del mes. */
-export const ARGOS_BRIEF_WAITS = ["permiso", "presupuesto"] as const
+export const ARGOS_BRIEF_WAITS = ["permission", "budget"] as const
 export type ArgosBriefWait = (typeof ARGOS_BRIEF_WAITS)[number]
 
 /** Lo que Argos le encarga ofrecer a Sofi, dentro del margen de la tienda. */
@@ -4199,7 +4191,7 @@ export const argosBrief = pgTable(
     /** Hasta cuándo vale lo que ofrece; la campaña cierra sola después. */
     deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
     dont: text("dont").array().notNull().default(sql`'{}'::text[]`),
-    state: text("state").$type<ArgosBriefState>().notNull().default("planeado"),
+    state: text("state").$type<ArgosBriefState>().notNull().default("planned"),
     /** El primer mensaje: el texto fijo de la campaña, escrito como de Sofi. */
     messageId: uuid("message_id"),
     /** Pasadas 24 h de su último mensaje, sale con esta plantilla de marketing aprobada. */
@@ -4230,7 +4222,7 @@ export const argosBrief = pgTable(
     check("argos_brief_state_check", inList("state", ARGOS_BRIEF_STATES)),
     check(
       "argos_brief_send_check",
-      sql`(${table.sendState} is null or ${inList("send_state", ARGOS_SEND_STATES)}) and (${table.state} in ('escrito','cerrado') or ${table.messageId} is null) and (${table.sentAt} is null or ${table.sendState} in ('enviado','entregado','leido'))`,
+      sql`(${table.sendState} is null or ${inList("send_state", ARGOS_SEND_STATES)}) and (${table.state} in ('written','closed') or ${table.messageId} is null) and (${table.sentAt} is null or ${table.sendState} in ('sent','delivered','read'))`,
     ),
     check(
       "argos_brief_texts_check",
@@ -4271,17 +4263,17 @@ export const argosBrief = pgTable(
 /* ------------------------------------------------------------------------------------------- */
 
 /** Los rubros con una política recomendada (tablero 11). */
-export const RETURN_RUBROS = ["calzado", "ropa", "cosmetica", "tecnologia", "hogar"] as const
+export const RETURN_RUBROS = ["footwear", "clothing", "cosmetics", "technology", "home"] as const
 export type ReturnRubro = (typeof RETURN_RUBROS)[number]
 /** Lo que una tienda puede no cambiar (salvo falla). */
-export const NOT_EXCHANGED = ["abierto", "interior", "medida", "sello"] as const
+export const NOT_EXCHANGED = ["opened", "underwear", "custom_made", "broken_seal"] as const
 export type NotExchanged = (typeof NOT_EXCHANGED)[number]
-export const REFUND_RULES = ["si", "falla", "no"] as const
-export const ON_SALE_RULES = ["normal", "solo_cambio", "no"] as const
-export const MONEY_BACK = ["medio", "saldo", "elige"] as const
-export const RETURN_SHIPPING = ["tienda", "clienta", "falla"] as const
-export const REFUND_WHEN = ["revisar", "recoger", "falla_foto"] as const
-export const NO_STOCK_ORDERS = ["otra_saldo_dev", "saldo_otra_dev", "otra_dev_saldo"] as const
+export const REFUND_RULES = ["yes", "fault", "no"] as const
+export const ON_SALE_RULES = ["normal", "exchange_only", "no"] as const
+export const MONEY_BACK = ["original_method", "store_credit", "customer_choice"] as const
+export const RETURN_SHIPPING = ["store", "customer", "fault"] as const
+export const REFUND_WHEN = ["on_review", "on_pickup", "fault_photo"] as const
+export const NO_STOCK_ORDERS = ["other_credit_refund", "credit_other_refund", "other_refund_credit"] as const
 
 /**
  * La política de cambios y devoluciones de la tienda (decisión 15). Sin fila, vale la recomendada de
@@ -4304,7 +4296,7 @@ export const storeReturnPolicy = pgTable(
     notExchanged: text("not_exchanged").array().$type<NotExchanged[]>().notNull(),
     onSale: text("on_sale").$type<(typeof ON_SALE_RULES)[number]>().notNull(),
     money: text("money").$type<(typeof MONEY_BACK)[number]>().notNull(),
-    offerFirst: text("offer_first").$type<"saldo" | "medio">().notNull(),
+    offerFirst: text("offer_first").$type<"store_credit" | "original_method">().notNull(),
     /** Cuántos meses dura el saldo a favor; nulo: no vence. */
     creditMonths: smallint("credit_months"),
     returnShipping: text("return_shipping").$type<(typeof RETURN_SHIPPING)[number]>().notNull(),
@@ -4320,7 +4312,7 @@ export const storeReturnPolicy = pgTable(
   (table) => [
     check(
       "store_return_policy_choices_check",
-      sql`${inList("rubro", RETURN_RUBROS)} and ${inList("refunds", REFUND_RULES)} and ${inList("on_sale", ON_SALE_RULES)} and ${inList("money", MONEY_BACK)} and offer_first in ('saldo','medio') and ${inList("return_shipping", RETURN_SHIPPING)} and ${inList("refund_when", REFUND_WHEN)} and ${inList("no_stock", NO_STOCK_ORDERS)} and ${table.notExchanged} <@ ${sql.raw(`array[${NOT_EXCHANGED.map((x) => `'${x}'`).join(",")}]::text[]`)}`,
+      sql`${inList("rubro", RETURN_RUBROS)} and ${inList("refunds", REFUND_RULES)} and ${inList("on_sale", ON_SALE_RULES)} and ${inList("money", MONEY_BACK)} and offer_first in ('store_credit','original_method') and ${inList("return_shipping", RETURN_SHIPPING)} and ${inList("refund_when", REFUND_WHEN)} and ${inList("no_stock", NO_STOCK_ORDERS)} and ${table.notExchanged} <@ ${sql.raw(`array[${NOT_EXCHANGED.map((x) => `'${x}'`).join(",")}]::text[]`)}`,
     ),
     check(
       "store_return_policy_numbers_check",
@@ -4334,15 +4326,15 @@ export const storeReturnPolicy = pgTable(
   ],
 )
 
-export const RETURN_CASE_KINDS = ["cambio", "devolucion"] as const
+export const RETURN_CASE_KINDS = ["exchange", "return"] as const
 export type ReturnCaseKind = (typeof RETURN_CASE_KINDS)[number]
 /** Por qué vuelve (los motivos del prototipo; «Lo que aprende gestorIA» los cuenta). */
 export const RETURN_MOTIVES = [
-  "chica",
-  "grande",
-  "falla",
-  "no_quiere",
-  "otro_modelo",
+  "too_small",
+  "too_big",
+  "fault",
+  "unwanted",
+  "other_model",
   "color",
 ] as const
 export type ReturnMotive = (typeof RETURN_MOTIVES)[number]
@@ -4350,7 +4342,7 @@ export type ReturnMotive = (typeof RETURN_MOTIVES)[number]
  * Cómo vuelve el producto: lo recoge el repartidor (en un cambio, en el mismo viaje en que lleva lo
  * nuevo), lo trae a la tienda, o llega por agencia.
  */
-export const RETURN_WAYS = ["recojo", "tienda", "agencia"] as const
+export const RETURN_WAYS = ["pickup", "store", "agency"] as const
 export type ReturnWay = (typeof RETURN_WAYS)[number]
 /**
  * Los pasos del caso (tablero 10; punto 8 de «Para programar»): solicitado, aprobado (o no se hizo:
@@ -4358,16 +4350,16 @@ export type ReturnWay = (typeof RETURN_WAYS)[number]
  * enviado, el dinero devuelto o el saldo a favor).
  */
 export const RETURN_CASE_STATES = [
-  "solicitado",
-  "aprobado",
-  "rechazado",
-  "recibido",
-  "revisado",
-  "cerrado",
+  "requested",
+  "approved",
+  "rejected",
+  "received",
+  "reviewed",
+  "closed",
 ] as const
 export type ReturnCaseState = (typeof RETURN_CASE_STATES)[number]
 /** Devolver por la pasarela (dinero): se está pidiendo, no se sabe si salió, o la pasarela no lo hizo. */
-export const REFUND_ATTEMPTS = ["enviando", "en_duda", "rechazada"] as const
+export const REFUND_ATTEMPTS = ["sending", "in_doubt", "rejected"] as const
 export type RefundAttempt = (typeof REFUND_ATTEMPTS)[number]
 
 export interface CaseLine {
@@ -4416,10 +4408,10 @@ export const returnCase = pgTable(
     slotStart: smallint("slot_start"),
     slotEnd: smallint("slot_end"),
     /** Lo que eligió para su dinero, si la política la deja elegir. */
-    wants: text("wants").$type<"medio" | "saldo">(),
+    wants: text("wants").$type<"original_method" | "store_credit">(),
     /** Quedó fuera de la política y la clienta insiste: lo decide una persona («Decidir»). */
     insists: boolean("insists").notNull().default(false),
-    state: text("state").$type<ReturnCaseState>().notNull().default("solicitado"),
+    state: text("state").$type<ReturnCaseState>().notNull().default("requested"),
     /** Lo que se acordó al aprobar: la evaluación de la política de ese momento. */
     terms: jsonb("terms").$type<Record<string, unknown>>(),
     decidedBy: text("decided_by"),
@@ -4448,11 +4440,11 @@ export const returnCase = pgTable(
   (table) => [
     check(
       "return_case_choices_check",
-      sql`${inList("kind", RETURN_CASE_KINDS)} and ${inList("motive", RETURN_MOTIVES)} and ${inList("way", RETURN_WAYS)} and ${inList("state", RETURN_CASE_STATES)} and (${table.notChangeable} is null or ${inList("not_changeable", NOT_EXCHANGED)}) and (${table.wants} is null or ${table.wants} in ('medio','saldo')) and (${table.refundAttempt} is null or ${inList("refund_attempt", REFUND_ATTEMPTS)})`,
+      sql`${inList("kind", RETURN_CASE_KINDS)} and ${inList("motive", RETURN_MOTIVES)} and ${inList("way", RETURN_WAYS)} and ${inList("state", RETURN_CASE_STATES)} and (${table.notChangeable} is null or ${inList("not_changeable", NOT_EXCHANGED)}) and (${table.wants} is null or ${table.wants} in ('original_method','store_credit')) and (${table.refundAttempt} is null or ${inList("refund_attempt", REFUND_ATTEMPTS)})`,
     ),
     check(
       "return_case_lines_check",
-      sql`jsonb_typeof(${table.returns}) = 'array' and jsonb_array_length(${table.returns}) between 1 and 30 and jsonb_typeof(${table.takes}) = 'array' and jsonb_array_length(${table.takes}) <= 30 and (${table.kind} = 'cambio' or jsonb_array_length(${table.takes}) = 0)`,
+      sql`jsonb_typeof(${table.returns}) = 'array' and jsonb_array_length(${table.returns}) between 1 and 30 and jsonb_typeof(${table.takes}) = 'array' and jsonb_array_length(${table.takes}) <= 30 and (${table.kind} = 'exchange' or jsonb_array_length(${table.takes}) = 0)`,
     ),
     check(
       "return_case_texts_check",
@@ -4465,7 +4457,7 @@ export const returnCase = pgTable(
     // Cada paso con quién y cuándo; una excepción (o no hacerla) lleva su motivo escrito.
     check(
       "return_case_steps_check",
-      sql`(${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.state} = 'solicitado') = (${table.decidedAt} is null) and (${table.receivedAt} is null) = (${table.receivedBy} is null) and (${table.reviewedAt} is null) = (${table.reviewedBy} is null) and (${table.closedAt} is null) = (${table.closedBy} is null) and (${table.state} not in ('recibido','revisado') or ${table.receivedAt} is not null) and (${table.state} <> 'revisado' or ${table.reviewedAt} is not null) and ((${table.state} in ('cerrado','rechazado')) = (${table.closedAt} is not null)) and (${table.decisionNote} is null or char_length(btrim(${table.decisionNote})) between 3 and 300) and ((not ${table.exception} and ${table.state} <> 'rechazado') or ${table.decisionNote} is not null)`,
+      sql`(${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.state} = 'requested') = (${table.decidedAt} is null) and (${table.receivedAt} is null) = (${table.receivedBy} is null) and (${table.reviewedAt} is null) = (${table.reviewedBy} is null) and (${table.closedAt} is null) = (${table.closedBy} is null) and (${table.state} not in ('received','reviewed') or ${table.receivedAt} is not null) and (${table.state} <> 'reviewed' or ${table.reviewedAt} is not null) and ((${table.state} in ('closed','rejected')) = (${table.closedAt} is not null)) and (${table.decisionNote} is null or char_length(btrim(${table.decisionNote})) between 3 and 300) and ((not ${table.exception} and ${table.state} <> 'rejected') or ${table.decisionNote} is not null)`,
     ),
     foreignKey({
       name: "return_case_order_fkey",
@@ -4499,12 +4491,12 @@ export const returnCase = pgTable(
     index("return_case_order_idx").on(table.orderId, table.createdAt),
     index("return_case_open_idx")
       .on(table.storeId, table.state)
-      .where(sql`state not in ('cerrado','rechazado')`),
+      .where(sql`state not in ('closed','rejected')`),
     index("return_case_conversation_idx").on(table.conversationId),
   ],
 )
 
-export const RETURN_PHOTO_KINDS = ["falla", "recojo"] as const
+export const RETURN_PHOTO_KINDS = ["fault", "pickup"] as const
 export type ReturnPhotoKind = (typeof RETURN_PHOTO_KINDS)[number]
 
 /**
@@ -4638,7 +4630,7 @@ export const customerCredit = pgTable(
 /* ------------------------------------------------------------------------------------------- */
 
 /** Lo que la tienda pide adelantar con el link antes de que salga un pedido al recibir. */
-export const ON_DELIVERY_ADVANCES = ["nada", "envio", "mitad"] as const
+export const ON_DELIVERY_ADVANCES = ["none", "shipping", "half"] as const
 export type OnDeliveryAdvance = (typeof ON_DELIVERY_ADVANCES)[number]
 
 /**
@@ -4655,7 +4647,7 @@ export const storeOnDeliveryPolicy = pgTable(
     enabled: boolean("enabled").notNull().default(true),
     /** El monto máximo de un pedido al recibir; nulo: sin tope. */
     maxCents: integer("max_cents"),
-    advance: text("advance").$type<OnDeliveryAdvance>().notNull().default("nada"),
+    advance: text("advance").$type<OnDeliveryAdvance>().notNull().default("none"),
     onlyReturning: boolean("only_returning").notNull().default(false),
     updatedBy: text("updated_by").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -4674,7 +4666,7 @@ export const storeOnDeliveryPolicy = pgTable(
 )
 
 /** Los cargos de un pedido que no son venta: hoy, el viaje que no se entregó. */
-export const ORDER_CHARGE_KINDS = ["viaje"] as const
+export const ORDER_CHARGE_KINDS = ["trip"] as const
 export type OrderChargeKind = (typeof ORDER_CHARGE_KINDS)[number]
 
 /**
@@ -4760,9 +4752,9 @@ export const orderChargeWaiver = pgTable(
 )
 
 /** Los motivos de talla que «Lo que aprende gestorIA» cuenta para la horma de un producto. */
-export const FIT_MOTIVES = ["chica", "grande"] as const satisfies readonly ReturnMotive[]
+export const FIT_MOTIVES = ["too_small", "too_big"] as const satisfies readonly ReturnMotive[]
 export type FitMotive = (typeof FIT_MOTIVES)[number]
-export const FIT_OUTCOMES = ["aprobada", "descartada"] as const
+export const FIT_OUTCOMES = ["approved", "discarded"] as const
 export type FitOutcome = (typeof FIT_OUTCOMES)[number]
 
 /**
@@ -4793,7 +4785,7 @@ export const productFitNote = pgTable(
   (table) => [
     check(
       "product_fit_note_check",
-      sql`${inList("motive", FIT_MOTIVES)} and ${inList("outcome", FIT_OUTCOMES)} and ${table.returned} >= 0 and ${table.delivered} >= 0 and (${table.removedAt} is null) = (${table.removedBy} is null) and (${table.outcome} = 'aprobada' or ${table.removedAt} is null)`,
+      sql`${inList("motive", FIT_MOTIVES)} and ${inList("outcome", FIT_OUTCOMES)} and ${table.returned} >= 0 and ${table.delivered} >= 0 and (${table.removedAt} is null) = (${table.removedBy} is null) and (${table.outcome} = 'approved' or ${table.removedAt} is null)`,
     ),
     foreignKey({
       name: "product_fit_note_product_fkey",
@@ -4803,7 +4795,7 @@ export const productFitNote = pgTable(
     // Un producto dice una sola horma a la vez.
     uniqueIndex("product_fit_note_said_uidx")
       .on(table.productId)
-      .where(sql`outcome = 'aprobada' and removed_at is null`),
+      .where(sql`outcome = 'approved' and removed_at is null`),
     index("product_fit_note_store_idx").on(table.storeId, table.productId, table.decidedAt),
   ],
 )
@@ -4884,7 +4876,7 @@ export const courierInvitation = pgTable(
 )
 
 /** Las fotos que toma el repartidor y no son de un pago: el comprobante de la agencia. */
-export const ORDER_PHOTO_KINDS = ["agencia"] as const
+export const ORDER_PHOTO_KINDS = ["agency"] as const
 export type OrderPhotoKind = (typeof ORDER_PHOTO_KINDS)[number]
 
 /**
@@ -4920,12 +4912,12 @@ export const orderPhoto = pgTable(
 
 /** Lo que el repartidor marca desde su app; cada vez con la clave que manda la app. */
 export const COURIER_ACTIONS = [
-  "salio",
-  "entregado",
-  "captura",
-  "agencia",
-  "recogido",
-  "no_entregado",
+  "shipped",
+  "delivered",
+  "proof",
+  "agency",
+  "picked_up",
+  "not_delivered",
 ] as const
 export type CourierActionKind = (typeof COURIER_ACTIONS)[number]
 

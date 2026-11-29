@@ -114,13 +114,13 @@ function useCaseAction(caseId: string) {
 async function uploadCasePhoto(
   storeId: string,
   caseId: string,
-  kind: "falla" | "recojo",
+  kind: "fault" | "pickup",
   file: File,
 ) {
   const blob = await shrinkPhoto(file)
   return (
     await api<{ case: ReturnCase }>(
-      `/api/stores/${storeId}/returns/${caseId}/photos?tipo=${kind}`,
+      `/api/stores/${storeId}/returns/${caseId}/photos?tipo=${kind === "pickup" ? "recojo" : "falla"}`,
       {
         method: "POST",
         raw: { type: blob.type, data: blob },
@@ -203,7 +203,7 @@ function Figure({
 }
 
 /**
- * La imagen que importa en el caso, grande: la foto de la falla y, al revisar y después (`recojo`),
+ * La imagen que importa en el caso, too_big: la foto de la falla y, al revisar y después (`recojo`),
  * la de cómo llegó, lado a lado y cada una con su pie («Al recoger · Kevin · Mié 26 · 3:40 p. m.»),
  * o a todo el ancho si hay una sola; si no hay fotos, lo que vuelve y lo que sale, del catálogo.
  */
@@ -211,8 +211,8 @@ function CaseImages({ kase, recojo = false }: { kase: ReturnCase; recojo?: boole
   const { store } = useStoreContext()
   const n = firstName(kase.customer.name)
   const path = (id: string) => `/api/stores/${store.id}/returns/${kase.id}/photos/${id}`
-  const fault = kase.photos.findLast((p) => p.kind === "falla")
-  const arrived = recojo ? kase.photos.findLast((p) => p.kind === "recojo") : undefined
+  const fault = kase.photos.findLast((p) => p.kind === "fault")
+  const arrived = recojo ? kase.photos.findLast((p) => p.kind === "pickup") : undefined
   if (fault || arrived) {
     // Quién lo recogió o lo recibió: el paso «vuelve» del caso.
     const back = kase.path.find((p) => p.step === "vuelve")?.done
@@ -235,7 +235,7 @@ function CaseImages({ kase, recojo = false }: { kase: ReturnCase; recojo?: boole
         ) : null}
         {arrived ? (
           <Figure
-            caption={kase.way === "recojo" ? "Al recoger" : "Cómo llegó"}
+            caption={kase.way === "pickup" ? "Al recoger" : "Cómo llegó"}
             label={[who, stamp(arrived.at, store.timeZone)].filter(Boolean).join(" · ")}
           >
             <Photo
@@ -333,18 +333,18 @@ function CaseBlock({ caseId, orderId }: { caseId: string; orderId: string }) {
         {kase.exchange && kase.exchange.id !== orderId
           ? link(
               kase.exchange.id,
-              `Pedido ${kase.kind === "cambio" ? "del cambio" : "de la devolución"} ${kase.exchange.number}`,
+              `Pedido ${kase.kind === "exchange" ? "del cambio" : "de la devolución"} ${kase.exchange.number}`,
             )
           : null}
         {kase.order.id !== orderId ? link(kase.order.id, `Del pedido ${kase.order.number}`) : null}
       </div>
       <PathCells
-        label={kase.kind === "cambio" ? "Pasos del cambio" : "Pasos de la devolución"}
+        label={kase.kind === "exchange" ? "Pasos del cambio" : "Pasos de la devolución"}
         // Lo que dijo la clienta va en «Por qué», una vez: no en el paso «Solicitado».
         cells={kase.path.map((p) => ({
           ...p,
           key: p.step,
-          done: p.done && p.step === "solicitado" ? { ...p.done, text: null } : p.done,
+          done: p.done && p.step === "requested" ? { ...p.done, text: null } : p.done,
         }))}
       />
       <DetailList columns={1} className="rounded-xl border p-3">
@@ -426,7 +426,7 @@ export function CaseAction({
 }
 
 const theCase = (kase: Pick<ReturnCase, "kind">) =>
-  kase.kind === "cambio" ? "el cambio" : "la devolución"
+  kase.kind === "exchange" ? "el cambio" : "la devolución"
 
 /** El día del recojo, en un cambio o una devolución que recoge el repartidor. */
 function pickupDefault(kase: ReturnCase, today: string) {
@@ -452,7 +452,7 @@ function Approve({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
   const { store } = useStoreContext()
   const today = storeToday(store.timeZone)
   const act = useCaseAction(kase.id)
-  const pickup = kase.way === "recojo"
+  const pickup = kase.way === "pickup"
   const form = useAppForm({
     defaultValues: { pickupOn: pickupDefault(kase, today), notify: true },
     validators: { onSubmit: z.object({ pickupOn: z.string(), notify: z.boolean() }) },
@@ -462,7 +462,7 @@ function Approve({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
         body: { pickupOn: pickup ? value.pickupOn || null : null, notify: value.notify },
       })
       toast.success(
-        kase.kind === "cambio"
+        kase.kind === "exchange"
           ? "Cambio aprobado. Sigue solo."
           : "Devolución aprobada. Sigue sola.",
       )
@@ -475,8 +475,8 @@ function Approve({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
     { caso: kase.id },
     { action: "aprobar", pickupOn: pickup ? pickupOn || null : null },
   )
-  const fault = kase.check?.fault && kase.photos.some((p) => p.kind === "falla")
-  const approveLabel = kase.kind === "cambio" ? "Aprobar el cambio" : "Aprobar la devolución"
+  const fault = kase.check?.fault && kase.photos.some((p) => p.kind === "fault")
+  const approveLabel = kase.kind === "exchange" ? "Aprobar el cambio" : "Aprobar la devolución"
   const sameTrip = pickup && kase.takes.length > 0
   return (
     <ActionForm
@@ -528,7 +528,7 @@ function Decide({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
   const today = storeToday(store.timeZone)
   const act = useCaseAction(kase.id)
   const n = firstName(kase.customer.name)
-  const pickup = kase.way === "recojo"
+  const pickup = kase.way === "pickup"
   const form = useAppForm({
     defaultValues: {
       decision: "" as "" | "si" | "no",
@@ -637,7 +637,7 @@ function Receive({ kase }: { kase: ReturnCase }) {
   const queryClient = useQueryClient()
   const act = useCaseAction(kase.id)
   const n = firstName(kase.customer.name)
-  const agency = kase.way === "agencia"
+  const agency = kase.way === "agency"
   const form = useAppForm({
     defaultValues: {
       note: "",
@@ -656,7 +656,7 @@ function Receive({ kase }: { kase: ReturnCase }) {
     onSubmit: async ({ value }) => {
       // La foto va primero: si no se sube, no se anotó nada todavía y se puede volver a intentar.
       if (value.photo) {
-        const kept = await uploadCasePhoto(store.id, kase.id, "recojo", value.photo)
+        const kept = await uploadCasePhoto(store.id, kase.id, "pickup", value.photo)
         queryClient.setQueryData(CASE_KEY(store.id, kase.id), kept)
       }
       await act.mutateAsync({
@@ -679,7 +679,7 @@ function Receive({ kase }: { kase: ReturnCase }) {
       title={
         agency
           ? `Llegó por ${kase.agency ?? "la agencia"}`
-          : kase.way === "tienda"
+          : kase.way === "store"
             ? `${n} lo trajo a la tienda`
             : "Ya llegó"
       }
@@ -750,7 +750,7 @@ function Review({ kase }: { kase: ReturnCase }) {
       // Lo que vino con falla lo elige la persona: no se propone nada.
       lines: kase.returns.map((r) => ({
         variantId: r.variantId,
-        outcome: (r.outcome ?? (fault ? "" : "vender")) as "" | CaseOutcome,
+        outcome: (r.outcome ?? (fault ? "" : "sellable")) as "" | CaseOutcome,
         note: r.outcomeNote ?? "",
       })),
       notify: true,
@@ -761,7 +761,7 @@ function Review({ kase }: { kase: ReturnCase }) {
           lines: z.array(
             z.object({
               variantId: z.string(),
-              outcome: z.enum(["", "vender", "danado", "garantia"]),
+              outcome: z.enum(["", "sellable", "damaged", "warranty"]),
               note: z.string(),
             }),
           ),
@@ -775,7 +775,7 @@ function Review({ kase }: { kase: ReturnCase }) {
                 path: ["lines", i, "outcome"],
                 message: "Elige cómo está",
               })
-            else if (line.outcome !== "vender" && line.note.trim().length < 3)
+            else if (line.outcome !== "sellable" && line.note.trim().length < 3)
               ctx.addIssue({
                 code: "custom",
                 path: ["lines", i, "note"],
@@ -791,7 +791,7 @@ function Review({ kase }: { kase: ReturnCase }) {
           lines: value.lines.map((line) => ({
             variantId: line.variantId,
             outcome: line.outcome,
-            ...(line.outcome !== "vender" ? { note: line.note.trim() } : {}),
+            ...(line.outcome !== "sellable" ? { note: line.note.trim() } : {}),
           })),
           notify: value.notify,
         },
@@ -856,7 +856,7 @@ function Review({ kase }: { kase: ReturnCase }) {
                       </field.Group>
                     )}
                   </form.AppField>
-                  {line.outcome && line.outcome !== "vender" ? (
+                  {line.outcome && line.outcome !== "sellable" ? (
                     <form.AppField name={`lines[${i}].note`}>
                       {(field) => (
                         <field.TextareaField
@@ -916,7 +916,7 @@ function Refund({
     defaultValues: { methodId: "", notify: true },
     validators: { onSubmit: z.object({ methodId: z.string(), notify: z.boolean() }) },
     onSubmit: async ({ value }) => {
-      const confirmed = attempt === "en_duda" && !again.current
+      const confirmed = attempt === "in_doubt" && !again.current
       again.current = false
       const result = await act.mutateAsync({
         path: "refund",
@@ -957,11 +957,11 @@ function Refund({
       {...surface}
       title={toDo.label}
       description={`Lo que volvió ya se revisó. Son ${m(cents)}.`}
-      submitLabel={attempt === "en_duda" ? "Ya salió" : toDo.label}
-      submitDisabled={attempt === "enviando"}
+      submitLabel={attempt === "in_doubt" ? "Ya salió" : toDo.label}
+      submitDisabled={attempt === "sending"}
       isLoading={via === "medio" && isPending}
       secondaryAction={
-        attempt === "en_duda"
+        attempt === "in_doubt"
           ? {
               label: "Pedirla otra vez",
               onClick: () => {
@@ -976,11 +976,11 @@ function Refund({
       <p
         className={cn(
           "rounded-xl border p-3 text-sm",
-          attempt && attempt !== "enviando" && "border-warning/50 bg-warning-soft",
+          attempt && attempt !== "sending" && "border-warning/50 bg-warning-soft",
         )}
       >
         {say}
-        {attempt === "en_duda" && refund?.note ? (
+        {attempt === "in_doubt" && refund?.note ? (
           <span className="mt-1 block text-muted-foreground">{refund.note}</span>
         ) : null}
       </p>
@@ -1029,7 +1029,7 @@ function missingOf(v: RequestValues): { path: string; message: string }[] {
   const missing: { path: string; message: string }[] = []
   if (!v.back.some((b) => b.checked)) missing.push({ path: "back", message: "Marca lo que vuelve" })
   if (!v.motive) missing.push({ path: "motive", message: "Elige por qué vuelve" })
-  if (v.kind === "cambio" && !v.takes.some((t) => t.variantId))
+  if (v.kind === "exchange" && !v.takes.some((t) => t.variantId))
     missing.push({ path: "takes", message: "Elige lo que se lleva" })
   return missing
 }
@@ -1078,7 +1078,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
   const returnable = order.lines.filter((l) => left.has(l.variantId))
   const nextKey = useRef(1)
   const defaultValues: RequestValues = {
-    kind: "cambio",
+    kind: "exchange",
     back: returnable.map((l) => ({
       variantId: l.variantId,
       // Si es lo único que llevó, ya va marcado.
@@ -1089,7 +1089,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
     said: "",
     notChangeable: "no",
     takes: [{ key: 0, variantId: "", quantity: "1" }],
-    way: order.deliveryType === "ParcelService" ? "agencia" : "recojo",
+    way: order.deliveryType === "ParcelService" ? "agency" : "pickup",
     agency: order.deliveryType === "ParcelService" ? (order.agency ?? "") : "",
     agencyCity: "",
     wants: "",
@@ -1110,13 +1110,13 @@ export function RequestCase({ order }: { order: OrderDetail }) {
       // El caso ya quedó: si la foto no sube, se dice y se sigue (pedirlo otra vez lo repetiría).
       if (value.photo)
         try {
-          kase = await uploadCasePhoto(store.id, kase.id, "falla", value.photo)
+          kase = await uploadCasePhoto(store.id, kase.id, "fault", value.photo)
         } catch {
           toast.error("La foto de la falla no se subió. Lo demás quedó anotado.")
         }
       queryClient.setQueryData(CASE_KEY(store.id, kase.id), kase)
       void refreshOrderViews(queryClient, store.id, [order.id])
-      toast.success(value.kind === "cambio" ? "Cambio pedido." : "Devolución pedida.")
+      toast.success(value.kind === "exchange" ? "Cambio pedido." : "Devolución pedida.")
       const next = kase.toDo
       if (next?.kind === "aprobar" || next?.kind === "decidir")
         drawer.go(next.kind, { case: kase.id })
@@ -1214,10 +1214,10 @@ export function RequestCase({ order }: { order: OrderDetail }) {
   return (
     <ActionForm
       {...surface}
-      isLoading={sellable.isPending && values.kind === "cambio"}
+      isLoading={sellable.isPending && values.kind === "exchange"}
       title="Pedir un cambio o devolución"
       description={`Del pedido entregado ${order.number}: no se toca. Lo que se lleva va en un pedido nuevo, enlazado a este.`}
-      submitLabel={values.kind === "cambio" ? "Pedir el cambio" : "Pedir la devolución"}
+      submitLabel={values.kind === "exchange" ? "Pedir el cambio" : "Pedir la devolución"}
     >
       {sellable.isError ? (
         <ErrorState error={sellable.error} onRetry={() => void sellable.refetch()} />
@@ -1280,7 +1280,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
             />
           )}
         </form.AppField>
-        {values.motive === "falla" ? (
+        {values.motive === "fault" ? (
           <form.AppField name="photo">
             {(field) => (
               <field.Control
@@ -1308,7 +1308,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
             )}
           </form.AppField>
         ) : null}
-        {values.kind === "cambio" ? (
+        {values.kind === "exchange" ? (
           <form.AppField name="takes" mode="array">
             {(list) => (
               <list.Group legend="¿Qué se lleva?">
@@ -1382,7 +1382,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
           </form.AppField>
         ) : null}
         {chips("way", "¿Cómo vuelve?", WAY_OPTIONS)}
-        {values.way === "agencia" ? (
+        {values.way === "agency" ? (
           <div className="grid gap-3 sm:grid-cols-2">
             <form.AppField name="agency">
               {(field) => (
@@ -1394,7 +1394,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
             </form.AppField>
           </div>
         ) : null}
-        {values.way === "recojo" ? (
+        {values.way === "pickup" ? (
           <form.AppField name="pickupOn">
             {() => <DayField today={today} legend="Día del recojo (opcional)" />}
           </form.AppField>
@@ -1448,15 +1448,15 @@ export function RequestCase({ order }: { order: OrderDetail }) {
 
 /** Los pasos del caso que da una persona (o Sofi al aprobar): tras ellos queda su aviso. */
 const PERSON_STEPS = new Set([
-  "solicitado",
-  "aprobado",
-  "rechazado",
-  "recibido",
-  "revisado",
-  "dinero_devuelto",
-  "devolucion_pedida",
-  "devolucion_rechazada",
-  "devolucion_en_duda",
+  "requested",
+  "approved",
+  "rejected",
+  "received",
+  "reviewed",
+  "money_refunded",
+  "refund_requested",
+  "refund_rejected",
+  "refund_in_doubt",
 ])
 
 /**
@@ -1499,22 +1499,22 @@ export function CaseFollow({ kase, order }: { kase: ReturnCase; order: OrderDeta
   const steps = order.id === kase.order.id ? order.events : []
   const lastStep = steps.findLastIndex(
     (e) =>
-      e.action === "vuelta" &&
-      (e.detail as { caso?: string }).caso === kase.id &&
-      PERSON_STEPS.has(String((e.detail as { paso?: string }).paso)),
+      e.action === "return_case" &&
+      (e.detail as { caseId?: string }).caseId === kase.id &&
+      PERSON_STEPS.has(String((e.detail as { step?: string }).step)),
   )
   const notice =
     lastStep >= 0
       ? steps
           .slice(lastStep + 1)
-          .find((e) => e.action === "aviso" && (e.detail as { tipo?: string }).tipo === "vuelta")
+          .find((e) => e.action === "notice" && (e.detail as { tipo?: string }).tipo === "return_case")
       : undefined
   return (
     <section aria-label="Lo que sigue" className="flex flex-col gap-4">
       <h3 className="font-heading text-base font-semibold">
-        {kase.state === "cerrado"
-          ? `${kase.kind === "cambio" ? "El cambio" : "La devolución"} terminó`
-          : kase.state === "rechazado"
+        {kase.state === "closed"
+          ? `${kase.kind === "exchange" ? "El cambio" : "La devolución"} terminó`
+          : kase.state === "rejected"
             ? "No se hizo"
             : "Lo que sigue"}
       </h3>
@@ -1530,11 +1530,11 @@ export function CaseFollow({ kase, order }: { kase: ReturnCase; order: OrderDeta
           </DetailField>
         ) : null}
         {refunds.map((r) => (
-          <DetailField key={r.id} label={r.status === "en_curso" ? "Devolviendo" : "Devuelto"}>
+          <DetailField key={r.id} label={r.status === "in_progress" ? "Devolviendo" : "Devuelto"}>
             {[
               `${m(r.amountCents)} por ${r.methodName}`,
               r.createdByName,
-              r.status === "hecha" ? at(r.createdAt) : "la pasarela todavía no responde",
+              r.status === "done" ? at(r.createdAt) : "la pasarela todavía no responde",
             ]
               .filter(Boolean)
               .join(" · ")}

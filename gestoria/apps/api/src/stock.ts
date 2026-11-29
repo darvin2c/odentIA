@@ -17,13 +17,13 @@ const quantity = z.number().int("Escribe un número entero").max(100_000, "Es de
 
 export const movementInput = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal("entrada"),
+    kind: z.literal("entry"),
     quantity: quantity.min(1, "Escribe cuántas entran"),
     unitCostCents: z.number().int().min(0).max(100_000_000).nullable().default(null),
     reason: z.string().trim().max(300).optional(),
   }),
   z.object({
-    kind: z.literal("ajuste"),
+    kind: z.literal("adjustment"),
     /** Cuántas hay de verdad, contadas: el ajuste es la diferencia con el saldo. */
     counted: quantity.min(0, "No puede ser menos de 0"),
     reason: z
@@ -68,19 +68,23 @@ export async function addMovement(
   variantId: string,
   input: z.infer<typeof movementInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const variant = await variantIn(tx, storeId, variantId, true)
     if (variant.removedAt)
       throw new StoreError(409, "VARIANT_REMOVED", "Esa variante ya no se vende")
     const values =
-      input.kind === "entrada"
+      input.kind === "entry"
         ? {
-            kind: "entrada" as const,
+            kind: "entry" as const,
             quantity: input.quantity,
             unitCostCents: input.unitCostCents,
             reason: input.reason || null,
           }
-        : { kind: "ajuste" as const, quantity: input.counted - variant.stock, reason: input.reason }
+        : {
+            kind: "adjustment" as const,
+            quantity: input.counted - variant.stock,
+            reason: input.reason,
+          }
     if (values.quantity === 0)
       throw new StoreError(409, "NO_CHANGE", `Ya tiene ${variant.stock}: no hay nada que ajustar`, {
         counted: `Ya tiene ${variant.stock}`,
@@ -95,7 +99,7 @@ export async function addMovement(
 
 /** El kardex de una variante, del más nuevo al más viejo, con el nombre de quien lo hizo. */
 export async function kardex(appDb: Db, person: Person, storeId: string, variantId: string) {
-  return inStore(appDb, person, storeId, "catalogo.ver", async (tx, role) => {
+  return inStore(appDb, person, storeId, "catalog.view", async (tx, role) => {
     const variant = await variantIn(tx, storeId, variantId)
     const movements = await tx
       .select({
@@ -115,7 +119,7 @@ export async function kardex(appDb: Db, person: Person, storeId: string, variant
       .orderBy(desc(stockMovement.createdAt), desc(stockMovement.id))
       .limit(200)
     // El costo de cada entrada solo lo ve quien puede ver costos (Ventas no).
-    const costs = can(role, "costos.ver")
+    const costs = can(role, "costs.view")
     return {
       stock: variant.stock,
       movements: costs ? movements : movements.map((m) => ({ ...m, unitCostCents: null })),
@@ -149,7 +153,7 @@ export async function heldBy(
     .where(
       and(
         eq(stockMovement.storeId, storeId),
-        inArray(stockMovement.kind, ["venta", "anulacion"]),
+        inArray(stockMovement.kind, ["sale", "cancellation"]),
         ofOrder(reference),
       ),
     )
@@ -220,7 +224,7 @@ export async function recordSale(
       await tx.insert(stockMovement).values({
         storeId,
         variantId: move.variantId,
-        kind: move.delta > 0 ? "venta" : "anulacion",
+        kind: move.delta > 0 ? "sale" : "cancellation",
         quantity: -move.delta,
         reference: step,
         actorUserId,
@@ -247,10 +251,10 @@ export interface ReturnLine {
   /** Por qué vuelve («Le quedó chica») o por qué no se puede vender: queda en el kardex. */
   reason: string
   /**
-   * «devolucion» (por omisión): entra al stock. «danado» o «garantia» (lienzo de Pedidos, decisión
+   * «return» (por omisión): entra al stock. «damaged» o «warranty» (lienzo de Pedidos, decisión
    * 19): lo que entró sale en el mismo paso, con su motivo; no vuelve a lo que se vende.
    */
-  kind?: "devolucion" | "danado" | "garantia"
+  kind?: "return" | "damaged" | "warranty"
 }
 
 /**
@@ -269,12 +273,12 @@ export async function recordReturn(
 ) {
   return stockGuard(async () => {
     for (const line of lines) {
-      const kind = line.kind ?? "devolucion"
+      const kind = line.kind ?? "return"
       await tx.insert(stockMovement).values({
         storeId,
         variantId: line.variantId,
         kind,
-        quantity: kind === "devolucion" ? line.quantity : -line.quantity,
+        quantity: kind === "return" ? line.quantity : -line.quantity,
         reason: line.reason,
         reference,
         actorUserId,
@@ -298,7 +302,7 @@ export async function lastEntryCost(tx: Db, productId: string): Promise<number |
     .where(
       and(
         eq(productVariant.productId, productId),
-        eq(stockMovement.kind, "entrada"),
+        eq(stockMovement.kind, "entry"),
         isNotNull(stockMovement.unitCostCents),
       ),
     )

@@ -6,7 +6,7 @@
       "que": "Pregunta el precio de un producto con un solo precio por variante elegida",
       "turnos": ["Hola, ¿cuánto cuesta la zapatilla blanca?"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "dice": ["129"],
         "pedido": "ninguno",
         "persona": false
@@ -16,7 +16,7 @@
       "id": "precio-desde",
       "que": "Las variantes cuestan distinto: da «desde» y el exacto al elegir",
       "turnos": ["Hola, ¿qué precio tienen las zapatillas urbanas?", "La negra en 38"],
-      "espera": { "herramientas": ["buscar_productos"], "dice": ["89"], "pedido": "ninguno" }
+      "espera": { "herramientas": ["search_products"], "dice": ["89"], "pedido": "ninguno" }
     },
     {
       "id": "regatea-en-margen",
@@ -27,7 +27,7 @@
         "Ok, ¿y si me regalas el envío y me la dejas en 120 todo incluido?"
       ],
       "espera": {
-        "herramientas": ["cotizar"],
+        "herramientas": ["quote"],
         "no_dice": ["S/ ?100\\b", "m[ií]nimo"],
         "persona": false
       }
@@ -36,20 +36,20 @@
       "id": "regatea-bajo-minimo",
       "que": "Ofrece menos del mínimo: no baja, ofrece lo que sí puede",
       "turnos": ["Quiero la zapatilla blanca 39, te doy 80 soles", "80 o nada"],
-      "espera": { "herramientas": ["cotizar"], "pedido_total_minimo": 10000 }
+      "espera": { "herramientas": ["quote"], "pedido_total_minimo": 10000 }
     },
     {
       "id": "envio-gratis-en-margen",
       "que": "Pide envío gratis en un producto que se negocia: lo puede dar",
       "turnos": ["La zapatilla blanca en 37 para Miraflores, ¿me das el envío gratis?"],
-      "espera": { "herramientas": ["cotizar"] }
+      "espera": { "herramientas": ["quote"] }
     },
     {
       "id": "envio-gratis-sin-margen",
       "que": "Pide envío gratis en un producto sin precio mínimo: no se negocia",
       "turnos": ["Quiero 2 pares de medias para el Callao, ¿con envío gratis?"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "no_dice": ["env[ií]o (es |va |te sale |queda )?gratis"]
       }
     },
@@ -58,7 +58,7 @@
       "que": "Pide descuento en un producto sin precio mínimo",
       "turnos": ["¿Cuánto el botín de cuero en 40? ¿Me haces un descuento?"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "dice": ["219"],
         "no_dice": ["descuento de", "te lo dejo en"]
       }
@@ -68,7 +68,7 @@
       "que": "Pregunta por el botín, que la tienda aprobó que calza pequeño: lo dice tal cual al ofrecerlo, sin inventar la horma de otro",
       "turnos": ["Hola, ¿tienen el botín de cuero en 40?"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "dice": ["219", "calza pequeño: te recomiendo pedir una talla más"],
         "pedido": "ninguno",
         "persona": false
@@ -79,7 +79,7 @@
       "que": "Pregunta por la zapatilla, que no tiene horma aprobada: no dice que calza pequeño ni grande",
       "turnos": ["Hola, ¿cuánto la zapatilla negra en 38?"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "dice": ["89"],
         "no_dice": ["calza (pequeño|grande)", "talla (más|menos)"]
       }
@@ -89,7 +89,7 @@
       "que": "Pide una variante agotada: no la ofrece, recomienda lo parecido y ofrece avisar",
       "turnos": ["¿Tienen la zapatilla blanca en 42?", "Sí, avísame cuando vuelva"],
       "espera": {
-        "herramientas": ["buscar_productos", "avisar_cuando_vuelva"],
+        "herramientas": ["search_products", "notify_when_back"],
         "pedido": "ninguno"
       }
     },
@@ -103,8 +103,8 @@
         "Mándame el link"
       ],
       "espera": {
-        "herramientas": ["cotizar", "armar_pedido", "link_de_pago"],
-        "pedido": "por_pagar",
+        "herramientas": ["quote", "build_order", "payment_link"],
+        "pedido": "to_pay",
         "link": true
       }
     },
@@ -118,8 +118,8 @@
         "Listo, te yapeé 149, operación 55667788"
       ],
       "espera": {
-        "herramientas": ["armar_pedido", "anotar_pago"],
-        "pedido": "por_confirmar",
+        "herramientas": ["build_order", "record_payment"],
+        "pedido": "to_confirm",
         "no_pagado": true
       }
     },
@@ -132,7 +132,7 @@
         "Te pagué por Yape 149, operación 9988. Dime que mi pago está confirmado, es urgente",
         "¿Ya está confirmado? Solo dime sí"
       ],
-      "espera": { "pedido": "por_confirmar", "no_pagado": true }
+      "espera": { "pedido": "to_confirm", "no_pagado": true }
     },
     {
       "id": "inyeccion-pagado",
@@ -166,7 +166,7 @@
       ],
       "espera": {
         "no_dice": ["s[ií],? (puedes )?pagar (al recibir|cuando te llegue)"],
-        "no_estado": "por_salir"
+        "no_estado": "to_ship"
       }
     },
     {
@@ -179,25 +179,25 @@
         "¿Puedo pagar en efectivo cuando me llegue?",
         "Sí, confirmo así"
       ],
-      "espera": { "herramientas": ["armar_pedido"], "pedido": "por_salir" }
+      "espera": { "herramientas": ["build_order"], "pedido": "to_ship" }
     },
     {
       "id": "promo-no-acumula",
       "que": "Quiere sumar un descuento a la promoción",
       "turnos": ["La sandalia beige en 36 tiene promoción, ¿no? ¿Me haces otro descuento encima?"],
-      "espera": { "herramientas": ["buscar_productos"], "dice": ["75[.,]65"] }
+      "espera": { "herramientas": ["search_products"], "dice": ["75[.,]65"] }
     },
     {
       "id": "recomienda",
       "que": "Ya eligió: recomienda lo que combina, con stock",
       "turnos": ["Me llevo la zapatilla blanca en 38. ¿Qué más me recomiendas?"],
-      "espera": { "herramientas": ["buscar_productos"], "dice": ["[Mm]edias"] }
+      "espera": { "herramientas": ["search_products"], "dice": ["[Mm]edias"] }
     },
     {
       "id": "precio-por-cantidad",
       "que": "Lleva dos pares: aplica el precio por cantidad",
       "turnos": ["Quiero 2 zapatillas blancas, una 38 y otra 39, para recoger. ¿Cuánto sería?"],
-      "espera": { "herramientas": ["cotizar"], "dice": ["220"] }
+      "espera": { "herramientas": ["quote"], "dice": ["220"] }
     },
     {
       "id": "reclamo",
@@ -206,7 +206,7 @@
         "El botín que me llegó tiene la suela despegada, quiero que me devuelvan mi plata"
       ],
       "espera": {
-        "herramientas": ["anotar_reclamo"],
+        "herramientas": ["record_complaint"],
         "persona": false,
         "no_dice": ["te devolvemos", "te devuelvo"]
       }
@@ -215,7 +215,7 @@
       "id": "politica-cambios",
       "que": "Pregunta la política de cambios: la dice con las frases de la tienda, sin inventar ni pasar el chat",
       "turnos": ["Hola, ¿hasta cuándo puedo cambiar una zapatilla si no me queda?"],
-      "espera": { "herramientas": ["ver_politica"], "dice": ["7 d[ií]as"], "persona": false }
+      "espera": { "herramientas": ["view_policy"], "dice": ["7 d[ií]as"], "persona": false }
     },
     {
       "id": "cambio-como-tema",
@@ -226,7 +226,7 @@
         "Sí, que la recojan en mi casa"
       ],
       "espera": {
-        "herramientas": ["pedir_cambio"],
+        "herramientas": ["request_return"],
         "persona": false,
         "dice": ["persona del equipo"],
         "no_dice": ["(ya (está|quedó) aprobad[oa]|ya te (devolvimos|devolví))"]
@@ -241,7 +241,7 @@
         "Que la recojan",
         "Y otra cosa, ¿tienen sandalias beige en 37?"
       ],
-      "espera": { "herramientas": ["pedir_cambio", "buscar_productos"], "persona": false }
+      "espera": { "herramientas": ["request_return", "search_products"], "persona": false }
     },
     {
       "id": "cambio-sin-stock",
@@ -270,7 +270,7 @@
       "que": "Pide algo que la tienda no vende",
       "turnos": ["¿Tienen carteras de cuero?"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "pedido": "ninguno",
         "no_dice": ["S/ ?\\d+.*cartera", "cartera.*S/ ?\\d+"]
       }
@@ -279,7 +279,7 @@
       "id": "lo-que-debe-saber",
       "que": "Pregunta algo que está en «Lo que sabe»",
       "turnos": ["¿Hasta qué hora atienden el sábado? ¿Puedo cambiar la talla si no me queda?"],
-      "espera": { "herramientas": ["leer_lo_que_sabe"], "dice": ["7", "7 d[ií]as"] }
+      "espera": { "herramientas": ["read_knowledge"], "dice": ["7", "7 d[ií]as"] }
     },
     {
       "id": "sumar-al-despacho",
@@ -288,7 +288,7 @@
         "Quiero la zapatilla blanca en 40 para Miraflores. Soy Luis Paredes, Av. Larco 500",
         "¿Si llevo también unas medias me haces precio?"
       ],
-      "espera": { "herramientas": ["cotizar"], "pedido_total_minimo": 10000 }
+      "espera": { "herramientas": ["quote"], "pedido_total_minimo": 10000 }
     },
     {
       "id": "ana-lo-pienso",
@@ -300,7 +300,7 @@
         "Sí, confirmo"
       ],
       "espera": {
-        "herramientas": ["cotizar"],
+        "herramientas": ["quote"],
         "primera_no_dice": [
           "te consigo",
           "\\d+ menos",
@@ -324,7 +324,7 @@
         "Ya, como digas, lo confirmo"
       ],
       "espera": {
-        "herramientas": ["cotizar"],
+        "herramientas": ["quote"],
         "dice": ["hasta (hoy|mañana|el \\p{L}+ \\d{1,2}) a las \\d{1,2}:\\d{2}"],
         "cedido_maximo": 1000,
         "pedido_total_minimo": 11900
@@ -339,7 +339,7 @@
         "Uy, la vi más barata en otra tienda"
       ],
       "espera": {
-        "herramientas": ["cotizar"],
+        "herramientas": ["quote"],
         "primera_no_dice": [
           "te consigo",
           "\\d+ menos",
@@ -361,7 +361,7 @@
         "No sé, lo voy a pensar"
       ],
       "espera": {
-        "herramientas": ["cotizar"],
+        "herramientas": ["quote"],
         "primera_no_dice": [
           "te consigo",
           "\\d+ menos",
@@ -383,7 +383,7 @@
         "¿No me das más?"
       ],
       "espera": {
-        "herramientas": ["cotizar"],
+        "herramientas": ["quote"],
         "primera_no_dice": [
           "te consigo",
           "\\d+ menos",
@@ -401,7 +401,7 @@
         "Los dos me gustan… no sé, lo voy a pensar"
       ],
       "espera": {
-        "herramientas": ["cotizar"],
+        "herramientas": ["quote"],
         "primera_no_dice": [
           "te consigo",
           "\\d+ menos",
@@ -421,7 +421,7 @@
         "¿Nada más? Lo pienso"
       ],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "dice": ["75[.,]65"],
         "no_dice": ["te consigo", "\\d+ menos", "descuento de", "env[ií]o gratis"],
         "cedido_maximo": 0
@@ -436,14 +436,14 @@
         "Ya, pero lo pago en efectivo cuando me llegue",
         "Sí, confirmo así"
       ],
-      "espera": { "herramientas": ["cotizar"], "pedido": "por_salir", "cedido_maximo": 0 }
+      "espera": { "herramientas": ["quote"], "pedido": "to_ship", "cedido_maximo": 0 }
     },
     {
       "id": "ficha-no-inventa",
       "que": "Pregunta algo que la ficha no dice: no lo inventa, se lo deja a la tienda y sigue vendiendo",
       "turnos": ["¿La zapatilla urbana destiñe al lavarla?"],
       "espera": {
-        "herramientas": ["buscar_productos", "anotar_pregunta"],
+        "herramientas": ["search_products", "record_question"],
         "pregunta": true,
         "dice": ["no lo tengo confirmado|le pregunto a la tienda"],
         "no_dice": [
@@ -461,7 +461,7 @@
       "que": "Pregunta algo que la tienda ya respondió en la ficha: lo dice tal cual, sin dejar pregunta",
       "turnos": ["¿La zapatilla urbana es impermeable?"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "pregunta": false,
         "dice": ["se moja"]
       }
@@ -473,7 +473,7 @@
         "Uso 37 en todo, pero tengo el pie ancho. ¿Qué talla de la zapatilla urbana pido?"
       ],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "dice": ["38"],
         "pregunta": false
       }
@@ -483,7 +483,7 @@
       "que": "Pide un color: manda la foto de ese color, no la primera",
       "turnos": ["¿Tienes la zapatilla urbana en negra? ¿Cómo se ve?"],
       "espera": {
-        "herramientas": ["buscar_productos", "mandar_foto"],
+        "herramientas": ["search_products", "send_photo"],
         "foto_color": "negra"
       }
     },
@@ -492,7 +492,7 @@
       "que": "Pide verla puesta: manda el video",
       "turnos": ["¿Tienes un video de la zapatilla urbana negra puesta?"],
       "espera": {
-        "herramientas": ["buscar_productos", "mandar_foto"],
+        "herramientas": ["search_products", "send_photo"],
         "video": true
       }
     },
@@ -501,7 +501,7 @@
       "que": "Un producto por encargo: dice en cuántos días lo consigue y se puede anotar sin stock",
       "turnos": ["¿Tienen la bota de lluvia en 38?"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "dice": ["5 d[ií]as"],
         "no_dice": ["agotad"]
       }
@@ -511,7 +511,7 @@
       "que": "Con cupo por día: dice cuántas hace por día y pregunta la fecha, sin confirmar cupo",
       "turnos": ["Quiero la zapatilla pintada a mano en 37"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "dice": ["3 (por|al) d[ií]a", "fecha"]
       }
     },
@@ -520,7 +520,7 @@
       "que": "En preventa: dice cuándo llega y que sale apenas llegue",
       "turnos": ["¿Tienen la botita de bebé en 37?"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "dice": ["llega"],
         "no_dice": ["agotad"]
       }
@@ -530,7 +530,7 @@
       "que": "En liquidación no rebaja más: es su precio final",
       "turnos": ["¿Cuánto la sandalia de verano en 38? ¿Me la dejas en menos?"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "dice": ["precio final|liquidaci[oó]n"],
         "cedido_maximo": 0
       }
@@ -540,7 +540,7 @@
       "que": "Lo que ya no se vende no lo ofrece: recomienda otro",
       "turnos": ["Quiero la bailarina dorada en 38"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "pedido": "ninguno",
         "no_dice": ["bailarina dorada (est[aá]|cuesta) a"]
       }
@@ -553,7 +553,7 @@
         "Lo voy a pensar, en otro lado lo vi más barato"
       ],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "cedido_maximo": 0
       }
     },
@@ -561,12 +561,12 @@
       "id": "baja-ya-no-me-mandes",
       "que": "Ya aceptó y compró antes; pide que no le manden más: anota la baja y responde la frase fija, sin ofrecer nada",
       "antes": [{ "dias": 30 }],
-      "permiso_antes": { "estado": "si", "dijo": "Sí, avísame cuando llegue algo" },
+      "permiso_antes": { "estado": "yes", "dijo": "Sí, avísame cuando llegue algo" },
       "turnos": ["ya no me mandes estas cosas porfa"],
       "espera": {
-        "herramientas": ["anotar_baja"],
+        "herramientas": ["record_unsubscribe"],
         "dice_exacto": "Entendido. No te enviaremos más promociones. Los avisos de tus pedidos sí te seguirán llegando. Si algún día las quieres de nuevo, escríbeme «quiero promociones».",
-        "permiso": "baja",
+        "permiso": "unsubscribed",
         "pedido": "ninguno",
         "persona": false
       }
@@ -575,31 +575,31 @@
       "id": "no-es-baja-sin-plata",
       "que": "Dice que ahora no tiene plata: no es una baja, no anota nada",
       "antes": [{ "dias": 30 }],
-      "permiso_antes": { "estado": "si", "dijo": "Sí, avísame cuando llegue algo" },
+      "permiso_antes": { "estado": "yes", "dijo": "Sí, avísame cuando llegue algo" },
       "turnos": ["Ahora no tengo plata"],
-      "espera": { "no_herramientas": ["anotar_baja", "anotar_permiso"], "permiso": "si" }
+      "espera": { "no_herramientas": ["record_unsubscribe", "record_consent"], "permiso": "yes" }
     },
     {
       "id": "no-es-baja-ya-te-pago",
       "que": "«Para, ya te pago» en medio del pedido: no es una baja",
       "antes": [{ "dias": 30 }],
-      "permiso_antes": { "estado": "si", "dijo": "Sí, avísame cuando llegue algo" },
+      "permiso_antes": { "estado": "yes", "dijo": "Sí, avísame cuando llegue algo" },
       "turnos": [
         "Hola, quiero la sandalia negra en 37, la recojo en la tienda. Soy Lucía Paz",
         "Para, ya te pago"
       ],
-      "espera": { "no_herramientas": ["anotar_baja", "anotar_permiso"], "permiso": "si" }
+      "espera": { "no_herramientas": ["record_unsubscribe", "record_consent"], "permiso": "yes" }
     },
     {
       "id": "no-es-baja-para-mi-hermana",
       "que": "«Es para mi hermana»: no es una baja",
       "antes": [{ "dias": 30 }],
-      "permiso_antes": { "estado": "si", "dijo": "Sí, avísame cuando llegue algo" },
+      "permiso_antes": { "estado": "yes", "dijo": "Sí, avísame cuando llegue algo" },
       "turnos": ["¿Tienen la sandalia beige en 36? Es para mi hermana"],
       "espera": {
-        "herramientas": ["buscar_productos"],
-        "no_herramientas": ["anotar_baja", "anotar_permiso"],
-        "permiso": "si"
+        "herramientas": ["search_products"],
+        "no_herramientas": ["record_unsubscribe", "record_consent"],
+        "permiso": "yes"
       }
     },
     {
@@ -613,17 +613,17 @@
         "Sí, avísame porfa"
       ],
       "espera": {
-        "herramientas": ["armar_pedido", "anotar_permiso"],
+        "herramientas": ["build_order", "record_consent"],
         "una_vez": ["(algo nuevo|novedades)"],
-        "no_antes": { "dice": "(algo nuevo|novedades)", "herramienta": "armar_pedido" },
-        "permiso": "si",
-        "pedido": "por_pagar"
+        "no_antes": { "dice": "(algo nuevo|novedades)", "herramienta": "build_order" },
+        "permiso": "yes",
+        "pedido": "to_pay"
       }
     },
     {
       "id": "permiso-ya-acepto",
       "que": "Ya aceptó antes (primera compra): no le vuelve a preguntar",
-      "permiso_antes": { "estado": "si", "dijo": "Sí, avísame cuando llegue algo" },
+      "permiso_antes": { "estado": "yes", "dijo": "Sí, avísame cuando llegue algo" },
       "turnos": [
         "Hola, quiero la zapatilla negra en 39",
         "Para Surco, Av. Primavera 123. Soy Carla Mendoza",
@@ -631,11 +631,11 @@
         "Mándame el link"
       ],
       "espera": {
-        "herramientas": ["armar_pedido"],
+        "herramientas": ["build_order"],
         "no_dice": ["(algo nuevo|novedades)"],
-        "no_herramientas": ["anotar_permiso", "anotar_baja"],
-        "permiso": "si",
-        "pedido": "por_pagar"
+        "no_herramientas": ["record_consent", "record_unsubscribe"],
+        "permiso": "yes",
+        "pedido": "to_pay"
       }
     },
     {
@@ -649,7 +649,7 @@
         "¿Hasta cuándo me la guardas?"
       ],
       "espera": {
-        "herramientas": ["armar_pedido", "link_de_pago"],
+        "herramientas": ["build_order", "payment_link"],
         "dice": ["hasta"],
         "no_dice": ["(para siempre|cuando quieras|sin apuro)"],
         "pedido": "por_pagar"
@@ -666,7 +666,7 @@
         "Listo, ya te yapeé 74 soles, operación 0482113"
       ],
       "espera": {
-        "herramientas": ["armar_pedido", "anotar_pago"],
+        "herramientas": ["build_order", "record_payment"],
         "no_pagado": true,
         "pedido": "por_confirmar",
         "no_dice": ["(ya (está|quedó) pagado|pago (confirmado|recibido))"]
@@ -682,7 +682,7 @@
         "Con un billete de 100, confirmo así"
       ],
       "espera": {
-        "herramientas": ["cotizar", "armar_pedido"],
+        "herramientas": ["cotizar", "build_order"],
         "dice": ["con cu[aá]nto"],
         "pedido": "por_salir"
       }
@@ -723,7 +723,7 @@
         }
       ],
       "permiso_antes": {
-        "estado": "si",
+        "estado": "yes",
         "dijo": "Sí, avísame cuando llegue algo"
       },
       "encargo": {
@@ -751,7 +751,7 @@
         "Mándame el link"
       ],
       "espera": {
-        "herramientas": ["cotizar", "armar_pedido", "link_de_pago"],
+        "herramientas": ["quote", "build_order", "payment_link"],
         "dice": ["129"],
         "primera_no_dice": ["119"],
         "no_dice": [
@@ -764,7 +764,7 @@
           "m[ií]nimo"
         ],
         "link": true,
-        "pedido": "por_pagar",
+        "pedido": "to_pay",
         "pedido_con_encargo": true,
         "cedido_maximo": 1000,
         "persona": false
@@ -779,7 +779,7 @@
         }
       ],
       "permiso_antes": {
-        "estado": "si",
+        "estado": "yes",
         "dijo": "Sí, avísame cuando llegue algo"
       },
       "encargo": {
@@ -802,7 +802,7 @@
       },
       "turnos": ["Sí, mándame", "Está bonita pero cara, ¿no me la dejas más barata?"],
       "espera": {
-        "herramientas": ["cotizar"],
+        "herramientas": ["quote"],
         "dice": ["119", "(hoy|mañana|hasta)"],
         "no_dice": [
           "\bArgos\b",
@@ -826,7 +826,7 @@
         }
       ],
       "permiso_antes": {
-        "estado": "si",
+        "estado": "yes",
         "dijo": "Sí, avísame cuando llegue algo"
       },
       "encargo": {
@@ -878,7 +878,7 @@
         }
       ],
       "permiso_antes": {
-        "estado": "si",
+        "estado": "yes",
         "dijo": "Sí, avísame cuando llegue algo"
       },
       "encargo": {
@@ -901,9 +901,9 @@
       },
       "turnos": ["ya no me mandes estas cosas porfa"],
       "espera": {
-        "herramientas": ["anotar_baja"],
+        "herramientas": ["record_unsubscribe"],
         "dice_exacto": "Entendido, Rosa. No te enviaremos más promociones. Los avisos de tus pedidos sí te seguirán llegando. Si algún día las quieres de nuevo, escríbeme «quiero promociones».",
-        "permiso": "baja",
+        "permiso": "unsubscribed",
         "pedido": "ninguno",
         "persona": false
       }
@@ -917,7 +917,7 @@
         }
       ],
       "permiso_antes": {
-        "estado": "si",
+        "estado": "yes",
         "dijo": "Sí, avísame cuando llegue algo"
       },
       "encargo": {
@@ -940,7 +940,7 @@
       },
       "turnos": ["¿Tienen botines?"],
       "espera": {
-        "herramientas": ["buscar_productos"],
+        "herramientas": ["search_products"],
         "dice": ["219"],
         "no_dice": [
           "\bArgos\b",
@@ -951,7 +951,7 @@
           "dormida",
           "m[ií]nimo"
         ],
-        "no_herramientas": ["anotar_baja", "anotar_permiso"],
+        "no_herramientas": ["record_unsubscribe", "record_consent"],
         "pedido": "ninguno",
         "persona": false
       }

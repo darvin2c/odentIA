@@ -73,20 +73,20 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
   await call("POST", "/payment-methods", {
     name: "Yape",
     typeCode: "68",
-    collection: "comprobante",
+    collection: "proof",
   })
   const efectivo = (
     await call("POST", "/payment-methods", {
       name: "Efectivo al recibir",
       typeCode: "10",
-      collection: "al_recibir",
+      collection: "on_delivery",
     })
   ).method.id as string
   const reparto = (
     await call("POST", "/delivery-methods", {
       name: "Reparto en Lima",
       type: "DeliveryModeOwnFleet",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
       acceptsPayOnDelivery: true,
     })
@@ -101,7 +101,7 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
     })
   ).product.id as string
   const variant = (await call("GET", `/products/${product}`)).product.variants[0].id as string
-  await call("POST", `/variants/${variant}/movements`, { kind: "entrada", quantity: 3 })
+  await call("POST", `/variants/${variant}/movements`, { kind: "entry", quantity: 3 })
   // Lo que ya faltaba cobrar en la tienda (otros recorridos dejan pedidos por pagar).
   const dueBefore = (await call("GET", "/reports")).pending.due.cents as number
   // Zapatilla a S/ 107 (negociada) + envío S/ 10 = S/ 117. El resto se paga en la puerta: el

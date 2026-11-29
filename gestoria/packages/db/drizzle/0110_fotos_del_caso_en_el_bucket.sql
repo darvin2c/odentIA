@@ -9,4 +9,4 @@ DELETE FROM "return_case_photo";--> statement-breakpoint
 ALTER TABLE "return_case_photo" DROP CONSTRAINT "return_case_photo_check";--> statement-breakpoint
 ALTER TABLE "return_case_photo" DROP COLUMN "photo";--> statement-breakpoint
 ALTER TABLE "return_case_photo" ADD COLUMN "photo_key" text NOT NULL;--> statement-breakpoint
-ALTER TABLE "return_case_photo" ADD CONSTRAINT "return_case_photo_check" CHECK (kind IN ('falla','recojo') and photo_type IN ('image/jpeg','image/png','image/webp') and "return_case_photo"."photo_key" ~ '^[a-z0-9/-]{1,200}$');
+ALTER TABLE "return_case_photo" ADD CONSTRAINT "return_case_photo_check" CHECK (kind IN ('fault','pickup') and photo_type IN ('image/jpeg','image/png','image/webp') and "return_case_photo"."photo_key" ~ '^[a-z0-9/-]{1,200}$');

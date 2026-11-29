@@ -119,7 +119,7 @@ export async function seedDemoStore(
       )
       await tx
         .insert(storeEvent)
-        .values({ storeId: DEMO_STORE_ID, actorUserId: "semilla-rosa", action: "tienda.creada" })
+        .values({ storeId: DEMO_STORE_ID, actorUserId: "semilla-rosa", action: "store.created" })
       // Una invitación pendiente, como la de cualquier tienda que está armando su equipo.
       await tx.insert(storeInvitation).values({
         storeId: DEMO_STORE_ID,
@@ -235,7 +235,7 @@ async function seedDemoPlan(tx: Db, storeId: string, guestId?: string): Promise<
     at: at(0),
     access: {
       allowed: true,
-      status: "activa",
+      status: "active",
       reason: null,
       readOnlyAt: null,
       trialEndsAt: null,
@@ -311,7 +311,7 @@ async function seedDemoPlan(tx: Db, storeId: string, guestId?: string): Promise<
         chargeId: "semilla-cargo-1",
         amountCents: 1900,
         currency: "USD",
-        status: "confirmado",
+        status: "confirmed",
         at: at(-27),
       },
     ],
@@ -386,7 +386,7 @@ async function seedDemoSupport(tx: Db, storeId: string): Promise<void> {
   const [pending] = await tx
     .select({ id: storeSupportAccess.id })
     .from(storeSupportAccess)
-    .where(and(eq(storeSupportAccess.storeId, storeId), eq(storeSupportAccess.state, "pedido")))
+    .where(and(eq(storeSupportAccess.storeId, storeId), eq(storeSupportAccess.state, "requested")))
   if (pending) return
   await receiveSupportRequest(tx, {
     account: storeId,

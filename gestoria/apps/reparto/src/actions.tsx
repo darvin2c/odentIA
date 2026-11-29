@@ -56,7 +56,7 @@ export function LeaveScreen({
             for (const order of orders) {
               // eslint-disable-next-line no-await-in-loop
               const item = await queue.add({
-                kind: "salio",
+                kind: "shipped",
                 storeId: day.store.storeId,
                 orderId: order.id,
                 label: `Salió con el pedido de ${firstName(order.customerName)}`,
@@ -133,7 +133,7 @@ export function LeaveScreen({
 
 /* ------------------------------------------------------------- «Cobrar y entregar» */
 
-type Way = "link" | "efectivo" | "pos" | "yape"
+type Way = "link" | "cash" | "pos" | "yape"
 
 /** Las formas de cobrar en la puerta, en su orden (decisión 33): primero el link. */
 function waysOf(order: CourierOrder, methods: DoorMethod[]) {
@@ -144,10 +144,10 @@ function waysOf(order: CourierOrder, methods: DoorMethod[]) {
       title: "Con su link: Yape o tarjeta",
       detail: "Escanea el código. Se confirma solo.",
     })
-  const cash = methods.find((m) => m.kind === "efectivo")
+  const cash = methods.find((m) => m.kind === "cash")
   if (cash)
     ways.push({
-      way: "efectivo",
+      way: "cash",
       title: "Efectivo",
       detail: "Lo confirmas tú al recibirlo.",
       method: cash,
@@ -220,7 +220,7 @@ export function DeliverScreen({
   // Si Sofi ya supo con cuánto paga en efectivo, parte de ahí: lo cambia si en la puerta es otro.
   const said = order.paysWithCents
   const [way, setWay] = useState<Way | null>(
-    said && ways.some((w) => w.way === "efectivo") ? "efectivo" : null,
+    said && ways.some((w) => w.way === "cash") ? "cash" : null,
   )
   const [given, setGiven] = useState(
     said ? money(said, currency).replace(currencySymbol(currency), "").trim() : "",
@@ -239,7 +239,7 @@ export function DeliverScreen({
   ) => {
     setBusy(true)
     const item = await queue.add({
-      kind: "entregado",
+      kind: "delivered",
       storeId,
       orderId: order.id,
       data: { payments },
@@ -267,7 +267,7 @@ export function DeliverScreen({
         Entregado
       </Confirm>
     )
-  else if (way === "efectivo" && chosen?.method)
+  else if (way === "cash" && chosen?.method)
     footer = (
       <Confirm
         busy={busy}
@@ -306,7 +306,7 @@ export function DeliverScreen({
         onConfirm={async () => {
           setBusy(true)
           const item = await queue.add({
-            kind: "captura",
+            kind: "proof",
             storeId,
             orderId: order.id,
             data: { methodId: chosen.method!.id, amountCents: due },
@@ -386,7 +386,7 @@ export function DeliverScreen({
               {chosen ? <p className="text-sm text-muted-foreground">{chosen.detail}</p> : null}
             </div>
           )}
-          {way === "efectivo" ? (
+          {way === "cash" ? (
             <Field className="rounded-xl border p-3 text-[15px]">
               <FieldLabel htmlFor={`dio-${order.id}`} className="text-[15px] font-bold">
                 ¿Cuánto te dio?
@@ -472,7 +472,7 @@ export function AgencyScreen({
           onConfirm={async () => {
             setBusy(true)
             const item = await queue.add({
-              kind: "agencia",
+              kind: "agency",
               storeId: day.store.storeId,
               orderId: order.id,
               data: { tracking: clean },

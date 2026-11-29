@@ -53,9 +53,9 @@ export interface LinkPayment {
  * no se vuelve a pedir a ciegas: lo mira una persona en su panel.
  */
 export type LinkRefund =
-  | { kind: "hecha"; ref: string }
-  | { kind: "rechazada"; message: string }
-  | { kind: "en_duda"; message: string }
+  | { kind: "done"; ref: string }
+  | { kind: "rejected"; message: string }
+  | { kind: "in_doubt"; message: string }
 
 export type LinkNotification =
   | { kind: "ignorar" }
@@ -372,7 +372,7 @@ export function mercadoPago(fetcher: typeof fetch = fetch): LinkAdapter {
         })
       } catch {
         // Se cortó o tardó: no se sabe si la hizo.
-        return { kind: "en_duda", message: "Mercado Pago no respondió a tiempo." }
+        return { kind: "in_doubt", message: "Mercado Pago no respondió a tiempo." }
       }
       if (response.status === 401) throw revokedError()
       const body = (await response.json().catch(() => ({}))) as {
@@ -381,20 +381,20 @@ export function mercadoPago(fetcher: typeof fetch = fetch): LinkAdapter {
         message?: string
       }
       if (response.status >= 500)
-        return { kind: "en_duda", message: "Mercado Pago respondió con un error suyo." }
+        return { kind: "in_doubt", message: "Mercado Pago respondió con un error suyo." }
       if (!response.ok)
         return {
-          kind: "rechazada",
+          kind: "rejected",
           message: "Mercado Pago no hizo la devolución: revisa el pago en tu panel.",
         }
       if (body.status === "rejected" || body.status === "cancelled")
-        return { kind: "rechazada", message: "Mercado Pago rechazó la devolución." }
+        return { kind: "rejected", message: "Mercado Pago rechazó la devolución." }
       if (body.id === undefined)
-        return { kind: "en_duda", message: "Mercado Pago no dijo el número de la devolución." }
+        return { kind: "in_doubt", message: "Mercado Pago no dijo el número de la devolución." }
       // En proceso todavía puede no salir: no se le dice a la clienta que ya se devolvió.
       if (body.status !== "approved")
-        return { kind: "en_duda", message: "Mercado Pago la está procesando." }
-      return { kind: "hecha", ref: String(body.id) }
+        return { kind: "in_doubt", message: "Mercado Pago la está procesando." }
+      return { kind: "done", ref: String(body.id) }
     },
     async payment(accessToken, ref) {
       const response = await call(accessToken, `/v1/payments/${encodeURIComponent(ref)}`)

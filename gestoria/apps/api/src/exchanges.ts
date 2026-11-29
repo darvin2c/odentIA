@@ -238,7 +238,7 @@ interface PricedExchange {
 function mustBeDelivered(original: OrderRow) {
   if (original.test)
     throw new StoreError(409, "ORDER_STATE", "Un pedido de prueba no tiene cambios.")
-  if (original.state !== "entregado")
+  if (original.state !== "delivered")
     throw new StoreError(
       409,
       "ORDER_STATE",
@@ -411,12 +411,12 @@ async function priceExchange(
     // cobro de la agencia, aunque la forma de entrega diga que sí. Lo demás, como su zona.
     const parcel = delivery.type === "ParcelService"
     const usable = (m: (typeof methods)[number]) =>
-      m.collection !== "al_recibir" || (!parcel && payOnDeliveryOf(delivery, zone))
+      m.collection !== "on_delivery" || (!parcel && payOnDeliveryOf(delivery, zone))
     const chosen = input.paymentMethodId
       ? methods.find((m) => m.id === input.paymentMethodId)
       : // Lo que propone gestorIA: cobrar en la puerta, en el mismo viaje; si no se puede, el medio
         // del pedido entregado; si no, el primero que sirva.
-        (methods.find((m) => m.collection === "al_recibir" && usable(m)) ??
+        (methods.find((m) => m.collection === "on_delivery" && usable(m)) ??
         methods.find((m) => m.id === original.paymentMethodId && usable(m)) ??
         methods.find(usable))
     if (!chosen)
@@ -494,7 +494,7 @@ export async function createExchangeIn(
     .values({
       storeId,
       number,
-      state: owes && payment.collection !== "al_recibir" ? "por_pagar" : "por_salir",
+      state: owes && payment.collection !== "on_delivery" ? "to_pay" : "to_ship",
       channel: original.channel,
       // Sin la conversación: el cambio lo atiende una persona, no Sofi.
       conversationId: null,
@@ -566,14 +566,14 @@ export async function createExchangeIn(
   const backNames = back.map(itemName)
   const takeNames = takes.map(itemName)
   const n = pad(number)
-  await logEvent(tx, storeId, order!.id, actorUserId, "creado", {
+  await logEvent(tx, storeId, order!.id, actorUserId, "created", {
     canal: original.channel,
     cambioDe: pad(original.number),
     vuelve: backNames,
     motivo: input.reason,
     ...(takeNames.length ? { sale: takeNames } : {}),
   })
-  await logEvent(tx, storeId, original.id, actorUserId, "cambio", {
+  await logEvent(tx, storeId, original.id, actorUserId, "exchange", {
     pedido: n,
     vuelve: backNames,
     motivo: input.reason,
@@ -590,11 +590,11 @@ export async function createExchangeIn(
     pickup: delivery.type === "OnSitePickup",
     dueCents: Math.max(totals.totalCents, 0),
     refundCents: Math.max(-totals.totalCents, 0),
-    payOnDelivery: payment.collection === "al_recibir",
+    payOnDelivery: payment.collection === "on_delivery",
     currency,
   })
   if (!options.fromCase)
-    await notifyCustomer(tx, order!, actorUserId, currency, "cambio", {
+    await notifyCustomer(tx, order!, actorUserId, currency, "exchange", {
       text: notice,
       opened: input.whatsapp,
     })
@@ -626,7 +626,7 @@ export async function recordRefund(
   input: z.infer<typeof refundInput>,
 ) {
   uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+  return inStore(appDb, person, storeId, "payments.confirm", async (tx) => {
     // Lo que sobra del pedido de un cambio o de una devolución se devuelve en su caso («Ya lo devolví»):
     // así queda su aviso y el caso se cierra.
     const [ofCase] = await tx.execute<{ id: string }>(sql`
@@ -664,7 +664,7 @@ export async function recordRefundIn(
   options: { inProgress?: boolean } = {},
 ) {
   const order = await lockOrder(tx, storeId, orderId)
-  if (order.state === "anulado") throw stateError(order)
+  if (order.state === "cancelled") throw stateError(order)
   const { currency } = await storeRow(tx, storeId)
   const money = (cents: number) => formatMoney(cents, currency)
   // Lo que la pasarela está devolviendo (o no se sabe si devolvió) no se devuelve también a mano.
@@ -701,14 +701,14 @@ export async function recordRefundIn(
       methodName: method.name,
       methodType: method.typeCode,
       ...(gateway ? { provider: gateway.provider, providerRef: gateway.ref } : {}),
-      status: options.inProgress ? "en_curso" : "hecha",
+      status: options.inProgress ? "in_progress" : "done",
       createdBy: actorUserId,
     })
     .returning()
   const left = overCents - input.amountCents
   // Lo que está en curso todavía no salió: su historia la escribe `settleRefundIn` al saberse.
   if (!options.inProgress)
-    await logEvent(tx, storeId, orderId, actorUserId, "dinero_devuelto", {
+    await logEvent(tx, storeId, orderId, actorUserId, "money_refunded", {
       monto: input.amountCents,
       medio: method.name,
       moneda: currency,
@@ -745,7 +745,7 @@ export async function refundInProgressIn(tx: Db, orderId: string) {
   const [row] = await tx
     .select()
     .from(orderRefund)
-    .where(and(eq(orderRefund.orderId, orderId), eq(orderRefund.status, "en_curso")))
+    .where(and(eq(orderRefund.orderId, orderId), eq(orderRefund.status, "in_progress")))
   return row ?? null
 }
 
@@ -758,26 +758,26 @@ export async function settleRefundIn(
   storeId: string,
   actorUserId: string,
   refundId: string,
-  result: { kind: "hecha"; ref: string | null } | { kind: "rechazada" },
+  result: { kind: "done"; ref: string | null } | { kind: "rejected" },
 ) {
   const [row] = await tx
     .update(orderRefund)
     .set(
-      result.kind === "hecha"
-        ? { status: "hecha", ...(result.ref ? { providerRef: result.ref } : {}) }
-        : { status: "rechazada" },
+      result.kind === "done"
+        ? { status: "done", ...(result.ref ? { providerRef: result.ref } : {}) }
+        : { status: "rejected" },
     )
     .where(
       and(
         eq(orderRefund.id, refundId),
         eq(orderRefund.storeId, storeId),
-        eq(orderRefund.status, "en_curso"),
+        eq(orderRefund.status, "in_progress"),
       ),
     )
     .returning()
-  if (!row || result.kind !== "hecha") return
+  if (!row || result.kind !== "done") return
   const { currency } = await storeRow(tx, storeId)
-  await logEvent(tx, storeId, row.orderId, actorUserId, "dinero_devuelto", {
+  await logEvent(tx, storeId, row.orderId, actorUserId, "money_refunded", {
     monto: row.amountCents,
     medio: row.methodName,
     moneda: currency,

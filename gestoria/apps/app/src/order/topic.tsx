@@ -35,9 +35,9 @@ const AUTHOR: Record<
   Topic["messages"][number]["author"],
   { Icon: typeof Bot; tone: string; mine: boolean }
 > = {
-  cliente: { Icon: MessageCircle, tone: "bg-muted", mine: false },
+  customer: { Icon: MessageCircle, tone: "bg-muted", mine: false },
   sofi: { Icon: Sparkles, tone: "bg-primary-soft text-primary-soft-foreground", mine: true },
-  persona: { Icon: UserRound, tone: "bg-secondary text-secondary-foreground", mine: true },
+  person: { Icon: UserRound, tone: "bg-secondary text-secondary-foreground", mine: true },
   sistema: { Icon: Bot, tone: "bg-muted text-muted-foreground", mine: true },
 }
 
@@ -96,11 +96,11 @@ export function TopicPanel({ topicId }: { topicId: string }) {
             {topic.messages.map((message) => {
               const author = AUTHOR[message.author]
               const name =
-                message.author === "cliente"
+                message.author === "customer"
                   ? who
                   : message.author === "sofi"
                     ? "Sofi"
-                    : message.author === "persona"
+                    : message.author === "person"
                       ? "Tu equipo"
                       : "gestorIA"
               return (
@@ -153,7 +153,7 @@ export function TopicPanel({ topicId }: { topicId: string }) {
         {history}
       </div>
     )
-  if (!store.permissions.includes("ventas.atender"))
+  if (!store.permissions.includes("sales.handle"))
     return (
       <div className="flex flex-col gap-4">
         <h3 className="font-heading text-base font-semibold">Reclamo de {who}</h3>

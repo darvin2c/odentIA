@@ -13,7 +13,7 @@ CREATE TABLE "order_charge" (
 	"event_id" uuid NOT NULL,
 	"created_by" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "order_charge_check" CHECK (kind IN ('viaje') and "order_charge"."amount_cents" > 0)
+	CONSTRAINT "order_charge_check" CHECK (kind IN ('trip') and "order_charge"."amount_cents" > 0)
 );
 --> statement-breakpoint
 ALTER TABLE "cash_handover" DROP CONSTRAINT "cash_handover_amounts_check";--> statement-breakpoint
@@ -37,15 +37,15 @@ SELECT
   s.total_cents,
   s.confirmed_cents,
   s.pending_cents,
-  CASE WHEN s.state = 'anulado' THEN 0
+  CASE WHEN s.state = 'cancelled' THEN 0
     ELSE greatest(s.total_cents + s.charges_cents - (s.confirmed_cents - s.refunded_cents) - s.pending_cents, 0) END AS due_cents,
   greatest(s.confirmed_cents - s.refunded_cents - s.refunding_cents - s.total_cents
-    - CASE WHEN s.state = 'anulado' THEN 0 ELSE s.charges_cents END, 0) AS over_cents,
-  (s.state <> 'anulado' AND s.pending_cents = 0
+    - CASE WHEN s.state = 'cancelled' THEN 0 ELSE s.charges_cents END, 0) AS over_cents,
+  (s.state <> 'cancelled' AND s.pending_cents = 0
     AND s.confirmed_cents - s.refunded_cents >= s.total_cents + s.charges_cents) AS paid,
   s.refunded_cents,
   s.refunding_cents,
-  CASE WHEN s.state = 'anulado' THEN 0 ELSE s.charges_cents END AS charges_cents
+  CASE WHEN s.state = 'cancelled' THEN 0 ELSE s.charges_cents END AS charges_cents
 FROM (
   SELECT
     o.id AS order_id,
@@ -53,13 +53,13 @@ FROM (
     o.state,
     o.total_cents,
     coalesce((SELECT sum(p.amount_cents) FROM "order_payment" p
-      WHERE p.order_id = o.id AND p.store_id = o.store_id AND p.status = 'confirmado'), 0)::integer AS confirmed_cents,
+      WHERE p.order_id = o.id AND p.store_id = o.store_id AND p.status = 'confirmed'), 0)::integer AS confirmed_cents,
     coalesce((SELECT sum(p.amount_cents) FROM "order_payment" p
-      WHERE p.order_id = o.id AND p.store_id = o.store_id AND p.status = 'por_confirmar'), 0)::integer AS pending_cents,
+      WHERE p.order_id = o.id AND p.store_id = o.store_id AND p.status = 'to_confirm'), 0)::integer AS pending_cents,
     coalesce((SELECT sum(r.amount_cents) FROM "order_refund" r
-      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'hecha'), 0)::integer AS refunded_cents,
+      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'done'), 0)::integer AS refunded_cents,
     coalesce((SELECT sum(r.amount_cents) FROM "order_refund" r
-      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'en_curso'), 0)::integer AS refunding_cents,
+      WHERE r.order_id = o.id AND r.store_id = o.store_id AND r.status = 'in_progress'), 0)::integer AS refunding_cents,
     coalesce((SELECT sum(c.amount_cents) FROM "order_charge" c
       WHERE c.order_id = o.id AND c.store_id = o.store_id), 0)::integer AS charges_cents
   FROM "sale_order" o

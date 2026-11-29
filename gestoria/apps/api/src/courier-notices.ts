@@ -205,7 +205,7 @@ export async function collectCourierPushes(
         c.name as "courierName", c.user_id as "courierUserId", c.is_active as "courierActive",
         o.number as "orderNumber",
         case when n.order_id is null then null
-          else (o.courier_id = n.courier_id and o.state in ('por_pagar', 'por_confirmar', 'por_salir'))
+          else (o.courier_id = n.courier_id and o.state in ('to_pay', 'to_confirm', 'to_ship'))
         end as "stillHis",
         coalesce((
           select e.actor_user_id = c.user_id from order_event e
@@ -249,7 +249,7 @@ export async function collectCourierPushes(
         where m.store_id = ${row.storeId}`)
       const userIds = team
         .filter((member) => member.userId !== row.courierUserId)
-        .filter((member) => activeKinds(member.role, member.kinds).has("equipo"))
+        .filter((member) => activeKinds(member.role, member.kinds).has("team"))
         .map((member) => member.userId)
       groups.push({
         userIds,

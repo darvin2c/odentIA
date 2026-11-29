@@ -95,12 +95,12 @@ test.beforeAll(async () => {
   await as("rosa")
   const pos = await send("POST", "/payment-methods", { kind: "pos" })
   setup.pos = pos.method.id
-  const efectivo = (await send("POST", "/payment-methods", { kind: "efectivo" })).method.id
+  const efectivo = (await send("POST", "/payment-methods", { kind: "cash" })).method.id
   const reparto = (
     await send("POST", "/delivery-methods", {
       name: "Reparto con la app",
       type: "DeliveryModeOwnFleet",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
       acceptsPayOnDelivery: true,
     })
@@ -113,7 +113,7 @@ test.beforeAll(async () => {
     })
   ).product.id as string
   const variant = (await send("GET", `/products/${product}`)).product.variants[0].id
-  await send("POST", `/variants/${variant}/movements`, { kind: "entrada", quantity: 5 })
+  await send("POST", `/variants/${variant}/movements`, { kind: "entry", quantity: 5 })
   const today = (await send("GET", "/dispatch")).today
   // Zapatilla S/ 129 + envío S/ 10 = S/ 139, al recibir.
   const order = (
@@ -203,7 +203,7 @@ test("Kevin entra por la invitación, sale, y cobra con el POS: «Entregado» se
     page.getByRole("status").filter({ hasText: "Listo: saliste con 1 pedido." }),
   ).toBeVisible()
   // Pasada la espera de «Deshacer», se envía: la tienda lo ve en camino.
-  await expect.poll(async () => (await stateNow()).state, { timeout: 20_000 }).toBe("en_camino")
+  await expect.poll(async () => (await stateNow()).state, { timeout: 20_000 }).toBe("on_the_way")
 
   // «Cobrar y entregar», en su pantalla completa.
   const card = page.getByRole("listitem").filter({ hasText: `${setup.number} · Rocío P.` })
@@ -239,12 +239,12 @@ test("Kevin entra por la invitación, sale, y cobra con el POS: «Entregado» se
   await shot(page, "reparto-entregado-390")
 
   // La tienda lo ve entregado, cobrado con el POS a nombre de Kevin.
-  await expect.poll(async () => (await stateNow()).state, { timeout: 20_000 }).toBe("entregado")
+  await expect.poll(async () => (await stateNow()).state, { timeout: 20_000 }).toBe("delivered")
   const order = await stateNow()
   expect(order.payments).toHaveLength(1)
   expect(order.payments[0]).toMatchObject({
-    kind: "al_recibir",
-    status: "confirmado",
+    kind: "on_delivery",
+    status: "confirmed",
     hasPhoto: true,
   })
   await page.context().close()
@@ -312,7 +312,7 @@ test("Kevin cobra en efectivo con vuelto, anota «No se entregó» y recoge una 
     "POST",
     `/orders/${kiara.id}/returns`,
     {
-      kind: "devolucion",
+      kind: "return",
       motive: "chica",
       way: "recojo",
       wants: "saldo",
@@ -346,7 +346,7 @@ test("Kevin cobra en efectivo con vuelto, anota «No se entregó» y recoge una 
   await leave.getByRole("button", { name: "Salí con los 2" }).tap()
   await expect
     .poll(async () => (await stateOf(ana.id)).state, { timeout: 20_000 })
-    .toBe("en_camino")
+    .toBe("on_the_way")
 
   // Cobrar con vuelto: S/ 139 con un billete de S/ 200.
   const card = (name: string) => page.getByRole("listitem").filter({ hasText: name })
@@ -363,7 +363,7 @@ test("Kevin cobra en efectivo con vuelto, anota «No se entregó» y recoge una 
   ).toBeVisible()
   await expect
     .poll(async () => (await stateOf(ana.id)).state, { timeout: 20_000 })
-    .toBe("entregado")
+    .toBe("delivered")
 
   // No se entregó: elige qué pasó y vuelve a la tienda.
   await card("Beto R.").getByRole("button", { name: "Cobrar y entregar" }).tap()

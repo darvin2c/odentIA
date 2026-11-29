@@ -33,11 +33,11 @@ type Payment = OrderDetail["payments"][number]
 
 export function ConfirmPayment({ order, paymentId }: { order: OrderDetail; paymentId?: string }) {
   const { store } = useStoreContext()
-  const can = store.permissions.includes("pagos.confirmar")
+  const can = store.permissions.includes("payments.confirm")
   const payment =
-    order.payments.find((p) => p.id === paymentId && p.status === "por_confirmar") ??
-    order.payments.find((p) => p.status === "por_confirmar")
-  const [mode, setMode] = useState<"confirmar" | "no_coincide" | "corregir">("confirmar")
+    order.payments.find((p) => p.id === paymentId && p.status === "to_confirm") ??
+    order.payments.find((p) => p.status === "to_confirm")
+  const [mode, setMode] = useState<"confirmar" | "mismatch" | "corregir">("confirmar")
   // Al pasar de «Confirmar» a «No coincide» o «Corregir» (o volver), el foco va al título de lo nuevo.
   const [toggled, setToggled] = useState(false)
   if (!payment)
@@ -58,7 +58,7 @@ export function ConfirmPayment({ order, paymentId }: { order: OrderDetail; payme
     setMode(next)
   }
   const back = () => swap("confirmar")
-  return mode === "no_coincide" ? (
+  return mode === "mismatch" ? (
     <Mismatch order={order} payment={payment} focusTitle={toggled} onBack={back} />
   ) : mode === "corregir" ? (
     <Correct order={order} payment={payment} onBack={back} />
@@ -67,7 +67,7 @@ export function ConfirmPayment({ order, paymentId }: { order: OrderDetail; payme
       order={order}
       payment={payment}
       focusTitle={toggled}
-      onMismatch={() => swap("no_coincide")}
+      onMismatch={() => swap("mismatch")}
       onCorrect={() => swap("corregir")}
     />
   )
@@ -170,7 +170,7 @@ function Evidence({
               </span>
             </p>
           ) : null}
-          {onCorrect && payment.kind === "comprobante" ? (
+          {onCorrect && payment.kind === "proof" ? (
             <Button variant="ghost" size="sm" className="self-start" onClick={onCorrect}>
               <PencilLine aria-hidden />
               Corregir lo anotado
@@ -199,7 +199,7 @@ function Evidence({
           confirmas, queda como pago doble para revisar.
         </p>
       ) : null}
-      {order.state === "anulado" ? (
+      {order.state === "cancelled" ? (
         <p className="text-sm text-warning">
           El pedido está anulado: si lo confirmas, queda anotado para ver si hay que devolverlo.
         </p>
@@ -261,13 +261,13 @@ function Confirm({
       const { balance, events } = saved.order
       const asked = events.some(
         (e) =>
-          e.action === "pago_confirmado" && e.detail.pago === payment.id && e.detail.cobrarResto,
+          e.action === "payment_confirmed" && e.detail.pago === payment.id && e.detail.cobrarResto,
       )
       toast.success(
         balance.dueCents > 0
           ? asked
             ? `Confirmado. Los ${m(balance.dueCents)} que faltan quedan en el saldo, con el aviso de Sofi para cobrarlos.`
-            : order.paymentCollection === "al_recibir"
+            : order.paymentCollection === "on_delivery"
               ? `Confirmado. Faltan ${m(balance.dueCents)}: se cobran al entregar.`
               : `Confirmado. Faltan ${m(balance.dueCents)}: quedan en el saldo.`
           : balance.paid
@@ -304,7 +304,7 @@ function Confirm({
           ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo y Sofi deja el aviso para cobrárselos con su link.`
           : rest.via === "medio"
             ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo y Sofi deja el aviso para pedírselos por ${rest.method}.`
-            : rest.via === "al_recibir"
+            : rest.via === "on_delivery"
               ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan se cobran al entregar.`
               : `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo.`
   return (
@@ -384,7 +384,7 @@ function Mismatch({
     onSubmit: async ({ value }) => {
       await action.mutateAsync({
         path: `payments/${payment.id}/review`,
-        body: { decision: "no_coincide", reason: reasonOf(value), notify: value.notify },
+        body: { decision: "mismatch", reason: reasonOf(value), notify: value.notify },
         done: "Quedó como «no coincide», con tu motivo.",
       })
     },
@@ -393,7 +393,7 @@ function Mismatch({
   const values = useStore(form.store, (s) => s.values)
   const preview = useNoticePreview(
     { pedido: order.id },
-    { tipo: "no_coincide", paymentId: payment.id },
+    { tipo: "mismatch", paymentId: payment.id },
   )
   return (
     <ActionForm

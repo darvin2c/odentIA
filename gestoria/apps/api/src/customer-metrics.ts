@@ -26,12 +26,12 @@ import { formatMoney } from "./money.js"
 export type Segment = CustomerSegment
 export const SEGMENTS: readonly Segment[] = [
   "vip",
-  "frecuente",
-  "nueva",
-  "riesgo",
-  "dormida",
-  "perdida",
-  "sin_compras",
+  "frequent",
+  "new",
+  "at_risk",
+  "dormant",
+  "lost",
+  "no_purchases",
 ]
 
 /** Lo que llevó en una compra: cada producto, sin los regalos. */
@@ -112,8 +112,8 @@ function tally(purchases: Purchase[], pick: (item: PurchaseItem) => string | nul
 }
 
 export const SENSITIVITY_TEXT: Record<PriceSensitivity, string> = {
-  rebaja: "pide rebaja",
-  liquidacion: "compra en liquidación",
+  discount: "pide rebaja",
+  clearance: "compra en liquidación",
 }
 
 /**
@@ -125,7 +125,7 @@ export function computedOf(purchases: Purchase[], today: string, currency: strin
   const n = bought.length
   const ago = (p: Purchase) => Math.max(0, daysBetween(p.day, today))
   const out: Computed = {
-    segment: "sin_compras",
+    segment: "no_purchases",
     why: "Todavía no compra.",
     ordersCount: n,
     totalCents: 0,
@@ -150,10 +150,10 @@ export function computedOf(purchases: Purchase[], today: string, currency: strin
   // Con espacios comunes: el porqué se lee y se compara como texto.
   const money = (cents: number) => formatMoney(cents, currency).replace(/[\u00a0\u202f]/g, " ")
   if (last > 365) {
-    out.segment = "perdida"
+    out.segment = "lost"
     out.why = `No compra hace ${last} días, más de un año.`
   } else if (last > 90) {
-    out.segment = "dormida"
+    out.segment = "dormant"
     out.why = `${last} días sin comprar (más de 90).`
   } else if (year.length >= 5) {
     out.segment = "vip"
@@ -161,13 +161,13 @@ export function computedOf(purchases: Purchase[], today: string, currency: strin
     const months = Math.max(1, Math.round(ago(year[year.length - 1]!) / 30))
     out.why = `${year.length} compras, ${money(yearCents)} en ${plural(months, "mes", "meses")}.`
   } else if (n >= 2 && last > Math.max(45, 1.5 * (out.rhythmDays ?? 0))) {
-    out.segment = "riesgo"
+    out.segment = "at_risk"
     out.why = `${boughtHow(n, first - last, out.rhythmDays ?? 0, "Compraba")} y ya van ${last}.`
   } else if (n >= 2) {
-    out.segment = "frecuente"
+    out.segment = "frequent"
     out.why = `${n} compras, ${boughtHow(n, first - last, out.rhythmDays ?? 0)}.`
   } else {
-    out.segment = "nueva"
+    out.segment = "new"
     out.why =
       last === 0
         ? "Su primera compra fue hoy."
@@ -181,9 +181,9 @@ export function computedOf(purchases: Purchase[], today: string, currency: strin
     const promo = bought.filter((p) => p.promo).length
     const either = bought.filter((p) => p.ceded || p.promo).length
     if (either * 2 >= n) {
-      const kind: PriceSensitivity = ceded >= promo ? "rebaja" : "liquidacion"
+      const kind: PriceSensitivity = ceded >= promo ? "discount" : "clearance"
       out.priceSensitivity = kind
-      out.sensitivityWhy = `${either} de ${n} compras ${kind === "rebaja" ? "con rebaja" : "en liquidación"}`
+      out.sensitivityWhy = `${either} de ${n} compras ${kind === "discount" ? "con rebaja" : "en liquidación"}`
     }
   }
   return out

@@ -103,7 +103,7 @@ async function newOrder(courierId: string | null, deliverOn: string, test = fals
     .values({
       storeId,
       number: orderNumber,
-      state: "por_pagar",
+      state: "to_pay",
       channel: "whatsapp",
       customerName: "Carla Mendoza",
       deliveryName: "Reparto",
@@ -111,7 +111,7 @@ async function newOrder(courierId: string | null, deliverOn: string, test = fals
       deliveryListCents: 0,
       deliveryCents: 0,
       paymentName: "Yape",
-      paymentCollection: "comprobante",
+      paymentCollection: "proof",
       itemsAutoCents: 8500,
       subtotalCents: 8500,
       totalCents: 8500,

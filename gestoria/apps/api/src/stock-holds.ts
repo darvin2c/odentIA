@@ -30,7 +30,7 @@ export function holdUntil(now: Date, priceExpiresAt: Date | null): Date {
 export function holdsSql(o: string, now: Date): SQL {
   const a = sql.raw(o)
   return sql`(${a}.test = false and ${a}.held_until is not null and (
-    ${a}.state = 'por_confirmar' or (${a}.state = 'por_pagar' and ${a}.held_until > ${now.toISOString()}::timestamptz)))`
+    ${a}.state = 'to_confirm' or (${a}.state = 'to_pay' and ${a}.held_until > ${now.toISOString()}::timestamptz)))`
 }
 
 /** Lo separado ahora de cada variante de la tienda, por los pedidos que separan (o solo esas). */
@@ -78,7 +78,7 @@ export async function restockHeldIn(
     if (missing <= 0) continue
     await owner
       .insert(stockMovement)
-      .values({ storeId, variantId, kind: "entrada", quantity: missing, actorUserId: "banco" })
+      .values({ storeId, variantId, kind: "entry", quantity: missing, actorUserId: "banco" })
     restocked.set(variantId, held)
     added += missing
   }

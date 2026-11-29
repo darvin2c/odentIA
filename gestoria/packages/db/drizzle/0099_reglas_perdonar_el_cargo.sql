@@ -25,7 +25,7 @@ BEGIN
   ) OR NOT EXISTS (
     SELECT 1 FROM order_event e
     WHERE e.id = NEW.event_id AND e.order_id = NEW.order_id AND e.store_id = NEW.store_id
-      AND e.action = 'cargo_perdonado'
+      AND e.action = 'charge_waived'
   ) THEN
     RAISE EXCEPTION 'el cargo perdonado va con su cargo y su línea en la historia del pedido'
       USING ERRCODE = '23514', CONSTRAINT = 'order_charge_waiver_order_check';
@@ -39,5 +39,5 @@ CREATE TRIGGER order_charge_waiver_check BEFORE INSERT ON order_charge_waiver
 DROP POLICY order_event_agent_on_delivery ON order_event;--> statement-breakpoint
 CREATE POLICY order_event_agent_on_delivery ON order_event AS RESTRICTIVE FOR INSERT TO gestoria_app
   WITH CHECK (
-    NOT app_is_agent() OR action NOT IN ('en_tienda', 'paga_con', 'cobro_antes', 'cargo_perdonado')
+    NOT app_is_agent() OR action NOT IN ('back_at_store', 'pays_with', 'payment_reminder', 'charge_waived')
   );

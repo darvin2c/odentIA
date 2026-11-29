@@ -535,7 +535,7 @@ function OrderCard({
               order.doneAt
               ? `${order.pickup ? "Recogido" : "Entregado"} ${clockText(order.doneAt)}`
               : `${order.pickup ? "Recogido" : "Entregado"}: se envía a la tienda`
-            : pick && order.pickup?.kind === "devolucion"
+            : pick && order.pickup?.kind === "return"
               ? "No cobras nada: solo recoges."
               : pick
                 ? `Lleva y recoge · ${chargeText(order, currency)}`

@@ -117,7 +117,7 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
     await call(storeId, "POST", "/payment-methods", {
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).method.id as string
   await page.getByRole("link", { name: "Volver a Inicio" }).click()
@@ -142,14 +142,14 @@ test("una tienda nueva abre en Inicio con sus primeros pasos, y la lista se va a
   await call(storeId, "POST", "/delivery-methods", {
     name: "Recojo en el taller",
     type: "OnSitePickup",
-    cost: "gratis",
+    cost: "free",
   })
   const product = (
     await call(storeId, "POST", "/products", { name: "Torta de chocolate", listPriceCents: 6500 })
   ).product.id as string
   const variant = (await call(storeId, "GET", `/products/${product}`)).product.variants[0].id
   await call(storeId, "POST", `/variants/${variant}/movements`, {
-    kind: "entrada",
+    kind: "entry",
     quantity: 12,
   })
   await page.setViewportSize(DESKTOP)
@@ -179,21 +179,21 @@ test.describe("«Te toca» en Calzados Rosa", () => {
       await store("POST", "/payment-methods", {
         name: "Yape de la tienda",
         typeCode: "68",
-        collection: "comprobante",
+        collection: "proof",
       })
     ).method.id
     ids.efectivo = (
       await store("POST", "/payment-methods", {
         name: "Efectivo al recibir",
         typeCode: "10",
-        collection: "al_recibir",
+        collection: "on_delivery",
       })
     ).method.id
     ids.reparto = (
       await store("POST", "/delivery-methods", {
         name: "Reparto en Lima",
         type: "DeliveryModeOwnFleet",
-        cost: "fijo",
+        cost: "fixed",
         priceCents: 1000,
         acceptsPayOnDelivery: true,
       })
@@ -206,7 +206,7 @@ test.describe("«Te toca» en Calzados Rosa", () => {
       })
     ).product.id as string
     ids.variant = (await store("GET", `/products/${product}`)).product.variants[0].id
-    await store("POST", `/variants/${ids.variant}/movements`, { kind: "entrada", quantity: 5 })
+    await store("POST", `/variants/${ids.variant}/movements`, { kind: "entry", quantity: 5 })
     const order = (customerName: string, customerPhone: string, paymentMethodId: string) =>
       store("POST", "/orders", {
         customerName,

@@ -93,14 +93,14 @@ test.beforeAll(async () => {
     await send("POST", "/payment-methods", {
       name: "Efectivo táctil",
       typeCode: "10",
-      collection: "al_recibir",
+      collection: "on_delivery",
     })
   ).method.id
   setup.reparto = (
     await send("POST", "/delivery-methods", {
       name: "Reparto táctil",
       type: "DeliveryModeOwnFleet",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
       acceptsPayOnDelivery: true,
     })
@@ -113,7 +113,7 @@ test.beforeAll(async () => {
     })
   ).product.id as string
   setup.variant = (await send("GET", `/products/${product}`)).product.variants[0].id
-  await send("POST", `/variants/${setup.variant}/movements`, { kind: "entrada", quantity: 9 })
+  await send("POST", `/variants/${setup.variant}/movements`, { kind: "entry", quantity: 9 })
   setup.today = (await send("GET", "/dispatch")).today
   const make = async (customerName: string, slot: typeof MORNING, courier: string) => {
     const order = (
@@ -294,7 +294,7 @@ test("con el dedo, a 390 px: deslizar, mantener y soltar, y cada botón abre el 
     await expect(opened).toBeVisible()
     const after = (await send("GET", `/orders/${order.id}`)).order as Json
     expect(after.packedAt, `${order.number}: nada se empacó solo`).toBeNull()
-    expect(after.state).toBe("por_salir")
+    expect(after.state).toBe("to_ship")
     await opened.getByRole("button", { name: "Cerrar" }).tap()
     await expect(opened).toHaveCount(0)
   }

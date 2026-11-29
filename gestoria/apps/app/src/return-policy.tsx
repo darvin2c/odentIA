@@ -284,7 +284,7 @@ function PolicyForm({ screen }: { screen: PolicyScreen }) {
           </Group>
           <Group title="El dinero">
             {chips("money", "Cómo vuelve el dinero", MONEY_OPTIONS)}
-            {values.money === "elige"
+            {values.money === "customer_choice"
               ? select("offerFirst", "Sofi ofrece primero", FIRST_OPTIONS)
               : null}
             {select(
@@ -302,7 +302,7 @@ function PolicyForm({ screen }: { screen: PolicyScreen }) {
           </Group>
           <Group title="Cómo vuelve el producto">
             {chips("returnShipping", "Quién paga el envío de vuelta", SHIPPING_OPTIONS)}
-            {values.returnShipping !== "tienda"
+            {values.returnShipping !== "store"
               ? select(
                   "freeExchanges",
                   "Cambios sin costo de envío",

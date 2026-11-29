@@ -81,7 +81,7 @@ async function prepare() {
     (v) => v.optionValues.join() === "negra,38",
   )!
   await json("POST", `${STORE}/variants/${first.id}/movements`, {
-    kind: "entrada",
+    kind: "entry",
     quantity: 1,
     unitCostCents: 6800,
   })
@@ -167,11 +167,11 @@ test("la ficha: la cuadrícula con el teclado y pegando, el margen y deshacer", 
   )
   const kardex = await json("GET", `${STORE}/variants/${negra36.id}/kardex`)
   expect(kardex.movements[0]).toMatchObject({
-    kind: "ajuste",
+    kind: "adjustment",
     quantity: -1,
     reason: "Conté y corregí",
   })
-  expect(kardex.movements[1]).toMatchObject({ kind: "entrada", quantity: 2 })
+  expect(kardex.movements[1]).toMatchObject({ kind: "entry", quantity: 2 })
 
   // Deshacer lo pegado, ya guardado, devuelve el stock de verdad (bajar pide el motivo otra vez).
   const stockOf = async (combo: string) =>

@@ -140,7 +140,7 @@ export async function inviteCourier(
       "REPARTO_OFF",
       "gestorIA Reparto todavía no está disponible. Avísale a soporte de gestorIA.",
     )
-  return inStore(appDb, person, storeId, "equipo.gestionar", async (tx) => {
+  return inStore(appDb, person, storeId, "team.manage", async (tx) => {
     const [row] = await tx
       .select({
         id: storeCourier.id,
@@ -182,7 +182,7 @@ export async function inviteCourier(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "repartidor.invitado",
+      action: "courier.invited",
       subject: row.name,
       detail: { vence: expiresAt.toISOString() },
     })
@@ -205,7 +205,7 @@ export async function courierInvitationShared(
   courierId: string,
 ) {
   uuidOr404(courierId)
-  return inStore(appDb, person, storeId, "equipo.gestionar", async (tx) => {
+  return inStore(appDb, person, storeId, "team.manage", async (tx) => {
     const done = await tx
       .update(courierInvitation)
       .set({ sharedAt: new Date(), sharedBy: person.userId })
@@ -316,7 +316,7 @@ export async function acceptCourierInvitation(appDb: Db, person: Person, code: s
     await tx.insert(storeEvent).values({
       storeId: invitation.storeId,
       actorUserId: person.userId,
-      action: "repartidor.unido",
+      action: "courier.joined",
       subject: linked[0]!.name,
       detail: { cuenta: person.name },
     })
@@ -452,7 +452,7 @@ export async function courierShipped(
       storeId,
       orderId,
       shipInput.parse({}),
-      courierRun(appDb, person, storeId, { key, orderId, kind: "salio" }),
+      courierRun(appDb, person, storeId, { key, orderId, kind: "shipped" }),
     ),
   )
 }
@@ -489,7 +489,7 @@ export async function courierDelivered(
       { collectedCents: null, methodId: null, payments: input.payments },
       voucher,
       files ?? null,
-      courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "entregado" }),
+      courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "delivered" }),
     ),
   )
 }
@@ -536,7 +536,7 @@ export async function courierReceipt(
         atDoor: name,
       },
       photo,
-      courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "captura" }),
+      courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "proof" }),
     ),
   )
 }
@@ -588,13 +588,13 @@ export async function courierAgency(
   const run = courierRun(appDb, person, storeId, {
     key: input.key,
     orderId,
-    kind: "agencia",
+    kind: "agency",
     with: async (tx) => {
       await tx.insert(orderPhoto).values({
         id: photoId,
         storeId,
         orderId,
-        kind: "agencia",
+        kind: "agency",
         objectKey: folder,
         contentType: stored.contentType,
         sizeBytes: stored.sizeBytes,
@@ -605,7 +605,7 @@ export async function courierAgency(
   try {
     const shipping = { tracking: input.tracking, agency: null }
     const done = await marked(() =>
-      state.state === "en_camino"
+      state.state === "on_the_way"
         ? setShipping(appDb, person, storeId, orderId, shipping, run)
         : markShipped(appDb, person, storeId, orderId, shipping, run),
     )
@@ -649,10 +649,10 @@ export async function courierPickedUp(
   const uploaded: string[] = []
   try {
     const done = await marked(() =>
-      courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "recogido" })(
+      courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "picked_up" })(
         async (tx) => {
           const kase = await caseOfExchangeIn(tx, orderId)
-          if (!kase || kase.way !== "recojo")
+          if (!kase || kase.way !== "pickup")
             throw new StoreError(409, "NOT_PICKUP", "Este pedido no tiene nada que recoger")
           await addCasePhotoIn(
             tx,
@@ -660,7 +660,7 @@ export async function courierPickedUp(
             storeId,
             person.userId,
             kase.id,
-            "recojo",
+            "pickup",
             { bytes: photo.photo, type: photo.type },
             uploaded,
           )
@@ -729,7 +729,7 @@ export async function courierMissed(
             ? { said: input.note }
             : {}),
       },
-      courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "no_entregado" }),
+      courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "not_delivered" }),
     ),
   )
 }
@@ -755,7 +755,7 @@ export async function leaveStore(appDb: Db, ownerDb: Db, person: Person, storeId
     const [carrying] = await tx
       .select({ id: saleOrder.id })
       .from(saleOrder)
-      .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.state, "en_camino")))
+      .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.state, "on_the_way")))
       .limit(1)
     if (carrying)
       throw new StoreError(
@@ -771,7 +771,7 @@ export async function leaveStore(appDb: Db, ownerDb: Db, person: Person, storeId
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "repartidor.dejo",
+      action: "courier.left",
       subject: person.name,
       detail: { pedidosSinRepartidor: count },
     })
@@ -925,7 +925,7 @@ export async function storeCourierPhoto(
   courierId: string,
 ): Promise<Uint8Array> {
   uuidOr404(courierId)
-  const photo = await inStore(appDb, person, storeId, "equipo.ver", async (tx) => {
+  const photo = await inStore(appDb, person, storeId, "team.view", async (tx) => {
     const [row] = await tx
       .select({ userId: storeCourier.userId })
       .from(storeCourier)
@@ -945,16 +945,16 @@ function doorKindOf(method: {
   typeCode: string
   collection: string
 }): DoorKind | null {
-  if (method.kind === "efectivo" || method.kind === "pos") return method.kind
+  if (method.kind === "cash" || method.kind === "pos") return method.kind
   if (method.kind === "yape" || method.kind === "plin") return method.kind
-  if (method.collection === "al_recibir" && method.typeCode === "10") return "efectivo"
-  if (method.collection === "al_recibir" && method.typeCode === "48") return "pos"
-  if (method.collection === "comprobante" && method.typeCode === "68") return "yape"
+  if (method.collection === "on_delivery" && method.typeCode === "10") return "cash"
+  if (method.collection === "on_delivery" && method.typeCode === "48") return "pos"
+  if (method.collection === "proof" && method.typeCode === "68") return "yape"
   return null
 }
 
 /** Los pedidos que lleva o ya llevó; lo que todavía espera su pago (o se anuló) no sale. */
-const SHOWN: readonly string[] = ["por_salir", "en_camino", "entregado"]
+const SHOWN: readonly string[] = ["to_ship", "on_the_way", "delivered"]
 
 /**
  * «Hoy» de una tienda: lo que le asignaron para hoy (y lo que sigue en la calle de antes), en el
@@ -1030,7 +1030,7 @@ export async function courierDayIn(
             .where(
               and(
                 inArray(orderEvent.orderId, todayIds),
-                inArray(orderEvent.action, ["salio", "entregado"]),
+                inArray(orderEvent.action, ["shipped", "delivered"]),
                 gte(orderEvent.createdAt, startOfDay(timeZone, today)),
               ),
             )
@@ -1098,7 +1098,7 @@ export async function courierDayIn(
             })
             .from(orderEvent)
             .where(
-              and(inArray(orderEvent.orderId, todayIds), eq(orderEvent.action, "no_entregado")),
+              and(inArray(orderEvent.orderId, todayIds), eq(orderEvent.action, "not_delivered")),
             )
             .orderBy(asc(orderEvent.seq))
         : [],
@@ -1110,7 +1110,7 @@ export async function courierDayIn(
   /** Un recojo: lo que recoge, con su foto y su talla; solo si lo recoge él (no lo trae la clienta). */
   const pickupOf = (orderId: string): CourierPickup | null => {
     const kase = caseOf.get(orderId)
-    if (!kase || kase.way !== "recojo") return null
+    if (!kase || kase.way !== "pickup") return null
     const back: CourierLine[] = backLines
       .filter((line) => line.orderId === orderId)
       .map((line) => ({
@@ -1119,7 +1119,7 @@ export async function courierDayIn(
         quantity: line.quantity,
         photoId: photos.get(line.productId) ?? null,
       }))
-    return { kind: kase.kind, said: kase.said, back, done: kase.state !== "aprobado" }
+    return { kind: kase.kind, said: kase.said, back, done: kase.state !== "approved" }
   }
   const missedOf = (orderId: string): CourierMissed | null => {
     const last = missedEvents.findLast((e) => e.orderId === orderId)
@@ -1127,7 +1127,7 @@ export async function courierDayIn(
       ? { reason: String(last.detail.motivo ?? ""), back: last.detail.vuelve === true }
       : null
   }
-  const shipped = events.filter((e) => e.action === "salio" && e.actor === person.userId)
+  const shipped = events.filter((e) => e.action === "shipped" && e.actor === person.userId)
   const shown = ofToday
     // Lo que puede llevar o ya llevó: lo que todavía espera su pago no sale.
     .filter((row) => SHOWN.includes(row.state))
@@ -1135,7 +1135,7 @@ export async function courierDayIn(
   // tienda, como en Despachos); por agencia no hay «No se entregó».
   const trips = new Map<string, { cents: number; note: string }>()
   for (const row of shown)
-    if (row.type !== "ParcelService" && (row.state === "por_salir" || row.state === "en_camino"))
+    if (row.type !== "ParcelService" && (row.state === "to_ship" || row.state === "on_the_way"))
       trips.set(
         row.id,
         await missedTripNoteIn(tx, {
@@ -1158,14 +1158,14 @@ export async function courierDayIn(
     // El link del pedido, solo con la pasarela conectada y cobrando de verdad (como el pedido).
     const linkOk =
       link?.usable &&
-      link.mode === "real" &&
+      link.mode === "live" &&
       row.linkUrl &&
       (!row.linkExpiresAt || row.linkExpiresAt > now) &&
       (row.linkCents === null || row.linkCents === due)
     const done = events.findLast(
       (e) =>
         e.orderId === row.id &&
-        (e.action === "entregado" || (e.action === "salio" && row.type === "ParcelService")),
+        (e.action === "delivered" || (e.action === "shipped" && row.type === "ParcelService")),
     )
     return {
       id: row.id,
@@ -1188,7 +1188,7 @@ export async function courierDayIn(
               "$1 a $2",
             ),
       step: row.step,
-      atDoor: row.collection === "al_recibir" && !byAgency,
+      atDoor: row.collection === "on_delivery" && !byAgency,
       totalCents: row.totalCents,
       doorCents: door,
       paysWithCents: change?.paysWithCents ?? null,
@@ -1199,8 +1199,8 @@ export async function courierDayIn(
       waitingStore: payments.some(
         (p) =>
           p.orderId === row.id &&
-          p.kind === "comprobante" &&
-          p.status === "por_confirmar" &&
+          p.kind === "proof" &&
+          p.status === "to_confirm" &&
           p.createdBy === person.userId,
       ),
       link: linkOk ? row.linkUrl : null,
@@ -1228,7 +1228,7 @@ export async function courierDayIn(
     shippedAt: shipped.at(-1)?.at.toISOString() ?? null,
     orders,
     sencilloCents: orders
-      .filter((o) => o.trip === "reparto" && o.step === "por_salir")
+      .filter((o) => o.trip === "reparto" && o.step === "to_ship")
       .reduce((total, o) => total + (o.changeCents ?? 0), 0),
     tomorrow: rows.filter((row) => row.day === tomorrow && SHOWN.includes(row.state)).length,
   }
@@ -1287,10 +1287,10 @@ export async function courierCashIn(
       coalesce(sum(p.amount_cents) filter (where p.method_type = '48'), 0) as pos,
       coalesce(sum(p.amount_cents) filter (where p.method_type = '68'), 0) as wallet
     from order_payment p
-    where p.store_id = ${storeId} and p.status = 'confirmado'
+    where p.store_id = ${storeId} and p.status = 'confirmed'
       and p.reviewed_at >= ${from} and p.reviewed_at < ${to}
       and (p.courier_id = ${courierStore.courierId}::uuid
-        or (p.kind = 'comprobante' and p.created_by = ${person.userId}))`)
+        or (p.kind = 'proof' and p.created_by = ${person.userId}))`)
   const sum = (rows: { amount_cents: number }[]) =>
     rows.reduce((total, row) => total + row.amount_cents, 0)
   const ofToday = cashRows.filter((row) => row.today)

@@ -77,10 +77,10 @@ export const slotKey = (slot: SlotRange | null) => (slot ? `${slot.start}-${slot
 export function loadSql(day: SQL, today: string): SQL {
   // Hoy, lo atrasado (y lo que sale sin día) también: como lo muestra Despachos (`onBoardAt`). Lo
   // que no quiso o no pagó y vuelve a la tienda ya no sale con nadie (`backSql`).
-  return sql`(o.state in ('por_pagar', 'por_confirmar', 'por_salir', 'en_camino') and (
+  return sql`(o.state in ('to_pay', 'to_confirm', 'to_ship', 'on_the_way') and (
     o.deliver_on = ${day}
     or (${day} = ${today}::date and (o.deliver_on < ${today}::date
-      or (o.deliver_on is null and o.state in ('por_salir', 'en_camino')))))
+      or (o.deliver_on is null and o.state in ('to_ship', 'on_the_way')))))
     and ${backSql("o")} is null)`
 }
 

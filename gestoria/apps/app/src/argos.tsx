@@ -85,29 +85,29 @@ import { StoreHeader, useStoreContext } from "./stores"
  * Argos (lienzo «Clientas bien perfiladas y Argos que hace el marketing solo»; ADR 0240): lo que
  * le encargó a Sofi y cómo terminó, lo que hará hoy (con lo que espera el sí arriba), cómo le fue a
  * cada campaña y las pocas reglas que pone la tienda. Argos decide con cuentas fijas; Sofi escribe,
- * conversa y vende. Todo sale de `GET /api/stores/:id/argos` (`reportes.ver`): aquí no se cuenta
+ * conversa y vende. Todo sale de `GET /api/stores/:id/argos` (`reports.view`): aquí no se cuenta
  * nada de nuevo. Lo que se decide (el modo de cada campaña, el sí, quitar a una clienta, pasar el
- * presupuesto, las reglas) es de `argos.decidir`; quien no lo tiene lo ve sin poder cambiarlo. Sin
+ * presupuesto, las reglas) es de `argos.decide`; quien no lo tiene lo ve sin poder cambiarlo. Sin
  * WhatsApp conectado, lo escrito queda «en cola»: nada dice «enviado».
  */
 
 const ICONS: Record<ArgosAction, LucideIcon> = {
-  carrito: ShoppingCart,
-  combina: PackagePlus,
-  recompra: RefreshCw,
-  cumpleanos: CalendarHeart,
+  cart: ShoppingCart,
+  pairs_with: PackagePlus,
+  repurchase: RefreshCw,
+  birthday: CalendarHeart,
   vip: Crown,
-  recuperar: HeartHandshake,
-  despertar: Sunrise,
-  nuevo: Sparkles,
-  liquidacion: Tag,
+  win_back: HeartHandshake,
+  wake_up: Sunrise,
+  new: Sparkles,
+  clearance: Tag,
 }
 
 /** Lo que dice el aviso al cambiar el modo de una campaña. */
 const MODE_DONE: Record<ArgosMode, string> = {
-  solo: "sale solo",
-  permiso: "te pide permiso antes de salir",
-  pausa: "queda en pausa",
+  auto: "sale solo",
+  permission: "te pide permiso antes de salir",
+  paused: "queda en pausa",
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
@@ -122,7 +122,7 @@ function whenText(iso: string, timeZone: string, today: string): string {
 /** La pantalla de Argos, solo para quien ve Reportes. */
 export function ArgosPage() {
   const { store } = useStoreContext()
-  if (!store.permissions.includes("reportes.ver")) return <NotYours />
+  if (!store.permissions.includes("reports.view")) return <NotYours />
   return <Argos />
 }
 
@@ -130,7 +130,7 @@ export function ArgosPage() {
 function NotYours() {
   const { store } = useStoreContext()
   const navigate = useNavigate()
-  const attends = store.permissions.includes("ventas.atender")
+  const attends = store.permissions.includes("sales.handle")
   return (
     <>
       <StoreHeader title="Argos" />
@@ -410,7 +410,7 @@ function DidTab({ view, onTab }: { view: ArgosView; onTab: (tab: ArgosTab) => vo
                       </span>
                     ) : null}
                     <Badge variant={result.variant} className="ml-auto">
-                      {item.result === "compro" && item.sale
+                      {item.result === "bought" && item.sale
                         ? `Compró ${money(item.sale.totalCents, cur)}`
                         : result.label}
                     </Badge>
@@ -459,8 +459,14 @@ function useBriefDecision() {
   const { store } = useStoreContext()
   const refresh = useArgosRefresh()
   return useMutation({
-    mutationFn: ({ briefId, what }: { briefId: string; what: "si" | "quitar"; text: string }) =>
-      api(`/api/stores/${store.id}/argos/briefs/${briefId}/${what}`, { method: "POST" }),
+    mutationFn: ({
+      briefId,
+      what,
+    }: {
+      briefId: string
+      what: "approve" | "remove"
+      text: string
+    }) => api(`/api/stores/${store.id}/argos/briefs/${briefId}/${what}`, { method: "POST" }),
     onSuccess: async (_, { text }) => {
       await refresh()
       toast.success(text)
@@ -566,7 +572,7 @@ function WaitingCard({ view, onPass }: { view: ArgosView; onPass: () => void }) 
   const cur = view.currency
   const canPass =
     view.canDecide &&
-    view.waiting.some((w) => w.state === "espera_presupuesto" && w.costMicros !== null)
+    view.waiting.some((w) => w.state === "waiting_budget" && w.costMicros !== null)
   return (
     <Card
       title={`${plural(view.waiting.length, "encargo espera", "encargos esperan")} tu sí`}
@@ -590,7 +596,7 @@ function WaitingCard({ view, onPass }: { view: ArgosView; onPass: () => void }) 
                 <CustomerLink id={w.customerId} name={w.customerName} />
                 <span className="text-sm text-muted-foreground">· «{w.title}»</span>
                 <Badge variant="warning" className="ml-auto">
-                  {w.state === "espera_permiso"
+                  {w.state === "waiting_permission"
                     ? "Espera tu permiso"
                     : w.costMicros === null
                       ? "Sin tarifa de Meta"
@@ -608,12 +614,12 @@ function WaitingCard({ view, onPass }: { view: ArgosView; onPass: () => void }) 
                 <span className="flex flex-wrap gap-2">
                   <SubmitButton
                     size="sm"
-                    pending={busy && decide.variables?.what === "si"}
+                    pending={busy && decide.variables?.what === "approve"}
                     disabled={decide.isPending}
                     onClick={() =>
                       decide.mutate({
                         briefId: w.briefId,
-                        what: "si",
+                        what: "approve",
                         text: `Listo: Sofi le escribe a ${firstName(w.customerName)} en la próxima vuelta, dentro del horario.`,
                       })
                     }
@@ -623,12 +629,12 @@ function WaitingCard({ view, onPass }: { view: ArgosView; onPass: () => void }) 
                   <SubmitButton
                     size="sm"
                     variant="outline"
-                    pending={busy && decide.variables?.what === "quitar"}
+                    pending={busy && decide.variables?.what === "remove"}
                     disabled={decide.isPending}
                     onClick={() =>
                       decide.mutate({
                         briefId: w.briefId,
-                        what: "quitar",
+                        what: "remove",
                         text: `Quitaste a ${firstName(w.customerName)} de «${w.title}»: no vuelve por lo mismo.`,
                       })
                     }
@@ -672,10 +678,10 @@ function PlanCard({
   const cur = view.currency
   const change = useModeChange()
   const first = c.recipients[0]
-  const budget = c.recipients.filter((r) => r.state === "espera_presupuesto").length
-  const permission = c.recipients.filter((r) => r.state === "espera_permiso").length
+  const budget = c.recipients.filter((r) => r.state === "waiting_budget").length
+  const permission = c.recipients.filter((r) => r.state === "waiting_permission").length
   const state = MODE_STATE[c.mode]
-  const paused = c.mode === "pausa"
+  const paused = c.mode === "paused"
   const titleId = `campana-${c.action}`
   return (
     <article
@@ -850,9 +856,9 @@ function RecipientItem({
 }) {
   const cur = view.currency
   const state = PLAN_STATE_LABELS[r.state]
-  const later = r.state === "sale" && r.writeOn > view.today
+  const later = r.state === "send" && r.writeOn > view.today
   const busy = decide.isPending && decide.variables?.briefId === r.briefId
-  const waits = r.state === "espera_permiso" || r.state === "espera_presupuesto"
+  const waits = r.state === "waiting_permission" || r.state === "waiting_budget"
   return (
     <li className="flex flex-col gap-3 border-t py-4 first:border-t-0 first:pt-0">
       <span className="flex flex-wrap items-center gap-2">
@@ -906,12 +912,12 @@ function RecipientItem({
           {waits ? (
             <SubmitButton
               size="sm"
-              pending={busy && decide.variables?.what === "si"}
+              pending={busy && decide.variables?.what === "approve"}
               disabled={decide.isPending}
               onClick={() =>
                 decide.mutate({
                   briefId: r.briefId ?? "",
-                  what: "si",
+                  what: "approve",
                   text: `Listo: Sofi le escribe a ${firstName(r.customerName)} en la próxima vuelta, dentro del horario.`,
                 })
               }
@@ -922,12 +928,12 @@ function RecipientItem({
           <SubmitButton
             size="sm"
             variant="outline"
-            pending={busy && decide.variables?.what === "quitar"}
+            pending={busy && decide.variables?.what === "remove"}
             disabled={decide.isPending}
             onClick={() =>
               decide.mutate({
                 briefId: r.briefId ?? "",
-                what: "quitar",
+                what: "remove",
                 text: `Quitaste a ${firstName(r.customerName)} de «${c.title}»: no vuelve por lo mismo.`,
               })
             }
@@ -935,7 +941,7 @@ function RecipientItem({
             Quitar
           </SubmitButton>
         </span>
-      ) : view.canDecide && r.state !== "pausa" ? (
+      ) : view.canDecide && r.state !== "paused" ? (
         <p className="text-xs text-muted-foreground">
           Argos guarda este encargo en su próxima vuelta; desde ahí puedes quitarla.
         </p>
@@ -1033,7 +1039,7 @@ function CampaignsTab({ view }: { view: ArgosView }) {
   const columns = useMemo<ColumnDef<ArgosCampaignStats>[]>(
     () => [
       {
-        id: "campana",
+        id: "campaign",
         header: "Campaña",
         meta: { view: { role: "title" } },
         cell: ({ row }) => (
@@ -1051,7 +1057,7 @@ function CampaignsTab({ view }: { view: ArgosView }) {
         ),
       },
       {
-        id: "recibieron",
+        id: "received",
         header: "Recibieron",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => {
@@ -1069,19 +1075,19 @@ function CampaignsTab({ view }: { view: ArgosView }) {
         },
       },
       {
-        id: "respondieron",
+        id: "replied",
         header: "Respondieron",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => <span className="tabular-nums">{row.original.figures.responded}</span>,
       },
       {
-        id: "conversaron",
+        id: "conversed",
         header: "Conversaron con Sofi",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => <span className="tabular-nums">{row.original.figures.conversed}</span>,
       },
       {
-        id: "compraron",
+        id: "bought",
         header: "Compraron",
         meta: { view: { primary: true } },
         cell: ({ row }) => (
@@ -1091,7 +1097,7 @@ function CampaignsTab({ view }: { view: ArgosView }) {
         ),
       },
       {
-        id: "vendido",
+        id: "sold",
         header: "Vendió",
         meta: { view: { primary: true } },
         cell: ({ row }) => (
@@ -1124,7 +1130,7 @@ function CampaignsTab({ view }: { view: ArgosView }) {
         ),
       },
       {
-        id: "retorno",
+        id: "return",
         header: "Retorno",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => (
@@ -1134,7 +1140,7 @@ function CampaignsTab({ view }: { view: ArgosView }) {
         ),
       },
       {
-        id: "bajas",
+        id: "unsubscribes",
         header: "Bajas",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => (
@@ -1276,7 +1282,7 @@ function CampaignDrawer({
                         </span>
                       ) : null}
                       <Badge variant={result.variant} className="ml-auto">
-                        {d.result === "compro" && d.soldCents > 0
+                        {d.result === "bought" && d.soldCents > 0
                           ? `Compró ${money(d.soldCents, cur)}`
                           : result.label}
                       </Badge>
@@ -1396,7 +1402,7 @@ function RulesTab({ view }: { view: ArgosView }) {
           >
             <ul className="flex flex-col">
               {ARGOS_ACTIONS.map((action) => {
-                const state = MODE_STATE[r.modes[action] ?? "solo"]
+                const state = MODE_STATE[r.modes[action] ?? "auto"]
                 const count = countOf.get(action) ?? 0
                 return (
                   <li

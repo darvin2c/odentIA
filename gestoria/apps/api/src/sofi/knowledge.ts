@@ -11,7 +11,7 @@ import { inStore, StoreError } from "../stores.js"
  * decisiones 7 y 8; ADR 0234).
  *
  * - «Lo que sabe» son preguntas y respuestas que escribe la tienda (`store_agent_answer`). Sofi ve
- *   la lista de preguntas y lee la respuesta que necesita con `leer_lo_que_sabe`: llegan como datos
+ *   la lista de preguntas y lee la respuesta que necesita con `read_knowledge`: llegan como datos
  *   de una herramienta, nunca como instrucciones, y «Por qué» dice cuál leyó.
  * - «Lo que aprendió» son las preguntas que Sofi no supo responder en una conversación de verdad
  *   (`agent_gap`), anotadas al pasar el chat a una persona. Solo propone: la tienda la responde
@@ -51,7 +51,7 @@ const notFound = () => new StoreError(404, "NOT_FOUND", "Esa pregunta ya no est�
  * productos sin descripción (de su ficha en Catálogo).
  */
 export async function knowledgeView(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [answers, gaps, bare, fits, fitNotes] = await Promise.all([
       tx
         .select({
@@ -120,7 +120,7 @@ export async function addAnswer(
   storeId: string,
   input: z.infer<typeof answerInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await roomForAnswer(tx, storeId)
     const [row] = await tx
       .insert(storeAgentAnswer)
@@ -138,7 +138,7 @@ export async function changeAnswer(
   input: z.infer<typeof answerInput>,
 ) {
   if (!idInput.safeParse(answerId).success) throw notFound()
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .update(storeAgentAnswer)
       .set({ ...input, updatedBy: person.userId, updatedAt: new Date() })
@@ -151,7 +151,7 @@ export async function changeAnswer(
 
 export async function removeAnswer(appDb: Db, person: Person, storeId: string, answerId: string) {
   if (!idInput.safeParse(answerId).success) throw notFound()
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .delete(storeAgentAnswer)
       .where(and(eq(storeAgentAnswer.id, answerId), eq(storeAgentAnswer.storeId, storeId)))
@@ -169,7 +169,7 @@ async function closeGaps(
   person: Person,
   storeId: string,
   key: string,
-  outcome: "respondida" | "quitada",
+  outcome: "answered" | "removed",
   answerId: string | null,
 ) {
   const closed = await tx
@@ -192,7 +192,7 @@ export async function answerGap(
   storeId: string,
   input: z.infer<typeof gapAnswerInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await roomForAnswer(tx, storeId)
     const [row] = await tx
       .insert(storeAgentAnswer)
@@ -204,7 +204,7 @@ export async function answerGap(
         updatedBy: person.userId,
       })
       .returning({ id: storeAgentAnswer.id })
-    const closed = await closeGaps(tx, person, storeId, input.key, "respondida", row!.id)
+    const closed = await closeGaps(tx, person, storeId, input.key, "answered", row!.id)
     if (closed === 0)
       throw new StoreError(409, "GAP_CLOSED", "Esa pregunta ya se respondió o se quitó")
     return { id: row!.id }
@@ -218,8 +218,8 @@ export async function dismissGap(
   storeId: string,
   input: z.infer<typeof gapDismissInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    const closed = await closeGaps(tx, person, storeId, input.key, "quitada", null)
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
+    const closed = await closeGaps(tx, person, storeId, input.key, "removed", null)
     if (closed === 0)
       throw new StoreError(409, "GAP_CLOSED", "Esa pregunta ya se respondió o se quitó")
   })
@@ -270,7 +270,7 @@ export async function noteGapIn(
     .from(conversation)
     .where(and(eq(conversation.id, conversationId), eq(conversation.storeId, storeId)))
   // La de «Probar a Sofi» no enseña nada: es la tienda probando.
-  if (!conv || conv.channel === "prueba") return false
+  if (!conv || conv.channel === "test") return false
   await tx.insert(agentGap).values({
     storeId,
     conversationId,

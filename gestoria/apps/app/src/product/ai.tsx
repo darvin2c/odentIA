@@ -153,7 +153,7 @@ export function IaBar() {
   const questions = ia.proposals.length - usable.length
   return (
     <>
-      {ia.look?.state === "fallo" && ia.look.failure ? (
+      {ia.look?.state === "failed" && ia.look.failure ? (
         <PageNotice tone="aviso" label="La IA no pudo mirar">
           {ia.look.failure} Puedes seguir a mano.
         </PageNotice>

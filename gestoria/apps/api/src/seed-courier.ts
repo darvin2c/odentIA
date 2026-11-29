@@ -152,13 +152,13 @@ async function seedKevinsDay(tx: Db, storeId: string, kevinId: string) {
   const byName = (name: string) => mine.find((row) => row.name === name)
   // Sofía va por Olva Courier: Kevin la deja de camino.
   const sofia = byName("Sofía Medina")
-  if (sofia && sofia.state === "por_salir")
+  if (sofia && sofia.state === "to_ship")
     await assignCourier(tx, lucia, storeId, sofia.id, { courier: { courierId: kevinId } })
   // Rocío y Ana ya salieron con él (lo marcó en su app); Luis está empacado, por salir. Jorge volvió
   // sin entregar y la tienda lo empaca otra vez (Inicio): Kevin lo ve «empacándose».
   for (const name of ["Rocío Vega", "Ana Torres", "Luis Paredes"]) {
     const order = byName(name)
-    if (!order || order.state !== "por_salir") continue
+    if (!order || order.state !== "to_ship") continue
     if (!order.packedAt) await packOrder(tx, lucia, storeId, order.id)
     if (name === "Rocío Vega" || name === "Ana Torres")
       await markShipped(
@@ -170,7 +170,7 @@ async function seedKevinsDay(tx: Db, storeId: string, kevinId: string) {
         courierRun(tx, DEMO_KEVIN, storeId, {
           key: randomUUID(),
           orderId: order.id,
-          kind: "salio",
+          kind: "shipped",
         }),
       )
   }
@@ -223,7 +223,7 @@ async function seedHojaViva(tx: Db) {
     .values({
       storeId: DEMO_HOJA_ID,
       number: 94,
-      state: "por_salir",
+      state: "to_ship",
       channel: "whatsapp",
       customerName: "María Fernández",
       customerPhone: "+51 944 120 330",
@@ -234,7 +234,7 @@ async function seedHojaViva(tx: Db) {
       deliveryListCents: 1000,
       deliveryCents: 1000,
       paymentName: "Yape",
-      paymentCollection: "comprobante",
+      paymentCollection: "proof",
       itemsAutoCents: 6500,
       subtotalCents: 6500,
       totalCents: 7500,
@@ -265,8 +265,8 @@ async function seedHojaViva(tx: Db) {
   await tx.insert(orderPayment).values({
     storeId: DEMO_HOJA_ID,
     orderId: order!.id,
-    kind: "comprobante",
-    status: "confirmado",
+    kind: "proof",
+    status: "confirmed",
     amountCents: 7500,
     methodName: "Yape",
     methodType: "68",
@@ -309,7 +309,7 @@ export async function seedDemoCourierStreet(tx: Db, storeId: string): Promise<vo
     .values({
       storeId,
       number: await nextNumber(tx, storeId),
-      state: "por_salir",
+      state: "to_ship",
       channel: "whatsapp",
       customerName: "Valeria Núñez",
       customerPhone: "+51 977 204 118",
@@ -320,7 +320,7 @@ export async function seedDemoCourierStreet(tx: Db, storeId: string): Promise<vo
       deliveryListCents: 1000,
       deliveryCents: 1000,
       paymentName: "Efectivo",
-      paymentCollection: "al_recibir",
+      paymentCollection: "on_delivery",
       itemsAutoCents: 12900,
       subtotalCents: 12900,
       totalCents: 13900,
@@ -375,7 +375,7 @@ export async function seedDemoCourierStreet(tx: Db, storeId: string): Promise<vo
     courierRun(tx, DEMO_KEVIN, storeId, {
       key: randomUUID(),
       orderId: order!.id,
-      kind: "no_entregado",
+      kind: "not_delivered",
     }),
   )
 }
@@ -398,7 +398,7 @@ export async function seedDemoCourierCash(tx: Db, storeId: string): Promise<void
   const [cash] = await tx
     .select({ id: storePaymentMethod.id })
     .from(storePaymentMethod)
-    .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.kind, "efectivo")))
+    .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.kind, "cash")))
     .limit(1)
   const [item] = await tx
     .select({
@@ -416,7 +416,7 @@ export async function seedDemoCourierCash(tx: Db, storeId: string): Promise<void
   await tx.insert(stockMovement).values({
     storeId,
     variantId: item.variantId,
-    kind: "entrada",
+    kind: "entry",
     quantity: 2,
     reason: "Llegó mercadería",
     actorUserId: rosa.userId,
@@ -440,7 +440,7 @@ export async function seedDemoCourierCash(tx: Db, storeId: string): Promise<void
       .values({
         storeId,
         number: await nextNumber(tx, storeId),
-        state: "por_salir",
+        state: "to_ship",
         channel: "whatsapp",
         customerName: name,
         customerPhone: phone,
@@ -452,7 +452,7 @@ export async function seedDemoCourierCash(tx: Db, storeId: string): Promise<void
         deliveryCents: 1000,
         paymentName: "Efectivo",
         paymentMethodId: cash.id,
-        paymentCollection: "al_recibir",
+        paymentCollection: "on_delivery",
         paysWithCents: paysWith,
         itemsAutoCents: itemsCents,
         subtotalCents: itemsCents,
@@ -481,7 +481,7 @@ export async function seedDemoCourierCash(tx: Db, storeId: string): Promise<void
       floorUnitCents: itemsCents,
       unitCents: itemsCents,
     })
-    const run = (kind: "salio" | "entregado") =>
+    const run = (kind: "shipped" | "delivered") =>
       courierRun(tx, DEMO_KEVIN, storeId, { key: randomUUID(), orderId: order!.id, kind })
     await markShipped(
       tx,
@@ -489,7 +489,7 @@ export async function seedDemoCourierCash(tx: Db, storeId: string): Promise<void
       storeId,
       order!.id,
       { tracking: null, agency: null },
-      run("salio"),
+      run("shipped"),
     )
     await markDelivered(
       tx,
@@ -503,7 +503,7 @@ export async function seedDemoCourierCash(tx: Db, storeId: string): Promise<void
       },
       null,
       null,
-      run("entregado"),
+      run("delivered"),
     )
     made[name] = { id: order!.id, totalCents }
   }

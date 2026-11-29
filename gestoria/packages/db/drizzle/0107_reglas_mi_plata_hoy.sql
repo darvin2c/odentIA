@@ -26,7 +26,7 @@ CREATE POLICY order_payment_courier_read ON order_payment AS RESTRICTIVE FOR SEL
     app_courier_id() IS NULL
     OR courier_sees_order(order_id)
     OR (
-      kind = 'al_recibir' AND method_type = '10' AND courier_id = app_courier_id()
+      kind = 'on_delivery' AND method_type = '10' AND courier_id = app_courier_id()
       AND courier_real_order(order_id)
     )
   );--> statement-breakpoint

@@ -42,7 +42,7 @@ const delivery = (over: Partial<Delivery> = {}): Delivery => ({
   id: over.number ?? "0150",
   day: TODAY,
   number: "0150",
-  state: "por_salir",
+  state: "to_ship",
   step: "preparando",
   customerName: "Valeria Soto",
   deliveryType: "DeliveryModeOwnFleet",
@@ -54,7 +54,7 @@ const delivery = (over: Partial<Delivery> = {}): Delivery => ({
   agency: null,
   tracking: null,
   totalCents: 15200,
-  paymentCollection: "comprobante",
+  paymentCollection: "proof",
   balance: paid,
   charge: "pagado",
   doorCents: 0,
@@ -141,7 +141,7 @@ describe("la tarjeta", () => {
     expect(chargeLabel(delivery({ step: "pagado" }), money)).toBeNull()
     expect(
       chargeLabel(
-        delivery({ balance: due(22900), charge: "al_recibir", paymentCollection: "al_recibir" }),
+        delivery({ balance: due(22900), charge: "on_delivery", paymentCollection: "on_delivery" }),
         money,
       ),
     ).toEqual({ text: "Al recibir S/ 229", tone: "due" })
@@ -171,18 +171,18 @@ describe("la tarjeta", () => {
   })
 
   it("lo que sigue solo dice quién lo hace y cuándo", () => {
-    expect(followLine(delivery({ step: "entregado" }))).toBe("Entregado por Kevin.")
+    expect(followLine(delivery({ step: "delivered" }))).toBe("Entregado por Kevin.")
     expect(
       followLine(
         delivery({
-          step: "por_salir",
+          step: "to_ship",
           next: {
             actor: "repartidor",
             name: "Kevin",
             when: "Al salir",
             at: null,
             text: "Marca «Salió» y queda el aviso para Valeria.",
-            step: "en_camino",
+            step: "on_the_way",
           },
         }),
       ),
@@ -206,14 +206,14 @@ describe("la tarjeta", () => {
     expect(
       followLine(
         delivery({
-          step: "por_pagar",
+          step: "to_pay",
           next: {
             actor: "clienta",
             name: "Valeria",
             when: "Cuando pague",
             at: null,
             text: "Valeria paga y manda su captura.",
-            step: "por_confirmar",
+            step: "to_confirm",
           },
         }),
       ),
@@ -253,7 +253,7 @@ describe("«Avisar»", () => {
     const mariela = delivery({
       customerName: "Mariela Ríos",
       number: "0156",
-      state: "en_camino",
+      state: "on_the_way",
       deliveryType: "ParcelService",
       agency: "Shalom",
       tracking: "77812",
@@ -279,7 +279,7 @@ describe("el pago contra entrega y los recojos", () => {
     expect(boardCharge(delivery({ step: "en_tienda", tripCents: 0 }), money)).toBeNull()
     const kiara = delivery({
       step: "por_recoger",
-      pickup: { kind: "devolucion", back: "Zapatilla de lona negra 39", reason: "Me quedó grande" },
+      pickup: { kind: "return", back: "Zapatilla de lona negra 39", reason: "Me quedó grande" },
     })
     expect(boardCharge(kiara, money)).toEqual({ text: "Sin cobro", tone: "ok" })
     expect(pickupLine(kiara)).toBe("Devolución · Zapatilla de lona negra 39")
@@ -292,7 +292,7 @@ describe("el pago contra entrega y los recojos", () => {
     expect(
       pickupLine(
         delivery({
-          step: "entregado",
+          step: "delivered",
           pickup: { kind: "cambio", back: "Sandalia dorado 37", reason: null },
         }),
       ),

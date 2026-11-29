@@ -51,7 +51,7 @@ import { eventLine, useHistory } from "./sidebar"
  * entrada o su ajuste; quién cambió qué; buscar en la ficha («/») y los atajos («?»).
  */
 
-type MovementKind = "entrada" | "ajuste"
+type MovementKind = "entry" | "adjustment"
 
 /** El kardex: cada movimiento de una variante y, para quien cambia la ficha, una entrada o un ajuste. */
 export function KardexDrawer({ onClose }: { onClose: () => void }) {
@@ -74,13 +74,13 @@ export function KardexDrawer({ onClose }: { onClose: () => void }) {
     mutationFn: (body: Record<string, unknown>) =>
       api(`/api/stores/${store.id}/variants/${variantId}/movements`, { method: "POST", body }),
   })
-  const [kind, setKind] = useState<MovementKind>("entrada")
+  const [kind, setKind] = useState<MovementKind>("entry")
   const form = useAppForm({
-    defaultValues: { kind: "entrada" as MovementKind, quantity: "", cost: "", reason: "" },
+    defaultValues: { kind: "entry" as MovementKind, quantity: "", cost: "", reason: "" },
     validators: {
       onSubmit: z
         .object({
-          kind: z.enum(["entrada", "ajuste"]),
+          kind: z.enum(["entry", "adjustment"]),
           quantity: z.string(),
           cost: z.string(),
           reason: z.string(),
@@ -89,7 +89,7 @@ export function KardexDrawer({ onClose }: { onClose: () => void }) {
           const n = Number(value.quantity)
           const issue = (path: string, message: string) =>
             ctx.addIssue({ code: "custom", path: [path], message })
-          if (value.kind === "entrada") {
+          if (value.kind === "entry") {
             if (!Number.isInteger(n) || n < 1) issue("quantity", "Escribe cuántas entran")
             if (value.cost.trim() && readMoney(value.cost, store.currency) === null)
               issue("cost", "Escribe el costo, como 68 o 68.50, o déjalo vacío")
@@ -104,7 +104,7 @@ export function KardexDrawer({ onClose }: { onClose: () => void }) {
     onSubmit: async ({ value, formApi }) => {
       const n = Number(value.quantity)
       await move.mutateAsync(
-        value.kind === "entrada"
+        value.kind === "entry"
           ? {
               kind: value.kind,
               quantity: n,
@@ -118,7 +118,7 @@ export function KardexDrawer({ onClose }: { onClose: () => void }) {
         queryClient.invalidateQueries({ queryKey: PRODUCT_KEY(store.id, sheet.id) }),
         queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id), refetchType: "none" }),
       ])
-      toast.success(value.kind === "entrada" ? "Entrada anotada" : "Ajuste anotado")
+      toast.success(value.kind === "entry" ? "Entrada anotada" : "Ajuste anotado")
       formApi.reset({ kind: value.kind, quantity: "", cost: "", reason: "" })
     },
   })
@@ -145,7 +145,7 @@ export function KardexDrawer({ onClose }: { onClose: () => void }) {
           onClose={onClose}
           cancelLabel="Cerrar"
           hideSubmit={!edit}
-          submitLabel={kind === "entrada" ? "Anotar la entrada" : "Anotar el ajuste"}
+          submitLabel={kind === "entry" ? "Anotar la entrada" : "Anotar el ajuste"}
         >
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-1.5">
@@ -193,8 +193,8 @@ export function KardexDrawer({ onClose }: { onClose: () => void }) {
                           aria-label="Entrada o ajuste"
                           value={field.state.value}
                           options={[
-                            { value: "entrada", label: "Entrada" },
-                            { value: "ajuste", label: "Ajuste" },
+                            { value: "entry", label: "Entrada" },
+                            { value: "adjustment", label: "Ajuste" },
                           ]}
                           onChange={field.handleChange}
                           invalid={control.invalid}
@@ -203,7 +203,7 @@ export function KardexDrawer({ onClose }: { onClose: () => void }) {
                     </field.Group>
                   )}
                 </form.AppField>
-                {kind === "entrada" ? (
+                {kind === "entry" ? (
                   <div className="grid grid-cols-2 gap-3">
                     <form.AppField name="quantity">
                       {(field) => <field.TextField label="Cuántas entran" inputMode="numeric" />}
@@ -240,11 +240,11 @@ export function KardexDrawer({ onClose }: { onClose: () => void }) {
                 <form.AppField name="reason">
                   {(field) => (
                     <field.TextareaField
-                      label={kind === "ajuste" ? "Motivo" : "Nota (opcional)"}
+                      label={kind === "adjustment" ? "Motivo" : "Nota (opcional)"}
                       rows={2}
                       maxLength={300}
                       placeholder={
-                        kind === "ajuste"
+                        kind === "adjustment"
                           ? "par dañado, conteo de fin de mes"
                           : "compra al proveedor"
                       }

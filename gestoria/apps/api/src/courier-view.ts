@@ -6,15 +6,15 @@
 
 /** El paso que ve todo gestorIA (`order-steps.ts`): el mismo nombre en Pedidos, Despachos y la app. */
 export type CourierStep =
-  | "por_pagar"
-  | "por_confirmar"
+  | "to_pay"
+  | "to_confirm"
   | "pagado"
   | "preparando"
-  | "por_salir"
-  | "en_camino"
-  | "entregado"
-  | "anulado"
-  | "no_entregado"
+  | "to_ship"
+  | "on_the_way"
+  | "delivered"
+  | "cancelled"
+  | "not_delivered"
   /** Lo que se recoge (un cambio o una devolución): todavía no, o ya. */
   | "por_recoger"
   | "recogido"
@@ -53,7 +53,7 @@ export interface CourierMe {
 }
 
 /** Cómo se paga en la puerta: la forma de cobro de la tienda (Configuración › Cobros). */
-export type DoorKind = "efectivo" | "pos" | "yape" | "plin"
+export type DoorKind = "cash" | "pos" | "yape" | "plin"
 
 export interface DoorMethod {
   id: string
@@ -85,7 +85,7 @@ export type PickupCondition = (typeof PICKUP_CONDITIONS)[number]["value"]
  * es un cambio, lo que deja (`lines` del pedido). Sale del caso (`return-cases.ts`), no de otro dato.
  */
 export interface CourierPickup {
-  kind: "cambio" | "devolucion"
+  kind: "exchange" | "return"
   /** Lo que dijo la clienta, si lo dijo. */
   said: string | null
   back: CourierLine[]

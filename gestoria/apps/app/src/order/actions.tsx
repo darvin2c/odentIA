@@ -186,7 +186,7 @@ function Pack({ order }: { order: OrderDetail }) {
           </li>
         ))}
       </ul>
-      {order.balance.dueCents > 0 && order.paymentCollection === "al_recibir" ? (
+      {order.balance.dueCents > 0 && order.paymentCollection === "on_delivery" ? (
         <p className="text-sm text-muted-foreground">
           {order.courierName ?? "Quien lo lleva"} cobra{" "}
           {money(order.balance.dueCents, store.currency)} en la puerta.
@@ -313,8 +313,8 @@ function Undo({ order, paymentId }: { order: OrderDetail; paymentId?: string }) 
       </p>
     )
   const only =
-    order.payments.filter((p) => p.status === "confirmado").length === 1 &&
-    order.paymentCollection !== "al_recibir"
+    order.payments.filter((p) => p.status === "confirmed").length === 1 &&
+    order.paymentCollection !== "on_delivery"
   return (
     <ActionForm
       {...surface}
@@ -353,7 +353,7 @@ function Receipt({ order }: { order: OrderDetail }) {
   const drawer = useInDrawer()
   const queryClient = useQueryClient()
   const due = order.balance.dueCents
-  const { methods, isPending } = usePaymentMethodsFor(order, "comprobante")
+  const { methods, isPending } = usePaymentMethodsFor(order, "proof")
   const save = useDeliveryAction(order.id)
   const form = useAppForm({
     defaultValues: {
@@ -390,9 +390,9 @@ function Receipt({ order }: { order: OrderDetail }) {
       await queryClient.invalidateQueries({ queryKey: ["pedido", store.id, order.id] })
       // Anotada, lo que toca es confirmarla: quien puede, sigue en «Ver y confirmar» con esa.
       const noted = saved.order.payments
-        .filter((p) => p.status === "por_confirmar")
+        .filter((p) => p.status === "to_confirm")
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
-      if (store.permissions.includes("pagos.confirmar") && noted)
+      if (store.permissions.includes("payments.confirm") && noted)
         drawer.go("confirmar", { pago: noted.id })
       else drawer.done()
     },

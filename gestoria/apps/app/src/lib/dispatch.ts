@@ -54,7 +54,7 @@ export interface Delivery {
   totalCents: number
   paymentCollection: PaymentCollection
   balance: Balance
-  charge: "al_recibir" | "pagado" | "falta" | null
+  charge: "on_delivery" | "pagado" | "falta" | null
   /** Lo que cobra en la puerta quien la lleva (0 si no se paga al recibir). */
   doorCents: number
   /** «Lleva vuelto de S/ 71»: con cuánto paga en efectivo y el vuelto; null si no lo dijo. */
@@ -62,7 +62,7 @@ export interface Delivery {
   /** Lo que no quiso o no pagó: el viaje que va a su saldo (0 si no se cobra). */
   tripCents: number
   /** Un recojo: qué se recoge y por qué; si es un cambio, lleva uno y recoge otro. */
-  pickup: { kind: "cambio" | "devolucion"; back: string; reason: string | null } | null
+  pickup: { kind: "cambio" | "return"; back: string; reason: string | null } | null
   item: { productName: string; variantName: string; quantity: number; more: number } | null
   photoId: string | null
   /** Todavía no salió: se puede pasar a otro día (y arrastrar). */
@@ -189,8 +189,8 @@ export function boardCharge(
  */
 export function pickupLine(d: Pick<Delivery, "pickup" | "step">): string {
   if (!d.pickup) return ""
-  if (d.pickup.kind === "devolucion") return `Devolución · ${d.pickup.back}`
-  return d.step === "entregado" || d.step === "recogido"
+  if (d.pickup.kind === "return") return `Devolución · ${d.pickup.back}`
+  return d.step === "delivered" || d.step === "recogido"
     ? `Cambio · recogió ${d.pickup.back}`
     : `Lleva una y recoge otra: ${d.pickup.back}`
 }
@@ -225,7 +225,7 @@ export function followLine(
     agency: d.agency,
     slot: d.slot,
   })
-  return d.step === "entregado" ? follow.text : `${follow.label}: ${follow.text}`
+  return d.step === "delivered" ? follow.text : `${follow.label}: ${follow.text}`
 }
 
 /** Una sección del día: una franja, «No se entregó» o «Por agencia o sin franja». */
@@ -373,7 +373,7 @@ export function noticeText(
   const first = d.customerName.trim().split(/\s+/)[0] ?? d.customerName
   const day = d.deliverOn ? dayName(d.deliverOn, today) : null
   const due = d.balance.dueCents > 0 ? ` Al recibir pagas ${money(d.balance.dueCents)}.` : ""
-  if (d.deliveryType === "ParcelService" && d.state === "en_camino")
+  if (d.deliveryType === "ParcelService" && d.state === "on_the_way")
     return `Hola ${first}, tu pedido ${d.number} va en camino${d.agency ? ` por ${d.agency}` : ""}.${d.tracking ? ` Número de envío: ${d.tracking}.` : ""}${due}`
   if (d.deliveryType === "OnSitePickup")
     return `Hola ${first}, tu pedido ${d.number} está listo para recoger${day ? ` ${day}` : ""}${d.slot ? ` entre ${slotWords(d.slot.label)}` : ""}.${due}`

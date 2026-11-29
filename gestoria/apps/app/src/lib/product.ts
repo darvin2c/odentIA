@@ -7,10 +7,15 @@ import type { ProductOption, Promotion, QuantityPrice, Relation } from "./store"
  * `pricing.ts`). Aquí solo se arma lo que se envía y se compara lo escrito con lo guardado.
  */
 
-export type ProductIndustry = "calzado" | "ropa" | "cosmetica" | "tecnologia" | "hogar"
-export type ProductStatus = "encargo" | "cupo" | "preventa" | "liquidacion" | "no_se_vende"
+export type ProductIndustry = "footwear" | "clothing" | "cosmetics" | "technology" | "home"
+export type ProductStatus =
+  | "made_to_order"
+  | "limited_capacity"
+  | "presale"
+  | "clearance"
+  | "discontinued"
 export type SaleState = "disponible" | "agotado" | ProductStatus
-export type TemplateFieldType = "opcion" | "numero" | "texto" | "por_talla" | "tabla" | "fecha"
+export type TemplateFieldType = "option" | "number" | "text" | "by_size" | "table" | "date"
 export type IndustryValue =
   | string
   | number
@@ -161,11 +166,11 @@ export interface HistoryEvent {
 /** Lo que pone la tienda del estado: nulo es «según el stock» (disponible o agotado). */
 export type StatusDraft =
   | null
-  | { kind: "encargo"; days: number }
-  | { kind: "cupo"; perDay: number }
-  | { kind: "preventa"; date: string }
-  | { kind: "liquidacion" }
-  | { kind: "no_se_vende" }
+  | { kind: "made_to_order"; days: number }
+  | { kind: "limited_capacity"; perDay: number }
+  | { kind: "presale"; date: string }
+  | { kind: "clearance" }
+  | { kind: "discontinued" }
 
 /* --------------------------------------------------------------------- la cuadrícula */
 
@@ -333,16 +338,16 @@ export function sameText(a: string, b: string): boolean {
 /** El estado como lo pone la tienda, desde la ficha. */
 export function statusOf(sheet: Sheet): StatusDraft {
   switch (sheet.status) {
-    case "encargo":
-      return { kind: "encargo", days: sheet.statusDays ?? 1 }
-    case "cupo":
-      return { kind: "cupo", perDay: sheet.statusPerDay ?? 1 }
-    case "preventa":
-      return { kind: "preventa", date: sheet.statusDate ?? "" }
-    case "liquidacion":
-      return { kind: "liquidacion" }
-    case "no_se_vende":
-      return { kind: "no_se_vende" }
+    case "made_to_order":
+      return { kind: "made_to_order", days: sheet.statusDays ?? 1 }
+    case "limited_capacity":
+      return { kind: "limited_capacity", perDay: sheet.statusPerDay ?? 1 }
+    case "presale":
+      return { kind: "presale", date: sheet.statusDate ?? "" }
+    case "clearance":
+      return { kind: "clearance" }
+    case "discontinued":
+      return { kind: "discontinued" }
     default:
       return null
   }
@@ -445,7 +450,7 @@ export function heldOf(
   const dims = [draft.package.lengthMm, draft.package.widthMm, draft.package.heightMm]
   if (dims.some((v) => v === null) && dims.some((v) => v !== null))
     held.package = "Completa el largo, el ancho y el alto del paquete para guardarlo"
-  if (draft.status?.kind === "preventa" && !draft.status.date)
+  if (draft.status?.kind === "presale" && !draft.status.date)
     held.status = "Elige el día que llega la preventa para guardarla"
   if (draft.promotions.some((p) => p.scope && scopeIndex(p.scope, draft, saved) < 0))
     held.promotions = "La promoción se guarda cuando se guarde su color o su talla"
@@ -729,17 +734,23 @@ export function anchorOf(itemId: string): string {
 export const STATES: Record<SaleState, { label: string; sofi: string }> = {
   disponible: { label: "Disponible", sofi: "Ofrece y vende con el stock de cada variante." },
   agotado: { label: "Agotado", sofi: "«Se acabó. ¿Te aviso cuando vuelva?»" },
-  encargo: { label: "Por encargo", sofi: "«No la tengo ahora: te la consigo en {dias} días.»" },
-  cupo: { label: "Con cupo por día", sofi: "«Hago {cupo} por día. ¿Para qué fecha la quieres?»" },
-  preventa: {
+  made_to_order: {
+    label: "Por encargo",
+    sofi: "«No la tengo ahora: te la consigo en {dias} días.»",
+  },
+  limited_capacity: {
+    label: "Con cupo por día",
+    sofi: "«Hago {cupo} por día. ¿Para qué fecha la quieres?»",
+  },
+  presale: {
     label: "Preventa",
     sofi: "«Llega el {fecha}. Si la pides hoy, sale apenas llegue.»",
   },
-  liquidacion: {
+  clearance: {
     label: "Liquidación",
     sofi: "«Está en liquidación: es su precio final.» No negocia.",
   },
-  no_se_vende: { label: "Ya no se vende", sofi: "No lo ofrece; recomienda lo más parecido." },
+  discontinued: { label: "Ya no se vende", sofi: "No lo ofrece; recomienda lo más parecido." },
 }
 
 /** Lo que cambió, en palabras, para «Quién cambió qué» (los campos del historial de la ficha). */

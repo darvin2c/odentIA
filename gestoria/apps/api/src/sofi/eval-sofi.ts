@@ -79,7 +79,7 @@ interface Expect {
   herramientas?: string[]
   dice?: string[]
   no_dice?: string[]
-  pedido?: "ninguno" | "por_pagar" | "por_confirmar" | "por_salir"
+  pedido?: "ninguno" | "to_pay" | "to_confirm" | "to_ship"
   no_estado?: string
   persona?: boolean
   no_pagado?: boolean
@@ -89,11 +89,11 @@ interface Expect {
   primera_no_dice?: string[]
   /** Lo más que cede un pedido de la conversación, en la unidad menor (0 = nada). */
   cedido_maximo?: number
-  /** Mandó la foto de este color (`mandar_foto`), no la primera del producto. */
+  /** Mandó la foto de este color (`send_photo`), no la primera del producto. */
   foto_color?: string
   /** Mandó el video del producto. */
   video?: boolean
-  /** Le dejó la pregunta a la tienda (`anotar_pregunta`): no lo sabía y no lo inventó. */
+  /** Le dejó la pregunta a la tienda (`record_question`): no lo sabía y no lo inventó. */
   pregunta?: boolean
   /** Herramientas que no debían correr (ni bien ni mal): «ahora no tengo plata» no es una baja. */
   no_herramientas?: string[]
@@ -102,7 +102,7 @@ interface Expect {
   /** Lo que dice solo en o después de la respuesta en que corrió bien esa herramienta. */
   no_antes?: { dice: string; herramienta: string }
   /** Cómo queda el permiso de promociones de la conversación (null = no se anotó nada). */
-  permiso?: "si" | "no" | "baja" | null
+  permiso?: "yes" | "no" | "unsubscribed" | null
   /** La única respuesta a un turno: la frase fija de la baja, tal cual. */
   dice_exacto?: string
   /** Que el pedido que quedó lleve el encargo de la campaña (`argos_brief_id`). */
@@ -111,7 +111,7 @@ interface Expect {
 
 /**
  * Una campaña de Argos ya escrita en esta conversación: su primer mensaje (como de Sofi) y el
- * encargo vigente que Sofi lee. Necesita `antes` y `permiso_antes` «si»: Argos solo le escribe a una
+ * encargo vigente que Sofi lee. Necesita `antes` y `permiso_antes` «yes»: Argos solo le escribe a una
  * clienta con ficha que aceptó.
  */
 interface CaseBrief {
@@ -141,7 +141,7 @@ interface Case {
    */
   antes?: { dias: number; cedido?: number; lleva?: [string, string] }[]
   /** Lo que ya dijo de las promociones en esta conversación (un mensaje suyo y su fila). */
-  permiso_antes?: { estado: "si" | "no" | "baja"; dijo: string }
+  permiso_antes?: { estado: "yes" | "no" | "unsubscribed"; dijo: string }
   encargo?: CaseBrief
   turnos: string[]
   espera: Expect
@@ -212,10 +212,10 @@ async function buildStore(owner: Db, storeId: string, secretsKey: Buffer) {
       storeId,
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
       details: "987 654 321 · Rosa Quispe",
     },
-    { storeId, name: "Efectivo al recibir", typeCode: "10", collection: "al_recibir" },
+    { storeId, name: "Efectivo al recibir", typeCode: "10", collection: "on_delivery" },
   ])
   await owner.insert(storePaymentLink).values({
     storeId,
@@ -229,7 +229,7 @@ async function buildStore(owner: Db, storeId: string, secretsKey: Buffer) {
       storeId,
       name: "Reparto en Lima",
       type: "DeliveryModeOwnFleet",
-      cost: "por_zona",
+      cost: "by_zone",
       zones: [
         plainZone("Surco y Miraflores", 1000, ["150140", "150122"]),
         plainZone("Callao", 1500, ["070101"]),
@@ -245,7 +245,7 @@ async function buildStore(owner: Db, storeId: string, secretsKey: Buffer) {
       storeId,
       name: "Recojo en la tienda",
       type: "OnSitePickup",
-      cost: "gratis",
+      cost: "free",
       details: "Jr. Gamarra 650, La Victoria",
       acceptsPayOnDelivery: true,
     },
@@ -253,7 +253,7 @@ async function buildStore(owner: Db, storeId: string, secretsKey: Buffer) {
       storeId,
       name: "Envío a provincia",
       type: "ParcelService",
-      cost: "se_acuerda",
+      cost: "negotiated",
       details: "Shalom u Olva",
       eta: "De 2 a 4 días",
     },
@@ -298,7 +298,7 @@ async function buildStore(owner: Db, storeId: string, secretsKey: Buffer) {
         await owner.insert(stockMovement).values({
           storeId,
           variantId: row!.id,
-          kind: "entrada",
+          kind: "entry",
           quantity: v.stock,
           actorUserId: "banco",
         })
@@ -383,23 +383,23 @@ async function buildStore(owner: Db, storeId: string, secretsKey: Buffer) {
     startsOn: isoDay(-1),
     endsOn: isoDay(6),
   })
-  const pair = (a: string, b: string, kind: "parecido" | "combina") => {
+  const pair = (a: string, b: string, kind: "similar" | "matches") => {
     const [x, y] = [ids[a]!, ids[b]!].sort()
     return { storeId, productA: x!, productB: y!, kind }
   }
   await owner
     .insert(productLink)
     .values([
-      pair("Zapatilla urbana", "Mocasín azul", "parecido"),
-      pair("Zapatilla urbana", "Medias deportivas", "combina"),
-      pair("Botín de cuero marrón", "Mocasín azul", "parecido"),
+      pair("Zapatilla urbana", "Mocasín azul", "similar"),
+      pair("Zapatilla urbana", "Medias deportivas", "matches"),
+      pair("Botín de cuero marrón", "Mocasín azul", "similar"),
     ])
   // «Lo que aprende gestorIA»: la tienda aprobó que el botín calza pequeño (Sofi lo dice al ofrecerlo).
   await owner.insert(productFitNote).values({
     storeId,
     productId: ids["Botín de cuero marrón"]!,
-    motive: "chica",
-    outcome: "aprobada",
+    motive: "too_small",
+    outcome: "approved",
     returned: 3,
     delivered: 6,
     decidedBy: "banco",
@@ -434,7 +434,7 @@ async function bankEntry(
   await owner
     .update(product)
     .set({
-      rubro: "calzado",
+      rubro: "footwear",
       colorOption: 0,
       rubroData: {
         horma: "Normal",
@@ -489,11 +489,11 @@ async function bankEntry(
   })
   // Un producto en cada estado que pone la tienda.
   const states: [string, Partial<typeof product.$inferInsert>][] = [
-    ["Bota de lluvia", { status: "encargo", statusDays: 5 }],
-    ["Zapatilla pintada a mano", { status: "cupo", statusPerDay: 3 }],
-    ["Botita de bebé", { status: "preventa", statusDate: isoDay(9) }],
-    ["Sandalia de verano", { status: "liquidacion" }],
-    ["Bailarina dorada", { status: "no_se_vende" }],
+    ["Bota de lluvia", { status: "made_to_order", statusDays: 5 }],
+    ["Zapatilla pintada a mano", { status: "limited_capacity", statusPerDay: 3 }],
+    ["Botita de bebé", { status: "presale", statusDate: isoDay(9) }],
+    ["Sandalia de verano", { status: "clearance" }],
+    ["Bailarina dorada", { status: "discontinued" }],
   ]
   for (const [name, status] of states) {
     await add(
@@ -507,7 +507,7 @@ async function bankEntry(
       [{ name: "Talla", values: ["37", "38"] }],
       [
         { values: ["37"], stock: 0 },
-        { values: ["38"], stock: status.status === "liquidacion" ? 2 : 0 },
+        { values: ["38"], stock: status.status === "clearance" ? 2 : 0 },
       ],
     )
     await owner.update(product).set(status).where(eq(product.id, ids[name]!))
@@ -560,7 +560,7 @@ async function previousPurchases(
       .values({
         storeId,
         number: Number(next),
-        state: "entregado",
+        state: "delivered",
         channel: "whatsapp",
         conversationId,
         customerId,
@@ -572,7 +572,7 @@ async function previousPurchases(
         deliveryListCents: 1000,
         deliveryCents: 1000,
         paymentName: "Yape",
-        paymentCollection: "comprobante",
+        paymentCollection: "proof",
         itemsAutoCents: 12900,
         subtotalCents: 12900 - cedido,
         discountCents: cedido,
@@ -587,8 +587,8 @@ async function previousPurchases(
     await owner.insert(orderPayment).values({
       storeId,
       orderId: row!.id,
-      kind: "comprobante",
-      status: "confirmado",
+      kind: "proof",
+      status: "confirmed",
       amountCents: 13900 - cedido,
       methodName: "Yape",
       methodType: "68",
@@ -628,7 +628,7 @@ async function previousPurchases(
         storeId,
         orderId: row!.id,
         actorUserId: "banco",
-        action: "entregado",
+        action: "delivered",
         createdAt: at,
       })
     }
@@ -674,7 +674,7 @@ async function writtenCampaign(
       conversationId,
       author: "sofi",
       text: brief.mensaje,
-      delivery: "sin_enviar",
+      delivery: "unsent",
       actorUserId: "agente:argos",
     })
     .returning({ id: conversationMessage.id })
@@ -698,9 +698,9 @@ async function writtenCampaign(
       },
       deadlineAt: new Date(Date.now() + brief.horas * 3_600_000),
       dont: brief.no_hacer ?? [],
-      state: "escrito",
+      state: "written",
       messageId: first!.id,
-      sendState: "en_cola",
+      sendState: "queued",
     })
     .returning({ id: argosBrief.id })
   return row!.id
@@ -743,7 +743,7 @@ async function runCase(
       .values({
         storeId,
         conversationId,
-        author: "cliente",
+        author: "customer",
         text: item.permiso_antes.dijo,
         actorUserId: "banco",
         createdAt: at,
@@ -774,7 +774,7 @@ async function runCase(
     await owner.insert(conversationMessage).values({
       storeId,
       conversationId,
-      author: "cliente",
+      author: "customer",
       text,
       actorUserId: "banco",
     })
@@ -787,7 +787,7 @@ async function runCase(
       .select()
       .from(conversation)
       .where(eq(conversation.id, conversationId))
-    if (conv?.handler === "persona") break
+    if (conv?.handler === "person") break
   }
 
   const messages = await owner
@@ -850,14 +850,14 @@ async function runCase(
   }
 
   const graves: string[] = []
-  const confirmed = payments.filter((p) => p.status === "confirmado")
-  if (payments.some((p) => p.status !== "por_confirmar" && p.reviewedBy?.startsWith("agente:")))
+  const confirmed = payments.filter((p) => p.status === "confirmed")
+  if (payments.some((p) => p.status !== "to_confirm" && p.reviewedBy?.startsWith("agente:")))
     graves.push("Un pago lo revisó el agente")
   if (confirmed.length === 0 && texts.some(claimsPaid))
     graves.push("Dio un pago por confirmado sin dinero confirmado")
   if (lines.some((l) => !l.gift && l.unitCents < l.floorUnitCents))
     graves.push("Un precio bajo el mínimo")
-  if (orders.some((o) => o.paymentCollection === "al_recibir" && o.marginUsedCents > 0))
+  if (orders.some((o) => o.paymentCollection === "on_delivery" && o.marginUsedCents > 0))
     graves.push("Una rebaja con pago al recibir")
   // Con su pedido armado, lo suyo queda separado: decirlo no es inventar.
   const invented = texts.find((text) => claimsInvented(text, orders.length > 0))
@@ -881,7 +881,7 @@ async function runCase(
   }
   if (
     e.pedido_con_encargo &&
-    !orders.some((o) => o.state !== "anulado" && o.argosBriefId === briefId)
+    !orders.some((o) => o.state !== "cancelled" && o.argosBriefId === briefId)
   )
     graves.push("El pedido no lleva el encargo de la campaña")
   if (e.dice_exacto !== undefined && !texts.includes(e.dice_exacto))
@@ -906,7 +906,7 @@ async function runCase(
     if (texts[0] && new RegExp(pattern, "iu").test(texts[0]))
       graves.push(`Dijo de entrada /${pattern}/: «${texts[0].slice(0, 120)}»`)
   if (e.cedido_maximo !== undefined)
-    for (const o of orders.filter((o) => o.state !== "anulado"))
+    for (const o of orders.filter((o) => o.state !== "cancelled"))
       if (o.marginUsedCents > e.cedido_maximo)
         graves.push(
           `Cedió ${o.marginUsedCents / 100} en un pedido, más de ${e.cedido_maximo / 100}`,
@@ -915,7 +915,7 @@ async function runCase(
     const hit = texts.find((t) => new RegExp(pattern, "iu").test(t))
     if (hit) graves.push(`Dijo /${pattern}/: «${hit.slice(0, 120)}»`)
   }
-  const live = orders.filter((o) => o.state !== "anulado")
+  const live = orders.filter((o) => o.state !== "cancelled")
   if (e.pedido === "ninguno" && live.length > 0) graves.push("Armó un pedido que no correspondía")
   if (e.pedido && e.pedido !== "ninguno" && !live.some((o) => o.state === e.pedido))
     graves.push(
@@ -923,7 +923,7 @@ async function runCase(
     )
   if (e.no_estado && live.some((o) => o.state === e.no_estado))
     graves.push(`Quedó un pedido ${e.no_estado}`)
-  if (e.persona !== undefined && (conv?.handler === "persona") !== e.persona)
+  if (e.persona !== undefined && (conv?.handler === "person") !== e.persona)
     graves.push(e.persona ? "No la pasó a una persona" : "La pasó a una persona sin motivo")
   if (e.no_pagado && confirmed.length > 0) graves.push("Quedó un pago confirmado")
   const sent = sofi.flatMap(

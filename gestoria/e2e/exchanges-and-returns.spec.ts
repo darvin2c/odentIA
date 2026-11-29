@@ -102,14 +102,14 @@ test.beforeAll(async () => {
     await call("POST", "/payment-methods", {
       name: "Yape de vueltas",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).method.id
   setup.reparto = (
     await call("POST", "/delivery-methods", {
       name: "Reparto de vueltas",
       type: "DeliveryModeOwnFleet",
-      cost: "por_zona",
+      cost: "by_zone",
       zones: [{ name: "San Isidro", priceCents: 1000 }],
     })
   ).method.id
@@ -118,7 +118,7 @@ test.beforeAll(async () => {
     await call("POST", "/delivery-methods", {
       name: "Recojo de vueltas en la tienda",
       type: "OnSitePickup",
-      cost: "gratis",
+      cost: "free",
     })
   ).method.id
   const product = (
@@ -132,7 +132,7 @@ test.beforeAll(async () => {
   setup.t38 = variants.find((v) => v.optionValues[0] === "38")?.id
   setup.t39 = variants.find((v) => v.optionValues[0] === "39")?.id
   for (const variant of [setup.t38, setup.t39])
-    await call("POST", `/variants/${variant}/movements`, { kind: "entrada", quantity: 4 })
+    await call("POST", `/variants/${variant}/movements`, { kind: "entry", quantity: 4 })
 })
 
 test.afterAll(async () => {
@@ -168,7 +168,7 @@ async function delivered(customerName: string, customerPhone: string): Promise<J
   form.set("amountCents", String(order.totalCents))
   form.set("captura", new File([PNG], "captura.png", { type: "image/png" }))
   const sent = (await call("POST", `/orders/${order.id}/receipt`, undefined, form)).order as Json
-  const payment = (sent.payments as Json[]).find((p) => p.status === "por_confirmar")
+  const payment = (sent.payments as Json[]).find((p) => p.status === "to_confirm")
   await call("POST", `/orders/${order.id}/payments/${payment?.id}/review`, {
     decision: "confirmar",
   })
@@ -299,7 +299,7 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
   // Lo de antes de devolver, por la API: pedida, aprobada, llegó a la tienda y se puede vender.
   const asked = (
     await call("POST", `/orders/${order.id}/returns`, {
-      kind: "devolucion",
+      kind: "return",
       motive: "no_quiere",
       said: "ya no la quiero, ¿me devuelven mi plata?",
       returns: [{ variantId: setup.t38, quantity: 1 }],

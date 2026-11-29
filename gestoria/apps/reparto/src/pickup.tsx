@@ -61,7 +61,7 @@ export function PickupScreen({
           onConfirm={async () => {
             setBusy(true)
             const item = await queue.add({
-              kind: "recogido",
+              kind: "picked_up",
               storeId,
               orderId: order.id,
               data: { condition },
@@ -89,7 +89,7 @@ export function PickupScreen({
         </p>
       ) : null}
       <PickLines title="Recoges" storeId={storeId} lines={pickup.back} />
-      {pickup.kind === "cambio" && order.lines.length > 0 ? (
+      {pickup.kind === "exchange" && order.lines.length > 0 ? (
         <PickLines title="Dejas" storeId={storeId} lines={order.lines} />
       ) : null}
       <section className="flex flex-col gap-2">
@@ -190,7 +190,7 @@ export function MissedScreen({
             setBusy(true)
             const text = note.trim()
             const item = await queue.add({
-              kind: "no_entregado",
+              kind: "not_delivered",
               storeId,
               orderId: order.id,
               data: { motive, ...(text ? { note: text } : {}) },

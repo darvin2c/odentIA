@@ -42,15 +42,15 @@ const inMario = <T>(fn: (tx: Db) => Promise<T>) =>
 const anOrder = (storeId: string, number: number, createdBy: string) => ({
   storeId,
   number,
-  state: "por_pagar" as const,
-  channel: "otro" as const,
+  state: "to_pay" as const,
+  channel: "other" as const,
   customerName: "Carla",
   deliveryName: "Reparto",
   deliveryType: "DeliveryModeOwnFleet" as const,
   deliveryListCents: 1000,
   deliveryCents: 1000,
   paymentName: "Yape",
-  paymentCollection: "comprobante" as const,
+  paymentCollection: "proof" as const,
   itemsAutoCents: 12900,
   subtotalCents: 12900,
   totalCents: 13900,
@@ -92,13 +92,13 @@ describe("los pedidos de cada tienda", () => {
         storeId: calzados,
         orderId,
         actorUserId: rosa.userId,
-        action: "creado",
+        action: "created",
       })
       await tx.insert(orderPayment).values({
         storeId: calzados,
         orderId,
-        kind: "comprobante",
-        status: "por_confirmar",
+        kind: "proof",
+        status: "to_confirm",
         amountCents: 13900,
         methodName: "Yape",
         methodType: "68",
@@ -111,7 +111,7 @@ describe("los pedidos de cada tienda", () => {
     const changed = await inMario((tx) =>
       tx
         .update(saleOrder)
-        .set({ state: "anulado", cancelReason: "no" })
+        .set({ state: "cancelled", cancelReason: "no" })
         .where(eq(saleOrder.id, orderId))
         .returning(),
     )
@@ -173,7 +173,7 @@ describe("los pedidos de cada tienda", () => {
       inRosa((tx) =>
         tx
           .update(orderPayment)
-          .set({ status: "confirmado", reviewedBy: mario.userId, reviewedAt: new Date() })
+          .set({ status: "confirmed", reviewedBy: mario.userId, reviewedAt: new Date() })
           .where(eq(orderPayment.orderId, orderId)),
       ),
     ).rejects.toThrow()
@@ -183,7 +183,7 @@ describe("los pedidos de cada tienda", () => {
         tx
           .update(orderPayment)
           .set({
-            status: "confirmado",
+            status: "confirmed",
             reviewedBy: rosa.userId,
             reviewedAt: new Date(),
             amountCents: 1,
@@ -210,7 +210,7 @@ describe("los pedidos de cada tienda", () => {
       inRosa((tx) =>
         tx
           .insert(orderEvent)
-          .values({ storeId: calzados, orderId, actorUserId: mario.userId, action: "salio" }),
+          .values({ storeId: calzados, orderId, actorUserId: mario.userId, action: "shipped" }),
       ),
     ).rejects.toThrow()
     // «No coincide» pide motivo, y anular también.
@@ -218,13 +218,13 @@ describe("los pedidos de cada tienda", () => {
       inRosa((tx) =>
         tx
           .update(orderPayment)
-          .set({ status: "no_coincide", reviewedBy: rosa.userId, reviewedAt: new Date() })
+          .set({ status: "mismatch", reviewedBy: rosa.userId, reviewedAt: new Date() })
           .where(eq(orderPayment.orderId, orderId)),
       ),
     ).rejects.toThrow()
     await expect(
       inRosa((tx) =>
-        tx.update(saleOrder).set({ state: "anulado" }).where(eq(saleOrder.id, orderId)),
+        tx.update(saleOrder).set({ state: "cancelled" }).where(eq(saleOrder.id, orderId)),
       ),
     ).rejects.toThrow()
   })
@@ -236,7 +236,7 @@ describe("los pedidos de cada tienda", () => {
           storeId: calzados,
           orderId,
           kind: "link",
-          status: "confirmado",
+          status: "confirmed",
           amountCents: 13900,
           methodName: "Link de pago",
           methodType: "68",
@@ -250,7 +250,7 @@ describe("los pedidos de cada tienda", () => {
     const reviewed = await inRosa((tx) =>
       tx
         .update(orderPayment)
-        .set({ status: "confirmado", reviewedBy: rosa.userId, reviewedAt: new Date() })
+        .set({ status: "confirmed", reviewedBy: rosa.userId, reviewedAt: new Date() })
         .where(eq(orderPayment.orderId, orderId))
         .returning({ id: orderPayment.id }),
     )
@@ -260,7 +260,7 @@ describe("los pedidos de cada tienda", () => {
       inRosa((tx) =>
         tx
           .update(orderPayment)
-          .set({ status: "no_coincide", note: "otra vez", reviewedBy: rosa.userId })
+          .set({ status: "mismatch", note: "otra vez", reviewedBy: rosa.userId })
           .where(eq(orderPayment.orderId, orderId)),
       ),
     ).rejects.toThrow()
@@ -277,14 +277,14 @@ describe("los pedidos de cada tienda", () => {
       inRosa((tx) =>
         tx
           .update(orderPayment)
-          .set({ status: "por_confirmar", reviewedAt: null })
+          .set({ status: "to_confirm", reviewedAt: null })
           .where(eq(orderPayment.orderId, orderId)),
       ),
     ).rejects.toThrow()
     const undone = await inRosa((tx) =>
       tx
         .update(orderPayment)
-        .set({ status: "por_confirmar", reviewedBy: null, reviewedAt: null })
+        .set({ status: "to_confirm", reviewedBy: null, reviewedAt: null })
         .where(eq(orderPayment.orderId, orderId))
         .returning({ id: orderPayment.id }),
     )
@@ -294,7 +294,7 @@ describe("los pedidos de cada tienda", () => {
       await inMario((tx) =>
         tx
           .update(orderPayment)
-          .set({ status: "confirmado", reviewedBy: mario.userId, reviewedAt: new Date() })
+          .set({ status: "confirmed", reviewedBy: mario.userId, reviewedAt: new Date() })
           .where(eq(orderPayment.orderId, orderId))
           .returning({ id: orderPayment.id }),
       ),
@@ -336,8 +336,8 @@ describe("los pedidos de cada tienda", () => {
     const pay = (amountCents: number) => ({
       storeId: calzados,
       orderId: diana!.id,
-      kind: "comprobante" as const,
-      status: "por_confirmar" as const,
+      kind: "proof" as const,
+      status: "to_confirm" as const,
       amountCents,
       methodName: "Yape",
       methodType: "68" as const,
@@ -358,7 +358,7 @@ describe("los pedidos de cada tienda", () => {
     await inRosa((tx) =>
       tx
         .update(orderPayment)
-        .set({ status: "confirmado", reviewedBy: rosa.userId, reviewedAt: new Date() })
+        .set({ status: "confirmed", reviewedBy: rosa.userId, reviewedAt: new Date() })
         .where(eq(orderPayment.id, first!.id)),
     )
     await inRosa((tx) => tx.insert(orderPayment).values(pay(2000)))
@@ -376,12 +376,12 @@ describe("los pedidos de cada tienda", () => {
       tx
         .update(orderPayment)
         .set({
-          status: "no_coincide",
+          status: "mismatch",
           note: "No llegó",
           reviewedBy: rosa.userId,
           reviewedAt: new Date(),
         })
-        .where(eq(orderPayment.status, "por_confirmar")),
+        .where(eq(orderPayment.status, "to_confirm")),
     )
     expect(await balance()).toMatchObject({ pendingCents: 0, dueCents: 3700, paid: false })
   })
@@ -392,8 +392,8 @@ describe("los pedidos de cada tienda", () => {
         tx.insert(orderPayment).values({
           storeId: calzados,
           orderId,
-          kind: "comprobante",
-          status: "por_confirmar",
+          kind: "proof",
+          status: "to_confirm",
           amountCents: 100,
           methodName: "Yape",
           // Un tipo que no es de la lista no entra, aunque el código se equivoque.
@@ -465,7 +465,7 @@ describe("los cambios y devoluciones (tablero 17)", () => {
         .insert(saleOrder)
         .values({
           ...anOrder(calzados, 50, rosa.userId),
-          state: "por_salir",
+          state: "to_ship",
           exchangeOfId: orderId,
           returnCreditCents: 12900,
           deliveryListCents: 1200,
@@ -540,14 +540,14 @@ describe("los cambios y devoluciones (tablero 17)", () => {
       inRosa((tx) =>
         tx
           .update(saleOrderReturn)
-          .set({ outcome: "vender", reviewedBy: "otra-persona", reviewedAt: sql`now()` })
+          .set({ outcome: "sellable", reviewedBy: "otra-persona", reviewedAt: sql`now()` })
           .where(eq(saleOrderReturn.orderId, exchangeId)),
       ),
     ).rejects.toThrow()
     await inRosa((tx) =>
       tx
         .update(saleOrderReturn)
-        .set({ outcome: "vender", reviewedBy: rosa.userId, reviewedAt: sql`now()` })
+        .set({ outcome: "sellable", reviewedBy: rosa.userId, reviewedAt: sql`now()` })
         .where(eq(saleOrderReturn.orderId, exchangeId)),
     )
     // Ya revisado, no se puede tocar: la revisión queda como estaba.
@@ -555,7 +555,7 @@ describe("los cambios y devoluciones (tablero 17)", () => {
       await inRosa((tx) =>
         tx
           .update(saleOrderReturn)
-          .set({ outcome: "danado", outcomeNote: "Suela despegada" })
+          .set({ outcome: "damaged", outcomeNote: "Suela despegada" })
           .where(eq(saleOrderReturn.orderId, exchangeId))
           .returning({ id: saleOrderReturn.id }),
       ),
@@ -577,7 +577,7 @@ describe("el dinero devuelto (tablero 17)", () => {
         .insert(saleOrder)
         .values({
           ...anOrder(calzados, 70, rosa.userId),
-          state: "por_salir",
+          state: "to_ship",
           exchangeOfId: orderId,
           returnCreditCents: 12900,
           itemsAutoCents: 0,
@@ -651,9 +651,9 @@ describe("el dinero devuelto (tablero 17)", () => {
     ).rejects.toThrow()
     // Se paga de prueba (queda por salir), pero nunca va en camino ni entregado.
     await inRosa((tx) =>
-      tx.update(saleOrder).set({ state: "por_salir" }).where(eq(saleOrder.id, test!.id)),
+      tx.update(saleOrder).set({ state: "to_ship" }).where(eq(saleOrder.id, test!.id)),
     )
-    for (const state of ["en_camino", "entregado"] as const)
+    for (const state of ["on_the_way", "delivered"] as const)
       await expect(
         inRosa((tx) => tx.update(saleOrder).set({ state }).where(eq(saleOrder.id, test!.id))),
       ).rejects.toThrow()
@@ -661,7 +661,7 @@ describe("el dinero devuelto (tablero 17)", () => {
       inRosa((tx) =>
         tx
           .insert(saleOrder)
-          .values({ ...anOrder(calzados, 2, rosa.userId), test: true, state: "entregado" }),
+          .values({ ...anOrder(calzados, 2, rosa.userId), test: true, state: "delivered" }),
       ),
     ).rejects.toThrow()
     // Su historia sí se anota, pero no un aviso al cliente.
@@ -670,7 +670,7 @@ describe("el dinero devuelto (tablero 17)", () => {
         storeId: calzados,
         orderId: test!.id,
         actorUserId: rosa.userId,
-        action: "pago_confirmado",
+        action: "payment_confirmed",
       }),
     )
     await expect(
@@ -679,8 +679,8 @@ describe("el dinero devuelto (tablero 17)", () => {
           storeId: calzados,
           orderId: test!.id,
           actorUserId: rosa.userId,
-          action: "aviso",
-          detail: { tipo: "pago_confirmado" },
+          action: "notice",
+          detail: { tipo: "payment_confirmed" },
         }),
       ),
     ).rejects.toThrow()
@@ -690,7 +690,7 @@ describe("el dinero devuelto (tablero 17)", () => {
         storeId: calzados,
         orderId,
         actorUserId: rosa.userId,
-        action: "aviso",
+        action: "notice",
         detail: { tipo: "resumen" },
       }),
     )

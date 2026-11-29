@@ -16,7 +16,7 @@ import { inStore, StoreError } from "./stores.js"
 
 /**
  * Los reclamos que Sofi pasa a una persona como un tema (`conversation_topic`, ADR 0243): la
- * conversación sigue con ella; el tema lo ve y lo cierra una persona (`ventas.atender`) con lo que
+ * conversación sigue con ella; el tema lo ve y lo cierra una persona (`sales.handle`) con lo que
  * se resolvió, escrito. Sofi no cierra temas: la base no la deja.
  */
 
@@ -101,7 +101,7 @@ async function topicDetailIn(tx: Db, storeId: string, topic: TopicRow) {
 }
 
 export async function topicDetail(appDb: Db, person: Person, storeId: string, topicId: string) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) =>
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) =>
     topicDetailIn(tx, storeId, await topicIn(tx, storeId, topicId)),
   )
 }
@@ -114,7 +114,7 @@ export async function closeTopic(
   topicId: string,
   input: z.infer<typeof topicCloseInput>,
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     // Sin tomarlo: la regla de la base solo deja tomar (y cambiar) un tema abierto; el cierre de
     // abajo vale una vez.
     const topic = await topicIn(tx, storeId, topicId)
@@ -129,8 +129,8 @@ export async function closeTopic(
       throw new StoreError(409, "TOPIC_CLOSED", "Ese tema ya está cerrado. Recarga para verlo.")
     // En la historia del pedido, si el reclamo es de uno.
     if (topic.orderId)
-      await logEvent(tx, storeId, topic.orderId, person.userId, "vuelta", {
-        paso: "tema_cerrado",
+      await logEvent(tx, storeId, topic.orderId, person.userId, "return_case", {
+        step: "topic_closed",
         tema: topic.reason,
         resuelto: input.resolution,
       })
@@ -158,7 +158,7 @@ export async function topicsToDoIn(
   seat: StoreSeat,
   orderId?: string,
 ): Promise<TopicToDo[]> {
-  if (!can(seat, "ventas.atender")) return []
+  if (!can(seat, "sales.handle")) return []
   const rows = await tx
     .select({
       id: conversationTopic.id,

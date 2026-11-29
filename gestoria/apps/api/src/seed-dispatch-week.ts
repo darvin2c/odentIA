@@ -180,7 +180,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: string
     slot: typeof MORNING
     courier: keyof typeof couriers
-    pay: "efectivo" | "yape" | "yape_sin_pagar"
+    pay: "cash" | "yape" | "yape_sin_pagar"
   }) => {
     const order = await createOrderIn(
       tx,
@@ -194,7 +194,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
         lines: [{ variantId: input.variantId, quantity: 1 }],
         deliveryMethodId: reparto,
         zone: input.zone,
-        paymentMethodId: input.pay === "efectivo" ? efectivo : yape,
+        paymentMethodId: input.pay === "cash" ? efectivo : yape,
         deliverOn: input.day,
       } satisfies Partial<z.input<typeof orderInput>>),
     )
@@ -231,7 +231,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: today,
     slot: MORNING,
     courier: "jhon",
-    pay: "efectivo",
+    pay: "cash",
   })
   await make({
     name: "Lourdes Díaz",
@@ -242,7 +242,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: today,
     slot: AFTERNOON,
     courier: "kevin",
-    pay: "efectivo",
+    pay: "cash",
   })
   await make({
     name: "Pamela Quiroz",
@@ -253,7 +253,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: today,
     slot: AFTERNOON,
     courier: "kevin",
-    pay: "efectivo",
+    pay: "cash",
   })
   await make({
     name: "Carmen Rojas",
@@ -264,7 +264,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: today,
     slot: AFTERNOON,
     courier: "kevin",
-    pay: "efectivo",
+    pay: "cash",
   })
   await make({
     name: "Mónica Salas",
@@ -275,7 +275,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: today,
     slot: AFTERNOON,
     courier: "jhon",
-    pay: "efectivo",
+    pay: "cash",
   })
   await make({
     name: "Brenda Choque",
@@ -286,7 +286,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: today,
     slot: AFTERNOON,
     courier: "jhon",
-    pay: "efectivo",
+    pay: "cash",
   })
   await make({
     name: "Teresa Huertas",
@@ -297,7 +297,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: today,
     slot: AFTERNOON,
     courier: "jhon",
-    pay: "efectivo",
+    pay: "cash",
   })
   await make({
     name: "Lucía Fernández",
@@ -308,7 +308,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: today,
     slot: AFTERNOON,
     courier: "jhon",
-    pay: "efectivo",
+    pay: "cash",
   })
 
   // La semana: mañana, pasado y la semana siguiente.
@@ -334,7 +334,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: tomorrow,
     slot: MORNING,
     courier: "kevin",
-    pay: "efectivo",
+    pay: "cash",
   })
   await make({
     name: "Katherine Paz",
@@ -378,7 +378,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: after,
     slot: MORNING,
     courier: "jhon",
-    pay: "efectivo",
+    pay: "cash",
   })
   await make({
     name: "Giuliana Paredes",
@@ -389,7 +389,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: addDays(today, 7),
     slot: MORNING,
     courier: "kevin",
-    pay: "efectivo",
+    pay: "cash",
   })
   await make({
     name: "Roxana Tello",
@@ -400,7 +400,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: addDays(today, 8),
     slot: AFTERNOON,
     courier: "jhon",
-    pay: "efectivo",
+    pay: "cash",
   })
 
   // Kiara (cambios y devoluciones): Kevin hace su recojo de hoy a la tarde, en su ruta.
@@ -433,7 +433,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     day: holiday.day,
     slot: MORNING,
     courier: "kevin",
-    pay: "efectivo",
+    pay: "cash",
   })
   await tx
     .insert(storeHoliday)

@@ -63,7 +63,7 @@ const LINK_KEY = (storeId: string) => ["link-de-pago", storeId]
 
 export function PaymentMethodsPage() {
   const { store } = useStoreContext()
-  const canEdit = store.permissions.includes("configuracion")
+  const canEdit = store.permissions.includes("settings")
   const lists = useQuery({
     queryKey: LISTS_KEY(store.id),
     queryFn: () => api<Lists>(`/api/stores/${store.id}/payments-and-delivery`),
@@ -185,10 +185,10 @@ function Mark({ text, tone, className }: { text: string; tone: string; className
 }
 
 function markOf(method: PaymentMethod, banks: Bank[]) {
-  const kind = method.kind === "link" ? "otro" : method.kind
-  if (method.kind === "transferencia") {
+  const kind = method.kind === "link" ? "other" : method.kind
+  if (method.kind === "transfer") {
     const bank = banks.find((b) => b.code === method.bankCode)
-    return { ...KINDS.transferencia, badge: bank?.short.slice(0, 3).toUpperCase() ?? "BAN" }
+    return { ...KINDS.transfer, badge: bank?.short.slice(0, 3).toUpperCase() ?? "BAN" }
   }
   return KINDS[kind]
 }
@@ -199,7 +199,7 @@ function lineOf(method: PaymentMethod, banks: Bank[]): string {
     return [phoneText(method.phone), method.holder, method.qrAt ? "con tu QR" : "sin QR"]
       .filter(Boolean)
       .join(" · ")
-  if (method.kind === "transferencia")
+  if (method.kind === "transfer")
     return [
       banks.find((b) => b.code === method.bankCode)?.short,
       method.accountNumber ? `cuenta ${method.accountNumber}` : null,
@@ -335,13 +335,13 @@ function LinkCard({
             <p className="mt-2 text-sm text-muted-foreground">
               Mientras tanto, cobra a tu número o al recibir.
             </p>
-          ) : status.data.connection.mode === "prueba" ? (
+          ) : status.data.connection.mode === "test" ? (
             <p className="mt-2 text-sm text-muted-foreground">
               Sofi no ofrece links en modo prueba. Los pedidos se cobran a tu número o al recibir.
             </p>
           ) : null}
           {status.data?.connection?.state === "conectada" &&
-          status.data.connection.mode === "real" &&
+          status.data.connection.mode === "live" &&
           status.data.method ? (
             <div className="mt-3 flex items-center justify-between gap-3 text-sm">
               <span>Sofi ofrece el link de pago</span>
@@ -390,7 +390,7 @@ const formShape = z.object({
   cci: z.string(),
   name: z.string(),
   typeCode: z.custom<PaymentTypeCode>(),
-  collection: z.enum(["comprobante", "al_recibir"]),
+  collection: z.enum(["proof", "on_delivery"]),
   details: z.string(),
   isActive: z.boolean(),
   qr: z.custom<QrChoice>(),
@@ -406,14 +406,14 @@ function formSchemaOf(banks: Bank[]) {
       if (!v.phone) need("phone", "Escribe el celular con el que cobras")
       if (!v.holder.trim()) need("holder", "Escribe a nombre de quién está, como aparece en la app")
     }
-    if (v.kind === "transferencia") {
+    if (v.kind === "transfer") {
       if (!v.bankCode) need("bankCode", "Elige tu banco de la lista")
       if (!v.accountNumber.trim()) need("accountNumber", "Escribe el número de cuenta")
       if (!v.holder.trim()) need("holder", "Escribe a nombre de quién está la cuenta")
       const issue = cciIssue(v.cci, v.bankCode, banks)
       if (issue) need("cci", issue)
     }
-    if (v.kind === "otro" && !v.name.trim()) need("name", "Escribe cómo lo dirá Sofi")
+    if (v.kind === "other" && !v.name.trim()) need("name", "Escribe cómo lo dirá Sofi")
   })
 }
 
@@ -426,7 +426,7 @@ function bodyOf(v: FormValues) {
     case "yape":
     case "plin":
       return { kind: v.kind, phone: v.phone, holder: v.holder, isActive: v.isActive }
-    case "transferencia":
+    case "transfer":
       return {
         kind: v.kind,
         bankCode: v.bankCode,
@@ -435,12 +435,12 @@ function bodyOf(v: FormValues) {
         holder: v.holder,
         isActive: v.isActive,
       }
-    case "efectivo":
+    case "cash":
     case "pos":
       return { kind: v.kind, details: v.details, isActive: v.isActive }
     default:
       return {
-        kind: "otro",
+        kind: "other",
         name: v.name,
         typeCode: v.typeCode,
         collection: v.collection,
@@ -502,13 +502,13 @@ function PaymentForm({
       bankCode: method?.bankCode ?? "",
       accountNumber: method?.accountNumber ?? "",
       cci: method?.cci ? cciText(method.cci) : "",
-      name: method?.kind === "otro" ? method.name : "",
-      typeCode: (method?.kind === "otro" ? method.typeCode : "68") as PaymentTypeCode,
-      collection: (method?.kind === "otro" && method.collection === "al_recibir"
-        ? "al_recibir"
-        : "comprobante") as "comprobante" | "al_recibir",
+      name: method?.kind === "other" ? method.name : "",
+      typeCode: (method?.kind === "other" ? method.typeCode : "68") as PaymentTypeCode,
+      collection: (method?.kind === "other" && method.collection === "on_delivery"
+        ? "on_delivery"
+        : "proof") as "proof" | "on_delivery",
       details:
-        method?.kind === "otro" || method?.kind === "efectivo" || method?.kind === "pos"
+        method?.kind === "other" || method?.kind === "cash" || method?.kind === "pos"
           ? method.details
           : "",
       isActive: method?.isActive ?? true,
@@ -530,7 +530,7 @@ function PaymentForm({
   // El CCI completo se juzga mientras se escribe (y al cambiar de banco), como error del campo: rojo
   // y `aria-invalid`. Uno a medias se dice al salir del campo o al guardar.
   useEffect(() => {
-    if (kind !== "transferencia" || !cciReady(values.cci)) return
+    if (kind !== "transfer" || !cciReady(values.cci)) return
     const issue = cciIssue(values.cci, values.bankCode, banks)
     if (issue) addSubmitErrors(form, { cci: issue })
     else clearSubmitErrors(form, (name) => name === "cci")
@@ -623,7 +623,7 @@ function PaymentForm({
           </>
         ) : null}
 
-        {kind === "transferencia" ? (
+        {kind === "transfer" ? (
           <>
             <form.AppField name="bankCode">
               {(field) => (
@@ -678,7 +678,7 @@ function PaymentForm({
           </>
         ) : null}
 
-        {kind === "otro" ? (
+        {kind === "other" ? (
           <>
             <form.AppField name="name">
               {(field) => (
@@ -709,8 +709,8 @@ function PaymentForm({
                       aria-label="Cuándo paga"
                       value={field.state.value}
                       options={[
-                        { value: "comprobante", label: "Antes, con captura" },
-                        { value: "al_recibir", label: "Al recibir" },
+                        { value: "proof", label: "Antes, con captura" },
+                        { value: "on_delivery", label: "Al recibir" },
                       ]}
                       onChange={(next) => field.handleChange(next)}
                     />
@@ -721,17 +721,17 @@ function PaymentForm({
           </>
         ) : null}
 
-        {kind === "otro" || kind === "efectivo" || kind === "pos" ? (
+        {kind === "other" || kind === "cash" || kind === "pos" ? (
           <form.AppField name="details">
             {(field) => (
               <field.TextareaField
-                label={kind === "otro" ? "Lo que envía Sofi para pagar" : "Nota para Sofi"}
+                label={kind === "other" ? "Lo que envía Sofi para pagar" : "Nota para Sofi"}
                 rows={2}
-                maxLength={kind === "otro" ? 500 : 300}
+                maxLength={kind === "other" ? 500 : 300}
                 placeholder={
                   kind === "pos"
                     ? "Kevin lleva el POS de la tienda"
-                    : kind === "efectivo"
+                    : kind === "cash"
                       ? "Solo en tus zonas de Lima, con tu repartidor"
                       : ""
                 }

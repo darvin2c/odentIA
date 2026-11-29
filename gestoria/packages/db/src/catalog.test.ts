@@ -74,7 +74,7 @@ const move = (values: Partial<typeof stockMovement.$inferInsert>) =>
       .values({
         storeId: calzados,
         variantId: variant,
-        kind: "entrada",
+        kind: "entry",
         quantity: 1,
         actorUserId: rosa.userId,
         ...values,
@@ -94,20 +94,20 @@ const stockNow = async () =>
 
 describe("el kardex", () => {
   it("cada movimiento pone al día el stock y anota el saldo", async () => {
-    expect(await move({ kind: "entrada", quantity: 4, unitCostCents: 6800 })).toEqual([
+    expect(await move({ kind: "entry", quantity: 4, unitCostCents: 6800 })).toEqual([
       { balance: 4 },
     ])
-    expect(await move({ kind: "venta", quantity: -1, reference: "0142" })).toEqual([{ balance: 3 }])
-    expect(await move({ kind: "ajuste", quantity: -1, reason: "par dañado" })).toEqual([
+    expect(await move({ kind: "sale", quantity: -1, reference: "0142" })).toEqual([{ balance: 3 }])
+    expect(await move({ kind: "adjustment", quantity: -1, reason: "par dañado" })).toEqual([
       { balance: 2 },
     ])
     expect(await stockNow()).toBe(2)
   })
 
   it("no deja el saldo bajo cero ni un ajuste sin motivo", async () => {
-    await expect(move({ kind: "ajuste", quantity: -5, reason: "conteo" })).rejects.toThrow()
-    await expect(move({ kind: "ajuste", quantity: 1 })).rejects.toThrow()
-    await expect(move({ kind: "ajuste", quantity: 1, reason: "  " })).rejects.toThrow()
+    await expect(move({ kind: "adjustment", quantity: -5, reason: "conteo" })).rejects.toThrow()
+    await expect(move({ kind: "adjustment", quantity: 1 })).rejects.toThrow()
+    await expect(move({ kind: "adjustment", quantity: 1, reason: "  " })).rejects.toThrow()
     expect(await stockNow()).toBe(2)
   })
 
@@ -141,7 +141,7 @@ describe("el kardex", () => {
   })
 
   it("una venta descuenta una sola vez por pedido", async () => {
-    await expect(move({ kind: "venta", quantity: -1, reference: "0142" })).rejects.toThrow()
+    await expect(move({ kind: "sale", quantity: -1, reference: "0142" })).rejects.toThrow()
   })
 })
 
@@ -158,7 +158,7 @@ describe("cada tienda, lo suyo", () => {
         tx.insert(stockMovement).values({
           storeId: other,
           variantId: variant,
-          kind: "entrada",
+          kind: "entry",
           quantity: 5,
           actorUserId: mario.userId,
         }),
@@ -170,7 +170,7 @@ describe("cada tienda, lo suyo", () => {
           storeId: calzados,
           name: "Yape",
           typeCode: "68",
-          collection: "comprobante",
+          collection: "proof",
         }),
       ),
     ).rejects.toThrow()
@@ -184,7 +184,7 @@ describe("cada tienda, lo suyo", () => {
           storeId: calzados,
           name: "Efectivo",
           typeCode: "10",
-          collection: "comprobante",
+          collection: "proof",
         }),
       ),
     ).rejects.toThrow()

@@ -35,7 +35,7 @@ import { addDays, startOfDay, storeClockIn } from "./time.js"
  */
 
 /** El efectivo: el tipo 10 de UN/CEFACT 4461, cobrado en la puerta. */
-export const CASH = sql`p.kind = 'al_recibir' and p.method_type = '10' and p.status = 'confirmado'`
+export const CASH = sql`p.kind = 'on_delivery' and p.method_type = '10' and p.status = 'confirmed'`
 
 /**
  * Lo cobrado entre dos momentos (sin `to`, hasta ahora): los pagos confirmados, por la hora en que
@@ -54,7 +54,7 @@ export async function collectedBetween(tx: Db, storeId: string, from: Date, to: 
     select p.method_name as method, p.method_type as type,
       coalesce(sum(p.amount_cents), 0) as cents, count(distinct p.order_id) as orders
     from order_payment p join sale_order o on o.id = p.order_id
-    where p.store_id = ${storeId} and p.status = 'confirmado' and o.test = false
+    where p.store_id = ${storeId} and p.status = 'confirmed' and o.test = false
       and p.reviewed_at >= ${from.toISOString()} ${until}
     group by p.method_name, p.method_type
     order by 3 desc, 1`)
@@ -69,7 +69,7 @@ export async function collectedBetween(tx: Db, storeId: string, from: Date, to: 
     select count(distinct p.order_id) filter (where o.exchange_of_id is null) as orders,
       count(*) as payments
     from order_payment p join sale_order o on o.id = p.order_id
-    where p.store_id = ${storeId} and p.status = 'confirmado' and o.test = false
+    where p.store_id = ${storeId} and p.status = 'confirmed' and o.test = false
       and p.reviewed_at >= ${from.toISOString()} ${until}`)
   return {
     cents: byMethod.reduce((total, one) => total + one.cents, 0),
@@ -116,7 +116,7 @@ export async function cashToReceiveIn(
   }>(sql`
     select o.id, o.courier_id, o.number, o.customer_name,
       (select e.detail->>'clave' from order_event e where e.order_id = o.id
-        and e.action = 'no_entregado' order by e.seq desc limit 1) as reason
+        and e.action = 'not_delivered' order by e.seq desc limit 1) as reason
     from sale_order o
     where o.store_id = ${storeId} and o.test = false and ${backSql("o")} = 'vuelve'
     order by o.number`)
@@ -176,9 +176,9 @@ async function doorTodayIn(
         p.reviewed_at
       from order_payment p join sale_order o on o.id = p.order_id
       left join store_courier c on c.store_id = p.store_id and c.user_id = p.created_by
-        and p.kind = 'comprobante' and o.courier_id = c.id
-      where p.store_id = ${storeId} and o.test = false and p.status = 'confirmado'
-        and (p.kind = 'al_recibir' or c.id is not null)
+        and p.kind = 'proof' and o.courier_id = c.id
+      where p.store_id = ${storeId} and o.test = false and p.status = 'confirmed'
+        and (p.kind = 'on_delivery' or c.id is not null)
         and p.reviewed_at >= ${from} and p.reviewed_at < ${to}
     ), closes as (
       select h.courier_id, max(h.received_at) as at from cash_handover h
@@ -223,7 +223,7 @@ export async function cashBox(
   day?: string,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "caja", async (tx) => {
+  return inStore(appDb, person, storeId, "cash", async (tx) => {
     const { timeZone, today } = await storeClockIn(tx, storeId, now)
     const chosen = day ?? today
     const from = startOfDay(timeZone, chosen)
@@ -234,7 +234,7 @@ export async function cashBox(
     const [due] = await tx.execute<{ orders: string; cents: string }>(sql`
       select count(*) filter (where b.due_cents > 0) as orders, coalesce(sum(b.due_cents), 0) as cents
       from sale_order o join order_balance b on b.order_id = o.id
-      where ${onBoard(storeId, chosen, today, timeZone)} and o.state in ('por_salir', 'en_camino')`)
+      where ${onBoard(storeId, chosen, today, timeZone)} and o.state in ('to_ship', 'on_the_way')`)
     const toReceive = await cashToReceiveIn(tx, storeId, { day: chosen, today, timeZone })
     const names = await courierNamesIn(tx, storeId)
     const received = await tx
@@ -322,7 +322,7 @@ export async function receiveCash(
   storeId: string,
   input: z.infer<typeof receiveInput>,
 ) {
-  return inStore(appDb, person, storeId, "caja", async (tx) => {
+  return inStore(appDb, person, storeId, "cash", async (tx) => {
     const ids = [...new Set(input.paymentIds)]
     const backIds = [...new Set(input.returnIds)]
     // Se bloquean sus pedidos, no los pagos: la regla de la base solo deja tocar (y bloquear) un
@@ -419,7 +419,7 @@ export async function receiveCash(
           storeId,
           orderId,
           actorUserId: person.userId,
-          action: "en_tienda" as const,
+          action: "back_at_store" as const,
           detail: { recibio: handover!.id, ...(name ? { repartidor: name } : {}) },
         })),
       )
