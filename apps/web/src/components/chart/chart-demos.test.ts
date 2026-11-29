@@ -159,6 +159,14 @@ describe("el periodontograma que se escribe", () => {
     expect(erased.tooth.probingDepth[siteOf(FIELDS[0]!)]).toBeNull()
   })
 
+  it("al corregir lo ya escrito, ⌫ borra lo recién escrito y no lo de adelante", () => {
+    const written = type(start(), digit(4), digit(3), { kind: "move", to: 0 }, digit(9))
+    const erased = type(written, { kind: "back" })
+    expect(FIELDS.slice(0, 2).map((field) => erased.tooth.probingDepth[siteOf(field)])).toEqual([
+      null, 3,
+    ])
+  })
+
   it("la 16 se escribe como en la app: por fuera de distal a mesial y por dentro de mesial a distal", () => {
     // Los sitios en el orden en que se escriben: DV, V, MV y por dentro MP, P, DP.
     const depths = FIELDS.filter((field) => field.row === "depth").map(siteOf)

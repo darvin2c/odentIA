@@ -2,10 +2,12 @@
  * Captura del periodontograma a pantalla completa (lienzo, tableros 3, 5 y 7).
  * Una pieza y una cara a la vez, con campos grandes, el teclado físico o el de
  * la pantalla, y el gráfico que se dibuja al lado mientras se escribe. Cada
- * cambio se guarda solo; sin conexión queda en la pantalla y se envía al volver.
+ * cambio se guarda solo; sin conexión queda en la pantalla, se reintenta solo y,
+ * si se cierra o recarga antes, se avisa. No se guarda nada en el equipo.
  * La placa (O'Leary) se marca aparte, en sus cuatro caras.
  */
 import { ApiError } from "@odentia/clinic-app/lib/api"
+import { PageDraftGuard } from "@odentia/clinic-app/lib/page-draft-guard"
 import {
   emptyPeriodontalTooth,
   furcationEntriesFor,
@@ -58,6 +60,9 @@ import { LOWER_ROW, PeriodontalChart, signed, UPPER_ROW } from "./periodontal-ch
 type SaveState = "saved" | "saving" | "offline" | "error"
 
 const isOffline = (err: unknown) => (typeof navigator !== "undefined" && navigator.onLine === false) || err instanceof TypeError
+
+/** Cada cuánto se reintenta lo que no salió: «online» no avisa si el wifi sigue y cae el internet. */
+const RETRY_MS = 5000
 
 const HAMP = ["—", "I", "II", "III"]
 const MOBILITY_GRADES = Array.from({ length: MOBILITY_MAX + 1 }, (_, grade) => grade)
@@ -125,7 +130,7 @@ const FURCATION_WORDS: Record<string, string> = {
 
 /**
  * Guarda las piezas que cambian, una a la vez y la última versión de cada una.
- * Lo que no salió (sin conexión) se reintenta al volver la conexión.
+ * Lo que no salió (sin conexión) se reintenta solo mientras quede pendiente.
  */
 function useToothSaver(patientId: string, chartId: string, latest: React.RefObject<CaptureState>) {
   const queryClient = useQueryClient()
@@ -147,11 +152,12 @@ function useToothSaver(patientId: string, chartId: string, latest: React.RefObje
   }, [])
 
   // Las piezas que otra pestaña guardó: no se vuelven a enviar hasta recargar, y las demás siguen.
+  // Mientras quede una, no se dice «Guardado».
   const conflicted = useRef(new Set<number>())
+  const conflict = useRef<{ tooth: number; message: string } | null>(null)
   const drain = useCallback((): Promise<void> => {
     if (running.current) return running.current
     const run = (async () => {
-      let stale: { tooth: number; message: string } | null = null
       for (;;) {
         const tooth = [...pending.current].find((item) => !conflicted.current.has(item))
         if (tooth === undefined) break
@@ -167,7 +173,7 @@ function useToothSaver(patientId: string, chartId: string, latest: React.RefObje
           pending.current.add(tooth)
           if (err instanceof ApiError && err.shape.code === "STALE_DRAFT") {
             conflicted.current.add(tooth)
-            stale = { tooth, message: submitErrorMessage(err) }
+            conflict.current = { tooth, message: submitErrorMessage(err) }
             continue
           }
           if (isOffline(err)) {
@@ -182,6 +188,7 @@ function useToothSaver(patientId: string, chartId: string, latest: React.RefObje
           return
         }
       }
+      const stale = conflict.current
       if (stale) {
         // Lo demás se guardó; la pieza que cambió otra pestaña queda marcada, con lo sondeado aquí.
         setState("error")
@@ -225,6 +232,13 @@ function useToothSaver(patientId: string, chartId: string, latest: React.RefObje
       if (timer.current) clearTimeout(timer.current)
     }
   }, [drain])
+
+  // Mientras no haya conexión se vuelve a intentar: al salir, el estado deja de ser «offline».
+  useEffect(() => {
+    if (state !== "offline") return
+    const again = setInterval(() => void drain(), RETRY_MS)
+    return () => clearInterval(again)
+  }, [state, drain])
 
   const flush = useCallback(async () => {
     if (timer.current) clearTimeout(timer.current)
@@ -312,6 +326,10 @@ export function PeriodontalCapture({
 
   // No se cierra con piezas sin guardar: se perderían. Se dice y se ofrece cerrar igual.
   const [unsavedOnClose, setUnsavedOnClose] = useState(false)
+  // Si después se guardó todo, el aviso de cerrar ya no vale ni vuelve solo con un fallo posterior.
+  useEffect(() => {
+    if (saver.state === "saved") setUnsavedOnClose(false)
+  }, [saver.state])
   const close = async () => {
     setClosing(true)
     const ok = await saver.flush()
@@ -428,6 +446,13 @@ export function PeriodontalCapture({
                       latest.current = next
                       setCapture(next)
                     }
+                  }}
+                  // Tocar el campo es elegirlo, también si el cursor ya estaba ahí: ⌫ borra ese.
+                  onPointerDown={() => {
+                    const current = latest.current
+                    if (current.cursor.field !== field || !current.last) return
+                    latest.current = { ...current, last: null }
+                    setCapture(latest.current)
                   }}
                   onKeyDown={(event) => {
                     const key = keyFromEvent(event)
@@ -656,6 +681,8 @@ export function PeriodontalCapture({
             {saver.error}
           </p>
         ) : null}
+        {/* Cerrar o recargar la pestaña, o volver atrás, con algo sin guardar: se avisa antes. */}
+        <PageDraftGuard dirty={saver.state !== "saved"} lost="Hay piezas del periodontograma sin guardar. Si sales ahora, se pierde lo que no se guardó." />
         {unsavedOnClose && saver.state !== "saved" ? (
           <div role="alert" className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/50 bg-warning-soft px-4 py-3 text-sm sm:mx-6">
             <span>Hay piezas sin guardar. Si cierras ahora, se pierde lo que no se guardó.</span>

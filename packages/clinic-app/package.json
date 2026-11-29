@@ -28,6 +28,7 @@
     "./lib/locale": "./src/lib/locale.ts",
     "./lib/org": "./src/lib/org.ts",
     "./lib/orders": "./src/lib/orders.ts",
+    "./lib/page-draft-guard": "./src/lib/page-draft-guard.tsx",
     "./lib/patient-areas": "./src/lib/patient-areas.ts",
     "./lib/declared-health": "./src/lib/declared-health.ts",
     "./lib/patients": "./src/lib/patients.ts",
