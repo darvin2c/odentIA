@@ -1990,7 +1990,7 @@ export const saleOrder = pgTable(
     /**
      * El pago contra entrega (lienzo de Pedidos, tablero 12): con cuánto dijo la clienta que paga en
      * efectivo («pago con 300», decisión 5), para que el repartidor lleve su vuelto. El vuelto no se
-     * guarda: es esto menos lo que falta cobrar (`al-recibir.ts`). Nulo: no lo dijo.
+     * guarda: es esto menos lo que falta cobrar (`on-delivery.ts`). Nulo: no lo dijo.
      */
     paysWithCents: integer("pays_with_cents"),
     /**
@@ -4285,7 +4285,7 @@ export const NO_STOCK_ORDERS = ["otra_saldo_dev", "saldo_otra_dev", "otra_dev_sa
 
 /**
  * La política de cambios y devoluciones de la tienda (decisión 15). Sin fila, vale la recomendada de
- * Calzado (`politica.ts` de la API). Todo se elige: nada escrito a mano, así nada que escriba la
+ * Calzado (`return-policy.ts` de la API). Todo se elige: nada escrito a mano, así nada que escriba la
  * tienda llega a Sofi como instrucción.
  */
 export const storeReturnPolicy = pgTable(
@@ -4769,7 +4769,7 @@ export type FitOutcome = (typeof FIT_OUTCOMES)[number]
  * «Lo que aprende gestorIA» (lienzo de Pedidos, tablero 10): lo que una persona decidió de una
  * propuesta sobre la horma de un producto. gestorIA cuenta las vueltas por «Le queda chica» o «Le
  * queda grande» y lo propone en «Lo que aprendió»; la propuesta no se guarda, se calcula
- * (`apps/api/src/aprende.ts`). Aquí queda quién la aprobó o la descartó y cuándo, con lo que se
+ * (`apps/api/src/fit-learning.ts`). Aquí queda quién la aprobó o la descartó y cuándo, con lo que se
  * contó entonces. Aprobada, Sofi dice la frase fija del servidor al ofrecer ese producto, hasta que
  * alguien la quita. Sofi solo la lee (`0092_reglas_cambios_y_devoluciones.sql`).
  */

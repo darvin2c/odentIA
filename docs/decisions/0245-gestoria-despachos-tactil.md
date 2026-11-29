@@ -22,7 +22,7 @@ que ya iba lleno, que no vino o un día que la tienda no reparte.
 - **El cajón va al lado en «El día»** de una ventana ancha (la página lo pide mientras está montada,
   `useOrderDrawerBeside`) y encima en todo lo demás, también en «La semana», donde no hay ancho.
   Es el mismo cajón: lo que se confirma es lo mismo.
-- **Los filtros de Despachos son los de Pedidos** (`pasos.ts`: Repartidor, Cobro y la etapa como
+- **Los filtros de Despachos son los de Pedidos** (`order-steps.ts`: Repartidor, Cobro y la etapa como
   tira, más la Zona, `zoneSql`), contados en el servidor con lo demás puesto; el tablero trae, de
   cada entrega, lo que toca (de «Te toca») y lo que sigue solo («Lo que falta»): la pantalla no
   calcula nada.
@@ -61,5 +61,5 @@ que ya iba lleno, que no vino o un día que la tienda no reparte.
 
 - Toda tabla nueva nace cerrada: solo una persona del equipo escribe feriados y ausencias, Sofi los
   lee y no los escribe (`0100_reglas_despachos_tactil.sql`).
-- Lo que cobra en la puerta y el vuelto salen de `doorCentsOf` y `changeOf` (`al-recibir.ts`), los
+- Lo que cobra en la puerta y el vuelto salen de `doorCentsOf` y `changeOf` (`on-delivery.ts`), los
   mismos de Pedidos: Despachos no los recalcula.

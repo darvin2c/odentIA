@@ -24,7 +24,7 @@ de vuelta.
   tiene cómo seguir un cobro que hace la agencia; no se ofrece al anotar ni al cambiar y el servidor lo
   rechaza). Sin guardarla vale la de siempre (lo
   acepta donde la zona lo acepta, sin tope ni adelanto), así ninguna tienda cambia sin decidirlo.
-- **Una sola regla** (`checkOnDelivery`, `onDeliveryCheckIn` de `al-recibir.ts`) dice si se puede y cuál
+- **Una sola regla** (`checkOnDelivery`, `onDeliveryCheckIn` de `on-delivery.ts`) dice si se puede y cuál
   regla no se cumple, en orden: agencia, la tienda no lo acepta, zona, monto, compras. La usan cotizar y
   armar el pedido (Sofi y el equipo), «Cambiar» y «Así lo dice Sofi». A Sofi la frena (también al anotar
   el pedido) y le da la frase fija que dice la regla y deja el link o los datos para pagar antes: nunca
@@ -93,6 +93,6 @@ de vuelta.
 ## Referencias
 
 `gestoria/packages/db/drizzle/0093_el_pago_al_recibir.sql` a `0098_reglas_perdonar_el_cargo.sql`;
-`gestoria/apps/api/src/al-recibir.ts`, `cargos.ts`, `caja.ts`, `pasos.ts` (`backSql`), `pedidos.ts`
-(`markMissed`, `setPaysWith`), `automatico.ts` (`remindPayBeforeIn`), `sofi/herramientas.ts`;
-`gestoria/apps/web/src/al-recibir.tsx`, `pedido/puerta.tsx`, `caja.tsx` (`ReceiveCashDrawer`).
+`gestoria/apps/api/src/on-delivery.ts`, `charges.ts`, `cash.ts`, `order-steps.ts` (`backSql`), `orders.ts`
+(`markMissed`, `setPaysWith`), `automations.ts` (`remindPayBeforeIn`), `sofi/tools.ts`;
+`gestoria/apps/app/src/on-delivery.tsx`, `order/door.tsx`, `cash.tsx` (`ReceiveCashDrawer`).

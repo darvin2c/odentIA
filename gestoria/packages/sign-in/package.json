@@ -1,12 +1,12 @@
 {
-  "name": "@gestoria/entrada",
+  "name": "@gestoria/sign-in",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "exports": {
     "./api": "./src/api.ts",
-    "./cuenta": "./src/cuenta.ts",
-    "./entrada": "./src/entrada.tsx"
+    "./account": "./src/account.ts",
+    "./sign-in": "./src/sign-in.tsx"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

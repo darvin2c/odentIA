@@ -1,4 +1,4 @@
-import { AccountUnavailable, accountToken } from "./cuenta"
+import { AccountUnavailable, accountToken } from "./account"
 
 /**
  * El cliente del servidor de gestorIA (ADR 0203), el mismo para sus dos apps: la de la tienda

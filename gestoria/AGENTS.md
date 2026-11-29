@@ -77,7 +77,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   (`gestoria-reparto`, `reparto.gestoria24.com`), instalable sin tienda de apps (su manifiesto y
   su `public/sw.js`, sin `fetch`). Una sola app para todas sus tiendas. En el celular cubre toda la
   pantalla; en una ventana ancha se ve centrada como un celular.
-- La misma cuenta (ADR 0201): la entrada de las dos apps es una sola (`packages/entrada`: las
+- La misma cuenta (ADR 0201): la entrada de las dos apps es una sola (`packages/sign-in`: las
   pantallas de entrar, el cliente de la cuenta y el del servidor), cada app con sus palabras
   (`EntryWordsProvider`). La misma API: solo `/api/courier/*` responde a su origen
   (`GESTORIA_REPARTO_URL`), y `/courier-invitations/:code` dice de qué tienda es una invitación sin
@@ -92,19 +92,19 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   otras reparte.
 - Sus avisos al celular son los de la tienda (ADR 0229) con su app propia (`push_device.app`): qué
   avisar lo anota la base (`push_notice`, disparadores; cerrada a `gestoria_app`) y
-  `avisos-reparto.ts` lo envía una vez por vuelta, agrupado y sin tocar la asignación si falla.
+  `courier-notices.ts` lo envía una vez por vuelta, agrupado y sin tocar la asignación si falla.
 - Lo que marca es la operación de siempre de `orders.ts` con su transacción (`courierRun`, un
   `StoreRun`): «Salí» (`markShipped`), «Cobrar y entregar» o «Entregado» (`markDelivered`, que no
   entrega sin pago confirmado), el Yape o Plin a la tienda en la puerta (`addReceipt`, por
   confirmar: va primero en «Te toca» como «Kevin está en la puerta…», `atDoor`) y la agencia (el
   N.º de envío con `markShipped` o `setShipping`, y la foto del comprobante en el bucket,
   `order_photo`). La app no repite reglas: recibe del servidor el paso, lo que falta cobrar y las
-  formas de cobro de la puerta (`reparto-vista.ts`, que la app importa).
+  formas de cobro de la puerta (`courier-view.ts`, que la app importa).
 - Cada acción en su pantalla completa: arriba la clienta con «Llamar» y «Abrir el mapa», en el
   medio lo que cobra y entrega con su foto, abajo el botón que confirma, apagado hasta que está
   todo y diciendo qué falta. En la puerta, primero el código del link (si el pedido tiene uno
   vigente), luego efectivo, POS con la foto del voucher y Yape o Plin a la tienda.
-- Poca señal: lo marcado y sus fotos se guardan en el celular (`src/lib/cola.ts`) y se envían en
+- Poca señal: lo marcado y sus fotos se guardan en el celular (`src/lib/queue.ts`) y se envían en
   orden a los 5 segundos (lo que dura «Deshacer») o al volver la señal, cada uno con su clave
   (`courier_action`): reenviarlo no lo repite. Lo que el servidor rechaza se dice y no se reintenta;
   si el servidor no puede, espera solo lo de ese pedido y a los 5 intentos lo dice. La lista del día
@@ -116,7 +116,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   forma. Él puede dejar una tienda: lo que no salió queda sin repartidor.
 - Su perfil (`courier_profile`): foto (en el bucket), nombre y moto con placa, una vez para todas
   sus tiendas; la tienda lo ve en Equipo y repartidores.
-- «Recoger» (`receiveCaseIn` de `vueltas.ts`, la misma de «Ya llegó»): el recojo de un cambio o una
+- «Recoger» (`receiveCaseIn` de `return-cases.ts`, la misma de «Ya llegó»): el recojo de un cambio o una
   devolución es una parada más, con lo que recoge (foto y talla), lo que deja si es un cambio, la
   foto de cómo está y cómo está; la tienda lo revisa después. «No se entregó» (`markMissed`, con los
   motivos de Despachos): «No estaba» vuelve a salir mañana, «No quiso» y «No pagó» vuelven a la
@@ -418,7 +418,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 ## El pedido por dentro (lienzo de Pedidos, tableros 5, 6 y 14; ADR 0241)
 
-- El paso que ve la tienda sale de una sola función del servidor (`apps/api/src/pasos.ts`): una
+- El paso que ve la tienda sale de una sola función del servidor (`apps/api/src/order-steps.ts`): una
   expresión SQL para listas, filtros y conteos (`stepSql`) y su gemela para un pedido (`stepOf`),
   sin estados nuevos en `sale_order.state`. Por pagar · Pago por confirmar · Pagado (no debe nada,
   con todo confirmado: `order_balance.paid`, antes de su día) · Preparando (su día llegó, o no tiene
@@ -428,16 +428,16 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   nunca «Pagado» con algo por cobrar (dinero). En su camino, «Pagado» no queda hecho mientras falte
   cobrar: dice quién lo mueve (la clienta con el resto, o quien lo entrega en la puerta).
   La lista, el pedido, Despachos, Inicio, la ficha y la prueba de Sofi lo reciben hecho; la pantalla
-  no lo calcula (su nombre y su tono, en `apps/app/src/lib/pasos.ts`).
+  no lo calcula (su nombre y su tono, en `apps/app/src/lib/order-steps.ts`).
 - «Se lo di a…» (`packOrder`/`unpackOrder`, `entregas`) es una marca (`packed_at`, `packed_by`) con
   su línea en la historia, no un estado; se borra si cambia el día, el repartidor o lo que lleva, o
   si vuelve sin entregar. Dice con quién sale: el repartidor, la agencia o que lo recogen.
 - Un pedido por pagar separa lo suyo 24 horas, o lo que vale su precio negociado (`held_until`, el
   mismo vencimiento de su link), sin moverlo en el kardex. Lo que se puede vender es el stock menos
-  lo separado: una sola cuenta (`separar.ts`, dentro de `variantPrices`) para cotizar, armar el
+  lo separado: una sola cuenta (`stock-holds.ts`, dentro de `variantPrices`) para cotizar, armar el
   pedido, «Para vender», los cambios y lo que Sofi ve. Uno que espera una captura sigue separando.
   Los de prueba, los que se pagan al recibir, los cambios y los de antes no separan.
-- Lo automático corre en la vuelta de la API (`automatico.ts`, cada 5 minutos, un servidor a la
+- Lo automático corre en la vuelta de la API (`automations.ts`, cada 5 minutos, un servidor a la
   vez), con el dueño de la base y siempre dentro de la tienda del pedido. Cada cosa lleva su clave
   en la historia (`order_event.auto_key`, que solo escribe el sistema; `0088`) y pasa una vez:
   - gestorIA (`GESTORIA_ACTOR`, «gestorIA» en la historia): desde las 8 a. m. de la tienda anota
@@ -470,20 +470,20 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `originSql` y `originOf` cuando exista.
 - La lista de pedidos acepta la etapa (`vista`) y los filtros Día, Canal, Origen, Repartidor y Cobro
   (`orderListQuery`), cada uno con su número contado en el servidor; sus definiciones están en
-  `pasos.ts` y las usa también Despachos.
+  `order-steps.ts` y las usa también Despachos.
 - «Te toca» (`toDoIn`) suma «Empacar», «Elegir repartidor» y, empacado para la agencia, anotar su
   número de envío (`envio`); `orderToDoIn` da, para un pedido, lo que le toca a quien lo mira (el
   botón principal). Lo que gestorIA o Sofi hacen solas no entra.
 
 ## La página del pedido y su cajón (lienzo de Pedidos, tableros 4 y 6; decisiones 12–14, 23, 27–31)
 
-- Cada pedido tiene su página (`/s/$id/orders/$orderId`, `apps/app/src/pedido/pagina.tsx`):
+- Cada pedido tiene su página (`/s/$id/orders/$orderId`, `apps/app/src/order/page.tsx`):
   qué pasa ahora («Te toca» con su único botón solo si le toca a quien mira; si no, «Sigue
   solo»), los pasos a lo ancho (`path`), el carrito, el saldo y la entrega, y el seguimiento siempre
   a la vista, nunca en pestañas: cada línea con quién la hizo (`actor` del servidor), el trozo del
   chat (`quote`), la captura, los avisos «sin enviar» y «Lo que falta» (`missing`). Las correcciones
   a mano van en el ⋯ (`correctionsOf`). Tocar una fila de Pedidos abre la página.
-- Un solo cajón «pedido + lo que toca» (`apps/app/src/pedido/cajon.tsx`): `DetailDrawer
+- Un solo cajón «pedido + lo que toca» (`apps/app/src/order/drawer.tsx`): `DetailDrawer
   size="split"` con `DetailSplit`, cajón encima (`dock={false}`) salvo en «El día» de Despachos, donde va
   en la columna lateral. Se abre desde cualquier pantalla
   de la tienda con `useOrderDrawer().open(id, acción?)`, que lo deja en la dirección
@@ -493,7 +493,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Ningún botón actúa en un toque: todos abren el cajón y ahí se confirma. Cada acción es la
   operación de siempre de `orders.ts` (los formularios de la entrega son los de `deliveries.tsx`,
   dentro del cajón con `ActionForm`); el cajón no repite reglas ni recalcula el saldo. Una acción
-  nueva se suma en `ORDER_ACTIONS` (`lib/tetoca.ts`), en `ActionPanel` (`pedido/acciones.tsx`) y,
+  nueva se suma en `ORDER_ACTIONS` (`lib/my-turn.ts`), en `ActionPanel` (`order/actions.tsx`) y,
   si es una corrección a mano, en `correctionsOf`. Qué dice cada línea de «Te toca» y qué abre su
   botón está en un solo lugar (`taskOf`).
 - «Que Sofi le avise» (confirmar o no coincide un pago, «Cambiar», «Pasar a…») viene marcada y
@@ -537,7 +537,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - La semana y el día se deslizan (`ScheduleSnapPager`, `ScheduleDayStrip` con su número y el
   feriado); al lado siempre están las flechas, «Hoy» y tocar el día. El día va «Por franja» o «Por
   repartidor» y, en escritorio, también «La semana». Todo en la dirección (`dispatchSearch`).
-- El tablero (`dispatchBoard`) trae el día o su semana con los filtros de Pedidos (`pasos.ts`:
+- El tablero (`dispatchBoard`) trae el día o su semana con los filtros de Pedidos (`order-steps.ts`:
   Repartidor, Cobro, la etapa como tira y la Zona, `zoneSql`), cada opción contada en el servidor
   con lo demás puesto; y, de cada entrega, lo que toca a quien mira (`toDoIn`) y lo primero de «Lo
   que falta» (`missingOf`). Con un repartidor elegido, su ruta y lo que cobra en la puerta. La
@@ -550,7 +550,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   una fila.
 - El feriado (`store_holiday`, Configuración › Entregas), el cupo por franja de cada repartidor
   (`store_courier.per_slot`, Equipo y repartidores) y «no viene hoy» (`courier_absence`) salen de
-  `libres.ts` y avisan, no prohíben: «Pasar a…» los dice antes de confirmar (`/dispatch/availability`). La
+  `courier-availability.ts` y avisan, no prohíben: «Pasar a…» los dice antes de confirmar (`/dispatch/availability`). La
   asignación sola (`usualCourierIn`) los mira en la misma función; Sofi no ofrece un feriado
   (`arrivalDay`); lo que quedó en un feriado va a «Te toca» con el día siguiente ya propuesto.
 - «No viene hoy» (`absencePlanIn`/`markAbsent`): gestorIA propone sin mover nada y una persona
@@ -578,11 +578,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 - La política es de cada tienda (`store_return_policy`, Configuración › Vender › «Cambios y
   devoluciones», `configuracion`): todo se elige, con la recomendada por rubro (`RECOMMENDED` de
-  `apps/api/src/politica.ts`); sin guardarla vale la de Calzado. Se evalúa en un solo lugar
+  `apps/api/src/return-policy.ts`); sin guardarla vale la de Calzado. Se evalúa en un solo lugar
   (`checkPolicy`): Sofi, «Te toca», la página y «Así lo dice Sofi» la usan; lo que dice Sofi son
   frases fijas (`sofiWords`, `policyLines`), las mismas que muestra la pantalla al editar (el servidor
   las arma: `POST …/return-policy/preview`). Nada se escribe a mano.
-- El caso (`return_case`, `apps/api/src/vueltas.ts`) va enlazado al entregado, que no se toca:
+- El caso (`return_case`, `apps/api/src/return-cases.ts`) va enlazado al entregado, que no se toca:
   solicitado → aprobado (o «No se hizo», con su motivo) → recibido → revisado → cerrado, cada paso con
   quién y cuándo (el disparador `return_case_steps` lo exige a nombre de quien lo da). Mientras está
   solicitado se evalúa con la política de hoy; al aprobar queda lo acordado (`terms`) y sale el pedido
@@ -593,7 +593,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   fuera de la política la decide una persona con su motivo escrito (`…/decide`).
 - El pedido del cambio muestra «Por recoger» (el viaje de una devolución, que no lleva nada) y
   «Recogido» (ya volvió, ya se entregó lo nuevo y falta revisar): salen del caso (`returnStageSql`/`returnStage` de
-  `pasos.ts`). No se empaca un viaje que solo recoge.
+  `order-steps.ts`). No se empaca un viaje que solo recoge.
 - Revisar es siempre de una persona (`entregas`): lo que se puede vender entra como «devolución»; lo
   dañado y lo de garantía entran y salen en el mismo paso como «dañado» o «garantía con el
   proveedor», con su motivo (`recordReturn` con `kind`). Los cambios de antes de la política (sin caso)
@@ -607,7 +607,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   lo que no se sabe si salió (o sigue en proceso) sigue en curso: no se pide otra vez solo ni se anota
   a mano, tampoco desde el pedido. «Ya salió» la da por hecha. Cada paso del caso deja su aviso con
   «Que Sofi le avise» (`notify`, marcada por omisión; `…/returns/:id/notice-preview` muestra el texto antes).
-- El saldo a favor (`customer_credit`, `apps/api/src/saldo-a-favor.ts`) es dinero de la clienta: se
+- El saldo a favor (`customer_credit`, `apps/api/src/store-credit.ts`) es dinero de la clienta: se
   deja al revisar (en el pedido del cambio queda como lo devuelto, «Saldo a favor», y el saldo único
   ya no dice que sobra) y se descuenta solo en su próxima compra en `createOrderIn` (`credit_id`,
   `credit_cents`, como lo que vuelve de un cambio). La base no deja usar más de lo que queda, uno
@@ -625,7 +625,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   como red. La base le niega recibir, revisar, cerrar, devolver, asignar el repartidor, enlazar el
   cambio, cerrar temas y aprobar con la casilla marcada.
 - «Te toca» (`toDoIn`, Inicio y Pedidos) trae los casos (`returnToDoIn`, `kind: "vuelta"`: aprobar,
-  decidir, «Ya llegó», revisar, devolver) y los reclamos (`topicsToDoIn` de `apps/api/src/temas.ts`,
+  decidir, «Ya llegó», revisar, devolver) y los reclamos (`topicsToDoIn` de `apps/api/src/topics.ts`,
   `kind: "tema"`); su botón abre el cajón del pedido (`caso=`, `tema=`). Pedir se ve antes de guardar
   (`…/orders/:id/returns/preview`). Ya no hay un cambio a mano sin caso (`…/exchange` salió): todo cambio
   sigue la política. La lista trae el caso de cada fila (`returnCase`), y la vista «Cambios y
@@ -633,7 +633,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Un reclamo (`conversation_topic`) se ve con su conversación y su pedido (`GET …/topics/:id`) y lo
   cierra una persona con lo que se resolvió, escrito (`POST …/topics/:id/close`, `ventas.atender`;
   `resolution`). Sofi no cierra temas.
-- «Lo que aprende gestorIA» (`apps/api/src/aprende.ts`) cuenta en unidades, sin prueba ni «No se
+- «Lo que aprende gestorIA» (`apps/api/src/fit-learning.ts`) cuenta en unidades, sin prueba ni «No se
   hizo», con lo entregado de una sola definición (`deliveredSince`). La tasa de Reportes es, de lo
   entregado en el periodo, cuánto se pidió cambiar o devolver hasta hoy: nunca pasa de 100 %. La
   propuesta de la horma mira lo pedido por la talla en 60 días ÷ lo entregado en esos 60 días; se
@@ -650,7 +650,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   ofrece al anotar ni al cambiar, y el servidor lo rechaza (`onDeliveryBlocks`). Sin guardarla vale la
   de siempre.
 - Una sola regla dice si se puede y por qué no (`checkOnDelivery`/`onDeliveryCheckIn` de
-  `apps/api/src/al-recibir.ts`): cotizar, armar y cambiar un pedido, Sofi y «Así lo dice Sofi» la usan.
+  `apps/api/src/on-delivery.ts`): cotizar, armar y cambiar un pedido, Sofi y «Así lo dice Sofi» la usan.
   A Sofi la frena (también al anotar el pedido, en `createOrderIn`; la base no mira la regla) y le da
   su frase fija (`onDeliveryWords`), que deja el link o los datos para pagar antes; al equipo le avisa
   (`onDeliveryWarning`, en «Anotar pedido» y «Cambiar») y lo deja anotar, salvo por agencia.
@@ -663,12 +663,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   paga con él, ya no debe nada y no se cobra en la puerta.
 - «No se entregó» pide qué pasó: no estaba (otro día), no quiso recibirlo o no pagó. En los dos últimos
   vuelve a la tienda: «Vuelve a la tienda» y, cuando Caja recibe a quien lo llevaba, «De vuelta en la
-  tienda» (`backSql`/`backOf` de `pasos.ts`); queda sin día y no sale ni lo prepara gestorIA hasta que
+  tienda» (`backSql`/`backOf` de `order-steps.ts`); queda sin día y no sale ni lo prepara gestorIA hasta que
   una persona lo pasa a otro día («Pasar a…» o «Cambiar» con su día) o lo anula, y no se marca otra
   vez. «Que Sofi le avise» deja su aviso fijo; su texto y el cargo que dejaría se ven antes de
   confirmar (`POST …/pedidos/:id/aviso` con `tipo: "no_entregado"`, `missedNotice`/`missedTripIn`).
 - El viaje que no se entregó, si la regla dice que lo paga la clienta, es un cargo del pedido
-  (`order_charge`, `apps/api/src/cargos.ts`; dinero): uno por viaje, solo se agrega, solo en reparto
+  (`order_charge`, `apps/api/src/charges.ts`; dinero): uno por viaje, solo se agrega, solo en reparto
   propio y no en un cambio. El mismo viaje anotado otra vez ese día sin salir otra vez (`repite`) no
   deja otro. El saldo único lo suma (falta cobrar = total + cargos − pagado − por
   confirmar) y en un anulado no se cobra. No es venta: no va al total (el 1 %) y Reportes lo resta de
@@ -679,7 +679,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   queda y su anulación también (`order_charge_waiver`, una por cargo, con su `cargo_perdonado` en la
   historia); el saldo único y Reportes dejan de sumarlo. Sofi no perdona ni lo perdonado se borra
   (`0096`).
-- En pantalla, todo en el cajón común (`pedido/puerta.tsx`): «En la puerta» con lo que cobra, con
+- En pantalla, todo en el cajón común (`order/door.tsx`): «En la puerta» con lo que cobra, con
   cuánto paga y el vuelto, y «Anotar con cuánto paga»; «Era al recibir y pagó antes»; «No se entregó»
   con lo que pasó, lo que dijo y el viaje; los cargos en el saldo con «Perdonar el cargo». «Entregado»
   trae «Recibí» lleno con lo que dijo. El cierre en Caja es `ReceiveCashDrawer` (`cash.tsx`), la misma

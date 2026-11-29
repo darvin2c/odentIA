@@ -964,9 +964,9 @@ importers:
       '@fontsource-variable/figtree':
         specifier: 5.3.0
         version: 5.3.0
-      '@gestoria/entrada':
+      '@gestoria/sign-in':
         specifier: workspace:*
-        version: link:../../packages/entrada
+        version: link:../../packages/sign-in
       '@odentia/contract':
         specifier: workspace:*
         version: link:../../../shared/packages/contract
@@ -1043,9 +1043,9 @@ importers:
 
   gestoria/apps/reparto:
     dependencies:
-      '@gestoria/entrada':
+      '@gestoria/sign-in':
         specifier: workspace:*
-        version: link:../../packages/entrada
+        version: link:../../packages/sign-in
       '@odentia/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
@@ -1236,7 +1236,7 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(tsx@4.23.13)(yaml@2.9.1)
 
-  gestoria/packages/entrada:
+  gestoria/packages/sign-in:
     dependencies:
       '@odentia/ui':
         specifier: workspace:*

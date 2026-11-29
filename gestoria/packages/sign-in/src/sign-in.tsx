@@ -14,7 +14,6 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { MailCheck } from "lucide-react"
 import { createContext, type ReactNode, useContext, useState } from "react"
 import { z } from "zod"
-import { ApiError } from "./api"
 import {
   accountErrorText,
   authClient,
@@ -25,7 +24,8 @@ import {
   rememberUser,
   safeNext,
   TERMS_VERSION,
-} from "./cuenta"
+} from "./account"
+import { ApiError } from "./api"
 
 /**
  * La entrada de gestorIA con la cuenta única (lienzo B, tablero 9): entrar, crear la cuenta,

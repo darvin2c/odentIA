@@ -20,7 +20,7 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   `gestoria-web`. Instalable sin tienda de apps (manifiesto, íconos y un service worker sin `fetch`,
   como ADR 0229). En el celular cubre toda la pantalla; en una ventana ancha se ve como un celular.
 - **La misma cuenta** (ADR 0201): la entrada de la tienda pasa a un paquete de gestorIA
-  (`gestoria/packages/entrada`: la entrada, el cliente de la cuenta y el del servidor), que usan las
+  (`gestoria/packages/sign-in`: la entrada, el cliente de la cuenta y el del servidor), que usan las
   dos apps, cada una con sus palabras. La sesión es la de `api.gestoria24.com`, así que quien entró
   en una app ya está dentro en la otra. La cuenta confía en `reparto.<dominio de gestorIA>` como en
   `app.`: se suma su origen a `TRUSTED_ORIGINS` de la API de las clínicas (de `https://reparto.odentia32.com`
@@ -28,7 +28,7 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
 - **La misma API** (`gestoria/apps/api`), con rutas propias en inglés bajo `/api/courier/*`, el
   único prefijo que acepta su origen (`GESTORIA_REPARTO_URL`); la invitación antes de entrar en
   `/courier-invitations/:code`, sin sesión y con tope por IP.
-- **El lugar «Reparto», con su regla en la base** (`permisos.ts`, `0102_reglas_gestoria_reparto.sql`).
+- **El lugar «Reparto», con su regla en la base** (`permissions.ts`, `0102_reglas_gestoria_reparto.sql`).
   No es un rol del equipo: es quien es repartidor de la tienda con su cuenta (`store_courier.user_id`,
   el de fuera enlazado por su invitación o una persona del equipo). El servidor entra a UNA tienda
   por vez en el modo repartidor (`app.store_id` y `app.courier_id`); en ese modo la base le deja ver
@@ -37,7 +37,7 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   ese modo, y una prueba falla si una tabla nueva no la trae. Cambia solo sus pedidos y sin pasarlos
   a otro; anota lo cobrado a su nombre o una captura por confirmar; nunca revisa un pago.
 - **La misma operación**: «Salí», «Cobrar y entregar», «Entregado» y la agencia llaman a
-  `markShipped`, `markDelivered`, `addReceipt` y `setShipping` de `pedidos.ts` con la transacción
+  `markShipped`, `markDelivered`, `addReceipt` y `setShipping` de `orders.ts` con la transacción
   del repartidor (`courierRun`, un `StoreRun` como el de Sofi). «Entregado» sin pago confirmado lo
   rechaza esa operación; el Yape a la tienda queda por confirmar y aparece en «Te toca» («Kevin está
   en la puerta…»).
@@ -53,7 +53,7 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   Con el código, y solo con él, la base deja ver esa invitación, su tienda y su repartidor, y quien
   la abre con su cuenta la acepta una vez; un disparador no deja enlazar una cuenta de otra forma.
 - **Las fotos**: las que toma y no son de un pago (el comprobante de la agencia, su foto de perfil)
-  van al bucket de gestorIA (`archivos.ts`, ADR 0236); el voucher del POS y la captura del Yape van
+  van al bucket de gestorIA (`files.ts`, ADR 0236); el voucher del POS y la captura del Yape van
   con el pago, donde los guarda la operación de siempre (como los de Despachos y Sofi). La app las
   achica antes (sin los datos de la cámara).
 - **Los avisos al celular** usan lo común (`device-push`) con el service worker de la app; qué avisa
@@ -91,7 +91,7 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   vuelta avisa solo a las de su app. Qué avisar lo anota la base (`push_notice`, disparadores de
   `0107`, en la misma transacción que el cambio, venga de la asignación automática, de Despachos,
   de «No viene hoy» o de «Sacar»); la tabla es cerrada: `gestoria_app` no la lee ni la escribe
-  (`0108`). `avisos-reparto.ts` la toma una vez por vuelta (`claimed_at`, antes de enviar, con
+  (`0108`). `courier-notices.ts` la toma una vez por vuelta (`claimed_at`, antes de enviar, con
   `for update skip locked`), junta lo asignado en el mismo día en un solo aviso («<tienda> te asignó
   N entregas para <día>»), avisa cuando le cambian el día o la franja de una o se la quitan, y
   anota cómo salió (`outcome`: `enviado`, `duda`, `sin_celular`, `omitido`). Lo asignado y quitado
@@ -101,7 +101,7 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   «Avisos al celular» (se puede apagar). El repartidor los prende y apaga con un interruptor en su
   perfil; sin claves VAPID no se ofrece y no falla. El aviso no lleva la dirección ni el nombre de
   la clienta. Las rutas son `/api/courier/push/{key,device,device/status}`. Copiado dentro de
-  gestorIA (no se importa de las clínicas): la lista de servicios de push ya estaba en `avisos.ts`.
+  gestorIA (no se importa de las clínicas): la lista de servicios de push ya estaba en `notices.ts`.
 - Pendiente: mudar al bucket las fotos de los pagos es un cambio aparte, para toda la app.
 - «Continuar con Google» sale solo con la cuenta configurada para el dominio de gestorIA
   (`VITE_GOOGLE_LOGIN`).
@@ -121,6 +121,6 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
 
 ## Referencias
 
-`gestoria/apps/reparto/`, `gestoria/packages/entrada/`, `gestoria/apps/api/src/reparto.ts` y
-`reparto-vista.ts`, `gestoria/packages/db/drizzle/0101_gestoria_reparto.sql` y
+`gestoria/apps/reparto/`, `gestoria/packages/sign-in/`, `gestoria/apps/api/src/courier-app.ts` y
+`courier-view.ts`, `gestoria/packages/db/drizzle/0101_gestoria_reparto.sql` y
 `0102_reglas_gestoria_reparto.sql`, `gestoria/AGENTS.md` («gestorIA Reparto»).

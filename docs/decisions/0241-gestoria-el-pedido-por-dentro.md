@@ -18,13 +18,13 @@ tanto.
   confirmar, Pagado, Preparando, Por salir, En camino, Entregado) y las salidas («No se entregó»,
   Anulado). Salen del estado de la base, del día de la entrega en la hora de la tienda, de una marca
   «Se lo di a…» (`packed_at`) y de la historia, en una sola función del servidor
-  (`apps/api/src/pasos.ts`): una expresión SQL para listas, filtros y conteos y su gemela para un
+  (`apps/api/src/order-steps.ts`): una expresión SQL para listas, filtros y conteos y su gemela para un
   pedido, que una prueba compara. «Pagado» es no deber nada con todo confirmado (el saldo único):
   antes de su día, lo que todavía debe (al recibir, o el resto de un pago en partes) es «Por pagar»
   (o «Pago por confirmar» con una captura esperando), nunca «Pagado» con algo por cobrar. Así no se migra ningún pedido ni cambia ninguna regla de la base que mira el
   estado (Sofi, el kardex, el saldo).
 - **Lo automático corre en una vuelta de la API**, cada 5 minutos y en un solo servidor a la vez
-  (`automatico.ts`, con `withSessionLock`), como Argos, el acuerdo y los avisos. Cada cosa es una
+  (`automations.ts`, con `withSessionLock`), como Argos, el acuerdo y los avisos. Cada cosa es una
   función probada por separado, con su clave en la historia (`order_event.auto_key`, que solo el
   sistema escribe): pasa una vez por pedido aunque la vuelta corra otra vez.
 - **Quién hace cada automatismo**, anotado en la historia con su nombre:
@@ -42,7 +42,7 @@ tanto.
   - Una persona: confirma la captura («¿Cuánto llegó?», nunca más de lo anotado) y empaca.
 - **Separar 24 horas, sin el kardex.** Un pedido por pagar guarda hasta cuándo separa
   (`held_until`, el mismo vencimiento de su link). Lo que se puede vender es el stock menos lo
-  separado, en una sola función (`separar.ts`) que usan cotizar, armar el pedido, el equipo y Sofi.
+  separado, en una sola función (`stock-holds.ts`) que usan cotizar, armar el pedido, el equipo y Sofi.
   El stock sigue bajando solo con el kardex, al pagar.
 
 ## Alternativas descartadas
@@ -69,5 +69,5 @@ tanto.
 ## Referencias
 
 `gestoria/packages/db/drizzle/0089_el_pedido_por_dentro.sql` y `0090_reglas_el_pedido_por_dentro.sql`;
-`gestoria/apps/api/src/pasos.ts`, `separar.ts`, `automatico.ts`, `inicio.ts` («Te toca» y el botón
-principal) y `pedidos.ts` (`packOrder`, `reviewPayment` con lo que llegó).
+`gestoria/apps/api/src/order-steps.ts`, `stock-holds.ts`, `automations.ts`, `home.ts` («Te toca» y el botón
+principal) y `orders.ts` (`packOrder`, `reviewPayment` con lo que llegó).

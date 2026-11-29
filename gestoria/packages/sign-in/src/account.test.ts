@@ -9,9 +9,9 @@ vi.stubGlobal(
   "fetch",
   vi.fn(() => reply()),
 )
-let mod: typeof import("./api") & typeof import("./cuenta")
+let mod: typeof import("./api") & typeof import("./account")
 beforeAll(async () => {
-  mod = { ...(await import("./api")), ...(await import("./cuenta")) }
+  mod = { ...(await import("./api")), ...(await import("./account")) }
 })
 
 /** Un token con su vencimiento (solo se lee `exp`; la firma la comprueba el servidor). */

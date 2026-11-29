@@ -19,7 +19,7 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
   envío de vuelta y cuántos cambios van sin costo, cómo vuelve el producto, cuándo se devuelve el
   dinero y qué ofrece sin stock. gestorIA trae una recomendada por rubro. Sin texto libre, nada que
   escriba la tienda llega a Sofi como instrucción (como el ADR 0234).
-- **Una sola evaluación** (`checkPolicy` de `politica.ts`): dentro o fuera con sus números, quién
+- **Una sola evaluación** (`checkPolicy` de `return-policy.ts`): dentro o fuera con sus números, quién
   paga el envío, una cifra neta igual al total del pedido del cambio, lo que vuelve y cómo, y lo que se
   ofrece sin stock. La usan Sofi, «Te toca», la página y «Así lo dice Sofi» en Configuración, que
   muestra las mismas frases fijas que Sofi dirá.
@@ -51,7 +51,7 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
 - **Todo cambio sigue la política**: se pide, se aprueba y se revisa en el cajón del pedido; el cambio a
   mano sin caso ya no existe. Cada paso deja su aviso con «Que Sofi le avise», marcada y con el texto a
   la vista.
-- **Lo que aprende gestorIA** (`aprende.ts`): Reportes da la tasa (de las unidades entregadas en el
+- **Lo que aprende gestorIA** (`fit-learning.ts`): Reportes da la tasa (de las unidades entregadas en el
   periodo, las que se pidió cambiar o devolver hasta hoy: nunca pasa de 100 %) con sus motivos; un
   producto que vuelve por la talla (3 en 60 días y un tercio de lo entregado) se propone en «Lo que
   aprendió» y, si una persona lo aprueba (`product_fit_note`), Sofi dice una frase fija del servidor
@@ -82,5 +82,5 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
 ## Referencias
 
 `gestoria/packages/db/drizzle/0091_cambios_y_devoluciones.sql` y `0092_reglas_cambios_y_devoluciones.sql`;
-`gestoria/apps/api/src/politica.ts`, `vueltas.ts`, `temas.ts`, `saldo-a-favor.ts`, `sofi/cambios.ts`,
-`link-de-pago.ts` (`refund`), `pasos.ts` (`returnStageSql`); `gestoria/apps/web/src/politica.tsx`.
+`gestoria/apps/api/src/return-policy.ts`, `return-cases.ts`, `topics.ts`, `store-credit.ts`, `sofi/return-tools.ts`,
+`payment-link.ts` (`refund`), `order-steps.ts` (`returnStageSql`); `gestoria/apps/app/src/return-policy.tsx`.
