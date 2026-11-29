@@ -368,6 +368,11 @@ const BASE_TOPICS: readonly HelpTopic[] = [
     writePermission: "conversations.write",
     faqs: [
       {
+        id: "social-profile-name",
+        q: "¿Por qué un chat dice «Persona de Messenger» o «Persona de Instagram»?",
+        a: "La Bandeja muestra el nombre de Messenger o el usuario de Instagram cuando el canal lo comparte. Si falta, verás «Persona de Messenger» o «Persona de Instagram». El nombre del perfil por sí solo no confirma quién es.",
+      },
+      {
         id: "no-se-sabe-si-salio",
         q: "Un mensaje dice «No se sabe si salió», ¿qué hago?",
         a: "El canal no confirmó si aceptó el mensaje, y no se reenvía solo para que la persona no lo reciba dos veces. La conversación queda en «Por atender». Compruébalo por otra vía (en el celular de la clínica o preguntándole a la persona) y, debajo del mensaje, pulsa «Salió» o «No salió». Si no salió, escríbele de nuevo si hace falta; si era la respuesta de un tema, el tema vuelve a quedar pendiente.",
