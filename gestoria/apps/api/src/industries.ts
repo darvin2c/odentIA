@@ -23,7 +23,7 @@ import { sameText } from "./text.js"
  */
 
 export interface TemplateField {
-  /** La clave del dato en `product.rubro_data`. */
+  /** La clave del dato en `product.industry_data`. */
   key: string
   label: string
   type: TemplateFieldType
@@ -336,7 +336,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
 /** La plantilla de un rubro para la tienda: la fija con lo que ella ajustó, en su orden. */
 export function mergeTemplate(
   industry: ProductIndustry,
-  rows: (typeof storeTemplateField.$inferSelect)[],
+  rows: Omit<typeof storeTemplateField.$inferSelect, "legacyIndustry">[],
 ): TemplateField[] {
   const fixed = INDUSTRIES[industry].fields
   if (rows.length === 0) return fixed
@@ -378,7 +378,7 @@ export async function storeTemplates(appDb: Db, person: Person, storeId: string)
       .from(storeTemplateField)
       .where(eq(storeTemplateField.storeId, storeId))
     return {
-      rubros: PRODUCT_INDUSTRIES.map((id) => {
+      industries: PRODUCT_INDUSTRIES.map((id) => {
         const own = rows.filter((row) => row.industry === id)
         const { fields: _fixed, ...rest } = INDUSTRIES[id]
         return {

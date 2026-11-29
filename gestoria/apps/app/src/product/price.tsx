@@ -337,7 +337,7 @@ function scopeOf(value: string): DraftPromotion["scope"] {
 
 /** Una promoción nueva, de todo el producto, de un color o de una talla. */
 function NewPromotion({ onClose }: { onClose: () => void }) {
-  const { draft, sheet, costs, store, change, industry: industry } = useProductSheetContext()
+  const { draft, sheet, costs, store, change, industry } = useProductSheetContext()
   const today = todayIn(store.timeZone)
   const grid = draft.grid
   const rowLabel = grid?.rowName ?? industry?.rowLabel ?? "Color"

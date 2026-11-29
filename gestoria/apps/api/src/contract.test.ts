@@ -709,7 +709,7 @@ describe("la Ayuda: la misma Ariadna, y cada uno ve solo sus casos (ADR 0221 y 0
     expect(forLucia.status).toBe(200)
     const luciaAsked = (forLucia.json.questions as Json[]).map((one) => one.id ?? one.question)
     expect(luciaAsked).toEqual([question, "k-lucia"])
-    expect(forLucia.json.questions[0]).toMatchObject({ status: "por_enviar", replies: [] })
+    expect(forLucia.json.questions[0]).toMatchObject({ status: "queued", replies: [] })
     expect(forLucia.json.questions[1].replies).toEqual([
       { body: "En el pedido, «Confirmar pago».", at },
     ])

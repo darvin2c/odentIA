@@ -56,7 +56,7 @@ export const PRODUCT_KEY = (storeId: string, productId: string) => ["producto", 
 export function useTemplates(storeId: string) {
   return useQuery({
     queryKey: TEMPLATES_KEY(storeId),
-    queryFn: () => api<{ rubros: IndustryTemplate[] }>(`/api/stores/${storeId}/templates`),
+    queryFn: () => api<{ industries: IndustryTemplate[] }>(`/api/stores/${storeId}/templates`),
     staleTime: 60_000,
   })
 }

@@ -496,7 +496,7 @@ export async function helpCases(appDb: Db, person: Person, storeId: string) {
           id: null,
           question: one.question,
           createdAt: one.createdAt.toISOString(),
-          status: one.sent ? ("enviada" as const) : ("por_enviar" as const),
+          status: one.sent ? ("sent" as const) : ("queued" as const),
           replies: [] as { body: string; at: string }[],
         })),
         ...cases.map((kase) => ({
@@ -765,7 +765,7 @@ export async function sendReceipt(
         methodCode: "Elige cómo pagaste",
       })
     const waiting = (await pendingReceipts(tx, storeId)).some(
-      (one) => one.chargeId === input.chargeId && one.status === "por_enviar",
+      (one) => one.chargeId === input.chargeId && one.status === "queued",
     )
     if (waiting)
       throw new StoreError(

@@ -19,8 +19,8 @@ export const HELP_KEY = (storeId: string) => ["ayuda", storeId]
 
 /** Cómo va una pregunta: por salir, enviada o lo que dice la administración de su caso. */
 export function questionStatus(status: string): string {
-  if (status === "por_enviar") return "Por enviar"
-  if (status === "enviada") return "Enviada"
+  if (status === "queued") return "Por enviar"
+  if (status === "sent") return "Enviada"
   return SUPPORT_STATUS_WORDS[status] ?? "Recibida"
 }
 

@@ -269,7 +269,7 @@ function PhotoChoice({
 }
 
 function ColorEditor({ row, onClose }: { row: GridRow; onClose: () => void }) {
-  const { draft, edit, change, industry: industry, sheet, store } = useProductSheetContext()
+  const { draft, edit, change, industry, sheet, store } = useProductSheetContext()
   const [dropper, setDropper] = useState<1 | 2 | null>(null)
   const [name, setName] = useState(row.value)
   const nameId = useId()

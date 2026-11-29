@@ -178,7 +178,7 @@ export function CatalogPage() {
         meta: { view: { primary: true } },
         cell: ({ row }) => {
           const item = row.original
-          const { unit, unitOne } = unitsOf(templates.data?.rubros, item.industry)
+          const { unit, unitOne } = unitsOf(templates.data?.industries, item.industry)
           // Por encargo, con cupo o en preventa se vende sin stock: no se dice «Agotado».
           const sellsAnyway = ["made_to_order", "limited_capacity", "presale"].includes(item.state)
           return item.stock === 0 ? (
@@ -328,7 +328,7 @@ export function CatalogPage() {
       {fromPhotos ? (
         <AddFromPhotos
           initial={fromPhotos}
-          templates={templates.data?.rubros ?? []}
+          templates={templates.data?.industries ?? []}
           onClose={() => setFromPhotos(null)}
         />
       ) : null}

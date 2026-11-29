@@ -53,7 +53,7 @@ export function useLoadIa(loadId: string, refreshLoad: () => Promise<unknown>) {
       }),
     onMutate: () => setGroupNote(null),
     onSuccess: (data) => {
-      const n = data.proposals.filter((p) => p.kind === "juntar").length
+      const n = data.proposals.filter((p) => p.kind === "group").length
       if (n) done(data, `La IA propone juntar ${n} ${n === 1 ? "grupo" : "grupos"} de fotos`)
       else {
         queryClient.setQueryData(key, data)
@@ -143,7 +143,7 @@ export function LoadIaPanel({
   const cap = query.data?.cap
   const look = query.data?.look
   const thumb = (id: string) => photos.find((p) => p.id === id)?.urls?.thumbnail
-  const groups = proposals.filter((p) => p.kind === "juntar")
+  const groups = proposals.filter((p) => p.kind === "group")
   const byItem = items
     .map((item) => ({
       item,
@@ -237,7 +237,7 @@ export function LoadIaPanel({
                   Color: <span className="font-medium">{(p.value as ColorValue).name}</span>
                 </span>
               </AiSuggestion>
-            ) : p.kind === "pregunta" ? null : (
+            ) : p.kind === "question" ? null : (
               <AiSuggestion
                 key={p.id}
                 layout="row"
@@ -252,7 +252,7 @@ export function LoadIaPanel({
           {later.length ? (
             <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
               <Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
-              {later.filter((p) => p.kind === "pregunta").length
+              {later.filter((p) => p.kind === "question").length
                 ? "Lo que no se ve lo pregunta en la ficha. "
                 : ""}
               El rubro, sus datos y las palabras te esperan en la ficha (✦), al crear el producto.

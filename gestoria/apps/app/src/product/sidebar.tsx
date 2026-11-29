@@ -328,12 +328,12 @@ export function OrganizationCard() {
           onChange={(e) => {
             setCategory(e.target.value)
             change("Cambiaste la categoría", (d) => (d.category = e.target.value.trim() || null), {
-              group: "categoria",
+              group: "category",
             })
           }}
         />
         <CategoryOptions id={listId} storeId={store.id} />
-        <TextProposal field="categoria" />
+        <TextProposal field="category" />
       </div>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-muted-foreground" id="palabras">

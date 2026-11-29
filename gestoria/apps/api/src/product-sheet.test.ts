@@ -154,14 +154,14 @@ describe("la plantilla de cada rubro (decisión 1)", () => {
   it("trae los cinco rubros del prototipo; la tienda la ajusta y Ventas solo la ve", async () => {
     const seen = await call("lucia", "GET", `${base}/templates`)
     expect(seen.status).toBe(200)
-    expect(seen.json.rubros.map((r: { id: string }) => r.id)).toEqual([
+    expect(seen.json.industries.map((r: { id: string }) => r.id)).toEqual([
       "footwear",
       "clothing",
       "cosmetics",
       "technology",
       "home",
     ])
-    const tecnologia = seen.json.rubros.find((r: { id: string }) => r.id === "technology")
+    const tecnologia = seen.json.industries.find((r: { id: string }) => r.id === "technology")
     expect(tecnologia.fields.find((f: { key: string }) => f.key === "garantia")).toMatchObject({
       type: "option",
       needed: true,

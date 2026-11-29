@@ -342,7 +342,7 @@ export function ProductPage() {
       back={back}
       store={productSheetStore}
       state={state}
-      templates={templates.data?.rubros ?? []}
+      templates={templates.data?.industries ?? []}
       edit={edit}
     />
   )
@@ -512,7 +512,7 @@ function ProductSheet({
     errors,
     edit,
     costs,
-    industry: industry,
+    industry,
     change: fichaStore.change.bind(fichaStore),
     status,
     setReason: (reason) => fichaStore.setReason(reason),

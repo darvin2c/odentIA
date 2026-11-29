@@ -471,7 +471,7 @@ export async function saveGridIn(
     .set({
       options: next,
       colorOption: grid.rows ? 0 : null,
-      industryData: industryData,
+      industryData,
       updatedAt: now,
     })
     .where(eq(product.id, productId))
