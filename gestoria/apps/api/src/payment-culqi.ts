@@ -204,7 +204,10 @@ export function culqi(fetcher: typeof fetch = fetch): CulqiAdapter {
               ? body.user_message.slice(0, 200)
               : "Culqi no aceptó el pago. Revisa los datos o prueba con otra tarjeta.",
         }
-      // 5xx, 429 u otro: no se sabe si cobró.
+      // 429: Culqi no atendió (demasiadas a la vez); no cobró.
+      if (response.status === 429)
+        return { kind: "declined", message: "Culqi está ocupado. Prueba otra vez en un momento." }
+      // 5xx u otro: no se sabe si cobró.
       return { kind: "in_doubt", message: `Culqi respondió ${response.status}.` }
     },
   }

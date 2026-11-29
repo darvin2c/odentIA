@@ -464,7 +464,45 @@ describe("pagar un pedido con Culqi desde su página (tablero 05 y 09)", () => {
     const order = await orderOf(id)
     expect(order.order.state).toBe("to_pay")
     expect(JSON.stringify(order)).toContain("CulqiPanel")
+    expect(order.order.cardInDoubt.attemptId).toBe(attemptId)
     culqi.answer = "paid"
+    // Lo revisa quien confirma pagos, con su motivo: «No entró» deja pagar otra vez.
+    const settle = (who: Who, body: Json) =>
+      call(who, "POST", `${base}/orders/${id}/payment-attempts/${attemptId}/settle`, body)
+    expect((await settle("ajena", { outcome: "not_charged", reason: "Lo vi" })).status).toBe(404)
+    expect((await settle("rosa", { outcome: "not_charged", reason: "" })).status).toBe(400)
+    expect((await settle("rosa", { outcome: "charged", reason: "Lo vi" })).status).toBe(400)
+    expect(
+      (await settle("rosa", { outcome: "not_charged", reason: "No está en CulqiPanel" })).status,
+    ).toBe(200)
+    expect((await orderOf(id)).order.cardInDoubt).toBeNull()
+    const reopened = await open(path)
+    expect(reopened.json.checkout.attemptId).not.toBe(attemptId)
+    expect((await pay(path, reopened.json.checkout.attemptId, "tkn_live_tarjeta3")).json.kind).toBe(
+      "paid",
+    )
+  })
+
+  it("en duda pero sí entró: la persona escribe el número del cargo y queda pagado", async () => {
+    const { id, path } = await newOrder()
+    const { attemptId } = (await open(path)).json.checkout
+    culqi.answer = "in_doubt"
+    await pay(path, attemptId)
+    culqi.answer = "paid"
+    const done = await call(
+      "rosa",
+      "POST",
+      `${base}/orders/${id}/payment-attempts/${attemptId}/settle`,
+      {
+        outcome: "charged",
+        chargeRef: "chr_live_visto123",
+        reason: "Está en CulqiPanel",
+      },
+    )
+    expect(done.status).toBe(200)
+    const order = await orderOf(id)
+    expect(order.order.state).toBe("to_ship")
+    expect(order.order.cardInDoubt).toBeNull()
   })
 
   it("el intento de un pedido no sirve con el link de otro", async () => {

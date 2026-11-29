@@ -47,8 +47,7 @@ export const POST: APIRoute = async ({ request, params, url }) => {
     return json(
       {
         kind: "in_doubt",
-        message:
-          "No sabemos si tu pago entró. La tienda lo está revisando y te escribe: no vuelvas a pagar.",
+        message: "No sabemos si tu pago entró. La tienda lo está revisando y te escribe.",
       },
       200,
     )

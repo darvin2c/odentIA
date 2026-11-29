@@ -41,6 +41,8 @@ export type OrderAction =
   /** El pago contra entrega: con cuánto paga (el vuelto) y perdonar el cargo del viaje. */
   | "pays_with"
   | "waive"
+  /** «Revisé el pago con tarjeta»: lo que se vio en CulqiPanel de un cobro en duda (el ⋯). */
+  | "settle_card"
 
 export const ORDER_ACTIONS: readonly OrderAction[] = [
   "confirm",
@@ -67,6 +69,7 @@ export const ORDER_ACTIONS: readonly OrderAction[] = [
   "topic",
   "pays_with",
   "waive",
+  "settle_card",
 ]
 
 export interface Task {

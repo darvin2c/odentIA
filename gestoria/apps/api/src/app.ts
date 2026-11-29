@@ -435,6 +435,8 @@ import {
   chargePublicCulqi,
   culqiPayInput,
   publicOrder,
+  settleCulqiAttempt,
+  settleInput,
   startPublicPayment,
   storefrontOrderUrl,
 } from "./storefront-payment.js"
@@ -2536,6 +2538,22 @@ export function createApp(deps: AppDeps) {
   app.put("/api/stores/:id/payment-gateways/in-use", async (c) => {
     const input = await bodyOf(c, useGatewayInput)
     return c.json(await useGateway(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // «Revisé el pago con tarjeta» (dinero): lo que vio quien confirma pagos de un cobro en duda.
+  app.post("/api/stores/:id/orders/:orderId/payment-attempts/:attemptId/settle", async (c) => {
+    const input = await bodyOf(c, settleInput)
+    const { id, orderId, attemptId } = c.req.param()
+    return c.json(
+      await settleCulqiAttempt(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        id,
+        orderId,
+        attemptId,
+        input,
+      ),
+    )
   })
   // Culqi (tablero 05): sus dos llaves, revisadas al guardar, y el pago de prueba en su ventana.
   app.get("/api/stores/:id/payment-gateways/culqi", async (c) =>

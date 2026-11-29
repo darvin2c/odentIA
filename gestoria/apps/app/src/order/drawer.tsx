@@ -378,6 +378,12 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
       order.refunds.length === 0 &&
       (!order.moneyIn || can("payments.confirm")),
   )
+  // Culqi no dijo si el pago con tarjeta entró: quien confirma pagos dice lo que vio en CulqiPanel.
+  add(
+    "settle_card",
+    "Revisé el pago con tarjeta",
+    order.cardInDoubt !== null && can("payments.confirm"),
+  )
   return out
 }
 

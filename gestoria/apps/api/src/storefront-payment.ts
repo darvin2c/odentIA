@@ -9,6 +9,7 @@ import {
 } from "@gestoria/db"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
+import type { Person } from "./account.js"
 import { balanceIn } from "./balance.js"
 import {
   advanceDue,
@@ -22,7 +23,7 @@ import {
 import { CULQI_REVOKED } from "./payment-culqi.js"
 import { chargesOrders, linkAdapterOf, linkStateIn, linkTokenIn } from "./payment-gateway.js"
 import { openSecret, sealSecret } from "./secrets.js"
-import { StoreError } from "./stores.js"
+import { inStore, StoreError } from "./stores.js"
 
 const missing = () => new StoreError(404, "NOT_FOUND", "No encontramos ese pedido.")
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex")
@@ -229,7 +230,7 @@ export async function startPublicPayment(db: Db, link: string, token: string, de
         checkout: {
           provider: "culqi" as const,
           attemptId: attempt!.id,
-          publicKey: openSecret(key, order.storeId, row!.publicKeyEnc!),
+          publicKey: openSecret(key, order.storeId, publicKeyOf(row)),
           amountCents: amount,
           currency: shop!.currency,
           title: `Pedido ${order.code} · ${shop!.name}`.slice(0, 80),
@@ -315,6 +316,12 @@ export async function startPublicPayment(db: Db, link: string, token: string, de
   if (!usable)
     throw new StoreError(409, "ORDER_CHANGED", "El pedido cambió. Vuelve a mirar su estado.")
   return { url: created.url }
+}
+
+function publicKeyOf(row: { publicKeyEnc: string | null } | undefined): string {
+  if (!row?.publicKeyEnc)
+    throw new StoreError(409, "LINK_NOT_CONNECTED", "El pago con tarjeta no está disponible ahora.")
+  return row.publicKeyEnc
 }
 
 function culqiPending() {
@@ -446,41 +453,145 @@ export async function chargePublicCulqi(
         "El pago con tarjeta no está disponible ahora.",
       )
     }
-    throw error
+    // Cualquier otra cosa después de reservar: no se sabe si Culqi cobró.
+    result = { kind: "in_doubt", message: "Falló el cobro antes de saber la respuesta de Culqi." }
   }
   if (result.kind === "declined") {
     await settle("open")
     return { kind: "declined" as const, message: result.message }
   }
-  if (result.kind === "in_doubt") {
-    // Queda en duda: lo ve la tienda en la historia del pedido y lo revisa en CulqiPanel.
+  if (result.kind === "in_doubt") return inDoubt(db, order, attempt, null)
+  const paid = result
+  try {
     await db.transaction(async (raw) => {
+      const tx = raw as unknown as Db
+      await tx
+        .update(paymentAttempt)
+        .set({ providerRef: paid.ref, updatedAt: new Date() })
+        .where(eq(paymentAttempt.id, attempt.id))
+      await recordGatewayPaymentIn(
+        tx,
+        order.storeId,
+        "culqi",
+        { ref: paid.ref, amountCents: paid.amountCents, currency: paid.currency },
+        { attemptId: attempt.id, orderId: null },
+      )
+    })
+  } catch {
+    // Culqi cobró y no se pudo anotar: queda en duda con su número, para que la tienda lo anote.
+    return inDoubt(db, order, attempt, paid.ref)
+  }
+  return { kind: "paid" as const }
+}
+
+/**
+ * Un cobro de Culqi del que no se sabe si entró, o que entró sin poder anotarse: queda en duda (no se
+ * abre otro pago) y la tienda lo ve en el seguimiento, con el número del cargo si Culqi lo dio. Lo
+ * resuelve una persona con «Revisé el pago con tarjeta» (`settleCulqiAttempt`).
+ */
+async function inDoubt(
+  db: Db,
+  order: { storeId: string; id: string },
+  attempt: { id: string; amountCents: number },
+  chargeRef: string | null,
+) {
+  await db
+    .transaction(async (raw) => {
       await logEvent(raw as unknown as Db, order.storeId, order.id, null, "payment_link", {
         provider: "culqi",
         amountCents: attempt.amountCents,
-        reviewNote:
-          "Culqi no respondió si el pago entró: revísalo en CulqiPanel antes de cobrar otra vez.",
+        attemptId: attempt.id,
+        ...(chargeRef ? { chargeRef } : {}),
+        reviewNote: chargeRef
+          ? `Culqi cobró (cargo ${chargeRef}) y no se pudo anotar: revísalo en CulqiPanel y anótalo.`
+          : "Culqi no respondió si el pago entró: revísalo en CulqiPanel antes de cobrar otra vez.",
       })
     })
-    return {
-      kind: "in_doubt" as const,
-      message:
-        "No sabemos si tu pago entró. La tienda lo está revisando y te escribe: no vuelvas a pagar.",
-    }
+    .catch(() => undefined)
+  return {
+    kind: "in_doubt" as const,
+    message: "No sabemos si tu pago entró. La tienda lo está revisando y te escribe.",
   }
-  await db.transaction(async (raw) => {
+}
+
+export const settleInput = z.object({
+  /** Lo que vio la persona en CulqiPanel. */
+  outcome: z.enum(["not_charged", "charged"]),
+  /** El número del cargo en CulqiPanel, si entró. */
+  chargeRef: z
+    .string()
+    .trim()
+    .regex(/^chr_(test|live)_[A-Za-z0-9]{1,80}$/)
+    .optional(),
+  /** Motivo escrito, siempre. */
+  reason: z.string().trim().min(3).max(300),
+})
+
+/**
+ * «Revisé el pago con tarjeta» (dinero): quien confirma pagos dice lo que vio en CulqiPanel de un
+ * cobro en duda. «No entró» libera el pedido para pagar otra vez; «Entró» lo anota con el número del
+ * cargo, como un pago confirmado por una persona. Con su motivo escrito y su nombre en la historia.
+ */
+export async function settleCulqiAttempt(
+  appDb: Db,
+  ownerDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  attemptId: string,
+  input: z.infer<typeof settleInput>,
+) {
+  if (!z.uuid().safeParse(orderId).success || !z.uuid().safeParse(attemptId).success)
+    throw missing()
+  if (input.outcome === "charged" && !input.chargeRef)
+    throw new StoreError(400, "BAD_INPUT", "Escribe el número del cargo que ves en CulqiPanel.", {
+      chargeRef: "Escribe el número del cargo que ves en CulqiPanel (empieza con chr_).",
+    })
+  // El permiso y la tienda, con la persona; lo escribe el sistema, como el aviso del proveedor.
+  await inStore(appDb, person, storeId, "payments.confirm", async () => {})
+  return ownerDb.transaction(async (raw) => {
     const tx = raw as unknown as Db
-    await tx
-      .update(paymentAttempt)
-      .set({ providerRef: result.ref, updatedAt: new Date() })
-      .where(eq(paymentAttempt.id, attempt.id))
-    await recordGatewayPaymentIn(
-      tx,
-      order.storeId,
-      "culqi",
-      { ref: result.ref, amountCents: result.amountCents, currency: result.currency },
-      { attemptId: attempt.id, orderId: null },
-    )
+    await lockOrder(tx, storeId, orderId)
+    const [attempt] = await tx
+      .select()
+      .from(paymentAttempt)
+      .where(
+        and(
+          eq(paymentAttempt.id, attemptId),
+          eq(paymentAttempt.storeId, storeId),
+          eq(paymentAttempt.orderId, orderId),
+          eq(paymentAttempt.provider, "culqi"),
+        ),
+      )
+      .for("update")
+    if (!attempt) throw missing()
+    if (attempt.status !== "unknown")
+      throw new StoreError(409, "NOT_IN_DOUBT", "Ese pago ya no está en duda.")
+    if (input.outcome === "not_charged") {
+      await tx
+        .update(paymentAttempt)
+        .set({ status: "cancelled", updatedAt: new Date() })
+        .where(eq(paymentAttempt.id, attempt.id))
+    } else {
+      await tx
+        .update(paymentAttempt)
+        .set({ providerRef: input.chargeRef!, updatedAt: new Date() })
+        .where(eq(paymentAttempt.id, attempt.id))
+      await recordGatewayPaymentIn(
+        tx,
+        storeId,
+        "culqi",
+        { ref: input.chargeRef!, amountCents: attempt.amountCents, currency: attempt.currency },
+        { attemptId: attempt.id, orderId: null },
+      )
+    }
+    await logEvent(tx, storeId, orderId, person.userId, "payment_link", {
+      provider: "culqi",
+      attemptId: attempt.id,
+      settled: input.outcome,
+      ...(input.chargeRef ? { chargeRef: input.chargeRef } : {}),
+      reason: input.reason,
+    })
+    return { outcome: input.outcome }
   })
-  return { kind: "paid" as const }
 }

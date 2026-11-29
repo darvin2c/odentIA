@@ -2047,9 +2047,27 @@ export async function orderDetailIn(
   })
   // «Venta de la campaña «…»»: pagado dentro de los 7 días del mensaje de una campaña (solo mide).
   const sale = order.test ? null : await orderCampaignIn(tx, storeId, order.id)
+  // Un pago con tarjeta de Culqi del que no se sabe si entró: lo revisa una persona en CulqiPanel.
+  const [cardInDoubt] = await tx
+    .select({
+      attemptId: paymentAttempt.id,
+      amountCents: paymentAttempt.amountCents,
+      createdAt: paymentAttempt.createdAt,
+    })
+    .from(paymentAttempt)
+    .where(
+      and(
+        eq(paymentAttempt.storeId, storeId),
+        eq(paymentAttempt.orderId, order.id),
+        eq(paymentAttempt.provider, "culqi"),
+        eq(paymentAttempt.status, "unknown"),
+      ),
+    )
   return {
     ...rest,
     number: order.code,
+    /** El pago con tarjeta en duda (Culqi), para «Revisé el pago con tarjeta»; null si no hay. */
+    cardInDoubt: cardInDoubt ?? null,
     currency,
     /** El IGV de su total, según el régimen de la tienda cuando nació; null: no se separa. */
     tax: orderTaxOf(taxRegime, order.totalCents),
