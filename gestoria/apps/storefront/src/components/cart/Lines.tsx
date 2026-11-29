@@ -211,11 +211,18 @@ export function FreeDeliveryBar({ data }: { data: Cart }) {
 export function Summary({ data, stale }: { data: Cart; stale?: boolean }) {
   const quote = stale ? null : data.quote
   const m = (cents: number) => money(cents, data.currency)
+  // Sin entrega elegida todavía no hay cotización: lo de los productos ya se sabe, con el precio
+  // de hoy que puso el servidor en cada línea (el envío y el total, recién con la entrega).
+  const priced = data.lines.every((l) => l.unitCents !== null)
+  const products = priced
+    ? data.lines.reduce((sum, l) => sum + (l.unitCents ?? 0) * l.quantity, 0)
+    : null
+  const subtotal = quote ? quote.subtotalCents : stale ? null : products
   return (
     <div className="sum">
       <div>
         <span>Productos</span>
-        <span>{quote ? m(quote.subtotalCents) : "—"}</span>
+        <span>{subtotal !== null ? m(subtotal) : "—"}</span>
       </div>
       <div>
         <span>Envío</span>
