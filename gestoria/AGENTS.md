@@ -294,6 +294,14 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   vista previa de la ficha y «Probar como clienta» la usan y la usará el catálogo por link. Da
   solo lo vendible (ni costo, ni mínimo, ni lo que Sofi puede ofrecer, ni códigos, ni el stock
   exacto: «quedan pocas» hasta 3); la ruta pública, solo si `web_visible`.
+- La web de cada tienda es `apps/storefront` (Astro y React, armada en el servidor): la portada con el
+  catálogo (`GET /storefront/:link`, `publicCatalog`) y la página del producto, con las piezas de
+  `apps/app/src/storefront/` (sus `exports`), nunca una copia. El catálogo usa las cuentas del pedido
+  (`variantPrices`, `autoUnitCents`), filtra cada consulta por la tienda del link y dice solo lo
+  vendible; con el nombre de antes responde y la web lleva al de ahora. Grupos, categorías y tallas
+  salen de los datos; lo que no tiene productos no se ofrece. Agregar, chat y carrito se piden con
+  los `CustomEvent` de `src/lib/events.ts`: sin nadie que los atienda (`preventDefault`) se dice, y
+  nunca se da por agregado.
 - La pantalla de la ficha (`apps/app/src/product/`) es una página completa que se guarda sola: un
   borrador (`FichaStore` de `product/draft.ts`) con deshacer y rehacer, que envía solo lo que
   cambió y dice siempre cómo está («Guardando…», «Guardado», lo rechazado en su campo). Cada
@@ -954,6 +962,19 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   es su tipo (`preguntas`, con `questions_seen` como cursor), para quien atiende.
 - La tarjeta para instalar y activar (`InstallCard`) va en la pantalla de entrada de la tienda:
   Inicio (`home.tsx`). En Avisos al celular, cada persona elige los suyos; soporte no.
+
+## La conversación privada en la vitrina (`apps/api/src/storefront-chat.ts`)
+
+- Son dos enlaces. El del pedido (`/order/<clave>`) se comparte: muestra el pedido tapado y deja
+  pagar, y nunca lleva ni devuelve el personal. El personal (`/chat#<clave>`) lo emite solo Sofi, con
+  `payment_link`, para un pedido de verdad de su conversación de WhatsApp (la base lo vuelve a
+  mirar): vale 24 horas y una vez. Nada se reconoce por teléfono ni por el número del pedido.
+- Se canjea solo con el toque de la clienta (POST): la clave va tras «#», así abrirlo o
+  previsualizarlo no lo gasta. Queda en una cookie `__Host-`, `httpOnly` y `Secure`, por 7 días; la
+  base guarda solo las huellas y la aplicación solo puede emitir.
+- La página `/chat` (privada, sin caché) muestra lo que escribió la clienta y lo que de verdad le
+  llegó, nunca lo «sin enviar» ni el detalle de Sofi. No se escribe desde la web: se sigue en
+  WhatsApp con el código de su pedido.
 
 ## La web pública (B8)
 
