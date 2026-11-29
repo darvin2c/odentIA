@@ -43,7 +43,7 @@ def wait(pattern, *, scroll=False, timeout=45):
         except (subprocess.CalledProcessError, ET.ParseError):
             time.sleep(.5)
             continue
-        if any("Quickstep isn't responding" in n.get("text", "") for n in nodes):
+        if any(n.get("text") in ("Quickstep isn't responding", "Pixel Launcher isn't responding") for n in nodes):
             close = next((n for n in nodes if n.get("text") == "Close app"), None)
             if close is not None:
                 press(close)
@@ -61,6 +61,7 @@ def wait(pattern, *, scroll=False, timeout=45):
         if scroll:
             adb("shell", "input", "swipe", "480", "1550", "480", "620", "350")
         time.sleep(.4)
+    print(adb("logcat", "-d", "-t", "1500", "-s", "AndroidRuntime:E", "ReactNativeJS:E")[-2500:], flush=True)
     visible = [n.get("text") or n.get("content-desc") for n in nodes]
     raise AssertionError(f"No apareció {pattern}. Pantalla: {list(filter(None, visible))}")
 
@@ -111,8 +112,8 @@ def main():
     for permission in ("ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION"):
         adb("shell", "pm", "grant", PACKAGE, "android.permission." + permission)
     adb("emu", "geo", "fix", "-77.042", "-12.046")
-    adb("shell", "wm", "size", "1080x2400")
-    adb("shell", "wm", "density", "350")
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
     adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
     wait("Entra a repartir", timeout=90)
     type_into("Correo", "kevin@reparto.test")
