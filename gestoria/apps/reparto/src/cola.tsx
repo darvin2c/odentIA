@@ -86,6 +86,7 @@ export function QueueProvider({ who, children }: { who: string; children: ReactN
       setOffline(result.waiting && (await store.all()).some((item) => item.tries > 0))
       if (result.sent.length > 0 || result.rejected.length > 0)
         await queryClient.invalidateQueries({ queryKey: ["hoy"] })
+      await queryClient.invalidateQueries({ queryKey: ["plata"] })
     } finally {
       running.current = false
       await refresh()

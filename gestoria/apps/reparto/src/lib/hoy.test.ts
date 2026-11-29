@@ -68,7 +68,6 @@ function day(orders: CourierOrder[], name = "Calzados Rosa"): CourierDay {
     orders,
     sencilloCents: 0,
     tomorrow: 0,
-    money: { cashCents: 0, cardCents: 0, transferCents: 0 },
   }
 }
 

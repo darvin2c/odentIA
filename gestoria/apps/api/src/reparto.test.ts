@@ -29,7 +29,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { memoryStorage } from "./archivos.js"
 import { addDays, dayIn } from "./hora.js"
-import { asCourier } from "./reparto.js"
+import { asCourier, courierPlata } from "./reparto.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -427,7 +427,8 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       photo: "image/png",
     })
     const day = (await call("kevin", "GET", "/api/courier/today")).json.days[0]
-    expect(day.money.cardCents).toBe(20400)
+    const plata = (await call("kevin", "GET", "/api/courier/money")).json.stores[0]
+    expect(plata.posCents).toBe(20400)
     expect((day.orders as Json[]).find((o) => o.id === mine.a)?.step).toBe("entregado")
   })
 
@@ -500,16 +501,18 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .from(orderPayment)
       .where(eq(orderPayment.orderId, carla))
     expect(payments).toHaveLength(1)
-    expect((await call("kevin", "GET", "/api/courier/today")).json.days[0].money.cashCents).toBe(
-      20400,
-    )
+    const plata = (await call("kevin", "GET", "/api/courier/money")).json.stores[0]
+    expect(plata.collected).toEqual([
+      expect.objectContaining({ orderId: carla, cents: 20400, received: false }),
+    ])
+    expect(plata.toHandOverCents).toBe(20400)
   })
 
   it("cobrar con vuelto: cuánto cobrar y el vuelto los dice el servidor, el sencillo sale antes de salir, y se cobra solo lo que debía", async () => {
-    const lorena = (await orderFor(couriers.kevin, { customerName: "Lorena Díaz" })).id
+    const rita = (await orderFor(couriers.kevin, { customerName: "Lorena Díaz" })).id
     const stop = async () => {
       const day = (await call("kevin", "GET", "/api/courier/today")).json.days[0]
-      return { day, stop: (day.orders as Json[]).find((o) => o.id === lorena) }
+      return { day, stop: (day.orders as Json[]).find((o) => o.id === rita) }
     }
     // Sin decir con cuánto paga: cobra lo que falta y no hay vuelto.
     expect((await stop()).stop).toMatchObject({
@@ -518,7 +521,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       paysWithCents: null,
       changeCents: null,
     })
-    const said = await call("lucia", "POST", `${base}/orders/${lorena}/pays-with`, {
+    const said = await call("lucia", "POST", `${base}/orders/${rita}/pays-with`, {
       paysWithCents: 30000,
     })
     expect(said.status).toBe(200)
@@ -526,15 +529,15 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     expect(before.stop).toMatchObject({ doorCents: 20400, paysWithCents: 30000, changeCents: 9600 })
     // El sencillo que lleva al salir: el vuelto de lo que todavía no sale.
     expect(before.day.sencilloCents).toBe(9600)
-    await call("kevin", "POST", `${courierBase}/orders/${lorena}/shipped`, { key: randomUUID() })
+    await call("kevin", "POST", `${courierBase}/orders/${rita}/shipped`, { key: randomUUID() })
     expect((await stop()).day.sencilloCents).toBe(0)
     // Se anota lo que debía, no lo que la clienta entregó: el vuelto no es un cobro.
-    const over = await call("kevin", "POST", `${courierBase}/orders/${lorena}/delivered`, {
+    const over = await call("kevin", "POST", `${courierBase}/orders/${rita}/delivered`, {
       key: randomUUID(),
       payments: [{ methodId: ids.efectivo, amountCents: 30000 }],
     })
     expect(over.status).toBe(400)
-    const paid = await call("kevin", "POST", `${courierBase}/orders/${lorena}/delivered`, {
+    const paid = await call("kevin", "POST", `${courierBase}/orders/${rita}/delivered`, {
       key: randomUUID(),
       payments: [{ methodId: ids.efectivo, amountCents: 20400 }],
     })
@@ -542,7 +545,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     const [payment] = await db.ownerDb
       .select({ cents: orderPayment.amountCents })
       .from(orderPayment)
-      .where(eq(orderPayment.orderId, lorena))
+      .where(eq(orderPayment.orderId, rita))
     expect(payment?.cents).toBe(20400)
     // Ya entregado: nada que cobrar, y el vuelto ya no se lleva.
     expect((await stop()).stop).toMatchObject({ doorCents: 0, changeCents: null })
@@ -823,6 +826,208 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     expect(again.status).toBe(201)
     expect(again.json.courier.id).not.toBe(couriers.jhon)
     expect((await call("jhon", "GET", "/api/courier/me")).json.stores).toEqual([])
+  })
+})
+
+describe("«Mi plata hoy»: lo que cobró en efectivo y lo que falta entregar", () => {
+  const pedro = { userId: people.pedro.id, email: people.pedro.email, name: people.pedro.name }
+  const mine: Record<string, string> = {}
+  const paymentOf = async (orderId: string) =>
+    (
+      await db.ownerDb
+        .select({ id: orderPayment.id })
+        .from(orderPayment)
+        .where(eq(orderPayment.orderId, orderId))
+    )[0]!.id
+  const plataOf = async (who: Who) =>
+    (await call(who, "GET", "/api/courier/money")).json.stores[0] as Json
+
+  /** Pedro (el repartidor Luis) sale y cobra un pedido con efectivo, con la operación de su app. */
+  const collect = async (name: string, over: Json = {}) => {
+    const made = await orderFor(couriers.luis, { customerName: name, ...over })
+    await call("pedro", "POST", `${courierBase}/orders/${made.id}/shipped`, { key: randomUUID() })
+    const done = await call("pedro", "POST", `${courierBase}/orders/${made.id}/delivered`, {
+      key: randomUUID(),
+      payments: [{ methodId: ids.efectivo, amountCents: made.totalCents }],
+    })
+    expect(done.json).toEqual({ ok: true, already: false })
+    return made
+  }
+
+  beforeAll(async () => {
+    const invite = await call("rosa", "POST", `${base}/couriers/${couriers.luis}/invitation`)
+    expect(
+      (await call("pedro", "POST", `/api/courier/invitations/${codeOf(invite.json.link)}/accept`))
+        .status,
+    ).toBe(200)
+  })
+
+  it("sin cobrar nada: ceros y sin lista", async () => {
+    expect(await plataOf("pedro")).toMatchObject({
+      collected: [],
+      collectedCents: 0,
+      toHandOverCents: 0,
+      receivedCents: 0,
+      handovers: [],
+    })
+  })
+
+  it("dos cobros y una entrega parcial: las cifras cuadran con Caja", async () => {
+    const a = await collect("Carla Núñez")
+    const b = await collect("Diana Soto", { lines: [{ variantId: ids.t38, quantity: 2 }] })
+    mine.a = a.id
+    mine.b = b.id
+    // Con el POS: va a la cuenta de la tienda, no al efectivo que entrega.
+    const c = await orderFor(couriers.luis, { customerName: "Elena Ríos" })
+    await call("pedro", "POST", `${courierBase}/orders/${c.id}/shipped`, { key: randomUUID() })
+    const pos = await send(
+      "pedro",
+      `${courierBase}/orders/${c.id}/delivered`,
+      { key: randomUUID(), payments: [{ methodId: ids.pos, amountCents: c.totalCents }] },
+      "voucher",
+      PNG,
+    )
+    expect(pos.json.ok).toBe(true)
+    expect(a.totalCents).toBe(20400)
+    expect(b.totalCents).toBe(39800)
+    // Antes de que la tienda reciba nada: cobró S/ 602 y los debe todos.
+    const before = await plataOf("pedro")
+    expect(before.collected.map((one: Json) => [one.orderId, one.cents, one.received])).toEqual([
+      [a.id, 20400, false],
+      [b.id, 39800, false],
+    ])
+    expect(before).toMatchObject({
+      collectedCents: 60200,
+      toHandOverCents: 60200,
+      earlierCents: 0,
+      receivedCents: 0,
+      posCents: 20400,
+      walletCents: 0,
+    })
+    // Rosa recibe solo el primero y anota que dio S/ 4 de vuelto de más.
+    const received = await call("rosa", "POST", `${base}/cash/received`, {
+      courierId: couriers.luis,
+      paymentIds: [await paymentOf(a.id)],
+      receivedCents: 20000,
+      note: "Dio vuelto de más",
+    })
+    expect(received.status).toBe(201)
+    const after = await plataOf("pedro")
+    expect(after).toMatchObject({
+      collectedCents: 60200,
+      // Le falta entregar solo lo del segundo.
+      toHandOverCents: 39800,
+      earlierCents: 0,
+      // Lo que la tienda recibió es lo que entregó, no lo que debía.
+      receivedCents: 20000,
+    })
+    expect(after.collected.map((one: Json) => [one.orderId, one.received])).toEqual([
+      [a.id, true],
+      [b.id, false],
+    ])
+    expect(after.handovers).toEqual([
+      expect.objectContaining({
+        expectedCents: 20400,
+        receivedCents: 20000,
+        differenceCents: -400,
+      }),
+    ])
+    // Es la misma cifra de Caja: lo que trae y nadie recibió.
+    const caja = (await call("rosa", "GET", `${base}/cash`)).json
+    const luis = (caja.toReceive as Json[]).find((row) => row.courierId === couriers.luis)
+    expect(luis?.cents).toBe(after.toHandOverCents)
+  })
+
+  it("lo de otros días que nadie recibió sigue por entregar, aunque el pedido ya no esté en su lista", async () => {
+    // Mañana (en la hora de la tienda): lo cobrado hoy es de otro día y sigue sin recibirse.
+    const tomorrow = new Date(Date.now() + 36 * 3_600_000)
+    const next = (await courierPlata(db.appDb, pedro, tomorrow)).stores[0]!
+    expect(next).toMatchObject({
+      collected: [],
+      collectedCents: 0,
+      toHandOverCents: 39800,
+      earlierCents: 39800,
+      receivedCents: 0,
+    })
+    // El pedido pasa a otro repartidor: el efectivo que Pedro ya cobró sigue siendo suyo y sigue
+    // a la vista (sin el pedido), y el del otro repartidor no lo suma.
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ courierId: couriers.kevin })
+      .where(eq(saleOrder.id, mine.b!))
+    try {
+      const plata = await plataOf("pedro")
+      expect(plata).toMatchObject({ toHandOverCents: 39800, collectedCents: 60200 })
+      expect(plata.collected.find((one: Json) => one.orderId === mine.b)).toMatchObject({
+        number: "",
+        cents: 39800,
+        received: false,
+      })
+      expect((await plataOf("kevin")).collected.map((one: Json) => one.orderId)).not.toContain(
+        mine.b,
+      )
+      const caja = (await call("rosa", "GET", `${base}/cash`)).json
+      expect((caja.toReceive as Json[]).find((row) => row.courierId === couriers.luis)?.cents).toBe(
+        39800,
+      )
+    } finally {
+      await db.ownerDb
+        .update(saleOrder)
+        .set({ courierId: couriers.luis })
+        .where(eq(saleOrder.id, mine.b!))
+    }
+  })
+
+  it("el repartidor ve y cobra solo lo suyo", async () => {
+    const rita = await orderFor(couriers.luis, { customerName: "Rita Campos" })
+    // Kevin no ve lo de Pedro: ni su plata, ni sus pedidos, ni los «Recibí» a su nombre.
+    const kevin = await plataOf("kevin")
+    const seen = (kevin.collected as Json[]).map((one) => one.orderId)
+    expect(seen).not.toContain(mine.a)
+    expect(seen).not.toContain(mine.b)
+    const kevinDay = (await call("kevin", "GET", "/api/courier/today")).json.days[0]
+    expect((kevinDay.orders as Json[]).map((o) => o.id)).not.toContain(rita.id)
+    // Y no puede cobrar ni entregar lo de Pedro.
+    const taken = await call("kevin", "POST", `${courierBase}/orders/${rita.id}/delivered`, {
+      key: randomUUID(),
+      payments: [{ methodId: ids.efectivo, amountCents: rita.totalCents }],
+    })
+    expect(taken.status).toBe(404)
+    expect(
+      (
+        await call("kevin", "POST", `${courierBase}/orders/${rita.id}/shipped`, {
+          key: randomUUID(),
+        })
+      ).status,
+    ).toBe(404)
+    // Tampoco sin la tienda: quien no reparte para ella no ve su plata.
+    expect((await call("ana", "GET", "/api/courier/money")).json.stores).toEqual([])
+    // En la base, el modo de Kevin no lee los «Recibí» ni el efectivo de Pedro, y el de Pedro sí.
+    const peek = (person: typeof pedro) =>
+      asCourier(db.appDb, person, storeId, async (tx) => ({
+        handovers: await tx.execute<{ n: number }>(
+          sql`select count(*)::int as n from cash_handover where courier_id = ${couriers.luis}::uuid`,
+        ),
+        covered: await tx.execute<{ n: number }>(
+          sql`select count(*)::int as n from cash_handover_payment`,
+        ),
+        cash: await tx.execute<{ n: number }>(
+          sql`select count(*)::int as n from order_payment where order_id in (${mine.a}::uuid, ${mine.b}::uuid)`,
+        ),
+      }))
+    const theirs = await peek(kevinPerson)
+    expect([theirs.handovers[0]?.n, theirs.covered[0]?.n, theirs.cash[0]?.n]).toEqual([0, 0, 0])
+    const own = await peek(pedro)
+    expect([own.handovers[0]?.n, own.covered[0]?.n, own.cash[0]?.n]).toEqual([1, 1, 2])
+    // Reparto solo lee: recibir sigue siendo de la tienda.
+    await expect(
+      asCourier(db.appDb, pedro, storeId, (tx) =>
+        tx.execute(
+          sql`insert into cash_handover (store_id, courier_id, expected_cents, received_cents, received_by)
+            values (${storeId}::uuid, ${couriers.luis}::uuid, 1, 1, ${pedro.userId})`,
+        ),
+      ),
+    ).rejects.toThrow()
   })
 })
 

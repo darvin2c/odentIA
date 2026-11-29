@@ -35,7 +35,7 @@ import { inStore, StoreError } from "./tiendas.js"
  */
 
 /** El efectivo: el tipo 10 de UN/CEFACT 4461, cobrado en la puerta. */
-const CASH = sql`p.kind = 'al_recibir' and p.method_type = '10' and p.status = 'confirmado'`
+export const CASH = sql`p.kind = 'al_recibir' and p.method_type = '10' and p.status = 'confirmado'`
 
 /**
  * Lo cobrado entre dos momentos (sin `to`, hasta ahora): los pagos confirmados, por la hora en que

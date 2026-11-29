@@ -82,7 +82,10 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
 - Hecho en la segunda parte: «Recoger» (cambios y devoluciones, con `receiveCaseIn`) y «No se
   entregó» con su motivo (`markMissed`), ambas con la misma operación de Despachos y sus reglas en
   `0102_reglas_recoger_y_no_entregado.sql`.
-- Pendientes de la segunda parte: el vuelto, «Mi plata hoy» con el cierre y los avisos al celular del repartidor y de la tienda
+- Hecho en la tercera parte: cobrar en la puerta con vuelto (cuánto cobrar con `doorCentsOf`, el
+  vuelto con `changeOf` y el sencillo al salir), «Mi plata hoy» (solo lectura del efectivo y de los
+  «Recibí» de Caja, `0104`) y el aviso «Ya recogimos» de «Recoger» con el menor permiso (`0103`).
+- Pendientes de la segunda parte: los avisos al celular del repartidor y de la tienda
   («Kevin se unió», «Hoja Viva te asignó 3 entregas»). Mudar al bucket las fotos de los pagos es un
   cambio aparte, para toda la app.
 - «Continuar con Google» sale solo con la cuenta configurada para el dominio de gestorIA

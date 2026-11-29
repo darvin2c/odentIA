@@ -311,6 +311,7 @@ import {
   courierPhotoOf,
   courierPickedUp,
   courierPickupInput,
+  courierPlata,
   courierProductPhoto,
   courierProfileInput,
   courierReceipt,
@@ -924,6 +925,10 @@ export function createApp(deps: AppDeps) {
   app.get("/api/courier/me", async (c) => c.json(await courierMe(deps.appDb, c.get("person"))))
   app.get("/api/courier/today", async (c) =>
     c.json(await courierToday(deps.appDb, c.get("person"))),
+  )
+  // «Mi plata hoy»: sus cobros en efectivo, lo que falta entregar y lo ya entregado, de cada tienda.
+  app.get("/api/courier/money", async (c) =>
+    c.json(await courierPlata(deps.appDb, c.get("person"))),
   )
   app.patch("/api/courier/profile", async (c) => {
     const input = await bodyOf(c, courierProfileInput)

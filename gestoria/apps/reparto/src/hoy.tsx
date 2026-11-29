@@ -2,11 +2,19 @@ import { Badge, Button, buttonVariants, cn } from "@odentia/ui"
 import { EmptyState, ErrorState, LoadingState, PersonAvatar } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link, Navigate, useNavigate, useSearch } from "@tanstack/react-router"
-import { Check, CloudOff, MapPin, Package, Phone, Store, Undo2 } from "lucide-react"
+import { Banknote, Check, CloudOff, MapPin, Package, Phone, Store, Undo2 } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { AgencyScreen, DeliverScreen, type Done, LeaveScreen } from "./acciones"
 import { useQueue } from "./cola"
-import { type CourierDay, type CourierOrder, getMe, getToday, imageURL } from "./lib/api"
+import {
+  type CourierDay,
+  type CourierOrder,
+  type CourierPlata,
+  getMe,
+  getMoney,
+  getToday,
+  imageURL,
+} from "./lib/api"
 import { UNDO_MS } from "./lib/cola"
 import {
   chargeText,
@@ -26,6 +34,7 @@ import {
   withPending,
 } from "./lib/hoy"
 import { ProductImage } from "./pantalla"
+import { PlataScreen } from "./plata"
 import { MissedScreen, PickupScreen } from "./recoger"
 
 /**
@@ -43,7 +52,7 @@ export interface HomeSearch {
    * La pantalla abierta: «salir» (de una tienda), «entregar», «agencia», «recoger» o «noentrego»
    * (de un pedido).
    */
-  hacer?: "salir" | "entregar" | "agencia" | "recoger" | "noentrego"
+  hacer?: "salir" | "entregar" | "agencia" | "recoger" | "noentrego" | "plata"
   pedido?: string
   de?: string
 }
@@ -58,7 +67,8 @@ export function homeSearch(search: Record<string, unknown>): HomeSearch {
       hacer === "entregar" ||
       hacer === "agencia" ||
       hacer === "recoger" ||
-      hacer === "noentrego"
+      hacer === "noentrego" ||
+      hacer === "plata"
         ? hacer
         : undefined,
     pedido: text(search.pedido),
@@ -79,6 +89,12 @@ export function HomePage() {
     // Mientras espera a la tienda o al link, mira seguido; si no, cada medio minuto.
     refetchInterval: () => (waitingStore.current ? 4000 : 30_000),
   })
+  // «Mi plata hoy»: lo cuenta el servidor; se mira seguido mientras la pantalla está abierta.
+  const plata = useQuery({
+    queryKey: ["plata"],
+    queryFn: getMoney,
+    refetchInterval: search.hacer === "plata" ? 10_000 : 30_000,
+  })
   const days = useMemo(
     () =>
       withPending(
@@ -97,7 +113,7 @@ export function HomePage() {
   }
 
   const order =
-    search.pedido && search.hacer && search.hacer !== "salir"
+    search.pedido && search.hacer && search.hacer !== "salir" && search.hacer !== "plata"
       ? days
           .flatMap((day) => day.orders.map((o) => ({ day, o })))
           .find((x) => x.o.id === search.pedido)
@@ -130,37 +146,52 @@ export function HomePage() {
   const next = done ? nextAfter(days, done.orderId) : null
   const leaveDay = search.hacer === "salir" ? days.find((d) => d.store.storeId === search.de) : null
   // La pantalla completa de la acción abierta, si hay una.
-  const screen = leaveDay ? (
-    <LeaveScreen
-      day={leaveDay}
-      orders={groupsOf(leaveDay).toLeave}
-      onBack={close}
-      onDone={finish}
-    />
-  ) : order && search.hacer === "entregar" ? (
-    <DeliverScreen
-      key={order.o.id}
-      day={order.day}
-      order={order.o}
-      waiting={order.o.waitingStore}
-      onBack={close}
-      onDone={finish}
-      onMissed={() => open({ hacer: "noentrego", pedido: order.o.id })}
-    />
-  ) : order && search.hacer === "recoger" ? (
-    <PickupScreen
-      key={order.o.id}
-      day={order.day}
-      order={order.o}
-      onBack={close}
-      onDone={finish}
-      onMissed={() => open({ hacer: "noentrego", pedido: order.o.id })}
-    />
-  ) : order && search.hacer === "noentrego" ? (
-    <MissedScreen key={order.o.id} day={order.day} order={order.o} onBack={close} onDone={finish} />
-  ) : order && search.hacer === "agencia" ? (
-    <AgencyScreen key={order.o.id} day={order.day} order={order.o} onBack={close} onDone={finish} />
-  ) : null
+  const screen =
+    search.hacer === "plata" ? (
+      <PlataScreen plata={plata.data?.stores ?? []} loading={plata.isPending} onBack={close} />
+    ) : leaveDay ? (
+      <LeaveScreen
+        day={leaveDay}
+        orders={groupsOf(leaveDay).toLeave}
+        onBack={close}
+        onDone={finish}
+      />
+    ) : order && search.hacer === "entregar" ? (
+      <DeliverScreen
+        key={order.o.id}
+        day={order.day}
+        order={order.o}
+        waiting={order.o.waitingStore}
+        onBack={close}
+        onDone={finish}
+        onMissed={() => open({ hacer: "noentrego", pedido: order.o.id })}
+      />
+    ) : order && search.hacer === "recoger" ? (
+      <PickupScreen
+        key={order.o.id}
+        day={order.day}
+        order={order.o}
+        onBack={close}
+        onDone={finish}
+        onMissed={() => open({ hacer: "noentrego", pedido: order.o.id })}
+      />
+    ) : order && search.hacer === "noentrego" ? (
+      <MissedScreen
+        key={order.o.id}
+        day={order.day}
+        order={order.o}
+        onBack={close}
+        onDone={finish}
+      />
+    ) : order && search.hacer === "agencia" ? (
+      <AgencyScreen
+        key={order.o.id}
+        day={order.day}
+        order={order.o}
+        onBack={close}
+        onDone={finish}
+      />
+    ) : null
 
   return (
     <Frame
@@ -241,7 +272,12 @@ export function HomePage() {
           />
         ))}
       </div>
-      <MoneyBar days={shown} />
+      <MoneyBar
+        stores={(plata.data?.stores ?? []).filter(
+          (one) => !search.ver || one.store.storeId === search.ver,
+        )}
+        onOpen={() => open({ hacer: "plata" })}
+      />
     </Frame>
   )
 }
@@ -577,31 +613,35 @@ function AgencyCard({
   )
 }
 
-/** Lo que cobró hoy, por tienda: el efectivo lo entrega en Caja. */
-function MoneyBar({ days }: { days: CourierDay[] }) {
-  const withMoney = days.filter(
-    (day) => day.money.cashCents + day.money.cardCents + day.money.transferCents > 0,
-  )
-  const one = days.length === 1 ? days[0] : null
-  if (!one && withMoney.length === 0) return null
+/**
+ * Abajo, lo que le falta entregar a la tienda (lo dice el servidor, el mismo efectivo que recibe
+ * Caja); al tocarlo abre «Mi plata hoy». Sin efectivo cobrado ni por entregar, no ocupa lugar.
+ */
+function MoneyBar({ stores, onOpen }: { stores: CourierPlata[]; onOpen: () => void }) {
+  const active = stores.filter((one) => one.collectedCents + one.toHandOverCents > 0)
+  if (active.length === 0) return null
+  const currency = active[0]!.store.currency
+  const same = active.every((one) => one.store.currency === currency)
+  const owed = active.reduce((total, one) => total + one.toHandOverCents, 0)
   return (
-    <div className="flex flex-col gap-1 border-t bg-card px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-sm">
-      {(one ? [one] : withMoney).map((day) => (
-        <span key={day.store.storeId} className="flex flex-col gap-0.5">
-          <span className="flex items-center justify-between gap-2">
-            <span className="text-muted-foreground">
-              Mi plata hoy{one ? "" : ` · ${day.store.name}`} · entrego a Caja
-            </span>
-            <b className="tabular-nums">{money(day.money.cashCents, day.store.currency)}</b>
-          </span>
-          <span className="text-xs text-muted-foreground">
-            Efectivo {money(day.money.cashCents, day.store.currency)} · POS{" "}
-            {money(day.money.cardCents, day.store.currency)} · Yape o Plin{" "}
-            {money(day.money.transferCents, day.store.currency)}
-          </span>
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex min-h-14 items-center gap-3 border-t bg-card px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-left text-sm"
+    >
+      <Banknote className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="flex-1">
+        <b className="block text-[15px]">Mi plata hoy</b>
+        <span className="text-muted-foreground">
+          {same
+            ? owed > 0
+              ? `Te falta entregar ${money(owed, currency)}`
+              : "Ya entregaste todo"
+            : "Mira lo que cobraste"}
         </span>
-      ))}
-    </div>
+      </span>
+      <span className="text-sm font-medium text-primary">Ver</span>
+    </button>
   )
 }
 

@@ -1508,6 +1508,16 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "equipo",
       },
       {
+        id: "reparto-mi-plata",
+        q: "¿Qué ve el repartidor en su pantalla Mi plata hoy y cómo se relaciona con Caja?",
+        a: [
+          "En su app, abajo en la lista, toca Mi plata hoy: el efectivo que cobró en la puerta, pedido por pedido, lo que le falta entregar a la tienda y lo que la tienda ya le recibió. Lo cobrado con POS y con Yape o Plin lo ve aparte, porque va a la cuenta de la tienda y no se entrega.",
+          "Las cifras las cuenta el servidor con las mismas definiciones de Caja: lo que le falta entregar es lo que Caja muestra como lo que trae ese repartidor, y lo entregado es lo que tu equipo anotó con «Recibí», con la diferencia si no cuadró. Su app solo lo muestra: no recibe nada ni cambia cómo lo recibes tú.",
+        ],
+        needs: "equipo.gestionar",
+        screen: "equipo",
+      },
+      {
         id: "soporte-mira",
         q: "¿Qué ve soporte cuando lo dejo entrar y cómo sé si entró?",
         a: [

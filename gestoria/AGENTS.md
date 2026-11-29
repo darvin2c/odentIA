@@ -104,8 +104,15 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   motivos de Despachos): «No estaba» vuelve a salir mañana, «No quiso» y «No pagó» vuelven a la
   tienda con él, y la pantalla dice el cargo del viaje que pone la regla de Cobros. Las reglas de la
   base para las dos son `0102_reglas_recoger_y_no_entregado.sql`.
-- Todavía no: el vuelto, «Mi plata hoy» con el cierre y los avisos al celular (del repartidor y
-  «Kevin se unió» a la tienda).
+- El vuelto (`doorCentsOf` y `changeOf`, la misma cuenta del pedido): la pantalla de cobro dice cuánto
+  cobrar y parte de con cuánto dijo la clienta que paga; «Salí» avisa el sencillo que conviene llevar
+  (`sencilloCents`). Por agencia no se cobra al recibir. «Recoger» le cuenta a la clienta que ya
+  recogimos con `courier_case_original` (`0103`), que da solo seis datos del pedido original.
+- «Mi plata hoy» (`GET /api/courier/money`, `courierPlataIn`): su efectivo cobrado hoy pedido por
+  pedido, lo que le falta entregar (el mismo efectivo de Caja, `CASH`) y lo que la tienda le recibió
+  (`cash_handover`). Reparto solo lo muestra; recibir sigue siendo de Caja. Sus reglas de lectura son
+  `0104_reglas_mi_plata_hoy.sql`.
+- Todavía no: los avisos al celular (del repartidor y «Kevin se unió» a la tienda).
 
 ## La configuración de la tienda (B3)
 

@@ -3,6 +3,7 @@ import type {
   CourierDone,
   CourierInvitationView,
   CourierMe,
+  CourierPlataToday,
   CourierToday,
 } from "../../../api/src/reparto-vista"
 
@@ -14,10 +15,12 @@ import type {
 export type {
   CourierDay,
   CourierDone,
+  CourierHandover,
   CourierInvitationView,
   CourierMe,
   CourierOrder,
   CourierPickup,
+  CourierPlata,
   CourierStore,
   DoorMethod,
 } from "../../../api/src/reparto-vista"
@@ -26,6 +29,8 @@ export { MISSED_CHOICES, PICKUP_CONDITIONS } from "../../../api/src/reparto-vist
 
 export const getMe = () => api<CourierMe>("/api/courier/me")
 export const getToday = () => api<CourierToday>("/api/courier/today")
+/** «Mi plata hoy»: las cifras las cuenta el servidor. */
+export const getMoney = () => api<CourierPlataToday>("/api/courier/money")
 
 /** La invitación antes de entrar: de qué tienda es y si sirve. No lleva sesión. */
 export async function getInvitation(code: string): Promise<CourierInvitationView> {

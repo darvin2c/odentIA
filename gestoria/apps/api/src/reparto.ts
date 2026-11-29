@@ -26,6 +26,7 @@ import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import { changeOf, doorCentsOf } from "./al-recibir.js"
 import type { Storage } from "./archivos.js"
+import { CASH } from "./caja.js"
 import { imageType } from "./catalogo.js"
 import type { Person } from "./cuenta.js"
 import { slotWords } from "./entregas.js"
@@ -59,6 +60,8 @@ import type {
   CourierMissed,
   CourierOrder,
   CourierPickup,
+  CourierPlata,
+  CourierPlataToday,
   CourierStep,
   CourierStore,
   DoorKind,
@@ -1092,10 +1095,6 @@ export async function courierDayIn(
       ? { reason: String(last.detail.motivo ?? ""), back: last.detail.vuelve === true }
       : null
   }
-  const since = startOfDay(timeZone, today)
-  const mine = payments.filter((p) => p.createdBy === person.userId && p.at >= since)
-  const sum = (pick: (p: (typeof mine)[number]) => boolean) =>
-    mine.filter(pick).reduce((total, p) => total + p.amountCents, 0)
   const shipped = events.filter((e) => e.action === "salio" && e.actor === person.userId)
   const shown = ofToday
     // Lo que puede llevar o ya llevó: lo que todavía espera su pago no sale.
@@ -1200,12 +1199,110 @@ export async function courierDayIn(
       .filter((o) => o.trip === "reparto" && o.step === "por_salir")
       .reduce((total, o) => total + (o.changeCents ?? 0), 0),
     tomorrow: rows.filter((row) => row.day === tomorrow && SHOWN.includes(row.state)).length,
-    money: {
-      cashCents: sum((p) => p.kind === "al_recibir" && p.type === "10"),
-      cardCents: sum((p) => p.kind === "al_recibir" && p.type === "48"),
-      transferCents: sum((p) => p.kind === "comprobante"),
-    },
   }
+}
+
+/**
+ * «Mi plata hoy» de una tienda: sus cobros en efectivo de hoy, lo que le falta entregar y lo que la
+ * tienda ya le recibió. Las cifras salen de aquí, no de la pantalla, con las definiciones de Caja:
+ * el efectivo es el de `CASH` (cobrado en la puerta, confirmado), y lo recibido es un «Recibí»
+ * (`cash_handover`) que lo cubrió, el mismo de `receiveCash`. Reparto no cambia cómo lo recibe la
+ * tienda. La base le deja leer solo lo suyo (`0104_reglas_mi_plata_hoy.sql`).
+ */
+export async function courierPlataIn(
+  tx: Db,
+  person: Person,
+  courierStore: CourierStore,
+  now = new Date(),
+): Promise<CourierPlata> {
+  const storeId = courierStore.storeId
+  const { timeZone, today } = await storeClockIn(tx, storeId, now)
+  const from = startOfDay(timeZone, today).toISOString()
+  const to = startOfDay(timeZone, addDays(today, 1)).toISOString()
+  const cash = await tx.execute<{
+    order_id: string
+    number: number | null
+    customer_name: string | null
+    amount_cents: number
+    at: string
+    today: boolean
+    taken: boolean
+  }>(sql`
+    select p.order_id, o.number, o.customer_name, p.amount_cents,
+      to_json(p.reviewed_at) #>> '{}' as at,
+      (p.reviewed_at >= ${from} and p.reviewed_at < ${to}) as today,
+      exists (select 1 from cash_handover_payment h where h.payment_id = p.id) as taken
+    from order_payment p left join sale_order o on o.id = p.order_id
+    where p.store_id = ${storeId} and p.courier_id = ${courierStore.courierId}::uuid and ${CASH}
+    order by p.reviewed_at, p.id`)
+  const cashRows = [...cash]
+  const handovers = [
+    ...(await tx.execute<{
+      id: string
+      at: string
+      expected_cents: number
+      received_cents: number
+    }>(sql`
+    select h.id, to_json(h.received_at) #>> '{}' as at, h.expected_cents, h.received_cents
+    from cash_handover h
+    where h.store_id = ${storeId} and h.courier_id = ${courierStore.courierId}::uuid
+      and h.received_at >= ${from} and h.received_at < ${to}
+    order by h.received_at`)),
+  ]
+  // Con POS y con Yape o Plin (tipos 48 y 68 de UN/CEFACT 4461): va a la cuenta de la tienda.
+  const [other] = await tx.execute<{ pos: string; wallet: string }>(sql`
+    select
+      coalesce(sum(p.amount_cents) filter (where p.method_type = '48'), 0) as pos,
+      coalesce(sum(p.amount_cents) filter (where p.method_type = '68'), 0) as wallet
+    from order_payment p
+    where p.store_id = ${storeId} and p.status = 'confirmado'
+      and p.reviewed_at >= ${from} and p.reviewed_at < ${to}
+      and (p.courier_id = ${courierStore.courierId}::uuid
+        or (p.kind = 'comprobante' and p.created_by = ${person.userId}))`)
+  const sum = (rows: { amount_cents: number }[]) =>
+    rows.reduce((total, row) => total + row.amount_cents, 0)
+  const ofToday = cashRows.filter((row) => row.today)
+  const pending = cashRows.filter((row) => !row.taken)
+  return {
+    store: courierStore,
+    today,
+    collected: ofToday.map((row) => ({
+      orderId: row.order_id,
+      number: row.number === null ? "" : pad(row.number),
+      customerName: row.customer_name ?? "",
+      cents: row.amount_cents,
+      at: row.at,
+      received: row.taken,
+    })),
+    collectedCents: sum(ofToday),
+    toHandOverCents: sum(pending),
+    earlierCents: sum(pending.filter((row) => !row.today)),
+    receivedCents: handovers.reduce((total, row) => total + row.received_cents, 0),
+    handovers: handovers.map((row) => ({
+      id: row.id,
+      at: row.at,
+      expectedCents: row.expected_cents,
+      receivedCents: row.received_cents,
+      differenceCents: row.received_cents - row.expected_cents,
+    })),
+    posCents: Number(other?.pos ?? 0),
+    walletCents: Number(other?.wallet ?? 0),
+  }
+}
+
+/** «Mi plata hoy» con todas sus tiendas, cada una en su modo, por separado. */
+export async function courierPlata(
+  appDb: Db,
+  person: Person,
+  now = new Date(),
+): Promise<CourierPlataToday> {
+  const stores = await withPerson(appDb, person, (tx) => myStoresIn(tx, person))
+  const out: CourierPlata[] = []
+  for (const one of stores)
+    out.push(
+      await asCourier(appDb, person, one.storeId, (tx) => courierPlataIn(tx, person, one, now)),
+    )
+  return { stores: out }
 }
 
 /** «Hoy» con todas sus tiendas: cada una en su modo, por separado. */

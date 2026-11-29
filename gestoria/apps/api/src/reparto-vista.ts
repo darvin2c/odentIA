@@ -159,13 +159,6 @@ export interface CourierOrder {
   failedTrip: { cents: number; note: string } | null
 }
 
-/** Lo que cobró hoy en esa tienda, por medio (lo cuenta el servidor). */
-export interface CourierMoney {
-  cashCents: number
-  cardCents: number
-  transferCents: number
-}
-
 export interface CourierDay {
   store: CourierStore
   /** Hoy en la hora de la tienda (ISO): «Hoy · jueves 27». */
@@ -182,7 +175,57 @@ export interface CourierDay {
   sencilloCents: number
   /** Cuántas tiene para mañana. */
   tomorrow: number
-  money: CourierMoney
+}
+
+/** Un cobro en efectivo suyo de hoy, pedido por pedido. */
+export interface CourierCollection {
+  orderId: string
+  number: string
+  customerName: string
+  cents: number
+  /** Cuándo lo cobró (ISO). */
+  at: string
+  /** La tienda ya recibió ese efectivo (un «Recibí» de Caja lo cubrió). */
+  received: boolean
+}
+
+/** Un «Recibí» que la tienda le hizo hoy: lo que debía, lo que recibió y lo que no cuadró. */
+export interface CourierHandover {
+  id: string
+  at: string
+  expectedCents: number
+  receivedCents: number
+  /** Lo recibido menos lo que debía (falta, menos de 0; sobra, más de 0). */
+  differenceCents: number
+}
+
+/**
+ * «Mi plata hoy» de una tienda (lo cuenta el servidor, con las mismas definiciones de Caja:
+ * `cashToReceiveIn`): el efectivo que cobró en la puerta, lo que le falta entregar a la tienda y lo
+ * que la tienda ya le recibió. Reparto solo lo muestra.
+ */
+export interface CourierPlata {
+  store: CourierStore
+  /** Hoy en la hora de la tienda (ISO). */
+  today: string
+  /** Lo que cobró hoy en efectivo, pedido por pedido, en el orden en que lo cobró. */
+  collected: CourierCollection[]
+  /** La suma de lo que cobró hoy en efectivo. */
+  collectedCents: number
+  /** Lo que le falta entregar a la tienda: todo su efectivo que nadie recibió, de hoy y de antes. */
+  toHandOverCents: number
+  /** De lo anterior, lo que cobró otros días. */
+  earlierCents: number
+  /** Lo que la tienda ya le recibió hoy (lo que entregó). */
+  receivedCents: number
+  handovers: CourierHandover[]
+  /** Lo que cobró hoy con POS y con Yape o Plin: va a la cuenta de la tienda, no se entrega. */
+  posCents: number
+  walletCents: number
+}
+
+export interface CourierPlataToday {
+  stores: CourierPlata[]
 }
 
 export interface CourierToday {

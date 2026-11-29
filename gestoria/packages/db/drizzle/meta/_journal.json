@@ -617,6 +617,13 @@
       "when": 1795915417745,
       "tag": "0103_aviso_del_recojo",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1795919017745,
+      "tag": "0104_reglas_mi_plata_hoy",
+      "breakpoints": true
     }
   ]
 }
