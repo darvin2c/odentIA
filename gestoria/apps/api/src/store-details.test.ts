@@ -12,7 +12,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SOFI_ACTOR, withAgent } from "./agent.js"
 import { createApp } from "./app.js"
 import { createOrderIn, orderInput } from "./orders.js"
-import { RegistryUnavailable, type TaxRegistry } from "./tax-registry.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -32,21 +31,7 @@ let db: TestDb
 let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"]
 let jwk: JWK
 let app: ReturnType<typeof createApp>
-/** La misma API sin la clave del padrón. */
-let withoutRegistry: ReturnType<typeof createApp>
-let registryDown = false
-const looked: string[] = []
-const registry: TaxRegistry = {
-  async lookup(ruc) {
-    looked.push(ruc)
-    if (registryDown) throw new RegistryUnavailable("sin red")
-    return ruc === "20100047218"
-      ? { legalName: "BANCO DE PRUEBA S.A.", address: "AV. PRUEBA 100, LIMA" }
-      : null
-  },
-}
-
-async function call(who: Who, method: string, path: string, body?: unknown, server = app) {
+async function call(who: Who, method: string, path: string, body?: unknown) {
   const p = people[who]
   const iat = Math.floor(Date.now() / 1000)
   const token = await new SignJWT({
@@ -62,7 +47,7 @@ async function call(who: Who, method: string, path: string, body?: unknown, serv
     .setIssuedAt(iat)
     .setExpirationTime(iat + 900)
     .sign(privateKey)
-  const response = await server.request(`https://servidor.gestoria.test${path}`, {
+  const response = await app.request(`https://servidor.gestoria.test${path}`, {
     method,
     headers: {
       "content-type": "application/json",
@@ -147,8 +132,7 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
   }
-  app = createApp({ ...deps, taxRegistry: registry })
-  withoutRegistry = createApp(deps)
+  app = createApp(deps)
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb.insert(store).values([
     { id: storeId, name: "Calzados Rosa", currency: "PEN", country: "PE", createdBy: "u-rosa" },
@@ -177,17 +161,12 @@ describe("quién la ve y la cambia", () => {
       suggestedPrefix: "CR",
       nextNumber: 1,
       sales: 0,
-      taxLookup: true,
       example: { name: "Sandalia plataforma", priceCents: 18900 },
     })
     expect((await call("lucia", "GET", `/api/stores/${storeId}/details`)).status).toBe(403)
     expect((await save({ orderPrefix: "ZZ" }, storeId, "lucia")).status).toBe(403)
     expect((await call("outsider", "GET", `/api/stores/${storeId}/details`)).status).toBe(404)
     expect((await save({ orderPrefix: "ZZ" }, storeId, "outsider")).status).toBe(404)
-    expect(
-      (await call("lucia", "GET", `/api/stores/${storeId}/tax-lookup?taxId=20100047218`)).status,
-    ).toBe(403)
-    expect(looked).toEqual([])
   })
 
   it("Sofi no cambia los datos de la tienda, ni la base se lo permite", async () => {
@@ -492,51 +471,5 @@ describe("el contacto", () => {
     expect(after.orderPrefix).toBeNull()
     expect(after.contact.email).toBe("ventas@calzadosrosa.pe")
     expect(after.tax.taxId).toBe("10456789124")
-  })
-})
-
-describe("la consulta del RUC", () => {
-  it("propone lo que figura sin guardar nada", async () => {
-    const found = await call("rosa", "GET", `/api/stores/${storeId}/tax-lookup?taxId=20100047218`)
-    expect(found.json.record).toEqual({
-      found: true,
-      taxId: "20100047218",
-      legalName: "BANCO DE PRUEBA S.A.",
-      address: "AV. PRUEBA 100, LIMA",
-    })
-    expect((await profile()).tax.taxId).toBe("10456789124")
-    const missing = await call("rosa", "GET", `/api/stores/${storeId}/tax-lookup?taxId=10456789124`)
-    expect(missing.json.record).toEqual({ found: false, taxId: "10456789124" })
-  })
-
-  it("un RUC mal escrito no gasta una consulta; si SUNAT no responde, lo dice", async () => {
-    const before = looked.length
-    const bad = await call("rosa", "GET", `/api/stores/${storeId}/tax-lookup?taxId=20100047219`)
-    expect(bad.status).toBe(400)
-    expect(looked.length).toBe(before)
-    registryDown = true
-    const down = await call("rosa", "GET", `/api/stores/${storeId}/tax-lookup?taxId=20100047218`)
-    expect(down.status).toBe(502)
-    expect(down.json.error.message).toMatch(/Escribe tu razón social/)
-    registryDown = false
-  })
-
-  it("sin la clave del servicio no se ofrece", async () => {
-    const seen = await call(
-      "rosa",
-      "GET",
-      `/api/stores/${storeId}/details`,
-      undefined,
-      withoutRegistry,
-    )
-    expect(seen.json.details.taxLookup).toBe(false)
-    const asked = await call(
-      "rosa",
-      "GET",
-      `/api/stores/${storeId}/tax-lookup?taxId=20100047218`,
-      undefined,
-      withoutRegistry,
-    )
-    expect(asked.status).toBe(404)
   })
 })

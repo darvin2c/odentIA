@@ -24,9 +24,8 @@ para el mismo pedido.
 - **Los precios siempre incluyen el IGV** (18 %), sin casilla. Con RER, MYPE Tributario o General,
   el resumen del pedido y Reportes lo parten del total de cada pedido según su régimen; en Nuevo
   RUS, sin RUC o en pedidos de antes, no se separa.
-- **El RUC es opcional** y se revisa con su dígito de control (módulo 11). Traer la razón social y
-  la dirección es un adaptador (`tax-registry.ts`): sin su clave no se ofrece, solo propone y la
-  dirección de una persona natural se usa solo si la dueña la confirma.
+- **El RUC es opcional** y se revisa con su dígito de control (módulo 11). La razón social y la
+  dirección fiscal se escriben a mano.
 
 ## Alternativas descartadas
 
@@ -36,6 +35,8 @@ para el mismo pedido.
   pidió; «También cobro en dólares» quedó para después.
 - **Mover los impuestos por país de las clínicas a `shared/`:** aquí solo hace falta Perú y un
   número; se escribió en gestorIA. Si gestorIA separa impuestos de otro país, se revisa.
+- **Traer la razón social y la dirección con el RUC desde un servicio (decolecta):** se construyó y
+  se quitó el 28 nov porque el dueño decidió no usarlo; no se llegó a ofrecer sin su clave.
 
 ## Consecuencias
 
@@ -46,5 +47,5 @@ para el mismo pedido.
 
 ## Referencias
 
-`gestoria/apps/api/src/store-details.ts`, `store-rules.ts`, `tax-registry.ts`;
+`gestoria/apps/api/src/store-details.ts`, `store-rules.ts`;
 `gestoria/packages/db/drizzle/*_store_details_rules.sql`.
