@@ -7,9 +7,9 @@
  *   pnpm --filter @odentia/services import:produccion -- <orden> <slug> [<archivo>|<número>] --como <correo>
  *     [--enviado-el <AAAA-MM-DD>] [--con-nombres] [--host vps] [--contenedor openship-odentia-api]
  *
- * Órdenes: ensayo, cargar, pacientes-ensayo, pacientes-cargar, informe-ver, informe-enviar,
+ * Órdenes: ensayo, cargar, pacientes-ensayo, pacientes-cargar, citas-ensayo, citas-cargar, informe-ver, informe-enviar,
  * informe-registrar, informe-salio y registro (lo que hace cada una, en `carga.ts`). Lo que
- * escribe en producción (cargar, pacientes-cargar, informe-enviar, informe-registrar,
+ * escribe en producción (cargar, pacientes-cargar, citas-cargar, informe-enviar, informe-registrar,
  * informe-salio) se corre solo con la aprobación del plan o del informe, como dice la skill.
  */
 import { spawnSync } from "node:child_process"
@@ -34,6 +34,8 @@ const WITH_FILE = new Set([
   "cargar",
   "pacientes-ensayo",
   "pacientes-cargar",
+  "citas-ensayo",
+  "citas-cargar",
   "informe-ver",
   "informe-enviar",
   "informe-registrar",

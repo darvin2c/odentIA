@@ -655,7 +655,8 @@ async function factsOf(
   const [people] = await tx
     .select({ n: count(), first: min(clinicImportRow.createdAt) })
     .from(clinicImportRow)
-    .where(eq(clinicImportRow.organizationId, orgId))
+    // Las personas: la carga también guarda las citas del día de corte (ADR 0104).
+    .where(and(eq(clinicImportRow.organizationId, orgId), eq(clinicImportRow.kind, "paciente")))
   const peopleFirst = earliest(asDate(people?.first), asDate(firsts?.data))
   facts.pacientes = peopleFirst
     ? fact(

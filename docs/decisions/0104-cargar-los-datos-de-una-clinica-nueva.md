@@ -40,6 +40,14 @@ Lo que no se negocia: la persona es única (0001), nunca se une a dos personas p
 - **Orden de los datos:** primero la clínica (sedes, equipo, servicios) y los pacientes; las citas y los saldos el día de corte; la historia anterior, después. Las etapas y lo que hoy se carga están en la skill.
 - **Lo legal:** la clínica acepta el contrato de encargo antes de que se abra su lista. Desde la versión 2026-11-12 el contrato promete eliminar los archivos de la carga al terminar o, a más tardar, a los 30 días, y nombra como subencargados de la carga a Cloudflare (Email Routing), Gmail (buzón de soporte) y Anthropic (Claude), que solo ve cómo es el archivo (`data-processors.ts`, uso `carga`).
 - **La configuración también se carga** (2026-11-12): la skill arma `clinica.json` con lo que la clínica envió y la administración lo ensaya y lo carga con las mismas operaciones de cada pantalla (empresa, marca, hoja membretada, sedes, servicios de la biblioteca con su código, caja, inventario, asistente, formatos y equipo). Lo de cada profesional espera a que sea parte de la clínica. El informe a la clínica sale desde la administración, por el correo de producción y una sola vez.
+- **Las citas del día de corte también se cargan** (2026-11-28). `import:citas` arma `citas.json` desde la agenda que exporta la clínica, y `citas-ensayo` y `citas-cargar` la aplican con `createAppointment`, la misma operación de la Agenda, con su horario, sus solapes y su unidad.
+  - Sin «tu cita quedó reservada» (`notice: false`).
+  - Sin mover la oportunidad (`source: "carga"`).
+  - Sin pasar por encima del horario ni de otra cita.
+  - Nunca a una hora que ya pasó.
+  - Las citas de quien todavía no entró esperan, como su horario.
+  - Las citas cargadas reciben el recordatorio de siempre. El ensayo dice a cuántos pacientes y por dónde, y la clínica lo aprueba con el plan: avisarles es lo que la clínica quiere, y apagarlo por cita habría dejado a esos pacientes sin recordatorio.
+  - `clinic_import_row` lleva el tipo en su clave, la ficha del paciente y la versión de la cita que dejó la carga. Volver a cargar mueve lo que cambió en el archivo, pero no pisa lo que la clínica ya cambió en la agenda.
 - **Revisar** cuando se repitan los formatos (pasar a «Pegar mi lista» en la clínica) o cuando haga falta traer citas, saldos o historia.
 
 ## Referencias
