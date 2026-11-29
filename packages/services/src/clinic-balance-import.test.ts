@@ -136,7 +136,6 @@ describe("la carga de saldos del día de corte", () => {
       }),
     )
 
-`)
     // Volver a cargar el archivo corregido ya no lo pisa: se decide en la cuenta.
     const fixed = await load(prepareClinicBalances(map(1930.5), sources("580")).plan)
     expect(fixed.totals).toMatchObject({ decide: 1, cargadas: 2, nuevas: 0 })
