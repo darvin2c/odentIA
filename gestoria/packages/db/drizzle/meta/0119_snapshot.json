@@ -742,7 +742,7 @@
       "checkConstraints": {
         "ai_proposal_check": {
           "name": "ai_proposal_check",
-          "value": "state IN ('proposed','used','changed','discarded') and \"ai_proposal\".\"field\" ~ '^(nombre|categoria|rubro|descripcion|palabras|color|juntar|(dato|pregunta):[a-z][a-z0-9_]{0,39})$' and char_length(\"ai_proposal\".\"reason\") between 1 and 300 and (\"ai_proposal\".\"value\" is null or octet_length(\"ai_proposal\".\"value\"::text) <= 8000) and (\"ai_proposal\".\"applied_value\" is null or octet_length(\"ai_proposal\".\"applied_value\"::text) <= 8000) and (\"ai_proposal\".\"state\" = 'proposed') = (\"ai_proposal\".\"decided_at\" is null) and (\"ai_proposal\".\"decided_at\" is null) = (\"ai_proposal\".\"decided_by\" is null) and (\"ai_proposal\".\"product_id\" is not null or \"ai_proposal\".\"item_id\" is not null or \"ai_proposal\".\"load_id\" is not null)"
+          "value": "state IN ('proposed','used','changed','discarded') and \"ai_proposal\".\"field\" ~ '^(name|category|industry|description|keywords|color|group|(field|question):[a-z][a-z0-9_]{0,39})$' and char_length(\"ai_proposal\".\"reason\") between 1 and 300 and (\"ai_proposal\".\"value\" is null or octet_length(\"ai_proposal\".\"value\"::text) <= 8000) and (\"ai_proposal\".\"applied_value\" is null or octet_length(\"ai_proposal\".\"applied_value\"::text) <= 8000) and (\"ai_proposal\".\"state\" = 'proposed') = (\"ai_proposal\".\"decided_at\" is null) and (\"ai_proposal\".\"decided_at\" is null) = (\"ai_proposal\".\"decided_by\" is null) and (\"ai_proposal\".\"product_id\" is not null or \"ai_proposal\".\"item_id\" is not null or \"ai_proposal\".\"load_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -2349,6 +2349,24 @@
           "notNull": true,
           "default": "'sofi'"
         },
+        "assigned_user_id": {
+          "name": "assigned_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "human_took_over_at": {
+          "name": "human_took_over_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "waiting_reason": {
           "name": "waiting_reason",
           "type": "text",
@@ -2363,6 +2381,12 @@
         },
         "external_thread_id": {
           "name": "external_thread_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "channel_account_id": {
+          "name": "channel_account_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -2426,6 +2450,12 @@
               "nulls": "last"
             },
             {
+              "expression": "channel_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "external_thread_id",
               "isExpression": false,
               "asc": true,
@@ -2484,6 +2514,103 @@
           "value": "\"conversation\".\"external_thread_id\" is null or (char_length(\"conversation\".\"external_thread_id\") between 1 and 200 and \"conversation\".\"channel\" <> 'test')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.conversation_customer_link": {
+      "name": "conversation_customer_link",
+      "schema": "",
+      "columns": {
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verified_by": {
+          "name": "verified_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verified_at": {
+          "name": "verified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "conversation_customer_link_customer_idx": {
+          "name": "conversation_customer_link_customer_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "conversation_customer_link_store_id_conversation_id_conversation_store_id_id_fk": {
+          "name": "conversation_customer_link_store_id_conversation_id_conversation_store_id_id_fk",
+          "tableFrom": "conversation_customer_link",
+          "tableTo": "conversation",
+          "columnsFrom": [
+            "store_id",
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "store_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "conversation_customer_link_store_id_customer_id_customer_store_id_id_fk": {
+          "name": "conversation_customer_link_store_id_customer_id_customer_store_id_id_fk",
+          "tableFrom": "conversation_customer_link",
+          "tableTo": "customer",
+          "columnsFrom": [
+            "store_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "store_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.conversation_message": {
@@ -2705,7 +2832,7 @@
         },
         "conversation_message_external_check": {
           "name": "conversation_message_external_check",
-          "value": "\"conversation_message\".\"external_id\" is null or (char_length(\"conversation_message\".\"external_id\") between 1 and 200 and \"conversation_message\".\"author\" = 'customer')"
+          "value": "\"conversation_message\".\"external_id\" is null or (char_length(\"conversation_message\".\"external_id\") between 1 and 200 and (\"conversation_message\".\"author\" = 'customer' or (\"conversation_message\".\"author\" = 'person' and \"conversation_message\".\"delivery\" = 'sent_externally')))"
         },
         "conversation_message_text_check": {
           "name": "conversation_message_text_check",
@@ -2713,7 +2840,7 @@
         },
         "conversation_message_delivery_check": {
           "name": "conversation_message_delivery_check",
-          "value": "(\"conversation_message\".\"delivery\" is null or delivery IN ('test','unsent')) and ((\"conversation_message\".\"author\" = 'customer') = (\"conversation_message\".\"delivery\" is null))"
+          "value": "(\"conversation_message\".\"delivery\" is null or delivery IN ('test','unsent','sent_externally')) and ((\"conversation_message\".\"author\" = 'customer') = (\"conversation_message\".\"delivery\" is null))"
         },
         "conversation_message_follow_check": {
           "name": "conversation_message_follow_check",
@@ -4607,6 +4734,65 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.message_attachment": {
+      "name": "message_attachment",
+      "schema": "",
+      "columns": {
+        "message_id": {
+          "name": "message_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_type": {
+          "name": "content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "filename": {
+          "name": "filename",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "message_attachment_store_id_message_id_conversation_message_store_id_id_fk": {
+          "name": "message_attachment_store_id_message_id_conversation_message_store_id_id_fk",
+          "tableFrom": "message_attachment",
+          "tableTo": "conversation_message",
+          "columnsFrom": [
+            "store_id",
+            "message_id"
+          ],
+          "columnsTo": [
+            "store_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.meta_rate": {
       "name": "meta_rate",
       "schema": "",
@@ -5895,8 +6081,21 @@
           "primaryKey": false,
           "notNull": false
         },
+        "industry": {
+          "name": "industry",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "rubro_data": {
           "name": "rubro_data",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "industry_data": {
+          "name": "industry_data",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
@@ -9634,6 +9833,104 @@
       },
       "isRLSEnabled": false
     },
+    "public.social_connection": {
+      "name": "social_connection",
+      "schema": "",
+      "columns": {
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "access_token_enc": {
+          "name": "access_token_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connected_at": {
+          "name": "connected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "connected_by": {
+          "name": "connected_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "social_connection_store_id_store_id_fk": {
+          "name": "social_connection_store_id_store_id_fk",
+          "tableFrom": "social_connection",
+          "tableTo": "store",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "social_connection_store_id_channel_pk": {
+          "name": "social_connection_store_id_channel_pk",
+          "columns": [
+            "store_id",
+            "channel"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "social_connection_account_key": {
+          "name": "social_connection_account_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "channel",
+            "account_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "social_connection_channel_check": {
+          "name": "social_connection_channel_check",
+          "value": "channel IN ('instagram','messenger')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.stock_movement": {
       "name": "stock_movement",
       "schema": "",
@@ -10067,6 +10364,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "ship_from_lat": {
+          "name": "ship_from_lat",
+          "type": "numeric(8, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ship_from_lng": {
+          "name": "ship_from_lng",
+          "type": "numeric(9, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -10168,6 +10477,10 @@
         "store_order_prefix_check": {
           "name": "store_order_prefix_check",
           "value": "\"store\".\"order_prefix\" is null or \"store\".\"order_prefix\" ~ '^[A-Z]{2,4}$'"
+        },
+        "store_ship_from_point_check": {
+          "name": "store_ship_from_point_check",
+          "value": "(\"store\".\"ship_from_lat\" is null) = (\"store\".\"ship_from_lng\" is null) and (\"store\".\"ship_from_lat\" is null or (\"store\".\"ship_from_lat\" between -90 and 90 and \"store\".\"ship_from_lng\" between -180 and 180))"
         },
         "store_time_zone_check": {
           "name": "store_time_zone_check",
@@ -10957,7 +11270,7 @@
       "checkConstraints": {
         "store_event_action_check": {
           "name": "store_event_action_check",
-          "value": "action IN ('store.created','invitation.created','invitation.canceled','invitation.accepted','invitation.sent','team.role','team.removed','account.closed','settings.payment','settings.delivery','catalog.product','catalog.sheet','settings.sofi','support.requested','support.accepted','support.rejected','support.removed','support.entered','support.left','settings.store','settings.brand','catalog.template','catalog.bulk_load','courier.added','courier.changed','courier.removed','courier.invited','courier.joined','courier.left','settings.whatsapp')"
+          "value": "action IN ('store.created','invitation.created','invitation.canceled','invitation.accepted','invitation.sent','team.role','team.removed','account.closed','settings.payment','settings.delivery','catalog.product','catalog.sheet','settings.sofi','support.requested','support.accepted','support.rejected','support.removed','support.entered','support.left','settings.store','settings.brand','catalog.template','catalog.bulk_load','courier.added','courier.changed','courier.removed','courier.invited','courier.joined','courier.left','settings.whatsapp','conversation.customer_linked','conversation.customer_unlinked')"
         }
       },
       "isRLSEnabled": false
@@ -11507,6 +11820,69 @@
           "value": "role IN ('owner','admin','sales')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.store_meta_app": {
+      "name": "store_meta_app",
+      "schema": "",
+      "columns": {
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "app_secret_enc": {
+          "name": "app_secret_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verify_token_enc": {
+          "name": "verify_token_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verified_at": {
+          "name": "verified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "store_meta_app_store_id_store_id_fk": {
+          "name": "store_meta_app_store_id_store_id_fk",
+          "tableFrom": "store_meta_app",
+          "tableTo": "store",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.store_on_delivery_policy": {
@@ -12729,6 +13105,13 @@
           "name": "rubro",
           "type": "text",
           "primaryKey": false,
+          "notNull": true,
+          "default": "NULL"
+        },
+        "industry": {
+          "name": "industry",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true
         },
         "key": {
@@ -13050,7 +13433,7 @@
       "checkConstraints": {
         "whatsapp_send_state_check": {
           "name": "whatsapp_send_state_check",
-          "value": "state IN ('sending','sent','rejected','in_doubt','out_of_window')"
+          "value": "state IN ('waiting_template','sending','sent','rejected','in_doubt','out_of_window','delivered','read')"
         },
         "whatsapp_send_texts_check": {
           "name": "whatsapp_send_texts_check",
