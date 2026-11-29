@@ -8,14 +8,24 @@ import {
   productVariant,
   saleOrder,
   saleOrderLine,
+  stockMovement,
   store,
   storeCourier,
   storeMember,
+  storePaymentMethod,
 } from "@gestoria/db"
 import { and, eq, inArray, isNull, sql } from "drizzle-orm"
+import { receiveCash } from "./caja.js"
 import type { Person } from "./cuenta.js"
 import { storeClockIn } from "./hora.js"
-import { assignCourier, markMissed, markShipped, nextNumber, packOrder } from "./pedidos.js"
+import {
+  assignCourier,
+  markDelivered,
+  markMissed,
+  markShipped,
+  nextNumber,
+  packOrder,
+} from "./pedidos.js"
 import { courierRun } from "./reparto.js"
 
 /**
@@ -32,6 +42,11 @@ import { courierRun } from "./reparto.js"
  * entregó»: Kiara Soto es su recojo de hoy (`semilla-vueltas.ts`: una devolución que Kevin recoge:
  * «Por recoger»), y Valeria Núñez, un pedido al recibir que no pagó en la puerta: lo anotó Kevin
  * con la misma operación de su app y vuelve a la tienda con él.
+ *
+ * Y «Mi plata hoy» (`seedDemoRepartoPlata`): Carmen Rivas pagó S/ 119 con un billete de S/ 200 (dio
+ * vuelto de S/ 81) y Pamela Lazo S/ 169 justos, los dos en efectivo, con la misma operación de su
+ * app; Rosa ya recibió lo de Pamela, así que hoy Kevin tiene cobros, uno entregado y otro por
+ * entregar.
  */
 
 export const DEMO_KEVIN: Person = {
@@ -43,6 +58,11 @@ export const DEMO_JHON: Person = {
   userId: "semilla-jhon",
   email: "jhon@reparto.demo",
   name: "Jhon Vega",
+}
+const rosa: Person = {
+  userId: "semilla-rosa",
+  email: "rosa@calzadosrosa.demo",
+  name: "Rosa Quispe",
 }
 const lucia: Person = {
   userId: "semilla-lucia",
@@ -339,4 +359,144 @@ export async function seedDemoRepartoCalle(tx: Db, storeId: string): Promise<voi
       kind: "no_entregado",
     }),
   )
+}
+
+/**
+ * Los cobros en efectivo de Kevin hoy, con las operaciones de su app (`salí` y `cobrar y entregar`):
+ * Carmen Rivas pagó con un billete de S/ 200 (le dio vuelto) y Pamela Lazo, justo. Rosa ya recibió lo
+ * de Pamela con «Recibí»: lo de Carmen sigue por entregar. Se agrega una vez.
+ */
+export async function seedDemoRepartoPlata(tx: Db, storeId: string): Promise<void> {
+  const [already] = await tx
+    .select({ id: saleOrder.id })
+    .from(saleOrder)
+    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.customerName, "Carmen Rivas")))
+  if (already) return
+  const [kevin] = await tx
+    .select({ id: storeCourier.id })
+    .from(storeCourier)
+    .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.userId, DEMO_KEVIN.userId)))
+  const [cash] = await tx
+    .select({ id: storePaymentMethod.id })
+    .from(storePaymentMethod)
+    .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.kind, "efectivo")))
+    .limit(1)
+  const [item] = await tx
+    .select({
+      productId: productVariant.productId,
+      variantId: productVariant.id,
+      sku: productVariant.sku,
+      name: product.name,
+    })
+    .from(productVariant)
+    .innerJoin(product, eq(product.id, productVariant.productId))
+    .where(and(eq(productVariant.storeId, storeId), eq(product.name, "Zapatilla urbana")))
+    .limit(1)
+  if (!kevin || !cash || !item) return
+  // Llegó mercadería para estos dos (el stock solo cambia con el kardex).
+  await tx.insert(stockMovement).values({
+    storeId,
+    variantId: item.variantId,
+    kind: "entrada",
+    quantity: 2,
+    reason: "Llegó mercadería",
+    actorUserId: rosa.userId,
+  })
+  const { today } = await storeClockIn(tx, storeId)
+  const made: Record<string, { id: string; totalCents: number }> = {}
+  for (const [name, phone, address, zone, itemsCents, paysWith] of [
+    [
+      "Carmen Rivas",
+      "+51 955 880 140",
+      "Calle Los Pinos 220, Miraflores",
+      "Miraflores",
+      10900,
+      20000,
+    ],
+    ["Pamela Lazo", "+51 966 770 150", "Av. Primavera 1840, Surco", "Surco", 15900, null],
+  ] as const) {
+    const totalCents = itemsCents + 1000
+    const [order] = await tx
+      .insert(saleOrder)
+      .values({
+        storeId,
+        number: await nextNumber(tx, storeId),
+        state: "por_salir",
+        channel: "whatsapp",
+        customerName: name,
+        customerPhone: phone,
+        address,
+        deliveryName: "Reparto en Lima",
+        deliveryType: "DeliveryModeOwnFleet",
+        deliveryZone: zone,
+        deliveryListCents: 1000,
+        deliveryCents: 1000,
+        paymentName: "Efectivo",
+        paymentMethodId: cash.id,
+        paymentCollection: "al_recibir",
+        paysWithCents: paysWith,
+        itemsAutoCents: itemsCents,
+        subtotalCents: itemsCents,
+        totalCents,
+        deliverOn: today,
+        slotStart: 9 * 60,
+        slotEnd: 13 * 60,
+        courierId: kevin.id,
+        packedAt: new Date(),
+        packedBy: lucia.userId,
+        createdBy: lucia.userId,
+      })
+      .returning({ id: saleOrder.id })
+    await tx.insert(saleOrderLine).values({
+      storeId,
+      orderId: order!.id,
+      position: 0,
+      productId: item.productId,
+      variantId: item.variantId,
+      productName: item.name,
+      variantName: "Única",
+      sku: item.sku,
+      quantity: 1,
+      listUnitCents: itemsCents,
+      autoUnitCents: itemsCents,
+      floorUnitCents: itemsCents,
+      unitCents: itemsCents,
+    })
+    const run = (kind: "salio" | "entregado") =>
+      courierRun(tx, DEMO_KEVIN, storeId, { key: randomUUID(), orderId: order!.id, kind })
+    await markShipped(
+      tx,
+      DEMO_KEVIN,
+      storeId,
+      order!.id,
+      { tracking: null, agency: null },
+      run("salio"),
+    )
+    await markDelivered(
+      tx,
+      DEMO_KEVIN,
+      storeId,
+      order!.id,
+      {
+        collectedCents: null,
+        methodId: null,
+        payments: [{ methodId: cash.id, amountCents: totalCents }],
+      },
+      null,
+      run("entregado"),
+    )
+    made[name] = { id: order!.id, totalCents }
+  }
+  // Rosa recibió el efectivo de Pamela, no el de Carmen.
+  const [pamela] = await tx
+    .select({ id: orderPayment.id, amountCents: orderPayment.amountCents })
+    .from(orderPayment)
+    .where(eq(orderPayment.orderId, made["Pamela Lazo"]!.id))
+  await receiveCash(tx, rosa, storeId, {
+    courierId: kevin.id,
+    paymentIds: [pamela!.id],
+    returnIds: [],
+    receivedCents: pamela!.amountCents,
+    note: null,
+  })
 }

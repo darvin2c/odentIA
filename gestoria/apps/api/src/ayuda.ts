@@ -1498,6 +1498,16 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "equipo",
       },
       {
+        id: "reparto-cobrar-vuelto",
+        q: "¿Cómo cobra el repartidor en la puerta, y qué es el vuelto que ve?",
+        a: [
+          "Si el pedido se paga al recibir, la pantalla de cobro le dice cuánto cobrar: lo que falta por pagar, menos el adelanto que la clienta todavía no pagó con su link. Elige cómo pagó (efectivo, con el POS, Yape o Plin a la tienda) y, si es efectivo, escribe con cuánto le pagó y ve cuánto dar de vuelto. Si Sofi ya supo con cuánto paga, parte de ahí.",
+          "Antes de salir, en la pantalla donde confirma que sale con sus pedidos, le dice cuánto sencillo llevar para esos vueltos. Cobrar y entregar es la misma operación de Despachos: nada se entrega sin pago confirmado, y lo que no sale de la tienda por agencia nunca se cobra al recibir.",
+        ],
+        needs: "equipo.gestionar",
+        screen: "equipo",
+      },
+      {
         id: "soporte-mira",
         q: "¿Qué ve soporte cuando lo dejo entrar y cómo sé si entró?",
         a: [

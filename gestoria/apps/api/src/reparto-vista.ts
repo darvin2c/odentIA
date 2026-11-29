@@ -125,9 +125,18 @@ export interface CourierOrder {
   day: string | null
   slot: string | null
   step: CourierStep
-  /** Se paga al recibir (lo cobra él). */
+  /** Se paga al recibir (lo cobra él). Una pieza por agencia nunca: se paga antes de que salga. */
   atDoor: boolean
   totalCents: number
+  /**
+   * Lo que cobra en la puerta: lo que falta menos el adelanto que no pagó (`doorCentsOf`, la misma
+   * cuenta del pedido y de Despachos). 0 si no cobra nada en la puerta.
+   */
+  doorCents: number
+  /** Con cuánto dijo la clienta que paga en efectivo (se lo preguntó Sofi); null si no lo dijo. */
+  paysWithCents: number | null
+  /** El vuelto que lleva (`changeOf`): null sin «paga con» o si lo que dijo ya no alcanza. */
+  changeCents: number | null
   /** Lo que falta cobrar y lo que espera a una persona: del saldo único (`order_balance`). */
   dueCents: number
   pendingCents: number
@@ -166,6 +175,11 @@ export interface CourierDay {
   shippedAt: string | null
   /** Lo de hoy (y lo que sigue en la calle de antes), en el orden en que lo recoge. */
   orders: CourierOrder[]
+  /**
+   * El sencillo que le conviene llevar al salir: la suma del vuelto de lo que todavía no sale y se
+   * cobra en efectivo en la puerta. 0 si nadie paga con más de lo que debe.
+   */
+  sencilloCents: number
   /** Cuántas tiene para mañana. */
   tomorrow: number
   money: CourierMoney

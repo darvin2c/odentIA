@@ -24,6 +24,7 @@ import {
 } from "@gestoria/db"
 import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
+import { changeOf, doorCentsOf } from "./al-recibir.js"
 import type { Storage } from "./archivos.js"
 import { imageType } from "./catalogo.js"
 import type { Person } from "./cuenta.js"
@@ -952,6 +953,8 @@ export async function courierDayIn(
       slotEnd: saleOrder.slotEnd,
       collection: saleOrder.paymentCollection,
       totalCents: saleOrder.totalCents,
+      advanceCents: saleOrder.advanceCents,
+      paysWithCents: saleOrder.paysWithCents,
       linkUrl: saleOrder.linkUrl,
       linkExpiresAt: saleOrder.linkExpiresAt,
       linkCents: saleOrder.linkCents,
@@ -1115,6 +1118,12 @@ export async function courierDayIn(
   const orders: CourierOrder[] = shown.map((row) => {
     const balance = balances.get(row.id)
     const due = balance?.dueCents ?? Math.max(row.totalCents, 0)
+    // Lo que cobra en la puerta, con la cuenta del pedido; por agencia no se cobra al recibir.
+    const byAgency = row.type === "ParcelService"
+    const door = byAgency
+      ? 0
+      : doorCentsOf({ state: row.state, advanceCents: row.advanceCents }, due)
+    const change = changeOf(row.paysWithCents, door)
     // El link del pedido, solo con la pasarela conectada y cobrando de verdad (como el pedido).
     const linkOk =
       link?.usable &&
@@ -1148,8 +1157,11 @@ export async function courierDayIn(
               "$1 a $2",
             ),
       step: row.step,
-      atDoor: row.collection === "al_recibir",
+      atDoor: row.collection === "al_recibir" && !byAgency,
       totalCents: row.totalCents,
+      doorCents: door,
+      paysWithCents: change?.paysWithCents ?? null,
+      changeCents: change?.changeCents ?? null,
       dueCents: due,
       pendingCents: balance?.pendingCents ?? 0,
       confirmedCents: balance?.confirmedCents ?? 0,
@@ -1184,6 +1196,9 @@ export async function courierDayIn(
     }),
     shippedAt: shipped.at(-1)?.at.toISOString() ?? null,
     orders,
+    sencilloCents: orders
+      .filter((o) => o.trip === "reparto" && o.step === "por_salir")
+      .reduce((total, o) => total + (o.changeCents ?? 0), 0),
     tomorrow: rows.filter((row) => row.day === tomorrow && SHOWN.includes(row.state)).length,
     money: {
       cashCents: sum((p) => p.kind === "al_recibir" && p.type === "10"),

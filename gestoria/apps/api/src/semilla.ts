@@ -37,7 +37,7 @@ import {
   seedDemoNewStore,
   seedDemoSetupDone,
 } from "./semilla-primeros-pasos.js"
-import { seedDemoReparto, seedDemoRepartoCalle } from "./semilla-reparto.js"
+import { seedDemoReparto, seedDemoRepartoCalle, seedDemoRepartoPlata } from "./semilla-reparto.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./semilla-sofi.js"
 import { seedDemoReturns } from "./semilla-vueltas.js"
 import { profileStore } from "./sofi/perfilar.js"
@@ -139,6 +139,7 @@ export async function seedDemoStore(ownerDb: Db, invite?: string): Promise<void>
     await seedDemoReparto(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoReturns(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoRepartoCalle(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoRepartoPlata(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)

@@ -78,6 +78,23 @@ export function LeaveScreen({
         Revisa que llevas {n === 1 ? "este paquete" : `estos ${n} paquetes`}, en el orden de la
         ruta.
       </p>
+      {day.sencilloCents > 0 ? (
+        <section className="flex flex-col gap-1 rounded-xl bg-warning-soft p-3 text-[15px]">
+          <b>Sal con {money(day.sencilloCents, currency)} de sencillo</b>
+          <span>Para dar de vuelto:</span>
+          <ul className="flex flex-col gap-0.5 text-sm">
+            {orders
+              .filter((order) => order.changeCents)
+              .map((order) => (
+                <li key={order.id}>
+                  {firstName(order.customerName)} paga con{" "}
+                  {money(order.paysWithCents ?? 0, currency)} · vuelto{" "}
+                  {money(order.changeCents ?? 0, currency)}
+                </li>
+              ))}
+          </ul>
+        </section>
+      ) : null}
       <ol className="flex flex-col gap-3">
         {orders.map((order, index) => (
           <li key={order.id} className="flex gap-3 rounded-xl border bg-card p-3">
@@ -200,11 +217,18 @@ export function DeliverScreen({
   const name = firstName(order.customerName)
   const paid = isPaid(order)
   const ways = waysOf(order, day.methods)
-  const [way, setWay] = useState<Way | null>(null)
-  const [given, setGiven] = useState("")
+  // Si Sofi ya supo con cuánto paga en efectivo, parte de ahí: lo cambia si en la puerta es otro.
+  const said = order.paysWithCents
+  const [way, setWay] = useState<Way | null>(
+    said && ways.some((w) => w.way === "efectivo") ? "efectivo" : null,
+  )
+  const [given, setGiven] = useState(
+    said ? money(said, currency).replace(currencySymbol(currency), "").trim() : "",
+  )
   const [photo, setPhoto] = useState<Blob | null>(null)
   const [busy, setBusy] = useState(false)
-  const due = order.dueCents
+  // Lo que cobra en la puerta lo dice el servidor (`doorCentsOf`), no esta pantalla.
+  const due = order.doorCents
   const chosen = ways.find((w) => w.way === way)
   const received = parseMoney(given, currency) ?? 0
   const finish = (text: string, keys: string[]) => onDone({ text, keys, orderId: order.id })
@@ -379,8 +403,15 @@ export function DeliverScreen({
                   placeholder={money(due, currency).replace(currencySymbol(currency), "").trim()}
                 />
               </span>
+              {said ? (
+                <span className="text-sm text-muted-foreground">
+                  {firstName(order.customerName)} dijo que paga con {money(said, currency)}.
+                </span>
+              ) : null}
               {received > due ? (
                 <b className="text-lg">Dale de vuelto {money(received - due, currency)}</b>
+              ) : received === due && due > 0 ? (
+                <span className="text-sm font-medium">Justo: no hay vuelto.</span>
               ) : null}
             </Field>
           ) : null}

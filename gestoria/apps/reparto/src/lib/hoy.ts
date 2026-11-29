@@ -140,7 +140,10 @@ export function nextAfter(days: CourierDay[], doneId: string | null): string | n
 export function chargeText(order: CourierOrder, currency: string): string {
   if (order.waitingStore) return "Espera que la tienda confirme el Yape"
   if (isPaid(order)) return "Pagado: no cobra"
-  return `Cobra ${money(order.dueCents || order.pendingCents, currency)}`
+  const charge = `Cobra ${money(order.doorCents || order.pendingCents, currency)}`
+  return order.changeCents
+    ? `${charge} · lleva vuelto de ${money(order.changeCents, currency)}`
+    : charge
 }
 
 /** «Kevin · 6 entregas de 3 tiendas». */

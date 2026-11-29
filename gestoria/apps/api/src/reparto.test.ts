@@ -505,6 +505,49 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     )
   })
 
+  it("cobrar con vuelto: cuánto cobrar y el vuelto los dice el servidor, el sencillo sale antes de salir, y se cobra solo lo que debía", async () => {
+    const lorena = (await orderFor(couriers.kevin, { customerName: "Lorena Díaz" })).id
+    const stop = async () => {
+      const day = (await call("kevin", "GET", "/api/courier/today")).json.days[0]
+      return { day, stop: (day.orders as Json[]).find((o) => o.id === lorena) }
+    }
+    // Sin decir con cuánto paga: cobra lo que falta y no hay vuelto.
+    expect((await stop()).stop).toMatchObject({
+      atDoor: true,
+      doorCents: 20400,
+      paysWithCents: null,
+      changeCents: null,
+    })
+    const said = await call("lucia", "POST", `${base}/orders/${lorena}/pays-with`, {
+      paysWithCents: 30000,
+    })
+    expect(said.status).toBe(200)
+    const before = await stop()
+    expect(before.stop).toMatchObject({ doorCents: 20400, paysWithCents: 30000, changeCents: 9600 })
+    // El sencillo que lleva al salir: el vuelto de lo que todavía no sale.
+    expect(before.day.sencilloCents).toBe(9600)
+    await call("kevin", "POST", `${courierBase}/orders/${lorena}/shipped`, { key: randomUUID() })
+    expect((await stop()).day.sencilloCents).toBe(0)
+    // Se anota lo que debía, no lo que la clienta entregó: el vuelto no es un cobro.
+    const over = await call("kevin", "POST", `${courierBase}/orders/${lorena}/delivered`, {
+      key: randomUUID(),
+      payments: [{ methodId: ids.efectivo, amountCents: 30000 }],
+    })
+    expect(over.status).toBe(400)
+    const paid = await call("kevin", "POST", `${courierBase}/orders/${lorena}/delivered`, {
+      key: randomUUID(),
+      payments: [{ methodId: ids.efectivo, amountCents: 20400 }],
+    })
+    expect(paid.json).toEqual({ ok: true, already: false })
+    const [payment] = await db.ownerDb
+      .select({ cents: orderPayment.amountCents })
+      .from(orderPayment)
+      .where(eq(orderPayment.orderId, lorena))
+    expect(payment?.cents).toBe(20400)
+    // Ya entregado: nada que cobrar, y el vuelto ya no se lleva.
+    expect((await stop()).stop).toMatchObject({ doorCents: 0, changeCents: null })
+  })
+
   it("en la agencia: el N.º de envío y la foto del comprobante; pasa a «En camino» con el aviso", async () => {
     const sofia = (
       await call(

@@ -35,6 +35,9 @@ function order(id: string, over: Partial<CourierOrder> = {}): CourierOrder {
     atDoor: true,
     totalCents: 15200,
     dueCents: 15200,
+    doorCents: 15200,
+    paysWithCents: null,
+    changeCents: null,
     pendingCents: 0,
     confirmedCents: 0,
     waitingStore: false,
@@ -63,6 +66,7 @@ function day(orders: CourierOrder[], name = "Calzados Rosa"): CourierDay {
     methods: [],
     shippedAt: null,
     orders,
+    sencilloCents: 0,
     tomorrow: 0,
     money: { cashCents: 0, cardCents: 0, transferCents: 0 },
   }
@@ -154,6 +158,12 @@ describe("«Hoy»", () => {
     // `Intl` separa el símbolo con un espacio que no se parte.
     expect(chargeText(order("1"), "PEN").replace(/\s/g, " ")).toBe("Cobra S/ 152")
     expect(chargeText(order("1", { dueCents: 0 }), "PEN")).toBe("Pagado: no cobra")
+    expect(
+      chargeText(
+        order("1", { doorCents: 22900, paysWithCents: 30000, changeCents: 7100 }),
+        "PEN",
+      ).replace(/\s/g, " "),
+    ).toBe("Cobra S/ 229 · lleva vuelto de S/ 71")
     expect(chargeText(order("1", { waitingStore: true }), "PEN")).toBe(
       "Espera que la tienda confirme el Yape",
     )
