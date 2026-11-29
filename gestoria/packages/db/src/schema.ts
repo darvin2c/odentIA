@@ -2750,6 +2750,7 @@ export const conversation = pgTable(
     customerName: text("customer_name"),
     handler: text("handler").$type<ConversationHandler>().notNull().default("sofi"),
     assignedUserId: text("assigned_user_id"),
+    humanTookOverAt: timestamp("human_took_over_at", { withTimezone: true }),
     closedAt: timestamp("closed_at", { withTimezone: true }),
     /** Por qué espera a una persona («El cliente lo pidió», «Un reclamo»); nulo si no espera. */
     waitingReason: text("waiting_reason"),
@@ -2761,6 +2762,7 @@ export const conversation = pgTable(
      * las de la demo, que no llegaron por un canal.
      */
     externalThreadId: text("external_thread_id"),
+    channelAccountId: text("channel_account_id"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2784,7 +2786,7 @@ export const conversation = pgTable(
       sql`${table.externalThreadId} is null or (char_length(${table.externalThreadId}) between 1 and 200 and ${table.channel} <> 'test')`,
     ),
     uniqueIndex("conversation_thread_uidx")
-      .on(table.storeId, table.channel, table.externalThreadId)
+      .on(table.storeId, table.channel, table.channelAccountId, table.externalThreadId)
       .where(sql`external_thread_id is not null`),
   ],
 )
@@ -2799,7 +2801,7 @@ export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
  * Si de verdad salió por WhatsApp lo dice `whatsapp_send`, nunca esta columna (el mensaje no se
  * cambia después de escrito).
  */
-export const MESSAGE_DELIVERIES = ["test", "unsent"] as const
+export const MESSAGE_DELIVERIES = ["test", "unsent", "sent_externally"] as const
 export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
 
 /**
@@ -2857,7 +2859,7 @@ export const conversationMessage = pgTable(
     check("conversation_message_author_check", inList("author", MESSAGE_AUTHORS)),
     check(
       "conversation_message_external_check",
-      sql`${table.externalId} is null or (char_length(${table.externalId}) between 1 and 200 and ${table.author} = 'customer')`,
+      sql`${table.externalId} is null or (char_length(${table.externalId}) between 1 and 200 and (${table.author} = 'customer' or (${table.author} = 'person' and ${table.delivery} = 'sent_externally')))`,
     ),
     uniqueIndex("conversation_message_external_uidx")
       .on(table.storeId, table.externalId)
@@ -2981,6 +2983,27 @@ export const storeMetaApp = pgTable("store_meta_app", {
   verifiedAt: timestamp("verified_at", { withTimezone: true }),
   updatedBy: text("updated_by").notNull(),
 })
+
+export const socialConnection = pgTable(
+  "social_connection",
+  {
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => store.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<"instagram" | "messenger">().notNull(),
+    accountId: text("account_id").notNull(),
+    appId: text("app_id").notNull(),
+    displayName: text("display_name").notNull(),
+    accessTokenEnc: text("access_token_enc").notNull(),
+    connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+    connectedBy: text("connected_by").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.storeId, table.channel] }),
+    unique("social_connection_account_key").on(table.channel, table.accountId),
+    check("social_connection_channel_check", inList("channel", ["instagram", "messenger"])),
+  ],
+)
 
 export const storeWhatsapp = pgTable(
   "store_whatsapp",

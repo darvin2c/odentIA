@@ -526,6 +526,20 @@
       "when": 1795920043829,
       "tag": "0090_store_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795920464404,
+      "tag": "0091_inbox_channel_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1795921261867,
+      "tag": "0092_inbox_human_handoff",
+      "breakpoints": true
     }
   ]
 }
