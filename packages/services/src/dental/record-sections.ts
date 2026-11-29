@@ -1,8 +1,9 @@
 /**
- * Lo dental de la copia de la historia (mesa del 18 nov): el odontograma de hoy por pieza, con lo
- * anulado y su motivo, y cada periodontograma como tabla, sitio por sitio, con su clasificación.
- * En FHIR R4, una Observation por pieza (la pieza en `ex-tooth`, la numeración FDI de ISO 3950, y
- * el hallazgo con su código CIE si lo tiene) y una por periodontograma con su clasificación y sus
+ * Lo dental de la copia de la historia (mesa del 18 nov): cada hallazgo vigente del odontograma
+ * de hoy, pieza por pieza, con lo anulado y su motivo, y cada periodontograma como tabla, sitio
+ * por sitio, con su clasificación.
+ * En FHIR R4, una Observation por hallazgo y pieza (la pieza en `ex-tooth`, la numeración FDI de
+ * ISO 3950, y su código CIE si lo tiene) y una por periodontograma con su clasificación y sus
  * índices. El papel firmado del odontograma va aparte, en su PDF (`recordPapers`).
  */
 import { DIAGNOSIS_SYSTEM_INFO, FHIR_UCUM_SYSTEM, isDiagnosisSystem } from "@odentia/clinical"
@@ -10,6 +11,8 @@ import type { Db } from "@odentia/db"
 import {
   attachmentLoss,
   conditionLabel,
+  type FindingDetails,
+  findingByVariant,
   type PeriodontalClassification,
   type PeriodontalToothRecord,
   periodontalClassificationShort,
@@ -47,6 +50,22 @@ function three(values: ReadonlyArray<number | null>, indexes: readonly number[])
       values[index] === null || values[index] === undefined ? "·" : String(values[index]),
     )
     .join(" ")
+}
+
+const QUALITY_WORDS: Record<string, string> = { good: "buen estado", poor: "mal estado" }
+const DIRECTION_WORDS: Record<string, string> = { clockwise: "rotación horaria", counterclockwise: "rotación antihoraria" }
+
+/** Lo que se anotó del hallazgo además de su nombre, sus caras y su diagnóstico, como lo muestra la ficha. */
+function findingExtras(details: FindingDetails, note: string | null): string[] {
+  return [
+    details.quality ? (QUALITY_WORDS[details.quality] ?? null) : null,
+    details.grade ? `grado ${details.grade}` : null,
+    details.direction ? (DIRECTION_WORDS[details.direction] ?? null) : null,
+    details.positions?.length ? `posición: ${surfaceWords(details.positions)}` : null,
+    details.specifications ? `Especificaciones: ${details.specifications}` : null,
+    details.observations ? `Observaciones: ${details.observations}` : null,
+    note ? `Nota: ${note}` : null,
+  ].filter((words): words is string => !!words)
 }
 
 const BUCCAL = [0, 1, 2]
@@ -112,12 +131,40 @@ export async function dentalRecordSections(
   const patientRef = { reference: `Patient/${patientId}` }
   const odontogram = await getOdontogram(tx, orgId, patientId)
   const byId = new Map(odontogram.history.map((entry) => [entry.id, entry]))
-  const teeth = Object.entries(odontogram.teeth)
+  // Cada hallazgo vigente de cada pieza, no solo el último: las caras de un mismo hallazgo (misma
+  // atención, mismo diagnóstico, mismos datos) se dicen juntas; lo distinto, aparte.
+  const current = Object.entries(odontogram.teeth)
     .map(([tooth, state]) => ({ tooth: Number(tooth), state }))
     .sort((a, b) => a.tooth - b.tooth)
-  const lines = teeth.map(
-    ({ tooth, state }) =>
-      `Pieza ${tooth}: ${conditionLabel(state.condition)}${state.surfaces.length ? ` (${surfaceWords(state.surfaces)})` : ""}`,
+    .flatMap(({ tooth, state }) => {
+      const same = new Map<string, { rows: typeof odontogram.history; name: string; extras: string[] }>()
+      for (const id of state.entries) {
+        const entry = byId.get(id)
+        if (!entry) continue
+        const details = (entry.details ?? {}) as FindingDetails
+        const name = findingByVariant(entry.condition, details.variant)
+        const extras = findingExtras(details, entry.note)
+        const key = JSON.stringify([entry.condition, name, extras, details.relatedTeeth, entry.encounterId, entry.diagnosisSystem, entry.diagnosisCode])
+        const group = same.get(key)
+        if (group) group.rows.push(entry)
+        else same.set(key, { rows: [entry], name, extras })
+      }
+      return [...same.values()].map(({ rows, name, extras }) => ({
+        tooth,
+        first: rows[0]!,
+        name,
+        extras,
+        surfaces: [...new Set(rows.map((row) => row.surface).filter((surface): surface is string => !!surface))].sort(),
+      }))
+    })
+  const lines = current.map(({ tooth, first, name, extras, surfaces }) =>
+    [
+      `Pieza ${tooth}: ${name}${surfaces.length ? ` (${surfaceWords(surfaces)})` : ""}`,
+      first.diagnosisName,
+      ...extras,
+    ]
+      .filter(Boolean)
+      .join(" · "),
   )
   // Lo anulado no se dibuja ni cuenta como de hoy, pero deja rastro con su motivo (NTS 139: nada se
   // elimina, la corrección es un registro nuevo con su motivo).
@@ -127,37 +174,29 @@ export async function dentalRecordSections(
       (entry) =>
         `Pieza ${entry.toothNumber}: ${conditionLabel(entry.condition)}${entry.surface ? ` (${surfaceWords([entry.surface])})` : ""} · anulado por corrección${entry.voidReason ? `: ${entry.voidReason}` : ""}`,
     )
-  const findings: Resource[] = teeth.map(({ tooth, state }) => {
-    // El último hallazgo de esa pieza con esa condición: su diagnóstico va como su código.
-    const entry = [...state.entries]
-      .reverse()
-      .map((id) => byId.get(id))
-      .find((row) => row?.condition === state.condition)
-    const label = conditionLabel(state.condition)
+  // El id sale del hallazgo (el primero de sus registros), así es el mismo en cada copia; lleva la
+  // pieza porque un puente es un registro en varias.
+  const findings: Resource[] = current.map(({ tooth, first, name, extras, surfaces }) => {
     const toothCoding = fhirToothCoding(tooth)
     return {
       resourceType: "Observation",
-      id: `odontograma-${tooth}`,
+      id: `odontograma-${tooth}-${first.id}`,
       status: "final",
       category: [CATEGORY_EXAM],
       code: { text: "Hallazgo del odontograma" },
       subject: patientRef,
-      ...(entry?.encounterId ? { encounter: { reference: `Encounter/${entry.encounterId}` } } : {}),
-      effectiveDateTime: (entry?.createdAt ?? new Date()).toISOString(),
-      valueCodeableConcept: codeable(
-        entry?.diagnosisSystem ?? null,
-        entry?.diagnosisCode ?? null,
-        label,
-      ),
+      ...(first.encounterId ? { encounter: { reference: `Encounter/${first.encounterId}` } } : {}),
+      effectiveDateTime: first.createdAt.toISOString(),
+      valueCodeableConcept: codeable(first.diagnosisSystem, first.diagnosisCode, name),
       // La pieza: FDI (ISO 3950) en `ex-tooth` de HL7; una temporal, solo con su texto.
       bodySite: {
         ...(toothCoding ? { coding: [toothCoding] } : {}),
         text: `Pieza ${tooth} (FDI, ISO 3950)`,
       },
       // Las caras van como componentes: `bodySite` es 0..1 en R4 y no lleva dos conceptos.
-      ...(state.surfaces.length
+      ...(surfaces.length
         ? {
-            component: state.surfaces.map((surface) => {
+            component: surfaces.map((surface) => {
               const coding = fhirSurfaceCoding(surface)
               return {
                 code: { text: "Cara" },
@@ -169,6 +208,7 @@ export async function dentalRecordSections(
             }),
           }
         : {}),
+      ...(extras.length ? { note: [{ text: extras.join(" · ") }] } : {}),
     }
   })
 

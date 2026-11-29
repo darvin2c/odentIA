@@ -33,8 +33,9 @@ import { decideBudget, deliverBudget } from "../budgets.js"
 import { addClinicalNote, retirePatientDocument } from "../clinical.js"
 import { createClinicalOrder } from "../clinical-forms.js"
 import { clinicalFixture, readyToClose } from "../clinical-test-fixture.js"
-import { addOdontogramEntries } from "./odontogram.js"
+import { addOdontogramEntries, voidOdontogramEntry } from "./odontogram.js"
 import { savePeriodontalTooth, startPeriodontalChart } from "./periodontal.js"
+import { dentalRecordSections } from "./record-sections.js"
 import { DocumentKit } from "../document-kit.js"
 import { createEncounter, finalizeEncounter } from "../encounters.js"
 import { createFollowUp } from "../follow-ups.js"
@@ -651,4 +652,37 @@ it("los nombres de los papeles llevan el día de la clínica, no el de UTC", asy
   const [row] = await ownerDb.select().from(prescription).where(eq(prescription.id, rx.id))
   const name = copy.entries.find((item) => item.name.startsWith("papeles/Receta"))?.name
   expect(name).toContain(` - ${clinicIsoDay(row!.issuedAt, "America/Lima")} (anulada)`)
+})
+
+it("la copia trae cada hallazgo vigente de la pieza, con sus caras, en el PDF y en FHIR; lo anulado deja su rastro", async () => {
+  const f = await clinicalFixture()
+  const add = (toothNumber: number, condition: string, rest: { surfaces?: string[]; details?: Record<string, unknown> } = {}) =>
+    f.run((tx) => addOdontogramEntries(tx, ...f.args, { toothNumber, condition, encounterId: f.encounter.id, ...rest }))
+  await add(46, "implant", { details: { quality: "good" } })
+  await add(46, "crown", { details: { quality: "poor" } })
+  await add(16, "caries", { surfaces: ["mesial", "occlusal"] })
+  await add(16, "root_canal_treatment", { details: { quality: "good" } })
+  const [wrong] = await add(16, "caries", { surfaces: ["distal"] })
+  await f.run((tx) => voidOdontogramEntry(tx, ORG, f.actor, wrong!.id, f.patient.id, "Cara equivocada"))
+
+  const read = async () => (await f.run((tx) => dentalRecordSections(tx, ORG, f.patient.id)))[0]!
+  const section = await read()
+  const lines = section.lines.join(" | ")
+  expect(lines).toMatch(/Pieza 46: Implante[^|]*buen estado/)
+  expect(lines).toMatch(/Pieza 46: Corona[^|]*mal estado/)
+  expect(lines).toMatch(/Pieza 16: [^|]*[Cc]aries[^|]*\(mesial, oclusal\)/)
+  expect(lines).toMatch(/Pieza 16: [^|]*anulado por corrección: Cara equivocada/)
+  expect(section.lines).toHaveLength(5)
+  const resources = section.fhir!
+  expect(resources).toHaveLength(4)
+  expect(new Set(resources.map((r) => r.id)).size).toBe(4)
+  expect(resources.every((r) => /^[A-Za-z0-9.-]{1,64}$/.test(r.id))).toBe(true)
+  // El mismo hallazgo lleva el mismo id en la copia siguiente, también si la pieza suma otro.
+  await add(46, "clinical_observation", { details: { observations: "Molestia al morder" } })
+  const after = await read()
+  expect(after.fhir!.map((r) => r.id)).toEqual(expect.arrayContaining(resources.map((r) => r.id)))
+  expect(after.lines.join(" | ")).toContain("Observaciones: Molestia al morder")
+  const { text } = await copyWithText(f)
+  expect(text).toContain("Implante")
+  expect(text).toContain("Corona")
 })
