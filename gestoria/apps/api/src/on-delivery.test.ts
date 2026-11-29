@@ -934,7 +934,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     expect(once.json.order.balance.chargesCents).toBe(1000)
     // Antes de anotarlo otra vez, dice el cargo que ese viaje ya dejó (no deja otro).
     const preview = await call("lucia", "POST", `${base}/orders/${made.id}/notice-preview`, {
-      tipo: "not_delivered",
+      type: "not_delivered",
       motive: "no_estaba",
       deliverOn: dayAfter(1),
     })
@@ -956,7 +956,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     await withCourier(made.id, "Jhon")
     await shipped(made.id)
     const back = await call("lucia", "POST", `${base}/orders/${made.id}/notice-preview`, {
-      tipo: "not_delivered",
+      type: "not_delivered",
       motive: "no_quiso",
     })
     expect(back.status).toBe(200)
@@ -965,7 +965,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
       /^Melissa, Jhon no pudo dejarte tu pedido \d+ y vuelve a la tienda/,
     )
     const away = await call("lucia", "POST", `${base}/orders/${made.id}/notice-preview`, {
-      tipo: "not_delivered",
+      type: "not_delivered",
       motive: "no_estaba",
       deliverOn: dayAfter(1),
     })

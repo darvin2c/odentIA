@@ -1393,7 +1393,7 @@ export const caseApproveInput = z.object({
 })
 
 export const caseDecideInput = z.object({
-  decision: z.enum(["si", "no"]),
+  decision: z.enum(["yes", "no"]),
   note: z.string().trim().min(3, "Escribe el motivo").max(300, "Máximo 300 caracteres"),
 })
 
@@ -1564,7 +1564,7 @@ export async function decideCaseIn(
   input: z.infer<typeof caseDecideInput> & z.infer<typeof caseApproveInput>,
   now = new Date(),
 ) {
-  if (input.decision === "si")
+  if (input.decision === "yes")
     return approveCaseIn(
       tx,
       storeId,
@@ -2365,9 +2365,9 @@ export async function previewCaseIn(
 export const caseNoticeInput = z.object({
   action: z.enum(["approve", "decide", "received", "review", "refund"]),
   pickupOn: caseApproveInput.shape.pickupOn,
-  decision: z.enum(["si", "no"]).nullish(),
+  decision: z.enum(["yes", "no"]).nullish(),
   note: z.string().trim().max(300).nullish(),
-  via: z.enum(["medio", "pasarela"]).nullish(),
+  via: z.enum(["method", "gateway"]).nullish(),
   methodId: z
     .union([z.uuid(), z.literal("")])
     .nullish()
@@ -2424,7 +2424,7 @@ export async function caseNoticeIn(
   }
   const pending = exchange ? await refundInProgressIn(tx, exchange.id) : null
   const cents = pending?.amountCents ?? overCents
-  if (input.via === "pasarela")
+  if (input.via === "gateway")
     return { text: refundedNotice(n, currency, cents, { gateway: true, method: "" }) }
   const method = (await refundMethodIn(tx, storeId, original, input.methodId ?? null))?.name
   return {
@@ -2586,7 +2586,7 @@ export async function casePhoto(
 
 export const caseRefundInput = z.object({
   /** «Ya lo devolví» (la persona lo devolvió desde su app) o «Aprobar la devolución» (la pasarela). */
-  via: z.enum(["medio", "pasarela"]),
+  via: z.enum(["method", "gateway"]),
   /** «Ya lo devolví»: con qué medio de la tienda; vacío, el del pedido. */
   methodId: z
     .union([z.uuid("Elige con qué lo devolviste"), z.literal("")])
@@ -2716,7 +2716,7 @@ export async function refundCase(
   link: LinkDeps,
   now = new Date(),
 ) {
-  if (input.via === "medio" || input.confirmed)
+  if (input.via === "method" || input.confirmed)
     return inStore(appDb, person, storeId, "payments.confirm", async (tx, seat) => {
       const kase = await caseIn(tx, storeId, caseId, true)
       const { exchange, overCents, pending } = await refundableIn(tx, storeId, kase)

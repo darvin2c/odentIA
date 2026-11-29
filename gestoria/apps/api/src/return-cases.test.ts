@@ -938,7 +938,7 @@ describe("devolver el dinero (dinero)", () => {
     // Se cortó: no se sabe si la hizo. Queda en duda, sin anotar nada y sin volver a pedirla sola.
     gateway.answer = "se_corta"
     const unsure = await call("lucia", "POST", `${base}/returns/${renata}/refund`, {
-      via: "pasarela",
+      via: "gateway",
     })
     expect(unsure.status).toBe(200)
     expect(unsure.json.case).toMatchObject({
@@ -974,7 +974,7 @@ describe("devolver el dinero (dinero)", () => {
     // La persona la vuelve a pedir: la misma clave, así el proveedor no devuelve dos veces.
     gateway.answer = "done"
     const done = await call("lucia", "POST", `${base}/returns/${renata}/refund`, {
-      via: "pasarela",
+      via: "gateway",
     })
     expect(done.json.case).toMatchObject({ state: "closed", refund: null })
     expect(gateway.refunds).toHaveLength(2)
@@ -990,7 +990,7 @@ describe("devolver el dinero (dinero)", () => {
       .where(eq(orderBalance.orderId, done.json.case.exchange.id))
     expect(settled).toMatchObject({ overCents: 0, refundedCents: 12900, refundingCents: 0 })
     expect(
-      (await call("lucia", "POST", `${base}/returns/${renata}/refund`, { via: "pasarela" })).status,
+      (await call("lucia", "POST", `${base}/returns/${renata}/refund`, { via: "gateway" })).status,
     ).toBe(409)
     expect(gateway.refunds).toHaveLength(2)
   })
@@ -998,11 +998,11 @@ describe("devolver el dinero (dinero)", () => {
   it("después de un no, pedirla otra vez lleva una clave nueva (con la misma, repetiría el no)", async () => {
     const paola = await paidByLink("Paola Díaz", "pay-paola")
     gateway.answer = "rejected"
-    const no = await call("lucia", "POST", `${base}/returns/${paola}/refund`, { via: "pasarela" })
+    const no = await call("lucia", "POST", `${base}/returns/${paola}/refund`, { via: "gateway" })
     expect(no.json.case).toMatchObject({ state: "reviewed", refund: { attempt: "rejected" } })
     gateway.answer = "done"
     const done = await call("lucia", "POST", `${base}/returns/${paola}/refund`, {
-      via: "pasarela",
+      via: "gateway",
     })
     expect(done.json.case).toMatchObject({ state: "closed" })
     const [first, second] = gateway.refunds.slice(-2)
@@ -1013,10 +1013,10 @@ describe("devolver el dinero (dinero)", () => {
   it("en duda, si en su panel se ve que salió, se anota sin volver a pedirla", async () => {
     const vale = await paidByLink("Valeria Ríos", "pay-valeria")
     gateway.answer = "in_doubt"
-    await call("lucia", "POST", `${base}/returns/${vale}/refund`, { via: "pasarela" })
+    await call("lucia", "POST", `${base}/returns/${vale}/refund`, { via: "gateway" })
     const calls = gateway.refunds.length
     const confirmed = await call("lucia", "POST", `${base}/returns/${vale}/refund`, {
-      via: "pasarela",
+      via: "gateway",
       confirmed: true,
     })
     expect(confirmed.json.case).toMatchObject({ state: "closed" })

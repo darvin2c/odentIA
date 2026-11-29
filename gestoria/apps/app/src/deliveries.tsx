@@ -1029,9 +1029,9 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
   const values = useStore(form.store, (s) => s.values)
   const back = values.motive !== "no_estaba"
   const preview = useNoticePreview(
-    { pedido: target.id },
+    { order: target.id },
     {
-      tipo: "not_delivered",
+      type: "not_delivered",
       motive: values.motive,
       ...(back ? {} : { deliverOn: values.day }),
     },
@@ -1274,10 +1274,10 @@ function MoveForm({
   const slot = slotOf(values.slot, options)
   const moved = values.day !== target.deliverOn || slotKey(slot) !== slotKey(target.slot)
   const preview = useNoticePreview(
-    { pedido: target.id },
+    { order: target.id },
     moved
       ? {
-          tipo: "reschedule",
+          type: "reschedule",
           deliverOn: values.day,
           slot: slot ? { start: slot.start, end: slot.end } : null,
         }

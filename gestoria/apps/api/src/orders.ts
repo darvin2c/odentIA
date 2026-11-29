@@ -2764,22 +2764,22 @@ async function reviewPaymentIn(
  * Lo que la pantalla muestra en «Que Sofi le avise» antes de confirmar (decisión 31): el mismo texto
  * que se escribiría, de `noticeText`, con lo que se eligió en el cajón. No guarda nada.
  */
-export const noticePreviewInput = z.discriminatedUnion("tipo", [
+export const noticePreviewInput = z.discriminatedUnion("type", [
   z.object({
-    tipo: z.literal("confirmar"),
+    type: z.literal("confirm"),
     paymentId: z.uuid(),
     receivedCents: cents.min(1).nullish(),
   }),
-  z.object({ tipo: z.literal("mismatch"), paymentId: z.uuid() }),
+  z.object({ type: z.literal("mismatch"), paymentId: z.uuid() }),
   z.object({
-    tipo: z.literal("pasar"),
+    type: z.literal("reschedule"),
     deliverOn: dateOnly,
     slot: slotInput.nullable().optional(),
   }),
   // «No se entregó»: lo que dirá el aviso con ese motivo (y el día, si vuelve a salir) y el cargo
   // del viaje que dejaría, antes de confirmar.
   z.object({
-    tipo: z.literal("not_delivered"),
+    type: z.literal("not_delivered"),
     motive: z.enum(MISSED_MOTIVES),
     deliverOn: dateOnly.optional(),
   }),
@@ -2789,7 +2789,7 @@ export const noticePreviewInput = z.discriminatedUnion("tipo", [
  * Cómo se cobra lo que falta tras confirmar una captura que no alcanza: Sofi con su link, Sofi por
  * el mismo medio, al entregar (un pedido que se paga al recibir) o queda en el saldo.
  */
-export type RestVia = "link" | "medio" | "on_delivery" | "saldo"
+export type RestVia = "link" | "method" | "on_delivery" | "balance"
 
 export interface NoticePreview {
   /** Lo que diría el aviso; null si no se le avisa (un pago doble o sobre un anulado). */
@@ -2831,7 +2831,7 @@ export async function noticePreview(
   // Ver cómo quedaría una revisión es de quien revisa pagos; pasar a otro día o «No se entregó», de
   // quien entrega.
   const needs =
-    input.tipo === "pasar" || input.tipo === "not_delivered" ? "deliveries" : "payments.confirm"
+    input.type === "reschedule" || input.type === "not_delivered" ? "deliveries" : "payments.confirm"
   return inStore(appDb, person, storeId, needs, async (tx) => {
     const [order] = await tx
       .select()
@@ -2839,7 +2839,7 @@ export async function noticePreview(
       .where(and(eq(saleOrder.id, orderId), eq(saleOrder.storeId, storeId)))
     if (!order) throw new StoreError(404, "NOT_FOUND", "Ese pedido ya no está")
     const { currency } = await storeRow(tx, storeId)
-    if (input.tipo === "pasar") {
+    if (input.type === "reschedule") {
       const slot = input.slot === undefined ? slotOf(order) : input.slot
       return {
         text: noticeText(order, currency, "rescheduled", {
@@ -2851,7 +2851,7 @@ export async function noticePreview(
         pendingCents: 0,
       }
     }
-    if (input.tipo === "not_delivered") {
+    if (input.type === "not_delivered") {
       const back = input.motive !== "no_estaba"
       const trip = await missedTripIn(tx, storeId, order, await tripEventsIn(tx, orderId))
       return {
@@ -2889,7 +2889,7 @@ export async function noticePreview(
             storeId,
             orderId,
             input.paymentId,
-            input.tipo === "confirmar"
+            input.type === "confirm"
               ? { decision: "confirmar", receivedCents: input.receivedCents ?? null, notify: true }
               : { decision: "mismatch", reason: "Vista previa", notify: true },
           ),
@@ -2914,14 +2914,14 @@ export async function noticePreview(
     const via: RestVia | null = collect
       ? chargesOrders(await linkStateIn(tx, storeId))
         ? "link"
-        : "medio"
+        : "method"
       : null
     const received =
-      (input.tipo === "confirmar" ? input.receivedCents : null) ??
+      (input.type === "confirm" ? input.receivedCents : null) ??
       after.payments.find((p) => p.id === input.paymentId)?.amountCents ??
       0
     const text =
-      input.tipo === "confirmar" && collect
+      input.type === "confirm" && collect
         ? noticeText(order, currency, "rest", {
             paidCents: received,
             dueCents: balance.dueCents,
@@ -2931,14 +2931,14 @@ export async function noticePreview(
     return {
       text,
       rest:
-        input.tipo === "confirmar" && balance.dueCents > 0
+        input.type === "confirm" && balance.dueCents > 0
           ? {
               cents: balance.dueCents,
-              via: via ?? (order.paymentCollection === "on_delivery" ? "on_delivery" : "saldo"),
+              via: via ?? (order.paymentCollection === "on_delivery" ? "on_delivery" : "balance"),
               method: payment.methodName,
             }
           : null,
-      paid: input.tipo === "confirmar" && balance.paid,
+      paid: input.type === "confirm" && balance.paid,
       pendingCents: balance.pendingCents,
     }
   })

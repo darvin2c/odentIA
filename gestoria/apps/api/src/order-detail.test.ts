@@ -721,10 +721,10 @@ describe("cobrar lo que falta (dinero)", () => {
     const carla = (await create({ customerName: "Carla Mendoza" })).id
     const payment = pendingPayment(await receipt(carla, 14000))
     const preview = await call("lucia", "POST", `${base}/orders/${carla}/notice-preview`, {
-      tipo: "confirm",
+      type: "confirm",
       paymentId: payment.id,
     })
-    expect(preview.json.rest).toMatchObject({ cents: 6400, via: "medio", method: "Yape" })
+    expect(preview.json.rest).toMatchObject({ cents: 6400, via: "method", method: "Yape" })
     expect(preview.json.text).toMatch(/Recibimos S\/\s140 .*Te falta pagar S\/\s64/)
     const confirmed = await call(
       "lucia",
@@ -1240,17 +1240,17 @@ describe("la página del pedido y su cajón", () => {
     const payment = pendingPayment(await receipt(id, 20400))
     const preview = (body: Json) =>
       call("lucia", "POST", `${base}/orders/${id}/notice-preview`, body)
-    const all = await preview({ tipo: "confirm", paymentId: payment.id })
+    const all = await preview({ type: "confirm", paymentId: payment.id })
     expect(all.status).toBe(200)
     expect(all.json.rest).toBeNull()
     expect(all.json.text).toContain("Recibimos tu pago del pedido")
-    const part = await preview({ tipo: "confirm", paymentId: payment.id, receivedCents: 7400 })
+    const part = await preview({ type: "confirm", paymentId: payment.id, receivedCents: 7400 })
     expect(part.json.rest).toMatchObject({ cents: 13000 })
-    expect(["link", "medio"]).toContain(part.json.rest.via)
+    expect(["link", "method"]).toContain(part.json.rest.via)
     expect(part.json.text).toMatch(/Te falta pagar S\/\s130/)
-    const wrong = await preview({ tipo: "mismatch", paymentId: payment.id })
+    const wrong = await preview({ type: "mismatch", paymentId: payment.id })
     expect(wrong.json.text).toContain("No pudimos confirmar el pago")
-    const move = await preview({ tipo: "reschedule", deliverOn: addDays(today, 3) })
+    const move = await preview({ type: "reschedule", deliverOn: addDays(today, 3) })
     expect(move.json.text).toContain("ahora sale el")
     // La vista previa no guarda nada.
     expect(pendingPayment(await detail(id)).id).toBe(payment.id)
@@ -1264,7 +1264,7 @@ describe("la página del pedido y su cajón", () => {
     const both = await receipt(id, 10200)
     const [first] = (both.payments as Json[]).filter((p) => p.status === "to_confirm")
     const preview = await call("rosa", "POST", `${base}/orders/${id}/notice-preview`, {
-      tipo: "confirm",
+      type: "confirm",
       paymentId: first.id,
       receivedCents: 5000,
     })

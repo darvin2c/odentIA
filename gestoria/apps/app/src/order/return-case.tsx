@@ -472,7 +472,7 @@ function Approve({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
   const surface = useFormSurface(form)
   const pickupOn = useStore(form.store, (s) => s.values.pickupOn)
   const preview = useNoticePreview(
-    { caso: kase.id },
+    { caseId: kase.id },
     { action: "approve", pickupOn: pickup ? pickupOn || null : null },
   )
   const fault = kase.check?.fault && kase.photos.some((p) => p.kind === "fault")
@@ -512,7 +512,7 @@ function Approve({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
 }
 
 const decideSchema = z.object({
-  decision: z.enum(["", "si", "no"]).refine((v) => v !== "", "Elige sí o no"),
+  decision: z.enum(["", "yes", "no"]).refine((v) => v !== "", "Elige sí o no"),
   note: z
     .string()
     .trim()
@@ -531,14 +531,14 @@ function Decide({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
   const pickup = kase.way === "pickup"
   const form = useAppForm({
     defaultValues: {
-      decision: "" as "" | "si" | "no",
+      decision: "" as "" | "yes" | "no",
       note: "",
       pickupOn: pickupDefault(kase, today),
       notify: true,
     },
     validators: { onSubmit: decideSchema },
     onSubmit: async ({ value }) => {
-      const yes = value.decision === "si"
+      const yes = value.decision === "yes"
       await act.mutateAsync({
         path: "decide",
         body: {
@@ -557,12 +557,12 @@ function Decide({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
   const noted = useStore(form.store, (s) => s.values.note.trim() !== "")
   // El aviso no dice el motivo: con «Sí» basta saber si hay motivo; con «No», nada más.
   const ask: CaseNoticeAsk | null =
-    decision === "si"
+    decision === "yes"
       ? { action: "decide", decision, note: noted ? "x" : "" }
       : decision === "no"
         ? { action: "decide", decision }
         : null
-  const preview = useNoticePreview({ caso: kase.id }, ask)
+  const preview = useNoticePreview({ caseId: kase.id }, ask)
   const outside = kase.check?.outside?.text
   return (
     <ActionForm
@@ -590,10 +590,10 @@ function Decide({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
                   onBlur={control.onBlur}
                   value={field.state.value || null}
                   options={[
-                    { value: "si", label: "Sí, esta vez" },
+                    { value: "yes", label: "Sí, esta vez" },
                     { value: "no", label: "No" },
                   ]}
-                  onChange={(next) => field.handleChange(next as "si" | "no")}
+                  onChange={(next) => field.handleChange(next as "yes" | "no")}
                 />
               )}
             </field.Group>
@@ -614,7 +614,7 @@ function Decide({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
             />
           )}
         </form.AppField>
-        {pickup && decision === "si" ? (
+        {pickup && decision === "yes" ? (
           <form.AppField name="pickupOn">
             {() => <DayField today={today} legend="Día del recojo" />}
           </form.AppField>
@@ -672,7 +672,7 @@ function Receive({ kase }: { kase: ReturnCase }) {
     },
   })
   const surface = useFormSurface(form)
-  const preview = useNoticePreview({ caso: kase.id }, { action: "received" })
+  const preview = useNoticePreview({ caseId: kase.id }, { action: "received" })
   return (
     <ActionForm
       {...surface}
@@ -801,7 +801,7 @@ function Review({ kase }: { kase: ReturnCase }) {
     },
   })
   const surface = useFormSurface(form, { fieldMap: reviewField })
-  const preview = useNoticePreview({ caso: kase.id }, { action: "review" })
+  const preview = useNoticePreview({ caseId: kase.id }, { action: "review" })
   const many = kase.returns.length > 1
   return (
     <ActionForm
@@ -905,7 +905,7 @@ function Refund({
   const act = useCaseAction(kase.id)
   const m = (cents: number) => money(cents, store.currency)
   const n = firstName(kase.customer.name)
-  const via = toDo.viaPasarela ? "pasarela" : "medio"
+  const via = toDo.viaPasarela ? "gateway" : "method"
   const refund = kase.refund
   const attempt = refund?.attempt ?? null
   const cents = refund?.cents ?? kase.check?.moneyCents ?? order.balance.overCents
@@ -922,7 +922,7 @@ function Refund({
         path: "refund",
         body: {
           via,
-          methodId: via === "medio" ? value.methodId || proposed?.id || null : null,
+          methodId: via === "method" ? value.methodId || proposed?.id || null : null,
           ...(confirmed ? { confirmed: true } : {}),
           notify: value.notify,
         },
@@ -941,13 +941,13 @@ function Refund({
   // El medio elegido (o el que se propone): el mismo en la frase de arriba y en el aviso.
   const chosen = methods.find((x) => x.id === methodId) ?? proposed
   const preview = useNoticePreview(
-    { caso: kase.id },
-    via === "medio"
+    { caseId: kase.id },
+    via === "method"
       ? { action: "refund", via, methodId: chosen?.id ?? null }
       : { action: "refund", via },
   )
   const say =
-    via === "medio"
+    via === "method"
       ? `Devuélvele ${m(cents)} a ${n} por ${chosen?.name ?? kase.paymentName} desde tu app y toca «Ya lo devolví».`
       : refund
         ? refundText(refund, m)
@@ -959,7 +959,7 @@ function Refund({
       description={`Lo que volvió ya se revisó. Son ${m(cents)}.`}
       submitLabel={attempt === "in_doubt" ? "Ya salió" : toDo.label}
       submitDisabled={attempt === "sending"}
-      isLoading={via === "medio" && isPending}
+      isLoading={via === "method" && isPending}
       secondaryAction={
         attempt === "in_doubt"
           ? {
@@ -985,7 +985,7 @@ function Refund({
         ) : null}
       </p>
       <FieldGroup>
-        {via === "medio" && methods.length > 1 ? (
+        {via === "method" && methods.length > 1 ? (
           <form.AppField name="methodId">
             {(field) => (
               <field.SelectField

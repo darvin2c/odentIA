@@ -284,9 +284,9 @@ function Confirm({
   const typed = readMoney(values.received, cur)
   const received = typed && typed <= payment.amountCents ? typed : payment.amountCents
   const preview = useNoticePreview(
-    { pedido: order.id },
+    { order: order.id },
     {
-      tipo: "confirm",
+      type: "confirm",
       paymentId: payment.id,
       receivedCents: received,
     },
@@ -304,7 +304,7 @@ function Confirm({
         ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo. A ${first} no le llega nada.`
         : rest.via === "link"
           ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo y Sofi deja el aviso para cobrárselos con su link.`
-          : rest.via === "medio"
+          : rest.via === "method"
             ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo y Sofi deja el aviso para pedírselos por ${rest.method}.`
             : rest.via === "on_delivery"
               ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan se cobran al entregar.`
@@ -394,8 +394,8 @@ function Mismatch({
   const surface = useFormSurface(form, { fieldMap: { reason: "other" } })
   const values = useStore(form.store, (s) => s.values)
   const preview = useNoticePreview(
-    { pedido: order.id },
-    { tipo: "mismatch", paymentId: payment.id },
+    { order: order.id },
+    { type: "mismatch", paymentId: payment.id },
   )
   return (
     <ActionForm

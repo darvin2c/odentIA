@@ -14,11 +14,11 @@ import { useStoreContext } from "../stores"
  */
 
 export type NoticeAsk =
-  | { tipo: "confirm"; paymentId: string; receivedCents?: number | null }
-  | { tipo: "mismatch"; paymentId: string }
-  | { tipo: "reschedule"; deliverOn: string; slot?: { start: number; end: number } | null }
+  | { type: "confirm"; paymentId: string; receivedCents?: number | null }
+  | { type: "mismatch"; paymentId: string }
+  | { type: "reschedule"; deliverOn: string; slot?: { start: number; end: number } | null }
   | {
-      tipo: "not_delivered"
+      type: "not_delivered"
       motive: MissedMotive
       deliverOn?: string
     }
@@ -26,7 +26,7 @@ export type NoticeAsk =
 export interface NoticePreview {
   text: string | null
   /** Lo que faltaría cobrar tras confirmar y cómo: Sofi con su link, por el mismo medio, o en el saldo. */
-  rest: { cents: number; via: "link" | "medio" | "on_delivery" | "saldo"; method: string } | null
+  rest: { cents: number; via: "link" | "method" | "on_delivery" | "balance"; method: string } | null
   /** Al confirmar, queda pagado (nada falta y nada espera a una persona). */
   paid: boolean
   /** Lo que seguiría esperando a una persona (otra captura). */
@@ -41,9 +41,9 @@ export interface NoticePreview {
 export interface CaseNoticeAsk {
   action: "approve" | "decide" | "received" | "review" | "refund"
   pickupOn?: string | null
-  decision?: "si" | "no"
+  decision?: "yes" | "no"
   note?: string
-  via?: "medio" | "pasarela"
+  via?: "method" | "gateway"
   /** «Ya lo devolví»: el medio con que se devolvió, para decirlo en el aviso. */
   methodId?: string | null
 }
@@ -54,22 +54,22 @@ export interface CaseNoticeAsk {
  * (`…/returns/:id/notice-preview`). Lo arma el servidor con la misma función que lo escribe.
  */
 export function useNoticePreview(
-  of: { pedido: string },
+  of: { order: string },
   ask: NoticeAsk | null,
 ): UseQueryResult<NoticePreview>
 export function useNoticePreview(
-  of: { caso: string },
+  of: { caseId: string },
   ask: CaseNoticeAsk | null,
 ): UseQueryResult<{ text: string | null }>
 export function useNoticePreview(
-  of: { pedido: string } | { caso: string },
+  of: { order: string } | { caseId: string },
   ask: NoticeAsk | CaseNoticeAsk | null,
 ) {
   const { store } = useStoreContext()
   const url =
-    "pedido" in of
-      ? `/api/stores/${store.id}/orders/${of.pedido}/notice-preview`
-      : `/api/stores/${store.id}/returns/${of.caso}/notice-preview`
+    "order" in of
+      ? `/api/stores/${store.id}/orders/${of.order}/notice-preview`
+      : `/api/stores/${store.id}/returns/${of.caseId}/notice-preview`
   return useQuery({
     queryKey: ["aviso", store.id, url, ask],
     queryFn: () =>
