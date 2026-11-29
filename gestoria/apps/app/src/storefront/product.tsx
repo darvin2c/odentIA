@@ -494,9 +494,9 @@ export function ProductPhone(props: ProductPageProps) {
               <section className="box">
                 <h3>Cómo es</h3>
                 {product.facts.map((f) => (
-                  <div key={f.label} className="row">
+                  <div key={f.label} className="row fact">
                     <span>{f.label}</span>
-                    <b style={{ textAlign: "right" }}>{f.value}</b>
+                    <b>{f.value}</b>
                   </div>
                 ))}
               </section>
