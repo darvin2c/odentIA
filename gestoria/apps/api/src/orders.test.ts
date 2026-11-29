@@ -10,6 +10,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import {
   orderPayment,
+  saleOrder,
   store,
   storeMember,
   storePaymentLink,
@@ -545,6 +546,8 @@ describe("anular, con motivo escrito", () => {
 })
 
 describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor controlado)", () => {
+  // Lo que se paga al recibir en las pruebas de antes separa su zapatilla hasta salir.
+  beforeAll(() => moreT38())
   let id = ""
   /** Conectar de punta a punta: empezar, «dar permiso» en Mercado Pago y volver con el código. */
   async function connect(mode: "test" | "live", who: Who = "rosa", code = "codigo-bueno") {
@@ -1059,21 +1062,26 @@ describe("el link de pago con las claves de la tienda (su Access Token, con un p
 
 describe("si al pagar no alcanza el stock", () => {
   it("el pago se confirma igual y no sale hasta que entre stock", async () => {
-    // Dos pedidos por la única talla 39; el primero se paga y sale.
-    const first = (
-      await call(
-        "lucia",
-        "POST",
-        `${base}/orders`,
-        order({ lines: [{ variantId: ids.t39, quantity: 1 }], paymentMethodId: ids.efectivo }),
-      )
-    ).json.order.id
+    // Dos pedidos por la única talla 39. El segundo se anota antes y lo separado le vence (sigue
+    // por pagar); el primero se paga al recibir, separa la 39 y sale.
     const second = (
       await call(
         "lucia",
         "POST",
         `${base}/orders`,
         order({ lines: [{ variantId: ids.t39, quantity: 1 }] }),
+      )
+    ).json.order.id
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ heldUntil: new Date(Date.now() - 60_000) })
+      .where(eq(saleOrder.id, second))
+    const first = (
+      await call(
+        "lucia",
+        "POST",
+        `${base}/orders`,
+        order({ lines: [{ variantId: ids.t39, quantity: 1 }], paymentMethodId: ids.efectivo }),
       )
     ).json.order.id
     await call("lucia", "POST", `${base}/orders/${first}/shipped`, {})
@@ -1499,6 +1507,8 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
   })
 
   it("antes de pagar, cambiar no mueve el stock", async () => {
+    // La 37 nueva tiene que estar libre: las pruebas de antes separaron las suyas.
+    await restock(2)
     const created = (await call("lucia", "POST", `${base}/orders`, andrea())).json.order.id
     const before = [await stock(v.t37), await stock(v.t38)]
     const saved = await change(created, { lines: [{ variantId: v.t37, quantity: 2 }] })
