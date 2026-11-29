@@ -17,6 +17,7 @@ import {
   type PaymentCollection,
   type PaymentTypeCode,
   type PhotoType,
+  type ReceiptType,
   product,
   productLink,
   productPhoto,
@@ -82,6 +83,7 @@ import { type Storage, sha256Of, storedBytes } from "./files.js"
 import { orderToDoIn, type ToDoItem, toDoIn } from "./home.js"
 import { paymentReceiptKey } from "./keys.js"
 import { MediaOff } from "./media.js"
+import { receiptFileOf } from "./page-payments.js"
 import { formatMoney } from "./money.js"
 import {
   changeOf,
@@ -344,6 +346,11 @@ export const reviewInput = z.discriminatedUnion("decision", [
      * anotado. Se confirma eso; lo que falta queda en el saldo y Sofi se lo cobra a la clienta.
      */
     receivedCents: cents.min(1, "Escribe cuánto llegó").nullish(),
+    /**
+     * La captura ya se usó en otro pedido (la misma imagen o el mismo número de operación): se
+     * confirma solo con este segundo sí (lienzo de pasarelas, decisión 30).
+     */
+    confirmRepeated: z.boolean().optional(),
     notify,
   }),
   z.object({ decision: z.literal("mismatch"), reason, notify }),
@@ -2553,16 +2560,8 @@ export async function addReceipt(
   photo: Uint8Array | null,
   run: StoreRun = teamRun(appDb, person, storeId, "sales.handle"),
 ) {
-  let receipt: ReceiptPhoto | null = null
-  if (photo) {
-    if (photo.length > MAX_PHOTO_BYTES)
-      throw new StoreError(400, "PHOTO_TOO_LARGE", "La captura pesa demasiado. Prueba con otra.")
-    const type = imageType(photo)
-    if (!type) throw new StoreError(400, "PHOTO_TYPE", "Sube la captura en JPG, PNG o WebP")
-    // La captura va al bucket de las clientas (ADR 0246): sin él no se sube y la app lo dice.
-    if (!files) throw new MediaOff()
-    receipt = { files, bytes: photo, type }
-  }
+  // Una foto o el PDF del banco (lienzo de pasarelas, decisión 29), revisada como la de la página.
+  const receipt: ReceiptPhoto | null = photo ? receiptFileOf(files, photo) : null
   return run(async (tx) => {
     await addReceiptIn(tx, storeId, person.userId, orderId, input, receipt)
     return orderDetailIn(tx, storeId, orderId)
@@ -2570,7 +2569,7 @@ export async function addReceipt(
 }
 
 /** La imagen de un pago y el bucket de las clientas donde se guarda. */
-export type ReceiptPhoto = { files: Storage; bytes: Uint8Array; type: PhotoType }
+export type ReceiptPhoto = { files: Storage; bytes: Uint8Array; type: ReceiptType }
 
 /**
  * Guarda la imagen de un pago en el bucket de las clientas, en la carpeta de la clienta del
@@ -2719,6 +2718,15 @@ async function reviewPaymentIn(
   if (input.decision === "confirm") {
     // Si se confirma con un aviso de la captura a la vista, queda la constancia en la historia.
     const seen = (await receiptChecksIn(tx, storeId, orderId)).get(paymentId)
+    // Una captura repetida pide una segunda confirmación, diciendo en qué pedido se usó.
+    if (seen?.repeated.length && !input.confirmRepeated) {
+      const where = seen.repeated.map((r) => r.number).join(", ")
+      throw new StoreError(
+        409,
+        "REPEATED_RECEIPT",
+        `Esta captura ya se usó en el pedido ${where}. Confírmalo solo si el pago está en tu cuenta.`,
+      )
+    }
     const warned = [
       ...(seen?.check?.state === "read" ? seen.check.differences : []),
       ...(seen?.check?.state === "unreadable" ? ["unreadable"] : []),
@@ -2976,7 +2984,13 @@ export async function noticePreview(
             orderId,
             input.paymentId,
             input.type === "confirm"
-              ? { decision: "confirm", receivedCents: input.receivedCents ?? null, notify: true }
+              ? {
+                  decision: "confirm",
+                  receivedCents: input.receivedCents ?? null,
+                  // La vista previa dice el aviso; el segundo sí de una repetida se pide al guardar.
+                  confirmRepeated: true,
+                  notify: true,
+                }
               : { decision: "mismatch", reason: "Vista previa", notify: true },
           ),
         )

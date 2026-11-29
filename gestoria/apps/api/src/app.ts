@@ -465,6 +465,7 @@ import {
   nativeDeviceInput,
 } from "./firebase.js"
 import { androidRelease } from "./android-release.js"
+import { addPageProof, pageProofsIn } from "./page-payments.js"
 
 export interface AppDeps {
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */
@@ -512,6 +513,12 @@ export interface AppDeps {
   photosCapPerDay?: number
   /** Los topes de la vitrina pública por minuto (por IP y por tienda); las pruebas los bajan. */
   showcaseLimits?: { perIp: number; perStore: number }
+  /**
+   * La página del pedido de la vitrina (`<tienda>.gestoria24.com/order/:token`): de su enlace, la
+   * tienda y el pedido (null si no existe o se cambió). La pone la vitrina; sin ella, las rutas
+   * públicas del pedido no existen (404).
+   */
+  publicOrders?: (token: string) => Promise<{ storeId: string; orderId: string } | null>
 }
 
 type Env = { Variables: { person: Person } }
@@ -543,6 +550,8 @@ const CASE_PHOTO_UPLOAD = /^\/api\/stores\/[^/]+\/returns\/[^/]+\/photos$/
 const MAX_LINK_NOTICES = 120
 const LINK_NOTICE_WINDOW_MS = 60_000
 const RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/orders\/[^/]+\/(receipt|delivered)$/
+/** La captura que sube la clienta en la página de su pedido: el tope de una captura. */
+const PAGE_PROOF_UPLOAD = /^\/public\/orders\/[^/]+\/proofs$/
 /** El comprobante del plan (una foto o un PDF) va a la administración: su propio tope. */
 const PLAN_RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/plan\/receipt$/
 /** gestorIA Reparto: el voucher del POS y la captura del Yape van con el pago (su tope). */
@@ -817,6 +826,7 @@ export function createApp(deps: AppDeps) {
     if (c.req.method === "POST" && QR_UPLOAD.test(c.req.path)) return photo(c, next)
     if (c.req.method === "POST" && CASE_PHOTO_UPLOAD.test(c.req.path)) return photo(c, next)
     if (c.req.method === "POST" && RECEIPT_UPLOAD.test(c.req.path)) return receipt(c, next)
+    if (c.req.method === "POST" && PAGE_PROOF_UPLOAD.test(c.req.path)) return receipt(c, next)
     if (c.req.method === "POST" && PLAN_RECEIPT_UPLOAD.test(c.req.path)) return planReceipt(c, next)
     if (c.req.method === "POST" && COURIER_PAYMENT_UPLOAD.test(c.req.path)) return receipt(c, next)
     if (c.req.method === "POST" && COURIER_MEDIA_UPLOAD.test(c.req.path)) return mediaPhoto(c, next)
@@ -876,6 +886,8 @@ export function createApp(deps: AppDeps) {
   // que se ve en la web, con enlaces que vencen en una hora. Sin cuenta: es lo público de la tienda.
   // Cualquiera la llama y cada pedido firma enlaces: un tope por quien pide y otro por tienda,
   // holgados para una clienta que mira el catálogo.
+  /** Las capturas que se suben desde la página del pedido, por IP y por minuto. */
+  const pageProofsByIp = createRateLimit({ max: 10, windowMs: 60_000 })
   const showcaseByIp = createRateLimit({ max: deps.showcaseLimits?.perIp ?? 60, windowMs: 60_000 })
   const showcaseByStore = createRateLimit({
     max: deps.showcaseLimits?.perStore ?? 1_200,
@@ -911,6 +923,41 @@ export function createApp(deps: AppDeps) {
     // Menos que lo que valen los enlaces: lo guardado nunca trae uno vencido.
     c.header("cache-control", "public, max-age=300")
     return c.json(media)
+  })
+
+  // La captura que sube la clienta en la página de su pedido (lienzo de pasarelas, decisión 29): una
+  // foto o el PDF del banco, al mismo sitio que la que manda por WhatsApp. Sin cuenta: el enlace del
+  // pedido es la llave, y uno que no existe da 404 sin decir más. Con su tope por IP.
+  app.post("/public/orders/:token/proofs", async (c) => {
+    c.header("referrer-policy", "no-referrer")
+    if (!pageProofsByIp.hit(clientIp(c.req.raw.headers))) {
+      c.header("retry-after", "60")
+      return c.json(errorBody(c, "TOO_MANY", "Demasiados intentos seguidos. Prueba en un minuto."), 429)
+    }
+    const found = deps.publicOrders ? await deps.publicOrders(c.req.param("token")) : null
+    if (!found) return c.json(errorBody(c, "NOT_FOUND", "Ese pedido no está"), 404)
+    let form: FormData
+    try {
+      form = await c.req.formData()
+    } catch {
+      throw new StoreError(400, "VALIDATION_ERROR", "La captura no se pudo leer")
+    }
+    const file = form.get("captura")
+    const methodId = String(form.get("methodId") ?? "")
+    const bytes =
+      file instanceof File && file.size > 0 ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array()
+    const saved = await addPageProof(
+      deps.ownerDb,
+      deps.attachments,
+      found.storeId,
+      found.orderId,
+      { methodId: zod.uuid().safeParse(methodId).success ? methodId : null },
+      bytes,
+    )
+    const proofs = await deps.ownerDb.transaction((raw) =>
+      pageProofsIn(raw as unknown as Db, found.storeId, found.orderId),
+    )
+    return c.json({ amountCents: saved.amountCents, proofs })
   })
 
   // La página pública de un producto (`<tienda>.gestoria24.com/<producto>`): solo lo vendible de un
