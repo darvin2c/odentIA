@@ -210,11 +210,11 @@ export async function campaignSalesIn(
       select o.id, o.number, o.total_cents, o.created_at, o.argos_brief_id,
         coalesce(oc.merged_into, oc.id) as root,
         (select max(p.reviewed_at) from order_payment p
-          where p.order_id = o.id and p.status = 'confirmado') as paid_at
+          where p.order_id = o.id and p.status = 'confirmed') as paid_at
       from sale_order o
       join customer oc on oc.id = o.customer_id
       join order_balance ob on ob.order_id = o.id
-      where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
+      where o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled'
         and o.exchange_of_id is null and ob.paid ${orders}
     )
     select distinct on (paid.id) paid.id as order_id, paid.number, paid.total_cents, paid.paid_at,
@@ -463,4 +463,4 @@ export const paidAfterBriefSql = sql`exists (
     and (o.argos_brief_id = b.id or o.created_at >= bm.created_at
       or (b.action = 'carrito' and b.ref = o.id::text))
     and (select max(p.reviewed_at) from order_payment p
-      where p.order_id = o.id and p.status = 'confirmado') >= bm.created_at)`
+      where p.order_id = o.id and p.status = 'confirmed') >= bm.created_at)`

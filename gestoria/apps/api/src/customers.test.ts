@@ -112,14 +112,14 @@ beforeAll(async () => {
     await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).json.method.id
   ids.reparto = (
     await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
     })
   ).json.method.id
@@ -134,7 +134,7 @@ beforeAll(async () => {
   ids.t39 = variants.find((v) => v.optionValues[0] === "39")!.id
   for (const variantId of [ids.t38, ids.t39])
     await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 20,
     })
 }, 120_000)

@@ -292,14 +292,14 @@ describe("los permisos de cada rol (decisión 7)", () => {
   it("Ventas atiende pero no toca el equipo; el Administrador no toca al Dueño", async () => {
     const lucia = await call("lucia", "GET", `/api/stores/${storeId}`)
     expect(lucia.json.store.permissions).toEqual([
-      "tienda.ver",
-      "equipo.ver",
-      "catalogo.ver",
-      "ventas.atender",
-      "pagos.confirmar",
-      "entregas",
-      "ayuda.pedir",
-      "avisos.recibir",
+      "store.view",
+      "team.view",
+      "catalog.view",
+      "sales.handle",
+      "payments.confirm",
+      "deliveries",
+      "help.request",
+      "notices.receive",
     ])
     expect((await call("lucia", "GET", `/api/stores/${storeId}/team`)).status).toBe(200)
     expect(
@@ -492,14 +492,14 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
   async function saveBrand(
     who: Who,
     fields: { publicName?: string; brandColor?: string; link?: string | null },
-    images: { logo?: Uint8Array; portada?: Uint8Array; quitar?: string[] } = {},
+    images: { logo?: Uint8Array; cover?: Uint8Array; quitar?: string[] } = {},
   ) {
     const p = people[who]
     const form = new FormData()
     form.set("publicName", fields.publicName ?? "")
     form.set("brandColor", fields.brandColor ?? "")
     if (fields.link) form.set("link", fields.link)
-    for (const kind of ["logo", "portada"] as const) {
+    for (const kind of ["logo", "cover"] as const) {
       const bytes = images[kind]
       if (bytes) form.set(kind, new Blob([bytes]), kind)
     }
@@ -603,7 +603,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     const svg = await saveBrand("rosa", {}, { logo: Buffer.from("<svg></svg>") })
     expect(svg.status).toBe(400)
     expect(svg.json.error.fields).toHaveProperty("logo")
-    const put = await saveBrand("rosa", { brandColor: "#be185d" }, { logo: PNG, portada: PNG })
+    const put = await saveBrand("rosa", { brandColor: "#be185d" }, { logo: PNG, cover: PNG })
     expect(put.status).toBe(200)
     expect(put.json.brand.logo?.version).toBeGreaterThan(0)
     expect(put.json.brand.cover?.version).toBeGreaterThan(0)
@@ -623,7 +623,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     const events = await db.ownerDb.select().from(storeEvent).where(eq(storeEvent.storeId, storeId))
     expect(events.filter((e) => e.action === "configuracion.marca").map((e) => e.detail)).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ logo: "cambiado", portada: "cambiado" }),
+        expect.objectContaining({ logo: "cambiado", cover: "cambiado" }),
         { logo: "quitado" },
       ]),
     )
@@ -895,11 +895,11 @@ describe("la tienda de ejemplo", () => {
       .from(saleOrder)
       .innerJoin(orderEvent, eq(orderEvent.orderId, saleOrder.id))
       .where(sql`${saleOrder.customerName} in ('Gabriela Rojas', 'Jorge Paredes')
-        and ${orderEvent.action} in ('cambiado', 'no_entregado')`)
+        and ${orderEvent.action} in ('changed', 'not_delivered')`)
     expect(corrected).toEqual(
       expect.arrayContaining([
-        { name: "Gabriela Rojas", state: "por_salir", action: "cambiado" },
-        { name: "Jorge Paredes", state: "por_salir", action: "no_entregado" },
+        { name: "Gabriela Rojas", state: "to_ship", action: "changed" },
+        { name: "Jorge Paredes", state: "to_ship", action: "not_delivered" },
       ]),
     )
 
@@ -918,8 +918,8 @@ describe("la tienda de ejemplo", () => {
       .where(isNotNull(saleOrder.exchangeOfId))
     expect(exchanges).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ name: "Andrea Castillo", state: "por_salir", total: 1000 }),
-        expect.objectContaining({ name: "Mariela Ríos", state: "entregado", over: 0 }),
+        expect.objectContaining({ name: "Andrea Castillo", state: "to_ship", total: 1000 }),
+        expect.objectContaining({ name: "Mariela Ríos", state: "delivered", over: 0 }),
       ]),
     )
     expect(exchanges.find((e) => e.name === "Mariela Ríos")!.refunded).toBeGreaterThan(0)

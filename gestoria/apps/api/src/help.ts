@@ -23,7 +23,7 @@ export const HELP_SCREENS = {
   inicio: {
     label: "Inicio",
     path: "/",
-    opens: "ventas.atender",
+    opens: "sales.handle",
     purpose:
       "Lo que toca hacer hoy en la tienda, con las cifras del día, y los primeros pasos de una tienda que empieza.",
     terms: [
@@ -39,7 +39,7 @@ export const HELP_SCREENS = {
   despachos: {
     label: "Despachos",
     path: "/dispatch",
-    opens: "entregas",
+    opens: "deliveries",
     purpose:
       "Lo que sale cada día y quién lo lleva: marcar que salió o se entregó, el repartidor, la agencia, avisar a la clienta y lo que no se entregó.",
     terms: [
@@ -58,7 +58,7 @@ export const HELP_SCREENS = {
   pedidos: {
     label: "Pedidos",
     path: "/orders",
-    opens: "ventas.atender",
+    opens: "sales.handle",
     purpose:
       "Los pedidos de la tienda: anotarlos, cobrarlos, confirmar sus pagos, corregirlos, anularlos y hacer cambios o devoluciones.",
     terms: [
@@ -77,7 +77,7 @@ export const HELP_SCREENS = {
   clientes: {
     label: "Clientes",
     path: "/customers",
-    opens: "ventas.atender",
+    opens: "sales.handle",
     purpose:
       "Cada clienta con sus compras y lo que Argos sabe de ella (talla, distrito, cumpleaños, canal), con su fuente, para corregirlo, y si acepta promociones.",
     terms: [
@@ -96,7 +96,7 @@ export const HELP_SCREENS = {
   catalogo: {
     label: "Catálogo",
     path: "/catalog",
-    opens: "catalogo.ver",
+    opens: "catalog.view",
     purpose:
       "Los productos de la tienda y la ficha de cada uno, que se guarda sola: fotos, colores y tallas con su stock en una cuadrícula, precio, mínimo, margen, promociones, estado, datos del rubro y lo que Sofi no supo.",
     terms: [
@@ -125,7 +125,7 @@ export const HELP_SCREENS = {
   agregar: {
     label: "Agregar desde fotos",
     path: "/catalog",
-    opens: "configuracion",
+    opens: "settings",
     purpose:
       "Subir un producto empezando por sus fotos: la IA propone el nombre, la categoría, los colores y lo que se ve, pregunta lo que no ve y nunca pone el precio. Nada se guarda hasta «Guardar y abrir la ficha».",
     terms: [
@@ -145,7 +145,7 @@ export const HELP_SCREENS = {
   cargar: {
     label: "Cargar muchos",
     path: "/catalog/import",
-    opens: "configuracion",
+    opens: "settings",
     purpose:
       "Cargar muchos productos de una vez desde sus fotos sueltas y la hoja de la tienda: cada foto arma un producto, se juntan, se les pone precio a varios a la vez y nada pasa al catálogo hasta «Crear».",
     terms: [
@@ -167,7 +167,7 @@ export const HELP_SCREENS = {
   producto: {
     label: "Ficha del producto",
     path: "/catalog/$productId",
-    opens: "catalogo.ver",
+    opens: "catalog.view",
     purpose:
       "La ficha de un producto, que se guarda sola: fotos, colores y tallas con su stock en una cuadrícula (también pegando desde Excel), precio, mínimo, margen, lo que Sofi puede ofrecer, promociones, estado, datos del rubro, lo que Sofi no supo y quién cambió qué.",
     terms: [
@@ -194,7 +194,7 @@ export const HELP_SCREENS = {
   caja: {
     label: "Caja",
     path: "/cash",
-    opens: "caja",
+    opens: "cash",
     purpose:
       "El efectivo por recibir de cada repartidor y de la tienda, lo cobrado del día por medio de pago y lo que falta cobrar en las entregas del día.",
     terms: ["caja", "efectivo", "recibir", "cuadrar", "repartidor", "cobrado hoy", "arqueo"],
@@ -202,7 +202,7 @@ export const HELP_SCREENS = {
   reportes: {
     label: "Reportes",
     path: "/reports",
-    opens: "reportes.ver",
+    opens: "reports.view",
     purpose:
       "Lo vendido y cobrado, lo que falta cobrar, lo más vendido, lo que se acaba y lo que hicieron Sofi y Argos.",
     terms: ["reportes", "cuánto vendí", "ventas del mes", "cifras", "estadísticas", "Argos"],
@@ -210,7 +210,7 @@ export const HELP_SCREENS = {
   argos: {
     label: "Argos",
     path: "/argos",
-    opens: "reportes.ver",
+    opens: "reports.view",
     purpose:
       "Lo que Argos le encargó a Sofi y cómo terminó, lo que hará hoy con lo que espera tu sí, cómo le fue a cada campaña (vendido, costo en Meta, retorno) y sus reglas: el tope por clienta, el presupuesto de Meta, el horario y si cada campaña sale sola, pide permiso o está en pausa.",
     terms: [
@@ -232,7 +232,7 @@ export const HELP_SCREENS = {
   configuracion: {
     label: "Lo que falta",
     path: "/settings",
-    opens: "configuracion",
+    opens: "settings",
     purpose:
       "La entrada de Configuración: lo que falta para vender, cada cosa con su botón, cómo está cada parte y el buscador de Configuración.",
     terms: ["configuración", "lo que falta", "qué me falta", "ajustes", "buscar en configuración"],
@@ -240,21 +240,21 @@ export const HELP_SCREENS = {
   datos: {
     label: "Datos de la tienda",
     path: "/settings/details",
-    opens: "configuracion",
+    opens: "settings",
     purpose: "El nombre de la tienda, su país y su hora.",
     terms: ["datos de la tienda", "nombre", "hora", "zona horaria", "país", "moneda"],
   },
   marca: {
     label: "Tu marca",
     path: "/settings/brand",
-    opens: "configuracion",
+    opens: "settings",
     purpose: "El logo, el color, la foto de portada y el nombre del link de la tienda.",
     terms: ["marca", "logo", "color", "portada", "link de la tienda"],
   },
   equipo: {
     label: "Equipo y repartidores",
     path: "/settings/team",
-    opens: "equipo.gestionar",
+    opens: "team.manage",
     purpose:
       "Quiénes trabajan en la tienda y con qué rol, sus invitaciones, los repartidores, y si soporte pide mirar la tienda o quién la miró.",
     terms: ["equipo", "invitar", "roles", "usuarios", "permisos", "soporte", "repartidores"],
@@ -262,7 +262,7 @@ export const HELP_SCREENS = {
   sofi: {
     label: "Sofi",
     path: "/settings/sofi",
-    opens: "configuracion",
+    opens: "settings",
     purpose:
       "Cómo vende Sofi, la vendedora de la tienda: lo que debe saber, sus seguimientos y la prueba escribiéndole como cliente.",
     terms: ["Sofi", "vendedora", "asistente", "bot", "probar", "seguimientos", "horario"],
@@ -273,7 +273,7 @@ export const HELP_SCREENS = {
     // web lo dice con `#probar-como-clienta`, `helpScreenOf`).
     path: "/catalog/$productId",
     panel: "probar-como-clienta",
-    opens: "configuracion",
+    opens: "settings",
     purpose:
       "Lo que vive la clienta con un producto: el chat de WhatsApp con Sofi y la vitrina por link, con el mismo carrito, la oferta con su plazo y el pago de prueba. No es una venta.",
     terms: [
@@ -291,7 +291,7 @@ export const HELP_SCREENS = {
   pagos: {
     label: "Cobros",
     path: "/settings/payment-methods",
-    opens: "configuracion",
+    opens: "settings",
     purpose:
       "Los medios de pago que ofrece Sofi (Yape, Plin, transferencias) y la conexión con Mercado Pago para los links de pago.",
     terms: [
@@ -307,7 +307,7 @@ export const HELP_SCREENS = {
   entregas: {
     label: "Entregas",
     path: "/settings/delivery",
-    opens: "configuracion",
+    opens: "settings",
     purpose:
       "Las formas de entrega (reparto, recojo en tienda o agencia), su precio por zona, cuándo llega y desde qué compra es gratis.",
     terms: ["entregas", "envío", "delivery", "zonas", "agencia", "recojo", "costo de envío"],
@@ -315,7 +315,7 @@ export const HELP_SCREENS = {
   integraciones: {
     label: "Integraciones",
     path: "/settings/integrations",
-    opens: "configuracion",
+    opens: "settings",
     purpose:
       "El WhatsApp de la tienda: conectar su número para que lo que escriben las clientas llegue a gestorIA y Sofi responda por WhatsApp.",
     terms: ["integraciones", "WhatsApp", "número", "conectar", "Meta", "chats"],
@@ -323,7 +323,7 @@ export const HELP_SCREENS = {
   avisos: {
     label: "Avisos al celular",
     path: "/settings/notifications",
-    opens: "avisos.recibir",
+    opens: "notices.receive",
     purpose:
       "Recibir en el celular los avisos de lo que tu rol puede resolver (pagos por confirmar, chats, entregas), aunque gestorIA esté cerrada, y elegir cuáles.",
     terms: ["avisos", "notificaciones", "celular", "push", "instalar", "alertas"],
@@ -383,7 +383,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Inicio, «Te toca»: lo que hay que hacer ahora, hoy y sin apuro, cada línea con su botón. Un pago por confirmar se abre con «Ver y confirmar», que muestra la captura junto al pedido; un pedido que no se entregó se mueve con «Pasar a…»; dos fichas que quizá son la misma clienta se miran con «Comparar»; un pedido pagado al que le falta stock, con «Ver pedido»; lo que Sofi no supo de un producto, con «Responder», y el efectivo cobrado en la puerta que nadie recibió todavía, con «Ir a Caja» (lo ve quien ve Caja).",
           "Arriba van las cifras del día, con la hora de la tienda: «Cobrado hoy», «Por confirmar», «Falta cobrar» y «Sale hoy», que abre Despachos. Lo que está por confirmar no se suma a lo que falta cobrar. Los montos del día los ve quien puede ver Reportes; quien atiende ve lo que le toca, sin los totales.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "inicio",
       },
       {
@@ -393,7 +393,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Inicio, «Tu tienda está casi lista»: los pasos para empezar, cada uno con cómo va. Cada paso abre su apartado y, con «Volver a Inicio», regresas a la lista. Se marcan solos cuando lo guardas: nadie los marca a mano.",
           "Puedes vender sin terminarlos. Si trabajas sola o no vas a usar a Sofi, ese paso se salta con «No lo necesito». Conectar los chats dice «Muy pronto»: todavía no se puede y no cuenta. Cuando todos están hechos o saltados, la lista se va de Inicio y no vuelve.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "inicio",
       },
     ],
@@ -410,7 +410,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Lo que no está en tu catálogo ni en «Lo que sabe», no lo inventa: si es de un producto, te lo pregunta en «Te toca» y sigue vendiendo; si no, pasa la conversación a una persona y la pregunta aparece en «Lo que aprendió». Por ahora la pruebas en Configuración, en Sofi, con «Probar a Sofi» (eliges el producto), o desde la ficha de un producto con «Probar como clienta»: es lo mismo que vive la clienta, el chat y la vitrina, con el pago de prueba. En «Qué usó Sofi», «Por qué» dice por qué respondió así. En una pantalla ancha la prueba está al lado, también mientras cambias algo; en el celular queda abajo, y el botón «Probar a Sofi» de arriba te lleva a ella. Esos pedidos son de prueba: no son ventas, no mueven el stock ni entran a Pedidos.",
           "Probarla sirve al ajustarla: por eso la prueba quien cambia la configuración de la tienda.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "sofi",
       },
       {
@@ -421,7 +421,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Si es la captura de un pago y tiene un pedido por pagar, Sofi la anota en ese pedido con la imagen, para que alguien del equipo la confirme. Si la clienta no dijo el monto, anota lo que falta cobrar y se lo dice.",
           "Lo pruebas en «Probar a Sofi» con el botón de la foto. Para que reconozca productos, tus productos necesitan un nombre claro y, si tienen, sus colores.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "sofi",
       },
       {
@@ -431,7 +431,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "No. Si el cliente paga con el link de pago, el pedido pasa a pagado solo. Si manda una captura, Sofi le agradece y le dice que una persona revisa el pago.",
           "El pedido queda en «Pago por confirmar» y lo confirma alguien del equipo que pueda confirmar pagos, después de mirar la cuenta de la tienda.",
         ],
-        needs: "pagos.confirmar",
+        needs: "payments.confirm",
         screen: "pedidos",
       },
       {
@@ -441,7 +441,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Configuración, en Sofi, «Lo que sabe»: con «Agregar» escribes una pregunta como la haría una clienta («¿Hacen cambios?») y su respuesta. Sofi la lee cuando le preguntan eso y la cuenta así.",
           "En «Lo que aprendió» ves lo que clientas preguntaron en tus chats y Sofi no supo: con «Responder» lo guardas en «Lo que sabe». En el celular, si hay preguntas por responder, una línea debajo de las pestañas dice cuántas y te lleva ahí. Nada se agrega solo. Tus productos, precios, medios de pago y formas de entrega los toma del catálogo y de Configuración: no hace falta repetirlos.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "sofi",
       },
       {
@@ -452,7 +452,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En «Cuándo te pasa el chat» eliges si te lo pasa cuando la clienta está molesta o cuando el pedido pasa de un monto, y el horario de tu equipo: fuera de él, Sofi dice cuándo le responden y tú decides si sigue vendiendo. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
           "Lo que no se elige: ofrece una sola vez, a cambio de pagar en 24 horas, nunca baja del mínimo de cada producto y con pago al recibir no hay oferta.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "sofi",
       },
       {
@@ -461,7 +461,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En Pedidos, «Anotar un pedido»: el cliente, los productos, cómo se entrega y cómo paga. Se arma con los mismos precios y límites que usa Sofi, y ves el total antes de guardarlo.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "pedidos",
       },
     ],
@@ -477,7 +477,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Porque llegó la captura de un pago y falta que alguien la revise. Ábrelo desde Inicio con «Ver y confirmar», o desde el filtro «Pago por confirmar» de Pedidos, mira la captura y revisa la cuenta de la tienda.",
           "Si el pago está, «Confirmar pago». Si no, «No coincide» con su motivo: el pedido vuelve a «Por pagar» y el motivo queda escrito en el pedido.",
         ],
-        needs: "pagos.confirmar",
+        needs: "payments.confirm",
         screen: "pedidos",
       },
       {
@@ -488,7 +488,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Es un aviso, no una confirmación: gestorIA no mira la cuenta de la tienda, y una captura se puede falsificar. El pago se confirma solo cuando está en la cuenta. Si se lee mal o no se puede leer, dice «No se pudo revisar la captura: mírala tú».",
           "Si la misma imagen o el mismo número de operación ya se anotaron en otro pedido, también se avisa, con el número de ese pedido.",
         ],
-        needs: "pagos.confirmar",
+        needs: "payments.confirm",
         screen: "pedidos",
       },
       {
@@ -498,7 +498,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En el pago por confirmar, «Corregir lo anotado»: cambia el monto o el número de operación y «Guardar». El pago sigue por confirmar, a la clienta no le llega ningún aviso y en la historia del pedido queda lo de antes.",
           "Lo corrige quien confirma pagos. Un pago ya confirmado no se corrige: se deshace la confirmación primero.",
         ],
-        needs: "pagos.confirmar",
+        needs: "payments.confirm",
         screen: "pedidos",
       },
       {
@@ -507,7 +507,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En el pedido, «Anotar captura del pago»: el monto que se ve, el número de operación y la imagen, si la tienes. Queda por confirmar hasta que alguien revise la cuenta de la tienda.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "pedidos",
       },
       {
@@ -517,7 +517,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En el pedido por pagar, «Crear link de pago» y después «Copiar el link», para pegarlo en la conversación. Cuando paga, el pedido pasa a pagado solo.",
           "Si no aparece el botón, falta conectar Mercado Pago en Configuración, en Cobros, o venció el precio acordado.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "pedidos",
       },
       {
@@ -527,7 +527,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Despachos, «Cobrar y entregar» (en el pedido, «Entregado y cobrado»): con qué te pagaron (efectivo o el POS de la tienda, con la foto del voucher si la tienes) y cuánto. Si pagó una parte con cada medio, «Agregar otro medio».",
           "Sin pago confirmado no se entrega: lo cobrado tiene que ser todo lo que falta, sin el vuelto. Si pagó con Yape o Plin al número de la tienda, anota su captura en el pedido; si ya la mandó, al entregar ves la captura y «Ya me pagó: confirmar» en el mismo paso. Lo cobrado queda a nombre de quien llevó el pedido y, el efectivo, por recibir en Caja.",
         ],
-        needs: "entregas",
+        needs: "deliveries",
         screen: "despachos",
       },
       {
@@ -537,7 +537,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En el pedido, en ese pago, «Deshacer» con su motivo. El pago vuelve a «Por confirmar» y el motivo queda escrito en el pedido. Si era lo único que había pagado y el pedido todavía no sale, el pedido vuelve a esperar su pago y lo que salió del stock vuelve.",
           "Se deshace la confirmación de una captura. Lo que llegó por el link o se cobró en la puerta no se deshace, ni el pago de un pedido entregado.",
         ],
-        needs: "pagos.confirmar",
+        needs: "payments.confirm",
         screen: "pedidos",
       },
     ],
@@ -554,7 +554,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Se cambia mientras no sale. Si la talla nueva no tiene stock, se guarda igual y no sale hasta que entre. Si sobra de lo que pagó, queda anotado para ver si se devuelve.",
           "Si ya no va, «Anular pedido» con su motivo. Un pedido pagado lo anula solo quien puede confirmar pagos, y la devolución del dinero se hace fuera de gestorIA. Un pedido entregado ya no se anula: si la clienta quiere otra talla o devolverlo, usa «Cambio o devolución».",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "pedidos",
       },
       {
@@ -565,7 +565,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Lo que vuelve entra a tu stock con su motivo al marcar «Entregado» el cambio, cuando llega a la tienda. Si lo nuevo cuesta más, falta cobrar la diferencia, como en cualquier pedido; si cuesta menos, el cambio dice cuánto falta devolver.",
           "Puedes abrir el WhatsApp de tu celular con el aviso del cambio ya escrito, para enviarlo tú.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "pedidos",
       },
       {
@@ -575,7 +575,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Si un cambio cuesta menos, es una devolución o pagó de más, el pedido dice cuánto falta devolver. Devuélvelo desde tu app y, en el pedido, «Anotar la devolución» con cuánto y con qué medio: queda con tu nombre. gestorIA no mueve el dinero.",
           "Lo devuelto deja de contar como vendido en Reportes, y un pedido con dinero devuelto ya no se anula.",
         ],
-        needs: "pagos.confirmar",
+        needs: "payments.confirm",
         screen: "pedidos",
       },
       {
@@ -584,7 +584,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Un precio negociado vale 24 horas. Si el cliente sigue de acuerdo, en el pedido, «Cambiar» con el precio que acuerden y «Guardar cambios»: vale otras 24 horas.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "pedidos",
       },
     ],
@@ -600,7 +600,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Despachos: arriba, los días con cuántas entregas hay en cada uno; abajo, primero lo que no se entregó, con su motivo y lo que hay que cobrar, y después cada franja y «Sin franja». Filtra por repartidor; la forma de entrega va en cada fila.",
           "Hoy trae también lo atrasado y lo que no tiene día. «Cobrar» es lo que falta cobrar del pedido: lo mismo que dicen el pedido y Caja.",
         ],
-        needs: "entregas",
+        needs: "deliveries",
         screen: "despachos",
       },
       {
@@ -610,7 +610,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Despachos, en su fila, o en el pedido: «Salió» lo pasa a «En camino» y «Entregado» lo cierra cuando llega. Si lo recogen en la tienda, va directo a «Entregado». Lo demás está en «Más».",
           "Si nadie marcó «Salió», «Entregado» deja las dos, con la misma hora.",
         ],
-        needs: "entregas",
+        needs: "deliveries",
         screen: "despachos",
       },
       {
@@ -620,7 +620,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Despachos, en «Más», «Cambiar repartidor»: una persona del equipo o, con «Otro: escribe el nombre», alguien de fuera, que queda para la próxima vez. También se elige al pasarlo a otro día. Un pedido sin repartidor sale igual.",
           "Lo que se cobre en la puerta queda a nombre de quien lo lleva.",
         ],
-        needs: "entregas",
+        needs: "deliveries",
         screen: "despachos",
       },
       {
@@ -630,7 +630,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Al marcar «Salió», elige la agencia (Shalom, Olva Courier, Marvisur u «Otra: escribe cuál») y, si ya lo tienes, su número de envío. El número lo puedes anotar después, en «Más», «Agencia y n.º de envío».",
           "Se cierra como entregado cuando lo recoge. Con el número, cualquiera lo sigue en la página de la agencia.",
         ],
-        needs: "entregas",
+        needs: "deliveries",
         screen: "despachos",
       },
       {
@@ -640,7 +640,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Despachos, «Avisar»: ves el mensaje escrito, con cuándo sale, quién lo lleva y lo que paga al recibir, y lo puedes cambiar. «Abrir WhatsApp con el aviso» abre el WhatsApp de tu celular con ese texto: lo envías tú.",
           "En la historia del pedido queda «enviado por usted»: gestorIA no sabe si le llegó.",
         ],
-        needs: "entregas",
+        needs: "deliveries",
         screen: "despachos",
       },
       {
@@ -650,7 +650,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Despachos, en «Más», o en el pedido en camino, «No se entregó»: elige qué pasó (no contestó, dirección errada, no lo quiso u otro motivo), cuándo va, en qué franja y quién lo lleva. Arriba te recuerda la regla de la tienda si la clienta no está y si es la primera vez que ese pedido no se entrega. Vuelve a «Por salir» ese día, sin anular nada, y el stock no se mueve.",
           "Hasta que vuelva a salir, aparece primero en Despachos, en «No se entregó», con su motivo y lo que hay que cobrar.",
         ],
-        needs: "entregas",
+        needs: "deliveries",
         screen: "despachos",
       },
       {
@@ -659,7 +659,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En Despachos o en el pedido, «Pasar a…»: el día (hoy, mañana u otro), la franja y quién lo lleva. Se puede mientras no sale, y no se anula nada. Es la forma de mover una entrega, también con el teclado y en el celular.",
         ],
-        needs: "entregas",
+        needs: "deliveries",
         screen: "despachos",
       },
       {
@@ -668,7 +668,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "El pago se confirma igual, pero el pedido no sale hasta que entre lo que falta. Anota la entrada en el Catálogo: en el producto, «Ver el kardex», elige esa variante y «Entrada», con lo que llegó.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "catalogo",
       },
     ],
@@ -685,7 +685,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Cada dato dice de dónde salió y cuándo: sus compras, la dirección de una entrega o lo que ella dijo, con sus palabras tal cual. Lo que ella no dijo, Argos no lo supone. Lo que no tiene claro, como dos tallas que compra por igual, lo usa igual y lo marca «Por confirmar»: no frena ninguna venta.",
           "Lee cada conversación cuando ella deja de escribir un rato, nunca a media conversación, y no lee las de prueba. Tampoco junta fichas por el teléfono: si dos fichas son la misma clienta, lo decide una persona.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "clientes",
       },
       {
@@ -695,7 +695,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En su ficha, en «Lo que Argos sabe de ella», «Corregir» junto al dato. Lo que pones queda «Lo puso la tienda», con tu nombre, y Argos ya no lo cambia aunque ella diga otra cosa después.",
           "Nada se borra: cada dato guarda su historial, con lo que anotó Argos antes y lo que corrigió la tienda. Si un dato está «Por confirmar», al corregirlo eliges el que es.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "clientes",
       },
       {
@@ -706,7 +706,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Son cuentas fijas, las mismas para todas, que Argos rehace cada noche: VIP, 5 compras o más en el último año y la última hace 90 días o menos; en riesgo, ya pasó vez y media lo que suele tardar entre compra y compra (o 45 días) sin volver; dormida, de 91 días a un año sin comprar; perdida, más de un año. Con una sola compra reciente es nueva; con dos o más y al día, frecuente.",
           "Lo que gastó cuenta sus compras menos lo que volvió en un cambio. Lo de «Probar a Sofi» y lo anulado no cuentan. Si casi siempre compra con rebaja o con promoción, también lo dice.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "clientes",
       },
       {
@@ -716,7 +716,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Clientes, elige los filtros (su grupo, su talla, lo que compra, su distrito o si acepta promociones) y toca «Guardar como grupo»: le pones un nombre y queda en «Tus grupos». Para volver a ver a todas, «Todas».",
           "El grupo guarda los filtros, no las clientas: cada vez que lo abres trae a las que cumplen hoy, porque Argos lo pone al día solo. Quitar un grupo no cambia a ninguna clienta.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "clientes",
       },
       {
@@ -727,7 +727,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Si en el chat pide que no le escriban más, Sofi lo anota en ese momento y desde entonces no se le escriben promociones: Argos no le encarga ninguna campaña, y la que estaba en curso se cierra. Lo de sus pedidos, como el pago y la entrega, sigue igual.",
           "A quien todavía no aceptó tampoco se le escribe ninguna promoción; solo el recordatorio de su carrito sin pagar, que es un aviso de su pedido. Nadie del equipo puede decir por ella que sí: solo cambia si ella lo vuelve a escribir.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "clientes",
       },
     ],
@@ -743,7 +743,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Catálogo, «Agregar desde fotos» (en el celular, «Tomar fotos»): la IA mira tus fotos y propone el nombre, los colores y lo que se ve; tú pones el precio y «Guardar y abrir la ficha». Sin fotos, en el menú ⋯, «Agregar sin fotos»: el nombre, el precio de lista y hasta tres opciones, como talla y color.",
           "En la ficha, en «Variantes», cada color es un chip y las tallas se escriben como se dicen («35 a 42»). Debajo, la cuadrícula: una celda por color y talla con su «Stock». Subir el stock ahí es una entrada del kardex.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "catalogo",
       },
       {
@@ -754,7 +754,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "La IA propone el nombre, la categoría, los colores con sus fotos y una descripción para vender. Lo punteado (✦) es lo que propone: «Aplicar todos» lo usa de una vez; o toca ✦ en cada dato para «Usar», «Cambiar» (lo escribes a tu manera) o «Descartar». Lo que no se ve en una foto, como cómo calza, lo pregunta en amarillo.",
           "El precio lo pones tú: la IA nunca lo propone. «Ver cómo queda» muestra cómo se vería en tu vitrina y en WhatsApp antes de guardar. Con «Guardar y abrir la ficha» se crea; lo que no usaste te espera en la ficha.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "agregar",
       },
       {
@@ -765,7 +765,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Nunca propone el precio, el peso ni las medidas, ni inventa un material o una cualidad que no se ve: eso lo pregunta. «Mejorar» solo reescribe lo que tú escribiste, sin sumar datos. En la ficha, «Completar» le pide que vuelva a mirar las fotos.",
           "Mira un número de fotos por día y sale del saldo de tu plan. Si llega a su tope o no está, lo dice y sigues cargando a mano: nada se frena. En «Cargar muchos», «Juntar con IA» propone qué fotos son del mismo producto y tú confirmas cada grupo.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "agregar",
       },
       {
@@ -775,7 +775,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Sí, con «Subir una hoja» (en el menú ⋯ del catálogo): una fila por variante, con el producto, sus opciones, el precio y el stock. Sirve tu Excel (.xlsx) o un CSV, con las tallas en filas o una columna por talla. Empieza con «Descargar la hoja de ejemplo» si no tienes una. Antes de crear nada, ves lo que se leyó bien.",
           "Si tienes muchas fotos sueltas, usa «Cargar muchos».",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "catalogo",
       },
       {
@@ -786,7 +786,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Ponle nombre y precio a cada uno en la tabla. Para muchos a la vez, elígelos y escribe el precio, las tallas o el stock: «Poner a los» elegidos. Con «Una hoja de Excel» sumas productos de tu hoja; si su columna «Foto» dice el nombre del archivo, la foto se va con su producto.",
           "Nada pasa al catálogo hasta «Crear»: si a alguno le falta el nombre o el precio, no se crea ninguno y se marca qué falta. «Descartar la carga» la cierra sin crear nada.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "cargar",
       },
       {
@@ -797,7 +797,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "«Descartar la carga» primero te pregunta: si sigues, se borran sus fotos y sus productos por crear, y nada pasa al catálogo. No se puede deshacer.",
           "Una carga que nadie toca en 30 días se descarta sola, igual que al descartarla: arriba dice la fecha. Basta con cambiarle algo (sumar una foto, ponerle un nombre o un precio) para que vuelva a contar.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "cargar",
       },
       {
@@ -808,7 +808,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Si hay más de una abierta, la lista «Cargas abiertas» dice quién empezó cada una y cuándo: toca la que quieres seguir. Para no pisar la de otra persona, en el menú ⋯, «Empezar otra carga».",
           "«Agregar desde fotos» también usa una carga mientras miras las fotos: si alguien la crea o la descarta desde «Cargar muchos», al guardar te dice quién lo hizo.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "cargar",
       },
       {
@@ -818,7 +818,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Mira las fotos sueltas de la carga y propone qué fotos son del mismo producto. Cada grupo lo confirmas tú; nada se junta solo.",
           "Si no hay fotos sueltas, o si no encuentra fotos del mismo producto, lo deja escrito junto a la tabla y no cambia nada: júntalas tú con «Juntar en uno» si son del mismo.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "cargar",
       },
       {
@@ -827,7 +827,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Nada pasa al catálogo y las fotos que subiste se borran; antes de cerrar te lo pregunta. Lo que miró la IA ya contó para su tope del día.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "agregar",
       },
       {
@@ -836,7 +836,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Es lo que no se ve en las fotos, como cómo calza. Respóndelo con sus opciones o escríbelo, o déjalo: nada se frena. Lo que respondes queda en la ficha y en su historial a tu nombre.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "agregar",
       },
       {
@@ -847,7 +847,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Para ordenarlas, arrástralas, o en el menú de cada foto «Mover antes», «Mover después» o «Usar como portada» (también Alt y las flechas).",
           "Un video corto (hasta 30 segundos) se sube igual: se prepara solo para que WhatsApp lo acepte y en el menú pones «Qué muestra», como «Puesta, caminando». Sofi lo manda cuando la clienta pide verla puesta.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "catalogo",
       },
       {
@@ -858,7 +858,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Con «Deshacer» y «Rehacer» (o Ctrl+Z y Ctrl+Mayús+Z) vuelves atrás un cambio, también uno ya guardado: el stock vuelve a lo que había, y si al deshacer baja, pide el motivo. Dentro de un campo, Ctrl+Z deshace lo que escribes en ese campo, y lo escrito se guarda al salir de él o con Enter. En el menú ⋯, «Volver a lo guardado» deja la ficha como estaba y «Quién cambió qué» muestra cada cambio con quién y cuándo.",
           "Si la misma ficha está abierta en otra pestaña o la cambia otra persona, lo de ella no se pisa: lo que cambió en otra cosa ya lo ves, y si cambiaron lo mismo, la ficha dice «Alguien cambió esta ficha» y eliges «Guardar lo mío» o «Quedarme con lo otro». Lo tuyo no se pierde.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "producto",
       },
       {
@@ -869,7 +869,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "También pegas desde Excel o Google Sheets: copia la tabla allá, con su fila de colores y su columna de tallas o sin ellas, toca la primera celda y pega con Ctrl+V. Con sus títulos, cada número va a su talla y su color por el nombre, aunque estén en otro orden; sin títulos, se pega desde la celda que elegiste. Lo que no entra se dice («No entró»), y lo pegado queda marcado, con «Deshacer».",
           "Las pestañas «Precio» y «Código de barras» se llenan igual; una celda de precio vacía usa el precio del producto.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "producto",
       },
       {
@@ -880,7 +880,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En «Ver el kardex» eliges la variante y ves cada movimiento. Ahí también anotas una «Entrada» con su costo, o un «Ajuste» cuando contaste y no cuadra.",
           "Las ventas lo bajan solas cuando se confirma el pago, o cuando el pedido sale si se paga al recibir, y vuelve si se anula.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "producto",
       },
       {
@@ -890,7 +890,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En «Variantes», toca el chip del color: su nombre, el color sacado de sus fotos o escrito como código, con «Cuentagotas» sobre la foto, y si «Es de dos colores». Abajo eliges su foto: es la que manda Sofi cuando piden ese color.",
           "También desde «Fotos y videos»: en el menú de cada foto, «Es del color» y «La que manda Sofi» (la ★).",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "producto",
       },
       {
@@ -901,7 +901,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Queda como propuesta: la foto trae «Sin fondo», y ahí ves las dos y eliges «Usar esta» o «Dejar la original». La original se guarda siempre, y si después cambias de idea, «Volver a la original».",
           "Si tu equipo no puede hacerlo, te lo dice y no cambia nada: prueba desde una computadora.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "producto",
       },
       {
@@ -913,7 +913,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En «Precio por cantidad y promociones» van el precio por cantidad, el de revendedora («Por mayor») y las promociones con fecha, de todo el producto, de un color o de una talla. No se suman: a cada variante le toca la mejor.",
           "Esos precios, y el de una variante en «Variantes», los pones tú y pueden quedar bajo el mínimo: la ficha lo avisa en su fila y se guarda igual. A ese precio vende Sofi, sin rebajar más. Quien ve los costos también ve el aviso si queda bajo el costo.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "producto",
       },
       {
@@ -923,7 +923,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En «Precio y ofertas de Sofi», con el costo (de lo último que entró de cada variante, el más alto), la barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
           "Lo que ganas en el peor caso, con el envío que pone la tienda, lo dice «Probar cuánto cobraría Sofi».",
         ],
-        needs: "costos.ver",
+        needs: "costs.view",
         screen: "producto",
       },
       {
@@ -933,7 +933,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En la ficha, «Probar cuánto cobraría Sofi»: eliges cuántos, la entrega y la variante, y dice lo menos que cobraría, con la misma cuenta de los pedidos. No guarda nada.",
           "Lo que se gana en cada caso lo ve solo quien ve los costos.",
         ],
-        needs: "catalogo.ver",
+        needs: "catalog.view",
         screen: "producto",
       },
       {
@@ -943,7 +943,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En la ficha, en «Estado»: disponible y agotado salen solos del stock. Por encargo (con los días), con cupo por día, preventa (con el día que llega), liquidación o ya no se vende los pones tú. Debajo dice cómo lo cuenta Sofi.",
           "Por encargo, con cupo o en preventa se vende sin stock. En liquidación el precio es el final y no se negocia. Lo que ya no se vende no entra a un pedido nuevo.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "producto",
       },
       {
@@ -954,7 +954,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Arriba, la línea de Sofi dice si lo vende sola y qué le falta: «Ver» lo muestra y «Completar» te lleva a ese dato.",
           "Con «Plantilla» ajustas qué pide cada producto de ese rubro en tu tienda: «Sofi lo necesita», «Suma» o «Quitar», y agregar un dato tuyo.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "producto",
       },
       {
@@ -965,7 +965,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Tócala con «Responder»: escribe la respuesta una vez. Con «Que Sofi se lo diga», Sofi se la escribe a cada clienta que preguntó; con «Guardarlo en la ficha», queda en «Preguntas respondidas» y Sofi la usa la próxima vez.",
           "Quien atiende y no cambia la ficha la propone para la ficha; quien cambia la ficha la guarda, también desde la ficha, en «Lo que Sofi no supo», con «Guardar en la ficha». Lo que preguntaste en una prueba queda solo en la ficha.",
         ],
-        needs: "ventas.atender",
+        needs: "sales.handle",
         screen: "producto",
       },
       {
@@ -976,7 +976,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "El carrito es el mismo en el chat y en la vitrina, con lo que acordaste con Sofi y hasta cuándo vale, y cuesta lo mismo que el pedido: el precio por cantidad y las promociones los pone gestorIA, no la pantalla. «Pagar ahora» ofrece los medios de pago de tu tienda y simula el pago: dice «Pago de prueba: no se cobra». Después del pago, Sofi te escribe una vez y, si algo combina, te lo ofrece aparte.",
           "Abajo, «Qué usó Sofi» dice de qué dato de la ficha salió cada respuesta, «Por qué» respondió así y lo que todavía no sabe, con «Completar». Con «Empezar de nuevo» arrancas otra.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "probar",
       },
       {
@@ -986,7 +986,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "No. La prueba no es una venta: no se cobra, no mueve el stock, no se entrega y a nadie se le avisa. Su pedido no entra a Pedidos, Despachos, Inicio ni Clientes, y no cuenta en Caja, Reportes ni Argos.",
           "Lleva su propia numeración de prueba: no gasta el número de un pedido de verdad. Lo ves solo en la prueba, en el carrito y en «Sigue tu pedido» de la vitrina.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "probar",
       },
       {
@@ -995,7 +995,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Quien cambia la configuración de la tienda, porque probar sirve al ajustar la ficha y a Sofi. Lo que costó cada prueba lo ve quien ve Reportes.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "probar",
       },
       {
@@ -1005,7 +1005,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En la ficha, «Vista previa», arriba a la derecha. En «Celular» ves la página del producto en la vitrina por link y cómo lo manda Sofi por WhatsApp cuando lo piden; en «Web», la misma página en una computadora, con el color de «Tu marca».",
           "Sale de la ficha de ahora: fotos, colores, tallas que hay, precio y promoción. Nunca muestra el mínimo, el costo ni lo que Sofi puede ofrecer. En la web pública solo está si «Se muestra en tu catálogo» está encendido.",
         ],
-        needs: "catalogo.ver",
+        needs: "catalog.view",
         screen: "producto",
       },
       {
@@ -1015,7 +1015,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Al costado de la ficha: en «Catálogo web», si se muestra y «Su nombre en el link»; en «Paquete para la agencia», el peso y las medidas, solo si envías por agencia; y en «Venta cruzada», lo que Sofi ofrece junto («Combina con», con su porcentaje si lo lleva junto) o como «Algo más barato».",
           "El código del producto va en «Organización» y el código de barras de cada variante, en la cuadrícula, en «Código de barras».",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "producto",
       },
     ],
@@ -1032,7 +1032,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Cada apartado lo ve quien puede cambiarlo. Quien atiende sin cambiar la configuración, al abrir Configuración llega directo a sus avisos al celular: no ve el equipo ni «Probar a Sofi», y sigue vendiendo con lo que ahí se puso.",
           "En el celular, Configuración es una lista: cada parte se abre en su pantalla y «Configuración», arriba, vuelve a la lista.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "configuracion",
       },
       {
@@ -1043,7 +1043,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Debajo, en «Para vender más», lo que ayuda pero no frena la venta, como tu logo o «Conectar pasarela» para cobrar por link: no se cuenta como falta. Cuando no falta nada, lo dice en una línea.",
           "Debajo, en «Cómo está cada parte», cada parte dice en una línea cómo está, y la que tiene algo pendiente lleva un punto y lo dice, como «Sin probar» o «Por pagar». Toca la línea para abrirla.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "configuracion",
       },
       {
@@ -1053,7 +1053,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Configuración cada quien ve lo que puede cambiar. Tus avisos al celular son tuyos: eliges tú qué te llega.",
           "Los datos de la tienda, Tu marca, Sofi, Cobros, Entregas y el equipo los cambia quien configura la tienda. Tú sigues atendiendo y vendiendo con lo que ahí se puso; si algo hay que cambiar, pídeselo.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "avisos",
         forWhoCannot: true,
       },
@@ -1063,7 +1063,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Arriba de la lista de Configuración, en «Buscar en Configuración», escribe con tus palabras: «yape», «shalom», «envío gratis», «horario» o el nombre de alguien de tu equipo. Cada resultado dice en qué parte está; con las flechas eliges y con Enter lo abres.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "configuracion",
       },
       {
@@ -1072,7 +1072,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En Configuración, en Datos de la tienda: el nombre, el país y la «Hora de la tienda», con la que se cuentan «hoy», «mañana», los reportes y las promociones para todo el equipo. La moneda queda fija desde que se creó la tienda.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "datos",
       },
       {
@@ -1082,7 +1082,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Configuración, en Tu marca: suelta tu logo en el recuadro o pégalo con Ctrl + V; si aún no tienes logo, también lo eliges con «Elegir imagen», y si ya tienes uno, lo cambias con «Cambiar». Con «Ajustar» lo recortas. Salen los colores de tu logo: toca uno, o usa «Otro color». Cualquier color vale; si no se lee bien, te lo dice y los botones usan un tono más oscuro.",
           "También pones la portada, el nombre que ve la clienta y tu link, sin tildes ni espacios: al escribirlo te dice si está libre. Al lado (en el celular, «Ver cómo queda») ves cómo lo verá tu clienta. Nada se guarda hasta «Guardar»; si sales antes, te pregunta.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "marca",
       },
       {
@@ -1092,7 +1092,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Configuración, en Cobros, «Agregar otra forma de cobro» y eliges cómo te paga. Yape y Plin piden tu celular, a nombre de quién está y tu QR (lo sueltas o lo pegas con Ctrl+V). Ves cómo le llega el dato a la clienta: tu número, a nombre de quién y el monto. Tu QR queda guardado: Sofi lo enviará cuando el chat por WhatsApp esté conectado. La transferencia pide tu banco de la lista, la cuenta y el CCI, que se revisa con sus dígitos de control.",
           "Lo que confirma una persona (Yape, Plin, la transferencia) espera a que alguien del equipo revise la captura; lo que se cobra al recibir lo confirma el repartidor. Si lo apagas, Sofi deja de ofrecerlo.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "pagos",
       },
       {
@@ -1103,7 +1103,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Cada zona, con «Editar»: su precio, cuándo llega (hoy antes de una hora, al día siguiente o en días fijos), sus franjas, si acepta pago al recibir y si tiene envío gratis. En «Reglas», desde qué compra es gratis, quién paga si la clienta no está y dónde se paga al recibir. Sofi cotiza con el distrito de la clienta.",
           "El recojo y la agencia van en sus tarjetas («Agregar recojo», «Agregar agencia»). A una clienta de provincia, Sofi le nombra tus agencias, le dice lo que cobras por llevarlo y quién paga el flete, y le pide la ciudad, la agencia de destino y el nombre y DNI de quien recoge. Las franjas, en «Franjas de entrega», «Agregar franja» con su hora de inicio y de fin. Son opcionales: un pedido sin franja sale igual.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "entregas",
       },
       {
@@ -1115,7 +1115,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Empieza en modo prueba: «Probar con S/ 1» crea un link que pagas con la tarjeta de prueba de Mercado Pago, y ves cómo queda pagado solo. En modo prueba ningún pedido se cobra por link. Cuando te guste, «Cobrar de verdad»: entrando a tu cuenta, vuelve a pedir el permiso; con tus claves, pide el «Access Token» de «Producción» (el de prueba no sirve ahí).",
           "Si Mercado Pago deja de reconocer la conexión (quitaste el permiso, cambiaste tus claves o borraste tu aplicación), Cobros dice «Sin permiso» y los pedidos se cobran a tu número o al recibir: toca «Volver a conectar». Si lo desconectas, los links ya enviados dejan de confirmarse solos: esos pagos los revisas tú.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "pagos",
       },
       {
@@ -1126,7 +1126,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Las fotos que mandan se guardan con su mensaje. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después WhatsApp pide una plantilla aprobada, que gestorIA todavía no envía, y en Integraciones ves cuántos mensajes no salieron por eso.",
           "«Desconectar» deja de recibir y de responder por WhatsApp; las conversaciones que ya llegaron se quedan y tu número no cambia en Meta.",
         ],
-        needs: "configuracion",
+        needs: "settings",
         screen: "integraciones",
       },
       {
@@ -1137,7 +1137,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Te llega lo que tu rol puede resolver: los pagos por confirmar, los chats que esperan a una persona, lo que Sofi no supo de un producto, lo que no se entregó y, si lo eliges, los pedidos que armó Sofi; a quien ve Reportes, también lo de dinero. Cada aviso abre lo que toca resolver, y el siguiente del mismo tipo reemplaza al anterior.",
           "En Avisos al celular eliges qué te llega, y vale en todos tus celulares. «Apagar en este celular» los apaga solo en ese celular; al cerrar sesión también se apagan en él.",
         ],
-        needs: "avisos.recibir",
+        needs: "notices.receive",
         screen: "avisos",
       },
       {
@@ -1148,7 +1148,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Entra solo con la cuenta de ese correo: el link solo no basta. La invitación vence en 7 días; si venció, «Invitar otra vez». Si un dato estaba mal, «Corregir»: se abre con sus datos puestos y, al crear la nueva, la anterior queda anulada. Para que ya no sirva, «Anular» y confírmalo.",
           "Para cambiar el rol de alguien o quitarlo del equipo, tócalo en la lista: cada rol dice lo que puede hacer. A quien tiene el plan solo lo cambia o lo quita alguien con su mismo rol, y la tienda nunca se queda sin quien tiene el plan.",
         ],
-        needs: "equipo.gestionar",
+        needs: "team.manage",
         screen: "equipo",
       },
       {
@@ -1159,7 +1159,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Lo que le pagas por entrega es para que sepas cuánto le debes: gestorIA no le paga ni lo descuenta de nada. Quien es de tu equipo y ya llevó un pedido también aparece, con su pago si se lo anotas.",
           "Para que deje de repartir, tócalo en la lista y «Sacar»: lo que tenía asignado y todavía no salió queda sin repartidor en Despachos; lo que llevó y cobró sigue con su nombre.",
         ],
-        needs: "equipo.gestionar",
+        needs: "team.manage",
         screen: "equipo",
       },
       {
@@ -1170,7 +1170,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Cuando soporte pide mirar tu tienda, lo ves una sola vez en la franja de arriba, en cualquier pantalla: «Revisar» te lleva a Configuración, en Equipo y repartidores, donde respondes «Dejar entrar» o «No». Mientras mira, la franja lo dice hasta que termina.",
           "En Equipo y repartidores ves también quién miró, desde qué hora, quién lo dejó entrar y cómo terminó. Mientras mira, «Sacar ahora» lo saca al momento.",
         ],
-        needs: "equipo.gestionar",
+        needs: "team.manage",
         screen: "equipo",
       },
       {
@@ -1180,7 +1180,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Caja, en «Efectivo por recibir»: lo que cobró en efectivo cada repartidor (y lo cobrado en la tienda), pedido por pedido. Al recibirlo, «Recibí» con lo que te entregó; si no cuadra, escribe qué pasó. Queda a tu nombre, con la hora.",
           "Caja también dice lo cobrado del día por medio, la misma cifra de Reportes, y lo que falta cobrar en las entregas del día, lo mismo que dice Despachos.",
         ],
-        needs: "caja",
+        needs: "cash",
         screen: "caja",
       },
       {
@@ -1189,7 +1189,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En Reportes: lo vendido y cobrado, lo que falta cobrar, quiénes volvieron a comprar, lo más vendido y lo que se acaba, y lo que hicieron Sofi y Argos. Lo de hoy y lo que queda pendiente está en Inicio, en «Te toca».",
         ],
-        needs: "reportes.ver",
+        needs: "reports.view",
         screen: "reportes",
       },
       {
@@ -1217,7 +1217,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Cada campaña «Sale solo» de entrada. Si quieres verla antes, elige «Pedirme permiso» y espera tu sí; tu sí no pasa el presupuesto: si ya no alcanza, espera otro sí. Para que no salga, «Pausar». Lo que espera va arriba en «Lo que hará», con «Dar el sí» y «Quitar»: quitar a una clienta de un encargo se puede hasta que se escribe, y no vuelve por lo mismo. Dar el sí no lo envía: Sofi le escribe en la próxima vuelta, dentro del horario.",
           "En «Reglas» pones cuántos mensajes recibe cada clienta por semana y por mes (de entrada, 1 y 4, sumando todas las campañas; los avisos de sus pedidos, como el recordatorio de su carrito sin pagar, no cuentan), el horario en que Sofi escribe y el presupuesto de Meta del mes. Si una clienta entra en dos campañas, va la primera de la lista. A una clienta no se le ofrece lo mismo en dos campañas dentro de 14 días.",
         ],
-        needs: "argos.decidir",
+        needs: "argos.decide",
         screen: "argos",
       },
       {
@@ -1228,7 +1228,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Argos lleva la cuenta del mes contra el presupuesto de «Reglas» (de entrada, S/ 30): lo usado es lo que ya salió más lo «Reservado», que es lo escrito que espera salir. Si vence sin salir, su reserva se libera. Lo que pasa del presupuesto espera tu sí, y lo que no tiene tarifa de Meta también; lo que no cuesta sigue saliendo. Para dejarlo salir solo este mes, en «Lo que hará» está «Pasar el presupuesto»; ahí ves también cuánto costaría cada campaña antes de que salga y, en «Campañas», lo vendido frente a lo que costó.",
           "Mientras WhatsApp no esté conectado, los mensajes quedan escritos en su conversación, sin salir: no cuestan nada, pero lo que costarían queda «Reservado» hasta que salgan o venzan.",
         ],
-        needs: "reportes.ver",
+        needs: "reports.view",
         screen: "argos",
       },
     ],
@@ -1253,7 +1253,7 @@ export const ARGOS_HELP_WAITING: HelpGroup = {
         "Cada campaña «Sale solo» de entrada. Si quieres verla antes, elige «Pedirme permiso» y espera tu sí; tu sí no pasa el presupuesto: si ya no alcanza, espera otro sí. Para que no salga, «Pausar». También puedes quitar a una clienta de un encargo antes de que se escriba.",
         "En «Reglas» pones cuántos mensajes recibe cada clienta por semana y por mes (de entrada, 1 y 4, sumando todas las campañas; los avisos de sus pedidos, como el recordatorio de su carrito sin pagar, no cuentan), el horario en que Sofi escribe y el presupuesto de Meta del mes. Si una clienta entra en dos campañas, va la primera de la lista. A una clienta no se le ofrece lo mismo en dos campañas dentro de 14 días.",
       ],
-      needs: "argos.decidir",
+      needs: "argos.decide",
       screen: "reportes",
     },
     {
@@ -1264,7 +1264,7 @@ export const ARGOS_HELP_WAITING: HelpGroup = {
         "Argos lleva la cuenta del mes contra el presupuesto de «Reglas» (de entrada, S/ 30): lo usado es lo que ya salió más lo «Reservado», que es lo escrito que espera salir. Si vence sin salir, su reserva se libera. Lo que pasa del presupuesto espera tu sí, y lo que no tiene tarifa de Meta también; lo que no cuesta sigue saliendo. En «Lo que hará» ves cuánto costaría cada campaña antes de que salga y en «Campañas», lo vendido frente a lo que costó.",
         "Mientras WhatsApp no esté conectado, los mensajes quedan escritos en su conversación, sin salir: no cuestan nada, pero lo que costarían queda «Reservado» hasta que salgan o venzan.",
       ],
-      needs: "reportes.ver",
+      needs: "reports.view",
       screen: "reportes",
     },
   ],
@@ -1568,7 +1568,7 @@ export function helpReplyOf(
       })
     return reply("datos", {
       askId,
-      say: `Eso es de las cifras de tu tienda, y no está en la guía. Pídeselo a quien ve Reportes: ${whoCan("reportes.ver")}.`,
+      say: `Eso es de las cifras de tu tienda, y no está en la guía. Pídeselo a quien ve Reportes: ${whoCan("reports.view")}.`,
     })
   }
   return reply("nada", { askId, say: HELP_WORDS.notInGuide })

@@ -239,14 +239,14 @@ beforeAll(async () => {
     await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).json.method.id
   ids.reparto = (
     await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
     })
   ).json.method.id
@@ -276,7 +276,7 @@ beforeAll(async () => {
   ids.botin40 = of("40")
   for (const variantId of [ids.t37, ids.t38, ids.t39, ids.botin40])
     await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 20,
     })
 }, 120_000)

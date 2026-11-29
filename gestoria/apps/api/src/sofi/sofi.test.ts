@@ -301,7 +301,7 @@ beforeAll(async () => {
   ids.yape = await pay({
     name: "Yape",
     typeCode: "68",
-    collection: "comprobante",
+    collection: "proof",
     details: "Yape al 987 654 321, a nombre de Rosa Quispe",
   })
   const deliver = async (body: Json) =>
@@ -309,7 +309,7 @@ beforeAll(async () => {
   ids.reparto = await deliver({
     name: "Reparto en Lima",
     type: "DeliveryModeOwnFleet",
-    cost: "fijo",
+    cost: "fixed",
     priceCents: 1000,
     maxDiscountCents: 1000,
   })
@@ -336,7 +336,7 @@ beforeAll(async () => {
     [ids.medias, 10],
   ] as const)
     await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity,
     })
   // Un producto de otra tienda: Sofi no lo puede vender aquí.
@@ -505,7 +505,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
       },
     )
     expect(confirmed.conversation.orders).toEqual([
-      expect.objectContaining({ number: "0001", state: "por_pagar", test: true }),
+      expect.objectContaining({ number: "0001", state: "to_pay", test: true }),
     ])
     const [order] = await db.ownerDb
       .select()
@@ -530,7 +530,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
       say("¡Gracias! Anoté tu pago de S/ 129: una persona del equipo lo revisa y te aviso."),
     )
     expect(lastSofi(paid).text).toContain("lo revisa")
-    expect(paid.conversation.orders[0].state).toBe("por_confirmar")
+    expect(paid.conversation.orders[0].state).toBe("to_confirm")
     // Una persona lo confirma; el pedido de prueba no mueve el stock.
     const detail = await call("lucia", "GET", `${base}/orders/${order!.id}`)
     expect(detail.json.order.bySofi).toBe(true)
@@ -543,7 +543,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
       `${base}/orders/${order!.id}/payments/${payment.id}/review`,
       { decision: "confirmar" },
     )
-    expect(reviewed.json.order.state).toBe("por_salir")
+    expect(reviewed.json.order.state).toBe("to_ship")
     const kardex = await call("rosa", "GET", `${base}/variants/${ids.t38}/kardex`)
     expect(kardex.json.stock).toBe(5)
   })
@@ -673,7 +673,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
       (r) => {
         const [order] = lastTool(r).pedidos as Json[]
         // Lo que espera a una persona no se dice cobrado: «pagado_confirmado» no aparece.
-        expect(order).toMatchObject({ por_confirmar: "S/ 80", falta_pagar: "S/ 49" })
+        expect(order).toMatchObject({ to_confirm: "S/ 80", falta_pagar: "S/ 49" })
         expect(order).not.toHaveProperty("pagado_confirmado")
         return {
           content:
@@ -855,7 +855,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
       .select()
       .from(saleOrder)
       .where(eq(saleOrder.id, confirmed.conversation.orders[0].id))
-    expect(order).toMatchObject({ marginUsedCents: 1000, state: "por_pagar" })
+    expect(order).toMatchObject({ marginUsedCents: 1000, state: "to_pay" })
     expect(order!.priceExpiresAt?.toISOString()).toBe(offer.vence)
   })
 
@@ -900,7 +900,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
       },
     )
     expect(again.conversation.orders).toEqual([
-      expect.objectContaining({ number, state: "por_pagar" }),
+      expect.objectContaining({ number, state: "to_pay" }),
     ])
   })
 
@@ -911,7 +911,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
       const variant = (await call("rosa", "GET", `${base}/products/${id}`)).json.product.variants[0]
         .id as string
       await call("rosa", "POST", `${base}/variants/${variant}/movements`, {
-        kind: "entrada",
+        kind: "entry",
         quantity: 3,
       })
       return id
@@ -920,7 +920,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
     const mocasin = await product("Mocasín de cuero QA", 14900)
     // La tienda puso el mocasín como lo más barato del botín: desde el mocasín, el botín no lo es.
     await call("rosa", "PATCH", `${base}/products/${botin}`, {
-      links: [{ productId: mocasin, kind: "parecido" }],
+      links: [{ productId: mocasin, kind: "similar" }],
     })
     // La ficha compara con el mismo precio de venta de hoy.
     const listed = (await call("rosa", "GET", `${base}/catalog`)).json.products as Json[]
@@ -961,10 +961,10 @@ describe("el envío que dice Sofi", () => {
     const agency = await deliver({
       name: "Envío a provincia",
       type: "ParcelService",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 800,
       agencies: ["Shalom", "Olva Courier"],
-      freight: "al_recoger",
+      freight: "on_pickup",
       eta: "De 2 a 4 días",
     })
     const id = await newTest()
@@ -1065,10 +1065,10 @@ describe("el envío que dice Sofi", () => {
     const antes = await deliver({
       name: "Agencia con flete",
       type: "ParcelService",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 800,
       agencies: ["Shalom"],
-      freight: "antes",
+      freight: "upfront",
       freightCents: 2000,
     })
     const id = await newTest()
@@ -1096,7 +1096,7 @@ describe("el envío que dice Sofi", () => {
     const zones = await deliver({
       name: "Reparto por zona",
       type: "DeliveryModeOwnFleet",
-      cost: "por_zona",
+      cost: "by_zone",
       freeFromCents: 20000,
       zones: [{ name: "Centro", priceCents: 1000, districts: ["150116"] }],
     })
@@ -1366,13 +1366,13 @@ describe("Argos le encarga a Sofi lo de rutina", () => {
     const delivered = await make()
     await db.ownerDb
       .update(saleOrder)
-      .set({ state: "entregado" })
+      .set({ state: "delivered" })
       .where(eq(saleOrder.id, delivered))
     await db.ownerDb.insert(orderEvent).values({
       storeId,
       orderId: delivered,
       actorUserId: "u-lucia",
-      action: "entregado",
+      action: "delivered",
       createdAt: new Date(Date.now() - 21 * 3_600_000),
     })
     // Pidió la 39 agotada; entra stock.
@@ -1380,7 +1380,7 @@ describe("Argos le encarga a Sofi lo de rutina", () => {
       sql`insert into stock_request (store_id, variant_id, conversation_id) values (${storeId}, ${ids.t39}, ${conversationId})`,
     )
     await call("rosa", "POST", `${base}/variants/${ids.t39}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 2,
     })
 
@@ -1444,7 +1444,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     expect(created.status).toBe(201)
     lona.id = created.json.product.id
     const patched = await call("rosa", "PATCH", `${base}/products/${lona.id}`, {
-      rubro: "calzado",
+      rubro: "footwear",
       rubroData: { horma: "Normal", material: "Lona" },
       web: { visible: true, slug: "zapatilla-de-lona" },
       offers: { delivery: true, discount: false, secondUnit: false, gift: "Medias tobilleras" },
@@ -1453,7 +1453,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     const variants = patched.json.product.variants as Json[]
     lona.negra38 = variants.find((v) => v.optionValues.join() === "negra,38")!.id
     await call("rosa", "POST", `${base}/variants/${lona.negra38}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 2,
     })
     // Los colores con su hex y una foto de cada uno: la de la negra es la que manda Sofi.
@@ -1544,7 +1544,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
 
   it("cada estado dice lo suyo, y lo que ya no se vende no sale", async () => {
     await call("rosa", "PATCH", `${base}/products/${lona.id}`, {
-      status: { kind: "encargo", days: 5 },
+      status: { kind: "made_to_order", days: 5 },
     })
     const id = await newTest()
     await write(
@@ -1557,7 +1557,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       },
     )
     await call("rosa", "PATCH", `${base}/products/${lona.id}`, {
-      status: { kind: "no_se_vende" },
+      status: { kind: "discontinued" },
     })
     await write(
       id,
@@ -1783,7 +1783,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       },
     )
     const cart = await call("rosa", "GET", `${base}/conversations/${id}/cart`)
-    expect(cart.json.cart).toMatchObject({ state: "por_pagar", bySofi: true, paid: false })
+    expect(cart.json.cart).toMatchObject({ state: "to_pay", bySofi: true, paid: false })
     // Con un pedido por pagar, la vitrina no arma otro: se paga ese.
     const again = await call("rosa", "POST", `${base}/conversations/${id}/cart`, {
       lines: [{ variantId: lona.negra38, quantity: 1 }],
@@ -1812,7 +1812,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     })
     expect(paid.status).toBe(200)
     expect(steps).toHaveLength(0)
-    expect(paid.json.cart).toMatchObject({ paid: true, state: "por_salir" })
+    expect(paid.json.cart).toMatchObject({ paid: true, state: "to_ship" })
     expect(lastSofi(paid.json).notice).toBe(true)
     expect(lastSofi(paid.json).text).toContain("Pago recibido")
     // No mueve el stock ni cuenta en Reportes.
@@ -1823,14 +1823,14 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       .select()
       .from(saleOrder)
       .where(eq(saleOrder.id, cart.json.cart.id))
-    expect(order).toMatchObject({ test: true, state: "por_salir" })
+    expect(order).toMatchObject({ test: true, state: "to_ship" })
     // Después del pago, la vitrina arma otro pedido de prueba con lo que eligió ahí.
     const placed = await call("rosa", "POST", `${base}/conversations/${id}/cart`, {
       lines: [{ variantId: lona.negra38, quantity: 1 }],
       deliveryMethodId: ids.reparto,
     })
     expect(placed.status).toBe(201)
-    expect(placed.json.cart).toMatchObject({ state: "por_pagar", bySofi: false })
+    expect(placed.json.cart).toMatchObject({ state: "to_pay", bySofi: false })
   })
 
   it("la vitrina anuncia lo que vale para cada variante y su carrito cuesta lo que arma el servidor", async () => {
@@ -1926,14 +1926,14 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       paymentMethodId: ids.yape,
     })
     expect(paid.status).toBe(200)
-    expect(paid.json.cart).toMatchObject({ paid: true, state: "por_salir" })
+    expect(paid.json.cart).toMatchObject({ paid: true, state: "to_ship" })
 
     // No entra a Pedidos ni a sus conteos.
     const after = await list()
     expect((after.orders as Json[]).map((o) => o.id)).not.toContain(orderId)
     expect((after.orders as Json[]).some((o) => o.test)).toBe(false)
     expect(after.counts).toEqual(before.counts)
-    for (const filter of ["para_entregar", "hoy", "por_pagar", "entregados"]) {
+    for (const filter of ["para_entregar", "hoy", "to_pay", "entregados"]) {
       const rows = (await call("lucia", "GET", `${base}/orders?filter=${filter}`)).json.orders
       expect((rows as Json[]).some((o) => o.test)).toBe(false)
     }
@@ -1962,12 +1962,12 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       expect(refused.json.error.code, path).toBe("TEST_ORDER")
     }
     const [order] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.id, orderId))
-    expect(order).toMatchObject({ test: true, state: "por_salir" })
+    expect(order).toMatchObject({ test: true, state: "to_ship" })
     // Ni al anotarlo ni al pagarlo se le anotó un aviso a la clienta.
     const notices = await db.ownerDb
       .select()
       .from(orderEvent)
-      .where(and(eq(orderEvent.orderId, orderId), eq(orderEvent.action, "aviso")))
+      .where(and(eq(orderEvent.orderId, orderId), eq(orderEvent.action, "notice")))
     expect(notices).toEqual([])
   })
 
@@ -2000,7 +2000,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       `${base}/orders/${saleId}/payments/${payment.id}/review`,
       { decision: "confirmar" },
     )
-    expect(confirmed.json.order).toMatchObject({ state: "por_salir", paid: true })
+    expect(confirmed.json.order).toMatchObject({ state: "to_ship", paid: true })
     const stock = async () =>
       (await call("rosa", "GET", `${base}/variants/${ids.medias}/kardex`)).json.stock as number
     const afterSale = await stock()
@@ -2033,11 +2033,11 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       .select({ kind: stockMovement.kind, reference: stockMovement.reference })
       .from(stockMovement)
       .where(and(eq(stockMovement.storeId, storeId), eq(stockMovement.variantId, ids.medias)))
-    expect(moves.filter((m) => m.reference === reference)).toEqual([{ kind: "venta", reference }])
+    expect(moves.filter((m) => m.reference === reference)).toEqual([{ kind: "sale", reference }])
     expect(moves.some((m) => m.reference?.startsWith("Prueba "))).toBe(false)
     // La venta sigue igual: pagada, sin «falta stock».
     const detail = await call("rosa", "GET", `${base}/orders/${saleId}`)
-    expect(detail.json.order).toMatchObject({ state: "por_salir", stockPending: false })
+    expect(detail.json.order).toMatchObject({ state: "to_ship", stockPending: false })
     // Y la referencia de una prueba nunca es la de una venta.
     expect(stockReference({ number, test: true })).toBe(`Prueba ${String(number).padStart(4, "0")}`)
     expect(stockReference({ number, test: false })).toBe(reference)
@@ -2489,12 +2489,12 @@ describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorI
         }
       },
     )
-    expect(sent.conversation.orders[0].state).toBe("por_confirmar")
+    expect(sent.conversation.orders[0].state).toBe("to_confirm")
     const [payment] = await db.ownerDb
       .select()
       .from(orderPayment)
       .where(eq(orderPayment.orderId, sent.conversation.orders[0].id))
-    expect(payment).toMatchObject({ kind: "comprobante", status: "por_confirmar" })
+    expect(payment).toMatchObject({ kind: "proof", status: "to_confirm" })
     // La captura va al bucket de las clientas, con su huella; nunca a la base (ADR 0246).
     expect(payment!.photo).toBeNull()
     expect(payment!.photoKey).toMatch(/\/payments\/[0-9a-f-]{36}\/receipt\/[0-9a-f-]{36}$/)

@@ -85,7 +85,7 @@ async function sendReceipt(orderId: string, cents: number) {
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
   form.set("captura", new File([png], "captura.png", { type: "image/png" }))
   const sent = await call("lucia", "POST", `${base}/orders/${orderId}/receipt`, undefined, form)
-  return (sent.json.order.payments as Json[]).find((p) => p.status === "por_confirmar")
+  return (sent.json.order.payments as Json[]).find((p) => p.status === "to_confirm")
 }
 
 const home = async (who: Who) => (await call(who, "GET", `${base}/home`)).json
@@ -142,13 +142,13 @@ describe("los primeros pasos se marcan con lo guardado (tablero 16)", () => {
     ).toBe(200)
     const pay = async (body: Json) =>
       (await call("rosa", "POST", `${base}/payment-methods`, body)).json.method.id as string
-    ids.yape = await pay({ name: "Yape", typeCode: "68", collection: "comprobante" })
-    ids.efectivo = await pay({ name: "Efectivo", typeCode: "10", collection: "al_recibir" })
+    ids.yape = await pay({ name: "Yape", typeCode: "68", collection: "proof" })
+    ids.efectivo = await pay({ name: "Efectivo", typeCode: "10", collection: "on_delivery" })
     ids.reparto = (
       await call("rosa", "POST", `${base}/delivery-methods`, {
         name: "Reparto en Lima",
         type: "DeliveryModeOwnFleet",
-        cost: "fijo",
+        cost: "fixed",
         priceCents: 1000,
         acceptsPayOnDelivery: true,
       })
@@ -175,7 +175,7 @@ describe("los primeros pasos se marcan con lo guardado (tablero 16)", () => {
       deliveries: ["Reparto en Lima"],
     })
     await call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 10,
     })
     expect(states(await home("rosa"))).toMatchObject({ catalogo: "hecho", sofi: "falta" })
@@ -251,7 +251,7 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
 
   it("al confirmarlo, entra en «Cobrado hoy», sale de «Te toca» y cuenta en «Sale hoy»", async () => {
     const payment = (await call("rosa", "GET", `${base}/orders/${paid}`)).json.order.payments.find(
-      (p: Json) => p.status === "por_confirmar",
+      (p: Json) => p.status === "to_confirm",
     )
     await call("lucia", "POST", `${base}/orders/${paid}/payments/${payment.id}/review`, {
       decision: "confirmar",
@@ -310,7 +310,7 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
     expect(rosa.figures.leaves).toEqual({ orders: 2, missed: 0 })
     const board = (await call("rosa", "GET", `${base}/dispatch`)).json
     const leaving = (board.deliveries as Json[]).filter(
-      (d) => d.state === "por_salir" || d.state === "en_camino",
+      (d) => d.state === "to_ship" || d.state === "on_the_way",
     )
     expect(leaving.map((d) => d.id).sort()).toEqual([paid, free].sort())
     await call("lucia", "POST", `${base}/orders/${free}/cancel`, { reason: "Fin de la prueba" })

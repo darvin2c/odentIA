@@ -1063,7 +1063,7 @@ export function createApp(deps: AppDeps) {
   )
   app.get("/api/stores/:id/catalog/sample-sheet", async (c) => {
     // Se pide desde la tienda, como todo lo de /api; la hoja no lleva datos de nadie.
-    await inStore(deps.appDb, c.get("person"), c.req.param("id"), "catalogo.ver", async () => {})
+    await inStore(deps.appDb, c.get("person"), c.req.param("id"), "catalog.view", async () => {})
     return c.body(exampleSheet(), 200, {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": 'attachment; filename="catalogo-ejemplo.csv"',
@@ -1828,7 +1828,7 @@ export function createApp(deps: AppDeps) {
     } else input = await bodyOf(c, customerMessageInput)
     const { id, conversationId } = c.req.param()
     // Primero el permiso: quien no prueba a Sofi (Configuración) no gasta el cupo de la tienda.
-    await inStore(deps.appDb, c.get("person"), id, "configuracion", async () => {})
+    await inStore(deps.appDb, c.get("person"), id, "settings", async () => {})
     const now = Date.now()
     const seen = testsBy.get(id)
     if (!seen || now - seen.since > TEST_WINDOW_MS) testsBy.set(id, { since: now, count: 1 })
@@ -1901,7 +1901,7 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/argos", async (c) =>
     c.json(await argosView(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  // Lo que decide una persona de las campañas de Argos (`argos.decidir`, `argos-view.ts`).
+  // Lo que decide una persona de las campañas de Argos (`argos.decide`, `argos-view.ts`).
   app.patch("/api/stores/:id/argos/rules", async (c) => {
     const input = await bodyOf(c, argosRulesInput)
     return c.json(await updateArgosRules(deps.appDb, c.get("person"), c.req.param("id"), input))
@@ -1956,7 +1956,7 @@ export function createApp(deps: AppDeps) {
 
   // La Ayuda (ADR 0227): el panel común de todas las apps pide aquí la pantalla, le pregunta a
   // Ariadna con la guía de gestorIA, dice si le sirvió y escribe a soporte. «Tus casos con
-  // soporte» es de quien puede escribirle (`ayuda.pedir`).
+  // soporte» es de quien puede escribirle (`help.request`).
   app.get("/api/stores/:id/help/screen", async (c) =>
     c.json({
       data: await helpScreen(

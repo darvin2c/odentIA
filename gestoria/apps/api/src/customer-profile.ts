@@ -457,7 +457,7 @@ export async function customerProfileIn(
         }
       : { state: "sin_preguntar", quote: null, at: null, channel: null },
     channels,
-    canCorrect: can(seat, "ventas.atender"),
+    canCorrect: can(seat, "sales.handle"),
   }
 }
 
@@ -514,7 +514,7 @@ export async function correctFact(
 ) {
   if (!z.uuid().safeParse(customerId).success)
     throw new StoreError(404, "NOT_FOUND", "Esa clienta ya no está")
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx, seat) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx, seat) => {
     const root = await shownRootIn(tx, storeId, customerId)
     return { profile: await correctFactIn(tx, storeId, root, person.userId, input, seat) }
   })

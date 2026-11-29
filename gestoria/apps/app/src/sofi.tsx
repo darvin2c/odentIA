@@ -1310,7 +1310,7 @@ function TestAsClient() {
     queryFn: () => api<{ products: CatalogItem[] }>(`/api/stores/${store.id}/catalog`),
   })
   // Solo lo que se vende: lo que ya no se vende no lo ofrece Sofi.
-  const products = (catalog.data?.products ?? []).filter((p) => p.state !== "no_se_vende")
+  const products = (catalog.data?.products ?? []).filter((p) => p.state !== "discontinued")
   const [picked, setPicked] = useState<string | null>(null)
   const product =
     products.find((p) => p.id === picked) ??
@@ -1391,7 +1391,7 @@ function TestAsClient() {
           storeId={store.id}
           productId={product.id}
           readiness={product.readiness}
-          edit={store.permissions.includes("configuracion")}
+          edit={store.permissions.includes("settings")}
           extraQuick={["¿Hacen cambios de talla?", "Quiero hablar con una persona"]}
           // A la ficha, en el dato del que salió (`#dato-<clave>`, `#precio`, `#variantes`…).
           onGo={(target) =>

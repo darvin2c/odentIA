@@ -453,7 +453,7 @@ export function boughtBadges(
 /** «WhatsApp · Instagram», sin «otro». */
 export function channelsText(channels: OrderChannel[]): string {
   return channels
-    .filter((c) => c !== "otro")
+    .filter((c) => c !== "other")
     .map((c) => CHANNELS[c])
     .join(" · ")
 }

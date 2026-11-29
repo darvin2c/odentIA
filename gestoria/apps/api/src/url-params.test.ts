@@ -22,5 +22,10 @@ describe("los valores de la dirección, en inglés", () => {
     expect(fromUrl("filter", "para_entregar")).toBe("para_entregar")
     expect(fromUrl("product", "loose")).toBe("suelta")
     expect(fromUrl("product", "6f1c")).toBe("6f1c")
+    // Los valores de la API que ya están en inglés: el de antes también vale.
+    expect(fromUrl("filter", "to_confirm")).toBe("to_confirm")
+    expect(fromUrl("filter", "por_pagar")).toBe("to_pay")
+    expect(fromUrl("mp", "prueba")).toBe("test")
+    expect(fromUrl("mp", "live")).toBe("live")
   })
 })

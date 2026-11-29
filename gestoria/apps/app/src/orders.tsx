@@ -174,7 +174,7 @@ export function OrdersPage() {
           title={
             filter === "hoy"
               ? "Nada para entregar hoy"
-              : filter === "por_confirmar"
+              : filter === "to_confirm"
                 ? "No hay pagos por confirmar"
                 : "No hay pedidos aquí"
           }
@@ -404,10 +404,10 @@ function OrderBody({ order }: { order: OrderDetail }) {
   const can = (p: string) => store.permissions.includes(p)
   const cur = store.currency
   const absorbed = order.deliveryListCents - order.deliveryCents
-  const open = !["entregado", "anulado"].includes(order.state)
+  const open = !["delivered", "cancelled"].includes(order.state)
   // Con dinero devuelto, el pedido ya no se anula (lo devuelto salió de la caja).
   const cancelAllowed =
-    open && order.refunds.length === 0 && (!order.moneyIn || can("pagos.confirmar"))
+    open && order.refunds.length === 0 && (!order.moneyIn || can("payments.confirm"))
   const notShipped = NOT_SHIPPED.includes(order.state)
   const [changing, setChanging] = useState(false)
   const { balance } = order
@@ -422,10 +422,10 @@ function OrderBody({ order }: { order: OrderDetail }) {
     <div className="flex flex-col">
       <NextStep order={order} />
       <ExchangeLinks order={order} />
-      {order.state === "entregado" && order.returnable.length > 0 && can("ventas.atender") ? (
+      {order.state === "delivered" && order.returnable.length > 0 && can("sales.handle") ? (
         <ExchangeAction order={order} />
       ) : null}
-      {notShipped && !exchange && can("ventas.atender") ? (
+      {notShipped && !exchange && can("sales.handle") ? (
         <div className="flex flex-wrap gap-2 pb-2">
           <Button variant="outline" onClick={() => setChanging(true)}>
             <Pencil aria-hidden />
@@ -528,7 +528,7 @@ function OrderBody({ order }: { order: OrderDetail }) {
           <p className="text-sm text-muted-foreground">
             {exchange && order.totalCents <= 0
               ? "No hay nada que cobrar."
-              : order.paymentCollection === "al_recibir"
+              : order.paymentCollection === "on_delivery"
                 ? "Se cobra al entregar."
                 : "Todavía no hay pagos anotados."}
           </p>
@@ -539,7 +539,7 @@ function OrderBody({ order }: { order: OrderDetail }) {
             ))}
           </ul>
         )}
-        {order.payments.length > 0 && order.state !== "anulado" ? (
+        {order.payments.length > 0 && order.state !== "cancelled" ? (
           <div className="flex flex-col gap-1 border-t pt-2">
             {balance.confirmedCents > 0 ? (
               <Row label="Cobrado">{money(balance.confirmedCents, cur)}</Row>
@@ -557,19 +557,19 @@ function OrderBody({ order }: { order: OrderDetail }) {
           </div>
         ) : null}
         <RefundLines order={order} />
-        {balance.overCents > 0 && order.state !== "anulado" ? (
+        {balance.overCents > 0 && order.state !== "cancelled" ? (
           <p className="text-sm text-warning">
             {exchange
               ? `Falta devolver ${money(balance.overCents, cur)}.`
               : `Sobra ${money(balance.overCents, cur)} de lo pagado: revisa si hay que devolverlo.`}
           </p>
         ) : null}
-        {balance.overCents > 0 && order.state !== "anulado" && can("pagos.confirmar") ? (
+        {balance.overCents > 0 && order.state !== "cancelled" && can("payments.confirm") ? (
           <RefundAction order={order} />
         ) : null}
-        {order.state === "por_pagar" ? (
+        {order.state === "to_pay" ? (
           <CollectActions order={order} />
-        ) : order.state !== "anulado" && balance.dueCents > 0 ? (
+        ) : order.state !== "cancelled" && balance.dueCents > 0 ? (
           <OtherPayment order={order} />
         ) : null}
       </Block>
@@ -620,10 +620,10 @@ function OrderBody({ order }: { order: OrderDetail }) {
           </Row>
         ) : null}
         {order.notes ? <p className="text-sm">{order.notes}</p> : null}
-        {(order.state === "por_salir" || order.state === "en_camino") && can("entregas") ? (
+        {(order.state === "to_ship" || order.state === "on_the_way") && can("deliveries") ? (
           <DeliveryActions order={order} />
         ) : null}
-        {notShipped && can("entregas") ? (
+        {notShipped && can("deliveries") ? (
           <div className="flex flex-wrap gap-2 pt-1">
             <MoveToDay order={order} />
           </div>
@@ -635,7 +635,7 @@ function OrderBody({ order }: { order: OrderDetail }) {
       </Block>
 
       {cancelAllowed ? <CancelOrder order={order} /> : null}
-      {open && order.moneyIn && !can("pagos.confirmar") ? (
+      {open && order.moneyIn && !can("payments.confirm") ? (
         <p className="pt-2 text-xs text-muted-foreground">
           Un pedido que ya tiene un pago lo anula quien confirma pagos.
         </p>
@@ -650,42 +650,42 @@ function NextStep({ order }: { order: OrderDetail }) {
   const due = order.balance.dueCents
   const dueText = money(due, store.currency)
   const text: Record<OrderDetail["state"], string | null> = {
-    por_pagar: order.priceExpired
+    to_pay: order.priceExpired
       ? "El precio acordado venció: si sigue en pie, usa «Cambiar» para volver a acordarlo."
       : order.linkConnected
         ? "Falta que pague. Mándale el link de pago o anota su captura cuando llegue."
         : order.linkTestMode
           ? "Falta que pague. Mercado Pago está en modo prueba: este pedido se cobra con captura o al recibir."
           : "Falta que pague. Anota su captura cuando llegue.",
-    por_confirmar: "Revisa la cuenta de la tienda y confirma el pago, o di que no coincide.",
-    por_salir: order.stockPending
+    to_confirm: "Revisa la cuenta de la tienda y confirma el pago, o di que no coincide.",
+    to_ship: order.stockPending
       ? "Ya pagó, pero no alcanza el stock de lo que lleva: registra la entrada en el catálogo antes de que salga."
       : due > 0
         ? `Listo para salir. Falta cobrar ${dueText}: se cobra al entregar.`
         : order.balance.paid
           ? "Pagado. Listo para salir."
           : "Listo para salir. Falta confirmar un pago.",
-    en_camino:
+    on_the_way:
       due > 0
         ? `Va en camino. Al entregar, cobra ${dueText}.`
         : "Va en camino. Márcalo como entregado cuando llegue.",
-    entregado: due > 0 ? `Entregado, pero falta cobrar ${dueText}.` : null,
-    anulado: order.cancelReason ? `Anulado: ${order.cancelReason}` : null,
+    delivered: due > 0 ? `Entregado, pero falta cobrar ${dueText}.` : null,
+    cancelled: order.cancelReason ? `Anulado: ${order.cancelReason}` : null,
   }
   const missed = missedReason(order)
   // Un cambio que cuesta menos o una devolución: lo que sobra se devuelve y se anota. Sin nada que
   // cobrar, el cambio no dice «Pagado»: lo que importa es recoger lo que vuelve.
   const noCharge = order.exchangeOf !== null && order.totalCents <= 0
   const refund =
-    order.exchangeOf && order.balance.overCents > 0 && order.state !== "anulado"
+    order.exchangeOf && order.balance.overCents > 0 && order.state !== "cancelled"
       ? `Falta devolver ${money(order.balance.overCents, store.currency)}: cuando lo devuelvas desde tu app, usa «Anotar la devolución».`
       : null
   const exchangeText: Partial<Record<OrderDetail["state"], string>> = {
-    por_salir: order.stockPending
-      ? (text.por_salir ?? "")
+    to_ship: order.stockPending
+      ? (text.to_ship ?? "")
       : `Listo para salir: recoge lo que vuelve. ${refund ?? ""}`.trim(),
-    en_camino: `Va en camino: al entregar, recoge lo que vuelve. ${refund ?? ""}`.trim(),
-    entregado: refund ?? "",
+    on_the_way: `Va en camino: al entregar, recoge lo que vuelve. ${refund ?? ""}`.trim(),
+    delivered: refund ?? "",
   }
   const message =
     missed !== null && !order.stockPending
@@ -697,8 +697,8 @@ function NextStep({ order }: { order: OrderDetail }) {
   const warn =
     order.priceExpired ||
     order.stockPending ||
-    order.state === "por_confirmar" ||
-    (order.state === "entregado" && due > 0)
+    order.state === "to_confirm" ||
+    (order.state === "delivered" && due > 0)
   return (
     <p
       className={`mb-2 rounded-lg px-3 py-2 text-sm ${warn ? "bg-warning-soft text-warning" : "bg-surface-muted"}`}
@@ -710,14 +710,14 @@ function NextStep({ order }: { order: OrderDetail }) {
 
 const PAYMENT_KINDS: Record<OrderPayment["kind"], string> = {
   link: "Por el link",
-  comprobante: "Captura",
-  al_recibir: "Al recibir",
+  proof: "Captura",
+  on_delivery: "Al recibir",
 }
 
 function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPayment }) {
   const { store } = useStoreContext()
   const cur = store.currency
-  const canConfirm = store.permissions.includes("pagos.confirmar")
+  const canConfirm = store.permissions.includes("payments.confirm")
   const [rejecting, setRejecting] = useState(false)
   const [undoing, setUndoing] = useState(false)
   const [correcting, setCorrecting] = useState(false)
@@ -730,23 +730,23 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
   // Deshacer: solo una captura confirmada, de un pedido que no se entregó ni se anuló.
   const undoable =
     canConfirm &&
-    payment.kind === "comprobante" &&
-    payment.status === "confirmado" &&
-    !["entregado", "anulado"].includes(order.state)
+    payment.kind === "proof" &&
+    payment.status === "confirmed" &&
+    !["delivered", "cancelled"].includes(order.state)
   const onlyConfirmed =
-    order.payments.filter((p) => p.status === "confirmado").length === 1 &&
-    order.state === "por_salir" &&
-    order.paymentCollection !== "al_recibir"
-  const review = (body: { decision: "confirmar" } | { decision: "no_coincide"; reason: string }) =>
+    order.payments.filter((p) => p.status === "confirmed").length === 1 &&
+    order.state === "to_ship" &&
+    order.paymentCollection !== "on_delivery"
+  const review = (body: { decision: "confirmar" } | { decision: "mismatch"; reason: string }) =>
     action.mutate({
       path: `payments/${payment.id}/review`,
       body,
       done: body.decision === "confirmar" ? "Pago confirmado" : "Anotado: el pago no coincide",
     })
   const status = {
-    por_confirmar: <Badge variant="warning">Por confirmar</Badge>,
-    confirmado: <Badge variant="success">Confirmado</Badge>,
-    no_coincide: <Badge variant="destructive">No coincide</Badge>,
+    to_confirm: <Badge variant="warning">Por confirmar</Badge>,
+    confirmed: <Badge variant="success">Confirmado</Badge>,
+    mismatch: <Badge variant="destructive">No coincide</Badge>,
   }[payment.status]
   return (
     <li className="flex flex-col gap-2 rounded-lg border px-3 py-2.5">
@@ -765,7 +765,7 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
           ? `llegó por el link el ${when(payment.createdAt)}`
           : `anotado por ${payment.createdByName ?? "alguien del equipo"} el ${when(payment.createdAt)}`}
         {payment.reviewedAt && payment.reviewedByName
-          ? `; ${payment.status === "confirmado" ? "confirmado" : "revisado"} por ${payment.reviewedByName} el ${when(payment.reviewedAt)}`
+          ? `; ${payment.status === "confirmed" ? "confirmed" : "revisado"} por ${payment.reviewedByName} el ${when(payment.reviewedAt)}`
           : ""}
       </p>
       {payment.note ? <p className="text-sm">{payment.note}</p> : null}
@@ -777,13 +777,13 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
       {payment.hasPhoto ? (
         <ReceiptImage storeId={store.id} orderId={order.id} paymentId={payment.id} />
       ) : null}
-      {payment.status === "por_confirmar" ? (
+      {payment.status === "to_confirm" ? (
         <ReceiptCheckNote id={checkId} payment={payment} currency={cur} />
       ) : null}
-      {payment.status === "por_confirmar" ? (
+      {payment.status === "to_confirm" ? (
         canConfirm ? (
           <>
-            {order.state === "anulado" ? (
+            {order.state === "cancelled" ? (
               <p className="text-sm text-warning">
                 El pedido está anulado: si lo confirmas, queda anotado para ver si hay que
                 devolverlo.
@@ -816,7 +816,7 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
               <Button variant="outline" onClick={() => setRejecting(true)}>
                 No coincide
               </Button>
-              {payment.kind === "comprobante" ? (
+              {payment.kind === "proof" ? (
                 <Button variant="ghost" onClick={() => setCorrecting(true)}>
                   Corregir lo anotado
                 </Button>
@@ -838,8 +838,8 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
         open={rejecting}
         title="El pago no coincide"
         description={
-          order.state === "por_confirmar" &&
-          order.payments.filter((p) => p.status === "por_confirmar").length === 1
+          order.state === "to_confirm" &&
+          order.payments.filter((p) => p.status === "to_confirm").length === 1
             ? "El pedido vuelve a «Por pagar». Pídele al cliente que lo revise: el aviso queda escrito en el pedido, pero todavía no se envía solo."
             : "Queda anotado con tu motivo, y el pedido sigue como está."
         }
@@ -848,7 +848,7 @@ function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPay
         pending={action.isPending}
         confirmDisabled={reason.trim().length < 3}
         error={action.isError ? action.error.message : null}
-        onConfirm={() => review({ decision: "no_coincide", reason })}
+        onConfirm={() => review({ decision: "mismatch", reason })}
         onClose={() => setRejecting(false)}
       >
         <ReasonField
@@ -1082,7 +1082,7 @@ function CollectActions({ order }: { order: OrderDetail }) {
             ? "Mercado Pago ya no deja cobrar con la cuenta de la tienda: hay que volver a conectarla en Configuración › Cobros."
             : order.linkTestMode
               ? "Mercado Pago está en modo prueba: con dinero de prueba no se cobra un pedido. Se pasa a «Cobrar de verdad» en Configuración › Cobros."
-              : store.permissions.includes("configuracion")
+              : store.permissions.includes("settings")
                 ? "Para cobrar con link de pago, conecta Mercado Pago en Configuración › Cobros."
                 : "El link de pago se usa cuando el Dueño lo conecte."}
         </p>
@@ -1139,7 +1139,7 @@ function ReceiptSheet({ order, onClose }: { order: OrderDetail; onClose: () => v
   const cur = store.currency
   const queryClient = useQueryClient()
   const due = order.balance.dueCents
-  const methods = useMethodsFor(order, "comprobante")
+  const methods = useMethodsFor(order, "proof")
   const fileInput = useRef<HTMLInputElement>(null)
   const save = useMutation({
     mutationFn: async (sent: {
@@ -1316,26 +1316,26 @@ function DeliveryActions({ order }: { order: OrderDetail }) {
   return (
     <div className="flex flex-col gap-2 pt-1">
       <div className="flex flex-wrap gap-2">
-        {order.state === "por_salir" && !pickup ? (
-          <Button onClick={() => setStep("salio")}>
+        {order.state === "to_ship" && !pickup ? (
+          <Button onClick={() => setStep("shipped")}>
             <Truck aria-hidden />
             Salió
           </Button>
         ) : null}
         <Button
-          variant={order.state === "en_camino" || pickup ? "default" : "outline"}
-          onClick={() => setStep("entregado")}
+          variant={order.state === "on_the_way" || pickup ? "default" : "outline"}
+          onClick={() => setStep("delivered")}
         >
           <PackageCheck aria-hidden />
           {due > 0 ? `Entregado y cobrado · ${money(due, store.currency)}` : "Entregado"}
         </Button>
-        {order.state === "en_camino" ? (
+        {order.state === "on_the_way" ? (
           <Button variant="ghost" onClick={() => setStep("no_entregado")}>
             <PackageX aria-hidden />
             No se entregó
           </Button>
         ) : null}
-        {order.deliveryType === "ParcelService" && order.state === "en_camino" ? (
+        {order.deliveryType === "ParcelService" && order.state === "on_the_way" ? (
           <Button variant="ghost" onClick={() => setStep("envio")}>
             Anotar el envío
           </Button>
@@ -1442,25 +1442,25 @@ function CancelOrder({ order }: { order: OrderDetail }) {
   )
 }
 
-const EVENT_TEXT: Record<Exclude<OrderDetail["events"][number]["action"], "aviso">, string> = {
-  creado: "Anotó el pedido",
+const EVENT_TEXT: Record<Exclude<OrderDetail["events"][number]["action"], "notice">, string> = {
+  created: "Anotó el pedido",
   link: "Creó el link de pago",
-  comprobante: "Anotó una captura del pago",
-  pago_confirmado: "Confirmó el pago",
-  pago_no_coincide: "Anotó que el pago no coincide",
-  pago_link: "Pago por el link",
-  salio: "Salió",
-  entregado: "Entregado",
-  anulado: "Anuló el pedido",
-  cambiado: "Cambió el pedido",
-  no_entregado: "No se entregó",
-  reprogramado: "Lo pasó a otro día",
-  pago_deshecho: "Deshizo la confirmación del pago",
-  repartidor: "Cambió quién lo lleva",
-  envio: "Anotó el envío por agencia",
-  cambio: "Creó un cambio",
-  dinero_devuelto: "Anotó lo que devolvió",
-  pago_corregido: "Corrigió lo anotado del pago",
+  proof: "Anotó una captura del pago",
+  payment_confirmed: "Confirmó el pago",
+  payment_mismatch: "Anotó que el pago no coincide",
+  payment_link: "Pago por el link",
+  shipped: "Salió",
+  delivered: "Entregado",
+  cancelled: "Anuló el pedido",
+  changed: "Cambió el pedido",
+  not_delivered: "No se entregó",
+  rescheduled: "Lo pasó a otro día",
+  payment_undone: "Deshizo la confirmación del pago",
+  courier: "Cambió quién lo lleva",
+  shipping: "Anotó el envío por agencia",
+  exchange: "Creó un cambio",
+  money_refunded: "Anotó lo que devolvió",
+  payment_corrected: "Corrigió lo anotado del pago",
 }
 
 /** Lo que decía la lectura de la captura cuando se confirmó (la constancia en la historia). */
@@ -1469,7 +1469,7 @@ const CHECK_WORDS: Record<string, string> = {
   monto: "el monto",
   titular: "el titular",
   fecha: "la fecha",
-  no_se_pudo: "no se pudo revisar",
+  unreadable: "no se pudo revisar",
   repetida: "ya anotada en otro pedido",
 }
 
@@ -1479,7 +1479,7 @@ function History({ order }: { order: OrderDetail }) {
     <ol className="flex flex-col gap-2.5">
       {order.events.map((event) => {
         const d = event.detail as Record<string, string | number | boolean | null>
-        if (event.action === "aviso")
+        if (event.action === "notice")
           return (
             <li key={event.id} className="flex flex-col gap-0.5 text-sm">
               <span className="text-xs text-muted-foreground">
@@ -1506,7 +1506,7 @@ function History({ order }: { order: OrderDetail }) {
           list(event.detail.volvio) ? `volvió ${list(event.detail.volvio)}` : null,
           typeof d.motivo === "string" ? `«${d.motivo}»` : null,
           typeof d.dia === "string"
-            ? event.action === "no_entregado"
+            ? event.action === "not_delivered"
               ? `sale el ${d.dia}`
               : d.dia
             : null,
@@ -1696,7 +1696,7 @@ export function NewOrderSheet({
     chosen: draft?.customer ?? null,
     customerName: "",
     customerPhone: "",
-    channel: draft?.channel ?? "otro",
+    channel: draft?.channel ?? "other",
     // Al cambiar, una línea negociada guarda su precio acordado; la que iba a su precio, o la que
     // cambia de variante, toma el de hoy.
     lines: editing
@@ -1815,8 +1815,8 @@ export function NewOrderSheet({
           gift: l.gift,
         })),
       deliveryMethodId: v.deliveryId,
-      zone: chosenDelivery?.cost === "por_zona" ? v.zone || null : null,
-      deliveryListCents: chosenDelivery?.cost === "se_acuerda" ? money_(v.deliveryCost) : null,
+      zone: chosenDelivery?.cost === "by_zone" ? v.zone || null : null,
+      deliveryListCents: chosenDelivery?.cost === "negotiated" ? money_(v.deliveryCost) : null,
       deliveryCents: money_(v.deliveryCharged),
       paymentMethodId: v.paymentId,
       deliverOn: v.deliverOn || null,
@@ -2137,7 +2137,7 @@ export function NewOrderSheet({
               />
             )}
           </form.AppField>
-          {delivery?.cost === "por_zona" ? (
+          {delivery?.cost === "by_zone" ? (
             <form.AppField
               name="zone"
               listeners={{ onChange: () => form.setFieldValue("deliveryCharged", "") }}
@@ -2154,7 +2154,7 @@ export function NewOrderSheet({
               )}
             </form.AppField>
           ) : null}
-          {delivery?.cost === "se_acuerda" ? (
+          {delivery?.cost === "negotiated" ? (
             <form.AppField name="deliveryCost">
               {(field) => (
                 <field.Control
@@ -2173,7 +2173,7 @@ export function NewOrderSheet({
               )}
             </form.AppField>
           ) : null}
-          {delivery && (delivery.cost === "fijo" || delivery.cost === "por_zona") ? (
+          {delivery && (delivery.cost === "fixed" || delivery.cost === "by_zone") ? (
             <form.AppField name="deliveryCharged">
               {(field) => (
                 <field.Control
@@ -2228,18 +2228,18 @@ export function NewOrderSheet({
                   label="Medio de pago"
                   placeholder="Elige cómo paga"
                   description={
-                    payment?.collection === "al_recibir"
+                    payment?.collection === "on_delivery"
                       ? "Se cobra en la puerta: el pedido queda listo para salir."
                       : undefined
                   }
                   options={payments.map((p) => ({
                     value: p.id,
                     label:
-                      p.collection === "al_recibir" && delivery && !delivery.acceptsPayOnDelivery
+                      p.collection === "on_delivery" && delivery && !delivery.acceptsPayOnDelivery
                         ? `${p.name} (esta entrega no acepta pago al recibir)`
                         : p.name,
                     disabled:
-                      p.collection === "al_recibir" &&
+                      p.collection === "on_delivery" &&
                       delivery !== undefined &&
                       !delivery.acceptsPayOnDelivery,
                   }))}

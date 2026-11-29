@@ -343,7 +343,7 @@ async function accessIn(tx: Db, storeId: string, accessId: string) {
 }
 
 /**
- * El Dueño o un Administrador acepta o rechaza el pedido (`equipo.gestionar`, ya comprobado por
+ * El Dueño o un Administrador acepta o rechaza el pedido (`team.manage`, ya comprobado por
  * quien llama, dentro de la tienda). Aceptado, soporte entra desde ahora por los minutos pedidos.
  */
 export async function answerSupportIn(

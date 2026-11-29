@@ -143,7 +143,7 @@ async function seedHistory(tx: Db, storeId: string) {
     await tx.insert(stockMovement).values({
       storeId,
       variantId,
-      kind: "entrada",
+      kind: "entry",
       quantity: 1,
       reason: "Reposición",
       actorUserId: rosa.userId,
@@ -156,7 +156,7 @@ async function seedHistory(tx: Db, storeId: string) {
     const [pending] = await tx
       .select({ id: orderPayment.id })
       .from(orderPayment)
-      .where(and(eq(orderPayment.orderId, orderId), eq(orderPayment.status, "por_confirmar")))
+      .where(and(eq(orderPayment.orderId, orderId), eq(orderPayment.status, "to_confirm")))
     let paymentId = pending?.id
     if (!paymentId) {
       const detail = await addReceipt(
@@ -260,14 +260,14 @@ async function seedHistory(tx: Db, storeId: string) {
         sql`coalesce(${customer.mergedInto}, ${customer.id}) = ${andrea}`,
       ),
     )
-  const byInstagram = andreaOrders.find((o) => o.channel === "instagram" && o.state === "entregado")
+  const byInstagram = andreaOrders.find((o) => o.channel === "instagram" && o.state === "delivered")
   if (byInstagram) await moveBack(byInstagram.id, 142)
   await bought(102, {
     customerId: andrea,
     address: "Av. Javier Prado Oeste 640, San Isidro",
     variantId: await sandalia("beige", "37"),
   })
-  const fromChat = andreaOrders.find((o) => o.conversationId && o.state === "por_confirmar")
+  const fromChat = andreaOrders.find((o) => o.conversationId && o.state === "to_confirm")
   if (fromChat) {
     await settle(fromChat.id, fromChat.totalCents)
     await moveBack(fromChat.id, 62)

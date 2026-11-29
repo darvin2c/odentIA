@@ -249,14 +249,14 @@ beforeAll(async () => {
     await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).json.method.id
   ids.reparto = (
     await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
     })
   ).json.method.id
@@ -286,7 +286,7 @@ beforeAll(async () => {
   const limpiadorVariant = variants.find((v) => v.optionValues.length === 0)!.id as string
   for (const variantId of [ids.z37, ids.z38, limpiadorVariant])
     await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 30,
     })
   // El catálogo es de antes: nada es «nuevo» (eso lo prueba el banco puro).
@@ -868,13 +868,13 @@ describe("«Lo que combina» reemplaza al «¿Te llegó bien?»", () => {
       const c = await withCart(name)
       await db.ownerDb
         .update(saleOrder)
-        .set({ state: "entregado" })
+        .set({ state: "delivered" })
         .where(eq(saleOrder.id, c.orderId))
       await db.ownerDb.insert(orderEvent).values({
         storeId,
         orderId: c.orderId,
         actorUserId: "u-lucia",
-        action: "entregado",
+        action: "delivered",
         createdAt: new Date(Date.now() - 21 * HOUR),
       })
       return c
@@ -887,7 +887,7 @@ describe("«Lo que combina» reemplaza al «¿Te llegó bien?»", () => {
     const [a, b] = [ids.zapatilla, ids.limpiador].sort()
     await db.ownerDb
       .insert(productLink)
-      .values({ storeId, productA: a!, productB: b!, kind: "combina" })
+      .values({ storeId, productA: a!, productB: b!, kind: "matches" })
     const withPair = await delivered("Bea Con Par")
     await runArgos(db.ownerDb, db.appDb)
     expect(await messagesOf(withPair.conversationId)).toHaveLength(0)

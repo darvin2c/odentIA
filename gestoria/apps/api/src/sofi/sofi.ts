@@ -191,8 +191,8 @@ const DELIVERY_WORDS = {
 
 const COLLECTION_WORDS = {
   link: "link de pago (se paga en línea)",
-  comprobante: "captura (el cliente paga y manda la captura; la confirma una persona)",
-  al_recibir: "al recibir",
+  proof: "captura (el cliente paga y manda la captura; la confirma una persona)",
+  on_delivery: "al recibir",
 } as const
 
 export interface SofiDeps {
@@ -282,7 +282,7 @@ export function consentWords(consent: Pick<ConsentNow, "state"> | null): string 
 }
 
 /** Los estados de un pedido que ya es una compra: pagó, mandó su captura o se paga al recibir. */
-export const BOUGHT_STATES = ["por_confirmar", "por_salir", "en_camino", "entregado"] as const
+export const BOUGHT_STATES = ["to_confirm", "to_ship", "on_the_way", "delivered"] as const
 const BOUGHT = new Set<string>(BOUGHT_STATES)
 const DAY_MS = 86_400_000
 
@@ -381,7 +381,7 @@ async function load(
                 orderPayment.orderId,
                 orders.map((o) => o.id),
               ),
-              eq(orderPayment.status, "confirmado"),
+              eq(orderPayment.status, "confirmed"),
             ),
           )
       : []
@@ -440,15 +440,15 @@ async function load(
       // Lo que cobra la tienda sale de la regla del envío (con el flete, si lo cobra antes). Por
       // zona, el pago al recibir y el envío gratis dependen de la zona: los dice ver_envio.
       const price = deliveryPriceOf(d, { zone: null, listCents: null })
-      const zoned = d.cost === "por_zona"
+      const zoned = d.cost === "by_zone"
       const cost =
-        d.cost === "se_acuerda"
+        d.cost === "negotiated"
           ? "se acuerda en el chat (pregunta a una persona si no lo sabes)"
           : zoned
             ? `por zona (el distrito dice la zona: usa ver_envio): ${d.zones.map((z) => `${z.name} ${say(z.priceCents)}`).join("; ")}`
             : price.ok && price.listCents > 0
               ? say(price.listCents)
-              : "gratis"
+              : "free"
       const free =
         !zoned && d.freeFromCents ? `; gratis desde ${say(d.freeFromCents)} de compra` : ""
       const door = zoned
@@ -459,7 +459,7 @@ async function load(
       // Por agencia: con qué agencias y quién paga el flete (ver_envio dice qué pedirle).
       const parcel =
         d.type === "ParcelService"
-          ? `${d.agencies.length ? ` · agencias: ${d.agencies.join(", ")}` : ""} · flete: ${freightWords(d, d.freight === "antes" && d.freightCents ? say(d.freightCents) : null)}`
+          ? `${d.agencies.length ? ` · agencias: ${d.agencies.join(", ")}` : ""} · flete: ${freightWords(d, d.freight === "upfront" && d.freightCents ? say(d.freightCents) : null)}`
           : ""
       return `- ${d.id} · ${d.name} (${DELIVERY_WORDS[d.type]}) · ${cost}${free}${d.eta ? ` · llega: ${d.eta}` : ""} · ${door}${parcel}${d.details ? ` · ${d.details}` : ""}`
     })
@@ -637,7 +637,7 @@ function asChat(message: typeof conversationMessage.$inferSelect): ChatMessage {
 }
 
 const channelOf = (channel: string): OrderChannel =>
-  channel === "whatsapp" || channel === "instagram" || channel === "messenger" ? channel : "otro"
+  channel === "whatsapp" || channel === "instagram" || channel === "messenger" ? channel : "other"
 
 /**
  * Responde el último mensaje del cliente de una conversación. Si otro turno de la misma

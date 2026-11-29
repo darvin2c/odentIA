@@ -96,12 +96,12 @@ const chainSql = (storeId: string, only: ReturnType<typeof sql>) => sql`
     join customer c on c.id = o.customer_id
     left join order_balance b on b.order_id = o.id
     where o.store_id = ${storeId} and o.test = false and o.exchange_of_id is null
-      and o.state in (${boughtSql()}) and (o.state = 'entregado' or coalesce(b.paid, false)) ${only}
+      and o.state in (${boughtSql()}) and (o.state = 'delivered' or coalesce(b.paid, false)) ${only}
     union all
     select ch.root, x.id, ch.head, x.created_at, x.total_cents, x.margin_used_cents, x.delivery_zone
     from sale_order x
     join chain ch on x.exchange_of_id = ch.id
-    where x.store_id = ${storeId} and x.test = false and x.state <> 'anulado'
+    where x.store_id = ${storeId} and x.test = false and x.state <> 'cancelled'
       and (x.state in (${boughtSql()}) or x.total_cents < 0)
   )`
 
@@ -796,7 +796,7 @@ export async function wantedIn(
       and(
         eq(saleOrder.storeId, storeId),
         inArray(saleOrder.customerId, family),
-        eq(saleOrder.state, "por_pagar"),
+        eq(saleOrder.state, "to_pay"),
         eq(saleOrder.test, false),
         isNull(saleOrder.exchangeOfId),
         sql`${saleOrder.createdAt} > ${new Date(now.getTime() - CART_MS).toISOString()}`,
@@ -869,7 +869,7 @@ const groupFields = {
 
 /** «Tus grupos»: los que guardó la tienda, del más viejo al más nuevo. */
 export async function listGroups(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => ({
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => ({
     groups: await tx
       .select(groupFields)
       .from(customerGroup)
@@ -885,7 +885,7 @@ export async function createGroup(
   storeId: string,
   input: z.infer<typeof groupInput>,
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const filters = savedFilters(input.filters)
     if (!hasFilters(input.filters) && !filters.q)
       throw new StoreError(400, "VALIDATION_ERROR", "Elige al menos un filtro para guardarlo", {
@@ -913,7 +913,7 @@ export async function createGroup(
 export async function removeGroup(appDb: Db, person: Person, storeId: string, groupId: string) {
   if (!z.uuid().safeParse(groupId).success)
     throw new StoreError(404, "NOT_FOUND", "Ese grupo ya no está")
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const [removed] = await tx
       .update(customerGroup)
       .set({ removedAt: new Date() })

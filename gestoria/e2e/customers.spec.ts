@@ -68,14 +68,14 @@ async function prepare() {
     await call("POST", `${store}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).method.id as string
   const shalom = (
     await call("POST", `${store}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
     })
   ).method.id as string
@@ -90,7 +90,7 @@ async function prepare() {
   const variants = (await call("GET", `${store}/products/${created.product.id}`)).product
     .variants as { id: string; optionValues: string[] }[]
   for (const v of variants)
-    await call("POST", `${store}/variants/${v.id}/movements`, { kind: "entrada", quantity: 5 })
+    await call("POST", `${store}/variants/${v.id}/movements`, { kind: "entry", quantity: 5 })
   const of = (color: string) => variants.find((v) => v.optionValues[0] === color)!.id
   const order = (over: Record<string, unknown>) =>
     call("POST", `${store}/orders`, {

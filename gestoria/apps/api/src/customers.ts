@@ -46,7 +46,7 @@ import { storeClockIn } from "./time.js"
  *   deja sola otra vez. Lo que decidió cada persona queda en la historia de la ficha.
  * - Al estrenar Clientes, los pedidos de antes no tienen ficha: no se unen solos por el teléfono.
  *
- * Lo ve y lo decide todo el equipo que atiende (`ventas.atender`): Dueño, Administrador y Ventas.
+ * Lo ve y lo decide todo el equipo que atiende (`sales.handle`): Dueño, Administrador y Ventas.
  * Lo que debe cada clienta es la suma del saldo único de sus pedidos (`order_balance`, entrega 1):
  * aquí no se recalcula.
  */
@@ -337,11 +337,11 @@ async function summariesOf(
       (select array_agg(g.phone order by (g.id = r.id) desc, g.created_at)
         from groups g where g.root = r.id and g.phone is not null) as phones,
       (select array_agg(distinct o.channel) from sale_order o join groups g on g.id = o.customer_id
-        where g.root = r.id and o.test = false and o.state <> 'anulado'
-          and o.channel <> 'otro') as channels,
+        where g.root = r.id and o.test = false and o.state <> 'cancelled'
+          and o.channel <> 'other') as channels,
       -- Un cambio o una devolución no es otra compra (tablero 17).
       (select count(*) from sale_order o join groups g on g.id = o.customer_id
-        where g.root = r.id and o.test = false and o.state <> 'anulado'
+        where g.root = r.id and o.test = false and o.state <> 'cancelled'
           and o.exchange_of_id is null) as purchases,
       last.created_at as last_at, last.delivery_zone as last_zone, last.id as last_order,
       nullif(last.address, '') as last_address,
@@ -351,7 +351,7 @@ async function summariesOf(
         join groups g on g.id = o.customer_id
         join order_balance b on b.order_id = o.id
         where g.root = r.id and o.test = false) as due_cents,
-      (select bool_and(o.payment_collection = 'al_recibir') from sale_order o
+      (select bool_and(o.payment_collection = 'on_delivery') from sale_order o
         join groups g on g.id = o.customer_id
         join order_balance b on b.order_id = o.id
         where g.root = r.id and o.test = false and b.due_cents > 0) as due_on_delivery
@@ -360,7 +360,7 @@ async function summariesOf(
     left join lateral (
       select o.id, o.created_at, o.delivery_zone, o.address from sale_order o
       join groups g on g.id = o.customer_id
-      where g.root = r.id and o.test = false and o.state <> 'anulado'
+      where g.root = r.id and o.test = false and o.state <> 'cancelled'
         and o.exchange_of_id is null
       order by o.created_at desc limit 1
     ) last on true
@@ -427,7 +427,7 @@ export async function listCustomers(
   options: string | ListFilters = "",
 ) {
   const filters: ListFilters = typeof options === "string" ? { q: options } : options
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const query = (filters.q ?? "").trim().slice(0, 80)
     const clock = await storeClockIn(tx, storeId)
     const profiles = await listProfilesIn(tx, storeId, clock)
@@ -489,7 +489,7 @@ export async function similarCustomers(
   involving?: string,
 ) {
   if (involving) uuidOr404(involving)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const members = await membersOf(tx, storeId)
     const root = involving ? members.find((m) => m.id === involving)?.root : undefined
     if (involving && !root) throw new StoreError(404, "NOT_FOUND", "Esa clienta ya no está")
@@ -523,7 +523,7 @@ export async function customerDetail(
   customerId: string,
 ) {
   uuidOr404(customerId)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx, seat) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx, seat) => {
     const head = await rootRow(tx, storeId, customerId)
     const members = await tx
       .select()
@@ -559,7 +559,7 @@ export async function customerDetail(
           eq(saleOrder.storeId, storeId),
           inArray(saleOrder.customerId, ids),
           // Lo anulado no es una compra; lo de «Probar a Sofi», tampoco.
-          ne(saleOrder.state, "anulado"),
+          ne(saleOrder.state, "cancelled"),
           eq(saleOrder.test, false),
         ),
       )
@@ -573,7 +573,7 @@ export async function customerDetail(
         and(
           eq(saleOrder.storeId, storeId),
           inArray(saleOrder.customerId, ids),
-          ne(saleOrder.state, "anulado"),
+          ne(saleOrder.state, "cancelled"),
           eq(saleOrder.test, false),
           // Un cambio o una devolución no es otra compra (tablero 17).
           isNull(saleOrder.exchangeOfId),
@@ -612,7 +612,7 @@ export async function customerDetail(
         and(
           eq(saleOrder.storeId, storeId),
           inArray(saleOrder.customerId, ids),
-          ne(saleOrder.state, "anulado"),
+          ne(saleOrder.state, "cancelled"),
           eq(saleOrder.test, false),
         ),
       )
@@ -672,7 +672,7 @@ export async function customerDetail(
     )
     const channelsOf = (id?: string) =>
       [...new Set(bought.filter((o) => !id || o.customerId === id).map((o) => o.channel))].filter(
-        (c) => c !== "otro",
+        (c) => c !== "other",
       )
     const noteBy = head.noteBy
       ? ((
@@ -819,7 +819,7 @@ export async function customerDetail(
       computed: { ...computed, wanted },
       /**
        * Lo que Argos le encargó a Sofi y cómo terminó, y «Esta semana: N de tope» (sin costos ni
-       * presupuesto; lo que costaría escribirle hoy, solo con `reportes.ver`).
+       * presupuesto; lo que costaría escribirle hoy, solo con `reports.view`).
        */
       campaigns: await customerCampaignsIn(tx, storeId, ids, seat),
       /** Quién es, en una línea (sin su grupo, que va como insignia). */
@@ -844,7 +844,7 @@ export async function updateCustomer(
   patch: z.infer<typeof customerPatch>,
 ) {
   uuidOr404(customerId)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const head = await rootRow(tx, storeId, customerId)
     const now = new Date()
     const noteChanged = patch.note !== undefined && patch.note !== head.note
@@ -876,7 +876,7 @@ export async function mergeCustomers(
   storeId: string,
   input: z.infer<typeof pairInput>,
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", (tx) =>
+  return inStore(appDb, person, storeId, "sales.handle", (tx) =>
     mergeCustomersIn(tx, storeId, person.userId, input),
   )
 }
@@ -930,7 +930,7 @@ export async function separateCustomer(
   customerId: string,
 ) {
   uuidOr404(customerId)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     await lockCustomers(tx, storeId)
     const [row] = await tx
       .select({ id: customer.id, mergedInto: customer.mergedInto })
@@ -1001,7 +1001,7 @@ export async function markDistinct(
   storeId: string,
   input: z.infer<typeof pairInput>,
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     await lockCustomers(tx, storeId)
     const one = await rootRow(tx, storeId, input.a)
     const two = await rootRow(tx, storeId, input.b)

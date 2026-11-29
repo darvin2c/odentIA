@@ -91,7 +91,7 @@ beforeAll(async () => {
   const delivery = await call("rosa", "POST", `${base}/delivery-methods`, {
     name: "Reparto",
     type: "DeliveryModeOwnFleet",
-    cost: "fijo",
+    cost: "fixed",
     priceCents: 1000,
     maxDiscountCents: 1000,
   })
@@ -99,7 +99,7 @@ beforeAll(async () => {
   const payment = await call("rosa", "POST", `${base}/payment-methods`, {
     name: "Yape",
     typeCode: "68",
-    collection: "comprobante",
+    collection: "proof",
   })
   paymentId = payment.json.method.id
 })
@@ -155,15 +155,15 @@ describe("la plantilla de cada rubro (decisión 1)", () => {
     const seen = await call("lucia", "GET", `${base}/templates`)
     expect(seen.status).toBe(200)
     expect(seen.json.rubros.map((r: { id: string }) => r.id)).toEqual([
-      "calzado",
-      "ropa",
-      "cosmetica",
-      "tecnologia",
-      "hogar",
+      "footwear",
+      "clothing",
+      "cosmetics",
+      "technology",
+      "home",
     ])
-    const tecnologia = seen.json.rubros.find((r: { id: string }) => r.id === "tecnologia")
+    const tecnologia = seen.json.rubros.find((r: { id: string }) => r.id === "technology")
     expect(tecnologia.fields.find((f: { key: string }) => f.key === "garantia")).toMatchObject({
-      type: "opcion",
+      type: "option",
       needed: true,
     })
     const fields = [
@@ -171,7 +171,7 @@ describe("la plantilla de cada rubro (decisión 1)", () => {
       { key: "horma", needed: true },
       { key: "plantilla", needed: true },
       { key: "limpia", needed: false },
-      { label: "¿Es vegano?", type: "opcion", options: ["Sí", "No"], needed: false },
+      { label: "¿Es vegano?", type: "option", options: ["Sí", "No"], needed: false },
     ]
     expect((await call("lucia", "PATCH", `${base}/templates/calzado`, { fields })).status).toBe(403)
     const saved = await call("mario", "PATCH", `${base}/templates/calzado`, { fields })
@@ -196,7 +196,7 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
   it("se guardan contra la plantilla, con «No aplica»; lo que no está en ella no entra", async () => {
     id = await newProduct("Zapatilla de lona")
     const bad = await call("rosa", "PATCH", `${base}/products/${id}`, {
-      rubro: "calzado",
+      rubro: "footwear",
       rubroData: { material: "Plástico" },
     })
     expect(bad.status).toBe(400)
@@ -204,13 +204,13 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
     expect(
       (
         await call("rosa", "PATCH", `${base}/products/${id}`, {
-          rubro: "calzado",
+          rubro: "footwear",
           rubroData: { ancho: "Una talla más" },
         })
       ).status,
     ).toBe(400)
     const ok = await call("rosa", "PATCH", `${base}/products/${id}`, {
-      rubro: "calzado",
+      rubro: "footwear",
       rubroData: {
         material: "lona",
         horma: "Normal",
@@ -263,15 +263,15 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
 
   it("el estado lo pone la tienda; disponible y agotado salen del stock", async () => {
     const assignment = await call("rosa", "PATCH", `${base}/products/${id}`, {
-      status: { kind: "encargo", days: 5 },
+      status: { kind: "made_to_order", days: 5 },
     })
-    expect(assignment.json.product).toMatchObject({ state: "encargo", statusDays: 5 })
+    expect(assignment.json.product).toMatchObject({ state: "made_to_order", statusDays: 5 })
     // Por encargo se vende sin stock: Sofi y el equipo lo pueden anotar.
     expect(
       assignment.json.product.readiness.items.find((i: { id: string }) => i.id === "stock").ok,
     ).toBe(true)
     expect(
-      (await call("rosa", "PATCH", `${base}/products/${id}`, { status: { kind: "encargo" } }))
+      (await call("rosa", "PATCH", `${base}/products/${id}`, { status: { kind: "made_to_order" } }))
         .status,
     ).toBe(400)
     const back = await call("rosa", "PATCH", `${base}/products/${id}`, { status: null })
@@ -302,7 +302,7 @@ describe("la cuadrícula de tallas y colores (decisión 6)", () => {
     )
     expect(negra38).toMatchObject({ stock: 2, priceCents: 11900 })
     const kardex = await call("rosa", "GET", `${base}/variants/${negra38.id}/kardex`)
-    expect(kardex.json.movements).toMatchObject([{ kind: "entrada", quantity: 2, balance: 2 }])
+    expect(kardex.json.movements).toMatchObject([{ kind: "entry", quantity: 2, balance: 2 }])
   })
 
   it("un producto nuevo con una opción «Color» la tiene como su color, en el lugar que esté", async () => {
@@ -362,7 +362,7 @@ describe("la cuadrícula de tallas y colores (decisión 6)", () => {
     for (const combo of ["blanca,38", "negra,38"]) {
       const v = await variantOf(combo)
       await call("rosa", "POST", `${base}/variants/${v.id}/movements`, {
-        kind: "ajuste",
+        kind: "adjustment",
         counted: v.stock - 1,
         reason: "Vendida en la tienda",
       })
@@ -430,7 +430,7 @@ describe("la cuadrícula de tallas y colores (decisión 6)", () => {
     )
     const kardex = await call("rosa", "GET", `${base}/variants/${negra38.id}/kardex`)
     expect(kardex.json.movements[0]).toMatchObject({
-      kind: "ajuste",
+      kind: "adjustment",
       quantity: -1,
       reason: "par dañado",
     })
@@ -524,13 +524,13 @@ describe("la cuadrícula de tallas y colores (decisión 6)", () => {
       unitCostCents: 6800,
     })
     const owner = await call("rosa", "GET", `${base}/products/${id}/history`)
-    expect(owner.json.events[0]).toMatchObject({ action: "cuadricula", actorName: "Rosa Quispe" })
+    expect(owner.json.events[0]).toMatchObject({ action: "grid", actorName: "Rosa Quispe" })
     expect(owner.json.events[0].changes).toContainEqual({
       field: "unitCostCents",
       from: null,
       to: 6800,
     })
-    expect(owner.json.events.at(-1).action).toBe("creado")
+    expect(owner.json.events.at(-1).action).toBe("created")
     const sales = await call("lucia", "GET", `${base}/products/${id}/history`)
     expect(
       sales.json.events[0].changes.some((c: { field: string }) => c.field === "unitCostCents"),
@@ -607,7 +607,7 @@ describe("la cuadrícula de tallas y colores (decisión 6)", () => {
         { field: "colorAdded", from: null, to: "roja" },
       ]),
     )
-    expect(events.at(-1)!.action).toBe("creado")
+    expect(events.at(-1)!.action).toBe("created")
   })
 })
 
@@ -772,13 +772,13 @@ describe("el precio de la ficha (dinero)", () => {
   it("en liquidación no se negocia; lo que ya no se vende no entra a un pedido", async () => {
     await call("rosa", "PATCH", `${base}/products/${id}`, {
       wholesale: null,
-      status: { kind: "liquidacion" },
+      status: { kind: "clearance" },
     })
     const haggle = await quoteOf([
       { variantId: variant("blanca,38"), quantity: 1, unitCents: 11000 },
     ])
     expect(haggle.json.fields["lines.0.unitCents"]).toMatch(/No se negocia/)
-    await call("rosa", "PATCH", `${base}/products/${id}`, { status: { kind: "no_se_vende" } })
+    await call("rosa", "PATCH", `${base}/products/${id}`, { status: { kind: "discontinued" } })
     const gone = await quoteOf([{ variantId: variant("blanca,38"), quantity: 1 }])
     expect(gone.json.fields["lines.0.variantId"]).toBe("Ese producto ya no se vende")
     await call("rosa", "PATCH", `${base}/products/${id}`, { status: null })
@@ -789,12 +789,12 @@ describe("el precio de la ficha (dinero)", () => {
     const mediasVariant = (await call("rosa", "GET", `${base}/products/${medias}`)).json.product
       .variants[0].id
     await call("rosa", "POST", `${base}/variants/${mediasVariant}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 5,
     })
     await call("rosa", "PATCH", `${base}/products/${id}`, {
       comboPercentOff: 10,
-      links: [{ productId: medias, kind: "combina" }],
+      links: [{ productId: medias, kind: "matches" }],
     })
     const alone = await quoteOf([{ variantId: mediasVariant, quantity: 1 }])
     expect(alone.json.quote.lines[0].autoUnitCents).toBe(2000)
@@ -815,7 +815,7 @@ describe("el precio de la ficha (dinero)", () => {
       customerId: null,
       customerName: "",
       customerPhone: null,
-      channel: "otro" as const,
+      channel: "other" as const,
       address: "",
       notes: "",
       lines: [{ variantId: variant("blanca,38"), quantity: 1, unitCents: 11000, gift: false }],
@@ -856,7 +856,7 @@ describe("el precio de la ficha (dinero)", () => {
 
   it("el simulador sale de la misma regla; lo que se gana solo con costos", async () => {
     await call("rosa", "POST", `${base}/variants/${variant("blanca,38")}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 1,
       unitCostCents: 6800,
     })
@@ -910,7 +910,7 @@ describe("el precio de la ficha (dinero)", () => {
     const free = await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Reparto gratis desde S/ 50",
       type: "DeliveryModeOwnFleet",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
       maxDiscountCents: 1000,
       freeFromCents: 5000,

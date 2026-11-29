@@ -299,7 +299,7 @@ async function seedDemoPlan(tx: Db, storeId: string, guestId?: string): Promise<
         chargeId: "semilla-cargo-1",
         amountCents: 1900,
         currency: "USD",
-        status: "confirmado",
+        status: "confirmed",
         at: at(-27),
       },
     ],

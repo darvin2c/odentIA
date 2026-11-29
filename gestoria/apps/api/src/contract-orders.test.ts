@@ -300,7 +300,7 @@ describe("la entrada de soporte", () => {
     ).toBe(409)
     const me = await call("soporteConCodigo", "GET", "/api/me")
     expect(me.json.stores).toMatchObject([
-      { id: storeId, role: "support", permissions: ["tienda.ver", "equipo.ver", "catalogo.ver"] },
+      { id: storeId, role: "support", permissions: ["store.view", "team.view", "catalog.view"] },
     ])
     expect(me.json.stores[0].supportUntil).toBeTruthy()
     expect(me.json.person).toEqual({

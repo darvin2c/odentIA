@@ -68,12 +68,12 @@ export async function openLoadRow(tx: Db, person: Person, storeId: string, loadI
     return new StoreError(
       409,
       "LOAD_CLOSED",
-      state === "creada"
+      state === "created"
         ? `${who ? `${who} ya pasó` : "Ya pasaste"} esta carga al catálogo: cambia cada producto en su página.`
         : `${who ? `${who} descartó` : "Descartaste"} esta carga. Abre otra para seguir.`,
     )
   }
-  if (row.state !== "abierta") throw await closed(row.state, row.finishedBy)
+  if (row.state !== "open") throw await closed(row.state, row.finishedBy)
   // Una a la vez: «Crear» no corre mientras otra persona cambia la carga. La regla de la base
   // solo deja tomar una carga abierta: si otra la cerró recién, no vuelve ninguna.
   const [locked] = await tx.select().from(bulkLoad).where(where).for("update")
@@ -127,7 +127,7 @@ async function newItem(
 
 /** Abre una carga nueva. */
 export async function openLoad(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .insert(bulkLoad)
       .values({ storeId, createdBy: person.userId })
@@ -142,7 +142,7 @@ export async function openLoad(appDb: Db, person: Person, storeId: string) {
  * `configuracion` la sigue), y la pantalla dice de quién es cada una para que no se pisen.
  */
 export async function storeLoads(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const rows = await tx.execute<{
       id: string
       state: string
@@ -154,10 +154,10 @@ export async function storeLoads(appDb: Db, person: Person, storeId: string) {
       photos: number
     }>(sql`
       select l.id, l.state, l.created_by, l.created_at, l.touched_at, l.created_products,
-        (select count(*)::int from bulk_load_item i where i.load_id = l.id and i.state <> 'quitado') as items,
+        (select count(*)::int from bulk_load_item i where i.load_id = l.id and i.state <> 'removed') as items,
         (select count(*)::int from bulk_load_photo p where p.load_id = l.id) as photos
       from bulk_load l where l.store_id = ${storeId}
-      order by (l.state = 'abierta') desc, l.created_at desc limit 30`)
+      order by (l.state = 'open') desc, l.created_at desc limit 30`)
     const who = await namesOf(
       tx,
       [...rows].map((r) => r.created_by),
@@ -170,7 +170,7 @@ export async function storeLoads(appDb: Db, person: Person, storeId: string) {
         createdByName: who.get(r.created_by) ?? null,
         createdAt: new Date(r.created_at).toISOString(),
         touchedAt: new Date(r.touched_at).toISOString(),
-        discardsAt: r.state === "abierta" ? discardsAt(r.touched_at) : null,
+        discardsAt: r.state === "open" ? discardsAt(r.touched_at) : null,
         createdProducts: r.created_products,
         items: r.items,
         photos: r.photos,
@@ -193,7 +193,7 @@ export async function loadDetail(
   loadId: string,
 ) {
   uuidOr404(loadId, "Esa carga ya no está")
-  const data = await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  const data = await inStore(appDb, person, storeId, "settings", async (tx) => {
     const [load] = await tx
       .select()
       .from(bulkLoad)
@@ -227,7 +227,7 @@ export async function loadDetail(
       : null,
   })
   const photos = await Promise.all(data.photos.map(photoView))
-  const live = data.items.filter((i) => i.state !== "quitado")
+  const live = data.items.filter((i) => i.state !== "removed")
   return {
     load: {
       id: data.load.id,
@@ -236,7 +236,7 @@ export async function loadDetail(
       createdByName: data.createdByName,
       createdAt: data.load.createdAt,
       touchedAt: data.load.touchedAt,
-      discardsAt: data.load.state === "abierta" ? discardsAt(data.load.touchedAt) : null,
+      discardsAt: data.load.state === "open" ? discardsAt(data.load.touchedAt) : null,
       createdProducts: data.load.createdProducts,
     },
     items: data.items.map((item) => ({
@@ -259,7 +259,7 @@ export async function loadDetail(
     loosePhotos: photos.filter((p) => !p.itemId),
     counts: {
       items: live.length,
-      ready: live.filter((i) => i.state === "listo").length,
+      ready: live.filter((i) => i.state === "ready").length,
       doubts: live.filter((i) => i.doubt).length,
       withoutPrice: live.filter((i) => !i.listPriceCents).length,
     },
@@ -281,7 +281,7 @@ export async function addLoadPhoto(
   options: { fileName: string; item: string | null },
 ) {
   if (!storage) throw new MediaOff()
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     const [{ n }] = (await tx.execute<{ n: number }>(
       sql`select count(*)::int as n from bulk_load_photo where load_id = ${loadId}`,
@@ -343,7 +343,7 @@ export async function moveLoadPhoto(
   patch: z.infer<typeof loadPhotoPatch>,
 ) {
   uuidOr404(photoId, "Esa foto ya no está en la carga")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     const [photo] = await tx
       .select()
@@ -372,7 +372,7 @@ export async function removeLoadPhoto(
   photoId: string,
 ) {
   uuidOr404(photoId, "Esa foto ya no está en la carga")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     const [row] = await tx
       .delete(bulkLoadPhoto)
@@ -407,7 +407,7 @@ const itemFields = {
   sizes: sizeList,
   /** El stock de cada variante («Stock por talla 2»). */
   stock: z.number().int().min(0).max(999_999),
-  state: z.enum(["revisar", "listo", "quitado"]),
+  state: z.enum(["to_review", "ready", "removed"]),
   doubt: z.string().trim().max(200).nullable(),
 }
 
@@ -501,7 +501,7 @@ export async function updateLoadItem(
   itemId: string,
   patch: z.infer<typeof loadItemPatch>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     const item = await itemRow(tx, loadId, itemId)
     const [row] = await tx
@@ -521,7 +521,7 @@ export async function updateLoadItems(
   loadId: string,
   input: z.infer<typeof loadBulkPatch>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     const items = await tx
       .select()
@@ -547,7 +547,7 @@ export async function joinLoadItems(
   itemId: string,
   from: string[],
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     const target = await itemRow(tx, loadId, itemId)
     const others = from.filter((id) => id !== itemId)
@@ -620,7 +620,7 @@ export async function loadSheet(
   const source = readSheetBytes(bytes)
   if (typeof source === "object" && !Array.isArray(source))
     return { added: 0, errors: [source] as SheetError[] }
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     const { currency, names, skus } = await sheetContext(tx, storeId)
     // Los nombres de la carga también cuentan: dos productos no se llaman igual.
@@ -631,7 +631,7 @@ export async function loadSheet(
         and(
           eq(bulkLoadItem.loadId, loadId),
           sql`${bulkLoadItem.name} <> ''`,
-          sql`${bulkLoadItem.state} <> 'quitado'`,
+          sql`${bulkLoadItem.state} <> 'removed'`,
         ),
       )
     for (const row of inLoad) names.add(row.name)
@@ -665,7 +665,7 @@ export async function loadSheet(
           }),
         ),
         sheetRow: planned.variants[0]?.row ?? null,
-        state: "listo",
+        state: "ready",
       })
       const ids = planned.photoFiles.flatMap((file) => {
         const id = byFile.get(sheetNameKey(file))
@@ -694,7 +694,7 @@ export interface LoadError {
  * producto. Una duda no frena (decisión 2).
  */
 export async function createFromLoad(appDb: Db, person: Person, storeId: string, loadId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     const items = (
       await tx
@@ -702,7 +702,7 @@ export async function createFromLoad(appDb: Db, person: Person, storeId: string,
         .from(bulkLoadItem)
         .where(eq(bulkLoadItem.loadId, loadId))
         .orderBy(asc(bulkLoadItem.position))
-    ).filter((i) => i.state !== "quitado")
+    ).filter((i) => i.state !== "removed")
     const photos = await tx
       .select()
       .from(bulkLoadPhoto)
@@ -814,7 +814,7 @@ export async function createFromLoad(appDb: Db, person: Person, storeId: string,
     await tx
       .update(bulkLoad)
       .set({
-        state: "creada",
+        state: "created",
         finishedBy: person.userId,
         finishedAt: sql`now()`,
         createdProducts: planned.length,
@@ -837,12 +837,12 @@ export async function createFromLoad(appDb: Db, person: Person, storeId: string,
 
 /** «Descartar»: la carga se cierra sin pasar nada al catálogo; sus fotos se borran. */
 export async function discardLoad(appDb: Db, person: Person, storeId: string, loadId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     await tx.delete(bulkLoadPhoto).where(eq(bulkLoadPhoto.loadId, loadId))
     await tx
       .update(bulkLoad)
-      .set({ state: "descartada", finishedBy: person.userId, finishedAt: sql`now()` })
+      .set({ state: "discarded", finishedBy: person.userId, finishedAt: sql`now()` })
       .where(eq(bulkLoad.id, loadId))
   })
 }
@@ -860,7 +860,7 @@ export async function discardStaleLoads(ownerDb: Db, now = new Date(), limit = 5
   const stale = await ownerDb
     .select({ id: bulkLoad.id })
     .from(bulkLoad)
-    .where(and(eq(bulkLoad.state, "abierta"), lt(bulkLoad.touchedAt, before)))
+    .where(and(eq(bulkLoad.state, "open"), lt(bulkLoad.touchedAt, before)))
     .orderBy(asc(bulkLoad.touchedAt))
     .limit(limit)
   let discarded = 0
@@ -869,15 +869,13 @@ export async function discardStaleLoads(ownerDb: Db, now = new Date(), limit = 5
       const [load] = await tx
         .select({ id: bulkLoad.id })
         .from(bulkLoad)
-        .where(
-          and(eq(bulkLoad.id, id), eq(bulkLoad.state, "abierta"), lt(bulkLoad.touchedAt, before)),
-        )
+        .where(and(eq(bulkLoad.id, id), eq(bulkLoad.state, "open"), lt(bulkLoad.touchedAt, before)))
         .for("update")
       if (!load) return false
       await tx.delete(bulkLoadPhoto).where(eq(bulkLoadPhoto.loadId, id))
       await tx
         .update(bulkLoad)
-        .set({ state: "descartada", finishedBy: BULK_LOAD_STALE_ACTOR, finishedAt: sql`now()` })
+        .set({ state: "discarded", finishedBy: BULK_LOAD_STALE_ACTOR, finishedAt: sql`now()` })
         .where(eq(bulkLoad.id, id))
       return true
     })

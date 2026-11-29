@@ -235,7 +235,7 @@ export async function whatsappStatus(
   storeId: string,
   deps: WhatsAppDeps,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .select({
         displayNumber: storeWhatsapp.displayNumber,
@@ -316,7 +316,7 @@ export async function connectWhatsApp(
   deps: WhatsAppDeps,
 ) {
   // Primero el permiso: quien no conecta no usa esto para preguntarle a Meta por claves.
-  await inStore(appDb, person, storeId, "configuracion", async () => {})
+  await inStore(appDb, person, storeId, "settings", async () => {})
   const app = deps.app
   const key = deps.secretsKey
   if (!app || !key) throw unavailable()
@@ -389,7 +389,7 @@ export async function connectWhatsApp(
     connectedAt: now,
   }
   try {
-    await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+    await inStore(appDb, person, storeId, "settings", async (tx) => {
       await tx
         .insert(storeWhatsapp)
         .values({ storeId, ...row })
@@ -425,7 +425,7 @@ function uniqueViolation(error: unknown, constraint: string): boolean {
  * número y la aplicación siguen como estaban (otra tienda o la misma pueden volver a conectarlo).
  */
 export async function disconnectWhatsApp(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .delete(storeWhatsapp)
       .where(eq(storeWhatsapp.storeId, storeId))

@@ -43,11 +43,7 @@ const inRosa = <T>(fn: (tx: Db) => Promise<T>) =>
 const asSofi = <T>(fn: (tx: Db) => Promise<T>, storeId = calzados) =>
   withPerson(db.appDb, { userId: "agente:sofi", email: "", storeId }, fn)
 
-const anOrder = (
-  number: number,
-  createdBy: string,
-  state: "por_pagar" | "por_salir" = "por_pagar",
-) => ({
+const anOrder = (number: number, createdBy: string, state: "to_pay" | "to_ship" = "to_pay") => ({
   storeId: calzados,
   number,
   state,
@@ -58,7 +54,7 @@ const anOrder = (
   deliveryListCents: 1000,
   deliveryCents: 1000,
   paymentName: "Yape",
-  paymentCollection: "comprobante" as const,
+  paymentCollection: "proof" as const,
   itemsAutoCents: 12900,
   subtotalCents: 12900,
   totalCents: 13900,
@@ -116,8 +112,8 @@ describe("Sofi en la base", () => {
       asSofi((tx) =>
         tx.insert(orderPayment).values({
           ...payment,
-          kind: "comprobante",
-          status: "confirmado",
+          kind: "proof",
+          status: "confirmed",
           reviewedAt: new Date(),
           reviewedBy: "agente:sofi",
         }),
@@ -125,17 +121,17 @@ describe("Sofi en la base", () => {
     ).rejects.toThrow()
     await expect(
       asSofi((tx) =>
-        tx.insert(orderPayment).values({ ...payment, kind: "al_recibir", status: "por_confirmar" }),
+        tx.insert(orderPayment).values({ ...payment, kind: "on_delivery", status: "to_confirm" }),
       ),
     ).rejects.toThrow()
     await asSofi((tx) =>
-      tx.insert(orderPayment).values({ ...payment, kind: "comprobante", status: "por_confirmar" }),
+      tx.insert(orderPayment).values({ ...payment, kind: "proof", status: "to_confirm" }),
     )
     // Y no lo revisa, aunque lo intente.
     const reviewed = await asSofi((tx) =>
       tx
         .update(orderPayment)
-        .set({ status: "confirmado", reviewedBy: "agente:sofi", reviewedAt: new Date() })
+        .set({ status: "confirmed", reviewedBy: "agente:sofi", reviewedAt: new Date() })
         .where(eq(orderPayment.orderId, orderId))
         .returning({ id: orderPayment.id }),
     )
@@ -145,17 +141,17 @@ describe("Sofi en la base", () => {
   it("solo deja un pedido por pagar o por confirmar: nunca lo da por pagado ni lo entrega", async () => {
     await expect(
       asSofi((tx) =>
-        tx.update(saleOrder).set({ state: "por_salir" }).where(eq(saleOrder.id, orderId)),
+        tx.update(saleOrder).set({ state: "to_ship" }).where(eq(saleOrder.id, orderId)),
       ),
     ).rejects.toThrow()
     await asSofi((tx) =>
-      tx.update(saleOrder).set({ state: "por_confirmar" }).where(eq(saleOrder.id, orderId)),
+      tx.update(saleOrder).set({ state: "to_confirm" }).where(eq(saleOrder.id, orderId)),
     )
     // Ya por confirmar, no lo vuelve a tocar (ni para anularlo).
     const touched = await asSofi((tx) =>
       tx
         .update(saleOrder)
-        .set({ state: "anulado", cancelReason: "otra vez" })
+        .set({ state: "cancelled", cancelReason: "otra vez" })
         .where(eq(saleOrder.id, orderId))
         .returning({ id: saleOrder.id }),
     )
@@ -163,7 +159,7 @@ describe("Sofi en la base", () => {
     // Ni anota uno que nace pagado y entregado.
     await expect(
       asSofi((tx) =>
-        tx.insert(saleOrder).values({ ...anOrder(2, "agente:sofi"), state: "entregado" as never }),
+        tx.insert(saleOrder).values({ ...anOrder(2, "agente:sofi"), state: "delivered" as never }),
       ),
     ).rejects.toThrow()
   })
@@ -175,7 +171,7 @@ describe("Sofi en la base", () => {
     const touched = await asSofi((tx) =>
       tx
         .update(saleOrder)
-        .set({ state: "anulado", cancelReason: "no es suyo" })
+        .set({ state: "cancelled", cancelReason: "no es suyo" })
         .where(eq(saleOrder.id, own!.id))
         .returning({ id: saleOrder.id }),
     )
@@ -185,8 +181,8 @@ describe("Sofi en la base", () => {
         tx.insert(orderPayment).values({
           storeId: calzados,
           orderId: own!.id,
-          kind: "comprobante",
-          status: "por_confirmar",
+          kind: "proof",
+          status: "to_confirm",
           amountCents: 13900,
           methodName: "Yape",
           methodType: "68",
@@ -197,7 +193,7 @@ describe("Sofi en la base", () => {
     // Ni anota uno «por salir» que no se paga al recibir: sería pagado sin pago.
     await expect(
       asSofi((tx) =>
-        tx.insert(saleOrder).values({ ...anOrder(4, "agente:sofi"), state: "por_salir" }),
+        tx.insert(saleOrder).values({ ...anOrder(4, "agente:sofi"), state: "to_ship" }),
       ),
     ).rejects.toThrow()
   })
@@ -248,7 +244,7 @@ describe("Sofi en la base", () => {
         tx.insert(stockMovement).values({
           storeId: calzados,
           variantId,
-          kind: "entrada",
+          kind: "entry",
           quantity: 5,
           actorUserId: "agente:sofi",
         }),

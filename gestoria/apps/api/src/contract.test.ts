@@ -758,7 +758,7 @@ describe("Argos se detiene con Sofi", () => {
     expect(
       (
         await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
-          kind: "entrada",
+          kind: "entry",
           quantity: 3,
         })
       ).status,

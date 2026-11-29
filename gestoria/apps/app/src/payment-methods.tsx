@@ -72,7 +72,7 @@ const LINK_KEY = (storeId: string) => ["link-de-pago", storeId]
 
 export function PaymentMethodsPage() {
   const { store } = useStoreContext()
-  const canEdit = store.permissions.includes("configuracion")
+  const canEdit = store.permissions.includes("settings")
   const lists = useQuery({
     queryKey: LISTS_KEY(store.id),
     queryFn: () => api<Lists>(`/api/stores/${store.id}/payments-and-delivery`),
@@ -192,10 +192,10 @@ function Mark({ text, tone, className }: { text: string; tone: string; className
 }
 
 function markOf(method: PaymentMethod, banks: Bank[]) {
-  const kind = method.kind === "link" ? "otro" : method.kind
-  if (method.kind === "transferencia") {
+  const kind = method.kind === "link" ? "other" : method.kind
+  if (method.kind === "transfer") {
     const bank = banks.find((b) => b.code === method.bankCode)
-    return { ...KINDS.transferencia, badge: bank?.short.slice(0, 3).toUpperCase() ?? "BAN" }
+    return { ...KINDS.transfer, badge: bank?.short.slice(0, 3).toUpperCase() ?? "BAN" }
   }
   return KINDS[kind]
 }
@@ -206,7 +206,7 @@ function lineOf(method: PaymentMethod, banks: Bank[]): string {
     return [phoneText(method.phone), method.holder, method.qrAt ? "con tu QR" : "sin QR"]
       .filter(Boolean)
       .join(" · ")
-  if (method.kind === "transferencia")
+  if (method.kind === "transfer")
     return [
       banks.find((b) => b.code === method.bankCode)?.short,
       method.accountNumber ? `cuenta ${method.accountNumber}` : null,
@@ -341,7 +341,7 @@ function LinkCard({
     },
   })
   const connect = useMutation({
-    mutationFn: (mode: "prueba" | "real") =>
+    mutationFn: (mode: "test" | "live") =>
       api<{ url: string }>(`/api/stores/${storeId}/payment-link/connect`, {
         method: "POST",
         body: { mode },
@@ -373,14 +373,14 @@ function LinkCard({
   }
   const [removing, setRemoving] = useState(false)
   // El cajón de las claves: para conectar en prueba o para «Cobrar de verdad».
-  const [keys, setKeys] = useState<"prueba" | "real" | null>(null)
+  const [keys, setKeys] = useState<"test" | "live" | null>(null)
   const data = status.data
   const connection = data?.connection ?? null
   const fee = feeText(currency)
   // Entrar a la cuenta necesita la aplicación de gestorIA en Mercado Pago; si no está, o si la
   // tienda se conectó con sus claves, todo sigue por las claves.
-  const byKeys = !data?.accountDoor || connection?.via === "claves"
-  const reconnect = (mode: "prueba" | "real") => (byKeys ? setKeys(mode) : connect.mutate(mode))
+  const byKeys = !data?.accountDoor || connection?.via === "keys"
+  const reconnect = (mode: "test" | "live") => (byKeys ? setKeys(mode) : connect.mutate(mode))
 
   let body: ReactNode
   if (status.isPending) body = <LoadingState message="Mirando cómo está tu Mercado Pago…" />
@@ -413,7 +413,7 @@ function LinkCard({
               <Button
                 className="bg-[#00b1ea] text-white hover:bg-[#009fd3]"
                 disabled={connect.isPending}
-                onClick={() => reconnect("prueba")}
+                onClick={() => reconnect("test")}
               >
                 {byKeys ? <KeyRound aria-hidden /> : null}
                 {byKeys
@@ -435,7 +435,7 @@ function LinkCard({
               <button
                 type="button"
                 className="w-fit text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                onClick={() => setKeys("prueba")}
+                onClick={() => setKeys("test")}
               >
                 ¿Prefieres usar tus propias claves?
               </button>
@@ -453,7 +453,7 @@ function LinkCard({
       </div>
     )
   else {
-    const test = connection.mode === "prueba"
+    const test = connection.mode === "test"
     const broken = connection.state !== "conectada"
     body = (
       <div className="flex flex-col gap-4">
@@ -474,7 +474,7 @@ function LinkCard({
             </span>
             <span className="text-sm text-muted-foreground">
               {[
-                connection.via === "claves"
+                connection.via === "keys"
                   ? "Conectada con tus claves"
                   : "Conectada entrando a tu cuenta",
                 connection.account ? `Cuenta ${connection.account}` : null,
@@ -503,7 +503,7 @@ function LinkCard({
                       ? "Creando el link…"
                       : `Probar con ${money(trialCents(currency), currency)}`}
                   </Button>
-                  <Button disabled={connect.isPending} onClick={() => reconnect("real")}>
+                  <Button disabled={connect.isPending} onClick={() => reconnect("live")}>
                     Cobrar de verdad
                   </Button>
                 </>
@@ -515,7 +515,7 @@ function LinkCard({
           <p role="status" className="rounded-lg bg-danger-soft px-3 py-2 text-sm">
             {connection.state === "vencida"
               ? "Mercado Pago ya no deja usar la conexión: venció su permiso. Vuelve a conectar para seguir cobrando con link; mientras tanto, los pedidos se cobran a tu número o al recibir."
-              : connection.via === "claves"
+              : connection.via === "keys"
                 ? "Mercado Pago ya no reconoce tus claves: pudiste cambiarlas o borrar tu aplicación en su panel. Toca «Volver a conectar» y pega el Access Token de nuevo; mientras tanto, cobra a tu número o al recibir."
                 : "Quitaste el permiso de gestorIA en Mercado Pago. Los links ya no se confirman solos: vuelve a conectar o cobra a tu número."}
           </p>
@@ -600,11 +600,11 @@ function KeysDrawer({
 }: {
   storeId: string
   currency: string
-  mode: "prueba" | "real"
+  mode: "test" | "live"
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
-  const real = mode === "real"
+  const real = mode === "live"
   // «Probar» y conectar mandan lo mismo; solo cambia si se guarda.
   const sendKeys = (path: string) => (accessToken: string) =>
     api<{ account: string | null }>(`/api/stores/${storeId}/payment-link/${path}`, {
@@ -869,7 +869,7 @@ const formShape = z.object({
   cci: z.string(),
   name: z.string(),
   typeCode: z.custom<PaymentTypeCode>(),
-  collection: z.enum(["comprobante", "al_recibir"]),
+  collection: z.enum(["proof", "on_delivery"]),
   details: z.string(),
   isActive: z.boolean(),
   qr: z.custom<QrChoice>(),
@@ -885,14 +885,14 @@ function formSchemaOf(banks: Bank[]) {
       if (!v.phone) need("phone", "Escribe el celular con el que cobras")
       if (!v.holder.trim()) need("holder", "Escribe a nombre de quién está, como aparece en la app")
     }
-    if (v.kind === "transferencia") {
+    if (v.kind === "transfer") {
       if (!v.bankCode) need("bankCode", "Elige tu banco de la lista")
       if (!v.accountNumber.trim()) need("accountNumber", "Escribe el número de cuenta")
       if (!v.holder.trim()) need("holder", "Escribe a nombre de quién está la cuenta")
       const issue = cciIssue(v.cci, v.bankCode, banks)
       if (issue) need("cci", issue)
     }
-    if (v.kind === "otro" && !v.name.trim()) need("name", "Escribe cómo lo dirá Sofi")
+    if (v.kind === "other" && !v.name.trim()) need("name", "Escribe cómo lo dirá Sofi")
   })
 }
 
@@ -905,7 +905,7 @@ function bodyOf(v: FormValues) {
     case "yape":
     case "plin":
       return { kind: v.kind, phone: v.phone, holder: v.holder, isActive: v.isActive }
-    case "transferencia":
+    case "transfer":
       return {
         kind: v.kind,
         bankCode: v.bankCode,
@@ -914,12 +914,12 @@ function bodyOf(v: FormValues) {
         holder: v.holder,
         isActive: v.isActive,
       }
-    case "efectivo":
+    case "cash":
     case "pos":
       return { kind: v.kind, details: v.details, isActive: v.isActive }
     default:
       return {
-        kind: "otro",
+        kind: "other",
         name: v.name,
         typeCode: v.typeCode,
         collection: v.collection,
@@ -981,13 +981,13 @@ function PaymentForm({
       bankCode: method?.bankCode ?? "",
       accountNumber: method?.accountNumber ?? "",
       cci: method?.cci ? cciText(method.cci) : "",
-      name: method?.kind === "otro" ? method.name : "",
-      typeCode: (method?.kind === "otro" ? method.typeCode : "68") as PaymentTypeCode,
-      collection: (method?.kind === "otro" && method.collection === "al_recibir"
-        ? "al_recibir"
-        : "comprobante") as "comprobante" | "al_recibir",
+      name: method?.kind === "other" ? method.name : "",
+      typeCode: (method?.kind === "other" ? method.typeCode : "68") as PaymentTypeCode,
+      collection: (method?.kind === "other" && method.collection === "on_delivery"
+        ? "on_delivery"
+        : "proof") as "proof" | "on_delivery",
       details:
-        method?.kind === "otro" || method?.kind === "efectivo" || method?.kind === "pos"
+        method?.kind === "other" || method?.kind === "cash" || method?.kind === "pos"
           ? method.details
           : "",
       isActive: method?.isActive ?? true,
@@ -1009,7 +1009,7 @@ function PaymentForm({
   // El CCI completo se juzga mientras se escribe (y al cambiar de banco), como error del campo: rojo
   // y `aria-invalid`. Uno a medias se dice al salir del campo o al guardar.
   useEffect(() => {
-    if (kind !== "transferencia" || !cciReady(values.cci)) return
+    if (kind !== "transfer" || !cciReady(values.cci)) return
     const issue = cciIssue(values.cci, values.bankCode, banks)
     if (issue) addSubmitErrors(form, { cci: issue })
     else clearSubmitErrors(form, (name) => name === "cci")
@@ -1102,7 +1102,7 @@ function PaymentForm({
           </>
         ) : null}
 
-        {kind === "transferencia" ? (
+        {kind === "transfer" ? (
           <>
             <form.AppField name="bankCode">
               {(field) => (
@@ -1157,7 +1157,7 @@ function PaymentForm({
           </>
         ) : null}
 
-        {kind === "otro" ? (
+        {kind === "other" ? (
           <>
             <form.AppField name="name">
               {(field) => (
@@ -1188,8 +1188,8 @@ function PaymentForm({
                       aria-label="Cuándo paga"
                       value={field.state.value}
                       options={[
-                        { value: "comprobante", label: "Antes, con captura" },
-                        { value: "al_recibir", label: "Al recibir" },
+                        { value: "proof", label: "Antes, con captura" },
+                        { value: "on_delivery", label: "Al recibir" },
                       ]}
                       onChange={(next) => field.handleChange(next)}
                     />
@@ -1200,17 +1200,17 @@ function PaymentForm({
           </>
         ) : null}
 
-        {kind === "otro" || kind === "efectivo" || kind === "pos" ? (
+        {kind === "other" || kind === "cash" || kind === "pos" ? (
           <form.AppField name="details">
             {(field) => (
               <field.TextareaField
-                label={kind === "otro" ? "Lo que envía Sofi para pagar" : "Nota para Sofi"}
+                label={kind === "other" ? "Lo que envía Sofi para pagar" : "Nota para Sofi"}
                 rows={2}
-                maxLength={kind === "otro" ? 500 : 300}
+                maxLength={kind === "other" ? 500 : 300}
                 placeholder={
                   kind === "pos"
                     ? "Kevin lleva el POS de la tienda"
-                    : kind === "efectivo"
+                    : kind === "cash"
                       ? "Solo en tus zonas de Lima, con tu repartidor"
                       : ""
                 }

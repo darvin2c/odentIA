@@ -107,7 +107,7 @@ async function seedCatalog(tx: Db, storeId: string, now: Date) {
       await tx.insert(stockMovement).values({
         storeId,
         variantId: variant!.id,
-        kind: "entrada",
+        kind: "entry",
         quantity: input.stock,
         unitCostCents: Math.round(input.listPriceCents * 0.45),
         actorUserId: "semilla-mario",

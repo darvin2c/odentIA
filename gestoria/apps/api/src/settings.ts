@@ -41,8 +41,8 @@ import { supportForTeam } from "./support.js"
 /** El orden en que cobra Sofi (tablero 14): link, después captura y al final al recibir. */
 export const COLLECTION_RANK: Record<(typeof PAYMENT_COLLECTIONS)[number], number> = {
   link: 0,
-  comprobante: 1,
-  al_recibir: 2,
+  proof: 1,
+  on_delivery: 2,
 }
 
 const cents = z.number().int("Escribe un monto válido").min(0).max(100_000_000)
@@ -96,19 +96,19 @@ export const deliveryInput = z
     isActive: z.boolean().default(true),
   })
   .superRefine((d, ctx) => {
-    if (d.freight === "antes" && d.freightCents === null)
+    if (d.freight === "upfront" && d.freightCents === null)
       ctx.addIssue({
         code: "custom",
         path: ["freightCents"],
         message: "Escribe cuánto cobras de flete",
       })
     const zones = zonesProblem(d.zones)
-    if (d.cost === "por_zona" && zones) ctx.addIssue({ code: "custom", ...zones })
-    if (d.cost === "fijo" && d.priceCents === null)
+    if (d.cost === "by_zone" && zones) ctx.addIssue({ code: "custom", ...zones })
+    if (d.cost === "fixed" && d.priceCents === null)
       ctx.addIssue({ code: "custom", path: ["priceCents"], message: "Escribe el precio del envío" })
-    if (d.cost === "por_zona" && d.zones.length === 0)
+    if (d.cost === "by_zone" && d.zones.length === 0)
       ctx.addIssue({ code: "custom", path: ["zones"], message: "Agrega al menos una zona" })
-    if (d.cost !== "fijo" && d.cost !== "por_zona" && (d.maxDiscountCents ?? d.freeFromCents))
+    if (d.cost !== "fixed" && d.cost !== "by_zone" && (d.maxDiscountCents ?? d.freeFromCents))
       ctx.addIssue({
         code: "custom",
         path: ["maxDiscountCents"],
@@ -119,7 +119,7 @@ export const deliveryInput = z
   .transform((d) => {
     // El pago al recibir de cada zona; si no lo dice, el de la forma de entrega. Con zonas, la
     // forma acepta pago al recibir si alguna de sus zonas lo acepta.
-    const zones = (d.cost === "por_zona" ? d.zones : []).map((zone) => ({
+    const zones = (d.cost === "by_zone" ? d.zones : []).map((zone) => ({
       ...zone,
       payOnDelivery: zone.payOnDelivery ?? d.acceptsPayOnDelivery,
     }))
@@ -127,11 +127,11 @@ export const deliveryInput = z
       ...d,
       acceptsPayOnDelivery:
         zones.length > 0 ? zones.some((zone) => zone.payOnDelivery) : d.acceptsPayOnDelivery,
-      freightCents: d.freight === "antes" ? d.freightCents : null,
-      priceCents: d.cost === "fijo" ? d.priceCents : null,
+      freightCents: d.freight === "upfront" ? d.freightCents : null,
+      priceCents: d.cost === "fixed" ? d.priceCents : null,
       zones,
-      maxDiscountCents: d.cost === "fijo" || d.cost === "por_zona" ? d.maxDiscountCents : null,
-      freeFromCents: d.cost === "fijo" || d.cost === "por_zona" ? d.freeFromCents : null,
+      maxDiscountCents: d.cost === "fixed" || d.cost === "by_zone" ? d.maxDiscountCents : null,
+      freeFromCents: d.cost === "fixed" || d.cost === "by_zone" ? d.freeFromCents : null,
     }
   })
 
@@ -180,7 +180,7 @@ function idOf(id: string, what: string): string {
 }
 
 export async function paymentsAndDeliveries(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "store.view", async (tx) => {
     const payments = await paymentMethodsIn(tx, storeId)
     const deliveries = await tx
       .select()
@@ -222,7 +222,7 @@ export async function createDelivery(
   storeId: string,
   input: z.infer<typeof deliveryInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await underLimit(tx, storeDeliveryMethod, storeId)
     const zones = await checkZonesIn(tx, storeId, null, input.zones)
     const [row] = await tx
@@ -248,7 +248,7 @@ export async function updateDelivery(
   { change: patch, version }: z.infer<typeof deliveryPatch>,
 ) {
   idOf(id, "forma de entrega")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const before = await lockedDelivery(tx, storeId, id)
     // La forma entera (no solo encender o apagar) se guarda solo sobre la versión que se vio.
     if ("type" in patch && (version === null || Date.parse(version) !== before.updatedAt.getTime()))
@@ -311,7 +311,7 @@ function zoneKey(zone: unknown): string {
     z.name,
     z.priceCents,
     list(z.districts),
-    z.lead ?? "manana",
+    z.lead ?? "tomorrow",
     z.cutoff ?? null,
     list(z.weekdays),
     slots,
@@ -328,9 +328,9 @@ export async function changeZone(
   change: z.infer<typeof zoneChange>,
 ) {
   idOf(id, "forma de entrega")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const method = await lockedDelivery(tx, storeId, id)
-    if (method.cost !== "por_zona") throw staleProblem()
+    if (method.cost !== "by_zone") throw staleProblem()
     const current = method.zones
     const indexOf = (name: string | null) =>
       name === null ? -1 : current.findIndex((z) => z.name === name)
@@ -396,7 +396,7 @@ export async function changeZone(
 
 export async function deleteDelivery(appDb: Db, person: Person, storeId: string, id: string) {
   idOf(id, "forma de entrega")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .delete(storeDeliveryMethod)
       .where(and(eq(storeDeliveryMethod.id, id), eq(storeDeliveryMethod.storeId, storeId)))
@@ -425,8 +425,8 @@ export async function deleteDelivery(appDb: Db, person: Person, storeId: string,
  * lo último que se supo de la administración (sin preguntarle: abrir Configuración no la espera).
  */
 export async function configOverview(appDb: Db, person: Person, storeId: string, now = new Date()) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx, seat) => {
-    if (!can(seat, "configuracion") && seat !== "support")
+  return inStore(appDb, person, storeId, "store.view", async (tx, seat) => {
+    if (!can(seat, "settings") && seat !== "support")
       throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
     const facts = await setupFactsIn(tx, storeId, now)
     const steps = setupSteps(facts, await skippedStepsIn(tx, storeId))
@@ -483,7 +483,7 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
     const supportAsks = (await supportForTeam(tx, storeId, seat, now)).filter(
       (row) => row.status === "por_aceptar",
     ).length
-    const seesSofi = can(seat, "configuracion")
+    const seesSofi = can(seat, "settings")
     const [agent] = seesSofi
       ? await tx
           .select({ enabled: storeAgent.enabled })

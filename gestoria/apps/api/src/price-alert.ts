@@ -11,7 +11,7 @@
  */
 
 export type PriceAlert =
-  /** Bajo lo que costó: solo con el costo, que llega solo a quien tiene `costos.ver`. */
+  /** Bajo lo que costó: solo con el costo, que llega solo a quien tiene `costs.view`. */
   | { kind: "costo"; belowCents: number; costCents: number }
   /** Bajo el mínimo: Sofi vende a ese precio y no rebaja más. */
   | { kind: "minimo"; belowCents: number; minPriceCents: number }

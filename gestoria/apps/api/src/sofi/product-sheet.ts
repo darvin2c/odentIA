@@ -54,13 +54,13 @@ export function statusWords(row: {
   statusDate: string | null
 }): string | null {
   switch (row.status) {
-    case "encargo":
+    case "made_to_order":
       return `Por encargo: no lo tiene ahora y lo consigue en ${row.statusDays} días. Dilo así: «No la tengo ahora: te la consigo en ${row.statusDays} días.» Se puede anotar el pedido: sale cuando llegue.`
-    case "cupo":
+    case "limited_capacity":
       return `Con cupo por día: la tienda hace ${row.statusPerDay} por día. Pregunta para qué fecha lo quiere («Hago ${row.statusPerDay} por día. ¿Para qué fecha la quieres?»). No confirmes que hay cupo para una fecha: eso lo confirma una persona.`
-    case "preventa":
+    case "presale":
       return `Preventa: llega el ${dateWords(row.statusDate ?? "")}. Dilo así: «Llega el ${dateWords(row.statusDate ?? "")}. Si la pides hoy, sale apenas llegue.»`
-    case "liquidacion":
+    case "clearance":
       return "Liquidación: «Está en liquidación: es su precio final.» No se negocia ni se rebaja más."
     default:
       return null
@@ -72,14 +72,14 @@ export function valueText(field: TemplateField, value: IndustryValue | undefined
   if (value === undefined || value === null) return null
   if (typeof value === "string") return value.trim() || null
   if (typeof value === "number")
-    return field.type === "fecha"
+    return field.type === "date"
       ? null
       : `${String(value).replace(".", ",")}${field.unit ? ` ${field.unit}` : ""}`
   if ("noAplica" in value) return "No aplica"
   const unit = field.unit ? ` ${field.unit}` : ""
   const entries = Object.entries(value)
   if (entries.length === 0) return null
-  if (field.type === "tabla")
+  if (field.type === "table")
     return entries
       .map(([size, cells]) => {
         const row = (Array.isArray(cells) ? cells : [])
@@ -102,7 +102,7 @@ export function valueText(field: TemplateField, value: IndustryValue | undefined
 
 /** Un dato del rubro de una fecha («2028-06») como lo dice Sofi. */
 function fieldText(field: TemplateField, value: IndustryValue | undefined): string | null {
-  if (field.type === "fecha" && typeof value === "string") return dateWords(value)
+  if (field.type === "date" && typeof value === "string") return dateWords(value)
   return valueText(field, value)
 }
 

@@ -253,7 +253,7 @@ export async function skipStep(
   storeId: string,
   input: z.infer<typeof skipInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     if (!SKIPPABLE_STEPS.includes(input.step))
       throw new StoreError(
         400,

@@ -121,7 +121,7 @@ describe("las fotos y los videos en la base", () => {
     const changed = await inStoreAs(lucia, calzados, (tx) =>
       tx
         .update(productPhoto)
-        .set({ position: 3, cutout: "propuesta", cutoutId: proposal })
+        .set({ position: 3, cutout: "proposed", cutoutId: proposal })
         .where(eq(productPhoto.id, photoId))
         .returning(),
     )
@@ -245,7 +245,7 @@ describe("cargar muchos en la base", () => {
         tx
           .update(bulkLoad)
           .set({
-            state: "creada",
+            state: "created",
             createdProducts: 1,
             finishedBy: rosa.userId,
             finishedAt: new Date(0),
@@ -257,7 +257,7 @@ describe("cargar muchos en la base", () => {
       tx
         .update(bulkLoad)
         .set({
-          state: "creada",
+          state: "created",
           createdProducts: 1,
           finishedBy: rosa.userId,
           finishedAt: sql`now()`,

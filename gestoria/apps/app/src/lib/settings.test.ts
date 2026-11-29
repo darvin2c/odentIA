@@ -19,18 +19,18 @@ import {
 
 /** Los permisos de cada rol, como los manda el servidor (`apps/api/src/permissions.ts`). */
 const SALES = [
-  "tienda.ver",
-  "equipo.ver",
-  "catalogo.ver",
-  "ventas.atender",
-  "pagos.confirmar",
-  "entregas",
-  "ayuda.pedir",
-  "avisos.recibir",
+  "store.view",
+  "team.view",
+  "catalog.view",
+  "sales.handle",
+  "payments.confirm",
+  "deliveries",
+  "help.request",
+  "notices.receive",
 ]
-const ADMIN = [...SALES, "equipo.gestionar", "configuracion", "costos.ver", "reportes.ver", "caja"]
+const ADMIN = [...SALES, "team.manage", "settings", "costs.view", "reports.view", "cash"]
 const OWNER = [...ADMIN, "plan"]
-const SUPPORT = ["tienda.ver", "equipo.ver", "catalogo.ver"]
+const SUPPORT = ["store.view", "team.view", "catalog.view"]
 
 type Seat = Parameters<typeof configGroupsFor>[0]
 const owner: Seat = { role: "owner", permissions: OWNER }
@@ -118,16 +118,16 @@ const ROSA: ConfigOverview = {
   brand: { publicName: "Calzados Rosa", brandColor: "#be185d", logo: true, link: "calzadosrosa" },
   catalog: { products: 32, withStock: 30 },
   payments: [
-    { name: "Yape", typeCode: "68", collection: "comprobante" },
-    { name: "Plin", typeCode: "68", collection: "comprobante" },
-    { name: "Efectivo", typeCode: "10", collection: "al_recibir" },
+    { name: "Yape", typeCode: "68", collection: "proof" },
+    { name: "Plin", typeCode: "68", collection: "proof" },
+    { name: "Efectivo", typeCode: "10", collection: "on_delivery" },
   ],
   paymentLink: null,
   deliveries: [
     {
       name: "Reparto en Lima",
       type: "DeliveryModeOwnFleet",
-      cost: "por_zona",
+      cost: "by_zone",
       zones: 2,
       districts: 12,
       acceptsPayOnDelivery: true,
@@ -135,7 +135,7 @@ const ROSA: ConfigOverview = {
     {
       name: "Recojo en la tienda",
       type: "OnSitePickup",
-      cost: "gratis",
+      cost: "free",
       zones: 0,
       districts: 0,
       acceptsPayOnDelivery: false,
@@ -143,7 +143,7 @@ const ROSA: ConfigOverview = {
     {
       name: "Shalom",
       type: "ParcelService",
-      cost: "se_acuerda",
+      cost: "negotiated",
       zones: 0,
       districts: 0,
       acceptsPayOnDelivery: false,
@@ -180,7 +180,7 @@ const CARMEN: ConfigOverview = {
   })),
   brand: { publicName: null, brandColor: null, logo: false, link: null },
   catalog: { products: 0, withStock: 0 },
-  payments: [{ name: "Yape", typeCode: "68", collection: "comprobante" }],
+  payments: [{ name: "Yape", typeCode: "68", collection: "proof" }],
   deliveries: [],
   slots: 0,
   team: { members: 1, invitations: 0, couriers: [], names: ["Carmen Huanca"], supportAsks: 0 },
@@ -231,14 +231,14 @@ describe("lo que falta para vender", () => {
     ])
     // En modo prueba la pasarela no cobra pedidos: queda por terminar, sin frenar la venta.
     const testing = toDoItems(
-      { ...ROSA, paymentLink: { provider: "mercadopago", mode: "prueba", state: "conectada" } },
+      { ...ROSA, paymentLink: { provider: "mercadopago", mode: "test", state: "conectada" } },
       STORE,
     ).more.find((i) => i.id === "link")
     expect(testing).toMatchObject({ state: "opcional", action: { label: "Terminar" } })
     expect(testing?.detail).toContain("modo prueba")
     expect(
       configLines(
-        { ...ROSA, paymentLink: { provider: "mercadopago", mode: "prueba", state: "conectada" } },
+        { ...ROSA, paymentLink: { provider: "mercadopago", mode: "test", state: "conectada" } },
         STORE,
       ).pagos,
     ).toMatchObject({ status: "Mercado Pago en prueba", pending: true })
@@ -261,7 +261,7 @@ describe("lo que falta para vender", () => {
   it("con todo listo lo dice; sin Sofi, «para vender»", () => {
     const done: ConfigOverview = {
       ...ROSA,
-      paymentLink: { provider: "mercadopago", mode: "real", state: "conectada" },
+      paymentLink: { provider: "mercadopago", mode: "live", state: "conectada" },
       steps: ROSA.steps.map((s) => (s.step === "sofi" ? { ...s, state: "saltado" } : s)),
     }
     const { selling } = toDoItems(done, STORE)
@@ -305,8 +305,8 @@ describe("cómo está cada parte", () => {
       {
         ...ROSA,
         payments: [
-          { name: "Yape", typeCode: "68", collection: "comprobante" },
-          { name: "Efectivo al recibir", typeCode: "10", collection: "al_recibir" },
+          { name: "Yape", typeCode: "68", collection: "proof" },
+          { name: "Efectivo al recibir", typeCode: "10", collection: "on_delivery" },
         ],
       },
       STORE,

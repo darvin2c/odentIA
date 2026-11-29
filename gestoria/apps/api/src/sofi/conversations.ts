@@ -119,7 +119,7 @@ export async function agentSettings(
   storeId: string,
   modelReady: boolean,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx.select().from(storeAgent).where(eq(storeAgent.storeId, storeId))
     const settings = row
       ? {
@@ -211,7 +211,7 @@ export async function saveAgentSettings(
   storeId: string,
   input: z.infer<typeof agentSettingsInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const { version, ...change } = input
     const before = await lockedAgent(tx, storeId, person)
     if (versionOf(before) !== version) throw STALE()
@@ -252,7 +252,7 @@ export async function setAgentEnabled(
   storeId: string,
   input: z.infer<typeof agentStateInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const before = await lockedAgent(tx, storeId, person)
     if (before.enabled === input.enabled) return input
     await tx
@@ -275,7 +275,7 @@ export async function setAgentEnabled(
  * escribe quien cambia la configuración (lienzo «gestorIA como odentIA», tablero 10).
  */
 export async function newTestConversation(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .insert(conversation)
       .values({ storeId, channel: "prueba", createdBy: person.userId })
@@ -349,7 +349,7 @@ export function whyOf(detail: Record<string, unknown>): string[] {
 
 /**
  * Lo que hizo Sofi para responder, en palabras del equipo (la marca «Agente» del tablero 8). Lo
- * que costó el modelo es una cifra de Reportes: va solo a quien los ve (`reportes.ver`).
+ * que costó el modelo es una cifra de Reportes: va solo a quien los ve (`reports.view`).
  */
 function basisOf(detail: Record<string, unknown>, seesCost: boolean) {
   const tools = Array.isArray(detail.tools)
@@ -426,8 +426,8 @@ function usageOf(detail: Record<string, unknown>) {
 
 /**
  * Una conversación como la ve quien tiene `role`. La de «Probar a Sofi» es de Configuración: solo
- * la abre quien la cambia, aunque atender (`ventas.atender`) abra las de verdad. Lo que costó el
- * modelo, solo con `reportes.ver`.
+ * la abre quien la cambia, aunque atender (`sales.handle`) abra las de verdad. Lo que costó el
+ * modelo, solo con `reports.view`.
  */
 async function viewIn(
   tx: Db,
@@ -443,9 +443,9 @@ async function viewIn(
     .from(conversation)
     .where(and(eq(conversation.id, conversationId), eq(conversation.storeId, storeId)))
   if (!conv) throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
-  if (conv.channel === "prueba" && !can(role, "configuracion"))
+  if (conv.channel === "prueba" && !can(role, "settings"))
     throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
-  const seesCost = can(role, "reportes.ver")
+  const seesCost = can(role, "reports.view")
   const messages = await tx
     .select()
     .from(conversationMessage)
@@ -558,7 +558,7 @@ export async function conversationView(
   conversationId: string,
   storage?: Storage | null,
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", (tx, role) =>
+  return inStore(appDb, person, storeId, "sales.handle", (tx, role) =>
     viewIn(tx, storeId, conversationId, role, storage),
   )
 }
@@ -582,7 +582,7 @@ export async function writeAsCustomer(
   // La foto va al bucket de las clientas (ADR 0246, en `tests/`): sin él no se manda.
   if (photo && !sofi.attachments) throw new MediaOff()
   if (!input.text && !photo) throw new StoreError(400, "VALIDATION_ERROR", "Escribe el mensaje")
-  const messageId = await inStore(sofi.appDb, person, storeId, "configuracion", async (tx) => {
+  const messageId = await inStore(sofi.appDb, person, storeId, "settings", async (tx) => {
     if (!z.uuid().safeParse(conversationId).success)
       throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
     const [conv] = await tx
@@ -644,7 +644,7 @@ export async function customerPhoto(
 ) {
   if (!z.uuid().safeParse(conversationId).success || !z.uuid().safeParse(messageId).success)
     throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-  const row = await inStore(appDb, person, storeId, "ventas.atender", async (tx, role) => {
+  const row = await inStore(appDb, person, storeId, "sales.handle", async (tx, role) => {
     const [found] = await tx
       .select({
         channel: conversation.channel,
@@ -663,7 +663,7 @@ export async function customerPhoto(
         ),
       )
     if (!found) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-    if (found.channel === "prueba" && !can(role, "configuracion"))
+    if (found.channel === "prueba" && !can(role, "settings"))
       throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
     return found
   })
@@ -679,7 +679,7 @@ export async function returnToSofi(
   storeId: string,
   conversationId: string,
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx, role) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx, role) => {
     const view = await viewIn(tx, storeId, conversationId, role)
     await tx
       .update(conversation)
@@ -719,7 +719,7 @@ async function cartIn(tx: Db, storeId: string, conversationId: string) {
       and(
         eq(saleOrder.storeId, storeId),
         eq(saleOrder.conversationId, conversationId),
-        sql`${saleOrder.state} <> 'anulado'`,
+        sql`${saleOrder.state} <> 'cancelled'`,
       ),
     )
     .orderBy(desc(saleOrder.number))
@@ -797,7 +797,7 @@ async function cartIn(tx: Db, storeId: string, conversationId: string) {
 }
 
 export async function testCart(appDb: Db, person: Person, storeId: string, conversationId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await testConversationIn(tx, storeId, conversationId)
     return { cart: await cartIn(tx, storeId, conversationId) }
   })
@@ -821,10 +821,10 @@ export async function placeTestOrder(
   conversationId: string,
   input: z.infer<typeof testOrderInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await testConversationIn(tx, storeId, conversationId)
     const open = await cartIn(tx, storeId, conversationId)
-    if (open && open.state === "por_pagar")
+    if (open && open.state === "to_pay")
       throw new StoreError(
         409,
         "ORDER_OPEN",
@@ -850,7 +850,7 @@ export async function payNowMethodsIn(tx: Db, storeId: string) {
       .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
       .orderBy(asc(storePaymentMethod.createdAt))
   )
-    .filter((m) => m.collection !== "al_recibir")
+    .filter((m) => m.collection !== "on_delivery")
     .sort((a, b) => COLLECTION_RANK[a.collection] - COLLECTION_RANK[b.collection])
 }
 
@@ -885,7 +885,7 @@ async function storefrontOrderIn(
           eq(storeDeliveryMethod.storeId, storeId),
         ),
       )
-    if (delivery?.cost === "por_zona" && delivery.zones[0]) {
+    if (delivery?.cost === "by_zone" && delivery.zones[0]) {
       zone = delivery.zones[0].name
       zoneMissing = true
     }
@@ -893,7 +893,7 @@ async function storefrontOrderIn(
   const parsed = orderInput.safeParse({
     customerName: "Clienta de prueba",
     customerPhone: "",
-    channel: "otro",
+    channel: "other",
     address: "",
     notes: "Desde la vitrina, en «Probar como clienta»",
     lines: input.lines.map((l) => ({
@@ -925,7 +925,7 @@ export async function quoteTestCart(
   storeId: string,
   input: z.infer<typeof testOrderInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const { order, zoneMissing } = await storefrontOrderIn(tx, storeId, input, { anyZone: true })
     const { today } = await storeClockIn(tx, storeId)
     const q = await quoteOrderIn(tx, storeId, order, today)
@@ -963,11 +963,11 @@ export const testPayInput = z.object({
 const KIND_WORDS: Record<PaymentKind, string> = {
   yape: "Yape",
   plin: "Plin",
-  transferencia: "una transferencia",
-  efectivo: "efectivo",
+  transfer: "una transferencia",
+  cash: "efectivo",
   pos: "tarjeta",
   link: "el link de pago",
-  otro: "uno de los medios de la tienda",
+  other: "uno de los medios de la tienda",
 }
 
 /**
@@ -982,7 +982,7 @@ export async function payTestOrder(
   conversationId: string,
   input: z.infer<typeof testPayInput>,
 ) {
-  const paid = await inStore(sofi.appDb, person, storeId, "configuracion", async (tx) => {
+  const paid = await inStore(sofi.appDb, person, storeId, "settings", async (tx) => {
     await testConversationIn(tx, storeId, conversationId)
     const [order] = await tx
       .select({

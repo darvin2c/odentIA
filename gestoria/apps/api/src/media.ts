@@ -47,7 +47,7 @@ import { checkVideo } from "./video.js"
  * - Subir pasa por el servidor: mira el permiso, el tipo por sus primeros bytes y el tamaño,
  *   arma las copias y recién entonces lo guarda. Nada llega al bucket sin pasar por aquí.
  * - Ver es un enlace firmado que vence en minutos, dado después de mirar el permiso: la app
- *   (`catalogo.ver`), la vitrina pública (solo lo de un producto que se ve en la web) y Sofi.
+ *   (`catalog.view`), la vitrina pública (solo lo de un producto que se ve en la web) y Sofi.
  * - Borrar lo anota la base (`media_trash`, también en cascada) y el servidor lo borra después
  *   (`emptyMediaTrash`).
  */
@@ -77,7 +77,7 @@ export const copyKey = (
   copy: PhotoCopy | "original",
   photo: { cutout: string | null; cutoutId: string | null },
 ) =>
-  photo.cutout === "usada" && photo.cutoutId
+  photo.cutout === "used" && photo.cutoutId
     ? photoFile(cutoutFolder(folder, photo.cutoutId), copy)
     : photoFile(folder, copy)
 
@@ -166,7 +166,7 @@ export async function addPhoto(
   colorId?: string | null,
 ) {
   const files = need(storage)
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await productRow(tx, storeId, productId)
     const color = await colorOf(tx, productId, colorId)
     const existing = await tx
@@ -192,7 +192,7 @@ export async function addPhoto(
           createdBy: person.userId,
         })
         .returning({ id: productPhoto.id, position: productPhoto.position })
-      await logProductEvent(tx, storeId, productId, person.userId, "foto", [
+      await logProductEvent(tx, storeId, productId, person.userId, "photo", [
         { field: "photos", from: null, to: id },
       ])
       return row!
@@ -206,7 +206,7 @@ export async function addPhoto(
 /** Quita una foto. La variante y el color que la usaban vuelven a la foto del producto. */
 export async function removePhoto(appDb: Db, person: Person, storeId: string, photoId: string) {
   uuidOr404(photoId, "Esa foto ya no está")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await tx
       .update(productVariant)
       .set({ photoId: null, updatedAt: new Date() })
@@ -221,7 +221,7 @@ export async function removePhoto(appDb: Db, person: Person, storeId: string, ph
       .where(and(eq(productPhoto.id, photoId), eq(productPhoto.storeId, storeId)))
       .returning({ id: productPhoto.id, productId: productPhoto.productId })
     if (!row) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-    await logProductEvent(tx, storeId, row.productId, person.userId, "foto", [
+    await logProductEvent(tx, storeId, row.productId, person.userId, "photo", [
       { field: "photos", from: photoId, to: null },
     ])
   })
@@ -265,7 +265,7 @@ export async function proposeCutout(
   bytes: Uint8Array,
 ) {
   const files = need(storage)
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const photo = await photoRow(tx, storeId, photoId)
     const cutoutId = crypto.randomUUID()
     const folder = cutoutFolder(photo.objectKey, cutoutId)
@@ -274,16 +274,16 @@ export async function proposeCutout(
       // La de antes, si había, la anota la base para borrarla.
       await tx
         .update(productPhoto)
-        .set({ cutout: "propuesta", cutoutId })
+        .set({ cutout: "proposed", cutoutId })
         .where(eq(productPhoto.id, photoId))
-      await logProductEvent(tx, storeId, photo.productId, person.userId, "foto", [
-        { field: "cutout", from: photo.cutout, to: "propuesta" },
+      await logProductEvent(tx, storeId, photo.productId, person.userId, "photo", [
+        { field: "cutout", from: photo.cutout, to: "proposed" },
       ])
     } catch (error) {
       await undoStored(files, folder)
       throw error
     }
-    return { id: photoId, cutout: "propuesta" as const }
+    return { id: photoId, cutout: "proposed" as const }
   })
 }
 
@@ -298,17 +298,17 @@ export async function chooseCutout(
   photoId: string,
   use: boolean,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const photo = await photoRow(tx, storeId, photoId)
     if (!photo.cutout)
       throw new StoreError(404, "NOT_FOUND", "Esa foto no tiene una propuesta sin fondo")
-    const next = use ? ("usada" as const) : null
+    const next = use ? ("used" as const) : null
     if (next !== photo.cutout) {
       await tx
         .update(productPhoto)
         .set(next ? { cutout: next } : { cutout: null, cutoutId: null })
         .where(eq(productPhoto.id, photoId))
-      await logProductEvent(tx, storeId, photo.productId, person.userId, "foto", [
+      await logProductEvent(tx, storeId, photo.productId, person.userId, "photo", [
         { field: "cutout", from: photo.cutout, to: next },
       ])
     }
@@ -325,7 +325,7 @@ export async function photoContent(
   photoId: string,
 ): Promise<{ contentType: string; content: Uint8Array }> {
   uuidOr404(photoId, "Esa foto ya no está")
-  const row = await inStore(appDb, person, storeId, "catalogo.ver", async (tx) => {
+  const row = await inStore(appDb, person, storeId, "catalog.view", async (tx) => {
     const [found] = await tx
       .select({
         contentType: productPhoto.contentType,
@@ -392,7 +392,7 @@ export async function addVideo(
   } catch {
     throw new StoreError(400, "PHOTO_TYPE", "No pudimos abrir la imagen del video.")
   }
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await productRow(tx, storeId, productId)
     const color = await colorOf(tx, productId, input.colorId)
     const [taken] = await tx
@@ -437,7 +437,7 @@ export async function addVideo(
           colorId: productVideo.colorId,
           durationMs: productVideo.durationMs,
         })
-      await logProductEvent(tx, storeId, productId, person.userId, "foto", [
+      await logProductEvent(tx, storeId, productId, person.userId, "photo", [
         { field: "video", from: null, to: id },
       ])
       return row!
@@ -456,7 +456,7 @@ export async function updateVideo(
   patch: z.infer<typeof videoPatch>,
 ) {
   uuidOr404(videoId, "Ese video ya no está")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [video] = await tx
       .select()
       .from(productVideo)
@@ -487,13 +487,13 @@ export async function updateVideo(
 
 export async function removeVideo(appDb: Db, person: Person, storeId: string, videoId: string) {
   uuidOr404(videoId, "Ese video ya no está")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .delete(productVideo)
       .where(and(eq(productVideo.id, videoId), eq(productVideo.storeId, storeId)))
       .returning({ productId: productVideo.productId })
     if (!row) throw new StoreError(404, "NOT_FOUND", "Ese video ya no está")
-    await logProductEvent(tx, storeId, row.productId, person.userId, "foto", [
+    await logProductEvent(tx, storeId, row.productId, person.userId, "photo", [
       { field: "video", from: videoId, to: null },
     ])
   })
@@ -508,7 +508,7 @@ export interface MediaPhoto {
   width: number | null
   height: number | null
   /** La propuesta de quitar el fondo: `propuesta`, `usada` o null. */
-  cutout: "propuesta" | "usada" | null
+  cutout: "proposed" | "used" | null
   /**
    * Los enlaces (vencen en `expiresAt`): la que se ve (con el fondo quitado si se eligió) en
    * miniatura y grande, la original como llegó y, si hay propuesta, la propuesta. Null en una foto
@@ -540,7 +540,7 @@ export async function productMedia(
   storeId: string,
   productId: string,
 ) {
-  const rows = await inStore(appDb, person, storeId, "catalogo.ver", async (tx) => {
+  const rows = await inStore(appDb, person, storeId, "catalog.view", async (tx) => {
     await productRow(tx, storeId, productId)
     const photos = await tx
       .select({
@@ -732,7 +732,7 @@ export async function publicProduct(ownerDb: Db, link: string, slugOrId: string)
       and(
         eq(storeLink.name, link),
         eq(product.webVisible, true),
-        or(isNull(product.status), sql`${product.status} <> 'no_se_vende'`),
+        or(isNull(product.status), sql`${product.status} <> 'discontinued'`),
         isId
           ? or(eq(product.id, slugOrId), eq(product.webSlug, slugOrId))
           : eq(product.webSlug, slugOrId),

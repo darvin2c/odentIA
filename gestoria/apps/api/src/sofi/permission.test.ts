@@ -132,7 +132,7 @@ async function boughtWith(conversationId: string, customerId: string) {
   await db.ownerDb.insert(saleOrder).values({
     storeId,
     number: Number(next),
-    state: "entregado",
+    state: "delivered",
     channel: "whatsapp",
     conversationId,
     customerId,
@@ -142,7 +142,7 @@ async function boughtWith(conversationId: string, customerId: string) {
     deliveryListCents: 0,
     deliveryCents: 0,
     paymentName: "Yape",
-    paymentCollection: "comprobante",
+    paymentCollection: "proof",
     itemsAutoCents: 12900,
     subtotalCents: 12900,
     totalCents: 12900,

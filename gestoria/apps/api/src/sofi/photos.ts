@@ -177,7 +177,7 @@ export async function lookAtPhotos(
         .where(
           and(
             eq(product.storeId, storeId),
-            or(isNull(product.status), ne(product.status, "no_se_vende")),
+            or(isNull(product.status), ne(product.status, "discontinued")),
           ),
         )
         .orderBy(desc(product.createdAt))

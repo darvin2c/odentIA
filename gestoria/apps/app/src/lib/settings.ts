@@ -31,7 +31,7 @@ export interface ConfigSection {
   /** Dentro de la tienda: `/settings…`. */
   path: string
   needs: string
-  /** Soporte lo mira (lo lee con `tienda.ver` o `equipo.ver`). */
+  /** Soporte lo mira (lo lee con `store.view` o `team.view`). */
   support: boolean
 }
 
@@ -54,21 +54,21 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     id: "falta",
     label: "Lo que falta",
     path: CONFIG_HOME_PATH,
-    needs: "configuracion",
+    needs: "settings",
     support: true,
   },
   datos: {
     id: "datos",
     label: "Datos de la tienda",
     path: `${CONFIG_PATH}/details`,
-    needs: "configuracion",
+    needs: "settings",
     support: true,
   },
   marca: {
     id: "marca",
     label: "Tu marca",
     path: `${CONFIG_PATH}/brand`,
-    needs: "configuracion",
+    needs: "settings",
     support: true,
   },
   // «Probar a Sofi» sirve al ajustarla: es de quien cambia la configuración.
@@ -76,21 +76,21 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     id: "sofi",
     label: "Sofi",
     path: `${CONFIG_PATH}/sofi`,
-    needs: "configuracion",
+    needs: "settings",
     support: false,
   },
   pagos: {
     id: "pagos",
     label: "Cobros",
     path: `${CONFIG_PATH}/payment-methods`,
-    needs: "configuracion",
+    needs: "settings",
     support: true,
   },
   entregas: {
     id: "entregas",
     label: "Entregas",
     path: `${CONFIG_PATH}/delivery`,
-    needs: "configuracion",
+    needs: "settings",
     support: true,
   },
   // Las conexiones con otros servicios (tablero 5): por ahora, el WhatsApp de la tienda.
@@ -98,14 +98,14 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     id: "integraciones",
     label: "Integraciones",
     path: `${CONFIG_PATH}/integrations`,
-    needs: "configuracion",
+    needs: "settings",
     support: false,
   },
   equipo: {
     id: "equipo",
     label: "Equipo y repartidores",
     path: `${CONFIG_PATH}/team`,
-    needs: "equipo.gestionar",
+    needs: "team.manage",
     support: true,
   },
   // Lo de cada persona (tablero 15): todo el equipo elige qué le llega al celular.
@@ -113,7 +113,7 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     id: "avisos",
     label: "Avisos al celular",
     path: `${CONFIG_PATH}/notifications`,
-    needs: "avisos.recibir",
+    needs: "notices.receive",
     support: false,
   },
   plan: {
@@ -245,7 +245,7 @@ export interface ConfigOverview {
   /** La pasarela del link de pago: con qué, en qué modo y si sirve (sin cuenta ni llaves). */
   paymentLink: {
     provider: "mercadopago"
-    mode: "prueba" | "real"
+    mode: "test" | "live"
     state: "conectada" | "vencida" | "sin_permiso"
   } | null
   deliveries: {
@@ -415,11 +415,9 @@ export function toDoItems(
             : "Falta el color de tu marca.",
     action: { label: logo && brandColor ? "Ver" : "Completar", path: SECTIONS.marca.path },
   })
-  const byCapture = overview.payments
-    .filter((p) => p.collection === "comprobante")
-    .map((p) => p.name)
+  const byCapture = overview.payments.filter((p) => p.collection === "proof").map((p) => p.name)
   const gateway = overview.paymentLink
-  const charging = gateway?.state === "conectada" && gateway.mode === "real"
+  const charging = gateway?.state === "conectada" && gateway.mode === "live"
   // No frena la venta: aunque esté a medias (en prueba o sin permiso) va en «Para vender más».
   more.push({
     id: "link",
@@ -431,7 +429,7 @@ export function toDoItems(
         : "El pago se confirma solo, sin revisar capturas."
       : gateway.state !== "conectada"
         ? `${PROVIDER_NAMES[gateway.provider]} ya no deja cobrar: vuelve a conectarlo.`
-        : gateway.mode === "prueba"
+        : gateway.mode === "test"
           ? `${PROVIDER_NAMES[gateway.provider]} en modo prueba: prueba con S/ 1 y pasa a cobrar de verdad.`
           : `Con ${PROVIDER_NAMES[gateway.provider]}: el pago se confirma solo.`,
     action: {
@@ -525,8 +523,8 @@ export function configLines(
   }
   const byCollection = (collection: PaymentCollection) =>
     overview.payments.filter((p) => p.collection === collection).map((p) => p.name)
-  const capture = byCollection("comprobante")
-  const onDelivery = byCollection("al_recibir")
+  const capture = byCollection("proof")
+  const onDelivery = byCollection("on_delivery")
   const paymentParts = [
     namesWith(capture, "con captura"),
     namesWith(onDelivery, "al recibir"),
@@ -541,7 +539,7 @@ export function configLines(
           ? "Sin pasarela"
           : overview.paymentLink.state !== "conectada"
             ? `${PROVIDER_NAMES[overview.paymentLink.provider]}: sin permiso`
-            : overview.paymentLink.mode === "prueba"
+            : overview.paymentLink.mode === "test"
               ? `${PROVIDER_NAMES[overview.paymentLink.provider]} en prueba`
               : `Con ${PROVIDER_NAMES[overview.paymentLink.provider]}`,
     // Sin pasarela se vende igual (con captura o al recibir): el punto, sin forma de cobrar o con
@@ -549,7 +547,7 @@ export function configLines(
     pending:
       overview.payments.length === 0 ||
       (overview.paymentLink !== null &&
-        (overview.paymentLink.state !== "conectada" || overview.paymentLink.mode !== "real")),
+        (overview.paymentLink.state !== "conectada" || overview.paymentLink.mode !== "live")),
   }
   const zones = overview.deliveries.reduce((sum, d) => sum + d.zones, 0)
   const districts = overview.deliveries.reduce((sum, d) => sum + (d.districts ?? 0), 0)
@@ -664,7 +662,7 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     terms: ["hora", "horario", "zona horaria", "hoy", "mañana"],
   },
   { text: "Moneda", section: "datos", terms: ["moneda", "soles", "dólares"] },
-  { text: "Logo y portada", section: "marca", terms: ["logo", "portada", "foto", "imagen"] },
+  { text: "Logo y portada", section: "marca", terms: ["logo", "cover", "foto", "imagen"] },
   { text: "Color de tu marca", section: "marca", terms: ["color", "colores"] },
   {
     text: "Nombre que ve la clienta",
@@ -707,7 +705,7 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
   {
     text: "Yape, Plin y transferencias",
     section: "pagos",
-    terms: ["yape", "plin", "transferencia", "banco", "cuenta", "cci", "qr", "número"],
+    terms: ["yape", "plin", "transfer", "banco", "cuenta", "cci", "qr", "número"],
   },
   {
     text: "Cobrar por link de pago",
@@ -722,12 +720,12 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
   {
     text: "Quién confirma un pago con captura",
     section: "pagos",
-    terms: ["captura", "comprobante", "voucher", "confirmar", "yape"],
+    terms: ["captura", "proof", "voucher", "confirmar", "yape"],
   },
   {
     text: "Efectivo y pago al recibir",
     section: "pagos",
-    terms: ["efectivo", "contraentrega", "al recibir", "puerta"],
+    terms: ["cash", "contraentrega", "al recibir", "puerta"],
   },
   {
     text: "Reparto propio y zonas",
@@ -769,12 +767,12 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
   {
     text: "Envío gratis y descuento del envío",
     section: "entregas",
-    terms: ["envío gratis", "envio gratis", "gratis", "descuento", "negociar"],
+    terms: ["envío gratis", "envio gratis", "free", "descuento", "negociar"],
   },
   {
     text: "Pago al recibir por forma de entrega",
     section: "entregas",
-    terms: ["contraentrega", "al recibir", "yape", "efectivo", "puerta"],
+    terms: ["contraentrega", "al recibir", "yape", "cash", "puerta"],
   },
   {
     text: "Franjas de entrega",
@@ -810,7 +808,7 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
   {
     text: "Lo que se te cobró y tus pagos",
     section: "plan",
-    terms: ["cobro", "factura", "comprobante", "pagar", "recibo"],
+    terms: ["cobro", "factura", "proof", "pagar", "recibo"],
   },
   {
     text: "Tu saldo y tu tope del mes",

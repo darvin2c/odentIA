@@ -45,7 +45,7 @@ const notFound = () => new StoreError(404, "NOT_FOUND", "Esa pregunta ya no est�
 
 /** Lo que sabe Sofi, lo que aprendió y los productos sin descripción (de su ficha en Catálogo). */
 export async function knowledgeView(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [answers, gaps, bare] = await Promise.all([
       tx
         .select({
@@ -110,7 +110,7 @@ export async function addAnswer(
   storeId: string,
   input: z.infer<typeof answerInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await roomForAnswer(tx, storeId)
     const [row] = await tx
       .insert(storeAgentAnswer)
@@ -128,7 +128,7 @@ export async function changeAnswer(
   input: z.infer<typeof answerInput>,
 ) {
   if (!idInput.safeParse(answerId).success) throw notFound()
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .update(storeAgentAnswer)
       .set({ ...input, updatedBy: person.userId, updatedAt: new Date() })
@@ -141,7 +141,7 @@ export async function changeAnswer(
 
 export async function removeAnswer(appDb: Db, person: Person, storeId: string, answerId: string) {
   if (!idInput.safeParse(answerId).success) throw notFound()
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .delete(storeAgentAnswer)
       .where(and(eq(storeAgentAnswer.id, answerId), eq(storeAgentAnswer.storeId, storeId)))
@@ -182,7 +182,7 @@ export async function answerGap(
   storeId: string,
   input: z.infer<typeof gapAnswerInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await roomForAnswer(tx, storeId)
     const [row] = await tx
       .insert(storeAgentAnswer)
@@ -208,7 +208,7 @@ export async function dismissGap(
   storeId: string,
   input: z.infer<typeof gapDismissInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const closed = await closeGaps(tx, person, storeId, input.key, "quitada", null)
     if (closed === 0)
       throw new StoreError(409, "GAP_CLOSED", "Esa pregunta ya se respondió o se quitó")

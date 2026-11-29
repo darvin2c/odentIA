@@ -41,7 +41,7 @@ describe("cómo se dice una clienta", () => {
   })
 
   it("sus canales, sin «otro»", () => {
-    expect(channelsText(["whatsapp", "instagram", "otro"])).toBe("WhatsApp · Instagram")
+    expect(channelsText(["whatsapp", "instagram", "other"])).toBe("WhatsApp · Instagram")
     expect(channelsText([])).toBe("")
   })
 

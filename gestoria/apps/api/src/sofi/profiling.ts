@@ -250,7 +250,7 @@ async function boughtMeasuresIn(tx: Db, storeId: string, catalog: MeasureCatalog
     join sale_order_line l on l.order_id = o.id
     join product_variant v on v.id = l.variant_id
     left join order_balance b on b.order_id = o.id
-    where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
+    where o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled'
       and l.gift = false
       and (o.state in (${sql.join(
         BOUGHT.map((s) => sql`${s}`),
@@ -425,7 +425,7 @@ export async function readingsIn(tx: Db, storeId: string, now: Date): Promise<Re
     // Su última entrega: el último pedido de la familia con dirección (no el de prueba ni anulado).
     const [delivery] = await tx.execute<{ id: string; customer_id: string; address: string }>(sql`
       select o.id, o.customer_id, o.address from sale_order o
-      where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
+      where o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled'
         and btrim(o.address) <> ''
         and o.customer_id in (${sql.join(
           family.map((id) => sql`${id}::uuid`),

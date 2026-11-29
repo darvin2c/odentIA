@@ -236,7 +236,7 @@ interface PricedExchange {
 function mustBeDelivered(original: OrderRow) {
   if (original.test)
     throw new StoreError(409, "ORDER_STATE", "Un pedido de prueba no tiene cambios.")
-  if (original.state !== "entregado")
+  if (original.state !== "delivered")
     throw new StoreError(
       409,
       "ORDER_STATE",
@@ -381,12 +381,12 @@ async function priceExchange(
         .orderBy(asc(storePaymentMethod.createdAt))
     ).filter((m) => m.isActive)
     const usable = (m: (typeof methods)[number]) =>
-      m.collection !== "al_recibir" || payOnDeliveryOf(delivery, zone)
+      m.collection !== "on_delivery" || payOnDeliveryOf(delivery, zone)
     const chosen = input.paymentMethodId
       ? methods.find((m) => m.id === input.paymentMethodId)
       : // Lo que propone gestorIA: cobrar en la puerta, en el mismo viaje; si no se puede, el medio
         // del pedido entregado; si no, el primero que sirva.
-        (methods.find((m) => m.collection === "al_recibir" && usable(m)) ??
+        (methods.find((m) => m.collection === "on_delivery" && usable(m)) ??
         methods.find((m) => m.id === original.paymentMethodId && usable(m)) ??
         methods.find(usable))
     if (!chosen)
@@ -433,7 +433,7 @@ function summaryOf(priced: PricedExchange) {
     /** Lo que la tienda devuelve, si cuesta menos o es una devolución. */
     refundCents: Math.max(-totals.totalCents, 0),
     paymentName: priced.payment.name,
-    payOnDelivery: priced.payment.collection === "al_recibir",
+    payOnDelivery: priced.payment.collection === "on_delivery",
     takes: priced.takes.map((t) => ({
       variantId: t.variantId,
       unitCents: t.unitCents,
@@ -453,7 +453,7 @@ export async function previewExchange(
   now = new Date(),
 ) {
   uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const [original] = await tx
       .select()
       .from(saleOrder)
@@ -515,7 +515,7 @@ export async function createExchangeIn(
     .values({
       storeId,
       number,
-      state: owes && payment.collection !== "al_recibir" ? "por_pagar" : "por_salir",
+      state: owes && payment.collection !== "on_delivery" ? "to_pay" : "to_ship",
       channel: original.channel,
       // Sin la conversación: el cambio lo atiende una persona, no Sofi.
       conversationId: null,
@@ -587,14 +587,14 @@ export async function createExchangeIn(
   const backNames = back.map(itemName)
   const takeNames = takes.map(itemName)
   const n = pad(number)
-  await logEvent(tx, storeId, order!.id, actorUserId, "creado", {
+  await logEvent(tx, storeId, order!.id, actorUserId, "created", {
     canal: original.channel,
     cambioDe: pad(original.number),
     vuelve: backNames,
     motivo: input.reason,
     ...(takeNames.length ? { sale: takeNames } : {}),
   })
-  await logEvent(tx, storeId, original.id, actorUserId, "cambio", {
+  await logEvent(tx, storeId, original.id, actorUserId, "exchange", {
     pedido: n,
     vuelve: backNames,
     motivo: input.reason,
@@ -611,7 +611,7 @@ export async function createExchangeIn(
     pickup: delivery.type === "OnSitePickup",
     dueCents: Math.max(totals.totalCents, 0),
     refundCents: Math.max(-totals.totalCents, 0),
-    payOnDelivery: payment.collection === "al_recibir",
+    payOnDelivery: payment.collection === "on_delivery",
     currency,
   })
   await notifyCustomer(tx, order!, actorUserId, currency, "cambio", {
@@ -630,7 +630,7 @@ export async function createExchange(
   input: ExchangeInput,
 ) {
   uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const created = await createExchangeIn(tx, storeId, person.userId, orderId, input)
     return { order: await orderDetailIn(tx, storeId, created.id), notice: created.notice }
   })
@@ -661,9 +661,9 @@ export async function recordRefund(
   input: z.infer<typeof refundInput>,
 ) {
   uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+  return inStore(appDb, person, storeId, "payments.confirm", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
-    if (order.state === "anulado") throw stateError(order)
+    if (order.state === "cancelled") throw stateError(order)
     const { currency } = await storeRow(tx, storeId)
     const money = (cents: number) => formatMoney(cents, currency)
     const { overCents } = await balanceIn(tx, order)
@@ -704,7 +704,7 @@ export async function recordRefund(
       createdBy: person.userId,
     })
     const left = overCents - input.amountCents
-    await logEvent(tx, storeId, orderId, person.userId, "dinero_devuelto", {
+    await logEvent(tx, storeId, orderId, person.userId, "money_refunded", {
       monto: input.amountCents,
       medio: method.name,
       moneda: currency,

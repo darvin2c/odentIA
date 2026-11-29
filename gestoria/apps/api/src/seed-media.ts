@@ -106,7 +106,7 @@ async function seedStaleLoad(ownerDb: Db, storage: Storage, storeId: string) {
     .where(
       and(
         eq(bulkLoad.storeId, storeId),
-        eq(bulkLoad.state, "abierta"),
+        eq(bulkLoad.state, "open"),
         eq(bulkLoad.createdBy, "semilla-mario"),
       ),
     )
@@ -162,7 +162,7 @@ async function seedDemoLoad(ownerDb: Db, storage: Storage, storeId: string) {
     .where(
       and(
         eq(bulkLoad.storeId, storeId),
-        eq(bulkLoad.state, "abierta"),
+        eq(bulkLoad.state, "open"),
         eq(bulkLoad.createdBy, "semilla-rosa"),
       ),
     )
@@ -178,7 +178,7 @@ async function seedDemoLoad(ownerDb: Db, storage: Storage, storeId: string) {
         storeId,
         loadId: load!.id,
         position: 0,
-        state: "listo",
+        state: "ready",
         name: "Zapatilla plataforma",
         category: "Zapatillas",
         listPriceCents: 12900,

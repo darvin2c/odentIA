@@ -16,14 +16,14 @@ import {
 
 const step = (over: Partial<OrderStep>): OrderStep => ({
   seq: 1,
-  action: "comprobante",
+  action: "proof",
   actorUserId: "agente:sofi",
   detail: {},
   orderId: "o-1",
   number: 142,
   customerName: "Carla Mendoza",
   totalCents: 8500,
-  state: "por_confirmar",
+  state: "to_confirm",
   ...over,
 })
 
@@ -86,11 +86,18 @@ describe("lo que dice cada aviso", () => {
 
   it("un pago por link que entró es lo de dinero; el que no coincide espera a una persona", () => {
     expect(
-      orderPush(step({ action: "pago_link", actorUserId: null, detail: { monto: 13900 } }), "PEN"),
+      orderPush(
+        step({ action: "payment_link", actorUserId: null, detail: { monto: 13900 } }),
+        "PEN",
+      ),
     ).toMatchObject({ kind: "dinero", title: "Entró un pago por link", urgency: "normal" })
     expect(
       orderPush(
-        step({ action: "pago_link", actorUserId: null, detail: { monto: 100, porRevisar: "x" } }),
+        step({
+          action: "payment_link",
+          actorUserId: null,
+          detail: { monto: 100, porRevisar: "x" },
+        }),
         "PEN",
       ),
     ).toMatchObject({ kind: "pagos", title: "El pago por link de Carla Mendoza no coincide" })
@@ -100,7 +107,7 @@ describe("lo que dice cada aviso", () => {
     expect(
       orderPush(
         step({
-          action: "no_entregado",
+          action: "not_delivered",
           actorUserId: "u-kevin",
           customerName: "Jorge Ramos",
           detail: { motivo: "No contestó", dia: "jue, 27 nov" },
@@ -116,13 +123,13 @@ describe("lo que dice cada aviso", () => {
 
   it("un pedido armado avisa solo si lo armó Sofi", () => {
     const sofi = orderPush(
-      step({ action: "creado", state: "por_pagar", customerName: "Luis Gómez", totalCents: 9900 }),
+      step({ action: "created", state: "to_pay", customerName: "Luis Gómez", totalCents: 9900 }),
       "PEN",
     )
     expect(sofi).toMatchObject({ kind: "sofi_pedido", title: "Sofi armó un pedido" })
     expect(sofi?.body).toMatch(/^Luis Gómez · S\/\s?99 · por pagar$/)
-    expect(orderPush(step({ action: "creado", actorUserId: "u-lucia" }), "PEN")).toBeNull()
-    expect(orderPush(step({ action: "salio" }), "PEN")).toBeNull()
+    expect(orderPush(step({ action: "created", actorUserId: "u-lucia" }), "PEN")).toBeNull()
+    expect(orderPush(step({ action: "shipped" }), "PEN")).toBeNull()
   })
 
   it("los chats: el nombre y el motivo, o cuántos si son varios", () => {

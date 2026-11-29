@@ -42,6 +42,15 @@ export const URL_VALUES = {
 
 export type UrlKind = keyof typeof URL_VALUES
 
+/**
+ * Los valores de la API que ya están en inglés (los pedidos y Mercado Pago): el de antes, en
+ * español, que traiga un enlace viejo, se lee como el de ahora.
+ */
+const RENAMED: Partial<Record<UrlKind, Record<string, string>>> = {
+  filter: { por_confirmar: "to_confirm", por_pagar: "to_pay" },
+  mp: { prueba: "test", real: "live" },
+}
+
 /** El valor de la dirección para uno de la API («para_entregar» → «to_deliver»); otro, igual. */
 export function toUrl(kind: UrlKind, value: string): string {
   const values: Record<string, string> = URL_VALUES[kind]
@@ -54,8 +63,11 @@ export function toUrl(kind: UrlKind, value: string): string {
  */
 export function fromUrl(kind: UrlKind, value: string): string {
   const values: Record<string, string> = URL_VALUES[kind]
-  if (Object.hasOwn(values, value)) return value
-  return Object.keys(values).find((key) => values[key] === value) ?? value
+  const renamed = RENAMED[kind]
+  const current = (api: string): string =>
+    renamed && Object.hasOwn(renamed, api) ? (renamed[api] as string) : api
+  if (Object.hasOwn(values, value)) return current(value)
+  return current(Object.keys(values).find((key) => values[key] === value) ?? value)
 }
 
 /** Lo mismo, para lo que llega sin tipo de la dirección: solo texto; lo demás, nada. */

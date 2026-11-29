@@ -46,44 +46,44 @@ export const PUSH_KIND_INFO: Record<
   pagos: {
     label: "Pagos por confirmar",
     hint: "Cuando una clienta manda su captura.",
-    needs: "pagos.confirmar",
+    needs: "payments.confirm",
     byDefault: () => true,
   },
   chats: {
     label: "Chats que esperan a una persona",
     hint: "Cuando Sofi pasa un chat al equipo.",
-    needs: "ventas.atender",
+    needs: "sales.handle",
     byDefault: () => true,
   },
   no_entregado: {
     label: "Lo que no se entregó",
     hint: "Cuando una entrega vuelve sin entregarse.",
-    needs: "entregas",
+    needs: "deliveries",
     byDefault: () => true,
   },
   sofi_pedido: {
     label: "Pedidos que armó Sofi",
     hint: "Para enterarte de cada venta.",
-    needs: "ventas.atender",
-    byDefault: (seat) => can(seat, "reportes.ver"),
+    needs: "sales.handle",
+    byDefault: (seat) => can(seat, "reports.view"),
   },
   dinero: {
     label: "Lo de dinero",
     hint: "Cuando entra un pago por link.",
-    needs: "reportes.ver",
+    needs: "reports.view",
     byDefault: () => true,
   },
   preguntas: {
     label: "Lo que Sofi no supo",
     hint: "Cuando una clienta pregunta algo que la ficha no dice.",
-    needs: "ventas.atender",
+    needs: "sales.handle",
     byDefault: () => true,
   },
 }
 
 /** Lo que un rol puede recibir, en el orden en que se muestra. */
 export function kindsFor(seat: StoreSeat): PushKind[] {
-  if (!can(seat, "avisos.recibir")) return []
+  if (!can(seat, "notices.receive")) return []
   return PUSH_KINDS.filter((kind) => can(seat, PUSH_KIND_INFO[kind].needs))
 }
 
@@ -247,7 +247,7 @@ async function choicesIn(tx: Db, storeId: string, person: Person, seat: StoreSea
 
 /** Qué le llega a quien mira, de esta tienda: solo lo que su rol puede resolver. */
 export async function storeChoices(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "avisos.recibir", (tx, seat) =>
+  return inStore(appDb, person, storeId, "notices.receive", (tx, seat) =>
     choicesIn(tx, storeId, person, seat),
   )
 }
@@ -259,7 +259,7 @@ export async function saveChoices(
   storeId: string,
   input: z.infer<typeof choicesInput>,
 ) {
-  return inStore(appDb, person, storeId, "avisos.recibir", async (tx, seat) => {
+  return inStore(appDb, person, storeId, "notices.receive", async (tx, seat) => {
     const allowed = kindsFor(seat)
     const outside = input.kinds.find((kind) => !allowed.includes(kind))
     if (outside)
@@ -341,7 +341,7 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
     typeof value === "string" && value.trim() ? value.trim() : fallback
   const who = step.customerName
   switch (step.action) {
-    case "comprobante":
+    case "proof":
       return {
         kind: "pagos",
         title: `${who} envió su ${text(step.detail.medio, "pago")} de ${money(step.detail.monto)}`,
@@ -349,7 +349,7 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
         ttlSeconds: 6 * HOUR,
         urgency: "high",
       }
-    case "pago_link":
+    case "payment_link":
       // Un link que no coincide espera a una persona; uno que coincide ya está pagado: solo informa.
       if (step.detail.porRevisar)
         return {
@@ -366,7 +366,7 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
         ttlSeconds: 24 * HOUR,
         urgency: "normal",
       }
-    case "no_entregado":
+    case "not_delivered":
       return {
         kind: "no_entregado",
         title: `No se entregó el ${pad(step.number)} de ${who}`,
@@ -374,12 +374,12 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
         ttlSeconds: 6 * HOUR,
         urgency: "high",
       }
-    case "creado":
+    case "created":
       if (step.actorUserId !== SOFI_ACTOR) return null
       return {
         kind: "sofi_pedido",
         title: "Sofi armó un pedido",
-        body: `${who} · ${money(step.totalCents)}${step.state === "por_pagar" ? " · por pagar" : ""}`,
+        body: `${who} · ${money(step.totalCents)}${step.state === "to_pay" ? " · por pagar" : ""}`,
         ttlSeconds: 6 * HOUR,
         urgency: "normal",
       }
@@ -418,7 +418,7 @@ export function pushTopic(kind: PushKind | "listo", storeId: string): string {
 }
 
 /** Los pasos de un pedido que avisan algo, para no leer los demás. */
-const STEP_ACTIONS = ["comprobante", "pago_link", "no_entregado", "creado"]
+const STEP_ACTIONS = ["proof", "payment_link", "not_delivered", "created"]
 /** Lo más que se lee de una tienda por vuelta: lo demás, en la siguiente. */
 const STEPS_PER_ROUND = 500
 

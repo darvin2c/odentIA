@@ -259,7 +259,7 @@ async function purchasesByRoot(
   }>(sql`
     select coalesce(c.merged_into, c.id) as root, o.id, o.created_at,
       (select max(e.created_at) from order_event e
-        where e.order_id = o.id and e.action = 'entregado') as delivered_at
+        where e.order_id = o.id and e.action = 'delivered') as delivered_at
     from sale_order o join customer c on c.id = o.customer_id
     where o.store_id = ${storeId} and o.test = false and o.exchange_of_id is null
       and o.state in (${bought()})
@@ -325,7 +325,7 @@ async function cartsByRoot(tx: Db, storeId: string, now: Date) {
           else ' · ' || l.variant_name end, ', ' order by l.position)
         from sale_order_line l where l.order_id = o.id and l.gift = false) as items
     from sale_order o join customer c on c.id = o.customer_id
-    where o.store_id = ${storeId} and o.state = 'por_pagar' and o.test = false
+    where o.store_id = ${storeId} and o.state = 'to_pay' and o.test = false
       and o.exchange_of_id is null and o.created_by = 'agente:sofi'
       and o.created_at > ${new Date(now.getTime() - DAY_MS).toISOString()}
       and (o.price_expires_at is null or o.price_expires_at > ${now.toISOString()})
@@ -369,7 +369,7 @@ async function onTheWayIn(tx: Db, storeId: string): Promise<Set<string>> {
   const rows = await tx.execute<{ root: string }>(sql`
     select distinct coalesce(c.merged_into, c.id) as root
     from sale_order o join customer c on c.id = o.customer_id
-    where o.store_id = ${storeId} and o.test = false and o.state = 'en_camino'`)
+    where o.store_id = ${storeId} and o.test = false and o.state = 'on_the_way'`)
   return new Set([...rows].map((r) => r.root))
 }
 
@@ -404,7 +404,7 @@ async function productsIn(
   const links = await tx
     .select({ a: productLink.productA, b: productLink.productB })
     .from(productLink)
-    .where(and(eq(productLink.storeId, storeId), eq(productLink.kind, "combina")))
+    .where(and(eq(productLink.storeId, storeId), eq(productLink.kind, "matches")))
   const matches = new Map<string, string[]>()
   for (const { a, b } of links) {
     matches.set(a, [...(matches.get(a) ?? []), b])
@@ -841,7 +841,7 @@ export async function matchCoveredIn(
     select o.id from sale_order o
     where o.store_id = ${storeId} and o.id in (${uuids(orderIds)})
       and (select max(e.created_at) from order_event e
-        where e.order_id = o.id and e.action = 'entregado')
+        where e.order_id = o.id and e.action = 'delivered')
         > ${new Date(now.getTime() - MATCH_FROM_DAYS * DAY_MS).toISOString()}
       and exists (
         select 1 from sale_order_line l

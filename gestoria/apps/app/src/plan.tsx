@@ -143,7 +143,7 @@ function Balance({ state, receiptHere }: { state: Known; receiptHere: boolean })
   const { store } = useStoreContext()
   // Pedir otro tope es pedírselo a gestorIA: abre la Ayuda con el mensaje a soporte ya escrito,
   // para que la persona lo lea, lo complete y lo envíe ella. Soporte no escribe.
-  const canAsk = store.permissions.includes("ayuda.pedir")
+  const canAsk = store.permissions.includes("help.request")
   const { plan, access, budget } = state
   // Lo que pasa del saldo lo dice la administración (`spentCents`); gestorIA no lo suma ni le
   // pone impuestos: cada cobro, con su total, sale en «Por pagar».
@@ -498,7 +498,7 @@ function ReceiptSheet({
         body.set(
           "archivo",
           value.file.type === "application/pdf" ? value.file : await shrinkPhoto(value.file),
-          "comprobante",
+          "proof",
         )
       await api(`/api/stores/${store.id}/plan/receipt`, { method: "POST", form: body })
       await queryClient.invalidateQueries({ queryKey: PLAN_KEY(store.id) })
@@ -635,7 +635,7 @@ function Payments({ state, view }: { state: Known; view: PlanView }) {
               <span className="font-semibold tabular-nums">
                 {money(payment.amountCents, payment.currency)}
               </span>
-              <Badge variant={payment.status === "confirmado" ? "secondary" : "outline"}>
+              <Badge variant={payment.status === "confirmed" ? "secondary" : "outline"}>
                 {PAYMENT_WORDS[payment.status] ?? payment.status}
               </Badge>
             </li>

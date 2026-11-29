@@ -151,7 +151,7 @@ beforeAll(async () => {
     options: [{ name: "Talla", values: ["38", "39"] }],
   })
   zapatilla = created.json.product.id
-  await call("rosa", "PATCH", `${base}/products/${zapatilla}`, { rubro: "calzado" })
+  await call("rosa", "PATCH", `${base}/products/${zapatilla}`, { rubro: "footwear" })
   fotos = []
   for (const color of [[30, 30, 30] as const, [40, 40, 40] as const]) {
     const up = await call("rosa", "POST", `${base}/products/${zapatilla}/photos`, undefined, {
@@ -211,7 +211,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
     // El costo y lo que miró quedan anotados.
     const [look] = await db.ownerDb.select().from(aiLook).where(eq(aiLook.productId, zapatilla))
     expect(look).toMatchObject({
-      state: "lista",
+      state: "done",
       photos: 2,
       model: "gpt-6-luna",
       inputTokens: 2000,
@@ -262,13 +262,13 @@ describe("la IA mira las fotos de un producto y propone", () => {
     expect(used.status).toBe(200)
     expect(used.json.result.name).toBe("Zapatilla de lona")
     const [row] = await db.ownerDb.select().from(aiProposal).where(eq(aiProposal.id, name.id))
-    expect(row).toMatchObject({ state: "usada", decidedBy: "u-rosa", appliedValue: null })
+    expect(row).toMatchObject({ state: "used", decidedBy: "u-rosa", appliedValue: null })
     const events = await db.ownerDb
       .select()
       .from(productEvent)
       .where(eq(productEvent.productId, zapatilla))
     expect(events.at(-1)).toMatchObject({
-      action: "cambiado",
+      action: "changed",
       reason: "Propuesta de la IA",
       changes: [{ field: "name", from: "Zapatilla", to: "Zapatilla de lona" }],
     })
@@ -289,9 +289,9 @@ describe("la IA mira las fotos de un producto y propone", () => {
     expect(changed.status).toBe(200)
     expect(changed.json.result.rubroData).toMatchObject({ material: "Sintético" })
     const [row] = await db.ownerDb.select().from(aiProposal).where(eq(aiProposal.id, material.id))
-    expect(row).toMatchObject({ state: "cambiada", appliedValue: "Sintético" })
+    expect(row).toMatchObject({ state: "changed", appliedValue: "Sintético" })
     // Lo que eligió ella es suyo: el historial no lo anota como «Propuesta de la IA».
-    expect(await lastEvent()).toMatchObject({ action: "cambiado", reason: null })
+    expect(await lastEvent()).toMatchObject({ action: "changed", reason: null })
   })
 
   it("el color se usa con «Tallas y stock»: su hex, su foto y las fotos de ese color", async () => {
@@ -329,13 +329,13 @@ describe("la IA mira las fotos de un producto y propone", () => {
     expect(answered.json.result.rubroData).toMatchObject({ horma: "Chico" })
     // La respuesta es de quien respondió: no queda como «Propuesta de la IA».
     expect(await lastEvent()).toMatchObject({
-      action: "cambiado",
+      action: "changed",
       actorUserId: "u-rosa",
       reason: null,
     })
     const words = await proposalOf("palabras")
     const dropped = await call("rosa", "POST", `${base}/ai/proposals/${words.id}/discard`)
-    expect(dropped.json).toEqual({ id: words.id, state: "descartada" })
+    expect(dropped.json).toEqual({ id: words.id, state: "discarded" })
     const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     expect(detail.keywords).toEqual([])
   })
@@ -398,7 +398,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
     const looks = await db.ownerDb
       .select()
       .from(aiLook)
-      .where(and(eq(aiLook.productId, zapatilla), eq(aiLook.state, "fallo")))
+      .where(and(eq(aiLook.productId, zapatilla), eq(aiLook.state, "failed")))
     expect(looks.some((l) => l.outputTokens === 20 && l.costMicros === 160)).toBe(true)
     expect(looks.every((l) => l.finishedAt)).toBe(true)
     // Lo que se pagó se avisa; lo que no respondió, no.
@@ -518,19 +518,19 @@ describe("«Cargar muchos» con la IA", () => {
     const item = detail.items.find((i: { photos: unknown[] }) => i.photos.length === 2)
     const other = detail.items.find((i: { photos: unknown[] }) => i.photos.length === 1)
     await call("rosa", "PATCH", `${base}/imports/${loadId}/products/${other.id}`, {
-      state: "quitado",
+      state: "removed",
     })
     steps.push(() =>
       lookReply({
         nombre: { valor: "Zapatilla urbana", porque: "Foto 1" },
-        rubro: { valor: "calzado", porque: "Es un zapato" },
+        rubro: { valor: "footwear", porque: "Es un zapato" },
       }),
     )
     const asked = await call("rosa", "POST", `${base}/imports/${loadId}/products/${item.id}/ai`)
     expect(asked.status).toBe(200)
     const mine = asked.json.proposals.filter((p: { itemId: string }) => p.itemId === item.id)
     const of = (field: string) => mine.find((p: { field: string }) => p.field === field)
-    expect(of("rubro")).toMatchObject({ value: "calzado", waitsForProduct: true })
+    expect(of("rubro")).toMatchObject({ value: "footwear", waitsForProduct: true })
     expect(of("nombre")).toMatchObject({ waitsForProduct: false })
     // Lo que es de la ficha no se usa en la carga.
     const early = await call("rosa", "POST", `${base}/ai/proposals/${of("rubro").id}/use`, {})
@@ -546,7 +546,7 @@ describe("«Cargar muchos» con la IA", () => {
     )
     expect(after).toMatchObject({ name: "Zapatilla urbana", colors: ["negra"] })
     // Pedir otra vez y usar el mismo color no lo repite al crear.
-    steps.push(() => lookReply({ rubro: { valor: "calzado", porque: "Es un zapato" } }))
+    steps.push(() => lookReply({ rubro: { valor: "footwear", porque: "Es un zapato" } }))
     const again = await call("rosa", "POST", `${base}/imports/${loadId}/products/${item.id}/ai`)
     const color = again.json.proposals.find(
       (p: { field: string; itemId: string }) => p.field === "color" && p.itemId === item.id,
@@ -569,7 +569,7 @@ describe("«Cargar muchos» con la IA", () => {
     // El rubro y su dato se usan juntos.
     const material = carried.proposals.find((p: { field: string }) => p.field === "dato:material")
     const used = await call("rosa", "POST", `${base}/ai/proposals/${material.id}/use`, {})
-    expect(used.json.result).toMatchObject({ rubro: "calzado", rubroData: { material: "Lona" } })
+    expect(used.json.result).toMatchObject({ rubro: "footwear", rubroData: { material: "Lona" } })
     const [look] = await db.ownerDb
       .select()
       .from(productColor)
@@ -617,7 +617,7 @@ describe("las reglas de la base", () => {
       .where(
         and(
           eq(aiLook.productId, zapatilla),
-          eq(aiLook.state, "fallo"),
+          eq(aiLook.state, "failed"),
           isNull(aiLook.outputTokens),
         ),
       )
@@ -645,14 +645,14 @@ describe("las reglas de la base", () => {
     const [decided] = await db.ownerDb
       .select()
       .from(aiProposal)
-      .where(and(eq(aiProposal.productId, zapatilla), eq(aiProposal.state, "usada")))
+      .where(and(eq(aiProposal.productId, zapatilla), eq(aiProposal.state, "used")))
       .limit(1)
     const { withPerson } = await import("@gestoria/db")
     const person = { userId: "u-rosa", email: "rosa@calzados.test", storeId }
     const changed = await withPerson(db.appDb, person, (tx) =>
       tx
         .update(aiProposal)
-        .set({ state: "descartada" })
+        .set({ state: "discarded" })
         .where(eq(aiProposal.id, decided!.id))
         .returning({ id: aiProposal.id }),
     )
@@ -660,13 +660,13 @@ describe("las reglas de la base", () => {
     const [open] = await db.ownerDb
       .select()
       .from(aiProposal)
-      .where(and(eq(aiProposal.productId, zapatilla), eq(aiProposal.state, "propuesta")))
+      .where(and(eq(aiProposal.productId, zapatilla), eq(aiProposal.state, "proposed")))
       .limit(1)
     await expect(
       withPerson(db.appDb, person, (tx) =>
         tx
           .update(aiProposal)
-          .set({ state: "usada", decidedBy: "u-lucia", decidedAt: sql`now()` })
+          .set({ state: "used", decidedBy: "u-lucia", decidedAt: sql`now()` })
           .where(eq(aiProposal.id, open!.id)),
       ),
     ).rejects.toThrow()

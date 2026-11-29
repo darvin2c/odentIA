@@ -460,7 +460,7 @@ export async function createPlanned(
         storeId,
         productId: row.id,
         actorUserId: person.userId,
-        action: "creado" as const,
+        action: "created" as const,
         changes: [],
         reason: null,
       })),
@@ -489,7 +489,7 @@ export async function createPlanned(
       .map((row) => ({
         storeId,
         variantId: variantOf.get(row.values.sku.toLowerCase())!,
-        kind: "entrada" as const,
+        kind: "entry" as const,
         quantity: row.planned.stock,
         unitCostCents: row.planned.costCents,
         reason,
@@ -528,7 +528,7 @@ export async function uploadSheet(
   const source = readSheetBytes(bytes)
   if (typeof source === "object" && !Array.isArray(source))
     return { products: [], errors: [source], saved: false }
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const { currency, names, skus } = await sheetContext(tx, storeId)
     const plan = planSheet(source, currency, names, skus)
     const result = summary(plan)

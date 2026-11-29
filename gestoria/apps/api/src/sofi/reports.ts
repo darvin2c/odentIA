@@ -11,7 +11,7 @@ import { addDays, startOfDay, storeClockIn, weekdayOf } from "../time.js"
 /**
  * Reportes de la tienda (paso B5, tablero 13): cómo va, con cálculos fijos sobre los mismos
  * pedidos, pagos, kardex y conversaciones que usa todo lo demás. Solo Dueño y Administrador
- * (`reportes.ver`). Los pedidos de prueba no cuentan.
+ * (`reports.view`). Los pedidos de prueba no cuentan.
  *
  * Los periodos empiezan a las 00:00 de la tienda, con su hora (`time.ts`): «hoy», desde el lunes
  * o desde el día 1. Lo que falta cobrar sale del saldo de cada pedido (`order_balance`, ADR 0222),
@@ -59,12 +59,12 @@ export async function pendingNowIn(tx: Db, storeId: string, now = new Date()) {
       count(*) filter (where b.pending_cents > 0) as to_confirm,
       coalesce(sum(b.pending_cents), 0) as to_confirm_cents,
       coalesce(sum((select count(*) from order_payment p
-        where p.order_id = b.order_id and p.status = 'por_confirmar')), 0) as to_confirm_payments,
+        where p.order_id = b.order_id and p.status = 'to_confirm')), 0) as to_confirm_payments,
       count(*) filter (where b.due_cents > 0) as due,
       coalesce(sum(b.due_cents), 0) as due_cents
     from order_balance b join sale_order o on o.id = b.order_id
-    where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
-      and (o.state <> 'por_pagar' or o.price_expires_at is null
+    where o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled'
+      and (o.state <> 'to_pay' or o.price_expires_at is null
         or o.price_expires_at > ${now.toISOString()})`)
   return {
     /** Los pagos que esperan a una persona: no son «falta cobrar». */
@@ -85,7 +85,7 @@ export async function storeReport(
   period: ReportPeriod,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "reportes.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "reports.view", async (tx) => {
     const { timeZone, today } = await storeClockIn(tx, storeId, now)
     const from = periodStart(period, today, timeZone)
     // postgres.js no recibe fechas dentro de `sql`: van como texto ISO.
@@ -103,13 +103,13 @@ export async function storeReport(
     const [talks] = await tx.execute<{ total: string; bought: string }>(sql`
       select count(*) as total,
         count(*) filter (where exists (select 1 from sale_order o where o.conversation_id = c.id
-          and o.state <> 'anulado')) as bought
+          and o.state <> 'cancelled')) as bought
       from conversation c
       where c.store_id = ${storeId} and c.channel <> 'prueba' and c.created_at >= ${since}`)
     const [again] = await tx.execute<{ customers: string }>(sql`
       select count(*) as customers from (
         select o.conversation_id from sale_order o
-        where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
+        where o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled'
           and o.conversation_id is not null
         group by o.conversation_id having count(*) >= 2) t`)
     // De dónde vienen las ventas (el anuncio de cada conversación llega con B2). Un cambio no es
@@ -118,7 +118,7 @@ export async function storeReport(
       select o.channel, count(*) filter (where o.exchange_of_id is null) as orders,
         coalesce(sum(o.total_cents), 0) as cents
       from sale_order o
-      where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
+      where o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled'
         and o.created_at >= ${since}
       group by o.channel order by 3 desc`)
     // Lo más vendido (por el kardex: lo que salió menos lo que volvió, anulado o devuelto) y lo
@@ -132,10 +132,10 @@ export async function storeReport(
       select p.id as product_id, p.name,
         coalesce((select -sum(m.quantity) from stock_movement m
           join product_variant v2 on v2.id = m.variant_id
-          where v2.product_id = p.id and m.kind = 'venta' and m.created_at >= ${since}), 0)
+          where v2.product_id = p.id and m.kind = 'sale' and m.created_at >= ${since}), 0)
         - coalesce((select sum(m.quantity) from stock_movement m
           join product_variant v3 on v3.id = m.variant_id
-          where v3.product_id = p.id and m.kind in ('anulacion', 'devolucion')
+          where v3.product_id = p.id and m.kind in ('cancellation', 'return')
             and m.created_at >= ${since}), 0) as sold,
         coalesce(sum(v.stock) filter (where v.removed_at is null), 0) as stock
       from product p left join product_variant v on v.product_id = p.id
@@ -165,7 +165,7 @@ export async function storeReport(
       select count(*) as orders, coalesce(sum(o.total_cents), 0) as cents,
         coalesce(sum(o.margin_cents), 0) as margin, coalesce(sum(o.margin_used_cents), 0) as used
       from sale_order o
-      where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
+      where o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled'
         and o.created_by = ${SOFI_ACTOR} and o.created_at >= ${since}`)
     // Lo que volvió de lo que vendió Sofi, para medirla (el cobro del 1 % es sobre toda venta completada).
     const agentReturned = await agentReturnsIn(tx, storeId, since)

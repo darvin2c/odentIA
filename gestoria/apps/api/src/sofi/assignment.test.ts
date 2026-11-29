@@ -131,7 +131,7 @@ async function campaign(
   await db.ownerDb.insert(saleOrder).values({
     storeId,
     number: Number(next),
-    state: "entregado",
+    state: "delivered",
     channel: "whatsapp",
     conversationId,
     customerId: record!.id,
@@ -141,7 +141,7 @@ async function campaign(
     deliveryListCents: 0,
     deliveryCents: 0,
     paymentName: "Yape",
-    paymentCollection: "comprobante",
+    paymentCollection: "proof",
     itemsAutoCents: 15900,
     subtotalCents: 15900,
     totalCents: 15900,
@@ -241,13 +241,13 @@ beforeAll(async () => {
       storeId,
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
       details: "987 654 321",
     })
     .returning({ id: storePaymentMethod.id })
   const [pickup] = await db.ownerDb
     .insert(storeDeliveryMethod)
-    .values({ storeId, name: "Recojo en la tienda", type: "OnSitePickup", cost: "gratis" })
+    .values({ storeId, name: "Recojo en la tienda", type: "OnSitePickup", cost: "free" })
     .returning({ id: storeDeliveryMethod.id })
   const [sandal] = await db.ownerDb
     .insert(product)
@@ -271,7 +271,7 @@ beforeAll(async () => {
   await db.ownerDb.insert(stockMovement).values({
     storeId,
     variantId: t37!.id,
-    kind: "entrada",
+    kind: "entry",
     quantity: 3,
     actorUserId: "banco",
   })
@@ -420,7 +420,7 @@ describe("Sofi con el encargo", () => {
       .values({
         storeId,
         number: Number(next),
-        state: "por_pagar",
+        state: "to_pay",
         channel: "whatsapp",
         conversationId,
         argosBriefId: briefId,
@@ -430,7 +430,7 @@ describe("Sofi con el encargo", () => {
         deliveryListCents: 0,
         deliveryCents: 0,
         paymentName: "Yape",
-        paymentCollection: "comprobante",
+        paymentCollection: "proof",
         itemsAutoCents: 14900,
         subtotalCents: 14900,
         totalCents: 14900,
@@ -446,8 +446,8 @@ describe("Sofi con el encargo", () => {
     await db.ownerDb.insert(orderPayment).values({
       storeId,
       orderId: order!.id,
-      kind: "comprobante",
-      status: "confirmado",
+      kind: "proof",
+      status: "confirmed",
       amountCents: 14900,
       methodName: "Yape",
       methodType: "68",
@@ -528,7 +528,7 @@ describe("Sofi con el encargo", () => {
     const order = (number: number, argosBriefId: string) => ({
       storeId,
       number,
-      state: "por_pagar" as const,
+      state: "to_pay" as const,
       channel: "whatsapp" as const,
       conversationId: other.conversationId,
       argosBriefId,
@@ -538,7 +538,7 @@ describe("Sofi con el encargo", () => {
       deliveryListCents: 0,
       deliveryCents: 0,
       paymentName: "Yape",
-      paymentCollection: "comprobante" as const,
+      paymentCollection: "proof" as const,
       itemsAutoCents: 15900,
       subtotalCents: 15900,
       totalCents: 15900,

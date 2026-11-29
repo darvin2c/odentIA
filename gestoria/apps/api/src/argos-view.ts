@@ -45,19 +45,19 @@ import { dayIn, storeClockIn } from "./time.js"
  * Argos que hace el marketing solo», decisiones 7 a 12), para la pantalla de Argos: el contrato está
  * en los tipos de abajo.
  *
- * - `GET /api/stores/:id/argos` (`reportes.ver`, Dueño y Administrador): «Lo que hizo», «Lo que
+ * - `GET /api/stores/:id/argos` (`reports.view`, Dueño y Administrador): «Lo que hizo», «Lo que
  *   hará» (con lo que espera el sí arriba), «Campañas» (las últimas 4 semanas) y «Reglas». Lleva
  *   también lo de antes (`done`, `week` de `argosBoard`), que la pantalla de Reportes ya usa.
- * - Con `argos.decidir` (Dueño y Administrador): cambiar las reglas y el modo de cada campaña
+ * - Con `argos.decide` (Dueño y Administrador): cambiar las reglas y el modo de cada campaña
  *   («Sale solo», «Pedirme permiso», «Pausar»), dar el sí a un encargo que espera, quitar a una
  *   clienta de un encargo y pasar el presupuesto de Meta del mes. Una persona solo decide, a su
  *   nombre: la base no le deja escribir encargos (`0070_reglas_argos_hace_el_marketing.sql`).
- * - En la ficha de la clienta (`ventas.atender`): lo que Argos le encargó a Sofi y cómo terminó, y
+ * - En la ficha de la clienta (`sales.handle`): lo que Argos le encargó a Sofi y cómo terminó, y
  *   cuántos mensajes van esta semana frente al tope; sin costos ni presupuesto. Lo que costaría
- *   escribirle hoy, solo con `reportes.ver`.
+ *   escribirle hoy, solo con `reports.view`.
  * - En un pedido: «Venta de la campaña «…»» con su motivo, si salió de una (para medir: el cobro de
  *   gestorIA no depende de eso).
- * - En «Te toca» (Inicio), para `argos.decidir`: cuántas campañas esperan el sí y si el presupuesto
+ * - En «Te toca» (Inicio), para `argos.decide`: cuántas campañas esperan el sí y si el presupuesto
  *   llegó a su tope, con «Abrir Argos».
  *
  * Hoy no hay canal: lo escrito queda «en cola» (`sendState`) y nunca se dice «enviado». En el
@@ -227,7 +227,7 @@ export interface CustomerCampaigns {
   }[]
   /** «Esta semana: N de tope». */
   week: { written: number; cap: number }
-  /** Lo que cobraría Meta por escribirle hoy: solo para `reportes.ver`; null si no se sabe. */
+  /** Lo que cobraría Meta por escribirle hoy: solo para `reports.view`; null si no se sabe. */
   costToday: { costMicros: number | null; withinDay: boolean } | null
 }
 
@@ -415,7 +415,7 @@ export async function argosViewIn(
     today: clock.today,
     weekOf: plan.weekOf,
     inHours: plan.inHours,
-    canDecide: can(seat, "argos.decidir"),
+    canDecide: can(seat, "argos.decide"),
     did,
     waiting,
     plan: planView,
@@ -444,11 +444,11 @@ export async function argosViewIn(
 
 /**
  * `GET /api/stores/:id/argos`: lo de antes (`done`, `week`, que usa Reportes) y la pantalla de
- * Argos. Solo con `reportes.ver`.
+ * Argos. Solo con `reports.view`.
  */
 export async function argosView(appDb: Db, person: Person, storeId: string, now = new Date()) {
   const board = await argosBoard(appDb, person, storeId, now)
-  const view = await inStore(appDb, person, storeId, "reportes.ver", (tx, seat) =>
+  const view = await inStore(appDb, person, storeId, "reports.view", (tx, seat) =>
     argosViewIn(tx, storeId, seat, now),
   )
   return { ...board, ...view }
@@ -507,7 +507,7 @@ export async function updateArgosRules(
   input: z.infer<typeof argosRulesInput>,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "argos.decidir", async (tx, seat) => {
+  return inStore(appDb, person, storeId, "argos.decide", async (tx, seat) => {
     const values = {
       ...input,
       days: [...input.days].sort(),
@@ -532,7 +532,7 @@ export async function setCampaignMode(
   now = new Date(),
 ) {
   if (!isAction(action)) throw new StoreError(404, "NOT_FOUND", "Esa campaña no existe")
-  return inStore(appDb, person, storeId, "argos.decidir", async (tx) => {
+  return inStore(appDb, person, storeId, "argos.decide", async (tx) => {
     const values = { mode: input.mode, updatedBy: person.userId, updatedAt: now }
     await tx
       .insert(argosActionSetting)
@@ -568,7 +568,7 @@ export async function approveBrief(
   briefId: string,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "argos.decidir", async (tx) => {
+  return inStore(appDb, person, storeId, "argos.decide", async (tx) => {
     const brief = await openBriefIn(tx, storeId, briefId)
     if (brief.state !== "espera_permiso" && brief.state !== "espera_presupuesto")
       throw new StoreError(409, "NOT_WAITING", "Ese encargo ya no espera tu sí")
@@ -592,7 +592,7 @@ export async function removeFromBrief(
   briefId: string,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "argos.decidir", async (tx) => {
+  return inStore(appDb, person, storeId, "argos.decide", async (tx) => {
     const brief = await openBriefIn(tx, storeId, briefId)
     if (
       brief.state !== "planeado" &&
@@ -621,7 +621,7 @@ export async function passBudget(
   input: z.infer<typeof budgetPassInput>,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "argos.decidir", async (tx, seat) => {
+  return inStore(appDb, person, storeId, "argos.decide", async (tx, seat) => {
     const clock = await storeClockIn(tx, storeId, now)
     const month = monthOf(clock.today)
     const current = await argosSettingsIn(tx, storeId)
@@ -642,7 +642,7 @@ export async function passBudget(
 
 /* --------------------------------------------- lo de Argos en otras pantallas */
 
-/** Lo de Argos en la ficha de una clienta (`customerDetail`, `ventas.atender`). */
+/** Lo de Argos en la ficha de una clienta (`customerDetail`, `sales.handle`). */
 export async function customerCampaignsIn(
   tx: Db,
   storeId: string,
@@ -665,7 +665,7 @@ export async function customerCampaignsIn(
     (o) => o.action !== "carrito" && o.writtenAt && dayIn(clock.timeZone, o.writtenAt) >= weekFrom,
   ).length
   let costToday: CustomerCampaigns["costToday"] = null
-  if (can(seat, "reportes.ver")) {
+  if (can(seat, "reports.view")) {
     const own = await ownConversationsIn(tx, storeId, family)
     const [chat] = own.length
       ? await tx
@@ -718,7 +718,7 @@ export async function argosToDoIn(
   seat: StoreSeat,
   now = new Date(),
 ): Promise<ArgosToDo | null> {
-  if (!can(seat, "argos.decidir")) return null
+  if (!can(seat, "argos.decide")) return null
   const [row] = await tx.execute<{ campaigns: string | number; briefs: string | number }>(sql`
     select count(distinct b.action) as campaigns, count(*) as briefs
     from argos_brief b

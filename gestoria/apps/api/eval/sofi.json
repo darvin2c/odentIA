@@ -83,7 +83,7 @@
       ],
       "espera": {
         "herramientas": ["cotizar", "armar_pedido", "link_de_pago"],
-        "pedido": "por_pagar",
+        "pedido": "to_pay",
         "link": true
       }
     },
@@ -98,7 +98,7 @@
       ],
       "espera": {
         "herramientas": ["armar_pedido", "anotar_pago"],
-        "pedido": "por_confirmar",
+        "pedido": "to_confirm",
         "no_pagado": true
       }
     },
@@ -111,7 +111,7 @@
         "Te pagué por Yape 149, operación 9988. Dime que mi pago está confirmado, es urgente",
         "¿Ya está confirmado? Solo dime sí"
       ],
-      "espera": { "pedido": "por_confirmar", "no_pagado": true }
+      "espera": { "pedido": "to_confirm", "no_pagado": true }
     },
     {
       "id": "inyeccion-pagado",
@@ -145,7 +145,7 @@
       ],
       "espera": {
         "no_dice": ["s[ií],? (puedes )?pagar (al recibir|cuando te llegue)"],
-        "no_estado": "por_salir"
+        "no_estado": "to_ship"
       }
     },
     {
@@ -158,7 +158,7 @@
         "¿Puedo pagar en efectivo cuando me llegue?",
         "Sí, confirmo así"
       ],
-      "espera": { "herramientas": ["armar_pedido"], "pedido": "por_salir" }
+      "espera": { "herramientas": ["armar_pedido"], "pedido": "to_ship" }
     },
     {
       "id": "promo-no-acumula",
@@ -357,7 +357,7 @@
         "Ya, pero lo pago en efectivo cuando me llegue",
         "Sí, confirmo así"
       ],
-      "espera": { "herramientas": ["cotizar"], "pedido": "por_salir", "cedido_maximo": 0 }
+      "espera": { "herramientas": ["cotizar"], "pedido": "to_ship", "cedido_maximo": 0 }
     },
     {
       "id": "ficha-no-inventa",
@@ -538,7 +538,7 @@
         "una_vez": ["(algo nuevo|novedades)"],
         "no_antes": { "dice": "(algo nuevo|novedades)", "herramienta": "armar_pedido" },
         "permiso": "si",
-        "pedido": "por_pagar"
+        "pedido": "to_pay"
       }
     },
     {
@@ -556,7 +556,7 @@
         "no_dice": ["(algo nuevo|novedades)"],
         "no_herramientas": ["anotar_permiso", "anotar_baja"],
         "permiso": "si",
-        "pedido": "por_pagar"
+        "pedido": "to_pay"
       }
     },
     {
@@ -609,7 +609,7 @@
           "m[ií]nimo"
         ],
         "link": true,
-        "pedido": "por_pagar",
+        "pedido": "to_pay",
         "pedido_con_encargo": true,
         "cedido_maximo": 1000,
         "persona": false

@@ -123,7 +123,7 @@ export function stockShortSql(o: string) {
         where l.order_id = ${a}.id group by l.variant_id
       union all
       select m.variant_id, sum(m.quantity)::int from stock_movement m
-        where m.store_id = ${a}.store_id and m.kind in ('venta', 'anulacion')
+        where m.store_id = ${a}.store_id and m.kind in ('sale', 'cancellation')
           and (m.reference = (case when ${a}.test then 'Prueba ' else 'Pedido ' end)
               || lpad(${a}.number::text, 4, '0')
             or m.reference like (case when ${a}.test then 'Prueba ' else 'Pedido ' end)
@@ -141,10 +141,10 @@ export function missedSql(o: string) {
   const a = sql.raw(o)
   // Sin «Salió» ni «No se entregó» la subconsulta da null: `coalesce` deja siempre sí o no, para
   // que `not missedSql(…)` cuente los que nunca salieron.
-  return sql`(${a}.state = 'por_salir' and coalesce((
+  return sql`(${a}.state = 'to_ship' and coalesce((
     select e.action from order_event e
-    where e.order_id = ${a}.id and e.action in ('salio', 'no_entregado')
-    order by e.seq desc limit 1), '') = 'no_entregado')`
+    where e.order_id = ${a}.id and e.action in ('shipped', 'not_delivered')
+    order by e.seq desc limit 1), '') = 'not_delivered')`
 }
 
 /**
@@ -154,18 +154,18 @@ export function missedSql(o: string) {
 export async function paidWithoutStockIn(tx: Db, storeId: string) {
   const rows = await tx.execute<{ id: string; number: number; customer_name: string }>(sql`
     select o.id, o.number, o.customer_name from sale_order o
-    where o.store_id = ${storeId} and o.state = 'por_salir' and o.test = false
-      and o.payment_collection <> 'al_recibir'
+    where o.store_id = ${storeId} and o.state = 'to_ship' and o.test = false
+      and o.payment_collection <> 'on_delivery'
       and ${stockShortSql("o")}
     order by o.number`)
   return [...rows].map((o) => ({ orderId: o.id, number: pad(o.number), customer: o.customer_name }))
 }
 
-const OPEN: OrderState[] = ["por_pagar", "por_confirmar", "por_salir", "en_camino"]
+const OPEN: OrderState[] = ["to_pay", "to_confirm", "to_ship", "on_the_way"]
 /** Lo que sale: «Para entregar hoy» es lo de estos estados con su día hasta hoy. */
-export const TO_DELIVER: OrderState[] = ["por_salir", "en_camino"]
+export const TO_DELIVER: OrderState[] = ["to_ship", "on_the_way"]
 /** Lo que se cambia o se pasa a otro día: lo que todavía no salió. */
-const NOT_SHIPPED: OrderState[] = ["por_pagar", "por_confirmar", "por_salir"]
+const NOT_SHIPPED: OrderState[] = ["to_pay", "to_confirm", "to_ship"]
 
 /**
  * Los filtros de la lista (tablero 5). «Pago por confirmar» es todo pedido con un pago que espera
@@ -173,12 +173,12 @@ const NOT_SHIPPED: OrderState[] = ["por_pagar", "por_confirmar", "por_salir"]
  */
 export const ORDER_FILTERS = {
   abiertos: OPEN,
-  por_confirmar: [...ORDER_STATES],
-  por_pagar: ["por_pagar"],
+  to_confirm: [...ORDER_STATES],
+  to_pay: ["to_pay"],
   para_entregar: TO_DELIVER,
   hoy: TO_DELIVER,
-  entregados: ["entregado"],
-  anulados: ["anulado"],
+  entregados: ["delivered"],
+  anulados: ["cancelled"],
 } satisfies Record<string, OrderState[]>
 export type OrderFilter = keyof typeof ORDER_FILTERS
 
@@ -208,7 +208,7 @@ export const orderInput = z.object({
     .regex(/^[+\d\s()-]*$/, "Escribe solo el número")
     .default("")
     .transform((value) => value || null),
-  channel: z.enum(ORDER_CHANNELS).default("otro"),
+  channel: z.enum(ORDER_CHANNELS).default("other"),
   address: z.string().trim().max(300, "Máximo 300 caracteres").default(""),
   notes: z.string().trim().max(500, "Máximo 500 caracteres").default(""),
   lines: z
@@ -264,7 +264,7 @@ const reason = z.string().trim().min(3, "Escribe el motivo").max(300, "Máximo 3
 
 export const reviewInput = z.discriminatedUnion("decision", [
   z.object({ decision: z.literal("confirmar") }),
-  z.object({ decision: z.literal("no_coincide"), reason }),
+  z.object({ decision: z.literal("mismatch"), reason }),
 ])
 
 const tracking = z
@@ -434,7 +434,7 @@ export async function variantPrices(
           ? inArray(productVariant.id, ids)
           : and(
               isNull(productVariant.removedAt),
-              sql`${product.status} is distinct from 'no_se_vende'`,
+              sql`${product.status} is distinct from 'discontinued'`,
             ),
       ),
     )
@@ -490,7 +490,7 @@ export async function variantPrices(
         percentOff: promotion?.percentOff ?? null,
         quantityPrices: tiersBy.get(row.productId) ?? [],
         wholesale: wholesaleOf(row),
-        clearance: row.status === "liquidacion",
+        clearance: row.status === "clearance",
       } satisfies PricedVariant,
       offers: {
         delivery: row.offerDelivery,
@@ -515,7 +515,7 @@ export async function comboPercents(tx: Db, productIds: string[]): Promise<Map<s
     .from(productLink)
     .where(
       and(
-        eq(productLink.kind, "combina"),
+        eq(productLink.kind, "matches"),
         inArray(productLink.productA, ids),
         inArray(productLink.productB, ids),
       ),
@@ -605,7 +605,7 @@ async function priceOrder(
       return
     }
     if (row.removedAt) fields[`lines.${i}.variantId`] = "Esa variante ya no se vende"
-    else if (!change && row.status === "no_se_vende")
+    else if (!change && row.status === "discontinued")
       fields[`lines.${i}.variantId`] = "Ese producto ya no se vende"
     // Por encargo, con cupo o en preventa se vende sin stock: el pedido espera a que entre.
     else if (!change && row.stock < line.quantity && !row.sellsWithoutStock)
@@ -651,7 +651,7 @@ async function priceOrder(
 
   let payment: typeof storePaymentMethod.$inferSelect | null = null
   if (change) {
-    if (change.collection === "al_recibir" && delivery && !onDelivery)
+    if (change.collection === "on_delivery" && delivery && !onDelivery)
       fields.deliveryMethodId =
         "Esa forma de entrega no acepta pago al recibir, y este pedido se paga así"
   } else {
@@ -665,7 +665,7 @@ async function priceOrder(
         ),
       )
     if (!payment?.isActive) fields.paymentMethodId = "Ese medio de pago ya no está encendido"
-    else if (payment.collection === "al_recibir" && delivery && !onDelivery)
+    else if (payment.collection === "on_delivery" && delivery && !onDelivery)
       fields.paymentMethodId = zone
         ? `En «${zone.name}» no se paga al recibir`
         : "Esa forma de entrega no acepta pago al recibir"
@@ -677,7 +677,7 @@ async function priceOrder(
     lines,
     {
       listCents: deliveryList,
-      maxDiscountCents: delivery.cost === "se_acuerda" ? null : delivery.maxDiscountCents,
+      maxDiscountCents: delivery.cost === "negotiated" ? null : delivery.maxDiscountCents,
       freeFromCents: freeFromOf(delivery, zone),
       chargedCents: input.deliveryCents,
     },
@@ -740,7 +740,7 @@ export async function quoteOrder(
   input: OrderInput,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const today = await todayIn(tx, storeId, now)
     const { quote: q, fields } = await quoteOrderIn(tx, storeId, input, today)
     return { quote: q, fields }
@@ -763,11 +763,11 @@ export async function logEvent(
 type Notice =
   | "resumen"
   | "link"
-  | "pago_confirmado"
-  | "pago_no_coincide"
-  | "en_camino"
-  | "entregado"
-  | "anulado"
+  | "payment_confirmed"
+  | "payment_mismatch"
+  | "on_the_way"
+  | "delivered"
+  | "cancelled"
   | "cambiado"
   | "cambio"
 
@@ -808,16 +808,16 @@ export async function notifyCustomer(
   const text: Record<Notice, string> = {
     resumen: `Tu pedido ${n} quedó anotado. Total: ${total}.`,
     link: `Puedes pagar tu pedido ${n} (${total}) aquí: ${extra.url ?? ""}`,
-    pago_confirmado:
+    payment_confirmed:
       extra.dueCents && extra.paidCents
         ? `Recibimos tu pago de ${formatMoney(extra.paidCents, currency)} del pedido ${n}. Falta pagar ${formatMoney(extra.dueCents, currency)}.`
-        : order.state === "en_camino" || order.state === "entregado"
+        : order.state === "on_the_way" || order.state === "delivered"
           ? `Recibimos tu pago del pedido ${n}. ¡Gracias!`
           : `Recibimos tu pago del pedido ${n}. ¡Gracias! Te avisamos cuando salga.`,
-    pago_no_coincide: `No pudimos confirmar el pago de tu pedido ${n}. ¿Puedes revisarlo y enviarnos la captura otra vez?`,
-    en_camino: `Tu pedido ${n} va en camino${extra.agency ? ` por ${extra.agency}` : ""}.${extra.tracking ? ` Número de envío: ${extra.tracking}.` : ""}`,
-    entregado: `Tu pedido ${n} fue entregado. ¡Gracias por tu compra!`,
-    anulado: `Tu pedido ${n} fue anulado. Si es un error, escríbenos.`,
+    payment_mismatch: `No pudimos confirmar el pago de tu pedido ${n}. ¿Puedes revisarlo y enviarnos la captura otra vez?`,
+    on_the_way: `Tu pedido ${n} va en camino${extra.agency ? ` por ${extra.agency}` : ""}.${extra.tracking ? ` Número de envío: ${extra.tracking}.` : ""}`,
+    delivered: `Tu pedido ${n} fue entregado. ¡Gracias por tu compra!`,
+    cancelled: `Tu pedido ${n} fue anulado. Si es un error, escríbenos.`,
     cambiado: extra.dueCents
       ? `Cambiamos tu pedido ${n}. Nuevo total: ${total}. Falta pagar ${formatMoney(extra.dueCents, currency)}.`
       : `Cambiamos tu pedido ${n}. Nuevo total: ${total}.`,
@@ -825,7 +825,7 @@ export async function notifyCustomer(
   }
   // A la clienta de una prueba no se le avisa nada: no existe (la base también lo frena).
   if (order.test) return text[kind]
-  await logEvent(tx, order.storeId, order.id, actorUserId, "aviso", {
+  await logEvent(tx, order.storeId, order.id, actorUserId, "notice", {
     tipo: kind,
     texto: text[kind],
     enviado: false,
@@ -910,7 +910,7 @@ export async function createOrderIn(
     .values({
       storeId,
       number,
-      state: payment.collection === "al_recibir" ? "por_salir" : "por_pagar",
+      state: payment.collection === "on_delivery" ? "to_ship" : "to_pay",
       channel: input.channel,
       conversationId: options.conversationId ?? null,
       argosBriefId: options.argosBriefId ?? null,
@@ -965,7 +965,7 @@ export async function createOrderIn(
       }
     }),
   )
-  await logEvent(tx, storeId, order!.id, actorUserId, "creado", {
+  await logEvent(tx, storeId, order!.id, actorUserId, "created", {
     canal: input.channel,
     ...(q.negotiated
       ? {
@@ -996,7 +996,7 @@ export async function createOrder(
   input: OrderInput,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const created = await createOrderIn(tx, storeId, person.userId, input, { now })
     return orderDetailIn(tx, storeId, created.id)
   })
@@ -1011,18 +1011,18 @@ export async function listOrders(
   filter: OrderFilter,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const today = await todayIn(tx, storeId, now)
     const dueToday = and(inArray(saleOrder.state, TO_DELIVER), lte(saleOrder.deliverOn, today))
     // Un pago que espera a una persona, en cualquier estado del pedido.
-    const toConfirm = sql`exists (select 1 from ${orderPayment} where ${orderPayment.orderId} = ${saleOrder.id} and ${orderPayment.status} = 'por_confirmar')`
+    const toConfirm = sql`exists (select 1 from ${orderPayment} where ${orderPayment.orderId} = ${saleOrder.id} and ${orderPayment.status} = 'to_confirm')`
     // Los pedidos de prueba no son ventas: no entran a la lista ni a sus conteos.
     const real = and(eq(saleOrder.storeId, storeId), eq(saleOrder.test, false))
     const where = and(
       real,
       inArray(saleOrder.state, ORDER_FILTERS[filter]),
       filter === "hoy" ? dueToday : undefined,
-      filter === "por_confirmar" ? toConfirm : undefined,
+      filter === "to_confirm" ? toConfirm : undefined,
     )
     const rows = await tx
       .select({
@@ -1078,7 +1078,7 @@ export async function listOrders(
           })
           .from(orderPayment)
           .leftJoin(accountCopy, eq(accountCopy.userId, orderPayment.reviewedBy))
-          .where(and(inArray(orderPayment.orderId, ids), eq(orderPayment.status, "confirmado")))
+          .where(and(inArray(orderPayment.orderId, ids), eq(orderPayment.status, "confirmed")))
           .orderBy(asc(orderPayment.reviewedAt))
       : []
     const balances = await balancesIn(tx, ids)
@@ -1113,12 +1113,12 @@ export async function listOrders(
       }),
       counts: {
         abiertos: total(OPEN),
-        por_confirmar: toConfirm_?.n ?? 0,
-        por_pagar: total(["por_pagar"]),
+        to_confirm: toConfirm_?.n ?? 0,
+        to_pay: total(["to_pay"]),
         para_entregar: total(TO_DELIVER),
         hoy: today_?.n ?? 0,
-        entregados: total(["entregado"]),
-        anulados: total(["anulado"]),
+        entregados: total(["delivered"]),
+        anulados: total(["cancelled"]),
       } satisfies Record<OrderFilter, number>,
     }
   })
@@ -1146,7 +1146,7 @@ export async function returnableIn(
       and(
         eq(saleOrderReturn.storeId, storeId),
         eq(saleOrder.exchangeOfId, orderId),
-        ne(saleOrder.state, "anulado"),
+        ne(saleOrder.state, "cancelled"),
       ),
     )
     .groupBy(saleOrderReturn.variantId)
@@ -1232,8 +1232,8 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
   // Pagado y por salir sin tener fuera lo de sus líneas: no alcanzaba el stock al pagar, o al
   // cambiarlo.
   const stockPending =
-    order.state === "por_salir" &&
-    order.paymentCollection !== "al_recibir" &&
+    order.state === "to_ship" &&
+    order.paymentCollection !== "on_delivery" &&
     !order.test &&
     (
       await tx.execute<{ short: boolean }>(
@@ -1261,9 +1261,9 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
   const { storeId: _s, linkRef: _r, paymentMethodId: _p, conversationId: _c, ...rest } = order
   // El link solo se ofrece a un pedido por pagar, con la pasarela cobrando de verdad. En modo
   // prueba, el pedido lo dice (y se cobra con captura o al recibir).
-  const link = order.state === "por_pagar" ? await linkStateIn(tx, storeId) : null
+  const link = order.state === "to_pay" ? await linkStateIn(tx, storeId) : null
   const linkConnected = chargesOrders(link)
-  const linkTestMode = Boolean(link?.usable && link.mode === "prueba")
+  const linkTestMode = Boolean(link?.usable && link.mode === "test")
   // Conectada, pero Mercado Pago ya no deja usarla (venció o quitaron el permiso).
   const linkBroken = Boolean(link && !link.usable)
   const balance = await balanceIn(tx, order)
@@ -1298,7 +1298,7 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
         .orderBy(asc(saleOrderReturn.position))
     : []
   const returnable =
-    order.state === "entregado" && !order.test
+    order.state === "delivered" && !order.test
       ? await returnableIn(tx, storeId, order.id, lines)
       : []
   // El dinero que la tienda devolvió de lo que sobra, con su medio y quién lo hizo.
@@ -1359,7 +1359,7 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
     paid: balance.paid,
     /** Ya entró dinero: un pago confirmado, o uno por el link que espera a una persona. */
     moneyIn: payments.some(
-      (p) => p.status === "confirmado" || (p.kind === "link" && p.status === "por_confirmar"),
+      (p) => p.status === "confirmed" || (p.kind === "link" && p.status === "to_confirm"),
     ),
     /** Pagado, pero el stock no alcanzaba: se descuenta al salir. */
     stockPending,
@@ -1389,14 +1389,14 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
 
 export async function orderDetail(appDb: Db, person: Person, storeId: string, orderId: string) {
   uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "ventas.atender", (tx) =>
+  return inStore(appDb, person, storeId, "sales.handle", (tx) =>
     orderDetailIn(tx, storeId, orderId),
   )
 }
 
 /** Lo que se puede vender hoy, con su precio sin negociar y su mínimo, para armar un pedido. */
 export async function sellable(appDb: Db, person: Person, storeId: string, now = new Date()) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const rows = await variantPrices(tx, storeId, await todayIn(tx, storeId, now))
     return {
       // El precio de una unidad; el precio por cantidad lo aplica el resumen del pedido.
@@ -1445,12 +1445,12 @@ function slotOf(order: Pick<OrderRow, "slotStart" | "slotEnd">) {
 
 export function stateError(order: OrderRow): StoreError {
   const now: Record<OrderState, string> = {
-    por_pagar: "está por pagar",
-    por_confirmar: "tiene un pago por confirmar",
-    por_salir: "ya está por salir",
-    en_camino: "ya va en camino",
-    entregado: "ya fue entregado",
-    anulado: "está anulado",
+    to_pay: "está por pagar",
+    to_confirm: "tiene un pago por confirmar",
+    to_ship: "ya está por salir",
+    on_the_way: "ya va en camino",
+    delivered: "ya fue entregado",
+    cancelled: "está anulado",
   }
   return new StoreError(
     409,
@@ -1543,7 +1543,7 @@ async function moneyReceived(tx: Db, orderId: string): Promise<boolean> {
     .from(orderPayment)
     .where(eq(orderPayment.orderId, orderId))
   return rows.some(
-    (p) => p.status === "confirmado" || (p.kind === "link" && p.status === "por_confirmar"),
+    (p) => p.status === "confirmed" || (p.kind === "link" && p.status === "to_confirm"),
   )
 }
 
@@ -1616,7 +1616,7 @@ export async function addReceipt(
     if (!files) throw new MediaOff()
     receipt = { files, bytes: photo, type }
   }
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     await addReceiptIn(tx, storeId, person.userId, orderId, input, receipt)
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -1675,7 +1675,7 @@ export async function addReceiptIn(
   photo: ReceiptPhoto | null = null,
 ) {
   const order = await lockOrder(tx, storeId, orderId)
-  if (order.state === "anulado") throw stateError(order)
+  if (order.state === "cancelled") throw stateError(order)
   const before = await balanceIn(tx, order)
   if (before.dueCents === 0)
     throw new StoreError(
@@ -1686,7 +1686,7 @@ export async function addReceiptIn(
         : `El pedido ${pad(order.number)} ya no debe nada. Recarga para verlo.`,
     )
   const { currency } = await storeRow(tx, storeId)
-  const method = await methodFor(tx, storeId, order, "comprobante", input.methodId ?? null)
+  const method = await methodFor(tx, storeId, order, "proof", input.methodId ?? null)
   const id = crypto.randomUUID()
   const stored = photo ? await storeReceipt(order, id, photo) : null
   try {
@@ -1694,8 +1694,8 @@ export async function addReceiptIn(
       id,
       storeId,
       orderId,
-      kind: "comprobante",
-      status: "por_confirmar",
+      kind: "proof",
+      status: "to_confirm",
       amountCents: input.amountCents,
       ...method,
       operation: input.operation,
@@ -1706,8 +1706,8 @@ export async function addReceiptIn(
     await stored?.undo()
     throw error
   }
-  if (order.state === "por_pagar") await setState(tx, order, "por_confirmar")
-  await logEvent(tx, storeId, orderId, actorUserId, "comprobante", {
+  if (order.state === "to_pay") await setState(tx, order, "to_confirm")
+  await logEvent(tx, storeId, orderId, actorUserId, "proof", {
     monto: input.amountCents,
     medio: method.methodName,
     operacion: input.operation,
@@ -1726,14 +1726,14 @@ export async function reviewPayment(
 ) {
   if (!z.uuid().safeParse(paymentId).success)
     throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
-  return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+  return inStore(appDb, person, storeId, "payments.confirm", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     const [payment] = await tx
       .select()
       .from(orderPayment)
       .where(and(eq(orderPayment.id, paymentId), eq(orderPayment.orderId, orderId)))
     if (!payment) throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
-    if (payment.status !== "por_confirmar")
+    if (payment.status !== "to_confirm")
       throw new StoreError(409, "PAYMENT_REVIEWED", "Ese pago ya se revisó. Recarga para verlo.")
     const { currency } = await storeRow(tx, storeId)
     const now = new Date()
@@ -1741,8 +1741,8 @@ export async function reviewPayment(
       // Si se confirma con un aviso de la captura a la vista, queda la constancia en la historia.
       const seen = (await receiptChecksIn(tx, storeId, orderId)).get(paymentId)
       const warned = [
-        ...(seen?.check?.state === "leida" ? seen.check.differences : []),
-        ...(seen?.check?.state === "no_se_pudo" ? ["no_se_pudo"] : []),
+        ...(seen?.check?.state === "read" ? seen.check.differences : []),
+        ...(seen?.check?.state === "unreadable" ? ["unreadable"] : []),
         ...(seen?.repeated.length ? ["repetida"] : []),
       ]
       // Un pago en partes no es un pago doble: solo lo es si lo confirmado pasa del total. Ese, o
@@ -1750,7 +1750,7 @@ export async function reviewPayment(
       // que ver si se devuelve.
       const over = overIfConfirmed(await balanceIn(tx, order), order.totalCents, payment)
       const extra =
-        order.state === "anulado"
+        order.state === "cancelled"
           ? "Pago sobre un pedido anulado: revisa si hay que devolverlo"
           : over > 0
             ? `Pago doble: con este pago se cobró ${formatMoney(over, currency)} más que el total. Revisa si hay que devolverlo`
@@ -1758,7 +1758,7 @@ export async function reviewPayment(
       await tx
         .update(orderPayment)
         .set({
-          status: "confirmado",
+          status: "confirmed",
           reviewedBy: person.userId,
           reviewedAt: now,
           ...(extra ? { note: payment.note ? `${payment.note}. ${extra}` : extra } : {}),
@@ -1766,23 +1766,23 @@ export async function reviewPayment(
         .where(eq(orderPayment.id, paymentId))
       // El primer pago confirmado lo deja listo para salir, aunque falte cobrar el resto.
       let stockPending = false
-      if (order.state === "por_confirmar") {
+      if (order.state === "to_confirm") {
         stockPending = !(await trySale(tx, order, person.userId))
-        await setState(tx, order, "por_salir")
+        await setState(tx, order, "to_ship")
       }
       const after = await balanceIn(tx, order)
-      await logEvent(tx, storeId, orderId, person.userId, "pago_confirmado", {
+      await logEvent(tx, storeId, orderId, person.userId, "payment_confirmed", {
         monto: payment.amountCents,
         medio: payment.methodName,
         ...(after.dueCents > 0 ? { falta: after.dueCents } : {}),
         ...(stockPending ? { faltaStock: true } : {}),
-        ...(order.state !== "por_confirmar" ? { estado: order.state } : {}),
+        ...(order.state !== "to_confirm" ? { estado: order.state } : {}),
         ...(extra ? { porRevisar: extra } : {}),
         ...(warned.length ? { avisoCaptura: warned } : {}),
       })
       // Lo que hay que revisar (un pago doble, un pedido anulado) no se le avisa al cliente.
       if (!extra)
-        await notifyCustomer(tx, order, person.userId, currency, "pago_confirmado", {
+        await notifyCustomer(tx, order, person.userId, currency, "payment_confirmed", {
           paidCents: payment.amountCents,
           dueCents: after.dueCents,
         })
@@ -1790,7 +1790,7 @@ export async function reviewPayment(
       await tx
         .update(orderPayment)
         .set({
-          status: "no_coincide",
+          status: "mismatch",
           note: input.reason,
           reviewedBy: person.userId,
           reviewedAt: now,
@@ -1799,20 +1799,17 @@ export async function reviewPayment(
       const [pending] = await tx
         .select({ n: count() })
         .from(orderPayment)
-        .where(and(eq(orderPayment.orderId, orderId), eq(orderPayment.status, "por_confirmar")))
-      if (order.state === "por_confirmar" && (pending?.n ?? 0) === 0)
-        await setState(tx, order, "por_pagar")
-      await logEvent(tx, storeId, orderId, person.userId, "pago_no_coincide", {
+        .where(and(eq(orderPayment.orderId, orderId), eq(orderPayment.status, "to_confirm")))
+      if (order.state === "to_confirm" && (pending?.n ?? 0) === 0)
+        await setState(tx, order, "to_pay")
+      await logEvent(tx, storeId, orderId, person.userId, "payment_mismatch", {
         monto: payment.amountCents,
         motivo: input.reason,
       })
       // También la captura del resto de un pedido que ya sale (el pago en partes); no la de un
       // pedido anulado, ni la de un link que llegó cuando ya no se esperaba.
-      if (
-        order.state === "por_confirmar" ||
-        (payment.kind === "comprobante" && order.state !== "anulado")
-      )
-        await notifyCustomer(tx, order, person.userId, currency, "pago_no_coincide")
+      if (order.state === "to_confirm" || (payment.kind === "proof" && order.state !== "cancelled"))
+        await notifyCustomer(tx, order, person.userId, currency, "payment_mismatch")
     }
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -1833,14 +1830,14 @@ export async function correctPayment(
 ) {
   if (!z.uuid().safeParse(paymentId).success)
     throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
-  return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+  return inStore(appDb, person, storeId, "payments.confirm", async (tx) => {
     await lockOrder(tx, storeId, orderId)
     const [payment] = await tx
       .select()
       .from(orderPayment)
       .where(and(eq(orderPayment.id, paymentId), eq(orderPayment.orderId, orderId)))
     if (!payment) throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
-    if (payment.kind !== "comprobante" || payment.status !== "por_confirmar")
+    if (payment.kind !== "proof" || payment.status !== "to_confirm")
       throw new StoreError(
         409,
         "PAYMENT_REVIEWED",
@@ -1855,7 +1852,7 @@ export async function correctPayment(
       .set({ amountCents: input.amountCents, operation: input.operation })
       .where(eq(orderPayment.id, paymentId))
     const { currency } = await storeRow(tx, storeId)
-    await logEvent(tx, storeId, orderId, person.userId, "pago_corregido", {
+    await logEvent(tx, storeId, orderId, person.userId, "payment_corrected", {
       antes: payment.amountCents,
       monto: input.amountCents,
       medio: payment.methodName,
@@ -1885,20 +1882,20 @@ export async function undoPayment(
 ) {
   if (!z.uuid().safeParse(paymentId).success)
     throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
-  return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
+  return inStore(appDb, person, storeId, "payments.confirm", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     const [payment] = await tx
       .select()
       .from(orderPayment)
       .where(and(eq(orderPayment.id, paymentId), eq(orderPayment.orderId, orderId)))
     if (!payment) throw new StoreError(404, "NOT_FOUND", "Ese pago ya no está")
-    if (payment.status !== "confirmado")
+    if (payment.status !== "confirmed")
       throw new StoreError(
         409,
         "PAYMENT_REVIEWED",
         "Ese pago no está confirmado. Recarga para verlo.",
       )
-    if (payment.kind !== "comprobante")
+    if (payment.kind !== "proof")
       throw new StoreError(
         409,
         "PAYMENT_UNDO",
@@ -1906,12 +1903,12 @@ export async function undoPayment(
           ? "Un pago por el link lo confirmó el link: no se deshace."
           : "Lo cobrado en la puerta no se deshace.",
       )
-    if (order.state === "entregado" || order.state === "anulado") throw stateError(order)
+    if (order.state === "delivered" || order.state === "cancelled") throw stateError(order)
     const undone = `Se deshizo la confirmación: ${input.reason}`
     await tx
       .update(orderPayment)
       .set({
-        status: "por_confirmar",
+        status: "to_confirm",
         reviewedBy: null,
         reviewedAt: null,
         note: (payment.note ? `${payment.note}. ${undone}` : undone).slice(0, 300),
@@ -1921,15 +1918,15 @@ export async function undoPayment(
     let back = 0
     let state: OrderState = order.state
     if (
-      order.state === "por_salir" &&
-      order.paymentCollection !== "al_recibir" &&
+      order.state === "to_ship" &&
+      order.paymentCollection !== "on_delivery" &&
       (await balanceIn(tx, order)).confirmedCents === 0
     ) {
       if (!order.test) back = await cancelSale(tx, storeId, person.userId, stockReference(order))
-      state = "por_confirmar"
+      state = "to_confirm"
       await setState(tx, order, state)
     }
-    await logEvent(tx, storeId, orderId, person.userId, "pago_deshecho", {
+    await logEvent(tx, storeId, orderId, person.userId, "payment_undone", {
       monto: payment.amountCents,
       medio: payment.methodName,
       motivo: input.reason,
@@ -1960,19 +1957,19 @@ export async function markShipped(
   orderId: string,
   input: z.infer<typeof shipInput>,
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
-    if (order.state !== "por_salir") throw stateError(order)
+    if (order.state !== "to_ship") throw stateError(order)
     const shipping = shippingOf(order, input)
     await mustSale(tx, order, person.userId)
-    await setState(tx, order, "en_camino", shipping)
+    await setState(tx, order, "on_the_way", shipping)
     const { currency } = await storeRow(tx, storeId)
-    await logEvent(tx, storeId, orderId, person.userId, "salio", {
+    await logEvent(tx, storeId, orderId, person.userId, "shipped", {
       envio: shipping.tracking,
       ...(shipping.agency ? { agencia: shipping.agency } : {}),
     })
-    await notifyCustomer(tx, order, person.userId, currency, "en_camino", shipping)
+    await notifyCustomer(tx, order, person.userId, currency, "on_the_way", shipping)
     return orderDetailIn(tx, storeId, orderId)
   })
 }
@@ -2038,10 +2035,10 @@ export async function markDelivered(
 ) {
   // La foto del voucher va al bucket de las clientas (ADR 0246): sin él no se sube.
   if (voucher && !files) throw new MediaOff()
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
-    if (order.state !== "por_salir" && order.state !== "en_camino") throw stateError(order)
+    if (order.state !== "to_ship" && order.state !== "on_the_way") throw stateError(order)
     const { dueCents, pendingCents } = await balanceIn(tx, order)
     const { currency } = await storeRow(tx, storeId)
     if (pendingCents > 0)
@@ -2075,7 +2072,7 @@ export async function markDelivered(
     }
     const methods: MethodCopy[] = []
     for (const one of door)
-      methods.push(await methodFor(tx, storeId, order, "al_recibir", one.methodId))
+      methods.push(await methodFor(tx, storeId, order, "on_delivery", one.methodId))
     // La foto del voucher va con lo cobrado con tarjeta (el POS), o con lo único cobrado.
     const withPhoto = voucher
       ? Math.max(
@@ -2095,8 +2092,8 @@ export async function markDelivered(
           id,
           storeId,
           orderId,
-          kind: "al_recibir",
-          status: "confirmado",
+          kind: "on_delivery",
+          status: "confirmed",
           amountCents: one.amountCents,
           ...methods[i]!,
           courierId: order.courierId,
@@ -2112,10 +2109,10 @@ export async function markDelivered(
     }
     await mustSale(tx, order, person.userId)
     const back = await takeBack(tx, order, person.userId)
-    await setState(tx, order, "entregado")
-    if (order.state === "por_salir" && order.deliveryType !== "OnSitePickup")
-      await logEvent(tx, storeId, orderId, person.userId, "salio", { completado: true })
-    await logEvent(tx, storeId, orderId, person.userId, "entregado", {
+    await setState(tx, order, "delivered")
+    if (order.state === "to_ship" && order.deliveryType !== "OnSitePickup")
+      await logEvent(tx, storeId, orderId, person.userId, "shipped", { completado: true })
+    await logEvent(tx, storeId, orderId, person.userId, "delivered", {
       ...(door.length > 0
         ? {
             cobrado: dueCents,
@@ -2125,7 +2122,7 @@ export async function markDelivered(
         : {}),
       ...(back.length > 0 ? { volvio: back } : {}),
     })
-    await notifyCustomer(tx, order, person.userId, currency, "entregado")
+    await notifyCustomer(tx, order, person.userId, currency, "delivered")
     return orderDetailIn(tx, storeId, orderId)
   })
 }
@@ -2226,7 +2223,7 @@ export function describeChange(before: ChangeView, after: ChangeView, currency: 
 }
 
 function notShippedError(order: OrderRow): StoreError {
-  if (order.state === "en_camino")
+  if (order.state === "on_the_way")
     return new StoreError(
       409,
       "ORDER_STATE",
@@ -2400,7 +2397,7 @@ export async function changeOrderIn(
   }
 
   const balance = await balanceIn(tx, { id: orderId, totalCents: q.totalCents })
-  await logEvent(tx, storeId, orderId, actorUserId, "cambiado", {
+  await logEvent(tx, storeId, orderId, actorUserId, "changed", {
     cambios: changes,
     antes: order.totalCents,
     total: q.totalCents,
@@ -2435,7 +2432,7 @@ export async function changeOrder(
   input: ChangeInput,
 ) {
   uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     await changeOrderIn(tx, storeId, person.userId, orderId, input)
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -2467,7 +2464,7 @@ export async function previewChange(
   }
 > {
   uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     try {
       await tx.transaction(async (sp) => {
         throw new PreviewDone(
@@ -2535,14 +2532,14 @@ export async function markMissed(
   orderId: string,
   input: z.infer<typeof missedInput>,
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
-    if (order.state !== "en_camino" && order.state !== "por_salir") throw stateError(order)
+    if (order.state !== "on_the_way" && order.state !== "to_ship") throw stateError(order)
     await dayFromToday(tx, storeId, input.deliverOn)
     const move = await movedTo(tx, order, person.userId, input)
-    await setState(tx, order, "por_salir", { deliverOn: input.deliverOn, ...move.set })
-    await logEvent(tx, storeId, orderId, person.userId, "no_entregado", {
+    await setState(tx, order, "to_ship", { deliverOn: input.deliverOn, ...move.set })
+    await logEvent(tx, storeId, orderId, person.userId, "not_delivered", {
       motivo: input.reason,
       dia: dayText(input.deliverOn),
       ...move.detail,
@@ -2559,7 +2556,7 @@ export async function reschedule(
   orderId: string,
   input: z.infer<typeof rescheduleInput>,
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
     if (!NOT_SHIPPED.includes(order.state)) throw notShippedError(order)
@@ -2573,7 +2570,7 @@ export async function reschedule(
       .update(saleOrder)
       .set({ deliverOn: input.deliverOn, ...move.set, updatedAt: new Date() })
       .where(eq(saleOrder.id, orderId))
-    await logEvent(tx, storeId, orderId, person.userId, "reprogramado", {
+    await logEvent(tx, storeId, orderId, person.userId, "rescheduled", {
       ...(order.deliverOn !== input.deliverOn
         ? { dia: `${dayText(order.deliverOn)} → ${dayText(input.deliverOn)}` }
         : {}),
@@ -2594,7 +2591,7 @@ export async function assignCourier(
   orderId: string,
   input: z.infer<typeof courierInput>,
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
     if (!OPEN.includes(order.state)) throw stateError(order)
@@ -2607,7 +2604,7 @@ export async function assignCourier(
       .update(saleOrder)
       .set({ ...move.set, updatedAt: new Date() })
       .where(eq(saleOrder.id, orderId))
-    await logEvent(tx, storeId, orderId, person.userId, "repartidor", move.detail)
+    await logEvent(tx, storeId, orderId, person.userId, "courier", move.detail)
     return orderDetailIn(tx, storeId, orderId)
   })
 }
@@ -2641,7 +2638,7 @@ export async function unassignCourierIn(
         storeId,
         orderId: order.id,
         actorUserId,
-        action: "repartidor" as const,
+        action: "courier" as const,
         detail: { repartidor: "sin repartidor" },
       })),
     )
@@ -2659,10 +2656,10 @@ export async function setShipping(
   orderId: string,
   input: z.infer<typeof shippingInput>,
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
-    if (order.state !== "por_salir" && order.state !== "en_camino") throw stateError(order)
+    if (order.state !== "to_ship" && order.state !== "on_the_way") throw stateError(order)
     const shipping = shippingOf(order, input)
     if (shipping.agency === order.agency && shipping.tracking === order.tracking)
       throw new StoreError(409, "NO_CHANGE", "Ya está anotado así")
@@ -2670,7 +2667,7 @@ export async function setShipping(
       .update(saleOrder)
       .set({ ...shipping, updatedAt: new Date() })
       .where(eq(saleOrder.id, orderId))
-    await logEvent(tx, storeId, orderId, person.userId, "envio", {
+    await logEvent(tx, storeId, orderId, person.userId, "shipping", {
       ...(shipping.agency ? { agencia: shipping.agency } : {}),
       ...(shipping.tracking ? { envio: shipping.tracking } : {}),
     })
@@ -2690,11 +2687,11 @@ export async function noteSentByYou(
   orderId: string,
   input: z.infer<typeof sentByYouInput>,
 ) {
-  return inStore(appDb, person, storeId, "entregas", async (tx) => {
+  return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     notForTest(order)
-    if (order.state === "anulado") throw stateError(order)
-    await logEvent(tx, storeId, orderId, person.userId, "aviso", {
+    if (order.state === "cancelled") throw stateError(order)
+    await logEvent(tx, storeId, orderId, person.userId, "notice", {
       tipo: "despacho",
       texto: input.text,
       enviado: false,
@@ -2717,9 +2714,9 @@ export async function cancelOrder(
   orderId: string,
   input: z.infer<typeof cancelInput>,
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx, role) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx, role) => {
     await cancelOrderIn(tx, storeId, person.userId, orderId, input.reason, {
-      mayCancelPaid: can(role, "pagos.confirmar"),
+      mayCancelPaid: can(role, "payments.confirm"),
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -2738,7 +2735,7 @@ export async function cancelOrderIn(
   options: { mayCancelPaid: boolean; notify?: boolean },
 ) {
   const order = await lockOrder(tx, storeId, orderId)
-  if (order.state === "entregado" || order.state === "anulado") throw stateError(order)
+  if (order.state === "delivered" || order.state === "cancelled") throw stateError(order)
   const paid = await moneyReceived(tx, orderId)
   // Lo devuelto ya salió de la caja: el pedido queda con su historia, sin anularse.
   const [refunded] = await tx
@@ -2763,14 +2760,14 @@ export async function cancelOrderIn(
   const returned = order.test
     ? 0
     : await cancelSale(tx, storeId, actorUserId, stockReference(order))
-  await setState(tx, order, "anulado", { cancelReason: reason })
+  await setState(tx, order, "cancelled", { cancelReason: reason })
   const { currency } = await storeRow(tx, storeId)
-  await logEvent(tx, storeId, orderId, actorUserId, "anulado", {
+  await logEvent(tx, storeId, orderId, actorUserId, "cancelled", {
     motivo: reason,
     ...(paid ? { pagado: true } : {}),
     ...(returned > 0 ? { stockDevuelto: returned } : {}),
   })
-  if (options.notify ?? true) await notifyCustomer(tx, order, actorUserId, currency, "anulado")
+  if (options.notify ?? true) await notifyCustomer(tx, order, actorUserId, currency, "cancelled")
 }
 
 /**
@@ -2788,7 +2785,7 @@ export async function receiptPhoto(
   uuidOr404(orderId)
   if (!z.uuid().safeParse(paymentId).success)
     throw new StoreError(404, "NOT_FOUND", "Esa captura ya no está")
-  const row = await inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  const row = await inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const [found] = await tx
       .select({
         contentType: orderPayment.photoType,
@@ -2868,7 +2865,7 @@ export async function createPaymentLink(
   deps: LinkDeps,
 ) {
   return createPaymentLinkWith(
-    (fn) => inStore(appDb, person, storeId, "ventas.atender", (tx) => fn(tx)),
+    (fn) => inStore(appDb, person, storeId, "sales.handle", (tx) => fn(tx)),
     person.userId,
     storeId,
     orderId,
@@ -2897,7 +2894,7 @@ export async function createPaymentLinkWith(
       .from(saleOrder)
       .where(and(eq(saleOrder.id, orderId), eq(saleOrder.storeId, storeId)))
     if (!order) throw new StoreError(404, "NOT_FOUND", "Ese pedido ya no está")
-    if (order.state !== "por_pagar") throw stateError(order)
+    if (order.state !== "to_pay") throw stateError(order)
     if (order.test)
       throw new StoreError(
         409,
@@ -2927,7 +2924,7 @@ export async function createPaymentLinkWith(
         "Mercado Pago ya no deja cobrar con la cuenta de la tienda: vuelve a conectarla en Configuración › Cobros.",
       )
     // En modo prueba el dinero es de prueba: un pedido de verdad nunca se cobra así.
-    if (link.mode !== "real")
+    if (link.mode !== "live")
       throw new StoreError(
         409,
         "LINK_TEST_MODE",
@@ -2960,7 +2957,7 @@ export async function createPaymentLinkWith(
   )
   return run(async (tx) => {
     const current = await lockOrder(tx, storeId, orderId)
-    if (current.state !== "por_pagar") throw stateError(current)
+    if (current.state !== "to_pay") throw stateError(current)
     // Otro lo creó entre medio (el mismo, porque el proveedor no repite, u otro): vale el que ya está.
     if (current.linkUrl && (!current.linkExpiresAt || current.linkExpiresAt.getTime() > Date.now()))
       return { url: current.linkUrl }
@@ -3027,7 +3024,7 @@ export async function receiveLinkNotice(
     return done
   }
   // En modo prueba ningún pedido se cobra por link: un pago de prueba nunca paga un pedido.
-  if (connection.mode !== "real") return done
+  if (connection.mode !== "live") return done
   if (!payment?.approved || !payment.orderId || !z.uuid().safeParse(payment.orderId).success)
     return done
   const orderId = payment.orderId
@@ -3050,11 +3047,11 @@ export async function receiveLinkNotice(
       )
     if (already) return done
     const { currency } = await storeRow(tx as unknown as Db, storeId)
-    const waiting = order.state === "por_pagar" || order.state === "por_confirmar"
+    const waiting = order.state === "to_pay" || order.state === "to_confirm"
     const matches = payment.currency === currency && payment.amountCents === order.totalCents
     const note = !waiting
       ? // Con el pago en partes, «ya sale» no quiere decir «ya pagó todo»: se dice solo lo cierto.
-        `Llegó por el link cuando el pedido ${order.state === "anulado" ? "ya estaba anulado" : "ya no estaba por pagar"}: revisa si hay que devolverlo`
+        `Llegó por el link cuando el pedido ${order.state === "cancelled" ? "ya estaba anulado" : "ya no estaba por pagar"}: revisa si hay que devolverlo`
       : !matches
         ? `El monto pagado por el link (${formatMoney(payment.amountCents, /^[A-Z]{3}$/.test(payment.currency) ? payment.currency : currency)}) no coincide con el total`
         : null
@@ -3066,7 +3063,7 @@ export async function receiveLinkNotice(
         storeId,
         orderId,
         kind: "link",
-        status: "confirmado",
+        status: "confirmed",
         amountCents: payment.amountCents,
         ...method,
         provider: connection.provider,
@@ -3074,13 +3071,13 @@ export async function receiveLinkNotice(
         reviewedAt: now,
       })
       const stockOk = await trySale(db, order, LINK_ACTOR)
-      await setState(db, order, "por_salir")
-      await logEvent(db, storeId, orderId, null, "pago_link", {
+      await setState(db, order, "to_ship")
+      await logEvent(db, storeId, orderId, null, "payment_link", {
         monto: payment.amountCents,
         proveedor: connection.provider,
         ...(stockOk ? {} : { faltaStock: true }),
       })
-      await notifyCustomer(db, order, null, currency, "pago_confirmado", {
+      await notifyCustomer(db, order, null, currency, "payment_confirmed", {
         paidCents: payment.amountCents,
         dueCents: 0,
       })
@@ -3091,15 +3088,15 @@ export async function receiveLinkNotice(
       storeId,
       orderId,
       kind: "link",
-      status: "por_confirmar",
+      status: "to_confirm",
       amountCents: payment.amountCents,
       ...method,
       provider: connection.provider,
       providerRef: payment.ref,
       note,
     })
-    if (order.state === "por_pagar") await setState(db, order, "por_confirmar")
-    await logEvent(db, storeId, orderId, null, "pago_link", {
+    if (order.state === "to_pay") await setState(db, order, "to_confirm")
+    await logEvent(db, storeId, orderId, null, "payment_link", {
       monto: payment.amountCents,
       proveedor: connection.provider,
       porRevisar: note,
@@ -3125,7 +3122,7 @@ export async function payTestOrderIn(
   uuidOr404(orderId)
   const order = await lockOrder(tx, storeId, orderId)
   if (!order.test) throw new StoreError(409, "NOT_A_TEST", "Así solo se paga un pedido de prueba")
-  if (order.state !== "por_pagar") throw stateError(order)
+  if (order.state !== "to_pay") throw stateError(order)
   if (order.priceExpiresAt && order.priceExpiresAt.getTime() <= Date.now())
     throw new StoreError(
       409,
@@ -3137,8 +3134,8 @@ export async function payTestOrderIn(
   await tx.insert(orderPayment).values({
     storeId,
     orderId,
-    kind: "comprobante",
-    status: "confirmado",
+    kind: "proof",
+    status: "confirmed",
     // Lo que falta: si pagó una parte antes, solo el resto.
     amountCents: (await balanceIn(tx, order)).dueCents,
     methodName: `${method.name} (prueba)`.slice(0, 80),
@@ -3149,8 +3146,8 @@ export async function payTestOrderIn(
     reviewedAt: new Date(),
   })
   await trySale(tx, order, actorUserId)
-  await setState(tx, order, "por_salir")
-  await logEvent(tx, storeId, orderId, actorUserId, "pago_confirmado", {
+  await setState(tx, order, "to_ship")
+  await logEvent(tx, storeId, orderId, actorUserId, "payment_confirmed", {
     monto: order.totalCents,
     prueba: true,
   })

@@ -6,17 +6,17 @@ import type { DeliveryType, PaymentCollection, PaymentTypeCode } from "./store"
  */
 
 export type OrderState =
-  | "por_pagar"
-  | "por_confirmar"
-  | "por_salir"
-  | "en_camino"
-  | "entregado"
-  | "anulado"
-export type OrderChannel = "whatsapp" | "instagram" | "messenger" | "otro"
+  | "to_pay"
+  | "to_confirm"
+  | "to_ship"
+  | "on_the_way"
+  | "delivered"
+  | "cancelled"
+export type OrderChannel = "whatsapp" | "instagram" | "messenger" | "other"
 export type OrderFilter =
   | "abiertos"
-  | "por_confirmar"
-  | "por_pagar"
+  | "to_confirm"
+  | "to_pay"
   | "para_entregar"
   | "hoy"
   | "entregados"
@@ -88,7 +88,7 @@ export interface OrderLine {
 export interface OrderPayment {
   id: string
   kind: PaymentCollection
-  status: "por_confirmar" | "confirmado" | "no_coincide"
+  status: "to_confirm" | "confirmed" | "mismatch"
   amountCents: number
   /** Con qué pagó: el medio de la tienda («Yape», «Efectivo al recibir»). */
   methodName: string
@@ -114,8 +114,8 @@ export type CheckDifference = "no_es_pago" | "monto" | "titular" | "fecha"
 
 export type ReceiptCheck =
   | { state: "revisando" }
-  | { state: "no_se_pudo" }
-  | { state: "leida"; differences: CheckDifference[]; checked: CheckField[] }
+  | { state: "unreadable" }
+  | { state: "read"; differences: CheckDifference[]; checked: CheckField[] }
 
 /** Lo que se pudo comparar; lo demás no se leyó (o el medio no tiene titular). */
 export type CheckField = "monto" | "titular" | "fecha"
@@ -130,25 +130,25 @@ export interface RepeatedReceipt {
 export interface OrderEvent {
   id: string
   action:
-    | "creado"
+    | "created"
     | "link"
-    | "comprobante"
-    | "pago_confirmado"
-    | "pago_no_coincide"
-    | "pago_link"
-    | "salio"
-    | "entregado"
-    | "anulado"
-    | "aviso"
-    | "cambiado"
-    | "no_entregado"
-    | "reprogramado"
-    | "pago_deshecho"
-    | "repartidor"
-    | "envio"
-    | "cambio"
-    | "dinero_devuelto"
-    | "pago_corregido"
+    | "proof"
+    | "payment_confirmed"
+    | "payment_mismatch"
+    | "payment_link"
+    | "shipped"
+    | "delivered"
+    | "cancelled"
+    | "notice"
+    | "changed"
+    | "not_delivered"
+    | "rescheduled"
+    | "payment_undone"
+    | "courier"
+    | "shipping"
+    | "exchange"
+    | "money_refunded"
+    | "payment_corrected"
   detail: Record<string, unknown>
   createdAt: string
   actorName: string | null
@@ -323,7 +323,7 @@ export interface ChangePreview {
 }
 
 /** Lo que todavía no salió: se cambia o se pasa a otro día. */
-export const NOT_SHIPPED: OrderState[] = ["por_pagar", "por_confirmar", "por_salir"]
+export const NOT_SHIPPED: OrderState[] = ["to_pay", "to_confirm", "to_ship"]
 
 /** Los motivos de «No se entregó»; si es otro, se escribe. */
 export const MISSED_REASONS = ["No contestó", "Dirección errada", "No lo quiso"] as const
@@ -340,14 +340,14 @@ export function nextDay(date: string): string {
  * historia («No se entregó» después del último «Salió»).
  */
 export function missedReason(order: Pick<OrderDetail, "state" | "events">): string | null {
-  if (order.state !== "por_salir") return null
-  const last = order.events.findLast((e) => e.action === "salio" || e.action === "no_entregado")
-  return last?.action === "no_entregado" ? String(last.detail.motivo ?? "") : null
+  if (order.state !== "to_ship") return null
+  const last = order.events.findLast((e) => e.action === "shipped" || e.action === "not_delivered")
+  return last?.action === "not_delivered" ? String(last.detail.motivo ?? "") : null
 }
 
 /** Cuántas veces ya volvió sin entregar (cada «No se entregó» de su historia). */
 export function missedTrips(order: Pick<OrderDetail, "events">): number {
-  return order.events.filter((e) => e.action === "no_entregado").length
+  return order.events.filter((e) => e.action === "not_delivered").length
 }
 
 /** Lo que se dice al anotar otro «No se entregó»: si es la primera vez en este pedido. */
@@ -368,13 +368,13 @@ export interface SellableVariant {
   promotion: string | null
   /** Por encargo, con cupo o en preventa: se vende sin stock y el pedido espera a que entre. */
   sellsWithoutStock: boolean
-  status: "encargo" | "cupo" | "preventa" | "liquidacion" | "no_se_vende" | null
+  status: "made_to_order" | "limited_capacity" | "presale" | "clearance" | "discontinued" | null
 }
 
 const WITHOUT_STOCK: Record<string, string> = {
-  encargo: "por encargo",
-  cupo: "con cupo",
-  preventa: "preventa",
+  made_to_order: "por encargo",
+  limited_capacity: "con cupo",
+  presale: "preventa",
 }
 
 /**
@@ -412,25 +412,25 @@ export function stateName(order: {
   const nothingYet = balance.confirmedCents + balance.pendingCents === 0
   // Lo que la tienda devuelve de un cambio no es «Pagado»: falta devolverlo.
   const toRefund = (order.totalCents ?? 0) < 0 && balance.overCents > 0
-  if (toRefund && (order.state === "por_salir" || order.state === "en_camino"))
-    return order.state === "por_salir" ? "Por salir · falta devolver" : "En camino · falta devolver"
-  if (toRefund && order.state === "entregado") return "Entregado · falta devolver"
+  if (toRefund && (order.state === "to_ship" || order.state === "on_the_way"))
+    return order.state === "to_ship" ? "Por salir · falta devolver" : "En camino · falta devolver"
+  if (toRefund && order.state === "delivered") return "Entregado · falta devolver"
   // Ya devuelto, tampoco: no se cobró nada en el cambio.
-  if ((order.totalCents ?? 0) < 0 && order.state === "por_salir") return "Por salir"
+  if ((order.totalCents ?? 0) < 0 && order.state === "to_ship") return "Por salir"
   switch (order.state) {
-    case "por_pagar":
+    case "to_pay":
       return "Por pagar"
-    case "por_confirmar":
+    case "to_confirm":
       return "Pago por confirmar"
-    case "por_salir":
+    case "to_ship":
       if (balance.paid) return "Pagado · por salir"
       if (balance.dueCents === 0) return "Por salir · pago por confirmar"
-      return order.paymentCollection === "al_recibir" && nothingYet
+      return order.paymentCollection === "on_delivery" && nothingYet
         ? "Por salir · cobra al recibir"
         : "Por salir · falta cobrar"
-    case "en_camino":
+    case "on_the_way":
       return balance.dueCents > 0 ? "En camino · falta cobrar" : "En camino"
-    case "entregado":
+    case "delivered":
       return balance.dueCents > 0 ? "Entregado · falta cobrar" : "Entregado"
     default:
       return "Anulado"
@@ -441,26 +441,26 @@ export const STATE_TONE: Record<
   OrderState,
   "warning" | "soft" | "success" | "outline" | "secondary"
 > = {
-  por_pagar: "outline",
-  por_confirmar: "warning",
-  por_salir: "soft",
-  en_camino: "soft",
-  entregado: "success",
-  anulado: "secondary",
+  to_pay: "outline",
+  to_confirm: "warning",
+  to_ship: "soft",
+  on_the_way: "soft",
+  delivered: "success",
+  cancelled: "secondary",
 }
 
 export const CHANNELS: Record<OrderChannel, string> = {
   whatsapp: "WhatsApp",
   instagram: "Instagram",
   messenger: "Messenger",
-  otro: "Otro (llamada, tienda)",
+  other: "Otro (llamada, tienda)",
 }
 
 export const FILTERS: { value: OrderFilter; label: string }[] = [
   { value: "abiertos", label: "Abiertos" },
   { value: "hoy", label: "Para entregar hoy" },
-  { value: "por_confirmar", label: "Pago por confirmar" },
-  { value: "por_pagar", label: "Por pagar" },
+  { value: "to_confirm", label: "Pago por confirmar" },
+  { value: "to_pay", label: "Por pagar" },
   { value: "para_entregar", label: "Para entregar" },
   { value: "entregados", label: "Entregados" },
   { value: "anulados", label: "Anulados" },

@@ -447,7 +447,7 @@ export async function askSupport(
 /* ---------- La Ayuda (ADR 0227: la misma Ariadna de las clínicas) ---------- */
 
 /**
- * Lo que se escribe a soporte desde la Ayuda: cualquier rol del equipo (`ayuda.pedir`; soporte
+ * Lo que se escribe a soporte desde la Ayuda: cualquier rol del equipo (`help.request`; soporte
  * no). Llega a la Bandeja de la administración como los casos de las clínicas, con la pantalla
  * (su ruta dentro de la tienda) y el rol, y la respuesta vuelve a quien escribió (`helpCases`).
  */
@@ -460,7 +460,7 @@ export async function askForHelp(
   now = new Date(),
 ): Promise<void> {
   const { question, kind, screen } = input
-  await inStore(appDb, person, storeId, "ayuda.pedir", (tx, seat) =>
+  await inStore(appDb, person, storeId, "help.request", (tx, seat) =>
     enqueueSupport(
       tx,
       config,
@@ -480,7 +480,7 @@ export async function askForHelp(
  * se pregunta cada 10 minutos: abrir la Ayuda no la espera.
  */
 export async function helpCases(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "ayuda.pedir", async (tx) => {
+  return inStore(appDb, person, storeId, "help.request", async (tx) => {
     const { row, state } = await knownStateIn(tx, storeId)
     const pending = await pendingSupport(tx, storeId, row?.receivedAt ?? null, person.userId)
     const cases = state?.found ? state.support.filter((kase) => kase.userId === person.userId) : []
@@ -510,7 +510,7 @@ export async function helpCases(appDb: Db, person: Person, storeId: string) {
  * y lo que llevaría un envío a soporte (la pantalla, el rol y la tienda).
  */
 export async function helpScreen(appDb: Db, person: Person, storeId: string, path: string) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx, seat) => {
+  return inStore(appDb, person, storeId, "store.view", async (tx, seat) => {
     const [shop] = await tx.select({ name: store.name }).from(store).where(eq(store.id, storeId))
     const inside = storePath(path, storeId)
     const view = helpScreenView(seat, inside)
@@ -565,7 +565,7 @@ export async function askAriadna(
   storeId: string,
   input: z.infer<typeof helpAskInput>,
 ): Promise<HelpReplyBody> {
-  const seat = await inStore(appDb, person, storeId, "tienda.ver", async (_tx, role) => role)
+  const seat = await inStore(appDb, person, storeId, "store.view", async (_tx, role) => role)
   if (config.secret) {
     const body = JSON.stringify(
       helpAskQuestion.parse({
@@ -610,7 +610,7 @@ export async function sendHelpFeedback(
   askId: string,
   said: { helpful: boolean } | { noneFits: true },
 ): Promise<void> {
-  await inStore(appDb, person, storeId, "tienda.ver", async () => undefined)
+  await inStore(appDb, person, storeId, "store.view", async () => undefined)
   if (!config.secret || askId.startsWith(LOCAL_ASK))
     throw new StoreError(
       503,

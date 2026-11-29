@@ -981,7 +981,7 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
                             {o.priceNote === "rebaja" ? " · con rebaja" : " · en liquidación"}
                           </span>
                         ) : null}
-                        {o.channel !== "otro" ? (
+                        {o.channel !== "other" ? (
                           <span className="text-muted-foreground">
                             {" "}
                             · por {channelsText([o.channel])}

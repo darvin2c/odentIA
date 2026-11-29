@@ -228,14 +228,14 @@ beforeAll(async () => {
     await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).json.method.id
   ids.reparto = (
     await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Reparto en Lima",
       type: "DeliveryModeOwnFleet",
-      cost: "por_zona",
+      cost: "by_zone",
       zones: [
         { name: "Surco", priceCents: 1000, payOnDelivery: true },
         { name: "San Isidro", priceCents: 1000 },
@@ -272,7 +272,7 @@ beforeAll(async () => {
   ids.botin43 = of("43")
   for (const variantId of [ids.beige37, ids.negra38, ids.botin40])
     await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 30,
     })
   // El botín está en liquidación esta semana (la promoción de la tienda, vigente hoy).
@@ -736,7 +736,7 @@ describe("las reglas de la base", () => {
 describe("lo que la lista cuenta", () => {
   const deliver = async (orderId: string, body: Json = {}) => {
     const done = await call("lucia", "POST", `${base}/orders/${orderId}/delivered`, body)
-    expect(done.json.order?.state).toBe("entregado")
+    expect(done.json.order?.state).toBe("delivered")
   }
   /** Un cambio del pedido entregado, con el envío a cuenta de la tienda. */
   const exchange = async (orderId: string, body: Json) => {
@@ -797,7 +797,7 @@ describe("lo que la lista cuenta", () => {
       await call("rosa", "POST", `${base}/payment-methods`, {
         name: "Efectivo",
         typeCode: "10",
-        collection: "al_recibir",
+        collection: "on_delivery",
       })
     ).json.method.id as string
     const sofia = await sale({
@@ -806,7 +806,7 @@ describe("lo que la lista cuenta", () => {
       paid: false,
       paymentMethodId: cash,
     })
-    expect(sofia.state).toBe("por_salir")
+    expect(sofia.state).toBe("to_ship")
     expect(row((await list()).json.customers, sofia.customerId!)).toMatchObject({
       segment: "sin_compras",
       ordersCount: 0,
@@ -866,7 +866,7 @@ describe("lo que la lista cuenta", () => {
 
   it("el filtro de talla ofrece solo la talla de hoy de cada una, la misma que filtra", async () => {
     await call("rosa", "POST", `${base}/variants/${ids.botin43}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 5,
     })
     // Wendy compra en 37 (dos veces) y una vez llevó un botín 43: su talla de hoy es 37.

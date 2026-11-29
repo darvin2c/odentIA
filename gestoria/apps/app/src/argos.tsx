@@ -85,9 +85,9 @@ import { StoreHeader, useStoreContext } from "./stores"
  * Argos (lienzo «Clientas bien perfiladas y Argos que hace el marketing solo»; ADR 0240): lo que
  * le encargó a Sofi y cómo terminó, lo que hará hoy (con lo que espera el sí arriba), cómo le fue a
  * cada campaña y las pocas reglas que pone la tienda. Argos decide con cuentas fijas; Sofi escribe,
- * conversa y vende. Todo sale de `GET /api/stores/:id/argos` (`reportes.ver`): aquí no se cuenta
+ * conversa y vende. Todo sale de `GET /api/stores/:id/argos` (`reports.view`): aquí no se cuenta
  * nada de nuevo. Lo que se decide (el modo de cada campaña, el sí, quitar a una clienta, pasar el
- * presupuesto, las reglas) es de `argos.decidir`; quien no lo tiene lo ve sin poder cambiarlo. Sin
+ * presupuesto, las reglas) es de `argos.decide`; quien no lo tiene lo ve sin poder cambiarlo. Sin
  * WhatsApp conectado, lo escrito queda «en cola»: nada dice «enviado».
  */
 
@@ -122,7 +122,7 @@ function whenText(iso: string, timeZone: string, today: string): string {
 /** La pantalla de Argos, solo para quien ve Reportes. */
 export function ArgosPage() {
   const { store } = useStoreContext()
-  if (!store.permissions.includes("reportes.ver")) return <NotYours />
+  if (!store.permissions.includes("reports.view")) return <NotYours />
   return <Argos />
 }
 
@@ -130,7 +130,7 @@ export function ArgosPage() {
 function NotYours() {
   const { store } = useStoreContext()
   const navigate = useNavigate()
-  const attends = store.permissions.includes("ventas.atender")
+  const attends = store.permissions.includes("sales.handle")
   return (
     <>
       <StoreHeader title="Argos" />

@@ -31,7 +31,7 @@ const due = (cents: number) => ({
 const delivery = (over: Partial<Delivery> = {}): Delivery => ({
   id: over.number ?? "0150",
   number: "0150",
-  state: "por_salir",
+  state: "to_ship",
   customerName: "Valeria Soto",
   customerPhone: "987 654 321",
   address: "Av. Benavides 1234, Surco",
@@ -47,7 +47,7 @@ const delivery = (over: Partial<Delivery> = {}): Delivery => ({
   tracking: null,
   totalCents: 15200,
   paymentName: "Yape",
-  paymentCollection: "comprobante",
+  paymentCollection: "proof",
   balance: paid,
   missed: null,
   ...over,
@@ -142,7 +142,7 @@ describe("«Avisar»", () => {
     const mariela = delivery({
       customerName: "Mariela Ríos",
       number: "0156",
-      state: "en_camino",
+      state: "on_the_way",
       deliveryType: "ParcelService",
       agency: "Shalom",
       tracking: "77812",

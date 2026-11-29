@@ -92,12 +92,12 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
     const rows = await orderConv()
       .innerJoin(
         orderEvent,
-        and(eq(orderEvent.orderId, saleOrder.id), eq(orderEvent.action, "entregado")),
+        and(eq(orderEvent.orderId, saleOrder.id), eq(orderEvent.action, "delivered")),
       )
       .where(
         and(
           open,
-          eq(saleOrder.state, "entregado"),
+          eq(saleOrder.state, "delivered"),
           eq(saleOrder.test, false),
           lte(orderEvent.createdAt, new Date(now.getTime() - THANKS_AFTER_MS)),
           gte(orderEvent.createdAt, new Date(now.getTime() - THANKS_UNTIL_MS)),
@@ -284,7 +284,7 @@ const FOLLOW_WORDS: Record<FollowUp, string> = {
  * se mudó a Inicio («Te toca», `home.ts`), para cada rol.
  */
 export async function argosBoard(appDb: Db, person: Person, storeId: string, now = new Date()) {
-  return inStore(appDb, person, storeId, "reportes.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "reports.view", async (tx) => {
     // Lo que Argos le encargó a Sofi en la última semana.
     const since = new Date(now.getTime() - 7 * DAY)
     const followUps = await tx
@@ -328,7 +328,7 @@ export async function argosBoard(appDb: Db, person: Person, storeId: string, now
         .where(
           and(
             eq(orderPayment.storeId, storeId),
-            eq(orderPayment.status, "confirmado"),
+            eq(orderPayment.status, "confirmed"),
             eq(saleOrder.test, false),
             gte(orderPayment.reviewedAt, from),
             lte(orderPayment.reviewedAt, to),
