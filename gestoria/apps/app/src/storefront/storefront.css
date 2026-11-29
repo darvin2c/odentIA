@@ -1362,3 +1362,15 @@
     animation: none !important;
   }
 }
+/* Sofi al lado de «Agregar al carrito» en la barra del producto. */
+.vv .bar-sofi {
+  border: 0;
+  background: none;
+  padding: 0;
+  min-width: 48px;
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  cursor: pointer;
+}

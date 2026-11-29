@@ -24,7 +24,7 @@ import { brandStyle, Logo, SofiFig, SofiMini } from "./frames"
  * La página de un producto en la vitrina de la tienda («Vitrina viva»; prototipo aprobado,
  * `vitrina/tienda.tsx`), en el celular y en la web. Es una pieza: la usan la vista previa y
  * «Probar como clienta» de la ficha, y la usará el catálogo por link. Todo sale de la página que
- * da el servidor (`Showcase`, solo lo vendible); quien la usa decide qué hace «Lo quiero», el
+ * da el servidor (`Showcase`, solo lo vendible); quien la usa decide qué hace «Agregar al carrito», el
  * carrito y el chat. La web pública (`apps/storefront`) la arma en el servidor.
  */
 
@@ -32,7 +32,7 @@ export interface ProductPageProps {
   page: Showcase
   choice: Choice
   onChoose: (choice: Choice) => void
-  /** «Lo quiero» con la variante elegida. */
+  /** «Agregar al carrito» con la variante elegida. */
   onWant?: (variantId: string) => void
   /** El carrito: cuántos lleva y el total; sin nada, la barra invita a preguntarle a Sofi. */
   cart?: { count: number; totalCents: number | null }
@@ -302,7 +302,7 @@ function Bubble({
   )
 }
 
-/** «Lo quiero»: sin talla o sin stock, dice qué falta en vez de agregar. */
+/** «Agregar al carrito»: sin talla o sin stock, dice qué falta en vez de agregar. */
 function useWant(page: Showcase, choice: Choice, onWant?: (variantId: string) => void) {
   const [missing, setMissing] = useState<string | null>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: lo que falta se recalcula al elegir
@@ -394,6 +394,13 @@ export function ProductPhone(props: ProductPageProps) {
   const { product, store } = page
   const now = useNow(Boolean(deal))
   const { missing, want } = useWant(page, choice, props.onWant)
+  const barPrice = shownPrice(page, choice)
+  const picked = variantOf(page, choice)
+  const hint = useRef<HTMLParagraphElement>(null)
+  // Lo que falta se ve aunque haya tocado el botón de abajo.
+  useEffect(() => {
+    if (missing) hint.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+  }, [missing])
   const count = cart?.count ?? 0
   const [pulse, setPulse] = useState(0)
   const previous = useRef(count)
@@ -456,10 +463,14 @@ export function ProductPhone(props: ProductPageProps) {
             ) : null}
           </div>
           <Options page={page} choice={choice} onChoose={onChoose} />
-          {missing ? <p className="hint">{missing}</p> : null}
+          {missing ? (
+            <p className="hint" ref={hint}>
+              {missing}
+            </p>
+          ) : null}
           <div className="acts">
             <button type="button" className="btn grow" onClick={want}>
-              Lo quiero
+              Agregar al carrito
             </button>
             <button
               type="button"
@@ -572,18 +583,26 @@ export function ProductPhone(props: ProductPageProps) {
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              className="bar-mid"
-              onClick={props.onChat}
-              style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
-            >
-              <SofiMini size={34} />
-              <span className="flex flex-col">
-                <strong>¿Dudas? Pregúntale a Sofi</strong>
-                <small>Responde con lo que dice {store.name}</small>
+            // Sin carrito: «Agregar al carrito» queda fijo abajo, con Sofi al lado (tablero 16).
+            <>
+              <button
+                type="button"
+                className="bar-sofi sofi-hop"
+                onClick={props.onChat}
+                aria-label="Pregúntale a Sofi"
+              >
+                <SofiMini size={42} />
+              </button>
+              <span className="bar-mid">
+                <small>{product.name}</small>
+                {barPrice ? <b>{money(barPrice.priceCents, store.currency)}</b> : null}
               </span>
-            </button>
+              <button type="button" className="btn" onClick={want}>
+                {picked
+                  ? "Agregar al carrito"
+                  : `Elige tu ${(product.columnLabel ?? "talla").toLowerCase()}`}
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -733,7 +752,7 @@ export function ProductWeb(props: ProductPageProps) {
           {missing ? <p className="hint">{missing}</p> : null}
           <div className="acts">
             <button type="button" className="btn grow" onClick={want}>
-              Lo quiero
+              Agregar al carrito
             </button>
             {props.onChat ? (
               <button type="button" className="btn line" onClick={props.onChat}>
