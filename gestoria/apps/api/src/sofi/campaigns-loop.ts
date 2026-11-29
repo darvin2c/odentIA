@@ -21,7 +21,7 @@ import { ARGOS_ACTOR } from "../agent.js"
 import { agentStopIn } from "../contract.js"
 import { profilesIn } from "../customer-groups.js"
 import { lastConsentIn, measureCatalogIn, type ProfileChannel } from "../customer-profile.js"
-import { pad, variantPrices } from "../orders.js"
+import { variantPrices } from "../orders.js"
 import { autoUnitCents, floorUnitCents } from "../pricing.js"
 import { addDays, dayIn, startOfDay, storeClockIn } from "../time.js"
 import {
@@ -276,14 +276,14 @@ async function cartsByRoot(tx: Db, storeId: string, now: Date) {
   const rows = await tx.execute<{
     root: string
     id: string
-    number: number
+    code: string
     created_at: Date | string
     price_expires_at: Date | string | null
     total_cents: number
     items: string | null
   }>(sql`
     select distinct on (coalesce(c.merged_into, c.id)) coalesce(c.merged_into, c.id) as root,
-      o.id, o.number, o.created_at, o.price_expires_at, o.total_cents,
+      o.id, o.code, o.created_at, o.price_expires_at, o.total_cents,
       (select string_agg(l.product_name || case when l.variant_name = 'Única' then ''
           else ' · ' || l.variant_name end, ', ' order by l.position)
         from sale_order_line l where l.order_id = o.id and l.gift = false) as items
@@ -298,7 +298,7 @@ async function cartsByRoot(tx: Db, storeId: string, now: Date) {
       r.root,
       {
         orderId: r.id,
-        number: pad(Number(r.number)),
+        number: r.code,
         createdAt: new Date(r.created_at),
         priceExpiresAt: r.price_expires_at ? new Date(r.price_expires_at) : null,
         totalCents: Number(r.total_cents),

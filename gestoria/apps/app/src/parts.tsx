@@ -1,16 +1,94 @@
-import { cn } from "@odentia/ui"
+import { Button, cn } from "@odentia/ui"
 import { Dialog, DialogContent, DialogTitle } from "@odentia/ui/components/dialog"
+import { SubmitButton } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
-import { ImageOff, ScanSearch, TriangleAlert } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { CircleAlert, ImageOff, ScanSearch, TriangleAlert } from "lucide-react"
+import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { api } from "./lib/api"
 import type { CheckDifference, CheckField, OrderPayment } from "./lib/orders"
 import { money } from "./lib/store"
 
 /**
  * Lo que gestorIA necesita y lo común no tiene: las fotos del catálogo y la captura de un pago
- * (que se piden con la sesión), achicar una foto antes de subirla y descargar un archivo.
+ * (que se piden con la sesión), achicar una foto antes de subirla, descargar un archivo y las
+ * partes de un formulario que ocupa la página: sus grupos y la barra de «Tienes cambios sin
+ * guardar».
  */
+/** Un grupo de un formulario que ocupa la página: su título, una línea y sus campos. */
+export function FormSection({
+  title,
+  description,
+  className,
+  children,
+}: {
+  title: string
+  description?: string
+  className?: string
+  children: ReactNode
+}) {
+  const id = useId()
+  return (
+    <section
+      aria-labelledby={id}
+      className={cn(
+        "elevated flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 sm:p-5",
+        className,
+      )}
+    >
+      <div className="flex flex-col gap-0.5">
+        <h2 id={id} className="text-base font-semibold">
+          {title}
+        </h2>
+        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/**
+ * La barra de un formulario largo que ocupa la página (Datos de la tienda y Tu marca): aparece al
+ * cambiar algo y guarda todo de una vez. Va dentro del `form`: «Guardar» lo envía.
+ */
+export function UnsavedBar({
+  error,
+  pending,
+  onDiscard,
+}: {
+  error: string | null | undefined
+  pending: boolean
+  onDiscard: () => void
+}) {
+  return (
+    <section
+      aria-label="Cambios sin guardar"
+      className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl bg-foreground p-3 pl-4 text-background shadow-lg"
+    >
+      <span className="w-full text-sm font-medium sm:mr-auto sm:w-auto">
+        Tienes cambios sin guardar
+      </span>
+      {error ? (
+        <span role="alert" className="basis-full text-sm text-background/90 sm:order-first">
+          <CircleAlert aria-hidden className="mr-1.5 inline size-4" />
+          {error}
+        </span>
+      ) : null}
+      <Button
+        type="button"
+        variant="outline"
+        className="min-h-11 flex-1 border-background/30 bg-transparent text-background hover:bg-background/10 hover:text-background sm:flex-none"
+        disabled={pending}
+        onClick={onDiscard}
+      >
+        Descartar
+      </Button>
+      <SubmitButton type="submit" className="min-h-11 flex-1 sm:flex-none" pending={pending}>
+        Guardar
+      </SubmitButton>
+    </section>
+  )
+}
+
 /** Una foto del catálogo: se pide con la sesión (no es pública) y se muestra al llegar. */
 export function Photo({
   storeId,
