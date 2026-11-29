@@ -1,4 +1,4 @@
-import { Field, FieldLabel, Textarea } from "@odentia/ui"
+import { Button, Field, FieldLabel, Input, Textarea } from "@odentia/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { useState } from "react"
 import { ConfirmDialog } from "./confirm-dialog.js"
@@ -70,3 +70,31 @@ export const Guardando: Story = {
     />
   ),
 }
+
+function WithInput() {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState("")
+  const close = () => setOpen(false)
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Guardar lista</Button>
+      <ConfirmDialog
+        open={open}
+        title="Guardar lista"
+        description="Ponle un nombre para encontrarla después."
+        confirmLabel="Guardar"
+        variant="default"
+        confirmDisabled={!name.trim()}
+        onConfirm={close}
+        onClose={close}
+      >
+        <Field>
+          <FieldLabel htmlFor="story-list-name">Nombre</FieldLabel>
+          <Input id="story-list-name" value={name} onChange={(event) => setName(event.target.value)} />
+        </Field>
+      </ConfirmDialog>
+    </>
+  )
+}
+
+export const ConCampo: Story = { render: () => <WithInput /> }
