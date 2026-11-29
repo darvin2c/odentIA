@@ -684,7 +684,13 @@ function LinkCustomer({
 }
 
 /** Un pago del pedido: lo que es y, si espera a una persona, el cajón común para confirmarlo. */
-function PaymentRow({ order, payment }: { order: OrderDetail; payment: OrderDetail["payments"][number] }) {
+function PaymentRow({
+  order,
+  payment,
+}: {
+  order: OrderDetail
+  payment: OrderDetail["payments"][number]
+}) {
   const drawer = useOrderDrawer()
   const { store } = useStoreContext()
   const canConfirm = store.permissions.includes("payments.confirm")

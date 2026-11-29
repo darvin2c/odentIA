@@ -410,24 +410,22 @@ describe("Sofi vende con las reglas de la tienda", () => {
       ...Array(4).fill("Recuerdo bordado artesanal color lavanda."),
       ...Array(32).fill("Gracias por atenderme."),
     ]
-    await db.ownerDb
-      .insert(conversationMessage)
-      .values([
-        ...texts.map((text) => ({
-          storeId,
-          conversationId: id,
-          author: "customer" as const,
-          actorUserId: people.rosa.id,
-          text,
-        })),
-        {
-          storeId,
-          conversationId: other,
-          author: "customer",
-          actorUserId: people.rosa.id,
-          text: "Recuerdo bordado privado de otra persona.",
-        },
-      ])
+    await db.ownerDb.insert(conversationMessage).values([
+      ...texts.map((text) => ({
+        storeId,
+        conversationId: id,
+        author: "customer" as const,
+        actorUserId: people.rosa.id,
+        text,
+      })),
+      {
+        storeId,
+        conversationId: other,
+        author: "customer",
+        actorUserId: people.rosa.id,
+        text: "Recuerdo bordado privado de otra persona.",
+      },
+    ])
     const sent = await write(
       id,
       "¿Qué habíamos hablado hace tiempo?",

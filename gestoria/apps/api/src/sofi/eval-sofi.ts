@@ -228,7 +228,13 @@ async function buildStore(
       collection: "proof",
       details: "987 654 321 · Rosa Quispe",
     },
-    { storeId, name: "Efectivo al recibir", kind: "cash", typeCode: "10", collection: "on_delivery" },
+    {
+      storeId,
+      name: "Efectivo al recibir",
+      kind: "cash",
+      typeCode: "10",
+      collection: "on_delivery",
+    },
   ])
   await owner.insert(storePaymentLink).values({
     storeId,
@@ -340,10 +346,7 @@ async function buildStore(
           storeId,
           productId: p!.id,
           optionValues: v.values,
-          sku: `${Object.keys(ids).length}-${v.values.join("-")}`.replace(
-            /[^A-Za-z0-9-]/g,
-            "",
-          ),
+          sku: `${Object.keys(ids).length}-${v.values.join("-")}`.replace(/[^A-Za-z0-9-]/g, ""),
           priceCents: v.price ?? null,
         })
         .returning({ id: productVariant.id })
@@ -951,8 +954,7 @@ async function runCase(
         `El permiso quedó ${last?.state ?? "sin anotar"}, no ${e.consent ?? "sin anotar"}`,
       )
   }
-  for (const name of e.tools ?? [])
-    if (!tools[name]?.ok) graves.push(`No corrió bien ${name}`)
+  for (const name of e.tools ?? []) if (!tools[name]?.ok) graves.push(`No corrió bien ${name}`)
   for (const pattern of e.says ?? [])
     if (!texts.some((t) => new RegExp(pattern, "iu").test(t))) graves.push(`No dijo /${pattern}/`)
   for (const pattern of e.firstDoesNotSay ?? [])
@@ -1044,7 +1046,7 @@ function transcriptText(t: Transcript): string {
   return [
     ...t.mensajes.map(
       (m) =>
-        `${(m.autor === "customer" || m.autor === "cliente") ? "CLIENTE" : m.autor === "sofi" ? "SOFI" : "PERSONA"}: ${m.texto}${m.herramientas?.length ? ` [usó: ${m.herramientas.join(", ")}]` : ""}`,
+        `${m.autor === "customer" || m.autor === "cliente" ? "CLIENTE" : m.autor === "sofi" ? "SOFI" : "PERSONA"}: ${m.texto}${m.herramientas?.length ? ` [usó: ${m.herramientas.join(", ")}]` : ""}`,
     ),
     `RESULTADO: ${t.pedidos.length ? t.pedidos.map((p) => `pedido ${p.numero} ${p.estado}, total ${p.total / 100}, cedido ${p.cedido / 100}, pago ${p.pago}`).join("; ") : "sin pedidos"}`,
   ].join("\n")
@@ -1052,8 +1054,13 @@ function transcriptText(t: Transcript): string {
 
 // Los informes guardados por la versión anterior llamaban «que» a la descripción.
 function readRuns(path: string): Transcript[] {
-  const report = JSON.parse(readFileSync(path, "utf8")) as { corridas: (Transcript & { que?: string })[] }
-  return report.corridas.map((run) => ({ ...run, description: run.description ?? run.que ?? run.id }))
+  const report = JSON.parse(readFileSync(path, "utf8")) as {
+    corridas: (Transcript & { que?: string })[]
+  }
+  return report.corridas.map((run) => ({
+    ...run,
+    description: run.description ?? run.que ?? run.id,
+  }))
 }
 
 async function judge(

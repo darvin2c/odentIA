@@ -1990,7 +1990,9 @@ describe("el envío por distrito (lienzos «gestorIA · Configuración, de nuevo
       district: zoneDistrict(after, 1),
       paymentMethodId: ids.efectivo,
     })
-    expect(media.json.fields.paymentMethodId).toBe("En «Media» no se paga al recibir")
+    // Al equipo se le avisa la regla (no lo frena).
+    expect(media.json.quote).not.toBeNull()
+    expect(media.json.onDelivery).toMatchObject({ ok: false, code: "zona" })
     // Se deja como estaba.
     const back = await call("rosa", "PUT", `${stores}/delivery/rules`, {
       failedTrip: "first_store",

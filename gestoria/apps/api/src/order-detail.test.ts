@@ -328,7 +328,7 @@ describe("«Se lo di a…»", () => {
     const event = (packed.json.order.events as Json[]).findLast((e) => e.action === "packed")
     expect(event).toMatchObject({
       actorName: "Lucía Torres",
-      detail: { texto: "Lo empacó y se lo dio a Kevin", repartidor: "Kevin" },
+      detail: { text: "Lo empacó y se lo dio a Kevin", courier: "Kevin" },
     })
     expect((await home()).some((t) => t.orderId === kevinOrder)).toBe(false)
     expect((await call("lucia", "POST", `${base}/orders/${kevinOrder}/packed`)).status).toBe(409)
@@ -394,7 +394,7 @@ describe("lo que gestorIA hace sola", () => {
     expect(events.find((e) => e.action === "preparing")).toMatchObject({ actorName: "gestorIA" })
     expect(events.find((e) => e.action === "courier")).toMatchObject({
       actorName: "gestorIA",
-      detail: { repartidor: "Kevin", why: "es el único repartidor de la tienda", auto: true },
+      detail: { courier: "Kevin", why: "es el único repartidor de la tienda", auto: true },
     })
     expect((seen.path as Json[]).find((s) => s.step === "preparing")?.done).toMatchObject({
       actor: "gestoria",
@@ -591,7 +591,7 @@ describe("el recordatorio del link", () => {
     const after = await detail(valeria)
     const reminder = (after.events as Json[]).filter((e) => e.detail.kind === "reminder")
     expect(reminder).toHaveLength(1)
-    expect(reminder[0]).toMatchObject({ actorName: "Sofi", detail: { enviado: false } })
+    expect(reminder[0]).toMatchObject({ actorName: "Sofi", detail: { sent: false } })
     expect(reminder[0].detail.text).toContain("https://pago.test/valeria")
     expect((after.missing as Json[]).some((m) => m.actor === "sofi")).toBe(false)
   })
@@ -694,15 +694,15 @@ describe("cobrar lo que falta (dinero)", () => {
     expect((o.payments as Json[])[0].note).toContain("llegó")
     const events = o.events as Json[]
     expect(events.find((e) => e.action === "payment_confirmed")?.detail).toMatchObject({
-      monto: 15000,
+      amountCents: 15000,
       noted: 20400,
-      falta: 5400,
+      dueCents: 5400,
       paymentId: payment.id,
       collectRest: expect.any(String),
     })
     expect(events.find((e) => e.action === "balance_request")).toMatchObject({
       actorName: "Sofi",
-      detail: { monto: 5400, medio: "Yape" },
+      detail: { amountCents: 5400, methodName: "Yape" },
     })
     const asks = events.filter((e) => e.action === "notice" && e.detail.kind === "rest")
     expect(asks).toHaveLength(1)
@@ -739,7 +739,11 @@ describe("cobrar lo que falta (dinero)", () => {
     expect(o).toMatchObject({ state: "to_ship", step: "to_pay", stockPending: false })
     const events = o.events as Json[]
     const done = events.find((e) => e.action === "payment_confirmed")?.detail
-    expect(done).toMatchObject({ monto: 14000, falta: 6400, collectRest: expect.any(String) })
+    expect(done).toMatchObject({
+      amountCents: 14000,
+      dueCents: 6400,
+      collectRest: expect.any(String),
+    })
     expect(done).not.toHaveProperty("anotado")
     const asks = events.filter((e) => e.action === "notice" && e.detail.kind === "rest")
     expect(asks).toHaveLength(1)
@@ -839,7 +843,7 @@ describe("cobrar lo que falta (dinero)", () => {
     expect(ask?.detail.text).toContain(o.linkUrl)
     expect((o.events as Json[]).find((e) => e.action === "link")).toMatchObject({
       actorName: "Sofi",
-      detail: { monto: 5400, rest: true },
+      detail: { amountCents: 5400, rest: true },
     })
     // Otra vuelta no crea otro link.
     expect(await collectPendingRests(db.ownerDb, linkDeps, new Date())).toBe(0)

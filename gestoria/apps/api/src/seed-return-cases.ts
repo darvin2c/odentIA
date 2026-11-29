@@ -148,7 +148,7 @@ export async function seedDemoReturns(
       orderInput.parse({
         channel: "whatsapp",
         deliveryMethodId: reparto,
-        zone: "Centro y Lima Moderna",
+        zone: "Cerca",
         paymentMethodId: byLink ? link : yape,
         ...input,
       }),

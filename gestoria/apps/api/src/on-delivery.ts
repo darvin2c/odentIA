@@ -423,9 +423,7 @@ export async function onDeliveryPlacesIn(tx: Db, storeId: string): Promise<OnDel
             method: m.name,
             type: m.type,
             zone: zone.name,
-            districts: (zone.districts ?? []).map(
-              (code) => districtNameOf(code),
-            ),
+            districts: (zone.districts ?? []).map((code) => districtNameOf(code)),
             accepts: payOnDeliveryOf(m, zone),
           }))
         : [

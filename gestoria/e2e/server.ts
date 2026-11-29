@@ -365,17 +365,15 @@ const account = createServer(async (request, response) => {
   // Cuenta efímera y sin proveedor para recorrer el borrador y el envío desde el navegador.
   if (url.pathname === "/__inbox" && request.method === "POST") {
     const accountId = "inbox-test-page"
-    await db.ownerDb
-      .insert(socialConnection)
-      .values({
-        storeId: STORE_ID,
-        channel: "messenger",
-        accountId,
-        appId: "inbox-test",
-        displayName: "Tienda simulada",
-        accessTokenEnc: "sin-credencial",
-        connectedBy: rosa.id,
-      })
+    await db.ownerDb.insert(socialConnection).values({
+      storeId: STORE_ID,
+      channel: "messenger",
+      accountId,
+      appId: "inbox-test",
+      displayName: "Tienda simulada",
+      accessTokenEnc: "sin-credencial",
+      connectedBy: rosa.id,
+    })
     const [chat] = await db.ownerDb
       .insert(conversation)
       .values({
@@ -390,15 +388,13 @@ const account = createServer(async (request, response) => {
         customerName: "Elena de la Bandeja",
       })
       .returning()
-    await db.ownerDb
-      .insert(conversationMessage)
-      .values({
-        storeId: STORE_ID,
-        conversationId: chat!.id,
-        author: "customer",
-        actorUserId: "channel:messenger",
-        text: "¿Hay sandalias en mi talla?",
-      })
+    await db.ownerDb.insert(conversationMessage).values({
+      storeId: STORE_ID,
+      conversationId: chat!.id,
+      author: "customer",
+      actorUserId: "channel:messenger",
+      text: "¿Hay sandalias en mi talla?",
+    })
     return json(200, { conversationId: chat!.id })
   }
   if (url.pathname === "/__inbox" && request.method === "DELETE") {

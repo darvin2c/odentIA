@@ -752,8 +752,14 @@ export const product = pgTable(
     legacyIndustry: text("rubro").$type<ProductIndustry>(),
     industry: text("industry").$type<ProductIndustry>(),
     /** Los datos del rubro, por la clave de cada dato de la plantilla (`IndustryValue`). */
-    legacyIndustryData: jsonb("rubro_data").$type<Record<string, IndustryValue>>().notNull().default({}),
-    industryData: jsonb("industry_data").$type<Record<string, IndustryValue>>().notNull().default({}),
+    legacyIndustryData: jsonb("rubro_data")
+      .$type<Record<string, IndustryValue>>()
+      .notNull()
+      .default({}),
+    industryData: jsonb("industry_data")
+      .$type<Record<string, IndustryValue>>()
+      .notNull()
+      .default({}),
     /** El código del producto («ZAP-LONA»), único en la tienda; cada variante tiene el suyo (SKU). */
     code: text("code"),
     status: text("status").$type<ProductStatus>(),

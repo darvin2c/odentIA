@@ -219,7 +219,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     }
     return order
   }
-  const centro = "Centro y Lima Moderna"
+  const centro = "Cerca"
 
   // Hoy: a la tarde Kevin y Jhon llegan a su cupo (Lucía ya lleva sus 2): la franja está llena.
   await make({
@@ -237,7 +237,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     name: "Lourdes Díaz",
     phone: "+51 951 300 102",
     address: "Av. Nicolás Ayllón 4120, Ate",
-    zone: "Lima Este",
+    zone: "Media",
     variantId: items.blanca36!,
     day: today,
     slot: AFTERNOON,
@@ -259,7 +259,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     name: "Carmen Rojas",
     phone: "+51 951 300 104",
     address: "Av. Los Ruiseñores 310, Santa Anita",
-    zone: "Lima Este",
+    zone: "Media",
     variantId: items.negra38!,
     day: today,
     slot: AFTERNOON,
@@ -270,7 +270,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     name: "Mónica Salas",
     phone: "+51 951 300 105",
     address: "Av. Túpac Amaru 2210, Comas",
-    zone: "Lima Norte",
+    zone: "Lejos",
     variantId: items.beige36!,
     day: today,
     slot: AFTERNOON,
@@ -281,7 +281,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     name: "Brenda Choque",
     phone: "+51 951 300 106",
     address: "Av. Industrial 1450, Independencia",
-    zone: "Lima Norte",
+    zone: "Lejos",
     variantId: items.botin39!,
     day: today,
     slot: AFTERNOON,
@@ -292,7 +292,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     name: "Teresa Huertas",
     phone: "+51 951 300 107",
     address: "Av. Perú 3010, San Martín de Porres",
-    zone: "Lima Norte",
+    zone: "Lejos",
     variantId: items.blanca40!,
     day: today,
     slot: AFTERNOON,
@@ -340,7 +340,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     name: "Katherine Paz",
     phone: "+51 951 300 111",
     address: "Av. Colonial 1620, Callao",
-    zone: "Callao",
+    zone: "Media",
     variantId: items.negra39!,
     day: tomorrow,
     slot: AFTERNOON,
@@ -373,7 +373,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
     name: "Erika Mamani",
     phone: "+51 951 300 114",
     address: "Av. Naranjal 890, Los Olivos",
-    zone: "Lima Norte",
+    zone: "Lejos",
     variantId: items.blanca40!,
     day: after,
     slot: MORNING,

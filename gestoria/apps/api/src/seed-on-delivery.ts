@@ -41,7 +41,7 @@ import { storeClockIn } from "./time.js"
  * prototipo y las mismas operaciones que usa el equipo:
  *
  * - La política: acepta pago al recibir, hasta S/ 400, sin adelanto, para todas; el viaje que no se
- *   entrega lo paga la clienta; en «Lejanos y playas» (ahí va también Carabayllo) no se cobra al
+ *   entrega lo paga la clienta; en «Muy lejos» (ahí va también Lurín) no se cobra al
  *   recibir.
  * - Lorena paga con S/ 300 un pedido de S/ 219 (el envío le sale gratis) que le armó Sofi: Kevin lleva
  *   vuelto de S/ 81.
@@ -51,7 +51,7 @@ import { storeClockIn } from "./time.js"
  * - Jhon cerró su día: cobró S/ 229 en efectivo (Yesenia) y S/ 159 con POS (Gabriela), y trae de
  *   vuelta el de Melissa. Caja todavía no lo recibe: «Recibí» muestra lo que cobró por medio, y si
  *   entrega menos, la diferencia se anota a su nombre con su motivo.
- * - Pilar pidió pagar al recibir en Carabayllo: Sofi le dijo la regla y le dejó su link.
+ * - Pilar pidió pagar al recibir en Lurín: Sofi le dijo la regla y le dejó su link.
  *
  * Solo para desarrollo y demostraciones. Va después de Despachos, del equipo y del pedido por dentro.
  * Se agrega una vez: si ya está el pedido de Lorena Díaz, no lo toca (la Lorena Paz de los reclamos
@@ -69,7 +69,7 @@ const rosa: Person = {
   name: "Rosa Quispe",
 }
 
-const CARABAYLLO = "150106"
+const CARABAYLLO = "150119"
 const AFTERNOON = { start: 14 * 60, end: 18 * 60 }
 
 export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void> {
@@ -117,7 +117,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
       actorUserId: rosa.userId,
     })
 
-  // La política: hasta S/ 400, el viaje lo paga la clienta y Carabayllo va con «Lejanos y playas».
+  // La política: hasta S/ 400, el viaje lo paga la clienta y Lurín va con «Muy lejos».
   await tx.insert(storeOnDeliveryPolicy).values({
     storeId,
     ...DEFAULT_ON_DELIVERY,
@@ -135,7 +135,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
       .set({
         zones: fleet.zones.map((zone) => {
           const districts = zone.districts.filter((code) => code !== CARABAYLLO)
-          return zone.name === "Lejanos y playas"
+          return zone.name === "Muy lejos"
             ? { ...zone, districts: [...districts, CARABAYLLO], payOnDelivery: false }
             : { ...zone, districts }
         }),
@@ -292,17 +292,17 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
     notify: true,
   })
 
-  // Pilar pidió pagar al recibir en Carabayllo: Sofi le dijo la regla y le dejó su link.
+  // Pilar pidió pagar al recibir en Lurín: Sofi le dijo la regla y le dejó su link.
   const pilarChat = await chat("Pilar Rojas", [
-    ["customer", "Hola, ¿puedo pagar al recibir? Vivo en Carabayllo"],
-    ["sofi", say("Pilar", "Carabayllo", 14700, false)],
+    ["customer", "Hola, ¿puedo pagar al recibir? Vivo en Lurín"],
+    ["sofi", say("Pilar", "Lurín", 14700, false)],
   ])
   const pilar = await create(
     SOFI_ACTOR,
     {
       customerName: "Pilar Rojas",
       customerPhone: "+51 988 120 187",
-      address: "Av. Túpac Amaru 1200, Carabayllo",
+      address: "Av. Lima 1200, Lurín",
       lines: [{ variantId: blanca, quantity: 1 }],
       district: CARABAYLLO,
       paymentMethodId: link,

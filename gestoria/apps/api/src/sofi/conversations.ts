@@ -91,16 +91,22 @@ export const agentStateInput = z.object({ enabled: z.boolean() })
 /** Una línea del carrito de la vitrina: la variante y cuántas. */
 const cartLine = z.object({ variantId: z.uuid(), quantity: z.int().min(1).max(20) })
 
-export const customerMessageInput = z.object({
-  // Con una foto, el texto puede ir vacío («¿tienen esto?» es la foto).
-  text: z.string().trim().max(1000, "Máximo 1000 caracteres").default(""),
-  /** El producto desde el que escribe («Probar como clienta» de la ficha, o su link). */
-  productId: z.uuid().optional(),
-  /** Lo que tiene en el carrito de la vitrina, que es el mismo del chat. */
-  cart: z.array(cartLine).max(10).optional(),
-  desde: z.uuid().optional(),
-  carrito: z.array(cartLine).max(10).optional(),
-}).transform(({ text, productId, cart, desde, carrito }) => ({ text, productId: productId ?? desde, cart: cart ?? carrito }))
+export const customerMessageInput = z
+  .object({
+    // Con una foto, el texto puede ir vacío («¿tienen esto?» es la foto).
+    text: z.string().trim().max(1000, "Máximo 1000 caracteres").default(""),
+    /** El producto desde el que escribe («Probar como clienta» de la ficha, o su link). */
+    productId: z.uuid().optional(),
+    /** Lo que tiene en el carrito de la vitrina, que es el mismo del chat. */
+    cart: z.array(cartLine).max(10).optional(),
+    desde: z.uuid().optional(),
+    carrito: z.array(cartLine).max(10).optional(),
+  })
+  .transform(({ text, productId, cart, desde, carrito }) => ({
+    text,
+    productId: productId ?? desde,
+    cart: cart ?? carrito,
+  }))
 
 /** Lo que dice el mensaje de una foto sin texto, como en WhatsApp. */
 export const PHOTO_ONLY_TEXT = "(Mandó una foto)"
@@ -310,8 +316,7 @@ const TOOL_WORDS: Record<string, string> = {
 
 /** Por qué no ofreció nada aunque lo intentó (`bargainProblem`), en palabras de la tienda. */
 const HELD_WORDS: Record<Withheld, string> = {
-  no_price:
-    "No ofreció nada: antes le tocaba decir el precio completo y lo que tiene el producto.",
+  no_price: "No ofreció nada: antes le tocaba decir el precio completo y lo que tiene el producto.",
   no_objection: "No ofreció nada: la clienta no dudó ni pidió rebaja después de oír el precio.",
   half_margin:
     "Quiso ceder más de la mitad de lo que hay sobre tu mínimo en su primera oferta, y no la dejó.",
@@ -373,7 +378,9 @@ function basisOf(detail: Record<string, unknown>, seesCost: boolean) {
     tools,
     stopped: Array.isArray(detail.stopped) ? (detail.stopped as string[][]).flat() : [],
     handoff: typeof detail.handoff === "string" ? detail.handoff : null,
-    ...(seesCost ? { costMicros: typeof detail.costMicros === "number" ? detail.costMicros : null } : {}),
+    ...(seesCost
+      ? { costMicros: typeof detail.costMicros === "number" ? detail.costMicros : null }
+      : {}),
     why: whyOf(detail),
   }
 }

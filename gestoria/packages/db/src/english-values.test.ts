@@ -202,7 +202,9 @@ describe("los valores guardados, en inglés", () => {
     const found = readdirSync(drizzle)
       .filter(
         (file) =>
-          file.endsWith(".sql") && Number(file.slice(0, 4)) > 89 && !file.startsWith("0092_detalles_en_ingles"),
+          file.endsWith(".sql") &&
+          Number(file.slice(0, 4)) > 89 &&
+          !file.startsWith("0092_detalles_en_ingles"),
       )
       .flatMap((file) => {
         const code = read(file).replace(/^\s*--.*$/gm, "")

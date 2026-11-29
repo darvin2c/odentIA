@@ -706,7 +706,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .from(returnCase)
       .where(eq(returnCase.id, caseId))
     const notices = await db.ownerDb
-      .select({ text: sql<string>`${orderEvent.detail}->>'texto'`, by: orderEvent.actorUserId })
+      .select({ text: sql<string>`${orderEvent.detail}->>'text'`, by: orderEvent.actorUserId })
       .from(orderEvent)
       .where(and(eq(orderEvent.orderId, original!.id), eq(orderEvent.action, "notice")))
     const recogimos = notices.filter((n) => n.text.startsWith("Ya recogimos lo que vuelve, Kiara."))
@@ -740,7 +740,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .from(orderEvent)
       .where(and(eq(orderEvent.orderId, away), eq(orderEvent.action, "not_delivered")))
     expect(event?.actor).toBe("u-kevin")
-    expect(event?.detail).toMatchObject({ key: "no_estaba", motivo: "No estaba: Tocó dos veces" })
+    expect(event?.detail).toMatchObject({ key: "no_estaba", reason: "No estaba: Tocó dos veces" })
     // Ya no está en su lista de hoy.
     expect(await kevinOrder(away)).toBeUndefined()
   })

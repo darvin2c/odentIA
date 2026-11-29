@@ -1047,7 +1047,12 @@ async function turn(
     ...(shown && trace.orders.length ? { orders: trace.orders } : {}),
     ...(shown ? { used: usedIn(trace, shown) } : {}),
     ...(trace.questions.length
-      ? { unansweredQuestions: trace.questions.map(({ productId, question }) => ({ productId, question })) }
+      ? {
+          unansweredQuestions: trace.questions.map(({ productId, question }) => ({
+            productId,
+            question,
+          })),
+        }
       : {}),
     ...(notice ? { notice: true } : {}),
     // Solo las cotizaciones cuyo total salió en la respuesta: las que el cliente vio.

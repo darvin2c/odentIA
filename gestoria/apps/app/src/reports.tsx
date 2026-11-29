@@ -35,7 +35,11 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: "today", label: "Hoy" },
 ]
 /** El periodo dentro de una frase: «De lo que entregaste este mes…». */
-const PERIOD_WORDS: Record<Period, string> = { month: "este mes", week: "esta semana", today: "hoy" }
+const PERIOD_WORDS: Record<Period, string> = {
+  month: "este mes",
+  week: "esta semana",
+  today: "hoy",
+}
 
 export function ReportsPage() {
   const { store } = useStoreContext()

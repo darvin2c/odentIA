@@ -173,7 +173,7 @@ const policy = (over: Json = {}) =>
 const withCourier = (id: string, name: string) =>
   call("lucia", "POST", `${base}/orders/${id}/courier`, { courier: { name } })
 const shipped = (id: string) => call("lucia", "POST", `${base}/orders/${id}/shipped`, {})
-const aviso = (o: Json, tipo: string) =>
+const aviso = (o: Json, kind: string) =>
   (o.events as Json[]).filter((e) => e.action === "notice" && e.detail.kind === tipo)
 
 const sofi = (over: Partial<SofiToolContext> = {}): SofiToolContext => ({
@@ -669,7 +669,7 @@ describe("el adelanto y el vuelto", () => {
     expect(done.json.order.balance).toMatchObject({ confirmedCents: 13900, dueCents: 0 })
     expect(done.json.order.events.find((e: Json) => e.action === "delivered").detail).toMatchObject(
       {
-        cobrado: 13900,
+        collectedCents: 13900,
         paidWith: 30000,
         change: 16100,
       },
@@ -752,7 +752,7 @@ describe("pagar antes", () => {
       actorUserId: SOFI_ACTOR,
       action: "payment_reminder",
       autoKey: `before_delivery:${today}`,
-      detail: { monto: made.totalCents },
+      detail: { amountCents: made.totalCents },
       createdAt: new Date(now.getTime() - 20 * 60_000),
     })
     const before = provider.created.length
@@ -780,7 +780,7 @@ describe("«No se entregó» con su motivo", () => {
     expect(o).toMatchObject({ state: "to_ship", step: "returning", deliverOn: null })
     const event = (o.events as Json[]).find((e) => e.action === "not_delivered")!
     expect(event.detail).toMatchObject({
-      motivo: "No quiso recibirlo",
+      reason: "No quiso recibirlo",
       key: "no_quiso",
       back: true,
       said: "Ya no lo necesito",
@@ -1010,7 +1010,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     expect(o.balance).toMatchObject({ chargesCents: 0, dueCents: 13900 })
     expect(o.events.findLast((e: Json) => e.action === "charge_waived").detail).toMatchObject({
       charge: 1000,
-      motivo: "La dirección la anotamos mal",
+      reason: "La dirección la anotamos mal",
     })
     // Una vez: perdonado, ya no se perdona otra vez.
     const again = await call("lucia", "POST", path, { reason: "Otra vez" })

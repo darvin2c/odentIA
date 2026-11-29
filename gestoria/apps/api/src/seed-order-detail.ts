@@ -109,7 +109,7 @@ export async function seedDemoOrderInside(
       orderInput.parse({
         channel: "whatsapp",
         deliveryMethodId: reparto,
-        zone: "Centro y Lima Moderna",
+        zone: "Cerca",
         paymentMethodId: yape,
         deliverOn: today,
         ...input,
@@ -166,7 +166,7 @@ export async function seedDemoOrderInside(
       address: "Jr. Colón 230, Callao",
       lines: [{ variantId: negra40, quantity: 1 }],
       deliveryMethodId: reparto,
-      zone: "Callao",
+      zone: "Media",
       paymentMethodId: yape,
       deliverOn: today,
     }),
@@ -203,7 +203,7 @@ export async function seedDemoOrderInside(
     channel: "instagram",
     address: "Av. Los Héroes 455, San Juan de Miraflores",
     lines: [{ variantId: negra40, quantity: 1 }],
-    zone: "Lima Sur",
+    zone: "Media",
     deliverOn: addDays(today, 1),
   })
   const sent = await receipt(pamela.id, pamela.totalCents, "0517720")
@@ -220,7 +220,7 @@ export async function seedDemoOrderInside(
     customerPhone: "+51 951 220 418",
     address: "Av. Pachacútec 1820, Villa María del Triunfo",
     lines: [{ variantId: blanca38, quantity: 1 }],
-    zone: "Lima Sur",
+    zone: "Media",
   })
   const fromFiorella = await receipt(fiorella.id, fiorella.totalCents, "0611904")
   await reviewPayment(tx, rosa, storeId, fiorella.id, fromFiorella.payments.at(-1)!.id, {

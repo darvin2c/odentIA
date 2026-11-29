@@ -90,7 +90,10 @@ describe("lo que dice cada aviso", () => {
   })
 
   it("una captura: quién, con qué y cuánto, y lleva a confirmarla", () => {
-    const push = orderPush(step({ detail: { amountCents: 8500, methodName: "Yape", currency: "PEN" } }), "PEN")
+    const push = orderPush(
+      step({ detail: { amountCents: 8500, methodName: "Yape", currency: "PEN" } }),
+      "PEN",
+    )
     expect(push).toMatchObject({ kind: "payments", urgency: "high" })
     expect(push?.title).toMatch(/^Carla Mendoza envió su Yape de S\/\s?85$/)
     expect(push?.body).toBe("Ver y confirmar · Pedido 0142")
