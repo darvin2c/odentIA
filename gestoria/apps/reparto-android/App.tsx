@@ -13,10 +13,10 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
 import type { CourierDay, CourierMe, CourierToday } from "../api/src/courier-view"
 import { account, authHeaders, clearIdentity, HttpError, request } from "./client"
 import { Action, styles } from "./controls"
-import { Entry } from "./entry"
-import { MyCode, Profile } from "./profile"
 import { DeviceTools, disableDevice } from "./device"
+import { Entry } from "./entry"
 import { Orders } from "./orders"
+import { MyCode, Profile, VersionLine } from "./profile"
 import { useQueue } from "./queue"
 
 type Identity = { id: string; me: CourierMe }
@@ -125,6 +125,7 @@ export default function App() {
                 {state === "logout" && message ? <Text>{message}</Text> : null}
               </>
             )}
+            <VersionLine />
           </ScrollView>
         )}
       </SafeAreaView>
