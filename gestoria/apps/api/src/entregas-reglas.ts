@@ -7,7 +7,8 @@ import { inStore, StoreError } from "./tiendas.js"
 
 /**
  * «Reglas» de Entregas (lienzo «Entregas con un mapa real», decisiones 16 y 17): el envío gratis
- * desde un monto y en qué zonas vale y quién paga el viaje fallido, en un solo cajón con «Guardar reglas». Nada de esto se guarda con un toque: cambian el dinero o lo
+ * desde un monto y en qué zonas vale, el pago al recibir por zona y quién paga el viaje fallido, en
+ * un solo cajón con «Guardar reglas». Nada de esto se guarda con un toque: cambian el dinero o lo
  * que ve la clienta. Todo va en una transacción, sobre la versión del reparto que se vio.
  */
 
@@ -29,6 +30,8 @@ export const deliveryRulesSave = z
         freeFromCents: positive.nullable(),
         /** Las zonas, por su nombre, donde vale el envío gratis. */
         freeZones: z.array(z.string().max(60)).max(30),
+        /** Las zonas, por su nombre, donde se puede pagar al recibir. */
+        payZones: z.array(z.string().max(60)).max(30),
       })
       .strict()
       .nullable()
@@ -53,7 +56,7 @@ export async function saveDeliveryRules(
       detail.failedTrip = input.failedTrip
     }
     if (input.fleet) {
-      const { id, version, freeFromCents, freeZones } = input.fleet
+      const { id, version, freeFromCents, freeZones, payZones } = input.fleet
       const [method] = await tx
         .select()
         .from(storeDeliveryMethod)
@@ -64,26 +67,29 @@ export async function saveDeliveryRules(
       if (
         method.cost !== "por_zona" ||
         Date.parse(version) !== method.updatedAt.getTime() ||
-        freeZones.some((name) => !names.has(name))
+        [...freeZones, ...payZones].some((name) => !names.has(name))
       )
         throw new StoreError(409, "STALE", STALE_MESSAGE)
       const zones = method.zones.map((zone) => ({
         ...zone,
         freeShipping: freeZones.includes(zone.name),
+        payOnDelivery: payZones.includes(zone.name),
       }))
       await tx
         .update(storeDeliveryMethod)
         .set({
           freeFromCents,
           zones,
+          acceptsPayOnDelivery: zones.some((zone) => zone.payOnDelivery),
           updatedAt: new Date(),
         })
         .where(eq(storeDeliveryMethod.id, id))
       if (method.freeFromCents !== freeFromCents) detail.freeFromCents = freeFromCents
       const key = (list: string[]) => [...list].sort().join("|")
-      const before = (flag: "freeShipping") =>
+      const before = (flag: "freeShipping" | "payOnDelivery") =>
         method.zones.filter((zone) => zone[flag]).map((zone) => zone.name)
       if (key(before("freeShipping")) !== key(freeZones)) detail.freeZones = freeZones
+      if (key(before("payOnDelivery")) !== key(payZones)) detail.payZones = payZones
     }
     if (Object.keys(detail).length > 0)
       await tx.insert(storeEvent).values({

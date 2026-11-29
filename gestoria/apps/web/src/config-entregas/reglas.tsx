@@ -47,6 +47,7 @@ export function RulesDrawer({
       ),
       freeZones: zoned?.zones.filter((z) => z.freeShipping).map((z) => z.name) ?? [],
       failedTrip: setup.failedTrip,
+      payZones: zoned?.zones.filter((z) => z.payOnDelivery).map((z) => z.name) ?? [],
     },
     validators: {
       onSubmit: z
@@ -55,6 +56,7 @@ export function RulesDrawer({
           freeAmount: z.string(),
           freeZones: z.array(z.string()),
           failedTrip: z.custom<FailedTrip>(),
+          payZones: z.array(z.string()),
         })
         .superRefine((v, ctx) => {
           if (zoned && v.freeMode === "desde" && !readMoney(v.freeAmount, store.currency))
@@ -77,6 +79,7 @@ export function RulesDrawer({
                 freeFromCents:
                   value.freeMode === "desde" ? readMoney(value.freeAmount, store.currency) : null,
                 freeZones: value.freeZones,
+                payZones: value.payZones,
               }
             : null,
         },
@@ -94,7 +97,7 @@ export function RulesDrawer({
       title="Reglas"
       description={
         zoned
-          ? "Dos reglas de tu tienda. Sofi las dice antes de que la clienta pague."
+          ? "Tres reglas de tu tienda. Sofi las dice antes de que la clienta pague."
           : "Sofi la dice antes de que la clienta pague."
       }
       onClose={onClose}
@@ -183,17 +186,36 @@ export function RulesDrawer({
             </field.Group>
           )}
         </form.AppField>
+        {zoned ? (
+          <form.AppField name="payZones">
+            {(field) => (
+              <field.Group
+                legend="Pago al recibir, por zona"
+                description="Donde no lo marcas, Sofi pide el pago antes. Sin pago confirmado no se entrega."
+              >
+                {() => (
+                  <ZoneChips
+                    label="Zonas con pago al recibir"
+                    value={field.state.value}
+                    zones={zoneNames}
+                    onChange={field.handleChange}
+                  />
+                )}
+              </field.Group>
+            )}
+          </form.AppField>
+        ) : null}
         <form.Subscribe selector={(s) => s.values}>
           {(v) => (
             <SofiWillSay
-              topics={zoned ? ["gratis", "noestoy"] : ["noestoy"]}
+              topics={zoned ? ["gratis", "pago", "noestoy"] : ["noestoy"]}
               draft={{
                 rules: {
                   failedTrip: v.failedTrip,
                   freeFromCents:
                     v.freeMode === "desde" ? readMoney(v.freeAmount, store.currency) : null,
                   freeZones: v.freeZones,
-                  payZones: zoned?.zones.filter((z) => z.payOnDelivery).map((z) => z.name) ?? [],
+                  payZones: v.payZones,
                 },
               }}
             />
