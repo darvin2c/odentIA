@@ -379,8 +379,7 @@ export interface CustomerDetail {
   /** Lo que Argos calcula cada noche con sus pedidos pagados. Nadie la mueve a mano. */
   computed?: CustomerComputed | null
   /**
-   * Lo que Argos le encargó a Sofi y cómo terminó, y «Esta semana: N de tope»; lo que costaría
-   * escribirle hoy llega solo para quien ve Reportes.
+   * Lo que Argos le encargó a Sofi y cómo terminó, y «Esta semana: N de tope».
    */
   campaigns?: CustomerCampaigns | null
 }

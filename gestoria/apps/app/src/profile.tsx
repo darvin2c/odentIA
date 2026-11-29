@@ -39,7 +39,6 @@ import {
   consentBadge,
   consentNoteText,
   consentOrigin,
-  costTodayText,
   currentState,
   deadlineText,
   FACT_COLUMNS,
@@ -479,8 +478,6 @@ export function WhenToWrite({
   const { store } = useStoreContext()
   const badge = consentBadge(profile.consent.state)
   const origin = consentOrigin(profile.consent, store.timeZone)
-  // Meta deja escribir primero solo por WhatsApp, y solo a quien aceptó.
-  const canWrite = profile.consent.state === "yes" && profile.channels.includes("whatsapp")
   return (
     <ProfileCard title="Cuándo se le puede escribir">
       <DetailList columns={1}>
@@ -495,12 +492,6 @@ export function WhenToWrite({
         <DetailField label="Por dónde">{channelsWhere(profile.channels)}</DetailField>
         {campaigns ? (
           <DetailField label="Esta semana">{weekText(campaigns.week)}</DetailField>
-        ) : null}
-        {/* Lo que costaría, solo para quien ve Reportes: el servidor no lo manda a los demás. */}
-        {campaigns?.costToday ? (
-          <DetailField label="Si le escribe hoy, Meta cobra">
-            {costTodayText(campaigns.costToday, store.currency, canWrite)}
-          </DetailField>
         ) : null}
       </DetailList>
     </ProfileCard>
@@ -601,7 +592,7 @@ function StateBadge({ label, variant }: ReturnType<typeof currentState>) {
 
 /**
  * «Sus campañas» en la ficha: el encargo abierto como tarjeta y las ya escritas con cómo terminaron.
- * Quien atiende las ve con su motivo, sin costos ni presupuesto; el sí lo da quien decide.
+ * Quien atiende las ve con su motivo; el sí lo da quien decide.
  */
 export function CustomerCampaignsCard({
   customerName,
@@ -679,7 +670,7 @@ function CampaignDone({ item }: { item: CampaignItem }) {
 
 /**
  * Arriba del hilo: por qué Sofi le escribe, con el encargo a la mano («Ver el encargo»). Lo ve todo
- * el equipo que atiende; el costo no va aquí.
+ * el equipo que atiende.
  */
 export function BriefBar({
   brief,

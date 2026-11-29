@@ -35,7 +35,7 @@ export const CONTRACT_PATHS = {
  * `APP_CONTRACT_PATHS.requests`), firmado con el mismo secreto del par: abrir la cuenta de un
  * cliente, dejar entrar a soporte y quitar a una persona.
  */
-export const APP_CONTRACT_PATHS = { requests: "/acuerdo/pedidos" } as const
+export const APP_CONTRACT_PATHS = { requests: "/api/contract/requests" } as const
 
 /** Lo más que pesa un mensaje en cualquiera de los dos sentidos (salvo un aviso con su comprobante o una pregunta a la Ayuda). */
 export const CONTRACT_MAX_BODY_BYTES = 64 * 1024
