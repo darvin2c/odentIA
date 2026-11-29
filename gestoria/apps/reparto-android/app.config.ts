@@ -7,10 +7,15 @@ if (preview) {
   const site = process.env.EXPO_PUBLIC_PREVIEW_SITE
   const api = process.env.EXPO_PUBLIC_PREVIEW_API
   if (!!site !== !!api) throw new Error("Configura juntas las dos direcciones de prueba.")
-  for (const address of [site, api].filter(Boolean)) {
-    const url = new URL(address!)
-    if (url.protocol !== "https:" || url.origin !== address ||
-        ["reparto.gestoria24.com", "servidor.gestoria24.com"].includes(url.hostname))
+  for (const address of [site, api]) {
+    if (!address) continue
+    const url = new URL(address)
+    if (
+      url.protocol !== "https:" ||
+      url.origin !== address ||
+      url.hostname.endsWith(".") ||
+      ["reparto.gestoria24.com", "servidor.gestoria24.com"].includes(url.hostname)
+    )
       throw new Error("Usa solo orígenes HTTPS del entorno de prueba.")
   }
 }
