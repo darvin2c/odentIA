@@ -74,7 +74,7 @@ export function ActionPanel({
     case "shipped":
     case "shipping":
     case "delivered":
-    case "no_entregado":
+    case "not_delivered":
     case "notify":
       return <DeliveryStepForm target={order} step={action} onClose={drawer.done} />
     case "change":

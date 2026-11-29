@@ -18,7 +18,7 @@ export type OrderAction =
   | "shipped"
   | "shipping"
   | "delivered"
-  | "no_entregado"
+  | "not_delivered"
   | "reschedule"
   | "notify"
   | "change"
@@ -49,7 +49,7 @@ export const ORDER_ACTIONS: readonly OrderAction[] = [
   "shipped",
   "shipping",
   "delivered",
-  "no_entregado",
+  "not_delivered",
   "reschedule",
   "notify",
   "change",
@@ -128,7 +128,7 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
         button: "Elegir cómo sale",
         action: "courier",
       }
-    case "no_entregado":
+    case "not_delivered":
       return {
         text: `No se entregó${item.reason ? ` («${item.reason}»)` : ""}${item.deliverOn ? `: sale ${day(item.deliverOn)}` : ""}. Elige cuándo va.`,
         button: "Pasar a…",

@@ -791,7 +791,7 @@ describe("«No se entregó» con su motivo", () => {
     const board = (await call("rosa", "GET", `${base}/dispatch?day=${today}`)).json
     expect(board.deliveries.find((d: Json) => d.id === made.id)?.step).toBe("returning")
     const toDo = (await call("lucia", "GET", `${base}/home`)).json.toDo as Json[]
-    expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(true)
+    expect(toDo.some((t) => t.kind === "not_delivered" && t.orderId === made.id)).toBe(true)
     expect(toDo.some((t) => t.kind === "pack" && t.orderId === made.id)).toBe(false)
     expect(o.missing[0]).toMatchObject({ actor: "courier", name: "Jhon" })
     // Marcarlo otra vez (un doble toque, o para corregir el motivo) no se puede: ya vuelve.
@@ -861,7 +861,7 @@ describe("«No se entregó» con su motivo", () => {
     expect(back.json.order.step).toBe("at_store")
     // Sin el aviso de Sofi nadie le preguntó: le toca a una persona («Pasar a…» o anularlo).
     const toDo = (await call("lucia", "GET", `${base}/home`)).json.toDo as Json[]
-    expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(true)
+    expect(toDo.some((t) => t.kind === "not_delivered" && t.orderId === made.id)).toBe(true)
     const agency = await create({
       deliveryMethodId: ids.agencia,
       district: null,

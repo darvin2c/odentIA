@@ -111,7 +111,7 @@ describe("«Te toca» de un pedido", () => {
     expect(
       taskOf(
         {
-          kind: "no_entregado",
+          kind: "not_delivered",
           when: "now",
           orderId: "o-5",
           number: "0160",

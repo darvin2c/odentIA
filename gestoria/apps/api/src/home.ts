@@ -71,7 +71,7 @@ export type ToDoItem =
     }
   /** Volvió sin entregar y todavía no sale otra vez: «Pasar a…». */
   | {
-      kind: "no_entregado"
+      kind: "not_delivered"
       when: "now"
       orderId: string
       number: string
@@ -418,7 +418,7 @@ async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<
       ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by o.deliver_on nulls first, o.number`)
   return [...rows].map((o) => ({
-    kind: "no_entregado",
+    kind: "not_delivered",
     when: "now",
     orderId: o.id,
     number: o.code,

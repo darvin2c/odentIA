@@ -261,7 +261,7 @@ test("la etapa y los filtros quedan en la dirección", async ({ page }) => {
   await expect(page.getByRole("row").filter({ hasText: "Carla Cajón" })).toBeVisible()
   await page.getByRole("button", { name: /^Cobro/ }).click()
   await page.getByRole("option", { name: /^Pagado/ }).click()
-  await expect(page).toHaveURL(/cobro=pagado/)
+  await expect(page).toHaveURL(/charge=paid/)
   await page.keyboard.press("Escape")
   await expect(page.getByRole("row").filter({ hasText: "Lucero Cajón" })).toBeVisible()
   await expect(page.getByRole("row").filter({ hasText: "Carla Cajón" })).toHaveCount(0)

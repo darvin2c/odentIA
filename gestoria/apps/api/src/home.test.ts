@@ -278,13 +278,13 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
     expect(rosa.figures.leaves).toEqual({ orders: 0, missed: 1 })
     expect(rosa.toDo).toEqual([
       expect.objectContaining({
-        kind: "no_entregado",
+        kind: "not_delivered",
         orderId: paid,
         reason: "No contestó",
         deliverOn: today,
       }),
     ])
-    expect((await home("lucia")).toDo.map((i: Json) => i.kind)).toEqual(["no_entregado"])
+    expect((await home("lucia")).toDo.map((i: Json) => i.kind)).toEqual(["not_delivered"])
     // Al volver a salir, deja de ser «lo que no se entregó».
     await call("lucia", "POST", `${base}/orders/${paid}/shipped`, {})
     const after = await home("rosa")

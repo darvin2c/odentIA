@@ -97,7 +97,7 @@ const ICONS: Partial<Record<OrderAction, typeof Ban>> = {
   reschedule: CalendarClock,
   courier: Bike,
   cancel: Ban,
-  no_entregado: RotateCcw,
+  not_delivered: RotateCcw,
   delivered: Check,
   request_return: Repeat,
 }

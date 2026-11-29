@@ -216,7 +216,7 @@ export function useDeliveryAction(orderId: string, onDone?: () => void) {
 export type DeliveryStep =
   | "shipped"
   | "delivered"
-  | "no_entregado"
+  | "not_delivered"
   | "reschedule"
   | "courier"
   | "elegir"
@@ -246,7 +246,7 @@ export function DeliveryStepForm({
       return <ShipDialog target={target} onClose={onClose} later />
     case "delivered":
       return <DeliverDialog target={target} onClose={onClose} />
-    case "no_entregado":
+    case "not_delivered":
       return <MissedDialog target={target} onClose={onClose} />
     case "reschedule":
       return (

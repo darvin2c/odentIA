@@ -359,7 +359,7 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
     order.balance.dueCents > 0 ? "Cobrar y entregar" : "Marcar entregado",
     going && deliveries,
   )
-  add("no_entregado", "No se entregó", order.state === "on_the_way" && deliveries)
+  add("not_delivered", "No se entregó", order.state === "on_the_way" && deliveries)
   add("notify", "Avisarle desde tu WhatsApp", going && deliveries)
   add("link", "Crear link de pago", order.state === "to_pay" && order.linkConnected)
   add(

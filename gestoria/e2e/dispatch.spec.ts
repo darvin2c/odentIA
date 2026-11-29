@@ -260,7 +260,7 @@ test("el día: lo que no se entregó primero, cada franja, la tira de etapas y l
   await shot(page, "despachos-dia-escritorio")
 
   // La tira de etapas filtra el día; tocarla otra vez lo quita.
-  const strip = page.locator('[data-filter-strip="etapa"]')
+  const strip = page.locator('[data-filter-strip="step"]')
   await strip.getByRole("button", { name: /^Por pagar/ }).click()
   await expect(cardOf(page, orders.fatima.number)).toBeVisible()
   await expect(

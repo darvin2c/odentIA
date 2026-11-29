@@ -29,7 +29,7 @@ export type ToDoItem =
       atDoor?: string | null
     }
   | {
-      kind: "no_entregado"
+      kind: "not_delivered"
       when: "now"
       orderId: string
       number: string
