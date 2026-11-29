@@ -1161,7 +1161,7 @@
       "idx": 165,
       "version": "7",
       "when": 1795916923215,
-      "tag": "0165_el_saldo_anterior",
+      "tag": "0165_prior_balance",
       "breakpoints": true
     }
   ]

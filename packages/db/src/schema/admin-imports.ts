@@ -10,7 +10,7 @@ import { adminSchema } from "./schemas.js"
  * aquí. Solo el rol owner la toca: la carga la hace la administración.
  *
  * - `kind`: qué se cargó, `paciente` (la persona y su ficha), `cita` (una cita
- *   del día de corte) o `saldo` (lo que debía o tenía a favor). La clave de una cita puede ser la misma que la de un
+ *   del día de corte) o `balance` (lo que debía o tenía a favor). La clave de una cita puede ser la misma que la de un
  *   paciente (su número de historia): por eso el tipo va en la clave.
  * - `sourceKey`: la clave de la fila en el plan (su número de historia, o la
  *   huella que le dio la preparación).
@@ -27,7 +27,7 @@ import { adminSchema } from "./schemas.js"
  *   cargarla. Si la clínica la cambió después, volver a cargar no la pisa.
  * - `rowSha256`: la huella de la fila del plan, para saber si cambió en el archivo.
  */
-export const CLINIC_IMPORT_KINDS = ["paciente", "cita", "saldo"] as const
+export const CLINIC_IMPORT_KINDS = ["paciente", "cita", "balance"] as const
 export type ClinicImportKind = (typeof CLINIC_IMPORT_KINDS)[number]
 export const CLINIC_IMPORT_OUTCOMES = ["creada", "existente"] as const
 export type ClinicImportOutcome = (typeof CLINIC_IMPORT_OUTCOMES)[number]
@@ -68,11 +68,11 @@ export const clinicImportRow = adminSchema.table(
       foreignColumns: [user.id],
     }),
     check("clinic_import_row_outcome_check", sql`${table.outcome} IN ('creada','existente')`),
-    check("clinic_import_row_kind_check", sql`${table.kind} IN ('paciente','cita','saldo')`),
+    check("clinic_import_row_kind_check", sql`${table.kind} IN ('paciente','cita','balance')`),
     // Una persona cargada tiene su contacto; una cita o un saldo, su paciente y lo creado.
     check(
       "clinic_import_row_kind_refs_check",
-      sql`(${table.kind} = 'paciente' AND ${table.contactId} IS NOT NULL) OR (${table.kind} IN ('cita','saldo') AND ${table.patientId} IS NOT NULL AND ${table.recordId} IS NOT NULL)`,
+      sql`(${table.kind} = 'paciente' AND ${table.contactId} IS NOT NULL) OR (${table.kind} IN ('cita','balance') AND ${table.patientId} IS NOT NULL AND ${table.recordId} IS NOT NULL)`,
     ),
   ],
 )

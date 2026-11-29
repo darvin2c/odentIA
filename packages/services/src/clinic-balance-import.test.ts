@@ -33,7 +33,7 @@ const sources = (lucia: string) => [
 ]
 const map = (debt: number) =>
   clinicBalanceMapSchema.parse({
-    kind: "saldos",
+    kind: "balances",
     countryCode: "PE",
     cutoff: "2026-11-01",
     files: [
@@ -50,7 +50,7 @@ const map = (debt: number) =>
 
 const inOrg = <T>(fn: (tx: Db) => Promise<T>) => withOrgContext(ownerDb, ORG, fn)
 const load = (plan: Parameters<typeof runClinicBalanceImport>[3]) =>
-  inOrg((tx) => runClinicBalanceImport(tx, ORG, admin, plan, { mode: "cargar" }))
+  inOrg((tx) => runClinicBalanceImport(tx, ORG, admin, plan, { mode: "apply" }))
 let branchId = ""
 
 beforeAll(async () => {
@@ -115,10 +115,10 @@ describe("la carga de saldos del día de corte", () => {
 
     // Se carga lo que venía mal escrito en el origen, con un control que también lo dice así.
     const first = await load(prepareClinicBalances(map(2200.5), sources("850")).plan)
-    expect(first.totals).toMatchObject({ nuevas: 3, errores: 0, fuera: 1 })
+    expect(first.totals).toMatchObject({ new: 3, errors: 0, omitted: 1 })
     expect(first.money).toEqual([{ currency: "PEN", debtCents: 210050, creditCents: 50000 }])
     const again = await load(prepareClinicBalances(map(2200.5), sources("850")).plan)
-    expect(again.totals).toMatchObject({ nuevas: 0, cargadas: 3 })
+    expect(again.totals).toMatchObject({ new: 0, loaded: 3 })
 
     const patientId = (
       await inOrg((tx) =>
@@ -142,7 +142,7 @@ describe("la carga de saldos del día de corte", () => {
 
     // Volver a cargar el archivo corregido ya no lo pisa: se decide en la cuenta.
     const fixed = await load(prepareClinicBalances(map(1930.5), sources("580")).plan)
-    expect(fixed.totals).toMatchObject({ decide: 1, cargadas: 2, nuevas: 0 })
+    expect(fixed.totals).toMatchObject({ decide: 1, loaded: 2, new: 0 })
     await expect(
       inOrg((tx) => updateCharge(tx, ORG, OWNER, patientId, charge.id, { amountCents: 58000, reason: "Era 580, no 850" })),
     ).rejects.toThrow("ya cobrado")

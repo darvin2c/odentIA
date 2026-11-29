@@ -293,7 +293,7 @@ export function createClinicLoad(deps: ClinicLoadDeps) {
     const rollback = new Error("ensayo de saldos")
     try {
       await withOrgContext(deps.ownerDb, orgId, async (tx: Db) => {
-        result = await runClinicBalanceImport(tx, orgId, actor, plan, { mode: "ensayo" })
+        result = await runClinicBalanceImport(tx, orgId, actor, plan, { mode: "preview" })
         throw rollback
       })
     } catch (error) {
@@ -307,7 +307,7 @@ export function createClinicLoad(deps: ClinicLoadDeps) {
   const applyBalances = async (orgId: string, actor: AdminActor, plan: ClinicBalancePlan) => {
     requireLoadAdmin(actor)
     return withOrgContext(deps.ownerDb, orgId, (tx: Db) =>
-      runClinicBalanceImport(tx, orgId, actor, plan, { mode: "cargar" }),
+      runClinicBalanceImport(tx, orgId, actor, plan, { mode: "apply" }),
     )
   }
 

@@ -3862,7 +3862,7 @@ const LOAD_WORDS: Record<ClinicLoadRecord["kind"], string> = {
   configuracion: "Se cargó la configuración",
   pacientes: "Se cargaron los pacientes",
   citas: "Se cargaron las citas",
-  saldos: "Se cargaron los saldos",
+  balances: "Se cargaron los saldos",
 }
 
 /** Dónde no entraron los errores de una carga, en la tarea que pide revisarlos. */
@@ -3870,7 +3870,7 @@ const LOAD_PLACE_WORDS: Record<ClinicLoadRecord["kind"], string> = {
   configuracion: "la configuración",
   pacientes: "la carga de pacientes",
   citas: "la carga de citas",
-  saldos: "la carga de saldos",
+  balances: "la carga de saldos",
 }
 
 /** La clave de la tarea «Revisar los que no entraron»: su botón dice «Revisado». */
@@ -3974,7 +3974,7 @@ async function ruleLoadsAndReports(pass: Pass): Promise<void> {
     }
     // (E6) La última carga quieta de cada tipo con errores: revisarlos, una vez por carga (un
     // cierre a mano no la reabre). Una carga posterior sin errores de ese tipo la cierra.
-    for (const kind of ["configuracion", "pacientes", "citas", "saldos"] as const) {
+    for (const kind of ["configuracion", "pacientes", "citas", "balances"] as const) {
       const latest = loads.find((load) => load.kind === kind && Date.parse(load.at) <= quiet)
       if (!latest) continue
       if (latest.errors > 0) {

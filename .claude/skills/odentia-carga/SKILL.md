@@ -62,7 +62,7 @@ Primero va lo que otra cosa necesita: una cita necesita al profesional y la sede
 |---|---|---|---|
 | 1 · La clínica | Todo lo que se configura, por área: empresa (razón social, RUC, dirección fiscal, logo, teléfono de urgencias, monedas); sedes y unidades dentales o consultorios; equipo (rol, título, especialidad, colegiatura) y horarios y ausencias de cada profesional; servicios y precios, especialidades y promociones; inventario y proveedores; caja (medios de pago, gastos fijos, comisiones, ticket y vigencia del presupuesto); lo que el asistente responde a los pacientes y sus formatos propios; canales | Semana del alta, en la carta | Con esta skill (`import:clinica`, abajo) y «Cargar datos» › «Configuración de la clínica». Lo de cada profesional (perfil, horario, comisión) se carga con el mismo plan cuando esa persona ya es parte de la clínica. Los canales se conectan con ella, nunca con contraseñas por correo |
 | 2 · Pacientes | La lista de pacientes tal como la tienen, con los apoderados de los menores | Semana del alta, en la carta | Con esta skill |
-| 3 · Día de corte | Citas de las próximas 2 a 4 semanas (fecha, hora, paciente con su número de historia o documento, profesional, sede y motivo); saldos y deudas a esa fecha | La víspera de empezar a agendar en odentIA | Con esta skill (`import:citas` e `import:saldos`, abajo), después de los pacientes y de la configuración |
+| 3 · Día de corte | Citas de las próximas 2 a 4 semanas (fecha, hora, paciente con su número de historia o documento, profesional, sede y motivo); saldos y deudas a esa fecha | La víspera de empezar a agendar en odentIA | Con esta skill (`import:citas` e `import:balances`, abajo), después de los pacientes y de la configuración |
 | 4 · Después | Historia anterior en PDF o fotos, con el número de historia o el DNI en el nombre o en una lista; alergias y antecedentes; radiografías y documentos; tratamientos en curso y presupuestos | Sin apuro | Todavía no |
 
 Mientras la etapa 4 no tenga carga, solo se pregunta si se puede exportar; no se piden esos archivos.
@@ -207,14 +207,14 @@ La víspera de empezar a agendar en odentIA, con los pacientes y la configuraci�
 
 Entra el **neto** por persona, moneda y sede: lo que debe o lo que tiene a favor. Nunca el historial de pagos. Se piden la víspera, junto con el **total que el sistema anterior dice** que le deben y que tiene a favor, por moneda.
 
-1. `pnpm --filter @odentia/services import:saldos -- <saldos.mapa.json>` escribe `saldos.json` y muestra el cuadre.
-2. `saldos-ensayo <slug> saldos.json` con `import:produccion`: no guarda nada.
+1. `pnpm --filter @odentia/services import:balances -- <balances.mapa.json>` escribe `balances.json` y muestra el cuadre.
+2. `balances-preview <slug> balances.json` con `import:produccion`: no guarda nada.
 3. El plan para la clínica dice, por moneda y sin sumar monedas: lo que entra, lo que queda fuera con su motivo, el total del sistema anterior, y cuántas personas salen desde el primer día en «más de 30 días» y en el cobro pendiente. La clínica lo aprueba.
-4. `saldos-cargar <slug> saldos.json`: entran todos o ninguno; con una fila que no pueda entrar no carga nada. No envía mensajes.
+4. `balances-apply <slug> balances.json`: entran todos o ninguno; con una fila que no pueda entrar no carga nada. No envía mensajes.
 
 ```json
 {
-  "kind": "saldos",
+  "kind": "balances",
   "countryCode": "PE",
   "cutoff": "2026-11-29",
   "files": [
@@ -231,7 +231,7 @@ Entra el **neto** por persona, moneda y sede: lo que debe o lo que tiene a favor
 }
 ```
 
-- Con una sola columna de saldo: `"balance"` y `"balanceSign": "positivo_debe"` o `"positivo_a_favor"`. Pregúntalo; no se adivina.
+- Con una sola columna de saldo: `"balance"` y `"balanceSign": "positive_is_debt"` o `"positive_is_credit"`. Pregúntalo; no se adivina.
 - `since` es desde cuándo lo debe; si el archivo no la trae, se usa el día de corte y se le dice a la clínica.
 - **Si no cuadra con `control`, no se carga.** Se revisa con la clínica qué fila está mal; no se cambia el total para que cuadre.
 - `decide`: ya se cargó y en la clínica ya se cobró, se usó o se corrigió, o ya tiene un saldo anterior con otra clave, o desapareció del archivo. Lo resuelve una persona en la cuenta (Ayuda: «¿Cómo corrijo un saldo anterior que vino mal?»).

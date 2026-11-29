@@ -283,7 +283,7 @@ async function main(): Promise<void> {
       return { path: file.path, name, table: read.table, sha256: read.sha256 }
     })
     const { plan, notes, rows, square } = prepareClinicBalances(map, sources)
-    const planPath = resolve(folder, "saldos.json")
+    const planPath = resolve(folder, "balances.json")
     writeFileSync(planPath, `${JSON.stringify(plan, null, 2)}\n`)
     console.log(
       JSON.stringify(
@@ -291,7 +291,7 @@ async function main(): Promise<void> {
           rows,
           saldos: plan.balances.length,
           cuadre: square,
-          fuera: countBy(notes.filter((note) => note.level === "fuera").map((note) => note.message)),
+          fuera: countBy(notes.filter((note) => note.level === "omitted").map((note) => note.message)),
           escritos: [planPath],
         },
         null,
@@ -333,7 +333,7 @@ async function main(): Promise<void> {
     return
   }
   console.error(
-    "Uso: import:peek -- <archivo.xlsx|.csv> [--sheet <hoja>] [--header <fila>]  |  import:prepare -- <mapa.json> [--today AAAA-MM-DD]  |  import:citas -- <citas.mapa.json>  |  import:saldos -- <saldos.mapa.json>  |  import:carta -- <carta.json>  |  import:clinica -- <clinica.fuente.json>  |  import:informe -- <informe.json> [--plan <clinica.json>]",
+    "Uso: import:peek -- <archivo.xlsx|.csv> [--sheet <hoja>] [--header <fila>]  |  import:prepare -- <mapa.json> [--today AAAA-MM-DD]  |  import:citas -- <citas.mapa.json>  |  import:balances -- <balances.mapa.json>  |  import:carta -- <carta.json>  |  import:clinica -- <clinica.fuente.json>  |  import:informe -- <informe.json> [--plan <clinica.json>]",
   )
   process.exitCode = 2
 }

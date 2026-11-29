@@ -1734,13 +1734,13 @@ const BASE_TOPICS: readonly HelpTopic[] = [
         a: "Porque descuenta lo que la persona tiene a favor (un adelanto o un cobro de más): «Debe: 100 · A favor: 100 · Falta pagar: 0». Si debe y cobras un adelanto sin «Para», el cobro te lo avisa y «Mejor, a lo que debe» lo cobra a su deuda; cada ticket dice cuánto le falta pagar y cuánto le queda a favor. Así se ve en su cuenta, en su Resumen, en el portal y en los avisos. Lo que se le devolvió de lo que tenía a favor sale en su cuenta, debajo del cobro de donde salió, con cuánto, cuándo y por qué. «Aplicar lo que tiene a favor» te dice el importe y la sede antes de hacerlo; al confirmar cancela la deuda y deja el movimiento registrado, sin dinero nuevo. Si no alcanza, te dice lo que falta.",
       },
       {
-        id: "saldo-anterior",
+        id: "prior-balance",
         q: "¿Qué es «Saldo anterior» en la cuenta?",
         a: "Es lo que la persona debía o tenía a favor en el sistema que usabas antes; lo trajo nuestro equipo al cargar tus datos. Lo que debe se cobra como cualquier concepto y su antigüedad cuenta desde la fecha de antes («debe desde»). Lo que tiene a favor se usa o se devuelve como cualquier saldo a favor, pero no cuenta como cobrado ni pasó por tu caja; en Reportes, lo que se pague o se devuelva con eso que tenía a favor se dice aparte.",
         forms: ["saldo anterior", "qué es saldo anterior", "deuda del sistema anterior", "saldos que trajo la carga", "a favor del sistema anterior", "pagado con saldo anterior"],
       },
       {
-        id: "saldo-anterior-corregir",
+        id: "prior-balance-correction",
         q: "¿Cómo corrijo un saldo anterior que vino mal?",
         a: "Abre su página › Cobros › «Cobrar», toca los tres puntos del concepto «Saldo anterior», escribe el importe correcto y el motivo. Se puede aunque ya se haya cobrado una parte: lo cobrado no se toca y el importe nuevo no puede ser menor que eso. Queda registrado quién lo cambió y por qué.",
         forms: ["corregir saldo anterior", "el saldo anterior está mal", "vino mal el saldo", "saldo cargado con otro monto"],

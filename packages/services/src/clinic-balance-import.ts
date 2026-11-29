@@ -35,7 +35,7 @@ import { notFound, ServiceError, validation } from "./errors.js"
 import { findOrgCountry, getOrgLocale } from "./locale.js"
 import { createPriorCredit, createPriorDebt } from "./prior-balance.js"
 
-export type ClinicBalanceStatus = "nueva" | "cambia" | "cargada" | "decide" | "error"
+export type ClinicBalanceStatus = "new" | "changed" | "loaded" | "decide" | "error"
 
 export interface ClinicBalanceRowResult {
   key: string
@@ -47,8 +47,8 @@ export interface ClinicBalanceRowResult {
 export interface ClinicBalanceRunResult {
   planSha256: string
   total: number
-  totals: { nuevas: number; cambian: number; cargadas: number; decide: number; errores: number; fuera: number }
-  /** Solo las filas que no son `nueva`. */
+  totals: { new: number; changed: number; loaded: number; decide: number; errors: number; omitted: number }
+  /** Solo las filas que no son `new`. */
   rows: ClinicBalanceRowResult[]
   /** Lo del sistema anterior contra el plan, por moneda. */
   square: ClinicBalanceSquare[]
@@ -99,8 +99,8 @@ async function patientOf(
 }
 
 /** Nadie usó ni corrigió lo cargado: se puede anular y volver a anotar. */
-async function untouched(tx: Db, orgId: string, type: "deuda" | "favor", recordId: string) {
-  if (type === "deuda") {
+async function untouched(tx: Db, orgId: string, type: "debt" | "credit", recordId: string) {
+  if (type === "debt") {
     const [charge] = await tx
       .select({ editReason: patientCharge.editReason, voidedAt: patientCharge.voidedAt })
       .from(patientCharge)
@@ -131,14 +131,14 @@ async function untouched(tx: Db, orgId: string, type: "deuda" | "favor", recordI
   return !applied && !refunded
 }
 
-async function voidLoaded(tx: Db, orgId: string, userId: string, type: "deuda" | "favor", recordId: string) {
+async function voidLoaded(tx: Db, orgId: string, userId: string, type: "debt" | "credit", recordId: string) {
   const voided = {
     voidedAt: new Date(),
     voidedBy: userId,
     voidReason: "La carga trajo otro saldo anterior",
     updatedAt: new Date(),
   }
-  const table = type === "deuda" ? patientCharge : patientPayment
+  const table = type === "debt" ? patientCharge : patientPayment
   await tx
     .update(table)
     .set(voided)
@@ -155,16 +155,16 @@ export async function runClinicBalanceImport(
   orgId: string,
   actor: AdminActor | null,
   plan: ClinicBalancePlan,
-  options: { mode: "ensayo" | "cargar" },
+  options: { mode: "preview" | "apply" },
 ): Promise<ClinicBalanceRunResult> {
   const staffActor = requireImportAdmin(actor)
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`clinic_import:${orgId}`}), hashtext('saldo'))`)
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`clinic_import:${orgId}`}), hashtext('balance'))`)
   const country = await findOrgCountry(tx, orgId)
   if (!country) throw notFound("Clínica")
   if (country !== plan.countryCode)
     throw validation(`El plan es para ${plan.countryCode} y la clínica es de ${country}`)
   const square = squareClinicBalances(plan)
-  if (options.mode === "cargar" && square.some((total) => !total.squares))
+  if (options.mode === "apply" && square.some((total) => !total.squares))
     throw validation("Los saldos no cuadran con el total del sistema anterior: revisa el ensayo antes de cargar")
 
   const money = await getOrgLocale(tx, orgId)
@@ -182,7 +182,7 @@ export async function runClinicBalanceImport(
       await tx
         .select()
         .from(clinicImportRow)
-        .where(and(eq(clinicImportRow.organizationId, orgId), eq(clinicImportRow.kind, "saldo")))
+        .where(and(eq(clinicImportRow.organizationId, orgId), eq(clinicImportRow.kind, "balance")))
     ).map((row) => [row.sourceKey, row]),
   )
   const keys = [...new Set(plan.balances.flatMap((row) => ("key" in row.patient ? [row.patient.key] : [])))]
@@ -207,13 +207,13 @@ export async function runClinicBalanceImport(
 
   const blocked = checkClinicBalancePlan(plan)
   const sha = clinicBalancePlanSha256(plan)
-  const totals = { nuevas: 0, cambian: 0, cargadas: 0, decide: 0, errores: 0, fuera: plan.omitted.length }
+  const totals = { new: 0, changed: 0, loaded: 0, decide: 0, errors: 0, omitted: plan.omitted.length }
   const rows: ClinicBalanceRowResult[] = []
   const added = new Map<string, { currency: string; debtCents: number; creditCents: number }>()
   const overdue = new Set<string>()
   const say = (row: { key: string; origin?: ClinicBalanceRow["origin"] }, status: ClinicBalanceStatus, message: string | null = null) => {
-    totals[({ nueva: "nuevas", cambia: "cambian", cargada: "cargadas", decide: "decide", error: "errores" } as const)[status]]++
-    if (status !== "nueva") rows.push({ key: row.key, origin: row.origin ?? null, status, message })
+    totals[status === "error" ? "errors" : status]++
+    if (status !== "new") rows.push({ key: row.key, origin: row.origin ?? null, status, message })
   }
 
   for (const row of plan.balances) {
@@ -225,7 +225,7 @@ export async function runClinicBalanceImport(
     const done = loaded.get(row.key)
     const rowSha = clinicBalanceRowSha256(row)
     if (done?.rowSha256 === rowSha) {
-      say(row, "cargada")
+      say(row, "loaded")
       continue
     }
     const branchId = branches.get(foldName(row.branch))
@@ -252,7 +252,7 @@ export async function runClinicBalanceImport(
         continue
       }
     } else {
-      const table = row.type === "deuda" ? patientCharge : patientPayment
+      const table = row.type === "debt" ? patientCharge : patientPayment
       const [other] = await tx
         .select({ id: table.id })
         .from(table)
@@ -280,7 +280,7 @@ export async function runClinicBalanceImport(
       currency: row.currency,
       since: row.since,
     }
-    const create = row.type === "deuda" ? createPriorDebt : createPriorCredit
+    const create = row.type === "debt" ? createPriorDebt : createPriorCredit
     const record = await create(tx, orgId, staffActor.userId, patientId, input)
     const values = {
       patientId,
@@ -297,22 +297,22 @@ export async function runClinicBalanceImport(
         .where(
           and(
             eq(clinicImportRow.organizationId, orgId),
-            eq(clinicImportRow.kind, "saldo"),
+            eq(clinicImportRow.kind, "balance"),
             eq(clinicImportRow.sourceKey, row.key),
           ),
         )
     else
       await tx.insert(clinicImportRow).values({
         organizationId: orgId,
-        kind: "saldo",
+        kind: "balance",
         sourceKey: row.key,
         outcome: "creada",
         createdBy: staffActor.userId,
         ...values,
       })
-    say(row, done ? "cambia" : "nueva")
+    say(row, done ? "changed" : "new")
     const sum = added.get(row.currency) ?? { currency: row.currency, debtCents: 0, creditCents: 0 }
-    if (row.type === "deuda") {
+    if (row.type === "debt") {
       sum.debtCents += row.amountCents
       if (Date.now() - Date.parse(`${row.since}T12:00:00Z`) > 30 * 86_400_000) overdue.add(patientId)
     } else sum.creditCents += row.amountCents
@@ -327,18 +327,18 @@ export async function runClinicBalanceImport(
 
   // Todos o ninguno: si una fila no puede entrar, no entra ninguna (la transacción se deshace) y
   // el plan aprobado se corrige, para que lo cargado sea lo que cuadró.
-  if (options.mode === "cargar" && totals.errores > 0) {
+  if (options.mode === "apply" && totals.errors > 0) {
     const first = rows.find((row) => row.status === "error")
     throw validation(
-      `${totals.errores} ${totals.errores === 1 ? "saldo no puede entrar" : "saldos no pueden entrar"} y no se cargó ninguno. ${first?.key}: ${first?.message}. Revísalo con el ensayo`,
+      `${totals.errors} ${totals.errors === 1 ? "saldo no puede entrar" : "saldos no pueden entrar"} y no se cargó ninguno. ${first?.key}: ${first?.message}. Revísalo con el ensayo`,
     )
   }
 
-  if (options.mode === "cargar" && totals.nuevas + totals.cambian > 0)
+  if (options.mode === "apply" && totals.new + totals.changed > 0)
     await writeAdminAudit(tx, staffActor, {
       action: "org.data_import",
       organizationId: orgId,
-      metadata: { kind: "saldos", planSha256: sha, ...totals, money: [...added.values()] },
+      metadata: { kind: "balances", planSha256: sha, ...totals, money: [...added.values()] },
     })
 
   return {

@@ -20,7 +20,7 @@ const recordSchema = z.object({
     z.object({
       /** La primera fila de la carga en la auditoría: con ella la abre el historial. */
       id: z.string().optional(),
-      kind: z.enum(["configuracion", "pacientes", "citas", "saldos"]),
+      kind: z.enum(["configuracion", "pacientes", "citas", "balances"]),
       at: z.string(),
       by: z.string().nullable(),
       summary: z.string(),
@@ -49,7 +49,7 @@ export const LOAD_WORDS = {
   configuracion: "Configuración",
   pacientes: "Pacientes",
   citas: "Citas",
-  saldos: "Saldos",
+  balances: "Saldos",
 } as const
 
 /**

@@ -29,8 +29,8 @@ export const clinicBalanceRowSchema = z.strictObject({
     z.strictObject({ docType: z.enum(DOC_TYPES), docNumber: z.string().trim().min(1).max(30) }),
   ]),
   branch: z.string().trim().min(1).max(200),
-  /** `deuda`: lo que debe; `favor`: lo que tiene a favor. */
-  type: z.enum(["deuda", "favor"]),
+  /** `debt`: lo que debe; `credit`: lo que tiene a favor. */
+  type: z.enum(["debt", "credit"]),
   amountCents: z.number().int().min(1).max(2_147_483_647),
   currency: currencySchema,
   /** Desde cuándo: la fecha del sistema anterior; si no la trae, el día de corte. */
@@ -48,7 +48,7 @@ export const clinicBalanceTotalSchema = z.strictObject({
 export type ClinicBalanceTotal = z.infer<typeof clinicBalanceTotalSchema>
 
 export const clinicBalancePlanSchema = z.strictObject({
-  kind: z.literal("saldos"),
+  kind: z.literal("balances"),
   version: z.literal(CLINIC_BALANCE_IMPORT_VERSION),
   countryCode: z.string().regex(/^[A-Z]{2}$/),
   cutoff: daySchema,
@@ -66,7 +66,7 @@ export const clinicBalancePlanSchema = z.strictObject({
         file: z.string().min(1).max(200),
         row: z.number().int().min(1),
         reason: z.string().min(1).max(300),
-        type: z.enum(["deuda", "favor"]).optional(),
+        type: z.enum(["debt", "credit"]).optional(),
         amountCents: z.number().int().min(1).optional(),
         currency: currencySchema.optional(),
       }),
@@ -134,10 +134,10 @@ export function squareClinicBalances(plan: ClinicBalancePlan): ClinicBalanceSqua
       currency,
       debtCents: control?.debtCents ?? 0,
       creditCents: control?.creditCents ?? 0,
-      plannedDebtCents: of(plan.balances, "deuda"),
-      plannedCreditCents: of(plan.balances, "favor"),
-      omittedDebtCents: of(plan.omitted, "deuda"),
-      omittedCreditCents: of(plan.omitted, "favor"),
+      plannedDebtCents: of(plan.balances, "debt"),
+      plannedCreditCents: of(plan.balances, "credit"),
+      omittedDebtCents: of(plan.omitted, "debt"),
+      omittedCreditCents: of(plan.omitted, "credit"),
     }
     return {
       ...square,
@@ -153,7 +153,7 @@ export function squareClinicBalances(plan: ClinicBalancePlan): ClinicBalanceSqua
 const column = z.string().min(1)
 
 export const clinicBalanceMapSchema = z.strictObject({
-  kind: z.literal("saldos"),
+  kind: z.literal("balances"),
   countryCode: z.string().regex(/^[A-Z]{2}$/),
   cutoff: daySchema,
   files: z
@@ -178,7 +178,7 @@ export const clinicBalanceMapSchema = z.strictObject({
           branch: column.optional(),
         }),
         /** En la columna `balance`, qué quiere decir un número positivo. */
-        balanceSign: z.enum(["positivo_debe", "positivo_a_favor"]).optional(),
+        balanceSign: z.enum(["positive_is_debt", "positive_is_credit"]).optional(),
         defaults: z
           .strictObject({
             branch: z.string().min(1).optional(),
@@ -243,7 +243,7 @@ export interface BalancePrepareNote {
   file: string
   row: number
   key?: string
-  level: "fuera" | "aviso"
+  level: "omitted" | "warning"
   message: string
 }
 
@@ -273,7 +273,7 @@ export function prepareClinicBalances(map: ClinicBalanceMap, sources: PrepareSou
       rows[source.name] = (rows[source.name] ?? 0) + 1
       const row = headerRow + at + 1
       const out = (reason: string, amount?: Pick<ClinicBalancePlan["omitted"][number], "type" | "amountCents" | "currency">) => {
-        notes.push({ file: source.name, row, level: "fuera", message: reason })
+        notes.push({ file: source.name, row, level: "omitted", message: reason })
         omitted.push({ file: source.name, row, reason, ...amount })
       }
       const writtenCurrency = cell(cells, columns.currency)
@@ -281,11 +281,11 @@ export function prepareClinicBalances(map: ClinicBalanceMap, sources: PrepareSou
         ? (file.currencies[writtenCurrency] ?? (/^[A-Z]{3}$/.test(writtenCurrency) ? writtenCurrency : null))
         : (file.defaults?.currency ?? null)
 
-      const amounts: Array<{ type: "deuda" | "favor"; amountCents: number }> = []
+      const amounts: Array<{ type: "debt" | "credit"; amountCents: number }> = []
       for (const [name, positive] of [
-        [columns.balance, file.balanceSign === "positivo_a_favor" ? "favor" : "deuda"],
-        [columns.debt, "deuda"],
-        [columns.credit, "favor"],
+        [columns.balance, file.balanceSign === "positive_is_credit" ? "credit" : "debt"],
+        [columns.debt, "debt"],
+        [columns.credit, "credit"],
       ] as const) {
         if (!name) continue
         const read = readAmount(cell(cells, name), file.decimalSeparator, currency ?? "PEN")
@@ -293,7 +293,7 @@ export function prepareClinicBalances(map: ClinicBalanceMap, sources: PrepareSou
         if (read.cents === null) continue
         if (read.cents < 0 && name !== columns.balance)
           return out("Un importe negativo en la columna de deuda o de a favor: decide qué es")
-        const type = read.cents > 0 ? positive : positive === "deuda" ? "favor" : "deuda"
+        const type = read.cents > 0 ? positive : positive === "debt" ? "credit" : "debt"
         amounts.push({ type, amountCents: Math.abs(read.cents) })
       }
       // Sin saldo no hay nada que traer: no es una fila «fuera».
@@ -362,7 +362,7 @@ export function prepareClinicBalances(map: ClinicBalanceMap, sources: PrepareSou
 
   if (!balances.length) throw new Error("Ningún saldo quedó para cargar: revisa el mapa y lo que quedó fuera")
   const plan: ClinicBalancePlan = {
-    kind: "saldos",
+    kind: "balances",
     version: CLINIC_BALANCE_IMPORT_VERSION,
     countryCode: map.countryCode,
     cutoff: map.cutoff,

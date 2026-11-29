@@ -6279,11 +6279,11 @@
         },
         "clinic_import_row_kind_check": {
           "name": "clinic_import_row_kind_check",
-          "value": "\"admin\".\"clinic_import_row\".\"kind\" IN ('paciente','cita','saldo')"
+          "value": "\"admin\".\"clinic_import_row\".\"kind\" IN ('paciente','cita','balance')"
         },
         "clinic_import_row_kind_refs_check": {
           "name": "clinic_import_row_kind_refs_check",
-          "value": "(\"admin\".\"clinic_import_row\".\"kind\" = 'paciente' AND \"admin\".\"clinic_import_row\".\"contact_id\" IS NOT NULL) OR (\"admin\".\"clinic_import_row\".\"kind\" IN ('cita','saldo') AND \"admin\".\"clinic_import_row\".\"patient_id\" IS NOT NULL AND \"admin\".\"clinic_import_row\".\"record_id\" IS NOT NULL)"
+          "value": "(\"admin\".\"clinic_import_row\".\"kind\" = 'paciente' AND \"admin\".\"clinic_import_row\".\"contact_id\" IS NOT NULL) OR (\"admin\".\"clinic_import_row\".\"kind\" IN ('cita','balance') AND \"admin\".\"clinic_import_row\".\"patient_id\" IS NOT NULL AND \"admin\".\"clinic_import_row\".\"record_id\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
