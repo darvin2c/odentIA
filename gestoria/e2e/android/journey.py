@@ -168,6 +168,10 @@ def complete_order(owner):
             break
         time.sleep(4)
     else:
+        nodes = screen()
+        print("Pantalla:", [n.get("text") or n.get("content-desc") for n in nodes if n.get("text") or n.get("content-desc")], flush=True)
+        print("Viajes en la tienda:", [(bool(r.get("pausedAt")), r.get("lat"), r.get("accuracy")) for r in live], flush=True)
+        print(adb("logcat", "-d", "-t", "5000", "-s", "AndroidRuntime:E", "ReactNativeJS", "ExpoLocation", "LocationModule")[-3500:], flush=True)
         raise AssertionError("La tienda no recibió la ubicación de ensayo de Android")
     tap(r"Cobrar y entregar(?: .*)?", scroll=True)
     tap(r"(?:[○●] )?Efectivo(?: .*)?", scroll=True)

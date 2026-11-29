@@ -93,7 +93,7 @@ jobs:
       - name: Levantar el servidor y la base de ensayo del recorrido
         working-directory: gestoria/e2e
         run: |
-          node --import tsx server.ts > "$RUNNER_TEMP/reparto-server.log" 2>&1 &
+          E2E_ANDROID_TRACE=1 node --import tsx server.ts > "$RUNNER_TEMP/reparto-server.log" 2>&1 &
           for attempt in {1..150}; do
             if curl -fsS http://127.0.0.1:4710/health >/dev/null 2>&1; then exit 0; fi
             sleep 2
@@ -111,6 +111,9 @@ jobs:
           profile: pixel_5
           script: python gestoria/e2e/android/journey.py gestoria/apps/reparto-android/android/app/build/outputs/apk/release/app-release.apk
 
+      - name: Mostrar el estado de las peticiones de ubicación si falla el emulador
+        if: failure()
+        run: grep -F "Android de ensayo" "$RUNNER_TEMP/reparto-server.log" | tail -40 || true
       - name: Guardar la pantalla de ensayo para verificar la lectura del QR
         if: always()
         uses: actions/upload-artifact@v7

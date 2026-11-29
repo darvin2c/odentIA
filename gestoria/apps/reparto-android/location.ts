@@ -29,7 +29,7 @@ export async function stopLocation() {
 
 async function options(low: boolean, stores: string[]) {
   await Location.startLocationUpdatesAsync(TASK, {
-    accuracy: Location.Accuracy.Balanced,
+    accuracy: low ? Location.Accuracy.Balanced : Location.Accuracy.High,
     timeInterval: low ? 120000 : 30000,
     distanceInterval: 50,
     foregroundService: {
@@ -71,12 +71,11 @@ async function renew(trip: Trip, owner: number): Promise<string | undefined> {
 
 let lastSent = 0
 let lowMode = false
-TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data }) => {
-  const owner = turn
+async function sendPoint(point: Location.LocationObject | undefined, owner: number) {
+  if (owner !== turn) return
   const raw = await SecureStore.getItemAsync(KEY)
   const trip: Trip | null = raw ? JSON.parse(raw) : null
   if (!trip || Date.parse(trip.expires) <= Date.now()) return stopLocation()
-  const point = data?.locations.at(-1)
   if (!point || Date.now() - point.timestamp > 60000 || point.coords.accuracy == null) return
   const battery = await getBatteryLevelAsync().catch(() => -1)
   const low = battery >= 0 && battery < 0.15
@@ -85,6 +84,7 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
     await options(low, trip.stores)
   }
   if (point.timestamp - lastSent < (low ? 120000 : 30000)) return
+  if (owner !== turn) return
   lastSent = point.timestamp
   const body = JSON.stringify({
     lat: point.coords.latitude,
@@ -110,7 +110,11 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
   const token = await renew(trip, owner)
   // Una sola vez: si el token nuevo tampoco sirve, el próximo punto vuelve a preguntar.
   if (token && owner === turn) await send(token)
-})
+}
+
+TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data }) =>
+  sendPoint(data?.locations.at(-1), turn),
+)
 
 export async function locationPermission() {
   const result = await Location.requestForegroundPermissionsAsync()
@@ -177,6 +181,13 @@ export async function startLocation(trip: Trip) {
   await SecureStore.setItemAsync(KEY, JSON.stringify(trip))
   try {
     await options(lowMode, trip.stores)
+    // Marca también el punto de partida si el repartidor todavía no se movió.
+    const owner = turn
+    void Location.getCurrentPositionAsync({
+      accuracy: lowMode ? Location.Accuracy.Balanced : Location.Accuracy.High,
+    })
+      .then((point) => sendPoint(point, owner))
+      .catch(() => undefined)
   } catch (error) {
     await stopLocation()
     throw error
