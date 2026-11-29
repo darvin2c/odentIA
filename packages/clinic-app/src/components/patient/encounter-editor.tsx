@@ -1022,6 +1022,9 @@ export function EncounterEditor({
               )
               latestWriteAtRef.current = Math.max(latestWriteAtRef.current, new Date(confirmed.data.updatedAt).getTime())
               for (const key of Object.keys(doubt.base ?? {}) as TextKey[]) savedTextRef.current[key] = confirmed.data[key] ?? null
+              queryClient.setQueryData<{ data: EncounterDetail }>(["encounter", patientId, encounterId], (old) =>
+                old ? { ...old, data: { ...old.data, encounter: { ...old.data.encounter, ...confirmed.data } } } : old,
+              )
               savedAny = true
             } catch (err) {
               // Rechazado (otra pestaña cambió algo): lo dice el envío de abajo. Sin respuesta, se espera.
