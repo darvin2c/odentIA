@@ -24,7 +24,7 @@ import {
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { whatsappCloudApiAdapter } from "@odentia/channels"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
@@ -701,6 +701,10 @@ describe("lo que llega por WhatsApp", () => {
     const received: File[] = []
     // Sustituye el límite del proveedor para observar los bytes que salen del bucket privado.
     adapter.sendFile = async (_config, _to, file) => {
+      const [change] = await db.ownerDb.execute(
+        sql`select pg_try_advisory_xact_lock(hashtext(${"meta-app:" + storeId})) as available`,
+      )
+      expect(change?.available).toBe(false)
       received.push(file)
       return { externalId: "document-test" }
     }

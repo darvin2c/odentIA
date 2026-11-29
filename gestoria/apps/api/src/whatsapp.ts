@@ -35,7 +35,7 @@ import type { Storage } from "./files.js"
 import { matchingTemplate, usableTemplate } from "./inbox-templates.js"
 import { whatsappPhotoUrl } from "./media.js"
 import { saveChannelMedia } from "./message-attachments.js"
-import { checkPilotVersion, pilotFor } from "./pilot-meta.js"
+import { checkPilotVersion, lockSettings, pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
@@ -468,6 +468,7 @@ function uniqueViolation(error: unknown, constraint: string): boolean {
  */
 export async function disconnectWhatsApp(appDb: Db, person: Person, storeId: string) {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
+    await lockSettings(tx, storeId)
     const [row] = await tx
       .delete(storeWhatsapp)
       .where(eq(storeWhatsapp.storeId, storeId))
@@ -863,7 +864,7 @@ export async function sendWhatsApp(
   if (!deps.secretsKey) return run
   const mediaKey = deps.secretsKey
   for (const message of await unsentIn(ownerDb, only)) {
-    await withDeliveryLock(deps.chatLocks ?? ownerDb, message.chatId, async () => {
+    await withDeliveryLock(deps.chatLocks ?? ownerDb, message.storeId, message.chatId, async () => {
       const [claimed] = await ownerDb
         .insert(whatsappSend)
         .values({ messageId: message.id, storeId: message.storeId, state: "sending" })

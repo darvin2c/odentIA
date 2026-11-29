@@ -15,8 +15,8 @@ export const pilotInput = z.object({
   appSecret: z.string().trim().min(16, "Pega la clave secreta entera").max(256),
 })
 
-async function lockSettings(tx: Db, storeId: string) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${"meta-app:" + storeId}, 0))`)
+export async function lockSettings(tx: Db, storeId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"meta-app:" + storeId}))`)
 }
 
 async function requireDisconnected(tx: Db, storeId: string) {

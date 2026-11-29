@@ -135,6 +135,11 @@ export async function syncCampaignReceipts(db: Db) {
   `)
 }
 
-export function withDeliveryLock<T>(db: Db, chatId: string, work: () => Promise<T>) {
-  return withSessionLock(db, "sofi:" + chatId, work)
+export function withDeliveryLock<T>(
+  db: Db,
+  storeId: string,
+  chatId: string,
+  work: () => Promise<T>,
+) {
+  return withSessionLock(db, "sofi:" + chatId, work, "meta-app:" + storeId)
 }

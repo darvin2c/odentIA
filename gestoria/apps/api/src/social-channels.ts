@@ -19,7 +19,7 @@ import type { Person } from "./account.js"
 import { outboundContext, sendContent, withDeliveryLock } from "./channel-outbox.js"
 import { recordBusinessReply } from "./conversation-history.js"
 import { saveChannelMedia } from "./message-attachments.js"
-import { checkPilotVersion, pilotFor } from "./pilot-meta.js"
+import { checkPilotVersion, lockSettings, pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
@@ -65,11 +65,12 @@ export async function socialStatus(db: Db, person: Person, storeId: string, deps
 }
 
 export async function disconnectSocial(db: Db, person: Person, storeId: string, channel: Channel) {
-  await inStore(db, person, storeId, "settings", (tx) =>
-    tx
+  await inStore(db, person, storeId, "settings", async (tx) => {
+    await lockSettings(tx, storeId)
+    await tx
       .delete(socialConnection)
-      .where(and(eq(socialConnection.storeId, storeId), eq(socialConnection.channel, channel))),
-  )
+      .where(and(eq(socialConnection.storeId, storeId), eq(socialConnection.channel, channel)))
+  })
 }
 export async function connectSocial(
   db: Db,
@@ -333,7 +334,7 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
     .orderBy(asc(conversationMessage.seq))
     .limit(50)
   for (const m of pending) {
-    await withDeliveryLock(deps.chatLocks ?? db, m.chatId, async () => {
+    await withDeliveryLock(deps.chatLocks ?? db, m.line.storeId, m.chatId, async () => {
       const channel = socialChannel.parse(m.line.channel)
       const [claim] = await db
         .insert(whatsappSend)
