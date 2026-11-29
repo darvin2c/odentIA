@@ -130,7 +130,8 @@ export function setupFinished(steps: readonly SetupStepView[]): boolean {
  * manda (nunca los datos de cobro).
  */
 export async function chargingPaymentsIn(tx: Db, storeId: string) {
-  // La pasarela que cobra el link (`store.payment_provider`), una de las conectadas.
+  // La pasarela que cobra el link (`store.payment_provider`), una de las conectadas. Culqi cobra
+  // en su ventana desde la página del pedido: mientras esa página no la abra, no cuenta como link.
   const [gateway] = await tx
     .select({ provider: storePaymentLink.provider })
     .from(storePaymentLink)
@@ -141,7 +142,7 @@ export async function chargingPaymentsIn(tx: Db, storeId: string) {
         eq(store.paymentProvider, storePaymentLink.provider),
       ),
     )
-    .where(eq(storePaymentLink.storeId, storeId))
+    .where(and(eq(storePaymentLink.storeId, storeId), eq(storePaymentLink.provider, "mercadopago")))
   const payments = await tx
     .select()
     .from(storePaymentMethod)

@@ -180,7 +180,9 @@ export const store = pgTable(
     /**
      * La pasarela con que cobra el link (lienzo de pasarelas, tableros 03 y 07): una de las
      * conectadas (`store_payment_link`), una a la vez. Nula sin ninguna conectada. Al desconectarla,
-     * la base la deja nula y la API elige otra conectada que cobre de verdad.
+     * la base la deja nula y la API elige otra conectada que cobre de verdad. La clave foránea
+     * (`store_payment_provider_fkey`, ON DELETE SET NULL de esta sola columna) y el disparador de
+     * «la primera se usa sola» están en la migración 0124: Drizzle no sabe escribirlos.
      */
     paymentProvider: text("payment_provider").$type<PaymentLinkProvider>(),
     createdBy: text("created_by").notNull(),

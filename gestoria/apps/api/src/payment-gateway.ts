@@ -444,6 +444,14 @@ export async function saveConnection(
   })
 }
 
+/**
+ * Toma la fila de la tienda mientras cambia con cuál cobra: dos cambios o desconexiones a la vez
+ * esperan su turno, y nadie deja en uso una pasarela que otro acaba de quitar o que se cayó.
+ */
+export async function lockGatewayChoice(tx: Db, storeId: string) {
+  await tx.select({ id: store.id }).from(store).where(eq(store.id, storeId)).for("update")
+}
+
 /** Con cuál cobra el link la tienda; null sin ninguna conectada. */
 export async function inUseIn(tx: Db, storeId: string): Promise<PaymentLinkProvider | null> {
   const [row] = await tx
@@ -677,6 +685,8 @@ export async function revokeLinkIn(
   )
     return
   await ownerDb.transaction(async (tx) => {
+    // La tienda primero, en el mismo orden que desconectar y «Usar esta»: sin esperas cruzadas.
+    await lockGatewayChoice(tx as unknown as Db, storeId)
     const [row] = await tx
       .update(storePaymentLink)
       .set({ revokedAt: new Date() })
@@ -775,6 +785,7 @@ export async function disconnectPaymentLink(
   provider: PaymentLinkProvider = "mercadopago",
 ) {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
+    await lockGatewayChoice(tx, storeId)
     const wasInUse = (await inUseIn(tx, storeId)) === provider
     const [row] = await tx
       .delete(storePaymentLink)
@@ -808,6 +819,7 @@ export async function useGateway(
   now = new Date(),
 ) {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
+    await lockGatewayChoice(tx, storeId)
     const target = await linkStateIn(tx, storeId, now, input.provider)
     if (!target) throw new StoreError(409, "LINK_NOT_CONNECTED", "Primero conecta esa pasarela.")
     if (!target.usable)

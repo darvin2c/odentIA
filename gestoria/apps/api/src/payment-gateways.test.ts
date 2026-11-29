@@ -15,7 +15,7 @@ import { createApp } from "./app.js"
 import { memoryBuckets } from "./files.js"
 import type { LinkDeps } from "./orders.js"
 import type { CulqiAdapter, CulqiChargeInput } from "./payment-culqi.js"
-import { checkKeyLinks } from "./payment-gateway.js"
+import { checkKeyLinks, linkTokenIn } from "./payment-gateway.js"
 import { mercadoPago } from "./payment-link.js"
 import { openSecret } from "./secrets.js"
 
@@ -284,6 +284,13 @@ describe("cobrar de verdad y elegir con cuál", () => {
       provider: used.json.before,
     })
     expect(undo.json.inUse).toBe("culqi")
+  })
+
+  it("con Culqi cobrando, lo pagado por Mercado Pago se sigue leyendo con su propia llave", async () => {
+    // Una devolución o un aviso de Mercado Pago nunca usa la llave de Culqi.
+    const sealed = await linkTokenIn(db.ownerDb, storeId, "mercadopago")
+    expect(openSecret(KEY, storeId, sealed)).toBe(MP_KEYS)
+    expect(openSecret(KEY, storeId, await linkTokenIn(db.ownerDb, storeId))).toBe(SK_LIVE)
   })
 
   it("otra tienda no cambia con cuál cobra esta", async () => {
