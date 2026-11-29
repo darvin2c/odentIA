@@ -305,7 +305,7 @@ describe("pedido pagado y anulado", () => {
     expect(o.balance).toMatchObject({ overCents: 0, refundedCents: 13900, dueCents: 0 })
     const notice = (o.events as Json[]).findLast(
       (e) => e.action === "notice" && e.detail.kind === "cancelled",
-    )
+    )!
     expect(notice.detail.text).toMatch(/fue anulado\. .*Te devolvimos S\/\s139 por Yape\./)
     expect(notice.detail.sent).toBe(false)
     expect((await toDo("rosa")).some((t) => t.orderId === made.id)).toBe(false)

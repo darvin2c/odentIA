@@ -483,7 +483,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   mismo vencimiento de su link), sin moverlo en el kardex. Lo que se puede vender es el stock menos
   lo separado: una sola cuenta (`stock-holds.ts`, dentro de `variantPrices`) para cotizar, armar el
   pedido, «Para vender», los cambios y lo que Sofi ve. Uno que espera una captura sigue separando.
-  Los de prueba, los que se pagan al recibir, los cambios y los de antes no separan.
+  Uno que se paga al recibir separa desde que se anota hasta que sale (su stock baja al salir). Los
+  de prueba, los cambios y los de antes no separan. «Cambiar» no alarga lo separado, y en un pedido
+  que separa no cambia a una variante que no está libre (lo suyo cuenta como libre).
 - Lo automático corre en la vuelta de la API (`automations.ts`, cada 5 minutos, un servidor a la
   vez), con el dueño de la base y siempre dentro de la tienda del pedido. Cada cosa lleva su clave
   en la historia (`order_event.auto_key`, que solo escribe el sistema; `0088`) y pasa una vez:
@@ -735,6 +737,43 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `receiveCash` de `cash.ts`): su efectivo, lo cobrado ese día con POS y con Yape o Plin, lo que le
   queda y lo que trae de vuelta; la diferencia, a su nombre con su motivo escrito. Recibirlo pasa lo que
   trajo a «De vuelta en la tienda», una vez. En Despachos, solo para quien ve Caja.
+
+## Las reglas de dinero de los pagos (lienzo de pasarelas, tableros 14 a 16)
+
+- Reglas fijas: un pago manual (captura, transferencia) solo lo confirma una persona; nada se
+  entrega sin el total pagado; toda regla comercial es un ajuste de la tienda con su valor por
+  defecto.
+- Anular con lo pagado (`cancelPlanIn`, `…/cancel/preview` y `…/cancel`): lo pagado que queda, lo
+  que la tienda se queda por su regla del adelanto (`keptOnCancelOf`: solo el adelanto de un pedido
+  al recibir que volvió porque no lo quiso o no pagó; `store_on_delivery_policy.advance_on_failure`:
+  `cover_trip` por defecto, cubrir el cargo del viaje y devolver el resto; `keep`; `refund_all`) y lo
+  que falta devolver. Lo que se queda se fija al anular (`sale_order.kept_cents`). La persona dice si
+  ya lo devolvió (con el medio, también la pasarela desde su panel: `order_refund`, que ahora acepta
+  anulados) o después. El saldo único de un anulado dice que sobra lo confirmado menos lo devuelto,
+  lo que está en curso y lo que se queda. Reportes resta lo devuelto.
+- Lo que sobra (pago doble o de más, o lo de un anulado) es `refund_due` en «Te toca»
+  (`refundsDueIn`, `payments.confirm`), salvo lo que se devuelve en su caso. Nunca pasa a saldo a
+  favor sin que una persona lo decida.
+- El adelanto: nada, el envío, la mitad o un porcentaje (`advance_percent`, 1 a 99, redondeado hacia
+  arriba a la unidad: `advanceOf`). Por agencia no se marca «Enviado» sin `order_balance.paid`
+  (`markShipped`, 409 `NOT_PAID`).
+- La captura que espera 30 minutos (`PROOF_WAIT_MS`): gestorIA lo anota una vez por pago
+  (`remindProofsIn`, `proof_waiting` con su clave), el aviso al celular va a quien confirma pagos y
+  «Te toca» la destaca (`late`). Nunca se anula sola. La repetida (misma huella u operación) se
+  confirma solo con `confirmRepeated`, después de decir en qué pedido se usó.
+- La captura de la página del pedido (`page-payments.ts`): foto o PDF (`receiptTypeOf`, por sus
+  primeros bytes), al mismo `order_payment` por confirmar que la de WhatsApp, por lo que paga ahora
+  (`pageDueIn`: el adelanto o lo que falta). El PDF no se lee con el modelo. A la clienta solo se le
+  dice si parece por menos (`pageProofsIn`), nunca lo leído ni la repetición. La ruta
+  `POST /public/orders/:token/proofs` existe solo con `publicOrders` (lo pone la vitrina con su enlace).
+- La factura (`invoices.ts`): «Doy factura» (`store.issues_invoices`, Datos de la tienda › Impuestos)
+  solo con RUC y en RER, MYPE Tributario o General; pasar a Nuevo RUS o sin RUC lo apaga en el mismo
+  cambio. Sin pedirla es boleta. `order_invoice` guarda RUC (dígito de control, sin consultar a nadie),
+  razón social, dirección fiscal y correo; lo vacío se conserva del pedido o de la última factura de
+  esa clienta en esa tienda (nunca entre tiendas). La página la recibe tapada (`maskedInvoiceOf`).
+  Pagado y sin emitir es «Falta facturar» en «Te toca» (`invoicesDueIn`, `sales.handle`); se emite
+  subiendo el PDF (bucket de las clientas, `orderInvoiceKey`) o «Ya facturé, sin PDF». Sofi no
+  escribe facturas y el repartidor no las ve (`0126`).
 
 ## Las clientas (entrega 4)
 
