@@ -1190,6 +1190,17 @@ function TreatmentsCard({ data }: { data: ReportFinance }) {
         />
       )}
       <p className="text-[13px] text-muted-foreground">Lo que se aplicó a los cargos de cada servicio. Lo cobrado a cuenta, sin aplicar todavía, no aparece aquí.</p>
+      {(data.priorBalance ?? []).map((row) => (
+        <p key={row.currency} className="text-[13px] text-muted-foreground">
+          {[
+            row.usedCents > 0 ? `Pagado con saldo anterior: ${formatMoney(row.usedCents, row.currency, data.locale)}` : null,
+            row.returnedCents > 0 ? `Devuelto de saldo anterior: ${formatMoney(row.returnedCents, row.currency, data.locale)}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          . Viene del sistema anterior: no cuenta como cobrado.
+        </p>
+      ))}
     </ReportCard>
   )
 }
