@@ -14,6 +14,13 @@ on:
     paths:
       - "gestoria/apps/reparto-android/**"
       - "gestoria/e2e/android/**"
+      - "gestoria/e2e/server.ts"
+      - "gestoria/apps/api/src/app.ts"
+      - "gestoria/apps/api/src/courier-*.ts"
+      - "gestoria/apps/api/src/orders.ts"
+      - "gestoria/apps/app/src/courier-pairing.tsx"
+      - "gestoria/packages/db/drizzle/*.sql"
+      - "pnpm-lock.yaml"
       - ".github/workflows/courier-android.yml"
 permissions:
   contents: read
