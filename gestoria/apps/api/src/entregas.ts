@@ -250,8 +250,9 @@ export function ringZoneOf(zones: DeliveryZone[], km: number): DeliveryZone | nu
 
 /**
  * Lo que cuesta un envío antes de negociar: la única regla, para el equipo y para Sofi. Por
- * zona, la del distrito (o la elegida por su nombre); por agencia, llevarlo a la agencia más el
- * flete, si la tienda lo cobra antes.
+ * zona, la del distrito (o la elegida por su nombre); con anillos, la de la distancia de la
+ * tienda a la clienta, si se sabe su punto; por agencia, llevarlo a la agencia más el flete, si la
+ * tienda lo cobra antes.
  */
 export function deliveryPriceOf(method: Method, choice: DeliveryChoice): DeliveryPrice {
   const freight = method.freight === "antes" ? (method.freightCents ?? 0) : 0
@@ -262,6 +263,17 @@ export function deliveryPriceOf(method: Method, choice: DeliveryChoice): Deliver
       return { ok: true, listCents: (method.priceCents ?? 0) + freight, zone: null }
     case "por_zona": {
       const byKm = method.zones.some((z) => z.maxKm != null)
+      if (byKm && choice.point && choice.origin) {
+        const km = kmBetween(choice.origin, choice.point)
+        const zone = ringZoneOf(method.zones, km)
+        if (!zone)
+          return {
+            ok: false,
+            field: "zone",
+            message: `A ${km.toLocaleString("es-PE", { maximumFractionDigits: 1 })} km de tu tienda: no entregas tan lejos con «${method.name}»`,
+          }
+        return { ok: true, listCents: zone.priceCents, zone }
+      }
       if (choice.district && !byKm) {
         const zone = method.zones.find((z) => z.districts?.includes(choice.district ?? ""))
         if (!zone)
