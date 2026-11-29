@@ -20,6 +20,14 @@ import { can, ROLE_NAMES, type StorePermission, type StoreSeat } from "./permiss
  * abrirla y, para Ariadna, para qué sirve y con qué palabras la busca la gente.
  */
 export const HELP_SCREENS = {
+  inbox: {
+    label: "Bandeja",
+    path: "/inbox",
+    opens: "sales.handle",
+    purpose:
+      "Leer y contestar los chats de la tienda, ver quién atiende y revisar el pedido junto a la conversación.",
+    terms: ["bandeja", "chats", "atender yo", "devolver a sofi"],
+  },
   inicio: {
     label: "Inicio",
     path: "/",
@@ -345,7 +353,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "settings",
     purpose:
-      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp; Instagram y Messenger pronto) y Cobros con link (Mercado Pago; Culqi, Izipay y Niubiz pronto). Cada conexión disponible tiene su página para ver y cambiar sus datos.",
+      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y Cobros con link (Mercado Pago; Culqi, Izipay y Niubiz pronto). Cada conexión disponible tiene su página para ver y cambiar sus datos.",
     terms: [
       "integraciones",
       "WhatsApp",
@@ -431,6 +439,32 @@ export interface HelpGroup {
 }
 
 export const HELP_GUIDE: readonly HelpGroup[] = [
+  {
+    id: "inbox",
+    title: "Bandeja",
+    faqs: [
+      {
+        id: "customer-history",
+        q: "¿Cómo reconoce Sofi a la clienta si escribe por otro canal?",
+        a: [
+          "Abre «Clienta y pedido». Si ya comprobaste quién te escribe, usa «Vincular con su ficha». Los chats de esa ficha quedan juntos y puedes elegir por qué canal responder. Sofi consulta fragmentos del historial cuando los necesita.",
+          "Al conectar un canal, los mensajes escritos antes de la conexión quedan en el historial. Para un aviso nuevo se revisan la cuenta, el permiso que corresponda y la ventana del canal al enviarlo.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+      {
+        id: "attend-chat",
+        q: "¿Cómo atiendo un chat sin que Sofi responda a la vez?",
+        a: [
+          "En Bandeja, abre el chat y elige «Atender yo». Si escribes una respuesta, el chat también queda a tu cargo. «Devolver a Sofi» le deja atender los siguientes mensajes. Al cambiar de chat, el texto que estabas escribiendo queda como borrador.",
+          "En el celular, abre «Clienta y pedido» para revisar la captura y confirmar el pago o marcar «No coincide». Si un envío figura en duda, revisa el chat en el canal antes de escribir de nuevo.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+    ],
+  },
   {
     id: "inicio",
     title: "Inicio",
@@ -1229,7 +1263,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "integraciones",
         q: "¿Dónde veo las cuentas conectadas de mi tienda?",
         a: [
-          "En Configuración, en Integraciones. Chats reúne WhatsApp; Instagram y Messenger dicen Pronto y todavía no se conectan. Cobros con link reúne Mercado Pago; Culqi, Izipay y Niubiz dicen Pronto. Abre una conexión para ver sus datos y vuelve con la miga Integraciones.",
+          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Cobros con link reúne Mercado Pago; Culqi, Izipay y Niubiz dicen Pronto. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
           "El estado viene de la conexión: Sin conectar, Conectado, Modo prueba o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
         ],
         needs: "settings",
@@ -1252,7 +1286,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo conecto el WhatsApp de mi tienda?",
         a: [
           "En Configuración, en Integraciones, abre WhatsApp y toca «Conectar mi WhatsApp». Copias tres datos de «WhatsApp › Configuración de la API» en la aplicación gestorIA de Meta: el identificador del número, el de la cuenta de WhatsApp Business y la clave de acceso. gestorIA los revisa con Meta antes de guardarlos y la clave no se vuelve a mostrar. La clave de prueba de Meta vence en un día: después, «Cambiar los datos» y pegas otra.",
-          "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Las fotos que mandan se guardan con su mensaje. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después WhatsApp pide una plantilla aprobada, que gestorIA todavía no envía, y en Integraciones ves cuántos mensajes no salieron por eso.",
+          "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Las fotos que mandan se guardan con su mensaje. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después WhatsApp pide una plantilla aprobada, que puedes elegir en la Bandeja. Ahí ves si el mensaje salió, quedó en duda o espera una plantilla.",
           "«Desconectar» deja de recibir y de responder por WhatsApp; las conversaciones que ya llegaron se quedan y tu número no cambia en Meta.",
         ],
         needs: "settings",

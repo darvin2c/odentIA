@@ -332,9 +332,14 @@ export const ALWAYS_DONT = [
  * permiso, el canal, perdida, un reclamo abierto y un pedido en camino. El carrito es un aviso de su
  * pedido: no pide el permiso de promociones, pero respeta su baja.
  */
+export function campaignConsentReason(consent: ConsentView, action?: ArgosAction) {
+  if (consent === "unsubscribed") return "Pidió que no le escriban"
+  if (consent !== "yes" && action !== "cart") return "No aceptó promociones todavía"
+  return ""
+}
 export function blockOf(c: CampaignCustomer, action?: ArgosAction): string {
-  if (c.consent === "unsubscribed") return "Pidió que no le escriban"
-  if (c.consent !== "yes" && action !== "cart") return "No aceptó promociones todavía"
+  const reason = campaignConsentReason(c.consent, action)
+  if (reason) return reason
   if (!c.whatsapp) {
     if (c.channels.includes("instagram"))
       return "Solo escribió por Instagram: ahí no se le puede escribir primero"

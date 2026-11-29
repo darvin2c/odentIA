@@ -43,7 +43,14 @@ test("lista por grupos, estados reales y la misma conexión desde Cobros", async
       const chats = page.getByRole("region", { name: "Chats", exact: true })
       const payments = page.getByRole("region", { name: "Cobros con link", exact: true })
       await expect(chats.getByRole("heading", { name: "WhatsApp", exact: true })).toBeVisible()
-      for (const name of ["Instagram", "Messenger", "Culqi", "Izipay", "Niubiz"]) {
+      for (const name of ["Instagram", "Messenger"]) {
+        const row = chats
+          .getByRole("listitem")
+          .filter({ has: page.getByRole("heading", { name, exact: true }) })
+        await expect(row.getByText("Sin conectar", { exact: true })).toBeVisible()
+        await expect(row.getByRole("button", { name: "Conectar", exact: true })).toBeEnabled()
+      }
+      for (const name of ["Culqi", "Izipay", "Niubiz"]) {
         const row = page
           .getByRole("listitem")
           .filter({ has: page.getByRole("heading", { name, exact: true }) })

@@ -7,7 +7,6 @@ import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { afterAll, expect, it } from "vitest"
 import {
   accountCopy,
-  conversation,
   conversationMessage,
   orderEvent,
   saleOrder,
@@ -64,10 +63,10 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
   await owner.execute(
     sql`insert into store (id, name, currency, created_by) values (${storeId}, 'Tienda', 'PEN', 'equipo')`,
   )
-  const [chat] = await owner
-    .insert(conversation)
-    .values({ storeId, channel: "whatsapp", createdBy: "equipo" })
-    .returning()
+  // Esta base aún tiene las columnas anteriores a la Bandeja.
+  const chatId = randomUUID()
+  await owner.execute(sql`insert into conversation (id, store_id, channel, created_by)
+    values (${chatId}, ${storeId}, 'whatsapp', 'equipo')`)
   const [order] = await owner
     .insert(saleOrder)
     .values({
@@ -139,7 +138,7 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
     .insert(conversationMessage)
     .values({
       storeId,
-      conversationId: chat!.id,
+      conversationId: chatId,
       author: "customer",
       actorUserId: "equipo",
       text: "Mi carrito",

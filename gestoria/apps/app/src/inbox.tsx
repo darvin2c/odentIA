@@ -1,0 +1,708 @@
+import { Button, Textarea } from "@odentia/ui"
+import { DetailDrawer, EmptyState, ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
+import { MessageCircle } from "lucide-react"
+import { useEffect, useState } from "react"
+import { api } from "./lib/api"
+import type { CustomerList } from "./lib/customers"
+import { receiptWords } from "./lib/message-delivery"
+import type { OrderDetail } from "./lib/orders"
+import type { ConversationView } from "./lib/sofi"
+import { PaymentItem } from "./orders"
+import { CustomerPhoto } from "./storefront/chat"
+import { StoreHeader, useStoreContext } from "./stores"
+
+type Chat = {
+  explicitlyLinked: boolean
+  customerId: string | null
+  canReply: boolean
+  lastCustomerAt: string | null
+  id: string
+  channel: "whatsapp" | "instagram" | "messenger"
+  name: string | null
+  handler: "sofi" | "person"
+  preview: string | null
+  updatedAt: string
+  assignedToMe: boolean
+  assignedTo: string | null
+  reason: string | null
+  closedAt: string | null
+}
+const channels = { whatsapp: "WhatsApp", instagram: "Instagram", messenger: "Messenger" }
+
+const groups = ["Te esperan", "Sofi atiende", "Cerradas"] as const
+const groupOf = (chat: Chat) =>
+  chat.closedAt ? "Cerradas" : chat.handler === "sofi" ? "Sofi atiende" : "Te esperan"
+
+export function InboxPage() {
+  const { store, meId } = useStoreContext()
+  if (!store.permissions.includes("sales.handle"))
+    return <EmptyState icon={MessageCircle} title="Tu rol no tiene acceso a los chats" />
+  return <Inbox key={store.id + meId} />
+}
+
+function Inbox() {
+  const { store, meId } = useStoreContext()
+  const base = `/api/stores/${store.id}`
+  const client = useQueryClient()
+  const listKey = ["inbox", store.id, meId]
+  const [group, setGroup] = useState<(typeof groups)[number]>("Te esperan")
+  const [selected, select] = useState<string | null>(null)
+  const [sheet, setSheet] = useState(false)
+  const [files, setFiles] = useState<Record<string, { id: string; file: File }>>({})
+  const [drafts, setDrafts] = useState<
+    Record<string, { text: string; id: string; template?: { name: string; language: string } }>
+  >({})
+  const introKey = `inbox-intro:${store.id}:${meId}`
+  const [intro, showIntro] = useState(() => localStorage.getItem(introKey) !== "seen")
+  const list = useQuery({
+    queryKey: listKey,
+    queryFn: () => api<{ chats: Chat[]; connected: boolean }>(base + "/inbox"),
+    refetchInterval: 4000,
+  })
+  const chat = list.data?.chats.find((row) => row.id === selected)
+  const attachment = chat && files[chat.id]
+  const upload = useMutation({
+    mutationFn: async ({ chatId, id, file }: { chatId: string; id: string; file: File }) => {
+      const form = new FormData()
+      form.set("file", file)
+      await api(`${base}/inbox/${chatId}/attachments/${id}`, { method: "POST", form })
+    },
+    onSuccess: async (_, input) => {
+      setFiles((previous) => {
+        if (previous[input.chatId]?.id !== input.id) return previous
+        const next = { ...previous }
+        delete next[input.chatId]
+        return next
+      })
+      await client.invalidateQueries({ queryKey: listKey })
+      await client.invalidateQueries({ queryKey: ["inbox-thread", store.id, meId, input.chatId] })
+    },
+  })
+  const outsideWindow =
+    chat && (!chat.lastCustomerAt || Date.now() - Date.parse(chat.lastCustomerAt) >= 86_400_000)
+  const needsTemplate =
+    outsideWindow && (!chat || chat.channel !== "whatsapp" || !drafts[chat.id]?.template)
+  const related = chat?.customerId
+    ? list.data?.chats.filter((row) => row.customerId === chat.customerId)
+    : []
+  const visible = (list.data?.chats ?? []).filter((row) => groupOf(row) === group)
+  const seen = new Set<string>()
+  const attentions = visible.filter((row) => {
+    const key = row.customerId ?? row.id
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  const threadKey = ["inbox-thread", store.id, meId, selected]
+  const thread = useQuery({
+    queryKey: threadKey,
+    enabled: Boolean(chat),
+    refetchInterval: 4000,
+    queryFn: async () =>
+      (
+        await api<{ conversation: ConversationView }>(
+          base + "/conversations/" + selected + "?history=linked",
+        )
+      ).conversation,
+  })
+  const action = useMutation({
+    mutationFn: (input: { chatId: string; action: string; text?: string; id?: string }) =>
+      api(base + "/inbox/" + input.chatId, { method: "POST", body: input }),
+    onSuccess: async (_, input) => {
+      if (input.action === "reply")
+        setDrafts((old) => {
+          if (old[input.chatId]?.id !== input.id) return old
+          const next = { ...old }
+          delete next[input.chatId]
+          return next
+        })
+      await Promise.all([
+        client.invalidateQueries({ queryKey: listKey }),
+        client.invalidateQueries({ queryKey: ["inbox-thread", store.id, meId, input.chatId] }),
+      ])
+    },
+  })
+  const context =
+    chat && thread.data ? (
+      <>
+        <h3 className="font-semibold">{chat.name ?? "Clienta"}</h3>
+        {chat.explicitlyLinked && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={action.isPending}
+            onClick={() => action.mutate({ chatId: chat.id, action: "unlink_customer" })}
+          >
+            Quitar vínculo manual
+          </Button>
+        )}
+        {chat.customerId ? (
+          <a className="text-sm underline" href={`/s/${store.id}/customers/${chat.customerId}`}>
+            Ver ficha de la clienta
+          </a>
+        ) : (
+          <LinkCustomer
+            key={chat.id}
+            base={base}
+            chatId={chat.id}
+            linked={() => {
+              void list.refetch()
+              void thread.refetch()
+            }}
+          />
+        )}
+        {thread.data.orders.length ? (
+          thread.data.orders.map((order) => (
+            <OrderContext key={order.id} id={order.id} storeId={store.id} />
+          ))
+        ) : (
+          <p className="text-sm">Todavía no hay pedidos en este chat.</p>
+        )}
+      </>
+    ) : null
+  return (
+    <>
+      <StoreHeader title="Bandeja" />
+      <fieldset
+        className={`mb-3 flex w-fit flex-wrap gap-1 rounded-full bg-muted p-1 ${chat ? "hidden lg:flex" : ""}`}
+        aria-label="Filtrar chats"
+      >
+        {groups.map((g) => (
+          <Button
+            className="min-h-11"
+            key={g}
+            size="sm"
+            variant={group === g ? "default" : "ghost"}
+            aria-pressed={group === g}
+            onClick={() => setGroup(g)}
+          >
+            {g}
+          </Button>
+        ))}
+      </fieldset>
+      {intro && (
+        <section
+          className={`mb-3 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm ${chat ? "hidden lg:flex" : ""}`}
+        >
+          <h2 className="font-semibold">Te presentamos a Sofi</h2>
+          <p>Responde preguntas y anota pedidos. Tu equipo confirma los pagos.</p>
+          <Button
+            size="sm"
+            className="min-h-11"
+            variant="outline"
+            onClick={() => {
+              localStorage.setItem(introKey, "seen")
+              showIntro(false)
+            }}
+          >
+            Entendido
+          </Button>
+        </section>
+      )}
+      <div className="grid overflow-hidden rounded-xl border bg-card lg:grid-cols-[minmax(15rem,23%)_minmax(0,1fr)_minmax(16rem,24%)] [&_button]:min-h-11">
+        <aside className={`min-w-0 lg:block lg:border-r ${chat ? "hidden" : ""}`}>
+          {list.isPending ? (
+            <LoadingState message="Cargando chats" />
+          ) : list.isError ? (
+            <ErrorState error={list.error} onRetry={() => void list.refetch()} />
+          ) : (
+            <>
+              {attentions
+                .filter((row) => groupOf(row) === group)
+                .map((row) => (
+                  <button
+                    type="button"
+                    key={row.id}
+                    aria-current={row.id === selected}
+                    onClick={() => {
+                      select(row.id)
+                      setSheet(false)
+                      action.reset()
+                    }}
+                    className="block w-full border-t p-3 text-left hover:bg-muted aria-current:bg-muted"
+                  >
+                    <strong>{row.name ?? "Clienta"}</strong>
+                    <span className="block text-sm">
+                      {channels[row.channel]} · {row.reason ?? row.assignedTo ?? groupOf(row)}
+                    </span>
+                    {!drafts[row.id]?.text && row.preview && (
+                      <span className="block truncate text-sm text-muted-foreground">
+                        {row.preview}
+                      </span>
+                    )}
+                    {drafts[row.id]?.text && (
+                      <span className="block truncate text-sm">
+                        Borrador · {drafts[row.id]?.text}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              {!list.data.chats.some((row) => groupOf(row) === group) && (
+                <p className="p-4 text-sm">
+                  {list.data.chats.length || list.data.connected
+                    ? "No hay chats en esta lista."
+                    : "Todavía no hay un canal conectado."}
+                </p>
+              )}
+              {!list.data.connected && store.permissions.includes("settings") && (
+                <Link
+                  className="m-3 underline"
+                  to="/s/$id/settings/integrations"
+                  params={{ id: store.id }}
+                >
+                  Ir a Integraciones
+                </Link>
+              )}
+            </>
+          )}
+        </aside>
+        {chat ? (
+          <section className="flex min-w-0 flex-col">
+            <header className="flex flex-wrap items-center gap-2 border-b p-3">
+              <Button className="lg:hidden" variant="ghost" onClick={() => select(null)}>
+                Volver a la lista
+              </Button>
+              <div className="mr-auto">
+                <h2 className="font-semibold">{chat.name ?? "Clienta"}</h2>
+                <p className="text-sm">
+                  {channels[chat.channel]} · {chat.assignedTo ?? groupOf(chat)}
+                </p>
+                {related && related.length > 1 && (
+                  <label className="text-sm">
+                    Responder en{" "}
+                    <select
+                      aria-label="Canal de respuesta"
+                      value={chat.id}
+                      onChange={(e) => select(e.target.value)}
+                    >
+                      {related.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {channels[row.channel]}
+                          {row.canReply ? "" : " · historial"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+              <Button
+                disabled={action.isPending}
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  action.mutate({
+                    chatId: chat.id,
+                    action: !chat.assignedToMe || chat.closedAt ? "take" : "return",
+                  })
+                }
+              >
+                {!chat.assignedToMe || chat.closedAt ? "Atender yo" : "Devolver a Sofi"}
+              </Button>
+              {!chat.closedAt && (
+                <Button
+                  disabled={action.isPending}
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => action.mutate({ chatId: chat.id, action: "close" })}
+                >
+                  Cerrar chat
+                </Button>
+              )}
+              <Button
+                className="lg:hidden"
+                variant="outline"
+                size="sm"
+                onClick={() => setSheet(true)}
+              >
+                Clienta y pedido
+              </Button>
+            </header>
+            <section
+              className="flex h-[48dvh] flex-col gap-3 overflow-y-auto bg-muted/40 p-4"
+              aria-label="Mensajes"
+            >
+              {thread.isPending ? (
+                <LoadingState message="Cargando conversación" />
+              ) : thread.isError ? (
+                <ErrorState error={thread.error} onRetry={() => void thread.refetch()} />
+              ) : (
+                thread.data.messages.map((m) => (
+                  <article
+                    key={m.id}
+                    className={`max-w-[85%] rounded-xl border p-3 text-sm ${m.author === "customer" ? "self-start bg-card" : "self-end bg-accent"}`}
+                  >
+                    <strong>
+                      {m.author === "sofi"
+                        ? "Sofi"
+                        : m.author === "person"
+                          ? "Equipo"
+                          : (chat.name ?? "Clienta")}
+                    </strong>
+                    <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                    {m.hasPhoto && (
+                      <CustomerPhoto
+                        storeId={store.id}
+                        conversationId={m.sourceChatId ?? chat.id}
+                        messageId={m.id}
+                      />
+                    )}
+                    {m.attachment && (
+                      <Attachment
+                        path={
+                          base +
+                          "/conversations/" +
+                          (m.sourceChatId ?? chat.id) +
+                          "/attachments/" +
+                          m.id
+                        }
+                        file={m.attachment}
+                      />
+                    )}
+                    <small>
+                      {m.channel && m.channel !== "test" && channels[m.channel] + " · "}
+                      {new Date(m.createdAt).toLocaleTimeString("es", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                      {m.author !== "customer" &&
+                        ` · ${m.delivery === "sent_externally" ? "Enviado desde el canal" : m.receipt ? receiptWords[m.receipt] : "Pendiente de envío"}`}
+                    </small>
+                  </article>
+                ))
+              )}
+            </section>
+            {action.error && (
+              <p role="alert" className="p-3">
+                {action.error.message}
+              </p>
+            )}
+            {!chat.closedAt && !chat.canReply && (
+              <p className="p-3 text-sm">
+                Este chat conserva el historial. Para responder, abre el chat de la cuenta
+                conectada.
+              </p>
+            )}
+            {!chat.closedAt && chat.canReply && outsideWindow && (
+              <p className="p-3 text-sm">
+                {chat.channel === "whatsapp"
+                  ? "Terminó la ventana de 24 horas. Elige una plantilla aprobada para escribirle."
+                  : "Terminó la ventana de 24 horas. Podrás responder cuando la clienta vuelva a escribir."}
+              </p>
+            )}
+            {chat.channel === "whatsapp" && chat.canReply && !chat.closedAt && (
+              <TemplatePicker
+                key={chat.id}
+                path={base + "/inbox/" + chat.id + "/templates"}
+                choose={(text, name, language) =>
+                  setDrafts((old) => ({
+                    ...old,
+                    [chat.id]: { text, template: { name, language }, id: crypto.randomUUID() },
+                  }))
+                }
+              />
+            )}
+            {chat.canReply && !chat.closedAt && (
+              <form
+                className="flex items-end gap-2 border-t p-3"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const draft = drafts[chat.id]
+                  if (draft?.text.trim() && !needsTemplate && !action.isPending)
+                    action.mutate({ chatId: chat.id, action: "reply", ...draft })
+                }}
+              >
+                <Textarea
+                  aria-label="Respuesta"
+                  placeholder="Escribe una respuesta…"
+                  value={drafts[chat.id]?.text ?? ""}
+                  maxLength={4000}
+                  onChange={(e) => {
+                    const text = e.target.value
+                    setDrafts((old) => ({ ...old, [chat.id]: { text, id: crypto.randomUUID() } }))
+                  }}
+                />
+                <Button
+                  type="submit"
+                  disabled={action.isPending || !!needsTemplate || !drafts[chat.id]?.text.trim()}
+                >
+                  Responder por {channels[chat.channel]}
+                </Button>
+              </form>
+            )}
+            {chat.canReply && !chat.closedAt && !outsideWindow && (
+              <div className="flex flex-wrap items-center gap-2 p-3">
+                <label className="inline-flex min-h-11 cursor-pointer items-center rounded border px-3 py-2 text-sm focus-within:outline">
+                  Adjuntar archivo
+                  <input
+                    className="sr-only"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,audio/ogg,audio/mpeg,audio/wav,audio/mp4,application/pdf"
+                    onChange={(e) => {
+                      const file = e.currentTarget.files?.[0]
+                      if (file)
+                        setFiles((previous) => ({
+                          ...previous,
+                          [chat.id]: { file, id: crypto.randomUUID() },
+                        }))
+                      e.currentTarget.value = ""
+                      upload.reset()
+                    }}
+                  />
+                </label>
+                {attachment && (
+                  <>
+                    <span className="max-w-full truncate text-sm">{attachment.file.name}</span>
+                    <Button
+                      disabled={upload.isPending}
+                      onClick={() => upload.mutate({ chatId: chat.id, ...attachment })}
+                    >
+                      Enviar archivo
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={upload.isPending}
+                      onClick={() =>
+                        setFiles((previous) => {
+                          const next = { ...previous }
+                          delete next[chat.id]
+                          return next
+                        })
+                      }
+                    >
+                      Quitar
+                    </Button>
+                  </>
+                )}
+                {upload.isError && upload.variables.chatId === chat.id && (
+                  <p role="alert">{upload.error.message}</p>
+                )}
+              </div>
+            )}
+          </section>
+        ) : (
+          <div className="hidden min-h-80 items-center justify-center lg:flex">
+            Elige un chat para atenderlo.
+          </div>
+        )}
+        <aside className="hidden space-y-3 border-l p-4 lg:block">{context}</aside>
+      </div>
+      {sheet && (
+        <DetailDrawer open title="Clienta y pedido" onClose={() => setSheet(false)}>
+          {context}
+        </DetailDrawer>
+      )}
+    </>
+  )
+}
+
+function TemplatePicker({
+  path,
+  choose,
+}: {
+  path: string
+  choose: (text: string, name: string, language: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [selected, select] = useState("")
+  const [values, setValues] = useState<string[]>([])
+  const query = useQuery({
+    queryKey: ["templates", path],
+    enabled: open,
+    queryFn: () => api<{ name: string; language: string; body: string; variables: number }[]>(path),
+  })
+  const row = query.data?.find((t) => t.name + "/" + t.language === selected)
+  const preview = row?.body.replace(
+    /\{\{(\d+)\}\}/g,
+    (placeholder, n: string) => values[Number(n) - 1]?.trim() || placeholder,
+  )
+  return (
+    <details className="border-t p-3 text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer">Mensajes aprobados de WhatsApp</summary>
+      {open &&
+        (query.isPending ? (
+          <LoadingState message="Consultando WhatsApp" />
+        ) : query.isError ? (
+          <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+        ) : !query.data.length ? (
+          <p>La cuenta aún no tiene mensajes aprobados disponibles.</p>
+        ) : (
+          <div className="mt-2 grid gap-2">
+            <label>
+              Plantilla
+              <select
+                className="block w-full rounded border p-2"
+                value={selected}
+                onChange={(e) => {
+                  select(e.target.value)
+                  setValues([])
+                }}
+              >
+                <option value="">Elige un mensaje</option>
+                {query.data.map((t) => (
+                  <option key={t.name + "/" + t.language} value={t.name + "/" + t.language}>
+                    {t.name} · {t.language}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {row && (
+              <>
+                {Array.from({ length: row.variables }, (_, i) => i + 1).map((position) => (
+                  <label key={position}>
+                    Dato {position}
+                    <input
+                      className="block w-full rounded border p-2"
+                      value={values[position - 1] ?? ""}
+                      maxLength={180}
+                      onChange={(e) => {
+                        const next = [...values]
+                        next[position - 1] = e.target.value
+                        setValues(next)
+                      }}
+                    />
+                  </label>
+                ))}
+                <p>{preview}</p>
+                <Button
+                  size="sm"
+                  disabled={!preview || /\{\{\d+\}\}/.test(preview)}
+                  onClick={() => choose(preview!, row.name, row.language)}
+                >
+                  Usar en la respuesta
+                </Button>
+              </>
+            )}
+          </div>
+        ))}
+    </details>
+  )
+}
+
+function Attachment({ path, file }: { path: string; file: { type: string; name: string } }) {
+  const [opened, open] = useState(false)
+  const [url, setUrl] = useState("")
+  const data = useQuery({
+    queryKey: ["attachment", path],
+    enabled: opened,
+    queryFn: () => api<Blob>(path, { as: "blob" }),
+    staleTime: Infinity,
+  })
+  useEffect(() => {
+    if (!data.data) return
+    const value = URL.createObjectURL(data.data)
+    setUrl(value)
+    return () => URL.revokeObjectURL(value)
+  }, [data.data])
+  if (data.isError) return <ErrorState error={data.error} onRetry={() => void data.refetch()} />
+  if (!url)
+    return (
+      <Button size="sm" variant="outline" disabled={opened} onClick={() => open(true)}>
+        {opened ? "Cargando…" : file.type.startsWith("audio/") ? "Abrir audio" : "Abrir adjunto"}
+      </Button>
+    )
+  return file.type.startsWith("audio/") ? (
+    // biome-ignore lint/a11y/useMediaCaption: es una nota de voz recibida sin transcripción.
+    <audio controls src={url} aria-label="Audio de la clienta" className="max-w-full" />
+  ) : file.type.startsWith("image/") ? (
+    <img src={url} alt={file.name} className="max-h-64 max-w-full rounded" />
+  ) : (
+    <a href={url} download={file.name} className="underline">
+      Descargar {file.name}
+    </a>
+  )
+}
+
+function LinkCustomer({
+  base,
+  chatId,
+  linked,
+}: {
+  base: string
+  chatId: string
+  linked: () => void
+}) {
+  const [query, setQuery] = useState("")
+  const [chosen, setChosen] = useState("")
+  const people = useQuery({
+    queryKey: ["inbox-customers", base, query],
+    enabled: query.trim().length >= 2,
+    queryFn: () => api<CustomerList>(base + "/customers?q=" + encodeURIComponent(query.trim())),
+  })
+  const link = useMutation({
+    mutationFn: () =>
+      api(base + "/inbox/" + chatId, {
+        method: "POST",
+        body: { action: "link_customer", customerId: chosen },
+      }),
+    onSuccess: linked,
+  })
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer">Vincular con su ficha</summary>
+      <p className="my-2">
+        Comprueba con quién hablas. Sofi podrá consultar los chats y pedidos de esa ficha en esta
+        tienda.
+      </p>
+      <label>
+        Buscar clienta
+        <input
+          className="block w-full rounded border p-2"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setChosen("")
+          }}
+        />
+      </label>
+      {people.isError && <ErrorState error={people.error} onRetry={() => void people.refetch()} />}
+      {people.data && (
+        <label>
+          Ficha de la tienda
+          <select
+            className="block w-full rounded border p-2"
+            value={chosen}
+            onChange={(e) => setChosen(e.target.value)}
+          >
+            <option value="">Elige la ficha comprobada</option>
+            {people.data.customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} · {c.phones[0] ?? "Sin celular"}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {link.error && <p role="alert">{link.error.message}</p>}
+      <Button size="sm" disabled={!chosen || link.isPending} onClick={() => link.mutate()}>
+        Confirmar vínculo
+      </Button>
+    </details>
+  )
+}
+
+function OrderContext({ id, storeId }: { id: string; storeId: string }) {
+  const detail = useQuery({
+    queryKey: ["pedido", storeId, id],
+    queryFn: async () =>
+      (await api<{ order: OrderDetail }>(`/api/stores/${storeId}/orders/${id}`)).order,
+  })
+  if (detail.isPending) return <LoadingState message="Cargando pedido" />
+  if (detail.isError)
+    return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
+  const order = detail.data
+  return (
+    <section className="space-y-2 border-t py-3">
+      <h4 className="font-semibold">Pedido {order.number}</h4>
+      {order.lines.map((line) => (
+        <p key={line.id} className="text-sm">
+          {line.quantity} × {line.productName}
+        </p>
+      ))}
+      {order.payments.map((payment) => (
+        <PaymentItem key={payment.id} order={order} payment={payment} />
+      ))}
+    </section>
+  )
+}

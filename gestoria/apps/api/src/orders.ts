@@ -27,6 +27,7 @@ import {
   storeEvent,
   storePaymentLink,
   storePaymentMethod,
+  whatsappSend,
 } from "@gestoria/db"
 import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm"
 import { z } from "zod"
@@ -1219,6 +1220,7 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
   const events = await tx
     .select({
       id: orderEvent.id,
+      deliveryStatus: whatsappSend.state,
       action: orderEvent.action,
       detail: orderEvent.detail,
       createdAt: orderEvent.createdAt,
@@ -1226,6 +1228,10 @@ export async function orderDetailIn(tx: Db, storeId: string, orderId: string) {
       actorUserId: orderEvent.actorUserId,
     })
     .from(orderEvent)
+    .leftJoin(
+      whatsappSend,
+      and(eq(whatsappSend.messageId, orderEvent.id), eq(whatsappSend.storeId, orderEvent.storeId)),
+    )
     .leftJoin(accountCopy, eq(accountCopy.userId, orderEvent.actorUserId))
     .where(eq(orderEvent.orderId, orderId))
     .orderBy(asc(orderEvent.seq))

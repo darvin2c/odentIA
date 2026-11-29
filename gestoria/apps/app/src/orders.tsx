@@ -58,6 +58,7 @@ import {
   purchasesText,
 } from "./lib/customers"
 import { HOME_KEY } from "./lib/home"
+import { receiptWords } from "./lib/message-delivery"
 import {
   CHANNELS,
   type ChangePreview,
@@ -732,7 +733,7 @@ const PAYMENT_KINDS: Record<OrderPayment["kind"], string> = {
   on_delivery: "Al recibir",
 }
 
-function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPayment }) {
+export function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPayment }) {
   const { store } = useStoreContext()
   const cur = order.currency
   const canConfirm = store.permissions.includes("payments.confirm")
@@ -1504,7 +1505,7 @@ function History({ order }: { order: OrderDetail }) {
                   ? `Aviso a la clienta · ${when(event.createdAt)} · enviado por usted desde su WhatsApp, por ${event.actorName ?? "alguien del equipo"}`
                   : d.opened
                     ? `Aviso al cliente · ${when(event.createdAt)} · se abrió en el WhatsApp del celular para enviarlo`
-                    : `Aviso al cliente · ${when(event.createdAt)} · sin enviar: WhatsApp todavía no está conectado`}
+                    : `Aviso al cliente · ${when(event.createdAt)} · ${event.deliveryStatus ? receiptWords[event.deliveryStatus] : "Sin enviar"}`}
               </span>
               <span className="w-fit max-w-full rounded-lg bg-surface-muted px-3 py-1.5 break-words">
                 {String(d.text ?? "")}
