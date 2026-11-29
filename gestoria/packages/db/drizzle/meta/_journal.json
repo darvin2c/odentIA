@@ -561,6 +561,20 @@
       "when": 1795933249996,
       "tag": "0095_inbox_reply_files",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1795934628386,
+      "tag": "0096_ship_from_point",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1795934629585,
+      "tag": "0097_ship_from_point_rules",
+      "breakpoints": true
     }
   ]
 }

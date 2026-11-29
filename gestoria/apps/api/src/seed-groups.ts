@@ -194,7 +194,7 @@ async function seedHistory(tx: Db, storeId: string) {
       orderInput.parse({
         channel: "whatsapp",
         deliveryMethodId: reparto,
-        zone: "Centro y Lima Moderna",
+        zone: "Cerca",
         paymentMethodId: yape,
         ...rest,
         lines: [{ variantId, quantity: 1, unitCents: unitCents ?? null }],
@@ -339,13 +339,13 @@ async function seedHistory(tx: Db, storeId: string) {
     customerName: "Fiorella Quispe",
     customerPhone: "+51 977 019 332",
     address: "Av. Universitaria 6020, Los Olivos",
-    zone: "Callao",
+    zone: "Lejos",
     variantId: await sandalia("negra", "36"),
   })
   await bought(25, {
     customerId: fiorella.customerId,
     address: "Av. Universitaria 6020, Los Olivos",
-    zone: "Callao",
+    zone: "Lejos",
     variantId: await sandalia("negra", "36"),
   })
   const daniela = await bought(64, {
@@ -397,7 +397,7 @@ async function seedHistory(tx: Db, storeId: string) {
   const quoteKey = JSON.stringify([
     [[mocasin40, 1, null, false]],
     reparto,
-    "Centro y Lima Moderna",
+    "Cerca",
     null,
     null,
     15_900,
@@ -462,7 +462,7 @@ async function seedHistory(tx: Db, storeId: string) {
       channel: "whatsapp",
       address: "Av. La Marina 1200, San Miguel",
       deliveryMethodId: reparto,
-      zone: "Centro y Lima Moderna",
+      zone: "Cerca",
       paymentMethodId: yape,
       lines: [{ variantId: await variant("Botín de cuero marrón", ["41"]), quantity: 1 }],
     }),

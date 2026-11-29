@@ -264,8 +264,12 @@ export interface ConfigOverview {
     zones: number
     /** Cuántos distritos (UBIGEO) tienen sus zonas. */
     districts: number
+    /** Sus zonas son anillos de km (donde no hay distritos que usar). */
+    byKm?: boolean
     acceptsPayOnDelivery: boolean
   }[]
+  /** El punto de despacho: puesto, por confirmar (la plaza de su distrito) o sin poner. */
+  shipPoint?: "set" | "to_confirm" | "missing"
   slots: number
   team: {
     members: number
@@ -579,6 +583,18 @@ export function configLines(
   const zones = overview.deliveries.reduce((sum, d) => sum + d.zones, 0)
   const districts = overview.deliveries.reduce((sum, d) => sum + (d.districts ?? 0), 0)
   const ownFleet = overview.deliveries.some((d) => d.type === "DeliveryModeOwnFleet")
+  const ringZones = overview.deliveries.filter((d) => d.byKm).reduce((sum, d) => sum + d.zones, 0)
+  const toConfirm = overview.shipPoint === "to_confirm"
+  const zonesStatus =
+    districts > 0
+      ? `${plural(districts, "distrito", "distritos")} en ${plural(zones, "zona", "zonas")}`
+      : ringZones > 0
+        ? `${plural(ringZones, "zona", "zonas")} por distancia`
+        : zones > 0
+          ? `${plural(zones, "zona", "zonas")} sin distritos`
+          : ownFleet
+            ? "Sin zonas"
+            : "Al día"
   lines.entregas = {
     id: "entregas",
     summary:
@@ -593,14 +609,11 @@ export function configLines(
     status:
       overview.deliveries.length === 0
         ? "Falta"
-        : districts > 0
-          ? `${plural(districts, "distrito", "distritos")} en ${plural(zones, "zona", "zonas")}`
-          : zones > 0
-            ? `${plural(zones, "zona", "zonas")} sin distritos`
-            : ownFleet
-              ? "Sin zonas"
-              : "Al día",
-    pending: overview.deliveries.length === 0,
+        : toConfirm && ownFleet
+          ? `${zonesStatus} · punto por confirmar`
+          : zonesStatus,
+    // El punto por confirmar no frena la venta: se avisa con su punto.
+    pending: overview.deliveries.length === 0 || (toConfirm && ownFleet),
   }
   const { team } = overview
   lines.equipo = {
@@ -805,14 +818,24 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
       "motorizado",
       "envío",
       "envio",
-      "plantilla",
-      "lima",
+      "propuesta",
+      "cercanía",
     ],
   },
   {
-    text: "Mapa de distritos de Lima y el Callao",
+    text: "Mapa de tus distritos",
     section: "entregas",
-    terms: ["mapa", "distrito", "distritos", "lima", "callao", "ubigeo"],
+    terms: ["mapa", "distrito", "distritos", "lima", "callao", "arequipa", "ubigeo", "km"],
+  },
+  {
+    text: "Desde dónde despachas",
+    section: "entregas",
+    terms: ["punto de despacho", "mi ubicación", "dirección de la tienda", "almacén", "despacho"],
+  },
+  {
+    text: "Probar una dirección",
+    section: "entregas",
+    terms: ["link", "google maps", "ubicación", "cuánto le cobro", "coordenadas"],
   },
   {
     text: "Si la clienta no está",

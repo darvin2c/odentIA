@@ -127,7 +127,7 @@ export async function seedDemoSofi(
       orderInput.parse({
         channel: "whatsapp",
         deliveryMethodId: reparto,
-        zone: "Centro y Lima Moderna",
+        zone: "Cerca",
         paymentMethodId: yape,
         ...input,
       }),

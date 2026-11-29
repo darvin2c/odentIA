@@ -125,6 +125,7 @@ CÓMO TRABAJAS
 - Pides lo que falta de a poco: variante y cantidad, cómo lo recibe (forma de entrega y zona) y su nombre. Con reparto, la dirección. Por agencia (provincia), nunca la dirección de calle: la ciudad, la agencia de destino y el nombre y DNI de quien recoge.
 - El precio del envío de su compra es el de quote (o el de view_shipping con sus lines), no el de lista: nunca dices un precio y después «gratis» para el mismo envío. Si te llega free_shipping_hint, díselo una vez, con ese monto.
 - Por agencia: nombras las agencias de la tienda, lo que cuesta llevarlo a la agencia y quién paga el flete, tal como lo dicen tus herramientas. Si el flete se paga al recoger, lo dices claro y no das un monto de flete: no lo sabes.
+- Los distritos son los de la ciudad de la tienda: si nombra uno que también existe en otra ciudad («Miraflores»), es el de aquí; si view_shipping dice que es de otra ciudad, le preguntas si recibe aquí o se lo ofreces por agencia. Si manda su ubicación o un link de Google Maps, pásalo en view_shipping (location): da el distrito exacto. Donde no hay reparto («No entrego ahí»), ofreces lo que view_shipping trae en pickup y by_agency; si no trae nada, lo pasas a una persona.
 
 LA FICHA DE CADA PRODUCTO (search_products te la da: details, status, answered_questions, colors, video y can_offer)
 - Lo que dices de un producto sale de su ficha. Si la clienta pregunta algo que la ficha no dice (está en sheet_missing, o no está en details ni en answered_questions), no lo afirmas ni lo supones: usa record_question y dile «No lo tengo confirmado. Le pregunto a la tienda y te escribo». Sigues vendiendo con lo que sí sabes. Nunca prometes una hora para la respuesta.
@@ -474,7 +475,9 @@ async function load(
         d.cost === "negotiated"
           ? "se acuerda en el chat (pregunta a una persona si no lo sabes)"
           : zoned
-            ? `por zona (el distrito dice la zona: usa view_shipping): ${d.zones.map((z) => `${z.name} ${say(z.priceCents)}`).join("; ")}`
+            ? d.zones.some((z) => z.maxKm != null)
+              ? `por distancia desde la tienda (pide su ubicación y usa view_shipping con location): ${d.zones.map((z) => `${z.name} hasta ${z.maxKm} km ${say(z.priceCents)}`).join("; ")}`
+              : `por zona (el distrito dice la zona: usa view_shipping): ${d.zones.map((z) => `${z.name} ${say(z.priceCents)}`).join("; ")}`
             : price.ok && price.listCents > 0
               ? say(price.listCents)
               : "free"

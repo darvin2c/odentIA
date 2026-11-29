@@ -418,7 +418,8 @@ describe("el buscador de Configuración", () => {
     expect(find("yape")[0]).toBe("Yape › Cobros")
     expect(find("shalom")).toEqual(["Shalom › Entregas", "Envío por agencia › Entregas"])
     expect(find("envío gratis")[0]).toBe("Envío gratis y descuento del envío › Entregas")
-    expect(find("plantilla")).toEqual(["Reparto propio y zonas › Entregas"])
+    expect(find("google maps")).toEqual(["Probar una dirección › Entregas"])
+    expect(find("punto de despacho")).toEqual(["Desde dónde despachas › Entregas"])
     expect(find("horario")).toEqual(
       expect.arrayContaining([
         "Hora de la tienda › Datos de la tienda",
@@ -448,7 +449,7 @@ describe("el buscador de Configuración", () => {
 
   it("solo busca en lo que ve quien está, y nada sin escribir", () => {
     expect(find("sofi", support)).toEqual([])
-    // «plan» también empieza «plantilla» (Entregas); lo del plan no sale.
+    // Lo del plan no sale a quien no tiene «plan».
     expect(find("plan", admin).filter((r) => r.endsWith("Plan y pagos"))).toEqual([])
     expect(find("avisos", sales)).toEqual(["Avisos al celular › Avisos al celular"])
     expect(find("   ")).toEqual([])

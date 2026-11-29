@@ -9,6 +9,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   type PgTableExtraConfigValue,
   pgTable,
   pgView,
@@ -159,6 +160,14 @@ export const store = pgTable(
     socialFacebook: text("social_facebook"),
     /** Las letras del número de pedido («CR»), de 2 a 4. Nulas: el número va solo. */
     orderPrefix: text("order_prefix"),
+    /**
+     * El punto de despacho (lienzo «Entregas con un mapa real», decisión 4): latitud y longitud
+     * (WGS 84, seis decimales: unos 10 cm), las dos o ninguna. Con él gestorIA propone las zonas
+     * por cercanía y mide los anillos de km; `ship_from` es el distrito de ese punto. Las tiendas
+     * de antes no lo tienen: se ve en la plaza de su distrito, «por confirmar».
+     */
+    shipFromLat: numeric("ship_from_lat", { precision: 8, scale: 6, mode: "number" }),
+    shipFromLng: numeric("ship_from_lng", { precision: 9, scale: 6, mode: "number" }),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -215,6 +224,10 @@ export const store = pgTable(
     check(
       "store_order_prefix_check",
       sql`${table.orderPrefix} is null or ${table.orderPrefix} ~ '^[A-Z]{2,4}$'`,
+    ),
+    check(
+      "store_ship_from_point_check",
+      sql`(${table.shipFromLat} is null) = (${table.shipFromLng} is null) and (${table.shipFromLat} is null or (${table.shipFromLat} between -90 and 90 and ${table.shipFromLng} between -180 and 180))`,
     ),
     check(
       "store_time_zone_check",
@@ -553,6 +566,12 @@ export interface DeliveryZone {
   slots: DeliverySlot[]
   payOnDelivery: boolean
   freeShipping: boolean
+  /**
+   * Por distancia (lienzo «Entregas con un mapa real», decisión 7): donde no hay distritos que usar,
+   * la zona es un anillo de hasta tantos km del punto de despacho, en línea recta, y no lleva
+   * distritos. Nulo o ausente: la zona es la de sus distritos.
+   */
+  maxKm?: number | null
 }
 
 /** El horario del recojo: días (ISO 8601) y de qué hora a qué hora, en minutos desde las 00:00. */

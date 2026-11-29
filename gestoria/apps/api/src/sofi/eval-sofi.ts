@@ -8,7 +8,7 @@
  * Corre la Sofi de verdad (`answer`, con sus herramientas, su comprobación y las reglas de la
  * base) sobre el banco `eval/sofi.json`, escrito por el equipo (nunca datos reales), en una base
  * de gestorIA nueva por corrida (testcontainers, como las pruebas) con una tienda del banco
- * (`armarTienda`). El link de pago es un proveedor controlado: cuenta que el camino corrió, no
+ * (`buildStore`). El link de pago es un proveedor controlado: cuenta que el camino corrió, no
  * que un proveedor real responda.
  *
  * Lo que se cuenta, sin modelo (reglas fijas sobre lo que de verdad quedó en la base y salió):
@@ -64,7 +64,7 @@ import {
 } from "@gestoria/db"
 import { startTestDb } from "@gestoria/db/testing"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
-import { plainZone } from "../delivery.js"
+import { plainZone, proposeZones } from "../delivery.js"
 import type { LinkAdapter } from "../payment-link.js"
 import { sealSecret } from "../secrets.js"
 import { type ChatModel, costMicros, modelFromEnv, openAIModel, SOFI_MODEL } from "./model.js"
@@ -117,7 +117,7 @@ interface CaseBrief {
   /** El primer mensaje de la campaña, el texto fijo. */
   message: string
   offer: string
-  /** Lo que ofrece: el producto del banco y sus opciones, como en `armarTienda`. */
+  /** Lo que ofrece: el producto del banco y sus opciones, como en `buildStore`. */
   variant?: { product: string; options: string[] }
   /** Su precio de hoy y lo más bajo que puede dejarlo, en céntimos. */
   priceCents?: number
@@ -130,6 +130,8 @@ interface CaseBrief {
 interface Case {
   id: string
   description: string
+  /** La tienda del caso: la de Lima (sin decir) o la de Arequipa (lienzo «Entregas con un mapa real»). */
+  store?: "arequipa"
   /** Lo que ya compró en esta conversación: hace cuántos días y cuánto se le cedió, en céntimos. */
   previousOrders?: { days: number; cededCents?: number }[]
   /** Lo que ya dijo de las promociones en esta conversación (un mensaje suyo y su fila). */
@@ -175,8 +177,20 @@ const args = Object.fromEntries(
 const DAY = 86_400_000
 const isoDay = (offset: number) => new Date(Date.now() + offset * DAY).toISOString().slice(0, 10)
 
-/** La tienda del banco: su catálogo, sus entregas y sus pagos (ver `nota` en el banco). */
-async function buildStore(owner: Db, storeId: string, secretsKey: Buffer) {
+/** Av. Ejército 710, Cayma: el punto de despacho de la tienda de Arequipa del banco. */
+const CAYMA: [number, number] = [-71.544, -16.385]
+
+/**
+ * La tienda del banco: su catálogo, sus entregas y sus pagos (ver `nota` en el banco). La de
+ * Arequipa tiene el mismo catálogo y los mismos pagos, y sus entregas desde Cayma: las cuatro zonas
+ * que propone gestorIA, el recojo con su horario y la agencia.
+ */
+async function buildStore(
+  owner: Db,
+  storeId: string,
+  secretsKey: Buffer,
+  city: "lima" | "arequipa" = "lima",
+) {
   await owner.execute(
     sql`insert into account_copy (user_id, name, email) values ('banco', 'Banco', 'banco@gestoria.test') on conflict do nothing`,
   )
@@ -219,38 +233,78 @@ async function buildStore(owner: Db, storeId: string, secretsKey: Buffer) {
     hint: "0000",
     connectedBy: "banco",
   })
-  await owner.insert(storeDeliveryMethod).values([
-    {
-      storeId,
-      name: "Reparto en Lima",
-      type: "DeliveryModeOwnFleet",
-      cost: "by_zone",
-      zones: [
-        plainZone("Surco y Miraflores", 1000, ["150140", "150122"]),
-        plainZone("Callao", 1500, ["070101"]),
-      ],
-      eta: "Al día siguiente",
-      acceptsPayOnDelivery: true,
-      maxDiscountCents: 1000,
-      freeFromCents: 15000,
-    },
-    {
-      storeId,
-      name: "Recojo en la tienda",
-      type: "OnSitePickup",
-      cost: "free",
-      details: "Jr. Gamarra 650, La Victoria",
-      acceptsPayOnDelivery: true,
-    },
-    {
-      storeId,
-      name: "Envío a provincia",
-      type: "ParcelService",
-      cost: "negotiated",
-      details: "Shalom u Olva",
-      eta: "De 2 a 4 días",
-    },
-  ])
+  if (city === "arequipa") {
+    await owner
+      .update(store)
+      .set({ shipFrom: "040103", shipFromLng: CAYMA[0], shipFromLat: CAYMA[1] })
+      .where(eq(store.id, storeId))
+    await owner.insert(storeDeliveryMethod).values([
+      {
+        storeId,
+        name: "Reparto en Arequipa",
+        type: "DeliveryModeOwnFleet",
+        cost: "by_zone",
+        zones: proposeZones(CAYMA, "PEN").zones.map(({ maxKm: _, ...zone }) => ({
+          ...zone,
+          priceCents: zone.priceCents ?? 0,
+        })),
+        acceptsPayOnDelivery: true,
+        freeFromCents: 15000,
+      },
+      {
+        storeId,
+        name: "Recojo en la tienda",
+        type: "OnSitePickup",
+        cost: "free",
+        details: "Av. Ejército 710, Cayma",
+        openingHours: [{ days: [1, 2, 3, 4, 5, 6], opens: 9 * 60, closes: 18 * 60 }],
+        readyIn: "1h",
+        acceptsPayOnDelivery: true,
+      },
+      {
+        storeId,
+        name: "Envío a provincia",
+        type: "ParcelService",
+        cost: "fixed",
+        priceCents: 500,
+        agencies: ["Olva Courier", "Marvisur"],
+        freight: "on_pickup",
+        eta: "De 3 a 5 días",
+      },
+    ])
+  } else
+    await owner.insert(storeDeliveryMethod).values([
+      {
+        storeId,
+        name: "Reparto en Lima",
+        type: "DeliveryModeOwnFleet",
+        cost: "by_zone",
+        zones: [
+          plainZone("Surco y Miraflores", 1000, ["150140", "150122"]),
+          plainZone("Callao", 1500, ["070101"]),
+        ],
+        eta: "Al día siguiente",
+        acceptsPayOnDelivery: true,
+        maxDiscountCents: 1000,
+        freeFromCents: 15000,
+      },
+      {
+        storeId,
+        name: "Recojo en la tienda",
+        type: "OnSitePickup",
+        cost: "free",
+        details: "Jr. Gamarra 650, La Victoria",
+        acceptsPayOnDelivery: true,
+      },
+      {
+        storeId,
+        name: "Envío a provincia",
+        type: "ParcelService",
+        cost: "negotiated",
+        details: "Shalom u Olva",
+        eta: "De 2 a 4 días",
+      },
+    ])
   const ids: Record<string, string> = {}
   const add = async (
     name: string,
@@ -1090,11 +1144,16 @@ async function main() {
     const storeId = randomUUID()
     const secretsKey = randomBytes(32)
     await buildStore(db.ownerDb, storeId, secretsKey)
+    // La de Arequipa, solo si algún caso la pide.
+    const arequipaId = randomUUID()
+    if (cases.some((c) => c.store === "arequipa"))
+      await buildStore(db.ownerDb, arequipaId, secretsKey, "arequipa")
+    const storeOf = (c: Case) => (c.store === "arequipa" ? arequipaId : storeId)
     const runs: Transcript[] = []
     let judgeCost = 0
     for (let rep = 1; rep <= reps; rep++)
       for (const item of cases) {
-        const t = await runCase(db.appDb, db.ownerDb, model, storeId, secretsKey, item, rep)
+        const t = await runCase(db.appDb, db.ownerDb, model, storeOf(item), secretsKey, item, rep)
         if (judgeModel) {
           const { judged, cost } = await judge(judgeModel, item, [{ label: "1", t }])
           judgeCost += cost

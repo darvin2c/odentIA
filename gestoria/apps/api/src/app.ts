@@ -108,12 +108,18 @@ import {
   updateCustomer,
 } from "./customers.js"
 import {
-  applyLimaTemplate,
+  confirmProposal,
+  confirmProposalInput,
+  deliveryProposal,
   deliveryRulesInput,
   deliverySetup,
+  proposalInput,
   setDeliveryRules,
-  templateInput,
+  setShipFrom,
+  shipFromInput,
 } from "./delivery.js"
+import { deliveryPreview, previewInput, tryAddress, tryInput } from "./delivery-preview.js"
+import { deliveryRulesSave, saveDeliveryRules } from "./delivery-rules.js"
 import { dayQuery, dispatchBoard, dispatchCount } from "./dispatch.js"
 import {
   createExchange,
@@ -123,6 +129,7 @@ import {
   refundInput,
 } from "./exchanges.js"
 import type { Storage } from "./files.js"
+import { peruDistricts, provinceFile } from "./geo/geo.js"
 import { storeHome } from "./home.js"
 import { attend, inbox, inboxAction } from "./inbox.js"
 import { replyWithFile } from "./inbox-files.js"
@@ -565,7 +572,8 @@ export function createApp(deps: AppDeps) {
     cors({
       origin: (origin) => (origin === webOrigin ? origin : ""),
       allowHeaders: ["Authorization", "Content-Type"],
-      allowMethods: ["GET", "POST", "PATCH", "DELETE"],
+      // PUT: guardar algo entero de una vez («Reglas» y el punto de despacho de Entregas).
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
       maxAge: 7200,
     }),
   )
@@ -1104,11 +1112,48 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, deliveryRulesInput)
     return c.json(await setDeliveryRules(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
-  app.post("/api/stores/:id/delivery/lima-template", async (c) => {
-    const input = await bodyOf(c, templateInput)
-    const method = await applyLimaTemplate(deps.appDb, c.get("person"), c.req.param("id"), input)
+  // Entregas con el mapa (lienzo «Entregas con un mapa real»): el punto de despacho y la
+  // propuesta de zonas por cercanía. Las rutas nuevas van en inglés.
+  app.put("/api/stores/:id/delivery/ship-from", async (c) => {
+    const input = await bodyOf(c, shipFromInput)
+    return c.json(await setShipFrom(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.post("/api/stores/:id/delivery/proposal", async (c) => {
+    const input = await bodyOf(c, proposalInput)
+    return c.json(await deliveryProposal(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // «Reglas»: el envío gratis, el pago al recibir por zona y el viaje fallido, en un guardado.
+  app.put("/api/stores/:id/delivery/rules", async (c) => {
+    const input = await bodyOf(c, deliveryRulesSave)
+    return c.json(await saveDeliveryRules(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // «Así lo dice Sofi» y «Así lo dirá Sofi»: con lo guardado o con el borrador de un cajón.
+  app.post("/api/stores/:id/delivery/preview", async (c) => {
+    const input = await bodyOf(c, previewInput)
+    return c.json(await deliveryPreview(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // «Probar una dirección»: el link de Google Maps (los cortos se abren aquí) o un punto.
+  app.post("/api/stores/:id/delivery/try", async (c) => {
+    const input = await bodyOf(c, tryInput)
+    return c.json(await tryAddress(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.post("/api/stores/:id/delivery/proposal/confirm", async (c) => {
+    const input = await bodyOf(c, confirmProposalInput)
+    const method = await confirmProposal(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json({ method })
   })
+  // Los distritos de una provincia y el fondo propio del mapa (OpenStreetMap, ODbL): iguales para
+  // todas las tiendas; la versión va en la dirección, así se guardan en la caché del navegador.
+  app.get("/api/geo/provinces/:code/:part{districts|background}", (c) => {
+    const { code, part } = c.req.param()
+    const body = provinceFile(code, part === "districts" ? "districts" : "background")
+    if (!body) return c.json(errorBody(c, "NOT_FOUND", "Esa provincia no tiene ese mapa"), 404)
+    return c.body(body, 200, {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "private, max-age=86400",
+    })
+  })
+  app.get("/api/geo/districts", (c) => c.json(peruDistricts()))
 
   // El catálogo (B3): productos, variantes, fotos, stock y la hoja.
   app.patch("/api/stores/:id/time-slots", async (c) => {
