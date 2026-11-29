@@ -105,7 +105,7 @@ export async function storeReport(
         count(*) filter (where exists (select 1 from sale_order o where o.conversation_id = c.id
           and o.state <> 'cancelled')) as bought
       from conversation c
-      where c.store_id = ${storeId} and c.channel <> 'prueba' and c.created_at >= ${since}`)
+      where c.store_id = ${storeId} and c.channel <> 'test' and c.created_at >= ${since}`)
     const [again] = await tx.execute<{ customers: string }>(sql`
       select count(*) as customers from (
         select o.conversation_id from sale_order o
@@ -155,7 +155,7 @@ export async function storeReport(
         coalesce(sum((m.detail->>'costo')::bigint) filter (where jsonb_typeof(m.detail->'costo') = 'number'), 0) as cost
       from conversation_message m join conversation c on c.id = m.conversation_id
       where m.store_id = ${storeId} and m.author = 'sofi' and m.follow_up is null
-        and c.channel <> 'prueba' and m.created_at >= ${since}`)
+        and c.channel <> 'test' and m.created_at >= ${since}`)
     const [bySofi] = await tx.execute<{
       orders: string
       cents: string

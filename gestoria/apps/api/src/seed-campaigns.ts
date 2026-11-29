@@ -191,7 +191,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
   const week: Sent[] = [
     {
       name: "Natalia Gómez",
-      action: "combina",
+      action: "pairs_with",
       sentAgo: 4,
       reason: "recibió su sandalia hace 3 días y combina con zapatilla urbana",
       offer: {
@@ -210,7 +210,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
     },
     {
       name: "Lorena Vargas",
-      action: "recuperar",
+      action: "win_back",
       sentAgo: 4.5,
       reason: "compró zapatillas hace 71 días y su ritmo es cada 40 · en riesgo",
       offer: {
@@ -232,7 +232,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
     },
     {
       name: "Teresa Huerta",
-      action: "carrito",
+      action: "cart",
       sentAgo: 2,
       reason: "dejó en su carrito zapatilla urbana · negra 39 hace 3 horas",
       offer: { text: "El mismo carrito, al precio guardado. Sin rebaja nueva." },
@@ -243,7 +243,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
     },
     {
       name: "Cecilia Ramos",
-      action: "despertar",
+      action: "wake_up",
       sentAgo: 4,
       reason: "no compra hace 120 días y compraba mocasines 39 · dormida",
       offer: {
@@ -260,7 +260,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
     },
     {
       name: "Daniela Cruz",
-      action: "nuevo",
+      action: "new",
       sentAgo: 3,
       reason: "compró sandalias 2 veces y llegó sandalia de plataforma en talla 36",
       offer: {
@@ -274,7 +274,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
     },
     {
       name: "Fiorella Quispe",
-      action: "nuevo",
+      action: "new",
       sentAgo: 3,
       reason: "compró sandalias 2 veces y llegó sandalia de plataforma en talla 36",
       offer: {
@@ -348,7 +348,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
         .values({
           storeId,
           conversationId,
-          author: "cliente",
+          author: "customer",
           text: "Sí, avísame cuando llegue algo en mi talla",
           actorUserId: "canal",
           createdAt: at,
@@ -359,7 +359,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
         customerId: root.id,
         conversationId,
         channel: "whatsapp",
-        state: "si",
+        state: "yes",
         messageId: said!.id,
         quote: "Sí, avísame cuando llegue algo en mi talla",
         actorUserId: SOFI_ACTOR,
@@ -374,7 +374,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
         conversationId,
         author: "sofi",
         text: s.text,
-        delivery: "sin_enviar",
+        delivery: "unsent",
         needsTemplate: true,
         followUp: s.action,
         followUpRef: briefId,
@@ -389,7 +389,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
       await tx.insert(conversationMessage).values({
         storeId,
         conversationId,
-        author: "cliente",
+        author: "customer",
         text: reply.text,
         actorUserId: "canal",
         createdAt: at,
@@ -403,7 +403,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
         .values({
           storeId,
           conversationId,
-          author: "cliente",
+          author: "customer",
           text: s.optOut.text,
           actorUserId: "canal",
           createdAt: at,
@@ -414,7 +414,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
         customerId: root.id,
         conversationId,
         channel: "whatsapp",
-        state: "baja",
+        state: "unsubscribed",
         messageId: said!.id,
         quote: s.optOut.text,
         actorUserId: SOFI_ACTOR,
@@ -438,18 +438,18 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
       customerId: root.id,
       conversationId,
       action: s.action,
-      ref: s.action === "carrito" ? (orders[0]?.id ?? briefId) : (s.offer.productId ?? briefId),
+      ref: s.action === "cart" ? (orders[0]?.id ?? briefId) : (s.offer.productId ?? briefId),
       weekOf,
       reason: s.reason,
       offer: s.offer,
       deadlineAt: deadline,
       dont: [...s.dont, ...ALWAYS_DONT],
-      state: s.optOut ? "cerrado" : "escrito",
+      state: s.optOut ? "closed" : "written",
       messageId: message!.id,
       template: CAMPAIGN_TEMPLATES[s.action],
       costMicros: RATE,
       // Lo diría el aviso del canal; hoy lo pone la semilla (ver arriba).
-      sendState: s.replies?.length ? "leido" : "entregado",
+      sendState: s.replies?.length ? "read" : "delivered",
       sentAt,
       createdAt: new Date(sentAt.getTime() - HOUR),
       updatedAt: sentAt,
@@ -458,7 +458,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
     const last = orders[0]
     if (s.bought && last) {
       await tx.update(saleOrder).set({ argosBriefId: briefId }).where(eq(saleOrder.id, last.id))
-      if (s.action === "carrito") {
+      if (s.action === "cart") {
         // El carrito: anotado 3 horas antes del mensaje y pagado una hora después.
         const paid = new Date(sentAt.getTime() + HOUR)
         await tx

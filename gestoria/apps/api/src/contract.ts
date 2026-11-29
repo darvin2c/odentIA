@@ -258,7 +258,7 @@ export async function countConversation(
   outcome: "atendida" | "pedido",
   now = new Date(),
 ): Promise<void> {
-  if (conversation.channel === "prueba") return
+  if (conversation.channel === "test") return
   const recent = await tx
     .select({ dedupe: contractOutbox.dedupe })
     .from(contractOutbox)

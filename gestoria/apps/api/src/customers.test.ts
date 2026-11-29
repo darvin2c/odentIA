@@ -259,7 +259,7 @@ describe("¿Es la misma clienta?", () => {
     expect(detail.country).toBe("PE")
     expect(detail.history).toMatchObject([
       {
-        action: "unida",
+        action: "merged",
         actorName: "Lucía Torres",
         self: false,
         with: { id: otherMariela },
@@ -288,7 +288,7 @@ describe("¿Es la misma clienta?", () => {
     const alone = await record(otherMariela)
     expect(alone).toMatchObject({ id: otherMariela, purchases: 1, members: [] })
     expect(alone.history[0]).toMatchObject({
-      action: "separada",
+      action: "split",
       self: true,
       with: { id: mariela },
     })
@@ -309,7 +309,7 @@ describe("¿Es la misma clienta?", () => {
     expect(distinct.status).toBe(204)
     expect((await call("lucia", "GET", `${base}/customers/similar`)).json.pairs).toEqual([])
     expect((await record(homonima)).history[0]).toMatchObject({
-      action: "distintas",
+      action: "distinct",
       with: { id: mariela },
     })
   })

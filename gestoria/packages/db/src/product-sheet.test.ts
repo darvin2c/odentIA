@@ -67,7 +67,7 @@ beforeAll(async () => {
     productId = p!.id
     const [c] = await tx
       .insert(conversation)
-      .values({ storeId: calzados, channel: "prueba", createdBy: rosa.userId })
+      .values({ storeId: calzados, channel: "test", createdBy: rosa.userId })
       .returning({ id: conversation.id })
     conversationId = c!.id
   })

@@ -215,7 +215,7 @@ async function customerWrites(conversationId: string) {
   await db.ownerDb.insert(conversationMessage).values({
     storeId,
     conversationId,
-    author: "cliente",
+    author: "customer",
     text: "Hola, ¿tienen zapatillas?",
     actorUserId: "u-rosa",
   })
@@ -323,11 +323,11 @@ describe("gestorIA avisa a la administración", () => {
     await db.ownerDb.insert(storeAgent).values({ storeId, enabled: true, updatedBy: "u-rosa" })
     const convId = await whatsappConversation()
     const now = new Date()
-    expect((await answer(sofiDeps(now), storeId, convId)).status).toBe("respondio")
+    expect((await answer(sofiDeps(now), storeId, convId)).status).toBe("replied")
     // El cliente escribe otra vez en la misma ventana: no se cuenta de nuevo.
     await customerWrites(convId)
     expect((await answer(sofiDeps(new Date(now.getTime() + 60_000)), storeId, convId)).status).toBe(
-      "respondio",
+      "replied",
     )
     let usage = await outbox("uso.contado")
     expect(usage).toHaveLength(1)
@@ -353,7 +353,7 @@ describe("gestorIA avisa a la administración", () => {
     // Pasadas 24 horas, es otra conversación que se cobra.
     const tomorrow = new Date(now.getTime() + CONVERSATION_WINDOW_MS + 1000)
     await customerWrites(convId)
-    expect((await answer(sofiDeps(tomorrow), storeId, convId)).status).toBe("respondio")
+    expect((await answer(sofiDeps(tomorrow), storeId, convId)).status).toBe("replied")
     usage = await outbox("uso.contado")
     expect(usage).toHaveLength(3)
     expect(usage[2]?.payload).toMatchObject({
@@ -432,7 +432,7 @@ describe("gestorIA pregunta y nunca se detiene por la administración", () => {
     expect(await refreshStates(db.ownerDb, contract)).toBe(1)
     expect(await outbox("cuenta.abierta")).toHaveLength(opened + 1)
     const convId = await whatsappConversation()
-    expect((await answer(sofiDeps(), storeId, convId)).status).toBe("respondio")
+    expect((await answer(sofiDeps(), storeId, convId)).status).toBe("replied")
   })
 
   it("Sofi se detiene en lo de verdad cuando la administración lo dice; la prueba sigue", async () => {
@@ -451,7 +451,7 @@ describe("gestorIA pregunta y nunca se detiene por la administración", () => {
     const convId = await whatsappConversation()
     const calls = modelCalls
     expect(await answer(sofiDeps(), storeId, convId)).toEqual({
-      status: "detenida",
+      status: "stopped",
       reason: "tope",
     })
     expect(modelCalls).toBe(calls)
@@ -464,7 +464,7 @@ describe("gestorIA pregunta y nunca se detiene por la administración", () => {
       `/api/stores/${storeId}/conversations/${test.json.id}/customer`,
       { text: "Hola" },
     )
-    expect(sent.json.result.status).toBe("respondio")
+    expect(sent.json.result.status).toBe("replied")
   })
 
   it("si la administración cae, sigue con lo último que supo y la pantalla lo dice", async () => {
@@ -474,7 +474,7 @@ describe("gestorIA pregunta y nunca se detiene por la administración", () => {
     expect(row?.lastError).toBe("La administración no respondió")
     expect(row?.state).toMatchObject({ found: true, agents: { capReached: true } })
     const convId = await whatsappConversation()
-    expect((await answer(sofiDeps(), storeId, convId)).status).toBe("detenida")
+    expect((await answer(sofiDeps(), storeId, convId)).status).toBe("stopped")
     const view = await call("rosa", "GET", `/api/stores/${storeId}/plan`)
     expect(view.status).toBe(200)
     expect(view.json).toMatchObject({
@@ -778,7 +778,7 @@ describe("Argos se detiene con Sofi", () => {
           .where(
             and(
               eq(conversationMessage.conversationId, conv!.id),
-              eq(conversationMessage.followUp, "volvio"),
+              eq(conversationMessage.followUp, "back_in_stock"),
             ),
           )
       ).length

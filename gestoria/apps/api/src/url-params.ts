@@ -19,19 +19,19 @@ export const URL_VALUES = {
   view: { hizo: "done", hara: "planned", campanas: "campaigns", reglas: "rules" },
   /** Desde dónde se abrió un apartado. */
   from: { inicio: "home" },
-  /** Los grupos que Argos le calcula a cada clienta. */
+  /** Los grupos que Argos le calcula a cada clienta (la API ya los guarda en inglés). */
   segment: {
     vip: "vip",
-    frecuente: "frequent",
-    nueva: "new",
-    riesgo: "at_risk",
-    dormida: "dormant",
-    perdida: "lost",
-    sin_compras: "no_purchases",
+    frequent: "frequent",
+    new: "new",
+    at_risk: "at_risk",
+    dormant: "dormant",
+    lost: "lost",
+    no_purchases: "no_purchases",
   },
-  promotions: { si: "yes", no: "no" },
+  promotions: { yes: "yes", no: "no" },
   /** El orden de Clientes; con «-», al revés. */
-  sort: { reciente: "recent", "-reciente": "-recent", gasto: "spent", "-gasto": "-spent" },
+  sort: { recent: "recent", "-recent": "-recent", spent: "spent", "-spent": "-spent" },
   /** El periodo de Reportes. */
   period: { hoy: "today", semana: "week", mes: "month" },
   /** A qué producto va una foto de «Cargar muchos» (o el id de uno). */
@@ -51,6 +51,23 @@ const RENAMED: Partial<Record<UrlKind, Record<string, string>>> = {
   mp: { prueba: "test", real: "live" },
 }
 
+/**
+ * Lo que la dirección llevaba en español, de lo que la API ya guarda en inglés: todavía se lee y
+ * pasa al valor de ahora (los enlaces que ya salieron).
+ */
+const LEGACY_VALUES: Partial<Record<UrlKind, Record<string, string>>> = {
+  segment: {
+    frecuente: "frequent",
+    nueva: "new",
+    riesgo: "at_risk",
+    dormida: "dormant",
+    perdida: "lost",
+    sin_compras: "no_purchases",
+  },
+  promotions: { si: "yes" },
+  sort: { reciente: "recent", "-reciente": "-recent", gasto: "spent", "-gasto": "-spent" },
+}
+
 /** El valor de la dirección para uno de la API («para_entregar» → «to_deliver»); otro, igual. */
 export function toUrl(kind: UrlKind, value: string): string {
   const values: Record<string, string> = URL_VALUES[kind]
@@ -62,6 +79,8 @@ export function toUrl(kind: UrlKind, value: string): string {
  * español, también vale: hay enlaces que ya salieron con él. Otro, igual (un id, una fecha).
  */
 export function fromUrl(kind: UrlKind, value: string): string {
+  const before = LEGACY_VALUES[kind]
+  if (before && Object.hasOwn(before, value)) return before[value] as string
   const values: Record<string, string> = URL_VALUES[kind]
   const renamed = RENAMED[kind]
   const current = (api: string): string =>

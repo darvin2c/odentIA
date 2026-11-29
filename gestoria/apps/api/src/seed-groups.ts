@@ -210,7 +210,7 @@ async function seedHistory(tx: Db, storeId: string) {
   const talk = async (
     name: string,
     days: number,
-    lines: ["cliente" | "sofi", string, object?][],
+    lines: ["customer" | "sofi", string, object?][],
   ) => {
     const start = Date.now() - days * 86_400_000
     const [row] = await tx
@@ -231,7 +231,7 @@ async function seedHistory(tx: Db, storeId: string) {
         conversationId: row!.id,
         author,
         text,
-        delivery: author === "cliente" ? null : "sin_enviar",
+        delivery: author === "customer" ? null : "unsent",
         detail: (detail ?? {}) as Record<string, unknown>,
         actorUserId: author === "sofi" ? SOFI_ACTOR : "canal",
         createdAt: new Date(start + i * 60_000),
@@ -378,7 +378,7 @@ async function seedHistory(tx: Db, storeId: string) {
   // Cecilia Ramos, dormida: compraba mocasines por el chat; hace dos días Sofi le cotizó otro y no
   // cerró (la cotización queda en la respuesta de Sofi, como la deja el chat).
   const cecilia = await talk("Cecilia Ramos", 180, [
-    ["cliente", "Hola, ¿tienen el mocasín azul en 39?"],
+    ["customer", "Hola, ¿tienen el mocasín azul en 39?"],
     ["sofi", "¡Hola! Soy Sofi, de Calzados Rosa. Sí, el Mocasín azul en 39 está disponible."],
   ])
   const mocasin39 = await variant("Mocasín azul", ["39"])
@@ -407,7 +407,7 @@ async function seedHistory(tx: Db, storeId: string) {
     {
       storeId,
       conversationId: cecilia,
-      author: "cliente",
+      author: "customer",
       text: "Hola de nuevo, ¿el mocasín azul en 40 cuánto me sale a Miraflores?",
       actorUserId: "canal",
       createdAt: new Date(twoDaysAgo),
@@ -417,7 +417,7 @@ async function seedHistory(tx: Db, storeId: string) {
       conversationId: cecilia,
       author: "sofi",
       text: "Te sale S/ 159 con el envío a Miraflores. ¿Te lo anoto?",
-      delivery: "sin_enviar",
+      delivery: "unsent",
       detail: { quotes: [quoteKey] },
       actorUserId: SOFI_ACTOR,
       createdAt: new Date(twoDaysAgo + 60_000),
@@ -425,7 +425,7 @@ async function seedHistory(tx: Db, storeId: string) {
     {
       storeId,
       conversationId: cecilia,
-      author: "cliente",
+      author: "customer",
       text: "Lo pienso y te aviso",
       actorUserId: "canal",
       createdAt: new Date(twoDaysAgo + 120_000),
@@ -448,9 +448,9 @@ async function seedHistory(tx: Db, storeId: string) {
 
   // Jimena Paredes, sin compras: dejó un botín sin pagar hace tres días y pidió el 43, agotado.
   const jimena = await talk("Jimena Paredes", 3, [
-    ["cliente", "Hola, ¿el botín de cuero marrón en 43?"],
+    ["customer", "Hola, ¿el botín de cuero marrón en 43?"],
     ["sofi", "¡Hola! El 43 está agotado; te aviso apenas vuelva. En 41 sí hay."],
-    ["cliente", "Ya, anótame el 41 entonces"],
+    ["customer", "Ya, anótame el 41 entonces"],
   ])
   const unpaid = await createOrderIn(
     tx,

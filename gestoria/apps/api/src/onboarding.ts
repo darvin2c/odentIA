@@ -180,8 +180,8 @@ export async function setupFactsIn(tx: Db, storeId: string, now: Date): Promise<
     .where(
       and(
         eq(conversation.storeId, storeId),
-        eq(conversation.channel, "prueba"),
-        eq(conversationMessage.author, "cliente"),
+        eq(conversation.channel, "test"),
+        eq(conversationMessage.author, "customer"),
       ),
     )
   const [members] = await tx

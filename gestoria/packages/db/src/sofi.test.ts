@@ -84,7 +84,7 @@ beforeAll(async () => {
     variantId = v!.id
     const [c] = await tx
       .insert(conversation)
-      .values({ storeId: calzados, channel: "prueba", createdBy: rosa.userId })
+      .values({ storeId: calzados, channel: "test", createdBy: rosa.userId })
       .returning({ id: conversation.id })
     conversationId = c!.id
   })
@@ -275,7 +275,7 @@ describe("Sofi en la base", () => {
           conversationId,
           author: "sofi",
           text: "Tu pago está confirmado",
-          delivery: "prueba",
+          delivery: "test",
           actorUserId: rosa.userId,
         }),
       ),
@@ -285,7 +285,7 @@ describe("Sofi en la base", () => {
         tx.insert(conversationMessage).values({
           storeId: calzados,
           conversationId,
-          author: "cliente",
+          author: "customer",
           text: "Ya pagué",
           actorUserId: "agente:sofi",
         }),
@@ -297,7 +297,7 @@ describe("Sofi en la base", () => {
         conversationId,
         author: "sofi",
         text: "Hola",
-        delivery: "prueba",
+        delivery: "test",
         actorUserId: "agente:sofi",
       }),
     )
@@ -426,7 +426,7 @@ describe("Lo que sabe y lo que aprendió (ADR 0234)", () => {
         tx.insert(agentGap).values({
           ...gap,
           createdBy: "agente:sofi",
-          outcome: "quitada",
+          outcome: "removed",
           closedBy: "agente:sofi",
           closedAt: new Date(),
         }),
@@ -441,7 +441,7 @@ describe("Lo que sabe y lo que aprendió (ADR 0234)", () => {
     const closedBySofi = await asSofi((tx) =>
       tx
         .update(agentGap)
-        .set({ outcome: "quitada", closedBy: "agente:sofi", closedAt: new Date() })
+        .set({ outcome: "removed", closedBy: "agente:sofi", closedAt: new Date() })
         .where(eq(agentGap.id, row!.id))
         .returning({ id: agentGap.id }),
     )
@@ -449,7 +449,7 @@ describe("Lo que sabe y lo que aprendió (ADR 0234)", () => {
     const closed = await inRosa((tx) =>
       tx
         .update(agentGap)
-        .set({ outcome: "quitada", closedBy: rosa.userId, closedAt: new Date() })
+        .set({ outcome: "removed", closedBy: rosa.userId, closedAt: new Date() })
         .where(eq(agentGap.id, row!.id))
         .returning({ id: agentGap.id }),
     )
@@ -458,7 +458,7 @@ describe("Lo que sabe y lo que aprendió (ADR 0234)", () => {
     const again = await inRosa((tx) =>
       tx
         .update(agentGap)
-        .set({ outcome: "respondida", closedBy: rosa.userId, closedAt: new Date() })
+        .set({ outcome: "answered", closedBy: rosa.userId, closedAt: new Date() })
         .where(eq(agentGap.id, row!.id))
         .returning({ id: agentGap.id }),
     )

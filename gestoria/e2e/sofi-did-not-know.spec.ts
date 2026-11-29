@@ -84,7 +84,7 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
   try {
     const carla = await customerWrites("Carla", "¿Destiñe al lavarla?", productId)
     const valeria = await customerWrites("Valeria", "¿Destiñe al lavarla?", productId)
-    expect([carla.status, valeria.status]).toEqual(["respondio", "respondio"])
+    expect([carla.status, valeria.status]).toEqual(["replied", "replied"])
     const said = await json("GET", `${STORE}/conversations/${carla.conversationId}`)
     const sofi = (said.conversation.messages as { author: string; text: string }[]).at(-1)!
     expect(sofi.text).toContain("No lo tengo confirmado. Le pregunto a la tienda y te escribo")

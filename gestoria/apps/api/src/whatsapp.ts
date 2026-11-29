@@ -126,7 +126,7 @@ export async function productPhotoByLink(
 }
 
 /**
- * Las fotos de productos que Sofi mandó con su respuesta (`mandar_foto`, `detail.medios`). Los
+ * Las fotos de productos que Sofi mandó con su respuesta (`send_photo`, `detail.medios`). Los
  * videos todavía no salen por WhatsApp.
  */
 function photosOf(detail: Record<string, unknown>): string[] {
@@ -276,10 +276,10 @@ export async function whatsappStatus(
       week: {
         received: received?.n ?? 0,
         lastReceivedAt: received?.last ? new Date(received.last).toISOString() : null,
-        sent: of("enviado"),
-        late: of("fuera_de_plazo"),
-        failed: of("rechazado"),
-        unsure: of("en_duda", "enviando"),
+        sent: of("sent"),
+        late: of("out_of_window"),
+        failed: of("rejected"),
+        unsure: of("in_doubt", "sending"),
       },
     }
   })
@@ -540,7 +540,7 @@ export async function receiveWhatsApp(
         .values({
           storeId,
           conversationId,
-          author: "cliente",
+          author: "customer",
           text: content.text,
           externalId: message.externalMessageId.slice(0, 200),
           actorUserId: WHATSAPP_ACTOR,
@@ -571,7 +571,7 @@ export async function receiveWhatsApp(
       await ownerDb
         .update(whatsappSend)
         .set({
-          state: "rechazado",
+          state: "rejected",
           error: (
             whatsappFailureWords(status.error) ??
             status.error ??
@@ -729,8 +729,8 @@ async function unsentIn(ownerDb: Db, only: { storeId: string; conversationId: st
       and(
         eq(conversation.channel, "whatsapp"),
         sql`${conversation.externalThreadId} is not null`,
-        inArray(conversationMessage.author, ["sofi", "persona"]),
-        eq(conversationMessage.delivery, "sin_enviar"),
+        inArray(conversationMessage.author, ["sofi", "person"]),
+        eq(conversationMessage.delivery, "unsent"),
         // Los seguimientos de Argos y lo que pide plantilla salen con las plantillas (pendiente).
         isNull(conversationMessage.followUp),
         eq(conversationMessage.needsTemplate, false),
@@ -766,12 +766,12 @@ export async function sendWhatsApp(
   for (const message of await unsentIn(ownerDb, only)) {
     const [claimed] = await ownerDb
       .insert(whatsappSend)
-      .values({ messageId: message.id, storeId: message.storeId, state: "enviando" })
+      .values({ messageId: message.id, storeId: message.storeId, state: "sending" })
       .onConflictDoNothing()
       .returning({ id: whatsappSend.messageId })
     if (!claimed) continue
     const finish = (
-      state: "enviado" | "rechazado" | "en_duda" | "fuera_de_plazo",
+      state: "sent" | "rejected" | "in_doubt" | "out_of_window",
       extra: { externalId?: string; error?: string } = {},
     ) =>
       ownerDb
@@ -785,7 +785,7 @@ export async function sendWhatsApp(
         .where(eq(whatsappSend.messageId, message.id))
     const last = message.lastCustomerAt
     if (!last || now.getTime() - last.getTime() > SERVICE_WINDOW_MS) {
-      await finish("fuera_de_plazo")
+      await finish("out_of_window")
       run.late++
       continue
     }
@@ -794,7 +794,7 @@ export async function sendWhatsApp(
     const line = lines.get(message.storeId)
     if (!line || !message.thread) {
       // Se desconectó entre la lectura y el envío: no salió.
-      await finish("rechazado", { error: "El WhatsApp de la tienda se desconectó" })
+      await finish("rejected", { error: "El WhatsApp de la tienda se desconectó" })
       run.failed++
       continue
     }
@@ -804,9 +804,9 @@ export async function sendWhatsApp(
         { to: message.thread, kind: { type: "text", text: message.text } },
         { fetch: deps.fetch },
       )
-      await finish("enviado", { externalId: externalId.slice(0, 200) })
+      await finish("sent", { externalId: externalId.slice(0, 200) })
       run.sent++
-      // La foto del producto que mandó Sofi (`mandar_foto`), después del texto. Si no sale, el
+      // La foto del producto que mandó Sofi (`send_photo`), después del texto. Si no sale, el
       // texto ya salió: no se reintenta ni se marca el mensaje.
       for (const photo of photosOf(message.detail).slice(0, 3)) {
         const url = await photoUrlFor(ownerDb, deps, deps.secretsKey, photo, now)
@@ -832,10 +832,10 @@ export async function sendWhatsApp(
       }
     } catch (error) {
       if (error instanceof ProviderRejectedError) {
-        await finish("rechazado", { error: error.message })
+        await finish("rejected", { error: error.message })
         run.failed++
       } else {
-        await finish("en_duda", {
+        await finish("in_doubt", {
           error: error instanceof Error ? error.message : "Sin respuesta de Meta",
         })
         run.unsure++

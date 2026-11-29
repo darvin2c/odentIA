@@ -54,23 +54,16 @@ export interface CustomerSummary {
 }
 
 /** Los grupos que Argos calcula, del más valioso al que todavía no compra. */
-export type Segment =
-  | "vip"
-  | "frecuente"
-  | "nueva"
-  | "riesgo"
-  | "dormida"
-  | "perdida"
-  | "sin_compras"
+export type Segment = "vip" | "frequent" | "new" | "at_risk" | "dormant" | "lost" | "no_purchases"
 
 export const SEGMENT_IDS: Segment[] = [
   "vip",
-  "frecuente",
-  "nueva",
-  "riesgo",
-  "dormida",
-  "perdida",
-  "sin_compras",
+  "frequent",
+  "new",
+  "at_risk",
+  "dormant",
+  "lost",
+  "no_purchases",
 ]
 
 /**
@@ -83,15 +76,15 @@ export const SEGMENTS: Record<Segment, { label: string; className: string }> = {
     label: "VIP",
     className: "bg-[#f1e8ff] text-[#6d28d9] dark:bg-[#2e2148] dark:text-[#c4b5fd]",
   },
-  frecuente: { label: "Frecuente", className: "bg-success-soft text-success" },
-  nueva: {
+  frequent: { label: "Frecuente", className: "bg-success-soft text-success" },
+  new: {
     label: "Nueva",
     className: "bg-[#e3ecff] text-[#1d4ed8] dark:bg-[#1c2a4a] dark:text-[#93b4ff]",
   },
-  riesgo: { label: "En riesgo", className: "bg-warning-soft text-warning" },
-  dormida: { label: "Dormida", className: "bg-secondary text-secondary-foreground" },
-  perdida: { label: "Perdida", className: "bg-danger-soft text-destructive" },
-  sin_compras: { label: "Sin compras", className: "border-border text-muted-foreground" },
+  at_risk: { label: "En riesgo", className: "bg-warning-soft text-warning" },
+  dormant: { label: "Dormida", className: "bg-secondary text-secondary-foreground" },
+  lost: { label: "Perdida", className: "bg-danger-soft text-destructive" },
+  no_purchases: { label: "Sin compras", className: "border-border text-muted-foreground" },
 }
 
 export function isSegment(value: unknown): value is Segment {
@@ -124,16 +117,16 @@ export interface CustomerList {
  * lee Argos. En la dirección y al servidor van en inglés (`CustomerSearch`, `listQuery`).
  */
 export interface CustomerFilters {
-  grupo?: Segment
-  medida?: string
-  categoria?: string
-  distrito?: string
-  promociones?: "si" | "no"
+  segment?: Segment
+  measure?: string
+  category?: string
+  district?: string
+  promotions?: "yes" | "no"
   /** Con «-», al revés, como la flecha del menú: «gasto» de menos a más, «-gasto» de más a menos. */
-  orden?: CustomerOrder
+  sort?: CustomerOrder
 }
 
-export type CustomerOrder = "reciente" | "-reciente" | "gasto" | "-gasto"
+export type CustomerOrder = "recent" | "-recent" | "spent" | "-spent"
 
 /**
  * La dirección de Clientes («?segment=at_risk&measure=38&sort=-spent»): lo que se busca, los
@@ -149,17 +142,17 @@ export interface CustomerSearch {
   sort?: string
 }
 
-/** Cada clave del grupo guardado y la de la dirección, con qué tabla se traduce su valor. */
+/** Cada clave del grupo guardado (la misma de la dirección), con qué tabla se lee su valor. */
 const QUERY_KEYS = {
-  grupo: ["segment", "segment"],
-  medida: ["measure", null],
-  categoria: ["category", null],
-  distrito: ["district", null],
-  promociones: ["promotions", "promotions"],
-  orden: ["sort", "sort"],
+  segment: ["segment", "segment"],
+  measure: ["measure", null],
+  category: ["category", null],
+  district: ["district", null],
+  promotions: ["promotions", "promotions"],
+  sort: ["sort", "sort"],
 } as const satisfies Record<keyof CustomerFilters, readonly [string, UrlKind | null]>
 
-const ORDERS = ["reciente", "gasto"]
+const ORDERS = ["recent", "spent"]
 const isOrder = (value: string | undefined): value is CustomerOrder =>
   Boolean(value && ORDERS.includes(value.replace(/^-/, "")))
 
@@ -183,7 +176,7 @@ export function customerSearch(search: Record<string, unknown>): CustomerSearch 
   const district = text(search.district)
   if (district) out.district = district
   const promotions = readUrl("promotions", search.promotions)
-  if (promotions === "si" || promotions === "no") out.promotions = toUrl("promotions", promotions)
+  if (promotions === "yes" || promotions === "no") out.promotions = toUrl("promotions", promotions)
   const sort = readUrl("sort", text(search.sort))
   if (isOrder(sort)) out.sort = toUrl("sort", sort)
   return out
@@ -193,15 +186,15 @@ export function customerSearch(search: Record<string, unknown>): CustomerSearch 
 export function filtersOf(search: CustomerSearch): CustomerFilters {
   // Con su dirección: lo que muestra la flecha es lo que ordena el servidor.
   const sort = readUrl("sort", search.sort)
-  const orden = isOrder(sort) ? sort : undefined
+  const order = isOrder(sort) ? sort : undefined
   return Object.fromEntries(
     Object.entries({
-      grupo: readUrl("segment", search.segment),
-      medida: search.measure,
-      categoria: search.category,
-      distrito: search.district,
-      promociones: readUrl("promotions", search.promotions),
-      orden,
+      segment: readUrl("segment", search.segment),
+      measure: search.measure,
+      category: search.category,
+      district: search.district,
+      promotions: readUrl("promotions", search.promotions),
+      sort: order,
     }).filter(([, value]) => value),
   ) as CustomerFilters
 }
@@ -209,7 +202,11 @@ export function filtersOf(search: CustomerSearch): CustomerFilters {
 /** Hay algo elegido que se puede guardar como grupo (el orden solo no es un grupo). */
 export function hasFilters(filters: CustomerFilters): boolean {
   return Boolean(
-    filters.grupo || filters.medida || filters.categoria || filters.distrito || filters.promociones,
+    filters.segment ||
+      filters.measure ||
+      filters.category ||
+      filters.district ||
+      filters.promotions,
   )
 }
 
@@ -231,32 +228,30 @@ export function searchOfGroup(
 ): Record<string, string | undefined> {
   return {
     q: filters.q,
-    segment: filters.grupo && toUrl("segment", filters.grupo),
-    measure: filters.medida,
-    category: filters.categoria,
-    district: filters.distrito,
-    promotions: filters.promociones && toUrl("promotions", filters.promociones),
-    sort: filters.orden && toUrl("sort", filters.orden),
+    segment: filters.segment && toUrl("segment", filters.segment),
+    measure: filters.measure,
+    category: filters.category,
+    district: filters.district,
+    promotions: filters.promotions && toUrl("promotions", filters.promotions),
+    sort: filters.sort && toUrl("sort", filters.sort),
   }
 }
 
 /** Lo elegido es exactamente lo de ese grupo. */
 export function sameFilters(a: CustomerFilters, b: CustomerFilters): boolean {
-  const keys = ["grupo", "medida", "categoria", "distrito", "promociones"] as const
-  return (
-    keys.every((key) => (a[key] ?? "") === (b[key] ?? "")) && (a.orden ?? "") === (b.orden ?? "")
-  )
+  const keys = ["segment", "measure", "category", "district", "promotions"] as const
+  return keys.every((key) => (a[key] ?? "") === (b[key] ?? "")) && (a.sort ?? "") === (b.sort ?? "")
 }
 
 /** El nombre que se propone al guardar: lo elegido, en palabras. */
 export function groupNameOf(filters: CustomerFilters): string {
   return (
     [
-      filters.grupo ? SEGMENTS[filters.grupo].label : null,
-      filters.categoria,
-      filters.medida,
-      filters.distrito,
-      filters.promociones === "si" ? "aceptan promociones" : null,
+      filters.segment ? SEGMENTS[filters.segment].label : null,
+      filters.category,
+      filters.measure,
+      filters.district,
+      filters.promotions === "yes" ? "aceptan promociones" : null,
     ]
       .filter(Boolean)
       .join(" · ") || "Mi grupo"
@@ -312,7 +307,7 @@ export interface SimilarPair {
 
 export interface CustomerHistoryItem {
   id: string
-  action: "unida" | "separada" | "distintas"
+  action: "merged" | "split" | "distinct"
   createdAt: string
   actorName: string | null
   /** La decisión habla de esta ficha frente a `with` (si no, de `with` frente a esta). */
@@ -361,7 +356,7 @@ export interface CustomerDetail {
     createdAt: string
     text: string
     /** Si se vendió con rebaja o en liquidación, cuando el servidor lo dice. */
-    priceNote?: "rebaja" | "liquidacion" | null
+    priceNote?: "discount" | "clearance" | null
   }[]
   addresses: { address: string; deliveryName: string; zone: string | null }[]
   /** Las fichas que se le unieron, con su «Lo que sabemos» (unir no lo mueve ni lo borra). */
@@ -401,7 +396,7 @@ export interface CustomerComputed {
   categories: [string, number][]
   colors: [string, number][]
   measures: [string, number][]
-  priceSensitivity: "rebaja" | "liquidacion" | null
+  priceSensitivity: "discount" | "clearance" | null
   sensitivityWhy: string | null
   wanted: {
     kind: "agotado" | "cotizo" | "carrito"
@@ -415,9 +410,9 @@ export interface CustomerComputed {
 export function priceText(
   computed: Pick<CustomerComputed, "priceSensitivity" | "sensitivityWhy">,
 ): { value: string; why: string } {
-  if (computed.priceSensitivity === "rebaja")
+  if (computed.priceSensitivity === "discount")
     return { value: "Pide rebaja", why: computed.sensitivityWhy ?? "" }
-  if (computed.priceSensitivity === "liquidacion")
+  if (computed.priceSensitivity === "clearance")
     return { value: "Compra en liquidación", why: computed.sensitivityWhy ?? "" }
   return {
     value: "Paga el precio normal",
@@ -524,11 +519,11 @@ export function historyText(item: CustomerHistoryItem): string {
   const who = item.actorName ?? "Alguien del equipo"
   const other = `«${item.with.name}»`
   switch (item.action) {
-    case "unida":
+    case "merged":
       return item.self
         ? `${who} dijo que esta ficha es la misma clienta que ${other}.`
         : `${who} dijo que ${other} es la misma clienta: su ficha quedó dentro de esta.`
-    case "separada":
+    case "split":
       return item.self
         ? `${who} separó esta ficha de ${other}.`
         : `${who} separó ${other}: volvió a ser otra ficha.`

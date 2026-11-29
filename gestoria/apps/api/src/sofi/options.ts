@@ -16,7 +16,7 @@ import { addDays, dayIn, startOfDay, weekdayOf } from "../time.js"
  * cómo habla, qué puede ofrecer, cuándo pasa el chat a una persona y el horario del equipo. Cada
  * opción tiene su frase fija, escrita aquí: la tienda elige, nunca le escribe instrucciones. Lo que
  * el modelo recibe de cada opción es esa frase; lo que puede ofrecer lo frena además cotizar
- * (`offerNotAllowed`), y el monto que pasa a una persona, armar_pedido.
+ * (`offerNotAllowed`), y el monto que pasa a una persona, build_order.
  */
 
 export interface AgentChoices {
@@ -35,9 +35,9 @@ export interface AgentChoices {
 
 /** Lo de una tienda que todavía no eligió nada: lo del tablero 8. */
 export const DEFAULT_CHOICES: AgentChoices = {
-  tone: "cercana",
-  address: "tu",
-  emojis: "pocos",
+  tone: "friendly",
+  address: "informal",
+  emojis: "few",
   offerShipping: true,
   offerDiscount: true,
   offerGift: true,
@@ -100,20 +100,20 @@ export const choicesInput = z.object({
  * que abre con «¡Sí!», decir que sí antes de lo que sea.
  */
 const TONE_WORDS: Record<AgentTone, string> = {
-  cercana:
+  friendly:
     "Cercana: cálida y con entusiasmo, como una amiga que sabe de lo que vende. Por ejemplo: «Es el que más sale, Ana, ¡te va a encantar!»",
   formal:
     "Amable y formal: respetuosa y ordenada, sin confianzas ni bromas. Por ejemplo: «Le comento, Ana, que es nuestro modelo más vendido.»",
-  directa:
+  direct:
     "Directa: lo justo, el dato primero y una pregunta para avanzar. Por ejemplo: «Lo tengo en tu talla. ¿Te lo envío?»",
 }
 const ADDRESS_WORDS: Record<AgentAddress, string> = {
-  tu: "Tratas a la clienta de tú.",
-  usted: "Tratas a la clienta de usted, siempre, aunque ella te tutee.",
+  informal: "Tratas a la clienta de tú.",
+  formal: "Tratas a la clienta de usted, siempre, aunque ella te tutee.",
 }
 const EMOJI_WORDS: Record<AgentEmojis, string> = {
-  ninguno: "No usas emojis.",
-  pocos: "Puedes usar un emoji de vez en cuando, nunca más de uno por mensaje.",
+  none: "No usas emojis.",
+  few: "Puedes usar un emoji de vez en cuando, nunca más de uno por mensaje.",
 }
 
 /** Las frases fijas de cómo habla, para lo que lee Sofi. */
@@ -125,12 +125,12 @@ export const styleFacts = (c: Pick<AgentChoices, "tone" | "address" | "emojis">)
 
 /** Cómo habla, en palabras de la tienda: lo que dice «Por qué» en la prueba. */
 const TONE_NAMES: Record<AgentTone, string> = {
-  cercana: "cercana",
+  friendly: "cercana",
   formal: "amable y formal",
-  directa: "directa",
+  direct: "directa",
 }
 export const styleWords = (c: Pick<AgentChoices, "tone" | "address" | "emojis">) =>
-  `${TONE_NAMES[c.tone]}, de ${c.address === "tu" ? "tú" : "usted"}, ${c.emojis === "ninguno" ? "sin emojis" : "con pocos emojis"}`
+  `${TONE_NAMES[c.tone]}, de ${c.address === "informal" ? "tú" : "usted"}, ${c.emojis === "none" ? "sin emojis" : "con pocos emojis"}`
 
 /* ---------------------------------------------------------------- qué ofrece */
 
