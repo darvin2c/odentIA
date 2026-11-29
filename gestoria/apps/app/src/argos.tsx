@@ -224,7 +224,7 @@ function ArgosSkeleton() {
   return (
     <SkeletonRegion message="Cargando lo de Argos…" className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {[0, 1, 2, 3].map((i) => (
+        {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-[7.5rem] rounded-xl" />
         ))}
       </div>
