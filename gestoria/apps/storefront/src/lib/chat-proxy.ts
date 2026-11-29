@@ -5,7 +5,7 @@
  */
 import type { APIContext } from "astro"
 import { CART_COOKIE, type CartKey, cartKeyOf, save } from "./cart-proxy"
-import { API_ORIGIN } from "./origin"
+import { API_ORIGIN, withVisitor } from "./origin"
 import { CHAT_COOKIE, CHAT_COOKIE_OPTIONS, CHAT_SECRET } from "./private-chat"
 import { storeOf } from "./store"
 
@@ -65,6 +65,7 @@ export async function readWebChat(
   local: boolean,
   send: typeof fetch = fetch,
 ): Promise<Response> {
+  send = withVisitor(send, context.request)
   const link = storeOf(context.url.hostname, local)
   if (!link) return noStore()
   const empty = () => reply(200, { status: "ready", whatsapp: false, messages: [] })
@@ -94,6 +95,7 @@ export async function writeWebChat(
   local: boolean,
   send: typeof fetch = fetch,
 ): Promise<Response> {
+  send = withVisitor(send, context.request)
   const link = storeOf(context.url.hostname, local)
   if (!link) return noStore()
   const body = await bodyOf(context)
@@ -124,6 +126,7 @@ export async function writePrivateChat(
   local: boolean,
   send: typeof fetch = fetch,
 ): Promise<Response> {
+  send = withVisitor(send, context.request)
   const link = storeOf(context.url.hostname, local)
   if (!link) return noStore()
   const body = await bodyOf(context)
@@ -154,6 +157,7 @@ export async function readPrivateChat(
   local: boolean,
   send: typeof fetch = fetch,
 ): Promise<Response> {
+  send = withVisitor(send, context.request)
   const link = storeOf(context.url.hostname, local)
   if (!link) return noStore()
   const none = () => reply(200, { private: false })

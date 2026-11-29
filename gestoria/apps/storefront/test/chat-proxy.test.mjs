@@ -7,7 +7,7 @@ registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "./origin")
       return {
-        url: 'data:text/javascript,export const API_ORIGIN = "https://api.test"',
+        url: 'data:text/javascript,export const API_ORIGIN = "https://api.test"; export const withVisitor = (send) => send',
         shortCircuit: true,
       }
     return next(/^\.\/[a-z-]+$/.test(specifier) ? `${specifier}.ts` : specifier, context)

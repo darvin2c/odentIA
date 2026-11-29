@@ -6,13 +6,13 @@ import Unavailable from "../components/Unavailable.astro"
 import Base from "../layouts/Base.astro"
 import { load, movedTo } from "../lib/api"
 import { type Catalog, filtersOf } from "../lib/catalog"
-import { API_ORIGIN } from "../lib/origin"
+import { API_ORIGIN, withVisitor } from "../lib/origin"
 import { catalogDescription, catalogJsonLd } from "../lib/seo"
 import { storeOf } from "../lib/store"
 
 const link = storeOf(Astro.url.hostname, import.meta.env.DEV)
 const result = link
-  ? await load<Catalog>(API_ORIGIN, `/storefront/${link}`)
+  ? await load<Catalog>(API_ORIGIN, `/storefront/${link}`, withVisitor(fetch, Astro.request))
   : ({ status: "missing" } as const)
 const catalog = result.status === "ok" ? result.data : null
 const moved = catalog && link ? movedTo(Astro.url, link, catalog.store.link) : null

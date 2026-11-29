@@ -33,6 +33,8 @@ import { StoreError } from "./stores.js"
 
 /** Cuántos mensajes escribe una conversación desde la web en 24 horas. */
 export const WEB_DAILY_LIMIT = 60
+/** Cuántos mensajes recibe una tienda desde la web en 24 horas: cada uno le cuesta a Sofi. */
+export const WEB_STORE_DAILY_LIMIT = 1_500
 const FOLLOW_MS = 24 * 3_600_000
 /** 18 bytes en base64url, como va escrito en el mensaje de WhatsApp. */
 const FOLLOW_CODE = /\bVT-([A-Za-z0-9_-]{24})(?![A-Za-z0-9_-])/
@@ -176,6 +178,23 @@ async function saveMessageIn(tx: Db, thread: Thread, input: WebMessage, allow: (
       429,
       "CHAT_LIMIT",
       "Llegaste al límite de mensajes de hoy en la web: sigue por WhatsApp.",
+    )
+  // Abrir carritos nuevos no esquiva el tope: la tienda entera tiene el suyo.
+  const [store] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(conversationMessage)
+    .where(
+      and(
+        eq(conversationMessage.storeId, storeId),
+        eq(conversationMessage.actorUserId, WEB_CHANNEL_ACTOR),
+        sql`${conversationMessage.createdAt} > now() - interval '24 hours'`,
+      ),
+    )
+  if (store!.n >= WEB_STORE_DAILY_LIMIT)
+    throw new StoreError(
+      429,
+      "CHAT_LIMIT",
+      "Ahora la tienda no puede responder más mensajes por la web: sigue por WhatsApp.",
     )
   allow()
   const [saved] = await tx

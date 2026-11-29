@@ -5,7 +5,7 @@
  * No se guarda en cachés, no se indexa y no usa nada de las páginas públicas.
  */
 import ChatComposer from "../../components/ChatComposer.astro"
-import { API_ORIGIN } from "../../lib/origin"
+import { API_ORIGIN, withVisitor } from "../../lib/origin"
 import { CHAT_COOKIE, CHAT_COOKIE_OPTIONS, CHAT_SECRET } from "../../lib/private-chat"
 import { storeOf } from "../../lib/store"
 
@@ -39,7 +39,7 @@ let message =
 if (!link) Astro.response.status = 404
 else if (session && CHAT_SECRET.test(session)) {
   try {
-    const response = await fetch(new URL(`/public/stores/${link}/chat/history`, API_ORIGIN), {
+    const response = await withVisitor(fetch, Astro.request)(new URL(`/public/stores/${link}/chat/history`, API_ORIGIN), {
       headers: { Authorization: `Bearer ${session}` },
       redirect: "manual",
     })

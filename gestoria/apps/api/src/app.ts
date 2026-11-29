@@ -514,6 +514,11 @@ export interface AppDeps {
   photosCapPerDay?: number
   /** Los topes de la vitrina pública por minuto (por IP y por tienda); las pruebas los bajan. */
   showcaseLimits?: { perIp: number; perStore: number }
+  /**
+   * La clave que comparte con la web de las tiendas (`GESTORIA_STOREFRONT_KEY`): con ella, el tope
+   * por IP es el de la clienta y no el de Cloudflare. Vacía: cuenta la IP que llega.
+   */
+  storefrontKey?: string | null
 }
 
 type Env = { Variables: { person: Person } }
@@ -887,7 +892,7 @@ export function createApp(deps: AppDeps) {
   // cuenta igual por cualquiera de las dos.
   const showcaseTooMany = (c: Context) => {
     if (
-      showcaseByIp.hit(clientIp(c.req.raw.headers)) &&
+      showcaseByIp.hit(clientIp(c.req.raw.headers, deps.storefrontKey)) &&
       showcaseByStore.hit(c.req.param("link") ?? "")
     )
       return null
@@ -899,6 +904,7 @@ export function createApp(deps: AppDeps) {
   }
   // El carrito de la vitrina (`storefront-cart.ts`): sin cuenta, con su clave.
   registerStorefrontCartRoutes(app, { ownerDb: deps.ownerDb, appDb: deps.appDb,
+    storefrontKey: deps.storefrontKey,
     orderUrl: (tx, storeId, orderId) => link.secretsKey ? storefrontOrderUrl(tx, storeId, orderId, link.secretsKey) : Promise.resolve(null),
   })
   app.use("/public/stores/:link/orders/*", async (c, next) => {

@@ -4,7 +4,7 @@
  * (`apps/api/src/storefront-cart-routes.ts`). La página recibe el carrito, nunca la clave.
  */
 import type { APIContext } from "astro"
-import { API_ORIGIN } from "./origin"
+import { API_ORIGIN, withVisitor } from "./origin"
 import { storeOf } from "./store"
 
 /** `__Host-`: solo el dominio de su tienda, por HTTPS y en «/». */
@@ -69,6 +69,7 @@ export async function readCart(
   local: boolean,
   send: typeof fetch = fetch,
 ): Promise<Response> {
+  send = withVisitor(send, context.request)
   const link = storeOf(context.url.hostname, local)
   if (!link) return failed(404, "NOT_FOUND", "No encontramos esa tienda.")
   const held = cartKeyOf(context.cookies.get(CART_COOKIE)?.value)
@@ -110,6 +111,7 @@ export async function writeCart(
   local: boolean,
   send: typeof fetch = fetch,
 ): Promise<Response> {
+  send = withVisitor(send, context.request)
   const link = storeOf(context.url.hostname, local)
   if (!link) return failed(404, "NOT_FOUND", "No encontramos esa tienda.")
   if (context.request.headers.get("origin") !== context.url.origin)

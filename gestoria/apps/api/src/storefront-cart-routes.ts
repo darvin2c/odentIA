@@ -18,6 +18,8 @@ import {
 import { StoreError } from "./stores.js"
 
 const MINUTE = 60_000
+const LINK = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * Las rutas del carrito de la vitrina. Las llama el servidor de la vitrina (sin CORS ni cookies);
@@ -61,7 +63,10 @@ export function registerStorefrontCartRoutes<E extends Env>(
     c.header("referrer-policy", "no-referrer")
     c.header("x-content-type-options", "nosniff")
     c.header("x-robots-tag", "noindex, nofollow")
-    hold(byIp.hit(clientIp(c.req.raw.headers)), byStore.hit(c.req.param("link") ?? ""))
+    hold(
+      byIp.hit(clientIp(c.req.raw.headers, deps.storefrontKey)),
+      byStore.hit(c.req.param("link") ?? ""),
+    )
     await next()
   })
   app.post(base, async (c) => {
@@ -80,6 +85,9 @@ export function registerStorefrontCartRoutes<E extends Env>(
   app.post(`${base}/:cartId/orders`, async (c) => {
     const input = await bodyOf(c, cartOrderInput)
     const [link, cartId, key] = of(c)
+    // Solo cuenta lo que tiene forma de carrito: inventar claves no llena ni vacía los topes.
+    if (!LINK.test(link) || !UUID.test(cartId))
+      throw new StoreError(404, "NOT_FOUND", "No encontramos ese carrito.")
     hold(ordersByCart.hit(cartId), ordersByStore.hit(link))
     const result = await orderCart(deps, link, cartId, key, input)
     return c.json(result, result.created ? 201 : 200)

@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro"
-import { API_ORIGIN } from "../../lib/origin"
+import { API_ORIGIN, withVisitor } from "../../lib/origin"
 import { CHAT_COOKIE, CHAT_COOKIE_OPTIONS, CHAT_SECRET } from "../../lib/private-chat"
 import { storeOf } from "../../lib/store"
 
@@ -21,7 +21,7 @@ export const POST: APIRoute = async ({ request, url, cookies }) => {
   try {
     const token = (await request.formData()).get("token")
     if (typeof token !== "string" || !CHAT_SECRET.test(token)) return back("spent")
-    const response = await fetch(new URL(`/public/stores/${link}/chat/sessions`, API_ORIGIN), {
+    const response = await withVisitor(fetch, request)(new URL(`/public/stores/${link}/chat/sessions`, API_ORIGIN), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token }),
