@@ -6,6 +6,7 @@ import {
   whatsappSend,
 } from "@gestoria/db"
 import {
+  ConnectionRejectedError,
   inspectOwnAppToken,
   instagramAdapter,
   messengerAdapter,
@@ -15,8 +16,10 @@ import {
 import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { pilotFor } from "./pilot-meta.js"
+import { outboundContext, withDeliveryLock } from "./channel-outbox.js"
 import { recordBusinessReply } from "./conversation-history.js"
+import { saveChannelMedia } from "./message-attachments.js"
+import { pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
@@ -33,18 +36,41 @@ const pageShape = z.object({
 const stored = z.object({ pageId: z.string(), pageAccessToken: z.string() })
 const context = (storeId: string, channel: Channel) => `${storeId}:meta:${channel}:page`
 
-export function socialStatus(db: Db, person: Person, storeId: string) {
-  return inStore(db, person, storeId, "settings", (tx) =>
-    tx
-      .select({
-        channel: socialConnection.channel,
-        name: socialConnection.displayName,
-      })
-      .from(socialConnection)
-      .where(eq(socialConnection.storeId, storeId)),
+export async function socialStatus(db: Db, person: Person, storeId: string, deps: WhatsAppDeps) {
+  const lines = await inStore(db, person, storeId, "settings", (tx) =>
+    tx.select().from(socialConnection).where(eq(socialConnection.storeId, storeId)),
+  )
+  return Promise.all(
+    lines.map(async (line) => {
+      const channel = line.channel
+      let verified = false
+      if (deps.secretsKey)
+        try {
+          const account = await adapters[channel].validateConnection(
+            config(line, deps.secretsKey, channel),
+            deps,
+          )
+          verified = account.externalId === line.accountId
+        } catch (error) {
+          if (!(error instanceof ConnectionRejectedError))
+            throw new StoreError(
+              503,
+              "META_UNAVAILABLE",
+              "No se pudo comprobar la conexión con Meta",
+            )
+        }
+      return { channel, name: line.displayName, verified }
+    }),
   )
 }
 
+export async function disconnectSocial(db: Db, person: Person, storeId: string, channel: Channel) {
+  await inStore(db, person, storeId, "settings", (tx) =>
+    tx
+      .delete(socialConnection)
+      .where(and(eq(socialConnection.storeId, storeId), eq(socialConnection.channel, channel))),
+  )
+}
 export async function connectSocial(
   db: Db,
   owner: Db,
@@ -134,7 +160,7 @@ export async function receiveSocial(
   rawBody: string,
   headers: Record<string, string>,
 ) {
-  const pending: { storeId: string; conversationId: string }[] = []
+  const pending: { storeId: string; conversationId: string; saveMedia?: () => Promise<void> }[] = []
   if (
     !deps.app ||
     !deps.secretsKey ||
@@ -234,7 +260,20 @@ export async function receiveSocial(
             updatedAt: new Date(),
           })
           .where(eq(conversation.id, id))
-        pending.push({ storeId: row.storeId, conversationId: id })
+        const fetchMedia = adapters[channel].fetchMedia
+        const files = deps.attachments
+        const saveMedia =
+          content.type === "media" && files && fetchMedia
+            ? async () => {
+                const media = await fetchMedia(
+                  config(row, deps.secretsKey!, channel),
+                  content.mediaExternalId,
+                  { fetch: deps.fetch, media: { maxBytes: 8 * 1024 * 1024, timeoutMs: 15000 } },
+                )
+                await saveChannelMedia(db, files, row.storeId, id, saved.id, media)
+              }
+            : undefined
+        pending.push({ storeId: row.storeId, conversationId: id, saveMedia })
       })
     }
     for (const status of parsed.statuses)
@@ -263,6 +302,7 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
   const pending = await db
     .select({
       line: socialConnection,
+      chatId: conversation.id,
       id: conversationMessage.id,
       text: conversationMessage.text,
       thread: conversation.externalThreadId,
@@ -284,56 +324,72 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
         isNull(whatsappSend.messageId),
         eq(conversationMessage.delivery, "unsent"),
         gte(conversationMessage.createdAt, socialConnection.connectedAt),
-        isNull(conversationMessage.followUp),
       ),
     )
     .orderBy(asc(conversationMessage.seq))
     .limit(50)
   for (const m of pending) {
-    const channel = socialChannel.parse(m.line.channel)
-    const [claim] = await db
-      .insert(whatsappSend)
-      .values({ storeId: m.line.storeId, messageId: m.id, state: "sending" })
-      .onConflictDoNothing()
-      .returning({ id: whatsappSend.messageId })
-    if (!claim) continue
-    const where = eq(whatsappSend.messageId, m.id)
-    if (!m.last || Date.now() - m.last.getTime() >= SERVICE_WINDOW_MS || !m.thread) {
-      await db.update(whatsappSend).set({ state: "out_of_window" }).where(where)
-      continue
-    }
-    try {
-      const [active] = await db
-        .select()
-        .from(socialConnection)
-        .where(
-          and(
-            eq(socialConnection.storeId, m.line.storeId),
-            eq(socialConnection.channel, channel),
-            eq(socialConnection.connectedAt, m.line.connectedAt),
-            eq(socialConnection.accountId, m.line.accountId),
-            eq(socialConnection.appId, m.line.appId),
-          ),
-        )
-      if (!active) {
+    await withDeliveryLock(db, m.chatId, async () => {
+      const channel = socialChannel.parse(m.line.channel)
+      const [claim] = await db
+        .insert(whatsappSend)
+        .values({ storeId: m.line.storeId, messageId: m.id, state: "sending" })
+        .onConflictDoNothing()
+        .returning({ id: whatsappSend.messageId })
+      if (!claim) return
+      const where = eq(whatsappSend.messageId, m.id)
+      const current = await outboundContext(db, m.line.storeId, m.id)
+      if (!current || current.blocked) {
         await db
           .update(whatsappSend)
-          .set({ state: "rejected", error: "Cambió la conexión del canal" })
+          .set({ state: "rejected", error: current?.blocked ?? "Ya no está el chat" })
           .where(where)
-        continue
+        return
       }
-      const sent = await adapters[channel].sendMessage(
-        config(active, key, channel),
-        { to: m.thread, kind: { type: "text", text: m.text } },
-        deps,
-      )
-      await db.update(whatsappSend).set({ state: "sent", externalId: sent.externalId }).where(where)
-    } catch (error) {
-      await db
-        .update(whatsappSend)
-        .set({ state: error instanceof ProviderRejectedError ? "rejected" : "in_doubt" })
-        .where(where)
-    }
+      if (
+        !current.lastCustomerAt ||
+        Date.now() - current.lastCustomerAt.getTime() >= SERVICE_WINDOW_MS ||
+        !m.thread
+      ) {
+        await db.update(whatsappSend).set({ state: "out_of_window" }).where(where)
+        return
+      }
+      try {
+        const [active] = await db
+          .select()
+          .from(socialConnection)
+          .where(
+            and(
+              eq(socialConnection.storeId, m.line.storeId),
+              eq(socialConnection.channel, channel),
+              eq(socialConnection.connectedAt, m.line.connectedAt),
+              eq(socialConnection.accountId, m.line.accountId),
+              eq(socialConnection.appId, m.line.appId),
+            ),
+          )
+        if (!active) {
+          await db
+            .update(whatsappSend)
+            .set({ state: "rejected", error: "Cambió la conexión del canal" })
+            .where(where)
+          return
+        }
+        const sent = await adapters[channel].sendMessage(
+          config(active, key, channel),
+          { to: m.thread, kind: { type: "text", text: m.text } },
+          deps,
+        )
+        await db
+          .update(whatsappSend)
+          .set({ state: "sent", externalId: sent.externalId })
+          .where(where)
+      } catch (error) {
+        await db
+          .update(whatsappSend)
+          .set({ state: error instanceof ProviderRejectedError ? "rejected" : "in_doubt" })
+          .where(where)
+      }
+    })
   }
 }
 
@@ -341,8 +397,12 @@ export async function afterSocial(
   db: Db,
   deps: WhatsAppDeps,
   sofi: SofiDeps,
-  pending: { storeId: string; conversationId: string }[],
+  pending: { storeId: string; conversationId: string; saveMedia?: () => Promise<void> }[],
 ) {
+  for (const item of pending)
+    await item
+      .saveMedia?.()
+      .catch(() => console.warn("gestoria-api: no se pudo guardar el adjunto del canal"))
   for (const { storeId, conversationId } of pending) await answer(sofi, storeId, conversationId)
   await sendSocial(db, deps)
 }

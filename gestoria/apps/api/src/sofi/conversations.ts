@@ -3,11 +3,11 @@ import {
   argosActionSetting,
   conversation,
   conversationMessage,
-  whatsappSend,
   conversationPhoto,
   customerConsent,
   type Db,
   MAX_PHOTO_BYTES,
+  messageAttachment,
   type PaymentKind,
   product,
   productVideo,
@@ -17,16 +17,17 @@ import {
   storeDeliveryMethod,
   storeEvent,
   storePaymentMethod,
+  whatsappSend,
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "../account.js"
-import { linkedChatsIn } from "../conversation-history.js"
 import { agentName, SOFI_ACTOR } from "../agent.js"
 import { saveMessagePhoto } from "../attachments.js"
 import { balancesIn, unpaidBalance } from "../balance.js"
 import { imageType } from "../catalog.js"
 import { agentStopIn } from "../contract.js"
+import { linkedChatsIn } from "../conversation-history.js"
 import { type Storage, storedBytes } from "../files.js"
 import { videoFile } from "../keys.js"
 import { APP_LINK_SECONDS, MediaOff, sofiMediaIn } from "../media.js"
@@ -469,6 +470,21 @@ async function viewIn(
       and(eq(whatsappSend.storeId, storeId), inArray(conversationMessage.conversationId, linked)),
     )
   const receiptsById = new Map(receipts.map((row) => [row.id, row.state]))
+  const attachments = await tx
+    .select({
+      id: messageAttachment.messageId,
+      type: messageAttachment.contentType,
+      name: messageAttachment.filename,
+    })
+    .from(messageAttachment)
+    .innerJoin(conversationMessage, eq(conversationMessage.id, messageAttachment.messageId))
+    .where(
+      and(
+        eq(messageAttachment.storeId, storeId),
+        inArray(conversationMessage.conversationId, linked),
+      ),
+    )
+  const filesByMessage = new Map(attachments.map(({ id, ...file }) => [id, file]))
   const messages = await tx
     .select()
     .from(conversationMessage)
@@ -551,6 +567,7 @@ async function viewIn(
         createdAt: m.createdAt,
         delivery: m.delivery,
         receipt: receiptsById.get(m.id) ?? null,
+        attachment: filesByMessage.get(m.id) ?? null,
         needsTemplate: m.needsTemplate,
         followUp: m.followUp,
         byArgos: agentName(m.actorUserId) === "Argos",

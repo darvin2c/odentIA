@@ -1,4 +1,10 @@
-import { conversation, conversationMessage, type Db } from "@gestoria/db"
+import {
+  conversation,
+  conversationCustomerLink,
+  conversationMessage,
+  type Db,
+  saleOrder,
+} from "@gestoria/db"
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm"
 import { familyIn, ownConversationsIn } from "./customer-profile.js"
 import { conversationRecordsIn } from "./customers.js"
@@ -54,6 +60,16 @@ export async function linkedChatsIn(tx: Db, storeId: string, chatId: string) {
   if (!records || records.mixed) return [chatId]
   const family = await familyIn(tx, storeId, records.root)
   const ids = await ownConversationsIn(tx, storeId, family)
+  const confirmed = await tx
+    .select({ id: conversationCustomerLink.conversationId })
+    .from(conversationCustomerLink)
+    .where(
+      and(
+        eq(conversationCustomerLink.storeId, storeId),
+        inArray(conversationCustomerLink.customerId, family),
+      ),
+    )
+  const candidates = [...new Set([...ids, ...confirmed.map((row) => row.id)])]
   const rows = await tx
     .select({ id: conversation.id })
     .from(conversation)
@@ -61,7 +77,15 @@ export async function linkedChatsIn(tx: Db, storeId: string, chatId: string) {
       and(
         eq(conversation.storeId, storeId),
         ne(conversation.channel, "test"),
-        inArray(conversation.id, ids),
+        inArray(conversation.id, candidates),
+        sql`not exists(select 1 from ${saleOrder} o where o.store_id=${storeId} and o.conversation_id=${conversation.id} and o.customer_id is not null and o.customer_id not in (${sql.join(
+          family.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )}))`,
+        sql`not exists(select 1 from conversation_customer_link l where l.store_id=${storeId} and l.conversation_id=${conversation.id} and l.customer_id not in (${sql.join(
+          family.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )}))`,
       ),
     )
   return [...new Set([chatId, ...rows.map((row) => row.id)])].sort()

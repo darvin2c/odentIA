@@ -94,7 +94,7 @@ function SocialRows({ storeId }: { storeId: string }) {
   const base = `/api/stores/${storeId}/social-channels`
   const lines = useQuery({
     queryKey: ["social-channels", storeId],
-    queryFn: () => api<{ channel: string; name: string }[]>(base),
+    queryFn: () => api<{ channel: string; name: string; verified: boolean }[]>(base),
   })
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -114,9 +114,11 @@ function SocialRows({ storeId }: { storeId: string }) {
               <>
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <strong>{name}</strong>
+                    <h3 className="font-semibold">{name}</h3>
                     <p className="text-sm">
-                      {active ? `Conectado · ${active.name}` : "Sin conectar"}
+                      {active
+                        ? `${active.verified ? "Conectado" : "Revisar conexión"} · ${active.name}`
+                        : "Sin conectar"}
                     </p>
                   </div>
                   <Button
@@ -173,6 +175,32 @@ function SocialRows({ storeId }: { storeId: string }) {
                       {busy ? "Verificando con Meta…" : "Verificar y conectar"}
                     </Button>
                     {error && <p role="alert">{error}</p>}
+                    {active && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true)
+                          setError("")
+                          try {
+                            await api(base + "/" + channel, { method: "DELETE" })
+                            await lines.refetch()
+                            setOpen(null)
+                          } catch (err) {
+                            setError(
+                              err instanceof Error
+                                ? err.message
+                                : "No se pudo desconectar el canal",
+                            )
+                          } finally {
+                            setBusy(false)
+                          }
+                        }}
+                      >
+                        Desconectar de la Bandeja
+                      </Button>
+                    )}
                   </form>
                 )}
               </>

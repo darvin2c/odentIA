@@ -1,0 +1,83 @@
+import {
+  argosBrief,
+  conversation,
+  conversationMessage,
+  type Db,
+  withSessionLock,
+} from "@gestoria/db"
+import { and, eq, sql } from "drizzle-orm"
+import { familyIn, lastConsentIn } from "./customer-profile.js"
+import { conversationRecordsIn } from "./customers.js"
+
+/** Un aviso conserva su id y su hora original. Conectar o reconectar nunca libera la cola anterior. */
+export async function queueOrderNotices(db: Db) {
+  await db.execute(sql`
+    insert into conversation_message (id, store_id, conversation_id, author, text, delivery, actor_user_id, detail, created_at)
+    select e.id,e.store_id,c.id,'person',left(e.detail->>'texto',4000),'unsent','system:orders',
+      jsonb_build_object('orderNotice',e.detail->>'tipo','orderId',o.id),e.created_at
+    from order_event e join sale_order o on o.id=e.order_id and o.store_id=e.store_id
+      join conversation c on c.id=o.conversation_id and c.store_id=o.store_id
+      left join store_whatsapp w on c.channel='whatsapp' and w.store_id=c.store_id and w.phone_number_id=c.channel_account_id
+      left join social_connection s on s.store_id=c.store_id and s.channel=c.channel and s.account_id=c.channel_account_id
+    where e.action='notice' and not o.test and c.external_thread_id is not null
+      and e.created_at >= coalesce(w.connected_at,s.connected_at)
+      and coalesce(e.detail->>'abierto','false') <> 'true' and coalesce(e.detail->>'porUsted','false') <> 'true'
+      and coalesce(e.detail->>'enviado','false') <> 'true' and length(trim(e.detail->>'texto')) > 0
+      and not exists(select 1 from conversation_message m where m.id=e.id)
+    order by e.seq limit 50 on conflict(id) do nothing
+  `)
+}
+
+export async function outboundContext(db: Db, storeId: string, messageId: string) {
+  const [row] = await db
+    .select({ chat: conversation, message: conversationMessage })
+    .from(conversationMessage)
+    .innerJoin(conversation, eq(conversation.id, conversationMessage.conversationId))
+    .where(
+      and(
+        eq(conversation.storeId, storeId),
+        eq(conversationMessage.storeId, storeId),
+        eq(conversationMessage.id, messageId),
+      ),
+    )
+  if (!row) return null
+  const { chat, message } = row
+  const automatic = message.author === "sofi"
+  const superseded = automatic && chat.humanTookOverAt && message.createdAt <= chat.humanTookOverAt
+  let blocked = superseded ? "La persona tomó la atención antes del envío" : null
+  let templateName: string | null = null
+  if (message.followUp) {
+    const [brief] = await db
+      .select()
+      .from(argosBrief)
+      .where(and(eq(argosBrief.storeId, storeId), eq(argosBrief.messageId, message.id)))
+    if (brief && (brief.state !== "written" || brief.deadlineAt <= new Date()))
+      blocked = "La campaña ya terminó"
+    if (chat.handler === "person" || chat.closedAt)
+      blocked = "La atención de la persona tiene prioridad"
+    const records = await conversationRecordsIn(db, storeId, chat.id)
+    const family = records && !records.mixed ? await familyIn(db, storeId, records.root) : []
+    const consent = await lastConsentIn(db, storeId, family, {
+      conversationId: chat.id,
+      skipTest: true,
+    })
+    if (records?.mixed || consent?.state !== "yes") blocked = "Falta permiso vigente de la clienta"
+    templateName = brief?.template ?? null
+  }
+  return { blocked, templateName, lastCustomerAt: chat.lastCustomerAt }
+}
+
+export async function syncCampaignReceipts(db: Db) {
+  await db.execute(sql`
+    update argos_brief b set send_state = case when s.state in ('sent','delivered','read') then s.state else 'failed' end,
+      sent_at = case when s.state in ('sent','delivered','read') then coalesce(b.sent_at,s.updated_at) else null end,
+      updated_at = now()
+    from whatsapp_send s where b.store_id=s.store_id and b.message_id=s.message_id
+      and b.state in ('written','closed') and s.state in ('sent','delivered','read','rejected','out_of_window')
+      and b.send_state is distinct from case when s.state in ('sent','delivered','read') then s.state else 'failed' end
+  `)
+}
+
+export function withDeliveryLock<T>(db: Db, chatId: string, work: () => Promise<T>) {
+  return withSessionLock(db, "sofi:" + chatId, work)
+}

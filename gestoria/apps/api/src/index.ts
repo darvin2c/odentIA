@@ -6,6 +6,7 @@ import { photosModelFromEnv } from "./ai-photos.js"
 import { createApp } from "./app.js"
 import { moveStoredFiles } from "./bucket-move.js"
 import { discardStaleLoads } from "./bulk-loads.js"
+import { queueOrderNotices, syncCampaignReceipts } from "./channel-outbox.js"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./contract.js"
 import { runNightlyProfiles } from "./customer-groups.js"
 import { readEnv } from "./env.js"
@@ -16,11 +17,11 @@ import { checkKeyLinks, renewPaymentLinks } from "./payment-gateway.js"
 import { defaultLinkAdapters } from "./payment-link.js"
 import { checkReceipts, receiptReaderOf } from "./receipt-check.js"
 import { readSecretsKey } from "./secrets.js"
+import { sendSocial } from "./social-channels.js"
 import { runArgos } from "./sofi/argos.js"
 import { jevFromEnv } from "./sofi/jev.js"
 import { modelFromEnv } from "./sofi/model.js"
 import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
-import { sendSocial } from "./social-channels.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
@@ -302,8 +303,11 @@ if (whatsapp.secretsKey) {
   const whatsappRound = async () => {
     try {
       const run = await withSessionLock(ownerDb, "gestoria_whatsapp", async () => {
+        await queueOrderNotices(ownerDb)
         await sendSocial(ownerDb, whatsapp)
-        return sendWhatsApp(ownerDb, whatsapp)
+        const result = await sendWhatsApp(ownerDb, whatsapp)
+        await syncCampaignReceipts(ownerDb)
+        return result
       })
       if (run?.unsure)
         console.warn(`gestoria-api: ${run.unsure} mensaje(s) de WhatsApp quedaron en duda`)

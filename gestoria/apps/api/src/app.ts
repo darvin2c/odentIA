@@ -128,6 +128,7 @@ import {
 } from "./exchanges.js"
 import type { Storage } from "./files.js"
 import { storeHome } from "./home.js"
+import { attend, inbox, inboxAction } from "./inbox.js"
 import {
   templateInput as industryTemplateInput,
   saveTemplate,
@@ -147,6 +148,7 @@ import {
   videoInput,
   videoPatch,
 } from "./media.js"
+import { readAttachment } from "./message-attachments.js"
 import {
   choicesInput,
   deviceInput,
@@ -225,6 +227,7 @@ import {
   removePaymentQr,
   updatePayment,
 } from "./payment-methods.js"
+import { pilotFor, pilotInput, preparePilot } from "./pilot-meta.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import {
   aiCap,
@@ -268,6 +271,15 @@ import {
   zoneChange,
 } from "./settings.js"
 import {
+  afterSocial,
+  connectSocial,
+  disconnectSocial,
+  receiveSocial,
+  socialChannel,
+  socialInput,
+  socialStatus,
+} from "./social-channels.js"
+import {
   agentSettings,
   agentSettingsInput,
   agentStateInput,
@@ -288,16 +300,6 @@ import {
   writeAsCustomer,
 } from "./sofi/conversations.js"
 import type { JevClient } from "./sofi/jev.js"
-import { attend, inbox, inboxAction } from "./inbox.js"
-import { pilotFor, pilotInput, preparePilot } from "./pilot-meta.js"
-import {
-  afterSocial,
-  connectSocial,
-  receiveSocial,
-  socialChannel,
-  socialInput,
-  socialStatus,
-} from "./social-channels.js"
 import {
   addAnswer,
   answerGap,
@@ -351,6 +353,7 @@ import {
   afterWhatsApp,
   connectWhatsApp,
   disconnectWhatsApp,
+  inboxTemplates,
   productPhotoByLink,
   receiveWhatsApp,
   type WhatsAppDeps,
@@ -1752,7 +1755,7 @@ export function createApp(deps: AppDeps) {
     c.json(await whatsappStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
   )
   app.get("/api/stores/:id/social-channels", async (c) =>
-    c.json(await socialStatus(deps.appDb, c.get("person"), c.req.param("id"))),
+    c.json(await socialStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
   )
   app.post("/api/stores/:id/social-channels/:channel", async (c) => {
     const channel = socialChannel.safeParse(c.req.param("channel"))
@@ -1768,6 +1771,12 @@ export function createApp(deps: AppDeps) {
         whatsapp,
       ),
     )
+  })
+  app.delete("/api/stores/:id/social-channels/:channel", async (c) => {
+    const channel = socialChannel.safeParse(c.req.param("channel"))
+    if (!channel.success) return c.body(null, 404)
+    await disconnectSocial(deps.appDb, c.get("person"), c.req.param("id"), channel.data)
+    return c.body(null, 204)
   })
   app.post("/api/stores/:id/meta-app", async (c) => {
     const input = await bodyOf(c, pilotInput)
@@ -1842,6 +1851,12 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/inbox", async (c) =>
     c.json(await inbox(deps.appDb, c.get("person"), c.req.param("id"))),
   )
+  app.get("/api/stores/:id/inbox/:chatId/templates", async (c) => {
+    const { id, chatId } = c.req.param()
+    return c.json(
+      await inboxTemplates(deps.appDb, deps.ownerDb, c.get("person"), id, chatId, whatsapp),
+    )
+  })
   app.post("/api/stores/:id/inbox/:chatId", async (c) => {
     const { id, chatId } = c.req.param()
     const action = await bodyOf(c, inboxAction)
@@ -1858,6 +1873,27 @@ export function createApp(deps: AppDeps) {
         deps.storage,
         c.req.query("history") === "linked",
       ),
+    })
+  })
+  app.get("/api/stores/:id/conversations/:chatId/attachments/:messageId", async (c) => {
+    const { id, chatId, messageId } = c.req.param()
+    if (!zod.uuid().safeParse(chatId).success || !zod.uuid().safeParse(messageId).success)
+      return c.body(null, 404)
+    const file = await readAttachment(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      chatId,
+      messageId,
+    )
+    return new Response(new Uint8Array(file.bytes), {
+      headers: {
+        "content-type": file.type,
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      },
     })
   })
   const testsBy = new Map<string, { since: number; count: number }>()

@@ -128,6 +128,7 @@ export interface RepeatedReceipt {
 }
 
 export interface OrderEvent {
+  deliveryStatus?: keyof typeof import("./message-delivery").receiptWords | null
   id: string
   action:
     | "created"

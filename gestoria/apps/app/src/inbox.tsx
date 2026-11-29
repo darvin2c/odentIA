@@ -3,8 +3,10 @@ import { DetailDrawer, EmptyState, ErrorState, LoadingState } from "@odentia/ui-
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { MessageCircle } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { api } from "./lib/api"
+import type { CustomerList } from "./lib/customers"
+import { receiptWords } from "./lib/message-delivery"
 import type { OrderDetail } from "./lib/orders"
 import type { ConversationView } from "./lib/sofi"
 import { PaymentItem } from "./orders"
@@ -12,6 +14,7 @@ import { CustomerPhoto } from "./storefront/chat"
 import { StoreHeader, useStoreContext } from "./stores"
 
 type Chat = {
+  customerId: string | null
   canReply: boolean
   id: string
   channel: "whatsapp" | "instagram" | "messenger"
@@ -22,15 +25,7 @@ type Chat = {
   closedAt: string | null
 }
 const channels = { whatsapp: "WhatsApp", instagram: "Instagram", messenger: "Messenger" }
-const receiptWords = {
-  sending: "Envío sin confirmar",
-  sent: "Enviado",
-  rejected: "No se entregó",
-  in_doubt: "En duda · comprueba el chat antes de volver a escribir",
-  out_of_window: "No salió · pasaron las 24 horas",
-  delivered: "Entregado",
-  read: "Leído",
-}
+
 const groups = ["Te esperan", "Sofi atiende", "Cerradas"] as const
 const groupOf = (chat: Chat) =>
   chat.closedAt ? "Cerradas" : chat.handler === "sofi" ? "Sofi atiende" : "Te esperan"
@@ -50,7 +45,9 @@ function Inbox() {
   const [group, setGroup] = useState<(typeof groups)[number]>("Te esperan")
   const [selected, select] = useState<string | null>(null)
   const [sheet, setSheet] = useState(false)
-  const [drafts, setDrafts] = useState<Record<string, { text: string; id: string }>>({})
+  const [drafts, setDrafts] = useState<
+    Record<string, { text: string; id: string; template?: { name: string; language: string } }>
+  >({})
   const introKey = `inbox-intro:${store.id}:${meId}`
   const [intro, showIntro] = useState(() => localStorage.getItem(introKey) !== "seen")
   const list = useQuery({
@@ -59,6 +56,17 @@ function Inbox() {
     refetchInterval: 4000,
   })
   const chat = list.data?.chats.find((row) => row.id === selected)
+  const related = chat?.customerId
+    ? list.data?.chats.filter((row) => row.customerId === chat.customerId)
+    : []
+  const visible = (list.data?.chats ?? []).filter((row) => groupOf(row) === group)
+  const seen = new Set<string>()
+  const attentions = visible.filter((row) => {
+    const key = row.customerId ?? row.id
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
   const threadKey = ["inbox-thread", store.id, meId, selected]
   const thread = useQuery({
     queryKey: threadKey,
@@ -92,6 +100,21 @@ function Inbox() {
     chat && thread.data ? (
       <>
         <h3 className="font-semibold">{chat.name ?? "Clienta"}</h3>
+        {chat.customerId ? (
+          <a className="text-sm underline" href={`/s/${store.id}/customers/${chat.customerId}`}>
+            Ver ficha de la clienta
+          </a>
+        ) : (
+          <LinkCustomer
+            key={chat.id}
+            base={base}
+            chatId={chat.id}
+            linked={() => {
+              void list.refetch()
+              void thread.refetch()
+            }}
+          />
+        )}
         {thread.data.orders.length ? (
           thread.data.orders.map((order) => (
             <OrderContext key={order.id} id={order.id} storeId={store.id} />
@@ -106,7 +129,7 @@ function Inbox() {
       <StoreHeader title="Bandeja" />
       <div className="grid overflow-hidden rounded-xl border bg-card lg:grid-cols-[17rem_minmax(0,1fr)_18rem]">
         <aside className={`min-w-0 lg:block lg:border-r ${chat ? "hidden" : ""}`}>
-          <div className="flex flex-wrap gap-1 p-3" aria-label="Filtrar chats">
+          <div role="group" className="flex flex-wrap gap-1 p-3" aria-label="Filtrar chats">
             {groups.map((g) => (
               <Button
                 key={g}
@@ -144,7 +167,7 @@ function Inbox() {
             <ErrorState error={list.error} onRetry={() => void list.refetch()} />
           ) : (
             <>
-              {list.data.chats
+              {attentions
                 .filter((row) => groupOf(row) === group)
                 .map((row) => (
                   <button
@@ -199,6 +222,23 @@ function Inbox() {
                 <p className="text-sm">
                   {channels[chat.channel]} · {chat.assignedTo ?? groupOf(chat)}
                 </p>
+                {related && related.length > 1 && (
+                  <label className="text-sm">
+                    Responder en{" "}
+                    <select
+                      aria-label="Canal de respuesta"
+                      value={chat.id}
+                      onChange={(e) => select(e.target.value)}
+                    >
+                      {related.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {channels[row.channel]}
+                          {row.canReply ? "" : " · historial"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
               <Button
                 disabled={action.isPending}
@@ -235,6 +275,7 @@ function Inbox() {
             <div
               className="flex h-[48dvh] flex-col gap-3 overflow-y-auto bg-muted/40 p-4"
               aria-label="Mensajes"
+              role="region"
             >
               {thread.isPending ? (
                 <LoadingState message="Cargando conversación" />
@@ -261,6 +302,18 @@ function Inbox() {
                         messageId={m.id}
                       />
                     )}
+                    {m.attachment && (
+                      <Attachment
+                        path={
+                          base +
+                          "/conversations/" +
+                          (m.sourceChatId ?? chat.id) +
+                          "/attachments/" +
+                          m.id
+                        }
+                        file={m.attachment}
+                      />
+                    )}
                     <small>
                       {m.channel && m.channel !== "test" && channels[m.channel] + " · "}
                       {new Date(m.createdAt).toLocaleTimeString("es", {
@@ -284,6 +337,18 @@ function Inbox() {
                 Historial de la tienda. El siguiente mensaje de la clienta aparecerá en el chat de
                 su cuenta conectada.
               </p>
+            )}
+            {chat.channel === "whatsapp" && chat.canReply && !chat.closedAt && (
+              <TemplatePicker
+                key={chat.id}
+                path={base + "/inbox/" + chat.id + "/templates"}
+                choose={(text, name, language) =>
+                  setDrafts((old) => ({
+                    ...old,
+                    [chat.id]: { text, template: { name, language }, id: crypto.randomUUID() },
+                  }))
+                }
+              />
             )}
             {chat.canReply && !chat.closedAt && (
               <form
@@ -324,6 +389,189 @@ function Inbox() {
         </DetailDrawer>
       )}
     </>
+  )
+}
+
+function TemplatePicker({
+  path,
+  choose,
+}: {
+  path: string
+  choose: (text: string, name: string, language: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [selected, select] = useState("")
+  const [values, setValues] = useState<string[]>([])
+  const query = useQuery({
+    queryKey: ["templates", path],
+    enabled: open,
+    queryFn: () => api<{ name: string; language: string; body: string; variables: number }[]>(path),
+  })
+  const row = query.data?.find((t) => t.name + "/" + t.language === selected)
+  const preview = row?.body.replace(
+    /\{\{(\d+)\}\}/g,
+    (placeholder, n: string) => values[Number(n) - 1]?.trim() || placeholder,
+  )
+  return (
+    <details className="border-t p-3 text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer">Mensajes aprobados de WhatsApp</summary>
+      {open &&
+        (query.isPending ? (
+          <LoadingState message="Consultando WhatsApp" />
+        ) : query.isError ? (
+          <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+        ) : !query.data.length ? (
+          <p>La cuenta aún no tiene mensajes aprobados disponibles.</p>
+        ) : (
+          <div className="mt-2 grid gap-2">
+            <label>
+              Plantilla
+              <select
+                className="block w-full rounded border p-2"
+                value={selected}
+                onChange={(e) => {
+                  select(e.target.value)
+                  setValues([])
+                }}
+              >
+                <option value="">Elige un mensaje</option>
+                {query.data.map((t) => (
+                  <option key={t.name + "/" + t.language} value={t.name + "/" + t.language}>
+                    {t.name} · {t.language}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {row && (
+              <>
+                {Array.from({ length: row.variables }, (_, i) => i + 1).map((position) => (
+                  <label key={position}>
+                    Dato {position}
+                    <input
+                      className="block w-full rounded border p-2"
+                      value={values[position - 1] ?? ""}
+                      maxLength={180}
+                      onChange={(e) => {
+                        const next = [...values]
+                        next[position - 1] = e.target.value
+                        setValues(next)
+                      }}
+                    />
+                  </label>
+                ))}
+                <p>{preview}</p>
+                <Button
+                  size="sm"
+                  disabled={!preview || /\{\{\d+\}\}/.test(preview)}
+                  onClick={() => choose(preview!, row.name, row.language)}
+                >
+                  Usar en la respuesta
+                </Button>
+              </>
+            )}
+          </div>
+        ))}
+    </details>
+  )
+}
+
+function Attachment({ path, file }: { path: string; file: { type: string; name: string } }) {
+  const [opened, open] = useState(false)
+  const [url, setUrl] = useState("")
+  const data = useQuery({
+    queryKey: ["attachment", path],
+    enabled: opened,
+    queryFn: () => api<Blob>(path, { as: "blob" }),
+    staleTime: Infinity,
+  })
+  useEffect(() => {
+    if (!data.data) return
+    const value = URL.createObjectURL(data.data)
+    setUrl(value)
+    return () => URL.revokeObjectURL(value)
+  }, [data.data])
+  if (data.isError) return <ErrorState error={data.error} onRetry={() => void data.refetch()} />
+  if (!url)
+    return (
+      <Button size="sm" variant="outline" disabled={opened} onClick={() => open(true)}>
+        {opened ? "Cargando…" : file.type.startsWith("audio/") ? "Abrir audio" : "Abrir adjunto"}
+      </Button>
+    )
+  return file.type.startsWith("audio/") ? (
+    // biome-ignore lint/a11y/useMediaCaption: es una nota de voz recibida sin transcripción.
+    <audio controls src={url} aria-label="Audio de la clienta" className="max-w-full" />
+  ) : (
+    <a href={url} download={file.name} className="underline">
+      Descargar {file.name}
+    </a>
+  )
+}
+
+function LinkCustomer({
+  base,
+  chatId,
+  linked,
+}: {
+  base: string
+  chatId: string
+  linked: () => void
+}) {
+  const [query, setQuery] = useState("")
+  const [chosen, setChosen] = useState("")
+  const people = useQuery({
+    queryKey: ["inbox-customers", base, query],
+    enabled: query.trim().length >= 2,
+    queryFn: () => api<CustomerList>(base + "/customers?q=" + encodeURIComponent(query.trim())),
+  })
+  const link = useMutation({
+    mutationFn: () =>
+      api(base + "/inbox/" + chatId, {
+        method: "POST",
+        body: { action: "link_customer", customerId: chosen },
+      }),
+    onSuccess: linked,
+  })
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer">Vincular con su ficha</summary>
+      <p className="my-2">
+        Comprueba con quién hablas. Sofi podrá consultar los chats y pedidos de esa ficha en esta
+        tienda.
+      </p>
+      <label>
+        Buscar clienta
+        <input
+          className="block w-full rounded border p-2"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setChosen("")
+          }}
+        />
+      </label>
+      {people.isError && <ErrorState error={people.error} onRetry={() => void people.refetch()} />}
+      {people.data && (
+        <label>
+          Ficha de la tienda
+          <select
+            className="block w-full rounded border p-2"
+            value={chosen}
+            onChange={(e) => setChosen(e.target.value)}
+          >
+            <option value="">Elige la ficha comprobada</option>
+            {people.data.customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} · {c.phones[0] ?? "Sin celular"}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {link.error && <p role="alert">{link.error.message}</p>}
+      <Button size="sm" disabled={!chosen || link.isPending} onClick={() => link.mutate()}>
+        Confirmar vínculo
+      </Button>
+    </details>
   )
 }
 

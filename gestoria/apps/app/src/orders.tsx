@@ -58,6 +58,7 @@ import {
   purchasesText,
 } from "./lib/customers"
 import { HOME_KEY } from "./lib/home"
+import { receiptWords } from "./lib/message-delivery"
 import {
   CHANNELS,
   type ChangePreview,
@@ -1487,7 +1488,7 @@ function History({ order }: { order: OrderDetail }) {
                   ? `Aviso a la clienta · ${when(event.createdAt)} · enviado por usted desde su WhatsApp, por ${event.actorName ?? "alguien del equipo"}`
                   : d.abierto
                     ? `Aviso al cliente · ${when(event.createdAt)} · se abrió en el WhatsApp del celular para enviarlo`
-                    : `Aviso al cliente · ${when(event.createdAt)} · sin enviar: WhatsApp todavía no está conectado`}
+                    : `Aviso al cliente · ${when(event.createdAt)} · ${event.deliveryStatus ? receiptWords[event.deliveryStatus] : "Sin enviar"}`}
               </span>
               <span className="w-fit max-w-full rounded-lg bg-surface-muted px-3 py-1.5 break-words">
                 {String(d.texto ?? "")}

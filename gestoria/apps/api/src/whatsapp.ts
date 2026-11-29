@@ -15,6 +15,7 @@ import {
   type InboundContent,
   inspectOwnAppToken,
   MetaSignupError,
+  type OutboundMessage,
   OwnAppTokenError,
   ProviderRejectedError,
   splitWhatsAppWebhook,
@@ -23,17 +24,19 @@ import {
   whatsappCloudApiAdapter,
   whatsappFailureWords,
 } from "@odentia/channels"
-import { and, asc, count, eq, gte, inArray, isNull, sql } from "drizzle-orm"
+import { and, asc, count, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import sharp from "sharp"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { saveMessagePhoto } from "./attachments.js"
 import { imageType } from "./catalog.js"
-import type { Storage } from "./files.js"
-import { whatsappPhotoUrl } from "./media.js"
-import { openSecret, sealSecret } from "./secrets.js"
-import { pilotFor } from "./pilot-meta.js"
+import { outboundContext, withDeliveryLock } from "./channel-outbox.js"
 import { recordBusinessReply } from "./conversation-history.js"
+import type { Storage } from "./files.js"
+import { matchingTemplate, usableTemplate } from "./inbox-templates.js"
+import { whatsappPhotoUrl } from "./media.js"
+import { saveChannelMedia } from "./message-attachments.js"
+import { pilotFor } from "./pilot-meta.js"
+import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
 
@@ -261,6 +264,20 @@ export async function whatsappStatus(
         pilot: pilot ? (pilot.verifiedAt ? "verified" : "pending") : null,
         connected: null,
       }
+    }
+    const active = await lineOf(tx, deps, storeId)
+    if (!active)
+      throw new StoreError(
+        503,
+        "CHANNEL_UNAVAILABLE",
+        "No se puede verificar el número de WhatsApp",
+      )
+    try {
+      await whatsappCloudApiAdapter.validateConnection(active.config, { fetch: deps.fetch })
+    } catch (error) {
+      if (error instanceof ConnectionRejectedError)
+        return { available: true, connected: null, revoked: true }
+      throw metaDown()
     }
     // Lo de los últimos 7 días, para saber que llega y que sale.
     const since = new Date((deps.now?.() ?? new Date()).getTime() - 7 * 24 * 3_600_000)
@@ -500,11 +517,8 @@ function textOf(content: InboundContent): { text: string; mediaId: string | null
         ? "un video"
         : "un archivo"
     return {
-      text: `(Mandó ${what}, que todavía no se puede ver aquí)${caption ? ` ${caption}` : ""}`.slice(
-        0,
-        4000,
-      ),
-      mediaId: null,
+      text: `(Mandó ${what})${caption ? ` ${caption}` : ""}`.slice(0, 4000),
+      mediaId: content.mediaExternalId,
     }
   }
   if (content.type === "location")
@@ -755,18 +769,18 @@ async function savePhoto(ownerDb: Db, deps: WhatsAppDeps, photo: Pending["photos
       fetch: deps.fetch,
       media: MEDIA_LIMITS,
     })
-    const kept = await photoToKeep(media.bytes)
-    if (!kept) return
     if (!deps.attachments) {
       console.warn("gestoria-api: sin GESTORIA_S3_* no se guarda la foto de la clienta")
       return
     }
-    await saveMessagePhoto(ownerDb, deps.attachments, {
-      storeId: photo.storeId,
-      messageId: photo.messageId,
-      type: kept.type,
-      bytes: kept.bytes,
-    })
+    await saveChannelMedia(
+      ownerDb,
+      deps.attachments,
+      photo.storeId,
+      photo.conversationId,
+      photo.messageId,
+      media,
+    )
   } catch (error) {
     console.error(
       "gestoria-api: no se pudo bajar una foto de WhatsApp",
@@ -784,6 +798,7 @@ async function unsentIn(ownerDb: Db, only: { storeId: string; conversationId: st
       text: conversationMessage.text,
       detail: conversationMessage.detail,
       thread: conversation.externalThreadId,
+      chatId: conversation.id,
       accountId: conversation.channelAccountId,
       connectedAt: storeWhatsapp.connectedAt,
       lastCustomerAt: conversation.lastCustomerAt,
@@ -805,12 +820,15 @@ async function unsentIn(ownerDb: Db, only: { storeId: string; conversationId: st
         sql`${conversation.externalThreadId} is not null`,
         inArray(conversationMessage.author, ["sofi", "person"]),
         eq(conversationMessage.delivery, "unsent"),
-        // Los seguimientos de Argos y lo que pide plantilla salen con las plantillas (pendiente).
-        isNull(conversationMessage.followUp),
-        eq(conversationMessage.needsTemplate, false),
         // Lo escrito antes de conectar este número no sale de golpe al conectarlo.
         gte(conversationMessage.createdAt, storeWhatsapp.connectedAt),
-        isNull(whatsappSend.messageId),
+        or(
+          isNull(whatsappSend.messageId),
+          and(
+            eq(whatsappSend.state, "waiting_template"),
+            sql`${whatsappSend.updatedAt} < now() - interval '15 minutes'`,
+          ),
+        ),
         ...(only
           ? [
               eq(conversationMessage.storeId, only.storeId),
@@ -835,88 +853,166 @@ export async function sendWhatsApp(
 ): Promise<{ sent: number; late: number; failed: number; unsure: number }> {
   const run = { sent: 0, late: 0, failed: 0, unsure: 0 }
   if (!deps.secretsKey) return run
+  const mediaKey = deps.secretsKey
   for (const message of await unsentIn(ownerDb, only)) {
-    const [claimed] = await ownerDb
-      .insert(whatsappSend)
-      .values({ messageId: message.id, storeId: message.storeId, state: "sending" })
-      .onConflictDoNothing()
-      .returning({ id: whatsappSend.messageId })
-    if (!claimed) continue
-    const finish = (
-      state: "sent" | "rejected" | "in_doubt" | "out_of_window",
-      extra: { externalId?: string; error?: string } = {},
-    ) =>
-      ownerDb
-        .update(whatsappSend)
-        .set({
-          state,
-          ...extra,
-          ...(extra.error ? { error: extra.error.slice(0, 500) } : {}),
-          updatedAt: sql`now()`,
+    await withDeliveryLock(ownerDb, message.chatId, async () => {
+      const [claimed] = await ownerDb
+        .insert(whatsappSend)
+        .values({ messageId: message.id, storeId: message.storeId, state: "sending" })
+        .onConflictDoUpdate({
+          target: whatsappSend.messageId,
+          set: { state: "sending", updatedAt: new Date() },
+          setWhere: eq(whatsappSend.state, "waiting_template"),
         })
-        .where(eq(whatsappSend.messageId, message.id))
-    const last = message.lastCustomerAt
-    const now = deps.now?.() ?? new Date()
-    if (!last || now.getTime() - last.getTime() >= SERVICE_WINDOW_MS) {
-      await finish("out_of_window")
-      run.late++
-      continue
-    }
-    const line = await lineOf(ownerDb, deps, message.storeId)
-    if (
-      !line ||
-      !message.thread ||
-      message.accountId !== line.config.phoneNumberId ||
-      message.connectedAt.getTime() !== line.connectedAt.getTime()
-    ) {
-      // Se desconectó entre la lectura y el envío: no salió.
-      await finish("rejected", { error: "El WhatsApp de la tienda se desconectó" })
-      run.failed++
-      continue
-    }
-    try {
-      const { externalId } = await whatsappCloudApiAdapter.sendMessage(
-        line.config,
-        { to: message.thread, kind: { type: "text", text: message.text } },
-        { fetch: deps.fetch },
-      )
-      await finish("sent", { externalId: externalId.slice(0, 200) })
-      run.sent++
-      // La foto del producto que mandó Sofi (`send_photo`), después del texto. Si no sale, el
-      // texto ya salió: no se reintenta ni se marca el mensaje.
-      for (const photo of photosOf(message.detail).slice(0, 3)) {
-        const url = await photoUrlFor(ownerDb, deps, deps.secretsKey, photo, now)
-        if (!url) continue
-        await whatsappCloudApiAdapter
-          .sendMessage(
-            line.config,
-            {
-              to: message.thread,
-              kind: {
-                type: "media",
-                media: { url, mimeType: "image/jpeg", filename: "foto.jpg" },
-              },
-            },
-            { fetch: deps.fetch },
-          )
-          .catch((error: unknown) =>
-            console.warn(
-              "gestoria-api: no salió la foto del producto por WhatsApp",
-              error instanceof Error ? error.message : error,
-            ),
-          )
-      }
-    } catch (error) {
-      if (error instanceof ProviderRejectedError) {
-        await finish("rejected", { error: error.message })
+        .returning({ id: whatsappSend.messageId })
+      if (!claimed) return
+      const finish = (
+        state: "sent" | "rejected" | "in_doubt" | "out_of_window" | "waiting_template",
+        extra: { externalId?: string; error?: string } = {},
+      ) =>
+        ownerDb
+          .update(whatsappSend)
+          .set({
+            state,
+            ...extra,
+            ...(extra.error ? { error: extra.error.slice(0, 500) } : {}),
+            updatedAt: sql`now()`,
+          })
+          .where(eq(whatsappSend.messageId, message.id))
+      const current = await outboundContext(ownerDb, message.storeId, message.id)
+      if (!current || current.blocked) {
+        await finish("rejected", { error: current?.blocked ?? "Ya no está el chat" })
         run.failed++
-      } else {
-        await finish("in_doubt", {
-          error: error instanceof Error ? error.message : "Sin respuesta de Meta",
-        })
-        run.unsure++
+        return
       }
-    }
+      const last = current.lastCustomerAt
+      const now = deps.now?.() ?? new Date()
+      const line = await lineOf(ownerDb, deps, message.storeId)
+      if (
+        !line ||
+        !message.thread ||
+        message.accountId !== line.config.phoneNumberId ||
+        message.connectedAt.getTime() !== line.connectedAt.getTime()
+      ) {
+        // Se desconectó entre la lectura y el envío: no salió.
+        await finish("rejected", { error: "El WhatsApp de la tienda se desconectó" })
+        run.failed++
+        return
+      }
+      let kind: OutboundMessage["kind"] = { type: "text", text: message.text }
+      const selected =
+        typeof message.detail.templateName === "string" ? message.detail.templateName : null
+      if (selected || !last || now.getTime() - last.getTime() >= SERVICE_WINDOW_MS) {
+        const name =
+          selected ??
+          current.templateName ??
+          (typeof message.detail.orderNotice === "string"
+            ? "order_" + message.detail.orderNotice
+            : null)
+        const rows = name
+          ? await whatsappCloudApiAdapter
+              .listTemplates?.(line.config, { fetch: deps.fetch })
+              .catch(() => [])
+          : []
+        const template = matchingTemplate(
+          rows ?? [],
+          message.text,
+          name,
+          typeof message.detail.templateLanguage === "string"
+            ? message.detail.templateLanguage
+            : undefined,
+        )
+        if (!template) {
+          await finish(name ? "waiting_template" : "out_of_window")
+          run.late++
+          return
+        }
+        kind = template
+      }
+      try {
+        const { externalId } = await whatsappCloudApiAdapter.sendMessage(
+          line.config,
+          { to: message.thread, kind },
+          { fetch: deps.fetch },
+        )
+        await finish("sent", { externalId: externalId.slice(0, 200) })
+        run.sent++
+        // La foto del producto que mandó Sofi (`send_photo`), después del texto. Si no sale, el
+        // texto ya salió: no se reintenta ni se marca el mensaje.
+        for (const photo of (kind.type === "text" ? photosOf(message.detail) : []).slice(0, 3)) {
+          const url = await photoUrlFor(ownerDb, deps, mediaKey, photo, now)
+          if (!url) continue
+          await whatsappCloudApiAdapter
+            .sendMessage(
+              line.config,
+              {
+                to: message.thread,
+                kind: {
+                  type: "media",
+                  media: { url, mimeType: "image/jpeg", filename: "foto.jpg" },
+                },
+              },
+              { fetch: deps.fetch },
+            )
+            .catch((error: unknown) =>
+              console.warn(
+                "gestoria-api: no salió la foto del producto por WhatsApp",
+                error instanceof Error ? error.message : error,
+              ),
+            )
+        }
+      } catch (error) {
+        if (error instanceof ProviderRejectedError) {
+          await finish("rejected", { error: error.message })
+          run.failed++
+        } else {
+          await finish("in_doubt", {
+            error: error instanceof Error ? error.message : "Sin respuesta de Meta",
+          })
+          run.unsure++
+        }
+      }
+    })
   }
   return run
+}
+
+export async function inboxTemplates(
+  appDb: Db,
+  owner: Db,
+  person: Person,
+  storeId: string,
+  chatId: string,
+  deps: WhatsAppDeps,
+) {
+  const accountId = await inStore(appDb, person, storeId, "sales.handle", async (tx) => {
+    if (!z.uuid().safeParse(chatId).success)
+      throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
+    const [chat] = await tx
+      .select({ id: conversation.channelAccountId })
+      .from(conversation)
+      .where(
+        and(
+          eq(conversation.id, chatId),
+          eq(conversation.storeId, storeId),
+          eq(conversation.channel, "whatsapp"),
+        ),
+      )
+    if (!chat) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
+    return chat.id
+  })
+  const line = await lineOf(owner, deps, storeId)
+  if (!line || !accountId || accountId !== line.config.phoneNumberId) return []
+  try {
+    const rows = await whatsappCloudApiAdapter.listTemplates?.(line.config, { fetch: deps.fetch })
+    return (rows ?? [])
+      .filter(usableTemplate)
+      .map(({ name, language, body, variables }) => ({ name, language, body, variables }))
+  } catch {
+    throw new StoreError(
+      503,
+      "TEMPLATES_UNAVAILABLE",
+      "No se pudieron consultar los mensajes aprobados en WhatsApp",
+    )
+  }
 }

@@ -87,6 +87,7 @@ export const DAYS = [
 ] as const
 
 export interface ConversationMessage {
+  attachment?: { type: string; name: string } | null
   sourceChatId?: string
   channel?: "whatsapp" | "instagram" | "messenger" | "test"
   id: string
@@ -95,6 +96,7 @@ export interface ConversationMessage {
   createdAt: string
   delivery: "test" | "unsent" | "sent_externally" | null
   receipt?:
+    | "waiting_template"
     | "sending"
     | "sent"
     | "rejected"

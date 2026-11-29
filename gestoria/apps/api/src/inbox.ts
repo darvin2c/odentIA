@@ -1,21 +1,41 @@
 import {
   accountCopy,
   conversation,
+  conversationCustomerLink,
   conversationMessage,
+  customer,
   type Db,
+  saleOrder,
   storeWhatsapp,
 } from "@gestoria/db"
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { linkedChatsIn } from "./conversation-history.js"
+import { conversationRecordsIn } from "./customers.js"
 import { inStore, StoreError } from "./stores.js"
 
 export async function inbox(db: Db, person: Person, storeId: string) {
   return inStore(db, person, storeId, "sales.handle", async (tx) => {
+    const links = tx
+      .select({
+        chatId: saleOrder.conversationId,
+        customerId: sql<string>`min(coalesce(${customer.mergedInto},${customer.id})::text)`.as(
+          "root_id",
+        ),
+      })
+      .from(saleOrder)
+      .innerJoin(customer, eq(customer.id, saleOrder.customerId))
+      .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.test, false)))
+      .groupBy(saleOrder.conversationId)
+      .having(sql`count(distinct coalesce(${customer.mergedInto},${customer.id}))=1`)
+      .as("linked_customer")
     const chats = await tx
       .select({
         id: conversation.id,
+        customerId: sql<
+          string | null
+        >`coalesce(${links.customerId},${conversationCustomerLink.customerId}::text)`,
         channel: conversation.channel,
         canReply: sql<boolean>`${conversation.channelAccountId} is not null`,
         name: conversation.customerName,
@@ -26,6 +46,11 @@ export async function inbox(db: Db, person: Person, storeId: string) {
         updatedAt: conversation.updatedAt,
       })
       .from(conversation)
+      .leftJoin(links, eq(links.chatId, conversation.id))
+      .leftJoin(
+        conversationCustomerLink,
+        eq(conversationCustomerLink.conversationId, conversation.id),
+      )
       .leftJoin(accountCopy, eq(accountCopy.userId, conversation.assignedUserId))
       .where(and(eq(conversation.storeId, storeId), ne(conversation.channel, "test")))
       .orderBy(desc(conversation.updatedAt), desc(conversation.id))
@@ -38,10 +63,18 @@ export async function inbox(db: Db, person: Person, storeId: string) {
 }
 
 export const inboxAction = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("link_customer"), customerId: z.uuid() }),
   z.object({ action: z.literal("take") }),
   z.object({ action: z.literal("close") }),
   z.object({ action: z.literal("return") }),
-  z.object({ action: z.literal("reply"), id: z.uuid(), text: z.string().trim().min(1).max(4000) }),
+  z.object({
+    action: z.literal("reply"),
+    id: z.uuid(),
+    text: z.string().trim().min(1).max(4000),
+    template: z
+      .object({ name: z.string().regex(/^[a-z0-9_]{1,512}$/), language: z.string().max(16) })
+      .optional(),
+  }),
 ])
 
 export async function attend(
@@ -64,6 +97,31 @@ export async function attend(
       .from(conversation)
       .where(where)
     if (!found) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
+    if (action.action === "link_customer") {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"sofi:" + chatId}))`)
+      const [known] = await tx
+        .select({ id: customer.id, root: customer.mergedInto })
+        .from(customer)
+        .where(and(eq(customer.storeId, storeId), eq(customer.id, action.customerId)))
+      if (!known) throw new StoreError(404, "NOT_FOUND", "No encontramos esa clienta en la tienda")
+      const records = await conversationRecordsIn(tx, storeId, chatId)
+      if (records && (records.mixed || records.root !== (known.root ?? known.id)))
+        throw new StoreError(
+          409,
+          "IDENTITY_CONFLICT",
+          "Este chat tiene pedidos o una identificación de otra persona",
+        )
+      await tx
+        .insert(conversationCustomerLink)
+        .values({
+          storeId,
+          conversationId: chatId,
+          customerId: known.id,
+          verifiedBy: person.userId,
+        })
+        .onConflictDoNothing()
+      return { ok: true }
+    }
     if (action.action === "reply" && !found.accountId)
       throw new StoreError(
         409,
@@ -84,6 +142,9 @@ export async function attend(
           author: "person",
           actorUserId: person.userId,
           text: action.text,
+          detail: action.template
+            ? { templateName: action.template.name, templateLanguage: action.template.language }
+            : {},
           delivery: "unsent",
         })
         .onConflictDoNothing()
