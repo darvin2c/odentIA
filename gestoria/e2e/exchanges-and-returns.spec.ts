@@ -305,7 +305,7 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
       returns: [{ variantId: setup.t38, quantity: 1 }],
       takes: [],
       way: "store",
-      wants: "medio",
+      wants: "original_method",
     })
   ).case as Json
   const approved = (await call("POST", `/returns/${asked.id}/approve`, { notify: false }))

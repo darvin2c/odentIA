@@ -621,7 +621,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       kind: "return",
       motive: "too_small",
       way: "pickup",
-      wants: "saldo",
+      wants: "store_credit",
       takes: [],
       said: "Me quedó chica",
       returns: [{ variantId: ids.t38, quantity: 1 }],

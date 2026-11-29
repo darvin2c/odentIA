@@ -66,7 +66,7 @@ function todayInLima() {
 const POLICY = {
   enabled: true,
   maxCents: null,
-  advance: "nada",
+  advance: "none",
   onlyReturning: false,
   places: [],
 }
@@ -104,7 +104,7 @@ test.beforeAll(async () => {
   ).product.id as string
   ids.variant = (await call("GET", `/products/${product}`)).product.variants[0].id
   await call("POST", `/variants/${ids.variant}/movements`, { kind: "entry", quantity: 6 })
-  await call("PUT", "/on-delivery-policy", { ...POLICY, failedTrip: "clienta" })
+  await call("PUT", "/on-delivery-policy", { ...POLICY, failedTrip: "customer" })
   const order = async (customerName: string, courier: string) => {
     const made = (
       await call("POST", "/orders", {

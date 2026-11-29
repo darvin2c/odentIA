@@ -315,7 +315,7 @@ test("Kevin cobra en efectivo con vuelto, anota «No se entregó» y recoge una 
       kind: "return",
       motive: "too_small",
       way: "pickup",
-      wants: "saldo",
+      wants: "store_credit",
       takes: [],
       said: "Me quedó chica",
       returns: [{ variantId: setup.variant, quantity: 1 }],

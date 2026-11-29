@@ -575,7 +575,7 @@ describe("anotar al recibir fuera de la regla", () => {
 
 describe("el adelanto y el vuelto", () => {
   it("con adelanto del envío espera su pago por link antes de salir; pagado, el resto en la puerta", async () => {
-    await policy({ maxCents: 40000, failedTrip: "customer", advance: "envio" })
+    await policy({ maxCents: 40000, failedTrip: "customer", advance: "shipping" })
     const made = await create({ customerName: "Brenda Soto" })
     expect(made).toMatchObject({ state: "to_pay", advanceCents: 1000 })
     // «Lo que falta» dice lo que adelanta; el resto, en la puerta.
