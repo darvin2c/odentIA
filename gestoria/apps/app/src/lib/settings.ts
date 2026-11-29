@@ -779,6 +779,11 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     section: "datos",
     terms: ["número de pedido", "numero", "letras", "prefijo", "pedido"],
   },
+  {
+    text: "Horas de separado",
+    section: "datos",
+    terms: ["separado", "separar", "reserva", "apartado", "vence", "por pagar"],
+  },
   { text: "Logo y portada", section: "marca", terms: ["logo", "portada", "foto", "imagen"] },
   { text: "Color de tu marca", section: "marca", terms: ["color", "colores"] },
   {

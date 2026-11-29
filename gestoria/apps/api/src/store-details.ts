@@ -23,7 +23,10 @@ import { can } from "./permissions.js"
 import { hoursWords } from "./sofi/options.js"
 import {
   cleanRuc,
+  HOLD_HOURS_PROBLEM,
   isRucRegime,
+  MAX_HOLD_HOURS,
+  MIN_HOLD_HOURS,
   ORDER_PREFIX_PATTERN,
   ORDER_PREFIX_PROBLEM,
   rucProblem,
@@ -37,9 +40,10 @@ import { isTimeZone } from "./time.js"
 
 /**
  * Configuración › Datos de la tienda (lienzo aprobado el 28 nov 2026): quién es la tienda (nombre,
- * país y hora; ADR 0222), sus impuestos (RUC y régimen, opcionales), su moneda, cómo la encuentran
- * y las letras del número de pedido. Una sola operación para guardar, con sus reglas aquí y no en
- * la pantalla:
+ * país y hora; ADR 0222), sus impuestos (RUC y régimen, opcionales), su moneda, cómo la
+ * encuentran, las letras del número de pedido y las horas que separa un pedido por pagar (valen
+ * para los que se anotan después). Una sola operación para guardar, con sus reglas aquí y no en la
+ * pantalla:
  *
  * - La moneda se cambia solo mientras la tienda no tenga ventas (los pedidos de prueba no
  *   cuentan). No convierte nada: cada precio conserva su cifra, así que con precios o envíos ya
@@ -128,6 +132,12 @@ export const storeDataInput = z.object({
     const letters = value.toUpperCase()
     return ORDER_PREFIX_PATTERN.test(letters) ? letters : undefined
   }, ORDER_PREFIX_PROBLEM).optional(),
+  holdHours: z
+    .number({ error: HOLD_HOURS_PROBLEM })
+    .int(HOLD_HOURS_PROBLEM)
+    .min(MIN_HOLD_HOURS, HOLD_HOURS_PROBLEM)
+    .max(MAX_HOLD_HOURS, HOLD_HOURS_PROBLEM)
+    .optional(),
 })
 
 export type StoreDataInput = z.infer<typeof storeDataInput>
@@ -148,6 +158,7 @@ const DATA_COLUMNS = {
   socialTiktok: store.socialTiktok,
   socialFacebook: store.socialFacebook,
   orderPrefix: store.orderPrefix,
+  holdHours: store.holdHours,
 }
 
 const TAX_KEYS = ["taxRegime", "taxId", "legalName", "fiscalAddress"] as const
@@ -373,12 +384,14 @@ export async function storeProfile(appDb: Db, person: Person, storeId: string) {
           .from(storeAgent)
           .where(and(eq(storeAgent.storeId, storeId), isNotNull(storeAgent.teamHours)))
       : []
-    const { name, country, timeZone, currency, orderPrefix } = data
+    const { name, country, timeZone, currency, orderPrefix, holdHours } = data
     return {
       name,
       country,
       timeZone,
       currency,
+      /** Las horas que separa un pedido por pagar. */
+      holdHours,
       tax: {
         regime: data.taxRegime,
         taxId: data.taxId,

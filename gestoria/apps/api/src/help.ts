@@ -285,7 +285,7 @@ export const HELP_SCREENS = {
     path: "/settings/details",
     opens: "settings",
     purpose:
-      "El nombre, el país y la hora de la tienda, su RUC y su régimen de impuestos, su moneda, cómo la encuentran sus clientas y las letras del número de pedido.",
+      "El nombre, el país y la hora de la tienda, su RUC y su régimen de impuestos, su moneda, cómo la encuentran sus clientas, las letras del número de pedido y las horas que separa un pedido por pagar.",
     terms: [
       "datos de la tienda",
       "nombre",
@@ -301,6 +301,7 @@ export const HELP_SCREENS = {
       "whatsapp de la tienda",
       "redes",
       "número de pedido",
+      "horas de separado",
     ],
   },
   marca: {
@@ -308,7 +309,7 @@ export const HELP_SCREENS = {
     path: "/settings/brand",
     opens: "settings",
     purpose: "El logo, el color, la foto de portada y el nombre del link de la tienda.",
-    terms: ["marca", "logo", "color", "portada", "link de la tienda"],
+    terms: ["marca", "logo", "color", "portada", "link de la tienda", "web de la tienda", "mi página", "gestoria24.com"],
   },
   equipo: {
     label: "Equipo y repartidores",
@@ -625,7 +626,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En el menú, en Tus agentes, en Sofi, cada parte tiene su «Cambiar». En «Cómo habla» eliges su tono viendo un ejemplo de cada uno (cercana, amable y formal o directa), si trata de tú o de usted, los emojis y cómo se presenta. En «Qué ofrece» marcas lo que puede ofrecer para cerrar: envío gratis, un descuento, un regalo o una rebaja si lleva dos.",
           "En «Cuándo te pasa el chat» eliges si te lo pasa cuando la clienta está molesta o cuando el pedido pasa de un monto, quién aprueba un cambio o una devolución, y el horario de tu equipo: fuera de él, Sofi dice cuándo le responden y tú decides si sigue vendiendo. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
-          "Lo que no se elige: ofrece una sola vez, a cambio de pagar en 24 horas, nunca baja del mínimo de cada producto y con pago al recibir no hay oferta.",
+          "Lo que no se elige: ofrece una sola vez, a cambio de pagar en 24 horas (o en las horas de separado de tu tienda, si son menos), nunca baja del mínimo de cada producto y con pago al recibir no hay oferta.",
         ],
         needs: "settings",
         screen: "sofi",
@@ -676,7 +677,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Qué hace gestorIA sola con los pedidos?",
         a: [
           "El día de la entrega, desde las 8 a. m., pasa a «Preparando» lo que sale ese día y, si va en tu reparto y no tiene repartidor, le pone al de siempre: el único que tienes o el que más llevó a esa zona. Si no encuentra a nadie, te lo deja en «Te toca».",
-          "Si un pedido por pagar no se paga en 24 horas, libera lo separado y lo anula sola, con su motivo; no lo hace si espera que alguien confirme su captura. Sofi le recuerda el link a la clienta una vez, 3 horas antes de que venza.",
+          "Si un pedido por pagar no se paga antes de que venza lo separado (24 horas, salvo que la tienda elija otras), libera lo separado y lo anula sola, con su motivo; no lo hace si espera que alguien confirme su captura. Sofi le recuerda el link a la clienta una vez, 3 horas antes de que venza.",
           "Todo queda en «El seguimiento» de la página del pedido, con quién lo hizo: gestorIA, Sofi, la pasarela o la persona. Los avisos a la clienta quedan escritos ahí y todavía no se envían.",
         ],
         needs: "sales.handle",
@@ -686,8 +687,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "separado",
         q: "¿El producto queda separado mientras la clienta paga?",
         a: [
-          "Sí: un pedido por pagar le separa lo que lleva 24 horas (o hasta que vence el precio acordado, si es antes). Mientras tanto no se le vende a otra clienta, ni desde Pedidos ni por Sofi, y el stock del Catálogo no cambia: baja recién al confirmar el pago.",
-          "Si vence sin pago, lo separado vuelve a venderse y el pedido se anula solo. Uno que se paga al recibir no separa: su stock baja al salir.",
+          "Sí: un pedido por pagar le separa lo que lleva las horas que eligió la tienda, 24 de entrada (o hasta que vence el precio acordado, si es antes). Mientras tanto no se le vende a otra clienta, ni desde Pedidos ni por Sofi, y el stock del Catálogo no cambia: baja recién al confirmar el pago.",
+          "Si vence sin pago, lo separado vuelve a venderse y el pedido se anula solo. Si su captura «No coincide», tiene al menos 24 horas más para mandar otra. Uno que se paga al recibir no separa: su stock baja al salir.",
         ],
         needs: "sales.handle",
         screen: "pedidos",
@@ -1514,11 +1515,32 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "datos",
       },
       {
+        id: "hold-hours",
+        q: "¿Cómo cambio las horas de separado de un pedido por pagar?",
+        a: [
+          "En Datos de la tienda, en «Pedidos», escribe en «Horas de separado» un número de 1 a 72 y toca «Guardar». Vienen 24. Es el tiempo que un pedido por pagar guarda lo que lleva, igual si lo anotas tú o si lo arma Sofi; si no se paga, se anula solo.",
+          "Vale para los pedidos nuevos: los que ya tienes conservan su hora. Un precio negociado dura como mucho 24 horas; con más horas de separado, el pedido con ese precio separa hasta que el precio vence.",
+        ],
+        needs: "settings",
+        screen: "datos",
+      },
+      {
         id: "tu-marca",
         q: "¿Cómo pongo mi logo y el color de mi marca?",
         a: [
           "En Configuración, en Tu marca: suelta tu logo en el recuadro o pégalo con Ctrl + V; si aún no tienes logo, también lo eliges con «Elegir imagen», y si ya tienes uno, lo cambias con «Cambiar». Con «Ajustar» lo recortas. Salen los colores de tu logo: toca uno, o usa «Otro color». Cualquier color vale; si no se lee bien, te lo dice y los botones usan un tono más oscuro.",
           "También pones la portada, el nombre que ve la clienta y tu link, sin tildes ni espacios: al escribirlo te dice si está libre. Al lado (en el celular, «Ver cómo queda») ves cómo lo verá tu clienta. Nada se guarda hasta «Guardar»; si sales antes, te pregunta.",
+        ],
+        needs: "settings",
+        screen: "marca",
+      },
+      {
+        id: "web-de-la-tienda",
+        q: "¿Dónde está la web de mi tienda y qué puede hacer ahí la clienta?",
+        a: [
+          "Tu tienda tiene su web en tu link seguido de «.gestoria24.com» (por ejemplo, calzadosrosa.gestoria24.com); el link lo eliges en Tu marca, y si lo cambias, el de antes lleva al nuevo. Salen los productos que tienen encendido «Se muestra en tu catálogo», con tu logo, tu color y tu portada.",
+          "Ahí la clienta mira, busca y filtra por categoría y talla, abre cada producto y lo agrega al carrito sin crear cuenta. El carrito es donde paga: pone su entrega, ve el envío de tus zonas y, si lo tienes, cuánto le falta para el envío gratis de tus Reglas de entrega. Lo que pide queda separado las horas de separado de Datos de la tienda.",
+          "Puede escribirle a Sofi desde la misma web. Cuando Sofi le manda el link de su pedido por WhatsApp, ese link abre su pedido en tu web, con sus datos tapados, para pagarlo. «Pagar ahora» usa Mercado Pago si lo tienes conectado en Integraciones; el pedido se confirma solo cuando Mercado Pago confirma el pago.",
         ],
         needs: "settings",
         screen: "marca",

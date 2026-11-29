@@ -19,7 +19,10 @@ import { CircleAlert, Info, Lock, Sparkles } from "lucide-react"
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react"
 import {
   cleanRuc,
+  hoursLabel,
   IGV_PERCENT,
+  MAX_HOLD_HOURS,
+  MIN_HOLD_HOURS,
   orderCode,
   REGIMES,
   RUC_REGIMES,
@@ -702,8 +705,20 @@ function DataForm({
               en el cobro, en el despacho y en lo que ve tu clienta.
             </span>
           </p>
+          <form.AppField name="holdHours" validators={check("holdHours")}>
+            {(field) => (
+              <field.TextField
+                label="Horas de separado"
+                id={`${id}-holdHours`}
+                inputMode="numeric"
+                maxLength={2}
+                description={`De ${MIN_HOLD_HOURS} a ${MAX_HOLD_HOURS}. Es lo que un pedido por pagar le guarda a tu clienta lo que lleva; si no paga, se anula solo. Vale para los pedidos nuevos.`}
+              />
+            )}
+          </form.AppField>
           <Row label="Cuánto dura un precio negociado" value="24 horas">
-            Cuando Sofi acuerda un precio con tu clienta, vale 24 horas. Por ahora no se cambia.
+            Cuando Sofi acuerda un precio con tu clienta, vale 24 horas, o tus horas de separado si
+            son menos. Por ahora no se cambia.
           </Row>
         </FormSection>
 
@@ -923,6 +938,7 @@ function ReadOnlyData({ profile }: { profile: StoreProfile }) {
       </FormSection>
       <FormSection title="Pedidos" className="gap-5 sm:gap-5">
         <Row label="Próximo pedido" value={orderCode(profile.orderPrefix, profile.nextNumber)} />
+        <Row label="Horas de separado" value={hoursLabel(profile.holdHours)} />
       </FormSection>
     </div>
   )

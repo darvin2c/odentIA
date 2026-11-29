@@ -104,6 +104,13 @@
   font-size: calc(var(--s) * 0.38);
   letter-spacing: -0.03em;
 }
+.vv .logo img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #fff;
+}
 .vv .hd-name {
   font-family: var(--vv-display);
   font-weight: 800;
@@ -268,26 +275,10 @@
   }
 }
 .vv .sofi {
-  width: 46px;
-  height: 52px;
+  width: 48px;
   flex: none;
-}
-.vv .sofi-fig {
-  animation: vv-idle 2.8s ease-in-out infinite;
-  transform-origin: 32px 60px;
-}
-@keyframes vv-idle {
-  0%,
-  100% {
-    transform: translateY(0) scale(1, 1);
-  }
-  42%,
-  52% {
-    transform: translateY(-5px) scale(0.985, 1.025);
-  }
-  86% {
-    transform: translateY(0) scale(1.04, 0.96);
-  }
+  display: flex;
+  align-items: flex-end;
 }
 
 /* nombre, precio, opciones */
@@ -606,6 +597,12 @@
   45% {
     transform: scale(1.5);
   }
+}
+
+/* en la web pública el celular es la página: la barra queda fija abajo */
+.vv.flow .bar {
+  position: fixed;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 /* hojas dentro del teléfono */
@@ -1273,4 +1270,107 @@
   aspect-ratio: 4 / 5;
   border-radius: 18px;
   background: var(--vv-chip);
+}
+
+/* Sofi: el globo de vidrio con ojos, del color de la tienda (tablero 16). */
+.sofi-orb {
+  display: block;
+  overflow: visible;
+  flex: none;
+}
+.sofi-orb .sofi-body {
+  animation: sofi-sway 3.2s ease-in-out infinite;
+  transform-origin: 60px 96px;
+}
+.sofi-orb .sofi-eyes {
+  animation: sofi-blink 4.6s infinite;
+  transform-origin: 63px 48px;
+}
+.sofi-orb .sofi-pupils {
+  animation: sofi-look 8s ease-in-out infinite;
+}
+.sofi-orb .sofi-eye {
+  fill: color-mix(in oklab, var(--vv-brand) 20%, #170b09);
+}
+.sofi-orb .sofi-arc {
+  fill: none;
+  stroke: color-mix(in oklab, var(--vv-brand) 20%, #170b09);
+  stroke-width: 3.6;
+  stroke-linecap: round;
+}
+/* Cerrada, salta poquito de vez en cuando. */
+.sofi-hop .sofi-orb {
+  animation: sofi-hop 14s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+@keyframes sofi-sway {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(-1.2deg);
+  }
+}
+@keyframes sofi-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes sofi-look {
+  0%,
+  28%,
+  100% {
+    transform: translate(0, 0);
+  }
+  36%,
+  52% {
+    transform: translate(3px, -0.6px);
+  }
+  62%,
+  78% {
+    transform: translate(-3px, 0.6px);
+  }
+}
+@keyframes sofi-hop {
+  0%,
+  91%,
+  100% {
+    transform: none;
+  }
+  93.5% {
+    transform: translateY(-7px);
+  }
+  95.5% {
+    transform: translateY(0) scale(1.05, 0.95);
+  }
+  97% {
+    transform: translateY(-2.5px);
+  }
+  98.5% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sofi-orb,
+  .sofi-orb * {
+    animation: none !important;
+  }
+}
+/* Sofi al lado de «Agregar al carrito» en la barra del producto. */
+.vv .bar-sofi {
+  border: 0;
+  background: none;
+  padding: 0;
+  min-width: 48px;
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  cursor: pointer;
 }

@@ -35,6 +35,16 @@ const schema = z.object({
   /** La dirección pública de este servidor (`https://servidor.gestoria24.com`): adonde avisa el link de pago. */
   GESTORIA_API_URL: z.string().url().optional(),
   /**
+   * La clave que comparte con la web de las tiendas (`apps/storefront`, la misma
+   * `GESTORIA_STOREFRONT_KEY` del Worker): así el tope por IP es el de la clienta. Vacía: el tope
+   * cuenta la IP de Cloudflare, una sola para todas las tiendas.
+   */
+  GESTORIA_STOREFRONT_KEY: z
+    .string()
+    .trim()
+    .default("")
+    .refine((value) => value === "" || value.length >= 32, "Al menos 32 caracteres al azar"),
+  /**
    * La llave de las credenciales que pone cada tienda (el link de pago), 32 bytes en base64.
    * Vacía: el link de pago no está disponible; lo demás funciona.
    */

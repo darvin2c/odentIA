@@ -9,9 +9,11 @@
 
 import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import {
+  paymentAttempt,
   orderPayment,
   store,
   storeMember,
+  storeLink,
   storePaymentLink,
   storePaymentLinkAttempt,
   storePaymentMethod,
@@ -63,6 +65,10 @@ const people = {
 type Who = keyof typeof people
 const storeId = randomUUID()
 const base = `/api/stores/${storeId}`
+
+function publicPath(url: string) {
+  return "/public/stores/calzadosrosa/orders/" + new URL(url).pathname.split("/").at(-1)
+}
 
 /** El Mercado Pago de mentira: lo que crea y los pagos que «existen». */
 const mp = {
@@ -241,6 +247,7 @@ beforeAll(async () => {
   await db.ownerDb
     .insert(store)
     .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" })
+  await db.ownerDb.insert(storeLink).values({ name: "calzadosrosa", storeId, createdBy: "u-rosa" })
   await db.ownerDb.insert(storeMember).values([
     { storeId, userId: "u-rosa", role: "owner" },
     { storeId, userId: "u-mario", role: "admin", addedBy: "u-rosa" },
@@ -699,10 +706,25 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     expect((await call("rosa", "POST", `${base}/payment-link/test`)).json.error.code).toBe(
       "LINK_REAL_MODE",
     )
+    const before = mp.preferences.length
     const link = await call("lucia", "POST", `${base}/orders/${id}/link`)
-    expect(link.json.url).toBe(`https://www.mercadopago.test/checkout?pref=${id}`)
+    expect(link.json.url).toMatch(/^https:\/\/calzadosrosa\.gestoria24\.com\/order\/[A-Za-z0-9_-]{22}$/)
+    const path = publicPath(link.json.url)
+    const summary = await app.request(SERVER + path)
+    expect(summary.status).toBe(200)
+    expect(summary.headers.get("cache-control")).toContain("no-store")
+    const shown = (await summary.json()) as Json
+    expect(shown).not.toHaveProperty("address")
+    // Cómo llega sin la dirección: el método, la zona y el día; nunca el teléfono.
+    expect(Object.keys(shown.delivery as Json).sort()).toEqual(["name", "on", "zone"])
+    expect(JSON.stringify(shown)).not.toMatch(/9\d{8}/)
+    expect((await app.request(SERVER + path.replace("calzadosrosa", "otratienda"))).status).toBe(404)
+    expect(mp.preferences).toHaveLength(before)
+    expect((await app.request(SERVER + path + "/payment-attempts", { method: "POST" })).status).toBe(200)
+    expect((await app.request(SERVER + path + "/payment-attempts", { method: "POST" })).status).toBe(200)
+    expect(mp.preferences).toHaveLength(before + 1)
     expect(mp.preferences.at(-1)).toMatchObject({
-      external_reference: id,
+      external_reference: expect.stringMatching(/^attempt:/),
       notification_url: `${SERVER}/webhooks/payment-link/${storeId}`,
       items: [{ unit_price: 139, currency_id: "PEN", quantity: 1 }],
     })
@@ -720,7 +742,7 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     mp.payments.set("9001", {
       id: 9001,
       status: "approved",
-      external_reference: id,
+      external_reference: mp.preferences.at(-1)!.external_reference,
       transaction_amount: 139,
       currency_id: "PEN",
     })
@@ -838,12 +860,62 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     mp.revoked = false
   })
 
+  it("«Pagar ahora» no queda trabado: vencido o con otro monto abre otro; en duda repite con la misma clave", async () => {
+    await connect("live")
+    const id = (await call("lucia", "POST", `${base}/orders`, order({ paymentMethodId: ids.link })))
+      .json.order.id
+    const path = publicPath((await call("lucia", "POST", `${base}/orders/${id}/link`)).json.url)
+    const pay = () => app.request(SERVER + path + "/payment-attempts", { method: "POST" })
+    const attempts = () =>
+      db.ownerDb.select().from(paymentAttempt).where(eq(paymentAttempt.orderId, id))
+    expect((await pay()).status).toBe(200)
+    const [first] = await attempts()
+    expect(first).toMatchObject({ status: "open", amountCents: 13900 })
+    // Venció (con lo separado): el siguiente toque abre otro y el de antes queda vencido.
+    await db.ownerDb
+      .update(paymentAttempt)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(paymentAttempt.id, first!.id))
+    expect((await pay()).status).toBe(200)
+    const afterExpiry = await attempts()
+    expect(afterExpiry.find((a) => a.id === first!.id)?.status).toBe("expired")
+    const second = afterExpiry.find((a) => a.status === "open")!
+    expect(second.id).not.toBe(first!.id)
+    // En duda (se cortó al crearlo): se vuelve a pedir con la misma clave, sin otro intento.
+    await db.ownerDb
+      .update(paymentAttempt)
+      .set({ status: "unknown", checkoutUrl: null })
+      .where(eq(paymentAttempt.id, second.id))
+    const before = mp.preferences.length
+    expect((await pay()).status).toBe(200)
+    expect(mp.preferences.at(-1)).toMatchObject({ external_reference: `attempt:${second.id}` })
+    expect(mp.preferences.length).toBe(before + 1)
+    expect((await attempts()).find((a) => a.id === second.id)?.status).toBe("open")
+    expect(await attempts()).toHaveLength(2)
+    // El pedido cambia de monto: el de antes deja de valer y se abre otro por el total nuevo.
+    await db.ownerDb
+      .update(paymentAttempt)
+      .set({ amountCents: 9900 })
+      .where(eq(paymentAttempt.id, second.id))
+    expect((await pay()).status).toBe(200)
+    const last = await attempts()
+    expect(last.find((a) => a.id === second.id)?.status).toBe("cancelled")
+    expect(last.filter((a) => a.status === "open")).toHaveLength(1)
+    // Deja la tienda como estaba: sin cuenta conectada y con lo separado libre.
+    expect((await call("rosa", "DELETE", `${base}/payment-link`)).status).toBe(204)
+    const cancelled = await call("lucia", "POST", `${base}/orders/${id}/cancel`, {
+      reason: "Prueba de intentos",
+    })
+    expect(cancelled.status).toBe(200)
+  })
+
   it("al desconectar, dice cuántos links enviados dejan de confirmarse solos y los olvida", async () => {
     await connect("live")
     const id = (await call("lucia", "POST", `${base}/orders`, order({ paymentMethodId: ids.link })))
       .json.order.id
-    await call("lucia", "POST", `${base}/orders/${id}/link`)
-    expect((await call("lucia", "GET", `${base}/orders/${id}`)).json.order.linkUrl).toBeTruthy()
+    const shared = await call("lucia", "POST", `${base}/orders/${id}/link`)
+    expect((await call("lucia", "GET", `${base}/orders/${id}`)).json.order.linkUrl).toBe(shared.json.url)
+    expect((await app.request(SERVER + publicPath(shared.json.url) + "/payment-attempts", { method: "POST" })).status).toBe(200)
     expect((await call("rosa", "GET", `${base}/payment-link`)).json.openLinks).toBeGreaterThan(0)
     expect((await call("lucia", "DELETE", `${base}/payment-link`)).status).toBe(403)
     expect((await call("rosa", "DELETE", `${base}/payment-link`)).status).toBe(204)
@@ -966,7 +1038,7 @@ describe("el link de pago con las claves de la tienda (su Access Token, con un p
     const id = (await call("lucia", "POST", `${base}/orders`, order({ paymentMethodId: ids.link })))
       .json.order.id
     const link = await call("lucia", "POST", `${base}/orders/${id}/link`)
-    expect(link.json.url).toBe(`https://www.mercadopago.test/checkout?pref=${id}`)
+    expect((await app.request(SERVER + publicPath(link.json.url) + "/payment-attempts", { method: "POST" })).status).toBe(200)
     // El aviso va en cada link: la tienda no configura nada en su panel.
     expect(mp.preferences.at(-1)).toMatchObject({
       notification_url: `${SERVER}/webhooks/payment-link/${storeId}`,
@@ -1013,7 +1085,8 @@ describe("el link de pago con las claves de la tienda (su Access Token, con un p
     const id = (await call("lucia", "POST", `${base}/orders`, order({ paymentMethodId: ids.link })))
       .json.order.id
     const link = await call("lucia", "POST", `${base}/orders/${id}/link`)
-    expect(link.json.error.code).toBe("LINK_REVOKED")
+    const attempt = await app.request(SERVER + publicPath(link.json.url) + "/payment-attempts", { method: "POST" })
+    expect((await attempt.json() as Json).error.code).toBe("LINK_REVOKED")
     expect((await status()).connection.state).toBe("sin_permiso")
     mp.revokedTokens.delete(KEYS_REAL)
     expect((await keys("rosa", "live", KEYS_REAL)).status).toBe(200)

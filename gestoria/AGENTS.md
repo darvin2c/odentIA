@@ -294,6 +294,14 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   vista previa de la ficha y «Probar como clienta» la usan y la usará el catálogo por link. Da
   solo lo vendible (ni costo, ni mínimo, ni lo que Sofi puede ofrecer, ni códigos, ni el stock
   exacto: «quedan pocas» hasta 3); la ruta pública, solo si `web_visible`.
+- La web de cada tienda es `apps/storefront` (Astro y React, armada en el servidor): la portada con el
+  catálogo (`GET /storefront/:link`, `publicCatalog`) y la página del producto, con las piezas de
+  `apps/app/src/storefront/` (sus `exports`), nunca una copia. El catálogo usa las cuentas del pedido
+  (`variantPrices`, `autoUnitCents`), filtra cada consulta por la tienda del link y dice solo lo
+  vendible; con el nombre de antes responde y la web lleva al de ahora. Grupos, categorías y tallas
+  salen de los datos; lo que no tiene productos no se ofrece. Agregar, chat y carrito se piden con
+  los `CustomEvent` de `src/lib/events.ts`: sin nadie que los atienda (`preventDefault`) se dice, y
+  nunca se da por agregado.
 - La pantalla de la ficha (`apps/app/src/product/`) es una página completa que se guarda sola: un
   borrador (`FichaStore` de `product/draft.ts`) con deshacer y rehacer, que envía solo lo que
   cambió y dice siempre cómo está («Guardando…», «Guardado», lo rechazado en su campo). Cada
@@ -479,11 +487,14 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - «Se lo di a…» (`packOrder`/`unpackOrder`, `entregas`) es una marca (`packed_at`, `packed_by`) con
   su línea en la historia, no un estado; se borra si cambia el día, el repartidor o lo que lleva, o
   si vuelve sin entregar. Dice con quién sale: el repartidor, la agencia o que lo recogen.
-- Un pedido por pagar separa lo suyo 24 horas, o lo que vale su precio negociado (`held_until`, el
-  mismo vencimiento de su link), sin moverlo en el kardex. Lo que se puede vender es el stock menos
-  lo separado: una sola cuenta (`stock-holds.ts`, dentro de `variantPrices`) para cotizar, armar el
-  pedido, «Para vender», los cambios y lo que Sofi ve. Uno que espera una captura sigue separando.
-  Los de prueba, los que se pagan al recibir, los cambios y los de antes no separan.
+- Un pedido por pagar separa lo suyo las horas de su tienda (`store.hold_hours`, de 1 a 72, 24 de
+  entrada; Datos de la tienda), o lo que vale su precio negociado si vence antes (`held_until`, el
+  mismo vencimiento de su link), sin moverlo en el kardex. Pedidos y el plazo de lo que ofrece Sofi
+  usan `holdUntil`; cambiarlas no mueve los pedidos hechos; tras «No coincide» son 24 horas más.
+  Lo que se puede vender es el stock menos lo separado: una sola cuenta (`stock-holds.ts`, dentro
+  de `variantPrices`) para cotizar, armar el pedido, «Para vender», los cambios y lo que Sofi ve.
+  Uno que espera una captura sigue separando. Los de prueba, los que se pagan al recibir, los
+  cambios y los de antes no separan.
 - Lo automático corre en la vuelta de la API (`automations.ts`, cada 5 minutos, un servidor a la
   vez), con el dueño de la base y siempre dentro de la tienda del pedido. Cada cosa lleva su clave
   en la historia (`order_event.auto_key`, que solo escribe el sistema; `0088`) y pasa una vez:
@@ -496,8 +507,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   - Sofi (`SOFI_ACTOR`): recuerda el link una vez, 3 horas antes de que venza, con texto fijo; y
     cobra lo que falta cuando una persona confirma una captura que no alcanza (abajo). Sin la pasarela
     conectada y usable no recuerda un link.
-  Sofi sigue sin asignar repartidor, sin separar más de 24 horas, sin alargarlo y sin empacar: la base
-  se lo niega (`0027` y `0088`).
+  Sofi sigue sin asignar repartidor, sin separar más de las horas de su tienda, sin alargarlo y sin
+  empacar: la base se lo niega (`0027`, `0088` y `0125`).
 - «¿Cuánto llegó?» (dinero): al confirmar una captura se confirma lo que llegó, nunca más de lo
   anotado (la base no deja cambiar el monto en ningún otro paso). Si la captura confirmada (Yape,
   Plin, transferencia) no alcanza, anotada por lo que dice o confirmada por menos, y el pedido no
@@ -951,6 +962,34 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   es su tipo (`preguntas`, con `questions_seen` como cursor), para quien atiende.
 - La tarjeta para instalar y activar (`InstallCard`) va en la pantalla de entrada de la tienda:
   Inicio (`home.tsx`). En Avisos al celular, cada persona elige los suyos; soporte no.
+
+## La conversación privada en la vitrina (`apps/api/src/storefront-chat.ts`)
+
+- Son dos enlaces. El del pedido (`/order/<clave>`) se comparte: muestra el pedido tapado y deja
+  pagar, y nunca lleva ni devuelve el personal. El personal (`/chat#<clave>`) lo emite solo Sofi, con
+  `payment_link`, para un pedido de verdad de su conversación de WhatsApp (la base lo vuelve a
+  mirar): vale 24 horas y una vez. Nada se reconoce por teléfono ni por el número del pedido.
+- Se canjea solo con el toque de la clienta (POST): la clave va tras «#», así abrirlo o
+  previsualizarlo no lo gasta. Queda en una cookie `__Host-`, `httpOnly` y `Secure`, por 7 días; la
+  base guarda solo las huellas y la aplicación solo puede emitir.
+- La página `/chat` (privada, sin caché) muestra lo que escribió la clienta y lo que de verdad le
+  llegó, nunca lo «sin enviar» ni el detalle de Sofi (`publicMessages`). Con la sesión se escribe en
+  esa misma conversación; sin ella, en el chat web del carrito.
+
+## Conversar con Sofi desde la vitrina (`apps/api/src/storefront-messages.ts`)
+
+- Es la tubería de siempre (`answer`). Sin cuenta, la clave del carrito abre una conversación `web`
+  aislada: no se une a otra por teléfono ni por número de pedido, no la leen `search_history` ni
+  Argos, y un carrito de un chat de otro canal no la abre.
+- Lo respondido en la web queda `delivery = 'web'`: el envío toma solo `unsent`. Lo escrito en la web
+  (`canal:web`) no toca `last_customer_at`. Si hay algo de WhatsApp sin responder, la respuesta sale
+  por WhatsApp (`answersOnWeb`).
+- Cada envío lleva el id del navegador (repetirlo no duplica y vuelve a pedir la respuesta que
+  faltó), con tope por minuto, por tienda y 60 al día por conversación. Se entrega solo texto: sin
+  fotos, avisos de stock ni permisos de promociones; el equipo no responde un chat web.
+- «Seguir por WhatsApp» lleva un código al azar del carrito (24 horas, una vez, solo su huella). Al
+  llegar por WhatsApp pasa lo elegido como dato de ese mensaje; no une las conversaciones ni le
+  muestra a la web nada de WhatsApp.
 
 ## La web pública (B8)
 

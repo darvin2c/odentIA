@@ -293,7 +293,7 @@ async function writtenChannelsIn(tx: Db, storeId: string) {
     from pairs p
     join conversation conv on conv.id = p.conversation_id
     join conversation_message m on m.conversation_id = conv.id and m.author = 'customer'
-    where conv.channel <> 'test'
+    where conv.channel not in ('test', 'web')
     group by p.root, conv.channel`)
   const byRoot = new Map<string, Map<string, Tally>>()
   for (const row of rows) {

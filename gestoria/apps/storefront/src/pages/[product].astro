@@ -1,0 +1,77 @@
+---
+import { firstChoice, type Showcase } from "@gestoria/app/storefront/lib"
+import { CartCheckout } from "../components/cart/CartCheckout"
+import { SofiPanel } from "../components/SofiPanel"
+import { ProductView } from "../components/ProductView"
+import Unavailable from "../components/Unavailable.astro"
+import Base from "../layouts/Base.astro"
+import { load, movedTo } from "../lib/api"
+import type { Catalog } from "../lib/catalog"
+import { choiceOf } from "../lib/choice"
+import { API_ORIGIN, withVisitor } from "../lib/origin"
+import { productDescription, productJsonLd } from "../lib/seo"
+import { storeOf } from "../lib/store"
+
+const link = storeOf(Astro.url.hostname, import.meta.env.DEV)
+const slug = Astro.params.product ?? ""
+const result =
+  link && /^[a-z0-9-]{1,80}$/.test(slug)
+    ? await load<Showcase>(API_ORIGIN, `/storefront/${link}/${slug}`, withVisitor(fetch, Astro.request))
+    : ({ status: "missing" } as const)
+
+// Un enlace con el nombre de antes de la tienda lleva a la misma página en el de ahora.
+if (link && result.status === "missing") {
+  const catalog = await load<Catalog>(API_ORIGIN, `/storefront/${link}`, withVisitor(fetch, Astro.request))
+  const moved =
+    catalog.status === "ok" ? movedTo(Astro.url, link, catalog.data.store.link) : null
+  if (moved) return Astro.redirect(moved, 302)
+}
+
+const page = result.status === "ok" ? result.data : null
+if (result.status !== "ok") Astro.response.status = result.status === "missing" ? 404 : 503
+Astro.response.headers.set("Cache-Control", page ? "public, max-age=60" : "no-store")
+if (result.status === "unavailable") Astro.response.headers.set("Retry-After", "60")
+
+const first = page ? firstChoice(page) : null
+const origin = Astro.url.origin
+const canonical = page ? `${origin}/${page.product.slug ?? page.product.id}` : ""
+// Los enlaces de las fotos vencen: la vista previa del enlace usa una dirección que no cambia.
+const image = page?.media.photos.length ? `${origin}/photo/${slug}` : null
+---
+
+{
+  page && first ? (
+    <Base
+      title={`${page.product.name} · ${page.store.name}`}
+      description={productDescription(page)}
+      canonical={canonical}
+      image={image}
+      type="product"
+      siteName={page.store.name}
+      color={page.store.color}
+      icon={page.store.logo ? "/brand/logo" : null}
+      jsonLd={productJsonLd(page, canonical, image)}
+    >
+      <ProductView
+        client:load
+        page={page}
+        first={first}
+        initial={choiceOf(page, Astro.url.searchParams, first)}
+      />
+      <CartCheckout client:load store={page.store} />
+      <SofiPanel client:load store={page.store} />
+    </Base>
+  ) : result.status === "missing" ? (
+    <Unavailable
+      title="Ese producto no está en la tienda"
+      text="Puede que ya no se venda o que el enlace esté incompleto."
+      action={link ? { href: "/", label: "Ver el catálogo" } : undefined}
+    />
+  ) : (
+    <Unavailable
+      title="No pudimos abrir el producto"
+      text="Vuelve a intentarlo en un momento."
+      action={{ href: Astro.url.pathname + Astro.url.search, label: "Volver a intentar" }}
+    />
+  )
+}

@@ -1050,7 +1050,12 @@ export async function customerForOrderIn(
   storeId: string,
   actorUserId: string,
   input: { customerId: string | null; customerName: string; customerPhone: string | null },
-  options: { conversationId?: string | null; test?: boolean } = {},
+  options: {
+    conversationId?: string | null
+    test?: boolean
+    /** La ficha que ya abrió este mismo carrito de la vitrina (quien tiene su clave). */
+    cartCustomerId?: string | null
+  } = {},
 ): Promise<{ id: string; name: string; phone: string | null } | null> {
   if (options.test) return null
   if (input.customerId) {
@@ -1065,15 +1070,19 @@ export async function customerForOrderIn(
     const head = await rootRow(tx, storeId, row.id)
     return { id: head.id, name: head.name, phone: input.customerPhone ?? head.phone }
   }
-  if (options.conversationId) {
-    // Sofi vuelve a anotar el pedido en la misma conversación: es la misma clienta.
-    const head = await conversationCustomerIn(tx, storeId, options.conversationId)
-    if (head) {
-      return {
-        id: head.id,
-        name: input.customerName || head.name,
-        phone: input.customerPhone ?? head.phone,
-      }
+  // Sofi vuelve a anotar en la misma conversación, o el mismo carrito vuelve a pedir: es la misma
+  // clienta, sin abrirle una segunda ficha.
+  const conversationHead = options.conversationId
+    ? await conversationCustomerIn(tx, storeId, options.conversationId)
+    : null
+  const head =
+    conversationHead ??
+    (options.cartCustomerId ? await rootRow(tx, storeId, options.cartCustomerId) : null)
+  if (head) {
+    return {
+      id: head.id,
+      name: input.customerName || head.name,
+      phone: input.customerPhone ?? head.phone,
     }
   }
   if (!input.customerName)

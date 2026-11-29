@@ -268,8 +268,8 @@ test("la vitrina anuncia lo de la variante elegida y su carrito cobra lo que arm
     await shot(page, "probar-vitrina-variante-1440")
 
     // Dos pares de la 38: el carrito dice lo que arma el servidor (2 × 110 + 10 de envío).
-    await panel.getByRole("button", { name: "Lo quiero" }).click()
-    await panel.getByRole("button", { name: "Lo quiero" }).click()
+    await panel.getByRole("button", { name: "Agregar al carrito" }).first().click()
+    await panel.getByRole("button", { name: "Agregar al carrito" }).first().click()
     await panel.getByRole("button", { name: /^Tu carrito, 2/ }).click()
     const cart = panel.getByRole("dialog", { name: "Tu carrito" })
     const payNow = cart.getByRole("button", { name: /^Pagar ahora/ })
@@ -342,7 +342,7 @@ test("en el teléfono la prueba es un cajón, y la vista previa muestra celular 
     .or(panel.getByRole("button", { name: "Vitrina" }))
     .first()
     .click()
-  await expect(panel.getByRole("button", { name: "Lo quiero" })).toBeVisible()
+  await expect(panel.getByRole("button", { name: "Agregar al carrito" }).first()).toBeVisible()
   await noSideScroll(page)
   await shot(page, "probar-vitrina-390")
   await page.keyboard.press("Escape")
