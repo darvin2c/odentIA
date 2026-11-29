@@ -2915,20 +2915,20 @@ export async function createPaymentLinkWith(
       throw new StoreError(
         409,
         "LINK_NOT_CONNECTED",
-        "La tienda todavía no conectó su link de pago. Se conecta en Configuración › Cobros.",
+        "La tienda todavía no conectó su link de pago. Se conecta en Configuración › Integraciones › Mercado Pago.",
       )
     if (!link.usable)
       throw new StoreError(
         409,
         "LINK_NOT_CONNECTED",
-        "Mercado Pago ya no deja cobrar con la cuenta de la tienda: vuelve a conectarla en Configuración › Cobros.",
+        "Mercado Pago ya no deja cobrar con la cuenta de la tienda: vuelve a conectarla en Configuración › Integraciones › Mercado Pago.",
       )
     // En modo prueba el dinero es de prueba: un pedido de verdad nunca se cobra así.
     if (link.mode !== "live")
       throw new StoreError(
         409,
         "LINK_TEST_MODE",
-        "Mercado Pago está en modo prueba: este pedido se cobra con captura o al recibir hasta que pases a «Cobrar de verdad» en Cobros.",
+        "Mercado Pago está en modo prueba: este pedido se cobra con captura o al recibir hasta que pases a «Cobrar de verdad» en Integraciones › Mercado Pago.",
       )
     const connection = link.row
     const { name, currency } = await storeRow(tx, storeId)

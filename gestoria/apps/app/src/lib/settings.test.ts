@@ -47,7 +47,6 @@ describe("qué ve cada rol en Configuración", () => {
       "Lo que falta",
       "Datos de la tienda",
       "Tu marca",
-      "Sofi",
       "Cobros",
       "Entregas",
       "Integraciones",
@@ -101,6 +100,13 @@ describe("qué ve cada rol en Configuración", () => {
     expect(configSectionOf("/settings/payment-methods")?.label).toBe("Cobros")
     expect(configSectionOf("/settings/notifications")?.label).toBe("Avisos al celular")
     expect(configSectionOf("/settings/otro")).toBeNull()
+    expect(configSectionOf("/sofi")).toBeNull()
+    expect(configSectionOf("/settings/sofi")).toBeNull()
+    expect(
+      configGroupsFor(owner)
+        .find((g) => g.label === "Vender")
+        ?.items.map((i) => i.label),
+    ).toEqual(["Cobros", "Entregas"])
   })
 })
 
@@ -211,7 +217,7 @@ describe("lo que falta para vender", () => {
     const link = more.find((i) => i.id === "link")
     expect(link?.action).toEqual({
       label: "Conectar pasarela",
-      path: "/settings/payment-methods",
+      path: "/settings/integrations/mercado-pago",
     })
     expect(link?.detail).toContain("Yape y Plin")
     // Los chats todavía dicen «Muy pronto»: Sofi no vende sola, y el título no lo promete.
@@ -361,7 +367,7 @@ describe("el buscador de Configuración", () => {
       expect.arrayContaining([
         "Yape › Cobros",
         "Yape, Plin y transferencias › Cobros",
-        "Cobrar por link de pago › Cobros",
+        "Cobrar por link de pago › Integraciones",
         "Pago al recibir por forma de entrega › Entregas",
       ]),
     )
@@ -375,6 +381,19 @@ describe("el buscador de Configuración", () => {
         "Hora de la tienda › Datos de la tienda",
         "Franjas de entrega › Entregas",
       ]),
+    )
+  })
+
+  it("los enlaces a Sofi salen hacia Tus agentes, con los mismos permisos", () => {
+    expect(sectionById("sofi")).toMatchObject({
+      path: "/sofi",
+      needs: "settings",
+      support: false,
+    })
+    expect(searchConfig("probar a Sofi", owner, entries)[0]?.section.path).toBe("/sofi")
+    expect(searchConfig("sofi", sales, entries)).toEqual([])
+    expect(toDoItems(ROSA, STORE).selling.find((item) => item.id === "sofi")?.action.path).toBe(
+      "/sofi",
     )
   })
 
@@ -393,4 +412,27 @@ describe("el buscador de Configuración", () => {
     expect(find("whatsapp")).toEqual(["WhatsApp de la tienda › Integraciones"])
     expect(find("whatsapp", support)).toEqual([])
   })
+})
+
+it("el buscador abre la conexión de Mercado Pago y mantiene el permiso", () => {
+  const matches = searchConfig("mercado pago", owner, SEARCH_INDEX)
+  expect(matches.length).toBeGreaterThan(0)
+  for (const match of matches)
+    expect(match.section.path).toBe("/settings/integrations/mercado-pago")
+  expect(searchConfig("mercado pago", sales, SEARCH_INDEX)).toEqual([])
+  expect(configSectionOf("/settings/integrations/mercado-pago")?.needs).toBe("settings")
+})
+
+it("Integraciones distingue WhatsApp conectado de Mercado Pago caído", () => {
+  const lines = configLines(
+    {
+      ...ROSA,
+      whatsapp: { displayNumber: "+447700900850" },
+      paymentLink: { provider: "mercadopago", mode: "live", state: "sin_permiso" },
+    },
+    STORE,
+  )
+  expect(lines.integraciones?.summary).toContain("WhatsApp +447700900850: Conectado")
+  expect(lines.integraciones?.summary).toContain("Mercado Pago: Se cayó")
+  expect(lines.integraciones?.status).not.toBe("Conectado")
 })
