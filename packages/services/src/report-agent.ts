@@ -204,7 +204,7 @@ async function appointmentsPaid(tx: Db, orgId: string, appointmentIds: string[],
     select pa.id, pa.amount_cents, pa.created_at, pa.payment_id, p.amount_cents as payment_cents, pa.charge_id, c.currency, p.business_cents, e.appointment_id
     from paid
     join patient_payment_application pa on pa.organization_id = ${orgId} and pa.payment_id = paid.payment_id and pa.voided_at is null
-    join patient_payment p on p.organization_id = pa.organization_id and p.id = pa.payment_id and p.voided_at is null
+    join patient_payment p on p.organization_id = pa.organization_id and p.id = pa.payment_id and p.voided_at is null and p.prior_since is null
     join patient_charge c on c.organization_id = pa.organization_id and c.id = pa.charge_id and c.voided_at is null
     join encounter_procedure ep on ep.organization_id = c.organization_id and ep.id = c.encounter_procedure_id
     join encounter e on e.organization_id = ep.organization_id and e.id = ep.encounter_id and e.status = 'finalizada' and e.voided_at is null`)

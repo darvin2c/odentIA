@@ -21,6 +21,7 @@
     "import:peek": "tsx src/clinic-import-cli.ts peek",
     "import:prepare": "tsx src/clinic-import-cli.ts prepare",
     "import:citas": "tsx src/clinic-import-cli.ts appointments",
+    "import:balances": "tsx src/clinic-import-cli.ts balances",
     "import:carta": "tsx src/clinic-import-cli.ts letter",
     "import:clinica": "tsx src/clinic-import-cli.ts setup",
     "import:informe": "tsx src/clinic-import-cli.ts report",
