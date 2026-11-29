@@ -14,7 +14,6 @@ import {
   SkeletonRegion,
   SubmitButton,
   submitErrorMessage,
-  UsageMeter,
   useAppForm,
   useFormSurface,
   ViewTabs,
@@ -55,19 +54,14 @@ import {
   type ArgosView,
   type ArgosWaiting,
   argosTabOf,
-  budgetShortMinor,
   campaignTotals,
   hourText,
   MODE_LABELS,
   MODE_STATE,
-  metaCostText,
-  microsToMinor,
-  moneyMicros,
   PLAN_STATE_LABELS,
   percentText,
   planTotals,
   RESULT_LABELS,
-  returnText,
   scheduleText,
   WEEK_DAYS,
   waitingText,
@@ -76,7 +70,7 @@ import { plural } from "./lib/customers"
 import { HOME_KEY } from "./lib/home"
 import { storeToday } from "./lib/orders"
 import { clockOf, shortDate } from "./lib/profile"
-import { currencySymbol, money, moneyInput, readMoney } from "./lib/store"
+import { money } from "./lib/store"
 import { readUrl, toUrl } from "./lib/url-params"
 import { FromArgos } from "./profile"
 import { StoreHeader, useStoreContext } from "./stores"
@@ -86,8 +80,7 @@ import { StoreHeader, useStoreContext } from "./stores"
  * le encargó a Sofi y cómo terminó, lo que hará hoy (con lo que espera el sí arriba), cómo le fue a
  * cada campaña y las pocas reglas que pone la tienda. Argos decide con cuentas fijas; Sofi escribe,
  * conversa y vende. Todo sale de `GET /api/stores/:id/argos` (`reports.view`): aquí no se cuenta
- * nada de nuevo. Lo que se decide (el modo de cada campaña, el sí, quitar a una clienta, pasar el
- * presupuesto, las reglas) es de `argos.decide`; quien no lo tiene lo ve sin poder cambiarlo. Sin
+ * nada de nuevo. Lo que se decide (el modo de cada campaña, el sí, quitar a una clienta y cambiar las reglas) es de `argos.decide`; quien no lo tiene lo ve sin poder cambiarlo. Sin
  * WhatsApp conectado, lo escrito queda «en cola»: nada dice «enviado».
  */
 
@@ -229,8 +222,8 @@ function Argos() {
 function ArgosSkeleton() {
   return (
     <SkeletonRegion message="Cargando lo de Argos…" className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-[7.5rem] rounded-xl" />
         ))}
       </div>
@@ -342,12 +335,10 @@ function DidTab({ view, onTab }: { view: ArgosView; onTab: (tab: ArgosTab) => vo
   const { store } = useStoreContext()
   const cur = view.currency
   const t = campaignTotals(view.campaigns)
-  const { budget } = view.rules
-  const usedMinor = microsToMinor(budget.usedMicros, cur)
   const written = t.received + t.queued
   return (
     <div className="flex flex-col gap-5">
-      <section aria-label="Las cifras de Argos" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <section aria-label="Las cifras de Argos" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <KpiCard
           title="Vendió con sus campañas"
           value={money(t.soldCents, cur)}
@@ -366,17 +357,6 @@ function DidTab({ view, onTab }: { view: ArgosView; onTab: (tab: ArgosTab) => vo
           title="En cola"
           value={t.queued}
           description="escritos: saldrán cuando conectes WhatsApp"
-        />
-        <KpiCard
-          title="Gastó en Meta"
-          value={moneyMicros(budget.usedMicros, cur)}
-          description={`de ${money(budget.totalCents, cur)} este mes`}
-          meter={{
-            value: usedMinor,
-            total: budget.totalCents,
-            tone:
-              budget.totalCents > 0 && usedMinor / budget.totalCents > 0.9 ? "danger" : "primary",
-          }}
         />
       </section>
       {view.did.length === 0 ? (
@@ -477,29 +457,20 @@ function useBriefDecision() {
 }
 
 function PlanTab({ view }: { view: ArgosView }) {
-  const { store } = useStoreContext()
   const cur = view.currency
   const t = planTotals(view.plan)
-  const { budget } = view.rules
-  const left = Math.max(0, budget.totalCents - microsToMinor(budget.usedMicros, cur))
   const [open, setOpen] = useState<ArgosAction | null>(null)
-  const [passing, setPassing] = useState(false)
   const shown = view.plan.filter((c) => c.count > 0 || c.out.length > 0)
   const quiet = view.plan.filter((c) => c.count === 0 && c.out.length === 0)
   const opened = view.plan.find((c) => c.action === open) ?? null
   return (
     <div className="flex flex-col gap-5">
-      {view.waiting.length > 0 ? <WaitingCard view={view} onPass={() => setPassing(true)} /> : null}
-      <section aria-label="Lo que hará hoy" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {view.waiting.length > 0 ? <WaitingCard view={view} /> : null}
+      <section aria-label="Lo que hará hoy" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <KpiCard
           title="Encargos a Sofi"
           value={t.going}
           description={`a ${plural(t.people, "clienta", "clientas")} · tope ${view.rules.weekCap} por semana`}
-        />
-        <KpiCard
-          title="Costo en Meta"
-          value={moneyMicros(t.costMicros, cur)}
-          description={`quedan ${money(Math.floor(left), cur)} de ${money(budget.totalCents, cur)} este mes`}
         />
         <KpiCard
           title="Venta estimada"
@@ -546,9 +517,6 @@ function PlanTab({ view }: { view: ArgosView }) {
         </p>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        {view.rules.rateMicros !== null
-          ? `Meta cobra ${moneyMicros(view.rules.rateMicros, cur)} por mensaje de promoción. Si ella escribió en las últimas 24 horas, Sofi le responde sin plantilla y no cuesta.`
-          : "Todavía no hay tarifa de Meta para tu país y tu moneda: lo que costaría espera tu sí."}{" "}
         La venta estimada usa lo que compraron antes con cada campaña: es para medir, no una
         promesa.
       </p>
@@ -560,31 +528,17 @@ function PlanTab({ view }: { view: ArgosView }) {
           onClose={() => setOpen(null)}
         />
       ) : null}
-      {passing ? (
-        <BudgetPassForm view={view} storeId={store.id} onClose={() => setPassing(false)} />
-      ) : null}
     </div>
   )
 }
 
 /** Arriba de «Lo que hará»: cada encargo que espera el sí, con «Dar el sí» y «Quitar». */
-function WaitingCard({ view, onPass }: { view: ArgosView; onPass: () => void }) {
+function WaitingCard({ view }: { view: ArgosView }) {
   const decide = useBriefDecision()
-  const cur = view.currency
-  const canPass =
-    view.canDecide &&
-    view.waiting.some((w) => w.state === "waiting_budget" && w.costMicros !== null)
   return (
     <Card
       title={`${plural(view.waiting.length, "encargo espera", "encargos esperan")} tu sí`}
       subtitle="Dar el sí no lo envía: Sofi le escribe en la próxima vuelta de Argos, dentro del horario."
-      action={
-        canPass ? (
-          <Button size="sm" variant="outline" onClick={onPass}>
-            Pasar el presupuesto
-          </Button>
-        ) : null
-      }
       className="border-warning/40"
     >
       <ul className="flex flex-col divide-y">
@@ -597,19 +551,12 @@ function WaitingCard({ view, onPass }: { view: ArgosView; onPass: () => void }) 
                 <CustomerLink id={w.customerId} name={w.customerName} />
                 <span className="text-sm text-muted-foreground">· «{w.title}»</span>
                 <Badge variant="warning" className="ml-auto">
-                  {w.state === "waiting_permission"
-                    ? "Espera tu permiso"
-                    : w.costMicros === null
-                      ? "Sin tarifa de Meta"
-                      : "Pasa el presupuesto"}
+                  Espera tu permiso
                 </Badge>
               </span>
               <p className="text-sm">
                 <span className="text-muted-foreground">Por qué: </span>
-                {w.reason}.{" "}
-                <span className="text-muted-foreground">
-                  Meta {w.costMicros === null ? "sin tarifa" : metaCostText(w.costMicros, cur)}.
-                </span>
+                {w.reason}.
               </p>
               {view.canDecide ? (
                 <span className="flex flex-wrap gap-2">
@@ -679,7 +626,6 @@ function PlanCard({
   const cur = view.currency
   const change = useModeChange()
   const first = c.recipients[0]
-  const budget = c.recipients.filter((r) => r.state === "waiting_budget").length
   const permission = c.recipients.filter((r) => r.state === "waiting_permission").length
   const state = MODE_STATE[c.mode]
   const paused = c.mode === "paused"
@@ -736,10 +682,6 @@ function PlanCard({
           A <b className="text-foreground">{plural(c.count, "clienta", "clientas")}</b>
         </span>
         <span>
-          Meta <b className="text-foreground">{metaCostText(c.costMicros, cur)}</b>
-          {c.unknownCost > 0 ? ` · ${c.unknownCost} sin tarifa` : ""}
-        </span>
-        <span>
           Venta estimada{" "}
           <b className="text-foreground">
             {c.estimatedCents === null ? "sin historia" : `≈ ${money(c.estimatedCents, cur)}`}
@@ -751,11 +693,9 @@ function PlanCard({
           ? "En pausa: Argos no se la encarga a Sofi hasta que elijas «Sale solo» o «Pedirme permiso»."
           : permission > 0
             ? `Te pide permiso: ${plural(permission, "encargo espera", "encargos esperan")} tu sí.`
-            : budget > 0
-              ? `${plural(budget, "encargo espera", "encargos esperan")} tu sí: pasan el presupuesto.`
-              : c.count > 0
-                ? "Sofi les escribe dentro del horario."
-                : "Hoy nadie entra: mira quiénes quedan fuera y por qué."}
+            : c.count > 0
+              ? "Sofi les escribe dentro del horario."
+              : "Hoy nadie entra: mira quiénes quedan fuera y por qué."}
         {c.out.length > 0 && c.count > 0
           ? ` ${plural(c.out.length, "queda", "quedan")} fuera.`
           : ""}
@@ -796,14 +736,13 @@ function PlanDrawer({
 }) {
   const { store } = useStoreContext()
   const decide = useBriefDecision()
-  const cur = view.currency
   return (
     <DetailDrawer
       open
       size="lg"
       onClose={onClose}
       title={c.title}
-      description={`${plural(c.count, "encargo", "encargos")} a Sofi · Meta ${metaCostText(c.costMicros, cur)} · ${c.who}`}
+      description={`${plural(c.count, "encargo", "encargos")} a Sofi · ${c.who}`}
       closeLabel="Listo"
     >
       <div className="flex flex-col gap-5">
@@ -855,11 +794,10 @@ function RecipientItem({
   timeZone: string
   decide: ReturnType<typeof useBriefDecision>
 }) {
-  const cur = view.currency
   const state = PLAN_STATE_LABELS[r.state]
   const later = r.state === "send" && r.writeOn > view.today
   const busy = decide.isPending && decide.variables?.briefId === r.briefId
-  const waits = r.state === "waiting_permission" || r.state === "waiting_budget"
+  const waits = r.state === "waiting_permission"
   return (
     <li className="flex flex-col gap-3 border-t py-4 first:border-t-0 first:pt-0">
       <span className="flex flex-wrap items-center gap-2">
@@ -878,9 +816,6 @@ function RecipientItem({
           <ArrowRight className="size-3.5" aria-label="le encarga a" />
           <span className="rounded-full bg-primary-soft px-2 py-0.5 text-primary-soft-foreground">
             Sofi
-          </span>
-          <span className="ml-auto font-medium">
-            Meta {r.costMicros === null ? "sin tarifa" : metaCostText(r.costMicros, cur)}
           </span>
         </div>
         <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[8.5rem_minmax(0,1fr)]">
@@ -951,90 +886,10 @@ function RecipientItem({
   )
 }
 
-/** «Pasar el presupuesto»: cuánto más puede gastar Argos en Meta este mes. */
-function BudgetPassForm({
-  view,
-  storeId,
-  onClose,
-}: {
-  view: ArgosView
-  storeId: string
-  onClose: () => void
-}) {
-  const cur = view.currency
-  const refresh = useArgosRefresh()
-  const { budget } = view.rules
-  const short = budgetShortMinor(view)
-  const form = useAppForm({
-    defaultValues: { amount: moneyInput(short > 0 ? short : null, cur) },
-    validators: {
-      onSubmit: z.object({ amount: z.string() }).superRefine((value, ctx) => {
-        const cents = readMoney(value.amount, cur)
-        if (cents === null || cents < 1)
-          ctx.addIssue({
-            code: "custom",
-            path: ["amount"],
-            message: `Escribe cuánto más, como ${moneyInput(short > 0 ? short : 500, cur)}`,
-          })
-      }),
-    },
-    onSubmit: async ({ value }) => {
-      const extraCents = readMoney(value.amount, cur) ?? 0
-      await api(`/api/stores/${storeId}/argos/budget`, {
-        method: "POST",
-        body: { extraCents },
-      })
-      await refresh()
-      toast.success(
-        `Listo: este mes Argos puede gastar ${money(budget.totalCents + extraCents, cur)} en Meta. Lo que esperaba sale en su próxima vuelta, dentro del horario.`,
-      )
-      onClose()
-    },
-  })
-  const surface = useFormSurface(form, { fieldMap: { extraCents: "amount" } })
-  return (
-    <FormDrawer
-      {...surface}
-      open
-      title="Pasar el presupuesto"
-      description={`Este mes van ${moneyMicros(budget.usedMicros, cur)} de ${money(budget.totalCents, cur)}. Vale solo para este mes; el de cada mes se cambia en «Reglas».`}
-      submitLabel="Pasar el presupuesto"
-      onClose={onClose}
-    >
-      <FieldGroup className="gap-5">
-        <form.AppField name="amount">
-          {(field) => (
-            <field.Control
-              label="¿Cuánto más este mes?"
-              description={
-                short > 0
-                  ? `Con ${money(short, cur)} más sale lo que espera por el presupuesto.`
-                  : undefined
-              }
-            >
-              {(control) => (
-                <MoneyInput
-                  control={control}
-                  currency={cur}
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                />
-              )}
-            </field.Control>
-          )}
-        </form.AppField>
-      </FieldGroup>
-    </FormDrawer>
-  )
-}
-
-/* -------------------------------------------------------------------- campañas */
-
 function CampaignsTab({ view }: { view: ArgosView }) {
   const cur = view.currency
   const [open, setOpen] = useState<ArgosAction | null>(null)
   const t = campaignTotals(view.campaigns)
-  const costMinor = microsToMinor(t.costMicros, cur)
   const whoOf = useMemo(() => new Map(view.plan.map((c) => [c.action, c.who])), [view.plan])
   const top = Math.max(1, ...view.campaigns.map((c) => c.figures.soldCents))
   const columns = useMemo<ColumnDef<ArgosCampaignStats>[]>(
@@ -1119,28 +974,6 @@ function CampaignsTab({ view }: { view: ArgosView }) {
         ),
       },
       {
-        id: "meta",
-        header: "Meta",
-        meta: { view: { tableOnly: true } },
-        cell: ({ row }) => (
-          <span className="whitespace-nowrap tabular-nums">
-            {row.original.figures.costMicros > 0
-              ? moneyMicros(row.original.figures.costMicros, cur)
-              : "Sin costo"}
-          </span>
-        ),
-      },
-      {
-        id: "return",
-        header: "Retorno",
-        meta: { view: { tableOnly: true } },
-        cell: ({ row }) => (
-          <span className="whitespace-nowrap tabular-nums">
-            {returnText(row.original.figures.returnRatio)}
-          </span>
-        ),
-      },
-      {
         id: "unsubscribes",
         header: "Bajas",
         meta: { view: { tableOnly: true } },
@@ -1161,7 +994,7 @@ function CampaignsTab({ view }: { view: ArgosView }) {
     <div className="flex flex-col gap-5">
       <section
         aria-label="Las campañas en 4 semanas"
-        className="grid grid-cols-2 gap-3 xl:grid-cols-4"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-3"
       >
         <KpiCard
           title="Recibieron"
@@ -1185,19 +1018,6 @@ function CampaignsTab({ view }: { view: ArgosView }) {
           title="Compraron"
           value={t.bought}
           description={`${money(t.soldCents, cur)} en pedidos pagados`}
-        />
-        <KpiCard
-          title="Retorno"
-          value={
-            costMinor > 0
-              ? returnText(Math.round((t.soldCents / costMinor) * 10) / 10)
-              : "Sin costo"
-          }
-          description={
-            costMinor > 0
-              ? `por cada ${currencySymbol(cur)} 1 en Meta (${moneyMicros(t.costMicros, cur)})`
-              : "todavía sin gasto en Meta"
-          }
         />
       </section>
       <DataTable table={table} onRowClick={(row) => setOpen(row.action)} />
@@ -1240,8 +1060,6 @@ function CampaignDrawer({
     ["Conversaron con Sofi", f.conversed],
     ["Compraron", f.bought],
     ["Vendió", money(f.soldCents, cur)],
-    ["Meta", f.costMicros > 0 ? moneyMicros(f.costMicros, cur) : "Sin costo"],
-    ["Retorno", returnText(f.returnRatio)],
     ["Bajas", f.optOuts],
   ]
   return (
@@ -1316,7 +1134,6 @@ const NEVER: [string, string][] = [
     "Escribir a quien espera a una persona o tiene un pedido en camino",
     "Espera a que termine lo suyo.",
   ],
-  ["Gastar más del presupuesto de Meta", "Lo que pasa del mes espera tu sí."],
   [
     "Ofrecer fuera del margen",
     "Ningún encargo baja del mínimo que dejaste en el catálogo, y Sofi tampoco.",
@@ -1325,13 +1142,8 @@ const NEVER: [string, string][] = [
 
 function RulesTab({ view }: { view: ArgosView }) {
   const { store } = useStoreContext()
-  const cur = view.currency
   const r = view.rules
   const [editing, setEditing] = useState(false)
-  const usedMinor = microsToMinor(r.budget.usedMicros, cur)
-  const month = new Intl.DateTimeFormat("es-PE", { month: "long", timeZone: "UTC" }).format(
-    new Date(`${r.budget.month}T12:00:00Z`),
-  )
   const countOf = new Map(view.plan.map((c) => [c.action, c.count]))
   const titleOf = new Map(view.campaigns.map((c) => [c.action, c.title]))
   return (
@@ -1349,31 +1161,6 @@ function RulesTab({ view }: { view: ArgosView }) {
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-5">
-          <Card
-            title="Presupuesto de Meta"
-            subtitle="Meta se lo cobra a la tienda por cada mensaje de promoción; gestorIA no cobra estos mensajes."
-          >
-            <UsageMeter
-              label={`${month[0]?.toUpperCase()}${month.slice(1)}`}
-              value={usedMinor}
-              total={r.budget.totalCents}
-              valueText={`${moneyMicros(r.budget.usedMicros, cur)} de ${money(r.budget.totalCents, cur)}`}
-              description={`Salió ${moneyMicros(r.budget.spentMicros, cur)} y está «Reservado» ${moneyMicros(r.budget.reservedMicros, cur)}: lo escrito que espera salir (si vence sin salir, se libera). Hoy suma ${moneyMicros(r.budget.plannedMicros, cur)}. Al llegar al tope, lo que cobra Meta espera tu sí y lo que no cuesta sigue saliendo.${r.budget.unknownCost > 0 ? ` ${r.budget.unknownCost === 1 ? "Un mensaje va" : `${r.budget.unknownCost} mensajes van`} sin tarifa de Meta: no se suman.` : ""}`}
-              warnAt={0.8}
-              alarmAt={0.95}
-            />
-            <p className="text-sm">
-              Al mes, {money(r.budget.baseCents, cur)}
-              {r.budget.extraCents > 0
-                ? `; este mes dejaste pasar ${money(r.budget.extraCents, cur)} más.`
-                : "."}{" "}
-              <span className="text-muted-foreground">
-                {r.rateMicros !== null
-                  ? `Meta cobra ${moneyMicros(r.rateMicros, cur)} por mensaje.`
-                  : "Todavía sin tarifa de Meta para tu país."}
-              </span>
-            </p>
-          </Card>
           <Card
             title="Cuántos mensajes por clienta"
             subtitle="En todas las campañas. Si entra en dos, va la primera de la lista. Los avisos de sus pedidos no cuentan."
@@ -1399,7 +1186,7 @@ function RulesTab({ view }: { view: ArgosView }) {
         <div className="flex min-w-0 flex-col gap-5">
           <Card
             title="Cómo sale cada campaña"
-            subtitle="Lo normal es que Argos se la encargue a Sofi solo, dentro del tope y del presupuesto. «Pedirme permiso» espera tu sí; «Pausar» la detiene."
+            subtitle="Lo normal es que Argos se la encargue a Sofi solo, dentro del tope y del horario. «Pedirme permiso» espera tu sí; «Pausar» la detiene."
           >
             <ul className="flex flex-col">
               {ARGOS_ACTIONS.map((action) => {
@@ -1459,7 +1246,7 @@ const range = (from: number, to: number) =>
     label: String(from + i),
   }))
 
-/** «Cambiar las reglas»: el tope, el presupuesto, el horario y cómo sale cada campaña. */
+/** «Cambiar las reglas»: el tope, el horario y cómo sale cada campaña. */
 function RulesForm({
   view,
   titleOf,
@@ -1470,14 +1257,12 @@ function RulesForm({
   onClose: () => void
 }) {
   const { store } = useStoreContext()
-  const cur = view.currency
   const refresh = useArgosRefresh()
   const r = view.rules
   const form = useAppForm({
     defaultValues: {
       weekCap: String(r.weekCap),
       monthCap: String(r.monthCap),
-      budget: moneyInput(r.budget.baseCents, cur),
       fromHour: String(r.hours.fromHour),
       untilHour: String(r.hours.untilHour),
       days: r.hours.days.map(String),
@@ -1488,19 +1273,12 @@ function RulesForm({
         .object({
           weekCap: z.string(),
           monthCap: z.string(),
-          budget: z.string(),
           fromHour: z.string(),
           untilHour: z.string(),
           days: z.array(z.string()),
           modes: z.record(z.enum(ARGOS_ACTIONS), z.enum(ARGOS_MODES)),
         })
         .superRefine((value, ctx) => {
-          if (readMoney(value.budget, cur) === null)
-            ctx.addIssue({
-              code: "custom",
-              path: ["budget"],
-              message: `Escribe un monto, como ${moneyInput(3000, cur)}`,
-            })
           if (Number(value.monthCap) < Number(value.weekCap))
             ctx.addIssue({
               code: "custom",
@@ -1523,7 +1301,6 @@ function RulesForm({
         body: {
           weekCap: Number(value.weekCap),
           monthCap: Number(value.monthCap),
-          metaBudgetCents: readMoney(value.budget, cur) ?? 0,
           fromHour: Number(value.fromHour),
           untilHour: Number(value.untilHour),
           days: value.days.map(Number).sort((a, b) => a - b),
@@ -1545,7 +1322,7 @@ function RulesForm({
     },
   })
   const surface = useFormSurface(form, {
-    fieldMap: { metaBudgetCents: "budget", mode: "modes" },
+    fieldMap: { mode: "modes" },
   })
   return (
     <FormDrawer
@@ -1565,27 +1342,6 @@ function RulesForm({
             {(field) => <field.SelectField label="Por mes, como mucho" options={range(0, 31)} />}
           </form.AppField>
         </div>
-        <form.AppField name="budget">
-          {(field) => (
-            <field.Control
-              label="Presupuesto de Meta al mes"
-              description={
-                r.budget.extraCents > 0
-                  ? `Lo que dejaste pasar este mes (${money(r.budget.extraCents, cur)}) se suma aparte.`
-                  : "Lo que pasa de aquí espera tu sí."
-              }
-            >
-              {(control) => (
-                <MoneyInput
-                  control={control}
-                  currency={cur}
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                />
-              )}
-            </field.Control>
-          )}
-        </form.AppField>
         <form.AppField name="days">
           {(field) => (
             <field.Control label="Días en que Sofi escribe">

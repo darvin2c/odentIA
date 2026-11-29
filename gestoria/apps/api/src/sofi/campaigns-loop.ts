@@ -42,21 +42,13 @@ import {
   REOFFER_DAYS,
   type RecentOffers,
 } from "./campaigns.js"
-import {
-  marketingRateIn,
-  minorToMicros,
-  monthBudgetCents,
-  monthOf,
-  monthUseIn,
-  paidAfterBriefSql,
-  utilityRateIn,
-} from "./campaigns-money.js"
+import { paidAfterBriefSql } from "./campaigns-money.js"
 import { BOUGHT_STATES } from "./sofi.js"
 
 /**
  * La vuelta de las campañas de Argos en una tienda (`runArgos` de `argos.ts`, con las reglas de la
  * tienda, `agente:argos`): carga lo que el plan necesita, arma el plan de hoy (`planCampaigns`,
- * cuentas fijas), guarda cada encargo (planeado, o esperando el permiso o el presupuesto) y, dentro
+ * cuentas fijas), guarda cada encargo (planeado, o esperando el permiso) y, dentro
  * del horario de la tienda, escribe el primer mensaje de los que salen: el texto fijo de la campaña
  * como de Sofi, sin enviarse (no hay canal todavía: `delivery = 'unsent'`, plantilla pasadas
  * 24 horas), y el encargo queda «escrito» y «en cola». Nada dice «enviado». Cierra lo que venció,
@@ -68,11 +60,8 @@ import { BOUGHT_STATES } from "./sofi.js"
  * La vuelta y una persona pueden tocar el mismo encargo a la vez: cada cambio de estado de la vuelta
  * lleva `where state = <el que leyó>` y, si cambió, lo deja como lo dejó la persona.
  *
- * PARA CUANDO LLEGUE LA BANDEJA (el envío de verdad): la plantilla y el costo guardados aquí son de
- * la hora en que se ESCRIBIÓ. Al enviar se vuelven a decidir con la hora de envío (24 horas desde su
- * último mensaje en ese momento, `messageCostMicros` con la tarifa vigente ese día): un mensaje que
- * se escribió gratis puede salir pasadas las 24 horas y necesitar plantilla, y uno con plantilla
- * puede salir como respuesta. Nunca se envía con lo calculado al escribir.
+ * Al enviar de verdad, la Bandeja debe revisar de nuevo las 24 horas desde el último
+ * mensaje de la clienta con la hora de envío.
  */
 
 const DAY_MS = 86_400_000
@@ -95,9 +84,6 @@ const fold = (text: string) =>
 export interface ArgosSettingsRow {
   weekCap: number
   monthCap: number
-  metaBudgetCents: number
-  budgetExtraCents: number
-  budgetMonth: string | null
   fromHour: number
   untilHour: number
   days: number[]
@@ -107,14 +93,20 @@ export interface ArgosSettingsRow {
 
 /** Las reglas de Argos de la tienda, o las de siempre si nadie las cambió. */
 export async function argosSettingsIn(tx: Db, storeId: string): Promise<ArgosSettingsRow> {
-  const [row] = await tx.select().from(argosSettings).where(eq(argosSettings.storeId, storeId))
-  if (!row) return { ...DEFAULT_RULES, budgetExtraCents: 0, budgetMonth: null, saved: false }
+  const [row] = await tx
+    .select({
+      weekCap: argosSettings.weekCap,
+      monthCap: argosSettings.monthCap,
+      fromHour: argosSettings.fromHour,
+      untilHour: argosSettings.untilHour,
+      days: argosSettings.days,
+    })
+    .from(argosSettings)
+    .where(eq(argosSettings.storeId, storeId))
+  if (!row) return { ...DEFAULT_RULES, saved: false }
   return {
     weekCap: row.weekCap,
     monthCap: row.monthCap,
-    metaBudgetCents: row.metaBudgetCents,
-    budgetExtraCents: row.budgetExtraCents,
-    budgetMonth: row.budgetMonth,
     fromHour: row.fromHour,
     untilHour: row.untilHour,
     days: [...row.days].sort(),
@@ -136,38 +128,11 @@ export async function actionModesIn(
   return modes
 }
 
-/**
- * El presupuesto del mes de la tienda y lo usado, en millonésimas: lo que salió más lo reservado (lo
- * escrito en cola que todavía puede salir). Lo que vence sin salir libera su reserva.
- */
-export async function budgetNowIn(
-  tx: Db,
-  storeId: string,
-  clock: { timeZone: string; today: string },
-  currency: string,
-  now: Date,
-  settings?: ArgosSettingsRow,
-) {
-  const s = settings ?? (await argosSettingsIn(tx, storeId))
-  const totalCents = monthBudgetCents(s, clock.today)
-  const use = await monthUseIn(tx, storeId, clock, now)
-  return {
-    month: monthOf(clock.today),
-    totalCents,
-    totalMicros: minorToMicros(totalCents, currency),
-    spentMicros: use.spentMicros,
-    reservedMicros: use.reservedMicros,
-    usedMicros: use.spentMicros + use.reservedMicros,
-    unknownCost: use.unknownCost,
-  }
-}
-
 /* ------------------------------------------------------------- las clientas */
 
 interface Shop {
   name: string
   currency: string
-  country: string | null
 }
 
 async function shopIn(tx: Db, storeId: string): Promise<Shop> {
@@ -176,14 +141,12 @@ async function shopIn(tx: Db, storeId: string): Promise<Shop> {
       name: store.name,
       publicName: store.publicName,
       currency: store.currency,
-      country: store.country,
     })
     .from(store)
     .where(eq(store.id, storeId))
   return {
     name: row?.publicName ?? row?.name ?? "la tienda",
     currency: row?.currency ?? "PEN",
-    country: row?.country ?? null,
   }
 }
 
@@ -460,7 +423,6 @@ interface BriefRow {
   ref: string
   state: ArgosBriefState
   decidedBy: string | null
-  waitsFor: "permission" | "budget" | null
   removed: boolean
   writtenAt: Date | null
   offer: ArgosOffer
@@ -475,13 +437,12 @@ async function briefsIn(tx: Db, storeId: string): Promise<BriefRow[]> {
     ref: string
     state: ArgosBriefState
     decided_by: string | null
-    waits_for: "permission" | "budget" | null
     removed: boolean
     written_at: Date | string | null
     offer: ArgosOffer
   }>(sql`
     select b.id, b.customer_id, coalesce(c.merged_into, c.id) as root, b.action, b.ref, b.state,
-      b.decided_by, b.waits_for, b.offer,
+      b.decided_by, b.offer,
       (b.state = 'discarded' and b.decided_at is not null and b.decided_at = b.updated_at)
         as removed,
       m.created_at as written_at
@@ -497,7 +458,6 @@ async function briefsIn(tx: Db, storeId: string): Promise<BriefRow[]> {
     ref: r.ref,
     state: r.state,
     decidedBy: r.decided_by,
-    waitsFor: r.waits_for,
     removed: Boolean(r.removed),
     writtenAt: r.written_at ? new Date(r.written_at) : null,
     offer: r.offer,
@@ -510,7 +470,7 @@ function historyOf(
   now: Date,
 ): CampaignHistory {
   const weekFrom = startOfDay(clock.timeZone, mondayOf(clock.today)).getTime()
-  const monthFrom = startOfDay(clock.timeZone, monthOf(clock.today)).getTime()
+  const monthFrom = startOfDay(clock.timeZone, `${clock.today.slice(0, 7)}-01`).getTime()
   const history: CampaignHistory = {
     weekWritten: new Map(),
     monthWritten: new Map(),
@@ -553,8 +513,6 @@ function historyOf(
       history.held.set(key, {
         state: b.state,
         permitted: b.decidedBy !== null,
-        // El sí que se dio mientras esperaba el presupuesto (o el costo sin tarifa).
-        budgetOk: b.state === "planned" && b.decidedBy !== null && b.waitsFor === "budget",
       } satisfies HeldBrief)
   }
   return history
@@ -567,13 +525,11 @@ export async function campaignInputIn(tx: Db, storeId: string, now: Date): Promi
   const clock = await storeClockIn(tx, storeId, now)
   const shop = await shopIn(tx, storeId)
   const settings = await argosSettingsIn(tx, storeId)
-  const budget = await budgetNowIn(tx, storeId, clock, shop.currency, now, settings)
   const rules: CampaignRules = {
     modes: await actionModesIn(tx, storeId),
     weekCap: settings.weekCap,
     monthCap: settings.monthCap,
-    budgetMicros: budget.totalMicros,
-    usedMicros: budget.usedMicros,
+
     fromHour: settings.fromHour,
     untilHour: settings.untilHour,
     days: settings.days,
@@ -639,8 +595,6 @@ export async function campaignInputIn(tx: Db, storeId: string, now: Date): Promi
     products: await productsIn(tx, storeId, clock.today, catalog.indexOf),
     rules,
     history: historyOf(await briefsIn(tx, storeId), clock, now),
-    rateMicros: await marketingRateIn(tx, shop.country, shop.currency, clock.today),
-    utilityRateMicros: await utilityRateIn(tx, shop.country, shop.currency, clock.today),
   }
 }
 
@@ -705,14 +659,7 @@ export async function runCampaignsIn(tx: Db, storeId: string, now: Date): Promis
         deadlineAt: r.deadlineAt,
         dont: r.dont,
         template: r.template,
-        // Null: sin tarifa, el costo no se sabe (sale solo con el sí del presupuesto).
-        costMicros: r.costMicros,
-        // Por qué espera: así la vuelta siguiente sabe si el sí que le den es el del presupuesto.
-        ...(state === "waiting_permission"
-          ? { waitsFor: "permission" as const }
-          : state === "waiting_budget"
-            ? { waitsFor: "budget" as const }
-            : {}),
+        waitsFor: state === "waiting_permission" ? ("permission" as const) : null,
         endReason: null,
         updatedAt: now,
       }
@@ -757,7 +704,7 @@ export async function runCampaignsIn(tx: Db, storeId: string, now: Date): Promis
           author: "sofi",
           text: r.text,
           delivery: "unsent",
-          needsTemplate: r.costMicros !== 0,
+          needsTemplate: r.template !== null,
           followUp: r.action,
           followUpRef: id,
           detail: { brief: "argos", campaign: r.action },

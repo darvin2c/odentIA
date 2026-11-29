@@ -26,6 +26,7 @@ export interface IngestDeps {
   storage: Storage
   fetch: typeof fetch
   secretsKey: Buffer
+  lookupSocialProfiles?: boolean
   transcribe?: TranscribeFn
   /** Ventana de ráfaga: retardo de la corrida del agente tras cada entrante. */
   agentBurstWindowSeconds?: number
@@ -82,6 +83,7 @@ export async function processInbound(
         storage: deps.storage,
         fetch: deps.fetch,
         secretsKey: deps.secretsKey,
+        lookupSocialProfiles: deps.lookupSocialProfiles,
         ...(deps.transcribe ? { transcribe: deps.transcribe } : {}),
       })
       // Una reacción (👍) no es un mensaje: no despierta al agente. Sobre una cita

@@ -123,9 +123,9 @@ async function call(who: Who, method: string, path: string, body?: unknown | For
 }
 
 /** Un pedido de la administración, firmado (o no) con su clave. */
-async function ask(request: AdminRequest, id = randomUUID(), secret = SECRET) {
+async function ask(request: AdminRequest, id = randomUUID(), secret = SECRET, path: string = APP_CONTRACT_PATHS.requests) {
   const body = JSON.stringify(request)
-  const response = await app.request(`${SERVER}${APP_CONTRACT_PATHS.requests}`, {
+  const response = await app.request(`${SERVER}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", ...signMessage({ secret, id, body }) },
     body,
@@ -177,7 +177,7 @@ describe("los pedidos de la administración", () => {
       json: { status: "done", message: "Tienda abierta: su dueño ya puede entrar." },
     })
     // Repetido con la misma clave: la misma respuesta y nada nuevo.
-    expect((await ask(request, key)).json).toEqual(first.json)
+    expect((await ask(request, key, SECRET, "/acuerdo/pedidos")).json).toEqual(first.json)
     expect(await db.ownerDb.select().from(store).where(eq(store.id, storeId))).toHaveLength(1)
     // Rosa entra con su cuenta y la tienda ya es suya; la administración sabe que se abrió.
     const me = await call("rosa", "GET", "/api/me")

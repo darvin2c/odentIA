@@ -1,0 +1,7 @@
+[Unit]
+Description=Limpiar imágenes de Docker sin etiqueta
+ConditionPathExists=/etc/odentia/deploy-lock-ready
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock --nonblock --conflict-exit-code 0 /run/lock/odentia-docker-deploy.lock docker image prune -f
