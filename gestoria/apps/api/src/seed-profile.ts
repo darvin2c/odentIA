@@ -185,7 +185,7 @@ export async function seedDemoProfiles(ownerDb: Db, appDb: Db, storeId: string):
       )
       await addReceiptIn(tx, storeId, SOFI_ACTOR, order.id, {
         amountCents: order.totalCents,
-        operation: String(70_000_000 + order.number),
+        operation: String(70_000_000 + Number(order.number.replace(/\D/g, ""))),
       })
       return order
     })
