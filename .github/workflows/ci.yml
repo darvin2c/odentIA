@@ -172,8 +172,11 @@ jobs:
       # runner y GitHub cancela el job sin decir error (main del 27 nov, #734).
       - if: matrix.tipos != ''
         run: pnpm exec turbo run typecheck ${{ matrix.tipos }} --concurrency=4
+      # Cuatro paquetes a la vez, como los tipos: con diez, el runner se queda sin CPU y
+      # vitest corta con «Timeout calling onTaskUpdate» aunque todas las pruebas pasen
+      # (main del 29 nov, #798).
       - if: matrix.pruebas != ''
-        run: pnpm exec turbo run test ${{ matrix.pruebas }} ${{ matrix.opciones }}
+        run: pnpm exec turbo run test --concurrency=4 ${{ matrix.pruebas }} ${{ matrix.opciones }}
 
   # Recorridos E2E con el supervisor de `e2e/run.ts`: cada parte levanta su
   # propio entorno efímero (PostgreSQL, RustFS, Mailpit, proxy y builds) y corre
