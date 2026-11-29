@@ -72,7 +72,7 @@ puertos abiertos.
 ## Limpieza diaria de imágenes
 
 Unir el PR deja la limpieza preparada en el repositorio. La activación es manual y la hace
-el administrador del VPS. Las unidades están en `infra/prod/maintenance/`.
+el administrador del VPS. Las unidades para instalar a mano están en `docs/operations/`.
 
 La limpieza intenta tomar `/run/lock/odentia-docker-deploy.lock` a diario a las 04:30 UTC.
 Si el candado está ocupado, se salta ese día. Solo ejecuta `docker image prune -f`. Quita imágenes
