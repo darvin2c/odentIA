@@ -3,7 +3,7 @@
  * persona ve sus tiendas y sus invitaciones; dentro de una tienda, su equipo; nada de otra.
  */
 import { randomUUID } from "node:crypto"
-import { sql } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
   accountCopy,
@@ -223,15 +223,38 @@ describe("las reglas de cada tienda", () => {
     await inCalzados((tx) =>
       tx.update(store).set({ publicName: "Rosa Calzados", brandColor: "#be185d" }),
     )
+    // El logo va al bucket de la tienda (ADR 0246): la aplicación guarda su clave, de esa tienda,
+    // nunca los bytes ni la clave de otra.
+    const logo = {
+      storeId: calzados,
+      kind: "logo" as const,
+      contentType: "image/png" as const,
+      updatedBy: rosa.userId,
+    }
+    await expect(
+      inCalzados((tx) =>
+        tx.insert(storeImage).values({ ...logo, content: Buffer.from([1, 2, 3]) }),
+      ),
+    ).rejects.toThrow()
+    await expect(
+      inCalzados((tx) =>
+        tx.insert(storeImage).values({ ...logo, objectKey: `stores/${otra}/brand/logo/l1` }),
+      ),
+    ).rejects.toThrow()
     await inCalzados((tx) =>
-      tx.insert(storeImage).values({
-        storeId: calzados,
-        kind: "logo",
-        contentType: "image/png",
-        content: Buffer.from([1, 2, 3]),
-        updatedBy: rosa.userId,
-      }),
+      tx.insert(storeImage).values({ ...logo, objectKey: `stores/${calzados}/brand/logo/l1` }),
     )
+    // Cambiarlo deja la clave de antes para borrar (`media_trash`), con el dueño de la base.
+    await inCalzados((tx) =>
+      tx
+        .update(storeImage)
+        .set({ objectKey: `stores/${calzados}/brand/logo/l2` })
+        .where(eq(storeImage.kind, "logo")),
+    )
+    const trashed = await db.ownerDb.execute<{ object_key: string }>(
+      sql`select object_key from media_trash where object_key like ${`stores/${calzados}/brand/%`}`,
+    )
+    expect([...trashed].map((r) => r.object_key)).toEqual([`stores/${calzados}/brand/logo/l1`])
     await inCalzados((tx) =>
       tx
         .insert(storeLink)

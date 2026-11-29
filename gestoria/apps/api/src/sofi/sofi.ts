@@ -199,6 +199,8 @@ export interface SofiDeps {
   appDb: Db
   /** Dónde están las fotos y los videos (ADR 0236): las que manda Sofi con su respuesta. */
   storage?: Storage | null
+  /** El bucket de las clientas (ADR 0246): la foto que mandó y la captura que se anota. */
+  attachments?: Storage | null
   /**
    * Donde se toma el candado de cada conversación (el dueño de la base): una conexión apartada
    * mientras responde el modelo no puede salir del grupo de la aplicación, o diez turnos a la vez
@@ -812,6 +814,7 @@ async function turn(
       briefId: loaded.brief?.id ?? null,
       link: deps.link,
       storage: deps.storage ?? null,
+      attachments: deps.attachments ?? null,
       shownQuotes: new Set(
         loaded.history.flatMap((m) =>
           m.author === "sofi" && Array.isArray(m.detail.quotes)

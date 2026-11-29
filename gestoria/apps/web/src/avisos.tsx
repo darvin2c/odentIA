@@ -234,11 +234,14 @@ export function DeviceNoticesPage() {
   const thisDevice = useThisDevice()
   const choices = useQuery({
     queryKey: CHOICES_KEY(store.id),
-    queryFn: () => api<PushChoices>(`/api/tiendas/${store.id}/avisos`),
+    queryFn: () => api<PushChoices>(`/api/stores/${store.id}/notifications`),
   })
   const save = useMutation({
     mutationFn: (kinds: string[]) =>
-      api<PushChoices>(`/api/tiendas/${store.id}/avisos`, { method: "PATCH", body: { kinds } }),
+      api<PushChoices>(`/api/stores/${store.id}/notifications`, {
+        method: "PATCH",
+        body: { kinds },
+      }),
     onSuccess: (saved) => {
       queryClient.setQueryData(CHOICES_KEY(store.id), saved)
       toast.success("Guardado: vale en todos tus celulares")

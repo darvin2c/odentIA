@@ -1,7 +1,8 @@
 # 0236. gestorIA: las fotos y los videos del producto, fuera de la base
 
 - **Fecha:** 2026-11-27
-- **Estado:** aceptada
+- **Estado:** aceptada; el punto 1 (un solo bucket, `gestoria-medios`) lo reemplaza la ADR 0246
+  (dos buckets, `gestoria` y `gestoria-attachments`, y las claves en inglés)
 
 ## Problema
 

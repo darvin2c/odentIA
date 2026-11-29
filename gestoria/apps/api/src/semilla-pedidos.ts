@@ -99,7 +99,7 @@ export async function seedDemoOrders(tx: Db, storeId: string): Promise<void> {
       )
     ).id
   const receipt = (id: string, amountCents: number, operation: string) =>
-    addReceipt(tx, lucia, storeId, id, { amountCents, operation }, null)
+    addReceipt(tx, null, lucia, storeId, id, { amountCents, operation }, null)
   const confirm = async (id: string, amountCents: number, operation: string) => {
     const detail = await receipt(id, amountCents, operation)
     await reviewPayment(tx, rosa, storeId, id, detail.payments.at(-1)!.id, {
@@ -266,6 +266,7 @@ export async function seedDemoPartPayment(tx: Db, storeId: string): Promise<void
   )
   const detail = await addReceipt(
     tx,
+    null,
     lucia,
     storeId,
     created.id,
@@ -347,6 +348,7 @@ export async function seedDemoCorrections(tx: Db, storeId: string): Promise<void
   })
   const detail = await addReceipt(
     tx,
+    null,
     lucia,
     storeId,
     gabriela.id,

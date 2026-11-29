@@ -189,6 +189,13 @@ const logo = LOGO[variant]
   .dd[open] summary svg { transform: rotate(180deg); }
   .panel { position: absolute; left: 50%; top: calc(100% + 14px); transform: translateX(-50%); width: 560px; padding: 12px; border-radius: 20px; background: var(--paper); box-shadow: 0 30px 70px -30px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 2px; }
   .panel.two { width: 640px; }
+  /* «El sistema» ya tiene muchas partes: en una pantalla baja se desliza dentro de su caja. */
+  .panel { max-height: calc(100dvh - 100px); overflow-y: auto; overscroll-behavior: contain; }
+  /* En una pantalla baja (un portátil de 720 de alto), las filas se juntan para que entren todas. */
+  @media (max-height: 820px) {
+    .two .ag { padding-block: 8px; }
+    .two .ag > span:not([aria-hidden]) > span { line-height: 1.35; }
+  }
   .items { display: flex; flex-direction: column; gap: 2px; }
   .two .items { display: grid; grid-template-columns: 1fr 1fr; }
   .ag.plain { grid-template-columns: 1fr; }

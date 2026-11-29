@@ -12,6 +12,7 @@ import { Link } from "@tanstack/react-router"
 import { ChevronDown } from "lucide-react"
 import { useState } from "react"
 import { api } from "./lib/api"
+import { toUrl } from "./lib/direccion"
 import { CHANNELS, when } from "./lib/pedidos"
 import { type ArgosBoard, type StoreReport, usd } from "./lib/sofi"
 import { money } from "./lib/tienda"
@@ -36,7 +37,8 @@ export function ReportsPage() {
   // Los periodos los cuenta el servidor con la hora de la tienda.
   const report = useQuery({
     queryKey: ["reportes", store.id, period],
-    queryFn: () => api<StoreReport>(`/api/tiendas/${store.id}/reportes?periodo=${period}`),
+    queryFn: () =>
+      api<StoreReport>(`/api/stores/${store.id}/reports?period=${toUrl("period", period)}`),
   })
   const m = (cents: number) => money(cents, store.currency)
   const r = report.data
@@ -210,7 +212,7 @@ function Argos() {
   const { store } = useStoreContext()
   const board = useQuery({
     queryKey: ["argos", store.id],
-    queryFn: () => api<ArgosBoard>(`/api/tiendas/${store.id}/argos`),
+    queryFn: () => api<ArgosBoard>(`/api/stores/${store.id}/argos`),
     refetchInterval: 60_000,
   })
   const b = board.data
@@ -225,7 +227,7 @@ function Argos() {
           </h2>
           <p className="text-sm text-muted-foreground">
             Lo de rutina se lo encarga a Sofi sin preguntar. Lo delicado te lo trae a{" "}
-            <Link className="underline" to="/tiendas/$id" params={{ id: store.id }}>
+            <Link className="underline" to="/s/$id" params={{ id: store.id }}>
               Inicio
             </Link>
             , en «Te toca».

@@ -58,7 +58,7 @@ const people = {
 type Who = keyof typeof people
 const storeId = randomUUID()
 const otherStore = randomUUID()
-const base = `/api/tiendas/${storeId}`
+const base = `/api/stores/${storeId}`
 
 // biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
 type Json = Record<string, any>
@@ -181,13 +181,13 @@ async function confirm(orderId: string) {
   const done = await call(
     "rosa",
     "POST",
-    `${base}/pedidos/${orderId}/pagos/${payment!.id}/revision`,
+    `${base}/orders/${orderId}/payments/${payment!.id}/review`,
     { decision: "confirmar" },
   )
   expect(done.status).toBe(200)
 }
 
-const list = async (query = "", who: Who = "lucia") => call(who, "GET", `${base}/clientes${query}`)
+const list = async (query = "", who: Who = "lucia") => call(who, "GET", `${base}/customers${query}`)
 const row = (customers: Json[], id: string) => customers.find((c) => c.id === id)
 
 beforeAll(async () => {
@@ -201,7 +201,7 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
   })
-  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb.insert(store).values([
     { id: storeId, name: "Calzados Rosa", currency: "PEN", country: "PE", createdBy: "u-rosa" },
     { id: otherStore, name: "Otra tienda", currency: "PEN", createdBy: "u-ajena" },
@@ -225,14 +225,14 @@ beforeAll(async () => {
     expiresAt: new Date(at.getTime() + HOUR),
   })
   ids.yape = (
-    await call("rosa", "POST", `${base}/medios-de-pago`, {
+    await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
       collection: "comprobante",
     })
   ).json.method.id
   ids.reparto = (
-    await call("rosa", "POST", `${base}/formas-de-entrega`, {
+    await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Reparto en Lima",
       type: "DeliveryModeOwnFleet",
       cost: "por_zona",
@@ -242,7 +242,7 @@ beforeAll(async () => {
       ],
     })
   ).json.method.id
-  const sandalia = await call("rosa", "POST", `${base}/productos`, {
+  const sandalia = await call("rosa", "POST", `${base}/products`, {
     name: "Sandalia",
     category: "Sandalias",
     listPriceCents: 10000,
@@ -252,16 +252,16 @@ beforeAll(async () => {
       { name: "Talla", values: ["37", "38"] },
     ],
   })
-  const botin = await call("rosa", "POST", `${base}/productos`, {
+  const botin = await call("rosa", "POST", `${base}/products`, {
     name: "Botín",
     category: "Botines",
     listPriceCents: 20000,
     options: [{ name: "Talla", values: ["40", "43"] }],
   })
   const variants = [
-    ...(await call("rosa", "GET", `${base}/productos/${sandalia.json.product.id}`)).json.product
+    ...(await call("rosa", "GET", `${base}/products/${sandalia.json.product.id}`)).json.product
       .variants,
-    ...(await call("rosa", "GET", `${base}/productos/${botin.json.product.id}`)).json.product
+    ...(await call("rosa", "GET", `${base}/products/${botin.json.product.id}`)).json.product
       .variants,
   ] as Json[]
   const of = (values: string) =>
@@ -271,7 +271,7 @@ beforeAll(async () => {
   ids.botin40 = of("40")
   ids.botin43 = of("43")
   for (const variantId of [ids.beige37, ids.negra38, ids.botin40])
-    await call("rosa", "POST", `${base}/variantes/${variantId}/movimientos`, {
+    await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
       kind: "entrada",
       quantity: 30,
     })
@@ -423,7 +423,7 @@ describe("el grupo calculado", () => {
       detail: { quotes: [key] },
       actorUserId: SOFI_ACTOR,
     })
-    const andrea = (await call("lucia", "GET", `${base}/clientes/${fichas.andrea}`)).json.customer
+    const andrea = (await call("lucia", "GET", `${base}/customers/${fichas.andrea}`)).json.customer
     expect(andrea.computed).toMatchObject({
       segment: "riesgo",
       ordersCount: 3,
@@ -435,7 +435,7 @@ describe("el grupo calculado", () => {
       wanted: [],
     })
     expect(andrea.whoLine).toBe("compra sandalias beige en talla 37 · San Isidro")
-    const jimena = (await call("lucia", "GET", `${base}/clientes/${fichas.jimena}`)).json.customer
+    const jimena = (await call("lucia", "GET", `${base}/customers/${fichas.jimena}`)).json.customer
     expect(jimena.computed.segment).toBe("sin_compras")
     const kinds = (jimena.computed.wanted as Json[]).map((w) => [w.kind, w.text])
     expect(kinds).toContainEqual(["agotado", "Botín · 43"])
@@ -445,11 +445,11 @@ describe("el grupo calculado", () => {
     // Lo último que quiso fue lo que le cotizó Sofi.
     expect(jimena.whoLine).toBe("preguntó por botín · 40")
     // Cada compra dice si salió con rebaja o en liquidación.
-    const lorena = (await call("lucia", "GET", `${base}/clientes/${fichas.lorena}`)).json.customer
+    const lorena = (await call("lucia", "GET", `${base}/customers/${fichas.lorena}`)).json.customer
     expect((lorena.orders as Json[]).map((o) => o.priceNote).sort()).toEqual(
       ["rebaja", "rebaja", null].sort(),
     )
-    const paola = (await call("lucia", "GET", `${base}/clientes/${fichas.paola}`)).json.customer
+    const paola = (await call("lucia", "GET", `${base}/customers/${fichas.paola}`)).json.customer
     expect((paola.orders as Json[]).map((o) => o.priceNote)).toEqual(["liquidacion", "liquidacion"])
   })
 
@@ -478,7 +478,7 @@ describe("el grupo calculado", () => {
       .from(customerProfile)
       .where(eq(customerProfile.customerId, fichas.andrea))
     expect(kept?.segment).toBe("riesgo")
-    const andrea = (await call("lucia", "GET", `${base}/clientes/${fichas.andrea}`)).json.customer
+    const andrea = (await call("lucia", "GET", `${base}/customers/${fichas.andrea}`)).json.customer
     expect(andrea.computed.wanted).toEqual([
       expect.objectContaining({ kind: "carrito", orderNumber: cart.number }),
     ])
@@ -540,57 +540,58 @@ describe("los filtros de la lista", () => {
   const idsOf = (json: Json) => (json.customers as Json[]).map((c) => c.id).sort()
 
   it("por grupo, medida, lo que compra, distrito y promociones", async () => {
-    expect(idsOf((await list("?grupo=sin_compras")).json)).toEqual([fichas.jimena])
-    expect(idsOf((await list("?grupo=frecuente")).json)).toEqual(
+    expect(idsOf((await list("?segment=no_purchases")).json)).toEqual([fichas.jimena])
+    expect(idsOf((await list("?segment=frequent")).json)).toEqual(
       [fichas.andrea, fichas.lorena, fichas.paola].sort(),
     )
-    expect(idsOf((await list("?medida=40")).json)).toEqual([fichas.paola])
-    expect(idsOf((await list("?categoria=sandalias")).json)).toEqual(
+    expect(idsOf((await list("?measure=40")).json)).toEqual([fichas.paola])
+    expect(idsOf((await list("?category=sandalias")).json)).toEqual(
       [fichas.andrea, fichas.lorena, fichas.nueva].sort(),
     )
-    expect(idsOf((await list("?distrito=San%20Isidro")).json)).toEqual([fichas.andrea])
+    expect(idsOf((await list("?district=San%20Isidro")).json)).toEqual([fichas.andrea])
     // Nadie aceptó todavía: con «sí», ninguna; con «no», todas.
-    expect(idsOf((await list("?promociones=si")).json)).toEqual([])
-    expect((await list("?promociones=no")).json.customers).toHaveLength(5)
+    expect(idsOf((await list("?promotions=yes")).json)).toEqual([])
+    expect((await list("?promotions=no")).json.customers).toHaveLength(5)
     // Los filtros se suman, y la búsqueda también.
-    expect(idsOf((await list("?grupo=frecuente&categoria=Botines")).json)).toEqual([fichas.paola])
-    expect(idsOf((await list("?grupo=frecuente&q=lorena")).json)).toEqual([fichas.lorena])
-    // «buscar» sigue valiendo.
+    expect(idsOf((await list("?segment=frequent&category=Botines")).json)).toEqual([fichas.paola])
+    expect(idsOf((await list("?segment=frequent&q=lorena")).json)).toEqual([fichas.lorena])
+    // Las claves de antes siguen valiendo mientras se despliega: «buscar», «grupo»…
     expect(idsOf((await list("?buscar=paola")).json)).toEqual([fichas.paola])
+    expect(idsOf((await list("?grupo=sin_compras")).json)).toEqual([fichas.jimena])
     // Los facets son de toda la tienda, sin los filtros.
-    expect((await list("?grupo=riesgo")).json.facets.segments.frecuente).toBe(3)
+    expect((await list("?segment=at_risk")).json.facets.segments.frecuente).toBe(3)
   })
 
   it("por lo que gastó y por cuándo compró, en la dirección de la flecha", async () => {
     const totalsOf = async (query: string) =>
       ((await list(query)).json.customers as Json[]).map((c) => c.totalCents as number)
     // «-gasto», de más a menos; «gasto», de menos a más.
-    const down = await totalsOf("?orden=-gasto")
+    const down = await totalsOf("?sort=-spent")
     expect(down).toEqual([...down].sort((a, b) => b - a))
-    expect((await list("?orden=-gasto")).json.customers[0].id).toBe(fichas.andrea)
-    const up = await totalsOf("?orden=gasto")
+    expect((await list("?sort=-spent")).json.customers[0].id).toBe(fichas.andrea)
+    const up = await totalsOf("?sort=spent")
     expect(up).toEqual([...down].sort((a, b) => a - b))
     // «reciente», la que compró hace menos primero; «-reciente», al revés. Sin compras, al final.
     const daysOf = async (query: string) =>
       ((await list(query)).json.customers as Json[]).map((c) => c.lastBoughtDays as number | null)
-    const recent = await daysOf("?orden=reciente")
+    const recent = await daysOf("?sort=recent")
     expect(recent.at(-1)).toBeNull()
     const bought = recent.filter((d): d is number => d !== null)
     expect(bought).toEqual([...bought].sort((a, b) => a - b))
-    const old = await daysOf("?orden=-reciente")
+    const old = await daysOf("?sort=-recent")
     expect(old.at(-1)).toBeNull()
     expect(old.filter((d) => d !== null)).toEqual([...bought].sort((a, b) => b - a))
-    expect((await list("?orden=nombre")).status).toBe(400)
+    expect((await list("?sort=nombre")).status).toBe(400)
   })
 
   it("un grupo que no existe es un error, no una lista vacía", async () => {
-    expect((await list("?grupo=oro")).status).toBe(400)
+    expect((await list("?segment=oro")).status).toBe(400)
   })
 })
 
 describe("los grupos guardados", () => {
   it("se guardan con sus filtros, se listan y se quitan", async () => {
-    const saved = await call("lucia", "POST", `${base}/clientes/grupos`, {
+    const saved = await call("lucia", "POST", `${base}/customers/groups`, {
       name: "Sandalias en riesgo",
       filters: { grupo: "riesgo", categoria: "Sandalias", medida: "" },
     })
@@ -599,7 +600,7 @@ describe("los grupos guardados", () => {
       name: "Sandalias en riesgo",
       filters: { grupo: "riesgo", categoria: "Sandalias" },
     })
-    expect((await call("rosa", "GET", `${base}/clientes/grupos`)).json.groups).toEqual([
+    expect((await call("rosa", "GET", `${base}/customers/groups`)).json.groups).toEqual([
       expect.objectContaining({ id: saved.json.group.id }),
     ])
     // El mismo nombre, sin filtros o con uno que no existe: no.
@@ -609,27 +610,27 @@ describe("los grupos guardados", () => {
       { name: "Oro", filters: { grupo: "oro" } },
       { name: "", filters: { grupo: "vip" } },
     ])
-      expect((await call("lucia", "POST", `${base}/clientes/grupos`, body)).status).toBe(400)
+      expect((await call("lucia", "POST", `${base}/customers/groups`, body)).status).toBe(400)
     // Soporte solo mira: no guarda ni ve los grupos (son de quien atiende). Otra tienda, tampoco.
-    expect((await call("soporte", "GET", `${base}/clientes/grupos`)).status).toBe(403)
+    expect((await call("soporte", "GET", `${base}/customers/groups`)).status).toBe(403)
     expect(
       (
-        await call("soporte", "POST", `${base}/clientes/grupos`, {
+        await call("soporte", "POST", `${base}/customers/groups`, {
           name: "De soporte",
           filters: { grupo: "vip" },
         })
       ).status,
     ).toBe(403)
-    expect((await call("ajena", "GET", `${base}/clientes/grupos`)).status).toBe(404)
+    expect((await call("ajena", "GET", `${base}/customers/groups`)).status).toBe(404)
     expect(
-      (await call("ajena", "DELETE", `${base}/clientes/grupos/${saved.json.group.id}`)).status,
+      (await call("ajena", "DELETE", `${base}/customers/groups/${saved.json.group.id}`)).status,
     ).toBe(404)
     expect(
-      (await call("lucia", "DELETE", `${base}/clientes/grupos/${saved.json.group.id}`)).status,
+      (await call("lucia", "DELETE", `${base}/customers/groups/${saved.json.group.id}`)).status,
     ).toBe(204)
-    expect((await call("rosa", "GET", `${base}/clientes/grupos`)).json.groups).toEqual([])
+    expect((await call("rosa", "GET", `${base}/customers/groups`)).json.groups).toEqual([])
     expect(
-      (await call("lucia", "DELETE", `${base}/clientes/grupos/${saved.json.group.id}`)).status,
+      (await call("lucia", "DELETE", `${base}/customers/groups/${saved.json.group.id}`)).status,
     ).toBe(404)
     // Quitar solo lo marca.
     const [kept] = await db.ownerDb
@@ -734,12 +735,12 @@ describe("las reglas de la base", () => {
 
 describe("lo que la lista cuenta", () => {
   const deliver = async (orderId: string, body: Json = {}) => {
-    const done = await call("lucia", "POST", `${base}/pedidos/${orderId}/entregado`, body)
+    const done = await call("lucia", "POST", `${base}/orders/${orderId}/delivered`, body)
     expect(done.json.order?.state).toBe("entregado")
   }
   /** Un cambio del pedido entregado, con el envío a cuenta de la tienda. */
   const exchange = async (orderId: string, body: Json) => {
-    const created = await call("lucia", "POST", `${base}/pedidos/${orderId}/cambio`, {
+    const created = await call("lucia", "POST", `${base}/orders/${orderId}/exchange`, {
       reason: "Le quedó chica",
       deliveryMethodId: ids.reparto,
       zone: "Surco",
@@ -793,7 +794,7 @@ describe("lo que la lista cuenta", () => {
       .set({ acceptsPayOnDelivery: true })
       .where(eq(storeDeliveryMethod.id, ids.reparto))
     const efectivo = (
-      await call("rosa", "POST", `${base}/medios-de-pago`, {
+      await call("rosa", "POST", `${base}/payment-methods`, {
         name: "Efectivo",
         typeCode: "10",
         collection: "al_recibir",
@@ -843,7 +844,7 @@ describe("lo que la lista cuenta", () => {
       totalCents: totals[0]! + totals[1]! + totals[2]!,
       measure: "40",
     })
-    const ficha = (await call("lucia", "GET", `${base}/clientes/${valeria}`)).json.customer
+    const ficha = (await call("lucia", "GET", `${base}/customers/${valeria}`)).json.customer
     expect(ficha.computed).toMatchObject({
       categories: [["Botines", 1]],
       measures: [["40", 1]],
@@ -864,7 +865,7 @@ describe("lo que la lista cuenta", () => {
   })
 
   it("el filtro de talla ofrece solo la talla de hoy de cada una, la misma que filtra", async () => {
-    await call("rosa", "POST", `${base}/variantes/${ids.botin43}/movimientos`, {
+    await call("rosa", "POST", `${base}/variants/${ids.botin43}/movements`, {
       kind: "entrada",
       quantity: 5,
     })
@@ -876,9 +877,9 @@ describe("lo que la lista cuenta", () => {
     expect(row(json.customers, first.customerId!)?.measure).toBe("37")
     expect(json.facets.measures).not.toContain("43")
     expect(json.facets.measures).toContain("37")
-    expect((await list("?medida=43")).json.customers).toEqual([])
+    expect((await list("?measure=43")).json.customers).toEqual([])
     // «reciente» con días distintos: la que compró hace menos primero.
-    const recent = ((await list("?orden=reciente")).json.customers as Json[])
+    const recent = ((await list("?sort=recent")).json.customers as Json[])
       .map((c) => c.lastBoughtDays as number | null)
       .filter((d): d is number => d !== null)
     expect(recent).toEqual([...recent].sort((a, b) => a - b))

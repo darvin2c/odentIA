@@ -48,7 +48,7 @@ export function useLoadIa(loadId: string, refreshLoad: () => Promise<unknown>) {
   }
   const group = useMutation({
     mutationFn: () =>
-      api<LoadProposals>(`/api/tiendas/${store.id}/cargas/${loadId}/ia/juntar`, {
+      api<LoadProposals>(`/api/stores/${store.id}/imports/${loadId}/ai/merge`, {
         method: "POST",
       }),
     onMutate: () => setGroupNote(null),
@@ -69,7 +69,7 @@ export function useLoadIa(loadId: string, refreshLoad: () => Promise<unknown>) {
   })
   const complete = useMutation({
     mutationFn: (itemId: string) =>
-      api<LoadProposals>(`/api/tiendas/${store.id}/cargas/${loadId}/productos/${itemId}/ia`, {
+      api<LoadProposals>(`/api/stores/${store.id}/imports/${loadId}/products/${itemId}/ai`, {
         method: "POST",
       }),
     onSuccess: (data) => done(data, "La IA propuso lo que ve: revísalo arriba de la tabla"),
@@ -87,7 +87,7 @@ export function useLoadIa(loadId: string, refreshLoad: () => Promise<unknown>) {
   const all = useMutation({
     mutationFn: (itemId: string) =>
       api<{ applied: number }>(
-        `/api/tiendas/${store.id}/cargas/${loadId}/productos/${itemId}/ia/aplicar-todos`,
+        `/api/stores/${store.id}/imports/${loadId}/products/${itemId}/ai/apply-all`,
         { method: "POST" },
       ),
     onSuccess: ({ applied }) =>

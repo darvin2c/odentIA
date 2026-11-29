@@ -546,7 +546,7 @@ function Simulator() {
   const lists = useQuery({
     queryKey: ["pagos-y-entregas", store.id],
     queryFn: () =>
-      api<{ deliveries: DeliveryMethod[] }>(`/api/tiendas/${store.id}/pagos-y-entregas`),
+      api<{ deliveries: DeliveryMethod[] }>(`/api/stores/${store.id}/payments-and-delivery`),
   })
   const deliveries = (lists.data?.deliveries ?? []).filter(
     (d) => d.isActive && d.cost !== "se_acuerda",
@@ -566,7 +566,7 @@ function Simulator() {
   const sim = useQuery({
     queryKey: ["simular", store.id, sheet.id, sheet.updatedAt, body],
     queryFn: () =>
-      api<Simulation>(`/api/tiendas/${store.id}/productos/${sheet.id}/simular`, {
+      api<Simulation>(`/api/stores/${store.id}/products/${sheet.id}/simulate`, {
         method: "POST",
         body,
       }),
@@ -777,7 +777,7 @@ export function PriceCard() {
   const margin = useQuery({
     queryKey: ["simular", store.id, sheet.id, sheet.updatedAt, "margen"],
     queryFn: () =>
-      api<MarginNumbers>(`/api/tiendas/${store.id}/productos/${sheet.id}/simular`, {
+      api<MarginNumbers>(`/api/stores/${store.id}/products/${sheet.id}/simulate`, {
         method: "POST",
         body: { quantity: 1 },
       }),

@@ -23,7 +23,7 @@ import { KEYS_REAL, KEYS_TEST, PAY_ORIGIN } from "./mercadopago-de-prueba"
 const SHOTS = resolve(process.env.CAPTURAS ?? "capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const COBROS = `/tiendas/${STORE_ID}/configuracion/medios-de-pago`
+const COBROS = `/s/${STORE_ID}/settings/payment-methods`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -149,7 +149,7 @@ test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad 
     page.getByRole("heading", { name: "gestorIA quiere cobrar en tu nombre" }),
   ).toBeVisible()
   await page.getByRole("link", { name: "Permitir" }).click()
-  await expect(page).toHaveURL(/\/configuracion\/medios-de-pago\?mp=prueba$/)
+  await expect(page).toHaveURL(/\/settings\/payment-methods\?mp=test$/)
   await expect(page.getByText("Modo prueba", { exact: true })).toBeVisible()
   await expect(page.getByText(/Cuenta rosa\.quispe@… · Yape y tarjeta en el link/)).toBeVisible()
   await expect(page.getByText(/Por cada S\/\s100 recibes S\/\s94[.,]70 al instante/)).toBeVisible()
@@ -180,7 +180,7 @@ test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad 
 
   await page.getByRole("button", { name: "Cobrar de verdad" }).click()
   await page.getByRole("link", { name: "Permitir" }).click()
-  await expect(page).toHaveURL(/\?mp=real$/)
+  await expect(page).toHaveURL(/\?mp=live$/)
   await expect(page.getByText("Cobrando de verdad")).toBeVisible()
   await expect(page.getByText(/Sofi ofrece el link primero/)).toBeVisible()
   await shot(page, "cobros-real-1440")
@@ -213,7 +213,7 @@ test("Mercado Pago con tus claves: sin la aplicación de gestorIA, probar, prueb
   await as("rosa")
   // Producción hoy: gestorIA no tiene su aplicación en Mercado Pago. El servidor del recorrido sí
   // la tiene; la respuesta se cambia solo en eso (que el servidor no la ofrezca lo prueba la API).
-  await page.route(/\/api\/tiendas\/[^/]+\/link-de-pago$/, async (route) => {
+  await page.route(/\/api\/stores\/[^/]+\/payment-link$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback()
     const response = await route.fetch()
     const body = (await response.json()) as Record<string, unknown>

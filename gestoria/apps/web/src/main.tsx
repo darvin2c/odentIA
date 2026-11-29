@@ -45,7 +45,9 @@ import { argosTabOf } from "./lib/argos"
 import { startInstalledApp } from "./lib/avisos"
 import { customerSearch } from "./lib/clientes"
 import { authFetch, hasSession, safeNext } from "./lib/cuenta"
+import { readUrl, toUrl } from "./lib/direccion"
 import { FILTERS, type OrderFilter } from "./lib/pedidos"
+import { currentPath } from "./lib/rutas"
 import { BrandPage } from "./marca"
 import { MercadoPagoReturnPage } from "./mercadopago-vuelta"
 import { OrdersPage } from "./pedidos"
@@ -92,6 +94,12 @@ async function skipIfSignedIn({ search }: { search: Record<string, unknown> }) {
 }
 
 const rootRoute = createRootRoute({
+  // Las direcciones de antes, en español (`/tiendas/<id>/pedidos`), llevan a las de ahora: hay
+  // enlaces que ya salieron con ellas (`lib/rutas.ts`).
+  beforeLoad: ({ location }) => {
+    const to = currentPath(location.href)
+    if (to) throw redirect({ href: to, replace: true })
+  },
   component: () => (
     <>
       <Outlet />
@@ -133,7 +141,7 @@ const signedIn = createRoute({
 // catálogo y su producto, Caja, Reportes, Argos), y al pie Configuración y la Ayuda.
 const storeRoute = createRoute({
   getParentRoute: () => signedIn,
-  path: "/tiendas/$id",
+  path: "/s/$id",
   component: StoreLayout,
 })
 
@@ -144,22 +152,12 @@ const inConfig = (Page: ComponentType) => () => (
   </ConfigFrame>
 )
 
-/** Lo que estaba en el menú del día y se mudó a Configuración: la dirección de antes lleva ahí. */
-const moved = (from: string, to: string) =>
-  createRoute({
-    getParentRoute: () => storeRoute,
-    path: from,
-    beforeLoad: ({ params }) => {
-      throw redirect({ href: `/tiendas/${(params as { id: string }).id}${to}`, replace: true })
-    },
-  })
-
 // Clientes (entrega 4): la lista y la ficha, cada una en su página. La dirección lleva lo que se
-// busca y los filtros de la lista («?q=…&grupo=riesgo&medida=38&sort=gasto»): vale también en la
+// busca y los filtros de la lista («?q=…&segment=riesgo&measure=38&sort=gasto»): vale también en la
 // ficha, para volver a la lista como estaba.
 const customersRoute = createRoute({
   getParentRoute: () => storeRoute,
-  path: "/clientes",
+  path: "/customers",
   validateSearch: customerSearch,
   component: CustomersLayout,
 })
@@ -168,18 +166,21 @@ const storeChildren = [
   createRoute({ getParentRoute: () => storeRoute, path: "/", component: HomePage }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/pedidos",
-    // «?pedido=…» abre ese pedido (desde Inicio, Despachos o la conversación de prueba);
-    // «?filtro=…» abre en ese filtro.
-    validateSearch: (s: Record<string, unknown>): { pedido?: string; filtro?: OrderFilter } => ({
-      ...(typeof s.pedido === "string" ? { pedido: s.pedido } : {}),
-      ...(FILTERS.some((f) => f.value === s.filtro) ? { filtro: s.filtro as OrderFilter } : {}),
-    }),
+    path: "/orders",
+    // «?order=…» abre ese pedido (desde Inicio, Despachos o la conversación de prueba);
+    // «?filter=…» abre en ese filtro, con su nombre en inglés (`lib/direccion.ts`).
+    validateSearch: (s: Record<string, unknown>): { order?: string; filter?: string } => {
+      const filter = readUrl("filter", s.filter)
+      return {
+        ...(typeof s.order === "string" ? { order: s.order } : {}),
+        ...(FILTERS.some((f) => f.value === filter) ? { filter: toUrl("filter", filter!) } : {}),
+      }
+    },
     component: OrdersPage,
   }),
   // Despachos y Caja (entrega 3): qué sale, cuándo y quién lo lleva, y el efectivo del día.
-  createRoute({ getParentRoute: () => storeRoute, path: "/despachos", component: DispatchPage }),
-  createRoute({ getParentRoute: () => storeRoute, path: "/caja", component: CashPage }),
+  createRoute({ getParentRoute: () => storeRoute, path: "/dispatch", component: DispatchPage }),
+  createRoute({ getParentRoute: () => storeRoute, path: "/cash", component: CashPage }),
   customersRoute.addChildren([
     createRoute({ getParentRoute: () => customersRoute, path: "/", component: CustomersIndex }),
     createRoute({
@@ -188,86 +189,82 @@ const storeChildren = [
       component: CustomerPage,
     }),
   ]),
-  createRoute({ getParentRoute: () => storeRoute, path: "/reportes", component: ReportsPage }),
-  // Argos (ADR 0240): lo que hizo, lo que hará, sus campañas y sus reglas; «?vista=» abre la
+  createRoute({ getParentRoute: () => storeRoute, path: "/reports", component: ReportsPage }),
+  // Argos (ADR 0240): lo que hizo, lo que hará, sus campañas y sus reglas; «?view=» abre la
   // pestaña. Solo quien ve Reportes; a quien no, la pantalla se lo dice sin mostrarla.
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/argos",
-    validateSearch: (s: Record<string, unknown>): { vista?: string } => {
-      const vista = argosTabOf(s.vista)
-      return vista === "hizo" ? {} : { vista }
+    validateSearch: (s: Record<string, unknown>): { view?: string } => {
+      const view = argosTabOf(readUrl("view", s.view))
+      return view === "hizo" ? {} : { view: toUrl("view", view) }
     },
     component: ArgosPage,
   }),
-  createRoute({ getParentRoute: () => storeRoute, path: "/catalogo", component: CatalogPage }),
+  createRoute({ getParentRoute: () => storeRoute, path: "/catalog", component: CatalogPage }),
   // «Cargar muchos» (ADR 0236): antes de la ficha, que toma cualquier nombre.
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/catalogo/cargar",
+    path: "/catalog/import",
     component: BulkLoadPage,
   }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/catalogo/$productId",
+    path: "/catalog/$productId",
     component: ProductPage,
   }),
   // Configuración (tablero 10): cada apartado con su dirección, en el orden de su menú. Abre con
   // «Lo que falta» (lienzo «gestorIA · Configuración, de nuevo», tablero 3).
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/configuracion",
+    path: "/settings",
     component: inConfig(ConfigHomePage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/configuracion/datos",
+    path: "/settings/details",
     component: inConfig(StoreDataPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/configuracion/marca",
+    path: "/settings/brand",
     component: inConfig(BrandPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/configuracion/equipo",
+    path: "/settings/team",
     component: inConfig(TeamPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/configuracion/sofi",
+    path: "/settings/sofi",
     component: inConfig(SofiPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/configuracion/medios-de-pago",
+    path: "/settings/payment-methods",
     component: inConfig(PaymentMethodsPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/configuracion/entregas",
+    path: "/settings/delivery",
     component: inConfig(DeliveriesPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/configuracion/integraciones",
+    path: "/settings/integrations",
     component: inConfig(IntegrationsPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/configuracion/avisos",
+    path: "/settings/notifications",
     component: inConfig(DeviceNoticesPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/configuracion/plan",
+    path: "/settings/plan",
     component: inConfig(PlanPage),
   }),
-  moved("/sofi", "/configuracion/sofi"),
-  moved("/pagos-y-entregas", "/configuracion/medios-de-pago"),
-  moved("/equipo", "/configuracion/equipo"),
-  moved("/plan", "/configuracion/plan"),
 ]
 
 /**
@@ -326,24 +323,24 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => signedIn, path: "/", component: StoresPage }),
     createRoute({
       getParentRoute: () => signedIn,
-      path: "/tiendas/nueva",
+      path: "/s/new",
       component: NewStorePage,
     }),
     storeRoute.addChildren(storeChildren),
     // La vuelta de Mercado Pago al conectar la pasarela (Cobros): su dirección es fija.
     createRoute({
       getParentRoute: () => signedIn,
-      path: "/mercadopago/vuelta",
+      path: "/mercadopago/callback",
       validateSearch: search,
       component: MercadoPagoReturnPage,
     }),
     createRoute({
       getParentRoute: () => signedIn,
-      path: "/invitacion/$id",
+      path: "/invitation/$id",
       component: InvitationPage,
     }),
     // La cuenta de la persona, la misma de todas sus apps (ADR 0218): `?edit=` abre su cajón,
-    // `?tienda=` deja volver a la tienda desde la que se llegó y `?caso=` abre un caso de soporte.
+    // `?store=` deja volver a la tienda desde la que se llegó y `?case=` abre un caso de soporte.
     createRoute({
       getParentRoute: () => signedIn,
       path: PROFILE_PATH,

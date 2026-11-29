@@ -3,7 +3,7 @@ import { fractionDigits, money } from "./tienda"
 
 /**
  * La pantalla de Argos (ADR 0240): lo que hizo, lo que hará, sus campañas y sus reglas. El contrato
- * es el de `apps/api/src/argos-vista.ts` (`GET /api/tiendas/:id/argos`, `reportes.ver`); lo que
+ * es el de `apps/api/src/argos-vista.ts` (`GET /api/stores/:id/argos`, `reportes.ver`); lo que
  * se decide pide `argos.decidir`. Aquí solo se dice en palabras: ninguna cuenta de Argos se rehace.
  * Sin canal, lo escrito queda «en cola»: nada dice «enviado».
  */
@@ -166,7 +166,7 @@ export interface ArgosView {
   rules: ArgosRules
 }
 
-/** Las pestañas, con su dirección (`?vista=`): «Lo que hizo» es la de entrada. */
+/** Las pestañas, con su dirección (`?view=`): «Lo que hizo» es la de entrada. */
 export const ARGOS_TABS = [
   { value: "hizo", label: "Lo que hizo" },
   { value: "hara", label: "Lo que hará" },

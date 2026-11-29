@@ -13,7 +13,19 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Nunca lee la base de las clínicas. La persona llega con el token firmado de la cuenta
   (`apps/api/src/cuenta.ts`, `aud` gestoria); lo que gestorIA guarda de ella es su copia
   (`account_copy`), que nadie edita: se pone al día con cada token, con los avisos firmados de la
-  cuenta (`/avisos/cuenta`) y con la revisión diaria.
+  cuenta (`/webhooks/account`) y con la revisión diaria.
+- Las rutas de la API van en inglés y en kebab-case, como en las clínicas (`/api/stores/:id/orders`,
+  `/webhooks/whatsapp`); lo que ve la gente, en español. El glosario está en el PR que las pasó al
+  inglés. Una dirección que tiene otro servicio (un aviso, una vuelta) no se cambia sin dejar la
+  de antes contestando hasta que ese servicio tenga la nueva.
+- Las páginas van en inglés con /s/$tienda, como en las clínicas (`/s/$id/orders`,
+  `/s/$id/settings/team`, `/account`, `/invitation/$id`). Las direcciones de antes, en español,
+  llevan a las de ahora desde una sola tabla (`apps/web/src/lib/rutas.ts`): hay enlaces que ya
+  salieron con ellas. Los parámetros tras `?` también van en inglés, la clave y el valor
+  (`?order=…`, `?filter=to_deliver`, `?view=planned`): los valores que en la API o la base siguen
+  en español se traducen solo en el borde de la dirección, con la misma tabla en la web
+  (`lib/direccion.ts`) y en la API (`direccion.ts`). La misma `rutas.ts` pasa las claves y los
+  valores de antes a los de ahora, y la API lee también la clave de antes.
 - Su base es `gestoria` (`packages/db`), con sus migraciones y sus reglas por tienda (RLS). Toda
   tabla nueva nace cerrada a `gestoria_app`: su migración de reglas concede solo lo que la
   aplicación usa. Lo que hace el sistema por su cuenta (avisos, revisión, la copia) usa el dueño.
@@ -23,10 +35,10 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## La cuenta de la persona
 
 - Mi perfil y Soporte de la cuenta son las pantallas comunes de `@odentia/ui-patterns`
-  (`AccountProfilePage`, `AccountSupportPage`; ADR 0218), en `/cuenta` y `/cuenta/soporte`, con la
+  (`AccountProfilePage`, `AccountSupportPage`; ADR 0218), en `/account` y `/account/support`, con la
   API de la cuenta en su dominio (`ACCOUNT_API`). No se rehacen aquí: lo propio de gestorIA entra
   por sus ranuras. Cerrar la cuenta no se ofrece mientras sea el único Dueño de una tienda
-  (`onlyOwner` de `/api/yo`).
+  (`onlyOwner` de `/api/me`).
 
 ## Tiendas y permisos
 
@@ -76,21 +88,40 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - La hoja del catálogo llega en CSV o Excel (.xlsx), con las tallas en filas o en columnas
   (`leer-hoja.ts`); todo pasa por la misma revisión (`planSheet`) y se guarda con `createPlanned`.
 
-## Las fotos y los videos (ADR 0236)
+## Los archivos: dos buckets (ADR 0236 y 0246)
 
-- Van al bucket privado de gestorIA (`archivos.ts`, variables `GESTORIA_S3_*`), nunca a la base ni
-  al de las clínicas: la base guarda su carpeta (`object_key`). Una foto nueva no lleva `content`
-  (regla de la base); las de antes se mudan solas (`moveStoredPhotos`).
+- Ningún archivo va a la base ni a los buckets de las clínicas: la base guarda su clave. Dos buckets
+  privados de R2 según de quién es el dato, con un mismo token (`archivos.ts`, `GESTORIA_S3_*`):
+  `gestoria` (`GESTORIA_S3_BUCKET`), lo de la tienda (logo, portada, QR, fotos y videos del
+  producto, fotos de «Cargar muchos»); y `gestoria-attachments`
+  (`GESTORIA_S3_ATTACHMENTS_BUCKET`), lo de las clientas (sus fotos en los mensajes y las capturas
+  de sus pagos), una carpeta por clienta (`stores/<tienda>/customers/<ficha>/…`): borrar a una
+  clienta es borrar su carpeta. Sin ficha todavía, `conversations/<id>`; un pedido sin ficha,
+  `orders/<id>`; «Probar a Sofi», `tests/<conversación>`. Nunca por el teléfono.
+- Toda clave sale de `claves.ts` (en inglés, como las rutas): nadie arma una a mano. Cada `Storage`
+  es de un solo bucket y rechaza la clave del otro. La vitrina pública solo recibe el de la tienda;
+  lo de las clientas no se firma nunca: lo sirve el servidor a quien tiene permiso sobre esa
+  conversación o ese pedido (`ventas.atender`; la prueba, `configuracion`).
+- Lo nuevo no lleva bytes (regla de la base para la aplicación; lo del sistema, por código). Lo de
+  antes se muda solo al arrancar y cada minuto (`mudanza.ts`, `moveStoredFiles`) y se sigue viendo
+  mientras tanto. La huella de la captura (`photo_sha256`) y la de la foto de la clienta (`sha256`)
+  las calcula el servidor: con ellas se avisa la captura repetida sin bajar la imagen.
+- Sin `GESTORIA_S3_*` no se sube nada (503 `MEDIA_OFF`, la pantalla lo dice) y la foto que llega
+  por WhatsApp no se guarda (Sofi sabe que mandó una foto que no pudo ver).
+- El respaldo es solo de la base (`gestoria-backups`, `infra/prod/backup/backup.sh`): los buckets no
+  se respaldan por ahora (decisión del dueño).
 - Subir pasa por el servidor (`medios.ts`): permiso, tipo por sus primeros bytes y tamaño (foto 8
   MB; video 16 MB y 30 s, listo para WhatsApp según `video.ts`). La original se guarda tal cual;
-  las copias (miniatura, vitrina, WhatsApp) las arma `imagenes.ts`. El video no se rearma.
+  las copias (`thumbnail`, `storefront`, `whatsapp`) las arma `imagenes.ts`. El video no se rearma.
 - Ver es un enlace firmado que vence: la app (`catalogo.ver`), la vitrina pública
-  (`/vitrina/:link/:producto/medios`, solo lo que se ve en la web, nunca la original) y lo que
+  (`/storefront/:link/:producto/media`, solo lo que se ve en la web, nunca la original) y lo que
   manda Sofi (`sofiMediaIn`, la copia de WhatsApp de la foto del color pedido o, sin ella, la que
   es para todos; nunca la de otro color. La elige su herramienta `mandar_foto`, y sin
   almacenamiento elige igual y no firma).
 - La foto sin fondo es una propuesta (`cutout`), cada una en su carpeta (`cutout_id`); la original
-  no se borra nunca. Nadie borra un
+  no se borra nunca. Se hace solo si la persona lo pide («Quitar el fondo» en el menú de la foto) y
+  en su equipo (`apps/web/src/lib/sin-fondo.ts`: ONNX Runtime Web con WebGPU y BiRefNet lite, de
+  versión fija, bajados al pedirlo); sin WebGPU lo dice y no se toca el servidor. Nunca sola. Nadie borra un
   archivo directo: la base anota la carpeta en `media_trash` al borrar la fila (también en
   cascada) y el servidor la borra (`emptyMediaTrash`).
 - La pantalla (`apps/web/src/ficha/fotos.tsx`, `cargar.tsx`, `lib/medios.ts`) achica la foto y
@@ -99,7 +130,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   flechas; la ★ de Sofi es la foto del color en la cuadrícula.
 - «Cargar muchos» (`cargas.ts`): una carga abierta con sus productos y sus fotos; nada pasa al
   catálogo hasta «Crear», que guarda todo o nada y deja las fotos en su misma carpeta. Una carga
-  creada o descartada ya no cambia. El agente no ve las cargas ni toca videos.
+  creada o descartada ya no cambia. El agente no ve las cargas ni toca videos. La carga es de la
+  tienda: la sigue cualquiera con `configuracion`, y «Cargas abiertas» dice quién empezó cada una.
+  Una abierta que nadie toca en 30 días (`touched_at`, lo anota la base) se descarta sola
+  (`discardStaleLoads`, cada hora): sus fotos van a `media_trash`, como al «Descartar».
+- «Probar a Sofi» y «Probar como clienta» son de Dueño y Administrador (`configuracion`): Ventas
+  recibe 403 en la conversación de prueba, su carrito y su pago.
 
 ## La IA de fotos (lienzo «La ficha del producto», decisiones 3, 7, 9 y 10)
 
@@ -126,8 +162,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   persona lo sabe (`capIn`) y sigue a mano: nada más se frena. Lo que costó queda en `ai_look` y
   sale del saldo del plan con `countPhotoLook` (`uso.contado`, `ia_fotos`): en la transacción que
   cierra la mirada, una vez, con su id como clave. Lo que no respondió y lo de `fake` no cuentan.
-- Quitar el fondo no lo hace este modelo (solo lee imágenes): el servidor recibe la propuesta ya
-  hecha (`POST fotos/:id/sin-fondo`).
+- Quitar el fondo no lo hace este modelo (solo lee imágenes): lo hace el navegador de la persona
+  cuando lo pide, y el servidor recibe la propuesta ya hecha (`POST photos/:id/remove-background`).
 - En la pantalla, las propuestas usan las piezas comunes (`AiSuggestion`, `AiSuggestionBar`,
   `AiSuggestionChips`, `AiQuestion` de `@odentia/ui-patterns`): «Agregar desde fotos»
   (`apps/web/src/agregar.tsx`; en el celular, «Tomar fotos» abre la cámara), los ✦ de la ficha
@@ -185,9 +221,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   que falta» (Ventas) entra directo a lo suyo. Sus nombres y rutas son los de `HELP_SCREENS` de la
   Ayuda. Integraciones ya se ve en el menú, sin su pantalla (`INTEGRATIONS_READY`, pedido del
   dueño): su ruta y su pregunta en la Ayuda llegan con la Bandeja.
-- Abre en «Lo que falta» (`/configuracion`; Datos de la tienda en `/configuracion/datos`): lo que
+- Abre en «Lo que falta» (`/settings`; Datos de la tienda en `/settings/details`): lo que
   falta para vender, cada cosa con su botón, y cada parte en una línea con su estado y un punto
-  con texto si tiene algo pendiente. Todo sale de `GET /api/tiendas/:id/configuracion/resumen`
+  con texto si tiene algo pendiente. Todo sale de `GET /api/stores/:id/settings/summary`
   (`configOverview` de `apps/api/src/configuracion.ts`): lo guardado en cada apartado y los mismos
   datos de los primeros pasos (`setupFactsIn`), nunca marcas a mano. Lo que todavía no existe no
   viene ni se dibuja. Soporte lo mira sin Sofi ni el plan; a nadie le llegan llaves, costos ni
@@ -518,7 +554,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `inStore` lo reconoce por su entrada vigente. Un permiso nuevo de solo lectura se le suma solo
   si leer con él no escribe nada.
 - Soporte mira solo desde la administración (ADR 0219): su lugar exige la entrada vigente y la
-  marca `staffVerified` del token (la sesión pasó el código del personal), en `/api/yo` y en
+  marca `staffVerified` del token (la sesión pasó el código del personal), en `/api/me` y en
   `seatIn` a la vez. A quien tuvo una entrada, el servidor le dice cómo está la suya
   (`supportStateOf`); a cualquier otra persona, 404. «Salir» termina solo la entrada, nunca la
   sesión. Ventas ve solo quién mira y hasta cuándo; soporte no ve la lista de soporte.
@@ -537,7 +573,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   pantalla nueva suma su pregunta. Quién puede sale de `needs` con `permisos.ts`, nunca del texto;
   lo que va entre «» existe en la pantalla (lo prueban `apps/api/src/ayuda.test.ts`, si cambia la
   guía, y `apps/web/src/lib/ayuda-guia.test.ts`, si cambia la pantalla).
-- El servidor responde al panel en `/api/tiendas/:id/ayuda` (`screen`, `ask`, `ask/:id/feedback`,
+- El servidor responde al panel en `/api/stores/:id/help` (`screen`, `ask`, `ask/:id/feedback`,
   `ask/:id/none`, `requests` y `casos`). Cada pregunta lleva la guía entera, firmada, a Ariadna en
   la administración (`CONTRACT_PATHS.help`, `askAriadna`), sin nada de la tienda ni de la persona;
   vuelve en ids de la guía y aquí se hace texto para el rol (`helpReplyOf`): la pantalla solo si

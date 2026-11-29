@@ -19,7 +19,7 @@ import { ACCOUNT, STORE_ID, surface, type Who } from "./entorno"
 const SHOTS = process.env.CAPTURAS ?? resolve("capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -45,7 +45,7 @@ test("Rosa invita a Carla por WhatsApp y queda «enviada por ti»", async ({ pag
   await page.setViewportSize(DESKTOP)
   // El WhatsApp no se abre de verdad: se mira a dónde iba.
   await context.route("https://wa.me/**", (route) => route.fulfill({ body: "WhatsApp" }))
-  await page.goto(`${BASE}/configuracion/equipo`)
+  await page.goto(`${BASE}/settings/team`)
   await expect(page.getByRole("heading", { name: "Equipo y repartidores" })).toBeVisible()
   await expect(page.getByText("Todo, también el plan y los pagos a gestorIA.")).toBeVisible()
   await shot(page, "equipo-escritorio")
@@ -85,7 +85,7 @@ test("Rosa corrige el correo de una invitación sin escribir todo de nuevo, y an
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/equipo`)
+  await page.goto(`${BASE}/settings/team`)
   await page.getByRole("button", { name: "Invitar", exact: true }).click()
   const form = surface(page, "Invitar al equipo")
   await form.getByLabel("Nombre").fill("Ana Torres")
@@ -125,7 +125,7 @@ test("«Invitar otra vez» una vencida deja abierto el cajón para enviar la nue
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/equipo`)
+  await page.goto(`${BASE}/settings/team`)
   await page.getByRole("button", { name: "Invitar", exact: true }).click()
   const form = surface(page, "Invitar al equipo")
   await form.getByLabel("Nombre").fill("Luz Paredes")
@@ -138,7 +138,7 @@ test("«Invitar otra vez» una vencida deja abierto el cajón para enviar la nue
   await first.getByRole("button", { name: "Listo" }).click()
 
   // Vencer de verdad toma siete días: la lista dice que venció la que se acaba de crear.
-  await page.route(`**/api/tiendas/${STORE_ID}/equipo`, async (route) => {
+  await page.route(`**/api/stores/${STORE_ID}/team`, async (route) => {
     const response = await route.fetch()
     const body = (await response.json()) as {
       invitations: { id: string; expired: boolean }[]
@@ -162,13 +162,13 @@ test("«Invitar otra vez» una vencida deja abierto el cajón para enviar la nue
     .getAttribute("href")
   expect(newLink).not.toBe(oldLink)
   await share.getByRole("button", { name: "Listo" }).click()
-  await page.unroute(`**/api/tiendas/${STORE_ID}/equipo`)
+  await page.unroute(`**/api/stores/${STORE_ID}/team`)
 })
 
 test("Rosa suma a Kevin con su pago por entrega, lo cambia y lo saca", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/equipo`)
+  await page.goto(`${BASE}/settings/team`)
   const couriers = page.getByRole("region", { name: "Repartidores" })
   await couriers.getByRole("button", { name: "Agregar repartidor" }).click()
   const form = surface(page, "Agregar repartidor")
@@ -207,7 +207,7 @@ test("Plan y pagos: primero lo que se debe, después el saldo y el tope, y qué 
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/plan`)
+  await page.goto(`${BASE}/settings/plan`)
   // Lo primero es lo que se debe, con su vencimiento; el precio del plan no es la cifra del mes.
   const owed = page.getByRole("heading", { name: /^Por pagar USD/ })
   await expect(owed).toBeVisible()

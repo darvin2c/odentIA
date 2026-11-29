@@ -63,7 +63,7 @@ export function HomePage() {
   const me = useMe()
   const home = useQuery({
     queryKey: HOME_KEY(store.id),
-    queryFn: () => api<StoreHome>(`/api/tiendas/${store.id}/inicio`),
+    queryFn: () => api<StoreHome>(`/api/stores/${store.id}/home`),
     refetchInterval: 60_000,
   })
   const today = home.data?.today ?? storeToday(store.timeZone)
@@ -139,7 +139,7 @@ function Figures({ figures }: { figures: StoreHome["figures"] }) {
         />
       ) : null}
       <Link
-        to="/tiendas/$id/despachos"
+        to="/s/$id/dispatch"
         params={{ id: store.id }}
         className="rounded-xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&>div]:transition-colors [&>div]:hover:bg-surface-muted"
       >
@@ -318,7 +318,7 @@ function ToDoLine({
         <Button
           size="sm"
           variant="outline"
-          render={<Link to="/tiendas/$id/caja" params={{ id: store.id }} />}
+          render={<Link to="/s/$id/cash" params={{ id: store.id }} />}
         >
           Ir a Caja
         </Button>
@@ -386,7 +386,7 @@ function ToDoLine({
           variant="outline"
           render={
             <Link
-              to="/tiendas/$id/catalogo/$productId"
+              to="/s/$id/catalog/$productId"
               params={{ id: store.id, productId: item.productId }}
             />
           }
@@ -435,11 +435,11 @@ function AnswerQuestion({
   const answer = useMutation({
     mutationFn: (body: { answer: string; save: boolean; tell: boolean }) =>
       proposal
-        ? api(`/api/tiendas/${store.id}/preguntas/${proposal.id}/guardar`, {
+        ? api(`/api/stores/${store.id}/questions/${proposal.id}/save`, {
             method: "POST",
             body: { answer: body.answer },
           })
-        : api<{ told: number }>(`/api/tiendas/${store.id}/preguntas/respuesta`, {
+        : api<{ told: number }>(`/api/stores/${store.id}/questions/answer`, {
             method: "POST",
             body: { ...body, ids: item.ids },
           }),
@@ -540,10 +540,7 @@ function ArgosToDoLine({ line }: { line: ArgosLine }) {
         </p>
       </div>
       <div className="shrink-0 self-start sm:self-center">
-        <Button
-          size="sm"
-          render={<Link to={`/tiendas/${store.id}/argos`} search={ARGOS_PLAN_SEARCH} />}
-        >
+        <Button size="sm" render={<Link to={`/s/${store.id}/argos`} search={ARGOS_PLAN_SEARCH} />}>
           Ver lo que hará
         </Button>
       </div>
@@ -580,7 +577,7 @@ function FirstSteps({ setup }: { setup: NonNullable<StoreHome["setup"]> }) {
   const done = setup.steps.filter((s) => s.state === "hecho")
   const skip = useMutation({
     mutationFn: (step: string) =>
-      api(`/api/tiendas/${store.id}/primeros-pasos/saltar`, { method: "POST", body: { step } }),
+      api(`/api/stores/${store.id}/onboarding/skip`, { method: "POST", body: { step } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) })
       toast.success("Listo: ese paso ya no falta")
@@ -659,9 +656,7 @@ function FirstSteps({ setup }: { setup: NonNullable<StoreHome["setup"]> }) {
                   <Button
                     size="sm"
                     variant={isNext ? "default" : "outline"}
-                    render={
-                      <Link to={`/tiendas/${store.id}${view.action.path}`} search={FROM_HOME} />
-                    }
+                    render={<Link to={`/s/${store.id}${view.action.path}`} search={FROM_HOME} />}
                   >
                     {view.action.label}
                   </Button>
