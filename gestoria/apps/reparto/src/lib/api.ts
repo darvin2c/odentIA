@@ -8,7 +8,7 @@ import type {
 
 /**
  * Lo que gestorIA Reparto le pide al servidor de gestorIA: solo lo del repartidor
- * (`/api/courier/*`, ADR 0260). Lo que ve y lo que cobra lo arma el servidor; la app no calcula.
+ * (`/api/courier/*`, ADR 0247). Lo que ve y lo que cobra lo arma el servidor; la app no calcula.
  */
 
 export type {

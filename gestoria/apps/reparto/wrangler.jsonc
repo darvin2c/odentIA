@@ -1,4 +1,4 @@
-// gestorIA Reparto, la app del repartidor, en Cloudflare Workers (ADR 0260): solo archivos, sin
+// gestorIA Reparto, la app del repartidor, en Cloudflare Workers (ADR 0247): solo archivos, sin
 // código de servidor, como la app de la tienda (`gestoria-web`, ADR 0203). Toda dirección que no es
 // un archivo vuelve a la app (`/i/<código>` de la invitación). Sin `routes`: la de
 // `reparto.<dominio de gestorIA>` se pone en el panel de Cloudflare al encenderla.

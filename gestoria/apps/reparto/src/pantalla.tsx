@@ -165,54 +165,6 @@ export function Products({
 }
 
 /**
- * Una opción grande, a un dedo (cómo pagó): un botón de radio de verdad (flechas y espacio con el
- * teclado, y el lector de pantalla lo dice), con la tarjeta entera para tocar.
- */
-export function Choice({
-  name,
-  active,
-  onChoose,
-  icon,
-  title,
-  detail,
-}: {
-  /** El grupo de opciones al que pertenece. */
-  name: string
-  active: boolean
-  onChoose: () => void
-  icon?: ReactNode
-  title: string
-  detail?: string
-}) {
-  return (
-    <label
-      className={cn(
-        "flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-left has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/40",
-        active && "border-primary bg-primary-soft ring-2 ring-primary",
-      )}
-    >
-      <input type="radio" name={name} checked={active} onChange={onChoose} className="sr-only" />
-      {icon}
-      <span className="min-w-0 flex-1">
-        <b className="block text-[15px]">{title}</b>
-        {detail ? <span className="text-sm text-muted-foreground">{detail}</span> : null}
-      </span>
-      <span
-        className={cn(
-          "flex size-6 shrink-0 items-center justify-center rounded-full border-2",
-          active
-            ? "border-primary bg-primary text-primary-foreground"
-            : "border-muted-foreground/40",
-        )}
-        aria-hidden
-      >
-        {active ? <Check className="size-4" /> : null}
-      </span>
-    </label>
-  )
-}
-
-/**
  * La foto que hay que tomar: un botón de cámara grande y, ya tomada, la foto con «Volver a tomar».
  * En el celular abre la cámara de atrás; en una computadora, elegir un archivo.
  */

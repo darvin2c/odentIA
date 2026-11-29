@@ -364,7 +364,12 @@ describe("«Se lo di a…»", () => {
       "Lo empacó: listo para que lo recojan",
     )
     expect((packed.json.order.path as Json[]).map((s) => s.step)).not.toContain("en_camino")
-    const parcel = await create({ paymentMethodId: ids.efectivo, deliveryMethodId: ids.agencia })
+    // Por agencia se paga antes (nunca al recibir): con su Yape confirmado, está por salir.
+    const parcel = await create({ paymentMethodId: ids.yape, deliveryMethodId: ids.agencia })
+    const paid = pendingPayment(await receipt(parcel.id, parcel.totalCents))
+    await call("lucia", "POST", `${base}/orders/${parcel.id}/payments/${paid.id}/review`, {
+      decision: "confirmar",
+    })
     const sent = await call("lucia", "POST", `${base}/orders/${parcel.id}/packed`)
     expect((sent.json.order.events as Json[]).at(-1)?.detail.texto).toBe(
       "Lo empacó: listo para la agencia",

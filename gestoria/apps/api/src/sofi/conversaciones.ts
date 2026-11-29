@@ -314,15 +314,20 @@ const strings = (value: unknown) =>
 
 /**
  * «Por qué respondió así», solo de lo que quedó anotado en su respuesta (lo que de verdad le
- * llegó): cómo habla, lo que leyó de «Lo que sabe», lo que ofreció de la lista de la tienda, lo que
- * la tienda no la dejó ofrecer, la pregunta que no supo y si el equipo no estaba. No adivina por
- * qué el modelo eligió algo.
+ * llegó): cómo habla, lo que leyó de «Lo que sabe», la horma aprobada que dijo, lo que ofreció de
+ * la lista de la tienda, lo que la tienda no la dejó ofrecer, la pregunta que no supo y si el
+ * equipo no estaba. No adivina por qué el modelo eligió algo.
  */
 export function whyOf(detail: Record<string, unknown>): string[] {
   const why: string[] = []
   if (typeof detail.estilo === "string") why.push(`Habló ${detail.estilo}, como elegiste.`)
   const read = strings(detail.sabe)
   if (read.length) why.push(`Usó de «Lo que sabe»: ${read.map((q) => `«${q}»`).join(", ")}.`)
+  const fits = strings(detail.calce)
+  if (fits.length)
+    why.push(
+      `Dijo cómo calza ${fits.map((name) => `«${name}»`).join(", ")}, como aprobaste en «Lo que aprendió».`,
+    )
   const offered = strings(detail.ofrecio).filter((k): k is OfferKind => k in OFFER_NAMES)
   if (offered.length)
     why.push(

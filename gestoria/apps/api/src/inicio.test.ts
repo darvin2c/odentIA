@@ -332,6 +332,7 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
       {
         kind: "efectivo",
         when: "hoy",
+        returns: 0,
         courierId: null,
         courier: null,
         cents: 13900,

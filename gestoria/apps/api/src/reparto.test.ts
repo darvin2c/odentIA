@@ -1,5 +1,5 @@
 /**
- * gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0260),
+ * gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0247),
  * contra una base real y un token firmado como el de la cuenta: la invitación de un solo uso (vence,
  * se anula al hacer otra, otra cuenta no la usa dos veces), «Hoy» con cada tienda por separado y
  * solo lo asignado de hoy, y cada acción con la misma operación de Despachos: «Salí», cobrar en la

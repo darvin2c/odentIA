@@ -1,4 +1,4 @@
-# 0260 · gestorIA Reparto: la app del repartidor, con la misma cuenta, la misma API y la misma base
+# 0247 · gestorIA Reparto: la app del repartidor, con la misma cuenta, la misma API y la misma base
 
 Fecha: 2026-11-28 · Estado: aceptada · Lienzo principal, tablero 23; lienzo de Pedidos, tablero 08
 y decisiones 2, 7, 13 y 33 (sobre ADR 0201, 0203, 0228, 0229, 0235 y 0236)
@@ -23,12 +23,12 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   (`gestoria/packages/entrada`: la entrada, el cliente de la cuenta y el del servidor), que usan las
   dos apps, cada una con sus palabras. La sesión es la de `api.gestoria24.com`, así que quien entró
   en una app ya está dentro en la otra. La cuenta confía en `reparto.<dominio de gestorIA>` como en
-  `app.`: se suma su origen a `TRUSTED_ORIGINS` (de `reparto.odentia32.com` sale
-  `reparto.gestoria24.com`), sin código nuevo en la cuenta.
+  `app.`: su origen es `https://reparto.gestoria24.com`, sin código nuevo en la cuenta ni cambios
+  en la API de las clínicas.
 - **La misma API** (`gestoria/apps/api`), con rutas propias en inglés bajo `/api/courier/*`, el
   único prefijo que acepta su origen (`GESTORIA_REPARTO_URL`); la invitación antes de entrar en
   `/courier-invitations/:code`, sin sesión y con tope por IP.
-- **El lugar «Reparto», con su regla en la base** (`permisos.ts`, `0088_reglas_gestoria_reparto.sql`).
+- **El lugar «Reparto», con su regla en la base** (`permisos.ts`, `0100_reglas_gestoria_reparto.sql`).
   No es un rol del equipo: es quien es repartidor de la tienda con su cuenta (`store_courier.user_id`,
   el de fuera enlazado por su invitación o una persona del equipo). El servidor entra a UNA tienda
   por vez en el modo repartidor (`app.store_id` y `app.courier_id`); en ese modo la base le deja ver
@@ -89,5 +89,5 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
 ## Referencias
 
 `gestoria/apps/reparto/`, `gestoria/packages/entrada/`, `gestoria/apps/api/src/reparto.ts` y
-`reparto-vista.ts`, `gestoria/packages/db/drizzle/0087_gestoria_reparto.sql` y
-`0088_reglas_gestoria_reparto.sql`, `gestoria/AGENTS.md` («gestorIA Reparto»).
+`reparto-vista.ts`, `gestoria/packages/db/drizzle/0099_gestoria_reparto.sql` y
+`0100_reglas_gestoria_reparto.sql`, `gestoria/AGENTS.md` («gestorIA Reparto»).

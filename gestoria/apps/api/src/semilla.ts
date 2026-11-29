@@ -13,6 +13,7 @@ import type { AccountState } from "@odentia/contract"
 import { and, eq, isNull } from "drizzle-orm"
 import { saveState } from "./acuerdo.js"
 import { recomputeStoreIn } from "./clientas-grupos.js"
+import { seedDemoOnDelivery } from "./semilla-al-recibir.js"
 import { seedDemoPushChoices } from "./semilla-avisos.js"
 import { seedDemoExchanges } from "./semilla-cambios.js"
 import { seedDemoCampaigns } from "./semilla-campanas.js"
@@ -20,6 +21,7 @@ import { seedDemoConfiguration } from "./semilla-catalogo.js"
 import { seedDemoCustomers } from "./semilla-clientes.js"
 import { seedDemoPayments } from "./semilla-cobros.js"
 import { seedDemoDispatch } from "./semilla-despachos.js"
+import { seedDemoDispatchWeek } from "./semilla-despachos-semana.js"
 import { seedDemoTeam } from "./semilla-equipo.js"
 import { seedDemoSheet } from "./semilla-ficha.js"
 import { seedDemoSegments } from "./semilla-grupos.js"
@@ -37,6 +39,7 @@ import {
 } from "./semilla-primeros-pasos.js"
 import { seedDemoReparto } from "./semilla-reparto.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./semilla-sofi.js"
+import { seedDemoReturns } from "./semilla-vueltas.js"
 import { profileStore } from "./sofi/perfilar.js"
 import { receiveSupportRequest } from "./soporte.js"
 
@@ -47,10 +50,10 @@ import { receiveSupportRequest } from "./soporte.js"
  * B4 sus pedidos, B5 Sofi y Argos en `semilla-sofi.ts`, Clientes en `semilla-clientes.ts` y
  * «Tu marca» en `semilla-marca.ts`, la ficha del producto en `semilla-ficha.ts`, sus fotos y su
  * video en el almacenamiento en `semilla-medios.ts`, lo que cada persona elige recibir en el
- * celular en `semilla-avisos.ts`, los grupos de las clientas en `semilla-grupos.ts` y las
- * campañas de Argos en `semilla-campanas.ts`). Inicio muestra su «Te toca» con eso mismo; para
- * sus primeros pasos, la
- * demo suma una tienda que recién empieza, Tortas Carmen (`semilla-primeros-pasos.ts`).
+ * celular en `semilla-avisos.ts`, los grupos de las clientas en `semilla-grupos.ts`, las
+ * campañas de Argos en `semilla-campanas.ts` y el pago contra entrega en `semilla-al-recibir.ts`).
+ * Inicio muestra su «Te toca» con eso mismo; para sus primeros pasos, la demo suma una tienda que
+ * recién empieza, Tortas Carmen (`semilla-primeros-pasos.ts`).
  *
  * Las personas del equipo son copias de cuentas de ejemplo: no existen en la cuenta, así que no
  * se puede entrar con ellas. Para entrar a la tienda, `GESTORIA_SEMILLA_CORREO` deja una
@@ -134,6 +137,9 @@ export async function seedDemoStore(ownerDb: Db, invite?: string): Promise<void>
     await seedDemoTeam(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoOrderInside(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoReparto(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoReturns(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).

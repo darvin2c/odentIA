@@ -28,6 +28,8 @@ export interface AgentChoices {
   offerGift: boolean
   offerSecond: boolean
   handoffUpset: boolean
+  /** La casilla «es un reclamo, un cambio o una devolución» (decisión 17 del lienzo de Pedidos). */
+  handoffReturns: boolean
   handoffOverCents: number | null
   teamHours: TeamHours | null
   afterHoursSells: boolean
@@ -43,6 +45,7 @@ export const DEFAULT_CHOICES: AgentChoices = {
   offerGift: true,
   offerSecond: false,
   handoffUpset: true,
+  handoffReturns: true,
   handoffOverCents: null,
   teamHours: null,
   afterHoursSells: true,
@@ -82,6 +85,7 @@ export const choicesInput = z.object({
   offerGift: z.boolean(),
   offerSecond: z.boolean(),
   handoffUpset: z.boolean(),
+  handoffReturns: z.boolean(),
   handoffOverCents: z
     .number()
     .int()
@@ -273,4 +277,18 @@ export function teamNow(
     }
   }
   return { open: false, back: null }
+}
+
+/* ----------------------------------------------------- los cambios y las devoluciones */
+
+/**
+ * Lo que dice la casilla de Configuración › Sofi a Sofi (decisión 17 del lienzo de Pedidos), con su
+ * frase fija. Marcada (como viene), una persona aprueba; desmarcada, Sofi aprueba sola lo que está
+ * dentro de la política, es un cambio con stock y cuesta lo mismo. Revisar lo que volvió y devolver
+ * el dinero siempre lo hace una persona. En los dos casos el caso es un tema: Sofi sigue contestando.
+ */
+export function returnsWords(c: Pick<AgentChoices, "handoffReturns">): string {
+  return c.handoffReturns
+    ? "- Un cambio o una devolución: lo dejas armado con pedir_cambio y una persona del equipo lo aprueba. Un reclamo: anotar_reclamo. Tú sigues contestando lo demás."
+    : "- Un cambio o una devolución: lo dejas armado con pedir_cambio; si está dentro de la política, es un cambio con stock y cuesta lo mismo, queda aprobado solo; lo demás lo aprueba una persona del equipo. Un reclamo: anotar_reclamo. Tú sigues contestando lo demás."
 }

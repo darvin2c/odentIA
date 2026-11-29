@@ -41,7 +41,7 @@ export const HELP_SCREENS = {
     path: "/despachos",
     opens: "entregas",
     purpose:
-      "Lo que sale cada día y quién lo lleva: marcar que salió o se entregó, el repartidor, la agencia, avisar a la clienta y lo que no se entregó.",
+      "Lo que sale cada día de la semana, en qué etapa va y quién lo lleva: empacar, pasar a otro día arrastrando, la ruta de cada repartidor, el feriado, la franja llena y el repartidor que no viene.",
     terms: [
       "despachos",
       "entregas",
@@ -53,6 +53,14 @@ export const HELP_SCREENS = {
       "salió",
       "no se entregó",
       "otro día",
+      "semana",
+      "arrastrar",
+      "etapa",
+      "ruta",
+      "feriado",
+      "cupo",
+      "franja llena",
+      "no viene",
     ],
   },
   pedidos: {
@@ -205,16 +213,35 @@ export const HELP_SCREENS = {
     path: "/caja",
     opens: "caja",
     purpose:
-      "El efectivo por recibir de cada repartidor y de la tienda, lo cobrado del día por medio de pago y lo que falta cobrar en las entregas del día.",
-    terms: ["caja", "efectivo", "recibir", "cuadrar", "repartidor", "cobrado hoy", "arqueo"],
+      "El efectivo por recibir de cada repartidor y de la tienda, lo que trae de vuelta, la diferencia si no cuadra, lo cobrado del día por medio de pago y lo que falta cobrar en las entregas del día.",
+    terms: [
+      "caja",
+      "efectivo",
+      "recibir",
+      "cuadrar",
+      "repartidor",
+      "cobrado hoy",
+      "arqueo",
+      "diferencia",
+      "trae de vuelta",
+    ],
   },
   reportes: {
     label: "Reportes",
     path: "/reportes",
     opens: "reportes.ver",
     purpose:
-      "Lo vendido y cobrado, lo que falta cobrar, lo más vendido, lo que se acaba y lo que hicieron Sofi y Argos.",
-    terms: ["reportes", "cuánto vendí", "ventas del mes", "cifras", "estadísticas", "Argos"],
+      "Lo vendido y cobrado, lo que falta cobrar, lo más vendido, lo que se acaba, la tasa de cambios y devoluciones con sus motivos y lo que hicieron Sofi y Argos.",
+    terms: [
+      "reportes",
+      "cuánto vendí",
+      "ventas del mes",
+      "cifras",
+      "estadísticas",
+      "Argos",
+      "devoluciones",
+      "por qué devuelven",
+    ],
   },
   argos: {
     label: "Argos",
@@ -312,7 +339,7 @@ export const HELP_SCREENS = {
     path: "/configuracion/medios-de-pago",
     opens: "configuracion",
     purpose:
-      "Los medios de pago que ofrece Sofi (Yape, Plin, transferencias) y la conexión con Mercado Pago para los links de pago.",
+      "Los medios de pago que ofrece Sofi (Yape, Plin, transferencias), la conexión con Mercado Pago para los links de pago y la política de pago al recibir: dónde, hasta cuánto, si se adelanta algo y quién paga el viaje si no lo recibe.",
     terms: [
       "cobros",
       "medios de pago",
@@ -321,6 +348,11 @@ export const HELP_SCREENS = {
       "transferencia",
       "cuenta bancaria",
       "Mercado Pago",
+      "pago al recibir",
+      "contra entrega",
+      "monto máximo",
+      "adelanto",
+      "viaje",
     ],
   },
   entregas: {
@@ -329,7 +361,17 @@ export const HELP_SCREENS = {
     opens: "configuracion",
     purpose:
       "Las formas de entrega (reparto, recojo en tienda o agencia), su precio por zona, cuándo llega y desde qué compra es gratis.",
-    terms: ["entregas", "envío", "delivery", "zonas", "agencia", "recojo", "costo de envío"],
+    terms: [
+      "entregas",
+      "envío",
+      "delivery",
+      "zonas",
+      "agencia",
+      "recojo",
+      "costo de envío",
+      "feriados",
+      "franjas",
+    ],
   },
   integraciones: {
     label: "Integraciones",
@@ -346,6 +388,24 @@ export const HELP_SCREENS = {
     purpose:
       "Recibir en el celular los avisos de lo que tu rol puede resolver (pagos por confirmar, chats, entregas), aunque gestorIA esté cerrada, y elegir cuáles.",
     terms: ["avisos", "notificaciones", "celular", "push", "instalar", "alertas"],
+  },
+  politica: {
+    label: "Cambios y devoluciones",
+    path: "/configuracion/cambios-y-devoluciones",
+    opens: "configuracion",
+    purpose:
+      "La política de cambios y devoluciones de la tienda: plazos, condiciones, lo que no se cambia, cómo vuelve el dinero, quién paga el envío de vuelta y lo que Sofi dice con ella.",
+    terms: [
+      "cambios",
+      "devoluciones",
+      "política",
+      "plazo",
+      "garantía",
+      "falla",
+      "saldo a favor",
+      "reembolso",
+      "envío de vuelta",
+    ],
   },
   plan: {
     label: "Plan y pagos",
@@ -469,8 +529,39 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo elijo cómo habla Sofi y qué puede ofrecer?",
         a: [
           "En Configuración, en Sofi, cada parte tiene su «Cambiar». En «Cómo habla» eliges su tono viendo un ejemplo de cada uno (cercana, amable y formal o directa), si trata de tú o de usted, los emojis y cómo se presenta. En «Qué ofrece» marcas lo que puede ofrecer para cerrar: envío gratis, un descuento, un regalo o una rebaja si lleva dos.",
-          "En «Cuándo te pasa el chat» eliges si te lo pasa cuando la clienta está molesta o cuando el pedido pasa de un monto, y el horario de tu equipo: fuera de él, Sofi dice cuándo le responden y tú decides si sigue vendiendo. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
+          "En «Cuándo te pasa el chat» eliges si te lo pasa cuando la clienta está molesta o cuando el pedido pasa de un monto, quién aprueba un cambio o una devolución, y el horario de tu equipo: fuera de él, Sofi dice cuándo le responden y tú decides si sigue vendiendo. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
           "Lo que no se elige: ofrece una sola vez, a cambio de pagar en 24 horas, nunca baja del mínimo de cada producto y con pago al recibir no hay oferta.",
+        ],
+        needs: "configuracion",
+        screen: "sofi",
+      },
+      {
+        id: "politica-de-cambios",
+        q: "¿Cómo pongo mi política de cambios y devoluciones?",
+        a: [
+          "En Configuración, en «Cambios y devoluciones» (también desde el menú ⋯ de Pedidos, «Política de cambios y devoluciones»). Viene con la recomendada para tu rubro: eliges si aceptas cambios y devoluciones de dinero, los plazos, la garantía si vino con falla, las condiciones (sin uso, con etiqueta o caja), lo que no se cambia, cómo vuelve el dinero, quién paga el envío de vuelta y qué ofrece Sofi si no hay stock. Todo se elige: no se escribe nada.",
+          "A la derecha, «Así lo dice Sofi» muestra con tres ejemplos lo que diría Sofi con lo que eliges, y si cada caso queda dentro o fuera. Al tocar «Guardar la política», Sofi la usa desde ya y la dice con esas palabras, también fuera de tu horario.",
+          "Revisar lo que volvió y devolver el dinero siempre lo hace una persona. Lo que vuelve dañado o en garantía no vuelve a tu stock.",
+        ],
+        needs: "configuracion",
+        screen: "politica",
+      },
+      {
+        id: "sofi-cambios",
+        q: "¿Sofi hace los cambios y devoluciones sola?",
+        a: [
+          "Sofi informa tu política y deja cada cambio o devolución armado según ella, como un tema para tu equipo, sin dejar de contestar lo demás. Un reclamo también te llega así.",
+          "En Configuración, en Sofi, «Cuándo te pasa el chat», la casilla «Si es un reclamo, un cambio o una devolución» viene marcada: una persona aprueba cada cambio. Si la desmarcas, Sofi aprueba sola lo que está dentro de tu política, es un cambio con stock y cuesta lo mismo, y su pedido del cambio sale en ese momento; solo te pasa lo demás.",
+        ],
+        needs: "configuracion",
+        screen: "sofi",
+      },
+      {
+        id: "lo-que-aprende",
+        q: "¿Qué aprende gestorIA de los cambios y devoluciones?",
+        a: [
+          "Cuenta por qué vuelve cada producto. En Reportes, «Cambios y devoluciones» dice, de lo que entregaste en el periodo, cuánto pidió cambio o devolución hasta hoy (por eso nunca pasa de 100 %) y, en «Lo que vuelve, por producto», cada uno con sus motivos. No cuenta lo de prueba ni lo que no se hizo.",
+          "Si un producto vuelve seguido porque le queda chico o grande (al menos 3 veces en 60 días, y un tercio de lo entregado), te lo propone en Configuración, en Sofi, «Lo que aprendió». Con «Que Sofi lo diga», Sofi lo dice al ofrecerlo con una frase fija que ves ahí mismo; con «Quitar», no lo dice. Nada se agrega solo. Lo que apruebas queda en «Lo que sabe», en «De tus productos», con «Dejar de decirlo».",
         ],
         needs: "configuracion",
         screen: "sofi",
@@ -561,6 +652,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo anoto una venta que me llegó por otro lado?",
         a: [
           "En Pedidos, «Anotar un pedido»: el cliente, los productos, cómo se entrega y cómo paga. Se arma con los mismos precios y límites que usa Sofi, y ves el total antes de guardarlo.",
+          "Si paga al recibir y algo de tu regla no se cumple (la zona, el monto o que sea su primera compra), lo ves al elegir el medio de pago: puedes seguir igual y queda en su historia. Por agencia no se ofrece pagar al recibir. En efectivo, «¿Con cuánto paga? (opcional)» deja el vuelto listo para quien lo entrega.",
         ],
         needs: "ventas.atender",
         screen: "pedidos",
@@ -571,6 +663,26 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
     id: "cobrar",
     title: "Cobrar",
     faqs: [
+      {
+        id: "pago-en-la-puerta",
+        q: "¿Cómo se cobra un pedido que paga al recibir?",
+        a: [
+          "En el pedido, «En la puerta» dice lo que cobra quien lo lleva y, si la clienta dijo con cuánto paga en efectivo, el vuelto que lleva («Lleva vuelto de»). Si lo dice después, «Anotar con cuánto paga». Si tu regla pide adelantar el envío o la mitad, eso lo paga antes con su link y sale cuando entra.",
+          "El día de la entrega, desde las 8 a. m., Sofi le recuerda el monto y, si tu link está conectado, le ofrece pagar ya (sin enviar mientras WhatsApp no esté conectado: queda escrito en el pedido). Si paga antes, el pedido dice «Era al recibir y pagó antes con su link.» y ya no se cobra en la puerta.",
+        ],
+        needs: "ventas.atender",
+        screen: "pedidos",
+      },
+      {
+        id: "perdonar-cargo",
+        q: "¿Cómo dejo de cobrar el viaje que no se entregó?",
+        a: [
+          "En el pedido, en «El saldo y los pagos», junto a «El viaje que no se entregó», «Perdonar el cargo»: escribe por qué (siempre) y confírmalo. Lo hace quien confirma pagos.",
+          "Deja de cobrarse, pero no se borra: el cargo queda en el pedido, tachado, con quién lo perdonó, cuándo y por qué, y su historia lo dice. Si ya lo había pagado, lo pagado de más queda a su favor en el saldo.",
+        ],
+        needs: "pagos.confirmar",
+        screen: "pedidos",
+      },
       {
         id: "pago-por-confirmar",
         q: "¿Por qué un pedido dice «Pago por confirmar»?",
@@ -626,6 +738,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo anoto lo que cobré al entregar?",
         a: [
           "En Despachos, «Cobrar y entregar» (en el pedido, en el menú ⋯, también «Cobrar y entregar»): con qué te pagaron (efectivo o el POS de la tienda, con la foto del voucher si la tienes) y cuánto. Si pagó una parte con cada medio, «Agregar otro medio».",
+          "En efectivo, «Recibí (opcional)» viene lleno con lo que dijo que paga: lo cobrado es lo que faltaba y el vuelto queda en su historia.",
           "Sin pago confirmado no se entrega: lo cobrado tiene que ser todo lo que falta, sin el vuelto. Si pagó con Yape o Plin al número de la tienda, anota su captura en el pedido; si ya la mandó, al entregar ves la captura y «Ver y confirmar» en el mismo cajón. Lo cobrado queda a nombre de quien llevó el pedido y, el efectivo, por recibir en Caja.",
         ],
         needs: "entregas",
@@ -653,7 +766,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En el pedido, en el menú ⋯, «Cambiar el pedido»: la talla, el color, la cantidad, otro producto, la entrega, la dirección o el día, y «Guardar cambios». Es el mismo pedido, con su número y sus pagos: antes de guardar ves el total nuevo y lo que falta cobrar, y lo que cambió queda en su historia. Lo que ya salió del stock se mueve solo.",
           "Se cambia mientras no sale. Si la talla nueva no tiene stock, se guarda igual y no sale hasta que entre. Si sobra de lo que pagó, queda anotado para ver si se devuelve.",
-          "Si ya no va, en el menú ⋯, «Anular…»: escribe el motivo y «Anular el pedido». Un pedido pagado lo anula solo quien puede confirmar pagos, y la devolución del dinero se hace fuera de gestorIA. Un pedido entregado ya no se anula: si la clienta quiere otra talla o devolverlo, usa «Cambio o devolución».",
+          "Si ya no va, en el menú ⋯, «Anular…»: escribe el motivo y «Anular el pedido». Un pedido pagado lo anula solo quien puede confirmar pagos, y la devolución del dinero se hace fuera de gestorIA. Un pedido entregado ya no se anula: si la clienta quiere otra talla o devolverlo, en su menú ⋯, «Pedir un cambio o devolución».",
         ],
         needs: "ventas.atender",
         screen: "pedidos",
@@ -662,9 +775,11 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "cambio-devolucion",
         q: "¿Cómo hago un cambio o una devolución de un pedido entregado?",
         a: [
-          "En el pedido entregado, «Cambio o devolución»: marca lo que vuelve y por qué, elige lo que se lleva (otra talla u otro producto) o «Nada: es una devolución», y la entrega del cambio, con quién paga el envío. «Crear el cambio» arma un pedido nuevo, enlazado al entregado; el entregado no cambia su total ni su pago.",
-          "Lo que vuelve entra a tu stock con su motivo al marcar «Entregado» el cambio, cuando llega a la tienda. Si lo nuevo cuesta más, falta cobrar la diferencia, como en cualquier pedido; si cuesta menos, el cambio dice cuánto falta devolver.",
-          "Puedes abrir el WhatsApp de tu celular con el aviso del cambio ya escrito, para enviarlo tú.",
+          "En el pedido entregado, en el menú ⋯, «Pedir un cambio o devolución»: lo que vuelve y por qué, lo que se lleva (otra talla u otro producto) y cómo vuelve (lo recoge el repartidor, lo trae a la tienda o llega por agencia). Antes de pedirlo ves qué dice tu política, con sus números, y lo que Sofi le diría. «Pedir el cambio» o «Pedir la devolución» lo deja por aprobar; el entregado no cambia su total ni su pago.",
+          "Para aprobarlo, «Aprobar el cambio» o «Aprobar la devolución», con el día del recojo: sale un pedido nuevo, enlazado al entregado, y en un cambio el repartidor lleva lo nuevo y recoge lo otro en el mismo viaje. Si está fuera de tu política, «Decidir»: «Sí, esta vez» o «No», siempre con el motivo escrito.",
+          "Cuando llega lo que trae a la tienda o por agencia, «Ya llegó» (el recojo lo marca el viaje). Después, revisa cada cosa: «Se puede vender» vuelve a tu stock; «Dañado» y «Garantía con el proveedor» entran y salen en el mismo paso, con su motivo, y no se venden. «Guardar la revisión».",
+          "Si vuelve dinero: con Yape, Plin o efectivo, devuélvelo desde tu app y toca «Ya lo devolví»; si pagó por el link, «Aprobar la devolución» lo devuelve la pasarela. Si no se sabe si salió, queda en duda: míralo en tu panel y toca «Ya salió», o vuelve a pedirla. Si tu política deja saldo a favor, queda en su ficha y se descuenta solo de su próxima compra.",
+          "Cada paso deja un aviso para la clienta con «Que Sofi le avise», marcada y con el texto a la vista: desmárcala si no quieres que le quede. Lo que te toca de cada caso está en «Te toca» de Inicio y de Pedidos, y en la vista «Cambios y devoluciones».",
         ],
         needs: "ventas.atender",
         screen: "pedidos",
@@ -673,10 +788,20 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "anotar-devolucion",
         q: "Le devolví dinero a una clienta, ¿cómo lo anoto?",
         a: [
-          "Si un cambio cuesta menos, es una devolución o pagó de más, el pedido dice cuánto falta devolver. Devuélvelo desde tu app y, en el pedido, «Anotar la devolución» con cuánto y con qué medio: queda con tu nombre. gestorIA no mueve el dinero.",
-          "Lo devuelto deja de contar como vendido en Reportes, y un pedido con dinero devuelto ya no se anula.",
+          "Si pagó de más (por ejemplo, un pago doble), el pedido dice cuánto sobra. Devuélvelo desde tu app y, en el pedido, «Anotar la devolución» con cuánto y con qué medio: queda con tu nombre. gestorIA no mueve ese dinero. Lo de un cambio o una devolución se devuelve en su caso, con «Ya lo devolví».",
+          "Lo devuelto deja de contar como vendido en Reportes, y un pedido con dinero devuelto ya no se anula. Lo que la pasarela está devolviendo no cuenta como devuelto hasta que sale, ni como algo que falta devolver.",
         ],
         needs: "pagos.confirmar",
+        screen: "pedidos",
+      },
+      {
+        id: "reclamo-tema",
+        q: "Sofi me pasó un reclamo, ¿qué hago?",
+        a: [
+          "Un reclamo que Sofi anota (vino algo mal, no le llegó, la atendieron mal) aparece en «Te toca» con su motivo. Ábrelo: ves lo que dijo, la conversación y su pedido. La conversación sigue con Sofi, y lo que la clienta vuelva a preguntar se suma al reclamo.",
+          "Cuando lo resuelvas, «Cerrar el reclamo» con lo que se resolvió: queda con tu nombre. Sofi no cierra reclamos.",
+        ],
+        needs: "ventas.atender",
         screen: "pedidos",
       },
       {
@@ -696,10 +821,41 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
     faqs: [
       {
         id: "despachos",
-        q: "¿Dónde veo qué sale hoy y quién lo lleva?",
+        q: "¿Dónde veo qué sale cada día y quién lo lleva?",
         a: [
-          "En Despachos: arriba, los días con cuántas entregas hay en cada uno; abajo, primero lo que no se entregó, con su motivo y lo que hay que cobrar, y después cada franja y «Sin franja». Filtra por repartidor; la forma de entrega va en cada fila.",
-          "Hoy trae también lo atrasado y lo que no tiene día. «Cobrar» es lo que falta cobrar del pedido: lo mismo que dicen el pedido y Caja.",
+          "En Despachos: arriba la semana, con cuántas entregas tiene cada día. Desliza de lado, usa las flechas o «Hoy», o toca el día. Cada día va «Por franja», para empacar, o «Por repartidor», para entregar y cerrar; en la computadora también ves «La semana» entera.",
+          "Cada entrega dice su etapa, con el mismo nombre que en Pedidos, y aparte su cobro. Hoy trae también lo atrasado y lo que no tiene día; lo que espera su pago sale en su día, para verlo venir.",
+        ],
+        needs: "entregas",
+        screen: "despachos",
+      },
+      {
+        id: "despachos-filtros",
+        q: "¿Cómo veo solo una etapa, un repartidor o una zona?",
+        a: [
+          "Arriba del día, la tira de etapas dice cuántas hay en cada una: toca una para ver solo esas y tócala otra vez para quitarla. Repartidor, Cobro y Zona filtran igual que en Pedidos, cada opción con su número, y valen también en la semana.",
+          "Al elegir un repartidor aparece «La ruta de» ese repartidor: sus paradas del día en orden, con lo que cobra en cada puerta, el vuelto que lleva a cada una y con cuánto sencillo sale.",
+        ],
+        needs: "entregas",
+        screen: "despachos",
+      },
+      {
+        id: "despachos-tarjeta",
+        q: "¿Qué hace el botón de cada entrega?",
+        a: [
+          "Cada entrega es una tarjeta: arriba el pedido, abajo lo que toca. Si te toca algo, tiene su botón («Empacar», «Ver y confirmar», «Elegir cómo sale», «Pasar a otro día»); si no, dice qué sigue solo y quién lo hace.",
+          "Tocar la tarjeta o su botón abre el cajón del pedido, donde se confirma: ningún botón cambia algo solo. En la computadora, en «El día», el cajón se abre al lado; en la semana, encima.",
+          "Si la clienta paga en efectivo y dijo con cuánto, la tarjeta dice «Lleva vuelto de» y cuánto. Lo que no quiso o no pagó dice «Vuelve a la tienda» con el viaje que va a su saldo, y cuando Caja lo recibe, «De vuelta en la tienda».",
+        ],
+        needs: "entregas",
+        screen: "despachos",
+      },
+      {
+        id: "despachos-recojos",
+        q: "¿Cómo veo los cambios y las devoluciones que hay que recoger?",
+        a: [
+          "Un cambio o una devolución aprobados son una parada más del día, en el orden de su repartidor: la devolución dice «Por recoger» y lo que se recoge; el cambio, «Lleva una y recoge otra». Tócala para ver qué se recoge, por qué, lo que hace en la puerta y lo que lleva.",
+          "Para cambiar el día del recojo, arrástrala a otro día o usa «Pasar a…» en su cajón: se mueve el recojo, no la entrega que ya se hizo.",
         ],
         needs: "entregas",
         screen: "despachos",
@@ -708,8 +864,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "salio-entregado",
         q: "¿Cómo marco que un pedido salió o llegó?",
         a: [
-          "En Despachos, en su fila, o en el pedido: «Salió» lo pasa a «En camino» y «Entregado» lo cierra cuando llega. Si lo recogen en la tienda, va directo a «Entregado». Lo demás está en «Más».",
-          "Si nadie marcó «Salió», «Entregado» deja las dos, con la misma hora.",
+          "Toca la entrega y, en el cajón, en ⋯: «Salió» lo pasa a «En camino» y «Marcar entregado» lo cierra cuando llega. Si lo recogen en la tienda, va directo a entregado.",
+          "Si nadie marcó «Salió», al marcar entregado quedan las dos, con la misma hora.",
         ],
         needs: "entregas",
         screen: "despachos",
@@ -718,8 +874,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "repartidor",
         q: "¿Cómo digo quién lleva un pedido?",
         a: [
-          "En Despachos, en «Más», «Cambiar repartidor»: una persona del equipo o, con «Otro: escribe el nombre», alguien de fuera, que queda para la próxima vez. También se elige al pasarlo a otro día. Un pedido sin repartidor sale igual.",
-          "Lo que se cobre en la puerta queda a nombre de quien lo lleva.",
+          "Casi nunca hace falta: el día de la entrega, a las 8 a. m., gestorIA le da cada pedido al repartidor de siempre en esa zona, sin pasar del cupo de cada uno ni dárselo a quien no viene. Si no hay nadie, queda en «Te toca» con «Elegir cómo sale».",
+          "Para cambiarlo, en el cajón del pedido, en ⋯, «Cambiar repartidor»: una persona del equipo o, con «Otro: escribe el nombre», alguien de fuera, que queda para la próxima vez. Lo que se cobre en la puerta queda a nombre de quien lo lleva.",
+          "En «Por repartidor», bajo las entregas de cada uno, ves lo que cobra en la puerta y, si ves Caja, lo que ya cobró en efectivo y «Recibí» para recibirle la plata: es lo mismo que en Caja, con la misma cifra y, si no cuadra, la diferencia con su motivo.",
         ],
         needs: "entregas",
         screen: "despachos",
@@ -728,7 +885,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "agencia",
         q: "¿Cómo anoto un envío por agencia?",
         a: [
-          "Al marcar «Salió», elige la agencia (Shalom, Olva Courier, Marvisur u «Otra: escribe cuál») y, si ya lo tienes, su número de envío. El número lo puedes anotar después, en «Más», «Agencia y n.º de envío».",
+          "Al marcar «Salió», elige la agencia (Shalom, Olva Courier, Marvisur u «Otra: escribe cuál») y, si ya lo tienes, su número de envío. El número lo puedes anotar después, en el ⋯ del cajón, «Agencia y N.º de envío».",
           "Se cierra como entregado cuando lo recoge. Con el número, cualquiera lo sigue en la página de la agencia.",
         ],
         needs: "entregas",
@@ -738,7 +895,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "avisar",
         q: "¿Cómo le aviso a la clienta que su pedido sale?",
         a: [
-          "En Despachos, «Avisar»: ves el mensaje escrito, con cuándo sale, quién lo lleva y lo que paga al recibir, y lo puedes cambiar. «Abrir WhatsApp con el aviso» abre el WhatsApp de tu celular con ese texto: lo envías tú.",
+          "En el cajón del pedido, en ⋯, «Avisarle desde tu WhatsApp»: ves el mensaje escrito, con cuándo sale, quién lo lleva y lo que paga al recibir, y lo puedes cambiar. «Abrir WhatsApp con el aviso» abre el WhatsApp de tu celular con ese texto: lo envías tú.",
           "En la historia del pedido queda «enviado por usted»: gestorIA no sabe si le llegó.",
         ],
         needs: "entregas",
@@ -748,7 +905,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "no-se-entrego",
         q: "¿Qué hago si un pedido volvió sin entregar?",
         a: [
-          "En Despachos, en «Más», o en el pedido en camino, «No se entregó»: elige qué pasó (no contestó, dirección errada, no lo quiso u otro motivo), cuándo va, en qué franja y quién lo lleva. Arriba te recuerda la regla de la tienda si la clienta no está y si es la primera vez que ese pedido no se entrega. No se anula nada y el stock no se mueve: el pedido dice «No se entregó» hasta ese día y, ese día, vuelve a «Preparando» para dárselo otra vez a quien lo lleva.",
+          "En el cajón del pedido en camino, en ⋯, «No se entregó»: elige qué pasó, «No estaba», «No quiso recibirlo» o «No pagó en la puerta». Antes de confirmar ves lo que pasa con el pedido y con el viaje; nada se anula y lo pagado sigue pagado.",
+          "Si no estaba, eliges por qué, cuándo va, en qué franja y quién lo lleva: el pedido dice «No se entregó» hasta ese día y, ese día, vuelve a «Preparando». Si no lo quiso o no pagó, vuelve a la tienda con quien lo llevaba (puedes anotar lo que dijo): dice «Vuelve a la tienda» y, cuando Caja lo recibe, «De vuelta en la tienda». Si lo quiere otro día, «Pasar a…»; si no, se anula.",
+          "Con «Que Sofi le avise», ves el texto antes de confirmar: le dice cuándo va o le pregunta si lo quiere otro día. Si tu regla dice que el viaje lo paga la clienta, queda como un cargo en su saldo, y el aviso lo dice.",
           "Hasta que vuelva a salir, aparece primero en Despachos, en «No se entregó», con su motivo y lo que hay que cobrar.",
         ],
         needs: "entregas",
@@ -758,7 +917,39 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pasar-a",
         q: "¿Cómo paso un pedido a otro día?",
         a: [
-          "En Despachos o en el pedido, «Pasar a…»: el día (hoy, mañana u otro), la franja y quién lo lleva. Se puede mientras no sale, y no se anula nada. Es la forma de mover una entrega, también con el teclado y en el celular.",
+          "Mantén la entrega medio segundo y suéltala en otro día de la tira, en otra franja o en otro repartidor; con el mouse, arrástrala. Soltarla no mueve nada: se abre su cajón con «Pasar a…» ya lleno y ahí lo confirmas.",
+          "Sin arrastrar: toca la entrega y, en ⋯, «Pasar a…». Con el teclado: sobre la entrega, Alt + Intro la levanta, las flechas eligen dónde e Intro la suelta; Escape la deja donde estaba.",
+          "«Que Sofi le avise» viene marcada, con el texto a la vista; si no la marcas, a la clienta no le llega nada. Se puede mientras no sale, y no se anula nada.",
+        ],
+        needs: "entregas",
+        screen: "despachos",
+      },
+      {
+        id: "feriado",
+        q: "¿Cómo marco un feriado?",
+        a: [
+          "En Configuración › Entregas, en «Feriados»: el día y su nombre. Ese día la tienda no reparte: Sofi no lo ofrece y gestorIA no le asigna repartidor. En Despachos el día dice «Feriado».",
+          "Lo que ya salía ese día queda en «Te toca» con «Pasar a otro día», con el primer día que repartes ya propuesto. Nada se mueve solo.",
+        ],
+        needs: "configuracion",
+        screen: "entregas",
+      },
+      {
+        id: "franja-llena",
+        q: "¿Qué pasa si una franja se llena?",
+        a: [
+          "En Configuración › Equipo y repartidores, cada repartidor puede tener su cupo: cuántas entregas lleva como mucho en una franja. Cuando todos los que salen ese día tienen su cupo, la franja dice «Llena». Sin cupo, no hay aviso.",
+          "Avisa, no prohíbe: al pasarle una más, «Pasar a…» te dice cuántas lleva cada uno. gestorIA no le asigna sola a quien ya tiene su cupo.",
+        ],
+        needs: "entregas",
+        screen: "despachos",
+      },
+      {
+        id: "no-viene",
+        q: "¿Qué hago si un repartidor no viene?",
+        a: [
+          "En Despachos, «Por repartidor», en el ⋯ de su nombre: «no viene hoy» (también en el ⋯ del cajón de una de sus entregas). gestorIA reparte sus entregas de hoy: a otro con lugar lo que cabe y lo demás al día siguiente que repartes, en la misma franja, nunca a un feriado.",
+          "Revísalo y toca «Hacerlo así»: antes no se mueve nada. «Que Sofi le avise» viene marcada para las que cambian de día. Si al final vino, en el mismo ⋯, «Sí vino».",
         ],
         needs: "entregas",
         screen: "despachos",
@@ -896,6 +1087,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "«No crear este» lo deja aparte: el aviso trae «Deshacer» y abajo de la tabla sigue con «Volver a incluir». Al «Crear», lo que quedó aparte no pasa al catálogo y sus fotos se borran.",
           "«Descartar la carga» primero te pregunta: si sigues, se borran sus fotos y sus productos por crear, y nada pasa al catálogo. No se puede deshacer.",
+          "Una carga que nadie toca en 30 días se descarta sola, igual que al descartarla: arriba dice la fecha. Basta con cambiarle algo (sumar una foto, ponerle un nombre o un precio) para que vuelva a contar.",
         ],
         needs: "configuracion",
         screen: "cargar",
@@ -904,7 +1096,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "cargar-de-quien",
         q: "¿Quién más ve la carga que abrí?",
         a: [
-          "La carga abierta es de la tienda: la ve y la puede cambiar quien puede cambiar el catálogo. Arriba dice quién la abrió y cuándo; si la abrió otra persona, lo que cambies, crees o descartes cambia también para ella.",
+          "La carga abierta es de la tienda: la ve y la puede seguir quien puede cambiar el catálogo. Arriba dice quién la abrió y cuándo; si la abrió otra persona, lo que cambies, crees o descartes cambia también para ella.",
+          "Si hay más de una abierta, la lista «Cargas abiertas» dice quién empezó cada una y cuándo: toca la que quieres seguir. Para no pisar la de otra persona, en el menú ⋯, «Empezar otra carga».",
           "«Agregar desde fotos» también usa una carga mientras miras las fotos: si alguien la crea o la descarta desde «Cargar muchos», al guardar te dice quién lo hizo.",
         ],
         needs: "configuracion",
@@ -987,7 +1180,18 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo pongo el color de cada variante y la foto que manda Sofi?",
         a: [
           "En «Variantes», toca el chip del color: su nombre, el color sacado de sus fotos o escrito como código, con «Cuentagotas» sobre la foto, y si «Es de dos colores». Abajo eliges su foto: es la que manda Sofi cuando piden ese color.",
-          "También desde «Fotos y videos»: en el menú de cada foto, «Es del color» y «La que manda Sofi» (la ★). Si una foto trae «Sin fondo», es una propuesta: «Usar esta» o «Dejar la original»; la original se guarda siempre.",
+          "También desde «Fotos y videos»: en el menú de cada foto, «Es del color» y «La que manda Sofi» (la ★).",
+        ],
+        needs: "configuracion",
+        screen: "producto",
+      },
+      {
+        id: "quitar-fondo",
+        q: "¿Cómo le quito el fondo a una foto?",
+        a: [
+          "En «Fotos y videos», en el menú de la foto, «Quitar el fondo». Se hace en tu celular o tu computadora y solo cuando lo pides: nunca se quita solo. La primera vez descarga la herramienta (unos 130 MB, mejor con wifi); después ya la tiene.",
+          "Queda como propuesta: la foto trae «Sin fondo», y ahí ves las dos y eliges «Usar esta» o «Dejar la original». La original se guarda siempre, y si después cambias de idea, «Volver a la original».",
+          "Si tu equipo no puede hacerlo, te lo dice y no cambia nada: prueba desde una computadora.",
         ],
         needs: "configuracion",
         screen: "producto",
@@ -1184,6 +1388,17 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "pagos",
       },
       {
+        id: "pago-al-recibir",
+        q: "¿Cómo decido dónde y hasta cuánto se paga al recibir?",
+        a: [
+          "En Configuración, en Cobros, en «El pago al recibir»: si lo aceptas, el monto máximo de un pedido, si pides adelantar el envío o la mitad con su link y si es solo para clientas con compras anteriores. En «En qué zonas» marcas las zonas de Entregas donde se cobra al recibir (son las mismas: lo que marques se ve también allá); por agencia, nunca. Y quién paga el viaje si no lo recibe o no paga.",
+          "A la derecha, «Así lo dice Sofi con esta política» muestra lo que les diría a cuatro clientas mientras cambias algo. Sofi lo ofrece o no según tu política y, si no se puede, dice tu regla y deja tu link o tu Yape. Tu equipo puede anotarlo igual, salvo por agencia: al anotarlo ve la regla y decide. Nada cambia hasta «Guardar la política».",
+          "Si el viaje lo paga la clienta, cuando no lo recibe o no paga queda como un cargo en lo que debe ese pedido: se cobra si lo quiere otro día y, si se anula, no se cobra. No cuenta como venta en Reportes. Quien confirma pagos puede perdonarlo en el pedido, con su motivo.",
+        ],
+        needs: "configuracion",
+        screen: "pagos",
+      },
+      {
         id: "formas-de-entrega",
         q: "¿Cómo pongo el costo del envío por zona?",
         a: [
@@ -1244,6 +1459,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo sumo a un repartidor y anoto lo que le pago?",
         a: [
           "En Configuración, en Equipo y repartidores, «Agregar repartidor»: su nombre, su celular, «Le pagas por entrega» y qué pasa «Si la clienta no estaba». Desde ese momento lo eliges al despachar, en Despachos, y le mandas por WhatsApp, desde tu celular, el link de su app, gestorIA Reparto.",
+          "Si quieres, su «Cupo por franja»: cuántas entregas lleva como mucho en una franja. Despachos avisa cuando la franja se llena y gestorIA no le asigna sola una más; tú sí puedes, si hace falta.",
           "Lo que le pagas por entrega es para que sepas cuánto le debes: gestorIA no le paga ni lo descuenta de nada. Quien es de tu equipo y ya llevó un pedido también aparece, con su pago si se lo anotas.",
           "Para que deje de repartir, tócalo en la lista y «Sacar»: lo que tenía asignado y todavía no salió queda sin repartidor en Despachos; lo que llevó y cobró sigue con su nombre.",
         ],
@@ -1276,7 +1492,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "caja",
         q: "¿Cómo recibo el efectivo que cobró un repartidor?",
         a: [
-          "En Caja, en «Efectivo por recibir»: lo que cobró en efectivo cada repartidor (y lo cobrado en la tienda), pedido por pedido. Al recibirlo, «Recibí» con lo que te entregó; si no cuadra, escribe qué pasó. Queda a tu nombre, con la hora.",
+          "En Caja, en «Efectivo por recibir»: lo que cobró en efectivo cada repartidor (y lo cobrado en la tienda), pedido por pedido, y lo que trae de vuelta porque no lo quisieron recibir o no pagaron. Al recibirlo, «Recibir»: ves lo que cobró en efectivo, con POS y con Yape o Plin (esos dos van a la cuenta: no te los entrega), lo que tendría que entregar, lo que le queda por entregar y lo que trae de vuelta.",
+          "En «Contaste» escribes lo que te entregó. Si no cuadra, eliges el motivo (o escribes otro): la diferencia (falta o sobra) queda anotada a su nombre, con tu nombre y la hora. Lo que trajo de vuelta queda «De vuelta en la tienda».",
           "Caja también dice lo cobrado del día por medio, la misma cifra de Reportes, y lo que falta cobrar en las entregas del día, lo mismo que dice Despachos.",
         ],
         needs: "caja",
@@ -1286,7 +1503,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reportes",
         q: "¿Dónde veo cuánto vendí?",
         a: [
-          "En Reportes: lo vendido y cobrado, lo que falta cobrar, quiénes volvieron a comprar, lo más vendido y lo que se acaba, y lo que hicieron Sofi y Argos. Lo de hoy y lo que queda pendiente está en Inicio, en «Te toca».",
+          "En Reportes: lo vendido y cobrado, lo que falta cobrar, quiénes volvieron a comprar, lo más vendido y lo que se acaba, los cambios y devoluciones con sus motivos, y lo que hicieron Sofi y Argos. Lo de hoy y lo que queda pendiente está en Inicio, en «Te toca».",
         ],
         needs: "reportes.ver",
         screen: "reportes",

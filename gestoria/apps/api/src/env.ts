@@ -32,7 +32,7 @@ const schema = z.object({
   /** La app (`https://app.gestoria24.com`): el único origen que llama y la base de los enlaces. */
   GESTORIA_WEB_URL: z.string().url(),
   /**
-   * gestorIA Reparto, la app del repartidor (`https://reparto.gestoria24.com`, ADR 0260): llama a
+   * gestorIA Reparto, la app del repartidor (`https://reparto.gestoria24.com`, ADR 0247): llama a
    * lo del repartidor (`/api/courier/*`) y es la base del link de su invitación. Vacía: no se
    * invita a nadie a la app y nada responde a ese origen.
    */

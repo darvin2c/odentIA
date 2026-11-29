@@ -6,6 +6,7 @@ import { createApp } from "./app.js"
 import { createS3Storage } from "./archivos.js"
 import { runOrderRound } from "./automatico.js"
 import { runPushRound, webPushSender } from "./avisos.js"
+import { discardStaleLoads } from "./cargas.js"
 import { checkReceipts, receiptReaderOf } from "./captura.js"
 import { runNightlyProfiles } from "./clientas-grupos.js"
 import { reviewAccountCopies } from "./cuenta.js"
@@ -22,6 +23,8 @@ import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
+// Aparte, el de los candados de las conversaciones de Sofi (`AppDeps.lockDb`).
+const lockDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
 const appDb = createAppDb(env.GESTORIA_APP_DATABASE_URL)
 const account = { url: env.GESTORIA_ACCOUNT_URL, eventsSecret: env.GESTORIA_ACCOUNT_EVENTS_SECRET }
 
@@ -107,6 +110,7 @@ if (!jev)
 const app = createApp({
   appDb,
   ownerDb,
+  lockDb,
   account,
   webURL: env.GESTORIA_WEB_URL,
   repartoURL: env.GESTORIA_REPARTO_URL || null,
@@ -178,9 +182,9 @@ async function orders() {
     const run = await withSessionLock(ownerDb, "gestoria_pedidos", () =>
       runOrderRound(ownerDb, link),
     )
-    if (run && (run.prepared || run.cancelled || run.reminded || run.collected))
+    if (run && (run.prepared || run.cancelled || run.reminded || run.collected || run.exchanges))
       console.log(
-        `gestoria-api: pedidos, ${run.prepared} a Preparando (${run.assigned} con repartidor), ${run.cancelled} anulado(s) por vencer, ${run.reminded} recordatorio(s), ${run.collected} cobro(s) de lo que falta`,
+        `gestoria-api: pedidos, ${run.prepared} a Preparando (${run.assigned} con repartidor), ${run.cancelled} anulado(s) por vencer, ${run.reminded} recordatorio(s), ${run.collected} cobro(s) de lo que falta, ${run.exchanges} cambio(s) que aprobó Sofi`,
       )
   } catch (error) {
     console.error("gestoria-api: la vuelta de los pedidos falló", error)
@@ -285,6 +289,22 @@ if (env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTO
   }
   setInterval(() => void pushRound(), 20_000).unref()
 } else console.warn("gestoria-api: sin las claves VAPID, los avisos al celular no se envían.")
+
+// «Cargar muchos»: cada hora, en un solo servidor a la vez, las cargas abiertas que nadie tocó en
+// 30 días se descartan solas; sus fotos van a `media_trash` y las borra la vuelta de abajo.
+async function staleLoads() {
+  try {
+    const run = await withSessionLock(ownerDb, "gestoria_cargas_vencidas", () =>
+      discardStaleLoads(ownerDb),
+    )
+    if (run?.discarded)
+      console.log(`gestoria-api: ${run.discarded} carga(s) sin tocar en 30 días se descartaron`)
+  } catch (error) {
+    console.error("gestoria-api: descartar las cargas vencidas falló", error)
+  }
+}
+setTimeout(() => void staleLoads(), 150_000).unref()
+setInterval(() => void staleLoads(), HOUR).unref()
 
 // La captura revisada (mesa «Imágenes en gestorIA»): cada 30 segundos lee las capturas por
 // confirmar que todavía no tienen lectura, con el mismo modelo de Sofi. Fuera del candado del

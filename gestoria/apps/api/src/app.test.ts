@@ -8,6 +8,7 @@ import {
   customer,
   orderBalance,
   orderEvent,
+  returnCase,
   saleOrder,
   store,
   storeEvent,
@@ -21,9 +22,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { type AccountConfig, reviewAccountCopies } from "./cuenta.js"
 import { signMessage } from "./firma.js"
+import { addDays } from "./hora.js"
+import { DEMO_STORE_ID, seedDemoStore } from "./semilla.js"
 import { seedDemoCampaigns } from "./semilla-campanas.js"
 import { seedDemoSegments } from "./semilla-grupos.js"
-import { DEMO_STORE_ID, seedDemoStore } from "./semilla.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -896,8 +898,8 @@ describe("la tienda de ejemplo", () => {
       ]),
     )
 
-    // Cambios y devoluciones: el cambio de Andrea sale mañana; la devolución de Mariela ya volvió y
-    // quedó anotado lo que se le devolvió.
+    // Cambios y devoluciones: la devolución de Mariela (de antes de la política) ya volvió y quedó
+    // anotado lo que se le devolvió.
     const exchanges = await db.ownerDb
       .select({
         name: saleOrder.customerName,
@@ -911,11 +913,36 @@ describe("la tienda de ejemplo", () => {
       .where(isNotNull(saleOrder.exchangeOfId))
     expect(exchanges).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ name: "Andrea Castillo", state: "por_salir", total: 1000 }),
         expect.objectContaining({ name: "Mariela Ríos", state: "entregado", over: 0 }),
       ]),
     )
     expect(exchanges.find((e) => e.name === "Mariela Ríos")!.refunded).toBeGreaterThan(0)
+    // Con la política de la tienda (lienzo de Pedidos, tablero 10): los casos del prototipo, cada uno
+    // en su paso, una sola vez aunque se siembre otra vez.
+    const cases = await db.ownerDb
+      .select({
+        name: saleOrder.customerName,
+        state: returnCase.state,
+        insists: returnCase.insists,
+      })
+      .from(returnCase)
+      .innerJoin(saleOrder, eq(saleOrder.id, returnCase.orderId))
+    expect(cases.map((c) => [c.name, c.state, c.insists]).sort()).toEqual(
+      [
+        ["Andrea Castillo", "solicitado", false],
+        ["Carolina Díaz", "cerrado", false],
+        ["Daniela Ríos", "revisado", false],
+        ["Fernanda Campos", "cerrado", false],
+        ["Gabriela Ruiz", "recibido", false],
+        ["Jimena Prado", "solicitado", true],
+        ["Kiara Soto", "aprobado", false],
+        ["Melissa Vargas", "cerrado", false],
+        ["Milagros Rojas", "cerrado", false],
+        ["Patricia Gómez", "solicitado", false],
+        ["Renata Flores", "revisado", false],
+        ["Sandra Paz", "solicitado", false],
+      ].sort(),
+    )
 
     // Ya en el equipo, sembrar otra vez no le deja otra invitación y le suma su pregunta en la
     // Ayuda, que muestra a cada persona solo las suyas.
@@ -944,6 +971,48 @@ describe("la tienda de ejemplo", () => {
       ]),
     )
     expect(home.setup).toBeNull()
+    // Despachos hoy (lienzo de Despachos, decisiones 3 a 5, 17 y 22): Kiara es una parada «Por
+    // recoger» de Kevin, Lorena lleva vuelto de S/ 81, Melissa vuelve a la tienda con el viaje a su
+    // saldo y, para quien ve Caja, el cierre de Jhon.
+    const board = (await (await asYo("GET", `/api/stores/${DEMO_STORE_ID}/dispatch`)).json()) as {
+      deliveries: {
+        id: string
+        customerName: string
+        step: string
+        change: { changeCents: number | null } | null
+        tripCents: number
+        pickup: { kind: string; back: string } | null
+        photoId: string | null
+      }[]
+      today: string
+      toReceive: { name: string | null; cents: number }[] | null
+    }
+    const shown = (name: string) => board.deliveries.find((d) => d.customerName === name)
+    expect(shown("Kiara Soto")).toMatchObject({
+      step: "por_recoger",
+      pickup: { kind: "devolucion", back: expect.stringContaining("Zapatilla urbana") },
+      photoId: expect.any(String),
+    })
+    expect(shown("Lorena Díaz")?.change).toMatchObject({ changeCents: 8100 })
+    expect(shown("Melissa Ruiz")).toMatchObject({ step: "vuelve", tripCents: 1000 })
+    expect(board.toReceive?.some((g) => g.name?.startsWith("Jhon") && g.cents > 0)).toBe(true)
+    // «Pasar a…» del recojo mueve también el día del caso, no la entrega que ya se hizo.
+    const trip = shown("Kiara Soto")
+    const tomorrow = addDays(board.today, 1)
+    const moved = await app.request(
+      `https://servidor.gestoria.test/api/stores/${DEMO_STORE_ID}/orders/${trip?.id}/reschedule`,
+      {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ deliverOn: tomorrow, notify: false }),
+      },
+    )
+    expect(moved.status, await moved.clone().text()).toBe(200)
+    const [kiaraCase] = await db.ownerDb
+      .select({ pickupOn: returnCase.pickupOn })
+      .from(returnCase)
+      .where(eq(returnCase.exchangeOrderId, trip?.id ?? ""))
+    expect(kiaraCase?.pickupOn).toBe(tomorrow)
     // «Lo que falta» (Configuración): Calzados Rosa vende, pero le falta la pasarela y probar a
     // Sofi, y soporte pide mirar la tienda (se responde en Equipo y repartidores).
     const overview = (await (
@@ -951,15 +1020,24 @@ describe("la tienda de ejemplo", () => {
     ).json()) as {
       paymentLink: unknown
       plan: { name: string; status: string; toPay: boolean } | null
-      sofi: { enabled: boolean; tried: boolean; toAnswer: number }
+      sofi: { enabled: boolean; tried: boolean; toAnswer: number; toReview: number }
       team: { supportAsks: number }
       catalog: { withStock: number }
     }
     expect(overview.paymentLink).toBeNull()
     // El cobro de la semilla espera su pago: el plan lleva su punto.
     expect(overview.plan).toMatchObject({ name: "Tienda", status: "activa", toPay: true })
-    // Y tres preguntas que Sofi no supo, por responder en «Lo que aprendió».
-    expect(overview.sofi).toEqual({ enabled: true, tried: true, toAnswer: 3 })
+    // Y tres preguntas que Sofi no supo, por responder en «Lo que aprendió», y lo que propone
+    // gestorIA del mocasín azul, que vuelve porque queda chico («Lo que aprende gestorIA»).
+    expect(overview.sofi).toEqual({ enabled: true, tried: true, toAnswer: 3, toReview: 1 })
+    const knows = (await (
+      await asYo("GET", `/api/stores/${DEMO_STORE_ID}/sofi/knowledge`)
+    ).json()) as {
+      fits: { name: string; motive: string; returned: number }[]
+    }
+    expect(knows.fits).toEqual([
+      expect.objectContaining({ name: "Mocasín azul", motive: "chica", returned: 3 }),
+    ])
     expect(overview.team.supportAsks).toBe(1)
     expect(overview.catalog.withStock).toBeGreaterThan(0)
     const help = (await (await asYo("GET", `/api/stores/${DEMO_STORE_ID}/help/cases`)).json()) as {

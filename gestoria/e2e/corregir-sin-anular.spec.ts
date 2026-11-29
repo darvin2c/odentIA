@@ -227,13 +227,13 @@ test("Jorge no contestó: «No se entregó» lo pasa a mañana, con su motivo", 
     sheet.getByRole("heading", { name: `No se entregó · ${order.number} Jorge Paredes` }),
   ).toBeVisible()
   await expect(sheet.getByRole("radio", { name: "No contestó" })).toBeChecked()
-  await expect(sheet.getByRole("button", { name: "Mañana" })).toHaveAttribute(
+  await expect(sheet.getByRole("button", { name: "Mañana", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   )
   await noSideScroll(page)
   await shot(page, "corregir-no-se-entrego-telefono")
-  await sheet.getByRole("button", { name: "Guardar" }).click()
+  await sheet.getByRole("button", { name: "Sale mañana" }).click()
   await expect(sheet).toHaveCount(0)
   // Su paso arriba y la línea del seguimiento: «No se entregó» hasta su nuevo día.
   await expect(page.getByText("No se entregó", { exact: true }).first()).toBeVisible()

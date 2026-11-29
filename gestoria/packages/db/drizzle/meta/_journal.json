@@ -488,29 +488,113 @@
     {
       "idx": 85,
       "version": "7",
-      "when": 1795893076543,
-      "tag": "0085_el_pedido_por_dentro",
+      "when": 1795886869483,
+      "tag": "0085_la_carga_se_descarta_sola",
       "breakpoints": true
     },
     {
       "idx": 86,
       "version": "7",
-      "when": 1795893086870,
-      "tag": "0086_reglas_el_pedido_por_dentro",
+      "when": 1795886873237,
+      "tag": "0086_reglas_carga_se_descarta_sola",
       "breakpoints": true
     },
     {
       "idx": 87,
       "version": "7",
-      "when": 1795900309417,
-      "tag": "0087_gestoria_reparto",
+      "when": 1795893076543,
+      "tag": "0087_el_pedido_por_dentro",
       "breakpoints": true
     },
     {
       "idx": 88,
       "version": "7",
-      "when": 1795900310632,
-      "tag": "0088_reglas_gestoria_reparto",
+      "when": 1795893086870,
+      "tag": "0088_reglas_el_pedido_por_dentro",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1795898402698,
+      "tag": "0089_cambios_y_devoluciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795898443636,
+      "tag": "0090_reglas_cambios_y_devoluciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795900569024,
+      "tag": "0091_el_pago_al_recibir",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1795900580729,
+      "tag": "0092_reglas_el_pago_al_recibir",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1795900582728,
+      "tag": "0093_el_cargo_del_viaje_y_el_cierre",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1795900597040,
+      "tag": "0094_reglas_cargo_y_cierre",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1795900598852,
+      "tag": "0095_perdonar_el_cargo",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1795900600486,
+      "tag": "0096_reglas_perdonar_el_cargo",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1795902748595,
+      "tag": "0097_despachos_tactil",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1795902759366,
+      "tag": "0098_reglas_despachos_tactil",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1795910951995,
+      "tag": "0099_gestoria_reparto",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1795910953495,
+      "tag": "0100_reglas_gestoria_reparto",
       "breakpoints": true
     }
   ]

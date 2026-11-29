@@ -28,6 +28,7 @@ import {
 } from "lucide-react"
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react"
 import { z } from "zod"
+import { OnDeliverySection } from "./al-recibir"
 import { ToggleField } from "./campos"
 import { ApiError, api } from "./lib/api"
 import {
@@ -137,6 +138,8 @@ export function PaymentMethodsPage() {
           </div>
         ) : null}
       </section>
+      {/* La política de pago al recibir es de quien cambia la configuración (soporte no la abre). */}
+      {canEdit ? <OnDeliverySection /> : null}
       <ConfirmTable />
       {editing && lists.data ? (
         <PaymentForm

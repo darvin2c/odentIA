@@ -64,6 +64,7 @@ import { accountToken, authClient, forgetToken, forgetUser } from "./lib/cuenta"
 import { DraftGuard } from "./lib/draft-guard"
 import { atTime, endedMessage, sentence, stripMessage } from "./lib/soporte"
 import { OrderDrawerHost } from "./pedido/cajon"
+import { NoShowHost } from "./pedido/no-viene"
 
 /** Lo que la persona ve al entrar: sus tiendas y sus invitaciones. */
 export function useMe() {
@@ -377,6 +378,8 @@ export function Shell({
           </div>
           {/* El cajón «pedido + lo que toca», uno para toda la tienda: se abre con la dirección. */}
           {store ? <OrderDrawerHost /> : null}
+          {/* «Kevin no viene hoy»: desde «Por repartidor» o desde el cajón de una de sus entregas. */}
+          {store?.permissions.includes("entregas") ? <NoShowHost /> : null}
         </HeaderUtilitiesProvider>
       </SideDockProvider>
     </AppShell>

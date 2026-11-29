@@ -12,7 +12,7 @@ export const WEB_PORT = BASE + 2
 export const WEB = `http://127.0.0.1:${WEB_PORT}`
 /** El Mercado Pago de mentira del recorrido de Cobros (`mercadopago-de-prueba.ts`). */
 export const MP_PORT = BASE + 3
-/** gestorIA Reparto, la app del repartidor (ADR 0260), compilada como en producción. */
+/** gestorIA Reparto, la app del repartidor (ADR 0247), compilada como en producción. */
 export const REPARTO_PORT = BASE + 4
 export const REPARTO = `http://127.0.0.1:${REPARTO_PORT}`
 export const ACCOUNT = `http://127.0.0.1:${ACCOUNT_PORT}`

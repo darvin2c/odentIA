@@ -1,6 +1,9 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import type { CheckboxFieldProps } from "@odentia/ui-patterns"
+import { keepPreviousData, type UseQueryResult, useQuery } from "@tanstack/react-query"
 import { MessageCircle } from "lucide-react"
+import type { ReactNode } from "react"
 import { api } from "../lib/api"
+import type { MissedMotive } from "../lib/pedidos"
 import { useStoreContext } from "../tiendas"
 
 /**
@@ -14,6 +17,11 @@ export type NoticeAsk =
   | { tipo: "confirmar"; paymentId: string; receivedCents?: number | null }
   | { tipo: "no_coincide"; paymentId: string }
   | { tipo: "pasar"; deliverOn: string; slot?: { start: number; end: number } | null }
+  | {
+      tipo: "no_entregado"
+      motive: MissedMotive
+      deliverOn?: string
+    }
 
 export interface NoticePreview {
   text: string | null
@@ -23,15 +31,49 @@ export interface NoticePreview {
   paid: boolean
   /** Lo que seguiría esperando a una persona (otra captura). */
   pendingCents: number
+  /** «No se entregó»: el cargo del viaje que dejaría (dinero), según la regla de la tienda. */
+  tripCents?: number
+  /** Y por qué: la regla de la tienda y si es la primera vez que este pedido no se entrega. */
+  tripNote?: string
 }
 
-/** El texto del aviso para lo elegido, sin guardar nada. */
-export function useNoticePreview(orderId: string, ask: NoticeAsk | null) {
+/** Lo que se va a hacer con un cambio o una devolución, para el texto de su aviso. */
+export interface CaseNoticeAsk {
+  action: "aprobar" | "decidir" | "recibido" | "revision" | "devolver"
+  pickupOn?: string | null
+  decision?: "si" | "no"
+  note?: string
+  via?: "medio" | "pasarela"
+  /** «Ya lo devolví»: el medio con que se devolvió, para decirlo en el aviso. */
+  methodId?: string | null
+}
+
+/**
+ * El texto del aviso para lo elegido, sin guardar nada: el de un pedido
+ * (`…/orders/:id/notice-preview`) o el de un paso de su cambio o devolución
+ * (`…/returns/:id/notice-preview`). Lo arma el servidor con la misma función que lo escribe.
+ */
+export function useNoticePreview(
+  of: { pedido: string },
+  ask: NoticeAsk | null,
+): UseQueryResult<NoticePreview>
+export function useNoticePreview(
+  of: { caso: string },
+  ask: CaseNoticeAsk | null,
+): UseQueryResult<{ text: string | null }>
+export function useNoticePreview(
+  of: { pedido: string } | { caso: string },
+  ask: NoticeAsk | CaseNoticeAsk | null,
+) {
   const { store } = useStoreContext()
+  const url =
+    "pedido" in of
+      ? `/api/stores/${store.id}/orders/${of.pedido}/notice-preview`
+      : `/api/stores/${store.id}/returns/${of.caso}/notice-preview`
   return useQuery({
-    queryKey: ["aviso", store.id, orderId, ask],
+    queryKey: ["aviso", store.id, url, ask],
     queryFn: () =>
-      api<NoticePreview>(`/api/stores/${store.id}/orders/${orderId}/notice-preview`, {
+      api<NoticePreview | { text: string | null }>(url, {
         method: "POST",
         body: ask,
       }),
@@ -39,6 +81,35 @@ export function useNoticePreview(orderId: string, ask: NoticeAsk | null) {
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   })
+}
+
+/**
+ * «Que Sofi le avise» entero, dentro de `form.AppField name="notify"`: la casilla común marcada y,
+ * debajo, el texto del aviso cuando llega el de lo último elegido (mientras, «Armando el aviso…»).
+ * Lee la casilla de su campo: quien la usa no se suscribe a todo el formulario.
+ */
+export function NoticeField({
+  field,
+  preview,
+}: {
+  field: {
+    state: { value: boolean }
+    CheckboxField: (props: CheckboxFieldProps) => ReactNode
+  }
+  preview: Pick<UseQueryResult<{ text: string | null }>, "data" | "isPlaceholderData" | "isError">
+}) {
+  const ready = preview.data && !preview.isPlaceholderData ? preview.data : undefined
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border p-3">
+      <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />
+      <NoticeText
+        on={field.state.value}
+        text={ready?.text}
+        loading={!ready && !preview.isError}
+        failed={preview.isError}
+      />
+    </div>
+  )
 }
 
 /**

@@ -1239,6 +1239,19 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
       { text: "Hola" },
     )
     expect(written.status).toBe(403)
+    // «Probar a Sofi» y «Probar como clienta» son la misma conversación de prueba: solo Dueño y
+    // Administrador (decisión del dueño del 28 nov). Ventas no la ve, ni su carrito, ni la paga.
+    const chat = `${base}/conversations/${test.json.id as string}`
+    const anyId = randomUUID()
+    const cart = { lines: [{ variantId: anyId, quantity: 1 }], deliveryMethodId: anyId }
+    const tried = [
+      await call("lucia", "GET", chat),
+      await call("lucia", "GET", `${chat}/cart`),
+      await call("lucia", "POST", `${chat}/cart`, cart),
+      await call("lucia", "POST", `${base}/storefront/cart/quote`, cart),
+      await call("lucia", "POST", `${chat}/pay`, { orderId: anyId, paymentMethodId: anyId }),
+    ]
+    expect(tried.map((r) => r.status)).toEqual([403, 403, 403, 403, 403])
     const save = await call("lucia", "PATCH", `${base}/sofi`, { tone: "formal", version: null })
     expect(save.status).toBe(403)
     const turnOn = await call("lucia", "PATCH", `${base}/sofi/status`, { enabled: true })
@@ -1315,7 +1328,13 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
   it("Reportes no cuenta los pedidos de prueba", async () => {
     const report = await call("rosa", "GET", `${base}/reports?periodo=mes`)
     expect(report.status).toBe(200)
-    expect(report.json.sold).toEqual({ cents: 0, orders: 0, ticketCents: 0, refundedCents: 0 })
+    expect(report.json.sold).toEqual({
+      cents: 0,
+      orders: 0,
+      ticketCents: 0,
+      refundedCents: 0,
+      tripsCents: 0,
+    })
     expect(report.json.agent.conversations).toBe(0)
   })
 })

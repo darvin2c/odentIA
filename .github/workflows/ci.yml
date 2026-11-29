@@ -701,7 +701,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler deploy
-      # gestorIA Reparto, la app del repartidor (ADR 0260): solo archivos, en su Worker
+      # gestorIA Reparto, la app del repartidor (ADR 0247): solo archivos, en su Worker
       # `gestoria-reparto`, con las mismas direcciones que la app de la tienda. Sin ellas, apagada.
       # Su ruta `reparto.gestoria24.com/*` se pone en el panel de Cloudflare (docs/deployment.md).
       # «Continuar con Google» sale solo con GESTORIA_GOOGLE_LOGIN=1 (la cuenta configurada).

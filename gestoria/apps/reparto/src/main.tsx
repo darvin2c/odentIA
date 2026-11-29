@@ -37,7 +37,7 @@ import { getMe } from "./lib/api"
 import { ProfilePage } from "./perfil"
 
 /**
- * gestorIA Reparto (tablero 23 del lienzo principal; ADR 0260): la app del repartidor, en
+ * gestorIA Reparto (tablero 23 del lienzo principal; ADR 0247): la app del repartidor, en
  * `reparto.gestoria24.com`. Entra con la cuenta única (la misma entrada de la app de la tienda,
  * `@gestoria/entrada`) y habla con el mismo servidor, solo con lo del repartidor. En el celular
  * cubre toda la pantalla; en una ventana ancha se ve centrada, como un celular.

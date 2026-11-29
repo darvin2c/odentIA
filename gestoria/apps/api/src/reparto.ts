@@ -59,12 +59,12 @@ import { INVITATION_DAYS, inStore, StoreError } from "./tiendas.js"
 import { uniqueViolation } from "./whatsapp.js"
 
 /**
- * gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0260): la
+ * gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0247): la
  * app del repartidor, en `reparto.gestoria24.com`, con la misma cuenta, esta API y la misma base.
  *
  * - Una sola app para todas sus tiendas. Entra a cada tienda por separado, en el modo repartidor
  *   (`asCourier`): la base le deja ver solo los pedidos que le asignaron, de hoy y de mañana, y nada
- *   más de la tienda (`0088_reglas_gestoria_reparto.sql`). Ninguna tienda sabe para qué otras reparte.
+ *   más de la tienda (`0100_reglas_gestoria_reparto.sql`). Ninguna tienda sabe para qué otras reparte.
  * - Lo que marca (salí, cobrar en la puerta, entregado, la agencia) es la MISMA operación de
  *   Despachos y del cajón del pedido (`pedidos.ts`), con su transacción de repartidor
  *   (`courierRun`): la app no repite reglas. «Entregado» sin pago confirmado lo rechaza esa operación.

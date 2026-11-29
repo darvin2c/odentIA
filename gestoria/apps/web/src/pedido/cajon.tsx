@@ -25,16 +25,22 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react"
 import { createPortal } from "react-dom"
 import { api } from "../lib/api"
+import type { CardToDo } from "../lib/inicio"
 import { STEP } from "../lib/pasos"
-import { NOT_SHIPPED, type OrderDetail, storeToday } from "../lib/pedidos"
+import { dayName, isBack, NOT_SHIPPED, type OrderDetail, storeToday } from "../lib/pedidos"
 import { followText, ORDER_ACTIONS, type OrderAction, taskOf } from "../lib/tetoca"
 import { money } from "../lib/tienda"
+import { caseOpen } from "../lib/vueltas"
 import { useStoreContext } from "../tiendas"
 import { ActionPanel } from "./acciones"
 import { Balance, Cart, Customer, Delivery, Origin, Steps, TestOrderBody } from "./partes"
+import { DoorBlock, PickupBlock } from "./puerta"
+import { TopicPanel, useTopic } from "./tema"
+import { CaseBlocks, CaseFollowOf, useFollowCase } from "./vuelta"
 
 /**
  * El cajón «pedido + lo que toca» (lienzo de Pedidos, decisiones 12, 13 y 30): UNO para toda la
@@ -51,9 +57,11 @@ import { Balance, Cart, Customer, Delivery, Origin, Steps, TestOrderBody } from 
  *   fijos abajo (el pie del cajón).
  * - Una acción nueva se suma en `ORDER_ACTIONS` (`lib/tetoca.ts`), en `ActionPanel`
  *   (`acciones.tsx`) y, si es una corrección a mano, en `correctionsOf`.
+ * - Un cambio o una devolución va con su caso (`?caso=`), y un reclamo con su tema (`?tema=`); un
+ *   reclamo sin pedido abre el cajón solo con el tema.
  */
 
-const KEYS = ["pedido", "hacer", "pago", "luego"] as const
+const KEYS = ["pedido", "hacer", "pago", "luego", "caso", "tema", "cargo", "destino"] as const
 
 export interface OrderDrawerSearch {
   pedido?: string
@@ -61,6 +69,54 @@ export interface OrderDrawerSearch {
   pago?: string
   /** Lo que se vuelve a abrir al terminar (confirmar un pago desde «Entregado»). */
   luego?: OrderAction
+  /** El cambio o la devolución de la acción (aprobar, decidir, «Ya llegó», revisar, devolver). */
+  caso?: string
+  /** El reclamo. */
+  tema?: string
+  /** El cargo del viaje que se perdona (el de su renglón en el saldo). */
+  cargo?: string
+  /**
+   * Adónde se soltó la entrega en Despachos: «Pasar a…» ya lleno (`día~franja~repartidor`, lo que
+   * no se dice queda como está; `parseDestination`).
+   */
+  destino?: string
+  /** «Kevin no viene hoy»: el repartidor cuyo reparto propone gestorIA (`pedido/no-viene.tsx`). */
+  noviene?: string
+}
+
+/** Adónde se soltó una entrega: el día, la franja («sin»: sin franja) y el repartidor («sin»). */
+export interface Destination {
+  day?: string
+  slot?: { start: number; end: number } | null
+  courierId?: string | null
+}
+
+/**
+ * `día~franja~repartidor`, como va en la dirección, de donde se soltó (`ScheduleDropTarget`: la
+ * franja como «840-1080»; null es «sin»; lo que no dice queda como está).
+ */
+export function destinationText(to: {
+  date?: string
+  slot?: string | null
+  resourceId?: string | null
+}): string {
+  const said = (value: string | null | undefined) => (value === undefined ? "" : (value ?? "sin"))
+  return `${to.date ?? ""}~${said(to.slot)}~${said(to.resourceId)}`
+}
+
+export function parseDestination(text: string | undefined): Destination | undefined {
+  if (!text) return undefined
+  const [day = "", slot = "", courier = ""] = text.split("~")
+  const [start, end] = slot.split("-").map(Number)
+  return {
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(day) ? { day } : {}),
+    ...(slot === "sin"
+      ? { slot: null }
+      : start !== undefined && end !== undefined && !Number.isNaN(start) && !Number.isNaN(end)
+        ? { slot: { start, end } }
+        : {}),
+    ...(courier === "sin" ? { courierId: null } : courier ? { courierId: courier } : {}),
+  }
 }
 
 /** Lo que el cajón lee de la dirección (`validateSearch` de la tienda). */
@@ -76,7 +132,55 @@ export function orderDrawerSearch(search: Record<string, unknown>): OrderDrawerS
     ...(ORDER_ACTIONS.includes(text(search.luego) as OrderAction)
       ? { luego: text(search.luego) as OrderAction }
       : {}),
+    ...(text(search.caso) ? { caso: text(search.caso) } : {}),
+    ...(text(search.tema) ? { tema: text(search.tema) } : {}),
+    ...(text(search.cargo) ? { cargo: text(search.cargo) } : {}),
+    ...(text(search.destino) ? { destino: text(search.destino) } : {}),
+    ...(text(search.noviene) ? { noviene: text(search.noviene) } : {}),
   }
+}
+
+type Extra = Pick<OrderDrawerSearch, "pago" | "luego" | "caso" | "tema" | "cargo" | "destino">
+
+/** Lo que una línea de «Te toca» abre además de su pedido: su pago, su caso o su reclamo. */
+export function extraOf(item: CardToDo | null): Extra {
+  if (item?.kind === "pago") return { pago: item.paymentId }
+  if (item?.kind === "vuelta") return { caso: item.caseId }
+  if (item?.kind === "tema") return { tema: item.topicId }
+  return {}
+}
+
+/**
+ * En «El día» de Despachos, en una ventana ancha, el cajón va en la columna lateral y el día pasa a
+ * una columna (decisión 15 del lienzo de Despachos); en las demás pantallas, encima. La pantalla lo
+ * pide mientras está montada (`useOrderDrawerBeside`), sin pisar a otra.
+ */
+const beside = {
+  on: 0,
+  listeners: new Set<() => void>(),
+  set(delta: number) {
+    this.on += delta
+    for (const listener of this.listeners) listener()
+  },
+}
+
+export function useOrderDrawerBeside(on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    beside.set(1)
+    return () => beside.set(-1)
+  }, [on])
+}
+
+function useBeside(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      beside.listeners.add(listener)
+      return () => beside.listeners.delete(listener)
+    },
+    () => beside.on > 0,
+    () => false,
+  )
 }
 
 /** Si el cajón lo abrió esta pantalla (agregó un paso al historial): al cerrar, se vuelve atrás. */
@@ -84,7 +188,7 @@ let openedHere = false
 
 /**
  * Abrir y cerrar el cajón desde cualquier pantalla de la tienda. Abrir agrega un paso al
- * historial (así «Atrás» lo cierra); cambiar de acción o cerrarlo, no.
+ * historial (así «Atrás» lo cierra); cambiar de acción, abrir otro con uno abierto o cerrarlo, no.
  */
 export function useOrderDrawer() {
   const navigate = useNavigate()
@@ -99,15 +203,35 @@ export function useOrderDrawer() {
         return { ...next, ...patch }
       },
     } as Parameters<typeof navigate>[0])
-  type Extra = Pick<OrderDrawerSearch, "pago" | "luego">
+  const open = (orderId: string, action?: OrderAction, extra: Extra = {}) => {
+    // Con uno ya abierto (otra tarjeta del día, soltar otra vez), se cambia en su lugar: «Cerrar»
+    // no vuelve a los que se miraron antes.
+    const already =
+      typeof (router.state.location.search as Record<string, unknown>).pedido === "string"
+    if (!already) openedHere = true
+    go({ pedido: orderId, ...(action ? { hacer: action } : {}), ...extra }, already)
+  }
   return {
-    open: (orderId: string, action?: OrderAction, extra: Extra = {}) => {
-      openedHere = true
-      go({ pedido: orderId, ...(action ? { hacer: action } : {}), ...extra }, false)
+    open,
+    /**
+     * Lo que abre una línea de «Te toca»: su pedido con lo que toca (su pago, su caso o su
+     * reclamo); un reclamo sin pedido, solo con el tema.
+     */
+    openItem: (item: CardToDo, action: OrderAction | undefined) => {
+      if (item.orderId) open(item.orderId, action, extraOf(item))
+      else if (item.kind === "tema") {
+        openedHere = true
+        go({ tema: item.topicId }, false)
+      }
     },
     /** Otra acción del mismo pedido (del ⋯, «Deshacer» un pago): sin otro paso en el historial. */
     switchTo: (orderId: string, action: OrderAction | undefined, extra: Extra = {}) =>
       go({ pedido: orderId, ...(action ? { hacer: action } : {}), ...extra }, true),
+    /** «Kevin no viene hoy»: cierra el cajón y abre lo que propone gestorIA, en su lugar. */
+    noShow: (courierId: string) => {
+      openedHere = false
+      go({ noviene: courierId }, true)
+    },
     /**
      * Cerrar: si se abrió aquí, «Atrás» (el paso que agregó abrirlo), así el historial no se llena
      * de pasos repetidos; si se llegó con la dirección, se quita de ella.
@@ -124,12 +248,13 @@ export function useOrderDrawer() {
 export const ORDER_KEY = (storeId: string, orderId: string) => ["pedido", storeId, orderId]
 
 /** El pedido, con su paso, su camino, lo que falta y lo que le toca a quien lo mira. */
-export function useOrder(orderId: string) {
+export function useOrder(orderId: string, options: { enabled?: boolean } = {}) {
   const { store } = useStoreContext()
   return useQuery({
     queryKey: ORDER_KEY(store.id, orderId),
     queryFn: async () =>
       (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${orderId}`)).order,
+    enabled: options.enabled ?? true,
   })
 }
 
@@ -139,18 +264,35 @@ export function OrderDrawerHost() {
   // En la página de un pedido, «?hacer=…» basta: es el de la página.
   const { orderId: page } = useParams({ strict: false }) as { orderId?: string }
   const drawer = useOrderDrawer()
+  const docked = useBeside()
   const orderId = search.pedido ?? (search.hacer ? page : undefined)
-  if (!orderId) return null
+  if (!orderId)
+    return search.tema ? (
+      <TopicDrawer key={search.tema} topicId={search.tema} onClose={drawer.close} />
+    ) : null
   return (
     <OrderDrawer
-      key={orderId}
+      // El cajón decide al abrirse si va al lado o encima: si la pantalla lo pide después (al
+      // cargar Despachos con un pedido abierto, o al pasar de la semana al día), se abre de nuevo.
+      key={`${orderId}-${docked ? "lado" : "encima"}`}
       orderId={orderId}
       action={search.hacer}
       paymentId={search.pago}
+      caseId={search.caso}
+      topicId={search.tema}
+      chargeId={search.cargo}
       then={search.luego}
+      destination={parseDestination(search.destino)}
+      beside={docked}
       onClose={drawer.close}
     />
   )
+}
+
+/** Sale hoy (o ya debía salir) y todavía no salió: lo de hoy de su repartidor. */
+function leavesToday(order: OrderDetail, today: string): boolean {
+  if (!NOT_SHIPPED.includes(order.state)) return false
+  return order.deliverOn === null ? order.state === "por_salir" : order.deliverOn <= today
 }
 
 /* ------------------------------------------------------------------ las correcciones */
@@ -177,6 +319,16 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
   const deliveries = can("entregas")
   const exchange = order.exchangeOf !== null
   add("cambiar", "Cambiar el pedido", notShipped && !exchange && can("ventas.atender"))
+  // Entregado no se corrige: se pide un cambio o una devolución, con la política de la tienda.
+  add(
+    "pedir_vuelta",
+    "Pedir un cambio o devolución",
+    order.state === "entregado" &&
+      !exchange &&
+      !order.test &&
+      order.returnable.length > 0 &&
+      can("ventas.atender"),
+  )
   add("pasar", "Pasar a…", notShipped && deliveries)
   add(
     "repartidor",
@@ -220,13 +372,14 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
 /* ------------------------------------------------------------------------ el cajón */
 
 interface DrawerContext {
-  orderId: string
+  /** Null: un reclamo sin pedido. */
+  orderId: string | null
   /** Donde van los botones de la acción: el pie fijo (celular) o bajo la acción (escritorio). */
   buttons: HTMLElement | null
   /** Volver a lo que toca; null si la acción abierta ya es lo que toca. */
   back: (() => void) | null
   /** Pasar a otra acción del mismo pedido. */
-  go: (action: OrderAction, extra?: Pick<OrderDrawerSearch, "pago" | "luego">) => void
+  go: (action: OrderAction, extra?: Extra) => void
   /** Hecho: se cierra el cajón y se vuelve a donde estaba (o a lo que seguía, `luego`). */
   done: () => void
   /** Se cambió de acción dentro del cajón: la nueva lleva el foco a su título. */
@@ -247,7 +400,7 @@ export function useInDrawer(): DrawerContext {
 export function ActionButtons({ children }: { children: ReactNode }) {
   const { buttons } = useInDrawer()
   const row = (
-    <div className="flex w-full flex-wrap gap-2 [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:flex-1 sm:[&>button]:min-h-10">
+    <div className="flex w-full flex-wrap gap-2 [&>*]:min-h-10 [&>*]:min-w-0 [&>*]:flex-1 touch:[&>*]:min-h-11">
       {children}
     </div>
   )
@@ -362,6 +515,7 @@ function TaskLine({
   text,
   corrections,
   onPick,
+  onNoShow,
 }: {
   order: OrderDetail
   person: boolean
@@ -369,6 +523,8 @@ function TaskLine({
   text: string
   corrections: Correction[]
   onPick: (action: OrderAction) => void
+  /** «Kevin no viene hoy»: el repartidor de esta entrega de hoy no vino (decisión 20). */
+  onNoShow?: () => void
 }) {
   const { store } = useStoreContext()
   const navigate = useNavigate()
@@ -414,6 +570,11 @@ function TaskLine({
               {c.label}
             </DropdownMenuItem>
           ))}
+          {onNoShow && order.courierName ? (
+            <DropdownMenuItem className="min-h-11" onClick={onNoShow}>
+              {order.courierName} no viene hoy
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem
             className="min-h-11"
             onClick={() =>
@@ -435,13 +596,25 @@ export function OrderDrawer({
   orderId,
   action: asked,
   paymentId,
+  caseId: askedCase,
+  topicId,
+  chargeId,
   then,
+  destination,
+  beside = false,
   onClose,
 }: {
   orderId: string
   action?: OrderAction
   paymentId?: string
+  caseId?: string
+  topicId?: string
+  chargeId?: string
   then?: OrderAction
+  /** Soltada en Despachos: «Pasar a…» ya lleno con adónde se soltó. */
+  destination?: Destination
+  /** En la columna lateral (el día de Despachos, en una ventana ancha); si no, encima. */
+  beside?: boolean
   onClose: () => void
 }) {
   const { store } = useStoreContext()
@@ -452,12 +625,29 @@ export function OrderDrawer({
   const [buttons, setButtons] = useState<HTMLElement | null>(null)
   const [dirty, setDirty] = useState(false)
   // Lo que se abrió primero: al cambiar de acción, la nueva lleva el foco a su título.
-  const first = useRef(`${asked ?? ""}-${paymentId ?? ""}`)
+  const opened = `${asked ?? ""}-${paymentId ?? ""}-${askedCase ?? ""}-${topicId ?? ""}`
+  const first = useRef(opened)
   const order = detail.data
   const m = (cents: number) => money(cents, store.currency)
   const task = order?.toDo ? taskOf(order.toDo, m, storeToday(store.timeZone)) : null
-  const main = task?.action ?? undefined
+  // Lo que toca se decide al abrir: al terminarlo (cerrar un reclamo), el cajón sigue en eso aunque
+  // el pedido ya no tenga nada que hacer, y dice cómo quedó.
+  const openedWith = useRef<{ action?: OrderAction; topic?: string } | null>(null)
+  if (order && openedWith.current === null)
+    openedWith.current = {
+      action: task?.action ?? undefined,
+      topic: order.toDo?.kind === "tema" ? order.toDo.topicId : undefined,
+    }
+  const main = task?.action ?? openedWith.current?.action
   const action = asked ?? main
+  const topic = topicId ?? openedWith.current?.topic
+  // El caso del pedido, para decir su paso siguiente cuando no le toca nada a quien mira.
+  const followCase = useFollowCase(order)
+  // El caso de la acción: el de la dirección, el de lo que toca o el que sigue abierto.
+  const caseId =
+    askedCase ??
+    (order?.toDo?.kind === "vuelta" ? order.toDo.caseId : undefined) ??
+    order?.cases.find((c) => caseOpen(c.state))?.id
   const corrections = order ? correctionsOf(order, can) : []
   const context: DrawerContext = {
     orderId,
@@ -465,7 +655,7 @@ export function OrderDrawer({
     back: action && action !== main ? () => drawer.switchTo(orderId, main) : null,
     go: (next, extra) => drawer.switchTo(orderId, next, extra),
     done: then ? () => drawer.switchTo(orderId, then) : onClose,
-    switched: first.current !== `${asked ?? ""}-${paymentId ?? ""}`,
+    switched: first.current !== opened,
     setDirty,
   }
   const title = order
@@ -473,47 +663,104 @@ export function OrderDrawer({
       ? `Prueba ${order.number} · ${order.customerName}`
       : `${order.customerName} · ${order.number}`
     : "Pedido"
-  const description = order
-    ? [
-        order.deliveryZone ?? order.deliveryName,
-        order.slot?.label,
-        order.courierName ?? order.agency,
-        `${STEP[order.step].label} · ${m(order.totalCents)}`,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : undefined
-  // Lo que le toca a quien mira se dice siempre, aunque se haya abierto otra acción (del ⋯).
-  const person = Boolean(task)
+  // El entregado con su reclamo, su cambio o su devolución dice eso; los demás, su entrega y su paso.
+  const delivered = order?.state === "entregado"
+  const returned = delivered ? order?.cases[0] : undefined
+  const description = !order
+    ? undefined
+    : delivered && action === "tema"
+      ? `Reclamo de un pedido entregado · ${m(order.totalCents)}`
+      : returned
+        ? `${returned.kind === "cambio" ? "Cambio" : "Devolución"} de un pedido entregado · ${m(order.totalCents)}`
+        : order.returnStage === "por_recoger" ||
+            (order.exchangeOf && order.returns.length && !delivered)
+          ? // Un recojo (lienzo de Despachos, decisión 17): qué viaje es, cuándo y con quién.
+            [
+              order.cases[0]?.kind === "devolucion"
+                ? "Recojo de la devolución"
+                : "Recojo del cambio",
+              order.deliverOn ? dayName(order.deliverOn, storeToday(store.timeZone)) : null,
+              order.slot?.label,
+              order.courierName,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : [
+              order.deliveryZone ?? order.deliveryName,
+              order.slot?.label,
+              order.courierName ?? order.agency,
+              `${STEP[order.step].label} · ${m(order.totalCents)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+  // Sin nada que hacer, el caso del pedido dice lo que sigue.
+  const following = caseId ?? order?.cases[0]?.id
+  // Lo que le toca a quien mira se dice siempre, aunque se haya abierto otra acción (del ⋯). Al
+  // soltar una entrega, lo que toca es pasarla a donde se soltó.
+  const dropped = Boolean(destination) && action === "pasar"
+  const person = Boolean(task) || dropped
 
   const aside = order ? (
     <>
       <TaskLine
         order={order}
         person={person}
-        label={task ? "Te toca" : followText(order).label}
-        text={task ? task.text : followText(order).text}
+        label={dropped || task ? "Te toca" : followText(order, followCase).label}
+        text={
+          dropped
+            ? "Pasar esta entrega a donde la soltaste. Revísalo y confírmalo abajo."
+            : task
+              ? task.text
+              : followText(order, followCase).text
+        }
         corrections={corrections}
         onPick={(next) => drawer.switchTo(orderId, next)}
+        onNoShow={
+          can("entregas") && order.courierId && leavesToday(order, storeToday(store.timeZone))
+            ? () => drawer.noShow(order.courierId as string)
+            : undefined
+        }
       />
+      {/* Lo que vuelve a la tienda dice primero qué pasó, antes de elegir su día. */}
+      {action === "pasar" && isBack(order) ? <DoorBlock order={order} /> : null}
       {action ? (
         <ActionPanel
-          key={`${action}-${paymentId ?? ""}`}
+          // Soltarla otra vez en otro lado vuelve a llenar «Pasar a…» con lo nuevo.
+          key={`${action}-${paymentId ?? ""}-${caseId ?? ""}-${topic ?? ""}-${action === "pasar" && destination ? JSON.stringify(destination) : ""}`}
           order={order}
           action={action}
           paymentId={paymentId}
+          caseId={caseId}
+          topicId={topic}
+          chargeId={chargeId}
+          destination={action === "pasar" ? destination : undefined}
         />
+      ) : following ? (
+        <CaseFollowOf caseId={following} order={order} />
       ) : null}
-      {/* En escritorio, los botones van aquí, bajo la acción; en el celular, fijos al pie. */}
-      {isMobile ? null : <div ref={setButtons} className="empty:hidden" />}
+      {/* Lo de la puerta (el pago al recibir, o qué pasó si no se entregó), con lo que toca. */}
+      {!action || action === "empacar" ? (
+        <>
+          <PickupBlock order={order} />
+          <DoorBlock order={order} />
+        </>
+      ) : null}
+      {/* Los botones, fijos al pie: en escritorio, de esta columna; en el celular, del cajón. */}
+      {isMobile ? null : (
+        <div
+          ref={setButtons}
+          className="sticky bottom-0 z-10 border-t bg-card py-3 empty:hidden @3xl:-mx-4 @3xl:-mb-4 @3xl:rounded-b-xl @3xl:px-4"
+        />
+      )}
     </>
   ) : null
 
   return (
     <DetailDrawer
       open
-      // Lo que se confirma aquí se decide antes de seguir: siempre cajón, encima de la pantalla.
-      dock={false}
+      // Lo que se confirma aquí se decide antes de seguir: cajón encima de la pantalla, salvo en el
+      // día de Despachos, donde va al lado para seguir viendo lo que viene.
+      dock={beside}
       size="split"
       title={title}
       description={description}
@@ -538,16 +785,25 @@ export function OrderDrawer({
   )
 }
 
-/** El pedido, a la izquierda del cajón: los pasos, el carrito, el saldo, la entrega y la clienta. */
+/**
+ * El pedido, a la izquierda del cajón: los pasos, su cambio o devolución (si tiene), el carrito, el
+ * saldo, la entrega y la clienta.
+ */
 function OrderSide({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const drawer = useInDrawer()
   return (
     <>
       <Steps order={order} compact />
+      <CaseBlocks order={order} />
       <Cart order={order} />
       {order.state !== "anulado" ? (
-        <Balance order={order} onUndo={(pago) => drawer.go("deshacer", { pago })} />
+        <Balance
+          order={order}
+          onUndo={(pago) => drawer.go("deshacer", { pago })}
+          onWaive={(cargo) => drawer.go("perdonar", { cargo })}
+          onRefund={() => drawer.go("devolucion")}
+        />
       ) : null}
       <Delivery order={order} />
       <Customer order={order} />
@@ -562,5 +818,49 @@ function OrderSide({ order }: { order: OrderDetail }) {
         Ver la página del pedido
       </Button>
     </>
+  )
+}
+
+/**
+ * Un reclamo sin pedido (lo anotó Sofi en una conversación sin compra): el mismo cajón, solo con el
+ * tema, su historia y «Cerrar el tema».
+ */
+function TopicDrawer({ topicId, onClose }: { topicId: string; onClose: () => void }) {
+  const isMobile = useIsMobile()
+  const topic = useTopic(topicId).data
+  const [buttons, setButtons] = useState<HTMLElement | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const context: DrawerContext = {
+    orderId: null,
+    buttons,
+    back: null,
+    go: () => {},
+    done: onClose,
+    switched: false,
+    setDirty,
+  }
+  return (
+    <DetailDrawer
+      open
+      dock={false}
+      size="lg"
+      title={topic?.customer ? `Reclamo · ${topic.customer}` : "Reclamo"}
+      description={topic ? topic.reason : undefined}
+      isDirty={dirty}
+      onClose={onClose}
+      footer={isMobile && !topic?.closed ? <div ref={setButtons} className="w-full" /> : undefined}
+    >
+      <Drawer.Provider value={context}>
+        <div className="flex flex-col gap-4">
+          <TopicPanel topicId={topicId} />
+          {isMobile ? null : (
+            <div
+              ref={setButtons}
+              className="sticky bottom-0 z-10 border-t bg-card py-3 empty:hidden"
+            />
+          )}
+        </div>
+      </Drawer.Provider>
+    </DetailDrawer>
   )
 }

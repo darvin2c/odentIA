@@ -10,6 +10,7 @@ import {
   Clock3,
   CreditCard,
   ExternalLink,
+  HandCoins,
   Megaphone,
   MessageCircle,
   Package,
@@ -21,18 +22,22 @@ import {
   UserRound,
 } from "lucide-react"
 import type { ReactNode } from "react"
-import { ExchangeLinks, RefundAction, RefundLines, ReturnLines } from "../cambios"
 import { STEP } from "../lib/pasos"
 import {
   CHANNELS,
   dayName,
+  isBack,
+  itemText,
+  lastMissOf,
   type OrderDetail,
   type OrderEvent,
+  paidBefore,
   type StepActor,
   storeToday,
 } from "../lib/pedidos"
 import { followText, taskOf } from "../lib/tetoca"
 import { money } from "../lib/tienda"
+import { caseEventText, caseOpen } from "../lib/vueltas"
 import { agencySite } from "../lib/zonas"
 import { Photo, ReceiptImage, StepBadge } from "../piezas"
 import { useStoreContext } from "../tiendas"
@@ -81,33 +86,40 @@ export function stamp(iso: string, timeZone: string): string {
 
 /* --------------------------------------------------------------------------- los pasos */
 
+/** Un paso de un camino a lo ancho: el del pedido o el de su cambio o devolución. */
+export interface PathCell {
+  key: string
+  label: string
+  status: "hecho" | "ahora" | "falta" | "no_llego"
+  /** Lo hecho: quién, cuándo y, si hace falta, qué («Se puede vender»). */
+  done: { name: string; at: string; text?: string | null } | null
+  /** Lo que falta: quién lo moverá y cuándo. */
+  next: { name: string; when: string } | null
+}
+
 /**
  * Los pasos a lo ancho (decisión 29): el hecho, con quién y a qué hora; el de ahora; el que falta,
- * con quién lo moverá y cuándo. En el celular se desplazan de lado. Las salidas (anulado, no se
- * entregó, el cambio enlazado) se ven si ocurrieron.
+ * con quién lo moverá y cuándo. En el celular se desplazan de lado.
  */
-export function Steps({ order, compact = false }: { order: OrderDetail; compact?: boolean }) {
+export function PathCells({ cells, label }: { cells: PathCell[]; label: string }) {
   const { store } = useStoreContext()
-  const cur = store.currency
-  const { balance } = order
-  const lastDone = order.path.filter((p) => p.done).slice(-3)
-  const steps = (
+  return (
     // `relative`: lo que es solo para el lector de pantalla (`sr-only`) se queda dentro al desplazar.
     <div className="relative -mx-1 overflow-x-auto px-1 pb-1">
       <ol
-        aria-label="Pasos del pedido"
+        aria-label={label}
         className="grid gap-1.5"
         style={{
-          gridTemplateColumns: `repeat(${order.path.length}, minmax(0, 1fr))`,
-          minWidth: `${order.path.length * 8.5}rem`,
+          gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))`,
+          minWidth: `${cells.length * (cells.length > 5 ? 8.5 : 6.5)}rem`,
         }}
       >
-        {order.path.map((item, i) => {
+        {cells.map((item, i) => {
           const done = item.status === "hecho"
           const now = item.status === "ahora"
           return (
             <li
-              key={item.step}
+              key={item.key}
               aria-current={now ? "step" : undefined}
               className={cn(
                 "flex min-w-0 flex-col gap-1.5 rounded-xl border p-2.5 text-xs",
@@ -135,7 +147,7 @@ export function Steps({ order, compact = false }: { order: OrderDetail; compact?
                     !done && !now && "font-medium text-muted-foreground",
                   )}
                 >
-                  {STEP[item.step].short}
+                  {item.label}
                   <span className="sr-only">
                     {done
                       ? ": hecho"
@@ -151,6 +163,9 @@ export function Steps({ order, compact = false }: { order: OrderDetail; compact?
                 <span className="leading-snug text-muted-foreground">
                   <b className="font-medium text-foreground">{item.done.name}</b>
                   <span className="block">{stamp(item.done.at, store.timeZone)}</span>
+                  {item.done.text && item.done.text !== item.label ? (
+                    <span className="block">{item.done.text}</span>
+                  ) : null}
                   {now ? <span className="block font-medium text-primary">Ahora</span> : null}
                 </span>
               ) : item.next ? (
@@ -169,6 +184,31 @@ export function Steps({ order, compact = false }: { order: OrderDetail; compact?
         })}
       </ol>
     </div>
+  )
+}
+
+/**
+ * Los pasos del pedido a lo ancho, con quién y cuándo. Las salidas (anulado, no se entregó) se ven
+ * si ocurrieron.
+ */
+export function Steps({ order, compact = false }: { order: OrderDetail; compact?: boolean }) {
+  const { store } = useStoreContext()
+  const cur = store.currency
+  const { balance } = order
+  const lastDone = order.path.filter((p) => p.done).slice(-3)
+  const trip = lastMissOf(order)?.charge
+  const tripCharge = trip && !trip.waived ? trip.amountCents : 0
+  const steps = (
+    <PathCells
+      label="Pasos del pedido"
+      cells={order.path.map((item) => ({
+        key: item.step,
+        label: STEP[item.step].short,
+        status: item.status,
+        done: item.done,
+        next: item.next,
+      }))}
+    />
   )
   const exits =
     order.step === "anulado" || order.step === "no_entregado" ? (
@@ -205,9 +245,19 @@ export function Steps({ order, compact = false }: { order: OrderDetail; compact?
         <StepBadge step={order.step} />
         {order.step === "anulado" ? null : balance.paid ? (
           <span className="text-sm font-medium text-success">Pagado</span>
+        ) : isBack(order) ? (
+          // Lo que vuelve a la tienda: lo que dice es el viaje que va a su saldo (como el prototipo).
+          tripCharge ? (
+            <span className="text-sm font-medium text-danger">
+              Viaje {money(tripCharge, cur)} a su saldo
+            </span>
+          ) : null
         ) : balance.dueCents > 0 ? (
           <span className="text-sm font-medium text-warning">
-            Falta {money(balance.dueCents, cur)}
+            {order.paymentCollection === "al_recibir" && balance.confirmedCents === 0
+              ? "Al recibir"
+              : "Falta"}{" "}
+            {money(balance.dueCents, cur)}
           </span>
         ) : null}
         <span className="ml-auto text-sm font-semibold tabular-nums">
@@ -283,7 +333,7 @@ export function Cart({ order }: { order: OrderDetail }) {
           <span className="tabular-nums">{money(Math.abs(order.totalCents), cur)}</span>
         </li>
       </ul>
-      <ReturnLines order={order} />
+      <Returns order={order} />
       {!exchange && (order.marginUsedCents > 0 || order.deliveryFreeByPolicy) ? (
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
           <Sparkles aria-hidden className="mt-0.5 size-3.5 shrink-0" />
@@ -313,7 +363,49 @@ export function Cart({ order }: { order: OrderDetail }) {
   )
 }
 
+/** Lo que vuelve en un cambio, con lo que se descuenta y si ya llegó a la tienda. */
+function Returns({ order }: { order: OrderDetail }) {
+  const { store } = useStoreContext()
+  if (order.returns.length === 0) return null
+  return (
+    <ul className="flex flex-col gap-2 border-t pt-2">
+      {order.returns.map((r) => (
+        <li key={r.variantId} className="flex items-start justify-between gap-3 text-sm">
+          <span className="flex min-w-0 flex-col">
+            <span className="font-medium">Vuelve: {itemText(r)}</span>
+            <span className="text-xs text-muted-foreground">
+              «{r.reason}» ·{" "}
+              {r.returnedAt
+                ? "ya volvió a la tienda"
+                : order.cases.length > 0
+                  ? "vuelve a la tienda y se revisa"
+                  : "entra a tu stock cuando llegue, al marcar «Entregado»"}
+            </span>
+          </span>
+          <span className="tabular-nums">− {money(r.unitCents * r.quantity, store.currency)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /* ------------------------------------------------------------------ el saldo y los pagos */
+
+/**
+ * Si se puede anotar dinero devuelto de lo que sobra («Anotar la devolución»): un pedido que no es
+ * el de un cambio o una devolución abiertos (un pago doble, un cambio de antes o ya terminado), sin
+ * otra devolución en curso, para quien confirma pagos. Lo de un caso abierto se devuelve en su caso,
+ * como dice el servidor.
+ */
+export function refundable(order: OrderDetail, can: (permission: string) => boolean): boolean {
+  return (
+    order.state !== "anulado" &&
+    order.balance.overCents > 0 &&
+    !(order.exchangeOf && order.cases.some((c) => caseOpen(c.state))) &&
+    !order.refunds.some((r) => r.status === "en_curso") &&
+    can("pagos.confirmar")
+  )
+}
 
 /** Lo que se puede deshacer: la confirmación de una captura, mientras no se entrega ni se anula. */
 export function undoable(order: OrderDetail, payment: OrderDetail["payments"][number]) {
@@ -327,10 +419,16 @@ export function undoable(order: OrderDetail, payment: OrderDetail["payments"][nu
 export function Balance({
   order,
   onUndo,
+  onWaive,
+  onRefund,
 }: {
   order: OrderDetail
   /** «Deshacer» un pago: abre el cajón con su captura y su motivo. */
   onUndo: (paymentId: string) => void
+  /** «Perdonar el cargo» del viaje de ese renglón: abre el cajón con su motivo (dinero). */
+  onWaive: (chargeId: string) => void
+  /** «Anotar la devolución» de lo que sobra: abre el cajón con su monto y su medio. */
+  onRefund: () => void
 }) {
   const { store } = useStoreContext()
   const cur = store.currency
@@ -338,11 +436,14 @@ export function Balance({
   const canConfirm = store.permissions.includes("pagos.confirmar")
   const { balance } = order
   const onDoor = order.paymentCollection === "al_recibir"
+  const back = isBack(order)
   return (
     <Block
       title="El saldo y los pagos"
       actions={
-        balance.paid ? (
+        back && balance.confirmedCents === 0 ? (
+          <Badge variant="outline">No se cobró: no lo recibió</Badge>
+        ) : balance.paid ? (
           <Badge variant="success">Pagado</Badge>
         ) : balance.dueCents > 0 ? (
           <Badge variant="warning">
@@ -358,7 +459,14 @@ export function Balance({
           [
             ["Total", m(order.totalCents)],
             ["Cobrado", m(balance.confirmedCents)],
-            [onDoor && balance.dueCents > 0 ? "Falta · al recibir" : "Falta", m(balance.dueCents)],
+            [
+              back
+                ? "Si lo quiere otro día"
+                : onDoor && balance.dueCents > 0
+                  ? "Falta · al recibir"
+                  : "Falta",
+              m(balance.dueCents),
+            ],
           ] as const
         ).map(([label, value]) => (
           <div key={label} className="rounded-xl bg-muted/60 px-2 py-2">
@@ -367,6 +475,16 @@ export function Balance({
           </div>
         ))}
       </dl>
+      <ChargeLines order={order} onWaive={onWaive} />
+      {order.change && !back && order.state !== "entregado" && order.state !== "anulado" ? (
+        <p className="rounded-lg bg-warning-soft px-2.5 py-1.5 text-[13px]">
+          <b>Paga con {m(order.change.paysWithCents)} en efectivo:</b>{" "}
+          {order.change.changeCents
+            ? `${order.courierName ?? "quien lo entrega"} lleva vuelto de ${m(order.change.changeCents)}.`
+            : `no alcanza para lo que cobra en la puerta (${m(order.door?.cents ?? balance.dueCents)}).`}
+          {order.bySofi ? " Se lo preguntó Sofi al cerrar el pedido." : ""}
+        </p>
+      ) : null}
       {order.payments.length ? (
         <ul className="flex flex-col divide-y">
           {order.payments.map((p) => (
@@ -413,7 +531,20 @@ export function Balance({
           ))}
         </ul>
       ) : null}
-      <RefundLines order={order} />
+      {order.refunds.length ? (
+        <ul className="flex flex-col gap-1">
+          {order.refunds.map((r) => (
+            <li key={r.id} className="flex justify-between gap-4 text-sm">
+              <span className="text-muted-foreground">
+                {r.status === "en_curso" ? "Devolviendo (la pasarela)" : "Devuelto"} ·{" "}
+                {r.methodName}
+                {r.createdByName ? ` · ${r.createdByName}` : ""}
+              </span>
+              <span className="tabular-nums">− {m(r.amountCents)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {balance.overCents > 0 && order.state !== "anulado" ? (
         <p className="text-sm text-warning">
           {order.exchangeOf
@@ -421,20 +552,77 @@ export function Balance({
             : `Sobra ${m(balance.overCents)} de lo pagado: revisa si hay que devolverlo.`}
         </p>
       ) : null}
-      {balance.overCents > 0 && order.state !== "anulado" && canConfirm ? (
-        <RefundAction order={order} />
+      {refundable(order, (p) => store.permissions.includes(p)) ? (
+        <Button variant="outline" className="min-h-11 self-start sm:min-h-9" onClick={onRefund}>
+          <HandCoins aria-hidden />
+          Anotar la devolución
+        </Button>
       ) : null}
       <p className="text-xs text-muted-foreground">
         {order.exchangeOf && order.totalCents <= 0
           ? "No hay nada que cobrar."
           : onDoor
-            ? "Se paga al recibir: quien lo entrega anota lo que cobró y con qué."
+            ? paidBefore(order)
+              ? "Era al recibir y pagó antes con su link: ya no se cobra en la puerta."
+              : `Se paga al recibir: quien lo entrega anota lo que cobró y con qué (efectivo, o POS con la foto del voucher). El día de la entrega, Sofi le recuerda el monto${order.linkConnected ? " y le ofrece pagar ya con su link" : ""}.`
             : order.paymentName.toLowerCase().includes("link")
               ? "Paga en su link: la pasarela lo confirma sola."
               : `${order.paymentName}: una persona mira la captura y confirma lo que llegó. Si falta algo, queda en el saldo y Sofi deja el aviso para cobrarlo.`}{" "}
         Sin pago confirmado no se entrega.
       </p>
     </Block>
+  )
+}
+
+/**
+ * Los cargos del pedido en el saldo (como el prototipo): el viaje que no se entregó con su cifra y
+ * quién lo paga; si se perdonó, quién, cuándo y por qué. «Perdonar el cargo» abre su acción en el
+ * cajón.
+ */
+function ChargeLines({
+  order,
+  onWaive,
+}: {
+  order: OrderDetail
+  onWaive: (chargeId: string) => void
+}) {
+  const { store } = useStoreContext()
+  const cur = store.currency
+  const canWaive = store.permissions.includes("pagos.confirmar")
+  if (order.charges.length === 0) return null
+  return (
+    <ul className="flex flex-col divide-y rounded-xl border border-dashed px-3">
+      {order.charges.map((c) => (
+        <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+          <span className="min-w-0 flex-1">
+            <span className={cn("block font-medium", c.waived ? "line-through" : undefined)}>
+              El viaje que no se entregó · {money(c.amountCents, cur)}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {c.waived
+                ? `Lo perdonó ${c.waived.byName ?? "alguien del equipo"} · ${stamp(c.waived.at, store.timeZone)}: «${c.waived.reason}»`
+                : c.paid
+                  ? "Lo paga la clienta, como dice la regla de la tienda. Ya lo pagó."
+                  : "Lo paga la clienta, como dice la regla de la tienda. Está en lo que falta cobrar."}
+            </span>
+          </span>
+          {c.waived ? (
+            <Badge variant="outline">Perdonado</Badge>
+          ) : c.paid ? (
+            <Badge variant="success">Pagado</Badge>
+          ) : canWaive ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="min-h-11 sm:min-h-8"
+              onClick={() => onWaive(c.id)}
+            >
+              Perdonar el cargo
+            </Button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -447,11 +635,16 @@ export function Delivery({ order }: { order: OrderDetail }) {
   const pickup = order.deliveryType === "OnSitePickup"
   const site = agencySite(order.agency)
   const Icon = parcel ? Truck : pickup ? Store : Bike
+  // Ya entregado, dice quién lo entregó y cuándo (no «sin repartidor»).
+  const handed =
+    order.state === "entregado" ? order.path.find((p) => p.step === "entregado")?.done : null
   const who = parcel
     ? [order.agency ?? "Por agencia", order.tracking ? `N.º ${order.tracking}` : null]
     : pickup
       ? ["Lo recoge en la tienda"]
-      : [order.courierName ?? "Sin repartidor todavía"]
+      : handed
+        ? [`Lo entregó ${handed.name}`, stamp(handed.at, store.timeZone)]
+        : [order.courierName ?? "Sin repartidor todavía"]
   return (
     <Block title="La entrega">
       <div className="flex items-start gap-3 text-sm">
@@ -460,10 +653,10 @@ export function Delivery({ order }: { order: OrderDetail }) {
           <span className="font-medium">
             {[
               ...who,
-              order.deliverOn
+              order.deliverOn && !handed
                 ? dayName(order.deliverOn, today).replace(/^./, (c) => c.toUpperCase())
                 : null,
-              order.slot?.label,
+              handed ? null : order.slot?.label,
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -604,7 +797,7 @@ function Dot({ actor, future, Icon }: { actor: StepActor; future?: boolean; Icon
   )
 }
 
-const EVENT_TEXT: Record<Exclude<OrderEvent["action"], "aviso">, string> = {
+const EVENT_TEXT: Record<Exclude<OrderEvent["action"], "aviso" | "vuelta">, string> = {
   creado: "Anotó el pedido",
   link: "Creó el link de pago",
   comprobante: "Mandó la captura de un pago",
@@ -626,6 +819,10 @@ const EVENT_TEXT: Record<Exclude<OrderEvent["action"], "aviso">, string> = {
   empacado: "Lo empacó",
   empaque_deshecho: "Deshizo «Se lo di a…»",
   cobro_resto: "Dejó el aviso para cobrar lo que falta",
+  paga_con: "Anotó con cuánto paga",
+  en_tienda: "Volvió a la tienda",
+  cobro_antes: "Dejó el recordatorio de lo que paga al recibir",
+  cargo_perdonado: "Perdonó el cargo del viaje",
   pago_corregido: "Corrigió lo anotado del pago",
 }
 
@@ -652,6 +849,10 @@ function eventText(event: OrderEvent, currency: string): string {
     list(event.detail.sale) ? `sale ${list(event.detail.sale)}` : null,
     list(event.detail.volvio) ? `volvió ${list(event.detail.volvio)}` : null,
     typeof d.motivo === "string" ? `«${d.motivo}»` : null,
+    typeof d.dijo === "string" ? `dijo «${d.dijo}»` : null,
+    d.vuelve === true ? "vuelve a la tienda" : null,
+    typeof d.cita === "string" ? `«${d.cita}»` : null,
+    typeof d.como === "string" ? `llegó: ${d.como}` : null,
     typeof d.dia === "string"
       ? event.action === "no_entregado"
         ? `sale el ${d.dia}`
@@ -666,6 +867,14 @@ function eventText(event: OrderEvent, currency: string): string {
     d.linkAnterior ? "el link de pago de antes ya no vale" : null,
     typeof d.antes === "number" ? `antes ${m(d.antes)}` : null,
     typeof d.monto === "number" ? m(d.monto) : null,
+    event.action === "paga_con" && d.monto === null ? "ya no lo dijo" : null,
+    typeof d.pagaCon === "number" ? `pagó con ${m(d.pagaCon)}` : null,
+    typeof d.vuelto === "number" ? `vuelto ${m(d.vuelto)}` : null,
+    typeof d.cargo === "number"
+      ? event.action === "cargo_perdonado"
+        ? m(d.cargo)
+        : `el viaje (${m(d.cargo)}) va a su saldo`
+      : null,
     typeof d.anotado === "number" ? `de ${m(d.anotado)} anotados` : null,
     typeof d.medio === "string" ? d.medio : null,
     typeof d.cobrado === "number" ? `cobró ${m(d.cobrado)}` : null,
@@ -675,7 +884,9 @@ function eventText(event: OrderEvent, currency: string): string {
     typeof d.envio === "string" ? `envío ${d.envio}` : null,
     typeof d.franja === "string" ? d.franja : null,
     typeof d.repartidor === "string" && event.action !== "empacado"
-      ? `lo lleva ${d.repartidor}`
+      ? event.action === "en_tienda"
+        ? `lo trajo ${d.repartidor}`
+        : `lo lleva ${d.repartidor}`
       : null,
     typeof d.porRevisar === "string" ? d.porRevisar : null,
     d.faltaStock ? "no alcanzaba el stock" : null,
@@ -689,9 +900,11 @@ function eventText(event: OrderEvent, currency: string): string {
   const head =
     event.action === "aviso"
       ? ""
-      : event.action === "empacado" && typeof d.texto === "string"
-        ? d.texto
-        : EVENT_TEXT[event.action]
+      : event.action === "vuelta"
+        ? caseEventText(event.detail)
+        : event.action === "empacado" && typeof d.texto === "string"
+          ? d.texto
+          : EVENT_TEXT[event.action]
   return extra.length ? `${head} · ${extra.join(" · ")}` : head
 }
 
@@ -848,12 +1061,47 @@ export function FollowUp({ order }: { order: OrderDetail }) {
   )
 }
 
-/** Los pedidos de cambio enlazados, para la página (los muestra `cambios.tsx`). */
+/**
+ * «Cambio del 0147» en el cambio, y «Cambio en el 0171» en el pedido entregado. Los de un caso con la
+ * política los dice su caso (`vuelta.tsx`), con sus pasos.
+ */
 export function Links({ order }: { order: OrderDetail }) {
-  return <ExchangeLinks order={order} />
+  const { store } = useStoreContext()
+  if (order.cases.length > 0 || (!order.exchangeOf && order.exchanges.length === 0)) return null
+  const go = (id: string, number: string) => (
+    <Link
+      className="font-medium underline"
+      to="/tiendas/$id/pedidos/$orderId"
+      params={{ id: store.id, orderId: id }}
+    >
+      {number}
+    </Link>
+  )
+  return (
+    <p className="rounded-lg bg-surface-muted px-3 py-2 text-sm">
+      {order.exchangeOf ? (
+        <>
+          Cambio del {go(order.exchangeOf.id, order.exchangeOf.number)}. Ese pedido no cambia: su
+          total y su pago siguen igual.
+        </>
+      ) : (
+        <>
+          {order.exchanges.length === 1 ? "Cambio en el " : "Cambios en el "}
+          {order.exchanges.map((e, i) => (
+            <span key={e.id}>
+              {i > 0 ? (i === order.exchanges.length - 1 ? " y " : ", ") : ""}
+              {go(e.id, e.number)}
+              {e.state === "anulado" ? " (anulado)" : ""}
+            </span>
+          ))}
+          . Su total y su pago no cambian.
+        </>
+      )}
+    </p>
+  )
 }
 
-/** Una línea de datos «Etiqueta · valor», para los cambios y las devoluciones (`cambios.tsx`). */
+/** Una línea de datos «Etiqueta · valor» (el resumen de «Cambiar el pedido»). */
 export function Row({
   label,
   children,

@@ -38,7 +38,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: { VITE_API_URL: `http://127.0.0.1:${API_PORT}`, VITE_ACCOUNT_URL: ACCOUNT },
     },
-    // gestorIA Reparto (ADR 0260): la app del repartidor, también compilada.
+    // gestorIA Reparto (ADR 0247): la app del repartidor, también compilada.
     {
       command: `pnpm exec vite build --outDir ../../e2e/.reparto --emptyOutDir && pnpm exec vite preview --outDir ../../e2e/.reparto --host 127.0.0.1 --port ${REPARTO_PORT} --strictPort`,
       cwd: "../apps/reparto",

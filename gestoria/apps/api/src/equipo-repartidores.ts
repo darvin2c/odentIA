@@ -25,7 +25,7 @@ import { inStore, StoreError } from "./tiendas.js"
  * Lo que se le paga lo anota la tienda para saber cuánto le debe: gestorIA no le paga, no lo
  * descuenta de nada y no lo suma a ninguna cifra. Su cuenta y su app (gestorIA Reparto) llegan con
  * el tablero 23 del lienzo principal: el de fuera se invita con un link de un solo uso
- * (`reparto.ts`) y, al aceptarlo, queda enlazado a su cuenta en este mismo registro (ADR 0260).
+ * (`reparto.ts`) y, al aceptarlo, queda enlazado a su cuenta en este mismo registro (ADR 0247).
  */
 
 /** Lo que se le paga por entrega, en la unidad menor de la moneda de la tienda. Null: nada. */
@@ -36,15 +36,30 @@ const payCents = z
   .max(100_000_000, "Ese monto es demasiado alto")
   .nullable()
 
+/**
+ * Cuántas entregas lleva como mucho en una franja (Despachos, decisión 21). Null: sin cupo, y
+ * entonces nada avisa que está lleno. Solo avisa: se le puede dar una más.
+ */
+const perSlot = z
+  .number()
+  .int("Escribe cuántas")
+  .min(1, "Al menos 1")
+  .max(99, "Hasta 99 por franja")
+  .nullable()
+
 export const courierAddInput = z.object({
   name: personName,
   phone: e164.nullable(),
   payCents,
   failedTripPaid: z.boolean(),
+  perSlot: perSlot.default(null),
 })
 
 /** Lo que se cambia: del de fuera, todo; del equipo, solo su pago (su nombre es el de su cuenta). */
-export const courierPatchInput = courierAddInput.partial()
+export const courierPatchInput = courierAddInput
+  .omit({ perSlot: true })
+  .partial()
+  .extend({ perSlot: perSlot.optional() })
 
 /** Un repartidor como lo ve quien gestiona el equipo. */
 export interface CourierRow {
@@ -67,6 +82,8 @@ export interface CourierRow {
   phone: string | null
   payCents: number | null
   failedTripPaid: boolean
+  /** Cuántas lleva como mucho en una franja; null: sin cupo. */
+  perSlot: number | null
 }
 
 /**
@@ -96,6 +113,7 @@ export async function storeCouriersIn(
       vehicle: courierProfile.vehicle,
       plate: courierProfile.plate,
       photoKey: courierProfile.photoKey,
+      perSlot: storeCourier.perSlot,
     })
     .from(storeCourier)
     .leftJoin(accountCopy, eq(accountCopy.userId, storeCourier.userId))
@@ -143,6 +161,7 @@ export async function storeCouriersIn(
       vehicle: row.profileName
         ? [row.vehicle, row.plate].filter(Boolean).join(" · ") || null
         : null,
+      perSlot: row.perSlot,
     }))
     .sort((a, b) => Number(a.team) - Number(b.team))
 }
@@ -222,6 +241,7 @@ export async function addCourier(
       phone: input.phone,
       payCents: input.payCents,
       failedTripPaid: input.failedTripPaid,
+      perSlot: input.perSlot,
     }
     const found = await outsiderNamed(tx, storeId, input.name)
     if (found?.isActive) throw nameTaken()
@@ -304,6 +324,7 @@ export async function updateCourier(
       phone: input.phone === undefined ? row.phone : input.phone,
       payCents: input.payCents === undefined ? row.payCents : input.payCents,
       failedTripPaid: input.failedTripPaid ?? row.failedTripPaid,
+      perSlot: input.perSlot === undefined ? row.perSlot : input.perSlot,
     }
     await tx.update(storeCourier).set(next).where(eq(storeCourier.id, row.id))
     await tx.insert(storeEvent).values({
@@ -314,6 +335,7 @@ export async function updateCourier(
       detail: {
         ...(next.name !== row.name ? { antes: row.name, ahora: next.name } : {}),
         ...(next.phone !== row.phone ? { celular: "cambiado" } : {}),
+        ...(next.perSlot !== row.perSlot ? { cupoPorFranja: next.perSlot } : {}),
         ...(await payDetail(tx, storeId, next)),
       },
     })

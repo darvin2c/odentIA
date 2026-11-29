@@ -1,4 +1,4 @@
--- Las reglas de gestorIA Reparto (tablero 23 del lienzo principal; ADR 0260). Como en las
+-- Las reglas de gestorIA Reparto (tablero 23 del lienzo principal; ADR 0247). Como en las
 -- migraciones de reglas anteriores, se concede solo lo que la aplicación usa.
 --
 -- 1. El modo repartidor. En su app, el servidor entra a UNA tienda por vez con `app.store_id` y,

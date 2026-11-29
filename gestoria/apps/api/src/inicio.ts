@@ -15,15 +15,18 @@ import { cashToReceiveIn } from "./caja.js"
 import { similarIn } from "./clientes.js"
 import type { Person } from "./cuenta.js"
 import { dueOn } from "./despachos.js"
-import { startOfDay, storeClockIn } from "./hora.js"
-import { missedSql, preparedKeySql, stepSql } from "./pasos.js"
+import { addDays, startOfDay, storeClockIn } from "./hora.js"
+import { holidaysIn, openDayFrom } from "./libres.js"
+import { backSql, missedSql, preparedKeySql, stepSql } from "./pasos.js"
 import { pad, paidWithoutStockIn, slotOf } from "./pedidos.js"
 import { can, type StoreSeat } from "./permisos.js"
 import { type QuestionLine, questionLinesIn } from "./preguntas.js"
 import { setupIn } from "./primeros-pasos.js"
 import { slotLabel } from "./repartidores.js"
 import { collectedSinceIn, pendingNowIn } from "./sofi/reportes.js"
+import { type TopicToDo, topicsToDoIn } from "./temas.js"
 import { inStore } from "./tiendas.js"
+import { type ReturnToDo, returnToDoIn } from "./vueltas.js"
 
 /**
  * Inicio (lienzo «gestorIA como odentIA», tablero 5; ADR 0227): abro y sé qué me toca. Lo ve todo
@@ -89,7 +92,8 @@ export type ToDoItem =
     }
   /**
    * El efectivo cobrado en la puerta que nadie recibió todavía, de quien lo trae (`courier` null:
-   * cobrado en la tienda): «Ir a Caja», donde se recibe con «Recibí». Solo para quien ve Caja.
+   * cobrado en la tienda), y lo que trae de vuelta (no lo quiso o no pagó): «Ir a Caja», donde se
+   * recibe con «Recibí». Solo para quien ve Caja.
    */
   | {
       kind: "efectivo"
@@ -98,6 +102,8 @@ export type ToDoItem =
       courier: string | null
       cents: number
       payments: number
+      /** Cuántos pedidos trae de vuelta a la tienda. */
+      returns: number
     }
   /** Pagado, pero no alcanza el stock de lo que lleva: «Ver pedido». */
   | { kind: "stock"; when: "hoy"; orderId: string; number: string; customer: string }
@@ -145,6 +151,21 @@ export type ToDoItem =
       deliverOn: string | null
     }
   /**
+   * «Quedó en un feriado» (lienzo de Despachos, decisión 21): sale un día que la tienda marcó como
+   * feriado (se anotó antes de marcarlo). «Pasar a otro día» abre «Pasar a…» con el primer día
+   * siguiente que no es feriado ya puesto (`openDay`). Sofi no ofrece ese día.
+   */
+  | {
+      kind: "feriado"
+      when: "hoy"
+      orderId: string
+      number: string
+      customer: string
+      holiday: string
+      deliverOn: string
+      openDay: string
+    }
+  /**
    * Lo que Sofi no supo de un producto y una clienta espera (tablero 12): «Responder». Varias
    * iguales del mismo producto son una línea («3 clientas»). Lo que Ventas propuso guardar, para
    * quien cambia la ficha: «Revisar y guardar».
@@ -159,6 +180,13 @@ export type ToDoItem =
       variant: string
       people: number
     }
+  /**
+   * Un cambio o una devolución que le toca a quien mira (aprobar, decidir, «Ya llegó», revisar,
+   * devolver el dinero; `returnToDoIn` de `vueltas.ts`): se hace en el cajón del pedido entregado.
+   */
+  | ReturnToDo
+  /** Un reclamo que Sofi pasó como un tema: se ve y se cierra en su cajón (`temas.ts`). */
+  | TopicToDo
 
 /**
  * Lo que viene de otras pantallas.
@@ -263,6 +291,56 @@ async function preparingToDo(
   return items
 }
 
+/**
+ * Lo que todavía no salió y sale un día que la tienda marcó como feriado (hoy, si ya debía salir o
+ * no tiene día). Con `orderId`, solo ese pedido.
+ */
+async function onHolidays(
+  tx: Db,
+  storeId: string,
+  today: string,
+  orderId?: string,
+): Promise<ToDoItem[]> {
+  const rows = (await tx.execute<{
+    id: string
+    number: number
+    customer_name: string
+    day: string
+    name: string
+  }>(sql`
+    select o.id, o.number, o.customer_name, h.day::text as day, h.name
+    from sale_order o
+    join store_holiday h on h.store_id = o.store_id and h.day = (case
+      when o.deliver_on is null or o.deliver_on < ${today}::date then ${today}::date
+      else o.deliver_on end)
+    where o.store_id = ${storeId} and o.test = false and o.packed_at is null
+      and (o.state = 'por_salir'
+        or (o.state in ('por_pagar', 'por_confirmar') and o.deliver_on is not null))
+      -- Lo que vuelve a la tienda espera a una persona en su propia línea, no en la del feriado.
+      and ${backSql("o")} is null
+      ${orderId ? sql`and o.id = ${orderId}` : sql``}
+    order by h.day, o.slot_start nulls last, o.number`)) as {
+    id: string
+    number: number
+    customer_name: string
+    day: string
+    name: string
+  }[]
+  if (rows.length === 0) return []
+  const last = rows.reduce((max, row) => (row.day > max ? row.day : max), today)
+  const holidays = await holidaysIn(tx, storeId, today, addDays(last, 32))
+  return rows.map((o) => ({
+    kind: "feriado",
+    when: "hoy",
+    orderId: o.id,
+    number: pad(o.number),
+    customer: o.customer_name,
+    holiday: o.name,
+    deliverOn: o.day,
+    openDay: openDayFrom(addDays(o.day, 1), holidays),
+  }))
+}
+
 async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Promise<ToDoItem[]> {
   const rows = await tx
     .select({
@@ -310,6 +388,12 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
   }))
 }
 
+/**
+ * Lo que volvió sin entregarse y todavía no sale otra vez: «Pasar a…». Lo que vuelve a la tienda
+ * porque no lo quiso o no pagó, si Sofi ya le preguntó si lo quiere otro día (su aviso salió), espera
+ * su respuesta: no le toca a nadie hasta que ella diga (como el prototipo, «Sigue solo»). Un aviso que
+ * quedó escrito sin enviar (WhatsApp sin conectar) no le preguntó nada: le toca a una persona.
+ */
 async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<ToDoItem[]> {
   const rows = await tx.execute<{
     id: string
@@ -323,10 +407,14 @@ async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<
       e.detail->>'motivo' as reason, e.created_at as missed_at
     from sale_order o
     join lateral (
-      select detail, created_at from order_event
+      select seq, detail, created_at from order_event
       where order_id = o.id and action = 'no_entregado'
       order by seq desc limit 1) e on true
     where o.store_id = ${storeId} and o.test = false and ${missedSql("o")}
+      and not (${backSql("o")} is not null and exists (
+        select 1 from order_event a
+        where a.order_id = o.id and a.action = 'aviso' and a.detail->>'tipo' = 'no_entregado'
+          and a.detail->>'enviado' = 'true' and a.seq > e.seq))
       ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by o.deliver_on nulls first, o.number`)
   return [...rows].map((o) => ({
@@ -417,13 +505,19 @@ export async function toDoIn(
     )
   }
   if (can(seat, "entregas")) {
+    // Lo que quedó en un feriado se pasa a otro día: es su única línea (no se empaca ese día).
+    const holidays = await onHolidays(tx, storeId, today)
+    const moved = new Set(holidays.map((item) => ("orderId" in item ? item.orderId : "")))
+    items.push(...holidays)
     // Lo que volvió sin entregar y ya llegó su nuevo día se empaca otra vez: una sola línea por
     // pedido, la de empacar (o elegir repartidor); «Pasar a…» sigue en su ⋯.
-    const preparing = await preparingToDo(tx, storeId, today)
+    const preparing = (await preparingToDo(tx, storeId, today)).filter(
+      (item) => !("orderId" in item && moved.has(item.orderId)),
+    )
     const again = new Set(preparing.map((item) => ("orderId" in item ? item.orderId : "")))
     items.push(
       ...(await missedOrders(tx, storeId)).filter(
-        (item) => !("orderId" in item && again.has(item.orderId)),
+        (item) => !("orderId" in item && (again.has(item.orderId) || moved.has(item.orderId))),
       ),
     )
     items.push(...preparing)
@@ -437,6 +531,7 @@ export async function toDoIn(
         courier: group.name,
         cents: group.cents,
         payments: group.payments.length,
+        returns: group.returning.length,
       })
   if (can(seat, "ventas.atender")) {
     const similar = only === null ? await similarIn(tx, storeId) : { first: null, count: 0 }
@@ -447,6 +542,9 @@ export async function toDoIn(
     for (const line of await questionLinesIn(tx, storeId, can(seat, "configuracion")))
       items.push({ kind: "pregunta", when: "hoy", ...line })
   }
+  // Los cambios y devoluciones (cada paso con su permiso) y los reclamos que pasó Sofi.
+  items.push(...(await returnToDoIn(tx, storeId, seat)))
+  items.push(...(await topicsToDoIn(tx, storeId, seat)))
   if (can(seat, "configuracion") && only === null) items.push(...(await toRestock(tx, storeId)))
   return items
 }
@@ -464,12 +562,16 @@ export async function orderToDoIn(
   role: StoreSeat,
   today: string,
   stockShort: boolean,
+  /** Si tiene un cambio o una devolución abierta (el detalle ya lo sabe): si no, no se busca. */
+  openCase = true,
 ): Promise<ToDoItem | null> {
   if (can(role, "pagos.confirmar")) {
     const [pay] = await paymentsToConfirm(tx, storeId, orderId)
     if (pay) return pay
   }
   if (can(role, "entregas")) {
+    const [holiday] = await onHolidays(tx, storeId, today, orderId)
+    if (holiday) return holiday
     const [prepare] = await preparingToDo(tx, storeId, today, orderId)
     if (prepare) return prepare
     const [missed] = await missedOrders(tx, storeId, orderId)
@@ -479,7 +581,11 @@ export async function orderToDoIn(
     const short = (await paidWithoutStockIn(tx, storeId)).find((o) => o.orderId === orderId)
     if (short) return { kind: "stock", when: "hoy", ...short }
   }
-  return null
+  // Su cambio o su devolución (en el entregado o en el pedido del cambio), y después su reclamo.
+  const [kase] = openCase ? await returnToDoIn(tx, storeId, role, new Date(), orderId) : []
+  if (kase) return kase
+  const [topic] = await topicsToDoIn(tx, storeId, role, orderId)
+  return topic ?? null
 }
 
 /**

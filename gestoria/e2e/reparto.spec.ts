@@ -5,7 +5,7 @@ import { ACCOUNT, API_PORT, REPARTO, STORE_ID, surface, WEB, type Who } from "./
 
 /**
  * gestorIA Reparto en un navegador de celular (tablero 23 del lienzo principal; lienzo de Pedidos,
- * tablero 08; ADR 0260), contra su servidor y su base de verdad:
+ * tablero 08; ADR 0247), contra su servidor y su base de verdad:
  * - Rosa suma a Kevin en Equipo y repartidores y el cajón le arma el link de un solo uso.
  * - Kevin abre el link en su celular (390 px, táctil), «Aceptar», su perfil la primera vez.
  * - «Hoy»: su pedido empacado, «Salí con el pedido» en su pantalla completa.

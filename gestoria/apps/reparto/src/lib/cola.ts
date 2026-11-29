@@ -5,7 +5,7 @@ import { ApiError, SignedOut } from "@gestoria/entrada/api"
  * (salí, entregado, la captura del Yape, la agencia) y sus fotos se guardan primero en el celular y
  * se envían al servidor; sin señal, se envían al volver. Cada acción lleva su clave (un UUID) desde
  * que se marca, y el servidor la anota con la operación: si la respuesta se pierde y se envía otra
- * vez, no se hace dos veces (ADR 0260). Un rechazo del servidor (la regla dice que no) no se
+ * vez, no se hace dos veces (ADR 0247). Un rechazo del servidor (la regla dice que no) no se
  * reintenta: se dice.
  *
  * Mientras no se envía, se puede deshacer: por eso espera unos segundos antes del primer envío.

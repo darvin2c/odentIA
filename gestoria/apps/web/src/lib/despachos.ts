@@ -1,13 +1,21 @@
+import { weekDates } from "@odentia/ui-patterns"
+import type { CashBox } from "./caja"
 import { whatsappLink } from "./clientes"
+import type { OrderToDo } from "./inicio"
+import { longDay } from "./inicio"
 import type { OrderStep } from "./pasos"
-import type { Balance, OrderState } from "./pedidos"
-import { dayName } from "./pedidos"
+import type { Balance, FacetOption, OrderState, PayChange, StepNext } from "./pedidos"
+import { chargeLabel, dayName } from "./pedidos"
+import { followText } from "./tetoca"
 import type { DeliveryType, PaymentCollection } from "./tienda"
 
+export { addDays } from "@odentia/ui-patterns"
+
 /**
- * Lo que la pantalla sabe de Despachos (entrega 3 del lienzo «gestorIA como odentIA», tablero 6):
- * las entregas de un día, como las dice el servidor, y cómo se agrupan y se nombran. Qué se puede
- * hacer con cada una lo deciden las operaciones del pedido en el servidor.
+ * Lo que la pantalla sabe de Despachos (lienzo de Despachos): las entregas de un día o de su
+ * semana, como las dice el servidor (`apps/api/src/despachos.ts`), y cómo se agrupan y se nombran.
+ * El paso, el cobro, lo que toca, lo que sigue solo, los lugares de cada franja, quién no viene y
+ * qué se puede mover vienen hechos: la pantalla no los calcula.
  */
 
 /** Una franja: de `start` a `end`, en minutos desde las 00:00 de la tienda, con su nombre. */
@@ -25,156 +33,316 @@ export interface Courier {
   team: boolean
 }
 
+/** Una entrega en el tablero: un pedido en el día en que sale. */
 export interface Delivery {
   id: string
+  /** El día del tablero (en la semana, una entrega que no se entregó sale en dos días). */
+  day: string
   number: string
   state: OrderState
   /** El paso que se ve, del servidor: el mismo de Pedidos. */
   step: OrderStep
   customerName: string
-  customerPhone: string | null
-  address: string
-  deliveryName: string
   deliveryType: DeliveryType
   deliveryZone: string | null
   deliverOn: string | null
-  late: boolean
   slot: Slot | null
   courierId: string | null
   courierName: string | null
   agency: string | null
   tracking: string | null
   totalCents: number
-  paymentName: string
   paymentCollection: PaymentCollection
   balance: Balance
+  charge: "al_recibir" | "pagado" | "falta" | null
+  /** Lo que cobra en la puerta quien la lleva (0 si no se paga al recibir). */
+  doorCents: number
+  /** «Lleva vuelto de S/ 71»: con cuánto paga en efectivo y el vuelto; null si no lo dijo. */
+  change: PayChange | null
+  /** Lo que no quiso o no pagó: el viaje que va a su saldo (0 si no se cobra). */
+  tripCents: number
+  /** Un recojo: qué se recoge y por qué; si es un cambio, lleva uno y recoge otro. */
+  pickup: { kind: "cambio" | "devolucion"; back: string; reason: string | null } | null
+  item: { productName: string; variantName: string; quantity: number; more: number } | null
+  photoId: string | null
+  /** Todavía no salió: se puede pasar a otro día (y arrastrar). */
+  movable: boolean
   missed: { reason: string; at: string | null; resolved: boolean } | null
+  /** Lo que le toca a quien mira: su botón. */
+  toDo: OrderToDo | null
+  /** Lo primero de «Lo que falta»: quién lo mueve y cuándo. */
+  next: StepNext | null
 }
 
 export interface DispatchDay {
   day: string
-  pending: number
-  delivered: number
+  count: number
   missed: number
+  holiday: string | null
+}
+
+export interface BoardCourier {
+  id: string
+  name: string
+  /** Los días que se miran en que no viene. */
+  absent: string[]
+  /** Lo que cobra en la puerta ese día. */
+  doorCents: number
 }
 
 export interface DispatchBoard {
   today: string
-  day: string
+  /** Tres semanas de la tira de días (la de al lado se ve al deslizar). */
   days: DispatchDay[]
   slots: Slot[]
-  couriers: Courier[]
+  /** Los lugares de cada franja de cada día que se mira («día/inicio-fin»). */
+  places: Record<string, { free: number | null; full: boolean }>
+  couriers: BoardCourier[]
   deliveries: Delivery[]
+  steps: Partial<Record<OrderStep, number>>
+  facets: { rep: FacetOption[]; cobro: FacetOption[]; zona: FacetOption[] }
+  route: {
+    courierId: string
+    name: string
+    stops: number
+    doorCents: number
+    /** Con cuánto sencillo sale: la suma de los vueltos que lleva. */
+    changeCents: number
+  } | null
+  /** El cierre de cada repartidor, el de Caja (null para quien no ve Caja o mirando la semana). */
+  toReceive: CashBox["toReceive"] | null
 }
 
 export const DISPATCH_KEY = (storeId: string) => ["despachos", storeId]
 
-/** «Todos», un repartidor o «Sin repartidor». */
-export type CourierFilter = "todos" | "sin" | string
+/** Los filtros de Despachos en la dirección: los de Pedidos y la etapa. */
+export const FILTER_KEYS = ["rep", "cobro", "zona", "etapa", "q"] as const
+const DISPATCH_KEYS = ["dia", "ver", "orden", ...FILTER_KEYS] as const
 
-export function byCourier(deliveries: Delivery[], filter: CourierFilter): Delivery[] {
-  if (filter === "todos") return deliveries
-  if (filter === "sin") return deliveries.filter((d) => d.courierId === null)
-  return deliveries.filter((d) => d.courierId === filter)
+/** Lo que Despachos lee de la dirección (`validateSearch` de la ruta). */
+export function dispatchSearch(search: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const key of DISPATCH_KEYS) {
+    const value = search[key]
+    if ((typeof value === "string" && value) || typeof value === "number") out[key] = String(value)
+  }
+  if (out.dia && !/^\d{4}-\d{2}-\d{2}$/.test(out.dia)) delete out.dia
+  if (out.ver && out.ver !== "dia" && out.ver !== "semana") delete out.ver
+  if (out.orden && out.orden !== "franja" && out.orden !== "repartidor") delete out.orden
+  return out
 }
 
-/** Los repartidores con entregas ese día, con cuántas lleva cada uno (y cuántas no tienen). */
-export function courierCounts(deliveries: Delivery[]) {
-  const counts = new Map<string, { id: string; name: string; count: number }>()
-  let without = 0
-  for (const d of deliveries) {
-    if (!d.courierId) {
-      without += 1
-      continue
-    }
-    const one = counts.get(d.courierId) ?? { id: d.courierId, name: d.courierName ?? "", count: 0 }
-    one.count += 1
-    counts.set(d.courierId, one)
-  }
-  return {
-    couriers: [...counts.values()].sort((a, b) => a.name.localeCompare(b.name, "es")),
-    without,
-  }
+/** Los siete días de la semana de un día, de lunes a domingo, y su lunes. */
+export const weekOf = (day: string) => weekDates(day)
+export const mondayOf = (day: string) => weekDates(day)[0] ?? day
+
+/** La clave de una franja: «840-1080»; sin franja, null. La de la dirección y la de soltar. */
+export const slotKeyOf = (slot: Pick<Slot, "start" | "end"> | null) =>
+  slot ? `${slot.start}-${slot.end}` : null
+
+/** Las franjas del tablero: las de la tienda y las que ya quitó pero todavía tienen algo. */
+export function boardSlots(deliveries: Delivery[], slots: Slot[]): Slot[] {
+  const known = new Map(slots.map((slot) => [slotKeyOf(slot), slot]))
+  for (const d of deliveries)
+    if (d.slot && !known.has(slotKeyOf(d.slot))) known.set(slotKeyOf(d.slot), d.slot)
+  return [...known.values()].sort((a, b) => a.start - b.start || a.end - b.end)
 }
 
-export interface DispatchSection {
+/** Los lugares de una franja de un día, si se saben. */
+export function placeOf(board: Pick<DispatchBoard, "places">, day: string, slot: Slot | null) {
+  return slot ? (board.places[`${day}/${slotKeyOf(slot)}`] ?? null) : null
+}
+
+/** Lo que pide una persona: tiene su botón. */
+export const needsSomeone = (d: Pick<Delivery, "toDo">) => d.toDo !== null
+
+/** «Zapatilla urbana · negra · 38», y «· +1» si lleva más (como la tarjeta del prototipo). */
+export function itemLine(d: Pick<Delivery, "item">): string {
+  const item = d.item
+  if (!item) return ""
+  const variant = item.variantName === "Única" ? "" : ` · ${item.variantName}`
+  const many = item.quantity > 1 ? ` × ${item.quantity}` : ""
+  return `${item.productName}${variant}${many}${item.more > 0 ? ` · +${item.more}` : ""}`
+}
+
+/**
+ * El cobro de una tarjeta de Despachos, aparte de la etapa (decisiones 3, 4 y 17): el de Pedidos
+ * (`chargeLabel`), salvo lo que vuelve a la tienda («Viaje S/ 10 a su saldo») y un recojo sin nada
+ * que cobrar («Sin cobro»).
+ */
+export function boardCharge(
+  d: Pick<Delivery, "step" | "balance" | "paymentCollection" | "tripCents" | "pickup">,
+  money: (cents: number) => string,
+): { text: string; tone: "ok" | "due" | "danger" } | null {
+  if (d.step === "vuelve" || d.step === "en_tienda")
+    return d.tripCents > 0
+      ? { text: `Viaje ${money(d.tripCents)} a su saldo`, tone: "danger" }
+      : null
+  if (d.pickup && d.balance.dueCents === 0 && d.balance.pendingCents === 0)
+    return { text: "Sin cobro", tone: "ok" }
+  return chargeLabel(d, money)
+}
+
+/**
+ * «Devolución · Zapatilla de lona negra 39» o «Lleva una y recoge otra: …»; ya hecho el viaje, «Cambio
+ * · recogió …».
+ */
+export function pickupLine(d: Pick<Delivery, "pickup" | "step">): string {
+  if (!d.pickup) return ""
+  if (d.pickup.kind === "devolucion") return `Devolución · ${d.pickup.back}`
+  return d.step === "entregado" || d.step === "recogido"
+    ? `Cambio · recogió ${d.pickup.back}`
+    : `Lleva una y recoge otra: ${d.pickup.back}`
+}
+
+/** «14–18 h · Kevin · Lima Sur», «Olva Courier · N.º 8841207», «Lo recoge en la tienda». */
+export function whereText(
+  d: Pick<
+    Delivery,
+    "deliveryType" | "agency" | "tracking" | "slot" | "courierName" | "deliveryZone"
+  >,
+): string {
+  if (d.deliveryType === "ParcelService")
+    return [d.agency ?? "Por agencia", d.tracking ? `N.º ${d.tracking}` : null]
+      .filter(Boolean)
+      .join(" · ")
+  if (d.deliveryType === "OnSitePickup")
+    return [d.slot?.label, "Lo recoge en la tienda"].filter(Boolean).join(" · ")
+  return [d.slot?.label, d.courierName ?? "sin repartidor", d.deliveryZone]
+    .filter(Boolean)
+    .join(" · ")
+}
+
+/** Lo que sigue solo, en una línea, como lo dice el pedido (`followText`). */
+export function followLine(
+  d: Pick<Delivery, "step" | "next" | "courierName" | "agency" | "slot">,
+): string {
+  const follow = followText({
+    step: d.step,
+    missing: d.next ? [d.next] : [],
+    cancelReason: null,
+    courierName: d.courierName,
+    agency: d.agency,
+    slot: d.slot,
+  })
+  return d.step === "entregado" ? follow.text : `${follow.label}: ${follow.text}`
+}
+
+/** Una sección del día: una franja, «No se entregó» o «Por agencia o sin franja». */
+export interface DaySection {
   key: string
   title: string
-  /** «No se entregó» sale primero y con su tono. */
+  slot: Slot | null
+  /** «No se entregó»: sale primero y en rojo. */
   missed: boolean
   deliveries: Delivery[]
 }
 
 /**
- * Las secciones del día (tablero 6): primero «No se entregó», después cada franja en su orden y al
- * final «Sin franja». Una franja que la tienda ya quitó sigue saliendo con lo que la tiene. Las
- * secciones vacías no se muestran.
+ * El día por franja (tablero 05): primero «No se entregó», después cada franja de la tienda (también
+ * vacía, para soltar ahí), las que la tienda ya quitó y tienen algo, y «Por agencia o sin franja».
  */
-export function sections(deliveries: Delivery[]): DispatchSection[] {
-  const missed = deliveries.filter((d) => d.missed)
-  const rest = deliveries.filter((d) => !d.missed)
-  const bySlot = new Map<string, { slot: Slot; deliveries: Delivery[] }>()
-  const withoutSlot: Delivery[] = []
-  for (const d of rest) {
-    if (!d.slot) {
-      withoutSlot.push(d)
-      continue
-    }
-    const key = `${d.slot.start}-${d.slot.end}`
-    const group = bySlot.get(key) ?? { slot: d.slot, deliveries: [] }
-    group.deliveries.push(d)
-    bySlot.set(key, group)
-  }
-  const ordered = [...bySlot.entries()].sort(
-    ([, a], [, b]) => a.slot.start - b.slot.start || a.slot.end - b.slot.end,
-  )
+export function slotSections(deliveries: Delivery[], slots: Slot[]): DaySection[] {
+  const missed = deliveries.filter((d) => d.missed && !d.missed.resolved)
+  const rest = deliveries.filter((d) => !(d.missed && !d.missed.resolved))
+  const loose = rest.filter((d) => !d.slot)
   return [
     ...(missed.length
-      ? [{ key: "no-se-entrego", title: "No se entregó", missed: true, deliveries: missed }]
+      ? [
+          {
+            key: "no-se-entrego",
+            title: "No se entregó",
+            slot: null,
+            missed: true,
+            deliveries: missed,
+          },
+        ]
       : []),
-    ...ordered.map(([key, group]) => ({
-      key,
-      title: group.slot.label,
+    ...boardSlots(rest, slots).map((slot) => ({
+      key: slotKeyOf(slot) ?? "",
+      title: slot.label,
+      slot,
       missed: false,
-      deliveries: group.deliveries,
+      deliveries: rest.filter((d) => slotKeyOf(d.slot) === slotKeyOf(slot)),
     })),
-    ...(withoutSlot.length
-      ? [{ key: "sin-franja", title: "Sin franja", missed: false, deliveries: withoutSlot }]
+    ...(loose.length
+      ? [
+          {
+            key: "sin-franja",
+            title: "Por agencia o sin franja",
+            slot: null,
+            missed: false,
+            deliveries: loose,
+          },
+        ]
       : []),
   ]
 }
 
-/** La forma de entrega en la fila: «Callao · Envío», «Recojo en tienda», «Agencia Shalom». */
-export function wayText(
-  d: Pick<Delivery, "deliveryType" | "deliveryZone" | "agency" | "deliveryName">,
-) {
-  if (d.deliveryType === "OnSitePickup") return "Recojo en tienda"
-  if (d.deliveryType === "ParcelService") return d.agency ? `Agencia ${d.agency}` : "Agencia"
-  return d.deliveryZone ? `${d.deliveryZone} · Envío` : "Envío"
+/** Un grupo del día por repartidor: él, «Por agencia» o «Sin repartidor». */
+export interface CourierGroup {
+  key: string
+  title: string
+  courier: BoardCourier | null
+  deliveries: Delivery[]
 }
 
-/** Lo que dice la fila del cobro: «Pagado», «Cobrar S/ 204», «Pago por confirmar». */
-export type ChargeTone = "paid" | "charge" | "pending"
-
-export function chargeOf(balance: Balance): { tone: ChargeTone; cents: number } {
-  if (balance.dueCents > 0) return { tone: "charge", cents: balance.dueCents }
-  if (balance.pendingCents > 0) return { tone: "pending", cents: balance.pendingCents }
-  return { tone: "paid", cents: 0 }
+/**
+ * El día por repartidor (tablero 07): cada repartidor con lo suyo, en el orden de su ruta (el del
+ * servidor), y los que salen ese día aunque no lleven nada todavía (para soltarle algo; hoy, también
+ * quien no vino); después «Por agencia» y «Sin repartidor».
+ */
+export function courierGroups(
+  deliveries: Delivery[],
+  couriers: BoardCourier[],
+  day: string,
+  today: string,
+): CourierGroup[] {
+  const withSome = new Set(deliveries.map((d) => d.courierId))
+  return [
+    ...couriers
+      // Hoy, también quien no vino: su ⋯ deja ver o deshacer «No viene hoy».
+      .filter(
+        (c) => withSome.has(c.id) || day === today || (day > today && !c.absent.includes(day)),
+      )
+      .map((c) => ({
+        key: c.id,
+        title: c.name,
+        courier: c,
+        deliveries: deliveries.filter((d) => d.courierId === c.id),
+      })),
+    {
+      key: "agencia",
+      title: "Por agencia",
+      courier: null,
+      deliveries: deliveries.filter((d) => d.deliveryType === "ParcelService" && !d.courierId),
+    },
+    {
+      key: "sin",
+      title: "Sin repartidor",
+      courier: null,
+      deliveries: deliveries.filter((d) => d.deliveryType !== "ParcelService" && !d.courierId),
+    },
+  ].filter((g) => g.courier !== null || g.deliveries.length > 0)
 }
 
-/** Lo que dice la franja de días de arriba de cada uno. */
-export function dayCountText(day: DispatchDay, today: string): string {
-  const parts: string[] = []
-  if (day.day < today) {
-    if (day.delivered > 0)
-      parts.push(day.delivered === 1 ? "1 entregado" : `${day.delivered} entregados`)
-  } else {
-    if (day.pending > 0) parts.push(`${day.pending} por salir`)
-    if (day.delivered > 0) parts.push(`${day.delivered} entregados`)
-  }
-  if (day.missed > 0)
-    parts.push(day.missed === 1 ? "1 no se entregó" : `${day.missed} no se entregaron`)
-  return parts.join(" · ") || "Nada"
+/** «Jueves 27 de noviembre · hoy». */
+export function dayTitle(day: string, today: string): string {
+  const near = dayName(day, today)
+  return `${longDay(day)}${near === "hoy" || near === "mañana" || near === "ayer" ? ` · ${near}` : ""}`
+}
+
+/** «24 – 30 nov» o «29 nov – 5 dic». */
+export function weekRange(monday: string): string {
+  const end = weekDates(monday)[6] ?? monday
+  const month = (day: string) =>
+    new Intl.DateTimeFormat("es-PE", { month: "short", timeZone: "UTC" })
+      .format(new Date(`${day}T12:00:00Z`))
+      .replace(".", "")
+  const n = (day: string) => Number(day.slice(8))
+  return month(monday) === month(end)
+    ? `${n(monday)} – ${n(end)} ${month(end)}`
+    : `${n(monday)} ${month(monday)} – ${n(end)} ${month(end)}`
 }
 
 /** «9 y 13 h» de «9–13 h»: como se escribe en un mensaje. */
@@ -187,19 +355,18 @@ function slotWords(label: string): string {
  * paga al recibir. Se ve y se puede cambiar antes de abrir el WhatsApp.
  */
 export function noticeText(
-  d: Pick<
-    Delivery,
-    | "customerName"
-    | "number"
-    | "deliverOn"
-    | "slot"
-    | "courierName"
-    | "deliveryType"
-    | "agency"
-    | "tracking"
-    | "balance"
-    | "state"
-  >,
+  d: {
+    customerName: string
+    number: string
+    deliverOn: string | null
+    slot: Slot | null
+    courierName: string | null
+    deliveryType: DeliveryType
+    agency: string | null
+    tracking: string | null
+    balance: Balance
+    state: OrderState
+  },
   today: string,
   money: (cents: number) => string,
 ): string {

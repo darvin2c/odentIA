@@ -1,7 +1,7 @@
 /**
  * Lo que la API le da a gestorIA Reparto (`apps/reparto`), sin nada del servidor: la app lo importa
  * tal cual (como la web importa `precio-aviso.ts`). La app no calcula cobros, pasos ni reglas: los
- * recibe hechos de aquí (ADR 0260).
+ * recibe hechos de aquí (ADR 0247).
  */
 
 /** El paso que ve todo gestorIA (`pasos.ts`): el mismo nombre en Pedidos, Despachos y la app. */

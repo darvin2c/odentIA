@@ -1,4 +1,4 @@
-// gestorIA Reparto instalada (tablero 23; ADR 0260), como la app de la tienda (ADR 0229). A
+// gestorIA Reparto instalada (tablero 23; ADR 0247), como la app de la tienda (ADR 0229). A
 // propósito no tiene `fetch`: no guarda páginas ni datos en el celular (direcciones, teléfonos,
 // montos). Lo marcado sin señal lo guarda la app misma (su cola, `src/lib/cola.ts`), no este
 // archivo. Solo muestra los avisos y, al tocarlos, abre la pantalla que los resuelve.

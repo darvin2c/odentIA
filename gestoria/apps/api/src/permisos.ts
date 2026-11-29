@@ -26,10 +26,10 @@ import type { StoreRole } from "@gestoria/db"
  * campaña, dar el sí a lo que espera, quitar a una clienta de un encargo y pasar el presupuesto de
  * Meta del mes: Dueño y Administrador. Verlas es «reportes.ver».
  * «reparto» es lo que hace el repartidor desde gestorIA Reparto (tablero 23 del lienzo principal;
- * ADR 0260): ver solo los pedidos que le asignaron, salir, cobrar en la puerta, entregar y dejar en
+ * ADR 0247): ver solo los pedidos que le asignaron, salir, cobrar en la puerta, entregar y dejar en
  * la agencia. No es un rol del equipo: es el lugar «Reparto», de quien es repartidor de la tienda
  * con su cuenta (`store_courier.user_id`), del equipo o de fuera; la base le deja ver solo lo suyo
- * (`0088_reglas_gestoria_reparto.sql`). Nadie del equipo lo tiene por su rol.
+ * (`0100_reglas_gestoria_reparto.sql`). Nadie del equipo lo tiene por su rol.
  * Soporte no es del equipo: no.
  */
 export const STORE_PERMISSIONS = [

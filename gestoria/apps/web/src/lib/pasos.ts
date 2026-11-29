@@ -13,6 +13,12 @@ export type OrderStep =
   | "entregado"
   | "anulado"
   | "no_entregado"
+  /** Del cambio o la devolución con la política: el viaje que recoge y lo que ya volvió. */
+  | "por_recoger"
+  | "recogido"
+  /** No lo quiso recibir o no pagó en la puerta: vuelve con quien lo llevaba y, en Caja, ya está. */
+  | "vuelve"
+  | "en_tienda"
 
 /** Un paso del camino (sin las salidas): lo que dibujan los pasos a lo ancho. */
 export type PathStep = Exclude<OrderStep, "anulado" | "no_entregado">
@@ -33,7 +39,7 @@ export const STEP: Record<
   {
     label: string
     short: string
-    tone: "warning" | "soft" | "success" | "secondary" | "outline"
+    tone: "warning" | "soft" | "success" | "secondary" | "outline" | "destructive"
   }
 > = {
   por_pagar: { label: "Por pagar", short: "Por pagar", tone: "secondary" },
@@ -45,4 +51,8 @@ export const STEP: Record<
   entregado: { label: "Entregado", short: "Entregado", tone: "success" },
   anulado: { label: "Anulado", short: "Anulado", tone: "outline" },
   no_entregado: { label: "No se entregó", short: "No se entregó", tone: "warning" },
+  por_recoger: { label: "Por recoger", short: "Por recoger", tone: "soft" },
+  recogido: { label: "Recogido", short: "Recogido", tone: "success" },
+  vuelve: { label: "Vuelve a la tienda", short: "Vuelve", tone: "destructive" },
+  en_tienda: { label: "De vuelta en la tienda", short: "En la tienda", tone: "secondary" },
 }

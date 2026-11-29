@@ -29,8 +29,8 @@ import {
   firstName,
   greeting,
   HOME_KEY,
+  isCard,
   longDay,
-  type OrderToDo,
   type SetupStepState,
   type StoreHome,
   sameText,
@@ -41,7 +41,7 @@ import {
 import { storeToday } from "./lib/pedidos"
 import { money } from "./lib/tienda"
 import { useOrderDrawer } from "./pedido/cajon"
-import { pagoOf, ToDoCards } from "./pedidos"
+import { ToDoCards } from "./pedidos"
 import { StoreHeader, useMe, useStoreContext } from "./tiendas"
 
 /**
@@ -171,11 +171,14 @@ const TAGS: Record<ToDoItem["kind"], string> = {
   empacar: "Empacar",
   envio: "Agencia",
   repartidor: "Repartidor",
+  feriado: "Feriado",
   efectivo: "Efectivo",
   misma: "Clienta",
   stock: "Stock",
   pregunta: "Sofi no supo",
   reponer: "Reponer",
+  vuelta: "Cambio",
+  tema: "Reclamo",
 }
 
 function ToDo({
@@ -190,9 +193,10 @@ function ToDo({
 }) {
   const id = useId()
   const drawer = useOrderDrawer()
-  // Lo de un pedido va en tarjetas de dos filas que abren su cajón; lo demás, en su línea.
-  const orders = items.filter((item): item is OrderToDo => "orderId" in item)
-  const groups = byWhen(items.filter((item) => !("orderId" in item)))
+  // Lo de un pedido y los reclamos van en tarjetas de dos filas que abren su cajón; lo demás, en su
+  // línea.
+  const orders = items.filter(isCard)
+  const groups = byWhen(items.filter((item) => !isCard(item)))
   if (argos.length > 0 && !groups.some((group) => group.when === "hoy")) {
     const at = groups.findIndex((group) => group.when === "sin_apuro")
     groups.splice(at === -1 ? groups.length : at, 0, { when: "hoy", items: [] })
@@ -214,7 +218,7 @@ function ToDo({
           items={orders}
           today={today}
           className="md:grid-cols-2 xl:grid-cols-3"
-          onOpen={(item, action) => drawer.open(item.orderId, action, pagoOf(item))}
+          onOpen={(item, action) => drawer.openItem(item, action)}
         />
       ) : null}
       {groups.map((group) => (
@@ -255,6 +259,8 @@ function lineKey(item: ToDoItem): string {
       return `misma-${item.a.id}-${item.b.id}`
     case "reponer":
       return `reponer-${item.productId}-${item.variant}`
+    case "tema":
+      return `tema-${item.topicId}`
     case "pregunta":
       return `pregunta-${item.ids[0]}`
     default:
@@ -280,9 +286,13 @@ function ToDoLine({
     case "efectivo":
       text = (
         <>
-          <strong className="font-semibold">{fromWhom(item.courier)}</strong>: {m(item.cents)} en
-          efectivo por recibir ·{" "}
-          {plural(item.payments, "cobro en la puerta", "cobros en la puerta")}
+          <strong className="font-semibold">{fromWhom(item.courier)}</strong>:{" "}
+          {item.payments > 0
+            ? `${m(item.cents)} en efectivo por recibir · ${plural(item.payments, "cobro en la puerta", "cobros en la puerta")}`
+            : ""}
+          {item.returns > 0
+            ? `${item.payments > 0 ? " · " : ""}trae de vuelta ${plural(item.returns, "pedido", "pedidos")}`
+            : ""}
         </>
       )
       action = (

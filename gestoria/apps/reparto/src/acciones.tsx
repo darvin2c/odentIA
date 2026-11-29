@@ -1,12 +1,13 @@
 import { Field, FieldDescription, FieldLabel, Input } from "@odentia/ui"
-import { Banknote, Check, CreditCard, QrCode, Smartphone } from "lucide-react"
+import { RadioChips } from "@odentia/ui-patterns"
+import { Check, QrCode } from "lucide-react"
 import QRCode from "qrcode"
 import { type ReactNode, useEffect, useState } from "react"
 import { parseMoney } from "../../api/src/dinero"
 import { useQueue } from "./cola"
 import type { CourierDay, CourierOrder, DoorMethod } from "./lib/api"
 import { chargeText, currencySymbol, firstName, isPaid, money, shortName } from "./lib/hoy"
-import { Choice, Confirm, PhotoTaker, ProductImage, Products, Screen } from "./pantalla"
+import { Confirm, PhotoTaker, ProductImage, Products, Screen } from "./pantalla"
 
 /**
  * Las acciones del repartidor, cada una en su pantalla completa (lienzo de Pedidos, tablero 08):
@@ -118,17 +119,13 @@ type Way = "link" | "efectivo" | "pos" | "yape"
 
 /** Las formas de cobrar en la puerta, en su orden (decisión 33): primero el link. */
 function waysOf(order: CourierOrder, methods: DoorMethod[]) {
-  const ways: { way: Way; title: string; detail: string; icon: ReactNode; method?: DoorMethod }[] =
+  const ways: { way: Way; title: string; detail: string; method?: DoorMethod }[] =
     []
-  const icon = (I: typeof QrCode) => (
-    <I className="size-6 shrink-0 text-muted-foreground" aria-hidden />
-  )
   if (order.link)
     ways.push({
       way: "link",
       title: "Con su link: Yape o tarjeta",
       detail: "Escanea el código. Se confirma solo.",
-      icon: icon(QrCode),
     })
   const cash = methods.find((m) => m.kind === "efectivo")
   if (cash)
@@ -136,7 +133,6 @@ function waysOf(order: CourierOrder, methods: DoorMethod[]) {
       way: "efectivo",
       title: "Efectivo",
       detail: "Lo confirmas tú al recibirlo.",
-      icon: icon(Banknote),
       method: cash,
     })
   const pos = methods.find((m) => m.kind === "pos")
@@ -145,7 +141,6 @@ function waysOf(order: CourierOrder, methods: DoorMethod[]) {
       way: "pos",
       title: "Tarjeta, con el POS",
       detail: "Tomas la foto del voucher aprobado.",
-      icon: icon(CreditCard),
       method: pos,
     })
   const transfer = methods.find((m) => m.kind === "yape" || m.kind === "plin")
@@ -154,7 +149,6 @@ function waysOf(order: CourierOrder, methods: DoorMethod[]) {
       way: "yape",
       title: "Yape o Plin a la tienda",
       detail: "Tomas la foto de su captura. La confirma la tienda.",
-      icon: icon(Smartphone),
       method: transfer,
     })
   return ways
@@ -348,23 +342,22 @@ export function DeliverScreen({
               entregar.
             </p>
           ) : (
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-sm font-bold">¿Cómo pagó?</legend>
-              {ways.map((w) => (
-                <Choice
-                  key={w.way}
-                  name={`como-${order.id}`}
-                  active={way === w.way}
-                  onChoose={() => {
-                    setWay(w.way)
-                    setPhoto(null)
-                  }}
-                  icon={w.icon}
-                  title={w.title}
-                  detail={w.detail}
-                />
-              ))}
-            </fieldset>
+            <div className="flex flex-col gap-2">
+              <span id={`como-${order.id}`} className="text-sm font-bold">
+                ¿Cómo pagó?
+              </span>
+              <RadioChips
+                aria-labelledby={`como-${order.id}`}
+                className="flex-col"
+                value={way}
+                options={ways.map((w) => ({ value: w.way, label: w.title }))}
+                onChange={(next) => {
+                  setWay(next)
+                  setPhoto(null)
+                }}
+              />
+              {chosen ? <p className="text-sm text-muted-foreground">{chosen.detail}</p> : null}
+            </div>
           )}
           {way === "efectivo" ? (
             <Field className="rounded-xl border p-3 text-[15px]">

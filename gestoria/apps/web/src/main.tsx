@@ -46,14 +46,16 @@ import { argosTabOf } from "./lib/argos"
 import { startInstalledApp } from "./lib/avisos"
 import { customerSearch } from "./lib/clientes"
 import { authFetch, hasSession, safeNext } from "./lib/cuenta"
+import { dispatchSearch } from "./lib/despachos"
 import { BrandPage } from "./marca"
 import { MercadoPagoReturnPage } from "./mercadopago-vuelta"
 import { orderDrawerSearch } from "./pedido/cajon"
 import { OrderPage } from "./pedido/pagina"
 import { OrdersPage, ordersSearch } from "./pedidos"
 import { PlanPage } from "./plan"
+import { ReturnPolicyPage } from "./politica"
 import { ReportsPage } from "./reportes"
-import { SofiPage } from "./sofi"
+import { SofiPage, sofiSearch } from "./sofi"
 import { InvitationPage, NewStorePage, StoreLayout, StoresPage } from "./tiendas"
 
 // El tema que eligió la persona en «Apariencia» (el mismo de las clínicas), o el de su equipo.
@@ -186,7 +188,13 @@ const storeChildren = [
     pendingComponent: OrderPageSkeleton,
   }),
   // Despachos y Caja (entrega 3): qué sale, cuándo y quién lo lleva, y el efectivo del día.
-  createRoute({ getParentRoute: () => storeRoute, path: "/despachos", component: DispatchPage }),
+  // Despachos: el día (o su semana) y sus filtros en la dirección («?dia=…&rep=…&etapa=…»).
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/despachos",
+    validateSearch: dispatchSearch,
+    component: DispatchPage,
+  }),
   createRoute({ getParentRoute: () => storeRoute, path: "/caja", component: CashPage }),
   customersRoute.addChildren([
     createRoute({ getParentRoute: () => customersRoute, path: "/", component: CustomersIndex }),
@@ -245,12 +253,19 @@ const storeChildren = [
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/configuracion/sofi",
+    // «?parte=aprendio» abre «Lo que aprendió» (desde Reportes).
+    validateSearch: sofiSearch,
     component: inConfig(SofiPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/configuracion/medios-de-pago",
     component: inConfig(PaymentMethodsPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/configuracion/cambios-y-devoluciones",
+    component: inConfig(ReturnPolicyPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

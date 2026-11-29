@@ -1,5 +1,6 @@
-import type { OrderToDo } from "./inicio"
+import { type CardToDo, firstName } from "./inicio"
 import { dayName, type OrderDetail } from "./pedidos"
+import type { ReturnCase } from "./vueltas"
 
 /**
  * Lo que toca hacer con un pedido, dicho una sola vez para Inicio, «Te toca · N» de Pedidos, la
@@ -25,6 +26,21 @@ export type OrderAction =
   | "deshacer"
   | "captura"
   | "link"
+  /** Pedir un cambio o una devolución de un pedido entregado (el ⋯). */
+  | "pedir_vuelta"
+  /** Lo que toca en un cambio o una devolución (`?caso=`): el mismo nombre que su paso. */
+  | "aprobar"
+  | "decidir"
+  | "recibir"
+  | "revisar"
+  | "devolver"
+  /** «Anotar la devolución»: el dinero que sobra de un pedido sin caso (un pago doble). */
+  | "devolucion"
+  /** Un reclamo (`?tema=`): su historia y «Cerrar el tema». */
+  | "tema"
+  /** El pago contra entrega: con cuánto paga (el vuelto) y perdonar el cargo del viaje. */
+  | "paga_con"
+  | "perdonar"
 
 export const ORDER_ACTIONS: readonly OrderAction[] = [
   "confirmar",
@@ -41,6 +57,16 @@ export const ORDER_ACTIONS: readonly OrderAction[] = [
   "deshacer",
   "captura",
   "link",
+  "pedir_vuelta",
+  "aprobar",
+  "decidir",
+  "recibir",
+  "revisar",
+  "devolver",
+  "devolucion",
+  "tema",
+  "paga_con",
+  "perdonar",
 ]
 
 export interface Task {
@@ -57,9 +83,10 @@ const first = (name: string) => name.trim().split(/\s+/)[0] ?? name
 /** «Olva» de «Olva Courier»: el nombre corto de la agencia, para el botón. */
 const shortAgency = (agency: string | null) => agency?.trim().split(/\s+/)[0] ?? "la agencia"
 
-/** Lo que toca hacer con ese pedido, en una frase, con su botón. */
-export function taskOf(item: OrderToDo, money: (cents: number) => string, today: string): Task {
-  const day = (date: string | null) => (date ? dayName(date, today) : "hoy")
+/** Lo que toca hacer con ese pedido (o ese reclamo), en una frase, con su botón. */
+export function taskOf(item: CardToDo, money: (cents: number) => string, today: string): Task {
+  // «mié, 9 dic» sin el punto de la abreviatura: va en medio o al final de una frase («… dic..»).
+  const day = (date: string | null) => (date ? dayName(date, today).replace(/\.$/, "") : "hoy")
   switch (item.kind) {
     case "pago": {
       const who = first(item.customer)
@@ -107,11 +134,26 @@ export function taskOf(item: OrderToDo, money: (cents: number) => string, today:
         button: "Pasar a…",
         action: "pasar",
       }
+    case "feriado":
+      return {
+        text: `Quedó en un feriado (${item.holiday}): pásalo a otro día. El primero que repartes es ${day(item.openDay)}.`,
+        button: "Pasar a otro día",
+        action: "pasar",
+      }
     case "stock":
       return {
         text: "Está pagado y no alcanza el stock de lo que lleva: registra la entrada en el Catálogo antes de que salga.",
         button: "Ver el pedido",
         action: null,
+      }
+    // La línea del caso la arma el servidor con la política (`cardText`); su botón, también.
+    case "vuelta":
+      return { text: item.text, button: item.label, action: item.step }
+    case "tema":
+      return {
+        text: `Reclamo${item.customer ? ` de ${first(item.customer)}` : ""}${item.number ? ` (pedido ${item.number})` : ""}: ${item.reason.replace(/\.$/, "")}.${item.said ? ` «${item.said}»` : ""} Míralo y ciérralo con lo que se resolvió.`,
+        button: "Ver el reclamo",
+        action: "tema",
       }
   }
 }
@@ -121,7 +163,18 @@ export function taskOf(item: OrderToDo, money: (cents: number) => string, today:
  * «Sigue solo» si lo mueve gestorIA, Sofi, la pasarela, la clienta o el repartidor; si lo mueve
  * otra persona del equipo (un pago que confirma quien puede), «Falta».
  */
-export function followText(order: Pick<OrderDetail, "step" | "missing" | "cancelReason">): {
+export function followText(
+  order: Pick<OrderDetail, "step" | "missing" | "cancelReason"> &
+    Partial<Pick<OrderDetail, "cases">> & {
+      /** Quién lo entregó, para «Entregado por Kevin». */
+      courierName?: string | null
+      agency?: string | null
+      /** Su franja, para «Kevin lo recoge de 14–18 h». */
+      slot?: { label: string } | null
+    },
+  /** El caso del pedido, si ya se leyó: dice su paso siguiente con quién y cuándo. */
+  kase?: Pick<ReturnCase, "id" | "state" | "way" | "path" | "agency" | "customer">,
+): {
   label: string
   text: string
 } {
@@ -130,10 +183,59 @@ export function followText(order: Pick<OrderDetail, "step" | "missing" | "cancel
       label: "Sigue solo",
       text: order.cancelReason ? `Anulado: ${order.cancelReason}` : "Anulado.",
     }
-  if (order.step === "entregado") return { label: "Sigue solo", text: "Entregado." }
+  // Un entregado con su cambio o devolución dice cómo va: lo que espera a una persona es «Falta»;
+  // el recojo y lo terminado siguen solos.
+  const open = order.cases?.[0]
+  if (order.step === "entregado" && open) {
+    const what = open.kind === "cambio" ? "el cambio" : "la devolución"
+    if (open.state === "cerrado") return { label: "Sigue solo", text: `${what} terminó.` }
+    if (open.state === "rechazado") return { label: "Sigue solo", text: `${what} no se hizo.` }
+    const next = kase?.id === open.id ? caseNextText(kase) : null
+    return {
+      label: open.state === "aprobado" ? "Sigue solo" : "Falta",
+      text: next ?? `${open.stage}.`,
+    }
+  }
+  if (order.step === "entregado") {
+    const by = order.courierName ?? order.agency
+    return { label: "Sigue solo", text: by ? `Entregado por ${by}.` : "Entregado." }
+  }
+  // Un recojo (lienzo de Despachos, decisión 17): lo hace quien lo lleva, en la puerta.
+  if (order.step === "por_recoger")
+    return {
+      label: "Sigue solo",
+      text: `${order.courierName ?? "Quien lo lleve"} lo recoge${order.slot ? ` de ${order.slot.label}` : ""} y le toma una foto.`,
+    }
   const next = order.missing[0]
   if (!next) return { label: "Sigue solo", text: "Avanza solo." }
-  return next.actor === "persona"
-    ? { label: "Falta", text: `${next.name}: ${next.text}` }
-    : { label: "Sigue solo", text: next.text }
+  if (next.actor === "persona") return { label: "Falta", text: `${next.name}: ${next.text}` }
+  // Con quién lo hace delante («Kevin marca «Salió»…»), salvo que el texto ya lo diga; lo de
+  // gestorIA a una hora, con su hora («el viernes 28 a las 8 a. m., gestorIA pasa a…»).
+  const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
+  const said = next.text.startsWith(first(next.name))
+    ? next.text
+    : `${next.name} ${lower(next.text)}`
+  const when = next.actor === "gestoria" && next.at ? `${lower(next.when)}, ` : ""
+  return { label: "Sigue solo", text: `${when}${said}` }
+}
+
+/**
+ * El paso siguiente del caso, con quién y cuándo (`path`): «Kevin lo recoge el dom 29 nov; al
+ * llegar, pasa a «Te toca» para revisarlo.». Null si no hay uno por hacer.
+ */
+export function caseNextText(
+  kase: Pick<ReturnCase, "way" | "path" | "agency" | "customer">,
+): string | null {
+  const now = kase.path.find((p) => p.status === "ahora")
+  const next = now?.next
+  if (!now || !next) return null
+  if (now.step === "vuelve") {
+    if (kase.way === "tienda")
+      return `${firstName(kase.customer.name)} lo trae a la tienda; al llegar, se anota con «Ya llegó».`
+    if (kase.way === "agencia")
+      return `Vuelve por ${next.name} (${next.when.charAt(0).toLowerCase()}${next.when.slice(1)}); al llegar, se anota con «Ya llegó».`
+    const when = next.when === "Su día" ? "su día" : `el ${next.when}`
+    return `${next.name} lo recoge ${when}; al llegar, pasa a «Te toca» para revisarlo.`
+  }
+  return `${now.label}: ${next.name}, ${next.when.charAt(0).toLowerCase()}${next.when.slice(1)}.`
 }

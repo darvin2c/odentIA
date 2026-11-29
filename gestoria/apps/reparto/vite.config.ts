@@ -3,7 +3,7 @@ import viteReact from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
 /**
- * gestorIA Reparto (ADR 0260): la app del repartidor, una página que corre toda en el navegador,
+ * gestorIA Reparto (ADR 0247): la app del repartidor, una página que corre toda en el navegador,
  * publicada como archivos en su Worker (`wrangler.jsonc`). Entra con la cuenta (`VITE_ACCOUNT_URL`)
  * y habla con el mismo servidor de gestorIA (`VITE_API_URL`), solo con lo del repartidor.
  */

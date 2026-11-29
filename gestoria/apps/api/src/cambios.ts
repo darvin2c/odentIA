@@ -3,6 +3,8 @@ import {
   type DeliveryZone,
   orderRefund,
   type PaymentCollection,
+  type PaymentLinkProvider,
+  type PaymentTypeCode,
   saleOrder,
   saleOrderLine,
   saleOrderReturn,
@@ -245,20 +247,24 @@ function mustBeDelivered(original: OrderRow) {
 }
 
 /**
- * Arma el cambio de un pedido entregado con lo que la tienda tiene hoy: lo que vuelve (de lo que
- * se entregó y todavía no volvió), lo que se lleva, la entrega y con qué paga. Devuelve lo que va a
- * guardar o lo que falta, campo por campo.
+ * Lo que vuelve (de lo que se entregó y todavía no volvió, a lo que se pagó) y lo que se lleva (al
+ * precio de un cambio) de un pedido entregado, con lo que la tienda tiene hoy. Lo usan el cambio y el
+ * caso, así los dos cuentan igual. `reserved`: lo que ya espera volver en otros casos. Devuelve lo
+ * que falta, campo por campo.
  */
-async function priceExchange(
+export async function priceLinesIn(
   tx: Db,
   storeId: string,
   original: OrderRow,
-  input: ExchangeInput,
-  today: string,
-  currency: string,
-): Promise<{ ok: true; priced: PricedExchange } | { ok: false; fields: Record<string, string> }> {
+  input: Pick<ExchangeInput, "returns" | "takes">,
+  options: { today: string; now?: Date; reserved?: Map<string, number> },
+): Promise<{
+  fields: Record<string, string>
+  lines: (typeof saleOrderLine.$inferSelect)[]
+  back: PricedExchange["back"]
+  takes: PricedExchange["takes"]
+}> {
   const fields: Record<string, string> = {}
-  const money = (cents: number) => formatMoney(cents, currency)
   const lines = await tx
     .select()
     .from(saleOrderLine)
@@ -267,6 +273,8 @@ async function priceExchange(
   const free = new Map(
     (await returnableIn(tx, storeId, original.id, lines)).map((r) => [r.variantId, r.quantity]),
   )
+  for (const [variantId, quantity] of options.reserved ?? [])
+    free.set(variantId, (free.get(variantId) ?? 0) - quantity)
   const back: PricedExchange["back"] = []
   input.returns.forEach((ret, i) => {
     const line = lines.find((l) => l.variantId === ret.variantId)
@@ -279,7 +287,7 @@ async function priceExchange(
       return
     }
     const left = free.get(ret.variantId) ?? 0
-    if (left === 0) fields[`returns.${i}.quantity`] = "Ya vuelve en otro cambio"
+    if (left <= 0) fields[`returns.${i}.quantity`] = "Ya vuelve en otro cambio"
     else if (ret.quantity > left)
       fields[`returns.${i}.quantity`] =
         left === 1 ? "Vuelve 1 como máximo" : `Vuelven ${left} como máximo`
@@ -295,7 +303,9 @@ async function priceExchange(
   })
 
   const ids = input.takes.map((t) => t.variantId)
-  const rows = ids.length ? await variantPrices(tx, storeId, today, ids) : []
+  const rows = ids.length
+    ? await variantPrices(tx, storeId, options.today, ids, undefined, { now: options.now })
+    : []
   const byId = new Map(rows.map((row) => [row.id, row]))
   // El precio por cantidad cuenta lo que se lleva del producto, sumando sus variantes.
   const bought = new Map<string, number>()
@@ -303,7 +313,7 @@ async function priceExchange(
     const row = byId.get(take.variantId)
     if (row) bought.set(row.productId, (bought.get(row.productId) ?? 0) + take.quantity)
   }
-  const takeLines: (Omit<PricedExchange["takes"][number], "unitCents"> & { i: number })[] = []
+  const takeLines: Omit<PricedExchange["takes"][number], "unitCents">[] = []
   input.takes.forEach((take, i) => {
     const row = byId.get(take.variantId)
     if (ids.indexOf(take.variantId) !== i) {
@@ -320,7 +330,6 @@ async function priceExchange(
     }
     const auto = autoUnitCents(row.pricing, bought.get(row.productId) ?? 0)
     takeLines.push({
-      i,
       variantId: row.id,
       productId: row.productId,
       productName: row.productName,
@@ -334,7 +343,25 @@ async function priceExchange(
     })
   })
   const prices = takePrices(takeLines, back)
-  const takes = takeLines.map(({ i: _, ...line }, k) => ({ ...line, unitCents: prices[k]! }))
+  const takes = takeLines.map((line, k) => ({ ...line, unitCents: prices[k]! }))
+  return { fields, lines, back, takes }
+}
+
+/**
+ * Arma el cambio de un pedido entregado con lo que la tienda tiene hoy: lo que vuelve (de lo que
+ * se entregó y todavía no volvió), lo que se lleva, la entrega y con qué paga. Devuelve lo que va a
+ * guardar o lo que falta, campo por campo.
+ */
+async function priceExchange(
+  tx: Db,
+  storeId: string,
+  original: OrderRow,
+  input: ExchangeInput,
+  today: string,
+  currency: string,
+): Promise<{ ok: true; priced: PricedExchange } | { ok: false; fields: Record<string, string> }> {
+  const money = (cents: number) => formatMoney(cents, currency)
+  const { fields, back, takes } = await priceLinesIn(tx, storeId, original, input, { today })
 
   const [delivery] = await tx
     .select()
@@ -380,8 +407,11 @@ async function priceExchange(
         .where(eq(storePaymentMethod.storeId, storeId))
         .orderBy(asc(storePaymentMethod.createdAt))
     ).filter((m) => m.isActive)
+    // Por agencia, nunca al recibir (decisión 10 del lienzo de Pedidos): gestorIA no puede seguir el
+    // cobro de la agencia, aunque la forma de entrega diga que sí. Lo demás, como su zona.
+    const parcel = delivery.type === "ParcelService"
     const usable = (m: (typeof methods)[number]) =>
-      m.collection !== "al_recibir" || payOnDeliveryOf(delivery, zone)
+      m.collection !== "al_recibir" || (!parcel && payOnDeliveryOf(delivery, zone))
     const chosen = input.paymentMethodId
       ? methods.find((m) => m.id === input.paymentMethodId)
       : // Lo que propone gestorIA: cobrar en la puerta, en el mismo viaje; si no se puede, el medio
@@ -394,7 +424,9 @@ async function priceExchange(
         ? "Ese medio de pago ya no está encendido"
         : `Falta cobrar ${money(totals.totalCents)}: enciende un medio de pago en Configuración`
     else if (!usable(chosen))
-      fields.paymentMethodId = "Esa forma de entrega no acepta pago al recibir"
+      fields.paymentMethodId = parcel
+        ? "Por agencia no hay pago al recibir: se paga antes de que salga."
+        : "Esa forma de entrega no acepta pago al recibir"
     else
       payment = {
         id: chosen.id,
@@ -417,64 +449,6 @@ async function priceExchange(
   }
 }
 
-/** Lo que ve la persona antes de crear el cambio, con las mismas cifras que se guardarían. */
-function summaryOf(priced: PricedExchange) {
-  const { totals } = priced
-  return {
-    /** Lo que vuelve, a lo que se pagó. */
-    backCents: totals.creditCents,
-    /** Lo que se lleva, a lo que se cobra. */
-    takesCents: totals.subtotalCents,
-    deliveryCents: totals.deliveryCents,
-    deliveryListCents: totals.deliveryListCents,
-    totalCents: totals.totalCents,
-    /** Lo que falta cobrar, si lo nuevo cuesta más. */
-    dueCents: Math.max(totals.totalCents, 0),
-    /** Lo que la tienda devuelve, si cuesta menos o es una devolución. */
-    refundCents: Math.max(-totals.totalCents, 0),
-    paymentName: priced.payment.name,
-    payOnDelivery: priced.payment.collection === "al_recibir",
-    takes: priced.takes.map((t) => ({
-      variantId: t.variantId,
-      unitCents: t.unitCents,
-      stock: t.stock,
-      short: t.stock < t.quantity,
-    })),
-  }
-}
-
-/** El resumen del cambio sin guardarlo: lo que vuelve, lo que se lleva, la diferencia y el envío. */
-export async function previewExchange(
-  appDb: Db,
-  person: Person,
-  storeId: string,
-  orderId: string,
-  input: ExchangeInput,
-  now = new Date(),
-) {
-  uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
-    const [original] = await tx
-      .select()
-      .from(saleOrder)
-      .where(and(eq(saleOrder.id, orderId), eq(saleOrder.storeId, storeId)))
-    if (!original) throw new StoreError(404, "NOT_FOUND", "Ese pedido ya no está")
-    mustBeDelivered(original)
-    const { currency } = await storeRow(tx, storeId)
-    const result = await priceExchange(
-      tx,
-      storeId,
-      original,
-      input,
-      await todayIn(tx, storeId, now),
-      currency,
-    )
-    return result.ok
-      ? { summary: summaryOf(result.priced), fields: {} as Record<string, string> }
-      : { summary: null, fields: result.fields }
-  })
-}
-
 /**
  * Crea el cambio de un pedido entregado, dentro de la transacción de la tienda: un pedido nuevo con
  * lo que se lleva, lo que vuelve, su entrega y su cobro, enlazado al entregado. El entregado no
@@ -489,6 +463,11 @@ export async function createExchangeIn(
   orderId: string,
   input: ExchangeInput,
   now = new Date(),
+  /**
+   * Del caso de la política (`vueltas.ts`): el caso le avisa a la clienta con sus palabras, así que
+   * el pedido no deja el suyo.
+   */
+  options: { fromCase?: boolean } = {},
 ) {
   // El entregado, tomado: dos cambios a la vez no devuelven dos veces lo mismo.
   const original = await lockOrder(tx, storeId, orderId)
@@ -614,26 +593,12 @@ export async function createExchangeIn(
     payOnDelivery: payment.collection === "al_recibir",
     currency,
   })
-  await notifyCustomer(tx, order!, actorUserId, currency, "cambio", {
-    text: notice,
-    opened: input.whatsapp,
-  })
+  if (!options.fromCase)
+    await notifyCustomer(tx, order!, actorUserId, currency, "cambio", {
+      text: notice,
+      opened: input.whatsapp,
+    })
   return { id: order!.id, number: n, notice, stockPending }
-}
-
-/** «Crear el cambio»: el pedido nuevo, con el aviso para abrirlo en WhatsApp si se eligió. */
-export async function createExchange(
-  appDb: Db,
-  person: Person,
-  storeId: string,
-  orderId: string,
-  input: ExchangeInput,
-) {
-  uuidOr404(orderId)
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
-    const created = await createExchangeIn(tx, storeId, person.userId, orderId, input)
-    return { order: await orderDetailIn(tx, storeId, created.id), notice: created.notice }
-  })
 }
 
 /* ------------------------------------------------------------------- el dinero devuelto */
@@ -662,55 +627,161 @@ export async function recordRefund(
 ) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "pagos.confirmar", async (tx) => {
-    const order = await lockOrder(tx, storeId, orderId)
-    if (order.state === "anulado") throw stateError(order)
-    const { currency } = await storeRow(tx, storeId)
-    const money = (cents: number) => formatMoney(cents, currency)
-    const { overCents } = await balanceIn(tx, order)
-    if (overCents === 0)
+    // Lo que sobra del pedido de un cambio o de una devolución se devuelve en su caso («Ya lo devolví»):
+    // así queda su aviso y el caso se cierra.
+    const [ofCase] = await tx.execute<{ id: string }>(sql`
+      select c.id from return_case c
+      where c.exchange_order_id = ${orderId} and c.state not in ('cerrado', 'rechazado')`)
+    if (ofCase)
       throw new StoreError(
         409,
-        "NOTHING_OVER",
-        `El pedido ${pad(order.number)} no tiene nada que devolver. Recarga para verlo.`,
+        "CASE_REFUND",
+        "Esto se devuelve en su cambio o devolución: ábrelo y toca «Ya lo devolví».",
       )
-    if (input.amountCents > overCents)
-      throw new StoreError(
-        400,
-        "VALIDATION_ERROR",
-        `Sobran ${money(overCents)}: no devuelvas más`,
-        {
-          amountCents: `Sobran ${money(overCents)}: no devuelvas más`,
-        },
-      )
-    const methods = await tx
-      .select()
-      .from(storePaymentMethod)
-      .where(eq(storePaymentMethod.storeId, storeId))
-      .orderBy(asc(storePaymentMethod.createdAt))
-    const method = input.methodId
-      ? methods.find((m) => m.id === input.methodId && m.isActive)
-      : (methods.find((m) => m.id === order.paymentMethodId && m.isActive) ??
-        methods.find((m) => m.isActive && m.collection !== "link"))
-    if (!method)
-      throw new StoreError(400, "VALIDATION_ERROR", "Elige con qué lo devolviste", {
-        methodId: "Elige con qué lo devolviste",
-      })
-    await tx.insert(orderRefund).values({
+    await recordRefundIn(tx, storeId, person.userId, orderId, input)
+    return orderDetailIn(tx, storeId, orderId)
+  })
+}
+
+/**
+ * Anota lo devuelto en la transacción de la tienda (dinero): lo que la persona devolvió desde su app
+ * (con su medio) o lo que devolvió la pasarela (`gateway`, con su número de devolución). No más de lo
+ * que sobra (el saldo único).
+ */
+export async function recordRefundIn(
+  tx: Db,
+  storeId: string,
+  actorUserId: string,
+  orderId: string,
+  input: z.infer<typeof refundInput>,
+  gateway: {
+    provider: PaymentLinkProvider
+    ref: string | null
+    methodName: string
+    methodType: PaymentTypeCode
+  } | null = null,
+  /** `inProgress`: lo que se le pide a la pasarela, «en curso» hasta que responda (`settleRefundIn`). */
+  options: { inProgress?: boolean } = {},
+) {
+  const order = await lockOrder(tx, storeId, orderId)
+  if (order.state === "anulado") throw stateError(order)
+  const { currency } = await storeRow(tx, storeId)
+  const money = (cents: number) => formatMoney(cents, currency)
+  // Lo que la pasarela está devolviendo (o no se sabe si devolvió) no se devuelve también a mano.
+  if (await refundInProgressIn(tx, orderId))
+    throw new StoreError(
+      409,
+      "REFUND_PENDING",
+      "La pasarela está devolviendo este dinero, o no se sabe si lo devolvió: míralo en tu panel antes de anotarlo.",
+    )
+  const { overCents } = await balanceIn(tx, order)
+  if (overCents === 0)
+    throw new StoreError(
+      409,
+      "NOTHING_OVER",
+      `El pedido ${pad(order.number)} no tiene nada que devolver. Recarga para verlo.`,
+    )
+  if (input.amountCents > overCents)
+    throw new StoreError(400, "VALIDATION_ERROR", `Sobran ${money(overCents)}: no devuelvas más`, {
+      amountCents: `Sobran ${money(overCents)}: no devuelvas más`,
+    })
+  const method = gateway
+    ? { name: gateway.methodName, typeCode: gateway.methodType }
+    : await refundMethodIn(tx, storeId, order, input.methodId ?? null)
+  if (!method)
+    throw new StoreError(400, "VALIDATION_ERROR", "Elige con qué lo devolviste", {
+      methodId: "Elige con qué lo devolviste",
+    })
+  const [row] = await tx
+    .insert(orderRefund)
+    .values({
       storeId,
       orderId,
       amountCents: input.amountCents,
       methodName: method.name,
       methodType: method.typeCode,
-      createdBy: person.userId,
+      ...(gateway ? { provider: gateway.provider, providerRef: gateway.ref } : {}),
+      status: options.inProgress ? "en_curso" : "hecha",
+      createdBy: actorUserId,
     })
-    const left = overCents - input.amountCents
-    await logEvent(tx, storeId, orderId, person.userId, "dinero_devuelto", {
+    .returning()
+  const left = overCents - input.amountCents
+  // Lo que está en curso todavía no salió: su historia la escribe `settleRefundIn` al saberse.
+  if (!options.inProgress)
+    await logEvent(tx, storeId, orderId, actorUserId, "dinero_devuelto", {
       monto: input.amountCents,
       medio: method.name,
       moneda: currency,
+      ...(gateway ? { pasarela: gateway.provider } : {}),
       ...(left > 0 ? { porDevolver: left } : {}),
     })
-    return orderDetailIn(tx, storeId, orderId)
+  return { left, id: row!.id, amountCents: row!.amountCents, methodName: method.name }
+}
+
+/**
+ * Con qué se devuelve a mano: el medio elegido, o el del pedido, o el primero encendido que no sea el
+ * link (la persona lo devuelve desde su app). Null si no hay ninguno.
+ */
+export async function refundMethodIn(
+  tx: Db,
+  storeId: string,
+  order: Pick<OrderRow, "paymentMethodId">,
+  methodId: string | null,
+): Promise<{ name: string; typeCode: PaymentTypeCode } | null> {
+  const methods = await tx
+    .select()
+    .from(storePaymentMethod)
+    .where(eq(storePaymentMethod.storeId, storeId))
+    .orderBy(asc(storePaymentMethod.createdAt))
+  const found = methodId
+    ? methods.find((m) => m.id === methodId && m.isActive)
+    : (methods.find((m) => m.id === order.paymentMethodId && m.isActive) ??
+      methods.find((m) => m.isActive && m.collection !== "link"))
+  return found ? { name: found.name, typeCode: found.typeCode } : null
+}
+
+/** La devolución por la pasarela que está en curso en un pedido (una a la vez), o null. */
+export async function refundInProgressIn(tx: Db, orderId: string) {
+  const [row] = await tx
+    .select()
+    .from(orderRefund)
+    .where(and(eq(orderRefund.orderId, orderId), eq(orderRefund.status, "en_curso")))
+  return row ?? null
+}
+
+/**
+ * Lo que dijo la pasarela de una devolución en curso: hecha (con su número, o sin él si la persona
+ * lo vio en su panel) o rechazada. Solo entonces cuenta como devuelto, o vuelve a faltar devolverlo.
+ */
+export async function settleRefundIn(
+  tx: Db,
+  storeId: string,
+  actorUserId: string,
+  refundId: string,
+  result: { kind: "hecha"; ref: string | null } | { kind: "rechazada" },
+) {
+  const [row] = await tx
+    .update(orderRefund)
+    .set(
+      result.kind === "hecha"
+        ? { status: "hecha", ...(result.ref ? { providerRef: result.ref } : {}) }
+        : { status: "rechazada" },
+    )
+    .where(
+      and(
+        eq(orderRefund.id, refundId),
+        eq(orderRefund.storeId, storeId),
+        eq(orderRefund.status, "en_curso"),
+      ),
+    )
+    .returning()
+  if (!row || result.kind !== "hecha") return
+  const { currency } = await storeRow(tx, storeId)
+  await logEvent(tx, storeId, row.orderId, actorUserId, "dinero_devuelto", {
+    monto: row.amountCents,
+    medio: row.methodName,
+    moneda: currency,
+    ...(row.provider ? { pasarela: row.provider } : {}),
   })
 }
 
