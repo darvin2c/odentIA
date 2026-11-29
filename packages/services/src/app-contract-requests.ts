@@ -71,16 +71,6 @@ export function appContractSendersFromEnv(env: {
   return { senders, problems }
 }
 
-/**
- * El tipo y el estado que guarda la administración en su tabla (en español: es suyo) según lo que
- * dice el acuerdo (en inglés). Lo que viaja por el acuerdo va en inglés.
- */
-const REQUEST_TYPE_OF_CONTRACT = {
-  "account.open": "cuenta.abrir",
-  "support.enter": "soporte.entrar",
-  "team.remove": "equipo.quitar",
-} as const
-const STATUS_OF_RESULT = { done: "hecho", failed: "fallo" } as const
 
 /** Anota un pedido, comprobado contra el acuerdo: lo que sale es lo que la app lee. */
 async function enqueue(
@@ -96,7 +86,7 @@ async function enqueue(
     id,
     app,
     accountId,
-    type: REQUEST_TYPE_OF_CONTRACT[payload.type],
+    type: payload.type,
     payload,
     requestedBy: actor.userId,
   })
@@ -247,13 +237,13 @@ function detailOf(
   emails: Map<string, string>,
 ): string | null {
   const data = (payload.data ?? {}) as Record<string, unknown>
-  if (type === "soporte.entrar") {
+  if (type === "support.enter") {
     const staff = (data.staff ?? {}) as { name?: string }
     return `${staff.name ?? "Soporte"} · ${String(data.minutes ?? "")} min · ${String(data.reason ?? "")}`
   }
-  if (type === "equipo.quitar")
+  if (type === "team.remove")
     return `${emails.get(String(data.userId)) ?? String(data.userId ?? "")} · ${String(data.reason ?? "")}`
-  if (type === "cuenta.abrir") return String(data.name ?? "")
+  if (type === "account.open") return String(data.name ?? "")
   return null
 }
 
@@ -265,7 +255,21 @@ export async function listAppContractRequests(
   limit = 30,
 ): Promise<AppContractRequestRow[]> {
   const rows = await tx
-    .select({ request: appContractRequest, requesterName: user.name, requesterEmail: user.email })
+    .select({
+      request: {
+        id: appContractRequest.id,
+        type: appContractRequest.type,
+        status: appContractRequest.status,
+        payload: appContractRequest.payload,
+        lastError: appContractRequest.lastError,
+        resultMessage: appContractRequest.resultMessage,
+        requestedBy: appContractRequest.requestedBy,
+        createdAt: appContractRequest.createdAt,
+        doneAt: appContractRequest.doneAt,
+      },
+      requesterName: user.name,
+      requesterEmail: user.email,
+    })
     .from(appContractRequest)
     .leftJoin(user, eq(user.id, appContractRequest.requestedBy))
     .where(eq(appContractRequest.accountId, accountId))
@@ -273,7 +277,7 @@ export async function listAppContractRequests(
     .limit(Math.min(Math.max(limit, 1), 100))
   // A quién se pidió quitar, por su correo de la cuenta única.
   const removed = rows
-    .filter(({ request }) => request.type === "equipo.quitar")
+    .filter(({ request }) => request.type === "team.remove")
     .map(({ request }) => String((request.payload.data as { userId?: unknown })?.userId ?? ""))
   const emails = new Map(
     removed.length
@@ -289,7 +293,7 @@ export async function listAppContractRequests(
     id: request.id,
     type: request.type,
     status: request.status,
-    message: request.status === "pendiente" ? request.lastError : request.resultMessage,
+    message: request.status === "pending" ? request.lastError : request.resultMessage,
     requestedBy: requesterName || requesterEmail || null,
     mine: viewerId !== null && request.requestedBy === viewerId,
     createdAt: request.createdAt.toISOString(),
@@ -336,13 +340,13 @@ export async function deliverAppContractRequests(
         .where(
           and(
             eq(appContractRequest.app, sender.app),
-            eq(appContractRequest.status, "pendiente"),
+            eq(appContractRequest.status, "pending"),
             lte(appContractRequest.nextAttemptAt, now),
             // En orden por cuenta: abrirla llega antes que lo demás de esa cuenta.
             sql`not exists (
               select 1 from admin.app_contract_request earlier
               where earlier.account_id = ${appContractRequest.accountId}
-                and earlier.status = 'pendiente'
+                and earlier.request_status = 'pending'
                 and (earlier.created_at, earlier.id) < (${appContractRequest.createdAt}, ${appContractRequest.id})
             )`,
           ),
@@ -398,14 +402,14 @@ export async function deliverAppContractRequests(
         .set(
           answer
             ? {
-                status: STATUS_OF_RESULT[answer.status],
+                status: answer.status,
                 resultMessage: answer.message?.slice(0, 500) ?? null,
                 doneAt: new Date(),
                 lastError: null,
               }
             : row.attempts + 1 >= APP_REQUEST_MAX_ATTEMPTS
               ? {
-                  status: "fallo" as const,
+                  status: "failed" as const,
                   resultMessage:
                     `La app no respondió tras ${APP_REQUEST_MAX_ATTEMPTS} intentos: ${error ?? ""}`.slice(
                       0,
@@ -416,7 +420,7 @@ export async function deliverAppContractRequests(
               : { lastError: error?.slice(0, 500) ?? null },
         )
         // Uno ya respondido no vuelve a cambiar.
-        .where(and(eq(appContractRequest.id, row.id), eq(appContractRequest.status, "pendiente")))
+        .where(and(eq(appContractRequest.id, row.id), eq(appContractRequest.status, "pending")))
       if (answer) result.delivered += 1
       else result.failed += 1
     }

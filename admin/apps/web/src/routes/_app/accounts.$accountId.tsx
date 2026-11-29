@@ -159,7 +159,7 @@ function AccountPage() {
   const [planCode, setPlanCode] = useState("")
   const [manualOpen, setManualOpen] = useState(false)
   const [pauseOpen, setPauseOpen] = useState(false)
-  const [asking, setAsking] = useState<null | "soporte.entrar" | "equipo.quitar">(null)
+  const [asking, setAsking] = useState<null | "support.enter" | "team.remove">(null)
   const assign = useMutation({
     mutationFn: (code: string) =>
       api(`/api/admin/billing/accounts/${accountId}/plan`, {
@@ -427,7 +427,7 @@ function AccountPage() {
               size="sm"
               variant="outline"
               disabled={!canRequest}
-              onClick={() => setAsking("soporte.entrar")}
+              onClick={() => setAsking("support.enter")}
             >
               Dejar entrar a soporte
             </Button>
@@ -435,7 +435,7 @@ function AccountPage() {
               size="sm"
               variant="outline"
               disabled={!canRequest}
-              onClick={() => setAsking("equipo.quitar")}
+              onClick={() => setAsking("team.remove")}
             >
               Quitar a una persona
             </Button>

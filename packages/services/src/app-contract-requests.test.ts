@@ -187,8 +187,8 @@ describe("el envío", () => {
     expect(app.calls[0]!.url).toBe("https://servidor.gestoria.test/acuerdo/pedidos")
     const [row] = await listAppContractRequests(ownerDb, id, ACTOR.userId)
     expect(row).toMatchObject({
-      type: "soporte.entrar",
-      status: "hecho",
+      type: "support.enter",
+      status: "done",
       message: "Pedido a la tienda",
       requestedBy: "Rosa de Soporte",
       // «Mirar la tienda» es solo para quien lo pidió (ADR 0219).
@@ -224,8 +224,8 @@ describe("el envío", () => {
     await deliverAppContractRequests(ownerDb, [SENDER], { fetch: app.fetch, now: soon(1000) })
     const rows = await listAppContractRequests(ownerDb, id)
     expect(rows.map((row) => [row.type, row.status, row.message])).toEqual([
-      ["soporte.entrar", "fallo", "La app no lo aceptó: no es un pedido del acuerdo."],
-      ["equipo.quitar", "fallo", "Es el único Dueño de la tienda"],
+      ["support.enter", "failed", "La app no lo aceptó: no es un pedido del acuerdo."],
+      ["team.remove", "failed", "Es el único Dueño de la tienda"],
     ])
   })
 
@@ -317,7 +317,7 @@ describe("un pedido que nunca llega", () => {
     await deliverAppContractRequests(ownerDb, [SENDER], { fetch: app.fetch, now: soon(1000) })
     await deliverAppContractRequests(ownerDb, [SENDER], { fetch: app.fetch, now: soon(1000) })
     const rows = await listAppContractRequests(ownerDb, id)
-    expect(rows.map((row) => row.status)).toEqual(["hecho", "fallo"])
+    expect(rows.map((row) => row.status)).toEqual(["done", "failed"])
     expect(rows[1]?.message).toContain("La app no respondió")
   })
 })

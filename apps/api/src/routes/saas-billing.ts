@@ -395,7 +395,7 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
   const requestInput = z.discriminatedUnion("type", [
     z
       .object({
-        type: z.literal("soporte.entrar"),
+        type: z.literal("support.enter"),
         minutes: z
           .number()
           .int()
@@ -406,7 +406,7 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
       .strict(),
     z
       .object({
-        type: z.literal("equipo.quitar"),
+        type: z.literal("team.remove"),
         email: z.string().trim().toLowerCase().email("Escribe el correo de su cuenta").max(254),
         reason,
       })
@@ -427,7 +427,7 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
       { action: `saas.account_request.${input.type}`, organizationId: accountId },
       async (tx) => ({
         id:
-          input.type === "soporte.entrar"
+          input.type === "support.enter"
             ? await requestAppSupportAccess(tx, senders, actor, accountId, input)
             : await requestAppPersonRemoval(tx, senders, actor, accountId, input),
       }),
