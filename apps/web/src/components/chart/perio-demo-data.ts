@@ -166,7 +166,9 @@ export function applyKey(state: Capture, key: CaptureKey): Capture {
     case "back": {
       // Con un «+10» o un «−» a la espera, solo se cancela: no borra ninguna medida.
       if (state.tens || state.minus) return { ...clean, say: "Cancelado" }
-      const cursor = valueAt(field) === null && state.cursor > 0 ? state.cursor - 1 : state.cursor
+      // Como en la app: recién escrito algo, borra eso; si no, el campo actual o, vacío, el anterior.
+      const cursor =
+        state.last ?? (valueAt(field) === null && state.cursor > 0 ? state.cursor - 1 : state.cursor)
       const at = FIELDS[cursor]!
       return {
         ...clean,
