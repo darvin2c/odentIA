@@ -288,6 +288,7 @@ import {
   writeAsCustomer,
 } from "./sofi/conversations.js"
 import type { JevClient } from "./sofi/jev.js"
+import { attend, inbox, inboxAction } from "./inbox.js"
 import {
   addAnswer,
   answerGap,
@@ -1769,6 +1770,14 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/sofi/tests", async (c) =>
     c.json(await newTestConversation(deps.appDb, c.get("person"), c.req.param("id")), 201),
   )
+  app.get("/api/stores/:id/inbox", async (c) =>
+    c.json(await inbox(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.post("/api/stores/:id/inbox/:chatId", async (c) => {
+    const { id, chatId } = c.req.param()
+    const action = await bodyOf(c, inboxAction)
+    return c.json(await attend(deps.appDb, c.get("person"), id, chatId, action))
+  })
   app.get("/api/stores/:id/conversations/:conversationId", async (c) => {
     const { id, conversationId } = c.req.param()
     return c.json({

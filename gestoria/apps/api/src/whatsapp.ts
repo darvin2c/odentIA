@@ -556,6 +556,8 @@ export async function receiveWhatsApp(
         .set({
           // Un aviso atrasado no vuelve a abrir la ventana ni adelanta el reloj de la tienda.
           lastCustomerAt: sql`greatest(${conversation.lastCustomerAt}, least(${message.sentAt}::timestamptz, now()))`,
+          handler: sql`case when ${conversation.closedAt} is null then ${conversation.handler} else 'sofi' end`,
+          closedAt: null,
           updatedAt: sql`now()`,
         })
         .where(eq(conversation.id, conversationId))

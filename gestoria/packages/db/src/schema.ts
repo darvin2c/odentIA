@@ -2757,6 +2757,8 @@ export const conversation = pgTable(
     /** El nombre que dio el cliente (o el del canal). */
     customerName: text("customer_name"),
     handler: text("handler").$type<ConversationHandler>().notNull().default("sofi"),
+    assignedUserId: text("assigned_user_id"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
     /** Por qué espera a una persona («El cliente lo pidió», «Un reclamo»); nulo si no espera. */
     waitingReason: text("waiting_reason"),
     /** El último mensaje del cliente: pasadas 24 horas, solo sale una plantilla aprobada. */

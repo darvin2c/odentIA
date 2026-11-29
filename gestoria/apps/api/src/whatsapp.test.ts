@@ -504,6 +504,44 @@ describe("lo que llega por WhatsApp", () => {
     expect((await app.request(other.toString())).status).toBe(404)
   })
 
+  it("Ventas atiende una sola vez, Sofi espera y otra tienda queda aislada", async () => {
+    const chat = await theConversation()
+    const other = randomUUID()
+    await db.ownerDb
+      .insert(store)
+      .values({ id: other, name: "Otra tienda", currency: "PEN", createdBy: "u-rosa" })
+    await db.ownerDb.insert(storeMember).values({ storeId: other, userId: "u-rosa", role: "owner" })
+    const [foreign] = await db.ownerDb
+      .insert(conversation)
+      .values({
+        storeId: other,
+        channel: "instagram",
+        createdBy: "canal:instagram",
+        customerName: "Otra clienta",
+      })
+      .returning()
+    const list = await call("lucia", "GET", base + "/inbox")
+    expect(list.status).toBe(200)
+    expect(list.json.chats.map((c: { id: string }) => c.id)).toContain(chat.id)
+    expect(list.json.chats.map((c: { id: string }) => c.id)).not.toContain(foreign!.id)
+    expect(
+      (await call("lucia", "POST", base + "/inbox/" + foreign!.id, { action: "take" })).status,
+    ).toBe(404)
+    const reply = { action: "reply", text: "Te atiende Lucía.", id: randomUUID() }
+    const path = base + "/inbox/" + chat.id
+    expect((await call("lucia", "POST", path, reply)).status).toBe(200)
+    expect((await call("lucia", "POST", path, reply)).status).toBe(200)
+    replies.push("Esta respuesta queda sin usar.")
+    await notice({ id: "wamid.humano", type: "text", text: { body: "Gracias, Lucía" } })
+    await settle()
+    expect(replies).toHaveLength(1)
+    const outs = asked.filter((a) => a.url.pathname.endsWith("/messages"))
+    expect(outs).toHaveLength(1)
+    expect(outs[0]?.body).toMatchObject({ text: { body: reply.text } })
+    expect((await call("lucia", "POST", path, { action: "return" })).status).toBe(200)
+    expect((await theConversation()).handler).toBe("sofi")
+  })
+
   it("un número que ninguna tienda conectó no guarda nada", async () => {
     await call("rosa", "DELETE", `${base}/whatsapp`)
     const before = (await db.ownerDb.select().from(conversationMessage)).length
