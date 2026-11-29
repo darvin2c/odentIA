@@ -99,6 +99,8 @@ export async function publicOrder(db: Db, link: string, token: string) {
       lines,
       totalCents: order.totalCents,
       deliveryCents: order.deliveryCents,
+      // Cómo y cuándo llega, sin la dirección: el método, la zona y el día.
+      delivery: { name: order.deliveryName, zone: order.deliveryZone, on: order.deliverOn },
       heldUntil: order.heldUntil,
       paid: balance.paid && order.state !== "cancelled",
       dueCents: balance.dueCents,

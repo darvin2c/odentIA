@@ -11,6 +11,7 @@ interface Summary {
   lines: { name: string; variant: string; quantity: number; unitCents: number }[]
   totalCents: number
   deliveryCents: number
+  delivery: { name: string; zone: string | null; on: string | null }
   heldUntil: string | null
   paid: boolean
   dueCents: number
@@ -55,6 +56,15 @@ try {
 }
 const money = (cents: number) => new Intl.NumberFormat("es-PE", { style: "currency", currency: summary!.shop.currency }).format(cents / 100)
 const expired = summary?.heldUntil && Date.parse(summary.heldUntil) <= Date.now()
+// Cómo va: el mismo link lo dice una vez confirmado (pagado o para pagar al recibir).
+const STEPS = ["Confirmado", "Preparando", "En camino", "Entregado"]
+const STEP_OF: Record<string, number> = { to_ship: 1, on_the_way: 2, delivered: 3 }
+const reached = summary ? (STEP_OF[summary.state] ?? (summary.paid ? 1 : -1)) : -1
+const stepClass = (i: number) =>
+  i < reached || summary?.state === "delivered" ? "hecho" : i === reached ? "ahora" : ""
+const day = summary?.delivery.on
+  ? new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${summary.delivery.on}T12:00:00Z`))
+  : null
 const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid ? "Pago confirmado" : summary?.state === "to_confirm" ? "Pago en revisión" : expired && summary?.state === "to_pay" ? "El separado venció" : "Tu pedido"
 ---
 <!doctype html>
@@ -66,6 +76,8 @@ const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid
     <header><a href="/">{summary.shop.name}</a><span>Pedido {summary.code}</span></header>
     <h1>{status}</h1>
     {summary.name && <p>{summary.name}, este es el detalle de tu compra.</p>}
+    <p class="llega">{[summary.delivery.name, summary.delivery.zone, day].filter(Boolean).join(" · ")}</p>
+    {reached >= 1 && summary.state !== "cancelled" && <ol class="pasos" aria-label="Cómo va tu pedido">{STEPS.map((step, i) => <li class={stepClass(i)}>{step}</li>)}</ol>}
     <div class="columns">
       <section aria-label="Productos">{summary.lines.map(line => <article><div><strong>{line.name}</strong><p>{line.variant} · Cantidad {line.quantity}</p></div><b>{money(line.unitCents * line.quantity)}</b></article>)}</section>
       <section class="total" aria-label="Resumen del pedido"><p>Envío <b>{summary.deliveryCents ? money(summary.deliveryCents) : "Gratis"}</b></p><h2>Total <span>{money(summary.totalCents)}</span></h2>
@@ -81,5 +93,6 @@ const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid
   header,article,.total p,.total h2{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}header{padding:1rem 0;border-bottom:1px solid #ddd}header a{font-weight:700;color:inherit}h1{font-size:clamp(2rem,6vw,3.8rem);line-height:1.1;margin-bottom:.4rem}
   article{padding:1.4rem 0;border-bottom:1px solid #ddd}article p{margin:.25rem 0;color:#555}.columns{display:grid;gap:2rem;margin-top:2rem}.total{padding:1.4rem;background:white;border-radius:1rem;align-self:start}.total p{margin-top:0}.total h2{font-size:1.3rem}
   button{width:100%;font:inherit;font-weight:700;background:color-mix(in srgb,var(--brand,#97374d) 65%,#171717);color:white;border:0;border-radius:2rem;padding:.85rem;cursor:pointer}
+  .llega{color:#555;margin:.2rem 0 0}.pasos{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;list-style:none;padding:0;margin:1.2rem 0 0}.pasos li{display:flex;align-items:center;gap:.45rem;color:#888}.pasos li::before{content:"";width:.8rem;height:.8rem;border-radius:50%;border:2px solid #ccc}.pasos li.hecho{color:#202020}.pasos li.hecho::before{background:#16a34a;border-color:#16a34a}.pasos li.ahora{color:#202020;font-weight:700}.pasos li.ahora::before{border:3px solid var(--brand,#97374d)}
   @media(min-width:48rem){.columns{grid-template-columns:1.6fr 1fr}}
 </style>

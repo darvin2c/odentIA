@@ -713,7 +713,11 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     const summary = await app.request(SERVER + path)
     expect(summary.status).toBe(200)
     expect(summary.headers.get("cache-control")).toContain("no-store")
-    expect(await summary.json()).not.toHaveProperty("address")
+    const shown = (await summary.json()) as Json
+    expect(shown).not.toHaveProperty("address")
+    // Cómo llega sin la dirección: el método, la zona y el día; nunca el teléfono.
+    expect(Object.keys(shown.delivery as Json).sort()).toEqual(["name", "on", "zone"])
+    expect(JSON.stringify(shown)).not.toMatch(/9\d{8}/)
     expect((await app.request(SERVER + path.replace("calzadosrosa", "otratienda"))).status).toBe(404)
     expect(mp.preferences).toHaveLength(before)
     expect((await app.request(SERVER + path + "/payment-attempts", { method: "POST" })).status).toBe(200)
