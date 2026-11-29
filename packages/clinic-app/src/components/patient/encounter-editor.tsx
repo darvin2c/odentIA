@@ -307,6 +307,8 @@ type TextKey = (typeof TEXT_KEYS)[number]
 const isTextKey = (key: string): key is TextKey => (TEXT_KEYS as readonly string[]).includes(key)
 
 const AUTOSAVE_MS = 800
+/** Sin conexión se vuelve a intentar solo: «online» no llega si el wifi sigue y lo que cae es internet. */
+const RETRY_MS = 5000
 const MAX_REASON = 2000
 const MAX_EVOLUTION = 10000
 const MAX_INDICATIONS = 4000
@@ -851,6 +853,8 @@ export function EncounterEditor({
   const conflictRef = useRef<Set<DraftKey>>(new Set())
   /** El último aviso de otra pestaña: con él corta la barrera si solo queda lo en conflicto. */
   const staleRef = useRef<unknown>(null)
+  // Textos enviados sin respuesta (se cortó): pudieron llegar, así que su base ya no se sabe.
+  const unconfirmedRef = useRef<DraftPatch | null>(null)
   // Lo último guardado de cada texto, como lo devolvió el servidor: viaja como `base`.
   const savedTextRef = useRef<Record<TextKey, string | null>>({
     reason: encounter.reason ?? null,
@@ -877,6 +881,13 @@ export function EncounterEditor({
       if (dirtyRef.current.size > 0) void drain().catch(() => {})
     }
   }, [])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `drain` solo lee refs
+  useEffect(() => {
+    if (saveState !== "offline") return
+    const again = window.setInterval(() => void drain().catch(() => {}), RETRY_MS)
+    return () => window.clearInterval(again)
+  }, [saveState])
 
   const branchesQuery = useQuery({
     queryKey: ["branches"],
@@ -994,20 +1005,40 @@ export function EncounterEditor({
       // El aviso de otra pestaña: lo demás se guardó; ese campo queda con lo escrito, sin enviarse.
       let stale: unknown = null
       try {
-        if (mountedRef.current) setSaveState("saving")
+        // Reintentando sin conexión se sigue diciendo «Sin conexión» hasta que algo llegue.
+        if (mountedRef.current) setSaveState((current) => (current === "offline" ? current : "saving"))
         for (;;) {
           const sendable = [...dirtyRef.current].filter((key) => !conflictRef.current.has(key))
           if (sendable.length === 0) break
           sentAny = true
+          // Antes que lo nuevo se confirma lo que quedó sin respuesta: si había llegado o no, el servidor lo
+          // acepta, y lo nuevo parte de ahí. Si no, seguir escribiendo daba un falso «otra pestaña» (QA del 29 nov).
+          const doubt = unconfirmedRef.current
+          if (doubt) {
+            try {
+              const confirmed = await apiFetch<{ data: Encounter }>(
+                `/api/patients/${patientId}/encounters/${encounterId}`,
+                { method: "PATCH", body: JSON.stringify(doubt) },
+              )
+              latestWriteAtRef.current = Math.max(latestWriteAtRef.current, new Date(confirmed.data.updatedAt).getTime())
+              for (const key of Object.keys(doubt.base ?? {}) as TextKey[]) savedTextRef.current[key] = confirmed.data[key] ?? null
+              savedAny = true
+            } catch (err) {
+              // Rechazado (otra pestaña cambió algo): lo dice el envío de abajo. Sin respuesta, se espera.
+              if (!(err instanceof ApiError && err.status < 500)) throw err
+            }
+            unconfirmedRef.current = null
+          }
           for (const key of sendable) dirtyRef.current.delete(key)
           for (const key of sendable) sent.add(key)
           for (const key of sendable) inflightRef.current.add(key)
+          const body = buildBody(sendable)
           try {
             const saved = await apiFetch<{ data: Encounter }>(
               `/api/patients/${patientId}/encounters/${encounterId}`,
               {
                 method: "PATCH",
-                body: JSON.stringify(buildBody(sendable)),
+                body: JSON.stringify(body),
               },
             )
             latestWriteAtRef.current = Math.max(
@@ -1037,6 +1068,13 @@ export function EncounterEditor({
               continue
             }
             for (const key of sendable) dirtyRef.current.add(key)
+            // Un rechazo del servidor dice que no se guardó; sin respuesta o con un fallo suyo, no se sabe.
+            if (body.base && !(err instanceof ApiError && err.status < 500)) {
+              unconfirmedRef.current = {
+                ...Object.fromEntries(Object.keys(body.base).map((key) => [key, body[key as TextKey]])),
+                base: body.base,
+              }
+            }
             throw err
           } finally {
             for (const key of sendable) inflightRef.current.delete(key)
@@ -1097,7 +1135,8 @@ export function EncounterEditor({
     dirtyRef.current.add(key)
     if (mountedRef.current) {
       setSaveError(null)
-      setSaveState(drainRef.current ? "saving" : "pending")
+      // Sin conexión lo sigue diciendo (y avisando antes de salir) aunque se siga escribiendo.
+      setSaveState((current) => (current === "offline" ? current : drainRef.current ? "saving" : "pending"))
     }
     window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => {
