@@ -1703,6 +1703,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "La app es para celulares Android. Se descarga en gestoria24.com/android, sin cuenta; mientras no haya una versión publicada, la página dice que la descarga aún no está disponible.",
           "En su celular abre el archivo descargado, permite la instalación cuando Android lo pregunte y entra con su correo y contraseña. Para iPhone, por ahora, no hay app.",
+          "Para confirmar su correo o elegir otra contraseña desde la app, toca el botón del correo en ese mismo celular y se abre gestorIA Reparto: no copia ningún enlace. Si lo abre en una computadora, la página le dice que lo abra en su celular.",
         ],
         needs: "team.manage",
         screen: "equipo",

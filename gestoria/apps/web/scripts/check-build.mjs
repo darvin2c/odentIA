@@ -33,9 +33,14 @@ const PAGINAS = [
 ]
 // El seguimiento de una entrega: existe, no se indexa y no va en el mapa.
 const SEGUIMIENTO = "delivery.html"
+// Los correos de gestorIA Reparto llevan aquí (ADR 0251), y Android lo reconoce como de la app.
+const COURIER_EMAIL = "courier/email.html"
+const ASSET_LINKS = ".well-known/assetlinks.json"
 for (const file of [
   ...PAGINAS,
   SEGUIMIENTO,
+  COURIER_EMAIL,
+  ASSET_LINKS,
   "sitemap-index.xml",
   "sitemap-0.xml",
   "robots.txt",
@@ -71,6 +76,21 @@ if (fallos.length === 0) {
     fallos.push(`${SEGUIMIENTO} no lleva noindex`)
   if (mapa.includes(`<loc>${site}/delivery</loc>`))
     fallos.push("el seguimiento está en el mapa del sitio")
+  const correo = read(COURIER_EMAIL)
+  if (!correo.includes('name="robots" content="noindex'))
+    fallos.push(`${COURIER_EMAIL} no lleva noindex`)
+  if (mapa.includes(`<loc>${site}/courier/email</loc>`))
+    fallos.push("la página de los correos de Reparto está en el mapa del sitio")
+  // La dirección lleva el token: ni se da a otros sitios ni la página se conecta con nadie.
+  if (!correo.includes('name="referrer" content="no-referrer"'))
+    fallos.push(`${COURIER_EMAIL} no apaga el referrer`)
+  if (!correo.includes("connect-src &#39;none&#39;") && !correo.includes("connect-src 'none'"))
+    fallos.push(`${COURIER_EMAIL} no impide conectarse`)
+  if (/(?:src|href)="(?:https?:)?\/\/(?!gestoria24\.com)/.test(correo))
+    fallos.push(`${COURIER_EMAIL} carga o enlaza algo de otro sitio`)
+  const links = JSON.parse(read(ASSET_LINKS))
+  if (links[0]?.target?.package_name !== "com.gestoria24.reparto")
+    fallos.push(`${ASSET_LINKS} no nombra la app del repartidor`)
   if (!read("index.html").includes("gestorIA es una marca del Grupo Sallca"))
     fallos.push("la portada no lleva la firma")
   // El enlace del logo ya dice «gestorIA, inicio»: el dibujo no se lee otra vez.

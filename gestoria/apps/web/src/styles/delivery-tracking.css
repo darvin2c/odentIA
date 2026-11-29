@@ -37,6 +37,21 @@
   font-size: 32px;
   font-weight: 500;
 }
+/* Sofi en su moto (scripts/courier-scooter.ts): siempre 4:3, sobre el color suave de la tienda. */
+.seguimiento__moto {
+  position: relative;
+  justify-self: stretch;
+  aspect-ratio: 4 / 3;
+  border-radius: 20px;
+  background: linear-gradient(#ffffff, var(--marca-suave));
+  touch-action: manipulation;
+}
+.seguimiento__moto canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 .seguimiento__noticia {
   display: grid;
   justify-items: start;

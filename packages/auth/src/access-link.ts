@@ -5,6 +5,7 @@ import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api
 import { setSessionCookie } from "better-auth/cookies"
 import { generateRandomString } from "better-auth/crypto"
 import { z } from "zod"
+import { courierEmailLink, courierPasswordTemplate, fromCourierApp } from "./courier-mail.js"
 
 /**
  * «¿Olvidaste tu contraseña?» con un enlace que deja a la persona dentro de su
@@ -44,6 +45,11 @@ export interface AccessLinkOptions {
   webURL: string
   /** La marca de los correos: la del dominio de la instancia (issue 229). */
   brand?: MailBrand
+  /**
+   * La página que entrega el enlace a la app del repartidor (ADR 0251, `courierEmailPage`): lo que
+   * pide esa app lleva ahí en vez de a `/access-link/verify`. Sin ella, nada cambia.
+   */
+  courierPage?: string | null
 }
 
 type PasswordMark = { session: string | null; createdAt: string }
@@ -182,19 +188,23 @@ export const accessLink = (options: AccessLinkOptions) => {
           const url = new URL(`${ctx.context.baseURL}/access-link/verify`)
           url.searchParams.set("token", token)
           const firstName = (user as { firstName?: string }).firstName || user.name.split(" ")[0]
+          const texts = {
+            firstName,
+            expiresText: expiresText(expiresAt, ctx.body.timeZone),
+            brand: options.brand,
+          }
+          const template =
+            options.courierPage && fromCourierApp(ctx.headers)
+              ? courierPasswordTemplate({
+                  ...texts,
+                  url: courierEmailLink(options.courierPage, "password", token),
+                })
+              : accessLinkTemplate({ ...texts, url: url.toString() })
           // El envío no se espera: con cuenta o sin ella se responde igual y a la vez, también
           // si el correo falla (un 500 solo con cuenta la delataría). La falla queda en el registro.
           ctx.context.runInBackground(
             options.mailer
-              .send({
-                to: user.email,
-                ...accessLinkTemplate({
-                  firstName,
-                  url: url.toString(),
-                  expiresText: expiresText(expiresAt, ctx.body.timeZone),
-                  brand: options.brand,
-                }),
-              })
+              .send({ to: user.email, ...template })
               .catch((error: unknown) => ctx.context.logger.error("No se pudo enviar el enlace de acceso", error)),
           )
           return ctx.json({ status: true })
