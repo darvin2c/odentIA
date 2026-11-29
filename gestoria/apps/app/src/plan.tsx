@@ -171,7 +171,7 @@ function Balance({ state, receiptHere }: { state: Known; receiptHere: boolean })
             {plan ? `Plan ${plan.name}` : "Sin plan todavía"}
           </h2>
           {access ? (
-            <Badge variant={access.status === "activa" ? "secondary" : "outline"}>
+            <Badge variant={access.status === "active" ? "secondary" : "outline"}>
               {STATUS_WORDS[access.status]}
             </Badge>
           ) : null}

@@ -107,13 +107,13 @@ describe("qué ve cada rol en Configuración", () => {
 /** Calzados Rosa: tiene casi todo; le falta la pasarela y probar a Sofi. */
 const ROSA: ConfigOverview = {
   steps: [
-    { step: "datos", state: "hecho", skippable: false, sells: true },
-    { step: "catalogo", state: "hecho", skippable: false, sells: true },
-    { step: "pagos", state: "hecho", skippable: false, sells: true },
-    { step: "entregas", state: "hecho", skippable: false, sells: true },
+    { step: "details", state: "hecho", skippable: false, sells: true },
+    { step: "catalog", state: "hecho", skippable: false, sells: true },
+    { step: "payments", state: "hecho", skippable: false, sells: true },
+    { step: "deliveries", state: "hecho", skippable: false, sells: true },
     { step: "chats", state: "pronto", skippable: false, sells: true },
     { step: "sofi", state: "falta", skippable: true, sells: true },
-    { step: "equipo", state: "hecho", skippable: true, sells: false },
+    { step: "team", state: "hecho", skippable: true, sells: false },
   ],
   brand: { publicName: "Calzados Rosa", brandColor: "#be185d", logo: true, link: "calzadosrosa" },
   catalog: { products: 32, withStock: 30 },
@@ -161,7 +161,7 @@ const ROSA: ConfigOverview = {
   whatsapp: { displayNumber: null },
   plan: {
     name: "Emprende",
-    status: "activa",
+    status: "active",
     creditLeftCents: 1035,
     currency: "USD",
     toPay: false,
@@ -176,7 +176,11 @@ const CARMEN: ConfigOverview = {
   steps: ROSA.steps.map((s) => ({
     ...s,
     state:
-      s.step === "datos" || s.step === "pagos" ? "hecho" : s.step === "chats" ? "pronto" : "falta",
+      s.step === "details" || s.step === "payments"
+        ? "hecho"
+        : s.step === "chats"
+          ? "pronto"
+          : "falta",
   })),
   brand: { publicName: null, brandColor: null, logo: false, link: null },
   catalog: { products: 0, withStock: 0 },
@@ -250,7 +254,7 @@ describe("lo que falta para vender", () => {
       ...CARMEN,
       // El servidor no manda el link sin pasarela (`chargingPaymentsIn`) ni da el paso por hecho.
       payments: [],
-      steps: CARMEN.steps.map((s) => (s.step === "pagos" ? { ...s, state: "falta" } : s)),
+      steps: CARMEN.steps.map((s) => (s.step === "payments" ? { ...s, state: "falta" } : s)),
     }
     const payments = toDoItems(onlyLink, STORE).selling.find((i) => i.id === "pagos")
     expect(payments).toMatchObject({ state: "falta", action: { label: "Agregar un medio" } })
@@ -334,7 +338,7 @@ describe("cómo está cada parte", () => {
     const owing = configLines({ ...ROSA, plan: { ...ROSA.plan!, toPay: true } }, STORE)
     expect(owing.plan).toMatchObject({ status: "Por pagar", pending: true })
     const late = configLines(
-      { ...ROSA, plan: { ...ROSA.plan!, status: "gracia", toPay: true } },
+      { ...ROSA, plan: { ...ROSA.plan!, status: "grace", toPay: true } },
       STORE,
     )
     expect(late.plan).toMatchObject({ status: "Pago pendiente", pending: true })

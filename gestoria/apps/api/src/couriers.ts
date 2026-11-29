@@ -126,7 +126,7 @@ export async function setDeliverySlots(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: "Franjas de entrega",
       detail: { franjas: input.slots.map(slotLabel) },
     })

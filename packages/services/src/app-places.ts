@@ -9,7 +9,7 @@ import { ServiceError } from "./errors.js"
 /**
  * Los lugares de la persona en las apps que son otro sistema (ADR 0217): las tiendas de gestorIA.
  * La cuenta no lee la base de gestorIA: guarda la copia de lo que gestorIA le avisa por el
- * acuerdo (`equipo.cambiado`, el equipo entero de una tienda) y con ella arma el selector de
+ * acuerdo (`team.changed`, el equipo entero de una tienda) y con ella arma el selector de
  * lugares de las clínicas y frena el cierre de la cuenta del único Dueño de una tienda.
  *
  * La copia puede ir unos segundos detrás de la app (el aviso sale de su bandeja cada 30
@@ -33,7 +33,7 @@ const PLACE_WORDS: Record<AppPlaceApp, { one: string; many: string; app: string 
 export async function applyTeamChanged(
   tx: Db,
   app: AppPlaceApp,
-  event: Extract<AppEvent, { type: "equipo.cambiado" }>,
+  event: Extract<AppEvent, { type: "team.changed" }>,
 ): Promise<void> {
   const { account: ref, name, members } = event.data
   const at = new Date(event.timestamp)

@@ -286,9 +286,9 @@ describe("el dominio de una app que es otro sistema (gestorIA, ADR 0201)", () =>
         accountEventSenders: [{ app: "gestoria", url: "https://servidor.gestoria.test/avisos/cuenta", secret: EVENTS_SECRET }],
       })
     const usage = JSON.stringify({
-      type: "uso.contado",
+      type: "usage.counted",
       timestamp: "2026-11-22T12:00:00.000Z",
-      data: { account: "tienda-1", kind: "conversacion", outcome: "atendida", conversation: "c-1", occurredAt: "2026-11-22T12:00:00.000Z" },
+      data: { account: "tienda-1", kind: "conversation", outcome: "attended", conversation: "c-1", occurredAt: "2026-11-22T12:00:00.000Z" },
     })
     const send = (target: ReturnType<typeof createApp>, body: string, secret = SECRET, host = "api.gestoria.test", path = "/api/contract/events") =>
       target.request(`https://${host}${path}`, {
@@ -308,11 +308,11 @@ describe("el dominio de una app que es otro sistema (gestorIA, ADR 0201)", () =>
       const tampered = await app.request("https://api.gestoria.test/api/contract/events", {
         method: "POST",
         headers: { "content-type": "application/json", ...signAccountEvent({ secret: SECRET, id: "aviso-2", body: usage }) },
-        body: usage.replace("atendida", "pedido"),
+        body: usage.replace("attended", "order"),
       })
       expect(tampered.status).toBe(401)
       // Un precio o un tipo que no es del acuerdo no pasa.
-      expect((await send(app, usage.replace("atendida", "cita"))).status).toBe(400)
+      expect((await send(app, usage.replace("attended", "cita"))).status).toBe(400)
       expect((await send(app, "no es json")).status).toBe(400)
       // Un aviso puede traer un comprobante (hasta 1,5 MB en base64); una pregunta, no.
       expect((await send(app, JSON.stringify({ account: "x".repeat(2_200_000) }))).status).toBe(413)

@@ -355,7 +355,7 @@ async function saveConnection(
   await tx.insert(storeEvent).values({
     storeId,
     actorUserId: person.userId,
-    action: "configuracion.pago",
+    action: "settings.payment",
     subject: "Link de pago",
     detail: { conectado: values.provider, modo: values.mode, con: values.connectedWith },
   })
@@ -558,7 +558,7 @@ export async function revokeLinkIn(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: null,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: "Link de pago",
       detail: { sinPermiso: row.provider },
     })
@@ -630,7 +630,7 @@ export async function disconnectPaymentLink(appDb: Db, person: Person, storeId: 
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: "Link de pago",
       detail: { desconectado: row.provider },
     })

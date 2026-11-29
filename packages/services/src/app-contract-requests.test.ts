@@ -67,7 +67,7 @@ async function account(ref: string): Promise<string> {
     GESTORIA,
     `abre-${ref}`,
     {
-      type: "cuenta.abierta",
+      type: "account.opened",
       timestamp: NOW.toISOString(),
       data: { account: ref, name: `Tienda ${ref}`, country: "PE", ownerUserId: "pedidos-duena" },
     },
@@ -367,7 +367,7 @@ describe("abrir la cuenta de un cliente", () => {
       GESTORIA,
       "abre-zapatos",
       {
-        type: "cuenta.abierta",
+        type: "account.opened",
         timestamp: new Date(NOW.getTime() + 1000).toISOString(),
         data: { account: ref, name: "Zapatos Lima", country: "PE", ownerUserId: "pedidos-duena" },
       },
@@ -428,7 +428,7 @@ describe("el comprobante que sube la app", () => {
     },
   }
   const receipt = (ref: string, chargeId: string, base64: string, amountCents = 500) => ({
-    type: "pago.comprobante" as const,
+    type: "payment.receipt" as const,
     timestamp: NOW.toISOString(),
     data: {
       account: ref,

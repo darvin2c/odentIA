@@ -72,17 +72,17 @@ describe("los mensajes del acuerdo", () => {
   it("la app avisa que abrió una cuenta, lo que usó y que pide soporte", () => {
     for (const event of [
       {
-        type: "cuenta.abierta",
+        type: "account.opened",
         timestamp: at,
         data: { account: "tienda-1", name: "Calzados Rosa", country: "PE", ownerUserId: "u-1" },
       },
       {
-        type: "uso.contado",
+        type: "usage.counted",
         timestamp: at,
         data: {
           account: "tienda-1",
-          kind: "conversacion",
-          outcome: "pedido",
+          kind: "conversation",
+          outcome: "order",
           conversation: "c-1",
           occurredAt: at,
           channel: "whatsapp",
@@ -90,11 +90,11 @@ describe("los mensajes del acuerdo", () => {
       },
       // Lo que miró la IA de fotos de gestorIA: la mirada, sus fotos y lo que costó.
       {
-        type: "uso.contado",
+        type: "usage.counted",
         timestamp: at,
         data: {
           account: "tienda-1",
-          kind: "ia_fotos",
+          kind: "photo_ai",
           look: "l-1",
           photos: 3,
           costMicros: 350,
@@ -102,18 +102,18 @@ describe("los mensajes del acuerdo", () => {
         },
       },
       {
-        type: "soporte.pedido",
+        type: "support.requested",
         timestamp: at,
-        data: { account: "tienda-1", userId: "u-1", kind: "cobro", question: "¿Cómo pago?" },
+        data: { account: "tienda-1", userId: "u-1", kind: "billing", question: "¿Cómo pago?" },
       },
       // Desde la Ayuda de cualquier rol: la pantalla y el rol van con la pregunta (ADR 0221).
       {
-        type: "soporte.pedido",
+        type: "support.requested",
         timestamp: at,
         data: {
           account: "tienda-1",
           userId: "u-2",
-          kind: "pregunta",
+          kind: "question",
           question: "No me deja confirmar el pago",
           screen: "/pedidos?pedido=p-1",
           role: "Ventas",
@@ -127,55 +127,69 @@ describe("los mensajes del acuerdo", () => {
     const bad = [
       { type: "cuenta.cerrada", timestamp: at, data: {} },
       {
-        type: "cuenta.abierta",
+        type: "account.opened",
         timestamp: at,
         data: { account: "t", name: "x", country: "Perú", ownerUserId: "u" },
       },
       {
-        type: "cuenta.abierta",
+        type: "account.opened",
         timestamp: "ayer",
         data: { account: "t", name: "x", country: null, ownerUserId: "u" },
       },
       // La mirada sin fotos, o con un tipo que el acuerdo no conoce.
       {
-        type: "uso.contado",
-        timestamp: at,
-        data: { account: "t", kind: "ia_fotos", look: "l", photos: 0, costMicros: null, occurredAt: at },
-      },
-      {
-        type: "uso.contado",
-        timestamp: at,
-        data: { account: "t", kind: "ia_video", look: "l", photos: 1, costMicros: null, occurredAt: at },
-      },
-      // El precio nunca lo dice la app.
-      {
-        type: "uso.contado",
+        type: "usage.counted",
         timestamp: at,
         data: {
           account: "t",
-          kind: "conversacion",
+          kind: "photo_ai",
+          look: "l",
+          photos: 0,
+          costMicros: null,
+          occurredAt: at,
+        },
+      },
+      {
+        type: "usage.counted",
+        timestamp: at,
+        data: {
+          account: "t",
+          kind: "ia_video",
+          look: "l",
+          photos: 1,
+          costMicros: null,
+          occurredAt: at,
+        },
+      },
+      // El precio nunca lo dice la app.
+      {
+        type: "usage.counted",
+        timestamp: at,
+        data: {
+          account: "t",
+          kind: "conversation",
           outcome: "cita",
           conversation: "c",
           occurredAt: at,
         },
       },
       {
-        type: "soporte.pedido",
+        type: "support.requested",
         timestamp: at,
         data: { account: "t", userId: "u", kind: "acceso", question: "x" },
       },
       {
-        type: "soporte.pedido",
+        type: "support.requested",
         timestamp: at,
-        data: { account: " ", userId: "u", kind: "pregunta", question: "x" },
+        data: { account: " ", userId: "u", kind: "question", question: "x" },
       },
       {
-        type: "soporte.pedido",
+        type: "support.requested",
         timestamp: at,
         data: {
           account: "t",
           userId: "u",
-          kind: "pregunta",
+          kind: "question",
           question: "x",
           screen: "/".repeat(201),
         },
@@ -204,7 +218,7 @@ describe("los mensajes del acuerdo", () => {
     const known = {
       ...unknown,
       found: true,
-      access: { allowed: true, status: "prueba", reason: null, readOnlyAt: null, trialEndsAt: at },
+      access: { allowed: true, status: "trial", reason: null, readOnlyAt: null, trialEndsAt: at },
       agents: { trialExhausted: false, capReached: false },
       budget: {
         currency: "USD",
@@ -233,7 +247,7 @@ describe("los mensajes del acuerdo", () => {
 describe("lo nuevo del acuerdo (ADR 0213)", () => {
   const at = "2026-11-23T12:00:00.000Z"
   const receipt = (base64: string, contentType = "image/png") => ({
-    type: "pago.comprobante",
+    type: "payment.receipt",
     timestamp: at,
     data: {
       account: "tienda-1",
@@ -303,7 +317,7 @@ describe("lo nuevo del acuerdo (ADR 0213)", () => {
 
   it("el equipo de una cuenta va entero, cada persona una vez y con un rol del acuerdo", () => {
     const team = (members: unknown, name: unknown = "Calzados Rosa") => ({
-      type: "equipo.cambiado",
+      type: "team.changed",
       timestamp: at,
       data: { account: "tienda-1", name, members },
     })
@@ -354,6 +368,76 @@ describe("lo nuevo del acuerdo (ADR 0213)", () => {
   })
 })
 
+describe("los nombres de antes, en español", () => {
+  const at = "2026-11-22T12:00:00.000Z"
+  it("un aviso viejo se acepta y sale normalizado al inglés", () => {
+    const usage = appEvent.parse({
+      type: "uso.contado",
+      timestamp: at,
+      data: {
+        account: "t",
+        kind: "conversacion",
+        outcome: "pedido",
+        conversation: "c",
+        occurredAt: at,
+      },
+    })
+    expect(usage).toMatchObject({
+      type: "usage.counted",
+      data: { kind: "conversation", outcome: "order" },
+    })
+    const photos = appEvent.parse({
+      type: "uso.contado",
+      timestamp: at,
+      data: {
+        account: "t",
+        kind: "ia_fotos",
+        look: "l",
+        photos: 2,
+        costMicros: null,
+        occurredAt: at,
+      },
+    })
+    expect(photos).toMatchObject({ type: "usage.counted", data: { kind: "photo_ai" } })
+    const support = appEvent.parse({
+      type: "soporte.pedido",
+      timestamp: at,
+      data: { account: "t", userId: "u", kind: "cobro", question: "x" },
+    })
+    expect(support).toMatchObject({ type: "support.requested", data: { kind: "billing" } })
+    expect(
+      appEvent.parse({
+        type: "equipo.cambiado",
+        timestamp: at,
+        data: { account: "t", name: "T", members: [] },
+      }).type,
+    ).toBe("team.changed")
+  })
+
+  it("el estado viejo de una cuenta se acepta como inglés", () => {
+    const parsed = accountState.parse({
+      account: "t",
+      found: true,
+      at,
+      access: {
+        allowed: false,
+        status: "sin_suscripcion",
+        reason: null,
+        readOnlyAt: null,
+        trialEndsAt: null,
+      },
+      agents: null,
+      budget: null,
+      plan: null,
+      charges: [],
+      payments: [],
+      notices: [],
+      support: [],
+    })
+    expect(parsed.access?.status).toBe("no_subscription")
+  })
+})
+
 describe("la app le pregunta a la Ayuda", () => {
   const topic = {
     id: "pedidos",
@@ -370,7 +454,11 @@ describe("la app le pregunta a la Ayuda", () => {
     expect(CONTRACT_PATHS.help).toBe("/api/contract/help")
     expect(helpAskQuestion.safeParse(question).success).toBe(true)
     expect(
-      helpAskQuestion.safeParse({ ...question, screen: null, previous: { question: "¿y?", where: "Pedidos" } }).success,
+      helpAskQuestion.safeParse({
+        ...question,
+        screen: null,
+        previous: { question: "¿y?", where: "Pedidos" },
+      }).success,
     ).toBe(true)
   })
 
@@ -378,7 +466,14 @@ describe("la app le pregunta a la Ayuda", () => {
     const twice = { ...topic, id: "otro", faqs: topic.faqs }
     for (const bad of [
       { ...question, guide: [] },
-      { ...question, guide: Array.from({ length: HELP_GUIDE_MAX_TOPICS + 1 }, (_, i) => ({ ...topic, id: `t${i}`, faqs: [] })) },
+      {
+        ...question,
+        guide: Array.from({ length: HELP_GUIDE_MAX_TOPICS + 1 }, (_, i) => ({
+          ...topic,
+          id: `t${i}`,
+          faqs: [],
+        })),
+      },
       { ...question, guide: [topic, topic] },
       { ...question, guide: [topic, twice] },
       { ...question, question: "  " },
@@ -396,7 +491,11 @@ describe("la app le pregunta a la Ayuda", () => {
         id: `t${t}`,
         faqs: Array.from({ length: 70 }, (_, f) => ({ ...topic.faqs[0]!, id: `t${t}-f${f}` })),
       })),
-      { ...topic, id: "ultimo", faqs: Array.from({ length: lastFaqs }, (_, f) => ({ ...topic.faqs[0]!, id: `u-f${f}` })) },
+      {
+        ...topic,
+        id: "ultimo",
+        faqs: Array.from({ length: lastFaqs }, (_, f) => ({ ...topic.faqs[0]!, id: `u-f${f}` })),
+      },
     ]
     expect(HELP_GUIDE_MAX_OPTIONS).toBe(498)
     // 8 temas y 490 preguntas: 498.
@@ -411,9 +510,18 @@ describe("la app le pregunta a la Ayuda", () => {
   const ASK_ID = "6f1d8a52-3c1b-4b8e-9f3e-2a7c5d9e0b11"
 
   it("responde con ids de la guía, nunca frases, y el id de la pregunta", () => {
-    const answer = { askId: ASK_ID, via: "jev", verdict: "duda", shown: [], offered: ["faq:pedido-anular", "tema:pedidos"], written: null }
+    const answer = {
+      askId: ASK_ID,
+      via: "jev",
+      verdict: "duda",
+      shown: [],
+      offered: ["faq:pedido-anular", "tema:pedidos"],
+      written: null,
+    }
     expect(helpAskAnswer.safeParse(answer).success).toBe(true)
-    expect(helpAskAnswer.safeParse({ ...answer, offered: ["¿Cómo anulo un pedido?"] }).success).toBe(false)
+    expect(
+      helpAskAnswer.safeParse({ ...answer, offered: ["¿Cómo anulo un pedido?"] }).success,
+    ).toBe(false)
     expect(helpAskAnswer.safeParse({ ...answer, via: "exacta" }).success).toBe(false)
     expect(helpAskAnswer.safeParse({ ...answer, askId: "pregunta-1" }).success).toBe(false)
     const { askId: _, ...withoutId } = answer

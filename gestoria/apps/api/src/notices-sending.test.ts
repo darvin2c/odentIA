@@ -183,25 +183,25 @@ describe("activar un celular y elegir qué llega", () => {
     const mine = await call("lucia", "GET", `${base}/notifications`)
     expect(mine.status).toBe(200)
     expect(mine.json.kinds.map((kind: Json) => [kind.kind, kind.on])).toEqual([
-      ["pagos", true],
+      ["payments", true],
       ["chats", true],
-      ["no_entregado", true],
-      ["sofi_pedido", false],
-      ["preguntas", true],
+      ["undelivered", true],
+      ["sofi_order", false],
+      ["questions", true],
     ])
     expect(mine.json.devices).toBe(1)
     expect(
-      (await call("lucia", "PATCH", `${base}/notifications`, { kinds: ["pagos", "dinero"] }))
+      (await call("lucia", "PATCH", `${base}/notifications`, { kinds: ["payments", "money"] }))
         .status,
     ).toBe(403)
     const saved = await call("lucia", "PATCH", `${base}/notifications`, {
-      kinds: ["pagos", "no_entregado", "sofi_pedido"],
+      kinds: ["payments", "undelivered", "sofi_order"],
     })
     expect(saved.json.kinds.filter((kind: Json) => kind.on).map((kind: Json) => kind.kind)).toEqual(
-      ["pagos", "no_entregado", "sofi_pedido"],
+      ["payments", "undelivered", "sofi_order"],
     )
     const owner = await call("rosa", "GET", `${base}/notifications`)
-    expect(owner.json.kinds.map((kind: Json) => kind.kind)).toContain("dinero")
+    expect(owner.json.kinds.map((kind: Json) => kind.kind)).toContain("money")
   })
 })
 

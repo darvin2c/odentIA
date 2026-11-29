@@ -93,7 +93,7 @@ function stateOf(account: string): AccountState {
     account,
     found: account === STORE_ID,
     at,
-    access: { allowed: true, status: "activa", reason: null, readOnlyAt: null, trialEndsAt: null },
+    access: { allowed: true, status: "active", reason: null, readOnlyAt: null, trialEndsAt: null },
     agents: { trialExhausted: false, capReached: false },
     budget: {
       currency: "USD",

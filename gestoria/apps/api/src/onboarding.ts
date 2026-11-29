@@ -32,14 +32,14 @@ import { inStore, StoreError } from "./stores.js"
  */
 
 /** Los pasos que se pueden saltar porque no aplican a toda tienda. */
-export const SKIPPABLE_STEPS: readonly SetupStep[] = ["sofi", "equipo"]
+export const SKIPPABLE_STEPS: readonly SetupStep[] = ["sofi", "team"]
 
 /**
  * Los pasos que no frenan la venta: con o sin equipo se vende. Se muestran, pero no se cuentan
  * como falta (ni en Inicio ni en «Lo que falta» de Configuración) y no impiden que la lista quede
  * lista.
  */
-const NOT_SELLING_STEPS: readonly SetupStep[] = ["equipo"]
+const NOT_SELLING_STEPS: readonly SetupStep[] = ["team"]
 
 /**
  * Si ya se pueden conectar los chats. Mientras la Bandeja espera la app de Meta, no: el paso dice
@@ -83,19 +83,19 @@ export interface SetupStepView {
 
 function isDone(step: SetupStep, facts: SetupFacts): boolean | null {
   switch (step) {
-    case "datos":
+    case "details":
       return facts.country !== null
-    case "catalogo":
+    case "catalog":
       return facts.productsWithStock > 0
-    case "pagos":
+    case "payments":
       return facts.payments.length > 0
-    case "entregas":
+    case "deliveries":
       return facts.deliveries.length > 0
     case "chats":
       return facts.chats
     case "sofi":
       return facts.triedSofi
-    case "equipo":
+    case "team":
       return facts.members > 1 || facts.invitations > 0
   }
 }

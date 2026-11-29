@@ -43,8 +43,8 @@ import { inStore, StoreError } from "./stores.js"
  * gestorIA y la administración (paso B7 del lienzo B), con el acuerdo de `@odentia/contract`
  * (ADR 0211 y 0212). Nadie lee la base del otro:
  *
- * - **gestorIA avisa** lo que pasó: abrió o cambió una tienda (`cuenta.abierta`), Sofi atendió una
- *   conversación o tomó un pedido (`uso.contado`) y alguien pide ayuda (`soporte.pedido`). Cada
+ * - **gestorIA avisa** lo que pasó: abrió o cambió una tienda (`account.opened`), Sofi atendió una
+ *   conversación o tomó un pedido (`usage.counted`) y alguien pide ayuda (`support.requested`). Cada
  *   aviso se guarda en `contract_outbox` en la misma transacción que lo que lo causó, y
  *   `deliverOutbox` lo envía y lo reintenta siempre con la misma clave (su id): la administración
  *   reconoce un repetido y nunca lo cuenta dos veces; nada se pierde.
@@ -148,7 +148,7 @@ export async function noteStoreAccount(
     const [last] = await tx
       .select({ payload: contractOutbox.payload })
       .from(contractOutbox)
-      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "cuenta.abierta")))
+      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "account.opened")))
       .orderBy(desc(contractOutbox.createdAt))
       .limit(1)
     const before = last?.payload.data as typeof data | undefined
@@ -160,7 +160,7 @@ export async function noteStoreAccount(
     )
       return
   }
-  await enqueue(tx, storeId, { type: "cuenta.abierta", timestamp: now.toISOString(), data })
+  await enqueue(tx, storeId, { type: "account.opened", timestamp: now.toISOString(), data })
 }
 
 /** El equipo entero de la tienda para la cuenta: su nombre y cada persona con su rol, en orden estable. */
@@ -203,12 +203,12 @@ export async function noteStoreTeam(tx: Db, storeId: string, force = false): Pro
     const [last] = await tx
       .select({ payload: contractOutbox.payload })
       .from(contractOutbox)
-      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "equipo.cambiado")))
+      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "team.changed")))
       .orderBy(desc(contractOutbox.createdAt))
       .limit(1)
     if (last && sameTeam(last.payload.data, data)) return false
   }
-  await enqueue(tx, storeId, { type: "equipo.cambiado", timestamp: now.toISOString(), data })
+  await enqueue(tx, storeId, { type: "team.changed", timestamp: now.toISOString(), data })
   return true
 }
 
@@ -255,7 +255,7 @@ export async function countConversation(
   tx: Db,
   storeId: string,
   conversation: { id: string; channel: ConversationChannel | OrderChannel },
-  outcome: "atendida" | "pedido",
+  outcome: "attended" | "order",
   now = new Date(),
 ): Promise<void> {
   if (conversation.channel === "prueba") return
@@ -269,29 +269,29 @@ export async function countConversation(
         gt(contractOutbox.createdAt, new Date(now.getTime() - CONVERSATION_WINDOW_MS)),
       ),
     )
-  // La clave es «uso:<conversación>:<inicio de su ventana en ms>:<resultado>».
+  // La clave es «usage:<conversación>:<inicio de su ventana en ms>:<resultado>».
   const live = recent
     .map((row) => Number(row.dedupe?.split(":")[2]))
     .filter((start) => Number.isFinite(start) && start > now.getTime() - CONVERSATION_WINDOW_MS)
   // Atendida en una ventana que ya se contó: nada nuevo que avisar.
-  if (outcome === "atendida" && live.length > 0) return
+  if (outcome === "attended" && live.length > 0) return
   const start = live.length > 0 ? Math.min(...live) : now.getTime()
   await enqueue(
     tx,
     storeId,
     {
-      type: "uso.contado",
+      type: "usage.counted",
       timestamp: now.toISOString(),
       data: {
         account: storeId,
-        kind: "conversacion",
+        kind: "conversation",
         outcome,
         conversation: `${conversation.id}:${start}`,
         occurredAt: now.toISOString(),
         channel: usageChannel(conversation.channel),
       },
     },
-    { dedupe: `uso:${conversation.id}:${start}:${outcome}`, conversationId: conversation.id },
+    { dedupe: `usage:${conversation.id}:${start}:${outcome}`, conversationId: conversation.id },
   )
 }
 
@@ -318,18 +318,18 @@ export async function countPhotoLook(
     tx,
     storeId,
     {
-      type: "uso.contado",
+      type: "usage.counted",
       timestamp: now.toISOString(),
       data: {
         account: storeId,
-        kind: "ia_fotos",
+        kind: "photo_ai",
         look: look.id,
         photos: look.photos,
         costMicros: look.costMicros,
         occurredAt: now.toISOString(),
       },
     },
-    { id: look.id, dedupe: `ia_fotos:${look.id}` },
+    { id: look.id, dedupe: `photo_ai:${look.id}` },
   )
 }
 
@@ -345,7 +345,13 @@ export const supportInput = z.object({
  */
 export const helpRequestInput = z.object({
   question: z.string().trim().min(1, "Cuéntanos qué pasó").max(500, "Máximo 500 caracteres"),
-  kind: z.enum(["pregunta", "problema"]).default("pregunta"),
+  // La Ayuda compartida manda «pregunta» o «problema»; el acuerdo los dice en inglés.
+  kind: z
+    .enum(["pregunta", "problema", "question", "problem"])
+    .default("pregunta")
+    .transform((kind): "question" | "problem" =>
+      kind === "problema" || kind === "problem" ? "problem" : "question",
+    ),
   screen: z
     .string()
     .trim()
@@ -375,7 +381,7 @@ async function pendingSupport(
     .where(
       and(
         eq(contractOutbox.storeId, storeId),
-        eq(contractOutbox.type, "soporte.pedido"),
+        eq(contractOutbox.type, "support.requested"),
         stateAt
           ? or(isNull(contractOutbox.sentAt), gt(contractOutbox.sentAt, stateAt))
           : isNull(contractOutbox.sentAt),
@@ -413,7 +419,7 @@ async function enqueueSupport(
       "Las preguntas anteriores de la tienda todavía no salen. Espera unos minutos y vuelve a enviar.",
     )
   await enqueue(tx, storeId, {
-    type: "soporte.pedido",
+    type: "support.requested",
     timestamp: now.toISOString(),
     data: {
       account: storeId,
@@ -684,7 +690,7 @@ async function pendingReceipts(tx: Db, storeId: string, stateAt: Date | null = n
     .where(
       and(
         eq(contractOutbox.storeId, storeId),
-        eq(contractOutbox.type, "pago.comprobante"),
+        eq(contractOutbox.type, "payment.receipt"),
         stateAt
           ? or(isNull(contractOutbox.sentAt), gt(contractOutbox.sentAt, stateAt))
           : isNull(contractOutbox.sentAt),
@@ -768,7 +774,7 @@ export async function sendReceipt(
         "Ya subiste un comprobante de ese cobro: espera a que salga.",
       )
     await enqueue(tx, storeId, {
-      type: "pago.comprobante",
+      type: "payment.receipt",
       timestamp: now.toISOString(),
       data: {
         account: storeId,
@@ -795,7 +801,7 @@ export async function purgeOutbox(ownerDb: Db, now = new Date()): Promise<number
     .where(
       and(
         or(lt(contractOutbox.sentAt, before), lt(contractOutbox.rejectedAt, before)),
-        sql`(${contractOutbox.type} not in ('cuenta.abierta', 'equipo.cambiado') or exists (
+        sql`(${contractOutbox.type} not in ('account.opened', 'team.changed') or exists (
           select 1 from contract_outbox later
           where later.store_id = ${contractOutbox.storeId}
             and later.type = ${contractOutbox.type}
@@ -877,7 +883,7 @@ export async function deliverOutbox(
     .from(contractOutbox)
     .where(
       and(
-        eq(contractOutbox.type, "cuenta.abierta"),
+        eq(contractOutbox.type, "account.opened"),
         isNull(contractOutbox.sentAt),
         gt(contractOutbox.nextAttemptAt, now),
       ),
@@ -885,7 +891,7 @@ export async function deliverOutbox(
   const waiting = new Set(opening.map((row) => row.storeId))
   for (const row of due) {
     // El equipo es para la cuenta, no para la cuenta de cobro: no espera a que se abra.
-    if (waiting.has(row.storeId) && row.type !== "equipo.cambiado") continue
+    if (waiting.has(row.storeId) && row.type !== "team.changed") continue
     // eslint-disable-next-line no-await-in-loop
     const [full] = await ownerDb
       .select({ payload: contractOutbox.payload })
@@ -910,7 +916,7 @@ export async function deliverOutbox(
         // es más de lo que falta, el archivo no es lo que dice) no se reintenta: repetirlo no lo
         // arregla. El Dueño ve por qué, con las palabras de la administración.
         if (
-          row.type === "pago.comprobante" &&
+          row.type === "payment.receipt" &&
           (response.status === 400 || response.status === 409)
         ) {
           rejected = true
@@ -950,7 +956,7 @@ export async function deliverOutbox(
     }
     run.failed++
     if (down) break
-    if (row.type === "cuenta.abierta") waiting.add(row.storeId)
+    if (row.type === "account.opened") waiting.add(row.storeId)
   }
   return run
 }
@@ -1022,7 +1028,7 @@ async function askState(
         .where(
           and(
             eq(contractOutbox.storeId, storeId),
-            eq(contractOutbox.type, "cuenta.abierta"),
+            eq(contractOutbox.type, "account.opened"),
             or(
               isNull(contractOutbox.sentAt),
               gt(contractOutbox.createdAt, new Date(now.getTime() - REOPEN_EVERY_MS)),

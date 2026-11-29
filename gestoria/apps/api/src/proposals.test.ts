@@ -226,11 +226,11 @@ describe("la IA mira las fotos de un producto y propone", () => {
       .where(eq(contractOutbox.id, look!.id))
     expect(usage).toMatchObject({
       storeId,
-      type: "uso.contado",
-      dedupe: `ia_fotos:${look!.id}`,
+      type: "usage.counted",
+      dedupe: `photo_ai:${look!.id}`,
       payload: {
-        type: "uso.contado",
-        data: { account: storeId, kind: "ia_fotos", look: look!.id, photos: 2, costMicros: 350 },
+        type: "usage.counted",
+        data: { account: storeId, kind: "photo_ai", look: look!.id, photos: 2, costMicros: 350 },
       },
     })
     // Nada cambió en la ficha.
@@ -405,7 +405,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
     const charged = await db.ownerDb
       .select({ id: contractOutbox.id })
       .from(contractOutbox)
-      .where(eq(contractOutbox.type, "uso.contado"))
+      .where(eq(contractOutbox.type, "usage.counted"))
     const ids = new Set(charged.map((c) => c.id))
     expect(looks.filter((l) => ids.has(l.id)).map((l) => l.outputTokens)).toEqual([20])
     expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before + 2)
@@ -627,15 +627,15 @@ describe("las reglas de la base", () => {
         tx.insert(contractOutbox).values({
           id: look!.id,
           storeId,
-          type: "uso.contado",
-          payload: { type: "uso.contado", data: { account: storeId, ...data } },
+          type: "usage.counted",
+          payload: { type: "usage.counted", data: { account: storeId, ...data } },
         }),
       )
-    const photos = { kind: "ia_fotos", look: look!.id, photos: look!.photos }
+    const photos = { kind: "photo_ai", look: look!.id, photos: look!.photos }
     await expect(usage("u-lucia", photos)).rejects.toThrow()
     await expect(usage("u-rosa", { ...photos, photos: 99 })).rejects.toThrow()
     await expect(
-      usage("u-rosa", { kind: "conversacion", conversation: "x", outcome: "pedido" }),
+      usage("u-rosa", { kind: "conversation", conversation: "x", outcome: "order" }),
     ).rejects.toThrow()
     // Con lo suyo, sí: la regla es esa y no otra.
     await expect(usage("u-rosa", photos)).resolves.toBeDefined()

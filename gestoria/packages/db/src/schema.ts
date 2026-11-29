@@ -35,7 +35,7 @@ export const STORE_ROLES = ["owner", "admin", "sales"] as const
 export type StoreRole = (typeof STORE_ROLES)[number]
 
 /** El estado de la copia de una cuenta. */
-export const ACCOUNT_COPY_STATES = ["activa", "bloqueada", "cerrada"] as const
+export const ACCOUNT_COPY_STATES = ["active", "blocked", "closed"] as const
 export type AccountCopyState = (typeof ACCOUNT_COPY_STATES)[number]
 
 const inList = (column: string, values: readonly string[]) =>
@@ -55,7 +55,7 @@ export const accountCopy = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     image: text("image"),
-    state: text("state").$type<AccountCopyState>().notNull().default("activa"),
+    state: text("state").$type<AccountCopyState>().notNull().default("active"),
     /** Cuándo cambió el estado: un token emitido después prueba que la cuenta volvió a abrirse. */
     stateChangedAt: timestamp("state_changed_at", { withTimezone: true }).notNull().defaultNow(),
     /** El último token visto (se anota cada pocos minutos, no en cada pedido). */
@@ -85,7 +85,7 @@ export const MAX_DELIVERY_SLOTS = 8
  * Quién paga el viaje cuando la clienta no estuvo: la primera vez la tienda y el siguiente ella,
  * siempre ella, o siempre la tienda.
  */
-export const FAILED_TRIPS = ["primera_tienda", "clienta", "tienda"] as const
+export const FAILED_TRIPS = ["first_store", "customer", "store"] as const
 export type FailedTrip = (typeof FAILED_TRIPS)[number]
 
 /**
@@ -129,7 +129,7 @@ export const store = pgTable(
      * no se pudo entregar (decisión 6: la primera vez lo asume la tienda; el siguiente, la clienta).
      */
     shipFrom: text("ship_from"),
-    failedTrip: text("failed_trip").$type<FailedTrip>().notNull().default("primera_tienda"),
+    failedTrip: text("failed_trip").$type<FailedTrip>().notNull().default("first_store"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -264,42 +264,42 @@ export const storeInvitation = pgTable(
 
 /** Lo que se anota de cada tienda: quién hizo qué en su equipo (crear, invitar, cambiar un rol). */
 export const STORE_EVENT_ACTIONS = [
-  "tienda.creada",
-  "invitacion.creada",
-  "invitacion.anulada",
-  "invitacion.aceptada",
+  "store.created",
+  "invitation.created",
+  "invitation.canceled",
+  "invitation.accepted",
   // Se abrió el WhatsApp con la invitación: lo envía la persona (tablero 9).
-  "invitacion.enviada",
-  "equipo.rol",
-  "equipo.quitado",
-  "cuenta.cerrada",
-  "configuracion.pago",
-  "configuracion.entrega",
-  "catalogo.producto",
-  "catalogo.hoja",
-  "configuracion.sofi",
+  "invitation.sent",
+  "team.role",
+  "team.removed",
+  "account.closed",
+  "settings.payment",
+  "settings.delivery",
+  "catalog.product",
+  "catalog.sheet",
+  "settings.sofi",
   // Lo que pidió la administración (ADR 0214) y la entrada de soporte.
-  "soporte.pedido",
-  "soporte.aceptado",
-  "soporte.rechazado",
-  "soporte.quitado",
-  "soporte.entro",
+  "support.requested",
+  "support.accepted",
+  "support.rejected",
+  "support.removed",
+  "support.entered",
   // Soporte terminó su mirada con «Salir» (ADR 0219).
-  "soporte.salio",
+  "support.left",
   // Los datos de la tienda: su nombre, su país y su hora (ADR 0222).
-  "configuracion.tienda",
+  "settings.store",
   // «Tu marca»: el nombre que ve el cliente, el color, el logo, la portada y el nombre del link.
-  "configuracion.marca",
+  "settings.brand",
   // La plantilla de un rubro que ajustó la tienda (lienzo «La ficha del producto», decisión 1).
-  "catalogo.plantilla",
+  "catalog.template",
   // «Cargar muchos»: lo que pasó al catálogo con «Crear» (ADR 0236).
-  "catalogo.carga",
+  "catalog.bulk_load",
   // Los repartidores de la tienda y su pago por entrega (tablero 9).
-  "repartidor.agregado",
-  "repartidor.cambiado",
-  "repartidor.quitado",
+  "courier.added",
+  "courier.changed",
+  "courier.removed",
   // El WhatsApp de la tienda: se conectó o se desconectó su número (B2).
-  "configuracion.whatsapp",
+  "settings.whatsapp",
 ] as const
 export type StoreEventAction = (typeof STORE_EVENT_ACTIONS)[number]
 
@@ -3439,11 +3439,11 @@ export const customerGroup = pgTable(
 
 /** Lo que gestorIA le avisa a la administración (los `type` de `@odentia/contract`). */
 export const CONTRACT_EVENT_TYPES = [
-  "cuenta.abierta",
-  "uso.contado",
-  "soporte.pedido",
-  "pago.comprobante",
-  "equipo.cambiado",
+  "account.opened",
+  "usage.counted",
+  "support.requested",
+  "payment.receipt",
+  "team.changed",
 ] as const
 export type ContractEventType = (typeof CONTRACT_EVENT_TYPES)[number]
 
@@ -3480,7 +3480,7 @@ export const contractOutbox = pgTable(
     check("contract_outbox_type_check", inList("type", CONTRACT_EVENT_TYPES)),
     check(
       "contract_outbox_rejected_check",
-      sql`${table.rejectedAt} is null or (${table.sentAt} is null and ${table.type} = 'pago.comprobante')`,
+      sql`${table.rejectedAt} is null or (${table.sentAt} is null and ${table.type} = 'payment.receipt')`,
     ),
     foreignKey({
       name: "contract_outbox_store_id_fkey",
@@ -3544,7 +3544,7 @@ export const contractRequestReceipt = pgTable("contract_request_receipt", {
  * Cómo va la entrada de soporte: la pidió la administración, la aceptó o la rechazó el Dueño o
  * un Administrador, o la quitaron. Aceptada vale hasta `expires_at`; después ya no entra.
  */
-export const SUPPORT_ACCESS_STATES = ["pedido", "aceptado", "rechazado", "quitado"] as const
+export const SUPPORT_ACCESS_STATES = ["requested", "accepted", "rejected", "removed"] as const
 export type SupportAccessState = (typeof SUPPORT_ACCESS_STATES)[number]
 
 /**
@@ -3564,7 +3564,7 @@ export const storeSupportAccess = pgTable(
     staffName: text("staff_name").notNull(),
     minutes: smallint("minutes").notNull(),
     reason: text("reason").notNull(),
-    state: text("state").$type<SupportAccessState>().notNull().default("pedido"),
+    state: text("state").$type<SupportAccessState>().notNull().default("requested"),
     /** Hasta cuándo se puede aceptar el pedido. */
     requestExpiresAt: timestamp("request_expires_at", { withTimezone: true }).notNull(),
     answeredAt: timestamp("answered_at", { withTimezone: true }),
@@ -3586,7 +3586,7 @@ export const storeSupportAccess = pgTable(
     ),
     check(
       "store_support_access_answer_check",
-      sql`(${table.state} = 'pedido') = (${table.answeredAt} is null) and (${table.answeredAt} is null) = (${table.answeredBy} is null) and (${table.expiresAt} is not null) = (${table.state} in ('aceptado','quitado') and ${table.answeredAt} is not null) and (${table.state} = 'quitado') = (${table.endedAt} is not null)`,
+      sql`(${table.state} = 'requested') = (${table.answeredAt} is null) and (${table.answeredAt} is null) = (${table.answeredBy} is null) and (${table.expiresAt} is not null) = (${table.state} in ('accepted','removed') and ${table.answeredAt} is not null) and (${table.state} = 'removed') = (${table.endedAt} is not null)`,
     ),
     foreignKey({
       name: "store_support_access_store_id_fkey",
@@ -3605,13 +3605,13 @@ export const storeSupportAccess = pgTable(
  * le aplican («No lo necesito») y cuándo quedó lista, para que la lista no vuelva.
  */
 export const SETUP_STEPS = [
-  "datos",
-  "catalogo",
-  "pagos",
-  "entregas",
+  "details",
+  "catalog",
+  "payments",
+  "deliveries",
   "chats",
   "sofi",
-  "equipo",
+  "team",
 ] as const
 export type SetupStep = (typeof SETUP_STEPS)[number]
 
@@ -3652,12 +3652,12 @@ export const storeSetup = pgTable(
  * - `preguntas`: lo que Sofi no supo de un producto y una clienta espera (va a «Te toca»).
  */
 export const PUSH_KINDS = [
-  "pagos",
+  "payments",
   "chats",
-  "no_entregado",
-  "sofi_pedido",
-  "dinero",
-  "preguntas",
+  "undelivered",
+  "sofi_order",
+  "money",
+  "questions",
 ] as const
 export type PushKind = (typeof PUSH_KINDS)[number]
 

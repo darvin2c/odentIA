@@ -43,7 +43,7 @@ export const CONTRACT_MAX_BODY_BYTES = 64 * 1024
 export const CONTRACT_MAX_HELP_BYTES = 512 * 1024
 
 /**
- * El comprobante de pago que sube la app viaja dentro de su aviso (`pago.comprobante`), en
+ * El comprobante de pago que sube la app viaja dentro de su aviso (`payment.receipt`), en
  * base64: así nadie lee el almacenamiento del otro ni hace falta un enlace. Tipos y tope: los de
  * una foto o un PDF de una pantalla; la administración vuelve a mirar el contenido.
  */
@@ -59,6 +59,83 @@ export const CONTRACT_MAX_RECEIPT_BASE64 = Math.ceil((CONTRACT_MAX_RECEIPT_BYTES
 /** Lo más que pesa un aviso a `CONTRACT_PATHS.events`: el comprobante en base64 y sus datos. */
 export const CONTRACT_MAX_EVENT_BYTES = CONTRACT_MAX_RECEIPT_BASE64 + 16 * 1024
 
+/**
+ * Los valores que viajaban en español antes de pasar a inglés (datos guardados: gestorIA los
+ * encola en su bandeja de salida y puede tener avisos sin enviar con los nombres de antes, y la
+ * administración puede recibirlos de una app que aún no se actualizó). Quien recibe los acepta
+ * y los normaliza al inglés; quien envía manda solo inglés. Se puede quitar cuando no queden
+ * avisos viejos en ninguna bandeja.
+ */
+const LEGACY_EVENT_TYPES: Record<string, string> = {
+  "cuenta.abierta": "account.opened",
+  "uso.contado": "usage.counted",
+  "soporte.pedido": "support.requested",
+  "pago.comprobante": "payment.receipt",
+  "equipo.cambiado": "team.changed",
+}
+const LEGACY_USAGE_OUTCOMES: Record<string, string> = { atendida: "attended", pedido: "order" }
+const LEGACY_USAGE_KINDS: Record<string, string> = {
+  conversacion: "conversation",
+  ia_fotos: "photo_ai",
+}
+const LEGACY_SUPPORT_KINDS: Record<string, string> = {
+  pregunta: "question",
+  problema: "problem",
+  cobro: "billing",
+}
+const LEGACY_ACCOUNT_STATUSES: Record<string, string> = {
+  prueba: "trial",
+  activa: "active",
+  gracia: "grace",
+  restringida: "restricted",
+  pausada: "paused",
+  cancelada: "canceled",
+  sin_suscripcion: "no_subscription",
+}
+
+function mapped(map: Record<string, string>, value: unknown): unknown {
+  return typeof value === "string" && Object.hasOwn(map, value) ? map[value] : value
+}
+
+/** Pasa un aviso con los nombres de antes a los de ahora; lo que ya está en inglés queda igual. */
+export function normalizeLegacyAppEvent(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input
+  const event = input as Record<string, unknown>
+  const type = mapped(LEGACY_EVENT_TYPES, event.type)
+  const data = event.data
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return { ...event, type }
+  const fields = { ...(data as Record<string, unknown>) }
+  if (type === "usage.counted") {
+    fields.kind = mapped(LEGACY_USAGE_KINDS, fields.kind)
+    fields.outcome = mapped(LEGACY_USAGE_OUTCOMES, fields.outcome)
+    if (fields.outcome === undefined) delete fields.outcome
+  } else if (type === "support.requested") {
+    fields.kind = mapped(LEGACY_SUPPORT_KINDS, fields.kind)
+  }
+  return { ...event, type, data: fields }
+}
+
+/** Pasa el estado de una cuenta con los nombres de antes a los de ahora (lo que responde la administración). */
+export function normalizeLegacyAccountState(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input
+  const state = input as Record<string, unknown>
+  const access = state.access
+  if (typeof access !== "object" || access === null || Array.isArray(access)) return state
+  const status = (access as Record<string, unknown>).status
+  return { ...state, access: { ...access, status: mapped(LEGACY_ACCOUNT_STATUSES, status) } }
+}
+
+export const ACCOUNT_STATUSES = [
+  "trial",
+  "active",
+  "grace",
+  "restricted",
+  "paused",
+  "canceled",
+  "no_subscription",
+] as const
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number]
+
 /** La referencia de la cuenta en la app (en gestorIA, su tienda): la app la elige y no cambia. */
 const accountRef = z.string().trim().min(1).max(200)
 const userId = z.string().trim().min(1).max(200)
@@ -72,7 +149,7 @@ const country = z.string().regex(/^[A-Z]{2}$/, "El país va en ISO 3166-1 alfa-2
  * después la pone al día. Llegan en desorden si se reintentan: manda el de `timestamp` más nuevo.
  */
 export const accountOpenedEvent = z.object({
-  type: z.literal("cuenta.abierta"),
+  type: z.literal("account.opened"),
   timestamp: instant,
   data: z.object({
     account: accountRef,
@@ -86,10 +163,10 @@ export const accountOpenedEvent = z.object({
 /**
  * Lo que hizo un agente o la IA de la app y se cobra del saldo del plan. Dos tipos:
  *
- * - `conversacion`: una conversación atendida, que sube si tomó un pedido. Una por conversación
- *   (`conversation`): si primero llega «atendida» y después «pedido», sube mientras no se haya
+ * - `conversation`: una conversación atendida, que sube si tomó un pedido. Una por conversación
+ *   (`conversation`): si primero llega «attended» y después «order», sube mientras no se haya
  *   cobrado; repetida, no se cuenta otra vez.
- * - `ia_fotos`: una vez que la IA de fotos miró (gestorIA, «Agregar desde fotos»), con cuántas
+ * - `photo_ai`: una vez que la IA de fotos miró (gestorIA, «Agregar desde fotos»), con cuántas
  *   fotos miró. Una por mirada (`look`); repetida, no se cuenta otra vez. `costMicros` es lo que
  *   le costó al proveedor de IA (millonésimas de USD, con el precio de lista), para el costo de la
  *   administración: nunca el precio, que lo pone el plan.
@@ -97,16 +174,16 @@ export const accountOpenedEvent = z.object({
  * Una administración que todavía no cobra un tipo lo rechaza sin guardar su clave, y la app lo
  * vuelve a enviar después: nada se pierde ni se cobra dos veces.
  */
-export const USAGE_OUTCOMES = ["atendida", "pedido"] as const
+export const USAGE_OUTCOMES = ["attended", "order"] as const
 export const USAGE_CHANNELS = ["whatsapp", "instagram", "messenger", "webchat"] as const
-export const USAGE_KINDS = ["conversacion", "ia_fotos"] as const
+export const USAGE_KINDS = ["conversation", "photo_ai"] as const
 export const usageEvent = z.object({
-  type: z.literal("uso.contado"),
+  type: z.literal("usage.counted"),
   timestamp: instant,
   data: z.discriminatedUnion("kind", [
     z.object({
       account: accountRef,
-      kind: z.literal("conversacion"),
+      kind: z.literal("conversation"),
       outcome: z.enum(USAGE_OUTCOMES),
       /** La conversación en la app: la misma clave en sus dos avisos. */
       conversation: z.string().trim().min(1).max(200),
@@ -115,7 +192,7 @@ export const usageEvent = z.object({
     }),
     z.object({
       account: accountRef,
-      kind: z.literal("ia_fotos"),
+      kind: z.literal("photo_ai"),
       /** La mirada en la app: su clave, que no cambia al reintentar. */
       look: z.string().trim().min(1).max(200),
       /** Cuántas fotos miró (un texto que reescribió cuenta como una). */
@@ -133,9 +210,9 @@ export const usageEvent = z.object({
  * como el caso que abre una clínica desde su Ayuda. Los dos son opcionales: una app que todavía
  * no los manda sigue entrando igual.
  */
-export const SUPPORT_KINDS = ["pregunta", "problema", "cobro"] as const
+export const SUPPORT_KINDS = ["question", "problem", "billing"] as const
 export const supportEvent = z.object({
-  type: z.literal("soporte.pedido"),
+  type: z.literal("support.requested"),
   timestamp: instant,
   data: z.object({
     account: accountRef,
@@ -156,7 +233,7 @@ export const supportEvent = z.object({
  * La clave del aviso es la del pago: repetido, no se registra dos veces.
  */
 export const receiptEvent = z.object({
-  type: z.literal("pago.comprobante"),
+  type: z.literal("payment.receipt"),
   timestamp: instant,
   data: z.object({
     account: accountRef,
@@ -195,7 +272,7 @@ export const MAX_TEAM_MEMBERS = 500
  * da lo mismo, y manda el de `timestamp` más nuevo. Un equipo vacío es que ya nadie está.
  */
 export const teamChangedEvent = z.object({
-  type: z.literal("equipo.cambiado"),
+  type: z.literal("team.changed"),
   timestamp: instant,
   data: z.object({
     account: accountRef,
@@ -211,14 +288,15 @@ export const teamChangedEvent = z.object({
   }),
 })
 
-export const appEvent = z.discriminatedUnion("type", [
+const appEventStrict = z.discriminatedUnion("type", [
   accountOpenedEvent,
   usageEvent,
   supportEvent,
   receiptEvent,
   teamChangedEvent,
 ])
-export type AppEvent = z.infer<typeof appEvent>
+export const appEvent = z.preprocess(normalizeLegacyAppEvent, appEventStrict)
+export type AppEvent = z.infer<typeof appEventStrict>
 export type AppEventType = AppEvent["type"]
 
 /** Lo que responde la administración a un aviso: recibido, y si ya lo tenía por su clave. */
@@ -233,9 +311,9 @@ const money = z.number().int()
 const currency = z.string().regex(/^[A-Z]{3}$/)
 
 /** Lo que responde la administración del estado de una cuenta. */
-export const accountState = z.object({
+const accountStateStrict = z.object({
   account: accountRef,
-  /** No la conoce: la app avisa primero que se abrió (`cuenta.abierta`). */
+  /** No la conoce: la app avisa primero que se abrió (`account.opened`). */
   found: z.boolean(),
   /** Cuándo se respondió: la app guarda lo último que supo y sigue con eso si no hay respuesta. */
   at: instant,
@@ -243,15 +321,7 @@ export const accountState = z.object({
     .object({
       /** ¿Puede seguir usando la app? En falso, la cuenta solo lee: puede pagar y pedir ayuda. */
       allowed: z.boolean(),
-      status: z.enum([
-        "prueba",
-        "activa",
-        "gracia",
-        "restringida",
-        "pausada",
-        "cancelada",
-        "sin_suscripcion",
-      ]),
+      status: z.enum(ACCOUNT_STATUSES),
       reason: z.string().nullable(),
       /** En gracia: desde cuándo queda en solo lectura si no paga. */
       readOnlyAt: instant.nullable(),
@@ -335,7 +405,8 @@ export const accountState = z.object({
     }),
   ),
 })
-export type AccountState = z.infer<typeof accountState>
+export const accountState = z.preprocess(normalizeLegacyAccountState, accountStateStrict)
+export type AccountState = z.infer<typeof accountStateStrict>
 
 /* ---------- Lo que la administración le pide a la app ---------- */
 
@@ -477,7 +548,8 @@ export const helpAskQuestion = z.object({
       return new Set(faqs).size === faqs.length
     }, "Cada pregunta frecuente va una sola vez en toda la guía")
     .refine(
-      (topics) => topics.reduce((sum, topic) => sum + 1 + topic.faqs.length, 0) <= HELP_GUIDE_MAX_OPTIONS,
+      (topics) =>
+        topics.reduce((sum, topic) => sum + 1 + topic.faqs.length, 0) <= HELP_GUIDE_MAX_OPTIONS,
       `La guía lleva como mucho ${HELP_GUIDE_MAX_OPTIONS} respuestas entre temas y preguntas frecuentes`,
     ),
 })

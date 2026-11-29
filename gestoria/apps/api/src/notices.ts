@@ -43,7 +43,7 @@ export const PUSH_KIND_INFO: Record<
     byDefault: (seat: StoreSeat) => boolean
   }
 > = {
-  pagos: {
+  payments: {
     label: "Pagos por confirmar",
     hint: "Cuando una clienta manda su captura.",
     needs: "pagos.confirmar",
@@ -55,30 +55,51 @@ export const PUSH_KIND_INFO: Record<
     needs: "ventas.atender",
     byDefault: () => true,
   },
-  no_entregado: {
+  undelivered: {
     label: "Lo que no se entregó",
     hint: "Cuando una entrega vuelve sin entregarse.",
     needs: "entregas",
     byDefault: () => true,
   },
-  sofi_pedido: {
+  sofi_order: {
     label: "Pedidos que armó Sofi",
     hint: "Para enterarte de cada venta.",
     needs: "ventas.atender",
     byDefault: (seat) => can(seat, "reportes.ver"),
   },
-  dinero: {
+  money: {
     label: "Lo de dinero",
     hint: "Cuando entra un pago por link.",
     needs: "reportes.ver",
     byDefault: () => true,
   },
-  preguntas: {
+  questions: {
     label: "Lo que Sofi no supo",
     hint: "Cuando una clienta pregunta algo que la ficha no dice.",
     needs: "ventas.atender",
     byDefault: () => true,
   },
+}
+
+/**
+ * Los nombres de antes de cada tipo de aviso, que quedaron guardados (lo que eligió cada persona)
+ * o que manda una pantalla abierta antes de actualizar. Se aceptan y se pasan al nombre de ahora.
+ */
+const LEGACY_PUSH_KINDS: Record<string, PushKind> = {
+  pagos: "payments",
+  no_entregado: "undelivered",
+  sofi_pedido: "sofi_order",
+  dinero: "money",
+  preguntas: "questions",
+}
+
+/** Lo elegido, con los nombres de antes pasados a los de ahora (y sin repetir). */
+export function normalizePushKinds(kinds: readonly unknown[]): unknown[] {
+  return [
+    ...new Set(
+      kinds.map((kind) => (typeof kind === "string" ? (LEGACY_PUSH_KINDS[kind] ?? kind) : kind)),
+    ),
+  ]
 }
 
 /** Lo que un rol puede recibir, en el orden en que se muestra. */
@@ -93,7 +114,7 @@ export function activeKinds(seat: StoreSeat, chosen: readonly string[] | null): 
   return new Set(
     chosen === null
       ? allowed.filter((kind) => PUSH_KIND_INFO[kind].byDefault(seat))
-      : allowed.filter((kind) => chosen.includes(kind)),
+      : allowed.filter((kind) => normalizePushKinds(chosen).includes(kind)),
   )
 }
 
@@ -220,7 +241,10 @@ export async function removeDevice(appDb: Db, person: Person, input: z.infer<typ
 /* --------------------------------------------- Configuración › Avisos al celular */
 
 export const choicesInput = z.object({
-  kinds: z.array(z.enum(PUSH_KINDS, { error: "Elige avisos de la lista" })).max(PUSH_KINDS.length),
+  kinds: z.preprocess(
+    (value) => (Array.isArray(value) ? normalizePushKinds(value) : value),
+    z.array(z.enum(PUSH_KINDS, { error: "Elige avisos de la lista" })).max(PUSH_KINDS.length),
+  ),
 })
 
 async function choicesIn(tx: Db, storeId: string, person: Person, seat: StoreSeat) {
@@ -343,7 +367,7 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
   switch (step.action) {
     case "comprobante":
       return {
-        kind: "pagos",
+        kind: "payments",
         title: `${who} envió su ${text(step.detail.medio, "pago")} de ${money(step.detail.monto)}`,
         body: `Ver y confirmar · Pedido ${pad(step.number)}`,
         ttlSeconds: 6 * HOUR,
@@ -353,14 +377,14 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
       // Un link que no coincide espera a una persona; uno que coincide ya está pagado: solo informa.
       if (step.detail.porRevisar)
         return {
-          kind: "pagos",
+          kind: "payments",
           title: `El pago por link de ${who} no coincide`,
           body: `${money(step.detail.monto)} · Ver y revisar · Pedido ${pad(step.number)}`,
           ttlSeconds: 6 * HOUR,
           urgency: "high",
         }
       return {
-        kind: "dinero",
+        kind: "money",
         title: "Entró un pago por link",
         body: `${who}, ${money(step.detail.monto)} · Pedido ${pad(step.number)}`,
         ttlSeconds: 24 * HOUR,
@@ -368,7 +392,7 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
       }
     case "no_entregado":
       return {
-        kind: "no_entregado",
+        kind: "undelivered",
         title: `No se entregó el ${pad(step.number)} de ${who}`,
         body: `${text(step.detail.motivo, "Volvió sin entregar")} · vuelve a salir el ${text(step.detail.dia, "día elegido")}`,
         ttlSeconds: 6 * HOUR,
@@ -377,7 +401,7 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
     case "creado":
       if (step.actorUserId !== SOFI_ACTOR) return null
       return {
-        kind: "sofi_pedido",
+        kind: "sofi_order",
         title: "Sofi armó un pedido",
         body: `${who} · ${money(step.totalCents)}${step.state === "por_pagar" ? " · por pagar" : ""}`,
         ttlSeconds: 6 * HOUR,
@@ -439,7 +463,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
       welcomedAt: string | null
     }>(sql`select d.id, d.user_id as "userId", d.endpoint, d.p256dh, d.auth,
         d.welcomed_at::text as "welcomedAt"
-      from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'activa'
+      from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'active'
       order by d.created_at for update of d skip locked`)
     if (devices.length === 0) return []
     const users = [...new Set(devices.map((device) => device.userId))]
@@ -629,17 +653,17 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
       // esto (`questions_seen` nulo, de antes de este aviso) no se avisa.
       const known = seat.questionsSeen === null ? null : new Set(seat.questionsSeen)
       const questions = known ? questionsPush(asked.filter((q) => !known.has(q.id))) : null
-      if (questions && kinds.has("preguntas"))
+      if (questions && kinds.has("questions"))
         send(
           seat.userId,
           {
             ...questions,
             body: `${questions.body}${where}`,
-            tag: `preguntas:${seat.storeId}`,
+            tag: `questions:${seat.storeId}`,
             // «Te toca» de Inicio, donde se responde.
             href: `/s/${seat.storeId}`,
           },
-          pushTopic("preguntas", seat.storeId),
+          pushTopic("questions", seat.storeId),
           6 * HOUR,
           "normal",
         )

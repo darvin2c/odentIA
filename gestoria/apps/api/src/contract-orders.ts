@@ -43,7 +43,7 @@ async function openStore(
     .select({ state: accountCopy.state })
     .from(accountCopy)
     .where(eq(accountCopy.userId, data.owner.userId))
-  if (copy?.state !== "activa")
+  if (copy?.state !== "active")
     return { status: "fallo", message: "La cuenta de esa persona está cerrada o bloqueada." }
   await openStoreIn(tx, {
     id: data.account,

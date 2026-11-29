@@ -185,7 +185,7 @@ export async function addCourier(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "repartidor.agregado",
+      action: "courier.added",
       subject: input.name,
       detail: await payDetail(tx, storeId, input),
     })
@@ -250,7 +250,7 @@ export async function updateCourier(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "repartidor.cambiado",
+      action: "courier.changed",
       subject: row.userId ?? row.name,
       detail: {
         ...(next.name !== row.name ? { antes: row.name, ahora: next.name } : {}),
@@ -281,7 +281,7 @@ export async function removeCourier(appDb: Db, person: Person, storeId: string, 
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "repartidor.quitado",
+      action: "courier.removed",
       subject: row.name,
       detail: { pedidosSinRepartidor: unassigned },
     })

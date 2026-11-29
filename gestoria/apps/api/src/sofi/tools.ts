@@ -1446,7 +1446,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
         tx,
         ctx.storeId,
         { id: ctx.conversationId, channel: ctx.channel },
-        "pedido",
+        "order",
       )
     await tx
       .update(conversation)

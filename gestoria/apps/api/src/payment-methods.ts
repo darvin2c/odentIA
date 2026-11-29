@@ -313,7 +313,7 @@ export async function createPayment(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: input.name,
       detail: { creado: row!.id },
     })
@@ -351,7 +351,7 @@ export async function updatePayment(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: row.name,
       detail: { cambiado: id, ...said },
     })
@@ -370,7 +370,7 @@ export async function deletePayment(appDb: Db, person: Person, storeId: string, 
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: row.name,
       detail: { borrado: id },
     })
@@ -448,7 +448,7 @@ async function saveQrIn(
   await tx.insert(storeEvent).values({
     storeId,
     actorUserId: person.userId,
-    action: "configuracion.pago",
+    action: "settings.payment",
     subject: name,
     detail: { qr: "cambiado", metodo: id },
   })
@@ -467,7 +467,7 @@ export async function removePaymentQr(appDb: Db, person: Person, storeId: string
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: method.name,
       detail: { qr: "quitado", metodo: id },
     })

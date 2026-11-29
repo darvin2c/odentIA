@@ -52,7 +52,7 @@ const adminFetch: typeof fetch = async (input, init) => {
   const type = (JSON.parse(String(init?.body ?? "{}")) as { type?: string }).type
   if (
     url.pathname === CONTRACT_PATHS.events &&
-    type === "pago.comprobante" &&
+    type === "payment.receipt" &&
     admin.receiptAnswer !== 200
   )
     return Response.json(
@@ -185,10 +185,10 @@ describe("los pedidos de la administración", () => {
     const opened = await db.ownerDb
       .select()
       .from(contractOutbox)
-      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "cuenta.abierta")))
+      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "account.opened")))
     expect(opened).toHaveLength(1)
     expect((await events(storeId)).map((e) => [e.action, e.actorUserId])).toEqual([
-      ["tienda.creada", null],
+      ["store.created", null],
     ])
   })
 
@@ -231,7 +231,7 @@ describe("los pedidos de la administración", () => {
     })
     expect(removed.json.status).toBe("hecho")
     expect((await call("mario", "GET", `/api/stores/${storeId}`)).status).toBe(404)
-    const [event] = (await events(storeId)).filter((e) => e.action === "equipo.quitado")
+    const [event] = (await events(storeId)).filter((e) => e.action === "team.removed")
     expect(event).toMatchObject({
       actorUserId: null,
       subject: people.mario.id,
@@ -361,9 +361,9 @@ describe("la entrada de soporte", () => {
     // La primera entrada queda anotada una vez.
     const actions = (await events(storeId)).map((e) => e.action)
     expect(actions.filter((a) => a.startsWith("soporte."))).toEqual([
-      "soporte.pedido",
-      "soporte.aceptado",
-      "soporte.entro",
+      "support.requested",
+      "support.accepted",
+      "support.entered",
     ])
     // Ventas ve solo quién mira y hasta cuándo, sin el «Para qué».
     const sales = await call("mario", "GET", `/api/stores/${storeId}/team`)
@@ -424,7 +424,7 @@ describe("la entrada de soporte", () => {
     ).toBe(409)
     expect((await mine()).json).toMatchObject({ state: "terminado", reason: "salio" })
     const actions = (await events(storeId)).map((e) => e.action)
-    expect(actions.filter((a) => a === "soporte.salio")).toHaveLength(1)
+    expect(actions.filter((a) => a === "support.left")).toHaveLength(1)
     const latest = (await call("rosa", "GET", `/api/stores/${storeId}/team`)).json.support[0]
     // No entró a mirar nada antes de salir: «no entró», con su motivo.
     expect(latest).toMatchObject({ ending: { reason: "salio" } })
@@ -463,7 +463,7 @@ describe("el comprobante del plan", () => {
     account: "",
     found: true,
     at: now(),
-    access: { allowed: true, status: "activa", reason: null, readOnlyAt: null, trialEndsAt: null },
+    access: { allowed: true, status: "active", reason: null, readOnlyAt: null, trialEndsAt: null },
     agents: { trialExhausted: false, capReached: false },
     budget: null,
     plan: null,
@@ -514,9 +514,9 @@ describe("el comprobante del plan", () => {
     const [sent] = await db.ownerDb
       .select()
       .from(contractOutbox)
-      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "pago.comprobante")))
+      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "payment.receipt")))
     expect(sent?.payload).toMatchObject({
-      type: "pago.comprobante",
+      type: "payment.receipt",
       data: {
         account: storeId,
         userId: people.rosa.id,
@@ -536,7 +536,7 @@ describe("el comprobante del plan", () => {
     const [row] = await db.ownerDb
       .select()
       .from(contractOutbox)
-      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "pago.comprobante")))
+      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "payment.receipt")))
     expect(row?.rejectedAt).not.toBeNull()
     expect(row?.sentAt).toBeNull()
     // El archivo no se queda en la bandeja.
@@ -564,15 +564,15 @@ describe("la bandeja se limpia", () => {
     await db.ownerDb.insert(contractOutbox).values([
       {
         storeId,
-        type: "cuenta.abierta",
-        payload: { type: "cuenta.abierta", data: {} },
+        type: "account.opened",
+        payload: { type: "account.opened", data: {} },
         createdAt: new Date(old.getTime() - 1000),
         sentAt: old,
       },
       {
         storeId,
-        type: "soporte.pedido",
-        payload: { type: "soporte.pedido", data: {} },
+        type: "support.requested",
+        payload: { type: "support.requested", data: {} },
         createdAt: old,
         sentAt: old,
       },
@@ -581,17 +581,17 @@ describe("la bandeja se limpia", () => {
     await db.ownerDb
       .update(contractOutbox)
       .set({ sentAt: old, createdAt: old })
-      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "cuenta.abierta")))
+      .where(and(eq(contractOutbox.storeId, storeId), eq(contractOutbox.type, "account.opened")))
     const removed = await purgeOutbox(db.ownerDb)
     expect(removed).toBeGreaterThanOrEqual(2)
     const left = await db.ownerDb
       .select()
       .from(contractOutbox)
       .where(eq(contractOutbox.storeId, storeId))
-    expect(left.filter((row) => row.type === "cuenta.abierta")).toHaveLength(1)
-    expect(left.filter((row) => row.type === "soporte.pedido")).toEqual([])
+    expect(left.filter((row) => row.type === "account.opened")).toHaveLength(1)
+    expect(left.filter((row) => row.type === "support.requested")).toEqual([])
     // Lo rechazado de hace menos de una semana queda, para que el Dueño vea por qué.
-    expect(left.filter((row) => row.type === "pago.comprobante")).toHaveLength(1)
+    expect(left.filter((row) => row.type === "payment.receipt")).toHaveLength(1)
   })
 })
 
@@ -643,7 +643,7 @@ function pausedState(account: string): AccountState {
     account,
     found: true,
     at: now(),
-    access: { allowed: true, status: "activa", reason: null, readOnlyAt: null, trialEndsAt: null },
+    access: { allowed: true, status: "active", reason: null, readOnlyAt: null, trialEndsAt: null },
     agents: { trialExhausted: false, capReached: true },
     budget: null,
     plan: null,

@@ -338,10 +338,10 @@ export function toDoItems(
     return state === "hecho" ? "hecho" : state === "saltado" ? "saltado" : "falta"
   }
   const selling: ToDoItem[] = []
-  const country = stateOf("datos") === "hecho"
+  const country = stateOf("details") === "hecho"
   selling.push({
     id: "datos",
-    state: stateOf("datos"),
+    state: stateOf("details"),
     title: "El país y la hora de tu tienda",
     detail: country
       ? "Con su hora se cuentan «hoy», los reportes y las promociones."
@@ -349,10 +349,10 @@ export function toDoItems(
     action: { label: country ? "Ver" : "Completar", path: SECTIONS.datos.path },
   })
   const { products, withStock } = overview.catalog
-  const stocked = stateOf("catalogo") === "hecho"
+  const stocked = stateOf("catalog") === "hecho"
   selling.push({
     id: "catalogo",
-    state: stateOf("catalogo"),
+    state: stateOf("catalog"),
     title: "Tu catálogo con precios y stock",
     detail: stocked
       ? plural(withStock, "producto con stock", "productos con stock")
@@ -362,19 +362,19 @@ export function toDoItems(
     action: { label: stocked ? "Ver" : "Ir al catálogo", path: "/catalog" },
   })
   const names = overview.payments.map((p) => p.name)
-  const paid = stateOf("pagos") === "hecho"
+  const paid = stateOf("payments") === "hecho"
   selling.push({
     id: "pagos",
-    state: stateOf("pagos"),
+    state: stateOf("payments"),
     title: "Cómo te pagan",
     detail: paid && names.length > 0 ? listText(names) : "Yape, Plin, transferencia o al recibir.",
     action: { label: paid ? "Ver" : "Agregar un medio", path: SECTIONS.pagos.path },
   })
   const deliveries = overview.deliveries.map((d) => d.name)
-  const delivers = stateOf("entregas") === "hecho"
+  const delivers = stateOf("deliveries") === "hecho"
   selling.push({
     id: "entregas",
-    state: stateOf("entregas"),
+    state: stateOf("deliveries"),
     title: "Cómo entregas",
     detail:
       delivers && deliveries.length > 0
@@ -606,8 +606,7 @@ export function configLines(
   }
   if (overview.plan) {
     const { plan } = overview
-    const late =
-      plan.status === "gracia" || plan.status === "restringida" || plan.status === "pausada"
+    const late = plan.status === "grace" || plan.status === "restricted" || plan.status === "paused"
     lines.plan = {
       id: "plan",
       summary: [
