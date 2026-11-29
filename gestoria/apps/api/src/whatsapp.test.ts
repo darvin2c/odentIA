@@ -13,7 +13,9 @@ import {
   conversationPhoto,
   customer,
   messageAttachment,
+  orderEvent,
   productPhoto,
+  saleOrder,
   store,
   storeAgent,
   storeMember,
@@ -27,7 +29,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
-import type { FileAdapter } from "./channel-outbox.js"
+import { type FileAdapter, queueOrderNotices } from "./channel-outbox.js"
 import { memoryBuckets } from "./files.js"
 import type { ChatModel } from "./sofi/model.js"
 import { photoToKeep, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
@@ -759,6 +761,53 @@ describe("lo que llega por WhatsApp", () => {
         .status,
     ).toBe(200)
     expect(await history()).not.toContain(text)
+  })
+
+  it("conserva los avisos anteriores y encola una sola vez el aviso nuevo del pedido", async () => {
+    const chat = await theConversation()
+    const [order] = await db.ownerDb
+      .insert(saleOrder)
+      .values({
+        storeId,
+        number: 981,
+        state: "to_pay",
+        channel: "whatsapp",
+        conversationId: chat.id,
+        customerName: "Valeria",
+        deliveryName: "Recojo",
+        deliveryType: "OnSitePickup",
+        deliveryListCents: 0,
+        deliveryCents: 0,
+        paymentName: "Yape",
+        paymentCollection: "proof",
+        itemsAutoCents: 1500,
+        subtotalCents: 1500,
+        totalCents: 1500,
+        createdBy: people.rosa.id,
+      })
+      .returning()
+    const [old, newNotice, manual] = await db.ownerDb
+      .insert(orderEvent)
+      .values(
+        [
+          { createdAt: new Date(0), detail: { texto: "Aviso anterior", tipo: "resumen" } },
+          { createdAt: new Date(), detail: { texto: "Aviso nuevo", tipo: "resumen" } },
+          {
+            createdAt: new Date(),
+            detail: { texto: "Abierto en el celular", tipo: "resumen", abierto: true },
+          },
+        ].map((row) => ({ ...row, storeId, orderId: order!.id, action: "notice" as const })),
+      )
+      .returning()
+    await queueOrderNotices(db.ownerDb)
+    await queueOrderNotices(db.ownerDb)
+    const messages = await db.ownerDb
+      .select()
+      .from(conversationMessage)
+      .where(eq(conversationMessage.conversationId, chat.id))
+    expect(messages.filter((m) => m.id === newNotice!.id)).toHaveLength(1)
+    expect(messages.some((m) => m.id === old!.id || m.id === manual!.id)).toBe(false)
+    expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 1 })
   })
 
   it("un número que ninguna tienda conectó no guarda nada", async () => {
