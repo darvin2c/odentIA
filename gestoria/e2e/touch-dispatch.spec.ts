@@ -16,7 +16,8 @@ import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./environme
  */
 
 const SHOTS = resolve("capturas")
-const WIDE = { width: 1440, height: 900 }
+// Alto de sobra: otros recorridos dejan entregas en la tienda y la fila a arrastrar no debe quedar fuera de la pantalla.
+const WIDE = { width: 1440, height: 2000 }
 const PHONE = { width: 390, height: 844 }
 const BASE = `/s/${STORE_ID}`
 const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`

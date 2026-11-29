@@ -273,7 +273,7 @@ test("el día: lo que no se entregó primero, cada franja, la tira de etapas y l
 
   // El filtro Repartidor: lo de Kevin y su ruta, con lo que cobra en la puerta.
   await page.getByRole("button", { name: "Repartidor", exact: true }).click()
-  await page.getByRole("option", { name: /^Kevin/ }).click()
+  await page.getByRole("option", { name: /^Kevin [0-9]+$/ }).click()
   const route = page.getByRole("region", { name: /^La ruta de Kevin/ }).and(shown(page))
   await expect(route).toContainText("2 paradas")
   await expect(route).toContainText("Cobra en la puerta")
