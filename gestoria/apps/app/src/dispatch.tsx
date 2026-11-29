@@ -107,8 +107,8 @@ import { StoreHeader, useStoreContext } from "./stores"
  * - El feriado, la franja llena y «Kevin no viene hoy» los dice el servidor (decisiones 20 y 21).
  */
 
-type View = "dia" | "semana"
-type Order = "franja" | "repartidor"
+type View = "day" | "week"
+type Order = "slot" | "courier"
 
 /**
  * El orden de la tira de etapas: el camino y después las salidas (lo que no se entregó, los recojos
@@ -117,10 +117,10 @@ type Order = "franja" | "repartidor"
 const STRIP_STEPS: OrderStep[] = [
   ...PATH,
   "not_delivered",
-  "por_recoger",
-  "recogido",
-  "vuelve",
-  "en_tienda",
+  "to_pick_up",
+  "picked_up",
+  "returning",
+  "at_store",
 ]
 
 /** El color de una etapa, el de su punto en la tira (en `outline`, un aro). */
@@ -135,7 +135,7 @@ function useBoard(
   enabled = true,
 ) {
   const { store } = useStoreContext()
-  const query = new URLSearchParams({ dia: day, ver: view, ...filters }).toString()
+  const query = new URLSearchParams({ day, view, ...filters }).toString()
   return useQuery({
     queryKey: [...DISPATCH_KEY(store.id), query],
     queryFn: () => api<DispatchBoard>(`/api/stores/${store.id}/dispatch?${query}`),
@@ -160,29 +160,29 @@ export function DispatchPage() {
   // Lo que se abre al lado (el cajón del pedido, la Ayuda) le quita ancho al día: una columna.
   const beside = useSideDock().occupied
   const localToday = storeToday(store.timeZone)
-  const day = search.dia ?? localToday
+  const day = search.day ?? localToday
   // En escritorio abre en la semana; en el celular, en el día.
-  const view: View = wide && search.ver !== "dia" ? "semana" : "dia"
-  const order: Order = search.orden === "repartidor" ? "repartidor" : "franja"
+  const view: View = wide && search.view !== "day" ? "week" : "day"
+  const order: Order = search.sort === "courier" ? "courier" : "slot"
   const filters = Object.fromEntries(
     FILTER_KEYS.filter((key) => search[key]).map((key) => [key, search[key] as string]),
   )
   const filtered = Object.keys(filters).length > 0
   const monday = mondayOf(day)
   // La semana se pide por su lunes: es la misma que piden sus paneles.
-  const board = useBoard(view === "semana" ? monday : day, view, filters, true)
+  const board = useBoard(view === "week" ? monday : day, view, filters, true)
   const data = board.data
   const today = data?.today ?? localToday
   const openOrder = typeof raw.pedido === "string" ? raw.pedido : null
   // En «El día», en una ventana ancha, el cajón del pedido va al lado (decisión 15).
-  useOrderDrawerBeside(wide && view === "dia")
+  useOrderDrawerBeside(wide && view === "day")
 
   const setSearch = (patch: Record<string, string | undefined>) =>
     list.setParams(patch, { replace: true })
-  const goDay = (next: string) => setSearch({ dia: next === today ? undefined : next })
+  const goDay = (next: string) => setSearch({ day: next === today ? undefined : next })
 
   const strip: Extract<FilterDef, { type: "strip" }> = {
-    key: "etapa",
+    key: "step",
     label: "Etapa",
     type: "strip",
     placement: "apart",
@@ -195,26 +195,26 @@ export function DispatchPage() {
   }
   const filterDefs: FilterDef[] = [
     {
-      key: "rep",
+      key: "courier",
       label: "Repartidor",
       icon: Truck,
       type: "select",
-      options: facetOptions(data?.facets.rep, REP_LABELS),
+      options: facetOptions(data?.facets.courier, REP_LABELS),
     },
     {
-      key: "cobro",
+      key: "charge",
       label: "Cobro",
       icon: Banknote,
       type: "select",
-      options: facetOptions(data?.facets.cobro, CHARGE_LABELS),
+      options: facetOptions(data?.facets.charge, CHARGE_LABELS),
     },
     {
-      key: "zona",
+      key: "zone",
       label: "Zona",
       icon: MapPin,
       type: "select",
       placement: "overflow",
-      options: facetOptions(data?.facets.zona ?? [], {}),
+      options: facetOptions(data?.facets.zone ?? [], {}),
     },
     strip,
   ]
@@ -325,17 +325,17 @@ export function DispatchPage() {
             {wide ? (
               <Tabs
                 value={view}
-                onValueChange={(v) => setSearch({ ver: v === "dia" ? "dia" : undefined })}
+                onValueChange={(v) => setSearch({ view: v === "day" ? "day" : undefined })}
                 className="ml-3"
               >
                 <TabsList aria-label="Qué ver" className="group-data-horizontal/tabs:h-14">
-                  <TabsTrigger value="semana">La semana</TabsTrigger>
-                  <TabsTrigger value="dia">El día</TabsTrigger>
+                  <TabsTrigger value="week">La semana</TabsTrigger>
+                  <TabsTrigger value="day">El día</TabsTrigger>
                 </TabsList>
               </Tabs>
             ) : null}
           </div>
-          {view === "dia" ? (
+          {view === "day" ? (
             <ScheduleSnapPager
               aria-label="Semanas: desliza a la izquierda para la siguiente"
               position={monday}
@@ -363,17 +363,17 @@ export function DispatchPage() {
         ) : null}
         {board.isPending ? <LoadingState message="Cargando las entregas…" /> : null}
 
-        {data && view === "semana" ? (
+        {data && view === "week" ? (
           <WeekView
             monday={monday}
             filters={filters}
             center={data}
             strip={strip}
-            onDay={(d) => setSearch({ dia: d === today ? undefined : d, ver: "dia" })}
+            onDay={(d) => setSearch({ day: d === today ? undefined : d, view: "day" })}
             onStep={(dir) => goDay(addDays(day, 7 * dir))}
           />
         ) : null}
-        {data && view === "dia" ? (
+        {data && view === "day" ? (
           <>
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="flex min-w-0 flex-col" aria-live="polite">
@@ -383,7 +383,7 @@ export function DispatchPage() {
               <Tabs
                 value={order}
                 onValueChange={(v) =>
-                  setSearch({ orden: v === "repartidor" ? "repartidor" : undefined })
+                  setSearch({ sort: v === "courier" ? "courier" : undefined })
                 }
                 className="w-full sm:w-auto"
               >
@@ -391,8 +391,8 @@ export function DispatchPage() {
                   aria-label="Ordenar el día"
                   className="w-full group-data-horizontal/tabs:h-14 sm:w-auto"
                 >
-                  <TabsTrigger value="franja">Por franja</TabsTrigger>
-                  <TabsTrigger value="repartidor">Por repartidor</TabsTrigger>
+                  <TabsTrigger value="slot">Por franja</TabsTrigger>
+                  <TabsTrigger value="courier">Por repartidor</TabsTrigger>
                 </TabsList>
               </Tabs>
             </div>
@@ -505,7 +505,7 @@ function DayPane({
   openOrder: string | null
   onClear: () => void
 }) {
-  const own = useBoard(day, "dia", filters, false, !center)
+  const own = useBoard(day, "day", filters, false, !center)
   const data = center ?? own.data
   if (!data)
     return own.isError ? (
@@ -561,7 +561,7 @@ function DayPane({
             description="Lo que se vende aparece aquí en su día. Mantén una entrega y suéltala en este día para pasarla."
           />
         ) : null}
-        {order === "franja" ? (
+        {order === "slot" ? (
           <BySlot data={data} day={day} openOrder={openOrder} />
         ) : (
           <ByCourier
@@ -1153,7 +1153,7 @@ function WeekPane({
   center?: DispatchBoard
   onDay: (day: string) => void
 }) {
-  const own = useBoard(monday, "semana", filters, false, !center)
+  const own = useBoard(monday, "week", filters, false, !center)
   const data = center ?? own.data
   // Cada entrega en su día y en su franja, en una sola pasada.
   const byCell = useMemo(

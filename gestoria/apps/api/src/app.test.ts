@@ -998,12 +998,12 @@ describe("la tienda de ejemplo", () => {
     }
     const shown = (name: string) => board.deliveries.find((d) => d.customerName === name)
     expect(shown("Kiara Soto")).toMatchObject({
-      step: "por_recoger",
+      step: "to_pick_up",
       pickup: { kind: "return", back: expect.stringContaining("Zapatilla urbana") },
       photoId: expect.any(String),
     })
     expect(shown("Lorena Díaz")?.change).toMatchObject({ changeCents: 8100 })
-    expect(shown("Melissa Ruiz")).toMatchObject({ step: "vuelve", tripCents: 1000 })
+    expect(shown("Melissa Ruiz")).toMatchObject({ step: "returning", tripCents: 1000 })
     expect(board.toReceive?.some((g) => g.name?.startsWith("Jhon") && g.cents > 0)).toBe(true)
     // «Pasar a…» del recojo mueve también el día del caso, no la entrega que ya se hizo.
     const trip = shown("Kiara Soto")

@@ -651,7 +651,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     const { caseId, trip } = await pickupTrip("Kiara Soto")
     const stop = await kevinOrder(trip)
     expect(stop).toMatchObject({
-      step: "por_recoger",
+      step: "to_pick_up",
       pickup: { kind: "return", said: "Me quedó chica", done: false },
     })
     expect(stop?.pickup.back).toEqual([
@@ -698,7 +698,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .from(saleOrder)
       .where(eq(saleOrder.id, trip))
     expect(state?.state).toBe("delivered")
-    expect(await kevinOrder(trip)).toMatchObject({ step: "recogido", pickup: { done: true } })
+    expect(await kevinOrder(trip)).toMatchObject({ step: "picked_up", pickup: { done: true } })
     // El hueco de antes: la historia del pedido entregado dice «Ya recogimos», con la misma operación
     // de la tienda, sin que Kevin pueda leer ese pedido (`courier_case_original`, 0103).
     const [original] = await db.ownerDb
@@ -760,7 +760,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       })
       expect(sent.json).toEqual({ ok: true, already: false })
       expect(await kevinOrder(back)).toMatchObject({
-        step: "vuelve",
+        step: "returning",
         missed: { reason: "No pagó en la puerta", back: true },
       })
       const [charge] = await db.ownerDb

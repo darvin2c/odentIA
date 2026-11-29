@@ -82,15 +82,15 @@ const dateOnly = z.iso.date("Elige un día")
 
 /** Lo que pide la pantalla: el día (o su semana) y los filtros, como en la dirección. */
 export const boardQuery = z.object({
-  dia: dateOnly.optional(),
-  ver: z.enum(["dia", "semana"]).optional(),
+  day: dateOnly.optional(),
+  view: z.enum(["day", "week"]).optional(),
   /** Un repartidor (su id), «agencia» o «sin». */
-  rep: z.union([z.uuid(), z.enum(["agencia", "sin"])]).optional(),
-  cobro: z.enum(CHARGE_OPTIONS).optional(),
+  courier: z.union([z.uuid(), z.enum(["agency", "none"])]).optional(),
+  charge: z.enum(CHARGE_OPTIONS).optional(),
   /** La zona del reparto, por su nombre. */
-  zona: z.string().trim().min(1).max(80).optional(),
+  zone: z.string().trim().min(1).max(80).optional(),
   /** La etapa: la tira de arriba del día. */
-  etapa: z.enum(ORDER_STEPS).optional(),
+  step: z.enum(ORDER_STEPS).optional(),
   /** El número, el nombre o el teléfono de la clienta. */
   q: z.string().trim().max(60).optional(),
 })
@@ -153,18 +153,18 @@ export const onBoard = (storeId: string, day: string, today: string, timeZone: s
   onBoardAt(storeId, sql`${day}::date`, today, timeZone)
 
 /** Los filtros que se cuentan por opción, cada uno con su expresión sobre `o`. */
-type Facet = "rep" | "cobro" | "zona" | "etapa"
-const FACETS: Facet[] = ["rep", "cobro", "zona", "etapa"]
+type Facet = "courier" | "charge" | "zone" | "step"
+const FACETS: Facet[] = ["courier", "charge", "zone", "step"]
 
 function facetSql(facet: Facet, today: string): SQL {
   switch (facet) {
-    case "rep":
+    case "courier":
       return courierSql("o")
-    case "cobro":
+    case "charge":
       return chargeSql("o")
-    case "zona":
+    case "zone":
       return zoneSql("o")
-    case "etapa":
+    case "step":
       return stepSql("o", today)
   }
 }
@@ -212,11 +212,11 @@ export async function dispatchBoard(
 ) {
   return inStore(appDb, person, storeId, "deliveries", async (tx, seat) => {
     const { timeZone, today } = await storeClockIn(tx, storeId, now)
-    const day = query.dia ?? today
-    const view = query.ver ?? "dia"
+    const day = query.day ?? today
+    const view = query.view ?? "day"
     const monday = mondayOf(day)
-    const from = view === "semana" ? monday : day
-    const to = view === "semana" ? addDays(monday, 6) : day
+    const from = view === "week" ? monday : day
+    const to = view === "week" ? addDays(monday, 6) : day
     const search = searchSql("o", query.q)
     // Todo lo pedido, menos el filtro que se está contando (así cada opción dice cuántos verías).
     const where = (skip?: Facet) =>
@@ -279,28 +279,28 @@ export async function dispatchBoard(
       await Promise.all(FACETS.map(async (facet) => [facet, await counted(facet)] as const)),
     ) as Record<Facet, { value: string | null; n: number }[]>
     const countOf = (facet: Facet) => new Map(counts[facet].map((r) => [r.value, Number(r.n)]))
-    const reps = countOf("rep")
+    const reps = countOf("courier")
     const facets = {
-      rep: [
+      courier: [
         // Cada repartidor que lleva algo de lo que se mira, por agencia y sin repartidor.
-        ...counts.rep
-          .filter((r) => r.value && r.value !== "agencia" && r.value !== "sin")
+        ...counts.courier
+          .filter((r) => r.value && r.value !== "agency" && r.value !== "none")
           .map((r) => ({
             value: r.value!,
             label: names.get(r.value!) ?? "Repartidor",
             count: Number(r.n),
           }))
           .sort((a, b) => a.label.localeCompare(b.label, "es")),
-        { value: "agencia", count: reps.get("agencia") ?? 0 },
-        { value: "sin", count: reps.get("sin") ?? 0 },
+        { value: "agency", count: reps.get("agency") ?? 0 },
+        { value: "none", count: reps.get("none") ?? 0 },
       ],
-      cobro: CHARGE_OPTIONS.map((value) => ({ value, count: countOf("cobro").get(value) ?? 0 })),
-      zona: counts.zona
+      charge: CHARGE_OPTIONS.map((value) => ({ value, count: countOf("charge").get(value) ?? 0 })),
+      zone: counts.zone
         .filter((r): r is { value: string; n: number } => Boolean(r.value))
         .map((r) => ({ value: r.value, count: Number(r.n) }))
         .sort((a, b) => a.value.localeCompare(b.value, "es")),
     }
-    const steps = Object.fromEntries(counts.etapa.map((r) => [r.value, Number(r.n)])) as Partial<
+    const steps = Object.fromEntries(counts.step.map((r) => [r.value, Number(r.n)])) as Partial<
       Record<OrderStep, number>
     >
 
@@ -439,7 +439,7 @@ export async function dispatchBoard(
         doorCents: row.payment_collection === "on_delivery" ? door : 0,
         /** El vuelto que lleva: con cuánto dijo que paga y el vuelto (no, si vuelve a la tienda). */
         change:
-          row.step === "vuelve" || row.step === "en_tienda"
+          row.step === "returning" || row.step === "at_store"
             ? null
             : changeOf(row.pays_with_cents, door),
         /** Lo que no quiso o no pagó: el viaje que va a su saldo (0 si no se cobra). */
@@ -482,17 +482,17 @@ export async function dispatchBoard(
     })
 
     // «La ruta de Kevin»: con un repartidor elegido, mirando un día.
-    const courierId = query.rep && z.uuid().safeParse(query.rep).success ? query.rep : null
+    const courierId = query.courier && z.uuid().safeParse(query.courier).success ? query.courier : null
     // Lo que todavía sale: sin lo entregado, lo que ya salió otra vez ni lo que vuelve a la tienda.
     const goingOut = deliveries.filter(
       (d) =>
         d.state !== "delivered" &&
         !d.missed?.resolved &&
-        d.step !== "vuelve" &&
-        d.step !== "en_tienda",
+        d.step !== "returning" &&
+        d.step !== "at_store",
     )
     const route =
-      courierId && view === "dia"
+      courierId && view === "day"
         ? {
             courierId,
             name: names.get(courierId) ?? "Repartidor",
@@ -550,7 +550,7 @@ export async function dispatchBoard(
        * Ventas) y solo mirando un día.
        */
       toReceive:
-        view === "dia" && can(seat, "cash")
+        view === "day" && can(seat, "cash")
           ? await cashToReceiveIn(tx, storeId, { day, today, timeZone })
           : null,
     }
@@ -764,14 +764,14 @@ export async function dispatchCount(appDb: Db, person: Person, storeId: string) 
 /* -------------------------------------------------------- «Pasar a…»: ¿cabe ese día? */
 
 export const placeQuery = z.object({
-  dia: dateOnly,
+  day: dateOnly,
   /** La franja, «840-1080»; sin ella, sin franja. */
-  franja: z
+  slot: z
     .string()
     .regex(/^\d{1,4}-\d{1,4}$/)
     .optional(),
   /** El pedido que se mueve: no cuenta en lo que ya lleva cada uno. */
-  pedido: z.uuid().optional(),
+  order: z.uuid().optional(),
 })
 
 /**
@@ -787,13 +787,13 @@ export async function dispatchPlace(
 ) {
   return inStore(appDb, person, storeId, "deliveries", async (tx) => {
     const { today } = await storeClockIn(tx, storeId, now)
-    const [start, end] = query.franja ? query.franja.split("-").map(Number) : []
+    const [start, end] = query.slot ? query.slot.split("-").map(Number) : []
     const slot: SlotRange | null = start !== undefined && end !== undefined ? { start, end } : null
-    const holidays = await holidaysIn(tx, storeId, query.dia, addDays(query.dia, 31))
+    const holidays = await holidaysIn(tx, storeId, query.day, addDays(query.day, 31))
     return {
-      day: query.dia,
-      holiday: holidays.get(query.dia) ?? null,
-      couriers: await placesIn(tx, storeId, query.dia, slot, today, { except: query.pedido }),
+      day: query.day,
+      holiday: holidays.get(query.day) ?? null,
+      couriers: await placesIn(tx, storeId, query.day, slot, today, { except: query.order }),
     }
   })
 }

@@ -74,7 +74,7 @@ describe("los primeros pasos", () => {
 describe("«Te toca»", () => {
   const payment: ToDoItem = {
     kind: "pago",
-    when: "ahora",
+    when: "now",
     orderId: "o-1",
     number: "0154",
     customer: "Camila Ríos",
@@ -88,7 +88,7 @@ describe("«Te toca»", () => {
   }
   const same: ToDoItem = {
     kind: "misma",
-    when: "hoy",
+    when: "today",
     reason: "nombre",
     a: { id: "c-1", name: "Mariela Ríos" },
     b: { id: "c-2", name: "Mariela Ríos" },
@@ -96,7 +96,7 @@ describe("«Te toca»", () => {
   }
 
   it("va en ahora, hoy y sin apuro, sin los tiempos vacíos", () => {
-    expect(byWhen([same, payment]).map((g) => g.when)).toEqual(["ahora", "hoy"])
+    expect(byWhen([same, payment]).map((g) => g.when)).toEqual(["now", "today"])
     expect(byWhen([])).toEqual([])
   })
 

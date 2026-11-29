@@ -54,7 +54,7 @@ export interface Delivery {
   totalCents: number
   paymentCollection: PaymentCollection
   balance: Balance
-  charge: "on_delivery" | "pagado" | "falta" | null
+  charge: "on_delivery" | "paid" | "due" | null
   /** Lo que cobra en la puerta quien la lleva (0 si no se paga al recibir). */
   doorCents: number
   /** «Lleva vuelto de S/ 71»: con cuánto paga en efectivo y el vuelto; null si no lo dijo. */
@@ -100,7 +100,7 @@ export interface DispatchBoard {
   couriers: BoardCourier[]
   deliveries: Delivery[]
   steps: Partial<Record<OrderStep, number>>
-  facets: { rep: FacetOption[]; cobro: FacetOption[]; zona: FacetOption[] }
+  facets: { courier: FacetOption[]; charge: FacetOption[]; zone: FacetOption[] }
   route: {
     courierId: string
     name: string
@@ -116,8 +116,8 @@ export interface DispatchBoard {
 export const DISPATCH_KEY = (storeId: string) => ["despachos", storeId]
 
 /** Los filtros de Despachos en la dirección: los de Pedidos y la etapa. */
-export const FILTER_KEYS = ["rep", "cobro", "zona", "etapa", "q"] as const
-const DISPATCH_KEYS = ["dia", "ver", "orden", ...FILTER_KEYS] as const
+export const FILTER_KEYS = ["courier", "charge", "zone", "step", "q"] as const
+const DISPATCH_KEYS = ["day", "view", "sort", ...FILTER_KEYS] as const
 
 /** Lo que Despachos lee de la dirección (`validateSearch` de la ruta). */
 export function dispatchSearch(search: Record<string, unknown>): Record<string, string> {
@@ -126,9 +126,9 @@ export function dispatchSearch(search: Record<string, unknown>): Record<string, 
     const value = search[key]
     if ((typeof value === "string" && value) || typeof value === "number") out[key] = String(value)
   }
-  if (out.dia && !/^\d{4}-\d{2}-\d{2}$/.test(out.dia)) delete out.dia
-  if (out.ver && out.ver !== "dia" && out.ver !== "semana") delete out.ver
-  if (out.orden && out.orden !== "franja" && out.orden !== "repartidor") delete out.orden
+  if (out.day && !/^\d{4}-\d{2}-\d{2}$/.test(out.day)) delete out.day
+  if (out.view && out.view !== "day" && out.view !== "week") delete out.view
+  if (out.sort && out.sort !== "slot" && out.sort !== "courier") delete out.sort
   return out
 }
 
@@ -174,7 +174,7 @@ export function boardCharge(
   d: Pick<Delivery, "step" | "balance" | "paymentCollection" | "tripCents" | "pickup">,
   money: (cents: number) => string,
 ): { text: string; tone: "ok" | "due" | "danger" } | null {
-  if (d.step === "vuelve" || d.step === "en_tienda")
+  if (d.step === "returning" || d.step === "at_store")
     return d.tripCents > 0
       ? { text: `Viaje ${money(d.tripCents)} a su saldo`, tone: "danger" }
       : null
@@ -190,7 +190,7 @@ export function boardCharge(
 export function pickupLine(d: Pick<Delivery, "pickup" | "step">): string {
   if (!d.pickup) return ""
   if (d.pickup.kind === "return") return `Devolución · ${d.pickup.back}`
-  return d.step === "delivered" || d.step === "recogido"
+  return d.step === "delivered" || d.step === "picked_up"
     ? `Cambio · recogió ${d.pickup.back}`
     : `Lleva una y recoge otra: ${d.pickup.back}`
 }

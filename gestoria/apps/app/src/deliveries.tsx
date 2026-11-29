@@ -1288,9 +1288,9 @@ function MoveForm({
     queryFn: () =>
       api<Place>(
         `/api/stores/${store.id}/dispatch/availability?${new URLSearchParams({
-          dia: values.day,
-          pedido: target.id,
-          ...(slot ? { franja: `${slot.start}-${slot.end}` } : {}),
+          day: values.day,
+          order: target.id,
+          ...(slot ? { slot: `${slot.start}-${slot.end}` } : {}),
         })}`,
       ),
     placeholderData: keepPreviousData,

@@ -244,7 +244,7 @@ test("«Te toca · N» abre las tarjetas; empacar se confirma en el cajón y se 
   await expect(page.getByText("Deshecho: vuelve a «Preparando»")).toBeVisible()
   await expect
     .poll(async () => (await call("GET", `/orders/${orders.lucero.id}`)).order.step)
-    .toBe("preparando")
+    .toBe("preparing")
 })
 
 test("la etapa y los filtros quedan en la dirección", async ({ page }) => {
@@ -301,7 +301,7 @@ test("a 390 px con el dedo, el botón de una fila abre el cajón y no actúa sol
   await expect(drawer.getByText("Va en el paquete")).toBeVisible()
   // Los botones van fijos abajo; nada se empacó todavía.
   await expect(drawer.getByRole("button", { name: "Listo: se lo di a Kevin" })).toBeVisible()
-  expect((await call("GET", `/orders/${orders.lucero.id}`)).order.step).toBe("preparando")
+  expect((await call("GET", `/orders/${orders.lucero.id}`)).order.step).toBe("preparing")
   await noSideScroll(page)
   await shot(page, "pedido-cajon-telefono")
   await drawer.getByRole("button", { name: "Cerrar" }).tap()

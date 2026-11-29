@@ -299,11 +299,11 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
     })
     expect(kase.sofi).toContain("Una persona del equipo lo confirma")
     expect(kase.path.map((s: Json) => s.status)).toEqual([
-      "hecho",
-      "ahora",
-      "falta",
-      "falta",
-      "falta",
+      "done",
+      "current",
+      "pending",
+      "pending",
+      "pending",
     ])
     // «Te toca» lo tiene (en espera de su cajón), para quien atiende.
     const home = await call("lucia", "GET", `${base}/home`)
@@ -329,7 +329,7 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
     expect(exchange).toMatchObject({ totalCents: 0, exchangeOf: { id: original.id } })
     const delivering = await call("lucia", "POST", `${base}/orders/${exchange.id}/delivered`, {})
     expect(delivering.status).toBe(200)
-    expect((await orderOf(exchange.id)).step).toBe("recogido")
+    expect((await orderOf(exchange.id)).step).toBe("picked_up")
     const received = await caseOf(kase.id)
     expect(received).toMatchObject({ state: "received", toDo: { kind: "on_review" } })
     // Todavía no entra al stock: eso lo decide la revisión.
@@ -378,7 +378,7 @@ describe("una devolución que vuelve con falla", () => {
       .case as Json
     const trip = await orderOf(approved.exchange.id)
     // El viaje de una devolución no lleva nada: está «Por recoger», no se empaca.
-    expect(trip.step).toBe("por_recoger")
+    expect(trip.step).toBe("to_pick_up")
     expect(trip.totalCents).toBe(-12900)
     const received = await call("lucia", "POST", `${base}/returns/${kase.id}/received`, {
       note: "Sin caja, suela despegada en el talón",
@@ -387,7 +387,7 @@ describe("una devolución que vuelve con falla", () => {
       state: "received",
       receivedNote: "Sin caja, suela despegada en el talón",
     })
-    expect((await orderOf(trip.id)).step).toBe("recogido")
+    expect((await orderOf(trip.id)).step).toBe("picked_up")
     // Dañado o garantía piden su motivo.
     const noNote = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
       lines: [{ variantId: ids.z39, outcome: "warranty" }],
@@ -1041,7 +1041,7 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
       .case as Json
     // Dejó la 37 en la tienda antes de llevarse la 38: el pedido del cambio sigue en su paso.
     await call("lucia", "POST", `${base}/returns/${kase.id}/received`, {})
-    expect((await orderOf(approved.exchange.id)).step).not.toBe("recogido")
+    expect((await orderOf(approved.exchange.id)).step).not.toBe("picked_up")
     // Al entregar la 38, el caso no se recibe dos veces y el pedido queda «Recogido» (por revisar).
     const delivering = await call(
       "lucia",
@@ -1051,7 +1051,7 @@ describe("lo que trae a la tienda, y anular el pedido del cambio", () => {
     )
     expect(delivering.status).toBe(200)
     expect((await caseOf(kase.id)).state).toBe("received")
-    expect((await orderOf(approved.exchange.id)).step).toBe("recogido")
+    expect((await orderOf(approved.exchange.id)).step).toBe("picked_up")
 
     // Otro por tienda: entregar lo nuevo antes de que llegue lo otro no lo da por recibido.
     const second = await delivered([{ variantId: ids.z39, quantity: 1 }], {

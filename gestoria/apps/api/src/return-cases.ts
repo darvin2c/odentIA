@@ -1074,9 +1074,9 @@ export function stageOf(
 }
 
 export interface CaseStepItem {
-  step: "requested" | "approved" | "vuelve" | "reviewed" | "final"
+  step: "requested" | "approved" | "returning" | "reviewed" | "final"
   label: string
-  status: "hecho" | "ahora" | "falta" | "no_llego"
+  status: "done" | "current" | "pending" | "not_reached"
   done: { name: string; at: string; text: string | null } | null
   next: { name: string; when: string } | null
 }
@@ -1117,14 +1117,14 @@ function casePathOf(
     {
       step: "requested",
       label: "Solicitado",
-      status: "hecho",
+      status: "done",
       done: done(kase.createdBy, kase.createdAt, kase.said ? `«${kase.said}»` : null),
       next: null,
     },
     {
       step: "approved",
       label: rejected && !cancelled ? "No se hizo" : "Aprobado",
-      status: kase.decidedAt ? "hecho" : "ahora",
+      status: kase.decidedAt ? "done" : "current",
       done: done(
         kase.decidedBy,
         kase.decidedAt,
@@ -1143,7 +1143,7 @@ function casePathOf(
           },
     },
     {
-      step: "vuelve",
+      step: "returning",
       label: kase.receivedAt
         ? kase.way === "pickup"
           ? "Recogido"
@@ -1151,7 +1151,7 @@ function casePathOf(
             ? "Lo trajo a la tienda"
             : "Llegó por agencia"
         : back,
-      status: kase.receivedAt ? "hecho" : "falta",
+      status: kase.receivedAt ? "done" : "pending",
       done: done(kase.receivedBy, kase.receivedAt, kase.receivedNote),
       next: kase.receivedAt
         ? null
@@ -1174,14 +1174,14 @@ function casePathOf(
     {
       step: "reviewed",
       label: "Recibido y revisado",
-      status: kase.reviewedAt ? "hecho" : "falta",
+      status: kase.reviewedAt ? "done" : "pending",
       done: done(kase.reviewedBy, kase.reviewedAt),
       next: kase.reviewedAt ? null : { name: "Una persona", when: "Al llegar" },
     },
     {
       step: "final",
       label: final,
-      status: kase.closedAt && !rejected ? "hecho" : "falta",
+      status: kase.closedAt && !rejected ? "done" : "pending",
       done:
         kase.closedAt && !rejected
           ? done(kase.closedBy, kase.closedAt)
@@ -1216,20 +1216,20 @@ function casePathOf(
   if (rejected)
     return steps.map((s) =>
       s.step === "requested" || s.step === "approved"
-        ? { ...s, status: "hecho" }
-        : cancelled && s.step === "vuelve"
+        ? { ...s, status: "done" }
+        : cancelled && s.step === "returning"
           ? {
               ...s,
               label: "No se hizo: se anuló su pedido",
-              status: "hecho",
+              status: "done",
               done: done(kase.closedBy, kase.closedAt),
               next: null,
             }
-          : { ...s, status: "no_llego", next: null },
+          : { ...s, status: "not_reached", next: null },
     )
   // El paso de ahora es el primero que falta.
-  const at = steps.findIndex((s) => s.status !== "hecho")
-  return steps.map((s, i) => (i === at && s.status === "falta" ? { ...s, status: "ahora" } : s))
+  const at = steps.findIndex((s) => s.status !== "done")
+  return steps.map((s, i) => (i === at && s.status === "pending" ? { ...s, status: "current" } : s))
 }
 
 /** El caso más nuevo de cada pedido de una lista (el entregado o el del cambio), con su etapa. */
@@ -2182,7 +2182,7 @@ export async function casesOfOrderIn(tx: Db, storeId: string, orderId: string) {
 /** «Te toca» de un caso: el paso que le toca a quien mira, con su botón y su línea. */
 export interface ReturnToDo {
   kind: "vuelta"
-  when: "ahora"
+  when: "now"
   caseId: string
   /** El pedido entregado (el cajón muestra su caso); el del cambio, si ya salió. */
   orderId: string
@@ -2277,7 +2277,7 @@ export async function returnToDoIn(
     const product = first ? productOf.get(`${kase.orderId}:${first.variantId}`) : undefined
     items.push({
       kind: "vuelta",
-      when: "ahora",
+      when: "now",
       caseId: kase.id,
       orderId: original.id,
       exchangeId: kase.exchangeOrderId,

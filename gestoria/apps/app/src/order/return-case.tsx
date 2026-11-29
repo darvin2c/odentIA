@@ -120,7 +120,7 @@ async function uploadCasePhoto(
   const blob = await shrinkPhoto(file)
   return (
     await api<{ case: ReturnCase }>(
-      `/api/stores/${storeId}/returns/${caseId}/photos?tipo=${kind === "pickup" ? "recojo" : "falla"}`,
+      `/api/stores/${storeId}/returns/${caseId}/photos?type=${kind === "pickup" ? "pickup" : "fault"}`,
       {
         method: "POST",
         raw: { type: blob.type, data: blob },
@@ -215,7 +215,7 @@ function CaseImages({ kase, recojo = false }: { kase: ReturnCase; recojo?: boole
   const arrived = recojo ? kase.photos.findLast((p) => p.kind === "pickup") : undefined
   if (fault || arrived) {
     // Quién lo recogió o lo recibió: el paso «vuelve» del caso.
-    const back = kase.path.find((p) => p.step === "vuelve")?.done
+    const back = kase.path.find((p) => p.step === "returning")?.done
     const who = back?.name ?? kase.pickup.courierName
     const both = Boolean(fault && arrived)
     const box = both ? "aspect-square w-full rounded-xl" : "aspect-[4/3] w-full rounded-xl"
@@ -1489,7 +1489,7 @@ export function CaseFollow({ kase, order }: { kase: ReturnCase; order: OrderDeta
   const at = (iso: string) => stamp(iso, store.timeZone)
   // El dinero devuelto vive en el pedido del cambio o de la devolución.
   const exchange = useOrder(kase.exchange?.id ?? "", { enabled: Boolean(kase.exchange) }).data
-  const now = kase.path.find((p) => p.status === "ahora")
+  const now = kase.path.find((p) => p.status === "current")
   const refunds = exchange?.refunds ?? []
   // Lo devuelto ya dice quién y cuándo: el paso del dinero no se repite.
   const last = kase.path.findLast((p) => p.done && !(p.step === "final" && refunds.length > 0))

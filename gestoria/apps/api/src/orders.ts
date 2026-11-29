@@ -1370,33 +1370,33 @@ export async function createOrder(
  */
 export const orderListQuery = z.object({
   filtro: z.enum(Object.keys(ORDER_FILTERS) as [OrderFilter, ...OrderFilter[]]).optional(),
-  vista: z.enum(Object.keys(ORDER_VIEWS) as [OrderView, ...OrderView[]]).optional(),
-  dia: z.enum(DAY_OPTIONS).optional(),
-  canal: z.enum(ORDER_CHANNELS).optional(),
-  origen: z.enum(ORIGIN_OPTIONS).optional(),
-  /** Un repartidor (su id), «agencia» o «sin». */
-  rep: z.union([z.uuid(), z.enum(["agencia", "sin"])]).optional(),
-  cobro: z.enum(CHARGE_OPTIONS).optional(),
+  view: z.enum(Object.keys(ORDER_VIEWS) as [OrderView, ...OrderView[]]).optional(),
+  day: z.enum(DAY_OPTIONS).optional(),
+  channel: z.enum(ORDER_CHANNELS).optional(),
+  origin: z.enum(ORIGIN_OPTIONS).optional(),
+  /** Un repartidor (su id), «agency» o «none». */
+  courier: z.union([z.uuid(), z.enum(["agency", "none"])]).optional(),
+  charge: z.enum(CHARGE_OPTIONS).optional(),
   /** El número, el nombre o el teléfono de la clienta. */
   q: z.string().trim().max(60).optional(),
 })
 export type OrderListQuery = z.infer<typeof orderListQuery>
 
 /** Los filtros que se cuentan por opción, cada uno con su expresión sobre `o`. */
-type Facet = "dia" | "canal" | "origen" | "rep" | "cobro"
-const FACETS: Facet[] = ["dia", "canal", "origen", "rep", "cobro"]
+type Facet = "day" | "channel" | "origin" | "courier" | "charge"
+const FACETS: Facet[] = ["day", "channel", "origin", "courier", "charge"]
 
 function facetSql(facet: Facet, today: string): SQL {
   switch (facet) {
-    case "dia":
+    case "day":
       return daySql("o", today)
-    case "canal":
+    case "channel":
       return sql`o.channel`
-    case "origen":
+    case "origin":
       return originSql("o")
-    case "rep":
+    case "courier":
       return courierSql("o")
-    case "cobro":
+    case "charge":
       return chargeSql("o")
   }
 }
@@ -1410,7 +1410,7 @@ export async function listOrders(
 ) {
   return inStore(appDb, person, storeId, "sales.handle", async (tx, seat) => {
     const today = await todayIn(tx, storeId, now)
-    const filter = query.filtro ?? (query.vista ? null : "abiertos")
+    const filter = query.filtro ?? (query.view ? null : "abiertos")
     // Lo de antes: un estado de la base, «para entregar hoy» y «pago por confirmar».
     const dueToday = sql`o.state in ('to_ship', 'on_the_way') and o.deliver_on <= ${today}::date`
     const toConfirm = sql`exists (select 1 from order_payment p where p.order_id = o.id and p.status = 'to_confirm')`
@@ -1424,7 +1424,7 @@ export async function listOrders(
           ${f === "to_confirm" ? sql`and ${toConfirm}` : sql``}`
     const search = searchSql("o", query.q)
     // Todo lo pedido, menos el filtro que se está contando (así cada opción dice cuántos verías).
-    const where = (skip?: Facet | "vista") =>
+    const where = (skip?: Facet | "view") =>
       sql.join(
         [
           sql`o.store_id = ${storeId}`,
@@ -1432,7 +1432,7 @@ export async function listOrders(
           sql`o.test = false`,
           legacy(filter),
           search,
-          skip !== "vista" && query.vista ? viewSql("o", query.vista, today) : sql`true`,
+          skip !== "view" && query.view ? viewSql("o", query.view, today) : sql`true`,
           ...FACETS.filter((facet) => facet !== skip && query[facet] !== undefined).map(
             (facet) => sql`${facetSql(facet, today)} = ${query[facet]}`,
           ),
@@ -1568,11 +1568,11 @@ export async function listOrders(
 
     // Cuántos hay en cada etapa con los filtros puestos, y cuántos en cada opción de cada filtro:
     // solo para la lista que pide una etapa (`vista`); la de antes no las lee.
-    const withCounts = query.vista !== undefined
+    const withCounts = query.view !== undefined
     const steps = withCounts
       ? ((await tx.execute<{ step: OrderStep; n: number }>(sql`
       select ${stepSql("o", today)} as step, count(*)::int as n from sale_order o
-      where ${where("vista")} group by 1`)) as { step: OrderStep; n: number }[])
+      where ${where("view")} group by 1`)) as { step: OrderStep; n: number }[])
       : []
     const perStep = new Map(steps.map((row) => [row.step, Number(row.n)]))
     const views = withCounts
@@ -1580,11 +1580,11 @@ export async function listOrders(
           await Promise.all(
             (Object.keys(ORDER_VIEWS) as OrderView[]).map(async (view) => {
               const inView = ORDER_VIEWS[view]
-              if (view === "todos") return [view, [...perStep.values()].reduce((a, b) => a + b, 0)]
+              if (view === "all") return [view, [...perStep.values()].reduce((a, b) => a + b, 0)]
               if (inView === null)
                 return [
                   view,
-                  await countWhere(sql`${where("vista")} and ${viewSql("o", view, today)}`),
+                  await countWhere(sql`${where("view")} and ${viewSql("o", view, today)}`),
                 ]
               return [view, inView.reduce((n, step) => n + (perStep.get(step) ?? 0), 0)]
             }),
@@ -1597,26 +1597,26 @@ export async function listOrders(
         select ${facetSql(facet, today)} as value, count(*)::int as n from sale_order o
         where ${where(facet)} group by 1`)) as { value: string | null; n: number }[]
       const countOf = new Map(counts.map((row) => [row.value, Number(row.n)]))
-      const fixed: Record<Exclude<Facet, "rep">, readonly string[]> = {
-        dia: DAY_OPTIONS,
-        canal: ORDER_CHANNELS,
-        origen: ORIGIN_OPTIONS,
-        cobro: CHARGE_OPTIONS,
+      const fixed: Record<Exclude<Facet, "courier">, readonly string[]> = {
+        day: DAY_OPTIONS,
+        channel: ORDER_CHANNELS,
+        origin: ORIGIN_OPTIONS,
+        charge: CHARGE_OPTIONS,
       }
       facets[facet] =
-        facet === "rep"
+        facet === "courier"
           ? [
               // Cada repartidor que lleva algo de lo que se mira, por agencia y sin repartidor.
               ...counts
-                .filter((row) => row.value && row.value !== "agencia" && row.value !== "sin")
+                .filter((row) => row.value && row.value !== "agency" && row.value !== "none")
                 .map((row) => ({
                   value: row.value!,
                   label: couriers.get(row.value!) ?? "Repartidor",
                   count: Number(row.n),
                 }))
                 .sort((a, b) => a.label.localeCompare(b.label, "es")),
-              { value: "agencia", count: countOf.get("agencia") ?? 0 },
-              { value: "sin", count: countOf.get("sin") ?? 0 },
+              { value: "agency", count: countOf.get("agency") ?? 0 },
+              { value: "none", count: countOf.get("none") ?? 0 },
             ]
           : fixed[facet].map((value) => ({ value, count: countOf.get(value) ?? 0 }))
     }
@@ -2175,9 +2175,9 @@ export async function namesOf(tx: Db, ids: (string | null)[]): Promise<Map<strin
  * existan, con su marca en el pedido (como `originSql` de `order-steps.ts`).
  */
 export type OrderOrigin =
-  | { kind: "campana"; title: string; reason: string }
+  | { kind: "campaign"; title: string; reason: string }
   | { kind: "sofi" }
-  | { kind: "equipo"; name: string | null }
+  | { kind: "team"; name: string | null }
 
 /** La campaña de Argos de la que salió un pedido: su nombre y su motivo. */
 export type OriginCampaign = { title: string; reason: string }
@@ -2187,8 +2187,8 @@ export function originOf(
   name: string | null,
   campaign: OriginCampaign | null = null,
 ): OrderOrigin {
-  if (campaign) return { kind: "campana", ...campaign }
-  return createdBy === SOFI_ACTOR ? { kind: "sofi" } : { kind: "equipo", name }
+  if (campaign) return { kind: "campaign", ...campaign }
+  return createdBy === SOFI_ACTOR ? { kind: "sofi" } : { kind: "team", name }
 }
 
 /**

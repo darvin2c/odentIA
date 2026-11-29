@@ -118,7 +118,7 @@ export async function cashToReceiveIn(
       (select e.detail->>'key' from order_event e where e.order_id = o.id
         and e.action = 'not_delivered' order by e.seq desc limit 1) as reason
     from sale_order o
-    where o.store_id = ${storeId} and o.test = false and ${backSql("o")} = 'vuelve'
+    where o.store_id = ${storeId} and o.test = false and ${backSql("o")} = 'returning'
     order by o.number`)
   const names = await courierNamesIn(tx, storeId)
   const byCourier = Map.groupBy([...pending], (row) => row.courier_id ?? "")
@@ -361,7 +361,7 @@ export async function receiveCash(
         select o.id from sale_order o
         where o.store_id = ${storeId} and o.test = false
           and o.courier_id is not distinct from ${input.courierId}::uuid
-          and ${backSql("o")} = 'vuelve'
+          and ${backSql("o")} = 'returning'
           and o.id in (${sql.join(
             backIds.map((id) => sql`${id}::uuid`),
             sql`, `,

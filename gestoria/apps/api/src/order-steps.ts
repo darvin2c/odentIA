@@ -32,23 +32,23 @@ import { addDays, momentWords, startOfDay } from "./time.js"
  *   Despachos suma así los recojos como paradas del día, con su día, su repartidor y su franja.
  * - «Vuelve a la tienda» y «De vuelta en la tienda» (el pago contra entrega, lienzo de Pedidos,
  *   tablero 12): no lo quiso recibir o no pagó en la puerta. Vuelve con quien lo llevaba hasta que
- *   Caja lo recibe con su plata (`en_tienda` en su historia); ahí queda en la tienda hasta que una
+ *   Caja lo recibe con su plata (`back_at_store` en su historia); ahí queda en la tienda hasta que una
  *   persona lo pasa a otro día («Pasar a…») o lo anula.
  */
 export const ORDER_STEPS = [
   "to_pay",
   "to_confirm",
-  "pagado",
-  "preparando",
+  "paid",
+  "preparing",
   "to_ship",
   "on_the_way",
   "delivered",
   "cancelled",
   "not_delivered",
-  "por_recoger",
-  "recogido",
-  "vuelve",
-  "en_tienda",
+  "to_pick_up",
+  "picked_up",
+  "returning",
+  "at_store",
 ] as const
 export type OrderStep = (typeof ORDER_STEPS)[number]
 
@@ -56,8 +56,8 @@ export type OrderStep = (typeof ORDER_STEPS)[number]
 export const PATH = [
   "to_pay",
   "to_confirm",
-  "pagado",
-  "preparando",
+  "paid",
+  "preparing",
   "to_ship",
   "on_the_way",
   "delivered",
@@ -76,9 +76,9 @@ export interface StepFacts {
   /** Una captura (o un link que no coincide) espera a una persona. */
   waiting: boolean
   /** Del caso de un cambio o una devolución (`returnStageSql`); null si no lo tiene. */
-  returnStage?: "por_recoger" | "recogido" | null
+  returnStage?: "to_pick_up" | "picked_up" | null
   /** No lo quiso o no pagó: vuelve a la tienda o ya está en ella (`backSql`); null si no. */
-  back?: "vuelve" | "en_tienda" | null
+  back?: "returning" | "at_store" | null
 }
 
 /** El paso de un pedido, con «hoy» de la tienda. Es la gemela de `stepSql`. */
@@ -90,8 +90,8 @@ export function stepOf(facts: StepFacts, today: string): OrderStep {
   // Sin día sale apenas esté: Despachos lo muestra hoy.
   const arrived = facts.deliverOn === null || facts.deliverOn <= today
   if (facts.missed && !arrived) return "not_delivered"
-  if (arrived) return "preparando"
-  if (facts.paid) return "pagado"
+  if (arrived) return "preparing"
+  if (facts.paid) return "paid"
   return facts.waiting ? "to_confirm" : "to_pay"
 }
 
@@ -121,7 +121,7 @@ export function backSql(o: string): SQL {
   return sql`(case when ${a}.state = 'to_ship' then (
     select case when e.detail->>'vuelve' = 'true' then
       case when exists (select 1 from order_event t where t.order_id = ${a}.id
-        and t.action = 'back_at_store' and t.seq > e.seq) then 'en_tienda' else 'vuelve' end end
+        and t.action = 'back_at_store' and t.seq > e.seq) then 'at_store' else 'returning' end end
     from order_event e
     where e.order_id = ${a}.id and e.action in ('shipped', 'not_delivered', 'rescheduled')
     order by e.seq desc limit 1) end)`
@@ -138,7 +138,7 @@ export function backOf(
   )
   const last = events[at]
   if (!last || last.action !== "not_delivered" || last.detail.vuelve !== true) return null
-  return events.slice(at + 1).some((e) => e.action === "back_at_store") ? "en_tienda" : "vuelve"
+  return events.slice(at + 1).some((e) => e.action === "back_at_store") ? "at_store" : "returning"
 }
 
 /**
@@ -176,9 +176,9 @@ export function returnStageSql(o: string): SQL {
   // Solo un pedido de cambio o devolución tiene caso: los demás no pagan la consulta.
   return sql`(case when ${a}.exchange_of_id is not null then (select case
       when c.state = 'received' and (${a}.state = 'delivered' or c.kind = 'return')
-        and ${a}.state <> 'cancelled' then 'recogido'
+        and ${a}.state <> 'cancelled' then 'picked_up'
       when c.state = 'approved' and c.kind = 'return'
-        and ${a}.state in ('to_ship', 'on_the_way') then 'por_recoger'
+        and ${a}.state in ('to_ship', 'on_the_way') then 'to_pick_up'
     end
     from return_case c where c.exchange_order_id = ${a}.id) end)`
 }
@@ -197,13 +197,13 @@ export function returnStageOf(
     orderState !== "cancelled" &&
     (orderState === "delivered" || kase.kind === "return")
   )
-    return "recogido"
+    return "picked_up"
   if (
     kase?.state === "approved" &&
     kase.kind === "return" &&
     (orderState === "to_ship" || orderState === "on_the_way")
   )
-    return "por_recoger"
+    return "to_pick_up"
   return null
 }
 
@@ -218,8 +218,8 @@ export function stepSql(o: string, today: string): SQL {
     when ${backSql(o)} is not null then ${backSql(o)}
     when ${a}.packed_at is not null then 'to_ship'
     when ${missedSql(o)} and ${a}.deliver_on > ${today}::date then 'not_delivered'
-    when ${a}.deliver_on is null or ${a}.deliver_on <= ${today}::date then 'preparando'
-    when ${paidSql(o)} then 'pagado'
+    when ${a}.deliver_on is null or ${a}.deliver_on <= ${today}::date then 'preparing'
+    when ${paidSql(o)} then 'paid'
     when ${waitingSql(o)} then 'to_confirm'
     else 'to_pay' end)`
 }
@@ -231,21 +231,21 @@ export function stepSql(o: string, today: string): SQL {
  * canal, el origen, el repartidor y el cobro, además de la etapa. Cada uno es una expresión sobre
  * `o` (el alias de `sale_order`), así la lista filtra y cuenta con la misma regla.
  */
-export const DAY_OPTIONS = ["hoy", "manana", "antes", "despues", "sin"] as const
+export const DAY_OPTIONS = ["today", "tomorrow", "past", "later", "none"] as const
 export type DayOption = (typeof DAY_OPTIONS)[number]
 
 /** El día de la entrega contado desde hoy (el de la tienda): hoy, mañana, ya pasó, más adelante o sin día. */
 export function daySql(o: string, today: string): SQL {
   const a = sql.raw(o)
   return sql`(case
-    when ${a}.deliver_on is null then 'sin'
-    when ${a}.deliver_on = ${today}::date then 'hoy'
-    when ${a}.deliver_on = ${addDays(today, 1)}::date then 'manana'
-    when ${a}.deliver_on < ${today}::date then 'antes'
-    else 'despues' end)`
+    when ${a}.deliver_on is null then 'none'
+    when ${a}.deliver_on = ${today}::date then 'today'
+    when ${a}.deliver_on = ${addDays(today, 1)}::date then 'tomorrow'
+    when ${a}.deliver_on < ${today}::date then 'past'
+    else 'later' end)`
 }
 
-export const ORIGIN_OPTIONS = ["campana", "sofi", "equipo"] as const
+export const ORIGIN_OPTIONS = ["campaign", "sofi", "team"] as const
 export type OriginOption = (typeof ORIGIN_OPTIONS)[number]
 
 /**
@@ -256,9 +256,9 @@ export type OriginOption = (typeof ORIGIN_OPTIONS)[number]
 export function originSql(o: string): SQL {
   const a = sql.raw(o)
   return sql`(case
-    when ${a}.argos_brief_id is not null then 'campana'
+    when ${a}.argos_brief_id is not null then 'campaign'
     when ${a}.created_by = ${SOFI_ACTOR} then 'sofi'
-    else 'equipo' end)`
+    else 'team' end)`
 }
 
 /** Quién lo lleva, para filtrar: el repartidor, «por agencia» o «sin repartidor». Un recojo, nada. */
@@ -266,9 +266,9 @@ export function courierSql(o: string): SQL {
   const a = sql.raw(o)
   return sql`(case
     when ${a}.courier_id is not null then ${a}.courier_id::text
-    when ${a}.delivery_type = 'DeliveryModeOwnFleet' then 'sin'
+    when ${a}.delivery_type = 'DeliveryModeOwnFleet' then 'none'
     when ${a}.delivery_type = 'OnSitePickup' then null
-    else 'agencia' end)`
+    else 'agency' end)`
 }
 
 /**
@@ -293,7 +293,7 @@ export function zoneSql(o: string): SQL {
   return sql`${sql.raw(o)}.delivery_zone`
 }
 
-export const CHARGE_OPTIONS = ["on_delivery", "pagado", "falta"] as const
+export const CHARGE_OPTIONS = ["on_delivery", "paid", "due"] as const
 export type ChargeOption = (typeof CHARGE_OPTIONS)[number]
 
 /**
@@ -304,9 +304,9 @@ export function chargeSql(o: string): SQL {
   const a = sql.raw(o)
   return sql`(case
     when ${a}.state = 'cancelled' then null
-    when ${paidSql(o)} then 'pagado'
+    when ${paidSql(o)} then 'paid'
     when ${a}.payment_collection = 'on_delivery' then 'on_delivery'
-    else 'falta' end)`
+    else 'due' end)`
 }
 
 /**
@@ -314,33 +314,33 @@ export function chargeSql(o: string): SQL {
  * devoluciones» son los pedidos que salieron de uno entregado, o que tienen uno.
  */
 export const ORDER_VIEWS = {
-  abiertos: [
+  open: [
     "to_pay",
     "to_confirm",
-    "pagado",
-    "preparando",
+    "paid",
+    "preparing",
     "to_ship",
     "on_the_way",
     "not_delivered",
-    "por_recoger",
-    "recogido",
-    "vuelve",
-    "en_tienda",
+    "to_pick_up",
+    "picked_up",
+    "returning",
+    "at_store",
   ],
-  por_cobrar: ["to_pay", "to_confirm"],
-  por_preparar: ["pagado", "preparando", "to_ship", "not_delivered"],
-  en_camino: ["on_the_way"],
-  entregados: ["delivered"],
-  anulados: ["cancelled"],
-  vueltas: null,
-  todos: null,
+  to_collect: ["to_pay", "to_confirm"],
+  to_prepare: ["paid", "preparing", "to_ship", "not_delivered"],
+  on_the_way: ["on_the_way"],
+  delivered: ["delivered"],
+  cancelled: ["cancelled"],
+  returns: null,
+  all: null,
 } as const satisfies Record<string, readonly OrderStep[] | null>
 export type OrderView = keyof typeof ORDER_VIEWS
 
 export function viewSql(o: string, view: OrderView, today: string): SQL {
   const a = sql.raw(o)
-  if (view === "todos") return sql`true`
-  if (view === "vueltas")
+  if (view === "all") return sql`true`
+  if (view === "returns")
     // Una fila por cambio o devolución con la política: la del pedido entregado.
     return sql`exists (select 1 from return_case c where c.order_id = ${a}.id)`
   return sql`${stepSql(o, today)} in (${sql.join(
@@ -384,7 +384,7 @@ export interface StepNext extends StepWho {
 export interface PathItem {
   step: PathStep
   /** Hecho, el de ahora, lo que falta, o lo que no llegó (un anulado). */
-  status: "hecho" | "ahora" | "falta" | "no_llego"
+  status: "done" | "current" | "pending" | "not_reached"
   done: StepDone | null
   next: StepNext | null
 }
@@ -473,14 +473,14 @@ function completes(step: PathStep, event: PathInput["events"][number]): boolean 
         event.action === "proof" ||
         (event.action === "payment_link" && typeof event.detail.porRevisar === "string")
       )
-    case "pagado":
-      // Una confirmación que dejó algo por cobrar (`falta`) no lo deja pagado: lo completa la que
+    case "paid":
+      // Una confirmación que dejó algo por cobrar (`pending`) no lo deja pagado: lo completa la que
       // cubre lo que faltaba.
       return (
         (event.action === "payment_confirmed" && event.detail.falta === undefined) ||
         (event.action === "payment_link" && typeof event.detail.porRevisar !== "string")
       )
-    case "preparando":
+    case "preparing":
       return event.action === "preparing"
     case "to_ship":
       return event.action === "packed"
@@ -504,7 +504,7 @@ export function stepOfEvent(event: PathInput["events"][number]): PathStep | null
 export function pathStepsOf(input: PathInput): PathStep[] {
   return PATH.filter((step) => {
     if (step === "to_confirm") return input.hadReceipt || input.paymentCollection === "proof"
-    if (step === "pagado") return !(input.paymentCollection === "on_delivery" && !input.anyPayment)
+    if (step === "paid") return !(input.paymentCollection === "on_delivery" && !input.anyPayment)
     if (step === "on_the_way") return input.deliveryType !== "OnSitePickup"
     return true
   })
@@ -514,20 +514,20 @@ export function pathStepsOf(input: PathInput): PathStep[] {
 function placeOf(input: PathInput, path: PathStep[]): number {
   if (input.step === "cancelled") return -1
   // El recojo de una devolución no sigue el camino de una entrega: se ve en su caso (`return-cases.ts`).
-  if (input.step === "por_recoger") return path.indexOf("preparando")
-  if (input.step === "recogido") return path.length - 1
+  if (input.step === "to_pick_up") return path.indexOf("preparing")
+  if (input.step === "picked_up") return path.length - 1
   // Lo que no quiso recibir o no pagó salió y volvió: se ve en «En camino», hasta donde llegó (como
   // el prototipo); lo que vuelve a la tienda lo dice su etapa.
-  if ((input.step === "vuelve" || input.step === "en_tienda") && path.includes("on_the_way"))
+  if ((input.step === "returning" || input.step === "at_store") && path.includes("on_the_way"))
     return path.indexOf("on_the_way")
   let step: PathStep =
-    input.step === "not_delivered" || input.step === "vuelve" || input.step === "en_tienda"
-      ? input.paid && path.includes("pagado")
-        ? "pagado"
+    input.step === "not_delivered" || input.step === "returning" || input.step === "at_store"
+      ? input.paid && path.includes("paid")
+        ? "paid"
         : "to_pay"
       : input.step
   // Con una parte ya confirmada, lo que falta es el resto: «Pagado» es lo de ahora.
-  if (step === "to_pay" && input.confirmedCents > 0 && path.includes("pagado")) step = "pagado"
+  if (step === "to_pay" && input.confirmedCents > 0 && path.includes("paid")) step = "paid"
   const at = path.indexOf(step)
   // Un paso que no aplica a este pedido (un recojo que de algún modo salió) cae en el siguiente.
   return at >= 0 ? at : path.findIndex((s) => PATH.indexOf(s) > PATH.indexOf(step))
@@ -541,13 +541,13 @@ function placeOf(input: PathInput, path: PathStep[]): number {
 export function missingOf(input: PathInput): StepNext[] {
   const { step } = input
   // Lo que falta de un recojo lo dice su caso (`return-cases.ts`).
-  if (step === "cancelled" || step === "delivered" || step === "por_recoger" || step === "recogido")
+  if (step === "cancelled" || step === "delivered" || step === "to_pick_up" || step === "picked_up")
     return []
   const n = firstName(input.customerName)
   // No lo quiso o no pagó: vuelve con quien lo llevaba; en la tienda, una persona decide con ella.
-  if (step === "vuelve" || step === "en_tienda")
+  if (step === "returning" || step === "at_store")
     return [
-      ...(step === "vuelve"
+      ...(step === "returning"
         ? [
             {
               actor: "repartidor" as const,
@@ -604,7 +604,7 @@ export function missingOf(input: PathInput): StepNext[] {
       text: input.linkUrl
         ? `${n} paga los ${due} que faltan en su link y la pasarela lo confirma sola.`
         : `${asked ? `Sofi se los pidió${by ? ` por ${by}` : ""}: ` : ""}${n} paga los ${due} que faltan y manda su captura; una persona la confirma.`,
-      step: "pagado",
+      step: "paid",
     })
   }
   if (step === "to_pay" && (input.paymentCollection !== "on_delivery" || advance > 0) && !rest) {
@@ -653,7 +653,7 @@ export function missingOf(input: PathInput): StepNext[] {
             ? `${n} paga en su link y la pasarela lo confirma sola.`
             : `${n} paga y manda su captura.`
       }${(input.linkUrl ? until : input.heldUntil) ? " Si no paga, se libera el producto y se anula solo." : ""}`,
-      step: input.linkUrl ? "pagado" : "to_confirm",
+      step: input.linkUrl ? "paid" : "to_confirm",
     })
   }
   if (step === "to_confirm")
@@ -663,9 +663,9 @@ export function missingOf(input: PathInput): StepNext[] {
       at: null,
       when: "Ahora",
       text: "Mira su app de Yape o Plin y confirma lo que llegó. Si falta algo, Sofi le cobra el resto.",
-      step: "pagado",
+      step: "paid",
     })
-  if (before("preparando") && day && input.holiday && day >= input.today)
+  if (before("preparing") && day && input.holiday && day >= input.today)
     // Ese día la tienda no reparte (`prepareDueIn` no lo prepara): lo pasa una persona.
     out.push({
       actor: "persona",
@@ -673,9 +673,9 @@ export function missingOf(input: PathInput): StepNext[] {
       at: null,
       when: "Antes de ese día",
       text: `Quedó en un feriado (${input.holiday}): pásalo a otro día.`,
-      step: "preparando",
+      step: "preparing",
     })
-  else if (before("preparando")) {
+  else if (before("preparing")) {
     const when =
       !day || today
         ? input.dueCents > 0 && input.paymentCollection !== "on_delivery"
@@ -692,7 +692,7 @@ export function missingOf(input: PathInput): StepNext[] {
         : rider
           ? `Pasa a Preparando. Ya tiene a ${rider}${where}.`
           : `Pasa a Preparando y asigna al repartidor de siempre${input.deliveryZone ? ` de ${input.deliveryZone}` : ""}${slot}.`,
-      step: "preparando",
+      step: "preparing",
     })
   }
   if (before("to_ship"))
@@ -782,23 +782,23 @@ export function pathOf(input: PathInput): { steps: PathItem[]; missing: StepNext
   const at = placeOf(input, path)
   const missing = missingOf(input)
   const cancelled = input.step === "cancelled"
-  const delivered = input.step === "delivered" || input.step === "recogido"
+  const delivered = input.step === "delivered" || input.step === "picked_up"
   const steps = path.map((step, i): PathItem => {
     const event = input.events.findLast((e) => completes(step, e))
     const done = event ? { ...whoOf(event, input), at: event.createdAt.toISOString() } : null
     // Mientras falte cobrar, «Pagado» no queda hecho (dinero): queda «ahora» o «falta», con quién
     // lo mueve. En uno al recibir lo mueve quien lo entrega, al cobrar en la puerta.
-    const owed = step === "pagado" && !input.paid && !delivered && !cancelled
+    const owed = step === "paid" && !input.paid && !delivered && !cancelled
     const next =
       missing.find((m) => m.step === step) ??
       (owed && input.paymentCollection === "on_delivery"
         ? (missing.find((m) => m.step === "delivered") ?? null)
         : null)
-    if (cancelled) return { step, status: done ? "hecho" : "no_llego", done, next: null }
-    if (owed) return { step, status: i === at ? "ahora" : "falta", done: null, next }
-    if (i < at || (delivered && i === at)) return { step, status: "hecho", done, next: null }
-    if (i === at) return { step, status: "ahora", done, next }
-    return { step, status: "falta", done: null, next }
+    if (cancelled) return { step, status: done ? "done" : "not_reached", done, next: null }
+    if (owed) return { step, status: i === at ? "current" : "pending", done: null, next }
+    if (i < at || (delivered && i === at)) return { step, status: "done", done, next: null }
+    if (i === at) return { step, status: "current", done, next }
+    return { step, status: "pending", done: null, next }
   })
   return { steps, missing }
 }

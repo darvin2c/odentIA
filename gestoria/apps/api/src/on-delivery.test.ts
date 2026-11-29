@@ -627,7 +627,7 @@ describe("el adelanto y el vuelto", () => {
     const made = await create({ customerName: "Lorena Paz", paysWithCents: 30000 })
     const seen = await detail(made.id)
     expect(seen.change).toEqual({ paysWithCents: 30000, changeCents: 16100 })
-    const list = (await call("lucia", "GET", `${base}/orders?vista=abiertos`)).json.orders as Json[]
+    const list = (await call("lucia", "GET", `${base}/orders?view=open`)).json.orders as Json[]
     expect(list.find((o) => o.id === made.id)?.change).toEqual(seen.change)
     const board = (await call("lucia", "GET", `${base}/dispatch`)).json.deliveries as Json[]
     expect(board.find((d) => d.id === made.id)?.change).toEqual(seen.change)
@@ -777,7 +777,7 @@ describe("«No se entregó» con su motivo", () => {
     })
     expect(missed.status).toBe(200)
     const o = missed.json.order
-    expect(o).toMatchObject({ state: "to_ship", step: "vuelve", deliverOn: null })
+    expect(o).toMatchObject({ state: "to_ship", step: "returning", deliverOn: null })
     const event = (o.events as Json[]).find((e) => e.action === "not_delivered")!
     expect(event.detail).toMatchObject({
       motivo: "No quiso recibirlo",
@@ -788,8 +788,8 @@ describe("«No se entregó» con su motivo", () => {
     expect(aviso(o, "not_delivered")[0].detail.texto).toContain("¿Lo quieres otro día?")
     // Ya no sale: Despachos no lo cuenta y gestorIA no lo prepara. El aviso de Sofi quedó escrito
     // sin enviar (WhatsApp sin conectar): nadie le preguntó, así que «Te toca» lo deja a una persona.
-    const board = (await call("rosa", "GET", `${base}/dispatch?dia=${today}`)).json
-    expect(board.deliveries.find((d: Json) => d.id === made.id)?.step).toBe("vuelve")
+    const board = (await call("rosa", "GET", `${base}/dispatch?day=${today}`)).json
+    expect(board.deliveries.find((d: Json) => d.id === made.id)?.step).toBe("returning")
     const toDo = (await call("lucia", "GET", `${base}/home`)).json.toDo as Json[]
     expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(true)
     expect(toDo.some((t) => t.kind === "empacar" && t.orderId === made.id)).toBe(false)
@@ -819,14 +819,14 @@ describe("«No se entregó» con su motivo", () => {
       receivedCents: shop.cents,
     })
     expect(received.status).toBe(201)
-    expect((await detail(made.id)).step).toBe("en_tienda")
+    expect((await detail(made.id)).step).toBe("at_store")
   })
 
   it("«Cambiar» con otro día lo saca de la tienda, como «Pasar a…»", async () => {
     const made = await create({ customerName: "Ana Cambia" })
     await shipped(made.id)
     await call("lucia", "POST", `${base}/orders/${made.id}/not-delivered`, { motive: "no_quiso" })
-    expect((await detail(made.id)).step).toBe("en_tienda")
+    expect((await detail(made.id)).step).toBe("at_store")
     const changed = await call("lucia", "POST", `${base}/orders/${made.id}/change`, {
       lines: [{ variantId: ids.t38, quantity: 2 }],
       deliveryMethodId: ids.reparto,
@@ -848,7 +848,7 @@ describe("«No se entregó» con su motivo", () => {
     const back = await call("lucia", "POST", `${base}/orders/${made.id}/not-delivered`, {
       motive: "no_pago",
     })
-    expect(back.json.order.step).toBe("en_tienda")
+    expect(back.json.order.step).toBe("at_store")
     // Sin el aviso de Sofi nadie le preguntó: le toca a una persona («Pasar a…» o anularlo).
     const toDo = (await call("lucia", "GET", `${base}/home`)).json.toDo as Json[]
     expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(true)
@@ -891,7 +891,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
       deliverOn: today,
     })
     expect(moved.status).toBe(200)
-    expect(moved.json.order.step).toBe("preparando")
+    expect(moved.json.order.step).toBe("preparing")
     await shipped(made.id)
     const short = await call("lucia", "POST", `${base}/orders/${made.id}/delivered`, {
       collectedCents: 13900,
@@ -1119,7 +1119,7 @@ describe("dinero: el cierre del repartidor con diferencia", () => {
     )!
     expect(next).toMatchObject({ cents: 13900, posCents: 0 })
     // Lo que trajo ya está en la tienda; Caja lo dice con la diferencia a su nombre.
-    for (const id of body.returnIds) expect((await detail(id)).step).toBe("en_tienda")
+    for (const id of body.returnIds) expect((await detail(id)).step).toBe("at_store")
     const after = (await call("rosa", "GET", `${base}/cash`)).json
     expect((after.received as Json[]).find((r) => r.id === ok.json.handover.id)).toMatchObject({
       courierName: "Jhon",
@@ -1162,7 +1162,7 @@ describe("dinero: el cierre del repartidor con diferencia", () => {
     })
     expect(received.status).toBe(201)
     expect(received.json.handover).toMatchObject({ differenceCents: 0, returned: 1 })
-    expect((await detail(back.id)).step).toBe("en_tienda")
+    expect((await detail(back.id)).step).toBe("at_store")
   })
 })
 

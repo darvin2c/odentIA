@@ -117,24 +117,24 @@ export const ORDERS_KEY = (storeId: string) => ["pedidos", storeId]
 let lastListSearch: Record<string, string> = {}
 export const ordersListSearch = () => lastListSearch
 
-const LIST_KEYS = ["view", "dia", "canal", "origen", "rep", "cobro", "q"] as const
+const LIST_KEYS = ["view", "day", "channel", "origin", "courier", "charge", "q"] as const
 
 /** Lo que la lista lee de la dirección (`validateSearch` de la ruta). */
 export function ordersSearch(search: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const key of [...LIST_KEYS, "tetoca", "filter"] as const) {
+  for (const key of [...LIST_KEYS, "my_turn", "filter"] as const) {
     const value = search[key]
     // Lo que se escribe solo con números («0164» o «164») puede llegar como número.
     if ((typeof value === "string" && value) || typeof value === "number") out[key] = String(value)
   }
   // La lista de antes abría por estado (`?filter=`): las que existen pasan a su etapa.
   const before: Record<string, OrderView> = {
-    por_pagar: "por_cobrar",
-    por_confirmar: "por_cobrar",
-    para_entregar: "por_preparar",
-    hoy: "por_preparar",
-    entregados: "entregados",
-    anulados: "anulados",
+    por_pagar: "to_collect",
+    por_confirmar: "to_collect",
+    para_entregar: "to_prepare",
+    hoy: "to_prepare",
+    entregados: "delivered",
+    anulados: "cancelled",
   }
   const filter = readUrl("filter", out.filter)
   if (filter && !out.view && before[filter]) out.view = before[filter] as string
@@ -182,7 +182,7 @@ function Charge({ order }: { order: OrderRow }) {
   return (
     <span className="whitespace-nowrap tabular-nums">
       {m(order.totalCents)}{" "}
-      {order.charge === "pagado" ? (
+      {order.charge === "paid" ? (
         <span className="text-success">· pagado</span>
       ) : order.charge === "on_delivery" && order.balance.confirmedCents === 0 ? (
         <span className="text-muted-foreground">· al recibir</span>
@@ -244,9 +244,9 @@ export function OrdersPage() {
   const drawer = useOrderDrawer()
   const raw = useSearch({ strict: false }) as Record<string, unknown>
   const search = ordersSearch(raw)
-  const view = (search.view as OrderView | undefined) ?? "abiertos"
+  const view = (search.view as OrderView | undefined) ?? "open"
   const [adding, setAdding] = useState(false)
-  const query = new URLSearchParams({ vista: view })
+  const query = new URLSearchParams({ view })
   for (const key of LIST_KEYS)
     if (key !== "view" && search[key]) query.set(key, search[key] as string)
   const list = useQuery({
@@ -258,8 +258,8 @@ export function OrdersPage() {
   // «Volver a Pedidos» desde la página del pedido regresa a la lista como estaba.
   const listKey = query.toString()
   useEffect(() => {
-    const { vista, ...rest } = Object.fromEntries(new URLSearchParams(listKey))
-    lastListSearch = vista && vista !== "abiertos" ? { view: vista, ...rest } : rest
+    const { view, ...rest } = Object.fromEntries(new URLSearchParams(listKey))
+    lastListSearch = view && view !== "open" ? { view, ...rest } : rest
   }, [listKey])
   const today = list.data?.today ?? storeToday(store.timeZone)
   const orders = list.data?.orders ?? []
@@ -278,47 +278,47 @@ export function OrdersPage() {
         return next
       },
     } as Parameters<typeof navigate>[0])
-  const teToca = search.tetoca === "si" && !raw.pedido && !raw.tema
+  const teToca = search.my_turn === "yes" && !raw.order && !raw.topic
   const count = (facet: OrderFacet, value: string) =>
     facets[facet]?.find((o) => o.value === value)?.count
   const options = (facet: OrderFacet, labels: Record<string, string>) =>
     facetOptions(facets[facet], labels)
   const filters: FilterDef[] = [
     {
-      key: "dia",
+      key: "day",
       label: "Día",
       icon: CalendarDays,
       type: "select",
-      options: options("dia", DAY_LABELS),
+      options: options("day", DAY_LABELS),
     },
     {
-      key: "rep",
+      key: "courier",
       label: "Repartidor",
       icon: Truck,
       type: "select",
-      options: options("rep", REP_LABELS),
+      options: options("courier", REP_LABELS),
     },
     {
-      key: "cobro",
+      key: "charge",
       label: "Cobro",
       icon: Banknote,
       type: "select",
-      options: options("cobro", CHARGE_LABELS),
+      options: options("charge", CHARGE_LABELS),
     },
     {
-      key: "canal",
+      key: "channel",
       label: "Canal",
       icon: MessageCircle,
       type: "select",
-      options: options("canal", CHANNEL_LABELS),
+      options: options("channel", CHANNEL_LABELS),
       placement: "overflow",
     },
     {
-      key: "origen",
+      key: "origin",
       label: "Origen",
       icon: Sparkles,
       type: "select",
-      options: options("origen", ORIGIN_LABELS),
+      options: options("origin", ORIGIN_LABELS),
       placement: "overflow",
     },
   ]
@@ -398,7 +398,7 @@ export function OrdersPage() {
         cell: ({ row }) => <TaskButton order={row.original} />,
       },
       {
-        id: "cobro",
+        id: "charge",
         header: "Cobro",
         meta: { view: { primary: true, tableOnly: isMobile } },
         cell: ({ row }) => <Charge order={row.original} />,
@@ -424,11 +424,11 @@ export function OrdersPage() {
     ? {
         label: `Te toca · ${toDo.length}`,
         icon: <UserRound aria-hidden />,
-        onClick: () => setSearch({ tetoca: "si" }),
+        onClick: () => setSearch({ my_turn: "yes" }),
       }
     : undefined
   const subtitle = views
-    ? `${views.abiertos} abiertos · ${count("dia", "hoy") ?? 0} salen hoy`
+    ? `${views.open} abiertos · ${count("day", "today") ?? 0} salen hoy`
     : null
   // La política de cambios y devoluciones, para quien la puede cambiar (Configuración › Vender).
   const policy = sectionById("politica")
@@ -477,7 +477,7 @@ export function OrdersPage() {
         <ViewTabs
           label="Qué pedidos ver"
           value={view}
-          onValueChange={(next) => setSearch({ view: next === "abiertos" ? undefined : next })}
+          onValueChange={(next) => setSearch({ view: next === "open" ? undefined : next })}
           options={VIEWS.map((v) => ({ ...v, count: views?.[v.value] }))}
         />
         <FilterBar
@@ -486,7 +486,7 @@ export function OrdersPage() {
           searchLabel="Buscar en pedidos"
           searchPlaceholder="Nombre, número o teléfono"
           searchPending={list.isFetching && !list.isPending}
-          resetKeys={["dia", "rep", "cobro", "canal", "origen", "q"]}
+          resetKeys={["day", "courier", "charge", "channel", "origin", "q"]}
         />
         {list.isPending ? <OrdersSkeleton /> : null}
         {list.isError ? (
@@ -499,7 +499,7 @@ export function OrdersPage() {
             description={
               filtered
                 ? "Quita un filtro o usa «Limpiar» para ver los demás."
-                : view === "abiertos"
+                : view === "open"
                   ? "Los pedidos que arma Sofi en la conversación aparecerán aquí. Mientras tanto, anota la venta que te llega por otro lado."
                   : "Cambia de pestaña para ver los demás."
             }
@@ -517,7 +517,7 @@ export function OrdersPage() {
         <ToDoDrawer
           items={toDo}
           today={today}
-          onClose={() => setSearch({ tetoca: undefined }, true)}
+          onClose={() => setSearch({ my_turn: undefined }, true)}
           onOpen={(item, action) => drawer.openItem(item, action)}
         />
       ) : null}
@@ -535,22 +535,22 @@ export function OrdersPage() {
 }
 
 const DAY_LABELS: Record<string, string> = {
-  hoy: "Sale hoy",
-  manana: "Sale mañana",
-  antes: "Días pasados",
-  despues: "Más adelante",
-  sin: "Sin día",
+  today: "Sale hoy",
+  tomorrow: "Sale mañana",
+  past: "Días pasados",
+  later: "Más adelante",
+  none: "Sin día",
 }
 const CHANNEL_LABELS: Record<string, string> = {
   whatsapp: "WhatsApp",
   instagram: "Instagram",
   messenger: "Messenger",
-  otro: "Otro",
+  other: "Otro",
 }
 const ORIGIN_LABELS: Record<string, string> = {
-  campana: "Campaña de Argos",
+  campaign: "Campaña de Argos",
   sofi: "Sofi",
-  equipo: "El equipo",
+  team: "El equipo",
 }
 
 /** El esqueleto de la lista: la misma tabla, mientras llegan los pedidos. */

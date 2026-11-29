@@ -223,7 +223,7 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
     expect(rosa.toDo).toEqual([
       expect.objectContaining({
         kind: "pago",
-        when: "ahora",
+        when: "now",
         orderId: paid,
         customer: "Carla Mendoza",
         amountCents: 13900,
@@ -337,7 +337,7 @@ describe("las cifras del día y «Te toca» (tablero 5)", () => {
     expect((await home("rosa")).toDo).toEqual([
       {
         kind: "efectivo",
-        when: "hoy",
+        when: "today",
         returns: 0,
         courierId: null,
         courier: null,

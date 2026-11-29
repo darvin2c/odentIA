@@ -38,7 +38,7 @@ export function PickupBlock({ order }: { order: OrderDetail }) {
     order.returns.every((r) => r.returnedAt) ||
     order.state === "cancelled" ||
     order.state === "delivered" ||
-    order.returnStage === "recogido"
+    order.returnStage === "picked_up"
   )
     return null
   const withCase = order.cases.length > 0
@@ -108,7 +108,7 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
         ) : null}
         <FactList>
           <FactRow label="El producto">
-            {order.step === "en_tienda"
+            {order.step === "at_store"
               ? "Ya está en la tienda"
               : order.courierName
                 ? `Vuelve a la tienda con ${order.courierName}`

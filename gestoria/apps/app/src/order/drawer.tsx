@@ -672,7 +672,7 @@ export function OrderDrawer({
       ? `Reclamo de un pedido entregado · ${m(order.totalCents)}`
       : returned
         ? `${returned.kind === "exchange" ? "Cambio" : "Devolución"} de un pedido entregado · ${m(order.totalCents)}`
-        : order.returnStage === "por_recoger" ||
+        : order.returnStage === "to_pick_up" ||
             (order.exchangeOf && order.returns.length && !delivered)
           ? // Un recojo (lienzo de Despachos, decisión 17): qué viaje es, cuándo y con quién.
             [

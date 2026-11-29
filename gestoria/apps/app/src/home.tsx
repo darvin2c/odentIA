@@ -197,9 +197,9 @@ function ToDo({
   // línea.
   const orders = items.filter(isCard)
   const groups = byWhen(items.filter((item) => !isCard(item)))
-  if (argos.length > 0 && !groups.some((group) => group.when === "hoy")) {
-    const at = groups.findIndex((group) => group.when === "sin_apuro")
-    groups.splice(at === -1 ? groups.length : at, 0, { when: "hoy", items: [] })
+  if (argos.length > 0 && !groups.some((group) => group.when === "today")) {
+    const at = groups.findIndex((group) => group.when === "no_rush")
+    groups.splice(at === -1 ? groups.length : at, 0, { when: "today", items: [] })
   }
   const [comparing, setComparing] = useState<string | null>(null)
   const [answering, setAnswering] = useState<Extract<ToDoItem, { kind: "pregunta" }> | null>(null)
@@ -225,7 +225,7 @@ function ToDo({
         <div key={group.when} className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold text-muted-foreground">{WHEN_TITLES[group.when]}</h3>
           <ul className="elevated flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
-            {group.when === "hoy"
+            {group.when === "today"
               ? argos.map((line) => <ArgosToDoLine key={line.kind} line={line} />)
               : null}
             {group.items.map((item) => (

@@ -196,13 +196,13 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
       "Mónica Salas",
       "Pamela Quiroz",
     ])
-    const list = (await call("lucia", "GET", `${base}/orders?vista=todos`)).json.orders as Json[]
+    const list = (await call("lucia", "GET", `${base}/orders?view=all`)).json.orders as Json[]
     for (const d of mine) {
       const row = list.find((o) => o.id === d.id)
       expect([d.step, d.charge]).toEqual([row?.step, row?.charge])
     }
     const fatima = mine.find((d) => d.customerName === "Fátima Rojas")
-    expect(fatima).toMatchObject({ step: "to_pay", charge: "falta", courierId: null })
+    expect(fatima).toMatchObject({ step: "to_pay", charge: "due", courierId: null })
     // Lo que sigue solo viene del servidor: quién lo mueve y cuándo.
     expect(fatima?.next).toMatchObject({ actor: "clienta" })
     expect(mine.find((d) => d.customerName === "Lorena Díaz")).toMatchObject({
@@ -214,10 +214,10 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
     // La tira: lo que hay en cada etapa suma todas las del día.
     const steps = Object.values(view.steps as Record<string, number>).reduce((a, b) => a + b, 0)
     expect(steps).toBe((view.deliveries as Json[]).length)
-    const rep = Object.fromEntries((view.facets.rep as Json[]).map((o) => [o.value, o.count]))
+    const rep = Object.fromEntries((view.facets.courier as Json[]).map((o) => [o.value, o.count]))
     expect(rep).toMatchObject({ [ids.kevin]: 2, [ids.jhon]: 1, sin: 1, agencia: 0 })
-    expect((view.facets.rep as Json[]).find((o) => o.value === ids.kevin)?.label).toBe("Kevin")
-    expect((view.facets.zona as Json[]).map((o) => o.value)).toEqual([
+    expect((view.facets.courier as Json[]).find((o) => o.value === ids.kevin)?.label).toBe("Kevin")
+    expect((view.facets.zone as Json[]).map((o) => o.value)).toEqual([
       "Callao",
       "Centro y Lima Moderna",
       "Lima Este",
@@ -227,19 +227,19 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
   })
 
   it("la etapa filtra lo que se ve y la tira sigue contando todas", async () => {
-    const view = await board("etapa=por_pagar")
+    const view = await board("step=to_pay")
     expect((view.deliveries as Json[]).map((d) => d.customerName)).toEqual(["Fátima Rojas"])
-    expect(view.steps.por_pagar).toBe(1)
+    expect(view.steps.to_pay).toBe(1)
     expect(view.steps.preparando).toBe(3)
-    const zone = await board("zona=Lima%20Sur")
+    const zone = await board("zone=Lima%20Sur")
     expect((zone.deliveries as Json[]).map((d) => d.customerName)).toEqual(["Pamela Quiroz"])
     // Cada opción de la zona dice cuántas verías al elegirla, con lo demás puesto.
-    expect((zone.facets.zona as Json[]).find((o) => o.value === "Callao")?.count).toBe(1)
-    expect((await call("lucia", "GET", `${base}/dispatch?etapa=otra`)).status).toBe(400)
+    expect((zone.facets.zone as Json[]).find((o) => o.value === "Callao")?.count).toBe(1)
+    expect((await call("lucia", "GET", `${base}/dispatch?step=otra`)).status).toBe(400)
   })
 
   it("«La ruta de Kevin»: sus paradas en orden y lo que cobra en la puerta", async () => {
-    const view = await board(`rep=${ids.kevin}&cobro=al_recibir`)
+    const view = await board(`courier=${ids.kevin}&charge=on_delivery`)
     const kevin = view.deliveries as Json[]
     expect(kevin.map((d) => d.customerName)).toEqual(["Lorena Díaz", "Pamela Quiroz"])
     expect(view.route).toMatchObject({
@@ -250,12 +250,12 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
     })
     expect(view.route.doorCents).toBeGreaterThan(0)
     // En la semana no hay ruta: es de un día.
-    expect((await board(`rep=${ids.kevin}&ver=semana`)).route).toBeNull()
+    expect((await board(`courier=${ids.kevin}&view=week`)).route).toBeNull()
   })
 
   it("la semana: de lunes a domingo, cada entrega con su día", async () => {
     await make({ customerName: "Rosario Inga", deliverOn: tomorrow }, AFTERNOON, ids.jhon)
-    const week = await board(`ver=semana&dia=${today}`)
+    const week = await board(`view=week&day=${today}`)
     expect(week.view).toBe("semana")
     expect(addDays(week.from, 6)).toBe(week.to)
     expect(week.from <= today && today <= week.to).toBe(true)
@@ -286,7 +286,7 @@ describe("el cupo por franja avisa, no prohíbe", () => {
     const place = await call(
       "lucia",
       "GET",
-      `${base}/dispatch/availability?dia=${today}&franja=600-780`,
+      `${base}/dispatch/availability?day=${today}&slot=600-780`,
     )
     const kevin = (place.json.couriers as Json[]).find((c) => c.id === ids.kevin)
     const jhon = (place.json.couriers as Json[]).find((c) => c.id === ids.jhon)
@@ -303,14 +303,14 @@ describe("el cupo por franja avisa, no prohíbe", () => {
     const after = await call(
       "lucia",
       "GET",
-      `${base}/dispatch/availability?dia=${today}&franja=600-780`,
+      `${base}/dispatch/availability?day=${today}&slot=600-780`,
     )
     expect((after.json.couriers as Json[]).find((c) => c.id === ids.kevin)?.load).toBe(2)
     // El pedido que se mueve no cuenta en lo que ya lleva.
     const without = await call(
       "lucia",
       "GET",
-      `${base}/dispatch/availability?dia=${today}&franja=600-780&pedido=${orders.e}`,
+      `${base}/dispatch/availability?day=${today}&slot=600-780&order=${orders.e}`,
     )
     expect((without.json.couriers as Json[]).find((c) => c.id === ids.kevin)?.load).toBe(1)
   })
@@ -367,7 +367,7 @@ describe("el feriado", () => {
     })
     expect(odd.status).toBe(400)
     expect((await call("rosa", "DELETE", `${base}/delivery/holidays/2027-02-30`)).status).toBe(404)
-    expect((await call("lucia", "GET", `${base}/dispatch?dia=2027-02-30`)).status).toBe(400)
+    expect((await call("lucia", "GET", `${base}/dispatch?day=2027-02-30`)).status).toBe(400)
     const setup = await call("lucia", "GET", `${base}/delivery`)
     expect(setup.json.holidays).toEqual([{ day: holiday, name: "Inmaculada Concepción" }])
   })
@@ -402,7 +402,7 @@ describe("el feriado", () => {
       MORNING,
       ids.kevin,
     )
-    const view = await board(`dia=${holiday}`, "rosa")
+    const view = await board(`day=${holiday}`, "rosa")
     const row = (view.deliveries as Json[]).find((d) => d.id === carolina)
     expect(row?.holiday).toBe("Inmaculada Concepción")
     expect(row?.toDo).toMatchObject({ kind: "feriado", deliverOn: holiday, openDay: after })
@@ -411,7 +411,7 @@ describe("el feriado", () => {
     expect(detail.json.order.toDo).toMatchObject({ kind: "feriado", openDay: after })
     // «Lo que falta» no promete que gestorIA lo prepara ese día: lo pasa una persona.
     expect(
-      (detail.json.order.missing as Json[]).find((m) => m.step === "preparando"),
+      (detail.json.order.missing as Json[]).find((m) => m.step === "preparing"),
     ).toMatchObject({ actor: "persona", text: expect.stringContaining("feriado") })
     // Quitarlo: vuelve a repartir y deja de tocar.
     await call("rosa", "DELETE", `${base}/delivery/holidays/${holiday}`)
@@ -470,7 +470,7 @@ describe("«Kevin no viene hoy»", () => {
     expect(plan.nextDay).not.toBe(tomorrow)
     expect(String(plan.notice)).toContain("ahora sale")
     // Nada se movió todavía.
-    const still = (await board(`rep=${ids.kevin}`)).deliveries as Json[]
+    const still = (await board(`courier=${ids.kevin}`)).deliveries as Json[]
     expect(still.map((d) => d.customerName).sort()).toEqual([
       "Lorena Díaz",
       "Pamela Quiroz",
@@ -502,7 +502,7 @@ describe("«Kevin no viene hoy»", () => {
     })
     expect(himself.status).toBe(409)
     // Nada quedó a medias.
-    expect((await board(`rep=${ids.kevin}`)).deliveries).toHaveLength(3)
+    expect((await board(`courier=${ids.kevin}`)).deliveries).toHaveLength(3)
   })
 
   it("«Hacerlo así» (Ventas también): mueve lo visto, con su porqué y el aviso de Sofi", async () => {

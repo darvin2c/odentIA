@@ -44,13 +44,13 @@ export function withPending(
         return {
           ...order,
           pickup: order.pickup ? { ...order.pickup, done: true } : order.pickup,
-          step: order.pickup?.kind === "return" ? ("recogido" as const) : order.step,
+          step: order.pickup?.kind === "return" ? ("picked_up" as const) : order.step,
         }
       // No se entregó: ya no hay nada que hacer en la calle (vuelve a salir o vuelve a la tienda).
       if (marked.has("not_delivered"))
         return {
           ...order,
-          step: "vuelve" as const,
+          step: "returning" as const,
           missed: { reason: "Ya lo anotaste: se envía a la tienda", back: true },
         }
       if (marked.has("agency")) return { ...order, step: "on_the_way" as const }
@@ -71,11 +71,11 @@ export const isPaid = (order: CourierOrder) => order.dueCents === 0 && order.pen
 /** Ya lo hizo: entregado, o dejado en la agencia con su número. */
 export const isDone = (order: CourierOrder) =>
   order.step === "delivered" ||
-  order.step === "recogido" ||
+  order.step === "picked_up" ||
   (order.trip === "agencia" && order.step === "on_the_way")
 
 /** No se entregó y vuelve a la tienda con él (o ya está en ella): ya no hay nada que hacer en la calle. */
-export const isBack = (order: CourierOrder) => order.step === "vuelve" || order.step === "en_tienda"
+export const isBack = (order: CourierOrder) => order.step === "returning" || order.step === "at_store"
 
 /** Lo que recoge todavía (un cambio o una devolución): su botón es «Recoger». */
 export const toPick = (order: CourierOrder) => Boolean(order.pickup && !order.pickup.done)
@@ -100,14 +100,14 @@ export function groupsOf(day: CourierDay): DayGroups {
       (o) =>
         o.step === "on_the_way" ||
         o.step === "delivered" ||
-        o.step === "por_recoger" ||
-        o.step === "recogido" ||
+        o.step === "to_pick_up" ||
+        o.step === "picked_up" ||
         isBack(o),
     ),
     agency: day.orders.filter(
-      (o) => o.trip === "agencia" && (o.step === "to_ship" || o.step === "preparando" || isDone(o)),
+      (o) => o.trip === "agencia" && (o.step === "to_ship" || o.step === "preparing" || isDone(o)),
     ),
-    packing: own.filter((o) => o.step === "preparando").length,
+    packing: own.filter((o) => o.step === "preparing").length,
   }
 }
 

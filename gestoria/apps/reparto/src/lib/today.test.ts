@@ -79,7 +79,7 @@ describe("«Hoy»", () => {
         order("2"),
         order("3", { step: "delivered" }),
         order("4", { trip: "agencia", step: "to_ship", agency: "Olva Courier" }),
-        order("5", { step: "preparando" }),
+        order("5", { step: "preparing" }),
       ]),
     )
     expect(groups.toLeave.map((o) => o.id)).toEqual(["1"])
@@ -118,9 +118,9 @@ describe("«Hoy»", () => {
     const pickup = { kind: "return" as const, said: null, back: [], done: false }
     const days = [
       day([
-        order("1", { step: "por_recoger", pickup }),
-        order("2", { step: "recogido", pickup: { ...pickup, done: true } }),
-        order("3", { step: "vuelve" }),
+        order("1", { step: "to_pick_up", pickup }),
+        order("2", { step: "picked_up", pickup: { ...pickup, done: true } }),
+        order("3", { step: "returning" }),
         order("4"),
       ]),
     ]
@@ -136,7 +136,7 @@ describe("«Hoy»", () => {
     const [shown] = withPending(
       [
         day([
-          order("1", { step: "por_recoger", pickup }),
+          order("1", { step: "to_pick_up", pickup }),
           order("2", { pickup: cambio }),
           order("3"),
         ]),
@@ -147,7 +147,7 @@ describe("«Hoy»", () => {
         { orderId: "3", kind: "not_delivered" },
       ],
     )
-    expect(shown!.orders.map((o) => o.step)).toEqual(["recogido", "on_the_way", "vuelve"])
+    expect(shown!.orders.map((o) => o.step)).toEqual(["picked_up", "on_the_way", "returning"])
     // En un cambio, recoger no entrega lo nuevo: sigue su entrega.
     expect(toPick(shown!.orders[1]!)).toBe(false)
     expect(isBack(shown!.orders[2]!)).toBe(true)

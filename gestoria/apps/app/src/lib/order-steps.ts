@@ -6,19 +6,19 @@
 export type OrderStep =
   | "to_pay"
   | "to_confirm"
-  | "pagado"
-  | "preparando"
+  | "paid"
+  | "preparing"
   | "to_ship"
   | "on_the_way"
   | "delivered"
   | "cancelled"
   | "not_delivered"
   /** Del cambio o la devolución con la política: el viaje que recoge y lo que ya volvió. */
-  | "por_recoger"
-  | "recogido"
+  | "to_pick_up"
+  | "picked_up"
   /** No lo quiso recibir o no pagó en la puerta: vuelve con quien lo llevaba y, en Caja, ya está. */
-  | "vuelve"
-  | "en_tienda"
+  | "returning"
+  | "at_store"
 
 /** Un paso del camino (sin las salidas): lo que dibujan los pasos a lo ancho. */
 export type PathStep = Exclude<OrderStep, "cancelled" | "not_delivered">
@@ -27,8 +27,8 @@ export type PathStep = Exclude<OrderStep, "cancelled" | "not_delivered">
 export const PATH: PathStep[] = [
   "to_pay",
   "to_confirm",
-  "pagado",
-  "preparando",
+  "paid",
+  "preparing",
   "to_ship",
   "on_the_way",
   "delivered",
@@ -44,15 +44,15 @@ export const STEP: Record<
 > = {
   to_pay: { label: "Por pagar", short: "Por pagar", tone: "secondary" },
   to_confirm: { label: "Pago por confirmar", short: "Por confirmar", tone: "warning" },
-  pagado: { label: "Pagado", short: "Pagado", tone: "success" },
-  preparando: { label: "Preparando", short: "Preparando", tone: "soft" },
+  paid: { label: "Pagado", short: "Pagado", tone: "success" },
+  preparing: { label: "Preparando", short: "Preparando", tone: "soft" },
   to_ship: { label: "Por salir", short: "Por salir", tone: "soft" },
   on_the_way: { label: "En camino", short: "En camino", tone: "soft" },
   delivered: { label: "Entregado", short: "Entregado", tone: "success" },
   cancelled: { label: "Anulado", short: "Anulado", tone: "outline" },
   not_delivered: { label: "No se entregó", short: "No se entregó", tone: "warning" },
-  por_recoger: { label: "Por recoger", short: "Por recoger", tone: "soft" },
-  recogido: { label: "Recogido", short: "Recogido", tone: "success" },
-  vuelve: { label: "Vuelve a la tienda", short: "Vuelve", tone: "destructive" },
-  en_tienda: { label: "De vuelta en la tienda", short: "En la tienda", tone: "secondary" },
+  to_pick_up: { label: "Por recoger", short: "Por recoger", tone: "soft" },
+  picked_up: { label: "Recogido", short: "Recogido", tone: "success" },
+  returning: { label: "Vuelve a la tienda", short: "Vuelve", tone: "destructive" },
+  at_store: { label: "De vuelta en la tienda", short: "En la tienda", tone: "secondary" },
 }

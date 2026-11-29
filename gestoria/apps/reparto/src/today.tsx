@@ -527,7 +527,7 @@ function OrderCard({
       </span>
       <span className="text-sm font-medium">
         {back
-          ? order.step === "en_tienda"
+          ? order.step === "at_store"
             ? "Ya está en la tienda."
             : `No se entregó: ${order.missed?.reason.toLowerCase() ?? "vuelve a la tienda"}.`
           : done

@@ -225,7 +225,7 @@ test("el día: lo que no se entregó primero, cada franja, la tira de etapas y l
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/dispatch?ver=dia`)
+  await page.goto(`${BASE}/dispatch?view=day`)
   await expect(page.getByRole("heading", { name: "Despachos", level: 1 })).toBeVisible()
   // Hoy, en la tira de días, dice cuántas tiene y que algo no se entregó.
   const today = page
@@ -340,7 +340,7 @@ test("«Pasar a…» con el teclado, a 390 px: Valeria pasa a mañana, de 9 a 13
   await expect(
     page.locator("[data-task-card]").and(shown(page)).filter({ hasText: orders.valeria.number }),
   ).toHaveCount(0)
-  await page.goto(`${BASE}/dispatch?dia=${addDays(setup.today, 1)}`)
+  await page.goto(`${BASE}/dispatch?day=${addDays(setup.today, 1)}`)
   await expect(
     page
       .getByRole("region", { name: /^9–13 h, / })
@@ -357,7 +357,7 @@ test("«Salió», «Cobrar y entregar» y «Recibí» en Caja, con la diferencia
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/dispatch?ver=dia&dia=${addDays(setup.today, 1)}`)
+  await page.goto(`${BASE}/dispatch?view=day&day=${addDays(setup.today, 1)}`)
   const valeria = cardOf(page, orders.valeria.number)
   await valeria.getByRole("button", { name: /^Abrir: Valeria Soto/ }).click()
   await fromMenu(page, orders.valeria.number, "Salió")

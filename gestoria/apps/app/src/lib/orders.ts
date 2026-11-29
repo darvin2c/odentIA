@@ -47,9 +47,9 @@ export interface Balance {
  * pedido en la conversación de su encargo), Sofi o el equipo.
  */
 export type OrderOrigin =
-  | { kind: "campana"; title: string; reason: string }
+  | { kind: "campaign"; title: string; reason: string }
   | { kind: "sofi" }
-  | { kind: "equipo"; name: string | null }
+  | { kind: "team"; name: string | null }
 
 /** Quién hizo o hará cada cosa (`apps/api/src/order-steps.ts`), siempre con su nombre. */
 export type StepActor =
@@ -74,42 +74,42 @@ export interface StepNext {
 /** Un paso del camino: el hecho con quién y cuándo; el que falta, con quién lo moverá. */
 export interface PathItem {
   step: PathStep
-  status: "hecho" | "ahora" | "falta" | "no_llego"
+  status: "done" | "current" | "pending" | "not_reached"
   done: { actor: StepActor; name: string; at: string } | null
   next: StepNext | null
 }
 
 /** Las etapas de la lista (las pestañas), como las cuenta el servidor. */
 export type OrderView =
-  | "abiertos"
-  | "por_cobrar"
-  | "por_preparar"
+  | "open"
+  | "to_collect"
+  | "to_prepare"
   | "on_the_way"
-  | "entregados"
-  | "anulados"
-  | "vueltas"
-  | "todos"
+  | "delivered"
+  | "cancelled"
+  | "returns"
+  | "all"
 
 export const VIEWS: { value: OrderView; label: string }[] = [
-  { value: "abiertos", label: "Abiertos" },
-  { value: "por_cobrar", label: "Por cobrar" },
-  { value: "por_preparar", label: "Por preparar" },
+  { value: "open", label: "Abiertos" },
+  { value: "to_collect", label: "Por cobrar" },
+  { value: "to_prepare", label: "Por preparar" },
   { value: "on_the_way", label: "En camino" },
-  { value: "entregados", label: "Entregados" },
-  { value: "anulados", label: "Anulados" },
-  { value: "vueltas", label: "Cambios y devoluciones" },
-  { value: "todos", label: "Todos" },
+  { value: "delivered", label: "Entregados" },
+  { value: "cancelled", label: "Anulados" },
+  { value: "returns", label: "Cambios y devoluciones" },
+  { value: "all", label: "Todos" },
 ]
 
 /** Los filtros de la lista que cuenta el servidor, con la misma definición que Despachos. */
-export type OrderFacet = "dia" | "canal" | "origen" | "rep" | "cobro"
+export type OrderFacet = "day" | "channel" | "origin" | "courier" | "charge"
 
 /** Repartidor y Cobro: los mismos en Pedidos y en Despachos (`courierSql`, `chargeSql`). */
-export const REP_LABELS: Record<string, string> = { agencia: "Por agencia", sin: "Sin repartidor" }
+export const REP_LABELS: Record<string, string> = { agency: "Por agencia", none: "Sin repartidor" }
 export const CHARGE_LABELS: Record<string, string> = {
-  al_recibir: "Al recibir",
-  pagado: "Pagado",
-  falta: "Falta cobrar",
+  on_delivery: "Al recibir",
+  paid: "Pagado",
+  due: "Falta cobrar",
 }
 
 /**
@@ -140,7 +140,7 @@ export function chargeLabel(
 ): { text: string; tone: "ok" | "due" } | null {
   const { balance } = order
   if (order.step === "cancelled") return null
-  if (balance.paid) return order.step === "pagado" ? null : { text: "Pagado", tone: "ok" }
+  if (balance.paid) return order.step === "paid" ? null : { text: "Pagado", tone: "ok" }
   if (balance.dueCents > 0)
     return {
       text: `${order.paymentCollection === "on_delivery" && balance.confirmedCents === 0 ? "Al recibir" : "Falta"} ${money(balance.dueCents)}`,
@@ -163,7 +163,7 @@ export interface OrderRow {
   /** El paso que se ve, del servidor (`lib/order-steps.ts` dice su nombre). */
   step: OrderStep
   /** El cobro, del saldo: al recibir, pagado o falta cobrar; null si se anuló. */
-  charge: "on_delivery" | "pagado" | "falta" | null
+  charge: "on_delivery" | "paid" | "due" | null
   origin: OrderOrigin
   /** La foto del primer producto, si el catálogo la tiene. */
   photoId: string | null
@@ -445,7 +445,7 @@ export interface OrderDetail {
   /** Sus cambios y devoluciones con la política (o el caso del que salió este pedido). */
   cases: { id: string; kind: CaseKind; state: CaseState; stage: string }[]
   /** El viaje de un cambio o una devolución: por recoger o ya recogido. */
-  returnStage: "por_recoger" | "recogido" | null
+  returnStage: "to_pick_up" | "picked_up" | null
 }
 
 export interface OrderReturn {
@@ -552,7 +552,7 @@ export function paidBefore(
 
 /** Lo que vuelve a la tienda (no lo quiso o no pagó): todavía con quien lo llevaba, o ya en ella. */
 export function isBack(order: Pick<OrderDetail, "step">): boolean {
-  return order.step === "vuelve" || order.step === "en_tienda"
+  return order.step === "returning" || order.step === "at_store"
 }
 
 /** Los cargos que todavía se cobran y no están pagados: los que se pueden perdonar. */

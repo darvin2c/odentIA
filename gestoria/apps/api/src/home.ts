@@ -43,13 +43,13 @@ import { type TopicToDo, topicsToDoIn } from "./topics.js"
  * Los pedidos de prueba no cuentan, como en Reportes y Argos.
  */
 
-export type ToDoWhen = "ahora" | "hoy" | "sin_apuro"
+export type ToDoWhen = "now" | "today" | "no_rush"
 
 export type ToDoItem =
   /** Un pago que espera a una persona: «Ver y confirmar» abre el pedido con su captura. */
   | {
       kind: "pago"
-      when: "ahora"
+      when: "now"
       orderId: string
       number: string
       customer: string
@@ -72,7 +72,7 @@ export type ToDoItem =
   /** Volvió sin entregar y todavía no sale otra vez: «Pasar a…». */
   | {
       kind: "no_entregado"
-      when: "ahora"
+      when: "now"
       orderId: string
       number: string
       customer: string
@@ -83,7 +83,7 @@ export type ToDoItem =
   /** Dos fichas que quizá son la misma clienta: «Comparar». */
   | {
       kind: "misma"
-      when: "hoy"
+      when: "today"
       reason: "telefono" | "nombre"
       a: { id: string; name: string }
       b: { id: string; name: string }
@@ -97,7 +97,7 @@ export type ToDoItem =
    */
   | {
       kind: "efectivo"
-      when: "hoy"
+      when: "today"
       courierId: string | null
       courier: string | null
       cents: number
@@ -106,14 +106,14 @@ export type ToDoItem =
       returns: number
     }
   /** Pagado, pero no alcanza el stock de lo que lleva: «Ver pedido». */
-  | { kind: "stock"; when: "hoy"; orderId: string; number: string; customer: string }
+  | { kind: "stock"; when: "today"; orderId: string; number: string; customer: string }
   /**
    * «Empacar» (lienzo de Pedidos, tablero 6): está «Preparando», sale hoy (o ya debía salir) y se
    * sabe con quién: el repartidor, la agencia o que lo recogen. Se confirma en el cajón del pedido.
    */
   | {
       kind: "empacar"
-      when: "hoy"
+      when: "today"
       orderId: string
       number: string
       customer: string
@@ -129,7 +129,7 @@ export type ToDoItem =
    */
   | {
       kind: "envio"
-      when: "hoy"
+      when: "today"
       orderId: string
       number: string
       customer: string
@@ -142,7 +142,7 @@ export type ToDoItem =
    */
   | {
       kind: "repartidor"
-      when: "hoy"
+      when: "today"
       orderId: string
       number: string
       customer: string
@@ -157,7 +157,7 @@ export type ToDoItem =
    */
   | {
       kind: "feriado"
-      when: "hoy"
+      when: "today"
       orderId: string
       number: string
       customer: string
@@ -170,11 +170,11 @@ export type ToDoItem =
    * iguales del mismo producto son una línea («3 clientas»). Lo que Ventas propuso guardar, para
    * quien cambia la ficha: «Revisar y guardar».
    */
-  | ({ kind: "pregunta"; when: "hoy" } & QuestionLine)
+  | ({ kind: "pregunta"; when: "today" } & QuestionLine)
   /** Se acabó y alguien lo pidió: cuando entre, Sofi le avisa sola. «Registrar una entrada». */
   | {
       kind: "reponer"
-      when: "sin_apuro"
+      when: "no_rush"
       productId: string
       product: string
       variant: string
@@ -238,7 +238,7 @@ async function preparingToDo(
     left join account_copy a on a.user_id = c.user_id
     where o.store_id = ${storeId} and o.test = false
       and o.state = 'to_ship' and (
-        (o.packed_at is null and ${stepSql("o", today)} = 'preparando')
+        (o.packed_at is null and ${stepSql("o", today)} = 'preparing')
         -- Empacado para la agencia: anotar su número es de hoy (lo de hoy, lo atrasado y lo que no
         -- tiene día, como Despachos), no de un día que viene.
         or (o.packed_at is not null and o.delivery_type = 'ParcelService'
@@ -250,7 +250,7 @@ async function preparingToDo(
     if (o.packed) {
       items.push({
         kind: "envio",
-        when: "hoy",
+        when: "today",
         orderId: o.id,
         number: pad(o.number),
         customer: o.customer_name,
@@ -271,7 +271,7 @@ async function preparingToDo(
       if (o.looked)
         items.push({
           kind: "repartidor",
-          when: "hoy",
+          when: "today",
           ...base,
           zone: o.delivery_zone,
           deliverOn: o.deliver_on,
@@ -280,7 +280,7 @@ async function preparingToDo(
     }
     items.push({
       kind: "empacar",
-      when: "hoy",
+      when: "today",
       ...base,
       deliveryType: o.delivery_type,
       courier: o.courier,
@@ -331,7 +331,7 @@ async function onHolidays(
   const holidays = await holidaysIn(tx, storeId, today, addDays(last, 32))
   return rows.map((o) => ({
     kind: "feriado",
-    when: "hoy",
+    when: "today",
     orderId: o.id,
     number: pad(o.number),
     customer: o.customer_name,
@@ -373,7 +373,7 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
     .orderBy(asc(orderPayment.createdAt))
   return rows.map((p) => ({
     kind: "pago",
-    when: "ahora",
+    when: "now",
     orderId: p.orderId,
     paymentId: p.paymentId,
     number: pad(p.number),
@@ -419,7 +419,7 @@ async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<
     order by o.deliver_on nulls first, o.number`)
   return [...rows].map((o) => ({
     kind: "no_entregado",
-    when: "ahora",
+    when: "now",
     orderId: o.id,
     number: pad(o.number),
     customer: o.customer_name,
@@ -454,7 +454,7 @@ async function toRestock(tx: Db, storeId: string): Promise<ToDoItem[]> {
     .orderBy(asc(product.name))
   return rows.map((r) => ({
     kind: "reponer",
-    when: "sin_apuro",
+    when: "no_rush",
     productId: r.productId,
     product: r.productName,
     variant: r.values.join(" · "),
@@ -526,7 +526,7 @@ export async function toDoIn(
     for (const group of await cashToReceiveIn(tx, storeId))
       items.push({
         kind: "efectivo",
-        when: "hoy",
+        when: "today",
         courierId: group.courierId,
         courier: group.name,
         cents: group.cents,
@@ -536,11 +536,11 @@ export async function toDoIn(
   if (can(seat, "sales.handle")) {
     const similar = only === null ? await similarIn(tx, storeId) : { first: null, count: 0 }
     if (similar.first)
-      items.push({ kind: "misma", when: "hoy", ...similar.first, more: similar.count - 1 })
+      items.push({ kind: "misma", when: "today", ...similar.first, more: similar.count - 1 })
     for (const o of await paidWithoutStockIn(tx, storeId))
-      items.push({ kind: "stock", when: "hoy", ...o })
+      items.push({ kind: "stock", when: "today", ...o })
     for (const line of await questionLinesIn(tx, storeId, can(seat, "settings")))
-      items.push({ kind: "pregunta", when: "hoy", ...line })
+      items.push({ kind: "pregunta", when: "today", ...line })
   }
   // Los cambios y devoluciones (cada paso con su permiso) y los reclamos que pasó Sofi.
   items.push(...(await returnToDoIn(tx, storeId, seat)))
@@ -579,7 +579,7 @@ export async function orderToDoIn(
   }
   if (stockShort && can(role, "sales.handle")) {
     const short = (await paidWithoutStockIn(tx, storeId)).find((o) => o.orderId === orderId)
-    if (short) return { kind: "stock", when: "hoy", ...short }
+    if (short) return { kind: "stock", when: "today", ...short }
   }
   // Su cambio o su devolución (en el entregado o en el pedido del cambio), y después su reclamo.
   const [kase] = openCase ? await returnToDoIn(tx, storeId, role, new Date(), orderId) : []

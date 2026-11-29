@@ -90,7 +90,7 @@ export function stamp(iso: string, timeZone: string): string {
 export interface PathCell {
   key: string
   label: string
-  status: "hecho" | "ahora" | "falta" | "no_llego"
+  status: "done" | "current" | "pending" | "not_reached"
   /** Lo hecho: quién, cuándo y, si hace falta, qué («Se puede vender»). */
   done: { name: string; at: string; text?: string | null } | null
   /** Lo que falta: quién lo moverá y cuándo. */
@@ -115,8 +115,8 @@ export function PathCells({ cells, label }: { cells: PathCell[]; label: string }
         }}
       >
         {cells.map((item, i) => {
-          const done = item.status === "hecho"
-          const now = item.status === "ahora"
+          const done = item.status === "done"
+          const now = item.status === "current"
           return (
             <li
               key={item.key}
@@ -153,7 +153,7 @@ export function PathCells({ cells, label }: { cells: PathCell[]; label: string }
                       ? ": hecho"
                       : now
                         ? ": ahora"
-                        : item.status === "no_llego"
+                        : item.status === "not_reached"
                           ? ": no llegó"
                           : ": falta"}
                   </span>
@@ -176,7 +176,7 @@ export function PathCells({ cells, label }: { cells: PathCell[]; label: string }
                 </span>
               ) : (
                 <span className="leading-snug text-muted-foreground">
-                  {item.status === "no_llego" ? "No llegó" : now ? "Ahora" : "—"}
+                  {item.status === "not_reached" ? "No llegó" : now ? "Ahora" : "—"}
                 </span>
               )}
             </li>
@@ -729,22 +729,22 @@ export function Origin({ order }: { order: OrderDetail }) {
   const { origin } = order
   const channel = CHANNELS[order.channel].replace(/ \(.*\)$/, "")
   // Solo información (el 1 % no lo mira): la campaña de Argos con su motivo, Sofi o el equipo.
-  const Icon = origin.kind === "campana" ? Megaphone : origin.kind === "sofi" ? Sparkles : UserRound
+  const Icon = origin.kind === "campaign" ? Megaphone : origin.kind === "sofi" ? Sparkles : UserRound
   const head =
-    origin.kind === "campana"
+    origin.kind === "campaign"
       ? `Campaña «${origin.title}»`
       : origin.kind === "sofi"
         ? `Sofi · ${channel}`
         : `Lo anotó ${origin.name ?? "alguien del equipo"}`
   const text =
-    origin.kind === "campana"
+    origin.kind === "campaign"
       ? `Argos la eligió: ${origin.reason}. Sofi la atendió en el chat.`
       : origin.kind === "sofi"
         ? "Sofi la atendió y cerró la venta en el chat."
         : `Lo anotó a mano, por ${channel}.`
   // La venta de una campaña que mide Argos (pagado dentro de los 7 días de su mensaje), si no
   // salió de su encargo.
-  const sale = origin.kind !== "campana" ? order.campaign : null
+  const sale = origin.kind !== "campaign" ? order.campaign : null
   return (
     <Block title="De dónde vino">
       <div className="flex items-start gap-3 text-sm">
@@ -752,7 +752,7 @@ export function Origin({ order }: { order: OrderDetail }) {
           aria-hidden
           className={cn(
             "mt-0.5 size-4 shrink-0",
-            origin.kind === "equipo" ? "text-muted-foreground" : "text-primary",
+            origin.kind === "team" ? "text-muted-foreground" : "text-primary",
           )}
         />
         <span className="flex min-w-0 flex-col gap-0.5">

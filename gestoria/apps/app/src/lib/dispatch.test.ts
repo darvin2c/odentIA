@@ -43,7 +43,7 @@ const delivery = (over: Partial<Delivery> = {}): Delivery => ({
   day: TODAY,
   number: "0150",
   state: "to_ship",
-  step: "preparando",
+  step: "preparing",
   customerName: "Valeria Soto",
   deliveryType: "DeliveryModeOwnFleet",
   deliveryZone: "Lima Sur",
@@ -56,7 +56,7 @@ const delivery = (over: Partial<Delivery> = {}): Delivery => ({
   totalCents: 15200,
   paymentCollection: "proof",
   balance: paid,
-  charge: "pagado",
+  charge: "paid",
   doorCents: 0,
   change: null,
   tripCents: 0,
@@ -138,19 +138,19 @@ describe("el día por repartidor", () => {
 describe("la tarjeta", () => {
   it("el cobro va aparte de la etapa y no repite «Pagado»", () => {
     expect(chargeLabel(delivery(), money)).toEqual({ text: "Pagado", tone: "ok" })
-    expect(chargeLabel(delivery({ step: "pagado" }), money)).toBeNull()
+    expect(chargeLabel(delivery({ step: "paid" }), money)).toBeNull()
     expect(
       chargeLabel(
         delivery({ balance: due(22900), charge: "on_delivery", paymentCollection: "on_delivery" }),
         money,
       ),
     ).toEqual({ text: "Al recibir S/ 229", tone: "due" })
-    expect(chargeLabel(delivery({ balance: due(2700, 7400), charge: "falta" }), money)).toEqual({
+    expect(chargeLabel(delivery({ balance: due(2700, 7400), charge: "due" }), money)).toEqual({
       text: "Falta S/ 27",
       tone: "due",
     })
     expect(
-      chargeLabel(delivery({ balance: { ...due(0), pendingCents: 7400 }, charge: "falta" }), money),
+      chargeLabel(delivery({ balance: { ...due(0), pendingCents: 7400 }, charge: "due" }), money),
     ).toEqual({ text: "Por confirmar S/ 74", tone: "due" })
   })
 
@@ -190,14 +190,14 @@ describe("la tarjeta", () => {
     expect(
       followLine(
         delivery({
-          step: "pagado",
+          step: "paid",
           next: {
             actor: "gestoria",
             name: "gestorIA",
             when: "El viernes 28 a las 8 a. m.",
             at: "2026-11-28T13:00:00.000Z",
             text: "Pasa a Preparando. Ya tiene a Kevin.",
-            step: "preparando",
+            step: "preparing",
           },
         }),
       ),
@@ -272,13 +272,13 @@ describe("«Avisar»", () => {
 
 describe("el pago contra entrega y los recojos", () => {
   it("lo que vuelve dice el viaje a su saldo; un recojo sin cobro, «Sin cobro»", () => {
-    expect(boardCharge(delivery({ step: "vuelve", tripCents: 1000 }), money)).toEqual({
+    expect(boardCharge(delivery({ step: "returning", tripCents: 1000 }), money)).toEqual({
       text: "Viaje S/ 10 a su saldo",
       tone: "danger",
     })
-    expect(boardCharge(delivery({ step: "en_tienda", tripCents: 0 }), money)).toBeNull()
+    expect(boardCharge(delivery({ step: "at_store", tripCents: 0 }), money)).toBeNull()
     const kiara = delivery({
-      step: "por_recoger",
+      step: "to_pick_up",
       pickup: { kind: "return", back: "Zapatilla de lona negra 39", reason: "Me quedó grande" },
     })
     expect(boardCharge(kiara, money)).toEqual({ text: "Sin cobro", tone: "ok" })

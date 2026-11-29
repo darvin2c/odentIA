@@ -10,7 +10,7 @@ describe("«Te toca» de un pedido", () => {
   it("un Yape por confirmar dice lo que dice la captura y lo que pide el pedido", () => {
     const pago: OrderToDo = {
       kind: "pago",
-      when: "ahora",
+      when: "now",
       orderId: "o-1",
       number: "0164",
       customer: "Carla Mendoza",
@@ -36,7 +36,7 @@ describe("«Te toca» de un pedido", () => {
   it("si la captura dice justo lo que falta, no repite las cifras", () => {
     const pago: OrderToDo = {
       kind: "pago",
-      when: "ahora",
+      when: "now",
       orderId: "o-1",
       number: "0164",
       customer: "Carla Mendoza",
@@ -59,7 +59,7 @@ describe("«Te toca» de un pedido", () => {
   it("empacar dice con quién sale; por agencia, después, su número de envío", () => {
     const pack: OrderToDo = {
       kind: "empacar",
-      when: "hoy",
+      when: "today",
       orderId: "o-2",
       number: "0166",
       customer: "Carmen Rojas",
@@ -78,7 +78,7 @@ describe("«Te toca» de un pedido", () => {
       taskOf(
         {
           kind: "envio",
-          when: "hoy",
+          when: "today",
           orderId: "o-3",
           number: "0170",
           customer: "Sofía Medina",
@@ -96,7 +96,7 @@ describe("«Te toca» de un pedido", () => {
       taskOf(
         {
           kind: "repartidor",
-          when: "hoy",
+          when: "today",
           orderId: "o-4",
           number: "0161",
           customer: "Fiorella Quispe",
@@ -112,7 +112,7 @@ describe("«Te toca» de un pedido", () => {
       taskOf(
         {
           kind: "no_entregado",
-          when: "ahora",
+          when: "now",
           orderId: "o-5",
           number: "0160",
           customer: "Jorge Salas",
@@ -131,7 +131,7 @@ describe("«Te toca» de un cambio, una devolución o un reclamo", () => {
   it("la línea del caso es la del servidor, y su botón abre el paso en el cajón", () => {
     const vuelta: OrderToDo = {
       kind: "vuelta",
-      when: "ahora",
+      when: "now",
       caseId: "c-1",
       orderId: "o-7",
       exchangeId: null,
@@ -163,7 +163,7 @@ describe("«Te toca» de un cambio, una devolución o un reclamo", () => {
   it("un reclamo dice de quién, de qué pedido y lo que dijo; sin pedido, también se abre", () => {
     const tema: TopicToDo = {
       kind: "tema",
-      when: "hoy",
+      when: "today",
       topicId: "t-1",
       orderId: "o-9",
       number: "0152",
@@ -228,14 +228,14 @@ describe("lo que pasa cuando no le toca a quien mira", () => {
       {
         step: "requested" as const,
         label: "Solicitado",
-        status: "hecho" as const,
+        status: "done" as const,
         done: null,
         next: null,
       },
       {
-        step: "vuelve" as const,
+        step: "returning" as const,
         label: "Por recoger",
-        status: "ahora" as const,
+        status: "current" as const,
         done: null,
         next: { name: "Kevin", when: "dom 29 nov" },
       },

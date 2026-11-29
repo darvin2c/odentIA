@@ -156,7 +156,7 @@ function OrderView({ order }: { order: OrderDetail }) {
           </span>
           <StepBadge step={order.step} />
           {order.test ? <Badge variant="outline">Prueba</Badge> : null}
-          {order.origin.kind === "campana" ? <Badge variant="secondary">Campaña</Badge> : null}
+          {order.origin.kind === "campaign" ? <Badge variant="secondary">Campaña</Badge> : null}
           {order.step === "cancelled" ? null : balance.paid ? (
             <Badge variant="success">Pagado</Badge>
           ) : balance.dueCents > 0 && (order.step !== "to_pay" || balance.confirmedCents > 0) ? (

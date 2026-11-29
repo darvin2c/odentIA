@@ -213,7 +213,7 @@ test("Melissa no quiso recibirlo: el viaje va a su saldo y «Perdonar el cargo»
   await drawer.getByRole("button", { name: "Vuelve a la tienda", exact: true }).click()
   await expect(page.getByText("No se entregó: vuelve a la tienda")).toBeVisible()
   const back = (await call("GET", `/orders/${orders.melissa.id}`)).order
-  expect(back.step).toBe("vuelve")
+  expect(back.step).toBe("returning")
   expect(back.balance).toMatchObject({ chargesCents: 1000, dueCents: 23900 })
 
   // En el cajón: qué pasó, lo que dijo, el viaje; y en el saldo, «Perdonar el cargo».
@@ -276,6 +276,6 @@ test("Jhon cierra su día con S/ 10 menos: Caja pide el motivo y lo que trae de 
         (r.returned as Json[]).some((x) => x.customerName === "Melissa Puerta"),
     ),
   ).toBe(true)
-  expect((await call("GET", `/orders/${orders.melissa.id}`)).order.step).toBe("en_tienda")
+  expect((await call("GET", `/orders/${orders.melissa.id}`)).order.step).toBe("at_store")
   await context.close()
 })

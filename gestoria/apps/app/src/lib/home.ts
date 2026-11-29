@@ -12,7 +12,7 @@ import type { DeliveryType } from "./store"
 export type ToDoItem =
   | {
       kind: "pago"
-      when: "ahora"
+      when: "now"
       orderId: string
       number: string
       customer: string
@@ -30,7 +30,7 @@ export type ToDoItem =
     }
   | {
       kind: "no_entregado"
-      when: "ahora"
+      when: "now"
       orderId: string
       number: string
       customer: string
@@ -40,7 +40,7 @@ export type ToDoItem =
     }
   | {
       kind: "misma"
-      when: "hoy"
+      when: "today"
       reason: "telefono" | "nombre"
       a: { id: string; name: string }
       b: { id: string; name: string }
@@ -48,7 +48,7 @@ export type ToDoItem =
     }
   | {
       kind: "efectivo"
-      when: "hoy"
+      when: "today"
       courierId: string | null
       /** null: cobrado en la tienda, sin repartidor. */
       courier: string | null
@@ -57,11 +57,11 @@ export type ToDoItem =
       /** Cuántos pedidos trae de vuelta (no los quiso o no pagó). */
       returns: number
     }
-  | { kind: "stock"; when: "hoy"; orderId: string; number: string; customer: string }
+  | { kind: "stock"; when: "today"; orderId: string; number: string; customer: string }
   /** Está «Preparando» y se sabe con quién sale: se empaca en el cajón del pedido. */
   | {
       kind: "empacar"
-      when: "hoy"
+      when: "today"
       orderId: string
       number: string
       customer: string
@@ -74,7 +74,7 @@ export type ToDoItem =
   /** Empacado para la agencia: falta dejarlo ahí y anotar su número de envío. */
   | {
       kind: "envio"
-      when: "hoy"
+      when: "today"
       orderId: string
       number: string
       customer: string
@@ -84,7 +84,7 @@ export type ToDoItem =
   /** Sale hoy en reparto propio y gestorIA no encontró a nadie libre: lo elige una persona. */
   | {
       kind: "repartidor"
-      when: "hoy"
+      when: "today"
       orderId: string
       number: string
       customer: string
@@ -98,7 +98,7 @@ export type ToDoItem =
    */
   | {
       kind: "feriado"
-      when: "hoy"
+      when: "today"
       orderId: string
       number: string
       customer: string
@@ -112,7 +112,7 @@ export type ToDoItem =
    */
   | {
       kind: "vuelta"
-      when: "ahora"
+      when: "now"
       caseId: string
       /** El pedido entregado. */
       orderId: string
@@ -135,7 +135,7 @@ export type ToDoItem =
   /** Un reclamo que Sofi anotó como tema: lo mira una persona y lo cierra con lo que se resolvió. */
   | {
       kind: "tema"
-      when: "hoy"
+      when: "today"
       topicId: string
       orderId: string | null
       number: string | null
@@ -151,7 +151,7 @@ export type ToDoItem =
    */
   | {
       kind: "pregunta"
-      when: "hoy"
+      when: "today"
       productId: string
       product: string
       question: string
@@ -163,7 +163,7 @@ export type ToDoItem =
     }
   | {
       kind: "reponer"
-      when: "sin_apuro"
+      when: "no_rush"
       productId: string
       product: string
       variant: string
@@ -404,11 +404,11 @@ export function stepView(
   }
 }
 
-export const WHEN_TITLES = { ahora: "Ahora", hoy: "Hoy", sin_apuro: "Sin apuro" } as const
+export const WHEN_TITLES = { now: "Ahora", today: "Hoy", no_rush: "Sin apuro" } as const
 
 /** «Te toca» en sus tres tiempos, en orden, sin los que quedan vacíos. */
 export function byWhen(items: ToDoItem[]): { when: ToDoItem["when"]; items: ToDoItem[] }[] {
-  return (["ahora", "hoy", "sin_apuro"] as const)
+  return (["now", "today", "no_rush"] as const)
     .map((when) => ({ when, items: items.filter((item) => item.when === when) }))
     .filter((group) => group.items.length > 0)
 }

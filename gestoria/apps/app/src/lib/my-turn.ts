@@ -201,7 +201,7 @@ export function followText(
     return { label: "Sigue solo", text: by ? `Entregado por ${by}.` : "Entregado." }
   }
   // Un recojo (lienzo de Despachos, decisión 17): lo hace quien lo lleva, en la puerta.
-  if (order.step === "por_recoger")
+  if (order.step === "to_pick_up")
     return {
       label: "Sigue solo",
       text: `${order.courierName ?? "Quien lo lleve"} lo recoge${order.slot ? ` de ${order.slot.label}` : ""} y le toma una foto.`,
@@ -226,10 +226,10 @@ export function followText(
 export function caseNextText(
   kase: Pick<ReturnCase, "way" | "path" | "agency" | "customer">,
 ): string | null {
-  const now = kase.path.find((p) => p.status === "ahora")
+  const now = kase.path.find((p) => p.status === "current")
   const next = now?.next
   if (!now || !next) return null
-  if (now.step === "vuelve") {
+  if (now.step === "returning") {
     if (kase.way === "store")
       return `${firstName(kase.customer.name)} lo trae a la tienda; al llegar, se anota con «Ya llegó».`
     if (kase.way === "agency")

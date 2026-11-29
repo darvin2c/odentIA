@@ -45,9 +45,9 @@ export interface CaseCheck {
 
 /** Un paso del caso, con quién y cuándo (`casePathOf`). */
 export interface CasePathItem {
-  step: "requested" | "approved" | "vuelve" | "reviewed" | "final"
+  step: "requested" | "approved" | "returning" | "reviewed" | "final"
   label: string
-  status: "hecho" | "ahora" | "falta" | "no_llego"
+  status: "done" | "current" | "pending" | "not_reached"
   done: { name: string; at: string; text: string | null } | null
   next: { name: string; when: string } | null
 }

@@ -330,7 +330,7 @@ test("con el mouse y el teclado, a 1440 px: el cajón al lado en «El día» y e
 }) => {
   await as("rosa")
   await page.setViewportSize(WIDE)
-  await page.goto(`${BASE}/dispatch?ver=dia`)
+  await page.goto(`${BASE}/dispatch?view=day`)
   await expect(page.getByRole("heading", { name: "Despachos", level: 1 })).toBeVisible()
   // Tocar una tarjeta: el cajón va en la columna lateral y el día sigue a la vista.
   await cardOf(page, orders.brenda.number)

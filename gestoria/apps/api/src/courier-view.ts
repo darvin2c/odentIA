@@ -8,19 +8,19 @@
 export type CourierStep =
   | "to_pay"
   | "to_confirm"
-  | "pagado"
-  | "preparando"
+  | "paid"
+  | "preparing"
   | "to_ship"
   | "on_the_way"
   | "delivered"
   | "cancelled"
   | "not_delivered"
   /** Lo que se recoge (un cambio o una devolución): todavía no, o ya. */
-  | "por_recoger"
-  | "recogido"
+  | "to_pick_up"
+  | "picked_up"
   /** No se entregó y vuelve a la tienda con él, o ya está en ella. */
-  | "vuelve"
-  | "en_tienda"
+  | "returning"
+  | "at_store"
 
 /** Una tienda para la que reparte, como la ve él. */
 export interface CourierStore {

@@ -2024,7 +2024,7 @@ export function createApp(deps: AppDeps) {
   // sus primeros bytes como las capturas.
   app.post("/api/stores/:id/returns/:caseId/photos", async (c) => {
     const { id, caseId } = c.req.param()
-    const kind = c.req.query("tipo") === "recojo" ? "pickup" : "fault"
+    const kind = c.req.query("type") === "pickup" ? "pickup" : "fault"
     const bytes = new Uint8Array(await c.req.arrayBuffer())
     const type = imageType(bytes)
     if (!type)
@@ -2114,13 +2114,9 @@ export function createApp(deps: AppDeps) {
 
   // Despachos (lienzo de Despachos): el día o su semana con sus filtros, contados aquí; lo que
   // dice «Pasar a…» antes de confirmar; «Kevin no viene hoy» y lo que el menú cuenta.
-  // El día llega en inglés (`?day=`) o, de la web de antes, en español; lo vacío no cuenta.
-  const boardParams = (c: Context) => {
-    const { day, ...rest } = Object.fromEntries(
-      Object.entries(c.req.query()).filter(([, value]) => value !== ""),
-    )
-    return day ? { ...rest, dia: day } : rest
-  }
+  // Lo vacío no cuenta.
+  const boardParams = (c: Context) =>
+    Object.fromEntries(Object.entries(c.req.query()).filter(([, value]) => value !== ""))
   app.get("/api/stores/:id/dispatch", async (c) => {
     const parsed = boardQuery.safeParse(boardParams(c))
     if (!parsed.success) throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
