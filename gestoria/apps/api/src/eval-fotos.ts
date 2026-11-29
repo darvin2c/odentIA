@@ -274,7 +274,7 @@ const TEMPLATES = Object.fromEntries(PRODUCT_RUBROS.map((r) => [r, RUBROS[r].fie
   TemplateField[]
 >
 
-async function photosOf(names: string[], copy: "vitrina" | "miniatura"): Promise<PhotoIn[]> {
+async function photosOf(names: string[], copy: "storefront" | "thumbnail"): Promise<PhotoIn[]> {
   const out: PhotoIn[] = []
   for (const name of names) {
     const original = readFileSync(new URL(`fotos/${name}.jpg`, BANK_DIR))
@@ -361,7 +361,7 @@ async function main() {
   }
   for (let rep = 1; rep <= reps; rep++) {
     for (const item of cases) {
-      const photos = await photosOf(item.fotos, "vitrina")
+      const photos = await photosOf(item.fotos, "storefront")
       try {
         const look = await lookAtProduct(model, { photos, rubro: null, templates: TEMPLATES })
         usage = add(usage, look.usage)
@@ -397,7 +397,7 @@ async function main() {
       }
     }
     for (const item of groups) {
-      const photos = await photosOf(item.fotos, "miniatura")
+      const photos = await photosOf(item.fotos, "thumbnail")
       try {
         const look = await groupLoosePhotos(model, photos)
         usage = add(usage, look.usage)

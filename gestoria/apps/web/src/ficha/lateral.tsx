@@ -211,7 +211,7 @@ export function WebCard({ coverId }: { coverId: string | null }) {
   const slugId = useId()
   const brand = useQuery({
     queryKey: ["marca", store.id],
-    queryFn: () => api<{ brand: { link: string | null } }>(`/api/tiendas/${store.id}/marca`),
+    queryFn: () => api<{ brand: { link: string | null } }>(`/api/stores/${store.id}/brand`),
     // También Ventas: copia el enlace para mandarlo (el servidor se lo da con `tienda.ver`).
     retry: false,
   })
@@ -822,7 +822,7 @@ export function useHistory(storeId: string, productId: string) {
   return useQuery({
     queryKey: ["historial", storeId, productId],
     queryFn: () =>
-      api<{ events: HistoryEvent[] }>(`/api/tiendas/${storeId}/productos/${productId}/historial`),
+      api<{ events: HistoryEvent[] }>(`/api/stores/${storeId}/products/${productId}/history`),
   })
 }
 

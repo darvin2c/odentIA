@@ -20,14 +20,16 @@ import {
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { agentStopIn } from "../acuerdo.js"
+import { saveMessagePhoto } from "../adjuntos.js"
 import { agentName, SOFI_ACTOR } from "../agente.js"
-import type { Storage } from "../archivos.js"
+import { type Storage, storedBytes } from "../archivos.js"
 import { imageType } from "../catalogo.js"
+import { videoFile } from "../claves.js"
 import { COLLECTION_RANK } from "../configuracion.js"
 import type { Person } from "../cuenta.js"
 import { formatMoney } from "../dinero.js"
 import { momentWords, storeClockIn } from "../hora.js"
-import { APP_LINK_SECONDS, sofiMediaIn } from "../medios.js"
+import { APP_LINK_SECONDS, MediaOff, sofiMediaIn } from "../medios.js"
 import { createOrderIn, orderInput, pad, payTestOrderIn, quoteOrderIn } from "../pedidos.js"
 import { can, type StoreSeat } from "../permisos.js"
 import { balancesIn, unpaidBalance } from "../saldo.js"
@@ -396,8 +398,14 @@ async function mediaOf(
         urls:
           video && storage
             ? {
-                video: await storage.signedUrl(`${video.objectKey}/video`, APP_LINK_SECONDS),
-                poster: await storage.signedUrl(`${video.objectKey}/poster`, APP_LINK_SECONDS),
+                video: await storage.signedUrl(
+                  videoFile(video.objectKey, "original"),
+                  APP_LINK_SECONDS,
+                ),
+                poster: await storage.signedUrl(
+                  videoFile(video.objectKey, "poster"),
+                  APP_LINK_SECONDS,
+                ),
               }
             : null,
       }
@@ -571,6 +579,8 @@ export async function writeAsCustomer(
   const type = photo ? imageType(photo) : null
   if (photo && (!type || photo.length > MAX_PHOTO_BYTES))
     throw new StoreError(400, "PHOTO_TYPE", "Manda la foto en JPG, PNG o WebP, de hasta 1,5 MB")
+  // La foto va al bucket de las clientas (ADR 0246, en `tests/`): sin él no se manda.
+  if (photo && !sofi.attachments) throw new MediaOff()
   if (!input.text && !photo) throw new StoreError(400, "VALIDATION_ERROR", "Escribe el mensaje")
   const messageId = await inStore(sofi.appDb, person, storeId, "configuracion", async (tx) => {
     if (!z.uuid().safeParse(conversationId).success)
@@ -605,10 +615,13 @@ export async function writeAsCustomer(
     return saved!.id
   })
   // La foto la guarda el sistema, como la que llega por WhatsApp (la aplicación solo la lee).
-  if (photo && type)
-    await sofi.lockDb
-      .insert(conversationPhoto)
-      .values({ storeId, messageId, contentType: type, data: Buffer.from(photo) })
+  if (photo && type && sofi.attachments)
+    await saveMessagePhoto(sofi.lockDb, sofi.attachments, {
+      storeId,
+      messageId,
+      type,
+      bytes: photo,
+    })
   const result = await answer(sofi, storeId, conversationId)
   return {
     conversation: await conversationView(sofi.appDb, person, storeId, conversationId, sofi.storage),
@@ -616,9 +629,14 @@ export async function writeAsCustomer(
   }
 }
 
-/** La foto que mandó la clienta con un mensaje (la de una prueba, solo quien prueba a Sofi). */
+/**
+ * La foto que mandó la clienta con un mensaje (la de una prueba, solo quien prueba a Sofi). La
+ * sirve el servidor, después de mirar el permiso, desde el bucket de las clientas: nunca un enlace
+ * firmado.
+ */
 export async function customerPhoto(
   appDb: Db,
+  files: Storage | null | undefined,
   person: Person,
   storeId: string,
   conversationId: string,
@@ -626,12 +644,13 @@ export async function customerPhoto(
 ) {
   if (!z.uuid().safeParse(conversationId).success || !z.uuid().safeParse(messageId).success)
     throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx, role) => {
-    const [row] = await tx
+  const row = await inStore(appDb, person, storeId, "ventas.atender", async (tx, role) => {
+    const [found] = await tx
       .select({
         channel: conversation.channel,
         contentType: conversationPhoto.contentType,
-        data: conversationPhoto.data,
+        bytes: conversationPhoto.data,
+        objectKey: conversationPhoto.objectKey,
       })
       .from(conversationPhoto)
       .innerJoin(conversationMessage, eq(conversationMessage.id, conversationPhoto.messageId))
@@ -643,11 +662,14 @@ export async function customerPhoto(
           eq(conversationMessage.conversationId, conversationId),
         ),
       )
-    if (!row) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-    if (row.channel === "prueba" && !can(role, "configuracion"))
+    if (!found) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
+    if (found.channel === "prueba" && !can(role, "configuracion"))
       throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
-    return { contentType: row.contentType, data: row.data }
+    return found
   })
+  const data = await storedBytes(files, row)
+  if (!data) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
+  return { contentType: row.contentType, data }
 }
 
 /** «Devolver a Sofi»: la conversación que esperaba a una persona vuelve a ella. */

@@ -104,22 +104,28 @@ describe("los filtros de Clientes, en la dirección", () => {
   it("toma solo lo que vale: un grupo que no existe o un orden ajeno se descartan", () => {
     expect(
       customerSearch({
-        grupo: "riesgo",
-        medida: " 38 ",
-        promociones: "si",
-        sort: "-gasto",
+        segment: "at_risk",
+        measure: " 38 ",
+        promotions: "yes",
+        sort: "-spent",
         q: "",
         otro: "x",
       }),
-    ).toEqual({ grupo: "riesgo", medida: "38", promociones: "si", sort: "-gasto" })
-    expect(customerSearch({ grupo: "oro", promociones: "talvez", sort: "nombre" })).toEqual({})
+    ).toEqual({ segment: "at_risk", measure: "38", promotions: "yes", sort: "-spent" })
+    // Los valores de antes, en español, valen y quedan en inglés.
+    expect(customerSearch({ segment: "riesgo", promotions: "si", sort: "-gasto" })).toEqual({
+      segment: "at_risk",
+      promotions: "yes",
+      sort: "-spent",
+    })
+    expect(customerSearch({ segment: "oro", promotions: "talvez", sort: "nombre" })).toEqual({})
   })
 
   it("el orden va como «orden» al servidor, con la dirección de la flecha del menú", () => {
-    const filters = filtersOf({ grupo: "vip", sort: "-gasto", q: "ana" })
-    expect(filters).toEqual({ grupo: "vip", orden: "-gasto" })
-    expect(listQuery(filters, "ana")).toBe("?grupo=vip&orden=-gasto&q=ana")
-    expect(filtersOf({ sort: "reciente" })).toEqual({ orden: "reciente" })
+    const filters = filtersOf({ segment: "at_risk", sort: "-spent", q: "ana" })
+    expect(filters).toEqual({ grupo: "riesgo", orden: "-gasto" })
+    expect(listQuery(filters, "ana")).toBe("?segment=at_risk&sort=-spent&q=ana")
+    expect(filtersOf({ sort: "recent" })).toEqual({ orden: "reciente" })
     expect(filtersOf({ sort: "-nombre" })).toEqual({})
     expect(listQuery({})).toBe("")
   })
@@ -149,11 +155,11 @@ describe("los filtros de Clientes, en la dirección", () => {
     const saved = { grupo: "riesgo" as const, categoria: "Sandalias" }
     expect(searchOfGroup(saved)).toEqual({
       q: undefined,
-      grupo: "riesgo",
-      medida: undefined,
-      categoria: "Sandalias",
-      distrito: undefined,
-      promociones: undefined,
+      segment: "at_risk",
+      measure: undefined,
+      category: "Sandalias",
+      district: undefined,
+      promotions: undefined,
       sort: undefined,
     })
     expect(sameFilters(saved, { categoria: "Sandalias", grupo: "riesgo" })).toBe(true)
@@ -184,8 +190,8 @@ describe("lo que Argos calcula, en palabras", () => {
 
 describe("una talla en la dirección", () => {
   it("vale aunque la dirección la lea como número", () => {
-    expect(customerSearch({ medida: 37 }).medida).toBe("37")
-    expect(filtersOf(customerSearch({ grupo: "frecuente", medida: 37 }))).toEqual({
+    expect(customerSearch({ measure: 37 }).measure).toBe("37")
+    expect(filtersOf(customerSearch({ segment: "frequent", measure: 37 }))).toEqual({
       grupo: "frecuente",
       medida: "37",
     })

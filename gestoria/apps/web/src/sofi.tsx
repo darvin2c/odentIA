@@ -85,11 +85,11 @@ export function SofiPage() {
   const { store } = useStoreContext()
   const overview = useQuery({
     queryKey: SOFI_KEY(store.id),
-    queryFn: () => api<SofiOverview>(`/api/tiendas/${store.id}/sofi`),
+    queryFn: () => api<SofiOverview>(`/api/stores/${store.id}/sofi`),
   })
   const knows = useQuery({
     queryKey: KNOWS_KEY(store.id),
-    queryFn: () => api<KnowledgeView>(`/api/tiendas/${store.id}/sofi/sabe`),
+    queryFn: () => api<KnowledgeView>(`/api/stores/${store.id}/sofi/knowledge`),
   })
   const [part, setPart] = useState<Part>("habla")
   const toAnswer = knows.data?.gaps.length ?? 0
@@ -121,11 +121,7 @@ export function SofiPage() {
               label="En pausa"
               action={
                 store.permissions.includes("plan") ? (
-                  <Link
-                    to="/tiendas/$id/configuracion/plan"
-                    params={{ id: store.id }}
-                    className="underline"
-                  >
+                  <Link to="/s/$id/settings/plan" params={{ id: store.id }} className="underline">
                     Ver tu plan
                   </Link>
                 ) : undefined
@@ -242,7 +238,7 @@ function useSaveSettings(overview: SofiOverview) {
         ),
       )
       if (Object.keys(changed).length === 0) return null
-      return api(`/api/tiendas/${store.id}/sofi`, {
+      return api(`/api/stores/${store.id}/sofi`, {
         method: "PATCH",
         body: { ...changed, version: seen.version },
       })
@@ -281,7 +277,7 @@ function useSetEnabled() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (enabled: boolean) =>
-      api(`/api/tiendas/${store.id}/sofi/estado`, { method: "PATCH", body: { enabled } }),
+      api(`/api/stores/${store.id}/sofi/status`, { method: "PATCH", body: { enabled } }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: SOFI_KEY(store.id) })
       await queryClient.invalidateQueries({ queryKey: CONFIG_KEY(store.id) })
@@ -1078,9 +1074,9 @@ function WhatSheKnows({ view }: { view: KnowledgeView }) {
                   </span>
                 </div>
                 <Link
-                  to="/tiendas/$id/catalogo"
+                  to="/s/$id/catalog"
                   params={{ id: store.id }}
-                  search={{ producto: p.id }}
+                  search={{ product: p.id }}
                   className="shrink-0 text-sm font-medium text-primary underline-offset-4 hover:underline"
                 >
                   Completar
@@ -1108,13 +1104,13 @@ function AnswerForm({ target, onClose }: { target: AnswerTarget; onClose: () => 
   const save = useMutation({
     mutationFn: (body: z.infer<typeof answerSchema>) =>
       existing
-        ? api(`/api/tiendas/${store.id}/sofi/sabe/${existing.id}`, { method: "PATCH", body })
-        : api(`/api/tiendas/${store.id}/sofi/sabe`, { method: "POST", body }),
+        ? api(`/api/stores/${store.id}/sofi/knowledge/${existing.id}`, { method: "PATCH", body })
+        : api(`/api/stores/${store.id}/sofi/knowledge`, { method: "POST", body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KNOWS_KEY(store.id) }),
   })
   const remove = useMutation({
     mutationFn: () =>
-      api(`/api/tiendas/${store.id}/sofi/sabe/${existing!.id}`, { method: "DELETE" }),
+      api(`/api/stores/${store.id}/sofi/knowledge/${existing!.id}`, { method: "DELETE" }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: KNOWS_KEY(store.id) })
       toast.success("Pregunta quitada")
@@ -1190,7 +1186,7 @@ function WhatSheLearned({ view }: { view: KnowledgeView }) {
   const [answering, setAnswering] = useState<Gap | null>(null)
   const dismiss = useMutation({
     mutationFn: (key: string) =>
-      api(`/api/tiendas/${store.id}/sofi/aprendio/quitar`, { method: "POST", body: { key } }),
+      api(`/api/stores/${store.id}/sofi/learned/remove`, { method: "POST", body: { key } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: KNOWS_KEY(store.id) })
       await queryClient.invalidateQueries({ queryKey: CONFIG_KEY(store.id) })
@@ -1257,7 +1253,7 @@ function GapForm({ gap, onClose }: { gap: Gap; onClose: () => void }) {
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: (body: z.infer<typeof answerSchema>) =>
-      api(`/api/tiendas/${store.id}/sofi/aprendio/responder`, {
+      api(`/api/stores/${store.id}/sofi/learned/reply`, {
         method: "POST",
         body: { ...body, key: gap.key },
       }),
@@ -1311,7 +1307,7 @@ function TestAsClient() {
   const navigate = useNavigate()
   const catalog = useQuery({
     queryKey: ["catalogo", store.id],
-    queryFn: () => api<{ products: CatalogItem[] }>(`/api/tiendas/${store.id}/catalogo`),
+    queryFn: () => api<{ products: CatalogItem[] }>(`/api/stores/${store.id}/catalog`),
   })
   // Solo lo que se vende: lo que ya no se vende no lo ofrece Sofi.
   const products = (catalog.data?.products ?? []).filter((p) => p.state !== "no_se_vende")
@@ -1386,9 +1382,7 @@ function TestAsClient() {
             title="Agrega un producto para probar"
             description="La prueba es la de la clienta: pregunta por un producto, lo ve en la vitrina y lo paga de prueba."
             actionLabel="Ir al catálogo"
-            onAction={() =>
-              void navigate({ to: "/tiendas/$id/catalogo", params: { id: store.id } })
-            }
+            onAction={() => void navigate({ to: "/s/$id/catalog", params: { id: store.id } })}
           />
         </>
       ) : (
@@ -1402,7 +1396,7 @@ function TestAsClient() {
           // A la ficha, en el dato del que salió (`#dato-<clave>`, `#precio`, `#variantes`…).
           onGo={(target) =>
             void navigate({
-              to: "/tiendas/$id/catalogo/$productId",
+              to: "/s/$id/catalog/$productId",
               params: { id: store.id, productId: product.id },
               hash: anchorOf(target),
             })

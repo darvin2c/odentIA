@@ -54,7 +54,7 @@ export const CATALOG_KEY = (storeId: string) => ["catalogo", storeId]
 export function useCatalog(storeId: string) {
   return useQuery({
     queryKey: CATALOG_KEY(storeId),
-    queryFn: () => api<{ products: CatalogItem[] }>(`/api/tiendas/${storeId}/catalogo`),
+    queryFn: () => api<{ products: CatalogItem[] }>(`/api/stores/${storeId}/catalog`),
   })
 }
 
@@ -112,7 +112,7 @@ export function CatalogPage() {
             {/* El nombre es el enlace a la ficha: con Tab se llega, Enter la abre y el lector
                 de pantalla lo lee por su nombre. Toda la fila también la abre con el mouse. */}
             <Link
-              to="/tiendas/$id/catalogo/$productId"
+              to="/s/$id/catalog/$productId"
               params={{ id: store.id, productId: row.original.id }}
               className="truncate rounded-sm font-semibold outline-none hover:underline focus-visible:underline focus-visible:ring-3 focus-visible:ring-ring/40"
             >
@@ -259,7 +259,7 @@ export function CatalogPage() {
                 label: "Cargar muchos",
                 icon: <Images aria-hidden />,
                 onClick: () =>
-                  void navigate({ to: "/tiendas/$id/catalogo/cargar", params: { id: store.id } }),
+                  void navigate({ to: "/s/$id/catalog/import", params: { id: store.id } }),
               }
             : undefined
         }
@@ -318,7 +318,7 @@ export function CatalogPage() {
           isFetching={catalog.isFetching}
           onRowClick={(item) =>
             void navigate({
-              to: "/tiendas/$id/catalogo/$productId",
+              to: "/s/$id/catalog/$productId",
               params: { id: store.id, productId: item.id },
             })
           }
@@ -508,7 +508,7 @@ function NewProduct({ onClose }: { onClose: () => void }) {
   const categoriesId = useId()
   const create = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
-      api<{ product: { id: string } }>(`/api/tiendas/${store.id}/productos`, {
+      api<{ product: { id: string } }>(`/api/stores/${store.id}/products`, {
         method: "POST",
         body,
       }),
@@ -547,7 +547,7 @@ function NewProduct({ onClose }: { onClose: () => void }) {
       toast.success("Producto agregado. Ahora suma sus fotos y su stock.")
       onClose()
       await navigate({
-        to: "/tiendas/$id/catalogo/$productId",
+        to: "/s/$id/catalog/$productId",
         params: { id: store.id, productId: product.id },
       })
     },
@@ -658,7 +658,7 @@ function SheetUpload({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<{ name: string; text: Blob } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const send = (text: Blob, confirm: boolean) =>
-    api<SheetResult>(`/api/tiendas/${store.id}/catalogo/hoja${confirm ? "?confirmar=1" : ""}`, {
+    api<SheetResult>(`/api/stores/${store.id}/catalog/sheet${confirm ? "?confirm=1" : ""}`, {
       method: "POST",
       raw: { type: text.type || "text/csv", data: text },
     })
@@ -679,8 +679,7 @@ function SheetUpload({ onClose }: { onClose: () => void }) {
     },
   })
   const example = useMutation({
-    mutationFn: () =>
-      api<Blob>(`/api/tiendas/${store.id}/catalogo/hoja-de-ejemplo`, { as: "blob" }),
+    mutationFn: () => api<Blob>(`/api/stores/${store.id}/catalog/sample-sheet`, { as: "blob" }),
     onSuccess: (blob) => download(blob, "catalogo-ejemplo.csv"),
     onError: (error) => toast.error(error.message),
   })

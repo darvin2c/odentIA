@@ -488,15 +488,43 @@
     {
       "idx": 85,
       "version": "7",
-      "when": 1795889311638,
-      "tag": "0085_el_punto_de_despacho",
+      "when": 1795886869483,
+      "tag": "0085_la_carga_se_descarta_sola",
       "breakpoints": true
     },
     {
       "idx": 86,
       "version": "7",
-      "when": 1795889326870,
-      "tag": "0086_reglas_el_punto_de_despacho",
+      "when": 1795886873237,
+      "tag": "0086_reglas_carga_se_descarta_sola",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1795905821029,
+      "tag": "0087_los_archivos_en_dos_buckets",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1795905848459,
+      "tag": "0088_reglas_archivos_en_dos_buckets",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1795910946204,
+      "tag": "0089_el_punto_de_despacho",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795910947728,
+      "tag": "0090_reglas_el_punto_de_despacho",
       "breakpoints": true
     }
   ]

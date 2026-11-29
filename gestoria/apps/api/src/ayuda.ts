@@ -38,7 +38,7 @@ export const HELP_SCREENS = {
   },
   despachos: {
     label: "Despachos",
-    path: "/despachos",
+    path: "/dispatch",
     opens: "entregas",
     purpose:
       "Lo que sale cada día y quién lo lleva: marcar que salió o se entregó, el repartidor, la agencia, avisar a la clienta y lo que no se entregó.",
@@ -57,7 +57,7 @@ export const HELP_SCREENS = {
   },
   pedidos: {
     label: "Pedidos",
-    path: "/pedidos",
+    path: "/orders",
     opens: "ventas.atender",
     purpose:
       "Los pedidos de la tienda: anotarlos, cobrarlos, confirmar sus pagos, corregirlos, anularlos y hacer cambios o devoluciones.",
@@ -76,7 +76,7 @@ export const HELP_SCREENS = {
   },
   clientes: {
     label: "Clientes",
-    path: "/clientes",
+    path: "/customers",
     opens: "ventas.atender",
     purpose:
       "Cada clienta con sus compras y lo que Argos sabe de ella (talla, distrito, cumpleaños, canal), con su fuente, para corregirlo, y si acepta promociones.",
@@ -95,7 +95,7 @@ export const HELP_SCREENS = {
   },
   catalogo: {
     label: "Catálogo",
-    path: "/catalogo",
+    path: "/catalog",
     opens: "catalogo.ver",
     purpose:
       "Los productos de la tienda y la ficha de cada uno, que se guarda sola: fotos, colores y tallas con su stock en una cuadrícula, precio, mínimo, margen, promociones, estado, datos del rubro y lo que Sofi no supo.",
@@ -124,7 +124,7 @@ export const HELP_SCREENS = {
   // catálogo (que gana al buscar la pantalla, por ir antes) y su enlace lleva allí, al botón.
   agregar: {
     label: "Agregar desde fotos",
-    path: "/catalogo",
+    path: "/catalog",
     opens: "configuracion",
     purpose:
       "Subir un producto empezando por sus fotos: la IA propone el nombre, la categoría, los colores y lo que se ve, pregunta lo que no ve y nunca pone el precio. Nada se guarda hasta «Guardar y abrir la ficha».",
@@ -144,7 +144,7 @@ export const HELP_SCREENS = {
   },
   cargar: {
     label: "Cargar muchos",
-    path: "/catalogo/cargar",
+    path: "/catalog/import",
     opens: "configuracion",
     purpose:
       "Cargar muchos productos de una vez desde sus fotos sueltas y la hoja de la tienda: cada foto arma un producto, se juntan, se les pone precio a varios a la vez y nada pasa al catálogo hasta «Crear».",
@@ -166,7 +166,7 @@ export const HELP_SCREENS = {
   // producto (`$productId`); el enlace de la Ayuda va al Catálogo, donde se elige.
   producto: {
     label: "Ficha del producto",
-    path: "/catalogo/$productId",
+    path: "/catalog/$productId",
     opens: "catalogo.ver",
     purpose:
       "La ficha de un producto, que se guarda sola: fotos, colores y tallas con su stock en una cuadrícula (también pegando desde Excel), precio, mínimo, margen, lo que Sofi puede ofrecer, promociones, estado, datos del rubro, lo que Sofi no supo y quién cambió qué.",
@@ -193,7 +193,7 @@ export const HELP_SCREENS = {
   },
   caja: {
     label: "Caja",
-    path: "/caja",
+    path: "/cash",
     opens: "caja",
     purpose:
       "El efectivo por recibir de cada repartidor y de la tienda, lo cobrado del día por medio de pago y lo que falta cobrar en las entregas del día.",
@@ -201,7 +201,7 @@ export const HELP_SCREENS = {
   },
   reportes: {
     label: "Reportes",
-    path: "/reportes",
+    path: "/reports",
     opens: "reportes.ver",
     purpose:
       "Lo vendido y cobrado, lo que falta cobrar, lo más vendido, lo que se acaba y lo que hicieron Sofi y Argos.",
@@ -231,7 +231,7 @@ export const HELP_SCREENS = {
   // cambiarlo.
   configuracion: {
     label: "Lo que falta",
-    path: "/configuracion",
+    path: "/settings",
     opens: "configuracion",
     purpose:
       "La entrada de Configuración: lo que falta para vender, cada cosa con su botón, cómo está cada parte y el buscador de Configuración.",
@@ -239,21 +239,21 @@ export const HELP_SCREENS = {
   },
   datos: {
     label: "Datos de la tienda",
-    path: "/configuracion/datos",
+    path: "/settings/details",
     opens: "configuracion",
     purpose: "El nombre de la tienda, su país y su hora.",
     terms: ["datos de la tienda", "nombre", "hora", "zona horaria", "país", "moneda"],
   },
   marca: {
     label: "Tu marca",
-    path: "/configuracion/marca",
+    path: "/settings/brand",
     opens: "configuracion",
     purpose: "El logo, el color, la foto de portada y el nombre del link de la tienda.",
     terms: ["marca", "logo", "color", "portada", "link de la tienda"],
   },
   equipo: {
     label: "Equipo y repartidores",
-    path: "/configuracion/equipo",
+    path: "/settings/team",
     opens: "equipo.gestionar",
     purpose:
       "Quiénes trabajan en la tienda y con qué rol, sus invitaciones, los repartidores, y si soporte pide mirar la tienda o quién la miró.",
@@ -261,7 +261,7 @@ export const HELP_SCREENS = {
   },
   sofi: {
     label: "Sofi",
-    path: "/configuracion/sofi",
+    path: "/settings/sofi",
     opens: "configuracion",
     purpose:
       "Cómo vende Sofi, la vendedora de la tienda: lo que debe saber, sus seguimientos y la prueba escribiéndole como cliente.",
@@ -271,7 +271,7 @@ export const HELP_SCREENS = {
     label: "Probar como clienta",
     // Se abre al lado de la ficha y no tiene ruta propia: es la ficha con ese panel abierto (la
     // web lo dice con `#probar-como-clienta`, `helpScreenOf`).
-    path: "/catalogo/$productId",
+    path: "/catalog/$productId",
     panel: "probar-como-clienta",
     opens: "configuracion",
     purpose:
@@ -290,7 +290,7 @@ export const HELP_SCREENS = {
   },
   pagos: {
     label: "Cobros",
-    path: "/configuracion/medios-de-pago",
+    path: "/settings/payment-methods",
     opens: "configuracion",
     purpose:
       "Los medios de pago que ofrece Sofi (Yape, Plin, transferencias) y la conexión con Mercado Pago para los links de pago.",
@@ -306,7 +306,7 @@ export const HELP_SCREENS = {
   },
   entregas: {
     label: "Entregas",
-    path: "/configuracion/entregas",
+    path: "/settings/delivery",
     opens: "configuracion",
     purpose:
       "Desde dónde despachas, tus zonas en el mapa (por distrito, o por distancia donde no hay distritos), su precio y cuándo llega, el envío gratis, el pago al recibir, el recojo, la agencia y las franjas; probar cuánto le cobras a una dirección y ver lo que dice Sofi.",
@@ -327,7 +327,7 @@ export const HELP_SCREENS = {
   },
   integraciones: {
     label: "Integraciones",
-    path: "/configuracion/integraciones",
+    path: "/settings/integrations",
     opens: "configuracion",
     purpose:
       "El WhatsApp de la tienda: conectar su número para que lo que escriben las clientas llegue a gestorIA y Sofi responda por WhatsApp.",
@@ -335,7 +335,7 @@ export const HELP_SCREENS = {
   },
   avisos: {
     label: "Avisos al celular",
-    path: "/configuracion/avisos",
+    path: "/settings/notifications",
     opens: "avisos.recibir",
     purpose:
       "Recibir en el celular los avisos de lo que tu rol puede resolver (pagos por confirmar, chats, entregas), aunque gestorIA esté cerrada, y elegir cuáles.",
@@ -343,7 +343,7 @@ export const HELP_SCREENS = {
   },
   plan: {
     label: "Plan y pagos",
-    path: "/configuracion/plan",
+    path: "/settings/plan",
     opens: "plan",
     purpose: "El plan de la tienda, lo que se le cobró, sus pagos y los comprobantes.",
     terms: ["plan", "cobro", "pagar el plan", "comprobante", "suscripción", "factura"],
@@ -808,6 +808,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "«No crear este» lo deja aparte: el aviso trae «Deshacer» y abajo de la tabla sigue con «Volver a incluir». Al «Crear», lo que quedó aparte no pasa al catálogo y sus fotos se borran.",
           "«Descartar la carga» primero te pregunta: si sigues, se borran sus fotos y sus productos por crear, y nada pasa al catálogo. No se puede deshacer.",
+          "Una carga que nadie toca en 30 días se descarta sola, igual que al descartarla: arriba dice la fecha. Basta con cambiarle algo (sumar una foto, ponerle un nombre o un precio) para que vuelva a contar.",
         ],
         needs: "configuracion",
         screen: "cargar",
@@ -816,7 +817,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "cargar-de-quien",
         q: "¿Quién más ve la carga que abrí?",
         a: [
-          "La carga abierta es de la tienda: la ve y la puede cambiar quien puede cambiar el catálogo. Arriba dice quién la abrió y cuándo; si la abrió otra persona, lo que cambies, crees o descartes cambia también para ella.",
+          "La carga abierta es de la tienda: la ve y la puede seguir quien puede cambiar el catálogo. Arriba dice quién la abrió y cuándo; si la abrió otra persona, lo que cambies, crees o descartes cambia también para ella.",
+          "Si hay más de una abierta, la lista «Cargas abiertas» dice quién empezó cada una y cuándo: toca la que quieres seguir. Para no pisar la de otra persona, en el menú ⋯, «Empezar otra carga».",
           "«Agregar desde fotos» también usa una carga mientras miras las fotos: si alguien la crea o la descarta desde «Cargar muchos», al guardar te dice quién lo hizo.",
         ],
         needs: "configuracion",
@@ -899,7 +901,18 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo pongo el color de cada variante y la foto que manda Sofi?",
         a: [
           "En «Variantes», toca el chip del color: su nombre, el color sacado de sus fotos o escrito como código, con «Cuentagotas» sobre la foto, y si «Es de dos colores». Abajo eliges su foto: es la que manda Sofi cuando piden ese color.",
-          "También desde «Fotos y videos»: en el menú de cada foto, «Es del color» y «La que manda Sofi» (la ★). Si una foto trae «Sin fondo», es una propuesta: «Usar esta» o «Dejar la original»; la original se guarda siempre.",
+          "También desde «Fotos y videos»: en el menú de cada foto, «Es del color» y «La que manda Sofi» (la ★).",
+        ],
+        needs: "configuracion",
+        screen: "producto",
+      },
+      {
+        id: "quitar-fondo",
+        q: "¿Cómo le quito el fondo a una foto?",
+        a: [
+          "En «Fotos y videos», en el menú de la foto, «Quitar el fondo». Se hace en tu celular o tu computadora y solo cuando lo pides: nunca se quita solo. La primera vez descarga la herramienta (unos 130 MB, mejor con wifi); después ya la tiene.",
+          "Queda como propuesta: la foto trae «Sin fondo», y ahí ves las dos y eliges «Usar esta» o «Dejar la original». La original se guarda siempre, y si después cambias de idea, «Volver a la original».",
+          "Si tu equipo no puede hacerlo, te lo dice y no cambia nada: prueba desde una computadora.",
         ],
         needs: "configuracion",
         screen: "producto",
@@ -1346,11 +1359,11 @@ const PANELS = new Set<string>(
 )
 
 /**
- * La ruta dentro de la tienda, sin lo que va tras `?` o `#`: `/tiendas/<id>/pedidos` → `/pedidos`.
- * Un panel de la guía abierto en esa pantalla queda (`/catalogo/<id>#probar-como-clienta`).
+ * La ruta dentro de la tienda, sin lo que va tras `?` o `#`: `/s/<id>/orders` → `/orders`.
+ * Un panel de la guía abierto en esa pantalla queda (`/catalog/<id>#probar-como-clienta`).
  */
 export function storePath(path: string, storeId: string): string {
-  const base = `/tiendas/${storeId}`
+  const base = `/s/${storeId}`
   const bare = path.split(/[?#]/, 1)[0] ?? ""
   const panel = path.split("#", 2)[1] ?? ""
   const inside = bare === base || bare.startsWith(`${base}/`) ? bare.slice(base.length) : bare
@@ -1369,7 +1382,7 @@ function within(path: string, screen: string): boolean {
 
 /**
  * Cuán precisa es una pantalla: primero sus partes fijas y, a igual número, lo largo. Así
- * `/catalogo/cargar` gana a `/catalogo/$productId` para la ruta de «Cargar muchos».
+ * `/catalog/import` gana a `/catalog/$productId` para la ruta de «Cargar muchos».
  */
 function precision(screen: string): number {
   const fixed = screen.split("/").filter((part) => part !== "" && !part.startsWith("$")).length
@@ -1436,7 +1449,7 @@ export function helpTopics(): HelpGuideTopic[] {
       path: screen.path,
       title: screen.label,
       // Los apartados de Configuración cuelgan de ella en el menú.
-      parent: screen.path.startsWith("/configuracion") ? "Configuración" : null,
+      parent: screen.path.startsWith("/settings") ? "Configuración" : null,
       purpose: screen.purpose,
       terms: [...screen.terms],
       faqs: FAQS.filter((faq) => faq.screen === key).map((faq) => ({
@@ -1464,7 +1477,7 @@ function pathFor(seat: StoreSeat, storeId: string, screen: HelpScreen): string |
   if (!can(seat, opens)) return null
   // Una ruta con su parte variable lleva a lo de antes de ella (la ficha, al Catálogo).
   const path = full.split("/$")[0] || "/"
-  return `/tiendas/${storeId}${path === "/" ? "" : path}`
+  return `/s/${storeId}${path === "/" ? "" : path}`
 }
 
 function isScreen(id: string): id is HelpScreen {

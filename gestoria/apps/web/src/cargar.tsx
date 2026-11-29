@@ -31,11 +31,13 @@ import {
 import {
   ArrowLeft,
   Camera,
+  Clock,
   FileSpreadsheet,
   ImagePlus,
   Images,
   Merge,
   MoreHorizontal,
+  Plus,
   Sparkles,
   Trash2,
   Undo2,
@@ -45,6 +47,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { JoinNote, LoadIaPanel, useLoadIa } from "./cargar-ia"
 import { CATALOG_KEY } from "./catalogo"
 import { ApiError, api } from "./lib/api"
+import { toUrl } from "./lib/direccion"
 import { isImageFile, MEDIA_OFF, preparePhoto } from "./lib/medios"
 import { when } from "./lib/pedidos"
 import { currencySymbol, moneyInput, readMoney } from "./lib/tienda"
@@ -90,6 +93,8 @@ interface LoadDetail {
     createdBy: string
     createdByName: string | null
     createdAt: string
+    /** Cuándo se descarta sola si nadie la toca (solo mientras está abierta). */
+    discardsAt: string | null
   }
   items: LoadItem[]
   loosePhotos: LoadPhoto[]
@@ -99,7 +104,10 @@ interface LoadDetail {
 interface LoadSummary {
   id: string
   state: "abierta" | "creada" | "descartada"
+  createdBy: string
+  createdByName: string | null
   createdAt: string
+  discardsAt: string | null
   items: number
   photos: number
 }
@@ -146,12 +154,12 @@ export function BulkLoadPage() {
   const canEdit = store.permissions.includes("configuracion")
   const loads = useQuery({
     queryKey: LOADS_KEY(store.id),
-    queryFn: () => api<{ loads: LoadSummary[] }>(`/api/tiendas/${store.id}/cargas`),
+    queryFn: () => api<{ loads: LoadSummary[] }>(`/api/stores/${store.id}/imports`),
     enabled: canEdit,
   })
-  const open = loads.data?.loads.find((l) => l.state === "abierta")
+  const openLoads = (loads.data?.loads ?? []).filter((l) => l.state === "abierta")
   const [loadId, setLoadId] = useState<string | null>(null)
-  const current = loadId ?? open?.id ?? null
+  const current = loadId ?? openLoads[0]?.id ?? null
   // Viven aquí y no en cada vista: la primera subida sigue (con su avance y su aviso) cuando la
   // página pasa de «Start» a la carga recién abierta.
   const upload = useUploadPhotos(current)
@@ -159,7 +167,7 @@ export function BulkLoadPage() {
 
   const back = (
     <Link
-      to="/tiendas/$id/catalogo"
+      to="/s/$id/catalog"
       params={{ id: store.id }}
       className="inline-flex items-center gap-1 self-start rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
     >
@@ -198,8 +206,10 @@ export function BulkLoadPage() {
     <LoadView
       back={back}
       loadId={current}
+      openLoads={openLoads}
       upload={upload}
       sheet={sheet}
+      onPick={setLoadId}
       onClosed={() => setLoadId(null)}
     />
   ) : (
@@ -224,7 +234,7 @@ function useUploadPhotos(loadId: string | null) {
         try {
           const blob = await preparePhoto(file)
           await api(
-            `/api/tiendas/${store.id}/cargas/${id}/fotos?archivo=${encodeURIComponent(file.name.slice(0, 200))}&producto=nuevo`,
+            `/api/stores/${store.id}/imports/${id}/photos?filename=${encodeURIComponent(file.name.slice(0, 200))}&product=${toUrl("product", "nuevo")}`,
             { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
           )
         } catch (error) {
@@ -445,7 +455,7 @@ function Start({
 }) {
   const { store } = useStoreContext()
   const openLoad = async () => {
-    const { load } = await api<{ load: { id: string } }>(`/api/tiendas/${store.id}/cargas`, {
+    const { load } = await api<{ load: { id: string } }>(`/api/stores/${store.id}/imports`, {
       method: "POST",
     })
     return load.id
@@ -497,7 +507,7 @@ function useSheet() {
   return useMutation({
     mutationFn: async ({ file, loadId }: { file: File; loadId: string }) => {
       const result = await api<{ added: number; errors: { row: number; message: string }[] }>(
-        `/api/tiendas/${store.id}/cargas/${loadId}/hoja`,
+        `/api/stores/${store.id}/imports/${loadId}/sheet`,
         { method: "POST", raw: { type: file.type || "text/csv", data: file } },
       )
       return { ...result, loadId }
@@ -522,14 +532,18 @@ function useSheet() {
 function LoadView({
   back,
   loadId,
+  openLoads,
   upload,
   sheet,
+  onPick,
   onClosed,
 }: {
   back: React.ReactNode
   loadId: string
+  openLoads: LoadSummary[]
   upload: Uploads
   sheet: Sheets
+  onPick: (id: string) => void
   onClosed: () => void
 }) {
   const { store, meId } = useStoreContext()
@@ -538,7 +552,7 @@ function LoadView({
   const [discarding, setDiscarding] = useState(false)
   const detail = useQuery({
     queryKey: LOAD_KEY(store.id, loadId),
-    queryFn: () => api<LoadDetail>(`/api/tiendas/${store.id}/cargas/${loadId}`),
+    queryFn: () => api<LoadDetail>(`/api/stores/${store.id}/imports/${loadId}`),
     staleTime: 4 * 60_000,
     refetchInterval: 8 * 60_000,
   })
@@ -548,7 +562,7 @@ function LoadView({
   // Cambia cuando un dato no se pudo guardar: cada campo vuelve a lo guardado.
   const [reset, setReset] = useState(0)
   const refresh = () => queryClient.invalidateQueries({ queryKey: LOAD_KEY(store.id, loadId) })
-  const base = `/api/tiendas/${store.id}/cargas/${loadId}`
+  const base = `/api/stores/${store.id}/imports/${loadId}`
   const ia = useLoadIa(loadId, refresh)
   const iaRef = useRef(ia)
   iaRef.current = ia
@@ -564,7 +578,7 @@ function LoadView({
   })
   const create = useMutation({
     mutationFn: () =>
-      api<{ created: number; errors: { itemId: string; message: string }[] }>(`${base}/crear`, {
+      api<{ created: number; errors: { itemId: string; message: string }[] }>(`${base}/create`, {
         method: "POST",
       }),
     onSuccess: async (result) => {
@@ -585,7 +599,20 @@ function LoadView({
         result.created === 1 ? "Creaste 1 producto" : `Creaste ${result.created} productos`,
       )
       onClosed()
-      void navigate({ to: "/tiendas/$id/catalogo", params: { id: store.id } })
+      void navigate({ to: "/s/$id/catalog", params: { id: store.id } })
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  // «Empezar otra carga»: para no pisar la que empezó otra persona del equipo.
+  const another = useMutation({
+    mutationFn: () =>
+      api<{ load: { id: string } }>(`/api/stores/${store.id}/imports`, { method: "POST" }),
+    onSuccess: async ({ load }) => {
+      await queryClient.invalidateQueries({ queryKey: LOADS_KEY(store.id) })
+      onPick(load.id)
+      toast.success("Empezaste otra carga", {
+        description: "La de antes sigue abierta, en «Cargas abiertas».",
+      })
     },
     onError: (error) => toast.error(error.message),
   })
@@ -626,14 +653,14 @@ function LoadView({
   /** «Mover a…»: a otro producto de la carga, a uno nuevo o sin producto. */
   const moveTo = (photoId: string, target: string | null | "nuevo") =>
     call.mutate({
-      path: `/fotos/${photoId}`,
+      path: `/photos/${photoId}`,
       method: "PATCH",
       body: target === "nuevo" ? { newItem: true } : { itemId: target },
     })
   const save = (itemId: string, body: Record<string, unknown>) => {
     setErrors(({ [itemId]: _, ...rest }) => rest)
     call.mutate(
-      { path: `/productos/${itemId}`, method: "PATCH", body },
+      { path: `/products/${itemId}`, method: "PATCH", body },
       { onError: () => setReset((n) => n + 1) },
     )
   }
@@ -644,7 +671,7 @@ function LoadView({
    */
   const leave = useMutation({
     mutationFn: (item: LoadItem) =>
-      api(`${base}/productos/${item.id}`, { method: "PATCH", body: { state: "quitado" } }),
+      api(`${base}/products/${item.id}`, { method: "PATCH", body: { state: "quitado" } }),
     onSuccess: async (_, item) => {
       await refresh()
       toast.success(`${nameOf(item)} no se va a crear`, {
@@ -866,6 +893,12 @@ function LoadView({
         }}
         menu={[
           {
+            label: "Empezar otra carga",
+            icon: <Plus aria-hidden />,
+            onSelect: () => another.mutate(),
+            disabled: another.isPending,
+          },
+          {
             label: "Descartar la carga",
             icon: <Trash2 aria-hidden />,
             onSelect: () => setDiscarding(true),
@@ -874,6 +907,9 @@ function LoadView({
         ]}
       />
       {detail.data ? <LoadOwner load={detail.data.load} meId={meId} /> : null}
+      {openLoads.length > 1 ? (
+        <OpenLoads loads={openLoads} current={loadId} meId={meId} onPick={onPick} />
+      ) : null}
       <ConfirmDialog
         open={discarding}
         title="¿Descartar la carga?"
@@ -940,7 +976,7 @@ function LoadView({
           busy={call.isPending}
           onApply={(set) => {
             call.mutate(
-              { path: "/productos", method: "PATCH", body: { ids: chosen, set } },
+              { path: "/products", method: "PATCH", body: { ids: chosen, set } },
               { onSuccess: () => toast.success(`Listo: se aplicó a ${chosen.length}`) },
             )
           }}
@@ -949,7 +985,7 @@ function LoadView({
               ? () => {
                   const [first, ...rest] = chosen
                   call.mutate(
-                    { path: `/productos/${first}/juntar`, method: "POST", body: { from: rest } },
+                    { path: `/products/${first}/merge`, method: "POST", body: { from: rest } },
                     {
                       onSuccess: () => {
                         setSelection({})
@@ -1041,19 +1077,116 @@ export function discardText(otherName: string | null, photos: number, products: 
   return `${otherName ? `Es la carga que abrió ${otherName}. ` : ""}${gone} pasa al catálogo. No se puede deshacer.`
 }
 
-/** De quién es la carga abierta y desde cuándo: la carga es de la tienda, y se dice de quién es. */
+/** El día en que se descarta sola una carga, como se dice: «28 de diciembre». */
+export function discardDay(iso: string, now = new Date()): string {
+  const date = new Date(iso)
+  return new Intl.DateTimeFormat("es-PE", {
+    day: "numeric",
+    month: "long",
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  }).format(date)
+}
+
+/** Si a la carga le quedan 3 días o menos antes de descartarse sola. */
+export const discardsSoon = (iso: string, now = Date.now()) =>
+  new Date(iso).getTime() - now <= 3 * 24 * 60 * 60 * 1000
+
+/**
+ * De quién es la carga abierta y desde cuándo (la carga es de la tienda, y se dice de quién es), y
+ * el día en que se descarta sola si nadie la toca.
+ */
 function LoadOwner({ load, meId }: { load: LoadDetail["load"]; meId: string }) {
   const mine = load.createdBy === meId
   return (
-    <p className="flex flex-col text-sm text-muted-foreground">
-      <span>
-        Carga abierta por {mine ? "ti" : (load.createdByName ?? "otra persona del equipo")} ·{" "}
-        {when(load.createdAt)}
-      </span>
-      {mine ? null : (
-        <span>Si la cambias, la creas o la descartas, cambia también para quien la abrió.</span>
-      )}
-    </p>
+    <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+      <p className="flex flex-col">
+        <span>
+          Carga abierta por {mine ? "ti" : (load.createdByName ?? "otra persona del equipo")} ·{" "}
+          {when(load.createdAt)}
+        </span>
+        {mine ? null : (
+          <span>Si la cambias, la creas o la descartas, cambia también para quien la abrió.</span>
+        )}
+      </p>
+      {load.discardsAt ? (
+        <p
+          className={cn(
+            "flex items-start gap-1.5",
+            discardsSoon(load.discardsAt) && "font-medium text-foreground",
+          )}
+        >
+          <Clock
+            className={cn(
+              "mt-0.5 size-4 shrink-0",
+              discardsSoon(load.discardsAt) && "text-warning",
+            )}
+            aria-hidden
+          />
+          <span>
+            Se descarta sola el {discardDay(load.discardsAt)} si no la terminas. Cada cambio le da
+            30 días más.
+          </span>
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * «Cargas abiertas»: cuando hay más de una, quién empezó cada una y cuándo, para seguir la que es
+ * y no pisar la de otra persona.
+ */
+function OpenLoads({
+  loads,
+  current,
+  meId,
+  onPick,
+}: {
+  loads: LoadSummary[]
+  current: string
+  meId: string
+  onPick: (id: string) => void
+}) {
+  return (
+    <section
+      aria-labelledby="cargas-abiertas"
+      className="flex flex-col gap-2 rounded-xl border bg-card p-3"
+    >
+      <h2 id="cargas-abiertas" className="text-sm font-medium">
+        Cargas abiertas
+        <span className="font-normal text-muted-foreground"> · {loads.length}</span>
+      </h2>
+      <ul className="flex flex-col gap-1">
+        {loads.map((load) => {
+          const here = load.id === current
+          const who =
+            load.createdBy === meId ? "Tú" : (load.createdByName ?? "Otra persona del equipo")
+          const size = `${load.photos === 1 ? "1 foto" : `${load.photos} fotos`} · ${load.items === 1 ? "1 producto" : `${load.items} productos`}`
+          return (
+            <li key={load.id}>
+              <button
+                type="button"
+                aria-current={here ? "true" : undefined}
+                onClick={() => onPick(load.id)}
+                className={cn(
+                  "flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-lg px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/40",
+                  here && "bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft",
+                )}
+              >
+                <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
+                  {who} · {when(load.createdAt)}
+                  {here ? <span className="font-normal"> · la que ves</span> : null}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {size}
+                  {load.discardsAt ? ` · se descarta sola el ${discardDay(load.discardsAt)}` : ""}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 

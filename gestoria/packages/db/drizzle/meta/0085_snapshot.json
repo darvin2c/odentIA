@@ -1,5 +1,5 @@
 {
-  "id": "c6056e6c-a559-4af7-ad1b-efe28eaddde1",
+  "id": "f8a9dd84-d2dc-441e-9723-c2cfcb8dfbca",
   "prevId": "79d8353a-5f05-4582-9298-aeb7915ac8f1",
   "version": "7",
   "dialect": "postgresql",
@@ -1337,6 +1337,13 @@
           "notNull": true,
           "default": "now()"
         },
+        "touched_at": {
+          "name": "touched_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
         "finished_by": {
           "name": "finished_by",
           "type": "text",
@@ -1374,6 +1381,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bulk_load_open_touched_idx": {
+          "name": "bulk_load_open_touched_idx",
+          "columns": [
+            {
+              "expression": "touched_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"bulk_load\".\"state\" = 'abierta'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -7760,18 +7783,6 @@
           "notNull": true,
           "default": "'primera_tienda'"
         },
-        "ship_from_lat": {
-          "name": "ship_from_lat",
-          "type": "numeric(8, 6)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ship_from_lng": {
-          "name": "ship_from_lng",
-          "type": "numeric(9, 6)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -7837,10 +7848,6 @@
         "store_failed_trip_check": {
           "name": "store_failed_trip_check",
           "value": "failed_trip IN ('primera_tienda','clienta','tienda')"
-        },
-        "store_ship_from_point_check": {
-          "name": "store_ship_from_point_check",
-          "value": "(\"store\".\"ship_from_lat\" is null) = (\"store\".\"ship_from_lng\" is null) and (\"store\".\"ship_from_lat\" is null or (\"store\".\"ship_from_lat\" between -90 and 90 and \"store\".\"ship_from_lng\" between -180 and 180))"
         },
         "store_time_zone_check": {
           "name": "store_time_zone_check",

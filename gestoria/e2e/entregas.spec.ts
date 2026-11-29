@@ -21,7 +21,7 @@ import { ACCOUNT, STORE_ID, surface, type Who } from "./entorno"
 const SHOTS = resolve(process.env.CAPTURAS ?? "capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
 /** Jr. Gamarra 650, La Victoria. */
 const GAMARRA = { latitude: -12.0655, longitude: -77.015 }
 
@@ -56,7 +56,7 @@ test("Rosa pone su punto, confirma las zonas que propone gestorIA y las ajusta",
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/configuracion/entregas`)
+  await page.goto(`${BASE}/settings/delivery`)
   await expect(page.getByRole("heading", { name: "Entregas", level: 1 })).toBeVisible()
 
   // Sin zonas: «¿Desde dónde despachas?».
@@ -155,7 +155,7 @@ test("Rosa pone su punto, confirma las zonas que propone gestorIA y las ajusta",
 test("en el teléfono: la lista primero y el mapa a pantalla completa", async ({ page }) => {
   await as("rosa")
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/configuracion/entregas`)
+  await page.goto(`${BASE}/settings/delivery`)
   await expect(page.getByRole("list", { name: "Zonas" }).first()).toContainText("Cerca")
   await noSideScroll(page)
   await shot(page, "entregas-telefono")

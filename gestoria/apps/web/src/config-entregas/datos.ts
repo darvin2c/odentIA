@@ -14,13 +14,13 @@ const LISTS_PREFIX = (storeId: string) => ["pagos-y-entregas", storeId]
 const PREVIEW_KEY = (storeId: string) => ["entregas-sofi", storeId]
 
 export const PATHS = {
-  setup: (id: string) => `/api/tiendas/${id}/entregas`,
+  setup: (id: string) => `/api/stores/${id}/delivery`,
   method: (id: string, methodId?: string) =>
     methodId
-      ? `/api/tiendas/${id}/formas-de-entrega/${methodId}`
-      : `/api/tiendas/${id}/formas-de-entrega`,
-  zones: (id: string, methodId: string) => `/api/tiendas/${id}/formas-de-entrega/${methodId}/zonas`,
-  slots: (id: string) => `/api/tiendas/${id}/franjas`,
+      ? `/api/stores/${id}/delivery-methods/${methodId}`
+      : `/api/stores/${id}/delivery-methods`,
+  zones: (id: string, methodId: string) => `/api/stores/${id}/delivery-methods/${methodId}/zones`,
+  slots: (id: string) => `/api/stores/${id}/time-slots`,
   shipFrom: (id: string) => `/api/stores/${id}/delivery/ship-from`,
   proposal: (id: string) => `/api/stores/${id}/delivery/proposal`,
   confirm: (id: string) => `/api/stores/${id}/delivery/proposal/confirm`,

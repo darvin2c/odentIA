@@ -1,10 +1,11 @@
 # La mesa
 
-La mesa es la forma de convocar a las voces de `voces.md` y de conducirlas. Sirve para tres cosas:
+La mesa es la forma de convocar a las voces de `voces.md` y de conducirlas. Sirve para dos cosas, y solo cuando el usuario la pide. Antes de entregar no hay mesa: va una sola pasada (apartado 8 de `SKILL.md`).
+
+Las dos cosas:
 
 - **Sobre un área**, sin cambio: la ronda de `SKILL.md`, o «lanza la mesa sobre Cobros».
 - **Sobre un cambio**, en la etapa 1 de `odentia-entrega`, cuando hace falta (ver «El tamaño»).
-- **Antes de entregar** (apartado 8 de `SKILL.md`): las voces recorren los casos del acta sobre el cambio hecho.
 
 Una voz simulada no es una clínica real. La mesa encuentra a tiempo lo que sería caro corregir después: un concepto que sobra, un rol sin permiso, un dato que no llega, el caso de otro día. No aprueba, y lo que diga nunca es evidencia de que una clínica lo encuentre fácil.
 
@@ -21,6 +22,8 @@ Es la sesión principal. No es una voz y no opina sobre el diseño: prepara, rep
 7. **Anota** cómo rindió cada voz («La mesa aprende»).
 
 ## Quién entra
+
+**Dos voces como máximo:** el novato y la del riesgo mayor del área (clínica, comercial, auditor o desarrollo). La lista de abajo dice cuál es esa voz; no se convocan todas.
 
 Primero el sistema: en un cambio sale de `git diff --name-only origin/main...HEAD`; sobre un área, del pedido. Después, el riesgo. Una voz que no tiene nada que recorrer no suma: su informe es ruido que se paga.
 
@@ -50,7 +53,7 @@ Si el cambio toca dos sistemas, cada voz recorre solo el sistema por el que entr
 | Tamaño | Cuándo | Qué corre |
 |---|---|---|
 | **Sin mesa** | Un lienzo ya aprobado, un error, un cambio pequeño dentro de un patrón que ya existe, un cambio interno, una página de la web | Nada. La QA antes de entregar corre igual |
-| **Una vuelta** | Una función nueva o un recorrido que cambia, sin lienzo | Las voces que piden el sistema y el riesgo, una sola vez, y la propuesta |
+| **Una vuelta** | Si el usuario la pide: una función nueva o un recorrido que cambia, sin lienzo | Las voces que piden el sistema y el riesgo, una sola vez, y la propuesta |
 | **Sobre un área** | La ronda | La vuelta, la confirmación y lo listo para programar de `SKILL.md` |
 
 Si al preparar o al recorrer aparece un riesgo (dinero, firmas, datos clínicos, permisos, otro rol que lo verá), entra la voz que corresponde. En un lienzo aprobado, lo decidido no se reabre.
@@ -61,15 +64,13 @@ Cada subagente de `.claude/agents/` fija su modelo y su esfuerzo de partida:
 
 | Subagente | Modelo y esfuerzo | Por qué |
 |---|---|---|
-| `voz-desarrollo` | Opus, alto | Leer el código es lo que más errores reales encuentra |
-| `voz-clinica` | Opus, alto | El juicio clínico con fuentes; un error sale caro |
-| `voz-ux` | Opus, alto | Juzga cómo se ve, busca la causa en los informes de todas y propone |
-| `voz-comercial` | Sonnet, alto | Juzga textos, el camino a la venta y cómo vende Sofi |
-| `voz-auditor` | Sonnet, alto | Recalcula y cruza datos; sube a Opus si toca dinero o stock |
-| `voz-novato` | Sonnet, medio | Debe tropezar con la pantalla, no con la herramienta |
+| `voz-pasada` | Sonnet, medio | La pasada antes de entregar: una sola, corta, con la lista de todas |
+| `voz-desarrollo`, `voz-clinica`, `voz-ux`, `voz-comercial`, `voz-auditor`, `voz-novato` | Sonnet, medio | Para la mesa y las rondas que pide el usuario |
 | `voz-verificador` | Haiku, bajo | Corre un guion ya escrito y copia lo que pasa; sube a Sonnet si no hay guion |
 
-El moderador lo sube o lo baja un escalón en la llamada (`model` y `effort`) por el tamaño de lo que la voz tiene delante. El piso es que maneje bien el navegador: un modelo que tropieza con la herramienta da falsas alarmas. Si una voz vuelve genérica (opina sin casos, no cita, se queda en la primera pantalla), se lanza de nuevo un escalón arriba. Si un subagente no aparece en la sesión, se lanza `general-purpose` con el modelo de la tabla y la ficha le dice que lea su archivo de `.claude/agents/`.
+Opus solo si el moderador lo justifica en una línea (por ejemplo, un juicio clínico difícil). Nunca xhigh ni max.
+
+El moderador puede bajarlo un escalón por el tamaño de lo que la voz tiene delante. El piso es que maneje bien el navegador: un modelo que tropieza con la herramienta da falsas alarmas. Si una voz vuelve genérica (opina sin casos, no cita, se queda en la primera pantalla), se lanza de nuevo un escalón arriba. Si un subagente no aparece en la sesión, se lanza `general-purpose` con el modelo de la tabla y la ficha le dice que lea su archivo de `.claude/agents/`.
 
 ## Reglas de las voces
 
@@ -168,7 +169,7 @@ Al usuario se le muestra en menos de 10 líneas; los criterios completos quedan 
 
 ## La mesa aprende
 
-Cada ronda y cada QA antes de entregar dejan una fila en `~/odentia-qa/recorrido.md`: la fecha, el área o el PR, el commit, el sistema, el enlace del lienzo o la carpeta, el resultado (errores y mejoras confirmados, procesos clínicos por estado, descartadas) y los minutos de la ronda entera. Y **por voz: modelo, esfuerzo, tokens, minutos, y los altos y medios propios, los que ninguna otra voz vio.** Después de una mesa, también lo que anticipó, lo que se escapó y qué voz debió verlo; los errores del código nuevo no cuentan en contra de la mesa.
+Cada ronda y cada pasada antes de entregar dejan una fila en `~/odentia-qa/recorrido.md`: la fecha, el área o el PR, el commit, el sistema, el enlace del lienzo o la carpeta, el resultado (errores y mejoras confirmados, procesos clínicos por estado, descartadas) y los minutos de la ronda entera. Y **por voz: modelo, esfuerzo, tokens, minutos, y los altos y medios propios, los que ninguna otra voz vio.** Después de una mesa, también lo que anticipó, lo que se escapó y qué voz debió verlo; los errores del código nuevo no cuentan en contra de la mesa.
 
 - **Una voz que en tres rondas seguidas de un sistema no trae ningún alto ni medio propio** se propone, en el informe, para salir de las voces de ese sistema o bajar de modelo. Cambiarlo es un PR.
 - **Lo que se escapó** entra al catálogo de la voz que debía verlo, como comprobación en «Ya falló», con el caso que lo mostró. Si vuelve a escaparse, se cambia su método en `voces.md`.

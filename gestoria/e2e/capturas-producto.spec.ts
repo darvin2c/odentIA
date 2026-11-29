@@ -28,9 +28,9 @@ async function zapatilla() {
   await fetch(`${ACCOUNT}/__como/rosa`, { method: "POST" })
   const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as { token: string }
   const headers = { origin: WEB, authorization: `Bearer ${token}` }
-  await fetch(`${API}/api/yo`, { headers })
+  await fetch(`${API}/api/me`, { headers })
   const catalog = (await (
-    await fetch(`${API}/api/tiendas/${DEMO}/catalogo`, { headers })
+    await fetch(`${API}/api/stores/${DEMO}/catalog`, { headers })
   ).json()) as { products: { id: string; name: string }[] }
   return catalog.products.find((p) => p.name === "Zapatilla urbana")!.id
 }
@@ -44,7 +44,7 @@ for (const [width, height] of [
     const id = await zapatilla()
     await page.emulateMedia({ reducedMotion: "reduce" })
     await page.setViewportSize({ width, height })
-    await page.goto(`/tiendas/${DEMO}/catalogo/${id}`)
+    await page.goto(`/s/${DEMO}/catalog/${id}`)
     await expect(page.getByRole("button", { name: "Probar como clienta" })).toBeVisible()
     if (width > 600) {
       await page.getByRole("button", { name: "Probar como clienta" }).click()
@@ -63,11 +63,11 @@ for (const scheme of ["light", "dark"] as const) {
     const id = await zapatilla()
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" })
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto(`/tiendas/${DEMO}`)
+    await page.goto(`/s/${DEMO}`)
     await expect(page.getByRole("heading", { name: "Te toca" })).toBeVisible()
     await shot(page, `t1-te-toca-1440-${tag}`)
 
-    await page.goto(`/tiendas/${DEMO}/catalogo/${id}`)
+    await page.goto(`/s/${DEMO}/catalog/${id}`)
     await page.getByRole("button", { name: "Lo que sabe Sofi de este producto" }).click()
     await shot(page, `e4-sofi-le-falta-1440-${tag}`)
     await page.keyboard.press("Escape")
@@ -131,10 +131,10 @@ for (const scheme of ["light", "dark"] as const) {
     const id = await zapatilla()
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" })
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto(`/tiendas/${DEMO}`)
+    await page.goto(`/s/${DEMO}`)
     await expect(page.getByRole("heading", { name: "Te toca" })).toBeVisible()
     await shot(page, `t2-te-toca-390-${tag}`)
-    await page.goto(`/tiendas/${DEMO}/catalogo/${id}`)
+    await page.goto(`/s/${DEMO}/catalog/${id}`)
     await page.getByRole("button", { name: "Probar como clienta" }).click()
     const panel = page.getByRole("dialog", { name: "Probar como clienta" })
     await panel.getByRole("button", { name: "Empezar de nuevo" }).click()

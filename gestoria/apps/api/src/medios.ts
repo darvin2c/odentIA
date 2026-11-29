@@ -15,8 +15,16 @@ import {
 } from "@gestoria/db"
 import { and, asc, eq, isNull, notInArray, or, sql } from "drizzle-orm"
 import { z } from "zod"
-import type { Storage } from "./archivos.js"
+import type { Buckets, Storage } from "./archivos.js"
 import { imageType, logProductEvent, productRow, uuidOr404 } from "./catalogo.js"
+import {
+  bucketOf,
+  cutoutFolder,
+  photoFile,
+  productPhotoFolder,
+  productVideoFolder,
+  videoFile,
+} from "./claves.js"
 import type { Person } from "./cuenta.js"
 import {
   COPY_TYPE,
@@ -63,23 +71,15 @@ const need = (storage: Storage | null | undefined): Storage => {
   return storage
 }
 
-export const photoFolder = (storeId: string, productId: string, photoId: string) =>
-  `tiendas/${storeId}/productos/${productId}/fotos/${photoId}`
-export const videoFolder = (storeId: string, productId: string, videoId: string) =>
-  `tiendas/${storeId}/productos/${productId}/videos/${videoId}`
-
 /** Qué copia se muestra de una foto: la de fondo quitado si la tienda la eligió. */
-const copyKey = (
+export const copyKey = (
   folder: string,
   copy: PhotoCopy | "original",
   photo: { cutout: string | null; cutoutId: string | null },
 ) =>
   photo.cutout === "usada" && photo.cutoutId
-    ? `${cutoutFolder(folder, photo.cutoutId)}/${copy}`
-    : `${folder}/${copy}`
-
-/** Cada propuesta sin fondo, en su carpeta: una nueva nunca pisa la que se está mostrando. */
-const cutoutFolder = (folder: string, cutoutId: string) => `${folder}/sin-fondo/${cutoutId}`
+    ? photoFile(cutoutFolder(folder, photo.cutoutId), copy)
+    : photoFile(folder, copy)
 
 const typeError = () =>
   new StoreError(400, "PHOTO_TYPE", "No pudimos abrir la foto. Sube una JPG, PNG o WebP.")
@@ -124,9 +124,9 @@ export async function storePhoto(
     throw typeError()
   }
   try {
-    await storage.put(`${folder}/original`, bytes, contentType)
+    await storage.put(photoFile(folder, "original"), bytes, contentType)
     for (const copy of PHOTO_COPIES)
-      await storage.put(`${folder}/${copy}`, copies[copy], COPY_TYPE[copy])
+      await storage.put(photoFile(folder, copy), copies[copy], COPY_TYPE[copy])
   } catch (error) {
     // Lo que alcanzó a guardarse no queda sin dueño.
     await undoStored(storage, folder)
@@ -136,9 +136,9 @@ export async function storePhoto(
 }
 
 /** Si algo falla después de guardar en el almacenamiento, se borra lo guardado (sin tapar el error). */
-async function undoStored(storage: Storage, folder: string) {
+export async function undoStored(storage: Storage, folder: string) {
   try {
-    await storage.removeFolder(folder)
+    await storage.remove(folder)
   } catch (error) {
     console.error("gestoria-api: no se pudo borrar lo que se subió a medias", folder, error)
   }
@@ -176,7 +176,7 @@ export async function addPhoto(
     if (existing.length >= MAX_PRODUCT_PHOTOS)
       throw new StoreError(409, "TOO_MANY_PHOTOS", `Hasta ${MAX_PRODUCT_PHOTOS} fotos por producto`)
     const id = crypto.randomUUID()
-    const folder = photoFolder(storeId, productId, id)
+    const folder = productPhotoFolder(storeId, productId, id)
     const stored = await storePhoto(files, folder, bytes)
     try {
       const [row] = await tx
@@ -341,10 +341,10 @@ export async function photoContent(
   })
   if (row.content) return { contentType: row.contentType, content: new Uint8Array(row.content) }
   const content = row.objectKey
-    ? await need(storage).get(copyKey(row.objectKey, "vitrina", row))
+    ? await need(storage).get(copyKey(row.objectKey, "storefront", row))
     : null
   if (!content) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-  return { contentType: COPY_TYPE.vitrina, content }
+  return { contentType: COPY_TYPE.storefront, content }
 }
 
 export const videoInput = z.object({
@@ -413,10 +413,10 @@ export async function addVideo(
           : "El producto ya tiene su video. Quítalo antes de subir otro.",
       )
     const id = crypto.randomUUID()
-    const folder = videoFolder(storeId, productId, id)
+    const folder = productVideoFolder(storeId, productId, id)
     try {
-      await files.put(`${folder}/video`, input.video, "video/mp4")
-      await files.put(`${folder}/poster`, poster, "image/jpeg")
+      await files.put(videoFile(folder, "original"), input.video, "video/mp4")
+      await files.put(videoFile(folder, "poster"), poster, "image/jpeg")
       const [row] = await tx
         .insert(productVideo)
         .values({
@@ -576,13 +576,13 @@ export async function productMedia(
       const urls =
         key && storage
           ? {
-              miniatura: (await sign(copyKey(key, "miniatura", p)))!,
-              vitrina: (await sign(copyKey(key, "vitrina", p)))!,
-              original: (await sign(`${key}/original`))!,
+              miniatura: (await sign(copyKey(key, "thumbnail", p)))!,
+              vitrina: (await sign(copyKey(key, "storefront", p)))!,
+              original: (await sign(photoFile(key, "original")))!,
               sinFondo: p.cutoutId
                 ? {
-                    miniatura: (await sign(`${cutoutFolder(key, p.cutoutId!)}/miniatura`))!,
-                    vitrina: (await sign(`${cutoutFolder(key, p.cutoutId!)}/vitrina`))!,
+                    miniatura: (await sign(photoFile(cutoutFolder(key, p.cutoutId), "thumbnail")))!,
+                    vitrina: (await sign(photoFile(cutoutFolder(key, p.cutoutId), "storefront")))!,
                   }
                 : null,
             }
@@ -609,8 +609,8 @@ export async function productMedia(
           width: v.width,
           height: v.height,
           urls: {
-            video: await storage.signedUrl(`${v.objectKey}/video`, APP_LINK_SECONDS),
-            poster: await storage.signedUrl(`${v.objectKey}/poster`, APP_LINK_SECONDS),
+            video: await storage.signedUrl(videoFile(v.objectKey, "original"), APP_LINK_SECONDS),
+            poster: await storage.signedUrl(videoFile(v.objectKey, "poster"), APP_LINK_SECONDS),
           },
         })),
       )
@@ -710,7 +710,7 @@ export async function sofiMediaIn(
           id: video.id,
           mimeType: "video/mp4",
           url: storage
-            ? await storage.signedUrl(`${video.objectKey}/video`, PUBLIC_LINK_SECONDS)
+            ? await storage.signedUrl(videoFile(video.objectKey, "original"), PUBLIC_LINK_SECONDS)
             : null,
           color: colorOf(video.colorId),
           label: video.label || null,
@@ -786,8 +786,8 @@ export async function shownMediaIn(
           color: colorName(p.colorId),
           width: p.width,
           height: p.height,
-          miniatura: await sign(copyKey(p.objectKey!, "miniatura", p)),
-          vitrina: await sign(copyKey(p.objectKey!, "vitrina", p)),
+          miniatura: await sign(copyKey(p.objectKey!, "thumbnail", p)),
+          vitrina: await sign(copyKey(p.objectKey!, "storefront", p)),
         })),
     ),
     videos: await Promise.all(
@@ -796,8 +796,8 @@ export async function shownMediaIn(
         color: colorName(v.colorId),
         label: v.label,
         durationMs: v.durationMs,
-        video: await sign(`${v.objectKey}/video`),
-        poster: await sign(`${v.objectKey}/poster`),
+        video: await sign(videoFile(v.objectKey, "original")),
+        poster: await sign(videoFile(v.objectKey, "poster")),
       })),
     ),
     expiresAt: new Date(Date.now() + seconds * 1000).toISOString(),
@@ -849,7 +849,7 @@ export async function moveStoredPhotos(ownerDb: Db, storage: Storage, batch = 20
   let failed = 0
   for (const row of rows) {
     if (!row.content) continue
-    const folder = photoFolder(row.storeId, row.productId, row.id)
+    const folder = productPhotoFolder(row.storeId, row.productId, row.id)
     try {
       const stored = await storePhoto(storage, folder, new Uint8Array(row.content))
       const done = await ownerDb
@@ -875,8 +875,12 @@ export async function moveStoredPhotos(ownerDb: Db, storage: Storage, batch = 20
   return { moved, failed, more: rows.length === batch }
 }
 
-/** Borra del almacenamiento lo que la base anotó (`media_trash`), de a tantas carpetas. */
-export async function emptyMediaTrash(ownerDb: Db, storage: Storage, batch = 50) {
+/**
+ * Borra del almacenamiento lo que la base anotó (`media_trash`), de a tantas claves: cada una de
+ * su bucket (`claves.ts`), la del producto del de la tienda y la de una clienta del de las
+ * clientas.
+ */
+export async function emptyMediaTrash(ownerDb: Db, buckets: Buckets, batch = 50) {
   const rows = await ownerDb
     .select({ objectKey: mediaTrash.objectKey })
     .from(mediaTrash)
@@ -884,14 +888,18 @@ export async function emptyMediaTrash(ownerDb: Db, storage: Storage, batch = 50)
     .limit(batch)
   let removed = 0
   for (const row of rows) {
-    // Por si otra fila volvió a usar la carpeta (no pasa: cada una es de un id nuevo).
+    // Por si otra fila volvió a usar la clave (no pasa: cada una es de un id nuevo).
     const [inUse] = await ownerDb.execute<{ used: boolean }>(
       sql`select exists (select 1 from product_photo where object_key = ${row.objectKey})
         or exists (select 1 from product_video where object_key = ${row.objectKey})
-        or exists (select 1 from bulk_load_photo where object_key = ${row.objectKey}) as used`,
+        or exists (select 1 from bulk_load_photo where object_key = ${row.objectKey})
+        or exists (select 1 from store_image where object_key = ${row.objectKey})
+        or exists (select 1 from store_payment_qr where object_key = ${row.objectKey})
+        or exists (select 1 from order_payment where photo_key = ${row.objectKey})
+        or exists (select 1 from conversation_photo where object_key = ${row.objectKey}) as used`,
     )
     try {
-      if (!inUse?.used) await storage.removeFolder(row.objectKey)
+      if (!inUse?.used) await buckets[bucketOf(row.objectKey)].remove(row.objectKey)
       await ownerDb.delete(mediaTrash).where(eq(mediaTrash.objectKey, row.objectKey))
       removed++
     } catch (error) {

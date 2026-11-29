@@ -15,8 +15,8 @@ import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./entorno"
 const SHOTS = resolve("capturas")
 const DESKTOP = { width: 1366, height: 860 }
 const PHONE = { width: 390, height: 844 }
-const BASE = `/tiendas/${STORE_ID}`
-const API = `http://127.0.0.1:${API_PORT}/api/tiendas/${STORE_ID}`
+const BASE = `/s/${STORE_ID}`
+const API = `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}`
 
 async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
@@ -70,19 +70,19 @@ test.describe.configure({ mode: "serial" })
 test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", async ({ page }) => {
   await as("rosa")
   const yape = (
-    await call("POST", "/medios-de-pago", {
+    await call("POST", "/payment-methods", {
       name: "Yape",
       typeCode: "68",
       collection: "comprobante",
     })
   ).method.id as string
-  await call("POST", "/medios-de-pago", {
+  await call("POST", "/payment-methods", {
     name: "Efectivo al recibir",
     typeCode: "10",
     collection: "al_recibir",
   })
   const reparto = (
-    await call("POST", "/formas-de-entrega", {
+    await call("POST", "/delivery-methods", {
       name: "Reparto en Lima",
       type: "DeliveryModeOwnFleet",
       cost: "fijo",
@@ -91,7 +91,7 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
     })
   ).method.id as string
   const product = (
-    await call("POST", "/productos", {
+    await call("POST", "/products", {
       // Otro nombre que el de Clientes: los recorridos comparten la tienda.
       name: "Zapatilla de lona",
       listPriceCents: 12900,
@@ -99,13 +99,13 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
       options: [{ name: "Talla", values: ["39"] }],
     })
   ).product.id as string
-  const variant = (await call("GET", `/productos/${product}`)).product.variants[0].id as string
-  await call("POST", `/variantes/${variant}/movimientos`, { kind: "entrada", quantity: 3 })
+  const variant = (await call("GET", `/products/${product}`)).product.variants[0].id as string
+  await call("POST", `/variants/${variant}/movements`, { kind: "entrada", quantity: 3 })
   // Lo que ya faltaba cobrar en la tienda (otros recorridos dejan pedidos por pagar).
-  const dueBefore = (await call("GET", "/reportes")).pending.due.cents as number
+  const dueBefore = (await call("GET", "/reports")).pending.due.cents as number
   // Zapatilla a S/ 107 (negociada) + envío S/ 10 = S/ 117.
   const order = (
-    await call("POST", "/pedidos", {
+    await call("POST", "/orders", {
       customerName: "Diana Flores",
       customerPhone: "+51 945 112 233",
       channel: "whatsapp",
@@ -117,7 +117,7 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
   ).order as Json
 
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?order=${order.id}`)
   const sheet = surface(page, `Pedido ${order.number} · Diana Flores`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "Anotar captura del pago" }).click()
@@ -157,14 +157,14 @@ test("Diana paga en partes: S/ 80 por Yape y S/ 37 en efectivo al recibir", asyn
 
   // Reportes cuenta lo que falta, del mismo saldo.
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/reportes`)
+  await page.goto(`${BASE}/reports`)
   const due = page.locator("div").filter({ has: page.getByText("Falta cobrar", { exact: true }) })
   await expect(due.getByText(soles(dueBefore + 3700), { exact: true }).first()).toBeVisible()
   await shot(page, "pago-en-partes-reportes-escritorio")
 
   // Al entregar se cobra lo que falta, ya escrito, con su medio.
   await page.setViewportSize(PHONE)
-  await page.goto(`${BASE}/pedidos?pedido=${order.id}`)
+  await page.goto(`${BASE}/orders?order=${order.id}`)
   await expect(sheet).toBeVisible()
   await sheet.getByRole("button", { name: "Entregado y cobrado" }).click()
   // Abierto desde el pedido, que ya está en la columna: va en cajón.
