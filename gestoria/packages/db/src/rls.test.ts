@@ -29,7 +29,7 @@ const rosa = { userId: "u-rosa", email: "rosa@calzados.test" }
 const mario = { userId: "u-mario", email: "mario@otra.test" }
 const lucia = { userId: "u-lucia", email: "lucia@calzados.test" }
 const calzados = randomUUID()
-const otra = randomUUID()
+const other = randomUUID()
 
 beforeAll(async () => {
   db = await startTestDb()
@@ -55,7 +55,7 @@ async function createStore(app: Db, who: typeof rosa, id: string, name: string) 
 describe("las reglas de cada tienda", () => {
   it("quien crea una tienda la ve, y nadie más; nadie la crea a nombre de otro", async () => {
     await createStore(db.appDb, rosa, calzados, "Calzados Rosa")
-    await createStore(db.appDb, mario, otra, "Otra tienda")
+    await createStore(db.appDb, mario, other, "Otra tienda")
     const mine = await withPerson(db.appDb, rosa, (tx) =>
       tx.select({ name: store.name }).from(store),
     )
@@ -90,12 +90,12 @@ describe("las reglas de cada tienda", () => {
     expect(team).toEqual([{ userId: rosa.userId }])
     await expect(
       withPerson(db.appDb, { ...rosa, storeId: calzados }, (tx) =>
-        tx.insert(storeMember).values({ storeId: otra, userId: rosa.userId, role: "owner" }),
+        tx.insert(storeMember).values({ storeId: other, userId: rosa.userId, role: "owner" }),
       ),
     ).rejects.toThrow()
     // Tampoco escribiendo la tienda ajena en su contexto: no es de su equipo y la base no lo
     // impide por sí sola; por eso la tienda la decide el servidor, nunca el navegador.
-    const peeked = await withPerson(db.appDb, { ...rosa, storeId: otra }, (tx) =>
+    const peeked = await withPerson(db.appDb, { ...rosa, storeId: other }, (tx) =>
       tx.select({ userId: storeMember.userId }).from(storeMember),
     )
     expect(peeked.map((row) => row.userId).sort()).toEqual([mario.userId, rosa.userId].sort())
@@ -179,10 +179,10 @@ describe("las reglas de cada tienda", () => {
       type: "soporte.pedido" as const,
       payload: { type: "soporte.pedido" },
     })
-    await db.ownerDb.insert(contractOutbox).values([event(calzados), event(otra)])
+    await db.ownerDb.insert(contractOutbox).values([event(calzados), event(other)])
     await db.ownerDb.insert(contractState).values([
       { storeId: calzados, state: { found: true } },
-      { storeId: otra, state: { found: true } },
+      { storeId: other, state: { found: true } },
     ])
     const inCalzados = { ...rosa, storeId: calzados }
     const seen = await withPerson(db.appDb, inCalzados, async (tx) => ({
@@ -192,7 +192,7 @@ describe("las reglas de cada tienda", () => {
     expect(seen).toEqual({ outbox: [{ storeId: calzados }], state: [{ storeId: calzados }] })
     // No agrega a otra tienda, no da un aviso por enviado y no cambia lo que dijo la administración.
     await expect(
-      withPerson(db.appDb, inCalzados, (tx) => tx.insert(contractOutbox).values(event(otra))),
+      withPerson(db.appDb, inCalzados, (tx) => tx.insert(contractOutbox).values(event(other))),
     ).rejects.toThrow()
     await expect(
       withPerson(db.appDb, inCalzados, (tx) =>
@@ -238,7 +238,7 @@ describe("las reglas de cada tienda", () => {
     ).rejects.toThrow()
     await expect(
       inCalzados((tx) =>
-        tx.insert(storeImage).values({ ...logo, objectKey: `stores/${otra}/brand/logo/l1` }),
+        tx.insert(storeImage).values({ ...logo, objectKey: `stores/${other}/brand/logo/l1` }),
       ),
     ).rejects.toThrow()
     await inCalzados((tx) =>
@@ -265,7 +265,7 @@ describe("las reglas de cada tienda", () => {
     await expect(inCalzados((tx) => tx.update(store).set({ brandColor: "rosa" }))).rejects.toThrow()
     // Otra tienda no ve ni usa lo de Calzados: su nombre del link ya está tomado.
     const fromOther = await withPerson(db.appDb, mario, async (tx) => {
-      await enterStore(tx, otra)
+      await enterStore(tx, other)
       return {
         images: await tx.select({ kind: storeImage.kind }).from(storeImage),
         links: await tx.select({ name: storeLink.name }).from(storeLink),
@@ -281,15 +281,15 @@ describe("las reglas de cada tienda", () => {
         )) as unknown as Array<{ taken: string[] }>
         return row?.taken
       })
-    expect(await taken(mario, otra)).toEqual(["calzadosrosa"])
+    expect(await taken(mario, other)).toEqual(["calzadosrosa"])
     // Los suyos no cuentan como tomados por otra.
     expect(await taken(rosa, calzados)).toEqual([])
     await expect(
       withPerson(db.appDb, mario, async (tx) => {
-        await enterStore(tx, otra)
+        await enterStore(tx, other)
         await tx
           .insert(storeLink)
-          .values({ name: "calzadosrosa", storeId: otra, createdBy: mario.userId })
+          .values({ name: "calzadosrosa", storeId: other, createdBy: mario.userId })
       }),
     ).rejects.toThrow()
     // Dos vigentes en la misma tienda, no.
@@ -346,13 +346,13 @@ describe("las reglas de cada tienda", () => {
     await expect(inCalzados((tx) => tx.delete(storeSetup))).rejects.toThrow()
     // Otra tienda no la ve ni la anota por Calzados.
     const fromOther = await withPerson(db.appDb, mario, async (tx) => {
-      await enterStore(tx, otra)
+      await enterStore(tx, other)
       return tx.select({ storeId: storeSetup.storeId }).from(storeSetup)
     })
     expect(fromOther).toEqual([])
     await expect(
       withPerson(db.appDb, mario, async (tx) => {
-        await enterStore(tx, otra)
+        await enterStore(tx, other)
         await tx.insert(storeSetup).values({ storeId: calzados, updatedBy: mario.userId })
       }),
     ).rejects.toThrow()
@@ -440,7 +440,7 @@ describe("las reglas de cada tienda", () => {
           .where(sql`true`),
       ),
     ).rejects.toThrow()
-    const fromOther = await withPerson(db.appDb, { ...mario, storeId: otra }, (tx) =>
+    const fromOther = await withPerson(db.appDb, { ...mario, storeId: other }, (tx) =>
       tx.select().from(pushChoice),
     )
     expect(fromOther).toEqual([])

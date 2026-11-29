@@ -6,12 +6,12 @@ import { MIGRATIONS_FOLDER } from "./migrate.js"
 
 /**
  * Una base de gestorIA para las pruebas, preparada como en producción: PostgreSQL de la misma
- * versión, `gestoria/infra/crear-base.sh` corrido con el superusuario (así se prueba también el
+ * versión, `gestoria/infra/create-database.sh` corrido con el superusuario (así se prueba también el
  * script) y las migraciones con su dueño, que no es superusuario. Solo para pruebas: nunca se
  * importa desde lo que corre en producción.
  */
 const IMAGE = process.env.GESTORIA_TEST_PG_IMAGE ?? "postgres:18.6-bookworm"
-const SCRIPT = fileURLToPath(new URL("../../../infra/crear-base.sh", import.meta.url))
+const SCRIPT = fileURLToPath(new URL("../../../infra/create-database.sh", import.meta.url))
 const OWNER_PASSWORD = "gestoria"
 export const TEST_APP_PASSWORD = "gestoria_app"
 
@@ -32,10 +32,10 @@ export async function startTestDb(): Promise<TestDb> {
       POSTGRES_USER: "postgres",
       POSTGRES_PASSWORD: "postgres",
     })
-    .withCopyFilesToContainer([{ source: SCRIPT, target: "/tmp/crear-base.sh" }])
+    .withCopyFilesToContainer([{ source: SCRIPT, target: "/tmp/create-database.sh" }])
     .withWaitStrategy(Wait.forLogMessage("database system is ready to accept connections", 2))
     .start()
-  const prepared = await container.exec(["bash", "/tmp/crear-base.sh"], {
+  const prepared = await container.exec(["bash", "/tmp/create-database.sh"], {
     env: {
       POSTGRES_URL: "postgres://postgres:postgres@localhost/postgres",
       GESTORIA_OWNER_PASSWORD: OWNER_PASSWORD,
@@ -43,7 +43,7 @@ export async function startTestDb(): Promise<TestDb> {
       CLINICS_DB: "dentalagent",
     },
   })
-  if (prepared.exitCode !== 0) throw new Error(`crear-base.sh falló: ${prepared.output}`)
+  if (prepared.exitCode !== 0) throw new Error(`create-database.sh falló: ${prepared.output}`)
   const at = `${container.getHost()}:${container.getMappedPort(5432)}/gestoria`
   const ownerUrl = `postgres://gestoria:${OWNER_PASSWORD}@${at}`
   const ownerDb = createOwnerDb(ownerUrl, { max: 3 })

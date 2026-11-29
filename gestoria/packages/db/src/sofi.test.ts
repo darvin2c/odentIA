@@ -33,7 +33,7 @@ import { startTestDb, type TestDb } from "./testing.js"
 let db: TestDb
 const rosa = { userId: "u-rosa", email: "rosa@calzados.test" }
 const calzados = randomUUID()
-const otra = randomUUID()
+const other = randomUUID()
 let orderId = ""
 let variantId = ""
 let conversationId = ""
@@ -70,7 +70,7 @@ beforeAll(async () => {
   await db.ownerDb
     .insert(accountCopy)
     .values({ userId: rosa.userId, name: "Rosa", email: rosa.email })
-  for (const id of [calzados, otra])
+  for (const id of [calzados, other])
     await withPerson(db.appDb, rosa, async (tx) => {
       await enterStore(tx, id)
       await tx.insert(store).values({ id, name: id, currency: "PEN", createdBy: rosa.userId })
@@ -308,9 +308,9 @@ describe("Sofi en la base", () => {
   })
 
   it("en otra tienda no ve nada", async () => {
-    expect(await asSofi((tx) => tx.select().from(saleOrder), otra)).toEqual([])
-    expect(await asSofi((tx) => tx.select().from(conversationMessage), otra)).toEqual([])
-    expect(await asSofi((tx) => tx.select().from(product), otra)).toEqual([])
+    expect(await asSofi((tx) => tx.select().from(saleOrder), other)).toEqual([])
+    expect(await asSofi((tx) => tx.select().from(conversationMessage), other)).toEqual([])
+    expect(await asSofi((tx) => tx.select().from(product), other)).toEqual([])
   })
 })
 
@@ -468,7 +468,7 @@ describe("Lo que sabe y lo que aprendió (ADR 0234)", () => {
     )
     expect(again).toEqual([])
     // Y en otra tienda no se ve.
-    const seen = await asSofi((tx) => tx.select().from(agentGap), otra)
+    const seen = await asSofi((tx) => tx.select().from(agentGap), other)
     expect(seen).toEqual([])
   })
 })

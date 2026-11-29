@@ -31,18 +31,18 @@ import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { and, eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { withAgent } from "../agente.js"
+import { withAgent } from "../agent.js"
 import { createApp } from "../app.js"
-import { memoryBuckets } from "../archivos.js"
-import { defaultLinkAdapters } from "../link-de-pago.js"
-import { stockReference } from "../pedidos.js"
+import { memoryBuckets } from "../files.js"
+import { stockReference } from "../orders.js"
+import { defaultLinkAdapters } from "../payment-link.js"
 import { runArgos } from "./argos.js"
-import { tellAnswer } from "./conversaciones.js"
+import { tellAnswer } from "./conversations.js"
 import type { JevClient } from "./jev.js"
-import type { ChatModel, ChatRequest, ModelReply } from "./modelo.js"
-import { toolCall } from "./modelo.js"
-import { DEFAULT_CHOICES } from "./opciones.js"
-import { amountsIn, claimsPaid } from "./revisar.js"
+import type { ChatModel, ChatRequest, ModelReply } from "./model.js"
+import { toolCall } from "./model.js"
+import { DEFAULT_CHOICES } from "./options.js"
+import { amountsIn, claimsPaid } from "./review.js"
 import { answer, SOFI_FALLBACK, SOFI_HANDOFF } from "./sofi.js"
 
 /** Los dos buckets en memoria (ADR 0246): el de la tienda y el de las clientas. */
@@ -749,8 +749,8 @@ describe("Sofi vende con las reglas de la tienda", () => {
   it("la primera oferta cede como mucho la mitad de lo que hay sobre el mínimo", async () => {
     const id = await newTest()
     await heardPrice(id)
-    const line = (precio: number) => ({
-      lineas: [{ variante_id: ids.t38, cantidad: 1, precio_unitario: precio }],
+    const line = (price: number) => ({
+      lineas: [{ variante_id: ids.t38, cantidad: 1, precio_unitario: price }],
       entrega_id: ids.reparto,
     })
     // S/ 129 con mínimo S/ 100: hay S/ 29 para ceder; la primera vez, hasta S/ 14.50.
@@ -958,7 +958,7 @@ describe("el envío que dice Sofi", () => {
   }
 
   it("a provincia: nombra las agencias, dice que el flete se paga al recoger y pide el DNI, no la dirección", async () => {
-    const agencia = await deliver({
+    const agency = await deliver({
       name: "Envío a provincia",
       type: "ParcelService",
       cost: "fijo",
@@ -968,7 +968,7 @@ describe("el envío que dice Sofi", () => {
       eta: "De 2 a 4 días",
     })
     const id = await newTest()
-    const args = { lineas: [{ variante_id: ids.t38, cantidad: 1 }], entrega_id: agencia }
+    const args = { lineas: [{ variante_id: ids.t38, cantidad: 1 }], entrega_id: agency }
     const asked = await write(
       id,
       "Hola, soy de Huancayo, ¿me la mandan? ¿cuánto sería todo?",
@@ -979,7 +979,7 @@ describe("el envío que dice Sofi", () => {
         expect(result.ok).toBe(true)
         expect(result.por_agencia).toEqual([
           expect.objectContaining({
-            entrega_id: agencia,
+            entrega_id: agency,
             agencias: "Shalom, Olva Courier",
             llevarlo_a_la_agencia: "S/ 8",
             flete: expect.stringContaining("al recoger"),
@@ -1093,7 +1093,7 @@ describe("el envío que dice Sofi", () => {
   })
 
   it("en Lima, con lo que lleva: cuánto le falta para el envío gratis, y gratis sin decir antes un precio", async () => {
-    const zonas = await deliver({
+    const zones = await deliver({
       name: "Reparto por zona",
       type: "DeliveryModeOwnFleet",
       cost: "por_zona",
@@ -1111,7 +1111,7 @@ describe("el envío que dice Sofi", () => {
       (r) => {
         const [option] = lastTool(r).opciones as Json[]
         expect(option).toMatchObject({
-          entrega_id: zonas,
+          entrega_id: zones,
           precio_para_su_compra: "S/ 10",
           para_envio_gratis: expect.stringContaining("S/ 71"),
         })
@@ -1133,7 +1133,7 @@ describe("el envío que dice Sofi", () => {
         return { content: "A Lince te llega por S/ 10. Si sumas S/ 71 más, el envío es gratis." }
       },
     )
-    expect((await call("rosa", "DELETE", `${base}/delivery-methods/${zonas}`)).status).toBe(204)
+    expect((await call("rosa", "DELETE", `${base}/delivery-methods/${zones}`)).status).toBe(204)
   })
 })
 
@@ -1457,15 +1457,15 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       quantity: 2,
     })
     // Los colores con su hex y una foto de cada uno: la de la negra es la que manda Sofi.
-    const [blanca, negra] = await db.ownerDb
+    const [white, black] = await db.ownerDb
       .insert(productColor)
       .values([
         { storeId, productId: lona.id, value: "blanca", hex: "#ffffff" },
         { storeId, productId: lona.id, value: "negra", hex: "#1f1f1f" },
       ])
       .returning({ id: productColor.id })
-    lona.blanca = blanca!.id
-    lona.negra = negra!.id
+    lona.blanca = white!.id
+    lona.negra = black!.id
     const photo = (colorId: string, position: number) => ({
       storeId,
       productId: lona.id,
@@ -1475,12 +1475,12 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       colorId,
       createdBy: "u-rosa",
     })
-    const [fotoBlanca, fotoNegra] = await db.ownerDb
+    const [whitePhoto, blackPhoto] = await db.ownerDb
       .insert(productPhoto)
       .values([photo(lona.blanca, 0), photo(lona.negra, 1)])
       .returning({ id: productPhoto.id })
-    lona.fotoBlanca = fotoBlanca!.id
-    lona.fotoNegra = fotoNegra!.id
+    lona.fotoBlanca = whitePhoto!.id
+    lona.fotoNegra = blackPhoto!.id
     await db.ownerDb
       .update(productColor)
       .set({ photoId: lona.fotoNegra })

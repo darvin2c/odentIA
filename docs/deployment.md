@@ -201,7 +201,7 @@ mientras no se configure:
 gestorIA (`gestoria/`, ADR 0203) se despliega aparte de las clínicas y nada de lo suyo corre
 mientras no se encienda. Para encenderlo, en este orden:
 
-1. **La base.** En el contenedor `postgres` de producción, `gestoria/infra/crear-base.sh` (con
+1. **La base.** En el contenedor `postgres` de producción, `gestoria/infra/create-database.sh` (con
    `POSTGRES_URL` del superusuario, `GESTORIA_OWNER_PASSWORD`, `GESTORIA_APP_PASSWORD` y
    `CLINICS_DB=dentalagent`): crea la base `gestoria`, su dueño `gestoria` y `gestoria_app`, con
    tope de conexiones y de tiempo por consulta, y deja que ninguno de los dos entre a la base de
@@ -260,7 +260,7 @@ mientras no se encienda. Para encenderlo, en este orden:
    `GESTORIA_API_URL=https://servidor.gestoria24.com`: desde ahí el CI publica el Worker
    `gestoria-web`; su ruta `app.gestoria24.com/*` se pone en el panel de Cloudflare.
 
-6. **La web.** El CI publica `gestoria/apps/sitio` en el Worker `gestoria-sitio` (solo archivos,
+6. **La web.** El CI publica `gestoria/apps/web` en el Worker `gestoria-sitio` (solo archivos,
    sin rutas) cada vez que cambia. Una vez, en Cloudflare: borrar los registros A y CNAME `www`
    de `gestoria24.com` que apuntan a Namecheap; en el Worker `gestoria-sitio`, *Settings ›
    Domains & Routes › Add › Custom domain* `gestoria24.com`; una regla de redirección (*Rules ›

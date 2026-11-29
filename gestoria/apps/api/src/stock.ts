@@ -1,9 +1,9 @@
 import { accountCopy, type Db, productVariant, stockMovement } from "@gestoria/db"
 import { and, desc, eq, inArray, isNotNull, like, or, sql } from "drizzle-orm"
 import { z } from "zod"
-import type { Person } from "./cuenta.js"
-import { can } from "./permisos.js"
-import { constraintError, inStore, StoreError } from "./tiendas.js"
+import type { Person } from "./account.js"
+import { can } from "./permissions.js"
+import { constraintError, inStore, StoreError } from "./stores.js"
 
 /**
  * El stock de cada variante y su kardex (decisión 3 del lienzo B). El saldo no se escribe: cada
