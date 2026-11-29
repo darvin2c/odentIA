@@ -375,8 +375,8 @@ export const STORE_EVENT_ACTIONS = [
   "courier.added",
   "courier.changed",
   "courier.removed",
-  // gestorIA Reparto (tablero 23): la invitación de un solo uso, quien la aceptó y quien dejó la
-  // tienda desde su app.
+  // gestorIA Reparto: a quién agregó la tienda con su QR y quién dejó la tienda desde su app
+  // («courier.invited» queda por la historia de las invitaciones por link).
   "courier.invited",
   "courier.joined",
   "courier.left",
@@ -4135,8 +4135,8 @@ export const pushDevice = pgTable(
 
 /**
  * Lo que toca avisar y todavía no se avisa (ADR 0247, segunda parte), anotado por la base cuando
- * pasa: a un repartidor le asignan, le cambian o le quitan una entrega (`asignada`, `cambiada`,
- * `quitada`), o un repartidor de fuera acepta su invitación (`unio`, para el equipo). Lo escriben
+ * pasa: a un repartidor le asignan, le cambian o le quitan una entrega (`assigned`, `changed`,
+ * `removed`), o una tienda lo agrega con su QR (`added` para él, `joined` para el equipo). Lo escriben
  * los disparadores y lo lee y cierra el sistema (el dueño de la base): la aplicación no la toca.
  * El sistema la toma una vez (`claimed_at`, antes de enviar) y anota cómo salió (`outcome`): un
  * envío que falla o queda en duda no se repite.
@@ -4146,7 +4146,7 @@ export const pushNotice = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id").notNull(),
-    kind: text("kind").notNull().$type<"assigned" | "changed" | "removed" | "joined">(),
+    kind: text("kind").notNull().$type<"assigned" | "changed" | "removed" | "joined" | "added">(),
     /** El repartidor a quien toca (`store_courier.id`). */
     courierId: uuid("courier_id").notNull(),
     orderId: uuid("order_id"),
@@ -4162,7 +4162,7 @@ export const pushNotice = pgTable(
   (table) => [
     check(
       "push_notice_kind_check",
-      sql`${table.kind} in ('assigned', 'changed', 'removed', 'joined')`,
+      sql`${table.kind} in ('assigned', 'changed', 'removed', 'joined', 'added')`,
     ),
     check(
       "push_notice_outcome_check",
@@ -5034,10 +5034,61 @@ export const courierProfile = pgTable(
 )
 
 /**
- * La invitación de un repartidor de fuera a gestorIA Reparto (tablero 23; sobre ADR 0235): un link
- * de un solo uso, de esa tienda, que vence en 7 días. El código no se guarda: solo su huella
- * (SHA-256), y el link se ve una vez, al hacerlo. Quien lo abre con su cuenta queda enlazado a ese
- * repartidor (`store_courier.user_id`). No cambia: se hace otra, que anula la anterior.
+ * El código de «Mi QR»: el repartidor lo muestra en su app y la tienda lo escanea o lo escribe para
+ * agregarlo, en persona. Uno por cuenta (pedir otro reemplaza el anterior), vence en minutos y sirve
+ * una vez. El código no se guarda: solo su huella (SHA-256). La tienda lo usa en la misma
+ * transacción en que enlaza al repartidor (`store_courier.user_id`).
+ */
+export const courierPairing = pgTable(
+  "courier_pairing",
+  {
+    userId: text("user_id").primaryKey(),
+    codeHash: text("code_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    usedBy: text("used_by"),
+    usedStoreId: uuid("used_store_id"),
+    usedCourierId: uuid("used_courier_id"),
+  },
+  (table) => [
+    check(
+      "courier_pairing_check",
+      sql`${table.codeHash} ~ '^[0-9a-f]{64}$' and ${table.expiresAt} > ${table.createdAt} and ((${table.usedAt} is null) = (${table.usedBy} is null)) and ((${table.usedAt} is null) = (${table.usedStoreId} is null)) and ((${table.usedAt} is null) = (${table.usedCourierId} is null))`,
+    ),
+    uniqueIndex("courier_pairing_code_uidx").on(table.codeHash),
+    foreignKey({
+      name: "courier_pairing_user_fkey",
+      columns: [table.userId],
+      foreignColumns: [accountCopy.userId],
+    }).onDelete("cascade"),
+  ],
+)
+
+/** Cada vez que una tienda prueba un código, sirva o no: con esto se limitan los intentos. */
+export const courierPairingAttempt = pgTable(
+  "courier_pairing_attempt",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    /** Quién del equipo probó. */
+    userId: text("user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "courier_pairing_attempt_store_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    index("courier_pairing_attempt_user_idx").on(table.userId, table.createdAt),
+    index("courier_pairing_attempt_store_idx").on(table.storeId, table.createdAt),
+  ],
+)
+
+/**
+ * La invitación por link de antes: ya nadie la crea ni la acepta. La tabla se borra en la entrega
+ * siguiente (la API de antes todavía la lee mientras se despliega).
  */
 export const courierInvitation = pgTable(
   "courier_invitation",
