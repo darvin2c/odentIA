@@ -11,7 +11,13 @@ import { StoreError } from "./stores.js"
  */
 export const SOFI_ACTOR = "agente:sofi"
 export const ARGOS_ACTOR = "agente:argos"
-export type AgentActor = typeof SOFI_ACTOR | typeof ARGOS_ACTOR
+/**
+ * La clienta sin cuenta en la vitrina pública (su carrito): el servidor la fija como un agente más,
+ * así la base le niega lo mismo (confirmar un pago, mover el stock, la configuración) y las reglas
+ * de la tienda la frenan como a Sofi (`0127_storefront_cart.sql`).
+ */
+export const STOREFRONT_ACTOR = "agente:vitrina"
+export type AgentActor = typeof SOFI_ACTOR | typeof ARGOS_ACTOR | typeof STOREFRONT_ACTOR
 
 /**
  * gestorIA cuando hace algo sola en un pedido (lienzo de Pedidos, tablero 14; ADR 0241): pasarlo a
@@ -20,7 +26,7 @@ export type AgentActor = typeof SOFI_ACTOR | typeof ARGOS_ACTOR
  * historia se ve como «gestorIA».
  */
 export const GESTORIA_ACTOR = "sistema:gestoria"
-/** Si quien pide es un agente (Sofi o Argos): las reglas de la base lo reconocen igual. */
+/** Si quien pide es un agente (Sofi, Argos o la vitrina): la base los reconoce igual. */
 export const isAgent = (actorUserId: string) => actorUserId.startsWith("agente:")
 
 /** El nombre con que se ve en la historia de un pedido o de una conversación. */
@@ -28,6 +34,7 @@ export function agentName(actorUserId: string | null): string | null {
   if (actorUserId === SOFI_ACTOR) return "Sofi"
   if (actorUserId === ARGOS_ACTOR) return "Argos"
   if (actorUserId === GESTORIA_ACTOR) return "gestorIA"
+  if (actorUserId === STOREFRONT_ACTOR) return "Vitrina web"
   return null
 }
 

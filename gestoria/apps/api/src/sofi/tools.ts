@@ -21,7 +21,7 @@ import {
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { z } from "zod"
-import { SOFI_ACTOR, withAgent } from "../agent.js"
+import { SOFI_ACTOR, STOREFRONT_ACTOR, withAgent } from "../agent.js"
 import { type Balance, balanceIn, balancesIn } from "../balance.js"
 import { countConversation } from "../contract.js"
 import { searchHistoryIn } from "../conversation-history.js"
@@ -71,6 +71,7 @@ import { autoUnitCents, floorOf, type Quote } from "../pricing.js"
 import { addQuestionIn } from "../questions.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { availableOf, heldIn } from "../stock-holds.js"
+import { personalChatUrlIn } from "../storefront-chat.js"
 import { StoreError } from "../stores.js"
 import { momentWords } from "../time.js"
 import { noteGapIn } from "./knowledge.js"
@@ -843,7 +844,7 @@ function pickupFacts(method: Method) {
 }
 
 /** Las agencias que anotó la tienda, la que nombró la clienta: «olva» es «Olva Courier». */
-function agencyOf(method: DeliveryRow, words: string): string | null {
+export function agencyOf(method: DeliveryRow, words: string): string | null {
   const wanted = plain(words).trim()
   if (!wanted) return null
   if (method.agencies.length === 0) return words.trim().replace(/\s+/g, " ")
@@ -855,12 +856,16 @@ function agencyOf(method: DeliveryRow, words: string): string | null {
 }
 
 /** El DNI (8 números) o el carné de extranjería de quien recoge, como se anota. */
-function documentOf(words: string): string | null {
+export function documentOf(words: string): string | null {
   const value = words.replace(/[\s.-]/g, "").toUpperCase()
   if (/^[0-9]{8}$/.test(value)) return `DNI ${value}`
   if (/^[A-Z0-9]{9,12}$/.test(value)) return `CE ${value}`
   return null
 }
+
+/** Lo que va en el pedido por agencia en lugar de la dirección (Sofi y la vitrina). */
+export const pickupLine = (agency: string, destination: string, name: string, document: string) =>
+  `Recoge en ${agency}, ${destination.trim()}: ${name.trim()}, ${document}`.slice(0, 300)
 
 /**
  * Por agencia, lo que va en el pedido en lugar de la dirección: la agencia, el destino y quién
@@ -890,10 +895,7 @@ function parcelAddress(method: DeliveryRow, args: z.infer<typeof orderSchema>): 
       "Ese DNI no se entiende: tiene 8 números (o es un carné de extranjería). Pídeselo de nuevo",
       "DNI",
     )
-  return `Recoge en ${agency}, ${args.destination!.trim()}: ${args.pickup_name!.trim()}, ${document}`.slice(
-    0,
-    300,
-  )
+  return pickupLine(agency, args.destination!, args.pickup_name!, document)
 }
 
 /** La clave de una cotización: lo que cambia el precio, en orden. El medio de pago no. */
@@ -1494,7 +1496,15 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
     // Si ya hay un pedido suyo sin pagar en esta conversación (cambió lo que lleva, o paga al
     // recibir), se anula y se anota el nuevo: lo acordado no se cambia (ADR 0207). Uno con un
     // link de pago ya enviado no: el cliente podría pagarlo después.
-    const mine = (await conversationOrders(tx, ctx)).filter((o) => o.createdBy === SOFI_ACTOR)
+    const chatOrders = await conversationOrders(tx, ctx)
+    // Lo que ella pidió en la web de este chat no se anula ni se duplica desde aquí.
+    const web = chatOrders.find((o) => o.createdBy === STOREFRONT_ACTOR && o.state === "to_pay")
+    if (web)
+      throw new ToolProblem(
+        `Ya tiene el pedido ${web.code} por pagar, que armó en la web: no anotes otro. Si quiere cambiarlo, que lo deje desde la web o pásala a una persona (hand_off_to_person)`,
+        "PEDIDO_WEB",
+      )
+    const mine = chatOrders.filter((o) => o.createdBy === SOFI_ACTOR)
     // El mismo pedido otra vez (la clienta preguntó por tarjeta o por el link y el modelo lo
     // volvió a armar): sigue el que ya está, con su número; no se anula ni se anota otro.
     const same = await sameOrderIn(tx, mine, input, priced.quote)
@@ -1623,10 +1633,27 @@ async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.pa
       ctx.trace.amounts.add(advance)
       ctx.trace.amounts.add(order.totalCents - advance)
     }
+    // Aparte del link del pedido, que se puede compartir: el suyo para ver esta conversación en la
+    // web. Si no se puede emitir, el cobro sigue igual.
+    const personal = ctx.test
+      ? null
+      : await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, (tx) =>
+          personalChatUrlIn(tx, ctx.storeId, ctx.conversationId, order.id),
+        ).catch((error: unknown) => {
+          console.error("gestoria-api: enlace personal de Sofi", error)
+          return null
+        })
     return {
       ok: true,
       order: order.code,
       link: url,
+      ...(personal
+        ? {
+            personal_link: personal,
+            personal_link_note:
+              "Mándaselo después del link del pedido, en un párrafo aparte: «Solo para ti, no lo reenvíes: aquí ves nuestra conversación (se abre una vez, dentro de 24 horas)». El que puede compartir para que le paguen es el otro",
+          }
+        : {}),
       total: formatMoney(order.totalCents, ctx.currency),
       ...(advance > 0
         ? {

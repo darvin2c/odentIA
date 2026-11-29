@@ -28,6 +28,7 @@ import { NEGOTIATED_PRICE_MS } from "../pricing.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { holdUntil } from "../stock-holds.js"
 import { creditForOrderIn } from "../store-credit.js"
+import { conversationCartLinesIn } from "../storefront-cart.js"
 import { contactLinks, type StoreContact } from "../store-rules.js"
 import { momentWords, storeClockIn } from "../time.js"
 import { type OpenBrief, openBriefIn } from "./assignment.js"
@@ -437,7 +438,7 @@ async function load(
             ),
           )
       : []
-    const arrival = await arrivalIn(tx, storeId, history)
+    const arrival = await arrivalIn(tx, storeId, conversationId, history)
     // Lo que compró la clienta: su ficha (ADR 0223) con todos sus chats, no solo este.
     const story = await conversationCustomerOrdersIn(tx, storeId, conversationId)
     const consent = await consentIn(tx, storeId, conversationId)
@@ -662,12 +663,14 @@ export interface CustomerContext {
 
 /**
  * Desde qué producto llegó la clienta y qué tiene en el carrito de la vitrina: lo último que trae
- * su mensaje (`detail.desde`, `detail.carrito`). Son datos, no órdenes: los nombres salen de la
- * tienda, nunca del mensaje.
+ * su mensaje (`detail.desde`, `detail.carrito`) o, sin carrito ahí, lo que tiene elegido en el
+ * carrito de la web de esta conversación (`storefront-cart.ts`). Son datos, no órdenes: los nombres
+ * salen de la tienda, nunca del mensaje.
  */
 async function arrivalIn(
   tx: Db,
   storeId: string,
+  conversationId: string,
   history: (typeof conversationMessage.$inferSelect)[],
 ): Promise<string[]> {
   const mine = history.filter((m) => m.author === "customer")
@@ -675,9 +678,10 @@ async function arrivalIn(
     | string
     | undefined
   const cartMessage = mine.at(-1)
-  const cart = Array.isArray(cartMessage?.detail.cart)
+  const sent = Array.isArray(cartMessage?.detail.cart)
     ? (cartMessage.detail.cart as CustomerContext["cart"])!
     : []
+  const cart = sent.length ? sent : await conversationCartLinesIn(tx, storeId, conversationId)
   const lines: string[] = []
   if (from) {
     const [found] = await tx

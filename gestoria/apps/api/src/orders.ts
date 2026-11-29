@@ -14,6 +14,7 @@ import {
   orderEvent,
   orderPayment,
   orderRefund,
+  paymentAttempt,
   type PaymentCollection,
   type PaymentTypeCode,
   type PhotoType,
@@ -149,6 +150,7 @@ import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
 import { availableOf, HOLD_MS, heldIn, holdHoursIn, holdUntil } from "./stock-holds.js"
 import { creditForOrderIn } from "./store-credit.js"
 import { orderTaxOf } from "./store-rules.js"
+import { existingOrderUrl, storefrontOrderUrl } from "./storefront-payment.js"
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
 import { dayIn, storeClockIn } from "./time.js"
@@ -1164,6 +1166,8 @@ export async function createOrderIn(
     priceExpiresAt?: Date | null
     /** El encargo de Argos de la conversación, si lo arma Sofi en ella (la base lo mira). */
     argosBriefId?: string | null
+    /** La ficha del carrito de la vitrina que ya pidió antes (`customerForOrderIn`). */
+    cartCustomerId?: string | null
   } = {},
 ) {
   const now = options.now ?? new Date()
@@ -1192,6 +1196,7 @@ export async function createOrderIn(
   const client = await customerForOrderIn(tx, storeId, actorUserId, input, {
     conversationId: options.conversationId,
     test: options.test,
+    cartCustomerId: options.cartCustomerId,
   })
   if (!client && !input.customerName)
     throw new StoreError(400, "VALIDATION_ERROR", "Escribe el nombre de la clienta", {
@@ -1236,11 +1241,6 @@ export async function createOrderIn(
     (paidByCredit && !agentName(actorUserId))
       ? "to_ship"
       : "to_pay"
-  const [order] = await tx
-    .insert(saleOrder)
-    .values({
-      storeId,
-      number,
   // Por pagar, separa lo suyo las horas de la tienda (o lo que vale su precio negociado, si vence
   // antes): no se le vende a otra clienta mientras tanto (también lo que Sofi armó pagado con su
   // saldo a favor, hasta que gestorIA lo pasa). Uno de prueba no separa stock real.
@@ -1248,6 +1248,11 @@ export async function createOrderIn(
     state === "to_pay" && !options.test
       ? holdUntil(now, await holdHoursIn(tx, storeId), expiresAt)
       : null
+  const [order] = await tx
+    .insert(saleOrder)
+    .values({
+      storeId,
+      number,
       state,
       heldUntil,
       channel: input.channel,
@@ -1772,6 +1777,7 @@ export async function orderDetailIn(
   storeId: string,
   orderId: string,
   seat: StoreSeat | null = null,
+  linkKey?: Buffer | null,
 ) {
   const [order] = await tx
     .select()
@@ -1913,10 +1919,11 @@ export async function orderDetailIn(
       : []
   // El link vigente (dinero): sin vencer y con la pasarela todavía conectada y usable. Uno de una
   // cuenta que ya no está (o que venció o perdió el permiso) no se muestra como vigente.
-  const liveLink =
+  const publicLink = linkConnected && linkKey ? await existingOrderUrl(tx, storeId, orderId, linkKey) : null
+  const liveLink = publicLink ?? (
     order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now) && link?.usable
       ? order.linkUrl
-      : null
+      : null)
   // Cambios y devoluciones (tablero 17): de qué pedido sale este, los que salieron de este, lo que
   // vuelve y, si está entregado, lo que todavía puede volver.
   const [from] = order.exchangeOfId
@@ -2255,7 +2262,10 @@ export function originOf(
   campaign: OriginCampaign | null = null,
 ): OrderOrigin {
   if (campaign) return { kind: "campaign", ...campaign }
-  return createdBy === SOFI_ACTOR ? { kind: "sofi" } : { kind: "team", name }
+  // Lo que pidió la clienta desde la web todavía no tiene origen propio: dice «Vitrina web».
+  return createdBy === SOFI_ACTOR
+    ? { kind: "sofi" }
+    : { kind: "team", name: name ?? agentName(createdBy) }
 }
 
 /**
@@ -2283,10 +2293,10 @@ export async function originCampaignsIn(
   return out
 }
 
-export async function orderDetail(appDb: Db, person: Person, storeId: string, orderId: string) {
+export async function orderDetail(appDb: Db, person: Person, storeId: string, orderId: string, linkKey?: Buffer | null) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "sales.handle", (tx, seat) =>
-    orderDetailIn(tx, storeId, orderId, seat),
+    orderDetailIn(tx, storeId, orderId, seat, linkKey),
   )
 }
 
@@ -3617,6 +3627,7 @@ export async function changeOrderIn(
     q.negotiated && order.state === "to_pay" && order.heldUntil
       ? holdUntil(now, await holdHoursIn(tx, storeId), negotiatedUntil(now))
       : null
+  const heldUntil = renewed && order.heldUntil && renewed > order.heldUntil ? renewed : null
   // Al recibir y por pagar: lo que adelanta sale otra vez de la regla con el total nuevo. Si ya no
   // pide nada, sale como cualquiera que se paga al recibir.
   const advanceCents =
@@ -3627,7 +3638,6 @@ export async function changeOrderIn(
   // El link vigente era por el total (o el adelanto) de antes, o vencía antes que lo separado: ya no
   // vale y se crea otro (el link, lo separado y el precio vencen juntos).
   const linkGone =
-  const heldUntil = renewed && order.heldUntil && renewed > order.heldUntil ? renewed : null
     order.linkUrl !== null &&
     (totalCents !== order.totalCents ||
       advanceCents !== order.advanceCents ||
@@ -4521,6 +4531,7 @@ export async function createPaymentLink(
   storeId: string,
   orderId: string,
   deps: LinkDeps,
+  rotate = false,
 ) {
   return createPaymentLinkWith(
     (fn) => inStore(appDb, person, storeId, "sales.handle", (tx) => fn(tx)),
@@ -4528,6 +4539,7 @@ export async function createPaymentLink(
     storeId,
     orderId,
     deps,
+    rotate,
   )
 }
 
@@ -4549,18 +4561,15 @@ export const teamRun =
  */
 export async function createPaymentLinkWith(
   run: StoreRun,
-  actorUserId: string,
+  _actorUserId: string,
   storeId: string,
   orderId: string,
   deps: LinkDeps,
+  rotate = false,
 ) {
   uuidOr404(orderId)
-  const prepared = await run(async (tx) => {
-    const [order] = await tx
-      .select()
-      .from(saleOrder)
-      .where(and(eq(saleOrder.id, orderId), eq(saleOrder.storeId, storeId)))
-    if (!order) throw new StoreError(404, "NOT_FOUND", "Ese pedido ya no está")
+  return run(async (tx) => {
+    const order = await lockOrder(tx, storeId, orderId)
     if (order.state !== "to_pay") throw stateError(order)
     if (order.test)
       throw new StoreError(
@@ -4569,8 +4578,6 @@ export async function createPaymentLinkWith(
         "En una prueba no se crea un link de pago real: en una conversación de verdad, aquí iría el link.",
       )
     const now = Date.now()
-    if (order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now))
-      return { url: order.linkUrl }
     if (order.priceExpiresAt && order.priceExpiresAt.getTime() <= now)
       throw new StoreError(
         409,
@@ -4603,60 +4610,8 @@ export async function createPaymentLinkWith(
         "LINK_TEST_MODE",
         "Mercado Pago está en modo prueba: este pedido se cobra con captura o al recibir hasta que pases a «Cobrar de verdad» en Integraciones › Mercado Pago.",
       )
-    const connection = link.row
-    const { name, currency } = await storeRow(tx, storeId)
-    const sealed = await linkTokenIn(tx, storeId)
-    return {
-      order,
-      connection,
-      name,
-      currency,
-      sealed,
-      token: openSecret(deps.secretsKey, storeId, sealed),
-    }
-  })
-  if ("url" in prepared) return { url: prepared.url }
-  const { order, connection, name, currency, sealed, token } = prepared
-  // El link vence con lo separado (y con el precio negociado, que vence a la misma hora o antes).
-  const expiresAt = order.heldUntil ?? order.priceExpiresAt
-  // Al recibir con adelanto (tablero 12): el link es por lo que se adelanta; el resto, en la puerta.
-  const amountCents = advanceDue(order)
-  const link = await withLinkToken(deps, storeId, sealed, () =>
-    deps.adapters[connection.provider].create(token, {
-      id: order.id,
-      number: order.code,
-      storeName: name,
-      totalCents: amountCents,
-      currency,
-      expiresAt,
-      notificationURL: linkNotificationURL(deps, storeId),
-      ...(amountCents !== order.totalCents
-        ? { title: `Pedido ${order.code} · ${name} · lo que adelantas` }
-        : {}),
-    }),
-  )
-  return run(async (tx) => {
-    const current = await lockOrder(tx, storeId, orderId)
-    if (current.state !== "to_pay") throw stateError(current)
-    // Otro lo creó entre medio (el mismo, porque el proveedor no repite, u otro): vale el que ya está.
-    if (current.linkUrl && (!current.linkExpiresAt || current.linkExpiresAt.getTime() > Date.now()))
-      return { url: current.linkUrl }
-    await tx
-      .update(saleOrder)
-      .set({
-        linkUrl: link.url,
-        linkRef: link.ref,
-        linkExpiresAt: expiresAt,
-        linkCents: amountCents,
-        updatedAt: new Date(),
-      })
-      .where(eq(saleOrder.id, orderId))
-    await logEvent(tx, storeId, orderId, actorUserId, "link", { provider: connection.provider })
-    await notifyCustomer(tx, current, actorUserId, currency, "link", {
-      url: link.url,
-      linkCents: amountCents,
-    })
-    return { url: link.url }
+    const url = await storefrontOrderUrl(tx, storeId, orderId, deps.secretsKey, rotate)
+    return { url }
   })
 }
 
@@ -4718,10 +4673,17 @@ export async function receiveLinkNotice(
   }
   // En modo prueba ningún pedido se cobra por link: un pago de prueba nunca paga un pedido.
   if (connection.mode !== "live") return done
-  if (!payment?.approved || !payment.orderId || !z.uuid().safeParse(payment.orderId).success)
-    return done
-  const orderId = payment.orderId
+  if (!payment?.approved || !payment.orderId) return done
+  const reference = payment.orderId
+  const fromPage = reference.startsWith("attempt:")
+  const id = fromPage ? reference.slice("attempt:".length) : reference
+  if (!z.uuid().safeParse(id).success) return done
   return ownerDb.transaction(async (tx) => {
+    const [attempt] = fromPage ? await tx.select().from(paymentAttempt).where(and(
+      eq(paymentAttempt.storeId, storeId), eq(paymentAttempt.id, id), eq(paymentAttempt.provider, connection.provider),
+    )) : []
+    if (fromPage && !attempt) return done
+    const orderId = attempt?.orderId ?? id
     const [order] = await tx
       .select()
       .from(saleOrder)
@@ -4749,6 +4711,7 @@ export async function receiveLinkNotice(
     const waiting = order.state === "to_pay" || order.state === "to_confirm" || rest
     // Por pagar, el link es por su total o, al recibir con adelanto, por lo que adelanta.
     const matches =
+      (!attempt || (attempt.amountCents === payment.amountCents && attempt.currency === payment.currency)) &&
       payment.currency === currency &&
       payment.amountCents === (rest ? order.linkCents : advanceDue(order))
     const note = !waiting
@@ -4760,6 +4723,8 @@ export async function receiveLinkNotice(
     const now = new Date()
     const db = tx as unknown as Db
     const method = await methodFor(db, storeId, order, "link")
+    if (attempt) await tx.update(paymentAttempt).set({ status: "paid", updatedAt: now })
+      .where(eq(paymentAttempt.id, attempt.id))
     if (waiting && matches) {
       await tx.insert(orderPayment).values({
         storeId,
