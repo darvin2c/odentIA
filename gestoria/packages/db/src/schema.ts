@@ -9,7 +9,9 @@ import {
   index,
   integer,
   jsonb,
+  type PgTableExtraConfigValue,
   pgTable,
+  pgView,
   primaryKey,
   smallint,
   text,
@@ -28,12 +30,12 @@ import {
  * migración de reglas (`drizzle/0001_reglas.sql`); toda tabla nueva nace cerrada a ese rol.
  */
 
-/** Los roles de una tienda (decisión 7 del lienzo B). Qué puede cada uno: `permisos.ts` de la API. */
+/** Los roles de una tienda (decisión 7 del lienzo B). Qué puede cada uno: `permissions.ts` de la API. */
 export const STORE_ROLES = ["owner", "admin", "sales"] as const
 export type StoreRole = (typeof STORE_ROLES)[number]
 
 /** El estado de la copia de una cuenta. */
-export const ACCOUNT_COPY_STATES = ["activa", "bloqueada", "cerrada"] as const
+export const ACCOUNT_COPY_STATES = ["active", "blocked", "closed"] as const
 export type AccountCopyState = (typeof ACCOUNT_COPY_STATES)[number]
 
 const inList = (column: string, values: readonly string[]) =>
@@ -53,7 +55,7 @@ export const accountCopy = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     image: text("image"),
-    state: text("state").$type<AccountCopyState>().notNull().default("activa"),
+    state: text("state").$type<AccountCopyState>().notNull().default("active"),
     /** Cuándo cambió el estado: un token emitido después prueba que la cuenta volvió a abrirse. */
     stateChangedAt: timestamp("state_changed_at", { withTimezone: true }).notNull().defaultNow(),
     /** El último token visto (se anota cada pocos minutos, no en cada pedido). */
@@ -70,9 +72,33 @@ export const accountCopy = pgTable(
   ],
 )
 
+/** Una franja de entrega: de `start` a `end`, en minutos desde las 00:00 de la tienda. */
+export interface DeliverySlot {
+  start: number
+  end: number
+}
+
+/** Lo más que una tienda configura: tres o cuatro es lo de una tienda real (tablero 6). */
+export const MAX_DELIVERY_SLOTS = 8
+
+/**
+ * Quién paga el viaje cuando la clienta no estuvo: la primera vez la tienda y el siguiente ella,
+ * siempre ella, o siempre la tienda.
+ */
+export const FAILED_TRIPS = ["first_store", "customer", "store"] as const
+export type FailedTrip = (typeof FAILED_TRIPS)[number]
+
+/**
+ * Cómo paga sus impuestos una tienda de Perú (lienzo «Datos de la tienda», tablero 5): todavía sin
+ * RUC, o uno de los cuatro regímenes de SUNAT. Cuáles separan el IGV lo dice la aplicación
+ * (`apps/api/src/store-rules.ts`). Nulo: no lo ha dicho.
+ */
+export const TAX_REGIMES = ["no_ruc", "rus", "rer", "rmt", "general"] as const
+export type TaxRegime = (typeof TAX_REGIMES)[number]
+
 /**
  * Una tienda (decisión 8: una persona puede tener o atender varias y elige al entrar). Vende
- * en una sola moneda, la que elige al crearla (decisión 9), con su código ISO 4217.
+ * en una sola moneda (ISO 4217): la elige al crearla y la cambia solo mientras no tenga ventas.
  */
 export const store = pgTable(
   "store",
@@ -85,6 +111,54 @@ export const store = pgTable(
      * 0211). Nulo en las tiendas de antes o si no lo eligió.
      */
     country: text("country"),
+    /**
+     * La hora de la tienda: su zona horaria de la base de datos de zonas horarias de IANA
+     * («America/Lima»). Con ella se cuenta qué es «hoy», «mañana», los periodos de Reportes y las
+     * promociones (ADR 0222). La aplicación comprueba que exista; aquí, solo su forma.
+     */
+    timeZone: text("time_zone").notNull().default("America/Lima"),
+    /**
+     * «Tu marca» (lienzo «gestorIA como odentIA», tablero 10): el nombre que ve el cliente, si no
+     * es el de la tienda, y el color de marca (seis cifras hexadecimales en minúsculas; de él se
+     * calcula todo lo demás al mostrarlo, ADR 0162). Nulos: el nombre de la tienda y el color de
+     * gestorIA. El logo y la portada van en `store_image`; el nombre del link, en `store_link`.
+     */
+    publicName: text("public_name"),
+    brandColor: text("brand_color"),
+    /**
+     * Las franjas de entrega (Despachos, tablero 6): opcionales, hasta `MAX_DELIVERY_SLOTS`, cada
+     * una con su hora de inicio y de fin en minutos desde las 00:00 de la tienda («9–13 h» es
+     * 540–780). Un pedido sin franja sale igual. El pedido copia la suya: cambiarlas no lo toca.
+     */
+    deliverySlots: jsonb("delivery_slots").$type<DeliverySlot[]>().notNull().default([]),
+    /**
+     * Entregas (lienzo «gestorIA · Configuración, de nuevo», tablero 7): el distrito desde el que
+     * salen los pedidos, por su código UBIGEO del INEI (seis cifras), y quién paga el viaje que
+     * no se pudo entregar (decisión 6: la primera vez lo asume la tienda; el siguiente, la clienta).
+     */
+    shipFrom: text("ship_from"),
+    failedTrip: text("failed_trip").$type<FailedTrip>().notNull().default("first_store"),
+    /**
+     * Los impuestos (solo Perú): el régimen, el RUC (11 cifras; 10 persona natural, 20 empresa; su
+     * dígito de control lo revisa la aplicación), la razón social y la dirección fiscal. Todo
+     * opcional: nunca frena una venta. Con un régimen de SUNAT va su RUC; Nuevo RUS es solo de
+     * personas naturales.
+     */
+    taxRegime: text("tax_regime").$type<TaxRegime>(),
+    taxId: text("tax_id"),
+    legalName: text("legal_name"),
+    fiscalAddress: text("fiscal_address"),
+    /**
+     * Cómo encuentran a la tienda (opcional): el WhatsApp de ventas en E.164, el correo y el usuario
+     * de cada red, sin «@» ni dirección web.
+     */
+    contactWhatsapp: text("contact_whatsapp"),
+    contactEmail: text("contact_email"),
+    socialInstagram: text("social_instagram"),
+    socialTiktok: text("social_tiktok"),
+    socialFacebook: text("social_facebook"),
+    /** Las letras del número de pedido («CR»), de 2 a 4. Nulas: el número va solo. */
+    orderPrefix: text("order_prefix"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -92,6 +166,60 @@ export const store = pgTable(
     check("store_name_check", sql`char_length(btrim(${table.name})) between 1 and 80`),
     check("store_currency_check", sql`${table.currency} ~ '^[A-Z]{3}$'`),
     check("store_country_check", sql`${table.country} is null or ${table.country} ~ '^[A-Z]{2}$'`),
+    check(
+      "store_public_name_check",
+      sql`${table.publicName} is null or char_length(btrim(${table.publicName})) between 1 and 80`,
+    ),
+    check(
+      "store_brand_color_check",
+      sql`${table.brandColor} is null or ${table.brandColor} ~ '^#[0-9a-f]{6}$'`,
+    ),
+    check(
+      "store_delivery_slots_check",
+      sql`jsonb_typeof(${table.deliverySlots}) = 'array' and jsonb_array_length(${table.deliverySlots}) <= ${sql.raw(String(MAX_DELIVERY_SLOTS))}`,
+    ),
+    check(
+      "store_ship_from_check",
+      sql`${table.shipFrom} is null or ${table.shipFrom} ~ '^[0-9]{6}$'`,
+    ),
+    check("store_failed_trip_check", inList("failed_trip", FAILED_TRIPS)),
+    check("store_tax_regime_check", inList("tax_regime", TAX_REGIMES)),
+    check(
+      "store_tax_id_check",
+      sql`${table.taxId} is null or ${table.taxId} ~ '^(10|20)[0-9]{9}$'`,
+    ),
+    check(
+      "store_tax_regime_id_check",
+      sql`(${table.taxId} is not null) = coalesce(${table.taxRegime} <> 'no_ruc', false)`,
+    ),
+    check(
+      "store_tax_rus_check",
+      sql`${table.taxRegime} is distinct from 'rus' or ${table.taxId} like '10%'`,
+    ),
+    check(
+      "store_legal_check",
+      sql`(${table.taxId} is not null or (${table.legalName} is null and ${table.fiscalAddress} is null)) and (${table.legalName} is null or char_length(btrim(${table.legalName})) between 1 and 160) and (${table.fiscalAddress} is null or char_length(btrim(${table.fiscalAddress})) between 1 and 250)`,
+    ),
+    check(
+      "store_contact_whatsapp_check",
+      sql`${table.contactWhatsapp} is null or ${table.contactWhatsapp} ~ '^[+][1-9][0-9]{6,14}$'`,
+    ),
+    check(
+      "store_contact_email_check",
+      sql`${table.contactEmail} is null or (char_length(${table.contactEmail}) <= 254 and ${table.contactEmail} ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$')`,
+    ),
+    check(
+      "store_social_check",
+      sql`coalesce(${table.socialInstagram}, 'a') ~ '^[A-Za-z0-9._-]{1,60}$' and coalesce(${table.socialTiktok}, 'a') ~ '^[A-Za-z0-9._-]{1,60}$' and coalesce(${table.socialFacebook}, 'a') ~ '^[A-Za-z0-9._-]{1,60}$'`,
+    ),
+    check(
+      "store_order_prefix_check",
+      sql`${table.orderPrefix} is null or ${table.orderPrefix} ~ '^[A-Z]{2,4}$'`,
+    ),
+    check(
+      "store_time_zone_check",
+      sql`char_length(${table.timeZone}) <= 64 and ${table.timeZone} ~ '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$'`,
+    ),
     foreignKey({
       name: "store_created_by_fkey",
       columns: [table.createdBy],
@@ -136,6 +264,11 @@ export const storeMember = pgTable(
 /**
  * Una invitación al equipo, para un correo. Se acepta entrando con la cuenta de ese correo
  * (verificado por la cuenta); el enlace no basta. Una sola pendiente por correo y tienda.
+ *
+ * El nombre y el celular son para escribirle por WhatsApp desde el celular de quien invita
+ * (lienzo «gestorIA · Configuración, de nuevo», tablero 9): lo envía la persona, así que
+ * `shared_at` dice solo que se abrió el WhatsApp con el mensaje («enviada por ti»), nunca que
+ * llegó. La invitación no cambia lo que dice: se anula y se hace otra.
  */
 export const storeInvitation = pgTable(
   "store_invitation",
@@ -152,9 +285,20 @@ export const storeInvitation = pgTable(
     acceptedBy: text("accepted_by"),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     revokedBy: text("revoked_by"),
+    /** Cómo la llama quien invita, hasta que entra con su cuenta. */
+    name: text("name"),
+    /** Su celular en E.164, para escribirle por WhatsApp. */
+    phone: text("phone"),
+    /** La última vez que se abrió el WhatsApp con la invitación, y quién. */
+    sharedAt: timestamp("shared_at", { withTimezone: true }),
+    sharedBy: text("shared_by"),
   },
   (table) => [
     check("store_invitation_role_check", inList("role", STORE_ROLES)),
+    check(
+      "store_invitation_contact_check",
+      sql`(${table.name} is null or char_length(btrim(${table.name})) between 1 and 80) and (${table.phone} is null or ${table.phone} ~ '^[+][1-9][0-9]{6,14}$') and ((${table.sharedAt} is null) = (${table.sharedBy} is null))`,
+    ),
     check(
       "store_invitation_email_check",
       sql`${table.email} = lower(${table.email}) and position('@' in ${table.email}) > 1`,
@@ -182,26 +326,42 @@ export const storeInvitation = pgTable(
 
 /** Lo que se anota de cada tienda: quién hizo qué en su equipo (crear, invitar, cambiar un rol). */
 export const STORE_EVENT_ACTIONS = [
-  "tienda.creada",
-  "invitacion.creada",
-  "invitacion.anulada",
-  "invitacion.aceptada",
-  "equipo.rol",
-  "equipo.quitado",
-  "cuenta.cerrada",
-  "configuracion.pago",
-  "configuracion.entrega",
-  "catalogo.producto",
-  "catalogo.hoja",
-  "configuracion.sofi",
+  "store.created",
+  "invitation.created",
+  "invitation.canceled",
+  "invitation.accepted",
+  // Se abrió el WhatsApp con la invitación: lo envía la persona (tablero 9).
+  "invitation.sent",
+  "team.role",
+  "team.removed",
+  "account.closed",
+  "settings.payment",
+  "settings.delivery",
+  "catalog.product",
+  "catalog.sheet",
+  "settings.sofi",
   // Lo que pidió la administración (ADR 0214) y la entrada de soporte.
-  "soporte.pedido",
-  "soporte.aceptado",
-  "soporte.rechazado",
-  "soporte.quitado",
-  "soporte.entro",
+  "support.requested",
+  "support.accepted",
+  "support.rejected",
+  "support.removed",
+  "support.entered",
   // Soporte terminó su mirada con «Salir» (ADR 0219).
-  "soporte.salio",
+  "support.left",
+  // Los datos de la tienda: su nombre, su país y su hora (ADR 0222).
+  "settings.store",
+  // «Tu marca»: el nombre que ve el cliente, el color, el logo, la portada y el nombre del link.
+  "settings.brand",
+  // La plantilla de un rubro que ajustó la tienda (lienzo «La ficha del producto», decisión 1).
+  "catalog.template",
+  // «Cargar muchos»: lo que pasó al catálogo con «Crear» (ADR 0236).
+  "catalog.bulk_load",
+  // Los repartidores de la tienda y su pago por entrega (tablero 9).
+  "courier.added",
+  "courier.changed",
+  "courier.removed",
+  // El WhatsApp de la tienda: se conectó o se desconectó su número (B2).
+  "settings.whatsapp",
 ] as const
 export type StoreEventAction = (typeof STORE_EVENT_ACTIONS)[number]
 
@@ -260,8 +420,18 @@ export type PaymentTypeCode = (typeof PAYMENT_TYPE_CODES)[number]
  * confirma una persona, y al final el pago al recibir, si la forma de entrega lo acepta.
  * UN/CEFACT 4461 dice con qué se paga, no cómo se confirma: por eso va aparte.
  */
-export const PAYMENT_COLLECTIONS = ["link", "comprobante", "al_recibir"] as const
+export const PAYMENT_COLLECTIONS = ["link", "proof", "on_delivery"] as const
 export type PaymentCollection = (typeof PAYMENT_COLLECTIONS)[number]
+
+/**
+ * Qué forma de cobro es, para pedir sus datos (lienzo «gestorIA · Configuración, de nuevo»,
+ * tablero 6): Yape y Plin con su celular, su titular y su QR; la transferencia con su banco, su
+ * cuenta y su CCI; el efectivo y el POS al recibir; el link (la pasarela) y «otro», con texto
+ * libre. El tipo de UN/CEFACT 4461 (`type_code`) sigue diciendo con qué se paga: cada forma lleva
+ * el suyo fijo, menos «otro».
+ */
+export const PAYMENT_KINDS = ["yape", "plin", "transfer", "cash", "pos", "link", "other"] as const
+export type PaymentKind = (typeof PAYMENT_KINDS)[number]
 
 export const storePaymentMethod = pgTable(
   "store_payment_method",
@@ -272,8 +442,21 @@ export const storePaymentMethod = pgTable(
     name: text("name").notNull(),
     typeCode: text("type_code").$type<PaymentTypeCode>().notNull(),
     collection: text("collection").$type<PaymentCollection>().notNull(),
-    /** Lo que Sofi le envía al cliente para pagar: el número, la cuenta, a nombre de quién. */
+    kind: text("kind").$type<PaymentKind>().notNull().default("other"),
+    /**
+     * Lo que Sofi le envía al cliente para pagar: el número, la cuenta, a nombre de quién. En Yape,
+     * Plin y la transferencia lo arma el servidor con sus datos; en lo demás, lo escribe la tienda.
+     */
     details: text("details").notNull().default(""),
+    /** El celular de Yape o Plin, en E.164 (`+51987654321`). */
+    phone: text("phone"),
+    /** A nombre de quién está: la clienta lo compara antes de pagar. */
+    holder: text("holder"),
+    /** El banco de la transferencia: su código de entidad, los tres primeros números del CCI. */
+    bankCode: text("bank_code"),
+    accountNumber: text("account_number"),
+    /** El Código de Cuenta Interbancario: 20 números, con sus dígitos de control revisados. */
+    cci: text("cci"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -288,9 +471,40 @@ export const storePaymentMethod = pgTable(
     // El efectivo solo se cobra al recibir.
     check(
       "store_payment_method_cash_check",
-      sql`${table.typeCode} <> '10' or ${table.collection} = 'al_recibir'`,
+      sql`${table.typeCode} <> '10' or ${table.collection} = 'on_delivery'`,
     ),
     check("store_payment_method_details_check", sql`char_length(${table.details}) <= 500`),
+    check("store_payment_method_kind_check", inList("kind", PAYMENT_KINDS)),
+    // Cada forma con su tipo de 4461 y su manera de confirmarse; «otro» elige los suyos.
+    check(
+      "store_payment_method_kind_type_check",
+      sql`case ${table.kind}
+        when 'yape' then ${table.typeCode} = '68' and ${table.collection} = 'proof'
+        when 'plin' then ${table.typeCode} = '68' and ${table.collection} = 'proof'
+        when 'transfer' then ${table.typeCode} = '30' and ${table.collection} = 'proof'
+        when 'cash' then ${table.typeCode} = '10' and ${table.collection} = 'on_delivery'
+        when 'pos' then ${table.typeCode} = '48' and ${table.collection} = 'on_delivery'
+        when 'link' then ${table.collection} = 'link'
+        else ${table.collection} <> 'link' end`,
+    ),
+    // Yape y Plin, con su celular y su titular; la transferencia, con su banco, cuenta y titular.
+    check(
+      "store_payment_method_kind_data_check",
+      sql`(${table.kind} not in ('yape', 'plin') or (${table.phone} is not null and ${table.holder} is not null))
+        and (${table.kind} <> 'transfer' or (${table.bankCode} is not null and ${table.accountNumber} is not null and ${table.holder} is not null))`,
+    ),
+    check("store_payment_method_phone_check", sql`${table.phone} ~ '^[+][1-9][0-9]{7,14}$'`),
+    check(
+      "store_payment_method_holder_check",
+      sql`char_length(btrim(${table.holder})) between 1 and 80`,
+    ),
+    check("store_payment_method_bank_check", sql`${table.bankCode} ~ '^[0-9]{3}$'`),
+    check(
+      "store_payment_method_account_check",
+      sql`${table.accountNumber} ~ '^[0-9][0-9 -]{4,28}[0-9]$'`,
+    ),
+    check("store_payment_method_cci_check", sql`${table.cci} ~ '^[0-9]{20}$'`),
+    unique("store_payment_method_store_id_key").on(table.storeId, table.id),
     foreignKey({
       name: "store_payment_method_store_id_fkey",
       columns: [table.storeId],
@@ -314,13 +528,45 @@ export const DELIVERY_TYPES = [
 export type DeliveryType = (typeof DELIVERY_TYPES)[number]
 
 /** Cuánto cuesta el envío: gratis, un precio fijo, por zona o se acuerda en el chat. */
-export const DELIVERY_COSTS = ["gratis", "fijo", "por_zona", "se_acuerda"] as const
+export const DELIVERY_COSTS = ["free", "fixed", "by_zone", "negotiated"] as const
 export type DeliveryCost = (typeof DELIVERY_COSTS)[number]
 
+/** Cuándo llega lo de una zona: hoy si pide antes de la hora de corte, al día siguiente o en días fijos. */
+export const ZONE_LEADS = ["today", "tomorrow", "days"] as const
+export type ZoneLead = (typeof ZONE_LEADS)[number]
+
+/**
+ * Una zona de reparto (tablero 7): sus distritos por su código UBIGEO del INEI (un distrito está
+ * en una sola zona por tienda), su precio, cuándo llega (con la hora de corte en la zona horaria
+ * de la tienda, en minutos desde las 00:00), los días fijos (ISO 8601: 1 lunes … 7 domingo), sus
+ * franjas (de las de la tienda), si acepta pago al recibir y si le alcanza el envío gratis.
+ */
 export interface DeliveryZone {
   name: string
   priceCents: number
+  districts: string[]
+  lead: ZoneLead
+  cutoff: number | null
+  weekdays: number[]
+  slots: DeliverySlot[]
+  payOnDelivery: boolean
+  freeShipping: boolean
 }
+
+/** El horario del recojo: días (ISO 8601) y de qué hora a qué hora, en minutos desde las 00:00. */
+export interface OpeningHours {
+  days: number[]
+  opens: number
+  closes: number
+}
+
+/** En cuánto está listo para recoger. */
+export const READY_IN = ["1h", "2h", "next_day"] as const
+export type ReadyIn = (typeof READY_IN)[number]
+
+/** El flete de la agencia: lo paga la clienta al recoger, o la tienda lo cobra antes. */
+export const FREIGHTS = ["on_pickup", "upfront"] as const
+export type Freight = (typeof FREIGHTS)[number]
 
 export const storeDeliveryMethod = pgTable(
   "store_delivery_method",
@@ -345,6 +591,13 @@ export const storeDeliveryMethod = pgTable(
      */
     maxDiscountCents: integer("max_discount_cents"),
     freeFromCents: integer("free_from_cents"),
+    /** Recojo en tienda: su horario y en cuánto está listo. */
+    openingHours: jsonb("opening_hours").$type<OpeningHours[]>().notNull().default([]),
+    readyIn: text("ready_in").$type<ReadyIn>(),
+    /** Por agencia: con cuáles («Shalom», «Olva Courier») y quién paga el flete. */
+    agencies: jsonb("agencies").$type<string[]>().notNull().default([]),
+    freight: text("freight").$type<Freight>(),
+    freightCents: integer("freight_cents"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -358,20 +611,29 @@ export const storeDeliveryMethod = pgTable(
     check("store_delivery_method_cost_check", inList("cost", DELIVERY_COSTS)),
     check(
       "store_delivery_method_price_check",
-      sql`(${table.cost} = 'fijo') = (${table.priceCents} is not null) and (${table.priceCents} is null or ${table.priceCents} >= 0)`,
+      sql`(${table.cost} = 'fixed') = (${table.priceCents} is not null) and (${table.priceCents} is null or ${table.priceCents} >= 0)`,
     ),
     check(
       "store_delivery_method_zones_check",
-      sql`jsonb_typeof(${table.zones}) = 'array' and ((${table.cost} = 'por_zona') = (jsonb_array_length(${table.zones}) > 0))`,
+      sql`jsonb_typeof(${table.zones}) = 'array' and ((${table.cost} = 'by_zone') = (jsonb_array_length(${table.zones}) > 0))`,
     ),
     // Lo negociable es de un envío que cuesta: fijo o por zona.
     check(
       "store_delivery_method_deal_check",
-      sql`(${table.maxDiscountCents} is null and ${table.freeFromCents} is null) or ${table.cost} in ('fijo','por_zona')`,
+      sql`(${table.maxDiscountCents} is null and ${table.freeFromCents} is null) or ${table.cost} in ('fixed','by_zone')`,
     ),
     check(
       "store_delivery_method_deal_amounts_check",
       sql`(${table.maxDiscountCents} is null or ${table.maxDiscountCents} > 0) and (${table.freeFromCents} is null or ${table.freeFromCents} > 0)`,
+    ),
+    check(
+      "store_delivery_method_pickup_check",
+      sql`jsonb_typeof(${table.openingHours}) = 'array' and jsonb_array_length(${table.openingHours}) <= 7 and (${table.readyIn} is null or ${inList("ready_in", READY_IN)})`,
+    ),
+    // El flete cobrado antes lleva su monto; si no, no hay monto.
+    check(
+      "store_delivery_method_agency_check",
+      sql`jsonb_typeof(${table.agencies}) = 'array' and jsonb_array_length(${table.agencies}) <= 10 and (${table.freight} is null or ${inList("freight", FREIGHTS)}) and ((${table.freight} = 'upfront') = (${table.freightCents} is not null)) and (${table.freightCents} is null or ${table.freightCents} > 0)`,
     ),
     check(
       "store_delivery_method_texts_check",
@@ -396,6 +658,49 @@ export interface ProductOption {
 export const MAX_PRODUCT_OPTIONS = 3
 
 /**
+ * Los rubros de la ficha del producto (lienzo «La ficha del producto», tablero 10; decisión 1):
+ * cada uno con su plantilla fija en `apps/api/src/industries.ts`, que cada tienda ajusta en
+ * `store_template_field`.
+ */
+export const PRODUCT_INDUSTRIES = [
+  "footwear",
+  "clothing",
+  "cosmetics",
+  "technology",
+  "home",
+] as const
+export type ProductIndustry = (typeof PRODUCT_INDUSTRIES)[number]
+
+/**
+ * Lo que la tienda dice del producto (decisión 8). «Disponible» y «agotado» no se guardan: salen
+ * del stock. Por encargo lleva en cuántos días; con cupo, cuántos por día; preventa, cuándo llega.
+ * En liquidación el mínimo es el precio: no se negocia. «Ya no se vende» no entra a un pedido.
+ */
+export const PRODUCT_STATUSES = [
+  "made_to_order",
+  "limited_capacity",
+  "presale",
+  "clearance",
+  "discontinued",
+] as const
+export type ProductStatus = (typeof PRODUCT_STATUSES)[number]
+
+/**
+ * El valor de un dato del rubro: una opción o un texto (`string`), un número (en la unidad de la
+ * plantilla), uno por cada talla (`{ "38": 24 }`), una tabla por talla (`{ "M": [50, 68] }`, en
+ * el orden de sus columnas), una fecha ISO 8601 (`2028-06` o `2028-06-15`) o «No aplica».
+ */
+export type IndustryValue =
+  | string
+  | number
+  | Record<string, number>
+  | Record<string, (number | null)[]>
+  | { noAplica: true }
+
+/** Lo más que una ficha guarda de palabras con que la buscan. */
+export const MAX_PRODUCT_KEYWORDS = 30
+
+/**
  * Un producto: agrupa sus variantes (Schema.org `ProductGroup`). Tiene su precio de lista y,
  * si se negocia, su precio mínimo de venta (tablero 14): sin mínimo, no se negocia.
  */
@@ -406,15 +711,111 @@ export const product = pgTable(
     storeId: uuid("store_id").notNull(),
     name: text("name").notNull(),
     category: text("category"),
-    /** «Lo que Sofi puede contar»: material, horma, cuidados. */
+    /** «Lo que Sofi puede contar»: el texto libre de la ficha (material, horma, cuidados). */
     description: text("description").notNull().default(""),
     listPriceCents: integer("list_price_cents").notNull(),
     minPriceCents: integer("min_price_cents"),
     options: jsonb("options").$type<ProductOption[]>().notNull().default([]),
+    /**
+     * Cuál de sus opciones es el color (o el tono, o el acabado): su índice en `options`. Los
+     * colores existen por los valores de esa opción, en su orden; `product_color` guarda solo
+     * cómo se ven (hex) y su foto. Nulo: el producto no tiene color.
+     */
+    colorOption: smallint("color_option"),
+    /** El rubro de su plantilla; nulo: sin datos del rubro. */
+    rubro: text("rubro").$type<ProductIndustry>(),
+    /** Los datos del rubro, por la clave de cada dato de la plantilla (`IndustryValue`). */
+    rubroData: jsonb("rubro_data").$type<Record<string, IndustryValue>>().notNull().default({}),
+    /** El código del producto («ZAP-LONA»), único en la tienda; cada variante tiene el suyo (SKU). */
+    code: text("code"),
+    status: text("status").$type<ProductStatus>(),
+    /** Por encargo: en cuántos días se consigue. */
+    statusDays: smallint("status_days"),
+    /** Con cupo: cuántos se hacen por día. */
+    statusPerDay: smallint("status_per_day"),
+    /** Preventa: el día que llega. */
+    statusDate: date("status_date"),
+    /**
+     * El paquete para la agencia (decisión 10), opcional: el peso en gramos y las medidas en
+     * milímetros, enteros en unidades del SI (ISO 80000), como los pide GS1 para el envío. La
+     * pantalla los muestra en kg y cm. Las tres medidas van juntas.
+     */
+    packageWeightG: integer("package_weight_g"),
+    packageLengthMm: integer("package_length_mm"),
+    packageWidthMm: integer("package_width_mm"),
+    packageHeightMm: integer("package_height_mm"),
+    /** Las palabras con que lo buscan las clientas («zapa», «tenis»). */
+    keywords: text("keywords").array().notNull().default(sql`'{}'::text[]`),
+    /** Si se muestra en la web de la tienda y su nombre en el link, único en la tienda. */
+    webVisible: boolean("web_visible").notNull().default(true),
+    webSlug: text("web_slug"),
+    /**
+     * El precio para revendedoras («por mayor»): desde tantas unidades del producto, cada una a
+     * tanto. Es un precio por cantidad más, con su nombre: no se suma con otro (va el mejor).
+     */
+    wholesaleMinQuantity: smallint("wholesale_min_quantity"),
+    wholesalePriceCents: integer("wholesale_price_cents"),
+    /** El combo: cuánto menos cuesta lo que combina con este (`product_link` «combina») si va junto. */
+    comboPercentOff: smallint("combo_percent_off"),
+    /**
+     * Lo que Sofi puede ofrecer de este producto (tablero 21 del lienzo «gestorIA como odentIA»),
+     * siempre del mismo margen y una sola vez (ADR 0224): poner el envío, unos soles menos, el
+     * precio de la 2.ª unidad y un regalo (lo que regala, en palabras; nulo: no regala).
+     */
+    offerDelivery: boolean("offer_delivery").notNull().default(true),
+    offerDiscount: boolean("offer_discount").notNull().default(true),
+    offerSecondUnit: boolean("offer_second_unit").notNull().default(false),
+    offerGift: text("offer_gift"),
+    /**
+     * «Dura unos … días» (opcional): cuánto le dura a la clienta lo que compró (un labial, una
+     * crema). Con esto Argos le recuerda recomprar antes de que se le acabe.
+     */
+    lastsDays: smallint("lasts_days"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    check(
+      "product_lasts_check",
+      sql`${table.lastsDays} is null or ${table.lastsDays} between 1 and 730`,
+    ),
+    check(
+      "product_wholesale_check",
+      sql`(${table.wholesaleMinQuantity} is null) = (${table.wholesalePriceCents} is null) and (${table.wholesaleMinQuantity} is null or (${table.wholesaleMinQuantity} between 2 and 10000 and ${table.wholesalePriceCents} > 0 and ${table.wholesalePriceCents} < ${table.listPriceCents}))`,
+    ),
+    check(
+      "product_offers_check",
+      sql`(${table.comboPercentOff} is null or ${table.comboPercentOff} between 1 and 90) and (${table.offerGift} is null or char_length(btrim(${table.offerGift})) between 1 and 80)`,
+    ),
+    check(
+      "product_color_option_check",
+      sql`${table.colorOption} is null or ${table.colorOption} between 0 and 2`,
+    ),
+    check(
+      "product_rubro_check",
+      sql`${table.rubro} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`,
+    ),
+    check("product_rubro_data_check", sql`jsonb_typeof(${table.rubroData}) = 'object'`),
+    check(
+      "product_code_check",
+      sql`${table.code} is null or ${table.code} ~ '^[A-Za-z0-9._/-]{1,40}$'`,
+    ),
+    check(
+      "product_status_check",
+      sql`(${table.status} is null or ${inList("status", PRODUCT_STATUSES)}) and coalesce(${table.status} = 'made_to_order', false) = (${table.statusDays} is not null) and coalesce(${table.status} = 'limited_capacity', false) = (${table.statusPerDay} is not null) and coalesce(${table.status} = 'presale', false) = (${table.statusDate} is not null) and (${table.statusDays} is null or ${table.statusDays} between 1 and 365) and (${table.statusPerDay} is null or ${table.statusPerDay} between 1 and 1000)`,
+    ),
+    check(
+      "product_package_check",
+      sql`(${table.packageWeightG} is null or ${table.packageWeightG} between 1 and 1000000) and ((${table.packageLengthMm} is null and ${table.packageWidthMm} is null and ${table.packageHeightMm} is null) or (${table.packageLengthMm} is not null and ${table.packageWidthMm} is not null and ${table.packageHeightMm} is not null and ${table.packageLengthMm} between 1 and 10000 and ${table.packageWidthMm} between 1 and 10000 and ${table.packageHeightMm} between 1 and 10000))`,
+    ),
+    check(
+      "product_keywords_check",
+      sql`cardinality(${table.keywords}) <= ${sql.raw(String(MAX_PRODUCT_KEYWORDS))}`,
+    ),
+    check(
+      "product_web_slug_check",
+      sql`${table.webSlug} is null or (${table.webSlug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(${table.webSlug}) <= 80)`,
+    ),
     check("product_name_check", sql`char_length(btrim(${table.name})) between 1 and 120`),
     check(
       "product_category_check",
@@ -437,10 +838,16 @@ export const product = pgTable(
     }).onDelete("cascade"),
     unique("product_store_id_key").on(table.storeId, table.id),
     uniqueIndex("product_store_name_uidx").on(table.storeId, sql`lower(${table.name})`),
+    uniqueIndex("product_store_code_uidx")
+      .on(table.storeId, sql`lower(${table.code})`)
+      .where(sql`code is not null`),
+    uniqueIndex("product_store_web_slug_uidx")
+      .on(table.storeId, table.webSlug)
+      .where(sql`web_slug is not null`),
   ],
 )
 
-/** El contenido de una foto: se guarda en la base tal como llegó (la pantalla ya la achicó). */
+/** El contenido de una imagen en la base: lo de antes de los buckets (ADR 0236 y 0246), que se muda solo. */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" })
 
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const
@@ -448,6 +855,125 @@ export type PhotoType = (typeof PHOTO_TYPES)[number]
 /** Lo más que pesa una foto (la pantalla la achica antes de subirla) y cuántas lleva un producto. */
 export const MAX_PHOTO_BYTES = 1_500_000
 export const MAX_PRODUCT_PHOTOS = 8
+
+/**
+ * Las fotos y los videos del producto van al almacenamiento (ADR 0236), no a la base: la base
+ * guarda dónde están (`object_key`) y lo que se sabe de ellos. Una foto del producto pesa hasta
+ * 8 MB al subirla (la pantalla la achica antes); el video, hasta 16 MB y 30 segundos, lo que
+ * acepta WhatsApp (Cloud API: MP4 con H.264 y AAC, hasta 16 MB).
+ */
+export const MAX_MEDIA_PHOTO_BYTES = 8_000_000
+export const MAX_VIDEO_BYTES = 16_000_000
+export const MAX_VIDEO_MS = 30_000
+/** La propuesta de quitar el fondo: la que se ve (`usada`) o solo propuesta. La original se guarda siempre. */
+export const CUTOUT_STATES = ["proposed", "used"] as const
+export type CutoutState = (typeof CUTOUT_STATES)[number]
+
+/**
+ * Las imágenes de «Tu marca»: el logo y la foto de portada, una de cada una por tienda. Están en el
+ * bucket de la tienda (`object_key`, ADR 0246); `content` es lo de antes, que el servidor muda solo
+ * al arrancar y se borra en otra entrega.
+ */
+export const STORE_IMAGE_KINDS = ["logo", "cover"] as const
+export type StoreImageKind = (typeof STORE_IMAGE_KINDS)[number]
+
+export const storeImage = pgTable(
+  "store_image",
+  {
+    storeId: uuid("store_id").notNull(),
+    kind: text("kind").$type<StoreImageKind>().notNull(),
+    contentType: text("content_type").$type<PhotoType>().notNull(),
+    content: bytea("content"),
+    /** Dónde está en el bucket de la tienda (`stores/<tienda>/brand/<logo|cover>/<id>`). */
+    objectKey: text("object_key"),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ name: "store_image_pkey", columns: [table.storeId, table.kind] }),
+    check("store_image_kind_check", inList("kind", STORE_IMAGE_KINDS)),
+    check("store_image_type_check", inList("content_type", PHOTO_TYPES)),
+    check(
+      "store_image_size_check",
+      sql`${table.content} is null or octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    check(
+      "store_image_where_check",
+      sql`(${table.content} is null) <> (${table.objectKey} is null) and (${table.objectKey} is null or ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$')`,
+    ),
+    foreignKey({
+      name: "store_image_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * El QR de Yape o Plin de un medio de pago (tablero 6): la imagen tal como la baja la tienda de
+ * su app, mirada por su contenido (JPEG, PNG o WebP), una por medio. Se borra con él. Está en el
+ * bucket de la tienda (`object_key`, ADR 0246); `content` es lo de antes, que se muda solo.
+ */
+export const storePaymentQr = pgTable(
+  "store_payment_qr",
+  {
+    storeId: uuid("store_id").notNull(),
+    methodId: uuid("method_id").notNull(),
+    contentType: text("content_type").$type<PhotoType>().notNull(),
+    content: bytea("content"),
+    /** Dónde está en el bucket de la tienda (`stores/<tienda>/payment-methods/<medio>/qr/<id>`). */
+    objectKey: text("object_key"),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ name: "store_payment_qr_pkey", columns: [table.methodId] }),
+    check("store_payment_qr_type_check", inList("content_type", PHOTO_TYPES)),
+    check(
+      "store_payment_qr_size_check",
+      sql`${table.content} is null or octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    check(
+      "store_payment_qr_where_check",
+      sql`(${table.content} is null) <> (${table.objectKey} is null) and (${table.objectKey} is null or ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$')`,
+    ),
+    foreignKey({
+      name: "store_payment_qr_method_fkey",
+      columns: [table.storeId, table.methodId],
+      foreignColumns: [storePaymentMethod.storeId, storePaymentMethod.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * El nombre del link de la tienda (`calzadosrosa.gestoria24.com`, tableros 10 y 21): uno vigente
+ * por tienda. El que se cambia se queda con ella (`current` falso): nadie más lo toma y el
+ * catálogo lo llevará al nuevo. La clave es el nombre: dos tiendas nunca tienen el mismo, aunque
+ * cada una vea solo los suyos. Qué nombres valen (los reservados) lo decide la API; aquí, su forma:
+ * letras sin tilde, números y guiones sueltos, de 3 a 63 (lo que cabe en un nombre de dominio).
+ */
+export const storeLink = pgTable(
+  "store_link",
+  {
+    name: text("name").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    current: boolean("current").notNull().default(true),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "store_link_name_check",
+      sql`${table.name} ~ '^[a-z0-9](-?[a-z0-9]){2,62}$' and char_length(${table.name}) <= 63`,
+    ),
+    foreignKey({
+      name: "store_link_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    uniqueIndex("store_link_current_uidx").on(table.storeId).where(sql`${table.current}`),
+  ],
+)
 
 export const productPhoto = pgTable(
   "product_photo",
@@ -457,15 +983,41 @@ export const productPhoto = pgTable(
     productId: uuid("product_id").notNull(),
     position: smallint("position").notNull().default(0),
     contentType: text("content_type").$type<PhotoType>().notNull(),
-    content: bytea("content").notNull(),
+    /**
+     * Lo de antes del almacenamiento (ADR 0236): la foto en la base. Las nuevas no lo llevan; las
+     * de antes se mudan solas al arrancar el servidor (`moveStoredPhotos`) y la columna se borra
+     * en otra entrega, cuando ninguna imagen del servidor la lea.
+     */
+    content: bytea("content"),
+    /** Dónde está en el almacenamiento: la carpeta de la foto, con su original y sus copias. */
+    objectKey: text("object_key"),
+    /** La original, como llegó: su peso y su tamaño en píxeles. */
+    sizeBytes: integer("size_bytes"),
+    width: integer("width"),
+    height: integer("height"),
+    /** La propuesta de quitar el fondo (decisión 9): nula si no hay; la original se guarda siempre. */
+    cutout: text("cutout").$type<CutoutState>(),
+    /** La carpeta de esa propuesta (`<object_key>/cutouts/<id>`): cada propuesta, la suya. */
+    cutoutId: uuid("cutout_id"),
+    /** El color al que pertenece (decisión 9); nulo: vale para todos. */
+    colorId: uuid("color_id"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [
+  (table): PgTableExtraConfigValue[] => [
     check("product_photo_type_check", inList("content_type", PHOTO_TYPES)),
+    foreignKey({
+      name: "product_photo_color_fkey",
+      columns: [table.storeId, table.colorId],
+      foreignColumns: [productColor.storeId, productColor.id],
+    }),
     check(
       "product_photo_size_check",
-      sql`octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+      sql`${table.content} is null or octet_length(${table.content}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    check(
+      "product_photo_where_check",
+      sql`(${table.content} is not null or ${table.objectKey} is not null) and (${table.objectKey} is null or ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$') and (${table.sizeBytes} is null or ${table.sizeBytes} between 1 and ${sql.raw(String(MAX_MEDIA_PHOTO_BYTES))}) and (${table.cutout} is null or (${table.objectKey} is not null and ${inList("cutout", CUTOUT_STATES)})) and (${table.cutout} is null) = (${table.cutoutId} is null)`,
     ),
     foreignKey({
       name: "product_photo_product_fkey",
@@ -474,6 +1026,372 @@ export const productPhoto = pgTable(
     }).onDelete("cascade"),
     unique("product_photo_store_id_key").on(table.storeId, table.id),
     index("product_photo_product_idx").on(table.productId, table.position),
+  ],
+)
+
+/**
+ * Cómo se ve un color de un producto (decisiones 6 y 9): su hex (`#rrggbb`, en minúsculas), el
+ * segundo si es bicolor y la foto que manda Sofi cuando piden ese color. Qué colores hay y en qué
+ * orden no se guarda aquí: son los valores de la opción del color (`product.color_option`), y
+ * `value` es uno de ellos. Un valor sin fila es un color sin hex ni foto todavía.
+ */
+export const productColor = pgTable(
+  "product_color",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    value: text("value").notNull(),
+    hex: text("hex"),
+    hex2: text("hex2"),
+    photoId: uuid("photo_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    check("product_color_value_check", sql`char_length(btrim(${table.value})) between 1 and 30`),
+    check(
+      "product_color_hex_check",
+      sql`(${table.hex} is null or ${table.hex} ~ '^#[0-9a-f]{6}$') and (${table.hex2} is null or (${table.hex} is not null and ${table.hex2} ~ '^#[0-9a-f]{6}$'))`,
+    ),
+    foreignKey({
+      name: "product_color_product_fkey",
+      columns: [table.storeId, table.productId],
+      foreignColumns: [product.storeId, product.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "product_color_photo_fkey",
+      columns: [table.storeId, table.photoId],
+      foreignColumns: [productPhoto.storeId, productPhoto.id],
+    }),
+    unique("product_color_store_id_key").on(table.storeId, table.id),
+    uniqueIndex("product_color_value_uidx").on(table.productId, sql`lower(${table.value})`),
+  ],
+)
+
+/**
+ * El video corto de un producto o de uno de sus colores (decisión 9, «Puesta, caminando · 0:12»):
+ * Sofi lo manda cuando la clienta pide verla puesta. Uno por producto y color (nulo: el del
+ * producto). Está en el almacenamiento (ADR 0236), listo para WhatsApp: MP4 con H.264 sin
+ * cuadros B y AAC, hasta 16 MB y 30 segundos, con su póster (la imagen que se ve antes de darle).
+ */
+export const productVideo = pgTable(
+  "product_video",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    colorId: uuid("color_id"),
+    /** Lo que muestra, como lo dice la tienda: «Puesta, caminando». */
+    label: text("label").notNull().default(""),
+    objectKey: text("object_key").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    check(
+      "product_video_check",
+      sql`char_length(${table.label}) <= 60 and ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$' and ${table.sizeBytes} between 1 and ${sql.raw(String(MAX_VIDEO_BYTES))} and ${table.durationMs} between 1 and ${sql.raw(String(MAX_VIDEO_MS))} and ${table.width} between 1 and 4096 and ${table.height} between 1 and 4096`,
+    ),
+    foreignKey({
+      name: "product_video_product_fkey",
+      columns: [table.storeId, table.productId],
+      foreignColumns: [product.storeId, product.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "product_video_color_fkey",
+      columns: [table.storeId, table.colorId],
+      foreignColumns: [productColor.storeId, productColor.id],
+    }),
+    // Uno por producto y por color: el del producto lleva el color nulo.
+    uniqueIndex("product_video_color_uidx").on(
+      table.productId,
+      sql`coalesce(${table.colorId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+    ),
+  ],
+)
+
+/** «Cargar muchos» (decisiones 3 y 4): una carga abierta se revisa; nada pasa al catálogo hasta «Crear». */
+export const BULK_LOAD_STATES = ["open", "created", "discarded"] as const
+export type BulkLoadState = (typeof BULK_LOAD_STATES)[number]
+/** Cada producto de la carga: por revisar, listo o quitado (no se crea). */
+export const BULK_ITEM_STATES = ["to_review", "ready", "removed"] as const
+export type BulkItemState = (typeof BULK_ITEM_STATES)[number]
+/** Lo más que lleva una carga: fotos y productos. */
+export const MAX_BULK_PHOTOS = 500
+export const MAX_BULK_ITEMS = 300
+/**
+ * Una carga abierta que nadie toca en estos días se descarta sola (decisión del dueño del 28 nov):
+ * sus fotos van a `media_trash`, como al «Descartar». Tocarla es sumarle, cambiarle o quitarle un
+ * producto o una foto (`touched_at`, que anota la base).
+ */
+export const BULK_LOAD_STALE_DAYS = 30
+/** Quien descarta sola una carga vencida (`finished_by`): no es una persona. */
+export const BULK_LOAD_STALE_ACTOR = "sistema:carga-vencida"
+
+/** Una variante de un producto de la carga: los valores de sus opciones, su stock y, si quiere, su código, su precio y su costo. */
+export interface BulkVariant {
+  values: string[]
+  stock: number
+  sku?: string | null
+  priceCents?: number | null
+  costCents?: number | null
+}
+
+/**
+ * Una carga de muchos productos: la abre una persona y queda abierta hasta «Crear» o «Descartar».
+ * Sus fotos ya están en el almacenamiento; sus productos, solo aquí.
+ */
+export const bulkLoad = pgTable(
+  "bulk_load",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    state: text("state").$type<BulkLoadState>().notNull().default("open"),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** La última vez que alguien le sumó, cambió o quitó un producto o una foto (lo anota la base). */
+    touchedAt: timestamp("touched_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Quién la creó o la descartó, cuándo y cuántos productos pasaron al catálogo. */
+    finishedBy: text("finished_by"),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdProducts: integer("created_products"),
+  },
+  (table) => [
+    check(
+      "bulk_load_state_check",
+      sql`${inList("state", BULK_LOAD_STATES)} and (${table.state} = 'open') = (${table.finishedAt} is null) and (${table.state} = 'created') = (${table.createdProducts} is not null)`,
+    ),
+    foreignKey({
+      name: "bulk_load_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    unique("bulk_load_store_id_key").on(table.storeId, table.id),
+    index("bulk_load_store_idx").on(table.storeId, table.createdAt),
+    index("bulk_load_open_touched_idx").on(table.touchedAt).where(sql`${table.state} = 'open'`),
+  ],
+)
+
+/** Un producto de la carga, armado desde sus fotos o desde la hoja: todavía no está en el catálogo. */
+export const bulkLoadItem = pgTable(
+  "bulk_load_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    loadId: uuid("load_id").notNull(),
+    position: integer("position").notNull().default(0),
+    state: text("state").$type<BulkItemState>().notNull().default("to_review"),
+    name: text("name").notNull().default(""),
+    category: text("category"),
+    description: text("description").notNull().default(""),
+    listPriceCents: bigint("list_price_cents", { mode: "number" }),
+    options: jsonb("options").$type<ProductOption[]>().notNull().default([]),
+    variants: jsonb("variants").$type<BulkVariant[]>().notNull().default([]),
+    /** La duda que se muestra en amarillo («¿Material? No se ve»); no frena «Crear». */
+    doubt: text("doubt"),
+    /** La fila de la hoja de donde salió (la cabecera es la 1). */
+    sheetRow: integer("sheet_row"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "bulk_load_item_check",
+      sql`${inList("state", BULK_ITEM_STATES)} and char_length(${table.name}) <= 120 and (${table.category} is null or char_length(${table.category}) <= 60) and char_length(${table.description}) <= 2000 and (${table.doubt} is null or char_length(${table.doubt}) <= 200) and (${table.listPriceCents} is null or ${table.listPriceCents} between 1 and 100000000) and jsonb_typeof(${table.options}) = 'array' and jsonb_typeof(${table.variants}) = 'array' and jsonb_array_length(${table.variants}) <= 200`,
+    ),
+    foreignKey({
+      name: "bulk_load_item_load_fkey",
+      columns: [table.storeId, table.loadId],
+      foreignColumns: [bulkLoad.storeId, bulkLoad.id],
+    }).onDelete("cascade"),
+    unique("bulk_load_item_store_id_key").on(table.storeId, table.id),
+    index("bulk_load_item_load_idx").on(table.loadId, table.position),
+  ],
+)
+
+/** Una foto de la carga, ya en el almacenamiento, con el producto de la carga al que va (nulo: suelta). */
+export const bulkLoadPhoto = pgTable(
+  "bulk_load_photo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    loadId: uuid("load_id").notNull(),
+    itemId: uuid("item_id"),
+    position: integer("position").notNull().default(0),
+    /** El nombre del archivo, para unirla a la fila de la hoja que la nombra. */
+    fileName: text("file_name").notNull().default(""),
+    contentType: text("content_type").$type<PhotoType>().notNull(),
+    objectKey: text("object_key").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "bulk_load_photo_check",
+      sql`${inList("content_type", PHOTO_TYPES)} and char_length(${table.fileName}) <= 200 and ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$' and ${table.sizeBytes} between 1 and ${sql.raw(String(MAX_MEDIA_PHOTO_BYTES))}`,
+    ),
+    foreignKey({
+      name: "bulk_load_photo_load_fkey",
+      columns: [table.storeId, table.loadId],
+      foreignColumns: [bulkLoad.storeId, bulkLoad.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "bulk_load_photo_item_fkey",
+      columns: [table.storeId, table.itemId],
+      foreignColumns: [bulkLoadItem.storeId, bulkLoadItem.id],
+    }),
+    index("bulk_load_photo_load_idx").on(table.loadId, table.position),
+  ],
+)
+
+/**
+ * Lo que hay que borrar del almacenamiento (ADR 0236): la base anota la carpeta al borrar la fila
+ * que la usaba (también al borrar el producto, la tienda o la carga entera) y el servidor la
+ * borra después, con el dueño de la base. Una carpeta que otra fila sigue usando no se anota.
+ * La aplicación no la lee ni la escribe.
+ */
+export const mediaTrash = pgTable("media_trash", {
+  objectKey: text("object_key").primaryKey(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+})
+
+/*
+ * Lo que propone la IA de fotos (lienzo «La ficha del producto», decisiones 3, 7, 9 y 10): mira
+ * las fotos y propone; nunca guarda sola. Cada vez que mira es un `ai_look` (cuenta para el tope
+ * del día y anota lo que costó) y deja sus propuestas en `ai_proposal`, que una persona usa, cambia
+ * o descarta. Usar una pasa por la operación de siempre de la ficha o de la carga.
+ */
+
+/** Qué miró: las fotos de un producto, las de un producto de una carga, las fotos sueltas de una carga (para juntarlas) o un texto que la persona escribió (solo para reescribirlo). */
+export const AI_LOOK_KINDS = ["product", "bulk_item", "bulk_load", "text"] as const
+export type AiLookKind = (typeof AI_LOOK_KINDS)[number]
+/** Mirando (esperando al modelo), lista o falló (con su motivo). */
+export const AI_LOOK_STATES = ["looking", "done", "failed"] as const
+export type AiLookState = (typeof AI_LOOK_STATES)[number]
+
+/** Cada vez que la IA mira: a pedido de quién, cuántas fotos (lo que cuenta para el tope) y lo que costó. */
+export const aiLook = pgTable(
+  "ai_look",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    kind: text("kind").$type<AiLookKind>().notNull(),
+    productId: uuid("product_id"),
+    loadId: uuid("load_id"),
+    /** El producto de la carga que miró (sin llave: la carga puede juntarlo o quitarlo después). */
+    itemId: uuid("item_id"),
+    /** Cuántas fotos miró; un texto cuenta como una. Es lo que suma para el tope del día. */
+    photos: integer("photos").notNull(),
+    state: text("state").$type<AiLookState>().notNull().default("looking"),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens"),
+    cachedTokens: integer("cached_tokens"),
+    outputTokens: integer("output_tokens"),
+    /** Lo que costó, en millonésimas de USD, con el precio de lista; nulo si no se sabe. */
+    costMicros: integer("cost_micros"),
+    /** Por qué falló, en palabras para la persona. */
+    failure: text("failure"),
+    /** Lo que avisa de las fotos («La foto 3 parece de otro producto»). */
+    notice: text("notice"),
+    requestedBy: text("requested_by").notNull(),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "ai_look_check",
+      sql`${inList("kind", AI_LOOK_KINDS)} and ${inList("state", AI_LOOK_STATES)} and ${table.photos} between 1 and 100 and (${table.state} = 'looking') = (${table.finishedAt} is null) and (${table.failure} is null or char_length(${table.failure}) <= 300) and (${table.notice} is null or char_length(${table.notice}) <= 300) and (${table.kind} <> 'product' or ${table.productId} is not null) and (${table.kind} not in ('bulk_load', 'bulk_item') or ${table.loadId} is not null) and (${table.kind} <> 'bulk_item' or ${table.itemId} is not null)`,
+    ),
+    foreignKey({
+      name: "ai_look_product_fkey",
+      columns: [table.storeId, table.productId],
+      foreignColumns: [product.storeId, product.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "ai_look_load_fkey",
+      columns: [table.storeId, table.loadId],
+      foreignColumns: [bulkLoad.storeId, bulkLoad.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "ai_look_store_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    unique("ai_look_store_id_key").on(table.storeId, table.id),
+    index("ai_look_store_idx").on(table.storeId, table.requestedAt),
+  ],
+)
+
+/** El estado de una propuesta: propuesta (espera a una persona), usada, cambiada (usada con otro valor) o descartada. */
+export const AI_PROPOSAL_STATES = ["proposed", "used", "changed", "discarded"] as const
+export type AiProposalState = (typeof AI_PROPOSAL_STATES)[number]
+
+/**
+ * Una propuesta de la IA para un campo: el nombre, la categoría, el rubro, un color con sus fotos,
+ * un dato del rubro que se ve, las palabras de búsqueda, la descripción, la pregunta por lo que no
+ * se ve o juntar fotos sueltas de una carga. Es de un producto, de un producto de una carga o de la
+ * carga; al crear el producto desde la carga, las abiertas pasan al producto. Nunca el precio ni el
+ * paquete (decisión 10).
+ */
+export const aiProposal = pgTable(
+  "ai_proposal",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    lookId: uuid("look_id").notNull(),
+    productId: uuid("product_id"),
+    loadId: uuid("load_id"),
+    itemId: uuid("item_id"),
+    /** `nombre`, `categoria`, `rubro`, `descripcion`, `palabras`, `color`, `dato:<clave>`, `pregunta:<clave>` o `juntar`. */
+    field: text("field").notNull(),
+    /** Lo que propone, con la forma de su campo; nulo en una pregunta. */
+    value: jsonb("value").$type<unknown>(),
+    /** Por qué lo propone, en palabras («Se lee en la etiqueta»), o la pregunta. */
+    reason: text("reason").notNull(),
+    state: text("state").$type<AiProposalState>().notNull().default("proposed"),
+    /** Lo que quedó al cambiarla («Cambiar»). */
+    appliedValue: jsonb("applied_value").$type<unknown>(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedBy: text("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "ai_proposal_check",
+      sql`${inList("state", AI_PROPOSAL_STATES)} and ${table.field} ~ '^(nombre|categoria|rubro|descripcion|palabras|color|juntar|(dato|pregunta):[a-z][a-z0-9_]{0,39})$' and char_length(${table.reason}) between 1 and 300 and (${table.value} is null or octet_length(${table.value}::text) <= 8000) and (${table.appliedValue} is null or octet_length(${table.appliedValue}::text) <= 8000) and (${table.state} = 'proposed') = (${table.decidedAt} is null) and (${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.productId} is not null or ${table.itemId} is not null or ${table.loadId} is not null)`,
+    ),
+    foreignKey({
+      name: "ai_proposal_look_fkey",
+      columns: [table.storeId, table.lookId],
+      foreignColumns: [aiLook.storeId, aiLook.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "ai_proposal_product_fkey",
+      columns: [table.storeId, table.productId],
+      foreignColumns: [product.storeId, product.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "ai_proposal_item_fkey",
+      columns: [table.storeId, table.itemId],
+      foreignColumns: [bulkLoadItem.storeId, bulkLoadItem.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "ai_proposal_load_fkey",
+      columns: [table.storeId, table.loadId],
+      foreignColumns: [bulkLoad.storeId, bulkLoad.id],
+    }).onDelete("cascade"),
+    index("ai_proposal_product_idx").on(table.productId, table.createdAt),
+    index("ai_proposal_item_idx").on(table.itemId),
+    index("ai_proposal_load_idx").on(table.loadId),
   ],
 )
 
@@ -496,6 +1414,11 @@ export const productVariant = pgTable(
     priceCents: integer("price_cents"),
     /** Una de las fotos del producto; al borrarla, la variante vuelve a la del producto. */
     photoId: uuid("photo_id"),
+    /**
+     * Su código de barras: un GTIN de GS1 (EAN-13, UPC-A de 12, EAN-8 o GTIN-14), el que usan los
+     * catálogos de Meta y Google (`gtin`). La API comprueba su dígito verificador; aquí, su forma.
+     */
+    barcode: text("barcode"),
     stock: integer("stock").notNull().default(0),
     removedAt: timestamp("removed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -503,6 +1426,13 @@ export const productVariant = pgTable(
   },
   (table) => [
     check("product_variant_sku_check", sql`${table.sku} ~ '^[A-Za-z0-9._/-]{1,40}$'`),
+    check(
+      "product_variant_barcode_check",
+      sql`${table.barcode} is null or ${table.barcode} ~ '^([0-9]{8}|[0-9]{12,14})$'`,
+    ),
+    uniqueIndex("product_variant_barcode_uidx")
+      .on(table.storeId, table.barcode)
+      .where(sql`removed_at is null and barcode is not null`),
     check(
       "product_variant_price_check",
       sql`${table.priceCents} is null or ${table.priceCents} > 0`,
@@ -530,8 +1460,17 @@ export const productVariant = pgTable(
   ],
 )
 
-/** Lo que mueve el stock (decisión 3): una entrada, una venta, su anulación o un ajuste a mano. */
-export const STOCK_MOVEMENT_KINDS = ["entrada", "venta", "anulacion", "ajuste"] as const
+/**
+ * Lo que mueve el stock (decisión 3): una entrada, una venta, su anulación, un ajuste a mano o una
+ * devolución (lo que vuelve de un pedido entregado con un cambio, con su motivo; tablero 17).
+ */
+export const STOCK_MOVEMENT_KINDS = [
+  "entry",
+  "sale",
+  "cancellation",
+  "adjustment",
+  "return",
+] as const
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number]
 
 /**
@@ -553,9 +1492,9 @@ export const stockMovement = pgTable(
     balance: integer("balance").notNull().default(0),
     /** En una entrada, lo que costó cada unidad (opcional): con él se avisa si el mínimo queda cerca. */
     unitCostCents: integer("unit_cost_cents"),
-    /** En un ajuste, el motivo escrito; en una entrada, una nota opcional. */
+    /** En un ajuste o una devolución, el motivo; en una entrada, una nota opcional. */
     reason: text("reason"),
-    /** En una venta o su anulación, el pedido (B4). */
+    /** En una venta, su anulación o una devolución, el pedido (B4). */
     reference: text("reference"),
     actorUserId: text("actor_user_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -564,19 +1503,19 @@ export const stockMovement = pgTable(
     check("stock_movement_kind_check", inList("kind", STOCK_MOVEMENT_KINDS)),
     check(
       "stock_movement_sign_check",
-      sql`case ${table.kind} when 'entrada' then ${table.quantity} > 0 when 'anulacion' then ${table.quantity} > 0 when 'venta' then ${table.quantity} < 0 else ${table.quantity} <> 0 end`,
+      sql`case ${table.kind} when 'entry' then ${table.quantity} > 0 when 'cancellation' then ${table.quantity} > 0 when 'return' then ${table.quantity} > 0 when 'sale' then ${table.quantity} < 0 else ${table.quantity} <> 0 end`,
     ),
     check(
       "stock_movement_reason_check",
-      sql`(${table.kind} <> 'ajuste' or char_length(btrim(coalesce(${table.reason}, ''))) >= 3) and (${table.reason} is null or char_length(${table.reason}) <= 300)`,
+      sql`(${table.kind} not in ('adjustment','return') or char_length(btrim(coalesce(${table.reason}, ''))) >= 3) and (${table.reason} is null or char_length(${table.reason}) <= 300)`,
     ),
     check(
       "stock_movement_cost_check",
-      sql`${table.unitCostCents} is null or (${table.kind} = 'entrada' and ${table.unitCostCents} >= 0)`,
+      sql`${table.unitCostCents} is null or (${table.kind} = 'entry' and ${table.unitCostCents} >= 0)`,
     ),
     check(
       "stock_movement_reference_check",
-      sql`(${table.kind} in ('venta','anulacion')) = (${table.reference} is not null) and (${table.reference} is null or char_length(${table.reference}) between 1 and 80)`,
+      sql`(${table.kind} in ('sale','cancellation','return')) = (${table.reference} is not null) and (${table.reference} is null or char_length(${table.reference}) between 1 and 80)`,
     ),
     check("stock_movement_balance_check", sql`${table.balance} >= 0`),
     foreignKey({
@@ -617,9 +1556,10 @@ export const productQuantityPrice = pgTable(
 )
 
 /**
- * Una promoción con fecha: un porcentaje menos, de un día a otro (inclusive). No se suma con
- * otra ni con el precio por cantidad: va la mejor para el cliente (tablero 14). En un mismo
- * producto no se pisan.
+ * Una promoción con fecha: un porcentaje menos, de un día a otro (inclusive), para todo el
+ * producto o solo para un color o una talla (un valor de una de sus opciones). No se suma con
+ * otra ni con el precio por cantidad: va la mejor para el cliente (tablero 14). Dos del mismo
+ * alcance no se pisan.
  */
 export const productPromotion = pgTable(
   "product_promotion",
@@ -631,12 +1571,19 @@ export const productPromotion = pgTable(
     percentOff: smallint("percent_off").notNull(),
     startsOn: date("starts_on").notNull(),
     endsOn: date("ends_on").notNull(),
+    /** Su alcance: la opción (su índice en `product.options`) y su valor; nulos: todo el producto. */
+    optionIndex: smallint("option_index"),
+    optionValue: text("option_value"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("product_promotion_name_check", sql`char_length(btrim(${table.name})) between 1 and 60`),
     check("product_promotion_percent_check", sql`${table.percentOff} between 1 and 90`),
     check("product_promotion_dates_check", sql`${table.endsOn} >= ${table.startsOn}`),
+    check(
+      "product_promotion_scope_check",
+      sql`(${table.optionIndex} is null) = (${table.optionValue} is null) and (${table.optionIndex} is null or (${table.optionIndex} between 0 and 2 and char_length(btrim(${table.optionValue})) between 1 and 30))`,
+    ),
     foreignKey({
       name: "product_promotion_product_fkey",
       columns: [table.storeId, table.productId],
@@ -647,7 +1594,7 @@ export const productPromotion = pgTable(
 )
 
 /** Lo que Sofi puede recomendar junto a un producto: algo parecido o algo que combina. */
-export const PRODUCT_RELATIONS = ["parecido", "combina"] as const
+export const PRODUCT_RELATIONS = ["similar", "matches"] as const
 export type ProductRelation = (typeof PRODUCT_RELATIONS)[number]
 
 /** Una relación entre dos productos; vale para los dos, así que se guarda una vez (el menor primero). */
@@ -681,6 +1628,225 @@ export const productLink = pgTable(
 )
 
 /*
+ * La ficha del producto (lienzo «La ficha del producto»): la plantilla de cada rubro que ajusta la
+ * tienda, lo que Sofi no supo y el historial de cada cambio.
+ */
+
+/** Los tipos de un dato del rubro: una opción, un número con su unidad, un texto, uno por talla, una tabla por talla o una fecha. */
+export const TEMPLATE_FIELD_TYPES = [
+  "option",
+  "number",
+  "text",
+  "by_size",
+  "table",
+  "date",
+] as const
+export type TemplateFieldType = (typeof TEMPLATE_FIELD_TYPES)[number]
+
+/**
+ * Lo que la tienda ajustó de la plantilla de un rubro (decisión 1). La plantilla fija vive en el
+ * código (`apps/api/src/industries.ts`); sin filas, la tienda usa esa. Con filas, la plantilla de la
+ * tienda es esta lista, en su orden: un dato fijo guarda solo si Sofi lo necesita, su lugar y si se
+ * quitó (`hidden`), y su nombre, tipo y valores siguen saliendo del código; uno propio de la tienda
+ * guarda también su nombre, su tipo y sus valores.
+ */
+export const storeTemplateField = pgTable(
+  "store_template_field",
+  {
+    storeId: uuid("store_id").notNull(),
+    rubro: text("rubro").$type<ProductIndustry>().notNull(),
+    key: text("key").notNull(),
+    position: smallint("position").notNull(),
+    needed: boolean("needed").notNull(),
+    hidden: boolean("hidden").notNull().default(false),
+    /** Solo en un dato propio de la tienda. */
+    label: text("label"),
+    type: text("type").$type<TemplateFieldType>(),
+    options: text("options").array(),
+    columns: text("columns").array(),
+    unit: text("unit"),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: "store_template_field_pkey",
+      columns: [table.storeId, table.rubro, table.key],
+    }),
+    check("store_template_field_rubro_check", inList("rubro", PRODUCT_INDUSTRIES)),
+    check("store_template_field_key_check", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      "store_template_field_own_check",
+      sql`(${table.label} is null) = (${table.type} is null) and (${table.type} is null or ${inList("type", TEMPLATE_FIELD_TYPES)}) and (${table.label} is null or char_length(btrim(${table.label})) between 1 and 60) and (${table.label} is not null or (${table.options} is null and ${table.columns} is null and ${table.unit} is null))`,
+    ),
+    check(
+      "store_template_field_values_check",
+      sql`(${table.options} is null or cardinality(${table.options}) between 1 and 20) and (${table.columns} is null or cardinality(${table.columns}) between 1 and 6) and (${table.unit} is null or char_length(btrim(${table.unit})) between 1 and 12)`,
+    ),
+    foreignKey({
+      name: "store_template_field_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * Lo que Sofi no supo de un producto (decisión 11): la pregunta de la clienta y su conversación, y
+ * la respuesta de la tienda. Sofi solo la anota (`0066_reglas_la_ficha_del_producto.sql`). Ventas
+ * responde y puede pedir que se guarde en la ficha (`save_requested`); el Dueño o el Administrador
+ * la guardan (`saved_at`), y desde ahí Sofi la usa. Una persona también anota en la ficha una
+ * pregunta ya respondida, sin conversación.
+ */
+export const productQuestion = pgTable(
+  "product_question",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    conversationId: uuid("conversation_id"),
+    question: text("question").notNull(),
+    askedBy: text("asked_by").notNull(),
+    askedAt: timestamp("asked_at", { withTimezone: true }).notNull().defaultNow(),
+    answer: text("answer"),
+    answeredBy: text("answered_by"),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    /** Ventas respondió y propone guardarla en la ficha: espera a quien cambia el catálogo. */
+    saveRequested: boolean("save_requested").notNull().default(false),
+    savedBy: text("saved_by"),
+    savedAt: timestamp("saved_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "product_question_texts_check",
+      sql`char_length(btrim(${table.question})) between 3 and 500 and (${table.answer} is null or char_length(btrim(${table.answer})) between 1 and 1000)`,
+    ),
+    check(
+      "product_question_answer_check",
+      sql`(${table.answer} is null) = (${table.answeredBy} is null) and (${table.answer} is null) = (${table.answeredAt} is null) and (${table.savedAt} is null) = (${table.savedBy} is null) and (${table.savedAt} is null or ${table.answer} is not null) and (not ${table.saveRequested} or (${table.answer} is not null and ${table.savedAt} is null))`,
+    ),
+    foreignKey({
+      name: "product_question_product_fkey",
+      columns: [table.storeId, table.productId],
+      foreignColumns: [product.storeId, product.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "product_question_conversation_fkey",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }),
+    index("product_question_product_idx").on(table.productId, table.askedAt),
+    index("product_question_open_idx")
+      .on(table.storeId, table.askedAt)
+      .where(sql`answer is null or save_requested`),
+  ],
+)
+
+/** Lo que se anota de cada cambio de la ficha. */
+export const PRODUCT_EVENT_ACTIONS = ["created", "changed", "grid", "photo", "question"] as const
+export type ProductEventAction = (typeof PRODUCT_EVENT_ACTIONS)[number]
+
+/** Un cambio de un campo: cómo estaba y cómo quedó (lo que usa «Deshacer»). */
+export interface ProductChange {
+  field: string
+  from: unknown
+  to: unknown
+}
+
+/**
+ * El historial de la ficha: cada cambio con quién y cuándo, campo por campo, para «Quién cambió
+ * qué» y para deshacer (que es otro cambio, con los valores de antes). Solo se agrega.
+ */
+export const productEvent = pgTable(
+  "product_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    actorUserId: text("actor_user_id").notNull(),
+    action: text("action").$type<ProductEventAction>().notNull(),
+    changes: jsonb("changes").$type<ProductChange[]>().notNull().default([]),
+    /** El motivo que escribió, si bajó stock. */
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("product_event_action_check", inList("action", PRODUCT_EVENT_ACTIONS)),
+    check(
+      "product_event_changes_check",
+      sql`jsonb_typeof(${table.changes}) = 'array' and (${table.reason} is null or char_length(${table.reason}) <= 300)`,
+    ),
+    foreignKey({
+      name: "product_event_product_fkey",
+      columns: [table.storeId, table.productId],
+      foreignColumns: [product.storeId, product.id],
+    }).onDelete("cascade"),
+    index("product_event_product_idx").on(table.productId, table.createdAt),
+  ],
+)
+
+/*
+ * Despachos (entrega 3 del lienzo «gestorIA como odentIA», tableros 6, 17, 23 y 24): qué sale,
+ * cuándo y quién lo lleva, y el efectivo que cobró cada repartidor hasta que la tienda lo recibe.
+ */
+
+/**
+ * Quien lleva los pedidos de la tienda: una persona del equipo (`user_id`) o un nombre externo
+ * sencillo («Kevin»). Es de la tienda y no se borra: lo que llevó y lo que cobró siguen con su
+ * nombre. Cuando llegue gestorIA Reparto, el repartidor externo que acepte su invitación queda
+ * enlazado a su cuenta en este mismo `user_id`, sin cambiar sus pedidos ni su efectivo (ADR 0228).
+ */
+export const storeCourier = pgTable(
+  "store_courier",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    /** Como lo ve la tienda; con `user_id`, el de su cuenta al elegirlo. */
+    name: text("name").notNull(),
+    /** Su cuenta: la de una persona del equipo y, más adelante, la del repartidor que se unió. */
+    userId: text("user_id"),
+    isActive: boolean("is_active").notNull().default(true),
+    /** Su celular en E.164, para escribirle por WhatsApp (el de fuera; el del equipo tiene su cuenta). */
+    phone: text("phone"),
+    /**
+     * Lo que la tienda le paga por cada entrega, en la unidad menor de la moneda de la tienda.
+     * Null: sin pago por entrega (alguien del equipo, o aún no se acordó). Lo anota la tienda para
+     * saber cuánto le debe; gestorIA no le paga ni lo descuenta de nada.
+     */
+    payCents: integer("pay_cents"),
+    /** Si la clienta no estaba, el viaje se le paga igual. */
+    failedTripPaid: boolean("failed_trip_paid").notNull().default(true),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("store_courier_name_check", sql`char_length(btrim(${table.name})) between 1 and 80`),
+    check(
+      "store_courier_pay_check",
+      sql`(${table.payCents} is null or ${table.payCents} between 0 and 100000000) and (${table.phone} is null or ${table.phone} ~ '^[+][1-9][0-9]{6,14}$')`,
+    ),
+    foreignKey({
+      name: "store_courier_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "store_courier_user_fkey",
+      columns: [table.userId],
+      foreignColumns: [accountCopy.userId],
+    }),
+    unique("store_courier_store_id_key").on(table.storeId, table.id),
+    // Una cuenta es un solo repartidor en cada tienda; un nombre externo, también.
+    uniqueIndex("store_courier_user_uidx")
+      .on(table.storeId, table.userId)
+      .where(sql`user_id is not null`),
+    uniqueIndex("store_courier_name_uidx")
+      .on(table.storeId, sql`lower(btrim(${table.name}))`)
+      .where(sql`user_id is null`),
+  ],
+)
+
+/*
  * Los pedidos (paso B4 del lienzo B, tableros 2, 5 y 14): lo que se vendió, cómo se cobra y
  * cómo se entrega. Un pedido guarda una copia de lo que se acordó (nombres, precios, la forma
  * de entrega y el medio de pago): lo que cambie después en la configuración no lo toca.
@@ -688,20 +1854,20 @@ export const productLink = pgTable(
 
 /**
  * Los estados de un pedido (tablero 2). «Pago por confirmar» nunca se muestra como pagado.
- * Uno que se paga al recibir empieza en `por_salir`: se cobra en la puerta.
+ * Uno que se paga al recibir empieza en `to_ship`: se cobra en la puerta.
  */
 export const ORDER_STATES = [
-  "por_pagar",
-  "por_confirmar",
-  "por_salir",
-  "en_camino",
-  "entregado",
-  "anulado",
+  "to_pay",
+  "to_confirm",
+  "to_ship",
+  "on_the_way",
+  "delivered",
+  "cancelled",
 ] as const
 export type OrderState = (typeof ORDER_STATES)[number]
 
 /** Por dónde llegó la venta. «otro» es la que llega por otro lado: una llamada o la tienda. */
-export const ORDER_CHANNELS = ["whatsapp", "instagram", "messenger", "otro"] as const
+export const ORDER_CHANNELS = ["whatsapp", "instagram", "messenger", "other"] as const
 export type OrderChannel = (typeof ORDER_CHANNELS)[number]
 
 export const saleOrder = pgTable(
@@ -709,12 +1875,39 @@ export const saleOrder = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id").notNull(),
-    /** El número que ve la persona («0142»), seguido en cada tienda. */
+    /** El número del pedido, seguido en cada tienda: no se reinicia aunque cambien las letras. */
     number: integer("number").notNull(),
+    /**
+     * Lo de la tienda el día en que nació el pedido, que no cambia después: lo copia la base al
+     * crearlo (`sale_order_stamp`) y la aplicación no lo puede escribir ni cambiar. La moneda de
+     * sus importes, el régimen de impuestos (solo de una tienda de Perú; nulo: no lo había dicho) y
+     * las letras de su número.
+     */
+    currency: text("currency"),
+    taxRegime: text("tax_regime").$type<TaxRegime>(),
+    numberPrefix: text("number_prefix"),
+    /** El número que ve la persona («CR-0142» o «0142»). */
+    code: text("code")
+      .generatedAlwaysAs(
+        sql`coalesce(number_prefix || '-', '') || case when number < 10000 then lpad(number::text, 4, '0') else number::text end`,
+      )
+      .notNull(),
     state: text("state").$type<OrderState>().notNull(),
     channel: text("channel").$type<OrderChannel>().notNull(),
     /** La conversación de la que salió (B2); nulo si se anotó a mano. */
     conversationId: uuid("conversation_id"),
+    /**
+     * La ficha de la clienta (entrega 4, tablero 8). Nula en los pedidos de antes de Clientes, que
+     * no se unen solos por el teléfono, y en los de «Probar a Sofi». El nombre y el teléfono de
+     * abajo son la copia de lo que se acordó: corregir la ficha no los cambia.
+     */
+    customerId: uuid("customer_id"),
+    /**
+     * El encargo de Argos de la conversación en que Sofi lo armó (la campaña y su motivo): «Venta
+     * de la campaña…» si se paga dentro de los 7 días del mensaje. Solo para medir y para Reportes:
+     * el cobro de gestorIA no depende del origen del pedido.
+     */
+    argosBriefId: uuid("argos_brief_id"),
     customerName: text("customer_name").notNull(),
     customerPhone: text("customer_phone"),
     address: text("address").notNull().default(""),
@@ -746,7 +1939,28 @@ export const saleOrder = pgTable(
     /** Un precio negociado vale 24 horas: si no paga antes, vence. Nulo sin negociar. */
     priceExpiresAt: timestamp("price_expires_at", { withTimezone: true }),
     deliverOn: date("deliver_on"),
-    /** El número de envío de la agencia, si lo hay. */
+    /**
+     * La franja del día en que sale (Despachos), copiada de las de la tienda: de `slot_start` a
+     * `slot_end`, en minutos desde las 00:00 de la tienda. Nulas: «Sin franja», sale igual.
+     */
+    slotStart: smallint("slot_start"),
+    slotEnd: smallint("slot_end"),
+    /** Quién lo lleva; nulo mientras nadie lo tiene asignado o si se recoge en la tienda. */
+    courierId: uuid("courier_id"),
+    /** Por agencia (tablero 17): con cuál va («Shalom», «Olva», «Marvisur» u otra escrita). */
+    agency: text("agency"),
+    /**
+     * Un cambio o una devolución después de entregar (tablero 17, decisión 7): el pedido entregado
+     * del que sale. Ese pedido no se toca; este lleva lo que se lleva (sus líneas), lo que vuelve
+     * (`sale_order_return`), su entrega y su cobro.
+     */
+    exchangeOfId: uuid("exchange_of_id"),
+    /**
+     * Lo que vale lo que vuelve, a lo que se pagó: se descuenta del total. Un total bajo cero es lo
+     * que la tienda devuelve (el saldo lo dice como «sobra» hasta que se anota la devolución).
+     */
+    returnCreditCents: integer("return_credit_cents").notNull().default(0),
+    /** El número de envío de la agencia, si lo hay: se puede anotar después de salir. */
     tracking: text("tracking"),
     /** El link de pago vigente: su dirección, su referencia en el proveedor y cuándo vence. */
     linkUrl: text("link_url"),
@@ -767,29 +1981,60 @@ export const saleOrder = pgTable(
     check("sale_order_channel_check", inList("channel", ORDER_CHANNELS)),
     check("sale_order_number_check", sql`${table.number} > 0`),
     check(
+      "sale_order_stamp_check",
+      sql`(${table.currency} is null or ${table.currency} ~ '^[A-Z]{3}$') and (${table.numberPrefix} is null or ${table.numberPrefix} ~ '^[A-Z]{2,4}$')`,
+    ),
+    check("sale_order_tax_regime_check", inList("tax_regime", TAX_REGIMES)),
+    check(
       "sale_order_customer_check",
       sql`char_length(btrim(${table.customerName})) between 1 and 120 and (${table.customerPhone} is null or char_length(${table.customerPhone}) <= 30) and char_length(${table.address}) <= 300 and char_length(${table.notes}) <= 500`,
     ),
     check("sale_order_payment_collection_check", inList("payment_collection", PAYMENT_COLLECTIONS)),
     check(
       "sale_order_amounts_check",
-      sql`${table.deliveryCents} between 0 and ${table.deliveryListCents} and ${table.subtotalCents} >= 0 and ${table.discountCents} >= 0 and ${table.giftCents} >= 0 and ${table.totalCents} = ${table.subtotalCents} + ${table.deliveryCents} and ${table.marginUsedCents} between 0 and ${table.marginCents}`,
+      sql`${table.deliveryCents} between 0 and ${table.deliveryListCents} and ${table.subtotalCents} >= 0 and ${table.discountCents} >= 0 and ${table.giftCents} >= 0 and ${table.totalCents} = ${table.subtotalCents} + ${table.deliveryCents} - ${table.returnCreditCents} and ${table.marginUsedCents} between 0 and ${table.marginCents}`,
+    ),
+    // Solo un cambio descuenta lo que vuelve, y nunca sale de sí mismo.
+    check(
+      "sale_order_exchange_check",
+      sql`${table.returnCreditCents} >= 0 and (${table.exchangeOfId} is not null or ${table.returnCreditCents} = 0) and (${table.exchangeOfId} is null or ${table.exchangeOfId} <> ${table.id})`,
     ),
     check(
       "sale_order_cancel_check",
-      sql`(${table.state} = 'anulado') = (${table.cancelReason} is not null) and (${table.cancelReason} is null or char_length(btrim(${table.cancelReason})) between 3 and 300)`,
+      sql`(${table.state} = 'cancelled') = (${table.cancelReason} is not null) and (${table.cancelReason} is null or char_length(btrim(${table.cancelReason})) between 3 and 300)`,
     ),
     check(
       "sale_order_tracking_check",
       sql`${table.tracking} is null or char_length(${table.tracking}) between 1 and 80`,
     ),
+    check(
+      "sale_order_slot_check",
+      sql`(${table.slotStart} is null) = (${table.slotEnd} is null) and (${table.slotStart} is null or (${table.slotStart} >= 0 and ${table.slotStart} < ${table.slotEnd} and ${table.slotEnd} <= 1440))`,
+    ),
+    check(
+      "sale_order_agency_check",
+      sql`${table.agency} is null or char_length(btrim(${table.agency})) between 1 and 60`,
+    ),
+    // El repartidor, de la misma tienda.
+    foreignKey({
+      name: "sale_order_courier_fkey",
+      columns: [table.storeId, table.courierId],
+      foreignColumns: [storeCourier.storeId, storeCourier.id],
+    }),
+    index("sale_order_deliver_on_idx").on(table.storeId, table.deliverOn),
     foreignKey({
       name: "sale_order_store_id_fkey",
       columns: [table.storeId],
       foreignColumns: [store.id],
     }).onDelete("cascade"),
     unique("sale_order_store_id_key").on(table.storeId, table.id),
-    unique("sale_order_number_key").on(table.storeId, table.number),
+    // Los pedidos de prueba llevan su propia numeración: una prueba no gasta el número de una venta.
+    uniqueIndex("sale_order_number_key")
+      .on(table.storeId, table.number)
+      .where(sql`not ${table.test}`),
+    uniqueIndex("sale_order_test_number_key")
+      .on(table.storeId, table.number)
+      .where(sql`${table.test}`),
     // La conversación de la que salió, de la misma tienda (B5).
     foreignKey({
       name: "sale_order_conversation_fkey",
@@ -798,6 +2043,20 @@ export const saleOrder = pgTable(
     }),
     index("sale_order_conversation_idx").on(table.conversationId),
     index("sale_order_state_idx").on(table.storeId, table.state, table.createdAt),
+    // La ficha de la misma tienda (entrega 4).
+    foreignKey({
+      name: "sale_order_customer_fkey",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }),
+    index("sale_order_customer_idx").on(table.customerId, table.createdAt),
+    // El pedido entregado del que sale un cambio, de la misma tienda (tablero 17).
+    foreignKey({
+      name: "sale_order_exchange_fkey",
+      columns: [table.storeId, table.exchangeOfId],
+      foreignColumns: [table.storeId, table.id],
+    }),
+    index("sale_order_exchange_idx").on(table.exchangeOfId),
   ],
 )
 
@@ -846,11 +2105,63 @@ export const saleOrderLine = pgTable(
   ],
 )
 
+/**
+ * Lo que vuelve en un cambio o una devolución (tablero 17): una variante del pedido entregado, con
+ * cuánto vuelve, a cuánto se pagó cada una (lo que se descuenta) y por qué. Entra al stock como
+ * «devolución» cuando llega a la tienda: al marcar «Entregado» el cambio (`returned_at`).
+ */
+export const saleOrderReturn = pgTable(
+  "sale_order_return",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    /** El pedido del cambio (el nuevo), no el entregado. */
+    orderId: uuid("order_id").notNull(),
+    position: smallint("position").notNull(),
+    productId: uuid("product_id").notNull(),
+    variantId: uuid("variant_id").notNull(),
+    productName: text("product_name").notNull(),
+    variantName: text("variant_name").notNull(),
+    sku: text("sku").notNull(),
+    quantity: integer("quantity").notNull(),
+    /** Lo que pagó por cada una en el pedido entregado (0 si fue de regalo). */
+    unitCents: integer("unit_cents").notNull(),
+    /** Por qué vuelve: «Le quedó chica», «Llegó fallado» u otro motivo escrito. */
+    reason: text("reason").notNull(),
+    /** Cuándo volvió a la tienda; nulo mientras no llega. */
+    returnedAt: timestamp("returned_at", { withTimezone: true }),
+  },
+  (table) => [
+    check("sale_order_return_quantity_check", sql`${table.quantity} between 1 and 1000`),
+    check("sale_order_return_price_check", sql`${table.unitCents} >= 0`),
+    check(
+      "sale_order_return_reason_check",
+      sql`char_length(btrim(${table.reason})) between 3 and 120`,
+    ),
+    foreignKey({
+      name: "sale_order_return_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "sale_order_return_variant_fkey",
+      columns: [table.storeId, table.variantId],
+      foreignColumns: [productVariant.storeId, productVariant.id],
+    }),
+    // Cada variante vuelve en una sola línea del cambio (como en el pedido).
+    uniqueIndex("sale_order_return_variant_uidx").on(table.orderId, table.variantId),
+    index("sale_order_return_variant_idx").on(table.variantId),
+  ],
+)
+
 /** Cómo va un pago anotado: espera a una persona, confirmado o no coincide. */
-export const ORDER_PAYMENT_STATES = ["por_confirmar", "confirmado", "no_coincide"] as const
+export const ORDER_PAYMENT_STATES = ["to_confirm", "confirmed", "mismatch"] as const
 export type OrderPaymentState = (typeof ORDER_PAYMENT_STATES)[number]
 
-/** Un pago de un pedido: por el link (lo confirma el proveedor), una captura o al recibir. */
+/**
+ * Un pago de un pedido: por el link (lo confirma el proveedor), una captura o al recibir. Un
+ * pedido acepta varios (el pago en partes, ADR 0222): cada uno con su medio y su estado.
+ */
 export const orderPayment = pgTable(
   "order_payment",
   {
@@ -860,16 +2171,38 @@ export const orderPayment = pgTable(
     kind: text("kind").$type<PaymentCollection>().notNull(),
     status: text("status").$type<OrderPaymentState>().notNull(),
     amountCents: integer("amount_cents").notNull(),
+    /**
+     * Con qué pagó: el medio de pago de la tienda, copiado al anotarlo como se copia en el pedido
+     * («Yape», «Efectivo al recibir»), y su tipo de UN/CEFACT 4461 («1», otro, si ya no se sabe).
+     */
+    methodName: text("method_name").notNull(),
+    methodType: text("method_type").$type<PaymentTypeCode>().notNull(),
     /** El número de operación que se ve en la captura. */
     operation: text("operation"),
     /** El proveedor del link y su número de pago: un mismo pago no se anota dos veces. */
     provider: text("provider"),
     providerRef: text("provider_ref"),
-    /** La captura, guardada como las fotos del catálogo (ADR 0206). */
+    /**
+     * La captura (o la foto del voucher): en el bucket de las clientas (`photo_key`, ADR 0246), en
+     * la carpeta de la clienta del pedido. `photo` es lo de antes, que el servidor muda solo al
+     * arrancar y se borra en otra entrega.
+     */
     photoType: text("photo_type").$type<PhotoType>(),
     photo: bytea("photo"),
+    photoKey: text("photo_key"),
+    /**
+     * La huella de la captura (SHA-256 de la imagen, 32 bytes): la misma imagen anotada en otro
+     * pedido se avisa sin ningún modelo. La calcula el servidor al guardarla (la imagen ya no está
+     * en la base) y la base pide que toda captura la tenga.
+     */
+    photoSha256: bytea("photo_sha256"),
     /** Por qué no coincide, o lo que anotó el sistema. */
     note: text("note"),
+    /**
+     * Lo cobrado en la puerta queda a nombre de quien llevó el pedido, no de quien tocó el botón
+     * (tablero 6): su efectivo es el que entrega en Caja. Nulo si no lo llevaba nadie (un recojo).
+     */
+    courierId: uuid("courier_id"),
     /** Quién lo anotó; nulo si llegó del proveedor del link. */
     createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -881,16 +2214,20 @@ export const orderPayment = pgTable(
     check("order_payment_status_check", inList("status", ORDER_PAYMENT_STATES)),
     check("order_payment_amount_check", sql`${table.amountCents} >= 0`),
     check(
+      "order_payment_method_check",
+      sql`char_length(btrim(${table.methodName})) between 1 and 80 and ${inList("method_type", PAYMENT_TYPE_CODES)}`,
+    ),
+    check(
       "order_payment_texts_check",
       sql`(${table.operation} is null or char_length(${table.operation}) between 1 and 60) and (${table.note} is null or char_length(${table.note}) <= 300)`,
     ),
     check(
       "order_payment_photo_check",
-      sql`(${table.photo} is null) = (${table.photoType} is null) and (${table.photoType} is null or ${inList("photo_type", PHOTO_TYPES)}) and (${table.photo} is null or octet_length(${table.photo}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))})`,
+      sql`(${table.photo} is null and ${table.photoKey} is null) = (${table.photoType} is null) and not (${table.photo} is not null and ${table.photoKey} is not null) and (${table.photoSha256} is null) = (${table.photoType} is null) and (${table.photoSha256} is null or octet_length(${table.photoSha256}) = 32) and (${table.photoType} is null or ${inList("photo_type", PHOTO_TYPES)}) and (${table.photo} is null or octet_length(${table.photo}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}) and (${table.photoKey} is null or ${table.photoKey} ~ '^[a-z0-9/-]{1,200}$')`,
     ),
     check(
       "order_payment_reviewed_check",
-      sql`(${table.status} = 'por_confirmar') = (${table.reviewedAt} is null) and (${table.status} <> 'no_coincide' or char_length(btrim(coalesce(${table.note}, ''))) >= 3)`,
+      sql`(${table.status} = 'to_confirm') = (${table.reviewedAt} is null) and (${table.status} <> 'mismatch' or char_length(btrim(coalesce(${table.note}, ''))) >= 3)`,
     ),
     foreignKey({
       name: "order_payment_order_fkey",
@@ -898,12 +2235,193 @@ export const orderPayment = pgTable(
       foreignColumns: [saleOrder.storeId, saleOrder.id],
     }).onDelete("cascade"),
     unique("order_payment_store_id_key").on(table.storeId, table.id),
+    foreignKey({
+      name: "order_payment_courier_fkey",
+      columns: [table.storeId, table.courierId],
+      foreignColumns: [storeCourier.storeId, storeCourier.id],
+    }),
     uniqueIndex("order_payment_provider_uidx")
       .on(table.storeId, table.provider, table.providerRef)
       .where(sql`provider_ref is not null`),
     index("order_payment_order_idx").on(table.orderId, table.createdAt),
+    index("order_payment_photo_idx")
+      .on(table.storeId, table.photoSha256)
+      .where(sql`photo_sha256 is not null`),
+    index("order_payment_operation_idx")
+      .on(table.storeId, table.operation)
+      .where(sql`operation is not null`),
   ],
 )
+
+/** Cómo terminó la lectura de una captura: se leyó, o no se pudo (se mira a mano). */
+export const PAYMENT_CHECK_OUTCOMES = ["read", "unreadable"] as const
+export type PaymentCheckOutcome = (typeof PAYMENT_CHECK_OUTCOMES)[number]
+
+/**
+ * La lectura de una captura (mesa «Imágenes en gestorIA»): un aviso para quien confirma, nunca una
+ * confirmación. El modelo la lee a ciegas, sin saber lo anotado: el monto, la fecha, si es un pago
+ * hecho y si va al titular del medio de la tienda (eso lo compara el código al leer). Lo leído no
+ * vuelve al navegador: la API dice solo qué se ve distinto. Solo se agrega, y la escribe el sistema
+ * (el pago no cambia después de anotado, `order_payment_step`); una por pago.
+ */
+export const orderPaymentCheck = pgTable(
+  "order_payment_check",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    paymentId: uuid("payment_id").notNull(),
+    outcome: text("outcome").$type<PaymentCheckOutcome>().notNull(),
+    /** Si la imagen parece un pago hecho (y no un QR, un chat o un pago por hacer). */
+    isPayment: boolean("is_payment"),
+    /** El monto que se ve, en céntimos; nulo si no se ve. */
+    amountCents: integer("amount_cents"),
+    /** El día que se ve (AAAA-MM-DD); nulo si no se ve. */
+    paidOn: text("paid_on"),
+    /** Si va al titular del medio: nulo si el medio no tiene titular o no se ve a quién. */
+    toHolder: boolean("to_holder"),
+    /** El modelo que la leyó, como en cada respuesta de Sofi. */
+    model: text("model"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("order_payment_check_outcome_check", inList("outcome", PAYMENT_CHECK_OUTCOMES)),
+    check(
+      "order_payment_check_read_check",
+      sql`(${table.paidOn} is null or ${table.paidOn} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') and (${table.amountCents} is null or ${table.amountCents} >= 0)`,
+    ),
+    foreignKey({
+      name: "order_payment_check_payment_fkey",
+      columns: [table.storeId, table.paymentId],
+      foreignColumns: [orderPayment.storeId, orderPayment.id],
+    }).onDelete("cascade"),
+    uniqueIndex("order_payment_check_payment_uidx").on(table.paymentId),
+  ],
+)
+
+/**
+ * El dinero que la tienda devolvió (tablero 17): lo que sobra de un pedido (un cambio que cuesta
+ * menos, una devolución o un pago doble), con su medio, quién lo devolvió y cuándo. gestorIA no
+ * mueve el dinero: anota lo que la persona devolvió desde su app. Solo se agrega.
+ */
+export const orderRefund = pgTable(
+  "order_refund",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    orderId: uuid("order_id").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    /** Con qué lo devolvió: el medio de pago de la tienda, copiado («Plin»), y su tipo de UN/CEFACT 4461. */
+    methodName: text("method_name").notNull(),
+    methodType: text("method_type").$type<PaymentTypeCode>().notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("order_refund_amount_check", sql`${table.amountCents} > 0`),
+    check(
+      "order_refund_method_check",
+      sql`char_length(btrim(${table.methodName})) between 1 and 80 and ${inList("method_type", PAYMENT_TYPE_CODES)}`,
+    ),
+    foreignKey({
+      name: "order_refund_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    index("order_refund_order_idx").on(table.orderId, table.createdAt),
+    index("order_refund_store_idx").on(table.storeId, table.createdAt),
+  ],
+)
+
+/**
+ * «Recibí» en Caja (tableros 6 y 23): una persona de la tienda recibe el efectivo que cobró un
+ * repartidor (o el que se cobró en la tienda, sin repartidor). Queda lo que debía entregar, lo
+ * que recibió y, si no cuadra, por qué. Solo se agrega: no se corrige ni se borra.
+ */
+export const cashHandover = pgTable(
+  "cash_handover",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    /** De quién lo recibe; nulo: lo cobrado en la tienda, sin repartidor. */
+    courierId: uuid("courier_id"),
+    /** La suma de lo que cobró en efectivo: los pagos de `cash_handover_payment`. */
+    expectedCents: integer("expected_cents").notNull(),
+    receivedCents: integer("received_cents").notNull(),
+    /** Por qué no cuadra; obligatorio si lo recibido no es lo esperado. */
+    note: text("note"),
+    receivedBy: text("received_by").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "cash_handover_amounts_check",
+      sql`${table.expectedCents} > 0 and ${table.receivedCents} >= 0`,
+    ),
+    check(
+      "cash_handover_note_check",
+      sql`(${table.note} is null or char_length(btrim(${table.note})) between 3 and 300) and (${table.receivedCents} = ${table.expectedCents} or ${table.note} is not null)`,
+    ),
+    foreignKey({
+      name: "cash_handover_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "cash_handover_courier_fkey",
+      columns: [table.storeId, table.courierId],
+      foreignColumns: [storeCourier.storeId, storeCourier.id],
+    }),
+    unique("cash_handover_store_id_key").on(table.storeId, table.id),
+    index("cash_handover_store_idx").on(table.storeId, table.receivedAt),
+  ],
+)
+
+/** Qué pagos en efectivo entraron en cada «Recibí»: cada uno, una sola vez. */
+export const cashHandoverPayment = pgTable(
+  "cash_handover_payment",
+  {
+    storeId: uuid("store_id").notNull(),
+    handoverId: uuid("handover_id").notNull(),
+    paymentId: uuid("payment_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.paymentId] }),
+    foreignKey({
+      name: "cash_handover_payment_handover_fkey",
+      columns: [table.storeId, table.handoverId],
+      foreignColumns: [cashHandover.storeId, cashHandover.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "cash_handover_payment_payment_fkey",
+      columns: [table.storeId, table.paymentId],
+      foreignColumns: [orderPayment.storeId, orderPayment.id],
+    }).onDelete("cascade"),
+    index("cash_handover_payment_handover_idx").on(table.handoverId),
+  ],
+)
+
+/**
+ * El saldo de cada pedido (ADR 0222), calculado en un solo lugar: esta vista, que leen el pedido,
+ * las listas, Reportes, Argos y Sofi. Lo pagado es lo confirmado menos lo devuelto
+ * (`order_refund`). Falta cobrar = total − pagado − por confirmar (nunca menos de 0, y 0 si se
+ * anuló). «Pagado» es no deber nada con todo confirmado; lo pagado que pasa del total sobra: un
+ * pago doble, o lo que la tienda devuelve de un cambio o una devolución (tablero 17). La vista
+ * corre con los permisos de quien la lee (`security_invoker`): cada tienda ve solo lo suyo, con
+ * las reglas de sus tablas. Se crea a mano en `0016_el_saldo_y_el_pago_en_partes.sql` y suma lo
+ * devuelto en `0032_el_dinero_devuelto.sql`.
+ */
+export const orderBalance = pgView("order_balance", {
+  orderId: uuid("order_id").notNull(),
+  storeId: uuid("store_id").notNull(),
+  totalCents: integer("total_cents").notNull(),
+  confirmedCents: integer("confirmed_cents").notNull(),
+  pendingCents: integer("pending_cents").notNull(),
+  dueCents: integer("due_cents").notNull(),
+  overCents: integer("over_cents").notNull(),
+  paid: boolean("paid").notNull(),
+  /** Lo que la tienda devolvió. */
+  refundedCents: integer("refunded_cents").notNull(),
+}).existing()
 
 /**
  * Lo que pasó con cada pedido, con quién y cuándo (tablero 2: «cada estado dice quién lo
@@ -911,16 +2429,31 @@ export const orderPayment = pgTable(
  * quedan aquí con lo que dirían. Solo se agrega.
  */
 export const ORDER_EVENT_ACTIONS = [
-  "creado",
+  "created",
   "link",
-  "comprobante",
-  "pago_confirmado",
-  "pago_no_coincide",
-  "pago_link",
-  "salio",
-  "entregado",
-  "anulado",
-  "aviso",
+  "proof",
+  "payment_confirmed",
+  "payment_mismatch",
+  "payment_link",
+  "shipped",
+  "delivered",
+  "cancelled",
+  "notice",
+  // Corregir sin anular (entrega 2 del lienzo «gestorIA como odentIA»): cambiar el pedido, que
+  // volvió sin entregar, pasarlo a otro día y deshacer la confirmación de un pago.
+  "changed",
+  "not_delivered",
+  "rescheduled",
+  "payment_undone",
+  // Despachos (entrega 3): quién lo lleva, y con qué agencia y número de envío.
+  "courier",
+  "shipping",
+  // Cambios y devoluciones (entrega 8, tablero 17): en el pedido entregado, el cambio que salió de él;
+  // y el dinero que la tienda devolvió de lo que sobra.
+  "exchange",
+  "money_refunded",
+  // Imágenes (mesa del 27 nov): «Corregir lo anotado» en un pago por confirmar.
+  "payment_corrected",
 ] as const
 export type OrderEventAction = (typeof ORDER_EVENT_ACTIONS)[number]
 
@@ -954,8 +2487,30 @@ export const PAYMENT_LINK_PROVIDERS = ["mercadopago"] as const
 export type PaymentLinkProvider = (typeof PAYMENT_LINK_PROVIDERS)[number]
 
 /**
+ * El modo de la pasarela (tablero 6): «prueba» cobra con dinero de prueba (las credenciales de
+ * prueba del proveedor) y solo el link de S/ 1 de la tienda; «real» cobra los pedidos.
+ */
+export const PAYMENT_LINK_MODES = ["test", "live"] as const
+export type PaymentLinkMode = (typeof PAYMENT_LINK_MODES)[number]
+
+/**
+ * Cómo se conectó la pasarela: «cuenta», entrando a la cuenta del proveedor con la aplicación de
+ * gestorIA (OAuth, se renueva sola); «claves», con el Access Token que la tienda copió de su propia
+ * aplicación en el proveedor (no vence ni se renueva; se revisa una vez al día que siga valiendo).
+ */
+export const PAYMENT_LINK_CONNECTIONS = ["account", "keys"] as const
+export type PaymentLinkConnection = (typeof PAYMENT_LINK_CONNECTIONS)[number]
+
+/**
  * La cuenta del proveedor del link de pago de la tienda, con sus credenciales cifradas
- * (`secretos.ts` de la API). Nunca vuelven al navegador: la pantalla solo sabe si está conectada.
+ * (`secrets.ts` de la API). Nunca vuelven al navegador: la pantalla solo sabe si está conectada,
+ * en qué modo y con qué cuenta (su correo a medias).
+ *
+ * Se conecta entrando a la cuenta del proveedor (OAuth): el token dura lo que dice el proveedor
+ * (`expires_at`; Mercado Pago, 180 días) y se renueva antes con el `refresh_token`. Si el
+ * proveedor avisa que la tienda quitó el permiso (y se comprueba), queda `revoked_at`. O con las
+ * claves de la tienda (`connected_with`): su Access Token, que no vence; `checked_at` dice cuándo se
+ * le preguntó al proveedor por última vez si lo sigue reconociendo.
  */
 export const storePaymentLink = pgTable(
   "store_payment_link",
@@ -964,6 +2519,19 @@ export const storePaymentLink = pgTable(
     provider: text("provider").$type<PaymentLinkProvider>().notNull(),
     accessTokenEnc: text("access_token_enc").notNull(),
     webhookSecretEnc: text("webhook_secret_enc"),
+    refreshTokenEnc: text("refresh_token_enc"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    mode: text("mode").$type<PaymentLinkMode>().notNull().default("live"),
+    /** La cuenta en el proveedor (su número), para reconocer el aviso de que se desvinculó. */
+    providerUserId: text("provider_user_id"),
+    /** Cómo se reconoce la cuenta sin mostrarla entera: «ro…@gmail.com». */
+    accountLabel: text("account_label"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    connectedWith: text("connected_with")
+      .$type<PaymentLinkConnection>()
+      .notNull()
+      .default("account"),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
     /** Los últimos caracteres del token, para reconocer la cuenta sin mostrarla. */
     hint: text("hint").notNull(),
     connectedBy: text("connected_by").notNull(),
@@ -971,12 +2539,191 @@ export const storePaymentLink = pgTable(
   },
   (table) => [
     check("store_payment_link_provider_check", inList("provider", PAYMENT_LINK_PROVIDERS)),
+    check("store_payment_link_mode_check", inList("mode", PAYMENT_LINK_MODES)),
+    check(
+      "store_payment_link_connected_with_check",
+      inList("connected_with", PAYMENT_LINK_CONNECTIONS),
+    ),
     check("store_payment_link_hint_check", sql`char_length(${table.hint}) between 1 and 8`),
+    check(
+      "store_payment_link_label_check",
+      sql`char_length(${table.accountLabel}) between 1 and 120`,
+    ),
+    index("store_payment_link_user_idx").on(table.provider, table.providerUserId),
     foreignKey({
       name: "store_payment_link_store_id_fkey",
       columns: [table.storeId],
       foreignColumns: [store.id],
     }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * Un intento de conectar la pasarela entrando a la cuenta (OAuth): el `state` que viaja al
+ * proveedor (aquí solo su resumen SHA-256), quién lo empezó, en qué modo y el `code_verifier` de
+ * PKCE (RFC 7636). Vale 10 minutos, lo que vale el código del proveedor, y se usa una sola vez.
+ */
+export const storePaymentLinkAttempt = pgTable(
+  "store_payment_link_attempt",
+  {
+    stateHash: text("state_hash").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    provider: text("provider").$type<PaymentLinkProvider>().notNull(),
+    mode: text("mode").$type<PaymentLinkMode>().notNull(),
+    verifier: text("verifier").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (table) => [
+    check("store_payment_link_attempt_provider_check", inList("provider", PAYMENT_LINK_PROVIDERS)),
+    check("store_payment_link_attempt_mode_check", inList("mode", PAYMENT_LINK_MODES)),
+    check("store_payment_link_attempt_hash_check", sql`${table.stateHash} ~ '^[0-9a-f]{64}$'`),
+    foreignKey({
+      name: "store_payment_link_attempt_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    index("store_payment_link_attempt_store_idx").on(table.storeId, table.createdAt),
+  ],
+)
+
+/**
+ * El link de prueba de S/ 1 (tablero 6): se paga con la tarjeta de prueba del proveedor y, como un
+ * pedido, se da por pagado solo cuando el proveedor avisa y se le pregunta. No es un pedido: no
+ * mueve stock ni cuenta en Reportes.
+ */
+export const storePaymentLinkTrial = pgTable(
+  "store_payment_link_trial",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    provider: text("provider").$type<PaymentLinkProvider>().notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    url: text("url").notNull(),
+    ref: text("ref").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Lo que el proveedor dijo al preguntarle: cuándo entró, cuánto y con qué pago. */
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    paidCents: integer("paid_cents"),
+    paymentRef: text("payment_ref"),
+  },
+  (table) => [
+    check("store_payment_link_trial_provider_check", inList("provider", PAYMENT_LINK_PROVIDERS)),
+    check("store_payment_link_trial_amount_check", sql`${table.amountCents} > 0`),
+    check("store_payment_link_trial_url_check", sql`${table.url} ~ '^https://'`),
+    foreignKey({
+      name: "store_payment_link_trial_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    index("store_payment_link_trial_store_idx").on(table.storeId, table.createdAt),
+  ],
+)
+
+/*
+ * Las clientas (entrega 4 de «gestorIA como odentIA», tablero 8): cada clienta es una ficha con
+ * sus compras. La clienta es la persona: un pedido se suma a su ficha y nunca se abre otra a
+ * sabiendas. Que dos fichas sean la misma lo decide una persona («¿Es la misma clienta?»), nunca
+ * el teléfono ni el nombre: la base guarda lo que decidió y quién (ADR 0223).
+ */
+
+/**
+ * Una clienta de la tienda: su nombre y su teléfono, como los anotó el equipo o los dio en el
+ * chat, y «Lo que sabemos», una nota del equipo que la clienta no ve.
+ *
+ * Cuando una persona dice que dos fichas son la misma, la más nueva queda dentro de la más
+ * antigua (`merged_into`): nada se mueve ni se borra, y «Separar» la deja sola otra vez. Una
+ * ficha solo queda dentro de otra que no está dentro de una tercera (lo cuida la regla de la
+ * base), así la clienta se lee de un solo paso.
+ */
+export const customer = pgTable(
+  "customer",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    name: text("name").notNull(),
+    /** Tal como se escribió («+51 987 654 321»). */
+    phone: text("phone"),
+    /** Solo sus dígitos: para buscarla y para sugerir «¿Es la misma clienta?»; nunca une solo. */
+    phoneDigits: text("phone_digits").generatedAlwaysAs(
+      sql`nullif(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), '')`,
+    ),
+    /** «Lo que sabemos»: la nota del equipo, con quién la escribió y cuándo. */
+    note: text("note").notNull().default(""),
+    noteBy: text("note_by"),
+    noteAt: timestamp("note_at", { withTimezone: true }),
+    /** La ficha dentro de la que quedó porque una persona dijo que es la misma clienta. */
+    mergedInto: uuid("merged_into"),
+    /** Quién la abrió: una persona al anotar un pedido, o Sofi al armarlo en el chat. */
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "customer_texts_check",
+      sql`char_length(btrim(${table.name})) between 1 and 120 and (${table.phone} is null or char_length(${table.phone}) between 1 and 30) and char_length(${table.note}) <= 1000`,
+    ),
+    check("customer_note_check", sql`(${table.noteAt} is null) = (${table.noteBy} is null)`),
+    check(
+      "customer_merged_check",
+      sql`${table.mergedInto} is null or ${table.mergedInto} <> ${table.id}`,
+    ),
+    foreignKey({
+      name: "customer_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    unique("customer_store_id_key").on(table.storeId, table.id),
+    foreignKey({
+      name: "customer_merged_into_fkey",
+      columns: [table.storeId, table.mergedInto],
+      foreignColumns: [table.storeId, table.id],
+    }),
+    index("customer_merged_idx").on(table.storeId, table.mergedInto),
+    index("customer_phone_idx").on(table.storeId, table.phoneDigits),
+    index("customer_name_idx").on(table.storeId, sql`lower(${table.name})`),
+  ],
+)
+
+/**
+ * Lo que una persona decidió sobre dos fichas (tablero 8): que son la misma («unida»: la otra
+ * quedó dentro de esta), que ya no («separada») o que son dos clientas («distintas»). Con esto la
+ * ficha cuenta su historia y «¿Es la misma clienta?» no vuelve a preguntar lo ya contestado.
+ */
+export const CUSTOMER_EVENT_ACTIONS = ["merged", "split", "distinct"] as const
+export type CustomerEventAction = (typeof CUSTOMER_EVENT_ACTIONS)[number]
+
+export const customerEvent = pgTable(
+  "customer_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    /** La ficha que queda (unida), de la que salió la otra (separada) o una de las dos (distintas). */
+    customerId: uuid("customer_id").notNull(),
+    otherId: uuid("other_id").notNull(),
+    action: text("action").$type<CustomerEventAction>().notNull(),
+    actorUserId: text("actor_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("customer_event_action_check", inList("action", CUSTOMER_EVENT_ACTIONS)),
+    check("customer_event_pair_check", sql`${table.customerId} <> ${table.otherId}`),
+    foreignKey({
+      name: "customer_event_customer_fkey",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "customer_event_other_fkey",
+      columns: [table.storeId, table.otherId],
+      foreignColumns: [customer.storeId, customer.id],
+    }).onDelete("cascade"),
+    index("customer_event_customer_idx").on(table.storeId, table.customerId, table.createdAt),
+    index("customer_event_other_idx").on(table.storeId, table.otherId),
   ],
 )
 
@@ -994,6 +2741,24 @@ export const storePaymentLink = pgTable(
  */
 
 /** Lo que el dueño deja escrito para Sofi (tablero 8, «Lo que pone el dueño»). */
+/** Cómo habla Sofi (tablero 8 de «Configuración, de nuevo»): se elige, nunca se escribe. */
+export const AGENT_TONES = ["friendly", "formal", "direct"] as const
+export type AgentTone = (typeof AGENT_TONES)[number]
+export const AGENT_ADDRESSES = ["informal", "formal"] as const
+export type AgentAddress = (typeof AGENT_ADDRESSES)[number]
+export const AGENT_EMOJIS = ["none", "few"] as const
+export type AgentEmojis = (typeof AGENT_EMOJIS)[number]
+
+/**
+ * El horario del equipo: los días (ISO 8601, 1 = lunes … 7 = domingo) y las horas, en la zona de
+ * la tienda (`store.time_zone`), «HH:MM».
+ */
+export interface TeamHours {
+  days: number[]
+  from: string
+  to: string
+}
+
 export const storeAgent = pgTable(
   "store_agent",
   {
@@ -1002,8 +2767,28 @@ export const storeAgent = pgTable(
     enabled: boolean("enabled").notNull().default(false),
     /** El nombre con que saluda; nulo: «Sofi, de <tienda>». */
     displayName: text("display_name"),
-    /** «Lo que debe saber»: horario, cambios de talla, cuidados. Lo cuenta tal cual. */
+    /**
+     * El texto libre de antes («Lo que debe saber»). Ya no se lee: pasó a «Lo que sabe»
+     * (`store_agent_answer`) al migrar. Se borra en un cambio siguiente.
+     */
     knowledge: text("knowledge").notNull().default(""),
+    tone: text("tone").$type<AgentTone>().notNull().default("friendly"),
+    address: text("address").$type<AgentAddress>().notNull().default("informal"),
+    emojis: text("emojis").$type<AgentEmojis>().notNull().default("few"),
+    /** Lo que puede ofrecer para cerrar una venta; todo sale del mismo margen (ADR 0224). */
+    offerShipping: boolean("offer_shipping").notNull().default(true),
+    offerDiscount: boolean("offer_discount").notNull().default(true),
+    offerGift: boolean("offer_gift").notNull().default(true),
+    /** Una rebaja solo si lleva dos o más (para quien duda entre dos). */
+    offerSecond: boolean("offer_second").notNull().default(false),
+    /** Pasa el chat a una persona si la clienta está molesta. */
+    handoffUpset: boolean("handoff_upset").notNull().default(true),
+    /** Pasa el chat a una persona si el pedido pasa de este total; nulo: nunca por el monto. */
+    handoffOverCents: integer("handoff_over_cents"),
+    /** El horario del equipo; nulo: no lo dijo, y Sofi no dice cuándo responde una persona. */
+    teamHours: jsonb("team_hours").$type<TeamHours>(),
+    /** Fuera del horario sigue vendiendo; si no, la conversación espera a una persona. */
+    afterHoursSells: boolean("after_hours_sells").notNull().default(true),
     /** Los seguimientos que Argos le encarga (decisión 5); cada uno se apaga aparte. */
     followPayment: boolean("follow_payment").notNull().default(true),
     followThanks: boolean("follow_thanks").notNull().default(true),
@@ -1017,6 +2802,10 @@ export const storeAgent = pgTable(
       "store_agent_texts_check",
       sql`(${table.displayName} is null or char_length(btrim(${table.displayName})) between 1 and 60) and char_length(${table.knowledge}) <= 2000`,
     ),
+    check(
+      "store_agent_choices_check",
+      sql`${inList("tone", AGENT_TONES)} and ${inList("address", AGENT_ADDRESSES)} and ${inList("emojis", AGENT_EMOJIS)} and (${table.handoffOverCents} is null or ${table.handoffOverCents} > 0)`,
+    ),
     foreignKey({
       name: "store_agent_store_id_fkey",
       columns: [table.storeId],
@@ -1026,11 +2815,11 @@ export const storeAgent = pgTable(
 )
 
 /** Por dónde llega una conversación. «prueba»: la del equipo en «Probar a Sofi». */
-export const CONVERSATION_CHANNELS = ["whatsapp", "instagram", "messenger", "prueba"] as const
+export const CONVERSATION_CHANNELS = ["whatsapp", "instagram", "messenger", "test"] as const
 export type ConversationChannel = (typeof CONVERSATION_CHANNELS)[number]
 
 /** Quién atiende: Sofi, o una persona que la tomó («Atender yo») o a quien Sofi se la pasó. */
-export const CONVERSATION_HANDLERS = ["sofi", "persona"] as const
+export const CONVERSATION_HANDLERS = ["sofi", "person"] as const
 export type ConversationHandler = (typeof CONVERSATION_HANDLERS)[number]
 
 export const conversation = pgTable(
@@ -1046,6 +2835,12 @@ export const conversation = pgTable(
     waitingReason: text("waiting_reason"),
     /** El último mensaje del cliente: pasadas 24 horas, solo sale una plantilla aprobada. */
     lastCustomerAt: timestamp("last_customer_at", { withTimezone: true }),
+    /**
+     * Con quién es en su canal (WhatsApp: `wa:<número>`, el hilo del adaptador de `channels`):
+     * cada mensaje que llega de esa persona va a la misma conversación. Nulo en la de prueba y en
+     * las de la demo, que no llegaron por un canal.
+     */
+    externalThreadId: text("external_thread_id"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1064,23 +2859,49 @@ export const conversation = pgTable(
     }).onDelete("cascade"),
     unique("conversation_store_id_key").on(table.storeId, table.id),
     index("conversation_store_idx").on(table.storeId, table.updatedAt),
+    check(
+      "conversation_thread_check",
+      sql`${table.externalThreadId} is null or (char_length(${table.externalThreadId}) between 1 and 200 and ${table.channel} <> 'test')`,
+    ),
+    uniqueIndex("conversation_thread_uidx")
+      .on(table.storeId, table.channel, table.externalThreadId)
+      .where(sql`external_thread_id is not null`),
   ],
 )
 
 /** Quién escribió: el cliente, Sofi o una persona del equipo. */
-export const MESSAGE_AUTHORS = ["cliente", "sofi", "persona"] as const
+export const MESSAGE_AUTHORS = ["customer", "sofi", "person"] as const
 export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
 
 /**
  * Cómo salió un mensaje al cliente: «prueba» (la conversación de prueba: no hay a quién
- * enviarlo) o «sin_enviar» (no hay canal todavía; B2 lo enviará). Nulo en lo que escribe el
- * cliente. Ninguna pantalla dice que se envió.
+ * enviarlo) o «sin_enviar» (lo que se escribió para enviar). Nulo en lo que escribe el cliente.
+ * Si de verdad salió por WhatsApp lo dice `whatsapp_send`, nunca esta columna (el mensaje no se
+ * cambia después de escrito).
  */
-export const MESSAGE_DELIVERIES = ["prueba", "sin_enviar"] as const
+export const MESSAGE_DELIVERIES = ["test", "unsent"] as const
 export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
 
-/** Los seguimientos que Argos le encarga a Sofi (decisión 5 y tablero 13). */
-export const FOLLOW_UPS = ["pago", "gracias", "volvio", "volver"] as const
+/**
+ * Los seguimientos que Argos le encarga a Sofi (decisión 5 y tablero 13) y el primer mensaje de cada
+ * campaña (`ARGOS_ACTIONS`, con `follow_up_ref` el id de su encargo). «pago» y «volver» quedan por
+ * lo ya escrito: el carrito y recuperar o despertar los reemplazan.
+ */
+export const FOLLOW_UPS = [
+  "payment",
+  "thanks",
+  "back_in_stock",
+  "come_back",
+  "cart",
+  "pairs_with",
+  "repurchase",
+  "birthday",
+  "vip",
+  "win_back",
+  "wake_up",
+  "new",
+  "clearance",
+] as const
 export type FollowUp = (typeof FOLLOW_UPS)[number]
 
 export const conversationMessage = pgTable(
@@ -1103,19 +2924,32 @@ export const conversationMessage = pgTable(
      * el modelo, los tokens y el costo (en millonésimas de USD).
      */
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
-    /** Quién lo escribió: la persona del equipo (también al probar como cliente) o el agente. */
+    /**
+     * Quién lo escribió: la persona del equipo (también al probar como cliente), el agente o el
+     * canal (`canal:whatsapp`) en lo que llegó de la clienta.
+     */
     actorUserId: text("actor_user_id").notNull(),
+    /** El id del mensaje en su canal (WhatsApp `wamid…`): el mismo aviso dos veces entra una vez. */
+    externalId: text("external_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("conversation_message_author_check", inList("author", MESSAGE_AUTHORS)),
+    check(
+      "conversation_message_external_check",
+      sql`${table.externalId} is null or (char_length(${table.externalId}) between 1 and 200 and ${table.author} = 'customer')`,
+    ),
+    uniqueIndex("conversation_message_external_uidx")
+      .on(table.storeId, table.externalId)
+      .where(sql`external_id is not null`),
+    unique("conversation_message_store_id_key").on(table.storeId, table.id),
     check(
       "conversation_message_text_check",
       sql`char_length(btrim(${table.text})) between 1 and 4000`,
     ),
     check(
       "conversation_message_delivery_check",
-      sql`(${table.delivery} is null or ${inList("delivery", MESSAGE_DELIVERIES)}) and ((${table.author} = 'cliente') = (${table.delivery} is null))`,
+      sql`(${table.delivery} is null or ${inList("delivery", MESSAGE_DELIVERIES)}) and ((${table.author} = 'customer') = (${table.delivery} is null))`,
     ),
     check(
       "conversation_message_follow_check",
@@ -1132,6 +2966,163 @@ export const conversationMessage = pgTable(
     uniqueIndex("conversation_message_follow_uidx")
       .on(table.storeId, table.conversationId, table.followUp, table.followUpRef)
       .where(sql`follow_up is not null`),
+  ],
+)
+
+/**
+ * La foto que mandó la clienta con un mensaje (WhatsApp, B2), mirada por su contenido. Una por
+ * mensaje; el mensaje lleva su texto o «(Mandó una foto)». La escribe el sistema al bajarla del
+ * canal. Está en el bucket de las clientas (`object_key`, ADR 0246), en la carpeta de su clienta (o
+ * de la conversación, si todavía no tiene ficha); `data` es lo de antes, que se muda solo.
+ */
+export const conversationPhoto = pgTable(
+  "conversation_photo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    contentType: text("content_type").$type<PhotoType>().notNull(),
+    data: bytea("data"),
+    objectKey: text("object_key"),
+    /** Su huella (SHA-256): si ya se anotó como captura de un pago, no se vuelve a anotar. */
+    sha256: bytea("sha256").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("conversation_photo_type_check", inList("content_type", PHOTO_TYPES)),
+    check(
+      "conversation_photo_size_check",
+      sql`${table.data} is null or octet_length(${table.data}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+    ),
+    check(
+      "conversation_photo_where_check",
+      sql`(${table.data} is null) <> (${table.objectKey} is null) and (${table.objectKey} is null or ${table.objectKey} ~ '^[a-z0-9/-]{1,200}$') and octet_length(${table.sha256}) = 32`,
+    ),
+    foreignKey({
+      name: "conversation_photo_message_fkey",
+      columns: [table.storeId, table.messageId],
+      foreignColumns: [conversationMessage.storeId, conversationMessage.id],
+    }).onDelete("cascade"),
+    uniqueIndex("conversation_photo_message_uidx").on(table.messageId),
+    unique("conversation_photo_store_id_key").on(table.storeId, table.id),
+  ],
+)
+
+/**
+ * Lo que se vio en la foto de la clienta («¿Tienen esto?», mesa «Imágenes en gestorIA»): una sola
+ * fuente dice si es la captura de un pago (el lector de capturas, `receipt-check.ts`); si no, Jev elige
+ * el producto de la tienda que más se parece, o ninguno. Una por foto, solo se agrega y la escribe
+ * el sistema. Con esto el código arma la nota a Sofi: nunca un texto que venga de la foto.
+ */
+export const PHOTO_LOOK_KINDS = ["payment", "product", "none", "unreadable"] as const
+export type PhotoLookKind = (typeof PHOTO_LOOK_KINDS)[number]
+
+export const conversationPhotoLook = pgTable(
+  "conversation_photo_look",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    photoId: uuid("photo_id").notNull(),
+    kind: text("kind").$type<PhotoLookKind>().notNull(),
+    /** El producto que se parece (solo con «producto»); si después se borra, la nota no lo nombra. */
+    productId: uuid("product_id"),
+    /** Los modelos que la miraron, como en cada respuesta de Sofi. */
+    model: text("model"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("conversation_photo_look_kind_check", inList("kind", PHOTO_LOOK_KINDS)),
+    check(
+      "conversation_photo_look_product_check",
+      sql`(${table.kind} = 'product') = (${table.productId} is not null)`,
+    ),
+    foreignKey({
+      name: "conversation_photo_look_photo_fkey",
+      columns: [table.storeId, table.photoId],
+      foreignColumns: [conversationPhoto.storeId, conversationPhoto.id],
+    }).onDelete("cascade"),
+    uniqueIndex("conversation_photo_look_photo_uidx").on(table.photoId),
+  ],
+)
+
+/**
+ * El WhatsApp de la tienda (B2): su número en la Cloud API de Meta, con la aplicación de gestorIA.
+ * La clave de acceso va cifrada (`secrets.ts` de la API) y nunca vuelve al navegador: la pantalla
+ * sabe el número, el nombre que muestra Meta y los últimos caracteres de la clave. Un número es
+ * de una sola tienda (los avisos de Meta llegan por él).
+ */
+export const storeWhatsapp = pgTable(
+  "store_whatsapp",
+  {
+    storeId: uuid("store_id").primaryKey(),
+    phoneNumberId: text("phone_number_id").notNull(),
+    wabaId: text("waba_id").notNull(),
+    /** Cómo lo muestra Meta: «+1 555-198-2947». */
+    displayNumber: text("display_number").notNull(),
+    verifiedName: text("verified_name"),
+    accessTokenEnc: text("access_token_enc").notNull(),
+    hint: text("hint").notNull(),
+    connectedBy: text("connected_by").notNull(),
+    connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "store_whatsapp_ids_check",
+      sql`${table.phoneNumberId} ~ '^[0-9]{5,30}$' and ${table.wabaId} ~ '^[0-9]{5,30}$'`,
+    ),
+    check(
+      "store_whatsapp_texts_check",
+      sql`char_length(${table.displayNumber}) between 1 and 40 and (${table.verifiedName} is null or char_length(${table.verifiedName}) between 1 and 200) and char_length(${table.hint}) between 1 and 8`,
+    ),
+    uniqueIndex("store_whatsapp_number_uidx").on(table.phoneNumberId),
+    foreignKey({
+      name: "store_whatsapp_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * Cómo salió por WhatsApp un mensaje de la tienda (B2). Se anota «enviando» antes de pedirlo a Meta
+ * y después lo que respondió: «enviado» (con su id), «rechazado» (Meta dijo que no), «en_duda» (no
+ * se sabe si salió: nunca se reintenta, para no mandarlo dos veces) o «fuera_de_plazo» (pasaron
+ * 24 horas del último mensaje de la clienta: solo sale una plantilla, que todavía no está). Un
+ * «enviando» que quedó así es «en duda». Lo escribe solo el sistema.
+ */
+export const WHATSAPP_SEND_STATES = [
+  "sending",
+  "sent",
+  "rejected",
+  "in_doubt",
+  "out_of_window",
+] as const
+export type WhatsappSendState = (typeof WHATSAPP_SEND_STATES)[number]
+
+export const whatsappSend = pgTable(
+  "whatsapp_send",
+  {
+    messageId: uuid("message_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    state: text("state").$type<WhatsappSendState>().notNull(),
+    externalId: text("external_id"),
+    /** Lo que dijo Meta al rechazarlo, en palabras si se conoce el caso. */
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("whatsapp_send_state_check", inList("state", WHATSAPP_SEND_STATES)),
+    check(
+      "whatsapp_send_texts_check",
+      sql`(${table.externalId} is null or char_length(${table.externalId}) between 1 and 200) and (${table.error} is null or char_length(${table.error}) <= 500)`,
+    ),
+    foreignKey({
+      name: "whatsapp_send_message_fkey",
+      columns: [table.storeId, table.messageId],
+      foreignColumns: [conversationMessage.storeId, conversationMessage.id],
+    }).onDelete("cascade"),
+    index("whatsapp_send_store_idx").on(table.storeId, table.createdAt),
   ],
 )
 
@@ -1168,6 +3159,353 @@ export const stockRequest = pgTable(
   ],
 )
 
+/**
+ * «Lo que sabe» Sofi (tablero 8 de «Configuración, de nuevo»): preguntas y respuestas que escribe
+ * la tienda. Sofi ve las preguntas y lee la respuesta que necesita (`read_knowledge`): son
+ * datos, nunca instrucciones. Solo las escribe una persona (`0040_reglas_lo_que_sabe.sql`).
+ */
+export const storeAgentAnswer = pgTable(
+  "store_agent_answer",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "store_agent_answer_texts_check",
+      sql`char_length(btrim(${table.question})) between 3 and 200 and char_length(btrim(${table.answer})) between 1 and 1000`,
+    ),
+    foreignKey({
+      name: "store_agent_answer_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    index("store_agent_answer_store_idx").on(table.storeId, table.createdAt),
+  ],
+)
+
+/** Cómo se cerró una pregunta de «Lo que aprendió»: la tienda la respondió o la quitó. */
+export const AGENT_GAP_OUTCOMES = ["answered", "removed"] as const
+export type AgentGapOutcome = (typeof AGENT_GAP_OUTCOMES)[number]
+
+/**
+ * «Lo que aprendió» (decisión 8): una pregunta que Sofi no supo responder en una conversación de
+ * verdad. La anota Sofi al pasar el chat a una persona; solo propone: lo que la tienda responde
+ * va a «Lo que sabe», nada se agrega solo. Se agrupa por su clave (la pregunta sin tildes ni
+ * signos). La de «Probar a Sofi» no se anota.
+ */
+export const agentGap = pgTable(
+  "agent_gap",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    question: text("question").notNull(),
+    questionKey: text("question_key").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    outcome: text("outcome").$type<AgentGapOutcome>(),
+    answerId: uuid("answer_id"),
+    closedBy: text("closed_by"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "agent_gap_texts_check",
+      sql`char_length(btrim(${table.question})) between 3 and 200 and char_length(${table.questionKey}) between 1 and 200`,
+    ),
+    check(
+      "agent_gap_closed_check",
+      sql`(${table.outcome} is null) = (${table.closedAt} is null) and (${table.outcome} is null) = (${table.closedBy} is null) and (${table.outcome} is null or ${inList("outcome", AGENT_GAP_OUTCOMES)})`,
+    ),
+    foreignKey({
+      name: "agent_gap_conversation_fkey",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "agent_gap_answer_fkey",
+      columns: [table.answerId],
+      foreignColumns: [storeAgentAnswer.id],
+    }).onDelete("set null"),
+    uniqueIndex("agent_gap_open_uidx")
+      .on(table.conversationId, table.questionKey)
+      .where(sql`outcome is null`),
+    index("agent_gap_store_idx").on(table.storeId, table.questionKey),
+  ],
+)
+
+/*
+ * El perfil de la clienta (lienzo «Clientas bien perfiladas y Argos que hace el marketing solo»,
+ * decisiones 1 a 3). Argos anota solo lo que sabe de cada clienta, de sus chats, sus pedidos y cómo
+ * responde, y cada dato dice de dónde salió y cuándo. Lo que corrige la tienda queda «Lo puso la
+ * tienda» y Argos no lo vuelve a pisar: la base se lo niega. Nada se edita ni se borra: el
+ * historial de un dato son sus filas, y el valor de hoy es la última (o la última de la tienda).
+ */
+
+/**
+ * Lo que se sabe de ella. «medida» es la talla o el tono, según cómo llame la tienda a la primera
+ * opción de su catálogo (Talla, Tono, Medida): no hay columnas por rubro. «cumpleanos» es día y
+ * mes en ISO 8601 sin año (`--MM-DD`): el año no se pide.
+ */
+export const CUSTOMER_FACT_KEYS = [
+  "measure",
+  "district",
+  "birthday",
+  "channel",
+  "instagram",
+  "tastes",
+] as const
+export type CustomerFactKey = (typeof CUSTOMER_FACT_KEYS)[number]
+
+/** De dónde salió: lo que dijo en un chat, sus pedidos, cómo responde o la tienda que lo corrigió. */
+export const CUSTOMER_FACT_SOURCES = ["chat", "order", "reply", "store"] as const
+export type CustomerFactSource = (typeof CUSTOMER_FACT_SOURCES)[number]
+
+export const customerFact = pgTable(
+  "customer_fact",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    key: text("key").$type<CustomerFactKey>().notNull(),
+    value: text("value").notNull(),
+    source: text("source").$type<CustomerFactSource>().notNull(),
+    /** El mensaje de ella de donde salió (chat): su cita está en `quote`, tal cual. */
+    messageId: uuid("message_id"),
+    /** El pedido de donde salió (pedido): la talla que lleva, la dirección de la entrega. */
+    orderId: uuid("order_id"),
+    /** Lo que dijo, tal cual (chat) o el texto del pedido de donde salió (la dirección). */
+    quote: text("quote"),
+    /**
+     * Lo que Argos no tiene claro: usa `value` y estas son las otras posibilidades («Por
+     * confirmar»). No frena nada; se resuelve cuando la tienda elige una o ella lo dice.
+     */
+    alternatives: text("alternatives").array().notNull().default(sql`'{}'::text[]`),
+    /** Quien lo anotó: `agente:argos`, o la persona del equipo que lo corrigió. */
+    actorUserId: text("actor_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("customer_fact_key_check", inList("key", CUSTOMER_FACT_KEYS)),
+    check("customer_fact_source_check", inList("source", CUSTOMER_FACT_SOURCES)),
+    check(
+      "customer_fact_value_check",
+      sql`char_length(btrim(${table.value})) between 1 and 120 and (${table.quote} is null or char_length(${table.quote}) between 1 and 300) and cardinality(${table.alternatives}) <= 4`,
+    ),
+    // Del chat, siempre con su mensaje y su cita; de un pedido, con su pedido.
+    check(
+      "customer_fact_origin_check",
+      sql`(${table.source} <> 'chat' or (${table.messageId} is not null and ${table.quote} is not null)) and (${table.source} <> 'order' or ${table.orderId} is not null)`,
+    ),
+    check(
+      "customer_fact_birthday_check",
+      sql`${table.key} <> 'birthday' or ${table.value} ~ '^--(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'`,
+    ),
+    foreignKey({
+      name: "customer_fact_customer_fkey",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }).onDelete("cascade"),
+    index("customer_fact_customer_idx").on(
+      table.storeId,
+      table.customerId,
+      table.key,
+      table.createdAt,
+    ),
+  ],
+)
+
+/**
+ * Si se le pueden escribir promociones (decisión del dueño: nunca a quien no aceptó o pidió la
+ * baja). Solo se agrega; el estado vigente es la última fila. Cada fila sale de un mensaje de
+ * ella, con su cita: Sofi pide el permiso en la primera compra («si» o «no») y anota la baja
+ * cuando dice «ya no me mandes». Una baja solo la deshace otro mensaje de ella.
+ */
+export const CONSENT_STATES = ["yes", "no", "unsubscribed"] as const
+export type ConsentState = (typeof CONSENT_STATES)[number]
+
+export const customerConsent = pgTable(
+  "customer_consent",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    /** Nula si todavía no tiene ficha (escribió, pero no compró): vale para su conversación. */
+    customerId: uuid("customer_id"),
+    conversationId: uuid("conversation_id").notNull(),
+    /** Por dónde se le pueden escribir promociones: WhatsApp (Meta no deja escribir primero por otro). */
+    channel: text("channel").$type<ConversationChannel>().notNull(),
+    state: text("state").$type<ConsentState>().notNull(),
+    /** El mensaje de ella y lo que dijo, tal cual. */
+    messageId: uuid("message_id").notNull(),
+    quote: text("quote").notNull(),
+    actorUserId: text("actor_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("customer_consent_state_check", inList("state", CONSENT_STATES)),
+    check("customer_consent_channel_check", inList("channel", CONVERSATION_CHANNELS)),
+    check(
+      "customer_consent_quote_check",
+      sql`char_length(btrim(${table.quote})) between 1 and 300`,
+    ),
+    foreignKey({
+      name: "customer_consent_customer_fkey",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "customer_consent_conversation_fkey",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }).onDelete("cascade"),
+    index("customer_consent_customer_idx").on(table.storeId, table.customerId, table.createdAt),
+    index("customer_consent_conversation_idx").on(
+      table.storeId,
+      table.conversationId,
+      table.createdAt,
+    ),
+  ],
+)
+
+/**
+ * Hasta dónde leyó Argos cada conversación para anotar lo que dijo la clienta: así no vuelve a
+ * leer (ni a pagar) lo mismo. Lo escribe solo Argos.
+ */
+export const argosReading = pgTable(
+  "argos_reading",
+  {
+    storeId: uuid("store_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    /** El último mensaje leído (`conversation_message.seq`). */
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.storeId, table.conversationId] }),
+    foreignKey({
+      name: "argos_reading_conversation_fkey",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * El grupo de cada clienta (nueva, frecuente, VIP, en riesgo, dormida, perdida o sin compras) y lo
+ * que se filtra en Clientes. Son cuentas fijas sobre sus compras, nunca del modelo
+ * (`apps/api/src/customer-metrics.ts`).
+ */
+export const CUSTOMER_SEGMENTS = [
+  "vip",
+  "frequent",
+  "new",
+  "at_risk",
+  "dormant",
+  "lost",
+  "no_purchases",
+] as const
+export type CustomerSegment = (typeof CUSTOMER_SEGMENTS)[number]
+
+/** Si es sensible al precio: pide rebaja (se cedió algo) o compra en liquidación (promoción). */
+export const PRICE_SENSITIVITIES = ["discount", "clearance"] as const
+export type PriceSensitivity = (typeof PRICE_SENSITIVITIES)[number]
+
+/**
+ * Lo que Argos calcula de cada clienta, una fila por ficha que se ve (la raíz de cada familia): su
+ * grupo, por qué, sus compras y lo que se filtra en Clientes. Lo recalcula entero cada noche el
+ * dueño de la base, tienda por tienda, pasadas las 03:00 de su hora; la aplicación solo lo lee.
+ * Lo de hoy (una ficha nueva, una compra de hoy) se calcula en el momento con la misma cuenta.
+ */
+export const customerProfile = pgTable(
+  "customer_profile",
+  {
+    storeId: uuid("store_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    segment: text("segment").$type<CustomerSegment>().notNull(),
+    /** Por qué está en su grupo: «Compraba cada 40 días y ya van 62.» */
+    why: text("why").notNull(),
+    ordersCount: integer("orders_count").notNull(),
+    /** Lo que gastó: el total de sus compras menos lo que volvió en sus cambios. */
+    totalCents: bigint("total_cents", { mode: "number" }).notNull(),
+    /** El día de su última compra, en la hora de la tienda. */
+    lastBoughtOn: date("last_bought_on"),
+    rhythmDays: integer("rhythm_days"),
+    /** Para filtrar: la primera es la que se muestra (la del perfil o la que más compra). */
+    measures: text("measures").array().notNull().default(sql`'{}'::text[]`),
+    categories: text("categories").array().notNull().default(sql`'{}'::text[]`),
+    /** Para filtrar: el del perfil primero, después las zonas de sus entregas. */
+    districts: text("districts").array().notNull().default(sql`'{}'::text[]`),
+    priceSensitivity: text("price_sensitivity").$type<PriceSensitivity>(),
+    /** El día de la tienda para el que se calculó. */
+    computedFor: date("computed_for").notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.storeId, table.customerId] }),
+    check("customer_profile_segment_check", inList("segment", CUSTOMER_SEGMENTS)),
+    check(
+      "customer_profile_sensitivity_check",
+      sql`${table.priceSensitivity} is null or ${inList("price_sensitivity", PRICE_SENSITIVITIES)}`,
+    ),
+    check(
+      "customer_profile_counts_check",
+      sql`${table.ordersCount} >= 0 and (${table.rhythmDays} is null or ${table.rhythmDays} >= 0) and char_length(${table.why}) between 1 and 200`,
+    ),
+    foreignKey({
+      name: "customer_profile_customer_fkey",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }).onDelete("cascade"),
+    index("customer_profile_segment_idx").on(table.storeId, table.segment),
+  ],
+)
+
+/** Lo que guarda un grupo de clientas: los filtros de Clientes, nunca las clientas. */
+export interface CustomerGroupFilters {
+  segment?: CustomerSegment
+  measure?: string
+  category?: string
+  district?: string
+  promotions?: "yes" | "no"
+  /** Con «-», al revés: la flecha del menú de la lista. */
+  sort?: "recent" | "-recent" | "spent" | "-spent"
+  q?: string
+}
+
+/**
+ * Un grupo guardado de Clientes («Guardar como grupo»): un nombre y sus filtros. Argos lo pone al
+ * día solo porque guarda los filtros, no las clientas. No se borra: quitarlo lo marca.
+ */
+export const customerGroup = pgTable(
+  "customer_group",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    name: text("name").notNull(),
+    filters: jsonb("filters").$type<CustomerGroupFilters>().notNull().default({}),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    check("customer_group_name_check", sql`char_length(btrim(${table.name})) between 1 and 60`),
+    check("customer_group_filters_check", sql`jsonb_typeof(${table.filters}) = 'object'`),
+    foreignKey({
+      name: "customer_group_store_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    index("customer_group_store_idx").on(table.storeId, table.createdAt),
+  ],
+)
+
 /*
  * El acuerdo con la administración (paso B7 del lienzo B; ADR 0211 y 0212): gestorIA le avisa
  * lo que pasó y le pregunta el estado de cada tienda, firmando con su secreto.
@@ -1175,11 +3513,11 @@ export const stockRequest = pgTable(
 
 /** Lo que gestorIA le avisa a la administración (los `type` de `@odentia/contract`). */
 export const CONTRACT_EVENT_TYPES = [
-  "cuenta.abierta",
-  "uso.contado",
-  "soporte.pedido",
-  "pago.comprobante",
-  "equipo.cambiado",
+  "account.opened",
+  "usage.counted",
+  "support.requested",
+  "payment.receipt",
+  "team.changed",
 ] as const
 export type ContractEventType = (typeof CONTRACT_EVENT_TYPES)[number]
 
@@ -1216,7 +3554,7 @@ export const contractOutbox = pgTable(
     check("contract_outbox_type_check", inList("type", CONTRACT_EVENT_TYPES)),
     check(
       "contract_outbox_rejected_check",
-      sql`${table.rejectedAt} is null or (${table.sentAt} is null and ${table.type} = 'pago.comprobante')`,
+      sql`${table.rejectedAt} is null or (${table.sentAt} is null and ${table.type} = 'payment.receipt')`,
     ),
     foreignKey({
       name: "contract_outbox_store_id_fkey",
@@ -1271,7 +3609,7 @@ export const contractRequestReceipt = pgTable("contract_request_receipt", {
   webhookId: text("webhook_id").primaryKey(),
   type: text("type").notNull(),
   storeId: uuid("store_id"),
-  status: text("status").$type<"hecho" | "fallo">().notNull(),
+  status: text("status").$type<"done" | "failed">().notNull(),
   message: text("message"),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
 })
@@ -1280,13 +3618,13 @@ export const contractRequestReceipt = pgTable("contract_request_receipt", {
  * Cómo va la entrada de soporte: la pidió la administración, la aceptó o la rechazó el Dueño o
  * un Administrador, o la quitaron. Aceptada vale hasta `expires_at`; después ya no entra.
  */
-export const SUPPORT_ACCESS_STATES = ["pedido", "aceptado", "rechazado", "quitado"] as const
+export const SUPPORT_ACCESS_STATES = ["requested", "accepted", "rejected", "removed"] as const
 export type SupportAccessState = (typeof SUPPORT_ACCESS_STATES)[number]
 
 /**
  * La entrada de soporte a una tienda (ADR 0214): la pide la administración por el acuerdo, a nombre
  * de una persona del equipo de gestorIA, por un rato y para algo. Entra solo si el Dueño o un
- * Administrador la acepta, solo a mirar (`permisos.ts`) y hasta que vence o la quitan. Su id en
+ * Administrador la acepta, solo a mirar (`permissions.ts`) y hasta que vence o la quitan. Su id en
  * la cuenta única es el de su token: entra con su propia cuenta. Lo que pasa queda en
  * `store_event`.
  */
@@ -1300,7 +3638,7 @@ export const storeSupportAccess = pgTable(
     staffName: text("staff_name").notNull(),
     minutes: smallint("minutes").notNull(),
     reason: text("reason").notNull(),
-    state: text("state").$type<SupportAccessState>().notNull().default("pedido"),
+    state: text("state").$type<SupportAccessState>().notNull().default("requested"),
     /** Hasta cuándo se puede aceptar el pedido. */
     requestExpiresAt: timestamp("request_expires_at", { withTimezone: true }).notNull(),
     answeredAt: timestamp("answered_at", { withTimezone: true }),
@@ -1322,7 +3660,7 @@ export const storeSupportAccess = pgTable(
     ),
     check(
       "store_support_access_answer_check",
-      sql`(${table.state} = 'pedido') = (${table.answeredAt} is null) and (${table.answeredAt} is null) = (${table.answeredBy} is null) and (${table.expiresAt} is not null) = (${table.state} in ('aceptado','quitado') and ${table.answeredAt} is not null) and (${table.state} = 'quitado') = (${table.endedAt} is not null)`,
+      sql`(${table.state} = 'requested') = (${table.answeredAt} is null) and (${table.answeredAt} is null) = (${table.answeredBy} is null) and (${table.expiresAt} is not null) = (${table.state} in ('accepted','removed') and ${table.answeredAt} is not null) and (${table.state} = 'removed') = (${table.endedAt} is not null)`,
     ),
     foreignKey({
       name: "store_support_access_store_id_fkey",
@@ -1331,5 +3669,378 @@ export const storeSupportAccess = pgTable(
     }).onDelete("cascade"),
     index("store_support_access_store_idx").on(table.storeId, table.createdAt),
     index("store_support_access_staff_idx").on(table.staffUserId, table.expiresAt),
+  ],
+)
+
+/**
+ * Los primeros pasos de una tienda nueva (lienzo «gestorIA como odentIA», tablero 16; ADR 0227):
+ * «Tu tienda está casi lista», en Inicio. Cada paso se marca solo con lo que ya está guardado en
+ * su apartado: aquí va solo lo que no se ve en otra tabla, los pasos que la tienda saltó porque no
+ * le aplican («No lo necesito») y cuándo quedó lista, para que la lista no vuelva.
+ */
+export const SETUP_STEPS = [
+  "details",
+  "catalog",
+  "payments",
+  "deliveries",
+  "chats",
+  "sofi",
+  "team",
+] as const
+export type SetupStep = (typeof SETUP_STEPS)[number]
+
+export const storeSetup = pgTable(
+  "store_setup",
+  {
+    storeId: uuid("store_id").primaryKey(),
+    skipped: text("skipped").array().$type<SetupStep[]>().notNull().default(sql`'{}'::text[]`),
+    /** Con todos los pasos hechos o saltados: desde entonces, la lista no vuelve. */
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    /** Quién saltó el último paso; nulo si lo anotó el sistema (al quedar lista). */
+    updatedBy: text("updated_by"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "store_setup_skipped_check",
+      sql.raw(`skipped <@ ARRAY[${SETUP_STEPS.map((step) => `'${step}'`).join(",")}]::text[]`),
+    ),
+    foreignKey({
+      name: "store_setup_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * Los avisos al celular (lienzo «gestorIA como odentIA», tablero 15): de qué avisa gestorIA con la
+ * app cerrada. Cada uno lo recibe quien puede resolverlo (`permissions.ts` de la API) y abre la
+ * pantalla que lo resuelve.
+ *
+ * - `pagos`: un pago por confirmar (una captura, o un link que no coincide).
+ * - `chats`: un chat que Sofi pasó a una persona.
+ * - `no_entregado`: una entrega que volvió sin entregarse.
+ * - `sofi_pedido`: un pedido que armó Sofi.
+ * - `dinero`: lo de dinero de toda la tienda (un pago por link que entró).
+ * - `preguntas`: lo que Sofi no supo de un producto y una clienta espera (va a «Te toca»).
+ */
+export const PUSH_KINDS = [
+  "payments",
+  "chats",
+  "undelivered",
+  "sofi_order",
+  "money",
+  "questions",
+] as const
+export type PushKind = (typeof PUSH_KINDS)[number]
+
+/**
+ * Un celular (o una compu) que recibe los avisos de una persona: su suscripción del navegador
+ * (push web, RFC 8030 y 8291). Es de la persona, no de una tienda: la app es un solo origen, así
+ * que cada celular se activa una vez y le llega lo de todas sus tiendas. La dirección es única:
+ * un navegador recibe los de una sola persona.
+ */
+export const pushDevice = pgTable(
+  "push_device",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    endpoint: text("endpoint").notNull(),
+    /** Las claves del navegador para cifrar cada aviso (RFC 8291), en base64url. */
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** Cuándo salió «Listo» a este celular, para que se vea que funciona. Lo anota el sistema. */
+    welcomedAt: timestamp("welcomed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("push_device_endpoint_key").on(table.endpoint),
+    check(
+      "push_device_keys_check",
+      sql`char_length(${table.endpoint}) between 10 and 1000 and char_length(${table.p256dh}) between 1 and 200 and char_length(${table.auth}) between 1 and 100`,
+    ),
+    foreignKey({
+      name: "push_device_user_id_fkey",
+      columns: [table.userId],
+      foreignColumns: [accountCopy.userId],
+    }).onDelete("cascade"),
+    index("push_device_user_idx").on(table.userId, table.createdAt),
+  ],
+)
+
+/**
+ * Qué le llega a cada persona de cada tienda: lo que eligió en Configuración › Avisos al
+ * celular, que vale en todos sus celulares, y hasta dónde ya miró el sistema para no avisar dos
+ * veces lo mismo. Va unido a su lugar en el equipo: quien deja la tienda deja de recibirlos.
+ */
+export const pushChoice = pgTable(
+  "push_choice",
+  {
+    storeId: uuid("store_id").notNull(),
+    userId: text("user_id").notNull(),
+    /** Lo que eligió, entre lo que su rol puede resolver. Nulo: lo de su rol por omisión. */
+    kinds: text("kinds").array().$type<PushKind[]>(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Lo escribe el sistema, antes de enviar: el último paso de los pedidos (`order_event.seq`)
+     * ya mirado y los chats que ya esperaban. Nulos: todavía no miró; la primera vez no avisa lo
+     * que ya estaba.
+     */
+    lastEventSeq: bigint("last_event_seq", { mode: "number" }),
+    chatsSeen: uuid("chats_seen").array(),
+    /** Lo que Sofi no supo y ya se avisó (`product_question.id`): lo escribe el sistema. */
+    questionsSeen: uuid("questions_seen").array(),
+  },
+  (table) => [
+    primaryKey({ name: "push_choice_pkey", columns: [table.storeId, table.userId] }),
+    check(
+      "push_choice_kinds_check",
+      sql`${table.kinds} is null or ${table.kinds} <@ ${sql.raw(`array[${PUSH_KINDS.map((kind) => `'${kind}'`).join(",")}]::text[]`)}`,
+    ),
+    foreignKey({
+      name: "push_choice_member_fkey",
+      columns: [table.storeId, table.userId],
+      foreignColumns: [storeMember.storeId, storeMember.userId],
+    }).onDelete("cascade"),
+  ],
+)
+
+/*
+ * Argos hace el marketing solo (lienzo «Clientas bien perfiladas y Argos que hace el marketing
+ * solo», decisiones 5 a 14; ADR 0240). Argos decide cada campaña con cuentas fijas y se la ENCARGA a
+ * Sofi: para quién, por qué (con su dato), qué ofrecer dentro del margen, el plazo y lo que no debe
+ * hacer. El primer mensaje es el texto fijo de la campaña (la plantilla de Meta) y queda escrito sin
+ * enviarse hasta la Bandeja; desde que ella responde, Sofi conversa y vende con el encargo.
+ */
+
+/** Las nueve campañas, en el orden en que ganan si una clienta entra en dos. */
+export const ARGOS_ACTIONS = [
+  "cart",
+  "pairs_with",
+  "repurchase",
+  "birthday",
+  "vip",
+  "win_back",
+  "wake_up",
+  "new",
+  "clearance",
+] as const
+export type ArgosAction = (typeof ARGOS_ACTIONS)[number]
+
+/** Cómo sale cada campaña: sola (por defecto), pidiendo el sí de una persona, o en pausa. */
+export const ARGOS_ACTION_MODES = ["auto", "permission", "paused"] as const
+export type ArgosActionMode = (typeof ARGOS_ACTION_MODES)[number]
+
+/** Lo que pone la tienda para Argos. Sin fila, las cifras por defecto de abajo. */
+export const argosSettings = pgTable(
+  "argos_settings",
+  {
+    storeId: uuid("store_id").primaryKey(),
+    /** El tope por clienta, en todo Argos: mensajes por semana y por mes. */
+    weekCap: smallint("week_cap").notNull().default(1),
+    monthCap: smallint("month_cap").notNull().default(4),
+    /** El presupuesto de Meta del mes, en céntimos de la moneda de la tienda (S/ 30). */
+    metaBudgetCents: integer("meta_budget_cents").notNull().default(3000),
+    /** Lo que una persona dejó pasar del presupuesto en `budget_month`, en céntimos. */
+    budgetExtraCents: integer("budget_extra_cents").notNull().default(0),
+    budgetMonth: date("budget_month"),
+    /** Cuándo escribe, en la hora de la tienda: de `from_hour` a `until_hour`, esos días (1 = lunes). */
+    fromHour: smallint("from_hour").notNull().default(10),
+    untilHour: smallint("until_hour").notNull().default(19),
+    days: smallint("days").array().notNull().default(sql`'{1,2,3,4,5,6}'::smallint[]`),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "argos_settings_numbers_check",
+      sql`${table.weekCap} between 0 and 7 and ${table.monthCap} between 0 and 31 and ${table.weekCap} <= ${table.monthCap} and ${table.metaBudgetCents} between 0 and 10000000 and ${table.budgetExtraCents} >= 0 and ${table.fromHour} between 0 and 23 and ${table.untilHour} between 1 and 24 and ${table.fromHour} < ${table.untilHour} and cardinality(${table.days}) between 1 and 7 and ${table.days} <@ '{1,2,3,4,5,6,7}'::smallint[]`,
+    ),
+    foreignKey({
+      name: "argos_settings_store_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/** Cómo sale cada campaña en la tienda. Sin fila: sola. */
+export const argosActionSetting = pgTable(
+  "argos_action_setting",
+  {
+    storeId: uuid("store_id").notNull(),
+    action: text("action").$type<ArgosAction>().notNull(),
+    mode: text("mode").$type<ArgosActionMode>().notNull(),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.storeId, table.action] }),
+    check("argos_action_setting_action_check", inList("action", ARGOS_ACTIONS)),
+    check("argos_action_setting_mode_check", inList("mode", ARGOS_ACTION_MODES)),
+    foreignKey({
+      name: "argos_action_setting_store_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * Lo que cobra Meta por mensaje entregado, por país, categoría y moneda, desde un día (su hoja de
+ * tarifas). El costo de un mensaje se estima con la tarifa vigente ese día. Es de todas las
+ * tiendas: la escribe una migración y la app solo la lee.
+ */
+export const META_CATEGORIES = ["marketing", "utility", "service"] as const
+export type MetaCategory = (typeof META_CATEGORIES)[number]
+
+export const metaRate = pgTable(
+  "meta_rate",
+  {
+    /** ISO 3166-1 alfa-2. */
+    country: text("country").notNull(),
+    category: text("category").$type<MetaCategory>().notNull(),
+    /** ISO 4217. */
+    currency: text("currency").notNull(),
+    /** Por mensaje, en millonésimas de la moneda (S/ 0,2339 = 233900). */
+    rateMicros: bigint("rate_micros", { mode: "number" }).notNull(),
+    validFrom: date("valid_from").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.country, table.category, table.currency, table.validFrom] }),
+    check("meta_rate_category_check", inList("category", META_CATEGORIES)),
+    check(
+      "meta_rate_codes_check",
+      sql`${table.country} ~ '^[A-Z]{2}$' and ${table.currency} ~ '^[A-Z]{3}$' and ${table.rateMicros} >= 0`,
+    ),
+  ],
+)
+
+/**
+ * Dónde va cada encargo: planeado (en «Lo que hará»), espera el sí (la campaña pide permiso o pasa
+ * el presupuesto), escrito (el primer mensaje quedó en la conversación), cerrado (venció su plazo o
+ * ella pidió la baja) o descartado (una persona lo quitó, o dejó de cumplir antes de escribirse).
+ */
+export const ARGOS_BRIEF_STATES = [
+  "planned",
+  "waiting_permission",
+  "waiting_budget",
+  "written",
+  "closed",
+  "discarded",
+] as const
+export type ArgosBriefState = (typeof ARGOS_BRIEF_STATES)[number]
+
+/**
+ * Cómo va el envío del primer mensaje: en cola hasta la Bandeja; después, lo que diga el aviso del
+ * canal. Ninguna pantalla dice «enviado» sin ese aviso, y nada ambiguo se reintenta.
+ */
+export const ARGOS_SEND_STATES = ["queued", "sent", "delivered", "read", "failed"] as const
+export type ArgosSendState = (typeof ARGOS_SEND_STATES)[number]
+
+/** Por qué espera el sí un encargo: el permiso que pidió la tienda o el presupuesto del mes. */
+export const ARGOS_BRIEF_WAITS = ["permission", "budget"] as const
+export type ArgosBriefWait = (typeof ARGOS_BRIEF_WAITS)[number]
+
+/** Lo que Argos le encarga ofrecer a Sofi, dentro del margen de la tienda. */
+export interface ArgosOffer {
+  /** En palabras, para Sofi y para la pantalla: «Sandalia de plataforma blanca 37 a S/ 139…». */
+  text: string
+  /** Lo que se ofrece (el cumpleaños ofrece el envío gratis y no lleva producto). */
+  productId?: string
+  variantId?: string
+  /** Su precio de hoy y lo más bajo que Sofi puede llegar: nunca bajo el mínimo de la tienda. */
+  priceCents?: number
+  floorCents?: number
+  /** Envío gratis en su próxima compra (lo pone la tienda, del mismo margen). */
+  freeDelivery?: boolean
+  /** La promoción que ofrece (el adelanto VIP, la liquidación): no se repite en otra campaña. */
+  promotionId?: string
+}
+
+export const argosBrief = pgTable(
+  "argos_brief",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    /** Su conversación de WhatsApp: Meta no deja escribir primero por otro canal. */
+    conversationId: uuid("conversation_id"),
+    action: text("action").$type<ArgosAction>().notNull(),
+    /** Sobre qué: el pedido, el producto, el año del cumpleaños. Uno por clienta, campaña y referencia. */
+    ref: text("ref").notNull(),
+    /** El lunes de la semana del plan, en la hora de la tienda. */
+    weekOf: date("week_of").notNull(),
+    /** Por qué salió, con su dato: «compró sandalias hace 62 días y su ritmo es cada 40». */
+    reason: text("reason").notNull(),
+    offer: jsonb("offer").$type<ArgosOffer>().notNull(),
+    /** Hasta cuándo vale lo que ofrece; la campaña cierra sola después. */
+    deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
+    dont: text("dont").array().notNull().default(sql`'{}'::text[]`),
+    state: text("state").$type<ArgosBriefState>().notNull().default("planned"),
+    /** El primer mensaje: el texto fijo de la campaña, escrito como de Sofi. */
+    messageId: uuid("message_id"),
+    /** Pasadas 24 h de su último mensaje, sale con esta plantilla de marketing aprobada. */
+    template: text("template"),
+    /**
+     * Lo que cobraría Meta, en millonésimas de la moneda de la tienda (0 dentro de las 24 h). Null:
+     * no había tarifa para su país o su moneda, el costo no se sabe (solo sale con el sí).
+     */
+    costMicros: bigint("cost_micros", { mode: "number" }).default(0),
+    sendState: text("send_state").$type<ArgosSendState>(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    /**
+     * Por qué esperó el sí la última vez que Argos lo dejó esperando: «permiso» (la tienda lo pidió)
+     * o «presupuesto» (pasaba el del mes o el costo no se sabía). El sí de una persona no lo cambia:
+     * así la vuelta sabe si ese sí ya fue el del presupuesto. Lo escribe solo Argos.
+     */
+    waitsFor: text("waits_for").$type<ArgosBriefWait>(),
+    /** Por qué terminó (descartado o cerrado), en palabras de la tienda: «Sofi está apagada». */
+    endReason: text("end_reason"),
+    /** Quién dio el sí (permiso o presupuesto) o lo quitó, y cuándo. */
+    decidedBy: text("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("argos_brief_action_check", inList("action", ARGOS_ACTIONS)),
+    check("argos_brief_state_check", inList("state", ARGOS_BRIEF_STATES)),
+    check(
+      "argos_brief_send_check",
+      sql`(${table.sendState} is null or ${inList("send_state", ARGOS_SEND_STATES)}) and (${table.state} in ('written','closed') or ${table.messageId} is null) and (${table.sentAt} is null or ${table.sendState} in ('sent','delivered','read'))`,
+    ),
+    check(
+      "argos_brief_texts_check",
+      sql`char_length(btrim(${table.reason})) between 3 and 300 and char_length(${table.ref}) between 1 and 80 and cardinality(${table.dont}) <= 8 and ${table.costMicros} >= 0 and jsonb_typeof(${table.offer}) = 'object'`,
+    ),
+    check(
+      "argos_brief_wait_check",
+      sql`(${table.waitsFor} is null or ${inList("waits_for", ARGOS_BRIEF_WAITS)}) and (${table.endReason} is null or char_length(btrim(${table.endReason})) between 3 and 200)`,
+    ),
+    check(
+      "argos_brief_decided_check",
+      sql`(${table.decidedAt} is null) = (${table.decidedBy} is null)`,
+    ),
+    foreignKey({
+      name: "argos_brief_customer_fkey",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "argos_brief_conversation_fkey",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }),
+    unique("argos_brief_store_id_key").on(table.storeId, table.id),
+    uniqueIndex("argos_brief_once_uidx").on(
+      table.storeId,
+      table.customerId,
+      table.action,
+      table.ref,
+    ),
+    index("argos_brief_week_idx").on(table.storeId, table.weekOf, table.state),
+    index("argos_brief_conversation_idx").on(table.storeId, table.conversationId, table.createdAt),
   ],
 )

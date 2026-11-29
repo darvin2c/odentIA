@@ -3,7 +3,7 @@
  * persona ve sus tiendas y sus invitaciones; dentro de una tienda, su equipo; nada de otra.
  */
 import { randomUUID } from "node:crypto"
-import { sql } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
   accountCopy,
@@ -11,10 +11,15 @@ import {
   contractState,
   type Db,
   enterStore,
+  pushChoice,
+  pushDevice,
   store,
   storeEvent,
+  storeImage,
   storeInvitation,
+  storeLink,
   storeMember,
+  storeSetup,
   withPerson,
 } from "./index.js"
 import { startTestDb, type TestDb } from "./testing.js"
@@ -24,7 +29,7 @@ const rosa = { userId: "u-rosa", email: "rosa@calzados.test" }
 const mario = { userId: "u-mario", email: "mario@otra.test" }
 const lucia = { userId: "u-lucia", email: "lucia@calzados.test" }
 const calzados = randomUUID()
-const otra = randomUUID()
+const other = randomUUID()
 
 beforeAll(async () => {
   db = await startTestDb()
@@ -50,7 +55,7 @@ async function createStore(app: Db, who: typeof rosa, id: string, name: string) 
 describe("las reglas de cada tienda", () => {
   it("quien crea una tienda la ve, y nadie más; nadie la crea a nombre de otro", async () => {
     await createStore(db.appDb, rosa, calzados, "Calzados Rosa")
-    await createStore(db.appDb, mario, otra, "Otra tienda")
+    await createStore(db.appDb, mario, other, "Otra tienda")
     const mine = await withPerson(db.appDb, rosa, (tx) =>
       tx.select({ name: store.name }).from(store),
     )
@@ -85,12 +90,12 @@ describe("las reglas de cada tienda", () => {
     expect(team).toEqual([{ userId: rosa.userId }])
     await expect(
       withPerson(db.appDb, { ...rosa, storeId: calzados }, (tx) =>
-        tx.insert(storeMember).values({ storeId: otra, userId: rosa.userId, role: "owner" }),
+        tx.insert(storeMember).values({ storeId: other, userId: rosa.userId, role: "owner" }),
       ),
     ).rejects.toThrow()
     // Tampoco escribiendo la tienda ajena en su contexto: no es de su equipo y la base no lo
     // impide por sí sola; por eso la tienda la decide el servidor, nunca el navegador.
-    const peeked = await withPerson(db.appDb, { ...rosa, storeId: otra }, (tx) =>
+    const peeked = await withPerson(db.appDb, { ...rosa, storeId: other }, (tx) =>
       tx.select({ userId: storeMember.userId }).from(storeMember),
     )
     expect(peeked.map((row) => row.userId).sort()).toEqual([mario.userId, rosa.userId].sort())
@@ -109,7 +114,7 @@ describe("las reglas de cada tienda", () => {
       })
       await tx
         .insert(storeEvent)
-        .values({ storeId: calzados, actorUserId: rosa.userId, action: "invitacion.creada" })
+        .values({ storeId: calzados, actorUserId: rosa.userId, action: "invitation.created" })
     })
     // Lucía ve su invitación, el nombre de la tienda y quién la invitó, sin ser del equipo.
     const forLucia = await withPerson(db.appDb, lucia, async (tx) => ({
@@ -171,13 +176,13 @@ describe("las reglas de cada tienda", () => {
   it("el acuerdo con la administración: cada tienda ve lo suyo y solo agrega avisos sin enviar", async () => {
     const event = (storeId: string) => ({
       storeId,
-      type: "soporte.pedido" as const,
-      payload: { type: "soporte.pedido" },
+      type: "support.requested" as const,
+      payload: { type: "support.requested" },
     })
-    await db.ownerDb.insert(contractOutbox).values([event(calzados), event(otra)])
+    await db.ownerDb.insert(contractOutbox).values([event(calzados), event(other)])
     await db.ownerDb.insert(contractState).values([
       { storeId: calzados, state: { found: true } },
-      { storeId: otra, state: { found: true } },
+      { storeId: other, state: { found: true } },
     ])
     const inCalzados = { ...rosa, storeId: calzados }
     const seen = await withPerson(db.appDb, inCalzados, async (tx) => ({
@@ -187,7 +192,7 @@ describe("las reglas de cada tienda", () => {
     expect(seen).toEqual({ outbox: [{ storeId: calzados }], state: [{ storeId: calzados }] })
     // No agrega a otra tienda, no da un aviso por enviado y no cambia lo que dijo la administración.
     await expect(
-      withPerson(db.appDb, inCalzados, (tx) => tx.insert(contractOutbox).values(event(otra))),
+      withPerson(db.appDb, inCalzados, (tx) => tx.insert(contractOutbox).values(event(other))),
     ).rejects.toThrow()
     await expect(
       withPerson(db.appDb, inCalzados, (tx) =>
@@ -204,6 +209,250 @@ describe("las reglas de cada tienda", () => {
         tx.update(contractState).set({ state: { found: false } }),
       ),
     ).rejects.toThrow()
+  })
+
+  it("«Tu marca»: cada tienda cambia solo la suya, el nombre del link no se repite y el agente no la toca", async () => {
+    const inCalzados = async <T>(
+      fn: (tx: Db) => Promise<T>,
+      who: { userId: string; email: string } = rosa,
+    ) =>
+      withPerson(db.appDb, who, async (tx) => {
+        await enterStore(tx, calzados)
+        return fn(tx)
+      })
+    await inCalzados((tx) =>
+      tx.update(store).set({ publicName: "Rosa Calzados", brandColor: "#be185d" }),
+    )
+    // El logo va al bucket de la tienda (ADR 0246): la aplicación guarda su clave, de esa tienda,
+    // nunca los bytes ni la clave de otra.
+    const logo = {
+      storeId: calzados,
+      kind: "logo" as const,
+      contentType: "image/png" as const,
+      updatedBy: rosa.userId,
+    }
+    await expect(
+      inCalzados((tx) =>
+        tx.insert(storeImage).values({ ...logo, content: Buffer.from([1, 2, 3]) }),
+      ),
+    ).rejects.toThrow()
+    await expect(
+      inCalzados((tx) =>
+        tx.insert(storeImage).values({ ...logo, objectKey: `stores/${other}/brand/logo/l1` }),
+      ),
+    ).rejects.toThrow()
+    await inCalzados((tx) =>
+      tx.insert(storeImage).values({ ...logo, objectKey: `stores/${calzados}/brand/logo/l1` }),
+    )
+    // Cambiarlo deja la clave de antes para borrar (`media_trash`), con el dueño de la base.
+    await inCalzados((tx) =>
+      tx
+        .update(storeImage)
+        .set({ objectKey: `stores/${calzados}/brand/logo/l2` })
+        .where(eq(storeImage.kind, "logo")),
+    )
+    const trashed = await db.ownerDb.execute<{ object_key: string }>(
+      sql`select object_key from media_trash where object_key like ${`stores/${calzados}/brand/%`}`,
+    )
+    expect([...trashed].map((r) => r.object_key)).toEqual([`stores/${calzados}/brand/logo/l1`])
+    await inCalzados((tx) =>
+      tx
+        .insert(storeLink)
+        .values({ name: "calzadosrosa", storeId: calzados, createdBy: rosa.userId }),
+    )
+    // Sin ventas, la moneda se cambia (la regla de «con ventas» va en `pedidos.test.ts`).
+    await inCalzados((tx) => tx.update(store).set({ currency: "USD" }))
+    await inCalzados((tx) => tx.update(store).set({ currency: "PEN" }))
+    // Un color que no es un color no entra.
+    await expect(inCalzados((tx) => tx.update(store).set({ brandColor: "rosa" }))).rejects.toThrow()
+    // Otra tienda no ve ni usa lo de Calzados: su nombre del link ya está tomado.
+    const fromOther = await withPerson(db.appDb, mario, async (tx) => {
+      await enterStore(tx, other)
+      return {
+        images: await tx.select({ kind: storeImage.kind }).from(storeImage),
+        links: await tx.select({ name: storeLink.name }).from(storeLink),
+      }
+    })
+    expect(fromOther).toEqual({ images: [], links: [] })
+    // Lo único que sabe la otra tienda: cuáles de los nombres que pregunta ya tiene alguien.
+    const taken = async (personFor: typeof mario, storeId: string) =>
+      withPerson(db.appDb, personFor, async (tx) => {
+        await enterStore(tx, storeId)
+        const [row] = (await tx.execute(
+          sql`select store_link_taken(array['calzadosrosa', 'calzadosrosa-lima']) as taken`,
+        )) as unknown as Array<{ taken: string[] }>
+        return row?.taken
+      })
+    expect(await taken(mario, other)).toEqual(["calzadosrosa"])
+    // Los suyos no cuentan como tomados por otra.
+    expect(await taken(rosa, calzados)).toEqual([])
+    await expect(
+      withPerson(db.appDb, mario, async (tx) => {
+        await enterStore(tx, other)
+        await tx
+          .insert(storeLink)
+          .values({ name: "calzadosrosa", storeId: other, createdBy: mario.userId })
+      }),
+    ).rejects.toThrow()
+    // Dos vigentes en la misma tienda, no.
+    await expect(
+      inCalzados((tx) =>
+        tx
+          .insert(storeLink)
+          .values({ name: "rosa-dos", storeId: calzados, createdBy: rosa.userId }),
+      ),
+    ).rejects.toThrow()
+    // Sofi no cambia la tienda ni su marca.
+    const sofi = { userId: "agente:sofi", email: "" }
+    await inCalzados(async (tx) => {
+      const changed = await tx
+        .update(store)
+        .set({ brandColor: "#000000" })
+        .returning({ id: store.id })
+      expect(changed).toEqual([])
+      const removed = await tx.delete(storeImage).returning({ kind: storeImage.kind })
+      expect(removed).toEqual([])
+    }, sofi)
+    const [after] = await inCalzados((tx) =>
+      tx.select({ brandColor: store.brandColor }).from(store),
+    )
+    expect(after?.brandColor).toBe("#be185d")
+  })
+
+  it("los primeros pasos: cada tienda anota los suyos, a su nombre o sin nombre; el agente no los toca y no se borran", async () => {
+    const inCalzados = async <T>(
+      fn: (tx: Db) => Promise<T>,
+      who: { userId: string; email: string } = rosa,
+    ) =>
+      withPerson(db.appDb, who, async (tx) => {
+        await enterStore(tx, calzados)
+        return fn(tx)
+      })
+    await inCalzados((tx) =>
+      tx
+        .insert(storeSetup)
+        .values({ storeId: calzados, skipped: ["team"], updatedBy: rosa.userId }),
+    )
+    // Quedó lista: lo anota el sistema, sin nombre.
+    await inCalzados((tx) => tx.update(storeSetup).set({ finishedAt: new Date(), updatedBy: null }))
+    // Un paso que no existe, no; a nombre de otra persona, tampoco.
+    await expect(
+      inCalzados((tx) =>
+        tx.update(storeSetup).set({ skipped: ["team", "otro"] as unknown as ["team"] }),
+      ),
+    ).rejects.toThrow()
+    await expect(
+      inCalzados((tx) => tx.update(storeSetup).set({ updatedBy: mario.userId })),
+    ).rejects.toThrow()
+    // No se borra: así la lista no vuelve.
+    await expect(inCalzados((tx) => tx.delete(storeSetup))).rejects.toThrow()
+    // Otra tienda no la ve ni la anota por Calzados.
+    const fromOther = await withPerson(db.appDb, mario, async (tx) => {
+      await enterStore(tx, other)
+      return tx.select({ storeId: storeSetup.storeId }).from(storeSetup)
+    })
+    expect(fromOther).toEqual([])
+    await expect(
+      withPerson(db.appDb, mario, async (tx) => {
+        await enterStore(tx, other)
+        await tx.insert(storeSetup).values({ storeId: calzados, updatedBy: mario.userId })
+      }),
+    ).rejects.toThrow()
+    // Sofi no la cambia ni la crea.
+    const sofi = { userId: "agente:sofi", email: "" }
+    await inCalzados(async (tx) => {
+      const changed = await tx
+        .update(storeSetup)
+        .set({ finishedAt: null, updatedBy: null })
+        .returning({ storeId: storeSetup.storeId })
+      expect(changed).toEqual([])
+    }, sofi)
+    // Crear (también al anotar sobre la que ya está) lo revisa la regla de crear: el agente, no.
+    await expect(
+      inCalzados(
+        (tx) =>
+          tx
+            .insert(storeSetup)
+            .values({ storeId: calzados })
+            .onConflictDoUpdate({ target: storeSetup.storeId, set: { finishedAt: null } }),
+        sofi,
+      ),
+    ).rejects.toMatchObject({ cause: { message: expect.stringMatching(/row-level security/) } })
+    const [after] = await inCalzados((tx) =>
+      tx
+        .select({ skipped: storeSetup.skipped, finishedAt: storeSetup.finishedAt })
+        .from(storeSetup),
+    )
+    expect(after?.skipped).toEqual(["team"])
+    expect(after?.finishedAt).not.toBeNull()
+  })
+
+  it("los avisos al celular: cada persona ve y cambia solo sus celulares y lo que elige, sin el sistema", async () => {
+    const device = (userId: string, endpoint: string) => ({
+      userId,
+      endpoint,
+      p256dh: "clave",
+      auth: "secreto",
+    })
+    await withPerson(db.appDb, rosa, (tx) =>
+      tx.insert(pushDevice).values(device(rosa.userId, "https://fcm.googleapis.com/fcm/send/rosa")),
+    )
+    // A nombre de otra persona, o ya con el «Listo» anotado: no.
+    await expect(
+      withPerson(db.appDb, rosa, (tx) =>
+        tx.insert(pushDevice).values(device(mario.userId, "https://fcm.googleapis.com/fcm/send/x")),
+      ),
+    ).rejects.toThrow()
+    await expect(
+      withPerson(db.appDb, rosa, (tx) =>
+        tx.insert(pushDevice).values({
+          ...device(rosa.userId, "https://fcm.googleapis.com/fcm/send/y"),
+          welcomedAt: new Date(),
+        }),
+      ),
+    ).rejects.toThrow()
+    const seenByMario = await withPerson(db.appDb, mario, (tx) =>
+      tx.select({ id: pushDevice.id }).from(pushDevice),
+    )
+    expect(seenByMario).toEqual([])
+    const removedByMario = await withPerson(db.appDb, mario, (tx) =>
+      tx.delete(pushDevice).returning({ id: pushDevice.id }),
+    )
+    expect(removedByMario).toEqual([])
+
+    // Lo que elige: solo en su tienda, sin anotar hasta dónde miró el sistema.
+    const inCalzados = { ...rosa, storeId: calzados }
+    await withPerson(db.appDb, inCalzados, (tx) =>
+      tx.insert(pushChoice).values({ storeId: calzados, userId: rosa.userId, kinds: ["payments"] }),
+    )
+    await expect(
+      withPerson(db.appDb, inCalzados, (tx) => tx.update(pushChoice).set({ lastEventSeq: 99 })),
+    ).rejects.toThrow()
+    await expect(
+      withPerson(db.appDb, inCalzados, (tx) =>
+        tx.insert(pushChoice).values({ storeId: calzados, userId: lucia.userId, kinds: [] }),
+      ),
+    ).rejects.toThrow()
+    // Lo que no es un aviso, no.
+    await expect(
+      withPerson(db.appDb, inCalzados, (tx) =>
+        tx
+          .update(pushChoice)
+          .set({ kinds: ["otro"] as unknown as ["payments"] })
+          .where(sql`true`),
+      ),
+    ).rejects.toThrow()
+    const fromOther = await withPerson(db.appDb, { ...mario, storeId: other }, (tx) =>
+      tx.select().from(pushChoice),
+    )
+    expect(fromOther).toEqual([])
+    // Sofi no ve ni toca nada de esto.
+    const sofi = { userId: "agente:sofi", email: "", storeId: calzados }
+    const bySofi = await withPerson(db.appDb, sofi, async (tx) => ({
+      devices: await tx.select().from(pushDevice),
+      choices: await tx.select().from(pushChoice),
+    }))
+    expect(bySofi).toEqual({ devices: [], choices: [] })
   })
 
   it("sin persona, la aplicación no ve nada", async () => {

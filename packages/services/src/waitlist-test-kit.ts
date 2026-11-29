@@ -1,5 +1,5 @@
 // Solo para pruebas: deja una solicitud como las que llegaban de la web antes del alta libre
-// (ADR 0221). La ruta pública ya no existe, pero el ARM sigue atendiendo las solicitudes que
+// (ADR 0247). La ruta pública ya no existe, pero el ARM sigue atendiendo las solicitudes que
 // quedaron en la base, y sus pruebas las arman con esto.
 import { type ClinicalProduct, productWords } from "@odentia/clinical"
 import type { Db } from "@odentia/db"

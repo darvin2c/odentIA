@@ -1,0 +1,9 @@
+[Unit]
+Description=Limpieza diaria de imágenes de Docker sin etiqueta
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 UTC
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

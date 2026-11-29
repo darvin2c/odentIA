@@ -31,7 +31,7 @@ const MAX_CONTACTS = 3
 /**
  * Lo público de la web, terminal: nunca sigue hacia `requireSession`. La dirección
  * `/api/public/founders` queda como estaba porque la web ya publicada la usa; el
- * programa Fundadores terminó y el alta es libre (ADR 0221).
+ * programa Fundadores terminó y el alta es libre (ADR 0247).
  *
  * - `GET /pricing`: los planes con «Mostrar en la web»; lo lee la web de
  *   marketing al servir cada página.

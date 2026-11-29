@@ -167,9 +167,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Los tipos de lo afectado: un cambio puede romper a quien depende de él.
+      # Los tipos de lo afectado: un cambio puede romper a quien depende de él. Cuatro a la vez:
+      # con todos los paquetes (un cambio en shared/), diez tsc juntos agotan la memoria del
+      # runner y GitHub cancela el job sin decir error (main del 27 nov, #734).
       - if: matrix.tipos != ''
-        run: pnpm exec turbo run typecheck ${{ matrix.tipos }}
+        run: pnpm exec turbo run typecheck ${{ matrix.tipos }} --concurrency=4
       - if: matrix.pruebas != ''
         run: pnpm exec turbo run test ${{ matrix.pruebas }} ${{ matrix.opciones }}
 
@@ -273,11 +275,11 @@ jobs:
           bash scripts/smoke-image.sh odentia-smoke:ci
 
   # Las pantallas de gestorIA en un navegador (ADR 0214): su servidor y su base de verdad, con
-  # una cuenta y una administración de mentira (`gestoria/e2e/servidor.ts`), y su app compilada.
+  # una cuenta y una administración de mentira (`gestoria/e2e/server.ts`), y su app compilada.
   # Solo si cambia lo suyo. Las capturas de cada estado se suben siempre.
   e2e-gestoria:
     needs: [alcance, ya-probado]
-    if: ${{ !cancelled() && needs.alcance.result == 'success' && needs.ya-probado.outputs.probado != 'true' && (needs.alcance.outputs.gestoria_vps == 'true' || contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/web')) }}
+    if: ${{ !cancelled() && needs.alcance.result == 'success' && needs.ya-probado.outputs.probado != 'true' && (needs.alcance.outputs.gestoria_vps == 'true' || contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/app')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -289,7 +291,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter @gestoria/e2e... --filter @gestoria/api... --filter @gestoria/web...
+      - run: pnpm install --frozen-lockfile --filter @gestoria/e2e... --filter @gestoria/api... --filter @gestoria/app...
       - name: Caché de Chromium
         uses: actions/cache@v4
         with:
@@ -492,7 +494,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - if: env.OMITIR != 'true'
-        run: pnpm install --frozen-lockfile --filter @odentia/web... --filter @odentia/panel... --filter @odentia/admin... --filter @odentia/dental-clinic... --filter @odentia/medical-clinic... --filter @odentia/optical-clinic... --filter @gestoria/web... --filter @gestoria/sitio...
+        run: pnpm install --frozen-lockfile --filter @odentia/web... --filter @odentia/panel... --filter @odentia/admin... --filter @odentia/dental-clinic... --filter @odentia/medical-clinic... --filter @odentia/optical-clinic... --filter @gestoria/app... --filter @gestoria/web...
       # Cada web es un build con su dominio y su producto; las dos usan la misma carpeta, así que
       # se publica una antes de armar la otra. La clave de Cloudflare solo llega al paso que publica.
       # `SALES_WHATSAPP` (variable del repositorio, E.164) es el WhatsApp de ventas del Grupo Sallca:
@@ -686,15 +688,15 @@ jobs:
       # sus direcciones puestas en el repositorio (GESTORIA_ACCOUNT_URL y GESTORIA_API_URL). Sin ellas,
       # gestorIA queda apagado.
       - name: Armar la app de gestorIA
-        if: env.OMITIR != 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/web')
-        working-directory: gestoria/apps/web
+        if: env.OMITIR != 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/app')
+        working-directory: gestoria/apps/app
         env:
           VITE_ACCOUNT_URL: ${{ vars.GESTORIA_ACCOUNT_URL || 'https://api.gestoria24.com' }}
           VITE_API_URL: ${{ vars.GESTORIA_API_URL || 'https://servidor.gestoria24.com' }}
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la app de gestorIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && vars.GESTORIA_API_URL != '' && vars.GESTORIA_ACCOUNT_URL != '' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/web')
-        working-directory: gestoria/apps/web
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && vars.GESTORIA_API_URL != '' && vars.GESTORIA_ACCOUNT_URL != '' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/app')
+        working-directory: gestoria/apps/app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -703,14 +705,14 @@ jobs:
       # `gestoria-sitio`. El armado comprueba cada página que enlazan los correos de la cuenta. Sin
       # rutas: el dominio se conecta a mano en Cloudflare (docs/deployment.md).
       - name: Armar la web de gestorIA
-        if: env.OMITIR != 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/sitio')
-        working-directory: gestoria/apps/sitio
+        if: env.OMITIR != 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/web')
+        working-directory: gestoria/apps/web
         env:
           VITE_SALES_WHATSAPP: ${{ vars.SALES_WHATSAPP }}
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la web de gestorIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/sitio')
-        working-directory: gestoria/apps/sitio
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/web')
+        working-directory: gestoria/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

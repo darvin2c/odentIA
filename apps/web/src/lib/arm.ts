@@ -36,6 +36,13 @@ const ARGOS_BACK = ofProduct({
   optical: "Argos invita al control y le ofrece otro horario a quien faltó.",
 })
 
+/** Lo que hace el inventario solo, en cada producto. */
+const INVENTORY_DOES = ofProduct({
+  dental: "Los materiales salen al firmar la atención y «Pedir lo que falta» arma la compra.",
+  medical: "Los insumos salen al firmar la atención y «Pedir lo que falta» arma la compra.",
+  optical: "Lo que vendes de tu inventario sale del stock de la sede y «Pedir lo que falta» arma la compra.",
+})
+
 /** El sistema de cada producto, en pocas palabras. */
 const SYSTEM = ofProduct({
   dental: "historia clínica, odontograma, presupuestos y caja",
@@ -58,7 +65,8 @@ export interface Alternative {
   with: string
   /** Por qué no alcanza, en una frase. */
   pitch: string
-  rows: { task: string; them: string; us: string }[]
+  /** `inventory`: la fila enlaza a la página del inventario. */
+  rows: { task: string; them: string; us: string; inventory?: true }[]
 }
 
 export interface MatrixRow {
@@ -198,6 +206,7 @@ export const ALTERNATIVES: Alternative[] = [
       { task: "Los mensajes", them: "Fuera del sistema, en el WhatsApp de un celular.", us: "Dentro, en la ficha de cada persona." },
       { task: "La agenda", them: "Alguien anota cada cita.", us: "Sofi agenda con el sí de la persona." },
       ...(HAS_CLIO ? [{ task: "La nota", them: "La escribes tú, al final del día.", us: "Dictas y Clío la prepara. Tú confirmas." }] : []),
+      { task: "El inventario", them: "Alguien anota lo que se usó y revisa qué falta.", us: INVENTORY_DOES, inventory: true },
       { task: "El seguimiento", them: "Un reporte que alguien tiene que leer.", us: ARGOS_BACK },
       { task: "Lo que pagas", them: "Una licencia por usuario o por sede.", us: PAY_US },
     ],
@@ -211,6 +220,7 @@ export const ALTERNATIVES: Alternative[] = [
     rows: [
       { task: "De noche", them: "El mensaje espera hasta mañana.", us: "Sofi responde y agenda a cualquier hora." },
       { task: "La agenda", them: "Un cuaderno, y alguien que se acuerde de avisar.", us: "Una agenda donde Argos recuerda las citas a quien aceptó sus avisos." },
+      { task: "El inventario", them: "Un cuaderno o un Excel que hay que contar y actualizar.", us: INVENTORY_DOES, inventory: true },
       { task: "Los datos", them: "En el celular de quien atendió.", us: `En la ficha de ${WORDS.theClinic}, y cada rol ve solo lo suyo.` },
       { task: `Los ${P} que no volvieron`, them: "Se pierden.", us: ARGOS_BACK },
       { task: "Si cambias de recepcionista", them: "Se va con lo que sabía.", us: "Todo queda en la ficha." },
@@ -233,7 +243,7 @@ const SUPPORT_EMAIL = `soporte@${import.meta.env.VITE_BASE_DOMAIN || DEFAULT_DOM
 /** Traer a los pacientes: la misma respuesta que las portadas (la carga la hace nuestro equipo). */
 const IMPORT_FAQ: FaqItem = {
   q: `¿Puedo traer a mis ${P}?`,
-  a: `Sí. Escribe a ${SUPPORT_EMAIL} con tu Excel o lo que exporta tu sistema, tal como lo tienes, y nuestro equipo carga a tus ${P} por ti; lo dudoso lo revisamos contigo antes de cargarlo. Las citas, los saldos y la historia anterior todavía no se cargan.`,
+  a: `Sí. Escribe a ${SUPPORT_EMAIL} con tu Excel o lo que exporta tu sistema, tal como lo tienes, y nuestro equipo carga a tus ${P}, sus citas ya agendadas y sus saldos; lo dudoso lo revisamos contigo antes de cargarlo.`,
 }
 
 export interface AltPage {

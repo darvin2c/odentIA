@@ -11,6 +11,8 @@ import { z } from "zod"
  * - **La app pregunta** (`POST` a `CONTRACT_PATHS.state`, también firmado): si la cuenta puede
  *   seguir y su tope, su plan, sus cargos y pagos (para «Plan y pagos»), los avisos que debe
  *   mostrar y las respuestas de soporte.
+ * - **La app le pregunta a la Ayuda** (`POST` a `CONTRACT_PATHS.help`, firmado): Ariadna, la misma
+ *   de las clínicas, responde con la guía que la app manda en cada pregunta, en ids de esa guía.
  * - **La app nunca se detiene por la administración**: si no responde, sigue con lo último que
  *   supo (`AccountState.at` dice de cuándo es). La app cuenta y la administración cobra: los
  *   precios son del plan de cada cuenta y la app nunca los calcula.
@@ -22,6 +24,10 @@ import { z } from "zod"
 export const CONTRACT_PATHS = {
   events: "/api/contract/events",
   state: "/api/contract/state",
+  /** La app le pregunta a Ariadna, la de la Ayuda, con su propia guía. */
+  help: "/api/contract/help",
+  /** Lo que dijo la persona de esa respuesta: «¿Te sirvió?» o «Ninguna es lo que busco». */
+  helpFeedback: "/api/contract/help/feedback",
 } as const
 
 /**
@@ -29,13 +35,15 @@ export const CONTRACT_PATHS = {
  * `APP_CONTRACT_PATHS.requests`), firmado con el mismo secreto del par: abrir la cuenta de un
  * cliente, dejar entrar a soporte y quitar a una persona.
  */
-export const APP_CONTRACT_PATHS = { requests: "/acuerdo/pedidos" } as const
+export const APP_CONTRACT_PATHS = { requests: "/api/contract/requests" } as const
 
-/** Lo más que pesa un mensaje en cualquiera de los dos sentidos (salvo un aviso con su comprobante). */
+/** Lo más que pesa un mensaje en cualquiera de los dos sentidos (salvo un aviso con su comprobante o una pregunta a la Ayuda). */
 export const CONTRACT_MAX_BODY_BYTES = 64 * 1024
+/** Lo más que pesa una pregunta a la Ayuda (`CONTRACT_PATHS.help`): lleva la guía entera de la app. */
+export const CONTRACT_MAX_HELP_BYTES = 512 * 1024
 
 /**
- * El comprobante de pago que sube la app viaja dentro de su aviso (`pago.comprobante`), en
+ * El comprobante de pago que sube la app viaja dentro de su aviso (`payment.receipt`), en
  * base64: así nadie lee el almacenamiento del otro ni hace falta un enlace. Tipos y tope: los de
  * una foto o un PDF de una pantalla; la administración vuelve a mirar el contenido.
  */
@@ -51,6 +59,83 @@ export const CONTRACT_MAX_RECEIPT_BASE64 = Math.ceil((CONTRACT_MAX_RECEIPT_BYTES
 /** Lo más que pesa un aviso a `CONTRACT_PATHS.events`: el comprobante en base64 y sus datos. */
 export const CONTRACT_MAX_EVENT_BYTES = CONTRACT_MAX_RECEIPT_BASE64 + 16 * 1024
 
+/**
+ * Los valores que viajaban en español antes de pasar a inglés (datos guardados: gestorIA los
+ * encola en su bandeja de salida y puede tener avisos sin enviar con los nombres de antes, y la
+ * administración puede recibirlos de una app que aún no se actualizó). Quien recibe los acepta
+ * y los normaliza al inglés; quien envía manda solo inglés. Se puede quitar cuando no queden
+ * avisos viejos en ninguna bandeja.
+ */
+const LEGACY_EVENT_TYPES: Record<string, string> = {
+  "cuenta.abierta": "account.opened",
+  "uso.contado": "usage.counted",
+  "soporte.pedido": "support.requested",
+  "pago.comprobante": "payment.receipt",
+  "equipo.cambiado": "team.changed",
+}
+const LEGACY_USAGE_OUTCOMES: Record<string, string> = { atendida: "attended", pedido: "order" }
+const LEGACY_USAGE_KINDS: Record<string, string> = {
+  conversacion: "conversation",
+  ia_fotos: "photo_ai",
+}
+const LEGACY_SUPPORT_KINDS: Record<string, string> = {
+  pregunta: "question",
+  problema: "problem",
+  cobro: "billing",
+}
+const LEGACY_ACCOUNT_STATUSES: Record<string, string> = {
+  prueba: "trial",
+  activa: "active",
+  gracia: "grace",
+  restringida: "restricted",
+  pausada: "paused",
+  cancelada: "canceled",
+  sin_suscripcion: "no_subscription",
+}
+
+function mapped(map: Record<string, string>, value: unknown): unknown {
+  return typeof value === "string" && Object.hasOwn(map, value) ? map[value] : value
+}
+
+/** Pasa un aviso con los nombres de antes a los de ahora; lo que ya está en inglés queda igual. */
+export function normalizeLegacyAppEvent(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input
+  const event = input as Record<string, unknown>
+  const type = mapped(LEGACY_EVENT_TYPES, event.type)
+  const data = event.data
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return { ...event, type }
+  const fields = { ...(data as Record<string, unknown>) }
+  if (type === "usage.counted") {
+    fields.kind = mapped(LEGACY_USAGE_KINDS, fields.kind)
+    fields.outcome = mapped(LEGACY_USAGE_OUTCOMES, fields.outcome)
+    if (fields.outcome === undefined) delete fields.outcome
+  } else if (type === "support.requested") {
+    fields.kind = mapped(LEGACY_SUPPORT_KINDS, fields.kind)
+  }
+  return { ...event, type, data: fields }
+}
+
+/** Pasa el estado de una cuenta con los nombres de antes a los de ahora (lo que responde la administración). */
+export function normalizeLegacyAccountState(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input
+  const state = input as Record<string, unknown>
+  const access = state.access
+  if (typeof access !== "object" || access === null || Array.isArray(access)) return state
+  const status = (access as Record<string, unknown>).status
+  return { ...state, access: { ...access, status: mapped(LEGACY_ACCOUNT_STATUSES, status) } }
+}
+
+export const ACCOUNT_STATUSES = [
+  "trial",
+  "active",
+  "grace",
+  "restricted",
+  "paused",
+  "canceled",
+  "no_subscription",
+] as const
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number]
+
 /** La referencia de la cuenta en la app (en gestorIA, su tienda): la app la elige y no cambia. */
 const accountRef = z.string().trim().min(1).max(200)
 const userId = z.string().trim().min(1).max(200)
@@ -64,7 +149,7 @@ const country = z.string().regex(/^[A-Z]{2}$/, "El país va en ISO 3166-1 alfa-2
  * después la pone al día. Llegan en desorden si se reintentan: manda el de `timestamp` más nuevo.
  */
 export const accountOpenedEvent = z.object({
-  type: z.literal("cuenta.abierta"),
+  type: z.literal("account.opened"),
   timestamp: instant,
   data: z.object({
     account: accountRef,
@@ -76,30 +161,58 @@ export const accountOpenedEvent = z.object({
 })
 
 /**
- * Lo que hizo el agente de la app y se cobra: una conversación atendida, que sube si tomó un
- * pedido. Una por conversación (`conversation`): si primero llega «atendida» y después «pedido»,
- * sube mientras no se haya cobrado; repetida, no se cuenta otra vez.
+ * Lo que hizo un agente o la IA de la app y se cobra del saldo del plan. Dos tipos:
+ *
+ * - `conversation`: una conversación atendida, que sube si tomó un pedido. Una por conversación
+ *   (`conversation`): si primero llega «attended» y después «order», sube mientras no se haya
+ *   cobrado; repetida, no se cuenta otra vez.
+ * - `photo_ai`: una vez que la IA de fotos miró (gestorIA, «Agregar desde fotos»), con cuántas
+ *   fotos miró. Una por mirada (`look`); repetida, no se cuenta otra vez. `costMicros` es lo que
+ *   le costó al proveedor de IA (millonésimas de USD, con el precio de lista), para el costo de la
+ *   administración: nunca el precio, que lo pone el plan.
+ *
+ * Una administración que todavía no cobra un tipo lo rechaza sin guardar su clave, y la app lo
+ * vuelve a enviar después: nada se pierde ni se cobra dos veces.
  */
-export const USAGE_OUTCOMES = ["atendida", "pedido"] as const
+export const USAGE_OUTCOMES = ["attended", "order"] as const
 export const USAGE_CHANNELS = ["whatsapp", "instagram", "messenger", "webchat"] as const
+export const USAGE_KINDS = ["conversation", "photo_ai"] as const
 export const usageEvent = z.object({
-  type: z.literal("uso.contado"),
+  type: z.literal("usage.counted"),
   timestamp: instant,
-  data: z.object({
-    account: accountRef,
-    kind: z.literal("conversacion"),
-    outcome: z.enum(USAGE_OUTCOMES),
-    /** La conversación en la app: la misma clave en sus dos avisos. */
-    conversation: z.string().trim().min(1).max(200),
-    occurredAt: instant,
-    channel: z.enum(USAGE_CHANNELS).nullable().optional(),
-  }),
+  data: z.discriminatedUnion("kind", [
+    z.object({
+      account: accountRef,
+      kind: z.literal("conversation"),
+      outcome: z.enum(USAGE_OUTCOMES),
+      /** La conversación en la app: la misma clave en sus dos avisos. */
+      conversation: z.string().trim().min(1).max(200),
+      occurredAt: instant,
+      channel: z.enum(USAGE_CHANNELS).nullable().optional(),
+    }),
+    z.object({
+      account: accountRef,
+      kind: z.literal("photo_ai"),
+      /** La mirada en la app: su clave, que no cambia al reintentar. */
+      look: z.string().trim().min(1).max(200),
+      /** Cuántas fotos miró (un texto que reescribió cuenta como una). */
+      photos: z.number().int().min(1).max(100),
+      /** Lo que le costó al proveedor de IA, en millonésimas de USD; null si no se sabe. */
+      costMicros: z.number().int().min(0).max(100_000_000).nullable(),
+      occurredAt: instant,
+    }),
+  ]),
 })
 
-/** Pide soporte: abre un caso de la cuenta, a nombre de quien pregunta. */
-export const SUPPORT_KINDS = ["pregunta", "problema", "cobro"] as const
+/**
+ * Pide soporte: abre un caso de la cuenta, a nombre de quien pregunta. Puede preguntar cualquier
+ * rol de la cuenta (ADR 0221): por eso dice, si la app lo sabe, desde qué pantalla y con qué rol,
+ * como el caso que abre una clínica desde su Ayuda. Los dos son opcionales: una app que todavía
+ * no los manda sigue entrando igual.
+ */
+export const SUPPORT_KINDS = ["question", "problem", "billing"] as const
 export const supportEvent = z.object({
-  type: z.literal("soporte.pedido"),
+  type: z.literal("support.requested"),
   timestamp: instant,
   data: z.object({
     account: accountRef,
@@ -107,6 +220,10 @@ export const supportEvent = z.object({
     kind: z.enum(SUPPORT_KINDS),
     question: z.string().trim().min(1).max(500),
     detail: z.string().trim().max(4000).nullable().optional(),
+    /** La pantalla de la app desde la que preguntó (su ruta dentro de la cuenta). */
+    screen: z.string().trim().min(1).max(200).nullable().optional(),
+    /** El rol de quien preguntó en la cuenta, con el nombre que le da la app. */
+    role: z.string().trim().min(1).max(80).nullable().optional(),
   }),
 })
 
@@ -116,7 +233,7 @@ export const supportEvent = z.object({
  * La clave del aviso es la del pago: repetido, no se registra dos veces.
  */
 export const receiptEvent = z.object({
-  type: z.literal("pago.comprobante"),
+  type: z.literal("payment.receipt"),
   timestamp: instant,
   data: z.object({
     account: accountRef,
@@ -155,7 +272,7 @@ export const MAX_TEAM_MEMBERS = 500
  * da lo mismo, y manda el de `timestamp` más nuevo. Un equipo vacío es que ya nadie está.
  */
 export const teamChangedEvent = z.object({
-  type: z.literal("equipo.cambiado"),
+  type: z.literal("team.changed"),
   timestamp: instant,
   data: z.object({
     account: accountRef,
@@ -171,14 +288,15 @@ export const teamChangedEvent = z.object({
   }),
 })
 
-export const appEvent = z.discriminatedUnion("type", [
+const appEventStrict = z.discriminatedUnion("type", [
   accountOpenedEvent,
   usageEvent,
   supportEvent,
   receiptEvent,
   teamChangedEvent,
 ])
-export type AppEvent = z.infer<typeof appEvent>
+export const appEvent = z.preprocess(normalizeLegacyAppEvent, appEventStrict)
+export type AppEvent = z.infer<typeof appEventStrict>
 export type AppEventType = AppEvent["type"]
 
 /** Lo que responde la administración a un aviso: recibido, y si ya lo tenía por su clave. */
@@ -193,9 +311,9 @@ const money = z.number().int()
 const currency = z.string().regex(/^[A-Z]{3}$/)
 
 /** Lo que responde la administración del estado de una cuenta. */
-export const accountState = z.object({
+const accountStateStrict = z.object({
   account: accountRef,
-  /** No la conoce: la app avisa primero que se abrió (`cuenta.abierta`). */
+  /** No la conoce: la app avisa primero que se abrió (`account.opened`). */
   found: z.boolean(),
   /** Cuándo se respondió: la app guarda lo último que supo y sigue con eso si no hay respuesta. */
   at: instant,
@@ -203,15 +321,7 @@ export const accountState = z.object({
     .object({
       /** ¿Puede seguir usando la app? En falso, la cuenta solo lee: puede pagar y pedir ayuda. */
       allowed: z.boolean(),
-      status: z.enum([
-        "prueba",
-        "activa",
-        "gracia",
-        "restringida",
-        "pausada",
-        "cancelada",
-        "sin_suscripcion",
-      ]),
+      status: z.enum(ACCOUNT_STATUSES),
       reason: z.string().nullable(),
       /** En gracia: desde cuándo queda en solo lectura si no paga. */
       readOnlyAt: instant.nullable(),
@@ -279,18 +389,24 @@ export const accountState = z.object({
       }),
     )
     .default([]),
-  /** Los casos de soporte de la cuenta con las respuestas del equipo. */
+  /**
+   * Los casos de soporte de la cuenta con las respuestas del equipo. `userId` es quien lo abrió:
+   * la app le muestra a cada persona solo lo suyo (ADR 0221). Sin él (una administración que aún
+   * no lo manda), el caso es solo de quien ve el plan.
+   */
   support: z.array(
     z.object({
       id: z.string(),
       status: z.string(),
       question: z.string(),
       createdAt: instant,
+      userId: z.string().nullable().optional(),
       replies: z.array(z.object({ body: z.string(), at: instant })),
     }),
   ),
 })
-export type AccountState = z.infer<typeof accountState>
+export const accountState = z.preprocess(normalizeLegacyAccountState, accountStateStrict)
+export type AccountState = z.infer<typeof accountStateStrict>
 
 /* ---------- Lo que la administración le pide a la app ---------- */
 
@@ -307,7 +423,7 @@ const reason = z.string().trim().min(3).max(500)
  * que manda) y la app crea la cuenta con ese id, a nombre de su dueño. Repetido, no abre otra.
  */
 export const openAccountRequest = z.object({
-  type: z.literal("cuenta.abrir"),
+  type: z.literal("account.open"),
   timestamp: instant,
   data: z.object({
     account: z.uuid(),
@@ -327,7 +443,7 @@ export const SUPPORT_ACCESS_MAX_MINUTES = 60
  * decide cómo (en gestorIA lo acepta su Dueño o su Administrador) y lo deja anotado.
  */
 export const supportAccessRequest = z.object({
-  type: z.literal("soporte.entrar"),
+  type: z.literal("support.enter"),
   timestamp: instant,
   data: z.object({
     account: accountRef,
@@ -339,26 +455,163 @@ export const supportAccessRequest = z.object({
 
 /** Quitar a una persona de la cuenta, con el motivo. */
 export const removePersonRequest = z.object({
-  type: z.literal("equipo.quitar"),
+  type: z.literal("team.remove"),
   timestamp: instant,
   data: z.object({ account: accountRef, userId, reason }),
 })
 
-export const adminRequest = z.discriminatedUnion("type", [
+const adminRequestStrict = z.discriminatedUnion("type", [
   openAccountRequest,
   supportAccessRequest,
   removePersonRequest,
 ])
-export type AdminRequest = z.infer<typeof adminRequest>
+/** Los nombres de antes de lo que pide la administración: la app los acepta y los pasa al inglés. */
+const LEGACY_REQUEST_TYPES: Record<string, string> = {
+  "cuenta.abrir": "account.open",
+  "soporte.entrar": "support.enter",
+  "equipo.quitar": "team.remove",
+}
+export function normalizeLegacyAdminRequest(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input
+  const request = input as Record<string, unknown>
+  return { ...request, type: mapped(LEGACY_REQUEST_TYPES, request.type) }
+}
+export const adminRequest = z.preprocess(normalizeLegacyAdminRequest, adminRequestStrict)
+export type AdminRequest = z.infer<typeof adminRequestStrict>
 export type AdminRequestType = AdminRequest["type"]
 
 /**
- * Lo que responde la app a un pedido (siempre 200 si lo leyó): «hecho» o «fallo» con su motivo
+ * Lo que responde la app a un pedido (siempre 200 si lo leyó): «done» o «failed» con su motivo
  * en palabras para el equipo (es la app la que sabe por qué). Repetido con la misma clave, la
  * misma respuesta. Cualquier otra respuesta (sin firma, caída) se reintenta con la misma clave.
  */
-export const adminRequestResult = z.object({
-  status: z.enum(["hecho", "fallo"]),
+const adminRequestResultStrict = z.object({
+  status: z.enum(["done", "failed"]),
   message: z.string().max(500).nullable(),
 })
-export type AdminRequestResult = z.infer<typeof adminRequestResult>
+/** La administración acepta también «hecho» y «fallo», lo de antes. */
+export const adminRequestResult = z.preprocess((input) => {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input
+  const result = input as Record<string, unknown>
+  return { ...result, status: mapped({ hecho: "done", fallo: "failed" }, result.status) }
+}, adminRequestResultStrict)
+export type AdminRequestResult = z.infer<typeof adminRequestResultStrict>
+
+/* ---------- La app le pregunta a Ariadna (la Ayuda) ---------- */
+
+/** Lo más que lleva la guía de una app en una pregunta. */
+export const HELP_GUIDE_MAX_TOPICS = 80
+/**
+ * Lo más que suman los temas y las preguntas frecuentes de la guía: lo que Jev mira en dos tandas
+ * (`HELP_SELECT_MAX_OPTIONS` de los servicios, 249 por tanda). Más que eso dispararía muchas
+ * preguntas a Jev por cada pregunta de la app.
+ */
+export const HELP_GUIDE_MAX_OPTIONS = 2 * 249
+
+const helpId = z.string().trim().min(1).max(80)
+
+/**
+ * Una pregunta frecuente de la guía de la app: su id es su nombre fijo, único en toda la guía, y
+ * no cambia al reescribir la pregunta (es lo que vuelve en la respuesta). `forms`, otras formas
+ * de preguntar exactamente lo mismo.
+ */
+export const helpGuideFaq = z.object({
+  id: helpId,
+  q: z.string().trim().min(1).max(300),
+  a: z.string().trim().min(1).max(2000),
+  forms: z.array(z.string().trim().min(1).max(300)).max(20).optional(),
+})
+
+/**
+ * Un tema de la guía de la app, uno por pantalla: su ruta, su nombre como en el menú, dónde
+ * cuelga (`parent`, nulo si está en la raíz), para qué sirve, con qué palabras la busca la gente
+ * y sus preguntas frecuentes.
+ */
+export const helpGuideTopic = z.object({
+  id: helpId,
+  path: z.string().trim().min(1).max(200),
+  title: z.string().trim().min(1).max(120),
+  parent: z.string().trim().min(1).max(120).nullable(),
+  purpose: z.string().trim().min(1).max(1000),
+  terms: z.array(z.string().trim().min(1).max(120)).max(40),
+  faqs: z.array(helpGuideFaq).max(80),
+})
+export type HelpGuideTopic = z.infer<typeof helpGuideTopic>
+
+/**
+ * Lo que pregunta la app a la Ayuda (`POST` a `CONTRACT_PATHS.help`, firmado): la pregunta, la
+ * ruta de la pantalla donde está la persona, la anterior de esa conversación (con el nombre de la
+ * pantalla de su respuesta) y la guía vigente de la app, entera. La guía viaja con cada pregunta:
+ * la administración no guarda copia. Nada de la cuenta ni de la persona.
+ */
+export const helpAskQuestion = z.object({
+  question: z.string().trim().min(1).max(500),
+  screen: z.string().trim().max(200).nullable(),
+  previous: z
+    .object({
+      question: z.string().trim().min(1).max(500),
+      where: z.string().trim().max(200).nullable(),
+    })
+    .nullable(),
+  guide: z
+    .array(helpGuideTopic)
+    .min(1)
+    .max(HELP_GUIDE_MAX_TOPICS)
+    .refine(
+      (topics) => new Set(topics.map((topic) => topic.id)).size === topics.length,
+      "Cada tema va una sola vez",
+    )
+    .refine((topics) => {
+      const faqs = topics.flatMap((topic) => topic.faqs.map((faq) => faq.id))
+      return new Set(faqs).size === faqs.length
+    }, "Cada pregunta frecuente va una sola vez en toda la guía")
+    .refine(
+      (topics) =>
+        topics.reduce((sum, topic) => sum + 1 + topic.faqs.length, 0) <= HELP_GUIDE_MAX_OPTIONS,
+      `La guía lleva como mucho ${HELP_GUIDE_MAX_OPTIONS} respuestas entre temas y preguntas frecuentes`,
+    ),
+})
+export type HelpAskQuestion = z.infer<typeof helpAskQuestion>
+
+/** Una respuesta de la guía, por su id: `faq:<id de la pregunta frecuente>` o `tema:<id del tema>`. */
+const helpRef = z.string().regex(/^(faq|tema):.+$/, "Va como faq:<id> o tema:<id>")
+
+/**
+ * Lo que responde la Ayuda: solo ids de la guía que mandó la app, nunca frases; los textos los
+ * arma la app con su guía.
+ *
+ * - `via`: `jev` si decidió Jev; `respaldo` si respondieron las palabras (sin Jev, si falló o si
+ *   la pregunta solo traía datos de una persona y no se le preguntó).
+ * - `verdict`: `seguro` (se muestra `shown` tal cual, o `written` si la redactó uniendo las de
+ *   `shown`), `duda` (se ofrecen `offered` para elegir, de la más probable a la menos),
+ *   `ninguna` (no está en la guía) o `datos` (pregunta por las cifras de su cuenta).
+ * - `askId`: la pregunta en la administración, para decir después qué le pareció a la persona
+ *   (`CONTRACT_PATHS.helpFeedback`).
+ */
+export const helpAskAnswer = z.object({
+  askId: z.uuid(),
+  via: z.enum(["jev", "respaldo"]),
+  verdict: z.enum(["seguro", "duda", "ninguna", "datos"]),
+  shown: z.array(helpRef),
+  offered: z.array(helpRef),
+  written: z.string().nullable(),
+})
+export type HelpAskAnswer = z.infer<typeof helpAskAnswer>
+
+/**
+ * Lo que dijo la persona de una respuesta (`POST` a `CONTRACT_PATHS.helpFeedback`, firmado), como
+ * en las clínicas: «¿Te sirvió?» (`helpful`) o, en la duda, «Ninguna es lo que busco»
+ * (`noneFits`). Uno de los dos, sin texto. Repetido, vale el último. La administración responde
+ * 200 (`{ ok: true }`), o 404 si esa pregunta no es de la app.
+ */
+export const helpFeedback = z
+  .object({
+    askId: z.uuid(),
+    helpful: z.boolean().optional(),
+    noneFits: z.literal(true).optional(),
+  })
+  .refine(
+    (input) => (input.helpful === undefined) !== (input.noneFits === undefined),
+    "Va «helpful» o «noneFits», uno de los dos",
+  )
+export type HelpFeedback = z.infer<typeof helpFeedback>

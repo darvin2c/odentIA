@@ -99,7 +99,7 @@ function productFacts(product: ClinicalProduct, line: ProductLine): string[] {
     agents,
     "Los agentes actúan siempre dentro de lo que la clínica les permite; si no saben algo, se lo pasan al equipo con todo lo hablado.",
     `Todas las ${line.audience} tienen el sistema completo, incluido en el plan: no hay planes con más o menos funciones.`,
-    `Carga de datos: nos envías tu Excel o lo que exporta tu sistema y el equipo de Sallca carga a tus ${line.patients}; lo dudoso se revisa contigo. Las citas, los saldos y la historia anterior todavía no se cargan.`,
+    `Carga de datos: nos envías tu Excel o lo que exporta tu sistema y el equipo de Sallca carga a tus ${line.patients}; lo dudoso se revisa contigo. Las citas que ya tienen agendadas y lo que cada quien debe o tiene a favor también se cargan, la víspera de empezar a agendar. La historia anterior todavía no se carga.`,
     "Se usa desde el celular en el navegador, y se puede instalar como una app con su ícono, sin tienda.",
     "Usa ChatGPT 6, de OpenAI, con la cuenta de Sallca: no hace falta una cuenta ni una clave propia.",
     "WhatsApp lo cobra Meta directamente a la clínica, con sus tarifas; Sallca no lo cobra ni lo estima.",
@@ -194,7 +194,7 @@ export function kairosSalesFactsOf(product: string, pricing: PublicPricing): Kai
     prices.push(`Plan ${list.name} (precio de lista): ${fee}${trial}.`)
     prices.push(...planPrices(list, line, money).map((text) => `${list.name}: ${text}`))
   }
-  // El alta es libre (ADR 0221): sin plan publicado, el producto todavía no abre cuentas por la web.
+  // El alta es libre (ADR 0247): sin plan publicado, el producto todavía no abre cuentas por la web.
   prices.push(
     list
       ? `Se empieza gratis: se crea la cuenta y se abre ${line.yourPlace} al momento y sin tarjeta. El programa Fundadores ya terminó: no hay invitación, cupos ni precio de Fundadores; hoy se empieza gratis y después rige el plan de lista.`

@@ -329,7 +329,7 @@ beforeAll(async () => {
     ownerDb,
     GESTORIA,
     "abre-1",
-    event("cuenta.abierta", {
+    event("account.opened", {
       account: "calzados-rosa",
       name: "Calzados Rosa",
       country: "PE",
@@ -355,10 +355,10 @@ beforeAll(async () => {
       ownerDb,
       GESTORIA,
       `uso-${index}`,
-      event("uso.contado", {
+      event("usage.counted", {
         account: "calzados-rosa",
-        kind: "conversacion",
-        outcome: "atendida",
+        kind: "conversation",
+        outcome: "attended",
         conversation: conv,
         occurredAt: at,
         channel: "whatsapp",
@@ -369,10 +369,10 @@ beforeAll(async () => {
         ownerDb,
         GESTORIA,
         `pedido-${index}`,
-        event("uso.contado", {
+        event("usage.counted", {
           account: "calzados-rosa",
-          kind: "conversacion",
-          outcome: "pedido",
+          kind: "conversation",
+          outcome: "order",
           conversation: conv,
           occurredAt: at,
           channel: "whatsapp",
@@ -443,7 +443,7 @@ describe("una cuenta de gestorIA en el mismo ciclo", () => {
       ownerDb,
       GESTORIA,
       "abre-luz",
-      event("cuenta.abierta", {
+      event("account.opened", {
         account: otro,
         name: "Zapatillas Luz",
         country: null,
@@ -465,10 +465,10 @@ describe("una cuenta de gestorIA en el mismo ciclo", () => {
         ownerDb,
         GESTORIA,
         `luz-${index}`,
-        event("uso.contado", {
+        event("usage.counted", {
           account: otro,
-          kind: "conversacion",
-          outcome: "pedido",
+          kind: "conversation",
+          outcome: "order",
           conversation: `luz-${index}`,
           occurredAt: new Date(days(-20).getTime() + index * 60_000).toISOString(),
         }),
@@ -495,7 +495,7 @@ describe("el acuerdo", () => {
       ownerDb,
       GESTORIA,
       "abre-ana",
-      event("cuenta.abierta", {
+      event("account.opened", {
         account: "tienda-ana",
         name: "Tienda Ana",
         country: "PE",
@@ -506,17 +506,17 @@ describe("el acuerdo", () => {
     const state = await answerAppState(ownerDb, GESTORIA, "tienda-ana", NOW)
     expect(state).toMatchObject({
       found: true,
-      access: { allowed: true, status: "prueba", trialEndsAt: days(7).toISOString() },
+      access: { allowed: true, status: "trial", trialEndsAt: days(7).toISOString() },
       plan: { code: "gestoria-prueba", priceCents: 1500 },
       budget: { capCents: 1500, spentCents: 0 },
     })
   })
 
   it("un aviso repetido con la misma clave se reconoce y no se cuenta dos veces", async () => {
-    const usage = event("uso.contado", {
+    const usage = event("usage.counted", {
       account: "tienda-ana",
-      kind: "conversacion",
-      outcome: "atendida",
+      kind: "conversation",
+      outcome: "attended",
       conversation: "una",
       occurredAt: NOW.toISOString(),
     })
@@ -545,10 +545,10 @@ describe("el acuerdo", () => {
       ownerDb,
       GESTORIA,
       "sube-1",
-      event("uso.contado", {
+      event("usage.counted", {
         account: "tienda-ana",
-        kind: "conversacion",
-        outcome: "pedido",
+        kind: "conversation",
+        outcome: "order",
         conversation: "una",
         occurredAt: NOW.toISOString(),
       }),
@@ -577,10 +577,10 @@ describe("el acuerdo", () => {
       ownerDb,
       GESTORIA,
       "sube-cobrada",
-      event("uso.contado", {
+      event("usage.counted", {
         account: "calzados-rosa",
-        kind: "conversacion",
-        outcome: "pedido",
+        kind: "conversation",
+        outcome: "order",
         conversation: "conv-1",
         occurredAt: charged!.occurredAt.toISOString(),
       }),
@@ -590,10 +590,10 @@ describe("el acuerdo", () => {
   })
 
   it("lo de una cuenta que no existe no se guarda, y la misma clave sirve después", async () => {
-    const usage = event("uso.contado", {
+    const usage = event("usage.counted", {
       account: "no-existe",
-      kind: "conversacion",
-      outcome: "atendida",
+      kind: "conversation",
+      outcome: "attended",
       conversation: "x",
       occurredAt: NOW.toISOString(),
     })
@@ -606,13 +606,31 @@ describe("el acuerdo", () => {
     expect(ledger!.n).toBe(0)
   })
 
+  it("lo que miró la IA de fotos todavía no se cobra: se rechaza sin guardar la clave, para reintentarlo", async () => {
+    const photos = event("usage.counted", {
+      account: "calzados-rosa",
+      kind: "photo_ai",
+      look: "mirada-1",
+      photos: 3,
+      costMicros: 350,
+      occurredAt: NOW.toISOString(),
+    })
+    await expect(receiveAppEvent(ownerDb, GESTORIA, "ia-fotos-1", photos)).rejects.toMatchObject({
+      status: 503,
+    })
+    const [ledger] = (await ownerDb.execute(
+      sql`select count(*)::int as n from admin.app_contract_message where id = 'ia-fotos-1'`,
+    )) as unknown as { n: number }[]
+    expect(ledger!.n).toBe(0)
+  })
+
   it("un aviso de cuenta más viejo que llega tarde no pisa lo último", async () => {
     await receiveAppEvent(
       ownerDb,
       GESTORIA,
       "renombra",
       event(
-        "cuenta.abierta",
+        "account.opened",
         { account: "tienda-ana", name: "Tienda Ana SAC", country: "PE", ownerUserId: "otra-duena" },
         days(1).toISOString(),
       ),
@@ -622,7 +640,7 @@ describe("el acuerdo", () => {
       GESTORIA,
       "tarde",
       event(
-        "cuenta.abierta",
+        "account.opened",
         { account: "tienda-ana", name: "Nombre viejo", country: "PE", ownerUserId: "otra-duena" },
         days(-1).toISOString(),
       ),
@@ -638,10 +656,10 @@ describe("el acuerdo", () => {
       ownerDb,
       GESTORIA,
       "ayuda-1",
-      event("soporte.pedido", {
+      event("support.requested", {
         account: "tienda-ana",
         userId: "otra-duena",
-        kind: "cobro",
+        kind: "billing",
         question: "¿Cómo pago mi plan?",
       }),
     )
@@ -650,10 +668,10 @@ describe("el acuerdo", () => {
         ownerDb,
         GESTORIA,
         "ayuda-nadie",
-        event("soporte.pedido", {
+        event("support.requested", {
           account: "tienda-ana",
           userId: "nadie",
-          kind: "pregunta",
+          kind: "question",
           question: "Hola",
         }),
       ),
@@ -673,6 +691,30 @@ describe("el acuerdo", () => {
     ])
   })
 
+  it("la pregunta de cualquier rol deja su pantalla y su rol, y el estado dice quién la abrió (ADR 0221)", async () => {
+    await receiveAppEvent(
+      ownerDb,
+      GESTORIA,
+      "ayuda-ventas",
+      event("support.requested", {
+        account: "tienda-ana",
+        userId: "otra-duena",
+        kind: "question",
+        question: "No me deja confirmar el pago",
+        screen: "/pedidos?pedido=p-1",
+        role: "Ventas",
+      }),
+    )
+    const [row] = (await ownerDb.execute(
+      sql`select screen, role from support_case where question = 'No me deja confirmar el pago'`,
+    )) as unknown as { screen: string; role: string }[]
+    expect(row).toEqual({ screen: "/pedidos?pedido=p-1", role: "Ventas" })
+    const state = await answerAppState(ownerDb, GESTORIA, "tienda-ana", NOW)
+    expect(
+      state.support.find((kase) => kase.question === "No me deja confirmar el pago")?.userId,
+    ).toBe("otra-duena")
+  })
+
   it("una cuenta sin plan de lista se abre sin suscripción y no se cobra hasta que se le asigna uno", async () => {
     await ownerDb.execute(
       sql`update admin.saas_plan set is_default = false where code = 'gestoria-prueba'`,
@@ -681,7 +723,7 @@ describe("el acuerdo", () => {
       ownerDb,
       GESTORIA,
       "abre-sin-plan",
-      event("cuenta.abierta", {
+      event("account.opened", {
         account: "sin-plan",
         name: "Sin plan",
         country: null,
@@ -692,10 +734,10 @@ describe("el acuerdo", () => {
       ownerDb,
       GESTORIA,
       "uso-sin-plan",
-      event("uso.contado", {
+      event("usage.counted", {
         account: "sin-plan",
-        kind: "conversacion",
-        outcome: "pedido",
+        kind: "conversation",
+        outcome: "order",
         conversation: "s",
         occurredAt: NOW.toISOString(),
       }),
@@ -707,7 +749,7 @@ describe("el acuerdo", () => {
     expect(row).toMatchObject({ priceMicros: null, basePriceMicros: null })
     expect(await answerAppState(ownerDb, GESTORIA, "sin-plan", NOW)).toMatchObject({
       found: true,
-      access: { allowed: true, status: "sin_suscripcion" },
+      access: { allowed: true, status: "no_subscription" },
       plan: null,
       budget: null,
     })
@@ -773,8 +815,12 @@ describe("ninguna clínica alcanza una cuenta de otra app", () => {
   })
   it("un cargo a mano no cruza los planes de una clínica y los de una app", async () => {
     const period = { periodStart: days(-60), periodEnd: days(-30) }
-    await expect(createSaasCharge(ownerDb, C.cobro, ADMIN, { planCode: "gestoria-prueba", ...period })).rejects.toMatchObject({ status: 400 })
-    await expect(createSaasCharge(ownerDb, accountId, ADMIN, { planCode: "lista", ...period })).rejects.toMatchObject({ status: 400 })
+    await expect(
+      createSaasCharge(ownerDb, C.cobro, ADMIN, { planCode: "gestoria-prueba", ...period }),
+    ).rejects.toMatchObject({ status: 400 })
+    await expect(
+      createSaasCharge(ownerDb, accountId, ADMIN, { planCode: "lista", ...period }),
+    ).rejects.toMatchObject({ status: 400 })
     expect((await getSaasSubscription(ownerDb, C.cobro))?.planId).toBe(await planId("lista"))
   })
 })

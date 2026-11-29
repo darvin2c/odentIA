@@ -20,14 +20,14 @@ async function bodyOf(request: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString("utf8")
 }
 
-const ANSWERS: Record<string, { status: "hecho" | "fallo"; message: string }> = {
-  "soporte.entrar": {
-    status: "hecho",
+const ANSWERS: Record<string, { status: "done" | "failed"; message: string }> = {
+  "support.enter": {
+    status: "done",
     message: "Pedido a la tienda: su Dueño o un Administrador decide si entras.",
   },
-  "cuenta.abrir": { status: "hecho", message: "Tienda abierta: su dueño ya puede entrar." },
-  "equipo.quitar": {
-    status: "fallo",
+  "account.open": { status: "done", message: "Tienda abierta: su dueño ya puede entrar." },
+  "team.remove": {
+    status: "failed",
     message: "Es el único Dueño de la tienda: antes, la tienda tiene que tener otro Dueño.",
   },
 }
@@ -43,7 +43,7 @@ export async function startGestoriaStub(): Promise<GestoriaStub> {
     }
     try {
       if (request.method === "GET" && url.pathname === "/__pedidos") return json(200, received)
-      if (request.method === "POST" && url.pathname === "/acuerdo/pedidos") {
+      if (request.method === "POST" && url.pathname === "/api/contract/requests") {
         const id = String(request.headers["webhook-id"] ?? "")
         if (!id || !request.headers["webhook-signature"])
           return json(401, { message: "Firma inválida" })

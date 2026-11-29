@@ -36,7 +36,7 @@ export function homeFaq(pricing: Pricing): FaqItem[] {
     },
     {
       q: "¿Puedo traer a mis clientes?",
-      a: `Sí. Escribe a ${supportEmail} con tu Excel o lo que exporta tu sistema, tal como lo tienes, y nuestro equipo carga a tus clientes por ti; lo dudoso lo revisamos contigo antes de cargarlo. Las citas, los saldos y la historia anterior todavía no se cargan. Desde ahí, lo que escriban por cualquier canal cae en su ficha, y los nuevos se registran solos con el código QR o el enlace de registro de tu óptica.`,
+      a: `Sí. Escribe a ${supportEmail} con tu Excel o lo que exporta tu sistema, tal como lo tienes, y nuestro equipo carga a tus clientes, sus citas ya agendadas y sus saldos; lo dudoso lo revisamos contigo antes de cargarlo. Desde ahí, lo que escriban por cualquier canal cae en su ficha, y los nuevos se registran solos con el código QR o el enlace de registro de tu óptica.`,
     },
     {
       q: "¿Hay aplicación para el celular?",

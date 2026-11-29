@@ -207,6 +207,6 @@ test("la administración le pide a gestorIA y ve cómo quedó cada pedido", asyn
     type: string
   }[]
   expect(received.map((one) => one.type)).toEqual(
-    expect.arrayContaining(["soporte.entrar", "equipo.quitar", "cuenta.abrir"]),
+    expect.arrayContaining(["support.enter", "team.remove", "account.open"]),
   )
 })

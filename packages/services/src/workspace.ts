@@ -20,7 +20,8 @@ import {
   leadAuditIndex,
 } from "./audit-words.js"
 import { adminRuntime, remindedUnconfirmedSql } from "./automation.js"
-import { budgetAwaitsAnswerSql, budgetLineUnitsSql } from "./budget-awaiting.js"
+import { budgetAwaitsAnswerSql, budgetLineUnitsSql, budgetValueOptionSql } from "./budget-awaiting.js"
+import { budgetDeliveries } from "./budget-delivery.js"
 import { listRecategorizedMessages } from "./clinic-messages.js"
 import { listConsentsToPublish } from "./clinical-forms.js"
 import { failedSinceSql, handoffOpenExistsSql, lastIsFailedOutSql, lastIsUncertainOutSql, screenedSql, stillOpenWithPersonSql, testContactSql, unansweredSinceSql, unansweredSql } from "./conversation-state.js"
@@ -1238,7 +1239,7 @@ async function waitingSystemTasks(
 /**
  * Presupuestos armados y sin enviar desde antes de hoy (en la zona de la
  * clínica): el borrador de la persona con alguna línea. El total es el de la
- * opción recomendada (la que vale mientras decide).
+ * opción que vale mientras decide (la recomendada o, sin ella, la primera).
  */
 async function waitingUnsentBudgets(
   tx: Db,
@@ -1249,18 +1250,19 @@ async function waitingUnsentBudgets(
     total: number
     totals: Array<{ currency: string; totalCents: number | null }> | null
   }
+  // La opción que vale mientras decide: la recomendada o, si nadie marcó ninguna, la primera
+  // (`valueOptionOf`). Antes contaba solo la recomendada, y uno sin marca salía en cero.
+  const valued = budgetValueOptionSql({ id: sql`b.id`, organizationId: sql`b.organization_id` })
   const rows = await tx.execute<Row>(sql`
     select b.id, b.patient_id as "patientId", p.person_id as "personId", pp.display_name as "patientName", ${iso(sql`armado.at`)} as since,
       (select count(distinct l.plan_item_id)::int from treatment_budget_item l
-        join treatment_budget_option o on o.id = l.option_id and o.organization_id = l.organization_id
-        where l.organization_id = b.organization_id and l.budget_id = b.id and o.is_recommended) as "itemCount",
+        where l.organization_id = b.organization_id and l.budget_id = b.id and l.option_id = ${valued}) as "itemCount",
       -- Un total por moneda de sus líneas: la cabecera no dice ninguna.
       (select jsonb_agg(by_currency order by by_currency.currency) from (
         select l.currency::text as currency, case when bool_or(l.price_cents is null) then null else sum(l.price_cents *
           ${budgetLineUnitsSql({ billingMode: sql`l.billing_mode`, sessionsPlanned: sql`l.sessions_planned` })})::int end as "totalCents"
         from treatment_budget_item l
-        join treatment_budget_option o on o.id = l.option_id and o.organization_id = l.organization_id
-        where l.organization_id = b.organization_id and l.budget_id = b.id and o.is_recommended
+        where l.organization_id = b.organization_id and l.budget_id = b.id and l.option_id = ${valued}
         group by l.currency) by_currency) as totals,
       (select count(*)::int from treatment_budget_option o where o.organization_id = b.organization_id and o.budget_id = b.id) as options,
       count(*) over ()::int as total
@@ -1300,11 +1302,21 @@ async function waitingBudgets(tx: Db, orgId: string, userId: string, ownOnly: bo
     and (not ${ownOnly} or b.created_by=${userId} or exists (select 1 from treatment_budget_item own_line
       join treatment_plan_item own_item on own_item.id=own_line.plan_item_id and own_item.organization_id=own_line.organization_id
       where own_line.organization_id=${orgId} and own_line.budget_id=b.id and own_item.created_by=${userId}))`
-  const items = await tx.execute<WaitingBudgets["items"][number]>(sql`
-    select b.id, b.patient_id as "patientId", pp.display_name as "patientName", b.title,
+  const rows = await tx.execute<Omit<WaitingBudgets["items"][number], "notReached"> & { status: string }>(sql`
+    select b.id, b.patient_id as "patientId", pp.display_name as "patientName", b.title, b.status,
       ${iso(sql`b.presented_at`)} as "presentedAt"
     from treatment_budget b join patient p on p.id=b.patient_id and p.organization_id=${orgId} join contact pp on pp.organization_id = p.organization_id and pp.id = p.person_id
     where ${scope} order by b.presented_at nulls last, b.id limit 20`)
+  // Lo que no le llegó se dice en su fila: hay que reenviarlo, no preguntarle qué respondió.
+  const deliveries = await budgetDeliveries(
+    tx,
+    orgId,
+    rows.map((row) => ({ id: row.id, status: row.status, presentedAt: row.presentedAt ? new Date(row.presentedAt) : null })),
+  )
+  const items = rows.map(({ status, ...row }) => {
+    const delivery = deliveries.get(row.id)
+    return { ...row, notReached: status === "presentado" && delivery && !delivery.reached ? delivery.text : null }
+  })
   const [count] = await tx.execute<{ total: number; oldestPresentedAt: string | null }>(sql`
     select count(*)::int as total, ${iso(sql`min(b.presented_at)`)} as "oldestPresentedAt" from treatment_budget b where ${scope}`)
   return { total: count?.total ?? 0, oldestPresentedAt: count?.oldestPresentedAt ?? null, items }

@@ -4,7 +4,7 @@ name: gestoria-prod
 # propio proyecto de OpenShip, con sus contenedores y sus límites. Las clínicas no lo conocen: si
 # se cae, ellas siguen. Su base (`gestoria`) vive en el mismo servidor PostgreSQL que la de las
 # clínicas, con sus propios usuarios, que no pueden entrar a otra base
-# (`gestoria/infra/crear-base.sh`). Su app se publica en Cloudflare Workers desde el CI.
+# (`gestoria/infra/create-database.sh`). Su app se publica en Cloudflare Workers desde el CI.
 #
 # OpenShip aísla la red de cada proyecto: gestorIA llega al PostgreSQL por un enlace de OpenShip
 # al servicio `postgres` de las clínicas (modo interno), que lo nombra

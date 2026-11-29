@@ -11,6 +11,13 @@
  *   cargar <slug> <clinica.json>            La carga de la configuración y el correo de las invitaciones.
  *   pacientes-ensayo <slug> <plan.json>     Lo que haría la carga de pacientes, sin guardar.
  *   pacientes-cargar <slug> <plan.json>     La carga de pacientes entera, por tandas.
+ *   citas-ensayo <slug> <citas.json>        Lo que haría la carga de las citas del día de corte, sin
+ *                                           guardar: cuáles entran, esperan o no caben, y a cuántos
+ *                                           pacientes les llegará el recordatorio y por dónde.
+ *   citas-cargar <slug> <citas.json>        La carga de las citas entera, por tandas, sin avisos.
+ *   balances-preview <slug> <balances.json>  Lo que haría la carga de los saldos, sin guardar, y si
+ *                                           cuadran con el total del sistema anterior.
+ *   balances-apply <slug> <balances.json>    La carga de los saldos: entran todos o ninguno.
  *   informe-ver <slug> <informe.json>       A quién va, el asunto, las hojas y si ese número ya salió.
  *   informe-enviar <slug> <informe.json>    El informe por el correo de producción, una sola vez, con su PDF guardado.
  *   informe-registrar <slug> <informe.json> --enviado-el <ISO>
@@ -33,6 +40,8 @@ import { organization, user } from "@odentia/db/schema/auth"
 import { createMailer } from "@odentia/mail"
 import {
   type AdminActor,
+  clinicAppointmentPlanSchema,
+  clinicBalancePlanSchema,
   clinicImportPlanSchema,
   clinicSetupPlanSchema,
   createStorage,
@@ -164,6 +173,14 @@ async function main() {
       const result = await load.applyPatients(org.id, actor, clinicImportPlanSchema.parse(read()))
       return names ? result : { ...result, failed: result.failed.map((row) => row.key) }
     }
+    case "citas-ensayo":
+      return load.previewAppointments(org.id, actor, clinicAppointmentPlanSchema.parse(read()))
+    case "citas-cargar":
+      return load.applyAppointments(org.id, actor, clinicAppointmentPlanSchema.parse(read()))
+    case "balances-preview":
+      return load.previewBalances(org.id, actor, clinicBalancePlanSchema.parse(read()))
+    case "balances-apply":
+      return load.applyBalances(org.id, actor, clinicBalancePlanSchema.parse(read()))
     case "informe-ver": {
       const { pdf, ...shown } = await load.previewReport(
         org.id,

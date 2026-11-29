@@ -5197,10 +5197,12 @@ export async function getDebts(
     entry.totalCents = addCents(entry.totalCents, row.outstandingCents)
     entry.chargesCount += 1
     if (entry.concepts.length < 3) entry.concepts.push(row.charge.description)
-    const at = row.charge.createdAt
+    // Un «Saldo anterior» se debe desde la fecha del sistema anterior, y no es de nada de hoy.
+    const prior = row.charge.priorSince
+    const at = prior ? new Date(`${prior}T12:00:00Z`) : row.charge.createdAt
     entry.items.push({ description: row.charge.description, outstandingCents: row.outstandingCents, since: at })
     if (!entry.oldestSince || (at && at < entry.oldestSince)) entry.oldestSince = at
-    if (!entry.latestSince || (at && at > entry.latestSince)) entry.latestSince = at
+    if (!prior && (!entry.latestSince || at > entry.latestSince)) entry.latestSince = at
     groups[key] = entry
     ;(chargesOf[key] ??= []).push({ id: row.charge.id, procedureId: row.charge.encounterProcedureId })
   }
@@ -5374,7 +5376,7 @@ export async function getCashToday(tx: Db, orgId: string, query: { branchId: str
     select distinct c.patient_id from patient_charge c
       left join encounter_procedure ep on ep.organization_id = c.organization_id and ep.id = c.encounter_procedure_id
       left join encounter e on e.organization_id = ep.organization_id and e.id = ep.encounter_id
-    where c.organization_id = ${orgId} and c.voided_at is null and c.patient_id is not null
+    where c.organization_id = ${orgId} and c.voided_at is null and c.patient_id is not null and c.prior_since is null
       and (c.created_at >= now() - interval '2 days' or e.finalized_at >= now() - interval '2 days')`)
   const toCollect = (await getDebts(tx, orgId, { branchId: branchRow.id, patientIds: recent.map((row) => row.patient_id) }))
     .filter((row): row is DebtRow & { attendedTodayAt: Date } => row.attendedTodayAt !== null)

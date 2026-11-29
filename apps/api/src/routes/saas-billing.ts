@@ -1734,7 +1734,7 @@ export function createSaasPreAuthGuard(deps: SaasPreAuthDeps) {
       return next()
     }
     if (tail !== "create") return next()
-    // El alta es libre (ADR 0221): cualquiera abre su clínica. Con la invitación de la
+    // El alta es libre (ADR 0247): cualquiera abre su clínica. Con la invitación de la
     // administración, entra con el plan que se negoció; sin ella, con la prueba del de lista.
     // Un producto sin plan publicado (vistIA todavía) no se frena aquí: su web no invita a
     // crear la cuenta, y los entornos sin planes también abren clínicas en prueba.

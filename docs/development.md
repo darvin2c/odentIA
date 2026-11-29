@@ -123,6 +123,12 @@ reales aunque el LLM sea real; habilitar `live` y validación externa de conexio
 solo para una prueba autorizada, con destinatarios consentidos. Una respuesta
 del modelo no demuestra entrega del canal ni sustituye la observación humana.
 
+En desarrollo, `CHANNEL_MOCK_STATUS` (`delivered`, `read` o `failed`) hace que el
+WhatsApp simulado dé ese acuse al «enviar», por el mismo adaptador y `applyStatus`
+que el aviso de Meta: así se ve «Entregado», «Leído» o «No llegó» (con `failed`, el
+131026 de un número sin WhatsApp, que también marca su número). El worker no
+arranca con ella en producción.
+
 ### Búsqueda por significado del agente
 
 Ver `docs/decisions/0021-el-agente-siempre-responde-y-sabe-todo-lo-de-la-clinica.md`.
@@ -345,6 +351,7 @@ Las stories consumen los componentes reales; únicamente sus demoras, almacén s
 - En VS Code usar la versión TypeScript del workspace (`node_modules/typescript/lib`); Biome conserva formato y lint. No confundir lint con navegación semántica.
 - Antes de cambios de contratos consultar definiciones/referencias mediante LSP. No guardar mapas de símbolos en Markdown.
 - Skills propias en `.claude/skills`, donde Claude Code las descubre solo; UX en `odentia-ux`, arquitectura en `odentia-arch`. Otro cliente que no las descubra lee su `SKILL.md` desde `AGENTS.md`. No requieren instalar skills globales. Las de terceros (`ai-elements`, `i-have-adhd`) siguen en `.agents/skills`, donde las deja `skills-lock.json`.
+- El plugin `parallax-threejs` (depurar three.js) está apagado en `.claude/settings.json`: cada sesión que lo carga deja su propio Chrome abierto aunque nadie lo use. En la copia que trabaja una escena 3D se prende en `.claude/settings.local.json` con `{ "enabledPlugins": { "parallax-threejs@synced": true } }`.
 
 ## Problemas operativos conocidos
 

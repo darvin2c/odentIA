@@ -4,6 +4,11 @@
  * y respeta el scroll vertical de cada panel. Al soltar en un vecino avisa con
  * `onStep` y, con la nueva posición (`position`), vuelve al panel del centro sin
  * que se note. Deslizar nunca es la única vía: la pantalla ofrece también tocar.
+ *
+ * Solo cuenta como paso el desplazamiento que termina justo en un vecino (como
+ * lo deja el encaje al soltar el dedo). Cambiar el tamaño de la ventana (girar
+ * el teléfono, una captura de página entera) mueve el desplazamiento a medio
+ * camino sin que nadie deslice: ahí no se cambia de día, se vuelve al centro.
  */
 
 import { cn } from "@odentia/ui"
@@ -11,6 +16,10 @@ import * as React from "react"
 
 /** Espera tras el último movimiento para dar el deslizamiento por terminado. */
 const SETTLE_MS = 90
+/** Quieto a medio camino este tiempo más, sin el dedo encima: vuelve al panel del centro. */
+const RECENTER_MS = 250
+/** Lo que se tolera al decir que quedó justo en un panel (redondeos del navegador). */
+const SNAP_TOLERANCE_PX = 2
 
 export interface ScheduleSnapPagerProps {
   /** Lo que identifica el panel del centro («2026-10-31»): al cambiar, vuelve al centro. */
@@ -44,6 +53,21 @@ export function ScheduleSnapPager({
 
   React.useEffect(() => () => window.clearTimeout(timer.current), [])
 
+  // Otro ancho (girar el teléfono): el panel del centro sigue siendo el del centro.
+  React.useEffect(() => {
+    const root = rootRef.current
+    if (!root || typeof ResizeObserver !== "function") return
+    let width = root.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (root.clientWidth === width) return
+      width = root.clientWidth
+      window.clearTimeout(timer.current)
+      root.scrollLeft = root.clientWidth
+    })
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [])
+
   const settle = () => {
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => {
@@ -51,9 +75,15 @@ export function ScheduleSnapPager({
       if (touching.current) return
       const root = rootRef.current
       if (!root || root.clientWidth === 0) return
-      const pane = Math.round(root.scrollLeft / root.clientWidth)
-      if (pane === 0) onStep(-1)
-      else if (pane === 2) onStep(1)
+      const width = root.clientWidth
+      const at = (pane: number) => Math.abs(root.scrollLeft - pane * width) <= SNAP_TOLERANCE_PX
+      if (at(0)) onStep(-1)
+      else if (at(2)) onStep(1)
+      else if (!at(1))
+        // A medio camino sin que nadie deslice (la ventana cambió): no es un paso.
+        timer.current = window.setTimeout(() => {
+          if (!touching.current && !at(0) && !at(1) && !at(2)) root.scrollLeft = width
+        }, RECENTER_MS)
     }, SETTLE_MS)
   }
 

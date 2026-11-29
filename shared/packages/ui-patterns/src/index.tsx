@@ -24,6 +24,19 @@ export {
   AgentSurface,
   type AgentSurfaceProps,
 } from "./agent-mark.js"
+export {
+  AiQuestion,
+  type AiQuestionProps,
+  AiSuggestion,
+  AiSuggestionBar,
+  type AiSuggestionBarProps,
+  AiSuggestionChips,
+  type AiSuggestionChipsProps,
+  AiSuggestionMark,
+  type AiSuggestionMarkProps,
+  type AiSuggestionProps,
+  aiSuggestedClass,
+} from "./ai-suggestion.js"
 export { AppShell, isNavItemActive, useIconSidebarWhileMounted } from "./app-shell.js"
 export {
   FlowDiagram,
@@ -85,6 +98,27 @@ export {
 } from "./data-table.js"
 export type { ColumnViewMeta, DataTableView } from "./data-table-view.js"
 export * from "./detail/index.js"
+export {
+  applicationServerKey,
+  canOfferInstall,
+  createDevicePush,
+  type DevicePush,
+  type DevicePushOptions,
+  type DevicePushPaths,
+  type DevicePushRequest,
+  isAppleMobile,
+  isInstalled,
+  isInternalPath,
+  listenForInstall,
+  notificationPermission,
+  offerInstall,
+  PushBlockedError,
+  type PushSupport,
+  pushSupport,
+  registerAppWorker,
+  subscribeInstall,
+  subscribePermission,
+} from "./device-push.js"
 export { EmptyState, type EmptyStateProps } from "./empty-state.js"
 export { ExpandableText, type ExpandableTextProps } from "./expandable-text.js"
 export { ListeningIndicator, type ListeningIndicatorProps, type ListeningState } from "./listening-indicator.js"
@@ -116,6 +150,7 @@ export {
 } from "./loading-state.js"
 export { type KeptInPage, useDraftBlocker } from "./draft-blocker.js"
 export {
+  type DetailDrawerSize,
   type DetailMode,
   type DetailPanelSize,
   MasterDetail,
@@ -173,6 +208,7 @@ export {
 export { PageShell, type PageShellProps, useInsidePageShell } from "./page-shell.js"
 export * from "./phone/index.js"
 export { RadioChips, type RadioChipsProps } from "./radio-chips.js"
+export { TaskCard, type TaskCardOwner, type TaskCardProps } from "./task-card.js"
 export {
   type RowActionItem,
   RowActions,
@@ -216,3 +252,13 @@ export {
 } from "./theme.js"
 export * from "./time-zone/index.js"
 export * from "./account/index.js"
+export {
+  ASK_HELP_EVENT,
+  FOLLOW_UP_MS,
+  HELP_NAME,
+  type HelpReply,
+  helpReply,
+  OPEN_HELP_EVENT,
+  openSupportRequest,
+  previousOf,
+} from "./help/help-reply.js"

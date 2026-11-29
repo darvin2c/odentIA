@@ -12,50 +12,40 @@ import {
   store,
   storeAgent,
 } from "@gestoria/db"
-import {
-  and,
-  count,
-  desc,
-  eq,
-  gt,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  lte,
-  ne,
-  sql,
-} from "drizzle-orm"
-import { agentStopIn } from "../acuerdo.js"
-import { ARGOS_ACTOR, withAgent } from "../agente.js"
-import type { Person } from "../cuenta.js"
-import { pad, todayUTC, variantPrices } from "../pedidos.js"
-import { autoUnitCents } from "../precio.js"
-import { inStore } from "../tiendas.js"
-import { moneyText as formatMoney } from "./herramientas.js"
+import { and, desc, eq, gt, gte, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
+import type { Person } from "../account.js"
+import { ARGOS_ACTOR, withAgent } from "../agent.js"
+import { agentStopIn } from "../contract.js"
+import { variantPrices } from "../orders.js"
+import { autoUnitCents } from "../pricing.js"
+import { inStore } from "../stores.js"
+import { storeClockIn } from "../time.js"
+import { matchCoveredIn, runCampaignsIn } from "./campaigns-loop.js"
+import type { ChatModel } from "./model.js"
+import { profileStore } from "./profiling.js"
+import { moneyText as formatMoney } from "./tools.js"
 
 /**
  * Argos, el administrador de la tienda (paso B5, tablero 13): vigila los pedidos y las
  * conversaciones. Lo de rutina se lo encarga a Sofi y sale solo; lo delicado se lo trae al
- * equipo («Te toca»). Como en las clínicas, las cifras salen de cálculos fijos: el modelo no
+ * equipo («Te toca», en Inicio). Como en las clínicas, las cifras salen de cálculos fijos: el modelo no
  * escribe ninguna.
  *
- * Los seguimientos (decisión 5) son uno por cliente y por motivo, nunca masivos: recordar un
- * pago, agradecer y preguntar si llegó, avisar que volvió una talla e invitar a volver. Cada uno
- * se escribe una sola vez (índice único) y se apaga aparte. Hoy quedan escritos en la
- * conversación sin enviarse (B2 los enviará); pasadas 24 horas del último mensaje del cliente,
- * se marcan para salir con plantilla aprobada.
+ * Los seguimientos (decisión 5) son uno por cliente y por motivo, nunca masivos: agradecer y
+ * preguntar si llegó y avisar que volvió una talla. Cada uno se escribe una sola vez (índice único)
+ * y se apaga aparte. Hoy quedan escritos en la conversación sin enviarse (B2 los enviará); pasadas
+ * 24 horas del último mensaje del cliente, se marcan para salir con plantilla aprobada.
+ *
+ * Las campañas (`campaigns.ts`, `campaigns-loop.ts`) corren antes en la misma vuelta: el carrito
+ * sin pagar reemplaza al recordatorio de pago, recuperar y despertar al «invitar a volver», y «Lo
+ * que combina» al «¿Te llegó bien?» del pedido que tiene algo que combine.
  */
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
-/** Cuándo recuerda un pago: a las 3 horas de anotado el pedido, si el precio sigue vigente. */
-export const PAYMENT_REMINDER_MS = 3 * HOUR
 /** Cuándo agradece: al día siguiente de entregado (desde 20 horas), hasta una semana. */
 export const THANKS_AFTER_MS = 20 * HOUR
 const THANKS_UNTIL_MS = 7 * DAY
-/** Cuándo invita a volver: 60 días después de su última compra entregada. */
-export const RETURN_AFTER_MS = 60 * DAY
 /** Pasadas 24 horas del último mensaje del cliente, solo sale una plantilla aprobada (Meta). */
 export const SERVICE_WINDOW_MS = 24 * HOUR
 
@@ -82,7 +72,7 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
   // Solo conversaciones de verdad que atiende Sofi: si una persona la tomó, Sofi no escribe.
   const open = and(
     eq(conversation.storeId, storeId),
-    ne(conversation.channel, "prueba"),
+    ne(conversation.channel, "test"),
     eq(conversation.handler, "sofi"),
   )
   const orderConv = () =>
@@ -98,49 +88,37 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
       .from(saleOrder)
       .innerJoin(conversation, eq(conversation.id, saleOrder.conversationId))
 
-  if (agent.followPayment) {
-    const rows = await orderConv().where(
-      and(
-        open,
-        eq(saleOrder.state, "por_pagar"),
-        eq(saleOrder.test, false),
-        lte(saleOrder.createdAt, new Date(now.getTime() - PAYMENT_REMINDER_MS)),
-        sql`(${saleOrder.priceExpiresAt} is null or ${saleOrder.priceExpiresAt} > ${now.toISOString()})`,
-      ),
-    )
-    for (const { order, conv } of rows)
-      due.push({
-        conversationId: conv.id,
-        kind: "pago",
-        ref: order.id,
-        text: `Hola${firstName(order.customerName)}. Tu pedido ${pad(order.number)} por ${money(order.totalCents)} está listo para pagar.${order.priceExpiresAt ? " El precio que acordamos vale 24 horas desde que lo anotamos." : ""} ¿Te ayudo a terminar?`,
-        lastCustomerAt: conv.lastCustomerAt,
-      })
-  }
-
   if (agent.followThanks) {
     const rows = await orderConv()
       .innerJoin(
         orderEvent,
-        and(eq(orderEvent.orderId, saleOrder.id), eq(orderEvent.action, "entregado")),
+        and(eq(orderEvent.orderId, saleOrder.id), eq(orderEvent.action, "delivered")),
       )
       .where(
         and(
           open,
-          eq(saleOrder.state, "entregado"),
+          eq(saleOrder.state, "delivered"),
           eq(saleOrder.test, false),
           lte(orderEvent.createdAt, new Date(now.getTime() - THANKS_AFTER_MS)),
           gte(orderEvent.createdAt, new Date(now.getTime() - THANKS_UNTIL_MS)),
         ),
       )
+    // Si hay algo que combine, lo dice «Lo que combina» (con su «¿Te llegó bien?»).
+    const covered = await matchCoveredIn(
+      tx,
+      storeId,
+      rows.map((r) => r.order.id),
+      now,
+    )
     for (const { order, conv } of rows)
-      due.push({
-        conversationId: conv.id,
-        kind: "gracias",
-        ref: order.id,
-        text: `Gracias por tu compra${firstName(order.customerName ?? conv.name)}. ¿Te llegó bien?`,
-        lastCustomerAt: conv.lastCustomerAt,
-      })
+      if (!covered.has(order.id))
+        due.push({
+          conversationId: conv.id,
+          kind: "thanks",
+          ref: order.id,
+          text: `Gracias por tu compra${firstName(order.customerName ?? conv.name)}. ¿Te llegó bien?`,
+          lastCustomerAt: conv.lastCustomerAt,
+        })
   }
 
   if (agent.followRestock) {
@@ -172,7 +150,8 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
       ? await variantPrices(
           tx,
           storeId,
-          todayUTC(now),
+          // El día de la tienda, con su hora: la promoción vale de un día a otro de su calendario.
+          (await storeClockIn(tx, storeId, now)).today,
           rows.map((r) => r.variant.id),
         )
       : []
@@ -182,7 +161,7 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
       const variant = row.variant.optionValues.join(" · ")
       due.push({
         conversationId: row.conv.id,
-        kind: "volvio",
+        kind: "back_in_stock",
         ref: row.request.id,
         text: `Hola${firstName(row.conv.name)}. ¡Volvió ${row.product.name}${variant ? ` en ${variant}` : ""}!${price ? ` Cuesta ${money(price)}.` : ""} ¿Te lo anoto?`,
         lastCustomerAt: row.conv.lastCustomerAt,
@@ -190,63 +169,51 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
     }
   }
 
-  if (agent.followReturn) {
-    // Su última compra entregada, sin otra después: una invitación por compra.
-    const rows = await tx.execute<{
-      conversation_id: string
-      order_id: string
-      customer_name: string
-      last_customer_at: Date | null
-    }>(sql`
-      select distinct on (o.conversation_id) o.conversation_id, o.id as order_id,
-        o.customer_name, c.last_customer_at
-      from sale_order o
-      join conversation c on c.id = o.conversation_id
-      where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
-        and c.channel <> 'prueba' and c.handler = 'sofi'
-      order by o.conversation_id, o.created_at desc`)
-    const lastOrders = [...rows]
-    const ids = lastOrders.map((r) => r.order_id)
-    const delivered = ids.length
-      ? await tx
-          .select({ orderId: orderEvent.orderId, at: orderEvent.createdAt })
-          .from(orderEvent)
-          .where(and(inArray(orderEvent.orderId, ids), eq(orderEvent.action, "entregado")))
-      : []
-    const deliveredAt = new Map(delivered.map((d) => [d.orderId, d.at]))
-    for (const row of lastOrders) {
-      const at = deliveredAt.get(row.order_id)
-      if (!at || now.getTime() - at.getTime() < RETURN_AFTER_MS) continue
-      due.push({
-        conversationId: row.conversation_id,
-        kind: "volver",
-        ref: row.order_id,
-        text: `Hola${firstName(row.customer_name)}. Hace un tiempo que no te vemos por ${shop!.name}. ¿Te muestro lo nuevo?`,
-        lastCustomerAt: row.last_customer_at ? new Date(row.last_customer_at) : null,
-      })
-    }
-  }
   return due
 }
 
 export interface ArgosRun {
   stores: number
   written: number
+  /** Los primeros mensajes de las campañas (escritos, sin enviar). */
+  campaigns: number
+  /** Lo que anotó del perfil de las clientas (`profiling.ts`), con lo que costó leer. */
+  profiled: number
+  profileCostMicros: number
 }
 
 /**
  * Una vuelta de Argos por todas las tiendas con Sofi encendida. El dueño de la base solo dice
- * qué tiendas mirar; lo de cada una se hace con las reglas de la tienda (`agente:argos`).
+ * qué tiendas mirar; lo de cada una se hace con las reglas de la tienda (`agente:argos`). En las
+ * tiendas con Sofi apagada solo pasa por las campañas: lo planeado o esperando se descarta, con su
+ * motivo, y lo escrito se cierra cuando corresponde.
  */
-export async function runArgos(ownerDb: Db, appDb: Db, now = new Date()): Promise<ArgosRun> {
+export async function runArgos(
+  ownerDb: Db,
+  appDb: Db,
+  now = new Date(),
+  model: ChatModel | null = null,
+): Promise<ArgosRun> {
   const stores = await ownerDb
     .select({ storeId: storeAgent.storeId })
     .from(storeAgent)
     .where(eq(storeAgent.enabled, true))
   let written = 0
+  let campaigns = 0
+  const on = new Set(stores.map((s) => s.storeId))
+  for (const { id } of await ownerDb.select({ id: store.id }).from(store)) {
+    if (on.has(id)) continue
+    try {
+      await withAgent(appDb, ARGOS_ACTOR, id, (tx) => runCampaignsIn(tx, id, now))
+    } catch (error) {
+      console.error(`gestoria-api: Argos no pudo cerrar las campañas de la tienda ${id}`, error)
+    }
+  }
   for (const { storeId } of stores) {
     written += await withAgent(appDb, ARGOS_ACTOR, storeId, async (tx) => {
       let n = 0
+      // Las campañas primero: «Lo que combina» reemplaza al «¿Te llegó bien?» de su pedido.
+      campaigns += (await runCampaignsIn(tx, storeId, now)).written
       for (const item of await dueIn(tx, storeId, now)) {
         const inserted = await tx
           .insert(conversationMessage)
@@ -255,7 +222,7 @@ export async function runArgos(ownerDb: Db, appDb: Db, now = new Date()): Promis
             conversationId: item.conversationId,
             author: "sofi",
             text: item.text,
-            delivery: "sin_enviar",
+            delivery: "unsent",
             needsTemplate:
               !item.lastCustomerAt ||
               now.getTime() - new Date(item.lastCustomerAt).getTime() > SERVICE_WINDOW_MS,
@@ -269,7 +236,7 @@ export async function runArgos(ownerDb: Db, appDb: Db, now = new Date()): Promis
           .returning({ id: conversationMessage.id })
         if (inserted.length === 0) continue
         n += 1
-        if (item.kind === "volvio")
+        if (item.kind === "back_in_stock")
           await tx
             .update(stockRequest)
             .set({ notifiedAt: now })
@@ -278,134 +245,46 @@ export async function runArgos(ownerDb: Db, appDb: Db, now = new Date()): Promis
       return n
     })
   }
-  return { stores: stores.length, written }
+  // El perfil de las clientas, en todas las tiendas (con Sofi o sin ella). Lo de una tienda que
+  // falla no detiene a las demás ni a los seguimientos.
+  let profiled = 0
+  let profileCostMicros = 0
+  for (const { id } of await ownerDb.select({ id: store.id }).from(store)) {
+    try {
+      const profile = await profileStore(appDb, id, now, model)
+      profiled += profile.written
+      profileCostMicros += profile.costMicros ?? 0
+    } catch (error) {
+      console.error(`gestoria-api: Argos no pudo perfilar la tienda ${id}`, error)
+    }
+  }
+  return { stores: stores.length, written, campaigns, profiled, profileCostMicros }
 }
 
 /* ------------------------------------------------------------- lo que ve el equipo */
 
 const FOLLOW_WORDS: Record<FollowUp, string> = {
-  pago: "recordar el pago",
-  gracias: "agradecer y preguntar si llegó",
-  volvio: "avisar que volvió",
-  volver: "invitar a volver",
+  payment: "recordar el pago",
+  thanks: "agradecer y preguntar si llegó",
+  back_in_stock: "avisar que volvió",
+  come_back: "invitar a volver",
+  cart: "recordar su carrito sin pagar",
+  pairs_with: "ofrecer lo que combina con lo que recibió",
+  repurchase: "ofrecer lo que se le acaba",
+  birthday: "saludar por su cumpleaños",
+  vip: "dar la promoción un día antes a las VIP",
+  win_back: "recuperar a las que están en riesgo",
+  wake_up: "despertar a las dormidas",
+  new: "contar lo nuevo en su medida",
+  clearance: "contar la liquidación a las que buscan precio",
 }
 
-/** «Te toca» y «Hecho» de Argos, y el resumen de la semana (tablero 13). */
+/**
+ * Lo que hizo Argos (tablero 13) y el resumen de la semana, en Reportes. Lo que le toca al equipo
+ * se mudó a Inicio («Te toca», `home.ts`), para cada rol.
+ */
 export async function argosBoard(appDb: Db, person: Person, storeId: string, now = new Date()) {
-  return inStore(appDb, person, storeId, "reportes.ver", async (tx) => {
-    const [shop] = await tx
-      .select({ currency: store.currency })
-      .from(store)
-      .where(eq(store.id, storeId))
-    const money = (cents: number) => formatMoney(cents, shop!.currency)
-    const toDo: {
-      kind: string
-      title: string
-      detail: string
-      orderId?: string
-      conversationId?: string
-      at?: Date
-    }[] = []
-
-    // Los pagos por captura (o por link que no coincidió) que esperan a una persona.
-    const waiting = await tx
-      .select({
-        orderId: saleOrder.id,
-        number: saleOrder.number,
-        customer: saleOrder.customerName,
-        amount: orderPayment.amountCents,
-        kind: orderPayment.kind,
-        at: orderPayment.createdAt,
-      })
-      .from(orderPayment)
-      .innerJoin(saleOrder, eq(saleOrder.id, orderPayment.orderId))
-      .where(
-        and(
-          eq(orderPayment.storeId, storeId),
-          eq(orderPayment.status, "por_confirmar"),
-          eq(saleOrder.test, false),
-        ),
-      )
-      .orderBy(orderPayment.createdAt)
-    for (const p of waiting)
-      toDo.push({
-        kind: "pago",
-        title: "Confirmar un pago",
-        detail: `Pedido ${pad(p.number)} de ${p.customer}, ${money(p.amount)} ${p.kind === "link" ? "por el link (no coincide)" : "por captura"}`,
-        orderId: p.orderId,
-        at: p.at,
-      })
-
-    // Pagados que no pueden salir: no alcanzaba el stock al pagar.
-    const unpaidStock = await tx.execute<{ id: string; number: number; customer_name: string }>(sql`
-      select o.id, o.number, o.customer_name from sale_order o
-      where o.store_id = ${storeId} and o.state = 'por_salir' and o.test = false
-        and o.payment_collection <> 'al_recibir'
-        and not exists (select 1 from stock_movement m where m.store_id = o.store_id
-          and m.kind = 'venta' and m.reference = 'Pedido ' || lpad(o.number::text, 4, '0'))`)
-    for (const o of unpaidStock)
-      toDo.push({
-        kind: "stock_pedido",
-        title: "Falta stock para un pedido pagado",
-        detail: `Pedido ${pad(o.number)} de ${o.customer_name}: registra la entrada para que salga`,
-        orderId: o.id,
-      })
-
-    // Lo agotado que alguien pidió: cuando entre, Sofi les avisa sola.
-    const asked = await tx
-      .select({
-        variantId: productVariant.id,
-        productId: product.id,
-        productName: product.name,
-        values: productVariant.optionValues,
-        people: count(stockRequest.id),
-      })
-      .from(stockRequest)
-      .innerJoin(productVariant, eq(productVariant.id, stockRequest.variantId))
-      .innerJoin(product, eq(product.id, productVariant.productId))
-      .innerJoin(conversation, eq(conversation.id, stockRequest.conversationId))
-      .where(
-        and(
-          eq(stockRequest.storeId, storeId),
-          isNull(stockRequest.notifiedAt),
-          eq(productVariant.stock, 0),
-          ne(conversation.channel, "prueba"),
-        ),
-      )
-      .groupBy(productVariant.id, product.id, product.name, productVariant.optionValues)
-    for (const a of asked)
-      toDo.push({
-        kind: "reponer",
-        title: `Reponer ${a.productName}${a.values.length ? ` ${a.values.join(" · ")}` : ""}`,
-        detail: `Se acabó y ${a.people === 1 ? "1 persona la pidió" : `${a.people} personas la pidieron`}. Cuando registres la entrada, Sofi les avisa sola.`,
-      })
-
-    // Las conversaciones que esperan a una persona.
-    const people = await tx
-      .select({
-        id: conversation.id,
-        name: conversation.customerName,
-        reason: conversation.waitingReason,
-        at: conversation.updatedAt,
-      })
-      .from(conversation)
-      .where(
-        and(
-          eq(conversation.storeId, storeId),
-          eq(conversation.handler, "persona"),
-          ne(conversation.channel, "prueba"),
-        ),
-      )
-      .orderBy(conversation.updatedAt)
-    for (const c of people)
-      toDo.push({
-        kind: "conversacion",
-        title: "Una conversación espera a una persona",
-        detail: `${c.name ?? "Un cliente"}: ${c.reason ?? "Sofi la pasó"}`,
-        conversationId: c.id,
-        at: c.at,
-      })
-
+  return inStore(appDb, person, storeId, "reports.view", async (tx) => {
     // Lo que Argos le encargó a Sofi en la última semana.
     const since = new Date(now.getTime() - 7 * DAY)
     const followUps = await tx
@@ -449,7 +328,7 @@ export async function argosBoard(appDb: Db, person: Person, storeId: string, now
         .where(
           and(
             eq(orderPayment.storeId, storeId),
-            eq(orderPayment.status, "confirmado"),
+            eq(orderPayment.status, "confirmed"),
             eq(saleOrder.test, false),
             gte(orderPayment.reviewedAt, from),
             lte(orderPayment.reviewedAt, to),
@@ -471,12 +350,11 @@ export async function argosBoard(appDb: Db, person: Person, storeId: string, now
           eq(conversationMessage.storeId, storeId),
           eq(conversationMessage.author, "sofi"),
           isNull(conversationMessage.followUp),
-          ne(conversation.channel, "prueba"),
+          ne(conversation.channel, "test"),
           gte(conversationMessage.createdAt, weekAgo),
         ),
       )
     return {
-      toDo,
       done,
       week: {
         collectedCents: thisWeek,

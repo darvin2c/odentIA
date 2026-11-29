@@ -1,13 +1,25 @@
 import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
-import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./acuerdo.js"
+import { configureMetaGraphVersion } from "@odentia/channels"
+import { reviewAccountCopies } from "./account.js"
+import { photosModelFromEnv } from "./ai-photos.js"
 import { createApp } from "./app.js"
-import { reviewAccountCopies } from "./cuenta.js"
+import { moveStoredFiles } from "./bucket-move.js"
+import { discardStaleLoads } from "./bulk-loads.js"
+import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./contract.js"
+import { runNightlyProfiles } from "./customer-groups.js"
 import { readEnv } from "./env.js"
-import { defaultLinkAdapters } from "./link-de-pago.js"
-import { readSecretsKey } from "./secretos.js"
+import { bucketsFromEnv } from "./files.js"
+import { emptyMediaTrash } from "./media.js"
+import { runPushRound, webPushSender } from "./notices.js"
+import { checkKeyLinks, renewPaymentLinks } from "./payment-gateway.js"
+import { defaultLinkAdapters } from "./payment-link.js"
+import { checkReceipts, receiptReaderOf } from "./receipt-check.js"
+import { readSecretsKey } from "./secrets.js"
 import { runArgos } from "./sofi/argos.js"
-import { modelFromEnv } from "./sofi/modelo.js"
+import { jevFromEnv } from "./sofi/jev.js"
+import { modelFromEnv } from "./sofi/model.js"
+import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
@@ -20,17 +32,73 @@ if (!secretsKey)
   console.warn(
     "gestoria-api: sin GESTORIA_SECRETS_KEY y GESTORIA_API_URL no se puede conectar un link de pago.",
   )
+// La tienda puede conectar su Mercado Pago entrando a su cuenta, con la aplicación de gestorIA en
+// Mercado Pago. Vuelve a la app (`/mercadopago/vuelta`), la misma dirección registrada en la
+// aplicación. Sin ella, la tienda conecta con sus propias claves (su Access Token).
+const mercadoPagoApp =
+  env.GESTORIA_MERCADOPAGO_CLIENT_ID && env.GESTORIA_MERCADOPAGO_CLIENT_SECRET
+    ? {
+        clientId: env.GESTORIA_MERCADOPAGO_CLIENT_ID,
+        clientSecret: env.GESTORIA_MERCADOPAGO_CLIENT_SECRET,
+        redirectURL: new URL("/mercadopago/vuelta", env.GESTORIA_WEB_URL).toString(),
+      }
+    : null
+if (!mercadoPagoApp)
+  console.warn(
+    "gestoria-api: sin GESTORIA_MERCADOPAGO_CLIENT_ID y _CLIENT_SECRET no se entra a la cuenta de Mercado Pago; las tiendas conectan con sus claves.",
+  )
 const link = {
   adapters: defaultLinkAdapters(),
   secretsKey,
   apiURL: env.GESTORIA_API_URL ?? env.GESTORIA_WEB_URL,
+  app: mercadoPagoApp,
 }
 // El modelo de Sofi (B5). Sin clave, Sofi no responde y la pantalla lo dice.
 const model = modelFromEnv({ ...env, NODE_ENV: process.env.NODE_ENV })
 if (!model)
   console.warn("gestoria-api: sin GESTORIA_OPENAI_API_KEY Sofi no responde (ni en la prueba).")
+// La IA de fotos: el mismo proveedor y la misma clave que Sofi. Sin clave, se carga a mano.
+const photosModel = photosModelFromEnv({ ...env, NODE_ENV: process.env.NODE_ENV })
+if (!photosModel)
+  console.warn("gestoria-api: sin GESTORIA_OPENAI_API_KEY la IA de fotos no propone nada.")
 // El acuerdo con la administración (B7): en la misma entrada de la cuenta, con su propio secreto.
 const contract = { url: env.GESTORIA_ACCOUNT_URL, secret: env.GESTORIA_CONTRACT_SECRET }
+// Los archivos (ADR 0236 y 0246): el bucket de la tienda y el de las clientas, privados.
+const buckets = bucketsFromEnv(env)
+const storage = buckets?.store ?? null
+const attachments = buckets?.attachments ?? null
+if (!buckets)
+  console.warn("gestoria-api: sin GESTORIA_S3_* no se suben fotos, videos, logos, QR ni capturas.")
+// El WhatsApp de las tiendas (B2): con la aplicación de gestorIA en Meta y la llave de las
+// credenciales (la clave de cada número va cifrada). Sin ellas, no se ofrece.
+const metaApp =
+  env.GESTORIA_META_APP_ID && env.GESTORIA_META_APP_SECRET
+    ? {
+        appId: env.GESTORIA_META_APP_ID,
+        appSecret: env.GESTORIA_META_APP_SECRET,
+        graphVersion: env.GESTORIA_META_GRAPH_VERSION,
+      }
+    : null
+// Una sola versión del Graph para el adaptador común y para conectar el número.
+configureMetaGraphVersion(env.GESTORIA_META_GRAPH_VERSION)
+const whatsapp: WhatsAppDeps = {
+  app: metaApp,
+  verifyToken: env.GESTORIA_META_VERIFY_TOKEN,
+  secretsKey: readSecretsKey(env.GESTORIA_SECRETS_KEY),
+  fetch,
+  apiURL: env.GESTORIA_API_URL ?? null,
+  storage,
+  attachments,
+}
+if (!metaApp || !whatsapp.secretsKey)
+  console.warn(
+    "gestoria-api: sin GESTORIA_META_APP_ID, _APP_SECRET y GESTORIA_SECRETS_KEY no se conecta el WhatsApp de las tiendas.",
+  )
+// Jev (la versión fija de las clínicas): «¿Tienen esto?» con la foto de la clienta. Sin su clave,
+// la foto no se reconoce y Sofi pregunta qué busca.
+const jev = jevFromEnv(env)
+if (!jev)
+  console.warn("gestoria-api: sin GESTORIA_JEV_API_KEY Sofi no reconoce productos en fotos.")
 const app = createApp({
   appDb,
   ownerDb,
@@ -38,7 +106,14 @@ const app = createApp({
   webURL: env.GESTORIA_WEB_URL,
   link,
   model,
+  jev,
   contract,
+  vapidPublicKey: env.GESTORIA_VAPID_PUBLIC_KEY,
+  whatsapp,
+  storage,
+  attachments,
+  photosModel,
+  photosCapPerDay: env.GESTORIA_FOTOS_TOPE_DIA,
 })
 serve({ fetch: app.fetch, port: env.GESTORIA_PORT }, (info) => {
   console.log(`gestoria-api: escuchando en el puerto ${info.port}`)
@@ -65,19 +140,72 @@ async function review() {
 setTimeout(() => void review(), 60_000).unref()
 setInterval(() => void review(), HOUR).unref()
 
+// La pasarela de cada tienda (Cobros): cada hora renueva los tokens a los que les quedan menos de
+// 30 días (el de Mercado Pago dura 180) y revisa las claves pegadas que no se revisan hace un día.
+// Un solo servidor a la vez.
+async function renewLinks() {
+  try {
+    // Si renovar falla, las claves se revisan igual: cada parte por su lado.
+    const run = await withSessionLock(ownerDb, "gestoria_pasarela", async () => ({
+      ...(await renewPaymentLinks(ownerDb, link).catch((error: unknown) => {
+        console.error("gestoria-api: la renovación de las pasarelas falló", error)
+        return { renewed: 0, failed: 0 }
+      })),
+      ...(await checkKeyLinks(ownerDb, link)),
+    }))
+    if (run?.failed)
+      console.warn(`gestoria-api: ${run.failed} pasarela(s) no se pudieron renovar; se reintenta`)
+    if (run?.revoked)
+      console.warn(`gestoria-api: ${run.revoked} pasarela(s) con claves quedaron sin permiso`)
+  } catch (error) {
+    console.error("gestoria-api: la revisión de las pasarelas falló", error)
+  }
+}
+setTimeout(() => void renewLinks(), 120_000).unref()
+setInterval(() => void renewLinks(), HOUR).unref()
+
 // Argos (B5): cada 15 minutos mira las tiendas con Sofi encendida y le encarga los seguimientos.
 // Si hay dos servidores, corre en uno solo (candado de la base).
 async function argos() {
   try {
-    const run = await withSessionLock(ownerDb, "argos", () => runArgos(ownerDb, appDb))
+    // Con el mismo modelo de Sofi, solo para leer lo que dijo cada clienta (`sofi/profiling.ts`).
+    const run = await withSessionLock(ownerDb, "argos", () =>
+      runArgos(ownerDb, appDb, new Date(), model),
+    )
     if (run?.written)
       console.log(`gestoria-api: Argos le encargó ${run.written} seguimiento(s) a Sofi`)
+    // Lo que cuesta leer queda aquí, en el registro de la vuelta: no se le cobra a la tienda.
+    if (run?.profiled || run?.profileCostMicros)
+      console.log(
+        `gestoria-api: Argos anotó ${run.profiled} dato(s) de clientas; leer costó USD ${(run.profileCostMicros / 1e6).toFixed(6)}`,
+      )
   } catch (error) {
     console.error("gestoria-api: Argos falló", error)
   }
 }
 setTimeout(() => void argos(), 90_000).unref()
 setInterval(() => void argos(), 15 * 60_000).unref()
+
+// El grupo de cada clienta: cada hora mira las tiendas cuyo día ya pasó las 03:00 en su hora y que
+// no se calcularon hoy, y las recalcula enteras con cuentas fijas. Lo escribe solo el dueño de la
+// base, en un solo servidor a la vez (candado de la base).
+async function nightlyProfiles() {
+  try {
+    const run = await withSessionLock(ownerDb, "gestoria_grupos_de_clientas", () =>
+      runNightlyProfiles(ownerDb, new Date()),
+    )
+    if (run?.stores)
+      console.log(
+        `gestoria-api: grupos de clientas al día en ${run.stores} tienda(s), ${run.customers} ficha(s)`,
+      )
+    if (run?.failed)
+      console.warn(`gestoria-api: ${run.failed} tienda(s) quedan para la vuelta siguiente`)
+  } catch (error) {
+    console.error("gestoria-api: los grupos de clientas fallaron", error)
+  }
+}
+setTimeout(() => void nightlyProfiles(), 120_000).unref()
+setInterval(() => void nightlyProfiles(), HOUR).unref()
 
 // El acuerdo con la administración (B7): cada 30 segundos envía lo que espera en la bandeja de
 // salida (con la misma clave al reintentar) y pregunta el estado de las tiendas a las que les
@@ -110,3 +238,98 @@ else
   console.warn(
     "gestoria-api: sin GESTORIA_CONTRACT_SECRET no se avisa ni se pregunta nada a la administración.",
   )
+
+// Los avisos al celular (tablero 15): cada 20 segundos, en un solo servidor a la vez, anota lo que
+// toca y lo envía. Sin las tres claves VAPID no se ofrecen ni se envía nada.
+if (env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTORIA_VAPID_SUBJECT) {
+  const sender = webPushSender({
+    publicKey: env.GESTORIA_VAPID_PUBLIC_KEY,
+    privateKey: env.GESTORIA_VAPID_PRIVATE_KEY,
+    subject: env.GESTORIA_VAPID_SUBJECT,
+  })
+  const pushRound = async () => {
+    try {
+      const run = await withSessionLock(ownerDb, "gestoria_avisos", () =>
+        runPushRound(ownerDb, sender),
+      )
+      if (run?.uncertain)
+        console.warn(`gestoria-api: ${run.uncertain} aviso(s) al celular quedaron en duda`)
+    } catch (error) {
+      console.error("gestoria-api: los avisos al celular fallaron", error)
+    }
+  }
+  setInterval(() => void pushRound(), 20_000).unref()
+} else console.warn("gestoria-api: sin las claves VAPID, los avisos al celular no se envían.")
+
+// «Cargar muchos»: cada hora, en un solo servidor a la vez, las cargas abiertas que nadie tocó en
+// 30 días se descartan solas; sus fotos van a `media_trash` y las borra la vuelta de abajo.
+async function staleLoads() {
+  try {
+    const run = await withSessionLock(ownerDb, "gestoria_cargas_vencidas", () =>
+      discardStaleLoads(ownerDb),
+    )
+    if (run?.discarded)
+      console.log(`gestoria-api: ${run.discarded} carga(s) sin tocar en 30 días se descartaron`)
+  } catch (error) {
+    console.error("gestoria-api: descartar las cargas vencidas falló", error)
+  }
+}
+setTimeout(() => void staleLoads(), 150_000).unref()
+setInterval(() => void staleLoads(), HOUR).unref()
+
+// La captura revisada (mesa «Imágenes en gestorIA»): cada 30 segundos lee las capturas por
+// confirmar que todavía no tienen lectura, con el mismo modelo de Sofi. Fuera del candado del
+// pedido: anotar no espera al modelo. Sin modelo quedan «no se pudo revisar». Un servidor a la vez.
+const receiptReader = model && model.name !== "fake" ? receiptReaderOf(model) : null
+async function receipts() {
+  try {
+    const run = await withSessionLock(ownerDb, "gestoria_capturas", () =>
+      checkReceipts(ownerDb, receiptReader, { files: attachments }),
+    )
+    if (run?.failed) console.warn(`gestoria-api: ${run.failed} captura(s) no se pudieron leer`)
+  } catch (error) {
+    console.error("gestoria-api: la revisión de las capturas falló", error)
+  }
+}
+setInterval(() => void receipts(), 30_000).unref()
+
+// WhatsApp (B2): cada 30 segundos, en un solo servidor a la vez, sale lo que quedó por enviar
+// (lo de después de un aviso sale enseguida; esto recoge lo que quedó, como lo que escribió una
+// persona). Lo que no se sabe si salió nunca se vuelve a enviar.
+if (metaApp && whatsapp.secretsKey) {
+  const whatsappRound = async () => {
+    try {
+      const run = await withSessionLock(ownerDb, "gestoria_whatsapp", () =>
+        sendWhatsApp(ownerDb, whatsapp),
+      )
+      if (run?.unsure)
+        console.warn(`gestoria-api: ${run.unsure} mensaje(s) de WhatsApp quedaron en duda`)
+    } catch (error) {
+      console.error("gestoria-api: el envío por WhatsApp falló", error)
+    }
+  }
+  setInterval(() => void whatsappRound(), 30_000).unref()
+}
+
+// El almacenamiento (ADR 0236 y 0246): cada minuto, en un solo servidor a la vez, pasa a su bucket
+// lo que todavía está en la base (fotos, logos, QR, capturas y fotos de clientas) y borra lo que la
+// base anotó para borrar.
+if (buckets) {
+  const media = async () => {
+    try {
+      const run = await withSessionLock(ownerDb, "gestoria_medios", async () => {
+        const moved = await moveStoredFiles(ownerDb, buckets)
+        const trash = await emptyMediaTrash(ownerDb, buckets)
+        return { moved, trash }
+      })
+      if (run?.moved.moved || run?.moved.failed)
+        console.log(
+          `gestoria-api: ${run.moved.moved} archivo(s) pasaron al almacenamiento${run.moved.failed ? `, ${run.moved.failed} no` : ""}`,
+        )
+    } catch (error) {
+      console.error("gestoria-api: el almacenamiento falló", error)
+    }
+  }
+  setTimeout(() => void media(), 15_000).unref()
+  setInterval(() => void media(), 60_000).unref()
+}

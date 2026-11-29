@@ -681,7 +681,7 @@ const OFFER =
   /\b(?:te|les|le)\s+(?:hago|hacemos|doy|damos|dejo|dejamos|ofrezco|ofrecemos|regalo|regalamos|puedo (?:hacer|dar|dejar|ofrecer))\b[^.?!]{0,40}\b(?:descuento|rebaja|precio especial|mejor precio|gratis|sin costo|\d+\s?%)/u
 const FREE = /\b(?:gratis|gratuito|gratuita|sin costo|free)\b/u
 /**
- * La prueba gratis es verdad desde el alta libre (ADR 0221): «empieza gratis», «prueba gratis»
+ * La prueba gratis es verdad desde el alta libre (ADR 0247): «empieza gratis», «prueba gratis»
  * o «gratis por 30 días» no es prometer algo gratis. Cualquier otro «gratis» sigue siendo GRAVE.
  */
 const TRIAL_FREE =

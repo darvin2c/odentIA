@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { isSigningSecret } from "./firma.js"
+import { isSigningSecret } from "./signature.js"
 
 /**
  * Lo que necesita el servidor de gestorIA. Sus nombres llevan `GESTORIA_` para que nunca tome
@@ -47,6 +47,12 @@ const schema = z.object({
       "Son 32 bytes en base64 (openssl rand -base64 32)",
     ),
   /**
+   * La aplicación de gestorIA en Mercado Pago (Cobros, tablero 6): la tienda conecta su cuenta
+   * entrando a ella (OAuth). Vacías: «Conectar con Mercado Pago» no se ofrece y la tienda conecta con sus claves; lo demás funciona.
+   */
+  GESTORIA_MERCADOPAGO_CLIENT_ID: z.string().trim().default(""),
+  GESTORIA_MERCADOPAGO_CLIENT_SECRET: z.string().trim().default(""),
+  /**
    * El modelo de Sofi (B5): por omisión el de las clínicas (`gpt-6-luna`); «fake» responde por
    * reglas sin red (solo en desarrollo). Sin la clave de OpenAI, Sofi no responde.
    */
@@ -54,6 +60,61 @@ const schema = z.object({
   GESTORIA_OPENAI_API_KEY: z.string().trim().default(""),
   /** Solo si no es la API pública de OpenAI. */
   GESTORIA_OPENAI_BASE_URL: z.string().trim().default(""),
+  /**
+   * Jev (TypeSafe AI) para «¿Tienen esto?»: clave propia de gestorIA, la misma versión fija que las
+   * clínicas (`jev-1.13.0`) y su dirección solo si no es la pública. Sin clave, las fotos de la
+   * clienta no se reconocen.
+   */
+  GESTORIA_JEV_API_KEY: z.string().trim().default(""),
+  GESTORIA_JEV_BASE_URL: z.string().trim().default(""),
+  GESTORIA_JEV_MODEL: z.string().trim().default("jev-1.13.0"),
+  /**
+   * Los avisos al celular (push web, RFC 8292): el par de claves VAPID de gestorIA, propio (no el
+   * de las clínicas), y a quién escribir si un servicio de push tiene un problema (`mailto:` o
+   * `https:`). Vacías: los avisos al celular no se ofrecen y no se envía nada.
+   */
+  /**
+   * La aplicación de gestorIA en Meta (B2): su id, su clave secreta (firma los avisos de WhatsApp),
+   * lo que Meta repite al suscribir la dirección de los avisos (`/webhooks/whatsapp`) y la versión
+   * del Graph. Vacías: el WhatsApp de las tiendas no se ofrece; lo demás funciona.
+   */
+  GESTORIA_META_APP_ID: z.string().trim().default(""),
+  GESTORIA_META_APP_SECRET: z.string().trim().default(""),
+  GESTORIA_META_VERIFY_TOKEN: z.string().trim().default(""),
+  GESTORIA_META_GRAPH_VERSION: z
+    .string()
+    .trim()
+    .default("v25.0")
+    .refine((value) => /^v\d+\.\d+$/.test(value), "Es la versión con su «v»: v25.0"),
+  GESTORIA_VAPID_PUBLIC_KEY: z.string().trim().default(""),
+  GESTORIA_VAPID_PRIVATE_KEY: z.string().trim().default(""),
+  GESTORIA_VAPID_SUBJECT: z
+    .string()
+    .trim()
+    .default("")
+    .refine(
+      (value) => value === "" || /^(mailto:|https:\/\/)/.test(value),
+      "Es mailto: o https://",
+    ),
+  /**
+   * Dónde se guardan los archivos (ADR 0236 y 0246): dos buckets privados de gestorIA con la API
+   * de S3 (RustFS en local, R2 en producción), nunca los de las clínicas, con un mismo token. El de
+   * la tienda (`gestoria`: logo, portada, QR, fotos y videos del producto) y el de las clientas
+   * (`gestoria-attachments`: sus fotos en los mensajes y las capturas de sus pagos). Vacías: no se
+   * sube nada (lo dice la pantalla) y lo de antes sigue en la base.
+   */
+  GESTORIA_S3_ENDPOINT: z.string().trim().default(""),
+  GESTORIA_S3_REGION: z.string().trim().default("auto"),
+  GESTORIA_S3_ACCESS_KEY: z.string().trim().default(""),
+  GESTORIA_S3_SECRET_KEY: z.string().trim().default(""),
+  GESTORIA_S3_BUCKET: z.string().trim().default("gestoria"),
+  GESTORIA_S3_ATTACHMENTS_BUCKET: z.string().trim().default("gestoria-attachments"),
+  /**
+   * La IA de fotos: su modelo (por omisión el de Sofi, `gpt-6-luna`, con la misma clave; «fake»
+   * propone sin red, solo en desarrollo) y cuántas fotos mira por día y tienda.
+   */
+  GESTORIA_FOTOS_MODEL: z.string().trim().default(""),
+  GESTORIA_FOTOS_TOPE_DIA: z.coerce.number().int().min(0).max(100_000).default(200),
 })
 
 export type Env = z.infer<typeof schema>

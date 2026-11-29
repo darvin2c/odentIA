@@ -13,7 +13,8 @@ que confirma una máquina y no una persona.
 
 - **Lo que se cede sale de un solo margen**, el que hay entre el precio sin negociar y el mínimo
   de cada línea (`apps/api/src/precio.ts`). El descuento, el envío que pone la tienda y un regalo
-  (valorado a su mínimo) se suman y no pueden pasar ese margen; ningún precio baja del mínimo.
+  (valorado a su mínimo) se suman y no pueden pasar ese margen; ningún precio negociado baja del
+  mínimo (lo que pone la tienda puede, con aviso: decisión del 28 nov, abajo).
   El precio sin negociar es la promoción o el precio por cantidad, el mejor para el cliente, sin
   sumarlos. El envío gratis «desde un monto» es regla de la tienda y no gasta margen. Se guarda
   todo en el pedido (lista, sin negociar, mínimo y acordado por línea; descuento, envío, regalo,
@@ -50,8 +51,36 @@ que confirma una máquina y no una persona.
 - Los avisos al cliente quedan escritos en la historia del pedido y no salen hasta B2 (WhatsApp).
 - Devoluciones y contracargos del proveedor no se leen todavía.
 
+## Decisión del 28 nov 2026: el mínimo es el piso de lo que se negocia
+
+**Problema.** El mínimo se leía como piso de todo precio, y la tienda pone a propósito precios
+menores: una promoción de un color o una talla, el precio por cantidad, el de revendedora o el de
+una variante (un remate, una liquidación de talla). Frenarlos obligaba a borrar el mínimo para
+poder vender barato, y entonces Sofi negociaba sin piso.
+
+**Decisión (opción A del dueño).** El mínimo frena solo lo que se negocia: la oferta única de Sofi
+(ADR 0224) nunca queda bajo él (`floorUnitCents` y `quote` de `precio.ts`, sin cambios). Lo que pone
+la tienda puede quedar bajo el mínimo o bajo el costo; el servidor lo guarda sin rechazarlo y ese
+precio pasa a ser el piso: se vende así y no se rebaja más. La ficha avisa, sin frenar ni pedir
+pasos, junto a la fila (promociones, precio por cantidad y por mayor, la cuadrícula de precios por
+variante y al crear una promoción), en la barra del margen y en el simulador. Una sola cuenta,
+`priceAlert` (`apps/api/src/precio-aviso.ts`), sin dependencias: la usa `POST /simular` y la web la
+importa tal cual para avisar mientras se escribe. El costo es el del producto (lo último que entró
+de cada variante, el más alto); el aviso por costo solo existe con `costos.ver`: sin costo la
+función nunca dice «costo», así quien no ve costos no puede deducirlo del aviso.
+
+**Descartadas.** Rechazar en el servidor lo que baja del mínimo (era lo que se leía en la Ayuda): no
+deja vender una promoción real sin quitar el piso de Sofi. Pedir confirmar al guardar: contradice
+«fluido, no prohibitivo» y el aviso ya queda a la vista. Calcular el aviso solo en el servidor: la
+ficha se guarda sola y el aviso llegaría tarde, con filas del borrador que aún no tienen índice
+guardado.
+
+**Consecuencias.** El equipo, al anotar un pedido, sigue sin poder negociar bajo el mínimo (la
+misma regla para el equipo y para Sofi). El costo por producto puede avisar de más en una variante
+que costó menos que la más cara; un costo por variante lo afinaría.
+
 ## Referencias
 
-- `gestoria/apps/api/src/precio.ts`, `pedidos.ts`, `link-de-pago.ts`, `secretos.ts` y sus pruebas.
+- `gestoria/apps/api/src/precio.ts`, `precio-aviso.ts`, `pedidos.ts`, `link-de-pago.ts`, `secretos.ts` y sus pruebas.
 - `gestoria/packages/db/drizzle/0004_pedidos.sql` y `0005_reglas_pedidos.sql`.
 - ADR 0203 (gestorIA aparte) y 0206 (stock por kardex).

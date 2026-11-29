@@ -98,6 +98,12 @@ export interface HelpTopicArea {
   about: string
   /** Se hace dentro de una sola cosa de la lista (su atención, su plan): desde ahí, «Llévame» no saca a la lista. */
   inItem?: boolean
+  /**
+   * Dónde está dentro de esa cosa («su atención»): desde fuera, «Llévame» deja en la lista y la
+   * respuesta dice el resto del camino (verificador 2 del 27 nov: «Llévame a Personas › Pacientes» no
+   * llevaba a la tarjeta que explicaba).
+   */
+  reach?: string
 }
 
 const SETTINGS = "Configuración"
@@ -362,6 +368,11 @@ const BASE_TOPICS: readonly HelpTopic[] = [
     writePermission: "conversations.write",
     faqs: [
       {
+        id: "social-profile-name",
+        q: "¿Por qué un chat dice «Persona de Messenger» o «Persona de Instagram»?",
+        a: "La Bandeja muestra el nombre de Messenger o el usuario de Instagram cuando el canal lo comparte. Si falta, verás «Persona de Messenger» o «Persona de Instagram». El nombre del perfil por sí solo no confirma quién es.",
+      },
+      {
         id: "no-se-sabe-si-salio",
         q: "Un mensaje dice «No se sabe si salió», ¿qué hago?",
         a: "El canal no confirmó si aceptó el mensaje, y no se reenvía solo para que la persona no lo reciba dos veces. La conversación queda en «Por atender». Compruébalo por otra vía (en el celular de la clínica o preguntándole a la persona) y, debajo del mensaje, pulsa «Salió» o «No salió». Si no salió, escríbele de nuevo si hace falta; si era la respuesta de un tema, el tema vuelve a quedar pendiente.",
@@ -539,6 +550,12 @@ const BASE_TOPICS: readonly HelpTopic[] = [
         forms: ["llegó tarde", "el paciente llegó tarde", "cómo lo paso a sala si llegó tarde", "vino tarde a su cita"],
       },
       {
+        id: "cita-sistema-anterior",
+        q: "¿Por qué en una cita «Salió de» dice «Tu sistema anterior»?",
+        a: "Es una cita que ya estaba agendada en el sistema que usabas antes: la trajo nuestro equipo al cargar tus datos, el día antes de que empezaras a usar esta agenda, con el motivo que traía. Es una cita como cualquier otra: la mueves, la confirmas o la cancelas igual. Al cargarla no se le avisó nada a la persona, porque ya la tenía; le llegan los recordatorios de siempre si «Recordar la cita» está prendida y tiene por dónde llegarle.",
+        forms: ["salió de tu sistema anterior", "cita de mi sistema anterior", "citas que trajo la carga", "se cargaron mis citas", "de dónde salió esta cita", "citas del sistema que usaba antes", "cita traída", "citas traídas", "recordatorio de una cita traída", "recordatorio de las citas que se cargaron", "avisan al paciente de una cita traída"],
+      },
+      {
         id: "cita-sin-cerrar",
         q: "¿Qué hago con una cita que quedó sin cerrar?",
         a: "«Sin cerrar» es una cita cuya hora pasó y nadie dijo si vino: no cuenta como atendida ni como falta. Se ve con ese nombre en Inicio, la Agenda, la ficha y Reportes. Hoy, si llegó tarde, «Llegó»; si ya la atendieron, «Registrar la atención»; si no vino, «No vino». De otro día, «¿Vino?»: «Vino» si vino (a pagar, a recoger algo o ya lo atendieron), «Registrar la atención» para quien la atendió, que queda con el día y la hora de la cita, o «No vino». En Inicio salen las del último mes, de la más reciente a la más antigua; las de antes van juntas en una fila «citas de hace más de un mes sin cerrar», con «Revisar» para cerrarlas una por una o con «Ninguna vino». Nada se cierra solo. Si marcaste «Vino» por error, el aviso trae «Deshacer»; después, en la cita, «Deshacer «Vino»», mientras nadie registre su atención. Si marcaste «No vino» por error: hoy, «Llegó»; otro día, «Sí vino» en la cita.",
@@ -639,6 +656,7 @@ const BASE_TOPICS: readonly HelpTopic[] = [
         id: "clinica",
         label: "la historia clínica y la atención",
         inItem: true,
+        reach: "su atención",
         about:
           "Atender a un paciente: la atención y su firma, antecedentes y alergias, el examen, diagnósticos, lo realizado, la historia, las recetas, órdenes, consentimientos, imágenes y demás documentos, y el dictado.",
       },
@@ -646,6 +664,7 @@ const BASE_TOPICS: readonly HelpTopic[] = [
         id: "plan",
         label: "el plan, el presupuesto y los controles",
         inItem: true,
+        reach: "su Plan",
         about:
           "Lo que se le va a hacer y lo que cuesta: los tratamientos del plan y sus sesiones, armar, enviar y responder un presupuesto, sus opciones y descuentos, agendar lo aceptado y los controles.",
       },
@@ -916,7 +935,7 @@ const BASE_TOPICS: readonly HelpTopic[] = [
       {
         id: "pieza-quedo-dibujada-despues-tratamiento",
         q: "¿Por qué la pieza quedó dibujada después del tratamiento?",
-        a: "Lo tratado queda dibujado: al completar un tratamiento cuyo servicio dice qué deja en la pieza (la resina deja una restauración; la exodoncia, una pieza ausente), eso se registra solo en la atención, en buen estado (azul), y lo que se trató deja de estar pendiente al cerrar. Los servicios de la biblioteca de odentIA ya lo traen; en uno propio se elige en Servicios › «Deja en la pieza».",
+        a: "Lo tratado queda dibujado: al completar un tratamiento cuyo servicio dice qué deja en la pieza (la resina deja una restauración; la exodoncia, una pieza ausente), eso se registra en la atención como sugerencia, en buen estado (azul): lo ves en la pieza, en «Registrado hoy», y si no es lo que observas lo anulas y lo registras como lo ves antes de firmar. Lo de varias sesiones que terminas con «Sí, terminar» se dibuja al firmar: el cierre dice antes qué se dibuja y en qué pieza. Lo que se trató deja de estar pendiente al firmar, salvo que en el cierre desmarques que su diagnóstico «pasa a resuelto»: entonces el diagnóstico y su hallazgo siguen por tratar. Los servicios de la biblioteca de odentIA ya lo traen; en uno propio se elige en Servicios › «Deja en la pieza».",
         area: "clinica",
       },
       {
@@ -1014,7 +1033,7 @@ const BASE_TOPICS: readonly HelpTopic[] = [
       {
         id: "dejo-dicho-vuelve",
         q: "¿Cómo dejo dicho cuándo vuelve?",
-        a: "Al firmar, en «¿Cuándo vuelve?»: «En 1 semana», «En 1 mes», «En 6 meses», «Otra fecha» o «No hace falta». Con uno de ellos queda su control, con el nombre de lo que hiciste hoy o de mantenimiento, y recepción lo ve para reservarlo. Si hoy no registraste nada y tiene algo por hacer sin cita (lo aceptado, o lo que indicaste hoy), vuelve para eso: no se crea un control aparte y recepción lo ve en «Qué sigue» para reservarlo. Si no eliges, se firma igual y el cierre te avisa: «No indicaste cuándo vuelve: recepción no lo verá». Si ya tiene un control, dice cuándo vuelve; para cambiarlo, en «Próximo control», dentro del Plan de la atención. Si un tratamiento sigue en curso, dice su próxima sesión y no pide un control: lo indicas en la sesión en que termine. Si ya terminó y tiene algo aceptado sin empezar (la corona tras la endodoncia), dice que vuelve para eso: primero lo de la misma pieza y después lo aceptado del mismo plan en los últimos 6 meses (una resina de otra pieza, la limpieza), sin lo que todavía va después de otro tratamiento; lo aceptado hace más tiempo no cambia el cierre. «Atención finalizada» lo reserva ahí mismo, sin crear un control aparte, y si la sesión de hoy tenía una cita por venir, «Usarla para…» la deja para todo eso; «Indicar también un control» lo pide igual. Si lo que va después de lo que terminas hoy aún no tiene cita, te propone un control en 1 mes: «Indicar el control en 1 mes» lo elige y lo puedes cambiar o quitar. Lo aceptado se reserva sin esperar al control: el control va en esa cita solo si su día cae cuando ya se puede hacer; si no, queda por reservar y te lo dice. Arriba de «¿Cuándo vuelve?», «Controles que quedan» muestra los que deja lo que terminas hoy según su servicio (por ejemplo, el control al año que pide su servicio, uno solo aunque terminen dos el mismo día) y los que ya tenía: los de hoy se cambian de fecha o se quitan ahí, solo para esta persona; los que ya tenía, con «Cambiar fecha» en Plan y controles, y el que tiene cita, moviendo la cita.",
+        a: "Al firmar, en «¿Cuándo vuelve?»: «En 1 semana», «En 1 mes», «En 6 meses», «Otra fecha» o «No hace falta». Con uno de ellos queda su control, con el nombre de lo que hiciste hoy o de mantenimiento, y recepción lo ve para reservarlo. Si hoy no registraste nada y tiene algo por hacer sin cita (lo aceptado, o lo que indicaste hoy), vuelve para eso: no se crea un control aparte y recepción lo ve en «Qué sigue» para reservarlo. Si no eliges, se firma igual y el cierre te avisa: «No indicaste cuándo vuelve: recepción no lo verá». Si ya tiene un control, dice cuándo vuelve; para cambiarlo, en «Próximo control», dentro del Plan de la atención. Si un tratamiento sigue en curso, dice su próxima sesión y no pide un control: lo indicas en la sesión en que termine. Si ya terminó y tiene algo aceptado sin empezar (la corona tras la endodoncia), dice que vuelve para eso: primero lo de la misma pieza y después lo aceptado del mismo plan en los últimos 6 meses (una resina de otra pieza, la limpieza), sin lo que todavía va después de otro tratamiento; lo aceptado hace más tiempo no cambia el cierre. «Atención finalizada» lo reserva ahí mismo, sin crear un control aparte, y si la sesión de hoy tenía una cita por venir, «Usarla para…» la deja para todo eso; «Indicar también un control» lo pide igual. Si lo que va después de lo que terminas hoy aún no tiene cita, te propone un control en 1 mes: «Indicar el control en 1 mes» lo elige y lo puedes cambiar o quitar. Lo aceptado se reserva sin esperar al control: el control va en esa cita solo si su día cae cuando ya se puede hacer; si no, queda por reservar y te lo dice. Arriba de «¿Cuándo vuelve?», «Controles que quedan» muestra los que deja lo que terminas hoy según su servicio (por ejemplo, el control al año que pide su servicio, uno solo aunque terminen dos el mismo día) y los que ya tenía: los de hoy se cambian de fecha o se quitan ahí, solo para esta persona; los que ya tenía, con «Cambiar fecha» en Plan y controles, y el que tiene cita, moviendo la cita. Si un control era para la próxima sesión de lo que termina con esta firma (dictaste que vuelve para la segunda sesión y respondiste «Sí, terminar»), su fila lo dice como sugerencia y trae «Quitar»: lo quitas ahí o lo dejas; no se quita solo.",
         area: "plan",
       },
       {
@@ -1108,13 +1127,27 @@ const BASE_TOPICS: readonly HelpTopic[] = [
       {
         id: "arma-envia-presupuesto",
         q: "¿Cómo se arma y se envía el presupuesto?",
-        a: "Lo que indicas en la atención se suma solo al presupuesto por enviar de la persona y queda armado al firmarla; el cierre te pregunta «¿Enviárselo ahora?». En su Plan, «Revisar y enviar» muestra lo que encontraron, lo que se propone, hasta cuándo vale y cómo se explica cada tratamiento (la explicación sale de cada servicio y se puede cambiar solo para este paciente), con «Ver el PDF» antes de enviar. «Enviar por WhatsApp» (o por correo, si no tiene WhatsApp) dice antes a quién le llega. Si nadie lo envía, al día siguiente aparece en «Te espera» de recepción. Recepción lo envía y anota la respuesta, pero no cambia precios.",
+        a: "Lo que indicas en la atención se suma solo al presupuesto por enviar de la persona y queda armado al firmarla; el cierre te pregunta «¿Enviárselo ahora?». En su Plan, «Revisar y enviar» muestra lo que encontraron, lo que se propone, hasta cuándo vale y cómo se explica cada tratamiento (la explicación sale de cada servicio y se puede cambiar solo para este paciente), con «Ver el PDF» antes de enviar. «Enviar por WhatsApp» (o por correo, si no tiene WhatsApp) dice antes a quién le llega; si su número no puede ser un WhatsApp, no sale por ahí y el botón dice por qué. Después, el presupuesto dice si le llegó. Si nadie lo envía, al día siguiente aparece en «Te espera» de recepción. Recepción lo envía y anota la respuesta, pero no cambia precios.",
+        area: "plan",
+      },
+      {
+        id: "presupuesto-enviado-entregado-no-llego",
+        q: "¿Qué quiere decir «Enviado», «Entregado» y «No llegó» en el presupuesto?",
+        a: "Es lo que pasó con el mensaje. «Enviado» por WhatsApp: salió y WhatsApp todavía no confirma que le llegó. «Entregado» (o «Leído»): WhatsApp lo confirmó. «No llegó»: WhatsApp lo rechazó, con el motivo (por ejemplo, que su número no tiene WhatsApp, está mal escrito o no recibe mensajes de la clínica) y una sugerencia: revisar su número y volver a enviarlo desde su presupuesto. Mientras tanto, su Plan y «Qué sigue» dicen «No le llegó». Si se lo entregaste impreso, «Ya se lo di en mano» lo anota y desde ahí cuenta como entregado. Por correo no hay confirmación: dice «Enviado» por correo. Lo impreso o mostrado en la atención dice «Entregado» con su fecha.",
+        forms: [
+          "no le llego el presupuesto",
+          "dice no llego",
+          "whatsapp no entrego el presupuesto",
+          "presupuesto enviado pero no entregado",
+          "numero sin whatsapp presupuesto",
+          "como se si le llego el presupuesto",
+        ],
         area: "plan",
       },
       {
         id: "ofrecer-dos-opciones",
         q: "¿Puedo ofrecer dos opciones, por ejemplo resina o corona?",
-        a: "Sí. Lo más simple es en la atención: al indicar otro tratamiento de la misma pieza, la fila pregunta si es otro camino; con «Es otro camino», el presupuesto tiene dos opciones, y lo demás (por ejemplo la limpieza) va en las dos. También se puede en su Plan con «Duplicar como otra opción». Cada camino tiene su total (nunca se suman) y uno va recomendado: nace el primero y se cambia con «Marcar como recomendada», en el Plan o en «Revisar y enviar». Es el que la persona ve marcado, aunque «Lo que le proponemos» diga otra cosa: en «Revisar y enviar», un aviso encima de las opciones te dice cuál es. Si ya se lo entregaste, se cambia con «Crear revisión», no con «Anular presupuesto»: la revisión conserva el número y en ella la marcas. Lo cambia quien lo preparó. En el plan, los caminos se ven juntos y fuera de las fases hasta que elija.",
+        a: "Sí. Lo más simple es en la atención: al indicar otro tratamiento de la misma pieza, la fila pregunta si es otro camino; con «Es otro camino», el presupuesto tiene dos opciones, y lo demás (por ejemplo la limpieza) va en las dos. También se puede en su Plan con «Duplicar como otra opción». Cada camino tiene su total (nunca se suman); lo que hiciste hoy no entra en ninguno, porque se carga a su cuenta al firmar. Ninguno nace recomendado: lo marcas con «Marcar como recomendada», en el Plan o en «Revisar y enviar»; si los dictas a Clío, va el que dijiste que recomiendas, o lo marcas con un toque en la tarjeta, donde también buscas el camino que Clío no encontró. Sin marca, la persona elige sin ninguno elegido de antemano. El recomendado es el que la persona ve marcado, aunque «Lo que le proponemos» diga otra cosa: en «Revisar y enviar», un aviso encima de las opciones te dice cuál es. Si ya se lo entregaste, se cambia con «Crear revisión», no con «Anular presupuesto»: la revisión conserva el número y en ella la marcas. Lo cambia quien lo preparó. En el plan, los caminos se ven juntos y fuera de las fases hasta que elija.",
         forms: [
           "dos caminos",
           "conservar o extraer",
@@ -1173,7 +1206,7 @@ const BASE_TOPICS: readonly HelpTopic[] = [
       {
         id: "quiere-decir-cada-estado-presupuesto",
         q: "¿Qué quiere decir cada estado del presupuesto?",
-        a: "«Por enviar»: armado y sin enviar. «Entregado · espera respuesta», impreso, enviado o mostrado en la atención. «Lo piensa»: si ya aceptó una parte, «Qué sigue» nombra solo lo que falta responder y lo que suma eso. «Aceptó todo» o «Aceptó 2 de 3»; con caminos sin elegir, dice que falta elegir el camino. En la atención, con dos opciones, dice cada una con su total y «falta que elija», y después lo que eligió, lo que aceptó y lo que aún piensa, con lo que suma cada parte (por ejemplo, la opción A, S/ 950 aceptados y la corona, S/ 900, que lo piensa). «No aceptó». «Reemplazado», cuando se hizo una revisión, y «Anulado». Si pasó su vigencia sin respuesta, dice «Venció el…». En la Historia, en Documentos y al anotar su respuesta, el presupuesto de varias opciones dice la que eligió («Eligió la opción A»), sin importes, y cada tratamiento dice su respuesta. Son las mismas palabras en toda la aplicación.",
+        a: "«Por enviar»: armado y sin enviar. «Entregado · espera respuesta», impreso, enviado o mostrado en la atención; si se envió, dice «Enviado · espera respuesta» mientras WhatsApp no confirma que le llegó y «No le llegó» si lo rechazó. «Lo piensa»: si ya aceptó una parte, «Qué sigue» nombra solo lo que falta responder y lo que suma eso. «Aceptó todo» o «Aceptó 2 de 3»; con caminos sin elegir, dice que falta elegir el camino. En la atención, con dos opciones, dice cada una con su total y «falta que elija», y después lo que eligió, lo que aceptó y lo que aún piensa, con lo que suma cada parte (por ejemplo, la opción A, S/ 950 aceptados y la corona, S/ 900, que lo piensa). «No aceptó». «Reemplazado», cuando se hizo una revisión, y «Anulado». Si pasó su vigencia sin respuesta, dice «Venció el…». En la Historia, en Documentos y al anotar su respuesta, el presupuesto de varias opciones dice la que eligió («Eligió la opción A»), sin importes, y cada tratamiento dice su respuesta. Son las mismas palabras en toda la aplicación.",
         area: "plan",
       },
       {
@@ -1234,7 +1267,7 @@ const BASE_TOPICS: readonly HelpTopic[] = [
       {
         id: "dicto-atencion",
         q: "¿Cómo dicto una atención?",
-        a: "Dentro de la atención, pulsa «Dictar», arriba junto a «Antecedentes y última atención», y habla: Clío ordena lo que dices en sugerencias dentro de cada parte, y tú las confirmas o firmas. Al lado, «¿Qué puedo decir?» muestra ejemplos (la primera vez se abre solo) y «Escribir en vez de dictar». Aparece con Clío encendida (una clínica nueva la trae encendida; se apaga en Agente › Clío) y para quien lleva la atención. Si confirmas algo, al cerrar la atención se cuenta como una consulta de Clío de tu plan; si nadie dicta, no cuesta nada. El micrófono solo se enciende con «Dictar» o «Reanudar», y nada entra a la historia sin que lo confirmes. Lo que dictas para la nota se agrega al texto que ya estaba, no lo reemplaza, y la tarjeta lo dice antes de confirmar. Dicta con un micrófono de vincha o de solapa cerca de la boca: las voces de fondo (radio, otra conversación) se cuelan.",
+        a: "Dentro de la atención, pulsa «Dictar», arriba junto a «Antecedentes y última atención», y habla: Clío ordena lo que dices en sugerencias dentro de cada parte, y tú las confirmas o firmas. Al lado, «¿Qué puedo decir?» muestra ejemplos (la primera vez se abre solo) y «Escribir en vez de dictar». Aparece con Clío encendida (una clínica nueva la trae encendida; se apaga en Agente › Clío) y para quien lleva la atención. Si confirmas algo, al cerrar la atención se cuenta como una consulta de Clío de tu plan; si nadie dicta, no cuesta nada. El micrófono solo se enciende con «Dictar» o «Reanudar», y nada entra a la historia sin que lo confirmes. Lo que dictas para la nota se agrega al texto que ya estaba, no lo reemplaza, y la tarjeta lo dice antes de confirmar. Lo que Clío deduce lo propone y lo dice en la tarjeta: un código que no está en tu lista queda por revisar con el de tu lista, un control dicho por edad, como a los dos años, se propone para cuando los cumpla y, si no dijiste cuál recomiendas, ninguna opción va recomendada. Dicta con un micrófono de vincha o de solapa cerca de la boca: las voces de fondo (radio, otra conversación) se cuelan.",
         forms: [
           "como uso el dictado",
           "microfono de vincha para dictar",
@@ -1704,6 +1737,18 @@ const BASE_TOPICS: readonly HelpTopic[] = [
         id: "saldo-menor-debe",
         q: "¿Por qué el saldo es menor que lo que debe?",
         a: "Porque descuenta lo que la persona tiene a favor (un adelanto o un cobro de más): «Debe: 100 · A favor: 100 · Falta pagar: 0». Si debe y cobras un adelanto sin «Para», el cobro te lo avisa y «Mejor, a lo que debe» lo cobra a su deuda; cada ticket dice cuánto le falta pagar y cuánto le queda a favor. Así se ve en su cuenta, en su Resumen, en el portal y en los avisos. Lo que se le devolvió de lo que tenía a favor sale en su cuenta, debajo del cobro de donde salió, con cuánto, cuándo y por qué. «Aplicar lo que tiene a favor» te dice el importe y la sede antes de hacerlo; al confirmar cancela la deuda y deja el movimiento registrado, sin dinero nuevo. Si no alcanza, te dice lo que falta.",
+      },
+      {
+        id: "prior-balance",
+        q: "¿Qué es «Saldo anterior» en la cuenta?",
+        a: "Es lo que la persona debía o tenía a favor en el sistema que usabas antes; lo trajo nuestro equipo al cargar tus datos. Lo que debe se cobra como cualquier concepto y su antigüedad cuenta desde la fecha de antes («debe desde»). Lo que tiene a favor se usa o se devuelve como cualquier saldo a favor, pero no cuenta como cobrado ni pasó por tu caja; en Reportes, lo que se pague o se devuelva con eso que tenía a favor se dice aparte.",
+        forms: ["saldo anterior", "qué es saldo anterior", "deuda del sistema anterior", "saldos que trajo la carga", "a favor del sistema anterior", "pagado con saldo anterior"],
+      },
+      {
+        id: "prior-balance-correction",
+        q: "¿Cómo corrijo un saldo anterior que vino mal?",
+        a: "Abre su página › Cobros › «Cobrar», toca los tres puntos del concepto «Saldo anterior», escribe el importe correcto y el motivo. Se puede aunque ya se haya cobrado una parte: lo cobrado no se toca y el importe nuevo no puede ser menor que eso. Queda registrado quién lo cambió y por qué.",
+        forms: ["corregir saldo anterior", "el saldo anterior está mal", "vino mal el saldo", "saldo cargado con otro monto"],
       },
       {
         id: "cuanto-falta-pagar-tratamiento",
@@ -2260,7 +2305,7 @@ const BASE_TOPICS: readonly HelpTopic[] = [
       {
         id: "elijo-diagnostico-atencion",
         q: "¿Cómo elijo el diagnóstico de una atención?",
-        a: "En tres pasos: lo que propone la atención, los más usados en tu clínica o el buscador de toda la lista, que no distingue tildes ni mayúsculas y muestra primero lo odontológico. Propone el odontograma (una caries en la 16 propone su código) y, en una sesión o un control, el diagnóstico del tratamiento que continúa. Nada entra solo: «Usar» lo registra con el tipo de la última vez o, si nunca se registró, te pide el tipo. «Presuntivo» basta para cerrar. Si la persona ya tenía ese diagnóstico, el sistema lo anota solo como «Ya diagnosticado antes».",
+        a: "En tres pasos: lo que propone la atención, los más usados en tu clínica o el buscador de toda la lista, que no distingue tildes ni mayúsculas y muestra primero lo odontológico. Propone el odontograma (una caries en la 16 propone su código) y, en una sesión o un control, el diagnóstico del tratamiento que continúa. Nada entra solo: «Usar» lo registra con el tipo de la última vez o, si nunca se registró, te pide el tipo. «Presuntivo» basta para cerrar. Si la persona ya tenía ese diagnóstico en el mismo sitio, sale marcado «Ya diagnosticado antes»; el tipo lo eliges igual.",
       },
       {
         id: "activo-otra-moneda",

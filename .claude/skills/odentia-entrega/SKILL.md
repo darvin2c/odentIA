@@ -1,6 +1,6 @@
 ---
 name: odentia-entrega
-description: Llevar un cambio de las clínicas (odentIA, latidIA, vistIA), de gestorIA o de la web de punta a punta en un solo PR, hasta que esté unido y desplegado en producción. Cubre discutirlo en la mesa con las voces de odentia-qa que el sistema pide (novato, clínica, comercial, desarrollo, auditor y diseño UX), hacer el lienzo si hace falta, simplificar, implementar, probar, revisar, pasar la QA de odentia-qa antes de entregar, abrir el PR, pedir el sí, unir y seguir el despliegue. Usar cuando se aprueba un lienzo («aprobado», «empieza», «implementa el lienzo»), cuando piden construir una función nueva o corregir un error reportado, aunque no mencionen PR ni merge. No usar para preguntas, ideas o estudios sin construir, ni para una etapa suelta como «corre las pruebas» o «revisa este diff».
+description: Llevar un cambio de las clínicas (odentIA, latidIA, vistIA), de gestorIA o de la web de punta a punta en un solo PR, hasta que esté unido y desplegado en producción. Cubre discutirlo en la mesa con las voces de odentia-qa que el sistema pide (novato, clínica, comercial, desarrollo, auditor y diseño UX), hacer el lienzo si hace falta, simplificar, implementar, probar, revisar, pasar una sola pasada de QA antes de entregar, abrir el PR, pedir el sí, unir y seguir el despliegue. Usar cuando se aprueba un lienzo («aprobado», «empieza», «implementa el lienzo»), cuando piden construir una función nueva o corregir un error reportado, aunque no mencionen PR ni merge. No usar para preguntas, ideas o estudios sin construir, ni para una etapa suelta como «corre las pruebas» o «revisa este diff».
 ---
 
 # Entregar un cambio
@@ -10,6 +10,15 @@ El recorrido de un cambio desde que se decide hasta que está en producción. Es
 Una entrega es un solo PR y termina cuando ese PR está unido y su despliegue comprobado (etapa 11), no cuando se abre. Todo lo pedido va en ese PR: no se divide en entregas ni en fases, ni se deja la segunda mitad para otra sesión.
 
 Pedir esta skill autoriza crear la rama, hacer commits, subirla y abrir el PR. No autoriza unir: unir despliega a producción sin ningún otro paso, y por eso se pide aparte (etapa 10). Con el sí, la misma sesión une, sigue el despliegue y cierra, sin otra parada.
+
+## El gasto
+
+Todavía no hay clientes en producción, así que el método gasta poco: una QA larga no ayuda más que una corta y bien dirigida.
+
+- **Esfuerzo medio** en la sesión y en cada subagente. Nunca xhigh ni max.
+- **Subagentes en Sonnet.** Opus solo cuando el trabajo de verdad lo pide, y se dice por qué.
+- **Ningún subagente de horas.** Cada uno hace una tarea corta y termina. Pocas capturas (6 por tarea, como mucho), porque cada imagen se vuelve a leer en cada paso.
+- **No se espera más de 15 minutos** a que haya memoria o a que levante la demo. Lo que no se pudo correr se dice en el PR, y cuentan los recorridos del CI.
 
 Si el trabajo ya empezó, ubicar la etapa por el lienzo, la rama, el PR y el CI, y seguir desde ahí sin repetir lo hecho.
 
@@ -28,21 +37,22 @@ Cada parada pide una sola cosa, con una recomendación, para que se pueda respon
 
 ## Por dónde entra cada cambio
 
+La mesa corre solo si el usuario la pide. La QA antes de entregar es una sola pasada por PR, con un solo subagente (etapa 7). Después de corregir lo que encontró, solo el verificador repite esos pasos.
+
 | Qué llega | Mesa | Lienzo | QA antes de entregar |
 |---|---|---|---|
-| Una entrega que una ronda de `odentia-qa` dejó lista (acta y lienzo aprobados) | Sin mesa: ya la tuvo. Solo se comprueba que `main` no cambió lo que el acta da por hecho | Ya está | Las voces del acta |
-| Lienzo aprobado | Completa, para buscar lo que falta o choca; lo ya decidido no se reabre | Ya está | Todas las voces del sistema |
-| Función nueva que cambia una pantalla o un recorrido | Completa | Si hay más de una forma razonable | Todas las voces del sistema |
-| Función pequeña dentro de un patrón que ya existe, o mover algo de lugar | Corta: quien hace la tarea (el novato en su rol) y desarrollo | No | Novato, desarrollo y diseño UX |
-| Error | Corta, solo si el arreglo cambia lo que ve o hace la persona: las voces a las que afecte | No | Desarrollo y las voces a las que afecte |
-| Cambio interno, sin efecto visible | Sin mesa | No | Desarrollo |
-| Cambio de la administración (`admin/apps/web`) | Sin mesa | Si cambia una pantalla y hay más de una forma razonable | Sin voces: la recorre quien implementa |
+| Una entrega que una ronda de `odentia-qa` dejó lista (acta y lienzo aprobados) | Sin mesa: ya la tuvo. Solo se comprueba que `main` no cambió lo que el acta da por hecho | Ya está | La pasada |
+| Lienzo aprobado | Sin mesa: el lienzo ya decidió y trae los casos. Se mira que `main` no cambió lo que da por hecho | Ya está | La pasada |
+| Función nueva que cambia una pantalla o un recorrido, sin lienzo | Solo si el usuario la pide | Si hay más de una forma razonable | La pasada |
+| Función pequeña dentro de un patrón que ya existe, o mover algo de lugar | Sin mesa | No | La pasada |
+| Una página de la web (`apps/web` o `gestoria/apps/web`), aunque sea nueva, o el texto de una | Sin mesa. Antes de escribir, la lista de lo que la app hace de verdad en lo que la página nombra («Una página de la web», en `mesa.md`) | Solo si estrena un diseño y hay más de una forma razonable | Comercial y auditor en una sola pasada |
+| Error | Sin mesa | No | La pasada, sobre los pasos del error |
+| Cambio interno, sin efecto visible | Sin mesa | No | Sin pasada: bastan las pruebas y la revisión |
+| Cambio de la administración (`admin/apps/web`) | Sin mesa | Si cambia una pantalla y hay más de una forma razonable | Sin pasada: la recorre quien implementa |
 
 La administración no lleva voces: la usa el equipo de odentIA, y las voces imitan a la clínica y a sus pacientes. Cómo debe ser lo decide el usuario, en el lienzo o en el pedido. Quien implementa recorre en la pantalla real lo que cambió («Implementar y comprobar» de `odentia-ux`), y la etapa 6 lleva siempre `security-review`, porque la administración ve todas las clínicas. Si el mismo cambio también toca lo que ve la clínica, las voces entran solo para esa parte.
 
-Los tamaños de la mesa están en `.claude/skills/odentia-qa/references/mesa.md`. Cualquier cambio sube de tamaño si toca dinero, firmas, datos clínicos o permisos, o si lo va a ver otro rol.
-
-Las voces son las de `.claude/skills/odentia-qa/references/voces.md`, y cada una es su subagente en `.claude/agents/`. La tabla de arriba dice cuántas; cuáles, lo dice el sistema que toca el cambio («Quién entra: según el sistema», en `mesa.md`). Un cambio de la web no llama a clínica, y uno de gestorIA no recorre las clínicas. Clínica entra siempre que el cambio toque datos o decisiones clínicas, en la mesa y en la QA, con el catálogo de procesos de su producto. Comercial entra siempre que cambie lo que se promete o se vende.
+Las voces (`.claude/skills/odentia-qa/references/voces.md`, cada una su subagente en `.claude/agents/`) quedan para la mesa y para las rondas de `odentia-qa`, que pide el usuario. Antes de entregar va solo `voz-pasada`, y una voz más únicamente en el caso que dice la etapa 7.
 
 Un error se explica antes de arreglarlo: qué le pasó a la persona, si es un error y de qué (falló el modelo o falló una regla nuestra), en palabras simples. Si la causa todavía no está comprobada, se dice así. Si afecta a una persona real, se dice primero quién debe avisarle; el agente no le escribe sin permiso. Después se arregla sin esperar respuesta, salvo que el arreglo sea una decisión de producto. Lo que ya está comprobado que es falso se corrige aunque la causa del caso siga en duda.
 
@@ -52,16 +62,15 @@ Cada etapa aplica solo si el cambio la necesita; la que se salta se dice en el P
 
 ### 1. La mesa
 
-Las voces de `odentia-qa` recorren el cambio antes de dibujar o programar. El proceso entero está en `.claude/skills/odentia-qa/references/mesa.md` y se sigue desde ahí; el método de cada voz, en `voces.md`. Sirve para encontrar a tiempo lo que sería caro corregir después, no para aprobar: una voz simulada no es una clínica real, y lo que diga la mesa nunca se presenta como evidencia. Para buscar errores en código ya escrito, la mesa no rinde más que un solo revisor: eso es la etapa 6.
+Solo cuando el usuario la pide, para una función nueva o un recorrido que cambia y todavía no tiene lienzo. Lleva como máximo dos voces: el novato y la del riesgo mayor. Las voces de `odentia-qa` recorren lo de hoy antes de dibujar o programar. El proceso está en `.claude/skills/odentia-qa/references/mesa.md` y se sigue desde ahí; el método de cada voz, en `voces.md`. Sirve para encontrar a tiempo lo que sería caro corregir después, no para aprobar: una voz simulada no es una clínica real, y lo que diga la mesa nunca se presenta como evidencia. Para buscar errores en código ya escrito, la mesa no rinde más que un solo revisor: eso es la etapa 6.
 
 En corto:
 
-1. **El moderador** es esta sesión. Lee el código del área, recorre el caso principal en la pantalla de hoy, decide el tamaño de la mesa (sin mesa, corta o completa) y el modelo de cada voz, guarda los pendientes conocidos y arma una ficha neutra por voz.
-2. **Primera vuelta, el problema:** quienes viven la tarea la recorren en la pantalla de hoy, con sus propios casos. Sale el banco de casos.
-3. **La propuesta:** diseño UX arma una o dos formas de resolverlo, o es el lienzo.
-4. **Segunda vuelta:** cada voz recorre los casos con la propuesta puesta y contesta su pregunta. Nadie opina sin caso.
-5. **Comprobar y cruzar:** lo que se afirma del código se comprueba; dos voces que chocan se leen una vez; se cruza con los pendientes guardados. Lo que dependa del producto va al usuario, con una recomendación.
-6. **El acta**, con el formato de `mesa.md`: lo que se queda, se quita y cambia, y los casos con su criterio. Se le muestra al usuario, va como tablero si hay lienzo y en «Decisiones y límites que quedan» del PR.
+1. **El moderador** es esta sesión. Lee el código del área, recorre el caso principal en la pantalla de hoy, elige las voces por el sistema y el riesgo, guarda los pendientes conocidos y arma una ficha neutra por voz.
+2. **La vuelta:** las voces recorren la tarea en la pantalla de hoy, con sus propios casos. Sale el banco de casos.
+3. **La propuesta:** diseño UX arma una o dos formas de resolverlo, o es el lienzo. Desarrollo, y clínica si toca lo clínico, la revisan continuando su mismo subagente: se puede, qué falta y qué rompe. Sin voces nuevas.
+4. **Comprobar y cruzar:** lo que se afirma del código se comprueba; dos voces que chocan se leen una vez; se cruza con los pendientes guardados. Lo que dependa del producto va al usuario, con una recomendación.
+5. **El acta**, con el formato de `mesa.md`: lo que se queda, se quita y cambia, y los casos con su criterio. Se le muestra al usuario, va como tablero si hay lienzo y en «Decisiones y límites que quedan» del PR.
 
 No se programa hasta cerrar el acta. Implementar sigue sus puntos, y la QA antes de entregar recorre sus casos.
 
@@ -77,7 +86,7 @@ Escribir el plan y pasar cada elemento por dos preguntas: qué problema real res
 
 Preferir lo mínimo que reutiliza lo existente. Nada obligatorio que trabe firmar, atender o cobrar: lo opcional va como aviso. Lo legal no frena el diseño; queda anotado como pendiente.
 
-Lo que se encontró de paso y nadie pidió queda como pendiente en el PR; no se mezcla con lo pedido.
+Lo que se encontró de paso y nadie pidió queda como pendiente en el PR; no se mezcla con lo pedido. Nada que toque lo clínico entra sin que el usuario lo pida.
 
 Todo lo pedido cabe en un PR. Si resulta demasiado, se recorta aquí, no se reparte: lo que sale queda como pendiente y se dice en la parada de la mesa o del lienzo, para que el usuario lo sepa antes de programar. Lo que toca dinero o firmas va en el mismo PR, en sus propios commits, y el PR lo nombra para que la revisión lo mire primero.
 
@@ -118,30 +127,37 @@ Lo que no corrió no pasó. Anotar lo ejecutado para el PR.
 
 Quien escribió el código no ve lo que dio por hecho.
 
-- `simplify` sobre el cambio.
-- `code-review` en nivel `high`, o un subagente nuevo que reciba el diff sin tus conclusiones.
+- Un solo revisor nuevo: `code-review` en nivel `medium`, o un subagente Sonnet que reciba el diff sin tus conclusiones.
+- `simplify`, solo si el diff es grande (más de unas 400 líneas).
 - `security-review` si toca permisos, RLS, tokens, enlaces públicos o archivos subidos.
+- Buscar en el diff todo texto que decida lo clínico o le diga al profesional qué hacer con el paciente («no hace falta avisarle», «no es urgente», «debe…») y cambiarlo por el hecho y, como mucho, «Sugerencia: …» (`AGENTS.md`, ADR 0221). Va en el brief de cada subagente que escribe o revisa.
 
 Corregir lo real y repetir las pruebas de lo que cambió. Lo que se decide no corregir va al PR con su motivo.
 
-### 7. La QA antes de entregar
+### 7. La pasada antes de entregar
 
-Siempre, también en un cambio chico o interno, salvo en la administración, que no lleva voces (ver «Por dónde entra cada cambio»): en el papel todo parece fácil, y lo que se quitó puede haber vuelto. Con el cambio ya probado y revisado, se llama a `odentia-qa` en su manera «antes de entregar» (apartado 8 de esa skill), sobre la rama, en local y en los dos productos si el cambio es común. Las voces son las de la tabla «Por dónde entra cada cambio», más el recorrido base de funciones principales que pide esa skill. La QA recibe el acta de la mesa y la lista de lo cambiado, recorre cada caso del acta y marca su criterio; el PR los lista con su resultado. Después el moderador anota cómo rindió la mesa («La mesa aprende», en `mesa.md`).
+Una sola, también en un cambio chico. No va en un cambio interno ni en la administración, que recorre quien implementa (ver «Por dónde entra cada cambio»). Con el cambio ya probado y revisado, se levanta la rama en local (`entorno.sh up <ronda> <sistema>`, de `odentia-qa`) y se lanza **un solo subagente, `voz-pasada`**, con Sonnet en medio. Su ficha trae las direcciones y las cuentas, la lista de lo que cambió y los casos con su criterio: los del lienzo, los del acta o los pasos del error. Recorre solo eso, a 390 y a 1440, con una lista corta que junta lo que antes miraba cada voz (si se entiende, si funciona, los permisos, si cuadra el dinero, si se ve bien y si la Ayuda contesta lo nuevo), y marca cada caso. Tope: 20 minutos y 6 capturas. El PR lista los casos con su resultado.
 
-Quien implementa también sigue «Implementar y comprobar» de `odentia-ux` (entrada, acción, respuesta y recuperación; escritorio y 390 px; teclado; rechazo del servidor si toca permisos), pero eso no reemplaza a las voces: quien escribió el cambio no ve lo que dio por hecho.
+Otra voz entra solo si el usuario la pide. Sin pedirla, entra una sola más (clínica o el auditor), y solo cuando el cambio toca de verdad lo clínico o los cobros de una función nueva. Va en la misma vuelta, no después.
 
-Con lo que devuelve la QA:
+Si la demo no levanta en 15 minutos, no se espera: el PR lo lleva como límite y cuentan los recorridos del CI.
 
-- **Lo que rompió o dejó a medias este cambio** se corrige ahora, se repiten las pruebas de lo que cambió y un verificador nuevo repite en pantalla esos pasos hasta que pasan. No se pide el sí con un error propio abierto.
+**Si esta sesión tiene varios PR abiertos del mismo sistema**, los junta en uno antes de la pasada, y la pasada corre una sola vez ahí (apartado 9 de `odentia-qa`). Los PR de otras sesiones no se juntan: cada una sigue con el suyo.
+
+Quien implementa también sigue «Implementar y comprobar» de `odentia-ux` (entrada, acción, respuesta y recuperación; escritorio y 390 px; teclado; rechazo del servidor si toca permisos).
+
+Con lo que devuelve la pasada:
+
+- **Lo que rompió o dejó a medias este cambio** se corrige ahora, se repiten las pruebas de lo que cambió y `voz-verificador` repite en pantalla solo esos pasos hasta que pasan. No se pide el sí con un error propio abierto.
 - **Lo que ya estaba antes** queda como pendiente en el PR, salvo un fallo de permisos, aislamiento o datos, que va solo al informe privado y se le avisa al usuario.
 - **Las decisiones de producto** van a la parada del sí.
 - **Lo que sale «Para el catálogo»** se suma a `.claude/skills/odentia-qa/references/clinica/` en este PR.
 
-Si no se pudo abrir la pantalla, la QA lo dice y el PR lo lleva como límite. Una prueba automática no la reemplaza.
+Si no se pudo abrir la pantalla, el PR lo lleva como límite.
 
 ### 8. Medir a los agentes
 
-Aplica si cambia lo que un agente lee o puede hacer: prompt, herramientas, camino o modelo. Se mide al final, sobre el código ya revisado y pasado por la QA, porque cuesta y cualquier cambio posterior lo invalida. Si solo cambia cuándo corre o algo a su alrededor, se juzga por sus pruebas y el PR explica por qué.
+Aplica si cambia lo que un agente lee o puede hacer: prompt, herramientas, camino o modelo. Se mide al final, sobre el código ya revisado y pasado por la pasada, porque cuesta y cualquier cambio posterior lo invalida. Si solo cambia cuándo corre o algo a su alrededor, se juzga por sus pruebas y el PR explica por qué.
 
 - Sofi: auditoría al azar con `packages/agent/src/auditoria-masiva.ts`, con los mismos casos contra `main` y en cada producto que cambia (`PRODUCTO=odentia|latidia|vistia`; los pedidos de vistIA, con `PEDIDOS=1`), y las dos versiones calificadas por un solo juez.
 - Argos, Clío, el modelo de decisión y Ariadna: el `eval:*` o banco que nombra la regla en `packages/agent/AGENTS.md` o `packages/services/AGENTS.md`.
@@ -163,7 +179,7 @@ Título: `tipo(scope): lo que cambia para la persona`. Cuerpo en palabras simple
 ## Al desplegar
 ```
 
-«Cómo se probó» dice lo ejecutado y lo que no, con el resumen de la QA antes de entregar y lo que contestó la Ayuda sobre lo nuevo. Nada simulado cuenta como prueba de que funciona con un proveedor real, ni la mesa o la QA como prueba de que una clínica real lo encuentre fácil. «Al desplegar» dice la migración y todo paso a mano. El PR enlaza el lienzo, si lo hay.
+«Cómo se probó» dice lo ejecutado y lo que no, con el resumen de la pasada y lo que contestó la Ayuda sobre lo nuevo. Nada simulado cuenta como prueba de que funciona con un proveedor real, ni la mesa o la QA como prueba de que una clínica real lo encuentre fácil. «Al desplegar» dice la migración y todo paso a mano. El PR enlaza el lienzo, si lo hay.
 
 Esperar el CI con `gh pr checks --watch`. Si falla, leer el registro y corregir la causa.
 
@@ -179,7 +195,7 @@ Con todo verde, enviar este resumen y esperar:
 - **Para quien lo usa:** <qué notará recepción, el clínico, caja o el paciente>
 - **Se quitó:** <lo que la mesa o la simplificación sacaron>
 - **Se comprobó:** <pruebas, CI>
-- **La QA:** <voces que entraron, qué encontró, qué se corrigió y qué verificó en pantalla; estado de los procesos clínicos que toca. En la administración, lo que se recorrió en pantalla>
+- **La QA:** <la pasada: qué encontró, qué se corrigió y qué repitió el verificador en pantalla. En la administración, lo que se recorrió en pantalla>
 - **La Ayuda:** <qué se le preguntó y si contestó bien, o por qué no aplica>
 - **No se comprobó:** <lo que falta, sin suavizar>
 - **Agentes:** <resultado frente a la versión anterior, o por qué no aplica>

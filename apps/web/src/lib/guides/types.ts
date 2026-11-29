@@ -108,6 +108,8 @@ export interface Guide {
     /** Lo que se hace con la demo, si ella misma no lo dice. */
     note?: string
     product: { href: string; label: string }
+    /** La página de lo que es solo de Perú (la norma del odontograma), si el tema la tiene. */
+    peru?: { href: string; label: string }
   }
   faq: FaqItem[]
   /** Las guías de «Sigue con», por su slug. */

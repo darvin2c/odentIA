@@ -288,7 +288,7 @@ export function webContactEmail(input: {
 /**
  * La invitación que el equipo le manda a un cliente desde su venta: su cuenta lista con el
  * plan negociado, lo que recibe en cifras de ese plan y hasta cuándo vale el enlace. Ya no
- * hace falta para entrar (ADR 0221): es como llega lo que se negoció.
+ * hace falta para entrar (ADR 0247): es como llega lo que se negoció.
  */
 export function founderInvitationEmail(input: {
   firstName: string

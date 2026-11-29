@@ -54,13 +54,35 @@ Docker Compose 2.24 o posterior permite el archivo de entorno opcional del stack
 cp infra/prod/.env.example infra/prod/.env
 # Rellenar infra/prod/.env antes de continuar.
 docker compose --env-file infra/prod/.env -f compose.prod.yaml config --quiet
-docker compose --env-file infra/prod/.env -f compose.prod.yaml up -d --build
+flock /run/lock/odentia-docker-deploy.lock \
+  docker compose --env-file infra/prod/.env -f compose.prod.yaml up -d --build
 ```
 
 Las rutas se resuelven desde la raíz, donde vive `compose.prod.yaml`. No copiar el
 archivo a otro directorio sin conservar el árbol del repositorio. El túnel forma
 parte del stack: fuera de OpenShip basta su clave, sin proxy HTTPS propio ni
 puertos abiertos.
+
+## Limpieza diaria de imágenes
+
+Unir el PR deja la limpieza preparada en el repositorio. La activación es manual y la hace
+el administrador del VPS. Las unidades para instalar a mano están en `docs/operations/`.
+
+La limpieza intenta tomar `/run/lock/odentia-docker-deploy.lock` a diario a las 04:30 UTC.
+Si el candado está ocupado, se salta ese día. Solo ejecuta `docker image prune -f`. Quita imágenes
+sin etiqueta que ningún contenedor usa. Conserva las imágenes etiquetadas y los volúmenes.
+
+Antes de activarla, el administrador debe hacer que todos los despliegues de ese Docker, incluidos
+OpenShip y los manuales, usen el mismo candado en el VPS desde antes de construir o descargar
+imágenes hasta terminar el despliegue. El candado solo coordina procesos que lo usan. Si OpenShip
+no puede usarlo durante todo el despliegue, la limpieza queda desactivada.
+
+Para un despliegue manual, usa el comando con candado de [Ejecución sin OpenShip](#ejecución-sin-openship).
+
+Una vez comprobado el candado en todos los despliegues, copia el servicio y el temporizador
+a `/etc/systemd/system/`. Crea el archivo vacío `/etc/odentia/deploy-lock-ready` y ejecuta
+`systemctl daemon-reload` y `systemctl enable --now docker-image-prune.timer`. La primera
+limpieza será a las siguientes 04:30 UTC con el servidor encendido y el candado libre.
 
 ## Entrada por Cloudflare Tunnel
 
@@ -146,7 +168,7 @@ los Workers `latidia-panel` y `latidia-clinicas`, armados con `VITE_BASE_DOMAIN=
 
 La web de `latidia72.com` es la misma `apps/web` con ese build (el Worker `latidia-web`):
 solo inicio, precios y las páginas legales
-(`apps/web/src/lib/product-pages.json`); lo demás responde 404. El botón lleva al registro de `app.latidia72.com` (ADR 0221).
+(`apps/web/src/lib/product-pages.json`); lo demás responde 404. El botón lleva al registro de `app.latidia72.com` (ADR 0247).
 
 ### gestorIA y la cuenta (apagado)
 
@@ -194,17 +216,29 @@ mientras no se configure:
 gestorIA (`gestoria/`, ADR 0203) se despliega aparte de las clínicas y nada de lo suyo corre
 mientras no se encienda. Para encenderlo, en este orden:
 
-1. **La base.** En el contenedor `postgres` de producción, `gestoria/infra/crear-base.sh` (con
+1. **La base.** En el contenedor `postgres` de producción, `gestoria/infra/create-database.sh` (con
    `POSTGRES_URL` del superusuario, `GESTORIA_OWNER_PASSWORD`, `GESTORIA_APP_PASSWORD` y
    `CLINICS_DB=dentalagent`): crea la base `gestoria`, su dueño `gestoria` y `gestoria_app`, con
    tope de conexiones y de tiempo por consulta, y deja que ninguno de los dos entre a la base de
    las clínicas (a cada usuario que hoy entra a ella se le da antes su permiso). Desde ahí, un
    usuario nuevo con login en la base de las clínicas (monitoreo, réplica) necesita su
    `GRANT CONNECT ON DATABASE dentalagent`.
-2. **El respaldo.** En el entorno del servicio `backup` de las clínicas,
-   `GESTORIA_BACKUP_DATABASE_URL` (el superusuario sobre la base `gestoria`): cada vuelta la
-   vuelca, la restaura para comprobarla y la sube a `gestoria/` del mismo bucket. Un fallo queda
-   en el registro del servicio (`[backup] …: gestorIA: FALLO en …`); todavía no sale en Soporte.
+2. **El respaldo.** En el entorno del servicio `backup` de las clínicas (el `.env` de su proyecto
+   en OpenShip, `infra/prod/.env.example`), `GESTORIA_BACKUP_DATABASE_URL` (el superusuario sobre
+   la base `gestoria`): cada vuelta la vuelca, la restaura para comprobarla y la sube, con la
+   retención de `BACKUP_RETAIN` (14). Adónde (ADR 0246): con las cuatro de abajo, a su propio
+   bucket privado de R2, en `database/<yyyy-mm-dd>T<hhmmss>Z.dump`; sin ellas, como antes, a
+   `gestoria/` del bucket de las clínicas. Un fallo queda en el registro del servicio
+   (`[backup] …: gestorIA: FALLO en …`); todavía no sale en Soporte. Solo se respalda la base:
+   los archivos de los buckets de gestorIA no se respaldan por ahora (decisión del dueño).
+
+   | Variable (servicio `backup`) | Valor |
+   | --- | --- |
+   | `GESTORIA_BACKUP_DATABASE_URL` | `postgres://<superusuario>:<clave>@postgres:5432/gestoria` |
+   | `GESTORIA_BACKUP_BUCKET` | `gestoria-backups` |
+   | `GESTORIA_BACKUP_S3_ENDPOINT` | `https://<id de la cuenta de Cloudflare>.r2.cloudflarestorage.com` |
+   | `GESTORIA_BACKUP_S3_ACCESS_KEY` | el access key de un token de R2 «Object Read & Write» solo de `gestoria-backups` |
+   | `GESTORIA_BACKUP_S3_SECRET_KEY` | el secret de ese mismo token |
 3. **El servidor.** Un proyecto nuevo en OpenShip desde este repositorio, con
    `rootDirectory: gestoria` y `composePath: gestoria/compose.prod.yaml` (el contexto `..` es la
    raíz), y las variables de `gestoria/infra/prod/.env.example`. OpenShip aísla la red de cada
@@ -216,6 +250,21 @@ mientras no se encienda. Para encenderlo, en este orden:
    `GESTORIA_OPENSHIP_PROJECT_ID` (variable); la llave es la de las clínicas salvo que haya
    `GESTORIA_OPENSHIP_DEPLOY_TOKEN`. Desde ahí cada cambio de `gestoria/` que llega a `main` se
    despliega solo en ese proyecto.
+   Los archivos (ADR 0236 y 0246) van a dos buckets privados de R2, sin acceso público ni dominio,
+   con un token de R2 «Object Read & Write» solo de esos dos (no de `gestoria-backups`). En el
+   entorno del proyecto de gestorIA en OpenShip:
+
+   | Variable (servidor de gestorIA) | Valor |
+   | --- | --- |
+   | `GESTORIA_S3_ENDPOINT` | `https://<id de la cuenta de Cloudflare>.r2.cloudflarestorage.com` |
+   | `GESTORIA_S3_REGION` | `auto` |
+   | `GESTORIA_S3_ACCESS_KEY` | el access key de ese token |
+   | `GESTORIA_S3_SECRET_KEY` | el secret de ese token |
+   | `GESTORIA_S3_BUCKET` | `gestoria` (lo de la tienda) |
+   | `GESTORIA_S3_ATTACHMENTS_BUCKET` | `gestoria-attachments` (lo de las clientas; nuevo) |
+
+   `GESTORIA_S3_BUCKET` deja de ser `gestoria-medios`. Sin `GESTORIA_S3_*` no se sube nada (503) y
+   la app lo dice. Lo que todavía esté en la base se muda solo al arrancar.
 4. **El dominio.** `gestoria24.com` en Cloudflare: en el túnel, `api.gestoria24.com` →
    `http://api:3001` (la cuenta) y `servidor.gestoria24.com` → `http://gestoria-api:3201`.
    En la API y el worker de las clínicas, `GESTORIA_DOMAIN=gestoria24.com`,
@@ -226,7 +275,7 @@ mientras no se encienda. Para encenderlo, en este orden:
    `GESTORIA_API_URL=https://servidor.gestoria24.com`: desde ahí el CI publica el Worker
    `gestoria-web`; su ruta `app.gestoria24.com/*` se pone en el panel de Cloudflare.
 
-6. **La web.** El CI publica `gestoria/apps/sitio` en el Worker `gestoria-sitio` (solo archivos,
+6. **La web.** El CI publica `gestoria/apps/web` en el Worker `gestoria-sitio` (solo archivos,
    sin rutas) cada vez que cambia. Una vez, en Cloudflare: borrar los registros A y CNAME `www`
    de `gestoria24.com` que apuntan a Namecheap; en el Worker `gestoria-sitio`, *Settings ›
    Domains & Routes › Add › Custom domain* `gestoria24.com`; una regla de redirección (*Rules ›

@@ -18,7 +18,7 @@ import { createPublicFoundersRoute } from "./public-founders.js"
 /**
  * Lo público de la web contra la app real (`createApp`): los precios que publica, la
  * invitación de la administración, el correo de las guías y el guard de
- * `organization/create`. El alta es libre (ADR 0221): sin invitación se abre la clínica
+ * `organization/create`. El alta es libre (ADR 0247): sin invitación se abre la clínica
  * con la prueba del plan de lista; con ella, solo quien fue invitado y con su plan.
  */
 

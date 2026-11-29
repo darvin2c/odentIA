@@ -207,6 +207,7 @@ import {
 import { createPatient, patientPersonId, RegistrationHeld, updatePatient } from "../patients.js"
 import { ensureDefaultPaymentMethods, listPaymentMethods } from "../payment-methods.js"
 import { collectCharge, createCharge, refundCredit } from "../payments.js"
+import { createPriorDebt } from "../prior-balance.js"
 import { ensureDefaultPipeline } from "../pipelines.js"
 import { addPlanItem, createTreatmentPlan, setPlanItemStatus } from "../plan.js"
 import { cancelPrescription, createPrescription } from "../prescriptions.js"
@@ -3255,7 +3256,7 @@ await addBudgetItems(db, ORG_A, ANA_ID, rosaPatientId, opciones46.id, {
   optionId: opcionB,
 })
 // La propuesta recomienda la corona: la marca tiene que decir lo mismo, porque es
-// la que Rosa ve marcada en su enlace y en el PDF (la A nace recomendada).
+// la que Rosa ve marcada en su enlace y en el PDF (ninguna nace recomendada).
 await recommendBudgetOption(db, ORG_A, ANA_ID, rosaPatientId, opciones46.id, opcionB)
 await updateBudgetPresentation(
   db,
@@ -4022,6 +4023,16 @@ await db.transaction(async (tx) => {
     payments: [{ paymentMethodId: cash.id, amountCents: cargoEndo21.amountCents }],
   })
 })
+
+// Lo que Andrés ya debía en el sistema anterior de la clínica: un «Saldo anterior» (ADR 0104).
+await db.transaction((tx) =>
+  createPriorDebt(tx, ORG_A, ANA_ID, andres.id, {
+    branchId: miraflores.id,
+    amountCents: 18000,
+    currency: "PEN",
+    since: new Date(Date.now() - 110 * 86_400_000).toISOString().slice(0, 10),
+  }),
+)
 
 // --- Org B mínima (aislamiento visual) ---
 const sofia = await createContact(db, ORG_B, {

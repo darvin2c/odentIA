@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type BudgetLine, type BudgetOption, budgetPaths, budgetRowAmount, commonPlanItemIds, pendingTreatmentCounts, planKeysAfterDictation, revisionDroppedOptions, revisionScope } from "./budgets"
+import { type BudgetLine, type BudgetOption, budgetDeliveryLine, budgetPaths, budgetStateWithDelivery, finalizedBudgetText, budgetRowAmount, commonPlanItemIds, pendingTreatmentCounts, planKeysAfterDictation, revisionDroppedOptions, revisionScope } from "./budgets"
 
 function option(id: string, position: number, extra: Partial<BudgetOption> = {}): BudgetOption {
   return {
@@ -250,5 +250,77 @@ describe("planKeysAfterDictation", () => {
       expect(planKeysAfterDictation(kind)).toEqual(expect.arrayContaining(["treatment-plans", "plan-items", "budgets", "plan-next"]))
     }
     expect(planKeysAfterDictation("nota")).toEqual(["plan-items"])
+  })
+})
+
+// QA del 27 nov (verificador, hallazgo 4): el cierre leía las opciones de otra consulta, guardada de antes de
+// firmar, y decía S/ 180 o S/ 900 mientras se enviaba S/ 360 o S/ 1,080. Dice las cifras que trajo el cierre.
+describe("finalizedBudgetText", () => {
+  const money = (cents: number, currency: string) => `${currency} ${(cents / 100).toFixed(2)}`
+  it("con dos caminos, cada uno con el total que trajo el cierre, unidos con «o»", () => {
+    const text = finalizedBudgetText(
+      {
+        id: "b",
+        budgetNumber: 1,
+        itemCount: 2,
+        totalCents: 36000,
+        currency: "PEN",
+        added: 1,
+        options: [
+          { id: "ob", position: 2, label: "Opción B", name: null, totalCents: 108000 },
+          { id: "oa", position: 1, label: "Opción A", name: null, totals: [{ currency: "PEN", totalCents: 36000 }], totalCents: 36000 },
+        ],
+      },
+      money,
+    )
+    expect(text).toBe("Presupuesto listo con dos opciones: Opción A PEN 360.00 o Opción B PEN 1080.00. Nunca se suman.")
+  })
+  it("con una sola opción, los tratamientos y su total; sin el idioma, sin cifras", () => {
+    const budget = { id: "b", budgetNumber: 1, itemCount: 1, totalCents: 18000, currency: "PEN", added: 1 }
+    expect(finalizedBudgetText(budget, money)).toBe("Presupuesto listo: 1 tratamiento por PEN 180.00")
+    expect(finalizedBudgetText(budget, null)).toBe("Presupuesto listo: 1 tratamiento")
+  })
+})
+
+describe("el estado de lo entregado dice si le llegó (pedido del 27 nov)", () => {
+  const delivery = (state: "enviado" | "no_llego" | "entregado", label: string) => ({
+    state,
+    channel: "whatsapp" as const,
+    at: "2026-11-27T15:00:00.000Z",
+    text: "",
+    problem: null,
+    reached: state !== "no_llego",
+    label,
+  })
+  it("mientras WhatsApp no confirma, «Enviado»; si lo rechazó, «No le llegó»", () => {
+    const presented = { status: "presentado", stateText: "Entregado · espera respuesta" }
+    expect(budgetStateWithDelivery({ ...presented, delivery: delivery("enviado", "Enviado · espera respuesta") })).toBe("Enviado · espera respuesta")
+    expect(budgetStateWithDelivery({ ...presented, delivery: delivery("no_llego", "No le llegó") })).toBe("No le llegó")
+    expect(budgetStateWithDelivery({ ...presented, delivery: delivery("entregado", "Entregado · espera respuesta") })).toBe("Entregado · espera respuesta")
+  })
+  it("lo que ya respondió dice su respuesta, no la entrega", () => {
+    expect(budgetStateWithDelivery({ status: "aceptado", stateText: "Aceptó todo", delivery: delivery("no_llego", "No le llegó") })).toBe("Aceptó todo")
+  })
+})
+
+describe("la línea de la entrega en la tarjeta del Plan", () => {
+  const failed = {
+    state: "no_llego" as const,
+    channel: "whatsapp" as const,
+    at: "2026-11-27T15:00:00.000Z",
+    text: "No llegó por WhatsApp · enviado el 27 nov",
+    problem: "Su número no tiene WhatsApp. Sugerencia: vuélvelo a enviar.",
+    reached: false,
+    label: "No le llegó",
+  }
+  it("mientras espera respuesta, el motivo y la sugerencia", () => {
+    expect(budgetDeliveryLine({ status: "presentado", delivery: failed })).toEqual({
+      text: "No llegó por WhatsApp · enviado el 27 nov. Su número no tiene WhatsApp. Sugerencia: vuélvelo a enviar.",
+      notReached: true,
+    })
+  })
+  it("ya respondido, solo el hecho: no pide reenviarlo", () => {
+    expect(budgetDeliveryLine({ status: "pospuesto", delivery: failed })).toEqual({ text: "No llegó por WhatsApp · enviado el 27 nov", notReached: false })
+    expect(budgetDeliveryLine({ status: "aceptado", delivery: failed })?.text).not.toContain("Sugerencia")
   })
 })

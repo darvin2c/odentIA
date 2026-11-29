@@ -1,0 +1,9 @@
+---
+// Qué es la oferta del botón de la portada, junto a él: con las mismas palabras que la portada
+// (`startNote`, las cifras del plan publicado). Sin plan publicado no dice nada.
+import { startNote } from "../../lib/offer"
+import GiftText from "../GiftText.astro"
+
+const note = startNote(Astro.locals.pricing)
+---
+{note ? <p class="cx-offer rise d3"><GiftText text={note} /></p> : null}

@@ -99,6 +99,440 @@
       "when": 1795650384597,
       "tag": "0013_la_mirada_de_soporte",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795749674819,
+      "tag": "0014_la_hora_de_la_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795749683887,
+      "tag": "0015_reglas_hora_de_la_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795749684858,
+      "tag": "0016_el_saldo_y_el_pago_en_partes",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795749685873,
+      "tag": "0017_reglas_saldo",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795755635689,
+      "tag": "0018_las_clientas",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795755660765,
+      "tag": "0019_reglas_clientas",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795781577601,
+      "tag": "0020_corregir_sin_anular",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795781578972,
+      "tag": "0021_reglas_corregir_sin_anular",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795786511015,
+      "tag": "0022_tu_marca_y_los_datos_de_la_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795786516332,
+      "tag": "0023_reglas_tu_marca",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795789239755,
+      "tag": "0024_los_primeros_pasos",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795789246658,
+      "tag": "0025_reglas_primeros_pasos",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795800840290,
+      "tag": "0026_despachos_y_caja",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795800852918,
+      "tag": "0027_reglas_despachos_y_caja",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795802158332,
+      "tag": "0028_avisos_al_celular",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795802171622,
+      "tag": "0029_reglas_avisos_al_celular",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795805389900,
+      "tag": "0030_cambios_y_devoluciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795805399283,
+      "tag": "0031_reglas_cambios_y_devoluciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795805408231,
+      "tag": "0032_el_dinero_devuelto",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795805419993,
+      "tag": "0033_reglas_dinero_devuelto",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795812740399,
+      "tag": "0050_el_perfil_de_la_clienta",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1795812754479,
+      "tag": "0051_reglas_perfil_de_la_clienta",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1795844732033,
+      "tag": "0052_el_link_libre",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795845272533,
+      "tag": "0053_los_cobros",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795845285532,
+      "tag": "0054_reglas_cobros",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795847291935,
+      "tag": "0055_entregas_por_distrito",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795847298948,
+      "tag": "0056_reglas_entregas",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795848512804,
+      "tag": "0057_lo_que_sabe",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795848520156,
+      "tag": "0058_reglas_lo_que_sabe",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795849083145,
+      "tag": "0059_equipo_y_repartidores",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795849090305,
+      "tag": "0060_reglas_equipo_y_repartidores",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795867224886,
+      "tag": "0061_pasarela_con_claves",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795867234127,
+      "tag": "0062_reglas_pasarela_con_claves",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795870826470,
+      "tag": "0063_los_grupos_de_clientas",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795870827847,
+      "tag": "0064_reglas_grupos_de_clientas",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1795870827848,
+      "tag": "0065_la_ficha_del_producto",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795870827849,
+      "tag": "0066_reglas_la_ficha_del_producto",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795870827850,
+      "tag": "0067_el_precio_de_la_ficha",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795870827851,
+      "tag": "0068_reglas_precio_de_la_ficha",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795875678185,
+      "tag": "0069_argos_hace_el_marketing",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1795875679288,
+      "tag": "0070_reglas_argos_hace_el_marketing",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795875680332,
+      "tag": "0071_las_campanas_de_argos",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795875680333,
+      "tag": "0072_las_fotos_y_videos_del_producto",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795875680334,
+      "tag": "0073_reglas_fotos_y_videos",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795875680335,
+      "tag": "0074_la_ia_de_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1795875680336,
+      "tag": "0075_reglas_ia_de_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1795875680337,
+      "tag": "0076_reglas_uso_ia_de_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1795875680338,
+      "tag": "0077_lo_que_sofi_no_supo_avisa",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1795875680339,
+      "tag": "0078_reglas_lo_que_sofi_no_supo",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1795875680340,
+      "tag": "0079_pedido_de_prueba_aparte",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1795875680341,
+      "tag": "0080_reglas_pedido_de_prueba",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1795882987897,
+      "tag": "0081_la_captura_el_whatsapp_y_las_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1795882989228,
+      "tag": "0082_reglas_la_captura_revisada",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1795882990484,
+      "tag": "0083_reglas_whatsapp_de_la_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1795882991788,
+      "tag": "0084_reglas_lo_que_se_vio_en_la_foto",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1795886869483,
+      "tag": "0085_la_carga_se_descarta_sola",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1795886873237,
+      "tag": "0086_reglas_carga_se_descarta_sola",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1795905821029,
+      "tag": "0087_los_archivos_en_dos_buckets",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1795905848459,
+      "tag": "0088_reglas_archivos_en_dos_buckets",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1795914559381,
+      "tag": "0089_datos_en_ingles",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795920395129,
+      "tag": "0090_store_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795920399726,
+      "tag": "0091_store_details_rules",
+      "breakpoints": true
     }
   ]
 }

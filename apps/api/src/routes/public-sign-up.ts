@@ -8,7 +8,7 @@ import { type Context, Hono } from "hono"
  * Lo que necesita la pantalla de crear cuenta del panel: el crédito y los
  * días de prueba del plan por defecto (`offer`, null sin plan) y la versión
  * vigente de los documentos que se aceptan (`legalVersion`). El alta es libre
- * (ADR 0221): ya no dice si abrir una clínica pide invitación.
+ * (ADR 0247): ya no dice si abrir una clínica pide invitación.
  * Pública y terminal: nunca sigue hacia `requireSession`.
  */
 export function createPublicSignUpRoute(deps: { ownerDb: Db; productOf?: (c: Context) => ClinicalProduct }) {

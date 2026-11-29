@@ -33,7 +33,7 @@ import { defaultPlanOf } from "./saas-plan-product.js"
 
 /**
  * Las solicitudes y la invitación del ARM, los planes especiales y los precios públicos.
- * El alta es libre (ADR 0221): cualquiera abre su clínica en la prueba del plan de lista.
+ * El alta es libre (ADR 0247): cualquiera abre su clínica en la prueba del plan de lista.
  * La invitación ya no hace falta para entrar: es como la administración le manda a un
  * cliente lo que negoció, que se aplica al abrir su clínica. El programa Fundadores
  * terminó; su plan sigue como un plan especial, oculto de la web.
@@ -845,7 +845,7 @@ export async function completeFounderInvitation(tx: Db, requestId: string, orgId
   const [plan] = await tx.select().from(saasPlan).where(eq(saasPlan.id, row.planId)).limit(1)
   if (!plan) throw notFound("Plan")
   // El disparador de la base dejó la suscripción con la prueba del plan por defecto; aquí toma la del
-  // plan invitado. Invitada sin propuesta y con el plan de lista, entra como cualquiera (ADR 0221):
+  // plan invitado. Invitada sin propuesta y con el plan de lista, entra como cualquiera (ADR 0247):
   // su prueba sin plan elegido, para que al terminarla elija su plan y no se le cobre sola la cuota.
   const product: ClinicalProduct = isClinicalProduct(plan.product) ? plan.product : "dental"
   if (plan.isDefault && !(await invitedProposalOf(tx, requestId))) await startSaasTrial(tx, orgId, { product }, now)
@@ -1226,7 +1226,7 @@ export interface PublicPlanPrices {
 export interface PublicPricing {
   /** El plan de lista (el por defecto), si se muestra en la web. */
   list: PublicPlanPrices | null
-  /** Solo para la web de antes durante el despliegue: siempre nulo y «abierta» (ADR 0221). */
+  /** Solo para la web de antes durante el despliegue: siempre nulo y «abierta» (ADR 0247). */
   founders?: null
   signupMode?: "abierta"
   /** Las condiciones comerciales que la web promete (ADR 0074): la web no las escribe a mano. */
@@ -1291,7 +1291,7 @@ export async function getPublicPricing(tx: Db, product: ClinicalProduct = "denta
     list: list ? publicPlan(list) : null,
     // Para la web de antes mientras se publica la nueva (la API y la web salen por separado): sin
     // `signupMode`, la de antes entendería «solo con invitación» y llevaría a un formulario que ya
-    // no existe. Se quitan en el cambio que borra la política de alta (ADR 0221).
+    // no existe. Se quitan en el cambio que borra la política de alta (ADR 0247).
     founders: null,
     signupMode: "abierta",
     terms: await publicSaasTerms(tx),
