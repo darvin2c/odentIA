@@ -3,11 +3,11 @@ import { RadioChips, useAppForm, useFormSurface } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CircleAlert, PencilLine } from "lucide-react"
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { z } from "zod"
 import { useDeliveryAction } from "../deliveries"
 import { MoneyInput } from "../fields"
-import { api } from "../lib/api"
+import { ApiError, api } from "../lib/api"
 import type { OrderDetail } from "../lib/orders"
 import { money, moneyInput, readMoney } from "../lib/store"
 import { ReceiptCheckNote, ReceiptImage } from "../parts"
@@ -230,6 +230,9 @@ function Confirm({
   // Lo que llegó por el link lo dice el link: se confirma o no coincide, sin «¿Cuánto llegó?».
   const byLink = payment.kind === "link"
   const action = useDeliveryAction(order.id)
+  // La captura ya se usó en otro pedido: el servidor lo dice y pide un segundo sí (`confirmRepeated`).
+  const [repeated, setRepeated] = useState<string | null>(null)
+  const askedAgain = useRef(false)
   const form = useAppForm({
     defaultValues: { received: moneyInput(payment.amountCents, cur), notify: true },
     validators: {
@@ -249,14 +252,25 @@ function Confirm({
     },
     onSubmit: async ({ value }) => {
       const received = readMoney(value.received, cur) ?? payment.amountCents
-      const saved = await action.mutateAsync({
-        path: `payments/${payment.id}/review`,
-        body: {
-          decision: "confirm",
-          ...(received < payment.amountCents ? { receivedCents: received } : {}),
-          notify: value.notify,
-        },
-      })
+      let saved: Awaited<ReturnType<typeof action.mutateAsync>>
+      try {
+        saved = await action.mutateAsync({
+          path: `payments/${payment.id}/review`,
+          body: {
+            decision: "confirm",
+            ...(received < payment.amountCents ? { receivedCents: received } : {}),
+            notify: value.notify,
+            ...(askedAgain.current ? { confirmRepeated: true } : {}),
+          },
+        })
+      } catch (error) {
+        if (error instanceof ApiError && error.code === "REPEATED_RECEIPT") {
+          askedAgain.current = true
+          setRepeated(error.message)
+          return
+        }
+        throw error
+      }
       // Lo que se dice al terminar sale de lo que guardó el servidor, no de la vista previa.
       const { balance, events } = saved.order
       const asked = events.some(
@@ -314,7 +328,8 @@ function Confirm({
       {...surface}
       title="Ver y confirmar el pago"
       description={`Pedido ${order.number} · ${order.customerName}`}
-      submitLabel={`Confirmar ${m(received)}`}
+      submitLabel={repeated ? "Sí llegó, confirmar de nuevo" : `Confirmar ${m(received)}`}
+      error={repeated ?? surface.error}
       secondaryAction={{ label: "No coincide", onClick: onMismatch }}
       focusTitle={focusTitle}
     >

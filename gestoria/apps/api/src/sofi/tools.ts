@@ -45,6 +45,7 @@ import { pointFromLink } from "../maps-link.js"
 import { sofiMediaIn } from "../media.js"
 import { fractionDigits, formatMoney as intlMoney } from "../money.js"
 import {
+  advanceWords,
   type OnDeliveryCheck,
   type OnDeliveryFacts,
   type OnDeliveryPolicy,
@@ -1637,14 +1638,15 @@ async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.pa
     }
     // Aparte del link del pedido, que se puede compartir: el suyo para ver esta conversación en la
     // web. Si no se puede emitir, el cobro sigue igual.
-    const personal = ctx.test || ctx.web
-      ? null
-      : await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, (tx) =>
-          personalChatUrlIn(tx, ctx.storeId, ctx.conversationId, order.id),
-        ).catch((error: unknown) => {
-          console.error("gestoria-api: enlace personal de Sofi", error)
-          return null
-        })
+    const personal =
+      ctx.test || ctx.web
+        ? null
+        : await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, (tx) =>
+            personalChatUrlIn(tx, ctx.storeId, ctx.conversationId, order.id),
+          ).catch((error: unknown) => {
+            console.error("gestoria-api: enlace personal de Sofi", error)
+            return null
+          })
     return {
       ok: true,
       order: order.code,
@@ -2212,11 +2214,7 @@ function doorRule(policy: OnDeliveryPolicy, accepts: boolean, money: (cents: num
   if (!accepts) return "no: en esa zona la tienda no cobra al recibir; paga antes"
   const rules = [
     policy.maxCents !== null ? `pedidos de hasta ${money(policy.maxCents)}` : null,
-    policy.advance === "shipping"
-      ? "adelantando el envío con su link"
-      : policy.advance === "half"
-        ? "adelantando la mitad con su link"
-        : null,
+    policy.advance === "none" ? null : `adelantando ${advanceWords(policy)} con su link`,
     policy.onlyReturning ? "solo si ya compró antes" : null,
   ].filter((r): r is string => r !== null)
   return rules.length ? `sí: ${rules.join(", ")} (cotizar lo dice con su pedido)` : "sí"

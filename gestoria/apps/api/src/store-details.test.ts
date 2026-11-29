@@ -218,6 +218,8 @@ describe("los impuestos", () => {
       taxId: null,
       legalName: null,
       fiscalAddress: null,
+      issuesInvoices: false,
+      invoiceBlock: "Para dar factura necesitas RUC.",
     })
   })
 
@@ -275,6 +277,8 @@ describe("lo que cada pedido guarda desde que nace", () => {
       taxId: "10456789124",
       legalName: null,
       fiscalAddress: null,
+      issuesInvoices: false,
+      invoiceBlock: expect.stringMatching(/^En Nuevo RUS no se emiten facturas/),
     })
     const list = await call("rosa", "GET", `/api/stores/${storeId}/orders`)
     expect(list.json.orders.map((o: Json) => o.number).sort()).toEqual([

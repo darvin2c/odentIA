@@ -309,7 +309,16 @@ export const HELP_SCREENS = {
     path: "/settings/brand",
     opens: "settings",
     purpose: "El logo, el color, la foto de portada y el nombre del link de la tienda.",
-    terms: ["marca", "logo", "color", "portada", "link de la tienda", "web de la tienda", "mi página", "gestoria24.com"],
+    terms: [
+      "marca",
+      "logo",
+      "color",
+      "portada",
+      "link de la tienda",
+      "web de la tienda",
+      "mi página",
+      "gestoria24.com",
+    ],
   },
   equipo: {
     label: "Equipo y repartidores",
@@ -678,6 +687,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "El día de la entrega, desde las 8 a. m., pasa a «Preparando» lo que sale ese día y, si va en tu reparto y no tiene repartidor, le pone al de siempre: el único que tienes o el que más llevó a esa zona. Si no encuentra a nadie, te lo deja en «Te toca».",
           "Si un pedido por pagar no se paga antes de que venza lo separado (24 horas, salvo que la tienda elija otras), libera lo separado y lo anula sola, con su motivo; no lo hace si espera que alguien confirme su captura. Sofi le recuerda el link a la clienta una vez, 3 horas antes de que venza.",
+          "Si una captura espera 30 minutos sin que nadie la revise, se lo recuerda a quien confirma pagos con un aviso al celular y «Te toca» la destaca. Nunca la confirma ni anula el pedido sola.",
           "Todo queda en «El seguimiento» de la página del pedido, con quién lo hizo: gestorIA, Sofi, la pasarela o la persona. Los avisos a la clienta quedan escritos ahí y todavía no se envían.",
         ],
         needs: "sales.handle",
@@ -688,7 +698,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿El producto queda separado mientras la clienta paga?",
         a: [
           "Sí: un pedido por pagar le separa lo que lleva las horas que eligió la tienda, 24 de entrada (o hasta que vence el precio acordado, si es antes). Mientras tanto no se le vende a otra clienta, ni desde Pedidos ni por Sofi, y el stock del Catálogo no cambia: baja recién al confirmar el pago.",
-          "Si vence sin pago, lo separado vuelve a venderse y el pedido se anula solo. Si su captura «No coincide», tiene al menos 24 horas más para mandar otra. Uno que se paga al recibir no separa: su stock baja al salir.",
+          "Si vence sin pago, lo separado vuelve a venderse y el pedido se anula solo. Si su captura «No coincide», tiene al menos 24 horas más para mandar otra. Uno que se paga al recibir separa lo suyo desde que se anota hasta que sale, y su stock baja al salir.",
+          "Cambiar el pedido no alarga lo separado: sigue la hora de cuando se anotó. Y si la talla o el color nuevo no está libre, no se cambia: el pedido sigue como estaba.",
         ],
         needs: "sales.handle",
         screen: "pedidos",
@@ -763,7 +774,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pago-en-la-puerta",
         q: "¿Cómo se cobra un pedido que paga al recibir?",
         a: [
-          "En el pedido, «En la puerta» dice lo que cobra quien lo lleva y, si la clienta dijo con cuánto paga en efectivo, el vuelto que lleva («Lleva vuelto de»). Si lo dice después, «Anotar con cuánto paga». Si tu regla pide adelantar el envío o la mitad, eso lo paga antes con su link y sale cuando entra.",
+          "En el pedido, «En la puerta» dice lo que cobra quien lo lleva y, si la clienta dijo con cuánto paga en efectivo, el vuelto que lleva («Lleva vuelto de»). Si lo dice después, «Anotar con cuánto paga». Si tu regla pide adelantar el envío, la mitad o un porcentaje, eso lo paga antes con su link o su captura y sale cuando entra. Por agencia no hay pago al recibir y no se marca «Enviado» sin el total pagado.",
           "El día de la entrega, desde las 8 a. m., Sofi le recuerda el monto y, si tu link está conectado, le ofrece pagar ya (sin enviar mientras WhatsApp no esté conectado: queda escrito en el pedido). Si paga antes, el pedido dice «Era al recibir y pagó antes con su link.» y ya no se cobra en la puerta.",
         ],
         needs: "sales.handle",
@@ -795,9 +806,39 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Al anotar una captura con su imagen, gestorIA la lee y te avisa si algo no cuadra con lo anotado: el monto, que vaya al titular de tu medio de pago, la fecha, o que no parezca un pago hecho. Si no se ve nada distinto, también lo dice.",
           "Es un aviso, no una confirmación: gestorIA no mira la cuenta de la tienda, y una captura se puede falsificar. El pago se confirma solo cuando está en la cuenta. Si se lee mal o no se puede leer, dice «No se pudo revisar la captura: mírala tú».",
-          "Si la misma imagen o el mismo número de operación ya se anotaron en otro pedido, también se avisa, con el número de ese pedido.",
+          "Si la misma imagen o el mismo número de operación ya se anotaron en otro pedido, también se avisa, con el número de ese pedido, y confirmarla pide un segundo sí: «Sí llegó, confirmar de nuevo», solo si el pago está en tu cuenta.",
+          "Una captura en PDF no se lee: dice «No se pudo revisar la captura: mírala tú».",
         ],
         needs: "payments.confirm",
+        screen: "pedidos",
+      },
+      {
+        id: "anular-pagado",
+        q: "Anulé un pedido que ya estaba pagado, ¿qué pasa con el dinero?",
+        a: [
+          "Al tocar «Anular el pedido», el cajón dice cuánto pagó y cuánto falta devolver. Si ya se lo devolviste, elige «Ya se lo devolví» y con qué (Yape, Plin, transferencia o la pasarela, desde su panel): queda anotado. Si no, «Se lo devuelvo después»: queda en «Te toca» con «Anotar la devolución» hasta que lo anotes. gestorIA no mueve el dinero: lo devuelves tú.",
+          "Si era al recibir con adelanto y no lo quiso o no pagó, tu regla del adelanto (Configuración, Cobros) dice cuánto te quedas; esta vez puedes «Devolverle todo esta vez». Con «Que Sofi le avise», a la clienta le queda el aviso con lo devuelto. Reportes resta lo devuelto de lo cobrado.",
+        ],
+        needs: "payments.confirm",
+        screen: "pedidos",
+      },
+      {
+        id: "pago-de-mas",
+        q: "La clienta pagó dos veces o de más, ¿qué hago?",
+        a: [
+          "El pago se confirma igual (el dinero llegó) y lo que sobra sale en «Te toca» con «Anotar la devolución». Devuélveselo desde tu app y anótalo ahí, con el medio. gestorIA nunca lo deja como saldo a favor de la clienta sin que tú lo decidas.",
+        ],
+        needs: "payments.confirm",
+        screen: "pedidos",
+      },
+      {
+        id: "factura-pedido",
+        q: "La clienta pide factura, ¿cómo se la doy?",
+        a: [
+          "Primero, en Configuración, en Datos de la tienda, en «Impuestos», enciende «Doy factura» (necesita tu RUC y un régimen que factura; en Nuevo RUS no se emiten facturas). Si no, todo es boleta y la clienta no llena nada.",
+          "En el pedido, en el menú ⋯, «Pide factura»: su RUC (se revisa al escribirlo), la razón social, la dirección fiscal y el correo. Si ya pidió factura antes en tu tienda, lo que dejes vacío se llena con eso. Pagado, el pedido sale en «Te toca» como «Falta facturar»: copia sus datos, factura en tu sistema y toca «Subir factura (PDF)», o «Ya facturé, sin PDF». Antes de facturar puedes «Corregir la factura» o «Volver a boleta».",
+        ],
+        needs: "sales.handle",
         screen: "pedidos",
       },
       {
@@ -814,7 +855,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "anotar-captura",
         q: "El cliente me mandó la captura, ¿dónde la anoto?",
         a: [
-          "En el pedido, en el menú ⋯, «Anotar una captura»: el monto que se ve, el número de operación y la imagen, si la tienes. Queda por confirmar hasta que alguien revise la cuenta de la tienda.",
+          "En el pedido, en el menú ⋯, «Anotar una captura»: el monto que se ve, el número de operación y la imagen o el PDF, si lo tienes. Queda por confirmar hasta que alguien revise la cuenta de la tienda.",
+          "La clienta también puede subirla en la página de su pedido: llega al mismo sitio, por confirmar. Un pago así solo lo confirma una persona.",
         ],
         needs: "sales.handle",
         screen: "pedidos",
@@ -1559,7 +1601,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pago-al-recibir",
         q: "¿Cómo decido dónde y hasta cuánto se paga al recibir?",
         a: [
-          "En Configuración, en Cobros, en «El pago al recibir»: si lo aceptas, el monto máximo de un pedido, si pides adelantar el envío o la mitad con su link y si es solo para clientas con compras anteriores. En «En qué zonas» marcas las zonas de Entregas donde se cobra al recibir (son las mismas: lo que marques se ve también allá); por agencia, nunca. Y quién paga el viaje si no lo recibe o no paga.",
+          "En Configuración, en Cobros, en «El pago al recibir»: si lo aceptas, el monto máximo de un pedido, si pides adelantar el envío, la mitad o «Un porcentaje» y si es solo para clientas con compras anteriores. Con adelanto, eliges qué pasa con él si no lo recibe o no paga: «Cubre el viaje y le devuelves el resto» (lo que viene), «Te lo quedas» o «Se lo devuelves todo». En «En qué zonas» marcas las zonas de Entregas donde se cobra al recibir (son las mismas: lo que marques se ve también allá); por agencia, nunca. Y quién paga el viaje si no lo recibe o no paga.",
           "A la derecha, «Así lo dice Sofi con esta política» muestra lo que les diría a cuatro clientas mientras cambias algo. Sofi lo ofrece o no según tu política y, si no se puede, dice tu regla y deja tu link o tu Yape. Tu equipo puede anotarlo igual, salvo por agencia: al anotarlo ve la regla y decide. Nada cambia hasta «Guardar la política».",
           "Si el viaje lo paga la clienta, cuando no lo recibe o no paga queda como un cargo en lo que debe ese pedido: se cobra si lo quiere otro día y, si se anula, no se cobra. No cuenta como venta en Reportes. Quien confirma pagos puede perdonarlo en el pedido, con su motivo.",
         ],

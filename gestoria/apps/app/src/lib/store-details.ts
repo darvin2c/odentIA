@@ -2,6 +2,7 @@ import {
   type AnyTaxRegime,
   cleanRuc,
   HOLD_HOURS_PROBLEM,
+  invoiceProblem,
   isRucRegime,
   ORDER_PREFIX_PATTERN,
   ORDER_PREFIX_PROBLEM,
@@ -32,6 +33,10 @@ export interface StoreProfile {
     taxId: string | null
     legalName: string | null
     fiscalAddress: string | null
+    /** «Doy factura»: la clienta ve «¿Necesitas factura?» al pagar. */
+    issuesInvoices: boolean
+    /** Por qué no se puede dar factura ahora (sin RUC o en Nuevo RUS); null si se puede. */
+    invoiceBlock: string | null
   }
   contact: {
     whatsapp: string | null
@@ -69,6 +74,7 @@ export interface DataValues {
   legalName: string
   fiscalAddress: string
   regime: RucRegime | null
+  issuesInvoices: boolean
   whatsapp: string | null
   email: string
   instagram: string
@@ -92,6 +98,7 @@ export function valuesOf(profile: StoreProfile): DataValues {
     legalName: tax.legalName ?? "",
     fiscalAddress: tax.fiscalAddress ?? "",
     regime: isRucRegime(tax.regime) ? tax.regime : null,
+    issuesInvoices: tax.issuesInvoices,
     whatsapp: contact.whatsapp,
     email: contact.email ?? "",
     instagram: at(contact.instagram),
@@ -103,6 +110,15 @@ export function valuesOf(profile: StoreProfile): DataValues {
 }
 
 /** Los impuestos tal como se guardarían. */
+/**
+ * Por qué no se puede encender «Doy factura» con lo que dice ahora el formulario (sin RUC, en Nuevo
+ * RUS): la misma regla del servidor. Undefined: se puede.
+ */
+export function invoiceBlockOf(values: DataValues): string | undefined {
+  const tax = taxOf(values)
+  return invoiceProblem(tax.taxRegime, tax.taxId)
+}
+
 function taxOf(values: DataValues) {
   const ruc = values.hasRuc === "yes"
   return {
@@ -137,11 +153,11 @@ function fieldsOf(values: DataValues) {
  * razón social y su dirección, aunque digan lo mismo que las de antes.
  */
 export function payloadOf(values: DataValues, saved: DataValues) {
-  const payload: Record<string, string | number | null> = {}
+  const payload: Record<string, string | number | boolean | null> = {}
   const now = fieldsOf(values)
   const before = fieldsOf(saved)
+  // `Object.is`: unas horas mal escritas (NaN) en los dos lados no son un cambio.
   for (const key of Object.keys(now) as (keyof typeof now)[])
-    // `Object.is`: unas horas mal escritas (NaN) en los dos lados no son un cambio.
     if (!Object.is(now[key], before[key])) payload[key] = now[key]
   if (values.country !== TAX_COUNTRY) return payload
   const tax = taxOf(values)
@@ -150,6 +166,9 @@ export function payloadOf(values: DataValues, saved: DataValues) {
     if (tax[key] !== old[key]) payload[key] = tax[key]
   if (payload.taxId)
     Object.assign(payload, { legalName: tax.legalName, fiscalAddress: tax.fiscalAddress })
+  // Sin poder dar factura no se manda encendido: el servidor la apaga en el mismo cambio.
+  const issues = values.issuesInvoices && !invoiceBlockOf(values)
+  if (issues !== saved.issuesInvoices) payload.issuesInvoices = issues
   return payload
 }
 

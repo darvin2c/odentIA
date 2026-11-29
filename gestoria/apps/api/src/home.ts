@@ -17,6 +17,7 @@ import { holidaysIn, openDayFrom } from "./courier-availability.js"
 import { slotLabel } from "./couriers.js"
 import { similarIn } from "./customers.js"
 import { dueOn } from "./dispatch.js"
+import { invoicesDueIn } from "./invoices.js"
 import { setupIn } from "./onboarding.js"
 import { backSql, missedSql, preparedKeySql, stepSql } from "./order-steps.js"
 import { paidWithoutStockIn, slotOf } from "./orders.js"
@@ -45,6 +46,12 @@ import { type TopicToDo, topicsToDoIn } from "./topics.js"
 
 export type ToDoWhen = "now" | "today" | "no_rush"
 
+/**
+ * Cuánto espera una captura antes de que gestorIA se la recuerde a quien confirma pagos (lienzo de
+ * pasarelas, tablero 15): 30 minutos. La línea de «Te toca» se destaca desde entonces.
+ */
+export const PROOF_WAIT_MS = 30 * 60_000
+
 export type ToDoItem =
   /** Un pago que espera a una persona: «Ver y confirmar» abre el pedido con su captura. */
   | {
@@ -68,6 +75,37 @@ export type ToDoItem =
        * para entregar. Null: la mandó la clienta o alguien de la tienda.
        */
       atDoor: string | null
+      /**
+       * Espera hace más de 30 minutos (lienzo de pasarelas, tablero 15): la línea se destaca y
+       * gestorIA se lo recordó a quien confirma pagos. Nunca se anula sola.
+       */
+      late: boolean
+    }
+  /**
+   * Lo pagado que falta devolver (lienzo de pasarelas, tablero 16; dinero): un pago doble o de más,
+   * o lo pagado de un pedido anulado que la tienda no se queda. «Anotar la devolución» abre el
+   * pedido; gestorIA nunca lo deja como saldo a favor sin que una persona lo decida.
+   */
+  /**
+   * «Falta facturar» (lienzo de pasarelas, tablero 14): pagado, pidió factura y nadie la emitió.
+   * «Facturar» abre el pedido con sus datos para copiar y subir el PDF.
+   */
+  | {
+      kind: "invoice"
+      when: "today"
+      orderId: string
+      number: string
+      customer: string
+      totalCents: number
+    }
+  | {
+      kind: "refund_due"
+      when: "today"
+      orderId: string
+      number: string
+      customer: string
+      cents: number
+      cancelled: boolean
     }
   /** Volvió sin entregar y todavía no sale otra vez: «Pasar a…». */
   | {
@@ -371,6 +409,7 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
       ),
     )
     .orderBy(asc(orderPayment.createdAt))
+  const late = Date.now() - PROOF_WAIT_MS
   return rows.map((p) => ({
     kind: "payment",
     when: "now",
@@ -385,6 +424,39 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
     totalCents: p.totalCents,
     confirmedCents: p.confirmedCents,
     atDoor: p.courier,
+    late: p.at.getTime() <= late,
+  }))
+}
+
+/**
+ * Lo pagado que falta devolver (dinero): lo que sobra en el saldo único y no se está devolviendo
+ * por la pasarela, sin lo de un cambio o una devolución abiertos (se devuelve en su caso). Lo de
+ * prueba no.
+ */
+export async function refundsDueIn(tx: Db, storeId: string, orderId?: string): Promise<ToDoItem[]> {
+  const rows = await tx.execute<{
+    id: string
+    code: string
+    customer_name: string
+    over_cents: number
+    state: string
+  }>(sql`
+    select o.id, o.code, o.customer_name, b.over_cents, o.state
+    from sale_order o join order_balance b on b.order_id = o.id
+    where o.store_id = ${storeId} and o.test = false and b.over_cents > 0
+      and b.refunding_cents = 0
+      ${orderId ? sql`and o.id = ${orderId}::uuid` : sql``}
+      and not exists (select 1 from return_case c where c.exchange_order_id = o.id
+        and c.state not in ('closed', 'rejected'))
+    order by o.number`)
+  return [...rows].map((o) => ({
+    kind: "refund_due",
+    when: "today",
+    orderId: o.id,
+    number: o.code,
+    customer: o.customer_name,
+    cents: Number(o.over_cents),
+    cancelled: o.state === "cancelled",
   }))
 }
 
@@ -504,6 +576,8 @@ export async function toDoIn(
       ...payments.filter((p) => !(p.kind === "payment" && p.atDoor)),
     )
   }
+  if (can(seat, "payments.confirm")) items.push(...(await refundsDueIn(tx, storeId)))
+  if (can(seat, "sales.handle")) items.push(...(await invoicesDueIn(tx, storeId)))
   if (can(seat, "deliveries")) {
     // Lo que quedó en un feriado se pasa a otro día: es su única línea (no se empaca ese día).
     const holidays = await onHolidays(tx, storeId, today)
@@ -568,6 +642,8 @@ export async function orderToDoIn(
   if (can(role, "payments.confirm")) {
     const [pay] = await paymentsToConfirm(tx, storeId, orderId)
     if (pay) return pay
+    const [refund] = await refundsDueIn(tx, storeId, orderId)
+    if (refund) return refund
   }
   if (can(role, "deliveries")) {
     const [holiday] = await onHolidays(tx, storeId, today, orderId)
@@ -576,6 +652,10 @@ export async function orderToDoIn(
     if (prepare) return prepare
     const [missed] = await missedOrders(tx, storeId, orderId)
     if (missed) return missed
+  }
+  if (can(role, "sales.handle")) {
+    const [invoice] = await invoicesDueIn(tx, storeId, orderId)
+    if (invoice) return invoice
   }
   if (stockShort && can(role, "sales.handle")) {
     const short = (await paidWithoutStockIn(tx, storeId)).find((o) => o.orderId === orderId)

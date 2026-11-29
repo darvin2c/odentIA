@@ -327,6 +327,10 @@ export interface OrderEvent {
     | "payment_reminder"
     | "charge_waived"
     | "payment_corrected"
+    /** La captura esperó 30 minutos sin que nadie la confirme: se recordó a quien confirma pagos. */
+    | "proof_waiting"
+    /** La factura de la clienta (`detail.step`: requested, changed, dropped, issued). */
+    | "invoice"
   detail: Record<string, unknown>
   createdAt: string
   actorName: string | null
@@ -451,10 +455,28 @@ export interface OrderDetail {
   returnable: { variantId: string; quantity: number }[]
   /** El dinero que la tienda devolvió de lo que sobra. */
   refunds: OrderRefund[]
+  /** Lo que la tienda se quedó de lo pagado al anular, por su regla del adelanto (dinero). */
+  keptCents: number
+  /** La factura que pidió la clienta, entera para copiarla; null: boleta. */
+  invoice: OrderInvoice | null
+  /** La tienda da factura («Doy factura» en Datos de la tienda › Impuestos). */
+  issuesInvoices: boolean
   /** Sus cambios y devoluciones con la política (o el caso del que salió este pedido). */
   cases: { id: string; kind: CaseKind; state: CaseState; stage: string }[]
   /** El viaje de un cambio o una devolución: por recoger o ya recogido. */
   returnStage: "to_pick_up" | "picked_up" | null
+}
+
+/** La factura de un pedido: sus datos para copiar y, si ya se emitió, quién y cuándo. */
+export interface OrderInvoice {
+  status: "pending" | "issued"
+  taxId: string
+  legalName: string
+  taxAddress: string
+  email: string
+  hasPdf: boolean
+  issuedAt: string | null
+  issuedByName: string | null
 }
 
 export interface OrderReturn {

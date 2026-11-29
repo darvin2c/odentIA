@@ -16,6 +16,7 @@ import { type ReactNode, useEffect, useId, useMemo, useState } from "react"
 import { ToggleField } from "./fields"
 import { api } from "./lib/api"
 import {
+  ADVANCE_ON_FAILURE_OPTIONS,
   ADVANCE_OPTIONS,
   MAX_AMOUNTS,
   type OnDeliveryBody,
@@ -79,6 +80,9 @@ interface Values {
   enabled: boolean
   maxCents: string
   advance: OnDeliveryBody["advance"]
+  /** El porcentaje como texto («20»); vacío si no se escribió. */
+  advancePercent: string
+  advanceOnFailure: OnDeliveryBody["advanceOnFailure"]
   onlyReturning: boolean
   failedTrip: FailedTrip
   places: Record<string, boolean>
@@ -89,6 +93,8 @@ function valuesOf(screen: OnDeliveryScreen): Values {
     enabled: screen.policy.enabled,
     maxCents: String(screen.policy.maxCents ?? 0),
     advance: screen.policy.advance,
+    advancePercent: screen.policy.advancePercent ? String(screen.policy.advancePercent) : "",
+    advanceOnFailure: screen.policy.advanceOnFailure,
     onlyReturning: screen.policy.onlyReturning,
     failedTrip: screen.failedTrip,
     places: Object.fromEntries(screen.places.map((p) => [placeKey(p), p.accepts])),
@@ -100,6 +106,11 @@ function bodyOf(values: Values, places: OnDeliveryPlace[] = []): OnDeliveryBody 
     enabled: values.enabled,
     maxCents: Number(values.maxCents) > 0 ? Number(values.maxCents) : null,
     advance: values.advance,
+    advancePercent:
+      values.advance === "percent" && Number(values.advancePercent) > 0
+        ? Number(values.advancePercent)
+        : null,
+    advanceOnFailure: values.advanceOnFailure,
     onlyReturning: values.onlyReturning,
     failedTrip: values.failedTrip,
     places: places.map((p) => ({
@@ -196,6 +207,20 @@ function OnDeliveryForm({ screen }: { screen: OnDeliveryScreen }) {
                 </FormFieldGroup>
               )}
             </form.AppField>
+            {values.advance === "percent" ? (
+              <form.AppField name="advancePercent">
+                {(field) => (
+                  <field.TextField
+                    label="Porcentaje"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={2}
+                    className="max-w-32"
+                    description="De 1 a 99. «Así lo dice Sofi» te cuenta cómo queda."
+                  />
+                )}
+              </form.AppField>
+            ) : null}
             <form.AppField name="onlyReturning">
               {() => (
                 <ToggleField
@@ -251,6 +276,24 @@ function OnDeliveryForm({ screen }: { screen: OnDeliveryScreen }) {
                         label: FAILED_TRIP_TEXT[value],
                       }))}
                       onChange={(next) => field.handleChange(next as FailedTrip)}
+                    />
+                  )}
+                </FormFieldGroup>
+              )}
+            </form.AppField>
+            <form.AppField name="advanceOnFailure">
+              {(field) => (
+                <FormFieldGroup
+                  legend="Si no lo recibe o no paga, ¿qué pasa con el adelanto?"
+                  description="Solo cuando el pedido pidió adelanto y vuelve a la tienda."
+                >
+                  {(control) => (
+                    <RadioChips
+                      aria-label="Si no lo recibe o no paga, ¿qué pasa con el adelanto?"
+                      aria-describedby={control.describedBy}
+                      value={field.state.value}
+                      options={[...ADVANCE_ON_FAILURE_OPTIONS]}
+                      onChange={(next) => field.handleChange(next as Values["advanceOnFailure"])}
                     />
                   )}
                 </FormFieldGroup>

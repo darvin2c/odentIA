@@ -4,6 +4,7 @@ import { GESTORIA_ACTOR, SOFI_ACTOR } from "./agent.js"
 import { balanceIn } from "./balance.js"
 import { holidaysIn, placesIn } from "./courier-availability.js"
 import { slotWords } from "./delivery.js"
+import { PROOF_WAIT_MS } from "./home.js"
 import { formatMoney } from "./money.js"
 import { changeOf } from "./on-delivery.js"
 import {
@@ -272,6 +273,43 @@ export async function cancelExpiredIn(ownerDb: Db, storeId: string, now: Date): 
       return true
     },
   )
+}
+
+/* ------------------------------------------------- la captura que nadie revisó */
+
+/**
+ * La captura que espera hace 30 minutos (lienzo de pasarelas, tablero 15): gestorIA lo anota una vez
+ * por pago en la historia (`proof_waiting`, con su clave) y el aviso al celular se lo recuerda a
+ * quien confirma pagos (Dueño, Administrador o Ventas). Nunca se anula ni se confirma sola: confirmar
+ * es de una persona. Lo de prueba no.
+ */
+export async function remindProofsIn(ownerDb: Db, storeId: string, now: Date): Promise<number> {
+  const since = new Date(now.getTime() - PROOF_WAIT_MS)
+  const due = (await ownerDb.execute<{ order_id: string; id: string }>(sql`
+    select p.order_id, p.id from order_payment p join sale_order o on o.id = p.order_id
+    where p.store_id = ${storeId} and o.test = false and p.status = 'to_confirm'
+      and p.created_at <= ${since.toISOString()}::timestamptz
+      -- Solo lo de hoy y de un pedido que sigue abierto: lo viejo no se recuerda de golpe.
+      and p.created_at > ${new Date(now.getTime() - 86_400_000).toISOString()}::timestamptz
+      and o.state not in ('cancelled', 'delivered')
+      and not exists (select 1 from order_event e where e.order_id = p.order_id
+        and e.auto_key = 'proof_waiting:' || p.id::text)
+    order by p.created_at`)) as { order_id: string; id: string }[]
+  let done = 0
+  for (const row of due)
+    done += await eachOrder(ownerDb, "recordar la captura", [row.order_id], async (tx, id) => {
+      const [payment] = await tx
+        .select()
+        .from(orderPayment)
+        .where(and(eq(orderPayment.id, row.id), eq(orderPayment.orderId, id)))
+      if (!payment || payment.status !== "to_confirm") return false
+      return logOnce(tx, storeId, id, GESTORIA_ACTOR, "proof_waiting", `proof_waiting:${row.id}`, {
+        paymentId: row.id,
+        amountCents: payment.amountCents,
+        methodName: payment.methodName,
+      })
+    })
+  return done
 }
 
 /* ------------------------------------------------------- el recordatorio del link */
@@ -841,6 +879,8 @@ export interface OrderRound {
   exchanges: number
   /** Los recordatorios del día a quien paga al recibir (pagar antes). */
   payBefore: number
+  /** Las capturas que esperan 30 minutos, recordadas a quien confirma pagos. */
+  proofs: number
 }
 
 /**
@@ -860,11 +900,12 @@ export async function runOrderRound(
     collected: 0,
     exchanges: 0,
     payBefore: 0,
+    proofs: 0,
   }
   const stores = (await ownerDb.execute<{ id: string; time_zone: string | null }>(sql`
     select s.id, s.time_zone from store s
     where exists (select 1 from sale_order o where o.store_id = s.id and o.test = false
-      and o.state in ('to_pay', 'to_confirm', 'to_ship'))`)) as {
+      and o.state in ('to_pay', 'to_confirm', 'to_ship', 'on_the_way'))`)) as {
     id: string
     time_zone: string | null
   }[]
@@ -877,6 +918,7 @@ export async function runOrderRound(
       run.cancelled += await cancelExpiredIn(ownerDb, store.id, now)
       run.reminded += await remindLinksIn(ownerDb, store.id, timeZone, now)
       run.payBefore += await remindPayBeforeIn(ownerDb, link, store.id, timeZone, now)
+      run.proofs += await remindProofsIn(ownerDb, store.id, now)
     } catch (error) {
       console.error(`gestoria-api: la vuelta de pedidos falló en la tienda ${store.id}`, error)
     }

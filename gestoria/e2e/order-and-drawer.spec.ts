@@ -115,7 +115,7 @@ test.beforeAll(async () => {
   const receipt = async (id: string, cents: number) => {
     const form = new FormData()
     form.set("amountCents", String(cents))
-    form.set("captura", new File([PNG], "captura.png", { type: "image/png" }))
+    form.set("captura", new File([PNG, crypto.randomUUID()], "captura.png", { type: "image/png" }))
     return (await call("POST", `/orders/${id}/receipt`, undefined, form)).order as Json
   }
   // Carla mandó la captura de su Yape: espera a una persona (S/ 89 + S/ 12 = S/ 101).

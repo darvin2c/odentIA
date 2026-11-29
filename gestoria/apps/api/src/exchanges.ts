@@ -27,7 +27,6 @@ import {
   type OrderRow,
   orderDetailIn,
   returnableIn,
-  stateError,
   storeRow,
   todayIn,
   trySale,
@@ -609,6 +608,8 @@ export const refundInput = z.object({
     .union([z.uuid("Elige con qué lo devolviste"), z.literal("")])
     .nullish()
     .transform((value) => value || null),
+  /** «Que Sofi le avise» lo que se le devolvió (solo en «Anotar la devolución» del pedido). */
+  notify: z.boolean().optional(),
 })
 
 /**
@@ -637,10 +638,21 @@ export async function recordRefund(
         "CASE_REFUND",
         "Esto se devuelve en su cambio o devolución: ábrelo y toca «Ya lo devolví».",
       )
-    await recordRefundIn(tx, storeId, person.userId, orderId, input)
+    const done = await recordRefundIn(tx, storeId, person.userId, orderId, input)
+    if (input.notify) {
+      const order = await lockOrder(tx, storeId, orderId)
+      const { currency } = await storeRow(tx, storeId)
+      await notifyCustomer(tx, order, person.userId, currency, "refunded", {
+        text: refundedText(order.code, done.amountCents, done.methodName, currency),
+      })
+    }
     return orderDetailIn(tx, storeId, orderId)
   })
 }
+
+/** Lo que le dice a la clienta el aviso de lo que se le devolvió. */
+export const refundedText = (code: string, cents: number, methodName: string, currency: string) =>
+  `Te devolvimos ${formatMoney(cents, currency)} de tu pedido ${code} por ${methodName}.`
 
 /**
  * Anota lo devuelto en la transacción de la tienda (dinero): lo que la persona devolvió desde su app
@@ -662,8 +674,9 @@ export async function recordRefundIn(
   /** `inProgress`: lo que se le pide a la pasarela, «en curso» hasta que responda (`settleRefundIn`). */
   options: { inProgress?: boolean } = {},
 ) {
+  // También en un anulado (lienzo de pasarelas, tablero 16): lo pagado que no se quedó la tienda
+  // falta devolverlo, y se anota igual.
   const order = await lockOrder(tx, storeId, orderId)
-  if (order.state === "cancelled") throw stateError(order)
   const { currency } = await storeRow(tx, storeId)
   const money = (cents: number) => formatMoney(cents, currency)
   // Lo que la pasarela está devolviendo (o no se sabe si devolvió) no se devuelve también a mano.

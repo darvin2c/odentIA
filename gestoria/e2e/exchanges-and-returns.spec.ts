@@ -166,7 +166,7 @@ async function delivered(customerName: string, customerPhone: string): Promise<J
   ).order as Json
   const form = new FormData()
   form.set("amountCents", String(order.totalCents))
-  form.set("captura", new File([PNG], "captura.png", { type: "image/png" }))
+  form.set("captura", new File([PNG, crypto.randomUUID()], "captura.png", { type: "image/png" }))
   const sent = (await call("POST", `/orders/${order.id}/receipt`, undefined, form)).order as Json
   const payment = (sent.payments as Json[]).find((p) => p.status === "to_confirm")
   await call("POST", `/orders/${order.id}/payments/${payment?.id}/review`, {

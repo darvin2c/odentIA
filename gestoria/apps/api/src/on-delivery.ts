@@ -1,4 +1,6 @@
 import {
+  ADVANCE_ON_FAILURE,
+  type AdvanceOnFailure,
   customer,
   type Db,
   type DeliveryType,
@@ -44,8 +46,15 @@ export interface OnDeliveryPolicy {
   enabled: boolean
   /** El monto máximo de un pedido al recibir; null: sin tope. */
   maxCents: number | null
-  /** Lo que pide adelantar con el link antes de que salga: nada, el envío o la mitad. */
+  /** Lo que pide adelantar antes de que salga: nada, el envío, la mitad o un porcentaje. */
   advance: OnDeliveryAdvance
+  /** El porcentaje del total que adelanta (1 a 99), solo con `advance` «percent». */
+  advancePercent: number | null
+  /**
+   * Qué pasa con el adelanto si no lo recibe o no paga en la puerta y se anula: cubrir el viaje y
+   * devolver el resto (por defecto), quedárselo o devolverlo todo (`keptOnCancelOf`).
+   */
+  advanceOnFailure: AdvanceOnFailure
   /** Solo para clientas con compras anteriores. */
   onlyReturning: boolean
 }
@@ -55,6 +64,8 @@ export const DEFAULT_ON_DELIVERY: OnDeliveryPolicy = {
   enabled: true,
   maxCents: null,
   advance: "none",
+  advancePercent: null,
+  advanceOnFailure: "cover_trip",
   onlyReturning: false,
 }
 
@@ -73,6 +84,8 @@ export async function onDeliveryPolicyIn(
       enabled: row.enabled,
       maxCents: row.maxCents,
       advance: row.advance,
+      advancePercent: row.advancePercent,
+      advanceOnFailure: row.advanceOnFailure,
       onlyReturning: row.onlyReturning,
     },
     saved: true,
@@ -114,20 +127,62 @@ export function onDeliveryBlocks(
   return byAgent || check.code === "agencia"
 }
 
-/** Lo que pide adelantar: el envío, o la mitad redondeada hacia arriba a la unidad de la moneda. */
+/**
+ * Lo que pide adelantar: el envío, o la mitad o su porcentaje del total, redondeados hacia arriba a
+ * la unidad de la moneda (20 % de S/ 189 es S/ 38). Nunca más que el total.
+ */
 export function advanceOf(
   advance: OnDeliveryAdvance,
   facts: Pick<OnDeliveryFacts, "totalCents" | "deliveryCents">,
   currency: string,
+  percent: number | null = null,
 ): number {
   const unit = 10 ** fractionDigits(currency)
+  const share = (part: number) => Math.ceil((facts.totalCents * part) / 100 / unit) * unit
   const cents =
     advance === "shipping"
       ? facts.deliveryCents
       : advance === "half"
-        ? Math.ceil(facts.totalCents / 2 / unit) * unit
-        : 0
+        ? share(50)
+        : advance === "percent" && percent
+          ? share(percent)
+          : 0
   return Math.max(0, Math.min(cents, facts.totalCents))
+}
+
+/** Cómo se dice lo que adelanta: «el envío», «la mitad», «el 20 %». */
+export function advanceWords(policy: Pick<OnDeliveryPolicy, "advance" | "advancePercent">) {
+  return policy.advance === "shipping"
+    ? "el envío"
+    : policy.advance === "half"
+      ? "la mitad"
+      : `el ${policy.advancePercent ?? 0} %`
+}
+
+/**
+ * Lo que la tienda se queda al anular un pedido (dinero; lienzo de pasarelas, tablero 16): solo el
+ * adelanto de un pedido al recibir que volvió porque no lo quiso o no pagó, según su regla. Cubrir el
+ * viaje es quedarse lo que vale el cargo del viaje que dejó «No se entregó» (sin los perdonados), sin
+ * pasar de lo pagado; si la regla de la tienda dice que el viaje lo pone ella, no hay cargo y se
+ * devuelve todo. Lo demás de lo pagado falta devolverlo. Con «Devolverle todo» se devuelve todo.
+ */
+export function keptOnCancelOf(args: {
+  rule: AdvanceOnFailure
+  /** Si vuelve porque no lo quiso o no pagó, con un adelanto que la clienta pagó. */
+  failed: boolean
+  /** Lo pagado que queda: lo confirmado menos lo devuelto y lo que está en curso. */
+  paidCents: number
+  /** El adelanto que pedía la regla al anotarlo. */
+  advanceCents: number
+  /** Los cargos del viaje que no se perdonaron. */
+  tripCents: number
+  refundAll?: boolean
+}): number {
+  if (!args.failed || args.refundAll || args.advanceCents <= 0 || args.paidCents <= 0) return 0
+  const advance = Math.min(args.advanceCents, args.paidCents)
+  if (args.rule === "keep") return advance
+  if (args.rule === "cover_trip") return Math.min(advance, args.tripCents)
+  return 0
 }
 
 /**
@@ -164,13 +219,13 @@ export function checkOnDelivery(
     }
   if (policy.onlyReturning && facts.purchases === 0)
     return { ok: false, code: "compras", rule: "Al recibir, solo para clientas que ya compraron." }
-  const advanceCents = advanceOf(policy.advance, facts, currency)
+  const advanceCents = advanceOf(policy.advance, facts, currency, policy.advancePercent)
   return {
     ok: true,
     advanceCents,
     rule:
       advanceCents > 0
-        ? `Al recibir, adelantando ${policy.advance === "shipping" ? "el envío" : "la mitad"} con el link.`
+        ? `Al recibir, adelantando ${advanceWords(policy)} con el link.`
         : "Al recibir, todo en la puerta.",
   }
 }
@@ -501,6 +556,15 @@ export const onDeliveryInput = z.object({
   enabled: z.boolean(),
   maxCents: z.number().int().min(1, "Elige un monto").max(100_000_000).nullable(),
   advance: z.enum(ON_DELIVERY_ADVANCES),
+  /** Con «Un porcentaje»: de 1 a 99. */
+  advancePercent: z
+    .number()
+    .int()
+    .min(1, "De 1 a 99 %")
+    .max(99, "De 1 a 99 %")
+    .nullable()
+    .default(null),
+  advanceOnFailure: z.enum(ADVANCE_ON_FAILURE).default("cover_trip"),
   onlyReturning: z.boolean(),
   failedTrip: z.enum(FAILED_TRIPS),
   /** El pago al recibir de cada zona de Entregas (o de cada forma sin zonas), como se vio. */
@@ -508,12 +572,20 @@ export const onDeliveryInput = z.object({
 })
 export type OnDeliveryInput = z.infer<typeof onDeliveryInput>
 
-const policyOf = (input: OnDeliveryInput): OnDeliveryPolicy => ({
-  enabled: input.enabled,
-  maxCents: input.maxCents,
-  advance: input.advance,
-  onlyReturning: input.onlyReturning,
-})
+const policyOf = (input: OnDeliveryInput): OnDeliveryPolicy => {
+  if (input.advance === "percent" && input.advancePercent === null)
+    throw new StoreError(400, "VALIDATION_ERROR", "Escribe el porcentaje que adelanta", {
+      advancePercent: "Escribe el porcentaje que adelanta",
+    })
+  return {
+    enabled: input.enabled,
+    maxCents: input.maxCents,
+    advance: input.advance,
+    advancePercent: input.advance === "percent" ? input.advancePercent : null,
+    advanceOnFailure: input.advanceOnFailure,
+    onlyReturning: input.onlyReturning,
+  }
+}
 
 /** Lo que muestra la pantalla: la política, las zonas con su marca, quién paga el viaje y Sofi. */
 async function screenOf(

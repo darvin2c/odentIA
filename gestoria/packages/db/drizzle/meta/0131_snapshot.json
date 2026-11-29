@@ -1,5 +1,5 @@
 {
-  "id": "02a6d341-395f-4805-8276-1df284de95f3",
+  "id": "9a11c255-ebea-424f-aeb3-b3d10ddd6302",
   "prevId": "59d21280-b0c7-4a4f-a0d4-7ebe209bd5af",
   "version": "7",
   "dialect": "postgresql",
@@ -5675,7 +5675,191 @@
       "checkConstraints": {
         "order_event_action_check": {
           "name": "order_event_action_check",
-          "value": "action IN ('created','link','proof','payment_confirmed','payment_mismatch','payment_link','shipped','delivered','cancelled','notice','changed','not_delivered','rescheduled','payment_undone','courier','shipping','exchange','money_refunded','preparing','packed','packing_undone','balance_request','return_case','pays_with','back_at_store','payment_reminder','charge_waived','payment_corrected')"
+          "value": "action IN ('created','link','proof','payment_confirmed','payment_mismatch','payment_link','shipped','delivered','cancelled','notice','changed','not_delivered','rescheduled','payment_undone','courier','shipping','exchange','money_refunded','preparing','packed','packing_undone','balance_request','return_case','pays_with','back_at_store','payment_reminder','charge_waived','payment_corrected','proof_waiting','invoice')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.order_invoice": {
+      "name": "order_invoice",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_id": {
+          "name": "tax_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "legal_name": {
+          "name": "legal_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tax_address": {
+          "name": "tax_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "pdf_key": {
+          "name": "pdf_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issued_by": {
+          "name": "issued_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "order_invoice_customer_idx": {
+          "name": "order_invoice_customer_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "order_invoice_pending_idx": {
+          "name": "order_invoice_pending_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "status = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "order_invoice_order_fkey": {
+          "name": "order_invoice_order_fkey",
+          "tableFrom": "order_invoice",
+          "tableTo": "sale_order",
+          "columnsFrom": [
+            "store_id",
+            "order_id"
+          ],
+          "columnsTo": [
+            "store_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "order_invoice_customer_fkey": {
+          "name": "order_invoice_customer_fkey",
+          "tableFrom": "order_invoice",
+          "tableTo": "customer",
+          "columnsFrom": [
+            "store_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "store_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "order_invoice_data_check": {
+          "name": "order_invoice_data_check",
+          "value": "\"order_invoice\".\"tax_id\" ~ '^(10|15|17|20)[0-9]{9}$' and char_length(btrim(\"order_invoice\".\"legal_name\")) between 1 and 160 and char_length(btrim(\"order_invoice\".\"tax_address\")) between 1 and 250 and char_length(\"order_invoice\".\"email\") <= 254 and \"order_invoice\".\"email\" ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'"
+        },
+        "order_invoice_status_check": {
+          "name": "order_invoice_status_check",
+          "value": "status IN ('pending','issued') and (\"order_invoice\".\"status\" = 'issued') = (\"order_invoice\".\"issued_at\" is not null) and (\"order_invoice\".\"issued_at\" is null) = (\"order_invoice\".\"issued_by\" is null) and (\"order_invoice\".\"pdf_key\" is null or (\"order_invoice\".\"status\" = 'issued' and \"order_invoice\".\"pdf_key\" ~ '^[a-z0-9/-]{1,200}$'))"
         }
       },
       "isRLSEnabled": false
@@ -5985,7 +6169,7 @@
         },
         "order_payment_photo_check": {
           "name": "order_payment_photo_check",
-          "value": "(\"order_payment\".\"photo\" is null and \"order_payment\".\"photo_key\" is null) = (\"order_payment\".\"photo_type\" is null) and not (\"order_payment\".\"photo\" is not null and \"order_payment\".\"photo_key\" is not null) and (\"order_payment\".\"photo_sha256\" is null) = (\"order_payment\".\"photo_type\" is null) and (\"order_payment\".\"photo_sha256\" is null or octet_length(\"order_payment\".\"photo_sha256\") = 32) and (\"order_payment\".\"photo_type\" is null or photo_type IN ('image/jpeg','image/png','image/webp')) and (\"order_payment\".\"photo\" is null or octet_length(\"order_payment\".\"photo\") between 1 and 1500000) and (\"order_payment\".\"photo_key\" is null or \"order_payment\".\"photo_key\" ~ '^[a-z0-9/-]{1,200}$')"
+          "value": "(\"order_payment\".\"photo\" is null and \"order_payment\".\"photo_key\" is null) = (\"order_payment\".\"photo_type\" is null) and not (\"order_payment\".\"photo\" is not null and \"order_payment\".\"photo_key\" is not null) and (\"order_payment\".\"photo_sha256\" is null) = (\"order_payment\".\"photo_type\" is null) and (\"order_payment\".\"photo_sha256\" is null or octet_length(\"order_payment\".\"photo_sha256\") = 32) and (\"order_payment\".\"photo_type\" is null or photo_type IN ('image/jpeg','image/png','image/webp','application/pdf')) and (\"order_payment\".\"photo\" is null or octet_length(\"order_payment\".\"photo\") between 1 and 1500000) and (\"order_payment\".\"photo_key\" is null or \"order_payment\".\"photo_key\" ~ '^[a-z0-9/-]{1,200}$')"
         },
         "order_payment_reviewed_check": {
           "name": "order_payment_reviewed_check",
@@ -9686,6 +9870,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "kept_cents": {
+          "name": "kept_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "test": {
           "name": "test",
           "type": "boolean",
@@ -10022,6 +10213,10 @@
         "sale_order_cancel_check": {
           "name": "sale_order_cancel_check",
           "value": "(\"sale_order\".\"state\" = 'cancelled') = (\"sale_order\".\"cancel_reason\" is not null) and (\"sale_order\".\"cancel_reason\" is null or char_length(btrim(\"sale_order\".\"cancel_reason\")) between 3 and 300)"
+        },
+        "sale_order_kept_check": {
+          "name": "sale_order_kept_check",
+          "value": "\"sale_order\".\"kept_cents\" >= 0 and (\"sale_order\".\"kept_cents\" = 0 or \"sale_order\".\"state\" = 'cancelled')"
         },
         "sale_order_tracking_check": {
           "name": "sale_order_tracking_check",
@@ -10924,6 +11119,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "issues_invoices": {
+          "name": "issues_invoices",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "contact_whatsapp": {
           "name": "contact_whatsapp",
           "type": "text",
@@ -10976,12 +11178,6 @@
         "ship_from_lng": {
           "name": "ship_from_lng",
           "type": "numeric(9, 6)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payment_provider": {
-          "name": "payment_provider",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -11051,10 +11247,6 @@
           "name": "store_failed_trip_check",
           "value": "failed_trip IN ('first_store','customer','store')"
         },
-        "store_payment_provider_check": {
-          "name": "store_payment_provider_check",
-          "value": "payment_provider IN ('mercadopago','culqi')"
-        },
         "store_tax_regime_check": {
           "name": "store_tax_regime_check",
           "value": "tax_regime IN ('no_ruc','rus','rer','rmt','general')"
@@ -11070,6 +11262,10 @@
         "store_tax_rus_check": {
           "name": "store_tax_rus_check",
           "value": "\"store\".\"tax_regime\" is distinct from 'rus' or \"store\".\"tax_id\" like '10%'"
+        },
+        "store_issues_invoices_check": {
+          "name": "store_issues_invoices_check",
+          "value": "not \"store\".\"issues_invoices\" or (\"store\".\"tax_id\" is not null and \"store\".\"tax_regime\" in ('rer', 'rmt', 'general'))"
         },
         "store_legal_check": {
           "name": "store_legal_check",
@@ -12532,6 +12728,19 @@
           "notNull": true,
           "default": "'none'"
         },
+        "advance_percent": {
+          "name": "advance_percent",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "advance_on_failure": {
+          "name": "advance_on_failure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'cover_trip'"
+        },
         "only_returning": {
           "name": "only_returning",
           "type": "boolean",
@@ -12575,7 +12784,7 @@
       "checkConstraints": {
         "store_on_delivery_policy_check": {
           "name": "store_on_delivery_policy_check",
-          "value": "(\"store_on_delivery_policy\".\"max_cents\" is null or \"store_on_delivery_policy\".\"max_cents\" > 0) and advance IN ('none','shipping','half')"
+          "value": "(\"store_on_delivery_policy\".\"max_cents\" is null or \"store_on_delivery_policy\".\"max_cents\" > 0) and advance IN ('none','shipping','half','percent') and (\"store_on_delivery_policy\".\"advance\" = 'percent') = (\"store_on_delivery_policy\".\"advance_percent\" is not null) and (\"store_on_delivery_policy\".\"advance_percent\" is null or \"store_on_delivery_policy\".\"advance_percent\" between 1 and 99) and advance_on_failure IN ('cover_trip','keep','refund_all')"
         }
       },
       "isRLSEnabled": false
@@ -12587,7 +12796,7 @@
         "store_id": {
           "name": "store_id",
           "type": "uuid",
-          "primaryKey": false,
+          "primaryKey": true,
           "notNull": true
         },
         "provider": {
@@ -12601,12 +12810,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "public_key_enc": {
-          "name": "public_key_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "webhook_secret_enc": {
           "name": "webhook_secret_enc",
@@ -12722,25 +12925,13 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "store_payment_link_pkey": {
-          "name": "store_payment_link_pkey",
-          "columns": [
-            "store_id",
-            "provider"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "store_payment_link_provider_check": {
           "name": "store_payment_link_provider_check",
-          "value": "provider IN ('mercadopago','culqi')"
-        },
-        "store_payment_link_public_key_check": {
-          "name": "store_payment_link_public_key_check",
-          "value": "(\"store_payment_link\".\"provider\" = 'culqi') = (\"store_payment_link\".\"public_key_enc\" is not null)"
+          "value": "provider IN ('mercadopago')"
         },
         "store_payment_link_mode_check": {
           "name": "store_payment_link_mode_check",
@@ -12865,7 +13056,7 @@
       "checkConstraints": {
         "store_payment_link_attempt_provider_check": {
           "name": "store_payment_link_attempt_provider_check",
-          "value": "provider IN ('mercadopago','culqi')"
+          "value": "provider IN ('mercadopago')"
         },
         "store_payment_link_attempt_mode_check": {
           "name": "store_payment_link_attempt_mode_check",
@@ -12911,13 +13102,13 @@
           "name": "url",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "ref": {
           "name": "ref",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "created_by": {
           "name": "created_by",
@@ -12995,7 +13186,7 @@
       "checkConstraints": {
         "store_payment_link_trial_provider_check": {
           "name": "store_payment_link_trial_provider_check",
-          "value": "provider IN ('mercadopago','culqi')"
+          "value": "provider IN ('mercadopago')"
         },
         "store_payment_link_trial_amount_check": {
           "name": "store_payment_link_trial_amount_check",
@@ -13003,7 +13194,7 @@
         },
         "store_payment_link_trial_url_check": {
           "name": "store_payment_link_trial_url_check",
-          "value": "(\"store_payment_link_trial\".\"provider\" = 'culqi' and \"store_payment_link_trial\".\"url\" is null and \"store_payment_link_trial\".\"ref\" is null) or (\"store_payment_link_trial\".\"provider\" <> 'culqi' and \"store_payment_link_trial\".\"url\" ~ '^https://' and \"store_payment_link_trial\".\"ref\" is not null)"
+          "value": "\"store_payment_link_trial\".\"url\" ~ '^https://'"
         }
       },
       "isRLSEnabled": false

@@ -205,6 +205,7 @@ import {
   saveTemplate,
   storeTemplates,
 } from "./industries.js"
+import { invoiceInput, invoicePdf, issueInvoice, saveInvoice } from "./invoices.js"
 import {
   addPhoto,
   addVideo,
@@ -242,6 +243,8 @@ import {
   assignCourier,
   cancelInput,
   cancelOrder,
+  cancelPreview,
+  cancelPreviewInput,
   changeInput,
   changeOrder,
   correctInput,
@@ -286,6 +289,7 @@ import {
   waiveCharge,
   waiveInput,
 } from "./orders.js"
+import { addPageProof, pageProofsIn } from "./page-payments.js"
 import {
   connectInput,
   connectWithKeys,
@@ -435,6 +439,7 @@ import {
   chargePublicCulqi,
   culqiPayInput,
   publicOrder,
+  publicOrderRef,
   settleCulqiAttempt,
   settleInput,
   startPublicPayment,
@@ -534,6 +539,14 @@ export interface AppDeps {
   /** Los topes de la vitrina pública por minuto (por IP y por tienda); las pruebas los bajan. */
   showcaseLimits?: { perIp: number; perStore: number }
   /**
+   * De qué tienda y pedido es el enlace de la página del pedido (null si no existe). Sin él, el de
+   * la vitrina (`publicOrderRef`); las pruebas ponen el suyo.
+   */
+  publicOrders?: (
+    link: string,
+    token: string,
+  ) => Promise<{ storeId: string; orderId: string } | null>
+  /**
    * La clave que comparte con la web de las tiendas (`GESTORIA_STOREFRONT_KEY`): con ella, el tope
    * por IP es el de la clienta y no el de Cloudflare. Vacía: cuenta la IP que llega.
    */
@@ -569,6 +582,10 @@ const CASE_PHOTO_UPLOAD = /^\/api\/stores\/[^/]+\/returns\/[^/]+\/photos$/
 const MAX_LINK_NOTICES = 120
 const LINK_NOTICE_WINDOW_MS = 60_000
 const RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/orders\/[^/]+\/(receipt|delivered)$/
+/** El PDF de la factura que sube la tienda: hasta 2 MB. */
+const INVOICE_UPLOAD = /^\/api\/stores\/[^/]+\/orders\/[^/]+\/invoice\/issue$/
+/** La captura que sube la clienta en la página de su pedido: el tope de una captura. */
+const PAGE_PROOF_UPLOAD = /^\/public\/stores\/[^/]+\/orders\/[^/]+\/proofs$/
 /** El comprobante del plan (una foto o un PDF) va a la administración: su propio tope. */
 const PLAN_RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/plan\/receipt$/
 /** gestorIA Reparto: el voucher del POS y la captura del Yape van con el pago (su tope). */
@@ -826,6 +843,7 @@ export function createApp(deps: AppDeps) {
     MAX_PHOTO_BYTES + 16 * 1024,
     "La captura pesa demasiado. Prueba con otra más chica.",
   )
+  const invoiceUpload = limit(2 * 1024 * 1024 + 16 * 1024, "El PDF pesa demasiado: hasta 2 MB.")
   const planReceipt = limit(
     CONTRACT_MAX_RECEIPT_BYTES + 16 * 1024,
     "El archivo pesa demasiado: hasta 1,5 MB.",
@@ -843,6 +861,8 @@ export function createApp(deps: AppDeps) {
     if (c.req.method === "POST" && QR_UPLOAD.test(c.req.path)) return photo(c, next)
     if (c.req.method === "POST" && CASE_PHOTO_UPLOAD.test(c.req.path)) return photo(c, next)
     if (c.req.method === "POST" && RECEIPT_UPLOAD.test(c.req.path)) return receipt(c, next)
+    if (c.req.method === "POST" && PAGE_PROOF_UPLOAD.test(c.req.path)) return receipt(c, next)
+    if (c.req.method === "POST" && INVOICE_UPLOAD.test(c.req.path)) return invoiceUpload(c, next)
     if (c.req.method === "POST" && PLAN_RECEIPT_UPLOAD.test(c.req.path)) return planReceipt(c, next)
     if (c.req.method === "POST" && COURIER_PAYMENT_UPLOAD.test(c.req.path)) return receipt(c, next)
     if (c.req.method === "POST" && COURIER_MEDIA_UPLOAD.test(c.req.path)) return mediaPhoto(c, next)
@@ -902,6 +922,8 @@ export function createApp(deps: AppDeps) {
   // que se ve en la web, con enlaces que vencen en una hora. Sin cuenta: es lo público de la tienda.
   // Cualquiera la llama y cada pedido firma enlaces: un tope por quien pide y otro por tienda,
   // holgados para una clienta que mira el catálogo.
+  /** Las capturas que se suben desde la página del pedido, por IP y por minuto. */
+  const pageProofsByIp = createRateLimit({ max: 10, windowMs: 60_000 })
   const showcaseByIp = createRateLimit({ max: deps.showcaseLimits?.perIp ?? 60, windowMs: 60_000 })
   const showcaseByStore = createRateLimit({
     max: deps.showcaseLimits?.perStore ?? 1_200,
@@ -1004,6 +1026,48 @@ export function createApp(deps: AppDeps) {
     // Menos que lo que valen los enlaces: lo guardado nunca trae uno vencido.
     c.header("cache-control", "public, max-age=300")
     return c.json(media)
+  })
+
+  // La captura que sube la clienta en la página de su pedido (lienzo de pasarelas, decisión 29): una
+  // foto o el PDF del banco, al mismo sitio que la que manda por WhatsApp. Sin cuenta: el enlace del
+  // pedido es la llave, y uno que no existe da 404 sin decir más. Con su tope por IP.
+  app.post("/public/stores/:link/orders/:token/proofs", async (c) => {
+    if (!pageProofsByIp.hit(clientIp(c.req.raw.headers))) {
+      c.header("retry-after", "60")
+      return c.json(
+        errorBody(c, "TOO_MANY", "Demasiados intentos seguidos. Prueba en un minuto."),
+        429,
+      )
+    }
+    const { link: storeLink, token } = c.req.param()
+    const found = deps.publicOrders
+      ? await deps.publicOrders(storeLink, token)
+      : await publicOrderRef(deps.ownerDb, storeLink, token)
+    if (!found) return c.json(errorBody(c, "NOT_FOUND", "Ese pedido no está"), 404)
+    let form: FormData
+    try {
+      form = await c.req.formData()
+    } catch {
+      throw new StoreError(400, "VALIDATION_ERROR", "La captura no se pudo leer")
+    }
+    const file = form.get("proof") ?? form.get("captura")
+    const methodId = String(form.get("methodId") ?? "")
+    const bytes =
+      file instanceof File && file.size > 0
+        ? new Uint8Array(await file.arrayBuffer())
+        : new Uint8Array()
+    const saved = await addPageProof(
+      deps.ownerDb,
+      deps.attachments,
+      found.storeId,
+      found.orderId,
+      { methodId: zod.uuid().safeParse(methodId).success ? methodId : null },
+      bytes,
+    )
+    const proofs = await deps.ownerDb.transaction((raw) =>
+      pageProofsIn(raw as unknown as Db, found.storeId, found.orderId),
+    )
+    return c.json({ amountCents: saved.amountCents, proofs })
   })
 
   // La página pública de un producto (`<tienda>.gestoria24.com/<producto>`): solo lo vendible de un
@@ -2077,7 +2141,8 @@ export function createApp(deps: AppDeps) {
     } catch {
       throw new StoreError(400, "VALIDATION_ERROR", "El comprobante no se pudo leer")
     }
-    const file = form.get("captura")
+    // La pantalla la manda como «proof»; «captura» es el nombre de antes.
+    const file = form.get("proof") ?? form.get("captura")
     const input = receiptInput.parse({
       amountCents: Number(form.get("amountCents")),
       operation: String(form.get("operation") ?? ""),
@@ -2387,6 +2452,57 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, sentByYouInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await noteSentByYou(deps.appDb, c.get("person"), id, orderId, input) })
+  })
+  // La factura de la clienta (lienzo de pasarelas, tablero 14): anotarla o volver a boleta, emitirla
+  // (con su PDF o sin él) y ver el PDF. Quien atiende el pedido.
+  app.put("/api/stores/:id/orders/:orderId/invoice", async (c) => {
+    const input = await bodyOf(c, invoiceInput)
+    const { id, orderId } = c.req.param()
+    return c.json({ order: await saveInvoice(deps.appDb, c.get("person"), id, orderId, input) })
+  })
+  app.delete("/api/stores/:id/orders/:orderId/invoice", async (c) => {
+    const { id, orderId } = c.req.param()
+    return c.json({ order: await saveInvoice(deps.appDb, c.get("person"), id, orderId, null) })
+  })
+  app.post("/api/stores/:id/orders/:orderId/invoice/issue", async (c) => {
+    const { id, orderId } = c.req.param()
+    let form: FormData
+    try {
+      form = await c.req.formData()
+    } catch {
+      throw new StoreError(400, "VALIDATION_ERROR", "La factura no se pudo leer")
+    }
+    const file = form.get("pdf")
+    const pdf =
+      file instanceof File && file.size > 0 ? new Uint8Array(await file.arrayBuffer()) : null
+    const notify = String(form.get("notify") ?? "true") !== "false"
+    const order = await issueInvoice(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      orderId,
+      pdf,
+      { notify },
+    )
+    return c.json({ order })
+  })
+  app.get("/api/stores/:id/orders/:orderId/invoice/pdf", async (c) => {
+    const { id, orderId } = c.req.param()
+    const bytes = await invoicePdf(deps.appDb, deps.attachments, c.get("person"), id, orderId)
+    return c.body(new Uint8Array(bytes), 200, {
+      "content-type": "application/pdf",
+      "content-disposition": "inline",
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, max-age=3600",
+    })
+  })
+
+  // «Anular» con lo pagado: lo que se queda la tienda, lo que se devuelve y el aviso, sin guardar.
+  app.post("/api/stores/:id/orders/:orderId/cancel/preview", async (c) => {
+    const input = await bodyOf(c, cancelPreviewInput)
+    const { id, orderId } = c.req.param()
+    return c.json(await cancelPreview(deps.appDb, c.get("person"), id, orderId, input))
   })
   app.post("/api/stores/:id/orders/:orderId/cancel", async (c) => {
     const input = await bodyOf(c, cancelInput)

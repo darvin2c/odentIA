@@ -305,7 +305,10 @@ export async function showcaseIn(
       variants: shown,
       answers: answers.map((a) => ({ question: a.question, answer: a.answer! })),
       facts: template
-        .map((field) => ({ label: field.label, value: valueText(field, row.industryData[field.key]) }))
+        .map((field) => ({
+          label: field.label,
+          value: valueText(field, row.industryData[field.key]),
+        }))
         .filter((f): f is { label: string; value: string } => !!f.value && f.value !== "No aplica")
         .slice(0, 6),
       combina: await Promise.all(
@@ -500,8 +503,7 @@ async function catalogIn(
           )
           return { value, hex: look?.hex ?? null, hex2: look?.hex2 ?? null }
         }),
-        sizes:
-          sizeIndex < 0 ? [] : row.options[sizeIndex]!.values.filter((s) => withSize.has(s)),
+        sizes: sizeIndex < 0 ? [] : row.options[sizeIndex]!.values.filter((s) => withSize.has(s)),
         photo: photo
           ? { thumbnail: await sign("thumbnail"), storefront: await sign("storefront") }
           : null,

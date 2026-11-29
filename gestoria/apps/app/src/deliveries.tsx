@@ -143,12 +143,16 @@ export function usePaymentMethodsFor(
   // El del pedido, por su id; uno de antes, sin id, por su nombre.
   const isOwn = (m: PaymentMethod) =>
     own.paymentMethodId ? m.id === own.paymentMethodId : m.name === own.paymentName
-  const usable = payments.filter((m) =>
-    use === "refund"
-      ? m.isActive && m.collection !== "link"
-      : m.collection === use && (m.isActive || isOwn(m)),
-  )
-  const mine = usable.find(isOwn)
+  // Para devolver vale también la pasarela (se devuelve en su panel y aquí se anota), al final: lo
+  // que se propone es Yape, Plin o la transferencia, como en el servidor (`refundMethodIn`).
+  const usable = payments
+    .filter((m) =>
+      use === "refund" ? m.isActive : m.collection === use && (m.isActive || isOwn(m)),
+    )
+    .sort((a, b) =>
+      use === "refund" ? Number(a.collection === "link") - Number(b.collection === "link") : 0,
+    )
+  const mine = usable.find((m) => isOwn(m) && !(use === "refund" && m.collection === "link"))
   const methods = mine ? [mine, ...usable.filter((m) => m !== mine)] : usable
   return { methods, proposed: methods[0], isPending }
 }
@@ -532,6 +536,7 @@ function ShipDialog({
   onClose: () => void
   later?: boolean
 }) {
+  const { store } = useStoreContext()
   const parcel = target.deliveryType === "ParcelService"
   const known = target.agency && AGENCIES.includes(target.agency as (typeof AGENCIES)[number])
   const action = useDeliveryAction(target.id, onClose)
@@ -569,9 +574,14 @@ function ShipDialog({
       key === "agency" && form.state.values.agency === NEW ? "otherAgency" : undefined,
   })
   const otherAgency = useStore(form.store, (s) => s.values.agency) === NEW
+  // Por agencia no se envía sin el total pagado (el servidor también lo rechaza: `NOT_PAID`).
+  const unpaid = parcel && !later && !target.balance.paid
+  const missing =
+    target.balance.dueCents > 0 ? target.balance.dueCents : target.balance.pendingCents
   return (
     <ActionForm
       {...surface}
+      submitDisabled={unpaid}
       title={later ? `Envío por agencia · ${target.number}` : `El pedido ${target.number} salió`}
       description={
         later
@@ -583,6 +593,12 @@ function ShipDialog({
       submitLabel={later ? "Guardar" : "Salió"}
     >
       <FieldGroup className="gap-3">
+        {unpaid ? (
+          <p role="status" className="rounded-lg bg-warning-soft px-3 py-2 text-sm">
+            Por agencia no se envía sin el total pagado.
+            {missing > 0 ? <b className="ml-1">Falta {money(missing, store.currency)}.</b> : null}
+          </p>
+        ) : null}
         {parcel ? (
           <>
             <form.AppField name="agency">

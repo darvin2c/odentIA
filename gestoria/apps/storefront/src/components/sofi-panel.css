@@ -232,9 +232,6 @@ html.sofi-open {
   overflow: hidden;
 }
 @media (min-width: 1024px) {
-  html.sofi-open {
-    overflow: auto;
-  }
   .vv.sf-sofi {
     left: auto;
     width: 384px;
@@ -252,9 +249,11 @@ html.sofi-open {
     flex-wrap: wrap;
     overflow: visible;
   }
-  /* La tienda se corre: nada queda debajo del panel. */
+  /* La tienda se corre y se desplaza en su espacio: nada queda debajo del panel ni dos barras. */
   html.sofi-open body {
-    padding-right: 384px;
+    height: 100dvh;
+    overflow-y: auto;
+    margin-right: 384px;
   }
   html.sofi-open .sf-sofi-head {
     display: none;

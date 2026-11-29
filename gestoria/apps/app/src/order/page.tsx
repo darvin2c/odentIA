@@ -21,6 +21,7 @@ import { ordersListSearch } from "../orders"
 import { StepBadge } from "../parts"
 import { useStoreContext } from "../stores"
 import { correctionsOf, useOrder, useOrderDrawer } from "./drawer"
+import { InvoiceBlock } from "./invoice"
 import {
   Balance,
   Cart,
@@ -30,6 +31,7 @@ import {
   Links,
   Origin,
   Steps,
+  showBalance,
   stamp,
   TestOrderBody,
 } from "./parts"
@@ -117,7 +119,7 @@ function OrderView({ order }: { order: OrderDetail }) {
     <>
       <CaseBlocks order={order} />
       <Cart order={order} />
-      {order.state !== "cancelled" ? (
+      {showBalance(order) ? (
         <Balance
           order={order}
           onUndo={(payment) => drawer.open(order.id, "undo", { payment })}
@@ -125,6 +127,7 @@ function OrderView({ order }: { order: OrderDetail }) {
           onRefund={() => drawer.open(order.id, "money_refund")}
         />
       ) : null}
+      <InvoiceBlock order={order} onIssue={() => drawer.open(order.id, "invoice")} />
       <Delivery order={order} />
     </>
   )
