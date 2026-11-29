@@ -128,8 +128,10 @@ test("Rosa pone su punto, confirma las zonas que propone gestorIA y las ajusta",
   await rules.getByLabel("Desde una compra de").fill("150")
   await expect(rules.getByRole("region", { name: "Así lo dirá Sofi" })).toContainText("gratis")
   await shot(page, "entregas-reglas-escritorio")
-  await rules.getByRole("button", { name: "Guardar reglas" }).click()
-  await expect(rules).toHaveCount(0)
+  // El cajón y la tarjeta se llaman «Reglas»: el cajón se reconoce por su botón de guardar.
+  const saveRules = page.getByRole("button", { name: "Guardar reglas" })
+  await saveRules.click()
+  await expect(saveRules).toHaveCount(0)
   await expect(page.getByRole("region", { name: "Reglas" })).toContainText("Desde S/ 150 de compra")
 
   // «Probar una dirección»: unas coordenadas en Miraflores, y corregir el distrito.
@@ -154,7 +156,7 @@ test("Rosa pone su punto, confirma las zonas que propone gestorIA y las ajusta",
     .getByRole("button", { name: /Cambiar\s+Reglas/ })
     .first()
     .click()
-  await expect(surface(page, "Reglas")).toBeVisible()
+  await expect(saveRules).toBeVisible()
   await page.keyboard.press("Escape")
 
   await noSideScroll(page)
