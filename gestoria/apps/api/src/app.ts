@@ -291,6 +291,14 @@ import type { JevClient } from "./sofi/jev.js"
 import { attend, inbox, inboxAction } from "./inbox.js"
 import { pilotFor, pilotInput, preparePilot } from "./pilot-meta.js"
 import {
+  afterSocial,
+  connectSocial,
+  receiveSocial,
+  socialChannel,
+  socialInput,
+  socialStatus,
+} from "./social-channels.js"
+import {
   addAnswer,
   answerGap,
   answerInput,
@@ -801,6 +809,14 @@ export function createApp(deps: AppDeps) {
     c.req.raw.headers.forEach((value, name) => {
       headers[name] = value
     })
+    const social = await receiveSocial(deps.ownerDb, connection, rawBody, headers)
+    if (!social.verified) return c.body(null, 401)
+    if (social.pending.length) {
+      const work = afterSocial(deps.ownerDb, connection, sofi, social.pending).catch(() =>
+        console.error("gestoria-api: no se pudo atender el chat de Meta"),
+      )
+      whatsapp.track?.(work)
+    }
     const { status, pending } = await receiveWhatsApp(deps.ownerDb, connection, {
       headers,
       rawBody,
@@ -1735,6 +1751,24 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/whatsapp", async (c) =>
     c.json(await whatsappStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
   )
+  app.get("/api/stores/:id/social-channels", async (c) =>
+    c.json(await socialStatus(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.post("/api/stores/:id/social-channels/:channel", async (c) => {
+    const channel = socialChannel.safeParse(c.req.param("channel"))
+    if (!channel.success) return c.body(null, 404)
+    return c.json(
+      await connectSocial(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        channel.data,
+        await bodyOf(c, socialInput),
+        whatsapp,
+      ),
+    )
+  })
   app.post("/api/stores/:id/meta-app", async (c) => {
     const input = await bodyOf(c, pilotInput)
     c.header("Cache-Control", "no-store")
@@ -1822,6 +1856,7 @@ export function createApp(deps: AppDeps) {
         id,
         conversationId,
         deps.storage,
+        c.req.query("history") === "linked",
       ),
     })
   })

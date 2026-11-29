@@ -33,6 +33,7 @@ import type { Storage } from "./files.js"
 import { whatsappPhotoUrl } from "./media.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { pilotFor } from "./pilot-meta.js"
+import { recordBusinessReply } from "./conversation-history.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
 
@@ -557,15 +558,28 @@ export async function receiveWhatsApp(
     }
     for (const message of delivery.messages) {
       // Lo que escribió el equipo desde el celular o lo que llega con el historial no es de la clienta.
-      if (message.fromBusinessApp || message.history) continue
+      if (message.history) continue
       const content = textOf(message.content)
       if (!content) continue
       const conversationId = await conversationFor(
         ownerDb,
         storeId,
+        "whatsapp",
+        delivery.phoneNumberId,
         message.externalThreadId,
         message.senderDisplayName,
       )
+      if (message.fromBusinessApp) {
+        await recordBusinessReply(
+          ownerDb,
+          storeId,
+          conversationId,
+          message.externalMessageId,
+          content.text,
+          "whatsapp",
+        )
+        continue
+      }
       const [saved] = await ownerDb
         .insert(conversationMessage)
         .values({
@@ -643,9 +657,11 @@ export async function receiveWhatsApp(
 }
 
 /** La conversación de esa persona en la tienda: la misma cada vez que escribe. */
-async function conversationFor(
+export async function conversationFor(
   ownerDb: Db,
   storeId: string,
+  channel: "whatsapp" | "instagram" | "messenger",
+  accountId: string,
   thread: string,
   name: string | undefined,
 ): Promise<string> {
@@ -656,7 +672,8 @@ async function conversationFor(
       .where(
         and(
           eq(conversation.storeId, storeId),
-          eq(conversation.channel, "whatsapp"),
+          eq(conversation.channel, channel),
+          eq(conversation.channelAccountId, accountId),
           eq(conversation.externalThreadId, thread),
         ),
       )
@@ -669,10 +686,11 @@ async function conversationFor(
     .insert(conversation)
     .values({
       storeId,
-      channel: "whatsapp",
+      channel,
+      channelAccountId: accountId,
       externalThreadId: thread.slice(0, 200),
       customerName,
-      createdBy: WHATSAPP_ACTOR,
+      createdBy: `channel:${channel}`,
     })
     // Dos avisos de la misma persona a la vez: uno la abre y el otro la encuentra.
     .onConflictDoNothing()
@@ -766,6 +784,8 @@ async function unsentIn(ownerDb: Db, only: { storeId: string; conversationId: st
       text: conversationMessage.text,
       detail: conversationMessage.detail,
       thread: conversation.externalThreadId,
+      accountId: conversation.channelAccountId,
+      connectedAt: storeWhatsapp.connectedAt,
       lastCustomerAt: conversation.lastCustomerAt,
     })
     .from(conversationMessage)
@@ -781,6 +801,7 @@ async function unsentIn(ownerDb: Db, only: { storeId: string; conversationId: st
     .where(
       and(
         eq(conversation.channel, "whatsapp"),
+        eq(conversation.channelAccountId, storeWhatsapp.phoneNumberId),
         sql`${conversation.externalThreadId} is not null`,
         inArray(conversationMessage.author, ["sofi", "person"]),
         eq(conversationMessage.delivery, "unsent"),
@@ -814,7 +835,6 @@ export async function sendWhatsApp(
 ): Promise<{ sent: number; late: number; failed: number; unsure: number }> {
   const run = { sent: 0, late: 0, failed: 0, unsure: 0 }
   if (!deps.secretsKey) return run
-  const lines = new Map<string, Awaited<ReturnType<typeof lineOf>>>()
   for (const message of await unsentIn(ownerDb, only)) {
     const [claimed] = await ownerDb
       .insert(whatsappSend)
@@ -842,10 +862,13 @@ export async function sendWhatsApp(
       run.late++
       continue
     }
-    if (!lines.has(message.storeId))
-      lines.set(message.storeId, await lineOf(ownerDb, deps, message.storeId))
-    const line = lines.get(message.storeId)
-    if (!line || !message.thread) {
+    const line = await lineOf(ownerDb, deps, message.storeId)
+    if (
+      !line ||
+      !message.thread ||
+      message.accountId !== line.config.phoneNumberId ||
+      message.connectedAt.getTime() !== line.connectedAt.getTime()
+    ) {
       // Se desconectó entre la lectura y el envío: no salió.
       await finish("rejected", { error: "El WhatsApp de la tienda se desconectó" })
       run.failed++

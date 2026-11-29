@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto"
-import { type Db, storeMetaApp, storeWhatsapp } from "@gestoria/db"
+import { type Db, socialConnection, storeMetaApp, storeWhatsapp } from "@gestoria/db"
 import { and, eq } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
@@ -29,7 +29,12 @@ export async function preparePilot(
       .select({ id: storeWhatsapp.storeId })
       .from(storeWhatsapp)
       .where(eq(storeWhatsapp.storeId, storeId))
-    if (line)
+    const [social] = await tx
+      .select({ channel: socialConnection.channel })
+      .from(socialConnection)
+      .where(eq(socialConnection.storeId, storeId))
+      .limit(1)
+    if (line || social)
       throw new StoreError(409, "CONNECTED", "Desconecta el número antes de cambiar su aplicación")
     const token = randomBytes(32).toString("base64url")
     const row = {

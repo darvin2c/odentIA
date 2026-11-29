@@ -20,6 +20,7 @@ import { runArgos } from "./sofi/argos.js"
 import { jevFromEnv } from "./sofi/jev.js"
 import { modelFromEnv } from "./sofi/model.js"
 import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
+import { sendSocial } from "./social-channels.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
@@ -297,12 +298,13 @@ setInterval(() => void receipts(), 30_000).unref()
 // WhatsApp (B2): cada 30 segundos, en un solo servidor a la vez, sale lo que quedó por enviar
 // (lo de después de un aviso sale enseguida; esto recoge lo que quedó, como lo que escribió una
 // persona). Lo que no se sabe si salió nunca se vuelve a enviar.
-if (metaApp && whatsapp.secretsKey) {
+if (whatsapp.secretsKey) {
   const whatsappRound = async () => {
     try {
-      const run = await withSessionLock(ownerDb, "gestoria_whatsapp", () =>
-        sendWhatsApp(ownerDb, whatsapp),
-      )
+      const run = await withSessionLock(ownerDb, "gestoria_whatsapp", async () => {
+        await sendSocial(ownerDb, whatsapp)
+        return sendWhatsApp(ownerDb, whatsapp)
+      })
       if (run?.unsure)
         console.warn(`gestoria-api: ${run.unsure} mensaje(s) de WhatsApp quedaron en duda`)
     } catch (error) {
