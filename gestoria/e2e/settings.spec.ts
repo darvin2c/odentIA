@@ -59,7 +59,7 @@ test("Sofi y Argos están en Tus agentes; la dirección vieja abre Sofi y la mar
     "aria-current",
     "page",
   )
-  await expect(nav.getByRole("link", { name: "Configuración", exact: true })).not.toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Configuración", exact: true })).not.toHaveAttribute(
     "aria-current",
     "page",
   )
