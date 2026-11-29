@@ -72,7 +72,7 @@ export function ExchangeLinks({ order }: { order: OrderDetail }) {
             <span key={e.id}>
               {i > 0 ? (i === order.exchanges.length - 1 ? " y " : ", ") : ""}
               {go(e.id, e.number)}
-              {e.state === "anulado" ? " (anulado)" : ""}
+              {e.state === "cancelled" ? " (anulado)" : ""}
             </span>
           ))}
           . Su total y su pago no cambian.
@@ -112,7 +112,7 @@ interface ExchangeValues {
   /** Uno de `RETURN_REASONS`, «otro» (y entonces `other`) o nada todavía. */
   reason: string
   other: string
-  kind: "cambio" | "devolucion"
+  kind: "cambio" | "return"
   takes: { key: number; variantId: string; quantity: string }[]
   deliveryMethodId: string
   zone: string
@@ -127,7 +127,7 @@ interface ExchangeValues {
 
 const KIND_OPTIONS = [
   { value: "cambio", label: "Otra talla u otro producto" },
-  { value: "devolucion", label: "Nada: es una devolución" },
+  { value: "return", label: "Nada: es una devolución" },
 ] as const
 
 const REASON_OPTIONS = [
@@ -153,9 +153,9 @@ function bodyOf(v: ExchangeValues, deliveries: DeliveryMethod[], currency: strin
             .map((t) => ({ variantId: t.variantId, quantity: Number(t.quantity) || 0 }))
         : [],
     deliveryMethodId: v.deliveryMethodId,
-    zone: delivery?.cost === "por_zona" ? v.zone || null : null,
+    zone: delivery?.cost === "by_zone" ? v.zone || null : null,
     deliveryListCents:
-      delivery?.cost === "se_acuerda" && v.deliveryCost.trim()
+      delivery?.cost === "negotiated" && v.deliveryCost.trim()
         ? readMoney(v.deliveryCost, currency)
         : null,
     storePaysDelivery: v.storePays,
@@ -335,7 +335,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
   const ready =
     body.returns.length > 0 &&
     values.deliveryMethodId !== "" &&
-    (values.kind === "devolucion" || body.takes.length > 0)
+    (values.kind === "return" || body.takes.length > 0)
   // El resumen lo calcula el servidor, con la misma regla que al crear (el motivo no cambia nada).
   const key = JSON.stringify({ ...body, reason: "Le quedó chica" })
   const [debounced, setDebounced] = useState(key)
@@ -383,7 +383,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
     ...variants.filter((v) => !backProducts.has(v.productName)),
   ].map((v) => ({ value: v.id, label: variantLabel(v) }))
   const usablePayments = payments.filter(
-    (p) => p.collection !== "al_recibir" || delivery?.acceptsPayOnDelivery,
+    (p) => p.collection !== "on_delivery" || delivery?.acceptsPayOnDelivery,
   )
 
   return (
@@ -568,7 +568,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
               />
             )}
           </form.AppField>
-          {delivery?.cost === "por_zona" ? (
+          {delivery?.cost === "by_zone" ? (
             <form.AppField name="zone">
               {(field) => (
                 <field.SelectField
@@ -582,7 +582,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
               )}
             </form.AppField>
           ) : null}
-          {delivery?.cost === "se_acuerda" ? (
+          {delivery?.cost === "negotiated" ? (
             <form.AppField name="deliveryCost">
               {(field) => (
                 <field.Control label="Cuánto cuesta el envío">
@@ -598,7 +598,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
               )}
             </form.AppField>
           ) : null}
-          {delivery && delivery.cost !== "gratis" ? (
+          {delivery && delivery.cost !== "free" ? (
             <form.AppField name="storePays">
               {(field) => (
                 <RadioChips

@@ -54,7 +54,7 @@ function fakeApp(answers: (Response | Error)[]) {
       url: String(url),
       valid: id !== null,
     })
-    const next = answers.shift() ?? Response.json({ status: "hecho", message: null })
+    const next = answers.shift() ?? Response.json({ status: "done", message: null })
     if (next instanceof Error) throw next
     return next
   }) as typeof globalThis.fetch
@@ -67,7 +67,7 @@ async function account(ref: string): Promise<string> {
     GESTORIA,
     `abre-${ref}`,
     {
-      type: "cuenta.abierta",
+      type: "account.opened",
       timestamp: NOW.toISOString(),
       data: { account: ref, name: `Tienda ${ref}`, country: "PE", ownerUserId: "pedidos-duena" },
     },
@@ -163,7 +163,7 @@ describe("el envío", () => {
     )
     const app = fakeApp([
       new Response("caída", { status: 503 }),
-      Response.json({ status: "hecho", message: "Pedido a la tienda" }),
+      Response.json({ status: "done", message: "Pedido a la tienda" }),
     ])
     expect(
       await deliverAppContractRequests(ownerDb, [SENDER], { fetch: app.fetch, now: soon(1000) }),
@@ -216,7 +216,7 @@ describe("el envío", () => {
       requestAppSupportAccess(tx, [SENDER], ACTOR, id, { minutes: 15, reason: "Mirar" }, NOW),
     )
     const app = fakeApp([
-      Response.json({ status: "fallo", message: "Es el único Dueño de la tienda" }),
+      Response.json({ status: "fallo", message: "Es el único Dueño de la tienda" }), // «fallo»: el nombre de antes se acepta
       new Response("{}", { status: 400 }),
     ])
     // Uno por vuelta en la misma cuenta: el segundo sale cuando el primero ya tiene respuesta.
@@ -246,15 +246,15 @@ describe("el envío", () => {
     )
     const app = fakeApp([new TypeError("fetch failed")])
     await deliverAppContractRequests(ownerDb, [SENDER], { fetch: app.fetch, now: soon(1000) })
-    expect(app.calls.map((call) => call.type)).toEqual(["equipo.quitar"])
+    expect(app.calls.map((call) => call.type)).toEqual(["team.remove"])
     // Ni cuando ya le toca al segundo: espera al primero.
     await deliverAppContractRequests(ownerDb, [SENDER], { fetch: app.fetch, now: soon(61_000) })
-    expect(app.calls.map((call) => call.type)).toEqual(["equipo.quitar", "equipo.quitar"])
+    expect(app.calls.map((call) => call.type)).toEqual(["team.remove", "team.remove"])
     await deliverAppContractRequests(ownerDb, [SENDER], { fetch: app.fetch, now: soon(61_000) })
     expect(app.calls.map((call) => call.type)).toEqual([
-      "equipo.quitar",
-      "equipo.quitar",
-      "soporte.entrar",
+      "team.remove",
+      "team.remove",
+      "support.enter",
     ])
   })
 
@@ -346,7 +346,7 @@ describe("abrir la cuenta de un cliente", () => {
       .where(eq(appContractRequest.id, opened.requestId))
     const request = adminRequest.parse(row!.payload)
     expect(request).toMatchObject({
-      type: "cuenta.abrir",
+      type: "account.open",
       data: {
         name: "Zapatos Lima",
         currency: "PEN",
@@ -359,7 +359,7 @@ describe("abrir la cuenta de un cliente", () => {
     expect(before).toMatchObject({
       found: true,
       plan: { code: "gestoria-pedidos" },
-      access: { status: "prueba" },
+      access: { status: "trial" },
     })
     // La app la abre y avisa: es la misma cuenta, no otra.
     await receiveAppEvent(
@@ -367,7 +367,7 @@ describe("abrir la cuenta de un cliente", () => {
       GESTORIA,
       "abre-zapatos",
       {
-        type: "cuenta.abierta",
+        type: "account.opened",
         timestamp: new Date(NOW.getTime() + 1000).toISOString(),
         data: { account: ref, name: "Zapatos Lima", country: "PE", ownerUserId: "pedidos-duena" },
       },
@@ -428,7 +428,7 @@ describe("el comprobante que sube la app", () => {
     },
   }
   const receipt = (ref: string, chargeId: string, base64: string, amountCents = 500) => ({
-    type: "pago.comprobante" as const,
+    type: "payment.receipt" as const,
     timestamp: NOW.toISOString(),
     data: {
       account: ref,

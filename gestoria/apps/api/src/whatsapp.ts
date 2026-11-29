@@ -130,7 +130,7 @@ export async function productPhotoByLink(
 }
 
 /**
- * Las fotos de productos que Sofi mandó con su respuesta (`mandar_foto`, `detail.medios`). Los
+ * Las fotos de productos que Sofi mandó con su respuesta (`send_photo`, `detail.medios`). Los
  * videos todavía no salen por WhatsApp.
  */
 function photosOf(detail: Record<string, unknown>): string[] {
@@ -239,7 +239,7 @@ export async function whatsappStatus(
   storeId: string,
   deps: WhatsAppDeps,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .select({
         displayNumber: storeWhatsapp.displayNumber,
@@ -291,10 +291,10 @@ export async function whatsappStatus(
       week: {
         received: received?.n ?? 0,
         lastReceivedAt: received?.last ? new Date(received.last).toISOString() : null,
-        sent: of("enviado", "delivered", "read"),
-        late: of("fuera_de_plazo"),
-        failed: of("rechazado"),
-        unsure: of("en_duda", "enviando"),
+        sent: of("sent", "delivered", "read"),
+        late: of("out_of_window"),
+        failed: of("rejected"),
+        unsure: of("in_doubt", "sending"),
       },
     }
   })
@@ -331,7 +331,7 @@ export async function connectWhatsApp(
   deps: WhatsAppDeps,
 ) {
   // Primero el permiso: quien no conecta no usa esto para preguntarle a Meta por claves.
-  await inStore(appDb, person, storeId, "configuracion", async () => {})
+  await inStore(appDb, person, storeId, "settings", async () => {})
   const pilot = await pilotFor(ownerDb, storeId, deps)
   if (pilot && !pilot.verifiedAt)
     throw new StoreError(
@@ -411,7 +411,7 @@ export async function connectWhatsApp(
     connectedAt: now,
   }
   try {
-    await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+    await inStore(appDb, person, storeId, "settings", async (tx) => {
       await tx
         .insert(storeWhatsapp)
         .values({ storeId, ...row })
@@ -419,7 +419,7 @@ export async function connectWhatsApp(
       await tx.insert(storeEvent).values({
         storeId,
         actorUserId: person.userId,
-        action: "configuracion.whatsapp",
+        action: "settings.whatsapp",
         subject: displayNumber,
         detail: { conectado: displayNumber },
       })
@@ -447,7 +447,7 @@ function uniqueViolation(error: unknown, constraint: string): boolean {
  * número y la aplicación siguen como estaban (otra tienda o la misma pueden volver a conectarlo).
  */
 export async function disconnectWhatsApp(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .delete(storeWhatsapp)
       .where(eq(storeWhatsapp.storeId, storeId))
@@ -456,7 +456,7 @@ export async function disconnectWhatsApp(appDb: Db, person: Person, storeId: str
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.whatsapp",
+      action: "settings.whatsapp",
       subject: row.displayNumber,
       detail: { desconectado: row.displayNumber },
     })
@@ -571,7 +571,7 @@ export async function receiveWhatsApp(
         .values({
           storeId,
           conversationId,
-          author: "cliente",
+          author: "customer",
           text: content.text,
           externalId: message.externalMessageId.slice(0, 200),
           actorUserId: WHATSAPP_ACTOR,
@@ -606,7 +606,7 @@ export async function receiveWhatsApp(
     for (const status of delivery.statuses) {
       if (status.status !== "failed") {
         const previous =
-          status.status === "read" ? (["enviado", "delivered"] as const) : (["enviado"] as const)
+          status.status === "read" ? (["sent", "delivered"] as const) : (["sent"] as const)
         await ownerDb
           .update(whatsappSend)
           .set({ state: status.status, updatedAt: sql`now()` })
@@ -622,7 +622,7 @@ export async function receiveWhatsApp(
       await ownerDb
         .update(whatsappSend)
         .set({
-          state: "rechazado",
+          state: "rejected",
           error: (
             whatsappFailureWords(status.error) ??
             status.error ??
@@ -634,7 +634,7 @@ export async function receiveWhatsApp(
           and(
             eq(whatsappSend.storeId, storeId),
             eq(whatsappSend.externalId, status.externalMessageId),
-            inArray(whatsappSend.state, ["enviado", "en_duda"]),
+            inArray(whatsappSend.state, ["sent", "in_doubt"]),
           ),
         )
     }
@@ -782,8 +782,8 @@ async function unsentIn(ownerDb: Db, only: { storeId: string; conversationId: st
       and(
         eq(conversation.channel, "whatsapp"),
         sql`${conversation.externalThreadId} is not null`,
-        inArray(conversationMessage.author, ["sofi", "persona"]),
-        eq(conversationMessage.delivery, "sin_enviar"),
+        inArray(conversationMessage.author, ["sofi", "person"]),
+        eq(conversationMessage.delivery, "unsent"),
         // Los seguimientos de Argos y lo que pide plantilla salen con las plantillas (pendiente).
         isNull(conversationMessage.followUp),
         eq(conversationMessage.needsTemplate, false),
@@ -818,12 +818,12 @@ export async function sendWhatsApp(
   for (const message of await unsentIn(ownerDb, only)) {
     const [claimed] = await ownerDb
       .insert(whatsappSend)
-      .values({ messageId: message.id, storeId: message.storeId, state: "enviando" })
+      .values({ messageId: message.id, storeId: message.storeId, state: "sending" })
       .onConflictDoNothing()
       .returning({ id: whatsappSend.messageId })
     if (!claimed) continue
     const finish = (
-      state: "enviado" | "rechazado" | "en_duda" | "fuera_de_plazo",
+      state: "sent" | "rejected" | "in_doubt" | "out_of_window",
       extra: { externalId?: string; error?: string } = {},
     ) =>
       ownerDb
@@ -838,7 +838,7 @@ export async function sendWhatsApp(
     const last = message.lastCustomerAt
     const now = deps.now?.() ?? new Date()
     if (!last || now.getTime() - last.getTime() >= SERVICE_WINDOW_MS) {
-      await finish("fuera_de_plazo")
+      await finish("out_of_window")
       run.late++
       continue
     }
@@ -847,7 +847,7 @@ export async function sendWhatsApp(
     const line = lines.get(message.storeId)
     if (!line || !message.thread) {
       // Se desconectó entre la lectura y el envío: no salió.
-      await finish("rechazado", { error: "El WhatsApp de la tienda se desconectó" })
+      await finish("rejected", { error: "El WhatsApp de la tienda se desconectó" })
       run.failed++
       continue
     }
@@ -857,9 +857,9 @@ export async function sendWhatsApp(
         { to: message.thread, kind: { type: "text", text: message.text } },
         { fetch: deps.fetch },
       )
-      await finish("enviado", { externalId: externalId.slice(0, 200) })
+      await finish("sent", { externalId: externalId.slice(0, 200) })
       run.sent++
-      // La foto del producto que mandó Sofi (`mandar_foto`), después del texto. Si no sale, el
+      // La foto del producto que mandó Sofi (`send_photo`), después del texto. Si no sale, el
       // texto ya salió: no se reintenta ni se marca el mensaje.
       for (const photo of photosOf(message.detail).slice(0, 3)) {
         const url = await photoUrlFor(ownerDb, deps, deps.secretsKey, photo, now)
@@ -885,10 +885,10 @@ export async function sendWhatsApp(
       }
     } catch (error) {
       if (error instanceof ProviderRejectedError) {
-        await finish("rechazado", { error: error.message })
+        await finish("rejected", { error: error.message })
         run.failed++
       } else {
-        await finish("en_duda", {
+        await finish("in_doubt", {
           error: error instanceof Error ? error.message : "Sin respuesta de Meta",
         })
         run.unsure++

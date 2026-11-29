@@ -95,7 +95,7 @@ function Bubble({
   storeName: string
   onOpenCart: () => void
 }) {
-  if (message.author === "cliente")
+  if (message.author === "customer")
     return (
       <div className="msg me">
         {message.hasPhoto ? (
@@ -112,7 +112,7 @@ function Bubble({
     <div className="msg so">
       <p className="who">
         <SofiMini size={16} />
-        {message.author === "persona" ? "Una persona del equipo" : "Sofi"}
+        {message.author === "person" ? "Una persona del equipo" : "Sofi"}
       </p>
       {(message.media ?? []).map((m) =>
         m.kind === "video" && m.urls ? (
@@ -139,7 +139,7 @@ function Bubble({
       <span>{message.text}</span>
       {orders.map((order) => {
         const live = cart?.id === order.id ? cart : null
-        const open = order.state === "por_pagar"
+        const open = order.state === "to_pay"
         return (
           <span key={order.id} className="lp">
             <span className="lp-pic">
@@ -152,7 +152,7 @@ function Bubble({
               <span style={{ fontSize: 13, color: "var(--vv-ink-2)" }}>
                 {money(order.totalCents, currency)}
                 {open && live?.deal && !live.deal.expired ? ` · vale hasta ${live.deal.until}` : ""}
-                {order.state === "anulado"
+                {order.state === "cancelled"
                   ? " · anulado"
                   : !open
                     ? order.balance.paid
@@ -166,7 +166,7 @@ function Bubble({
         )
       })}
       <span className="h">{hour(message.createdAt)}</span>
-      {orders.some((o) => o.state === "por_pagar") ? (
+      {orders.some((o) => o.state === "to_pay") ? (
         <span className="msg-btns">
           <button type="button" onClick={onOpenCart}>
             Ver y pagar
@@ -248,7 +248,7 @@ export function ChatPhone(props: ChatPhoneProps) {
               </div>
             </>
           ) : null}
-          {view?.handler === "persona" ? (
+          {view?.handler === "person" ? (
             <p className="dia">Sofi la pasó a una persona: {view.waitingReason ?? "sin motivo"}</p>
           ) : null}
         </div>

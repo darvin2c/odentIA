@@ -8,9 +8,9 @@ test("lista por grupos, estados reales y la misma conexión desde Cobros", async
   await fetch(`${ACCOUNT}/__como/rosa`, { method: "POST" })
   const connection = {
     provider: "mercadopago",
-    via: "claves",
+    via: "keys",
     state: "conectada",
-    mode: "prueba",
+    mode: "test",
     account: "Cuenta QA",
     connectedAt: new Date().toISOString(),
     connectedByName: null,
@@ -32,11 +32,11 @@ test("lista por grupos, estados reales y la misma conexión desde Cobros", async
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     for (const [state, mode, label, action] of [
-      [null, "prueba", "Sin conectar", "Conectar"],
-      ["conectada", "prueba", "Modo prueba", "Ver"],
-      ["conectada", "real", "Conectado", "Ver"],
-      ["vencida", "real", "Se cayó", "Reconectar"],
-      ["sin_permiso", "prueba", "Se cayó", "Reconectar"],
+      [null, "test", "Sin conectar", "Conectar"],
+      ["conectada", "test", "Modo prueba", "Ver"],
+      ["conectada", "live", "Conectado", "Ver"],
+      ["vencida", "live", "Se cayó", "Reconectar"],
+      ["sin_permiso", "test", "Se cayó", "Reconectar"],
     ] as const) {
       current = state ? { ...connection, state, mode } : null
       await page.goto(`${BASE}/integrations`)
@@ -86,7 +86,7 @@ test("Ventas no abre la lista ni las páginas de conexión", async ({ page }) =>
       {
         method,
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        ...(method === "POST" ? { body: JSON.stringify({ mode: "prueba" }) } : {}),
+        ...(method === "POST" ? { body: JSON.stringify({ mode: "test" }) } : {}),
       },
     )
     expect(response.status).toBe(403)

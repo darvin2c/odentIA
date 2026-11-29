@@ -14,12 +14,12 @@ export async function seedDemoPushChoices(tx: Db, storeId: string): Promise<void
       {
         storeId,
         userId: "semilla-lucia",
-        kinds: ["pagos", "chats", "no_entregado", "sofi_pedido"],
+        kinds: ["payments", "chats", "undelivered", "sofi_order"],
       },
       {
         storeId,
         userId: "semilla-mario",
-        kinds: ["pagos", "chats", "no_entregado", "sofi_pedido"],
+        kinds: ["payments", "chats", "undelivered", "sofi_order"],
       },
     ])
     .onConflictDoNothing()

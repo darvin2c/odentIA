@@ -57,7 +57,7 @@ export async function seedDemoExchanges(tx: Db, storeId: string): Promise<void> 
         and(
           eq(saleOrder.storeId, storeId),
           eq(saleOrder.customerName, customerName),
-          eq(saleOrder.state, "entregado"),
+          eq(saleOrder.state, "delivered"),
           eq(product.name, productName),
         ),
       )

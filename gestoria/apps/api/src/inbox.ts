@@ -11,7 +11,7 @@ import type { Person } from "./account.js"
 import { inStore, StoreError } from "./stores.js"
 
 export async function inbox(db: Db, person: Person, storeId: string) {
-  return inStore(db, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(db, person, storeId, "sales.handle", async (tx) => {
     const chats = await tx
       .select({
         id: conversation.id,
@@ -25,7 +25,7 @@ export async function inbox(db: Db, person: Person, storeId: string) {
       })
       .from(conversation)
       .leftJoin(accountCopy, eq(accountCopy.userId, conversation.assignedUserId))
-      .where(and(eq(conversation.storeId, storeId), ne(conversation.channel, "prueba")))
+      .where(and(eq(conversation.storeId, storeId), ne(conversation.channel, "test")))
       .orderBy(desc(conversation.updatedAt), desc(conversation.id))
     const [line] = await tx
       .select({ id: storeWhatsapp.storeId })
@@ -49,13 +49,13 @@ export async function attend(
   chatId: string,
   action: z.infer<typeof inboxAction>,
 ) {
-  return inStore(db, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(db, person, storeId, "sales.handle", async (tx) => {
     if (!z.uuid().safeParse(chatId).success)
       throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
     const where = and(
       eq(conversation.storeId, storeId),
       eq(conversation.id, chatId),
-      ne(conversation.channel, "prueba"),
+      ne(conversation.channel, "test"),
     )
     const [found] = await tx.select({ id: conversation.id }).from(conversation).where(where)
     if (!found) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
@@ -68,10 +68,10 @@ export async function attend(
           id: action.id,
           storeId,
           conversationId: chatId,
-          author: "persona",
+          author: "person",
           actorUserId: person.userId,
           text: action.text,
-          delivery: "sin_enviar",
+          delivery: "unsent",
         })
         .onConflictDoNothing()
         .returning({ id: conversationMessage.id })
@@ -96,7 +96,7 @@ export async function attend(
     await tx
       .update(conversation)
       .set({
-        handler: action.action === "return" ? "sofi" : "persona",
+        handler: action.action === "return" ? "sofi" : "person",
         assignedUserId: human ? person.userId : null,
         waitingReason: null,
         closedAt: action.action === "close" ? new Date() : null,

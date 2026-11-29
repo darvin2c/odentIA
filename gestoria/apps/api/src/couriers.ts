@@ -103,7 +103,7 @@ export async function setDeliverySlots(
   storeId: string,
   input: z.infer<typeof slotsInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await tx.update(store).set({ deliverySlots: input.slots }).where(eq(store.id, storeId))
     // Una franja que se quita sale también de las zonas que la tenían (Entregas).
     const kept = new Set(input.slots.map(slotKey))
@@ -126,7 +126,7 @@ export async function setDeliverySlots(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: "Franjas de entrega",
       detail: { franjas: input.slots.map(slotLabel) },
     })

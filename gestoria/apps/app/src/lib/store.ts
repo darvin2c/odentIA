@@ -4,7 +4,7 @@
  */
 
 export type PaymentTypeCode = "68" | "30" | "48" | "10" | "1"
-export type PaymentCollection = "link" | "comprobante" | "al_recibir"
+export type PaymentCollection = "link" | "proof" | "on_delivery"
 
 export interface PaymentMethod {
   id: string
@@ -21,10 +21,10 @@ export type DeliveryType =
   | "ParcelService"
   | "DeliveryModeMail"
   | "LockerDelivery"
-export type DeliveryCost = "gratis" | "fijo" | "por_zona" | "se_acuerda"
+export type DeliveryCost = "free" | "fixed" | "by_zone" | "negotiated"
 
 /** Cuándo llega lo de una zona: hoy antes de la hora de corte, al día siguiente o en días fijos. */
-export type ZoneLead = "hoy" | "manana" | "dias"
+export type ZoneLead = "today" | "tomorrow" | "days"
 
 /**
  * Una zona de reparto: sus distritos por su código UBIGEO del INEI, su precio, cuándo llega (la
@@ -49,8 +49,8 @@ export interface OpeningHours {
   closes: number
 }
 
-export type ReadyIn = "1h" | "2h" | "dia_siguiente"
-export type Freight = "al_recoger" | "antes"
+export type ReadyIn = "1h" | "2h" | "next_day"
+export type Freight = "on_pickup" | "upfront"
 
 export interface DeliveryMethod {
   id: string
@@ -89,11 +89,11 @@ export const COLLECTIONS: Record<PaymentCollection, { name: string; hint: string
     name: "Link de pago",
     hint: "Paga en línea y se confirma solo. La cuenta del proveedor se conecta en «Link de pago».",
   },
-  comprobante: {
+  proof: {
     name: "Pide comprobante",
     hint: "Sofi pide la captura y alguien del equipo confirma el pago.",
   },
-  al_recibir: {
+  on_delivery: {
     name: "Se cobra al entregar",
     hint: "Solo con las formas de entrega que aceptan pago al recibir.",
   },
@@ -109,10 +109,10 @@ export const DELIVERY_TYPES: Record<DeliveryType, string> = {
 }
 
 export const DELIVERY_COSTS: Record<DeliveryCost, string> = {
-  gratis: "Gratis",
-  fijo: "Precio fijo",
-  por_zona: "Por zona",
-  se_acuerda: "Se acuerda en el chat",
+  free: "Gratis",
+  fixed: "Precio fijo",
+  by_zone: "Por zona",
+  negotiated: "Se acuerda en el chat",
 }
 
 export interface ProductOption {
@@ -129,9 +129,16 @@ export interface CatalogItem {
   options: ProductOption[]
   /** Cuál de las opciones es el color (sus filas en la cuadrícula); null si no tiene. */
   colorOption: number | null
-  rubro: "calzado" | "ropa" | "cosmetica" | "tecnologia" | "hogar" | null
+  rubro: "footwear" | "clothing" | "cosmetics" | "technology" | "home" | null
   colors: { value: string; hex: string | null; hex2: string | null }[]
-  state: "disponible" | "agotado" | "encargo" | "cupo" | "preventa" | "liquidacion" | "no_se_vende"
+  state:
+    | "disponible"
+    | "agotado"
+    | "made_to_order"
+    | "limited_capacity"
+    | "presale"
+    | "clearance"
+    | "discontinued"
   /** Qué tan lista está para Sofi (`readinessOf` del servidor, la misma de la ficha). */
   readiness: {
     level: "basica" | "falta_poco" | "lista"
@@ -177,7 +184,7 @@ export interface Promotion {
   endsOn: string
 }
 
-export type Relation = "parecido" | "combina"
+export type Relation = "similar" | "matches"
 
 export interface ProductDetail {
   id: string
@@ -200,7 +207,7 @@ export interface ProductDetail {
 
 export interface Movement {
   id: string
-  kind: "entrada" | "venta" | "anulacion" | "ajuste" | "devolucion"
+  kind: "entry" | "sale" | "cancellation" | "adjustment" | "return"
   quantity: number
   balance: number
   unitCostCents: number | null
@@ -211,11 +218,11 @@ export interface Movement {
 }
 
 export const MOVEMENT_NAMES: Record<Movement["kind"], string> = {
-  entrada: "Entrada",
-  venta: "Venta",
-  anulacion: "Venta anulada",
-  ajuste: "Ajuste",
-  devolucion: "Devolución",
+  entry: "Entrada",
+  sale: "Venta",
+  cancellation: "Venta anulada",
+  adjustment: "Ajuste",
+  return: "Devolución",
 }
 
 /** Los formatos de cada moneda se arman una vez: una lista larga los pide fila a fila. */

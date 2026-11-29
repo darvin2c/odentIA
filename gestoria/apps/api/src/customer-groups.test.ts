@@ -218,7 +218,7 @@ beforeAll(async () => {
     staffName: "Ana de Soporte",
     minutes: 30,
     reason: "Revisar las fichas",
-    state: "aceptado",
+    state: "accepted",
     requestExpiresAt: new Date(at.getTime() + HOUR),
     answeredAt: at,
     answeredBy: "u-rosa",
@@ -228,14 +228,14 @@ beforeAll(async () => {
     await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).json.method.id
   ids.reparto = (
     await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Reparto en Lima",
       type: "DeliveryModeOwnFleet",
-      cost: "por_zona",
+      cost: "by_zone",
       zones: [
         { name: "Surco", priceCents: 1000, payOnDelivery: true },
         { name: "San Isidro", priceCents: 1000 },
@@ -272,7 +272,7 @@ beforeAll(async () => {
   ids.botin43 = of("43")
   for (const variantId of [ids.beige37, ids.negra38, ids.botin40])
     await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 30,
     })
   // El botín está en liquidación esta semana (la promoción de la tienda, vigente hoy).
@@ -329,9 +329,9 @@ beforeAll(async () => {
   await db.ownerDb.insert(customerFact).values({
     storeId,
     customerId: records.andrea!,
-    key: "distrito",
+    key: "district",
     value: "San Isidro",
-    source: "tienda",
+    source: "store",
     actorUserId: "persona-de-prueba",
   })
 }, 240_000)
@@ -349,7 +349,7 @@ describe("el grupo calculado", () => {
       .where(eq(customerProfile.storeId, storeId))
     const andrea = rows.find((r) => r.customerId === records.andrea)!
     expect(andrea).toMatchObject({
-      segment: "riesgo",
+      segment: "at_risk",
       why: "Compraba cada 40 días y ya van 62.",
       ordersCount: 3,
       rhythmDays: 40,
@@ -361,15 +361,15 @@ describe("el grupo calculado", () => {
       computedFor: dayIn(LIMA),
     })
     expect(rows.find((r) => r.customerId === records.lorena)).toMatchObject({
-      segment: "frecuente",
-      priceSensitivity: "rebaja",
+      segment: "frequent",
+      priceSensitivity: "discount",
     })
     expect(rows.find((r) => r.customerId === records.paola)).toMatchObject({
-      segment: "frecuente",
-      priceSensitivity: "liquidacion",
+      segment: "frequent",
+      priceSensitivity: "clearance",
     })
     expect(rows.find((r) => r.customerId === records.jimena)).toMatchObject({
-      segment: "sin_compras",
+      segment: "no_purchases",
       ordersCount: 0,
       lastBoughtOn: null,
     })
@@ -381,25 +381,25 @@ describe("el grupo calculado", () => {
     const andrea = row(json.customers, records.andrea)!
     expect(andrea).toMatchObject({
       name: "Andrea Castillo",
-      segment: "riesgo",
+      segment: "at_risk",
       segmentWhy: "Compraba cada 40 días y ya van 62.",
       ordersCount: 3,
       lastBoughtDays: 62,
       measure: "37",
       district: "San Isidro",
-      consent: "sin_preguntar",
+      consent: "not_asked",
       dueCents: 0,
     })
     expect(andrea.totalCents).toBe(3 * (10_000 + 1000))
     expect(json.measureLabel).toBe("Talla")
     expect(json.facets.segments).toEqual({
       vip: 0,
-      frecuente: 2,
-      nueva: 0,
-      riesgo: 1,
-      dormida: 0,
-      perdida: 0,
-      sin_compras: 1,
+      frequent: 2,
+      new: 0,
+      at_risk: 1,
+      dormant: 0,
+      lost: 0,
+      no_purchases: 1,
     })
     expect(json.facets.categories).toEqual(["Sandalias", "Botines"])
   })
@@ -419,13 +419,13 @@ describe("el grupo calculado", () => {
       conversationId: chats.jimena,
       author: "sofi",
       text: "Te queda en S/ 150 con envío.",
-      delivery: "sin_enviar",
+      delivery: "unsent",
       detail: { quotes: [key] },
       actorUserId: SOFI_ACTOR,
     })
     const andrea = (await call("lucia", "GET", `${base}/customers/${records.andrea}`)).json.customer
     expect(andrea.computed).toMatchObject({
-      segment: "riesgo",
+      segment: "at_risk",
       ordersCount: 3,
       rhythmDays: 40,
       lastBoughtDays: 62,
@@ -436,7 +436,7 @@ describe("el grupo calculado", () => {
     })
     expect(andrea.whoLine).toBe("compra sandalias beige en talla 37 · San Isidro")
     const jimena = (await call("lucia", "GET", `${base}/customers/${records.jimena}`)).json.customer
-    expect(jimena.computed.segment).toBe("sin_compras")
+    expect(jimena.computed.segment).toBe("no_purchases")
     const kinds = (jimena.computed.wanted as Json[]).map((w) => [w.kind, w.text])
     expect(kinds).toContainEqual(["agotado", "Botín · 43"])
     expect(kinds.find(([kind]) => kind === "cotizo")?.[1]).toMatch(/^Botín · 40 · S\/\s150$/)
@@ -447,10 +447,10 @@ describe("el grupo calculado", () => {
     // Cada compra dice si salió con rebaja o en liquidación.
     const lorena = (await call("lucia", "GET", `${base}/customers/${records.lorena}`)).json.customer
     expect((lorena.orders as Json[]).map((o) => o.priceNote).sort()).toEqual(
-      ["rebaja", "rebaja", null].sort(),
+      ["discount", "discount", null].sort(),
     )
     const paola = (await call("lucia", "GET", `${base}/customers/${records.paola}`)).json.customer
-    expect((paola.orders as Json[]).map((o) => o.priceNote)).toEqual(["liquidacion", "liquidacion"])
+    expect((paola.orders as Json[]).map((o) => o.priceNote)).toEqual(["clearance", "clearance"])
   })
 
   it("lo que cambió después de la vuelta se calcula en el momento", async () => {
@@ -462,13 +462,13 @@ describe("el grupo calculado", () => {
     const cart = await sale({ customerId: records.andrea, variantId: ids.negra38, paid: false })
     const { json } = await list()
     expect(row(json.customers, records.nueva)).toMatchObject({
-      segment: "nueva",
+      segment: "new",
       segmentWhy: "Su primera compra fue hoy.",
       ordersCount: 1,
       lastBoughtDays: 0,
     })
     expect(row(json.customers, records.andrea)).toMatchObject({
-      segment: "frecuente",
+      segment: "frequent",
       ordersCount: 4,
       lastBoughtDays: 0,
     })
@@ -477,7 +477,7 @@ describe("el grupo calculado", () => {
       .select({ segment: customerProfile.segment })
       .from(customerProfile)
       .where(eq(customerProfile.customerId, records.andrea))
-    expect(kept?.segment).toBe("riesgo")
+    expect(kept?.segment).toBe("at_risk")
     const andrea = (await call("lucia", "GET", `${base}/customers/${records.andrea}`)).json.customer
     expect(andrea.computed.wanted).toEqual([
       expect.objectContaining({ kind: "carrito", orderNumber: cart.number }),
@@ -505,7 +505,7 @@ describe("la vuelta de la noche", () => {
       .where(eq(customerProfile.storeId, storeId))
     expect(after).toHaveLength(5)
     expect(after.every((r) => r.computedFor === tomorrow)).toBe(true)
-    expect(after.find((r) => r.customerId === records.andrea)?.segment).toBe("frecuente")
+    expect(after.find((r) => r.customerId === records.andrea)?.segment).toBe("frequent")
     // La segunda vuelta del mismo día no la vuelve a calcular.
     const again = await runNightlyProfiles(db.ownerDb, new Date(night + 5 * HOUR))
     expect(again.stores).toBe(0)
@@ -559,7 +559,7 @@ describe("los filtros de la lista", () => {
     expect(idsOf((await list("?buscar=paola")).json)).toEqual([records.paola])
     expect(idsOf((await list("?grupo=sin_compras")).json)).toEqual([records.jimena])
     // Los facets son de toda la tienda, sin los filtros.
-    expect((await list("?segment=at_risk")).json.facets.segments.frecuente).toBe(3)
+    expect((await list("?segment=at_risk")).json.facets.segments.frequent).toBe(3)
   })
 
   it("por lo que gastó y por cuándo compró, en la dirección de la flecha", async () => {
@@ -593,22 +593,22 @@ describe("los grupos guardados", () => {
   it("se guardan con sus filtros, se listan y se quitan", async () => {
     const saved = await call("lucia", "POST", `${base}/customers/groups`, {
       name: "Sandalias en riesgo",
-      filters: { grupo: "riesgo", categoria: "Sandalias", medida: "" },
+      filters: { segment: "at_risk", category: "Sandalias", measure: "" },
     })
     expect(saved.status).toBe(201)
     expect(saved.json.group).toMatchObject({
       name: "Sandalias en riesgo",
-      filters: { grupo: "riesgo", categoria: "Sandalias" },
+      filters: { segment: "at_risk", category: "Sandalias" },
     })
     expect((await call("rosa", "GET", `${base}/customers/groups`)).json.groups).toEqual([
       expect.objectContaining({ id: saved.json.group.id }),
     ])
     // El mismo nombre, sin filtros o con uno que no existe: no.
     for (const body of [
-      { name: "sandalias EN riesgo", filters: { grupo: "vip" } },
+      { name: "sandalias EN riesgo", filters: { segment: "vip" } },
       { name: "Vacío", filters: {} },
-      { name: "Oro", filters: { grupo: "oro" } },
-      { name: "", filters: { grupo: "vip" } },
+      { name: "Oro", filters: { segment: "oro" } },
+      { name: "", filters: { segment: "vip" } },
     ])
       expect((await call("lucia", "POST", `${base}/customers/groups`, body)).status).toBe(400)
     // Soporte solo mira: no guarda ni ve los grupos (son de quien atiende). Otra tienda, tampoco.
@@ -617,7 +617,7 @@ describe("los grupos guardados", () => {
       (
         await call("soporte", "POST", `${base}/customers/groups`, {
           name: "De soporte",
-          filters: { grupo: "vip" },
+          filters: { segment: "vip" },
         })
       ).status,
     ).toBe(403)
@@ -695,9 +695,12 @@ describe("las reglas de la base", () => {
   it("los grupos son de cada tienda, a nombre de quien los guarda, y los agentes no los tocan", async () => {
     await expect(
       withAgent(db.appDb, ARGOS_ACTOR, storeId, (tx) =>
-        tx
-          .insert(customerGroup)
-          .values({ storeId, name: "De Argos", filters: { grupo: "vip" }, createdBy: ARGOS_ACTOR }),
+        tx.insert(customerGroup).values({
+          storeId,
+          name: "De Argos",
+          filters: { segment: "vip" },
+          createdBy: ARGOS_ACTOR,
+        }),
       ),
     ).rejects.toThrow()
     await expect(
@@ -718,7 +721,7 @@ describe("las reglas de la base", () => {
     const [mine] = (await asLucia((tx) =>
       tx
         .insert(customerGroup)
-        .values({ storeId, name: "VIP", filters: { grupo: "vip" }, createdBy: "u-lucia" })
+        .values({ storeId, name: "VIP", filters: { segment: "vip" }, createdBy: "u-lucia" })
         .returning({ id: customerGroup.id }),
     )) as { id: string }[]
     await expect(
@@ -736,7 +739,7 @@ describe("las reglas de la base", () => {
 describe("lo que la lista cuenta", () => {
   const deliver = async (orderId: string, body: Json = {}) => {
     const done = await call("lucia", "POST", `${base}/orders/${orderId}/delivered`, body)
-    expect(done.json.order?.state).toBe("entregado")
+    expect(done.json.order?.state).toBe("delivered")
   }
   /** Un cambio del pedido entregado, con el envío a cuenta de la tienda. */
   const exchange = async (orderId: string, body: Json) => {
@@ -771,7 +774,7 @@ describe("lo que la lista cuenta", () => {
       })
       .where(eq(customerProfile.customerId, records.lorena))
     expect(row((await list()).json.customers, records.lorena)).toMatchObject({
-      segment: "frecuente",
+      segment: "frequent",
       segmentWhy: expect.not.stringContaining("De ayer"),
     })
     await recalculateStore(db.ownerDb, storeId)
@@ -780,12 +783,12 @@ describe("lo que la lista cuenta", () => {
   it("una compra es un pedido pagado: una captura por confirmar o un contra entrega sin cobrar todavía no", async () => {
     const ruth = await sale({ name: "Ruth Salas", variantId: ids.beige37, confirm: false })
     expect(row((await list()).json.customers, ruth.customerId!)).toMatchObject({
-      segment: "sin_compras",
+      segment: "no_purchases",
       ordersCount: 0,
     })
     await confirm(ruth.id)
     expect(row((await list()).json.customers, ruth.customerId!)).toMatchObject({
-      segment: "nueva",
+      segment: "new",
       ordersCount: 1,
     })
     // Contra entrega: sale sin pago y es compra cuando se entrega.
@@ -797,7 +800,7 @@ describe("lo que la lista cuenta", () => {
       await call("rosa", "POST", `${base}/payment-methods`, {
         name: "Efectivo",
         typeCode: "10",
-        collection: "al_recibir",
+        collection: "on_delivery",
       })
     ).json.method.id as string
     const sofia = await sale({
@@ -806,14 +809,14 @@ describe("lo que la lista cuenta", () => {
       paid: false,
       paymentMethodId: cash,
     })
-    expect(sofia.state).toBe("por_salir")
+    expect(sofia.state).toBe("to_ship")
     expect(row((await list()).json.customers, sofia.customerId!)).toMatchObject({
-      segment: "sin_compras",
+      segment: "no_purchases",
       ordersCount: 0,
     })
     await deliver(sofia.id, { collectedCents: sofia.totalCents })
     expect(row((await list()).json.customers, sofia.customerId!)).toMatchObject({
-      segment: "nueva",
+      segment: "new",
       ordersCount: 1,
     })
   })
@@ -857,7 +860,7 @@ describe("lo que la lista cuenta", () => {
     await deliver(bought.id)
     await exchange(bought.id, { returns: [{ variantId: ids.beige37, quantity: 1 }], takes: [] })
     expect(row((await list()).json.customers, bought.customerId!)).toMatchObject({
-      segment: "sin_compras",
+      segment: "no_purchases",
       ordersCount: 0,
       totalCents: 0,
       lastBoughtDays: null,
@@ -866,7 +869,7 @@ describe("lo que la lista cuenta", () => {
 
   it("el filtro de talla ofrece solo la talla de hoy de cada una, la misma que filtra", async () => {
     await call("rosa", "POST", `${base}/variants/${ids.botin43}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 5,
     })
     // Wendy compra en 37 (dos veces) y una vez llevó un botín 43: su talla de hoy es 37.

@@ -1,2 +1,0 @@
-ALTER TABLE "whatsapp_send" DROP CONSTRAINT "whatsapp_send_state_check";--> statement-breakpoint
-ALTER TABLE "whatsapp_send" ADD CONSTRAINT "whatsapp_send_state_check" CHECK (state IN ('enviando','enviado','rechazado','en_duda','fuera_de_plazo','delivered','read'));

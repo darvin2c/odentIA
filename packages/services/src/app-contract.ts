@@ -88,7 +88,25 @@ export function appContractPeersFromEnv(env: { GESTORIA_CONTRACT_SECRET?: string
 }
 
 /** La palabra de cada resultado de una conversación en el cobro: «pedido» es lo que sube (Gestiona). */
-const TIER_OF_OUTCOME = { atendida: "informa", pedido: "gestiona" } as const
+const TIER_OF_OUTCOME = { attended: "informa", order: "gestiona" } as const
+
+/** El tipo de caso de la administración (en español, es el suyo) según lo que dice la app (en inglés). */
+const SUPPORT_KIND_OF_CONTRACT = {
+  question: "pregunta",
+  problem: "problema",
+  billing: "cobro",
+} as const
+
+/** El estado de la suscripción en la administración (en español, es el suyo) y cómo se dice en el acuerdo. */
+const CONTRACT_STATUS_OF = {
+  prueba: "trial",
+  activa: "active",
+  gracia: "grace",
+  restringida: "restricted",
+  pausada: "paused",
+  cancelada: "canceled",
+  sin_suscripcion: "no_subscription",
+} as const
 
 const DETAIL_OF_TIER = {
   informa: "Atendió una conversación",
@@ -143,7 +161,7 @@ async function requireAccount(
     throw new ServiceError(
       "NOT_FOUND",
       404,
-      "Esa cuenta no existe: avisa primero que se abrió (cuenta.abierta)",
+      "Esa cuenta no existe: avisa primero que se abrió (account.opened)",
     )
   return account
 }
@@ -206,7 +224,7 @@ async function startAppTrial(
 async function applyAccountOpened(
   tx: Db,
   app: SaasAccountExternalApp,
-  event: Extract<AppEvent, { type: "cuenta.abierta" }>,
+  event: Extract<AppEvent, { type: "account.opened" }>,
   now: Date,
 ): Promise<string> {
   const { account: ref, name, country, ownerUserId } = event.data
@@ -239,12 +257,12 @@ async function applyAccountOpened(
 async function applyUsage(
   tx: Db,
   app: SaasAccountExternalApp,
-  event: Extract<AppEvent, { type: "uso.contado" }>,
+  event: Extract<AppEvent, { type: "usage.counted" }>,
 ): Promise<string> {
   const { data } = event
   // Lo que miró la IA de fotos de gestorIA todavía no se cobra aquí: se rechaza sin guardar la
   // clave y la app lo vuelve a enviar, así no se pierde ni se cuenta dos veces cuando se cobre.
-  if (data.kind !== "conversacion")
+  if (data.kind !== "conversation")
     throw new ServiceError(
       "UNAVAILABLE",
       503,
@@ -278,7 +296,7 @@ async function applyUsage(
     )
     return account.id
   }
-  // Sube de «atendida» a «pedido» si todavía no se cobró; lo cobrado no se reescribe.
+  // Sube de «attended» a «order» si todavía no se cobró; lo cobrado no se reescribe.
   if (current.tier === "informa" && tier === "gestiona" && current.chargeId === null) {
     const price = priceFor(pricing, "gestiona")
     await tx
@@ -305,7 +323,7 @@ async function applyUsage(
 async function applySupport(
   tx: Db,
   app: SaasAccountExternalApp,
-  event: Extract<AppEvent, { type: "soporte.pedido" }>,
+  event: Extract<AppEvent, { type: "support.requested" }>,
 ): Promise<string> {
   const { data } = event
   const account = await requireAccount(tx, app, data.account)
@@ -317,7 +335,7 @@ async function applySupport(
   if (!person) throw invalidField("userId", "Esa persona no tiene cuenta")
   await openSupportCaseFromHelp(tx, account.id, {
     userId: data.userId,
-    kind: data.kind,
+    kind: SUPPORT_KIND_OF_CONTRACT[data.kind],
     question: data.question,
     detail: data.detail ?? null,
     screen: data.screen ?? "/",
@@ -346,7 +364,7 @@ async function applyReceipt(
   tx: Db,
   app: SaasAccountExternalApp,
   messageId: string,
-  event: Extract<AppEvent, { type: "pago.comprobante" }>,
+  event: Extract<AppEvent, { type: "payment.receipt" }>,
   deps: AppEventDeps,
   now: Date,
 ): Promise<string> {
@@ -393,7 +411,7 @@ async function applyReceipt(
 async function applyTeam(
   tx: Db,
   app: SaasAccountExternalApp,
-  event: Extract<AppEvent, { type: "equipo.cambiado" }>,
+  event: Extract<AppEvent, { type: "team.changed" }>,
 ): Promise<string | null> {
   await applyTeamChanged(tx, app, event)
   return (await findAccount(tx, app, event.data.account))?.id ?? null
@@ -420,15 +438,15 @@ export async function receiveAppEvent(
       .returning({ id: appContractMessage.id })
     if (!fresh) return { repeated: true }
     const accountId =
-      event.type === "equipo.cambiado"
+      event.type === "team.changed"
         ? await applyTeam(tx, app, event)
-        : event.type === "cuenta.abierta"
-        ? await applyAccountOpened(tx, app, event, now)
-        : event.type === "uso.contado"
-          ? await applyUsage(tx, app, event)
-          : event.type === "pago.comprobante"
-            ? await applyReceipt(tx, app, messageId, event, deps, now)
-            : await applySupport(tx, app, event)
+        : event.type === "account.opened"
+          ? await applyAccountOpened(tx, app, event, now)
+          : event.type === "usage.counted"
+            ? await applyUsage(tx, app, event)
+            : event.type === "payment.receipt"
+              ? await applyReceipt(tx, app, messageId, event, deps, now)
+              : await applySupport(tx, app, event)
     await tx
       .update(appContractMessage)
       .set({ accountId })
@@ -519,7 +537,7 @@ export async function answerAppState(
     found: true,
     access: {
       allowed: decision.allowed,
-      status: decision.status,
+      status: CONTRACT_STATUS_OF[decision.status as keyof typeof CONTRACT_STATUS_OF],
       reason: decision.reason,
       readOnlyAt: sub?.status === "gracia" ? iso(readOnlyAtOf(sub, now)) : null,
       trialEndsAt: sub?.status === "prueba" ? iso(sub.trialEndsAt) : null,

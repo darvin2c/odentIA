@@ -15,7 +15,7 @@ export interface MediaPhoto {
   colorMain: boolean
   width: number | null
   height: number | null
-  cutout: "propuesta" | "usada" | null
+  cutout: "proposed" | "used" | null
   urls: {
     miniatura: string
     vitrina: string

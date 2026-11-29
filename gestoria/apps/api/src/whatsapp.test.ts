@@ -323,7 +323,7 @@ describe("lo que llega por WhatsApp", () => {
       .select()
       .from(conversationMessage)
       .where(eq(conversationMessage.conversationId, conv.id))
-    expect(messages.map((m) => m.author)).toEqual(["cliente", "sofi"])
+    expect(messages.map((m) => m.author)).toEqual(["customer", "sofi"])
     expect(messages[0]?.externalId).toBe("wamid.uno")
     const outs = asked.filter((a) => a.method === "POST" && a.url.pathname.endsWith("/messages"))
     expect(outs).toHaveLength(1)
@@ -332,7 +332,7 @@ describe("lo que llega por WhatsApp", () => {
       .select()
       .from(whatsappSend)
       .where(eq(whatsappSend.messageId, messages[1]!.id))
-    expect(sent).toMatchObject({ state: "enviado", externalId: "wamid.salio1" })
+    expect(sent).toMatchObject({ state: "sent", externalId: "wamid.salio1" })
     // Lo que se guardó es lo que vio la persona: dos mensajes, una sola respuesta.
     expect(replies).toHaveLength(0)
   })
@@ -400,7 +400,7 @@ describe("lo que llega por WhatsApp", () => {
         conversationId: conv.id,
         author: "sofi",
         text: "¿Pudiste ver la zapatilla?",
-        delivery: "sin_enviar",
+        delivery: "unsent",
         actorUserId: "agente:sofi",
       })
       .returning({ id: conversationMessage.id })
@@ -409,7 +409,7 @@ describe("lo que llega por WhatsApp", () => {
       .select()
       .from(whatsappSend)
       .where(eq(whatsappSend.messageId, late!.id))
-    expect(row?.state).toBe("fuera_de_plazo")
+    expect(row?.state).toBe("out_of_window")
     expect(asked.filter((a) => a.url.pathname.endsWith("/messages"))).toHaveLength(0)
     const status = await call("rosa", "GET", `${base}/whatsapp`)
     expect(status.json.week.late).toBe(1)
@@ -431,7 +431,7 @@ describe("lo que llega por WhatsApp", () => {
         conversationId: conv.id,
         author: "sofi",
         text: "Te escribo en un momento.",
-        delivery: "sin_enviar",
+        delivery: "unsent",
         actorUserId: "agente:sofi",
       })
       .returning({ id: conversationMessage.id })
@@ -442,7 +442,7 @@ describe("lo que llega por WhatsApp", () => {
       .select()
       .from(whatsappSend)
       .where(eq(whatsappSend.messageId, unsure!.id))
-    expect(row?.state).toBe("en_duda")
+    expect(row?.state).toBe("in_doubt")
   })
 
   it("la foto del producto que mostró Sofi sale después del texto, con un enlace que vence", async () => {
@@ -475,7 +475,7 @@ describe("lo que llega por WhatsApp", () => {
       conversationId: conv.id,
       author: "sofi",
       text: "¿Es esta? La Zapatilla blanca, S/ 129.",
-      delivery: "sin_enviar",
+      delivery: "unsent",
       actorUserId: "agente:sofi",
       detail: { medios: [{ kind: "foto", id: photo!.id, productId: made.json.product.id }] },
     })

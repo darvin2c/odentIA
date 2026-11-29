@@ -600,7 +600,7 @@ export function PhotosCard() {
                         {sofi.value}
                       </span>
                     ) : null}
-                    {m?.cutout === "propuesta" && edit ? (
+                    {m?.cutout === "proposed" && edit ? (
                       <CutoutProposal photo={m} storeId={store.id} patch={patch} />
                     ) : null}
                   </span>
@@ -697,7 +697,7 @@ export function PhotosCard() {
                             Quitar el fondo
                           </DropdownMenuItem>
                         ) : null}
-                        {m?.cutout === "usada" ? (
+                        {m?.cutout === "used" ? (
                           <DropdownMenuItem
                             onClick={() =>
                               patch.mutate({

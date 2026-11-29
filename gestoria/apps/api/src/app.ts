@@ -445,7 +445,7 @@ function namedValueOf(c: Context, name: UrlKind, before: string): string | undef
   return value === undefined ? undefined : fromUrl(name, value)
 }
 
-/** Las claves de los filtros de Clientes en la dirección y la que usan los grupos guardados. */
+/** Las claves de los filtros de Clientes (las mismas que guarda un grupo) y la de antes, en español. */
 const CUSTOMER_QUERY = {
   segment: "grupo",
   measure: "medida",
@@ -458,6 +458,18 @@ const CUSTOMER_VALUES: Partial<Record<keyof typeof CUSTOMER_QUERY, UrlKind>> = {
   segment: "segment",
   promotions: "promotions",
   sort: "sort",
+}
+
+/** Las campañas de Argos con el nombre de antes, en español: valen un despliegue más en la ruta. */
+const LEGACY_ACTIONS: Record<string, string> = {
+  carrito: "cart",
+  combina: "pairs_with",
+  recompra: "repurchase",
+  cumpleanos: "birthday",
+  recuperar: "win_back",
+  despertar: "wake_up",
+  nuevo: "new",
+  liquidacion: "clearance",
 }
 
 async function bodyOf<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
@@ -1080,7 +1092,7 @@ export function createApp(deps: AppDeps) {
   )
   app.get("/api/stores/:id/catalog/sample-sheet", async (c) => {
     // Se pide desde la tienda, como todo lo de /api; la hoja no lleva datos de nadie.
-    await inStore(deps.appDb, c.get("person"), c.req.param("id"), "catalogo.ver", async () => {})
+    await inStore(deps.appDb, c.get("person"), c.req.param("id"), "catalog.view", async () => {})
     return c.body(exampleSheet(), 200, {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": 'attachment; filename="catalogo-ejemplo.csv"',
@@ -1620,13 +1632,13 @@ export function createApp(deps: AppDeps) {
 
   // Las clientas (entrega 4): la lista, la ficha, «¿Es la misma clienta?», unir y separar.
   // Con los filtros de «Lo que Argos calcula» (`?segment=…&measure=…`), que se guardan en un grupo
-  // con sus claves de antes (`grupo`, `medida`…); «buscar» sigue valiendo como «q».
+  // con las mismas claves; las de antes (`grupo`, `medida`…) y «buscar» (como «q») siguen valiendo.
   app.get("/api/stores/:id/customers", async (c) => {
     const filters = listFilters.parse({
       ...Object.fromEntries(
-        Object.entries(CUSTOMER_QUERY).map(([name, saved]) => {
+        Object.entries(CUSTOMER_QUERY).map(([name, before]) => {
           const kind = CUSTOMER_VALUES[name as keyof typeof CUSTOMER_QUERY]
-          return [saved, kind ? namedValueOf(c, kind, saved) : queryOf(c, name, saved)]
+          return [name, kind ? namedValueOf(c, kind, before) : queryOf(c, name, before)]
         }),
       ),
       q: queryOf(c, "q", "buscar"),
@@ -1860,7 +1872,7 @@ export function createApp(deps: AppDeps) {
     } else input = await bodyOf(c, customerMessageInput)
     const { id, conversationId } = c.req.param()
     // Primero el permiso: quien no prueba a Sofi (Configuración) no gasta el cupo de la tienda.
-    await inStore(deps.appDb, c.get("person"), id, "configuracion", async () => {})
+    await inStore(deps.appDb, c.get("person"), id, "settings", async () => {})
     const now = Date.now()
     const seen = testsBy.get(id)
     if (!seen || now - seen.since > TEST_WINDOW_MS) testsBy.set(id, { since: now, count: 1 })
@@ -1933,7 +1945,7 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/argos", async (c) =>
     c.json(await argosView(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  // Lo que decide una persona de las campañas de Argos (`argos.decidir`, `argos-view.ts`).
+  // Lo que decide una persona de las campañas de Argos (`argos.decide`, `argos-view.ts`).
   app.patch("/api/stores/:id/argos/rules", async (c) => {
     const input = await bodyOf(c, argosRulesInput)
     return c.json(await updateArgosRules(deps.appDb, c.get("person"), c.req.param("id"), input))
@@ -1941,7 +1953,15 @@ export function createApp(deps: AppDeps) {
   app.patch("/api/stores/:id/argos/campaigns/:action", async (c) => {
     const input = await bodyOf(c, campaignModeInput)
     const { id, action } = c.req.param()
-    return c.json(await setCampaignMode(deps.appDb, c.get("person"), id, action, input))
+    return c.json(
+      await setCampaignMode(
+        deps.appDb,
+        c.get("person"),
+        id,
+        LEGACY_ACTIONS[action] ?? action,
+        input,
+      ),
+    )
   })
   app.post("/api/stores/:id/argos/briefs/:briefId/approve", async (c) => {
     const { id, briefId } = c.req.param()
@@ -1988,7 +2008,7 @@ export function createApp(deps: AppDeps) {
 
   // La Ayuda (ADR 0227): el panel común de todas las apps pide aquí la pantalla, le pregunta a
   // Ariadna con la guía de gestorIA, dice si le sirvió y escribe a soporte. «Tus casos con
-  // soporte» es de quien puede escribirle (`ayuda.pedir`).
+  // soporte» es de quien puede escribirle (`help.request`).
   app.get("/api/stores/:id/help/screen", async (c) =>
     c.json({
       data: await helpScreen(

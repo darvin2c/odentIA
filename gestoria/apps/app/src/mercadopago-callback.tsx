@@ -18,7 +18,7 @@ export function MercadoPagoReturnPage() {
   const storeOfState = /^([0-9a-f-]{36})\./.exec(params.state ?? "")?.[1] ?? null
   const finish = useMutation({
     mutationFn: () =>
-      api<{ storeId: string; mode: "prueba" | "real" }>("/api/payment-link/callback", {
+      api<{ storeId: string; mode: "test" | "live" }>("/api/payment-link/callback", {
         method: "POST",
         body: { state: params.state ?? "", code: params.code ?? "" },
       }),

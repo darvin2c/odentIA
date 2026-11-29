@@ -35,7 +35,7 @@ export interface Proposal {
   kind: ProposalKind
   value: unknown
   reason: string
-  state: "propuesta" | "usada" | "cambiada" | "descartada"
+  state: "proposed" | "used" | "changed" | "discarded"
   productId: string | null
   itemId: string | null
   loadId: string | null
@@ -59,7 +59,7 @@ export interface Cap {
 
 export interface LastLook {
   id: string
-  state: "mirando" | "lista" | "fallo"
+  state: "looking" | "done" | "failed"
   failure: string | null
   notice: string | null
   photos: number

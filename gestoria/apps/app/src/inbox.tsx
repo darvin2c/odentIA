@@ -15,18 +15,18 @@ type Chat = {
   id: string
   channel: "whatsapp" | "instagram" | "messenger"
   name: string | null
-  handler: "sofi" | "persona"
+  handler: "sofi" | "person"
   assignedTo: string | null
   reason: string | null
   closedAt: string | null
 }
 const channels = { whatsapp: "WhatsApp", instagram: "Instagram", messenger: "Messenger" }
 const receiptWords = {
-  enviando: "Envío sin confirmar",
-  enviado: "Enviado",
-  rechazado: "No se entregó",
-  en_duda: "En duda · comprueba el chat antes de volver a escribir",
-  fuera_de_plazo: "No salió · pasaron las 24 horas",
+  sending: "Envío sin confirmar",
+  sent: "Enviado",
+  rejected: "No se entregó",
+  in_doubt: "En duda · comprueba el chat antes de volver a escribir",
+  out_of_window: "No salió · pasaron las 24 horas",
   delivered: "Entregado",
   read: "Leído",
 }
@@ -36,7 +36,7 @@ const groupOf = (chat: Chat) =>
 
 export function InboxPage() {
   const { store, meId } = useStoreContext()
-  if (!store.permissions.includes("ventas.atender"))
+  if (!store.permissions.includes("sales.handle"))
     return <EmptyState icon={MessageCircle} title="Tu rol no tiene acceso a los chats" />
   return <Inbox key={store.id + meId} />
 }
@@ -172,7 +172,7 @@ function Inbox() {
                     : "Todavía no hay un canal conectado."}
                 </p>
               )}
-              {!list.data.connected && store.permissions.includes("configuracion") && (
+              {!list.data.connected && store.permissions.includes("settings") && (
                 <Link
                   className="m-3 underline"
                   to="/s/$id/settings/integrations"
@@ -240,12 +240,12 @@ function Inbox() {
                 thread.data.messages.map((m) => (
                   <article
                     key={m.id}
-                    className={`max-w-[85%] rounded-xl border p-3 text-sm ${m.author === "cliente" ? "self-start bg-card" : "self-end bg-accent"}`}
+                    className={`max-w-[85%] rounded-xl border p-3 text-sm ${m.author === "customer" ? "self-start bg-card" : "self-end bg-accent"}`}
                   >
                     <strong>
                       {m.author === "sofi"
                         ? "Sofi"
-                        : m.author === "persona"
+                        : m.author === "person"
                           ? "Equipo"
                           : (chat.name ?? "Clienta")}
                     </strong>
@@ -258,7 +258,7 @@ function Inbox() {
                         hour: "2-digit",
                         minute: "2-digit",
                       })}
-                      {m.author !== "cliente" &&
+                      {m.author !== "customer" &&
                         ` · ${m.receipt ? receiptWords[m.receipt] : "Pendiente de envío"}`}
                     </small>
                   </article>

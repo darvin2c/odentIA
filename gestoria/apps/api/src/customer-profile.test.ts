@@ -133,7 +133,7 @@ const model: ChatModel = {
 
 /* ---------------------------------------------------------------- ayudas */
 
-async function chat(channel: "whatsapp" | "instagram" | "messenger" | "prueba", name: string) {
+async function chat(channel: "whatsapp" | "instagram" | "messenger" | "test", name: string) {
   const [row] = await db.ownerDb
     .insert(conversation)
     .values({ storeId, channel, customerName: name, createdBy: "canal" })
@@ -148,7 +148,7 @@ async function says(conversationId: string, text: string, minutesAgo = 120) {
     .values({
       storeId,
       conversationId,
-      author: "cliente",
+      author: "customer",
       text,
       actorUserId: "canal",
       createdAt: new Date(Date.now() - minutesAgo * 60_000),
@@ -229,7 +229,7 @@ beforeAll(async () => {
     staffName: "Ana de Soporte",
     minutes: 30,
     reason: "Revisar las fichas",
-    state: "aceptado",
+    state: "accepted",
     requestExpiresAt: new Date(at.getTime() + HOUR),
     answeredAt: at,
     answeredBy: "u-rosa",
@@ -239,14 +239,14 @@ beforeAll(async () => {
     await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).json.method.id
   ids.reparto = (
     await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
     })
   ).json.method.id
@@ -276,7 +276,7 @@ beforeAll(async () => {
   ids.botin40 = of("40")
   for (const variantId of [ids.t37, ids.t38, ids.t39, ids.botin40])
     await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 20,
     })
 }, 120_000)
@@ -329,7 +329,7 @@ describe("las reglas de la base", () => {
         conversationId,
         author: "sofi",
         text: "¿Te aviso cuando llegue algo nuevo?",
-        delivery: "sin_enviar",
+        delivery: "unsent",
         actorUserId: SOFI_ACTOR,
       })
       .returning({ id: conversationMessage.id })
@@ -341,9 +341,9 @@ describe("las reglas de la base", () => {
   ): typeof customerFact.$inferInsert => ({
     storeId,
     customerId,
-    key: "distrito",
+    key: "district",
     value: "Surco",
-    source: "respuesta",
+    source: "reply",
     ...over,
   })
 
@@ -353,7 +353,7 @@ describe("las reglas de la base", () => {
     ).rejects.toThrow()
     await expect(
       asArgos((tx) =>
-        tx.insert(customerFact).values(fact({ source: "tienda", actorUserId: ARGOS_ACTOR })),
+        tx.insert(customerFact).values(fact({ source: "store", actorUserId: ARGOS_ACTOR })),
       ),
     ).rejects.toThrow()
     await expect(
@@ -362,14 +362,14 @@ describe("las reglas de la base", () => {
     // A nombre de otra persona, tampoco.
     await expect(
       asLucia((tx) =>
-        tx.insert(customerFact).values(fact({ source: "tienda", actorUserId: "u-rosa" })),
+        tx.insert(customerFact).values(fact({ source: "store", actorUserId: "u-rosa" })),
       ),
     ).rejects.toThrow()
     await asArgos((tx) => tx.insert(customerFact).values(fact({ actorUserId: ARGOS_ACTOR })))
     await asLucia((tx) =>
       tx
         .insert(customerFact)
-        .values(fact({ source: "tienda", value: "Miraflores", actorUserId: "u-lucia" })),
+        .values(fact({ source: "store", value: "Miraflores", actorUserId: "u-lucia" })),
     )
     // Lo que corrigió la tienda, Argos ya no lo escribe; lo demás de ella, sí.
     await expect(
@@ -378,7 +378,7 @@ describe("las reglas de la base", () => {
     await asArgos((tx) =>
       tx
         .insert(customerFact)
-        .values(fact({ key: "gustos", value: "Zapatillas blancas", actorUserId: ARGOS_ACTOR })),
+        .values(fact({ key: "tastes", value: "Zapatillas blancas", actorUserId: ARGOS_ACTOR })),
     )
     // Y nada se cambia ni se borra: el historial son sus filas.
     await expect(
@@ -397,7 +397,7 @@ describe("las reglas de la base", () => {
       customerId,
       conversationId,
       channel: "whatsapp" as const,
-      state: "si" as const,
+      state: "yes" as const,
       messageId: saidId,
       quote: "mándame las novedades",
       actorUserId: SOFI_ACTOR,
@@ -428,7 +428,7 @@ describe("las reglas de la base", () => {
 
     const seen = await record(customerId)
     expect(seen.profile.consent).toMatchObject({
-      state: "si",
+      state: "yes",
       quote: "mándame las novedades",
       channel: "whatsapp",
     })
@@ -436,7 +436,7 @@ describe("las reglas de la base", () => {
     // La conversación muestra lo anotado junto al mensaje de ella.
     const view = await call("lucia", "GET", `${base}/conversations/${conversationId}`)
     expect(view.status).toBe(200)
-    expect(view.json.conversation.consentNotes).toMatchObject([{ state: "si", messageId: saidId }])
+    expect(view.json.conversation.consentNotes).toMatchObject([{ state: "yes", messageId: saidId }])
   })
 })
 
@@ -457,17 +457,17 @@ describe("Argos perfila", () => {
     })
     andrea = order.customerId!
     answers.set("[andrea]", [
-      { clave: "medida", valor: "38", cita: "¿hay en 38?" },
+      { clave: "measure", valor: "38", cita: "¿hay en 38?" },
       { clave: "instagram", valor: "@andre.castillo", cita: "me encuentras como @andre.castillo" },
-      { clave: "cumpleanos", valor: "--12-15", cita: "es para mi cumple, el 15 de dic" },
-      { clave: "distrito", valor: "Lince", cita: "Lince" },
+      { clave: "birthday", valor: "--12-15", cita: "es para mi cumple, el 15 de dic" },
+      { clave: "district", valor: "Lince", cita: "Lince" },
       // Inventado: no lo dijo.
-      { clave: "gustos", valor: "Botines", cita: "me encantan los botines" },
+      { clave: "tastes", valor: "Botines", cita: "me encantan los botines" },
       // Una talla que la tienda no tiene, y una fecha que no existe.
-      { clave: "medida", valor: "44", cita: "es para mi cumple" },
-      { clave: "cumpleanos", valor: "--02-30", cita: "el 15 de dic" },
+      { clave: "measure", valor: "44", cita: "es para mi cumple" },
+      { clave: "birthday", valor: "--02-30", cita: "el 15 de dic" },
       // El canal sale de las cuentas, no del modelo.
-      { clave: "canal", valor: "instagram", cita: "en insta" },
+      { clave: "channel", valor: "instagram", cita: "en insta" },
     ])
   })
 
@@ -489,7 +489,7 @@ describe("Argos perfila", () => {
 
     const { profile } = await record(andrea)
     expect(profile.measureLabel).toBe("Talla")
-    expect(profile.facts.medida).toMatchObject({
+    expect(profile.facts.measure).toMatchObject({
       label: "Talla",
       value: "38",
       source: "chat",
@@ -498,31 +498,31 @@ describe("Argos perfila", () => {
       alternatives: [],
     })
     // Antes, de sus compras: el historial lo cuenta.
-    expect(profile.facts.medida.history.map((h: Json) => [h.value, h.source])).toEqual([
+    expect(profile.facts.measure.history.map((h: Json) => [h.value, h.source])).toEqual([
       ["38", "chat"],
-      ["37", "pedido"],
+      ["37", "order"],
     ])
-    expect(profile.facts.medida.history[1].orderNumber).toMatch(/^\d{4}$/)
+    expect(profile.facts.measure.history[1].orderNumber).toMatch(/^\d{4}$/)
     expect(profile.facts.instagram).toMatchObject({ value: "@andre.castillo", source: "chat" })
-    expect(profile.facts.cumpleanos).toMatchObject({
+    expect(profile.facts.birthday).toMatchObject({
       label: "Cumpleaños",
       value: "15 de diciembre",
       raw: "--12-15",
       quote: "es para mi cumple, el 15 de dic",
     })
-    expect(profile.facts.distrito).toMatchObject({
+    expect(profile.facts.district).toMatchObject({
       value: "Lince",
-      source: "pedido",
+      source: "order",
       quote: "Lince",
     })
-    expect(profile.facts.distrito.orderNumber).toMatch(/^\d{4}$/)
-    expect(profile.facts.canal).toMatchObject({
+    expect(profile.facts.district.orderNumber).toMatch(/^\d{4}$/)
+    expect(profile.facts.channel).toMatchObject({
       label: "Canal preferido",
       value: "WhatsApp",
       raw: "whatsapp",
-      source: "respuesta",
+      source: "reply",
     })
-    expect(profile.facts.gustos).toBeUndefined()
+    expect(profile.facts.tastes).toBeUndefined()
     expect(profile.canCorrect).toBe(true)
     expect(await asArgos((tx) => readingOf(tx, storeId, andreaChat))).toBe(lastSeq)
   })
@@ -541,7 +541,7 @@ describe("Argos perfila", () => {
     const live = await chat("whatsapp", "Pía")
     await says(live, "recién escribo [pia]", 5)
     await buys(live, ids.t39, { customerName: "Pía" })
-    const test = await chat("prueba", "Prueba")
+    const test = await chat("test", "Prueba")
     await says(test, "soy de prueba [prueba]")
     const nobody = await chat("instagram", "Sin pedido")
     await says(nobody, "solo miro [nadie]")
@@ -642,30 +642,30 @@ describe("Argos perfila", () => {
     await buys(carla, ids.t37, { customerName: "Carla Mendoza" }, false)
     await profileStore(db.appDb, storeId, new Date(), null)
     const { profile } = await record(first.customerId!)
-    expect(profile.facts.medida).toMatchObject({
+    expect(profile.facts.measure).toMatchObject({
       value: "39",
-      source: "pedido",
+      source: "order",
       alternatives: [{ value: "38", raw: "38" }],
     })
   })
 
   it("lo que corrigió la tienda no se pisa, aunque ella diga otra cosa después", async () => {
     const fixed = await call("lucia", "POST", `${base}/customers/${andrea}/details`, {
-      key: "distrito",
+      key: "district",
       value: "San Isidro, su oficina",
     })
     expect(fixed.status).toBe(200)
     await says(andreaChat, "ahora recíbelo en Surco porfa [andrea2]", 60)
-    answers.set("[andrea2]", [{ clave: "distrito", valor: "Surco", cita: "recíbelo en Surco" }])
+    answers.set("[andrea2]", [{ clave: "district", valor: "Surco", cita: "recíbelo en Surco" }])
     const run = await profileStore(db.appDb, storeId, new Date(), model)
     expect(run.refused).toBe(0)
     const { profile } = await record(andrea)
-    expect(profile.facts.distrito).toMatchObject({
+    expect(profile.facts.district).toMatchObject({
       value: "San Isidro, su oficina",
-      source: "tienda",
+      source: "store",
       byName: "Lucía Torres",
     })
-    expect(profile.facts.distrito.history.map((h: Json) => h.value)).toEqual([
+    expect(profile.facts.district.history.map((h: Json) => h.value)).toEqual([
       "San Isidro, su oficina",
       "Lince",
     ])
@@ -686,34 +686,35 @@ describe("«Corregir»", () => {
     call(who, "POST", `/api/stores/${store}/customers/${id}/details`, { key, value })
 
   it("lo hace quien atiende; soporte no, y otra tienda no la encuentra", async () => {
-    expect((await fix("soporte", "distrito", "Lince")).status).toBe(403)
-    expect((await fix("ajena", "distrito", "Lince")).status).toBe(404)
-    expect((await fix("ajena", "distrito", "Lince", otherStore)).status).toBe(404)
-    const ok = await fix("lucia", "distrito", "Lince")
+    expect((await fix("soporte", "district", "Lince")).status).toBe(403)
+    expect((await fix("ajena", "district", "Lince")).status).toBe(404)
+    expect((await fix("ajena", "district", "Lince", otherStore)).status).toBe(404)
+    const ok = await fix("lucia", "district", "Lince")
     expect(ok.status).toBe(200)
-    expect(ok.json.profile.facts.distrito).toMatchObject({ value: "Lince", source: "tienda" })
+    expect(ok.json.profile.facts.district).toMatchObject({ value: "Lince", source: "store" })
     // Lo mismo otra vez no suma otra fila.
-    await fix("lucia", "distrito", "Lince")
-    expect((await factsOf(id)).filter((f) => f.key === "distrito")).toHaveLength(1)
+    await fix("lucia", "district", "Lince")
+    expect((await factsOf(id)).filter((f) => f.key === "district")).toHaveLength(1)
   })
 
   it("comprueba cada dato y lo guarda como se lee", async () => {
-    const bad = await fix("lucia", "cumpleanos", "--02-30")
+    const bad = await fix("lucia", "birthday", "--02-30")
     expect(bad.status).toBe(400)
     expect(bad.json.error.fields.value).toBe("Elige un día y un mes que existan")
-    expect(
-      (await fix("lucia", "cumpleanos", "--02-29")).json.profile.facts.cumpleanos,
-    ).toMatchObject({ value: "29 de febrero", raw: "--02-29" })
-    expect((await fix("lucia", "canal", "telegram")).status).toBe(400)
-    expect((await fix("lucia", "canal", "instagram")).json.profile.facts.canal.value).toBe(
+    expect((await fix("lucia", "birthday", "--02-29")).json.profile.facts.birthday).toMatchObject({
+      value: "29 de febrero",
+      raw: "--02-29",
+    })
+    expect((await fix("lucia", "channel", "telegram")).status).toBe(400)
+    expect((await fix("lucia", "channel", "instagram")).json.profile.facts.channel.value).toBe(
       "Instagram",
     )
     expect((await fix("lucia", "instagram", "sara.gomez_")).json.profile.facts.instagram.raw).toBe(
       "@sara.gomez_",
     )
     expect((await fix("lucia", "instagram", "sara gómez")).status).toBe(400)
-    expect((await fix("lucia", "gustos", " ")).status).toBe(400)
-    expect((await fix("lucia", "medida", "x".repeat(121))).status).toBe(400)
+    expect((await fix("lucia", "tastes", " ")).status).toBe(400)
+    expect((await fix("lucia", "measure", "x".repeat(121))).status).toBe(400)
     expect((await fix("lucia", "telefono", "1")).status).toBe(400)
   })
 })
@@ -731,9 +732,9 @@ describe("la familia unida", () => {
       tx.insert(customerFact).values({
         storeId,
         customerId: newer,
-        key: "gustos",
+        key: "tastes",
         value: "Sandalias",
-        source: "respuesta",
+        source: "reply",
         actorUserId: ARGOS_ACTOR,
       }),
     )
@@ -743,7 +744,7 @@ describe("la familia unida", () => {
         customerId: newer,
         conversationId: two,
         channel: "instagram",
-        state: "si",
+        state: "yes",
         messageId: said.id,
         quote: "sí quiero promos",
         actorUserId: SOFI_ACTOR,
@@ -754,22 +755,22 @@ describe("la familia unida", () => {
     // Desde cualquiera de las dos se ve la misma ficha, con todo.
     const seen = await record(newer)
     expect(seen.id).toBe(older)
-    expect(seen.profile.facts.gustos).toMatchObject({ value: "Sandalias" })
-    expect(seen.profile.consent).toMatchObject({ state: "si", channel: "instagram" })
+    expect(seen.profile.facts.tastes).toMatchObject({ value: "Sandalias" })
+    expect(seen.profile.consent).toMatchObject({ state: "yes", channel: "instagram" })
     expect(seen.profile.channels).toEqual(["whatsapp", "instagram"])
     // Corregir desde la que se unió anota en la que se ve, y Argos ya no la pisa en ninguna.
     const fixed = await call("lucia", "POST", `${base}/customers/${newer}/details`, {
-      key: "gustos",
+      key: "tastes",
       value: "Sandalias de colores",
     })
-    expect(fixed.json.profile.facts.gustos).toMatchObject({ source: "tienda" })
+    expect(fixed.json.profile.facts.tastes).toMatchObject({ source: "store" })
     const [row] = await db.ownerDb
       .select()
       .from(customerFact)
-      .where(and(eq(customerFact.source, "tienda"), eq(customerFact.value, "Sandalias de colores")))
+      .where(and(eq(customerFact.source, "store"), eq(customerFact.value, "Sandalias de colores")))
     expect(row?.customerId).toBe(older)
     await profileStore(db.appDb, storeId, new Date(), null)
-    expect((await record(older)).profile.facts.gustos.value).toBe("Sandalias de colores")
+    expect((await record(older)).profile.facts.tastes.value).toBe("Sandalias de colores")
   })
 })
 
@@ -793,29 +794,29 @@ describe("cada valor sale de su cita", () => {
     checkClaims([{ clave, valor, cita }], reading(text), catalog).checked.map((c) => c.fact.value)
 
   it("el distrito está en la cita, sin tildes ni mayúsculas", () => {
-    expect(kept("me lo mandas a breña porfa", "distrito", "Breña")).toEqual(["Breña"])
-    expect(kept("me lo mandas a BRENA porfa", "distrito", "Breña")).toEqual(["Breña"])
+    expect(kept("me lo mandas a breña porfa", "district", "Breña")).toEqual(["Breña"])
+    expect(kept("me lo mandas a BRENA porfa", "district", "Breña")).toEqual(["Breña"])
     // La cita está en su mensaje, pero el distrito no está en ella.
-    expect(kept("me lo mandas a mi casa porfa", "distrito", "Surco")).toEqual([])
+    expect(kept("me lo mandas a mi casa porfa", "district", "Surco")).toEqual([])
   })
 
   it("el cumpleaños: la cita trae el día y el mes", () => {
-    expect(kept("cumplo el 12 de marzo", "cumpleanos", "--03-12")).toEqual(["--03-12"])
-    expect(kept("cumplo el 12/03", "cumpleanos", "--03-12")).toEqual(["--03-12"])
-    expect(kept("cumplo el 12 de mar", "cumpleanos", "--03-12")).toEqual(["--03-12"])
-    expect(kept("cumplo el 5 de setiembre", "cumpleanos", "--09-05")).toEqual(["--09-05"])
+    expect(kept("cumplo el 12 de marzo", "birthday", "--03-12")).toEqual(["--03-12"])
+    expect(kept("cumplo el 12/03", "birthday", "--03-12")).toEqual(["--03-12"])
+    expect(kept("cumplo el 12 de mar", "birthday", "--03-12")).toEqual(["--03-12"])
+    expect(kept("cumplo el 5 de setiembre", "birthday", "--09-05")).toEqual(["--09-05"])
     // Sin fecha en la cita, o con otro día u otro mes, no.
-    expect(kept("es para mi cumple", "cumpleanos", "--03-12")).toEqual([])
-    expect(kept("cumplo el 13 de marzo", "cumpleanos", "--03-12")).toEqual([])
-    expect(kept("cumplo el 12 de abril", "cumpleanos", "--03-12")).toEqual([])
-    expect(kept("nos vemos el 12, martes", "cumpleanos", "--03-12")).toEqual([])
+    expect(kept("es para mi cumple", "birthday", "--03-12")).toEqual([])
+    expect(kept("cumplo el 13 de marzo", "birthday", "--03-12")).toEqual([])
+    expect(kept("cumplo el 12 de abril", "birthday", "--03-12")).toEqual([])
+    expect(kept("nos vemos el 12, martes", "birthday", "--03-12")).toEqual([])
   })
 
   it("los gustos: al menos una palabra con contenido del valor está en la cita", () => {
-    expect(kept("me encantan los botines negros", "gustos", "Botines")).toEqual(["Botines"])
-    expect(kept("busco algo cómodo", "gustos", "Zapatillas cómodas")).toEqual([])
+    expect(kept("me encantan los botines negros", "tastes", "Botines")).toEqual(["Botines"])
+    expect(kept("busco algo cómodo", "tastes", "Zapatillas cómodas")).toEqual([])
     // Palabras cortas no cuentan.
-    expect(kept("me gusta lo de la tienda", "gustos", "lo de la")).toEqual([])
+    expect(kept("me gusta lo de la tienda", "tastes", "lo de la")).toEqual([])
   })
 })
 
@@ -831,14 +832,14 @@ describe("cada ficha se lleva lo suyo", () => {
     expect(
       (await call("lucia", "POST", `${base}/customers/merge`, { a: older, b: newer })).status,
     ).toBe(200)
-    answers.set("[nora]", [{ clave: "distrito", valor: "Barranco", cita: "vivo en Barranco" }])
+    answers.set("[nora]", [{ clave: "district", valor: "Barranco", cita: "vivo en Barranco" }])
     await profileStore(db.appDb, storeId, new Date(), model)
-    expect((await record(older)).profile.facts.distrito).toMatchObject({ value: "Barranco" })
-    const [row] = (await factsOf(newer)).filter((f) => f.key === "distrito")
+    expect((await record(older)).profile.facts.district).toMatchObject({ value: "Barranco" })
+    const [row] = (await factsOf(newer)).filter((f) => f.key === "district")
     expect(row).toMatchObject({ value: "Barranco", source: "chat" })
     expect((await call("lucia", "POST", `${base}/customers/${newer}/split`)).status).toBe(200)
-    expect((await record(newer)).profile.facts.distrito).toMatchObject({ value: "Barranco" })
-    expect((await record(older)).profile.facts.distrito).toBeUndefined()
+    expect((await record(newer)).profile.facts.district).toMatchObject({ value: "Barranco" })
+    expect((await record(older)).profile.facts.district).toBeUndefined()
   })
 
   it("la base le niega a Argos lo que la tienda corrigió en otra ficha de la familia", async () => {
@@ -854,26 +855,26 @@ describe("cada ficha se lleva lo suyo", () => {
       tx.insert(customerFact).values({
         storeId,
         customerId: older!.id,
-        key: "distrito",
+        key: "district",
         value: "Lince",
-        source: "tienda",
+        source: "store",
         actorUserId: "u-lucia",
       }),
     )
-    const byArgos = (customerId: string, key: "distrito" | "gustos") =>
+    const byArgos = (customerId: string, key: "district" | "tastes") =>
       asArgos((tx) =>
         tx.insert(customerFact).values({
           storeId,
           customerId,
           key,
           value: "Surco",
-          source: "respuesta",
+          source: "reply",
           actorUserId: ARGOS_ACTOR,
         }),
       )
-    await expect(byArgos(newer!.id, "distrito")).rejects.toThrow()
+    await expect(byArgos(newer!.id, "district")).rejects.toThrow()
     // Otra clave de la misma familia, sí.
-    await byArgos(newer!.id, "gustos")
+    await byArgos(newer!.id, "tastes")
   })
 })
 
@@ -886,7 +887,7 @@ describe("quien escribe puede no ser la clienta", () => {
     const said = await says(shared, "sí avísame, vivo en Breña [mezcla]")
     const zoe = (await buys(shared, ids.t38, { customerName: "Zoe Lara" })).customerId!
     await buys(shared, ids.t39, { customerId: ruth, customerName: "Ruth Silva" })
-    answers.set("[mezcla]", [{ clave: "distrito", valor: "Breña", cita: "vivo en Breña" }])
+    answers.set("[mezcla]", [{ clave: "district", valor: "Breña", cita: "vivo en Breña" }])
     requests.length = 0
     await profileStore(db.appDb, storeId, new Date(), model)
     const read = requests.map((r) => r.messages.map((m) => String(m.content)).join("\n")).join("\n")
@@ -902,14 +903,13 @@ describe("quien escribe puede no ser la clienta", () => {
         customerId: null,
         conversationId: shared,
         channel: "whatsapp",
-        state: "si",
+        state: "yes",
         messageId: said.id,
         quote: "sí avísame",
         actorUserId: SOFI_ACTOR,
       }),
     )
-    for (const id of [zoe, ruth])
-      expect((await record(id)).profile.consent.state).toBe("sin_preguntar")
+    for (const id of [zoe, ruth]) expect((await record(id)).profile.consent.state).toBe("not_asked")
 
     // En un chat con solo pedidos de ella, sí cuenta aunque se anotó sin ficha.
     const own = await chat("whatsapp", "Ruth")
@@ -921,13 +921,13 @@ describe("quien escribe puede no ser la clienta", () => {
         customerId: null,
         conversationId: own,
         channel: "whatsapp",
-        state: "si",
+        state: "yes",
         messageId: yes.id,
         quote: "avísame",
         actorUserId: SOFI_ACTOR,
       }),
     )
-    expect((await record(ruth)).profile.consent.state).toBe("si")
-    expect((await record(zoe)).profile.consent.state).toBe("sin_preguntar")
+    expect((await record(ruth)).profile.consent.state).toBe("yes")
+    expect((await record(zoe)).profile.consent.state).toBe("not_asked")
   })
 })

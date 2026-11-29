@@ -76,7 +76,7 @@ async function call(who: Who, method: string, path: string, body?: unknown) {
 let orderNumber = 0
 /** Un pedido con lo mínimo, y un paso suyo. */
 async function orderWith(
-  action: "comprobante" | "pago_link" | "no_entregado" | "creado",
+  action: "proof" | "payment_link" | "not_delivered" | "created",
   actorUserId: string | null,
   detail: Record<string, unknown> = {},
   test = false,
@@ -87,7 +87,7 @@ async function orderWith(
     .values({
       storeId,
       number: orderNumber,
-      state: "por_pagar",
+      state: "to_pay",
       channel: "whatsapp",
       customerName: "Carla Mendoza",
       deliveryName: "Reparto",
@@ -95,7 +95,7 @@ async function orderWith(
       deliveryListCents: 0,
       deliveryCents: 0,
       paymentName: "Yape",
-      paymentCollection: "comprobante",
+      paymentCollection: "proof",
       itemsAutoCents: 8500,
       subtotalCents: 8500,
       totalCents: 8500,
@@ -183,45 +183,45 @@ describe("activar un celular y elegir qué llega", () => {
     const mine = await call("lucia", "GET", `${base}/notifications`)
     expect(mine.status).toBe(200)
     expect(mine.json.kinds.map((kind: Json) => [kind.kind, kind.on])).toEqual([
-      ["pagos", true],
+      ["payments", true],
       ["chats", true],
-      ["no_entregado", true],
-      ["sofi_pedido", false],
-      ["preguntas", true],
+      ["undelivered", true],
+      ["sofi_order", false],
+      ["questions", true],
     ])
     expect(mine.json.devices).toBe(1)
     expect(
-      (await call("lucia", "PATCH", `${base}/notifications`, { kinds: ["pagos", "dinero"] }))
+      (await call("lucia", "PATCH", `${base}/notifications`, { kinds: ["payments", "money"] }))
         .status,
     ).toBe(403)
     const saved = await call("lucia", "PATCH", `${base}/notifications`, {
-      kinds: ["pagos", "no_entregado", "sofi_pedido"],
+      kinds: ["payments", "undelivered", "sofi_order"],
     })
     expect(saved.json.kinds.filter((kind: Json) => kind.on).map((kind: Json) => kind.kind)).toEqual(
-      ["pagos", "no_entregado", "sofi_pedido"],
+      ["payments", "undelivered", "sofi_order"],
     )
     const owner = await call("rosa", "GET", `${base}/notifications`)
-    expect(owner.json.kinds.map((kind: Json) => kind.kind)).toContain("dinero")
+    expect(owner.json.kinds.map((kind: Json) => kind.kind)).toContain("money")
   })
 })
 
 describe("el envío", () => {
   it("la primera vez solo dice «Listo»: lo que ya estaba no se avisa", async () => {
-    await orderWith("comprobante", SOFI_ACTOR, { monto: 8500, medio: "Yape" })
+    await orderWith("proof", SOFI_ACTOR, { monto: 8500, medio: "Yape" })
     const first = await collectPushes(db.ownerDb)
     expect(first.map((delivery) => delivery.message.title)).toEqual(["Listo", "Listo", "Listo"])
     expect(await collectPushes(db.ownerDb)).toEqual([])
   })
 
   it("a cada rol lo suyo, lo más nuevo de cada tipo y nada de lo que hizo uno mismo", async () => {
-    await orderWith("comprobante", SOFI_ACTOR, { monto: 8500, medio: "Yape" })
-    await orderWith("comprobante", SOFI_ACTOR, { monto: 14900, medio: "Plin" })
-    await orderWith("pago_link", null, { monto: 13900 })
-    await orderWith("no_entregado", people.kevin.id, { motivo: "No contestó", dia: "jue, 27 nov" })
-    await orderWith("creado", SOFI_ACTOR)
-    await orderWith("creado", people.lucia.id)
+    await orderWith("proof", SOFI_ACTOR, { monto: 8500, medio: "Yape" })
+    await orderWith("proof", SOFI_ACTOR, { monto: 14900, medio: "Plin" })
+    await orderWith("payment_link", null, { monto: 13900 })
+    await orderWith("not_delivered", people.kevin.id, { motivo: "No contestó", dia: "jue, 27 nov" })
+    await orderWith("created", SOFI_ACTOR)
+    await orderWith("created", people.lucia.id)
     // Lo de «Probar a Sofi» no avisa.
-    await orderWith("comprobante", SOFI_ACTOR, { monto: 100, medio: "Yape" }, true)
+    await orderWith("proof", SOFI_ACTOR, { monto: 100, medio: "Yape" }, true)
     const deliveries = await collectPushes(db.ownerDb)
 
     // Rosa (Dueño): todo, también lo de dinero; un solo «por confirmar», el último.
@@ -257,14 +257,14 @@ describe("el envío", () => {
         storeId,
         channel: "whatsapp",
         customerName: "Carla Mendoza",
-        handler: "persona",
+        handler: "person",
         waitingReason: "El cliente lo pidió",
         createdBy: SOFI_ACTOR,
       },
       {
         storeId,
-        channel: "prueba",
-        handler: "persona",
+        channel: "test",
+        handler: "person",
         waitingReason: "Un reclamo",
         createdBy: people.rosa.id,
       },
@@ -287,7 +287,7 @@ describe("el envío", () => {
       .insert(conversation)
       .values([
         { storeId, channel: "whatsapp", customerName: "Valeria", createdBy: SOFI_ACTOR },
-        { storeId, channel: "prueba", createdBy: people.rosa.id },
+        { storeId, channel: "test", createdBy: people.rosa.id },
       ])
       .returning({ id: conversation.id })
     await db.ownerDb.insert(productQuestion).values(
@@ -311,7 +311,7 @@ describe("el envío", () => {
   })
 
   it("el celular que ya no existe se olvida, y quien deja la tienda deja de recibirlos", async () => {
-    await orderWith("comprobante", SOFI_ACTOR, { monto: 5000, medio: "Yape" })
+    await orderWith("proof", SOFI_ACTOR, { monto: 5000, medio: "Yape" })
     const sent: string[] = []
     const result = await runPushRound(db.ownerDb, {
       async send(delivery) {
@@ -334,7 +334,7 @@ describe("el envío", () => {
       .from(pushChoice)
       .where(eq(pushChoice.userId, people.lucia.id))
     expect(left).toEqual([])
-    await orderWith("comprobante", SOFI_ACTOR, { monto: 7000, medio: "Yape" })
+    await orderWith("proof", SOFI_ACTOR, { monto: 7000, medio: "Yape" })
     const deliveries = await collectPushes(db.ownerDb)
     expect(titlesFor(deliveries, "lucia")).toEqual([])
     expect(titlesFor(deliveries, "rosa")).toEqual(["Carla Mendoza envió su Yape de S/ 70"])
@@ -344,19 +344,19 @@ describe("el envío", () => {
     expect(
       (await call("rosa", "DELETE", "/api/push/device", { endpoint: endpointOf("rosa") })).json,
     ).toEqual({ active: false })
-    await orderWith("comprobante", SOFI_ACTOR, { monto: 7000, medio: "Yape" })
+    await orderWith("proof", SOFI_ACTOR, { monto: 7000, medio: "Yape" })
     expect(await collectPushes(db.ownerDb)).toEqual([])
   })
 
   it("al volver a activarlos no llega lo que pasó mientras estuvieron apagados", async () => {
-    await orderWith("no_entregado", people.kevin.id, { motivo: "No contestó", dia: "vie, 28 nov" })
+    await orderWith("not_delivered", people.kevin.id, { motivo: "No contestó", dia: "vie, 28 nov" })
     expect(
       (await call("rosa", "POST", "/api/push/device", { endpoint: endpointOf("rosa"), keys }))
         .status,
     ).toBe(200)
     const again = await collectPushes(db.ownerDb)
     expect(again.map((delivery) => delivery.message.title)).toEqual(["Listo"])
-    await orderWith("comprobante", SOFI_ACTOR, { monto: 3000, medio: "Yape" })
+    await orderWith("proof", SOFI_ACTOR, { monto: 3000, medio: "Yape" })
     expect(titlesFor(await collectPushes(db.ownerDb), "rosa")).toEqual([
       "Carla Mendoza envió su Yape de S/ 30",
     ])

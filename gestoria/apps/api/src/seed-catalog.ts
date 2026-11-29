@@ -184,7 +184,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
         kind: "yape",
         name: "Yape",
         typeCode: "68",
-        collection: "comprobante",
+        collection: "proof",
         phone: "+51987654321",
         holder: "Rosa Quispe M.",
         details: "Yape al 987 654 321 a nombre de Rosa Quispe M.",
@@ -194,17 +194,17 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
         kind: "plin",
         name: "Plin",
         typeCode: "68",
-        collection: "comprobante",
+        collection: "proof",
         phone: "+51987654321",
         holder: "Rosa Quispe M.",
         details: "Plin al 987 654 321 a nombre de Rosa Quispe M.",
       },
       {
         storeId,
-        kind: "transferencia",
+        kind: "transfer",
         name: "Transferencia BCP",
         typeCode: "30",
-        collection: "comprobante",
+        collection: "proof",
         bankCode: "002",
         accountNumber: "191-2345678-0-12",
         cci: "00219100234567801253",
@@ -214,10 +214,10 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
       },
       {
         storeId,
-        kind: "efectivo",
+        kind: "cash",
         name: "Efectivo al recibir",
         typeCode: "10",
-        collection: "al_recibir",
+        collection: "on_delivery",
         details: "Solo en tus zonas de Lima, con tu repartidor",
       },
       {
@@ -225,7 +225,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
         kind: "pos",
         name: "Tarjeta con tu POS",
         typeCode: "48",
-        collection: "al_recibir",
+        collection: "on_delivery",
         details: "Kevin lleva el POS de la tienda",
       },
       {
@@ -248,7 +248,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
         storeId,
         name: "Reparto en Lima",
         type: "DeliveryModeOwnFleet",
-        cost: "por_zona",
+        cost: "by_zone",
         // La plantilla de Lima desde La Victoria (Gamarra): seis zonas con los 50 distritos.
         zones: limaTemplate(SHIP_FROM),
         acceptsPayOnDelivery: true,
@@ -259,7 +259,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
         storeId,
         name: "Recojo en la tienda",
         type: "OnSitePickup",
-        cost: "gratis",
+        cost: "free",
         details: "Jr. Gamarra 650, La Victoria · stand 214",
         openingHours: [{ days: [1, 2, 3, 4, 5, 6], opens: 10 * 60, closes: 19 * 60 }],
         readyIn: "2h",
@@ -269,10 +269,10 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
         storeId,
         name: "Envío a provincia",
         type: "ParcelService",
-        cost: "fijo",
+        cost: "fixed",
         priceCents: 800,
         agencies: ["Shalom", "Olva Courier"],
-        freight: "al_recoger",
+        freight: "on_pickup",
         eta: "De 2 a 4 días",
       },
     ])
@@ -348,7 +348,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
           {
             storeId,
             variantId,
-            kind: "entrada",
+            kind: "entry",
             quantity: 1,
             unitCostCents: seed.costCents(values),
             actorUserId: ADMIN,
@@ -357,7 +357,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
           {
             storeId,
             variantId,
-            kind: "venta",
+            kind: "sale",
             quantity: -1,
             reference: `01${values[0]}`,
             actorUserId: OWNER,
@@ -368,7 +368,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
         moves.push({
           storeId,
           variantId,
-          kind: "entrada",
+          kind: "entry",
           quantity:
             seed.name === "Zapatilla urbana" && values.join(" ") === "blanca 38" ? 4 : entered,
           unitCostCents: seed.costCents(values),
@@ -381,7 +381,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
             {
               storeId,
               variantId,
-              kind: "ajuste",
+              kind: "adjustment",
               quantity: -1,
               reason: "par dañado",
               actorUserId: OWNER,
@@ -390,7 +390,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
             {
               storeId,
               variantId,
-              kind: "venta",
+              kind: "sale",
               quantity: -1,
               reference: "0142",
               actorUserId: OWNER,
@@ -416,15 +416,15 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
     startsOn: dateOnly(-1),
     endsOn: dateOnly(6),
   })
-  const pair = (a: string, b: string, kind: "parecido" | "combina") => {
+  const pair = (a: string, b: string, kind: "similar" | "matches") => {
     const [x, y] = [ids[a]!, ids[b]!].sort()
     return { storeId, productA: x!, productB: y!, kind }
   }
   await tx
     .insert(productLink)
     .values([
-      pair("Zapatilla urbana", "Mocasín azul", "parecido"),
-      pair("Botín de cuero marrón", "Mocasín azul", "parecido"),
-      pair("Zapatilla urbana", "Sandalia", "combina"),
+      pair("Zapatilla urbana", "Mocasín azul", "similar"),
+      pair("Botín de cuero marrón", "Mocasín azul", "similar"),
+      pair("Zapatilla urbana", "Sandalia", "matches"),
     ])
 }

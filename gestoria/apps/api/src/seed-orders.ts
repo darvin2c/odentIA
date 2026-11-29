@@ -206,7 +206,7 @@ export async function seedDemoOrders(tx: Db, storeId: string): Promise<void> {
   await tx.insert(orderPaymentCheck).values({
     storeId,
     paymentId: carlaPaid.payments.at(-1)!.id,
-    outcome: "leida",
+    outcome: "read",
     isPayment: true,
     amountCents: 10200,
     toHolder: true,

@@ -60,7 +60,7 @@ export interface Industry {
 
 /** Las plantillas fijas, las del prototipo (`gestoria/apps/app/prototipo/datos.ts`). */
 export const INDUSTRIES: Record<ProductIndustry, Industry> = {
-  calzado: {
+  footwear: {
     label: "Calzado",
     rowLabel: "Color",
     columnLabel: "Talla",
@@ -70,7 +70,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "horma",
         label: "Cómo calza",
-        type: "opcion",
+        type: "option",
         options: ["Normal", "Chico", "Grande"],
         needed: true,
         ask: "¿Cómo calza? No se ve en las fotos.",
@@ -79,7 +79,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "ancho",
         label: "Si tienes el pie ancho",
-        type: "opcion",
+        type: "option",
         options: ["Tu talla de siempre", "Una talla más"],
         needed: false,
         keys: ["ancho", "pie ancho", "empeine"],
@@ -87,7 +87,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "material",
         label: "Material",
-        type: "opcion",
+        type: "option",
         options: ["Cuero", "Sintético", "Lona", "Gamuza"],
         needed: true,
         visible: "foto",
@@ -97,7 +97,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "plantilla",
         label: "Largo de la plantilla",
-        type: "por_talla",
+        type: "by_size",
         unit: "cm",
         needed: false,
         keys: ["plantilla", "cm", "centímetros", "mide", "medida", "largo"],
@@ -105,13 +105,13 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "limpia",
         label: "Cómo se limpia",
-        type: "texto",
+        type: "text",
         needed: false,
         keys: ["lava", "limpia", "lavadora", "mancha", "destiñe"],
       },
     ],
   },
-  ropa: {
+  clothing: {
     label: "Ropa",
     rowLabel: "Color",
     columnLabel: "Talla",
@@ -121,7 +121,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "tela",
         label: "Tela",
-        type: "opcion",
+        type: "option",
         options: ["Algodón", "Piqué de algodón", "Poliéster", "Lino", "Jean"],
         needed: true,
         visible: "foto",
@@ -131,7 +131,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "medidas",
         label: "Medidas de la prenda por talla",
-        type: "tabla",
+        type: "table",
         columns: ["Pecho", "Largo"],
         unit: "cm",
         needed: true,
@@ -140,7 +140,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "largo",
         label: "Largo",
-        type: "opcion",
+        type: "option",
         options: ["Corto", "A la cadera", "Largo"],
         needed: false,
         visible: "foto",
@@ -149,7 +149,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "calce",
         label: "Calce",
-        type: "opcion",
+        type: "option",
         options: ["Ajustado", "Regular", "Holgado"],
         needed: false,
         ask: "¿Cómo queda: ajustado, regular u holgado?",
@@ -158,14 +158,14 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "cuidado",
         label: "Cuidado",
-        type: "texto",
+        type: "text",
         needed: false,
         visible: "etiqueta",
         keys: ["lava", "encoge", "lavadora", "plancha", "destiñe"],
       },
     ],
   },
-  cosmetica: {
+  cosmetics: {
     label: "Cosmética",
     rowLabel: "Tono",
     columnLabel: null,
@@ -175,7 +175,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "contenido",
         label: "Contenido",
-        type: "opcion",
+        type: "option",
         options: ["3,5 g", "4 g", "15 ml", "30 ml"],
         needed: true,
         visible: "etiqueta",
@@ -185,7 +185,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "piel",
         label: "Para qué tipo de piel",
-        type: "opcion",
+        type: "option",
         options: ["Todo tipo", "Seca", "Grasa", "Mixta", "Sensible"],
         needed: true,
         visible: "etiqueta",
@@ -195,7 +195,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "ingredientes",
         label: "Ingredientes clave",
-        type: "texto",
+        type: "text",
         needed: false,
         visible: "etiqueta",
         keys: ["ingrediente", "tiene", "karité", "vitamina", "vegano", "cruelty"],
@@ -203,7 +203,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "vence",
         label: "Vencimiento del lote en stock",
-        type: "fecha",
+        type: "date",
         needed: true,
         ask: "¿Cuándo vence el lote que tienes?",
         keys: ["vence", "vencimiento", "caduca", "dura"],
@@ -211,7 +211,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "nso",
         label: "Registro sanitario (NSO de DIGEMID)",
-        type: "texto",
+        type: "text",
         needed: true,
         visible: "etiqueta",
         ask: "¿Cuál es su NSO? Está en el envase.",
@@ -219,7 +219,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       },
     ],
   },
-  tecnologia: {
+  technology: {
     label: "Tecnología",
     rowLabel: "Color",
     columnLabel: "Modelo",
@@ -229,7 +229,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "compatible",
         label: "Con qué equipos funciona",
-        type: "texto",
+        type: "text",
         needed: true,
         visible: "etiqueta",
         ask: "¿Con qué equipos funciona?",
@@ -238,7 +238,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "estado_equipo",
         label: "Nuevo, caja abierta o reacondicionado",
-        type: "opcion",
+        type: "option",
         options: ["Nuevo", "Caja abierta", "Reacondicionado"],
         needed: true,
         ask: "¿Es nuevo, de caja abierta o reacondicionado? La ley pide decirlo.",
@@ -249,7 +249,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         // cual está aquí y nunca la promete si falta.
         key: "garantia",
         label: "Garantía",
-        type: "opcion",
+        type: "option",
         options: ["3 meses", "6 meses", "1 año"],
         needed: true,
         keys: ["garantía", "falla", "malogra"],
@@ -257,7 +257,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "incluye",
         label: "Qué trae la caja",
-        type: "texto",
+        type: "text",
         needed: false,
         visible: "foto",
         keys: ["trae", "incluye", "cable", "caja", "viene con"],
@@ -265,14 +265,14 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "bateria",
         label: "Batería",
-        type: "numero",
+        type: "number",
         unit: "h",
         needed: false,
         keys: ["batería", "dura", "horas", "carga"],
       },
     ],
   },
-  hogar: {
+  home: {
     label: "Hogar",
     rowLabel: "Color o acabado",
     columnLabel: "Tamaño",
@@ -282,7 +282,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "medidas",
         label: "Medidas",
-        type: "texto",
+        type: "text",
         needed: true,
         ask: "¿Qué medidas tiene? No se pueden medir en una foto.",
         keys: ["medida", "mide", "tamaño", "cm", "grande"],
@@ -290,7 +290,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "peso",
         label: "Peso",
-        type: "numero",
+        type: "number",
         unit: "kg",
         needed: false,
         keys: ["peso", "pesa", "liviano"],
@@ -298,7 +298,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "material",
         label: "Material",
-        type: "opcion",
+        type: "option",
         options: ["Algodón", "Lino", "Madera", "Cerámica", "Tela y metal"],
         needed: true,
         visible: "foto",
@@ -308,7 +308,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "arma",
         label: "Si se arma",
-        type: "opcion",
+        type: "option",
         options: ["Viene listo", "Se arma fácil", "Lo armamos"],
         needed: true,
         keys: ["arma", "armar", "instala", "listo"],
@@ -316,7 +316,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       {
         key: "limpia",
         label: "Cómo se limpia",
-        type: "texto",
+        type: "text",
         needed: false,
         visible: "etiqueta",
         keys: ["lava", "limpia", "funda", "mancha"],
@@ -325,7 +325,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         // En el tablero 10 del lienzo, Hogar suma la garantía; el prototipo no la trae.
         key: "garantia",
         label: "Garantía",
-        type: "texto",
+        type: "text",
         needed: false,
         keys: ["garantía", "falla", "malogra"],
       },
@@ -372,7 +372,7 @@ export async function templateIn(tx: Db, storeId: string, rubro: ProductIndustry
 
 /** Las plantillas de todos los rubros, como las tiene la tienda: para la ficha y para ajustarlas. */
 export async function storeTemplates(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "catalogo.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "catalog.view", async (tx) => {
     const rows = await tx
       .select()
       .from(storeTemplateField)
@@ -452,7 +452,7 @@ export async function saveTemplate(
 ) {
   const id = PRODUCT_INDUSTRIES.find((r) => r === rubro)
   if (!id) throw new StoreError(404, "NOT_FOUND", "Ese rubro no existe")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const fixed = INDUSTRIES[id].fields
     const current = await tx
       .select()
@@ -473,9 +473,9 @@ export async function saveTemplate(
       const type = field.type ?? own?.type ?? undefined
       if (!base && (!label || !type))
         fields[`fields.${position}.label`] = "Escribe el nombre y el tipo"
-      if (!base && type === "opcion" && !(field.options ?? own?.options)?.length)
+      if (!base && type === "option" && !(field.options ?? own?.options)?.length)
         fields[`fields.${position}.options`] = "Escribe las opciones"
-      if (!base && type === "tabla" && !(field.columns ?? own?.columns)?.length)
+      if (!base && type === "table" && !(field.columns ?? own?.columns)?.length)
         fields[`fields.${position}.columns`] = "Escribe las columnas"
       if (!base && label && fixed.some((f) => sameText(f.label, label)) && !field.key)
         fields[`fields.${position}.label`] = "Ese dato ya está en la plantilla"
@@ -535,7 +535,7 @@ export async function saveTemplate(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "catalogo.plantilla",
+      action: "catalog.template",
       subject: INDUSTRIES[id].label,
       detail: { datos: rows.filter((r) => !r.hidden).map((r) => r.key) },
     })
@@ -553,7 +553,7 @@ const ISO_DATE = /^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/
 function valueSchema(field: TemplateField): z.ZodType<IndustryValue> {
   const one = (() => {
     switch (field.type) {
-      case "opcion":
+      case "option":
         return z
           .string()
           .trim()
@@ -561,15 +561,15 @@ function valueSchema(field: TemplateField): z.ZodType<IndustryValue> {
             message: `Elige una de las opciones de «${field.label}»`,
           })
           .transform((v) => (field.options ?? []).find((o) => sameText(o, v)) ?? v)
-      case "numero":
+      case "number":
         return measure
-      case "texto":
+      case "text":
         return z.string().trim().min(1).max(500, "Máximo 500 caracteres")
-      case "por_talla":
+      case "by_size":
         return z
           .record(z.string().trim().min(1).max(30), measure)
           .refine((v) => Object.keys(v).length <= 60, "Hasta 60 tallas")
-      case "tabla":
+      case "table":
         return z
           .record(z.string().trim().min(1).max(30), z.array(measure.nullable()))
           .refine((v) => Object.keys(v).length <= 60, "Hasta 60 tallas")
@@ -577,7 +577,7 @@ function valueSchema(field: TemplateField): z.ZodType<IndustryValue> {
             (v) => Object.values(v).every((row) => row.length === (field.columns ?? []).length),
             `Cada fila lleva ${(field.columns ?? []).length} columnas`,
           )
-      case "fecha":
+      case "date":
         return z.string().regex(ISO_DATE, "Escribe la fecha como AAAA-MM o AAAA-MM-DD")
     }
   })()

@@ -22,7 +22,7 @@ export async function preparePilot(
   input: z.infer<typeof pilotInput>,
   deps: WhatsAppDeps,
 ) {
-  return inStore(db, person, storeId, "configuracion", async (tx) => {
+  return inStore(db, person, storeId, "settings", async (tx) => {
     const key = deps.secretsKey
     if (!key) throw new StoreError(503, "UNAVAILABLE", "Falta configurar el cifrado de las claves")
     const [line] = await tx

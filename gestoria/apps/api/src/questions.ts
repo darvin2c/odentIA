@@ -8,11 +8,11 @@ import { inStore, StoreError } from "./stores.js"
 
 /**
  * Lo que Sofi no supo (lienzo «La ficha del producto», tablero 12; decisión 11): la pregunta de la
- * clienta queda en el producto y se responde una vez. Ventas responde (`ventas.atender`) y puede
+ * clienta queda en el producto y se responde una vez. Ventas responde (`sales.handle`) y puede
  * proponer que la respuesta se guarde en la ficha; el Dueño o el Administrador (`configuracion`)
  * la guardan, y desde ahí Sofi la usa la próxima vez. Sofi solo anota la pregunta: la base no la
  * deja responder ni guardar (`0066_reglas_la_ficha_del_producto.sql`); la anota con su herramienta
- * `anotar_pregunta`. Las que esperan van a «Te toca» de Inicio (`questionLinesIn`): varias iguales
+ * `record_question`. Las que esperan van a «Te toca» de Inicio (`questionLinesIn`): varias iguales
  * del mismo producto son una línea, y se responden de una vez (`answerQuestions`). Las de «Probar a
  * Sofi» quedan en la ficha, pero no van a «Te toca» ni avisan.
  */
@@ -65,7 +65,7 @@ async function questionRow(tx: Db, storeId: string, questionId: string) {
 
 /** Las preguntas que esperan: sin responder, o respondidas por Ventas para guardarlas en la ficha. */
 export async function openQuestions(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const rows = await tx
       .select({
         id: productQuestion.id,
@@ -129,7 +129,7 @@ export async function answerQuestions(
   storeId: string,
   input: z.infer<typeof groupAnswerInput>,
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx, role) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx, role) => {
     const ids = [...new Set(input.ids)]
     const rows = await tx
       .select()
@@ -142,7 +142,7 @@ export async function answerQuestions(
     const productId = rows[0]!.productId
     if (rows.some((row) => row.productId !== productId))
       throw new StoreError(400, "VALIDATION_ERROR", "Son preguntas de productos distintos")
-    const editor = can(role, "configuracion")
+    const editor = can(role, "settings")
     // La línea de «Te toca» responde lo que espera: si otra persona ya la respondió, no se pisa.
     if (input.ids.length > 1 && rows.some((row) => row.answer !== null))
       throw new StoreError(409, "ALREADY_ANSWERED", "Esa pregunta ya la respondieron")
@@ -171,7 +171,7 @@ export async function answerQuestions(
         })
         .where(eq(productQuestion.id, row.id))
       if (saved)
-        await logProductEvent(tx, storeId, productId, person.userId, "pregunta", [
+        await logProductEvent(tx, storeId, productId, person.userId, "question", [
           { field: "question", from: row.savedAt ? row.answer : null, to: input.answer },
           { field: "questionId", from: row.id, to: row.id },
         ])
@@ -265,7 +265,7 @@ export async function questionLinesIn(
     .where(
       and(
         eq(productQuestion.storeId, storeId),
-        ne(conversation.channel, "prueba"),
+        ne(conversation.channel, "test"),
         proposals
           ? or(isNull(productQuestion.answer), eq(productQuestion.saveRequested, true))
           : isNull(productQuestion.answer),
@@ -309,7 +309,7 @@ export async function saveQuestion(
   questionId: string,
   input: z.infer<typeof saveInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const row = await questionRow(tx, storeId, questionId)
     const answer = input.answer ?? row.answer
     if (!answer)
@@ -328,7 +328,7 @@ export async function saveQuestion(
         savedAt: now,
       })
       .where(eq(productQuestion.id, questionId))
-    await logProductEvent(tx, storeId, row.productId, person.userId, "pregunta", [
+    await logProductEvent(tx, storeId, row.productId, person.userId, "question", [
       { field: "question", from: row.savedAt ? row.answer : null, to: answer },
       { field: "questionId", from: questionId, to: questionId },
     ])
@@ -343,7 +343,7 @@ export async function unsaveQuestion(
   storeId: string,
   questionId: string,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const row = await questionRow(tx, storeId, questionId)
     if (!row.savedAt && !row.saveRequested) return detailIn(tx, storeId, row.productId)
     await tx
@@ -351,7 +351,7 @@ export async function unsaveQuestion(
       .set({ saveRequested: false, savedBy: null, savedAt: null })
       .where(eq(productQuestion.id, questionId))
     if (row.savedAt)
-      await logProductEvent(tx, storeId, row.productId, person.userId, "pregunta", [
+      await logProductEvent(tx, storeId, row.productId, person.userId, "question", [
         { field: "question", from: row.answer, to: null },
         { field: "questionId", from: questionId, to: questionId },
       ])
@@ -369,7 +369,7 @@ export async function addSavedQuestion(
   productId: string,
   input: z.infer<typeof savedQuestionInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await productRow(tx, storeId, productId)
     const now = new Date()
     const [row] = await tx
@@ -386,7 +386,7 @@ export async function addSavedQuestion(
         savedAt: now,
       })
       .returning({ id: productQuestion.id })
-    await logProductEvent(tx, storeId, productId, person.userId, "pregunta", [
+    await logProductEvent(tx, storeId, productId, person.userId, "question", [
       { field: "question", from: null, to: input.answer },
       { field: "questionId", from: null, to: row!.id },
     ])
