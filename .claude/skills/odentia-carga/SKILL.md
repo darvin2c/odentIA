@@ -62,10 +62,10 @@ Primero va lo que otra cosa necesita: una cita necesita al profesional y la sede
 |---|---|---|---|
 | 1 · La clínica | Todo lo que se configura, por área: empresa (razón social, RUC, dirección fiscal, logo, teléfono de urgencias, monedas); sedes y unidades dentales o consultorios; equipo (rol, título, especialidad, colegiatura) y horarios y ausencias de cada profesional; servicios y precios, especialidades y promociones; inventario y proveedores; caja (medios de pago, gastos fijos, comisiones, ticket y vigencia del presupuesto); lo que el asistente responde a los pacientes y sus formatos propios; canales | Semana del alta, en la carta | Con esta skill (`import:clinica`, abajo) y «Cargar datos» › «Configuración de la clínica». Lo de cada profesional (perfil, horario, comisión) se carga con el mismo plan cuando esa persona ya es parte de la clínica. Los canales se conectan con ella, nunca con contraseñas por correo |
 | 2 · Pacientes | La lista de pacientes tal como la tienen, con los apoderados de los menores | Semana del alta, en la carta | Con esta skill |
-| 3 · Día de corte | Citas de las próximas 2 a 4 semanas (fecha, hora, paciente con su número de historia o documento, profesional, sede y motivo); saldos y deudas a esa fecha | La víspera de empezar a agendar en odentIA | Las citas, con esta skill (`import:citas`, abajo), después de los pacientes y de la configuración. Los saldos, todavía no |
+| 3 · Día de corte | Citas de las próximas 2 a 4 semanas (fecha, hora, paciente con su número de historia o documento, profesional, sede y motivo); saldos y deudas a esa fecha | La víspera de empezar a agendar en odentIA | Con esta skill (`import:citas` e `import:saldos`, abajo), después de los pacientes y de la configuración |
 | 4 · Después | Historia anterior en PDF o fotos, con el número de historia o el DNI en el nombre o en una lista; alergias y antecedentes; radiografías y documentos; tratamientos en curso y presupuestos | Sin apuro | Todavía no |
 
-Mientras los saldos y la etapa 4 no tengan carga, solo se pregunta si se pueden exportar; no se piden esos archivos.
+Mientras la etapa 4 no tenga carga, solo se pregunta si se puede exportar; no se piden esos archivos.
 
 ## La carta de bienvenida
 
@@ -203,6 +203,41 @@ La víspera de empezar a agendar en odentIA, con los pacientes y la configuraci�
 5. **Cargar** con `citas-cargar`, aprobado el plan. No avisa «tu cita quedó reservada», no mueve oportunidades ni pasa por encima del horario o de otra cita. Repetirla no duplica. Si la cita cambió en el archivo, se mueve sin avisar, salvo que la clínica ya la haya tocado: entonces sale `decide`.
 6. **Comprobar:** volver a ensayar da `cargada` en todo lo que entró; lo demás repite su motivo (`espera`, `ya_paso`, `ya_esta`, `decide`, `error`). En la agenda, la cita dice «Salió de: Tu sistema anterior» y su motivo.
 
+## Los saldos del día de corte
+
+Entra el **neto** por persona, moneda y sede: lo que debe o lo que tiene a favor. Nunca el historial de pagos. Se piden la víspera, junto con el **total que el sistema anterior dice** que le deben y que tiene a favor, por moneda.
+
+1. `pnpm --filter @odentia/services import:saldos -- <saldos.mapa.json>` escribe `saldos.json` y muestra el cuadre.
+2. `saldos-ensayo <slug> saldos.json` con `import:produccion`: no guarda nada.
+3. El plan para la clínica dice, por moneda y sin sumar monedas: lo que entra, lo que queda fuera con su motivo, el total del sistema anterior, y cuántas personas salen desde el primer día en «más de 30 días» y en el cobro pendiente. La clínica lo aprueba.
+4. `saldos-cargar <slug> saldos.json`: entran todos o ninguno. No envía mensajes.
+
+```json
+{
+  "kind": "saldos",
+  "countryCode": "PE",
+  "cutoff": "2026-11-29",
+  "files": [
+    {
+      "path": "saldos.xlsx",
+      "columns": { "patientKey": "N° HC", "debt": "Debe", "credit": "A favor", "since": "Desde", "currency": "Moneda", "branch": "Sede" },
+      "defaults": { "branch": "Miraflores", "currency": "PEN" },
+      "currencies": { "S/": "PEN", "US$": "USD" },
+      "decimalSeparator": ".",
+      "dateFormat": "DD/MM/YYYY"
+    }
+  ],
+  "control": [{ "currency": "PEN", "debt": 12700, "credit": 500 }]
+}
+```
+
+- Con una sola columna de saldo: `"balance"` y `"balanceSign": "positivo_debe"` o `"positivo_a_favor"`. Pregúntalo; no se adivina.
+- `since` es desde cuándo lo debe; si el archivo no la trae, se usa el día de corte y se le dice a la clínica.
+- **Si no cuadra con `control`, no se carga.** Se revisa con la clínica qué fila está mal; no se cambia el total para que cuadre.
+- `decide`: ya se cargó y en la clínica ya se cobró, se usó o se corrigió, o ya tiene un saldo anterior con otra clave, o desapareció del archivo. Lo resuelve una persona en la cuenta (Ayuda: «¿Cómo corrijo un saldo anterior que vino mal?»).
+- Un adelanto que era «para» un tratamiento entra como saldo a favor general: dilo en el plan para que la clínica lo anote.
+- El saldo anterior va sin impuesto.
+
 ## La configuración de la clínica
 
 Se escribe `clinica.fuente.json` en la carpeta privada de la clínica con lo que envió, y el comando arma el plan y su PDF:
@@ -280,4 +315,4 @@ Lo que el preparador hace solo y deja dicho en el informe:
 
 ## Lo que no hace
 
-No carga saldos ni historia anterior. Las citas, solo las del día de corte en adelante, sin avisar ni pasar por encima del horario. No toca a quien ya está en la clínica con su documento. No envía mensajes ni enciende agentes: las citas cargadas solo reciben el recordatorio de siempre, el que la clínica aprobó en el plan. No une personas por su teléfono o su nombre.
+No carga historia anterior ni el historial de pagos. Las citas, solo las del día de corte en adelante, sin avisar ni pasar por encima del horario. No toca a quien ya está en la clínica con su documento. No envía mensajes ni enciende agentes: las citas cargadas solo reciben el recordatorio de siempre, el que la clínica aprobó en el plan. No une personas por su teléfono o su nombre.

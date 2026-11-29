@@ -3477,6 +3477,8 @@ export interface AccountPending {
   paidCents: number
   saldoCents: number
   since: Date | null
+  /** «Saldo anterior»: desde cuándo lo debe en el sistema que la clínica dejó. */
+  priorSince?: string | null
   budgetItemId: string | null
   planItemId: string | null
   encounterProcedureId: string | null
@@ -3755,6 +3757,7 @@ export async function getAccountSummary(tx: Db, orgId: string, patientId: string
         paidCents: paid,
         saldoCents: charge.amountCents - paid,
         since: charge.priorSince ? new Date(`${charge.priorSince}T12:00:00Z`) : charge.createdAt,
+        priorSince: charge.priorSince,
         budgetItemId: charge.budgetItemId,
         planItemId: charge.planItemId,
         encounterProcedureId: charge.encounterProcedureId,
@@ -3894,6 +3897,8 @@ export async function getAccountSummary(tx: Db, orgId: string, patientId: string
       paidAt: p.paidAt,
       status: p.voidedAt ? ("anulado" as const) : ("vigente" as const),
       voidReason: p.voidReason,
+      /** Lo que tenía a favor en el sistema anterior: desde cuándo; nulo en un pago de verdad. */
+      priorSince: p.priorSince,
       origin: "historico" as const,
     }))
   // De qué cobro viene el saldo a favor: los pagos vigentes con dinero sin aplicar ni devolver.

@@ -4,8 +4,9 @@ import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"
 import { getDebts } from "./finance.js"
 import { createPaymentMethod } from "./payment-methods.js"
-import { getAccountSummary, getPatientAccount, refundCredit } from "./payments.js"
+import { getAccountSummary, refundCredit } from "./payments.js"
 import { createPriorCredit, createPriorDebt } from "./prior-balance.js"
+import { priorBalanceTotals } from "./report-finance.js"
 import { paymentFlowSql } from "./report-value.js"
 import { sql } from "drizzle-orm"
 import { ownerDb, setupTestDb } from "./test-setup.js"
@@ -57,5 +58,12 @@ it("trae lo que debía con su antigüedad y lo que tenía a favor sin contarlo c
   expect(await collected()).toBe(0)
   const after = await f.run((tx) => getAccountSummary(tx, "org_a", f.patient.id))
   expect(after.byCurrency[0]).toMatchObject({ aFavor: 30000, pagado: 0 })
-  await f.run((tx) => getPatientAccount(tx, "org_a", f.patient.id))
+  // Reportes lo dice aparte, y la cuenta lo marca como del sistema anterior.
+  const span = { start: new Date(Date.now() - 86_400_000), end: new Date(Date.now() + 86_400_000) }
+  expect(await f.run((tx) => priorBalanceTotals(tx, "org_a", span, sede!.id))).toEqual([
+    { currency: "PEN", usedCents: 0, returnedCents: 20000 },
+  ])
+  const account = await f.run((tx) => getAccountSummary(tx, "org_a", f.patient.id))
+  expect(account.historico[0]?.priorSince).toBe("2026-08-12")
+  expect(account.pendiente[0]?.priorSince).toBe("2026-08-12")
 })

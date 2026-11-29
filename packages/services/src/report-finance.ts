@@ -56,6 +56,7 @@ import {
   type OrgMoney,
   orgMoneySql,
   paymentFlowSql,
+  priorBalanceFlowSql,
   paymentValueSql,
   todayValueCents,
   todayValueSql,
@@ -716,6 +717,21 @@ export async function collectedByMethod(tx: Db, orgId: string, span: Span, optio
 /** Tratamientos a la vista; el resto va en «Otros». */
 const TREATMENTS_SHOWN = 6
 
+/** Lo usado y devuelto del saldo anterior en el tramo, por moneda: no es cobrado y se dice aparte. */
+export async function priorBalanceTotals(tx: Db, orgId: string, span: Span, branchId?: string) {
+  const rows = await tx.execute<{ currency: string; used: string; returned: string }>(sql`
+    select currency,
+      coalesce(sum(cents) filter (where kind = 'used'), 0)::text as used,
+      coalesce(sum(cents) filter (where kind = 'returned'), 0)::text as returned
+    from (${priorBalanceFlowSql(orgId, at(span.start), at(span.end), branchId)}) x
+    group by currency order by currency`)
+  return [...rows].map((row) => ({
+    currency: row.currency,
+    usedCents: safeCents(row.used),
+    returnedCents: safeCents(row.returned),
+  }))
+}
+
 /**
  * Lo aplicado en el tramo a cargos de cada servicio (los 6 mayores y «Otros»).
  * Una devolución (ADR 0068) no reescribe el día del cobro: lo pagado cuenta el
@@ -986,6 +1002,7 @@ export async function getReportFinance(tx: Db, orgId: string, query: ReportQuery
     missing: await missingExpenses(tx, orgId, scope),
     byMethod: await collectedByMethod(tx, orgId, window, { currency, branchId }),
     byTreatment: await collectedByTreatment(tx, orgId, window, { currency, branchId }),
+    priorBalance: await priorBalanceTotals(tx, orgId, window, branchId),
   }
 }
 
