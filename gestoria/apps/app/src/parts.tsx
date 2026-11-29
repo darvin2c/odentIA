@@ -2,7 +2,7 @@ import { Badge, Button, cn } from "@odentia/ui"
 import { Dialog, DialogContent, DialogTitle } from "@odentia/ui/components/dialog"
 import { type FieldControl, SubmitButton } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
-import { CircleAlert, ImageOff, Maximize2, ScanSearch, TriangleAlert } from "lucide-react"
+import { CircleAlert, FileText, ImageOff, Maximize2, ScanSearch, TriangleAlert } from "lucide-react"
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { api } from "./lib/api"
 import { type OrderStep, STEP } from "./lib/order-steps"
@@ -246,11 +246,14 @@ export function ImageFileField({
   value,
   onChange,
   alt,
+  pdf = false,
 }: {
   control: FieldControl
   value: File | null
   onChange: (file: File | null) => void
   alt: string
+  /** También acepta un PDF (la captura del equipo): se muestra su nombre, sin vista previa. */
+  pdf?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<string | null>(null)
@@ -265,13 +268,22 @@ export function ImageFileField({
       <input
         ref={input}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={
+          pdf
+            ? "image/jpeg,image/png,image/webp,application/pdf"
+            : "image/jpeg,image/png,image/webp"
+        }
         className="sr-only"
         tabIndex={-1}
         aria-hidden
         onChange={(e) => onChange(e.target.files?.[0] ?? null)}
       />
-      {preview ? (
+      {value?.type === "application/pdf" ? (
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <FileText aria-hidden className="size-4 shrink-0" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{value.name}</span>
+        </p>
+      ) : preview ? (
         <img src={preview} alt={alt} className="max-h-56 w-fit rounded-lg border object-contain" />
       ) : null}
       <div className="flex gap-2">
@@ -281,7 +293,7 @@ export function ImageFileField({
           type="button"
           onClick={() => input.current?.click()}
         >
-          {value ? "Elegir otra" : "Elegir la imagen"}
+          {value ? "Elegir otra" : pdf ? "Elegir la imagen o el PDF" : "Elegir la imagen"}
         </Button>
         {value ? (
           <Button
@@ -446,6 +458,19 @@ export function ReceiptImage({
     thumb: "max-h-44 w-32",
     large: "max-h-[28rem] w-full",
   }[size]
+  // El pago puede traer un PDF en vez de una imagen: se abre en otra pestaña.
+  if (url && blob.data?.type === "application/pdf")
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        render={<a href={url} target="_blank" rel="noreferrer" />}
+      >
+        <FileText aria-hidden />
+        Ver el PDF de la captura
+      </Button>
+    )
   return url ? (
     <Expandable url={url} label="Ampliar la captura del pago" title="Captura del pago">
       <img

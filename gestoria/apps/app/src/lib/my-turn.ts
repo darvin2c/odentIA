@@ -36,6 +36,12 @@ export type OrderAction =
   | "refund"
   /** «Anotar la devolución»: el dinero que sobra de un pedido sin caso (un pago doble). */
   | "money_refund"
+  /** La factura de la clienta: copiar sus datos, subir el PDF o corregirla. */
+  | "invoice"
+  /** «Pide factura» (el ⋯): anotar los datos de la factura que pidió. */
+  | "invoice_request"
+  /** «Volver a boleta»: se quita la factura anotada (el ⋯). */
+  | "invoice_drop"
   /** Un reclamo (`?topic=`): su historia y «Cerrar el tema». */
   | "topic"
   /** El pago contra entrega: con cuánto paga (el vuelto) y perdonar el cargo del viaje. */
@@ -64,6 +70,9 @@ export const ORDER_ACTIONS: readonly OrderAction[] = [
   "review",
   "refund",
   "money_refund",
+  "invoice",
+  "invoice_request",
+  "invoice_drop",
   "topic",
   "pays_with",
   "waive",
@@ -151,6 +160,12 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
           : `${first(item.customer)} pagó ${money(item.cents)} de más: devuélveselo y anota con qué.`,
         button: "Anotar la devolución",
         action: "money_refund",
+      }
+    case "invoice":
+      return {
+        text: "Falta facturar: copia sus datos, factura en tu sistema y sube el PDF.",
+        button: "Facturar",
+        action: "invoice",
       }
     case "stock":
       return {

@@ -30,6 +30,10 @@ export interface StoreProfile {
     taxId: string | null
     legalName: string | null
     fiscalAddress: string | null
+    /** «Doy factura»: la clienta ve «¿Necesitas factura?» al pagar. */
+    issuesInvoices: boolean
+    /** Por qué no se puede dar factura ahora (sin RUC o en Nuevo RUS); null si se puede. */
+    invoiceBlock: string | null
   }
   contact: {
     whatsapp: string | null
@@ -65,6 +69,7 @@ export interface DataValues {
   legalName: string
   fiscalAddress: string
   regime: RucRegime | null
+  issuesInvoices: boolean
   whatsapp: string | null
   email: string
   instagram: string
@@ -87,6 +92,7 @@ export function valuesOf(profile: StoreProfile): DataValues {
     legalName: tax.legalName ?? "",
     fiscalAddress: tax.fiscalAddress ?? "",
     regime: isRucRegime(tax.regime) ? tax.regime : null,
+    issuesInvoices: tax.issuesInvoices,
     whatsapp: contact.whatsapp,
     email: contact.email ?? "",
     instagram: at(contact.instagram),
@@ -129,7 +135,7 @@ function fieldsOf(values: DataValues) {
  * razón social y su dirección, aunque digan lo mismo que las de antes.
  */
 export function payloadOf(values: DataValues, saved: DataValues) {
-  const payload: Record<string, string | null> = {}
+  const payload: Record<string, string | boolean | null> = {}
   const now = fieldsOf(values)
   const before = fieldsOf(saved)
   for (const key of Object.keys(now) as (keyof typeof now)[])
@@ -141,6 +147,7 @@ export function payloadOf(values: DataValues, saved: DataValues) {
     if (tax[key] !== old[key]) payload[key] = tax[key]
   if (payload.taxId)
     Object.assign(payload, { legalName: tax.legalName, fiscalAddress: tax.fiscalAddress })
+  if (values.issuesInvoices !== saved.issuesInvoices) payload.issuesInvoices = values.issuesInvoices
   return payload
 }
 

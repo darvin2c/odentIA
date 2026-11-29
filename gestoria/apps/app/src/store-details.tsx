@@ -30,6 +30,7 @@ import {
   TAX_COUNTRY,
   validRuc,
 } from "../../api/src/store-rules"
+import { ToggleField } from "./fields"
 import { api, type MyStore } from "./lib/api"
 import { DraftGuard } from "./lib/draft-guard"
 import { shortCurrency } from "./lib/settings"
@@ -470,6 +471,24 @@ function DataForm({
                       : "Escribe tu RUC y elige tu régimen"
                 }
               />
+
+              <form.AppField name="issuesInvoices">
+                {() => (
+                  <ToggleField
+                    label="Doy factura"
+                    disabled={profile.tax.invoiceBlock !== null}
+                    description={
+                      <>
+                        Tu clienta verá «¿Necesitas factura?» al pagar. Los pedidos que la pidan
+                        salen como «Falta facturar».
+                        {profile.tax.invoiceBlock ? (
+                          <span className="mt-1 block">{profile.tax.invoiceBlock}</span>
+                        ) : null}
+                      </>
+                    }
+                  />
+                )}
+              </form.AppField>
             </>
           )}
         </FormSection>
@@ -900,6 +919,7 @@ function ReadOnlyData({ profile }: { profile: StoreProfile }) {
         {tax.taxId ? <Row label="RUC" value={tax.taxId} /> : null}
         {tax.legalName ? <Row label="Razón social" value={tax.legalName} /> : null}
         {tax.fiscalAddress ? <Row label="Dirección fiscal" value={tax.fiscalAddress} /> : null}
+        <Row label="Doy factura" value={tax.issuesInvoices ? "Sí" : "No"} />
       </FormSection>
       <FormSection title="Moneda" className="gap-5 sm:gap-5">
         <Row label="Moneda de la tienda" value={currencyName(profile.currency)}>

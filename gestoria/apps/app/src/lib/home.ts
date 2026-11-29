@@ -40,6 +40,15 @@ export type ToDoItem =
       cents: number
       cancelled: boolean
     }
+  /** Pagado, pidió factura y nadie la emitió: «Facturar» abre el pedido con sus datos. */
+  | {
+      kind: "invoice"
+      when: "today"
+      orderId: string
+      number: string
+      customer: string
+      totalCents: number
+    }
   | {
       kind: "not_delivered"
       when: "now"

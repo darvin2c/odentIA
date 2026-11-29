@@ -949,7 +949,7 @@ export function createApp(deps: AppDeps) {
     } catch {
       throw new StoreError(400, "VALIDATION_ERROR", "La captura no se pudo leer")
     }
-    const file = form.get("captura")
+    const file = form.get("proof") ?? form.get("captura")
     const methodId = String(form.get("methodId") ?? "")
     const bytes =
       file instanceof File && file.size > 0
@@ -2029,7 +2029,8 @@ export function createApp(deps: AppDeps) {
     } catch {
       throw new StoreError(400, "VALIDATION_ERROR", "El comprobante no se pudo leer")
     }
-    const file = form.get("captura")
+    // La pantalla la manda como «proof»; «captura» es el nombre de antes.
+    const file = form.get("proof") ?? form.get("captura")
     const input = receiptInput.parse({
       amountCents: Number(form.get("amountCents")),
       operation: String(form.get("operation") ?? ""),

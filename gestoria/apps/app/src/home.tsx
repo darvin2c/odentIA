@@ -167,6 +167,8 @@ function Figures({ figures }: { figures: StoreHome["figures"] }) {
 
 const TAGS: Record<ToDoItem["kind"], string> = {
   payment: "Pago",
+  refund_due: "Devolver",
+  invoice: "Factura",
   not_delivered: "No se entregó",
   pack: "Empacar",
   shipping: "Agencia",

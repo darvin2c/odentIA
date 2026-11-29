@@ -11,6 +11,7 @@ const saved: DataValues = {
   legalName: "Rosa Quispe",
   fiscalAddress: "",
   regime: "rus",
+  issuesInvoices: false,
   whatsapp: null,
   email: "",
   instagram: "",
