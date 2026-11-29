@@ -1,6 +1,6 @@
 /**
  * El banco de Argos «elegir bien la campaña»: el plan de las campañas como función pura, sin base,
- * con casos de nombre claro. Cada exclusión, la prioridad, el tope, el permiso, el presupuesto, el
+ * con casos de nombre claro. Cada exclusión, la prioridad, el tope, el permiso, el
  * horario y que ninguna oferta baje del mínimo ni ningún texto nombre a Argos.
  */
 import type { ArgosAction } from "@gestoria/db"
@@ -25,7 +25,6 @@ const TODAY = "2026-11-27"
 const DAY = 86_400_000
 const HOUR = 3_600_000
 const ago = (ms: number) => new Date(NOW.getTime() - ms)
-/** La tarifa de utilidad (el carrito, un aviso de su pedido). */
 
 /** Un día del calendario, `n` días antes de hoy. */
 const dayAgo = (n: number) =>
@@ -563,7 +562,7 @@ describe("la prioridad y el tope", () => {
     expect(to(plan([{ ...cartAndNew(), consent: "unsubscribed" }]), "cart")).toHaveLength(0)
     // Ni con un reclamo abierto.
     expect(to(plan([{ ...cartAndNew(), waitingPerson: true }]), "cart")).toHaveLength(0)
-    // Se estima con la tarifa de utilidad; 0 dentro de las 24 horas.
+    // Fuera de las 24 horas, lleva la plantilla de aviso del carrito.
     expect(to(p, "cart")[0]).toMatchObject({ template: "sofi_carrito" })
     const recent = {
       ...cartAndNew(),

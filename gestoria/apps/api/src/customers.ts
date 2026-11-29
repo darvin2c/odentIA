@@ -818,8 +818,7 @@ export async function customerDetail(
       /** «Lo que Argos calcula»: su grupo, sus compras y lo que quiso y no compró. */
       computed: { ...computed, wanted },
       /**
-       * Lo que Argos le encargó a Sofi y cómo terminó, y «Esta semana: N de tope» (sin costos ni
-       * presupuesto; lo que costaría escribirle hoy, solo con `reports.view`).
+       * Lo que Argos le encargó a Sofi y cómo terminó, y «Esta semana: N de tope».
        */
       campaigns: await customerCampaignsIn(tx, storeId, ids),
       /** Quién es, en una línea (sin su grupo, que va como insignia). */

@@ -368,7 +368,6 @@ export interface CustomerCampaigns {
   items: CampaignItem[]
   /** «Esta semana: N de tope». */
   week: { written: number; cap: number }
-  /** Lo que cobraría Meta por escribirle hoy: solo para quien ve Reportes; null si no. */
   /** Por qué esta semana no le toca ninguna, si el servidor lo dice. */
   none?: string | null
 }

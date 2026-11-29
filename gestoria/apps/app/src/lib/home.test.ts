@@ -121,7 +121,7 @@ describe("lo de Argos en «Te toca»", () => {
     expect(argosLines({ waiting: null })).toEqual([])
   })
 
-  it("lo que espera el sí va antes que el tope del presupuesto", () => {
+  it("muestra las campañas que esperan el sí", () => {
     const lines = argosLines({
       waiting: { campaigns: 2, briefs: 5 },
     })

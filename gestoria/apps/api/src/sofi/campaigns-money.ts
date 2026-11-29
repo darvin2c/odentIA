@@ -122,7 +122,6 @@ export interface BriefOutcome {
   writtenAt: Date | null
   deadlineAt: Date
   createdAt: Date
-  /** Null: no había tarifa, el costo no se sabe. */
   /** Por qué terminó (descartado o cerrado), si lo dice. */
   endReason: string | null
   decidedBy: string | null

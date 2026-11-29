@@ -493,7 +493,6 @@ export function WhenToWrite({
         {campaigns ? (
           <DetailField label="Esta semana">{weekText(campaigns.week)}</DetailField>
         ) : null}
-        {/* Lo que costaría, solo para quien ve Reportes: el servidor no lo manda a los demás. */}
       </DetailList>
     </ProfileCard>
   )

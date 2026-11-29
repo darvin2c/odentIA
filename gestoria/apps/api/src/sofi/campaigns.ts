@@ -17,19 +17,18 @@ import { campaignTitle } from "./assignment.js"
  * decisiones 5 a 13): el plan de hoy como una FUNCIÓN PURA, sin base, sin red y sin modelo. Con las
  * clientas, el catálogo, las reglas de la tienda, lo ya escrito y el día y la hora de la tienda,
  * dice para cada una de las nueve campañas a quiénes les toca (con su motivo, su oferta, su plazo, lo
- * que Sofi no debe hacer, su texto fijo, su plantilla y su costo) y quiénes quedan fuera y por qué.
+ * que Sofi no debe hacer, su texto fijo, si necesita plantilla) y quiénes quedan fuera y por qué.
  * La vuelta (`campaigns-loop.ts`) solo carga los datos, guarda los encargos y escribe.
  *
  * - Cada clienta entra en la primera campaña que le toca, en el orden de `ARGOS_ACTIONS`, dentro
  *   del tope por clienta (por semana y por mes, en todo Argos). El carrito es un aviso de su pedido,
  *   no una promoción: no cuenta en el tope ni lo frena, no pide su permiso de promociones (sí su
- *   baja) y se estima con la tarifa de utilidad.
+ *   baja).
  * - Nunca a quien no aceptó promociones o pidió la baja, a quien solo escribió por Instagram o
  *   Messenger (Meta no deja escribir primero), a las perdidas, a quien espera a una persona (un
  *   reclamo abierto) o tiene un pedido en camino.
  * - El mismo producto o la misma promoción no se le ofrece en otra campaña dentro de 14 días.
- * - «Pausar» no la planea; «Pedirme permiso» la deja esperando el sí. El sí del permiso no se salta
- *   el permiso que pide la tienda.
+ * - «Pausar» no la planea; «Pedirme permiso» la deja esperando el sí.
  * - Lo que se ofrece sale del precio de hoy y del mínimo de la tienda (`pricing.ts`): nunca más
  *   bajo. Ningún texto para ella nombra a Argos: el mensaje es de Sofi.
  */

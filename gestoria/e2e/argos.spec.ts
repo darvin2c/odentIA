@@ -63,7 +63,7 @@ test("el Dueño ve las cuatro pestañas de Argos y pausa una campaña", async ({
 
   await tabs.getByRole("tab", { name: "Reglas" }).click()
   await expect(page.getByRole("heading", { name: "Cuántos mensajes por clienta" })).toBeVisible()
-  await expect(page.getByText(/presupuesto de Meta/i)).toHaveCount(0)
+  await expect(page.getByText(/presupuesto/i)).toHaveCount(0)
   await page.getByRole("button", { name: "Cambiar las reglas" }).click()
   const form = surface(page, "Cambiar las reglas")
   await form

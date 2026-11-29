@@ -1,7 +1,6 @@
 /**
  * Las campañas de Argos contra una base real: el plan con pedidos y datos de verdad, la vuelta
- * (encargos, el primer mensaje escrito sin enviar con su plantilla y su costo, el tope, el
- * presupuesto, el permiso, el horario, lo que vence y la baja que cierra), que nunca se le escribe a
+ * (encargos, el primer mensaje escrito sin enviar con su plantilla, el tope, el permiso, el horario, lo que vence y la baja que cierra), que nunca se le escribe a
  * quien no aceptó, la venta a 7 días, quién ve y decide qué (Ventas no ve Argos ni costos, soporte
  * solo mira, otra tienda no ve) y las reglas de la base (Sofi no escribe encargos; una persona solo
  * decide, a su nombre).

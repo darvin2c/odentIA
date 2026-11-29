@@ -80,8 +80,7 @@ import { StoreHeader, useStoreContext } from "./stores"
  * le encargó a Sofi y cómo terminó, lo que hará hoy (con lo que espera el sí arriba), cómo le fue a
  * cada campaña y las pocas reglas que pone la tienda. Argos decide con cuentas fijas; Sofi escribe,
  * conversa y vende. Todo sale de `GET /api/stores/:id/argos` (`reports.view`): aquí no se cuenta
- * nada de nuevo. Lo que se decide (el modo de cada campaña, el sí, quitar a una clienta, pasar el
- * presupuesto, las reglas) es de `argos.decide`; quien no lo tiene lo ve sin poder cambiarlo. Sin
+ * nada de nuevo. Lo que se decide (el modo de cada campaña, el sí, quitar a una clienta y cambiar las reglas) es de `argos.decide`; quien no lo tiene lo ve sin poder cambiarlo. Sin
  * WhatsApp conectado, lo escrito queda «en cola»: nada dice «enviado».
  */
 
@@ -1187,7 +1186,7 @@ function RulesTab({ view }: { view: ArgosView }) {
         <div className="flex min-w-0 flex-col gap-5">
           <Card
             title="Cómo sale cada campaña"
-            subtitle="Lo normal es que Argos se la encargue a Sofi solo, dentro del tope y del presupuesto. «Pedirme permiso» espera tu sí; «Pausar» la detiene."
+            subtitle="Lo normal es que Argos se la encargue a Sofi solo, dentro del tope y del horario. «Pedirme permiso» espera tu sí; «Pausar» la detiene."
           >
             <ul className="flex flex-col">
               {ARGOS_ACTIONS.map((action) => {
