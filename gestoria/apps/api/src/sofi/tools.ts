@@ -1709,7 +1709,7 @@ async function orders(ctx: SofiToolContext) {
           delivery: o.deliveryName,
           payment: o.paymentName,
           ...(o.tracking ? { numero_de_envio: o.tracking } : {}),
-          ...(delivered.has(o.id) ? { llevo: delivered.get(o.id) } : {}),
+          ...(delivered.has(o.id) ? { took: delivered.get(o.id) } : {}),
           ...(o.priceExpiresAt && o.state === "to_pay"
             ? o.priceExpiresAt.getTime() <= Date.now()
               ? { price: "El precio negociado venció: vuelve a cotizar" }

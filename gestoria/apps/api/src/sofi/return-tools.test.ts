@@ -196,13 +196,13 @@ const ask = async (
       run,
       "request_return",
       JSON.stringify({
-        pedido: String(orderNumber),
-        tipo: take ? "exchange" : "return",
-        motivo: "too_small",
-        cita: "me quedó chica",
-        vuelve: [{ variant_id: variants[back], cantidad: 1 }],
-        ...(take ? { lleva: [{ variant_id: variants[take], cantidad: 1 }] } : {}),
-        como: "pickup",
+        order: String(orderNumber),
+        type: take ? "exchange" : "return",
+        reason: "too_small",
+        quote: "me quedó chica",
+        returns: [{ variant_id: variants[back], quantity: 1 }],
+        ...(take ? { takes: [{ variant_id: variants[take], quantity: 1 }] } : {}),
+        way: "pickup",
         ...extra,
       }),
     ),
@@ -220,9 +220,9 @@ describe("Sofi y los cambios", () => {
   it("view_orders dice lo que llevó lo entregado, con su variant_id", async () => {
     const order = await delivered("37")
     const reply = JSON.parse(await runTool(ctx(), "view_orders", "{}"))
-    const mine = reply.pedidos.find((p: { pedido: string }) => Number(p.pedido) === order.number)
-    expect(mine.llevo).toEqual([
-      { variant_id: variants["37"], producto: "Zapatilla urbana 37", cantidad: 1 },
+    const mine = reply.orders.find((p: { order: string }) => Number(p.order) === order.number)
+    expect(mine.took).toEqual([
+      { variant_id: variants["37"], product: "Zapatilla urbana 37", quantity: 1 },
     ])
   })
 
@@ -230,10 +230,10 @@ describe("Sofi y los cambios", () => {
     const order = await delivered("37")
     const run = ctx()
     const reply = await ask(run, order.number, "37", "38")
-    expect(reply).toMatchObject({ ok: true, dentro: true })
-    expect(reply.dile).toContain("Está dentro de los 7 días.")
-    expect(reply.dile).toContain("Una persona del equipo lo confirma")
-    expect(reply.quien_lo_aprueba).toContain("Una persona del equipo lo aprueba")
+    expect(reply).toMatchObject({ ok: true, inside: true })
+    expect(reply.say).toContain("Está dentro de los 7 días.")
+    expect(reply.say).toContain("Una persona del equipo lo confirma")
+    expect(reply.approval).toContain("Una persona del equipo lo aprueba")
     expect(run.trace.topic).toBe(`Cambio del ${String(order.number).padStart(4, "0")}`)
     expect(run.trace.handoff).toBeNull()
     const [kase] = await db.ownerDb
@@ -242,7 +242,7 @@ describe("Sofi y los cambios", () => {
       .where(eq(returnCase.orderId, order.id))
     expect(kase).toMatchObject({ state: "requested", createdBy: SOFI_ACTOR, conversationId })
     // Si vuelve a pedirlo en la misma conversación, completa el mismo caso.
-    await ask(ctx(), order.number, "37", "38", { prefiere: "store_credit" })
+    await ask(ctx(), order.number, "37", "38", { prefers: "store_credit" })
     const cases = await db.ownerDb.select().from(returnCase).where(eq(returnCase.orderId, order.id))
     expect(cases).toHaveLength(1)
     expect(cases[0]!.wants).toBe("store_credit")
@@ -251,8 +251,8 @@ describe("Sofi y los cambios", () => {
   it("sin stock ofrece en el orden de la política", async () => {
     const order = await delivered("38")
     const reply = await ask(ctx(), order.number, "38", "39")
-    expect(reply.sin_stock_ofrece_en_orden).toEqual(["other", "store_credit", "return"])
-    expect(reply.dile).toContain(
+    expect(reply.no_stock_offer_order).toEqual(["other", "store_credit", "return"])
+    expect(reply.say).toContain(
       "Te puedo ofrecer, en este orden: otra talla u otro color, saldo a favor para tu próxima compra, la devolución de tu dinero.",
     )
   })
@@ -260,10 +260,10 @@ describe("Sofi y los cambios", () => {
   it("fuera del plazo lo explica; si insiste, lo decide una persona", async () => {
     const order = await delivered("37", 12)
     const first = await ask(ctx(), order.number, "37", "38")
-    expect(first).toMatchObject({ dentro: false, fuera: "Pasó el plazo: 12 días de 7" })
-    expect(first.dile).toContain("ya pasaron 12")
-    const again = await ask(ctx(), order.number, "37", "38", { insiste: true })
-    expect(again.quien_lo_aprueba).toContain("decide si hace una excepción")
+    expect(first).toMatchObject({ inside: false, outside: "Pasó el plazo: 12 días de 7" })
+    expect(first.say).toContain("ya pasaron 12")
+    const again = await ask(ctx(), order.number, "37", "38", { insists: true })
+    expect(again.approval).toContain("decide si hace una excepción")
     const [kase] = await db.ownerDb
       .select()
       .from(returnCase)
@@ -285,8 +285,8 @@ describe("Sofi y los cambios", () => {
       "38",
       "37",
     )
-    expect(reply.quien_lo_aprueba).toContain("Quedó aprobado y armado")
-    expect(reply.dile).toContain("¡Listo, ya quedó!")
+    expect(reply.approval).toContain("Quedó aprobado y armado")
+    expect(reply.say).toContain("¡Listo, ya quedó!")
     const [kase] = await db.ownerDb
       .select()
       .from(returnCase)
@@ -311,9 +311,9 @@ describe("Sofi y los cambios", () => {
         .set({ isActive: true })
         .where(eq(storeDeliveryMethod.storeId, storeId)),
     )
-    expect(back.quien_lo_aprueba).toContain("Una persona del equipo lo aprueba")
-    expect(back.dile).toContain("Una persona del equipo lo confirma")
-    expect(back.dile).not.toContain("¡Listo, ya quedó!")
+    expect(back.approval).toContain("Una persona del equipo lo aprueba")
+    expect(back.say).toContain("Una persona del equipo lo confirma")
+    expect(back.say).not.toContain("¡Listo, ya quedó!")
     const [stuck] = await db.ownerDb
       .select()
       .from(returnCase)
@@ -331,7 +331,7 @@ describe("Sofi y los cambios", () => {
       await runTool(
         run,
         "record_complaint",
-        JSON.stringify({ motivo: "Le llegó otro color", cita: "me llegó negra y pedí blanca" }),
+        JSON.stringify({ reason: "Le llegó otro color", quote: "me llegó negra y pedí blanca" }),
       ),
     )
     expect(reply.ok).toBe(true)
@@ -350,7 +350,7 @@ describe("Sofi y los cambios", () => {
       await runTool(
         ctx({ lastCustomerMessageId: message }),
         "add_to_topic",
-        JSON.stringify({ tema: topic!.id }),
+        JSON.stringify({ topic: topic!.id }),
       ),
     )
     expect(added.ok).toBe(true)
@@ -367,12 +367,12 @@ describe("Sofi y los cambios", () => {
         ctx({ test: true }),
         "request_return",
         JSON.stringify({
-          pedido: "1",
-          tipo: "exchange",
-          motivo: "too_small",
-          cita: "me quedó chica",
-          vuelve: [{ variant_id: variants["37"], cantidad: 1 }],
-          como: "pickup",
+          order: "1",
+          type: "exchange",
+          reason: "too_small",
+          quote: "me quedó chica",
+          returns: [{ variant_id: variants["37"], quantity: 1 }],
+          way: "pickup",
         }),
       ),
     )
