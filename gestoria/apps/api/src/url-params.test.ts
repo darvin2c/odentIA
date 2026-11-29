@@ -18,9 +18,9 @@ describe("los valores de la dirección, en inglés", () => {
     expect(URL_VALUES.product).toEqual({ nuevo: "new", suelta: "loose" })
   })
   it("lee el de ahora y el de antes; un id queda igual", () => {
-    expect(fromUrl("filter", "to_deliver")).toBe("para_entregar")
-    expect(fromUrl("filter", "para_entregar")).toBe("para_entregar")
-    expect(fromUrl("product", "loose")).toBe("suelta")
+    expect(fromUrl("filter", "to_deliver")).toBe("to_deliver")
+    expect(fromUrl("filter", "para_entregar")).toBe("to_deliver")
+    expect(fromUrl("product", "loose")).toBe("loose")
     expect(fromUrl("product", "6f1c")).toBe("6f1c")
     // Los valores de la API que ya están en inglés: el de antes también vale.
     expect(fromUrl("filter", "to_confirm")).toBe("to_confirm")

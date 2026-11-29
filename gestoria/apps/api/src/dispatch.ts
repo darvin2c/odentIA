@@ -186,7 +186,7 @@ export async function dispatchBoard(
           missed:
             (back || missedThatDay) && row.missed_detail
               ? {
-                  reason: String(row.missed_detail.motivo ?? ""),
+                  reason: String(row.missed_detail.reason ?? ""),
                   at: row.missed_at,
                   /** Ya volvió a salir o se entregó después. */
                   resolved: !back,

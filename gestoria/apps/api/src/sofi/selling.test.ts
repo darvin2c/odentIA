@@ -46,9 +46,9 @@ describe("la oferta de Sofi", () => {
     expect(
       offerOf([
         { tools: [] },
-        { oferta: { cedido: 1000, vence: first.toISOString() } },
-        { oferta: { cedido: 500, vence: "2026-11-28T10:00:00Z" } },
-        { oferta: { cedido: "mucho" } },
+        { offer: { cededCents: 1000, expiresAt: first.toISOString() } },
+        { offer: { cededCents: 500, expiresAt: "2026-11-28T10:00:00Z" } },
+        { offer: { cededCents: "mucho" } },
       ]),
     ).toEqual({ cededCents: 1000, expiresAt: first })
   })

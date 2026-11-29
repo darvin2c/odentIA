@@ -17,10 +17,10 @@ export interface MediaPhoto {
   height: number | null
   cutout: "proposed" | "used" | null
   urls: {
-    miniatura: string
-    vitrina: string
+    thumbnail: string
+    storefront: string
     original: string
-    sinFondo: { miniatura: string; vitrina: string } | null
+    cutout: { thumbnail: string; storefront: string } | null
   } | null
 }
 

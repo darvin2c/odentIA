@@ -320,13 +320,13 @@ export function customerStory(
 export function offerOf(details: Record<string, unknown>[]): SofiOffer | null {
   let offer = null as SofiOffer | null
   for (const detail of details) {
-    const raw = detail.oferta as { cedido?: unknown; vence?: unknown } | undefined
-    if (!raw || typeof raw.cedido !== "number" || typeof raw.vence !== "string") continue
-    const expiresAt = new Date(raw.vence)
+    const raw = detail.offer as { cededCents?: unknown; expiresAt?: unknown } | undefined
+    if (!raw || typeof raw.cededCents !== "number" || typeof raw.expiresAt !== "string") continue
+    const expiresAt = new Date(raw.expiresAt)
     if (Number.isNaN(expiresAt.getTime())) continue
     // El plazo es el de la primera vez que ofreció: repetirla no lo alarga.
     offer = {
-      cededCents: Math.max(offer?.cededCents ?? 0, raw.cedido),
+      cededCents: Math.max(offer?.cededCents ?? 0, raw.cededCents),
       expiresAt: offer?.expiresAt ?? expiresAt,
     }
   }
@@ -432,7 +432,7 @@ async function load(
         and(
           eq(conversationMessage.conversationId, conversationId),
           eq(conversationMessage.author, "sofi"),
-          sql`(${conversationMessage.detail} -> 'oferta') is not null`,
+          sql`(${conversationMessage.detail} -> 'offer') is not null`,
           ...(lastBought ? [gt(conversationMessage.createdAt, lastBought)] : []),
         ),
       )
@@ -590,9 +590,9 @@ async function load(
 /** Lo que una clienta trae puesto en su mensaje: desde qué producto llegó y su carrito de la vitrina. */
 export interface CustomerContext {
   /** El producto del link por el que llegó (la vitrina o «Probar como clienta» de la ficha). */
-  desde?: string
+  productId?: string
   /** Lo que tiene en el carrito de la vitrina, que es el mismo del chat. */
-  carrito?: { variantId: string; quantity: number }[]
+  cart?: { variantId: string; quantity: number }[]
 }
 
 /**
@@ -606,12 +606,12 @@ async function arrivalIn(
   history: (typeof conversationMessage.$inferSelect)[],
 ): Promise<string[]> {
   const mine = history.filter((m) => m.author === "customer")
-  const from = mine.findLast((m) => typeof m.detail.desde === "string")?.detail.desde as
+  const from = mine.findLast((m) => typeof m.detail.productId === "string")?.detail.productId as
     | string
     | undefined
   const cartMessage = mine.at(-1)
-  const cart = Array.isArray(cartMessage?.detail.carrito)
-    ? (cartMessage.detail.carrito as CustomerContext["carrito"])!
+  const cart = Array.isArray(cartMessage?.detail.cart)
+    ? (cartMessage.detail.cart as CustomerContext["cart"])!
     : []
   const lines: string[] = []
   if (from) {
@@ -772,7 +772,7 @@ async function waitForPerson(
         author: "sofi",
         text: notice.text,
         delivery: "unsent",
-        detail: { paso: reason, ...notice.detail },
+        detail: { handoff: reason, ...notice.detail },
         actorUserId: SOFI_ACTOR,
       })
   })
@@ -805,7 +805,7 @@ async function turn(
   if (!test && !loaded.team.open && !loaded.choices.afterHoursSells) {
     await waitForPerson(deps, storeId, conv.id, "Fuera del horario del equipo", {
       text: handoffText(loaded.team.back),
-      detail: loaded.team.back ? { fuera_de_horario: loaded.team.back } : {},
+      detail: loaded.team.back ? { outsideHours: loaded.team.back } : {},
     })
     return { status: "outside_hours" }
   }
@@ -972,13 +972,13 @@ async function turn(
   const shown = text !== null && !trace.handoff ? text : null
   const detail = {
     tools: trace.tools,
-    ...(shown && trace.media.length ? { medios: trace.media } : {}),
-    ...(shown && trace.orders.length ? { pedidos: trace.orders } : {}),
-    ...(shown ? { usados: usedIn(trace, shown) } : {}),
+    ...(shown && trace.media.length ? { media: trace.media } : {}),
+    ...(shown && trace.orders.length ? { orders: trace.orders } : {}),
+    ...(shown ? { used: usedIn(trace, shown) } : {}),
     ...(trace.questions.length
-      ? { no_supo: trace.questions.map(({ productId, question }) => ({ productId, question })) }
+      ? { unansweredQuestions: trace.questions.map(({ productId, question }) => ({ productId, question })) }
       : {}),
-    ...(notice ? { aviso: true } : {}),
+    ...(notice ? { notice: true } : {}),
     // Solo las cotizaciones cuyo total salió en la respuesta: las que el cliente vio.
     quotes:
       text && !trace.handoff
@@ -989,41 +989,41 @@ async function turn(
     // La oferta que le hizo (lo más que cedió y su plazo): la siguiente no la mejora ni la alarga.
     ...(offered !== null
       ? {
-          oferta: {
-            cedido: Math.max(loaded.offer?.cededCents ?? 0, offered),
-            vence: offerDeadline.toISOString(),
+          offer: {
+            cededCents: Math.max(loaded.offer?.cededCents ?? 0, offered),
+            expiresAt: offerDeadline.toISOString(),
           },
         }
       : {}),
     // Lo que le llegó para responder así («Por qué» en la prueba): cómo habla, lo que leyó de
     // «Lo que sabe», la pregunta que no supo y si el equipo no estaba.
-    estilo: styleWords(loaded.choices),
-    ...(trace.read.length ? { sabe: trace.read.map((r) => r.question) } : {}),
-    ...(trace.gap ? { pregunta: trace.gap } : {}),
+    style: styleWords(loaded.choices),
+    ...(trace.read.length ? { read: trace.read.map((r) => r.question) } : {}),
+    ...(trace.gap ? { question: trace.gap } : {}),
     // Lo que ofreció de la lista de la tienda (las cotizaciones cuyo total dijo) y lo que no lo dejó.
     ...(offered !== null && text
       ? {
-          ofrecio: [
+          offered: [
             ...new Set(
               trace.offers.filter((o) => spoken.includes(o.totalCents)).flatMap((o) => o.kinds),
             ),
           ],
         }
       : {}),
-    ...(trace.refused.length ? { no_dejo: trace.refused } : {}),
+    ...(trace.refused.length ? { refused: trace.refused } : {}),
     // Por qué ofreció (la duda de la clienta, y si era su primera oferta) o por qué no ofreció nada.
     ...(offered !== null && bargain.objection
-      ? { objecion: bargain.objection, ...(loaded.offer ? {} : { primera: true }) }
+      ? { objection: bargain.objection, ...(loaded.offer ? {} : { firstOffer: true }) }
       : {}),
-    ...(offered === null && trace.withheld ? { sin_oferta: trace.withheld } : {}),
+    ...(offered === null && trace.withheld ? { withheld: trace.withheld } : {}),
     // Solo si el aviso fijo dijo cuándo le responden (no cuando vendió fuera del horario).
-    ...(later && (trace.handoff || text === null) ? { fuera_de_horario: later } : {}),
-    ...(problems.length ? { frenado: problems } : {}),
-    ...(failure ? { fallo: failure } : {}),
-    ...(handoff ? { paso: handoff } : {}),
-    modelo: deps.model?.name ?? null,
+    ...(later && (trace.handoff || text === null) ? { outsideHours: later } : {}),
+    ...(problems.length ? { stopped: problems } : {}),
+    ...(failure ? { failure: failure } : {}),
+    ...(handoff ? { handoff: handoff } : {}),
+    model: deps.model?.name ?? null,
     tokens: usage,
-    costo: cost,
+    costMicros: cost,
     // Las fotos que miró Jev en esta respuesta (su costo no lo informa su API).
     ...(jevCalls ? { jev: jevCalls } : {}),
     ms: Date.now() - started,

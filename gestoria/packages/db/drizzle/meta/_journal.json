@@ -537,15 +537,29 @@
     {
       "idx": 92,
       "version": "7",
-      "when": 1795923087951,
-      "tag": "0092_store_inbox",
+      "when": 1795922966024,
+      "tag": "0092_detalles_en_ingles",
       "breakpoints": true
     },
     {
       "idx": 93,
       "version": "7",
-      "when": 1795923116810,
-      "tag": "0093_inbox_reply_files",
+      "when": 1795922967381,
+      "tag": "0093_campos_del_catalogo",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1795933248874,
+      "tag": "0094_store_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1795933249996,
+      "tag": "0095_inbox_reply_files",
       "breakpoints": true
     }
   ]

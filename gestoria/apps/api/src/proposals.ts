@@ -285,7 +285,7 @@ async function closeLookIn(
     ? eq(aiProposal.productId, target.productId)
     : target.itemId
       ? and(eq(aiProposal.itemId, target.itemId), isNull(aiProposal.productId))
-      : and(eq(aiProposal.loadId, target.loadId!), eq(aiProposal.field, "juntar"))
+      : and(eq(aiProposal.loadId, target.loadId!), eq(aiProposal.field, "group"))
   await supersedeIn(tx, person, scope)
   if (result.proposals.length > 0)
     await tx.insert(aiProposal).values(
@@ -363,13 +363,13 @@ export async function proposeForProduct(
     const detail = await detailIn(tx, storeId, productId)
     return {
       ...look,
-      rubro: row.rubro,
+      industry: row.industry,
       templates: await templatesIn(tx, storeId),
       current: {
         name: detail.name,
         category: detail.category,
         description: detail.description,
-        rubroData: detail.rubroData,
+        industryData: detail.industryData,
         colors: detail.colors.map((c) => ({ value: c.value, hex: c.hex })),
         keywords: detail.keywords,
       },
@@ -378,7 +378,7 @@ export async function proposeForProduct(
   const result = await runLook(async () =>
     lookAtProduct(ai.model!, {
       photos: await readPhotos(ai.storage, begun.photos, "storefront"),
-      rubro: begun.rubro,
+      industry: begun.industry,
       templates: begun.templates,
       current: begun.current,
     }),
@@ -435,7 +435,7 @@ export async function proposeForLoadItem(
   const result = await runLook(async () =>
     lookAtProduct(ai.model!, {
       photos: await readPhotos(ai.storage, begun.photos, "storefront"),
-      rubro: null,
+      industry: null,
       templates: begun.templates,
       current: begun.current,
     }),
@@ -549,24 +549,24 @@ async function viewsOf(tx: Db, rows: ProposalRow[], answered?: Record<string, un
   return rows
     .filter((r) => {
       // Una pregunta que ya tiene su dato en la ficha ya no se muestra.
-      if (!answered || !r.field.startsWith("pregunta:")) return true
-      return answered[r.field.slice("pregunta:".length)] === undefined
+      if (!answered || !r.field.startsWith("question:")) return true
+      return answered[r.field.slice("question:".length)] === undefined
     })
     .map((r) => ({
       id: r.id,
       field: r.field,
-      kind: r.field.startsWith("pregunta:")
-        ? ("pregunta" as const)
-        : r.field.startsWith("dato:")
-          ? ("dato" as const)
+      kind: r.field.startsWith("question:")
+        ? ("question" as const)
+        : r.field.startsWith("field:")
+          ? ("field" as const)
           : (r.field as
-              | "nombre"
-              | "categoria"
-              | "rubro"
-              | "descripcion"
-              | "palabras"
+              | "name"
+              | "category"
+              | "industry"
+              | "description"
+              | "keywords"
               | "color"
-              | "juntar"),
+              | "group"),
       value: r.value,
       reason: r.reason,
       state: r.state,
@@ -620,7 +620,7 @@ export async function productProposals(
       .where(eq(aiProposal.productId, productId))
       .orderBy(desc(aiProposal.createdAt))
       .limit(100)
-    const views = await viewsOf(tx, rows, row.rubroData)
+    const views = await viewsOf(tx, rows, row.industryData)
     return {
       proposals: views.filter((v) => v.state === "proposed"),
       decided: views.filter((v) => v.state !== "proposed").slice(0, 30),
@@ -674,7 +674,7 @@ export async function loadProposals(
 /* ------------------------------------------------------------------------- usarlas */
 
 /** Lo que se usa ya en un producto de una carga; lo demás espera a la ficha. */
-const ITEM_FIELDS = new Set(["nombre", "categoria", "descripcion", "color"])
+const ITEM_FIELDS = new Set(["name", "category", "description", "color"])
 
 const colorValue = z.object({
   name: z
@@ -739,7 +739,7 @@ async function applyColorIn(
   reason: string | null,
 ) {
   const detail = await detailIn(tx, storeId, productId)
-  const rowLabel = detail.rubro ? INDUSTRIES[detail.rubro].rowLabel : "Color"
+  const rowLabel = detail.industry ? INDUSTRIES[detail.industry].rowLabel : "Color"
   // El color es la opción del color, o la que se llama como él (la carga no lo marca).
   const colorIndex =
     detail.colorOption ??
@@ -851,15 +851,15 @@ async function useOnProductIn(
   const productId = row.productId!
   const patchOf = (patch: unknown) => productPatch.parse(patch)
   const field = row.field
-  if (field === "nombre")
+  if (field === "name")
     return updateProductIn(tx, person, storeId, productId, patchOf({ name: value }), reason)
-  if (field === "categoria")
+  if (field === "category")
     return updateProductIn(tx, person, storeId, productId, patchOf({ category: value }), reason)
-  if (field === "descripcion")
+  if (field === "description")
     return updateProductIn(tx, person, storeId, productId, patchOf({ description: value }), reason)
-  if (field === "rubro")
-    return updateProductIn(tx, person, storeId, productId, patchOf({ rubro: value }), reason)
-  if (field === "palabras") {
+  if (field === "industry")
+    return updateProductIn(tx, person, storeId, productId, patchOf({ industry: value }), reason)
+  if (field === "keywords") {
     const current = await productRow(tx, storeId, productId)
     const words = z.array(z.string()).parse(value)
     const next = [
@@ -868,10 +868,10 @@ async function useOnProductIn(
     ]
     return updateProductIn(tx, person, storeId, productId, patchOf({ keywords: next }), reason)
   }
-  if (field.startsWith("dato:") || field.startsWith("pregunta:")) {
+  if (field.startsWith("field:") || field.startsWith("question:")) {
     const key = field.slice(field.indexOf(":") + 1)
     if (
-      field.startsWith("pregunta:") &&
+      field.startsWith("question:") &&
       (value === null || value === undefined || (typeof value === "string" && !value.trim()))
     )
       throw new StoreError(400, "VALIDATION_ERROR", "Escribe la respuesta", {
@@ -879,15 +879,15 @@ async function useOnProductIn(
       })
     const current = await productRow(tx, storeId, productId)
     // Sin rubro, el dato va con el rubro que propuso la misma vez (y esa propuesta queda usada).
-    let rubro: ProductIndustry | undefined
-    if (!current.rubro) {
+    let industry: ProductIndustry | undefined
+    if (!current.industry) {
       const [proposed] = await tx
         .select()
         .from(aiProposal)
         .where(
           and(
             eq(aiProposal.lookId, row.lookId),
-            eq(aiProposal.field, "rubro"),
+            eq(aiProposal.field, "industry"),
             eq(aiProposal.state, "proposed"),
             eq(aiProposal.productId, productId),
           ),
@@ -895,20 +895,20 @@ async function useOnProductIn(
         .for("update")
       if (!proposed)
         throw new StoreError(409, "NO_RUBRO", "Elige primero el rubro del producto", {
-          rubro: "Elige el rubro",
+          industry: "Elige el rubro",
         })
-      rubro = z.enum(PRODUCT_INDUSTRIES).parse(proposed.value)
+      industry = z.enum(PRODUCT_INDUSTRIES).parse(proposed.value)
       await decideIn(tx, person, proposed, "used")
       // El rubro sí es lo que propuso la IA: va en su propia línea del historial.
       if (reason !== FROM_AI)
-        await updateProductIn(tx, person, storeId, productId, patchOf({ rubro }), FROM_AI)
+        await updateProductIn(tx, person, storeId, productId, patchOf({ industry }), FROM_AI)
     }
     return updateProductIn(
       tx,
       person,
       storeId,
       productId,
-      patchOf({ ...(rubro && reason === FROM_AI ? { rubro } : {}), rubroData: { [key]: value } }),
+      patchOf({ ...(industry && reason === FROM_AI ? { industry } : {}), industryData: { [key]: value } }),
       reason,
     )
   }
@@ -927,7 +927,7 @@ async function useOnLoadIn(
   row: ProposalRow,
   value: unknown,
 ) {
-  if (row.field === "juntar") {
+  if (row.field === "group") {
     const { photos } = joinValue.parse(value)
     return joinPhotosIn(tx, person, storeId, row.loadId!, photos)
   }
@@ -948,11 +948,11 @@ async function useOnLoadIn(
   const text = z.string().trim().min(1, "Escribe el valor")
   const colors = colorsOf(item.options)
   const patch = loadItemPatch.parse(
-    row.field === "nombre"
+    row.field === "name"
       ? { name: text.parse(value) }
-      : row.field === "categoria"
+      : row.field === "category"
         ? { category: text.parse(value) }
-        : row.field === "descripcion"
+        : row.field === "description"
           ? { description: text.parse(value) }
           : (() => {
               const color = colorValue.parse(value)
@@ -986,7 +986,7 @@ export async function useProposal(
       input.value !== undefined && JSON.stringify(input.value) !== JSON.stringify(row.value)
     const value = changed ? input.value : row.value
     // Lo respondido a una pregunta o cambiado es de la persona; lo usado tal cual, de la IA.
-    const reason = changed || row.field.startsWith("pregunta:") ? null : FROM_AI
+    const reason = changed || row.field.startsWith("question:") ? null : FROM_AI
     const result = row.productId
       ? forRole(await useOnProductIn(tx, person, storeId, row, value, reason), role)
       : await useOnLoadIn(tx, person, storeId, row, value)
@@ -1010,8 +1010,8 @@ export async function discardProposal(
 }
 
 /** El orden de «Aplicar todos»: el rubro antes que sus datos; los colores antes que las palabras. */
-const APPLY_ORDER = ["rubro", "nombre", "categoria", "color", "dato", "palabras", "descripcion"]
-const orderOf = (field: string) => APPLY_ORDER.indexOf(field.startsWith("dato:") ? "dato" : field)
+const APPLY_ORDER = ["industry", "name", "category", "color", "field", "keywords", "description"]
+const orderOf = (field: string) => APPLY_ORDER.indexOf(field.startsWith("field:") ? "field" : field)
 
 /**
  * «Aplicar todos» de un producto o de un producto de una carga: usa cada propuesta que espera
@@ -1037,15 +1037,15 @@ export async function applyAll(
         .from(aiProposal)
         .where(and(eq(aiProposal.storeId, storeId), eq(aiProposal.state, "proposed"), where))
     )
-      .filter((r) => !r.field.startsWith("pregunta:") && r.field !== "juntar")
+      .filter((r) => !r.field.startsWith("question:") && r.field !== "group")
       .filter((r) => r.productId || ITEM_FIELDS.has(r.field))
     // Un dato que la persona ya llenó no se pisa: queda propuesto, para que lo decida ella.
     const filled =
-      "productId" in target ? (await productRow(tx, storeId, target.productId)).rubroData : {}
+      "productId" in target ? (await productRow(tx, storeId, target.productId)).industryData : {}
     const skipped: { id: string; field: string; message: string }[] = []
     const rows = candidates
       .filter((r) => {
-        const key = r.field.startsWith("dato:") ? r.field.slice(5) : null
+        const key = r.field.startsWith("field:") ? r.field.slice("field:".length) : null
         if (key === null || filled[key] === undefined) return true
         skipped.push({
           id: r.id,

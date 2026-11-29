@@ -725,9 +725,11 @@ export const product = pgTable(
      */
     colorOption: smallint("color_option"),
     /** El rubro de su plantilla; nulo: sin datos del rubro. */
-    rubro: text("rubro").$type<ProductIndustry>(),
+    legacyIndustry: text("rubro").$type<ProductIndustry>(),
+    industry: text("industry").$type<ProductIndustry>(),
     /** Los datos del rubro, por la clave de cada dato de la plantilla (`IndustryValue`). */
-    rubroData: jsonb("rubro_data").$type<Record<string, IndustryValue>>().notNull().default({}),
+    legacyIndustryData: jsonb("rubro_data").$type<Record<string, IndustryValue>>().notNull().default({}),
+    industryData: jsonb("industry_data").$type<Record<string, IndustryValue>>().notNull().default({}),
     /** El código del producto («ZAP-LONA»), único en la tienda; cada variante tiene el suyo (SKU). */
     code: text("code"),
     status: text("status").$type<ProductStatus>(),
@@ -795,9 +797,9 @@ export const product = pgTable(
     ),
     check(
       "product_rubro_check",
-      sql`${table.rubro} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`,
+      sql`${table.legacyIndustry} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`,
     ),
-    check("product_rubro_data_check", sql`jsonb_typeof(${table.rubroData}) = 'object'`),
+    check("product_rubro_data_check", sql`jsonb_typeof(${table.legacyIndustryData}) = 'object'`),
     check(
       "product_code_check",
       sql`${table.code} is null or ${table.code} ~ '^[A-Za-z0-9._/-]{1,40}$'`,
@@ -1369,7 +1371,7 @@ export const aiProposal = pgTable(
   (table) => [
     check(
       "ai_proposal_check",
-      sql`${inList("state", AI_PROPOSAL_STATES)} and ${table.field} ~ '^(nombre|categoria|rubro|descripcion|palabras|color|juntar|(dato|pregunta):[a-z][a-z0-9_]{0,39})$' and char_length(${table.reason}) between 1 and 300 and (${table.value} is null or octet_length(${table.value}::text) <= 8000) and (${table.appliedValue} is null or octet_length(${table.appliedValue}::text) <= 8000) and (${table.state} = 'proposed') = (${table.decidedAt} is null) and (${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.productId} is not null or ${table.itemId} is not null or ${table.loadId} is not null)`,
+      sql`${inList("state", AI_PROPOSAL_STATES)} and ${table.field} ~ '^(name|category|industry|description|keywords|color|group|(field|question):[a-z][a-z0-9_]{0,39})$' and char_length(${table.reason}) between 1 and 300 and (${table.value} is null or octet_length(${table.value}::text) <= 8000) and (${table.appliedValue} is null or octet_length(${table.appliedValue}::text) <= 8000) and (${table.state} = 'proposed') = (${table.decidedAt} is null) and (${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.productId} is not null or ${table.itemId} is not null or ${table.loadId} is not null)`,
     ),
     foreignKey({
       name: "ai_proposal_look_fkey",
@@ -1656,7 +1658,8 @@ export const storeTemplateField = pgTable(
   "store_template_field",
   {
     storeId: uuid("store_id").notNull(),
-    rubro: text("rubro").$type<ProductIndustry>().notNull(),
+    legacyIndustry: text("rubro").$type<ProductIndustry>().notNull().default(sql`NULL`),
+    industry: text("industry").$type<ProductIndustry>().notNull(),
     key: text("key").notNull(),
     position: smallint("position").notNull(),
     needed: boolean("needed").notNull(),
@@ -1673,7 +1676,7 @@ export const storeTemplateField = pgTable(
   (table) => [
     primaryKey({
       name: "store_template_field_pkey",
-      columns: [table.storeId, table.rubro, table.key],
+      columns: [table.storeId, table.legacyIndustry, table.key],
     }),
     check("store_template_field_rubro_check", inList("rubro", PRODUCT_INDUSTRIES)),
     check("store_template_field_key_check", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),

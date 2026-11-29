@@ -52,16 +52,16 @@ export async function reviewInterruptedIntake(db: Db) {
 export async function queueOrderNotices(db: Db) {
   await db.execute(sql`
     insert into conversation_message (id, store_id, conversation_id, author, text, delivery, actor_user_id, detail, created_at)
-    select e.id,e.store_id,c.id,'person',left(e.detail->>'texto',4000),'unsent','system:orders',
-      jsonb_build_object('orderNotice',case e.detail->>'tipo' when 'resumen' then 'summary' when 'cambio' then 'exchange' when 'cambiado' then 'changed' else e.detail->>'tipo' end,'orderId',o.id),e.created_at
+    select e.id,e.store_id,c.id,'person',left(e.detail->>'text',4000),'unsent','system:orders',
+      jsonb_build_object('orderNotice',e.detail->>'kind','orderId',o.id),e.created_at
     from order_event e join sale_order o on o.id=e.order_id and o.store_id=e.store_id
       join conversation c on c.id=o.conversation_id and c.store_id=o.store_id
       left join store_whatsapp w on c.channel='whatsapp' and w.store_id=c.store_id and w.phone_number_id=c.channel_account_id
       left join social_connection s on s.store_id=c.store_id and s.channel=c.channel and s.account_id=c.channel_account_id
     where e.action='notice' and not o.test and c.external_thread_id is not null
       and e.created_at >= coalesce(w.connected_at,s.connected_at)
-      and coalesce(e.detail->>'abierto','false') <> 'true' and coalesce(e.detail->>'porUsted','false') <> 'true'
-      and coalesce(e.detail->>'enviado','false') <> 'true' and length(trim(e.detail->>'texto')) > 0
+      and coalesce(e.detail->>'opened','false') <> 'true' and coalesce(e.detail->>'sentByYou','false') <> 'true'
+      and coalesce(e.detail->>'sent','false') <> 'true' and length(trim(e.detail->>'text')) > 0
       and not exists(select 1 from conversation_message m where m.id=e.id)
     order by e.seq limit 50 on conflict(id) do nothing
   `)

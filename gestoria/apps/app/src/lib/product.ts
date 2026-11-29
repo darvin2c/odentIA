@@ -14,7 +14,7 @@ export type ProductStatus =
   | "presale"
   | "clearance"
   | "discontinued"
-export type SaleState = "disponible" | "agotado" | ProductStatus
+export type SaleState = "in_stock" | "out_of_stock" | ProductStatus
 export type TemplateFieldType = "option" | "number" | "text" | "by_size" | "table" | "date"
 export type IndustryValue =
   | string
@@ -139,8 +139,8 @@ export interface Sheet {
   statusDays: number | null
   statusPerDay: number | null
   statusDate: string | null
-  rubro: ProductIndustry | null
-  rubroData: Record<string, IndustryValue>
+  industry: ProductIndustry | null
+  industryData: Record<string, IndustryValue>
   template: TemplateField[]
   package: PackageSize
   keywords: string[]
@@ -220,8 +220,8 @@ export interface Draft {
   listPriceCents: number
   minPriceCents: number | null
   status: StatusDraft
-  rubro: ProductIndustry | null
-  rubroData: Record<string, IndustryValue | null>
+  industry: ProductIndustry | null
+  industryData: Record<string, IndustryValue | null>
   package: PackageSize
   keywords: string[]
   web: { visible: boolean; slug: string | null }
@@ -367,8 +367,8 @@ export function draftOf(sheet: Sheet, grid: Grid | null = gridOf(sheet)): Draft 
     listPriceCents: sheet.listPriceCents,
     minPriceCents: sheet.minPriceCents,
     status: statusOf(sheet),
-    rubro: sheet.rubro,
-    rubroData: { ...sheet.rubroData },
+    industry: sheet.industry,
+    industryData: { ...sheet.industryData },
     package: { ...sheet.package },
     keywords: [...sheet.keywords],
     web: { ...sheet.web },
@@ -400,8 +400,8 @@ export const PATCH_FIELDS = [
   "listPriceCents",
   "minPriceCents",
   "status",
-  "rubro",
-  "rubroData",
+  "industry",
+  "industryData",
   "package",
   "keywords",
   "web",
@@ -474,21 +474,21 @@ export function patchOf(
   for (const field of changedFields(base, draft)) {
     if (held[field]) continue
     if (rejected[field] === JSON.stringify(draft[field])) continue
-    if (field === "rubroData") {
+    if (field === "industryData") {
       const data: Record<string, unknown> = {}
       for (const key of new Set([
-        ...Object.keys(base.rubroData),
-        ...Object.keys(draft.rubroData),
+        ...Object.keys(base.industryData),
+        ...Object.keys(draft.industryData),
       ])) {
-        const next = draft.rubroData[key] ?? null
-        if (same(base.rubroData[key] ?? null, next)) continue
-        if (rejected[`rubroData.${key}`] === JSON.stringify(next)) continue
+        const next = draft.industryData[key] ?? null
+        if (same(base.industryData[key] ?? null, next)) continue
+        if (rejected[`industryData.${key}`] === JSON.stringify(next)) continue
         data[key] = next
       }
       // El rubro va junto: los datos se comprueban contra su plantilla.
       if (Object.keys(data).length > 0) {
-        body.rubroData = data
-        if (draft.rubro !== base.rubro) body.rubro = draft.rubro
+        body.industryData = data
+        if (draft.industry !== base.industry) body.industry = draft.industry
       }
       continue
     }
@@ -732,8 +732,8 @@ export function anchorOf(itemId: string): string {
 
 /** Los estados como los ve la persona y lo que dice Sofi en cada uno (decisión 8). */
 export const STATES: Record<SaleState, { label: string; sofi: string }> = {
-  disponible: { label: "Disponible", sofi: "Ofrece y vende con el stock de cada variante." },
-  agotado: { label: "Agotado", sofi: "«Se acabó. ¿Te aviso cuando vuelva?»" },
+  in_stock: { label: "Disponible", sofi: "Ofrece y vende con el stock de cada variante." },
+  out_of_stock: { label: "Agotado", sofi: "«Se acabó. ¿Te aviso cuando vuelva?»" },
   made_to_order: {
     label: "Por encargo",
     sofi: "«No la tengo ahora: te la consigo en {dias} días.»",
@@ -762,8 +762,8 @@ export const FIELD_NAMES: Record<string, string> = {
   listPriceCents: "el precio",
   minPriceCents: "el mínimo",
   status: "el estado",
-  rubro: "el rubro",
-  rubroData: "los datos del rubro",
+  industry: "el rubro",
+  industryData: "los datos del rubro",
   package: "el paquete",
   keywords: "cómo la buscan",
   web: "el catálogo web",

@@ -217,6 +217,6 @@ export function methodBody(method: DeliveryMethod, change: Partial<DeliveryMetho
 
 /** Un cambio a una sola zona, sobre lo guardado ahora (la API: `zoneChange`). */
 export type ZoneChange =
-  | { op: "distrito"; district: string; from: string | null; to: string | null }
-  | { op: "zona"; before: string | null; seen?: DeliveryZone; zone: DeliveryZone }
-  | { op: "quitar"; name: string; seen: DeliveryZone }
+  | { op: "district"; district: string; from: string | null; to: string | null }
+  | { op: "zone"; before: string | null; seen?: DeliveryZone; zone: DeliveryZone }
+  | { op: "remove"; name: string; seen: DeliveryZone }

@@ -50,22 +50,22 @@ export function stripMessage(storeName: string, until: string, now = new Date())
 
 /** Lo que pasó con la entrada, con su motivo y su hora, para «El acceso terminó». */
 export function endedMessage(
-  state: Extract<MySupportState, { state: "terminado" }>,
+  state: Extract<MySupportState, { state: "ended" }>,
   now = new Date(),
 ): string {
   const when = sameDay(new Date(state.at), now)
     ? `A ${articleHour(state.at)}`
     : `El ${dayOf(state.at)} a ${articleHour(state.at)}`
   switch (state.reason) {
-    case "tiempo":
+    case "expired":
       return `${when}: se terminó el tiempo.`
-    case "salio":
+    case "left":
       return `${when}: saliste.`
-    case "quitado":
+    case "revoked":
       return `${when}: ${state.byName ?? "alguien de la tienda"} terminó tu acceso.`
-    case "rechazado":
+    case "rejected":
       return `${when}: la tienda dijo que no.`
-    case "sin_respuesta":
+    case "unanswered":
       return `${when}: la tienda no respondió a tiempo.`
   }
 }
@@ -81,7 +81,7 @@ export function supportLine(
 ): { title: string; detail: string | null } {
   const who = row.staffName
   const answered =
-    row.answeredBy && row.status !== "por_aceptar" && row.status !== "rechazado"
+    row.answeredBy && row.status !== "requested" && row.status !== "rejected"
       ? row.answeredBy === meId
         ? "Lo aceptaste tú."
         : row.answeredByName
@@ -92,9 +92,9 @@ export function supportLine(
     .filter(Boolean)
     .join(" ")
   const line = (title: string) => ({ title, detail: detail || null })
-  if (row.status === "por_aceptar")
+  if (row.status === "requested")
     return line(`${who} pide mirar tu tienda ${row.minutes} minutos`)
-  if (row.status === "vigente" && row.expiresAt)
+  if (row.status === "active" && row.expiresAt)
     return line(
       row.usedAt
         ? `${who} está mirando tu tienda desde ${atTime(row.usedAt, now)}, hasta ${atTime(row.expiresAt, now)}`
@@ -103,7 +103,7 @@ export function supportLine(
   const ending = row.ending
   const asked = row.requestedAt ? ` el ${dayOf(row.requestedAt)}` : ""
   if (!ending) return line(who)
-  if (ending.reason === "rechazado")
+  if (ending.reason === "rejected")
     return line(
       `${who} pidió mirar tu tienda${asked} · ${
         ending.by === meId
@@ -111,16 +111,16 @@ export function supportLine(
           : `${ending.byName ?? "alguien de tu equipo"} dijo que no`
       }`,
     )
-  if (ending.reason === "sin_respuesta")
+  if (ending.reason === "unanswered")
     return line(`${who} pidió mirar tu tienda${asked} · nadie respondió a tiempo`)
   if (!row.usedAt)
     return line(
       `${who} podía mirar tu tienda hasta el ${dayOf(ending.at)} a ${articleHour(ending.at)} · no entró`,
     )
   const end =
-    ending.reason === "tiempo"
+    ending.reason === "expired"
       ? `se terminó el tiempo a ${articleHour(ending.at)}`
-      : ending.reason === "salio"
+      : ending.reason === "left"
         ? `salió a ${articleHour(ending.at)}`
         : ending.by === meId
           ? `terminaste el acceso a ${articleHour(ending.at)}`

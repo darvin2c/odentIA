@@ -20,9 +20,9 @@ export interface LookableRequest {
 export function lookableRequest(requests: LookableRequest[], now = Date.now()): string | null {
   const found = requests.find(
     (request) =>
-      request.type === "soporte.entrar" &&
+      request.type === "support.enter" &&
       request.mine &&
-      request.status === "hecho" &&
+      request.status === "done" &&
       now - new Date(request.createdAt).getTime() < SUPPORT_LOOK_MS,
   )
   return found?.id ?? null

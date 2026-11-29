@@ -139,10 +139,10 @@ export async function productPhotoByLink(
  * videos todavía no salen por WhatsApp.
  */
 function photosOf(detail: Record<string, unknown>): string[] {
-  const list = Array.isArray(detail.medios) ? detail.medios : []
+  const list = Array.isArray(detail.media) ? detail.media : []
   return list.flatMap((item) => {
     const media = item as { kind?: unknown; id?: unknown } | null
-    return media && media.kind === "foto" && typeof media.id === "string" ? [media.id] : []
+    return media && media.kind === "photo" && typeof media.id === "string" ? [media.id] : []
   })
 }
 
@@ -441,7 +441,7 @@ export async function connectWhatsApp(
         actorUserId: person.userId,
         action: "settings.whatsapp",
         subject: displayNumber,
-        detail: { conectado: displayNumber },
+        detail: { connected: displayNumber },
       })
     })
   } catch (error) {
@@ -479,7 +479,7 @@ export async function disconnectWhatsApp(appDb: Db, person: Person, storeId: str
       actorUserId: person.userId,
       action: "settings.whatsapp",
       subject: row.displayNumber,
-      detail: { desconectado: row.displayNumber },
+      detail: { disconnected: row.displayNumber },
     })
   })
 }

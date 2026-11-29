@@ -553,7 +553,7 @@ describe("lo que llega por WhatsApp", () => {
       text: "¿Es esta? La Zapatilla blanca, S/ 129.",
       delivery: "unsent",
       actorUserId: "agente:sofi",
-      detail: { medios: [{ kind: "foto", id: photo!.id, productId: made.json.product.id }] },
+      detail: { media: [{ kind: "photo", id: photo!.id, productId: made.json.product.id }] },
     })
     const before = asked.length
     await sendWhatsApp(db.ownerDb, { ...deps, apiURL: SERVER })
@@ -794,11 +794,11 @@ describe("lo que llega por WhatsApp", () => {
       .insert(orderEvent)
       .values(
         [
-          { createdAt: new Date(0), detail: { texto: "Aviso anterior", tipo: "resumen" } },
-          { createdAt: new Date(), detail: { texto: "Aviso nuevo", tipo: "resumen" } },
+          { createdAt: new Date(0), detail: { text: "Aviso anterior", kind: "summary" } },
+          { createdAt: new Date(), detail: { text: "Aviso nuevo", kind: "summary" } },
           {
             createdAt: new Date(),
-            detail: { texto: "Abierto en el celular", tipo: "resumen", abierto: true },
+            detail: { text: "Abierto en el celular", kind: "summary", opened: true },
           },
         ].map((row) => ({ ...row, storeId, orderId: order!.id, action: "notice" as const })),
       )

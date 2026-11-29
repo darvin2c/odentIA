@@ -123,7 +123,7 @@ export interface ConversationMessage {
   }
   /** Las fotos y el video que mandó Sofi con su respuesta (la foto se ve con `/fotos/:id`). */
   media?: {
-    kind: "foto" | "video"
+    kind: "photo" | "video"
     id: string
     product: string
     color: string | null
@@ -180,7 +180,7 @@ export type AnswerStatus =
   | "outside_hours"
 
 export interface StoreReport {
-  period: "hoy" | "semana" | "mes"
+  period: "today" | "week" | "month"
   /** Lo cobrado menos lo que la tienda devolvió (`refundedCents`, ya restado). */
   sold: { cents: number; orders: number; ticketCents: number; refundedCents: number }
   /** El IGV de lo vendido y cobrado; null si en el periodo ningún pedido lo separa. */

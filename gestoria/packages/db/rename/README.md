@@ -140,7 +140,7 @@ No se guardan en la base: van en el código, en `help.ts` y `notices.ts` (`needs
 
 ## Notas
 
-- Se reutilizan los valores de `url-params.ts`: `to_pay`, `to_confirm`, `delivered`, `cancelled`, `test`, `live`. En las direcciones, el valor de antes (`por_confirmar`, `por_pagar`, `prueba`, `real`) sigue valiendo: `apps/api/src/url-params.ts` lo lee como el de ahora (`RENAMED`) y `apps/app/src/lib/url-params.ts` conserva su tabla.
+- Se reutilizan los valores de `url-params.ts`: `to_pay`, `to_confirm`, `delivered`, `cancelled`, `test`, `live`. En las direcciones, el valor de antes (`por_confirmar`, `por_pagar`, `prueba`, `real`) sigue valiendo: `apps/api/src/url-params.ts` lo lee como el de ahora y `apps/app/src/lib/url-params.ts` conserva su tabla.
 - Las partes de la API que no cambian de nombre: las rutas, los campos JSON y los avisos al cliente (`order_event.detail.tipo`, que no es una columna con reglas).
 - Fuera de esta área, con valores en español que se quedan: `conversation.channel = 'prueba'`, los estados de los envíos de Argos (`entregado`, `leido`…), `price_sensitivity = 'liquidacion'`, los tipos de campaña de Argos (`combina`, `liquidacion`), `photo_look.kind` (`no_se_pudo`), los avisos al celular (`no_entregado` como `push_kind`) y `SupportEnding = 'salio'`.
 - Lo que la migración `0089_datos_en_ingles.sql` no toca: el texto libre dentro de `order_event.detail` y de `product_event.changes` (por ejemplo, el `from`/`to` de un cambio de `status` o `rubro` de antes queda como se escribió).
@@ -317,5 +317,10 @@ La clave de «no avisar dos veces» de la bandeja pasa de `uso:<conversación>:<
 - Avisos al celular: `normalizePushKinds` (`gestoria/apps/api/src/notices.ts`) lee lo guardado y lo que mande una pantalla abierta antes de actualizar.
 - La Ayuda compartida sigue mandando `pregunta` / `problema` a `/help/requests`; la API los acepta y los manda al acuerdo como `question` / `problem`.
 - Pedidos de la administración: la app (`adminRequest`) acepta los tipos de antes, y la administración (`adminRequestResult`) acepta `hecho` / `fallo`. gestorIA contesta `done` / `failed`; lo ya guardado en `contract_request_receipt` se lee igual.
-- Sin cambios: la ruta `/acuerdo/pedidos`, la tabla `admin.app_contract_request` de la administración (su `type` y `status` siguen en español, son suyos; se traducen al enviar y al recibir), y los estados y tipos de caso propios de la administración (en español, son suyos; al contestar el estado de una cuenta los traduce).
+- En la 0089, los tipos y estados internos de los casos de la administración mantienen su vocabulario propio.
 
+## Detalles de eventos y catálogo
+
+La 0092 traduce las claves de los eventos de tienda y pedido y los mensajes de Sofi. Ante dos claves equivalentes con datos distintos, aborta la transacción. La 0093 copia las columnas del rubro a industry e industry_data y traduce los campos de propuesta. Los sufijos de campos propios y los textos de cada tienda conservan su contenido.
+
+En la base de la administración, la 0166 copia el tipo y resultado del pedido a request_type y request_status. Un disparador conserva el mismo valor en las dos versiones durante el despliegue. Las columnas anteriores quedan para su retirada posterior.

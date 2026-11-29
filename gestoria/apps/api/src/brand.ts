@@ -223,9 +223,9 @@ async function brandSaveIn(
         .set({ publicName: input.publicName, brandColor: input.brandColor })
         .where(eq(store.id, storeId))
       if (before.publicName !== input.publicName)
-        changes.publicName = { antes: before.publicName, ahora: input.publicName }
+        changes.publicName = { before: before.publicName, after: input.publicName }
       if (before.brandColor !== input.brandColor)
-        changes.brandColor = { antes: before.brandColor, ahora: input.brandColor }
+        changes.brandColor = { before: before.brandColor, after: input.brandColor }
     }
     // Un link puesto no se quita: se cambia por otro.
     if (input.link && input.link !== before.link) {
@@ -240,7 +240,7 @@ async function brandSaveIn(
         .returning({ name: storeLink.name })
       if (!own)
         await tx.insert(storeLink).values({ name: input.link, storeId, createdBy: person.userId })
-      changes.link = { antes: before.link, ahora: input.link }
+      changes.link = { before: before.link, after: input.link }
     }
     for (const [kind, image] of checked) {
       if (image) {
@@ -259,13 +259,13 @@ async function brandSaveIn(
           .insert(storeImage)
           .values({ storeId, kind, ...values })
           .onConflictDoUpdate({ target: [storeImage.storeId, storeImage.kind], set: values })
-        changes[kind] = "cambiado"
+        changes[kind] = "changed"
       } else {
         const removed = await tx
           .delete(storeImage)
           .where(and(eq(storeImage.storeId, storeId), eq(storeImage.kind, kind)))
           .returning({ kind: storeImage.kind })
-        if (removed.length > 0) changes[kind] = "quitado"
+        if (removed.length > 0) changes[kind] = "removed"
       }
     }
     if (Object.keys(changes).length > 0)
@@ -295,9 +295,9 @@ function linkSuggestions(name: string, timeZone: string, country: string | null)
 }
 
 export type LinkCheck =
-  | { name: string; state: "libre" | "tuyo" | "vigente" }
-  | { name: string; state: "no-vale"; message: string }
-  | { name: string; state: "ocupado"; message: string; suggestion: string | null }
+  | { name: string; state: "available" | "owned" | "current" }
+  | { name: string; state: "invalid"; message: string }
+  | { name: string; state: "taken"; message: string; suggestion: string | null }
 
 /**
  * Lo que la pantalla dice del nombre del link mientras se escribe: si vale, si es el vigente, si
@@ -308,12 +308,12 @@ export async function checkLinkName(appDb: Db, person: Person, storeId: string, 
   const name = raw.trim().toLowerCase()
   return inStore(appDb, person, storeId, "settings", async (tx): Promise<LinkCheck> => {
     const problem = linkNameProblem(name)
-    if (problem) return { name, state: "no-vale", message: problem }
+    if (problem) return { name, state: "invalid", message: problem }
     const [own] = await tx
       .select({ current: storeLink.current })
       .from(storeLink)
       .where(and(eq(storeLink.storeId, storeId), eq(storeLink.name, name)))
-    if (own) return { name, state: own.current ? "vigente" : "tuyo" }
+    if (own) return { name, state: own.current ? "current" : "owned" }
     const [shop] = await tx
       .select({ timeZone: store.timeZone, country: store.country })
       .from(store)
@@ -326,10 +326,10 @@ export async function checkLinkName(appDb: Db, person: Person, storeId: string, 
       )}]::text[]) as taken`,
     )) as unknown as Array<{ taken: string[] }>
     const taken = new Set(row?.taken ?? [])
-    if (!taken.has(name)) return { name, state: "libre" }
+    if (!taken.has(name)) return { name, state: "available" }
     return {
       name,
-      state: "ocupado",
+      state: "taken",
       message: "Ese nombre ya es de otra tienda.",
       suggestion: candidates.slice(1).find((candidate) => !taken.has(candidate)) ?? null,
     }
