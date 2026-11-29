@@ -79,7 +79,10 @@ test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí",
       }
       // Cada pasarela una sola vez, en su grupo.
       await expect(page.getByRole("heading", { name: "Mercado Pago", exact: true })).toHaveCount(1)
-      const payments = page.getByRole("region", { name: group, exact: true })
+      const payments = page
+        .getByRole("region", { name: group, exact: true })
+        .getByRole("listitem")
+        .filter({ has: page.getByRole("heading", { name: "Mercado Pago", exact: true }) })
       await expect(payments.getByText(label, { exact: true })).toBeVisible()
       const link = payments.getByRole("link", { name: `${action} Mercado Pago` })
       await expect(link).toHaveAttribute("href", MP)

@@ -461,10 +461,10 @@ export function IntegrationRow({
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-          {name}
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-sm font-semibold">{name}</h3>
           {inUse ? <Badge variant="soft">En uso</Badge> : null}
-        </h3>
+        </div>
         <p
           className={`text-sm ${state === "Se cayó" ? "text-destructive" : "text-muted-foreground"}`}
         >
