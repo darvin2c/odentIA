@@ -75,10 +75,19 @@ test("lista por grupos, estados reales y la misma conexión desde Cobros", async
 test("Ventas no abre la lista ni las páginas de conexión", async ({ page }) => {
   await fetch(`${ACCOUNT}/__como/lucia`, { method: "POST" })
   const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as { token: string }
-  for (const resource of ["payment-link", "whatsapp"]) {
+  // El estado del link también lo usan los pedidos de Ventas; conectar y desconectar exigen configuración.
+  for (const [resource, method] of [
+    ["payment-link/connect", "POST"],
+    ["payment-link", "DELETE"],
+    ["whatsapp", "GET"],
+  ] as const) {
     const response = await fetch(
       `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}/${resource}`,
-      { headers: { Authorization: `Bearer ${token}` } },
+      {
+        method,
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        ...(method === "POST" ? { body: JSON.stringify({ mode: "prueba" }) } : {}),
+      },
     )
     expect(response.status).toBe(403)
   }
