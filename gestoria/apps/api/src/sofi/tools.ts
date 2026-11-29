@@ -643,8 +643,7 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
   view_shipping:
     "Lo que cuesta el envío y cuándo llega. A un distrito de Lima o del Callao: su zona, el precio, el día, la franja, si se paga al recibir, cuánto le falta para el envío gratis y qué pasa si no hay nadie para recibir. A una ciudad de provincia: el envío por agencia, con sus agencias, quién paga el flete y lo que hay que pedirle. Con lines, el precio es el de su compra. Úsala cuando pregunten por el envío o antes de cotizar.",
   view_orders: "Los pedidos de esta conversación, con su estado y su total.",
-  notify_when_back:
-    "Anota que el cliente quiere que le avises cuando vuelva una variante agotada.",
+  notify_when_back: "Anota que el cliente quiere que le avises cuando vuelva una variante agotada.",
   hand_off_to_person:
     "Pasa la conversación entera a una persona del equipo: cuando no sabes algo que no es de un producto, el cliente lo pide, o lo que la tienda agregó en CUÁNDO PASAS EL CHAT. Un cambio, una devolución o un reclamo no: van como un tema (request_return, record_complaint) y sigues contestando. Si es porque no sabes, escribe la pregunta: la tienda la verá para responderla una vez.",
   send_photo:
@@ -969,8 +968,7 @@ async function sameOrderIn(
 ) {
   const alive = orders.filter(
     (o) =>
-      (o.state === "to_pay" ||
-        (o.state === "to_ship" && o.paymentCollection === "on_delivery")) &&
+      (o.state === "to_pay" || (o.state === "to_ship" && o.paymentCollection === "on_delivery")) &&
       // Con su saldo a favor, lo que paga es menos que la cotización: el pedido es el mismo.
       o.totalCents + o.creditCents === quote.totalCents &&
       o.deliveryCents === quote.deliveryCents &&

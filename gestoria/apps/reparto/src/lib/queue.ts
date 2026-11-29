@@ -13,7 +13,13 @@ import { ApiError, SignedOut } from "@gestoria/sign-in/api"
  * memoria de la app mientras está abierta.
  */
 
-export type ActionKind = "shipped" | "delivered" | "proof" | "agency" | "picked_up" | "not_delivered"
+export type ActionKind =
+  | "shipped"
+  | "delivered"
+  | "proof"
+  | "agency"
+  | "picked_up"
+  | "not_delivered"
 
 /** La ruta de cada acción y el campo de su foto. */
 export const ACTION_ROUTES: Record<

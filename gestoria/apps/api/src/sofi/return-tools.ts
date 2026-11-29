@@ -175,10 +175,7 @@ export async function requestReturn(
     )
   const ids = [...args.vuelve, ...(args.lleva ?? [])].map((l) => l.variant_id)
   if (ids.some((id) => !z.uuid().safeParse(id).success))
-    throw new ToolProblem(
-      "Usa el variant_id que te dieron view_orders o search_products",
-      "DATOS",
-    )
+    throw new ToolProblem("Usa el variant_id que te dieron view_orders o search_products", "DATOS")
   const asked = await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const order = await orderOf(tx, ctx, args.pedido)
     const kase = await requestCaseIn(

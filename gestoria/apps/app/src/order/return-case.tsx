@@ -1507,7 +1507,9 @@ export function CaseFollow({ kase, order }: { kase: ReturnCase; order: OrderDeta
     lastStep >= 0
       ? steps
           .slice(lastStep + 1)
-          .find((e) => e.action === "notice" && (e.detail as { tipo?: string }).tipo === "return_case")
+          .find(
+            (e) => e.action === "notice" && (e.detail as { tipo?: string }).tipo === "return_case",
+          )
       : undefined
   return (
     <section aria-label="Lo que sigue" className="flex flex-col gap-4">

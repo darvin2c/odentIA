@@ -676,9 +676,7 @@ export function OrderDrawer({
             (order.exchangeOf && order.returns.length && !delivered)
           ? // Un recojo (lienzo de Despachos, decisión 17): qué viaje es, cuándo y con quién.
             [
-              order.cases[0]?.kind === "return"
-                ? "Recojo de la devolución"
-                : "Recojo del cambio",
+              order.cases[0]?.kind === "return" ? "Recojo de la devolución" : "Recojo del cambio",
               order.deliverOn ? dayName(order.deliverOn, storeToday(store.timeZone)) : null,
               order.slot?.label,
               order.courierName,

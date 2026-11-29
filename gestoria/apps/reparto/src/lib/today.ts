@@ -105,8 +105,7 @@ export function groupsOf(day: CourierDay): DayGroups {
         isBack(o),
     ),
     agency: day.orders.filter(
-      (o) =>
-        o.trip === "agencia" && (o.step === "to_ship" || o.step === "preparando" || isDone(o)),
+      (o) => o.trip === "agencia" && (o.step === "to_ship" || o.step === "preparando" || isDone(o)),
     ),
     packing: own.filter((o) => o.step === "preparando").length,
   }

@@ -300,7 +300,11 @@ export function arrivalDay(
   holidays: ReadonlyMap<string, string> = new Map(),
 ): string {
   const today = dayIn(timeZone, now)
-  if (zone.lead === "today" && minutesIn(timeZone, now) < (zone.cutoff ?? 0) && !holidays.has(today))
+  if (
+    zone.lead === "today" &&
+    minutesIn(timeZone, now) < (zone.cutoff ?? 0) &&
+    !holidays.has(today)
+  )
     return today
   if (zone.lead === "days" && zone.weekdays.length > 0)
     for (let i = 1; i <= 60; i++) {

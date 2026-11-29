@@ -2421,7 +2421,9 @@ export const orderRefund = pgTable(
       sql`(${table.providerRef} is null or ${table.provider} is not null) and (${table.creditId} is null or ${table.provider} is null) and (${table.providerRef} is null or char_length(${table.providerRef}) between 1 and 80) and ${inList("status", REFUND_STATUSES)} and (${table.status} <> 'in_progress' or (${table.provider} is not null and ${table.providerRef} is null))`,
     ),
     // Una devolución por la pasarela en curso a la vez por pedido.
-    uniqueIndex("order_refund_in_progress_uidx").on(table.orderId).where(sql`status = 'in_progress'`),
+    uniqueIndex("order_refund_in_progress_uidx")
+      .on(table.orderId)
+      .where(sql`status = 'in_progress'`),
     foreignKey({
       name: "order_refund_credit_fkey",
       columns: [table.storeId, table.creditId],
@@ -4273,7 +4275,11 @@ export const ON_SALE_RULES = ["normal", "exchange_only", "no"] as const
 export const MONEY_BACK = ["original_method", "store_credit", "customer_choice"] as const
 export const RETURN_SHIPPING = ["store", "customer", "fault"] as const
 export const REFUND_WHEN = ["on_review", "on_pickup", "fault_photo"] as const
-export const NO_STOCK_ORDERS = ["other_credit_refund", "credit_other_refund", "other_refund_credit"] as const
+export const NO_STOCK_ORDERS = [
+  "other_credit_refund",
+  "credit_other_refund",
+  "other_refund_credit",
+] as const
 
 /**
  * La política de cambios y devoluciones de la tienda (decisión 15). Sin fila, vale la recomendada de

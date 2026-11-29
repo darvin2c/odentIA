@@ -400,7 +400,11 @@ export async function seedDemoReturns(
   })
   await reviewCaseIn(tx, storeId, rosa.userId, danielaCase.id, {
     lines: [
-      { variantId: await variant("Zapatilla urbana", "blanca 37"), outcome: "sellable", note: null },
+      {
+        variantId: await variant("Zapatilla urbana", "blanca 37"),
+        outcome: "sellable",
+        note: null,
+      },
     ],
   })
 
