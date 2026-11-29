@@ -98,8 +98,8 @@ def type_into(label, value, *, scroll_first=False):
             entered = wait(label, widget="android.widget.EditText")
             if entered.get("text") != value:
                 raise AssertionError(f"El campo {label} no recibió el texto de ensayo")
-        if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
-            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        # Termina de editar el campo de una línea igual que «Listo» en el teclado.
+        adb("shell", "input", "keyevent", "KEYCODE_ENTER")
         return
     raise AssertionError(f"Android no enfocó el campo {label}")
 
@@ -141,7 +141,7 @@ def main():
     wait("Entra a repartir", timeout=90)
     type_into("Correo", "kevin@reparto.test")
     type_into("Contraseña", "clave-de-prueba")
-    tap("Entrar")
+    tap("Entrar", scroll=True)
     wait("Completa tu perfil de repartidor")
     tap("Guardar perfil")
     tap("Mostrar mi QR", scroll=True)
