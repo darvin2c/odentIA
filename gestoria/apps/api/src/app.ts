@@ -1,5 +1,3 @@
-import { deliveryStatus } from "./delivery-status.js"
-import { liveCouriers } from "./couriers-live.js"
 import {
   type Db,
   MAX_MEDIA_PHOTO_BYTES,
@@ -27,6 +25,7 @@ import {
   receiveAccountEvent,
   syncAccountCopy,
 } from "./account.js"
+import { androidRelease } from "./android-release.js"
 import {
   approveBrief,
   argosRulesInput,
@@ -123,6 +122,13 @@ import {
   storeCourierPhoto,
 } from "./courier-app.js"
 import {
+  changeTrip,
+  locationInput,
+  recordLocation,
+  tripInput,
+  tripState,
+} from "./courier-location.js"
+import {
   addPairedCourier,
   createPairing,
   pairingAddInput,
@@ -130,6 +136,16 @@ import {
   previewPairing,
 } from "./courier-pairing.js"
 import { setDeliverySlots, slotsInput } from "./couriers.js"
+import { liveCouriers } from "./couriers-live.js"
+import {
+  chargeCulqiTrial,
+  connectCulqi,
+  culqiChargeInput,
+  culqiKeysInput,
+  culqiStatus,
+  startCulqiTrial,
+  tryCulqiKeys,
+} from "./culqi-gateway.js"
 import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./customer-groups.js"
 import { correctFact, factInput } from "./customer-profile.js"
 import {
@@ -159,6 +175,7 @@ import {
 } from "./delivery.js"
 import { deliveryPreview, previewInput, tryAddress, tryInput } from "./delivery-preview.js"
 import { deliveryRulesSave, saveDeliveryRules } from "./delivery-rules.js"
+import { deliveryStatus } from "./delivery-status.js"
 import {
   absenceInput,
   absencePlan,
@@ -172,6 +189,12 @@ import {
 } from "./dispatch.js"
 import { recordRefund, refundInput } from "./exchanges.js"
 import type { Storage } from "./files.js"
+import {
+  NATIVE_DEVICE_TRIES,
+  NATIVE_DEVICE_WINDOW_MS,
+  nativeDevice,
+  nativeDeviceInput,
+} from "./firebase.js"
 import { decideFit, fitInput, stopFit } from "./fit-learning.js"
 import { peruDistricts, provinceFile } from "./geo/geo.js"
 import { storeHome } from "./home.js"
@@ -271,11 +294,14 @@ import {
   finishConnect,
   finishInput,
   keysInput,
+  paymentGateways,
   paymentLinkStatus,
   receiveConnectNotice,
   revokeLinkIn,
   startConnect,
   tryKeys,
+  useGateway,
+  useGatewayInput,
 } from "./payment-gateway.js"
 import { defaultLinkAdapters } from "./payment-link.js"
 import {
@@ -448,21 +474,6 @@ import {
   whatsappConnectInput,
   whatsappStatus,
 } from "./whatsapp.js"
-
-import {
-  changeTrip,
-  locationInput,
-  recordLocation,
-  tripInput,
-  tripState,
-} from "./courier-location.js"
-import {
-  NATIVE_DEVICE_TRIES,
-  NATIVE_DEVICE_WINDOW_MS,
-  nativeDevice,
-  nativeDeviceInput,
-} from "./firebase.js"
-import { androidRelease } from "./android-release.js"
 
 export interface AppDeps {
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */
@@ -2421,6 +2432,41 @@ export function createApp(deps: AppDeps) {
     await disconnectPaymentLink(deps.appDb, c.get("person"), c.req.param("id"))
     return c.body(null, 204)
   })
+
+  // Las pasarelas de la tienda (lienzo de pasarelas, tableros 03 y 07): cuál cobra el link y
+  // «Usar esta», una a la vez.
+  app.get("/api/stores/:id/payment-gateways", async (c) =>
+    c.json(await paymentGateways(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.put("/api/stores/:id/payment-gateways/in-use", async (c) => {
+    const input = await bodyOf(c, useGatewayInput)
+    return c.json(await useGateway(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // Culqi (tablero 05): sus dos llaves, revisadas al guardar, y el pago de prueba en su ventana.
+  app.get("/api/stores/:id/payment-gateways/culqi", async (c) =>
+    c.json(await culqiStatus(deps.appDb, c.get("person"), c.req.param("id"), link)),
+  )
+  app.post("/api/stores/:id/payment-gateways/culqi/keys/test", async (c) => {
+    const input = await bodyOf(c, culqiKeysInput)
+    return c.json(await tryCulqiKeys(deps.appDb, c.get("person"), c.req.param("id"), input, link))
+  })
+  app.post("/api/stores/:id/payment-gateways/culqi/keys", async (c) => {
+    const input = await bodyOf(c, culqiKeysInput)
+    return c.json(await connectCulqi(deps.appDb, c.get("person"), c.req.param("id"), input, link))
+  })
+  app.post("/api/stores/:id/payment-gateways/culqi/trial", async (c) =>
+    c.json(await startCulqiTrial(deps.appDb, c.get("person"), c.req.param("id"), link)),
+  )
+  app.post("/api/stores/:id/payment-gateways/culqi/trial/:trialId/charge", async (c) => {
+    const input = await bodyOf(c, culqiChargeInput)
+    const { id, trialId } = c.req.param()
+    return c.json(
+      await chargeCulqiTrial(deps.appDb, deps.ownerDb, c.get("person"), id, trialId, input, link),
+    )
+  })
+  app.delete("/api/stores/:id/payment-gateways/culqi", async (c) =>
+    c.json(await disconnectPaymentLink(deps.appDb, c.get("person"), c.req.param("id"), "culqi")),
+  )
 
   // El WhatsApp de la tienda (Integraciones): se conecta con sus datos de Meta; la clave no vuelve.
   app.get("/api/stores/:id/whatsapp", async (c) =>

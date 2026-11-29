@@ -29,7 +29,7 @@ import {
   trySale,
   withLinkToken,
 } from "./orders.js"
-import { chargesOrders, linkStateIn, linkTokenIn } from "./payment-gateway.js"
+import { chargesOrders, linkAdapterOf, linkStateIn, linkTokenIn } from "./payment-gateway.js"
 import { openAgentExchangesIn } from "./return-cases.js"
 import { openSecret } from "./secrets.js"
 import { dayIn, momentWords, storeClockIn, zoneOr } from "./time.js"
@@ -429,7 +429,7 @@ export async function collectRestIn(
     const token = openSecret(link!.secretsKey!, storeId, prepared.sealed)
     // Si Mercado Pago ya no reconoce el token, la pasarela queda «sin permiso» (`withLinkToken`).
     created = await withLinkToken(link!, storeId, prepared.sealed, () =>
-      link!.adapters[prepared.provider].create(token, {
+      linkAdapterOf(link!.adapters, prepared.provider).create(token, {
         id: orderId,
         number: prepared.order.code,
         storeName: prepared.storeName,
@@ -715,7 +715,7 @@ async function remindPayBefore(
   try {
     const token = openSecret(link!.secretsKey!, storeId, prepared.sealed)
     created = await withLinkToken(link!, storeId, prepared.sealed, () =>
-      link!.adapters[prepared.provider].create(token, {
+      linkAdapterOf(link!.adapters, prepared.provider).create(token, {
         id: orderId,
         number: prepared.order.code,
         storeName: prepared.storeName,

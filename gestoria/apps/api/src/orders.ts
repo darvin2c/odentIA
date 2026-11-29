@@ -116,6 +116,7 @@ import {
 } from "./order-steps.js"
 import {
   chargesOrders,
+  linkAdapterOf,
   linkStateIn,
   linkTokenIn,
   receiveTrialPayment,
@@ -4617,7 +4618,7 @@ export async function createPaymentLinkWith(
   // Al recibir con adelanto (tablero 12): el link es por lo que se adelanta; el resto, en la puerta.
   const amountCents = advanceDue(order)
   const link = await withLinkToken(deps, storeId, sealed, () =>
-    deps.adapters[connection.provider].create(token, {
+    linkAdapterOf(deps.adapters, connection.provider).create(token, {
       id: order.id,
       number: order.code,
       storeName: name,
@@ -4681,13 +4682,15 @@ export async function receiveLinkNotice(
   // tiendas, pagos o pedidos existen.
   const done = { status: 200 as const, message: "Recibido" }
   if (!z.uuid().safeParse(storeId).success) return done
+  // Este aviso es de Mercado Pago (`/webhooks/payment-link/:storeId`): se lee con su conexión,
+  // cobre o no el link ahora (los links ya enviados con ella se siguen pagando).
   const [connection] = await ownerDb
     .select()
     .from(storePaymentLink)
-    .where(eq(storePaymentLink.storeId, storeId))
+    .where(and(eq(storePaymentLink.storeId, storeId), eq(storePaymentLink.provider, "mercadopago")))
   // Sin permiso, el token ya no lee nada: no se pregunta (el aviso volvería sin fin).
   if (!connection || !deps.secretsKey || connection.revokedAt) return done
-  const adapter = deps.adapters[connection.provider]
+  const adapter = deps.adapters.mercadopago
   const secret = connection.webhookSecretEnc
     ? openSecret(deps.secretsKey, storeId, connection.webhookSecretEnc)
     : null

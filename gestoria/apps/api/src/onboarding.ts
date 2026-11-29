@@ -130,9 +130,17 @@ export function setupFinished(steps: readonly SetupStepView[]): boolean {
  * manda (nunca los datos de cobro).
  */
 export async function chargingPaymentsIn(tx: Db, storeId: string) {
+  // La pasarela que cobra el link (`store.payment_provider`), una de las conectadas.
   const [gateway] = await tx
     .select({ provider: storePaymentLink.provider })
     .from(storePaymentLink)
+    .innerJoin(
+      store,
+      and(
+        eq(store.id, storePaymentLink.storeId),
+        eq(store.paymentProvider, storePaymentLink.provider),
+      ),
+    )
     .where(eq(storePaymentLink.storeId, storeId))
   const payments = await tx
     .select()
