@@ -81,6 +81,14 @@ test("Rosa pone su punto, confirma las zonas que propone gestorIA y las ajusta",
   const zones = page.getByRole("list", { name: "Zonas" }).first()
   await expect(zones).toContainText("Cerca")
   await expect(zones).toContainText("S/ 10")
+  // Otro recorrido deja el reparto apagado, y confirmar las zonas no lo enciende solo: se enciende
+  // aquí, confirmando.
+  const turnOn = page.getByRole("button", { name: "Encender el reparto" })
+  if (await turnOn.isVisible()) {
+    await turnOn.click()
+    await page.getByRole("button", { name: "Encender", exact: true }).click()
+    await expect(page.getByRole("button", { name: "Apagar el reparto" })).toBeVisible()
+  }
   await page.getByRole("tab", { name: "Distritos" }).click()
   await page.getByRole("combobox", { name: "Buscar un distrito" }).fill("Surco")
   await page.getByRole("option", { name: /Santiago de Surco/ }).click()
@@ -97,10 +105,11 @@ test("Rosa pone su punto, confirma las zonas que propone gestorIA y las ajusta",
   await map.focus()
   await page.keyboard.press("ArrowRight")
   await page.keyboard.press("Enter")
-  await expect(
-    page.getByRole("dialog").or(page.getByRole("region", { name: /Zona de/ })),
-  ).toBeVisible()
-  await page.keyboard.press("Escape")
+  // El cajón del distrito (en escritorio, en la columna lateral), con sus zonas.
+  const zoneChoice = page.getByRole("radiogroup", { name: /^Zona de / })
+  await expect(zoneChoice).toBeVisible()
+  await page.getByRole("button", { name: "Cancelar" }).click()
+  await expect(zoneChoice).toHaveCount(0)
 
   // Una zona en su cajón: el precio de Media.
   await page.getByRole("tab", { name: "Zonas" }).click()
