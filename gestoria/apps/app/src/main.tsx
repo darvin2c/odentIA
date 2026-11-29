@@ -29,6 +29,7 @@ import { DeliveriesPage } from "./delivery-settings"
 import { DispatchPage } from "./dispatch"
 import { HomePage } from "./home"
 import { IntegrationsPage } from "./integrations"
+import { MercadoPagoPage } from "./mercado-pago"
 import { authFetch, hasSession, safeNext } from "./lib/account"
 import { ApiError, SignedOut } from "./lib/api"
 import { argosTabOf } from "./lib/argos"
@@ -257,6 +258,11 @@ const storeChildren = [
   }),
   createRoute({
     getParentRoute: () => storeRoute,
+    path: "/settings/integrations/mercado-pago",
+    component: inConfig(MercadoPagoPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
     path: "/settings/notifications",
     component: inConfig(DeviceNoticesPage),
   }),
@@ -327,7 +333,7 @@ const routeTree = rootRoute.addChildren([
       component: NewStorePage,
     }),
     storeRoute.addChildren(storeChildren),
-    // La vuelta de Mercado Pago al conectar la pasarela (Cobros): su dirección es fija.
+    // La vuelta de Mercado Pago al conectar la pasarela (Integraciones): su dirección es fija.
     createRoute({
       getParentRoute: () => signedIn,
       path: "/mercadopago/callback",
