@@ -170,7 +170,7 @@ async function delivered(customerName: string, customerPhone: string): Promise<J
   const sent = (await call("POST", `/orders/${order.id}/receipt`, undefined, form)).order as Json
   const payment = (sent.payments as Json[]).find((p) => p.status === "to_confirm")
   await call("POST", `/orders/${order.id}/payments/${payment?.id}/review`, {
-    decision: "confirmar",
+    decision: "confirm",
   })
   await call("POST", `/orders/${order.id}/delivered`, {})
   return order

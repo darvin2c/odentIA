@@ -127,7 +127,7 @@ export async function seedDemoOrderInside(
   })
   const paid = await receipt(lucero.id, lucero.totalCents, "00918273")
   await reviewPayment(tx, rosa, storeId, lucero.id, paid.payments.at(-1)!.id, {
-    decision: "confirmar",
+    decision: "confirm",
   })
 
   // Carla: le compró a Sofi por Instagram y mandó la captura de su Yape. Espera a una persona.
@@ -208,7 +208,7 @@ export async function seedDemoOrderInside(
   })
   const sent = await receipt(pamela.id, pamela.totalCents, "0517720")
   await reviewPayment(tx, rosa, storeId, pamela.id, sent.payments.at(-1)!.id, {
-    decision: "confirmar",
+    decision: "confirm",
     receivedCents: Math.max(100, pamela.totalCents - 2700),
   })
   await collectPendingRests(tx, null, new Date(), { storeId, orderId: pamela.id })
@@ -224,7 +224,7 @@ export async function seedDemoOrderInside(
   })
   const fromFiorella = await receipt(fiorella.id, fiorella.totalCents, "0611904")
   await reviewPayment(tx, rosa, storeId, fiorella.id, fromFiorella.payments.at(-1)!.id, {
-    decision: "confirmar",
+    decision: "confirm",
   })
 
   // Sofía: va por Olva Courier. Pagó, ya está empacado y falta dejarlo y anotar su número de envío.
@@ -241,7 +241,7 @@ export async function seedDemoOrderInside(
     await tx.update(saleOrder).set({ agency: "Olva Courier" }).where(eq(saleOrder.id, sofia.id))
     const fromSofia = await receipt(sofia.id, sofia.totalCents, "0733015")
     await reviewPayment(tx, rosa, storeId, sofia.id, fromSofia.payments.at(-1)!.id, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     await packOrder(tx, lucia, storeId, sofia.id)
   }

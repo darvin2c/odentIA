@@ -417,7 +417,7 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
           "POST",
           `${base}/orders/${teresa.orderId}/payments/${payment.id}/review`,
           {
-            decision: "confirmar",
+            decision: "confirm",
           },
         )
       ).status,

@@ -317,7 +317,7 @@ const notify = z.boolean().default(true)
 
 export const reviewInput = z.discriminatedUnion("decision", [
   z.object({
-    decision: z.literal("confirmar"),
+    decision: z.literal("confirm"),
     /**
      * «¿Cuánto llegó?» (decisión 25): lo que se ve en la app de Yape o Plin, si es menos de lo
      * anotado. Se confirma eso; lo que falta queda en el saldo y Sofi se lo cobra a la clienta.
@@ -2632,7 +2632,7 @@ async function reviewPaymentIn(
     throw new StoreError(409, "PAYMENT_REVIEWED", "Ese pago ya se revisó. Recarga para verlo.")
   const { currency } = await storeRow(tx, storeId)
   const now = new Date()
-  if (input.decision === "confirmar") {
+  if (input.decision === "confirm") {
     // Si se confirma con un aviso de la captura a la vista, queda la constancia en la historia.
     const seen = (await receiptChecksIn(tx, storeId, orderId)).get(paymentId)
     const warned = [
@@ -2892,7 +2892,7 @@ export async function noticePreview(
             orderId,
             input.paymentId,
             input.type === "confirm"
-              ? { decision: "confirmar", receivedCents: input.receivedCents ?? null, notify: true }
+              ? { decision: "confirm", receivedCents: input.receivedCents ?? null, notify: true }
               : { decision: "mismatch", reason: "Vista previa", notify: true },
           ),
         )

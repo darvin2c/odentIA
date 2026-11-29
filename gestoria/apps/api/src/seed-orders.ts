@@ -103,7 +103,7 @@ export async function seedDemoOrders(tx: Db, storeId: string): Promise<void> {
   const confirm = async (id: string, amountCents: number, operation: string) => {
     const detail = await receipt(id, amountCents, operation)
     await reviewPayment(tx, rosa, storeId, id, detail.payments.at(-1)!.id, {
-      decision: "confirmar",
+      decision: "confirm",
     })
   }
 
@@ -284,7 +284,7 @@ export async function seedDemoPartPayment(tx: Db, storeId: string): Promise<void
     null,
   )
   await reviewPayment(tx, rosa, storeId, created.id, detail.payments.at(-1)!.id, {
-    decision: "confirmar",
+    decision: "confirm",
   })
 }
 
@@ -366,7 +366,7 @@ export async function seedDemoCorrections(tx: Db, storeId: string): Promise<void
     null,
   )
   await reviewPayment(tx, rosa, storeId, gabriela.id, detail.payments.at(-1)!.id, {
-    decision: "confirmar",
+    decision: "confirm",
   })
   await changeOrderIn(tx, storeId, lucia.userId, gabriela.id, {
     lines: [{ variantId: b38, quantity: 1, unitCents: null, gift: false }],

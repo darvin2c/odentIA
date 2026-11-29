@@ -183,7 +183,7 @@ async function confirm(orderId: string) {
     "rosa",
     "POST",
     `${base}/orders/${orderId}/payments/${payment!.id}/review`,
-    { decision: "confirmar" },
+    { decision: "confirm" },
   )
   expect(done.status).toBe(200)
 }

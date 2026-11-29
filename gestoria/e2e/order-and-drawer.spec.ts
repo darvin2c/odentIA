@@ -126,7 +126,7 @@ test.beforeAll(async () => {
   const paid = await receipt(orders.lucero.id, orders.lucero.totalCents)
   const payment = (paid.payments as Json[]).find((p) => p.status === "to_confirm")
   await call("POST", `/orders/${orders.lucero.id}/payments/${payment?.id}/review`, {
-    decision: "confirmar",
+    decision: "confirm",
   })
   await call("POST", `/orders/${orders.lucero.id}/courier`, { courier: { name: "Kevin" } })
 })

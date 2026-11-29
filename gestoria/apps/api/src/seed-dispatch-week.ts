@@ -214,7 +214,7 @@ export async function seedDemoDispatchWeek(tx: Db, storeId: string): Promise<voi
         null,
       )
       await reviewPayment(tx, rosa, storeId, order.id, receipt.payments.at(-1)?.id ?? "", {
-        decision: "confirmar",
+        decision: "confirm",
       })
     }
     return order

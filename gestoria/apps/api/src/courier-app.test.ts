@@ -468,7 +468,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .from(orderPayment)
       .where(eq(orderPayment.orderId, mine.b))
     await call("lucia", "POST", `${base}/orders/${mine.b}/payments/${captured!.id}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const done = await call("kevin", "POST", `${courierBase}/orders/${mine.b}/delivered`, {
       key: randomUUID(),
@@ -574,7 +574,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     })
     const payment = ((await captured.json()) as Json).order.payments[0].id
     await call("rosa", "POST", `${base}/orders/${sofia.id}/payments/${payment}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     await call("lucia", "POST", `${base}/orders/${sofia.id}/courier`, {
       courier: { courierId: couriers.kevin },

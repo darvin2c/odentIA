@@ -184,7 +184,7 @@ export async function seedDemoReturns(
         null,
       )
       await reviewPayment(tx, rosa, storeId, order.id, detail.payments.at(-1)!.id, {
-        decision: "confirmar",
+        decision: "confirm",
       })
     }
     if (input.deliveryMethodId === provincia)

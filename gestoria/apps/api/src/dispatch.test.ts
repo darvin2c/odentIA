@@ -226,7 +226,7 @@ describe("Despachos", () => {
     })
     const payment = ((await captured.json()) as Json).order.payments[0].id
     await call("rosa", "POST", `${base}/orders/${mariela.id}/payments/${payment}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const out = await call("lucia", "POST", `${base}/orders/${mariela.id}/shipped`, {
       agency: "Shalom",

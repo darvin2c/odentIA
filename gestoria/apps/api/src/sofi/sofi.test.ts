@@ -546,7 +546,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
       "lucia",
       "POST",
       `${base}/orders/${order!.id}/payments/${payment.id}/review`,
-      { decision: "confirmar" },
+      { decision: "confirm" },
     )
     expect(reviewed.json.order.state).toBe("to_ship")
     const kardex = await call("rosa", "GET", `${base}/variants/${ids.t38}/kardex`)
@@ -2012,7 +2012,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       "rosa",
       "POST",
       `${base}/orders/${saleId}/payments/${payment.id}/review`,
-      { decision: "confirmar" },
+      { decision: "confirm" },
     )
     expect(confirmed.json.order).toMatchObject({ state: "to_ship", paid: true })
     const stock = async () =>

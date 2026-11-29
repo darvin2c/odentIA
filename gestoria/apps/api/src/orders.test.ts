@@ -442,7 +442,7 @@ describe("cobrar con captura (lo único que espera a una persona)", () => {
     const sent = await call("lucia", "POST", `${base}/orders/${id}/receipt`, undefined, form)
     const payment = (sent.json.order.payments as Json[]).find((p) => p.status === "to_confirm")!
     const ok = await call("lucia", "POST", `${base}/orders/${id}/payments/${payment.id}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     expect(ok.json.order).toMatchObject({ state: "to_ship", paid: true, stockPending: false })
     const again = await call(
@@ -450,7 +450,7 @@ describe("cobrar con captura (lo único que espera a una persona)", () => {
       "POST",
       `${base}/orders/${id}/payments/${payment.id}/review`,
       {
-        decision: "confirmar",
+        decision: "confirm",
       },
     )
     expect(again.status).toBe(409)
@@ -782,7 +782,7 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     const paid = (await call("lucia", "GET", `${base}/orders/${id}`)).json.order
     expect(paid.state).toBe("to_ship")
     const double = await call("lucia", "POST", `${base}/orders/${id}/payments/${receipt}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const confirmed = (double.json.order.payments as Json[]).find((p) => p.id === receipt)
     expect(confirmed).toMatchObject({ status: "confirmed" })
@@ -1086,7 +1086,7 @@ describe("si al pagar no alcanza el stock", () => {
       "POST",
       `${base}/orders/${second}/payments/${paymentId}/review`,
       {
-        decision: "confirmar",
+        decision: "confirm",
       },
     )
     expect(ok.json.order).toMatchObject({ state: "to_ship", stockPending: true })
@@ -1141,7 +1141,7 @@ describe("el pago en partes (Diana, tablero 7)", () => {
     const payment = sent.json.order.payments[0]
     expect(payment).toMatchObject({ methodName: "Yape", methodType: "68", overIfConfirmedCents: 0 })
     const ok = await call("lucia", "POST", `${base}/orders/${id}/payments/${payment.id}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     expect(ok.json.order).toMatchObject({ state: "to_ship", paid: false, stockPending: false })
     expect(ok.json.order.balance).toMatchObject({ confirmedCents: 8000, dueCents: 3700 })
@@ -1325,7 +1325,7 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
       "POST",
       `${base}/orders/${id}/payments/${sent.json.order.payments[0].id}/review`,
       {
-        decision: "confirmar",
+        decision: "confirm",
       },
     )
     return id
@@ -1605,7 +1605,7 @@ describe("deshacer la confirmación de un pago (tablero 7)", () => {
     const sent = await call("lucia", "POST", `${base}/orders/${id}/receipt`, undefined, form)
     const paymentId = sent.json.order.payments[0].id
     await call("lucia", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const sold = (await stockOf(ids.t38)).stock
     const noReason = await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/undo`, {
@@ -1631,7 +1631,7 @@ describe("deshacer la confirmación de un pago (tablero 7)", () => {
     expect((await stockOf(ids.t38)).stock).toBe(sold + 1)
     // Se vuelve a confirmar y el stock baja otra vez, con la referencia del paso.
     const again = await call("lucia", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     expect(again.json.order).toMatchObject({ state: "to_ship", paid: true })
     expect((await stockOf(ids.t38)).stock).toBe(sold)
@@ -1912,7 +1912,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     // Lo leído no sale: ni el monto, ni la fecha, ni a quién.
     expect(JSON.stringify(payment.check)).not.toContain("13900")
     const ok = await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const event = (ok.json.order.events as Json[]).find((e) => e.action === "payment_confirmed")!
     expect(event.detail.avisoCaptura).toBeUndefined()
@@ -1960,7 +1960,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     expect(events.filter((e) => e.action === "notice").length).toBe(notices)
     // Ya revisado, no se corrige.
     await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const late = await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/correct`, {
       amountCents: 100,
@@ -1979,7 +1979,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
       checked: ["titular"],
     })
     const ok = await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const event = (ok.json.order.events as Json[]).find((e) => e.action === "payment_confirmed")!
     expect(event.detail.avisoCaptura).toEqual(["no_es_pago", "titular"])

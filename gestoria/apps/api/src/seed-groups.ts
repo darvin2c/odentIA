@@ -170,7 +170,7 @@ async function seedHistory(tx: Db, storeId: string) {
       )
       paymentId = detail.payments.at(-1)!.id
     }
-    await reviewPayment(tx, rosa, storeId, orderId, paymentId, { decision: "confirmar" })
+    await reviewPayment(tx, rosa, storeId, orderId, paymentId, { decision: "confirm" })
     await markShipped(tx, lucia, storeId, orderId, { tracking: null, agency: null })
     await markDelivered(tx, lucia, storeId, orderId, {
       collectedCents: null,
