@@ -404,6 +404,48 @@ describe("los pedidos de cada tienda", () => {
     ).rejects.toThrow()
   })
 
+  it("cada pedido nace con la moneda, el régimen y las letras de su tienda, y no se reescriben", async () => {
+    await db.ownerDb
+      .update(store)
+      .set({ country: "PE", taxRegime: "rmt", taxId: "20100047218", orderPrefix: "CR" })
+      .where(eq(store.id, calzados))
+    const [made] = await inRosa((tx) =>
+      tx
+        .insert(saleOrder)
+        // Aunque la aplicación mande otra cosa, manda lo de la tienda.
+        .values({
+          ...anOrder(calzados, 147, rosa.userId),
+          currency: "USD",
+          taxRegime: "rus",
+          numberPrefix: "ZZ",
+        })
+        .returning({
+          id: saleOrder.id,
+          code: saleOrder.code,
+          currency: saleOrder.currency,
+          taxRegime: saleOrder.taxRegime,
+        }),
+    )
+    expect(made).toMatchObject({ code: "CR-0147", currency: "PEN", taxRegime: "rmt" })
+    for (const change of [{ taxRegime: "general" as const }, { numberPrefix: "LR" }])
+      await expect(
+        inRosa((tx) => tx.update(saleOrder).set(change).where(eq(saleOrder.id, made!.id))),
+      ).rejects.toThrow()
+    // Fuera de Perú, el pedido nuevo no lleva régimen; sin letras, el número va solo.
+    await db.ownerDb
+      .update(store)
+      .set({ country: "BO", orderPrefix: null })
+      .where(eq(store.id, calzados))
+    const [abroad] = await inRosa((tx) =>
+      tx
+        .insert(saleOrder)
+        .values(anOrder(calzados, 148, rosa.userId))
+        .returning({ code: saleOrder.code, taxRegime: saleOrder.taxRegime }),
+    )
+    expect(abroad).toEqual({ code: "0148", taxRegime: null })
+    await db.ownerDb.update(store).set({ country: null }).where(eq(store.id, calzados))
+  })
+
   it("la hora de la tienda la cambia solo su tienda, y nada más que la hora", async () => {
     const zone = (tx: Db, id: string) =>
       tx.select({ timeZone: store.timeZone }).from(store).where(eq(store.id, id))
@@ -421,7 +463,7 @@ describe("los pedidos de cada tienda", () => {
         .returning({ id: store.id }),
     )
     expect(other).toEqual([])
-    // El nombre y la moneda no se cambian desde la aplicación.
+    // Con ventas, la moneda no se cambia ni desde la base.
     await expect(
       inRosa((tx) => tx.update(store).set({ currency: "USD" }).where(eq(store.id, calzados))),
     ).rejects.toThrow()

@@ -84,7 +84,7 @@ export function PickupBlock({ order }: { order: OrderDetail }) {
  */
 export function DoorBlock({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const m = (cents: number) => money(cents, cur)
   const drawer = useInDrawer()
   const n = firstName(order.customerName)
@@ -208,7 +208,7 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
  */
 export function PaysWith({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const drawer = useInDrawer()
   const due = order.door?.cents ?? 0
   const n = firstName(order.customerName)
@@ -304,7 +304,7 @@ export function PaysWith({ order }: { order: OrderDetail }) {
  */
 export function WaiveCharge({ order, chargeId }: { order: OrderDetail; chargeId?: string }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const drawer = useInDrawer()
   const open = waivable(order)
   const save = useDeliveryAction(order.id, drawer.done)

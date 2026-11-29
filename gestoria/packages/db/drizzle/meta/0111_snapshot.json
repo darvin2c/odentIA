@@ -1,6 +1,6 @@
 {
-  "id": "ab2514bc-f83e-4ceb-b2bd-c667285983ce",
-  "prevId": "9d67a09f-8b28-482c-b0d2-8fce5e86fb81",
+  "id": "e9d6b5b7-d422-4240-aeb7-b4f2a1cab2e1",
+  "prevId": "06bcafd4-bf2d-4102-b1a3-0e6066a8ac58",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -12526,9 +12526,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "photo_key": {
-          "name": "photo_key",
-          "type": "text",
+        "photo": {
+          "name": "photo",
+          "type": "bytea",
           "primaryKey": false,
           "notNull": true
         },
@@ -12592,7 +12592,7 @@
       "checkConstraints": {
         "return_case_photo_check": {
           "name": "return_case_photo_check",
-          "value": "kind IN ('fault','pickup') and photo_type IN ('image/jpeg','image/png','image/webp') and \"return_case_photo\".\"photo_key\" ~ '^[a-z0-9/-]{1,200}$'"
+          "value": "kind IN ('fault','pickup') and photo_type IN ('image/jpeg','image/png','image/webp') and octet_length(\"return_case_photo\".\"photo\") between 1 and 1500000"
         }
       },
       "isRLSEnabled": false

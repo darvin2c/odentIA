@@ -92,7 +92,7 @@ async function topicDetailIn(tx: Db, storeId: string, topic: TopicRow) {
     order: order
       ? {
           id: order.id,
-          number: pad(order.number),
+          number: order.code,
           photoId: firstLine ? (photos.get(firstLine.productId) ?? null) : null,
         }
       : null,
@@ -166,7 +166,7 @@ export async function topicsToDoIn(
       said: conversationTopic.said,
       createdAt: conversationTopic.createdAt,
       orderId: conversationTopic.orderId,
-      number: saleOrder.number,
+      number: saleOrder.code,
       orderCustomer: saleOrder.customerName,
       chatCustomer: conversation.customerName,
     })
@@ -201,7 +201,7 @@ export async function topicsToDoIn(
       when: "today" as const,
       topicId: r.id,
       orderId: r.orderId,
-      number: r.number === null ? null : pad(r.number),
+      number: r.number,
       customer: r.orderCustomer ?? r.chatCustomer ?? null,
       reason: r.reason,
       said: r.said,

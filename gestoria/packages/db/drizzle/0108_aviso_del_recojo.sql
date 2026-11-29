@@ -8,11 +8,11 @@
 -- aviso en la historia ya lo permite `0105` (`return_case` y `notice`, de ese pedido).
 CREATE FUNCTION courier_case_original(p_case uuid)
   RETURNS TABLE (
-    id uuid, store_id uuid, number integer, total_cents integer, state text, test boolean,
+    id uuid, store_id uuid, number integer, code text, total_cents integer, state text, test boolean,
     customer_name text
   )
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT o.id, o.store_id, o.number, o.total_cents, o.state, o.test, o.customer_name
+  SELECT o.id, o.store_id, o.number, o.code, o.total_cents, o.state, o.test, o.customer_name
   FROM return_case c
   JOIN sale_order o ON o.id = c.order_id AND o.store_id = c.store_id
   JOIN sale_order x ON x.id = c.exchange_order_id AND x.store_id = c.store_id

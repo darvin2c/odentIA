@@ -14,7 +14,7 @@ import { pad } from "./orders.js"
  *   como lo devuelto («Saldo a favor»), así el saldo único dice que ya no sobra nada.
  * - Se usa solo en su próxima compra (`creditForOrderIn`, en `createOrderIn`): se descuenta del
  *   total, como lo que vuelve de un cambio. La base no deja usar más de lo que queda, ni uno vencido
- *   ni de otra clienta (`0093_reglas_cambios_y_devoluciones.sql`).
+ *   ni de otra clienta (`0095_reglas_cambios_y_devoluciones.sql`).
  * - Si la política dice que vence, vence: lo que quedaba deja de usarse. Lo usado en un pedido
  *   anulado vuelve a ser de ella.
  *
@@ -66,7 +66,7 @@ export async function creditsOfIn(
       expiresAt: customerCredit.expiresAt,
       createdAt: customerCredit.createdAt,
       orderId: customerCredit.orderId,
-      number: saleOrder.number,
+      number: saleOrder.code,
       used: sql<number>`${usedSql(sql`${customerCredit.id}`)}::int`,
     })
     .from(customerCredit)
@@ -84,7 +84,7 @@ export async function creditsOfIn(
       expiresAt: row.expiresAt,
       expired,
       createdAt: row.createdAt,
-      fromOrder: { id: row.orderId, number: pad(row.number) },
+      fromOrder: { id: row.orderId, number: row.number },
     }
   })
 }
@@ -209,7 +209,7 @@ export async function creditsBetweenIn(
       .select({
         cents: customerCredit.amountCents,
         at: customerCredit.createdAt,
-        number: saleOrder.number,
+        number: saleOrder.code,
         customer: saleOrder.customerName,
       })
       .from(customerCredit)
@@ -226,7 +226,7 @@ export async function creditsBetweenIn(
       .select({
         cents: saleOrder.creditCents,
         at: saleOrder.createdAt,
-        number: saleOrder.number,
+        number: saleOrder.code,
         customer: saleOrder.customerName,
       })
       .from(saleOrder)
@@ -251,14 +251,14 @@ export async function creditsBetweenIn(
         kind: "dejado" as const,
         cents: g.cents,
         at: g.at,
-        number: pad(g.number),
+        number: g.number,
         customer: g.customer,
       })),
       ...used.map((u) => ({
         kind: "usado" as const,
         cents: u.cents,
         at: u.at,
-        number: pad(u.number),
+        number: u.number,
         customer: u.customer,
       })),
     ].sort((a, b) => a.at.getTime() - b.at.getTime()),

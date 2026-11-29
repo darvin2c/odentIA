@@ -106,7 +106,7 @@ function OrderView({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const can = (p: string) => store.permissions.includes(p)
   const drawer = useOrderDrawer()
-  const cur = store.currency
+  const cur = order.currency
   const today = storeToday(store.timeZone)
   const task = order.toDo ? taskOf(order.toDo, (c) => money(c, cur), today) : null
   // El caso del pedido, para decir su paso siguiente cuando no le toca nada a quien mira.

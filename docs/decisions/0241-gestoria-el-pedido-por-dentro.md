@@ -68,6 +68,6 @@ tanto.
 
 ## Referencias
 
-`gestoria/packages/db/drizzle/0090_el_pedido_por_dentro.sql` y `0091_reglas_el_pedido_por_dentro.sql`;
+`gestoria/packages/db/drizzle/0092_el_pedido_por_dentro.sql` y `0093_reglas_el_pedido_por_dentro.sql`;
 `gestoria/apps/api/src/order-steps.ts`, `stock-holds.ts`, `automations.ts`, `home.ts` («Te toca» y el botón
 principal) y `orders.ts` (`packOrder`, `reviewPayment` con lo que llegó).

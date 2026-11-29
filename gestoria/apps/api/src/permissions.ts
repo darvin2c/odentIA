@@ -29,7 +29,7 @@ import type { StoreRole } from "@gestoria/db"
  * ADR 0247): ver solo los pedidos que le asignaron, salir, cobrar en la puerta, entregar y dejar en
  * la agencia. No es un rol del equipo: es el lugar «Reparto», de quien es repartidor de la tienda
  * con su cuenta (`store_courier.user_id`), del equipo o de fuera; la base le deja ver solo lo suyo
- * (`0103_reglas_gestoria_reparto.sql`). Nadie del equipo lo tiene por su rol.
+ * (`0105_reglas_gestoria_reparto.sql`). Nadie del equipo lo tiene por su rol.
  * Soporte no es del equipo: no.
  */
 export const STORE_PERMISSIONS = [

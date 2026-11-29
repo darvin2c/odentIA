@@ -177,6 +177,8 @@ export interface OrderRow {
   channel: OrderChannel
   customerName: string
   totalCents: number
+  /** La moneda con que nació: un anulado de antes de cambiarla sigue en la suya. */
+  currency: string | null
   paymentName: string
   paymentCollection: PaymentCollection
   deliveryName: string
@@ -380,6 +382,10 @@ export interface OrderDetail {
   discountCents: number
   giftCents: number
   totalCents: number
+  /** La moneda con que nació el pedido (una prueba de antes de cambiarla sigue en la suya). */
+  currency: string
+  /** El IGV de su total, según el régimen de la tienda cuando nació; null: no se separa. */
+  tax: { percent: number; baseCents: number; taxCents: number } | null
   marginCents: number
   marginUsedCents: number
   priceExpiresAt: string | null

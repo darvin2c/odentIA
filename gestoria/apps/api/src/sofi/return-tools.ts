@@ -35,7 +35,7 @@ import type { SofiToolContext } from "./tools.js"
  * 0050). Si la clienta pregunta por lo que tiene la persona, Sofi le dice cómo va y lo suma al tema.
  *
  * La base sigue negándole a Sofi revisar lo que volvió, mover el stock, devolver dinero, armar el
- * pedido del cambio y aprobar con la casilla marcada (`0093_reglas_cambios_y_devoluciones.sql`).
+ * pedido del cambio y aprobar con la casilla marcada (`0095_reglas_cambios_y_devoluciones.sql`).
  */
 
 const quote = z
@@ -222,7 +222,7 @@ export async function requestReturn(
       Math.abs(check.differenceCents),
     ])
       if (cents) ctx.trace.amounts.add(cents)
-    ctx.trace.topic = `${detail.title} del ${pad(order.number)}`
+    ctx.trace.topic = `${detail.title} del ${order.code}`
     return { caseId: kase.id, check, sofi: detail.sofi ?? "", approved }
   })
   // Lo que aprobó sola se arma en ese momento, del lado del sistema (la base no la deja armarlo):
@@ -358,7 +358,7 @@ export async function topicsFactsIn(
       id: returnCase.id,
       kind: returnCase.kind,
       state: returnCase.state,
-      number: saleOrder.number,
+      number: saleOrder.code,
     })
     .from(returnCase)
     .innerJoin(saleOrder, eq(saleOrder.id, returnCase.orderId))
@@ -384,7 +384,7 @@ export async function topicsFactsIn(
   return [
     ...cases.map(
       (c) =>
-        `- ${c.id} · ${c.kind === "exchange" ? "Cambio" : "Devolución"} del ${pad(c.number)} · ${CASE_WORDS[c.state] ?? ""}`,
+        `- ${c.id} · ${c.kind === "exchange" ? "Cambio" : "Devolución"} del ${c.number} · ${CASE_WORDS[c.state] ?? ""}`,
     ),
     ...topics.map((t) => `- ${t.id} · Reclamo: ${t.reason} · lo ve una persona del equipo`),
   ]

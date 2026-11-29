@@ -189,7 +189,7 @@ function Pack({ order }: { order: OrderDetail }) {
       {order.balance.dueCents > 0 && order.paymentCollection === "on_delivery" ? (
         <p className="text-sm text-muted-foreground">
           {order.courierName ?? "Quien lo lleva"} cobra{" "}
-          {money(order.balance.dueCents, store.currency)} en la puerta.
+          {money(order.balance.dueCents, order.currency)} en la puerta.
         </p>
       ) : null}
       {pack.isError ? (
@@ -319,7 +319,7 @@ function Undo({ order, paymentId }: { order: OrderDetail; paymentId?: string }) 
     <ActionForm
       {...surface}
       title="Deshacer la confirmación"
-      description={`${payment.methodName} · ${money(payment.amountCents, store.currency)}. ${
+      description={`${payment.methodName} · ${money(payment.amountCents, order.currency)}. ${
         only
           ? "El pago vuelve a «Por confirmar» y el pedido espera su payment: lo que salió del stock vuelve hasta que se confirme otra vez."
           : "El pago vuelve a «Por confirmar» para revisarlo otra vez."
@@ -349,7 +349,7 @@ function Undo({ order, paymentId }: { order: OrderDetail; paymentId?: string }) 
 /** «Anotar una captura»: lo que se ve en ella. Queda por confirmar hasta que alguien la revise. */
 function Receipt({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const drawer = useInDrawer()
   const queryClient = useQueryClient()
   const due = order.balance.dueCents
@@ -491,7 +491,7 @@ function PaymentLink({ order }: { order: OrderDetail }) {
       <div className="flex flex-col gap-0.5">
         <h3 className="font-heading text-base font-semibold">Link de pago</h3>
         <p className="text-sm text-muted-foreground">
-          Por {money(order.totalCents, store.currency)}. Cuando pague con el link, el pedido pasa a
+          Por {money(order.totalCents, order.currency)}. Cuando pague con el link, el pedido pasa a
           pagado solo.
         </p>
       </div>
@@ -543,7 +543,7 @@ const REFUND_FIELDS = { amountCents: "amount" }
  */
 function RefundOrder({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const drawer = useInDrawer()
   const over = order.balance.overCents
   // Sin elegir, el del pedido o el primero: el mismo que se anota.

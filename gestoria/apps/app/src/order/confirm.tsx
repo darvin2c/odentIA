@@ -94,7 +94,7 @@ function Evidence({
   onCorrect?: () => void
 }) {
   const { store } = useStoreContext()
-  const m = (cents: number) => money(cents, store.currency)
+  const m = (cents: number) => money(cents, order.currency)
   const first = order.customerName.trim().split(/\s+/)[0] ?? order.customerName
   const byLink = payment.kind === "link"
   return (
@@ -179,7 +179,7 @@ function Evidence({
         </fieldset>
       </div>
       {checkId ? (
-        <ReceiptCheckNote id={checkId} payment={payment} currency={store.currency} />
+        <ReceiptCheckNote id={checkId} payment={payment} currency={order.currency} />
       ) : null}
       <p className="text-sm">
         {byLink ? (
@@ -223,7 +223,7 @@ function Confirm({
 }) {
   const checkId = useId()
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const m = (cents: number) => money(cents, cur)
   const drawer = useInDrawer()
   const first = order.customerName.trim().split(/\s+/)[0] ?? order.customerName
@@ -455,7 +455,7 @@ function Correct({
   onBack: () => void
 }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: (sent: { amountCents: number; operation: string }) =>

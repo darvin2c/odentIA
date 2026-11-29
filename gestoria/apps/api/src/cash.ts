@@ -6,7 +6,7 @@ import { courierNamesIn } from "./couriers.js"
 import { dueOn, onBoard } from "./dispatch.js"
 import { formatMoney } from "./money.js"
 import { backSql } from "./order-steps.js"
-import { MISSED_WORDS, type MissedMotive, pad } from "./orders.js"
+import { MISSED_WORDS, type MissedMotive } from "./orders.js"
 import { creditsBetweenIn } from "./store-credit.js"
 import { inStore, StoreError } from "./stores.js"
 import { addDays, startOfDay, storeClockIn } from "./time.js"
@@ -95,12 +95,12 @@ export async function cashToReceiveIn(
     id: string
     courier_id: string | null
     order_id: string
-    number: number
+    code: string
     customer_name: string
     amount_cents: number
     at: string
   }>(sql`
-    select p.id, p.courier_id, p.order_id, o.number, o.customer_name, p.amount_cents,
+    select p.id, p.courier_id, p.order_id, o.code, o.customer_name, p.amount_cents,
       to_json(p.reviewed_at) #>> '{}' as at
     from order_payment p join sale_order o on o.id = p.order_id
     where p.store_id = ${storeId} and o.test = false and ${CASH}
@@ -110,11 +110,11 @@ export async function cashToReceiveIn(
   const back = await tx.execute<{
     id: string
     courier_id: string | null
-    number: number
+    code: string
     customer_name: string
     reason: string | null
   }>(sql`
-    select o.id, o.courier_id, o.number, o.customer_name,
+    select o.id, o.courier_id, o.code, o.customer_name,
       (select e.detail->>'key' from order_event e where e.order_id = o.id
         and e.action = 'not_delivered' order by e.seq desc limit 1) as reason
     from sale_order o
@@ -137,7 +137,7 @@ export async function cashToReceiveIn(
       payments: rows.map((row) => ({
         id: row.id,
         orderId: row.order_id,
-        number: pad(row.number),
+        number: row.code,
         customerName: row.customer_name,
         amountCents: row.amount_cents,
         at: row.at,
@@ -145,7 +145,7 @@ export async function cashToReceiveIn(
       /** Lo que trae de vuelta: no lo quiso o no pagó. Al recibirlo, queda en la tienda. */
       returning: (backBy.get(courierId) ?? []).map((row) => ({
         orderId: row.id,
-        number: pad(row.number),
+        number: row.code,
         customerName: row.customer_name,
         reason: MISSED_WORDS[row.reason as MissedMotive] ?? "No se entregó",
       })),
@@ -445,8 +445,8 @@ async function withReturnedIn<T extends { id: string }, U>(
   shape: (row: T) => U,
 ) {
   const back = rows.length
-    ? await tx.execute<{ handover: string; id: string; number: number; customer_name: string }>(sql`
-      select e.detail->>'recibio' as handover, o.id, o.number, o.customer_name
+    ? await tx.execute<{ handover: string; id: string; code: string; customer_name: string }>(sql`
+      select e.detail->>'recibio' as handover, o.id, o.code, o.customer_name
       from order_event e join sale_order o on o.id = e.order_id
       where e.store_id = ${storeId} and e.action = 'back_at_store'
         and e.detail->>'recibio' in (${sql.join(
@@ -460,7 +460,7 @@ async function withReturnedIn<T extends { id: string }, U>(
     ...shape(row),
     returned: (by.get(row.id) ?? []).map((one) => ({
       orderId: one.id,
-      number: pad(one.number),
+      number: one.code,
       customerName: one.customer_name,
     })),
   }))

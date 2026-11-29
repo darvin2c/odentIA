@@ -1,6 +1,6 @@
 {
-  "id": "eee975c0-cbb0-4f6b-ae6a-42bc90ee8960",
-  "prevId": "a8cd53b3-a087-4da7-858f-fb6ee41fcb24",
+  "id": "d5c8a1c8-b81f-477c-bfac-bb799b6d4c1b",
+  "prevId": "c2ad0d67-2934-47f8-96e1-765081373c68",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -10997,7 +10997,7 @@
       "checkConstraints": {
         "courier_action_kind_check": {
           "name": "courier_action_kind_check",
-          "value": "kind IN ('shipped','delivered','proof','agency','picked_up','not_delivered')"
+          "value": "kind IN ('shipped','delivered','proof','agency')"
         }
       },
       "isRLSEnabled": false

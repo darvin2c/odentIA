@@ -179,6 +179,8 @@ export interface ConversationView {
     step: OrderStep
     paymentCollection: PaymentCollection
     totalCents: number
+    /** La moneda con que nació: una prueba de antes de cambiarla sigue en la suya. */
+    currency: string | null
     test: boolean
     balance: Balance
   }[]
@@ -198,6 +200,8 @@ export interface StoreReport {
   period: "hoy" | "semana" | "mes"
   /** Lo cobrado menos lo que la tienda devolvió (`refundedCents`, ya restado). */
   sold: { cents: number; orders: number; ticketCents: number; refundedCents: number }
+  /** El IGV de lo vendido y cobrado; null si en el periodo ningún pedido lo separa. */
+  tax: { percent: number; baseCents: number; taxCents: number; untaxedCents: number } | null
   /** Lo que espera a una persona y lo que falta cobrar (total − confirmado − por confirmar). */
   pending: Record<"toConfirm" | "due", { orders: number; cents: number }>
   conversations: { total: number; bought: number }

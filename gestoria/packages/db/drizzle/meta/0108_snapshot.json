@@ -1,6 +1,6 @@
 {
-  "id": "06bcafd4-bf2d-4102-b1a3-0e6066a8ac58",
-  "prevId": "c7babf17-4126-4c14-bb5f-66567eb6686b",
+  "id": "eb46cf9a-7eb5-4c94-89f4-c845d5f74c46",
+  "prevId": "023a3d0d-0772-44c9-904b-30b6c6221d23",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4087,9 +4087,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
@@ -4213,11 +4213,7 @@
           "name": "photo_sha256",
           "type": "bytea",
           "primaryKey": false,
-          "notNull": false,
-          "generated": {
-            "as": "sha256(photo)",
-            "type": "stored"
-          }
+          "notNull": false
         },
         "note": {
           "name": "note",
@@ -4688,10 +4684,10 @@
             }
           ],
           "isUnique": true,
-          "where": "status = 'in_progress'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "status = 'in_progress'",
+          "concurrently": false
         },
         "order_refund_provider_uidx": {
           "name": "order_refund_provider_uidx",
@@ -4716,10 +4712,10 @@
             }
           ],
           "isUnique": true,
-          "where": "provider_ref is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "provider_ref is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
@@ -4741,17 +4737,17 @@
         "order_refund_credit_fkey": {
           "name": "order_refund_credit_fkey",
           "tableFrom": "order_refund",
-          "tableTo": "customer_credit",
           "columnsFrom": [
             "store_id",
             "credit_id"
           ],
+          "tableTo": "customer_credit",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6525,7 +6521,7 @@
       "checkConstraints": {
         "push_choice_kinds_check": {
           "name": "push_choice_kinds_check",
-          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team']::text[]"
+          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions']::text[]"
         }
       },
       "isRLSEnabled": false
@@ -6577,13 +6573,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "app": {
-          "name": "app",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'store'"
         }
       },
       "indexes": {
@@ -6639,10 +6628,6 @@
         "push_device_keys_check": {
           "name": "push_device_keys_check",
           "value": "char_length(\"push_device\".\"endpoint\") between 10 and 1000 and char_length(\"push_device\".\"p256dh\") between 1 and 200 and char_length(\"push_device\".\"auth\") between 1 and 100"
-        },
-        "push_device_app_check": {
-          "name": "push_device_app_check",
-          "value": "\"push_device\".\"app\" in ('store', 'courier')"
         }
       },
       "isRLSEnabled": false
@@ -7152,10 +7137,10 @@
             }
           ],
           "isUnique": false,
-          "where": "state in ('to_pay', 'to_confirm') and held_until is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "state in ('to_pay', 'to_confirm') and held_until is not null",
+          "concurrently": false
         },
         "sale_order_credit_idx": {
           "name": "sale_order_credit_idx",
@@ -7168,10 +7153,10 @@
             }
           ],
           "isUnique": false,
-          "where": "credit_id is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "credit_id is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
@@ -10801,10 +10786,10 @@
             }
           ],
           "isUnique": false,
-          "where": "closed_at is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "closed_at is null",
+          "concurrently": false
         },
         "conversation_topic_conversation_idx": {
           "name": "conversation_topic_conversation_idx",
@@ -10817,41 +10802,41 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "conversation_topic_conversation_fkey": {
           "name": "conversation_topic_conversation_fkey",
           "tableFrom": "conversation_topic",
-          "tableTo": "conversation",
           "columnsFrom": [
             "store_id",
             "conversation_id"
           ],
+          "tableTo": "conversation",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "conversation_topic_order_fkey": {
           "name": "conversation_topic_order_fkey",
           "tableFrom": "conversation_topic",
-          "tableTo": "sale_order",
           "columnsFrom": [
             "store_id",
             "order_id"
           ],
+          "tableTo": "sale_order",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -10906,17 +10891,17 @@
         "courier_absence_courier_fkey": {
           "name": "courier_absence_courier_fkey",
           "tableFrom": "courier_absence",
-          "tableTo": "store_courier",
           "columnsFrom": [
             "store_id",
             "courier_id"
           ],
+          "tableTo": "store_courier",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -10981,17 +10966,17 @@
         "courier_action_order_fkey": {
           "name": "courier_action_order_fkey",
           "tableFrom": "courier_action",
-          "tableTo": "sale_order",
           "columnsFrom": [
             "store_id",
             "order_id"
           ],
+          "tableTo": "sale_order",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -11110,9 +11095,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "courier_invitation_open_uidx": {
           "name": "courier_invitation_open_uidx",
@@ -11125,27 +11110,27 @@
             }
           ],
           "isUnique": true,
-          "where": "accepted_at is null and revoked_at is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "accepted_at is null and revoked_at is null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "courier_invitation_courier_fkey": {
           "name": "courier_invitation_courier_fkey",
           "tableFrom": "courier_invitation",
-          "tableTo": "store_courier",
           "columnsFrom": [
             "store_id",
             "courier_id"
           ],
+          "tableTo": "store_courier",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11208,15 +11193,15 @@
         "courier_profile_user_fkey": {
           "name": "courier_profile_user_fkey",
           "tableFrom": "courier_profile",
-          "tableTo": "account_copy",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "account_copy",
           "columnsTo": [
             "user_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -11303,10 +11288,10 @@
             }
           ],
           "isUnique": true,
-          "where": "case_id is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "case_id is not null",
+          "concurrently": false
         },
         "customer_credit_customer_idx": {
           "name": "customer_credit_customer_idx",
@@ -11325,67 +11310,67 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "customer_credit_customer_fkey": {
           "name": "customer_credit_customer_fkey",
           "tableFrom": "customer_credit",
-          "tableTo": "customer",
           "columnsFrom": [
             "store_id",
             "customer_id"
           ],
+          "tableTo": "customer",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "customer_credit_case_fkey": {
           "name": "customer_credit_case_fkey",
           "tableFrom": "customer_credit",
-          "tableTo": "return_case",
           "columnsFrom": [
             "store_id",
             "case_id"
           ],
+          "tableTo": "return_case",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "customer_credit_order_fkey": {
           "name": "customer_credit_order_fkey",
           "tableFrom": "customer_credit",
-          "tableTo": "sale_order",
           "columnsFrom": [
             "store_id",
             "order_id"
           ],
+          "tableTo": "sale_order",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "customer_credit_store_id_key": {
           "name": "customer_credit_store_id_key",
-          "nullsNotDistinct": false,
           "columns": [
             "store_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -11464,9 +11449,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "order_charge_order_idx": {
           "name": "order_charge_order_idx",
@@ -11485,39 +11470,39 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "order_charge_order_fkey": {
           "name": "order_charge_order_fkey",
           "tableFrom": "order_charge",
-          "tableTo": "sale_order",
           "columnsFrom": [
             "store_id",
             "order_id"
           ],
+          "tableTo": "sale_order",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "order_charge_event_fkey": {
           "name": "order_charge_event_fkey",
           "tableFrom": "order_charge",
-          "tableTo": "order_event",
           "columnsFrom": [
             "event_id"
           ],
+          "tableTo": "order_event",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11591,52 +11576,52 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "order_charge_waiver_charge_fkey": {
           "name": "order_charge_waiver_charge_fkey",
           "tableFrom": "order_charge_waiver",
-          "tableTo": "order_charge",
           "columnsFrom": [
             "charge_id"
           ],
+          "tableTo": "order_charge",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "order_charge_waiver_order_fkey": {
           "name": "order_charge_waiver_order_fkey",
           "tableFrom": "order_charge_waiver",
-          "tableTo": "sale_order",
           "columnsFrom": [
             "store_id",
             "order_id"
           ],
+          "tableTo": "sale_order",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "order_charge_waiver_event_fkey": {
           "name": "order_charge_waiver_event_fkey",
           "tableFrom": "order_charge_waiver",
-          "tableTo": "order_event",
           "columnsFrom": [
             "event_id"
           ],
+          "tableTo": "order_event",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11729,26 +11714,26 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "order_photo_order_fkey": {
           "name": "order_photo_order_fkey",
           "tableFrom": "order_photo",
-          "tableTo": "sale_order",
           "columnsFrom": [
             "store_id",
             "order_id"
           ],
+          "tableTo": "sale_order",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11847,10 +11832,10 @@
             }
           ],
           "isUnique": true,
-          "where": "outcome = 'approved' and removed_at is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "outcome = 'approved' and removed_at is null",
+          "concurrently": false
         },
         "product_fit_note_store_idx": {
           "name": "product_fit_note_store_idx",
@@ -11875,26 +11860,26 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "product_fit_note_product_fkey": {
           "name": "product_fit_note_product_fkey",
           "tableFrom": "product_fit_note",
-          "tableTo": "product",
           "columnsFrom": [
             "store_id",
             "product_id"
           ],
+          "tableTo": "product",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11904,139 +11889,6 @@
         "product_fit_note_check": {
           "name": "product_fit_note_check",
           "value": "motive IN ('too_small','too_big') and outcome IN ('approved','discarded') and \"product_fit_note\".\"returned\" >= 0 and \"product_fit_note\".\"delivered\" >= 0 and (\"product_fit_note\".\"removed_at\" is null) = (\"product_fit_note\".\"removed_by\" is null) and (\"product_fit_note\".\"outcome\" = 'approved' or \"product_fit_note\".\"removed_at\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.push_notice": {
-      "name": "push_notice",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "courier_id": {
-          "name": "courier_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "claimed_at": {
-          "name": "claimed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "push_notice_key_uidx": {
-          "name": "push_notice_key_uidx",
-          "columns": [
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"push_notice\".\"key\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "push_notice_pending_idx": {
-          "name": "push_notice_pending_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"push_notice\".\"claimed_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "push_notice_courier_fkey": {
-          "name": "push_notice_courier_fkey",
-          "tableFrom": "push_notice",
-          "tableTo": "store_courier",
-          "columnsFrom": [
-            "store_id",
-            "courier_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "push_notice_kind_check": {
-          "name": "push_notice_kind_check",
-          "value": "\"push_notice\".\"kind\" in ('assigned', 'changed', 'removed', 'joined')"
-        },
-        "push_notice_outcome_check": {
-          "name": "push_notice_outcome_check",
-          "value": "\"push_notice\".\"outcome\" is null or \"push_notice\".\"outcome\" in ('sent', 'in_doubt', 'no_device', 'skipped')"
         }
       },
       "isRLSEnabled": false
@@ -12318,10 +12170,10 @@
             }
           ],
           "isUnique": true,
-          "where": "exchange_order_id is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "exchange_order_id is not null",
+          "concurrently": false
         },
         "return_case_order_idx": {
           "name": "return_case_order_idx",
@@ -12340,9 +12192,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "return_case_open_idx": {
           "name": "return_case_open_idx",
@@ -12361,10 +12213,10 @@
             }
           ],
           "isUnique": false,
-          "where": "state not in ('closed','rejected')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "state not in ('closed','rejected')",
+          "concurrently": false
         },
         "return_case_conversation_idx": {
           "name": "return_case_conversation_idx",
@@ -12377,97 +12229,97 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "return_case_order_fkey": {
           "name": "return_case_order_fkey",
           "tableFrom": "return_case",
-          "tableTo": "sale_order",
           "columnsFrom": [
             "store_id",
             "order_id"
           ],
+          "tableTo": "sale_order",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "return_case_exchange_fkey": {
           "name": "return_case_exchange_fkey",
           "tableFrom": "return_case",
-          "tableTo": "sale_order",
           "columnsFrom": [
             "store_id",
             "exchange_order_id"
           ],
+          "tableTo": "sale_order",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "return_case_customer_fkey": {
           "name": "return_case_customer_fkey",
           "tableFrom": "return_case",
-          "tableTo": "customer",
           "columnsFrom": [
             "store_id",
             "customer_id"
           ],
+          "tableTo": "customer",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "return_case_conversation_fkey": {
           "name": "return_case_conversation_fkey",
           "tableFrom": "return_case",
-          "tableTo": "conversation",
           "columnsFrom": [
             "store_id",
             "conversation_id"
           ],
+          "tableTo": "conversation",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "return_case_courier_fkey": {
           "name": "return_case_courier_fkey",
           "tableFrom": "return_case",
-          "tableTo": "store_courier",
           "columnsFrom": [
             "store_id",
             "courier_id"
           ],
+          "tableTo": "store_courier",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "return_case_store_id_key": {
           "name": "return_case_store_id_key",
-          "nullsNotDistinct": false,
           "columns": [
             "store_id",
             "id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -12568,26 +12420,26 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "return_case_photo_case_fkey": {
           "name": "return_case_photo_case_fkey",
           "tableFrom": "return_case_photo",
-          "tableTo": "return_case",
           "columnsFrom": [
             "store_id",
             "case_id"
           ],
+          "tableTo": "return_case",
           "columnsTo": [
             "store_id",
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -12642,15 +12494,15 @@
         "store_holiday_store_fkey": {
           "name": "store_holiday_store_fkey",
           "tableFrom": "store_holiday",
-          "tableTo": "store",
           "columnsFrom": [
             "store_id"
           ],
+          "tableTo": "store",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -12728,15 +12580,15 @@
         "store_on_delivery_policy_store_id_fkey": {
           "name": "store_on_delivery_policy_store_id_fkey",
           "tableFrom": "store_on_delivery_policy",
-          "tableTo": "store",
           "columnsFrom": [
             "store_id"
           ],
+          "tableTo": "store",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -12905,15 +12757,15 @@
         "store_return_policy_store_id_fkey": {
           "name": "store_return_policy_store_id_fkey",
           "tableFrom": "store_return_policy",
-          "tableTo": "store",
           "columnsFrom": [
             "store_id"
           ],
+          "tableTo": "store",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},

@@ -71,7 +71,6 @@ import {
   namesOf,
   notifyCustomer,
   type OrderRow,
-  pad,
   slotOf,
   stockReference,
   storeRow,
@@ -350,8 +349,8 @@ async function priceCase(
       409,
       "ORDER_STATE",
       original.exchangeOfId
-        ? `El pedido ${pad(original.number)} ya es un cambio: el caso va en el pedido entregado de antes.`
-        : `El pedido ${pad(original.number)} todavía no se entregó: usa «Cambiar».`,
+        ? `El pedido ${original.code} ya es un cambio: el caso va en el pedido entregado de antes.`
+        : `El pedido ${original.code} todavía no se entregó: usa «Cambiar».`,
     )
   // Lo que todavía puede volver: lo entregado menos lo que vuelve en sus cambios y en los casos que
   // esperan su aprobación.
@@ -689,7 +688,7 @@ export function agentMayApprove(kind: CaseRow["kind"], check: PolicyCheck, short
 /** Lo que el aviso a la clienta necesita del pedido entregado del caso. */
 type CaseOriginal = Pick<
   OrderRow,
-  "id" | "storeId" | "number" | "totalCents" | "state" | "test" | "customerName"
+  "id" | "storeId" | "number" | "code" | "totalCents" | "state" | "test" | "customerName"
 >
 
 /**
@@ -707,6 +706,7 @@ async function originalOfCaseIn(
     id: string
     store_id: string
     number: number
+    code: string
     total_cents: number
     state: OrderRow["state"]
     test: boolean
@@ -718,6 +718,7 @@ async function originalOfCaseIn(
         id: row.id,
         storeId: row.store_id,
         number: row.number,
+        code: row.code,
         totalCents: row.total_cents,
         state: row.state,
         test: row.test,
@@ -985,9 +986,9 @@ export async function caseDetailIn(
     motiveText: MOTIVE_NAMES[kase.motive],
     said: kase.said,
     notChangeable: kase.notChangeable,
-    order: { id: original.id, number: pad(original.number) },
+    order: { id: original.id, number: original.code },
     exchange: exchange
-      ? { id: exchange.id, number: pad(exchange.number), state: exchange.state }
+      ? { id: exchange.id, number: exchange.code, state: exchange.state }
       : null,
     customer: { id: original.customerId, name: original.customerName },
     conversationId: kase.conversationId,
@@ -1817,7 +1818,7 @@ export async function arrivedIn(
  */
 export async function cancelCaseOfExchangeIn(
   tx: Db,
-  exchange: Pick<OrderRow, "id" | "number">,
+  exchange: Pick<OrderRow, "id" | "code">,
   actor: string,
   reason: string,
 ) {
@@ -1827,7 +1828,7 @@ export async function cancelCaseOfExchangeIn(
     throw new StoreError(
       409,
       "CASE_STATE",
-      `Lo que vuelve con el pedido ${pad(exchange.number)} ya llegó: revísalo en su caso antes de anularlo.`,
+      `Lo que vuelve con el pedido ${exchange.code} ya llegó: revísalo en su caso antes de anularlo.`,
     )
   await tx
     .update(returnCase)
@@ -2281,7 +2282,7 @@ export async function returnToDoIn(
       caseId: kase.id,
       orderId: original.id,
       exchangeId: kase.exchangeOrderId,
-      number: pad(original.number),
+      number: original.code,
       customer: original.customerName,
       step: toDo.kind,
       label: toDo.label,

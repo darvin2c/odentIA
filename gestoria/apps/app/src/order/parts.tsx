@@ -193,7 +193,7 @@ export function PathCells({ cells, label }: { cells: PathCell[]; label: string }
  */
 export function Steps({ order, compact = false }: { order: OrderDetail; compact?: boolean }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const { balance } = order
   const lastDone = order.path.filter((p) => p.done).slice(-3)
   const trip = lastMissOf(order)?.charge
@@ -284,7 +284,7 @@ export function Steps({ order, compact = false }: { order: OrderDetail; compact?
 
 export function Cart({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const exchange = order.exchangeOf !== null
   const absorbed = order.deliveryListCents - order.deliveryCents
   return (
@@ -328,6 +328,18 @@ export function Cart({ order }: { order: OrderDetail }) {
             <span className="tabular-nums">− {money(order.returnCreditCents, cur)}</span>
           </li>
         ) : null}
+        {order.tax ? (
+          <>
+            <li className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span className="text-muted-foreground">Sin IGV</span>
+              <span className="tabular-nums">{money(order.tax.baseCents, cur)}</span>
+            </li>
+            <li className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span className="text-muted-foreground">IGV ({order.tax.percent} %)</span>
+              <span className="tabular-nums">{money(order.tax.taxCents, cur)}</span>
+            </li>
+          </>
+        ) : null}
         <li className="flex items-center justify-between py-2 text-sm font-semibold">
           <span>{order.totalCents < 0 ? "A devolver" : "Total"}</span>
           <span className="tabular-nums">{money(Math.abs(order.totalCents), cur)}</span>
@@ -363,6 +375,18 @@ export function Cart({ order }: { order: OrderDetail }) {
   )
 }
 
+/** El total sin IGV y su IGV, encima del total: solo con un régimen que lo separa. */
+function TaxRows({ order }: { order: Pick<OrderDetail, "tax" | "currency"> }) {
+  const { tax, currency } = order
+  if (!tax) return null
+  return (
+    <>
+      <Row label="Sin IGV">{money(tax.baseCents, currency)}</Row>
+      <Row label={`IGV (${tax.percent} %)`}>{money(tax.taxCents, currency)}</Row>
+    </>
+  )
+}
+
 /** Lo que vuelve en un cambio, con lo que se descuenta y si ya llegó a la tienda. */
 function Returns({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
@@ -382,7 +406,7 @@ function Returns({ order }: { order: OrderDetail }) {
                   : "entra a tu stock cuando llegue, al marcar «Entregado»"}
             </span>
           </span>
-          <span className="tabular-nums">− {money(r.unitCents * r.quantity, store.currency)}</span>
+          <span className="tabular-nums">− {money(r.unitCents * r.quantity, order.currency)}</span>
         </li>
       ))}
     </ul>
@@ -431,7 +455,7 @@ export function Balance({
   onRefund: () => void
 }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const m = (cents: number) => money(cents, cur)
   const canConfirm = store.permissions.includes("payments.confirm")
   const { balance } = order
@@ -587,7 +611,7 @@ function ChargeLines({
   onWaive: (chargeId: string) => void
 }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const canWaive = store.permissions.includes("payments.confirm")
   if (order.charges.length === 0) return null
   return (
@@ -945,7 +969,7 @@ function EventReceipt({ order, event }: { order: OrderDetail; event: OrderEvent 
  */
 export function FollowUp({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const first = order.customerName.trim().split(/\s+/)[0] ?? order.customerName
   const notices = order.events.filter((e) => e.action === "notice")
   const things = order.events.length - notices.length
@@ -1127,7 +1151,7 @@ export { Package }
  */
 export function TestOrderBody({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   return (
     <div className="flex flex-col gap-4">
       <PageNotice tone="aviso" label="Es una prueba">
@@ -1147,9 +1171,12 @@ export function TestOrderBody({ order }: { order: OrderDetail }) {
           </li>
         ))}
       </ul>
-      <Row label="Total" strong>
-        {money(order.totalCents, cur)}
-      </Row>
+      <div className="flex flex-col gap-1">
+        <TaxRows order={order} />
+        <Row label="Total" strong>
+          {money(order.totalCents, cur)}
+        </Row>
+      </div>
     </div>
   )
 }

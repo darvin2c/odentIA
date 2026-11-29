@@ -515,7 +515,7 @@ function InvitationCard({ invitation }: { invitation: Me["invitations"][number] 
 }
 
 /** Las monedas de ISO 4217 con su nombre en español; las de la región primero. */
-function useCurrencies() {
+export function useCurrencies() {
   return useMemo(() => {
     const names = new Intl.DisplayNames(["es"], { type: "currency" })
     const first = ["PEN", "USD", "BOB", "COP", "CLP", "MXN", "ARS", "EUR"]

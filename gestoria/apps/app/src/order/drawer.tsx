@@ -640,7 +640,7 @@ export function OrderDrawer({
   const opened = `${asked ?? ""}-${paymentId ?? ""}-${askedCase ?? ""}-${topicId ?? ""}`
   const first = useRef(opened)
   const order = detail.data
-  const m = (cents: number) => money(cents, store.currency)
+  const m = (cents: number) => money(cents, order?.currency ?? store.currency)
   const task = order?.toDo ? taskOf(order.toDo, m, storeToday(store.timeZone)) : null
   // Lo que toca se decide al abrir: al terminarlo (cerrar un reclamo), el cajón sigue en eso aunque
   // el pedido ya no tenga nada que hacer, y dice cómo quedó.

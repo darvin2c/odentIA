@@ -523,155 +523,169 @@
     {
       "idx": 90,
       "version": "7",
-      "when": 1795914619381,
-      "tag": "0090_el_pedido_por_dentro",
+      "when": 1795920395129,
+      "tag": "0090_store_details",
       "breakpoints": true
     },
     {
       "idx": 91,
       "version": "7",
-      "when": 1795914679381,
-      "tag": "0091_reglas_el_pedido_por_dentro",
+      "when": 1795920399726,
+      "tag": "0091_store_details_rules",
       "breakpoints": true
     },
     {
       "idx": 92,
       "version": "7",
-      "when": 1795914739381,
-      "tag": "0092_cambios_y_devoluciones",
+      "when": 1795920459726,
+      "tag": "0092_el_pedido_por_dentro",
       "breakpoints": true
     },
     {
       "idx": 93,
       "version": "7",
-      "when": 1795914799381,
-      "tag": "0093_reglas_cambios_y_devoluciones",
+      "when": 1795920519726,
+      "tag": "0093_reglas_el_pedido_por_dentro",
       "breakpoints": true
     },
     {
       "idx": 94,
       "version": "7",
-      "when": 1795914859381,
-      "tag": "0094_el_pago_al_recibir",
+      "when": 1795920579726,
+      "tag": "0094_cambios_y_devoluciones",
       "breakpoints": true
     },
     {
       "idx": 95,
       "version": "7",
-      "when": 1795914919381,
-      "tag": "0095_reglas_el_pago_al_recibir",
+      "when": 1795920639726,
+      "tag": "0095_reglas_cambios_y_devoluciones",
       "breakpoints": true
     },
     {
       "idx": 96,
       "version": "7",
-      "when": 1795914979381,
-      "tag": "0096_el_cargo_del_viaje_y_el_cierre",
+      "when": 1795920699726,
+      "tag": "0096_el_pago_al_recibir",
       "breakpoints": true
     },
     {
       "idx": 97,
       "version": "7",
-      "when": 1795915039381,
-      "tag": "0097_reglas_cargo_y_cierre",
+      "when": 1795920759726,
+      "tag": "0097_reglas_el_pago_al_recibir",
       "breakpoints": true
     },
     {
       "idx": 98,
       "version": "7",
-      "when": 1795915099381,
-      "tag": "0098_perdonar_el_cargo",
+      "when": 1795920819726,
+      "tag": "0098_el_cargo_del_viaje_y_el_cierre",
       "breakpoints": true
     },
     {
       "idx": 99,
       "version": "7",
-      "when": 1795915159381,
-      "tag": "0099_reglas_perdonar_el_cargo",
+      "when": 1795920879726,
+      "tag": "0099_reglas_cargo_y_cierre",
       "breakpoints": true
     },
     {
       "idx": 100,
       "version": "7",
-      "when": 1795915219381,
-      "tag": "0100_despachos_tactil",
+      "when": 1795920939726,
+      "tag": "0100_perdonar_el_cargo",
       "breakpoints": true
     },
     {
       "idx": 101,
       "version": "7",
-      "when": 1795915279381,
-      "tag": "0101_reglas_despachos_tactil",
+      "when": 1795920999726,
+      "tag": "0101_reglas_perdonar_el_cargo",
       "breakpoints": true
     },
     {
       "idx": 102,
       "version": "7",
-      "when": 1795915339381,
-      "tag": "0102_gestoria_reparto",
+      "when": 1795921059726,
+      "tag": "0102_despachos_tactil",
       "breakpoints": true
     },
     {
       "idx": 103,
       "version": "7",
-      "when": 1795915399381,
-      "tag": "0103_reglas_gestoria_reparto",
+      "when": 1795921119726,
+      "tag": "0103_reglas_despachos_tactil",
       "breakpoints": true
     },
     {
       "idx": 104,
       "version": "7",
-      "when": 1795915459381,
-      "tag": "0104_recoger_y_no_entregado",
+      "when": 1795921179726,
+      "tag": "0104_gestoria_reparto",
       "breakpoints": true
     },
     {
       "idx": 105,
       "version": "7",
-      "when": 1795915519381,
-      "tag": "0105_reglas_recoger_y_no_entregado",
+      "when": 1795921239726,
+      "tag": "0105_reglas_gestoria_reparto",
       "breakpoints": true
     },
     {
       "idx": 106,
       "version": "7",
-      "when": 1795915579381,
-      "tag": "0106_aviso_del_recojo",
+      "when": 1795921299726,
+      "tag": "0106_recoger_y_no_entregado",
       "breakpoints": true
     },
     {
       "idx": 107,
       "version": "7",
-      "when": 1795919017745,
-      "tag": "0107_reglas_mi_plata_hoy",
+      "when": 1795921359726,
+      "tag": "0107_reglas_recoger_y_no_entregado",
       "breakpoints": true
     },
     {
       "idx": 108,
       "version": "7",
-      "when": 1795922617745,
-      "tag": "0108_avisos_al_repartidor",
+      "when": 1795921419726,
+      "tag": "0108_aviso_del_recojo",
       "breakpoints": true
     },
     {
       "idx": 109,
       "version": "7",
-      "when": 1795926217745,
-      "tag": "0109_reglas_avisos_al_repartidor",
+      "when": 1795921479726,
+      "tag": "0109_reglas_mi_plata_hoy",
       "breakpoints": true
     },
     {
       "idx": 110,
       "version": "7",
-      "when": 1795929817745,
-      "tag": "0110_fotos_del_caso_en_el_bucket",
+      "when": 1795921539726,
+      "tag": "0110_avisos_al_repartidor",
       "breakpoints": true
     },
     {
       "idx": 111,
       "version": "7",
-      "when": 1795933417745,
-      "tag": "0111_reglas_fotos_del_caso_en_el_bucket",
+      "when": 1795921599726,
+      "tag": "0111_reglas_avisos_al_repartidor",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1795921659726,
+      "tag": "0112_fotos_del_caso_en_el_bucket",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1795921719726,
+      "tag": "0113_reglas_fotos_del_caso_en_el_bucket",
       "breakpoints": true
     }
   ]

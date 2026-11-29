@@ -12,6 +12,7 @@ import {
   productVideo,
   saleOrder,
   saleOrderLine,
+  store,
   storeAgent,
   storeDeliveryMethod,
   storeEvent,
@@ -30,7 +31,7 @@ import { videoFile } from "../keys.js"
 import { APP_LINK_SECONDS, MediaOff, sofiMediaIn } from "../media.js"
 import { formatMoney } from "../money.js"
 import { type OrderStep, stepSql } from "../order-steps.js"
-import { createOrderIn, orderInput, pad, payTestOrderIn, quoteOrderIn } from "../orders.js"
+import { createOrderIn, orderInput, payTestOrderIn, quoteOrderIn } from "../orders.js"
 import { can, type StoreSeat } from "../permissions.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { inStore, StoreError } from "../stores.js"
@@ -461,12 +462,14 @@ async function viewIn(
   const orders = await tx
     .select({
       id: saleOrder.id,
-      number: saleOrder.number,
+      number: saleOrder.code,
       state: saleOrder.state,
       /** El paso que se ve (`order-steps.ts`): el mismo de Pedidos. */
       step: sql<OrderStep>`${stepSql("sale_order", today)}`,
       paymentCollection: saleOrder.paymentCollection,
       totalCents: saleOrder.totalCents,
+      /** La moneda con que nació: una prueba de antes de cambiarla sigue en la suya. */
+      currency: saleOrder.currency,
       test: saleOrder.test,
     })
     .from(saleOrder)
@@ -548,7 +551,6 @@ async function viewIn(
     ),
     orders: orders.map((o) => ({
       ...o,
-      number: pad(o.number),
       balance: balances.get(o.id) ?? unpaidBalance(o.totalCents),
     })),
     consentNotes: consents.map((c) => ({
@@ -729,6 +731,9 @@ async function cartIn(tx: Db, storeId: string, conversationId: string) {
         eq(saleOrder.storeId, storeId),
         eq(saleOrder.conversationId, conversationId),
         sql`${saleOrder.state} <> 'cancelled'`,
+        // Una prueba anotada antes de cambiar la moneda no es el carrito de ahora.
+        sql`${saleOrder.currency} = (select ${store.currency} from ${store}
+          where ${store.id} = ${storeId})`,
       ),
     )
     .orderBy(desc(saleOrder.number))
@@ -764,7 +769,7 @@ async function cartIn(tx: Db, storeId: string, conversationId: string) {
   const expires = order.priceExpiresAt
   return {
     id: order.id,
-    number: pad(order.number),
+    number: order.code,
     state: order.state,
     bySofi: order.createdBy === SOFI_ACTOR,
     paid: balance.paid,

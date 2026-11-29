@@ -50,7 +50,6 @@ import {
   lineName,
   NOT_SHIPPED,
   noticeText,
-  pad,
   rescheduleIn,
   slotOf,
   storeRow,
@@ -173,6 +172,7 @@ interface Row extends Record<string, unknown> {
   board_day: string
   id: string
   number: number
+  code: string
   state: OrderState
   step: OrderStep
   customer_name: string
@@ -235,7 +235,7 @@ export async function dispatchBoard(
 
     const rows = (await tx.execute<Row>(sql`
       with ${cand}
-      select d.day::date::text as board_day, o.id, o.number, o.state, ${stepSql("o", today)} as step,
+      select d.day::date::text as board_day, o.id, o.number, o.code, o.state, ${stepSql("o", today)} as step,
         o.customer_name, o.delivery_name, o.delivery_type, o.delivery_zone,
         o.deliver_on::text as deliver_on, o.slot_start, o.slot_end, o.courier_id, o.agency,
         o.tracking, o.total_cents, o.payment_collection, ${chargeSql("o")} as charge,
@@ -412,7 +412,7 @@ export async function dispatchBoard(
         id: row.id,
         /** El día del tablero en que sale (en la semana, una entrega puede salir en dos días). */
         day: row.board_day,
-        number: pad(row.number),
+        number: row.code,
         state: row.state,
         /** El paso que se ve (`order-steps.ts`): el mismo de Pedidos. */
         step: row.step,
@@ -709,7 +709,7 @@ async function boardMissingIn(
     const expires = row.link_expires_at ? new Date(row.link_expires_at) : null
     const [next] = missingOf({
       step: row.step,
-      number: pad(row.number),
+      number: row.code,
       customerName: row.customer_name,
       createdAt: new Date(row.created_at),
       deliverOn: row.deliver_on,
@@ -822,14 +822,14 @@ async function absentLoadIn(
 ) {
   return (await tx.execute<{
     id: string
-    number: number
+    code: string
     customer_name: string
     delivery_zone: string | null
     deliver_on: string | null
     slot_start: number | null
     slot_end: number | null
   }>(sql`
-    select o.id, o.number, o.customer_name, o.delivery_zone, o.deliver_on::text as deliver_on,
+    select o.id, o.code, o.customer_name, o.delivery_zone, o.deliver_on::text as deliver_on,
       o.slot_start, o.slot_end
     from sale_order o
     where o.store_id = ${storeId} and o.test = false and o.courier_id = ${courierId}
@@ -837,7 +837,7 @@ async function absentLoadIn(
     order by o.slot_start nulls last, o.number
     ${lock ? sql`for update of o` : sql``}`)) as {
     id: string
-    number: number
+    code: string
     customer_name: string
     delivery_zone: string | null
     deliver_on: string | null
@@ -895,7 +895,7 @@ export async function absencePlanIn(
     }
     moves.push({
       orderId: o.id,
-      number: pad(o.number),
+      number: o.code,
       customerName: o.customer_name,
       zone: o.delivery_zone,
       slot: slot ? { ...slot, label: slotLabel(slot) } : null,
@@ -913,7 +913,7 @@ export async function absencePlanIn(
   const notice =
     example && exampleOrder
       ? noticeText(
-          { number: exampleOrder.number, totalCents: 0 },
+          { code: exampleOrder.code, totalCents: 0 },
           (await storeRow(tx, storeId)).currency,
           "rescheduled",
           { day: dayText(example.to.day), slot: example.slot?.label ?? null },

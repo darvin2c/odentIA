@@ -19,7 +19,7 @@ import { similarIn } from "./customers.js"
 import { dueOn } from "./dispatch.js"
 import { setupIn } from "./onboarding.js"
 import { backSql, missedSql, preparedKeySql, stepSql } from "./order-steps.js"
-import { pad, paidWithoutStockIn, slotOf } from "./orders.js"
+import { paidWithoutStockIn, slotOf } from "./orders.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { type QuestionLine, questionLinesIn } from "./questions.js"
 import { type ReturnToDo, returnToDoIn } from "./return-cases.js"
@@ -202,7 +202,7 @@ export interface WaitingElsewhere {
 
 interface PackRow extends Record<string, unknown> {
   id: string
-  number: number
+  code: string
   customer_name: string
   delivery_type: DeliveryType
   delivery_zone: string | null
@@ -227,7 +227,7 @@ async function preparingToDo(
   orderId?: string,
 ): Promise<ToDoItem[]> {
   const rows = (await tx.execute<PackRow>(sql`
-    select o.id, o.number, o.customer_name, o.delivery_type, o.delivery_zone,
+    select o.id, o.code, o.customer_name, o.delivery_type, o.delivery_zone,
       coalesce(case when c.linked_at is null then a.name end, c.name) as courier, o.agency,
       o.slot_start, o.slot_end,
       o.deliver_on::text as deliver_on, o.packed_at is not null as packed,
@@ -252,7 +252,7 @@ async function preparingToDo(
         kind: "shipping",
         when: "today",
         orderId: o.id,
-        number: pad(o.number),
+        number: o.code,
         customer: o.customer_name,
         agency: o.agency,
         deliverOn: o.deliver_on,
@@ -262,7 +262,7 @@ async function preparingToDo(
     const slot = slotOf({ slotStart: o.slot_start, slotEnd: o.slot_end })
     const base = {
       orderId: o.id,
-      number: pad(o.number),
+      number: o.code,
       customer: o.customer_name,
       slot: slot ? slotLabel(slot) : null,
     }
@@ -303,12 +303,12 @@ async function onHolidays(
 ): Promise<ToDoItem[]> {
   const rows = (await tx.execute<{
     id: string
-    number: number
+    code: string
     customer_name: string
     day: string
     name: string
   }>(sql`
-    select o.id, o.number, o.customer_name, h.day::text as day, h.name
+    select o.id, o.code, o.customer_name, h.day::text as day, h.name
     from sale_order o
     join store_holiday h on h.store_id = o.store_id and h.day = (case
       when o.deliver_on is null or o.deliver_on < ${today}::date then ${today}::date
@@ -321,7 +321,7 @@ async function onHolidays(
       ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by h.day, o.slot_start nulls last, o.number`)) as {
     id: string
-    number: number
+    code: string
     customer_name: string
     day: string
     name: string
@@ -333,7 +333,7 @@ async function onHolidays(
     kind: "holiday",
     when: "today",
     orderId: o.id,
-    number: pad(o.number),
+    number: o.code,
     customer: o.customer_name,
     holiday: o.name,
     deliverOn: o.day,
@@ -346,7 +346,7 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
     .select({
       orderId: saleOrder.id,
       paymentId: orderPayment.id,
-      number: saleOrder.number,
+      number: saleOrder.code,
       customer: saleOrder.customerName,
       amount: orderPayment.amountCents,
       kind: orderPayment.kind,
@@ -376,7 +376,7 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
     when: "now",
     orderId: p.orderId,
     paymentId: p.paymentId,
-    number: pad(p.number),
+    number: p.number,
     customer: p.customer,
     amountCents: p.amount,
     method: p.method,
@@ -397,13 +397,13 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
 async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<ToDoItem[]> {
   const rows = await tx.execute<{
     id: string
-    number: number
+    code: string
     customer_name: string
     deliver_on: string | null
     reason: string | null
     missed_at: string
   }>(sql`
-    select o.id, o.number, o.customer_name, o.deliver_on::text as deliver_on,
+    select o.id, o.code, o.customer_name, o.deliver_on::text as deliver_on,
       e.detail->>'motivo' as reason, e.created_at as missed_at
     from sale_order o
     join lateral (
@@ -421,7 +421,7 @@ async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<
     kind: "no_entregado",
     when: "now",
     orderId: o.id,
-    number: pad(o.number),
+    number: o.code,
     customer: o.customer_name,
     reason: o.reason ?? "",
     missedAt: new Date(o.missed_at),

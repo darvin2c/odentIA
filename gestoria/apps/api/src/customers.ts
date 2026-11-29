@@ -58,8 +58,6 @@ export const MAX_LISTED = 100
 /** Hasta cuántas sugerencias de «¿Es la misma clienta?» se ofrecen de una vez. */
 export const MAX_SIMILAR = 20
 
-const orderNumber = (number: number) => String(number).padStart(4, "0")
-
 function uuidOr404(id: string) {
   if (!z.uuid().safeParse(id).success)
     throw new StoreError(404, "NOT_FOUND", "Esa clienta ya no está")
@@ -374,7 +372,7 @@ async function summariesOf(
     ? await tx
         .select({
           id: saleOrder.id,
-          number: saleOrder.number,
+          code: saleOrder.code,
           createdAt: saleOrder.createdAt,
           productName: saleOrderLine.productName,
           variantName: saleOrderLine.variantName,
@@ -397,7 +395,7 @@ async function summariesOf(
       lastZone: row.last_zone,
       lastOrder: last
         ? {
-            number: orderNumber(last.number),
+            number: last.code,
             createdAt: last.createdAt,
             text: lineText(last),
           }
@@ -544,6 +542,8 @@ export async function customerDetail(
         id: saleOrder.id,
         customerId: saleOrder.customerId,
         number: saleOrder.number,
+        code: saleOrder.code,
+        currency: saleOrder.currency,
         state: saleOrder.state,
         /** El paso que se ve (`order-steps.ts`): el mismo de Pedidos. */
         step: sql<OrderStep>`${stepSql("sale_order", today)}`,
@@ -759,7 +759,8 @@ export async function customerDetail(
       credit: { leftCents: creditLeft(credits), items: credits },
       orders: orders.map((o) => ({
         id: o.id,
-        number: orderNumber(o.number),
+        number: o.code,
+        currency: o.currency,
         state: o.state as OrderState,
         step: o.step,
         paymentCollection: o.paymentCollection as PaymentCollection,
@@ -805,7 +806,7 @@ export async function customerDetail(
       /** «Repetir pedido»: lo de su última compra, con los precios de hoy al anotarlo. */
       repeat: last
         ? {
-            number: orderNumber(last.number),
+            number: last.code,
             channel: last.channel,
             lines: (linesBy.get(last.id) ?? [])
               .filter((line) => !line.gift)

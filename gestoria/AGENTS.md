@@ -50,7 +50,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## Tiendas y permisos
 
 - Una persona puede tener o atender varias tiendas y elige al entrar (decisión 8). Cada tienda
-  vende en una sola moneda (ISO 4217), la que eligió al crearse (decisión 9).
+  vende en una sola moneda (ISO 4217): la elige al crearla y la cambia solo sin ventas (abajo).
 - Roles (decisión 7): Dueño, con todo y el plan; Administrador, todo menos el plan; Ventas atiende,
   confirma pagos y entrega, sin tocar la configuración ni el equipo. La matriz única es
   `apps/api/src/permissions.ts`; el servidor la aplica en cada pedido. Solo un Dueño da, quita o toca
@@ -87,7 +87,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `linked_at`, o una persona del equipo). El servidor entra a una tienda por vez en su modo
   (`asCourier`: `app.store_id` y `app.courier_id`) y la base le deja ver solo los pedidos asignados
   a él de hoy y mañana (y lo que sigue en la calle), lo que cuelga de ellos, y nada más de la
-  tienda (`0103_reglas_gestoria_reparto.sql`). Toda tabla nueva con reglas suma su regla restrictiva
+  tienda (`0105_reglas_gestoria_reparto.sql`). Toda tabla nueva con reglas suma su regla restrictiva
   del modo repartidor (lo prueba `packages/db/src/reparto.test.ts`). Ninguna tienda ve para qué
   otras reparte.
 - Sus avisos al celular son los de la tienda (ADR 0229) con su app propia (`push_device.app`): qué
@@ -121,7 +121,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   foto de cómo está y cómo está; la tienda lo revisa después. «No se entregó» (`markMissed`, con los
   motivos de Despachos): «No estaba» vuelve a salir mañana, «No quiso» y «No pagó» vuelven a la
   tienda con él, y la pantalla dice el cargo del viaje que pone la regla de Cobros. Las reglas de la
-  base para las dos son `0105_reglas_recoger_y_no_entregado.sql`.
+  base para las dos son `0107_reglas_recoger_y_no_entregado.sql`.
 - El vuelto (`doorCentsOf` y `changeOf`, la misma cuenta del pedido): la pantalla de cobro dice cuánto
   cobrar y parte de con cuánto dijo la clienta que paga; «Salí» avisa el sencillo que conviene llevar
   (`sencilloCents`). Por agencia no se cobra al recibir. «Recoger» le cuenta a la clienta que ya
@@ -129,8 +129,30 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - «Mi plata hoy» (`GET /api/courier/money`, `courierPlataIn`): su efectivo cobrado hoy pedido por
   pedido, lo que le falta entregar (el mismo efectivo de Caja, `CASH`) y lo que la tienda le recibió
   (`cash_handover`). Reparto solo lo muestra; recibir sigue siendo de Caja. Sus reglas de lectura son
-  `0107_reglas_mi_plata_hoy.sql`.
+  `0109_reglas_mi_plata_hoy.sql`.
 - Todavía no: los avisos al celular (del repartidor y «Kevin se unió» a la tienda).
+
+## Datos de la tienda (lienzo «Datos de la tienda»; ADR 0244)
+
+- `GET`/`PATCH /api/stores/:id/details` (`apps/api/src/store-details.ts`): la ve y la cambia quien
+  tiene `settings`; soporte solo la mira. Una sola operación con sus reglas; lo que no viene
+  en el `PATCH` no se toca. Las reglas que también corren en la pantalla (regímenes, IGV, RUC,
+  letras, redes) van en `store-rules.ts`, que no importa nada.
+- Cada pedido nace con la moneda, el régimen y las letras de su tienda: los pone la base
+  (`sale_order_stamp`), nadie los escribe ni los cambia. El número que se muestra es
+  `sale_order.code` («CR-0147»); el contador no se reinicia. La referencia del kardex
+  (`stockReference`) sigue con el número solo: es una clave.
+- La moneda se cambia solo sin ventas (los pedidos de prueba no cuentan; la base lo impide) y no
+  convierte nada: con precios o envíos escritos no se pasa a otra cantidad de decimales.
+- Los precios siempre incluyen el IGV, sin casilla. Solo RER, MYPE Tributario y General de una
+  tienda de Perú lo separan, en el resumen del pedido (`orderTaxOf`) y en Reportes, pedido por
+  pedido. Nunca se separa mirando el régimen de hoy.
+- El RUC es opcional: nunca frena una venta ni cuenta en «Lo que falta para vender» (va en «Para
+  vender más»). La razón social por el RUC es un adaptador (`tax-registry.ts`,
+  `GESTORIA_DECOLECTA_TOKEN`): sin clave no se ofrece, solo propone, y la dirección de un RUC 10 se
+  usa solo si la dueña la confirma.
+- El recojo en tienda vive en Entregas y el horario en Sofi: Datos los muestra y enlaza.
+- El contacto sale al pie de la página de la vitrina y Sofi lo da si se lo piden (como datos).
 
 ## La configuración de la tienda (B3)
 

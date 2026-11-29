@@ -1,6 +1,6 @@
 {
-  "id": "2c0f217a-3b0b-4b2c-93bd-a170c3187775",
-  "prevId": "85ae924d-6cf6-4e5c-a9fa-7bcd88ff9677",
+  "id": "7efdbabe-0e83-4140-8bae-6ceaac345c2a",
+  "prevId": "88e71d07-7579-483d-90bf-0868acae91a8",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4101,7 +4101,7 @@
       "checkConstraints": {
         "order_event_action_check": {
           "name": "order_event_action_check",
-          "value": "action IN ('created','link','proof','payment_confirmed','payment_mismatch','payment_link','shipped','delivered','cancelled','notice','changed','not_delivered','rescheduled','payment_undone','courier','shipping','exchange','money_refunded','preparing','packed','packing_undone','balance_request','return_case','pays_with','back_at_store','payment_reminder','payment_corrected')"
+          "value": "action IN ('created','link','proof','payment_confirmed','payment_mismatch','payment_link','shipped','delivered','cancelled','notice','changed','not_delivered','rescheduled','payment_undone','courier','shipping','exchange','money_refunded','preparing','packed','packing_undone','balance_request','return_case','payment_corrected')"
         }
       },
       "isRLSEnabled": false
@@ -6936,19 +6936,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "pays_with_cents": {
-          "name": "pays_with_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "advance_cents": {
-          "name": "advance_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "held_until": {
           "name": "held_until",
           "type": "timestamp with time zone",
@@ -7284,10 +7271,6 @@
         "sale_order_packed_check": {
           "name": "sale_order_packed_check",
           "value": "(\"sale_order\".\"packed_at\" is null) = (\"sale_order\".\"packed_by\" is null) and (\"sale_order\".\"link_cents\" is null or \"sale_order\".\"link_cents\" > 0)"
-        },
-        "sale_order_on_delivery_check": {
-          "name": "sale_order_on_delivery_check",
-          "value": "(\"sale_order\".\"pays_with_cents\" is null or \"sale_order\".\"pays_with_cents\" > 0) and \"sale_order\".\"advance_cents\" >= 0 and (\"sale_order\".\"advance_cents\" = 0 or \"sale_order\".\"payment_collection\" = 'on_delivery')"
         }
       },
       "isRLSEnabled": false
@@ -11693,84 +11676,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.store_on_delivery_policy": {
-      "name": "store_on_delivery_policy",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "max_cents": {
-          "name": "max_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "advance": {
-          "name": "advance",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'none'"
-        },
-        "only_returning": {
-          "name": "only_returning",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "store_on_delivery_policy_store_id_fkey": {
-          "name": "store_on_delivery_policy_store_id_fkey",
-          "tableFrom": "store_on_delivery_policy",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "tableTo": "store",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "store_on_delivery_policy_check": {
-          "name": "store_on_delivery_policy_check",
-          "value": "(\"store_on_delivery_policy\".\"max_cents\" is null or \"store_on_delivery_policy\".\"max_cents\" > 0) and advance IN ('none','shipping','half')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.store_return_policy": {
       "name": "store_return_policy",
       "schema": "",
@@ -12017,12 +11922,6 @@
         },
         "refunding_cents": {
           "name": "refunding_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "charges_cents": {
-          "name": "charges_cents",
           "type": "integer",
           "primaryKey": false,
           "notNull": true

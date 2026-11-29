@@ -994,7 +994,7 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
                         ) : null}
                       </span>
                       <span className="hidden text-right tabular-nums sm:block">
-                        {money(o.totalCents, store.currency)}
+                        {money(o.totalCents, o.currency ?? store.currency)}
                       </span>
                       <StepBadge step={o.step} />
                     </Link>

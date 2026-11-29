@@ -1,5 +1,5 @@
 -- Las reglas de «Recoger» y «No se entregó» en la app del repartidor (ADR 0247, segunda parte). Como
--- en `0103_reglas_gestoria_reparto.sql`, en el modo repartidor la base parte de nada y abre solo lo
+-- en `0105_reglas_gestoria_reparto.sql`, en el modo repartidor la base parte de nada y abre solo lo
 -- que esas dos operaciones de Despachos usan, y solo de los pedidos que él ve:
 --
 -- 1. «Recoger» (`receiveCaseIn`, la misma operación de «Llegó lo que vuelve»): el caso del pedido de

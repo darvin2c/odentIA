@@ -1,6 +1,6 @@
 {
-  "id": "bb4c27cb-4188-4dec-8dc6-fbe28e87f482",
-  "prevId": "741a8a33-aa97-4594-9a47-5275a24e1b55",
+  "id": "5c36fcad-7693-4639-b9e5-1fcf0ffd60a4",
+  "prevId": "1fea618c-0fd5-48ca-969c-41161f1289b6",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4115,7 +4115,7 @@
       "checkConstraints": {
         "order_event_action_check": {
           "name": "order_event_action_check",
-          "value": "action IN ('created','link','proof','payment_confirmed','payment_mismatch','payment_link','shipped','delivered','cancelled','notice','changed','not_delivered','rescheduled','payment_undone','courier','shipping','exchange','money_refunded','preparing','packed','packing_undone','balance_request','return_case','pays_with','back_at_store','payment_reminder','charge_waived','payment_corrected')"
+          "value": "action IN ('created','link','proof','payment_confirmed','payment_mismatch','payment_link','shipped','delivered','cancelled','notice','changed','not_delivered','rescheduled','payment_undone','courier','shipping','exchange','money_refunded','preparing','packed','packing_undone','balance_request','return_case','pays_with','back_at_store','payment_reminder','payment_corrected')"
         }
       },
       "isRLSEnabled": false
@@ -11131,125 +11131,6 @@
         "order_charge_check": {
           "name": "order_charge_check",
           "value": "kind IN ('trip') and \"order_charge\".\"amount_cents\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.order_charge_waiver": {
-      "name": "order_charge_waiver",
-      "schema": "",
-      "columns": {
-        "charge_id": {
-          "name": "charge_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "order_charge_waiver_event_uidx": {
-          "name": "order_charge_waiver_event_uidx",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "order_charge_waiver_charge_fkey": {
-          "name": "order_charge_waiver_charge_fkey",
-          "tableFrom": "order_charge_waiver",
-          "columnsFrom": [
-            "charge_id"
-          ],
-          "tableTo": "order_charge",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "order_charge_waiver_order_fkey": {
-          "name": "order_charge_waiver_order_fkey",
-          "tableFrom": "order_charge_waiver",
-          "columnsFrom": [
-            "store_id",
-            "order_id"
-          ],
-          "tableTo": "sale_order",
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "order_charge_waiver_event_fkey": {
-          "name": "order_charge_waiver_event_fkey",
-          "tableFrom": "order_charge_waiver",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "tableTo": "order_event",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "order_charge_waiver_reason_check": {
-          "name": "order_charge_waiver_reason_check",
-          "value": "length(btrim(\"order_charge_waiver\".\"reason\")) between 3 and 300"
         }
       },
       "isRLSEnabled": false

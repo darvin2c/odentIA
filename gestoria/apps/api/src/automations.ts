@@ -431,13 +431,13 @@ export async function collectRestIn(
     created = await withLinkToken(link!, storeId, prepared.sealed, () =>
       link!.adapters[prepared.provider].create(token, {
         id: orderId,
-        number: pad(prepared.order.number),
+        number: prepared.order.code,
         storeName: prepared.storeName,
         totalCents: prepared.amounts.dueCents,
         currency: prepared.currency,
         expiresAt: null,
         notificationURL: linkNotificationURL(link!, storeId),
-        title: `Pedido ${pad(prepared.order.number)} · ${prepared.storeName} · lo que falta`,
+        title: `Pedido ${prepared.order.code} · ${prepared.storeName} · lo que falta`,
         idempotencyKey: `gestoria-${orderId}-resto-${ask.confirmationId}`,
       }),
     )
@@ -717,13 +717,13 @@ async function remindPayBefore(
     created = await withLinkToken(link!, storeId, prepared.sealed, () =>
       link!.adapters[prepared.provider].create(token, {
         id: orderId,
-        number: pad(prepared.order.number),
+        number: prepared.order.code,
         storeName: prepared.storeName,
         totalCents: prepared.dueCents,
         currency: prepared.currency,
         expiresAt: null,
         notificationURL: linkNotificationURL(link!, storeId),
-        title: `Pedido ${pad(prepared.order.number)} · ${prepared.storeName}`,
+        title: `Pedido ${prepared.order.code} · ${prepared.storeName}`,
         idempotencyKey: `gestoria-${orderId}-antes-${today}`,
       }),
     )
@@ -787,7 +787,7 @@ function askPayBefore(
   const back = change?.changeCents
     ? ` (pagas con ${money(change.paysWithCents)}: el repartidor lleva tu vuelto de ${money(change.changeCents)})`
     : ""
-  const text = `Hola ${firstName(order.customerName)}, hoy llega tu pedido ${pad(order.number)}${slot}. Son ${money(dueCents)} al recibir${back}.${url ? ` Si prefieres, paga ya con tu link y así no esperas el vuelto: ${url}` : ""}`
+  const text = `Hola ${firstName(order.customerName)}, hoy llega tu pedido ${order.code}${slot}. Son ${money(dueCents)} al recibir${back}.${url ? ` Si prefieres, paga ya con tu link y así no esperas el vuelto: ${url}` : ""}`
   return notifyCustomer(tx, order, SOFI_ACTOR, currency, "before_delivery", {
     text,
     autoKey: `before_notice:${today}`,

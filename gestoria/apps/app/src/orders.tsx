@@ -176,7 +176,7 @@ export function deliveryText(
 /** El cobro de la fila: el total y «pagado», «al recibir» o «falta S/ …», del saldo único. */
 function Charge({ order }: { order: OrderRow }) {
   const { store } = useStoreContext()
-  const m = (cents: number) => money(cents, store.currency)
+  const m = (cents: number) => money(cents, order.currency ?? store.currency)
   if (order.step === "cancelled" || order.charge === null)
     return <span className="text-muted-foreground">—</span>
   return (

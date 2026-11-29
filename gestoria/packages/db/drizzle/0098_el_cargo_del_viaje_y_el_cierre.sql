@@ -24,7 +24,7 @@ ALTER TABLE "order_charge" ADD CONSTRAINT "order_charge_event_fkey" FOREIGN KEY 
 CREATE UNIQUE INDEX "order_charge_event_uidx" ON "order_charge" USING btree ("event_id");--> statement-breakpoint
 CREATE INDEX "order_charge_order_idx" ON "order_charge" USING btree ("order_id","created_at");--> statement-breakpoint
 ALTER TABLE "cash_handover" ADD CONSTRAINT "cash_handover_amounts_check" CHECK ("cash_handover"."expected_cents" >= 0 and "cash_handover"."received_cents" >= 0 and "cash_handover"."pos_cents" >= 0 and "cash_handover"."wallet_cents" >= 0);--> statement-breakpoint
--- El saldo único (ADR 0222) con los cargos, sobre el de `0093_reglas_cambios_y_devoluciones.sql` (lo devuelto
+-- El saldo único (ADR 0222) con los cargos, sobre el de `0095_reglas_cambios_y_devoluciones.sql` (lo devuelto
 -- es lo hecho; lo que la pasarela está devolviendo, aparte): falta cobrar = total + cargos − pagado −
 -- por confirmar, nunca menos de 0 y 0 si se anuló. «Pagado»: no debe nada (tampoco sus cargos) y todo
 -- lo que entró está confirmado. Lo pagado que pasa del total y sus cargos sobra. Un pedido anulado no

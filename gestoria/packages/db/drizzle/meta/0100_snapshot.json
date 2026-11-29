@@ -1,6 +1,6 @@
 {
-  "id": "a2d8d5e2-0abd-4297-8d20-d3506d8206eb",
-  "prevId": "bb4c27cb-4188-4dec-8dc6-fbe28e87f482",
+  "id": "741a8a33-aa97-4594-9a47-5275a24e1b55",
+  "prevId": "5c36fcad-7693-4639-b9e5-1fcf0ffd60a4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -8496,12 +8496,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "per_slot": {
-          "name": "per_slot",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -8598,10 +8592,6 @@
         "store_courier_pay_check": {
           "name": "store_courier_pay_check",
           "value": "(\"store_courier\".\"pay_cents\" is null or \"store_courier\".\"pay_cents\" between 0 and 100000000) and (\"store_courier\".\"phone\" is null or \"store_courier\".\"phone\" ~ '^[+][1-9][0-9]{6,14}$')"
-        },
-        "store_courier_per_slot_check": {
-          "name": "store_courier_per_slot_check",
-          "value": "\"store_courier\".\"per_slot\" is null or \"store_courier\".\"per_slot\" between 1 and 99"
         }
       },
       "isRLSEnabled": false
@@ -10848,75 +10838,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.courier_absence": {
-      "name": "courier_absence",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "courier_id": {
-          "name": "courier_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "courier_absence_courier_fkey": {
-          "name": "courier_absence_courier_fkey",
-          "tableFrom": "courier_absence",
-          "tableTo": "store_courier",
-          "columnsFrom": [
-            "store_id",
-            "courier_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "courier_absence_pkey": {
-          "name": "courier_absence_pkey",
-          "columns": [
-            "store_id",
-            "courier_id",
-            "day"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.customer_credit": {
       "name": "customer_credit",
       "schema": "",
@@ -12039,77 +11960,6 @@
         "return_case_photo_check": {
           "name": "return_case_photo_check",
           "value": "kind IN ('fault','pickup') and photo_type IN ('image/jpeg','image/png','image/webp') and octet_length(\"return_case_photo\".\"photo\") between 1 and 1500000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.store_holiday": {
-      "name": "store_holiday",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "store_holiday_store_fkey": {
-          "name": "store_holiday_store_fkey",
-          "tableFrom": "store_holiday",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "store_holiday_pkey": {
-          "name": "store_holiday_pkey",
-          "columns": [
-            "store_id",
-            "day"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "store_holiday_name_check": {
-          "name": "store_holiday_name_check",
-          "value": "char_length(btrim(\"store_holiday\".\"name\")) between 1 and 60"
         }
       },
       "isRLSEnabled": false
