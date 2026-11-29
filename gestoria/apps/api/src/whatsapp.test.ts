@@ -21,11 +21,13 @@ import {
   whatsappSend,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
+import { whatsappCloudApiAdapter } from "@odentia/channels"
 import { and, eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
+import type { FileAdapter } from "./channel-outbox.js"
 import { memoryBuckets } from "./files.js"
 import type { ChatModel } from "./sofi/model.js"
 import { photoToKeep, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
@@ -467,17 +469,15 @@ describe("lo que llega por WhatsApp", () => {
         ],
       }),
     )
-    await db.ownerDb
-      .insert(conversationMessage)
-      .values({
-        storeId,
-        conversationId: chat.id,
-        author: "person",
-        actorUserId: "system:orders",
-        text: "Tu pedido 123 está listo.",
-        delivery: "unsent",
-        detail: { orderNotice: "summary" },
-      })
+    await db.ownerDb.insert(conversationMessage).values({
+      storeId,
+      conversationId: chat.id,
+      author: "person",
+      actorUserId: "system:orders",
+      text: "Tu pedido 123 está listo.",
+      delivery: "unsent",
+      detail: { orderNotice: "summary" },
+    })
     expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 1 })
     expect(asked.find((a) => a.url.pathname.endsWith("/messages"))?.body).toMatchObject({
       type: "template",
@@ -694,12 +694,24 @@ describe("lo que llega por WhatsApp", () => {
     }
     expect((await put()).status).toBe(200)
     expect((await put()).status).toBe(200)
-    expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 1 })
-    expect(asked.find((a) => a.url.pathname.endsWith("/messages"))?.body).toMatchObject({
-      type: "document",
-      document: { filename: "pedido.pdf" },
-    })
-    expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 0 })
+    const adapter: FileAdapter = whatsappCloudApiAdapter
+    const original = adapter.sendFile
+    const received: File[] = []
+    // Sustituye el límite del proveedor para observar los bytes que salen del bucket privado.
+    adapter.sendFile = async (_config, _to, file) => {
+      received.push(file)
+      return { externalId: "document-test" }
+    }
+    try {
+      expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 1 })
+      expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 0 })
+      expect(received).toHaveLength(1)
+      expect(received[0]!.name).toBe("pedido.pdf")
+      expect(await received[0]!.text()).toContain("%PDF-")
+    } finally {
+      if (original) adapter.sendFile = original
+      else delete adapter.sendFile
+    }
     await call("lucia", "POST", base + "/inbox/" + chat.id, { action: "return" })
   })
 

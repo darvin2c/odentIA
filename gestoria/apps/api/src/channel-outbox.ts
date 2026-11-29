@@ -6,7 +6,12 @@ import {
   messageAttachment,
   withSessionLock,
 } from "@gestoria/db"
-import type { OutboundMessage } from "@odentia/channels"
+import {
+  type ChannelAdapter,
+  type ChannelAdapterDeps,
+  type OutboundMessage,
+  ProviderRejectedError,
+} from "@odentia/channels"
 import { and, eq, sql } from "drizzle-orm"
 import { familyIn, lastConsentIn } from "./customer-profile.js"
 import { conversationRecordsIn } from "./customers.js"
@@ -86,21 +91,37 @@ export async function outboundContext(db: Db, storeId: string, messageId: string
   return { blocked, templateName, lastCustomerAt: chat.lastCustomerAt, file: row.file }
 }
 
-export async function outgoingContent(
-  text: string,
+/** Capacidad opcional del adaptador compartido. Un despliegue anterior nunca publica el adjunto. */
+export type FileAdapter = ChannelAdapter & {
+  sendFile?: (
+    config: Record<string, unknown>,
+    to: string,
+    file: File,
+    deps: ChannelAdapterDeps,
+  ) => Promise<{ externalId: string }>
+}
+
+export async function sendContent(
+  adapter: FileAdapter,
+  config: Record<string, unknown>,
+  message: OutboundMessage,
   file: typeof messageAttachment.$inferSelect | null,
-  files?: Storage | null,
-): Promise<OutboundMessage["kind"]> {
-  if (!file) return { type: "text", text }
-  if (!files) throw new Error("El almacenamiento no está disponible")
-  return {
-    type: "media",
-    media: {
-      url: await files.signedUrl(file.objectKey, 300),
-      mimeType: file.contentType,
-      filename: file.filename,
-    },
-  }
+  files: Storage | null | undefined,
+  deps: ChannelAdapterDeps,
+) {
+  if (!file) return adapter.sendMessage(config, message, deps)
+  if (!adapter.sendFile || !files)
+    throw new ProviderRejectedError("El envío privado de archivos aún no está disponible")
+  if (message.kind.type !== "text")
+    throw new ProviderRejectedError("Este archivo requiere una ventana de atención abierta")
+  const bytes = await files.get(file.objectKey).catch(() => null)
+  if (!bytes) throw new ProviderRejectedError("No se pudo leer el archivo para enviarlo")
+  return adapter.sendFile(
+    config,
+    message.to,
+    new File([new Uint8Array(bytes)], file.filename, { type: file.contentType }),
+    deps,
+  )
 }
 
 export async function syncCampaignReceipts(db: Db) {

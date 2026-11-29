@@ -1088,19 +1088,8 @@ export async function conversationCustomerIn(
   storeId: string,
   conversationId: string,
 ): Promise<CustomerRow | null> {
-  const [previous] = await tx
-    .select({ customerId: saleOrder.customerId })
-    .from(saleOrder)
-    .where(
-      and(
-        eq(saleOrder.storeId, storeId),
-        eq(saleOrder.conversationId, conversationId),
-        isNotNull(saleOrder.customerId),
-      ),
-    )
-    .orderBy(desc(saleOrder.createdAt))
-    .limit(1)
-  return previous?.customerId ? rootRow(tx, storeId, previous.customerId) : null
+  const records = await conversationRecordsIn(tx, storeId, conversationId)
+  return records && !records.mixed ? rootRow(tx, storeId, records.root) : null
 }
 
 export interface ConversationRecords {

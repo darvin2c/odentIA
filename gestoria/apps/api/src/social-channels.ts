@@ -16,7 +16,7 @@ import {
 import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { outboundContext, outgoingContent, withDeliveryLock } from "./channel-outbox.js"
+import { outboundContext, sendContent, withDeliveryLock } from "./channel-outbox.js"
 import { recordBusinessReply } from "./conversation-history.js"
 import { saveChannelMedia } from "./message-attachments.js"
 import { pilotFor } from "./pilot-meta.js"
@@ -377,9 +377,12 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
             .where(where)
           return
         }
-        const sent = await adapters[channel].sendMessage(
+        const sent = await sendContent(
+          adapters[channel],
           config(active, key, channel),
-          { to: m.thread, kind: await outgoingContent(m.text, current.file, deps.attachments) },
+          { to: m.thread, kind: { type: "text", text: m.text } },
+          current.file,
+          deps.attachments,
           deps,
         )
         await db

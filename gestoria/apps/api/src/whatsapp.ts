@@ -29,7 +29,7 @@ import sharp from "sharp"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { imageType } from "./catalog.js"
-import { outboundContext, outgoingContent, withDeliveryLock } from "./channel-outbox.js"
+import { outboundContext, sendContent, withDeliveryLock } from "./channel-outbox.js"
 import { recordBusinessReply } from "./conversation-history.js"
 import type { Storage } from "./files.js"
 import { matchingTemplate, usableTemplate } from "./inbox-templates.js"
@@ -937,11 +937,12 @@ export async function sendWhatsApp(
         kind = template
       }
       try {
-        if (kind.type === "text" && current.file)
-          kind = await outgoingContent(message.text, current.file, deps.attachments)
-        const { externalId } = await whatsappCloudApiAdapter.sendMessage(
+        const { externalId } = await sendContent(
+          whatsappCloudApiAdapter,
           line.config,
           { to: message.thread, kind },
+          current.file,
+          deps.attachments,
           { fetch: deps.fetch },
         )
         await finish("sent", { externalId: externalId.slice(0, 200) })
