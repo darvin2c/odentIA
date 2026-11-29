@@ -86,9 +86,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   tienda de Perú lo separan, en el resumen del pedido (`orderTaxOf`) y en Reportes, pedido por
   pedido. Nunca se separa mirando el régimen de hoy.
 - El RUC es opcional: nunca frena una venta ni cuenta en «Lo que falta para vender» (va en «Para
-  vender más»). La razón social por el RUC es un adaptador (`tax-registry.ts`,
-  `GESTORIA_DECOLECTA_TOKEN`): sin clave no se ofrece, solo propone, y la dirección de un RUC 10 se
-  usa solo si la dueña la confirma.
+  vender más»). La razón social y la dirección fiscal se escriben a mano: el RUC no se consulta a
+  ningún servicio (decisión del dueño).
 - El recojo en tienda vive en Entregas y el horario en Sofi: Datos los muestra y enlaza.
 - El contacto sale al pie de la página de la vitrina y Sofi lo da si se lo piden (como datos).
 
