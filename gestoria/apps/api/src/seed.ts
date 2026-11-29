@@ -35,6 +35,7 @@ import { seedDemoPayments } from "./seed-payment-methods.js"
 import { seedDemoSheet } from "./seed-product-sheet.js"
 import { seedDemoProfiles } from "./seed-profile.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
+import { seedDemoStoreData } from "./seed-store-details.js"
 import { seedDemoTeam } from "./seed-team.js"
 import { profileStore } from "./sofi/profiling.js"
 import { receiveSupportRequest } from "./support.js"
@@ -47,7 +48,8 @@ import { receiveSupportRequest } from "./support.js"
  * «Tu marca» en `seed-brand.ts`, la ficha del producto en `seed-product-sheet.ts`, sus fotos y su
  * video en el almacenamiento en `seed-media.ts`, lo que cada persona elige recibir en el
  * celular en `seed-notices.ts`, los grupos de las clientas en `seed-groups.ts` y las
- * campañas de Argos en `seed-campaigns.ts`). Inicio muestra su «Te toca» con eso mismo; para
+ * campañas de Argos en `seed-campaigns.ts`, su RUC, su contacto y sus letras en
+ * `seed-store-details.ts`). Inicio muestra su «Te toca» con eso mismo; para
  * sus primeros pasos, la
  * demo suma una tienda que recién empieza, Tortas Carmen (`seed-onboarding.ts`).
  *
@@ -130,6 +132,8 @@ export async function seedDemoStore(
     await seedDemoOrders(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPartPayment(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoCorrections(tx as unknown as Db, DEMO_STORE_ID)
+    // Desde aquí, los pedidos nacen con su IGV separado y las letras de la tienda.
+    await seedDemoStoreData(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSofi(tx as unknown as Db, DEMO_STORE_ID, files)
     await seedDemoSofiKnows(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoCustomers(tx as unknown as Db, DEMO_STORE_ID)

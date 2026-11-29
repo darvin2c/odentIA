@@ -1,5 +1,5 @@
 {
-  "id": "99435985-a4d7-4ab8-bb9b-93c6e474f8c4",
+  "id": "987a4723-d0d5-4f1e-b7fb-3002a90ea30e",
   "prevId": "2be84e8b-5771-4d6f-8307-aa4a4098545d",
   "version": "7",
   "dialect": "postgresql",
@@ -2334,18 +2334,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'sofi'"
-        },
-        "assigned_user_id": {
-          "name": "assigned_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "waiting_reason": {
           "name": "waiting_reason",
@@ -6528,6 +6516,34 @@
           "primaryKey": false,
           "notNull": true
         },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_regime": {
+          "name": "tax_regime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "number_prefix": {
+          "name": "number_prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "coalesce(number_prefix || '-', '') || case when number < 10000 then lpad(number::text, 4, '0') else number::text end",
+            "type": "stored"
+          }
+        },
         "state": {
           "name": "state",
           "type": "text",
@@ -7049,6 +7065,14 @@
         "sale_order_number_check": {
           "name": "sale_order_number_check",
           "value": "\"sale_order\".\"number\" > 0"
+        },
+        "sale_order_stamp_check": {
+          "name": "sale_order_stamp_check",
+          "value": "(\"sale_order\".\"currency\" is null or \"sale_order\".\"currency\" ~ '^[A-Z]{3}$') and (\"sale_order\".\"number_prefix\" is null or \"sale_order\".\"number_prefix\" ~ '^[A-Z]{2,4}$')"
+        },
+        "sale_order_tax_regime_check": {
+          "name": "sale_order_tax_regime_check",
+          "value": "tax_regime IN ('no_ruc','rus','rer','rmt','general')"
         },
         "sale_order_customer_check": {
           "name": "sale_order_customer_check",
@@ -7813,6 +7837,66 @@
           "notNull": true,
           "default": "'first_store'"
         },
+        "tax_regime": {
+          "name": "tax_regime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_id": {
+          "name": "tax_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "legal_name": {
+          "name": "legal_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fiscal_address": {
+          "name": "fiscal_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contact_whatsapp": {
+          "name": "contact_whatsapp",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contact_email": {
+          "name": "contact_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "social_instagram": {
+          "name": "social_instagram",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "social_tiktok": {
+          "name": "social_tiktok",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "social_facebook": {
+          "name": "social_facebook",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "order_prefix": {
+          "name": "order_prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -7878,6 +7962,42 @@
         "store_failed_trip_check": {
           "name": "store_failed_trip_check",
           "value": "failed_trip IN ('first_store','customer','store')"
+        },
+        "store_tax_regime_check": {
+          "name": "store_tax_regime_check",
+          "value": "tax_regime IN ('no_ruc','rus','rer','rmt','general')"
+        },
+        "store_tax_id_check": {
+          "name": "store_tax_id_check",
+          "value": "\"store\".\"tax_id\" is null or \"store\".\"tax_id\" ~ '^(10|20)[0-9]{9}$'"
+        },
+        "store_tax_regime_id_check": {
+          "name": "store_tax_regime_id_check",
+          "value": "(\"store\".\"tax_id\" is not null) = coalesce(\"store\".\"tax_regime\" <> 'no_ruc', false)"
+        },
+        "store_tax_rus_check": {
+          "name": "store_tax_rus_check",
+          "value": "\"store\".\"tax_regime\" is distinct from 'rus' or \"store\".\"tax_id\" like '10%'"
+        },
+        "store_legal_check": {
+          "name": "store_legal_check",
+          "value": "(\"store\".\"tax_id\" is not null or (\"store\".\"legal_name\" is null and \"store\".\"fiscal_address\" is null)) and (\"store\".\"legal_name\" is null or char_length(btrim(\"store\".\"legal_name\")) between 1 and 160) and (\"store\".\"fiscal_address\" is null or char_length(btrim(\"store\".\"fiscal_address\")) between 1 and 250)"
+        },
+        "store_contact_whatsapp_check": {
+          "name": "store_contact_whatsapp_check",
+          "value": "\"store\".\"contact_whatsapp\" is null or \"store\".\"contact_whatsapp\" ~ '^[+][1-9][0-9]{6,14}$'"
+        },
+        "store_contact_email_check": {
+          "name": "store_contact_email_check",
+          "value": "\"store\".\"contact_email\" is null or (char_length(\"store\".\"contact_email\") <= 254 and \"store\".\"contact_email\" ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$')"
+        },
+        "store_social_check": {
+          "name": "store_social_check",
+          "value": "coalesce(\"store\".\"social_instagram\", 'a') ~ '^[A-Za-z0-9._-]{1,60}$' and coalesce(\"store\".\"social_tiktok\", 'a') ~ '^[A-Za-z0-9._-]{1,60}$' and coalesce(\"store\".\"social_facebook\", 'a') ~ '^[A-Za-z0-9._-]{1,60}$'"
+        },
+        "store_order_prefix_check": {
+          "name": "store_order_prefix_check",
+          "value": "\"store\".\"order_prefix\" is null or \"store\".\"order_prefix\" ~ '^[A-Z]{2,4}$'"
         },
         "store_time_zone_check": {
           "name": "store_time_zone_check",
@@ -9123,69 +9243,6 @@
           "value": "role IN ('owner','admin','sales')"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.store_meta_app": {
-      "name": "store_meta_app",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "app_id": {
-          "name": "app_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "app_secret_enc": {
-          "name": "app_secret_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "verify_token_enc": {
-          "name": "verify_token_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "verified_at": {
-          "name": "verified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "store_meta_app_store_id_store_id_fk": {
-          "name": "store_meta_app_store_id_store_id_fk",
-          "tableFrom": "store_meta_app",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.store_payment_link": {
@@ -10470,7 +10527,7 @@
       "checkConstraints": {
         "whatsapp_send_state_check": {
           "name": "whatsapp_send_state_check",
-          "value": "state IN ('sending','sent','rejected','in_doubt','out_of_window','delivered','read')"
+          "value": "state IN ('sending','sent','rejected','in_doubt','out_of_window')"
         },
         "whatsapp_send_texts_check": {
           "name": "whatsapp_send_texts_check",

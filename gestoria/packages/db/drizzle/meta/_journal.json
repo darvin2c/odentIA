@@ -523,57 +523,22 @@
     {
       "idx": 90,
       "version": "7",
-      "when": 1795920043829,
-      "tag": "0090_store_inbox",
+      "when": 1795920395129,
+      "tag": "0090_store_details",
       "breakpoints": true
     },
     {
       "idx": 91,
       "version": "7",
-      "when": 1795920464404,
-      "tag": "0091_inbox_channel_account",
+      "when": 1795920399726,
+      "tag": "0091_store_details_rules",
       "breakpoints": true
     },
     {
       "idx": 92,
       "version": "7",
-      "when": 1795921261867,
-      "tag": "0092_inbox_human_handoff",
-      "breakpoints": true
-    },
-    {
-      "idx": 93,
-      "version": "7",
-      "when": 1795921415963,
-      "tag": "0093_private_message_attachments",
-      "breakpoints": true
-    },
-    {
-      "idx": 94,
-      "version": "7",
-      "when": 1795921731647,
-      "tag": "0094_waiting_template",
-      "breakpoints": true
-    },
-    {
-      "idx": 95,
-      "version": "7",
-      "when": 1795922169205,
-      "tag": "0095_verified_customer_links",
-      "breakpoints": true
-    },
-    {
-      "idx": 96,
-      "version": "7",
-      "when": 1795922410073,
-      "tag": "0096_inbox_connection_status",
-      "breakpoints": true
-    },
-    {
-      "idx": 97,
-      "version": "7",
-      "when": 1795922549687,
-      "tag": "0097_customer_link_events",
+      "when": 1795923087951,
+      "tag": "0092_store_inbox",
       "breakpoints": true
     }
   ]

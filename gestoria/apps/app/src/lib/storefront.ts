@@ -59,6 +59,8 @@ export interface Showcase {
     color: string | null
     currency: string
     link: string | null
+    /** Cómo escribirle o encontrarla; vacío si la tienda no puso nada. */
+    contact: { id: string; label: string; href: string }[]
     deliveries: ShowcaseDelivery[]
     payments: string[]
     /** Con qué se paga ya al tocar «Pagar ahora», en el orden de la tienda. */

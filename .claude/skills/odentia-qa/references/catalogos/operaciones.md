@@ -14,7 +14,7 @@ Rutas: `S` = `packages/services/src/`, `API` = `apps/api/src/routes/`, `P` = `pa
 - [ ] Un efecto externo (mensaje, PDF, correo) sale una vez. Si no se sabe si salió, no se reintenta solo.
 - [ ] La regla vive en el servicio. La ruta, la pantalla y la herramienta del agente no la repiten ni la calculan a su modo.
 - [ ] Un id mal escrito o que no existe responde «no existe», nunca un error del servidor. El error de un dato dice su campo, sin palabras internas.
-- [ ] Guardar con datos viejos (otra pestaña, otra persona) no pisa en silencio lo que cambió después.
+- [ ] Guardar con datos viejos (otra pestaña, otra persona) no pisa en silencio lo que cambió después, tampoco un dato que viaja junto con el que sí se tocó.
 - [ ] El día y la hora son los de la sede: de noche, en el cambio de día y en el cambio de mes.
 - [ ] La sede de lo que se crea es la que la persona eligió o ve, no la que quedó guardada en el navegador.
 - [ ] Lo común hace lo mismo en los tres productos. La semilla de cada producto corre completa.
