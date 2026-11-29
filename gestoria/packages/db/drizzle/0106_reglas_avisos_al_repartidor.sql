@@ -8,4 +8,9 @@ ALTER TABLE push_notice ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 REVOKE ALL ON TABLE push_notice FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON TABLE push_notice FROM gestoria_app;--> statement-breakpoint
 REVOKE ALL ON FUNCTION push_notice_order() FROM PUBLIC;--> statement-breakpoint
-REVOKE ALL ON FUNCTION push_notice_joined() FROM PUBLIC;
+REVOKE ALL ON FUNCTION push_notice_joined() FROM PUBLIC;--> statement-breakpoint
+
+-- Y cerrada también en el modo repartidor, como lo pide el recorrido de las tablas con reglas: sin
+-- permiso de nada y con una regla que nunca deja pasar, un repartidor no lee avisos de nadie.
+CREATE POLICY push_notice_courier ON push_notice AS RESTRICTIVE FOR ALL TO gestoria_app
+  USING (false) WITH CHECK (false);
