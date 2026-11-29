@@ -34,7 +34,7 @@ def screen():
     return list(root.iter("node"))
 
 
-def wait(pattern, *, scroll=False, timeout=45):
+def wait(pattern, *, scroll=False, timeout=45, widget=None):
     until = time.monotonic() + timeout
     nodes = []
     while time.monotonic() < until:
@@ -55,6 +55,8 @@ def wait(pattern, *, scroll=False, timeout=45):
                 press(later)
                 continue
         for node in sorted(nodes, key=lambda n: n.get("class") != "android.widget.EditText"):
+            if widget and node.get("class") != widget:
+                continue
             for key in ("text", "content-desc"):
                 if re.fullmatch(pattern, node.get(key, ""), re.IGNORECASE):
                     return node
@@ -76,9 +78,11 @@ def press(node):
 
 
 def type_into(label, value):
-    tap(label)
+    press(wait(label, widget="android.widget.EditText", scroll=True))
     adb("shell", "input", "text", value)
-    adb("shell", "input", "keyevent", "4")
+    # Con teclado físico Android no abre el teclado de pantalla. Atrás cerraría el cobro.
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 
 def seed_order(token, courier):
