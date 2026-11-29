@@ -289,6 +289,9 @@ export async function remindProofsIn(ownerDb: Db, storeId: string, now: Date): P
     select p.order_id, p.id from order_payment p join sale_order o on o.id = p.order_id
     where p.store_id = ${storeId} and o.test = false and p.status = 'to_confirm'
       and p.created_at <= ${since.toISOString()}::timestamptz
+      -- Solo lo de hoy y de un pedido que sigue abierto: lo viejo no se recuerda de golpe.
+      and p.created_at > ${new Date(now.getTime() - 86_400_000).toISOString()}::timestamptz
+      and o.state not in ('cancelled', 'delivered')
       and not exists (select 1 from order_event e where e.order_id = p.order_id
         and e.auto_key = 'proof_waiting:' || p.id::text)
     order by p.created_at`)) as { order_id: string; id: string }[]

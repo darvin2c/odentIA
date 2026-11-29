@@ -1150,7 +1150,7 @@ export function noticeText(
       ? `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: lo pagas aquí: ${extra.url}`
       : `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: puedes pagarlo por ${extra.method ?? "el mismo medio"} y enviarnos la captura.`,
     refunded: extra.text ?? "",
-    invoice: extra.text ?? `Te enviamos la factura de tu pedido ${n}.`,
+    invoice: extra.text ?? `Ya emitimos la factura de tu pedido ${n}.`,
     rescheduled: `Tu pedido ${n} ahora sale el ${(extra.day ?? "día que acordamos").replace(/\.$/, "")}${extra.slot ? `, ${extra.slot}` : ""}. Si no te queda bien, escríbenos.`,
   }
   return text[kind]
@@ -2135,7 +2135,11 @@ export async function orderDetailIn(
     /** Lo que la tienda devolvió de lo que sobra («Devuelto · Plin − S/ 129»). */
     refunds,
     /** Lo que la tienda se queda de lo pagado al anular (su regla del adelanto). */
-    keptCents: order.keptCents,
+    keptCents: events.some(
+      (e) => e.action === "cancelled" && typeof e.detail.keptCents === "number",
+    )
+      ? order.keptCents
+      : 0,
     /** La factura que pidió (entera, para copiarla) y si la tienda da factura; null: boleta. */
     invoice: await invoiceViewIn(tx, order.id),
     issuesInvoices: await issuesInvoicesIn(tx, storeId),

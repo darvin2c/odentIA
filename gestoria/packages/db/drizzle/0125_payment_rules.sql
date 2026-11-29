@@ -78,3 +78,16 @@ FROM (
         AND NOT EXISTS (SELECT 1 FROM "order_charge_waiver" w WHERE w.charge_id = c.id)), 0)::integer AS charges_cents
   FROM "sale_order" o
 ) s;
+--> statement-breakpoint
+-- Los anulados de antes: lo pagado se resolvía fuera de gestorIA (la pantalla lo decía así). Para que
+-- no salgan de golpe como «Falta devolver», lo que antes no sobraba queda como resuelto (el mismo
+-- saldo que tenían). La pantalla solo dice «te quedaste» si el anulado lo anotó con su regla.
+UPDATE "sale_order" o SET kept_cents = greatest(0, least(b.confirmed_cents - b.refunded_cents - b.refunding_cents, o.total_cents))
+FROM (
+  SELECT o2.id,
+    coalesce((SELECT sum(p.amount_cents) FROM "order_payment" p WHERE p.order_id = o2.id AND p.status = 'confirmed'), 0) AS confirmed_cents,
+    coalesce((SELECT sum(r.amount_cents) FROM "order_refund" r WHERE r.order_id = o2.id AND r.status = 'done'), 0) AS refunded_cents,
+    coalesce((SELECT sum(r.amount_cents) FROM "order_refund" r WHERE r.order_id = o2.id AND r.status = 'in_progress'), 0) AS refunding_cents
+  FROM "sale_order" o2 WHERE o2.state = 'cancelled'
+) b
+WHERE o.id = b.id AND o.state = 'cancelled';

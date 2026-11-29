@@ -271,7 +271,7 @@ export async function issueInvoice(
     if (key && (options.notify ?? true)) {
       const { currency } = await storeRow(tx, storeId)
       await notifyCustomer(tx, order, person.userId, currency, "invoice", {
-        text: `Te enviamos la factura de tu pedido ${order.code}. ¡Gracias por tu compra!`,
+        text: `Ya emitimos la factura de tu pedido ${order.code}. ¡Gracias por tu compra!`,
       })
     }
     return orderDetailIn(tx, storeId, orderId)

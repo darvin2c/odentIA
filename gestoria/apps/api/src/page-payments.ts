@@ -85,6 +85,12 @@ export async function addPageProofIn(
   if (order.state === "cancelled" || order.state === "delivered")
     throw new StoreError(409, "ORDER_CLOSED", "Este pedido ya no recibe pagos.")
   const due = await pageDueIn(tx, order)
+  if (due === 0 && order.paymentCollection === "on_delivery" && order.state !== "to_confirm")
+    throw new StoreError(
+      409,
+      "NOTHING_DUE",
+      "Este pedido se paga al recibir: no hay nada que pagar ahora.",
+    )
   if (due === 0)
     throw new StoreError(
       409,

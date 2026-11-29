@@ -40,8 +40,8 @@ export function holdsSql(o: string, now: Date): SQL {
     or (${a}.state = 'to_ship' and ${a}.payment_collection = 'on_delivery'
       and ${a}.exchange_of_id is null and not exists (
         select 1 from stock_movement m where m.store_id = ${a}.store_id and m.kind = 'sale'
-          and (m.reference = 'Pedido ' || lpad(${a}.number::text, 4, '0')
-            or m.reference like 'Pedido ' || lpad(${a}.number::text, 4, '0') || ' · %')))))`
+          and (m.reference = 'Pedido ' || (case when ${a}.number < 10000 then lpad(${a}.number::text, 4, '0') else ${a}.number::text end)
+            or m.reference like 'Pedido ' || (case when ${a}.number < 10000 then lpad(${a}.number::text, 4, '0') else ${a}.number::text end) || ' · %')))))`
 }
 
 /** Lo separado ahora de cada variante de la tienda, por los pedidos que separan (o solo esas). */
