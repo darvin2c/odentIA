@@ -94,12 +94,12 @@ const chainSql = (storeId: string, only: ReturnType<typeof sql>) => sql`
     join customer c on c.id = o.customer_id
     left join order_balance b on b.order_id = o.id
     where o.store_id = ${storeId} and o.test = false and o.exchange_of_id is null
-      and o.state in (${boughtSql()}) and (o.state = 'entregado' or coalesce(b.paid, false)) ${only}
+      and o.state in (${boughtSql()}) and (o.state = 'delivered' or coalesce(b.paid, false)) ${only}
     union all
     select ch.root, x.id, ch.head, x.created_at, x.total_cents, x.margin_used_cents, x.delivery_zone
     from sale_order x
     join chain ch on x.exchange_of_id = ch.id
-    where x.store_id = ${storeId} and x.test = false and x.state <> 'anulado'
+    where x.store_id = ${storeId} and x.test = false and x.state <> 'cancelled'
       and (x.state in (${boughtSql()}) or x.total_cents < 0)
   )`
 
@@ -216,14 +216,14 @@ async function profileFactsIn(tx: Db, storeId: string, roots?: string[]) {
   const rows = await tx.execute<{
     root: string
     id: string
-    key: "medida" | "distrito"
+    key: "measure" | "district"
     value: string
     source: FactRow["source"]
     created_at: Date | string
   }>(sql`
     select coalesce(c.merged_into, c.id) as root, f.id, f.key, f.value, f.source, f.created_at
     from customer_fact f join customer c on c.id = f.customer_id
-    where f.store_id = ${storeId} and f.key in ('medida', 'distrito') ${only}
+    where f.store_id = ${storeId} and f.key in ('measure', 'district') ${only}
     order by f.created_at desc, f.id desc`)
   const byRoot = Map.groupBy([...rows], (row) => row.root)
   for (const [root, list] of byRoot) {
@@ -244,8 +244,8 @@ async function profileFactsIn(tx: Db, storeId: string, roots?: string[]) {
         }) satisfies FactRow,
     )
     out.set(root, {
-      measure: currentOf(facts, "medida")?.value ?? null,
-      district: currentOf(facts, "distrito")?.value.split(",")[0]?.trim() || null,
+      measure: currentOf(facts, "measure")?.value ?? null,
+      district: currentOf(facts, "district")?.value.split(",")[0]?.trim() || null,
     })
   }
   return out
@@ -505,13 +505,13 @@ export async function consentsIn(tx: Db, storeId: string): Promise<Map<string, C
     select distinct on (t.root) t.root, t.state from (
       select coalesce(c.merged_into, c.id) as root, k.state, k.created_at
       from customer_consent k join customer c on c.id = k.customer_id
-      where k.store_id = ${storeId} and k.channel <> 'prueba'
+      where k.store_id = ${storeId} and k.channel <> 'test'
       union all
       select coalesce(c.merged_into, c.id) as root, k.state, k.created_at
       from customer_consent k
       join sale_order o on o.store_id = k.store_id and o.conversation_id = k.conversation_id
       join customer c on c.id = o.customer_id
-      where k.store_id = ${storeId} and k.channel <> 'prueba'
+      where k.store_id = ${storeId} and k.channel <> 'test'
     ) t
     order by t.root, t.created_at desc`)
   return new Map([...rows].map((row) => [row.root, row.state]))
@@ -526,12 +526,12 @@ const optionalText = (max: number) =>
   )
 
 /** Los órdenes de la lista: lo que gastó o cuándo compró, cada uno en las dos direcciones. */
-export const LIST_ORDERS = ["reciente", "-reciente", "gasto", "-gasto"] as const
+export const LIST_ORDERS = ["recent", "-recent", "spent", "-spent"] as const
 export type ListOrder = (typeof LIST_ORDERS)[number]
 
 /**
- * Cómo se ordenan dos fichas: `gasto` de lo que menos gastó a lo que más (`-gasto`, al revés);
- * `reciente` de la que compró hace menos a la que compró hace más (`-reciente`, al revés). Las que
+ * Cómo se ordenan dos fichas: `spent` de lo que menos gastó a lo que más (`-spent`, al revés);
+ * `recent` de la que compró hace menos a la que compró hace más (`-recent`, al revés). Las que
  * no compran van al final en los dos sentidos.
  */
 export function compareBy(order: ListOrder, profiles: Map<string, ListProfile>) {
@@ -540,7 +540,7 @@ export function compareBy(order: ListOrder, profiles: Map<string, ListProfile>) 
   return (a: string, b: string) => {
     const pa = profiles.get(a)
     const pb = profiles.get(b)
-    if (order.endsWith("gasto")) return sign * ((pa?.totalCents ?? 0) - (pb?.totalCents ?? 0))
+    if (order.endsWith("spent")) return sign * ((pa?.totalCents ?? 0) - (pb?.totalCents ?? 0))
     const da = pa?.lastBoughtOn ?? null
     const db = pb?.lastBoughtOn ?? null
     if (!da || !db) return da ? -1 : db ? 1 : 0
@@ -551,19 +551,19 @@ export function compareBy(order: ListOrder, profiles: Map<string, ListProfile>) 
 
 /** Los filtros de Clientes, los mismos que guarda un grupo. */
 export const listFilters = z.object({
-  grupo: z.preprocess(
+  segment: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.enum(SEGMENTS as [Segment, ...Segment[]], "Ese grupo no existe").optional(),
   ),
-  medida: optionalText(120),
-  categoria: optionalText(60),
-  distrito: optionalText(120),
-  promociones: z.preprocess(
+  measure: optionalText(120),
+  category: optionalText(60),
+  district: optionalText(120),
+  promotions: z.preprocess(
     (value) => (value === "" ? undefined : value),
-    z.enum(["si", "no"], "Elige sí o no").optional(),
+    z.enum(["yes", "no"], "Elige sí o no").optional(),
   ),
-  /** Con «-», al revés (la flecha del menú): `gasto` de menos a más, `reciente` lo último primero. */
-  orden: z.preprocess(
+  /** Con «-», al revés (la flecha del menú): `spent` de menos a más, `recent` lo último primero. */
+  sort: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.enum(LIST_ORDERS, "Ordena por lo reciente o por lo que gastó").optional(),
   ),
@@ -575,19 +575,23 @@ export type ListFilters = z.infer<typeof listFilters>
 export function matches(profile: ListProfile, consent: ConsentView, filters: ListFilters): boolean {
   const has = (list: string[], wanted?: string) =>
     !wanted || list.some((value) => fold(value) === fold(wanted))
-  if (filters.grupo && profile.segment !== filters.grupo) return false
+  if (filters.segment && profile.segment !== filters.segment) return false
   // Su talla y su distrito de hoy (los que muestra la lista), no todo lo que alguna vez compró.
-  if (!has(profile.measures.slice(0, 1), filters.medida)) return false
-  if (!has(profile.categories, filters.categoria)) return false
-  if (!has(profile.districts.slice(0, 1), filters.distrito)) return false
-  if (filters.promociones === "si" && consent !== "si") return false
-  if (filters.promociones === "no" && consent === "si") return false
+  if (!has(profile.measures.slice(0, 1), filters.measure)) return false
+  if (!has(profile.categories, filters.category)) return false
+  if (!has(profile.districts.slice(0, 1), filters.district)) return false
+  if (filters.promotions === "yes" && consent !== "yes") return false
+  if (filters.promotions === "no" && consent === "yes") return false
   return true
 }
 
 export const hasFilters = (filters: ListFilters) =>
   Boolean(
-    filters.grupo || filters.medida || filters.categoria || filters.distrito || filters.promociones,
+    filters.segment ||
+      filters.measure ||
+      filters.category ||
+      filters.district ||
+      filters.promotions,
   )
 
 /** Lo que se puede filtrar en toda la tienda (sin los filtros): de lo más a lo menos usado. */
@@ -656,7 +660,7 @@ export async function priceNotesIn(
   return new Map(
     [...rows].map((row) => [
       row.id,
-      row.ceded ? ("rebaja" as const) : row.promo ? ("liquidacion" as const) : null,
+      row.ceded ? ("discount" as const) : row.promo ? ("clearance" as const) : null,
     ]),
   )
 }
@@ -794,7 +798,7 @@ export async function wantedIn(
       and(
         eq(saleOrder.storeId, storeId),
         inArray(saleOrder.customerId, family),
-        eq(saleOrder.state, "por_pagar"),
+        eq(saleOrder.state, "to_pay"),
         eq(saleOrder.test, false),
         isNull(saleOrder.exchangeOfId),
         sql`${saleOrder.createdAt} > ${new Date(now.getTime() - CART_MS).toISOString()}`,
@@ -867,7 +871,7 @@ const groupFields = {
 
 /** «Tus grupos»: los que guardó la tienda, del más viejo al más nuevo. */
 export async function listGroups(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => ({
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => ({
     groups: await tx
       .select(groupFields)
       .from(customerGroup)
@@ -883,7 +887,7 @@ export async function createGroup(
   storeId: string,
   input: z.infer<typeof groupInput>,
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const filters = savedFilters(input.filters)
     if (!hasFilters(input.filters) && !filters.q)
       throw new StoreError(400, "VALIDATION_ERROR", "Elige al menos un filtro para guardarlo", {
@@ -911,7 +915,7 @@ export async function createGroup(
 export async function removeGroup(appDb: Db, person: Person, storeId: string, groupId: string) {
   if (!z.uuid().safeParse(groupId).success)
     throw new StoreError(404, "NOT_FOUND", "Ese grupo ya no está")
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const [removed] = await tx
       .update(customerGroup)
       .set({ removedAt: new Date() })

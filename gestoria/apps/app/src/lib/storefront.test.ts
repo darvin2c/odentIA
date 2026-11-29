@@ -38,7 +38,7 @@ function page(over: Partial<Showcase["product"]> = {}): Showcase {
           id: "d1",
           name: "Reparto en Lima",
           eta: "Mañana",
-          cost: "fijo",
+          cost: "fixed",
           priceCents: 1000,
           zones: [],
           freeFromCents: 25000,

@@ -51,7 +51,7 @@ import { isTimeZone } from "./time.js"
  * - Lo que cambia no reescribe los pedidos hechos: cada uno guarda su moneda, su régimen y sus
  *   letras desde que nace (`sale_order_stamp`, en la base).
  *
- * La ve y la cambia quien tiene `configuracion`; soporte de gestorIA solo la mira. Sofi y Argos no
+ * La ve y la cambia quien tiene `settings`; soporte de gestorIA solo la mira. Sofi y Argos no
  * la cambian (la base se lo niega).
  */
 
@@ -211,9 +211,9 @@ async function salesIn(tx: Db, storeId: string): Promise<number> {
       and(
         eq(saleOrder.storeId, storeId),
         eq(saleOrder.test, false),
-        sql`(${saleOrder.state} <> 'anulado' or ${saleOrder.linkExpiresAt} > now()
+        sql`(${saleOrder.state} <> 'cancelled' or ${saleOrder.linkExpiresAt} > now()
           or exists (select 1 from order_payment p
-            where p.order_id = ${saleOrder.id} and p.status <> 'no_coincide'))`,
+            where p.order_id = ${saleOrder.id} and p.status <> 'mismatch'))`,
       ),
     )
   return row?.n ?? 0
@@ -230,7 +230,7 @@ async function hasAmountsIn(tx: Db, storeId: string): Promise<boolean> {
     -- Una carga descartada o ya creada no pasa más cifras al catálogo.
     or exists (select 1 from ${bulkLoadItem}
       join ${bulkLoad} on ${bulkLoad.id} = ${bulkLoadItem.loadId}
-      where ${bulkLoadItem.storeId} = ${storeId} and ${bulkLoad.state} = 'abierta')
+      where ${bulkLoadItem.storeId} = ${storeId} and ${bulkLoad.state} = 'open')
     or exists (select 1 from ${argosSettings} where ${argosSettings.storeId} = ${storeId})
     or exists (select 1 from ${storeDeliveryMethod} where ${storeDeliveryMethod.storeId} = ${storeId}
       and (${storeDeliveryMethod.priceCents} is not null
@@ -257,7 +257,7 @@ export async function setStoreData(
   storeId: string,
   input: StoreDataInput,
 ) {
-  await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  await inStore(appDb, person, storeId, "settings", async (tx) => {
     const [seen] = await tx
       .select({ currency: store.currency })
       .from(store)
@@ -301,7 +301,7 @@ export async function setStoreData(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.tienda",
+      action: "settings.store",
       subject: "Datos de la tienda",
       detail: Object.fromEntries(
         changed.map((key) => [key, { antes: before[key], ahora: next[key] }]),
@@ -317,7 +317,7 @@ export async function setStoreData(
 /**
  * Lo que muestra Datos de la tienda: lo guardado, lo que hace falta saber para cambiarlo (las
  * ventas, los precios) y lo que vive en otras partes y aquí solo se ve (el recojo en tienda, en
- * Entregas; el horario del equipo, en Sofi). Quien tiene `configuracion`, y soporte, que solo
+ * Entregas; el horario del equipo, en Sofi). Quien tiene `settings`, y soporte, que solo
  * mira y no ve lo de Sofi.
  */
 export async function storeProfile(
@@ -326,8 +326,8 @@ export async function storeProfile(
   storeId: string,
   options: { taxRegistry: boolean },
 ) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx, seat) => {
-    const edits = can(seat, "configuracion")
+  return inStore(appDb, person, storeId, "store.view", async (tx, seat) => {
+    const edits = can(seat, "settings")
     if (!edits && seat !== "support")
       throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
     const [data] = await tx.select(DATA_COLUMNS).from(store).where(eq(store.id, storeId))
@@ -344,7 +344,7 @@ export async function storeProfile(
       .select({ name: product.name, priceCents: product.listPriceCents })
       .from(product)
       .where(
-        and(eq(product.storeId, storeId), sql`${product.status} is distinct from 'no_se_vende'`),
+        and(eq(product.storeId, storeId), sql`${product.status} is distinct from 'discontinued'`),
       )
       .orderBy(asc(product.createdAt), asc(product.id))
       .limit(1)
@@ -429,7 +429,7 @@ export function taxLookupLimit() {
   const mine = createRateLimit({ max: TAX_LOOKUPS_PER_HOUR, windowMs: 3_600_000 })
   const all = createRateLimit({ max: TAX_LOOKUPS_PER_HOUR_ALL, windowMs: 3_600_000 })
   return (storeId: string, userId: string) =>
-    mine.hit(`tienda:${storeId}`) && mine.hit(`persona:${userId}`) && all.hit("todas")
+    mine.hit(`store:${storeId}`) && mine.hit(`user:${userId}`) && all.hit("all")
 }
 
 /**
@@ -446,7 +446,7 @@ export async function lookupTaxId(
 ) {
   const taxId = cleanRuc(raw)
   // El permiso se comprueba antes de gastar una consulta; la llamada va fuera de la transacción.
-  await inStore(appDb, person, storeId, "configuracion", async () => {})
+  await inStore(appDb, person, storeId, "settings", async () => {})
   if (!registry)
     throw new StoreError(404, "NOT_AVAILABLE", "La consulta a SUNAT no está disponible")
   const problem = rucProblem(taxId)

@@ -59,8 +59,8 @@ describe("el RUC", () => {
   })
 
   it("10 es persona natural y 20, empresa", () => {
-    expect(rucKind("10456789124")).toBe("persona")
-    expect(rucKind("20100047218")).toBe("empresa")
+    expect(rucKind("10456789124")).toBe("person")
+    expect(rucKind("20100047218")).toBe("business")
     expect(rucKind("20100047219")).toBeNull()
   })
 })
@@ -68,7 +68,7 @@ describe("el RUC", () => {
 describe("el IGV", () => {
   it("solo RER, MYPE Tributario y General lo separan", () => {
     for (const regime of ["rer", "rmt", "general"]) expect(separatesTax(regime)).toBe(true)
-    for (const regime of ["rus", "sin_ruc", null, "otro"])
+    for (const regime of ["rus", "no_ruc", null, "other"])
       expect(separatesTax(regime), String(regime)).toBe(false)
   })
 

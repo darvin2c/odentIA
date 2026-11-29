@@ -160,8 +160,8 @@ export function useDeliveryAction(orderId: string, onDone?: () => void) {
 }
 
 export type DeliveryStep =
-  | "salio"
-  | "entregado"
+  | "shipped"
+  | "delivered"
   | "no_entregado"
   | "pasar"
   | "repartidor"
@@ -179,11 +179,11 @@ export function DeliveryStepDialog({
   onClose: () => void
 }) {
   switch (step) {
-    case "salio":
+    case "shipped":
       return <ShipDialog target={target} onClose={onClose} />
     case "envio":
       return <ShipDialog target={target} onClose={onClose} later />
-    case "entregado":
+    case "delivered":
       return <DeliverDialog target={target} onClose={onClose} />
     case "no_entregado":
       return <MissedDialog target={target} onClose={onClose} />
@@ -603,7 +603,7 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
   const pending = target.balance.pendingCents
   const options = useDeliveryOptions()
   const methods = options.payments.filter(
-    (m) => m.collection === "al_recibir" && (m.isActive || m.name === target.paymentName),
+    (m) => m.collection === "on_delivery" && (m.isActive || m.name === target.paymentName),
   )
   const first = (methods.find((m) => m.name === target.paymentName) ?? methods[0])?.id ?? ""
   const action = useDeliveryAction(target.id, onClose)
@@ -809,7 +809,7 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
   const { store } = useStoreContext()
   const cur = store.currency
   const queryClient = useQueryClient()
-  const canConfirm = store.permissions.includes("pagos.confirmar")
+  const canConfirm = store.permissions.includes("payments.confirm")
   const checkId = useId()
   const detail = useQuery({
     queryKey: ["pedido", store.id, target.id],
@@ -833,7 +833,7 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
       toast.success("Pago confirmado: ya puedes entregar")
     },
   })
-  const waiting = (detail.data?.payments ?? []).filter((p) => p.status === "por_confirmar")
+  const waiting = (detail.data?.payments ?? []).filter((p) => p.status === "to_confirm")
   return (
     <div className="flex flex-col gap-3">
       {detail.isPending ? <p className="text-sm text-muted-foreground">Cargando el pago…</p> : null}

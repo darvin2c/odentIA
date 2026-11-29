@@ -48,17 +48,17 @@ const lucia: Person = {
 
 /** Lo que el modelo de demostración «lee» cuando la cita está en lo que recibe. */
 const DEMO_READS: { clave: string; valor: string; cita: string }[] = [
-  { clave: "medida", valor: "37", cita: "beige en 37" },
+  { clave: "measure", valor: "37", cita: "beige en 37" },
   { clave: "instagram", valor: "@andre.castillo", cita: "en insta soy @andre.castillo" },
   {
-    clave: "gustos",
+    clave: "tastes",
     valor: "Sandalias de colores claros",
     cita: "Me encantan las de colores claros",
   },
-  { clave: "distrito", valor: "Lince", cita: "Lince" },
-  { clave: "cumpleanos", valor: "--12-15", cita: "es para mi cumple, el 15 de dic" },
-  { clave: "distrito", valor: "Surco", cita: "Es para Surco" },
-  { clave: "distrito", valor: "Miraflores", cita: "a Miraflores" },
+  { clave: "district", valor: "Lince", cita: "Lince" },
+  { clave: "birthday", valor: "--12-15", cita: "es para mi cumple, el 15 de dic" },
+  { clave: "district", valor: "Surco", cita: "Es para Surco" },
+  { clave: "district", valor: "Miraflores", cita: "a Miraflores" },
 ]
 
 function demoReader(): ChatModel {
@@ -149,7 +149,7 @@ export async function seedDemoProfiles(ownerDb: Db, appDb: Db, storeId: string):
         createdAt: new Date(start),
         updatedAt: new Date(start + lines.length * 60_000),
         lastCustomerAt: new Date(
-          start + Math.max(0, lines.map(([a]) => a).lastIndexOf("cliente")) * 60_000,
+          start + Math.max(0, lines.map(([a]) => a).lastIndexOf("customer")) * 60_000,
         ),
       })
       .returning({ id: conversation.id })
@@ -162,7 +162,7 @@ export async function seedDemoProfiles(ownerDb: Db, appDb: Db, storeId: string):
       conversationId,
       author,
       text,
-      delivery: author === "cliente" ? null : "sin_enviar",
+      delivery: author === "customer" ? null : "unsent",
       actorUserId: author === "sofi" ? SOFI_ACTOR : "canal",
       createdAt: new Date(at),
     })
@@ -191,7 +191,7 @@ export async function seedDemoProfiles(ownerDb: Db, appDb: Db, storeId: string):
     })
 
   /** Sofi anota el permiso o la baja con lo que ella escribió, tal cual. */
-  const sofiNotes = (conversationId: string, state: "si" | "baja", quote: string) =>
+  const sofiNotes = (conversationId: string, state: "yes" | "unsubscribed", quote: string) =>
     withAgent(appDb, SOFI_ACTOR, storeId, async (tx) => {
       const [conv] = await tx
         .select({ channel: conversation.channel })
@@ -203,7 +203,7 @@ export async function seedDemoProfiles(ownerDb: Db, appDb: Db, storeId: string):
         .where(
           and(
             eq(conversationMessage.conversationId, conversationId),
-            eq(conversationMessage.author, "cliente"),
+            eq(conversationMessage.author, "customer"),
             sql`position(${quote} in ${conversationMessage.text}) > 0`,
           ),
         )
@@ -230,26 +230,26 @@ export async function seedDemoProfiles(ownerDb: Db, appDb: Db, storeId: string):
   // Andrea Castillo vuelve por WhatsApp: se lleva otra sandalia beige 37, a Lince.
   const andrea = await customerNamed("Andrea Castillo")
   const andreaChat = await talk("whatsapp", "Andrea Castillo", 3, [
-    ["cliente", "Hola, ¿tienen la sandalia beige en 37?"],
+    ["customer", "Hola, ¿tienen la sandalia beige en 37?"],
     ["sofi", "¡Hola! Soy Sofi, de Calzados Rosa. Sí, la Sandalia beige en 37 está disponible."],
-    ["cliente", "Ya, anótamela. Te vi en insta, en insta soy @andre.castillo"],
+    ["customer", "Ya, anótamela. Te vi en insta, en insta soy @andre.castillo"],
     ["sofi", "¡Gracias! ¿A qué dirección te la envío?"],
-    ["cliente", "Jr. Pumacahua 1450, Lince. Me encantan las de colores claros"],
+    ["customer", "Jr. Pumacahua 1450, Lince. Me encantan las de colores claros"],
     ["sofi", "Listo. ¿Quieres que te avise por aquí cuando lleguen novedades?"],
-    ["cliente", "Sí, mándame las novedades por aquí"],
+    ["customer", "Sí, mándame las novedades por aquí"],
   ])
   await sofiSells(andreaChat, {
     customerId: andrea,
     address: "Jr. Pumacahua 1450, Lince",
     lines: [{ variantId: await variant("Sandalia", ["beige", "37"]), quantity: 1 }],
   })
-  await sofiNotes(andreaChat, "si", "Sí, mándame las novedades por aquí")
+  await sofiNotes(andreaChat, "yes", "Sí, mándame las novedades por aquí")
 
   // Camila Vargas compró la blanca 38 y después la negra 39: Argos no sabe cuál es.
   const camilaChat = await talk("whatsapp", "Camila Vargas", 6, [
-    ["cliente", "Hola, quiero la zapatilla blanca en 38 y la negra en 39"],
+    ["customer", "Hola, quiero la zapatilla blanca en 38 y la negra en 39"],
     ["sofi", "¡Hola! Soy Sofi, de Calzados Rosa. Te anoto las dos."],
-    ["cliente", "Sí, acepto que me escriban con ofertas"],
+    ["customer", "Sí, acepto que me escriban con ofertas"],
   ])
   for (const values of [
     ["blanca", "38"],
@@ -260,27 +260,27 @@ export async function seedDemoProfiles(ownerDb: Db, appDb: Db, storeId: string):
       address: "Av. Benavides 1520, Miraflores",
       lines: [{ variantId: await variant("Zapatilla urbana", values), quantity: 1 }],
     })
-  await sofiNotes(camilaChat, "si", "acepto que me escriban con ofertas")
+  await sofiNotes(camilaChat, "yes", "acepto que me escriban con ofertas")
 
   // Valeria Soto (de `seed-sofi.ts`) cuenta que es para su cumpleaños y acepta las ofertas.
   const valeria = await conversationOf("Valeria Soto")
   await add(
     valeria,
-    ["cliente", "Ah, y es para mi cumple, el 15 de dic 🎂"],
+    ["customer", "Ah, y es para mi cumple, el 15 de dic 🎂"],
     Date.now() - 1.5 * HOUR,
   )
-  await add(valeria, ["cliente", "Sí, avísame de las ofertas"], Date.now() - 1.4 * HOUR)
-  await sofiNotes(valeria, "si", "avísame de las ofertas")
+  await add(valeria, ["customer", "Sí, avísame de las ofertas"], Date.now() - 1.4 * HOUR)
+  await sofiNotes(valeria, "yes", "avísame de las ofertas")
 
   // Jorge Salinas (de `seed-sofi.ts`) pide que no le escriban más.
   const jorge = await conversationOf("Jorge Salinas")
-  await add(jorge, ["cliente", "ya no me mandes estas cosas porfa"], Date.now() - HOUR)
-  await sofiNotes(jorge, "baja", "ya no me mandes estas cosas porfa")
+  await add(jorge, ["customer", "ya no me mandes estas cosas porfa"], Date.now() - HOUR)
+  await sofiNotes(jorge, "unsubscribed", "ya no me mandes estas cosas porfa")
 
   // Argos perfila a todas, y Lucía corrige el distrito de Andrea: recibe en su oficina.
   await profileStore(appDb, storeId, new Date(), demoReader())
   await correctFact(appDb, lucia, storeId, andrea, {
-    key: "distrito",
+    key: "district",
     value: "San Isidro, su oficina",
   })
 }

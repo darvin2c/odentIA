@@ -115,7 +115,7 @@ function revokedError(): StoreError {
   return new StoreError(
     409,
     LINK_REVOKED,
-    "Mercado Pago ya no reconoce la cuenta de la tienda. Vuelve a conectarla en Configuración › Cobros.",
+    "Mercado Pago ya no reconoce la cuenta de la tienda. Vuelve a conectarla en Configuración › Integraciones › Mercado Pago.",
   )
 }
 

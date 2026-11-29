@@ -24,7 +24,7 @@ import { inStore, StoreError } from "./stores.js"
  *   color vale: los tonos legibles se calculan al mostrarlo, ADR 0162), el logo, la foto de
  *   portada y el nombre del link. Lo usa la app del equipo (su color) y, más adelante, el catálogo.
  *
- * Lo ve todo el equipo (`tienda.ver`, el color pinta su app); lo cambia quien tiene
+ * Lo ve todo el equipo (`store.view`, el color pinta su app); lo cambia quien tiene
  * `configuracion`. Cada cambio queda en el registro de la tienda con quién lo hizo.
  */
 
@@ -137,12 +137,12 @@ async function brandIn(tx: Db, storeId: string) {
     brandColor: row.brandColor,
     link: current?.name ?? null,
     logo: imageRef(images.find((image) => image.kind === "logo")),
-    cover: imageRef(images.find((image) => image.kind === "portada")),
+    cover: imageRef(images.find((image) => image.kind === "cover")),
   }
 }
 
 export async function storeBrand(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "tienda.ver", (tx) => brandIn(tx, storeId))
+  return inStore(appDb, person, storeId, "store.view", (tx) => brandIn(tx, storeId))
 }
 
 export function imageKindOf(kind: string): StoreImageKind {
@@ -153,7 +153,7 @@ export function imageKindOf(kind: string): StoreImageKind {
 
 const IMAGE_NAMES: Record<StoreImageKind, string> = {
   logo: "El logo",
-  portada: "La foto de portada",
+  cover: "La foto de portada",
 }
 
 /** Lo que cambia de una imagen al guardar: una nueva (su contenido) o quitarla. */
@@ -214,7 +214,7 @@ async function brandSaveIn(
   storage: Storage | null,
   uploaded: string[],
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const before = await brandIn(tx, storeId)
     const changes: Record<string, unknown> = {}
     if (before.publicName !== input.publicName || before.brandColor !== input.brandColor) {
@@ -245,11 +245,7 @@ async function brandSaveIn(
     for (const [kind, image] of checked) {
       if (image) {
         // Recién aquí, con el permiso mirado: la clave es nueva y la de antes la anota la base.
-        const key = brandImageKey(
-          storeId,
-          kind === "portada" ? "cover" : "logo",
-          crypto.randomUUID(),
-        )
+        const key = brandImageKey(storeId, kind === "cover" ? "cover" : "logo", crypto.randomUUID())
         await storage!.put(key, image.bytes, image.contentType)
         uploaded.push(key)
         const values = {
@@ -276,7 +272,7 @@ async function brandSaveIn(
       await tx.insert(storeEvent).values({
         storeId,
         actorUserId: person.userId,
-        action: "configuracion.marca",
+        action: "settings.brand",
         subject: "Tu marca",
         detail: changes,
       })
@@ -310,7 +306,7 @@ export type LinkCheck =
  */
 export async function checkLinkName(appDb: Db, person: Person, storeId: string, raw: string) {
   const name = raw.trim().toLowerCase()
-  return inStore(appDb, person, storeId, "configuracion", async (tx): Promise<LinkCheck> => {
+  return inStore(appDb, person, storeId, "settings", async (tx): Promise<LinkCheck> => {
     const problem = linkNameProblem(name)
     if (problem) return { name, state: "no-vale", message: problem }
     const [own] = await tx
@@ -348,7 +344,7 @@ export async function storeImageContent(
   storeId: string,
   kind: StoreImageKind,
 ) {
-  const row = await inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
+  const row = await inStore(appDb, person, storeId, "store.view", async (tx) => {
     const [found] = await tx
       .select({
         contentType: storeImage.contentType,

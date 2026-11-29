@@ -56,7 +56,7 @@ import { useZones, zoneLabel } from "./time"
  * Entregas y el horario en Sofi: aquí se ven y se enlazan.
  */
 
-const PROFILE_KEY = (storeId: string) => ["datos-tienda", storeId]
+const PROFILE_KEY = (storeId: string) => ["store-details", storeId]
 
 /** «Soles (S/)»: la moneda y su símbolo. */
 const currencyName = (code: string): string => `${shortCurrency(code)} (${currencySymbol(code)})`
@@ -66,7 +66,7 @@ const countryName = (code: string): string =>
 
 export function StoreDataPage() {
   const { store } = useStoreContext()
-  const canEdit = store.permissions.includes("configuracion")
+  const canEdit = store.permissions.includes("settings")
   /** Lo que se dice después de cambiar la moneda, hasta «Entendido». */
   const [notice, setNotice] = useState<string | null>(null)
   const profile = useQuery({
@@ -251,7 +251,7 @@ function DataForm({
             {(field) => (
               <field.TextField
                 label="Nombre de la tienda"
-                id={`${id}-nombre`}
+                id={`${id}-name`}
                 maxLength={80}
                 description={
                   <>
@@ -269,7 +269,7 @@ function DataForm({
                 // El nombre del país, no el prefijo del teléfono: aquí se elige dónde vende.
                 <field.SelectField
                   label="País de tu tienda"
-                  id={`${id}-pais`}
+                  id={`${id}-country`}
                   options={countryOptions(field.state.value as CountryCode, undefined, "es").map(
                     (c) => ({ value: c.value, label: c.label }),
                   )}
@@ -281,7 +281,7 @@ function DataForm({
               {(field) => (
                 <field.SelectField
                   label="Hora de la tienda"
-                  id={`${id}-zona`}
+                  id={`${id}-time-zone`}
                   options={zones}
                   description="Con ella se cuentan «hoy», «mañana», los reportes y las promociones."
                 />
@@ -311,17 +311,17 @@ function DataForm({
                         <RadioChips
                           id={control.id}
                           aria-label="¿Tienes RUC?"
-                          aria-describedby={`${id}-sin-ruc ${control.describedBy ?? ""}`}
+                          aria-describedby={`${id}-no-ruc ${control.describedBy ?? ""}`}
                           invalid={control.invalid}
                           className="max-sm:[&_label]:min-h-11"
                           value={field.state.value}
                           options={[
                             { value: "no" as const, label: "Todavía no tengo RUC" },
-                            { value: "si" as const, label: "Sí, tengo RUC" },
+                            { value: "yes" as const, label: "Sí, tengo RUC" },
                           ]}
                           onChange={(next) => field.handleChange(next)}
                         />
-                        <p id={`${id}-sin-ruc`} className="text-sm text-muted-foreground">
+                        <p id={`${id}-no-ruc`} className="text-sm text-muted-foreground">
                           Muchas tiendas empiezan sin RUC y venden igual. Cuando lo tengas, vuelve
                           aquí.
                         </p>
@@ -331,7 +331,7 @@ function DataForm({
                 )}
               </form.AppField>
 
-              {values.hasRuc === "si" ? (
+              {values.hasRuc === "yes" ? (
                 <>
                   <form.AppField
                     name="taxId"
@@ -348,7 +348,7 @@ function DataForm({
                           form.setFieldValue("fiscalAddress", mine ? saved.fiscalAddress : "")
                         }
                         lastRuc.current = ruc
-                        if (rucKind(ruc) === "empresa" && form.getFieldValue("regime") === "rus")
+                        if (rucKind(ruc) === "business" && form.getFieldValue("regime") === "rus")
                           form.setFieldValue("regime", null)
                       },
                     }}
@@ -402,7 +402,7 @@ function DataForm({
                               {(field) => (
                                 <field.TextField
                                   label="Razón social (opcional)"
-                                  id={`${id}-razon`}
+                                  id={`${id}-legal-name`}
                                   maxLength={160}
                                 />
                               )}
@@ -411,7 +411,7 @@ function DataForm({
                               {(field) => (
                                 <field.TextField
                                   label="Dirección fiscal (opcional)"
-                                  id={`${id}-direccion`}
+                                  id={`${id}-fiscal-address`}
                                   maxLength={250}
                                   description="No sale en tu tienda ni se la mostramos a tus clientas. La ven quienes configuran la tienda y soporte, si lo dejas entrar."
                                 />
@@ -434,11 +434,11 @@ function DataForm({
                                     className="max-sm:[&_label]:min-h-11"
                                     value={field.state.value}
                                     options={RUC_REGIMES.filter(
-                                      (r) => !(r === "rus" && rucKind(values.taxId) === "empresa"),
+                                      (r) => !(r === "rus" && rucKind(values.taxId) === "business"),
                                     ).map((r) => ({ value: r, label: REGIMES[r].label }))}
                                     onChange={(next) => field.handleChange(next)}
                                   />
-                                  {rucKind(values.taxId) === "empresa" ? (
+                                  {rucKind(values.taxId) === "business" ? (
                                     <p className="text-sm text-muted-foreground">
                                       Las empresas (RUC 20) no pueden estar en Nuevo RUS, por eso no
                                       aparece.
@@ -466,8 +466,8 @@ function DataForm({
               <TaxExample
                 regime={
                   values.hasRuc === "no"
-                    ? "sin_ruc"
-                    : values.hasRuc === "si" && validRuc(values.taxId)
+                    ? "no_ruc"
+                    : values.hasRuc === "yes" && validRuc(values.taxId)
                       ? values.regime
                       : null
                 }
@@ -475,7 +475,7 @@ function DataForm({
                 code={orderCode(values.prefix.trim().toUpperCase() || null, profile.nextNumber)}
                 example={profile.example}
                 missing={
-                  values.hasRuc !== "si"
+                  values.hasRuc !== "yes"
                     ? "Elige una opción"
                     : validRuc(values.taxId)
                       ? "Elige tu régimen"
@@ -525,7 +525,7 @@ function DataForm({
                 {(field) => (
                   <field.SelectField
                     label="Moneda de tu tienda"
-                    id={`${id}-moneda`}
+                    id={`${id}-currency`}
                     options={currencies.map((c) => ({
                       value: c.code,
                       label: currencyName(c.code),
@@ -598,7 +598,7 @@ function DataForm({
             {(field) => (
               <field.TextField
                 label="Correo de la tienda"
-                id={`${id}-correo`}
+                id={`${id}-email`}
                 type="email"
                 inputMode="email"
                 autoComplete="email"
@@ -684,7 +684,7 @@ function DataForm({
               {(field) => (
                 <field.TextField
                   label="Letras del número de pedido (opcional)"
-                  id={`${id}-letras`}
+                  id={`${id}-prefix`}
                   maxLength={4}
                   autoCapitalize="characters"
                   autoCorrect="off"
@@ -779,13 +779,13 @@ function TaxRecordFields({
   useEffect(() => {
     if (!found || proposed.current) return
     proposed.current = true
-    if (!legalName) onFound(found.legalName, kind === "empresa" && !address ? found.address : null)
+    if (!legalName) onFound(found.legalName, kind === "business" && !address ? found.address : null)
   }, [found, kind, legalName, address, onFound])
   return (
     <>
       <div aria-live="polite" className="-mt-2 flex flex-wrap items-center gap-2 text-sm">
         <Badge variant="soft">
-          {kind === "persona" ? "Persona natural (RUC 10)" : "Empresa (RUC 20)"}
+          {kind === "person" ? "Persona natural (RUC 10)" : "Empresa (RUC 20)"}
         </Badge>
         {lookup && record.isFetching ? (
           <span className="flex items-center gap-2 text-muted-foreground">
@@ -814,7 +814,7 @@ function TaxRecordFields({
             <div className="-mt-3 flex flex-col items-start gap-2 rounded-lg bg-muted/60 p-3 text-sm">
               <span>
                 En SUNAT figura: <b>{found.address}</b>.
-                {kind === "persona" ? " Úsala solo si es tu dirección fiscal." : ""}
+                {kind === "person" ? " Úsala solo si es tu dirección fiscal." : ""}
               </span>
               <Button
                 type="button"
@@ -981,7 +981,7 @@ function ReadOnlyData({ profile }: { profile: StoreProfile }) {
   const regime =
     tax.regime === null
       ? "Sin decir"
-      : tax.regime === "sin_ruc"
+      : tax.regime === "no_ruc"
         ? "Todavía no tiene RUC"
         : REGIMES[tax.regime].label
   const socials = [

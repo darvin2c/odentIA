@@ -312,7 +312,7 @@ const ROW_WORDS: Record<ToDoItem["state"], string> = {
 }
 
 function ToDoCard({ store, overview }: { store: MyStore; overview: ConfigOverview }) {
-  const canChange = store.permissions.includes("configuracion")
+  const canChange = store.permissions.includes("settings")
   const { selling, more } = toDoItems(overview, store)
   const progress = setupProgress(overview.steps)
   const title = toDoTitle(overview.steps)

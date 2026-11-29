@@ -110,18 +110,18 @@ test("en el celular: sin RUC no se separa nada y se guarda una sola vez", async 
   await expect(page.getByRole("link", { name: /^Datos de la tienda/ })).toContainText(
     "Brillo Natural · Soles",
   )
-  await shot(page, "390-lo-que-falta")
+  await shot(page, "390-settings-overview")
   await openData(page)
   await expect(page.getByText("Elige una opción y te muestro")).toBeVisible()
   await expect(bar(page)).toHaveCount(0)
   await fits(page, true)
-  await shot(page, "390-datos-nueva")
+  await shot(page, "390-new-store")
   await page.getByRole("radio", { name: "Todavía no tengo RUC" }).click()
   await expect(page.getByText("Tu precio final.")).toBeVisible()
   await expect(page.getByText("Siempre con IGV")).toHaveCount(0)
   await expect(page.getByText("Sin separar impuestos.")).toBeVisible()
   await expect(bar(page)).toBeVisible()
-  await shot(page, "390-sin-ruc")
+  await shot(page, "390-no-ruc")
   await save(page)
   await page.reload()
   await expect(page.getByRole("radio", { name: "Todavía no tengo RUC" })).toBeChecked()
@@ -138,7 +138,7 @@ test("en el celular: el RUC se revisa, la empresa no ve Nuevo RUS y el ejemplo s
   await expect(page.getByText(/Un RUC tiene 11 cifras/)).toHaveCount(0)
   await ruc.fill("20100047219")
   await expect(page.getByText(/Ese RUC no existe/)).toBeVisible()
-  await shot(page, "390-ruc-mal")
+  await shot(page, "390-bad-ruc")
   // Con la última cifra mala no guarda, y lo dice en su campo.
   await bar(page).getByRole("button", { name: "Guardar" }).click()
   await expect(ruc).toBeFocused()
@@ -152,7 +152,7 @@ test("en el celular: el RUC se revisa, la empresa no ve Nuevo RUS y el ejemplo s
   await page.getByRole("button", { name: "¿No sabes cuál es el tuyo?" }).click()
   const help = surface(page, "¿Cuál es mi régimen?")
   await expect(help.getByText("Régimen General")).toBeVisible()
-  await shot(page, "390-regimenes", false)
+  await shot(page, "390-regimes", false)
   await help.getByRole("button", { name: "Cerrar" }).first().click()
   await page.getByRole("radio", { name: "MYPE Tributario" }).click()
   const legal = page.getByRole("textbox", { name: /^Razón social/ })
@@ -164,7 +164,7 @@ test("en el celular: el RUC se revisa, la empresa no ve Nuevo RUS y el ejemplo s
   await expect(page.getByText("Con el IGV incluido.")).toBeVisible()
   await expect(page.getByText("IGV (18 %)").first()).toBeVisible()
   await fits(page, true)
-  await shot(page, "390-con-ruc")
+  await shot(page, "390-with-ruc")
   await save(page)
 })
 
@@ -181,18 +181,18 @@ test("en el celular: letras, contacto y moneda mientras no vende", async ({ page
   await save(page)
   await choose(page.getByRole("combobox", { name: "Moneda de tu tienda" }), /^Dólares/)
   await expect(page.getByText("no se convierten solos")).toBeVisible()
-  await shot(page, "390-moneda-aviso")
+  await shot(page, "390-currency-warning")
   await bar(page).getByRole("button", { name: "Guardar" }).click()
   const confirm = page.getByRole("alertdialog")
   await expect(confirm).toContainText("¿Cambiar la moneda a")
-  await shot(page, "390-moneda-confirma", false)
+  await shot(page, "390-currency-confirm", false)
   await confirm.getByRole("button", { name: "Mejor no" }).click()
   await expect(bar(page)).toBeVisible()
   await bar(page).getByRole("button", { name: "Guardar" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Cambiar moneda" }).click()
   await expect(page.getByText(/La moneda ahora es/)).toBeVisible()
   await expect(page.getByRole("link", { name: "Revisar mis precios" })).toBeVisible()
-  await shot(page, "390-moneda-hecha")
+  await shot(page, "390-currency-done")
   // Vuelve a soles: sigue sin ventas.
   await choose(page.getByRole("combobox", { name: "Moneda de tu tienda" }), /^Soles/)
   await bar(page).getByRole("button", { name: "Guardar" }).click()
@@ -220,12 +220,12 @@ test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes",
   const yape = await api<{ method: { id: string } }>("POST", `${base}/payment-methods`, {
     name: "Efectivo",
     typeCode: "10",
-    collection: "al_recibir",
+    collection: "on_delivery",
   })
   const pickup = await api<{ method: { id: string } }>("POST", `${base}/delivery-methods`, {
     name: "Recojo en la tienda",
     type: "OnSitePickup",
-    cost: "gratis",
+    cost: "free",
     details: "Jr. Carabaya 540, Lima",
     acceptsPayOnDelivery: true,
   })
@@ -238,7 +238,7 @@ test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes",
     `${base}/products/${product.product.id}`,
   )
   const variantId = detail.product.variants[0]!.id
-  await api("POST", `${base}/variants/${variantId}/movements`, { kind: "entrada", quantity: 5 })
+  await api("POST", `${base}/variants/${variantId}/movements`, { kind: "entry", quantity: 5 })
   const { order } = await api<{ order: { id: string; number: string } }>("POST", `${base}/orders`, {
     customerName: "Mariela Ríos",
     channel: "whatsapp",
@@ -254,16 +254,16 @@ test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes",
   await expect(page.getByRole("combobox", { name: "Moneda de tu tienda" })).toHaveCount(0)
   await expect(page.getByText("Jr. Carabaya 540, Lima")).toBeVisible()
   await fits(page, false)
-  await shot(page, "1440-datos-empresa")
+  await shot(page, "1440-business")
 
   await page.goto(`/s/${storeId}/orders?order=${order.id}`)
   const sheet = surface(page, /Pedido BN-0001/)
   await expect(sheet.getByText("Sin IGV")).toBeVisible()
   await expect(sheet.getByText("IGV (18 %)")).toBeVisible()
-  await shot(page, "1440-pedido-con-igv", false)
+  await shot(page, "1440-order-with-tax", false)
   await page.setViewportSize(PHONE)
   await expect(surface(page, /Pedido BN-0001/).getByText("IGV (18 %)")).toBeVisible()
-  await shot(page, "390-pedido-con-igv", false)
+  await shot(page, "390-order-with-tax", false)
 
   // Entregarlo lo cobra: entra en Reportes con su IGV.
   await api("POST", `${base}/orders/${order.id}/delivered`, {
@@ -274,11 +274,11 @@ test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes",
   const taxes = page.getByRole("region", { name: "IGV de lo vendido y cobrado" })
   await expect(taxes).toContainText("38.14")
   await expect(taxes).toContainText("6.86")
-  await shot(page, "1440-reportes-con-igv")
+  await shot(page, "1440-reports-with-tax")
   await page.setViewportSize(PHONE)
   await expect(taxes).toBeVisible()
   await fits(page, false)
-  await shot(page, "390-reportes-con-igv")
+  await shot(page, "390-reports-with-tax")
 })
 
 test("el buscador lleva a Datos de la tienda y la consola no dio errores", async ({ page }) => {

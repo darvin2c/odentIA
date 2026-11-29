@@ -1,7 +1,7 @@
 /**
  * Las reglas de «Datos de la tienda» (lienzo aprobado el 28 nov): los regímenes de SUNAT y el IGV,
  * el RUC, las letras del número de pedido y los usuarios de las redes. Las usan el servidor, que es
- * quien decide, y la pantalla (`apps/web/src/store-details.tsx`), que las importa de aquí para
+ * quien decide, y la pantalla (`apps/app/src/store-details.tsx`), que las importa de aquí para
  * avisar mientras se escribe. Por eso no importa nada: corre igual en el navegador.
  */
 
@@ -12,7 +12,7 @@ export const TAX_COUNTRY = "PE"
 export const IGV_PERCENT = 18
 
 export type RucRegime = "rus" | "rer" | "rmt" | "general"
-export type AnyTaxRegime = RucRegime | "sin_ruc"
+export type AnyTaxRegime = RucRegime | "no_ruc"
 
 export const RUC_REGIMES: readonly RucRegime[] = ["rus", "rer", "rmt", "general"]
 
@@ -118,9 +118,9 @@ export const validRuc = (raw: string): boolean =>
   cleanRuc(raw).length === 11 && rucProblem(raw) === undefined
 
 /** De quién es un RUC válido: 10, persona natural; 20, empresa. */
-export function rucKind(raw: string): "persona" | "empresa" | null {
+export function rucKind(raw: string): "person" | "business" | null {
   if (!validRuc(raw)) return null
-  return cleanRuc(raw).startsWith("10") ? "persona" : "empresa"
+  return cleanRuc(raw).startsWith("10") ? "person" : "business"
 }
 
 /* -------------------------------------------------------------- las letras del número */
@@ -215,7 +215,7 @@ export interface StoreContact {
 }
 
 export interface ContactLink {
-  id: "whatsapp" | "correo" | Social
+  id: "whatsapp" | "email" | Social
   /** Como se lee: «WhatsApp +51987654321», el correo, «Instagram @casaluna». */
   label: string
   href: string
@@ -231,7 +231,7 @@ export function contactLinks(contact: StoreContact): ContactLink[] {
       label: `WhatsApp ${phone}`,
       href: `https://wa.me/${phone.slice(1)}`,
     })
-  if (email) links.push({ id: "correo", label: email, href: `mailto:${email}` })
+  if (email) links.push({ id: "email", label: email, href: `mailto:${email}` })
   const handles: Record<Social, string | null> = {
     instagram: contact.socialInstagram,
     tiktok: contact.socialTiktok,

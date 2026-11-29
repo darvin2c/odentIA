@@ -30,13 +30,13 @@ const stateOf = (facts: SetupFacts, skipped: Parameters<typeof setupSteps>[1] = 
 describe("cómo va cada paso", () => {
   it("una tienda recién creada: sus datos hechos, lo demás falta y los chats, muy pronto", () => {
     expect(stateOf(NEW)).toEqual({
-      datos: "hecho",
-      catalogo: "falta",
-      pagos: "falta",
-      entregas: "falta",
+      details: "hecho",
+      catalog: "falta",
+      payments: "falta",
+      deliveries: "falta",
       chats: "pronto",
       sofi: "falta",
-      equipo: "falta",
+      team: "falta",
     })
     expect(setupFinished(setupSteps(NEW, []))).toBe(false)
   })
@@ -52,26 +52,26 @@ describe("cómo va cada paso", () => {
       invitations: 1,
     }
     expect(stateOf(facts)).toMatchObject({
-      datos: "falta",
-      catalogo: "hecho",
-      pagos: "hecho",
-      entregas: "hecho",
+      details: "falta",
+      catalog: "hecho",
+      payments: "hecho",
+      deliveries: "hecho",
       sofi: "hecho",
       // Invitó a alguien: aunque todavía no acepta, el paso está hecho.
-      equipo: "hecho",
+      team: "hecho",
     })
   })
 
   it("el equipo queda hecho con alguien más, aunque no haya invitaciones", () => {
-    expect(stateOf({ ...NEW, members: 2 }).equipo).toBe("hecho")
+    expect(stateOf({ ...NEW, members: 2 }).team).toBe("hecho")
   })
 
   it("se salta lo que no aplica a toda tienda; lo que toda tienda necesita, no", () => {
-    expect(SKIPPABLE_STEPS).toEqual(["sofi", "equipo"])
-    const states = stateOf(NEW, ["equipo", "sofi", "pagos"])
-    expect(states).toMatchObject({ equipo: "saltado", sofi: "saltado", pagos: "falta" })
+    expect(SKIPPABLE_STEPS).toEqual(["sofi", "team"])
+    const states = stateOf(NEW, ["team", "sofi", "payments"])
+    expect(states).toMatchObject({ team: "saltado", sofi: "saltado", payments: "falta" })
     // Hecho manda sobre saltado: si después invita a alguien, está hecho.
-    expect(stateOf({ ...NEW, members: 3 }, ["equipo"]).equipo).toBe("hecho")
+    expect(stateOf({ ...NEW, members: 3 }, ["team"]).team).toBe("hecho")
   })
 
   it("con todo hecho o saltado queda lista; los chats, mientras no se pueden conectar, no cuentan", () => {
@@ -83,12 +83,12 @@ describe("cómo va cada paso", () => {
       deliveries: ["Recojo en tienda"],
     }
     expect(setupFinished(setupSteps(ready, []))).toBe(false)
-    expect(setupFinished(setupSteps(ready, ["sofi", "equipo"]))).toBe(true)
+    expect(setupFinished(setupSteps(ready, ["sofi", "team"]))).toBe(true)
     // Invitar al equipo no frena la venta: sin él, la lista también queda lista.
-    expect(setupSteps(ready, []).find((s) => s.step === "equipo")?.sells).toBe(false)
+    expect(setupSteps(ready, []).find((s) => s.step === "team")?.sells).toBe(false)
     expect(setupFinished(setupSteps(ready, ["sofi"]))).toBe(true)
     // Con los chats ya conectables y sin conectar, falta ese paso.
-    expect(setupFinished(setupSteps({ ...ready, chats: false }, ["sofi", "equipo"]))).toBe(false)
-    expect(setupFinished(setupSteps({ ...ready, chats: true }, ["sofi", "equipo"]))).toBe(true)
+    expect(setupFinished(setupSteps({ ...ready, chats: false }, ["sofi", "team"]))).toBe(false)
+    expect(setupFinished(setupSteps({ ...ready, chats: true }, ["sofi", "team"]))).toBe(true)
   })
 })

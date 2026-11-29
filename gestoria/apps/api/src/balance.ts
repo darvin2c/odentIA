@@ -72,7 +72,7 @@ export function overIfConfirmed(
   totalCents: number,
   payment: { amountCents: number; status: string },
 ): number {
-  if (payment.status !== "por_confirmar") return 0
+  if (payment.status !== "to_confirm") return 0
   return Math.max(
     0,
     balance.confirmedCents - balance.refundedCents + payment.amountCents - totalCents,

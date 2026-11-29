@@ -206,7 +206,7 @@ function customer(
     name: "Ana Torres",
     computed: computedFor(buys.map(([d, product]) => ({ day: dayAgo(d), product }))),
     measure: "37",
-    consent: "si",
+    consent: "yes",
     channels: ["whatsapp"],
     whatsapp: { conversationId: "conv-ana", lastCustomerAt: ago(3 * DAY) },
     waitingPerson: false,
@@ -291,9 +291,9 @@ describe("cuándo entra cada campaña", () => {
           items: "Zapatilla urbana · negra 39",
         },
       })
-    expect(to(plan([cart(2)]), "carrito")).toHaveLength(0)
-    expect(to(plan([cart(25)]), "carrito")).toHaveLength(0)
-    const [r] = to(plan([cart(4)]), "carrito")
+    expect(to(plan([cart(2)]), "cart")).toHaveLength(0)
+    expect(to(plan([cart(25)]), "cart")).toHaveLength(0)
+    const [r] = to(plan([cart(4)]), "cart")
     expect(r).toMatchObject({
       ref: "o-cart",
       reason: "dejó en su carrito zapatilla urbana · negra 39 hace 4 horas",
@@ -316,7 +316,7 @@ describe("cuándo entra cada campaña", () => {
         items: "x",
       },
     })
-    expect(to(plan([c]), "carrito")).toHaveLength(0)
+    expect(to(plan([c]), "cart")).toHaveLength(0)
   })
 
   it("combina: entregado hace 2 a 7 días y hay algo que combina con stock", () => {
@@ -324,9 +324,9 @@ describe("cuándo entra cada campaña", () => {
       customer({
         purchases: [purchase(d + 1, zapatilla, undefined, { delivered: d, orderId: "o-zap" })],
       })
-    expect(to(plan([with_(1)]), "combina")).toHaveLength(0)
-    expect(to(plan([with_(8)]), "combina")).toHaveLength(0)
-    const [r] = to(plan([with_(3)]), "combina")
+    expect(to(plan([with_(1)]), "pairs_with")).toHaveLength(0)
+    expect(to(plan([with_(8)]), "pairs_with")).toHaveLength(0)
+    const [r] = to(plan([with_(3)]), "pairs_with")
     expect(r).toMatchObject({ ref: "o-zap", offer: { productId: "p-limpiador", priceCents: 1900 } })
     expect(r!.text).toBe(
       "Hola, Ana. ¿Te llegó bien tu zapatilla urbana? Va muy bien con limpiador de zapatillas (S/ 19). ¿Te lo separo?",
@@ -335,32 +335,32 @@ describe("cuándo entra cada campaña", () => {
 
   it("recompra: lo que dura unos 45 días, entre 35 y 60 días después; no si ya lo volvió a comprar", () => {
     const buy = (d: number) => customer({ purchases: [purchase(d, limpiador)] })
-    expect(to(plan([buy(34)]), "recompra")).toHaveLength(0)
-    expect(to(plan([buy(61)]), "recompra")).toHaveLength(0)
-    const [r] = to(plan([buy(35)]), "recompra")
+    expect(to(plan([buy(34)]), "repurchase")).toHaveLength(0)
+    expect(to(plan([buy(61)]), "repurchase")).toHaveLength(0)
+    const [r] = to(plan([buy(35)]), "repurchase")
     expect(r!.reason).toBe("compró limpiador de zapatillas hace 35 días y dura unos 45")
     const again = customer({ purchases: [purchase(5, limpiador), purchase(40, limpiador)] })
-    expect(to(plan([again]), "recompra")).toHaveLength(0)
+    expect(to(plan([again]), "repurchase")).toHaveLength(0)
   })
 
   it("cumpleaños: esta semana y no pasado; si cae domingo, Sofi le escribe el sábado", () => {
     const born = (raw: string) => customer({ birthday: { raw, source: "chat" } })
-    expect(to(plan([born("--11-26")]), "cumpleanos")).toHaveLength(0)
-    expect(to(plan([born("--12-02")]), "cumpleanos")).toHaveLength(0)
-    const [sat] = to(plan([born("--11-28")]), "cumpleanos")
+    expect(to(plan([born("--11-26")]), "birthday")).toHaveLength(0)
+    expect(to(plan([born("--12-02")]), "birthday")).toHaveLength(0)
+    const [sat] = to(plan([born("--11-28")]), "birthday")
     expect(sat).toMatchObject({
       ref: "2026",
       writeOn: "2026-11-28",
       reason: "cumple el 28 de noviembre (lo dijo ella)",
     })
     expect(sat!.offer.freeDelivery).toBe(true)
-    const [sun] = to(plan([born("--11-29")]), "cumpleanos")
+    const [sun] = to(plan([born("--11-29")]), "birthday")
     expect(sun!.writeOn).toBe("2026-11-28")
   })
 
   it("cumpleaños: sin una entrega que deje regalar el envío, solo el saludo, sin oferta", () => {
     const c = customer({ birthday: { raw: "--11-28", source: "chat" }, freeDeliveryOk: false })
-    const [r] = to(plan([c]), "cumpleanos")
+    const [r] = to(plan([c]), "birthday")
     expect(r!.text).toBe("¡Feliz cumpleaños, Ana! ¿Te muestro lo nuevo?")
     expect(r!.offer.freeDelivery).toBeUndefined()
     expect(r!.offer.priceCents).toBeUndefined()
@@ -406,7 +406,7 @@ describe("cuándo entra cada campaña", () => {
     expect(r!.deadlineAt).toEqual(new Date("2026-11-29T05:00:00Z"))
     // Si con la promoción no queda más barato que hoy, no hay adelanto.
     expect(to(plan([vip], { products: [manana(12900)] }), "vip")).toHaveLength(0)
-    // Si queda bajo el mínimo de hoy (S/ 119), hasta mañana no se puede cotizar: tampoco.
+    // Si queda bajo el mínimo de hoy (S/ 119), hasta mañana no se puede quote: tampoco.
     expect(to(plan([vip], { products: [manana(10320)] }), "vip")).toHaveLength(0)
   })
 
@@ -417,19 +417,19 @@ describe("cuándo entra cada campaña", () => {
         [111, plataforma],
       ],
     })
-    expect(risk.computed.segment).toBe("riesgo")
-    const [r] = to(plan([risk]), "recuperar")
+    expect(risk.computed.segment).toBe("at_risk")
+    const [r] = to(plan([risk]), "win_back")
     expect(r).toMatchObject({
       ref: "p-plataforma",
       offer: { variantId: "v-plat-37", priceCents: 13900, floorCents: 12900 },
     })
     expect(r!.reason).toBe("compró sandalias hace 71 días y su ritmo es cada 40 · en riesgo")
     // En su talla: la 38 no tiene stock.
-    expect(to(plan([{ ...risk, measure: "38" }]), "recuperar")).toHaveLength(0)
+    expect(to(plan([{ ...risk, measure: "38" }]), "win_back")).toHaveLength(0)
   })
 
   it("despertar: dormida y llegó algo nuevo en su talla", () => {
-    const [r] = to(plan([dormant()]), "despertar")
+    const [r] = to(plan([dormant()]), "wake_up")
     expect(r!.reason).toBe("no compra hace 120 días y compraba sandalias 37 · dormida")
     expect(r!.text).toBe(
       "Hola, Cecilia. Hace tiempo no te vemos por Calzados Rosa. Llegó sandalia de plataforma blanca en talla 37. ¿Te mando fotos?",
@@ -443,11 +443,11 @@ describe("cuándo entra cada campaña", () => {
         [40, plataforma],
       ],
     })
-    expect(frequent.computed.segment).toBe("frecuente")
-    const [r] = to(plan([frequent]), "nuevo")
+    expect(frequent.computed.segment).toBe("frequent")
+    const [r] = to(plan([frequent]), "new")
     expect(r!.reason).toBe("compró sandalias 2 veces y llegó sandalia de plataforma en talla 37")
     const viejo = { ...plataforma, createdAt: ago(8 * DAY) }
-    expect(to(plan([frequent], { products: [viejo] }), "nuevo")).toHaveLength(0)
+    expect(to(plan([frequent], { products: [viejo] }), "new")).toHaveLength(0)
   })
 
   it("liquidación: pide rebaja o compra en liquidación y la promoción empezó hace 3 días o menos", () => {
@@ -457,22 +457,22 @@ describe("cuándo entra cada campaña", () => {
         { day: dayAgo(40), product: zapatilla, ceded: true },
       ]),
     })
-    expect(busca.computed.priceSensitivity).toBe("rebaja")
-    const [r] = to(plan([busca]), "liquidacion")
+    expect(busca.computed.priceSensitivity).toBe("discount")
+    const [r] = to(plan([busca]), "clearance")
     // El precio de hoy ya trae la promoción; el piso es ese mismo: no se rebaja más.
     expect(r!.offer).toMatchObject({ productId: "p-botas", priceCents: 8330, floorCents: 8330 })
     const vieja = { ...botas, promotions: [{ ...botas.promotions[0]!, startsOn: dayAgo(4) }] }
-    expect(to(plan([busca], { products: [vieja] }), "liquidacion")).toHaveLength(0)
+    expect(to(plan([busca], { products: [vieja] }), "clearance")).toHaveLength(0)
   })
 })
 
 describe("a quién nunca", () => {
-  const why = (c: CampaignCustomer) => out(plan([c]), "despertar")[0]?.why
+  const why = (c: CampaignCustomer) => out(plan([c]), "wake_up")[0]?.why
   it("pidió la baja", () =>
-    expect(why({ ...dormant(), consent: "baja" })).toBe("Pidió que no le escriban"))
+    expect(why({ ...dormant(), consent: "unsubscribed" })).toBe("Pidió que no le escriban"))
   it("no aceptó o no se le preguntó", () => {
     expect(why({ ...dormant(), consent: "no" })).toBe("No aceptó promociones todavía")
-    expect(why({ ...dormant(), consent: "sin_preguntar" })).toBe("No aceptó promociones todavía")
+    expect(why({ ...dormant(), consent: "not_asked" })).toBe("No aceptó promociones todavía")
   })
   it("solo escribió por Instagram o Messenger", () => {
     expect(why({ ...dormant(), whatsapp: null, channels: ["instagram"] })).toBe(
@@ -485,10 +485,10 @@ describe("a quién nunca", () => {
   it("una perdida: más de un año sin comprar", () => {
     // Aunque compró sandalias y llegó una nueva, a una perdida no se le escribe.
     const lost = customer({ buys: [[400, plataforma]] })
-    expect(lost.computed.segment).toBe("perdida")
+    expect(lost.computed.segment).toBe("lost")
     const p = plan([lost])
     expect(Object.keys(chosen(p))).toHaveLength(0)
-    expect(out(p, "nuevo")[0]?.why).toBe(
+    expect(out(p, "new")[0]?.why).toBe(
       "Más de un año sin comprar: escribirle arriesga tu número en Meta",
     )
   })
@@ -500,17 +500,17 @@ describe("a quién nunca", () => {
   })
   it("la quitó una persona: no vuelve", () => {
     const c = dormant()
-    const removed = new Set([briefKey(c.id, "despertar", "p-plataforma")])
-    expect(out(plan([c], { history: history({ removed }) }), "despertar")[0]?.why).toBe(
+    const removed = new Set([briefKey(c.id, "wake_up", "p-plataforma")])
+    expect(out(plan([c], { history: history({ removed }) }), "wake_up")[0]?.why).toBe(
       "La quitaste tú",
     )
   })
   it("lo mismo ya escrito no se repite", () => {
     const c = dormant()
-    const written = new Set([briefKey(c.id, "despertar", "p-plataforma")])
+    const written = new Set([briefKey(c.id, "wake_up", "p-plataforma")])
     const p = plan([c], { history: history({ written }) })
-    expect(to(p, "despertar")).toHaveLength(0)
-    expect(out(p, "despertar")).toHaveLength(0)
+    expect(to(p, "wake_up")).toHaveLength(0)
+    expect(out(p, "wake_up")).toHaveLength(0)
   })
 })
 
@@ -539,44 +539,44 @@ describe("la prioridad y el tope", () => {
 
   it("si entra en dos, gana la primera del orden: el cumpleaños antes que despertar", () => {
     const p = plan([birthdayAndAsleep()])
-    expect(chosen(p)).toEqual({ "c-dormida": "cumpleanos" })
-    expect(out(p, "despertar")[0]?.why).toBe("Tope: ya recibe «Cumpleaños» esta semana")
+    expect(chosen(p)).toEqual({ "c-dormida": "birthday" })
+    expect(out(p, "wake_up")[0]?.why).toBe("Tope: ya recibe «Cumpleaños» esta semana")
   })
 
   it("con tope de 2 por semana recibe las dos", () => {
     const p = plan([birthdayAndAsleep()], { rules: rules({ weekCap: 2 }) })
-    expect(to(p, "cumpleanos")).toHaveLength(1)
-    expect(to(p, "despertar")).toHaveLength(1)
+    expect(to(p, "birthday")).toHaveLength(1)
+    expect(to(p, "wake_up")).toHaveLength(1)
   })
 
   it("el carrito es un aviso de su pedido: no cuenta en el tope ni pide el permiso de promociones", () => {
     // Con el carrito, lo nuevo sale igual (tope 1).
     const p = plan([cartAndNew()])
-    expect(to(p, "carrito")).toHaveLength(1)
-    expect(to(p, "nuevo")).toHaveLength(1)
+    expect(to(p, "cart")).toHaveLength(1)
+    expect(to(p, "new")).toHaveLength(1)
     // Con el tope de la semana lleno, el carrito sale igual.
     const full = plan([cartAndNew()], {
       history: history({
-        weekWritten: new Map([["c-ana", ["nuevo" as const]]]),
+        weekWritten: new Map([["c-ana", ["new" as const]]]),
         monthWritten: new Map([["c-ana", 4]]),
       }),
     })
-    expect(to(full, "carrito")).toHaveLength(1)
-    expect(to(full, "nuevo")).toHaveLength(0)
+    expect(to(full, "cart")).toHaveLength(1)
+    expect(to(full, "new")).toHaveLength(0)
     // Sin el permiso de promociones, sale el carrito y nada más; con su baja, nada.
-    const noPromo = plan([{ ...cartAndNew(), consent: "sin_preguntar" }])
-    expect(to(noPromo, "carrito")).toHaveLength(1)
-    expect(out(noPromo, "nuevo")[0]?.why).toBe("No aceptó promociones todavía")
-    expect(to(plan([{ ...cartAndNew(), consent: "baja" }]), "carrito")).toHaveLength(0)
+    const noPromo = plan([{ ...cartAndNew(), consent: "not_asked" }])
+    expect(to(noPromo, "cart")).toHaveLength(1)
+    expect(out(noPromo, "new")[0]?.why).toBe("No aceptó promociones todavía")
+    expect(to(plan([{ ...cartAndNew(), consent: "unsubscribed" }]), "cart")).toHaveLength(0)
     // Ni con un reclamo abierto.
-    expect(to(plan([{ ...cartAndNew(), waitingPerson: true }]), "carrito")).toHaveLength(0)
+    expect(to(plan([{ ...cartAndNew(), waitingPerson: true }]), "cart")).toHaveLength(0)
     // Se estima con la tarifa de utilidad; 0 dentro de las 24 horas.
-    expect(to(p, "carrito")[0]).toMatchObject({ costMicros: UTILITY, template: "sofi_carrito" })
+    expect(to(p, "cart")[0]).toMatchObject({ costMicros: UTILITY, template: "sofi_carrito" })
     const recent = {
       ...cartAndNew(),
       whatsapp: { conversationId: "conv-ana", lastCustomerAt: ago(2 * HOUR) },
     }
-    expect(to(plan([recent]), "carrito")[0]).toMatchObject({ costMicros: 0, template: null })
+    expect(to(plan([recent]), "cart")[0]).toMatchObject({ costMicros: 0, template: null })
   })
 
   it("el mismo producto o la misma promoción no se le ofrece en otra campaña dentro de 14 días", () => {
@@ -586,8 +586,8 @@ describe("la prioridad y el tope", () => {
       [c.id, { products: new Set(["p-plataforma"]), promotions: new Set<string>() }],
     ])
     const p = plan([c], { history: history({ offered }) })
-    expect(to(p, "despertar")).toHaveLength(0)
-    expect(out(p, "despertar")[0]?.why).toBe("Ya se le ofreció ese producto en los últimos 14 días")
+    expect(to(p, "wake_up")).toHaveLength(0)
+    expect(out(p, "wake_up")[0]?.why).toBe("Ya se le ofreció ese producto en los últimos 14 días")
     // En el mismo plan: «Recuperar» y «Lo nuevo» ofrecerían lo mismo; solo va la primera.
     const riesgo = customer({
       buys: [
@@ -596,8 +596,8 @@ describe("la prioridad y el tope", () => {
       ],
     })
     const both = plan([riesgo], { rules: rules({ weekCap: 2 }) })
-    expect(to(both, "recuperar")).toHaveLength(1)
-    expect(to(both, "nuevo")).toHaveLength(0)
+    expect(to(both, "win_back")).toHaveLength(1)
+    expect(to(both, "new")).toHaveLength(0)
     // La misma promoción, aunque sea otro producto.
     const busca = customer({
       computed: computedFor([
@@ -608,45 +608,45 @@ describe("la prioridad y el tope", () => {
     const promo = new Map([
       [busca.id, { products: new Set<string>(), promotions: new Set(["promo-lluvia"]) }],
     ])
-    expect(
-      out(plan([busca], { history: history({ offered: promo }) }), "liquidacion")[0]?.why,
-    ).toBe("Ya se le ofreció esa promoción en los últimos 14 días")
+    expect(out(plan([busca], { history: history({ offered: promo }) }), "clearance")[0]?.why).toBe(
+      "Ya se le ofreció esa promoción en los últimos 14 días",
+    )
   })
 
   it("lo ya escrito esta semana cuenta para el tope; el del mes también", () => {
     const c = dormant()
     const week = plan([c], {
-      history: history({ weekWritten: new Map([[c.id, ["nuevo" as const]]]) }),
+      history: history({ weekWritten: new Map([[c.id, ["new" as const]]]) }),
     })
-    expect(out(week, "despertar")[0]?.why).toBe(
-      "Tope: ya recibe «Lo nuevo, en su talla» esta semana",
-    )
+    expect(out(week, "wake_up")[0]?.why).toBe("Tope: ya recibe «Lo nuevo, en su talla» esta semana")
     const month = plan([c], { history: history({ monthWritten: new Map([[c.id, 4]]) }) })
-    expect(out(month, "despertar")[0]?.why).toBe("Tope: ya recibió 4 mensajes este mes")
+    expect(out(month, "wake_up")[0]?.why).toBe("Tope: ya recibió 4 mensajes este mes")
   })
 
   it("una campaña en pausa no ocupa el tope: le toca la siguiente", () => {
-    const modes = { ...allAutonomous(), cumpleanos: "pausa" as const }
+    const modes = { ...allAutonomous(), birthday: "paused" as const }
     const p = plan([birthdayAndAsleep()], { rules: rules({ modes }) })
-    expect(to(p, "cumpleanos")[0]?.state).toBe("pausa")
-    expect(to(p, "despertar")[0]?.state).toBe("sale")
+    expect(to(p, "birthday")[0]?.state).toBe("paused")
+    expect(to(p, "wake_up")[0]?.state).toBe("send")
   })
 })
 
 describe("el permiso y el presupuesto", () => {
   it("«Pedirme permiso» la deja esperando; con el sí de una persona sale", () => {
     const c = dormant()
-    const modes = { ...allAutonomous(), despertar: "permiso" as const }
-    expect(to(plan([c], { rules: rules({ modes }) }), "despertar")[0]?.state).toBe("espera_permiso")
+    const modes = { ...allAutonomous(), wake_up: "permission" as const }
+    expect(to(plan([c], { rules: rules({ modes }) }), "wake_up")[0]?.state).toBe(
+      "waiting_permission",
+    )
     const held = new Map([
       [
-        briefKey(c.id, "despertar", "p-plataforma"),
-        { state: "planeado" as const, permitted: true, budgetOk: false },
+        briefKey(c.id, "wake_up", "p-plataforma"),
+        { state: "planned" as const, permitted: true, budgetOk: false },
       ],
     ])
     expect(
-      to(plan([c], { rules: rules({ modes }), history: history({ held }) }), "despertar")[0]?.state,
-    ).toBe("sale")
+      to(plan([c], { rules: rules({ modes }), history: history({ held }) }), "wake_up")[0]?.state,
+    ).toBe("send")
   })
 
   it("lo que pasa el presupuesto espera el sí; lo gratis de las 24 horas sale igual", () => {
@@ -660,32 +660,32 @@ describe("el permiso y el presupuesto", () => {
     const p = plan([paid, gratis], {
       rules: rules({ budgetMicros: 3000 * 10_000, usedMicros: 3000 * 10_000 - 100_000 }),
     })
-    const byId = Object.fromEntries(to(p, "despertar").map((r) => [r.customerId, r]))
+    const byId = Object.fromEntries(to(p, "wake_up").map((r) => [r.customerId, r]))
     expect(byId["c-dormida"]).toMatchObject({
-      state: "espera_presupuesto",
+      state: "waiting_budget",
       costMicros: RATE,
       template: "sofi_despertar",
     })
-    expect(byId["c-gratis"]).toMatchObject({ state: "sale", costMicros: 0, template: null })
+    expect(byId["c-gratis"]).toMatchObject({ state: "send", costMicros: 0, template: null })
   })
 
   it("sin tarifa de Meta para su país el costo no se sabe: no sale sin el sí", () => {
-    const [r] = to(plan([dormant()], { rateMicros: null }), "despertar")
-    expect(r).toMatchObject({ state: "espera_presupuesto", costMicros: null })
+    const [r] = to(plan([dormant()], { rateMicros: null }), "wake_up")
+    expect(r).toMatchObject({ state: "waiting_budget", costMicros: null })
   })
 
   it("el sí del permiso no se salta el presupuesto; el del presupuesto sí, aun sin tarifa", () => {
     const c = dormant()
-    const key = briefKey(c.id, "despertar", "p-plataforma")
-    const modes = { ...allAutonomous(), despertar: "permiso" as const }
+    const key = briefKey(c.id, "wake_up", "p-plataforma")
+    const modes = { ...allAutonomous(), wake_up: "permission" as const }
     const full = rules({ modes, budgetMicros: 3000 * 10_000, usedMicros: 3000 * 10_000 })
     const permitted = new Map([
-      [key, { state: "planeado" as const, permitted: true, budgetOk: false }],
+      [key, { state: "planned" as const, permitted: true, budgetOk: false }],
     ])
     // Con el sí del permiso y el presupuesto lleno: espera el sí del presupuesto.
     expect(
-      to(plan([c], { rules: full, history: history({ held: permitted }) }), "despertar")[0]?.state,
-    ).toBe("espera_presupuesto")
+      to(plan([c], { rules: full, history: history({ held: permitted }) }), "wake_up")[0]?.state,
+    ).toBe("waiting_budget")
     // Sin tarifa, tampoco sale con el sí del permiso.
     expect(
       to(
@@ -694,26 +694,26 @@ describe("el permiso y el presupuesto", () => {
           history: history({ held: permitted }),
           rateMicros: null,
         }),
-        "despertar",
+        "wake_up",
       )[0]?.state,
-    ).toBe("espera_presupuesto")
+    ).toBe("waiting_budget")
     // Esperando el presupuesto con el permiso ya dado: no vuelve a pedir el permiso.
     const waiting = new Map([
-      [key, { state: "espera_presupuesto" as const, permitted: true, budgetOk: false }],
+      [key, { state: "waiting_budget" as const, permitted: true, budgetOk: false }],
     ])
     expect(
-      to(plan([c], { rules: full, history: history({ held: waiting }) }), "despertar")[0]?.state,
-    ).toBe("espera_presupuesto")
+      to(plan([c], { rules: full, history: history({ held: waiting }) }), "wake_up")[0]?.state,
+    ).toBe("waiting_budget")
     // El sí del presupuesto: sale, también sin tarifa (y su costo queda sin saberse).
     const budgetOk = new Map([
-      [key, { state: "planeado" as const, permitted: true, budgetOk: true }],
+      [key, { state: "planned" as const, permitted: true, budgetOk: true }],
     ])
     expect(
-      to(plan([c], { rules: full, history: history({ held: budgetOk }) }), "despertar")[0]?.state,
-    ).toBe("sale")
+      to(plan([c], { rules: full, history: history({ held: budgetOk }) }), "wake_up")[0]?.state,
+    ).toBe("send")
     expect(
-      to(plan([c], { history: history({ held: budgetOk }), rateMicros: null }), "despertar")[0],
-    ).toMatchObject({ state: "sale", costMicros: null })
+      to(plan([c], { history: history({ held: budgetOk }), rateMicros: null }), "wake_up")[0],
+    ).toMatchObject({ state: "send", costMicros: null })
   })
 
   it("el costo: 0 dentro de las 24 horas, la tarifa después", () => {
@@ -740,7 +740,7 @@ describe("lo que dice y lo que ofrece", () => {
       }),
       customer({ id: "b", purchases: [purchase(4, zapatilla, undefined, { delivered: 3 })] }),
       customer({ id: "c", purchases: [purchase(40, limpiador)] }),
-      customer({ id: "d", birthday: { raw: "--11-28", source: "tienda" } }),
+      customer({ id: "d", birthday: { raw: "--11-28", source: "store" } }),
       customer({
         id: "e",
         buys: [

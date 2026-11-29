@@ -66,7 +66,7 @@ export interface DataValues {
   timeZone: string
   currency: string
   /** «¿Tienes RUC?»: null mientras no responde. */
-  hasRuc: "si" | "no" | null
+  hasRuc: "yes" | "no" | null
   taxId: string
   legalName: string
   fiscalAddress: string
@@ -88,7 +88,7 @@ export function valuesOf(profile: StoreProfile): DataValues {
     country: profile.country ?? "",
     timeZone: profile.timeZone,
     currency: profile.currency,
-    hasRuc: tax.regime === null ? null : tax.regime === "sin_ruc" ? "no" : "si",
+    hasRuc: tax.regime === null ? null : tax.regime === "no_ruc" ? "no" : "yes",
     taxId: tax.taxId ?? "",
     legalName: tax.legalName ?? "",
     fiscalAddress: tax.fiscalAddress ?? "",
@@ -104,9 +104,9 @@ export function valuesOf(profile: StoreProfile): DataValues {
 
 /** Los impuestos tal como se guardarían. */
 function taxOf(values: DataValues) {
-  const ruc = values.hasRuc === "si"
+  const ruc = values.hasRuc === "yes"
   return {
-    taxRegime: ruc ? values.regime : values.hasRuc === "no" ? ("sin_ruc" as const) : null,
+    taxRegime: ruc ? values.regime : values.hasRuc === "no" ? ("no_ruc" as const) : null,
     taxId: ruc ? cleanRuc(values.taxId) || null : null,
     legalName: ruc ? values.legalName.trim() || null : null,
     fiscalAddress: ruc ? values.fiscalAddress.trim() || null : null,
@@ -163,11 +163,11 @@ const EMAIL_PROBLEM = "Ese correo no parece completo. Ejemplo: ventas@mitienda.p
 export function problemsOf(values: DataValues): Partial<Record<keyof DataValues, string>> {
   const problems: Partial<Record<keyof DataValues, string>> = {}
   if (!values.name.trim()) problems.name = "Escribe el nombre de tu tienda"
-  if (values.country === TAX_COUNTRY && values.hasRuc === "si") {
+  if (values.country === TAX_COUNTRY && values.hasRuc === "yes") {
     const ruc = cleanRuc(values.taxId)
     const problem = ruc ? rucProblem(ruc) : RUC_MISSING
     if (problem) problems.taxId = problem
-    else if (!values.regime || (values.regime === "rus" && rucKind(ruc) === "empresa"))
+    else if (!values.regime || (values.regime === "rus" && rucKind(ruc) === "business"))
       problems.regime = REGIME_MISSING
   }
   const email = values.email.trim()

@@ -112,7 +112,7 @@ describe("medios de pago (tablero 6)", () => {
     const yape = await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
       details: "987 654 321 · Rosa Díaz",
     })
     expect(yape.status).toBe(201)
@@ -126,7 +126,7 @@ describe("medios de pago (tablero 6)", () => {
     await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Efectivo al recibir",
       typeCode: "10",
-      collection: "al_recibir",
+      collection: "on_delivery",
     })
     // Ventas ve la lista, en el orden en que cobra Sofi: link, captura, al recibir.
     const seen = await call("lucia", "GET", `${base}/payments-and-delivery`)
@@ -140,7 +140,7 @@ describe("medios de pago (tablero 6)", () => {
         await call("lucia", "POST", `${base}/payment-methods`, {
           name: "X",
           typeCode: "68",
-          collection: "comprobante",
+          collection: "proof",
         })
       ).status,
     ).toBe(403)
@@ -162,7 +162,7 @@ describe("medios de pago (tablero 6)", () => {
     const bad = await call("rosa", "PATCH", `${base}/payment-methods/${yape.id}`, {
       name: "",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
       isActive: false,
     })
     expect(bad.status).toBe(400)
@@ -175,7 +175,7 @@ describe("medios de pago (tablero 6)", () => {
     const cash = await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Efectivo",
       typeCode: "10",
-      collection: "comprobante",
+      collection: "proof",
     })
     expect(cash.status).toBe(400)
     expect(cash.json.error.fields).toHaveProperty("collection")
@@ -221,7 +221,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
       kind: "yape",
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
       phone: "+51987654321",
       details: "Yape al 987 654 321 a nombre de Rosa Quispe M.",
     })
@@ -231,7 +231,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
   it("la transferencia: banco de la lista, cuenta y CCI con sus dígitos de control y de ese banco", async () => {
     const transfer = (cci: string) =>
       call("rosa", "POST", `${base}/payment-methods`, {
-        kind: "transferencia",
+        kind: "transfer",
         bankCode: "002",
         accountNumber: "191-2345678-0-12",
         cci,
@@ -244,7 +244,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     expect(short.json.error.fields.cci).toContain("20 números")
     // El CCI publicado por la Cámara de Comercio de Lima es del BCP: con Interbank, no.
     const otherBank = await call("rosa", "POST", `${base}/payment-methods`, {
-      kind: "transferencia",
+      kind: "transfer",
       bankCode: "003",
       accountNumber: "200-300-400",
       cci: "00219310305421606614",
@@ -252,7 +252,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     })
     expect(otherBank.json.error.fields.cci).toBe("Ese CCI es de BCP, no de Interbank")
     const noBank = await call("rosa", "POST", `${base}/payment-methods`, {
-      kind: "transferencia",
+      kind: "transfer",
       bankCode: "999",
       accountNumber: "200-300-400",
       holder: "Rosa",
@@ -277,7 +277,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     expect(pos.json.method).toMatchObject({
       name: "Tarjeta con tu POS",
       typeCode: "48",
-      collection: "al_recibir",
+      collection: "on_delivery",
       details: "Kevin lleva el POS",
     })
   })
@@ -316,10 +316,10 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     expect(notWallet.json.error.code).toBe("NOT_A_WALLET")
     // Si Yape pasa a ser otra cosa, su QR se va.
     await call("rosa", "PATCH", `${base}/payment-methods/${yape}`, {
-      kind: "otro",
+      kind: "other",
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
       details: "Al 987 654 321",
     })
     expect((await call("rosa", "GET", qr)).status).toBe(404)
@@ -332,7 +332,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
         kind: "yape",
         name: "Yape",
         typeCode: "30",
-        collection: "comprobante",
+        collection: "proof",
         phone: "+51987654321",
         holder: "Rosa",
       }),
@@ -340,10 +340,10 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     await expect(
       db.ownerDb.insert(storePaymentMethod).values({
         storeId,
-        kind: "transferencia",
+        kind: "transfer",
         name: "Transferencia",
         typeCode: "30",
-        collection: "comprobante",
+        collection: "proof",
         bankCode: "002",
         accountNumber: "191-2",
         holder: "Rosa",
@@ -358,7 +358,7 @@ describe("formas de entrega (tablero 6 y decisión 1)", () => {
     const reparto = await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Reparto en Lima",
       type: "DeliveryModeOwnFleet",
-      cost: "por_zona",
+      cost: "by_zone",
       zones: [
         { name: "Surco y Miraflores", priceCents: 1000 },
         { name: "Callao", priceCents: 1500 },
@@ -370,16 +370,16 @@ describe("formas de entrega (tablero 6 y decisión 1)", () => {
     })
     expect(reparto.status).toBe(201)
     expect(reparto.json.method).toMatchObject({
-      cost: "por_zona",
+      cost: "by_zone",
       maxDiscountCents: 1000,
       freeFromCents: 25000,
     })
     // Gratis no se negocia; precio fijo pide el precio; un tipo fuera de la lista, no.
     for (const bad of [
-      { cost: "gratis", maxDiscountCents: 500 },
-      { cost: "fijo" },
-      { cost: "por_zona", zones: [] },
-      { cost: "gratis", type: "Drone" },
+      { cost: "free", maxDiscountCents: 500 },
+      { cost: "fixed" },
+      { cost: "by_zone", zones: [] },
+      { cost: "free", type: "Drone" },
     ])
       expect(
         (
@@ -394,7 +394,7 @@ describe("formas de entrega (tablero 6 y decisión 1)", () => {
     const pickup = await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Recojo en la tienda",
       type: "OnSitePickup",
-      cost: "gratis",
+      cost: "free",
       details: "Jr. Gamarra 650",
       priceCents: 999,
     })
@@ -405,7 +405,7 @@ describe("formas de entrega (tablero 6 y decisión 1)", () => {
         await call("lucia", "POST", `${base}/delivery-methods`, {
           name: "X",
           type: "OnSitePickup",
-          cost: "gratis",
+          cost: "free",
         })
       ).status,
     ).toBe(403)
@@ -489,7 +489,7 @@ describe("el stock y su kardex (decisión 3)", () => {
     const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     const blanca38 = variantOf(detail, "blanca", "38")
     const entry = await call("mario", "POST", `${base}/variants/${blanca38}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 4,
       unitCostCents: 6800,
     })
@@ -497,22 +497,22 @@ describe("el stock y su kardex (decisión 3)", () => {
     expect(entry.json.movement).toMatchObject({ balance: 4, quantity: 4 })
     // Un ajuste pide motivo escrito y se hace con lo que se contó.
     const noReason = await call("rosa", "POST", `${base}/variants/${blanca38}/movements`, {
-      kind: "ajuste",
+      kind: "adjustment",
       counted: 3,
       reason: "",
     })
     expect(noReason.status).toBe(400)
     expect(noReason.json.error.fields).toHaveProperty("reason")
     const ajuste = await call("rosa", "POST", `${base}/variants/${blanca38}/movements`, {
-      kind: "ajuste",
+      kind: "adjustment",
       counted: 3,
       reason: "par dañado",
     })
-    expect(ajuste.json.movement).toMatchObject({ kind: "ajuste", quantity: -1, balance: 3 })
+    expect(ajuste.json.movement).toMatchObject({ kind: "adjustment", quantity: -1, balance: 3 })
     expect(
       (
         await call("rosa", "POST", `${base}/variants/${blanca38}/movements`, {
-          kind: "ajuste",
+          kind: "adjustment",
           counted: 3,
           reason: "conteo",
         })
@@ -520,19 +520,19 @@ describe("el stock y su kardex (decisión 3)", () => {
     ).toBe(409)
     // Ventas ve el kardex sin lo que costó, y no mueve el stock a mano.
     const own = await call("rosa", "GET", `${base}/variants/${blanca38}/kardex`)
-    expect(own.json.movements[1]).toMatchObject({ kind: "entrada", unitCostCents: 6800 })
+    expect(own.json.movements[1]).toMatchObject({ kind: "entry", unitCostCents: 6800 })
     const seen = await call("lucia", "GET", `${base}/variants/${blanca38}/kardex`)
     expect(seen.json.stock).toBe(3)
     expect(seen.json.movements).toEqual([
       expect.objectContaining({
-        kind: "ajuste",
+        kind: "adjustment",
         quantity: -1,
         balance: 3,
         reason: "par dañado",
         actorName: "Rosa Quispe",
       }),
       expect.objectContaining({
-        kind: "entrada",
+        kind: "entry",
         quantity: 4,
         balance: 4,
         unitCostCents: null,
@@ -542,7 +542,7 @@ describe("el stock y su kardex (decisión 3)", () => {
     expect(
       (
         await call("lucia", "POST", `${base}/variants/${blanca38}/movements`, {
-          kind: "entrada",
+          kind: "entry",
           quantity: 9,
         })
       ).status,
@@ -591,7 +591,7 @@ describe("el stock y su kardex (decisión 3)", () => {
     ).json.movements.map(
       (m: { kind: string; reference: string | null }) => `${m.kind}:${m.reference ?? ""}`,
     )
-    expect(kinds.slice(0, 2)).toEqual(["anulacion:0142", "venta:0142"])
+    expect(kinds.slice(0, 2)).toEqual(["cancellation:0142", "sale:0142"])
   })
 
   it("una variante con stock no se quita, ni cambiando las opciones; sin stock, sí", async () => {
@@ -656,7 +656,7 @@ describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
     // La negra entró después y más barata: el aviso usa la variante que más costó.
     const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     await call("rosa", "POST", `${base}/variants/${variantOf(detail, "negra", "38")}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 1,
       unitCostCents: 5500,
     })
@@ -708,17 +708,17 @@ describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
     const saved = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       quantityPrices: [{ minQuantity: 2, unitPriceCents: 11000 }],
       promotions: [{ name: "Cyber", percentOff: 15, startsOn: "2026-11-20", endsOn: "2026-11-23" }],
-      links: [{ productId: sandalia.json.product.id, kind: "combina" }],
+      links: [{ productId: sandalia.json.product.id, kind: "matches" }],
     })
     expect(saved.json.product).toMatchObject({
       quantityPrices: [{ minQuantity: 2, unitPriceCents: 11000 }],
       promotions: [{ name: "Cyber", percentOff: 15, startsOn: "2026-11-20", endsOn: "2026-11-23" }],
-      links: [{ name: "Sandalia", kind: "combina" }],
+      links: [{ name: "Sandalia", kind: "matches" }],
     })
     // Desde la sandalia también se ve.
     const fromSandalia = await call("lucia", "GET", `${base}/products/${sandalia.json.product.id}`)
     expect(fromSandalia.json.product.links).toEqual([
-      expect.objectContaining({ productId: zapatilla, kind: "combina" }),
+      expect.objectContaining({ productId: zapatilla, kind: "matches" }),
     ])
     const overlap = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
       promotions: [
@@ -859,7 +859,7 @@ describe("subir una hoja (decisión 10)", () => {
     const kardexOf = await call("rosa", "GET", `${base}/variants/${detail.variants[0].id}/kardex`)
     expect(kardexOf.json.movements).toEqual([
       expect.objectContaining({
-        kind: "entrada",
+        kind: "entry",
         quantity: 2,
         reason: "Hoja subida",
         actorName: "Mario Huamán",

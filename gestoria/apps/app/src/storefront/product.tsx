@@ -323,7 +323,7 @@ function Deliveries({ page }: { page: Showcase }) {
                 ? "Se acuerda"
                 : from === 0
                   ? "Gratis"
-                  : `${d.cost === "por_zona" ? "desde " : ""}${money(from, currency)}`}
+                  : `${d.cost === "by_zone" ? "desde " : ""}${money(from, currency)}`}
             </b>
           </div>
         )

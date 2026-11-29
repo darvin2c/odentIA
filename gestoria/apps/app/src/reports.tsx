@@ -173,10 +173,10 @@ function Taxes({
 }) {
   return (
     <section
-      aria-labelledby="reporte-igv"
+      aria-labelledby="tax-report"
       className="elevated flex max-w-xl flex-col gap-2 rounded-xl border bg-card p-4"
     >
-      <h2 id="reporte-igv" className="font-bold">
+      <h2 id="tax-report" className="font-bold">
         IGV de lo vendido y cobrado
       </h2>
       <Row label="Sin IGV">{money(tax.baseCents)}</Row>

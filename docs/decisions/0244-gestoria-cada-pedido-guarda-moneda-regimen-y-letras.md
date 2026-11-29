@@ -47,4 +47,4 @@ para el mismo pedido.
 ## Referencias
 
 `gestoria/apps/api/src/store-details.ts`, `store-rules.ts`, `tax-registry.ts`;
-`gestoria/packages/db/drizzle/*_reglas_datos_de_la_tienda.sql`.
+`gestoria/packages/db/drizzle/*_store_details_rules.sql`.

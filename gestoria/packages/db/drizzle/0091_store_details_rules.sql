@@ -35,10 +35,10 @@ BEGIN
   IF NEW.currency IS DISTINCT FROM OLD.currency AND EXISTS (
     SELECT 1 FROM sale_order o
     WHERE o.store_id = OLD.id AND NOT o.test AND (
-      o.state <> 'anulado'
+      o.state <> 'cancelled'
       OR o.link_expires_at > now()
       OR EXISTS (
-        SELECT 1 FROM order_payment p WHERE p.order_id = o.id AND p.status <> 'no_coincide'
+        SELECT 1 FROM order_payment p WHERE p.order_id = o.id AND p.status <> 'mismatch'
       )
     )
   ) THEN

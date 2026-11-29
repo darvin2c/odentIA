@@ -80,7 +80,7 @@ function axisText(item: CatalogItem) {
 
 export function CatalogPage() {
   const { store } = useStoreContext()
-  const canEdit = store.permissions.includes("configuracion")
+  const canEdit = store.permissions.includes("settings")
   const catalog = useCatalog(store.id)
   const navigate = useNavigate()
   const templates = useTemplates(store.id)
@@ -180,7 +180,7 @@ export function CatalogPage() {
           const item = row.original
           const { unit, unitOne } = unitsOf(templates.data?.rubros, item.rubro)
           // Por encargo, con cupo o en preventa se vende sin stock: no se dice «Agotado».
-          const sellsAnyway = ["encargo", "cupo", "preventa"].includes(item.state)
+          const sellsAnyway = ["made_to_order", "limited_capacity", "presale"].includes(item.state)
           return item.stock === 0 ? (
             sellsAnyway ? (
               <span className="text-muted-foreground">Sin stock · se vende igual</span>

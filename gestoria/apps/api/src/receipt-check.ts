@@ -2,7 +2,7 @@
  * La captura revisada (mesa «Imágenes en gestorIA», 27 nov 2026). Cuando se anota un pago con su
  * captura, el sistema la lee con el mismo modelo de Sofi (`gpt-6-luna`) y deja un aviso para quien
  * confirma. Es un aviso, nunca una confirmación: «Confirmar pago» y «No coincide» siguen siendo de
- * una persona con `pagos.confirmar`.
+ * una persona con `payments.confirm`.
  *
  * - La lectura va a ciegas: el modelo no sabe lo anotado. Saca el monto, la fecha, si es un pago
  *   hecho y a quién se pagó; el código compara. Lo leído no vuelve al navegador: un «la captura
@@ -211,8 +211,8 @@ export async function checkReceipts(
     .leftJoin(orderPaymentCheck, eq(orderPaymentCheck.paymentId, orderPayment.id))
     .where(
       and(
-        eq(orderPayment.kind, "comprobante"),
-        eq(orderPayment.status, "por_confirmar"),
+        eq(orderPayment.kind, "proof"),
+        eq(orderPayment.status, "to_confirm"),
         isNotNull(orderPayment.photoType),
         isNull(orderPaymentCheck.id),
       ),
@@ -226,7 +226,7 @@ export async function checkReceipts(
     // Lo de hace más de una semana que nadie revisó no se lee ahora: queda «no se pudo revisar»,
     // nunca «revisando» para siempre.
     if (!reader || now.getTime() - payment.createdAt.getTime() > OLD_MS) {
-      await saveCheck(ownerDb, payment, { outcome: "no_se_pudo" })
+      await saveCheck(ownerDb, payment, { outcome: "unreadable" })
       failed += 1
       continue
     }
@@ -246,7 +246,7 @@ export async function checkReceipts(
         )
         .limit(1)
       await saveCheck(ownerDb, payment, {
-        outcome: "leida",
+        outcome: "read",
         isPayment: seen.isPayment,
         amountCents: seen.amountCents,
         paidOn: seen.paidOn,
@@ -258,7 +258,7 @@ export async function checkReceipts(
       failed += 1
       // Se vuelve a intentar en la próxima vuelta, hasta que pase el plazo.
       if (now.getTime() - payment.createdAt.getTime() >= GIVE_UP_MS)
-        await saveCheck(ownerDb, payment, { outcome: "no_se_pudo", model: reader.name })
+        await saveCheck(ownerDb, payment, { outcome: "unreadable", model: reader.name })
       else
         console.warn(
           "gestoria-api: no se pudo leer una captura; se reintenta",
@@ -286,8 +286,8 @@ async function saveCheck(
 /** Lo que el pedido y Despachos muestran de la captura de un pago. */
 export type ReceiptCheckView =
   | { state: "revisando" }
-  | { state: "no_se_pudo" }
-  | { state: "leida"; differences: CheckDifference[]; checked: CheckField[] }
+  | { state: "unreadable" }
+  | { state: "read"; differences: CheckDifference[]; checked: CheckField[] }
 
 /** La misma captura en otro pedido de la tienda, con el estado de ese pago. */
 export interface RepeatedReceipt {
@@ -329,7 +329,7 @@ export async function receiptChecksIn(tx: Db, storeId: string, orderId: string) 
       and(
         eq(orderPayment.storeId, storeId),
         eq(orderPayment.orderId, orderId),
-        eq(orderPayment.kind, "comprobante"),
+        eq(orderPayment.kind, "proof"),
       ),
     )
   const hashes = payments.flatMap((p) => (p.hash ? [p.hash] : []))
@@ -360,9 +360,9 @@ export async function receiptChecksIn(tx: Db, storeId: string, orderId: string) 
   const out = new Map<string, { check: ReceiptCheckView | null; repeated: RepeatedReceipt[] }>()
   for (const p of payments) {
     let check: ReceiptCheckView | null = null
-    if (p.outcome === "leida")
+    if (p.outcome === "read")
       check = {
-        state: "leida",
+        state: "read",
         differences: differencesOf(
           {
             isPayment: p.isPayment,
@@ -378,9 +378,9 @@ export async function receiptChecksIn(tx: Db, storeId: string, orderId: string) 
         ),
         checked: checkedOf({ amountCents: p.readCents, paidOn: p.paidOn, toHolder: p.toHolder }),
       }
-    else if (p.outcome === "no_se_pudo") check = { state: "no_se_pudo" }
+    else if (p.outcome === "unreadable") check = { state: "unreadable" }
     // Lo que se revisó antes de leerse ya no se lee: no queda «revisando».
-    else if (p.hasPhoto && p.status === "por_confirmar") check = { state: "revisando" }
+    else if (p.hasPhoto && p.status === "to_confirm") check = { state: "revisando" }
     const repeated: RepeatedReceipt[] = []
     // La misma captura en otro pago: de otro pedido, o del mismo (el pago en partes).
     for (const o of others) {

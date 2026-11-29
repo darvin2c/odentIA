@@ -42,18 +42,20 @@ describe("el saludo y el día, con la hora de la tienda", () => {
 
 describe("los primeros pasos", () => {
   it("cada paso dice cómo va con lo guardado y lleva a su apartado", () => {
-    expect(stepView("datos", "hecho", FACTS, STORE)).toEqual({
+    expect(stepView("details", "hecho", FACTS, STORE)).toEqual({
       title: "Datos de la tienda",
       detail: "Calzados Rosa · Perú · hora de Lima",
       action: { label: "Revisar", path: "/settings/details" },
     })
-    expect(stepView("catalogo", "hecho", FACTS, STORE).detail).toBe("18 productos con su stock.")
-    expect(stepView("pagos", "hecho", FACTS, STORE).detail).toBe("Yape, Plin y Efectivo al recibir")
-    expect(stepView("equipo", "falta", FACTS, STORE).action).toEqual({
+    expect(stepView("catalog", "hecho", FACTS, STORE).detail).toBe("18 productos con su stock.")
+    expect(stepView("payments", "hecho", FACTS, STORE).detail).toBe(
+      "Yape, Plin y Efectivo al recibir",
+    )
+    expect(stepView("team", "falta", FACTS, STORE).action).toEqual({
       label: "Invitar",
       path: "/settings/team",
     })
-    expect(stepView("sofi", "falta", FACTS, STORE).action?.path).toBe("/settings/sofi")
+    expect(stepView("sofi", "falta", FACTS, STORE).action?.path).toBe("/sofi")
   })
 
   it("los chats todavía no se pueden conectar: dicen «Muy pronto» y no llevan a ningún lado", () => {

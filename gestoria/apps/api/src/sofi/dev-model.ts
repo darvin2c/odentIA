@@ -26,21 +26,21 @@ const say = (content: string): Partial<ModelReply> => ({ content, toolCalls: [] 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 
 interface Found {
-  producto_id: string
-  nombre: string
-  precio: string
-  estado?: string
-  datos?: { dato: string; valor: string }[]
-  la_ficha_no_dice?: string[]
-  preguntas_respondidas?: { pregunta: string; respuesta: string }[]
-  colores?: { color: string; foto: boolean }[]
+  product_id: string
+  name: string
+  price: string
+  status?: string
+  details?: { field: string; value: string }[]
+  sheet_missing?: string[]
+  answered_questions?: { question: string; answer: string }[]
+  colors?: { color: string; foto: boolean }[]
   video?: string
-  puede_ofrecer?: string[]
-  combina?: { producto_id: string; nombre: string; precio: string }[]
-  variantes: {
-    variante_id: string
-    opciones: string
-    precio: string
+  can_offer?: string[]
+  pairs_with?: { product_id: string; name: string; price: string }[]
+  variants: {
+    variant_id: string
+    options: string
+    price: string
     stock: number
     agotada?: true
   }[]
@@ -102,17 +102,17 @@ function dev(messages: ChatMessage[]): Partial<ModelReply> {
     .at(-1)
   const upsell = /¿Te sumo también ([^?]+)\?/.exec(String(lastSaid?.content ?? ""))?.[1]
   const takesUpsell = Boolean(upsell) && /\b(si|dale|sumalo|sumala|quiero)\b/.test(t)
-  const search = results.get("buscar_productos")
+  const search = results.get("search_products")
   if (!search) {
     const words = takesUpsell
       ? upsell!
       : notice
         ? text.split(":").slice(2).join(" ") || text
         : `${from ?? ""} ${text}`
-    return call("buscar_productos", { texto: words.slice(0, 190) || "producto" })
+    return call("search_products", { text: words.slice(0, 190) || "producto" })
   }
-  const found = (search.productos as Found[] | undefined) ?? []
-  const p = takesUpsell ? found[0] : (from && found.find((f) => f.nombre === from)) || found[0]
+  const found = (search.products as Found[] | undefined) ?? []
+  const p = takesUpsell ? found[0] : (from && found.find((f) => f.name === from)) || found[0]
   if (!p) return say(`${greeting}No encontré eso en el catálogo. ¿Me cuentas qué buscas?`)
   // La forma de entrega: la primera con un costo que se sabe (no la que se acuerda ni la gratis),
   // con su primera zona si es por zona.
@@ -122,16 +122,16 @@ function dev(messages: ChatMessage[]): Partial<ModelReply> {
       (d) => !d[0].includes("se acuerda en el chat") && !d[0].includes(" · gratis"),
     ) ?? deliveries[0]
   const delivery = chosen?.[1]
-  const zone = chosen ? /por zona: ([^;·]+?) S\//.exec(chosen[0])?.[1]?.trim() : undefined
-  const where = { entrega_id: delivery, ...(zone ? { zona: zone } : {}) }
+  const zone = chosen ? /por zone: ([^;·]+?) S\//.exec(chosen[0])?.[1]?.trim() : undefined
+  const where = { delivery_id: delivery, ...(zone ? { zone: zone } : {}) }
 
   if (notice) {
     const order = /pedido ((?:[A-Z]{2,4}-)?\d+)/.exec(text)?.[1] ?? ""
-    const other = p.combina?.[0]
-    if (other && !results.has("mandar_foto"))
-      return call("mandar_foto", { producto_id: other.producto_id })
+    const other = p.pairs_with?.[0]
+    if (other && !results.has("send_photo"))
+      return call("send_photo", { product_id: other.product_id })
     return say(
-      `¡Pago recibido! Tu pedido ${order} queda pagado y te aviso por aquí cuando salga.${other ? ` ¿Te sumo también ${other.nombre}? Iría como un pedido aparte, a ${other.precio}.` : ""}`,
+      `¡Pago recibido! Tu pedido ${order} queda pagado y te aviso por aquí cuando salga.${other ? ` ¿Te sumo también ${other.name}? Iría como un pedido aparte, a ${other.price}.` : ""}`,
     )
   }
 
@@ -148,26 +148,26 @@ function dev(messages: ChatMessage[]): Partial<ModelReply> {
     said.map(find).find((found) => found !== undefined)
   const color = takesUpsell
     ? undefined
-    : pick((x) => p.colores?.find((c) => x.includes(plain(c.color)))?.color)
+    : pick((x) => p.colors?.find((c) => x.includes(plain(c.color)))?.color)
   const size = takesUpsell ? undefined : pick((x) => /\b(\d{2})\b/.exec(x)?.[1])
-  const fits = p.variantes.filter(
+  const fits = p.variants.filter(
     (v) =>
-      (!color || plain(v.opciones).includes(plain(color))) &&
-      (!size || v.opciones.split(" · ").includes(size)),
+      (!color || plain(v.options).includes(plain(color))) &&
+      (!size || v.options.split(" · ").includes(size)),
   )
   const variant = fits.find((v) => !v.agotada) ?? fits[0]
-  const left = (v: Found["variantes"][number]) =>
+  const left = (v: Found["variants"][number]) =>
     v.stock === 1 ? " y me queda 1" : v.stock > 0 && v.stock <= 5 ? ` y me quedan ${v.stock}` : ""
 
   // Pide verla puesta: el video.
   if (/video|puesta|puesto|como se ve/.test(t)) {
-    if (!results.has("mandar_foto"))
-      return call("mandar_foto", { producto_id: p.producto_id, color, video: true })
-    const sent = results.get("mandar_foto")!
+    if (!results.has("send_photo"))
+      return call("send_photo", { product_id: p.product_id, color, video: true })
+    const sent = results.get("send_photo")!
     return say(
       sent.ok
-        ? `${greeting}${variant && color ? `En ${color}${size ? ` ${size}` : ""} está a ${variant.precio}${left(variant)}. ` : ""}Te mando el video.`
-        : `${greeting}De ${p.nombre} no tengo video. ¿Te mando la foto?`,
+        ? `${greeting}${variant && color ? `En ${color}${size ? ` ${size}` : ""} está a ${variant.price}${left(variant)}. ` : ""}Te mando el video.`
+        : `${greeting}De ${p.name} no tengo video. ¿Te mando la foto?`,
     )
   }
 
@@ -177,87 +177,89 @@ function dev(messages: ChatMessage[]): Partial<ModelReply> {
     takesUpsell ||
     /\b(quiero|compro|llevo|confirmo|dale|envio gratis|si,? |si$|lo acepto)/.test(t)
   ) {
-    if (!variant || (!takesUpsell && !size && p.variantes.length > 1 && !color))
+    if (!variant || (!takesUpsell && !size && p.variants.length > 1 && !color))
       return say(
-        `${greeting}¿En qué talla la quieres? Tengo ${p.variantes
+        `${greeting}¿En qué talla la quieres? Tengo ${p.variants
           .filter((v) => !v.agotada)
-          .map((v) => v.opciones)
+          .map((v) => v.options)
           .slice(0, 6)
           .join(", ")}.`,
       )
     if (!delivery) return say("Te paso con una persona del equipo para coordinar la entrega.")
-    const lines = [{ variante_id: variant.variante_id, cantidad: 1 }]
+    const lines = [{ variant_id: variant.variant_id, quantity: 1 }]
     const free = offeredFree && /envio gratis|si|dale|confirmo|quiero/.test(t)
-    if (!results.has("cotizar"))
-      return call("cotizar", { lineas: lines, ...where, ...(free ? { envio_cobrado: 0 } : {}) })
-    const quote = results.get("cotizar")!
-    if (!quote.ok) return say(`${greeting}Está a ${variant.precio}. ¿Te lo anoto así?`)
-    if (!results.has("armar_pedido"))
-      return call("armar_pedido", {
-        lineas: lines,
+    if (!results.has("quote"))
+      return call("quote", { lines: lines, ...where, ...(free ? { shipping_charged: 0 } : {}) })
+    const quote = results.get("quote")!
+    if (!quote.ok) return say(`${greeting}Está a ${variant.price}. ¿Te lo anoto así?`)
+    if (!results.has("build_order"))
+      return call("build_order", {
+        lines: lines,
         ...where,
-        ...(free ? { envio_cobrado: 0 } : {}),
-        nombre: "Clienta",
+        ...(free ? { shipping_charged: 0 } : {}),
+        name: "Clienta",
       })
-    const made = results.get("armar_pedido")!
+    const made = results.get("build_order")!
     if (made.ok)
       return say(
-        `¡Listo! Tu pedido ${made.pedido} quedó anotado: ${made.total}${free ? ", con el envío gratis" : ""}. Aquí lo pagas: toca «Ver y pagar».`,
+        `¡Listo! Tu pedido ${made.order} quedó anotado: ${made.total}${free ? ", con el envío gratis" : ""}. Aquí lo pagas: toca «Ver y pagar».`,
       )
-    return say(`${greeting}Te queda en ${quote.total}, con envío ${quote.envio}. ¿Lo confirmo?`)
+    return say(`${greeting}Te queda en ${quote.total}, con envío ${quote.shipping}. ¿Lo confirmo?`)
   }
 
   // Pide rebaja o lo va a pensar: primero el valor; la oferta, una vez y con plazo.
   if (/precio|rebaja|descuento|menos|barat|pensar|caro|dejas/.test(t)) {
-    const target = variant ?? p.variantes.find((v) => !v.agotada)
-    if (!target || !delivery) return say(`${greeting}Está a ${p.precio}.`)
-    const canFree = !offeredFree && (p.puede_ofrecer ?? []).some((o) => o.startsWith("envío"))
-    if (canFree && !results.has("cotizar"))
-      return call("cotizar", {
-        lineas: [{ variante_id: target.variante_id, cantidad: 1 }],
+    const target = variant ?? p.variants.find((v) => !v.agotada)
+    if (!target || !delivery) return say(`${greeting}Está a ${p.price}.`)
+    const canFree = !offeredFree && (p.can_offer ?? []).some((o) => o.startsWith("envío"))
+    if (canFree && !results.has("quote"))
+      return call("quote", {
+        lines: [{ variant_id: target.variant_id, quantity: 1 }],
         ...where,
-        envio_cobrado: 0,
+        shipping_charged: 0,
       })
-    const quote = results.get("cotizar")
-    const value = p.datos?.[0] ? ` ${p.datos[0].dato}: ${p.datos[0].valor.toLowerCase()}.` : ""
-    if (quote?.ok && typeof quote.plazo === "string") {
-      const until = /hasta (.+?)\.\s*Dilo/.exec(quote.plazo)?.[1] ?? ""
+    const quote = results.get("quote")
+    const value = p.details?.[0]
+      ? ` ${p.details[0].field}: ${p.details[0].value.toLowerCase()}.`
+      : ""
+    if (quote?.ok && typeof quote.deadline === "string") {
+      const until = /hasta (.+?)\.\s*Dilo/.exec(quote.deadline)?.[1] ?? ""
       return say(
-        `${greeting}Te entiendo. Está a ${target.precio}.${value} Mira: si lo pagas hasta ${until}, te consigo el envío gratis: quedas en ${quote.total} con todo.`,
+        `${greeting}Te entiendo. Está a ${target.price}.${value} Mira: si lo pagas hasta ${until}, te consigo el envío gratis: quedas en ${quote.total} con todo.`,
       )
     }
-    return say(`${greeting}Está a ${target.precio}: es su mejor precio.${value}`)
+    return say(`${greeting}Está a ${target.price}: es su mejor precio.${value}`)
   }
 
   // Una pregunta del producto: lo que dice la ficha, o se la deja a la tienda.
   const asked = ASKS.find(([re]) => re.test(t))?.[1]
-  const datum = asked ? p.datos?.find((d) => d.dato === asked) : undefined
-  if (datum) return say(`${greeting}${datum.dato}: ${datum.valor.toLowerCase()}.`)
+  const datum = asked ? p.details?.find((d) => d.field === asked) : undefined
+  if (datum) return say(`${greeting}${datum.field}: ${datum.value.toLowerCase()}.`)
   const words = t.split(/[^a-z0-9]+/).filter((w) => w.length > 3)
-  const known = p.preguntas_respondidas?.find(
-    (q) => words.filter((w) => plain(q.pregunta).includes(w)).length >= 2,
+  const known = p.answered_questions?.find(
+    (q) => words.filter((w) => plain(q.question).includes(w)).length >= 2,
   )
-  if (known) return say(`${greeting}${known.respuesta}`)
+  if (known) return say(`${greeting}${known.answer}`)
   if (asked || (text.includes("?") && !color && !size && !/tienes|hay|queda/.test(t))) {
-    if (!results.has("anotar_pregunta"))
-      return call("anotar_pregunta", { producto_id: p.producto_id, pregunta: text.slice(0, 280) })
+    if (!results.has("record_question"))
+      return call("record_question", { product_id: p.product_id, question: text.slice(0, 280) })
     return say(
       `${greeting}No lo tengo confirmado. Le pregunto a la tienda y te escribo. Mientras, ¿en qué talla la buscas?`,
     )
   }
 
   // Un color o una talla: su precio, lo que queda y su foto.
-  if (color && !results.has("mandar_foto"))
-    return call("mandar_foto", { producto_id: p.producto_id, color })
-  const status = p.estado ? /«([^»]+)»/.exec(p.estado)?.[1] : undefined
+  if (color && !results.has("send_photo"))
+    return call("send_photo", { product_id: p.product_id, color })
+  const status = p.status ? /«([^»]+)»/.exec(p.status)?.[1] : undefined
   if (status) return say(`${greeting}${status}`)
   if (variant && (color || size))
     return variant.agotada
       ? say(`${greeting}De esa no me queda. ¿Te aviso cuando vuelva?`)
       : say(
-          `${greeting}Sí: ${p.nombre}${color ? ` ${color}` : ""}${size ? ` ${size}` : ""} está a ${variant.precio}${left(variant)}. ¿Te la envío o la recoges?`,
+          `${greeting}Sí: ${p.name}${color ? ` ${color}` : ""}${size ? ` ${size}` : ""} está a ${variant.price}${left(variant)}. ¿Te la envío o la recoges?`,
         )
-  return say(`${greeting}Tenemos ${p.nombre}: ${p.precio}. ¿Qué color y talla buscas?`)
+  return say(`${greeting}Tenemos ${p.name}: ${p.price}. ¿Qué color y talla buscas?`)
 }
 
 export function devModel(): ChatModel {

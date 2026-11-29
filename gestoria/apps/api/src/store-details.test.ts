@@ -22,7 +22,7 @@ const newStore = "22222222-2222-4222-8222-222222222222"
 const people = {
   rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
   lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
-  ajena: { id: "u-ajena", email: "ajena@otra.test", name: "Ajena" },
+  outsider: { id: "u-outsider", email: "ajena@otra.test", name: "Ajena" },
 }
 type Who = keyof typeof people
 // biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
@@ -89,14 +89,14 @@ async function stock(id: string) {
     await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).json.method.id
-  const reparto = (
+  const shipping = (
     await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
     })
   ).json.method.id
@@ -108,10 +108,10 @@ async function stock(id: string) {
   const variant = (await call("rosa", "GET", `${base}/products/${product.json.product.id}`)).json
     .product.variants[0].id
   await call("rosa", "POST", `${base}/variants/${variant}/movements`, {
-    kind: "entrada",
+    kind: "entry",
     quantity: 50,
   })
-  ids[id] = { yape, reparto, variant }
+  ids[id] = { yape, shipping, variant }
 }
 
 const order = (id = storeId) => ({
@@ -119,7 +119,7 @@ const order = (id = storeId) => ({
   customerPhone: "+51 987 654 321",
   channel: "whatsapp",
   lines: [{ variantId: ids[id]!.variant, quantity: 1 }],
-  deliveryMethodId: ids[id]!.reparto,
+  deliveryMethodId: ids[id]!.shipping,
   paymentMethodId: ids[id]!.yape,
 })
 
@@ -182,8 +182,8 @@ describe("quién la ve y la cambia", () => {
     })
     expect((await call("lucia", "GET", `/api/stores/${storeId}/details`)).status).toBe(403)
     expect((await save({ orderPrefix: "ZZ" }, storeId, "lucia")).status).toBe(403)
-    expect((await call("ajena", "GET", `/api/stores/${storeId}/details`)).status).toBe(404)
-    expect((await save({ orderPrefix: "ZZ" }, storeId, "ajena")).status).toBe(404)
+    expect((await call("outsider", "GET", `/api/stores/${storeId}/details`)).status).toBe(404)
+    expect((await save({ orderPrefix: "ZZ" }, storeId, "outsider")).status).toBe(404)
     expect(
       (await call("lucia", "GET", `/api/stores/${storeId}/tax-lookup?taxId=20100047218`)).status,
     ).toBe(403)
@@ -205,7 +205,7 @@ describe("quién la ve y la cambia", () => {
   it("en otra tienda, la base no deja cambiar nada", async () => {
     const changed = await withPerson(
       db.appDb,
-      { userId: "u-ajena", email: people.ajena.email, storeId: newStore },
+      { userId: "u-outsider", email: people.outsider.email, storeId: newStore },
       (tx) =>
         tx
           .update(store)
@@ -233,9 +233,9 @@ describe("los impuestos", () => {
   })
 
   it("«Todavía no tengo RUC» es una respuesta completa y no guarda nada más", async () => {
-    expect((await save({ taxRegime: "sin_ruc", taxId: null })).status).toBe(200)
+    expect((await save({ taxRegime: "no_ruc", taxId: null })).status).toBe(200)
     expect((await profile()).tax).toEqual({
-      regime: "sin_ruc",
+      regime: "no_ruc",
       taxId: null,
       legalName: null,
       fiscalAddress: null,
@@ -251,7 +251,7 @@ describe("los impuestos", () => {
     expect((await profile()).tax).toMatchObject({ regime: "rmt", taxId: "20100047218" })
     // Fuera de Perú, un pedido nuevo no separa nada.
     expect((await note()).tax).toBeNull()
-    await save({ taxRegime: "sin_ruc" })
+    await save({ taxRegime: "no_ruc" })
     // El pedido que se acaba de anotar no cuenta en lo que sigue.
     await db.ownerDb.delete(saleOrder).where(eq(saleOrder.storeId, storeId))
   })
@@ -328,7 +328,7 @@ describe("lo que cada pedido guarda desde que nace", () => {
       await db.ownerDb.execute(sql`insert into order_payment
         (store_id, order_id, kind, status, amount_cents, method_name, method_type,
           created_by, reviewed_by, reviewed_at)
-        values (${storeId}, ${row!.id}, 'comprobante', 'confirmado', 19900, 'Yape', '68',
+        values (${storeId}, ${row!.id}, 'proof', 'confirmed', 19900, 'Yape', '68',
           'u-rosa', 'u-rosa', now())`)
     }
     const report = (await call("rosa", "GET", `/api/stores/${storeId}/reports`)).json
@@ -348,7 +348,7 @@ describe("lo que cada pedido guarda desde que nace", () => {
       (store_id, number, state, channel, customer_name, delivery_name, delivery_type,
         delivery_list_cents, delivery_cents, payment_name, payment_collection, items_auto_cents,
         subtotal_cents, total_cents, return_credit_cents, exchange_of_id, created_by)
-      select store_id, 900, 'entregado', channel, customer_name, delivery_name, delivery_type,
+      select store_id, 900, 'delivered', channel, customer_name, delivery_name, delivery_type,
         0, 0, payment_name, payment_collection, 0, 0, -5000, 5000, id, 'u-rosa'
       from sale_order where store_id = ${storeId} and code = '0001'
       returning id, tax_regime`)) as unknown as { id: string; tax_regime: string }[]
@@ -425,14 +425,14 @@ describe("la moneda", () => {
     const created = await note(newStore)
     await db.ownerDb.execute(sql`insert into order_payment
       (store_id, order_id, kind, status, amount_cents, method_name, method_type, created_by)
-      values (${newStore}, ${created.id}, 'comprobante', 'por_confirmar', 5000, 'Yape', '68', 'u-rosa')`)
+      values (${newStore}, ${created.id}, 'proof', 'to_confirm', 5000, 'Yape', '68', 'u-rosa')`)
     await call("rosa", "POST", `/api/stores/${newStore}/orders/${created.id}/cancel`, {
       reason: "Ya no lo quiere",
     })
     const locked = await save({ currency: "USD" }, newStore)
     expect(locked.status).toBe(409)
     // La captura que no coincide ya no es dinero.
-    await db.ownerDb.execute(sql`update order_payment set status = 'no_coincide', note = 'No llegó',
+    await db.ownerDb.execute(sql`update order_payment set status = 'mismatch', note = 'No llegó',
       reviewed_by = 'u-rosa', reviewed_at = now() where order_id = ${created.id}`)
     expect((await save({ currency: "USD" }, newStore)).status).toBe(200)
   })

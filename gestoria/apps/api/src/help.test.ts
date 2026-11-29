@@ -46,8 +46,8 @@ describe("la guía", () => {
 
   it("quién puede sale de los permisos, nunca del texto", () => {
     expect(whoCan("plan")).toBe("Dueño")
-    expect(whoCan("configuracion")).toBe("Dueño y Administrador")
-    expect(whoCan("pagos.confirmar")).toBe("Dueño, Administrador y Ventas")
+    expect(whoCan("settings")).toBe("Dueño y Administrador")
+    expect(whoCan("payments.confirm")).toBe("Dueño, Administrador y Ventas")
     for (const faq of faqs) {
       const named = (["owner", "admin", "sales"] as const).filter((role) =>
         whoCan(faq.needs).includes(ROLE_NAMES[role]),
@@ -125,6 +125,9 @@ describe("la pantalla donde está", () => {
     expect(helpScreenOf("/settings")).toBe("configuracion")
     expect(helpScreenOf("/settings/details")).toBe("datos")
     expect(helpScreenOf("/settings/brand")).toBe("marca")
+    expect(helpScreenOf("/sofi")).toBe("sofi")
+    expect(HELP_SCREENS.sofi.path).toBe("/sofi")
+    expect(HELP_SCREENS.sofi.purpose).toContain("en Tus agentes")
     expect(helpScreenOf("/customers/cl-1")).toBe("clientes")
     expect(helpScreenOf("/no-existe")).toBeNull()
   })
@@ -387,14 +390,14 @@ describe("las preguntas de Argos", () => {
   it("van a su pantalla, que abre quien ve Reportes", () => {
     expect(argos.map((faq) => faq.id)).toEqual(["argos-que-manda", "argos-cuanto-cuesta"])
     for (const faq of argos) expect(faq.screen, faq.id).toBe("argos")
-    expect(HELP_SCREENS.argos.opens).toBe("reportes.ver")
+    expect(HELP_SCREENS.argos.opens).toBe("reports.view")
     expect(helpScreenOf("/argos")).toBe("argos")
   })
 
-  it("decidir es de quien tiene `argos.decidir`; el costo, de quien ve Reportes", () => {
-    expect(argos.find((f) => f.id === "argos-que-manda")?.needs).toBe("argos.decidir")
-    expect(argos.find((f) => f.id === "argos-cuanto-cuesta")?.needs).toBe("reportes.ver")
-    expect(whoCan("argos.decidir")).toBe("Dueño y Administrador")
+  it("decidir es de quien tiene `argos.decide`; el costo, de quien ve Reportes", () => {
+    expect(argos.find((f) => f.id === "argos-que-manda")?.needs).toBe("argos.decide")
+    expect(argos.find((f) => f.id === "argos-cuanto-cuesta")?.needs).toBe("reports.view")
+    expect(whoCan("argos.decide")).toBe("Dueño y Administrador")
   })
 
   it("lo usado del presupuesto es lo que salió más lo «Reservado»; nada dice que se envió", () => {

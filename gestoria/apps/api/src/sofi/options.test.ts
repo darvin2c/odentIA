@@ -93,7 +93,7 @@ describe("lo que Sofi puede ofrecer", () => {
 })
 
 describe("lo que Sofi lee de cómo habla y de lo que no puede dar", () => {
-  const TONES = ["cercana", "formal", "directa"] as const
+  const TONES = ["friendly", "formal", "direct"] as const
   // Lo que imita el modelo: un ejemplo que saluda la hace saludar en cada mensaje, y uno que abre
   // con «¡Sí!» la hace decir que sí antes de decir que no.
   const exampleOf = (tone: (typeof TONES)[number]) => {
@@ -161,7 +161,7 @@ describe("la duda de la clienta, antes de ofrecer (Sofi no regala el precio)", (
   it("la duda cuenta solo después de oír un precio", () => {
     const early = bargainOf(
       [
-        { author: "cliente", text: "Está caro todo aquí" },
+        { author: "customer", text: "Está caro todo aquí" },
         { author: "sofi", text: "Cuesta S/ 129." },
       ],
       "PEN",
@@ -170,7 +170,7 @@ describe("la duda de la clienta, antes de ofrecer (Sofi no regala el precio)", (
     const late = bargainOf(
       [
         { author: "sofi", text: "Cuesta S/ 129." },
-        { author: "cliente", text: "Uy, está caro" },
+        { author: "customer", text: "Uy, está caro" },
       ],
       "PEN",
     )

@@ -36,6 +36,7 @@ import {
   KeyRound,
   MailOpen,
   Megaphone,
+  MessageCircle,
   Package,
   Plus,
   ReceiptText,
@@ -60,7 +61,7 @@ import { ApiError, api, type Me, type MyStore, type MySupportState, ROLES } from
 import { ARGOS_KEY, type ArgosView } from "./lib/argos"
 import { DraftGuard } from "./lib/draft-guard"
 import { device } from "./lib/notices"
-import { configEntryFor } from "./lib/settings"
+import { configEntryFor, sectionById, seesSection } from "./lib/settings"
 import { atTime, endedMessage, sentence, stripMessage } from "./lib/support"
 import { readUrl } from "./lib/url-params"
 import type { Team } from "./team"
@@ -137,14 +138,14 @@ function OpeningFailed({ error, onRetry }: { error: unknown; onRetry: () => void
  *   termina solo esta mirada, nunca la sesión (que es la misma de la administración). Sigue al
  *   permiso: cada medio minuto y al vencer vuelve a preguntar, así lo que estaba a la vista no
  *   queda abierto después de que la tienda la saca o de que se termina el tiempo.
- * - A quien puede responderle (`equipo.gestionar`): el pedido de soporte para mirar la tienda, una
+ * - A quien puede responderle (`team.manage`): el pedido de soporte para mirar la tienda, una
  *   sola vez aquí y no en cada apartado, y quién mira ahora. Se responde en Equipo y repartidores.
  */
 function StoreStrip({ store }: { store: MyStore }) {
   const queryClient = useQueryClient()
   const watching = store.supportUntil
   const until = watching ?? ""
-  const answers = store.permissions.includes("equipo.gestionar")
+  const answers = store.permissions.includes("team.manage")
   const team = useQuery({
     queryKey: ["equipo", store.id],
     queryFn: () => api<Team>(`/api/stores/${store.id}/team`),
@@ -288,7 +289,7 @@ export function Shell({
   const { pathname } = useLocation()
   // La foto y el nombre, los de la cuenta: cambian en Mi perfil sin esperar otro token.
   const live = authClient.useSession().data?.user
-  const canDispatch = store?.permissions.includes("entregas") ?? false
+  const canDispatch = store?.permissions.includes("deliveries") ?? false
   const dispatch = useQuery({
     queryKey: ["despachos-resumen", store?.id],
     queryFn: () => api<{ missed: number }>(`/api/stores/${store?.id}/dispatch/summary`),
@@ -297,7 +298,7 @@ export function Shell({
   })
   // Lo que espera el sí de quien decide: el número de Argos en el menú (la misma consulta que su
   // pantalla, así no se pide dos veces).
-  const decides = store?.permissions.includes("argos.decidir") ?? false
+  const decides = store?.permissions.includes("argos.decide") ?? false
   const argos = useQuery({
     queryKey: ARGOS_KEY(store?.id ?? ""),
     queryFn: () => api<ArgosView>(`/api/stores/${store?.id}/argos`),
@@ -646,12 +647,14 @@ export function useStoreContext() {
  */
 function storeSections(store: MyStore, missed: number, argosWaiting: number): AppShellNavEntry[] {
   const id = store.id
-  // Soporte de gestorIA solo mira: sin pedidos, clientas ni conversaciones (`ventas.atender`).
-  const attends = store.permissions.includes("ventas.atender")
+  // Soporte de gestorIA solo mira: sin pedidos, clientas ni conversaciones (`sales.handle`).
+  const attends = store.permissions.includes("sales.handle")
+  const seesSofi = seesSection(store, sectionById("sofi"))
+  const seesArgos = store.permissions.includes("reports.view")
   return [
     // Inicio (tablero 5): lo que le toca a cada rol, para todo el equipo que atiende.
     ...(attends ? [{ label: "Inicio", to: `/s/${id}`, icon: House }] : []),
-    ...(store.permissions.includes("entregas")
+    ...(store.permissions.includes("deliveries")
       ? [
           {
             label: "Despachos",
@@ -678,32 +681,44 @@ function storeSections(store: MyStore, missed: number, argosWaiting: number): Ap
       children: [
         { label: "Catálogo", to: `/s/${id}/catalog`, icon: Package },
         // Caja: lo cobrado del día y el efectivo de cada repartidor, solo Dueño y Administrador.
-        ...(store.permissions.includes("caja")
+        ...(store.permissions.includes("cash")
           ? [{ label: "Caja", to: `/s/${id}/cash`, icon: Banknote }]
           : []),
-        // Reportes y Argos: solo Dueño y Administrador.
-        ...(store.permissions.includes("reportes.ver")
-          ? [
-              { label: "Reportes", to: `/s/${id}/reports`, icon: ChartColumn },
-              // Argos (ADR 0240): sus campañas, lo que hará y sus reglas.
-              {
-                label: "Argos",
-                to: `/s/${id}/argos`,
-                icon: Megaphone,
-                ...(argosWaiting > 0
-                  ? {
-                      badge: argosWaiting,
-                      badgeLabel:
-                        argosWaiting === 1
-                          ? "1 encargo espera tu sí"
-                          : `${argosWaiting} encargos esperan tu sí`,
-                    }
-                  : {}),
-              },
-            ]
+        // Reportes: solo Dueño y Administrador.
+        ...(store.permissions.includes("reports.view")
+          ? [{ label: "Reportes", to: `/s/${id}/reports`, icon: ChartColumn }]
           : []),
       ],
     },
+    ...(seesSofi || seesArgos
+      ? [
+          {
+            label: "Tus agentes",
+            children: [
+              ...(seesSofi ? [{ label: "Sofi", to: `/s/${id}/sofi`, icon: MessageCircle }] : []),
+              ...(seesArgos
+                ? [
+                    // Argos (ADR 0240): sus campañas, lo que hará y sus reglas.
+                    {
+                      label: "Argos",
+                      to: `/s/${id}/argos`,
+                      icon: Megaphone,
+                      ...(argosWaiting > 0
+                        ? {
+                            badge: argosWaiting,
+                            badgeLabel:
+                              argosWaiting === 1
+                                ? "1 encargo espera tu sí"
+                                : `${argosWaiting} encargos esperan tu sí`,
+                          }
+                        : {}),
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
   ]
 }
 
@@ -736,7 +751,7 @@ export function StoreLayout() {
   // Quien solo mira (soporte) entra por el catálogo: Inicio, los pedidos y las clientas no son suyos.
   const inside = pathname.slice(`/s/${id}`.length).replace(/\/$/, "")
   if (
-    !store.permissions.includes("ventas.atender") &&
+    !store.permissions.includes("sales.handle") &&
     (inside === "" ||
       inside === "/orders" ||
       inside.startsWith("/customers") ||

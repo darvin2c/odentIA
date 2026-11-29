@@ -25,10 +25,10 @@ export async function seedDemoProposals(tx: Db, storeId: string): Promise<void> 
     .insert(aiLook)
     .values({
       storeId,
-      kind: "producto",
+      kind: "product",
       productId: mocasin.id,
       photos: 1,
-      state: "lista",
+      state: "done",
       model: "semilla",
       requestedBy: OWNER,
       requestedAt: at,

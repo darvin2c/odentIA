@@ -42,47 +42,68 @@ export const PUSH_KIND_INFO: Record<
     byDefault: (seat: StoreSeat) => boolean
   }
 > = {
-  pagos: {
+  payments: {
     label: "Pagos por confirmar",
     hint: "Cuando una clienta manda su captura.",
-    needs: "pagos.confirmar",
+    needs: "payments.confirm",
     byDefault: () => true,
   },
   chats: {
     label: "Chats que esperan a una persona",
     hint: "Cuando Sofi pasa un chat al equipo.",
-    needs: "ventas.atender",
+    needs: "sales.handle",
     byDefault: () => true,
   },
-  no_entregado: {
+  undelivered: {
     label: "Lo que no se entregó",
     hint: "Cuando una entrega vuelve sin entregarse.",
-    needs: "entregas",
+    needs: "deliveries",
     byDefault: () => true,
   },
-  sofi_pedido: {
+  sofi_order: {
     label: "Pedidos que armó Sofi",
     hint: "Para enterarte de cada venta.",
-    needs: "ventas.atender",
-    byDefault: (seat) => can(seat, "reportes.ver"),
+    needs: "sales.handle",
+    byDefault: (seat) => can(seat, "reports.view"),
   },
-  dinero: {
+  money: {
     label: "Lo de dinero",
     hint: "Cuando entra un pago por link.",
-    needs: "reportes.ver",
+    needs: "reports.view",
     byDefault: () => true,
   },
-  preguntas: {
+  questions: {
     label: "Lo que Sofi no supo",
     hint: "Cuando una clienta pregunta algo que la ficha no dice.",
-    needs: "ventas.atender",
+    needs: "sales.handle",
     byDefault: () => true,
   },
 }
 
+/**
+ * Los nombres de antes de cada tipo de aviso, que quedaron guardados (lo que eligió cada persona)
+ * o que manda una pantalla abierta antes de actualizar. Se aceptan y se pasan al nombre de ahora.
+ */
+const LEGACY_PUSH_KINDS: Record<string, PushKind> = {
+  pagos: "payments",
+  no_entregado: "undelivered",
+  sofi_pedido: "sofi_order",
+  dinero: "money",
+  preguntas: "questions",
+}
+
+/** Lo elegido, con los nombres de antes pasados a los de ahora (y sin repetir). */
+export function normalizePushKinds(kinds: readonly unknown[]): unknown[] {
+  return [
+    ...new Set(
+      kinds.map((kind) => (typeof kind === "string" ? (LEGACY_PUSH_KINDS[kind] ?? kind) : kind)),
+    ),
+  ]
+}
+
 /** Lo que un rol puede recibir, en el orden en que se muestra. */
 export function kindsFor(seat: StoreSeat): PushKind[] {
-  if (!can(seat, "avisos.recibir")) return []
+  if (!can(seat, "notices.receive")) return []
   return PUSH_KINDS.filter((kind) => can(seat, PUSH_KIND_INFO[kind].needs))
 }
 
@@ -92,7 +113,7 @@ export function activeKinds(seat: StoreSeat, chosen: readonly string[] | null): 
   return new Set(
     chosen === null
       ? allowed.filter((kind) => PUSH_KIND_INFO[kind].byDefault(seat))
-      : allowed.filter((kind) => chosen.includes(kind)),
+      : allowed.filter((kind) => normalizePushKinds(chosen).includes(kind)),
   )
 }
 
@@ -219,7 +240,10 @@ export async function removeDevice(appDb: Db, person: Person, input: z.infer<typ
 /* --------------------------------------------- Configuración › Avisos al celular */
 
 export const choicesInput = z.object({
-  kinds: z.array(z.enum(PUSH_KINDS, { error: "Elige avisos de la lista" })).max(PUSH_KINDS.length),
+  kinds: z.preprocess(
+    (value) => (Array.isArray(value) ? normalizePushKinds(value) : value),
+    z.array(z.enum(PUSH_KINDS, { error: "Elige avisos de la lista" })).max(PUSH_KINDS.length),
+  ),
 })
 
 async function choicesIn(tx: Db, storeId: string, person: Person, seat: StoreSeat) {
@@ -246,7 +270,7 @@ async function choicesIn(tx: Db, storeId: string, person: Person, seat: StoreSea
 
 /** Qué le llega a quien mira, de esta tienda: solo lo que su rol puede resolver. */
 export async function storeChoices(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "avisos.recibir", (tx, seat) =>
+  return inStore(appDb, person, storeId, "notices.receive", (tx, seat) =>
     choicesIn(tx, storeId, person, seat),
   )
 }
@@ -258,7 +282,7 @@ export async function saveChoices(
   storeId: string,
   input: z.infer<typeof choicesInput>,
 ) {
-  return inStore(appDb, person, storeId, "avisos.recibir", async (tx, seat) => {
+  return inStore(appDb, person, storeId, "notices.receive", async (tx, seat) => {
     const allowed = kindsFor(seat)
     const outside = input.kinds.find((kind) => !allowed.includes(kind))
     if (outside)
@@ -341,45 +365,45 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
     typeof value === "string" && value.trim() ? value.trim() : fallback
   const who = step.customerName
   switch (step.action) {
-    case "comprobante":
+    case "proof":
       return {
-        kind: "pagos",
+        kind: "payments",
         title: `${who} envió su ${text(step.detail.medio, "pago")} de ${money(step.detail.monto)}`,
         body: `Ver y confirmar · Pedido ${step.code}`,
         ttlSeconds: 6 * HOUR,
         urgency: "high",
       }
-    case "pago_link":
+    case "payment_link":
       // Un link que no coincide espera a una persona; uno que coincide ya está pagado: solo informa.
       if (step.detail.porRevisar)
         return {
-          kind: "pagos",
+          kind: "payments",
           title: `El pago por link de ${who} no coincide`,
           body: `${money(step.detail.monto)} · Ver y revisar · Pedido ${step.code}`,
           ttlSeconds: 6 * HOUR,
           urgency: "high",
         }
       return {
-        kind: "dinero",
+        kind: "money",
         title: "Entró un pago por link",
         body: `${who}, ${money(step.detail.monto)} · Pedido ${step.code}`,
         ttlSeconds: 24 * HOUR,
         urgency: "normal",
       }
-    case "no_entregado":
+    case "not_delivered":
       return {
-        kind: "no_entregado",
+        kind: "undelivered",
         title: `No se entregó el ${step.code} de ${who}`,
         body: `${text(step.detail.motivo, "Volvió sin entregar")} · vuelve a salir el ${text(step.detail.dia, "día elegido")}`,
         ttlSeconds: 6 * HOUR,
         urgency: "high",
       }
-    case "creado":
+    case "created":
       if (step.actorUserId !== SOFI_ACTOR) return null
       return {
-        kind: "sofi_pedido",
+        kind: "sofi_order",
         title: "Sofi armó un pedido",
-        body: `${who} · ${money(step.totalCents)}${step.state === "por_pagar" ? " · por pagar" : ""}`,
+        body: `${who} · ${money(step.totalCents)}${step.state === "to_pay" ? " · por pagar" : ""}`,
         ttlSeconds: 6 * HOUR,
         urgency: "normal",
       }
@@ -418,7 +442,7 @@ export function pushTopic(kind: PushKind | "listo", storeId: string): string {
 }
 
 /** Los pasos de un pedido que avisan algo, para no leer los demás. */
-const STEP_ACTIONS = ["comprobante", "pago_link", "no_entregado", "creado"]
+const STEP_ACTIONS = ["proof", "payment_link", "not_delivered", "created"]
 /** Lo más que se lee de una tienda por vuelta: lo demás, en la siguiente. */
 const STEPS_PER_ROUND = 500
 
@@ -439,7 +463,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
       welcomedAt: string | null
     }>(sql`select d.id, d.user_id as "userId", d.endpoint, d.p256dh, d.auth,
         d.welcomed_at::text as "welcomedAt"
-      from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'activa'
+      from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'active'
       order by d.created_at for update of d skip locked`)
     if (devices.length === 0) return []
     const users = [...new Set(devices.map((device) => device.userId))]
@@ -526,7 +550,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
         reason: string | null
       }>(sql`select id, customer_name as "customerName", waiting_reason as reason
         from conversation
-        where store_id = ${seat.storeId} and channel <> 'prueba' and handler = 'persona'
+        where store_id = ${seat.storeId} and channel <> 'test' and handler = 'person'
           and waiting_reason is not null
         order by updated_at desc limit 50`)
       const waitingIds = waiting.map((chat) => chat.id)
@@ -537,7 +561,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
         from product_question q
           join product p on p.id = q.product_id
           join conversation c on c.store_id = q.store_id and c.id = q.conversation_id
-        where q.store_id = ${seat.storeId} and q.answer is null and c.channel <> 'prueba'
+        where q.store_id = ${seat.storeId} and q.answer is null and c.channel <> 'test'
         order by q.asked_at desc limit 200`)
       const askedArray = sql`${`{${asked.map((q) => q.id).join(",")}}`}::uuid[]`
 
@@ -629,17 +653,17 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
       // esto (`questions_seen` nulo, de antes de este aviso) no se avisa.
       const known = seat.questionsSeen === null ? null : new Set(seat.questionsSeen)
       const questions = known ? questionsPush(asked.filter((q) => !known.has(q.id))) : null
-      if (questions && kinds.has("preguntas"))
+      if (questions && kinds.has("questions"))
         send(
           seat.userId,
           {
             ...questions,
             body: `${questions.body}${where}`,
-            tag: `preguntas:${seat.storeId}`,
+            tag: `questions:${seat.storeId}`,
             // «Te toca» de Inicio, donde se responde.
             href: `/s/${seat.storeId}`,
           },
-          pushTopic("preguntas", seat.storeId),
+          pushTopic("questions", seat.storeId),
           6 * HOUR,
           "normal",
         )

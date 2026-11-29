@@ -17,7 +17,7 @@ describe("el nombre del link, como se guarda", () => {
 describe("lo que se elige en Tu marca", () => {
   it("el logo acepta SVG; la portada, solo fotos; nada de más de 20 MB", () => {
     expect(pickProblem({ type: "image/svg+xml", size: 2000 }, "logo")).toBeNull()
-    expect(pickProblem({ type: "image/svg+xml", size: 2000 }, "portada")).toMatch(/no es una foto/)
+    expect(pickProblem({ type: "image/svg+xml", size: 2000 }, "cover")).toMatch(/no es una foto/)
     expect(pickProblem({ type: "application/pdf", size: 2000 }, "logo")).toMatch(/no es una imagen/)
     expect(pickProblem({ type: "image/png", size: 21 * 1024 * 1024 }, "logo")).toMatch(/20 MB/)
   })

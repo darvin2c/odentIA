@@ -55,7 +55,7 @@ export const saasAccount = adminSchema.table(
     app: text("app"),
     externalRef: text("external_ref"),
     /**
-     * Lo que la app dice de una cuenta suya (`cuenta.abierta`, ADR 0211): su nombre, su país
+     * Lo que la app dice de una cuenta suya (`account.opened`, ADR 0211): su nombre, su país
      * (ISO 3166-1 alfa-2) y su dueño (el id de la persona en la cuenta única, sin clave foránea:
      * es lo que dijo la app, y la cuenta de la persona vive aparte). Nulos en una clínica, que
      * los tiene en su organización. `synced_at` es la hora del último aviso aplicado: uno más

@@ -7,7 +7,7 @@ import type { PaymentCollection, PaymentTypeCode } from "./store"
  * servidor (`apps/api/src/payment-methods.ts`); aquí, cómo se dice.
  */
 
-export type PaymentKind = "yape" | "plin" | "transferencia" | "efectivo" | "pos" | "link" | "otro"
+export type PaymentKind = "yape" | "plin" | "transfer" | "cash" | "pos" | "link" | "other"
 
 export interface PaymentMethod {
   id: string
@@ -50,13 +50,13 @@ export const KINDS: Record<
     badge: "P",
     tone: "bg-[#00b5c8] text-white",
   },
-  transferencia: {
+  transfer: {
     name: "Transferencia",
     hint: "A tu cuenta, con su CCI",
     badge: "BAN",
     tone: "bg-[#0a3d8f] text-white",
   },
-  efectivo: {
+  cash: {
     name: "Efectivo al recibir",
     hint: "Lo cobra quien entrega",
     badge: "S/",
@@ -68,7 +68,7 @@ export const KINDS: Record<
     badge: "POS",
     tone: "bg-surface-muted text-foreground",
   },
-  otro: {
+  other: {
     name: "Otra forma",
     hint: "Con tu propio texto",
     badge: "+",
@@ -79,16 +79,16 @@ export const KINDS: Record<
 /** Quién confirma cada forma (tablero 6): sin pago confirmado no se entrega. */
 export function whoConfirms(method: Pick<PaymentMethod, "kind" | "collection">): string {
   switch (method.kind) {
-    case "transferencia":
+    case "transfer":
       return "Tú o Ventas, con la constancia"
-    case "efectivo":
+    case "cash":
       return "El repartidor, al recibirlo"
     case "pos":
       return "El repartidor, con la foto del voucher"
     case "link":
       return "La pasarela, sola"
     default:
-      return method.collection === "al_recibir"
+      return method.collection === "on_delivery"
         ? "Quien entrega, al recibirlo"
         : "Tú o Ventas, con la captura"
   }
@@ -201,9 +201,9 @@ export interface LinkStatus {
   connection: {
     provider: "mercadopago"
     /** Cómo se conectó: entrando a la cuenta, o con las claves (el Access Token) de la tienda. */
-    via: "cuenta" | "claves"
+    via: "account" | "keys"
     state: "conectada" | "vencida" | "sin_permiso"
-    mode: "prueba" | "real"
+    mode: "test" | "live"
     account: string | null
     connectedAt: string
     connectedByName: string | null

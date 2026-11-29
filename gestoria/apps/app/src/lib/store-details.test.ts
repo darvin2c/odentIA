@@ -6,7 +6,7 @@ const saved: DataValues = {
   country: "PE",
   timeZone: "America/Lima",
   currency: "PEN",
-  hasRuc: "si",
+  hasRuc: "yes",
   taxId: "10456789124",
   legalName: "Rosa Quispe",
   fiscalAddress: "",
@@ -42,7 +42,7 @@ describe("lo que se manda al guardar Datos de la tienda", () => {
 
   it("sin RUC se quitan el RUC y sus datos", () => {
     expect(payloadOf({ ...saved, hasRuc: "no" }, saved)).toEqual({
-      taxRegime: "sin_ruc",
+      taxRegime: "no_ruc",
       taxId: null,
       legalName: null,
     })

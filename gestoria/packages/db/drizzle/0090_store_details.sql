@@ -13,10 +13,10 @@ ALTER TABLE "store" ADD COLUMN "social_tiktok" text;--> statement-breakpoint
 ALTER TABLE "store" ADD COLUMN "social_facebook" text;--> statement-breakpoint
 ALTER TABLE "store" ADD COLUMN "order_prefix" text;--> statement-breakpoint
 ALTER TABLE "sale_order" ADD CONSTRAINT "sale_order_stamp_check" CHECK (("sale_order"."currency" is null or "sale_order"."currency" ~ '^[A-Z]{3}$') and ("sale_order"."number_prefix" is null or "sale_order"."number_prefix" ~ '^[A-Z]{2,4}$'));--> statement-breakpoint
-ALTER TABLE "sale_order" ADD CONSTRAINT "sale_order_tax_regime_check" CHECK (tax_regime IN ('sin_ruc','rus','rer','rmt','general'));--> statement-breakpoint
-ALTER TABLE "store" ADD CONSTRAINT "store_tax_regime_check" CHECK (tax_regime IN ('sin_ruc','rus','rer','rmt','general'));--> statement-breakpoint
+ALTER TABLE "sale_order" ADD CONSTRAINT "sale_order_tax_regime_check" CHECK (tax_regime IN ('no_ruc','rus','rer','rmt','general'));--> statement-breakpoint
+ALTER TABLE "store" ADD CONSTRAINT "store_tax_regime_check" CHECK (tax_regime IN ('no_ruc','rus','rer','rmt','general'));--> statement-breakpoint
 ALTER TABLE "store" ADD CONSTRAINT "store_tax_id_check" CHECK ("store"."tax_id" is null or "store"."tax_id" ~ '^(10|20)[0-9]{9}$');--> statement-breakpoint
-ALTER TABLE "store" ADD CONSTRAINT "store_tax_regime_id_check" CHECK (("store"."tax_id" is not null) = coalesce("store"."tax_regime" <> 'sin_ruc', false));--> statement-breakpoint
+ALTER TABLE "store" ADD CONSTRAINT "store_tax_regime_id_check" CHECK (("store"."tax_id" is not null) = coalesce("store"."tax_regime" <> 'no_ruc', false));--> statement-breakpoint
 ALTER TABLE "store" ADD CONSTRAINT "store_tax_rus_check" CHECK ("store"."tax_regime" is distinct from 'rus' or "store"."tax_id" like '10%');--> statement-breakpoint
 ALTER TABLE "store" ADD CONSTRAINT "store_legal_check" CHECK (("store"."tax_id" is not null or ("store"."legal_name" is null and "store"."fiscal_address" is null)) and ("store"."legal_name" is null or char_length(btrim("store"."legal_name")) between 1 and 160) and ("store"."fiscal_address" is null or char_length(btrim("store"."fiscal_address")) between 1 and 250));--> statement-breakpoint
 ALTER TABLE "store" ADD CONSTRAINT "store_contact_whatsapp_check" CHECK ("store"."contact_whatsapp" is null or "store"."contact_whatsapp" ~ '^[+][1-9][0-9]{6,14}$');--> statement-breakpoint

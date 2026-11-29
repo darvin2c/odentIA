@@ -57,7 +57,7 @@ export async function seedDemoBrand(tx: Db, storeId: string): Promise<void> {
       },
       {
         storeId,
-        kind: "portada",
+        kind: "cover",
         contentType: "image/png",
         content: solidPng([251, 207, 232], 640),
         updatedBy: OWNER,

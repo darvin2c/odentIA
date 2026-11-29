@@ -15,7 +15,7 @@ export interface District {
   ipsos: string
 }
 
-export type FailedTrip = "primera_tienda" | "clienta" | "tienda"
+export type FailedTrip = "first_store" | "customer" | "store"
 
 export interface DeliverySetup {
   deliveries: DeliveryMethod[]
@@ -147,8 +147,8 @@ export function weekdaysText(days: number[]): string {
 
 /** Cuándo llega lo de una zona, como lo lee la tienda. */
 export function leadText(zone: Pick<DeliveryZone, "lead" | "cutoff" | "weekdays">): string {
-  if (zone.lead === "hoy") return `Hoy, si pide antes de la ${clockText(zone.cutoff ?? 0)}`
-  if (zone.lead === "dias") return weekdaysText(zone.weekdays)
+  if (zone.lead === "today") return `Hoy, si pide antes de la ${clockText(zone.cutoff ?? 0)}`
+  if (zone.lead === "days") return weekdaysText(zone.weekdays)
   return "Al día siguiente"
 }
 
@@ -167,20 +167,20 @@ export function hoursText(hours: OpeningHours): string {
 export const READY_TEXT = {
   "1h": "1 hora",
   "2h": "2 horas",
-  dia_siguiente: "Al día siguiente",
+  next_day: "Al día siguiente",
 } as const
 
 export const FAILED_TRIP_TEXT: Record<FailedTrip, string> = {
-  primera_tienda: "La primera vez lo asumo yo; el siguiente viaje lo paga ella",
-  clienta: "Cada viaje lo paga ella",
-  tienda: "Lo asumo siempre",
+  first_store: "La primera vez lo asumo yo; el siguiente viaje lo paga ella",
+  customer: "Cada viaje lo paga ella",
+  store: "Lo asumo siempre",
 }
 
 /** La misma regla, dicha a quien anota «No se entregó» (puede no ser quien la eligió). */
 export const FAILED_TRIP_NOTE: Record<FailedTrip, string> = {
-  primera_tienda: "la primera vez la tienda asume el viaje; el siguiente lo paga la clienta",
-  clienta: "cada viaje que se repite lo paga la clienta",
-  tienda: "la tienda asume siempre el viaje que se repite",
+  first_store: "la primera vez la tienda asume el viaje; el siguiente lo paga la clienta",
+  customer: "cada viaje que se repite lo paga la clienta",
+  store: "la tienda asume siempre el viaje que se repite",
 }
 
 /** Las agencias de siempre; otra se escribe. Solo dan el número: se sigue en su web. */

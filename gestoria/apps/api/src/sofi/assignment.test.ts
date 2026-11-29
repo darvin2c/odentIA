@@ -110,7 +110,7 @@ const OFFER_TEXT =
  * escribió en esa conversación (su primer mensaje, como de Sofi).
  */
 async function campaign(
-  options: { state?: ArgosBriefState; deadlineAt?: Date; consent?: "si" | "baja" } = {},
+  options: { state?: ArgosBriefState; deadlineAt?: Date; consent?: "yes" | "unsubscribed" } = {},
 ) {
   const conversationId = randomUUID()
   await db.ownerDb.insert(conversation).values({
@@ -131,7 +131,7 @@ async function campaign(
   await db.ownerDb.insert(saleOrder).values({
     storeId,
     number: Number(next),
-    state: "entregado",
+    state: "delivered",
     channel: "whatsapp",
     conversationId,
     customerId: record!.id,
@@ -141,7 +141,7 @@ async function campaign(
     deliveryListCents: 0,
     deliveryCents: 0,
     paymentName: "Yape",
-    paymentCollection: "comprobante",
+    paymentCollection: "proof",
     itemsAutoCents: 15900,
     subtotalCents: 15900,
     totalCents: 15900,
@@ -149,14 +149,14 @@ async function campaign(
     createdAt: before,
     updatedAt: before,
   })
-  const consent = options.consent ?? "si"
+  const consent = options.consent ?? "yes"
   const [said] = await db.ownerDb
     .insert(conversationMessage)
     .values({
       storeId,
       conversationId,
-      author: "cliente",
-      text: consent === "si" ? "Sí, avísame cuando llegue algo" : "ya no me mandes nada",
+      author: "customer",
+      text: consent === "yes" ? "Sí, avísame cuando llegue algo" : "ya no me mandes nada",
       actorUserId: "banco",
       createdAt: before,
     })
@@ -168,7 +168,7 @@ async function campaign(
     channel: "whatsapp",
     state: consent,
     messageId: said!.id,
-    quote: consent === "si" ? "Sí, avísame cuando llegue algo" : "ya no me mandes nada",
+    quote: consent === "yes" ? "Sí, avísame cuando llegue algo" : "ya no me mandes nada",
     actorUserId: SOFI_ACTOR,
     createdAt: before,
   })
@@ -179,7 +179,7 @@ async function campaign(
       conversationId,
       author: "sofi",
       text: "Hola Rocío, llegó algo en tu talla que creo que te va a gustar. ¿Te lo muestro?",
-      delivery: "sin_enviar",
+      delivery: "unsent",
       actorUserId: ARGOS_ACTOR,
     })
     .returning({ id: conversationMessage.id })
@@ -189,7 +189,7 @@ async function campaign(
       storeId,
       customerId: record!.id,
       conversationId,
-      action: "recuperar",
+      action: "win_back",
       ref: randomUUID(),
       weekOf: "2026-11-23",
       reason: REASON,
@@ -201,7 +201,7 @@ async function campaign(
       },
       deadlineAt: options.deadlineAt ?? new Date(Date.now() + 6 * HOUR),
       dont: ["Una sola oferta: no mejorarla si insiste.", "No escribir de nuevo si no responde."],
-      state: options.state ?? "escrito",
+      state: options.state ?? "written",
       messageId: first!.id,
     })
     .returning({ id: argosBrief.id })
@@ -213,10 +213,10 @@ async function write(conversationId: string, text: string, ...script: Step[]) {
   steps.push(...script)
   await db.ownerDb
     .insert(conversationMessage)
-    .values({ storeId, conversationId, author: "cliente", text, actorUserId: "banco" })
+    .values({ storeId, conversationId, author: "customer", text, actorUserId: "banco" })
   const result = await answer(deps(), storeId, conversationId)
   expect(steps).toHaveLength(0)
-  expect(result.status).toBe("respondio")
+  expect(result.status).toBe("replied")
   const [reply] = await db.ownerDb
     .select()
     .from(conversationMessage)
@@ -241,13 +241,13 @@ beforeAll(async () => {
       storeId,
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
       details: "987 654 321",
     })
     .returning({ id: storePaymentMethod.id })
   const [pickup] = await db.ownerDb
     .insert(storeDeliveryMethod)
-    .values({ storeId, name: "Recojo en la tienda", type: "OnSitePickup", cost: "gratis" })
+    .values({ storeId, name: "Recojo en la tienda", type: "OnSitePickup", cost: "free" })
     .returning({ id: storeDeliveryMethod.id })
   const [sandal] = await db.ownerDb
     .insert(product)
@@ -271,7 +271,7 @@ beforeAll(async () => {
   await db.ownerDb.insert(stockMovement).values({
     storeId,
     variantId: t37!.id,
-    kind: "entrada",
+    kind: "entry",
     quantity: 3,
     actorUserId: "banco",
   })
@@ -285,10 +285,10 @@ afterAll(async () => {
 describe("los nombres de las campañas", () => {
   it("las nueve, y «Lo nuevo» con la medida de la tienda", () => {
     expect(Object.keys(CAMPAIGN_TITLES)).toHaveLength(9)
-    expect(CAMPAIGN_TITLES.recuperar).toBe("Recuperar en riesgo")
-    expect(campaignTitle("nuevo", "Talla")).toBe("Lo nuevo, en su talla")
-    expect(campaignTitle("nuevo", "Tono")).toBe("Lo nuevo, en su tono")
-    expect(campaignTitle("nuevo", null)).toBe("Lo nuevo, en su talla")
+    expect(CAMPAIGN_TITLES.win_back).toBe("Recuperar en riesgo")
+    expect(campaignTitle("new", "Talla")).toBe("Lo nuevo, en su talla")
+    expect(campaignTitle("new", "Tono")).toBe("Lo nuevo, en su tono")
+    expect(campaignTitle("new", null)).toBe("Lo nuevo, en su talla")
     expect(campaignTitle("vip", "Tono")).toBe("Adelanto para VIP")
   })
 
@@ -340,14 +340,14 @@ describe("Sofi con el encargo", () => {
     expect(reply.text).toContain("S/ 159")
 
     const args = {
-      lineas: [{ variante_id: ids.t37, cantidad: 1, precio_unitario: 154 }],
-      entrega_id: ids.recojo,
-      pago_id: ids.yape,
+      lines: [{ variant_id: ids.t37, quantity: 1, unit_price: 154 }],
+      delivery_id: ids.recojo,
+      payment_id: ids.yape,
     }
     await write(
       conversationId,
       "¿me la dejas en 120?",
-      () => ({ toolCalls: [toolCall("cotizar", args)] }),
+      () => ({ toolCalls: [toolCall("quote", args)] }),
       () => ({
         content:
           "A ese precio no llego, pero te la dejo en S/ 154 si la pagas a tiempo. ¿La anoto?",
@@ -356,7 +356,7 @@ describe("Sofi con el encargo", () => {
     await write(
       conversationId,
       "ya, anótala",
-      () => ({ toolCalls: [toolCall("armar_pedido", { ...args, nombre: "Rocío Salas" })] }),
+      () => ({ toolCalls: [toolCall("build_order", { ...args, name: "Rocío Salas" })] }),
       () => ({ content: "Listo, Rocío: S/ 154. Yapea al 987 654 321 y mándame la captura." }),
     )
     const orders = await db.ownerDb
@@ -375,15 +375,15 @@ describe("Sofi con el encargo", () => {
     const { conversationId } = await campaign()
     // S/ 145 pasa el mínimo de la tienda (S/ 140), pero no lo más bajo del encargo (S/ 149).
     const below = {
-      lineas: [{ variante_id: ids.t37, cantidad: 1, precio_unitario: 145 }],
-      entrega_id: ids.recojo,
-      pago_id: ids.yape,
+      lines: [{ variant_id: ids.t37, quantity: 1, unit_price: 145 }],
+      delivery_id: ids.recojo,
+      payment_id: ids.yape,
     }
     let said = ""
     await write(
       conversationId,
       "¿me la dejas en 145?",
-      () => ({ toolCalls: [toolCall("cotizar", below)] }),
+      () => ({ toolCalls: [toolCall("quote", below)] }),
       (r) => {
         said = JSON.stringify(r.messages.at(-1))
         return { content: "Déjame ver qué puedo hacer." }
@@ -395,7 +395,7 @@ describe("Sofi con el encargo", () => {
       conversationId,
       "anótala así",
       () => ({
-        toolCalls: [toolCall("armar_pedido", { ...below, nombre: "Rocío Salas" })],
+        toolCalls: [toolCall("build_order", { ...below, name: "Rocío Salas" })],
       }),
       (r) => {
         said = JSON.stringify(r.messages.at(-1))
@@ -420,7 +420,7 @@ describe("Sofi con el encargo", () => {
       .values({
         storeId,
         number: Number(next),
-        state: "por_pagar",
+        state: "to_pay",
         channel: "whatsapp",
         conversationId,
         argosBriefId: briefId,
@@ -430,7 +430,7 @@ describe("Sofi con el encargo", () => {
         deliveryListCents: 0,
         deliveryCents: 0,
         paymentName: "Yape",
-        paymentCollection: "comprobante",
+        paymentCollection: "proof",
         itemsAutoCents: 14900,
         subtotalCents: 14900,
         totalCents: 14900,
@@ -446,8 +446,8 @@ describe("Sofi con el encargo", () => {
     await db.ownerDb.insert(orderPayment).values({
       storeId,
       orderId: order!.id,
-      kind: "comprobante",
-      status: "confirmado",
+      kind: "proof",
+      status: "confirmed",
       amountCents: 14900,
       methodName: "Yape",
       methodType: "68",
@@ -464,8 +464,8 @@ describe("Sofi con el encargo", () => {
 
   it("vencido, cerrado o con la baja, no lo lee y el pedido no lo lleva", async () => {
     const expired = await campaign({ deadlineAt: new Date(Date.now() - HOUR) })
-    const closed = await campaign({ state: "cerrado" })
-    const optedOut = await campaign({ consent: "baja" })
+    const closed = await campaign({ state: "closed" })
+    const optedOut = await campaign({ consent: "unsubscribed" })
     await withAgent(db.appDb, SOFI_ACTOR, storeId, async (tx) => {
       expect(await openBriefIn(tx, storeId, expired.conversationId, new Date())).toBeNull()
       expect(await openBriefIn(tx, storeId, closed.conversationId, new Date())).toBeNull()
@@ -477,20 +477,20 @@ describe("Sofi con el encargo", () => {
       })
 
     const args = {
-      lineas: [{ variante_id: ids.t37, cantidad: 1 }],
-      entrega_id: ids.recojo,
-      pago_id: ids.yape,
+      lines: [{ variant_id: ids.t37, quantity: 1 }],
+      delivery_id: ids.recojo,
+      payment_id: ids.yape,
     }
     await write(
       expired.conversationId,
       "quiero la sandalia blanca 37",
-      () => ({ toolCalls: [toolCall("cotizar", args)] }),
+      () => ({ toolCalls: [toolCall("quote", args)] }),
       () => ({ content: "Es S/ 159 con recojo en la tienda. ¿La anoto?" }),
     )
     await write(
       expired.conversationId,
       "sí",
-      () => ({ toolCalls: [toolCall("armar_pedido", { ...args, nombre: "Rocío Salas" })] }),
+      () => ({ toolCalls: [toolCall("build_order", { ...args, name: "Rocío Salas" })] }),
       () => ({ content: "Listo: S/ 159. Yapea al 987 654 321 y mándame la captura." }),
     )
     const [made] = await db.ownerDb
@@ -504,16 +504,16 @@ describe("Sofi con el encargo", () => {
   })
 
   it("la línea de arriba del chat: el más reciente ya escrito, con su campaña y su motivo", async () => {
-    const { conversationId } = await campaign({ state: "cerrado" })
+    const { conversationId } = await campaign({ state: "closed" })
     const line = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
       briefLineIn(tx, storeId, conversationId),
     )
     expect(line).toMatchObject({
-      action: "recuperar",
+      action: "win_back",
       title: "Recuperar en riesgo",
       reason: REASON,
       offer: OFFER_TEXT,
-      state: "cerrado",
+      state: "closed",
     })
     expect(typeof line?.deadlineAt).toBe("string")
     const none = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
@@ -528,7 +528,7 @@ describe("Sofi con el encargo", () => {
     const order = (number: number, argosBriefId: string) => ({
       storeId,
       number,
-      state: "por_pagar" as const,
+      state: "to_pay" as const,
       channel: "whatsapp" as const,
       conversationId: other.conversationId,
       argosBriefId,
@@ -538,7 +538,7 @@ describe("Sofi con el encargo", () => {
       deliveryListCents: 0,
       deliveryCents: 0,
       paymentName: "Yape",
-      paymentCollection: "comprobante" as const,
+      paymentCollection: "proof" as const,
       itemsAutoCents: 15900,
       subtotalCents: 15900,
       totalCents: 15900,

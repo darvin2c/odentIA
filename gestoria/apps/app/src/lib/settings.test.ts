@@ -19,18 +19,18 @@ import {
 
 /** Los permisos de cada rol, como los manda el servidor (`apps/api/src/permissions.ts`). */
 const SALES = [
-  "tienda.ver",
-  "equipo.ver",
-  "catalogo.ver",
-  "ventas.atender",
-  "pagos.confirmar",
-  "entregas",
-  "ayuda.pedir",
-  "avisos.recibir",
+  "store.view",
+  "team.view",
+  "catalog.view",
+  "sales.handle",
+  "payments.confirm",
+  "deliveries",
+  "help.request",
+  "notices.receive",
 ]
-const ADMIN = [...SALES, "equipo.gestionar", "configuracion", "costos.ver", "reportes.ver", "caja"]
+const ADMIN = [...SALES, "team.manage", "settings", "costs.view", "reports.view", "cash"]
 const OWNER = [...ADMIN, "plan"]
-const SUPPORT = ["tienda.ver", "equipo.ver", "catalogo.ver"]
+const SUPPORT = ["store.view", "team.view", "catalog.view"]
 
 type Seat = Parameters<typeof configGroupsFor>[0]
 const owner: Seat = { role: "owner", permissions: OWNER }
@@ -47,7 +47,6 @@ describe("qué ve cada rol en Configuración", () => {
       "Lo que falta",
       "Datos de la tienda",
       "Tu marca",
-      "Sofi",
       "Cobros",
       "Entregas",
       "Integraciones",
@@ -101,34 +100,41 @@ describe("qué ve cada rol en Configuración", () => {
     expect(configSectionOf("/settings/payment-methods")?.label).toBe("Cobros")
     expect(configSectionOf("/settings/notifications")?.label).toBe("Avisos al celular")
     expect(configSectionOf("/settings/otro")).toBeNull()
+    expect(configSectionOf("/sofi")).toBeNull()
+    expect(configSectionOf("/settings/sofi")).toBeNull()
+    expect(
+      configGroupsFor(owner)
+        .find((g) => g.label === "Vender")
+        ?.items.map((i) => i.label),
+    ).toEqual(["Cobros", "Entregas"])
   })
 })
 
 /** Calzados Rosa: tiene casi todo; le falta la pasarela y probar a Sofi. */
 const ROSA: ConfigOverview = {
   steps: [
-    { step: "datos", state: "hecho", skippable: false, sells: true },
-    { step: "catalogo", state: "hecho", skippable: false, sells: true },
-    { step: "pagos", state: "hecho", skippable: false, sells: true },
-    { step: "entregas", state: "hecho", skippable: false, sells: true },
+    { step: "details", state: "hecho", skippable: false, sells: true },
+    { step: "catalog", state: "hecho", skippable: false, sells: true },
+    { step: "payments", state: "hecho", skippable: false, sells: true },
+    { step: "deliveries", state: "hecho", skippable: false, sells: true },
     { step: "chats", state: "pronto", skippable: false, sells: true },
     { step: "sofi", state: "falta", skippable: true, sells: true },
-    { step: "equipo", state: "hecho", skippable: true, sells: false },
+    { step: "team", state: "hecho", skippable: true, sells: false },
   ],
   fiscal: { country: "PE", taxRegime: null },
   brand: { publicName: "Calzados Rosa", brandColor: "#be185d", logo: true, link: "calzadosrosa" },
   catalog: { products: 32, withStock: 30 },
   payments: [
-    { name: "Yape", typeCode: "68", collection: "comprobante" },
-    { name: "Plin", typeCode: "68", collection: "comprobante" },
-    { name: "Efectivo", typeCode: "10", collection: "al_recibir" },
+    { name: "Yape", typeCode: "68", collection: "proof" },
+    { name: "Plin", typeCode: "68", collection: "proof" },
+    { name: "Efectivo", typeCode: "10", collection: "on_delivery" },
   ],
   paymentLink: null,
   deliveries: [
     {
       name: "Reparto en Lima",
       type: "DeliveryModeOwnFleet",
-      cost: "por_zona",
+      cost: "by_zone",
       zones: 2,
       districts: 12,
       acceptsPayOnDelivery: true,
@@ -136,7 +142,7 @@ const ROSA: ConfigOverview = {
     {
       name: "Recojo en la tienda",
       type: "OnSitePickup",
-      cost: "gratis",
+      cost: "free",
       zones: 0,
       districts: 0,
       acceptsPayOnDelivery: false,
@@ -144,7 +150,7 @@ const ROSA: ConfigOverview = {
     {
       name: "Shalom",
       type: "ParcelService",
-      cost: "se_acuerda",
+      cost: "negotiated",
       zones: 0,
       districts: 0,
       acceptsPayOnDelivery: false,
@@ -162,7 +168,7 @@ const ROSA: ConfigOverview = {
   whatsapp: { displayNumber: null },
   plan: {
     name: "Emprende",
-    status: "activa",
+    status: "active",
     creditLeftCents: 1035,
     currency: "USD",
     toPay: false,
@@ -177,11 +183,15 @@ const CARMEN: ConfigOverview = {
   steps: ROSA.steps.map((s) => ({
     ...s,
     state:
-      s.step === "datos" || s.step === "pagos" ? "hecho" : s.step === "chats" ? "pronto" : "falta",
+      s.step === "details" || s.step === "payments"
+        ? "hecho"
+        : s.step === "chats"
+          ? "pronto"
+          : "falta",
   })),
   brand: { publicName: null, brandColor: null, logo: false, link: null },
   catalog: { products: 0, withStock: 0 },
-  payments: [{ name: "Yape", typeCode: "68", collection: "comprobante" }],
+  payments: [{ name: "Yape", typeCode: "68", collection: "proof" }],
   deliveries: [],
   slots: 0,
   team: { members: 1, invitations: 0, couriers: [], names: ["Carmen Huanca"], supportAsks: 0 },
@@ -209,7 +219,7 @@ describe("lo que falta para vender", () => {
     const link = more.find((i) => i.id === "link")
     expect(link?.action).toEqual({
       label: "Conectar pasarela",
-      path: "/settings/payment-methods",
+      path: "/settings/integrations/mercado-pago",
     })
     expect(link?.detail).toContain("Yape y Plin")
     // Los chats todavía dicen «Muy pronto»: Sofi no vende sola, y el título no lo promete.
@@ -233,14 +243,14 @@ describe("lo que falta para vender", () => {
     ])
     // En modo prueba la pasarela no cobra pedidos: queda por terminar, sin frenar la venta.
     const testing = toDoItems(
-      { ...ROSA, paymentLink: { provider: "mercadopago", mode: "prueba", state: "conectada" } },
+      { ...ROSA, paymentLink: { provider: "mercadopago", mode: "test", state: "conectada" } },
       STORE,
     ).more.find((i) => i.id === "link")
     expect(testing).toMatchObject({ state: "opcional", action: { label: "Terminar" } })
     expect(testing?.detail).toContain("modo prueba")
     expect(
       configLines(
-        { ...ROSA, paymentLink: { provider: "mercadopago", mode: "prueba", state: "conectada" } },
+        { ...ROSA, paymentLink: { provider: "mercadopago", mode: "test", state: "conectada" } },
         STORE,
       ).pagos,
     ).toMatchObject({ status: "Mercado Pago en prueba", pending: true })
@@ -252,7 +262,7 @@ describe("lo que falta para vender", () => {
       ...CARMEN,
       // El servidor no manda el link sin pasarela (`chargingPaymentsIn`) ni da el paso por hecho.
       payments: [],
-      steps: CARMEN.steps.map((s) => (s.step === "pagos" ? { ...s, state: "falta" } : s)),
+      steps: CARMEN.steps.map((s) => (s.step === "payments" ? { ...s, state: "falta" } : s)),
     }
     const payments = toDoItems(onlyLink, STORE).selling.find((i) => i.id === "pagos")
     expect(payments).toMatchObject({ state: "falta", action: { label: "Agregar un medio" } })
@@ -263,7 +273,7 @@ describe("lo que falta para vender", () => {
   it("con todo listo lo dice; sin Sofi, «para vender»", () => {
     const done: ConfigOverview = {
       ...ROSA,
-      paymentLink: { provider: "mercadopago", mode: "real", state: "conectada" },
+      paymentLink: { provider: "mercadopago", mode: "live", state: "conectada" },
       steps: ROSA.steps.map((s) => (s.step === "sofi" ? { ...s, state: "saltado" } : s)),
     }
     const { selling } = toDoItems(done, STORE)
@@ -286,7 +296,7 @@ describe("el RUC, que nunca frena una venta", () => {
 
   it("va en «Para vender más» hasta que responde; «Todavía no tengo RUC» ya es responder", () => {
     expect(fiscal("PE", null)).toMatchObject({ state: "opcional", action: { label: "Completar" } })
-    expect(fiscal("PE", "sin_ruc")).toMatchObject({
+    expect(fiscal("PE", "no_ruc")).toMatchObject({
       state: "hecho",
       detail: "Dijiste que todavía no tienes RUC.",
     })
@@ -302,7 +312,7 @@ describe("el RUC, que nunca frena una venta", () => {
     const line = (taxRegime: ConfigOverview["fiscal"]["taxRegime"], currency = "PEN") =>
       configLines({ ...ROSA, fiscal: { country: "PE", taxRegime } }, { ...STORE, currency }).datos
         ?.summary
-    expect(line("sin_ruc")).toBe("Calzados Rosa · Sin RUC · Soles")
+    expect(line("no_ruc")).toBe("Calzados Rosa · Sin RUC · Soles")
     expect(line("rmt")).toBe("Calzados Rosa · MYPE Tributario · Soles")
     expect(line(null, "USD")).toBe("Calzados Rosa · Dólares")
   })
@@ -337,8 +347,8 @@ describe("cómo está cada parte", () => {
       {
         ...ROSA,
         payments: [
-          { name: "Yape", typeCode: "68", collection: "comprobante" },
-          { name: "Efectivo al recibir", typeCode: "10", collection: "al_recibir" },
+          { name: "Yape", typeCode: "68", collection: "proof" },
+          { name: "Efectivo al recibir", typeCode: "10", collection: "on_delivery" },
         ],
       },
       STORE,
@@ -366,7 +376,7 @@ describe("cómo está cada parte", () => {
     const owing = configLines({ ...ROSA, plan: { ...ROSA.plan!, toPay: true } }, STORE)
     expect(owing.plan).toMatchObject({ status: "Por pagar", pending: true })
     const late = configLines(
-      { ...ROSA, plan: { ...ROSA.plan!, status: "gracia", toPay: true } },
+      { ...ROSA, plan: { ...ROSA.plan!, status: "grace", toPay: true } },
       STORE,
     )
     expect(late.plan).toMatchObject({ status: "Pago pendiente", pending: true })
@@ -400,7 +410,7 @@ describe("el buscador de Configuración", () => {
       expect.arrayContaining([
         "Yape › Cobros",
         "Yape, Plin y transferencias › Cobros",
-        "Cobrar por link de pago › Cobros",
+        "Cobrar por link de pago › Integraciones",
         "Pago al recibir por forma de entrega › Entregas",
       ]),
     )
@@ -414,6 +424,19 @@ describe("el buscador de Configuración", () => {
         "Hora de la tienda › Datos de la tienda",
         "Franjas de entrega › Entregas",
       ]),
+    )
+  })
+
+  it("los enlaces a Sofi salen hacia Tus agentes, con los mismos permisos", () => {
+    expect(sectionById("sofi")).toMatchObject({
+      path: "/sofi",
+      needs: "settings",
+      support: false,
+    })
+    expect(searchConfig("probar a Sofi", owner, entries)[0]?.section.path).toBe("/sofi")
+    expect(searchConfig("sofi", sales, entries)).toEqual([])
+    expect(toDoItems(ROSA, STORE).selling.find((item) => item.id === "sofi")?.action.path).toBe(
+      "/sofi",
     )
   })
 
@@ -438,4 +461,27 @@ describe("el buscador de Configuración", () => {
       "WhatsApp de ventas, correo y redes › Datos de la tienda",
     ])
   })
+})
+
+it("el buscador abre la conexión de Mercado Pago y mantiene el permiso", () => {
+  const matches = searchConfig("mercado pago", owner, SEARCH_INDEX)
+  expect(matches.length).toBeGreaterThan(0)
+  for (const match of matches)
+    expect(match.section.path).toBe("/settings/integrations/mercado-pago")
+  expect(searchConfig("mercado pago", sales, SEARCH_INDEX)).toEqual([])
+  expect(configSectionOf("/settings/integrations/mercado-pago")?.needs).toBe("settings")
+})
+
+it("Integraciones distingue WhatsApp conectado de Mercado Pago caído", () => {
+  const lines = configLines(
+    {
+      ...ROSA,
+      whatsapp: { displayNumber: "+447700900850" },
+      paymentLink: { provider: "mercadopago", mode: "live", state: "sin_permiso" },
+    },
+    STORE,
+  )
+  expect(lines.integraciones?.summary).toContain("WhatsApp +447700900850: Conectado")
+  expect(lines.integraciones?.summary).toContain("Mercado Pago: Se cayó")
+  expect(lines.integraciones?.status).not.toBe("Conectado")
 })

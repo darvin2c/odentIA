@@ -25,7 +25,7 @@ import { addDays, startOfDay, storeClockIn } from "./time.js"
  */
 
 /** El efectivo: el tipo 10 de UN/CEFACT 4461, cobrado en la puerta. */
-const CASH = sql`p.kind = 'al_recibir' and p.method_type = '10' and p.status = 'confirmado'`
+const CASH = sql`p.kind = 'on_delivery' and p.method_type = '10' and p.status = 'confirmed'`
 
 /**
  * Lo cobrado entre dos momentos (sin `to`, hasta ahora): los pagos confirmados, por la hora en que
@@ -44,7 +44,7 @@ export async function collectedBetween(tx: Db, storeId: string, from: Date, to: 
     select p.method_name as method, p.method_type as type,
       coalesce(sum(p.amount_cents), 0) as cents, count(distinct p.order_id) as orders
     from order_payment p join sale_order o on o.id = p.order_id
-    where p.store_id = ${storeId} and p.status = 'confirmado' and o.test = false
+    where p.store_id = ${storeId} and p.status = 'confirmed' and o.test = false
       and p.reviewed_at >= ${from.toISOString()} ${until}
     group by p.method_name, p.method_type
     order by 3 desc, 1`)
@@ -59,7 +59,7 @@ export async function collectedBetween(tx: Db, storeId: string, from: Date, to: 
     select count(distinct p.order_id) filter (where o.exchange_of_id is null) as orders,
       count(*) as payments
     from order_payment p join sale_order o on o.id = p.order_id
-    where p.store_id = ${storeId} and p.status = 'confirmado' and o.test = false
+    where p.store_id = ${storeId} and p.status = 'confirmed' and o.test = false
       and p.reviewed_at >= ${from.toISOString()} ${until}`)
   return {
     cents: byMethod.reduce((total, one) => total + one.cents, 0),
@@ -118,7 +118,7 @@ export async function cashBox(
   day?: string,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "caja", async (tx) => {
+  return inStore(appDb, person, storeId, "cash", async (tx) => {
     const { timeZone, today } = await storeClockIn(tx, storeId, now)
     const chosen = day ?? today
     const from = startOfDay(timeZone, chosen)
@@ -129,7 +129,7 @@ export async function cashBox(
     const [due] = await tx.execute<{ orders: string; cents: string }>(sql`
       select count(*) filter (where b.due_cents > 0) as orders, coalesce(sum(b.due_cents), 0) as cents
       from sale_order o join order_balance b on b.order_id = o.id
-      where ${onBoard(storeId, chosen, today, timeZone)} and o.state in ('por_salir', 'en_camino')`)
+      where ${onBoard(storeId, chosen, today, timeZone)} and o.state in ('to_ship', 'on_the_way')`)
     const toReceive = await cashToReceiveIn(tx, storeId)
     const names = await courierNamesIn(tx, storeId)
     const received = await tx
@@ -194,7 +194,7 @@ export async function receiveCash(
   storeId: string,
   input: z.infer<typeof receiveInput>,
 ) {
-  return inStore(appDb, person, storeId, "caja", async (tx) => {
+  return inStore(appDb, person, storeId, "cash", async (tx) => {
     const ids = [...new Set(input.paymentIds)]
     // Se bloquean sus pedidos, no los pagos: la regla de la base solo deja tocar (y bloquear) un
     // pago que espera revisión, y estos ya están confirmados. Si dos personas reciben el mismo

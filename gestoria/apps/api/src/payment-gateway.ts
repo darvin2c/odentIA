@@ -81,7 +81,7 @@ export async function linkTokenIn(tx: Db, storeId: string): Promise<string> {
 
 /** Se cobran pedidos por link: conectada, al día y cobrando de verdad. */
 export function chargesOrders(link: Awaited<ReturnType<typeof linkStateIn>>): boolean {
-  return Boolean(link?.usable && link.mode === "real")
+  return Boolean(link?.usable && link.mode === "live")
 }
 
 /**
@@ -92,7 +92,7 @@ export async function forgetOpenLinks(tx: Db, storeId: string) {
   await tx
     .update(saleOrder)
     .set({ linkUrl: null, linkRef: null, linkExpiresAt: null, updatedAt: new Date() })
-    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.state, "por_pagar")))
+    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.state, "to_pay")))
 }
 
 /** Los links enviados que todavía se pueden pagar: al desconectar, ya no se confirmarán solos. */
@@ -103,7 +103,7 @@ async function openLinksIn(tx: Db, storeId: string, now: Date) {
     .where(
       and(
         eq(saleOrder.storeId, storeId),
-        eq(saleOrder.state, "por_pagar"),
+        eq(saleOrder.state, "to_pay"),
         isNotNull(saleOrder.linkUrl),
         or(isNull(saleOrder.linkExpiresAt), gt(saleOrder.linkExpiresAt, now)),
       ),
@@ -124,7 +124,7 @@ function accountDoorClosed(): StoreError {
   return new StoreError(
     409,
     "LINK_ACCOUNT_UNAVAILABLE",
-    "Conecta Mercado Pago con tus claves: toca «Conectar con mis claves» en Cobros.",
+    "Conecta Mercado Pago con tus claves: toca «Conectar con mis claves» en Integraciones › Mercado Pago.",
   )
 }
 
@@ -136,7 +136,7 @@ export async function paymentLinkStatus(
   deps: LinkDeps,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "store.view", async (tx) => {
     const link = await linkStateIn(tx, storeId, now)
     const [by] = link
       ? await tx
@@ -189,7 +189,7 @@ export async function paymentLinkStatus(
   })
 }
 
-export const connectInput = z.object({ mode: z.enum(["prueba", "real"]).default("prueba") })
+export const connectInput = z.object({ mode: z.enum(["test", "live"]).default("test") })
 
 /**
  * Empieza a conectar: guarda el intento (su `state`, resumido, y el verificador de PKCE) y da la
@@ -210,7 +210,7 @@ export async function startConnect(
   const secret = base64url(randomBytes(32))
   const verifier = base64url(randomBytes(32))
   const state = `${storeId}.${secret}`
-  await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  await inStore(appDb, person, storeId, "settings", async (tx) => {
     await tx.insert(storePaymentLinkAttempt).values({
       stateHash: sha256(secret).toString("hex"),
       storeId,
@@ -259,7 +259,7 @@ export async function finishConnect(
   if (!parts)
     throw new StoreError(400, "LINK_STATE", "Ese regreso no es de gestorIA. Vuelve a conectar.")
   const storeId = parts[1]!
-  const attempt = await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  const attempt = await inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .update(storePaymentLinkAttempt)
       .set({ usedAt: now })
@@ -285,7 +285,7 @@ export async function finishConnect(
   const tokens = await adapter.exchange(app, {
     code: input.code,
     verifier: attempt.verifier,
-    test: attempt.mode === "prueba",
+    test: attempt.mode === "test",
   })
   const account = await adapter.account(tokens.accessToken)
   if (account === "sin_permiso")
@@ -294,7 +294,7 @@ export async function finishConnect(
       "LINK_PROVIDER",
       "Mercado Pago no reconoce esa cuenta. Vuelve a conectar.",
     )
-  await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  await inStore(appDb, person, storeId, "settings", async (tx) => {
     await saveConnection(tx, person, storeId, {
       provider: attempt.provider,
       accessTokenEnc: sealSecret(key, storeId, tokens.accessToken),
@@ -308,7 +308,7 @@ export async function finishConnect(
       // se lee siempre de Mercado Pago.
       webhookSecretEnc: null,
       hint: tokens.accessToken.slice(-4),
-      connectedWith: "cuenta",
+      connectedWith: "account",
       checkedAt: now,
       connectedBy: person.userId,
       connectedAt: now,
@@ -338,7 +338,7 @@ async function saveConnection(
   if (!before || before.providerUserId !== values.providerUserId || before.mode !== values.mode)
     await forgetOpenLinks(tx, storeId)
   // Cobrando de verdad, Sofi ofrece el link: si la tienda no tenía su medio, se crea encendido.
-  if (values.mode === "real") {
+  if (values.mode === "live") {
     const [method] = await tx
       .select({ id: storePaymentMethod.id })
       .from(storePaymentMethod)
@@ -355,7 +355,7 @@ async function saveConnection(
   await tx.insert(storeEvent).values({
     storeId,
     actorUserId: person.userId,
-    action: "configuracion.pago",
+    action: "settings.payment",
     subject: "Link de pago",
     detail: { conectado: values.provider, modo: values.mode, con: values.connectedWith },
   })
@@ -376,7 +376,7 @@ const CLIENT_SECRET = /^[A-Za-z0-9]{32}$/
 const CLIENT_ID = /^\d{6,20}$/
 
 export const keysInput = z.object({
-  mode: z.enum(["prueba", "real"]),
+  mode: z.enum(["test", "live"]),
   accessToken: z.string().trim().max(400),
 })
 
@@ -385,7 +385,7 @@ const tokenError = (message: string) =>
 
 /** Lo que se ve mal en lo pegado, antes de preguntar a Mercado Pago. */
 export function keysProblem(token: string, mode: PaymentLinkMode): string | null {
-  const what = mode === "prueba" ? "de prueba" : "de producción"
+  const what = mode === "test" ? "de prueba" : "de producción"
   if (!token) return `Pega aquí el Access Token ${what}.`
   if (PUBLIC_KEY.test(token))
     return "Esa es la «Public Key». Copia la otra clave, la que dice «Access Token»."
@@ -393,7 +393,7 @@ export function keysProblem(token: string, mode: PaymentLinkMode): string | null
     return "Ese es el «Client ID» o el «Client Secret». Copia la clave que dice «Access Token»."
   if (!ACCESS_TOKEN.test(token))
     return "Eso no parece un Access Token: empieza con APP_USR- y es largo. Cópialo de nuevo, entero."
-  if (mode === "real" && token.startsWith("TEST-"))
+  if (mode === "live" && token.startsWith("TEST-"))
     return "Ese es el Access Token de prueba. Para cobrar de verdad, copia el de «Producción»."
   return null
 }
@@ -426,7 +426,7 @@ async function verifyKeys(
   const key = deps.secretsKey
   if (!key) throw unavailable()
   // Primero el permiso: quien no conecta no usa esto para preguntar por tokens.
-  await inStore(appDb, person, storeId, "configuracion", async () => {})
+  await inStore(appDb, person, storeId, "settings", async () => {})
   const problem = keysProblem(input.accessToken, input.mode)
   if (problem) throw tokenError(problem)
   tryBudget(storeId, now.getTime())
@@ -435,7 +435,7 @@ async function verifyKeys(
     throw tokenError(
       "Mercado Pago no reconoce ese Access Token. Cópialo de nuevo desde «Credenciales», entero.",
     )
-  if (input.mode === "real" && account.test)
+  if (input.mode === "live" && account.test)
     throw tokenError(
       "Ese es de una cuenta de prueba. Para cobrar de verdad, copia el Access Token de «Producción».",
     )
@@ -468,7 +468,7 @@ export async function connectWithKeys(
   now = new Date(),
 ) {
   const { key, account } = await verifyKeys(appDb, person, storeId, input, deps, now)
-  await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  await inStore(appDb, person, storeId, "settings", async (tx) => {
     await saveConnection(tx, person, storeId, {
       provider: "mercadopago",
       accessTokenEnc: sealSecret(key, storeId, input.accessToken),
@@ -481,7 +481,7 @@ export async function connectWithKeys(
       // El pago se lee siempre de Mercado Pago: no hace falta la clave de los avisos.
       webhookSecretEnc: null,
       hint: input.accessToken.slice(-4),
-      connectedWith: "claves",
+      connectedWith: "keys",
       checkedAt: now,
       connectedBy: person.userId,
       connectedAt: now,
@@ -558,7 +558,7 @@ export async function revokeLinkIn(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: null,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: "Link de pago",
       detail: { sinPermiso: row.provider },
     })
@@ -585,7 +585,7 @@ export async function checkKeyLinks(ownerDb: Db, deps: LinkDeps, now = new Date(
     .from(storePaymentLink)
     .where(
       and(
-        eq(storePaymentLink.connectedWith, "claves"),
+        eq(storePaymentLink.connectedWith, "keys"),
         isNull(storePaymentLink.revokedAt),
         notDemo,
         or(
@@ -620,7 +620,7 @@ export async function checkKeyLinks(ownerDb: Db, deps: LinkDeps, now = new Date(
 }
 
 export async function disconnectPaymentLink(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .delete(storePaymentLink)
       .where(eq(storePaymentLink.storeId, storeId))
@@ -630,7 +630,7 @@ export async function disconnectPaymentLink(appDb: Db, person: Person, storeId: 
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.pago",
+      action: "settings.payment",
       subject: "Link de pago",
       detail: { desconectado: row.provider },
     })
@@ -674,12 +674,12 @@ export async function createTrialLink(
 ) {
   const key = deps.secretsKey
   if (!key) throw unavailable()
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`link-de-prueba:${storeId}`}))`)
     const link = await linkStateIn(tx, storeId, now)
     if (!link?.usable)
       throw new StoreError(409, "LINK_NOT_CONNECTED", "Primero conecta Mercado Pago.")
-    if (link.mode !== "prueba")
+    if (link.mode !== "test")
       throw new StoreError(
         409,
         "LINK_REAL_MODE",
@@ -859,7 +859,7 @@ export async function renewPaymentLinks(ownerDb: Db, deps: LinkDeps, now = new D
       const tokens = await deps.adapters[row.provider].refresh(
         app,
         openSecret(key, row.storeId, row.refreshTokenEnc!),
-        row.mode === "prueba",
+        row.mode === "test",
       )
       const saved = await ownerDb
         .update(storePaymentLink)

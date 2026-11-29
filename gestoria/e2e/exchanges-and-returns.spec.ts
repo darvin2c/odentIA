@@ -86,21 +86,21 @@ test.beforeAll(async () => {
     await call("POST", "/payment-methods", {
       name: "Yape de la tienda",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).method.id
   setup.efectivo = (
     await call("POST", "/payment-methods", {
       name: "Efectivo en la puerta",
       typeCode: "10",
-      collection: "al_recibir",
+      collection: "on_delivery",
     })
   ).method.id
   setup.reparto = (
     await call("POST", "/delivery-methods", {
       name: "Reparto de cambios",
       type: "DeliveryModeOwnFleet",
-      cost: "por_zona",
+      cost: "by_zone",
       zones: [{ name: "San Isidro", priceCents: 1000 }],
       acceptsPayOnDelivery: true,
     })
@@ -116,7 +116,7 @@ test.beforeAll(async () => {
   setup.t38 = variants.find((v) => v.optionValues[0] === "38")?.id
   setup.t39 = variants.find((v) => v.optionValues[0] === "39")?.id
   for (const variant of [setup.t38, setup.t39])
-    await call("POST", `/variants/${variant}/movements`, { kind: "entrada", quantity: 3 })
+    await call("POST", `/variants/${variant}/movements`, { kind: "entry", quantity: 3 })
 })
 
 /**

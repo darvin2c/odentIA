@@ -5,9 +5,9 @@ import type { PaymentCollection } from "./store"
 
 /** Lo que la pantalla sabe de Sofi, Argos y Reportes (paso B5), como lo dice el servidor. */
 
-export type AgentTone = "cercana" | "formal" | "directa"
-export type AgentAddress = "tu" | "usted"
-export type AgentEmojis = "ninguno" | "pocos"
+export type AgentTone = "friendly" | "formal" | "direct"
+export type AgentAddress = "informal" | "formal"
+export type AgentEmojis = "none" | "few"
 
 /** El horario del equipo: días ISO 8601 (1 = lunes … 7 = domingo) y horas «HH:MM» de la tienda. */
 export interface TeamHours {
@@ -60,7 +60,7 @@ export interface KnowledgeView {
 /** Cómo suena cada tono: el ejemplo que ve la tienda al elegir (el mismo que lee Sofi). */
 export const TONES: { value: AgentTone; label: string; example: string }[] = [
   {
-    value: "cercana",
+    value: "friendly",
     label: "Cercana",
     example: "«Es el que más sale, Ana, ¡te va a encantar!»",
   },
@@ -70,7 +70,7 @@ export const TONES: { value: AgentTone; label: string; example: string }[] = [
     example: "«Le comento, Ana, que es nuestro modelo más vendido.»",
   },
   {
-    value: "directa",
+    value: "direct",
     label: "Directa",
     example: "«Lo tengo en tu talla. ¿Te lo envío?»",
   },
@@ -88,13 +88,13 @@ export const DAYS = [
 
 export interface ConversationMessage {
   id: string
-  author: "cliente" | "sofi" | "persona"
+  author: "customer" | "sofi" | "person"
   text: string
   createdAt: string
-  delivery: "prueba" | "sin_enviar" | null
+  delivery: "test" | "unsent" | null
   needsTemplate: boolean
   /** El seguimiento o la campaña por la que Sofi lo escribió (`FOLLOW_UPS`). */
-  followUp: "pago" | "gracias" | "volvio" | "volver" | CampaignAction | null
+  followUp: "payment" | "thanks" | "back_in_stock" | "come_back" | CampaignAction | null
   byArgos: boolean
   /** La clienta mandó una foto con este mensaje (se pide aparte). */
   hasPhoto?: boolean
@@ -129,9 +129,9 @@ export interface ConversationMessage {
 
 export interface ConversationView {
   id: string
-  channel: "whatsapp" | "instagram" | "messenger" | "prueba"
+  channel: "whatsapp" | "instagram" | "messenger" | "test"
   customerName: string | null
-  handler: "sofi" | "persona"
+  handler: "sofi" | "person"
   waitingReason: string | null
   /** Lo que costó el modelo: solo para quien ve Reportes. */
   costMicros?: number
@@ -157,14 +157,14 @@ export interface ConversationView {
 }
 
 export type AnswerStatus =
-  | "respondio"
-  | "persona"
-  | "apagada"
-  | "nada"
-  | "ocupada"
-  | "sin_modelo"
-  | "detenida"
-  | "fuera_de_horario"
+  | "replied"
+  | "person"
+  | "off"
+  | "nothing"
+  | "busy"
+  | "no_model"
+  | "stopped"
+  | "outside_hours"
 
 export interface StoreReport {
   period: "hoy" | "semana" | "mes"
@@ -201,7 +201,7 @@ export interface StoreReport {
 /** Lo que hizo Argos y la semana (Reportes). Lo que le toca al equipo está en Inicio. */
 export interface ArgosBoard {
   done: {
-    kind: "pago" | "gracias" | "volvio" | "volver"
+    kind: "payment" | "thanks" | "back_in_stock" | "come_back"
     title: string
     messages: { customer: string | null; text: string; needsTemplate: boolean; at: string }[]
   }[]

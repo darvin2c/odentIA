@@ -95,7 +95,7 @@ export async function moveStoreImages(ownerDb: Db, store: Storage, batch = 20): 
     (row) => {
       const key = brandImageKey(
         row.storeId,
-        row.kind === "portada" ? "cover" : "logo",
+        row.kind === "cover" ? "cover" : "logo",
         crypto.randomUUID(),
       )
       return moveOne(store, key, new Uint8Array(row.content!), row.contentType, async () => {

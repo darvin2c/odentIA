@@ -118,7 +118,7 @@ export function BrandPage() {
 }
 
 /** El logo o la portada guardados, como URL del navegador (se piden con la sesión). */
-function useSavedImage(storeId: string, kind: "logo" | "portada", version: number | null) {
+function useSavedImage(storeId: string, kind: "logo" | "cover", version: number | null) {
   const blob = useQuery({
     queryKey: ["marca-imagen", storeId, kind, version],
     queryFn: () => api<Blob>(`/api/stores/${storeId}/brand/${kind}?v=${version}`, { as: "blob" }),
@@ -233,7 +233,7 @@ interface NewLogo {
 }
 
 /** Quién recibe lo que se pega con Ctrl + V: el logo o la portada. */
-type Pickers = RefObject<{ logo?: (file: File) => void; portada?: (file: File) => void }>
+type Pickers = RefObject<{ logo?: (file: File) => void; cover?: (file: File) => void }>
 type LogoDraft = { kind: "igual" } | { kind: "quitar" } | ({ kind: "nuevo" } & NewLogo)
 type CoverDraft = { kind: "igual" } | { kind: "quitar" } | { kind: "nuevo"; file: File }
 
@@ -269,12 +269,12 @@ function payloadOf(values: BrandValues, savedLink: string | null) {
 }
 
 function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
-  const canEdit = store.permissions.includes("configuracion")
+  const canEdit = store.permissions.includes("settings")
   const queryClient = useQueryClient()
   const id = useId()
   const saved = brand.brandColor ?? GESTORIA_COLOR
   const savedLogo = useSavedImage(store.id, "logo", brand.logo?.version ?? null)
-  const savedCover = useSavedImage(store.id, "portada", brand.cover?.version ?? null)
+  const savedCover = useSavedImage(store.id, "cover", brand.cover?.version ?? null)
   const [adjusting, setAdjusting] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const coverZone = useRef<HTMLDivElement>(null)
@@ -299,8 +299,8 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
       if (value.logo.kind === "nuevo") body.set("logo", value.logo.blob, "logo")
       else if (value.logo.kind === "quitar") body.append("quitar", "logo")
       if (value.cover.kind === "nuevo")
-        body.set("portada", await shrinkPhoto(value.cover.file), "portada")
-      else if (value.cover.kind === "quitar") body.append("quitar", "portada")
+        body.set("cover", await shrinkPhoto(value.cover.file), "cover")
+      else if (value.cover.kind === "quitar") body.append("quitar", "cover")
       const { brand: next } = await api<{ brand: BrandView }>(`/api/stores/${store.id}/brand`, {
         method: "POST",
         form: body,
@@ -315,7 +315,7 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
     },
   })
   const { onSubmit, isSubmitting, error } = useFormSurface(form, {
-    fieldMap: { brandColor: "color", portada: "cover" },
+    fieldMap: { brandColor: "color", cover: "cover" },
   })
   // Las imágenes nuevas, aún sin guardar, como URL del navegador (se liberan solas).
   const logoDraft = useStore(form.store, (state) => state.values.logo)
@@ -334,7 +334,7 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
       if (!file) return
       event.preventDefault()
       const inCover = coverZone.current?.contains(document.activeElement) ?? false
-      pickers.current[inCover ? "portada" : "logo"]?.(file)
+      pickers.current[inCover ? "cover" : "logo"]?.(file)
     }
     document.addEventListener("paste", onPaste)
     return () => document.removeEventListener("paste", onPaste)
@@ -1042,12 +1042,12 @@ function CoverField({
   const input = useRef<HTMLInputElement>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const choose = (file: File) => {
-    const bad = pickProblem(file, "portada")
+    const bad = pickProblem(file, "cover")
     setProblem(bad)
     if (bad) return
     onPicked(file)
   }
-  pickers.current.portada = choose
+  pickers.current.cover = choose
   const { over, handlers } = useDrop(choose, canEdit)
   const serverError = typeof error === "string" ? error : null
   return (
@@ -1248,7 +1248,7 @@ function ClientPreview({
   link: string
 }) {
   const [view, setView] = useState<PreviewView>("catalogo")
-  const seesCatalog = store.permissions.includes("catalogo.ver")
+  const seesCatalog = store.permissions.includes("catalog.view")
   const catalog = useQuery({
     queryKey: ["catalogo", store.id],
     queryFn: () => api<{ products: CatalogItem[] }>(`/api/stores/${store.id}/catalog`),

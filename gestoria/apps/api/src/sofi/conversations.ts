@@ -120,7 +120,7 @@ export async function agentSettings(
   storeId: string,
   modelReady: boolean,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx.select().from(storeAgent).where(eq(storeAgent.storeId, storeId))
     const settings = row
       ? {
@@ -141,7 +141,7 @@ export async function agentSettings(
         customerName: conversation.customerName,
       })
       .from(conversation)
-      .where(and(eq(conversation.storeId, storeId), eq(conversation.channel, "prueba")))
+      .where(and(eq(conversation.storeId, storeId), eq(conversation.channel, "test")))
       .orderBy(desc(conversation.updatedAt))
       .limit(10)
     // Si la administración detuvo a Sofi (la cuenta no puede seguir o llegó a su tope).
@@ -212,7 +212,7 @@ export async function saveAgentSettings(
   storeId: string,
   input: z.infer<typeof agentSettingsInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const { version, ...change } = input
     const before = await lockedAgent(tx, storeId, person)
     if (versionOf(before) !== version) throw STALE()
@@ -224,13 +224,13 @@ export async function saveAgentSettings(
     // «Recordar el pago» e «Invitar a volver» son hoy campañas de Argos: el interruptor mueve su
     // modo (carrito; recuperar y despertar), y el modo de cada campaña sigue mandando.
     const modes: [ArgosAction, boolean, boolean][] = [
-      ["carrito", input.followPayment ?? before.followPayment, before.followPayment],
-      ["recuperar", input.followReturn ?? before.followReturn, before.followReturn],
-      ["despertar", input.followReturn ?? before.followReturn, before.followReturn],
+      ["cart", input.followPayment ?? before.followPayment, before.followPayment],
+      ["win_back", input.followReturn ?? before.followReturn, before.followReturn],
+      ["wake_up", input.followReturn ?? before.followReturn, before.followReturn],
     ]
     for (const [action, on, was] of modes) {
       if (was === on) continue
-      const mode = on ? "solo" : "pausa"
+      const mode = on ? "auto" : "paused"
       await tx
         .insert(argosActionSetting)
         .values({ storeId, action, mode, updatedBy: person.userId })
@@ -253,7 +253,7 @@ export async function setAgentEnabled(
   storeId: string,
   input: z.infer<typeof agentStateInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const before = await lockedAgent(tx, storeId, person)
     if (before.enabled === input.enabled) return input
     await tx
@@ -263,7 +263,7 @@ export async function setAgentEnabled(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.sofi",
+      action: "settings.sofi",
       subject: "Sofi",
       detail: { encendida: input.enabled },
     })
@@ -276,30 +276,30 @@ export async function setAgentEnabled(
  * escribe quien cambia la configuración (lienzo «gestorIA como odentIA», tablero 10).
  */
 export async function newTestConversation(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .insert(conversation)
-      .values({ storeId, channel: "prueba", createdBy: person.userId })
+      .values({ storeId, channel: "test", createdBy: person.userId })
       .returning({ id: conversation.id })
     return { id: row!.id }
   })
 }
 
 const TOOL_WORDS: Record<string, string> = {
-  buscar_productos: "Buscó en el catálogo",
-  cotizar: "Calculó el total",
-  armar_pedido: "Anotó el pedido",
-  link_de_pago: "Pidió el link de pago",
-  anotar_pago: "Anotó la captura",
-  ver_envio: "Miró el envío al distrito",
-  ver_pedidos: "Miró los pedidos",
-  avisar_cuando_vuelva: "Quedó en avisar cuando vuelva",
-  pasar_a_persona: "La pasó a una persona",
-  mandar_foto: "Mandó una foto o el video",
-  anotar_pregunta: "Le preguntó a la tienda",
-  leer_lo_que_sabe: "Leyó «Lo que sabe»",
-  anotar_permiso: "Anotó si quiere promociones",
-  anotar_baja: "Anotó la baja de promociones",
+  search_products: "Buscó en el catálogo",
+  quote: "Calculó el total",
+  build_order: "Anotó el pedido",
+  payment_link: "Pidió el link de pago",
+  record_payment: "Anotó la captura",
+  view_shipping: "Miró el envío al distrito",
+  view_orders: "Miró los pedidos",
+  notify_when_back: "Quedó en avisar cuando vuelva",
+  hand_off_to_person: "La pasó a una persona",
+  send_photo: "Mandó una foto o el video",
+  record_question: "Le preguntó a la tienda",
+  read_knowledge: "Leyó «Lo que sabe»",
+  record_consent: "Anotó si quiere promociones",
+  record_unsubscribe: "Anotó la baja de promociones",
 }
 
 /** Por qué no ofreció nada aunque lo intentó (`bargainProblem`), en palabras de la tienda. */
@@ -350,7 +350,7 @@ export function whyOf(detail: Record<string, unknown>): string[] {
 
 /**
  * Lo que hizo Sofi para responder, en palabras del equipo (la marca «Agente» del tablero 8). Lo
- * que costó el modelo es una cifra de Reportes: va solo a quien los ve (`reportes.ver`).
+ * que costó el modelo es una cifra de Reportes: va solo a quien los ve (`reports.view`).
  */
 function basisOf(detail: Record<string, unknown>, seesCost: boolean) {
   const tools = Array.isArray(detail.tools)
@@ -427,8 +427,8 @@ function usageOf(detail: Record<string, unknown>) {
 
 /**
  * Una conversación como la ve quien tiene `role`. La de «Probar a Sofi» es de Configuración: solo
- * la abre quien la cambia, aunque atender (`ventas.atender`) abra las de verdad. Lo que costó el
- * modelo, solo con `reportes.ver`.
+ * la abre quien la cambia, aunque atender (`sales.handle`) abra las de verdad. Lo que costó el
+ * modelo, solo con `reports.view`.
  */
 async function viewIn(
   tx: Db,
@@ -444,9 +444,9 @@ async function viewIn(
     .from(conversation)
     .where(and(eq(conversation.id, conversationId), eq(conversation.storeId, storeId)))
   if (!conv) throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
-  if (conv.channel === "prueba" && !can(role, "configuracion"))
+  if (conv.channel === "test" && !can(role, "settings"))
     throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
-  const seesCost = can(role, "reportes.ver")
+  const seesCost = can(role, "reports.view")
   const messages = await tx
     .select()
     .from(conversationMessage)
@@ -497,7 +497,7 @@ async function viewIn(
                 eq(conversationPhoto.storeId, storeId),
                 inArray(
                   conversationPhoto.messageId,
-                  messages.filter((m) => m.author === "cliente").map((m) => m.id),
+                  messages.filter((m) => m.author === "customer").map((m) => m.id),
                 ),
               ),
             )
@@ -526,7 +526,7 @@ async function viewIn(
         needsTemplate: m.needsTemplate,
         followUp: m.followUp,
         byArgos: agentName(m.actorUserId) === "Argos",
-        ...(m.author === "cliente" ? { hasPhoto: withPhoto.has(m.id) } : {}),
+        ...(m.author === "customer" ? { hasPhoto: withPhoto.has(m.id) } : {}),
         ...(m.author === "sofi"
           ? {
               basis: basisOf(m.detail, seesCost),
@@ -537,7 +537,7 @@ async function viewIn(
               notice: m.detail.aviso === true,
             }
           : {}),
-        ...(m.author === "cliente" && Array.isArray(m.detail.carrito) ? { fromCart: true } : {}),
+        ...(m.author === "customer" && Array.isArray(m.detail.carrito) ? { fromCart: true } : {}),
       })),
     ),
     orders: orders.map((o) => ({
@@ -560,7 +560,7 @@ export async function conversationView(
   conversationId: string,
   storage?: Storage | null,
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", (tx, role) =>
+  return inStore(appDb, person, storeId, "sales.handle", (tx, role) =>
     viewIn(tx, storeId, conversationId, role, storage),
   )
 }
@@ -584,7 +584,7 @@ export async function writeAsCustomer(
   // La foto va al bucket de las clientas (ADR 0246, en `tests/`): sin él no se manda.
   if (photo && !sofi.attachments) throw new MediaOff()
   if (!input.text && !photo) throw new StoreError(400, "VALIDATION_ERROR", "Escribe el mensaje")
-  const messageId = await inStore(sofi.appDb, person, storeId, "configuracion", async (tx) => {
+  const messageId = await inStore(sofi.appDb, person, storeId, "settings", async (tx) => {
     if (!z.uuid().safeParse(conversationId).success)
       throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
     const [conv] = await tx
@@ -593,14 +593,14 @@ export async function writeAsCustomer(
       .where(and(eq(conversation.id, conversationId), eq(conversation.storeId, storeId)))
       .for("update")
     if (!conv) throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
-    if (conv.channel !== "prueba")
+    if (conv.channel !== "test")
       throw new StoreError(409, "NOT_A_TEST", "Solo se escribe como cliente en una prueba")
     const [saved] = await tx
       .insert(conversationMessage)
       .values({
         storeId,
         conversationId,
-        author: "cliente",
+        author: "customer",
         text: input.text || PHOTO_ONLY_TEXT,
         actorUserId: person.userId,
         // Desde qué producto escribe y su carrito de la vitrina: datos que Sofi lee, nunca órdenes.
@@ -646,7 +646,7 @@ export async function customerPhoto(
 ) {
   if (!z.uuid().safeParse(conversationId).success || !z.uuid().safeParse(messageId).success)
     throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-  const row = await inStore(appDb, person, storeId, "ventas.atender", async (tx, role) => {
+  const row = await inStore(appDb, person, storeId, "sales.handle", async (tx, role) => {
     const [found] = await tx
       .select({
         channel: conversation.channel,
@@ -665,7 +665,7 @@ export async function customerPhoto(
         ),
       )
     if (!found) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-    if (found.channel === "prueba" && !can(role, "configuracion"))
+    if (found.channel === "test" && !can(role, "settings"))
       throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
     return found
   })
@@ -681,7 +681,7 @@ export async function returnToSofi(
   storeId: string,
   conversationId: string,
 ) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx, role) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx, role) => {
     const view = await viewIn(tx, storeId, conversationId, role)
     await tx
       .update(conversation)
@@ -703,7 +703,7 @@ async function testConversationIn(tx: Db, storeId: string, conversationId: strin
     .where(and(eq(conversation.id, conversationId), eq(conversation.storeId, storeId)))
     .for("update")
   if (!conv) throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
-  if (conv.channel !== "prueba")
+  if (conv.channel !== "test")
     throw new StoreError(409, "NOT_A_TEST", "Esto es solo de una conversación de prueba")
   return conv
 }
@@ -721,7 +721,7 @@ async function cartIn(tx: Db, storeId: string, conversationId: string) {
       and(
         eq(saleOrder.storeId, storeId),
         eq(saleOrder.conversationId, conversationId),
-        sql`${saleOrder.state} <> 'anulado'`,
+        sql`${saleOrder.state} <> 'cancelled'`,
         // Una prueba anotada antes de cambiar la moneda no es el carrito de ahora.
         sql`${saleOrder.currency} = (select ${store.currency} from ${store}
           where ${store.id} = ${storeId})`,
@@ -802,7 +802,7 @@ async function cartIn(tx: Db, storeId: string, conversationId: string) {
 }
 
 export async function testCart(appDb: Db, person: Person, storeId: string, conversationId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await testConversationIn(tx, storeId, conversationId)
     return { cart: await cartIn(tx, storeId, conversationId) }
   })
@@ -826,10 +826,10 @@ export async function placeTestOrder(
   conversationId: string,
   input: z.infer<typeof testOrderInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     await testConversationIn(tx, storeId, conversationId)
     const open = await cartIn(tx, storeId, conversationId)
-    if (open && open.state === "por_pagar")
+    if (open && open.state === "to_pay")
       throw new StoreError(
         409,
         "ORDER_OPEN",
@@ -855,7 +855,7 @@ export async function payNowMethodsIn(tx: Db, storeId: string) {
       .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
       .orderBy(asc(storePaymentMethod.createdAt))
   )
-    .filter((m) => m.collection !== "al_recibir")
+    .filter((m) => m.collection !== "on_delivery")
     .sort((a, b) => COLLECTION_RANK[a.collection] - COLLECTION_RANK[b.collection])
 }
 
@@ -890,7 +890,7 @@ async function storefrontOrderIn(
           eq(storeDeliveryMethod.storeId, storeId),
         ),
       )
-    if (delivery?.cost === "por_zona" && delivery.zones[0]) {
+    if (delivery?.cost === "by_zone" && delivery.zones[0]) {
       zone = delivery.zones[0].name
       zoneMissing = true
     }
@@ -898,7 +898,7 @@ async function storefrontOrderIn(
   const parsed = orderInput.safeParse({
     customerName: "Clienta de prueba",
     customerPhone: "",
-    channel: "otro",
+    channel: "other",
     address: "",
     notes: "Desde la vitrina, en «Probar como clienta»",
     lines: input.lines.map((l) => ({
@@ -930,7 +930,7 @@ export async function quoteTestCart(
   storeId: string,
   input: z.infer<typeof testOrderInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const { order, zoneMissing } = await storefrontOrderIn(tx, storeId, input, { anyZone: true })
     const { today } = await storeClockIn(tx, storeId)
     const q = await quoteOrderIn(tx, storeId, order, today)
@@ -968,11 +968,11 @@ export const testPayInput = z.object({
 const KIND_WORDS: Record<PaymentKind, string> = {
   yape: "Yape",
   plin: "Plin",
-  transferencia: "una transferencia",
-  efectivo: "efectivo",
+  transfer: "una transferencia",
+  cash: "efectivo",
   pos: "tarjeta",
   link: "el link de pago",
-  otro: "uno de los medios de la tienda",
+  other: "uno de los medios de la tienda",
 }
 
 /**
@@ -987,7 +987,7 @@ export async function payTestOrder(
   conversationId: string,
   input: z.infer<typeof testPayInput>,
 ) {
-  const paid = await inStore(sofi.appDb, person, storeId, "configuracion", async (tx) => {
+  const paid = await inStore(sofi.appDb, person, storeId, "settings", async (tx) => {
     await testConversationIn(tx, storeId, conversationId)
     const [order] = await tx
       .select({
@@ -1024,7 +1024,7 @@ export async function payTestOrder(
     .map((l) => `${l.quantity} × ${l.name}${l.variant === "Única" ? "" : ` ${l.variant}`}`)
     .join(", ")
   const result = await answer(sofi, storeId, conversationId, {
-    text: `La clienta acaba de pagar el pedido ${paid.number} (${formatMoney(paid.totalCents, paid.currency)}) con ${KIND_WORDS[paid.kind]}: ${bought}. Confírmale en una frase que el pago llegó y que le avisas cuando salga, sin prometer un día que no sabes. Si lo que compró tiene «combina» en buscar_productos, ofrécele una sola vez ese producto como un pedido aparte, a su precio o con tu oferta del margen y su plazo; no cambies el pedido pagado ni digas que va en el mismo envío.`,
+    text: `La clienta acaba de pagar el pedido ${paid.number} (${formatMoney(paid.totalCents, paid.currency)}) con ${KIND_WORDS[paid.kind]}: ${bought}. Confírmale en una frase que el pago llegó y que le avisas cuando salga, sin prometer un día que no sabes. Si lo que compró tiene «combina» en search_products, ofrécele una sola vez ese producto como un pedido aparte, a su precio o con tu oferta del margen y su plazo; no cambies el pedido pagado ni digas que va en el mismo envío.`,
   })
   return {
     conversation: await conversationView(sofi.appDb, person, storeId, conversationId, sofi.storage),
@@ -1051,7 +1051,7 @@ export async function tellAnswer(
     const result = await answer(sofi, storeId, conversationId, {
       text: `La tienda respondió lo que preguntó la clienta de «${name}»: «${answerText}». Díselo con tus palabras, sin agregar nada que no diga la respuesta, y sigue con la venta.`,
     })
-    if (result.status === "respondio") count += 1
+    if (result.status === "replied") count += 1
   }
   return { told: count }
 }

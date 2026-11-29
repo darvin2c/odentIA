@@ -42,6 +42,7 @@ import { MoneyInput, ToggleField } from "./fields"
 import { api } from "./lib/api"
 import { AGENT_STOP_WORDS } from "./lib/plan"
 import { anchorOf } from "./lib/product"
+import { notYoursText, sectionById, seesSection } from "./lib/settings"
 import { type AgentSettings, DAYS, type KnowledgeView, type SofiOverview, TONES } from "./lib/sofi"
 import type { CatalogItem } from "./lib/store"
 import { money, moneyInput, readMoney } from "./lib/store"
@@ -82,6 +83,24 @@ function useMarkEditing() {
 }
 
 export function SofiPage() {
+  const { store } = useStoreContext()
+  if (!seesSection(store, sectionById("sofi"))) {
+    const message = notYoursText(store, sectionById("sofi"))
+    return (
+      <>
+        <StoreHeader title="Sofi" />
+        <EmptyState icon={MessageCircle} title={message.title} description={message.description} />
+      </>
+    )
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      <SofiContent />
+    </div>
+  )
+}
+
+function SofiContent() {
   const { store } = useStoreContext()
   const overview = useQuery({
     queryKey: SOFI_KEY(store.id),
@@ -173,7 +192,7 @@ export function SofiPage() {
           ) : null}
           <div
             className={cn(
-              "grid items-start gap-4",
+              "grid grid-cols-1 items-start gap-4",
               !testOnly && "@3xl:grid-cols-[minmax(0,1fr)_minmax(19rem,23rem)]",
             )}
           >
@@ -411,11 +430,9 @@ function HowSheTalks({ overview }: { overview: SofiOverview }) {
       </div>
       <DetailList className="@lg:grid-cols-3">
         <DetailField label="Trata a la clienta de">
-          {settings.address === "tu" ? "Tú" : "Usted"}
+          {settings.address === "informal" ? "Tú" : "Usted"}
         </DetailField>
-        <DetailField label="Emojis">
-          {settings.emojis === "ninguno" ? "Ninguno" : "Pocos"}
-        </DetailField>
+        <DetailField label="Emojis">{settings.emojis === "none" ? "Ninguno" : "Pocos"}</DetailField>
         <DetailField label="Se presenta como">
           {settings.displayName ?? `Sofi, de ${store.name}`}
         </DetailField>
@@ -426,9 +443,9 @@ function HowSheTalks({ overview }: { overview: SofiOverview }) {
 }
 
 const talkSchema = z.object({
-  tone: z.enum(["cercana", "formal", "directa"]),
-  address: z.enum(["tu", "usted"]),
-  emojis: z.enum(["ninguno", "pocos"]),
+  tone: z.enum(["friendly", "formal", "direct"]),
+  address: z.enum(["informal", "formal"]),
+  emojis: z.enum(["none", "few"]),
   displayName: z.string().trim().max(60, "Máximo 60 caracteres"),
 })
 
@@ -473,10 +490,10 @@ function TalkForm({ overview, onClose }: { overview: SofiOverview; onClose: () =
                   invalid={control.invalid}
                   onBlur={control.onBlur}
                   value={field.state.value}
-                  onChange={(next) => field.handleChange(next as "tu" | "usted")}
+                  onChange={(next) => field.handleChange(next as "informal" | "formal")}
                   options={[
-                    { value: "tu", label: "Tú" },
-                    { value: "usted", label: "Usted" },
+                    { value: "informal", label: "Tú" },
+                    { value: "formal", label: "Usted" },
                   ]}
                 />
               )}
@@ -493,10 +510,10 @@ function TalkForm({ overview, onClose }: { overview: SofiOverview; onClose: () =
                   invalid={control.invalid}
                   onBlur={control.onBlur}
                   value={field.state.value}
-                  onChange={(next) => field.handleChange(next as "ninguno" | "pocos")}
+                  onChange={(next) => field.handleChange(next as "none" | "few")}
                   options={[
-                    { value: "ninguno", label: "Ninguno" },
-                    { value: "pocos", label: "Pocos" },
+                    { value: "none", label: "Ninguno" },
+                    { value: "few", label: "Pocos" },
                   ]}
                 />
               )}
@@ -1310,7 +1327,7 @@ function TestAsClient() {
     queryFn: () => api<{ products: CatalogItem[] }>(`/api/stores/${store.id}/catalog`),
   })
   // Solo lo que se vende: lo que ya no se vende no lo ofrece Sofi.
-  const products = (catalog.data?.products ?? []).filter((p) => p.state !== "no_se_vende")
+  const products = (catalog.data?.products ?? []).filter((p) => p.state !== "discontinued")
   const [picked, setPicked] = useState<string | null>(null)
   const product =
     products.find((p) => p.id === picked) ??
@@ -1360,7 +1377,7 @@ function TestAsClient() {
     <section
       id="probar-a-sofi"
       aria-labelledby="sofi-prueba"
-      className="elevated flex flex-col gap-3 rounded-xl border bg-card p-4 @3xl:sticky @3xl:top-4"
+      className="elevated flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 @3xl:sticky @3xl:top-4"
     >
       {catalog.isError ? (
         <>
@@ -1391,7 +1408,7 @@ function TestAsClient() {
           storeId={store.id}
           productId={product.id}
           readiness={product.readiness}
-          edit={store.permissions.includes("configuracion")}
+          edit={store.permissions.includes("settings")}
           extraQuick={["¿Hacen cambios de talla?", "Quiero hablar con una persona"]}
           // A la ficha, en el dato del que salió (`#dato-<clave>`, `#precio`, `#variantes`…).
           onGo={(target) =>

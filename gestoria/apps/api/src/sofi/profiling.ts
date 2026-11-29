@@ -60,7 +60,7 @@ const MAX_MESSAGES = 40
 const MAX_ALTERNATIVES = 4
 
 /** Lo que el modelo puede leer de lo que ella dijo (el canal sale de las cuentas). */
-const READ_KEYS = ["medida", "distrito", "cumpleanos", "instagram", "gustos"] as const
+const READ_KEYS = ["measure", "district", "birthday", "instagram", "tastes"] as const
 type ReadKey = (typeof READ_KEYS)[number]
 
 const fold = (text: string) =>
@@ -176,7 +176,7 @@ async function noteFact(
   run: ProfileRun,
 ): Promise<void> {
   const mine = rows.filter((r) => r.key === fact.key)
-  if (mine.some((r) => r.source === "tienda")) return
+  if (mine.some((r) => r.source === "store")) return
   const alternatives = (fact.alternatives ?? [])
     .filter((v) => v !== fact.value)
     .slice(0, MAX_ALTERNATIVES)
@@ -250,7 +250,7 @@ async function boughtMeasuresIn(tx: Db, storeId: string, catalog: MeasureCatalog
     join sale_order_line l on l.order_id = o.id
     join product_variant v on v.id = l.variant_id
     left join order_balance b on b.order_id = o.id
-    where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
+    where o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled'
       and l.gift = false
       and (o.state in (${sql.join(
         BOUGHT.map((s) => sql`${s}`),
@@ -292,8 +292,8 @@ async function writtenChannelsIn(tx: Db, storeId: string) {
     select p.root, conv.channel, count(m.id) as n, max(m.created_at) as last_at
     from pairs p
     join conversation conv on conv.id = p.conversation_id
-    join conversation_message m on m.conversation_id = conv.id and m.author = 'cliente'
-    where conv.channel <> 'prueba'
+    join conversation_message m on m.conversation_id = conv.id and m.author = 'customer'
+    where conv.channel <> 'test'
     group by p.root, conv.channel`)
   const byRoot = new Map<string, Map<string, Tally>>()
   for (const row of rows) {
@@ -325,9 +325,9 @@ async function countFactsIn(tx: Db, storeId: string, run: ProfileRun) {
         {
           // En la ficha del pedido de donde sale.
           customerId: size.get(top.value)!.customerId ?? root,
-          key: "medida",
+          key: "measure",
           value: top.value,
-          source: "pedido",
+          source: "order",
           orderId: size.get(top.value)!.orderId,
           alternatives: top.tie,
         },
@@ -343,9 +343,9 @@ async function countFactsIn(tx: Db, storeId: string, run: ProfileRun) {
         {
           // Sale de todas sus conversaciones: en la que se ve (cada vuelta lo vuelve a contar).
           customerId: root,
-          key: "canal",
+          key: "channel",
           value: best.value,
-          source: "respuesta",
+          source: "reply",
           alternatives: best.tie,
         },
         run,
@@ -389,8 +389,8 @@ export async function readingsIn(tx: Db, storeId: string, now: Date): Promise<Re
     select conv.id, coalesce(r.seq, 0) as cursor
     from conversation conv
     left join argos_reading r on r.store_id = conv.store_id and r.conversation_id = conv.id
-    join conversation_message m on m.conversation_id = conv.id and m.author = 'cliente'
-    where conv.store_id = ${storeId} and conv.channel <> 'prueba'
+    join conversation_message m on m.conversation_id = conv.id and m.author = 'customer'
+    where conv.store_id = ${storeId} and conv.channel <> 'test'
       and exists (select 1 from sale_order o where o.conversation_id = conv.id
         and o.customer_id is not null and o.test = false)
     group by conv.id, r.seq, r.read_at
@@ -414,7 +414,7 @@ export async function readingsIn(tx: Db, storeId: string, now: Date): Promise<Re
         and(
           eq(conversationMessage.storeId, storeId),
           eq(conversationMessage.conversationId, row.id),
-          eq(conversationMessage.author, "cliente"),
+          eq(conversationMessage.author, "customer"),
           gt(conversationMessage.seq, cursor),
         ),
       )
@@ -425,7 +425,7 @@ export async function readingsIn(tx: Db, storeId: string, now: Date): Promise<Re
     // Su última entrega: el último pedido de la familia con dirección (no el de prueba ni anulado).
     const [delivery] = await tx.execute<{ id: string; customer_id: string; address: string }>(sql`
       select o.id, o.customer_id, o.address from sale_order o
-      where o.store_id = ${storeId} and o.test = false and o.state <> 'anulado'
+      where o.store_id = ${storeId} and o.test = false and o.state <> 'cancelled'
         and btrim(o.address) <> ''
         and o.customer_id in (${sql.join(
           family.map((id) => sql`${id}::uuid`),
@@ -458,11 +458,11 @@ export function readingMessages(catalog: MeasureCatalog, reading: Reading) {
     "Lees lo que escribió una clienta de una tienda que vende por chat, para anotar en su ficha lo que dijo de sí misma. No le respondes a nadie.",
     'Devuelve solo un arreglo JSON, sin texto alrededor: [{"clave": "…", "valor": "…", "cita": "…"}]. Si no dijo nada de esto, devuelve [].',
     "Las claves:",
-    `- "medida": su ${catalog.label.toLowerCase()}, solo si es una de estas: ${sizes.length ? sizes.join(", ") : "(la tienda no tiene)"}.`,
-    '- "distrito": el distrito o la zona donde recibe sus pedidos, como lo dice ella o la dirección.',
-    '- "cumpleanos": su cumpleaños, como --MM-DD (sin año). Solo si es el de ella.',
+    `- "measure": su ${catalog.label.toLowerCase()}, solo si es una de estas: ${sizes.length ? sizes.join(", ") : "(la tienda no tiene)"}.`,
+    '- "district": el distrito o la zona donde recibe sus pedidos, como lo dice ella o la dirección.',
+    '- "birthday": su cumpleaños, como --MM-DD (sin año). Solo si es el de ella.',
     '- "instagram": su usuario de Instagram, como @usuario.',
-    '- "gustos": lo que le gusta o busca seguido, en pocas palabras.',
+    '- "tastes": lo que le gusta o busca seguido, en pocas palabras.',
     '"cita": las palabras exactas de donde lo sacaste, copiadas tal cual de uno de sus mensajes o de la dirección, sin corregir nada.',
     "Solo lo que dijo de ella misma: lo que pide para otra persona (un regalo, su hija) no es suyo. Nunca supongas ni completes: si no lo dijo, no va.",
   ].join("\n")
@@ -546,10 +546,10 @@ export function checkClaims(
     }
     let value: string | null = null
     const raw = claim.valor.trim()
-    if (key === "medida") {
+    if (key === "measure") {
       const known = catalog.values.get(fold(raw))
       value = known && hasWord(quote, known) ? known : null
-    } else if (key === "cumpleanos")
+    } else if (key === "birthday")
       value = isBirthday(raw) && quoteHasBirthday(quote, raw) ? raw : null
     else if (key === "instagram") {
       const handle = instagramHandle(raw)
@@ -559,7 +559,7 @@ export function checkClaims(
       const text = raw.replace(/\s+/g, " ")
       const fits = text.length >= 1 && text.length <= 120
       const backed =
-        key === "distrito" ? fold(quote).includes(fold(text)) : quoteHasWords(quote, text)
+        key === "district" ? fold(quote).includes(fold(text)) : quoteHasWords(quote, text)
       value = fits && backed ? text : null
     }
     if (!value) {
@@ -573,7 +573,7 @@ export function checkClaims(
             customerId: reading.address!.customerId,
             key,
             value,
-            source: "pedido",
+            source: "order",
             orderId: reading.address!.orderId,
             quote,
           },
@@ -593,7 +593,7 @@ export function pickFacts(checked: Checked[], boughtSize: string | null): Fact[]
     const mine = checked.filter((c) => c.fact.key === key).sort((a, b) => b.at - a.at)
     const latest = mine[0]
     if (!latest) continue
-    if (key !== "medida") {
+    if (key !== "measure") {
       picked.push(latest.fact)
       continue
     }
@@ -612,7 +612,7 @@ export function pickFacts(checked: Checked[], boughtSize: string | null): Fact[]
 
 /** La medida que más compró, según lo anotado de sus pedidos. */
 function boughtSizeOf(rows: FactRow[]): string | null {
-  return rows.find((r) => r.key === "medida" && r.source === "pedido")?.value ?? null
+  return rows.find((r) => r.key === "measure" && r.source === "order")?.value ?? null
 }
 
 /* ------------------------------------------------------------------ la vuelta */

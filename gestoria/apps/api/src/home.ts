@@ -28,7 +28,7 @@ import { startOfDay, storeClockIn } from "./time.js"
  * - Cuatro cifras en la hora de la tienda: «Cobrado hoy», «Por confirmar», «Falta cobrar» (sin lo
  *   que está por confirmar) y «Sale hoy» (con lo que no se entregó). Salen de la misma cuenta que
  *   Reportes (`collectedSinceIn`, `pendingNowIn`), del saldo único: aquí no se recalcula nada. Los
- *   totales de dinero son de quien ve Reportes (`reportes.ver`); Ventas ve cuántos, sin montos.
+ *   totales de dinero son de quien ve Reportes (`reports.view`); Ventas ve cuántos, sin montos.
  * - «Te toca»: ahora, hoy y sin apuro, cada línea con lo que hace falta para su único botón, y
  *   solo para quien puede resolverla. Es lo que antes estaba en Reportes, de Argos: cálculos fijos.
  * - Los primeros pasos de una tienda nueva (`onboarding.ts`), para quien la configura.
@@ -108,7 +108,7 @@ export type ToDoItem =
  * - `chats`: las conversaciones que esperan a una persona («Abrir Bandeja»); la Bandeja todavía no
  *   existe, así que no se dibuja hasta que llegue.
  * - `argos`: «N campañas esperan tu sí» y «El presupuesto de Meta llegó a su tope» («Abrir
- *   Argos»), solo para quien decide (`argos.decidir`); null para los demás.
+ *   Argos»), solo para quien decide (`argos.decide`); null para los demás.
  */
 export interface WaitingElsewhere {
   chats: { conversationId: string; customer: string | null; reason: string | null; at: Date }[]
@@ -131,7 +131,7 @@ async function paymentsToConfirm(tx: Db, storeId: string): Promise<ToDoItem[]> {
     .where(
       and(
         eq(orderPayment.storeId, storeId),
-        eq(orderPayment.status, "por_confirmar"),
+        eq(orderPayment.status, "to_confirm"),
         eq(saleOrder.test, false),
       ),
     )
@@ -163,7 +163,7 @@ async function missedOrders(tx: Db, storeId: string): Promise<ToDoItem[]> {
     from sale_order o
     join lateral (
       select detail, created_at from order_event
-      where order_id = o.id and action = 'no_entregado'
+      where order_id = o.id and action = 'not_delivered'
       order by seq desc limit 1) e on true
     where o.store_id = ${storeId} and o.test = false and ${missedSql("o")}
     order by o.deliver_on nulls first, o.number`)
@@ -197,7 +197,7 @@ async function toRestock(tx: Db, storeId: string): Promise<ToDoItem[]> {
         isNull(stockRequest.notifiedAt),
         eq(productVariant.stock, 0),
         isNull(productVariant.removedAt),
-        ne(conversation.channel, "prueba"),
+        ne(conversation.channel, "test"),
       ),
     )
     .groupBy(productVariant.id, product.id, product.name, productVariant.optionValues)
@@ -224,8 +224,8 @@ async function waitingChats(tx: Db, storeId: string): Promise<WaitingElsewhere["
     .where(
       and(
         eq(conversation.storeId, storeId),
-        eq(conversation.handler, "persona"),
-        ne(conversation.channel, "prueba"),
+        eq(conversation.handler, "person"),
+        ne(conversation.channel, "test"),
       ),
     )
     .orderBy(asc(conversation.updatedAt))
@@ -235,9 +235,9 @@ async function waitingChats(tx: Db, storeId: string): Promise<WaitingElsewhere["
 /** «Te toca»: lo que puede resolver quien lo ve, en el orden de ahora, hoy y sin apuro. */
 export async function toDoIn(tx: Db, storeId: string, seat: StoreSeat): Promise<ToDoItem[]> {
   const items: ToDoItem[] = []
-  if (can(seat, "pagos.confirmar")) items.push(...(await paymentsToConfirm(tx, storeId)))
-  if (can(seat, "entregas")) items.push(...(await missedOrders(tx, storeId)))
-  if (can(seat, "caja"))
+  if (can(seat, "payments.confirm")) items.push(...(await paymentsToConfirm(tx, storeId)))
+  if (can(seat, "deliveries")) items.push(...(await missedOrders(tx, storeId)))
+  if (can(seat, "cash"))
     for (const group of await cashToReceiveIn(tx, storeId))
       items.push({
         kind: "efectivo",
@@ -247,16 +247,16 @@ export async function toDoIn(tx: Db, storeId: string, seat: StoreSeat): Promise<
         cents: group.cents,
         payments: group.payments.length,
       })
-  if (can(seat, "ventas.atender")) {
+  if (can(seat, "sales.handle")) {
     const similar = await similarIn(tx, storeId)
     if (similar.first)
       items.push({ kind: "misma", when: "hoy", ...similar.first, more: similar.count - 1 })
     for (const o of await paidWithoutStockIn(tx, storeId))
       items.push({ kind: "stock", when: "hoy", ...o })
-    for (const line of await questionLinesIn(tx, storeId, can(seat, "configuracion")))
+    for (const line of await questionLinesIn(tx, storeId, can(seat, "settings")))
       items.push({ kind: "pregunta", when: "hoy", ...line })
   }
-  if (can(seat, "configuracion")) items.push(...(await toRestock(tx, storeId)))
+  if (can(seat, "settings")) items.push(...(await toRestock(tx, storeId)))
   return items
 }
 
@@ -275,9 +275,9 @@ async function leavesTodayIn(tx: Db, storeId: string, today: string) {
 
 /** Inicio de la tienda para quien lo abre. */
 export async function storeHome(appDb: Db, person: Person, storeId: string, now = new Date()) {
-  return inStore(appDb, person, storeId, "ventas.atender", async (tx, seat) => {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx, seat) => {
     const { timeZone, today } = await storeClockIn(tx, storeId, now)
-    const totals = can(seat, "reportes.ver")
+    const totals = can(seat, "reports.view")
     const collected = totals
       ? await collectedSinceIn(tx, storeId, startOfDay(timeZone, today))
       : null
@@ -303,7 +303,7 @@ export async function storeHome(appDb: Db, person: Person, storeId: string, now 
       },
       toDo: await toDoIn(tx, storeId, seat),
       waiting,
-      setup: can(seat, "configuracion") ? await setupIn(tx, storeId, now) : null,
+      setup: can(seat, "settings") ? await setupIn(tx, storeId, now) : null,
     }
   })
 }
